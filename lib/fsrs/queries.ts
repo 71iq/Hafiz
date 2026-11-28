@@ -44,6 +44,7 @@ import {
   localStartOfTomorrow,
   todayBounds,
 } from "@/lib/date";
+import type { WirdProgressEvent } from "@/lib/habit/queries";
 import { emitReviewActivity } from "./review-events";
 import { reviewDueCutoff } from "./review-transition";
 import { recordAchievementEvent } from "@/lib/achievements/queries";
@@ -59,12 +60,15 @@ import {
   materializeSmartDeckCards,
   migrateLegacyRetentionDecks,
   SMART_DECK_IDS,
+  splitTodayQueue,
+  type DeckTodayStats,
   type DueCardsForReviewOptions,
 } from "./smart-decks";
 import { formatAyahRef, toArabicNumber } from "@/lib/arabic";
 import { deviceTimeZone, localDateOf } from "@/lib/habit/dates";
 import type { Grader } from "@/lib/hifz/grading";
-import { HIFZ_PAGES_DECK_ID, HIFZ_SABAQ_DECK_ID } from "@/lib/hifz/units";
+import type { StoredTier } from "@/lib/hifz/tiers";
+import { HIFZ_PAGES_DECK_ID, HIFZ_NEW_LINES_DECK_ID } from "@/lib/hifz/units";
 
 type ReviewActivityDay = { date: string; count: number };
 
@@ -124,6 +128,12 @@ function isReviewableCard(row: StudyCardRow, nowIso: string): boolean {
 }
 
 export const MEANINGS_DECK_ID = "meanings";
+/**
+ * New word-meaning cards a day for a user who never stored the meanings deck's settings (SPEC 3.6).
+ * It is read as a default, never written, so a device that has not synced yet cannot replace a rate
+ * chosen on another device, and a fresh device has nothing of its own to restore over.
+ */
+export const DEFAULT_MEANINGS_NEW_CARD_LIMIT = 5;
 export const MUTASHABIHAT_DECK_ID = "mutashabihat";
 const DECK_REVIEW_SETTINGS_PREFIX = "review_settings_";
 
@@ -207,28 +217,30 @@ function normalizeDeckReviewSettings(value: unknown, fallback?: DeckReviewSettin
   };
 }
 
-async function readLegacyReviewSettings(db: DatabaseExecutor): Promise<DeckReviewSettings> {
-  const [dailyLimitRow, testModesRow, wordModesRow] = await Promise.all([
-    db.getFirstAsync<{ value: string }>("SELECT value FROM user_settings WHERE key = 'daily_review_limit'"),
-    db.getFirstAsync<{ value: string }>("SELECT value FROM user_settings WHERE key = 'flashcard_test_modes'"),
-    db.getFirstAsync<{ value: string }>("SELECT value FROM user_settings WHERE key = 'word_flashcard_test_modes'"),
-  ]);
+const LEGACY_REVIEW_LIMIT_KEY = "daily_review_limit";
+const LEGACY_TEST_MODES_KEY = "flashcard_test_modes";
+const LEGACY_WORD_TEST_MODES_KEY = "word_flashcard_test_modes";
+
+/** The review settings from before decks had their own, read from the stored setting values. */
+function legacyReviewSettings(stored: ReadonlyMap<string, string>): DeckReviewSettings {
   let testModes: TestMode[] = DEFAULT_ENABLED_MODES;
   let wordTestModes: WordTestMode[] = DEFAULT_WORD_TEST_MODES;
+  const testModesValue = stored.get(LEGACY_TEST_MODES_KEY);
+  const wordModesValue = stored.get(LEGACY_WORD_TEST_MODES_KEY);
 
-  if (testModesRow?.value) {
+  if (testModesValue) {
     try {
-      testModes = normalizeModeList<TestMode>(JSON.parse(testModesRow.value), ALL_TEST_MODES, DEFAULT_ENABLED_MODES);
+      testModes = normalizeModeList<TestMode>(JSON.parse(testModesValue), ALL_TEST_MODES, DEFAULT_ENABLED_MODES);
     } catch {}
   }
-  if (wordModesRow?.value) {
+  if (wordModesValue) {
     try {
-      wordTestModes = normalizeModeList<WordTestMode>(JSON.parse(wordModesRow.value), ALL_WORD_TEST_MODES, DEFAULT_WORD_TEST_MODES);
+      wordTestModes = normalizeModeList<WordTestMode>(JSON.parse(wordModesValue), ALL_WORD_TEST_MODES, DEFAULT_WORD_TEST_MODES);
     } catch {}
   }
 
   return {
-    dailyReviewLimit: clampReviewLimit(dailyLimitRow?.value),
+    dailyReviewLimit: clampReviewLimit(stored.get(LEGACY_REVIEW_LIMIT_KEY)),
     newCardsLimit: DEFAULT_DECK_NEW_CARD_LIMIT,
     requestRetention: DEFAULT_DECK_REQUEST_RETENTION,
     maximumInterval: DEFAULT_DECK_MAXIMUM_INTERVAL,
@@ -248,17 +260,22 @@ export async function readDeckReviewSettings(
   db: DatabaseExecutor,
   deckId: string | null | undefined
 ): Promise<DeckReviewSettings> {
-  const fallback = await readLegacyReviewSettings(db);
-  if (!deckId) return fallback;
-
-  const row = await db.getFirstAsync<{ value: string }>(
-    "SELECT value FROM user_settings WHERE key = ?",
-    [deckReviewSettingsKey(deckId)]
+  // One read for the three shared settings and this deck's own. Home and Flashcards ask for every
+  // deck's settings, and four reads per deck were a quarter of those screens' database calls.
+  const deckKey = deckId ? deckReviewSettingsKey(deckId) : null;
+  const keys = [LEGACY_REVIEW_LIMIT_KEY, LEGACY_TEST_MODES_KEY, LEGACY_WORD_TEST_MODES_KEY, ...(deckKey ? [deckKey] : [])];
+  const rows = await db.getAllAsync<{ key: string; value: string }>(
+    `SELECT key, value FROM user_settings WHERE key IN (${keys.map(() => "?").join(", ")})`,
+    keys
   );
-  if (!row?.value) return fallback;
+  const stored = new Map(rows.map((row) => [row.key, row.value]));
+  const legacy = legacyReviewSettings(stored);
+  const fallback = deckId === MEANINGS_DECK_ID ? { ...legacy, newCardsLimit: DEFAULT_MEANINGS_NEW_CARD_LIMIT } : legacy;
+  const deckValue = deckKey ? stored.get(deckKey) : undefined;
+  if (!deckValue) return fallback;
 
   try {
-    return normalizeDeckReviewSettings(JSON.parse(row.value), fallback);
+    return normalizeDeckReviewSettings(JSON.parse(deckValue), fallback);
   } catch {
     return fallback;
   }
@@ -484,14 +501,14 @@ async function getTodayIntroducedNewCount(db: DatabaseExecutor, deckId: string):
   return row?.count ?? 0;
 }
 
-type DeckQueueOptions = Exclude<DueCardsForReviewOptions, number> & { limit: number; newCardsLimit: number };
+export type DeckQueueOptions = Exclude<DueCardsForReviewOptions, number> & { limit: number; newCardsLimit: number };
 
 /**
  * One deck's queue options for the rest of today: its review limit less the cards studied today and
  * its new-card limit less the new cards introduced today, so neither limit restarts with each
  * session. Null once the daily review limit is used up.
  */
-async function getDeckQueueOptions(
+export async function getDeckQueueOptions(
   db: DatabaseExecutor,
   deckId: string,
   settings: DeckReviewSettings
@@ -558,32 +575,40 @@ export async function getDueCount(db: AppDatabase, deckId?: string): Promise<num
   return nonSmartRows.length + smartRows.filter((row) => row.due <= dueCutoff && isReviewableCard(row, now)).length;
 }
 
+/**
+ * A deck's queue for the rest of today as Home's deck row shows it: new, learning and review cards
+ * (`dueCount` is learning plus review), what the daily limit holds back, and the deck's size for the
+ * empty-deck checks. Review all loads exactly these queues (loadReviewQueue).
+ */
 export async function getDeckTodayStats(
   db: AppDatabase,
   deckId: string,
   settingsOrLimit: DeckReviewSettings | number
-): Promise<{ total: number; dueCount: number; newCount: number }> {
+): Promise<{ total: number; dueCount: number; newCount: number; learningCount: number; reviewCount: number; heldBack: number }> {
   const settings = typeof settingsOrLimit === "number"
     ? normalizeDeckReviewSettings({ dailyReviewLimit: settingsOrLimit })
     : normalizeDeckReviewSettings(settingsOrLimit);
   const options = await getDeckQueueOptions(db, deckId, settings);
-  if (!options) {
-    return { total: await getTotalCardCount(db, deckId), dueCount: 0, newCount: 0 };
-  }
 
+  let stats: DeckTodayStats;
   if (isSmartDeckId(deckId)) {
-    const stats = await getSmartDeckTodayStats(db, deckId, options);
-    return { total: stats.total, dueCount: stats.due, newCount: stats.newCount };
+    stats = await getSmartDeckTodayStats(db, deckId, options);
+  } else {
+    // The last read is every due learning and review card, uncapped, for what the limit holds back.
+    const [total, queued, due] = await Promise.all([
+      getTotalCardCount(db, deckId),
+      options ? getDueCardsForReview(db, deckId, options) : [],
+      getDueCardsForReview(db, deckId, { limit: 0, newCardsLimit: 0 }),
+    ]);
+    stats = splitTodayQueue(total, queued, due);
   }
-
-  const [total, rows] = await Promise.all([
-    getTotalCardCount(db, deckId),
-    getDueCardsForReview(db, deckId, options),
-  ]);
   return {
-    total,
-    dueCount: rows.filter((row) => row.state !== 0).length,
-    newCount: rows.filter((row) => row.state === 0).length,
+    total: stats.total,
+    dueCount: stats.due,
+    newCount: stats.newCount,
+    learningCount: stats.learningCount,
+    reviewCount: stats.reviewCount,
+    heldBack: stats.heldBack,
   };
 }
 
@@ -904,18 +929,24 @@ export async function setStudyCardDueDate(
 
 /**
  * The flashcard summary's next review: the earliest card the flashcard queues will show. Hifz page,
- * half-page, seam, gap and sabaq chunk cards are reviewed in the hifz flows, and a chunk past its day
- * keeps a due date no flow shows (SBQ-03), so their decks are left out.
+ * half-page, seam, gap and chunk cards are reviewed in the hifz flows, and a chunk past its day
+ * keeps a due date no flow shows (SBQ-03), so their decks are left out. `deckIds` limits it to those
+ * decks: the widget asks about Retention alone for an ayah plan, a session about its own decks.
  */
-export async function getNextEligibleReviewDate(db: DatabaseExecutor): Promise<string | null> {
+export async function getNextEligibleReviewDate(
+  db: DatabaseExecutor,
+  deckIds?: readonly string[],
+): Promise<string | null> {
+  if (deckIds && deckIds.length === 0) return null;
   const rows = await db.getAllAsync<StudyCardRow>(
     `SELECT *
        FROM study_cards
       WHERE deleted_at IS NULL
         AND suspended_at IS NULL
         AND deck_id NOT IN (?, ?)
+        ${deckIds ? `AND deck_id IN (${deckIds.map(() => "?").join(", ")})` : ""}
       ORDER BY due ASC`,
-    [HIFZ_PAGES_DECK_ID, HIFZ_SABAQ_DECK_ID]
+    [HIFZ_PAGES_DECK_ID, HIFZ_NEW_LINES_DECK_ID, ...(deckIds ?? [])]
   );
   const matchingSmartIds = await getAllMatchingSmartCardIdSet(db);
   const nonSmartRows = await filterStudyRowsByDefaultDeckFilter(
@@ -1264,7 +1295,7 @@ export async function restoreDeletedStudyCard(db: DatabaseExecutor, id: string, 
 /**
  * A memory state a new card starts from instead of an empty card: a review card last reviewed at
  * `lastReview` with this stability and difficulty, next due on the card's `due`. SBQ-02 starts a page
- * memorized through sabaq from its chunks' ratings this way.
+ * memorized as new lines from its chunks' ratings this way.
  */
 export type StartingSchedule = Readonly<{ stability: number; difficulty: number; lastReview: string; scheduledDays: number }>;
 
@@ -1279,7 +1310,7 @@ export function newStudyCardRow({
   id: string;
   deckId: string;
   due: Date;
-  tier?: string | null;
+  tier?: StoredTier | null;
   now: string;
   start?: StartingSchedule | null;
 }): StudyCardRow {
@@ -1321,7 +1352,7 @@ export async function insertNewStudyCard(
     tier = null,
     now,
     start = null,
-  }: { id: string; deckId: string; due: Date; tier?: string | null; now: string; start?: StartingSchedule | null },
+  }: { id: string; deckId: string; due: Date; tier?: StoredTier | null; now: string; start?: StartingSchedule | null },
 ): Promise<boolean> {
   const row = newStudyCardRow({ id, deckId, due, tier, now, start });
   // Created again over a deletion, the card is stamped later than that deletion.
@@ -1421,14 +1452,14 @@ export async function putStudyLogRow(db: DatabaseExecutor, log: StudyLogInput): 
 }
 
 /** Publish a committed review: achievements are a logged side effect, then listeners refresh. */
-export function publishReviewLogged(db: AppDatabase, log: StudyLogInput): void {
+export function publishReviewLogged(db: AppDatabase, log: StudyLogInput, wird?: WirdProgressEvent): void {
   recordAchievementEvent(db, {
     type: "review_logged",
     cardId: log.cardId,
     rating: log.rating,
     reviewedAt: log.reviewedAt,
   }).catch(console.warn);
-  emitReviewActivity();
+  emitReviewActivity(wird);
 }
 
 export async function getReviewStats(db: DatabaseExecutor, activityDays = 90): Promise<ReviewStats> {

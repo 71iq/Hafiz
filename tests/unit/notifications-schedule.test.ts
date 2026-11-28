@@ -9,7 +9,6 @@ import { projectHabit } from "@/lib/notifications/habit-projection";
 import type {
   PermissionState,
   PresentedReminder,
-  ReminderData,
   ReminderRequest,
   ReminderResponse,
   ScheduledReminder,
@@ -23,20 +22,23 @@ import {
 import { reminderPlatform } from "@/lib/notifications/platform";
 import { openReminderRoute, resolveReminderHref } from "@/lib/notifications/reminder-route";
 import {
-  configureReminderPlatform,
   diffReminders,
   loadReminderContext,
-  notifyGroupEncouragement,
   reconcileReminders,
   requestRemindLater,
   rescheduleReminders,
-  setReminderAccountSource,
-  shouldPresentReminder,
 } from "@/lib/notifications/schedule";
-import { LOCAL_KEYS, writeReminderPref } from "@/lib/notifications/settings";
+import { exportWirdCalendar } from "@/lib/notifications/calendar";
+import { saveCalendarFile } from "@/lib/notifications/calendar-file";
+import { loadReviewSittingAhead } from "@/lib/notifications/review-today";
+import { LOCAL_KEYS, readReminderPrefs, REVIEW_ANCHOR_KEY, writeReminderPref } from "@/lib/notifications/settings";
+import { loadReviewLeft } from "@/lib/hifz/review-left";
 import { openOutboxDatabase, type OutboxDatabase } from "@/tests/jest/outbox-sqlite";
 
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), navigate: jest.fn() } }));
+// Today's review list comes from the hifz plan (lib/hifz/review-left); these tests set it directly.
+jest.mock("@/lib/hifz/review-left", () => ({ loadReviewLeft: jest.fn() }));
+jest.mock("@/lib/notifications/calendar-file", () => ({ saveCalendarFile: jest.fn(async () => {}) }));
 
 type FakePlatform = {
   supportsScheduling: boolean;
@@ -47,10 +49,6 @@ type FakePlatform = {
   dismissed: string[];
   badge: number | null;
   nextId: number;
-  /** Runs as a cancel request reaches the OS, before it takes effect: an alarm can still go off. */
-  beforeCancel: () => void;
-  /** The foreground handler's callbacks from the latest configure call. */
-  foreground: { shouldPresent: (data: ReminderData) => boolean; onHidden: (data: ReminderData) => void } | null;
 };
 
 const fake: FakePlatform = {
@@ -62,8 +60,6 @@ const fake: FakePlatform = {
   dismissed: [],
   badge: null,
   nextId: 1,
-  beforeCancel: () => undefined,
-  foreground: null,
 };
 
 jest.mock("@/lib/notifications/platform", () => ({
@@ -76,9 +72,7 @@ jest.mock("@/lib/notifications/platform", () => ({
       fake.permission = fake.requested;
       return fake.requested;
     },
-    configure: async (options: NonNullable<FakePlatform["foreground"]>) => {
-      fake.foreground = { shouldPresent: options.shouldPresent, onHidden: options.onHidden };
-    },
+    configure: async () => {},
     listScheduled: async () => fake.scheduled.map(({ osId, data }) => ({ osId, data })),
     listPresented: async () => fake.presented,
     schedule: async (request: ReminderRequest) => {
@@ -87,7 +81,6 @@ jest.mock("@/lib/notifications/platform", () => ({
       return osId;
     },
     cancel: async (ids: readonly string[]) => {
-      fake.beforeCancel();
       fake.scheduled = fake.scheduled.filter((item) => !ids.includes(item.osId));
     },
     dismiss: async (ids: readonly string[]) => {
@@ -105,10 +98,6 @@ jest.mock("@/lib/notifications/platform", () => ({
 
 let store: OutboxDatabase;
 const TODAY = "2026-11-12";
-const ACCOUNT_A = "00000000-0000-4000-8000-00000000000a";
-const ACCOUNT_B = "00000000-0000-4000-8000-00000000000b";
-let signedInAccount: string | null = ACCOUNT_A;
-const accountOf = (userId: string) => ({ userId, isCurrent: () => signedInAccount === userId });
 const at = (date: string, hours: number, minutes = 0) => atLocalTime(date, hours * 60 + minutes);
 
 function day(date: string, status: "done" | "grace" = "done"): HabitDayRow {
@@ -143,18 +132,6 @@ function lastDays(count: number, endOffset = -1): string[] {
 /** The OS shows every reminder due by `until` and stops holding it, as a one-shot alarm does. */
 function osFires(until: Date) {
   fake.scheduled = fake.scheduled.filter((item) => item.data.at > until.getTime());
-}
-
-/**
- * One alarm goes off while the app is open: the OS lets go of it and the foreground handler shows it
- * or hides it, as lib/notifications/platform.native.ts does.
- */
-function firesWhileOpen(alarm: ScheduledReminder) {
-  const handler = fake.foreground;
-  if (!handler) throw new Error("The reminder platform was not configured");
-  fake.scheduled = fake.scheduled.filter((item) => item.osId !== alarm.osId);
-  if (handler.shouldPresent(alarm.data)) fake.presented = [...fake.presented, { osId: alarm.osId, data: alarm.data }];
-  else handler.onHidden(alarm.data);
 }
 
 function logRow(id: string) {
@@ -197,8 +174,6 @@ async function addLogRow(id: string, type: string, scheduled: Date, delivered: D
 
 beforeEach(async () => {
   store = await openOutboxDatabase();
-  signedInAccount = ACCOUNT_A;
-  setReminderAccountSource(() => signedInAccount);
   Object.assign(fake, {
     supportsScheduling: true,
     permission: { status: "granted", canAskAgain: true },
@@ -208,9 +183,8 @@ beforeEach(async () => {
     dismissed: [],
     badge: null,
     nextId: 1,
-    beforeCancel: () => undefined,
-    foreground: null,
   });
+  jest.mocked(loadReviewLeft).mockResolvedValue({ hasPlan: false, left: false });
   jest.spyOn(console, "warn").mockImplementation(() => {});
 });
 
@@ -394,16 +368,6 @@ describe("rescheduleReminders", () => {
     ).toBe(false);
   });
 
-  it("batches halaqa encouragement into one notification", async () => {
-    await seed([...lastDays(5), TODAY]);
-    await notifyGroupEncouragement(store.db, { account: accountOf(ACCOUNT_A), now: at(TODAY, 10) });
-    await notifyGroupEncouragement(store.db, { account: accountOf(ACCOUNT_A), now: at(TODAY, 10, 5) });
-    const group = fake.scheduled.filter((item) => item.data.type === "group_encouragement");
-    expect(group).toHaveLength(1);
-    expect(group[0].data.at).toBe(at(TODAY, 10, 30).getTime());
-    expect(group[0].request.body).not.toContain("{{");
-  });
-
   it("marks a reminder converted when a session starts within 2 hours", async () => {
     await seed(lastDays(5));
     await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
@@ -508,7 +472,7 @@ describe("rescheduleReminders", () => {
     await seed(lastDays(5));
     await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
     const original = fake.scheduled.find((item) => item.data.type === "wird_reminder" && item.data.localDate === TODAY)!;
-    await addLogRow("group-1", "group_encouragement", at(TODAY, 9));
+    await addLogRow("kahf-1", "friday_kahf", at(TODAY, 9));
     osFires(at(TODAY, 10));
     // It showed and is still in the tray.
     fake.presented = [...fake.presented, { osId: original.osId, data: original.data }];
@@ -564,177 +528,6 @@ describe("rescheduleReminders", () => {
   });
 });
 
-describe("halaqa encouragement batches (5.8.2)", () => {
-  const groupScheduled = () => fake.scheduled.filter((item) => item.data.type === "group_encouragement");
-  type StoredBatch = { account_id: string; count: number; log_id: string | null };
-  const batches = () => (storedSetting(LOCAL_KEYS.groupPending) as { batches: StoredBatch[] } | null)?.batches ?? [];
-  const scheduledBatchOwner = () =>
-    groupScheduled().map((item) => batches().find((batch) => batch.log_id === item.data.logId)?.account_id ?? null);
-
-  it("schedules only the signed-in account's batch, and records nothing once its account changed", async () => {
-    await seed([...lastDays(5), TODAY]);
-    expect(await notifyGroupEncouragement(store.db, { account: accountOf(ACCOUNT_A), now: at(TODAY, 10) })).toBe(true);
-    expect(groupScheduled()).toHaveLength(1);
-
-    // B signs in: A's notification leaves the OS, and A's later arrival is not recorded.
-    signedInAccount = ACCOUNT_B;
-    await rescheduleReminders(store.db, { now: at(TODAY, 10, 5), language: "en" });
-    expect(groupScheduled()).toHaveLength(0);
-    expect(await notifyGroupEncouragement(store.db, { account: accountOf(ACCOUNT_A), now: at(TODAY, 10, 6) })).toBe(false);
-    expect(batches()).toEqual([expect.objectContaining({ account_id: ACCOUNT_A, count: 1 })]);
-
-    // B signs in while A's arrival is being recorded: the check after the read stops it.
-    signedInAccount = ACCOUNT_A;
-    let checks = 0;
-    const switching = { userId: ACCOUNT_A, isCurrent: () => checks++ === 0 };
-    expect(await notifyGroupEncouragement(store.db, { account: switching, now: at(TODAY, 10, 7), count: 3 })).toBe(false);
-    expect(batches()).toEqual([expect.objectContaining({ account_id: ACCOUNT_A, count: 1 })]);
-
-    // B's own arrival is B's batch alone.
-    signedInAccount = ACCOUNT_B;
-    await notifyGroupEncouragement(store.db, { account: accountOf(ACCOUNT_B), now: at(TODAY, 10, 8), count: 2 });
-    expect(batches().map((batch) => [batch.account_id, batch.count])).toEqual([
-      [ACCOUNT_A, 1],
-      [ACCOUNT_B, 2],
-    ]);
-    expect(scheduledBatchOwner()).toEqual([ACCOUNT_B]);
-
-    // Back to A: A's batch is scheduled again and B's leaves the OS.
-    signedInAccount = ACCOUNT_A;
-    await rescheduleReminders(store.db, { now: at(TODAY, 10, 9), language: "en" });
-    expect(scheduledBatchOwner()).toEqual([ACCOUNT_A]);
-  });
-
-  it.each([
-    ["the account signs out", null],
-    ["another account signs in", ACCOUNT_B],
-  ])("removes a shown encouragement from the tray once %s", async (_label, next) => {
-    await seed([...lastDays(5), TODAY]);
-    await notifyGroupEncouragement(store.db, { account: accountOf(ACCOUNT_A), now: at(TODAY, 10) });
-    const own = groupScheduled()[0];
-    expect(own.data.accountId).toBe(ACCOUNT_A);
-    // The OS shows it at 10:30, next to one from an older build that names no account.
-    osFires(at(TODAY, 10, 30));
-    const { accountId: _owner, ...unowned } = own.data;
-    fake.presented = [
-      { osId: own.osId, data: own.data },
-      { osId: "unowned", data: { ...unowned, logId: "unowned-log" } },
-    ];
-    await rescheduleReminders(store.db, { now: at(TODAY, 10, 35), language: "en" });
-    expect(fake.dismissed).toEqual(["unowned"]);
-
-    signedInAccount = next;
-    await rescheduleReminders(store.db, { now: at(TODAY, 10, 40), language: "en" });
-    expect(fake.dismissed).toEqual(["unowned", own.osId]);
-  });
-
-  it("removes another account's shown encouragement even with reminders turned off", async () => {
-    await seed([...lastDays(5), TODAY]);
-    await notifyGroupEncouragement(store.db, { account: accountOf(ACCOUNT_A), now: at(TODAY, 10) });
-    const own = groupScheduled()[0];
-    osFires(at(TODAY, 10, 30));
-    fake.presented = [{ osId: own.osId, data: own.data }];
-    await writeReminderPref(store.db, { kind: "enabled", value: false });
-    signedInAccount = ACCOUNT_B;
-    await rescheduleReminders(store.db, { now: at(TODAY, 10, 40), language: "en" });
-    expect(fake.dismissed).toEqual([own.osId]);
-  });
-
-  // Fourth review, finding 3: the alarm goes off after the run read the tray and before it cancelled the
-  // alarm. Cancelling leaves a notification already shown, so A's activity stayed in B's tray.
-  it.each([
-    ["on", true],
-    ["off", false],
-  ])("removes another account's encouragement that goes off during the run, with reminders %s", async (_label, enabled) => {
-    await seed([...lastDays(5), TODAY]);
-    await notifyGroupEncouragement(store.db, { account: accountOf(ACCOUNT_A), now: at(TODAY, 10) });
-    const alarm = groupScheduled()[0];
-    expect(alarm.data.accountId).toBe(ACCOUNT_A);
-    if (!enabled) await writeReminderPref(store.db, { kind: "enabled", value: false });
-    fake.beforeCancel = () => {
-      if (!fake.scheduled.some((item) => item.osId === alarm.osId)) return;
-      fake.scheduled = fake.scheduled.filter((item) => item.osId !== alarm.osId);
-      fake.presented = [...fake.presented, { osId: alarm.osId, data: alarm.data }];
-    };
-
-    signedInAccount = ACCOUNT_B;
-    const result = await rescheduleReminders(store.db, { now: at(TODAY, 10, 30), language: "en" });
-    expect(result.status).toBe(enabled ? "scheduled" : "disabled");
-    expect(groupScheduled()).toEqual([]);
-    expect(fake.presented.filter((item) => item.data.type === "group_encouragement")).toEqual([]);
-    expect(fake.dismissed).toEqual([alarm.osId]);
-  });
-
-  it("lets only the signed-in account's encouragement show while the app is open", async () => {
-    await seed([...lastDays(5), TODAY]);
-    await notifyGroupEncouragement(store.db, { account: accountOf(ACCOUNT_A), now: at(TODAY, 10) });
-    const own = groupScheduled()[0].data;
-    const { accountId: _owner, ...unowned } = own;
-    const wird = fake.scheduled.find((item) => item.data.type !== "group_encouragement")?.data;
-    expect(wird).toBeDefined();
-
-    expect(shouldPresentReminder(own)).toBe(true);
-    expect(shouldPresentReminder(unowned)).toBe(false);
-    signedInAccount = ACCOUNT_B;
-    expect(shouldPresentReminder(own)).toBe(false);
-    signedInAccount = null;
-    expect(shouldPresentReminder(own)).toBe(false);
-    // Other reminders carry no account and show as before.
-    expect(shouldPresentReminder(wird!)).toBe(true);
-  });
-
-  // Fifth review, finding N5: A's encouragement went off while B was signed in, before the run that
-  // cancels it. The handler hid it and the OS let go of the alarm, so the run took it for delivered,
-  // retired A's batch, and A never got the encouragement.
-  it("gives an encouragement hidden from another account back to its owner, counted once", async () => {
-    await seed([...lastDays(5), TODAY]);
-    await configureReminderPlatform({ channelName: "Reminders", remindLaterAction: "Remind me in 1 hour" });
-    await notifyGroupEncouragement(store.db, { account: accountOf(ACCOUNT_A), now: at(TODAY, 10) });
-    const alarm = groupScheduled()[0];
-    expect(batches()).toEqual([expect.objectContaining({ account_id: ACCOUNT_A, log_id: alarm.data.logId })]);
-
-    signedInAccount = ACCOUNT_B;
-    firesWhileOpen(alarm);
-    expect(fake.presented).toEqual([]);
-    await rescheduleReminders(store.db, { now: at(TODAY, 10, 31), language: "en" });
-    expect(logRow(alarm.data.logId)).toEqual({ delivered_at: null, cancelled_at: at(TODAY, 10, 31).toISOString() });
-    expect(batches()).toEqual([expect.objectContaining({ account_id: ACCOUNT_A, count: 1, log_id: null })]);
-    expect(groupScheduled()).toEqual([]);
-    expect(fake.presented).toEqual([]);
-
-    // A signs in again: the batch goes out to A, and only that notification counts as delivered.
-    signedInAccount = ACCOUNT_A;
-    await rescheduleReminders(store.db, { now: at(TODAY, 10, 40), language: "en" });
-    const again = groupScheduled();
-    expect(again.map((item) => [item.data.accountId, item.data.at])).toEqual([
-      [ACCOUNT_A, at(TODAY, 10, 41).getTime()],
-    ]);
-    firesWhileOpen(again[0]);
-    expect(fake.presented.map((item) => item.osId)).toEqual([again[0].osId]);
-    await rescheduleReminders(store.db, { now: at(TODAY, 10, 45), language: "en" });
-    expect(logCount("type = 'group_encouragement' AND delivered_at IS NOT NULL")).toBe(1);
-    expect(logRow(again[0].data.logId)).toEqual({ delivered_at: at(TODAY, 10, 45).toISOString(), cancelled_at: null });
-    expect(batches()).toEqual([]);
-  });
-
-  it("gives an arrival after a delivered notification its own notification", async () => {
-    await seed([...lastDays(5), TODAY]);
-    // Leaves room under tomorrow's cap next to the morning wird reminder.
-    await writeReminderPref(store.db, { kind: "type", type: "streak_at_risk", value: false });
-    await notifyGroupEncouragement(store.db, { account: accountOf(ACCOUNT_A), now: at(TODAY, 10) });
-    expect(groupScheduled().map((item) => item.data.at)).toEqual([at(TODAY, 10, 30).getTime()]);
-    osFires(at(TODAY, 10, 30));
-
-    await notifyGroupEncouragement(store.db, { account: accountOf(ACCOUNT_A), now: at(TODAY, 11) });
-    // One a day: the new batch goes out the next morning, and only the delivered batch is retired, so
-    // later runs keep it.
-    expect(groupScheduled().map((item) => item.data.localDate)).toEqual([addDays(TODAY, 1)]);
-    await rescheduleReminders(store.db, { now: at(TODAY, 11, 5), language: "en" });
-    expect(groupScheduled().map((item) => item.data.localDate)).toEqual([addDays(TODAY, 1)]);
-    expect(batches()).toEqual([expect.objectContaining({ account_id: ACCOUNT_A, count: 1 })]);
-  });
-});
-
 describe("reconcileReminders", () => {
   const NOW = at(TODAY, 5, 19);
   const scheduledAt = (osId: string, type: "wird_reminder" | "streak_at_risk", time: Date) => ({
@@ -785,19 +578,21 @@ describe("reconcileReminders", () => {
 });
 
 describe("reminder routes", () => {
-  it("opens the page review for a page or half-page plan and the ayah review otherwise", async () => {
-    expect(await resolveReminderHref(store.db, "wird")).toBe("/flashcards/session");
+  it("asks the study resolver for the wird route: Home without a plan, the next step with one", async () => {
+    expect(await resolveReminderHref(store.db, "wird")).toBe("/(tabs)/home");
+    // A fresh plan has nothing to review yet and new lines to memorize today.
     await writeHifzPlan(store.db, { ...DEFAULT_HIFZ_PLAN, unit: "half" });
-    expect(await resolveReminderHref(store.db, "wird")).toBe("/hifz/review");
-    await writeHifzPlan(store.db, { ...DEFAULT_HIFZ_PLAN, unit: "ayah" });
-    expect(await resolveReminderHref(store.db, "wird")).toBe("/flashcards/session");
+    expect(await resolveReminderHref(store.db, "wird")).toBe("/hifz/memorize");
     expect(await resolveReminderHref(store.db, "kahf")).toEqual({ pathname: "/open", params: { surah: "18", ayah: "1" } });
   });
 
-  it("pushes the review or al-Kahf and navigates back to Home", async () => {
+  it("pushes a study step or al-Kahf and navigates, never pushes, to Home", async () => {
+    await openReminderRoute(store.db, "wird");
+    expect(router.navigate).toHaveBeenLastCalledWith("/(tabs)/home");
+    expect(router.push).not.toHaveBeenCalled();
     await writeHifzPlan(store.db, DEFAULT_HIFZ_PLAN);
     await openReminderRoute(store.db, "wird");
-    expect(router.push).toHaveBeenLastCalledWith("/hifz/review");
+    expect(router.push).toHaveBeenLastCalledWith("/hifz/memorize");
     await openReminderRoute(store.db, "home");
     expect(router.navigate).toHaveBeenLastCalledWith("/(tabs)/home");
   });
@@ -947,21 +742,68 @@ describe("a day already done under another headline (NOT-04, STR-07)", () => {
 });
 
 describe("hifz cards in the surah named by reminder copy (NOT-14)", () => {
-  it("names the overdue ayah card's surah even when hundreds of old chunk and page cards are due first", async () => {
+  const old = "2026-01-01T00:00:00.000Z";
+  const seed = () => {
     store.sql
-      .prepare("INSERT OR REPLACE INTO surahs (number, name_arabic, name_english, ayah_count, revelation_type) VALUES (2, 'سورة البقرة', 'The Cow', 286, 'Medinan')")
-      .run();
-    const insert = store.sql.prepare(
+      .prepare("INSERT OR REPLACE INTO surahs (number, name_arabic, name_english, ayah_count, revelation_type) VALUES (?, ?, ?, 286, 'Medinan')")
+      .run(2, "سورة البقرة", "The Cow");
+    store.sql
+      .prepare("INSERT OR REPLACE INTO surahs (number, name_arabic, name_english, ayah_count, revelation_type) VALUES (?, ?, ?, 200, 'Medinan')")
+      .run(3, "سورة آل عمران", "The Family of Imran");
+    return store.sql.prepare(
       `INSERT INTO study_cards (id, deck_id, due, stability, difficulty, elapsed_days, scheduled_days, learning_steps, reps, lapses, state,
         last_review, created_at, updated_at, deleted_at) VALUES (?, ?, ?, 1, 5, 0, 0, 0, 1, 0, 1, NULL, ?, ?, NULL)`,
     );
-    const old = "2026-01-01T00:00:00.000Z";
+  };
+  const setPlan = (unit: "ayah" | "page") =>
+    store.sql
+      .prepare("INSERT OR REPLACE INTO user_settings (key, value, updated_at) VALUES ('hifz_plan', ?, ?)")
+      .run(JSON.stringify({ ...DEFAULT_HIFZ_PLAN, unit }), old);
+
+  it("names the overdue ayah card's surah for an ayah plan, even when hundreds of old chunk and page cards are due first", async () => {
+    const insert = seed();
+    setPlan("ayah");
     for (let line = 1; line <= 320; line++) insert.run(`chunk:madani15:${line}:1-4`, "hifz-sabaq", old, old, old);
-    insert.run("2:255", "smart-retention", at(addDays(TODAY, -1), 8).toISOString(), old, old);
+    insert.run("2:255", "default-retention", at(addDays(TODAY, -1), 8).toISOString(), old, old);
 
     const context = await loadReminderContext(store.db, { now: at(TODAY, 3), language: "en" });
 
     expect(context.input.facts(TODAY)).toEqual({ surah: 2 });
+  });
+
+  it("never names a hidden Retention card for a page plan, and names a daily card's surah instead", async () => {
+    const insert = seed();
+    setPlan("page");
+    insert.run("2:255", "default-retention", at(addDays(TODAY, -2), 8).toISOString(), old, old);
+    insert.run("word:3:7:2", "meanings", at(addDays(TODAY, -1), 8).toISOString(), old, old);
+
+    const context = await loadReminderContext(store.db, { now: at(TODAY, 3), language: "en" });
+
+    expect(context.input.facts(TODAY)).toEqual({ surah: 3 });
+  });
+
+  it("names a similar-verse card only after its group has another memorized ayah", async () => {
+    const insert = seed();
+    setPlan("page");
+    store.sql
+      .prepare("INSERT INTO mutashabihat_groups (id, kind, cue, source, sort_order) VALUES ('g', 'similar', 'cue', 'test', 0)")
+      .run();
+    store.sql
+      .prepare("INSERT INTO mutashabihat_refs (group_id, sort_order, surah, ayah, surah_name_ar) VALUES ('g', 1, 3, 7, 'آل عمران')")
+      .run();
+    insert.run("mutashabihat:g:1", "default-mutashabihat", at(addDays(TODAY, -1), 8).toISOString(), old, old);
+
+    const initial = await loadReminderContext(store.db, { now: at(TODAY, 3), language: "en" });
+    expect(initial.input.facts(TODAY)).toEqual({});
+    store.sql.exec("INSERT INTO mutashabihat_refs (group_id, sort_order, surah, ayah) VALUES ('g', 2, 2, 1)");
+    for (const id of ["3:7", "2:1"]) {
+      insert.run(id, "default-retention", old, old, old);
+      store.sql.prepare("UPDATE study_cards SET reps = 1 WHERE id = ?").run(id);
+    }
+
+    const context = await loadReminderContext(store.db, { now: at(TODAY, 3), language: "en" });
+
+    expect(context.input.facts(TODAY)).toEqual({ surah: 3 });
   });
 });
 
@@ -1023,5 +865,155 @@ describe("yesterday's notification with reminders off (NOT-06)", () => {
     await rescheduleReminders(store.db, { now: at(TODAY, 7), language: "en" });
 
     expect(fake.presented).toEqual([]);
+  });
+});
+
+describe("the second sitting for review (REMIND-07)", () => {
+  const REVIEW = { kind: "clock", minutes: 19 * 60 } as const;
+  const reviewLeft = (left: boolean) => jest.mocked(loadReviewLeft).mockResolvedValue({ hasPlan: true, left });
+  const rawSetting = (key: string) => store.sql.prepare("SELECT value FROM user_settings WHERE key = ?").get(key)?.value ?? null;
+  const shownReview = (): PresentedReminder => ({
+    osId: "shown-review",
+    data: {
+      source: "hafiz-reminder",
+      logId: "shown-review-log",
+      type: "review_reminder",
+      localDate: TODAY,
+      route: "wird",
+      at: at(TODAY, 19).getTime(),
+      contentKey: "synthetic-review",
+    },
+  });
+
+  beforeEach(async () => {
+    reviewLeft(true);
+    await writeReminderPref(store.db, { kind: "reviewAnchor", value: REVIEW });
+  });
+
+  it("keeps the second sitting in its own synced key, and stores off as off", async () => {
+    expect((await readReminderPrefs(store.db)).reviewAnchor).toEqual(REVIEW);
+    expect(JSON.parse(String(rawSetting(REVIEW_ANCHOR_KEY)))).toEqual(REVIEW);
+    await writeReminderPref(store.db, { kind: "reviewAnchor", value: null });
+    expect(rawSetting(REVIEW_ANCHOR_KEY)).toBe("off");
+    expect((await readReminderPrefs(store.db)).reviewAnchor).toBeNull();
+    expect(rawSetting("notif_pref_review_reminder")).toBeNull();
+    const queued = store.sql.prepare("SELECT COUNT(*) AS count FROM sync_queue WHERE row_id = ?").get(REVIEW_ANCHOR_KEY);
+    expect(Number(queued?.count)).toBeGreaterThan(0);
+  });
+
+  it("schedules today's review reminder after the minimum, keeps it shown, and clears it once review is done", async () => {
+    await seed([...lastDays(5), TODAY]);
+    await rescheduleReminders(store.db, { now: at(TODAY, 9), language: "en" });
+    const review = fake.scheduled.find((item) => item.data.type === "review_reminder" && item.data.localDate === TODAY)!;
+    expect(review.data.at).toBe(at(TODAY, 19).getTime());
+    expect(review.data.route).toBe("wird");
+    expect(review.request.remindLaterAction).toBe(false);
+    expect(review.request.title).toBe("Second sitting");
+
+    osFires(at(TODAY, 19, 5));
+    fake.presented = [{ osId: review.osId, data: review.data }];
+    await rescheduleReminders(store.db, { now: at(TODAY, 19, 5), language: "en" });
+    // Only the minimum is met: review is still left, so the notification stays.
+    expect(fake.presented.map((item) => item.data.type)).toEqual(["review_reminder"]);
+
+    reviewLeft(false);
+    await rescheduleReminders(store.db, { now: at(TODAY, 19, 30), language: "en" });
+    expect(fake.dismissed).toEqual([review.osId]);
+  });
+
+  it.each(["excused", "paused", "second sitting off", "reminders off"] as const)("clears a shown review reminder when %s", async (change) => {
+    await seed(lastDays(5));
+    if (change === "excused") {
+      await putHabitDay(store.db, { ...day(TODAY), status: "excused", earned_status: null, reason: "travel", minimum_met: 0 });
+    } else if (change === "paused") {
+      await putUserSetting(store.db, "habit_pause", JSON.stringify({ start: TODAY, end: addDays(TODAY, 3) }));
+    } else if (change === "second sitting off") {
+      await writeReminderPref(store.db, { kind: "reviewAnchor", value: null });
+    } else {
+      await writeReminderPref(store.db, { kind: "enabled", value: false });
+    }
+    fake.presented = [shownReview()];
+    await rescheduleReminders(store.db, { now: at(TODAY, 19, 10), language: "en" });
+    expect(fake.dismissed).toEqual(["shown-review"]);
+  });
+
+  it("shows the Home banner after the review time once the minimum is met, until review is done", async () => {
+    fake.supportsScheduling = false;
+    await seed([...lastDays(5), TODAY]);
+    expect(await loadReminderBanner(store.db, { now: at(TODAY, 18), language: "en" })).toBeNull();
+    expect(await loadReminderBanner(store.db, { now: at(TODAY, 19, 30), language: "en" })).toEqual(
+      expect.objectContaining({ kind: "reminder", type: "review_reminder", route: "wird", title: "Second sitting" }),
+    );
+    reviewLeft(false);
+    expect(await loadReminderBanner(store.db, { now: at(TODAY, 19, 40), language: "en" })).toBeNull();
+  });
+
+  it.each(["excused", "paused", "no plan"] as const)("shows no review banner when today is %s", async (state) => {
+    fake.supportsScheduling = false;
+    // A recited day stays recited, so the excused case sets today aside before any session.
+    await seed(state === "excused" ? lastDays(5) : [...lastDays(5), TODAY]);
+    if (state === "excused") {
+      await putHabitDay(store.db, { ...day(TODAY), status: "excused", earned_status: null, reason: "travel", minimum_met: 0 });
+    } else if (state === "paused") {
+      await putUserSetting(store.db, "habit_pause", JSON.stringify({ start: TODAY, end: addDays(TODAY, 3) }));
+    } else {
+      jest.mocked(loadReviewLeft).mockResolvedValue({ hasPlan: false, left: false });
+    }
+    expect(await loadReminderBanner(store.db, { now: at(TODAY, 19, 30), language: "en" })).not.toEqual(
+      expect.objectContaining({ type: "review_reminder" }),
+    );
+  });
+
+  it("keeps the main-sitting banner before today's minimum, and shows the review one once it is met", async () => {
+    fake.supportsScheduling = false;
+    // A one-day streak, so no evening streak-risk slot caps the review out of the banner plan.
+    await seed(lastDays(1));
+    expect(await loadReminderBanner(store.db, { now: at(TODAY, 19, 30), language: "en" })).toEqual(
+      expect.objectContaining({ type: "wird_reminder" }),
+    );
+    await seed([TODAY]);
+    expect(await loadReminderBanner(store.db, { now: at(TODAY, 19, 30), language: "en" })).toEqual(
+      expect.objectContaining({ type: "review_reminder" }),
+    );
+  });
+
+  it("shows the review banner under an open earn-back once the minimum is met, but not before it", async () => {
+    fake.supportsScheduling = false;
+    for (let offset = -3; offset > -13; offset--) {
+      await putHabitDay(store.db, { ...day(addDays(TODAY, offset)), status: "excused", earned_status: null, reason: "illness", minimum_met: 0 });
+    }
+    expect(await loadReminderBanner(store.db, { now: at(TODAY, 19, 30), language: "en" })).not.toEqual(
+      expect.objectContaining({ type: "review_reminder" }),
+    );
+    await seed([TODAY]);
+    const context = await loadReminderContext(store.db, { now: at(TODAY, 19, 30), language: "en" });
+    expect(projectHabit(context.input, TODAY, at(TODAY, 19, 30)).snapshot.headline.kind).toBe("earn_back");
+    expect(await loadReminderBanner(store.db, { now: at(TODAY, 19, 30), language: "en" })).toEqual(
+      expect.objectContaining({ type: "review_reminder" }),
+    );
+  });
+
+  it("adds a second calendar event with its own UID while the second sitting is on", async () => {
+    await exportWirdCalendar(store.db, { now: at(TODAY, 9), language: "en" });
+    const both = jest.mocked(saveCalendarFile).mock.calls.at(-1)![1];
+    expect(both).toContain("UID:daily-wird@hafizquran.app");
+    expect(both).toContain("UID:daily-review@hafizquran.app");
+    expect(both).toContain(`DTSTART:${TODAY.replace(/-/g, "")}T190000`);
+    expect(both).toContain("SUMMARY:Review sitting (Hafiz)");
+    await writeReminderPref(store.db, { kind: "reviewAnchor", value: null });
+    await exportWirdCalendar(store.db, { now: at(TODAY, 9), language: "en" });
+    const one = jest.mocked(saveCalendarFile).mock.calls.at(-1)![1];
+    expect(one.match(/BEGIN:VEVENT/g)).toHaveLength(1);
+    expect(one).not.toContain("daily-review@hafizquran.app");
+  });
+
+  it("names the second sitting at session end only while it is ahead today with review left", async () => {
+    expect(await loadReviewSittingAhead(store.db, { now: at(TODAY, 9) })).toEqual(REVIEW);
+    expect(await loadReviewSittingAhead(store.db, { now: at(TODAY, 19, 30) })).toBeNull();
+    reviewLeft(false);
+    expect(await loadReviewSittingAhead(store.db, { now: at(TODAY, 9) })).toBeNull();
+    reviewLeft(true);
+    await writeReminderPref(store.db, { kind: "reviewAnchor", value: null });
+    expect(await loadReviewSittingAhead(store.db, { now: at(TODAY, 9) })).toBeNull();
   });
 });

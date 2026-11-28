@@ -1,3 +1,4 @@
+import { resolvePageFontStyle } from "@/lib/fonts/page-style";
 import { useState, useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { View, Text, Pressable, ScrollView, Platform, useWindowDimensions } from "react-native";
 import * as Clipboard from "expo-clipboard";
@@ -15,6 +16,7 @@ import { useReducedMotionPreference } from "@/lib/ui/reduced-motion";
 import { OverlayBody, OverlayHeader, ResponsiveSheet } from "@/components/ui/ResponsiveOverlay";
 import { quranPageFontName, quranPageFontPaletteStyle } from "@/lib/fonts/loader";
 import { useQuranPageFontReady } from "@/lib/fonts/use-quran-page-font";
+import { useArabicWordMeaning } from "./word-tabs/use-arabic-word-meaning";
 import { MeaningTab } from "./word-tabs/MeaningTab";
 import { IrabTab } from "./word-tabs/IrabTab";
 import { TasreefTab } from "./word-tabs/TasreefTab";
@@ -24,8 +26,9 @@ import { AyahDetailModal } from "./AyahDetailModal";
 import { DetailTabRow } from "./DetailTabRow";
 import { useDetailArrowKeys } from "./use-detail-arrow-keys";
 import {
-  fetchWordMeaningAr,
+  fetchWordNeighbors,
   fetchWordQcf2Glyph,
+  fetchReaderWordPositions,
   fetchWordRoot,
   fetchWordText,
   fetchWordTranslation,
@@ -42,7 +45,6 @@ type WordHeaderMeta = {
   lemma: string | null;
   rootCount: number | null;
   translationEn: string | null;
-  meaningAr: string | null;
   surahNameArabic: string | null;
   surahNameEnglish: string | null;
 };
@@ -54,7 +56,6 @@ const EMPTY_META: WordHeaderMeta = {
   lemma: null,
   rootCount: null,
   translationEn: null,
-  meaningAr: null,
   surahNameArabic: null,
   surahNameEnglish: null,
 };
@@ -70,13 +71,23 @@ export function WordDetailSheet() {
 
   const [activeTab, setActiveTab] = useState<TabKey>("meaning");
   const [ayahModalOpen, setAyahModalOpen] = useState(false);
-  const [adjacentWords, setAdjacentWords] = useState<{ previous: WordRef | null; next: WordRef | null }>({
-    previous: null,
-    next: null,
-  });
-  // The colour tajweed font draws black base glyphs on Android in dark themes, as in the reader, so
-  // those themes show the header word in the classic font there.
-  const headerFontStyle = Platform.OS !== "web" && isDark ? "qcf2" : WORD_HEADER_FONT_STYLE;
+  const [neighbors, setNeighbors] = useState<{
+    word: WordRef;
+    previous: WordRef | null;
+    next: WordRef | null;
+  } | null>(null);
+  const adjacentWords = neighbors?.word === detailWord ? neighbors : null;
+  // SPEC 3.10: the reader names a word by its glyph; the word tables and saved cards by the word's
+  // table position, which differs in the ayat that carry a mark glyph. Lookups and saves wait for it.
+  const [tableWord, setTableWord] = useState<{ word: WordRef; pos: number; unicodePos: number } | null>(null);
+  const tablePos = tableWord && tableWord.word === detailWord ? tableWord.pos : null;
+  const { meaning, updateMeaning } = useArabicWordMeaning(
+    db,
+    uiLanguage === "ar" && detailWord && tablePos !== null
+      ? { surah: detailWord.surah, ayah: detailWord.ayah, wordPos: tablePos }
+      : null,
+  );
+  const headerFontStyle = resolvePageFontStyle(WORD_HEADER_FONT_STYLE, isDark);
   const wordHeaderFontReady = useQuranPageFontReady(headerFontStyle, detailWord?.v2Page);
   const [headerMeta, setHeaderMeta] = useState<WordHeaderMeta>(EMPTY_META);
   const contentScrollRef = useRef<ScrollView>(null);
@@ -114,7 +125,7 @@ export function WordDetailSheet() {
   }, [closeDetail]);
 
   const handleNavigateWord = useCallback((direction: "previous" | "next") => {
-    const targetWord = adjacentWords[direction];
+    const targetWord = adjacentWords?.[direction];
     if (!targetWord) return;
     setAyahModalOpen(false);
     openDetail(targetWord);
@@ -130,19 +141,32 @@ export function WordDetailSheet() {
   useEffect(() => {
     if (!detailWord) return;
     let cancelled = false;
+    fetchReaderWordPositions(db, detailWord.surah, detailWord.ayah, detailWord.wordPos)
+      .catch(() => ({ table: detailWord.wordPos, unicode: detailWord.wordPos }))
+      .then((positions) => {
+        if (!cancelled) setTableWord({ word: detailWord, pos: positions.table, unicodePos: positions.unicode });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [db, detailWord]);
+
+  useEffect(() => {
+    if (!detailWord || tablePos === null) return;
+    let cancelled = false;
     setHeaderMeta(EMPTY_META);
     Promise.all([
-      fetchWordText(db, detailWord.surah, detailWord.ayah, detailWord.wordPos),
+      fetchWordText(db, detailWord.surah, detailWord.ayah, tablePos),
+      // The glyph keeps the reader's number: it draws what was tapped.
       fetchWordQcf2Glyph(db, detailWord.surah, detailWord.ayah, detailWord.wordPos),
-      fetchWordRoot(db, detailWord.surah, detailWord.ayah, detailWord.wordPos),
-      fetchWordTranslation(db, detailWord.surah, detailWord.ayah, detailWord.wordPos),
-      fetchWordMeaningAr(db, detailWord.surah, detailWord.ayah, detailWord.wordPos),
+      fetchWordRoot(db, detailWord.surah, detailWord.ayah, tablePos),
+      fetchWordTranslation(db, detailWord.surah, detailWord.ayah, tablePos),
       db.getFirstAsync<{ name_arabic: string; name_english: string }>(
         "SELECT name_arabic, name_english FROM surahs WHERE number = ?",
         [detailWord.surah]
       ),
     ])
-      .then(async ([wordText, qcf2Glyph, rootMeta, wordTranslation, meaningAr, surahRow]) => {
+      .then(async ([wordText, qcf2Glyph, rootMeta, wordTranslation, surahRow]) => {
         if (cancelled) return;
         let rootCount: number | null = null;
         if (rootMeta?.root) {
@@ -160,7 +184,6 @@ export function WordDetailSheet() {
           lemma: rootMeta?.lemma ?? null,
           rootCount,
           translationEn: wordTranslation?.translation_en ?? null,
-          meaningAr: meaningAr?.meaning?.trim().split(/\r?\n/)[0]?.trim() || null,
           surahNameArabic: surahRow?.name_arabic ?? null,
           surahNameEnglish: surahRow?.name_english ?? null,
         });
@@ -171,47 +194,25 @@ export function WordDetailSheet() {
     return () => {
       cancelled = true;
     };
-  }, [db, detailWord?.surah, detailWord?.ayah, detailWord?.wordPos]);
-
+  }, [db, detailWord, tablePos]);
 
   useEffect(() => {
     if (!detailWord) {
-      setAdjacentWords({ previous: null, next: null });
+      setNeighbors(null);
       return;
     }
     let cancelled = false;
-    Promise.all([
-      db.getFirstAsync<WordRef>(
-        `SELECT wr.surah, wr.ayah, wr.word_pos AS wordPos, q.v2_page AS v2Page
-         FROM word_roots wr
-         JOIN quran_text q ON q.surah = wr.surah AND q.ayah = wr.ayah
-         WHERE wr.surah < ?
-            OR (wr.surah = ? AND wr.ayah < ?)
-            OR (wr.surah = ? AND wr.ayah = ? AND wr.word_pos < ?)
-         ORDER BY wr.surah DESC, wr.ayah DESC, wr.word_pos DESC
-         LIMIT 1`,
-        [detailWord.surah, detailWord.surah, detailWord.ayah, detailWord.surah, detailWord.ayah, detailWord.wordPos]
-      ),
-      db.getFirstAsync<WordRef>(
-        `SELECT wr.surah, wr.ayah, wr.word_pos AS wordPos, q.v2_page AS v2Page
-         FROM word_roots wr
-         JOIN quran_text q ON q.surah = wr.surah AND q.ayah = wr.ayah
-         WHERE wr.surah > ?
-            OR (wr.surah = ? AND wr.ayah > ?)
-            OR (wr.surah = ? AND wr.ayah = ? AND wr.word_pos > ?)
-         ORDER BY wr.surah, wr.ayah, wr.word_pos
-         LIMIT 1`,
-        [detailWord.surah, detailWord.surah, detailWord.ayah, detailWord.surah, detailWord.ayah, detailWord.wordPos]
-      ),
-    ]).then(([previous, next]) => {
-      if (!cancelled) setAdjacentWords({ previous: previous ?? null, next: next ?? null });
-    }).catch(() => {
-      if (!cancelled) setAdjacentWords({ previous: null, next: null });
-    });
+    fetchWordNeighbors(db, detailWord)
+      .then(({ previous, next }) => {
+        if (!cancelled) setNeighbors({ word: detailWord, previous, next });
+      })
+      .catch(() => {
+        if (!cancelled) setNeighbors(null);
+      });
     return () => {
       cancelled = true;
     };
-  }, [db, detailWord?.surah, detailWord?.ayah, detailWord?.wordPos]);
+  }, [db, detailWord]);
 
   useEffect(() => {
     if (activeTab === "irab") return;
@@ -236,14 +237,16 @@ export function WordDetailSheet() {
 
   if (!detailWord) return null;
 
-  const { surah, ayah, wordPos } = detailWord;
+  const { surah, ayah } = detailWord;
+  // Shown and looked up by table position; the tabs wait for it (a local read of one ayah).
+  const wordPos = tablePos ?? detailWord.wordPos;
   const isArabicMode = uiLanguage === "ar";
   const panelIconColor = isDark ? "#a3a3a3" : effectiveTheme === "white" ? "#71717A" : "#7A634D";
   const accentColor = isDark ? "#2dd4bf" : "#0f766e";
   const surahName = isArabicMode ? headerMeta.surahNameArabic : headerMeta.surahNameEnglish;
   const reference = formatAyahRef(isRTL, surah, ayah, wordPos);
   const referenceLabel = surahName ? `${surahName} ${reference}` : reference;
-  const gloss = isArabicMode ? headerMeta.meaningAr : headerMeta.translationEn;
+  const gloss = isArabicMode ? meaning?.meaning?.trim().split(/\r?\n/)[0]?.trim() : headerMeta.translationEn;
 
   return (
     <>
@@ -265,13 +268,13 @@ export function WordDetailSheet() {
                 <PanelNavIcon
                   icon={isRTL ? <ChevronRight size={18} color={panelIconColor} /> : <ChevronLeft size={18} color={panelIconColor} />}
                   onPress={() => handleNavigateWord("previous")}
-                  disabled={!adjacentWords.previous}
+                  disabled={!adjacentWords?.previous}
                   accessibilityLabel={s.previousWord}
                 />
                 <PanelNavIcon
                   icon={isRTL ? <ChevronLeft size={18} color={panelIconColor} /> : <ChevronRight size={18} color={panelIconColor} />}
                   onPress={() => handleNavigateWord("next")}
-                  disabled={!adjacentWords.next}
+                  disabled={!adjacentWords?.next}
                   accessibilityLabel={s.nextWord}
                 />
               </View>
@@ -381,8 +384,8 @@ export function WordDetailSheet() {
             </View>
 
             <OverlayBody scrollRef={contentScrollRef} contentContainerClassName="px-5">
-              {activeTab === "meaning" && <MeaningTab surah={surah} ayah={ayah} wordPos={wordPos} />}
-              {activeTab === "irab" && (
+              {tablePos === null ? null : activeTab === "meaning" && <MeaningTab surah={surah} ayah={ayah} wordPos={wordPos} arMeaning={meaning} onMeaningChange={updateMeaning} />}
+              {tablePos !== null && activeTab === "irab" && (
                 <IrabTab
                   surah={surah}
                   ayah={ayah}
@@ -390,11 +393,11 @@ export function WordDetailSheet() {
                   onScrollToMatch={(y) => contentScrollRef.current?.scrollTo({ y, animated: !reduceMotion })}
                 />
               )}
-              {activeTab === "tajweed" && <TajweedTab surah={surah} ayah={ayah} wordPos={wordPos} />}
-              {activeTab === "tasreef" && (
+              {tablePos !== null && activeTab === "tajweed" && <TajweedTab surah={surah} ayah={ayah} wordPos={tableWord?.unicodePos ?? wordPos} />}
+              {tablePos !== null && activeTab === "tasreef" && (
                 <TasreefTab surah={surah} ayah={ayah} wordPos={wordPos} onRootPress={() => setActiveTab("occurrences")} />
               )}
-              {activeTab === "occurrences" && <OccurrencesTab surah={surah} ayah={ayah} wordPos={wordPos} />}
+              {tablePos !== null && activeTab === "occurrences" && <OccurrencesTab surah={surah} ayah={ayah} wordPos={wordPos} />}
             </OverlayBody>
           </View>
         </View>

@@ -534,7 +534,7 @@ async function restoreAccountDataIfNeeded(
     return { pulled: 0, accountRestored: false, localDataReplaced: false, restoreCompleted: true };
   }
 
-  if (!(await requiresRestoreConsent(db))) {
+  if (!hadPause && !(await requiresRestoreConsent(db))) {
     owner.requireCurrent();
     let replaced = false;
     await db.withTransactionAsync(async (tx) => {
@@ -809,14 +809,19 @@ async function readReplacedLocalState(db: DatabaseExecutor): Promise<ReplacedLoc
  * Device-only state built from the replaced account's data: today's hifz page list, the monthly
  * check, today's extras and pending reminder follow-ups. Rebuilt from the restored account.
  *
- * Pending halaqa encouragement batches (notif_group_pending) stay: each batch names its account and
- * only the signed-in account's batches are scheduled, while each account's acknowledged ids stay
- * under its own key. Dropping the batches would leave those ids acknowledged and never announced.
+ * Halaqa encouragement rows from earlier builds (notif_group_pending and the per-account
+ * device_halaqa_encouragements_acked:* keys) stay untouched. Nothing reads or writes them, and the
+ * server rows they point to were dropped with Halaqa (migration 20261120120000), so they can never
+ * show anything again. They are not built from the restored account, and removing them would need a
+ * cleanup write on every device for rows that do nothing.
  */
 const ACCOUNT_DERIVED_DEVICE_KEYS = new Set([
   "device_hifz_today_plan",
   "device_monthly_check",
   "device_wird_extras",
+  "device_daily_study_extra",
+  "device_meanings_offer",
+  "device_meanings_first_reviews",
   "notif_remind_later",
   "notif_banner_dismissed",
 ]);
@@ -889,6 +894,28 @@ function newConsentToken(): string {
   return random ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
 }
 
+/** Refresh an open confirmation without applying a snapshot or running ordinary sync. */
+export async function refreshRestoreConsent(db: AppDatabase) {
+  const owner = captureSyncOwner();
+  if (!owner || !isSupabaseConfigured()) throw new Error("Restore account unavailable");
+  const snapshotStartedAt = new Date().toISOString();
+  const remoteRows = await fetchRemoteAccountRows(owner.userId, owner);
+  owner.requireCurrent();
+  // Another tab may have cancelled or finished the restore during the fetch.
+  const captured: { pause: RestorePauseState | null; state?: ReplacedLocalState } = { pause: null };
+  await db.withTransactionAsync(async (tx) => {
+    captured.pause = await readRestorePause(tx, owner.userId);
+    if (captured.pause === "pending_consent" && countRemoteRows(remoteRows) > 0) {
+      captured.state = await readReplacedLocalState(tx);
+    }
+  });
+  owner.requireCurrent();
+  return {
+    pause: captured.pause,
+    request: captured.state ? createPreparedRequest(owner, remoteRows, snapshotStartedAt, captured.state) : null,
+  };
+}
+
 async function prepareRestoreConsent(
   db: AppDatabase,
   owner: SyncOwner,
@@ -908,6 +935,15 @@ async function prepareRestoreConsent(
   owner.requireCurrent();
   const state = captured.state;
   if (!state) throw new Error("Restore consent was not prepared");
+  return createPreparedRequest(owner, remoteRows, snapshotStartedAt, state);
+}
+
+function createPreparedRequest(
+  owner: SyncOwner,
+  remoteRows: RemoteAccountRows,
+  snapshotStartedAt: string,
+  state: ReplacedLocalState,
+): RestoreConsentRequest {
   const preparedAt = Date.now();
   const token = newConsentToken();
   preparedConsent = {
@@ -1550,7 +1586,7 @@ async function insertRemoteStudyCard(
     return;
   }
 
-  // The cached page tier travels with the card, so a restored device knows its manzil pages.
+  // The cached page tier travels with the card, so a restored device knows its long-term pages.
   await db.runAsync(
     `INSERT INTO study_cards
      (id, deck_id, due, stability, difficulty, elapsed_days, scheduled_days,

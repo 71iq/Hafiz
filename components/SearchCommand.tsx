@@ -136,8 +136,10 @@ export function SearchCommand({ visible, onClose, onNavigateToAyah, initialQuery
 
   const loadRootIndex = useCallback(async () => {
     if (rootIndexRef.current) return rootIndexRef.current;
+    // Building the dictionary reads every word with a root. A table scan avoids scattered reads
+    // for the lemma and spelling, which the root index does not contain.
     const rows = await db.getAllAsync<{ root: string; lemma: string | null; word_text: string | null }>(
-      `SELECT root, lemma, word_text FROM word_roots WHERE root IS NOT NULL GROUP BY root, lemma, word_text`
+      `SELECT root, lemma, word_text FROM word_roots NOT INDEXED WHERE root IS NOT NULL GROUP BY root, lemma, word_text`
     );
     const lemmaMap = new Map<string, Set<string>>();
     const wordMap = new Map<string, Set<string>>();
@@ -276,8 +278,8 @@ export function SearchCommand({ visible, onClose, onNavigateToAyah, initialQuery
              FROM quran_text q
              LEFT JOIN translations t ON q.surah = t.surah AND q.ayah = t.ayah
              JOIN surahs s ON q.surah = s.number
-             WHERE q.text_search LIKE '%' || ? || '%'
-                OR LOWER(t.text_en) LIKE '%' || LOWER(?) || '%'
+             WHERE INSTR(q.text_search, ?) > 0
+                OR INSTR(LOWER(t.text_en), LOWER(?)) > 0
              ORDER BY q.surah, q.ayah
              LIMIT ${TEXT_RESULT_LIMIT}`,
             [stripped, trimmed]
@@ -1016,8 +1018,9 @@ export function SearchCommand({ visible, onClose, onNavigateToAyah, initialQuery
       dismissOnBackdrop
       maxWidth={900}
       maxHeight={modalHeight}
+      phoneSheetHeight="max"
     >
-      <View className="flex-1" style={{ height: modalHeight, maxHeight: modalHeight }}>
+      <View style={isPhone ? { flex: 1, minHeight: 0 } : { height: modalHeight }}>
         {/* The Cancel button below is the one close control, so the header carries only the title. */}
         <OverlayHeader title={s.searchTitle} isRTL={isRTL} />
 
@@ -1025,7 +1028,7 @@ export function SearchCommand({ visible, onClose, onNavigateToAyah, initialQuery
         <View className="px-5 pt-4 pb-3 items-center gap-2" style={rowDirection}>
           {/* Mirrored by hand, so pinned LTR: an inherited RTL direction would flip it back. */}
           <View
-            className={`${isRTL ? "flex-row-reverse" : "flex-row"} flex-1 items-center gap-2.5 bg-surface-low dark:bg-surface-dark-low rounded-full ${isRTL ? "pl-1 pr-4" : "pl-4 pr-1"} min-h-[44px]`}
+            className={`${isRTL ? "flex-row-reverse" : "flex-row"} min-w-0 flex-1 items-center gap-2.5 bg-surface-low dark:bg-surface-dark-low rounded-full ${isRTL ? "pl-1 pr-4" : "pl-4 pr-1"} min-h-[44px]`}
             style={{ direction: "ltr" }}
           >
             <Search size={18} color={mutedColor} />
@@ -1042,6 +1045,7 @@ export function SearchCommand({ visible, onClose, onNavigateToAyah, initialQuery
               onSubmitEditing={handleSubmit}
               style={{
                 flex: 1,
+                minWidth: 0,
                 fontFamily: "Manrope_500Medium",
                 fontSize: 15,
                 color: isDark ? "#e5e5e5" : "#2D2D2D",
@@ -1061,7 +1065,7 @@ export function SearchCommand({ visible, onClose, onNavigateToAyah, initialQuery
                 onPress={handleClear}
                 accessibilityRole="button"
                 accessibilityLabel={s.homeSearchClear}
-                className="h-11 w-11 items-center justify-center rounded-full"
+                className="h-11 w-11 shrink-0 items-center justify-center rounded-full"
                 style={(state) => focusRing(state, focusColor)}
               >
                 <X size={18} color={mutedColor} />
@@ -1072,7 +1076,7 @@ export function SearchCommand({ visible, onClose, onNavigateToAyah, initialQuery
             onPress={onClose}
             accessibilityRole="button"
             accessibilityLabel={s.homeSearchClose}
-            className="min-h-[44px] justify-center px-2"
+            className="min-h-[44px] min-w-11 shrink-0 justify-center px-2"
             style={(state) => focusRing(state, focusColor)}
           >
             <Text style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14, color: focusColor }}>{s.homeSearchCancel}</Text>

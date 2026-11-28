@@ -37,7 +37,8 @@ fi
 
 repo_vars=$(gh variable list --json name,value 2>/dev/null || echo '[]')
 for name in EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_ANON_KEY EXPO_PUBLIC_QF_USER_AUTH_ENABLED \
-  EXPO_PUBLIC_QF_CONTENT_ENABLED EXPO_PUBLIC_EMAIL_AUTH_FLOWS_ENABLED EXPO_PUBLIC_SOCIAL_AUTH_PROVIDERS; do
+  EXPO_PUBLIC_QF_CONTENT_ENABLED EXPO_PUBLIC_EMAIL_AUTH_FLOWS_ENABLED EXPO_PUBLIC_SOCIAL_AUTH_PROVIDERS \
+  EXPO_PUBLIC_BOARD_ENABLED; do
   if [ -z "${!name:-}" ]; then
     value=$(node -e 'const v=JSON.parse(process.argv[1]).find((x)=>x.name===process.argv[2]);process.stdout.write(v?v.value:"")' "$repo_vars" "$name")
     [ -n "$value" ] && export "$name=$value"
@@ -73,8 +74,12 @@ cert=$("$APKSIGNER" verify --print-certs "$APK" 2>/dev/null |
 
 FILE="hafiz-$VERSION_NAME-$VERSION_CODE.apk"
 SHA=$(sha256sum "$APK" | cut -d' ' -f1)
-MANIFEST=$(node -e 'console.log(JSON.stringify({versionCode:+process.argv[1],versionName:process.argv[2],apk:"/downloads/android/"+process.argv[3],sha256:process.argv[4]}))' \
-  "$VERSION_CODE" "$VERSION_NAME" "$FILE" "$SHA")
+# Older installed clients still use MD5. Current clients verify SHA-256 natively.
+SIZE=$(stat -c %s "$APK")
+MD5=$(md5sum "$APK" | cut -d' ' -f1)
+MANIFEST=$(node -e 'const [code, name, file, sha256, size, md5] = process.argv.slice(1);
+  console.log(JSON.stringify({versionCode:+code,versionName:name,apk:"/downloads/android/"+file,sha256,size:+size,md5}))' \
+  "$VERSION_CODE" "$VERSION_NAME" "$FILE" "$SHA" "$SIZE" "$MD5")
 
 echo "Publishing $FILE ($SHA)"
 remote "install -d -m 755 $REMOTE_DIR && cat > $REMOTE_DIR/.$FILE.part" < "$APK"

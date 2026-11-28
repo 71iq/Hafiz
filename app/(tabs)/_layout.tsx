@@ -1,7 +1,7 @@
 import { useEffect, useMemo, type ReactNode } from "react";
 import { Platform, View } from "react-native";
-import { Tabs } from "expo-router";
-import { House, BookOpen, BarChart3, Settings, Trophy, MessageSquare, BookMarked, Users } from "lucide-react-native";
+import { Tabs, usePathname } from "expo-router";
+import { House, BookOpen, BarChart3, Settings, Trophy, MessageSquare, BookMarked } from "lucide-react-native";
 import { useDatabaseStatus } from "@/lib/database/provider";
 import { DatabaseErrorState } from "@/components/ui/DatabaseErrorState";
 import { LoadingScreen } from "@/components/LoadingScreen";
@@ -54,10 +54,11 @@ function SyncOwner({ children }: { children: ReactNode }) {
   );
 }
 
-/** Ctrl/Cmd+K and `/` open the existing Search outside text editing and open overlays (web). */
+/** Mushaf opens its own Search so closing it takes the reader back to the current ayah. */
 function useSearchShortcut() {
+  const pathname = usePathname();
   useEffect(() => {
-    if (Platform.OS !== "web" || typeof document === "undefined") return;
+    if (Platform.OS !== "web" || typeof document === "undefined" || pathname === "/mushaf") return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (!isSearchShortcut(event)) return;
       if (document.querySelector('[aria-modal="true"]')) return;
@@ -66,7 +67,7 @@ function useSearchShortcut() {
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [pathname]);
 }
 
 // Home is the tab navigator's initial route so Back never lands on the hidden index redirect.
@@ -150,29 +151,15 @@ function TabsWithStrings() {
             ),
           }}
         />
-        {/* Phones show Home, Mushaf, Progress and Settings (AppNavigation PHONE_TAB_ROUTES); Halaqa and
-            Board are reached from labeled rows on Home and Progress. From 768px the panel and sidebar
-            list all six destinations. The Board keeps the leaderboard route. */}
+        {/* Phones show Home, Mushaf, Progress and Settings (AppNavigation PHONE_TAB_ROUTES); the
+            Board is reached from labeled rows on Home and Progress. From 768px the panel and sidebar
+            list all five destinations. The Board keeps the leaderboard route. */}
         <Tabs.Screen
           name="mushaf"
           options={{
             title: s.tabMushaf,
             tabBarIcon: ({ color, size }) => (
               <BookOpen
-                size={size}
-                color={color}
-                fill="none"
-                strokeWidth={2}
-              />
-            ),
-          }}
-        />
-        <Tabs.Screen
-          name="halaqa"
-          options={{
-            title: s.tabHalaqa,
-            tabBarIcon: ({ color, size }) => (
-              <Users
                 size={size}
                 color={color}
                 fill="none"

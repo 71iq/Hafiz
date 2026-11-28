@@ -22,8 +22,8 @@ jest.mock("react-native", () => ({
   },
 }));
 jest.mock("@/lib/database/native-loaders", () => ({
-  nativeRequires: {},
-  nativeTafseerRequires: {},
+  loadNativeData: jest.fn(),
+  loadNativeTafseer: jest.fn(),
   nativeTafsirSourceLoader: (source: string, surah: number) => () => {
     mockLoaderCalls.push({ source, surah });
     return mockLoadSourceFile(source, surah);
@@ -31,7 +31,7 @@ jest.mock("@/lib/database/native-loaders", () => ({
 }));
 jest.mock("@/lib/database/schema", () => ({
   createSchema: jest.fn(),
-  createTextSearchIndex: jest.fn(),
+  createQuranTextIndexes: jest.fn(),
   migrateUserSchema: jest.fn(),
 }));
 jest.mock("@/lib/arabic", () => ({

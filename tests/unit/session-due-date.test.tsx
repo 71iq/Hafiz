@@ -1,6 +1,6 @@
 import React from "react";
 import * as ReactNative from "react-native";
-import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react-native";
+import { act, cleanup, fireEvent, fireEventAsync, render, waitFor, within } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import FlashcardSessionScreenWrapper from "@/app/flashcards/session";
 import { Card } from "@/components/ui/Card";
@@ -17,6 +17,8 @@ import type { SmartCardContent, SmartDeckRef } from "@/lib/fsrs/smart-decks";
 import { DEFAULT_RECITATION_ID } from "@/lib/quran-foundation/recitations";
 import { DEFAULT_TAFSIR_SOURCE } from "@/lib/tafsir/sources";
 import { endReviewSession, recordSessionProgress, startReviewSession } from "@/lib/fsrs/review-sessions";
+import { DAILY_SESSION_DECK_ID, loadDailyReviewQueue, readDailySessionDeckIds } from "@/lib/study/daily-queue";
+import { readMemorizedAyahs } from "@/lib/hifz/memorized-ayahs";
 import { loadHabitOverview, makeUpTarget, recordWirdProgress } from "@/lib/habit/queries";
 import { readDhuhrResolver } from "@/lib/prayer/settings";
 import { recordCleanRecitation } from "@/lib/hifz/errors";
@@ -70,6 +72,7 @@ const NativeModal = ReactNative.Modal;
 const mockDatabase = Object.freeze({
   identity: "session-due-date-database",
   getFirstAsync: jest.fn(async (): Promise<unknown> => null),
+  getAllAsync: async () => [],
   withTransactionAsync: async (task: (transaction: unknown) => Promise<void>) => task(mockDatabase),
 });
 const mockRouterReplace = jest.fn();
@@ -121,6 +124,7 @@ const mockSettings: ReturnType<typeof useSettings> = {
   setViewMode: jest.fn(),
   quranFontStyle: "qcf2",
   quranRenderFontStyle: "qcf2",
+  classicDownloadState: "ready",
   setQuranFontStyle: jest.fn(),
   quranMarkerStyle: "auto",
   setQuranMarkerStyle: jest.fn(),
@@ -165,6 +169,8 @@ const mockSettings: ReturnType<typeof useSettings> = {
   setAudioDelaySeconds: jest.fn(),
   hapticsEnabled: true,
   setHapticsEnabled: jest.fn(),
+  autoDownloadUpdates: true,
+  setAutoDownloadUpdates: jest.fn(),
   isRTL: true,
   isDark: false,
   isLoaded: true,
@@ -177,10 +183,17 @@ const safeAreaMetrics = {
 const originalWindowDimensions = ReactNative.Dimensions.get("window");
 const originalScreenDimensions = ReactNative.Dimensions.get("screen");
 
+/** The route's params: one deck by default; the daily-scope cases change them. */
+let mockSessionParams: { deckId?: string; scope?: string } = { deckId: "fixture-session-deck" };
 jest.mock("expo-router", () => ({
   router: { replace: (...args: unknown[]) => mockRouterReplace(...args), dismissTo: jest.fn() },
   useNavigation: () => mockNavigation,
-  useLocalSearchParams: () => ({ deckId: "fixture-session-deck" }),
+  useLocalSearchParams: () => mockSessionParams,
+}));
+jest.mock("@/lib/study/daily-queue", () => ({
+  ...jest.requireActual<typeof import("@/lib/study/daily-queue")>("@/lib/study/daily-queue"),
+  loadDailyReviewQueue: jest.fn(),
+  readDailySessionDeckIds: jest.fn(),
 }));
 
 /** Screen focus for useIsFocused; a test takes it away and gives it back like a screen pushed on top. */
@@ -243,7 +256,10 @@ jest.mock("@/lib/fsrs/queries", () => ({
 
 jest.mock("@/lib/fsrs/smart-decks", () => ({
   getSmartCardContent: jest.fn(),
+  // The session compares deck ids (the Retention note), so the real ids stay.
+  SMART_DECK_IDS: jest.requireActual<typeof import("@/lib/fsrs/smart-decks")>("@/lib/fsrs/smart-decks").SMART_DECK_IDS,
 }));
+jest.mock("@/lib/hifz/memorized-ayahs", () => ({ ...jest.requireActual("@/lib/hifz/memorized-ayahs"), readMemorizedAyahs: jest.fn() }));
 
 // The wird day is written inside the grade transaction; its rules are covered by habit-wird-progress.
 jest.mock("@/lib/habit/queries", () => ({
@@ -386,14 +402,15 @@ const firstSmartContent: SmartCardContent = {
   kind: "mutashabihat",
   cue: firstCue,
   targetRef: firstRef,
-  refs: [firstRef],
+  refs: [firstRef, { ...makeSmartRef("fixture-one", 2, 12), sortOrder: 1 }],
 };
 const secondSmartContent: SmartCardContent = {
   kind: "mutashabihat",
   cue: secondCue,
   targetRef: secondRef,
-  refs: [secondRef],
+  refs: [secondRef, { ...makeSmartRef("fixture-two", 3, 22), sortOrder: 1 }],
 };
+const firstDefaultAnswer = firstSmartContent.refs.map(ref => ref.textUthmani).join("\n\n");
 const smartContentById = new Map<string, SmartCardContent>([
   [firstCard.id, firstSmartContent],
   [secondCard.id, secondSmartContent],
@@ -733,6 +750,7 @@ function expectNoUnrelatedCardActionServiceCalls(): void {
 describe("Flashcard session due-date editor characterization", () => {
   beforeEach(() => {
     jest.resetAllMocks();
+    mockSessionParams = { deckId: "fixture-session-deck" };
     mockPreventRemove = null;
     mockDatabase.getFirstAsync.mockResolvedValue(null);
     jest.mocked(startReviewSession).mockReturnValue(fixtureSession);
@@ -752,6 +770,7 @@ describe("Flashcard session due-date editor characterization", () => {
     });
     jest.mocked(loadReviewQueue).mockResolvedValue(reviewQueue([firstCard, secondCard]));
     jest.mocked(getSmartCardContent).mockImplementation(async (_db, cardId) => smartContentById.get(cardId) ?? null);
+    jest.mocked(readMemorizedAyahs).mockResolvedValue(null);
     jest.mocked(setStudyCardDueDate).mockResolvedValue(firstCard);
     jest.mocked(loadQuranPageFont).mockResolvedValue();
     jest.mocked(isQuranPageFontLoaded).mockReturnValue(true);
@@ -768,6 +787,99 @@ describe("Flashcard session due-date editor characterization", () => {
 
   it("keeps a finite React Native clock after fixture mock reset", () => {
     expect(Number.isFinite(performance.now())).toBe(true);
+  });
+
+  it.each([
+    ["scope=daily", { scope: "daily" }],
+    ["the bare route", {}],
+  ])("opens today's daily session for %s, recorded under the daily deck id so it spends the budget", async (_label, params) => {
+    mockSessionParams = params;
+    jest.mocked(loadDailyReviewQueue).mockResolvedValue(reviewQueue([firstCard, secondCard]));
+    jest.mocked(readDailySessionDeckIds).mockResolvedValue([]);
+    const view = renderSession();
+    await waitFor(() => expect(view.getByText(firstCue)).toBeTruthy());
+    expect(loadDailyReviewQueue).toHaveBeenCalledTimes(1);
+    expect(loadReviewQueue).not.toHaveBeenCalled();
+    expect(startReviewSession).toHaveBeenCalledWith("cards", { deckId: DAILY_SESSION_DECK_ID });
+  });
+
+  it("opens one deck alone, never under the daily deck id", async () => {
+    const view = renderSession();
+    await waitFor(() => expect(view.getByText(firstCue)).toBeTruthy());
+    expect(loadDailyReviewQueue).not.toHaveBeenCalled();
+    expect(startReviewSession).toHaveBeenCalledWith("cards", { deckId: "fixture-session-deck" });
+  });
+
+  it("reveals the next ayah first and uses the session's memorized ayahs for comparisons and answer text", async () => {
+    configureSettings("en", true);
+    const s = strings.en;
+    const nextAyah = { ...makeSmartRef("fixture-one", 2, 11), v2Page: firstRef.v2Page + 1 };
+    const related = [2, 3, 4].map((surah, i) => ({
+      ...makeSmartRef("fixture-one", surah, 15), sortOrder: i + 1, textQcf2: "",
+    }));
+    jest.mocked(readMemorizedAyahs).mockResolvedValue(new Set(["2:10", "3:15"]));
+    jest.mocked(getSmartCardContent).mockResolvedValueOnce({
+      ...firstSmartContent, refs: [firstRef, ...related], answerKind: "nextAyah", nextAyah,
+      promptContextQcf2: "previous-glyph previous-marker", promptContextUthmani: "Previous ayah", promptContextV2Page: 8,
+    });
+    const view = renderSession();
+    expect(await view.findByText(s.smartDeckNextAyahPrompt)).toBeTruthy();
+    expect(view.getByLabelText("Previous ayah")).toBeTruthy();
+    expect(view.queryByLabelText(nextAyah.textUthmani)).toBeNull();
+    expect(readMemorizedAyahs).toHaveBeenCalledTimes(1);
+    fireEvent.press(getTextButton(view, s.flashcardsReveal));
+    expect(await view.findByLabelText(nextAyah.textUthmani)).toBeTruthy();
+    expect(quranPageFontName).toHaveBeenCalledWith(mockSettings.quranRenderFontStyle, nextAyah.v2Page);
+    expect(view.getByText("2:11")).toBeTruthy();
+    expect(view.getAllByRole("header").map((header) => header.props.children)).toEqual([s.nextAyah, s.smartDeckTargetAyah, s.smartDeckRelatedAyahs]);
+    expect(view.queryByText(related[0].textUthmani)).toBeNull();
+    expect(view.getByText(related[1].textUthmani)).toBeTruthy();
+    expect(view.queryByText(related[2].textUthmani)).toBeNull();
+    const editor = await openAnswerEditor(view, s, "revealed", false);
+    expect(editor.props.value).toBe([nextAyah, firstRef, related[1]].map((ref) => ref.textUthmani).join("\n\n"));
+  });
+
+  it("loads an open session again for another account, so related ayahs follow that account's memorization", async () => {
+    configureSettings("en", true);
+    const { useAuthStore } = jest.requireActual<typeof import("@/lib/auth/store")>("@/lib/auth/store");
+    const { emitSyncCompleted } = jest.requireActual<typeof import("@/lib/sync/events")>("@/lib/sync/events");
+    const related = [3, 4].map((surah, i) => ({ ...makeSmartRef("fixture-one", surah, 15), sortOrder: i + 1, textQcf2: "" }));
+    jest.mocked(readMemorizedAyahs).mockResolvedValue(new Set(["2:10", "3:15"]));
+    jest.mocked(getSmartCardContent).mockResolvedValue({ ...firstSmartContent, refs: [firstRef, ...related] });
+    const before = useAuthStore.getState().user;
+    act(() => useAuthStore.setState({ user: { id: "fixture-a" } as never }));
+    try {
+      const view = renderSession();
+      await view.findByText(firstCue);
+      await act(async () => {
+        jest.mocked(readMemorizedAyahs).mockResolvedValue(new Set(["2:10", "4:15"]));
+        useAuthStore.setState({ user: { id: "fixture-b" } as never });
+        emitSyncCompleted({ pushed: 0, pulled: 2, accountRestored: true, localDataReplaced: true, restoreCompleted: true });
+      });
+      await view.findByText(firstCue);
+      fireEvent.press(getTextButton(view, strings.en.flashcardsReveal));
+      expect(await view.findByText(related[1].textUthmani)).toBeTruthy();
+      expect(view.queryByText(related[0].textUthmani)).toBeNull();
+    } finally {
+      act(() => useAuthStore.setState({ user: before }));
+    }
+  });
+
+  it("answers a whole final ayah with the named surah ending and keeps the Unicode context", async () => {
+    const s = strings.ar;
+    const target = { ...makeSmartRef("end", 1, 7), surahNameAr: "الفاتحة" };
+    jest.mocked(getSmartCardContent).mockResolvedValueOnce({
+      ...firstSmartContent, targetRef: target, refs: [target, { ...firstRef, sortOrder: 1 }], answerKind: "surahEnd",
+      promptContextUthmani: "Previous ayah", promptUthmani: target.textUthmani, promptQcf2: "front-glyph",
+    });
+    const view = renderSession();
+    expect(await view.findByText(s.smartDeckNextAyahPrompt)).toBeTruthy();
+    expect(view.getByText("Previous ayah")).toBeTruthy();
+    expect(view.getByLabelText(target.textUthmani)).toBeTruthy();
+    fireEvent.press(getTextButton(view, s.flashcardsReveal));
+    expect(await view.findByRole("header", { name: "نهاية سورة الفاتحة" })).toBeTruthy();
+    expect(view.queryByRole("header", { name: s.nextAyah })).toBeNull();
+    expect(view.getByRole("header", { name: s.smartDeckRelatedAyahs })).toBeTruthy();
   });
 
   it("characterizes Arabic light validation, native input options, cancel, and reopen", async () => {
@@ -1391,7 +1503,7 @@ describe("Flashcard session due-date editor characterization", () => {
     const paddedAnswer = operation === "write" ? "  Retried custom answer  " : "   ";
     const trimmedAnswer = paddedAnswer.trim();
     let input = await openAnswerEditor(view, s, phase);
-    expect(input.props.value).toBe(firstRef.textUthmani);
+    expect(input.props.value).toBe(firstDefaultAnswer);
 
     if (operation === "delete") {
       jest.mocked(writeUserSetting).mockResolvedValueOnce(undefined);
@@ -1491,7 +1603,7 @@ describe("Flashcard session due-date editor characterization", () => {
         }
 
         input = await openAnswerEditor(view, s, phase, false, operation === "write" ? trimmedAnswer : "default");
-        expect(input.props.value).toBe(operation === "write" ? trimmedAnswer : firstRef.textUthmani);
+        expect(input.props.value).toBe(operation === "write" ? trimmedAnswer : firstDefaultAnswer);
         expect(within(getVisibleModal(input)).queryByText(s.cardActionFailed)).toBeNull();
         fireEvent.press(within(getVisibleModal(input)).getByRole("button", { name: s.flashcardsCancel }));
         await waitFor(() => expect(findVisibleModalByText(view, s.cardEditAnswerTitle)).toBeNull());
@@ -1548,7 +1660,7 @@ describe("Flashcard session due-date editor characterization", () => {
         expect(view.getByText(s.flashcardsReveal)).toBeTruthy();
 
         input = await openAnswerEditor(view, s, "front");
-        expect(input.props.value).toBe(firstRef.textUthmani);
+        expect(input.props.value).toBe(firstDefaultAnswer);
         expect(within(getVisibleModal(input)).queryByText(s.cardActionFailed)).toBeNull();
         expect(writeUserSetting).toHaveBeenCalledTimes(1);
         expect(writeUserSetting).toHaveBeenNthCalledWith(
@@ -1696,14 +1808,9 @@ describe("Flashcard session due-date editor characterization", () => {
           expect(hapticMedium).toHaveBeenCalledTimes(1);
           expect(loadReviewQueue).toHaveBeenCalledTimes(1);
 
-          fireEvent.press(view.getByRole("button", { name: directCardActionLabel(s, action) }));
-          // The sheet closes once the retried action is saved, then plays its exit.
-          await waitFor(() => expect(view.queryByText(s.cardActionsTitle)).toBeNull(), { timeout: 4000 });
-          await waitFor(() =>
-            expect(view.getByRole("button", { name: s.cardActionsTitle }).props.accessibilityState.disabled).toBe(
-              false,
-            ),
-          );
+          await fireEventAsync.press(view.getByRole("button", { name: directCardActionLabel(s, action) }));
+          expect(view.queryByText(s.cardActionsTitle)).toBeNull();
+          expect(view.getByRole("button", { name: s.cardActionsTitle }).props.accessibilityState.disabled).toBe(false);
           expectDirectCardActionCalls(action);
           expect(hapticMedium).toHaveBeenCalledTimes(2);
           expect(setStudyCardDueDate).not.toHaveBeenCalled();
@@ -1742,7 +1849,7 @@ describe("Flashcard session due-date editor characterization", () => {
         warnSpy.mockRestore();
       }
     },
-    // Each case saves, fails, retries and waits for the sheet's exit.
+    // Each case exercises the failed save and its successful retry through the session screen.
     15000,
   );
 
@@ -2092,6 +2199,51 @@ describe("Flashcard session due-date editor characterization", () => {
         act(() => onKeyDown?.({ key, repeat: false, isComposing: false, keyCode: 0, target: null, preventDefault, ...extra }));
         return preventDefault;
       }
+
+      function arabicText(view: ReturnType<typeof render>) {
+        return view.root.findAllByType("span").filter((node) => node.props.lang === "ar").map((node) => node.props.children);
+      }
+
+      it("exposes the current ayah and reveals only the selected adjacent ayah in Unicode", async () => {
+        const card = makeStudyCard("78:2", localDateWithOffset(0));
+        jest.mocked(loadReviewQueue).mockResolvedValue(
+          reviewQueue([card], { ...reviewSettings, testModes: ["nextAyah", "previousAyah"] }),
+        );
+        const ayahs = ["عَمَّ يَتَسَآءَلُونَ", "عَنِ ٱلنَّبَإِ ٱلْعَظِيمِ", "ٱلَّذِى هُمْ فِيهِ مُخْتَلِفُونَ"];
+        mockDatabase.getFirstAsync.mockImplementation(async (sql?: string, params?: number[]) => {
+          if (!sql?.includes("FROM quran_text WHERE surah = ? AND ayah = ?") || !params) return null;
+          const ayah = params[1];
+          return { text_uthmani: ayahs[ayah - 1], text_clean: ayahs[ayah - 1], text_qcf2: `G${ayah} E${ayah}`, v2_page: 582 };
+        });
+        const view = renderSession();
+        await waitFor(() => expect(arabicText(view)).toEqual([ayahs[1]]));
+        expect(view.queryByText("G2")).toBeNull();
+        expect(view.getByText("G2", { includeHiddenElements: true })).toBeTruthy();
+
+        press(" ");
+        await waitFor(() => expect(arabicText(view)).toEqual([ayahs[1], ayahs[2]]));
+        press(" ");
+        await waitFor(() => expect(arabicText(view)).toEqual([ayahs[1], ayahs[0]]));
+      });
+
+      it("keeps the final visible prefix glyph and exposes only the tail after reveal", async () => {
+        const card = makeStudyCard("similar-tail:fixture:0", localDateWithOffset(0));
+        const ref = { ...firstRef, textUthmani: "عَنِ ٱلنَّبَإِ ٱلْعَظِيمِ", textQcf2: "G1 G2 G3 E" };
+        jest.mocked(loadReviewQueue).mockResolvedValue(reviewQueue([card]));
+        jest.mocked(getSmartCardContent).mockResolvedValue({
+          kind: "similarTail", cue: "", targetRef: ref, refs: [ref],
+          promptQcf2: "G1 G2", promptUthmani: "عَنِ ٱلنَّبَإِ",
+          hiddenAnswerQcf2: "G3 E", hiddenAnswerUthmani: "ٱلْعَظِيمِ",
+        });
+        const view = renderSession();
+        await waitFor(() => expect(arabicText(view)).toEqual(["عَنِ ٱلنَّبَإِ"]));
+        expect(view.getByText("G2", { includeHiddenElements: true })).toBeTruthy();
+        expect(view.queryByText("G3", { includeHiddenElements: true })).toBeNull();
+        press(" ");
+        await waitFor(() => expect(arabicText(view)).toEqual(["عَنِ ٱلنَّبَإِ", "ٱلْعَظِيمِ"]));
+        expect(view.queryByText("G3")).toBeNull();
+        expect(view.getByText("G3", { includeHiddenElements: true })).toBeTruthy();
+      });
 
       it("reveals with Space and grades 1 to 4 by meaning in RTL, ignoring repeats, typing and composition", async () => {
         configureSettings("ar", false);
@@ -2659,7 +2811,7 @@ describe("Flashcard session due-date editor characterization", () => {
       fireEvent.press(getTextButton(view, s.flashcardsEasy));
       await waitFor(() => expect(view.getByText(s.flashcardsSummaryTitle)).toBeTruthy());
       expect(view.getByText("7 days of wird")).toBeTruthy();
-      expect(view.getAllByText("Yesterday's wird is made up. Your 7-day streak continues.").length).toBeGreaterThan(0);
+      expect(view.getAllByText("Yesterday's wird is made up. Your 7-day streak continues. Start a new session for today's wird.").length).toBeGreaterThan(0);
     });
 
     it("cancels pending queue loading before fetching card content after unmount", async () => {

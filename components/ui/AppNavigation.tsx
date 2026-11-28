@@ -21,7 +21,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useEffect, useState, useCallback, useRef, type ReactNode } from "react";
 import { useReducedMotionPreference } from "@/lib/ui/reduced-motion";
-import { useChrome } from "@/lib/ui/chrome";
+import { hiddenChromeProps, useChrome } from "@/lib/ui/chrome";
 import { useSettings, withThemeOpacity, type ThemePalette } from "@/lib/settings/context";
 import { useStrings } from "@/lib/i18n/useStrings";
 import { useAuthStore } from "@/lib/auth/store";
@@ -40,6 +40,7 @@ import {
 import { PanelLeftOpen, PanelRightOpen, Search, X } from "lucide-react-native";
 import { textStartStyle } from "@/lib/ui/direction";
 import { accentIconColor, mutedIconColor } from "@/lib/ui/theme-icons";
+import { isBoardEnabled } from "@/lib/board/config";
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -59,7 +60,6 @@ export const PHONE_TAB_ROUTES = ["home", "mushaf", "progress", "settings"] as co
 const SIDEBAR_PRIMARY_ROUTES = [
   "home",
   "mushaf",
-  "halaqa",
   "leaderboard",
   "progress",
   "reflection-feed",
@@ -149,7 +149,8 @@ function BottomTabItem({
         {/* Android drops a view's rounding when its background arrives after mount, which turned the
             pill into a rectangle on a tab switch. The fill exists from mount and only fades. */}
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.bottomTabPill, { opacity: isFocused ? 1 : 0 }]} />
-        {options.tabBarIcon?.({ focused: isFocused, color: iconColor, size: 20 })}
+        {/* The icon sits in a View so web paints it above the absolute pill, like the label; a bare svg is unpositioned and was covered. */}
+        <View pointerEvents="none">{options.tabBarIcon?.({ focused: isFocused, color: iconColor, size: 20 })}</View>
         {/* Arabic labels keep their natural line height so marks above and below are not clipped. */}
         <Text
           numberOfLines={1}
@@ -196,6 +197,7 @@ function BottomBar(props: BottomTabBarProps & { isRTL?: boolean }) {
   return (
     <Animated.View
       pointerEvents={chromeVisible ? "auto" : "none"}
+      {...(!chromeVisible && hiddenChromeProps)}
       style={[
         styles.bottomContainer,
         compact && styles.bottomContainerCompact,
@@ -471,7 +473,11 @@ function SidebarContent({
   const s = useStrings();
   const { effectiveTheme } = useSettings();
   const theme: ThemePalette = effectiveTheme ?? (isDark ? "dark" : "beige");
-  const primaryItems = getRouteItems(state, descriptors, SIDEBAR_PRIMARY_ROUTES);
+  const primaryItems = getRouteItems(
+    state,
+    descriptors,
+    isBoardEnabled() ? SIDEBAR_PRIMARY_ROUTES : SIDEBAR_PRIMARY_ROUTES.filter((name) => name !== "leaderboard"),
+  );
   const [settingsItem] = getRouteItems(state, descriptors, [SIDEBAR_SETTINGS_ROUTE]);
 
   const renderItem = ({ route, descriptor }: { route: any; descriptor: any }) => {

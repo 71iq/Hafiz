@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Modal, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { Modal, Platform, Pressable, ScrollView, Text, View, useWindowDimensions, type AccessibilityRole } from "react-native";
 import { Check, MoreHorizontal } from "lucide-react-native";
 import { isTopOverlayLayer, registerOverlayLayer, useOverlayLayerId } from "@/components/ui/ResponsiveOverlay";
 import { useSettings } from "@/lib/settings/context";
@@ -16,7 +16,7 @@ export type DropdownMenuItem = {
   destructive?: boolean;
   /** Draws a divider above this item. The first destructive item gets one automatically. */
   separatorBefore?: boolean;
-  /** Set for radio choices: the item is a menuitemradio and shows a check when true. */
+  /** Set for radio choices. The selected item shows a check. */
   checked?: boolean;
   /** A heading shown before the first item of each consecutive group. */
   group?: string;
@@ -115,8 +115,11 @@ export function DropdownMenu({
   const { isDark, isRTL: settingsIsRTL, themeColors } = useSettings();
   const reduceMotion = useReducedMotionPreference();
   const isRTL = explicitIsRTL ?? settingsIsRTL;
+  const isWeb = Platform.OS === "web";
+  const modalAnimation = isWeb || reduceMotion ? "none" : "fade";
   const [anchor, setAnchor] = useState<AnchorRect | null>(null);
   const [menuHeight, setMenuHeight] = useState<number | null>(null);
+  const [webModalShown, setWebModalShown] = useState(false);
   const isOpen = anchor !== null;
 
   const menuWidth = Math.min(width, viewportWidth - MENU_MARGIN * 2);
@@ -127,6 +130,8 @@ export function DropdownMenu({
   const destructiveColor = isDark ? "#f87171" : "#dc2626";
   const borderColor = isDark ? "rgba(255,255,255,0.08)" : "rgba(95,78,64,0.12)";
   const firstDestructive = items.findIndex((item) => item.destructive);
+  // React Native Web accepts the ARIA menu role. Android rejects it and expects `radio`.
+  const radioRole = Platform.OS === "web" ? ("menuitemradio" as AccessibilityRole) : "radio";
 
   // The menu renders hidden first; its measured height decides above or below.
   const menuPosition = useMemo(() => {
@@ -141,7 +146,10 @@ export function DropdownMenu({
     });
   }, [align, anchor, height, menuHeight, menuWidth, viewportWidth]);
 
+  const handleWebModalShow = useCallback(() => setWebModalShown(true), []);
+
   const close = useCallback(() => {
+    setWebModalShown(false);
     setAnchor(null);
     setMenuHeight(null);
     activeIndex.current = -1;
@@ -166,16 +174,17 @@ export function DropdownMenu({
 
   const focusItem = useCallback((index: number) => {
     if (index < 0) return;
-    activeIndex.current = index;
     (itemRefs.current[index] as { focus?: () => void } | null)?.focus?.();
   }, []);
 
   // The open menu is the topmost surface: it owns Escape and the menu keys before any sheet or
   // the reader sees them. react-native-web's Modal returns focus to the trigger on close.
   useEffect(() => {
-    if (!isOpen) return;
-    const unregister = registerOverlayLayer(layerId);
-    if (Platform.OS !== "web" || typeof window === "undefined") return unregister;
+    if (isOpen) return registerOverlayLayer(layerId);
+  }, [isOpen, layerId]);
+
+  useEffect(() => {
+    if (!isOpen || !isWeb || typeof window === "undefined") return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (!isTopOverlayLayer(layerId) || event.isComposing || !MENU_KEYS.has(event.key)) return;
       event.preventDefault();
@@ -208,21 +217,20 @@ export function DropdownMenu({
       }
     };
     window.addEventListener("keydown", handleKeyDown, true);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown, true);
-      unregister();
-    };
-  }, [close, focusItem, isOpen, items, layerId, selectItem]);
+    return () => window.removeEventListener("keydown", handleKeyDown, true);
+  }, [close, focusItem, isOpen, isWeb, items, layerId, selectItem]);
 
-  // Web: put focus on the first available item once the menu is placed.
+  // Wait until RNW hands off the focus trap and the menu has its measured position.
   const placed = menuPosition !== null;
   useEffect(() => {
-    if (!placed || Platform.OS !== "web") return;
-    const frame = requestAnimationFrame(() => focusItem(nextEnabledIndex(items, -1, 1)));
+    if (!placed || !webModalShown) return;
+    const frame = requestAnimationFrame(() => {
+      if (isTopOverlayLayer(layerId) && activeIndex.current < 0) focusItem(nextEnabledIndex(items, -1, 1));
+    });
     return () => cancelAnimationFrame(frame);
     // Only a newly placed menu takes focus; item changes keep the current focus.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [placed]);
+  }, [placed, webModalShown]);
 
   return (
     <>
@@ -247,13 +255,16 @@ export function DropdownMenu({
         </Pressable>
       </View>
 
+      {/* RNW activates its focus trap on Modal onShow. Fade the menu surface on web so
+          the handoff from the parent trap does not depend on a CSS animation event. */}
       <Modal
-        key={reduceMotion ? "static" : "fade"}
+        key={modalAnimation}
         visible={isOpen}
         transparent
-        animationType={reduceMotion ? "none" : "fade"}
+        animationType={modalAnimation}
         statusBarTranslucent
-        onRequestClose={close}
+        onShow={isWeb ? handleWebModalShow : undefined}
+        onRequestClose={isWeb ? undefined : close}
       >
         <View className="flex-1">
           <Pressable className="absolute inset-0" onPress={close} />
@@ -264,7 +275,10 @@ export function DropdownMenu({
                 const measured = Math.ceil(event.nativeEvent.layout.height);
                 setMenuHeight((current) => (current === measured ? current : measured));
               }}
-              className="absolute overflow-hidden rounded-2xl border py-1.5 shadow-2xl"
+              className={cn(
+                "absolute overflow-hidden rounded-2xl border py-1.5 shadow-2xl",
+                isWeb && placed && !reduceMotion && "animate-in fade-in [animation-duration:250ms]",
+              )}
               style={{
                 backgroundColor: themeColors.surface,
                 borderColor,
@@ -305,7 +319,7 @@ export function DropdownMenu({
                         ref={(node) => {
                           itemRefs.current[index] = node;
                         }}
-                        accessibilityRole={isRadio ? ("menuitemradio" as "menuitem") : "menuitem"}
+                        accessibilityRole={isRadio ? radioRole : "menuitem"}
                         accessibilityLabel={item.label}
                         accessibilityState={
                           isRadio ? { disabled: !!item.disabled, checked: item.checked } : { disabled: !!item.disabled }

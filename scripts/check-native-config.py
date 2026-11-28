@@ -49,10 +49,36 @@ def check(root):
         categories = {item.get(ANDROID + "name") for item in intent.findall("category")}
         if "android.intent.action.VIEW" in actions and {"android.intent.category.DEFAULT", "android.intent.category.BROWSABLE"} <= categories:
             schemes.update(item.get(ANDROID + "scheme") for item in intent.findall("data"))
-    require(schemes == {expo["scheme"]}, "Android browsable scheme differs from app.json")
+    # app.json intentFilters (such as the verified https app link) add their own browsable schemes.
+    expected_schemes = {expo["scheme"]}
+    for intent in expo["android"].get("intentFilters", []):
+        if {"BROWSABLE", "DEFAULT"} <= set(intent.get("category", [])):
+            expected_schemes.update(item["scheme"] for item in intent.get("data", []) if "scheme" in item)
+    require(schemes == expected_schemes, "Android browsable scheme differs from app.json")
     predictive = expo["android"]["predictiveBackGestureEnabled"]
     require(isinstance(predictive, bool) and application.get(ANDROID + "enableOnBackInvokedCallback") == str(predictive).lower(), "Android predictive back differs from app.json")
     require(application.get(ANDROID + "supportsRtl") == "true", "Android RTL support must remain enabled")
+    # AsyncStorage (databases/RKStorage) holds the sign-in session, which must not travel in a backup.
+    def excludes_session(reference, sections):
+        match = re.fullmatch(r"@xml/([a-z0-9_]+)", reference or "")
+        path = resources / ("xml/" + match[1] + ".xml") if match else None
+        if not path or not path.is_file():
+            return False
+        rules = ET.parse(path).getroot()
+        return all(
+            section is not None
+            and any(item.get("domain") == "database" and item.get("path") == "RKStorage" for item in section.findall("exclude"))
+            for section in ([rules] if sections is None else [rules.find(name) for name in sections])
+        )
+
+    require(
+        excludes_session(application.get(ANDROID + "fullBackupContent"), None)
+        and excludes_session(application.get(ANDROID + "dataExtractionRules"), ["cloud-backup", "device-transfer"]),
+        "Android backups must exclude the AsyncStorage sign-in session",
+    )
+    declared = {item.get(ANDROID + "name") for item in ET.parse(native / "AndroidManifest.xml").getroot().findall("uses-permission")}
+    for permission in expo["android"].get("permissions", []):
+        require(permission in declared, "Android manifest lacks app.json permission " + permission)
     require(expo["userInterfaceStyle"] == "automatic" and styles["AppTheme"].get("parent") == "Theme.AppCompat.DayNight.NoActionBar", "Review automatic/DayNight theme ownership")
     splash = {item.get("name"): item.text for item in styles["Theme.App.SplashScreen"]}
     require(color(splash["windowSplashScreenBackground"]).lower() == expo["splash"]["backgroundColor"].lower(), "Android splash background differs from app.json")
@@ -74,7 +100,7 @@ def check(root):
         require(bool(list(resources.glob("mipmap-*/" + icon + ".*"))), "Missing native icon resource: " + icon)
     plugin_names = [plugin[0] if isinstance(plugin, list) else plugin for plugin in expo["plugins"]]
     require(
-        plugin_names == ["expo-router", "expo-sharing", "expo-asset", "expo-audio", "expo-notifications", "expo-location"],
+        plugin_names == ["expo-router", "expo-sharing", "expo-asset", "expo-audio", "expo-notifications", "expo-location", "expo-image"],
         "Review changed config-plugin ownership",
     )
     # expo-notifications: the committed project mirrors the plugin's icon and color by hand.

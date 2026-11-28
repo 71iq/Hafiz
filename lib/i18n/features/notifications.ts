@@ -18,8 +18,8 @@ export const notificationsStrings = {
     notifTitleGrace: "Grace day",
     notifTitleEarnBack: "Bring your streak back",
     notifTitleKahf: "Friday: Surah al-Kahf",
-    notifTitleGroup: "From your halaqa",
     notifTitleComeback: "Your wird",
+    notifTitleReview: "Second sitting",
 
     // wird_reminder
     notifTWird1: "Your wird is ready: {{pages}} pages, about {{minutes}} minutes.",
@@ -28,7 +28,7 @@ export const notificationsStrings = {
     notifTWird4: "Day {{n}} of your streak. One page is enough to keep it.",
     notifTWird5: "Today's new lines are waiting: {{range}}.",
     notifTWird6: "Keep refreshing your knowledge of the Quran. Your review is ready.",
-    notifTWird7: "{{manzil}} pages of manzil today. Start with one.",
+    notifTWird7: "{{longTerm}} long-term review pages today. Start with one.",
     notifTWird8: "Small and steady is most beloved. Your wird is ready.",
     notifTWird9: "Your wird is ready when you are. A short review keeps your hifz fresh.",
     notifTWird10: "Start with {{surah}} today. A few minutes is enough.",
@@ -112,16 +112,6 @@ export const notificationsStrings = {
     notifTKahf7: "Friday is here. Open the mushaf at Surah al-Kahf.",
     notifTKahf8: "Your Friday reading: Surah al-Kahf.",
 
-    // group_encouragement
-    notifTGroup1: "Your halaqa sent you encouragement today.",
-    notifTGroup2: "Encouragement from your halaqa today: {{count}}.",
-    notifTGroup3: "\"May Allah make it easy.\" A message from your halaqa.",
-    notifTGroup4: "Your halaqa is reciting together. Join them with today's wird.",
-    notifTGroup5: "A kind word from your halaqa is waiting.",
-    notifTGroup6: "Your halaqa sent you a message. Open Hafiz to see it.",
-    notifTGroup7: "Someone in your halaqa encouraged you today.",
-    notifTGroup8: "Encouragement arrived from your halaqa.",
-
     // comeback
     notifTBack1: "Welcome back whenever you are ready. Start with what you know well.",
     notifTBack2: "{{surah}} is due today. Just one page to start.",
@@ -134,6 +124,16 @@ export const notificationsStrings = {
     notifTBack9: "\"We have made the Quran easy to remember\" (54:17). One page today?",
     notifTBack10: "Today is a good day to begin again, one page at a time.",
     notifTBack11: "Ramadan has begun. A page a day is a good way to return.",
+
+    // review_reminder (REMIND-07). 1 to 5 suit any day; 6 to 8 only today, when review is known to be left.
+    notifTReview1: "If you have review left, this is your second sitting.",
+    notifTReview2: "Your second sitting is now. Continue any review you have left.",
+    notifTReview3: "Time for your review sitting, if any of today's review is left.",
+    notifTReview4: "If some review is left, a few quiet minutes now can finish it.",
+    notifTReview5: "Your review sitting: pick up where you left off, if anything remains.",
+    notifTReview6: "Some of today's review is left. Your second sitting is now.",
+    notifTReview7: "Finish today's review in your second sitting.",
+    notifTReview8: "The rest of today's review is ready for your second sitting.",
 
     // Template values
     notifPrayerFajr: "Fajr",
@@ -195,10 +195,13 @@ export const notificationsStrings = {
     notifTypeEarnBackHint: "Once, when a paused streak can be brought back",
     notifTypeKahf: "Friday: Surah al-Kahf",
     notifTypeKahfHint: "Optional. Friday morning",
-    notifTypeGroup: "Halaqa encouragement",
-    notifTypeGroupHint: "At most one a day",
     notifTypeComeback: "Welcome-back reminders",
     notifTypeComebackHint: "Fewer reminders after a break, and then they stop",
+    // The second sitting for review (REMIND-07), in setup and Settings.
+    notifReviewTitle: "A second sitting for review",
+    notifReviewHint: "Choose another time to continue any review you have left. It doesn't affect your streak.",
+    notifReviewNeedsEarlier: "Choose an earlier main time to add a second sitting.",
+    notifReviewSkipNote: "On days when prayer times or your Ramadan time put it before your main sitting, this reminder is skipped.",
     notifBadgeLabel: "App icon badge",
     notifBadgeHint: "Shows 1 while today's wird is open",
     notifCalendarButton: "Add a daily wird event to my calendar",
@@ -207,6 +210,10 @@ export const notificationsStrings = {
     notifCalendarEventNote: "A few minutes of review keeps your hifz steady.",
     notifCalendarEventPrayerNote:
       "Set from today's {{prayer}} time. Prayer times shift through the year, so move the event when needed.",
+    notifCalendarReviewEventTitle: "Review sitting (Hafiz)",
+    notifCalendarReviewEventNote: "Your second sitting: continue any review left from today.",
+    notifCalendarExportNote:
+      "Calendar events repeat on their own. They do not know about finished review, pauses or Hafiz's reminder limits, and turning a sitting off here does not remove an event you already added.",
     notifSaveFailed: "The reminder setting could not be saved.",
 
     // Permission ask (onboarding step 9 and session end)
@@ -222,6 +229,7 @@ export const notificationsStrings = {
     notifLocationDenied: "Location access is off. You can type your coordinates below.",
     notifLocationUnavailable: "Your location could not be found. You can type your coordinates below.",
     notifManualEntry: "Enter coordinates instead",
+    notifPrayerAdvanced: "Advanced options",
     notifLatitude: "Latitude",
     notifLongitude: "Longitude",
     notifLatitudeExample: "21.4225",
@@ -271,8 +279,8 @@ export const notificationsStrings = {
     notifTitleGrace: "يوم سماح",
     notifTitleEarnBack: "استعِد سلسلتك",
     notifTitleKahf: "الجمعة: سورة الكهف",
-    notifTitleGroup: "من حلقتك",
     notifTitleComeback: "وِردك",
+    notifTitleReview: "الجلسة الثانية",
 
     notifTWird1: "وِردك جاهز. عدد الصفحات: {{pages}}، والمدة بالدقائق نحو {{minutes}}.",
     notifTWird2: "حان موعد مراجعة {{surah}} اليوم.",
@@ -280,7 +288,7 @@ export const notificationsStrings = {
     notifTWird4: "اليوم {{n}} من سلسلتك، وتكفي صفحة واحدة لحفظها.",
     notifTWird5: "أسطرك الجديدة اليوم بانتظارك: {{range}}.",
     notifTWird6: "«تعاهدوا هذا القرآن». مراجعتك جاهزة.",
-    notifTWird7: "صفحات المراجعة البعيدة اليوم: {{manzil}}. ابدأ بواحدة.",
+    notifTWird7: "صفحات المراجعة البعيدة اليوم: {{longTerm}}. ابدأ بواحدة.",
     notifTWird8: "أحبّ الأعمال أدومها وإن قلّ. وِردك جاهز.",
     notifTWird9: "وِردك جاهز متى شئت. مراجعة قصيرة تُبقي حفظك حاضرًا.",
     notifTWird10: "ابدأ اليوم بـ{{surah}}، وتكفي دقائق قليلة.",
@@ -357,15 +365,6 @@ export const notificationsStrings = {
     notifTKahf7: "حلّت الجمعة. افتح المصحف على سورة الكهف.",
     notifTKahf8: "قراءتك ليوم الجمعة: سورة الكهف.",
 
-    notifTGroup1: "أرسلت إليك حلقتك تشجيعًا اليوم.",
-    notifTGroup2: "تشجيعات من حلقتك اليوم: {{count}}.",
-    notifTGroup3: "«يسّر الله لك». رسالة من حلقتك.",
-    notifTGroup4: "حلقتك تقرأ معًا. شاركهم بوِرد اليوم.",
-    notifTGroup5: "كلمة طيبة من حلقتك بانتظارك.",
-    notifTGroup6: "أرسلت إليك حلقتك رسالة. افتح حافظ لتراها.",
-    notifTGroup7: "شجّعك أحد أفراد حلقتك اليوم.",
-    notifTGroup8: "وصلك تشجيع من حلقتك.",
-
     notifTBack1: "أهلًا بك متى شئت. ابدأ بما تحفظه جيدًا.",
     notifTBack2: "حان موعد {{surah}} اليوم. صفحة واحدة للبداية.",
     notifTBack3: "صفحة واحدة اليوم، وحفظك ما زال معك.",
@@ -377,6 +376,15 @@ export const notificationsStrings = {
     notifTBack9: "﴿ولقد يسرنا القرآن للذكر﴾. صفحة واحدة اليوم؟",
     notifTBack10: "اليوم يوم طيّب لتبدأ من جديد، صفحة بعد صفحة.",
     notifTBack11: "أقبل رمضان. صفحة كل يوم طريق حسن للعودة.",
+
+    notifTReview1: "إن بقي لك شيء من المراجعة، فهذا وقت جلستك الثانية.",
+    notifTReview2: "حان وقت جلستك الثانية. أكمل ما بقي من مراجعتك إن وُجد.",
+    notifTReview3: "هذا موعد جلسة المراجعة، إن بقي شيء من مراجعة اليوم.",
+    notifTReview4: "إن بقي شيء من المراجعة، فدقائق هادئة الآن تكفي لإتمامه.",
+    notifTReview5: "جلسة المراجعة: أكمل من حيث توقفت، إن بقي شيء.",
+    notifTReview6: "بقي شيء من مراجعة اليوم، وهذا وقت جلستك الثانية.",
+    notifTReview7: "أتمّ مراجعة اليوم في جلستك الثانية.",
+    notifTReview8: "ما بقي من مراجعة اليوم ينتظرك في جلستك الثانية.",
 
     notifPrayerFajr: "الفجر",
     notifPrayerDhuhr: "الظهر",
@@ -435,10 +443,12 @@ export const notificationsStrings = {
     notifTypeEarnBackHint: "مرة واحدة، حين يمكن استعادة سلسلة متوقفة",
     notifTypeKahf: "الجمعة: سورة الكهف",
     notifTypeKahfHint: "اختياري. صباح الجمعة",
-    notifTypeGroup: "تشجيع الحلقة",
-    notifTypeGroupHint: "مرة واحدة في اليوم على الأكثر",
     notifTypeComeback: "تذكيرات العودة",
     notifTypeComebackHint: "تذكيرات أقل بعد الانقطاع، ثم تتوقف",
+    notifReviewTitle: "جلسة ثانية للمراجعة",
+    notifReviewHint: "اختر وقتًا آخر تكمل فيه ما بقي من مراجعتك. لا يؤثر على سلسلتك.",
+    notifReviewNeedsEarlier: "اختر وقتًا أبكر لجلستك الأولى لتضيف جلسة ثانية.",
+    notifReviewSkipNote: "قد يُتخطّى التذكير في أيام يسبق فيها موعدُه جلستَك الأولى بسبب مواقيت الصلاة أو وقت رمضان.",
     notifBadgeLabel: "شارة أيقونة التطبيق",
     notifBadgeHint: "تُظهر ١ ما دام وِرد اليوم مفتوحًا",
     notifCalendarButton: "أضف موعدًا يوميًا للوِرد إلى تقويمي",
@@ -446,6 +456,10 @@ export const notificationsStrings = {
     notifCalendarEventTitle: "الوِرد اليومي (حافظ)",
     notifCalendarEventNote: "دقائق من المراجعة تُثبّت حفظك.",
     notifCalendarEventPrayerNote: "ضُبط على وقت {{prayer}} اليوم. تتغير مواقيت الصلاة خلال العام، فعدّل الحدث عند الحاجة.",
+    notifCalendarReviewEventTitle: "جلسة المراجعة (حافظ)",
+    notifCalendarReviewEventNote: "جلستك الثانية: أكمل ما بقي من مراجعة اليوم.",
+    notifCalendarExportNote:
+      "تتكرر مواعيد التقويم من تلقاء نفسها، فلا تعرف بما أتممته من مراجعة ولا بالتوقف المؤقت ولا بحدود تذكيرات حافظ، وإيقاف جلسة هنا لا يحذف موعدًا أضفته من قبل.",
     notifSaveFailed: "تعذّر حفظ إعداد التذكير.",
 
     notifPermissionReasonPrayer: "سنذكّرك بعد {{prayer}}، مرة في اليوم غالبًا.",
@@ -458,6 +472,7 @@ export const notificationsStrings = {
     notifLocationDenied: "الوصول إلى الموقع متوقف. يمكنك كتابة الإحداثيات أدناه.",
     notifLocationUnavailable: "تعذّر تحديد موقعك. يمكنك كتابة الإحداثيات أدناه.",
     notifManualEntry: "أدخل الإحداثيات بدلًا من ذلك",
+    notifPrayerAdvanced: "خيارات متقدمة",
     notifLatitude: "خط العرض",
     notifLongitude: "خط الطول",
     notifLatitudeExample: "٢١٫٤٢٢٥",

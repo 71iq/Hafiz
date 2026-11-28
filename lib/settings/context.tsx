@@ -8,7 +8,7 @@ import React, {
   useRef,
   useLayoutEffect,
 } from "react";
-import { Platform, useColorScheme as useSystemColorScheme, useWindowDimensions, View } from "react-native";
+import { Platform, useWindowDimensions, View } from "react-native";
 import { useColorScheme as useNativeWindColorScheme, vars } from "nativewind";
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { useDatabaseStatus } from "@/lib/database/provider";
@@ -18,12 +18,16 @@ import { importTranslation, TranslationImportCancelled } from "@/lib/translation
 import { SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
 import { DEFAULT_RECITATION_ID, normalizeRecitationId } from "@/lib/quran-foundation/recitations";
 import { DirectionProvider } from "@/lib/ui/direction";
+import { classicInstalled, downloadClassic } from "@/lib/fonts/classic-download";
+import type { ClassicDownloadState } from "./quran-font-choice";
+import { resolvePageFontStyle, type QuranFontStyle, type QuranPageFontStyle } from "@/lib/fonts/page-style";
 import type { QuranMarkerStyle as QuranMarkerStylePreference } from "@/lib/fonts/loader";
 import { DEFAULT_TAFSIR_SOURCE, isAvailableTafsirSourceId, type TafsirSourceId } from "@/lib/tafsir/sources";
 import { getStartupLanguage } from "@/lib/i18n/startup-language";
 import { setHapticsEnabled } from "@/lib/haptics";
 import { getResolvedUiBootstrap, writeUiBootstrap } from "@/lib/settings/ui-bootstrap";
 import { emitSettingSaveFailed } from "@/lib/settings/save-feedback";
+import { useSystemColorScheme } from "./use-system-color-scheme";
 
 // Desktop / large-viewport scale. Also the canonical length (10 levels) used
 // by UI controls like the font size picker.
@@ -60,6 +64,7 @@ export const DEVICE_SETTING_KEYS = {
   audioRepeatEach: "device_audio_repeat_each",
   audioDelaySeconds: "device_audio_delay_seconds",
   hapticsEnabled: "device_haptics_enabled",
+  autoDownloadUpdates: "device_auto_download_updates",
 } as const;
 export const AUDIO_REPEAT_MIN = 1;
 export const AUDIO_REPEAT_MAX = 99;
@@ -108,7 +113,8 @@ export type ThemeColors = {
 };
 export type ViewMode = "verse" | "page";
 export type PageScroll = "vertical" | "horizontal";
-export type QuranFontStyle = "qcf2" | "v4" | "v4-tajweed";
+export type { QuranFontStyle } from "@/lib/fonts/page-style";
+const DEFAULT_QURAN_FONT: QuranFontStyle = Platform.OS === "android" ? "v4" : "qcf2";
 export type QuranMarkerStyle = QuranMarkerStylePreference;
 export type UILanguage = "en" | "ar";
 export type TafseerSource = TafsirSourceId;
@@ -207,13 +213,9 @@ type SettingsContextType = {
   viewMode: ViewMode;
   setViewMode: (mode: ViewMode) => void;
   quranFontStyle: QuranFontStyle;
-  /**
-   * The page font style to draw with. The V4 fonts are colour fonts whose base glyphs carry a fixed
-   * black palette entry, which Android draws regardless of text colour, so in dark themes native
-   * draws V4 choices with the QCF2 font instead of black text on a dark page. Web recolours the
-   * palette and keeps the choice. Settings pickers show quranFontStyle, the user's choice.
-   */
-  quranRenderFontStyle: QuranFontStyle;
+  /** Includes the palette registered with the native font manager. */
+  quranRenderFontStyle: QuranPageFontStyle;
+  classicDownloadState: ClassicDownloadState;
   setQuranFontStyle: (style: QuranFontStyle) => void;
   quranMarkerStyle: QuranMarkerStyle;
   setQuranMarkerStyle: (style: QuranMarkerStyle) => void;
@@ -266,6 +268,9 @@ type SettingsContextType = {
   setAudioDelaySeconds: (seconds: number) => void;
   hapticsEnabled: boolean;
   setHapticsEnabled: (enabled: boolean) => void;
+  /** Android: download a newer release while Hafiz runs on unmetered Wi-Fi. Device-only, default on. */
+  autoDownloadUpdates: boolean;
+  setAutoDownloadUpdates: (enabled: boolean) => void;
   isRTL: boolean;
   isDark: boolean;
   isLoaded: boolean;
@@ -284,8 +289,9 @@ const SettingsContext = createContext<SettingsContextType>({
   themeColors: THEME_COLORS.white,
   viewMode: "verse",
   setViewMode: () => {},
-  quranFontStyle: "qcf2",
-  quranRenderFontStyle: "qcf2",
+  quranFontStyle: DEFAULT_QURAN_FONT,
+  quranRenderFontStyle: DEFAULT_QURAN_FONT,
+  classicDownloadState: Platform.OS === "android" ? "available" : "ready",
   setQuranFontStyle: () => {},
   quranMarkerStyle: "auto",
   setQuranMarkerStyle: () => {},
@@ -330,6 +336,8 @@ const SettingsContext = createContext<SettingsContextType>({
   setAudioDelaySeconds: () => {},
   hapticsEnabled: true,
   setHapticsEnabled: () => {},
+  autoDownloadUpdates: true,
+  setAutoDownloadUpdates: () => {},
   isRTL: false,
   isDark: false,
   isLoaded: false,
@@ -565,7 +573,16 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const [fontSizeIndex, setFontSizeIndexState] = useState(DEFAULT_FONT_SIZE_INDEX);
   const [theme, setThemeState] = useState<ThemeMode>(readCachedThemeMode);
   const [viewMode, setViewModeState] = useState<ViewMode>("verse");
-  const [quranFontStyle, setQuranFontStyleState] = useState<QuranFontStyle>("qcf2");
+  const [preferredQuranFont, setQuranFontStyleState] = useState<QuranFontStyle>(DEFAULT_QURAN_FONT);
+  const [classicDownloadState, setClassicDownloadState] = useState<ClassicDownloadState>(
+    () => classicInstalled() ? "ready" : "available",
+  );
+  // On upgrade an old Classic preference may predate the downloadable pack.
+  // Keep reading offline in V4 until the user explicitly installs it.
+  const quranFontStyle = preferredQuranFont === "qcf2" && classicDownloadState !== "ready" ? "v4" : preferredQuranFont;
+  const fontIntent = useRef(0);
+  const classicDownload = useRef<Promise<void> | null>(null);
+  useEffect(() => () => { fontIntent.current++; }, []);
   const [quranMarkerStyle, setQuranMarkerStyleState] = useState<QuranMarkerStyle>("auto");
   const [showAyahMarkers, setShowAyahMarkersState] = useState(true);
   const [markSimilarVerses, setMarkSimilarVersesState] = useState(true);
@@ -589,6 +606,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const [audioRepeatEach, setAudioRepeatEachState] = useState(DEFAULT_AUDIO_REPEAT);
   const [audioDelaySeconds, setAudioDelaySecondsState] = useState(DEFAULT_AUDIO_DELAY_SECONDS);
   const [hapticsEnabled, setHapticsEnabledState] = useState(true);
+  const [autoDownloadUpdates, setAutoDownloadUpdatesState] = useState(true);
   const [loadedDb, setLoadedDb] = useState<AppDatabase | null>(null);
   // Per-key write generations: a failed write reverts only if no newer choice was made since (C03).
   const writeGenerations = useRef(new Map<string, number>());
@@ -745,6 +763,9 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
         const savedHaptics = decodeBoolean(saved[DEVICE_SETTING_KEYS.hapticsEnabled]);
         invalidIfSet(DEVICE_SETTING_KEYS.hapticsEnabled, savedHaptics !== null);
         if (savedHaptics !== null) setHapticsEnabledState(savedHaptics);
+        const savedAutoDownload = decodeBoolean(saved[DEVICE_SETTING_KEYS.autoDownloadUpdates]);
+        invalidIfSet(DEVICE_SETTING_KEYS.autoDownloadUpdates, savedAutoDownload !== null);
+        if (savedAutoDownload !== null) setAutoDownloadUpdatesState(savedAutoDownload);
 
         const savedLimit = saved.daily_review_limit;
         if (savedLimit !== null) {
@@ -810,6 +831,8 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const isDark = effectiveTheme === "dark" || effectiveTheme === "amoled";
   const themeColors = THEME_COLORS[effectiveTheme];
   const themeSurface = themeColors.surface;
+  const isRTL = uiLanguage === "ar";
+  const direction = isRTL ? "rtl" : "ltr";
   const themeVars = useMemo(
     () =>
       Platform.OS === "web" && typeof window === "undefined"
@@ -826,6 +849,12 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     applyWebThemePalette(effectiveTheme);
   }, [effectiveTheme]);
+
+  useLayoutEffect(() => {
+    if (Platform.OS !== "web" || typeof document === "undefined") return;
+    document.documentElement.lang = uiLanguage;
+    document.documentElement.dir = direction;
+  }, [direction, uiLanguage]);
 
   useEffect(() => {
     setHapticsEnabled(hapticsEnabled);
@@ -954,7 +983,26 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   );
 
   const setQuranFontStyle = useCallback(
-    (style: QuranFontStyle) => {
+    async (style: QuranFontStyle) => {
+      const intent = ++fontIntent.current;
+      if (style === "qcf2" && !classicInstalled()) {
+        if (!classicDownload.current) {
+          setClassicDownloadState(0);
+          classicDownload.current = downloadClassic(setClassicDownloadState)
+            .then(() => setClassicDownloadState("ready"))
+            .catch((error: unknown) => {
+              setClassicDownloadState("failed");
+              throw error;
+            })
+            .finally(() => { classicDownload.current = null; });
+        }
+        try {
+          await classicDownload.current;
+        } catch {
+          return;
+        }
+        if (intent !== fontIntent.current) return;
+      }
       const previous = latestValues.current.quranFontStyle;
       setQuranFontStyleState(style);
       persist(
@@ -1271,11 +1319,24 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     [hapticsEnabled, persist],
   );
 
+  const setAutoDownloadUpdates = useCallback(
+    (enabled: boolean) => {
+      const previous = autoDownloadUpdates;
+      setAutoDownloadUpdatesState(enabled);
+      persist(
+        DEVICE_SETTING_KEYS.autoDownloadUpdates,
+        String(enabled),
+        () => setAutoDownloadUpdatesState(previous),
+        undefined,
+        () => setAutoDownloadUpdatesState(enabled),
+      );
+    },
+    [autoDownloadUpdates, persist],
+  );
+
   const accountPromoDismissed = isAccountPromoDismissed(accountPromoDismissedAt);
 
-  const isRTL = uiLanguage === "ar";
-  const quranRenderFontStyle: QuranFontStyle =
-    Platform.OS !== "web" && isDark && quranFontStyle !== "qcf2" ? "qcf2" : quranFontStyle;
+  const quranRenderFontStyle = resolvePageFontStyle(quranFontStyle, isDark);
 
   return (
     <SettingsContext.Provider
@@ -1294,6 +1355,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
         setViewMode,
         quranFontStyle,
         quranRenderFontStyle,
+        classicDownloadState,
         setQuranFontStyle,
         quranMarkerStyle,
         setQuranMarkerStyle,
@@ -1338,13 +1400,15 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
         setAudioDelaySeconds,
         hapticsEnabled,
         setHapticsEnabled: setHapticsPreference,
+        autoDownloadUpdates,
+        setAutoDownloadUpdates,
         isRTL,
         isDark,
         isLoaded,
       }}
     >
       <View className="flex-1" style={themeVars}>
-        <DirectionProvider dir={isRTL ? "rtl" : "ltr"}>{children}</DirectionProvider>
+        <DirectionProvider dir={direction}>{children}</DirectionProvider>
       </View>
     </SettingsContext.Provider>
   );

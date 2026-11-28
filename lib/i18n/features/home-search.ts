@@ -36,6 +36,8 @@ export const homeSearchStrings = {
     homeDeckCardsLabel: "Cards",
     homeDeckFilterLabel: "Filter",
     homeDeckSettingsLabel: "Settings",
+    homeDeckFilterSettings: "Filter and settings for {{deck}}",
+    homeDeckSettingsFor: "Settings for {{deck}}",
     homeScopeJuz: "Juz {{list}}",
     homeJourneyComplete: "Journey complete",
     homeDismiss: "Dismiss",
@@ -77,7 +79,8 @@ export const homeSearchStrings = {
     homeSearchRemoveNamed: "إزالة {{query}}",
     homeSearchRetry: "إعادة المحاولة",
     // Home
-    homeDueNew: "{{due}} مستحقة · {{new}} جديدة",
+    // An Arabic comma, not a middle dot: next to Arabic-Indic digits a dot reads as zero (٨١ · looked like ٨١٠).
+    homeDueNew: "{{due}} مستحقة، {{new}} جديدة",
     homeAllCaughtUp: "أنهيت مراجعة اليوم",
     homeStartReading: "ابدأ القراءة من الفاتحة",
     homeMoreDecks: "مجموعات أخرى",
@@ -86,6 +89,8 @@ export const homeSearchStrings = {
     homeDeckCardsLabel: "البطاقات",
     homeDeckFilterLabel: "التصفية",
     homeDeckSettingsLabel: "الإعدادات",
+    homeDeckFilterSettings: "التصفية والإعدادات لمجموعة {{deck}}",
+    homeDeckSettingsFor: "الإعدادات لمجموعة {{deck}}",
     homeScopeJuz: "الجزء {{list}}",
     homeJourneyComplete: "اكتملت الرحلة",
     homeDismiss: "إغلاق",

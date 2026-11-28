@@ -24,6 +24,7 @@ const mockUnexpected = jest.fn((...args: unknown[]) => {
 });
 const mockPush = jest.fn((...args: unknown[]): unknown => mockUnexpected(...args));
 const mockBeginQfOAuthConnection = jest.fn(async (...args: unknown[]): Promise<unknown> => mockUnexpected(...args));
+const mockDisconnectQfUser = jest.fn(async (...args: unknown[]): Promise<unknown> => mockUnexpected(...args));
 const mockUser = {
   id: "00000000-0000-4000-8000-000000000001",
   email: "synthetic@example.invalid",
@@ -38,7 +39,16 @@ const mockManualResult: QfSyncResult = { status: "synced", pushed: 1, pulled: 2 
 const mockCallbackResult: QfSyncResult = { status: "synced", pushed: 1, pulled: 2 };
 const mockFullQfUserSync = jest.fn(async (_db: SQLiteDatabase): Promise<QfSyncResult> => mockManualResult);
 const mockRunInitialQfUserSync = jest.fn(async (_db: SQLiteDatabase): Promise<QfSyncResult> => mockCallbackResult);
-let mockParams: { category: string; qf?: string } = { category: "account" };
+type SettingsParams = { category?: string; section?: string; qf?: string; qf_error?: string };
+let mockParams: SettingsParams = { category: "account" };
+const mockSetParams = jest.fn((patch: SettingsParams) => {
+  mockParams = { ...mockParams, ...patch };
+});
+const mockReplace = jest.fn(({ pathname, params }: { pathname: string; params: SettingsParams }) => {
+  if (pathname !== "/settings") return mockUnexpected(pathname);
+  mockParams = params;
+});
+const mockRouter = { push: mockPush, setParams: mockSetParams, replace: mockReplace };
 const mockSettings: Partial<ReturnType<typeof useSettings>> = {};
 const originalWindow = Dimensions.get("window");
 const originalScreen = Dimensions.get("screen");
@@ -49,7 +59,7 @@ jest.mock("@/lib/settings/context", () => {
   return { ...actual, useSettings: () => ({ ...actual.useSettings(), ...mockSettings }) };
 });
 jest.mock("expo-router", () => ({
-  useRouter: () => ({ push: mockPush, setParams: mockUnexpected, replace: mockUnexpected }),
+  useRouter: () => mockRouter,
   useLocalSearchParams: () => mockParams,
 }));
 jest.mock("expo-web-browser", () => ({ openAuthSessionAsync: jest.fn() }));
@@ -70,8 +80,8 @@ jest.mock("@/lib/quran-foundation/config", () => {
 });
 jest.mock("@/lib/quran-foundation/user", () => ({
   beginQfOAuthConnection: (...args: unknown[]) => mockBeginQfOAuthConnection(...args),
-  disconnectQfUser: (...args: unknown[]) => mockUnexpected(...args),
-  getQfConnectionStatus: jest.fn(async () => ({ ok: true as const, status: "connected" as const })),
+  disconnectQfUser: (...args: unknown[]) => mockDisconnectQfUser(...args),
+  getQfConnectionStatus: jest.fn(),
   getQfLinkedIdentityState: jest.fn((...args: unknown[]) => mockUnexpected(...args)),
 }));
 jest.mock("@/lib/quran-foundation/user-sync", () => ({
@@ -132,6 +142,7 @@ beforeEach(() => {
   mockParams = { category: "account" };
   mockManualResult.status = "synced";
   mockCallbackResult.status = "synced";
+  jest.mocked(getQfConnectionStatus).mockReset().mockResolvedValue({ ok: true, status: "connected" });
   mockDatabase.getFirstAsync.mockResolvedValue(null);
   mockDatabase.getAllAsync.mockResolvedValue([]);
   mockDatabase.runAsync.mockImplementation(() => {
@@ -139,10 +150,6 @@ beforeEach(() => {
   });
   if (typeof globalThis.fetch === "function") {
     jest.spyOn(globalThis, "fetch").mockImplementation(() => mockUnexpected("fetch") as never);
-  }
-  const history = (globalThis as { history?: History }).history;
-  if (history?.replaceState) {
-    jest.spyOn(history, "replaceState").mockImplementation(() => undefined);
   }
 });
 
@@ -199,7 +206,7 @@ describe.each(manualCases)("manual QF sync $language/$status", ({ language, stat
     configure(language);
     mockManualResult.status = status;
     const view = await openSettings();
-    const manualSync = await view.findByText(strings[language].qfManualSync);
+    const manualSync = await view.findByRole("button", { name: strings[language].qfManualSync });
 
     await act(async () => {
       fireEvent.press(manualSync);
@@ -210,6 +217,129 @@ describe.each(manualCases)("manual QF sync $language/$status", ({ language, stat
     expect(mockRunInitialQfUserSync).not.toHaveBeenCalled();
     expectMessageOutcome(view, language, status);
   });
+});
+
+it("keeps the named sync and disconnect buttons disabled until manual sync finishes", async () => {
+  configure("en");
+  let finish!: (result: QfSyncResult) => void;
+  mockFullQfUserSync.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const view = await openSettings();
+  const sync = view.getByRole("button", { name: strings.en.qfManualSync });
+  fireEvent.press(sync);
+  expect(sync).toBeDisabled();
+  expect(view.getByRole("button", { name: strings.en.qfDisconnect })).toBeDisabled();
+  fireEvent.press(sync);
+  expect(mockFullQfUserSync).toHaveBeenCalledTimes(1);
+
+  await act(async () => finish(mockManualResult));
+  expect(sync).toBeEnabled();
+  expect(view.getByRole("button", { name: strings.en.qfDisconnect })).toBeEnabled();
+});
+
+describe.each(["en", "ar"] as const)("QF disconnect in %s", (language) => {
+  it.each(["needs_reauth", "offline"] as const)(
+    "reconciles a refusal when the status read reports %s",
+    async (status) => {
+      configure(language);
+      const locale = strings[language];
+      let answer!: (value: unknown) => void;
+      mockDisconnectQfUser.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      );
+      const view = await openSettings();
+      fireEvent.press(await view.findByLabelText(locale.qfDisconnect));
+      expect(view.getAllByText(locale.qfDisconnected).length).toBeGreaterThan(0);
+      expect(view.queryByText(locale.qfManualSync)).toBeNull();
+      jest
+        .mocked(getQfConnectionStatus)
+        .mockResolvedValueOnce(
+          status === "offline"
+            ? { ok: false, code: "upstream", message: "Synthetic offline failure" }
+            : { ok: true, status },
+        );
+
+      await act(async () => answer({ ok: false, code: "forbidden", message: "Synthetic refusal" }));
+
+      expect(getQfConnectionStatus).toHaveBeenCalledTimes(2);
+      expect(view.getByText(locale.qfDisconnectFailed)).toBeTruthy();
+      expect(view.getByText(status === "offline" ? locale.qfConnected : locale.qfNeedsReauth)).toBeTruthy();
+      expect(
+        view.getByRole("button", { name: status === "offline" ? locale.qfManualSync : locale.qfReconnect }),
+      ).toBeEnabled();
+    },
+  );
+
+  it("ignores a refused disconnect's late status after switching accounts", async () => {
+    configure(language);
+    const locale = strings[language];
+    const view = await openSettings();
+    mockDisconnectQfUser.mockResolvedValueOnce({ ok: false, code: "forbidden", message: "Synthetic refusal" });
+    let finish!: (status: Awaited<ReturnType<typeof getQfConnectionStatus>>) => void;
+    jest.mocked(getQfConnectionStatus).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    await act(async () => {
+      fireEvent.press(view.getByLabelText(locale.qfDisconnect));
+    });
+    expect(getQfConnectionStatus).toHaveBeenCalledTimes(2);
+
+    mockCurrentUser = mockOtherUser;
+    jest.mocked(getQfConnectionStatus).mockResolvedValueOnce({ ok: true, status: "disconnected" });
+    jest.mocked(getQfLinkedIdentityState).mockResolvedValueOnce({ linked: false });
+    view.rerender(<SettingsScreen />);
+    await act(async () => finish({ ok: true, status: "needs_reauth" }));
+
+    expect(view.getByText(locale.qfConnect)).toBeTruthy();
+    expect(view.queryByText(locale.qfDisconnectFailed)).toBeNull();
+    expect(view.queryByText(locale.qfReconnect)).toBeNull();
+  });
+});
+
+it("consumes a callback error once in Account and does not replay it on refresh", async () => {
+  configure("en");
+  mockParams = { qf_error: "Synthetic denial" };
+  const view = await openSettings();
+  expect(mockReplace).toHaveBeenCalledTimes(1);
+  expect(mockParams).toStrictEqual({ category: "account" });
+  view.rerender(<SettingsScreen />);
+  expect(view.getByText("Synthetic denial")).toBeTruthy();
+
+  fireEvent.press(view.getByText(strings.en.settingsCategoryGeneral));
+  view.rerender(<SettingsScreen />);
+  fireEvent.press(view.getByText(strings.en.settingsCategoryAccount));
+  view.unmount();
+  const refreshed = await openSettings();
+  expect(refreshed.queryByText("Synthetic denial")).toBeNull();
+  expect(mockRunInitialQfUserSync).not.toHaveBeenCalled();
+});
+
+it("finishes the initial sync after the callback params have been consumed", async () => {
+  configure("en", "connected");
+  let finish!: (result: QfSyncResult) => void;
+  mockRunInitialQfUserSync.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const view = await openSettings();
+  expect(mockParams).toStrictEqual({ category: "account" });
+  view.rerender(<SettingsScreen />);
+  await act(async () => finish(mockCallbackResult));
+  expect(view.getByText(strings.en.qfSyncComplete)).toBeTruthy();
+  expect(mockRunInitialQfUserSync).toHaveBeenCalledTimes(1);
+  expect(mockReplace).toHaveBeenCalledTimes(1);
 });
 
 describe.each(callbackCases)("QF callback sync $language/$status", ({ language, status }) => {
@@ -302,7 +432,7 @@ describe.each(["en", "ar"] as const)("native QF connect in %s", (language) => {
     jest.mocked(WebBrowser.openAuthSessionAsync).mockResolvedValueOnce(result);
     const view = await openSettings();
     await act(async () => {
-      fireEvent.press(await view.findByText(strings[language].qfConnect));
+      fireEvent.press(await view.findByRole("button", { name: strings[language].qfConnect }));
     });
     expect(mockBeginQfOAuthConnection).toHaveBeenCalledWith(redirectUri, "/settings");
     expect(WebBrowser.openAuthSessionAsync).toHaveBeenCalledTimes(1);

@@ -6,6 +6,7 @@ import { Languages, Layers } from "lucide-react-native";
 import HomeScreen, { mergeUnlockQueue } from "@/app/(tabs)/home";
 import { Card } from "@/components/ui/Card";
 import { strings, type UIStrings } from "@/lib/i18n/strings";
+import { interpolate } from "@/lib/i18n/useStrings";
 import type { useSettings } from "@/lib/settings/context";
 import { VIEWPORT_BREAKPOINTS } from "@/lib/ui/viewport";
 import { getDeckTodayStats, readDeckReviewSettings, MEANINGS_DECK_ID } from "@/lib/fsrs/queries";
@@ -17,6 +18,11 @@ import { toArabicNumber } from "@/lib/arabic";
 import { consumePendingDeepLink } from "@/lib/deep-link";
 import { clearAuthReturn, peekAuthReturn } from "@/lib/auth/return-origin";
 import type { AchievementUnlock } from "@/lib/achievements/types";
+import { DAILY_SESSION_HREF, loadStudyState, resolveStudy, type StudyState } from "@/lib/study/resolve";
+import { readDailyDeckIds } from "@/lib/study/daily-decks";
+import { addStudyMore, type DailyQueue, type DailyQueueItem } from "@/lib/study/daily-queue";
+import { markFullWirdIfComplete, type HabitOverview } from "@/lib/habit/queries";
+import type { TodayWird } from "@/lib/hifz/pages";
 
 type CardsProps = React.ComponentProps<typeof DeckCardsSheet>;
 type ReviewProps = React.ComponentProps<typeof DeckReviewSettingsSheet>;
@@ -53,16 +59,18 @@ const mockRouterPush = jest.fn();
 let mockCards: CardsProps | undefined;
 let mockReview: ReviewProps | undefined;
 let mockFilter: FilterProps | undefined;
-const smartStats: Stats = { total: 17, newCount: 0, dueCount: 0 };
-const vocabStats: Stats = { total: 29, newCount: 7, dueCount: 11 };
+const ZERO: Stats = { total: 0, newCount: 0, dueCount: 0, learningCount: 0, reviewCount: 0, heldBack: 0 };
+const smartStats: Stats = { ...ZERO, total: 17 };
+const vocabStats: Stats = { total: 29, newCount: 7, dueCount: 11, learningCount: 3, reviewCount: 8, heldBack: 0 };
 
 jest.mock("@react-navigation/native", () => {
   const { useEffect } = jest.requireActual<typeof import("react")>("react");
   return { useFocusEffect: (effect: () => void) => useEffect(effect, [effect]) };
 });
+let mockParams: { section?: string } = {};
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: mockRouterPush, setParams: jest.fn() }),
-  useLocalSearchParams: () => ({}),
+  useLocalSearchParams: () => mockParams,
   useNavigation: () => ({ getState: () => ({ type: "tab" }) }),
   router: { navigate: jest.fn() },
 }));
@@ -134,13 +142,50 @@ jest.mock("@/components/flashcards/SmartDeckFilterSheet", () => ({
   },
 }));
 jest.mock("@/components/SearchCommand", () => ({ SearchCommand: () => null }));
-// The wird card and break sheet have their own tests; this file covers the deck rows.
+// The wird card and break sheet have their own tests; this file covers the header and the deck rows.
+let mockHabit: HabitOverview | null = null;
 jest.mock("@/lib/habit/use-habit-overview", () => ({
-  useHabitOverview: () => ({ overview: null, failed: false, refresh: async () => {} }),
+  useHabitOverview: () => ({ overview: mockHabit, failed: false, refresh: async () => {} }),
 }));
 jest.mock("@/components/habit/HabitBreakSheet", () => ({ HabitBreakSheet: () => null }));
+jest.mock("@/components/habit/WirdStreakCard", () => ({ WirdStreakCard: () => null }));
+let mockWird: TodayWird | null | undefined = undefined;
+let mockInbox = 0;
+let mockLooksDue = 0;
 jest.mock("@/lib/hifz/use-today-wird", () => ({
-  useTodayWird: () => ({ wird: undefined, inboxCount: 0, remediationDue: 0, monthlyCheckDue: false, secondLooksDue: 0, nextLookAt: null, refresh: async () => {} }),
+  useTodayWird: () => ({
+    wird: mockWird,
+    inboxCount: mockInbox,
+    remediationDue: 0,
+    monthlyCheckDue: false,
+    secondLooksDue: mockLooksDue,
+    nextLookAt: null,
+    refresh: async () => {},
+  }),
+}));
+jest.mock("@/lib/habit/queries", () => ({
+  ...jest.requireActual<typeof import("@/lib/habit/queries")>("@/lib/habit/queries"),
+  markFullWirdIfComplete: jest.fn(async () => undefined),
+}));
+jest.mock("@/lib/study/resolve", () => ({
+  ...jest.requireActual<typeof import("@/lib/study/resolve")>("@/lib/study/resolve"),
+  loadStudyState: jest.fn(),
+  resolveStudy: jest.fn(),
+}));
+jest.mock("@/lib/study/daily-decks", () => ({
+  ...jest.requireActual<typeof import("@/lib/study/daily-decks")>("@/lib/study/daily-decks"),
+  readDailyDeckIds: jest.fn(),
+  settleAutomaticDecks: jest.fn(async () => undefined),
+}));
+// The meanings deck's count adds generated candidates over the bundled word tables; here it is the
+// plain deck count, so this file stays on the deck rows.
+jest.mock("@/lib/meanings/candidates", () => ({
+  getMeaningsTodayStats: (db: unknown, settings: unknown) =>
+    jest.requireMock<typeof import("@/lib/fsrs/queries")>("@/lib/fsrs/queries").getDeckTodayStats(db as never, "meanings", settings as never),
+}));
+jest.mock("@/lib/study/daily-queue", () => ({
+  ...jest.requireActual<typeof import("@/lib/study/daily-queue")>("@/lib/study/daily-queue"),
+  addStudyMore: jest.fn(async () => undefined),
 }));
 jest.mock("@/components/ui/Toast", () => ({ Toast: () => null }));
 jest.mock("@/components/achievements/AchievementUnlockToast", () => ({ AchievementUnlockToast: () => null }));
@@ -167,11 +212,58 @@ function card(view: ReturnType<typeof render>, title: string) {
 function startTarget(view: ReturnType<typeof render>, title: string) {
   return within(card(view, title)).getByLabelText(title);
 }
-async function home() {
+/** Home once loaded, with All decks opened unless the test looks at it closed. */
+async function home({ openDecks = true }: { openDecks?: boolean } = {}) {
   const view = render(<HomeScreen />);
-  await waitFor(() => expect(jest.mocked(getDeckTodayStats)).toHaveBeenCalledTimes(6));
+  await waitFor(() => expect(jest.mocked(loadStudyState)).toHaveBeenCalled());
   await act(async () => {});
+  if (openDecks) {
+    fireEvent.press(view.getByText(strings[mockSettings.uiLanguage].studyAllDecks));
+    await waitFor(() => expect(jest.mocked(getDeckTodayStats)).toHaveBeenCalledTimes(6));
+    await act(async () => {});
+  }
   return view;
+}
+
+/** A page plan with nothing scheduled, enough for the Today card. */
+function pagePlanWird(): TodayWird {
+  return {
+    plan: { unit: "page" },
+    daily: { backlog: false },
+    todo: [],
+    done: [],
+    total: 0,
+    newLines: 0,
+    memorizeLinesToday: 0,
+    memorizeDoneToday: false,
+    remainingMinutes: 0,
+    memorizedPages: 3,
+  } as unknown as TodayWird;
+}
+
+function queueOf(cards: { state: number; virtual?: boolean }[], overrides: Partial<DailyQueue> = {}): DailyQueue {
+  const items = cards.map(
+    ({ state, virtual = false }, index): DailyQueueItem =>
+      ({ card: { id: `card-${index}`, deck_id: SMART_DECK_IDS.mutashabihat, state }, settings: {}, virtual }) as unknown as DailyQueueItem,
+  );
+  return {
+    planCards: [],
+    cards: items,
+    heldBack: 0,
+    streakCards: 10,
+    baseBudget: 20,
+    budget: 20,
+    studiedToday: 0,
+    deckIds: [SMART_DECK_IDS.mutashabihat, SMART_DECK_IDS.similarTails, MEANINGS_DECK_ID],
+    perDeck: items.length > 0 ? { [SMART_DECK_IDS.mutashabihat]: items.length } : {},
+    studiedPerDeck: {},
+    leftAtBase: items.length,
+    ...overrides,
+  };
+}
+
+function habitOverview(doneToday: boolean, minimumProgressToday: number): HabitOverview {
+  return { streak: { doneToday, makeUpPending: false }, minimumProgressToday, days: [], today: "2026-11-25", settings: { showZayt: false } } as unknown as HabitOverview;
 }
 function width(value: number) {
   jest.mocked(useWindowDimensions).mockReturnValue({ width: value, height: 900, scale: 1, fontScale: 1 });
@@ -179,6 +271,23 @@ function width(value: number) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockParams = {};
+  mockHabit = null;
+  mockWird = undefined;
+  mockInbox = 0;
+  mockLooksDue = 0;
+  jest.mocked(loadStudyState).mockResolvedValue({
+    step: { kind: "home", reason: "no_plan" },
+    queue: null,
+    remediationDue: 0,
+    memorizeOpen: false,
+    secondLooksDue: 0,
+    planLeft: 0,
+  });
+  jest.mocked(resolveStudy).mockResolvedValue({ kind: "home", reason: "no_plan" });
+  jest
+    .mocked(readDailyDeckIds)
+    .mockResolvedValue([SMART_DECK_IDS.mutashabihat, SMART_DECK_IDS.similarTails, MEANINGS_DECK_ID]);
   mockCards = undefined;
   mockReview = undefined;
   mockFilter = undefined;
@@ -270,33 +379,50 @@ describe.each(["en", "ar"] satisfies ("en" | "ar")[])("real home deck cards in %
         direction: "ltr",
         flexDirection: language === "ar" ? "row-reverse" : "row",
       });
-      expect(scope.getByText(num(stats.total))).toBeTruthy();
-      // New and Due are colored only above zero; a zero stays muted.
-      const newNodes = scope.getAllByText(num(stats.newCount));
-      const dueNodes = scope.getAllByText(num(stats.dueCount));
-      expect(newNodes.some((n) => StyleSheet.flatten(n.props.style).color === (dark ? "#4ade80" : "#16a34a"))).toBe(
-        stats.newCount > 0,
-      );
-      expect(dueNodes.some((n) => StyleSheet.flatten(n.props.style).color === (dark ? "#f87171" : "#dc2626"))).toBe(
-        stats.dueCount > 0,
-      );
-      // Without cards for today the caption says so instead of "0 left today".
-      if (stats.newCount + stats.dueCount === 0) expect(scope.getByText(s.homeDeckNothingDue, { includeHiddenElements: true })).toBeTruthy();
+      // Today's new, learning and review cards, never the deck's size.
+      expect(scope.queryByText(num(stats.total))).toBeNull();
+      for (const label of [s.deckCardsFilterNew, s.deckCardsFilterLearning, s.deckCardsFilterReview]) {
+        expect(scope.getByText(label)).toBeTruthy();
+      }
+      // Each count is colored only above zero; a zero stays muted.
+      for (const [value, light, darkColor] of [
+        [stats.newCount, "#16a34a", "#4ade80"],
+        [stats.learningCount, "#d97706", "#fbbf24"],
+        [stats.reviewCount, "#dc2626", "#f87171"],
+      ] as const) {
+        const nodes = scope.getAllByText(num(value));
+        expect(nodes.some((n) => StyleSheet.flatten(n.props.style).color === (dark ? darkColor : light))).toBe(value > 0);
+      }
+      // Without cards for today the caption says so; with cards and nothing held back there is none.
+      const nothingDue = scope.queryByText(s.homeDeckNothingDue, { includeHiddenElements: true });
+      expect(nothingDue !== null).toBe(stats.newCount + stats.dueCount === 0);
+      expect(
+        scope.getByLabelText(
+          [
+            `${stats.newCount} ${s.deckCardsFilterNew}`,
+            `${stats.learningCount} ${s.deckCardsFilterLearning}`,
+            `${stats.reviewCount} ${s.deckCardsFilterReview}`,
+            ...(nothingDue ? [s.homeDeckNothingDue] : []),
+          ].join(", "),
+        ),
+      ).toBeTruthy();
       const start = startTarget(view, title);
       expect(start.props.accessibilityRole).toBe("button");
       expect(StyleSheet.flatten(start.props.style)).toMatchObject({ position: "absolute", backgroundColor: "transparent" });
       // The card-list control is a sibling of the start target, never a button nested inside it.
-      let parent = scope.getByLabelText(s.deckCardsTitle).parent;
+      let parent = scope.getByRole("button", { name: interpolate(s.progressOpenDeckCards, { deck: title }) }).parent;
       while (parent && parent !== node) {
         expect(parent).not.toBe(start);
         parent = parent.parent;
       }
     }
     // Both settings controls are labeled buttons.
-    const smartControl = within(smart).getByLabelText(s.smartDeckFilterTitle);
+    const smartCardsName = interpolate(s.progressOpenDeckCards, { deck: s.smartDeckRetentionTitle });
+    const vocabCardsName = interpolate(s.progressOpenDeckCards, { deck: s.vocabDeckTitle });
+    const smartControl = view.getByRole("button", { name: interpolate(s.homeDeckFilterSettings, { deck: s.smartDeckRetentionTitle }) });
     expect(smartControl.props.accessibilityRole).toBe("button");
     const stop = jest.fn();
-    fireEvent.press(within(smart).getByLabelText(s.deckCardsTitle), { stopPropagation: stop });
+    fireEvent.press(view.getByRole("button", { name: smartCardsName }), { stopPropagation: stop });
     expect(stop).toHaveBeenCalledTimes(1);
     expect(cards()).toMatchObject({
       visible: true,
@@ -312,11 +438,11 @@ describe.each(["en", "ar"] satisfies ("en" | "ar")[])("real home deck cards in %
     expect(review().visible).toBe(false);
     expect(mockRouterPush).not.toHaveBeenCalled();
     act(() => filter().onClose());
-    fireEvent.press(within(vocab).getByLabelText(s.deckCardsTitle), { stopPropagation: stop });
+    fireEvent.press(view.getByRole("button", { name: vocabCardsName }), { stopPropagation: stop });
     expect(stop).toHaveBeenCalledTimes(3);
     expect(cards()).toMatchObject({ visible: true, deckId: MEANINGS_DECK_ID, deckTitle: s.vocabDeckTitle });
     act(() => cards().onClose());
-    const vocabControl = within(vocab).getByLabelText(s.deckReviewSettingsTitle);
+    const vocabControl = view.getByRole("button", { name: interpolate(s.homeDeckSettingsFor, { deck: s.vocabDeckTitle }) });
     expect(vocabControl.props.accessibilityRole).toBe("button");
     fireEvent.press(vocabControl, { stopPropagation: stop });
     expect(stop).toHaveBeenCalledTimes(4);
@@ -329,13 +455,13 @@ describe.each(["en", "ar"] satisfies ("en" | "ar")[])("real home deck cards in %
     expect(mockRouterPush).not.toHaveBeenCalled();
     act(() => review().onClose());
     // All four handlers also accept an event without stopPropagation.
-    fireEvent.press(within(smart).getByLabelText(s.deckCardsTitle), {});
+    fireEvent.press(view.getByRole("button", { name: smartCardsName }), {});
     expect(cards().deckId).toBe(SMART_DECK_IDS.retention);
     act(() => cards().onClose());
     fireEvent.press(smartControl, {});
     expect(filter().deckId).toBe(SMART_DECK_IDS.retention);
     act(() => filter().onClose());
-    fireEvent.press(within(vocab).getByLabelText(s.deckCardsTitle), {});
+    fireEvent.press(view.getByRole("button", { name: vocabCardsName }), {});
     expect(cards().deckId).toBe(MEANINGS_DECK_ID);
     act(() => cards().onClose());
     fireEvent.press(vocabControl, {});
@@ -350,7 +476,7 @@ describe.each(["en", "ar"] satisfies ("en" | "ar")[])("real home deck cards in %
     expect(mockRouterPush.mock.calls).toEqual([[{ pathname: "/flashcards/session", params: { deckId: MEANINGS_DECK_ID } }]]);
   });
   it("keeps an empty smart deck disabled even with nonzero due/new counts and omits empty vocabulary", async () => {
-    jest.mocked(getDeckTodayStats).mockResolvedValue({ total: 0, newCount: 37, dueCount: 31 });
+    jest.mocked(getDeckTodayStats).mockResolvedValue({ ...ZERO, newCount: 37, dueCount: 31, reviewCount: 31 });
     const view = await home();
     const s = strings[language];
     const node = card(view, s.smartDeckRetentionTitle);
@@ -361,22 +487,33 @@ describe.each(["en", "ar"] satisfies ("en" | "ar")[])("real home deck cards in %
     expect(mockRouterPush).not.toHaveBeenCalled();
     expect(view.queryByText(s.vocabDeckTitle)).toBeNull();
     const stop = jest.fn();
-    fireEvent.press(within(node).getByLabelText(s.deckCardsTitle), { stopPropagation: stop });
+    fireEvent.press(view.getByRole("button", { name: interpolate(s.progressOpenDeckCards, { deck: s.smartDeckRetentionTitle }) }), { stopPropagation: stop });
     expect(stop).toHaveBeenCalledTimes(1);
     expect(cards()).toMatchObject({ visible: true, deckId: SMART_DECK_IDS.retention });
   });
-  it("heads the dashboard with what the deck rows offer and starts Review all over every deck", async () => {
-    jest
-      .mocked(getDeckTodayStats)
-      .mockImplementation(async (_db, id) =>
-        id === MEANINGS_DECK_ID ? { ...vocabStats } : { total: 40, newCount: 4, dueCount: 2 },
-      );
+  it("says how many due cards wait past today's limit only when the limit holds some back", async () => {
+    jest.mocked(getDeckTodayStats).mockImplementation(async (_db, id) =>
+      id === SMART_DECK_IDS.retention
+        ? { total: 995, newCount: 5, dueCount: 12, learningCount: 2, reviewCount: 10, heldBack: 30 }
+        : id === MEANINGS_DECK_ID
+          ? { ...vocabStats }
+          : { ...ZERO },
+    );
     const view = await home();
     const s = strings[language];
-    // Five smart decks offer 4 new and 2 due each; the vocabulary deck offers 7 new and 11 due.
-    expect(view.getByText(num(48))).toBeTruthy();
-    fireEvent.press(view.getByText(s.flashcardsStartReview));
-    expect(mockRouterPush).toHaveBeenCalledWith({ pathname: "/flashcards/session", params: {} });
+    const retention = within(card(view, s.smartDeckRetentionTitle));
+    const heldBack = interpolate(s.deckHeldBackToday, { n: num(30) });
+    expect(retention.getByText(heldBack, { includeHiddenElements: true })).toBeTruthy();
+    expect(retention.queryByText(num(995))).toBeNull();
+    expect(
+      retention.getByLabelText(
+        `5 ${s.deckCardsFilterNew}, 2 ${s.deckCardsFilterLearning}, 10 ${s.deckCardsFilterReview}, ${heldBack}`,
+      ),
+    ).toBeTruthy();
+    // A deck with work today and nothing held back has no caption.
+    const vocab = within(card(view, s.vocabDeckTitle));
+    expect(vocab.queryByText(s.homeDeckNothingDue, { includeHiddenElements: true })).toBeNull();
+    expect(vocab.queryByText(interpolate(s.deckHeldBackToday, { n: num(0) }), { includeHiddenElements: true })).toBeNull();
   });
   it("uses the shared phoneLarge breakpoint inclusively and changes layout after resize", async () => {
     width(VIEWPORT_BREAKPOINTS.phoneLarge);
@@ -439,6 +576,163 @@ describe.each(["en", "ar"] satisfies ("en" | "ar")[])("real home deck cards in %
   );
 });
 
+describe.each(["en", "ar"] satisfies ("en" | "ar")[])("the daily study header in %s (SPEC 3.1 to 3.3)", (language) => {
+  const num = (value: number) => (language === "ar" ? toArabicNumber(value) : String(value));
+  const s = strings[language];
+  const state = (step: StudyState["step"], queue: DailyQueue | null): StudyState => ({
+    step,
+    queue,
+    remediationDue: 0,
+    memorizeOpen: false,
+    secondLooksDue: 0,
+    planLeft: 0,
+  });
+  beforeEach(() => {
+    Object.assign(mockSettings, { uiLanguage: language, isRTL: language === "ar" });
+    jest.replaceProperty(I18nManager, "isRTL", language === "ar");
+    mockWird = pagePlanWird();
+  });
+
+  it("counts the daily list cut at the budget, and Study opens the resolved step at once, once per visit", async () => {
+    const cards = [...Array.from({ length: 7 }, () => ({ state: 2 })), ...Array.from({ length: 5 }, () => ({ state: 0, virtual: true }))];
+    jest.mocked(loadStudyState).mockResolvedValue(state({ kind: "cards", href: DAILY_SESSION_HREF }, queueOf(cards)));
+    const view = await home({ openDecks: false });
+    expect(view.getByText(num(12))).toBeTruthy();
+    expect(view.getByText(interpolate(s.homeDueNew, { due: num(7), new: num(5) }))).toBeTruthy();
+    fireEvent.press(view.getByText(s.studyStart));
+    fireEvent.press(view.getByText(s.studyStart));
+    // The step Home resolved, without another read, and a second tap opens nothing more.
+    expect(resolveStudy).not.toHaveBeenCalled();
+    expect(mockRouterPush.mock.calls).toEqual([[DAILY_SESSION_HREF]]);
+  });
+
+  it("reads Continue once anything was graded today", async () => {
+    mockHabit = habitOverview(false, 0.4);
+    jest.mocked(loadStudyState).mockResolvedValue(state({ kind: "review", href: "/hifz/review" }, queueOf([])));
+    const view = await home({ openDecks: false });
+    expect(view.getByText(s.studyContinue)).toBeTruthy();
+    expect(view.queryByText(s.studyStart)).toBeNull();
+  });
+
+  it("says All done for today only when nothing is left and the minimum is met", async () => {
+    mockHabit = habitOverview(true, 1);
+    jest.mocked(loadStudyState).mockResolvedValue(state({ kind: "home", reason: "done" }, queueOf([])));
+    const view = await home({ openDecks: false });
+    expect(view.getByText(s.studyAllDone)).toBeTruthy();
+    expect(view.queryByText(s.studyStart)).toBeNull();
+    expect(view.queryByText(s.studyContinue)).toBeNull();
+  });
+
+  it("names the shortfall and opens Study more when the budget held cards back", async () => {
+    mockHabit = habitOverview(false, 0.5);
+    jest.mocked(loadStudyState).mockResolvedValue(state({ kind: "home", reason: "done" }, queueOf([], { heldBack: 30 })));
+    const view = await home({ openDecks: false });
+    expect(view.queryByText(s.studyAllDone)).toBeNull();
+    expect(view.getByText(interpolate(s.studyShortfall, { cards: language === "ar" ? "٥ بطاقات" : "5 cards" }))).toBeTruthy();
+    // What one press adds, as on the end screens: one budget of 20, fewer than the 30 held back.
+    expect(view.getByText(interpolate(s.studyMoreAdds, { cards: language === "ar" ? "٢٠ بطاقة" : "20 cards" }))).toBeTruthy();
+    await act(async () => {
+      fireEvent.press(view.getByText(s.studyMore));
+    });
+    expect(addStudyMore).toHaveBeenCalledTimes(1);
+    expect(mockRouterPush).toHaveBeenCalledWith(DAILY_SESSION_HREF);
+  });
+
+  it("offers All decks for the shortfall when nothing was held back", async () => {
+    mockHabit = habitOverview(false, 0.5);
+    jest.mocked(loadStudyState).mockResolvedValue(state({ kind: "home", reason: "done" }, queueOf([])));
+    const view = await home({ openDecks: false });
+    expect(view.queryByText(s.studyMore)).toBeNull();
+    expect(view.queryByText(s.smartDeckRetentionTitle)).toBeNull();
+    fireEvent.press(view.getAllByText(s.studyAllDecks)[0]);
+    // The decks are read once All decks opens.
+    expect(await view.findByText(s.smartDeckRetentionTitle)).toBeTruthy();
+    expect(getDeckTodayStats).toHaveBeenCalledTimes(6);
+  });
+
+  it("shows Set up your plan instead of the counter without a plan", async () => {
+    mockWird = null;
+    const view = await home({ openDecks: false });
+    expect(view.queryByText(s.flashcardsDueToday)).toBeNull();
+    fireEvent.press(view.getByText(s.studySetUpPlan));
+    expect(mockRouterPush).toHaveBeenCalledWith("/hifz/setup");
+  });
+
+  it("keeps All decks closed until opened, and the legacy deck link opens it", async () => {
+    const closed = await home({ openDecks: false });
+    expect(closed.queryByText(s.smartDeckRetentionTitle)).toBeNull();
+    // Closed, Home reads no deck counts: the counter comes from the daily queue alone.
+    expect(getDeckTodayStats).not.toHaveBeenCalled();
+    closed.unmount();
+    mockParams = { section: "decks" };
+    const opened = await home({ openDecks: false });
+    expect(await opened.findByText(s.smartDeckRetentionTitle)).toBeTruthy();
+  });
+
+  it("lists the daily decks first, then Retention, then the decks left out, marked Off with a way to the setting", async () => {
+    const view = await home();
+    const order = [
+      s.smartDeckMutashabihatTitle,
+      s.smartDeckSimilarTailsTitle,
+      s.vocabDeckTitle,
+      s.smartDeckRetentionTitle,
+      s.smartDeckQiraatTitle,
+      s.smartDeckReasonsTitle,
+    ];
+    const titles = view
+      .getAllByText(/.+/)
+      .map((node) => node.props.children)
+      .filter((text) => order.includes(text));
+    expect(titles).toEqual(order);
+    for (const deck of order) {
+      const settingsLabel = deck === s.vocabDeckTitle ? s.homeDeckSettingsFor : s.homeDeckFilterSettings;
+      expect(view.getByRole("button", { name: interpolate(s.progressOpenDeckCards, { deck }) })).toBeTruthy();
+      expect(view.getByRole("button", { name: interpolate(settingsLabel, { deck }) })).toBeTruthy();
+    }
+    expect(within(card(view, s.vocabDeckTitle)).queryByText(s.studyDeckOff)).toBeNull();
+    const qiraat = within(card(view, s.smartDeckQiraatTitle));
+    // Off takes the counts' place: a deck outside daily study has no work waiting.
+    expect(qiraat.queryByText(s.deckCardsFilterNew)).toBeNull();
+    expect(within(card(view, s.smartDeckRetentionTitle)).getByText(s.deckCardsFilterNew)).toBeTruthy();
+    const off = qiraat.getByLabelText(`${s.smartDeckQiraatTitle}. ${s.studyDeckOff}. ${s.studyDeckOffHint}`);
+    fireEvent.press(off, { stopPropagation: jest.fn() });
+    expect(mockRouterPush).toHaveBeenCalledWith({
+      pathname: "/(tabs)/settings",
+      params: { category: "general", section: "daily-study" },
+    });
+  });
+
+  it("marks the full wird by the resolver's own read: new lines with nowhere to go do not hold it, a due second look does", async () => {
+    mockHabit = habitOverview(true, 1);
+    // New lines are open on paper, but the resolver found no page left to memorize.
+    mockWird = { ...pagePlanWird(), newLines: 5, total: 2, done: [{}, {}] } as unknown as TodayWird;
+    jest.mocked(loadStudyState).mockResolvedValue(state({ kind: "home", reason: "done" }, queueOf([])));
+    const view = await home({ openDecks: false });
+    expect(markFullWirdIfComplete).toHaveBeenCalledTimes(1);
+    expect(view.queryByText(s.studyPartNewLines)).toBeNull();
+    view.unmount();
+
+    // A second look came due while Home was behind a session: the resolver sees it even though
+    // Home's wird hook has not refreshed yet.
+    jest.mocked(markFullWirdIfComplete).mockClear();
+    mockLooksDue = 0;
+    jest.mocked(loadStudyState).mockResolvedValue({
+      ...state({ kind: "memorize", href: "/hifz/memorize" }, queueOf([])),
+      secondLooksDue: 1,
+      planLeft: 1,
+    });
+    await home({ openDecks: false });
+    expect(markFullWirdIfComplete).not.toHaveBeenCalled();
+  });
+
+  it("puts the mistakes drill under All decks, counting only marked mistakes", async () => {
+    mockInbox = 3;
+    const view = await home();
+    fireEvent.press(view.getByText(interpolate(s.hifzInboxCount, { n: num(3) })));
+    expect(mockRouterPush).toHaveBeenCalledWith({ pathname: "/hifz/review", params: { mode: "mistakes" } });
+  });
+});
+
 describe.each(["en", "ar"] satisfies ("en" | "ar")[])("home dashboard load failure in %s", (language) => {
   const num = (value: number | string) => (language === "ar" ? toArabicNumber(Number(value)) : String(value));
   beforeEach(() => {
@@ -451,7 +745,7 @@ describe.each(["en", "ar"] satisfies ("en" | "ar")[])("home dashboard load failu
     const s = strings[language];
     expect(view.queryByText(s.homeLoadFailed)).toBeNull();
     jest.spyOn(console, "warn").mockImplementation(() => {});
-    const changedSmart = { ...smartStats, total: 23 };
+    const changedSmart = { ...smartStats, dueCount: 23, reviewCount: 23 };
     jest.mocked(getDeckTodayStats).mockImplementation(async (_db, id) => {
       if (id === MEANINGS_DECK_ID) throw new Error("synthetic dashboard failure");
       return { ...changedSmart };
@@ -462,8 +756,8 @@ describe.each(["en", "ar"] satisfies ("en" | "ar")[])("home dashboard load failu
     });
 
     await waitFor(() => expect(view.getByText(s.homeLoadFailed)).toBeTruthy());
-    expect(within(card(view, s.smartDeckRetentionTitle)).getByText(num(smartStats.total))).toBeTruthy();
-    expect(within(card(view, s.vocabDeckTitle)).getByText(num(vocabStats.total))).toBeTruthy();
+    expect(within(card(view, s.smartDeckRetentionTitle)).getByText(s.homeDeckNothingDue, { includeHiddenElements: true })).toBeTruthy();
+    expect(within(card(view, s.vocabDeckTitle)).getByText(num(vocabStats.reviewCount))).toBeTruthy();
 
     jest
       .mocked(getDeckTodayStats)
@@ -473,7 +767,7 @@ describe.each(["en", "ar"] satisfies ("en" | "ar")[])("home dashboard load failu
     });
 
     await waitFor(() => expect(view.queryByText(s.homeLoadFailed)).toBeNull());
-    expect(within(card(view, s.smartDeckRetentionTitle)).getByText(num(changedSmart.total))).toBeTruthy();
+    expect(within(card(view, s.smartDeckRetentionTitle)).getByText(num(changedSmart.reviewCount))).toBeTruthy();
   });
 
   it.each(["fails", "succeeds"] as const)(
@@ -486,8 +780,8 @@ describe.each(["en", "ar"] satisfies ("en" | "ar")[])("home dashboard load failu
       const older = new Promise<Stats>((resolve, reject) => {
         settleOlder = (value) => (value instanceof Error ? reject(value) : resolve(value));
       });
-      const olderSmart = { ...smartStats, total: 99 };
-      const newerSmart = { ...smartStats, total: 23 };
+      const olderSmart = { ...smartStats, dueCount: 99, reviewCount: 99 };
+      const newerSmart = { ...smartStats, dueCount: 23, reviewCount: 23 };
       jest.mocked(getDeckTodayStats).mockImplementation(async (_db, id) => {
         if (id === MEANINGS_DECK_ID) return older;
         return { ...olderSmart };
@@ -502,7 +796,7 @@ describe.each(["en", "ar"] satisfies ("en" | "ar")[])("home dashboard load failu
         review().onSaved("saved");
       });
       await waitFor(() =>
-        expect(within(card(view, s.smartDeckRetentionTitle)).getByText(num(newerSmart.total))).toBeTruthy(),
+        expect(within(card(view, s.smartDeckRetentionTitle)).getByText(num(newerSmart.reviewCount))).toBeTruthy(),
       );
 
       await act(async () => {
@@ -510,7 +804,7 @@ describe.each(["en", "ar"] satisfies ("en" | "ar")[])("home dashboard load failu
       });
 
       expect(view.queryByText(s.homeLoadFailed)).toBeNull();
-      expect(within(card(view, s.smartDeckRetentionTitle)).getByText(num(newerSmart.total))).toBeTruthy();
+      expect(within(card(view, s.smartDeckRetentionTitle)).getByText(num(newerSmart.reviewCount))).toBeTruthy();
     },
   );
 });
@@ -525,7 +819,7 @@ describe.each(["en", "ar"] satisfies ("en" | "ar")[])("home order and entry poin
     jest
       .mocked(getDeckTodayStats)
       .mockImplementation(async (_db, id) =>
-        id === SMART_DECK_IDS.mutashabihat ? { total: 5, newCount: 1, dueCount: 0 } : { total: 0, newCount: 0, dueCount: 0 },
+        id === SMART_DECK_IDS.mutashabihat ? { ...ZERO, total: 5, newCount: 1 } : { ...ZERO },
       );
     const view = await home();
     const s = strings[language];

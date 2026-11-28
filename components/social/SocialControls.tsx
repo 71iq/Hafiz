@@ -56,12 +56,13 @@ export function SocialNotice({
         </Text>
         {stacked ? null : action}
       </View>
-      {stacked ? <View className="mt-2" style={{ alignSelf: isRTL ? "flex-end" : "flex-start" }}>{action}</View> : null}
+      {/* A pinned row: hand-mirrored alignSelf flipped twice under the RTL tab root. */}
+      {stacked ? <View className="mt-2" style={socialRowStyle(isRTL)}>{action}</View> : null}
     </Card>
   );
 }
 
-/** Shown on Halaqa and Board for signed-out viewers and for builds without the account service. */
+/** Shown on the Board for signed-out viewers and for builds without the account service. */
 export function SocialGate({
   icon: Icon,
   title,

@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import { CalendarCheck2, Coffee, HeartHandshake, Sparkles, Target } from "lucide-react-native";
 import { Card } from "@/components/ui/Card";
-import { ZaytMood, type ZaytMoodName } from "@/components/habit/ZaytMood";
+import { ZaytAnimation } from "@/components/habit/ZaytAnimation";
 import { ReminderPromptCard, useReminderOffer } from "@/components/notifications/ReminderPromptCard";
+import { WidgetOfferCard, useWidgetOffer } from "@/components/habit/WidgetOfferCard";
 import { MirroredRow } from "@/components/ui/MirroredRow";
 import { Text } from "@/components/ui/Text";
 import type { AppDatabase } from "@/lib/database/types";
@@ -14,9 +15,12 @@ import { formatDays, formatNumber } from "@/lib/i18n/count";
 import type { UIStrings } from "@/lib/i18n/strings";
 import { interpolate } from "@/lib/i18n/useStrings";
 import { formatClockMinutesForDisplay } from "@/lib/notifications/clock";
+import { loadReviewSittingAhead } from "@/lib/notifications/review-today";
 import { readReminderPrefs } from "@/lib/notifications/settings";
 import { prayerLabel } from "@/lib/notifications/templates";
 import type { ReminderAnchor } from "@/lib/notifications/types";
+import type { ZaytSmallAnimation } from "@/lib/zayt/animations";
+import { zaytResultEventId } from "@/lib/zayt/presentation";
 
 /** ETH-05: suggest rest after this much review in one session. */
 const REST_SUGGESTION_MS = 45 * 60_000;
@@ -56,9 +60,27 @@ export function showsCommitment(input: SessionHabitInput): boolean {
  * or the reminder setting's without a plan): "I'll be back tomorrow after Fajr", or the time for a
  * clock anchor. Read once when the session screen mounts, so it is ready at the end; until then, or
  * when it cannot be read, the commitment has no anchor.
+ *
+ * With the second sitting on (REMIND-07), review still left and its time later today, it names that
+ * sitting instead: "I'll finish my review after Maghrib". That is read again each time `sessionResult`
+ * changes, so it reflects the review the session just did; while `sessionResult` is null it is not read.
  */
-export function useCommitmentLabel(db: AppDatabase, s: UIStrings, language: "en" | "ar"): string {
+export function useCommitmentLabel(db: AppDatabase, s: UIStrings, language: "en" | "ar", sessionResult?: unknown): string {
   const [anchor, setAnchor] = useState<ReminderAnchor | null>(null);
+  const [review, setReview] = useState<ReminderAnchor | null>(null);
+  useEffect(() => {
+    let current = true;
+    setReview(null);
+    if (sessionResult === null) return;
+    loadReviewSittingAhead(db)
+      .then((ahead) => {
+        if (current) setReview(ahead);
+      })
+      .catch((error: unknown) => console.warn("[Habit] Could not read the second sitting:", error));
+    return () => {
+      current = false;
+    };
+  }, [db, sessionResult]);
   useEffect(() => {
     let current = true;
     readReminderPrefs(db)
@@ -70,35 +92,50 @@ export function useCommitmentLabel(db: AppDatabase, s: UIStrings, language: "en"
       current = false;
     };
   }, [db]);
+  if (review) {
+    return review.kind === "prayer"
+      ? interpolate(s.habitCommitReviewAfter, { prayer: prayerLabel(review.prayer, language) })
+      : interpolate(s.habitCommitReviewAt, { time: formatClockMinutesForDisplay(review.minutes, language) });
+  }
   if (!anchor) return s.habitCommitTomorrow;
   return anchor.kind === "prayer"
     ? interpolate(s.habitCommitTomorrowAfter, { prayer: prayerLabel(anchor.prayer, language) })
     : interpolate(s.habitCommitTomorrowAt, { time: formatClockMinutesForDisplay(anchor.minutes, language) });
 }
 
-type CardKind = "goal" | "rest" | "struggle" | "reminders";
+type CardKind = "goal" | "rest" | "struggle" | "reminders" | "widget";
+
+/** WIDGET-08: the widget offer comes only after a session that kept a streak of at least this many days. */
+const WIDGET_OFFER_MIN_STREAK = 3;
 
 /**
  * SES-01: at most one prompt card after the streak card, so a summary never shows more than 3. Rest
  * and encouragement come first because they answer how the session went; the reminder offer (ONB-02)
- * comes before the streak goal.
+ * and then the one-time widget offer (WIDGET-08) come before the streak goal.
  */
-function promptCard(input: SessionHabitInput, reminderOffer: boolean): CardKind | null {
+export function promptCard(input: SessionHabitInput, reminderOffer: boolean, widgetOffer: boolean): CardKind | null {
   if (input.durationMs >= REST_SUGGESTION_MS) return "rest";
   if (input.againCount >= 3 && input.total > 0 && input.againCount / input.total >= 0.3) return "struggle";
   if (reminderOffer) return "reminders";
+  if (widgetOffer && input.event && input.event.length >= WIDGET_OFFER_MIN_STREAK) return "widget";
   if (input.event && input.overview && !input.overview.goal && input.overview.streak.length >= 1) return "goal";
   return null;
 }
 
-/** 5.11: Zayt's mood for the session end, calm in every case (ZAY-01). */
-function sessionMood(input: SessionHabitInput, prompt: CardKind | null, milestone: boolean): ZaytMoodName | null {
-  if (prompt === "rest") return "tired_low_energy";
-  if (prompt === "struggle") return "compassionate_again";
+/**
+ * 5.11: Zayt's animation at the session end, calm in every case (ZAY-01). The first match wins:
+ * rest, a hard session, a streak milestone, a streak earned back or a day made up, then today's
+ * minimum. Rest and a hard session put Zayt in their prompt card; the rest put it in the streak card.
+ * The reminder offer, the widget offer and the goal never hold Zayt, so the choice does not depend on them.
+ */
+export function sessionZayt(input: SessionHabitInput): Readonly<{ animation: ZaytSmallAnimation; card: "streak" | "rest" | "struggle" }> | null {
+  const prompt = promptCard(input, false, false);
+  if (prompt === "rest") return { animation: "A11", card: "rest" };
+  if (prompt === "struggle") return { animation: "A10", card: "struggle" };
   if (!input.event) return null;
-  if (milestone) return "warm_glow_good";
-  if (input.event.kind === "earned_back") return "recovering_calm";
-  return "quiet_shimmer_easy";
+  if (isStreakMilestone(input.event.length)) return { animation: "A07", card: "streak" };
+  if (input.event.kind === "earned_back" || input.event.kind === "made_up") return { animation: "A08", card: "streak" };
+  return { animation: "A06", card: "streak" };
 }
 
 function eventLine(input: SessionHabitInput, language: "en" | "ar", s: UIStrings): string {
@@ -133,10 +170,12 @@ export function SessionHabitCards({
   const [goalChoice, setGoalChoice] = useState<number | null>(null);
   const [goalDismissed, setGoalDismissed] = useState(false);
   const reminderAnchor = useReminderOffer(db);
-  const prompt = promptCard(input, reminderAnchor !== null);
+  const widgetOffer = useWidgetOffer(db);
+  const prompt = promptCard(input, reminderAnchor !== null, widgetOffer);
   const length = input.event?.length ?? 0;
   const milestone = input.event !== null && isStreakMilestone(length);
-  const mood = input.overview?.settings.showZayt === false ? null : sessionMood(input, prompt, milestone);
+  // ZAY-02: no Zayt until the setting is known to be on.
+  const placement = input.overview?.settings.showZayt === true ? sessionZayt(input) : null;
 
   const chooseGoal = (target: number) => {
     setGoalChoice(target);
@@ -148,10 +187,10 @@ export function SessionHabitCards({
       });
   };
 
-  // Zayt sits inside the first card beside its text instead of floating between cards.
-  const zayt = mood ? (
+  // Zayt sits inside the card whose text it accompanies, beside that text, never between cards.
+  const zayt = placement ? (
     <View className="flex-shrink-0">
-      <ZaytMood mood={mood} height={64} />
+      <ZaytAnimation tier="S" animation={placement.animation} height={64} presentationId={zaytResultEventId(input)} />
     </View>
   ) : null;
 
@@ -160,7 +199,7 @@ export function SessionHabitCards({
       {input.event ? (
         <Card elevation="low" className="px-5 py-4" accessibilityRole="summary">
           <MirroredRow dir={dir} className="items-center gap-3">
-            {zayt}
+            {placement?.card === "streak" ? zayt : null}
             <View className="flex-1">
               <MirroredRow dir={dir} className="items-center gap-2">
                 {milestone ? <Sparkles size={16} color={accent} /> : <CalendarCheck2 size={16} color={accent} />}
@@ -240,10 +279,12 @@ export function SessionHabitCards({
         <ReminderPromptCard db={db} anchor={reminderAnchor} language={language} isDark={isDark} s={s} />
       ) : null}
 
+      {prompt === "widget" ? <WidgetOfferCard db={db} language={language} isDark={isDark} s={s} /> : null}
+
       {prompt === "rest" ? (
         <Card elevation="low" className="px-5 py-4">
           <MirroredRow dir={dir} className="items-center gap-2">
-            {input.event ? null : zayt}
+            {placement?.card === "rest" ? zayt : null}
             <Coffee size={16} color={accent} />
             <Text dir={dir} className="flex-1 text-charcoal dark:text-neutral-200" style={{ fontFamily: "Manrope_500Medium", fontSize: 13, lineHeight: 19 }}>
               {s.habitRestSuggestion}
@@ -255,7 +296,7 @@ export function SessionHabitCards({
       {prompt === "struggle" ? (
         <Card elevation="low" className="px-5 py-4">
           <MirroredRow dir={dir} className="items-center gap-2">
-            {input.event ? null : zayt}
+            {placement?.card === "struggle" ? zayt : null}
             <HeartHandshake size={16} color={accent} />
             <Text dir={dir} className="flex-1 text-charcoal dark:text-neutral-200" style={{ fontFamily: "Manrope_500Medium", fontSize: 13, lineHeight: 19 }}>
               {s.habitStruggleReward}

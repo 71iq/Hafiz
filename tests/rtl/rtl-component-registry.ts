@@ -56,7 +56,13 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "components/app-update/AppReleaseCard.tsx",
     "button",
     "source",
-    "Download/update card row mirrors with settings RTL; copy aligns to the reading side.",
+    "Download/update card row mirrors with settings RTL; copy aligns to the reading side and the progress bar fills from the reading side.",
+  ),
+  entry(
+    "components/app-update/AppUpdateHost.tsx",
+    "overlay",
+    "rntl",
+    "Install and metered-download prompts use ConfirmDialog with the settings direction; covered by tests/unit/app-release.test.tsx.",
   ),
   entry(
     "components/app-update/IssueReporter.tsx",
@@ -149,6 +155,18 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "Session-end streak and prompt cards mirror icon rows; counts use the interface digits.",
   ),
   entry(
+    "components/habit/SessionNextStep.tsx",
+    "card",
+    "rntl",
+    "End-screen Continue, Study more and Done stack vertically; captions follow the interface direction and counts use the interface digits.",
+  ),
+  entry(
+    "components/habit/WidgetOfferCard.tsx",
+    "card",
+    "source",
+    "The offer uses the session direction for its text and button.",
+  ),
+  entry(
     "components/habit/WirdExtras.tsx",
     "card",
     "source",
@@ -167,10 +185,10 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "Home streak card mirrors its rows and the progress fill direction follows the interface.",
   ),
   entry(
-    "components/habit/ZaytMood.tsx",
+    "components/habit/ZaytAnimation.tsx",
     "direction-neutral",
     "source",
-    "Decorative character art; it is hidden from screen readers and never mirrors.",
+    "Decorative character art; it is hidden from screen readers and never mirrors. Its card's MirroredRow places it on the start side.",
   ),
   entry(
     "components/hifz/DriftPairPrompt.tsx",
@@ -189,6 +207,24 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "form-field",
     "source",
     "Setup steps mirror option rows through MirroredRow; the step text follows the interface direction.",
+  ),
+  entry(
+    "components/hifz/MeaningsLevelCheck.tsx",
+    "card",
+    "rntl",
+    "The prompt and progress follow the interface direction; the ayah stays right to left in the page font, and each meaning follows the meaning language's direction.",
+  ),
+  entry(
+    "components/hifz/MeaningsSetupStep.tsx",
+    "form-field",
+    "rntl",
+    "Answer and language chips wrap in MirroredRow rows; the switch row mirrors, and the level cards stack and align to the reading side.",
+  ),
+  entry(
+    "components/hifz/MemorizeSecondLook.tsx",
+    "card",
+    "rntl",
+    "Second look header mirrors through MirroredRow and its text follows the interface direction; the chunk's Quran lines stay right to left.",
   ),
   entry(
     "components/hifz/MemorizedPortionPicker.tsx",
@@ -215,16 +251,16 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "Quran lines are always right to left in the page font; hidden words keep their place and the layout never mirrors with the interface.",
   ),
   entry(
-    "components/hifz/SabaqSecondLook.tsx",
-    "card",
-    "rntl",
-    "Second look header mirrors through MirroredRow and its text follows the interface direction; the chunk's Quran lines stay right to left.",
+    "components/hifz/SetupOptionCard.tsx",
+    "form-field",
+    "source",
+    "A stacked radio card; title and hint align to the reading side.",
   ),
   entry(
     "components/hifz/SimilarVerseComparison.tsx",
     "card",
     "rntl",
-    "Sabaq's similar-verse cards stack vertically; each verse stays right to left and its meaning follows the interface direction.",
+    "The new memorization similar-verse cards stack vertically; each verse stays right to left and its meaning follows the interface direction.",
   ),
   entry(
     "components/hifz/SimilarVerseLine.tsx",
@@ -255,6 +291,18 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "overlay",
     "playwright",
     "Detail overlay chrome and tabs mirror; Quran text remains unflipped.",
+  ),
+  entry(
+    "components/mushaf/AyahReadout.tsx",
+    "quran-text",
+    "source",
+    "The screen reader reads the Unicode ayah in Arabic in both interface languages.",
+  ),
+  entry(
+    "components/mushaf/Bismillah.tsx",
+    "quran-text",
+    "rntl",
+    "The centered Bismillah keeps its Arabic direction with either page glyphs or Unicode text.",
   ),
   entry("components/mushaf/BookmarksSheet.tsx", "overlay", "playwright", "Bookmark rows and sheet actions mirror."),
   entry(
@@ -477,6 +525,12 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "Switch rows and the prayer-times row mirror through MirroredRow; the time stepper keeps minus left and plus right in both directions.",
   ),
   entry(
+    "components/notifications/SittingChips.tsx",
+    "picker-menu",
+    "source",
+    "Prayer and set-time chip groups wrap in reading order through MirroredRow; headings and captions align to the start side.",
+  ),
+  entry(
     "components/notifications/WirdReminderBanner.tsx",
     "feedback",
     "source",
@@ -580,6 +634,12 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "Sync status row, message and action mirror with the UI direction.",
   ),
   entry(
+    "components/settings/HomeWidgetSettings.tsx",
+    "form-field",
+    "source",
+    "The widget description and numbers switch follow the interface direction.",
+  ),
+  entry(
     "components/settings/LogoutConfirmDialog.tsx",
     "overlay",
     "source",
@@ -593,6 +653,12 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
   ),
   entry("components/settings/NavigationBarTheme.tsx", "direction-neutral", "source", "Renders nothing on web and iOS."),
   entry(
+    "components/settings/ProfilePrivacySheet.tsx",
+    "overlay",
+    "source",
+    "ResponsiveSheet of mirrored switch rows; the retry button sits at the reading start; footer buttons reverse in RTL.",
+  ),
+  entry(
     "components/settings/ReadingStepper.tsx",
     "button",
     "rntl",
@@ -603,6 +669,18 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "picker-menu",
     "source",
     "Picker rows and selected-state affordances mirror.",
+  ),
+  entry(
+    "components/settings/SettingsLinkRow.tsx",
+    "button",
+    "source",
+    "Settings links mirror the icon, text and navigation chevron.",
+  ),
+  entry(
+    "components/settings/StudyDecksSettings.tsx",
+    "form-field",
+    "rntl",
+    "Switch and level rows mirror through MirroredRow and ToggleGroup direction; level text uses the interface digits.",
   ),
   entry(
     "components/settings/TafsirSourcePicker.tsx",
@@ -635,30 +713,6 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "Standing rows mirror rank, avatar, name and points; numbers use the interface digits.",
   ),
   entry(
-    "components/social/EncouragementSheet.tsx",
-    "overlay",
-    "source",
-    "ResponsiveSheet of one-tap template rows that mirror icon and text; note field follows the UI direction.",
-  ),
-  entry(
-    "components/social/HalaqaGroup.tsx",
-    "card",
-    "rntl",
-    "Group header, goal bar fill and week dots run from the reading side; member rows mirror (tests/unit/halaqa-screen.test.tsx).",
-  ),
-  entry(
-    "components/social/HalaqaSharingSheet.tsx",
-    "overlay",
-    "source",
-    "ResponsiveSheet of mirrored switch rows; footer buttons reverse in RTL.",
-  ),
-  entry(
-    "components/social/HalaqaStart.tsx",
-    "card",
-    "rntl",
-    "Empty-state actions, the compact disclosure rows and the create or join sheet mirror; the invite code input stays LTR.",
-  ),
-  entry(
     "components/social/SocialControls.tsx",
     "feedback",
     "source",
@@ -668,25 +722,13 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "components/social/SocialScreen.tsx",
     "app-shell",
     "source",
-    "Halaqa and Board tab shell; title and subtitle align to the reading side.",
+    "Board tab shell; title and subtitle align to the reading side.",
   ),
   entry(
     "components/social/SocialSkeletons.tsx",
     "feedback",
     "source",
-    "Loading rows for halaqa members, board standings and the teacher view; rows use the explicit mirrored row style.",
-  ),
-  entry(
-    "components/social/TeacherSabaqAssignment.tsx",
-    "form-field",
-    "rntl",
-    "Next-sabaq form in the teacher view; the three number fields and buttons mirror, and digits follow the interface. The range preview's Uthmani opening reads RTL in both languages.",
-  ),
-  entry(
-    "components/social/TeacherViewSheet.tsx",
-    "overlay",
-    "source",
-    "Teacher view sheet; stage and grade rows mirror and cards read as pages or ayahs in the interface digits.",
+    "Loading rows for the board join form and standings; rows use the explicit mirrored row style.",
   ),
   entry(
     "components/sync/RestoreConsent.tsx",
@@ -734,7 +776,7 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "source",
     "Fallback actions should align logically if expanded.",
   ),
-  entry("components/ui/Field.tsx", "form-field", "rntl", "Labels and messages align to start."),
+  entry("components/ui/Field.tsx", "form-field", "rntl", "Messages align to start; inputs carry the accessible name."),
   entry(
     "components/ui/FormTextField.tsx",
     "form-field",
@@ -782,7 +824,7 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "components/ui/SecondaryDestinations.tsx",
     "app-shell",
     "rntl",
-    "Halaqa, Board and Journey rows mirror their chevrons and labels.",
+    "Board and Journey rows mirror their chevrons and labels.",
   ),
   entry(
     "components/ui/Sheet.tsx",

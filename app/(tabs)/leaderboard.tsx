@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { RefreshControl } from "react-native";
-import { router } from "expo-router";
+import { Redirect, router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CloudOff, Trophy } from "lucide-react-native";
 import { BoardJoin } from "@/components/social/BoardJoin";
@@ -10,10 +10,11 @@ import { SocialScreen } from "@/components/social/SocialScreen";
 import { BoardJoinSkeleton, StandingsSkeleton } from "@/components/social/SocialSkeletons";
 import { useAuthStore } from "@/lib/auth/store";
 import { boardKeys, boardRead, joinBoard, leaveBoard } from "@/lib/board/api";
+import { isBoardEnabled } from "@/lib/board/config";
 import { useDatabase } from "@/lib/database/provider";
 import { useLocalToday } from "@/lib/habit/use-day-boundary";
 import { interpolate, useStrings } from "@/lib/i18n/useStrings";
-import { fetchProfilePrivacy, ProfilePrivacyChangedError, profilePrivacyKeys } from "@/lib/profile/privacy";
+import { fetchProfilePrivacy, profilePrivacyKeys } from "@/lib/profile/privacy";
 import { useSettings } from "@/lib/settings/context";
 import { socialFailureMessage } from "@/lib/social/messages";
 import { requireSocialOwner } from "@/lib/social/owner";
@@ -31,6 +32,9 @@ import { isSupabaseConfigured } from "@/lib/supabase";
 export default function BoardScreen() {
   const s = useStrings();
   const user = useAuthStore((state) => state.user);
+
+  // Hidden until enough people use Hafiz (lib/board/config.ts): an old link or return opens Home.
+  if (!isBoardEnabled()) return <Redirect href="/(tabs)/home" />;
 
   if (!isSupabaseConfigured()) {
     return (
@@ -65,8 +69,9 @@ function BoardContent({ userId }: { userId: string }) {
   // Moves on at local midnight, so a tab left open overnight asks for the new day (BRD-01).
   const today = useLocalToday();
   const [joinError, setJoinError] = useState<string | null>(null);
+  // The choices of a join that failed, so the form comes back as the person left it.
+  const [retryChoice, setRetryChoice] = useState<BoardJoinChoice | null>(null);
   const [leaveError, setLeaveError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   // Bands come from the local plan and memorized cards (8.13), and the week start from the wird
   // settings; the server picks the cohort.
@@ -87,29 +92,20 @@ function BoardContent({ userId }: { userId: string }) {
   const refresh = () => queryClient.invalidateQueries({ queryKey: boardKeys.all(userId) });
   const reloadPrivacy = () => queryClient.invalidateQueries({ queryKey: profilePrivacyKeys.mine(userId) });
 
+  // Join and Leave act at once: the screen moves to its next state while the request runs (the
+  // mutation stays pending through the refetch that brings the server's view), and a failure moves
+  // it back with the reason.
   const join = useMutation({
     mutationFn: async (choice: BoardJoinChoice) => {
       if (!inputs.data) throw new Error("Board inputs are not ready");
-      // ETH-07: the server says whether joining as a minor left a matched halaqa, so the screen can.
-      const { leftMatched } = await joinBoard({ ...choice, inputs: inputs.data, today }, requireSocialOwner(userId));
-      return { leavesMatched: leftMatched };
+      await joinBoard({ ...choice, inputs: inputs.data, today }, requireSocialOwner(userId));
     },
-    onSuccess: async (result, choice) => {
-      if (result.leavesMatched) setNotice(s.socialLeftMatched);
-      await Promise.all([
-        refresh(),
-        reloadPrivacy(),
-        // ETH-07: joining as a minor clears the photo on the server, so the signed-in profile reloads.
-        choice.isMinor ? useAuthStore.getState().fetchProfile() : null,
-      ]);
+    onSuccess: async () => {
+      setRetryChoice(null);
+      await Promise.all([refresh(), reloadPrivacy()]);
     },
-    onError: (error) => {
-      if (error instanceof ProfilePrivacyChangedError) {
-        // Another device changed the age setting. The form reloads from the stored choice.
-        setJoinError(s.socialErrorPrivacyChanged);
-        void reloadPrivacy();
-        return;
-      }
+    onError: (error, choice) => {
+      setRetryChoice(choice);
       setJoinError(socialFailureMessage(error, s));
     },
   });
@@ -119,11 +115,13 @@ function BoardContent({ userId }: { userId: string }) {
     onSuccess: async () => {
       await Promise.all([refresh(), queryClient.invalidateQueries({ queryKey: profilePrivacyKeys.mine(userId) })]);
     },
-    onError: (error) => setLeaveError(socialFailureMessage(error, s)),
+    onError: (error) => setLeaveError(`${s.boardStillJoined} ${socialFailureMessage(error, s)}`),
   });
 
   const savedAt = board.data?.source === "cache" ? board.data.savedAt : null;
   const loading = inputs.isLoading || board.isLoading;
+  // Leaving shows the join form at once; the standings come back if the server refuses.
+  const shownView = view && view.status !== "not_joined" && leave.isPending ? { status: "not_joined" as const, weekStart: view.weekStart } : view;
 
   return (
     <SocialScreen
@@ -134,7 +132,7 @@ function BoardContent({ userId }: { userId: string }) {
           refreshing={board.isRefetching}
           onRefresh={() => {
             void refresh();
-            // The stored age choice is read again with the rest of the screen.
+            // The stored nickname is read again with the rest of the screen.
             if (view?.status === "not_joined") void reloadPrivacy();
           }}
         />
@@ -144,11 +142,10 @@ function BoardContent({ userId }: { userId: string }) {
         <SocialNotice icon={CloudOff} message={interpolate(s.socialCachedAt, { date: formatSocialDate(savedAt, language, true) })} />
       ) : null}
       {leaveError ? <SocialNotice message={leaveError} actionLabel={s.socialDismiss} onAction={() => setLeaveError(null)} /> : null}
-      {notice ? <SocialNotice message={notice} actionLabel={s.socialDismiss} onAction={() => setNotice(null)} /> : null}
 
       {loading ? (
         <StandingsSkeleton label={s.loading} />
-      ) : !view ? (
+      ) : !shownView ? (
         // Nothing private is shown without a current read; local study is unaffected.
         <SocialNotice
           icon={offline ? CloudOff : undefined}
@@ -160,25 +157,30 @@ function BoardContent({ userId }: { userId: string }) {
           actionLabel={offline ? undefined : s.socialTryAgain}
           onAction={offline ? undefined : () => void refresh()}
         />
-      ) : view.status === "not_joined" ? (
-        offline ? (
+      ) : shownView.status === "not_joined" ? (
+        join.isPending ? (
+          // Joined at once: the Board loads while the server places this account in a group.
+          <StandingsSkeleton label={s.loading} />
+        ) : offline ? (
           <SocialNotice icon={CloudOff} message={s.socialOfflineEmpty} />
         ) : (
-          // Mounted afresh on each reconnect, so it reads the stored choice again.
+          // Mounted afresh on each reconnect, so it reads the stored nickname again. Join stays off
+          // until a Leave on its way has finished, so the two reach the server in order.
           <BoardJoinSection
             userId={userId}
-            pending={join.isPending || !inputs.data}
+            pending={leave.isPending || !inputs.data}
             error={joinError}
+            retryChoice={retryChoice}
             onJoin={(choice) => {
               setJoinError(null);
+              setLeaveError(null);
               join.mutate(choice);
             }}
           />
         )
       ) : (
         <BoardStandings
-          view={view}
-          leaving={leave.isPending}
+          view={shownView}
           onLeave={() => {
             setLeaveError(null);
             leave.mutate();
@@ -189,23 +191,24 @@ function BoardContent({ userId }: { userId: string }) {
   );
 }
 
-type BoardJoinChoice = { nickname: string | null; isMinor: boolean; expectedMinor: boolean };
+type BoardJoinChoice = { nickname: string | null };
 
 /**
- * ETH-07: the join form starts from the account's stored age choice and sends it back as the value it
- * loaded, which the server compares. A cached copy can predate another device recording minority, so
- * the form appears only after a read that completed while this section is mounted, and gives way to
- * the skeleton while a read runs and to a retry after one fails.
+ * The join form, started from the nickname an earlier join stored, or from a failed join's choice.
+ * It waits for the account's privacy to load and offers a retry when that fails.
  */
 function BoardJoinSection({
   userId,
   pending,
   error,
+  retryChoice,
   onJoin,
 }: {
   userId: string;
   pending: boolean;
   error: string | null;
+  /** A failed join's choice, shown again so the form comes back as the person left it. */
+  retryChoice: BoardJoinChoice | null;
   onJoin: (choice: BoardJoinChoice) => void;
 }) {
   const s = useStrings();
@@ -218,14 +221,7 @@ function BoardJoinSection({
     refetchOnMount: "always",
   });
 
-  // ETH-07: the form starts only from a read that succeeded since the section opened, never from a
-  // cached copy. After that it stays through later refetches and their failures, so a typed nickname
-  // is kept: joining sends the minority the form loaded, and the server refuses it if that changed
-  // since (privacy_changed). New stored values restart the form through its key.
-  const [verified, setVerified] = useState(false);
-  const readSinceOpen = privacy.isFetchedAfterMount && privacy.isSuccess && !privacy.isFetching;
-  if (readSinceOpen && !verified) setVerified(true);
-  const stored = (verified || readSinceOpen) && privacy.data ? privacy.data : null;
+  const stored = privacy.data;
   if (!stored) {
     if (privacy.isError && !privacy.isFetching) {
       return (
@@ -240,13 +236,12 @@ function BoardJoinSection({
   }
   return (
     <BoardJoin
-      // A change to the stored choices starts the form again from them.
-      key={`${stored.isMinor}:${stored.boardNickname ?? ""}`}
-      initialNickname={stored.boardNickname}
-      initialIsMinor={stored.isMinor}
+      // A change to the stored nickname, or a failed join, starts the form again from it.
+      key={`${stored.boardNickname ?? ""}:${JSON.stringify(retryChoice)}`}
+      initialNickname={retryChoice ? retryChoice.nickname : stored.boardNickname}
       pending={pending}
       error={error}
-      onJoin={(choice) => onJoin({ ...choice, expectedMinor: stored.isMinor })}
+      onJoin={onJoin}
     />
   );
 }

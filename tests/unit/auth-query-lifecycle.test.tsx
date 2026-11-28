@@ -58,6 +58,8 @@ jest.mock("@/lib/settings/context", () => ({
   SettingsProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
 jest.mock("@/lib/fonts/ui-fonts", () => ({ UI_FONTS: {}, loadUiFontsWeb: async () => undefined }));
+jest.mock("@/lib/widget/use-widget-publishing", () => ({ useWidgetPublishing: () => undefined }));
+jest.mock("@/lib/widget/tap", () => ({ useWidgetTaps: () => undefined }));
 // Reminder scheduling needs the database and settings; this suite covers auth cache binding only.
 jest.mock("@/lib/notifications/use-reminder-scheduling", () => ({
   useReminderScheduling: () => undefined,
@@ -84,7 +86,7 @@ const scopedRoots = [
   "reflectionFeed",
   "reflections",
   "reflectionComments",
-  // A count includes the viewer's own private reflections (ETH-07), so it goes with the account.
+  // Kept per viewer like the other reflection reads, so it goes with the account.
   "reflectionCount",
   "currentUserPublicAchievementUnlocks",
 ] as const;

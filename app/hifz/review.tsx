@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useLocalSearchParams, useNavigation } from "expo-router";
+import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { usePreventRemove, type NavigationAction } from "@react-navigation/native";
 import { BookOpenCheck, Eye, Moon, PenLine, Plus, RotateCcw, ScanText, X } from "lucide-react-native";
 import { Button } from "@/components/ui/Button";
@@ -93,10 +93,14 @@ import { formatDays, formatNumber } from "@/lib/i18n/count";
 import type { UIStrings } from "@/lib/i18n/strings";
 import { interpolate, useStrings } from "@/lib/i18n/useStrings";
 import { returnToTabs } from "@/lib/navigation/return-to-tabs";
+import { addStudyMore } from "@/lib/study/daily-queue";
+import { DAILY_SESSION_HREF, type StudyStep } from "@/lib/study/resolve";
+import { SessionNextStep, useNextStudyStep } from "@/components/habit/SessionNextStep";
+import { useSessionLeaveState } from "@/lib/navigation/entry-route";
 import { useSettings } from "@/lib/settings/context";
 import { hapticMedium } from "@/lib/haptics";
 
-type AyahText = { qcf2: string; page: number; surah: number; ayah: number };
+type AyahText = { qcf2: string; uthmani: string; page: number; surah: number; ayah: number };
 
 /** The logged drifts into a pair (their error ids, the latest last) and the pair they drifted between. */
 type DriftSource = Readonly<{ errorIds: readonly string[]; pair: SimilarPair }>;
@@ -117,7 +121,7 @@ type QueueItem =
   | { kind: "half"; card: StudyCardRow; page: number; half: Half }
   | { kind: "seam"; card: StudyCardRow; page: number; prompt: AyahText | null; answer: AyahText | null }
   | { kind: "cloze"; card: StudyCardRow; surah: number; ayah: number; word: number; page: number }
-  | { kind: "drill"; item: InboxItem; text: { qcf2: string; page: number } | null }
+  | { kind: "drill"; item: InboxItem; text: Pick<AyahText, "qcf2" | "uthmani" | "page"> | null }
   /**
    * "Which one", asked about one verse of a pair: after a drift (MUT-04), with the live drifts into the
    * pair that queued it, or interleaved after a reviewed page (MUT-03), with null `errorIds`.
@@ -129,7 +133,7 @@ type Phase = "loading" | "recite" | "check" | "summary" | "empty" | "error";
 /** The shared outline Button has no border; on this screen an outline action needs one to read as a button. */
 const OUTLINE_BORDER = "border border-warm-300 dark:border-neutral-700";
 
-/** Save and load errors, one style across the review's steps and the sabaq screens. */
+/** Save and load errors, one style across the review's steps and the memorize screen. */
 const ERROR_TEXT_STYLE = { fontFamily: "Manrope_500Medium", fontSize: 13, lineHeight: 20 } as const;
 /** Helper actions sit on a tinted fill so they read as buttons, at the full touch height. */
 const HELPER_BUTTON = "flex-1 h-11 px-2 bg-surface-low dark:bg-surface-dark-low";
@@ -138,8 +142,8 @@ const HELPER_BUTTON = "flex-1 h-11 px-2 bg-surface-low dark:bg-surface-dark-low"
  * `pages` and `clean` take each page once per session, like the session record; `marked` counts the
  * marks of every recitation. `extra` counts half pages and seams reviewed on their own.
  */
-type Totals = { pages: number; clean: number; marked: number; extra: number };
-const NO_TOTALS: Totals = { pages: 0, clean: 0, marked: 0, extra: 0 };
+type Totals = { pages: number; clean: number; marked: number; extra: number; cleanDrills: number; repeatDrills: number; dismissedDrills: number };
+const NO_TOTALS: Totals = { pages: 0, clean: 0, marked: 0, extra: 0, cleanDrills: 0, repeatDrills: 0, dismissedDrills: 0 };
 
 /**
  * What a saved item leaves behind: the totals with its save, the page again when a learning step is
@@ -193,24 +197,24 @@ async function ayahOnPage(
   which: "first" | "last",
 ): Promise<AyahText | null> {
   const order = which === "first" ? "surah ASC, ayah ASC" : "surah DESC, ayah DESC";
-  const row = await db.getFirstAsync<{ surah: number; ayah: number; text_qcf2: string; v2_page: number }>(
-    `SELECT surah, ayah, text_qcf2, v2_page FROM quran_text WHERE v2_page = ? ORDER BY ${order} LIMIT 1`,
+  const row = await db.getFirstAsync<{ surah: number; ayah: number; text_qcf2: string; text_uthmani: string; v2_page: number }>(
+    `SELECT surah, ayah, text_qcf2, text_uthmani, v2_page FROM quran_text WHERE v2_page = ? ORDER BY ${order} LIMIT 1`,
     [page],
   );
-  return row ? { qcf2: row.text_qcf2, page: row.v2_page, surah: row.surah, ayah: row.ayah } : null;
+  return row ? { qcf2: row.text_qcf2, uthmani: row.text_uthmani, page: row.v2_page, surah: row.surah, ayah: row.ayah } : null;
 }
 
 function tierLabel(tier: Tier, s: UIStrings): string {
   switch (tier) {
-    case "sabaq":
-      return s.hifzTierSabaq;
-    case "sabqi":
-      return s.hifzTierSabqi;
-    case "manzil":
-      return s.hifzTierManzil;
-    case "manzil.needs_work":
+    case "new":
+      return s.hifzTierNew;
+    case "recent":
+      return s.hifzTierRecent;
+    case "long_term":
+      return s.hifzTierLongTerm;
+    case "long_term.needs_work":
       return s.hifzTierNeedsWork;
-    case "manzil.unverified":
+    case "long_term.unverified":
       return s.hifzTierUnverified;
   }
 }
@@ -227,7 +231,7 @@ function gradeLabel(rating: number, s: UIStrings): string {
 }
 
 /**
- * The wird review (4.4.2): today's planned pages in order, sabqi then manzil, each recited at a
+ * The wird review (4.4.2): today's planned pages in order, recent then long-term, each recited at a
  * support level, checked word by word, and graded with the rubric's proposal (4.2), followed by up
  * to 6 drills from the mistake inbox (ERR-04). Progress saves after every page (REV-01). With the
  * half-page unit (UNIT-02) each page is recited and checked as its first half, then its second, and
@@ -240,7 +244,6 @@ function HifzReviewScreen() {
   const { isDark, isRTL, uiLanguage, fontSize, lineHeight } = useSettings();
   // An Arabic comma in Arabic: beside Arabic-Indic digits a middle dot reads as a zero.
   const headerJoin = uiLanguage === "ar" ? "، " : " · ";
-  const commitLabel = useCommitmentLabel(db, s, uiLanguage);
   const navigation = useNavigation();
   const params = useLocalSearchParams<{ mode?: string; level?: string }>();
   const mode = Array.isArray(params.mode) ? params.mode[0] : params.mode;
@@ -288,11 +291,8 @@ function HifzReviewScreen() {
   const actionLock = useRef(false);
   /** The queue index actions may act on. It moves past an item once its save succeeds, so a stale handler for that item does nothing. */
   const actionIndex = useRef(0);
-  /**
-   * Close was pressed while an action held the lock. The screen leaves once the action succeeds, or
-   * stays with the item open to show a failed save, which would otherwise reach a departed screen.
-   */
-  const leaveWhenSettled = useRef(false);
+  /** Where to go after the active save succeeds. A failure keeps the item open to retry. */
+  const leaveWhenSettled = useRef<"exit" | "summary" | null>(null);
   /** Set once the screen leaves on purpose, so the remove guard below lets that navigation through. */
   const exiting = useRef(false);
   /** A back press or gesture held for the leave confirmation or a save; leaving carries it out. */
@@ -305,6 +305,8 @@ function HifzReviewScreen() {
   const [seamShown, setSeamShown] = useState(false);
   const [planProgress, setPlanProgress] = useState<{ done: number; total: number } | null>(null);
   const [habitResult, setHabitResult] = useState<SessionHabitInput | null>(null);
+  // Read again once the session ends, so a finished review is reflected (STR-20, REMIND-07).
+  const commitLabel = useCommitmentLabel(db, s, uiLanguage, habitResult);
   const sessionRef = useRef<ReviewSessionRef | null>(null);
   // Session and item times count only while the review is on screen with the app active.
   const sessionClock = useActiveClock();
@@ -331,6 +333,8 @@ function HifzReviewScreen() {
   const gradedAttempt = halves ? combineHalves(halves) : attempt;
 
   const load = useCallback(async () => {
+    // Loading again (new params on this screen) starts a session the remove guard covers again.
+    exiting.current = false;
     setPhase("loading");
     try {
       const now = new Date();
@@ -353,7 +357,7 @@ function HifzReviewScreen() {
         const cards = await loadPageCards(db, { today, plan: wird.plan });
         pageCards = cards;
         const byId = new Map(cards.map((card) => [card.row.id, card]));
-        setHeldPages(new Set(cards.filter((card) => card.tier !== "sabaq").map((card) => card.page)));
+        setHeldPages(new Set(cards.filter((card) => card.tier !== "new").map((card) => card.page)));
         let todo = monthlyCheck
           ? pickMonthlyCheck(monthlyCheckCandidates(cards, today)).map((card) => toPlanPage(card, today, now))
           : [...wird.todo];
@@ -394,11 +398,11 @@ function HifzReviewScreen() {
       }
       for (const item of monthlyCheck ? [] : inbox) {
         if (item.ayah === null) continue;
-        const row = await db.getFirstAsync<{ text_qcf2: string; v2_page: number }>(
-          "SELECT text_qcf2, v2_page FROM quran_text WHERE surah = ? AND ayah = ?",
+        const row = await db.getFirstAsync<{ text_qcf2: string; text_uthmani: string; v2_page: number }>(
+          "SELECT text_qcf2, text_uthmani, v2_page FROM quran_text WHERE surah = ? AND ayah = ?",
           [item.surah, item.ayah],
         );
-        items.push({ kind: "drill", item, text: row ? { qcf2: row.text_qcf2, page: row.v2_page } : null });
+        items.push({ kind: "drill", item, text: row ? { qcf2: row.text_qcf2, uthmani: row.text_uthmani, page: row.v2_page } : null });
       }
       // SCH-07, MUT-04: after a drift into a known sibling, the next session recites the sibling's page,
       // and the next three ask which verse of the pair is which. The ayah's own drill stays above.
@@ -483,7 +487,7 @@ function HifzReviewScreen() {
       current.kind === "half" || current.kind === "cloze"
         ? 4
         : (welcomeLevel ??
-          defaultSupportLevel(current.card.tier === "sabqi" ? "sabqi" : "manzil", current.retrievability));
+          defaultSupportLevel(current.card.tier === "recent" ? "recent" : "long_term", current.retrievability));
     const pageNumber = current.kind === "page" ? current.card.page : current.page;
     setAttempt(emptyAttempt(level));
     setReveal(HIDDEN);
@@ -554,7 +558,7 @@ function HifzReviewScreen() {
 
   /** End the session with the totals that include the last save, passed in rather than read from a render. */
   const finish = useCallback(
-    async (final: Totals) => {
+    async (final: Totals, queueFinished: boolean) => {
       const session = sessionRef.current;
       const durationMs = sessionClock.elapsedMs();
       const [overview] = await Promise.all([
@@ -568,7 +572,7 @@ function HifzReviewScreen() {
             }).catch(console.warn)
           : null,
       ]);
-      if (monthlyCheck && final.pages > 0) await markMonthlyCheck(db).catch(console.warn);
+      if (queueFinished && monthlyCheck && final.pages > 0) await markMonthlyCheck(db).catch(console.warn);
       setHabitResult({
         event: wirdEvent.current,
         overview,
@@ -593,8 +597,9 @@ function HifzReviewScreen() {
       actionIndex.current = from + 1;
       const next = nextQueue(queue, from, outcome);
       if (next !== queue) setQueue([...next]);
-      if (from + 1 >= next.length) {
-        await finish(outcome.totals);
+      const queueFinished = from + 1 >= next.length;
+      if (queueFinished || leaveWhenSettled.current === "summary") {
+        await finish(outcome.totals, queueFinished);
         return;
       }
       setIndex(from + 1);
@@ -611,6 +616,9 @@ function HifzReviewScreen() {
       clean: value.clean + (delta.clean ?? 0),
       marked: value.marked + (delta.marked ?? 0),
       extra: value.extra + (delta.extra ?? 0),
+      cleanDrills: value.cleanDrills + (delta.cleanDrills ?? 0),
+      repeatDrills: value.repeatDrills + (delta.repeatDrills ?? 0),
+      dismissedDrills: value.dismissedDrills + (delta.dismissedDrills ?? 0),
     };
     totalsRef.current = next;
     setTotals(next);
@@ -633,16 +641,19 @@ function HifzReviewScreen() {
         outcome = await save();
       } catch (saveError) {
         console.warn(`[HifzReview] ${label} failed:`, saveError);
-        leaveWhenSettled.current = false;
+        leaveWhenSettled.current = null;
         pendingBack.current = null;
         setLeavePending(false);
+        setExitOpen(false);
         setError(s.hifzSaveFailed);
         return;
       }
-      if (!leaveWhenSettled.current) await advance(from, outcome);
+      if (leaveWhenSettled.current !== "exit") await advance(from, outcome);
       if (leaveWhenSettled.current) {
-        leaveWhenSettled.current = false;
-        exit();
+        if (leaveWhenSettled.current === "exit") exit();
+        leaveWhenSettled.current = null;
+        setLeavePending(false);
+        setExitOpen(false);
       }
     } finally {
       actionLock.current = false;
@@ -858,10 +869,10 @@ function HifzReviewScreen() {
         // ERR-06: the dismissal can end a weak spot, so the reader's markers reload.
         refreshWeakSpots(db).catch((refreshError) => console.warn("[HifzReview] Weak spots failed to refresh:", refreshError));
         // A drift that was not a mistake no longer needs its sibling page or pair prompt (SCH-07, MUT-04).
-        return { totals: totalsRef.current, dismissed: id };
+        return { totals: addTotals({ dismissedDrills: 1 }), dismissed: id };
       }
       await recordDrillResult(db, { id, clean: result === "clean" });
-      return { totals: totalsRef.current };
+      return { totals: addTotals(result === "clean" ? { cleanDrills: 1 } : { repeatDrills: 1 }) };
     });
   };
 
@@ -916,6 +927,10 @@ function HifzReviewScreen() {
   // Back presses, gestures and the iOS swipe behave like Close: with progress they ask first, and
   // during an unresolved save they wait for it. usePreventRemove, unlike a bare beforeRemove listener,
   // also tells native-stack to block the native dismissal. `busy` is the rendered copy of the lock.
+  // SPEC 3.9: a widget or notification tap keeps this screen while its guard holds.
+  useSessionLeaveState(
+    busy || hasProgress ? "working" : phase === "summary" || phase === "empty" || phase === "error" ? "ended" : "fresh",
+  );
   usePreventRemove(busy || hasProgress, ({ data }) => {
     // The screen's own exit goes on, as does a back press this render has not caught up with; React
     // Navigation marks the action as already checked for this screen.
@@ -925,7 +940,7 @@ function HifzReviewScreen() {
       setExitOpen(true);
     } else if (actionLock.current) {
       pendingBack.current = data.action;
-      leaveWhenSettled.current = true;
+      leaveWhenSettled.current = "exit";
       setLeavePending(true);
     } else navigation.dispatch(data.action);
   });
@@ -933,14 +948,49 @@ function HifzReviewScreen() {
   /** Leave now, or once the action holding the lock settles (see leaveWhenSettled). */
   const leave = () => {
     if (actionLock.current) {
-      leaveWhenSettled.current = true;
+      leaveWhenSettled.current = "exit";
       setLeavePending(true);
     } else exit();
+  };
+
+  // SPEC 3.1: the end screen asks the resolver what comes next.
+  const nextStep = useNextStudyStep(db, phase === "summary" || phase === "empty");
+
+  /** Continue replaces this screen, so Back from the next step lands on Home. */
+  const continueTo = (step: Exclude<StudyStep, { kind: "home" }>) => {
+    exiting.current = true;
+    router.replace(step.href);
+  };
+
+  const studyMore = async () => {
+    await addStudyMore(db);
+    exiting.current = true;
+    router.replace(DAILY_SESSION_HREF);
   };
 
   const close = () => {
     if (hasProgress) setExitOpen(true);
     else leave();
+  };
+
+  const confirmLeave = async () => {
+    if (pendingBack.current) {
+      setExitOpen(false);
+      leave();
+      return;
+    }
+    if (actionLock.current) {
+      leaveWhenSettled.current = "summary";
+      setLeavePending(true);
+      return;
+    }
+    if (actionIndex.current !== index) return;
+    // Close ends the review at its saved totals. Retire the open item before preparing the summary.
+    actionIndex.current = -1;
+    setLeavePending(true);
+    await finish(totalsRef.current, false);
+    setLeavePending(false);
+    setExitOpen(false);
   };
 
   // A page in halves proposes the lower of its halves' grades, capped by the lower of their levels.
@@ -996,21 +1046,41 @@ function HifzReviewScreen() {
           title={phase === "error" ? s.hifzLoadFailed : drillsOnly ? s.hifzInboxEmpty : s.hifzNothingDue}
           isDark={isDark}
         />
-        <View className="w-full max-w-sm" style={{ gap: 10 }}>
-          {phase === "error" ? <Button label={s.homeLoadRetry} onPress={load} /> : null}
-          <Button
-            variant={phase === "error" ? "outline" : "default"}
-            className={phase === "error" ? OUTLINE_BORDER : undefined}
-            label={s.flashcardsSummaryDone}
-            onPress={leave}
+        {phase === "error" ? (
+          <View className="w-full max-w-sm" style={{ gap: 10 }}>
+            <Button label={s.homeLoadRetry} onPress={load} />
+            <Button variant="outline" className={OUTLINE_BORDER} label={s.flashcardsSummaryDone} onPress={leave} />
+          </View>
+        ) : (
+          <SessionNextStep
+            state={nextStep}
+            commitment={null}
+            onContinue={continueTo}
+            onStudyMore={studyMore}
+            onDone={leave}
+            language={uiLanguage}
+            s={s}
           />
-        </View>
+        )}
       </SafeAreaView>
     );
   }
 
   if (phase === "summary") {
     const minutes = Math.max(1, Math.round((habitResult?.durationMs ?? 0) / 60_000));
+    const summaryRows: [string, number][] = [];
+    if (drillsOnly && totals.cleanDrills + totals.repeatDrills + totals.dismissedDrills > 0) {
+      summaryRows.push(
+        [s.hifzDrillClean, totals.cleanDrills],
+        [s.hifzDrillAgain, totals.repeatDrills],
+        [s.hifzSummaryDismissed, totals.dismissedDrills],
+      );
+    }
+    if (!drillsOnly || totals.pages > 0) {
+      summaryRows.push([s.hifzSummaryPages, totals.pages], [s.hifzSummaryClean, totals.clean], [s.hifzSummaryMarked, totals.marked]);
+    }
+    if (totals.extra > 0) summaryRows.push([s.hifzSummaryStrengthened, totals.extra]);
+    summaryRows.push([s.hifzSummaryMinutes, minutes]);
     return (
       <SafeAreaView className="flex-1 bg-surface dark:bg-surface-dark">
         <ScrollView
@@ -1022,19 +1092,13 @@ function HifzReviewScreen() {
             style={{ fontFamily: "NotoSerif_700Bold", fontSize: 24 }}
             className="text-charcoal dark:text-neutral-100"
           >
-            {s.hifzSummaryTitle}
+            {drillsOnly ? s.hifzDrillSummaryTitle : s.hifzSummaryTitle}
           </Text>
           <Card elevation="low" className="w-full max-w-sm px-5 py-4" style={{ gap: 10 }}>
-            {[
-              [s.hifzSummaryPages, totals.pages],
-              [s.hifzSummaryClean, totals.clean],
-              [s.hifzSummaryMarked, totals.marked],
-              ...(totals.extra > 0 ? [[s.hifzSummaryStrengthened, totals.extra]] : []),
-              [s.hifzSummaryMinutes, minutes],
-            ].map(([label, value]) => (
-              <MirroredRow key={String(label)} dir={dir} className="items-center justify-between">
+            {summaryRows.map(([label, value]) => (
+              <MirroredRow key={label} dir={dir} className="items-center justify-between">
                 <Text dir={dir} variant="muted">
-                  {label as string}
+                  {label}
                 </Text>
                 <Text
                   dir={dir}
@@ -1042,7 +1106,7 @@ function HifzReviewScreen() {
                   style={{ fontFamily: value === 0 ? "Manrope_400Regular" : "Manrope_700Bold", fontSize: 17 }}
                   className={value === 0 ? "text-warm-600 dark:text-neutral-400" : "text-charcoal dark:text-neutral-100"}
                 >
-                  {formatNumber(value as number, uiLanguage)}
+                  {formatNumber(value, uiLanguage)}
                 </Text>
               </MirroredRow>
             ))}
@@ -1066,10 +1130,14 @@ function HifzReviewScreen() {
           {habitResult && totals.pages + totals.extra > 0 ? (
             <SessionHabitCards input={habitResult} db={db} language={uiLanguage} isDark={isDark} s={s} />
           ) : null}
-          <Button
-            className="w-full max-w-sm"
-            label={habitResult && showsCommitment(habitResult) ? commitLabel : s.flashcardsSummaryDone}
-            onPress={leave}
+          <SessionNextStep
+            state={nextStep}
+            commitment={habitResult && showsCommitment(habitResult) ? commitLabel : null}
+            onContinue={continueTo}
+            onStudyMore={studyMore}
+            onDone={leave}
+            language={uiLanguage}
+            s={s}
           />
         </ScrollView>
       </SafeAreaView>
@@ -1154,6 +1222,7 @@ function HifzReviewScreen() {
             <Card elevation="low" className="w-full p-5">
               <Qcf2AyahText
                 textQcf2={current.prompt.qcf2}
+                textUthmani={current.prompt.uthmani}
                 v2Page={current.prompt.page}
                 fontSize={fontSize}
                 lineHeight={lineHeight}
@@ -1164,6 +1233,7 @@ function HifzReviewScreen() {
             <Card elevation="low" className="w-full p-5 border border-primary-accent/30 dark:border-primary-bright/30">
               <Qcf2AyahText
                 textQcf2={current.answer.qcf2}
+                textUthmani={current.answer.uthmani}
                 v2Page={current.answer.page}
                 fontSize={fontSize}
                 lineHeight={lineHeight}
@@ -1214,6 +1284,7 @@ function HifzReviewScreen() {
             <Card elevation="low" className="w-full p-5">
               <Qcf2AyahText
                 textQcf2={current.text.qcf2}
+                textUthmani={current.text.uthmani}
                 v2Page={current.text.page}
                 fontSize={fontSize}
                 lineHeight={lineHeight}
@@ -1438,6 +1509,7 @@ function HifzReviewScreen() {
                 {seamShown && seamText ? (
                   <Qcf2AyahText
                     textQcf2={seamText.qcf2}
+                    textUthmani={seamText.uthmani}
                     v2Page={seamText.page}
                     fontSize={fontSize}
                     lineHeight={lineHeight}
@@ -1567,7 +1639,7 @@ function HifzReviewScreen() {
                     <Button label={s.hifzDone} onPress={done} disabled={!pageData} />
                   ) : (
                     // Read at full text, the first half still goes on to the second.
-                    <Button label={inHalves && part === "a" ? s.hifzNextHalf : s.hifzSabaqNext} onPress={skip} disabled={busy} />
+                    <Button label={inHalves && part === "a" ? s.hifzNextHalf : s.hifzMemorizeNext} onPress={skip} disabled={busy} />
                   )}
                   {/* Recited in salah logs the whole page, so in halves it is offered before the first half only. */}
                   {current.kind === "page" && (!inHalves || part === "a") ? (
@@ -1602,7 +1674,7 @@ function HifzReviewScreen() {
                       <Text dir={dir} variant="caption">
                         {s.hifzHalfNotGraded}
                       </Text>
-                      <Button label={s.hifzSabaqNext} onPress={skip} disabled={busy} />
+                      <Button label={s.hifzMemorizeNext} onPress={skip} disabled={busy} />
                     </>
                   ) : (
                     <GradingButtons
@@ -1641,16 +1713,14 @@ function HifzReviewScreen() {
         message={inHalves && current?.kind === "page" ? s.habitExitBodyHalf : s.habitExitBody}
         cancelLabel={s.habitExitStay}
         confirmLabel={s.habitExitLeave}
+        confirmLoading={leavePending}
         isDark={isDark}
         isRTL={isRTL}
         onCancel={() => {
           setExitOpen(false);
           pendingBack.current = null;
         }}
-        onConfirm={() => {
-          setExitOpen(false);
-          leave();
-        }}
+        onConfirm={confirmLeave}
       />
       {notice ? <Toast message={notice} onDismiss={() => setNotice(null)} duration={3500} announce /> : null}
     </SafeAreaView>

@@ -1,10 +1,12 @@
 import { useState, useEffect, useCallback, useRef, type ReactNode } from "react";
-import { View, Text, Pressable, ActivityIndicator, Linking, Platform, StyleSheet, useWindowDimensions } from "react-native";
+import { View, Text, Pressable, ActivityIndicator, Linking, Platform, StyleSheet, useWindowDimensions, type ScrollView } from "react-native";
 import { AccountSyncCard, lastSyncedLabel } from "@/components/settings/AccountSyncCard";
 import { LogoutConfirmDialog } from "@/components/settings/LogoutConfirmDialog";
+import { ProfilePrivacySheet } from "@/components/settings/ProfilePrivacySheet";
 import { useIssueReporter } from "@/components/app-update/IssueReporter";
 import { WhatsNewSheet } from "@/components/app-update/WhatsNewSheet";
 import { installedAppVersion } from "@/lib/app-update/build-info";
+import { installedAndroidVersionCode } from "@/lib/app-update/use-android-update";
 import { SyncIndicator, useSyncStatusDetails } from "@/components/ui/SyncIndicator";
 import { subscribeSettingSaveFailed } from "@/lib/settings/save-feedback";
 import { PUBLIC_PAGE_FROM_SETTINGS } from "@/lib/public-pages/content";
@@ -13,6 +15,7 @@ import { Button } from "@/components/ui/Button";
 import { ToggleGroup } from "@/components/ui/ToggleGroup";
 import { SwitchRow, SwitchTrack } from "@/components/ui/Switch";
 import { ReadingStepper } from "@/components/settings/ReadingStepper";
+import { SettingsLinkRow } from "@/components/settings/SettingsLinkRow";
 import { Toast } from "@/components/ui/Toast";
 import { ThemeColorSwatch } from "@/components/ui/ThemeColorSwatch";
 import {
@@ -33,6 +36,7 @@ import {
   FileText,
   ExternalLink,
   Sparkles,
+  ShieldCheck,
   SlidersHorizontal,
   type LucideIcon,
 } from "lucide-react-native";
@@ -45,10 +49,13 @@ import {
   type QuranMarkerStyle,
   type ViewMode,
 } from "@/lib/settings/context";
-import { isTajweedStyle, quranBaseFont, styleForBaseFont, styleForTajweed, type QuranBaseFont } from "@/lib/settings/quran-font-choice";
+import { classicFontCopy, isTajweedStyle, quranBaseFont, styleForBaseFont, styleForTajweed, type QuranBaseFont } from "@/lib/settings/quran-font-choice";
 import { useDatabase } from "@/lib/database/provider";
 import { WirdSettingsSection } from "@/components/habit/WirdSettingsSection";
+import { StudyDecksSettings } from "@/components/settings/StudyDecksSettings";
 import { ReminderSettingsSection } from "@/components/notifications/ReminderSettingsSection";
+import { HomeWidgetSettings } from "@/components/settings/HomeWidgetSettings";
+import { widgetPlatform } from "@/lib/widget/platform";
 import { getLanguageByCode, translationDisplayName } from "@/lib/translations/languages";
 import { AVAILABLE_TAFSIR_SOURCES } from "@/lib/tafsir/sources";
 import { TafsirSourcePicker } from "@/components/settings/TafsirSourcePicker";
@@ -129,6 +136,7 @@ export default function SettingsScreen() {
     setViewMode,
     quranFontStyle,
     quranRenderFontStyle,
+    classicDownloadState,
     setQuranFontStyle,
     quranMarkerStyle,
     setQuranMarkerStyle,
@@ -136,11 +144,16 @@ export default function SettingsScreen() {
     setMarkSimilarVerses,
     hapticsEnabled,
     setHapticsEnabled,
+    autoDownloadUpdates,
+    setAutoDownloadUpdates,
   } = useSettings();
   const db = useDatabase();
   const s = useStrings();
+  const classic = classicFontCopy(s, classicDownloadState, quranRenderFontStyle === "qcf2" && quranFontStyle !== "qcf2");
   const appReleaseRows = useAppReleaseRows();
   const appVersion = installedAppVersion();
+  // The installed Android app downloads its own updates; the QA build, web and iOS do not.
+  const showsAutoDownloadSetting = installedAndroidVersionCode() !== null;
   const syncDetails = useSyncStatusDetails();
   const router = useRouter();
   // Sign-in from Settings returns to the Account category through the allowlisted return origin (W13).
@@ -148,7 +161,7 @@ export default function SettingsScreen() {
     captureAuthReturn({ route: "settings-account" });
     router.push(pathname);
   };
-  const params = useLocalSearchParams<{ qf?: string; qf_error?: string; category?: string }>();
+  const params = useLocalSearchParams<{ qf?: string; qf_error?: string; category?: string; section?: string }>();
   const configured = isSupabaseConfigured();
   const qfSyncEnabled = isQfSyncEnabled();
   const [pickerVisible, setPickerVisible] = useState(false);
@@ -156,7 +169,11 @@ export default function SettingsScreen() {
   const [reciterPickerVisible, setReciterPickerVisible] = useState(false);
   const [logoutDialogVisible, setLogoutDialogVisible] = useState(false);
   const [whatsNewVisible, setWhatsNewVisible] = useState(false);
+  // The account the privacy sheet was opened for; it closes when that account is no longer signed in.
+  const [privacyFor, setPrivacyFor] = useState<string | null>(null);
   const [qfStatus, setQfStatus] = useState<QfConnectionStatus>("disconnected");
+  const qfActionLabel =
+    qfStatus === "connected" ? s.qfManualSync : qfStatus === "disconnected" ? s.qfConnect : s.qfReconnect;
   const [qfBusy, setQfBusy] = useState(false);
   const [qfMessage, setQfMessage] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -180,6 +197,44 @@ export default function SettingsScreen() {
   const { isLaptop } = useScreenContentLayout({ maxWidth: SETTINGS_CONTENT_MAX_WIDTH });
   const categoryParam = Array.isArray(params.category) ? params.category[0] : params.category;
   const activeCategory = parseSettingsCategory(categoryParam) ?? "general";
+  // Home's Off marker on a deck opens Settings at the Daily study section (?section=daily-study). The
+  // sections above it (the wird settings, the Quran preview) load after the first layout and push it
+  // down, so the request stays open and is measured again on each layout change until layout has
+  // settled for a moment or the user scrolls. measureLayout is used rather than a stored onLayout y,
+  // which web does not report again when only the position moves.
+  const sectionParam = Array.isArray(params.section) ? params.section[0] : params.section;
+  const scrollRef = useRef<ScrollView>(null);
+  const panelsRef = useRef<View>(null);
+  const panelsY = useRef(0);
+  const dailyStudyRef = useRef<View>(null);
+  const pendingDailyStudy = useRef(false);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scrollToDailyStudy = useCallback(() => {
+    const target = dailyStudyRef.current;
+    const panels = panelsRef.current;
+    if (!pendingDailyStudy.current || !target || !panels) return;
+    target.measureLayout(
+      panels as never,
+      (_x, y) => scrollRef.current?.scrollTo({ y: Math.max(0, panelsY.current + y - 16), animated: false }),
+      () => {},
+    );
+    if (settleTimer.current) clearTimeout(settleTimer.current);
+    settleTimer.current = setTimeout(() => {
+      pendingDailyStudy.current = false;
+    }, 1500);
+  }, []);
+  useEffect(() => {
+    if (sectionParam !== "daily-study") return;
+    pendingDailyStudy.current = true;
+    router.setParams({ section: undefined });
+    scrollToDailyStudy();
+  }, [sectionParam, router, scrollToDailyStudy]);
+  useEffect(
+    () => () => {
+      if (settleTimer.current) clearTimeout(settleTimer.current);
+    },
+    [],
+  );
   const previewPage = quranPreview?.v2Page ?? 1;
   const previewFontFamily = quranPreview ? quranPageFontName(quranRenderFontStyle, previewPage) : undefined;
   const previewFontPaletteStyle = quranPageFontPaletteStyle(quranRenderFontStyle, previewPage, effectiveTheme);
@@ -194,36 +249,50 @@ export default function SettingsScreen() {
   // by the live store user, before showing results. A switch clears the previous account's message.
   const latestQfStatusRequest = useRef(0);
   const handledQfCallback = useRef<string | null>(null);
+  const latestQfCallback = useRef(0);
   const accountGeneration = useRef(0);
   const accountId = user?.id ?? null;
+  useEffect(
+    () => () => {
+      accountGeneration.current += 1;
+      handledQfCallback.current = null;
+    },
+    [],
+  );
   useEffect(() => {
     accountGeneration.current += 1;
+    setQfStatus("disconnected");
     setQfMessage(null);
     setQfBusy(false);
   }, [accountId]);
   const captureAccount = useCallback(() => {
     const generation = accountGeneration.current;
-    const capturedId = useAuthStore.getState().user?.id ?? null;
-    return () => generation === accountGeneration.current && (useAuthStore.getState().user?.id ?? null) === capturedId;
-  }, []);
+    return () => generation === accountGeneration.current && (useAuthStore.getState().user?.id ?? null) === accountId;
+  }, [accountId]);
 
-  const refreshQfStatus = useCallback(async () => {
+  const refreshQfStatus = useCallback(async (fallback: QfConnectionStatus = "disconnected") => {
+    const isCurrentAccount = captureAccount();
+    if (!isCurrentAccount()) return;
     const request = ++latestQfStatusRequest.current;
+    const isCurrent = () => request === latestQfStatusRequest.current && isCurrentAccount();
     const publish = (next: QfConnectionStatus) => {
-      if (request === latestQfStatusRequest.current) setQfStatus(next);
+      if (isCurrent()) setQfStatus(next);
       return next;
     };
     if (!configured || !accountId || !qfSyncEnabled) return publish("disconnected");
-    const status = await getQfConnectionStatus();
-    if (status.ok) {
+    const status = await getQfConnectionStatus().catch(() => null);
+    if (!isCurrent()) return;
+    if (status?.ok) {
       if (status.status === "disconnected") {
-        const linked = await getQfLinkedIdentityState();
-        return publish(linked.linked ? "linked_no_sync" : "disconnected");
+        const linked = await getQfLinkedIdentityState().catch(() => null);
+        return publish(linked?.linked ? "linked_no_sync" : "disconnected");
       }
       return publish(status.status);
     }
-    return publish(status.code === "needs_reauth" ? "needs_reauth" : "disconnected");
-  }, [accountId, configured, qfSyncEnabled]);
+    if (status?.code === "needs_reauth") return publish("needs_reauth");
+    if (status?.code === "not_connected") return publish("disconnected");
+    return publish(fallback);
+  }, [accountId, captureAccount, configured, qfSyncEnabled]);
 
   useEffect(() => {
     refreshQfStatus().catch(console.warn);
@@ -254,7 +323,6 @@ export default function SettingsScreen() {
     };
   }, [db]);
 
-
   useEffect(() => {
     const qf = Array.isArray(params.qf) ? params.qf[0] : params.qf;
     const qfError = Array.isArray(params.qf_error) ? params.qf_error[0] : params.qf_error;
@@ -262,22 +330,23 @@ export default function SettingsScreen() {
       handledQfCallback.current = null;
       return;
     }
-    // Handle each OAuth return once: the route keeps its params after the URL is cleared, and an
-    // account switch must not replay the previous account's callback.
     const callbackKey = `${qf ?? ""}|${qfError ?? ""}`;
     if (handledQfCallback.current === callbackKey) return;
     handledQfCallback.current = callbackKey;
-
-    let cancelled = false;
+    // The callback arrives through the parent tab route. Replace its URL as a whole so the
+    // nested navigator cannot restore the result when Settings changes category or reloads.
+    router.replace({
+      pathname: "/settings",
+      params: { category: "account", ...(sectionParam ? { section: sectionParam } : {}) },
+    });
+    const callback = ++latestQfCallback.current;
     const isCurrentAccount = captureAccount();
-    const showMessage = (message: string | null) => {
-      if (!cancelled && isCurrentAccount()) setQfMessage(message);
-    };
+    const isCurrent = () => callback === latestQfCallback.current && isCurrentAccount();
     const finishCallback = async () => {
       if (qfError) {
-        setQfMessage(safeDecode(qfError));
+        setQfBusy(false);
+        setQfMessage(qfError);
         await refreshQfStatus();
-        clearQfSettingsQuery();
         return;
       }
       if (qf === "connected") {
@@ -285,9 +354,11 @@ export default function SettingsScreen() {
         setQfMessage(null);
         try {
           const status = await refreshQfStatus();
+          if (!isCurrent()) return;
           if (status === "connected") {
             const result = await runInitialQfUserSync(db);
-            showMessage(
+            if (!isCurrent()) return;
+            setQfMessage(
               result.status === "synced"
                 ? s.qfSyncComplete
                 : result.status === "failed"
@@ -297,35 +368,34 @@ export default function SettingsScreen() {
                     : s.qfFinishConnection,
             );
           } else {
-            showMessage(s.qfFinishConnection);
+            setQfMessage(s.qfFinishConnection);
           }
         } catch (err) {
-          showMessage(errorMessage(err) || s.qfSyncFailed);
+          if (isCurrent()) setQfMessage(errorMessage(err) || s.qfSyncFailed);
         } finally {
-          if (!cancelled) setQfBusy(false);
-          clearQfSettingsQuery();
+          if (isCurrent()) setQfBusy(false);
         }
       }
     };
     finishCallback().catch(console.warn);
-    return () => {
-      cancelled = true;
-    };
   }, [
     captureAccount,
     db,
     params.qf,
     params.qf_error,
     refreshQfStatus,
+    router,
+    sectionParam,
     s.qfFinishConnection,
     s.qfSyncComplete,
     s.qfSyncFailed,
     s.qfNeedsReauth,
   ]);
 
-  const handleLogout = useCallback(async () => {
-    await signOut();
+  // The account leaves the screen at once; the server request that ends the session runs behind it.
+  const handleLogout = useCallback(() => {
     setLogoutDialogVisible(false);
+    void signOut();
   }, [signOut]);
 
   const handleQfConnect = useCallback(async () => {
@@ -354,26 +424,27 @@ export default function SettingsScreen() {
     } catch (err) {
       if (isCurrentAccount()) setQfMessage(errorMessage(err) || s.qfConnectionFailed);
     } finally {
-      setQfBusy(false);
+      if (isCurrentAccount()) setQfBusy(false);
     }
   }, [captureAccount, router, s.qfConnectionFailed, s.qfConnectionStarted]);
 
   const handleQfDisconnect = useCallback(async () => {
     const isCurrentAccount = captureAccount();
+    const previous = qfStatus;
+    latestQfStatusRequest.current += 1;
     setQfBusy(true);
-    setQfMessage(null);
+    setQfStatus("disconnected");
+    setQfMessage(s.qfDisconnected);
     try {
-      await disconnectQfUser();
-      await refreshQfStatus();
+      const result = await disconnectQfUser().catch(() => null);
       if (!isCurrentAccount()) return;
-      setQfStatus("disconnected");
-      setQfMessage(s.qfDisconnected);
-    } catch (err) {
-      if (isCurrentAccount()) setQfMessage(errorMessage(err) || s.qfSyncFailed);
+      if (!result?.ok) setQfMessage(s.qfDisconnectFailed);
+      // After a refusal, use the last confirmed state if the status read also fails.
+      await refreshQfStatus(result?.ok ? "disconnected" : previous);
     } finally {
-      setQfBusy(false);
+      if (isCurrentAccount()) setQfBusy(false);
     }
-  }, [captureAccount, refreshQfStatus, s.qfDisconnected, s.qfSyncFailed]);
+  }, [captureAccount, qfStatus, refreshQfStatus, s.qfDisconnected, s.qfDisconnectFailed]);
 
   const handleQfManualSync = useCallback(async () => {
     const isCurrentAccount = captureAccount();
@@ -381,6 +452,7 @@ export default function SettingsScreen() {
     setQfMessage(null);
     try {
       const result = await fullQfUserSync(db);
+      if (!isCurrentAccount()) return;
       await refreshQfStatus();
       if (!isCurrentAccount()) return;
       setQfMessage(
@@ -395,7 +467,7 @@ export default function SettingsScreen() {
     } catch (err) {
       if (isCurrentAccount()) setQfMessage(errorMessage(err) || s.qfSyncFailed);
     } finally {
-      setQfBusy(false);
+      if (isCurrentAccount()) setQfBusy(false);
     }
   }, [captureAccount, db, refreshQfStatus, s.qfFinishConnection, s.qfNeedsReauth, s.qfSyncComplete, s.qfSyncFailed]);
 
@@ -443,6 +515,7 @@ export default function SettingsScreen() {
               {s.appLanguageLabel}
             </Text>
             <ToggleGroup<UILanguage>
+              aria-label={Platform.OS === "web" ? s.appLanguageLabel : undefined}
               value={uiLanguage}
               onValueChange={setUiLanguage}
               items={[
@@ -502,6 +575,7 @@ export default function SettingsScreen() {
             <View className="gap-4">
               <SettingsControlRow label={s.mushafViewModeLabel} isRTL={isRTL}>
                 <ToggleGroup<ViewMode>
+                  aria-label={Platform.OS === "web" ? s.mushafViewModeLabel : undefined}
                   value={viewMode}
                   onValueChange={setViewMode}
                   items={[
@@ -523,7 +597,7 @@ export default function SettingsScreen() {
                   onValueChange={(font) => setQuranFontStyle(styleForBaseFont(font, quranFontStyle))}
                   accessibilityLabel={s.quranFontLabel}
                   items={[
-                    { value: "qcf2", label: s.quranFontQcf2 },
+                    { value: "qcf2", label: classic.label },
                     { value: "v4", label: s.quranFontV4 },
                   ]}
                 />
@@ -533,7 +607,7 @@ export default function SettingsScreen() {
                 className="text-warm-400 dark:text-neutral-400"
                 style={{ fontFamily: "Manrope_500Medium", fontSize: 12, lineHeight: 18, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
               >
-                {quranRenderFontStyle !== quranFontStyle ? `${s.quranFontChoiceHint} ${s.quranFontDarkFallback}` : s.quranFontChoiceHint}
+                {classic.hint}
               </Text>
 
               <SwitchRow
@@ -561,9 +635,10 @@ export default function SettingsScreen() {
                 <SwitchTrack value={isTajweedStyle(quranFontStyle)} />
               </SwitchRow>
 
-              {quranRenderFontStyle !== "qcf2" && (
+              {Platform.OS === "web" && quranRenderFontStyle !== "qcf2" && (
                 <SettingsControlRow label={s.quranMarkerStyleLabel} isRTL={isRTL}>
                   <ToggleGroup<QuranMarkerStyle>
+                    aria-label={s.quranMarkerStyleLabel}
                     value={quranMarkerStyle}
                     onValueChange={setQuranMarkerStyle}
                     items={[
@@ -624,6 +699,7 @@ export default function SettingsScreen() {
                 {/* Glyphs mounted before their page font exists render and measure in the system font. */}
                 {quranPreview && quranPreviewFontReady ? (
                   <View
+                    aria-hidden
                     style={{
                       direction: "ltr",
                       flexDirection: "row-reverse",
@@ -659,6 +735,7 @@ export default function SettingsScreen() {
 
               <SettingsControlRow label={s.pageScrollLabel} isRTL={isRTL}>
                 <ToggleGroup<PageScroll>
+                  aria-label={Platform.OS === "web" ? s.pageScrollLabel : undefined}
                   value={pageScroll}
                   onValueChange={setPageScroll}
                   items={[
@@ -742,8 +819,21 @@ export default function SettingsScreen() {
             onOpenPlan={() => router.push("/hifz/setup" as Href)}
           />
 
+          <View ref={dailyStudyRef} onLayout={scrollToDailyStudy}>
+            <SectionLabel>{s.studyDecksTitle}</SectionLabel>
+            <StudyDecksSettings db={db} language={uiLanguage} s={s} />
+          </View>
+
           <SectionLabel>{s.notifSettingsTitle}</SectionLabel>
           <ReminderSettingsSection />
+
+          {widgetPlatform.supported ? (
+            // The reminder section ends without a margin, as General's last section did before this one.
+            <View className="mt-8">
+              <SectionLabel>{s.widgetSettingsTitle}</SectionLabel>
+              <HomeWidgetSettings />
+            </View>
+          ) : null}
         </>
       )}
 
@@ -821,6 +911,19 @@ export default function SettingsScreen() {
                   </View>
                 </Pressable>
                 <AccountSyncCard />
+                {/* Public profile choices (SOC-01). */}
+                {configured ? (
+                  <View className="mb-4">
+                    <SettingsLinkRow
+                      icon={ShieldCheck}
+                      title={s.privacySettingsTitle}
+                      description={s.privacySettingsDesc}
+                      onPress={() => setPrivacyFor(user.id)}
+                      isDark={isDark}
+                      isRTL={isRTL}
+                    />
+                  </View>
+                ) : null}
                 {configured && qfSyncEnabled && (
                   <View className="mb-4 rounded-3xl bg-surface dark:bg-surface-dark p-4">
                     <View className="flex-row items-center gap-3">
@@ -865,47 +968,34 @@ export default function SettingsScreen() {
                       </Text>
                     )}
                     <View className="mt-4 flex-row gap-2">
-                      {qfStatus === "connected" ? (
-                        <>
-                          <Pressable
-                            onPress={handleQfManualSync}
-                            disabled={qfBusy}
-                            className="flex-1 flex-row items-center justify-center gap-2 rounded-full bg-primary-accent px-3 py-2.5"
-                            style={({ pressed }) => ({ opacity: qfBusy ? 0.5 : pressed ? 0.8 : 1 })}
-                          >
-                            {qfBusy ? (
-                              <ActivityIndicator size="small" color="#FFFFFF" />
-                            ) : (
-                              <RefreshCw size={15} color="#FFFFFF" />
-                            )}
-                            <Text style={{ color: "#FFFFFF", fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>
-                              {s.qfManualSync}
-                            </Text>
-                          </Pressable>
-                          <Pressable
-                            onPress={handleQfDisconnect}
-                            disabled={qfBusy}
-                            className="h-10 w-10 items-center justify-center rounded-full bg-surface-high dark:bg-surface-dark-high"
-                            style={({ pressed }) => ({ opacity: qfBusy ? 0.5 : pressed ? 0.8 : 1 })}
-                          >
-                            <Unlink size={16} color={isDark ? "#ef4444" : "#dc2626"} />
-                          </Pressable>
-                        </>
-                      ) : (
+                      <Button
+                        onPress={qfStatus === "connected" ? handleQfManualSync : handleQfConnect}
+                        disabled={qfBusy}
+                        accessibilityLabel={qfActionLabel}
+                        accessibilityState={{ disabled: qfBusy, busy: qfBusy }}
+                        className="h-auto flex-1 px-3 py-2.5"
+                      >
+                        {qfBusy ? (
+                          <ActivityIndicator size="small" color="#FFFFFF" />
+                        ) : qfStatus === "connected" ? (
+                          <RefreshCw size={15} color="#FFFFFF" />
+                        ) : (
+                          <BookOpen size={15} color="#FFFFFF" />
+                        )}
+                        <Text style={{ color: "#FFFFFF", fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>
+                          {qfActionLabel}
+                        </Text>
+                      </Button>
+                      {qfStatus === "connected" && (
                         <Pressable
-                          onPress={handleQfConnect}
+                          onPress={handleQfDisconnect}
+                          accessibilityRole="button"
+                          accessibilityLabel={s.qfDisconnect}
                           disabled={qfBusy}
-                          className="flex-1 flex-row items-center justify-center gap-2 rounded-full bg-primary-accent px-3 py-2.5"
+                          className="h-10 w-10 items-center justify-center rounded-full bg-surface-high dark:bg-surface-dark-high"
                           style={({ pressed }) => ({ opacity: qfBusy ? 0.5 : pressed ? 0.8 : 1 })}
                         >
-                          {qfBusy ? (
-                            <ActivityIndicator size="small" color="#FFFFFF" />
-                          ) : (
-                            <BookOpen size={15} color="#FFFFFF" />
-                          )}
-                          <Text style={{ color: "#FFFFFF", fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>
-                            {qfStatus === "needs_reauth" || qfStatus === "linked_no_sync" ? s.qfReconnect : s.qfConnect}
-                          </Text>
+                          <Unlink size={16} color={isDark ? "#ef4444" : "#dc2626"} />
                         </Pressable>
                       )}
                     </View>
@@ -996,6 +1086,32 @@ export default function SettingsScreen() {
                   isRTL={isRTL}
                 />
               ))}
+              {showsAutoDownloadSetting ? (
+                <SwitchRow
+                  label={s.autoDownloadUpdatesLabel}
+                  hint={s.autoDownloadUpdatesHint}
+                  value={autoDownloadUpdates}
+                  onValueChange={setAutoDownloadUpdates}
+                  className="items-center justify-between gap-3 px-3 py-3"
+                  style={{ direction: isRTL ? "rtl" : "ltr", flexDirection: "row", minHeight: 44 }}
+                >
+                  <View className="min-w-0 flex-1">
+                    <Text
+                      className="mb-1 text-charcoal dark:text-neutral-100"
+                      style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
+                    >
+                      {s.autoDownloadUpdatesLabel}
+                    </Text>
+                    <Text
+                      className="text-warm-400 dark:text-neutral-500"
+                      style={{ fontFamily: "Manrope_400Regular", fontSize: 12, lineHeight: 16, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
+                    >
+                      {s.autoDownloadUpdatesHint}
+                    </Text>
+                  </View>
+                  <SwitchTrack value={autoDownloadUpdates} />
+                </SwitchRow>
+              ) : null}
               <SettingsLinkRow
                 icon={Sparkles}
                 title={s.aboutWhatsNew}
@@ -1066,7 +1182,15 @@ export default function SettingsScreen() {
 
   return (
     <Screen>
-      <ScreenScrollView maxWidth={SETTINGS_CONTENT_MAX_WIDTH} bottomInset={COMPACT_SCREEN_BOTTOM_INSET}>
+      <ScreenScrollView
+        ref={scrollRef}
+        maxWidth={SETTINGS_CONTENT_MAX_WIDTH}
+        bottomInset={COMPACT_SCREEN_BOTTOM_INSET}
+        // The user's own scroll ends a pending jump to Daily study.
+        onScrollBeginDrag={() => {
+          pendingDailyStudy.current = false;
+        }}
+      >
         <View
           className="pt-8 pb-5"
           style={{
@@ -1090,6 +1214,7 @@ export default function SettingsScreen() {
           </Text>
           <SettingsCategoryTabs
             categories={settingsCategories}
+            label={s.settingsTitle}
             activeCategory={activeCategory}
             isDark={isDark}
             isRTL={isRTL}
@@ -1098,7 +1223,17 @@ export default function SettingsScreen() {
           />
         </View>
 
-        <View className="pb-8">{categoryPanels}</View>
+        <View
+          ref={panelsRef}
+          className="pb-8"
+          onLayout={(event) => {
+            panelsY.current = event.nativeEvent.layout.y;
+            // The panels grow as the sections above Daily study load; measure again then.
+            scrollToDailyStudy();
+          }}
+        >
+          {categoryPanels}
+        </View>
       </ScreenScrollView>
       <LogoutConfirmDialog
         visible={logoutDialogVisible}
@@ -1109,6 +1244,9 @@ export default function SettingsScreen() {
         onConfirm={handleLogout}
       />
       <WhatsNewSheet open={whatsNewVisible} version={appVersion} onClose={() => setWhatsNewVisible(false)} />
+      {privacyFor && user?.id === privacyFor ? (
+        <ProfilePrivacySheet key={privacyFor} userId={privacyFor} onClose={() => setPrivacyFor(null)} onNotice={setToast} />
+      ) : null}
       {issueReporter.fallback}
       {toast && <Toast message={toast} onDismiss={() => setToast(null)} />}
       <TranslationLanguagePicker visible={pickerVisible} onClose={() => setPickerVisible(false)} />
@@ -1147,6 +1285,7 @@ function parseSettingsCategory(value: string | undefined): SettingsCategoryId | 
 
 function SettingsCategoryTabs({
   categories,
+  label,
   activeCategory,
   isDark,
   isRTL,
@@ -1154,6 +1293,7 @@ function SettingsCategoryTabs({
   compact,
 }: {
   categories: SettingsCategory[];
+  label: string;
   activeCategory: SettingsCategoryId;
   isDark: boolean;
   isRTL: boolean;
@@ -1178,6 +1318,7 @@ function SettingsCategoryTabs({
 
   return (
     <ToggleGroup<SettingsCategoryId>
+      aria-label={Platform.OS === "web" ? label : undefined}
       value={activeCategory}
       onValueChange={onSelect}
       items={items}
@@ -1227,15 +1368,19 @@ function SettingsControlRow({ label, isRTL, children }: { label: string; isRTL: 
 }
 
 function ContentSettingsPanel({ children, isRTL }: { children: ReactNode; isRTL: boolean }) {
+  // The hand-mirrored alignment needs an LTR parent; under the RTL tab root it flipped twice and the
+  // capped panel hugged the left in Arabic. The panel restores the reading direction for its rows.
   return (
-    <View
-      style={{
-        alignSelf: isRTL ? "flex-end" : "flex-start",
-        maxWidth: CONTENT_SETTINGS_MAX_WIDTH,
-        width: "100%",
-      }}
-    >
-      {children}
+    <View style={{ direction: "ltr", alignItems: isRTL ? "flex-end" : "flex-start" }}>
+      <View
+        style={{
+          direction: isRTL ? "rtl" : "ltr",
+          maxWidth: CONTENT_SETTINGS_MAX_WIDTH,
+          width: "100%",
+        }}
+      >
+        {children}
+      </View>
     </View>
   );
 }
@@ -1414,20 +1559,6 @@ function SectionLabel({ children }: { children: string }) {
   );
 }
 
-function clearQfSettingsQuery() {
-  const history = (globalThis as any).history;
-  if (!history?.replaceState) return;
-  history.replaceState(history.state, "", "/settings");
-}
-
-function safeDecode(value: string): string {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return value;
-  }
-}
-
 async function openQfAuthorizationUrl(url: string): Promise<void> {
   const location = (globalThis as any).location;
   if (location?.assign) {
@@ -1435,79 +1566,4 @@ async function openQfAuthorizationUrl(url: string): Promise<void> {
     return;
   }
   await Linking.openURL(url);
-}
-
-function SettingsLinkRow({
-  icon: Icon,
-  title,
-  description,
-  onPress,
-  isDark,
-  isRTL,
-  external,
-}: {
-  icon: LucideIcon;
-  title: string;
-  description: string;
-  /** Without onPress the row is information only. */
-  onPress?: () => void;
-  isDark: boolean;
-  isRTL: boolean;
-  external?: boolean;
-}) {
-  const RowChevron = isRTL ? ChevronLeft : ChevronRight;
-  const { themeColors } = useSettings();
-  const iconColor = isDark ? "#2dd4bf" : "#0d9488";
-  const chevronColor = isDark ? "#525252" : "#DFD9D1";
-
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={!onPress}
-      accessibilityRole={onPress ? (external ? "link" : "button") : "text"}
-      className={`min-h-11 items-center gap-3 rounded-2xl px-3 py-3 ${isRTL ? "flex-row-reverse" : "flex-row"}`}
-      style={({ pressed }) => ({
-        backgroundColor: pressed ? themeColors.surfaceMid : "transparent",
-        direction: "ltr",
-        flexDirection: isRTL ? "row-reverse" : "row",
-        opacity: pressed ? 0.86 : 1,
-      })}
-    >
-      <View className="h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-accent/10 dark:bg-primary-bright/15">
-        <Icon size={17} color={iconColor} />
-      </View>
-      <View className="min-w-0 flex-1">
-        <Text
-          className="text-charcoal dark:text-neutral-100"
-          numberOfLines={1}
-          style={{
-            fontFamily: "Manrope_600SemiBold",
-            fontSize: 14,
-            lineHeight: 19,
-            ...textStartStyle(isRTL),
-            writingDirection: isRTL ? "rtl" : "ltr",
-          }}
-        >
-          {title}
-        </Text>
-        <Text
-          className="mt-0.5 text-warm-400 dark:text-neutral-500"
-          style={{
-            fontFamily: "Manrope_400Regular",
-            fontSize: 12,
-            lineHeight: 16,
-            ...textStartStyle(isRTL),
-            writingDirection: isRTL ? "rtl" : "ltr",
-          }}
-        >
-          {description}
-        </Text>
-      </View>
-      {onPress ? (
-        <View className="h-6 w-6 shrink-0 items-center justify-center">
-          {external ? <ExternalLink size={16} color={chevronColor} /> : <RowChevron size={18} color={chevronColor} />}
-        </View>
-      ) : null}
-    </Pressable>
-  );
 }

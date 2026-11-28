@@ -78,7 +78,7 @@ export async function persistReviewTransition({
   cardId: string;
   transition: ReviewTransition | ((tx: DatabaseExecutor) => Promise<ReviewTransition>);
   context?: ReviewSaveContext;
-  /** Writes that belong to this grade, such as a manzil cycle completing, run inside its transaction. */
+  /** Writes that belong to this grade, such as a long-term cycle completing, run inside its transaction. */
   extraWork?: (tx: DatabaseExecutor) => Promise<void>;
   /** Writes that must exist before the card is saved, such as creating it, run first in the transaction. */
   beforeWork?: (tx: DatabaseExecutor) => Promise<void>;
@@ -151,7 +151,7 @@ export async function persistReviewTransition({
   // The grade is committed. A listener failing now must not report it unsaved: a retry of the same
   // grade would then append a second log.
   try {
-    publishReviewLogged(db, saved.log);
+    publishReviewLogged(db, saved.log, saved.result.wird);
   } catch (error) {
     console.warn("[persistReviewTransition] A review listener failed after the grade was saved:", error);
   }

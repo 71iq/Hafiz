@@ -115,9 +115,9 @@ recitations without a public file) was restored on 2026-11-17 with
 `EXPO_PUBLIC_QF_CONTENT_ENABLED=true`. The ayah Hadith tab was removed until
 Hafiz has a licensed, scholar-verified source, so `qf-content` no longer
 serves hadiths and answers the old `hadith-ayah` action with `bad_request`.
-The VM runs this version since 2026-11-17; Edge Function changes reach it only
-when copied to `/opt/hafiz/supabase/volumes/functions/` and `hafiz-functions`
-is recreated. The `qf-content` function uses the surviving
+The VM runs the version with ten-second upstream deadlines since 2026-11-20;
+Edge Function changes reach it only when copied to
+`/opt/hafiz/supabase/volumes/functions/` and `hafiz-functions` is recreated. The `qf-content` function uses the surviving
 prelive OAuth client, the same client as the `custom:quran-foundation` Auth
 provider; Quran Foundation production does not know this client.
 `/etc/hafiz/functions.env` holds its credentials, `QF_CONTENT_ENV=prelive` and
@@ -147,7 +147,11 @@ and return-path records in Cloudflare, and GoTrue uses `smtp.resend.com` on port
 587 with a sending-only key. The SMTP values live in `/etc/hafiz/supabase.env`
 (`SMTP_*`, mapped by the pinned compose file), not in `auth.env`. Email links
 expire after one hour (`GOTRUE_MAILER_OTP_EXP=3600`), as on the former project. Port 465 is unreachable from this network. Keep
-email confirmation enabled. Caddy still rejects the email endpoints the app does
+email confirmation enabled. A signup or confirmation resend for an address that
+is already confirmed, including through Google, returns success without sending
+email. In `auth.audit_log_entries` a repeated signup shows as
+`user_repeated_signup`, a resend for a confirmed address leaves no entry, and a
+sent confirmation shows as `user_confirmation_requested`. Caddy still rejects the email endpoints the app does
 not use (OTP, magic link, invite and reauthentication). The Google login uses a
 second client secret on the original OAuth client, because the first secret
 survived only as a hash. GoTrue has `GOTRUE_DISABLE_SIGNUP=false` and
@@ -177,6 +181,26 @@ It does not allow an interactive shell or forwarding.
 The archive permits Expo's exact `dist/_expo/.routes.json` path. Other hidden
 files remain forbidden. Caddy caches hashed bundles under `/_expo/static`
 and bundled assets, while HTML and the route manifest require revalidation.
+Each `Cache-Control` rule in the Caddyfile has its own matcher. Until
+2026-11-20 the revalidation rule had none, ran last and replaced the long
+lifetime on every hashed file, so browsers revalidated each one on every visit.
+
+`npm run build:web` finishes with two steps on `dist`. The first writes a gzip
+copy beside the Quran database, which a first visit downloads instead of the
+63 MB file (17 MB), with the database itself as the fallback. The second adds a
+Content-Security-Policy `<meta>` to every page: scripts run only from the
+export's own files and its inline start-up scripts, each allowed by hash, and
+requests go only to the site and the `EXPO_PUBLIC_SUPABASE_URL` origin. A new
+outside origin for requests or images must be added in
+`scripts/add-web-content-security-policy.mjs`, or the browser blocks it.
+
+The Caddyfile sends what a `<meta>` policy cannot: `frame-ancestors 'none'`,
+HSTS, a Permissions-Policy that keeps only location, and a 404 status with the
+app's not-found screen for an address that has no page. The VM's Caddy 2.11.7
+accepts `file_server { status 404 }`. This Caddyfile was installed as
+`/etc/caddy/hafiz.caddy` on 2026-11-20. Later changes still need an
+administrator deployment: validate the combined configuration before reloading.
+
 The Quran Foundation connection flow returns to its initiating web origin,
 so staging can test the callback without sending it to the old production app.
 Native clients use their own callback, `https://hafizquran.app/auth/qf-app-callback`.
@@ -194,13 +218,48 @@ fails, it restores the previous link. Five releases remain under
 `/opt/hafiz/releases`. A repeated deployment of the active commit checks
 health and exits without replacing it.
 
+Database migrations apply during the web deploy. Before the swap,
+`hafiz-promote` asks GitHub whether the release commit is on `main`, lists
+`supabase/migrations` at that commit and compares the file names with
+`hafiz_deploy.migrations`. It downloads each unrecorded file from GitHub and
+checks it against the listed git blob ID, so the deploy key can trigger only SQL
+already on `main` and cannot supply any. It dumps the database to
+`/var/backups/hafiz/migrations`, keeping ten dumps, then runs each file in name
+order as `postgres`, in its own transaction with a 10-second lock timeout, a
+5-minute statement timeout, its history row and a PostgREST schema reload.
+`postgres` owns the application's tables and functions; a superuser would own
+what it created and run its SECURITY DEFINER code as superuser. One exception,
+`public.user_word_meanings`, is owned by `supabase_admin`, so a migration that
+alters it fails until its owner changes. A failed migration rolls back, stops
+the deploy and leaves the current web live. Its database output goes to a
+root-only log in the same folder, because Actions logs on this public
+repository are public and an error can quote row values. Earlier migrations in
+the batch stay applied, and so do migrations under a web health rollback, so
+each migration must keep the current web and released Android versions working.
+A file must not manage its own transaction, which also rules out
+`CREATE INDEX CONCURRENTLY`. Fix a failure with a new commit on `main`. A
+repeated deployment of the active commit also applies pending migrations.
+
+History keys on the whole file name: eight early files use three-digit
+prefixes and two share `006`. `deploy/hetzner/migration-history.sql` creates the
+table. Before automation, every file had been applied by hand, and several
+would be harmful to replay: `001` restores the old signup trigger, `002` and
+`20261107190000` restore public read policies, and the learning-consistency
+migration recreates Halaqa. The 26 files present on 2026-11-20 are therefore
+recorded as a baseline with the note `applied by hand before 2026-11-20`.
+Without the table, `hafiz-promote` stops rather than replaying everything.
+
 Public CI variables are `EXPO_PUBLIC_SUPABASE_URL`,
 `EXPO_PUBLIC_SUPABASE_ANON_KEY`, `EXPO_PUBLIC_QF_USER_AUTH_ENABLED`,
 `EXPO_PUBLIC_QF_CONTENT_ENABLED`, `EXPO_PUBLIC_EMAIL_AUTH_FLOWS_ENABLED`,
-`EXPO_PUBLIC_SOCIAL_AUTH_PROVIDERS` and `HAFIZ_HETZNER_HOST`. CI secrets are `HAFIZ_HETZNER_DEPLOY_KEY` and
+`EXPO_PUBLIC_SOCIAL_AUTH_PROVIDERS`, `EXPO_PUBLIC_BOARD_ENABLED` and `HAFIZ_HETZNER_HOST`.
+The Board stays hidden while `EXPO_PUBLIC_BOARD_ENABLED` is unset: its
+standings need weekly groups of at least five, so it waits until enough people
+use Hafiz. Its server functions keep running, and setting the variable to
+`true` shows it in the next build. CI secrets are `HAFIZ_HETZNER_DEPLOY_KEY` and
 `HAFIZ_HETZNER_KNOWN_HOSTS`. Server secrets never enter the web build or Git.
-Infrastructure, database migrations and Edge Function source changes require
-an administrator deployment. The web deploy key cannot modify them.
+Infrastructure and Edge Function source changes require an administrator
+deployment. The web deploy key cannot modify them.
 
 ## Staging and cutover
 
@@ -385,6 +444,6 @@ were deleted on 15 October. Recovery uses retained VM and local backups.
 The previous apex A record was `216.198.79.1`.
 
 The ignored Supabase CLI link still names the deleted source cloud project. Do
-not use `supabase db push --linked` for production. Apply reviewed migrations
-through Hafiz's private VM database connection. Do not rerun the private
+not use `supabase db push --linked` for production. Production migrations apply
+through the web deploy, as described under Automatic releases. Do not rerun the private
 bootstrap credential generator against an existing stack.

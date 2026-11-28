@@ -1,5 +1,6 @@
 import { memo, useCallback, useRef } from "react";
-import { Text, Pressable, Platform, View } from "react-native";
+import { Text, Pressable, Platform, PixelRatio, View } from "react-native";
+import { formatAyahRef } from "@/lib/arabic";
 import { useSettings, type ThemePalette } from "@/lib/settings/context";
 import { useWordTap } from "./useWordTap";
 
@@ -35,13 +36,10 @@ type Props = {
 export const WEAK_SPOT_LIGHT = "#d97706";
 export const WEAK_SPOT_DARK = "#f59e0b";
 
-// Android clips each Text to its own box, but QCF page words draw outside their advance: over all
-// 604 pages, shaped words reach up to 1.77 em past the line-end (left) edge and, rarely, 1.48 em past
-// the right edge. On Android the word's Text keeps its box, highlight and taps but draws no ink; a
-// non-interactive copy widened by this much on both sides draws the glyph. Its right padding keeps the
-// right-aligned glyph exactly where the word box puts it; centering would follow Android's ink
-// bounds and shift it (RF189).
-const INK_OVERFLOW_EM = 2;
+// Shaped word bounds across the 604 Classic and Modern page fonts extend up to 1.77 em
+// left of the advance and 4.99 em right of it. The advance still owns spacing and taps.
+const LEFT_INK_EM = 2;
+const RIGHT_INK_EM = 5;
 
 function WordTokenInner({
   glyph,
@@ -60,7 +58,7 @@ function WordTokenInner({
   compactLayout = false,
   weakSpot = false,
 }: Props) {
-  const { isDark, viewMode, pageScroll, effectiveTheme } = useSettings();
+  const { isDark, isRTL, viewMode, pageScroll, effectiveTheme } = useSettings();
   const tokenRef = useRef<View>(null);
   const tap = useWordTap({ surah, ayah, wordPos, v2Page, disabled, hidden });
   const { wordRef, isTooltipSelected, isTouchInput, openDetail } = tap;
@@ -110,6 +108,12 @@ function WordTokenInner({
       : {};
 
   const drawsInkLayer = Platform.OS === "android" && !hidden;
+  const wordBackgroundColor = bgColor ?? (isTooltipSelected ? "rgba(13, 148, 136, 0.08)" : undefined);
+  const wordPadding = compactLayout ? 0 : 1;
+  // Round up to a physical pixel as Android does when it resolves a Text font size.
+  const pixelRatio = PixelRatio.get();
+  const em = Math.ceil(fontSize * PixelRatio.getFontScale() * pixelRatio) / pixelRatio;
+  const rightGutter = RIGHT_INK_EM * em + 1;
   const inkClassName = isTooltipSelected
     ? "text-primary-accent dark:text-primary-bright"
     : "text-charcoal dark:text-neutral-100";
@@ -117,12 +121,21 @@ function WordTokenInner({
   return (
     <Pressable
       ref={tokenRef as any}
+      accessible={!hidden}
+      aria-hidden={hidden || undefined}
+      accessibilityRole="button"
+      accessibilityLabel={hidden ? undefined : formatAyahRef(isRTL, surah, ayah, wordPos)}
+      onAccessibilityTap={handleLongPress}
+      accessibilityActions={[{ name: "activate" }]}
+      onAccessibilityAction={(event) => {
+        if (event.nativeEvent.actionName === "activate") handleLongPress();
+      }}
       onPress={handlePress}
       onLongPress={allowNativeTouchSelection ? undefined : handleLongPress}
       delayLongPress={400}
       disabled={disabled || hidden}
       style={{
-        paddingHorizontal: compactLayout ? 0 : 1,
+        paddingHorizontal: wordPadding,
         overflow: "visible",
         // The underline marking a hidden word sits on the wrapper, so the word itself can be fully
         // invisible below it.
@@ -136,7 +149,22 @@ function WordTokenInner({
       {...webContextMenu}
       {...webSelectionProps}
     >
+      {drawsInkLayer && wordBackgroundColor && (
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            top: 0,
+            bottom: 0,
+            start: wordPadding,
+            end: wordPadding,
+            backgroundColor: wordBackgroundColor,
+            borderRadius: 6,
+          }}
+        />
+      )}
       <Text
+        aria-hidden
         selectable={Platform.OS === "web" && !hidden}
         className={inkClassName}
         style={{
@@ -144,20 +172,15 @@ function WordTokenInner({
           ...(Platform.OS === "web" && fontPalette ? ({ fontPalette } as any) : null),
           fontSize,
           lineHeight,
-          paddingHorizontal: compactLayout ? 0 : 1,
-          ...(bgColor && {
-            backgroundColor: bgColor,
+          paddingHorizontal: wordPadding,
+          ...(!drawsInkLayer && wordBackgroundColor && {
+            backgroundColor: wordBackgroundColor,
             borderRadius: 6,
           }),
-          ...(isTooltipSelected && !bgColor && {
-            backgroundColor: "rgba(13, 148, 136, 0.08)",
-            borderRadius: 6,
-          }),
-          // Page fonts are colour fonts whose palette layers ignore the text colour, so a transparent
-          // colour still drew hidden words faintly. Opacity hides every layer.
-          ...(hidden && { color: "transparent", opacity: 0 }),
+          // Android Fabric treats transparent black as an unset text colour, and palette colours
+          // can ignore the text colour altogether. View opacity hides both kinds of font ink.
+          ...((hidden || drawsInkLayer) && { opacity: 0 }),
           ...(Platform.OS === "web" ? ({ userSelect: hidden ? "none" : "text" } as any) : null),
-          ...(drawsInkLayer && { color: "transparent" }),
         }}
       >
         {glyph}
@@ -173,8 +196,8 @@ function WordTokenInner({
             position: "absolute",
             top: 0,
             bottom: 0,
-            left: -fontSize * INK_OVERFLOW_EM,
-            right: -fontSize * INK_OVERFLOW_EM,
+            left: -(LEFT_INK_EM * em + 1),
+            right: -rightGutter,
           }}
         >
           <Text
@@ -183,12 +206,12 @@ function WordTokenInner({
               fontFamily,
               fontSize,
               lineHeight,
-              // The layer is placed from the Pressable's edge; add its and the word Text's padding.
-              paddingRight: fontSize * INK_OVERFLOW_EM + (compactLayout ? 0 : 2),
               textAlign: "right",
             }}
           >
-            {glyph}
+            {/* Android clips TextView at its padding. Reserve the right inset inside the
+                RTL line instead, so the glyph can paint across it at its original position. */}
+            {"\u200f"}<View style={{ width: rightGutter + 2 * wordPadding, height: 0 }} />{glyph}
           </Text>
         </View>
       )}

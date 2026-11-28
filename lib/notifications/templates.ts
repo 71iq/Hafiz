@@ -11,6 +11,8 @@ import type { NotificationType, PlannedSlot } from "@/lib/notifications/types";
  * - onePage, fiveMinutes: the user's minimum wird is at most one page, or at most five minutes, so
  *   "one page is enough" stays true when the user raised their minimum.
  * - ramadan: only for the Ramadan invitation.
+ * - reviewLeft: today's review is known to be left, so the review reminder may say so. Later dates
+ *   are unknown, so their copy stays conditional (REMIND-07).
  */
 export type TemplateVar =
   | "n"
@@ -19,14 +21,14 @@ export type TemplateVar =
   | "surah"
   | "prayer"
   | "cutoff"
-  | "count"
   | "pages"
   | "minutes"
   | "range"
-  | "manzil"
+  | "longTerm"
   | "onePage"
   | "fiveMinutes"
-  | "ramadan";
+  | "ramadan"
+  | "reviewLeft";
 
 export type NotificationTemplate = Readonly<{
   id: string;
@@ -54,7 +56,7 @@ export const NOTIFICATION_TEMPLATES: readonly NotificationTemplate[] = [
   t("wird_reminder", 4, "notifTWird4", ["n", "onePage"]),
   t("wird_reminder", 5, "notifTWird5", ["range"]),
   t("wird_reminder", 6, "notifTWird6", [], true),
-  t("wird_reminder", 7, "notifTWird7", ["manzil"]),
+  t("wird_reminder", 7, "notifTWird7", ["longTerm"]),
   t("wird_reminder", 8, "notifTWird8", [], true),
   t("wird_reminder", 9, "notifTWird9"),
   t("wird_reminder", 10, "notifTWird10", ["surah", "fiveMinutes"]),
@@ -130,15 +132,6 @@ export const NOTIFICATION_TEMPLATES: readonly NotificationTemplate[] = [
   t("friday_kahf", 7, "notifTKahf7"),
   t("friday_kahf", 8, "notifTKahf8"),
 
-  t("group_encouragement", 1, "notifTGroup1"),
-  t("group_encouragement", 2, "notifTGroup2", ["count"]),
-  t("group_encouragement", 3, "notifTGroup3"),
-  t("group_encouragement", 4, "notifTGroup4"),
-  t("group_encouragement", 5, "notifTGroup5"),
-  t("group_encouragement", 6, "notifTGroup6"),
-  t("group_encouragement", 7, "notifTGroup7"),
-  t("group_encouragement", 8, "notifTGroup8"),
-
   t("comeback", 1, "notifTBack1"),
   t("comeback", 2, "notifTBack2", ["surah"]),
   t("comeback", 3, "notifTBack3"),
@@ -150,6 +143,15 @@ export const NOTIFICATION_TEMPLATES: readonly NotificationTemplate[] = [
   t("comeback", 9, "notifTBack9", [], true),
   t("comeback", 10, "notifTBack10"),
   t("comeback", 11, "notifTBack11", ["ramadan"]),
+
+  t("review_reminder", 1, "notifTReview1"),
+  t("review_reminder", 2, "notifTReview2"),
+  t("review_reminder", 3, "notifTReview3"),
+  t("review_reminder", 4, "notifTReview4"),
+  t("review_reminder", 5, "notifTReview5"),
+  t("review_reminder", 6, "notifTReview6", ["reviewLeft"]),
+  t("review_reminder", 7, "notifTReview7", ["reviewLeft"]),
+  t("review_reminder", 8, "notifTReview8", ["reviewLeft"]),
 ];
 
 const BY_ID = new Map(NOTIFICATION_TEMPLATES.map((template) => [template.id, template]));
@@ -167,8 +169,8 @@ const TITLE_KEYS: Readonly<Record<NotificationType, NotificationStringKey>> = {
   grace_used: "notifTitleGrace",
   earnback_open: "notifTitleEarnBack",
   friday_kahf: "notifTitleKahf",
-  group_encouragement: "notifTitleGroup",
   comeback: "notifTitleComeback",
+  review_reminder: "notifTitleReview",
 };
 
 /** NOT-12: a template is not repeated within 15 days for the same type. */

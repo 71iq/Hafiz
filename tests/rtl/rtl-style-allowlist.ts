@@ -6,6 +6,11 @@ export type RtlStyleAllowlistEntry = {
 
 export const rtlStyleAllowlist: RtlStyleAllowlistEntry[] = [
   {
+    file: "components/mushaf/AyahDetailModal.tsx",
+    pattern: /^\s*textAlign: "left",$/,
+    reason: "The English tafsir paragraph follows its source language in either interface language.",
+  },
+  {
     file: "app/(tabs)/mushaf.tsx",
     pattern: /left|right|marginLeft|marginRight|borderLeftWidth|borderRightWidth/,
     reason: "Reader route contains full-width overlays, page-spread coordinates, and Quran-specific geometry for later Playwright coverage.",
@@ -62,7 +67,7 @@ export const rtlStyleAllowlist: RtlStyleAllowlistEntry[] = [
   },
   {
     file: "components/mushaf/WordToken.tsx",
-    pattern: /left: -fontSize|right: -fontSize|paddingRight: fontSize|textAlign: "right"/,
+    pattern: /^\s*(?:left: -\(LEFT_INK_EM \* em \+ 1\)|right: -rightGutter|textAlign: "right"),\s*$/,
     reason: "Android ink layer for QCF page glyphs: physical offsets in the font's own geometry inside the reader's fixed LTR word row (RF189).",
   },
   {

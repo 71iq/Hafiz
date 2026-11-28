@@ -1,10 +1,12 @@
-import { memo, useEffect, useState, useMemo, useRef, useCallback } from "react";
+import { Fragment, memo, useEffect, useState, useMemo, useRef, useCallback } from "react";
 import { useWeakSpotMarker } from "@/lib/hifz/use-weak-spots";
 import { useSimilarMarks } from "@/lib/hifz/use-similar-markers";
 import { useDatabaseStatus } from "@/lib/database/provider";
-import { View, Text, Pressable, ActivityIndicator, Platform } from "react-native";
+import { View, Text, Pressable, ActivityIndicator, Platform, type GestureResponderEvent } from "react-native";
+import { Bismillah } from "./Bismillah";
 import { SurahHeader } from "./SurahHeader";
 import { WordToken } from "./WordToken";
+import { AyahReadout } from "./AyahReadout";
 import { SimilarVersePageMarker } from "./SimilarVerseMarker";
 import {
   isQuranPageFontLoaded,
@@ -12,8 +14,6 @@ import {
   quranPageFontName,
   quranPageMarkerFontPaletteStyle,
   quranPageFontPaletteStyle,
-  surahNameBismillahGlyphs,
-  surahNameFontName,
 } from "@/lib/fonts/loader";
 import { useSurahNameFont } from "@/lib/fonts/use-surah-name-font";
 import { useSelection } from "@/lib/selection/context";
@@ -53,6 +53,7 @@ type AyahData = {
   surah: number;
   ayah: number;
   textQcf2: string;
+  textUthmani: string;
 };
 
 type SurahInfo = {
@@ -126,15 +127,15 @@ type WordIdentity = {
 type PageGlyph = {
   glyph: string;
   identity: WordIdentity;
+  ayahStart?: { text: string; lastWordPos: number };
 };
 
-const BISMILLAH_UTHMANI = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ";
 
 const MUSHAF_LINE_WIDTH_SCALE = 19.5;
 const MUSHAF_LINE_WIDTH_SCALE_V4_TAJWEED = 21.5;
 
 export function mushafLineWidthScale(fontStyle: string): number {
-  return fontStyle === "v4" || fontStyle === "v4-tajweed"
+  return fontStyle.startsWith("v4")
     ? MUSHAF_LINE_WIDTH_SCALE_V4_TAJWEED
     : MUSHAF_LINE_WIDTH_SCALE;
 }
@@ -151,6 +152,7 @@ function buildPageGlyphs(ayahs: AyahData[]): PageGlyph[] {
     for (let i = 0; i < tokens.length - 1; i++) {
       glyphs.push({
         glyph: tokens[i],
+        ayahStart: i === 0 ? { text: a.textUthmani, lastWordPos: tokens.length - 1 } : undefined,
         identity: {
           surah: a.surah,
           ayah: a.ayah,
@@ -321,16 +323,16 @@ function MushafPageInner({
   }, [pageGlyphs]);
 
   const isHifzWordHidden = useCallback(
-    (identity: WordIdentity) => {
+    ({ surah, ayah, wordPos }: Pick<WordIdentity, "surah" | "ayah" | "wordPos">) => {
       if (!hifzVisibility?.enabled) return false;
       if (hifzVisibility.page !== pageNumber) return true;
-      const key = `${identity.surah}:${identity.ayah}`;
+      const key = `${surah}:${ayah}`;
       const ayahIndex = ayahIndexByKey.get(key);
-      if (ayahIndex === undefined) return false;
+      if (ayahIndex === undefined) return true;
       if (ayahIndex < hifzVisibility.revealedAyahCount) return false;
       if (
         key === hifzVisibility.activeAyahKey &&
-        identity.wordPos <= hifzVisibility.activeVisibleWordCount
+        wordPos <= hifzVisibility.activeVisibleWordCount
       ) {
         return false;
       }
@@ -440,40 +442,22 @@ function MushafPageInner({
 
       if (line.line_type === "basmallah") {
         const bismHeight = visualLineHeight * 0.85 + 8;
-        const bismillahSelectionProps =
-          Platform.OS === "web" && line.surah_number
-            ? ({
-                selectable: true,
-                dataSet: {
-                  hafizQuranToken: "word",
-                  hafizSurah: String(line.surah_number),
-                  hafizAyah: "1",
-                  hafizWordPos: "-1",
-                  hafizLiteralText: BISMILLAH_UTHMANI,
-                  hafizQuranHidden: "false",
-                },
-              } as any)
-            : {};
+        // The bundled layout records the surah number on the preceding header.
+        const surah = line.surah_number ?? lineLayout.find(
+          (row) => row.line_type === "surah_name" && row.line_number === line.line_number - 1,
+        )?.surah_number;
         return (
           <View
             key={`line-${line.line_number}-bism`}
             className="items-center"
             style={{ height: bismHeight, justifyContent: "center" }}
           >
-            <Text
-              {...bismillahSelectionProps}
-              className="text-charcoal dark:text-neutral-200 text-center"
-              style={{
-                fontFamily: surahNameFontName(),
-                fontSize: fontSize * 0.85,
-                lineHeight: lineHeight * 0.85,
-                opacity: surahNameFontReady ? 1 : 0,
-                writingDirection: "rtl",
-                ...(Platform.OS === "web" ? ({ userSelect: "text" } as any) : null),
-              }}
-            >
-              {surahNameBismillahGlyphs()}
-            </Text>
+            <Bismillah
+              surahNumber={surah}
+              fontReady={surahNameFontReady}
+              fontSize={fontSize * 0.85}
+              lineHeight={lineHeight * 0.85}
+            />
           </View>
         );
       }
@@ -513,7 +497,8 @@ function MushafPageInner({
           }}
         >
           {words.map((w, i) => {
-            const identity = pageGlyphs[lineStartIndex + i]?.identity;
+            const token = pageGlyphs[lineStartIndex + i];
+            const identity = token?.identity;
             if (identity && !identity.isMarker) {
               const isTargetWord =
                 highlightedWord &&
@@ -527,24 +512,31 @@ function MushafPageInner({
                 ? "#0d9488"
                 : getWordHighlightColor(identity.surah, identity.ayah, identity.wordPos) ??
                   getHighlightColor(identity.surah, identity.ayah);
+              const ayahStart = token.ayahStart;
+              // A QCF2 token may contain extra pause marks or several words. Expose the entire
+              // ayah once, only when all of its visual word positions are revealed.
               return (
-                <WordToken
-                  key={`w-${lineNumber}-${i}`}
-                  glyph={w}
-                  fontFamily={fontFamily}
-                  fontPalette={fontPaletteStyle?.fontPalette ?? null}
-                  fontSize={fontSize}
-                  lineHeight={lineHeight}
-                  surah={identity.surah}
-                  ayah={identity.ayah}
-                  wordPos={identity.wordPos}
-                  v2Page={pageNumber}
-                  highlightColor={hlColor}
-                  arrivalWash={isTargetWord || isTargetAyah ? arrivalWash : undefined}
-                  hidden={isHifzWordHidden(identity)}
-                  weakSpot={isWeakSpot(identity.surah, identity.ayah, identity.wordPos)}
-                  compactLayout
-                />
+                <Fragment key={`w-${lineNumber}-${i}`}>
+                  {ayahStart && !isHifzWordHidden({ ...identity, wordPos: ayahStart.lastWordPos }) && (
+                    <AyahReadout text={ayahStart.text} />
+                  )}
+                  <WordToken
+                    glyph={w}
+                    fontFamily={fontFamily}
+                    fontPalette={fontPaletteStyle?.fontPalette ?? null}
+                    fontSize={fontSize}
+                    lineHeight={lineHeight}
+                    surah={identity.surah}
+                    ayah={identity.ayah}
+                    wordPos={identity.wordPos}
+                    v2Page={pageNumber}
+                    highlightColor={hlColor}
+                    arrivalWash={isTargetWord || isTargetAyah ? arrivalWash : undefined}
+                    hidden={isHifzWordHidden(identity)}
+                    weakSpot={isWeakSpot(identity.surah, identity.ayah, identity.wordPos)}
+                    compactLayout
+                  />
+                </Fragment>
               );
             }
             // Ayah end marker — opens ayah details modal
@@ -581,6 +573,11 @@ function MushafPageInner({
                   }}
                   {...(Platform.OS === "web"
                     ? ({
+                        // touchend still belongs to the marker. Its compatibility click would hit
+                        // the action sheet now under the finger, including its dismiss backdrop.
+                        onTouchEnd: (event: GestureResponderEvent) => {
+                          if (isSelectedAyah(identity.surah, identity.ayah)) event.preventDefault();
+                        },
                         // Shift+F10 or the context-menu key on a focused marker selects the ayah.
                         onContextMenu: (event: any) => {
                           event?.preventDefault?.();
@@ -606,6 +603,7 @@ function MushafPageInner({
                   })}
                 >
                   <Text
+                    aria-hidden
                     selectable={Platform.OS === "web"}
                     className="text-charcoal dark:text-neutral-100"
                     style={{
@@ -638,9 +636,11 @@ function MushafPageInner({
               );
             }
             // No identity fallback
+            if (hifzVisibility?.enabled) return null;
             return (
               <Text
                 key={`w-${lineNumber}-${i}`}
+                aria-hidden
                 className="text-charcoal dark:text-neutral-100"
                 style={{ fontFamily, ...fontPaletteStyle, fontSize, lineHeight, paddingHorizontal: 0 }}
               >
@@ -716,26 +716,34 @@ function MushafPageInner({
       });
     }
   } else {
-    // Fallback: render ayahs as continuous text (shouldn't happen with layout data)
+    // Continuous fallback has no word-level reveal targets.
+    const visibleAyahs = ayahs.filter(
+      ({ surah, ayah, textQcf2 }) =>
+        !isHifzWordHidden({ surah, ayah, wordPos: Math.max(1, splitGlyphs(textQcf2).length - 1) }),
+    );
     content = (
-      <Text
-        className="text-charcoal dark:text-neutral-100"
-        style={{
-          fontFamily,
-          ...fontPaletteStyle,
-          fontSize,
-          lineHeight,
-          textAlign: "justify",
-          writingDirection: "rtl",
-        }}
-      >
-        {ayahs.map((a, i) => (
-          <Text key={`${a.surah}-${a.ayah}`}>
-            {a.textQcf2}
-            {i < ayahs.length - 1 ? " " : ""}
-          </Text>
-        ))}
-      </Text>
+      <>
+        <AyahReadout text={visibleAyahs.map((a) => a.textUthmani).join(" ")} />
+        <Text
+          aria-hidden
+          className="text-charcoal dark:text-neutral-100"
+          style={{
+            fontFamily,
+            ...fontPaletteStyle,
+            fontSize,
+            lineHeight,
+            textAlign: "justify",
+            writingDirection: "rtl",
+          }}
+        >
+          {visibleAyahs.map((a, i) => (
+            <Text key={`${a.surah}-${a.ayah}`}>
+              {a.textQcf2}
+              {i < visibleAyahs.length - 1 ? " " : ""}
+            </Text>
+          ))}
+        </Text>
+      </>
     );
   }
 

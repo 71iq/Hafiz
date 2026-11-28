@@ -1,13 +1,16 @@
 import fc from "fast-check";
 import { persistReviewTransition, DEFAULT_REVIEW_SAVE_CONTEXT, type ReviewSaveContext } from "@/lib/fsrs/persist-review";
 import { setStudyCardMarked } from "@/lib/fsrs/queries";
+import { subscribeReviewActivity } from "@/lib/fsrs/review-events";
 import { calculateReviewTransition } from "@/lib/fsrs/review-transition";
 import { endReviewSession, readReviewSession, startReviewSession } from "@/lib/fsrs/review-sessions";
 import { Rating, type Grade } from "@/lib/fsrs/scheduler";
 import { addDays, atLocalTime, localDateOf } from "@/lib/habit/dates";
 import {
   clearExcusedDay,
+  endHabitPause,
   loadHabitOverview,
+  setHabitPause,
   markExcusedDays,
   markFullWirdIfComplete,
   applyRemoteHabitDay,
@@ -17,7 +20,9 @@ import {
 } from "@/lib/habit/queries";
 import { reconcileHabitDaysFromLogs } from "@/lib/habit/reconcile";
 import type { HabitDayRow } from "@/lib/habit/types";
-import { DAY_TALLY_SQL, tallyReviews } from "@/lib/habit/minimum";
+import { dayTallySql, STUDY_RULES_FROM, tallyReviews } from "@/lib/habit/minimum";
+
+const PAGE_PLAN = { studyCounts: false, retentionCounts: false };
 import { countMistakeInbox, readMistakeInbox } from "@/lib/hifz/errors";
 import { openOutboxDatabase, type OutboxDatabase } from "@/tests/jest/outbox-sqlite";
 
@@ -98,6 +103,20 @@ describe("wird progress on grade (STR-01, DB-01)", () => {
     event = await grade("2:11", atLocalTime(TODAY, 611));
     expect(event.wird).toEqual({ kind: "none" });
     expect(count("sync_queue", "table_name = 'habit_days'")).toBe(1);
+  });
+
+  it("publishes the earned streak milestone once after real grades commit", async () => {
+    await seedDone([addDays(TODAY, -2), addDays(TODAY, -1)]);
+    const heard = jest.fn();
+    const unsubscribe = subscribeReviewActivity(heard);
+    try {
+      await reciteMinimum(TODAY, 600);
+      await grade("2:11", atLocalTime(TODAY, 611));
+      const events = heard.mock.calls.map(([event]) => event).filter((event) => event.kind !== "none");
+      expect(events).toEqual([{ kind: "minimum_met", length: 3 }]);
+    } finally {
+      unsubscribe();
+    }
   });
 
   it("stores each review's local date, zone and detail", async () => {
@@ -250,6 +269,24 @@ describe("settle pass, excuses and pause", () => {
     expect(await readHabitDayRow(store.db, addDays(TODAY, 1))).toMatchObject({ status: null, reason: null });
   });
 
+  it("ends the active pause and keeps days already paused when Home reopens", async () => {
+    const yesterday = addDays(TODAY, -1);
+    const end = addDays(TODAY, 5);
+    const now = atLocalTime(TODAY, 15 * 60);
+    await setHabitPause(store.db, { start: yesterday, end, now: atLocalTime(yesterday, 15 * 60) });
+    await settleHabitDays(store.db, { now });
+    expect((await loadHabitOverview(store.db, { now })).headline).toMatchObject({ kind: "paused", until: end });
+
+    await endHabitPause(store.db);
+    const overview = await loadHabitOverview(store.db, { now });
+    expect(overview.settings.pause).toBeNull();
+    expect(overview.headline).toEqual({ kind: "kept_today", length: 0 });
+    expect(await readHabitDayRow(store.db, yesterday)).toMatchObject({ status: "paused" });
+    expect(await readHabitDayRow(store.db, TODAY)).toMatchObject({ status: "paused" });
+    await reciteMinimum(TODAY, 16 * 60);
+    expect((await loadHabitOverview(store.db, { now: atLocalTime(TODAY, 17 * 60) })).headline.kind).toBe("done_today");
+  });
+
   it("marks the full wird only after the minimum and when nothing is left", async () => {
     const now = atLocalTime(TODAY, 900);
     expect(await markFullWirdIfComplete(store.db, { now, remaining: 0 })).toBe(false);
@@ -381,10 +418,25 @@ describe("reconciling wird days from the review log", () => {
   });
 });
 
-describe("SQL day tally (DAY_TALLY_SQL)", () => {
-  const prefixes = ["page:madani15:", "chunk:", "half:", "seam:", "word:", "qiraat:", "asbab:", "2:", "similar:"];
+describe("SQL day tally (dayTallySql)", () => {
+  const prefixes = [
+    "page:madani15:",
+    "chunk:",
+    "half:",
+    "seam:",
+    "word:",
+    "qiraat:",
+    "asbab:",
+    "2:",
+    "similar:",
+    "mutashabihat:2:",
+    "mutashabihat:nq-sim-8b30dec1a07d6e:",
+    "similar-tail:nq-tail-52e3e141729932:",
+  ];
+  // Either side of the date the daily-study rules start.
+  const days = [addDays(STUDY_RULES_FROM, -1), STUDY_RULES_FROM, addDays(STUDY_RULES_FROM, 3)];
 
-  it("matches tallyReviews for any mix of cards and durations", async () => {
+  it("matches tallyReviews for any mix of cards, durations, flags and dates", async () => {
     await fc.assert(
       fc.asyncProperty(
         fc.array(
@@ -396,21 +448,21 @@ describe("SQL day tally (DAY_TALLY_SQL)", () => {
           { maxLength: 40 },
         ),
         fc.boolean(),
-        async (reviews, studyCounts) => {
+        fc.boolean(),
+        fc.constantFrom(...days),
+        async (reviews, studyCounts, retentionCounts, day) => {
           store.sql.prepare("DELETE FROM study_log").run();
           const insert = store.sql.prepare(
             `INSERT INTO study_log (card_id, rating, state, due, stability, difficulty, elapsed_days, scheduled_days,
               reviewed_at, local_date, duration_ms) VALUES (?, 3, 2, ?, 1, 1, 0, 1, ?, ?, ?)`,
           );
-          const at = atLocalTime(TODAY, 600).toISOString();
-          for (const review of reviews) insert.run(`${review.prefix}${review.n}`, at, at, TODAY, review.duration);
-          const row = await store.db.getFirstAsync<{ page_units: number; counted_ms: number }>(DAY_TALLY_SQL, [
-            studyCounts ? 1 : 0,
-            TODAY,
-          ]);
+          const at = atLocalTime(day, 600).toISOString();
+          for (const review of reviews) insert.run(`${review.prefix}${review.n}`, at, at, day, review.duration);
+          const options = { studyCounts, retentionCounts };
+          const row = await store.db.getFirstAsync<{ page_units: number; counted_ms: number }>(dayTallySql(options), [day]);
           const expected = tallyReviews(
-            reviews.map((review) => ({ cardId: `${review.prefix}${review.n}`, durationMs: review.duration })),
-            { studyCounts },
+            reviews.map((review) => ({ cardId: `${review.prefix}${review.n}`, durationMs: review.duration, localDate: day })),
+            options,
           );
           expect({ pageUnits: Number(row?.page_units), countedMs: Number(row?.counted_ms) }).toEqual({
             pageUnits: expected.pageUnits,
@@ -418,11 +470,11 @@ describe("SQL day tally (DAY_TALLY_SQL)", () => {
           });
         },
       ),
-      { numRuns: 60 },
+      { numRuns: 80 },
     );
   });
 
-  it("weighs sabaq chunks by their lines, the same in SQL as in tallyReviews", async () => {
+  it("weighs chunks by their lines, the same in SQL as in tallyReviews", async () => {
     const chunkId = fc.oneof(
       fc
         .record({ page: fc.integer({ min: 1, max: 604 }), from: fc.integer({ min: 0, max: 20 }), to: fc.integer({ min: 0, max: 20 }) })
@@ -447,10 +499,10 @@ describe("SQL day tally (DAY_TALLY_SQL)", () => {
         );
         const at = atLocalTime(TODAY, 600).toISOString();
         for (const id of ids) insert.run(id, at, at, TODAY);
-        const row = await store.db.getFirstAsync<{ page_units: number }>(DAY_TALLY_SQL, [0, TODAY]);
+        const row = await store.db.getFirstAsync<{ page_units: number }>(dayTallySql(PAGE_PLAN), [TODAY]);
         const expected = tallyReviews(
-          ids.map((cardId) => ({ cardId, durationMs: 0 })),
-          { studyCounts: false },
+          ids.map((cardId) => ({ cardId, durationMs: 0, localDate: TODAY })),
+          PAGE_PLAN,
         );
         expect(Number(row?.page_units)).toBe(expected.pageUnits);
       }),
@@ -459,7 +511,7 @@ describe("SQL day tally (DAY_TALLY_SQL)", () => {
   });
 });
 
-describe("a completed sabaq step 6 (STR-01)", () => {
+describe("a completed new memorization step 6 (STR-01)", () => {
   function insertLog(cardId: string, date: string, rating: number, makeupFor: string | null = null) {
     const at = atLocalTime(date, 9 * 60).toISOString();
     store.sql
@@ -470,8 +522,8 @@ describe("a completed sabaq step 6 (STR-01)", () => {
       .run(cardId, rating, at, at, date, makeupFor);
   }
   const tally = async (day: string) => {
-    const row = await store.db.getFirstAsync<{ sabaq_step: number }>(DAY_TALLY_SQL, [0, day]);
-    return Number(row?.sabaq_step) > 0;
+    const row = await store.db.getFirstAsync<{ memorize_step: number }>(dayTallySql(PAGE_PLAN), [day]);
+    return Number(row?.memorize_step) > 0;
   };
 
   it("counts a short chunk's first pass as a wird day, in SQL and in sync reconciliation", async () => {

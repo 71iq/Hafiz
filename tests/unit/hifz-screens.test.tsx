@@ -1,10 +1,12 @@
 import React from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import { AppState, type AppStateStatus } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import HifzReviewRoute from "@/app/hifz/review";
-import SabaqRoute from "@/app/hifz/sabaq";
+import MemorizeRoute from "@/app/hifz/memorize";
 import type { GradingButtons } from "@/components/flashcards/GradingButtons";
+import { MirroredRow } from "@/components/ui/MirroredRow";
+import { Qcf2AyahText } from "@/components/flashcards/Qcf2AyahText";
 import type { SessionHabitInput } from "@/components/habit/SessionHabitCards";
 import type { RecitationPage as RecitationPageView } from "@/components/hifz/RecitationPage";
 import { endReviewSession, startReviewSession } from "@/lib/fsrs/review-sessions";
@@ -19,7 +21,7 @@ import { loadPageCards, loadTodayWird, readMemorizedPageNumbers, type PageCard }
 import { DEFAULT_HIFZ_PLAN } from "@/lib/hifz/plan";
 import { loadDueRemediation } from "@/lib/hifz/remediation";
 import { recordReviewPace, savePageGrade } from "@/lib/hifz/review";
-import { completeSabaqChunk, nextSabaqTarget, saveSabaqCleanRun, type SabaqTarget } from "@/lib/hifz/sabaq";
+import { completeMemorizeChunk, nextMemorizeTarget, saveMemorizeCleanRun, type MemorizeTarget } from "@/lib/hifz/memorize";
 import { similarGroupsForAyahs, withMemorizedSiblings } from "@/lib/hifz/similar";
 import { refreshWeakSpots } from "@/lib/hifz/use-weak-spots";
 import { strings } from "@/lib/i18n/strings";
@@ -41,7 +43,7 @@ let mockGrading: GradingProps | null = null;
 /** What the review screen last passed to the recitation page. */
 let mockRecitation: RecitationProps | null = null;
 let mockHabitInput: SessionHabitInput | null = null;
-// A stable object: the sabaq screen reloads whenever `stop` changes identity.
+// A stable object: the new memorization screen reloads whenever `stop` changes identity.
 const mockAudio = {
   playRange: jest.fn(async () => undefined),
   rangeState: { active: false, paused: false },
@@ -140,7 +142,7 @@ jest.mock("@/components/flashcards/GradingButtons", () => ({
   },
   getGradeSchedulePreviews: () => ({}),
 }));
-jest.mock("@/components/flashcards/Qcf2AyahText", () => ({ Qcf2AyahText: () => null }));
+jest.mock("@/components/flashcards/Qcf2AyahText", () => ({ Qcf2AyahText: jest.fn(() => null) }));
 jest.mock("@/components/hifz/MistakeTypeSheet", () => ({ MistakeTypeSheet: () => null, errorTypeLabel: () => "Wrong word" }));
 jest.mock("@/components/habit/SessionHabitCards", () => ({
   SessionHabitCards: ({ input }: { input: SessionHabitInput }) => {
@@ -151,7 +153,7 @@ jest.mock("@/components/habit/SessionHabitCards", () => ({
   useCommitmentLabel: (_db: unknown, strings: { habitCommitTomorrow: string }) => strings.habitCommitTomorrow,
   strongerWirdEvent: (current: unknown, next: { kind: string }) => (next.kind === "none" ? current : next),
 }));
-jest.mock("@/components/habit/ZaytMood", () => ({ ZaytMood: () => null }));
+jest.mock("@/components/habit/ZaytAnimation", () => ({ ZaytAnimation: () => null, ZaytStill: () => null }));
 jest.mock("@/components/ui/Toast", () => {
   const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
   return { Toast: ({ message }: { message: string }) => <Text>{message}</Text> };
@@ -194,11 +196,11 @@ jest.mock("@/lib/hifz/review", () => ({
   saveRemediationGrade: jest.fn(),
   recordReviewPace: jest.fn(),
 }));
-jest.mock("@/lib/hifz/sabaq", () => ({
-  addCoveredSabaqPages: async () => 0,
-  completeSabaqChunk: jest.fn(),
-  nextSabaqTarget: jest.fn(),
-  saveSabaqCleanRun: jest.fn(),
+jest.mock("@/lib/hifz/memorize", () => ({
+  addCoveredMemorizedPages: async () => 0,
+  completeMemorizeChunk: jest.fn(),
+  nextMemorizeTarget: jest.fn(),
+  saveMemorizeCleanRun: jest.fn(),
   // No second look is due in these lessons; tests/unit/hifz-second-look-screen.test.tsx covers them.
   loadSecondLooks: jest.fn(async () => ({ due: [], nextAt: null })),
   saveSecondLook: jest.fn(),
@@ -232,10 +234,10 @@ const pageData: RecitationPage = {
   ayahs: [{ surah: 2, ayah: 1 }],
 };
 const row = { id: "page:madani15:5", deck_id: "hifz-pages", tier: "manzil" } as StudyCardRow;
-const pageCard: PageCard = { row, page: 5, tier: "manzil", history: { declared: true, firstFluentDate: null, grades: [] } };
+const pageCard: PageCard = { row, page: 5, tier: "long_term", history: { declared: true, firstFluentDate: null, grades: [] } };
 const saved = {
   wird: { kind: "none" },
-  tier: "manzil",
+  tier: "long_term",
   remediation: { half: null, seam: null },
   transition: { updatedCard: row, shouldRequeueInSession: false, reviewRecord: { rating: 3 } },
 } as unknown as Awaited<ReturnType<typeof savePageGrade>>;
@@ -358,7 +360,7 @@ describe("hifz review screen", () => {
       plan: DEFAULT_HIFZ_PLAN,
       minutesPerReviewPage: 3,
       done: [],
-      todo: [{ cardId: row.id, page: 5, tier: "manzil", lastReviewDate: null, reviewedToday: false, dueDate: "2026-11-13", retrievability: 0.95 }],
+      todo: [{ cardId: row.id, page: 5, tier: "long_term", lastReviewDate: null, reviewedToday: false, dueDate: "2026-11-13", retrievability: 0.95 }],
       total: 1,
     } as never);
     jest.mocked(loadPageCards).mockResolvedValue([pageCard]);
@@ -373,7 +375,7 @@ describe("hifz review screen", () => {
       .mocked(savePageGrade)
       .mockResolvedValueOnce({
         ...saved,
-        tier: "manzil.needs_work",
+        tier: "long_term.needs_work",
         transition: { updatedCard: relearning, shouldRequeueInSession: true, reviewRecord: { rating: 1 } },
       } as never)
       .mockResolvedValueOnce(saved);
@@ -427,7 +429,7 @@ describe("hifz review screen", () => {
       plan: { ...DEFAULT_HIFZ_PLAN, unit: "half" },
       minutesPerReviewPage: 3,
       done: [],
-      todo: [{ cardId: row.id, page: 5, tier: "manzil", lastReviewDate: null, reviewedToday: false, dueDate: "2026-11-13", retrievability: 0.95 }],
+      todo: [{ cardId: row.id, page: 5, tier: "long_term", lastReviewDate: null, reviewedToday: false, dueDate: "2026-11-13", retrievability: 0.95 }],
       total: 1,
     } as never);
     const fourLines: RecitationPage = {
@@ -601,30 +603,72 @@ describe("hifz review screen", () => {
     expect(endReviewSession).toHaveBeenCalled();
   });
 
-  it("asks before a back press leaves graded pages, and goes back once confirmed", async () => {
-    // Two pages, so grading the first leaves the session open with graded work in it.
-    const row6 = { ...row, id: "page:madani15:6" } as StudyCardRow;
+  async function gradeFirstPage(pages = [5, 6]) {
     jest.mocked(loadTodayWird).mockResolvedValue({
       plan: DEFAULT_HIFZ_PLAN,
       minutesPerReviewPage: 3,
       done: [],
-      todo: [5, 6].map((page) => ({
+      total: pages.length,
+      todo: pages.map((page) => ({
         cardId: `page:madani15:${page}`,
         page,
-        tier: "manzil",
+        tier: "long_term",
         lastReviewDate: null,
         reviewedToday: false,
         dueDate: "2026-11-13",
         retrievability: 0.95,
       })),
     } as never);
-    jest.mocked(loadPageCards).mockResolvedValue([pageCard, { ...pageCard, row: row6, page: 6 }]);
+    jest.mocked(loadPageCards).mockResolvedValue(pages.map((page) => ({ ...pageCard, page, row: { ...row, id: `page:madani15:${page}` } })));
     jest.mocked(savePageGrade).mockResolvedValue(saved);
     const buttons = await openCheck();
     await act(async () => {
       await buttons.onGrade(3);
     });
     await flush();
+  }
+
+  it("keeps reviewing on cancel and shows the saved partial review before Done leaves (PLAN-12)", async () => {
+    await gradeFirstPage();
+    const close = () => fireEvent.press(screen.getByRole("button", { name: s.genericClose }));
+    close();
+    fireEvent.press(screen.getByText(s.habitExitStay));
+    expect(screen.queryByText(s.hifzSummaryTitle)).toBeNull();
+    expect(endReviewSession).not.toHaveBeenCalled();
+    close();
+    fireEvent.press(screen.getByText(s.habitExitLeave));
+    await flush();
+    expect(screen.getByText(s.hifzSummaryTitle)).toBeTruthy();
+    expect(screen.getByText("Wird 1 of 2 pages")).toBeTruthy();
+    expect(mockHabitInput).toMatchObject({ total: 1 });
+    expect(savePageGrade).toHaveBeenCalledTimes(1);
+    expect(recordReviewPace).toHaveBeenCalledTimes(1);
+    expect(endReviewSession).toHaveBeenCalledTimes(1);
+    expect(returnToTabs).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByRole("button", { name: s.flashcardsSummaryDone }));
+    expect(returnToTabs).toHaveBeenCalledTimes(1);
+  });
+
+  it("includes the grade still saving when a partial review is confirmed", async () => {
+    await gradeFirstPage([5, 6, 7]);
+    const save = deferred<typeof saved>();
+    jest.mocked(savePageGrade).mockReturnValueOnce(save.promise);
+    fireEvent.press(screen.getByRole("button", { name: s.hifzDone }));
+    await act(async () => { void grading().onGrade(3); });
+    fireEvent.press(screen.getByRole("button", { name: s.genericClose }));
+    fireEvent.press(screen.getByText(s.habitExitLeave));
+    expect(endReviewSession).not.toHaveBeenCalled();
+    await act(async () => save.resolve(saved));
+    await flush();
+    expect(screen.getByText("Wird 2 of 3 pages")).toBeTruthy();
+    expect(mockHabitInput).toMatchObject({ total: 2 });
+    expect(savePageGrade).toHaveBeenCalledTimes(2);
+    expect(recordReviewPace).toHaveBeenCalledTimes(1);
+    expect(returnToTabs).not.toHaveBeenCalled();
+  });
+
+  it("asks before a back press leaves graded pages, and goes back once confirmed", async () => {
+    await gradeFirstPage();
     // The page is saved, so leaving now would leave graded work: the screen holds the press and asks.
     let held = false;
     act(() => {
@@ -685,15 +729,18 @@ describe("hifz review screen", () => {
     expect(returnToTabs).not.toHaveBeenCalled();
   });
 
-  it("dismisses a drill once and refreshes the reader's weak-spot markers (ERR-06)", async () => {
+  it("summarizes each saved drill outcome once, including a dismissed weak spot (PLAN-07)", async () => {
     mockParams = { mode: "mistakes" };
-    jest.mocked(readMistakeInbox).mockResolvedValue([inboxItem]);
-    mockDatabase.getFirstAsync.mockResolvedValue({ text_qcf2: "a b", v2_page: 5 });
+    jest.mocked(readMistakeInbox).mockResolvedValue([inboxItem, { ...inboxItem, id: "second" }, { ...inboxItem, id: "third" }]);
+    const verse = "عَمَّ يَتَسَآءَلُونَ";
+    mockDatabase.getFirstAsync.mockResolvedValue({ text_qcf2: "a b e", text_uthmani: verse, v2_page: 5 });
     const dismissal = deferred<void>();
     jest.mocked(dismissInboxItem).mockReturnValue(dismissal.promise);
     render(<HifzReviewRoute />, { wrapper: Wrapper });
     await flush();
+    expect(Qcf2AyahText).not.toHaveBeenCalled();
     fireEvent.press(screen.getByRole("button", { name: s.hifzDrillShow }));
+    expect(jest.mocked(Qcf2AyahText).mock.lastCall?.[0]).toMatchObject({ textUthmani: verse, textQcf2: "a b e" });
     const dismiss = screen.getByRole("button", { name: s.hifzDrillDismiss });
     await act(async () => {
       fireEvent.press(dismiss);
@@ -705,6 +752,17 @@ describe("hifz review screen", () => {
     await flush();
     expect(refreshWeakSpots).toHaveBeenCalledWith(mockDatabase);
     expect(dismissInboxItem).toHaveBeenCalledTimes(1);
+    for (const action of [s.hifzDrillClean, s.hifzDrillAgain]) {
+      fireEvent.press(screen.getByRole("button", { name: s.hifzDrillShow }));
+      await act(async () => fireEvent.press(screen.getByRole("button", { name: action })));
+    }
+    expect(screen.getByText(s.hifzDrillSummaryTitle)).toBeTruthy();
+    for (const label of [s.hifzDrillClean, s.hifzDrillAgain, s.hifzSummaryDismissed]) {
+      const row = screen.UNSAFE_getAllByType(MirroredRow).find((item) => within(item).queryByText(label));
+      expect(within(row!).getByText("1")).toBeTruthy();
+    }
+    expect(screen.queryByText(s.hifzSummaryPages)).toBeNull();
+    expect(screen.queryByText(s.hifzSummaryMarked)).toBeNull();
     mockDatabase.getFirstAsync.mockResolvedValue(null);
   });
 
@@ -737,7 +795,7 @@ describe("hifz review screen", () => {
         todo: [5, 6].map((page) => ({
           cardId: `page:madani15:${page}`,
           page,
-          tier: "manzil",
+          tier: "long_term",
           lastReviewDate: null,
           reviewedToday: false,
           dueDate: "2026-11-13",
@@ -769,7 +827,7 @@ describe("hifz review screen", () => {
   });
 });
 
-describe("sabaq screen", () => {
+describe("new memorization screen", () => {
   const target = {
     page: 5,
     pageData,
@@ -777,14 +835,13 @@ describe("sabaq screen", () => {
     toLine: 1,
     lineNumbers: new Set([1]),
     ayahs: [{ surah: 2, ayah: 1 }],
-    linkAyahs: [],
+    linkPages: [],
     completesPage: false,
-    assigned: false,
-  } satisfies SabaqTarget;
+  } satisfies MemorizeTarget;
 
   const press = (name: string) => fireEvent.press(screen.getByRole("button", { name }));
-  type ChunkSave = Awaited<ReturnType<typeof completeSabaqChunk>>;
-  type CleanRunSave = Awaited<ReturnType<typeof saveSabaqCleanRun>>;
+  type ChunkSave = Awaited<ReturnType<typeof completeMemorizeChunk>>;
+  type CleanRunSave = Awaited<ReturnType<typeof saveMemorizeCleanRun>>;
   const chunkSaved = { wird: { kind: "none" }, pageAdded: false } as unknown as ChunkSave;
   const cleanRunSaved = { wird: { kind: "none" }, pageAdded: false } as unknown as CleanRunSave;
 
@@ -792,40 +849,40 @@ describe("sabaq screen", () => {
     jest.mocked(loadTodayWird).mockResolvedValue({
       plan: DEFAULT_HIFZ_PLAN,
       newLines: 3,
-      sabaqLinesToday: 0,
+      memorizeLinesToday: 0,
       daily: { backlog: false },
     } as never);
-    jest.mocked(nextSabaqTarget).mockResolvedValue(target);
-    jest.mocked(saveSabaqCleanRun).mockResolvedValue(cleanRunSaved);
+    jest.mocked(nextMemorizeTarget).mockResolvedValue(target);
+    jest.mocked(saveMemorizeCleanRun).mockResolvedValue(cleanRunSaved);
     jest.mocked(similarGroupsForAyahs).mockResolvedValue([]);
     jest.mocked(withMemorizedSiblings).mockReturnValue([]);
     jest.mocked(readMemorizedPageNumbers).mockResolvedValue(new Set());
   });
 
   /** Walk the lesson to step 6 with its last clean recitation to go and the lines shown. */
-  async function openSabaqCleanRun() {
-    render(<SabaqRoute />, { wrapper: Wrapper });
+  async function openMemorizeCleanRun() {
+    render(<MemorizeRoute />, { wrapper: Wrapper });
     await flush();
     // Intention, listening and meaning, then ten readings while looking.
-    for (let step = 0; step < 3; step += 1) press(s.hifzSabaqNext);
-    for (let reading = 0; reading < 10; reading += 1) press(s.hifzSabaqReadOnce);
-    press(s.hifzSabaqNext);
+    for (let step = 0; step < 3; step += 1) press(s.hifzMemorizeNext);
+    for (let reading = 0; reading < 10; reading += 1) press(s.hifzMemorizeReadOnce);
+    press(s.hifzMemorizeNext);
     // One ayah, then the whole chunk twice, each from memory.
     for (let clean = 0; clean < 3; clean += 1) {
       press(s.hifzDrillShow);
-      press(s.hifzSabaqClean);
+      press(s.hifzMemorizeClean);
     }
     press(s.hifzDrillShow);
     expect(screen.getByText("Clean in a row: 2 of 3")).toBeTruthy();
   }
 
   /** Walk the session through step 6's save and the link to its graded fluent check, and return its grade buttons. */
-  async function openSabaqCheck() {
-    await openSabaqCleanRun();
-    press(s.hifzSabaqClean);
+  async function openMemorizeCheck() {
+    await openMemorizeCleanRun();
+    press(s.hifzMemorizeClean);
     await flush();
     press(s.hifzDrillShow);
-    press(s.hifzSabaqClean);
+    press(s.hifzMemorizeClean);
     press(s.hifzDrillShow);
     return grading();
   }
@@ -868,10 +925,10 @@ describe("sabaq screen", () => {
           : [],
       );
       try {
-        render(<SabaqRoute />, { wrapper: Wrapper });
+        render(<MemorizeRoute />, { wrapper: Wrapper });
         await flush();
         // Intention, listening and the chunk's meaning come first.
-        for (let step = 0; step < 3; step += 1) press(t.hifzSabaqNext);
+        for (let step = 0; step < 3; step += 1) press(t.hifzMemorizeNext);
         expect(screen.getByText(t.hifzSimilarTitle)).toBeTruthy();
         // The chunk's verse shows its meaning; the memorized sibling's waits behind its button.
         expect(await screen.findByText(meanings[0])).toBeTruthy();
@@ -887,81 +944,81 @@ describe("sabaq screen", () => {
   );
 
   it("does not show the page and lines again under the intention heading", async () => {
-    render(<SabaqRoute />, { wrapper: Wrapper });
+    render(<MemorizeRoute />, { wrapper: Wrapper });
     await flush();
-    expect(screen.getByText(s.hifzSabaqIntention)).toBeTruthy();
+    expect(screen.getByText(s.hifzMemorizeIntention)).toBeTruthy();
     expect(screen.getAllByText(`Page 5 · Lines 1 to 1`)).toHaveLength(1);
   });
 
   it("saves the chunk once step 6's clean run is met, then moves on to the link (SBQ-02)", async () => {
-    await openSabaqCleanRun();
-    expect(saveSabaqCleanRun).not.toHaveBeenCalled();
-    press(s.hifzSabaqClean);
+    await openMemorizeCleanRun();
+    expect(saveMemorizeCleanRun).not.toHaveBeenCalled();
+    press(s.hifzMemorizeClean);
     await flush();
-    expect(saveSabaqCleanRun).toHaveBeenCalledTimes(1);
-    expect(jest.mocked(saveSabaqCleanRun).mock.calls[0][1]).toEqual({
+    expect(saveMemorizeCleanRun).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(saveMemorizeCleanRun).mock.calls[0][1]).toEqual({
       target,
       plan: DEFAULT_HIFZ_PLAN,
       session: { id: "session-1" },
       durationMs: expect.any(Number),
     });
     expect(emitHabitChanged).toHaveBeenCalled();
-    expect(screen.getByText(s.hifzSabaqStepLink)).toBeTruthy();
-    expect(completeSabaqChunk).not.toHaveBeenCalled();
+    expect(screen.getByText(s.hifzMemorizeStepLink)).toBeTruthy();
+    expect(completeMemorizeChunk).not.toHaveBeenCalled();
   });
 
   it("keeps the lesson's chunk and session when the language changes after step 6 saved it", async () => {
     // Loading again would choose the next lines, since step 6 memorized these.
-    jest.mocked(nextSabaqTarget).mockResolvedValueOnce(target).mockResolvedValue({ ...target, fromLine: 2, toLine: 2, lineNumbers: new Set([2]) });
-    await openSabaqCleanRun();
-    press(s.hifzSabaqClean);
+    jest.mocked(nextMemorizeTarget).mockResolvedValueOnce(target).mockResolvedValue({ ...target, fromLine: 2, toLine: 2, lineNumbers: new Set([2]) });
+    await openMemorizeCleanRun();
+    press(s.hifzMemorizeClean);
     await flush();
     mockUiLanguage = "ar";
-    screen.rerender(<SabaqRoute />);
+    screen.rerender(<MemorizeRoute />);
     await flush();
     mockUiLanguage = "en";
-    screen.rerender(<SabaqRoute />);
+    screen.rerender(<MemorizeRoute />);
     await flush();
-    expect(nextSabaqTarget).toHaveBeenCalledTimes(1);
+    expect(nextMemorizeTarget).toHaveBeenCalledTimes(1);
     expect(startReviewSession).toHaveBeenCalledTimes(1);
     // Only the meanings followed the language.
     expect(mockDatabase.getFirstAsync).toHaveBeenCalledWith(expect.stringContaining("FROM tafseer"), [2, 1]);
-    expect(screen.getByText(s.hifzSabaqStepLink)).toBeTruthy();
+    expect(screen.getByText(s.hifzMemorizeStepLink)).toBeTruthy();
     press(s.hifzDrillShow);
-    press(s.hifzSabaqClean);
+    press(s.hifzMemorizeClean);
     press(s.hifzDrillShow);
     await act(async () => {
       void grading().onGrade(3);
     });
     await flush();
-    expect(jest.mocked(completeSabaqChunk).mock.calls[0][1]).toMatchObject({ target, session: { id: "session-1" } });
+    expect(jest.mocked(completeMemorizeChunk).mock.calls[0][1]).toMatchObject({ target, session: { id: "session-1" } });
   });
 
   it("holds a back press during step 6's unresolved save, then goes back once it is saved, keeping the chunk", async () => {
     const save = deferred<CleanRunSave>();
-    jest.mocked(saveSabaqCleanRun).mockReturnValue(save.promise);
-    await openSabaqCleanRun();
-    press(s.hifzSabaqClean);
+    jest.mocked(saveMemorizeCleanRun).mockReturnValue(save.promise);
+    await openMemorizeCleanRun();
+    press(s.hifzMemorizeClean);
     let held = false;
     act(() => {
       held = back();
     });
     expect(held).toBe(true);
     // During the save the press waits for it rather than asking.
-    expect(screen.queryByText(s.hifzSabaqExitTitle)).toBeNull();
+    expect(screen.queryByText(s.hifzMemorizeExitTitle)).toBeNull();
     await act(async () => save.resolve(cleanRunSaved));
     await flush();
     expect(mockNavigation.dispatch).toHaveBeenCalledWith(BACK);
     expect(endReviewSession).toHaveBeenCalled();
     expect(emitHabitChanged).toHaveBeenCalled();
-    expect(completeSabaqChunk).not.toHaveBeenCalled();
+    expect(completeMemorizeChunk).not.toHaveBeenCalled();
   });
 
   it("holds a back press during step 6's unresolved save, and stays on step 6 to show a failure and save again", async () => {
     const save = deferred<CleanRunSave>();
-    jest.mocked(saveSabaqCleanRun).mockReturnValueOnce(save.promise).mockResolvedValueOnce(cleanRunSaved);
-    await openSabaqCleanRun();
-    press(s.hifzSabaqClean);
+    jest.mocked(saveMemorizeCleanRun).mockReturnValueOnce(save.promise).mockResolvedValueOnce(cleanRunSaved);
+    await openMemorizeCleanRun();
+    press(s.hifzMemorizeClean);
     let held = false;
     act(() => {
       held = back();
@@ -972,42 +1029,42 @@ describe("sabaq screen", () => {
     expect(mockNavigation.dispatch).not.toHaveBeenCalledWith(BACK);
     expect(returnToTabs).not.toHaveBeenCalled();
     // No grade was given at step 6, so the error names the lines and the button that saves them.
-    expect(screen.getByText(s.hifzSabaqCleanRunSaveFailed)).toBeTruthy();
-    expect(screen.getByText(s.hifzSabaqStepChunk)).toBeTruthy();
+    expect(screen.getByText(s.hifzMemorizeCleanRunSaveFailed)).toBeTruthy();
+    expect(screen.getByText(s.hifzMemorizeStepChunk)).toBeTruthy();
     // The met clean run is saved again, not started over.
-    expect(screen.getByRole("button", { name: s.hifzSabaqNotYet })).toBeDisabled();
+    expect(screen.getByRole("button", { name: s.hifzMemorizeNotYet })).toBeDisabled();
     // Nothing of the lesson is saved, so leaving asks again.
     expect(preventing()).toBe(true);
     // The same button saves again, and the cancelled back press does not carry over.
-    press(s.hifzSabaqClean);
+    press(s.hifzMemorizeClean);
     await flush();
-    expect(saveSabaqCleanRun).toHaveBeenCalledTimes(2);
-    expect(screen.getByText(s.hifzSabaqStepLink)).toBeTruthy();
-    expect(screen.queryByText(s.hifzSabaqCleanRunSaveFailed)).toBeNull();
+    expect(saveMemorizeCleanRun).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(s.hifzMemorizeStepLink)).toBeTruthy();
+    expect(screen.queryByText(s.hifzMemorizeCleanRunSaveFailed)).toBeNull();
     // The link step's own "Not yet" is open again.
     press(s.hifzDrillShow);
-    expect(screen.getByRole("button", { name: s.hifzSabaqNotYet })).toBeEnabled();
+    expect(screen.getByRole("button", { name: s.hifzMemorizeNotYet })).toBeEnabled();
     expect(mockNavigation.dispatch).not.toHaveBeenCalledWith(BACK);
   });
 
   it("leaves the link without asking once step 6 saved the chunk", async () => {
-    await openSabaqCleanRun();
-    press(s.hifzSabaqClean);
+    await openMemorizeCleanRun();
+    press(s.hifzMemorizeClean);
     await flush();
-    expect(screen.getByText(s.hifzSabaqStepLink)).toBeTruthy();
+    expect(screen.getByText(s.hifzMemorizeStepLink)).toBeTruthy();
     expect(preventing()).toBe(false);
     press(s.genericClose);
     await flush();
-    expect(screen.queryByText(s.hifzSabaqExitTitle)).toBeNull();
+    expect(screen.queryByText(s.hifzMemorizeExitTitle)).toBeNull();
     expect(exits).toEqual(["left"]);
     expect(endReviewSession).toHaveBeenCalled();
-    expect(completeSabaqChunk).not.toHaveBeenCalled();
+    expect(completeMemorizeChunk).not.toHaveBeenCalled();
   });
 
   it("waits for the check's unresolved grade before leaving on Close, then leaves once it is saved", async () => {
     const save = deferred<ChunkSave>();
-    jest.mocked(completeSabaqChunk).mockReturnValue(save.promise);
-    const buttons = await openSabaqCheck();
+    jest.mocked(completeMemorizeChunk).mockReturnValue(save.promise);
+    const buttons = await openMemorizeCheck();
     await act(async () => {
       void buttons.onGrade(3);
     });
@@ -1021,11 +1078,11 @@ describe("sabaq screen", () => {
   });
 
   it("asks before Close or a back press leaves an unsaved lesson, and goes once confirmed", async () => {
-    await openSabaqCleanRun();
+    await openMemorizeCleanRun();
     // Close asks, and staying keeps the lesson.
     press(s.genericClose);
-    expect(screen.getByText(s.hifzSabaqExitTitle)).toBeTruthy();
-    press(s.hifzSabaqExitStay);
+    expect(screen.getByText(s.hifzMemorizeExitTitle)).toBeTruthy();
+    press(s.hifzMemorizeExitStay);
     await flush();
     expect(returnToTabs).not.toHaveBeenCalled();
     // A back press asks the same, and leaving carries it out.
@@ -1034,19 +1091,19 @@ describe("sabaq screen", () => {
       held = back();
     });
     expect(held).toBe(true);
-    press(s.hifzSabaqExitLeave);
+    press(s.hifzMemorizeExitLeave);
     await flush();
     expect(mockNavigation.dispatch).toHaveBeenCalledWith(BACK);
     expect(endReviewSession).toHaveBeenCalled();
-    expect(saveSabaqCleanRun).not.toHaveBeenCalled();
+    expect(saveMemorizeCleanRun).not.toHaveBeenCalled();
   });
 
   it("prevents removal, the native swipe included, through the unsaved lesson and step 6's save, and not once the chunk is saved", async () => {
     const save = deferred<CleanRunSave>();
-    jest.mocked(saveSabaqCleanRun).mockReturnValue(save.promise);
-    await openSabaqCleanRun();
+    jest.mocked(saveMemorizeCleanRun).mockReturnValue(save.promise);
+    await openMemorizeCleanRun();
     expect(preventing()).toBe(true);
-    press(s.hifzSabaqClean);
+    press(s.hifzMemorizeClean);
     expect(preventing()).toBe(true);
     await act(async () => save.resolve(cleanRunSaved));
     await flush();
@@ -1056,10 +1113,10 @@ describe("sabaq screen", () => {
 
   it("prevents removal during the check's save, and not once it is saved while the summary loads", async () => {
     const save = deferred<ChunkSave>();
-    jest.mocked(completeSabaqChunk).mockReturnValue(save.promise);
+    jest.mocked(completeMemorizeChunk).mockReturnValue(save.promise);
     const overview = deferred<null>();
     jest.mocked(loadHabitOverview).mockReturnValue(overview.promise as never);
-    const buttons = await openSabaqCheck();
+    const buttons = await openMemorizeCheck();
     expect(preventing()).toBe(false);
     await act(async () => {
       void buttons.onGrade(3);
@@ -1077,8 +1134,8 @@ describe("sabaq screen", () => {
 
   it("holds a back press during the check's unresolved grade, and stays to show a failure without carrying the leave over", async () => {
     const save = deferred<ChunkSave>();
-    jest.mocked(completeSabaqChunk).mockReturnValueOnce(save.promise).mockResolvedValueOnce(chunkSaved);
-    const buttons = await openSabaqCheck();
+    jest.mocked(completeMemorizeChunk).mockReturnValueOnce(save.promise).mockResolvedValueOnce(chunkSaved);
+    const buttons = await openMemorizeCheck();
     await act(async () => {
       void buttons.onGrade(3);
     });
@@ -1088,7 +1145,7 @@ describe("sabaq screen", () => {
     });
     expect(held).toBe(true);
     // During the save the press waits for it rather than asking.
-    expect(screen.queryByText(s.hifzSabaqExitTitle)).toBeNull();
+    expect(screen.queryByText(s.hifzMemorizeExitTitle)).toBeNull();
     await act(async () => save.reject(new Error("disk full")));
     await flush();
     expect(returnToTabs).not.toHaveBeenCalled();
@@ -1098,14 +1155,14 @@ describe("sabaq screen", () => {
       void grading().onGrade(3);
     });
     await flush();
-    expect(screen.getByText(s.hifzSabaqDoneTitle)).toBeTruthy();
+    expect(screen.getByText(s.hifzMemorizeDoneTitle)).toBeTruthy();
     expect(returnToTabs).not.toHaveBeenCalled();
   });
 
   it("stays on the check to show a failed grade when Close was pressed while it was unresolved", async () => {
     const save = deferred<ChunkSave>();
-    jest.mocked(completeSabaqChunk).mockReturnValueOnce(save.promise).mockResolvedValueOnce(chunkSaved);
-    const buttons = await openSabaqCheck();
+    jest.mocked(completeMemorizeChunk).mockReturnValueOnce(save.promise).mockResolvedValueOnce(chunkSaved);
+    const buttons = await openMemorizeCheck();
     await act(async () => {
       void buttons.onGrade(3);
     });
@@ -1119,52 +1176,52 @@ describe("sabaq screen", () => {
       void grading().onGrade(3);
     });
     await flush();
-    expect(completeSabaqChunk).toHaveBeenCalledTimes(2);
-    expect(screen.getByText(s.hifzSabaqDoneTitle)).toBeTruthy();
+    expect(completeMemorizeChunk).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(s.hifzMemorizeDoneTitle)).toBeTruthy();
     expect(returnToTabs).not.toHaveBeenCalled();
   });
 
   it("does not call the lines memorized after a failed fluent check (SBQ-02)", async () => {
-    jest.mocked(completeSabaqChunk).mockResolvedValueOnce(chunkSaved);
-    const buttons = await openSabaqCheck();
+    jest.mocked(completeMemorizeChunk).mockResolvedValueOnce(chunkSaved);
+    const buttons = await openMemorizeCheck();
     await act(async () => {
       void buttons.onGrade(1);
     });
     await flush();
-    expect(screen.getByText(s.hifzSabaqNotFluentTitle)).toBeTruthy();
-    expect(screen.getByText(s.hifzSabaqNotFluent)).toBeTruthy();
-    expect(screen.queryByText(s.hifzSabaqDoneTitle)).toBeNull();
-    expect(screen.queryByText(s.hifzSabaqDone)).toBeNull();
-    expect(saveSabaqCleanRun).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(s.hifzMemorizeNotFluentTitle)).toBeTruthy();
+    expect(screen.getByText(s.hifzMemorizeNotFluent)).toBeTruthy();
+    expect(screen.queryByText(s.hifzMemorizeDoneTitle)).toBeNull();
+    expect(screen.queryByText(s.hifzMemorizeDone)).toBeNull();
+    expect(saveMemorizeCleanRun).toHaveBeenCalledTimes(1);
   });
 
   it("says the second look is ready now after a check graded Again, instead of waiting for new lines (SBQ-03)", async () => {
-    jest.mocked(completeSabaqChunk).mockResolvedValueOnce({ ...chunkSaved, secondLookAt: null, secondLookNow: true });
-    const buttons = await openSabaqCheck();
+    jest.mocked(completeMemorizeChunk).mockResolvedValueOnce({ ...chunkSaved, secondLookAt: null, secondLookNow: true });
+    const buttons = await openMemorizeCheck();
     await act(async () => {
       void buttons.onGrade(1);
     });
     await flush();
-    expect(screen.getByText(s.hifzSabaqNotFluentTitle)).toBeTruthy();
-    expect(screen.getByText(s.hifzSabaqSecondLookNow)).toBeTruthy();
-    expect(screen.queryByText(s.hifzSabaqNotFluent)).toBeNull();
+    expect(screen.getByText(s.hifzMemorizeNotFluentTitle)).toBeTruthy();
+    expect(screen.getByText(s.hifzMemorizeSecondLookNow)).toBeTruthy();
+    expect(screen.queryByText(s.hifzMemorizeNotFluent)).toBeNull();
   });
 
   it("saves the chunk once when the fluent check is graded twice, and not again after it is saved", async () => {
     const save = deferred<ChunkSave>();
-    jest.mocked(completeSabaqChunk).mockReturnValue(save.promise);
-    const buttons = await openSabaqCheck();
+    jest.mocked(completeMemorizeChunk).mockReturnValue(save.promise);
+    const buttons = await openMemorizeCheck();
     await act(async () => {
       void buttons.onGrade(3);
       void buttons.onGrade(3);
     });
-    expect(completeSabaqChunk).toHaveBeenCalledTimes(1);
+    expect(completeMemorizeChunk).toHaveBeenCalledTimes(1);
     await act(async () => save.resolve(chunkSaved));
     await flush();
     await act(async () => {
       void buttons.onGrade(3);
     });
-    expect(completeSabaqChunk).toHaveBeenCalledTimes(1);
+    expect(completeMemorizeChunk).toHaveBeenCalledTimes(1);
   });
 
   // The lesson's time counts toward the daily minimum, so time away from the screen must not.
@@ -1172,18 +1229,18 @@ describe("sabaq screen", () => {
     controlDeviceLifecycle();
 
     it.each(AWAY_CASES)("counts only time on screen toward step 6, the check and the summary when %s", async (_label, how) => {
-      jest.mocked(saveSabaqCleanRun).mockResolvedValue({ wird: { kind: "minimum_met" }, pageAdded: false } as unknown as CleanRunSave);
-      jest.mocked(completeSabaqChunk).mockResolvedValue(chunkSaved);
-      await openSabaqCleanRun();
+      jest.mocked(saveMemorizeCleanRun).mockResolvedValue({ wird: { kind: "minimum_met" }, pageAdded: false } as unknown as CleanRunSave);
+      jest.mocked(completeMemorizeChunk).mockResolvedValue(chunkSaved);
+      await openMemorizeCleanRun();
       deviceTime += 2 * MINUTE;
       stayAway(how, 5 * MINUTE);
       deviceTime += 2 * MINUTE;
-      press(s.hifzSabaqClean);
+      press(s.hifzMemorizeClean);
       await flush();
       // Step 6 saves the lesson's four minutes on screen so far; the check's time starts after it.
-      expect(jest.mocked(saveSabaqCleanRun).mock.calls[0][1].durationMs).toBe(4 * MINUTE);
+      expect(jest.mocked(saveMemorizeCleanRun).mock.calls[0][1].durationMs).toBe(4 * MINUTE);
       press(s.hifzDrillShow);
-      press(s.hifzSabaqClean);
+      press(s.hifzMemorizeClean);
       press(s.hifzDrillShow);
       deviceTime += MINUTE;
       stayAway(how, 6 * MINUTE);
@@ -1192,7 +1249,7 @@ describe("sabaq screen", () => {
         void grading().onGrade(3);
       });
       await flush();
-      expect(jest.mocked(completeSabaqChunk).mock.calls[0][1].durationMs).toBe(3 * MINUTE);
+      expect(jest.mocked(completeMemorizeChunk).mock.calls[0][1].durationMs).toBe(3 * MINUTE);
       // The summary covers the whole lesson and keeps the minimum step 6 met, though the check met nothing new.
       expect(mockHabitInput?.durationMs).toBe(7 * MINUTE);
       expect(mockHabitInput?.event).toEqual({ kind: "minimum_met" });

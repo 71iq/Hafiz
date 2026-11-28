@@ -1,11 +1,12 @@
 import React from "react";
-import { Platform, StyleSheet, type StyleProp, type TextStyle } from "react-native";
-import { render } from "@testing-library/react-native";
+import { Platform, View, StyleSheet, type StyleProp, type TextStyle } from "react-native";
+import { fireEvent, render } from "@testing-library/react-native";
 import { WordToken } from "@/components/mushaf/WordToken";
 
 jest.mock("@/lib/settings/context", () => ({
   useSettings: () => ({ isDark: false, viewMode: "page", pageScroll: "vertical" }),
 }));
+const mockLongPress = jest.fn();
 jest.mock("@/components/mushaf/useWordTap", () => ({
   useWordTap: () => ({
     wordRef: { current: null },
@@ -13,7 +14,7 @@ jest.mock("@/components/mushaf/useWordTap", () => ({
     isTouchInput: true,
     openDetail: jest.fn(),
     press: jest.fn(),
-    longPress: jest.fn(),
+    longPress: mockLongPress,
   }),
 }));
 
@@ -49,20 +50,38 @@ describe("RF-189 page-view word ink on Android", () => {
     Platform.OS = "android";
     const view = renderWord({ highlightColor: "#0d9488" });
 
-    const [sizing, ink] = view.getAllByText(RAHMAN, { includeHiddenElements: true });
-    // Screen readers hear the word once.
-    expect(view.getAllByText(RAHMAN)).toHaveLength(1);
-    // The sizing text keeps the original box, highlight and taps, but draws no ink.
-    expect(flat(sizing)).toMatchObject({ color: "transparent", backgroundColor: "#0d948820" });
+    const sizing = view.getByText(RAHMAN, { includeHiddenElements: true });
+    const ink = view.getByText("\u200f" + RAHMAN, { includeHiddenElements: true });
+    const spacer = ink.findByType(View);
+    // The ayah readout owns Quran text. Neither layer exposes a glyph to screen readers.
+    expect(view.queryByText(RAHMAN)).toBeNull();
+    expect(view.queryByText("\u200f" + RAHMAN)).toBeNull();
+    const word = view.getByRole("button", { name: "1:1:3" });
+    fireEvent(word, "accessibilityAction", { nativeEvent: { actionName: "activate" } });
+    expect(mockLongPress).toHaveBeenCalledTimes(1);
+    // Color-font layers ignore the text color, so hide the sizing copy with view opacity.
+    expect(flat(sizing).opacity).toBe(0);
     expect(flat(sizing).position).toBeUndefined();
+    expect(flat(sizing).backgroundColor).toBeUndefined();
+    const backgrounds = view.UNSAFE_root.findAll(
+      (node) => String(node.type) === "View" && flat(node).backgroundColor === "#0d948820",
+    );
+    expect(backgrounds).toHaveLength(1);
+    expect(backgrounds[0].props.pointerEvents).toBe("none");
+    expect(flat(backgrounds[0])).toMatchObject({ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 });
     // The ink layer has room on both sides, keeps the glyph's right edge on the box's, and its View
     // ignores touches (Android ignores pointerEvents on Text).
     let layer = ink.parent;
     while (layer && String(layer.type) !== "View") layer = layer.parent;
     if (!layer) throw new Error("ink layer View not found");
     expect(layer.props.pointerEvents).toBe("none");
-    expect(flat(layer)).toMatchObject({ position: "absolute", left: -60, right: -60 });
-    expect(flat(ink)).toMatchObject({ paddingRight: 60, textAlign: "right" });
+    expect(flat(layer).position).toBe("absolute");
+    expect(flat(layer).left).toBeLessThanOrEqual(-60);
+    expect(flat(layer).right).toBeLessThanOrEqual(-150);
+    expect(flat(ink).paddingRight).toBeUndefined();
+    expect(flat(ink).textAlign).toBe("right");
+    expect(flat(spacer).width).toBe(-Number(flat(layer).right));
+    expect(flat(ink).opacity).toBeUndefined();
     expect(flat(ink).backgroundColor).toBeUndefined();
   });
 
@@ -70,11 +89,15 @@ describe("RF-189 page-view word ink on Android", () => {
     Platform.OS = "android";
     const view = renderWord({ compactLayout: false });
 
-    const [sizing, ink] = view.getAllByText(RAHMAN, { includeHiddenElements: true });
+    const sizing = view.getByText(RAHMAN, { includeHiddenElements: true });
+    const ink = view.getByText("\u200f" + RAHMAN, { includeHiddenElements: true });
+    const spacer = ink.findByType(View);
     // The ink layer is offset from the Pressable's edge, which sits 1 px outside the word Text's
-    // 1 px padding, so its padding grows by both.
+    // 1 px padding, so the inline spacer includes both.
     expect(flat(sizing).paddingHorizontal).toBe(1);
-    expect(flat(ink).paddingRight).toBe(62);
+    const compact = renderWord();
+    const compactInk = compact.getByText("\u200f" + RAHMAN, { includeHiddenElements: true });
+    expect(flat(spacer).width).toBe(Number(flat(compactInk.findByType(View)).width) + 2);
     expect(ink.props.className).toBe(sizing.props.className);
   });
 
@@ -82,6 +105,8 @@ describe("RF-189 page-view word ink on Android", () => {
     Platform.OS = "android";
     const view = renderWord({ hidden: true });
 
+    expect(view.queryByRole("button")).toBeNull();
+    expect(view.queryByText(RAHMAN)).toBeNull();
     expect(view.getAllByText(RAHMAN, { includeHiddenElements: true })).toHaveLength(1);
     // Colour-font palette layers ignore a transparent colour; only opacity hides them.
     expect(flat(view.getByText(RAHMAN, { includeHiddenElements: true })).opacity).toBe(0);
@@ -92,6 +117,7 @@ describe("RF-189 page-view word ink on Android", () => {
     const view = renderWord();
 
     expect(view.getAllByText(RAHMAN, { includeHiddenElements: true })).toHaveLength(1);
-    expect(flat(view.getByText(RAHMAN)).color).toBeUndefined();
+    expect(view.queryByText(RAHMAN)).toBeNull();
+    expect(flat(view.getByText(RAHMAN, { includeHiddenElements: true })).color).toBeUndefined();
   });
 });

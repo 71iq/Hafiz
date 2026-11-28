@@ -69,7 +69,7 @@
           "children": [
             {
               "id": "shell.sync.restore",
-              "title": "Restore consent dialog, Sync paused status and Resume sync",
+              "title": "Restore consent dialog, Prepare again before confirming, Sync paused status and Resume sync",
               "kind": "widget",
               "cases": ["UI-14"],
               "uses": ["shared.confirm"],
@@ -133,10 +133,10 @@
             },
             {
               "id": "shell.nav.destinations",
-              "title": "Halaqa, Board and Journey entry rows on Home and Progress",
+              "title": "Board and Journey entry rows on Home and Progress",
               "kind": "widget",
               "cases": ["NAV-06"],
-              "uses": ["halaqa", "board", "journey"],
+              "uses": ["board", "journey"],
               "native": false,
               "children": []
             }
@@ -409,10 +409,10 @@
       "children": [
         {
           "id": "onboarding.setup",
-          "title": "Hifz setup: goal, tracks, pace, when",
+          "title": "Hifz setup: goal, tracks, word meanings, pace, when",
           "kind": "screen",
           "cases": ["START-02"],
-          "uses": ["hifz.setup.memorized", "reminders.prayer"],
+          "uses": ["hifz.setup.memorized", "hifz.setup.meanings", "reminders.prayer"],
           "native": false,
           "children": []
         },
@@ -421,7 +421,7 @@
           "title": "Save setup and open the first session, or skip",
           "kind": "transition",
           "cases": ["START-04", "START-05"],
-          "uses": ["hifz.review", "hifz.sabaq", "review.session", "home"],
+          "uses": ["shell.entry", "study.next", "home"],
           "native": false,
           "children": []
         }
@@ -473,10 +473,10 @@
         },
         {
           "id": "home.hifzplan",
-          "title": "Today's hifz plan card",
+          "title": "Today card: parts with what is left, pages left, second look",
           "kind": "widget",
           "cases": ["PLAN-01"],
-          "uses": ["hifz.review", "hifz.sabaq", "hifz.review.drills"],
+          "uses": ["study.queue", "hifz.memorize"],
           "native": false,
           "children": []
         },
@@ -485,7 +485,7 @@
           "title": "Welcome-back review offer",
           "kind": "widget",
           "cases": ["PLAN-09"],
-          "uses": ["hifz.review"],
+          "uses": ["hifz.review", "wird.zayt"],
           "native": false,
           "children": []
         },
@@ -521,17 +521,35 @@
           "title": "Achievement announcements",
           "kind": "widget",
           "cases": ["HOME-04"],
-          "uses": [],
+          "uses": ["wird.zayt"],
+          "native": false,
+          "children": []
+        },
+        {
+          "id": "home.study",
+          "title": "Header: daily card count, Study, Study more, All done or the shortfall",
+          "kind": "widget",
+          "cases": ["HOME-05"],
+          "uses": ["study.next", "study.queue", "home.decks", "hifz.setup"],
           "native": false,
           "children": []
         },
         {
           "id": "home.decks",
-          "title": "Deck cards: start review, configure, card list",
+          "title": "All decks: deck cards, Off decks, mistakes drill",
           "kind": "widget",
-          "cases": ["HOME-05", "HOME-06"],
-          "uses": ["review.session", "decks.config", "decks.cards"],
+          "cases": ["HOME-06"],
+          "uses": ["review.session", "decks.config", "decks.cards", "settings.dailystudy", "hifz.review.drills"],
           "native": false,
+          "children": []
+        },
+        {
+          "id": "home.appupdate",
+          "title": "Android update card: Update, progress, Install update, Try again",
+          "kind": "widget",
+          "cases": [],
+          "uses": ["settings.about.update"],
+          "native": true,
           "children": []
         },
         {
@@ -708,7 +726,7 @@
         },
         {
           "id": "reader.settings",
-          "title": "Reader settings: theme, font (Classic/Modern, Tajweed), marker, size",
+          "title": "Reader settings: theme, Modern font, downloadable Android Classic font, Tajweed, marker, size",
           "kind": "widget",
           "cases": ["SET-03", "SET-04", "SET-05", "SET-06"],
           "uses": ["shared.overlay", "shared.tafsirpicker"],
@@ -893,6 +911,52 @@
       ]
     },
     {
+      "id": "study",
+      "title": "Daily study flow",
+      "kind": "group",
+      "cases": [],
+      "uses": [],
+      "native": false,
+      "children": [
+        {
+          "id": "study.next",
+          "title": "Next step of today's study: welcome back, review, memorize, cards or Home",
+          "kind": "transition",
+          "cases": [],
+          "uses": ["hifz.review", "hifz.memorize", "review.session", "study.queue", "home"],
+          "native": false,
+          "children": []
+        },
+        {
+          "id": "study.queue",
+          "title": "Daily card list cut at the budget, and Study more",
+          "kind": "transition",
+          "cases": [],
+          "uses": ["settings.dailystudy", "wird.minimum"],
+          "native": false,
+          "children": []
+        },
+        {
+          "id": "study.entry",
+          "title": "Widget and notification taps: kept screens, leave first, one tap at a time",
+          "kind": "transition",
+          "cases": [],
+          "uses": ["study.next", "home", "review.session", "hifz.review", "hifz.memorize"],
+          "native": false,
+          "children": []
+        },
+        {
+          "id": "study.endscreen",
+          "title": "Session end: Continue, Done for now, Study more or Done",
+          "kind": "widget",
+          "cases": [],
+          "uses": ["study.next", "study.queue"],
+          "native": false,
+          "children": []
+        }
+      ]
+    },
+    {
       "id": "review",
       "title": "Review",
       "kind": "group",
@@ -908,6 +972,15 @@
           "uses": [],
           "native": false,
           "children": [
+            {
+              "id": "review.session.mutashabihat",
+              "title": "Mutashabihat prompts and comparisons between memorized ayahs",
+              "kind": "widget",
+              "cases": ["REVIEW-13"],
+              "uses": [],
+              "native": false,
+              "children": []
+            },
             {
               "id": "review.session.grade",
               "title": "Grade Again/Hard/Good/Easy",
@@ -937,10 +1010,10 @@
             },
             {
               "id": "review.session.summary",
-              "title": "Session summary and Done",
+              "title": "Session summary and the next step",
               "kind": "screen",
               "cases": ["REVIEW-11"],
-              "uses": ["wird.sessioncards"],
+              "uses": ["wird.sessioncards", "study.endscreen"],
               "native": false,
               "children": []
             }
@@ -1006,6 +1079,15 @@
           "title": "Session-end wird cards and Zayt",
           "kind": "widget",
           "cases": ["WIRD-08"],
+          "uses": ["wird.zayt"],
+          "native": false,
+          "children": []
+        },
+        {
+          "id": "wird.zayt",
+          "title": "Zayt animation playback, once per new moment",
+          "kind": "widget",
+          "cases": ["WIRD-11"],
           "uses": [],
           "native": false,
           "children": []
@@ -1070,7 +1152,7 @@
           "title": "Tap routing and remind later",
           "kind": "transition",
           "cases": ["REMIND-05"],
-          "uses": ["hifz.review", "review.session"],
+          "uses": ["study.entry"],
           "native": true,
           "children": []
         },
@@ -1079,8 +1161,81 @@
           "title": "Home banner and calendar export",
           "kind": "widget",
           "cases": ["REMIND-06"],
-          "uses": [],
+          "uses": ["study.next"],
           "native": false,
+          "children": []
+        },
+        {
+          "id": "reminders.review",
+          "title": "Second sitting for review and its reminder",
+          "kind": "transition",
+          "cases": ["REMIND-07"],
+          "uses": ["onboarding.setup", "reminders.settings", "reminders.delivery", "reminders.banner", "wird.sessioncards"],
+          "native": false,
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "homewidget",
+      "title": "Android home-screen widget",
+      "kind": "group",
+      "cases": [],
+      "uses": [],
+      "native": true,
+      "children": [
+        {
+          "id": "homewidget.layouts",
+          "title": "Widget providers, tile, single-row and 4 by 2 layouts with scene and plain modes",
+          "kind": "widget",
+          "cases": ["WIDGET-01"],
+          "uses": [],
+          "native": true,
+          "children": []
+        },
+        {
+          "id": "homewidget.states",
+          "title": "Widget states, sky bands, streak flame, Zayt stills, blink and earned-day clips, TalkBack label",
+          "kind": "widget",
+          "cases": ["WIDGET-02"],
+          "uses": ["wird.settle", "wird.makeup", "wird.earnback", "home.hifzplan", "wird.zayt"],
+          "native": true,
+          "children": []
+        },
+        {
+          "id": "homewidget.publish",
+          "title": "Timeline republish while Hafiz is open",
+          "kind": "transition",
+          "cases": ["WIDGET-03"],
+          "uses": ["wird.minimum", "home.wird.break", "shell.sync", "settings.general", "settings.wird"],
+          "native": true,
+          "children": []
+        },
+        {
+          "id": "homewidget.background",
+          "title": "Boundary alarms, refresh broadcasts and neutral state",
+          "kind": "transition",
+          "cases": ["WIDGET-04"],
+          "uses": ["wird.settle"],
+          "native": true,
+          "children": []
+        },
+        {
+          "id": "homewidget.tap",
+          "title": "Widget tap routing on cold and warm starts",
+          "kind": "transition",
+          "cases": ["WIDGET-05"],
+          "uses": ["study.entry", "shell.entry"],
+          "native": true,
+          "children": []
+        },
+        {
+          "id": "homewidget.offer",
+          "title": "One-time session-end widget offer",
+          "kind": "widget",
+          "cases": ["WIDGET-08"],
+          "uses": ["wird.sessioncards", "settings.widget"],
+          "native": true,
           "children": []
         }
       ]
@@ -1111,8 +1266,26 @@
               "children": []
             },
             {
+              "id": "hifz.setup.meanings",
+              "title": "Word meanings step: daily switch, two questions, meaning language, starting level",
+              "kind": "widget",
+              "cases": ["START-06"],
+              "uses": ["hifz.setup.levelcheck"],
+              "native": false,
+              "children": []
+            },
+            {
+              "id": "hifz.setup.levelcheck",
+              "title": "Check my level: a word in its ayah, four meanings, up to 12 questions",
+              "kind": "widget",
+              "cases": ["START-07"],
+              "uses": [],
+              "native": false,
+              "children": []
+            },
+            {
               "id": "hifz.setup.repetitions",
-              "title": "Sabaq repetition counts: presets or custom",
+              "title": "New memorization repetition counts: presets or custom",
               "kind": "widget",
               "cases": [],
               "uses": [],
@@ -1206,22 +1379,22 @@
               "title": "Exit confirmation and summary",
               "kind": "screen",
               "cases": ["PLAN-12"],
-              "uses": ["wird.sessioncards", "shared.overlay"],
+              "uses": ["wird.sessioncards", "shared.overlay", "study.endscreen"],
               "native": false,
               "children": []
             }
           ]
         },
         {
-          "id": "hifz.sabaq",
-          "title": "Sabaq: new lines",
+          "id": "hifz.memorize",
+          "title": "New memorization: new lines",
           "kind": "screen",
           "cases": ["PLAN-08"],
-          "uses": ["wird.minimum", "wird.sessioncards", "hifz.setup.repetitions"],
+          "uses": ["wird.minimum", "wird.sessioncards", "wird.zayt", "hifz.setup.repetitions", "study.endscreen"],
           "native": false,
           "children": [
             {
-              "id": "hifz.sabaq.secondlook",
+              "id": "hifz.memorize.secondlook",
               "title": "Same-day second look before new lines",
               "kind": "widget",
               "cases": [],
@@ -1264,7 +1437,7 @@
           "title": "Response draft, complete, edit, next, discard",
           "kind": "widget",
           "cases": ["JOURNEY-04", "JOURNEY-05", "JOURNEY-06", "JOURNEY-07"],
-          "uses": ["shared.toast", "shared.discard"],
+          "uses": ["shared.toast", "shared.discard", "wird.zayt"],
           "native": false,
           "children": []
         }
@@ -1275,7 +1448,7 @@
       "title": "Progress",
       "kind": "screen",
       "cases": ["PROGRESS-01", "PROGRESS-05"],
-      "uses": ["shell.nav.destinations"],
+      "uses": ["shell.nav.destinations", "study.next", "settings.dailystudy"],
       "native": false,
       "children": [
         {
@@ -1326,70 +1499,6 @@
       ]
     },
     {
-      "id": "halaqa",
-      "title": "Halaqa",
-      "kind": "screen",
-      "cases": ["HALAQA-01"],
-      "uses": ["auth.login"],
-      "native": false,
-      "children": [
-        {
-          "id": "halaqa.start",
-          "title": "Create, join by code, or join matched",
-          "kind": "widget",
-          "cases": ["HALAQA-02", "HALAQA-03"],
-          "uses": ["shared.overlay"],
-          "native": false,
-          "children": []
-        },
-        {
-          "id": "halaqa.group",
-          "title": "Group view: goal, members, received encouragement",
-          "kind": "widget",
-          "cases": ["HALAQA-04"],
-          "uses": ["wird.sync"],
-          "native": false,
-          "children": []
-        },
-        {
-          "id": "halaqa.encourage",
-          "title": "Encouragement sheet",
-          "kind": "widget",
-          "cases": ["HALAQA-05"],
-          "uses": ["shared.overlay"],
-          "native": false,
-          "children": []
-        },
-        {
-          "id": "halaqa.sharing",
-          "title": "What this halaqa sees, profile visibility",
-          "kind": "widget",
-          "cases": ["HALAQA-06"],
-          "uses": ["shared.overlay"],
-          "native": false,
-          "children": []
-        },
-        {
-          "id": "halaqa.teacher",
-          "title": "Teacher role, teacher view and next sabaq",
-          "kind": "widget",
-          "cases": ["HALAQA-07"],
-          "uses": ["shared.overlay", "shared.confirm"],
-          "native": false,
-          "children": []
-        },
-        {
-          "id": "halaqa.manage",
-          "title": "Share code, leave, another halaqa, offline copy",
-          "kind": "transition",
-          "cases": ["HALAQA-08"],
-          "uses": ["shared.confirm"],
-          "native": false,
-          "children": []
-        }
-      ]
-    },
-    {
       "id": "board",
       "title": "Board: weekly consistency cohort",
       "kind": "screen",
@@ -1399,7 +1508,7 @@
       "children": [
         {
           "id": "board.join",
-          "title": "Intention, nickname and minor choice, join",
+          "title": "Intention, nickname choice, join",
           "kind": "widget",
           "cases": ["BOARD-02"],
           "uses": ["shared.overlay"],
@@ -1633,7 +1742,16 @@
           "title": "Wird settings and hifz plan link",
           "kind": "widget",
           "cases": ["SET-16"],
-          "uses": ["hifz.setup"],
+          "uses": ["hifz.setup", "wird.zayt"],
+          "native": false,
+          "children": []
+        },
+        {
+          "id": "settings.dailystudy",
+          "title": "Daily study: word meanings, their language and level, qira'at and reasons of revelation",
+          "kind": "widget",
+          "cases": ["SET-23"],
+          "uses": ["settings.general", "hifz.setup.levelcheck"],
           "native": false,
           "children": []
         },
@@ -1644,6 +1762,15 @@
           "cases": [],
           "uses": ["reminders.settings"],
           "native": false,
+          "children": []
+        },
+        {
+          "id": "settings.widget",
+          "title": "Home screen widget: add, placed status, Show numbers",
+          "kind": "widget",
+          "cases": ["WIDGET-06", "WIDGET-07"],
+          "uses": ["homewidget.layouts"],
+          "native": true,
           "children": []
         },
         {
@@ -1662,7 +1789,17 @@
           "cases": ["SET-11"],
           "uses": ["shared.confirm", "profile.own", "auth.login", "shell.sync", "shell.sync.restore"],
           "native": false,
-          "children": []
+          "children": [
+            {
+              "id": "settings.account.privacy",
+              "title": "Privacy and sharing: profile visibility",
+              "kind": "widget",
+              "cases": ["SET-20"],
+              "uses": ["shared.overlay"],
+              "native": false,
+              "children": []
+            }
+          ]
         },
         {
           "id": "settings.qf",
@@ -1688,6 +1825,24 @@
               "cases": ["SET-18"],
               "uses": ["shared.overlay"],
               "native": false,
+              "children": []
+            },
+            {
+              "id": "settings.about.update",
+              "title": "Android in-app update: size on metered networks, download progress, verification, install, Try again",
+              "kind": "widget",
+              "cases": ["SET-21"],
+              "uses": ["shared.confirm"],
+              "native": true,
+              "children": []
+            },
+            {
+              "id": "settings.about.autoupdate",
+              "title": "Download updates automatically: Wi-Fi download while open, install prompt, ready notification",
+              "kind": "widget",
+              "cases": ["SET-22"],
+              "uses": ["settings.about.update", "shared.confirm"],
+              "native": true,
               "children": []
             },
             {

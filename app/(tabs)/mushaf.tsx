@@ -1,4 +1,5 @@
-import { useEffect, useState, useCallback, useMemo, useRef } from "react";
+import { useEffect, useState, useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import { useIsFocused } from "@react-navigation/native";
 import { useFocusEffect, router } from "expo-router";
 import { AuthReopenSurfaces } from "@/components/auth/AuthReopenSurfaces";
 import { View, Text, Pressable, Platform, useWindowDimensions, BackHandler, AppState } from "react-native";
@@ -9,7 +10,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { FlashList, FlashListRef } from "@shopify/flash-list";
-import { useChrome } from "@/lib/ui/chrome";
+import { hiddenChromeProps, useChrome } from "@/lib/ui/chrome";
 import { Undo2 } from "lucide-react-native";
 import { useDatabase } from "@/lib/database/provider";
 import { useWeakSpotMarker, useWeakSpotsLoader } from "@/lib/hifz/use-weak-spots";
@@ -86,6 +87,7 @@ import {
 
 type MushafTarget = { surah: number; ayah: number; wordPos?: number };
 type HifzPageAyah = { key: string; wordCount: number };
+const EMPTY_HIFZ_PAGE_AYAHS: HifzPageAyah[] = [];
 /** Device-only (off the sync allowlist): the reader has dismissed the weak-spot explanation. */
 const WEAK_SPOT_NOTE_KEY = "device_weak_spot_note_seen";
 
@@ -170,6 +172,7 @@ type AyahRow = {
   surah: number;
   ayah: number;
   text_qcf2: string;
+  text_uthmani: string;
   v2_page: number;
 };
 
@@ -187,6 +190,7 @@ type MushafItem =
       surah: number;
       ayah: number;
       text: string;
+      textUthmani: string;
       v2Page: number;
     };
 
@@ -202,6 +206,7 @@ export default function MushafScreen() {
 
 function MushafInner() {
   const db = useDatabase();
+  const isFocused = useIsFocused();
   // ERR-06: weak-spot markers for the pages and verses below.
   useWeakSpotsLoader(db);
   const {
@@ -230,6 +235,14 @@ function MushafInner() {
   const { selection } = useSelection();
   const { detailWord } = useWordInteraction();
   const { visible: chromeVisible, setVisible: setChromeVisible, setImmersive } = useChrome();
+  const readingAreaRef = useRef<View>(null);
+  useLayoutEffect(() => {
+    if (Platform.OS !== "web" || !isFocused || chromeVisible || typeof document === "undefined") return;
+    // Continue from the reading area when the focused control hides, without scrolling the page.
+    if (document.activeElement?.closest('[data-reader-chrome="hidden"]') && readingAreaRef.current instanceof HTMLElement) {
+      readingAreaRef.current.focus({ preventScroll: true });
+    }
+  }, [chromeVisible, isFocused]);
   const lastScrollYRef = useRef(0);
   const touchStartRef = useRef<{ x: number; y: number; at?: number } | null>(null);
   const touchMovedRef = useRef(false);
@@ -244,7 +257,7 @@ function MushafInner() {
   }, []);
   const markDeliberateMovement = useCallback(() => dispatchPosition("deliberate-move"), [dispatchPosition]);
   useEffect(() => {
-    if (Platform.OS !== "web" || typeof window === "undefined") return;
+    if (!isFocused || Platform.OS !== "web" || typeof window === "undefined") return;
     const markInput = () => {
       lastUserScrollInputRef.current = Date.now();
     };
@@ -259,7 +272,7 @@ function MushafInner() {
       window.removeEventListener("touchmove", markInput);
       window.removeEventListener("keydown", markKey);
     };
-  }, []);
+  }, [isFocused]);
   const [focusModeActive, setFocusModeActive] = useState(false);
   const [focusModePlaying, setFocusModePlaying] = useState(false);
   const [focusControlsVisible, setFocusControlsVisible] = useState(false);
@@ -357,6 +370,10 @@ function MushafInner() {
 
   const readerTapProps = Platform.OS === "web"
     ? ({
+        ref: readingAreaRef,
+        role: "region",
+        "aria-label": s.tabMushaf,
+        tabIndex: -1,
         onPointerDown: (e: any) => {
           if (isFromFocusModeControls(e) || isFromReaderInteraction(e)) {
             touchStartRef.current = null;
@@ -478,12 +495,12 @@ function MushafInner() {
   const [hifzAutoRunning, setHifzAutoRunning] = useState(false);
   const [mushafIndex, setMushafIndex] = useState<MushafIndex | null>(null);
   const [topAyah, setTopAyah] = useState<{ surah: number; ayah: number } | null>(null);
-  const [pageModeHifzAyahs, setPageModeHifzAyahs] = useState<HifzPageAyah[]>([]);
+  const [pageModeHifzData, setPageModeHifzData] = useState<{ page: number; ayahs: HifzPageAyah[] } | null>(null);
   const isPageMode = viewMode === "page";
   const currentPageRef = useRef(1);
   const topAyahRef = useRef<{ surah: number; ayah: number } | null>(null);
   topAyahRef.current = topAyah;
-  const hifzCurrentPageAyahsRef = useRef<HifzPageAyah[]>([]);
+  const hifzCurrentPageAyahsRef = useRef({ page: currentPage, ayahs: EMPTY_HIFZ_PAGE_AYAHS });
   const hifzEnabledRef = useRef(false);
   const hifzAutoAdvancePageRef = useRef(false);
   const hifzAutoPageChangeRef = useRef(false);
@@ -544,12 +561,6 @@ function MushafInner() {
   const recitingKey =
     recitation.active && recitation.currentAyah ? `${recitation.currentAyah.surah}:${recitation.currentAyah.ayah}` : null;
   const displayedHighlightKey = recitingKey ?? highlightedKey;
-
-  const commitCurrentPage = useCallback((page: number) => {
-    const next = Math.max(1, Math.min(604, Number.isFinite(page) ? Math.round(page) : 1));
-    currentPageRef.current = next;
-    setCurrentPage(next);
-  }, []);
 
   const clearVerseScrollRetry = useCallback(() => {
     verseScrollRequestRef.current += 1;
@@ -634,7 +645,7 @@ function MushafInner() {
         }
 
         const ayahs = await db.getAllAsync<AyahRow>(
-          "SELECT surah, ayah, text_qcf2, v2_page FROM quran_text ORDER BY surah, ayah"
+          "SELECT surah, ayah, text_qcf2, text_uthmani, v2_page FROM quran_text ORDER BY surah, ayah"
         );
 
         const flatItems: MushafItem[] = [];
@@ -661,6 +672,7 @@ function MushafInner() {
             surah: row.surah,
             ayah: row.ayah,
             text: row.text_qcf2,
+            textUthmani: row.text_uthmani,
             v2Page: row.v2_page,
           });
         }
@@ -694,6 +706,7 @@ function MushafInner() {
         })),
     [currentPage, items]
   );
+  const pageModeHifzAyahs = pageModeHifzData?.page === currentPage ? pageModeHifzData.ayahs : EMPTY_HIFZ_PAGE_AYAHS;
   const currentPageHifzAyahs = isPageMode ? pageModeHifzAyahs : verseModeHifzAyahs;
 
   // ERR-06: the first time weak-spot markers appear on the open page, one dismissible note says what
@@ -732,7 +745,7 @@ function MushafInner() {
 
   useEffect(() => {
     if (!isPageMode) {
-      setPageModeHifzAyahs([]);
+      setPageModeHifzData(null);
       return;
     }
     let cancelled = false;
@@ -742,17 +755,18 @@ function MushafInner() {
     )
       .then((rows) => {
         if (cancelled) return;
-        setPageModeHifzAyahs(
-          rows.map((row) => ({
+        setPageModeHifzData({
+          page: currentPage,
+          ayahs: rows.map((row) => ({
             key: `${row.surah}:${row.ayah}`,
             wordCount: Math.max(0, row.text_qcf2.split(" ").filter(Boolean).length - 1),
-          }))
-        );
+          })),
+        });
       })
       .catch((e) => {
         if (!cancelled) {
           console.warn("[Mushaf] failed to load page hifz ayahs:", e);
-          setPageModeHifzAyahs([]);
+          setPageModeHifzData(null);
         }
       });
     return () => {
@@ -782,6 +796,14 @@ function MushafInner() {
     });
   }, [applyHifzProgress]);
 
+  const commitCurrentPage = useCallback((page: number) => {
+    const next = Math.max(1, Math.min(604, Number.isFinite(page) ? Math.round(page) : 1));
+    // A new page and its empty reveal state render together.
+    if (next !== currentPageRef.current) resetHifzProgress();
+    currentPageRef.current = next;
+    setCurrentPage(next);
+  }, [resetHifzProgress]);
+
   const clearHifzTimer = useCallback(() => {
     if (hifzAutoTimerRef.current) {
       clearInterval(hifzAutoTimerRef.current);
@@ -794,8 +816,7 @@ function MushafInner() {
     setHifzAutoRunning(false);
   }, [clearHifzTimer]);
 
-  // Navigation stops auto reveal; the progress resets only if the page actually changes (see the
-  // currentPage effect), so same-page jumps and view switches keep what was revealed.
+  // A jump stops auto reveal. commitCurrentPage clears reveals when the page changes.
   const resetHifzForNavigation = useCallback(() => {
     if (!hifzEnabledRef.current) return;
     stopHifzAuto();
@@ -819,8 +840,8 @@ function MushafInner() {
       stopHifzAuto();
       return;
     }
-    const pageAyahs = hifzCurrentPageAyahsRef.current;
-    if (pageAyahs.length === 0) return;
+    const { page, ayahs: pageAyahs } = hifzCurrentPageAyahsRef.current;
+    if (page !== currentPageRef.current || pageAyahs.length === 0) return;
 
     const progress = hifzProgressRef.current;
     let activeAyahKey = progress.activeAyahKey;
@@ -868,8 +889,8 @@ function MushafInner() {
   }, [applyHifzProgress, handleHifzPageComplete, stopHifzAuto]);
 
   useEffect(() => {
-    hifzCurrentPageAyahsRef.current = currentPageHifzAyahs;
-  }, [currentPageHifzAyahs]);
+    hifzCurrentPageAyahsRef.current = { page: currentPage, ayahs: currentPageHifzAyahs };
+  }, [currentPage, currentPageHifzAyahs]);
 
   useEffect(() => {
     hifzEnabledRef.current = hifzEnabled;
@@ -878,14 +899,6 @@ function MushafInner() {
   useEffect(() => {
     hifzAutoAdvancePageRef.current = hifzAutoAdvancePage;
   }, [hifzAutoAdvancePage]);
-
-  useEffect(() => {
-    hifzProgressRef.current = {
-      revealedAyahCount: hifzRevealedAyahCount,
-      activeAyahKey: hifzActiveAyahKey,
-      activeVisibleWordCount: hifzActiveVisibleWordCount,
-    };
-  }, [hifzActiveAyahKey, hifzActiveVisibleWordCount, hifzRevealedAyahCount]);
 
   useEffect(() => {
     clearHifzTimer();
@@ -940,8 +953,12 @@ function MushafInner() {
         );
         page = row?.v2_page ?? null;
       }
-      if (page && goToPageRef.current) {
-        goToPageRef.current(page);
+      // Committed through the page prop, which PageMushaf applies once its pages have loaded; a direct
+      // jump on a cold reader was dropped (as for the saved-position restore). The direct jump still
+      // runs so a loaded reader returns to the top of the page it is already on.
+      if (page) {
+        commitCurrentPage(page);
+        goToPageRef.current?.(page);
       }
       return null;
     },
@@ -1147,6 +1164,7 @@ function MushafInner() {
           surah={item.surah}
           ayah={item.ayah}
           text={item.text}
+          textUthmani={item.textUthmani}
           v2Page={item.v2Page}
           fontSize={fontSize}
           lineHeight={lineHeight}
@@ -1527,13 +1545,12 @@ function MushafInner() {
 
   useEffect(() => {
     if (!hifzEnabled) return;
-    resetHifzProgress();
     if (hifzAutoPageChangeRef.current) {
       hifzAutoPageChangeRef.current = false;
       return;
     }
     stopHifzAuto();
-  }, [currentPage, hifzEnabled, resetHifzProgress, stopHifzAuto]);
+  }, [currentPage, hifzEnabled, stopHifzAuto]);
 
   // Verse view has no reveal rail: auto reveal stops, the page's reveals wait for the return.
   useEffect(() => {
@@ -1673,7 +1690,7 @@ function MushafInner() {
   const keyboardStateRef = useRef({ readerOverlayOpen, focusModeActive, isPageMode, windowHeight });
   keyboardStateRef.current = { readerOverlayOpen, focusModeActive, isPageMode, windowHeight };
   useEffect(() => {
-    if (Platform.OS !== "web" || typeof window === "undefined") return;
+    if (!isFocused || Platform.OS !== "web" || typeof window === "undefined") return;
     const pageBy = (direction: 1 | -1) => {
       const { isPageMode: pageMode, windowHeight: viewportHeight } = keyboardStateRef.current;
       markDeliberateMovement();
@@ -1730,7 +1747,7 @@ function MushafInner() {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [handleOpenHelp, handleOpenSearch, markDeliberateMovement]);
+  }, [handleOpenHelp, handleOpenSearch, isFocused, markDeliberateMovement]);
 
   // Verse view: the current ayah is the first one at least half visible. An ayah taller than twice
   // the viewport can never reach that, so the ayah covering the top edge counts when none does.
@@ -1766,12 +1783,22 @@ function MushafInner() {
     })()
   ).current;
 
+  // An inactive web route measures its rows at zero height. FlashList then tries to fill its
+  // viewport with thousands of ayahs before the next screen can paint.
+  const showVerseList = Platform.OS !== "web" || isFocused;
   const initialVerseIndex = useMemo(() => {
-    if (items.length === 0) return undefined;
+    if (!showVerseList || items.length === 0) return undefined;
     const page = pendingVersePageRef.current ?? currentPageRef.current;
+    const anchor = Platform.OS === "web" && pendingVersePageRef.current === null ? topAyahRef.current : null;
+    if (anchor) {
+      const exact = items.findIndex(
+        (item) => item.type === "ayah" && item.v2Page === page && item.surah === anchor.surah && item.ayah === anchor.ayah,
+      );
+      if (exact >= 0) return exact;
+    }
     const index = items.findIndex((item) => item.type === "ayah" && item.v2Page === page);
     return index >= 0 ? index : undefined;
-  }, [currentPage, items, viewMode]);
+  }, [currentPage, items, showVerseList, viewMode]);
 
   useEffect(() => {
     if (viewMode !== "verse" || pendingVersePageRef.current == null || items.length === 0) return;
@@ -1840,6 +1867,7 @@ function MushafInner() {
         {/* Reader toolbar: six 44px targets below 768px (or whenever the full toolbar does not fit). */}
         <Animated.View
           pointerEvents={chromeVisible ? "auto" : "none"}
+          {...(!chromeVisible && hiddenChromeProps)}
           style={[pageHeaderOverlayStyle, headerAnimStyle]}
         >
           <View
@@ -1879,7 +1907,11 @@ function MushafInner() {
         </Animated.View>
 
         {!isPhone && !isPageMode && (
-          <Animated.View pointerEvents={chromeVisible ? "box-none" : "none"} style={headerAnimStyle}>
+          <Animated.View
+            pointerEvents={chromeVisible ? "box-none" : "none"}
+            {...(!chromeVisible && hiddenChromeProps)}
+            style={headerAnimStyle}
+          >
             <MushafIndicator
               surahName={indicator.name}
               juz={indicator.juz}
@@ -1929,7 +1961,7 @@ function MushafInner() {
                 hifzVisibility={hifzVisibility}
                 arrivalId={arrival?.id ?? 0}
                 topAyahRef={pageTopAyahRef}
-                keyboardPagingEnabled={!readerOverlayOpen}
+                keyboardPagingEnabled={isFocused && !readerOverlayOpen}
                 onUserNavigate={() => {
                   markDeliberateMovement();
                   suspendFollowRef.current();
@@ -1968,20 +2000,20 @@ function MushafInner() {
           <View className="flex-1" {...readerTapProps}>
             {quranLoadFailed && items.length === 0 ? (
               <QuranLoadError onRetry={() => setQuranLoadAttempt((attempt) => attempt + 1)} />
-            ) : (
-            <FlashList
-              ref={flashListRef}
-              data={items}
-              renderItem={renderItem}
-              getItemType={getItemType}
-              keyExtractor={keyExtractor}
-              extraData={{ fontSize, verseHideMode, verseReveals, highlightedKey: displayedHighlightKey, highlightedWord }}
-              contentContainerStyle={{ paddingBottom: isPhone ? 24 : 56 }}
-              onScroll={handleScrollChrome}
-              scrollEventThrottle={16}
-              viewabilityConfigCallbackPairs={viewabilityConfigCallbackPairs}
-              initialScrollIndex={initialVerseIndex}
-            />
+            ) : showVerseList && (
+              <FlashList
+                ref={flashListRef}
+                data={items}
+                renderItem={renderItem}
+                getItemType={getItemType}
+                keyExtractor={keyExtractor}
+                extraData={{ fontSize, verseHideMode, verseReveals, highlightedKey: displayedHighlightKey, highlightedWord }}
+                contentContainerStyle={{ paddingBottom: isPhone ? 24 : 56 }}
+                onScroll={handleScrollChrome}
+                scrollEventThrottle={16}
+                viewabilityConfigCallbackPairs={viewabilityConfigCallbackPairs}
+                initialScrollIndex={initialVerseIndex}
+              />
             )}
           </View>
         )}
@@ -2081,6 +2113,7 @@ function MushafInner() {
           <Animated.View
             // The reveal rail stays on screen with the chrome hidden, like the player bar.
             pointerEvents={chromeVisible || showHifzControls ? "box-none" : "none"}
+            {...(!chromeVisible && !showHifzControls && hiddenChromeProps)}
             style={[
               {
                 position: Platform.OS === "web" && (isPhone || isTablet) ? "fixed" as any : "absolute",

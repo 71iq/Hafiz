@@ -19,15 +19,16 @@ import { AyahAudioProvider } from "@/lib/audio/ayah-audio";
 import { SettingsProvider } from "@/lib/settings/context";
 import { loadUiBootstrap } from "@/lib/settings/ui-bootstrap";
 import { useReminderResponses, useReminderScheduling } from "@/lib/notifications/use-reminder-scheduling";
-import { useGroupEncouragementChecks } from "@/lib/halaqa/encouragement-notifications";
+import { useWidgetPublishing } from "@/lib/widget/use-widget-publishing";
+import { useWidgetTaps } from "@/lib/widget/tap";
 import { useBoardBandRefresh } from "@/lib/board/refresh";
-import { useMinorPhotoCleanup } from "@/lib/profile/use-minor-photo-cleanup";
 import { ErrorBoundary as ScopedErrorBoundary, RouteErrorFallback } from "@/components/ui/ErrorBoundary";
 import { useStrings } from "@/lib/i18n/useStrings";
 import { strings } from "@/lib/i18n/strings";
 import { documentTitleFor } from "@/lib/navigation/document-title";
 import { getStartupLanguage } from "@/lib/i18n/startup-language";
 import { NavigationBarTheme } from "@/components/settings/NavigationBarTheme";
+import { AppUpdateHost } from "@/components/app-update/AppUpdateHost";
 
 const queryClient = createAppQueryClient();
 const NATIVE_UI_FONT_WAIT_MS = 3000;
@@ -99,25 +100,21 @@ function ReminderLifecycle() {
   return null;
 }
 
-/**
- * Social upkeep for the signed-in account: halaqa encouragement since the last check becomes one
- * batched local reminder (5.8.2), and the board bands stay current for the weekly placement pass.
- */
-function EncouragementChecks() {
-  const { isReady } = useDatabaseStatus();
-  return isReady ? <EncouragementCheckRunner /> : null;
-}
-
-function EncouragementCheckRunner() {
-  useGroupEncouragementChecks();
-  // The weekly board pass places joined users from the bands their device last reported.
-  useBoardBandRefresh();
+/** Android home-screen widget: publishes the timeline and routes widget taps. Web and iOS do nothing. */
+function WidgetLifecycle() {
+  useWidgetPublishing();
+  useWidgetTaps();
   return null;
 }
 
-/** ETH-07: a minor account's leftover photo files are removed once per app session. */
-function MinorPhotoCleanup() {
-  useMinorPhotoCleanup();
+/** The board bands stay current for the weekly placement pass, which uses the last ones reported. */
+function BoardBandRefresh() {
+  const { isReady } = useDatabaseStatus();
+  return isReady ? <BoardBandRefreshRunner /> : null;
+}
+
+function BoardBandRefreshRunner() {
+  useBoardBandRefresh();
   return null;
 }
 
@@ -183,9 +180,10 @@ export default function RootLayout() {
                 {/* Android system button contrast follows the resolved theme; web and iOS render nothing. */}
                 <NavigationBarTheme />
                 <ReminderLifecycle />
-                <EncouragementChecks />
-                <MinorPhotoCleanup />
+                <WidgetLifecycle />
+                <BoardBandRefresh />
                 <AuthRedirectReturn />
+                <AppUpdateHost />
                 <Stack
                   screenOptions={{ headerShown: false }}
                   // Routes outside the tabs get the Hafiz fallback inside the providers; the tabs
@@ -203,7 +201,7 @@ export default function RootLayout() {
                   <Stack.Screen name="open" />
                   <Stack.Screen name="flashcards/session" options={{ animation: "slide_from_bottom" }} />
                   <Stack.Screen name="hifz/review" options={{ animation: "slide_from_bottom" }} />
-                  <Stack.Screen name="hifz/sabaq" options={{ animation: "slide_from_bottom" }} />
+                  <Stack.Screen name="hifz/memorize" options={{ animation: "slide_from_bottom" }} />
                   <Stack.Screen name="hifz/setup" options={{ animation: "slide_from_bottom" }} />
                   <Stack.Screen name="auth/login" options={{ animation: "slide_from_bottom" }} />
                   <Stack.Screen name="auth/signup" options={{ animation: "slide_from_bottom" }} />

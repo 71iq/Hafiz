@@ -46,8 +46,10 @@ import {
   type ProfileSurahProgress,
 } from "@/lib/profile/progress";
 import { subscribeSyncCompleted } from "@/lib/sync/events";
+import { resolveStudy } from "@/lib/study/resolve";
 import { textStartStyle } from "@/lib/ui/direction";
 import { errorIconColor } from "@/lib/ui/theme-icons";
+import { isBoardEnabled } from "@/lib/board/config";
 import { SecondaryDestinations } from "@/components/ui/SecondaryDestinations";
 
 export default function ProgressScreen() {
@@ -64,13 +66,29 @@ export default function ProgressScreen() {
   const [defaultDeckProgress, setDefaultDeckProgress] = useState<DefaultDeckProgressItem[]>([]);
   const [achievementDashboard, setAchievementDashboard] = useState<AchievementDashboard | null>(null);
   const [journeySummary, setJourneySummary] = useState<ReflectionJourneySummary | null>(null);
-  const [hifzProgress, setHifzProgress] = useState<HifzProgress | null>(null);
+  // Only a successful null result means there is no plan and setup can be offered.
+  const [hifzProgress, setHifzProgress] = useState<HifzProgress | null>();
   const [surahProgressModalOpen, setSurahProgressModalOpen] = useState(false);
   const [achievementsModalOpen, setAchievementsModalOpen] = useState(false);
   const [deckCardsTarget, setDeckCardsTarget] = useState<{ id: string; title: string } | null>(null);
   const [boundary, setBoundary] = useState<number | null>(null);
   const latestLoad = useRef(0);
   const focused = useRef(false);
+  /**
+   * The empty state's start: the resolver's next step (SPEC 3.1), or Home when nothing is left. A
+   * second press while it resolves opens nothing more; leaving and returning to Progress allows another.
+   */
+  const starting = useRef(false);
+  const startStudy = useCallback(() => {
+    if (starting.current) return;
+    starting.current = true;
+    resolveStudy(db)
+      .then((step) => (step.kind === "home" ? router.navigate("/(tabs)/home") : router.push(step.href)))
+      .catch((error: unknown) => {
+        console.warn("[Progress] Could not open the next step:", error);
+        starting.current = false;
+      });
+  }, [db]);
   // Home's achievement notice opens this list once through ?achievements=1.
   const { achievements: openAchievements } = useLocalSearchParams<{ achievements?: string }>();
   useEffect(() => {
@@ -120,6 +138,7 @@ export default function ProgressScreen() {
   useFocusEffect(
     useCallback(() => {
       focused.current = true;
+      starting.current = false;
       void loadData();
       return () => {
         focused.current = false;
@@ -303,7 +322,7 @@ export default function ProgressScreen() {
                   >
                     {s.progressEmptyTitle}
                   </Text>
-                  <Button onPress={() => router.push({ pathname: "/flashcards/session" })}>
+                  <Button onPress={startStudy}>
                     <Text className="text-white" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }}>
                       {s.progressStartReviewing}
                     </Text>
@@ -357,7 +376,7 @@ export default function ProgressScreen() {
           onOpenDeck={(item, title) => setDeckCardsTarget({ id: item.deckId, title })}
         />
 
-        <SecondaryDestinations destinations={["halaqa", "leaderboard"]} />
+        {isBoardEnabled() ? <SecondaryDestinations destinations={["leaderboard"]} /> : null}
 
         {/* Surah progress */}
         <Text
@@ -373,7 +392,7 @@ export default function ProgressScreen() {
           isRTL={isRTL}
           previewLimit={10}
           onViewAll={() => setSurahProgressModalOpen(true)}
-          onSetUpPlan={() => router.push("/hifz/setup" as Href)}
+          onSetUpPlan={hifzProgress === null ? () => router.push("/hifz/setup" as Href) : undefined}
           s={s}
         />
 
