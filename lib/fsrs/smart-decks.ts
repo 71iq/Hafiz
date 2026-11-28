@@ -6,6 +6,7 @@ import { reviewDueCutoff } from "./review-transition";
 import { stampsOverDeletedCards } from "./card-stamps";
 import { ayahGlyphs, glyphsBeforeWord, glyphsForWords, glyphsFromWord } from "@/lib/mushaf/glyph-words";
 import { readMemorizedAyahs } from "@/lib/hifz/memorized-ayahs";
+import { matchingRecallId, resolveRecallCardIds } from "./matching-recalls";
 import { parseSimilarCardId, similarCardId } from "./similar-card-id";
 import { isExcludedSimilarCard } from "./similar-card-exclusions";
 import { mutashabihatFront, splitQuranWords, tailHiddenWordCount } from "./similar-card-text";
@@ -543,7 +544,8 @@ export async function getSmartDeckCandidateCardIds(
         ORDER BY r.group_order, r.sort_order`,
       params,
     );
-    return rows.map((row) => similarCardId("similar", row.group_id, row.sort_order)).filter((id) => !isExcludedSimilarCard(id));
+    const eligible = rows.map((row) => similarCardId("similar", row.group_id, row.sort_order)).filter((id) => !isExcludedSimilarCard(id));
+    return resolveRecallCardIds(db, eligible);
   }
 
   const params: (string | number)[] = [];
@@ -794,29 +796,29 @@ export async function materializeSmartCardIds(
 
   const emptyCard = createEmptyCard();
   const due = emptyCard.due.toISOString();
-  const createdRows = missingIds.map((id) => ({
-    id,
-    deck_id: deckId,
-    due,
-    stability: emptyCard.stability,
-    difficulty: emptyCard.difficulty,
-    elapsed_days: emptyCard.elapsed_days,
-    scheduled_days: emptyCard.scheduled_days,
-    learning_steps: emptyCard.learning_steps,
-    reps: emptyCard.reps,
-    lapses: emptyCard.lapses,
-    state: emptyCard.state,
-    last_review: null,
-    suspended_at: null,
-    buried_until: null,
-    marked_at: null,
-    created_at: nowIso,
-    updated_at: nowIso,
-    deleted_at: null,
-  }));
-
   let insertedCount = 0;
   await db.withTransactionAsync(async (tx) => {
+    const ids = deckId === SMART_DECK_IDS.mutashabihat ? await resolveRecallCardIds(tx, [...missingIds]) : missingIds;
+    const createdRows = ids.map((id) => ({
+      id,
+      deck_id: deckId,
+      due,
+      stability: emptyCard.stability,
+      difficulty: emptyCard.difficulty,
+      elapsed_days: emptyCard.elapsed_days,
+      scheduled_days: emptyCard.scheduled_days,
+      learning_steps: emptyCard.learning_steps,
+      reps: emptyCard.reps,
+      lapses: emptyCard.lapses,
+      state: emptyCard.state,
+      last_review: null,
+      suspended_at: null,
+      buried_until: null,
+      marked_at: null,
+      created_at: nowIso,
+      updated_at: nowIso,
+      deleted_at: null,
+    }));
     // A card id is global. Skip ids that are live in any deck now, including rows a sync pull wrote
     // after the deck-scoped read above; queueing an empty card for them would overwrite real progress.
     const live = await getLiveStudyCardIds(tx, createdRows.map((row) => row.id));
@@ -931,7 +933,21 @@ export async function getSmartCardContent(
   if (cardId.startsWith("mutashabihat:")) {
     const parsed = parseSimilarCardId(cardId);
     if (!parsed) return null;
-    return getMutashabihatCardContent(db, parsed.groupId, parsed.sortOrder, "mutashabihat");
+    const content = await getMutashabihatCardContent(db, parsed.groupId, parsed.sortOrder, "mutashabihat");
+    const otherId = matchingRecallId(cardId);
+    if (!content || !otherId) return content;
+    const other = parseSimilarCardId(otherId);
+    if (!other) return content;
+    const comparison = await getMutashabihatCardContent(db, other.groupId, other.sortOrder, "mutashabihat");
+    if (!comparison) return content;
+    // Build each front in its own source group before collecting partners for the back.
+    // Start with the selected target, so it occurs once and keeps its original identity.
+    const refs = new Map<string, SmartDeckRef>();
+    for (const ref of [content.targetRef, ...content.refs, ...comparison.refs]) {
+      const key = `${ref.surah}:${ref.ayah}`;
+      if (!refs.has(key)) refs.set(key, ref);
+    }
+    return { ...content, cue: [...new Set([content.cue, comparison.cue])].join("\n"), refs: [...refs.values()] };
   }
   if (cardId.startsWith("similar-tail:")) {
     const parsed = parseSimilarCardId(cardId);

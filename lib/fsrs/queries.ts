@@ -1,3 +1,4 @@
+import { matchingRecallId, recallTaskId } from "./matching-recalls";
 import { buildLocalReviewCounts } from "@/lib/fsrs/review-activity";
 import { StudyCardDeletedError } from "@/lib/fsrs/card-errors";
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
@@ -455,28 +456,15 @@ async function insertMeaningCardRows(
  * Cards studied today. A card counts once however many learning steps or Again presses it took, so
  * learning one new card does not use up several places in the daily limit.
  */
-async function getTodayReviewedCount(db: DatabaseExecutor, deckId?: string): Promise<number> {
+async function getTodayReviewedCount(db: DatabaseExecutor, deckId?: string, newOnly = false): Promise<number> {
   const { start, end } = todayBounds();
-  if (deckId) {
-    const row = await db.getFirstAsync<{ count: number }>(
-      `SELECT COUNT(DISTINCT sl.card_id) as count
-       FROM study_log sl
-       JOIN study_cards sc ON sc.id = sl.card_id
-       WHERE sc.deck_id = ? AND sc.deleted_at IS NULL AND sl.reviewed_at >= ? AND sl.reviewed_at < ?`,
-      [deckId, start, end]
-    );
-    return row?.count ?? 0;
-  }
-
-  const row = await db.getFirstAsync<{ count: number }>(
-    `SELECT COUNT(DISTINCT sl.card_id) as count
-       FROM study_log sl
-       JOIN study_cards sc ON sc.id = sl.card_id
-      WHERE sc.deleted_at IS NULL
-        AND sl.reviewed_at >= ? AND sl.reviewed_at < ?`,
-    [start, end]
+  const rows = await db.getAllAsync<{ card_id: string; deck_id: string }>(
+    `SELECT DISTINCT sl.card_id, sc.deck_id FROM study_log sl JOIN study_cards sc ON sc.id = sl.card_id
+      WHERE sc.deleted_at IS NULL AND sl.reviewed_at >= ? AND sl.reviewed_at < ?
+        ${deckId ? "AND sc.deck_id = ?" : ""} ${newOnly ? "AND sl.state = 0" : ""}`,
+    deckId ? [start, end, deckId] : [start, end],
   );
-  return row?.count ?? 0;
+  return new Set(rows.map(row => row.deck_id === SMART_DECK_IDS.mutashabihat ? recallTaskId(row.card_id) : row.card_id)).size;
 }
 
 export async function getRemainingReviewLimit(
@@ -485,20 +473,6 @@ export async function getRemainingReviewLimit(
   limit: number
 ): Promise<number> {
   return Math.max(0, clampReviewLimit(limit) - await getTodayReviewedCount(db, deckId));
-}
-
-/** New cards of a deck first studied today: a log row written while the card was still new. */
-async function getTodayIntroducedNewCount(db: DatabaseExecutor, deckId: string): Promise<number> {
-  const { start, end } = todayBounds();
-  const row = await db.getFirstAsync<{ count: number }>(
-    `SELECT COUNT(DISTINCT sl.card_id) as count
-       FROM study_log sl
-       JOIN study_cards sc ON sc.id = sl.card_id
-      WHERE sc.deck_id = ? AND sc.deleted_at IS NULL AND sl.state = 0
-        AND sl.reviewed_at >= ? AND sl.reviewed_at < ?`,
-    [deckId, start, end]
-  );
-  return row?.count ?? 0;
 }
 
 export type DeckQueueOptions = Exclude<DueCardsForReviewOptions, number> & { limit: number; newCardsLimit: number };
@@ -517,7 +491,7 @@ export async function getDeckQueueOptions(
   if (limit <= 0) return null;
   return {
     limit,
-    newCardsLimit: Math.max(0, settings.newCardsLimit - await getTodayIntroducedNewCount(db, deckId)),
+    newCardsLimit: Math.max(0, settings.newCardsLimit - await getTodayReviewedCount(db, deckId, true)),
     newReviewOrder: settings.newReviewOrder,
     reviewSortOrder: settings.reviewSortOrder,
     newCardSortOrder: settings.newCardSortOrder,
@@ -793,7 +767,11 @@ async function ensureStudyCardRow(
 
 /** Delete a card. The tombstone and its queued upload commit together or not at all. */
 export async function deleteStudyCard(database: AppDatabase, deckId: string, cardId: string): Promise<void> {
-  await database.withTransactionAsync((db) => deleteStudyCardRow(db, deckId, cardId));
+  await database.withTransactionAsync(async (db) => {
+    await deleteStudyCardRow(db, deckId, cardId);
+    const other = deckId === SMART_DECK_IDS.mutashabihat ? matchingRecallId(cardId) : undefined;
+    if (other) await deleteStudyCardRow(db, deckId, other);
+  });
 }
 
 
