@@ -72,6 +72,17 @@
       ]
     },
     {
+      "id": "ls5-make-up-short",
+      "title": "LS-5: streak 3 with yesterday missed, the 09:00 session makes it up and today stays open",
+      "covers": ["ls:LS-5", "baseline:D11"],
+      "now": "08:00",
+      "setupDaysAgo": 10,
+      "history": [{ "from": -4, "to": -2, "status": "done" }],
+      "session": { "at": "09:00" },
+      "expect": { "headline": "make_up_open", "streak": 3 },
+      "matrix": { "profile": ["self", "child"] }
+    },
+    {
       "id": "ls5-earn-back",
       "title": "LS-5: earn-back window day 2, day 1 recited",
       "covers": ["ls:LS-5"],
@@ -197,6 +208,16 @@
       "setupDaysAgo": 30,
       "history": [{ "from": -10, "to": 0, "status": "done" }],
       "session": { "at": "20:30" },
+      "expect": { "headline": "done_today", "todayStatus": "done" },
+      "matrix": { "profile": ["self", "child"] }
+    },
+    {
+      "id": "ls-done-late",
+      "title": "DAY-DONE after a late finish at 22:30",
+      "now": "23:00",
+      "setupDaysAgo": 30,
+      "history": [{ "from": -10, "to": 0, "status": "done" }],
+      "finishedAt": "22:30",
       "expect": { "headline": "done_today", "todayStatus": "done" },
       "matrix": { "profile": ["self", "child"] }
     },

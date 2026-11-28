@@ -88,6 +88,26 @@ export const FUTURE_INPUTS: Readonly<Record<string, string>> = {
   earnbackDeclined: "WP-03",
 };
 
+/**
+ * Future inputs that 2.5.1 reads when it picks the evening kind or graceStakeReal: the 2-in-7 and
+ * 4-in-7 caps and the three-in-a-row skip, the buddy kind, the month kind, an off-app wird day and the
+ * v4 grace row. Only a fixture carrying one of them may state a kind the oracle does not derive.
+ */
+export const KIND_INPUTS: readonly string[] = [
+  "eveningHistory",
+  "buddy",
+  "link",
+  "monthGoal",
+  "monthCalendar",
+  "offApp",
+  "graceRowFrom",
+];
+
+/** The fixture carries an input the oracle cannot read that can change the evening kind. */
+export function hasKindInput(fixture: Pick<Fixture, "future">): boolean {
+  return Object.keys(fixture.future).some((key) => KIND_INPUTS.includes(key));
+}
+
 const STATUSES = ["done", "made_up", "earned_back", "excused", "paused", "grace"] as const;
 const EVENING_KINDS = [
   "firstWeek",
@@ -159,6 +179,7 @@ const fixtureBody = {
     .object({
       late_reminder: z.boolean().optional(),
       friday_kahf: z.boolean().optional(),
+      /** A clock anchor the user chose. A slot at it may fire in the quiet night (3.6). */
       anchorAt: hhmm.optional(),
       reviewAt: hhmm.optional(),
     })
@@ -186,9 +207,15 @@ const fixtureBody = {
     .strict()
     .optional(),
   homeOpens: z.array(hhmm).optional(),
+  /** When today's wird was finished, as the widget reads it (lib/widget/load.ts todayFinishedAt). */
+  finishedAt: hhmm.optional(),
   /** Run the day for `days` days from `today`: plan at 03:00, deliver what fires before `doneAt`, then record the wird. */
   simulate: z.object({ days: z.number().int().positive(), doneAt: hhmm }).strict().optional(),
-  /** What the fixture means, checked against the deployed snapshot at `now`; eveningKind and graceStakeReal steer the oracle. */
+  /**
+   * What the fixture means, checked against the deployed snapshot at `now`. eveningKind and
+   * graceStakeReal are checked against the oracle's derivation; they steer the oracle only when the
+   * fixture carries a KIND_INPUTS future input the oracle cannot read.
+   */
   expect: z
     .object({
       headline: z.enum(HEADLINES),
@@ -302,6 +329,10 @@ export type Oracle = Readonly<{
   cutoffToday: Date;
   cutoffTomorrow: Date;
   eveningKind: EveningKind | null;
+  /** The kind and graceStakeReal from the deployed inputs alone, before any fixture override. */
+  derivedKind: EveningKind | null;
+  graceStakeReal: boolean;
+  derivedGraceStakeReal: boolean;
   eagerStart: Date;
   stakeAt: (at: Date) => StakeView;
   /** Eager urgency or face may show (2.5 consequences, 5.3). */
@@ -494,7 +525,7 @@ export function buildCase(fixture: Fixture): Case {
     appearance: { colorMode: "fixed", colors: WIDGET_PALETTES.beige },
     showZayt: true,
     showNumbers: true,
-    todayFinishedAt: null,
+    todayFinishedAt: fixture.finishedAt ? clock.at(today, minutesOf(fixture.finishedAt)) : null,
   });
   const widget = { en: buildWidgetTimeline(widgetInput("en")), ar: buildWidgetTimeline(widgetInput("ar")) };
   const widgetToday = {} as Record<Language, WidgetEntry[]>;
@@ -611,12 +642,13 @@ function buildOracle(input: {
   };
 
   // 2.5.1, without the buddy, milestone and month kinds or the caps, which need inputs the deployed
-  // code does not have. A fixture that needs them states the kind in expect.eveningKind.
+  // code does not have. A fixture that needs them carries a KIND_INPUTS future input and states the kind.
   const atV = stakeAt(V);
   const graceHeld = project(today, V).snapshot.graceHeld;
-  const graceStakeReal =
-    fixture.expect.graceStakeReal ?? (graceHeld === 1 || (graceHeld >= 2 && nextGraceIn(days, today) >= 4));
-  const derivedKind: EveningKind | null =
+  const derivedGraceStakeReal = graceHeld === 1 || (graceHeld >= 2 && nextGraceIn(days, today) >= 4);
+  const override = hasKindInput(fixture);
+  const graceStakeReal = (override ? fixture.expect.graceStakeReal : undefined) ?? derivedGraceStakeReal;
+  const kindFrom = (real: boolean): EveningKind | null =>
     atV.target !== "today"
       ? null
       : firstWeek
@@ -625,10 +657,12 @@ function buildOracle(input: {
           ? "calm"
           : atV.stake === "streak"
             ? "streakStake"
-            : atV.stake === "grace" && graceStakeReal
+            : atV.stake === "grace" && real
               ? "graceStake"
               : "gain";
-  const eveningKind = fixture.expect.eveningKind !== undefined ? fixture.expect.eveningKind : derivedKind;
+  const derivedKind = kindFrom(derivedGraceStakeReal);
+  const eveningKind =
+    override && fixture.expect.eveningKind !== undefined ? fixture.expect.eveningKind : kindFrom(graceStakeReal);
   const stakeKind = eveningKind === "streakStake" || eveningKind === "graceStake";
   const eagerStart = stakeKind ? earlier(V, plus(Rday, -120)) : plus(Rday, -120);
   const inLast = (at: Date) => at.getTime() >= Rday.getTime() - HOUR && at.getTime() < Rday.getTime();
@@ -667,6 +701,9 @@ function buildOracle(input: {
     cutoffToday,
     cutoffTomorrow,
     eveningKind,
+    derivedKind,
+    graceStakeReal,
+    derivedGraceStakeReal,
     eagerStart,
     stakeAt,
     escalationAllowed,
@@ -718,7 +755,11 @@ export function widgetTexts(entry: WidgetEntry): string[] {
   return [entry.line, entry.note, entry.contentDescription].filter((text): text is string => text !== null);
 }
 
-/** Mood families (2.9.1) for the deployed widget poses. "distress" is retired by 1.1 and 5.3. */
+/**
+ * Mood families (2.9.1) for the deployed widget poses. "distress" is every face 1.1, 4.4 and 5.3
+ * retire, relieved included. impatient is 4.4's antsy, the ready set, which shows inside eager
+ * evenings, so it counts as eager.
+ */
 export function poseFamily(
   pose: WidgetPose | null,
 ): "calm" | "warm" | "eager" | "rest" | "celebrate" | "distress" | null {
@@ -736,14 +777,13 @@ export function poseFamily(
     case "open_halo":
       return "warm";
     case "eager":
+    case "impatient":
       return "eager";
     case "sit":
       return "rest";
     case "shimmer":
     case "shimmer_halo":
     case "milestone":
-    case "relieved":
-    case "relieved_halo":
       return "celebrate";
     default:
       return "distress";

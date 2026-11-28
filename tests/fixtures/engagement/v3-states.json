@@ -274,13 +274,14 @@
     },
     {
       "id": "cp2-hijri-month-8-missed",
-      "title": "A Hijri month with 8 of 30 days missed",
+      "title": "A Hijri month with 8 of 30 days missed: 30 Jumada I 1448, today kept",
       "covers": ["cp2:hijri-month-8-missed"],
-      "now": "15:00",
+      "today": "2026-11-10",
+      "now": "21:00",
       "setupDaysAgo": 60,
       "history": [
-        { "from": -30, "to": -1, "status": "done" },
-        { "on": -28, "status": "none" },
+        { "from": -29, "to": 0, "status": "done" },
+        { "on": -27, "status": "none" },
         { "on": -24, "status": "none" },
         { "on": -21, "status": "none" },
         { "on": -17, "status": "none" },
@@ -289,12 +290,13 @@
         { "on": -6, "status": "none" },
         { "on": -3, "status": "none" }
       ],
-      "expect": { "headline": "at_risk" },
+      "expect": { "headline": "done_today", "todayStatus": "done" },
       "future": { "monthCalendar": "hijri", "monthGoal": 80 },
       "pending": [
         {
           "wp": "WP-19",
-          "rule": "the Hijri month ring counts 22 wird days of 30 planned; grace days are planned days that are not wird days"
+          "rule": "the Hijri month ring for Jumada I 1448 counts 22 wird days of 30 planned; grace days are planned days that are not wird days",
+          "expect": { "count": 22, "planned": 30 }
         }
       ]
     },

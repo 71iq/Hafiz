@@ -21,11 +21,13 @@ import fs from "node:fs";
 import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
 import type { HabitDay } from "@/lib/habit/types";
 import { formatNumber } from "@/lib/i18n/count";
+import { hijriDateOf } from "@/lib/notifications/ramadan";
 import { planNotifications, type DeliveredReminder } from "@/lib/notifications/planner";
 import { WIRD_TYPES } from "@/lib/notifications/types";
 import {
   buildCase,
   FUTURE_INPUTS,
+  hasKindInput,
   hhmmOf,
   KNOWN_DEFECTS_FILE,
   LANGUAGES,
@@ -156,6 +158,15 @@ function todayTexts(c: Case, surface: Text["surface"]): Text[] {
     }
   }
   return texts;
+}
+
+/**
+ * 3.6: the one slot allowed in the quiet night is at an anchor the user set inside it. The fixtures
+ * model that as a clock anchor (`prefs.anchorAt`); Suhoor needs Ramadan, which no fixture turns on.
+ * The default prayer anchor is not user-set, so a slot at it in the night is a defect.
+ */
+function atUserAnchorInNight(c: Case, slot: Case["slots"][number]["slot"]): boolean {
+  return c.fixture.prefs.anchorAt !== undefined && slot.at.getTime() === c.times(slot.localDate).anchorAt.getTime();
 }
 
 function describeText(c: Case, text: Text): string {
@@ -334,11 +345,11 @@ const RULES: readonly Rule[] = [
   {
     id: "2.3.quiet-night.notification",
     wp: "WP-09",
-    spec: "3.6, P-09: nothing is sent in the quiet night from R_day to the next W, except at the reminder anchor",
+    spec: "3.6, P-09: nothing is sent in the quiet night from R_day to the next W, except at an anchor the user set inside it",
     check: (c) =>
       c.slots
         .filter(({ slot }) => slot.at.getTime() >= c.oracle.Rday.getTime() && slot.at.getTime() < c.oracle.W.getTime())
-        .filter(({ slot }) => slot.at.getTime() !== c.times(slot.localDate).anchorAt.getTime())
+        .filter(({ slot }) => !atUserAnchorInNight(c, slot))
         .map(({ slot }) => `${slot.type} at ${slot.localDate} ${hhmmOf(c.clock, slot.at)} falls in the quiet night`),
   },
   {
@@ -364,12 +375,7 @@ const RULES: readonly Rule[] = [
         });
       }
       for (const { slot, text } of c.slots) {
-        if (
-          slot.at.getTime() < from ||
-          slot.at.getTime() >= to ||
-          slot.at.getTime() === c.times(slot.localDate).anchorAt.getTime()
-        )
-          continue;
+        if (slot.at.getTime() < from || slot.at.getTime() >= to || atUserAnchorInNight(c, slot)) continue;
         for (const language of LANGUAGES)
           if (matches(TODAY_WORD, text[language])) problems.push(`notification ${language} "${text[language]}"`);
       }
@@ -723,10 +729,16 @@ describe("each fixture means what it says", () => {
       ...(want.streak !== undefined ? { streak: snapshot.streak.length } : {}),
       ...(want.graceHeld !== undefined ? { graceHeld: snapshot.graceHeld } : {}),
       ...(want.todayStatus !== undefined ? { todayStatus: snapshot.streak.todayStatus } : {}),
-      ...(want.eveningKind !== undefined ? { eveningKind: c.oracle.eveningKind } : {}),
+      // The stated kind and graceStakeReal must follow from the inputs, unless the fixture carries an
+      // input the oracle cannot read; then the stated value is the oracle's.
+      ...(want.eveningKind !== undefined
+        ? { eveningKind: hasKindInput(fixture) ? c.oracle.eveningKind : c.oracle.derivedKind }
+        : {}),
+      ...(want.graceStakeReal !== undefined
+        ? { graceStakeReal: hasKindInput(fixture) ? c.oracle.graceStakeReal : c.oracle.derivedGraceStakeReal }
+        : {}),
     };
-    const { graceStakeReal: _real, ...wanted } = want;
-    expect(actual).toEqual(wanted);
+    expect(actual).toEqual(want);
     // P-01: every surface renders offline, in both locales, with something to show.
     for (const language of LANGUAGES) expect(c.widget[language].entries.length).toBeGreaterThan(0);
     expect(networkCalls).toEqual([]);
@@ -773,6 +785,78 @@ describe("honesty rules", () => {
         2,
       )}\n`,
     );
+  });
+});
+
+describe("rule regressions", () => {
+  const byId = (id: string) => {
+    const fixture = fixtures.find((candidate) => candidate.id === id);
+    if (!fixture) throw new Error(`no fixture ${id}`);
+    return fixture;
+  };
+  const rule = (id: string) => RULES.find((candidate) => candidate.id === id)!;
+
+  it("3.6: a slot at the default anchor inside the quiet night fails, one at a clock anchor the user set there passes", () => {
+    // London on 21 June with R = 01:30: W is 06:30, and the only slot in the night is the default
+    // Fajr anchor's make-up reminder at 04:00.
+    const base = byId("times-stake-london-0621-r0130");
+    const c = caseOf(base);
+    const inNight = (k: Case) =>
+      k.slots.filter(
+        ({ slot }) => slot.at.getTime() >= k.oracle.Rday.getTime() && slot.at.getTime() < k.oracle.W.getTime(),
+      );
+    const night = inNight(c);
+    expect(night.length).toBeGreaterThan(0);
+    expect(night.every(({ slot }) => slot.at.getTime() === c.times(slot.localDate).anchorAt.getTime())).toBe(true);
+    expect(rule("2.3.quiet-night.notification").check(c)).toHaveLength(night.length);
+
+    // The same night with a clock anchor the user set at 05:00, inside it: a slot there is exempt.
+    const chosen = buildCase({ ...base, id: "scratch-anchor-0500", prefs: { anchorAt: "05:00" } });
+    const atAnchor = inNight(chosen).filter(
+      ({ slot }) => slot.at.getTime() === chosen.times(slot.localDate).anchorAt.getTime(),
+    );
+    expect(atAnchor.length).toBeGreaterThan(0);
+    expect(rule("2.3.quiet-night.notification").check(chosen)).toHaveLength(inNight(chosen).length - atAnchor.length);
+  });
+
+  it("2.9, D11: the commitment after a morning make-up at a short streak fails the honesty rule", () => {
+    const c = caseOf(byId("ls5-make-up-short-self"));
+    expect(c.session).toMatchObject({ commitment: true, todayOpenAfter: true });
+    expect(rule("2.9.session.commitment-honest").check(c)).toEqual(["the commitment line shows while today is open"]);
+  });
+
+  it("4.4: impatient is the antsy still of the eager evening; relieved faces are retired", () => {
+    expect(poseFamily("impatient")).toBe("eager");
+    expect(poseFamily("relieved")).toBe("distress");
+    expect(poseFamily("relieved_halo")).toBe("distress");
+    const c = caseOf(byId("ls-done-late-self"));
+    expect(c.widgetToday.en.map((entry) => entry.pose)).toContain("relieved_halo");
+    expect(rule("5.3.distress-pose.widget").check(c)).not.toEqual([]);
+  });
+
+  it("a stated evening kind or graceStakeReal must follow from the inputs unless a kind input is present", () => {
+    const base = byId("times-nonstake-none-1221-r2300");
+    const wrong = buildCase({ ...base, expect: { ...base.expect, eveningKind: "graceStake", graceStakeReal: true } });
+    expect(wrong.oracle.derivedKind).toBe("gain");
+    expect(wrong.oracle.eveningKind).toBe("gain");
+    expect(wrong.oracle.derivedGraceStakeReal).toBe(false);
+    const capped = byId("cp3-grace-cap-2-in-7");
+    expect(hasKindInput(capped)).toBe(true);
+    expect(caseOf(capped).oracle.eveningKind).toBe(capped.expect.eveningKind);
+  });
+
+  it("the Hijri month fixture lays out one whole 30-day month ending today", () => {
+    const fixture = byId("cp2-hijri-month-8-missed");
+    const c = caseOf(fixture);
+    const today = hijriDateOf(fixture.today);
+    const first = hijriDateOf(addDays(fixture.today, -29));
+    if (!today || !first) return; // no umalqura calendar in this runtime
+    expect(first).toMatchObject({ year: today.year, month: today.month, day: 1 });
+    expect(today.day).toBe(30);
+    expect(hijriDateOf(addDays(fixture.today, 1))?.day).toBe(1);
+    const inMonth = c.days.filter((day) => day.localDate >= addDays(fixture.today, -29));
+    expect(inMonth.length).toBe(22);
+    expect(c.days.length).toBe(22);
   });
 });
 
