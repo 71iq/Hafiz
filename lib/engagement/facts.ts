@@ -13,7 +13,9 @@ import { nextStreakMilestone } from "@/lib/habit/milestones";
 import type { WirdMinimum } from "@/lib/habit/minimum";
 import type { HabitRules } from "@/lib/habit/rules-date";
 import type { HabitSnapshot } from "@/lib/habit/snapshot";
-import { longestStreak, runLengthEndingOn, runStartsThrough, type DayMap } from "@/lib/habit/streak";
+import type { DayMap } from "@/lib/habit/streak";
+import { countsTowardLength } from "@/lib/habit/types";
+import { rulesOfRun } from "@/lib/habit/rules-date";
 import { RECITED_STATUSES, type DayStatus, type HabitDay } from "@/lib/habit/types";
 import type { EngagementProfile } from "@/lib/engagement/clock";
 
@@ -160,30 +162,56 @@ export function latestReturn(
   today: LocalDate,
   restDays: (date: LocalDate) => boolean = () => false,
 ): LocalDate | null {
-  let first: LocalDate | null = null;
-  for (const day of days.values()) {
-    if (day.localDate <= today && isWirdDay(day) && (first === null || day.localDate < first)) first = day.localDate;
-  }
+  return latestReturnIn(days, [...days.keys()].filter((date) => date <= today).sort(), today, restDays);
+}
+
+/** latestReturn over `sorted`, the stored dates through `today` in order. */
+function latestReturnIn(
+  days: DayMap,
+  sorted: readonly LocalDate[],
+  today: LocalDate,
+  restDays: (date: LocalDate) => boolean,
+): LocalDate | null {
+  const first = sorted.find((date) => isWirdDay(days.get(date))) ?? null;
   if (first === null) return null;
+  // Walk the covered dates in order; the uncovered dates between two of them are each a gap day
+  // unless they fall on a rest weekday. Rest weekdays are checked only for those dates.
+  const covered = sorted.filter((date) => date > first);
   let back: LocalDate | null = null;
   let gap = 0;
-  for (let date = addDays(first, 1); date <= today; date = addDays(date, 1)) {
-    const day = days.get(date);
+  let cursor = first;
+  const countUncovered = (from: LocalDate, to: LocalDate) => {
+    // Dates strictly between `from` and `to`, none of them stored.
+    const between = dayNumber(to) - dayNumber(from) - 1;
+    if (between <= 0) return 0;
+    let count = 0;
+    let date = addDays(from, 1);
+    for (let index = 0; index < between; index += 1, date = addDays(date, 1)) if (!restDays(date)) count += 1;
+    return count;
+  };
+  for (const date of covered) {
+    gap += countUncovered(cursor, date);
+    const day = days.get(date)!;
     if (isWirdDay(day)) {
       // gapBefore counts the wird day itself unless it falls on a rest weekday.
       if (gap + (restDays(date) ? 0 : 1) >= RETURN_GAP) back = date;
       gap = 0;
-    } else if (!((day && SET_ASIDE.has(day.status)) || restDays(date))) {
+    } else if (!(SET_ASIDE.has(day.status) || restDays(date))) {
       gap += 1;
     }
+    cursor = date;
   }
+  gap += countUncovered(cursor, addDays(today, 1));
   // `gap` is now the open gap after the last wird day, through today.
   return back !== null && gap < RETURN_GAP ? back : null;
 }
 
 /** returnWeekDay: 1 on the return day, up to 7 for the days after it. */
 export function returnWeekDay(days: DayMap, today: LocalDate, restDays?: (date: LocalDate) => boolean): number | null {
-  const back = latestReturn(days, today, restDays);
+  return returnWeekDayOf(latestReturn(days, today, restDays), today);
+}
+
+function returnWeekDayOf(back: LocalDate | null, today: LocalDate): number | null {
   if (back === null) return null;
   const day = diffDays(back, today) + 1;
   return day >= 1 && day <= RETURN_WEEK ? day : null;
@@ -238,6 +266,11 @@ export type FactsInput = Readonly<{
   /** multiDevice: another heartbeat in the last 7 days (WP-14). */
   multiDevice?: boolean;
   monthGoal?: MonthGoalFact | null;
+  /**
+   * graceHeld and nextGraceIn when the caller already walked grace for this instant (the planner's
+   * projection, D-05). Left out, the facts walk the days.
+   */
+  grace?: Readonly<{ held: number; nextGraceIn: number }>;
 }>;
 
 export type Target = "today" | "yesterday";
@@ -310,23 +343,76 @@ export function afterDeadlineOf(streak: number, graceHeld: number): AfterDeadlin
   return streak >= HOLD_FROM ? "hold" : "restart";
 }
 
-/** Every run of covered days through `today`, by its last day, with its length counted by D-02. */
-function runsThrough(days: DayMap, today: LocalDate, rules: HabitRules): { last: LocalDate; length: number }[] {
-  return runStartsThrough(days, today).map((start) => {
-    let last = start;
-    while (days.has(addDays(last, 1)) && addDays(last, 1) <= today) last = addDays(last, 1);
-    return { last, length: runLengthEndingOn(days, last, rules) };
-  });
+const DAY_MS = 86_400_000;
+
+/** Day numbers by date, kept across calls: the planner reads the same years of dates many times. */
+const DAY_NUMBERS = new Map<LocalDate, number>();
+
+function dayNumber(date: LocalDate): number {
+  let number = DAY_NUMBERS.get(date);
+  if (number === undefined) {
+    number = Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10))) / DAY_MS;
+    DAY_NUMBERS.set(date, number);
+  }
+  return number;
+}
+
+type Run = Readonly<{ start: LocalDate; last: LocalDate; length: number }>;
+
+/**
+ * One pass over the days through `today`: every run of consecutive covered days with its length
+ * counted by D-02 (as runLengthEndingOn counts it), the longest of them (longestStreak) and the
+ * lifetime through today and yesterday. Day numbers stand in for date strings, since the planner
+ * calls this for several instants over years of history.
+ */
+function historyOf(
+  days: DayMap,
+  today: LocalDate,
+  rules: HabitRules,
+): {
+  dates: LocalDate[];
+  runs: Run[];
+  longest: number;
+  lifetime: number;
+  lifetimeBefore: number;
+} {
+  const dates = [...days.keys()].filter((date) => date <= today).sort();
+  const yesterday = addDays(today, -1);
+  const runs: Run[] = [];
+  let lifetime = 0;
+  let lifetimeBefore = 0;
+  let start: LocalDate | null = null;
+  let last: LocalDate | null = null;
+  let length = 0;
+  let previous = Number.NaN;
+  let runRules = rulesOfRun(today, rules);
+  for (const date of dates) {
+    const number = dayNumber(date);
+    const day = days.get(date)!;
+    if (number - previous !== 1) {
+      if (start !== null && last !== null) runs.push({ start, last, length });
+      start = date;
+      length = 0;
+      runRules = rulesOfRun(date, rules);
+    }
+    if (countsTowardLength(day.status, runRules)) length += 1;
+    if (isWirdDay(day)) {
+      lifetime += 1;
+      if (date <= yesterday) lifetimeBefore += 1;
+    }
+    last = date;
+    previous = number;
+  }
+  if (start !== null && last !== null) runs.push({ start, last, length });
+  return { dates, runs, longest: runs.reduce((max, run) => Math.max(max, run.length), 0), lifetime, lifetimeBefore };
 }
 
 /**
  * bestNotJustEnded: the longest streak is not the run that ended most recently. True when some
  * other run, the current one included, has the longest length.
  */
-function bestNotJustEndedOf(days: DayMap, snapshot: HabitSnapshot, rules: HabitRules): boolean {
-  const longest = longestStreak(days, snapshot.today, rules);
+function bestNotJustEndedOf(runs: readonly Run[], longest: number, snapshot: HabitSnapshot): boolean {
   if (longest === 0) return false;
-  const runs = runsThrough(days, snapshot.today, rules);
   const current = snapshot.streak.lastCoveredDay;
   const ended = runs.filter((run) => run.last !== current);
   const justEnded = ended.at(-1) ?? null;
@@ -340,8 +426,8 @@ export function deriveFacts(input: FactsInput): EngagementFacts {
   const yesterday = addDays(today, -1);
   const child = profile === "child";
 
-  const lifetime = lifetimeThrough(days, today);
-  const lifetimeBefore = lifetimeThrough(days, yesterday);
+  const history = historyOf(days, today, rules);
+  const { lifetime, lifetimeBefore } = history;
   const firstDay = input.days.reduce<LocalDate | null>(
     (first, day) => (first === null || day.localDate < first ? day.localDate : first),
     null,
@@ -351,7 +437,7 @@ export function deriveFacts(input: FactsInput): EngagementFacts {
   const firstWeekDay = withinSetup && lifetime >= 1 && lifetime <= FIRST_WEEK_DAYS ? lifetime : null;
   const firstWeekEvening = withinSetup && lifetimeBefore >= 1 && lifetimeBefore <= FIRST_WEEK_DAYS - 1;
 
-  const { held: graceHeld, nextGraceIn } = graceFacts(days, today, rules);
+  const { held: graceHeld, nextGraceIn } = input.grace ?? graceFacts(days, today, rules);
   const streak = snapshot.streak.length;
   const kind = snapshot.headline.kind;
   // The target follows the headline: make-up while yesterday is open, today while it is at risk or
@@ -390,7 +476,7 @@ export function deriveFacts(input: FactsInput): EngagementFacts {
   const milestoneKind: MilestoneKind = streakNearer ? "streak" : "lifetime";
   const milestoneIn = streakNearer ? streakMilestoneIn : lifetimeMilestoneIn;
 
-  const back = returnWeekDay(days, today, input.restDays);
+  const back = returnWeekDayOf(latestReturnIn(days, history.dates, today, input.restDays ?? (() => false)), today);
   return {
     today,
     lifetime,
@@ -414,8 +500,8 @@ export function deriveFacts(input: FactsInput): EngagementFacts {
     graceAtStake,
     stake: streakAtStake ? "streak" : graceAtStake ? "grace" : "none",
     afterDeadline: target === null ? null : afterDeadlineOf(streak, stakeGrace),
-    firstRun: snapshot.streak.startDay !== null && runStartsThrough(days, today).length === 1,
-    bestNotJustEnded: bestNotJustEndedOf(days, snapshot, rules),
+    firstRun: snapshot.streak.startDay !== null && history.runs.length === 1,
+    bestNotJustEnded: bestNotJustEndedOf(history.runs, history.longest, snapshot),
     yesterdayWird: isWirdDay(days.get(yesterday)),
     yesterdayKept: isKept(days.get(yesterday)),
     minIsOnePage: input.minimum.pages === 1,

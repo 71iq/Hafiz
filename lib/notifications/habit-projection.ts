@@ -38,9 +38,22 @@ export type HabitProjection = Readonly<{
    * before the last 30 and every day since, which is everything lifecycle state reads.
    */
   days: readonly HabitDay[];
+  /**
+   * The per-run grace walk at the instant (2.4 graceHeld, nextGraceIn), when the projection has it
+   * without another pass over the history. Facts read it instead of walking every day again.
+   */
+  grace?: Readonly<{ held: number; nextGraceIn: number }>;
 }>;
 
-export type HabitProjector = (date: LocalDate, at: Date) => HabitProjection;
+export type HabitProjector = ((date: LocalDate, at: Date) => HabitProjection) &
+  Readonly<{
+    /**
+     * Every settled day through `date` at `at`, as the full replay would have them: the days before
+     * the cut settled once, then the projection's window. For facts that read the whole history
+     * (lib/engagement/facts.ts), without a replay per instant.
+     */
+    settledDays: (date: LocalDate, at: Date) => readonly HabitDay[];
+  }>;
 
 /**
  * Days before `from` minus this many are settled once and summarized. 8 days covers the earn-back
@@ -113,6 +126,8 @@ type EarlierSummary = Readonly<{
   longest: number;
   /** For lifecycle state: the first settled day, the latest one and those of the last 30 days. */
   lifecycleDays: readonly HabitDay[];
+  /** Every settled day before the cut. */
+  settledDays: readonly HabitDay[];
 }>;
 
 /**
@@ -237,10 +252,13 @@ export function createHabitProjector(input: HabitProjectionInput, from: LocalDat
       longest = Math.max(longest, run);
       previous = day;
     }
-    const held = walkGrace(days, addDays(date, 1), earlier.walk.clone()).held;
+    const graceWalk = walkGrace(days, addDays(date, 1), earlier.walk.clone());
+    const held = graceWalk.held;
 
     const restoreEarnBack = (earnBack: EarnBack): EarnBack =>
-      reachesEarlier(earnBack.lastDay) ? { ...earnBack, brokenLength: earnBack.brokenLength + missingLength } : earnBack;
+      reachesEarlier(earnBack.lastDay)
+        ? { ...earnBack, brokenLength: earnBack.brokenLength + missingLength }
+        : earnBack;
     const snapshot: HabitSnapshot = {
       ...base,
       streak,
@@ -250,11 +268,15 @@ export function createHabitProjector(input: HabitProjectionInput, from: LocalDat
       nextMilestone: nextStreakMilestone(streak.length),
       tier: streakTier(streak.length),
     };
-    return { snapshot, days: [...earlier.lifecycleDays, ...throughDate.map((day) => days.get(day)!)] };
+    return {
+      snapshot,
+      days: [...earlier.lifecycleDays, ...throughDate.map((day) => days.get(day)!)],
+      grace: { held, nextGraceIn: graceWalk.nextGraceIn },
+    };
   };
 
   const memo = new Map<string, HabitProjection>();
-  return (date, at) => {
+  const projector = (date: LocalDate, at: Date): HabitProjection => {
     if (date < from || at.getTime() < settledFrom) return replayHabit(input, date, at);
     const key = `${date}|${at.getTime()}`;
     let projection = memo.get(key);
@@ -264,6 +286,13 @@ export function createHabitProjector(input: HabitProjectionInput, from: LocalDat
     }
     return projection;
   };
+  const settledDays = (date: LocalDate, at: Date): readonly HabitDay[] => {
+    const projection = projector(date, at);
+    if (date < from || at.getTime() < settledFrom) return projection.days;
+    const window = projection.days.filter((day) => day.localDate >= cut);
+    return [...earlier.settledDays.filter((day) => day.localDate < cut && day.localDate <= date), ...window];
+  };
+  return Object.assign(projector, { settledDays });
 }
 
 /** Settles the days before the cut once, the way the full replay settles them for any later date. */
@@ -332,6 +361,7 @@ function summarizeEarlier(
     runRules: covered ? runRules : "new",
     longest,
     lifecycleDays: lifecycleDates.map((date) => settled.get(date)!),
+    settledDays: dates.map((date) => settled.get(date)!),
   };
 }
 

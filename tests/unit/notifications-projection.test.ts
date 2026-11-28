@@ -1,10 +1,11 @@
 import * as fc from "fast-check";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
-import type { HabitRules } from "@/lib/habit/rules-date";
+import { DEFAULT_HABIT_RULES, type HabitRules } from "@/lib/habit/rules-date";
 import { runStartsThrough, toDayMap } from "@/lib/habit/streak";
 import type { DayStatus, HabitDay, HabitPause } from "@/lib/habit/types";
 import type { DayClock } from "@/lib/notifications/clock";
 import { createHabitProjector, replayHabit, type HabitProjectionInput } from "@/lib/notifications/habit-projection";
+import { graceFacts } from "@/lib/engagement/facts";
 import { comebackCadence, planNotifications, type PlannerInput } from "@/lib/notifications/planner";
 import { DEFAULT_REMINDER_PREFS } from "@/lib/notifications/types";
 import type { DayPrayerTimes } from "@/lib/prayer/times";
@@ -81,6 +82,21 @@ function expectSameAsReplay(input: HabitProjectionInput, from: LocalDate, dates:
       const fast = project(date, at);
       const full = replayHabit(input, date, at);
       expect({ date, at, snapshot: fast.snapshot }).toEqual({ date, at, snapshot: full.snapshot });
+      // WP-09: the settled days the facts read are the replay's, through the date.
+      const byDate = (list: readonly HabitDay[]) => [...list].sort((x, y) => (x.localDate < y.localDate ? -1 : 1));
+      expect({ date, at, days: byDate(project.settledDays(date, at)) }).toEqual({
+        date,
+        at,
+        days: byDate(full.days.filter((day) => day.localDate <= date)),
+      });
+      // ...and its grace walk is the facts' own walk over those days (2.4 graceHeld, nextGraceIn).
+      if (fast.grace) {
+        expect({ date, at, grace: fast.grace }).toEqual({
+          date,
+          at,
+          grace: graceFacts(toDayMap(full.days), date, input.habit.rules ?? DEFAULT_HABIT_RULES),
+        });
+      }
       for (const ramadanStart of [false, true]) {
         expect(comebackCadence(fast.days, date, CLOCK.weekdayOf(date), ramadanStart)).toEqual(
           comebackCadence(full.days, date, CLOCK.weekdayOf(date), ramadanStart),
