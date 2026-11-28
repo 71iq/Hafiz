@@ -132,24 +132,25 @@ const COVERED_TODAY = new Set(["done_today", "excused_today", "rest_day", "kept_
 
 /**
  * Today already has its wird, an excuse, a pause or a rest day. The headline alone is not enough: an
- * open earn-back leads the headline even on a day that is already done.
+ * open earn-back or make-up leads the headline even on a day that is already done or a rest day.
  */
 export function isCoveredToday(snapshot: HabitSnapshot): boolean {
-  return snapshot.streak.todayStatus !== null || COVERED_TODAY.has(snapshot.headline.kind);
+  return snapshot.streak.todayStatus !== null || snapshot.restToday || COVERED_TODAY.has(snapshot.headline.kind);
 }
 
 /**
  * Today is excused, paused or a rest day: the user set the day aside, so nothing presses them to
- * recite. A day already done is not set aside; yesterday's open make-up can still be reminded then
- * (STR-07). A future rest day is set aside too: the projection writes its paused row, and the
- * headline names it even when no run goes into it (D-28).
+ * recite, not even yesterday's open make-up. A day already done is not set aside; yesterday's open
+ * make-up can still be reminded then (STR-07). A rest day is read from the record, not the headline:
+ * after a missed day the make-up headline leads and no rest row is written, but the day is still a
+ * rest day (D-28, 3.3). A future rest day is set aside the same way.
  */
 export function isSetAsideToday(snapshot: HabitSnapshot, pause: HabitPause | null, date: LocalDate): boolean {
   const status = snapshot.streak.todayStatus;
   return (
     status === "excused" ||
     status === "paused" ||
-    snapshot.headline.kind === "rest_day" ||
+    (status === null && snapshot.restToday) ||
     (pause !== null && pause.start <= date && date <= pause.end)
   );
 }

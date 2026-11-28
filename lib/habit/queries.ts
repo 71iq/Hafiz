@@ -206,12 +206,39 @@ export async function makeUpTarget(
   }
   const dhuhr = given ?? (await readDhuhrResolver(db));
   if (now.getTime() >= makeUpCutoffFor(yesterday, dhuhr).getTime()) return null;
-  const rows = await db.getAllAsync<{ local_date: LocalDate; status: string | null }>(
-    "SELECT local_date, status FROM habit_days WHERE local_date IN (?, ?)",
-    [yesterday, dayBefore],
-  );
-  const statusOf = (date: LocalDate) => rows.find((row) => row.local_date === date)?.status ?? null;
-  return canStillMakeUp(statusOf(yesterday)) && statusOf(dayBefore) !== null ? yesterday : null;
+  // The settle pass may not have run since yesterday (a review opened from a reminder, or a session
+  // left open overnight), so the days are read as settle would leave them now. A rest day after a
+  // kept day is then its paused row, with nothing to make up, and an unsettled grace day before
+  // yesterday keeps the run, the same as the overview the session screens show (D-28, STR-14).
+  const settings = await readHabitSettings(db);
+  const days = toDayMap(settledInMemory(await readHabitDays(db), { now, dhuhr, settings }));
+  return canStillMakeUp(days.get(yesterday)?.status ?? null) && days.has(dayBefore) ? yesterday : null;
+}
+
+/**
+ * The days as the settle pass would leave them at `now`, without writing anything. Screens that load
+ * the overview without settling first (the session screens, a review opened from a reminder) then see
+ * the rest, pause, grace and earn-back days Home would show, and a rest day never reads as a make-up.
+ */
+function settledInMemory(
+  days: readonly HabitDay[],
+  { now, dhuhr, settings }: { now: Date; dhuhr: DhuhrResolver; settings: HabitSettings },
+): HabitDay[] {
+  const { pause, rules, rest, earnBackDeclined } = habitDayRulesOf(settings);
+  const writes = planSettlement({
+    days,
+    today: localDateOf(now),
+    now,
+    makeUpCutoffFor: (missed) => makeUpCutoffFor(missed, dhuhr),
+    pause,
+    rules,
+    rest,
+    earnBackDeclined,
+  });
+  if (writes.length === 0) return [...days];
+  const map = toDayMap(days);
+  for (const write of writes) map.set(write.localDate, { localDate: write.localDate, status: write.status, fullMet: false });
+  return [...map.values()].sort((a, b) => (a.localDate < b.localDate ? -1 : a.localDate > b.localDate ? 1 : 0));
 }
 
 /** Write earned_back for the missed days of a successful earn-back. Returns how many were restored. */
@@ -232,8 +259,13 @@ async function restoreEarnBack(
   return { restored: earnBack.restoreDays.length, length: computeStreak(dayMap, today, { makeUpOpen: false, rules }).length };
 }
 
-async function streakLength(db: DatabaseExecutor, today: LocalDate, rules: HabitRules): Promise<number> {
-  return computeStreak(toDayMap(await readHabitDays(db)), today, { makeUpOpen: false, rules }).length;
+/** The streak length after a grade, counting rest days settle has not written yet (D-28). */
+async function streakLength(
+  db: DatabaseExecutor,
+  { now, dhuhr, settings }: { now: Date; dhuhr: DhuhrResolver | undefined; settings: HabitSettings },
+): Promise<number> {
+  const days = settledInMemory(await readHabitDays(db), { now, dhuhr: dhuhr ?? (await readDhuhrResolver(db)), settings });
+  return computeStreak(toDayMap(days), localDateOf(now), { makeUpOpen: false, rules: settings.rules }).length;
 }
 
 /**
@@ -267,7 +299,7 @@ export async function recordWirdProgress(db: DatabaseExecutor, context: WirdProg
         credited_through: await latestMakeUpReview(db, makeupFor),
       }),
     );
-    return { kind: "made_up", madeUpDay: makeupFor, length: await streakLength(db, today, settings.rules) };
+    return { kind: "made_up", madeUpDay: makeupFor, length: await streakLength(db, { now, dhuhr: context.dhuhr, settings }) };
   }
 
   if ((await readHabitDayRow(db, today))?.status === "done") return { kind: "none" };
@@ -277,7 +309,7 @@ export async function recordWirdProgress(db: DatabaseExecutor, context: WirdProg
   await putHabitDay(db, earnedDay(today, "done", at, { minimum_met: 1, source_session_id: sessionId }));
   const restored = await restoreEarnBack(db, today, at, settings);
   if (restored) return { kind: "earned_back", length: restored.length, restoredDays: restored.restored };
-  return { kind: "minimum_met", length: await streakLength(db, today, settings.rules) };
+  return { kind: "minimum_met", length: await streakLength(db, { now, dhuhr: context.dhuhr, settings }) };
 }
 
 /** The latest review graded toward a make-up, compared as instants (spellings can differ after sync). */
@@ -348,7 +380,8 @@ export async function loadHabitOverview(
 ): Promise<HabitOverview> {
   const today = localDateOf(now);
   const yesterday = addDays(today, -1);
-  const [dhuhr, settings, days] = await Promise.all([given ?? readDhuhrResolver(db), readHabitSettings(db), readHabitDays(db)]);
+  const [dhuhr, settings, stored] = await Promise.all([given ?? readDhuhrResolver(db), readHabitSettings(db), readHabitDays(db)]);
+  const days = settledInMemory(stored, { now, dhuhr, settings });
   const snapshot = buildHabitSnapshot({
     days,
     today,

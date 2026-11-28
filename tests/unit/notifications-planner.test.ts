@@ -97,6 +97,19 @@ describe("planNotifications", () => {
     ]);
   });
 
+  it("sends no make-up or wird reminder on a rest day that follows a missed day (D-28, 3.3)", () => {
+    // Rest Fridays from long ago. Thursday (TODAY) is missed, so Friday morning shows yesterday's
+    // make-up, and no rest row goes in after a miss, but Friday is still a rest day.
+    const rest = { weekdays: [5 as const], from: "2026-01-01", previous: null };
+    const friday = addDays(TODAY, 1);
+    const result = planNotifications(input({ habit: { days: days(streak(5)), pause: null, rest } }));
+    expect(result.slots.filter((slot) => slot.localDate === friday && WIRD_TYPES.has(slot.type))).toEqual([]);
+    // The same history with Friday excused gets none either, and without rest days Friday gets the make-up.
+    const excused = planNotifications(input({ habit: { days: days({ ...streak(5), [friday]: "excused" }), pause: null } }));
+    expect(excused.slots.filter((slot) => slot.localDate === friday && WIRD_TYPES.has(slot.type))).toEqual([]);
+    expect(summary(planNotifications(input()))).toContain(`${friday} 05:20 makeup_window`);
+  });
+
   it("sends nothing about the wird on a day already done, excused or paused (NOT-05)", () => {
     for (const status of ["done", "excused", "paused"] as const) {
       const habit = { days: days({ ...streak(5), [TODAY]: status }), pause: null };

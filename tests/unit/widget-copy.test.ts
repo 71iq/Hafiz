@@ -111,6 +111,7 @@ function projectionFor(
   const length = "length" in headline ? headline.length : state === "earn_back_done" ? values.daysDone : 0;
   const snapshot: HabitSnapshot = {
     today: D,
+    restToday: false,
     streak: {
       length,
       startDay: length > 0 ? "2000-01-01" : null,

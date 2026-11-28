@@ -19,8 +19,9 @@ import {
   settleHabitDays,
 } from "@/lib/habit/queries";
 import { reconcileHabitDaysFromLogs } from "@/lib/habit/reconcile";
-import { HABIT_RULES_CLIENT_KEY, markOldRulesRunsOnce, noteHabitRulesClientOnce, readHabitSettings } from "@/lib/habit/settings";
+import { HABIT_RULES_CLIENT_KEY, HABIT_SETTING_KEYS, markOldRulesRunsOnce, noteHabitRulesClientOnce, readHabitSettings } from "@/lib/habit/settings";
 import type { HabitDayRow } from "@/lib/habit/types";
+import { putUserSetting } from "@/lib/database/user-settings";
 import { dayTallySql, STUDY_RULES_FROM, tallyReviews } from "@/lib/habit/minimum";
 
 const PAGE_PLAN = { studyCounts: false, retentionCounts: false };
@@ -223,6 +224,68 @@ describe("make-up window (STR-07, STR-08)", () => {
     const event = await reciteMinimum(TODAY, 13 * 60);
     expect(event.wird).toEqual({ kind: "minimum_met", length: 1 });
     expect(await readHabitDayRow(store.db, yesterday)).toBeNull();
+  });
+
+  describe("rest days settle has not written yet (D-28)", () => {
+    /** Rest days on `date`'s weekday, in force long before the test dates. */
+    async function restOn(date: string) {
+      const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
+      await store.db.withTransactionAsync((tx) =>
+        putUserSetting(tx, HABIT_SETTING_KEYS.restWeekdays, JSON.stringify({ weekdays: [weekday], from: "2026-01-01", previous: null })),
+      );
+    }
+
+    it("credits today, not yesterday's rest day, before the cutoff", async () => {
+      await seedDone([addDays(TODAY, -3), addDays(TODAY, -2)]);
+      await restOn(yesterday);
+
+      const before = await loadHabitOverview(store.db, { now: atLocalTime(TODAY, 8 * 60) });
+      expect(before.streak.makeUpPending).toBe(false);
+      expect(before.headline.kind).toBe("at_risk");
+      expect(before.days.find((day) => day.localDate === yesterday)?.status).toBe("paused");
+
+      const event = await reciteMinimum(TODAY, 9 * 60);
+      expect(event.wird).toEqual({ kind: "minimum_met", length: 3 });
+      expect(await readHabitDayRow(store.db, TODAY)).toMatchObject({ status: "done" });
+      expect(await readHabitDayRow(store.db, yesterday)).toBeNull();
+      expect(count("study_log", "makeup_for IS NOT NULL")).toBe(0);
+
+      // The length matches what Home shows once settle writes the rest row.
+      await settleHabitDays(store.db, { now: atLocalTime(TODAY, 10 * 60) });
+      expect(await readHabitDayRow(store.db, yesterday)).toMatchObject({ status: "paused" });
+      expect((await loadHabitOverview(store.db, { now: atLocalTime(TODAY, 10 * 60) })).streak.length).toBe(3);
+    });
+
+    it("makes up yesterday when the day before it is a rest day after a kept day", async () => {
+      await seedDone([addDays(TODAY, -3)]);
+      await restOn(addDays(TODAY, -2));
+
+      const before = await loadHabitOverview(store.db, { now: atLocalTime(TODAY, 8 * 60) });
+      expect(before.headline.kind).toBe("make_up_open");
+
+      const event = await reciteMinimum(TODAY, 9 * 60);
+      expect(event.wird).toEqual({ kind: "made_up", madeUpDay: yesterday, length: 2 });
+      expect(await readHabitDayRow(store.db, yesterday)).toMatchObject({ status: "made_up" });
+      expect(await readHabitDayRow(store.db, TODAY)).toBeNull();
+    });
+
+    it("has nothing to make up on a rest day after a lapse", async () => {
+      await seedDone([addDays(TODAY, -5)]);
+      await restOn(yesterday);
+      const event = await reciteMinimum(TODAY, 9 * 60);
+      expect(event.wird).toEqual({ kind: "minimum_met", length: 1 });
+      expect(await readHabitDayRow(store.db, yesterday)).toBeNull();
+    });
+  });
+
+  it("grades toward the make-up the overview shows when an earlier gap is not settled yet", async () => {
+    // The day before yesterday was missed and never settled; settle would give it grace, so
+    // yesterday is makeable on Home, and the session screens and the grade must agree.
+    await seedDone([addDays(TODAY, -5), addDays(TODAY, -4), addDays(TODAY, -3)]);
+    const before = await loadHabitOverview(store.db, { now: atLocalTime(TODAY, 8 * 60) });
+    expect(before.headline.kind).toBe("make_up_open");
+    const event = await reciteMinimum(TODAY, 9 * 60);
+    expect(event.wird).toMatchObject({ kind: "made_up", madeUpDay: yesterday });
   });
 
   it("does not make up a day when the streak had already ended", async () => {

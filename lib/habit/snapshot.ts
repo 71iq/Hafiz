@@ -31,6 +31,11 @@ export type GoalProgress = Readonly<{ target: number; done: number; reached: boo
 
 export type HabitSnapshot = Readonly<{
   today: LocalDate;
+  /**
+   * Today is a weekly rest day by the weekdays in force on it (D-28), whatever the headline: an open
+   * make-up or earn-back leads the headline on a rest day too.
+   */
+  restToday: boolean;
   streak: StreakView;
   headline: HabitHeadline;
   longest: number;
@@ -87,6 +92,7 @@ export function buildHabitSnapshot(input: SnapshotInput): HabitSnapshot {
   const streak = computeStreak(days, today, { makeUpOpen, rules });
   const longest = longestStreak(days, today, rules);
   const earnBack = findEarnBack(days, today, { makeUpOpen, rules, declined: input.earnBackDeclined });
+  const restToday = isRestDay(input.rest ?? null, today);
 
   // An open earn-back leads: it spans several days, and today's wird is one step of it.
   let headline: HabitHeadline;
@@ -100,7 +106,7 @@ export function buildHabitSnapshot(input: SnapshotInput): HabitSnapshot {
   else if (todayStatus === "excused") headline = { kind: "excused_today", length: streak.length };
   else if (pause && pause.start <= today && today <= pause.end) {
     headline = { kind: "paused", length: streak.length, until: pause.end };
-  } else if ((todayStatus === null || todayStatus === "paused") && isRestDay(input.rest ?? null, today)) {
+  } else if ((todayStatus === null || todayStatus === "paused") && restToday) {
     // A rest weekday by the weekdays in force today, whether or not the settle pass has written its
     // paused row yet (D-28). It comes before kept_today, which a rest day's paused row would show.
     headline = { kind: "rest_day", length: streak.length };
@@ -123,6 +129,7 @@ export function buildHabitSnapshot(input: SnapshotInput): HabitSnapshot {
 
   return {
     today,
+    restToday,
     streak,
     headline,
     longest,
