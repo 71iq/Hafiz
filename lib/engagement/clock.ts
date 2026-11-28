@@ -69,7 +69,10 @@ export type EngagementTimes = Readonly<{
   sleptAt: Date;
   /** W ending last night's quiet night. */
   wokeAt: Date;
-  /** V, or null when it falls within 3 hours after the morning cue. */
+  /**
+   * V. The planner drops it within 3 hours of the morning cue it actually keeps that date (3.4), so
+   * an anchor with nothing planned at it, such as the wird reminder turned off, leaves V in place.
+   */
   eveningAt: Date | null;
   /** F when the fade is on, else null. The evening cue then fires at F and V is not used. */
   fallbackAt: Date | null;
@@ -92,10 +95,7 @@ export function engagementTimes(input: EngagementClockInput, date: LocalDate): E
     wakeAt: wakeAfter(input, date),
     sleptAt: sleepAt(input, yesterday),
     wokeAt: wakeAfter(input, yesterday),
-    eveningAt: eveningSlotAt(input, date, {
-      learnedStart: input.learnedEveningStart?.(date) ?? null,
-      morningCueAt: day.anchorAt,
-    }),
+    eveningAt: eveningSlotAt(input, date, { learnedStart: input.learnedEveningStart?.(date) ?? null }),
     fallbackAt: usual ? fallbackSlotAt(input, date, usual) : null,
     bedtimeAt: bedtimeAt(input, date),
   };

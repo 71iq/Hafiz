@@ -559,9 +559,10 @@ describe("2.4 stake classes", () => {
     }
   });
 
-  it("grace-stake words come from the eager start when V is dropped near the morning cue", () => {
-    // A clock anchor at 18:30 drops V (21:00 with no prayer times), so the graceStake evening's
-    // eager start is R_day − 2 h = 21:00, and its words come with it.
+  it("grace-stake words come from the eager start at R_day − 2 h after an evening anchor", () => {
+    // A clock anchor at 18:30 leaves V in the clock (21:00 with no prayer times): the planner, not
+    // the clock, drops V near the morning cue it keeps (3.4). The graceStake evening's eager start
+    // is R_day − 2 h = 21:00, and its words come with it.
     const input: EngagementClockInput = {
       clock,
       prayers: () => null,
@@ -571,7 +572,7 @@ describe("2.4 stake classes", () => {
       sleepMinutes: 23 * 60,
     };
     const times = engagementTimes(input, TODAY);
-    expect(times.eveningAt).toBeNull();
+    expect(times.eveningAt).toEqual(clock.at(TODAY, 21 * 60));
     const yesterday = engagementTimes(input, addDays(TODAY, -1));
     const facts = factsFor(history(run(-5, -1)));
     expect(facts).toMatchObject({ stake: "grace", graceHeld: 1 });

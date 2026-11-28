@@ -585,12 +585,38 @@ describe("planNotifications", () => {
       const today = result.slots.filter((slot) => slot.localDate === TODAY).map((slot) => slot.type);
       expect({ minutes, today }).toEqual({ minutes, today: ["wird_reminder"] });
     }
+    // The dropped evening is recorded.
+    const anchored = planNotifications(input({ prefs: prefsWith({ anchor: { kind: "clock", minutes: 19 * 60 } }), habit: { days: days(streak(10)), pause: null } }));
+    expect(anchored.skipped).toContainEqual(expect.objectContaining({ type: "streak_at_risk", localDate: TODAY, reason: "merged" }));
     // Three hours or more before V, both come.
     const morning = prefsWith({ anchor: { kind: "clock", minutes: 18 * 60 } });
     expect(planNotifications(input({ prefs: morning, habit: { days: days(streak(10)), pause: null } })).slots.filter((slot) => slot.localDate === TODAY).map((slot) => slot.type)).toEqual([
       "wird_reminder",
       "streak_at_risk",
     ]);
+  });
+
+  it("keeps the evening near an evening anchor when no morning cue is planned there (3.4)", () => {
+    const anchor: ReminderAnchor = { kind: "clock", minutes: 19 * 60 };
+    // The daily wird reminder off, the evening reminder on: every open evening still gets its cue.
+    const off = prefsWith({ anchor, types: { wird_reminder: false } });
+    const quiet = planNotifications(input({ prefs: off, habit: { days: days(streak(10)), pause: null } }));
+    expect(summary(quiet).filter((line) => line.startsWith(TODAY))).toEqual([`${TODAY} 21:00 streak_at_risk`]);
+    // A make-up morning at C − 90 leaves 19:00 empty, so the 21:00 evening comes too.
+    const tomorrow = addDays(TODAY, 1);
+    const makeUp = planNotifications(input({ prefs: prefsWith({ anchor }) }));
+    expect(summary(makeUp).filter((line) => line.startsWith(tomorrow))).toEqual([
+      `${tomorrow} 11:00 makeup_window`,
+      `${tomorrow} 21:00 streak_at_risk`,
+    ]);
+  });
+
+  it("drops the evening cue within 3 hours of a morning cue already shown that day (3.4)", () => {
+    const prefs = prefsWith({ anchor: { kind: "clock", minutes: 19 * 60 } });
+    const now = RIYADH.at(TODAY, 19 * 60 + 30);
+    const delivered = [{ type: "wird_reminder" as const, templateId: "wird.wird.1", localDate: TODAY, at: RIYADH.at(TODAY, 19 * 60) }];
+    const result = planNotifications(input({ prefs, now, delivered, habit: { days: days(streak(10)), pause: null } }));
+    expect(result.slots.filter((slot) => slot.localDate === TODAY)).toEqual([]);
   });
 
   it("drops a follow-up or evening cue the planner would place inside the quiet night (3.6, 2.8.1)", () => {

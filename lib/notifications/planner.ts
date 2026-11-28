@@ -706,17 +706,25 @@ export function planNotifications(input: PlannerInput): PlanResult {
     }
 
     // Evening at V (2.3, 2.5.1): an open evening with a run of 2 or more, or a first-week evening,
-    // worded by its evening kind. V is dropped within 3 hours of the morning cue on either side (3.4).
+    // worded by its evening kind. V is dropped within 3 hours of this date's morning cue on either
+    // side (3.4): one planned above or one already shown. A date with no morning cue near V, such as
+    // the wird reminder turned off or a make-up morning at C − 90, keeps its evening. A dropped
+    // evening records no kind, so the evening history holds only evenings that can be sent.
     const V = day.eveningAt;
-    if (
-      prefs.types.streak_at_risk &&
-      V &&
-      Math.abs(V.getTime() - times.anchorAt.getTime()) >= WIRD_SPACING_MINUTES * MINUTE
-    ) {
+    if (prefs.types.streak_at_risk && V) {
       const projected = project(date, V).snapshot;
       if (projected.headline.kind === "at_risk") {
         const facts = factsAt(date, V);
-        if (facts.dayOpen && (runLength(projected) >= 2 || facts.firstWeekEvening)) {
+        const nearMorning = (at: Date) => Math.abs(at.getTime() - V.getTime()) < WIRD_SPACING_MINUTES * MINUTE;
+        const morningNear =
+          candidates.some((item) => item.localDate === date && item.morning && nearMorning(item.at)) ||
+          [...input.delivered, ...(input.late ?? [])].some(
+            (item) => item.localDate === date && shownMorning(item) && nearMorning(item.at),
+          );
+        const eveningDue = facts.dayOpen && (runLength(projected) >= 2 || facts.firstWeekEvening);
+        if (eveningDue && morningNear) {
+          skipped.push({ type: "streak_at_risk", localDate: date, at: V, reason: "merged" });
+        } else if (eveningDue) {
           const kind = eveningKind({ ...facts, calmEvenings: input.calmEvenings ?? false }, historyFor(date));
           if (kind) {
             eveningKinds.set(date, kind);
