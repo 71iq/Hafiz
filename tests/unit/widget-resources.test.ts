@@ -102,6 +102,21 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
     }
   });
 
+  it("packages the warm bounce, notification moods and lifetime artwork", () => {
+    const names = fs.readdirSync(path.join(res, "drawable-nodpi"));
+    for (const mood of ["wave", "warm", "eager", "ready", "shimmer"]) {
+      expect(names).toContain(`zayt_n_${mood}.webp`);
+    }
+    for (let tier = 1; tier <= 8; tier++) {
+      expect(names.filter((name) => name.startsWith(`hafiz_widget_prop_t${tier}_`))).toHaveLength(4);
+    }
+    const bounce = read("drawable/hafiz_widget_anim_warm_bounce.xml");
+    const frames = [...bounce.matchAll(/@drawable\/(hafiz_widget_zayt_\w+)" android:duration="(\d+)"/g)];
+    expect(frames.map((match) => match[1])).toEqual(["hafiz_widget_zayt_warm_loop_00", "hafiz_widget_zayt_warm_loop_01"]);
+    expect(frames.reduce((sum, match) => sum + Number(match[2]), 0)).toBe(1800);
+    for (const [, name] of frames) expect(names).toContain(name + ".webp");
+  });
+
   it("keeps the roomy 4 by 2 identical to the regular one except for Zayt's width cap", () => {
     const body = (file: string) => read(`layout/${file}.xml`).replace(/^<\?xml[^>]*>\n<!--[\s\S]*?-->/, "");
     const regular = body("hafiz_widget_wide");
