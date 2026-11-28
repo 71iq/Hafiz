@@ -7,6 +7,14 @@
 -- writes them again or the user chooses "Remove excuse reasons from my account", which updates the
 -- user's own rows under row security and passes through this trigger. A one-time rewrite would
 -- destroy reasons a restore can never recover. Old clients that pull 'other' read an excused day.
+--
+-- Accepted loss: an old client pulls its own upload back as 'other' at the same excuse_updated_at,
+-- and its merge keeps the larger string at an equal instant. So an 'illness' or 'menstruation'
+-- excuse an old client writes after this deploys shows "Other" on that device after its next sync,
+-- and 1.0.22 finds nothing to copy when it updates. 'travel' sorts above 'other' and stays. The
+-- excuse and the day's status are kept. Shipping later only shrinks the set of old installs, keeps
+-- the server taking health reasons meanwhile, and leaves "Remove excuse reasons" unable to rewrite
+-- 'travel', which the merge would keep over 'other'.
 CREATE OR REPLACE FUNCTION private.habit_days_before_write()
 RETURNS TRIGGER
 LANGUAGE plpgsql
