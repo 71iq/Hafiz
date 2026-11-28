@@ -1,0 +1,214 @@
+/**
+ * Engagement spec v4, section 2: one view of the day for every surface. describe() runs over the
+ * snapshot for an instant (lib/habit/snapshot.ts now, or the projection for a planned instant) with
+ * the step for that date (describeStep today, forecastStep later), the 2.3 times, the preferences
+ * and the evening kind, and returns the day state, its flags and the real deadline. Every surface
+ * renders from it, so one minute tells one story (2.9.1).
+ */
+import { addDays, diffDays, startOfWeek, type LocalDate } from "@/lib/habit/dates";
+import { isStreakMilestone } from "@/lib/habit/milestones";
+import type { HabitRules } from "@/lib/habit/rules-date";
+import type { HabitHeadline, HabitSnapshot } from "@/lib/habit/snapshot";
+import type { HabitDay } from "@/lib/habit/types";
+import type { WirdMinimum } from "@/lib/habit/minimum";
+import type { EngagementProfile, EngagementTimes } from "@/lib/engagement/clock";
+import { realDeadline, type RealDeadline } from "@/lib/engagement/deadline";
+import type { EveningKind } from "@/lib/engagement/evening";
+import {
+  deriveFacts,
+  isFullDay,
+  isFullWeek,
+  isLifetimeMilestone,
+  type EngagementFacts,
+  type MonthGoalFact,
+} from "@/lib/engagement/facts";
+import type { StepText } from "@/lib/engagement/step";
+
+/** 2.7 day states. */
+export const DAY_STATES = [
+  "DAY-EARNBACK",
+  "DAY-MAKEUP",
+  "DAY-DONE",
+  "DAY-KEPT",
+  "DAY-OFF",
+  "DAY-PAUSED",
+  "DAY-OPEN",
+  "DAY-FRESH",
+  "DAY-START",
+  "DAY-NOPLAN",
+] as const;
+export type DayState = (typeof DAY_STATES)[number];
+
+/**
+ * The headline kinds dayState reads: lib/habit's own, plus `rest_day` and `start`, which WP-03 adds
+ * to HabitHeadline (2.7 orders 7 and 11).
+ */
+export type DayHeadline = HabitHeadline | Readonly<{ kind: "rest_day" }> | Readonly<{ kind: "start" }>;
+export type DayHeadlineKind = DayHeadline["kind"];
+
+export type DayStateFlags = Readonly<{
+  /** Plan work left today (StudyState.planLeft). */
+  planLeft: number;
+  /** A plan is saved. Until WP-03 splits `start` from `empty`, an empty headline with a plan is DAY-START. */
+  hasPlan: boolean;
+}>;
+
+/** dayState (2.7): a total function of the headline and its flags. */
+export function dayState(headline: Pick<DayHeadline, "kind">, flags: DayStateFlags): DayState {
+  const kind: DayHeadlineKind = headline.kind;
+  switch (kind) {
+    case "earn_back":
+      return "DAY-EARNBACK";
+    case "make_up_open":
+      return "DAY-MAKEUP";
+    case "done_today":
+      return flags.planLeft > 0 ? "DAY-KEPT" : "DAY-DONE";
+    case "excused_today":
+    case "rest_day":
+    case "kept_today":
+      return "DAY-OFF";
+    case "paused":
+      return "DAY-PAUSED";
+    case "at_risk":
+      return "DAY-OPEN";
+    case "fresh_start":
+      return "DAY-FRESH";
+    case "start":
+      return "DAY-START";
+    case "empty":
+      return flags.hasPlan ? "DAY-START" : "DAY-NOPLAN";
+  }
+}
+
+/** DAY-FRESH's gap tier (2.7). */
+export type GapTier = "short" | "7" | "14" | "30" | "quiet";
+
+export function gapTier(gap: number | null): GapTier | null {
+  if (gap === null || gap < 1) return null;
+  if (gap >= 120) return "quiet";
+  if (gap >= 30) return "30";
+  if (gap >= 14) return "14";
+  if (gap >= 7) return "7";
+  return "short";
+}
+
+/** The preferences describe reads. Settings that WP-03 adds default as listed. */
+export type EngagementPrefs = Readonly<{
+  profile: EngagementProfile;
+  /** habit_show_streak, on by default. */
+  showStreak: boolean;
+  /** The user chose calm evenings (D-53). */
+  calmEvenings: boolean;
+  /** The week start the user sees (habit_week_start or the locale default). */
+  weekStart: number;
+}>;
+
+export type DescribeInput = Readonly<{
+  snapshot: HabitSnapshot;
+  /** The settled days the snapshot was built from. */
+  days: readonly HabitDay[];
+  rules: HabitRules;
+  minimum: WirdMinimum;
+  setupDate: LocalDate | null;
+  step: StepText;
+  times: EngagementTimes;
+  /** Yesterday's times, for the part of the night that belongs to it. */
+  yesterdayTimes: Pick<EngagementTimes, "date" | "sleepAt" | "endsAt" | "wakeAt">;
+  prefs: EngagementPrefs;
+  /** The evening kind stored for today (settleEveningKind), or null. */
+  evening: EveningKind | null;
+  now: Date;
+  /** StudyState.planLeft and whether a plan is saved. */
+  planLeft: number;
+  hasPlan: boolean;
+  /** Inputs later packages provide. */
+  restDay?: boolean;
+  buddyKeptToday?: boolean;
+  multiDevice?: boolean;
+  monthGoal?: MonthGoalFact | null;
+}>;
+
+/** Flags from 2.7 that the current inputs can state. */
+export type EngagementFlags = Readonly<{
+  /** Yesterday was made up; a made-up row for yesterday can only be written today, before C. */
+  madeUpToday: boolean;
+  graceUsedYesterday: boolean;
+  eve: boolean;
+  firstWeekDay: number | null;
+  returnWeekDay: number | null;
+  returnDay: boolean;
+  /** Today's wird reached a streak milestone. */
+  milestone: boolean;
+  /** Today's wird reached a lifetime milestone. */
+  lifetimeMilestone: boolean;
+  fullDay: boolean;
+  /** Today ends a full week (2.4 fullWeeks). */
+  fullWeek: boolean;
+  goalReached: boolean;
+  restDay: boolean;
+  until: LocalDate | null;
+  longest: number;
+  gapTier: GapTier | null;
+}>;
+
+export type EngagementView = Readonly<{
+  dayState: DayState;
+  facts: EngagementFacts;
+  flags: EngagementFlags;
+  deadline: RealDeadline;
+  step: StepText;
+  evening: EveningKind | null;
+}>;
+
+export function describe(input: DescribeInput): EngagementView {
+  const { snapshot, prefs, now } = input;
+  const today = snapshot.today;
+  const facts = deriveFacts({
+    days: input.days,
+    snapshot,
+    rules: input.rules,
+    setupDate: input.setupDate,
+    profile: prefs.profile,
+    showStreak: prefs.showStreak,
+    minimum: input.minimum,
+    restDay: input.restDay ?? false,
+    buddyKeptToday: input.buddyKeptToday,
+    multiDevice: input.multiDevice,
+    monthGoal: input.monthGoal,
+  });
+  const restDay = input.restDay ?? false;
+  const headline: Pick<DayHeadline, "kind"> =
+    restDay && (snapshot.headline.kind === "at_risk" || snapshot.headline.kind === "kept_today")
+      ? { kind: "rest_day" }
+      : snapshot.headline;
+  const dayMap = new Map(input.days.map((day) => [day.localDate, day]));
+  const todayDay = dayMap.get(today);
+  const yesterdayStatus = dayMap.get(addDays(today, -1))?.status;
+  const doneToday = snapshot.streak.todayStatus === "done";
+  const weekFirst = startOfWeek(today, prefs.weekStart);
+  const evening = facts.dayOpen ? input.evening : null;
+  return {
+    dayState: dayState(headline, { planLeft: input.planLeft, hasPlan: input.hasPlan }),
+    facts,
+    flags: {
+      madeUpToday: yesterdayStatus === "made_up",
+      graceUsedYesterday: yesterdayStatus === "grace",
+      eve: facts.eve,
+      firstWeekDay: facts.firstWeekDay,
+      returnWeekDay: facts.returnWeekDay,
+      returnDay: facts.returnDay,
+      milestone: doneToday && prefs.showStreak && isStreakMilestone(snapshot.streak.length),
+      lifetimeMilestone: doneToday && isLifetimeMilestone(facts.lifetime),
+      fullDay: isFullDay(todayDay),
+      fullWeek: diffDays(weekFirst, today) === 6 && isFullWeek(dayMap, weekFirst),
+      goalReached: snapshot.goal?.reached ?? false,
+      restDay,
+      until: snapshot.headline.kind === "paused" ? snapshot.headline.until : null,
+      longest: snapshot.longest,
+      gapTier: snapshot.headline.kind === "fresh_start" ? gapTier(facts.gap) : null,
+    },
+    deadline: realDeadline({ facts, times: input.times, yesterday: input.yesterdayTimes, evening, now }),
+    step: input.step,
+    evening,
+  };
+}

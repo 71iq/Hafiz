@@ -26,6 +26,8 @@ export const HABIT_SETTING_KEYS = {
   hideZayt: "habit_hide_zayt",
   /** ERR-06: weak-spot markers in the reader are on unless turned off. */
   hideWeakSpots: "habit_hide_weak_spots",
+  /** Engagement 2.3: R, the sleep time, as "HH:MM". lib/engagement/clock.ts applies the default and range. */
+  sleepTime: "habit_sleep_time",
 } as const;
 
 /**
@@ -59,6 +61,8 @@ export type HabitSettings = Readonly<{
   showWeakSpots: boolean;
   /** D-02: the rules date and the latest day an older client counted (synced markers). */
   rules: HabitRules;
+  /** Engagement 2.3: the stored sleep time as a minute of the day (01:30 is 90), or null when unset. */
+  sleepTime: number | null;
 }>;
 
 function parseJson<T>(value: string | undefined, schema: z.ZodType<T>): T | null {
@@ -69,6 +73,14 @@ function parseJson<T>(value: string | undefined, schema: z.ZodType<T>): T | null
   } catch {
     return null;
   }
+}
+
+const SLEEP_TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+/** "HH:MM" as a minute of the day, or null for anything else. */
+export function parseSleepTime(value: string | undefined): number | null {
+  const match = value ? SLEEP_TIME.exec(value) : null;
+  return match ? Number(match[1]) * 60 + Number(match[2]) : null;
 }
 
 /** The hifz plan's key, read with the habit settings because the plan's unit decides whether Retention counts. */
@@ -87,6 +99,7 @@ export function parseHabitSettings(values: ReadonlyMap<string, string>): HabitSe
       : null,
     showZayt: values.get(HABIT_SETTING_KEYS.hideZayt) !== "true",
     showWeakSpots: values.get(HABIT_SETTING_KEYS.hideWeakSpots) !== "true",
+    sleepTime: parseSleepTime(values.get(HABIT_SETTING_KEYS.sleepTime)),
     rules: {
       from: HABIT_RULES_FROM,
       oldRulesThrough: oldRulesThroughOf([...values].filter(([key]) => isOldRulesMarkerKey(key)).map(([, value]) => value)),

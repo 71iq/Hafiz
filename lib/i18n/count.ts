@@ -61,6 +61,22 @@ export function formatLines(n: number, language: Language): string {
   return n === 1 ? "1 line" : `${n.toLocaleString("en")} lines`;
 }
 
+/**
+ * New lines of memorization (engagement 2.8, 8.0 {{step}}): "1 new line", "3 new lines"; سطر واحد
+ * جديد، سطران جديدان، ٣ أسطر جديدة، ١٢ سطرًا جديدًا، ١٠٠ سطر جديد. The adjective follows the counted
+ * noun's form: feminine plural after 3 to 10, accusative after 11 to 99.
+ */
+export function formatNewLines(n: number, language: Language): string {
+  if (language === "en") return n === 1 ? "1 new line" : `${n.toLocaleString("en")} new lines`;
+  if (n === 1) return "سطر واحد جديد";
+  if (n === 2) return "سطران جديدان";
+  const lastTwo = n % 100;
+  const number = toArabicNumber(n);
+  if (lastTwo >= 3 && lastTwo <= 10) return `${number} أسطر جديدة`;
+  if (lastTwo >= 11 && lastTwo <= 99) return `${number} سطرًا جديدًا`;
+  return `${number} سطر جديد`;
+}
+
 const OCCURRENCES: ArabicForms = { one: "موضع واحد", two: "موضعان", few: "مواضع", many: "موضعًا" };
 
 /** Places a root occurs in the Quran: "موضعان", "١٢ موضعًا" or "3 occurrences". */

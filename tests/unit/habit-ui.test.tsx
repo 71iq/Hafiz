@@ -46,7 +46,7 @@ function overview(days: HabitDay[], extra: Partial<HabitOverview> = {}, now = af
   });
   return {
     ...snapshot,
-    settings: { minimum: DEFAULT_WIRD_MINIMUM, studyCountsTowardMinimum: false, retentionCounts: false, goal: null, pause: null, weekStart: null, showZayt: true, showWeakSpots: true, rules: DEFAULT_HABIT_RULES },
+    settings: { minimum: DEFAULT_WIRD_MINIMUM, studyCountsTowardMinimum: false, retentionCounts: false, goal: null, pause: null, weekStart: null, showZayt: true, showWeakSpots: true, rules: DEFAULT_HABIT_RULES, sleepTime: null },
     days,
     minimumProgressToday: 0.4,
     ...extra,

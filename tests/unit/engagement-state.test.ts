@@ -1,0 +1,987 @@
+/**
+ * WP-02 (engagement spec v4, 10.1): lib/engagement's clock, facts, deadline, step and evening kind,
+ * and the 2.3 times in lib/notifications/day-times.ts.
+ */
+import { addDays, weekdayOf, type LocalDate } from "@/lib/habit/dates";
+import {
+  meetsMinimum,
+  tallyReviews,
+  WIRD_MINIMUM_MINUTE_OPTIONS,
+  WIRD_MINIMUM_PAGE_OPTIONS,
+  type WirdMinimum,
+} from "@/lib/habit/minimum";
+import type { HabitRules } from "@/lib/habit/rules-date";
+import { parseHabitSettings, parseSleepTime } from "@/lib/habit/settings";
+import { buildHabitSnapshot } from "@/lib/habit/snapshot";
+import type { DayStatus, HabitDay } from "@/lib/habit/types";
+import { formatNewLines } from "@/lib/i18n/count";
+import { engagementTimes, sleepMinutesFor, type EngagementClockInput } from "@/lib/engagement/clock";
+import { eagerStartOf, makeUpPhase, realDeadline, todayPhase, type TodayPhase } from "@/lib/engagement/deadline";
+import {
+  dayState,
+  DAY_STATES,
+  describe as describeDay,
+  gapTier,
+  type DayHeadlineKind,
+} from "@/lib/engagement/describe";
+import {
+  EVENING_KINDS,
+  eveningKind,
+  settleEveningKind,
+  type EveningFacts,
+  type EveningKind,
+} from "@/lib/engagement/evening";
+import {
+  afterDeadlineOf,
+  countFullWeeks,
+  deriveFacts,
+  gapOn,
+  graceStakeReal,
+  isFullDaysMilestone,
+  isLifetimeMilestone,
+  isNightSitter,
+  lifetimeTier,
+  nextLifetimeMilestone,
+  returnWeekDay,
+} from "@/lib/engagement/facts";
+import {
+  describeStep,
+  forecastStep,
+  formatStep,
+  lighterStep,
+  makeUpStep,
+  minimumLeft,
+  type PlanUnit,
+  type StepInput,
+} from "@/lib/engagement/step";
+import { eveningSlotAt, fallbackSlotAt, quietNight, sleepAt, type NightInput } from "@/lib/notifications/day-times";
+import { DEFAULT_ANCHOR } from "@/lib/notifications/types";
+import { createPrayerTimesLookup } from "@/lib/prayer/times";
+import type { StudyStep } from "@/lib/study/resolve";
+import { buildCase, loadFixtures, PLACES } from "@/tests/jest/engagement-lifecycle";
+import { zonedClock } from "@/tests/jest/zoned-clock";
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const TODAY: LocalDate = "2027-03-10";
+/** Every run in these cases is counted the deployed way unless a case says otherwise. */
+const OLD_RULES: HabitRules = { from: "9999-12-31", oldRulesThrough: null };
+const NEW_RULES: HabitRules = { from: "2000-01-01", oldRulesThrough: null };
+const MIN: WirdMinimum = { pages: 1, minutes: 5 };
+
+function history(entries: readonly [number, DayStatus][]): HabitDay[] {
+  return entries
+    .map(([offset, status]) => ({ localDate: addDays(TODAY, offset), status, fullMet: false }))
+    .sort((a, b) => (a.localDate < b.localDate ? -1 : 1));
+}
+function run(from: number, to: number, status: DayStatus = "done"): [number, DayStatus][] {
+  const out: [number, DayStatus][] = [];
+  for (let day = from; day <= to; day += 1) out.push([day, status]);
+  return out;
+}
+
+const clock = zonedClock("Asia/Riyadh");
+function factsFor(
+  days: HabitDay[],
+  options: Partial<{
+    now: Date;
+    rules: HabitRules;
+    profile: "self" | "child";
+    showStreak: boolean;
+    setupDate: LocalDate | null;
+    restDay: boolean;
+  }> = {},
+) {
+  const now = options.now ?? clock.at(TODAY, 19 * 60);
+  const rules = options.rules ?? OLD_RULES;
+  const snapshot = buildHabitSnapshot({
+    days,
+    today: TODAY,
+    now,
+    makeUpCutoff: clock.at(TODAY, 12 * 60 + 30),
+    pause: null,
+    goal: null,
+    rules,
+  });
+  return deriveFacts({
+    days,
+    snapshot,
+    rules,
+    setupDate: options.setupDate === undefined ? addDays(TODAY, -100) : options.setupDate,
+    profile: options.profile ?? "self",
+    showStreak: options.showStreak ?? true,
+    minimum: MIN,
+    restDay: options.restDay ?? false,
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+
+describe("2.3 times", () => {
+  const SLEEP = { "23:00": 23 * 60, "00:30": 30, "01:30": 90, "04:00": 240 } as const;
+  const cases = Object.entries(PLACES).flatMap(([place, { zone, location }]) =>
+    (["2026-12-21", "2027-06-21"] as const).flatMap((date) =>
+      Object.entries(SLEEP).map(([sleep, minutes]) => ({
+        name: `${place} ${date} R=${sleep}`,
+        zone,
+        location,
+        date,
+        minutes,
+      })),
+    ),
+  );
+
+  it.each(cases.map((entry) => [entry.name, entry] as const))("%s", (_name, { zone, location, date, minutes }) => {
+    const zoned = zonedClock(zone);
+    const prayers = createPrayerTimesLookup(location ? { ...location, madhab: "shafi", source: "manual" } : null);
+    const input: EngagementClockInput = {
+      clock: zoned,
+      prayers,
+      anchor: DEFAULT_ANCHOR,
+      ramadanAnchor: null,
+      isRamadan: () => false,
+      sleepMinutes: minutes,
+    };
+    const t = engagementTimes(input, date);
+    const E = zoned.at(addDays(date, 1), 0);
+    // R is after midnight exactly when the sleep time is before noon.
+    expect(t.sleepAt.getTime() > E.getTime()).toBe(minutes < 12 * 60);
+    expect(t.sleepDayAt.getTime()).toBe(Math.min(t.sleepAt.getTime(), E.getTime()));
+    expect(t.endsAt).toEqual(E);
+    // W follows R by at least 5 hours and never comes before Fajr − 30 min.
+    expect(t.wakeAt.getTime()).toBeGreaterThanOrEqual(t.sleepAt.getTime() + 5 * HOUR);
+    const fajr = prayers(addDays(date, 1))?.fajr;
+    if (fajr) expect(t.wakeAt.getTime()).toBeGreaterThanOrEqual(fajr.getTime() - 30 * MINUTE);
+    expect(quietNight(input, date)).toEqual({ startsAt: t.sleepAt, endsAt: t.wakeAt });
+    // V never follows R_day, and with the bedtime reminder on V <= L − 90 min.
+    expect(t.eveningAt).not.toBeNull();
+    const V = t.eveningAt!;
+    expect(V.getTime()).toBeLessThanOrEqual(t.sleepDayAt.getTime());
+    expect(V.getTime()).toBeLessThanOrEqual(t.bedtimeAt.getTime() - 90 * MINUTE);
+    expect(t.bedtimeAt.getTime()).toBe(t.sleepDayAt.getTime() - 30 * MINUTE);
+    if (prayers(date)) expect(zoned.minutesOf(V)).toBeGreaterThanOrEqual(17 * 60 + 30);
+    else expect(zoned.minutesOf(V)).toBe(21 * 60);
+
+    // Every today phase falls where 2.5 puts it, on a stake evening and on an ordinary one.
+    for (const evening of ["streakStake", "gain"] as const) {
+      const eager = eagerStartOf(t, evening);
+      const twoBefore = t.sleepDayAt.getTime() - 2 * HOUR;
+      expect(eager.getTime()).toBe(evening === "streakStake" ? Math.min(V.getTime(), twoBefore) : twoBefore);
+      const order: TodayPhase[] = ["morning", "sitting", "day", "evening", "eager", "last", "rest"];
+      let previous = -1;
+      for (let at = zoned.at(date, 0).getTime(); at < E.getTime(); at += 5 * MINUTE) {
+        const now = new Date(at);
+        const phase = todayPhase(t, evening, now);
+        const rday = t.sleepDayAt.getTime();
+        const expected: TodayPhase =
+          at >= rday
+            ? "rest"
+            : at >= rday - HOUR
+              ? "last"
+              : at >= eager.getTime()
+                ? "eager"
+                : at >= rday - 5 * HOUR
+                  ? "evening"
+                  : at >= t.anchorAt.getTime() && at < t.anchorAt.getTime() + 2 * HOUR
+                    ? "sitting"
+                    : at >= t.anchorAt.getTime()
+                      ? "day"
+                      : "morning";
+        expect(phase).toBe(expected);
+        // Phases never go back during the day.
+        expect(order.indexOf(phase)).toBeGreaterThanOrEqual(previous);
+        previous = order.indexOf(phase);
+      }
+    }
+  });
+
+  it("the 2.3 stake fixtures escalate from min(V, R_day − 2 h), show ready in last and nothing in rest", () => {
+    const stake = loadFixtures().filter((fixture) => fixture.covers.includes("2.3:stake"));
+    expect(stake).toHaveLength(40);
+    for (const fixture of stake) {
+      const { oracle } = buildCase(fixture);
+      expect(oracle.eveningKind).toBe("streakStake");
+      const eager = oracle.eagerStart.getTime();
+      const rday = oracle.Rday.getTime();
+      for (let at = eager - 15 * MINUTE; at < oracle.E.getTime(); at += 15 * MINUTE) {
+        const deadline = oracle.deadlineAt(new Date(at));
+        const want = at >= rday ? "steady" : at >= rday - HOUR ? "ready" : at >= eager ? "eager" : "steady";
+        expect([fixture.id, new Date(at).toISOString(), deadline.escalation]).toEqual([
+          fixture.id,
+          new Date(at).toISOString(),
+          want,
+        ]);
+        expect(deadline.lossWords).toBe(at >= rday - HOUR && at < rday);
+      }
+    }
+  });
+
+  it("the 2.3 ordinary-evening fixtures never go eager, and their grace stake is not real", () => {
+    const ordinary = loadFixtures().filter((fixture) => fixture.covers.includes("2.3:nonstake"));
+    expect(ordinary).toHaveLength(40);
+    for (const fixture of ordinary) {
+      const { oracle } = buildCase(fixture);
+      expect(oracle.eveningKind).toBe("gain");
+      for (let at = oracle.V!.getTime(); at < oracle.E.getTime(); at += 15 * MINUTE) {
+        expect(oracle.deadlineAt(new Date(at)).escalation).toBe("steady");
+      }
+    }
+  });
+
+  describe("sleep time", () => {
+    it("defaults by profile and clamps to the profile's range", () => {
+      expect(sleepMinutesFor("self", null)).toBe(23 * 60);
+      expect(sleepMinutesFor("child", null)).toBe(20 * 60 + 30);
+      expect(sleepMinutesFor("self", 20 * 60)).toBe(21 * 60 + 30);
+      expect(sleepMinutesFor("self", 90)).toBe(90);
+      expect(sleepMinutesFor("self", 3 * 60)).toBe(90);
+      expect(sleepMinutesFor("child", 23 * 60)).toBe(22 * 60);
+      expect(sleepMinutesFor("child", 18 * 60)).toBe(19 * 60);
+    });
+
+    it("reads habit_sleep_time as HH:MM and ignores anything else", () => {
+      expect(parseSleepTime("00:30")).toBe(30);
+      expect(parseSleepTime("22:45")).toBe(22 * 60 + 45);
+      for (const bad of ["24:00", "7:30", "22:60", "", undefined, "late"]) expect(parseSleepTime(bad)).toBeNull();
+      expect(parseHabitSettings(new Map([["habit_sleep_time", "23:30"]])).sleepTime).toBe(23 * 60 + 30);
+      expect(parseHabitSettings(new Map()).sleepTime).toBeNull();
+    });
+
+    const night = (overrides: Partial<NightInput> = {}): NightInput => ({
+      clock,
+      prayers: createPrayerTimesLookup({
+        latitude: 24.71,
+        longitude: 46.68,
+        method: "UmmAlQura",
+        madhab: "shafi",
+        source: "manual",
+      }),
+      ramadanAnchor: null,
+      isRamadan: () => false,
+      sleepMinutes: 22 * 60,
+      ...overrides,
+    });
+
+    it("moves R to Taraweeh + 60 min in Ramadan with the after-Taraweeh anchor, never earlier", () => {
+      const base = night();
+      const isha = base.prayers(TODAY)!.isha;
+      const ramadan = night({ ramadanAnchor: "after_taraweeh", isRamadan: () => true });
+      expect(sleepAt(ramadan, TODAY).getTime()).toBe(
+        Math.max(clock.at(TODAY, 22 * 60).getTime(), isha.getTime() + 150 * MINUTE),
+      );
+      expect(sleepAt(night({ ramadanAnchor: "before_suhoor", isRamadan: () => true }), TODAY)).toEqual(
+        clock.at(TODAY, 22 * 60),
+      );
+      expect(
+        sleepAt(night({ ramadanAnchor: "after_taraweeh", sleepMinutes: 90, isRamadan: () => true }), TODAY),
+      ).toEqual(clock.at(addDays(TODAY, 1), 90));
+    });
+
+    it("puts R at the night sitting's median start + 60 min, at most 04:00", () => {
+      expect(sleepAt(night({ nightSitterStartMinutes: 60 }), TODAY)).toEqual(clock.at(addDays(TODAY, 1), 120));
+      expect(sleepAt(night({ nightSitterStartMinutes: 210 }), TODAY)).toEqual(clock.at(addDays(TODAY, 1), 240));
+    });
+
+    it("drops V within 3 hours after the morning cue, clamps a learned V and F to their bounds", () => {
+      const input = night({ prayers: () => null });
+      expect(eveningSlotAt(input, TODAY, { morningCueAt: clock.at(TODAY, 19 * 60) })).toBeNull();
+      expect(eveningSlotAt(input, TODAY, { morningCueAt: clock.at(TODAY, 17 * 60 + 1) })).toBeNull();
+      expect(eveningSlotAt(input, TODAY, { morningCueAt: clock.at(TODAY, 17 * 60) })).toEqual(clock.at(TODAY, 20 * 60));
+      expect(eveningSlotAt(input, TODAY, { morningCueAt: clock.at(TODAY, 6 * 60) })).toEqual(clock.at(TODAY, 20 * 60));
+      // Learned: start − 20 min, no later than R_day − 2 h and no earlier than 17:30.
+      expect(eveningSlotAt(input, TODAY, { learnedStart: clock.at(TODAY, 19 * 60) })).toEqual(
+        clock.at(TODAY, 18 * 60 + 40),
+      );
+      expect(eveningSlotAt(input, TODAY, { learnedStart: clock.at(TODAY, 21 * 60 + 30) })).toEqual(
+        clock.at(TODAY, 20 * 60),
+      );
+      expect(eveningSlotAt(input, TODAY, { learnedStart: clock.at(TODAY, 16 * 60) })).toEqual(
+        clock.at(TODAY, 17 * 60 + 30),
+      );
+      expect(fallbackSlotAt(input, TODAY, clock.at(TODAY, 19 * 60))).toEqual(clock.at(TODAY, 20 * 60));
+      expect(fallbackSlotAt(input, TODAY, clock.at(TODAY, 21 * 60 + 15))).toEqual(clock.at(TODAY, 21 * 60 + 30));
+    });
+  });
+});
+
+describe("2.4 stake classes", () => {
+  const twoNoGrace = history(run(-2, -1));
+  it.each([
+    ["a run of 2 with no grace held", twoNoGrace, {}, { target: "today", stake: "streak", streakAtStake: true }],
+    ["a run of 1", history(run(-1, -1)), {}, { target: "today", stake: "none" }],
+    ["grace held", history(run(-5, -1)), {}, { stake: "grace", graceAtStake: true, graceHeld: 1 }],
+    ["a child", twoNoGrace, { profile: "child" as const }, { stake: "none" }],
+    ["the streak hidden", twoNoGrace, { showStreak: false }, { stake: "none" }],
+    [
+      "the first week (LS-2)",
+      history(run(-6, -1)),
+      { setupDate: addDays(TODAY, -10) },
+      { stake: "none", firstWeekDay: 6 },
+    ],
+    ["a rest day", twoNoGrace, { restDay: true }, { target: null, stake: "none" }],
+    ["today excused", history([...run(-2, -1), [0, "excused"]]), {}, { target: null, stake: "none" }],
+    ["today done", history([...run(-2, -1), [0, "done"]]), {}, { target: null, stake: "none" }],
+    [
+      "yesterday's make-up open",
+      history(run(-3, -2)),
+      { now: clock.at(TODAY, 9 * 60) },
+      { target: "yesterday", makeUp: true, stake: "streak" },
+    ],
+    [
+      "a new-rule run holds its starting grace day",
+      twoNoGrace,
+      { rules: NEW_RULES },
+      { stake: "grace", graceHeld: 1, nextGraceIn: 6 },
+    ],
+  ])("%s", (_name, days, options, want) => {
+    expect(factsFor(days, options)).toMatchObject(want);
+  });
+
+  it("graceStakeReal: one held, or two or more with the next grant at least 4 wird days away (D-33)", () => {
+    expect(graceStakeReal(0, 1)).toBe(false);
+    expect(graceStakeReal(1, 1)).toBe(true);
+    expect(graceStakeReal(2, 3)).toBe(false);
+    expect(graceStakeReal(2, 4)).toBe(true);
+    expect(graceStakeReal(3, 7)).toBe(true);
+  });
+
+  it("afterDeadline: grace covers, a run of 7+ goes on hold, a shorter one restarts, under 2 has none", () => {
+    expect(afterDeadlineOf(10, 1)).toBe("grace");
+    expect(afterDeadlineOf(1, 1)).toBe("grace");
+    expect(afterDeadlineOf(7, 0)).toBe("hold");
+    expect(afterDeadlineOf(6, 0)).toBe("restart");
+    expect(afterDeadlineOf(2, 0)).toBe("restart");
+    expect(afterDeadlineOf(1, 0)).toBe("none");
+    expect(factsFor(history(run(-8, -1))).afterDeadline).toBe("grace");
+    expect(factsFor(history([...run(-8, -1), [-7, "grace"], [-3, "grace"]])).afterDeadline).toBe("hold");
+    expect(factsFor(history([...run(-2, -1), [0, "done"]])).afterDeadline).toBeNull();
+  });
+
+  it("realDeadline: today ends at E and can be made up until tomorrow's C, yesterday ends at today's C", () => {
+    const input: EngagementClockInput = {
+      clock,
+      prayers: () => null,
+      anchor: DEFAULT_ANCHOR,
+      ramadanAnchor: null,
+      isRamadan: () => false,
+      sleepMinutes: 23 * 60,
+    };
+    const times = engagementTimes(input, TODAY);
+    const yesterday = engagementTimes(input, addDays(TODAY, -1));
+    const today = (minutes: number) =>
+      realDeadline({
+        facts: factsFor(twoNoGrace),
+        times,
+        yesterday,
+        evening: "streakStake",
+        now: clock.at(TODAY, minutes),
+      });
+    expect(today(19 * 60)).toMatchObject({
+      target: "today",
+      endsAt: times.endsAt,
+      recoverableUntil: times.cutoffTomorrow,
+      phase: "evening",
+    });
+    expect(today(21 * 60)).toMatchObject({ phase: "eager", escalation: "eager", lossWords: false, bedtime: true });
+    expect(today(22 * 60)).toMatchObject({ phase: "last", escalation: "ready", lossWords: true, bedtime: true });
+    expect(today(22 * 60 + 31)).toMatchObject({ phase: "last", bedtime: false });
+    expect(today(23 * 60)).toMatchObject({ phase: "rest", escalation: "steady", lossWords: false });
+    expect(clock.minutesOf(times.cutoffTomorrow)).toBe(12 * 60 + 30);
+    const fresh = realDeadline({
+      facts: factsFor(history([[-3, "done"]])),
+      times,
+      yesterday,
+      evening: null,
+      now: clock.at(TODAY, 19 * 60),
+    });
+    expect(fresh).toMatchObject({ target: "today", stake: "none", recoverableUntil: null, escalation: "steady" });
+    const makeUp = (minutes: number) =>
+      realDeadline({
+        facts: factsFor(history(run(-3, -2)), { now: clock.at(TODAY, minutes) }),
+        times,
+        yesterday,
+        evening: null,
+        now: clock.at(TODAY, minutes),
+      });
+    expect(makeUp(8 * 60)).toMatchObject({
+      target: "yesterday",
+      endsAt: times.cutoffToday,
+      phase: "makeup",
+      escalation: "steady",
+    });
+    expect(makeUp(10 * 60)).toMatchObject({ phase: "makeupEager", escalation: "eager", lossWords: false });
+    // Loss words from C − 90 min, the ready still from C − 1 h.
+    expect(makeUp(11 * 60 + 15)).toMatchObject({ phase: "makeupEager", escalation: "eager", lossWords: true });
+    expect(makeUp(11 * 60 + 45)).toMatchObject({ phase: "makeupLast", escalation: "ready", lossWords: true });
+    expect(makeUpPhase(times, clock.at(TODAY, 9 * 60 + 29))).toBe("makeup");
+  });
+});
+
+describe("2.4 makeUpStep against the make-up tally (D-34)", () => {
+  const minimums = WIRD_MINIMUM_PAGE_OPTIONS.flatMap((pages) =>
+    WIRD_MINIMUM_MINUTE_OPTIONS.map((minutes) => ({ pages, minutes })),
+  );
+  const options = { studyCounts: false, retentionCounts: false };
+
+  it.each(minimums.map((minimum) => [`${minimum.pages} page, ${minimum.minutes} min`, minimum] as const))(
+    "%s: the stated amount keeps both days and nothing less does",
+    (_name, minimum) => {
+      // Page plans: half pages, the first sessions going to the missed day until it is made up.
+      const step = makeUpStep(minimum, "page");
+      expect(step.unit).toBe("pages");
+      const pages = step.unit === "pages" ? step.pages : 0;
+      expect(pages).toBe(2 * minimum.pages);
+      const halves = Math.round(pages * 2);
+      const split = (count: number) => {
+        const makeUp: { cardId: string; durationMs: number }[] = [];
+        const tomorrow: { cardId: string; durationMs: number }[] = [];
+        for (let index = 0; index < count; index += 1) {
+          const review = { cardId: `half:${index}`, durationMs: 0 };
+          if (meetsMinimum(tallyReviews(makeUp, options), minimum)) tomorrow.push(review);
+          else makeUp.push(review);
+        }
+        return (
+          meetsMinimum(tallyReviews(makeUp, options), minimum) && meetsMinimum(tallyReviews(tomorrow, options), minimum)
+        );
+      };
+      expect(split(halves)).toBe(true);
+      expect(split(halves - 1)).toBe(false);
+
+      // Ayah plans: minutes, one-minute reviews.
+      const minutesStep = makeUpStep(minimum, "ayah");
+      expect(minutesStep).toEqual({ unit: "minutes", minutes: 2 * minimum.minutes });
+      const byTime = (count: number) => {
+        let makeUpMs = 0;
+        let tomorrowMs = 0;
+        for (let index = 0; index < count; index += 1) {
+          if (makeUpMs >= minimum.minutes * MINUTE) tomorrowMs += MINUTE;
+          else makeUpMs += MINUTE;
+        }
+        const met = (ms: number) => meetsMinimum({ pageUnits: 0, countedMs: ms, memorizeStep: false }, minimum);
+        return met(makeUpMs) && met(tomorrowMs);
+      };
+      expect(byTime(2 * minimum.minutes)).toBe(true);
+      expect(byTime(2 * minimum.minutes - 1)).toBe(false);
+    },
+  );
+
+  it("is worded in the minimum's unit, never as the portion", () => {
+    const words = (minimum: WirdMinimum, unit: PlanUnit) => {
+      const step = makeUpStep(minimum, unit);
+      return [formatStep(step, "en"), formatStep(step, "ar")];
+    };
+    expect(words({ pages: 1, minutes: 5 }, "page")).toEqual(["2 pages", "صفحتان"]);
+    expect(words({ pages: 0.5, minutes: 5 }, "half")).toEqual(["1 page", "صفحة واحدة"]);
+    expect(words({ pages: 3, minutes: 5 }, "page")).toEqual(["6 pages", "٦ صفحات"]);
+    expect(words({ pages: 1, minutes: 5 }, "ayah")).toEqual(["10 minutes", "١٠ دقائق"]);
+    expect(words({ pages: 1, minutes: 15 }, "ayah")).toEqual(["30 minutes", "٣٠ دقيقة"]);
+  });
+});
+
+describe("2.5.1 evening kind", () => {
+  const none: EveningFacts = {
+    dayOpen: true,
+    firstWeekEvening: false,
+    child: false,
+    streakAtStake: false,
+    graceAtStake: false,
+    graceStakeReal: false,
+    buddyKeptToday: false,
+    milestoneIn: 10,
+    monthGoal: null,
+    showStreak: true,
+  };
+  const holding: Record<EveningKind, Partial<EveningFacts>> = {
+    firstWeek: { firstWeekEvening: true },
+    calm: { calmEvenings: true },
+    streakStake: { streakAtStake: true },
+    buddy: { buddyKeptToday: true },
+    milestone: { milestoneIn: 2 },
+    month: { monthGoal: { on: true, stillPossible: true, need: 3 } },
+    graceStake: { graceAtStake: true, graceStakeReal: true },
+    gain: {},
+  };
+
+  it("picks the first kind that holds, in 2.5.1's order", () => {
+    EVENING_KINDS.forEach((kind, index) => {
+      const lower = EVENING_KINDS.slice(index).reduce<Partial<EveningFacts>>(
+        (all, k) => ({ ...all, ...holding[k] }),
+        {},
+      );
+      expect(eveningKind({ ...none, ...lower })).toBe(kind);
+    });
+  });
+
+  it("gives no kind when today is not an open evening", () => {
+    expect(eveningKind({ ...none, dayOpen: false, streakAtStake: true })).toBeNull();
+  });
+
+  it("caps streakStake at 4 and graceStake at 2 of the last 7 evenings", () => {
+    const streak = { ...none, streakAtStake: true };
+    expect(eveningKind(streak, ["gain", "streakStake", "gain", "streakStake", "streakStake", "gain", "gain"])).toBe(
+      "streakStake",
+    );
+    expect(
+      eveningKind(streak, ["streakStake", "streakStake", "gain", "streakStake", "streakStake", "gain", "gain"]),
+    ).toBe("gain");
+    // Only the last 7 count.
+    expect(
+      eveningKind(streak, ["streakStake", "streakStake", "gain", "streakStake", "streakStake", "gain", "gain", "gain"]),
+    ).toBe("streakStake");
+    const grace = { ...none, graceAtStake: true, graceStakeReal: true };
+    expect(eveningKind(grace, ["graceStake", "gain", "gain", "gain", "gain", "gain", "milestone"])).toBe("graceStake");
+    expect(eveningKind(grace, ["graceStake", "gain", "gain", "graceStake", "gain", "gain", "milestone"])).toBe("gain");
+    expect(eveningKind({ ...none, graceAtStake: true, graceStakeReal: false })).toBe("gain");
+  });
+
+  it("skips a kind from 4 to 8 after 3 evenings in a row when a later kind is eligible", () => {
+    const milestone = { ...none, milestoneIn: 1 };
+    expect(eveningKind(milestone, ["milestone", "milestone"])).toBe("milestone");
+    expect(eveningKind(milestone, ["milestone", "milestone", "milestone"])).toBe("gain");
+    expect(eveningKind({ ...milestone, buddyKeptToday: true }, ["buddy", "buddy", "buddy"])).toBe("milestone");
+    // gain has no later kind; streakStake and calm are not skipped.
+    expect(eveningKind(none, ["gain", "gain", "gain"])).toBe("gain");
+    expect(eveningKind({ ...none, streakAtStake: true }, ["streakStake", "streakStake", "streakStake"])).toBe(
+      "streakStake",
+    );
+    expect(eveningKind({ ...none, child: true }, ["calm", "calm", "calm"])).toBe("calm");
+    expect(eveningKind({ ...none, child: true, firstWeekEvening: true })).toBe("firstWeek");
+  });
+
+  it("never chooses a stake kind with the streak hidden, and no buddy for a child", () => {
+    expect(
+      eveningKind({ ...none, showStreak: false, streakAtStake: true, graceAtStake: true, graceStakeReal: true }),
+    ).toBe("gain");
+    expect(eveningKind({ ...none, child: true, buddyKeptToday: true })).toBe("calm");
+  });
+
+  it("P-17: a replan keeps the published kind while it holds, and drops it once it is false", () => {
+    const stake = { ...none, streakAtStake: true };
+    const at = clock.at(TODAY, 20 * 60);
+    const published = { kind: "streakStake" as const, publishedAt: clock.at(TODAY, 19 * 60) };
+    // A buddy keeping today after V does not change the evening.
+    expect(settleEveningKind(published, { ...stake, buddyKeptToday: true }, [], at)).toBe("streakStake");
+    // A grace day synced from another device ends the streak stake.
+    expect(settleEveningKind(published, { ...none, graceAtStake: true, graceStakeReal: true }, [], at)).toBe(
+      "graceStake",
+    );
+    expect(settleEveningKind(published, { ...stake, dayOpen: false }, [], at)).toBeNull();
+    // Before the cue goes out the kind follows the facts.
+    expect(settleEveningKind({ kind: "gain", publishedAt: null }, stake, [], at)).toBe("streakStake");
+    expect(settleEveningKind(null, stake, [], at)).toBe("streakStake");
+  });
+});
+
+describe("2.8 describeStep and forecastStep", () => {
+  const zero = { pageUnits: 0, countedMs: 0, memorizeStep: false };
+  const steps: Record<StudyStep["kind"] | "done" | "no_plan" | "failed", StudyStep> = {
+    welcome_back: { kind: "welcome_back", href: "/hifz/review" },
+    review: { kind: "review", href: "/hifz/review" },
+    memorize: { kind: "memorize", href: "/hifz/memorize" },
+    cards: { kind: "cards", href: "/flashcards/session" },
+    home: { kind: "home", reason: "done" },
+    done: { kind: "home", reason: "done" },
+    no_plan: { kind: "home", reason: "no_plan" },
+    failed: { kind: "home", reason: "failed" },
+  };
+  const text = (input: Partial<StepInput> & Pick<StepInput, "study">) => {
+    const result = describeStep({ minimum: MIN, tally: zero, planUnit: "page", ...input });
+    return {
+      key: result.key,
+      en: result.step && formatStep(result.step, "en"),
+      ar: result.step && formatStep(result.step, "ar"),
+      surah: result.surah,
+    };
+  };
+
+  it.each([
+    ["page", "1 page", "صفحة واحدة"],
+    ["half", "1 page", "صفحة واحدة"],
+    ["ayah", "5 minutes", "٥ دقائق"],
+    [null, "1 page", "صفحة واحدة"],
+  ] as const)("plan unit %s: review and welcome back state the minimum left", (unit, en, ar) => {
+    expect(text({ study: { step: steps.review }, planUnit: unit, surah: 18 })).toEqual({
+      key: "review",
+      en,
+      ar,
+      surah: 18,
+    });
+    expect(text({ study: { step: steps.welcome_back }, planUnit: unit })).toMatchObject({
+      key: "welcome_back",
+      en,
+      ar,
+    });
+  });
+
+  it("words the pages left without understating them", () => {
+    const left = (units: number) =>
+      formatStep(minimumLeft({ pages: 2, minutes: 15 }, { ...zero, pageUnits: units }, "page")!, "en");
+    expect(left(90)).toBe("half a page");
+    expect(left(105)).toBe("less than a page");
+    expect(left(30)).toBe("2 pages");
+    expect(left(60)).toBe("1 page");
+    expect(minimumLeft(MIN, { ...zero, pageUnits: 60 }, "page")).toBeNull();
+    expect(minimumLeft(MIN, { ...zero, countedMs: 5 * MINUTE }, "page")).toBeNull();
+    expect(minimumLeft(MIN, { ...zero, memorizeStep: true }, "ayah")).toBeNull();
+    expect(formatStep(minimumLeft(MIN, { ...zero, countedMs: 2.5 * MINUTE }, "ayah")!, "en")).toBe("3 minutes");
+    expect(formatStep(minimumLeft({ pages: 1, minutes: 5 }, { ...zero, pageUnits: 30 }, "page")!, "ar")).toBe(
+      "نصف صفحة",
+    );
+    expect(formatStep(minimumLeft({ pages: 1, minutes: 5 }, { ...zero, pageUnits: 45 }, "page")!, "ar")).toBe(
+      "أقل من صفحة",
+    );
+  });
+
+  it("states new lines for a memorize step, else the minimum", () => {
+    expect(text({ study: { step: steps.memorize }, newLines: 3 })).toEqual({
+      key: "memorize",
+      en: "3 new lines",
+      ar: "٣ أسطر جديدة",
+      surah: null,
+    });
+    expect(text({ study: { step: steps.memorize }, newLines: 0 })).toMatchObject({ key: "memorize", en: "1 page" });
+  });
+
+  it("states a few cards when cards alone meet the minimum, else the minutes left, and names no surah", () => {
+    expect(text({ study: { step: steps.cards }, cardsMeetMinimum: true, surah: 2 })).toEqual({
+      key: "cards",
+      en: "a few cards",
+      ar: "بطاقات قليلة",
+      surah: null,
+    });
+    expect(text({ study: { step: steps.cards }, cardsMeetMinimum: false })).toMatchObject({
+      en: "5 minutes",
+      ar: "٥ دقائق",
+    });
+  });
+
+  it.each(["done", "no_plan", "failed"] as const)("home, %s: no step", (reason) => {
+    expect(text({ study: { step: steps[reason] } })).toEqual({ key: reason, en: null, ar: null, surah: null });
+  });
+
+  it("the lighter start is half the minimum, down to an option, never below the smallest", () => {
+    const lighter = (minimum: WirdMinimum, unit: PlanUnit) => [
+      formatStep(lighterStep(minimum, unit), "en"),
+      formatStep(lighterStep(minimum, unit), "ar"),
+    ];
+    expect(lighter({ pages: 1, minutes: 5 }, "page")).toEqual(["half a page", "نصف صفحة"]);
+    expect(lighter({ pages: 0.5, minutes: 5 }, "page")).toEqual(["half a page", "نصف صفحة"]);
+    expect(lighter({ pages: 3, minutes: 5 }, "page")).toEqual(["1 page", "صفحة واحدة"]);
+    expect(lighter({ pages: 1, minutes: 5 }, "ayah")).toEqual(["3 minutes", "٣ دقائق"]);
+    expect(lighter({ pages: 1, minutes: 15 }, "ayah")).toEqual(["5 minutes", "٥ دقائق"]);
+    // LR-6 has not landed: choosing the lighter start does not change the welcome-back step yet.
+    expect(text({ study: { step: steps.welcome_back }, lighterChosen: true })).toMatchObject({ en: "1 page" });
+  });
+
+  describe("forecastStep", () => {
+    const today = describeStep({
+      study: { step: steps.review },
+      minimum: MIN,
+      tally: { ...zero, pageUnits: 30 },
+      planUnit: "page",
+    });
+    const plan = { method: "standard", unit: "page", newPerDay: 0.5, studyDays: [0, 1, 2, 3, 4, 5, 6] } as const;
+    const forecast = (overrides: Partial<Parameters<typeof forecastStep>[0]> = {}) =>
+      forecastStep({
+        date: addDays(TODAY, 1),
+        today: TODAY,
+        todayStep: today,
+        plan,
+        minimum: MIN,
+        facts: { surah: 67, pages: 4, range: "67:1-5" },
+        hasMemorized: true,
+        ...overrides,
+      });
+
+    it("returns today's step for today", () => {
+      expect(forecast({ date: TODAY })).toBe(today);
+    });
+
+    it("states the full minimum and the first due surah for a later date; pages and ranges are today-only", () => {
+      expect(forecast()).toEqual({
+        key: "review",
+        step: { unit: "pages", pages: 1 },
+        fullStep: null,
+        lighterStep: { unit: "pages", pages: 0.5 },
+        surah: 67,
+      });
+      expect(forecast({ plan: { ...plan, unit: "ayah" } }).step).toEqual({ unit: "minutes", minutes: 5 });
+      expect(forecast({ plan: { ...plan, method: "review_only", newPerDay: 0 } }).key).toBe("review");
+    });
+
+    it("is a memorize step on a study day with nothing memorized yet, else review", () => {
+      const date = addDays(TODAY, 1);
+      expect(forecast({ hasMemorized: false })).toMatchObject({ key: "memorize", surah: null });
+      const offDays = [0, 1, 2, 3, 4, 5, 6].filter((weekday) => weekday !== new Date(`${date}T12:00:00Z`).getUTCDay());
+      expect(forecast({ hasMemorized: false, plan: { ...plan, studyDays: offDays } }).key).toBe("review");
+      expect(forecast({ plan: null })).toMatchObject({ key: "no_plan", step: null });
+    });
+  });
+
+  it("formatNewLines words every count form in both locales", () => {
+    const cases: [number, string, string][] = [
+      [1, "1 new line", "سطر واحد جديد"],
+      [2, "2 new lines", "سطران جديدان"],
+      [3, "3 new lines", "٣ أسطر جديدة"],
+      [10, "10 new lines", "١٠ أسطر جديدة"],
+      [11, "11 new lines", "١١ سطرًا جديدًا"],
+      [12, "12 new lines", "١٢ سطرًا جديدًا"],
+      [99, "99 new lines", "٩٩ سطرًا جديدًا"],
+      [100, "100 new lines", "١٠٠ سطر جديد"],
+      [101, "101 new lines", "١٠١ سطر جديد"],
+      [103, "103 new lines", "١٠٣ أسطر جديدة"],
+      [111, "111 new lines", "١١١ سطرًا جديدًا"],
+    ];
+    for (const [n, en, ar] of cases) expect([formatNewLines(n, "en"), formatNewLines(n, "ar")]).toEqual([en, ar]);
+  });
+});
+
+describe("2.7 dayState", () => {
+  const kinds: DayHeadlineKind[] = [
+    "earn_back",
+    "make_up_open",
+    "done_today",
+    "excused_today",
+    "paused",
+    "rest_day",
+    "kept_today",
+    "at_risk",
+    "fresh_start",
+    "start",
+    "empty",
+  ];
+
+  it("is total over every headline and flag combination", () => {
+    for (const kind of kinds)
+      for (const planLeft of [0, 1, 3])
+        for (const hasPlan of [true, false]) expect(DAY_STATES).toContain(dayState({ kind }, { planLeft, hasPlan }));
+  });
+
+  it("maps each headline to its 2.7 day state", () => {
+    const at = (kind: DayHeadlineKind, planLeft = 0, hasPlan = true) => dayState({ kind }, { planLeft, hasPlan });
+    expect(at("earn_back")).toBe("DAY-EARNBACK");
+    expect(at("make_up_open")).toBe("DAY-MAKEUP");
+    expect(at("done_today", 0)).toBe("DAY-DONE");
+    expect(at("done_today", 2)).toBe("DAY-KEPT");
+    expect(at("excused_today")).toBe("DAY-OFF");
+    expect(at("rest_day")).toBe("DAY-OFF");
+    expect(at("kept_today")).toBe("DAY-OFF");
+    expect(at("paused")).toBe("DAY-PAUSED");
+    expect(at("at_risk")).toBe("DAY-OPEN");
+    expect(at("fresh_start")).toBe("DAY-FRESH");
+    expect(at("start")).toBe("DAY-START");
+    expect(at("empty", 0, true)).toBe("DAY-START");
+    expect(at("empty", 0, false)).toBe("DAY-NOPLAN");
+  });
+
+  it("describe() reads one view of the day: a rest day is DAY-OFF with nothing at stake", () => {
+    const days = history(run(-5, -1));
+    const input: EngagementClockInput = {
+      clock,
+      prayers: () => null,
+      anchor: DEFAULT_ANCHOR,
+      ramadanAnchor: null,
+      isRamadan: () => false,
+      sleepMinutes: 23 * 60,
+    };
+    const now = clock.at(TODAY, 21 * 60 + 30);
+    const snapshot = buildHabitSnapshot({
+      days,
+      today: TODAY,
+      now,
+      makeUpCutoff: clock.at(TODAY, 750),
+      pause: null,
+      goal: null,
+      rules: OLD_RULES,
+    });
+    const base = {
+      snapshot,
+      days,
+      rules: OLD_RULES,
+      minimum: MIN,
+      setupDate: addDays(TODAY, -100),
+      step: describeStep({
+        study: { step: { kind: "review", href: "/hifz/review" } },
+        minimum: MIN,
+        tally: { pageUnits: 0, countedMs: 0, memorizeStep: false },
+        planUnit: "page",
+      }),
+      times: engagementTimes(input, TODAY),
+      yesterdayTimes: engagementTimes(input, addDays(TODAY, -1)),
+      prefs: { profile: "self" as const, showStreak: true, calmEvenings: false, weekStart: 6 },
+      evening: "graceStake" as const,
+      now,
+      planLeft: 1,
+      hasPlan: true,
+    };
+    const open = describeDay(base);
+    expect(open).toMatchObject({
+      dayState: "DAY-OPEN",
+      evening: "graceStake",
+      deadline: { stake: "grace", escalation: "eager", graceStakeWords: true },
+    });
+    const rest = describeDay({ ...base, restDay: true });
+    expect(rest).toMatchObject({
+      dayState: "DAY-OFF",
+      evening: null,
+      deadline: { target: null, stake: "none", escalation: "steady" },
+    });
+    expect(rest.flags.restDay).toBe(true);
+  });
+});
+
+describe("2.4 facts", () => {
+  it("lifetime tiers and milestones never skip a threshold", () => {
+    expect([0, 9, 10, 39, 40, 100, 365, 999, 1000, 1499, 1500, 2000].map(lifetimeTier)).toEqual([
+      0, 0, 1, 1, 2, 3, 5, 7, 8, 8, 9, 10,
+    ]);
+    expect([10, 40, 100, 200, 300, 365, 500, 700, 1000, 1500, 2000].every(isLifetimeMilestone)).toBe(true);
+    expect([9, 250, 1001, 1250].some(isLifetimeMilestone)).toBe(false);
+    expect(nextLifetimeMilestone(365)).toBe(500);
+    expect(nextLifetimeMilestone(1000)).toBe(1500);
+    expect([10, 30, 100, 200, 365, 730, 1095].every(isFullDaysMilestone)).toBe(true);
+    expect([11, 400].some(isFullDaysMilestone)).toBe(false);
+  });
+
+  it("milestoneIn is the nearer of the streak and lifetime milestones, the streak's only while shown", () => {
+    const days = history(run(-12, -1));
+    expect(factsFor(days)).toMatchObject({ streak: 12, nextMilestone: 14, milestoneIn: 2, eve: false });
+    expect(factsFor(days, { showStreak: false }).milestoneIn).toBe(28);
+    expect(factsFor(history(run(-13, -1)))).toMatchObject({ eve: true, milestoneIn: 1 });
+  });
+
+  it("full weeks need every day kept, wird days apart from excused and paused ones, and one wird day", () => {
+    // Weeks start on the weekday of 7 days ago, so the last whole week is -7 to -1.
+    const weekStart = weekdayOf(addDays(TODAY, -7));
+    const week = (statuses: DayStatus[]) =>
+      new Map(
+        history(statuses.map((status, index) => [index - 7, status] as [number, DayStatus])).map((day) => [
+          day.localDate,
+          day,
+        ]),
+      );
+    expect(
+      countFullWeeks(week(["done", "done", "made_up", "excused", "paused", "done", "done"]), TODAY, weekStart),
+    ).toBe(1);
+    expect(countFullWeeks(week(["done", "done", "grace", "done", "done", "done", "done"]), TODAY, weekStart)).toBe(0);
+    expect(
+      countFullWeeks(
+        week(["excused", "excused", "excused", "excused", "excused", "excused", "excused"]),
+        TODAY,
+        weekStart,
+      ),
+    ).toBe(0);
+    expect(countFullWeeks(week(["done", "done", "done", "done", "done", "done"]), TODAY, weekStart)).toBe(0);
+  });
+
+  it("gap skips excused and paused days, and a return opens a 7-day return week", () => {
+    const map = (days: HabitDay[]) => new Map(days.map((day) => [day.localDate, day]));
+    expect(gapOn(map(history([[-1, "done"]])), TODAY)).toBe(1);
+    expect(
+      gapOn(
+        map(
+          history([
+            [-4, "done"],
+            [-3, "excused"],
+            [-2, "paused"],
+          ]),
+        ),
+        TODAY,
+      ),
+    ).toBe(2);
+    expect(gapOn(map(history([[0, "done"]])), TODAY)).toBe(0);
+    expect(gapOn(map([]), TODAY)).toBeNull();
+    const returned = map(
+      history([
+        [-20, "done"],
+        [-2, "done"],
+        [-1, "done"],
+        [0, "done"],
+      ]),
+    );
+    expect(returnWeekDay(returned, TODAY)).toBe(3);
+    expect(
+      returnWeekDay(
+        map(
+          history([
+            [-20, "done"],
+            [0, "done"],
+          ]),
+        ),
+        TODAY,
+      ),
+    ).toBe(1);
+    expect(
+      returnWeekDay(
+        map(
+          history([
+            [-20, "done"],
+            [-9, "done"],
+          ]),
+        ),
+        TODAY,
+      ),
+    ).toBeNull();
+    expect(
+      factsFor(
+        history([
+          [-20, "done"],
+          [0, "done"],
+        ]),
+      ),
+    ).toMatchObject({ returnDay: true, returnWeekDay: 1 });
+  });
+
+  it("nightSitter needs 4 of the last 7 wird starts between 00:00 and 04:00", () => {
+    expect(isNightSitter([30, 60, 200, 100, 600, 1300, 900])).toBe(true);
+    expect(isNightSitter([30, 60, 200, 600, 700, 1300, 900])).toBe(false);
+    expect(isNightSitter([30, 60, 200, 100, 600, 1300, 900, 700, 800, 900])).toBe(false);
+  });
+
+  it("firstWeekDay is lifetime 1 to 7 within 21 days of setup; the first-week evening is days 2 to 7", () => {
+    const setupDate = addDays(TODAY, -5);
+    expect(factsFor(history([[-1, "done"]]), { setupDate })).toMatchObject({
+      firstWeekDay: 1,
+      firstWeekEvening: true,
+      wirdDayNumber: 2,
+    });
+    expect(factsFor(history(run(-6, -1)), { setupDate })).toMatchObject({ firstWeekDay: 6, firstWeekEvening: true });
+    expect(factsFor(history(run(-7, -1)), { setupDate: addDays(TODAY, -8) })).toMatchObject({
+      firstWeekDay: 7,
+      firstWeekEvening: false,
+    });
+    expect(factsFor(history(run(-8, -1)), { setupDate: addDays(TODAY, -8) })).toMatchObject({ firstWeekDay: null });
+    expect(factsFor(history([[-1, "done"]]), { setupDate: addDays(TODAY, -22) })).toMatchObject({
+      firstWeekDay: null,
+      firstWeekEvening: false,
+    });
+    expect(factsFor([], { setupDate })).toMatchObject({ firstWeekDay: null, lifetime: 0, wirdDayNumber: 1 });
+  });
+
+  it("firstRun and bestNotJustEnded", () => {
+    expect(factsFor(history(run(-3, -1)))).toMatchObject({ firstRun: true, bestNotJustEnded: true });
+    // The best run (5) is the one that just ended: the comeback line must not hold it up.
+    const justEnded = history([...run(-10, -6), [-1, "done"]]);
+    expect(factsFor(justEnded)).toMatchObject({ firstRun: false, bestNotJustEnded: false });
+    // The best run (6) ended earlier than the most recent one (2).
+    const earlier = history([...run(-20, -15), ...run(-6, -5), [-1, "done"]]);
+    expect(factsFor(earlier).bestNotJustEnded).toBe(true);
+    expect(factsFor([]).bestNotJustEnded).toBe(false);
+  });
+
+  it("gap tiers follow the lifecycle ladder", () => {
+    expect([null, 0, 1, 6, 7, 13, 14, 29, 30, 119, 120].map(gapTier)).toEqual([
+      null,
+      null,
+      "short",
+      "short",
+      "7",
+      "7",
+      "14",
+      "14",
+      "30",
+      "30",
+      "quiet",
+    ]);
+  });
+});

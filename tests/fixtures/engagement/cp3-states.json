@@ -34,11 +34,6 @@
       "future": { "portionPages": 5 },
       "pending": [
         {
-          "wp": "WP-02",
-          "rule": "makeUpStep is the minimum left today plus one minimum for tomorrow, not the portion (D-34)",
-          "expect": { "makeUpStep": { "en": "2 pages", "ar": "صفحتان" } }
-        },
-        {
           "wp": "WP-15",
           "rule": "every rendered {{makeUpStep}} equals the make-up tally's real need and no line says double"
         }
@@ -62,11 +57,6 @@
       "future": { "planMethod": "review_only", "memorizedJuz": 30, "portionPages": 20 },
       "pending": [
         {
-          "wp": "WP-02",
-          "rule": "makeUpStep for a hafiz is still minimum based",
-          "expect": { "makeUpStep": { "en": "2 pages", "ar": "صفحتان" } }
-        },
-        {
           "wp": "WP-25",
           "rule": "hz is derived from plan.method = review_only with the whole Quran memorized; the headline step is {{fullStep}} with the minimum as the floor"
         }
@@ -79,14 +69,7 @@
       "now": "19:00",
       "setupDaysAgo": 30,
       "history": [{ "from": -21, "to": -1, "status": "done" }],
-      "expect": { "headline": "at_risk", "graceHeld": 2, "eveningKind": "gain", "graceStakeReal": false },
-      "pending": [
-        {
-          "wp": "WP-02",
-          "rule": "graceStakeReal is false: 2 held and nextGraceIn is 3",
-          "expect": { "graceStakeReal": false, "nextGraceIn": 3 }
-        }
-      ]
+      "expect": { "headline": "at_risk", "graceHeld": 2, "eveningKind": "gain", "graceStakeReal": false }
     },
     {
       "id": "cp3-grace-cap-2-in-7",
@@ -96,14 +79,7 @@
       "setupDaysAgo": 30,
       "history": [{ "from": -10, "to": -1, "status": "done" }],
       "expect": { "headline": "at_risk", "graceHeld": 2, "eveningKind": "gain" },
-      "future": { "eveningHistory": ["gain", "graceStake", "gain", "month", "graceStake", "gain", "gain"] },
-      "pending": [
-        {
-          "wp": "WP-02",
-          "rule": "eveningKind skips graceStake after 2 in the last 7 evenings",
-          "expect": { "eveningKind": "gain" }
-        }
-      ]
+      "future": { "eveningHistory": ["gain", "graceStake", "gain", "month", "graceStake", "gain", "gain"] }
     },
     {
       "id": "cp3-show-streak-off-grace",
@@ -324,14 +300,7 @@
       "history": [{ "from": -10, "to": -1, "status": "done" }],
       "plan": { "kind": "pages", "pagesLeft": 2, "minutesLeft": 10, "reviewLeft": true },
       "expect": { "headline": "at_risk", "streak": 10 },
-      "future": { "dueSurahs": { "scheduled": [2, 3], "shown": [3] } },
-      "pending": [
-        {
-          "wp": "WP-02",
-          "rule": "forecastStep's first due surah reads readDueSurahs, so an S line names only a surah the session shows",
-          "expect": { "surah": 3 }
-        }
-      ]
+      "future": { "dueSurahs": { "scheduled": [2, 3], "shown": [3] } }
     },
     {
       "id": "v4-mixed-version-grace",

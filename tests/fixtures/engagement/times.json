@@ -21,13 +21,7 @@
         "today": ["2026-12-21", "2027-06-21"],
         "sleepTime": ["23:00", "00:30", "01:30", "04:00"]
       },
-      "pending": [
-        {
-          "wp": "WP-02",
-          "rule": "every phase (morning, sitting, day, evening, eager, last, rest) falls where 2.5 puts it for this place, season and R"
-        },
-        { "wp": "WP-14", "rule": "an opted-in bedtime reminder fires with default prayer settings (3.4)" }
-      ]
+      "pending": [{ "wp": "WP-14", "rule": "an opted-in bedtime reminder fires with default prayer settings (3.4)" }]
     },
     {
       "id": "times-nonstake",

@@ -66,10 +66,7 @@
       "history": [{ "from": -12, "to": -2, "status": "done" }],
       "session": { "at": "09:00" },
       "expect": { "headline": "make_up_open", "streak": 11 },
-      "matrix": { "profile": ["self", "child"] },
-      "pending": [
-        { "wp": "WP-02", "rule": "afterDeadline is grace, so the widget stays calm until C and no stake line shows" }
-      ]
+      "matrix": { "profile": ["self", "child"] }
     },
     {
       "id": "ls5-make-up-short",

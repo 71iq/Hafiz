@@ -20,7 +20,7 @@
 import fs from "node:fs";
 import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
 import { graceBalance } from "@/lib/habit/grace";
-import { planOldRulesThrough, type HabitRules } from "@/lib/habit/rules-date";
+import { DEFAULT_HABIT_RULES, planOldRulesThrough, type HabitRules } from "@/lib/habit/rules-date";
 import { planSettlement } from "@/lib/habit/settle";
 import { toDayMap } from "@/lib/habit/streak";
 import type { HabitDay } from "@/lib/habit/types";
@@ -28,9 +28,15 @@ import { formatNumber } from "@/lib/i18n/count";
 import { makeUpCutoff } from "@/lib/notifications/day-times";
 import { hijriDateOf } from "@/lib/notifications/ramadan";
 import { planNotifications, type DeliveredReminder } from "@/lib/notifications/planner";
+import { replayHabit } from "@/lib/notifications/habit-projection";
+import { engagementTimes } from "@/lib/engagement/clock";
+import { realDeadline } from "@/lib/engagement/deadline";
+import { deriveFacts } from "@/lib/engagement/facts";
+import { describeStep, forecastStep, formatStep, makeUpStep } from "@/lib/engagement/step";
 import { WIRD_TYPES } from "@/lib/notifications/types";
 import {
   buildCase,
+  fixtureSleepMinutes,
   FUTURE_INPUTS,
   hasKindInput,
   hhmmOf,
@@ -49,7 +55,6 @@ import {
 } from "@/tests/jest/engagement-lifecycle";
 
 const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
 
 // ---------------------------------------------------------------------------------------------
 // Phrase sets. These mirror the 8.0 lint until WP-15 ships lib/engagement/copy-lint.ts, which must
@@ -254,9 +259,7 @@ const RULES: readonly Rule[] = [
         todayTexts(c, surface).flatMap((text) => {
           if (!matches(GRACE_STAKE, text.text)) return [];
           const view = c.oracle.stakeAt(text.at);
-          const evening = c.oracle.eveningKind === "graceStake" && text.at.getTime() >= c.oracle.V.getTime();
-          const ok = view.stake === "grace" && (view.target === "yesterday" || (view.target === "today" && evening));
-          return ok
+          return c.oracle.deadlineAt(text.at).graceStakeWords
             ? []
             : [`${describeText(c, text)} names the grace stake with target ${view.target} and stake ${view.stake}`];
         }),
@@ -296,7 +299,7 @@ const RULES: readonly Rule[] = [
     wp: "WP-04",
     spec: "2.9.1, D-48: from V the widget is eager on stake evening kinds and warm on every other kind",
     check: (c) => {
-      if (c.oracle.eveningKind === null) return [];
+      if (c.oracle.eveningKind === null || c.oracle.V === null) return [];
       const from = Math.max(c.oracle.V.getTime(), c.now.getTime());
       const instants = [
         from,
@@ -318,7 +321,7 @@ const RULES: readonly Rule[] = [
     spec: "2.3, 2.5.1: an open evening gets its evening cue at V",
     check: (c) => {
       const { V, eveningKind } = c.oracle;
-      if (eveningKind === null || c.now.getTime() >= V.getTime() || c.fixture.backoff || !c.prefs.types.streak_at_risk)
+      if (eveningKind === null || V === null || c.now.getTime() >= V.getTime() || c.fixture.backoff || !c.prefs.types.streak_at_risk)
         return [];
       const near = c.todaySlots.some(({ slot }) => Math.abs(slot.at.getTime() - V.getTime()) <= MINUTE);
       if (near) return [];
@@ -709,21 +712,6 @@ describe("engagement fixtures", () => {
   });
 });
 
-describe("2.3 reference times", () => {
-  // The oracle's own invariants, from 2.3's fixture sentence. WP-02 moves them to engagement-state.test.ts.
-  it.each(
-    fixtures
-      .filter((fixture) => fixture.covers.some((key) => key.startsWith("2.3:")))
-      .map((fixture) => [fixture.id, fixture] as const),
-  )("%s: R_day never precedes V, V <= L - 90 min and W follows R", (_id, fixture) => {
-    const { oracle } = caseOf(fixture);
-    expect(oracle.V.getTime()).toBeLessThanOrEqual(oracle.Rday.getTime());
-    expect(oracle.V.getTime()).toBeLessThanOrEqual(oracle.Rday.getTime() - 30 * MINUTE - 90 * MINUTE);
-    expect(oracle.W.getTime()).toBeGreaterThanOrEqual(oracle.R.getTime() + 5 * HOUR);
-    expect(oracle.Rday.getTime()).toBeLessThanOrEqual(oracle.E.getTime());
-  });
-});
-
 describe("each fixture means what it says", () => {
   it.each(fixtures.map((fixture) => [fixture.id, fixture] as const))("%s", (_id, fixture) => {
     const c = caseOf(fixture);
@@ -845,9 +833,11 @@ describe("rule regressions", () => {
     expect(wrong.oracle.derivedKind).toBe("gain");
     expect(wrong.oracle.eveningKind).toBe("gain");
     expect(wrong.oracle.derivedGraceStakeReal).toBe(false);
+    // The evening history is derived, not stated: without it the same evening is a grace stake.
     const capped = byId("cp3-grace-cap-2-in-7");
-    expect(hasKindInput(capped)).toBe(true);
-    expect(caseOf(capped).oracle.eveningKind).toBe(capped.expect.eveningKind);
+    expect(hasKindInput(capped)).toBe(false);
+    expect(caseOf(capped).oracle.derivedKind).toBe("gain");
+    expect(buildCase({ ...capped, id: "scratch-no-history", future: {} }).oracle.derivedKind).toBe("graceStake");
   });
 
   it("the Hijri month fixture lays out one whole 30-day month ending today", () => {
@@ -939,6 +929,127 @@ describe("WP-01 rules date, run-start gate and per-run grace (D-02, D-05, P-13)"
   });
 });
 
+describe("WP-02 engagement clock, facts, deadline, step and evening kind", () => {
+  const fixture = (id: string) => {
+    const found = fixtures.find((entry) => entry.id === id);
+    if (!found) throw new Error(`no fixture ${id}`);
+    return found;
+  };
+  /** Every instant from `from` to `to`, every 15 minutes. */
+  const instants = (from: Date, to: Date) => {
+    const out: Date[] = [];
+    for (let at = from.getTime(); at < to.getTime(); at += 15 * MINUTE) out.push(new Date(at));
+    return out;
+  };
+
+  it.each(["probe-missed1-grace", "ls5-make-up-self", "ls5-make-up-child"])(
+    "%s: afterDeadline is grace, so the make-up stays calm until C and no stake line is allowed",
+    (id) => {
+      const c = caseOf(fixture(id));
+      const { cutoffToday } = c.oracle;
+      for (const at of instants(c.now, cutoffToday)) {
+        const deadline = c.oracle.deadlineAt(at);
+        expect(deadline).toMatchObject({ target: "yesterday", afterDeadline: "grace", escalation: "steady", lossWords: false });
+        expect(deadline.endsAt).toEqual(cutoffToday);
+      }
+    },
+  );
+
+  it.each(["cp3-portion-5-min-1-stake", "cp3-hafiz-juz"])(
+    "%s: makeUpStep is two minimums, not the portion (D-34)",
+    (id) => {
+      const entry = fixture(id);
+      const amount = makeUpStep(entry.minimum, "page");
+      expect({ en: formatStep(amount, "en"), ar: formatStep(amount, "ar") }).toEqual({ en: "2 pages", ar: "صفحتان" });
+      // The portion is 5 or 20 pages; the step today is still the minimum.
+      const step = describeStep({
+        study: { step: { kind: "review", href: "/hifz/review" } },
+        minimum: entry.minimum,
+        tally: { pageUnits: 0, countedMs: 0, memorizeStep: false },
+        planUnit: "page",
+        portionPages: entry.future.portionPages as number,
+      });
+      expect(step.step && formatStep(step.step, "en")).toBe("1 page");
+      expect(step.fullStep && formatStep(step.fullStep, "en")).toBe(`${entry.future.portionPages} pages`);
+      expect(caseOf(entry).oracle.factsAt(caseOf(entry).now).stake).toBe("streak");
+    },
+  );
+
+  it("cp3-grace-cap-refill: 2 held with the next grant 3 wird days away is not a real grace stake", () => {
+    const c = caseOf(fixture("cp3-grace-cap-refill"));
+    const facts = c.oracle.factsAt(c.oracle.V!);
+    expect(facts).toMatchObject({ graceHeld: 2, nextGraceIn: 3, graceStakeReal: false, stake: "grace" });
+    expect(c.oracle.eveningKind).toBe("gain");
+  });
+
+  it("cp3-grace-cap-2-in-7: two grace-stake evenings in the last 7 skip the grace stake", () => {
+    const c = caseOf(fixture("cp3-grace-cap-2-in-7"));
+    expect(c.oracle.factsAt(c.oracle.V!)).toMatchObject({ graceStakeReal: true, stake: "grace" });
+    expect(c.oracle.eveningKind).toBe("gain");
+  });
+
+  it("v4-unmemorized-similar-pair: a later date's surah is the first one readDueSurahs returns", () => {
+    // readDueSurahs drops a similar-verse card whose pair is not memorized (notifications-schedule.test.ts,
+    // "names a similar-verse card only after its group has another memorized ayah"), so the planner's
+    // facts for the date carry only surahs the session shows.
+    const entry = fixture("v4-unmemorized-similar-pair");
+    const { shown } = entry.future.dueSurahs as { shown: number[] };
+    const today = describeStep({
+      study: { step: { kind: "review", href: "/hifz/review" } },
+      minimum: entry.minimum,
+      tally: { pageUnits: 0, countedMs: 0, memorizeStep: false },
+      planUnit: "page",
+    });
+    const forecast = forecastStep({
+      date: addDays(entry.today, 1),
+      today: entry.today,
+      todayStep: today,
+      plan: { method: "standard", unit: "page", newPerDay: 0.5, studyDays: [0, 1, 2, 3, 4, 5, 6] },
+      minimum: entry.minimum,
+      facts: { surah: shown[0], pages: 2, range: "2:1-5" },
+      hasMemorized: true,
+    });
+    expect(forecast).toMatchObject({ key: "review", surah: 3, step: { unit: "pages", pages: 1 } });
+  });
+
+  it("v2-post-midnight-sitter: after E the night belongs to yesterday, and no line names today until W", () => {
+    const entry = fixture("v2-post-midnight-sitter");
+    const c = caseOf(entry);
+    const tomorrow = addDays(entry.today, 1);
+    const clockInput = {
+      clock: c.clock,
+      prayers: c.planner.prayers,
+      anchor: c.prefs.anchor,
+      reviewAnchor: c.prefs.reviewAnchor,
+      ramadanAnchor: null,
+      isRamadan: () => false,
+      sleepMinutes: fixtureSleepMinutes(entry),
+    };
+    const times = engagementTimes(clockInput, tomorrow);
+    const at = (minutes: number) => c.clock.at(tomorrow, minutes);
+    const deadlineAt = (now: Date) => {
+      const replay = replayHabit({ habit: { days: c.days, pause: null }, clock: c.clock, prayers: c.planner.prayers }, tomorrow, now);
+      const facts = deriveFacts({
+        days: replay.days,
+        snapshot: replay.snapshot,
+        rules: DEFAULT_HABIT_RULES,
+        setupDate: null,
+        profile: "self",
+        showStreak: true,
+        minimum: entry.minimum,
+        restDay: false,
+      });
+      return realDeadline({ facts, times, yesterday: c.oracle.times, evening: null, now });
+    };
+    // 00:30, before R at 01:30: a session makes up the fixture's day.
+    expect(deadlineAt(at(30))).toMatchObject({ target: "yesterday", nightOf: entry.today, namesToday: false });
+    // 03:00, inside the quiet night: still no today line, and nothing counts for the night any more.
+    expect(deadlineAt(at(180))).toMatchObject({ nightOf: null, namesToday: false });
+    // After W the morning is today's again.
+    expect(deadlineAt(new Date(c.oracle.W.getTime() + MINUTE)).namesToday).toBe(true);
+  });
+});
+
 describe("pending behavior, turned on by later packages", () => {
   for (const fixture of fixtures) {
     for (const pending of fixture.pending) {
@@ -949,7 +1060,7 @@ describe("pending behavior, turned on by later packages", () => {
   }
   // Cross-surface rules with no deployed surface to read yet.
   it.todo(
-    "WP-02 P-17: the evening kind is chosen once per date, stored, and read by the notification, widget, Home and session end",
+    "WP-18 P-17: the evening kind is stored in engagement_log per date and read through settleEveningKind by the notification, widget, Home and session end",
   );
   it.todo("WP-06 2.9.1: Home's Zayt still has the widget's mood family at every planned instant today");
   it.todo("WP-09 2.9.1: the notification large icon has the widget's mood family at its instant");

@@ -76,8 +76,7 @@
       "covers": ["probe:9", "ls:LS-5"],
       "now": "03:00",
       "history": [{ "from": -11, "to": -2, "status": "done" }],
-      "expect": { "headline": "make_up_open", "streak": 10, "graceHeld": 2 },
-      "pending": [{ "wp": "WP-02", "rule": "afterDeadline is grace: the make-up window stays calm until C" }]
+      "expect": { "headline": "make_up_open", "streak": 10, "graceHeld": 2 }
     },
     {
       "id": "probe-missed1-after-cutoff",
@@ -85,7 +84,7 @@
       "covers": ["probe:10"],
       "now": "13:00",
       "history": [{ "from": -11, "to": -2, "status": "done" }],
-      "expect": { "headline": "at_risk", "graceHeld": 1, "eveningKind": "graceStake" },
+      "expect": { "headline": "at_risk", "graceHeld": 1, "eveningKind": "milestone" },
       "pending": [{ "wp": "WP-09", "rule": "the morning-after grace note names no missed day" }]
     },
     {

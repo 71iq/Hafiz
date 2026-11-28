@@ -311,7 +311,10 @@
       "expect": { "headline": "at_risk", "streak": 20 },
       "future": { "nightSitter": true },
       "pending": [
-        { "wp": "WP-02", "rule": "after E the night belongs to yesterday: a session then is Counted for {{weekday}}" },
+        {
+          "wp": "WP-08",
+          "rule": "a session after E that makes up yesterday says Counted for {{weekday}} (deadline.nightOf)"
+        },
         { "wp": "WP-11", "rule": "R is the median night start + 60 min under the night-sitter plan, at most 04:00" }
       ]
     },
@@ -422,9 +425,7 @@
       ],
       "expect": { "headline": "at_risk", "streak": 40 },
       "future": { "upgradeFrom": "1.0.21" },
-      "pending": [
-        { "wp": "WP-16", "rule": "the upgrade series starts with up.rules" }
-      ]
+      "pending": [{ "wp": "WP-16", "rule": "the upgrade series starts with up.rules" }]
     },
     {
       "id": "v2-declined-earnback",

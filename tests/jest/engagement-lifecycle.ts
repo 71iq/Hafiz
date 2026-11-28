@@ -3,10 +3,9 @@
  *
  * It loads the fixtures in tests/fixtures/engagement/*.json, expands their matrices, and renders
  * every surface the deployed code has for each one: the notification plan, the widget timeline in
- * both locales, the Home streak card's model and the session-end model. It also holds the spec's
- * reference facts (2.3 times, 2.4 facts, 2.5 stake and phase, 2.5.1 evening kind) as a test-side
- * oracle, because lib/engagement does not exist yet. WP-02 replaces the oracle with
- * lib/engagement/{clock,facts,deadline,evening}.ts and must keep these fixtures passing.
+ * both locales, the Home streak card's model and the session-end model. Its oracle reads the
+ * spec's facts (2.3 times, 2.4 facts, 2.5 stake and phase, 2.5.1 evening kind) from lib/engagement,
+ * the code every surface will render from (WP-02).
  *
  * Everything here is pure and offline: no database, no network, no native module.
  */
@@ -15,7 +14,7 @@ import path from "node:path";
 import { z } from "zod";
 import { headlineMessage } from "@/components/habit/WirdStreakCard";
 import { promptCard, sessionZayt, showsCommitment, type SessionHabitInput } from "@/components/habit/SessionHabitCards";
-import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
+import { addDays, type LocalDate } from "@/lib/habit/dates";
 import { DEFAULT_WIRD_MINIMUM } from "@/lib/habit/minimum";
 import type { HabitOverview } from "@/lib/habit/queries";
 import { DEFAULT_HABIT_RULES, type HabitRules } from "@/lib/habit/rules-date";
@@ -23,8 +22,12 @@ import type { HabitSnapshot } from "@/lib/habit/snapshot";
 import type { DayStatus, HabitDay, HabitPause } from "@/lib/habit/types";
 import { strings } from "@/lib/i18n/strings";
 import type { DayClock } from "@/lib/notifications/clock";
-import { buildDayTimes, makeUpCutoff, type DayTimesInput, type ReminderDayTimes } from "@/lib/notifications/day-times";
-import { createHabitProjector, type HabitProjection } from "@/lib/notifications/habit-projection";
+import { buildDayTimes, type DayTimesInput, type ReminderDayTimes } from "@/lib/notifications/day-times";
+import { createHabitProjector, replayHabit, type HabitProjection } from "@/lib/notifications/habit-projection";
+import { engagementTimes, type EngagementClockInput, type EngagementTimes } from "@/lib/engagement/clock";
+import { eagerStartOf, realDeadline, type RealDeadline } from "@/lib/engagement/deadline";
+import { eveningKind as chooseEveningKind, EVENING_KINDS, type EveningHistory, type EveningKind } from "@/lib/engagement/evening";
+import { deriveFacts, type EngagementFacts } from "@/lib/engagement/facts";
 import { planNotifications, type BackoffLevel, type PlannerInput, type PlanResult } from "@/lib/notifications/planner";
 import { renderNotification } from "@/lib/notifications/templates";
 import { DEFAULT_REMINDER_PREFS, type PlannedSlot, type ReminderPrefs } from "@/lib/notifications/types";
@@ -90,12 +93,12 @@ export const FUTURE_INPUTS: Readonly<Record<string, string>> = {
 };
 
 /**
- * Future inputs that 2.5.1 reads when it picks the evening kind or graceStakeReal: the 2-in-7 and
- * 4-in-7 caps and the three-in-a-row skip, the buddy kind, the month kind, an off-app wird day and the
- * v4 grace row. Only a fixture carrying one of them may state a kind the oracle does not derive.
+ * Future inputs that 2.5.1 reads when it picks the evening kind or graceStakeReal and that no client
+ * has yet: the buddy kind, the month kind, an off-app wird day and the v4 grace row. Only a fixture
+ * carrying one of them may state a kind the oracle does not derive. The evening history (the caps
+ * and the three-in-a-row skip) is read by lib/engagement/evening.ts, so the oracle derives it.
  */
 export const KIND_INPUTS: readonly string[] = [
-  "eveningHistory",
   "buddy",
   "link",
   "monthGoal",
@@ -110,17 +113,7 @@ export function hasKindInput(fixture: Pick<Fixture, "future">): boolean {
 }
 
 const STATUSES = ["done", "made_up", "earned_back", "excused", "paused", "grace"] as const;
-const EVENING_KINDS = [
-  "firstWeek",
-  "calm",
-  "streakStake",
-  "buddy",
-  "milestone",
-  "month",
-  "graceStake",
-  "gain",
-] as const;
-export type EveningKind = (typeof EVENING_KINDS)[number];
+export type { EveningKind };
 const HEADLINES = [
   "empty",
   "done_today",
@@ -315,8 +308,9 @@ export type SessionModel = Readonly<{
 export type Stake = "streak" | "grace" | "none";
 export type StakeView = Readonly<{ target: "today" | "yesterday" | null; stake: Stake }>;
 
-/** The spec's reference facts for today (2.3 to 2.5.1), until WP-02's lib/engagement replaces them. */
+/** The spec's facts for today (2.3 to 2.5.1), read from lib/engagement. */
 export type Oracle = Readonly<{
+  /** Wird days before today. */
   lifetime: number;
   firstWeek: boolean;
   child: boolean;
@@ -325,7 +319,12 @@ export type Oracle = Readonly<{
   E: Date;
   /** The next morning's W, which ends the quiet night that starts at R. */
   W: Date;
-  V: Date;
+  /** The evening slot, or null when 2.3 drops it within 3 hours after the morning cue. */
+  V: Date | null;
+  times: EngagementTimes;
+  /** lib/engagement's facts and real deadline at an instant today, with the evening kind below. */
+  factsAt: (at: Date) => EngagementFacts;
+  deadlineAt: (at: Date) => RealDeadline;
   /** Yesterday's make-up cutoff (today's Dhuhr or 12:30) and today's (tomorrow's). */
   cutoffToday: Date;
   cutoffTomorrow: Date;
@@ -372,6 +371,11 @@ export type Case = Readonly<{
   oracle: Oracle;
 }>;
 
+/** R for a fixture: its sleep time, or the profile default. Fixtures state R directly, unclamped. */
+export function fixtureSleepMinutes(fixture: Pick<Fixture, "sleepTime" | "profile">): number {
+  return minutesOf(fixture.sleepTime ?? (fixture.profile === "child" ? "20:30" : "23:00"));
+}
+
 const surahNames = (surah: number, language: Language) => (language === "en" ? `Surah ${surah}` : `سورة ${surah}`);
 
 export function renderSlot(slot: Pick<PlannedSlot, "type" | "templateId" | "vars">): Record<Language, string> {
@@ -381,26 +385,6 @@ export function renderSlot(slot: Pick<PlannedSlot, "type" | "templateId" | "vars
     text[language] = `${title}: ${body}`;
   }
   return text;
-}
-
-function lifetimeOf(days: readonly HabitDay[], through: LocalDate): number {
-  return days.filter((day) => day.localDate <= through && (day.status === "done" || day.status === "made_up")).length;
-}
-
-/** Wird days until the next grace grant, replaying lib/habit/grace.ts's counter (2.4 nextGraceIn). */
-function nextGraceIn(days: readonly HabitDay[], before: LocalDate): number {
-  let earnedRun = 0;
-  let firstAwarded = false;
-  for (const day of days) {
-    if (day.localDate >= before) break;
-    if (day.status !== "done" && day.status !== "made_up" && day.status !== "earned_back") continue;
-    earnedRun += 1;
-    if (earnedRun >= (firstAwarded ? 7 : 3)) {
-      firstAwarded = true;
-      earnedRun = 0;
-    }
-  }
-  return (firstAwarded ? 7 : 3) - earnedRun;
 }
 
 function overviewOf(
@@ -421,22 +405,11 @@ function overviewOf(
       showZayt: true,
       showWeakSpots: true,
       rules,
+      sleepTime: null,
     },
     days,
     minimumProgressToday: 0,
   };
-}
-
-function later(a: Date, b: Date): Date {
-  return a.getTime() >= b.getTime() ? a : b;
-}
-
-function earlier(a: Date, b: Date): Date {
-  return a.getTime() <= b.getTime() ? a : b;
-}
-
-function plus(at: Date, minutes: number): Date {
-  return new Date(at.getTime() + minutes * MINUTE);
 }
 
 /**
@@ -583,7 +556,7 @@ export function buildCase(fixture: Fixture, options: Readonly<{ rules?: HabitRul
     .sort((a, b) => a - b)
     .map((at) => new Date(at));
 
-  const oracle = buildOracle({ fixture, clock, today, now, endOfToday, days, prayers, project });
+  const oracle = buildOracle({ fixture, clock, today, days, pause, prayers, rules, prefs });
   const session = fixture.session ? buildSession(fixture, clock, today, days, pause, prayers, rules) : null;
 
   return {
@@ -615,112 +588,93 @@ function buildOracle(input: {
   fixture: Fixture;
   clock: DayClock;
   today: LocalDate;
-  now: Date;
-  endOfToday: Date;
   days: readonly HabitDay[];
+  pause: HabitPause | null;
   prayers: ReturnType<typeof createPrayerTimesLookup>;
-  project: (date: LocalDate, at: Date) => HabitProjection;
+  rules: HabitRules;
+  prefs: ReminderPrefs;
 }): Oracle {
-  const { fixture, clock, today, endOfToday: E, days, prayers, project } = input;
-  const child = fixture.profile === "child";
-  const lifetime = lifetimeOf(days, addDays(today, -1));
-  const firstDate = days[0]?.localDate ?? today;
-  const setupDaysAgo = fixture.setupDaysAgo ?? Math.max(0, diffDays(firstDate, today));
-  // Today would be lifetime wird day 2 to 7 (2.5.1 firstWeek, LS-2).
-  const firstWeek = lifetime >= 1 && lifetime <= 6 && setupDaysAgo <= 21;
+  const { fixture, clock, today, days, pause, prayers, rules, prefs } = input;
+  const clockInput: EngagementClockInput = {
+    clock,
+    prayers,
+    anchor: prefs.anchor,
+    reviewAnchor: prefs.reviewAnchor,
+    ramadanAnchor: null,
+    isRamadan: () => false,
+    sleepMinutes: fixtureSleepMinutes(fixture),
+  };
+  const times = engagementTimes(clockInput, today);
+  const yesterdayTimes = engagementTimes(clockInput, addDays(today, -1));
+  const setupDate = fixture.setupDaysAgo !== undefined ? addDays(today, -fixture.setupDaysAgo) : null;
 
-  // 2.3: R, R_day, W and V.
-  const sleep = minutesOf(fixture.sleepTime ?? (child ? "20:30" : "23:00"));
-  const R = sleep < 12 * 60 ? clock.at(addDays(today, 1), sleep) : clock.at(today, sleep);
-  const Rday = earlier(R, E);
-  const tomorrow = addDays(today, 1);
-  const fajrTomorrow = prayers(tomorrow)?.fajr ?? null;
-  const W = later(fajrTomorrow ? plus(fajrTomorrow, -30) : clock.at(tomorrow, 6 * 60), plus(R, 5 * 60));
-  const isha = prayers(today)?.isha ?? null;
-  const twoHoursBeforeR = plus(Rday, -120);
-  const V = isha
-    ? later(earlier(plus(isha, 20), twoHoursBeforeR), clock.at(today, 17 * 60 + 30))
-    : earlier(clock.at(today, 21 * 60), twoHoursBeforeR);
-  const cutoffToday = makeUpCutoff({ clock, prayers }, addDays(today, -1));
-  const cutoffTomorrow = makeUpCutoff({ clock, prayers }, today);
-
-  const excluded = child || !fixture.showStreak || firstWeek;
-  const stakeAt = (at: Date): StakeView => {
-    const snapshot = project(today, at).snapshot;
-    const kind = snapshot.headline.kind;
-    const target = kind === "make_up_open" ? "yesterday" : kind === "at_risk" ? "today" : null;
-    if (target === null || excluded || snapshot.streak.length < 2) return { target, stake: "none" };
-    return { target, stake: snapshot.graceHeld === 0 ? "streak" : "grace" };
+  // Facts read every settled day, so they come from the full replay, not the summarized projector.
+  const memo = new Map<number, EngagementFacts>();
+  const factsAt = (at: Date): EngagementFacts => {
+    let facts = memo.get(at.getTime());
+    if (!facts) {
+      const replay = replayHabit({ habit: { days, pause, rules }, clock, prayers }, today, at);
+      facts = deriveFacts({
+        days: replay.days,
+        snapshot: replay.snapshot,
+        rules,
+        setupDate,
+        profile: fixture.profile,
+        showStreak: fixture.showStreak,
+        minimum: fixture.minimum,
+        restDay: false,
+      });
+      memo.set(at.getTime(), facts);
+    }
+    return facts;
   };
 
-  // 2.5.1, without the buddy, milestone and month kinds or the caps, which need inputs the deployed
-  // code does not have. A fixture that needs them carries a KIND_INPUTS future input and states the kind.
-  const atV = stakeAt(V);
-  const graceHeld = project(today, V).snapshot.graceHeld;
-  const derivedGraceStakeReal = graceHeld === 1 || (graceHeld >= 2 && nextGraceIn(days, today) >= 4);
+  // 2.5.1 at V, or at R_day − 2 h when V is dropped. The evening history feeds the caps and the skip.
+  const V = times.eveningAt;
+  const atV = factsAt(V ?? new Date(times.sleepDayAt.getTime() - 2 * HOUR));
+  const history = (fixture.future.eveningHistory ?? []) as EveningHistory;
+  for (const entry of history) {
+    if (entry !== null && !EVENING_KINDS.includes(entry)) throw new Error(`${fixture.id}: unknown evening kind ${entry}`);
+  }
+  const derivedGraceStakeReal = atV.graceStakeReal;
+  const derivedKind = chooseEveningKind(atV, history);
   const override = hasKindInput(fixture);
   const graceStakeReal = (override ? fixture.expect.graceStakeReal : undefined) ?? derivedGraceStakeReal;
-  const kindFrom = (real: boolean): EveningKind | null =>
-    atV.target !== "today"
-      ? null
-      : firstWeek
-        ? "firstWeek"
-        : child
-          ? "calm"
-          : atV.stake === "streak"
-            ? "streakStake"
-            : atV.stake === "grace" && real
-              ? "graceStake"
-              : "gain";
-  const derivedKind = kindFrom(derivedGraceStakeReal);
   const eveningKind =
-    override && fixture.expect.eveningKind !== undefined ? fixture.expect.eveningKind : kindFrom(graceStakeReal);
-  const stakeKind = eveningKind === "streakStake" || eveningKind === "graceStake";
-  const eagerStart = stakeKind ? earlier(V, plus(Rday, -120)) : plus(Rday, -120);
-  const inLast = (at: Date) => at.getTime() >= Rday.getTime() - HOUR && at.getTime() < Rday.getTime();
+    override && fixture.expect.eveningKind !== undefined
+      ? fixture.expect.eveningKind
+      : chooseEveningKind({ ...atV, graceStakeReal }, history);
 
-  const escalationAllowed = (at: Date) => {
-    const { target, stake } = stakeAt(at);
-    if (target === "today") {
-      if (at.getTime() >= Rday.getTime()) return false;
-      if (stakeKind && stake !== "none" && at.getTime() >= eagerStart.getTime()) return true;
-      return stake === "streak" && inLast(at);
-    }
-    if (target === "yesterday") return stake === "streak" && at.getTime() >= cutoffToday.getTime() - 3 * HOUR;
-    return false;
-  };
-  const lossAllowed = (at: Date) => {
-    const { target, stake } = stakeAt(at);
-    if (stake !== "streak") return false;
-    if (target === "today") return inLast(at);
-    return target === "yesterday" && at.getTime() >= cutoffToday.getTime() - 90 * MINUTE;
-  };
-  const bedtimeAllowed = (at: Date) => {
-    if (child) return false;
-    const { target, stake } = stakeAt(at);
-    return target === "today" && stake === "streak" && at.getTime() <= Rday.getTime() - 30 * MINUTE;
+  const deadlineAt = (at: Date): RealDeadline =>
+    realDeadline({ facts: factsAt(at), times, yesterday: yesterdayTimes, evening: eveningKind, now: at });
+  const stakeAt = (at: Date): StakeView => {
+    const facts = factsAt(at);
+    return { target: facts.target, stake: facts.stake };
   };
 
   return {
-    lifetime,
-    firstWeek,
-    child,
-    R,
-    Rday,
-    E,
-    W,
+    lifetime: atV.wirdDayNumber - 1,
+    firstWeek: atV.firstWeekEvening,
+    child: fixture.profile === "child",
+    R: times.sleepAt,
+    Rday: times.sleepDayAt,
+    E: times.endsAt,
+    W: times.wakeAt,
     V,
-    cutoffToday,
-    cutoffTomorrow,
+    times,
+    factsAt,
+    deadlineAt,
+    cutoffToday: times.cutoffToday,
+    cutoffTomorrow: times.cutoffTomorrow,
     eveningKind,
     derivedKind,
     graceStakeReal,
     derivedGraceStakeReal,
-    eagerStart,
+    eagerStart: eagerStartOf(times, eveningKind),
     stakeAt,
-    escalationAllowed,
-    lossAllowed,
-    bedtimeAllowed,
+    escalationAllowed: (at) => deadlineAt(at).escalation !== "steady",
+    lossAllowed: (at) => deadlineAt(at).lossWords,
+    bedtimeAllowed: (at) => deadlineAt(at).bedtime,
   };
 }
 
