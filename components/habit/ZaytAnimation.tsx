@@ -1,128 +1,274 @@
-import { useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { AppState, Dimensions, Platform, View } from "react-native";
+import { Component, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Animated, AppState, Dimensions, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import { NavigationContext } from "@react-navigation/native";
+import { useStrings } from "@/lib/i18n/useStrings";
 import { useSettings } from "@/lib/settings/context";
 import { useReducedMotionPreference } from "@/lib/ui/reduced-motion";
-import {
-  zaytClip,
-  zaytMotionAllowed,
-  zaytRestPose,
-  zaytWidth,
-  type ZaytClipRequest,
-  type ZaytTier,
-} from "@/lib/zayt/animations";
+import { zaytMotionAllowed, zaytPoster, zaytWidth, type ZaytClipRequest, type ZaytTier } from "@/lib/zayt/animations";
+import { FIDGETS, POSTURES, zaytMoment, type ZaytPose } from "@/lib/zayt/machine";
 import { isZaytPresented, markZaytPresented } from "@/lib/zayt/presentation";
+import type { ZaytController, ZaytRigProps } from "@/components/zayt/rig-types";
 
-type Props = ZaytClipRequest &
-  Readonly<{
-    height: number;
-    /**
-     * The event this Zayt marks, owned by the flow (10.3). Null, or an event that already played,
-     * shows the poster. A new event plays once while the screen is focused, the app is active,
-     * motion is allowed and Zayt is in view.
-     */
-    presentationId: string | null;
-    /** Called once when the event starts playing, for callers that keep the record across launches. */
-    onPresented?: () => void;
-  }>;
+// Resolve the platform module inside the error boundary so a missing native runtime also falls back.
+function Rig(props: ZaytRigProps) {
+  const Player = (require("@/components/zayt/ZaytRig") as typeof import("@/components/zayt/ZaytRig")).default;
+  return <Player {...props} />;
+}
+type Props = ZaytClipRequest & Readonly<{ height: number; presentationId: string | null; onPresented?: () => void }>;
+function isPose(name: ZaytClipRequest["animation"]): name is ZaytPose {
+  return name in POSTURES;
+}
+const hidden = {
+  accessible: false,
+  accessibilityElementsHidden: true,
+  importantForAccessibility: "no-hide-descendants",
+  "aria-hidden": true,
+} as const;
 
-/**
- * Zayt, decorative and hidden from screen readers (ZAY-03): the text beside it carries the meaning.
- * Reduced motion, a platform without verified playback, or an event that already played shows the
- * poster, the clip's last frame. A clip that loses its conditions part way switches to the poster
- * instead of resuming, and a theme change shows the other render's poster rather than restarting.
- */
-export function ZaytAnimation({ height, presentationId, onPresented, ...request }: Props) {
-  const { isDark } = useSettings();
-  const reduceMotion = useReducedMotionPreference();
-  const focused = useScreenFocused();
-  const appActive = useAppActive();
-  const viewRef = useRef<View>(null);
-  const [playing, setPlaying] = useState<Readonly<{ id: string; dark: boolean }> | null>(null);
-
-  const clip = zaytClip(request, isDark);
-  const canMove = zaytMotionAllowed(Platform.OS) && !reduceMotion && focused && appActive;
-  const pending = presentationId !== null && !isZaytPresented(presentationId) && playing?.id !== presentationId;
-  const inView = useInView(viewRef, pending && canMove);
-  const isPlaying = playing !== null && playing.id === presentationId && playing.dark === isDark && canMove;
-
-  useEffect(() => {
-    if (!pending || !canMove || !inView || presentationId === null) return;
-    markZaytPresented(presentationId);
-    setPlaying({ id: presentationId, dark: isDark });
-    onPresented?.();
-  }, [pending, canMove, inView, presentationId, isDark, onPresented]);
-
-  useEffect(() => {
-    if (playing && !isPlaying) setPlaying(null);
-  }, [playing, isPlaying]);
-
-  // A pending event waits on the rest pose, the clip's first frame, so it starts without a jump.
-  const source = isPlaying ? clip.animated : pending && canMove ? clip.start : clip.poster;
-  const mode = isPlaying ? "playing" : pending && canMove ? "waiting" : "poster";
+function Poster({ tier, pose, testID }: { tier: ZaytTier; pose: ZaytPose; testID?: string }) {
   return (
-    <ZaytFrame viewRef={viewRef} tier={request.tier} height={height}>
-      <Image
-        // A new element per mode: hiding an animated web image does not stop it, replacing it does.
-        key={`${mode}:${isDark ? "dark" : "light"}`}
-        source={source}
-        placeholder={isPlaying ? clip.start : undefined}
-        placeholderContentFit="contain"
-        contentFit="contain"
-        transition={null}
-        autoplay
-        accessible={false}
-        alt=""
-        style={{ width: zaytWidth(request.tier, height), height }}
-        testID={`zayt-${request.animation}-${mode}`}
-      />
-    </ZaytFrame>
+    <Image
+      {...hidden}
+      alt=""
+      source={zaytPoster(tier, pose)}
+      placeholder={require("@/assets/zayt/rest-placeholder.json")}
+      placeholderContentFit="contain"
+      contentFit="contain"
+      transition={null}
+      style={StyleSheet.absoluteFill}
+      testID={testID}
+    />
   );
 }
 
-/** Zayt's rest pose (A01) as a still. */
-export function ZaytStill({ tier, height }: { tier: ZaytTier; height: number }) {
+/** The settings row and the memorization intention explicitly request a still. */
+export function ZaytStill({ tier, height, pose = "rest" }: { tier: ZaytTier; height: number; pose?: ZaytPose }) {
   return (
-    <ZaytFrame tier={tier} height={height}>
-      <Image
-        source={zaytRestPose(tier)}
-        contentFit="contain"
-        transition={null}
-        accessible={false}
-        alt=""
-        style={{ width: zaytWidth(tier, height), height }}
-        testID="zayt-rest"
-      />
-    </ZaytFrame>
-  );
-}
-
-function ZaytFrame({
-  viewRef,
-  tier,
-  height,
-  children,
-}: {
-  viewRef?: RefObject<View | null>;
-  tier: ZaytTier;
-  height: number;
-  children: ReactNode;
-}) {
-  return (
-    <View
-      ref={viewRef}
-      accessible={false}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      aria-hidden
-      style={{ width: zaytWidth(tier, height), height }}
-    >
-      {children}
+    <View {...hidden} style={{ width: zaytWidth(tier, height), height }}>
+      <Poster tier={tier} pose={pose} testID={`zayt-${pose}`} />
     </View>
   );
 }
 
+/** Callers own Show Zayt, card selection and the event ID. The same visible artboard receives every input. */
+export function ZaytAnimation(props: Props) {
+  const { tier, height, animation } = props;
+  const { isDark } = useSettings();
+  const reduced = useReducedMotionPreference();
+  const focused = useScreenFocused();
+  const active = useAppActive();
+  const canMove = zaytMotionAllowed(Platform.OS) && !reduced && active && focused;
+  const viewRef = useRef<View>(null);
+  const visible = useInView(viewRef, canMove);
+  const [failed, setFailed] = useState(false);
+  const onError = useCallback(() => setFailed(true), []);
+  const taps = useRef({ count: 0, last: -Infinity });
+  useEffect(() => {
+    if (!focused) taps.current = { count: 0, last: -Infinity };
+  }, [focused]);
+  const startedHere = useRef<string | null>(null);
+  useEffect(() => {
+    if (!visible) startedHere.current = null;
+  }, [visible]);
+  const action = isPose(animation) ? null : zaytMoment(animation, props.firstWeekDay, props.lifetimeTier);
+  const pose = action?.pose ?? (isPose(animation) ? animation : "rest");
+  const pending = action !== null && props.presentationId !== null && !isZaytPresented(props.presentationId);
+  const live = !action || pending || (props.presentationId !== null && startedHere.current === props.presentationId);
+  const remember = () => {
+    startedHere.current = props.presentationId;
+    props.onPresented?.();
+  };
+  const waiting = pending && canMove && !failed;
+  const mounted = visible && !failed && live;
+  const [advanced, setAdvanced] = useState(false);
+  const onAdvance = useCallback(() => setAdvanced(true), []);
+  useEffect(() => {
+    if (!mounted) setAdvanced(false);
+  }, [mounted]);
+  const [opacity] = useState(() => new Animated.Value(1));
+  const playingSurface = mounted && advanced;
+  useEffect(() => {
+    if (!playingSurface) {
+      opacity.setValue(1);
+      return;
+    }
+    const fade = Animated.timing(opacity, { toValue: 0, duration: 160, useNativeDriver: Platform.OS !== "web" });
+    fade.start();
+    return () => fade.stop();
+  }, [playingSurface, opacity]);
+  const eventOnSurface = mounted && props.presentationId !== null && startedHere.current === props.presentationId;
+  return (
+    <View ref={viewRef} collapsable={false} style={{ width: zaytWidth(tier, height), height }}>
+      {mounted && (
+        <LiveZayt
+          animation={animation}
+          pose={pose}
+          trigger={action?.trigger}
+          duration={action?.ms ?? 0}
+          sparkle={action?.sparkle ?? 0}
+          isDark={isDark}
+          presentationId={props.presentationId}
+          onPresented={remember}
+          onAdvance={onAdvance}
+          onError={onError}
+          taps={taps}
+        />
+      )}
+      {/* Keep this specific image mounted from first layout through the renderer's first frame. */}
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: playingSurface ? opacity : 1 }]}>
+        <Poster
+          tier={tier}
+          pose={waiting || eventOnSurface ? "rest" : pose}
+          testID={mounted ? undefined : `zayt-${animation}-${waiting ? "waiting" : "poster"}`}
+        />
+      </Animated.View>
+    </View>
+  );
+}
+
+class RigBoundary extends Component<{ onError: () => void; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch() {
+    this.props.onError();
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
+type LiveProps = Pick<Props, "animation" | "presentationId" | "onPresented"> & {
+  pose: ZaytPose;
+  onAdvance: () => void;
+  isDark: boolean;
+  trigger?: string;
+  duration: number;
+  sparkle: number;
+  onError: () => void;
+  taps: RefObject<{ count: number; last: number }>;
+};
+function LiveZayt({
+  animation,
+  pose,
+  onAdvance,
+  isDark,
+  trigger,
+  duration,
+  sparkle,
+  presentationId,
+  onPresented,
+  onError,
+  taps,
+}: LiveProps) {
+  const s = useStrings();
+  const [controller, ready] = useState<ZaytController | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [cooling, setCooling] = useState(() => Date.now() - taps.current.last < 3000);
+  useEffect(() => {
+    if (!cooling) return;
+    const timeout = setTimeout(() => setCooling(false), Math.max(0, taps.current.last + 3000 - Date.now()));
+    return () => clearTimeout(timeout);
+  }, [cooling, taps]);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => {
+    if (controller) onAdvance();
+  }, [controller, onAdvance]);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const fire = useCallback(
+    (name: string, ms: number) => {
+      if (!controller) return false;
+      try {
+        controller.fire(name);
+      } catch {
+        onError();
+        return false;
+      }
+      clearTimeout(timer.current);
+      setPlaying(true);
+      timer.current = setTimeout(() => setPlaying(false), ms);
+      return true;
+    },
+    [controller, onError],
+  );
+  useEffect(() => {
+    if (!controller) return;
+    try {
+      controller.setLook(POSTURES[pose], isDark, sparkle);
+    } catch {
+      onError();
+    }
+  }, [controller, pose, isDark, sparkle, onError]);
+  useEffect(() => {
+    if (!trigger || presentationId === null || isZaytPresented(presentationId)) return;
+    if (fire(trigger, duration)) {
+      markZaytPresented(presentationId);
+      onPresented?.();
+    }
+  }, [fire, trigger, duration, presentationId, onPresented]);
+  useEffect(() => {
+    if (!controller || playing) return;
+    let blink = true;
+    let next: ReturnType<typeof setTimeout>;
+    const schedule = () => {
+      next = setTimeout(
+        () => {
+          const name =
+            pose === "sit"
+              ? "leafRustle"
+              : blink
+                ? "blink"
+                : FIDGETS[1 + Math.floor(Math.random() * (FIDGETS.length - 1))];
+          try {
+            controller.fire(name);
+          } catch {
+            onError();
+            return;
+          }
+          blink = !blink;
+          schedule();
+        },
+        2400 + Math.random() * 3100,
+      );
+    };
+    schedule();
+    return () => clearTimeout(next);
+  }, [controller, playing, pose, onError]);
+  const greeting = controller && pose !== "sit" && pose !== "milestone";
+  const unavailable = playing || cooling || taps.current.count >= 3;
+  const greet = () => {
+    const now = Date.now();
+    if (taps.current.count >= 3 || now - taps.current.last < 3000 || !fire("A17", 1000)) return;
+    taps.current = { count: taps.current.count + 1, last: now };
+    setCooling(true);
+  };
+  return (
+    <>
+      <View
+        {...hidden}
+        pointerEvents="none"
+        testID={`zayt-${animation}-${playing ? "playing" : controller ? "idle" : "waiting"}`}
+        style={StyleSheet.absoluteFill}
+      >
+        <RigBoundary onError={onError}>
+          <Rig onReady={ready} onError={onError} />
+        </RigBoundary>
+      </View>
+      {greeting && (
+        <Pressable
+          disabled={unavailable}
+          accessibilityState={{ disabled: unavailable }}
+          accessibilityRole="button"
+          accessibilityLabel={s.zaytSayHello}
+          onPress={greet}
+          style={StyleSheet.absoluteFill}
+        />
+      )}
+    </>
+  );
+}
 /** Focus of the enclosing screen. Outside a navigator, such as in isolated tests, it counts as focused. */
 function useScreenFocused(): boolean {
   const navigation = useContext(NavigationContext);
@@ -142,7 +288,9 @@ function useScreenFocused(): boolean {
 
 /** The app is in front. On the web AppState follows page visibility. */
 function useAppActive(): boolean {
-  const [active, setActive] = useState(() => AppState.currentState !== "background" && AppState.currentState !== "inactive");
+  const [active, setActive] = useState(
+    () => AppState.currentState !== "background" && AppState.currentState !== "inactive",
+  );
   useEffect(() => {
     // react-native-web returns nothing when the page has no visibility API.
     const subscription: { remove: () => void } | undefined = AppState.addEventListener("change", (state) =>
@@ -153,7 +301,7 @@ function useAppActive(): boolean {
   return active;
 }
 
-/** Most of Zayt is on screen. Checked only while a new event waits to play. */
+/** Keep dormant screens and off-screen cards from running a rig. */
 function useInView(ref: RefObject<View | null>, enabled: boolean): boolean {
   const [inView, setInView] = useState(false);
   useEffect(() => {
@@ -177,15 +325,19 @@ function useInView(ref: RefObject<View | null>, enabled: boolean): boolean {
     let cancelled = false;
     const check = () =>
       ref.current?.measureInWindow((x, y, width, height) => {
-        if (cancelled || width <= 0 || height <= 0) return;
+        if (cancelled) return;
+        if (width <= 0 || height <= 0) {
+          setInView(false);
+          return;
+        }
         const window = Dimensions.get("window");
         const visibleHeight = Math.min(y + height, window.height) - Math.max(y, 0);
         const visibleWidth = Math.min(x + width, window.width) - Math.max(x, 0);
         setInView(visibleHeight >= height * 0.6 && visibleWidth >= width * 0.6);
       });
     check();
-    // Native has no visibility callback for a view inside a scroll view, so poll while waiting.
-    const timer = setInterval(check, 250);
+    // Native has no visibility callback for a view inside a scroll view, so measure while its screen is active.
+    const timer = setInterval(check, 400);
     return () => {
       cancelled = true;
       clearInterval(timer);

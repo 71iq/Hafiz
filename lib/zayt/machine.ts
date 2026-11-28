@@ -1,5 +1,7 @@
 /** Public inputs of the bundled Zayt artboard. The authoring script reads this same contract. */
 export const ZAYT_MACHINE = "Zayt";
+export const REQUEST_FRAME = "requestFrame";
+export const FRAME_READY = "frameReady";
 export const POSTURES = { rest: 0, warm: 1, wave: 2, eager: 3, sit: 4, shimmer: 5, milestone: 6 } as const;
 export type ZaytPose = keyof typeof POSTURES;
 

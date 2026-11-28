@@ -8,7 +8,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { FIDGETS, MOMENTS, POSTURES, TRICKS, ZAYT_MACHINE, zaytMoment } from "../../lib/zayt/machine.ts";
+import {
+  FIDGETS,
+  FRAME_READY,
+  MOMENTS,
+  POSTURES,
+  REQUEST_FRAME,
+  TRICKS,
+  ZAYT_MACHINE,
+  zaytMoment,
+} from "../../lib/zayt/machine.ts";
 import { clamp, cos, idle, moment, sin } from "./motion.mjs";
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
@@ -432,6 +441,22 @@ const tint = {
   ],
   transitions: [{ from: "entry", to: "tint" }],
 };
+// Native can construct a view before its drawing surface advances. Acknowledge the
+// first advance after the listener attaches, even on a slow cold start.
+inputs.push({ name: REQUEST_FRAME, type: "trigger" });
+const handshake = {
+  name: "Surface",
+  states: [
+    { name: "waiting", animation: "surface" },
+    { name: "painted", animation: "surface", fireEvent: FRAME_READY },
+  ],
+  transitions: [
+    { from: "entry", to: "waiting" },
+    { from: "waiting", to: "painted", condition: { input: REQUEST_FRAME } },
+  ],
+};
+// This layer owns no pose properties.
+animations.push({ name: "surface", duration: 1, fps: 60, loop: "oneShot", tracks: [] });
 const stateMachine = {
   name: ZAYT_MACHINE,
   inputs,
@@ -440,6 +465,7 @@ const stateMachine = {
     { name: "Fidgets", states: fidgetStates, transitions: fidgetTransitions },
     theme,
     tint,
+    handshake,
   ],
 };
 const { objects, warnings } = buildScene({
@@ -449,6 +475,7 @@ const { objects, warnings } = buildScene({
   shapes,
   animations,
   stateMachine,
+  events: [{ id: FRAME_READY, type: "general" }],
 });
 if (warnings.length) throw new Error(warnings.join("\n"));
 // A new event may arrive while the resting posture is still mixing in. Rive's

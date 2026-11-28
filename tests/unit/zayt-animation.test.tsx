@@ -1,4 +1,5 @@
-import { act, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { Image } from "expo-image";
 import { SessionHabitCards, sessionZayt, type SessionHabitInput } from "@/components/habit/SessionHabitCards";
 import { ZaytAnimation } from "@/components/habit/ZaytAnimation";
 import { avatarInitial } from "@/components/profile/ProfileAvatar";
@@ -11,6 +12,25 @@ let mockDark = false;
 let mockReduceMotion = false;
 let mockMotionAllowed = true;
 
+const mockFire = jest.fn();
+const mockSetLook = jest.fn();
+let mockLoadFailure = false;
+let mockDelayFrame = false;
+let mockAdvanceFrame: (() => void) | undefined;
+jest.mock("@/components/zayt/ZaytRig", () => ({
+  __esModule: true,
+  default: function MockRig({ onReady, onError }: import("@/components/zayt/rig-types").ZaytRigProps) {
+    const React = require("react") as typeof import("react");
+    React.useEffect(() => {
+      if (mockLoadFailure) onError();
+      else {
+        mockAdvanceFrame = () => onReady({ setLook: mockSetLook, fire: mockFire });
+        if (!mockDelayFrame) mockAdvanceFrame();
+      }
+    }, [onReady, onError]);
+    return null;
+  },
+}));
 jest.mock("@/lib/settings/context", () => ({ useSettings: () => ({ isDark: mockDark }) }));
 jest.mock("@/lib/ui/reduced-motion", () => ({ useReducedMotionPreference: () => mockReduceMotion }));
 jest.mock("@/lib/zayt/animations", () => ({
@@ -30,6 +50,11 @@ const measureInWindow = jest.requireActual<{ default: { measureInWindow: jest.Mo
 const HIDDEN = { includeHiddenElements: true } as const;
 
 beforeEach(() => {
+  mockLoadFailure = false;
+  mockDelayFrame = false;
+  mockAdvanceFrame = undefined;
+  mockFire.mockClear();
+  mockSetLook.mockClear();
   mockDark = false;
   mockReduceMotion = false;
   mockMotionAllowed = true;
@@ -130,20 +155,80 @@ describe("ZaytAnimation (10.2 and 10.3)", () => {
       callback(20, 300, 51, 64),
     );
     await act(async () => {
-      jest.advanceTimersByTime(300);
+      jest.advanceTimersByTime(450);
     });
     expect(screen.getByTestId("zayt-A08-playing", HIDDEN)).toBeTruthy();
     jest.useRealTimers();
   });
 
-  it("switches to the other theme's poster instead of restarting the clip", async () => {
+  it("updates the halo during a celebration without restarting it", async () => {
     const view = render(<ZaytAnimation tier="S" animation="A07" height={64} presentationId="result:c" />);
     await act(async () => undefined);
     expect(screen.getByTestId("zayt-A07-playing", HIDDEN)).toBeTruthy();
     mockDark = true;
     view.rerender(<ZaytAnimation tier="S" animation="A07" height={64} presentationId="result:c" />);
     await act(async () => undefined);
-    expect(screen.getByTestId("zayt-A07-poster", HIDDEN)).toBeTruthy();
+    expect(screen.getByTestId("zayt-A07-playing", HIDDEN)).toBeTruthy();
+    expect(mockSetLook).toHaveBeenLastCalledWith(6, true, 0);
+    expect(mockFire.mock.calls).toEqual([["A07"]]);
+  });
+
+  it("keeps the same decoded poster through visibility and the first surface frame", async () => {
+    jest.useFakeTimers();
+    try {
+      mockDelayFrame = true;
+      let y = 5000;
+      measureInWindow.mockImplementation((callback: (x: number, y: number, w: number, h: number) => void) => callback(20, y, 51, 64));
+      const view = render(<ZaytAnimation tier="S" animation="A06" height={64} presentationId="cold" />);
+      const poster = view.UNSAFE_getByType(Image);
+      y = 100;
+      await act(async () => jest.advanceTimersByTime(450));
+      expect(view.UNSAFE_getByType(Image)).toBe(poster);
+      expect(isZaytPresented("cold")).toBe(false);
+      expect(mockAdvanceFrame).toBeDefined();
+      act(() => mockAdvanceFrame?.());
+      expect(view.UNSAFE_getByType(Image)).toBe(poster);
+      expect(mockFire).toHaveBeenCalledWith("A06");
+    } finally { jest.useRealTimers(); }
+  });
+
+  it("sends consecutive event IDs to the same artboard, including a repeated animation", async () => {
+    const presented = jest.fn();
+    const view = render(<ZaytAnimation tier="S" animation="A06" height={64} presentationId="one" onPresented={presented} />);
+    await act(async () => undefined);
+    view.rerender(<ZaytAnimation tier="S" animation="A06" height={64} presentationId="two" onPresented={presented} />);
+    expect(mockFire.mock.calls).toEqual([["A06"], ["A06"]]);
+    expect(mockSetLook).toHaveBeenCalledTimes(1);
+    expect(presented).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps an event unconsumed when the renderer fails", async () => {
+    mockLoadFailure = true;
+    render(<ZaytAnimation tier="M" animation="A15" height={112} presentationId="unread" />);
+    await act(async () => undefined);
+    expect(screen.getByTestId("zayt-A15-poster", HIDDEN)).toBeTruthy();
+    expect(isZaytPresented("unread")).toBe(false);
+  });
+
+  it("a greeting returns to the same posture, with a cooldown and three greetings per visit", async () => {
+    jest.useFakeTimers();
+    try {
+      render(<ZaytAnimation tier="S" animation="warm" height={64} presentationId={null} />);
+      await act(async () => undefined);
+      const greet = () => fireEvent.press(screen.getByRole("button"));
+      greet();
+      expect(mockFire).toHaveBeenLastCalledWith("A17");
+      act(() => jest.advanceTimersByTime(1100));
+      greet();
+      expect(mockFire).toHaveBeenCalledTimes(1);
+      act(() => jest.advanceTimersByTime(2000));
+      greet();
+      act(() => jest.advanceTimersByTime(3100));
+      greet();
+      act(() => jest.advanceTimersByTime(1100));
+      expect(screen.getByRole("button")).toBeDisabled();
+      expect(mockFire.mock.calls.filter(([name]) => name === "A17")).toHaveLength(3);
+    } finally { jest.useRealTimers(); }
   });
 
   it("stops at the poster when reduced motion turns on part way", async () => {
