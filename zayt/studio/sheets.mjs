@@ -1,177 +1,56 @@
 import path from "node:path";
-import { out, sharp, save, surfaces, select, cache } from "./common.mjs";
-import { decode, nominal } from "./decoded.mjs";
-import { peaks } from "./poses.mjs";
+import { out, manifest, jobs, sharp, save } from "./common.mjs";
+import { decode } from "./decoded.mjs";
 
-const label = (width, height, lines) => ({
-  input: Buffer.from(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${lines.map(([x, y, size, words]) => `<text x="${x}" y="${y}" font-family="DejaVu Sans" font-size="${size}" fill="#353623">${words}</text>`).join("")}</svg>`,
-  ),
-  left: 0,
-  top: 0,
-});
-async function tile(item, pixels, width, height, bg) {
-  return sharp(pixels, { raw: { width: item.width, height: item.height, channels: 4 } })
-    .flatten({ background: bg })
-    .resize(width, height, { fit: "fill" })
+const framesAt = {
+  A02: [0, 0.75, 1.48, 2.28, 2.8, 3.21, 3.32, 3.52, 4.2, 4.8],
+  A04: [0, 0.12, 0.29, 0.47, 0.65, 0.83, 1.04, 1.27, 1.5, 1.75, 2],
+  A06: [0, 0.11, 0.22, 0.33, 0.48, 0.56, 0.67, 0.81, 1.05, 1.33, 1.6],
+  A07: [0, 0.24, 0.38, 0.5, 0.6, 0.74, 0.88, 1.1, 1.22, 1.38, 1.56, 1.84, 2.48, 3],
+  A08: [0, 0.1, 0.27, 0.43, 0.54, 0.7, 0.84, 1.02, 1.15, 1.35, 1.66, 2],
+  A11: [0, 0.16, 0.39, 0.58, 0.76, 0.95, 1.18, 1.48, 1.72, 1.94, 2.2],
+  A15: [0, 0.44, 0.59, 0.78, 0.92, 1.09, 1.36, 1.64, 1.88, 2.07, 2.32, 2.65, 3.08, 3.52, 4],
+};
+const svgText = (w, h, labels) =>
+  Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${labels.map(([x, y, s]) => `<text x="${x}" y="${y}" fill="#423d36" font-family="DejaVu Sans" font-size="12">${s}</text>`).join("")}</svg>`,
+  );
+export async function strip(group) {
+  const job = group[0],
+    h = manifest.tiers[job.tier].display_pt,
+    w = Math.round(h * 0.8);
+  const times = framesAt[job.id] || Array.from({ length: job.seconds ? 12 : 1 }, (_, i) => (job.seconds * i) / 11);
+  const width = Math.max(285, 8 + (w + 2) * times.length),
+    height = 2 * h + 48,
+    parts = [],
+    labels = [[5, 16, `${job.id} · ${job.name} ${job.level || ""} · ${job.tier} · ${h} pt`]];
+  for (const [row, theme] of ["beige", "amoled"].entries()) {
+    const file = (group.find((j) => j.variant === theme) || job).media,
+      d = await decode(path.join(out, file));
+    for (const [i, time] of times.entries()) {
+      const input = await sharp(d.at(time * 1000), { raw: { width: d.width, height: d.height, channels: 4 } })
+        .resize(w, h)
+        .flatten({ background: manifest.themes[theme] })
+        .png()
+        .toBuffer();
+      parts.push({ input, left: 4 + i * (w + 2), top: 22 + row * h });
+      if (!row) labels.push([4 + i * (w + 2), height - 6, time.toFixed(2)]);
+    }
+  }
+  return sharp({ create: { width, height, channels: 3, background: "#f3eee5" } })
+    .composite([...parts, { input: svgText(width, height, labels), left: 0, top: 0 }])
     .png()
     .toBuffer();
 }
-async function sheet(width, height, parts, file) {
-  save(
-    file,
-    await sharp({ create: { width, height, channels: 3, background: "#eee9df" } })
-      .composite(parts)
-      .png()
-      .toBuffer(),
-  );
-}
-export async function contact(job, decoded) {
-  const count = job.nominal_samples,
-    which = new Set([0, count - 1, ...peaks[job.id].map((time) => Math.round((time * (count - 1)) / job.seconds))]);
-  for (let index = 0; index < count; index += 6) which.add(index);
-  const cellWidth = 124,
-    cellHeight = 159,
-    cols = Math.min(6, which.size),
-    width = cols * cellWidth,
-    height = 56 + cellHeight * Math.ceil(which.size / cols);
-  const parts = [],
-    labels = [
-      [8, 23, 17, job.key],
-      [8, 44, 11, "Nominal samples / 24 fps"],
-    ];
-  for (const [n, index] of [...which].sort((a, b) => a - b).entries()) {
-    const left = (n % cols) * cellWidth,
-      top = 56 + Math.floor(n / cols) * cellHeight;
-    parts.push({
-      input: await tile(
-        decoded,
-        nominal(decoded, job, index),
-        110,
-        138,
-        job.variant === "dark" ? surfaces[6] : surfaces[0],
-      ),
-      left: left + 7,
-      top,
-    });
-    labels.push([
-      left + 8,
-      top + 153,
-      11,
-      `${String(index).padStart(3, "0")}   ${((job.seconds * index) / (count - 1) || 0).toFixed(2)} s`,
-    ]);
-  }
-  parts.push(label(width, height, labels));
-  await sheet(width, height, parts, path.join(out, "contacts", job.key + ".png"));
-}
-export async function strips(jobs, pilot = false) {
-  const file = pilot ? "pilot-slots.png" : "five-samples.png",
-    parts = [],
-    labels = [
-      [
-        8,
-        22,
-        16,
-        pilot
-          ? "A07 energy pilot / five samples, poster, gesture peak / beige and black"
-          : "Five samples at 56 pt / first to last, then poster",
-      ],
-    ];
-  let y = 35;
-  const width = pilot ? 795 : 450;
-  for (const job of jobs) {
-    const d = await decode(path.join(out, job.media)),
-      height = pilot && job.tier === "M" ? 112 : 56,
-      w = Math.round(height * 0.8);
-    for (const bg of pilot ? [surfaces[0], surfaces[6]] : [job.variant === "dark" ? surfaces[6] : surfaces[0]]) {
-      labels.push([6, y + height / 2 + 3, 11, job.key]);
-      const poster = !job.poster ? d.frames.at(-1) : (await decode(path.join(out, job.poster))).frames[0];
-      const peakTime = 0.98;
-      for (let index = 0; index < (pilot ? 7 : 6); index++)
-        parts.push({
-          input: await tile(
-            d,
-            index === 5
-              ? poster
-              : nominal(
-                  d,
-                  job,
-                  Math.round((index === 6 ? peakTime / job.seconds : index / 4) * (job.nominal_samples - 1)),
-                ),
-            w,
-            height,
-            bg,
-          ),
-          left: 115 + index * (w + 3) + (index >= 5 ? 9 : 0),
-          top: y,
-        });
-      y += height + 3;
-    }
-  }
-  parts.push(label(width, y, labels));
-  await sheet(width, y, parts, path.join(out, file));
-}
-export async function surfacesSheet(jobs) {
-  const width = 522,
-    height = 52 + jobs.length * 61,
-    parts = [],
-    labels = [[6, 22, 15, "Peak sample / eight app surfaces"]];
-  ["Beige", "B card", "White", "W card", "Dark", "D card", "AMOLED", "A card"].forEach((name, index) =>
-    labels.push([116 + index * 50, 43, 10, name]),
-  );
-  const motionPeaks = {
-    A01: 0,
-    A02: 2.4,
-    A04: 1.19,
-    A06: 0.28,
-    A07: 0.98,
-    A08: 0.73,
-    A10: 0.5,
-    A11: 1,
-    A15: 1.38,
-    A17: 0.28,
-    A19: 1.55,
-  };
-  for (const [row, job] of jobs.entries()) {
-    const d = await decode(path.join(out, job.media));
-    const peak = motionPeaks[job.id];
-    const sample = nominal(d, job, Math.round((peak * (job.nominal_samples - 1)) / job.seconds) || 0),
-      top = 50 + row * 61;
-    labels.push([6, top + 31, 11, job.key]);
-    for (const [col, bg] of surfaces.entries())
-      parts.push({ input: await tile(d, sample, 48, 60, bg), left: 116 + col * 50, top });
-  }
-  parts.push(label(width, height, labels));
-  await sheet(width, height, parts, path.join(out, "surfaces.png"));
-}
-export async function allPoses(jobs) {
-  for (const job of jobs) {
-    const d = await decode(path.join(out, job.media)),
-      parts = [],
-      cols = Math.min(16, job.nominal_samples);
-    for (let index = 0; index < job.nominal_samples; index++)
-      parts.push({
-        input: await tile(d, nominal(d, job, index), 45, 56, job.variant === "dark" ? surfaces[6] : surfaces[0]),
-        left: (index % cols) * 46,
-        top: Math.floor(index / cols) * 57,
-      });
-    await sheet(
-      cols * 46,
-      Math.ceil(job.nominal_samples / cols) * 57,
-      parts,
-      path.join(cache, "one-frame", job.key + ".png"),
-    );
-  }
+export function groups() {
+  const values = Map.groupBy(jobs, (j) => [j.id, j.tier, j.level].filter(Boolean).join("-"));
+  return [...values.values()];
 }
 if (process.argv[1] === new URL(import.meta.url).pathname) {
-  const keys = process.argv.slice(2),
-    jobs = select(keys);
-  if (!jobs.length) throw Error("No export selected");
-  if (keys.includes("poses")) {
-    await allPoses(jobs);
-    process.exit(0);
+  const requested = process.argv.slice(2);
+  for (const group of groups()) {
+    const j = group[0];
+    if (requested.includes("all") || requested.includes(j.id) || (requested.includes("pilot") && j.id === "A07"))
+      save(path.join(out, "contacts", [j.id, j.tier, j.level].filter(Boolean).join("-") + ".png"), await strip(group));
   }
-  for (const job of jobs) await contact(job, await decode(path.join(out, job.media)));
-  await strips(jobs, keys[0] === "pilot");
-  if (keys.includes("all")) await surfacesSheet(jobs);
 }

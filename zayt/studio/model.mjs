@@ -60,7 +60,7 @@ function armSurface() {
   geometry.setIndex(indices);
   return geometry;
 }
-function shapeArm(mesh, sign, angle, heart, reach) {
+function shapeArm(mesh, sign, angle, heart, reach, wrist) {
   const anchor = point([sign * 0.755, 1.006, 0.09]),
     axis = point([sign * Math.sin(angle), -Math.cos(angle), 0.23]).normalize();
   const knots = [
@@ -69,6 +69,9 @@ function shapeArm(mesh, sign, angle, heart, reach) {
     anchor.clone().addScaledVector(axis, 0.34 + 0.1 * reach),
     anchor.clone().addScaledVector(axis, 0.52 + 0.175 * reach),
   ];
+  const wristAngle = angle + wrist;
+  knots[3].x += sign * 0.27 * (Math.sin(wristAngle) - Math.sin(angle));
+  knots[3].y -= 0.27 * (Math.cos(wristAngle) - Math.cos(angle));
   knots[1].x += sign * 0.048;
   knots[2].x += sign * 0.026;
   knots[1].y -= 0.086 * reach;
@@ -194,7 +197,7 @@ const sparkTracks = [
   [-0.41, 1.05],
 ];
 function makeSparkles(scene) {
-  const quad = new THREE.PlaneGeometry(0.21, 0.21);
+  const quad = new THREE.PlaneGeometry(0.285, 0.285);
   return sparkTracks.map(() => {
     const spark = new THREE.Mesh(
       quad,
@@ -206,10 +209,10 @@ function makeSparkles(scene) {
         fragmentShader: `varying vec2 disc;uniform float opacity,edged;
         void main(){
           vec2 d=abs(disc);
-          float r=pow(pow(d.x,.85)+pow(d.y,.85),1./.85);
+          float r=pow(pow(d.x,.67)+pow(d.y,.67),1./.67);
           float a=1.-smoothstep(.46,1.,r);
           vec3 core=mix(vec3(1.,.82,.42),vec3(.97,.72,.27),edged);
-          vec3 edge=mix(vec3(1.,.78,.35),vec3(.65,.40,.10),edged);
+          vec3 edge=mix(vec3(1.,.78,.35),vec3(.61,.32,.045),edged);
           gl_FragColor=vec4(mix(core,edge,smoothstep(.32,.58,r)),a*opacity);
         }`,
       }),
@@ -292,7 +295,13 @@ export function buildRig(scene) {
     return mesh;
   });
   const halo = aura(torso, drop.geometry.parameters.points);
+  const previousArms = [null, null];
   const sparks = makeSparkles(scene);
+  const beads = sparkTracks.map(() => {
+    const bead = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), limb);
+    scene.add(bead);
+    return bead;
+  });
   let seed = 0x5a617974;
   const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
   const moteQuad = new THREE.PlaneGeometry(0.157, 0.157);
@@ -315,23 +324,29 @@ export function buildRig(scene) {
     };
   });
   return (pose, style) => {
-    root.position.set(...pose.root);
-    root.rotation.set(0, pose.spin || 0, pose.lean || 0, "ZXY");
+    const roll = pose.roll || 0,
+      scale = pose.size ?? 1,
+      pivot = 1.54 * scale;
+    root.scale.setScalar(scale);
+    root.position.set(pose.root[0] + pivot * Math.sin(roll), pose.root[1] + pivot * (1 - Math.cos(roll)), pose.root[2]);
+    root.rotation.set(0, pose.spin || 0, (pose.lean || 0) + roll, "ZXY");
     torso.scale.set(pose.width, pose.height, 1 / (pose.width * pose.height));
     torso.position.y = 0.19 * (1 - pose.height) - 0.177 * pose.sit;
     body.uniforms.breathHeight.value = pose.breathHeight || 0;
     body.uniforms.baseWidth.value = pose.baseWidth || 0;
     sprig.position.y = 2.731 + 2.55 * (pose.breathHeight || 0);
+    sprig.rotation.set(0.34 * Math.sin(pose.twirl || 0), pose.twirl || 0, ((pose.twig || 0) * Math.PI) / 180);
     const oil = palettes[style.color ?? "gold"];
     for (const mat of [body, limb]) mat.uniforms.oil.value.set(...oil.map((channel) => channel / 255));
     for (const [key, value] of Object.entries({
       joy: 0,
       ...pose.face,
       eyeArc: pose.face.eyeArc ?? pose.face.joy ?? 0,
-      eyeScale: style.eyes ?? 0.7,
+      eyeScale: style.eyes ?? 0.96,
       glow: pose.glow,
       fillHeight: pose.fillHeight,
       sweep: pose.sweep,
+      sweepGain: pose.sweepGain ?? 1,
       drift: pose.drift,
       chest: pose.chest,
     }))
@@ -343,26 +358,58 @@ export function buildRig(scene) {
       foot.scale.set(0.179 + 0.055 * pose.feet, 0.158 + 0.011 * pose.feet, 0.249 + 0.058 * pose.feet);
       foot.rotation.z = sign * (-0.2 + 0.14 * pose.feet);
       foot.rotation.y = sign * (0.27 + 0.22 * pose.feet);
-      foot.rotation.x = -0.35 * pose.feet;
-      foot.position.set(sign * (0.33 + 0.2 * pose.feet), 0.16 + 0.034 * pose.feet, 0.17 + 0.48 * pose.feet);
+      const kick = pose.kick?.[index] || 0;
+      foot.rotation.z += sign * 0.43 * kick;
+      foot.rotation.x = -0.35 * pose.feet + kick * 0.68;
+      foot.position.set(
+        sign * (0.33 + 0.2 * pose.feet + 0.13 * kick),
+        0.16 + 0.034 * pose.feet + 0.15 * kick,
+        0.17 + 0.48 * pose.feet,
+      );
     });
     arms.forEach((arm, index) => {
       const sign = index ? 1 : -1,
         angle = (pose.arms[index] * Math.PI) / 180,
         heart = index ? 0 : pose.chest;
-      shapeArm(arm, sign, angle, heart, pose.arms[index] === 29 ? 0 : pose.reach || 0);
+      const reach = pose.arms[index] === 29 ? 0 : pose.reach || 0;
+      const wrist = ((pose.wrists?.[index] || 0) * Math.PI) / 180;
+      const signature = [angle, heart, reach, wrist].join(",");
+      if (signature !== previousArms[index]) shapeArm(arm, sign, angle, heart, reach, wrist);
+      previousArms[index] = signature;
     });
-    halo.visible = style.variant === "dark" && pose.halo > 0;
-    halo.material.uniforms.power.value = pose.halo * 0.28;
+    const night = style.variant === "dark" || style.variant === "amoled";
+    halo.visible = night && pose.halo > 0;
+    halo.material.uniforms.power.value = pose.halo * 0.39;
     sparks.forEach((spark, index) => {
-      const t = pose.burst,
+      const t = (pose.burst - 0.028 * (index % 3)) / (1 - 0.028 * (index % 3)),
         [x, y] = sparkTracks[index];
-      spark.visible = index < pose.sparkleCount && t > 0 && t < 1;
+      const visible = index < pose.sparkleCount && t > 0 && t < 1;
+      const bead = beads[index];
+      bead.visible = visible && pose.crown > 0;
+      spark.visible = visible && !bead.visible;
+      if (bead.visible) {
+        // The oil lifts in separate drops, briefly outlining a crown before falling.
+        const theta = ((index + 0.4) / pose.sparkleCount) * Math.PI;
+        const fan = 0.52 + 0.94 * t;
+        const radius = 0.115 * Math.sin(Math.PI * t) ** 0.55;
+        bead.position.set(
+          Math.cos(theta) * fan,
+          1.38 + 0.72 * Math.sin(theta) + (0.76 + 0.72 * Math.sin(theta)) * Math.sin(Math.PI * t),
+          0.65,
+        );
+        bead.scale.set(radius * 0.79, radius * 1.42, radius);
+        bead.rotation.z = 0.85 * (theta - Math.PI / 2);
+      }
       if (!spark.visible) return;
-      const outward = 0.52 + 0.6 * (1 - (1 - t) ** 2);
-      spark.position.set(x * outward, 1.8 + y * outward - 0.12 * t * t, 1.05);
+      const outward = 0.52 + 0.62 * (1 - (1 - t) ** 2);
+      spark.position.set(x * outward, 1.8 + y * outward - 0.22 * t * t, 1.05);
+      spark.scale.setScalar((1.13 + 0.32 * Math.sin(Math.PI * t)) * (1 - 0.48 * t) * (index % 3 === 1 ? 0.8 : 1));
+      if (pose.sparkleCount === 1) {
+        spark.position.set(-0.83 - 0.4 * t, 2.1 + 0.39 * Math.sin(Math.PI * t), 1.05);
+        spark.scale.multiplyScalar(1.72);
+      }
       spark.rotation.z = 0.16 * ((index % 3) - 1);
-      spark.material.uniforms.edged.value = Number(style.variant !== "dark");
+      spark.material.uniforms.edged.value = night ? 0 : 1;
       spark.material.uniforms.opacity.value = Math.min(1, t / 0.19) * (1 - t * t);
     });
     motes.forEach(({ mesh, x, raise }, index) => {

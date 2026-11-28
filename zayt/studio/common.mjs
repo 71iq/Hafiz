@@ -20,32 +20,65 @@ export const save = (file, data) => {
 };
 export const json = (file, data) => save(file, JSON.stringify(data, null, 2) + "\n");
 export const flags = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
+export const appAssets = path.resolve(studio, "../../assets/zayt");
+export const androidRes = path.resolve(studio, "../../android/app/src/main/res");
+export const themes = Object.keys(manifest.themes);
 export const jobs = manifest.animations.flatMap((anim) =>
-  Object.entries(anim.exports).flatMap(([role, exports]) =>
-    exports.map((spec) => {
-      const { id, name } = anim,
-        { tier, variant } = spec,
-        stem = [id, name, variant].filter(Boolean).join("_");
-      return {
-        ...anim,
-        ...spec,
-        role,
-        stem,
-        key: [id, tier, variant].filter(Boolean).join("-"),
-        size: manifest.tiers[tier].canvas_px,
-        media: `${tier}/${stem}.webp`,
-        poster: anim.mode === "still" ? null : id === "A02" ? "S/A01_rest_pose.webp" : `${tier}/${stem}_poster.webp`,
-      };
-    }),
+  anim.tiers.flatMap((tier) =>
+    (anim.levels || [null]).flatMap((level) =>
+      (anim.lighting || anim.lightingLevels?.includes(level) ? themes : [null]).map((variant) => {
+        const stem = [anim.id, anim.name, level && `day${level}`, variant].filter(Boolean).join("_");
+        return {
+          ...anim,
+          tier,
+          level,
+          variant,
+          stem,
+          key: [anim.id, tier, level && `day${level}`, variant].filter(Boolean).join("-"),
+          mode: anim.seconds === 0 ? "still" : anim.loop_count ? "loop" : "once",
+          size: manifest.tiers[tier].canvas_px,
+          nominal_samples: Math.max(1, Math.round(anim.seconds * manifest.fps)),
+          media: `${tier}/${stem}.webp`,
+          poster: anim.seconds ? `${tier}/A01_rest_pose.webp` : null,
+        };
+      }),
+    ),
   ),
 );
-export const pilot = ["A07-S-light", "A07-S-dark"];
-export const select = (keys) =>
-  keys.flatMap((key) =>
-    key === "pilot"
-      ? select(pilot)
-      : jobs.filter((job) => [job.key, job.role === "review" ? "P2" : job.phase, job.id, "all"].includes(key)),
+export const pilot = jobs.filter((job) => job.id === "A07").map((job) => job.key);
+export function select(keys) {
+  return jobs.filter((job) =>
+    keys.some(
+      (key) =>
+        key === "all" ||
+        (key === "remaining" && job.id !== "A07") ||
+        (key === "pilot" && job.id === "A07") ||
+        key === job.key ||
+        key === job.id,
+    ),
   );
-export const frameDir = (job) => path.join(process.env.ZAYT_WORK || cache, "frames", job.key);
+}
+export const frameDir = (job) => path.join(process.env.ZAYT_WORK || path.join(cache, "v5"), "frames", job.key);
 export const nameFrame = (index) => String(index).padStart(3, "0") + ".png";
 export const surfaces = ["#FFF8F1", "#F9F3EB", "#FFFFFF", "#F8FAFC", "#0A0A0A", "#141414", "#000000", "#030303"];
+
+const clipPoster = {
+  A02: "rest",
+  A04: "wave",
+  A06: "shimmer",
+  A06b: "warm",
+  A06c: "shimmer",
+  A07: "milestone",
+  A08: "open",
+  A08s: "milestone",
+  A10: "warm",
+  A11: "sit",
+  A15: "glow",
+  A17: "warm",
+  A19: "wave",
+  A20: "shimmer",
+  A21: "wave",
+};
+export function posterName(job) {
+  return clipPoster[job.id] || job.to || "rest";
+}

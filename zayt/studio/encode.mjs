@@ -1,90 +1,68 @@
-import fs from "node:fs";
 import path from "node:path";
+import fs from "node:fs";
 import { execFileSync } from "node:child_process";
-import { out, bin, cache, select, mkdir, json, frameDir, nameFrame, manifest } from "./common.mjs";
-import { exactRects } from "./patch-codec.mjs";
-export function cap(job, still) {
-  if (job.role !== "runtime") return null;
-  return (
-    manifest.budget_bytes[
-      still ? (job.tier === "S" ? "still_or_poster_S" : "poster_" + job.tier) : "animated_" + job.tier
-    ] ?? null
-  );
+import { out, bin, select, mkdir, frameDir, nameFrame } from "./common.mjs";
+
+// Lossless alpha and colour let the final decoded canvas equal the first pixel for pixel.
+function chunks(bytes) {
+  const parts = [];
+  for (let i = 12; i < bytes.length; ) {
+    const size = bytes.readUInt32LE(i + 4);
+    const end = i + 8 + size + (size % 2);
+    parts.push(bytes.subarray(i, end));
+    i = end;
+  }
+  return parts;
 }
-export async function encode(
-  job,
-  { quality = 83, entries, dest = path.join(out, job.media), dir = frameDir(job) } = {},
-) {
+
+// A delta-coded endpoint can leave the previous RGB under zero alpha. Write the
+// same full replacement canvas at each end so even straight RGBA matches A01.
+function closeSeam(dest, job, dir) {
+  const rest = execFileSync(path.join(bin, "cwebp"), [
+    "-quiet",
+    "-lossless",
+    "-m",
+    "3",
+    path.join(dir, "rest.png"),
+    "-o",
+    "-",
+  ]);
+  const payload = chunks(rest).find((part) => part.toString("ascii", 0, 4) === "VP8L");
+  const encoded = fs.readFileSync(dest),
+    parts = chunks(encoded);
+  const frames = parts.filter((part) => part.toString("ascii", 0, 4) === "ANMF");
+  for (const part of [frames[0], frames.at(-1)]) {
+    const header = Buffer.alloc(24);
+    header.write("ANMF");
+    header.writeUInt32LE(16 + payload.length, 4);
+    header.writeUIntLE(job.size[0] - 1, 14, 3);
+    header.writeUIntLE(job.size[1] - 1, 17, 3);
+    part.copy(header, 20, 20, 23);
+    header[23] = 2 | (part[23] & 1); // Replace; retain the encoder's disposal for the next delta.
+    parts[parts.indexOf(part)] = Buffer.concat([header, payload]);
+  }
+  const result = Buffer.concat([encoded.subarray(0, 12), ...parts]);
+  result.writeUInt32LE(result.length - 8, 4);
+  fs.writeFileSync(dest, result);
+}
+export function encode(job, dir = frameDir(job), dest = path.join(out, job.media)) {
   mkdir(path.dirname(dest));
-  const run = (name, args) => execFileSync(path.join(bin, name), args, { stdio: ["ignore", "pipe", "pipe"] });
   if (job.mode === "still") {
-    run("cwebp", ["-quiet", "-m", "6", "-q", "87", "-alpha_q", "100", path.join(dir, nameFrame(0)), "-o", dest]);
+    execFileSync(path.join(bin, "cwebp"), ["-quiet", "-lossless", "-m", "3", path.join(dir, nameFrame(0)), "-o", dest]);
     return;
   }
-  const capture = JSON.parse(fs.readFileSync(path.join(dir, "capture.json"))),
-    count = capture.hashes.length,
-    frames = [];
-  const timeline = entries || Array.from({ length: count }, (_, index) => index);
-  for (let n = 0; n < timeline.length; n++) {
-    const index = timeline[n],
-      ms =
-        Math.round(((n + 1) * job.seconds * 1000) / timeline.length) -
-        Math.round((n * job.seconds * 1000) / timeline.length);
-    if (frames.at(-1)?.hash === capture.hashes[index]) frames.at(-1).ms += ms;
-    else frames.push({ hash: capture.hashes[index], index, ms });
-  }
-  if (["A06", "A07", "A15"].includes(job.id))
-    return exactRects({ dir, frames, dest, quality, loops: 1, alphaStep: job.id === "A15" ? 5 : 1 });
-  const args = [
-    "-loop",
-    job.id === "A02" ? "2" : "1",
-    "-kmin",
-    "9",
-    "-kmax",
-    "17",
-    "-mixed",
-    "-m",
-    "6",
-    "-q",
-    String(quality),
-  ];
-  for (const frame of frames) args.push("-d", String(frame.ms), path.join(dir, nameFrame(frame.index)));
-  args.push("-o", dest);
-  run("img2webp", args);
+  const args = ["-loop", String(job.loop_count || 1), "-lossless", "-m", "2", "-kmax", "0"];
+  const boundary = (i) => Math.round((job.seconds * 1000 * i) / job.nominal_samples);
+  for (let i = 0; i < job.nominal_samples; i++)
+    args.push("-d", String(boundary(i + 1) - boundary(i)), path.join(dir, nameFrame(i)));
+  execFileSync(path.join(bin, "img2webp"), [...args, "-o", dest]);
+  closeSeam(dest, job, dir);
 }
 if (process.argv[1] === new URL(import.meta.url).pathname) {
   const jobs = select(process.argv.slice(2));
   if (!jobs.length) throw Error("No export selected");
   for (const job of jobs) {
-    const dir = frameDir(job),
-      capture = JSON.parse(fs.readFileSync(path.join(dir, "capture.json"))),
-      trials = [];
-    // These two exports reach their byte targets at the lower starting qualities.
-    const qualities = { "A06-S": [75, 70], "A15-M-dark": [77, 70] };
-    for (const quality of qualities[job.key] || [83, 77, 70]) {
-      await encode(job, { quality });
-      const bytes = fs.statSync(path.join(out, job.media)).size;
-      trials.push({ quality, bytes, level: capture.level });
-      if (!cap(job, false) || bytes <= cap(job, false) || job.mode === "still") break;
-    }
-    if (job.poster && job.id !== "A02") {
-      const dest = path.join(out, job.poster);
-      execFileSync(path.join(bin, "cwebp"), [
-        "-quiet",
-        "-m",
-        "6",
-        "-q",
-        "87",
-        "-alpha_q",
-        "100",
-        path.join(dir, "hold.png"),
-        "-o",
-        dest,
-      ]);
-    }
-    const log = path.join(cache, "trials", job.key + ".json");
-    let old = fs.existsSync(log) ? JSON.parse(fs.readFileSync(log)) : [];
-    json(log, [...old.filter((t) => t.level !== capture.level), ...trials]);
-    console.log(job.key, trials);
+    encode(job);
+    console.log(job.key);
   }
 }

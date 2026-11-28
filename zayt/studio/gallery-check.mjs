@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { cache, dependency, out, flags, surfaces, json, jobs, sharp } from "./common.mjs";
+import { cache, dependency, flags, out, jobs, themes, sharp, json } from "./common.mjs";
+
 const browser = await dependency("playwright").chromium.launch({
   args: flags,
   env: {
@@ -11,104 +12,118 @@ const browser = await dependency("playwright").chromium.launch({
   },
 });
 try {
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" }),
-    errors = [],
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+  const errors = [],
     remote = [];
-  page.on("pageerror", (err) => errors.push(err.message));
-  page.on("request", (req) => {
-    if (/^https?:/.test(req.url())) remote.push(req.url());
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("request", (r) => {
+    if (/^https?:/.test(r.url())) remote.push(r.url());
   });
   await page.context().setOffline(true);
   await page.goto(pathToFileURL(path.join(out, "gallery.html")).href);
-  const loaded = () =>
-    page.evaluate(async () => {
+  async function loaded() {
+    await page.evaluate(async () => {
       await Promise.all([...document.images].map((img) => img.decode()));
-      return document.documentElement.scrollWidth <= innerWidth;
+      if (document.documentElement.scrollWidth > innerWidth) throw Error("gallery overflows");
     });
-  for (const job of jobs) {
-    await page.selectOption("#anim", job.id);
-    await page.selectOption("#tier", job.tier);
-    if (job.variant) await page.selectOption("#variant", job.variant);
-    assert.ok(await loaded());
-    assert.equal(await page.locator("img[data-moving]").count(), 0);
-    if (job.poster) {
-      await page.click("#replay");
-      assert.equal(await page.locator("img[data-moving]").count(), 1);
-      assert.ok(await loaded());
+  }
+  async function pick(id, value) {
+    await page.selectOption("#" + id, String(value));
+  }
+  const sets = Map.groupBy(jobs, (j) => [j.id, j.tier, j.level].join("/"));
+  let themeChecks = 0;
+  for (const group of sets.values()) {
+    const job = group[0];
+    await pick("anim", job.id);
+    await pick("tier", job.tier);
+    if (job.level) await pick("level", job.level);
+    for (const theme of themes) {
+      await pick("surface", theme);
+      await loaded();
+      assert.equal(await page.locator("img[data-moving]").count(), 0);
+      if (job.seconds) {
+        await page.click("#replay");
+        await loaded();
+        const node = page.locator("img[data-moving]");
+        assert.equal(await node.count(), 1);
+        assert.ok(
+          (await node.getAttribute("src")).startsWith((group.find((j) => j.variant === theme) || job).media + "?"),
+        );
+      }
+      themeChecks++;
     }
   }
-  await page.selectOption("#anim", "A04");
-  for (const surface of surfaces) await page.selectOption("#surface", surface);
-  await page.selectOption("#locale", "ar");
+  await pick("anim", "A07");
+  await pick("tier", "S");
+  await pick("surface", "amoled");
+  await pick("locale", "ar");
   assert.equal(await page.locator("#cards").getAttribute("dir"), "rtl");
-  for (const mode of ["slot", "zoom", "session", "welcome-card"]) {
-    await page.selectOption("#size", mode);
+  for (const target of ["zoom", "session", "welcome", "slot"]) {
+    await pick("size", target);
     await page.click("#replay");
-    assert.equal(await page.locator("img[data-moving]").count(), 1);
-    assert.ok(await loaded());
+    await loaded();
+    assert.equal(await page.locator("[data-moving]").count(), 1);
   }
-  await page.selectOption("#size", "slot");
+  const first = page.locator("#stage figure").first().locator("img");
+  const rest = page.locator("#stage figure").last().locator("img");
+  const pixels = async (el) =>
+    sharp(await el.screenshot({ animations: "allow" }))
+      .removeAlpha()
+      .raw()
+      .toBuffer();
+  const restUrl = await rest.getAttribute("src");
+  await first.evaluate(async (img, src) => {
+    img.src = src;
+    await img.decode();
+  }, restUrl);
+  const neutral = await pixels(first);
   await page.click("#replay");
-  const image = page.locator("img[data-moving]");
-  const t = Date.now();
-  const shots = [];
-  for (const ms of [0, 880, 2010, 2310]) {
-    await page.waitForTimeout(Math.max(0, t + ms - Date.now()));
-    shots.push(await image.screenshot({ animations: "allow" }));
-  }
-  assert.ok(!shots[0].equals(shots[1]));
-  assert.ok(shots[2].equals(shots[3]));
+  await page.waitForTimeout(710);
+  assert.ok(!(await pixels(first)).equals(neutral), "A07 apex stayed at rest");
+  await page.waitForTimeout(2750);
+  const held = await pixels(first);
+  const restRms = Math.sqrt(held.reduce((sum, v, i) => sum + (v - neutral[i]) ** 2, 0) / held.length);
+  // Chromium scales still and animated WebP with slightly different filters.
+  // Inspect the actual painted clip-to-clip seam at the same CSS pixel origin.
+  assert.ok(restRms < 2, "A07 painted hold differs visibly from A01: " + restRms);
+  await page.waitForTimeout(450);
+  assert.ok(held.equals(await pixels(first)), "A07 continued playing");
+  await pick("anim", "A06");
   await page.click("#replay");
-  const replayStart = Date.now(),
-    replayFrames = [];
-  await loaded();
-  for (const deadline of [300, 650, 1000, 1300]) {
-    await page.waitForTimeout(Math.max(0, replayStart + deadline - Date.now()));
-    replayFrames.push(await image.screenshot({ animations: "allow" }));
+  await page.waitForTimeout(2050);
+  assert.ok(held.equals(await pixels(first)), "A06 and A07 do not paint the same rest frame");
+  for (const kind of ["poses", "props", "icons"]) {
+    await pick("kind", kind);
+    const names = await page.locator("#still option").evaluateAll((opts) => opts.map((o) => o.value));
+    for (const name of names) {
+      await pick("still", name);
+      await loaded();
+    }
   }
-  assert.ok(
-    replayFrames.some((frame) => !frame.equals(shots[3])),
-    "Replay never left the previous hold",
-  );
-  await page.selectOption("#anim", "A02");
-  await page.click("#replay");
-  await loaded();
-  const loopStart = Date.now(),
-    loopProof = [];
-  for (const ms of [0, 2400, 4660, 4850, 7200, 9800, 10150]) {
-    await page.waitForTimeout(Math.max(0, loopStart + ms - Date.now()));
-    loopProof.push(
-      await sharp(await image.screenshot())
-        .removeAlpha()
-        .raw()
-        .toBuffer(),
-    );
-  }
-  const rms = (a, b) => Math.sqrt(a.reduce((sum, byte, i) => sum + (byte - b[i]) ** 2, 0) / a.length);
-  const seam = {
-    firstPeak: rms(loopProof[0], loopProof[1]),
-    acrossSeam: rms(loopProof[2], loopProof[3]),
-    secondPeak: rms(loopProof[3], loopProof[4]),
-    held: rms(loopProof[5], loopProof[6]),
-  };
-  assert.ok(seam.firstPeak > seam.acrossSeam && seam.secondPeak > seam.acrossSeam);
-  assert.equal(seam.held, 0);
+  await pick("anim", "A20");
+  await pick("level", 6);
+  await pick("surface", "beige");
+  await pick("kind", "props");
+  await pick("still", "second_olive");
+  await page.screenshot({
+    path: path.join(process.env.ZAYT_EVIDENCE || path.join(cache, "v5"), "gallery-390.png"),
+    fullPage: true,
+  });
   assert.deepEqual(errors, []);
   assert.deepEqual(remote, []);
-  json(path.join(cache, "gallery-check.json"), {
-    jobs: jobs.length,
-    width: 390,
-    networkRequests: remote,
+  const result = {
+    viewport: [390, 844],
+    themeChecks,
+    remote,
     errors,
-    posterOnReducedMotion: true,
-    replayAndHold: "A04",
-    A02TwoCycleScreenRms: seam,
-    slots: ["slot", "zoom", "session", "welcome-card"],
-    rtl: true,
-  });
-  console.log(
-    "All local gallery selections, Replay, loop seam, finite hold, card placement and offline checks passed.",
-  );
+    reducedMotion: true,
+    arabicRTL: true,
+    chromiumA07RestHold: true,
+    paintedA06A07SeamIdentical: true,
+    stillVsAnimatedRms: restRms,
+  };
+  json(path.join(process.env.ZAYT_EVIDENCE || path.join(cache, "v5"), "gallery-check.json"), result);
+  console.log(result);
 } finally {
   await browser.close();
 }

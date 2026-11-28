@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { propStudio } from "./props.mjs";
 import { buildRig } from "./model.mjs";
 
 const renderer = new THREE.WebGLRenderer({
@@ -12,6 +13,7 @@ renderer.setClearColor(0, 0);
 document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene(),
   apply = buildRig(scene);
+const renderProp = propStudio();
 const camera = new THREE.OrthographicCamera(-2, 2, 4.08, -0.09, 0.01, 20);
 camera.position.z = 8;
 window.setup = (width, height) => {
@@ -28,7 +30,10 @@ window.setup = (width, height) => {
   };
 };
 window.sample = (pose, style) => {
-  apply(pose, style);
-  renderer.render(scene, camera);
+  if (style.prop) renderProp(renderer, style.prop, style.variant);
+  else {
+    apply(pose, style);
+    renderer.render(scene, camera);
+  }
   return renderer.domElement.toDataURL("image/png").split(",")[1];
 };

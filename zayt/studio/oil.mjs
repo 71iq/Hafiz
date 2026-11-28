@@ -41,6 +41,8 @@ export function oilMaterial(body, reflection) {
       oil: new THREE.Vector3(),
       reflection,
       eyeOpen: 1,
+      gaze: 0,
+      eyeY: 0,
       joy: 0,
       eyeArc: 0,
       eyeScale: 0.7,
@@ -52,6 +54,7 @@ export function oilMaterial(body, reflection) {
       glow: 0,
       fillHeight: 0,
       sweep: -2,
+      sweepGain: 1,
       drift: 0,
       breathHeight: 0,
       baseWidth: 0,
@@ -68,7 +71,7 @@ export function oilMaterial(body, reflection) {
     fragmentShader: `precision highp float;
     varying vec3 p; varying vec3 n;
     uniform sampler2D reflection; uniform vec3 oil;
-    uniform float body,joy,eyeArc,eyeOpen,eyeScale,browHeight,browTilt,mouthCurve,blush,highlight,glow,fillHeight,sweep,drift,chest;
+    uniform float body,joy,eyeArc,eyeOpen,gaze,eyeY,eyeScale,browHeight,browTilt,mouthCurve,blush,highlight,glow,fillHeight,sweep,sweepGain,drift,chest;
     float sq(float x){return x*x;} float bell(vec2 v){return exp(-dot(v,v));}
     float ink(float distance){float aa=max(fwidth(distance)*.60,.0006);return 1.-smoothstep(-aa,aa,distance);}
     void main(){
@@ -101,7 +104,7 @@ export function oilMaterial(body, reflection) {
         c=mix(c,vec3(1.,.795,.22),pool*.95);
         c=mix(c,vec3(1.,.905,.47),focus*.98);
         float latitude=p.y+.23*(1.-depth)+.13*p.x*p.x-.040*normal.x;
-        float band=(1.-smoothstep(0.,.31,abs(latitude-sweep)))*smoothstep(.04,.5,depth);
+        float band=sweepGain*(1.-smoothstep(0.,.31,abs(latitude-sweep)))*smoothstep(.04,.5,depth);
         float faceZone=smoothstep(.72,.91,p.y)*(1.-smoothstep(1.43,1.63,p.y));
         float strength=band*(1.-.5*faceZone);
         float lit=glow*(1.-smoothstep(fillHeight-.26,fillHeight+.23,p.y));
@@ -117,12 +120,12 @@ export function oilMaterial(body, reflection) {
           c*=1.-vec3(.21,.32,.36)*chest*exp(-dot(nearArm,nearArm)/.012);
           vec2 cheek=vec2((abs(p.x)-.495)/.20,(p.y-.937)/.125);
           c=mix(c,vec3(.99,.48,.32),blush*.52*bell(cheek));
-          vec2 eye=vec2(abs(p.x)-.39,p.y-1.096); float rad=.134*eyeScale;
+          vec2 eye=vec2(abs(p.x-gaze)-.38,p.y-1.11-eyeY); float rad=.134*eyeScale;
           float ey=rad*(.095+.905*eyeOpen); vec2 uv=eye/vec2(rad,ey*1.055);
           float eyeMask=ink((length(uv)-1.)*min(rad,ey));
           vec3 iris=mix(vec3(.145,.084,.039),vec3(.50,.297,.083),smoothstep(.08,.95,-uv.y)*eyeOpen);
           iris=mix(iris,vec3(.086,.045,.023),.85*(1.-smoothstep(.46,.68,length(uv-vec2(0.,.14))))*eyeOpen);
-          float glint=ink(length((p.xy-vec2(sign(p.x)*.39-rad*.28,1.096+ey*.31))/rad)-.205)*smoothstep(.35,.91,eyeOpen);
+          float glint=ink(length((p.xy-vec2(sign(p.x)*.38+gaze-rad*.29,1.11+eyeY+ey*.32))/rad)-.245)*smoothstep(.35,.91,eyeOpen);
           if(eyeArc>0.){
             // An upward arc with rounded tips. The centre opens up as the
             // circle narrows, so a happy eye never becomes a straight blink.
@@ -138,18 +141,18 @@ export function oilMaterial(body, reflection) {
             glint*=1.-eyeArc;
           }
           c=mix(c,mix(iris,vec3(1.,.98,.89),glint*highlight),eyeMask);
-          float bx=(abs(p.x)-.43)/.091;
-          float by=1.39+browHeight+.025*(1.-bx*bx)-.013*bx+browTilt*bx;
+          float bx=(abs(p.x-gaze*.35)-.43)/.121;
+          float by=1.42+browHeight+.025*(1.-bx*bx)-.013*bx+browTilt*bx;
           float brow=ink(length(vec2(max(abs(bx)-.83,0.)*.091,p.y-by))-.019*clamp(1.-.55*abs(bx),.18,1.));
           c=mix(c,vec3(.26,.154,.047),brow);
-          float mx=clamp(p.x/ (.096+.012*mouthCurve),-1.,1.);
+          float mx=clamp(p.x/ (.119+.024*mouthCurve),-1.,1.);
           float my=.925+(.040+.013*mouthCurve)*mx*mx;
-          float mouth=ink(length(vec2(p.x-mx*(.096+.012*mouthCurve),p.y-my))-.0095);
+          float mouth=ink(length(vec2(p.x-mx*(.119+.024*mouthCurve),p.y-my))-.018);
           if(joy>0.){
-            float halfWidth=.108+.107*joy;
+            float halfWidth=.138+.114*joy;
             float x=clamp(p.x/halfWidth,-1.,1.);
             float top=mix(.925+(.040+.013*mouthCurve)*x*x,.944+.030*x*x,joy);
-            float bottom=top-(.158*joy)*(1.-x*x);
+            float bottom=top-(.186*joy)*(1.-x*x);
             float opening=max(abs(p.x)-halfWidth,max(p.y-top,bottom-p.y));
             mouth=ink(opening-.008);
           }
