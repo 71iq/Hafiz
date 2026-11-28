@@ -1,4 +1,5 @@
 import { addDays, datesBetween, type LocalDate } from "@/lib/habit/dates";
+import type { HabitRules } from "@/lib/habit/rules-date";
 import { computeStreak, isRecited, runLengthEndingOn, type DayMap } from "@/lib/habit/streak";
 
 const EARN_BACK_MIN_STREAK = 7;
@@ -26,12 +27,17 @@ export type EarnBack = Readonly<{
  * STR-17: a streak of 7 or more days that broke can be earned back. The window opens the day after
  * the missed day's make-up cutoff, the last covered day + 2, and lasts 3 days. Reciting the minimum
  * wird on all 3 days, or the full wird on 2 of them, restores it, and the missed days become
- * earned_back so the old and new runs join (Duolingo repair: new length = previous + current).
+ * earned_back so the old and new runs join (Duolingo repair: new length = previous + current). On a
+ * new-rule run the restored days keep the run and add nothing to its length (D-02).
  *
  * Returns null when there is nothing to earn back: no break, a short streak, a closed window, or a
  * window that can no longer succeed.
  */
-export function findEarnBack(days: DayMap, today: LocalDate, options: { makeUpOpen: boolean }): EarnBack | null {
+export function findEarnBack(
+  days: DayMap,
+  today: LocalDate,
+  options: { makeUpOpen: boolean; rules?: HabitRules },
+): EarnBack | null {
   if (computeStreak(days, today, options).makeUpPending) return null;
   // The break is found from the window, not from the latest run: a missed day inside the window
   // ends a short run but must not hide the original break. Look back over every last covered day
@@ -39,17 +45,17 @@ export function findEarnBack(days: DayMap, today: LocalDate, options: { makeUpOp
   for (let offset = 2; offset <= 2 * EARN_BACK_WINDOW_DAYS + 1; offset += 1) {
     const lastDay = addDays(today, -offset);
     if (!days.has(lastDay) || days.has(addDays(lastDay, 1))) continue;
-    const earnBack = earnBackFrom(days, today, lastDay);
+    const earnBack = earnBackFrom(days, today, lastDay, options.rules);
     if (earnBack) return earnBack;
   }
   return null;
 }
 
-function earnBackFrom(days: DayMap, today: LocalDate, lastDay: LocalDate): EarnBack | null {
+function earnBackFrom(days: DayMap, today: LocalDate, lastDay: LocalDate, rules: HabitRules | undefined): EarnBack | null {
   const windowStart = addDays(lastDay, 2);
   const windowEnd = addDays(lastDay, 1 + EARN_BACK_WINDOW_DAYS);
   if (today < windowStart) return null;
-  const brokenLength = runLengthEndingOn(days, lastDay);
+  const brokenLength = runLengthEndingOn(days, lastDay, rules);
   if (brokenLength < EARN_BACK_MIN_STREAK) return null;
 
   const throughToday = today < windowEnd ? today : windowEnd;

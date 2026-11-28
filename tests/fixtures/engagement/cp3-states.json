@@ -11,11 +11,6 @@
       "expect": { "headline": "at_risk", "streak": 2, "eveningKind": "firstWeek" },
       "pending": [
         {
-          "wp": "WP-01",
-          "rule": "a new-rule run holds its starting grace day from the first wird day",
-          "expect": { "graceHeld": 1 }
-        },
-        {
           "wp": "WP-10",
           "rule": "the evening notification at V is from notifTFwEve*, with no stake line whatever the grace balance (D-15)"
         }
@@ -185,7 +180,7 @@
         { "on": -5, "status": "done" },
         { "on": -2, "status": "done" }
       ],
-      "expect": { "headline": "fresh_start" },
+      "expect": { "headline": "at_risk", "streak": 1, "graceHeld": 0 },
       "future": { "monthGoal": 80, "monthCalendar": "gregorian" },
       "pending": [
         {
@@ -349,15 +344,7 @@
         { "on": -1, "status": "grace" }
       ],
       "expect": { "headline": "at_risk", "graceHeld": 1 },
-      "future": { "graceRowFrom": "1.0.21" },
-      "pending": [
-        {
-          "wp": "WP-01",
-          "rule": "the v4 graceHeld is never below the deployed balance on a habit_grace_compat_run run (D-05)",
-          "expect": { "graceHeldAtLeast": 1 }
-        },
-        { "wp": "WP-01", "rule": "every grace-stake claim is followed by a grace row written by some client" }
-      ]
+      "future": { "graceRowFrom": "1.0.21" }
     },
     {
       "id": "v4-rest-weekday-after-missed-week",

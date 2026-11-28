@@ -3,14 +3,15 @@ import { addDays, atLocalTime, datesBetween, diffDays, isLocalDate, startOfWeek,
 import { makeUpCutoffFor } from "@/lib/habit/cutoff";
 import { chooseExtras, completeExtra, emptyExtrasState, EXTRAS_PER_DAY, hideExtra, parseExtrasState, type ExtraKind } from "@/lib/habit/extras";
 import { findEarnBack } from "@/lib/habit/earn-back";
-import { graceBalance } from "@/lib/habit/grace";
+import { graceBalance, graceState } from "@/lib/habit/grace";
+import { formatRunMarker, HABIT_RULES_FROM, parseRunMarker, rulesOfRun, type HabitRules } from "@/lib/habit/rules-date";
 import { mergeHabitDays } from "@/lib/habit/merge";
 import { isEveOfStreakTier, isStreakMilestone, nextStreakMilestone, streakTier } from "@/lib/habit/milestones";
 import { meetsMinimum, minimumProgress, PAGE_UNITS, STUDY_RULES_FROM, tallyReviews } from "@/lib/habit/minimum";
-import { isMakeUpOpen, planSettlement } from "@/lib/habit/settle";
+import { isMakeUpOpen, planOldRulesRuns, planSettlement } from "@/lib/habit/settle";
 import { buildHabitSnapshot } from "@/lib/habit/snapshot";
-import { computeStreak, countSteadyWeeks, longestStreak, toDayMap } from "@/lib/habit/streak";
-import { COUNTS_TOWARD_LENGTH, EARNED_STATUSES, effectiveStatus, type DayStatus, type HabitDay, type HabitDayRow } from "@/lib/habit/types";
+import { computeStreak, countSteadyWeeks, longestStreak, runLengthEndingOn, runStartsThrough, toDayMap } from "@/lib/habit/streak";
+import { COUNTS_TOWARD_LENGTH, countsTowardLength, EARNED_STATUSES, effectiveStatus, type DayStatus, type HabitDay, type HabitDayRow } from "@/lib/habit/types";
 import { userState } from "@/lib/habit/user-state";
 
 const TODAY = "2026-11-13";
@@ -567,5 +568,142 @@ describe("wird extras (5.4)", () => {
 
   it("starts fresh from a malformed saved state", () => {
     expect(parseExtrasState("{bad", TODAY)).toEqual(emptyExtrasState(TODAY));
+  });
+});
+
+describe("rules date and per-run grace (D-02, D-05)", () => {
+  // Runs that start on or after this date use the new rules; TODAY is 12 days later.
+  const FROM = addDays(TODAY, -12);
+  const rules = (marks: Partial<HabitRules> = {}): HabitRules => ({ from: FROM, oldRulesRuns: [], ...marks });
+  /** Settles each day from the first entry through `today` at 15:00, after every earlier cutoff. */
+  const settled = (days: HabitDay[], today: string, given: HabitRules) => {
+    const map = toDayMap(days);
+    const first = [...map.keys()].sort()[0] ?? today;
+    for (let date = addDays(first, 1); date <= today; date = addDays(date, 1)) {
+      const writes = planSettlement({ days: [...map.values()], today: date, now: atLocalTime(date, 15 * 60), makeUpCutoffFor: cutoff, pause: null, rules: given });
+      for (const write of writes) map.set(write.localDate, day(write.localDate, write.status));
+    }
+    return map;
+  };
+
+  it("counts wird days only on a run that starts on or after the date", () => {
+    const statuses: DayStatus[] = ["done", "excused", "grace", "paused", "done", "done", "done", "made_up", "earned_back", "done"];
+    const history = toDayMap(statuses.map((status, index) => day(addDays(TODAY, index - 9), status)));
+    expect(computeStreak(history, TODAY, { makeUpOpen: false, rules: rules() }).length).toBe(6);
+    expect(longestStreak(history, TODAY, rules())).toBe(6);
+    // The deployed weights count every day but the paused one.
+    expect(computeStreak(history, TODAY, { makeUpOpen: false }).length).toBe(9);
+    expect(countsTowardLength("grace", "new")).toBe(false);
+    expect(countsTowardLength("grace", "old")).toBe(true);
+  });
+
+  it("keeps the deployed weights for a run that straddles the date until it ends", () => {
+    const history = [...run(addDays(TODAY, -1), 20), day(addDays(TODAY, -15), "excused"), day(addDays(TODAY, -5), "grace")];
+    expect(computeStreak(toDayMap(history), TODAY, { makeUpOpen: false, rules: rules() }).length).toBe(20);
+    // Once it ends, the next run counts the new way.
+    const after = toDayMap([...history, ...run(addDays(TODAY, 5), 4), day(addDays(TODAY, 3), "grace")]);
+    expect(computeStreak(after, addDays(TODAY, 5), { makeUpOpen: false, rules: rules() }).length).toBe(3);
+    expect(longestStreak(after, addDays(TODAY, 5), rules())).toBe(20);
+  });
+
+  it("lets a grace day keep a new-rule streak without growing it (D6)", () => {
+    const given = rules({ from: addDays(TODAY, -20) });
+    const history = settled(run(addDays(TODAY, -2), 10), TODAY, given);
+    expect(history.get(addDays(TODAY, -1))?.status).toBe("grace");
+    expect(computeStreak(history, TODAY, { makeUpOpen: false, rules: given }).length).toBe(10);
+  });
+
+  it("grants a new-rule run its starting grace day on the first wird day, then one per 7", () => {
+    const held = (count: number) => graceBalance(toDayMap(run(addDays(TODAY, -1), count)), TODAY, rules());
+    expect(held(1)).toBe(1);
+    expect(held(7)).toBe(1);
+    expect(held(8)).toBe(2);
+    expect(held(12)).toBe(2);
+    expect(graceState(toDayMap(run(addDays(TODAY, -1), 3)), TODAY, rules()).nextGraceIn).toBe(5);
+    // A miss on day 2 is covered by the starting grace day; a second miss with none ends the run.
+    const history = settled([day(addDays(TODAY, -4)), day(addDays(TODAY, -2))], TODAY, rules());
+    expect([...history.values()].filter((entry) => entry.status === "grace").map((entry) => entry.localDate)).toEqual([
+      addDays(TODAY, -3),
+    ]);
+    expect(graceBalance(history, TODAY, rules())).toBe(0);
+  });
+
+  it("holds 3 grace days once the run reaches 100 wird days", () => {
+    const long = rules({ from: addDays(TODAY, -200) });
+    const held = (count: number) => graceBalance(toDayMap(run(addDays(TODAY, -1), count)), TODAY, long);
+    expect(held(99)).toBe(2);
+    expect(held(105)).toBe(2);
+    expect(held(106)).toBe(3);
+    expect(held(150)).toBe(3);
+  });
+
+  it("starts each run from its own grant after the last one ended", () => {
+    const given = rules({ from: addDays(TODAY, -60) });
+    // 30 wird days hold 2; a three-day gap spends both, the third day ends the run, and the earn-back
+    // window that follows is missed.
+    const history = settled([...run(addDays(TODAY, -10), 30), ...run(addDays(TODAY, -1), 2)], TODAY, given);
+    expect([...history.values()].filter((entry) => entry.status === "grace")).toHaveLength(2);
+    expect(computeStreak(history, TODAY, { makeUpOpen: false, rules: given })).toMatchObject({ startDay: addDays(TODAY, -2), length: 2 });
+    expect(graceBalance(history, TODAY, given)).toBe(1);
+  });
+
+  it("stops grace farming: grace keeps a run but never adds to it, one grant per run start", () => {
+    const first = addDays(TODAY, -40);
+    const given = rules({ from: first });
+    // Reciting every other day: 21 wird days.
+    const history = settled(
+      Array.from({ length: 21 }, (_, index) => day(addDays(first, index * 2))),
+      TODAY,
+      given,
+    );
+    const runs = runStartsThrough(history, TODAY).length;
+    const graces = [...history.values()].filter((entry) => entry.status === "grace").length;
+    // Each run start grants one; the deployed rule's one per 7 wird days is the only other source.
+    expect(graces).toBeLessThanOrEqual(runs + Math.floor(21 / 7));
+    expect(longestStreak(history, TODAY, given)).toBeLessThanOrEqual(3);
+    // The deployed weights would count every grace day too.
+    expect(longestStreak(history, TODAY, { from: "9999-12-31", oldRulesRuns: [] })).toBeGreaterThan(longestStreak(history, TODAY, given));
+  });
+
+  it("counts a run an older client counted, marked in habit_old_rules_run, the deployed way", () => {
+    const start = addDays(TODAY, -9);
+    const history = toDayMap([...run(addDays(TODAY, -1), 9), day(addDays(TODAY, -5), "grace")]);
+    expect(computeStreak(history, TODAY, { makeUpOpen: false, rules: rules() }).length).toBe(8);
+    expect(computeStreak(history, TODAY, { makeUpOpen: false, rules: rules({ oldRulesRuns: [start] }) }).length).toBe(9);
+    expect(runLengthEndingOn(history, addDays(TODAY, -1), rules({ oldRulesRuns: [start] }))).toBe(9);
+  });
+
+  it("holds the larger of the run's own and the deployed balance, and every grace row counts as spent", () => {
+    // Its own rule holds 1 after the first wird day; the deployed rule holds none until the 3rd.
+    expect(graceBalance(toDayMap(run(addDays(TODAY, -1), 1)), TODAY, rules())).toBe(1);
+    // An old earned-back day adds to the deployed balance, which an older client could spend.
+    const restored = toDayMap([...run(addDays(TODAY, -2), 2, "earned_back"), day(addDays(TODAY, -1))]);
+    expect(graceBalance(restored, TODAY, { from: "9999-12-31", oldRulesRuns: [] })).toBe(1);
+    expect(graceBalance(restored, TODAY, rules())).toBe(1);
+    // A grace row the replay did not grant still spends, and the balance stays at 0.
+    const spent = toDayMap([day(addDays(TODAY, -3)), day(addDays(TODAY, -2), "grace"), day(addDays(TODAY, -1), "grace")]);
+    expect(graceBalance(spent, TODAY, rules())).toBe(0);
+  });
+
+  it("marks every run since the date as old-rule on a device that ran an older client", () => {
+    const history = [...run(addDays(TODAY, -8), 3), ...run(addDays(TODAY, -1), 4), day(addDays(TODAY, -3), "grace")];
+    expect(planOldRulesRuns({ days: history, today: TODAY, rules: rules(), upgraded: true })).toEqual([
+      addDays(TODAY, -10),
+      addDays(TODAY, -4),
+    ]);
+    expect(planOldRulesRuns({ days: history, today: TODAY, rules: rules(), upgraded: false })).toBeNull();
+    // Runs from before the date are old-rule already.
+    expect(planOldRulesRuns({ days: run(addDays(TODAY, -20), 3), today: TODAY, rules: rules(), upgraded: true })).toBeNull();
+  });
+
+  it("reads a marker as a JSON list or a bare date, and keeps the latest 30", () => {
+    expect(parseRunMarker('["2026-11-30","2026-11-29","bad",3]')).toEqual(["2026-11-29", "2026-11-30"]);
+    expect(parseRunMarker("2026-12-01")).toEqual(["2026-12-01"]);
+    expect(parseRunMarker('"2026-12-01"')).toEqual(["2026-12-01"]);
+    expect(parseRunMarker("{oops")).toEqual([]);
+    const many = Array.from({ length: 40 }, (_, index) => addDays(TODAY, index));
+    expect(JSON.parse(formatRunMarker(many))).toEqual(many.slice(10));
+    expect(rulesOfRun("2026-11-27")).toBe("old");
+    expect(rulesOfRun(HABIT_RULES_FROM)).toBe("new");
   });
 });

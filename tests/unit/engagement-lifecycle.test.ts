@@ -19,8 +19,13 @@
  */
 import fs from "node:fs";
 import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
+import { graceBalance } from "@/lib/habit/grace";
+import type { HabitRules } from "@/lib/habit/rules-date";
+import { planOldRulesRuns, planSettlement } from "@/lib/habit/settle";
+import { toDayMap } from "@/lib/habit/streak";
 import type { HabitDay } from "@/lib/habit/types";
 import { formatNumber } from "@/lib/i18n/count";
+import { makeUpCutoff } from "@/lib/notifications/day-times";
 import { hijriDateOf } from "@/lib/notifications/ramadan";
 import { planNotifications, type DeliveredReminder } from "@/lib/notifications/planner";
 import { WIRD_TYPES } from "@/lib/notifications/types";
@@ -857,6 +862,80 @@ describe("rule regressions", () => {
     const inMonth = c.days.filter((day) => day.localDate >= addDays(fixture.today, -29));
     expect(inMonth.length).toBe(22);
     expect(c.days.length).toBe(22);
+  });
+});
+
+describe("WP-01 rules date, run-start gate and per-run grace (D-02, D-05, P-13)", () => {
+  const fixture = (id: string) => {
+    const found = fixtures.find((entry) => entry.id === id);
+    if (!found) throw new Error(`no fixture ${id}`);
+    return found;
+  };
+  /** The fixture's history counted as a run that started on or after the rules date. */
+  const newRules = (entry: Fixture, marks: Partial<HabitRules> = {}): HabitRules => ({
+    from: addDays(entry.today, -2000),
+    oldRulesRuns: [],
+    ...marks,
+  });
+  const snapshotOf = (entry: Fixture, rules?: HabitRules) => {
+    const c = rules ? buildCase(entry, { rules }) : caseOf(entry);
+    return c.home(c.now).snapshot;
+  };
+
+  it("probe-missed1-after-cutoff: the grace day adds nothing to a new-rule streak (D6), and an old run keeps its count", () => {
+    const entry = fixture("probe-missed1-after-cutoff");
+    const counted = snapshotOf(entry, newRules(entry));
+    expect(counted).toMatchObject({ headline: { kind: "at_risk", length: 10 }, streak: { length: 10 } });
+    expect(counted.recentGraceDay).toBe(addDays(entry.today, -1));
+    // The fixture's date is before the rules date: the deployed count, with the grace day, stands.
+    expect(snapshotOf(entry).streak.length).toBe(11);
+  });
+
+  it("cp3-day3-starting-grace: a new-rule run holds its starting grace day from the first wird day", () => {
+    const entry = fixture("cp3-day3-starting-grace");
+    expect(snapshotOf(entry, newRules(entry))).toMatchObject({ graceHeld: 1, streak: { length: 2 } });
+    expect(snapshotOf(entry).graceHeld).toBe(0);
+  });
+
+  it("v4-mixed-version-grace: v4 holds no less than the deployed balance and backs its claim with a grace row", () => {
+    const entry = fixture("v4-mixed-version-grace");
+    const c = caseOf(entry);
+    const rules = newRules(entry);
+    const v4 = snapshotOf(entry, rules);
+    const deployed = graceBalance(toDayMap(c.days), addDays(entry.today, 1), { from: "9999-12-31", oldRulesRuns: [] });
+    expect(v4.graceHeld).toBeGreaterThanOrEqual(Math.max(1, deployed));
+    // Today is missed: v4 said a grace day covers it, and its own settle writes that grace row after the cutoff.
+    const tomorrow = addDays(entry.today, 1);
+    const writes = planSettlement({
+      days: c.days,
+      today: tomorrow,
+      now: c.clock.at(tomorrow, 15 * 60),
+      makeUpCutoffFor: (missed) => makeUpCutoff({ clock: c.clock, prayers: () => null }, missed),
+      pause: null,
+      rules,
+    });
+    expect(writes).toContainEqual({ localDate: entry.today, status: "grace" });
+  });
+
+  it("v2-900-day-two-misses: an old-rule run keeps its deployed count across the rules date", () => {
+    const entry = fixture("v2-900-day-two-misses");
+    const across: HabitRules = { from: addDays(entry.today, -100), oldRulesRuns: [] };
+    expect(snapshotOf(entry, across).streak.length).toBe(900);
+    // The same history started after the date counts wird days only.
+    expect(snapshotOf(entry, newRules(entry)).streak.length).toBe(898);
+  });
+
+  it("v2-upgrading-user: updating never lowers the current streak", () => {
+    const entry = fixture("v2-upgrading-user");
+    const c = caseOf(entry);
+    const before = snapshotOf(entry).streak.length;
+    expect(before).toBeGreaterThanOrEqual(40);
+    // Even if the run started after the rules date, the first settle after the update marks it.
+    const base = newRules(entry);
+    const marked = planOldRulesRuns({ days: c.days, today: entry.today, rules: base, upgraded: true });
+    expect(marked).toEqual([addDays(entry.today, -40)]);
+    expect(snapshotOf(entry, { ...base, oldRulesRuns: marked! }).streak.length).toBeGreaterThanOrEqual(before);
+    expect(snapshotOf(entry, base).streak.length).toBe(before - 1);
   });
 });
 

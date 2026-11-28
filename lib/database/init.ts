@@ -12,6 +12,7 @@ import {
   type TableColumns,
 } from "./schema";
 import { reconcileLegacyHabitDaysOnce } from "@/lib/habit/reconcile";
+import { noteHabitRulesClientOnce } from "@/lib/habit/settings";
 import { normalizeArabicCore, normalizeArabicWord } from "@/lib/arabic";
 import { mapRowsToCanonicalWords, type CanonicalWord } from "@/lib/database/word-mapping";
 import {
@@ -1043,7 +1044,11 @@ export async function initializeDatabase(db: AppDatabase, onProgress: ProgressCa
   const columns = await readTableColumns(db);
   await migrateUserSchema(db, columns);
   await ensureQfUserSyncSchema(db, columns);
-  await db.withTransactionAsync((tx) => reconcileLegacyHabitDaysOnce(tx));
+  await db.withTransactionAsync(async (tx) => {
+    // Before reconcile writes days from logs, so a fresh install is not taken for an upgrade.
+    await noteHabitRulesClientOnce(tx);
+    await reconcileLegacyHabitDaysOnce(tx);
+  });
 
   const importState = await resolveContentImportState(db);
   if (importState === "resume") {

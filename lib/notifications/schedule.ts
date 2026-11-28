@@ -238,7 +238,7 @@ export async function loadReminderContext(
     prayers: createPrayerTimesLookup(location),
     isRamadan,
     isRamadanStart,
-    habit: { days, pause: habitSettings.pause },
+    habit: { days, pause: habitSettings.pause, rules: habitSettings.rules },
     minimum: habitSettings.minimum,
     weekStart: effectiveWeekStart(habitSettings, lang),
     backoff: backoffLevel(ignored.count),

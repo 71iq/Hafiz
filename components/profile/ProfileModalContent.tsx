@@ -23,7 +23,6 @@ import type { Profile } from "@/lib/auth/types";
 import { useDatabase } from "@/lib/database/provider";
 import { loadStudyMetrics } from "@/lib/progress/metrics";
 import { loadHabitOverview } from "@/lib/habit/queries";
-import { longestStreak, toDayMap } from "@/lib/habit/streak";
 import { updateProfileStats } from "@/lib/fsrs/leaderboard-sync";
 import { subscribeReviewActivity } from "@/lib/fsrs/review-events";
 import { useStrings } from "@/lib/i18n/useStrings";
@@ -448,7 +447,7 @@ export function ProfileModalContent({ userId }: ProfileModalContentProps) {
     ]);
     setLocalStats({
       currentStreak: habit.streak.length,
-      longestStreak: longestStreak(toDayMap(habit.days), habit.today),
+      longestStreak: habit.longest,
       cardsReviewed: cardsReviewedRow?.count ?? 0,
     });
     setLocalReview({

@@ -1,5 +1,7 @@
 import * as fc from "fast-check";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
+import type { HabitRules } from "@/lib/habit/rules-date";
+import { runStartsThrough, toDayMap } from "@/lib/habit/streak";
 import type { DayStatus, HabitDay, HabitPause } from "@/lib/habit/types";
 import type { DayClock } from "@/lib/notifications/clock";
 import { createHabitProjector, replayHabit, type HabitProjectionInput } from "@/lib/notifications/habit-projection";
@@ -28,8 +30,13 @@ function prayerTimes(date: LocalDate): DayPrayerTimes {
   return { fajr: at(290), sunrise: at(370), dhuhr: at(705), asr: at(890), maghrib: at(1020), isha: at(1110) };
 }
 
-function projectionInput(days: readonly HabitDay[], pause: HabitPause | null, withPrayers: boolean): HabitProjectionInput {
-  return { habit: { days, pause }, clock: CLOCK, prayers: withPrayers ? prayerTimes : () => null };
+function projectionInput(
+  days: readonly HabitDay[],
+  pause: HabitPause | null,
+  withPrayers: boolean,
+  rules?: HabitRules,
+): HabitProjectionInput {
+  return { habit: { days, pause, rules }, clock: CLOCK, prayers: withPrayers ? prayerTimes : () => null };
 }
 
 /** The last `count` days through yesterday, with an occasional excused day. */
@@ -118,8 +125,13 @@ describe("incremental habit projection", () => {
       { days: Array.from({ length: 60 }, (_, index) => ({ localDate: addDays(TODAY, index - 70), status: "paused" as const, fullMet: false })), pause: null },
     ];
     const dates = Array.from({ length: 8 }, (_, offset) => addDays(TODAY, offset));
+    // D-02: every run under the deployed rules, every run new-rule, and a rules date inside the window.
+    const rulesFroms = [undefined, addDays(TODAY, -800), addDays(TODAY, -3)];
     for (const { days, pause } of cases) {
-      for (const withPrayers of [false, true]) expectSameAsReplay(projectionInput(days, pause, withPrayers), TODAY, dates, instantsFor);
+      for (const from of rulesFroms) {
+        const rules = from ? { from, oldRulesRuns: [] } : undefined;
+        for (const withPrayers of [false, true]) expectSameAsReplay(projectionInput(days, pause, withPrayers, rules), TODAY, dates, instantsFor);
+      }
     }
   });
 
@@ -136,6 +148,9 @@ describe("incremental habit projection", () => {
     endOffset: fc.integer({ min: -9, max: 2 }),
     pause: fc.option(fc.record({ start: fc.integer({ min: -60, max: 6 }), length: fc.integer({ min: -2, max: 20 }) }), { nil: null }),
     withPrayers: fc.boolean(),
+    /** D-02: the rules date relative to today, and which runs carry the old-rule marker. */
+    rulesFrom: fc.option(fc.integer({ min: -400, max: 10 }), { nil: null }),
+    markOld: fc.array(fc.boolean(), { maxLength: 8 }),
     dateOffset: fc.integer({ min: 0, max: 7 }),
     minutes: fc.array(fc.integer({ min: 0, max: 24 * 60 - 1 }), { minLength: 1, maxLength: 3 }),
   });
@@ -166,7 +181,15 @@ describe("incremental habit projection", () => {
         const pause = scenario.pause
           ? { start: addDays(TODAY, scenario.pause.start), end: addDays(TODAY, scenario.pause.start + scenario.pause.length) }
           : null;
-        const input = projectionInput(days, pause, scenario.withPrayers);
+        const starts = runStartsThrough(toDayMap(days), addDays(TODAY, 30));
+        const rules: HabitRules | undefined =
+          scenario.rulesFrom === null
+            ? undefined
+            : {
+                from: addDays(TODAY, scenario.rulesFrom),
+                oldRulesRuns: starts.filter((_, index) => scenario.markOld[index]),
+              };
+        const input = projectionInput(days, pause, scenario.withPrayers, rules);
         const date = addDays(TODAY, scenario.dateOffset);
         expectSameAsReplay(input, TODAY, [TODAY, date], (day) => [
           ...scenario.minutes.map((minutes) => CLOCK.at(day, minutes)),

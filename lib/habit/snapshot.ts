@@ -2,8 +2,9 @@ import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
 import { findEarnBack, type EarnBack } from "@/lib/habit/earn-back";
 import { graceBalance } from "@/lib/habit/grace";
 import { nextStreakMilestone, streakTier } from "@/lib/habit/milestones";
+import { DEFAULT_HABIT_RULES, rulesOfRun, type HabitRules } from "@/lib/habit/rules-date";
 import { computeStreak, longestStreak, toDayMap, type StreakView } from "@/lib/habit/streak";
-import { COUNTS_TOWARD_LENGTH, type HabitDay, type HabitPause, type StreakGoal } from "@/lib/habit/types";
+import { countsTowardLength, type HabitDay, type HabitPause, type StreakGoal } from "@/lib/habit/types";
 
 /** What Home and the session end say about the streak today. One state per day. */
 export type HabitHeadline =
@@ -40,28 +41,37 @@ export type SnapshotInput = Readonly<{
   makeUpCutoff: Date;
   pause: HabitPause | null;
   goal: StreakGoal | null;
+  /** D-02 rules date and run markers. Defaults to the source date with no markers. */
+  rules?: HabitRules;
 }>;
 
-function goalProgress(days: ReadonlyMap<LocalDate, HabitDay>, streak: StreakView, goal: StreakGoal | null): GoalProgress | null {
+function goalProgress(
+  days: ReadonlyMap<LocalDate, HabitDay>,
+  streak: StreakView,
+  goal: StreakGoal | null,
+  rules: HabitRules,
+): GoalProgress | null {
   if (!goal || !streak.startDay || !streak.lastCoveredDay) {
     return goal ? { target: goal.target, done: 0, reached: false } : null;
   }
+  const runRules = rulesOfRun(streak.startDay, rules);
   const from = streak.startDay > goal.start ? streak.startDay : goal.start;
   let done = 0;
   for (let date = from; date <= streak.lastCoveredDay; date = addDays(date, 1)) {
     const day = days.get(date);
-    if (day && COUNTS_TOWARD_LENGTH[day.status]) done += 1;
+    if (day && countsTowardLength(day.status, runRules)) done += 1;
   }
   return { target: goal.target, done: Math.min(done, goal.target), reached: done >= goal.target };
 }
 
 export function buildHabitSnapshot(input: SnapshotInput): HabitSnapshot {
   const { today, now, makeUpCutoff, pause } = input;
+  const rules = input.rules ?? DEFAULT_HABIT_RULES;
   const days = toDayMap(input.days);
   const makeUpOpen = now.getTime() < makeUpCutoff.getTime();
-  const streak = computeStreak(days, today, { makeUpOpen });
-  const longest = longestStreak(days, today);
-  const earnBack = findEarnBack(days, today, { makeUpOpen });
+  const streak = computeStreak(days, today, { makeUpOpen, rules });
+  const longest = longestStreak(days, today, rules);
+  const earnBack = findEarnBack(days, today, { makeUpOpen, rules });
 
   // An open earn-back leads: it spans several days, and today's wird is one step of it.
   let headline: HabitHeadline;
@@ -96,9 +106,9 @@ export function buildHabitSnapshot(input: SnapshotInput): HabitSnapshot {
     streak,
     headline,
     longest,
-    graceHeld: graceBalance(days, addDays(today, 1)),
+    graceHeld: graceBalance(days, addDays(today, 1), rules),
     recentGraceDay: recentGraceDay && diffDays(recentGraceDay, today) <= 2 ? recentGraceDay : null,
-    goal: goalProgress(days, streak, input.goal),
+    goal: goalProgress(days, streak, input.goal, rules),
     nextMilestone: nextStreakMilestone(streak.length),
     tier: streakTier(streak.length),
   };

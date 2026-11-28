@@ -126,7 +126,7 @@ export async function loadWidgetInput(db: AppDatabase, options: WidgetLoadOption
     now,
     clock,
     timeZone: deviceTimeZone(now),
-    habit: { days, pause: habitSettings.pause },
+    habit: { days, pause: habitSettings.pause, rules: habitSettings.rules },
     prayers,
     eveningStartsAt: (date) => buildDayTimes(dayTimes, date).atRiskAt,
     plan,

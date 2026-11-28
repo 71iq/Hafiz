@@ -2,7 +2,7 @@ import { addDays, type LocalDate } from "@/lib/habit/dates";
 import type { HabitPause, HabitDay } from "@/lib/habit/types";
 import type { DayClock } from "@/lib/notifications/clock";
 import { makeUpCutoff } from "@/lib/notifications/day-times";
-import { createHabitProjector } from "@/lib/notifications/habit-projection";
+import { createHabitProjector, type HabitProjectionInput } from "@/lib/notifications/habit-projection";
 import type { DayPrayerTimes } from "@/lib/prayer/times";
 import { describeWidgetEntry, WIDGET_URGENCY_HOURS, type WidgetPlanFacts } from "@/lib/widget/copy";
 import type { WidgetAppearance } from "@/lib/widget/palette";
@@ -19,7 +19,7 @@ export type WidgetBuildInput = Readonly<{
   now: Date;
   clock: DayClock;
   timeZone: string;
-  habit: Readonly<{ days: readonly HabitDay[]; pause: HabitPause | null }>;
+  habit: HabitProjectionInput["habit"];
   prayers: (date: LocalDate) => DayPrayerTimes | null;
   /** The streak-at-risk time from buildDayTimes, where the calm evening band starts (spec 4.5). */
   eveningStartsAt: (date: LocalDate) => Date;

@@ -7,8 +7,16 @@ import { addDays, datesBetween, deviceTimeZone, diffDays, localDateOf, type Loca
 import { findEarnBack } from "@/lib/habit/earn-back";
 import { mergeHabitDays } from "@/lib/habit/merge";
 import { dayTallySql, makeUpTallySql, meetsMinimum, minimumProgress, type WirdTally } from "@/lib/habit/minimum";
-import { readHabitSettings, MAX_PAUSE_DAYS, HABIT_SETTING_KEYS, tallyOptionsOf, type HabitSettings } from "@/lib/habit/settings";
-import { planSettlement, type SettlementWrite } from "@/lib/habit/settle";
+import { formatRunMarker, type HabitRules } from "@/lib/habit/rules-date";
+import {
+  readHabitSettings,
+  MAX_PAUSE_DAYS,
+  HABIT_RULES_CLIENT_KEY,
+  HABIT_SETTING_KEYS,
+  tallyOptionsOf,
+  type HabitSettings,
+} from "@/lib/habit/settings";
+import { planOldRulesRuns, planSettlement, type SettlementWrite } from "@/lib/habit/settle";
 import { buildHabitSnapshot, type HabitSnapshot } from "@/lib/habit/snapshot";
 import { canStillMakeUp, computeStreak, toDayMap } from "@/lib/habit/streak";
 import { toHabitDay, type EarnedStatus, type ExcuseReason, type HabitDay, type HabitDayRow } from "@/lib/habit/types";
@@ -206,19 +214,24 @@ export async function makeUpTarget(
 }
 
 /** Write earned_back for the missed days of a successful earn-back. Returns how many were restored. */
-async function restoreEarnBack(db: DatabaseExecutor, today: LocalDate, at: string): Promise<{ restored: number; length: number } | null> {
+async function restoreEarnBack(
+  db: DatabaseExecutor,
+  today: LocalDate,
+  at: string,
+  rules: HabitRules,
+): Promise<{ restored: number; length: number } | null> {
   const dayMap = toDayMap(await readHabitDays(db));
-  const earnBack = findEarnBack(dayMap, today, { makeUpOpen: false });
+  const earnBack = findEarnBack(dayMap, today, { makeUpOpen: false, rules });
   if (!earnBack?.succeeded || earnBack.restoreDays.length === 0) return null;
   for (const date of earnBack.restoreDays) {
     await putHabitDay(db, earnedDay(date, "earned_back", at));
     dayMap.set(date, { localDate: date, status: "earned_back", fullMet: false });
   }
-  return { restored: earnBack.restoreDays.length, length: computeStreak(dayMap, today, { makeUpOpen: false }).length };
+  return { restored: earnBack.restoreDays.length, length: computeStreak(dayMap, today, { makeUpOpen: false, rules }).length };
 }
 
-async function streakLength(db: DatabaseExecutor, today: LocalDate): Promise<number> {
-  return computeStreak(toDayMap(await readHabitDays(db)), today, { makeUpOpen: false }).length;
+async function streakLength(db: DatabaseExecutor, today: LocalDate, rules: HabitRules): Promise<number> {
+  return computeStreak(toDayMap(await readHabitDays(db)), today, { makeUpOpen: false, rules }).length;
 }
 
 /**
@@ -252,7 +265,7 @@ export async function recordWirdProgress(db: DatabaseExecutor, context: WirdProg
         credited_through: await latestMakeUpReview(db, makeupFor),
       }),
     );
-    return { kind: "made_up", madeUpDay: makeupFor, length: await streakLength(db, today) };
+    return { kind: "made_up", madeUpDay: makeupFor, length: await streakLength(db, today, settings.rules) };
   }
 
   if ((await readHabitDayRow(db, today))?.status === "done") return { kind: "none" };
@@ -260,9 +273,9 @@ export async function recordWirdProgress(db: DatabaseExecutor, context: WirdProg
     return { kind: "none" };
   }
   await putHabitDay(db, earnedDay(today, "done", at, { minimum_met: 1, source_session_id: sessionId }));
-  const restored = await restoreEarnBack(db, today, at);
+  const restored = await restoreEarnBack(db, today, at, settings.rules);
   if (restored) return { kind: "earned_back", length: restored.length, restoredDays: restored.restored };
-  return { kind: "minimum_met", length: await streakLength(db, today) };
+  return { kind: "minimum_met", length: await streakLength(db, today, settings.rules) };
 }
 
 /** The latest review graded toward a make-up, compared as instants (spellings can differ after sync). */
@@ -291,10 +304,28 @@ export async function markFullWirdIfComplete(
     const row = await readHabitDayRow(db, today);
     if (!row || row.status !== "done" || row.full_met === 1) return;
     await putHabitDay(db, { ...row, full_met: 1, updated_at: at });
-    await restoreEarnBack(db, today, at);
+    await restoreEarnBack(db, today, at, (await readHabitSettings(db)).rules);
     marked = true;
   });
   return marked;
+}
+
+/**
+ * D-02: on this device's first settle after an older client, marks the runs that client counted and
+ * returns the rules to settle with. The marker syncs, so every device and the server's profile
+ * streak count those runs the same way.
+ */
+async function updateOldRulesRuns(
+  db: DatabaseExecutor,
+  { days, today, rules }: { days: readonly HabitDay[]; today: LocalDate; rules: HabitRules },
+): Promise<HabitRules> {
+  const client = await db.getFirstAsync<{ value: string }>("SELECT value FROM user_settings WHERE key = ?", [HABIT_RULES_CLIENT_KEY]);
+  const upgraded = client?.value === "pending";
+  if (!upgraded) return rules;
+  const marked = planOldRulesRuns({ days, today, rules, upgraded });
+  if (marked) await putUserSetting(db, HABIT_SETTING_KEYS.oldRulesRuns, formatRunMarker(marked));
+  await putUserSetting(db, HABIT_RULES_CLIENT_KEY, "done");
+  return marked ? { ...rules, oldRulesRuns: marked } : rules;
 }
 
 /** Run the idempotent settle pass (8.4) and return what it recorded. */
@@ -306,13 +337,10 @@ export async function settleHabitDays(
   await database.withTransactionAsync(async (db) => {
     const dhuhr = given ?? (await readDhuhrResolver(db));
     const [settings, days] = await Promise.all([readHabitSettings(db), readHabitDays(db)]);
-    writes = planSettlement({
-      days,
-      today: localDateOf(now),
-      now,
-      makeUpCutoffFor: (missed) => makeUpCutoffFor(missed, dhuhr),
-      pause: settings.pause,
-    });
+    const today = localDateOf(now);
+    const makeUpCutoffForDay = (missed: LocalDate) => makeUpCutoffFor(missed, dhuhr);
+    const rules = await updateOldRulesRuns(db, { days, today, rules: settings.rules });
+    writes = planSettlement({ days, today, now, makeUpCutoffFor: makeUpCutoffForDay, pause: settings.pause, rules });
     const at = now.toISOString();
     for (const write of writes) await putHabitDay(db, earnedDay(write.localDate, write.status, at));
   });
@@ -344,6 +372,7 @@ export async function loadHabitOverview(
     makeUpCutoff: makeUpCutoffFor(yesterday, dhuhr),
     pause: settings.pause,
     goal: settings.goal,
+    rules: settings.rules,
   });
   const pendingMakeUp = snapshot.streak.makeUpPending;
   const progressTally =

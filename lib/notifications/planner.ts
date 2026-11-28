@@ -12,7 +12,7 @@ import {
   type DayTimesInput,
   type ReminderDayTimes,
 } from "@/lib/notifications/day-times";
-import { createHabitProjector, type HabitProjector } from "@/lib/notifications/habit-projection";
+import { createHabitProjector, type HabitProjectionInput, type HabitProjector } from "@/lib/notifications/habit-projection";
 import type { RemindLaterPending } from "@/lib/notifications/settings";
 import { chooseTemplate, type TemplateUse, type TemplateVars } from "@/lib/notifications/templates";
 import { COUNTED_FOR_BACKOFF, type NotificationType, type PlannedSlot, type ReminderPrefs, type ReminderRoute } from "@/lib/notifications/types";
@@ -39,7 +39,7 @@ export function backoffLevel(consecutiveIgnored: number): BackoffLevel {
   return consecutiveIgnored >= 14 ? 2 : consecutiveIgnored >= 7 ? 1 : 0;
 }
 
-export type HabitInput = Readonly<{ days: readonly HabitDay[]; pause: HabitPause | null }>;
+export type HabitInput = HabitProjectionInput["habit"];
 
 /** Values the copy can mention for a date. The hifz plan can fill pages, minutes, range and long-term later. */
 export type ReminderFactValues = Readonly<{

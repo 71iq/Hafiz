@@ -18,6 +18,7 @@ import { promptCard, sessionZayt, showsCommitment, type SessionHabitInput } from
 import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
 import { DEFAULT_WIRD_MINIMUM } from "@/lib/habit/minimum";
 import type { HabitOverview } from "@/lib/habit/queries";
+import { DEFAULT_HABIT_RULES, type HabitRules } from "@/lib/habit/rules-date";
 import type { HabitSnapshot } from "@/lib/habit/snapshot";
 import type { DayStatus, HabitDay, HabitPause } from "@/lib/habit/types";
 import { strings } from "@/lib/i18n/strings";
@@ -402,7 +403,12 @@ function nextGraceIn(days: readonly HabitDay[], before: LocalDate): number {
   return (firstAwarded ? 7 : 3) - earnedRun;
 }
 
-function overviewOf(snapshot: HabitSnapshot, days: readonly HabitDay[], minimum: Fixture["minimum"]): HabitOverview {
+function overviewOf(
+  snapshot: HabitSnapshot,
+  days: readonly HabitDay[],
+  minimum: Fixture["minimum"],
+  rules: HabitRules,
+): HabitOverview {
   return {
     ...snapshot,
     settings: {
@@ -414,6 +420,7 @@ function overviewOf(snapshot: HabitSnapshot, days: readonly HabitDay[], minimum:
       weekStart: null,
       showZayt: true,
       showWeakSpots: true,
+      rules,
     },
     days,
     minimumProgressToday: 0,
@@ -432,7 +439,12 @@ function plus(at: Date, minutes: number): Date {
   return new Date(at.getTime() + minutes * MINUTE);
 }
 
-export function buildCase(fixture: Fixture): Case {
+/**
+ * `rules` is the D-02 rules date and run markers the case counts with. Without it the source rules
+ * apply, so a fixture dated before HABIT_RULES_FROM characterizes the deployed counting.
+ */
+export function buildCase(fixture: Fixture, options: Readonly<{ rules?: HabitRules }> = {}): Case {
+  const rules = options.rules ?? DEFAULT_HABIT_RULES;
   const place = PLACES[fixture.place];
   const clock = zonedClock(place.zone);
   const today = fixture.today;
@@ -467,7 +479,7 @@ export function buildCase(fixture: Fixture): Case {
     prayers,
     isRamadan: () => false,
     isRamadanStart: () => false,
-    habit: { days, pause },
+    habit: { days, pause, rules },
     minimum: fixture.minimum,
     weekStart: 6,
     backoff: (fixture.backoff?.level ?? 0) as BackoffLevel,
@@ -482,7 +494,7 @@ export function buildCase(fixture: Fixture): Case {
     random: () => 0,
   };
 
-  const projector = createHabitProjector({ habit: { days, pause }, clock, prayers }, today);
+  const projector = createHabitProjector({ habit: { days, pause, rules }, clock, prayers }, today);
   const memo = new Map<string, HabitProjection>();
   const project = (date: LocalDate, at: Date) => {
     const key = `${date}|${at.getTime()}`;
@@ -510,7 +522,7 @@ export function buildCase(fixture: Fixture): Case {
     now,
     clock,
     timeZone: place.zone,
-    habit: { days, pause },
+    habit: { days, pause, rules },
     prayers,
     eveningStartsAt: (date) => buildDayTimes(dayTimesInput, date).atRiskAt,
     plan: {
@@ -546,7 +558,7 @@ export function buildCase(fixture: Fixture): Case {
     let model = homeMemo.get(at.getTime());
     if (!model) {
       const snapshot = project(clock.dateOf(at), at).snapshot;
-      const overview = overviewOf(snapshot, days, fixture.minimum);
+      const overview = overviewOf(snapshot, days, fixture.minimum, rules);
       model = {
         at,
         snapshot,
@@ -572,7 +584,7 @@ export function buildCase(fixture: Fixture): Case {
     .map((at) => new Date(at));
 
   const oracle = buildOracle({ fixture, clock, today, now, endOfToday, days, prayers, project });
-  const session = fixture.session ? buildSession(fixture, clock, today, days, pause, prayers) : null;
+  const session = fixture.session ? buildSession(fixture, clock, today, days, pause, prayers, rules) : null;
 
   return {
     fixture,
@@ -720,23 +732,24 @@ function buildSession(
   days: readonly HabitDay[],
   pause: HabitPause | null,
   prayers: ReturnType<typeof createPrayerTimesLookup>,
+  rules: HabitRules,
 ): SessionModel {
   const session = fixture.session!;
   const at = clock.at(today, minutesOf(session.at));
-  const before = createHabitProjector({ habit: { days, pause }, clock, prayers }, today)(today, at).snapshot;
+  const before = createHabitProjector({ habit: { days, pause, rules }, clock, prayers }, today)(today, at).snapshot;
   const madeUp = before.headline.kind === "make_up_open";
   const credited = madeUp ? addDays(today, -1) : today;
   const after = [
     ...days.filter((day) => day.localDate !== credited),
     { localDate: credited, status: madeUp ? "made_up" : "done", fullMet: false } as HabitDay,
   ].sort((a, b) => (a.localDate < b.localDate ? -1 : 1));
-  const snapshot = createHabitProjector({ habit: { days: after, pause }, clock, prayers }, today)(today, at).snapshot;
+  const snapshot = createHabitProjector({ habit: { days: after, pause, rules }, clock, prayers }, today)(today, at).snapshot;
   const event: SessionHabitInput["event"] = madeUp
     ? { kind: "made_up", madeUpDay: credited, length: snapshot.streak.length }
     : { kind: "minimum_met", length: snapshot.streak.length };
   const input: SessionHabitInput = {
     event,
-    overview: overviewOf(snapshot, after, fixture.minimum),
+    overview: overviewOf(snapshot, after, fixture.minimum, rules),
     againCount: session.againCount,
     total: session.total,
     durationMs: session.minutes * MINUTE,

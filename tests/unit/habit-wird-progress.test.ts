@@ -19,6 +19,7 @@ import {
   settleHabitDays,
 } from "@/lib/habit/queries";
 import { reconcileHabitDaysFromLogs } from "@/lib/habit/reconcile";
+import { HABIT_RULES_CLIENT_KEY, noteHabitRulesClientOnce } from "@/lib/habit/settings";
 import type { HabitDayRow } from "@/lib/habit/types";
 import { dayTallySql, STUDY_RULES_FROM, tallyReviews } from "@/lib/habit/minimum";
 
@@ -228,6 +229,42 @@ describe("make-up window (STR-07, STR-08)", () => {
     await seedDone([addDays(TODAY, -4)]);
     const event = await reciteMinimum(TODAY, 9 * 60);
     expect(event.wird).toEqual({ kind: "minimum_met", length: 1 });
+  });
+});
+
+describe("rules date on upgrade (D-02, P-13)", () => {
+  // After HABIT_RULES_FROM: a 7-day run with a grace day counts 7 the deployed way, 6 the new way.
+  const days = ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-07"];
+  const today = "2026-12-08";
+  const now = atLocalTime(today, 15 * 60);
+  const graceDay = (): HabitDayRow => ({ ...doneDay("2026-12-06"), status: "grace", earned_status: "grace", minimum_met: 0 });
+  const setting = (key: string) => store.sql.prepare("SELECT value FROM user_settings WHERE key = ?").get(key)?.value;
+
+  it("keeps the deployed count of a run this device's older client counted, and syncs the marker", async () => {
+    await seedDone(days);
+    await store.db.withTransactionAsync(async (tx) => {
+      await putHabitDay(tx, graceDay());
+    });
+    await store.db.withTransactionAsync((tx) => noteHabitRulesClientOnce(tx));
+    expect(setting(HABIT_RULES_CLIENT_KEY)).toBe("pending");
+    await settleHabitDays(store.db, { now });
+    expect(setting("habit_old_rules_run")).toBe('["2026-12-01"]');
+    expect(setting(HABIT_RULES_CLIENT_KEY)).toBe("done");
+    expect(count("sync_queue", "table_name = 'user_settings' AND row_id = 'habit_old_rules_run'")).toBe(1);
+    expect(count("sync_queue", `table_name = 'user_settings' AND row_id = '${HABIT_RULES_CLIENT_KEY}'`)).toBe(0);
+    expect((await loadHabitOverview(store.db, { now })).streak.length).toBe(7);
+  });
+
+  it("counts wird days only on a fresh install that pulled the same days", async () => {
+    await store.db.withTransactionAsync((tx) => noteHabitRulesClientOnce(tx));
+    expect(setting(HABIT_RULES_CLIENT_KEY)).toBe("done");
+    await seedDone(days);
+    await store.db.withTransactionAsync(async (tx) => {
+      await putHabitDay(tx, graceDay());
+    });
+    await settleHabitDays(store.db, { now });
+    expect(setting("habit_old_rules_run")).toBeUndefined();
+    expect((await loadHabitOverview(store.db, { now })).streak.length).toBe(6);
   });
 });
 

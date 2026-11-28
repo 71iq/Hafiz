@@ -8,6 +8,7 @@ import { addDays, atLocalTime, localDateOf } from "@/lib/habit/dates";
 import { makeUpCutoffFor } from "@/lib/habit/cutoff";
 import { DEFAULT_WIRD_MINIMUM } from "@/lib/habit/minimum";
 import { EXCUSE_DAYS_AHEAD, EXCUSE_DAYS_BACK, readHabitDayRow, type HabitOverview } from "@/lib/habit/queries";
+import { DEFAULT_HABIT_RULES } from "@/lib/habit/rules-date";
 import { buildHabitSnapshot } from "@/lib/habit/snapshot";
 import type { DayStatus, HabitDay } from "@/lib/habit/types";
 import { strings } from "@/lib/i18n/strings";
@@ -45,7 +46,7 @@ function overview(days: HabitDay[], extra: Partial<HabitOverview> = {}, now = af
   });
   return {
     ...snapshot,
-    settings: { minimum: DEFAULT_WIRD_MINIMUM, studyCountsTowardMinimum: false, retentionCounts: false, goal: null, pause: null, weekStart: null, showZayt: true, showWeakSpots: true },
+    settings: { minimum: DEFAULT_WIRD_MINIMUM, studyCountsTowardMinimum: false, retentionCounts: false, goal: null, pause: null, weekStart: null, showZayt: true, showWeakSpots: true, rules: DEFAULT_HABIT_RULES },
     days,
     minimumProgressToday: 0.4,
     ...extra,

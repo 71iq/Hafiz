@@ -341,8 +341,7 @@
         { "on": -500, "status": "grace" },
         { "on": -200, "status": "grace" }
       ],
-      "expect": { "headline": "at_risk", "streak": 900 },
-      "pending": [{ "wp": "WP-01", "rule": "an old-rule run keeps its deployed count across the rules date (P-13)" }]
+      "expect": { "headline": "at_risk", "streak": 900 }
     },
     {
       "id": "v2-first-run-breaks-day4",
@@ -424,7 +423,6 @@
       "expect": { "headline": "at_risk", "streak": 40 },
       "future": { "upgradeFrom": "1.0.21" },
       "pending": [
-        { "wp": "WP-01", "rule": "updating never lowers the current streak (P-13)", "expect": { "streakAtLeast": 40 } },
         { "wp": "WP-16", "rule": "the upgrade series starts with up.rules" }
       ]
     },

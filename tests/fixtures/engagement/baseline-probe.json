@@ -86,14 +86,7 @@
       "now": "13:00",
       "history": [{ "from": -11, "to": -2, "status": "done" }],
       "expect": { "headline": "at_risk", "graceHeld": 1, "eveningKind": "graceStake" },
-      "pending": [
-        {
-          "wp": "WP-01",
-          "rule": "the grace day adds nothing to a new-rule streak (D6): streak stays 10",
-          "expect": { "streak": 10 }
-        },
-        { "wp": "WP-09", "rule": "the morning-after grace note names no missed day" }
-      ]
+      "pending": [{ "wp": "WP-09", "rule": "the morning-after grace note names no missed day" }]
     },
     {
       "id": "probe-missed1-after-cutoff-8",
