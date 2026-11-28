@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Build an isolated Android QA APK (com.anonymous.hafiz.qa) for arm64 devices. It installs beside any
+# Build an isolated Android QA APK (com.anonymous.hafiz.qa). HAFIZ_QA_ABI defaults to arm64-v8a.
+# Set it to x86_64 for the agent emulator. The APK installs beside any
 # real Hafiz install and uses synthetic public Supabase values, so it never contacts a live backend.
 # The JS bundle is built outside Gradle so Metro, Hermes and Gradle each run in their own 6 GiB scope.
 # Quran datasets ship as .hafizdata assets (scripts/native-data-mirror.cjs), not inside the bundle.
@@ -22,6 +23,6 @@ NODE_OPTIONS=--max-old-space-size=4096 scope npx expo export:embed --platform an
   --entry-file "$ENTRY" --bundle-output "$WORK/index.android.bundle.js" --assets-dest "$OUT/res" --reset-cache --max-workers 2
 scope "$HERMESC" -emit-binary -O -w -out "$OUT/assets/index.android.bundle" "$WORK/index.android.bundle.js"
 cd "$ROOT/android"
-scope taskset -c 0,1 ./gradlew :app:assembleRelease -PhafizQa=true -PreactNativeArchitectures=arm64-v8a \
+scope taskset -c 0,1 ./gradlew :app:assembleRelease -PhafizQa=true "-PreactNativeArchitectures=${HAFIZ_QA_ABI:-arm64-v8a}" \
   --no-daemon --max-workers=1
 ls -la "$ROOT/android/app/build/outputs/apk/release/"
