@@ -1,0 +1,693 @@
+{
+ "description": "A synthetic history from setup on 2026-10-01 to 2026-12-31 in UTC: two returns (one within 14 days), an earned-back run that ended, a December with every status, reminders, widget events, evenings, opens, off-app entries, answers and offers. Expected values are worked by hand from section 9.1.",
+ "now": "2026-12-31T12:00:00.000Z",
+ "timeZone": "UTC",
+ "setupDate": "2026-10-01",
+ "sleepMinutes": 1380,
+ "days": [
+  {
+   "localDate": "2026-10-01",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-10-02",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-10-03",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-10-04",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-10-05",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-10-06",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-10-07",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-10-08",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-10-09",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-10-10",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-10-21",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-10-22",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-10-23",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-10-24",
+   "status": "earned_back",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-10-25",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-10-27",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-12-01",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-12-02",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-12-03",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-12-04",
+   "status": "made_up",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-12-05",
+   "status": "excused",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-12-06",
+   "status": "paused",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-12-07",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-12-09",
+   "status": "grace",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-12-10",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-12-11",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-12-12",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-12-13",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-12-14",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-12-15",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-12-16",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-12-17",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-12-18",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-12-19",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-12-20",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-12-21",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-12-22",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-12-23",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-12-24",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-12-25",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-12-26",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-12-27",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-12-28",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-12-29",
+   "status": "done",
+   "fullMet": false
+  },
+  {
+   "localDate": "2026-12-30",
+   "status": "done",
+   "fullMet": false
+  }
+ ],
+ "sessions": [
+  {
+   "startedAt": "2026-10-01T08:30:00.000Z",
+   "localDate": "2026-10-01",
+   "minimumMet": true
+  },
+  {
+   "startedAt": "2026-12-20T06:00:00.000Z",
+   "localDate": "2026-12-20",
+   "minimumMet": true
+  },
+  {
+   "startedAt": "2026-12-21T20:30:00.000Z",
+   "localDate": "2026-12-21",
+   "minimumMet": true
+  },
+  {
+   "startedAt": "2026-12-23T06:30:00.000Z",
+   "localDate": "2026-12-23",
+   "minimumMet": false
+  }
+ ],
+ "notifications": [
+  {
+   "id": "n1",
+   "type": "wird_reminder",
+   "template_id": "notifTWirdZ1",
+   "local_date": "2026-12-20",
+   "scheduled_for": "2026-12-20T05:00:00.000Z",
+   "delivered_at": "2026-12-20T05:00:00.000Z",
+   "cancelled_at": null
+  },
+  {
+   "id": "n2",
+   "type": "streak_at_risk",
+   "template_id": "notifTGainZ3",
+   "local_date": "2026-12-21",
+   "scheduled_for": "2026-12-21T17:00:00.000Z",
+   "delivered_at": "2026-12-21T17:00:00.000Z",
+   "cancelled_at": null
+  },
+  {
+   "id": "n3",
+   "type": "wird_reminder",
+   "template_id": "notifTWirdZ1",
+   "local_date": "2026-12-22",
+   "scheduled_for": "2026-12-22T05:00:00.000Z",
+   "delivered_at": null,
+   "cancelled_at": "2026-12-21T22:00:00.000Z"
+  },
+  {
+   "id": "n4",
+   "type": "friday_kahf",
+   "template_id": "notifTKahfP1",
+   "local_date": "2026-12-25",
+   "scheduled_for": "2026-12-25T09:00:00.000Z",
+   "delivered_at": "2026-12-25T09:00:00.000Z",
+   "cancelled_at": null
+  },
+  {
+   "id": "n5",
+   "type": "wird_reminder",
+   "template_id": "notifTWirdZ1",
+   "local_date": "2026-12-23",
+   "scheduled_for": "2026-12-23T05:00:00.000Z",
+   "delivered_at": "2026-12-23T05:00:00.000Z",
+   "cancelled_at": null
+  },
+  {
+   "id": "n6",
+   "type": "wird_reminder",
+   "template_id": "notifTWirdZ1",
+   "local_date": "2027-01-01",
+   "scheduled_for": "2027-01-01T05:00:00.000Z",
+   "delivered_at": null,
+   "cancelled_at": null
+  },
+  {
+   "id": "n7",
+   "type": "wird_reminder",
+   "template_id": "notifTWirdZ1",
+   "local_date": "2026-09-01",
+   "scheduled_for": "2026-09-01T05:00:00.000Z",
+   "delivered_at": "2026-09-01T05:00:00.000Z",
+   "cancelled_at": null
+  }
+ ],
+ "events": [
+  {
+   "id": "e1",
+   "kind": "onboarding",
+   "localDate": "2026-10-01",
+   "at": "2026-10-01T08:00:00.000Z",
+   "surface": null,
+   "slot": null,
+   "key": "first_launch",
+   "data": {}
+  },
+  {
+   "id": "e2",
+   "kind": "widget",
+   "localDate": "2026-11-01",
+   "at": "2026-11-01T10:00:00.000Z",
+   "surface": null,
+   "slot": null,
+   "key": "placed",
+   "data": {}
+  },
+  {
+   "id": "e3",
+   "kind": "widget",
+   "localDate": "2026-11-15",
+   "at": "2026-11-15T10:00:00.000Z",
+   "surface": null,
+   "slot": null,
+   "key": "removed",
+   "data": {}
+  },
+  {
+   "id": "e4",
+   "kind": "widget",
+   "localDate": "2026-11-20",
+   "at": "2026-11-20T10:00:00.000Z",
+   "surface": null,
+   "slot": null,
+   "key": "placed",
+   "data": {}
+  },
+  {
+   "id": "e5",
+   "kind": "motivation",
+   "localDate": "2026-11-25",
+   "at": "2026-11-25T10:00:00.000Z",
+   "surface": null,
+   "slot": null,
+   "key": null,
+   "data": {
+    "answer": "a1",
+    "automaticity": 6
+   }
+  },
+  {
+   "id": "e27",
+   "kind": "month",
+   "localDate": "2026-12-01",
+   "at": "2026-12-01T00:00:00.000Z",
+   "surface": null,
+   "slot": null,
+   "key": null,
+   "data": {
+    "met": true
+   }
+  },
+  {
+   "id": "e8",
+   "kind": "evening",
+   "localDate": "2026-12-20",
+   "at": "2026-12-20T05:00:00.000Z",
+   "surface": null,
+   "slot": null,
+   "key": null,
+   "data": {
+    "kind": "gain",
+    "stakeClass": "none",
+    "linked": false
+   }
+  },
+  {
+   "id": "e6",
+   "kind": "widget",
+   "localDate": "2026-12-20",
+   "at": "2026-12-20T05:50:00.000Z",
+   "surface": null,
+   "slot": null,
+   "key": "tap",
+   "data": {}
+  },
+  {
+   "id": "e7",
+   "kind": "widget",
+   "localDate": "2026-12-20",
+   "at": "2026-12-20T06:10:00.000Z",
+   "surface": null,
+   "slot": null,
+   "key": "placed",
+   "data": {}
+  },
+  {
+   "id": "e9",
+   "kind": "open",
+   "localDate": "2026-12-20",
+   "at": "2026-12-20T23:30:00.000Z",
+   "surface": null,
+   "slot": null,
+   "key": null,
+   "data": {
+    "open": true
+   }
+  },
+  {
+   "id": "e10",
+   "kind": "open",
+   "localDate": "2026-12-21",
+   "at": "2026-12-21T00:30:00.000Z",
+   "surface": null,
+   "slot": null,
+   "key": null,
+   "data": {
+    "open": true
+   }
+  },
+  {
+   "id": "e11",
+   "kind": "evening",
+   "localDate": "2026-12-21",
+   "at": "2026-12-21T05:00:00.000Z",
+   "surface": null,
+   "slot": null,
+   "key": null,
+   "data": {
+    "kind": "graceStake",
+    "stakeClass": "grace",
+    "linked": true
+   }
+  },
+  {
+   "id": "e12",
+   "kind": "open",
+   "localDate": "2026-12-22",
+   "at": "2026-12-22T23:30:00.000Z",
+   "surface": null,
+   "slot": null,
+   "key": null,
+   "data": {
+    "open": false
+   }
+  },
+  {
+   "id": "e14",
+   "kind": "evening",
+   "localDate": "2026-12-23",
+   "at": "2026-12-23T05:00:00.000Z",
+   "surface": null,
+   "slot": null,
+   "key": null,
+   "data": {
+    "kind": "gain",
+    "stakeClass": "none"
+   }
+  },
+  {
+   "id": "e13",
+   "kind": "widget",
+   "localDate": "2026-12-23",
+   "at": "2026-12-23T06:00:00.000Z",
+   "surface": null,
+   "slot": null,
+   "key": "later",
+   "data": {}
+  },
+  {
+   "id": "e15",
+   "kind": "open",
+   "localDate": "2026-12-23",
+   "at": "2026-12-23T22:00:00.000Z",
+   "surface": null,
+   "slot": null,
+   "key": null,
+   "data": {
+    "open": true
+   }
+  },
+  {
+   "id": "e16",
+   "kind": "pick",
+   "localDate": "2026-12-24",
+   "at": "2026-12-24T08:00:00.000Z",
+   "surface": "widget",
+   "slot": "2026-12-24T08:00",
+   "key": "w.calm.z1",
+   "data": {}
+  },
+  {
+   "id": "e17",
+   "kind": "pick",
+   "localDate": "2026-12-25",
+   "at": "2026-12-25T08:00:00.000Z",
+   "surface": "widget",
+   "slot": "2026-12-25T08:00",
+   "key": "w.calm.z1",
+   "data": {}
+  },
+  {
+   "id": "e18",
+   "kind": "pick",
+   "localDate": "2026-12-26",
+   "at": "2026-12-26T08:00:00.000Z",
+   "surface": "widget",
+   "slot": "2026-12-26T08:00",
+   "key": "w.calm.z1",
+   "data": {}
+  },
+  {
+   "id": "e21",
+   "kind": "offapp",
+   "localDate": "2026-12-26",
+   "at": "2026-12-26T22:30:00.000Z",
+   "surface": null,
+   "slot": null,
+   "key": null,
+   "data": {
+    "stakeDay": true,
+    "phase": "last"
+   }
+  },
+  {
+   "id": "e19",
+   "kind": "pick",
+   "localDate": "2026-12-27",
+   "at": "2026-12-27T08:00:00.000Z",
+   "surface": "widget",
+   "slot": "2026-12-27T08:00",
+   "key": "w.calm.z1",
+   "data": {}
+  },
+  {
+   "id": "e22",
+   "kind": "offapp",
+   "localDate": "2026-12-27",
+   "at": "2026-12-27T10:00:00.000Z",
+   "surface": null,
+   "slot": null,
+   "key": null,
+   "data": {
+    "stakeDay": true,
+    "phase": "calm"
+   }
+  },
+  {
+   "id": "e20",
+   "kind": "pick",
+   "localDate": "2026-12-28",
+   "at": "2026-12-28T08:00:00.000Z",
+   "surface": "widget",
+   "slot": "2026-12-28T08:00",
+   "key": "w.calm.z1",
+   "data": {}
+  },
+  {
+   "id": "e24",
+   "kind": "quick_check",
+   "localDate": "2026-12-28",
+   "at": "2026-12-28T10:00:00.000Z",
+   "surface": null,
+   "slot": null,
+   "key": null,
+   "data": {
+    "right": true
+   }
+  },
+  {
+   "id": "e25",
+   "kind": "quick_check",
+   "localDate": "2026-12-28",
+   "at": "2026-12-28T10:01:00.000Z",
+   "surface": null,
+   "slot": null,
+   "key": null,
+   "data": {
+    "right": false
+   }
+  },
+  {
+   "id": "e26",
+   "kind": "quick_check",
+   "localDate": "2026-12-28",
+   "at": "2026-12-28T10:02:00.000Z",
+   "surface": null,
+   "slot": null,
+   "key": null,
+   "data": {
+    "right": true
+   }
+  },
+  {
+   "id": "e23",
+   "kind": "offapp",
+   "localDate": "2026-12-28",
+   "at": "2026-12-28T21:00:00.000Z",
+   "surface": null,
+   "slot": null,
+   "key": null,
+   "data": {
+    "stakeDay": false,
+    "phase": "rest"
+   }
+  },
+  {
+   "id": "e29",
+   "kind": "opt_out",
+   "localDate": "2026-12-29",
+   "at": "2026-12-29T10:00:00.000Z",
+   "surface": null,
+   "slot": null,
+   "key": "show_zayt",
+   "data": {}
+  },
+  {
+   "id": "e28",
+   "kind": "month",
+   "localDate": "2026-12-30",
+   "at": "2026-12-30T00:00:00.000Z",
+   "surface": null,
+   "slot": null,
+   "key": null,
+   "data": {
+    "met": false
+   }
+  },
+  {
+   "id": "e30",
+   "kind": "motivation",
+   "localDate": "2026-12-30",
+   "at": "2026-12-30T10:00:00.000Z",
+   "surface": null,
+   "slot": null,
+   "key": null,
+   "data": {
+    "answer": "a2",
+    "automaticity": 5
+   }
+  },
+  {
+   "id": "e31",
+   "kind": "offer",
+   "localDate": "2026-12-30",
+   "at": "2026-12-30T10:01:00.000Z",
+   "surface": null,
+   "slot": null,
+   "key": "calm",
+   "data": {
+    "choice": null,
+    "source": "motivation"
+   }
+  },
+  {
+   "id": "e32",
+   "kind": "offer",
+   "localDate": "2026-12-30",
+   "at": "2026-12-30T10:02:00.000Z",
+   "surface": null,
+   "slot": null,
+   "key": "calm",
+   "data": {
+    "choice": "keep",
+    "source": "motivation"
+   }
+  }
+ ]
+}
