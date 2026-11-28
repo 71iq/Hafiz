@@ -499,8 +499,9 @@ describe("habit snapshot headlines", () => {
 
 describe("milestones (STR-23, STR-24)", () => {
   it("marks the fixed milestones and every hundred after a year", () => {
-    expect([3, 7, 14, 30, 40, 50, 100, 200, 365, 400, 500].every(isStreakMilestone)).toBe(true);
-    expect([1, 2, 8, 41, 300, 366].some(isStreakMilestone)).toBe(false);
+    expect([3, 7, 14, 30, 40, 50, 100, 200, 250, 300, 365, 400, 500].every(isStreakMilestone)).toBe(true);
+    expect([1, 2, 8, 41, 260, 366].some(isStreakMilestone)).toBe(false);
+    expect(nextStreakMilestone(200)).toBe(250);
     expect(nextStreakMilestone(40)).toBe(50);
     expect(nextStreakMilestone(365)).toBe(400);
     expect(streakTier(6)).toBe(0);
