@@ -1,8 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import * as fc from "fast-check";
+import { addDays, type LocalDate } from "@/lib/habit/dates";
 import { mergeHabitDays } from "@/lib/habit/merge";
-import { EARNED_STATUSES, effectiveStatus, type HabitDayRow } from "@/lib/habit/types";
+import { formatRunMarker, HABIT_RULES_FROM, parseRunMarker, type HabitRules } from "@/lib/habit/rules-date";
+import { computeStreak, runStartsThrough, toDayMap } from "@/lib/habit/streak";
+import { EARNED_STATUSES, effectiveStatus, type DayStatus, type HabitDayRow } from "@/lib/habit/types";
 
 /**
  * supabase/tests/habit-merge-cases.json is the shared contract between lib/habit/merge.ts and the
@@ -144,5 +147,100 @@ describe("server habit merge fixture (DB-02)", () => {
     for (const order of permutations(entry.rows)) {
       expect(mergeAll(order)).toEqual(entry.expected);
     }
+  });
+});
+
+/**
+ * supabase/tests/habit-streak-cases.json is the contract between lib/habit/streak.ts and the server's
+ * private.habit_streak across the rules date (D-02): runs before, on and after HABIT_RULES_FROM, with
+ * and without the habit_old_rules_run marker. The server never sees the make-up cutoff, so it keeps
+ * the run all day on the make-up day, which is the client with the window open.
+ * supabase/tests/learning_consistency.test.sql checks the server against every case. Regenerate with
+ * UPDATE_HABIT_STREAK_FIXTURE=1 after a deliberate change.
+ */
+const STREAK_FIXTURE = path.join(process.cwd(), "supabase/tests/habit-streak-cases.json");
+type StreakCase = {
+  name: string;
+  today: LocalDate;
+  days: { local_date: LocalDate; status: DayStatus }[];
+  old_rules_run: string | null;
+  expected: number;
+};
+
+function streakCase(name: string, today: LocalDate, days: StreakCase["days"], marker: string | null): StreakCase {
+  const rules: HabitRules = { from: HABIT_RULES_FROM, oldRulesRuns: parseRunMarker(marker ?? undefined) };
+  const map = toDayMap(days.map((entry) => ({ localDate: entry.local_date, status: entry.status, fullMet: false })));
+  return { name, today, days, old_rules_run: marker, expected: computeStreak(map, today, { makeUpOpen: true, rules }).length };
+}
+
+function buildStreakCases(): StreakCase[] {
+  const from = HABIT_RULES_FROM;
+  const span = (first: LocalDate, statuses: DayStatus[]) =>
+    statuses.map((status, index) => ({ local_date: addDays(first, index), status }));
+  const mixed: DayStatus[] = ["done", "excused", "grace", "paused", "earned_back", "made_up", "done"];
+  const named: StreakCase[] = [
+    streakCase("run before the date keeps the deployed weights", addDays(from, 3), span(addDays(from, -3), mixed), null),
+    streakCase("run starting on the date counts wird days only", addDays(from, 6), span(from, mixed), null),
+    streakCase("run starting after the date counts wird days only", addDays(from, 10), span(addDays(from, 4), mixed), null),
+    streakCase("marked run keeps the deployed weights", addDays(from, 10), span(addDays(from, 4), mixed), JSON.stringify([addDays(from, 4)])),
+    streakCase("bare-date marker", addDays(from, 10), span(addDays(from, 4), mixed), addDays(from, 4)),
+    streakCase("marker for another run does not apply", addDays(from, 10), span(addDays(from, 4), mixed), JSON.stringify([addDays(from, 1)])),
+    streakCase("malformed marker counts as absent", addDays(from, 10), span(addDays(from, 4), mixed), "{not json"),
+    streakCase(
+      "make-up day keeps the older run and today, by the older run's start",
+      addDays(from, 2),
+      [...span(addDays(from, -3), ["done", "grace", "excused", "done"]), { local_date: addDays(from, 2), status: "done" }],
+      null,
+    ),
+    streakCase(
+      "a run that ended before the date, then a new one",
+      addDays(from, 5),
+      [...span(addDays(from, -6), ["done", "grace", "done"]), ...span(addDays(from, 2), ["done", "excused", "done", "grace"])],
+      null,
+    ),
+  ];
+  const statusArb = fc.constantFrom<DayStatus>("done", "done", "made_up", "excused", "grace", "paused", "earned_back");
+  const generated = fc
+    .sample(
+      fc.record({
+        start: fc.integer({ min: -12, max: 8 }),
+        statuses: fc.array(fc.option(statusArb, { nil: null, freq: 6 }), { minLength: 1, maxLength: 16 }),
+        todayAfter: fc.integer({ min: -1, max: 3 }),
+        markFirst: fc.boolean(),
+      }),
+      { seed: 20261128, numRuns: 40 },
+    )
+    .map(({ start, statuses, todayAfter, markFirst }, index) => {
+      const first = addDays(from, start);
+      const days = statuses.flatMap((status, offset) => (status ? [{ local_date: addDays(first, offset), status }] : []));
+      const today = addDays(first, statuses.length + todayAfter);
+      const starts = runStartsThrough(toDayMap(days.map((entry) => ({ localDate: entry.local_date, status: entry.status, fullMet: false }))), today);
+      const marker = markFirst && starts.length > 0 ? formatRunMarker([starts.at(-1)!]) : null;
+      return streakCase(`generated ${index + 1}`, today, days, marker);
+    });
+  return [...named, ...generated];
+}
+
+describe("server streak fixture across the rules date (D-02)", () => {
+  const cases = buildStreakCases();
+  if (process.env.UPDATE_HABIT_STREAK_FIXTURE === "1") {
+    fs.writeFileSync(STREAK_FIXTURE, `${JSON.stringify(cases, null, 2)}\n`);
+  }
+  const fixture: StreakCase[] = JSON.parse(fs.readFileSync(STREAK_FIXTURE, "utf8"));
+
+  it("holds exactly the cases this test builds", () => {
+    expect(fixture).toEqual(cases);
+  });
+
+  it("pins the named cases", () => {
+    const byName = new Map(fixture.map((entry) => [entry.name, entry.expected]));
+    expect(byName.get("run before the date keeps the deployed weights")).toBe(6);
+    expect(byName.get("run starting on the date counts wird days only")).toBe(3);
+    expect(byName.get("marked run keeps the deployed weights")).toBe(6);
+    expect(byName.get("bare-date marker")).toBe(6);
+    expect(byName.get("marker for another run does not apply")).toBe(3);
+    expect(byName.get("malformed marker counts as absent")).toBe(3);
+    expect(byName.get("make-up day keeps the older run and today, by the older run's start")).toBe(5);
+    expect(byName.get("a run that ended before the date, then a new one")).toBe(2);
   });
 });

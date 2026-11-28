@@ -1715,12 +1715,14 @@ AS $$
   ));
 $$;
 
--- Current streak: consecutive covered dates (any status) ending today or yesterday. Paused days keep
--- the run without adding to it (8.2). Days after today are ignored.
+-- Current streak: consecutive covered dates ending today or yesterday. Days after today are ignored.
 -- STR-07: a missed yesterday can still be made up today before Dhuhr, and the app keeps the streak
 -- meanwhile, with today's own run added when today is covered (lib/habit/streak.ts computeStreak).
 -- The cutoff comes from prayer times the server never sees (ETH-11), so on the make-up day the run
 -- through the day before yesterday stands all day; the next day it is gone unless made up.
+-- D-02: a run that starts on or after 2026-11-28 (HABIT_RULES_FROM in lib/habit/rules-date.ts) counts
+-- wird days only (done, made_up). An earlier run, or one whose first day habit_old_rules_run lists,
+-- keeps the deployed weights: every covered day but a paused one (8.2).
 CREATE OR REPLACE FUNCTION private.habit_streak(member UUID, today DATE)
 RETURNS INTEGER
 LANGUAGE sql
@@ -1748,10 +1750,29 @@ AS $$
     SELECT today - 2
     WHERE NOT EXISTS (SELECT 1 FROM covered WHERE covered_on = today - 1)
       AND EXISTS (SELECT 1 FROM covered WHERE covered_on = today - 2)
+  ),
+  counted AS (
+    SELECT i.covered_on, i.status
+    FROM islands AS i
+    WHERE i.run_id IN (SELECT x.run_id FROM islands AS x JOIN ends AS e ON x.covered_on = e.end_on)
+  ),
+  -- The streak's run starts on its earliest day, as lib/habit/streak.ts computeStreak decides it.
+  run_start AS (
+    SELECT min(c.covered_on) AS started_on FROM counted AS c
+  ),
+  run_rules AS (
+    SELECT r.started_on < DATE '2026-11-28' OR EXISTS (
+      SELECT 1
+      FROM public.user_settings AS s, regexp_matches(s.value, '\d{4}-\d{2}-\d{2}', 'g') AS m(found)
+      WHERE s.user_id = member AND s.key = 'habit_old_rules_run' AND s.deleted_at IS NULL
+        AND m.found[1] = to_char(r.started_on, 'YYYY-MM-DD')
+    ) AS old_rules
+    FROM run_start AS r
   )
-  SELECT COALESCE(count(*) FILTER (WHERE i.status <> 'paused'), 0)::INTEGER
-  FROM islands AS i
-  WHERE i.run_id IN (SELECT x.run_id FROM islands AS x JOIN ends AS e ON x.covered_on = e.end_on);
+  SELECT COALESCE(count(*) FILTER (
+    WHERE CASE WHEN r.old_rules THEN c.status <> 'paused' ELSE c.status IN ('done', 'made_up') END
+  ), 0)::INTEGER
+  FROM counted AS c CROSS JOIN run_rules AS r;
 $$;
 
 -- PTS-02: per wird day, 1 for the minimum, +1 for the full wird, +1 for a completed manzil cycle, at

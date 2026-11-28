@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Disposable check of supabase/migrations/20261113120000_learning_consistency.sql,
-# 20261120120000_drop_halaqa.sql and 20261120200000_remove_minor_setting.sql. Starts its own
+# 20261120120000_drop_halaqa.sql, 20261120200000_remove_minor_setting.sql and
+# 20261128120000_habit_rules_from.sql. Starts its own
 # network-less Supabase Postgres containers with synthetic users, never touches production or any other
 # container, and removes each container when it is done.
 #
@@ -9,7 +10,8 @@
 #    transactions, and drop_halaqa.test.sql checks the result. remove_minor_setting.test.sql then writes
 #    a former minor's hidden rows, a minor on the Board and an adult's photo with the old functions; the
 #    under-18 removal must refuse to run over a row written privately and leave the database as it was,
-#    then runs twice in single transactions, and remove_minor_setting.test.sql checks the result. Then
+#    then runs twice in single transactions, and remove_minor_setting.test.sql checks the result.
+#    20261128120000 runs twice in single transactions. Then
 #    learning_consistency.test.sql (merge parity, RLS as several users, every RPC) and
 #    learning_consistency_races.sh (two-session races on the board, reflection counts and account
 #    deletion). 20261117213000 is not applied: it replaces public.handle_new_user, an auth trigger
@@ -132,10 +134,16 @@ for run in first second; do
   echo "applied 20261120200000_remove_minor_setting.sql ($run run)"
 done
 pg "$MIGRATED" -v phase=after <"$ROOT/supabase/tests/remove_minor_setting.test.sql" >/dev/null
+# D-02: the profile streak's run-start gate. It only replaces a function, so a second run changes nothing.
+for run in first second; do
+  apply "$MIGRATED" --single-transaction <"$ROOT/supabase/migrations/20261128120000_habit_rules_from.sql"
+  echo "applied 20261128120000_habit_rules_from.sql ($run run)"
+done
 dump "$MIGRATED" >"$WORK/migrated.sql"
 
 echo "== SQL tests"
 docker cp "$ROOT/supabase/tests/habit-merge-cases.json" "$MIGRATED:/tmp/habit-merge-cases.json" >/dev/null
+docker cp "$ROOT/supabase/tests/habit-streak-cases.json" "$MIGRATED:/tmp/habit-streak-cases.json" >/dev/null
 # Query results go to /dev/null; assertion notices and failures arrive on stderr.
 pg "$MIGRATED" <"$ROOT/supabase/tests/learning_consistency.test.sql" >/dev/null
 echo "== race tests"

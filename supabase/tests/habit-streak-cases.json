@@ -1,0 +1,1381 @@
+[
+  {
+    "name": "run before the date keeps the deployed weights",
+    "today": "2026-12-01",
+    "days": [
+      {
+        "local_date": "2026-11-25",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-11-26",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-11-27",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-11-28",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-11-29",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-11-30",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-01",
+        "status": "done"
+      }
+    ],
+    "old_rules_run": null,
+    "expected": 6
+  },
+  {
+    "name": "run starting on the date counts wird days only",
+    "today": "2026-12-04",
+    "days": [
+      {
+        "local_date": "2026-11-28",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-11-29",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-11-30",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-01",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-02",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-03",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-04",
+        "status": "done"
+      }
+    ],
+    "old_rules_run": null,
+    "expected": 3
+  },
+  {
+    "name": "run starting after the date counts wird days only",
+    "today": "2026-12-08",
+    "days": [
+      {
+        "local_date": "2026-12-02",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-03",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-04",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-05",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-06",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-07",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-08",
+        "status": "done"
+      }
+    ],
+    "old_rules_run": null,
+    "expected": 3
+  },
+  {
+    "name": "marked run keeps the deployed weights",
+    "today": "2026-12-08",
+    "days": [
+      {
+        "local_date": "2026-12-02",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-03",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-04",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-05",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-06",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-07",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-08",
+        "status": "done"
+      }
+    ],
+    "old_rules_run": "[\"2026-12-02\"]",
+    "expected": 6
+  },
+  {
+    "name": "bare-date marker",
+    "today": "2026-12-08",
+    "days": [
+      {
+        "local_date": "2026-12-02",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-03",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-04",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-05",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-06",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-07",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-08",
+        "status": "done"
+      }
+    ],
+    "old_rules_run": "2026-12-02",
+    "expected": 6
+  },
+  {
+    "name": "marker for another run does not apply",
+    "today": "2026-12-08",
+    "days": [
+      {
+        "local_date": "2026-12-02",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-03",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-04",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-05",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-06",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-07",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-08",
+        "status": "done"
+      }
+    ],
+    "old_rules_run": "[\"2026-11-29\"]",
+    "expected": 3
+  },
+  {
+    "name": "malformed marker counts as absent",
+    "today": "2026-12-08",
+    "days": [
+      {
+        "local_date": "2026-12-02",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-03",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-04",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-05",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-06",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-07",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-08",
+        "status": "done"
+      }
+    ],
+    "old_rules_run": "{not json",
+    "expected": 3
+  },
+  {
+    "name": "make-up day keeps the older run and today, by the older run's start",
+    "today": "2026-11-30",
+    "days": [
+      {
+        "local_date": "2026-11-25",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-11-26",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-11-27",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-11-28",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-11-30",
+        "status": "done"
+      }
+    ],
+    "old_rules_run": null,
+    "expected": 5
+  },
+  {
+    "name": "a run that ended before the date, then a new one",
+    "today": "2026-12-03",
+    "days": [
+      {
+        "local_date": "2026-11-22",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-11-23",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-11-24",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-11-30",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-01",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-02",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-03",
+        "status": "grace"
+      }
+    ],
+    "old_rules_run": null,
+    "expected": 2
+  },
+  {
+    "name": "generated 1",
+    "today": "2026-12-06",
+    "days": [
+      {
+        "local_date": "2026-12-02",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-03",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-04",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-05",
+        "status": "made_up"
+      }
+    ],
+    "old_rules_run": "[\"2026-12-02\"]",
+    "expected": 4
+  },
+  {
+    "name": "generated 2",
+    "today": "2026-12-04",
+    "days": [
+      {
+        "local_date": "2026-11-27",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-11-28",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-11-29",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-11-30",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-01",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-02",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-03",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-04",
+        "status": "paused"
+      }
+    ],
+    "old_rules_run": null,
+    "expected": 6
+  },
+  {
+    "name": "generated 3",
+    "today": "2026-12-01",
+    "days": [
+      {
+        "local_date": "2026-11-26",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-11-27",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-11-28",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-11-29",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-11-30",
+        "status": "excused"
+      }
+    ],
+    "old_rules_run": "[\"2026-11-26\"]",
+    "expected": 5
+  },
+  {
+    "name": "generated 4",
+    "today": "2026-12-05",
+    "days": [
+      {
+        "local_date": "2026-12-02",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-04",
+        "status": "grace"
+      }
+    ],
+    "old_rules_run": "[\"2026-12-04\"]",
+    "expected": 1
+  },
+  {
+    "name": "generated 5",
+    "today": "2026-12-05",
+    "days": [
+      {
+        "local_date": "2026-12-01",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-02",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-03",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-04",
+        "status": "done"
+      }
+    ],
+    "old_rules_run": null,
+    "expected": 4
+  },
+  {
+    "name": "generated 6",
+    "today": "2026-11-24",
+    "days": [
+      {
+        "local_date": "2026-11-18",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-11-19",
+        "status": "done"
+      }
+    ],
+    "old_rules_run": "[\"2026-11-18\"]",
+    "expected": 0
+  },
+  {
+    "name": "generated 7",
+    "today": "2026-12-06",
+    "days": [
+      {
+        "local_date": "2026-11-29",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-01",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-02",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-03",
+        "status": "grace"
+      }
+    ],
+    "old_rules_run": "[\"2026-12-01\"]",
+    "expected": 0
+  },
+  {
+    "name": "generated 8",
+    "today": "2026-12-03",
+    "days": [
+      {
+        "local_date": "2026-11-25",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-11-26",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-11-28",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-11-29",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-01",
+        "status": "excused"
+      }
+    ],
+    "old_rules_run": "[\"2026-12-01\"]",
+    "expected": 1
+  },
+  {
+    "name": "generated 9",
+    "today": "2026-11-20",
+    "days": [],
+    "old_rules_run": null,
+    "expected": 0
+  },
+  {
+    "name": "generated 10",
+    "today": "2026-12-12",
+    "days": [
+      {
+        "local_date": "2026-12-02",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-03",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-04",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-05",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-06",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-07",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-09",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-10",
+        "status": "done"
+      }
+    ],
+    "old_rules_run": "[\"2026-12-09\"]",
+    "expected": 2
+  },
+  {
+    "name": "generated 11",
+    "today": "2026-11-27",
+    "days": [
+      {
+        "local_date": "2026-11-21",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-11-22",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-11-24",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-11-25",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-11-26",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-11-27",
+        "status": "done"
+      }
+    ],
+    "old_rules_run": "[\"2026-11-24\"]",
+    "expected": 3
+  },
+  {
+    "name": "generated 12",
+    "today": "2026-12-05",
+    "days": [
+      {
+        "local_date": "2026-11-28",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-11-29",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-11-30",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-01",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-03",
+        "status": "done"
+      }
+    ],
+    "old_rules_run": "[\"2026-12-03\"]",
+    "expected": 1
+  },
+  {
+    "name": "generated 13",
+    "today": "2026-12-03",
+    "days": [
+      {
+        "local_date": "2026-11-30",
+        "status": "done"
+      }
+    ],
+    "old_rules_run": "[\"2026-11-30\"]",
+    "expected": 0
+  },
+  {
+    "name": "generated 14",
+    "today": "2026-12-07",
+    "days": [
+      {
+        "local_date": "2026-11-25",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-11-26",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-11-27",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-11-28",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-11-29",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-11-30",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-01",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-02",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-04",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-05",
+        "status": "made_up"
+      }
+    ],
+    "old_rules_run": "[\"2026-12-04\"]",
+    "expected": 2
+  },
+  {
+    "name": "generated 15",
+    "today": "2026-12-10",
+    "days": [
+      {
+        "local_date": "2026-12-01",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-02",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-03",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-04",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-05",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-06",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-07",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-08",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-09",
+        "status": "excused"
+      }
+    ],
+    "old_rules_run": "[\"2026-12-01\"]",
+    "expected": 8
+  },
+  {
+    "name": "generated 16",
+    "today": "2026-12-10",
+    "days": [
+      {
+        "local_date": "2026-12-07",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-08",
+        "status": "excused"
+      }
+    ],
+    "old_rules_run": "[\"2026-12-07\"]",
+    "expected": 2
+  },
+  {
+    "name": "generated 17",
+    "today": "2026-12-11",
+    "days": [
+      {
+        "local_date": "2026-12-05",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-06",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-07",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-10",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-11",
+        "status": "done"
+      }
+    ],
+    "old_rules_run": "[\"2026-12-10\"]",
+    "expected": 2
+  },
+  {
+    "name": "generated 18",
+    "today": "2026-12-09",
+    "days": [
+      {
+        "local_date": "2026-11-28",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-11-29",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-11-30",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-01",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-02",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-03",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-04",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-05",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-06",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-07",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-08",
+        "status": "excused"
+      }
+    ],
+    "old_rules_run": "[\"2026-11-28\"]",
+    "expected": 9
+  },
+  {
+    "name": "generated 19",
+    "today": "2026-11-22",
+    "days": [
+      {
+        "local_date": "2026-11-19",
+        "status": "paused"
+      }
+    ],
+    "old_rules_run": null,
+    "expected": 0
+  },
+  {
+    "name": "generated 20",
+    "today": "2026-11-23",
+    "days": [
+      {
+        "local_date": "2026-11-17",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-11-18",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-11-19",
+        "status": "paused"
+      }
+    ],
+    "old_rules_run": null,
+    "expected": 0
+  },
+  {
+    "name": "generated 21",
+    "today": "2026-12-02",
+    "days": [
+      {
+        "local_date": "2026-11-27",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-11-28",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-11-29",
+        "status": "done"
+      }
+    ],
+    "old_rules_run": null,
+    "expected": 0
+  },
+  {
+    "name": "generated 22",
+    "today": "2026-11-22",
+    "days": [
+      {
+        "local_date": "2026-11-16",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-11-18",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-11-19",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-11-20",
+        "status": "done"
+      }
+    ],
+    "old_rules_run": "[\"2026-11-18\"]",
+    "expected": 3
+  },
+  {
+    "name": "generated 23",
+    "today": "2026-12-06",
+    "days": [
+      {
+        "local_date": "2026-12-01",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-02",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-03",
+        "status": "paused"
+      }
+    ],
+    "old_rules_run": "[\"2026-12-01\"]",
+    "expected": 0
+  },
+  {
+    "name": "generated 24",
+    "today": "2026-11-21",
+    "days": [
+      {
+        "local_date": "2026-11-18",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-11-19",
+        "status": "earned_back"
+      }
+    ],
+    "old_rules_run": null,
+    "expected": 2
+  },
+  {
+    "name": "generated 25",
+    "today": "2026-12-06",
+    "days": [
+      {
+        "local_date": "2026-11-25",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-11-26",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-11-27",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-11-28",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-11-29",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-11-30",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-02",
+        "status": "earned_back"
+      }
+    ],
+    "old_rules_run": null,
+    "expected": 0
+  },
+  {
+    "name": "generated 26",
+    "today": "2026-12-11",
+    "days": [
+      {
+        "local_date": "2026-12-06",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-07",
+        "status": "grace"
+      }
+    ],
+    "old_rules_run": "[\"2026-12-06\"]",
+    "expected": 0
+  },
+  {
+    "name": "generated 27",
+    "today": "2026-12-07",
+    "days": [
+      {
+        "local_date": "2026-11-30",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-01",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-03",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-04",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-05",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-06",
+        "status": "done"
+      }
+    ],
+    "old_rules_run": null,
+    "expected": 3
+  },
+  {
+    "name": "generated 28",
+    "today": "2026-12-04",
+    "days": [
+      {
+        "local_date": "2026-11-28",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-11-29",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-11-30",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-01",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-02",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-04",
+        "status": "earned_back"
+      }
+    ],
+    "old_rules_run": null,
+    "expected": 3
+  },
+  {
+    "name": "generated 29",
+    "today": "2026-11-28",
+    "days": [
+      {
+        "local_date": "2026-11-27",
+        "status": "paused"
+      }
+    ],
+    "old_rules_run": null,
+    "expected": 0
+  },
+  {
+    "name": "generated 30",
+    "today": "2026-12-01",
+    "days": [
+      {
+        "local_date": "2026-11-26",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-11-27",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-11-28",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-11-29",
+        "status": "grace"
+      }
+    ],
+    "old_rules_run": null,
+    "expected": 2
+  },
+  {
+    "name": "generated 31",
+    "today": "2026-11-28",
+    "days": [
+      {
+        "local_date": "2026-11-27",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-11-28",
+        "status": "grace"
+      }
+    ],
+    "old_rules_run": null,
+    "expected": 2
+  },
+  {
+    "name": "generated 32",
+    "today": "2026-12-11",
+    "days": [
+      {
+        "local_date": "2026-12-01",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-02",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-03",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-04",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-06",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-07",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-08",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-09",
+        "status": "made_up"
+      }
+    ],
+    "old_rules_run": null,
+    "expected": 3
+  },
+  {
+    "name": "generated 33",
+    "today": "2026-12-16",
+    "days": [
+      {
+        "local_date": "2026-12-03",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-05",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-07",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-08",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-09",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-11",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-12",
+        "status": "made_up"
+      }
+    ],
+    "old_rules_run": "[\"2026-12-11\"]",
+    "expected": 0
+  },
+  {
+    "name": "generated 34",
+    "today": "2026-12-10",
+    "days": [
+      {
+        "local_date": "2026-12-01",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-02",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-03",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-04",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-05",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-06",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-07",
+        "status": "earned_back"
+      }
+    ],
+    "old_rules_run": "[\"2026-12-01\"]",
+    "expected": 0
+  },
+  {
+    "name": "generated 35",
+    "today": "2026-12-09",
+    "days": [
+      {
+        "local_date": "2026-11-28",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-11-29",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-11-30",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-01",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-02",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-03",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-04",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-05",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-06",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-07",
+        "status": "done"
+      }
+    ],
+    "old_rules_run": null,
+    "expected": 7
+  },
+  {
+    "name": "generated 36",
+    "today": "2026-11-23",
+    "days": [
+      {
+        "local_date": "2026-11-16",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-11-18",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-11-19",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-11-20",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-11-21",
+        "status": "done"
+      }
+    ],
+    "old_rules_run": null,
+    "expected": 4
+  },
+  {
+    "name": "generated 37",
+    "today": "2026-11-23",
+    "days": [
+      {
+        "local_date": "2026-11-19",
+        "status": "grace"
+      }
+    ],
+    "old_rules_run": null,
+    "expected": 0
+  },
+  {
+    "name": "generated 38",
+    "today": "2026-11-18",
+    "days": [
+      {
+        "local_date": "2026-11-17",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-11-18",
+        "status": "earned_back"
+      }
+    ],
+    "old_rules_run": "[\"2026-11-17\"]",
+    "expected": 2
+  },
+  {
+    "name": "generated 39",
+    "today": "2026-12-16",
+    "days": [
+      {
+        "local_date": "2026-12-03",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-04",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-05",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-06",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-07",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-08",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-09",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-10",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-11",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-12",
+        "status": "made_up"
+      }
+    ],
+    "old_rules_run": "[\"2026-12-03\"]",
+    "expected": 0
+  },
+  {
+    "name": "generated 40",
+    "today": "2026-11-28",
+    "days": [
+      {
+        "local_date": "2026-11-25",
+        "status": "excused"
+      }
+    ],
+    "old_rules_run": "[\"2026-11-25\"]",
+    "expected": 0
+  }
+]
