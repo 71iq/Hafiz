@@ -336,6 +336,24 @@ describe("widget copy rules (spec 4.3)", () => {
     expect([beginLate.scene, beginLate.pose]).toEqual(["night", "glow_halo"]);
   });
 
+  it("keeps the last hours to today's step with calm evenings chosen (D-53)", () => {
+    const { projection } = projectionFor("open_evening", DISTINCT);
+    for (const minutes of [22 * 60 + 30, 23 * 60 + 30]) {
+      const entry = describeWidgetEntry(projection, CLOCK.at(D, minutes), {
+        clock: CLOCK,
+        eveningStartsAt: EVENING_STARTS,
+        plan: { date: D, plan: "pages", reviewLeft: false, pagesLeft: DISTINCT.pagesLeft, minutesLeft: DISTINCT.minutesLeft, moreDueAt: null },
+        language: "en",
+        showZayt: true,
+        showNumbers: true,
+        todayFinishedAt: null,
+        calmEvenings: true,
+        lifetimeThrough: lifetimeOf(projection),
+      });
+      expect([minutes, familyTexts("en", "steady").includes(entry.line!)]).toEqual([minutes, true]);
+    }
+  });
+
   it("counts the make-up window down to its cutoff on a reddening dawn, with a last chance from four hours before", () => {
     const at = (minutes: number) => describe1("make_up", DISTINCT, "en", true, undefined, minutes);
     expect([at(8 * 60).urgency, at(8 * 60).scene, at(8 * 60).line]).toEqual([

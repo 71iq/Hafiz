@@ -137,5 +137,6 @@ export async function loadWidgetInput(db: AppDatabase, options: WidgetLoadOption
     todayFinishedAt: finishedAt,
     minimum: habitSettings.minimum,
     showStreak: habitSettings.showStreak,
+    calmEvenings: habitSettings.calmEvenings,
   };
 }

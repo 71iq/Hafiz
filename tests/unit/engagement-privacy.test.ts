@@ -55,7 +55,7 @@ describe("engagement privacy (P-02, D-29)", () => {
     await store.close();
   });
 
-  it("never syncs a device_engagement_* key", () => {
+  it("never syncs a device_engagement_* key, and syncs calm evenings with the habit settings", () => {
     for (const key of [
       ENGAGEMENT_ADDRESS_KEY,
       "device_engagement_reason",
@@ -66,6 +66,7 @@ describe("engagement privacy (P-02, D-29)", () => {
     ]) {
       expect({ key, syncs: isSyncableUserSetting(key) }).toEqual({ key, syncs: false });
     }
+    expect(isSyncableUserSetting(HABIT_SETTING_KEYS.calmEvenings)).toBe(true);
   });
 
   it("has no sync payload for engagement_log, engagement_lock or excuse_detail", () => {
@@ -239,7 +240,7 @@ describe("engagement privacy (P-02, D-29)", () => {
       await putUserSetting(tx, ENGAGEMENT_ADDRESS_KEY, "f");
       await putUserSetting(tx, "device_engagement_listener", "Ustadh Ahmad");
       await putUserSetting(tx, "device_engagement_learned", "{}");
-      await putUserSetting(tx, HABIT_SETTING_KEYS.showStreak, "false");
+      await putUserSetting(tx, HABIT_SETTING_KEYS.calmEvenings, "true");
       await putUserSetting(tx, "hifz_plan", "{}");
     });
     const queuedBefore = await store.db.getFirstAsync("SELECT COUNT(*) AS n FROM sync_queue");
@@ -247,7 +248,7 @@ describe("engagement privacy (P-02, D-29)", () => {
     expect(await readEngagementLog(store.db)).toEqual([]);
     expect(await store.db.getFirstAsync("SELECT COUNT(*) AS n FROM excuse_detail")).toEqual({ n: 0 });
     const keys = await store.db.getAllAsync<{ key: string }>("SELECT key FROM user_settings ORDER BY key");
-    expect(keys.map((row) => row.key)).toEqual([ENGAGEMENT_ADDRESS_KEY, HABIT_SETTING_KEYS.showStreak, "hifz_plan"]);
+    expect(keys.map((row) => row.key)).toEqual([ENGAGEMENT_ADDRESS_KEY, HABIT_SETTING_KEYS.calmEvenings, "hifz_plan"]);
     expect(await readHabitDays(store.db)).toEqual([{ localDate: TODAY, status: "excused", fullMet: false }]);
     expect((await readExcusedDays(store.db, TODAY, TODAY))[0]?.reason).toBe("other");
     // Nothing is uploaded: none of it ever synced.

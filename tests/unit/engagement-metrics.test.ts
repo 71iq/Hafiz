@@ -1,10 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { computeMetrics, loadMetricInputs, returnsThrough, type MetricInputs } from "@/lib/engagement/metrics";
+import { loadRhythm, rhythmOf, usualStartOf } from "@/lib/engagement/rhythm";
 import { logEngagement } from "@/lib/engagement/log";
 import type { EngagementEvent } from "@/lib/engagement/log";
+import { rhythmLines } from "@/components/habit/RhythmSheet";
 import type { LocalDate } from "@/lib/habit/dates";
 import type { HabitDay } from "@/lib/habit/types";
+import type { DayPrayerTimes } from "@/lib/prayer/times";
 import { zonedClock } from "@/tests/jest/zoned-clock";
 import { openOutboxDatabase } from "@/tests/jest/outbox-sqlite";
 
@@ -37,6 +40,12 @@ const inputs: MetricInputs = {
   notifications: fixture.notifications,
   events: fixture.events,
   sleepMinutes: fixture.sleepMinutes,
+};
+
+/** Prayer times at fixed UTC clock times on every date. */
+const prayers = (date: LocalDate): DayPrayerTimes => {
+  const at = (hhmm: string) => new Date(`${date}T${hhmm}:00.000Z`);
+  return { fajr: at("05:00"), sunrise: at("06:00"), dhuhr: at("12:00"), asr: at("15:00"), maghrib: at("17:00"), isha: at("19:00") };
 };
 
 describe("local metrics (9.1) from the fixture history", () => {
@@ -124,13 +133,48 @@ describe("metrics with nothing recorded", () => {
   });
 });
 
-describe("metrics from this device's tables", () => {
-  it("reads habit days, sessions, notifications and the engagement log", async () => {
+describe("Your rhythm (9.2)", () => {
+  it("shows wird days in the last 30, the usual start, reminders followed and returns", () => {
+    const rhythm = rhythmOf(inputs, prayers);
+    expect(rhythm).toEqual({
+      kept: 25,
+      usualStart: { kind: "prayer", prayer: "fajr" },
+      reminders: { followed: 2, total: 3 },
+      returns: 2,
+    });
+    expect(rhythmLines(rhythm, "en")).toEqual([
+      "Wird days in the last 30: 25",
+      "You usually begin after Fajr.",
+      "Reminders followed by a session: 2 of 3",
+      "Returns after a break: 2",
+    ]);
+    expect(rhythmLines(rhythm, "ar")).toEqual([
+      "أيام الوِرد في آخر ٣٠ يومًا: ٢٥",
+      "بدايتك في الغالب بعد الفجر.",
+      "تذكيرات تلتها جلسة: ٢ من ٣",
+      "مرات العودة بعد انقطاع: ٢",
+    ]);
+  });
+
+  it("uses the median clock time without prayer times, and says nothing about it with under 3 starts", () => {
+    expect(usualStartOf(inputs, () => null)).toEqual({ kind: "clock", minutes: 390 });
+    const fewer = { ...inputs, sessions: inputs.sessions.slice(0, 2) };
+    expect(usualStartOf(fewer, prayers)).toBeNull();
+    const rhythm = { kept: 0, usualStart: { kind: "clock" as const, minutes: 390 }, reminders: { followed: 0, total: 0 }, returns: 0 };
+    expect(rhythmLines(rhythm, "en")).toEqual([
+      "Wird days in the last 30: 0",
+      "You usually begin at 6:30 AM.",
+      "Returns after a break: 0",
+    ]);
+  });
+
+  it("reads this device's tables", async () => {
     const store = await openOutboxDatabase();
     try {
       await logEngagement(store.db, { kind: "motivation", data: { answer: "a5", automaticity: 7 }, now: new Date() });
       const loaded = await loadMetricInputs(store.db, { clock, sleepMinutes: 23 * 60 });
       expect(computeMetrics(loaded).m16).toBe(7);
+      expect(await loadRhythm(store.db)).toEqual({ kept: 0, usualStart: null, reminders: { followed: 0, total: 0 }, returns: 0 });
     } finally {
       await store.close();
     }

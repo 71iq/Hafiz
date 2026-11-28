@@ -1,15 +1,21 @@
 import { useCallback, useEffect, useState } from "react";
 import { Platform, Pressable, View } from "react-native";
 import { ChevronLeft, ChevronRight } from "lucide-react-native";
+import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { MirroredRow } from "@/components/ui/MirroredRow";
 import { Switch } from "@/components/ui/Switch";
 import { Text } from "@/components/ui/Text";
 import { ToggleGroup } from "@/components/ui/ToggleGroup";
 import { HabitBreakSheet } from "@/components/habit/HabitBreakSheet";
+import { RhythmSheet } from "@/components/habit/RhythmSheet";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { ChoiceChip } from "@/components/notifications/SittingChips";
 import { ZaytStill } from "@/components/habit/ZaytAnimation";
 import { useSettings } from "@/lib/settings/context";
+import { useAuthStore } from "@/lib/auth/store";
+import { clearEngagementData, logEngagement } from "@/lib/engagement/log";
+import { removeAccountExcuseReasons } from "@/lib/habit/excuse-account";
 import { mutedIconColor } from "@/lib/ui/theme-icons";
 import type { AppDatabase } from "@/lib/database/types";
 import { deleteUserSetting, writeUserSetting } from "@/lib/database/user-settings";
@@ -69,16 +75,23 @@ function Row({ label, hint, dir, children }: { label: string; hint?: string; dir
 }
 
 /**
- * Wird settings (spec 7.6): the minimum wird, the week start for steady weeks (STR-28), rest days
- * (WIRD-12), the streak goal (STR-19) and the excused days and pause sheet. All are synced settings,
- * so a change follows the account. Web shows rest days only once an Android app that honors them has
+ * Wird settings (spec 7.6): the minimum wird, calmer evenings (D-53), the week start for steady weeks
+ * (STR-28), rest days (WIRD-12), the streak goal (STR-19) and the excused days and pause sheet. These
+ * are synced settings, so a change follows the account. Your rhythm (WIRD-13) and Clear my engagement
+ * data are this device's own; Remove excuse reasons from my account (WIRD-15) shows while signed in. Web shows rest days only once an Android app that honors them has
  * run on the account (P-13), because older APKs would still remind on those days.
  */
 export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Props) {
   const dir = language === "ar" ? "rtl" : "ltr";
   const mutedIcon = mutedIconColor(useSettings().effectiveTheme);
   const [settings, setSettings] = useState<HabitSettings | null>(null);
+  const userId = useAuthStore((state) => state.user?.id ?? null);
   const [breakOpen, setBreakOpen] = useState(false);
+  const [rhythmOpen, setRhythmOpen] = useState(false);
+  const [clearOpen, setClearOpen] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
 
   const load = useCallback(async () => {
@@ -108,6 +121,36 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
     },
     [load],
   );
+
+  const clearData = async () => {
+    setClearing(true);
+    try {
+      await clearEngagementData(db);
+      emitHabitChanged();
+      setNotice(s["set.clearDone"]);
+    } catch (error) {
+      console.warn("[Habit] Engagement data failed to clear:", error);
+      setFailed(true);
+    } finally {
+      setClearing(false);
+      setClearOpen(false);
+    }
+  };
+
+  const removeReasons = async () => {
+    if (!userId) return;
+    setRemoving(true);
+    setNotice(null);
+    try {
+      await removeAccountExcuseReasons(userId);
+      setNotice(s["set.removeReasonsDone"]);
+    } catch (error) {
+      console.warn("[Habit] Excuse reasons failed to leave the account:", error);
+      setNotice(s["set.removeReasonsFailed"]);
+    } finally {
+      setRemoving(false);
+    }
+  };
 
   if (!settings) return null;
   const weekStart = effectiveWeekStart(settings, language);
@@ -174,7 +217,14 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
             accessibilityLabel={s.habitSettingsZayt}
             value={settings.showZayt}
             onValueChange={(value) =>
-              save(() => (value ? deleteUserSetting(db, HABIT_SETTING_KEYS.hideZayt) : writeUserSetting(db, HABIT_SETTING_KEYS.hideZayt, "true")))
+              save(async () => {
+                if (value) await deleteUserSetting(db, HABIT_SETTING_KEYS.hideZayt);
+                else {
+                  await writeUserSetting(db, HABIT_SETTING_KEYS.hideZayt, "true");
+                  // M-09: an opt-out signal, kept on this device.
+                  await logEngagement(db, { kind: "opt_out", key: "show_zayt" });
+                }
+              })
             }
           />
         </MirroredRow>
@@ -198,6 +248,31 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
             }
           />
         </MirroredRow>
+
+        {/* Web shows it once an Android app that honors it has run on the account (P-13), as with rest days. */}
+        {showRestDays ? (
+          <MirroredRow dir={dir} className="items-center justify-between gap-3">
+            <View className="flex-1">
+              <Text dir={dir} style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }} className="text-charcoal dark:text-neutral-200">
+                {s["set.calmEvenings"]}
+              </Text>
+              <Text dir={dir} variant="caption">
+                {s["set.calmEveningsHint"]}
+              </Text>
+            </View>
+            <Switch
+              accessibilityLabel={s["set.calmEvenings"]}
+              value={settings.calmEvenings}
+              onValueChange={(value) =>
+                save(() =>
+                  value
+                    ? writeUserSetting(db, HABIT_SETTING_KEYS.calmEvenings, "true")
+                    : deleteUserSetting(db, HABIT_SETTING_KEYS.calmEvenings),
+                )
+              }
+            />
+          </MirroredRow>
+        ) : null}
 
         <Row label={s.habitSettingsWeekStart} dir={dir}>
           <ToggleGroup<string>
@@ -271,12 +346,73 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
           </MirroredRow>
         </Pressable>
 
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setRhythmOpen(true)}
+          className="min-h-[44px] justify-center rounded-2xl bg-surface-high dark:bg-surface-dark-high px-4"
+        >
+          <MirroredRow dir={dir} className="items-center justify-between">
+            <Text dir={dir} style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }} className="text-charcoal dark:text-neutral-200">
+              {s["set.rhythm"]}
+            </Text>
+            <Chevron size={16} color={mutedIcon} />
+          </MirroredRow>
+        </Pressable>
+
+        <Row label={s["set.clear"]} hint={s["set.clearHint"]} dir={dir}>
+          <Button
+            variant="outline"
+            size="sm"
+            dir={dir}
+            className="self-start border border-warm-300 dark:border-neutral-700"
+            onPress={() => setClearOpen(true)}
+            label={s["set.clearConfirm"]}
+            accessibilityLabel={s["set.clear"]}
+          />
+        </Row>
+
+        {userId ? (
+          <Row label={s["set.removeReasons"]} hint={s["set.removeReasonsHint"]} dir={dir}>
+            <Button
+              variant="outline"
+              size="sm"
+              dir={dir}
+              className="self-start border border-warm-300 dark:border-neutral-700"
+              disabled={removing}
+              onPress={() => void removeReasons()}
+              label={s["set.removeReasons"]}
+            />
+          </Row>
+        ) : null}
+
+        {notice ? (
+          <Text dir={dir} variant="caption" accessibilityLiveRegion="polite">
+            {notice}
+          </Text>
+        ) : null}
+
         {failed ? (
           <Text dir={dir} variant="caption" accessibilityLiveRegion="polite" className="text-red-600 dark:text-red-400">
             {s.habitBreakFailed}
           </Text>
         ) : null}
       </View>
+      <RhythmSheet open={rhythmOpen} onClose={() => setRhythmOpen(false)} db={db} language={language} s={s} />
+      <ConfirmDialog
+        visible={clearOpen}
+        title={s["set.clear"]}
+        message={s["set.clearHint"]}
+        cancelLabel={s.flashcardsCancel}
+        confirmLabel={s["set.clearConfirm"]}
+        destructive
+        confirmLoading={clearing}
+        isDark={isDark}
+        isRTL={dir === "rtl"}
+        onCancel={() => {
+          if (!clearing) setClearOpen(false);
+        }}
+        onConfirm={() => void clearData()}
+      />
       <HabitBreakSheet
         open={breakOpen}
         onClose={() => setBreakOpen(false)}

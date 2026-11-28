@@ -1,0 +1,241 @@
+import { useEffect, useState } from "react";
+import { View } from "react-native";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { MirroredRow } from "@/components/ui/MirroredRow";
+import { Text } from "@/components/ui/Text";
+import { ChoiceChip } from "@/components/notifications/SittingChips";
+import type { AppDatabase } from "@/lib/database/types";
+import { lifetimeThrough } from "@/lib/engagement/facts";
+import { MOTIVATION_ANSWERS, type MotivationAnswer } from "@/lib/engagement/metrics";
+import {
+  chooseCalmOffer,
+  motivationCheckDue,
+  motivationOffer,
+  readMotivationEvents,
+  recordMotivationAnswer,
+  recordOffer,
+  skipMotivationCheck,
+  type MotivationOffer,
+  type OfferChoice,
+} from "@/lib/engagement/motivation";
+import type { HabitOverview } from "@/lib/habit/queries";
+import { toDayMap } from "@/lib/habit/streak";
+import { emitHabitChanged } from "@/lib/habit/use-habit-overview";
+import { formatNumber } from "@/lib/i18n/count";
+import type { UIStrings } from "@/lib/i18n/strings";
+
+type Props = {
+  db: AppDatabase;
+  overview: HabitOverview;
+  language: "en" | "ar";
+  s: UIStrings;
+};
+
+type Step =
+  | Readonly<{ kind: "ask" }>
+  | Readonly<{ kind: "offer"; offer: MotivationOffer }>
+  | Readonly<{ kind: "closed" }>;
+
+const ANSWER_KEYS = {
+  a1: "home.motivation.a1",
+  a2: "home.motivation.a2",
+  a3: "home.motivation.a3",
+  a4: "home.motivation.a4",
+  a5: "home.motivation.a5",
+} as const satisfies Record<MotivationAnswer, keyof UIStrings>;
+
+const SCALE = [1, 2, 3, 4, 5, 6, 7] as const;
+
+/**
+ * 9.3 the 90-day check on Home (WIRD-14): what keeps the wird going and the optional automaticity
+ * item, private and skippable. "I'd feel bad if I didn't" then offers calmer evenings or hiding the
+ * streak number once, with "Keep as is" as an equal button (D-53). Everything stays on this device.
+ */
+export function MotivationCheckCard({ db, overview, language, s }: Props) {
+  const dir = language === "ar" ? "rtl" : "ltr";
+  const [due, setDue] = useState(false);
+  const [step, setStep] = useState<Step>({ kind: "ask" });
+  const [answer, setAnswer] = useState<MotivationAnswer | null>(null);
+  const [automaticity, setAutomaticity] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const { today, settings } = overview;
+  const doneToday = overview.streak.doneToday;
+  const lifetime = lifetimeThrough(toDayMap(overview.days), today);
+
+  useEffect(() => {
+    let live = true;
+    readMotivationEvents(db, today)
+      .then((events) => {
+        if (live) setDue(motivationCheckDue({ today, lifetime, doneToday, settings, events }));
+      })
+      .catch((error) => console.warn("[Habit] The motivation check failed to load:", error));
+    return () => {
+      live = false;
+    };
+  }, [db, today, lifetime, doneToday, settings]);
+
+  if (!due || step.kind === "closed") return null;
+
+  const run = async (work: () => Promise<Step>) => {
+    setBusy(true);
+    try {
+      setStep(await work());
+    } catch (error) {
+      console.warn("[Habit] The motivation check failed to save:", error);
+      setStep({ kind: "closed" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submit = () =>
+    run(async () => {
+      await recordMotivationAnswer(db, { answer, automaticity });
+      const offer = motivationOffer(answer, settings);
+      if (!offer) return { kind: "closed" };
+      await recordOffer(db, { key: offer.key, choice: null, source: "motivation" });
+      return { kind: "offer", offer };
+    });
+
+  const choose = (choice: OfferChoice) =>
+    run(async () => {
+      await chooseCalmOffer(db, choice);
+      if (choice !== "keep") emitHabitChanged();
+      return { kind: "closed" };
+    });
+
+  const heading = (text: string) => (
+    <Text
+      dir={dir}
+      style={{ fontFamily: "Manrope_600SemiBold", fontSize: 15, lineHeight: 22 }}
+      className="text-charcoal dark:text-neutral-200"
+    >
+      {text}
+    </Text>
+  );
+
+  if (step.kind === "offer") {
+    return (
+      <Card elevation="low" className="mt-4 p-5" accessibilityLiveRegion="polite">
+        <View style={{ gap: 12 }}>
+          {heading(s["home.motivation.calmOffer"])}
+          <View style={{ gap: 8 }}>
+            {/* D-53: "Keep as is" is an equal button, so every choice has the same weight. */}
+            <Button
+              dir={dir}
+              variant="outline"
+              className="border border-warm-300 dark:border-neutral-700"
+              disabled={busy}
+              onPress={() => void choose("accept")}
+              label={s["home.motivation.calmYes"]}
+            />
+            {step.offer.hideStreak ? (
+              <Button
+                dir={dir}
+                variant="outline"
+                className="border border-warm-300 dark:border-neutral-700"
+                disabled={busy}
+                onPress={() => void choose("hideStreak")}
+                label={s["home.motivation.hideStreak"]}
+              />
+            ) : null}
+            <Button
+              dir={dir}
+              variant="outline"
+              className="border border-warm-300 dark:border-neutral-700"
+              disabled={busy}
+              onPress={() => void choose("keep")}
+              label={s["home.motivation.keep"]}
+            />
+          </View>
+        </View>
+      </Card>
+    );
+  }
+
+  return (
+    <Card elevation="low" className="mt-4 p-5">
+      <View style={{ gap: 12 }}>
+        {heading(s["home.motivation.q"])}
+        <MirroredRow
+          dir={dir}
+          className="flex-wrap gap-2"
+          accessibilityRole="radiogroup"
+          accessibilityLabel={s["home.motivation.q"]}
+        >
+          {MOTIVATION_ANSWERS.map((value) => (
+            <ChoiceChip
+              key={value}
+              label={s[ANSWER_KEYS[value]]}
+              selected={answer === value}
+              onPress={() => setAnswer(answer === value ? null : value)}
+            />
+          ))}
+        </MirroredRow>
+        <Text
+          dir={dir}
+          style={{ fontFamily: "Manrope_500Medium", fontSize: 14, lineHeight: 20 }}
+          className="text-charcoal dark:text-neutral-200"
+        >
+          {s["home.motivation.m16"]}
+        </Text>
+        <MirroredRow
+          dir={dir}
+          className="flex-wrap gap-2"
+          accessibilityRole="radiogroup"
+          accessibilityLabel={s["home.motivation.m16"]}
+        >
+          {SCALE.map((value) => (
+            <ChoiceChip
+              key={value}
+              label={formatNumber(value, language)}
+              accessibilityLabel={
+                value === 1
+                  ? `${formatNumber(value, language)}, ${s["home.motivation.m16Low"]}`
+                  : value === 7
+                    ? `${formatNumber(value, language)}, ${s["home.motivation.m16High"]}`
+                    : undefined
+              }
+              selected={automaticity === value}
+              onPress={() => setAutomaticity(automaticity === value ? null : value)}
+            />
+          ))}
+        </MirroredRow>
+        <MirroredRow dir={dir} className="justify-between gap-3">
+          <Text dir={dir} variant="caption">
+            {s["home.motivation.m16Low"]}
+          </Text>
+          <Text dir={dir} variant="caption">
+            {s["home.motivation.m16High"]}
+          </Text>
+        </MirroredRow>
+        <Text dir={dir} variant="caption">
+          {s["home.motivation.note"]}
+        </Text>
+        <MirroredRow dir={dir} className="gap-3">
+          <Button
+            dir={dir}
+            className="flex-1"
+            disabled={busy || (answer === null && automaticity === null)}
+            onPress={() => void submit()}
+            label={s["home.motivation.done"]}
+          />
+          <Button
+            dir={dir}
+            variant="outline"
+            className="flex-1 border border-warm-300 dark:border-neutral-700"
+            disabled={busy}
+            onPress={() =>
+              void run(async () => {
+                await skipMotivationCheck(db);
+                return { kind: "closed" };
+              })
+            }
+            label={s["home.motivation.skip"]}
+          />
+        </MirroredRow>
+      </View>
+    </Card>
+  );
+}

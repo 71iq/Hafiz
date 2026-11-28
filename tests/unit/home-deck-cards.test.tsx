@@ -317,7 +317,10 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  expect(mockDatabase.runAsync).not.toHaveBeenCalled();
+  // Home writes nothing but its device-only visit log (engagement M-10).
+  expect(
+    mockDatabase.runAsync.mock.calls.filter(([sql]: unknown[]) => !String(sql).startsWith("INSERT INTO engagement_log")),
+  ).toEqual([]);
   jest.restoreAllMocks();
 });
 

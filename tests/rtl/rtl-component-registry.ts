@@ -149,6 +149,18 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "Sheet rows and chip groups mirror through MirroredRow; text follows the interface direction.",
   ),
   entry(
+    "components/habit/MotivationCheckCard.tsx",
+    "card",
+    "rntl",
+    "Answer and scale chips wrap through MirroredRow; the scale ends and buttons follow the interface direction and digits.",
+  ),
+  entry(
+    "components/habit/RhythmSheet.tsx",
+    "overlay",
+    "rntl",
+    "Sheet lines follow the interface direction; counts and clock times use the interface digits.",
+  ),
+  entry(
     "components/habit/SessionHabitCards.tsx",
     "card",
     "rntl",

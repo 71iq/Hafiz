@@ -16,6 +16,12 @@ import { DirectionProvider } from "@/lib/ui/direction";
 import { openOutboxDatabase, type OutboxDatabase } from "@/tests/jest/outbox-sqlite";
 import { parseHabitSettings, readHabitSettings } from "@/lib/habit/settings";
 import { WirdSettingsSection } from "@/components/habit/WirdSettingsSection";
+import { useAuthStore } from "@/lib/auth/store";
+import { logEngagement, readEngagementLog } from "@/lib/engagement/log";
+import { markExcusedDays, readExcusedDays } from "@/lib/habit/queries";
+import { removeAccountExcuseReasons } from "@/lib/habit/excuse-account";
+
+jest.mock("@/lib/habit/excuse-account", () => ({ removeAccountExcuseReasons: jest.fn(async () => {}) }));
 
 const mockSettings = {
   isDark: false,
@@ -339,5 +345,82 @@ describe("WirdSettingsSection rest days (WIRD-12)", () => {
     expect(chips).toHaveLength(7);
     expect(view.getByRole("checkbox", { name: ar.habitWeekdaySaturday })).toBe(chips[0]);
     expect(view.getByRole("checkbox", { name: ar.habitWeekdayFriday })).toBe(chips[6]);
+  });
+});
+
+describe("WirdSettingsSection engagement rows (WIRD-13, WIRD-15, D-53)", () => {
+  let store: OutboxDatabase;
+
+  beforeEach(async () => {
+    store = await openOutboxDatabase();
+    jest.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
+  afterEach(async () => {
+    await store.db.getFirstAsync("SELECT 1");
+    await store.close();
+    useAuthStore.setState({ user: null });
+    jest.restoreAllMocks();
+  });
+
+  function renderSettings(language: "en" | "ar" = "en") {
+    return render(
+      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+        <DirectionProvider dir={language === "ar" ? "rtl" : "ltr"}>
+          <WirdSettingsSection db={store.db} language={language} isDark={false} s={strings[language]} onOpenPlan={jest.fn()} />
+        </DirectionProvider>
+      </SafeAreaProvider>,
+    );
+  }
+
+  it("turns calmer evenings on and off as a synced setting", async () => {
+    const s = strings.en;
+    const view = renderSettings();
+    expect(await view.findByText(s["set.calmEveningsHint"])).toBeTruthy();
+    fireEvent(view.getByLabelText(s["set.calmEvenings"]), "valueChange", true);
+    await waitFor(async () => expect((await readHabitSettings(store.db)).calmEvenings).toBe(true));
+    const queued = await store.db.getFirstAsync<{ row_id: string }>("SELECT row_id FROM sync_queue WHERE table_name = 'user_settings'");
+    expect(queued).toEqual({ row_id: "habit_calm_evenings" });
+    fireEvent(view.getByLabelText(s["set.calmEvenings"]), "valueChange", false);
+    await waitFor(async () => expect((await readHabitSettings(store.db)).calmEvenings).toBe(false));
+  });
+
+  it("opens Your rhythm with this device's figures", async () => {
+    const s = strings.en;
+    const view = renderSettings();
+    fireEvent.press(await view.findByText(s["set.rhythm"]));
+    expect(await view.findByText("Wird days in the last 30: 0")).toBeTruthy();
+    expect(view.getByText("Returns after a break: 0")).toBeTruthy();
+  });
+
+  it("clears engagement data from this device after the confirmation, keeping the excused day", async () => {
+    const s = strings.en;
+    const today = localDateOf(new Date());
+    await markExcusedDays(store.db, { from: today, to: today, reason: "illness" });
+    await logEngagement(store.db, { kind: "motivation", data: { answer: "a1" } });
+    const view = renderSettings();
+    fireEvent.press(await view.findByLabelText(s["set.clear"]));
+    // The dialog repeats the hint; its Clear button is the last one.
+    await waitFor(() => expect(view.getAllByText(s["set.clearHint"])).toHaveLength(2));
+    fireEvent.press(view.getAllByText(s["set.clearConfirm"]).at(-1)!);
+    await waitFor(async () => expect(await readEngagementLog(store.db)).toEqual([]));
+    expect((await readExcusedDays(store.db, today, today))[0]).toMatchObject({ reason: "other", covered: true });
+    expect(await view.findByText(s["set.clearDone"])).toBeTruthy();
+  });
+
+  it("offers to remove excuse reasons from the account only while signed in", async () => {
+    const s = strings.en;
+    const signedOut = renderSettings();
+    await signedOut.findByText(s["set.rhythm"]);
+    expect(signedOut.queryByText(s["set.removeReasonsHint"])).toBeNull();
+    signedOut.unmount();
+
+    useAuthStore.setState({ user: { id: "user-1" } as never });
+    const view = renderSettings("ar");
+    const ar = strings.ar;
+    expect(await view.findByText(ar["set.removeReasonsHint"])).toBeTruthy();
+    fireEvent.press(view.getAllByText(ar["set.removeReasons"]).at(-1)!);
+    await waitFor(() => expect(view.getByText(ar["set.removeReasonsDone"])).toBeTruthy());
+    expect(removeAccountExcuseReasons).toHaveBeenCalledWith("user-1");
   });
 });

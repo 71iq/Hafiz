@@ -34,6 +34,8 @@ export type WidgetBuildInput = Readonly<{
   /** The minimum wird, for the step lines (8.7). */
   minimum?: Readonly<{ pages: number; minutes: number }>;
   showStreak?: boolean;
+  /** D-53 calm evenings: no stake lines. */
+  calmEvenings?: boolean;
 }>;
 
 function sameContent(a: WidgetEntryContent, b: WidgetEntryContent): boolean {

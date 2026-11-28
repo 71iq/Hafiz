@@ -123,17 +123,17 @@ export type EngagementPrefs = Readonly<{
 }>;
 
 /**
- * The preferences from the synced habit settings. Calm evenings are chosen at the 90-day check
- * (D-53), which WP-18 stores; until then they are off.
+ * The preferences from the synced habit settings. Calm evenings (habit_calm_evenings) are offered at
+ * the 90-day check (D-53) and can be changed in Settings > Wird.
  */
 export function engagementPrefsOf(
-  settings: Pick<HabitSettings, "profile" | "showStreak" | "weekStart">,
+  settings: Pick<HabitSettings, "profile" | "showStreak" | "weekStart"> & Partial<Pick<HabitSettings, "calmEvenings">>,
   language: "en" | "ar",
 ): EngagementPrefs {
   return {
     profile: settings.profile,
     showStreak: settings.showStreak,
-    calmEvenings: false,
+    calmEvenings: settings.calmEvenings ?? false,
     weekStart: effectiveWeekStart(settings, language),
   };
 }

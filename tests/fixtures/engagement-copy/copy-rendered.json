@@ -5070,6 +5070,70 @@
   "en": "Not quite: No",
   "ar": "ليس تمامًا: لا"
  },
+ "home.motivation.q": {
+  "en": "What keeps your wird going these days?",
+  "ar": "ما الذي يُبقي وِردك مستمرًا هذه الأيام؟"
+ },
+ "home.motivation.a1": {
+  "en": "It matters to me",
+  "ar": "لأنه يهمّني"
+ },
+ "home.motivation.a2": {
+  "en": "I'd feel bad if I didn't",
+  "ar": "لأني أشعر بالتقصير إن تركته"
+ },
+ "home.motivation.a3": {
+  "en": "The app reminds me",
+  "ar": "لأن التطبيق يذكّرني"
+ },
+ "home.motivation.a4": {
+  "en": "Others expect it of me",
+  "ar": "لأن غيري ينتظر مني ذلك"
+ },
+ "home.motivation.a5": {
+  "en": "It's a habit now",
+  "ar": "لأنه صار عادة عندي"
+ },
+ "home.motivation.note": {
+  "en": "Only on this device. You can skip this.",
+  "ar": "يبقى على هذا الجهاز، ويمكن تخطّيه."
+ },
+ "home.motivation.m16": {
+  "en": "Doing my wird is something I do without having to consciously remember.",
+  "ar": "أؤدّي وِردي دون أن أحتاج إلى تذكّره عن قصد."
+ },
+ "home.motivation.m16Low": {
+  "en": "Strongly disagree",
+  "ar": "لا أوافق إطلاقًا"
+ },
+ "home.motivation.m16High": {
+  "en": "Strongly agree",
+  "ar": "أوافق تمامًا"
+ },
+ "home.motivation.done": {
+  "en": "Done",
+  "ar": "تمّ"
+ },
+ "home.motivation.skip": {
+  "en": "Skip",
+  "ar": "تخطٍّ"
+ },
+ "home.motivation.calmOffer": {
+  "en": "Thanks for saying so. Want calmer evenings, with no talk of losing anything? You can also hide the streak number.",
+  "ar": "شكرًا لصراحتك. هل نجعل الأمسيات أهدأ، دون كلام عن خسارة أي شيء؟ ويمكن أيضًا إخفاء رقم السلسلة."
+ },
+ "home.motivation.calmYes": {
+  "en": "Calmer evenings",
+  "ar": "أمسيات أهدأ"
+ },
+ "home.motivation.hideStreak": {
+  "en": "Hide the streak number",
+  "ar": "إخفاء رقم السلسلة"
+ },
+ "home.motivation.keep": {
+  "en": "Keep as is",
+  "ar": "الإبقاء على ما هو عليه"
+ },
  "set.address": {
   "en": "How we address you",
   "ar": "كيف نخاطبك"
@@ -5122,6 +5186,26 @@
   "en": "Your rhythm",
   "ar": "إيقاعك"
  },
+ "set.calmEvenings": {
+  "en": "Calmer evenings",
+  "ar": "أمسيات أهدأ"
+ },
+ "set.calmEveningsHint": {
+  "en": "Evenings stay calm, with no talk of losing anything.",
+  "ar": "تبقى الأمسيات هادئة، دون كلام عن خسارة أي شيء."
+ },
+ "set.clearDone": {
+  "en": "Cleared from this device.",
+  "ar": "مُسحت من هذا الجهاز."
+ },
+ "set.removeReasonsDone": {
+  "en": "Excuse reasons removed from your account.",
+  "ar": "حُذفت أسباب الأعذار من حسابك."
+ },
+ "set.removeReasonsFailed": {
+  "en": "Couldn't reach your account. Try again when you're online.",
+  "ar": "تعذّر الوصول إلى حسابك. حاول مجددًا عند الاتصال بالإنترنت."
+ },
  "rh.title": {
   "en": "Your rhythm",
   "ar": "إيقاعك"
@@ -5146,35 +5230,25 @@
   "en": "You usually begin after Maghrib.",
   "ar": "بدايتك في الغالب بعد المغرب."
  },
+ "rh.time.clock": {
+  "en": "You usually begin at 12:30 PM.",
+  "ar": "بدايتك في الغالب الساعة ١٢:٣٠ م."
+ },
  "rh.reminders": {
-  "en 0": "Reminders followed by a session: 0 of 1 page",
-  "ar 0": "تذكيرات تلتها جلسة: ٠ من صفحة واحدة",
-  "en 1": "Reminders followed by a session: 1 of 1 page",
-  "ar 1": "تذكيرات تلتها جلسة: ١ من صفحة واحدة",
-  "en 2": "Reminders followed by a session: 2 of 1 page",
-  "ar 2": "تذكيرات تلتها جلسة: ٢ من صفحة واحدة",
-  "en 3": "Reminders followed by a session: 3 of 1 page",
-  "ar 3": "تذكيرات تلتها جلسة: ٣ من صفحة واحدة",
-  "en 11": "Reminders followed by a session: 11 of 1 page",
-  "ar 11": "تذكيرات تلتها جلسة: ١١ من صفحة واحدة",
-  "en 100": "Reminders followed by a session: 100 of 1 page",
-  "ar 100": "تذكيرات تلتها جلسة: ١٠٠ من صفحة واحدة",
-  "en 101": "Reminders followed by a session: 101 of 1 page",
-  "ar 101": "تذكيرات تلتها جلسة: ١٠١ من صفحة واحدة",
-  "en {\"unit\":\"pages\",\"pages\":1}": "Reminders followed by a session: 1 of 1 page",
-  "ar {\"unit\":\"pages\",\"pages\":1}": "تذكيرات تلتها جلسة: ١ من صفحة واحدة",
-  "en {\"unit\":\"pages\",\"pages\":2}": "Reminders followed by a session: 1 of 2 pages",
-  "ar {\"unit\":\"pages\",\"pages\":2}": "تذكيرات تلتها جلسة: ١ من صفحتان",
-  "en {\"unit\":\"pages\",\"pages\":0.5}": "Reminders followed by a session: 1 of half a page",
-  "ar {\"unit\":\"pages\",\"pages\":0.5}": "تذكيرات تلتها جلسة: ١ من نصف صفحة",
-  "en {\"unit\":\"lessThanPage\"}": "Reminders followed by a session: 1 of less than a page",
-  "ar {\"unit\":\"lessThanPage\"}": "تذكيرات تلتها جلسة: ١ من أقل من صفحة",
-  "en {\"unit\":\"minutes\",\"minutes\":10}": "Reminders followed by a session: 1 of 10 minutes",
-  "ar {\"unit\":\"minutes\",\"minutes\":10}": "تذكيرات تلتها جلسة: ١ من ١٠ دقائق",
-  "en {\"unit\":\"newLines\",\"lines\":3}": "Reminders followed by a session: 1 of 3 new lines",
-  "ar {\"unit\":\"newLines\",\"lines\":3}": "تذكيرات تلتها جلسة: ١ من ٣ أسطر جديدة",
-  "en {\"unit\":\"fewCards\"}": "Reminders followed by a session: 1 of a few cards",
-  "ar {\"unit\":\"fewCards\"}": "تذكيرات تلتها جلسة: ١ من بطاقات قليلة"
+  "en 0": "Reminders followed by a session: 0 of 0",
+  "ar 0": "تذكيرات تلتها جلسة: ٠ من ٠",
+  "en 1": "Reminders followed by a session: 1 of 1",
+  "ar 1": "تذكيرات تلتها جلسة: ١ من ١",
+  "en 2": "Reminders followed by a session: 2 of 2",
+  "ar 2": "تذكيرات تلتها جلسة: ٢ من ٢",
+  "en 3": "Reminders followed by a session: 3 of 3",
+  "ar 3": "تذكيرات تلتها جلسة: ٣ من ٣",
+  "en 11": "Reminders followed by a session: 11 of 11",
+  "ar 11": "تذكيرات تلتها جلسة: ١١ من ١١",
+  "en 100": "Reminders followed by a session: 100 of 100",
+  "ar 100": "تذكيرات تلتها جلسة: ١٠٠ من ١٠٠",
+  "en 101": "Reminders followed by a session: 101 of 101",
+  "ar 101": "تذكيرات تلتها جلسة: ١٠١ من ١٠١"
  },
  "rh.returns": {
   "en 0": "Returns after a break: 0",

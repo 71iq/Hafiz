@@ -49,6 +49,8 @@ export type WidgetCopyInput = Readonly<{
   minimum?: Readonly<{ pages: number; minutes: number }>;
   /** Show streak (6.10); stake lines and lines that print the streak need it. Shown when left out. */
   showStreak?: boolean;
+  /** D-53 calm evenings: no stake line, as with the streak hidden. Off when left out. */
+  calmEvenings?: boolean;
   /**
    * Recited days through a date, for w.note.lifetime, counted from the stored days. The projection
    * summarizes history older than about 30 days, so its days would undercount.
@@ -487,7 +489,7 @@ export function describeWidgetEntry(projection: HabitProjection, at: Date, input
     milestoneDays: showNumbers && showStreak ? keepTogether(formatDays(snapshot.nextMilestone, language, "acc")) : null,
     "path.short": pathShort,
   };
-  const stake = showStreak && length >= 2;
+  const stake = showStreak && input.calmEvenings !== true && length >= 2;
   const morning = clock.minutesOf(at) < 12 * 60;
   const lineOptions = { language, showZayt: input.showZayt, date, morning } as const;
   const eve = snapshot.nextMilestone === length + 1;

@@ -51,6 +51,8 @@ export const HABIT_SETTING_KEYS = {
   clientMin: "habit_client_min",
   /** Engagement D-59: the key ID of the device that plans wird reminders, or "browser". */
   reminderDevice: "habit_reminder_device",
+  /** Engagement D-53: "true" when the user chose calm evenings, with no stake lines. Off when unset. */
+  calmEvenings: "habit_calm_evenings",
 } as const;
 
 /**
@@ -128,6 +130,8 @@ export type HabitSettings = Readonly<{
   lighter: LighterStart | null;
   clientMin: string | null;
   reminderDevice: string | null;
+  /** D-53: the user chose calm evenings, so no evening names a stake. */
+  calmEvenings: boolean;
 }>;
 
 function parseJson<T>(value: string | undefined, schema: z.ZodType<T>): T | null {
@@ -211,6 +215,7 @@ export function parseHabitSettings(values: ReadonlyMap<string, string>): HabitSe
     lighter: parseJson(values.get(HABIT_SETTING_KEYS.lighter), lighterSchema),
     clientMin: clientMin !== undefined && VERSION.test(clientMin) ? clientMin : null,
     reminderDevice: reminderDevice && reminderDevice.length <= 64 ? reminderDevice : null,
+    calmEvenings: values.get(HABIT_SETTING_KEYS.calmEvenings) === "true",
     rules: {
       from: HABIT_RULES_FROM,
       oldRulesThrough: oldRulesThroughOf([...values].filter(([key]) => isOldRulesMarkerKey(key)).map(([, value]) => value)),

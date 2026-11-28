@@ -54,6 +54,8 @@ import {
   MEANINGS_DECK_ID,
 } from "@/lib/fsrs/queries";
 import { WirdStreakCard } from "@/components/habit/WirdStreakCard";
+import { MotivationCheckCard } from "@/components/habit/MotivationCheckCard";
+import { logEngagement } from "@/lib/engagement/log";
 import { WirdReminderBanner } from "@/components/notifications/WirdReminderBanner";
 import { HabitBreakSheet } from "@/components/habit/HabitBreakSheet";
 import { useHabitOverview } from "@/lib/habit/use-habit-overview";
@@ -198,6 +200,18 @@ export default function HomeScreen() {
   const [decksOpen, setDecksOpen] = useState(false);
   const [memorizedCards, setMemorizedCards] = useState(0);
   const { overview: habit, failed: habitFailed } = useHabitOverview(db);
+  // M-10: each Home visit is logged on this device with whether today's wird was still open then. A
+  // visit before the habit card has loaded is logged once it loads, with the visit's own time.
+  const pendingOpen = useRef<Date | null>(null);
+  const openToday = useRef<boolean | null>(null);
+  openToday.current = habit ? !habit.streak.doneToday : null;
+  const logOpen = useCallback(() => {
+    const at = pendingOpen.current;
+    if (!at || openToday.current === null) return;
+    pendingOpen.current = null;
+    logEngagement(db, { kind: "open", data: { open: openToday.current }, now: at }).catch(console.warn);
+  }, [db]);
+  useEffect(logOpen, [logOpen, habit]);
   const { wird, inboxCount, remediationDue, monthlyCheckDue, secondLooksDue, nextLookAt, refresh: refreshWird } = useTodayWird(db, {
     // On a new day Home's own day-boundary reload reads the study state with the rest of the
     // dashboard, so the timer read is skipped then rather than run twice.
@@ -440,10 +454,12 @@ export default function HomeScreen() {
       focused.current = true;
       studyPending.current = false;
       loadData();
+      pendingOpen.current = new Date();
+      logOpen();
       return () => {
         focused.current = false;
       };
-    }, [loadData]),
+    }, [loadData, logOpen]),
   );
   // Due counts roll over with the local day: reload at midnight, or on resume once the date changed.
   // The wird and habit cards follow their own day boundaries and make-up cutoff.
@@ -873,6 +889,8 @@ export default function HomeScreen() {
             // Hold the card's place while it loads, so the content below does not jump down.
             <Skeleton isDark={isDark} height={64} borderRadius={24} className="mt-4" accessibilityElementsHidden />
           )}
+          {/* 9.3: the 90-day check, on a done day only (WIRD-14). */}
+          {habit ? <MotivationCheckCard db={db} overview={habit} language={uiLanguage} s={s} /> : null}
         </View>
 
         {returning ? (

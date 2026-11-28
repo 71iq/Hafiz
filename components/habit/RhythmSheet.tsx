@@ -1,0 +1,86 @@
+import { useEffect, useState } from "react";
+import { View } from "react-native";
+import { OverlayBody, OverlayHeader, ResponsiveSheet } from "@/components/ui/ResponsiveOverlay";
+import { Text } from "@/components/ui/Text";
+import type { AppDatabase } from "@/lib/database/types";
+import { renderCopy } from "@/lib/engagement/copy";
+import { loadRhythm, type Rhythm } from "@/lib/engagement/rhythm";
+import type { UIStrings } from "@/lib/i18n/strings";
+import { formatClockMinutesForDisplay } from "@/lib/notifications/clock";
+import { prayerLabel } from "@/lib/notifications/templates";
+
+type Props = {
+  open: boolean;
+  onClose: () => void;
+  db: AppDatabase;
+  language: "en" | "ar";
+  s: UIStrings;
+};
+
+/** The lines Your rhythm shows, in order. A line whose figure is unknown is left out. */
+export function rhythmLines(rhythm: Rhythm, language: "en" | "ar"): string[] {
+  const options = { language } as const;
+  const lines: (string | null)[] = [
+    renderCopy("rh.kept", { n: rhythm.kept }, options),
+    rhythm.usualStart === null
+      ? null
+      : rhythm.usualStart.kind === "prayer"
+        ? renderCopy("rh.time", { prayer: prayerLabel(rhythm.usualStart.prayer, language) }, options)
+        : renderCopy(
+            "rh.time.clock",
+            { time: formatClockMinutesForDisplay(rhythm.usualStart.minutes, language) },
+            options,
+          ),
+    // 8.0 reads `total` as a page amount, so the bank line counts reminders with {{count}}.
+    rhythm.reminders.total > 0
+      ? renderCopy("rh.reminders", { n: rhythm.reminders.followed, count: rhythm.reminders.total }, options)
+      : null,
+    renderCopy("rh.returns", { n: rhythm.returns }, options),
+  ];
+  return lines.filter((line): line is string => line !== null);
+}
+
+/**
+ * 9.2 Settings > Wird > Your rhythm: the user's own figures, read on this device each time the sheet
+ * opens. No comparison with others and no score.
+ */
+export function RhythmSheet({ open, onClose, db, language, s }: Props) {
+  const dir = language === "ar" ? "rtl" : "ltr";
+  const [rhythm, setRhythm] = useState<Rhythm | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    loadRhythm(db)
+      .then((next) => {
+        if (live) setRhythm(next);
+      })
+      .catch((error) => console.warn("[Habit] Your rhythm failed to load:", error));
+    return () => {
+      live = false;
+    };
+  }, [db, open]);
+
+  return (
+    <ResponsiveSheet open={open} onClose={onClose} maxWidth={480} maxHeight={560}>
+      <OverlayHeader title={s["rh.title"]} onClose={onClose} isRTL={dir === "rtl"} showHandle />
+      <OverlayBody contentContainerClassName="px-5 py-4" contentContainerStyle={{ gap: 12 }}>
+        {rhythm ? (
+          rhythmLines(rhythm, language).map((line) => (
+            <View key={line} className="rounded-2xl bg-surface-low dark:bg-surface-dark-low px-4 py-3">
+              <Text
+                dir={dir}
+                style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14, lineHeight: 20 }}
+                className="text-charcoal dark:text-neutral-200"
+              >
+                {line}
+              </Text>
+            </View>
+          ))
+        ) : (
+          <View style={{ minHeight: 120 }} accessibilityElementsHidden />
+        )}
+      </OverlayBody>
+    </ResponsiveSheet>
+  );
+}

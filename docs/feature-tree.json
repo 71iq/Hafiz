@@ -463,6 +463,15 @@
           "children": []
         },
         {
+          "id": "home.motivation",
+          "title": "Motivation check every 90 days with one calm-evenings offer",
+          "kind": "widget",
+          "cases": ["WIRD-14"],
+          "uses": ["home.wird", "settings.wird", "homewidget.states"],
+          "native": false,
+          "children": []
+        },
+        {
           "id": "home.extras",
           "title": "Wird extras: complete or hide",
           "kind": "widget",
@@ -1751,6 +1760,24 @@
               "kind": "widget",
               "cases": ["WIRD-12"],
               "uses": ["wird.settle", "home.wird"],
+              "native": false,
+              "children": []
+            },
+            {
+              "id": "settings.wird.rhythm",
+              "title": "Your rhythm: this device's own wird figures",
+              "kind": "widget",
+              "cases": ["WIRD-13"],
+              "uses": ["shared.overlay", "wird.settle"],
+              "native": false,
+              "children": []
+            },
+            {
+              "id": "settings.wird.privacy",
+              "title": "Clear engagement data and remove excuse reasons from the account",
+              "kind": "widget",
+              "cases": ["WIRD-15"],
+              "uses": ["home.wird.break", "wird.sync"],
               "native": false,
               "children": []
             }
