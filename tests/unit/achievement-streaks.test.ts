@@ -181,8 +181,10 @@ describe("streak achievements from habit days (D-44)", () => {
   });
 
   it("ignores excused days marked ahead of today", async () => {
-    putDays(addDays(TODAY, -1), ["done", "excused", "excused", "excused"]);
-    putDays(addDays(HABIT_RULES_FROM, -3), ["done", "done"]);
+    // An old-rule run (grandfather marker), where excused days count: without the through-today
+    // filter the three excused days ahead would make it 5 and unlock streak_3.
+    putDays(addDays(TODAY, -1), ["done", "done", "excused", "excused", "excused"]);
+    putSetting(oldRulesMarkerKey(TODAY), TODAY);
 
     await backfillAchievements(store.db);
 
