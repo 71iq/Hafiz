@@ -129,7 +129,7 @@ describe("incremental habit projection", () => {
     const rulesFroms = [undefined, addDays(TODAY, -800), addDays(TODAY, -3)];
     for (const { days, pause } of cases) {
       for (const from of rulesFroms) {
-        const rules = from ? { from, oldRulesRuns: [] } : undefined;
+        const rules = from ? { from, oldRulesThrough: null } : undefined;
         for (const withPrayers of [false, true]) expectSameAsReplay(projectionInput(days, pause, withPrayers, rules), TODAY, dates, instantsFor);
       }
     }
@@ -148,9 +148,9 @@ describe("incremental habit projection", () => {
     endOffset: fc.integer({ min: -9, max: 2 }),
     pause: fc.option(fc.record({ start: fc.integer({ min: -60, max: 6 }), length: fc.integer({ min: -2, max: 20 }) }), { nil: null }),
     withPrayers: fc.boolean(),
-    /** D-02: the rules date relative to today, and which runs carry the old-rule marker. */
+    /** D-02: the rules date relative to today, and the run whose start the old-rule marker reaches. */
     rulesFrom: fc.option(fc.integer({ min: -400, max: 10 }), { nil: null }),
-    markOld: fc.array(fc.boolean(), { maxLength: 8 }),
+    markOld: fc.option(fc.nat({ max: 8 }), { nil: null }),
     dateOffset: fc.integer({ min: 0, max: 7 }),
     minutes: fc.array(fc.integer({ min: 0, max: 24 * 60 - 1 }), { minLength: 1, maxLength: 3 }),
   });
@@ -187,7 +187,7 @@ describe("incremental habit projection", () => {
             ? undefined
             : {
                 from: addDays(TODAY, scenario.rulesFrom),
-                oldRulesRuns: starts.filter((_, index) => scenario.markOld[index]),
+                oldRulesThrough: scenario.markOld === null ? null : (starts[scenario.markOld] ?? null),
               };
         const input = projectionInput(days, pause, scenario.withPrayers, rules);
         const date = addDays(TODAY, scenario.dateOffset);

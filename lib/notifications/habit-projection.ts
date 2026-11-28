@@ -141,16 +141,12 @@ export function createHabitProjector(input: HabitProjectionInput, from: LocalDat
       ? [settledDay(beforeCut, "paused")]
       : Array.from({ length: standInLength }, (_, index) => settledDay(addDays(cut, index - standInLength), "done"));
   const missingLength = earlier.runLength - standInLength;
+  // An old-rule run's stand-in start is marked old. A new-rule run started after every marked day,
+  // and its stand-in start is no earlier than its real start, so it stays new.
   const standInRules: HabitRules =
-    standInStart === null
+    standInStart === null || earlier.runRules !== "old" || rulesOfRun(standInStart, rules) === "old"
       ? rules
-      : {
-          ...rules,
-          oldRulesRuns:
-            earlier.runRules === "old"
-              ? [...rules.oldRulesRuns, standInStart]
-              : rules.oldRulesRuns.filter((start) => start !== standInStart),
-        };
+      : { ...rules, oldRulesThrough: standInStart };
 
   const project = (date: LocalDate, at: Date): HabitProjection => {
     const days = new Map(recent);

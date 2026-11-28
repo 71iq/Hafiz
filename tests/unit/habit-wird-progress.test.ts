@@ -19,7 +19,7 @@ import {
   settleHabitDays,
 } from "@/lib/habit/queries";
 import { reconcileHabitDaysFromLogs } from "@/lib/habit/reconcile";
-import { HABIT_RULES_CLIENT_KEY, noteHabitRulesClientOnce } from "@/lib/habit/settings";
+import { HABIT_RULES_CLIENT_KEY, markOldRulesRunsOnce, noteHabitRulesClientOnce, readHabitSettings } from "@/lib/habit/settings";
 import type { HabitDayRow } from "@/lib/habit/types";
 import { dayTallySql, STUDY_RULES_FROM, tallyReviews } from "@/lib/habit/minimum";
 
@@ -239,32 +239,85 @@ describe("rules date on upgrade (D-02, P-13)", () => {
   const now = atLocalTime(today, 15 * 60);
   const graceDay = (): HabitDayRow => ({ ...doneDay("2026-12-06"), status: "grace", earned_status: "grace", minimum_met: 0 });
   const setting = (key: string) => store.sql.prepare("SELECT value FROM user_settings WHERE key = ?").get(key)?.value;
-
-  it("keeps the deployed count of a run this device's older client counted, and syncs the marker", async () => {
+  /** The database start's habit steps, in lib/database/init.ts order (reconcile has nothing to add here). */
+  const databaseStart = () =>
+    store.db.withTransactionAsync(async (tx) => {
+      await noteHabitRulesClientOnce(tx, now);
+      await markOldRulesRunsOnce(tx, now);
+    });
+  const seedOlderClientDays = async () => {
     await seedDone(days);
     await store.db.withTransactionAsync(async (tx) => {
       await putHabitDay(tx, graceDay());
     });
-    await store.db.withTransactionAsync((tx) => noteHabitRulesClientOnce(tx));
-    expect(setting(HABIT_RULES_CLIENT_KEY)).toBe("pending");
-    await settleHabitDays(store.db, { now });
-    expect(setting("habit_old_rules_run")).toBe('["2026-12-01"]');
+  };
+
+  it("marks the older client's runs at database start, before any settle, and syncs the marker", async () => {
+    await seedOlderClientDays();
+    await databaseStart();
     expect(setting(HABIT_RULES_CLIENT_KEY)).toBe("done");
-    expect(count("sync_queue", "table_name = 'user_settings' AND row_id = 'habit_old_rules_run'")).toBe(1);
+    expect(setting("habit_old_rules_run_2026-12-07")).toBe("2026-12-07");
+    expect(count("sync_queue", "table_name = 'user_settings' AND row_id = 'habit_old_rules_run_2026-12-07'")).toBe(1);
     expect(count("sync_queue", `table_name = 'user_settings' AND row_id = '${HABIT_RULES_CLIENT_KEY}'`)).toBe(0);
+    // A reader that runs before any settle (widget, reminders, a session opened from a reminder).
+    expect((await readHabitSettings(store.db)).rules.oldRulesThrough).toBe("2026-12-07");
     expect((await loadHabitOverview(store.db, { now })).streak.length).toBe(7);
+    // Settling and starting again change nothing.
+    await settleHabitDays(store.db, { now });
+    await databaseStart();
+    expect((await loadHabitOverview(store.db, { now })).streak.length).toBe(7);
+    expect(count("sync_queue", "table_name = 'user_settings' AND row_id LIKE 'habit_old_rules_run%'")).toBe(1);
   });
 
   it("counts wird days only on a fresh install that pulled the same days", async () => {
-    await store.db.withTransactionAsync((tx) => noteHabitRulesClientOnce(tx));
+    await databaseStart();
     expect(setting(HABIT_RULES_CLIENT_KEY)).toBe("done");
-    await seedDone(days);
-    await store.db.withTransactionAsync(async (tx) => {
-      await putHabitDay(tx, graceDay());
-    });
+    await seedOlderClientDays();
     await settleHabitDays(store.db, { now });
-    expect(setting("habit_old_rules_run")).toBeUndefined();
+    await databaseStart();
+    expect(count("user_settings", "key LIKE 'habit_old_rules_run%'")).toBe(0);
     expect((await loadHabitOverview(store.db, { now })).streak.length).toBe(6);
+  });
+
+  it("keeps both devices' markers through last-write-wins sync", async () => {
+    // Phone A updated on Dec 12 after its run from Dec 10; tablet B last synced Dec 3 and updates
+    // later, writing its marker after A's. Each key syncs on its own, newer row wins.
+    const rows = new Map<string, { value: string; updated_at: string }>();
+    const push = (key: string, value: string, updatedAt: string) => {
+      const existing = rows.get(key);
+      if (!existing || existing.updated_at < updatedAt) rows.set(key, { value, updated_at: updatedAt });
+    };
+    const phone = await openOutboxDatabase();
+    const tablet = await openOutboxDatabase();
+    try {
+      const startOn = async (device: OutboxDatabase, through: string[], at: Date) => {
+        await device.db.withTransactionAsync(async (tx) => {
+          for (const date of through) await putHabitDay(tx, doneDay(date));
+        });
+        await device.db.withTransactionAsync(async (tx) => {
+          await noteHabitRulesClientOnce(tx, at);
+          await markOldRulesRunsOnce(tx, at);
+        });
+        for (const row of device.sql
+          .prepare("SELECT key, value, updated_at FROM user_settings WHERE key LIKE 'habit_old_rules_run%'")
+          .all() as { key: string; value: string; updated_at: string }[]) {
+          push(row.key, row.value, row.updated_at);
+        }
+      };
+      await startOn(phone, ["2026-12-01", "2026-12-02", "2026-12-10", "2026-12-11", "2026-12-12"], atLocalTime("2026-12-12", 9 * 60));
+      await startOn(tablet, ["2026-12-01", "2026-12-02", "2026-12-03"], atLocalTime("2026-12-20", 9 * 60));
+      for (const device of [phone, tablet]) {
+        for (const [key, row] of rows) {
+          device.sql
+            .prepare("INSERT OR REPLACE INTO user_settings (key, value, updated_at, deleted_at) VALUES (?, ?, ?, NULL)")
+            .run(key, row.value, row.updated_at);
+        }
+        expect((await readHabitSettings(device.db)).rules.oldRulesThrough).toBe("2026-12-12");
+      }
+    } finally {
+      await phone.close();
+      await tablet.close();
+    }
   });
 });
 

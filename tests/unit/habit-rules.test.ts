@@ -3,9 +3,9 @@ import { makeUpCutoffFor } from "@/lib/habit/cutoff";
 import { addDays, atLocalTime, datesBetween, type LocalDate } from "@/lib/habit/dates";
 import { findEarnBack } from "@/lib/habit/earn-back";
 import { GraceCounter, GraceWalk, graceBalance } from "@/lib/habit/grace";
-import type { HabitRules } from "@/lib/habit/rules-date";
-import { planOldRulesRuns, planSettlement, settleGrace } from "@/lib/habit/settle";
-import { computeStreak, lifetimeWirdDays, longestStreak, runStartsThrough, toDayMap } from "@/lib/habit/streak";
+import { planOldRulesThrough, type HabitRules } from "@/lib/habit/rules-date";
+import { planSettlement, settleGrace } from "@/lib/habit/settle";
+import { computeStreak, lifetimeWirdDays, longestStreak, toDayMap } from "@/lib/habit/streak";
 import { STATUS_PRECEDENCE, type DayStatus, type HabitDay } from "@/lib/habit/types";
 
 /**
@@ -14,7 +14,7 @@ import { STATUS_PRECEDENCE, type DayStatus, type HabitDay } from "@/lib/habit/ty
  * deployed 1.0.21 code, kept below as the reference.
  */
 const START: LocalDate = "2026-10-01";
-const OLD: HabitRules = { from: "9999-12-31", oldRulesRuns: [] };
+const OLD: HabitRules = { from: "9999-12-31", oldRulesThrough: null };
 const cutoff = (missed: LocalDate) => makeUpCutoffFor(missed);
 const afternoon = (date: LocalDate) => atLocalTime(date, 15 * 60);
 const evening = (date: LocalDate) => atLocalTime(date, 20 * 60);
@@ -98,13 +98,17 @@ const historyArb = fc
 const spanOf = (days: readonly HabitDay[]) =>
   days.length === 0 ? 0 : datesBetween(START, days.at(-1)!.localDate).length;
 
-/** A rules date anywhere around the history, with some of its runs marked old-rule. */
-const rulesArb = (days: readonly HabitDay[]) => {
-  const starts = runStartsThrough(toDayMap(days), "9999-12-31");
-  return fc
-    .record({ fromOffset: fc.integer({ min: -5, max: spanOf(days) + 5 }), marked: fc.subarray(starts) })
-    .map(({ fromOffset, marked }): HabitRules => ({ from: addDays(START, fromOffset), oldRulesRuns: marked }));
-};
+/** A rules date anywhere around the history, with an old-rule marker on any day or none. */
+const rulesArb = (days: readonly HabitDay[]) =>
+  fc
+    .record({
+      fromOffset: fc.integer({ min: -5, max: spanOf(days) + 5 }),
+      markedOffset: fc.option(fc.integer({ min: -5, max: spanOf(days) + 5 }), { nil: null }),
+    })
+    .map(({ fromOffset, markedOffset }): HabitRules => ({
+      from: addDays(START, fromOffset),
+      oldRulesThrough: markedOffset === null ? null : addDays(START, markedOffset),
+    }));
 
 /** Applies settle writes; a write only covers a day nothing covered. */
 function apply(days: Map<LocalDate, HabitDay>, writes: ReadonlyArray<{ localDate: LocalDate; status: DayStatus }>) {
@@ -220,10 +224,10 @@ describe("updating never lowers a streak (P-13)", () => {
           settleAt(oldDays, update, afternoon(update), OLD);
           const oldView = computeStreak(oldDays, update, { makeUpOpen: false, rules: OLD });
 
-          // The new client's first settle on that device.
-          const base: HabitRules = { from, oldRulesRuns: [] };
-          const marked = planOldRulesRuns({ days: [...shared.values()], today: update, rules: base, upgraded: true });
-          const rules = marked ? { ...base, oldRulesRuns: marked } : base;
+          // The new client's first start on that device marks what the old client counted.
+          const base: HabitRules = { from, oldRulesThrough: null };
+          const marked = planOldRulesThrough({ dates: shared.keys(), today: update, rules: base });
+          const rules = marked ? { ...base, oldRulesThrough: marked } : base;
           const newDays = new Map(shared);
           settleAt(newDays, update, afternoon(update), rules);
           expect(computeStreak(newDays, update, { makeUpOpen: false, rules }).length).toBeGreaterThanOrEqual(
@@ -269,7 +273,7 @@ describe("mixed versions on one history (D-05)", () => {
           const from = addDays(START, fromOffset);
           const shared = new Map<LocalDate, HabitDay>();
           // The v4 device never ran an older client, so it marks nothing; 1.0.21 runs on another device.
-          const v4Rules = (): HabitRules => ({ from, oldRulesRuns: [] });
+          const v4Rules = (): HabitRules => ({ from, oldRulesThrough: null });
           const graceClaims: LocalDate[] = [];
           const noGraceClaims: LocalDate[] = [];
           let lifetime = 0;

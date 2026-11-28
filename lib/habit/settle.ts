@@ -1,8 +1,8 @@
 import { addDays, datesBetween, type LocalDate } from "@/lib/habit/dates";
 import { findEarnBack } from "@/lib/habit/earn-back";
 import { GraceWalk } from "@/lib/habit/grace";
-import { DEFAULT_HABIT_RULES, keptRunMarks, rulesOfRun, type HabitRules } from "@/lib/habit/rules-date";
-import { runStartsThrough, toDayMap } from "@/lib/habit/streak";
+import { DEFAULT_HABIT_RULES, type HabitRules } from "@/lib/habit/rules-date";
+import { toDayMap } from "@/lib/habit/streak";
 import type { DayStatus, HabitDay, HabitPause } from "@/lib/habit/types";
 
 export type SettlementWrite = Readonly<{ localDate: LocalDate; status: Extract<DayStatus, "grace" | "paused" | "earned_back"> }>;
@@ -96,25 +96,4 @@ export function planSettlement(input: SettlementInput): SettlementWrite[] {
   }
 
   return writes;
-}
-
-/**
- * D-02, P-13: the old-rule run marker after this client's first settle on a device that ran an
- * older client before, or null when nothing changes. That client counted every run since the rules
- * date by the deployed weights, so each is marked and keeps that count until it ends.
- *
- * 1.0.21 and older write no heartbeat, so a run another device's older client counts cannot be
- * seen here; that device marks it when it updates, and the marker reaches this one by sync.
- */
-export function planOldRulesRuns(
-  input: Readonly<{ days: readonly HabitDay[]; today: LocalDate; rules: HabitRules; upgraded: boolean }>,
-): LocalDate[] | null {
-  const { today, rules } = input;
-  if (!input.upgraded) return null;
-  const marked = new Set(rules.oldRulesRuns);
-  for (const start of runStartsThrough(toDayMap(input.days), today)) {
-    if (rulesOfRun(start, rules) === "new") marked.add(start);
-  }
-  const kept = keptRunMarks(marked);
-  return kept.join() === keptRunMarks(rules.oldRulesRuns).join() ? null : kept;
 }

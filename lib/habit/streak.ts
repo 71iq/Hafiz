@@ -39,9 +39,9 @@ export function canStillMakeUp(status: DayStatus | string | null): boolean {
  * length during the at-risk day. When yesterday was missed but its make-up window is still open,
  * the streak is pending instead of broken.
  *
- * D-02: the run's first day decides how it counts. A run that started before the rules date, or that
- * an older client counted (`rules.oldRulesRuns`), keeps the deployed weights; any other run counts
- * wird days only.
+ * D-02: the run's first day decides how it counts. A run that started before the rules date, or on
+ * or before a day an older client counted (`rules.oldRulesThrough`), keeps the deployed weights;
+ * any other run counts wird days only.
  */
 export function computeStreak(
   days: DayMap,

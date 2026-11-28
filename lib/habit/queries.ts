@@ -7,16 +7,15 @@ import { addDays, datesBetween, deviceTimeZone, diffDays, localDateOf, type Loca
 import { findEarnBack } from "@/lib/habit/earn-back";
 import { mergeHabitDays } from "@/lib/habit/merge";
 import { dayTallySql, makeUpTallySql, meetsMinimum, minimumProgress, type WirdTally } from "@/lib/habit/minimum";
-import { formatRunMarker, type HabitRules } from "@/lib/habit/rules-date";
+import type { HabitRules } from "@/lib/habit/rules-date";
 import {
   readHabitSettings,
   MAX_PAUSE_DAYS,
-  HABIT_RULES_CLIENT_KEY,
   HABIT_SETTING_KEYS,
   tallyOptionsOf,
   type HabitSettings,
 } from "@/lib/habit/settings";
-import { planOldRulesRuns, planSettlement, type SettlementWrite } from "@/lib/habit/settle";
+import { planSettlement, type SettlementWrite } from "@/lib/habit/settle";
 import { buildHabitSnapshot, type HabitSnapshot } from "@/lib/habit/snapshot";
 import { canStillMakeUp, computeStreak, toDayMap } from "@/lib/habit/streak";
 import { toHabitDay, type EarnedStatus, type ExcuseReason, type HabitDay, type HabitDayRow } from "@/lib/habit/types";
@@ -310,24 +309,6 @@ export async function markFullWirdIfComplete(
   return marked;
 }
 
-/**
- * D-02: on this device's first settle after an older client, marks the runs that client counted and
- * returns the rules to settle with. The marker syncs, so every device and the server's profile
- * streak count those runs the same way.
- */
-async function updateOldRulesRuns(
-  db: DatabaseExecutor,
-  { days, today, rules }: { days: readonly HabitDay[]; today: LocalDate; rules: HabitRules },
-): Promise<HabitRules> {
-  const client = await db.getFirstAsync<{ value: string }>("SELECT value FROM user_settings WHERE key = ?", [HABIT_RULES_CLIENT_KEY]);
-  const upgraded = client?.value === "pending";
-  if (!upgraded) return rules;
-  const marked = planOldRulesRuns({ days, today, rules, upgraded });
-  if (marked) await putUserSetting(db, HABIT_SETTING_KEYS.oldRulesRuns, formatRunMarker(marked));
-  await putUserSetting(db, HABIT_RULES_CLIENT_KEY, "done");
-  return marked ? { ...rules, oldRulesRuns: marked } : rules;
-}
-
 /** Run the idempotent settle pass (8.4) and return what it recorded. */
 export async function settleHabitDays(
   database: AppDatabase,
@@ -339,8 +320,7 @@ export async function settleHabitDays(
     const [settings, days] = await Promise.all([readHabitSettings(db), readHabitDays(db)]);
     const today = localDateOf(now);
     const makeUpCutoffForDay = (missed: LocalDate) => makeUpCutoffFor(missed, dhuhr);
-    const rules = await updateOldRulesRuns(db, { days, today, rules: settings.rules });
-    writes = planSettlement({ days, today, now, makeUpCutoffFor: makeUpCutoffForDay, pause: settings.pause, rules });
+    writes = planSettlement({ days, today, now, makeUpCutoffFor: makeUpCutoffForDay, pause: settings.pause, rules: settings.rules });
     const at = now.toISOString();
     for (const write of writes) await putHabitDay(db, earnedDay(write.localDate, write.status, at));
   });

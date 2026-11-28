@@ -505,15 +505,15 @@ BEGIN
         CASE WHEN d->>'status' = 'excused' THEN NULL ELSE d->>'status' END,
         CASE WHEN d->>'status' = 'excused' THEN 'other' END);
     END LOOP;
-    IF entry.c->>'old_rules_run' IS NOT NULL THEN
-      INSERT INTO public.user_settings (user_id, key, value) VALUES (uid, 'habit_old_rules_run', entry.c->>'old_rules_run');
-    END IF;
+    FOR d IN SELECT value FROM jsonb_array_elements(entry.c->'markers') LOOP
+      INSERT INTO public.user_settings (user_id, key, value) VALUES (uid, d->>'key', d->>'value');
+    END LOOP;
     PERFORM hz_test.eq(entry.c->>'name', private.habit_streak(uid, (entry.c->>'today')::DATE), (entry.c->>'expected')::INTEGER);
     checked := checked + 1;
   END LOOP;
   -- A deleted marker no longer applies.
   uid := '00000000-0000-4000-8028-000000000004';
-  UPDATE public.user_settings SET deleted_at = now(), updated_at = now() + interval '1 second' WHERE user_id = uid AND key = 'habit_old_rules_run';
+  UPDATE public.user_settings SET deleted_at = now(), updated_at = now() + interval '1 second' WHERE user_id = uid AND key LIKE 'habit\_old\_rules\_run%';
   PERFORM hz_test.eq('deleted marker counts as absent', private.habit_streak(uid,
     (SELECT (c->>'today')::DATE FROM hz_test.streak_cases WHERE n = 4)), 3);
   RAISE NOTICE 'streak gate: % cases match lib/habit/streak.ts', checked;

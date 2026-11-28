@@ -20,8 +20,8 @@
 import fs from "node:fs";
 import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
 import { graceBalance } from "@/lib/habit/grace";
-import type { HabitRules } from "@/lib/habit/rules-date";
-import { planOldRulesRuns, planSettlement } from "@/lib/habit/settle";
+import { planOldRulesThrough, type HabitRules } from "@/lib/habit/rules-date";
+import { planSettlement } from "@/lib/habit/settle";
 import { toDayMap } from "@/lib/habit/streak";
 import type { HabitDay } from "@/lib/habit/types";
 import { formatNumber } from "@/lib/i18n/count";
@@ -874,7 +874,7 @@ describe("WP-01 rules date, run-start gate and per-run grace (D-02, D-05, P-13)"
   /** The fixture's history counted as a run that started on or after the rules date. */
   const newRules = (entry: Fixture, marks: Partial<HabitRules> = {}): HabitRules => ({
     from: addDays(entry.today, -2000),
-    oldRulesRuns: [],
+    oldRulesThrough: null,
     ...marks,
   });
   const snapshotOf = (entry: Fixture, rules?: HabitRules) => {
@@ -902,7 +902,7 @@ describe("WP-01 rules date, run-start gate and per-run grace (D-02, D-05, P-13)"
     const c = caseOf(entry);
     const rules = newRules(entry);
     const v4 = snapshotOf(entry, rules);
-    const deployed = graceBalance(toDayMap(c.days), addDays(entry.today, 1), { from: "9999-12-31", oldRulesRuns: [] });
+    const deployed = graceBalance(toDayMap(c.days), addDays(entry.today, 1), { from: "9999-12-31", oldRulesThrough: null });
     expect(v4.graceHeld).toBeGreaterThanOrEqual(Math.max(1, deployed));
     // Today is missed: v4 said a grace day covers it, and its own settle writes that grace row after the cutoff.
     const tomorrow = addDays(entry.today, 1);
@@ -919,7 +919,7 @@ describe("WP-01 rules date, run-start gate and per-run grace (D-02, D-05, P-13)"
 
   it("v2-900-day-two-misses: an old-rule run keeps its deployed count across the rules date", () => {
     const entry = fixture("v2-900-day-two-misses");
-    const across: HabitRules = { from: addDays(entry.today, -100), oldRulesRuns: [] };
+    const across: HabitRules = { from: addDays(entry.today, -100), oldRulesThrough: null };
     expect(snapshotOf(entry, across).streak.length).toBe(900);
     // The same history started after the date counts wird days only.
     expect(snapshotOf(entry, newRules(entry)).streak.length).toBe(898);
@@ -930,11 +930,11 @@ describe("WP-01 rules date, run-start gate and per-run grace (D-02, D-05, P-13)"
     const c = caseOf(entry);
     const before = snapshotOf(entry).streak.length;
     expect(before).toBeGreaterThanOrEqual(40);
-    // Even if the run started after the rules date, the first settle after the update marks it.
+    // Even if the run started after the rules date, the first start after the update marks it.
     const base = newRules(entry);
-    const marked = planOldRulesRuns({ days: c.days, today: entry.today, rules: base, upgraded: true });
-    expect(marked).toEqual([addDays(entry.today, -40)]);
-    expect(snapshotOf(entry, { ...base, oldRulesRuns: marked! }).streak.length).toBeGreaterThanOrEqual(before);
+    const marked = planOldRulesThrough({ dates: c.days.map((day) => day.localDate), today: entry.today, rules: base });
+    expect(marked).not.toBeNull();
+    expect(snapshotOf(entry, { ...base, oldRulesThrough: marked }).streak.length).toBeGreaterThanOrEqual(before);
     expect(snapshotOf(entry, base).streak.length).toBe(before - 1);
   });
 });
