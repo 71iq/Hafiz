@@ -16,9 +16,11 @@ import type { NotificationType, PlannedSlot } from "@/lib/notifications/types";
  * needs holds, so copy never mentions a surah, a streak, a grace day or a prayer it cannot stand
  * behind. Zayt lines need Show Zayt.
  *
- * Kinds that need the planner's evening kinds and stakes (WP-09) are not in this bank yet: the
- * grace-stake, streak, month, milestone, buddy and first-week evenings, and the `stake.streak`,
- * `stake.grace`, `restart` and `hold` lines. Those lines are never eligible here.
+ * The evening cue draws from the family of its evening kind (2.5.1): first week, calm, grace stake,
+ * streak, milestone or gain. Stake lines need the planner's proof: `stake.streak` lines need loss
+ * words allowed at the slot (lossWords) and the matching `restart` or `hold`; `stake.grace` lines
+ * need grace-stake words (graceStakeWords). The month and buddy kinds have no source yet and use
+ * the gain lines. Lines tagged `adult` need an adult profile.
  *
  * Template values (PlannedSlot.vars) are raw: counts as numbers, prayers and cutoffs as keys or
  * "HH:MM", steps encoded by encodeStep, the earn-back path as its 8.2.9 key with `pathWeekday`.
@@ -33,6 +35,12 @@ import type { NotificationType, PlannedSlot } from "@/lib/notifications/types";
  *   (2.3), so a line may say "today". Before W the night still belongs to yesterday. A family's `*`
  *   line never needs it, because 8.0 keeps the `*` line eligible when predicates remove the rest.
  * - reviewLeft: today's review is known to be left (REMIND-07).
+ * - adult: the profile is not a child (8.0 child eligibility).
+ * - lossWords, graceStakeWords: realDeadline allows the streak ending, or the grace stake, at the slot.
+ * - restart, hold: what happens after the deadline (2.4 afterDeadline).
+ * - dayOrd: the first-week day tonight would make, or the earn-back window day; fwDay its number.
+ * - first: the current run is the first (firstRun); one: a one-page minimum on a page plan.
+ * - kDays, milestoneDays, lifetimeMilestone: the milestone evening's distance and target, by kind.
  */
 export type TemplateVar =
   | "days"
@@ -55,17 +63,34 @@ export type TemplateVar =
   | "hasPlan"
   | "awake"
   | "ramadan"
-  | "reviewLeft";
+  | "reviewLeft"
+  | "adult"
+  | "lossWords"
+  | "graceStakeWords"
+  | "restart"
+  | "hold"
+  | "dayOrd"
+  | "first"
+  | "one"
+  | "kDays"
+  | "milestoneDays"
+  | "lifetimeMilestone";
 
 /** The pool a slot draws from. */
 export type TemplateFamily =
   | "wird"
   | "start"
   | "gain"
+  | "firstWeekEvening"
+  | "calm"
+  | "graceStake"
+  | "streakEvening"
+  | "milestone"
   | "bedtime"
   | "makeUp"
   | "graceUsed"
   | "earnBack"
+  | "earnBackDay"
   | "later"
   | "comebackShort"
   | "comeback7"
@@ -73,6 +98,8 @@ export type TemplateFamily =
   | "comeback30"
   | "season"
   | "kahf"
+  | "kahfMerged"
+  | "quiet"
   | "review";
 
 export type NotificationTemplate = Readonly<{
@@ -84,6 +111,10 @@ export type NotificationTemplate = Readonly<{
   needs: readonly TemplateVar[];
   /** Flags that must be absent (8.2.6: a make-up line without `grace` is for a day no grace day covers). */
   without: readonly TemplateVar[];
+  /** Values a number must take: the first-week day (`day 4 to 6`) or the milestone distance (`k = 1`). */
+  values: Readonly<Partial<Record<TemplateVar, readonly number[]>>>;
+  /** A `stake.streak` line: the notification carries notifTitleStreak (8.2.5, 8.2.6). */
+  stakeStreak: boolean;
   zayt: boolean;
   /** The family's `*` line. */
   fallback: boolean;
@@ -94,10 +125,16 @@ const FAMILY_TYPE: Readonly<Record<TemplateFamily, NotificationType>> = {
   wird: "wird_reminder",
   start: "wird_reminder",
   gain: "streak_at_risk",
+  firstWeekEvening: "streak_at_risk",
+  calm: "streak_at_risk",
+  graceStake: "streak_at_risk",
+  streakEvening: "streak_at_risk",
+  milestone: "streak_at_risk",
   bedtime: "late_reminder",
   makeUp: "makeup_window",
   graceUsed: "grace_used",
   earnBack: "earnback_open",
+  earnBackDay: "wird_reminder",
   later: "remind_later",
   comebackShort: "comeback",
   comeback7: "comeback",
@@ -105,6 +142,8 @@ const FAMILY_TYPE: Readonly<Record<TemplateFamily, NotificationType>> = {
   comeback30: "comeback",
   season: "comeback",
   kahf: "friday_kahf",
+  kahfMerged: "friday_kahf",
+  quiet: "quiet_notice",
   review: "review_reminder",
 };
 
@@ -120,6 +159,7 @@ export const TYPE_FAMILY: Readonly<Record<NotificationType, TemplateFamily>> = {
   friday_kahf: "kahf",
   comeback: "comebackShort",
   review_reminder: "review",
+  quiet_notice: "quiet",
 };
 
 /** Variables a line can print, mapped to the planner's value; aliases (8.0) share one value. */
@@ -136,6 +176,13 @@ const VARIABLE_VALUE: Readonly<Record<string, TemplateVar>> = {
   lifetime: "lifetime",
   lifetimeN: "lifetime",
   path: "path",
+  dayOrd: "dayOrd",
+  kDays: "kDays",
+  k: "kDays",
+  milestone: "milestoneDays",
+  milestoneDays: "milestoneDays",
+  lifetimeMilestone: "lifetimeMilestone",
+  lifetimeMilestoneN: "lifetimeMilestone",
 };
 
 /** Predicates the planner can prove today, and the flag or value each needs. */
@@ -148,6 +195,42 @@ const PREDICATE_NEEDS: Readonly<Record<string, readonly TemplateVar[]>> = {
   "L3+": ["lifetime"],
   grace: ["graceCovers"],
   cond: [],
+  // No cheer prefix exists yet (3.17), so a line that never takes one is always eligible.
+  noPrefix: [],
+  first: ["first"],
+  one: ["one"],
+  "stake.streak": ["lossWords"],
+  "stake.grace": ["graceStakeWords"],
+  restart: ["restart"],
+  hold: ["hold"],
+  // The milestone evening's lifetime lines (8.2.4); the planner sets the value only for that kind.
+  lifetime: ["lifetimeMilestone"],
+};
+
+/** Predicates that fix a number: the first-week day and the milestone distance (8.2.4). */
+const PREDICATE_VALUES: readonly Readonly<{ pattern: RegExp; name: TemplateVar }>[] = [
+  { pattern: /^day (\d)(?: to (\d))?$/, name: "dayOrd" },
+  { pattern: /^k (?:= )?(\d)(?: to (\d))?$/, name: "kDays" },
+];
+
+function predicateValues(pred: string): { name: TemplateVar; values: number[] } | null {
+  for (const { pattern, name } of PREDICATE_VALUES) {
+    const match = pattern.exec(pred);
+    if (!match) continue;
+    const from = Number(match[1]);
+    const to = match[2] ? Number(match[2]) : from;
+    return { name, values: Array.from({ length: to - from + 1 }, (_, index) => from + index) };
+  }
+  return null;
+}
+
+/** Bank keys a second family shares (8.2.4: notifTEveP1 and notifTEveP2c exist once in lib/i18n). */
+const SHARED_FAMILIES: Readonly<Record<string, readonly Readonly<{ family: TemplateFamily; fallback: boolean }>[]>> = {
+  notifTEveP1: [
+    { family: "firstWeekEvening", fallback: true },
+    { family: "calm", fallback: true },
+  ],
+  notifTEveP2c: [{ family: "calm", fallback: false }],
 };
 
 const GAP_TIER = /^gap (2-6|7-13|14-29|30\+)$/;
@@ -157,8 +240,15 @@ function templateFromMeta(key: string, meta: CopyMeta): NotificationTemplate | n
   const family = meta.family as TemplateFamily;
   if (!(family in FAMILY_TYPE)) return null;
   const needs = new Set<TemplateVar>();
+  const values: Partial<Record<TemplateVar, readonly number[]>> = {};
   for (const pred of meta.preds ?? []) {
     if (GAP_TIER.test(pred)) continue;
+    const fixed = predicateValues(pred);
+    if (fixed) {
+      needs.add(fixed.name);
+      values[fixed.name] = fixed.values;
+      continue;
+    }
     const required = PREDICATE_NEEDS[pred];
     // A predicate the planner cannot prove yet (P, N, hz, best, wb, light, stakes) keeps the line out.
     if (!required) return null;
@@ -177,6 +267,7 @@ function templateFromMeta(key: string, meta: CopyMeta): NotificationTemplate | n
   if (family === "graceUsed" && /yesterday/i.test(en)) needs.add("graceYesterday");
   const zayt = meta.voice === "zayt";
   if (zayt) needs.add("zayt");
+  if (meta.adult) needs.add("adult");
   // A season line is the Ramadan invitation, which a dormant user gets on its first day (6.3).
   if (family === "season") needs.add("ramadan");
   const without: TemplateVar[] = [];
@@ -188,9 +279,21 @@ function templateFromMeta(key: string, meta: CopyMeta): NotificationTemplate | n
     key: key as NotificationStringKey,
     needs: [...needs],
     without,
+    values,
+    stakeStreak: (meta.preds ?? []).includes("stake.streak"),
     zayt,
     fallback: meta.fallback === true,
   };
+}
+
+function sharedTemplates(key: string, template: NotificationTemplate): NotificationTemplate[] {
+  return (SHARED_FAMILIES[key] ?? []).map(({ family, fallback }) => ({
+    ...template,
+    id: `${key}@${family}`,
+    type: FAMILY_TYPE[family],
+    family,
+    fallback,
+  }));
 }
 
 /** REMIND-07's second sitting keeps its deployed lines (8.12); 6 to 8 only today, when review is known to be left. */
@@ -201,12 +304,17 @@ const REVIEW_TEMPLATES: readonly NotificationTemplate[] = [1, 2, 3, 4, 5, 6, 7, 
   key: `notifTReview${index}` as NotificationStringKey,
   needs: index >= 6 ? ["reviewLeft"] : [],
   without: [],
+  values: {},
+  stakeStreak: false,
   zayt: false,
   fallback: index === 1,
 }));
 
 export const NOTIFICATION_TEMPLATES: readonly NotificationTemplate[] = [
-  ...Object.entries(COPY_META).flatMap(([key, meta]) => templateFromMeta(key, meta as CopyMeta) ?? []),
+  ...Object.entries(COPY_META).flatMap(([key, meta]) => {
+    const template = templateFromMeta(key, meta as CopyMeta);
+    return template ? [template, ...sharedTemplates(key, template)] : [];
+  }),
   ...REVIEW_TEMPLATES,
 ];
 
@@ -229,7 +337,11 @@ function present(vars: TemplateVars, name: TemplateVar): boolean {
 }
 
 function eligible(template: NotificationTemplate, vars: TemplateVars): boolean {
-  return template.needs.every((name) => present(vars, name)) && template.without.every((name) => !present(vars, name));
+  return (
+    template.needs.every((name) => present(vars, name)) &&
+    template.without.every((name) => !present(vars, name)) &&
+    Object.entries(template.values).every(([name, allowed]) => allowed!.includes(Number(vars[name as TemplateVar])))
+  );
 }
 
 function eligiblePool(
@@ -359,34 +471,56 @@ function timeValue(raw: string | number, language: Language): string {
   return localizeDigits(text, language);
 }
 
-/** The title of a family; the gain evening says the streak only while it is shown (8.1). */
-function titleKeyOf(family: TemplateFamily, vars: Readonly<Record<string, string | number>>): string {
+/**
+ * The titles of a slot in the order tried (8.1): the gain evening says the streak only while it is
+ * shown, and a `stake.streak` make-up or bedtime line carries notifTitleStreak, falling back to its
+ * family's own title when the streak has no value.
+ */
+function titleKeysOf(
+  family: TemplateFamily,
+  template: NotificationTemplate | undefined,
+  vars: Readonly<Record<string, string | number>>,
+): string[] {
   switch (family) {
     case "wird":
     case "graceUsed":
-      return "notifTitleWird";
+    case "earnBackDay":
+      return ["notifTitleWird"];
     case "start":
-      return "notifTitleStart";
+      return ["notifTitleStart"];
     case "gain":
-      return vars.streakShown && vars.days !== undefined ? "notifTitleGain" : "notifTitleTonight";
+      return vars.streakShown && vars.days !== undefined ? ["notifTitleGain"] : ["notifTitleTonight"];
+    case "firstWeekEvening":
+      return ["notifTitleFirstWeekDay", "notifTitleEvening"];
+    case "calm":
+      return ["notifTitleEvening"];
+    case "graceStake":
+      return ["notifTitleGrace"];
+    case "streakEvening":
+      return ["notifTitleStreak", "notifTitleTonight"];
+    case "milestone":
+      return ["notifTitleMilestone"];
     case "bedtime":
-      return "notifTitleLate";
+      return template?.stakeStreak ? ["notifTitleStreak", "notifTitleLate"] : ["notifTitleLate"];
     case "makeUp":
-      return "notifTitleMakeUp";
+      return template?.stakeStreak ? ["notifTitleStreak", "notifTitleMakeUp"] : ["notifTitleMakeUp"];
     case "earnBack":
-      return "notifTitleEarnBack";
+      return ["notifTitleEarnBack"];
     case "later":
-      return "notifTitleLater";
+      return ["notifTitleLater"];
     case "kahf":
-      return "notifTitleKahf";
+    case "kahfMerged":
+      return ["notifTitleKahf"];
+    case "quiet":
+      return ["notifTitleQuiet"];
     case "review":
-      return "notifTitleReview";
+      return ["notifTitleReview"];
     case "comebackShort":
     case "comeback7":
     case "comeback14":
     case "comeback30":
     case "season":
-      return "notifTitleComeback";
+      return ["notifTitleComeback"];
   }
 }
 
@@ -421,6 +555,10 @@ function copyValues(
       case "nextDays":
       case "g":
       case "lifetime":
+      case "dayOrd":
+      case "kDays":
+      case "milestoneDays":
+      case "lifetimeMilestone":
         values[name] = Number(raw);
         break;
       default:
@@ -450,7 +588,9 @@ export function renderNotification(
   const values = copyValues(slot.vars, language, surahNames);
   const options = { language } as const;
   const title =
-    renderCopy(titleKeyOf(family, slot.vars), values, options) ?? notificationsStrings[language].notifTitleWird;
+    titleKeysOf(family, template, slot.vars)
+      .map((key) => renderCopy(key, values, options))
+      .find((text) => text !== null) ?? notificationsStrings[language].notifTitleWird;
   const body = template ? renderCopy(template.key, values, options) : null;
   if (body !== null) return { title, body };
   const fallback = NOTIFICATION_TEMPLATES.find(

@@ -9,13 +9,7 @@
       "setupDaysAgo": 3,
       "session": { "at": "09:00" },
       "expect": { "headline": "empty", "streak": 0 },
-      "matrix": { "profile": ["self", "child"] },
-      "pending": [
-        {
-          "wp": "WP-09",
-          "rule": "morning start family only: daily days 1 to 7, every other day to 14, weekly to 28, then the stop note"
-        }
-      ]
+      "matrix": { "profile": ["self", "child"] }
     },
     {
       "id": "ls2-first-week",
@@ -92,13 +86,7 @@
       ],
       "session": { "at": "16:00" },
       "expect": { "headline": "earn_back" },
-      "matrix": { "profile": ["self", "child"] },
-      "pending": [
-        {
-          "wp": "WP-09",
-          "rule": "one earn-back note on window day 1 after C, never one that names an impossible path (D2)"
-        }
-      ]
+      "matrix": { "profile": ["self", "child"] }
     },
     {
       "id": "ls6-away-10",
@@ -192,10 +180,7 @@
       "future": { "elsewhere": true },
       "matrix": { "profile": ["self", "child"] },
       "pending": [
-        {
-          "wp": "WP-09",
-          "rule": "no reminders while habit_elsewhere is on; a wird day in Hafiz shows home.elsewhere.back"
-        }
+        { "wp": "WP-06", "rule": "a wird day in Hafiz while habit_elsewhere is on shows home.elsewhere.back" }
       ]
     },
     {

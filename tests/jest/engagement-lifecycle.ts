@@ -487,6 +487,17 @@ export function buildCase(
     habit: { days, pause, rules, ...habitInputs },
     minimum: fixture.minimum,
     sleepMinutes: fixtureSleepMinutes(fixture),
+    // WP-09: the planner reads the profile, Show streak, the setup date and LS-E.
+    profile: fixture.profile,
+    showStreak: fixture.showStreak,
+    setupDate: fixture.setupDaysAgo !== undefined ? addDays(today, -fixture.setupDaysAgo) : null,
+    elsewhere: fixture.future.elsewhere ? today : null,
+    // 2.5.1: the kinds of the evenings before today, oldest first, for the caps and the repeat rule.
+    pastEvenings: new Map(
+      ((fixture.future.eveningHistory ?? []) as (EveningKind | null)[]).flatMap((kind, index, list) =>
+        kind ? [[addDays(today, index - list.length), kind] as const] : [],
+      ),
+    ),
     weekStart: 6,
     backoff: (fixture.backoff?.level ?? 0) as BackoffLevel,
     ignoredCount: fixture.backoff?.ignored,

@@ -16,6 +16,8 @@ import { ENGAGEMENT_ADDRESS_KEY } from "@/lib/habit/settings";
  * - `open`: Home opened, with whether today's wird was still open (M-10).
  * - `day_done`: the first time this device found today's minimum met and cleared that date's
  *   reminders (2.9.2), one row per date.
+ * - `evening`: the evening kind the latest plan chose for a date's evening cue, with its stake
+ *   class (2.5.1, P-17), one row per date, replaced by each replan that plans the cue.
  * Later packages add their own kinds (widget events, return answers, evening kinds, off-app entries);
  * the metrics read them by name and report nothing while none exist.
  */
@@ -149,6 +151,23 @@ export async function recordDayDone(db: DatabaseExecutor, date: LocalDate, now: 
     [dayDoneId(date), date, now.toISOString()],
   );
   return (result.changes ?? 0) > 0;
+}
+
+/**
+ * 2.5.1: the evening kind today's plan chose for its evening cue, and its stake class, for M-18 and
+ * M-18b. One row per date: a later replan that still plans the cue replaces it.
+ */
+export async function recordEveningKind(
+  db: DatabaseExecutor,
+  date: LocalDate,
+  evening: Readonly<{ kind: string; stakeClass: string }>,
+  now: Date = new Date(),
+): Promise<void> {
+  await db.runAsync(
+    `INSERT OR REPLACE INTO engagement_log (id, kind, local_date, at, surface, slot, key, data)
+     VALUES (?, 'evening', ?, ?, 'notification', 'evening', ?, ?)`,
+    [`evening:${date}`, date, now.toISOString(), evening.kind, JSON.stringify(evening)],
+  );
 }
 
 function pickId(surface: string, date: LocalDate, slot: string): string {

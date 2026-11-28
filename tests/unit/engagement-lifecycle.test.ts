@@ -56,7 +56,8 @@ import {
 } from "@/tests/jest/engagement-lifecycle";
 import { BANNED_AR, BANNED_EN, lintCopy, type LintLine } from "@/lib/engagement/copy-lint";
 import { COPY_META, type CopyMeta } from "@/lib/engagement/copy-meta";
-import { decodeStep } from "@/lib/notifications/templates";
+import { decodeStep, templateById } from "@/lib/notifications/templates";
+import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import { isSetAsideToday } from "@/lib/notifications/planner";
 import { strings } from "@/lib/i18n/strings";
 
@@ -164,12 +165,12 @@ function todayTexts(c: Case, surface: Text["surface"]): Text[] {
 }
 
 /**
- * 3.6: the one slot allowed in the quiet night is at an anchor the user set inside it. The fixtures
- * model that as a clock anchor (`prefs.anchorAt`); Suhoor needs Ramadan, which no fixture turns on.
- * The default prayer anchor is not user-set, so a slot at it in the night is a defect.
+ * 3.6: the one slot allowed in the quiet night is at an anchor the user set inside it. Setup and
+ * Settings ask for the sitting, after a prayer or at a clock time, so a slot at the reminder anchor
+ * is at a time the user chose (WP-09 decision; WP-00 counted only clock anchors).
  */
 function atUserAnchorInNight(c: Case, slot: Case["slots"][number]["slot"]): boolean {
-  return c.fixture.prefs.anchorAt !== undefined && slot.at.getTime() === c.times(slot.localDate).anchorAt.getTime();
+  return slot.at.getTime() === c.times(slot.localDate).anchorAt.getTime();
 }
 
 function describeText(c: Case, text: Text): string {
@@ -314,7 +315,15 @@ const RULES: readonly Rule[] = [
     spec: "2.3, 2.5.1: an open evening gets its evening cue at V",
     check: (c) => {
       const { V, eveningKind } = c.oracle;
-      if (eveningKind === null || V === null || c.now.getTime() >= V.getTime() || c.fixture.backoff || !c.prefs.types.streak_at_risk)
+      // LS-E (2.6) sends nothing but the user's own Later.
+      if (
+        eveningKind === null ||
+        V === null ||
+        c.now.getTime() >= V.getTime() ||
+        c.fixture.backoff ||
+        !c.prefs.types.streak_at_risk ||
+        c.fixture.future.elsewhere
+      )
         return [];
       const near = c.todaySlots.some(({ slot }) => Math.abs(slot.at.getTime() - V.getTime()) <= MINUTE);
       if (near) return [];
@@ -472,7 +481,7 @@ const RULES: readonly Rule[] = [
 // ---------------------------------------------------------------------------------------------
 // Multi-day simulations: a person who opens the app at 03:00 each day and finishes at `doneAt`.
 
-type SimDay = Readonly<{ date: LocalDate; slots: readonly { type: string; text: string; at: Date }[] }>;
+type SimDay = Readonly<{ date: LocalDate; slots: readonly { type: string; templateId: string; text: string; at: Date }[] }>;
 
 function simulate(fixture: Fixture): SimDay[] {
   const sim = fixture.simulate!;
@@ -495,7 +504,10 @@ function simulate(fixture: Fixture): SimDay[] {
     const shown = plan.slots.filter((slot) => slot.localDate === date && slot.at.getTime() < doneAt.getTime());
     for (const slot of shown)
       delivered.push({ type: slot.type, templateId: slot.templateId, localDate: slot.localDate, at: slot.at });
-    out.push({ date, slots: shown.map((slot) => ({ type: slot.type, text: renderSlot(slot).en, at: slot.at })) });
+    out.push({
+      date,
+      slots: shown.map((slot) => ({ type: slot.type, templateId: slot.templateId, text: renderSlot(slot).en, at: slot.at })),
+    });
     days.push({ localDate: date, status: "done", fullMet: false });
   }
   return out;
@@ -782,9 +794,9 @@ describe("rule regressions", () => {
   };
   const rule = (id: string) => RULES.find((candidate) => candidate.id === id)!;
 
-  it("3.6: a slot at the default anchor inside the quiet night fails, one at a clock anchor the user set there passes", () => {
-    // London on 21 June with R = 01:30: W is 06:30, and the only slot in the night is the default
-    // Fajr anchor's make-up reminder at 04:00.
+  it("3.6: a slot at the reminder anchor inside the quiet night passes, any other slot there fails", () => {
+    // London on 21 June with R = 01:30: W is 06:30, and the only slots in the night are at the Fajr
+    // anchor the user chose for the sitting.
     const base = byId("times-stake-london-0621-r0130");
     const c = caseOf(base);
     const inNight = (k: Case) =>
@@ -794,15 +806,14 @@ describe("rule regressions", () => {
     const night = inNight(c);
     expect(night.length).toBeGreaterThan(0);
     expect(night.every(({ slot }) => slot.at.getTime() === c.times(slot.localDate).anchorAt.getTime())).toBe(true);
-    expect(rule("2.3.quiet-night.notification").check(c)).toHaveLength(night.length);
+    expect(rule("2.3.quiet-night.notification").check(c)).toEqual([]);
 
-    // The same night with a clock anchor the user set at 05:00, inside it: a slot there is exempt.
-    const chosen = buildCase({ ...base, id: "scratch-anchor-0500", prefs: { anchorAt: "05:00" } });
-    const atAnchor = inNight(chosen).filter(
-      ({ slot }) => slot.at.getTime() === chosen.times(slot.localDate).anchorAt.getTime(),
-    );
-    expect(atAnchor.length).toBeGreaterThan(0);
-    expect(rule("2.3.quiet-night.notification").check(chosen)).toHaveLength(inNight(chosen).length - atAnchor.length);
+    // The same slots a minute off the anchor are the planner's own times, so the night refuses them.
+    const moved: Case = {
+      ...c,
+      slots: night.map((item) => ({ ...item, slot: { ...item.slot, at: new Date(item.slot.at.getTime() + MINUTE) } })),
+    };
+    expect(rule("2.3.quiet-night.notification").check(moved)).toHaveLength(night.length);
   });
 
   it("2.9, D11: the commitment after a morning make-up at a short streak fails the honesty rule", () => {
@@ -1109,6 +1120,127 @@ describe("WP-15 copy", () => {
     for (const language of LANGUAGES) {
       for (const entryText of c.widget[language].entries.flatMap(widgetTexts)) expect(entryText).not.toMatch(/double (wird|tomorrow)|twice|وِردان|ضعف/i);
     }
+  });
+});
+
+describe("WP-09 planner honesty for Release A", () => {
+  const byId = (id: string) => {
+    const fixture = fixtures.find((candidate) => candidate.id === id);
+    if (!fixture) throw new Error(`no fixture ${id}`);
+    return fixture;
+  };
+  const familyOf = (templateId: string) => templateById(templateId)?.family;
+
+  it("probe-day0: LS-1 gets the start family, never review copy (D7)", () => {
+    const c = caseOf(byId("probe-day0"));
+    const morning = c.slots.filter(({ slot }) => slot.type === "wird_reminder");
+    expect(morning.length).toBeGreaterThan(0);
+    for (const { slot, text } of morning) {
+      expect(familyOf(slot.templateId)).toBe("start");
+      expect(text.en).not.toMatch(/review/i);
+    }
+  });
+
+  it("probe-day1: the first-week evening cue fires at V on lifetime day 2 (D-15)", () => {
+    const c = caseOf(byId("probe-day1"));
+    const evening = c.todaySlots.find(({ slot }) => slot.type === "streak_at_risk")!;
+    expect(evening.slot.at.getTime()).toBe(c.oracle.V!.getTime());
+    expect(familyOf(evening.slot.templateId)).toBe("firstWeekEvening");
+    expect(evening.text.en).toMatch(/^Day 2 of 7: /);
+  });
+
+  it("probe-missed1-after-cutoff: the morning-after grace note names no missed day", () => {
+    // The grace day settled at today's cutoff. If today goes unrecited, tomorrow morning is another
+    // make-up, whose grace lines carry the news; once today is recited, tomorrow gets the grace note.
+    const c = caseOf(byId("probe-missed1-after-cutoff"));
+    const recited = { ...c.planner.habit, days: [...c.planner.habit.days, { localDate: c.today, status: "done" as const, fullMet: false }] };
+    const plan = planNotifications({ ...c.planner, habit: recited });
+    const notes = plan.slots.filter((slot) => slot.type === "grace_used").map((slot) => ({ slot, text: renderSlot(slot) }));
+    expect(notes.length).toBeGreaterThan(0);
+    for (const { text } of notes) {
+      expect(text.en).not.toMatch(/miss/i);
+      expect(text.ar).not.toMatch(/فات/);
+    }
+  });
+
+  it("probe-kahf-late: the opt-in Friday Kahf reminder is not dropped by the cap (D8)", () => {
+    const c = caseOf(byId("probe-kahf-late"));
+    const friday = [0, 1, 2, 3, 4, 5, 6].map((offset) => addDays(c.today, offset)).find((date) => c.clock.weekdayOf(date) === 5)!;
+    expect(c.slots.some(({ slot }) => slot.type === "friday_kahf" && slot.localDate === friday)).toBe(true);
+    expect(c.plan.skipped.filter((item) => item.type === "friday_kahf" && item.reason === "cap")).toEqual([]);
+  });
+
+  for (const id of ["ls1-start-self", "ls1-start-child"]) {
+    it(`${id}: the start family daily to day 7, every other day to 14, day 21, the stop note on 28, then nothing`, () => {
+      const c = caseOf(byId(id));
+      // A saved plan, so the stop note can say it is ready (8.2.16).
+      const plan = planNotifications({
+        ...c.planner,
+        habit: { ...c.planner.habit, hasPlan: true },
+        startSince: c.today,
+        horizonDays: 35,
+      });
+      const byDay = new Map<number, string[]>();
+      for (const slot of plan.slots) {
+        const day = diffDays(c.today, slot.localDate) + 1;
+        byDay.set(day, [...(byDay.get(day) ?? []), slot.type]);
+        if (slot.type === "wird_reminder") expect(familyOf(slot.templateId)).toBe("start");
+      }
+      // Today's 08:00 is after the anchor, so day 1's reminder is past.
+      const expected = [2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 21];
+      expect([...byDay.keys()].sort((a, b) => a - b)).toEqual([...expected, 28]);
+      for (const day of expected) expect(byDay.get(day)).toEqual(["wird_reminder"]);
+      expect(byDay.get(28)).toEqual(["quiet_notice"]);
+      const stop = plan.slots.find((slot) => slot.type === "quiet_notice")!;
+      expect(renderSlot(stop).en).toBe("Your reminders: Reminders are stopped for now. Your plan is ready whenever suits you.");
+    });
+  }
+
+  for (const id of ["ls5-earn-back-self", "ls5-earn-back-child"]) {
+    it(`${id}: no earn-back note after window day 1, and every earn-back line names a path still open (D2)`, () => {
+      const c = caseOf(byId(id));
+      const open = c.project(c.today, c.now).snapshot.headline;
+      expect(open.kind).toBe("earn_back");
+      if (open.kind !== "earn_back") return;
+      for (const { slot } of c.slots) {
+        if (slot.type === "earnback_open") expect(slot.localDate).toBe(open.earnBack.windowStart);
+        if (typeof slot.vars.path !== "string") continue;
+        const at = c.project(slot.localDate, slot.at);
+        expect(at.snapshot.headline.kind).toBe("earn_back");
+        if (at.snapshot.headline.kind !== "earn_back") continue;
+        const full = at.days.some((day) => day.localDate === slot.localDate && day.fullMet);
+        expect(earnBackPath(at.snapshot.headline.earnBack, slot.localDate, at.snapshot.streak.doneToday, full)?.key).toBe(slot.vars.path);
+      }
+    });
+  }
+
+  for (const id of ["ls-e-elsewhere-self", "ls-e-elsewhere-child", "v2-kept-elsewhere"]) {
+    it(`${id}: LS-E sends nothing but the user's own Later`, () => {
+      const c = caseOf(byId(id));
+      expect(c.slots.filter(({ slot }) => slot.type !== "remind_later" && slot.type !== "friday_kahf")).toEqual([]);
+    });
+  }
+
+  it("cp2-bedtime-grace-month: no bedtime reminder while grace covers, and Settings says so (set.type.late hint)", () => {
+    const c = caseOf(byId("cp2-bedtime-grace-month"));
+    expect(c.todaySlots.filter(({ slot }) => slot.type === "late_reminder")).toEqual([]);
+    expect(strings.en.notifTypeLateHint).toMatch(/only on days your streak has no grace day to cover it, at most twice a week/);
+    expect(strings.ar.notifTypeLateHint).toMatch(/لا يسدّ فيها يوم سماح مكان اليوم فقط، ومرتين في الأسبوع على الأكثر/);
+  });
+
+  it("cp2-week-default-cadence: the seven-day evening sitter gets the evening cue every evening, in more than one kind", () => {
+    const days = simulate(byId("cp2-week-default-cadence"));
+    const kinds = days.flatMap((day) => day.slots.filter((slot) => slot.type === "streak_at_risk").map((slot) => familyOf(slot.templateId)));
+    expect(kinds).toHaveLength(7);
+    // Gain and at most two grace-stake evenings; the third kind is the month ring (WP-19).
+    expect(new Set(kinds)).toEqual(new Set(["gain", "graceStake"]));
+    expect(kinds.filter((kind) => kind === "graceStake").length).toBeLessThanOrEqual(2);
+  });
+
+  it("cp2-week-default-cadence-bedtime: the bedtime reminder fires at most twice in any 7 days (3.5)", () => {
+    const days = simulate(byId("cp2-week-default-cadence-bedtime"));
+    const bedtimes = days.filter((day) => day.slots.some((slot) => slot.type === "late_reminder"));
+    expect(bedtimes.length).toBeLessThanOrEqual(2);
   });
 });
 

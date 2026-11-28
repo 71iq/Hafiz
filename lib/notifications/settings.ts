@@ -47,6 +47,8 @@ export const LOCAL_KEYS = {
   // nothing reads or writes it, and rows already stored are left as they are (lib/database/sync.ts).
   ramadanOffer: "notif_ramadan_offer",
   bannerDismissed: "notif_banner_dismissed",
+  // LS-1 (2.6): the first date a start reminder was planned for someone who has not recited yet.
+  startSince: "notif_start_since",
 } as const;
 
 const anchorSchema = z.discriminatedUnion("kind", [
@@ -178,6 +180,8 @@ export async function readUiLanguage(db: DatabaseExecutor): Promise<"en" | "ar">
   const values = await readSettings(db, "key = ?", ["ui_language"]);
   return values.get("ui_language") === "ar" ? "ar" : "en";
 }
+
+export const startSinceSchema = z.object({ since: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) });
 
 export const optInPromptsSchema = z.object({
   count: z.number().int().min(0),

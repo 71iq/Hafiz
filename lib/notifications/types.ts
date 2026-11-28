@@ -13,17 +13,19 @@ export const NOTIFICATION_TYPES = [
   "friday_kahf",
   "comeback",
   "review_reminder",
+  "quiet_notice",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
 /**
  * Types with their own switch in Settings and their own synced `notif_pref_<type>` value. The review
  * reminder (REMIND-07) has none: `notif_pref_review_anchor` alone turns it on or off, so no second
- * value can contradict it. It stays in NOTIFICATION_TYPES so a tap on it is still recognized.
+ * value can contradict it. The quiet notice (3.10, the LS-1 stop note) follows the master switch
+ * only. Both stay in NOTIFICATION_TYPES so a tap on them is still recognized.
  */
-export type ToggleableNotificationType = Exclude<NotificationType, "review_reminder">;
+export type ToggleableNotificationType = Exclude<NotificationType, "review_reminder" | "quiet_notice">;
 export const TOGGLEABLE_NOTIFICATION_TYPES: readonly ToggleableNotificationType[] = NOTIFICATION_TYPES.filter(
-  (type): type is ToggleableNotificationType => type !== "review_reminder",
+  (type): type is ToggleableNotificationType => type !== "review_reminder" && type !== "quiet_notice",
 );
 
 /** 5.8.2 defaults. late_reminder and friday_kahf are opt-in. remind_later is the "Remind me in 1 hour" action. */

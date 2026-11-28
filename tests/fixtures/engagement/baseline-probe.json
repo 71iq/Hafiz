@@ -6,10 +6,7 @@
       "title": "Day 0, no history, 03:00",
       "covers": ["probe:1", "ls:LS-1"],
       "now": "03:00",
-      "expect": { "headline": "empty", "streak": 0 },
-      "pending": [
-        { "wp": "WP-09", "rule": "LS-1 gets the start family, not review copy that is not true (D7)" }
-      ]
+      "expect": { "headline": "empty", "streak": 0 }
     },
     {
       "id": "probe-day1",
@@ -17,8 +14,7 @@
       "covers": ["probe:2"],
       "now": "03:00",
       "history": [{ "on": -1, "status": "done" }],
-      "expect": { "headline": "at_risk", "streak": 1, "graceHeld": 0, "eveningKind": "firstWeek" },
-      "pending": [{ "wp": "WP-09", "rule": "the first-week evening cue fires at V on lifetime day 2 (D-15)" }]
+      "expect": { "headline": "at_risk", "streak": 1, "graceHeld": 0, "eveningKind": "firstWeek" }
     },
     {
       "id": "probe-streak2",
@@ -83,8 +79,7 @@
       "covers": ["probe:10"],
       "now": "13:00",
       "history": [{ "from": -11, "to": -2, "status": "done" }],
-      "expect": { "headline": "at_risk", "graceHeld": 1, "eveningKind": "milestone" },
-      "pending": [{ "wp": "WP-09", "rule": "the morning-after grace note names no missed day" }]
+      "expect": { "headline": "at_risk", "graceHeld": 1, "eveningKind": "milestone" }
     },
     {
       "id": "probe-missed1-after-cutoff-8",
@@ -172,8 +167,7 @@
       "now": "03:00",
       "history": [{ "from": -10, "to": -1, "status": "done" }],
       "prefs": { "late_reminder": true, "friday_kahf": true },
-      "expect": { "headline": "at_risk", "streak": 10, "graceHeld": 2 },
-      "pending": [{ "wp": "WP-09", "rule": "the opt-in Friday Kahf reminder is not dropped by the cap (D8)" }]
+      "expect": { "headline": "at_risk", "streak": 10, "graceHeld": 2 }
     },
     {
       "id": "probe-second-sitting",

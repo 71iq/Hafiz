@@ -16,7 +16,6 @@ import type { UIStringKey } from "@/lib/i18n/strings";
 import { interpolate, useStrings } from "@/lib/i18n/useStrings";
 import { exportWirdCalendar } from "@/lib/notifications/calendar";
 import { deviceClock, formatClockMinutesForDisplay } from "@/lib/notifications/clock";
-import { LATE_REMINDER_MINUTES } from "@/lib/notifications/day-times";
 import {
   getNotificationPermission,
   openNotificationSystemSettings,
@@ -40,6 +39,9 @@ import {
 import { readPrayerLocation } from "@/lib/prayer/settings";
 import { createPrayerTimesLookup, PRAYERS, type PrayerLocation, type PrayerName } from "@/lib/prayer/times";
 import { useSettings } from "@/lib/settings/context";
+
+/** L for the default sleep time, 23:00, until the preview has read the stored one. */
+const DEFAULT_BEDTIME_MINUTES = 22 * 60 + 30;
 
 /** The review reminder has no row here: the second sitting's own switch turns it on and off (REMIND-07). */
 const TYPE_LABELS: Readonly<Record<ToggleableNotificationType, readonly [UIStringKey, UIStringKey]>> = {
@@ -402,10 +404,12 @@ export function ReminderSettingsSection() {
           {TOGGLEABLE_NOTIFICATION_TYPES.map((type) => {
             if (isWeb && type === "remind_later") return null;
             const [labelKey, hintKey] = TYPE_LABELS[type];
-            // The bedtime reminder's hint names its fixed time until it follows the sleep time (WP-09).
+            // The bedtime reminder's hint names L, 30 minutes before the sleep time (2.3).
             const hint =
               type === "late_reminder"
-                ? interpolate(s[hintKey], { time: formatClockMinutesForDisplay(LATE_REMINDER_MINUTES, uiLanguage) })
+                ? interpolate(s[hintKey], {
+                    time: formatClockMinutesForDisplay(preview?.bedtimeMinutes ?? DEFAULT_BEDTIME_MINUTES, uiLanguage),
+                  })
                 : s[hintKey];
             return (
               <ReminderSwitchRow

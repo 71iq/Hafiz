@@ -1,8 +1,17 @@
+import {
+  engagementTimes,
+  type EngagementClockInput,
+  type EngagementProfile,
+  type EngagementTimes,
+} from "@/lib/engagement/clock";
+import { realDeadline, type RealDeadline } from "@/lib/engagement/deadline";
 import { earnBackPath } from "@/lib/engagement/earn-back-path";
-import { gapBefore } from "@/lib/engagement/facts";
+import { eveningKind, type EveningHistory, type EveningKind } from "@/lib/engagement/evening";
+import { deriveFacts, gapBefore, type EngagementFacts } from "@/lib/engagement/facts";
 import { fullMinimum, makeUpStep, type PlanUnit } from "@/lib/engagement/step";
 import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
 import { isRestDay } from "@/lib/habit/rest-days";
+import { DEFAULT_HABIT_RULES } from "@/lib/habit/rules-date";
 import type { HabitSnapshot } from "@/lib/habit/snapshot";
 import type { HabitDay, HabitPause } from "@/lib/habit/types";
 import { lifetimeWirdDays, toDayMap } from "@/lib/habit/streak";
@@ -11,43 +20,82 @@ import type { DayPrayerTimes } from "@/lib/prayer/times";
 import type { DayClock } from "@/lib/notifications/clock";
 import {
   buildDayTimes,
-  isQuietAt,
   makeUpCutoff,
-  dayEndAt,
   reviewFitsDay,
-  sleepAt,
-  wakeAfter,
   type DayTimesInput,
   type ReminderDayTimes,
 } from "@/lib/notifications/day-times";
-import { createHabitProjector, type HabitProjectionInput, type HabitProjector } from "@/lib/notifications/habit-projection";
+import {
+  createHabitProjector,
+  type HabitProjectionInput,
+  type HabitProjector,
+} from "@/lib/notifications/habit-projection";
 import type { RemindLaterPending } from "@/lib/notifications/settings";
 import {
   chooseTemplate,
   encodeStep,
   hasTemplate,
+  templateById,
   type TemplateFamily,
   type TemplateUse,
   type TemplateVars,
 } from "@/lib/notifications/templates";
-import { COUNTED_FOR_BACKOFF, type NotificationType, type PlannedSlot, type ReminderPrefs, type ReminderRoute } from "@/lib/notifications/types";
+import {
+  COUNTED_FOR_BACKOFF,
+  type NotificationType,
+  type PlannedSlot,
+  type ReminderPrefs,
+  type ReminderRoute,
+} from "@/lib/notifications/types";
 
 /** 2.3: R when the planner is given none, 23:00. */
 const DEFAULT_SLEEP_MINUTES = 23 * 60;
 /** NOT-04: individual dated notifications for the next 7 days. */
 export const PLAN_HORIZON_DAYS = 7;
-/** NOT-07: 2 a day, or 3 on an at-risk day with the late reminder enabled. */
-const DAILY_CAP = 2;
-const LATE_DAY_CAP = 3;
+/**
+ * 3.5 caps, per day: at most 2 wird-type notifications, plus the opt-in bedtime reminder; at most 1
+ * extra (al-Kahf, the second sitting); never more than 3 in all.
+ */
+const WIRD_CAP = 2;
+const BEDTIME_CAP = 1;
+const EXTRA_CAP = 1;
+const TOTAL_CAP = 3;
+/** 3.5: the bedtime reminder fires at most twice in any 7 days. */
+const BEDTIME_PER_WEEK = 2;
 /** 6.3: dormant users get one message a week for 4 weeks, then monthly until 6 months. */
 const DORMANT_WEEKLY_DAYS: readonly number[] = [30, 37, 44, 51];
 const DORMANT_MONTHLY_UNTIL_DAYS = 183;
 const MAKE_UP_LEAD_MINUTES = 90;
+/** 3.2: the earn-back note on window day 1 comes 30 minutes after the make-up cutoff, or at the anchor. */
+const EARN_BACK_AFTER_CUTOFF_MINUTES = 30;
 const MINUTE = 60_000;
-/** REMIND-07: a review reminder this close to another reminder of its day is not sent on its own. */
-const REVIEW_MERGE_MINUTES = 30;
+/** 3.4: within 30 minutes of another notification, only the higher-priority one is sent. */
+const COLLISION_MINUTES = 30;
+/** 3.4: two wird-type notifications on one day are at least 3 hours apart. */
+const WIRD_SPACING_MINUTES = 3 * 60;
+/** 3.4: al-Kahf and the morning wird reminder within 2 hours become one notification. */
+const KAHF_MERGE_MINUTES = 2 * 60;
+/** 2.8.1: Later never comes after R_day − 30 min. */
+const LATER_BEFORE_SLEEP_MINUTES = 30;
+/** A replan this close to L schedules no new bedtime reminder, but keeps one already set. */
+const BEDTIME_KEEP_ONLY_MINUTES = 15;
 /** A Monday. Every-other-day back-off counts from here, so the days stay put across replans. */
 const BACKOFF_EPOCH: LocalDate = "2026-01-05";
+
+/**
+ * 2.6 LS-1: someone who has not recited yet gets the morning start reminder daily on days 1 to 7,
+ * every other day to 14, weekly to 28, then one stop note on day 28 and nothing after.
+ */
+const START_DAILY_UNTIL = 7;
+const START_EVERY_OTHER_UNTIL = 14;
+const START_WEEKLY_DAYS: readonly number[] = [21];
+const START_STOP_DAY = 28;
+
+/**
+ * 3.4 priority under a collision or a cap; lower keeps its place: Later 0, al-Kahf 1, morning or
+ * make-up 2, earn-back 3, evening 4, bedtime 5, second sitting 6.
+ */
+const PRIORITY = { later: 0, kahf: 1, morning: 2, earnBack: 3, evening: 4, bedtime: 5, review: 6 } as const;
 
 /** NOT-09, spec 8.11. */
 export type BackoffLevel = 0 | 1 | 2;
@@ -87,8 +135,26 @@ export type PlannerInput = Readonly<{
   showZayt?: boolean;
   /** Show streak (6.10): lines that print the streak need it. Left out, the streak is shown. */
   showStreak?: boolean;
-  /** R as a minute of the day (2.3), for W: before it no line says "today". Left out, 23:00. */
+  /** R as a minute of the day (2.3), for W, V, L and the quiet night. Left out, 23:00. */
   sleepMinutes?: number;
+  /** 2.1: a child gets the first-week and calm evenings, no stakes and no bedtime reminder. Left out, self. */
+  profile?: EngagementProfile;
+  /** D-53: the user chose calm evenings (habit_calm_evenings). */
+  calmEvenings?: boolean;
+  /** When the plan was saved, for the first week (2.4); the first habit day stands in when unknown. */
+  setupDate?: LocalDate | null;
+  /** LS-E: the date the user chose "I keep my wird elsewhere now" (habit_elsewhere), or null. */
+  elsewhere?: LocalDate | null;
+  /**
+   * LS-1: the first date this device planned a start reminder for someone who has not recited yet
+   * (notif_start_since). Left out, today is day 1.
+   */
+  startSince?: LocalDate | null;
+  /**
+   * 2.5.1: evening kinds of earlier dates that the delivered log cannot show, such as a stored
+   * history. Each entry wins over the kind read from that date's delivered evening cue.
+   */
+  pastEvenings?: ReadonlyMap<LocalDate, EveningKind>;
   /** 0 is Sunday. Weekly back-off reminds on this day. */
   weekStart: number;
   backoff: BackoffLevel;
@@ -130,7 +196,12 @@ export type SkipReason =
   | "sent"
   | "merged";
 export type SkippedSlot = Readonly<{ type: NotificationType; localDate: LocalDate; at: Date; reason: SkipReason }>;
-export type PlanResult = Readonly<{ slots: PlannedSlot[]; skipped: SkippedSlot[] }>;
+/** The evening kind chosen for a date's evening cue (2.5.1), with the stake class behind it (M-18). */
+export type PlannedEvening = Readonly<{ localDate: LocalDate; kind: EveningKind; stake: EngagementFacts["stake"] }>;
+export type PlanResult = Readonly<{ slots: PlannedSlot[]; skipped: SkippedSlot[]; evenings: PlannedEvening[] }>;
+
+/** 3.5: which daily allowance a notification uses. */
+type Bucket = "wird" | "bedtime" | "extra";
 
 type Candidate = {
   type: NotificationType;
@@ -140,11 +211,14 @@ type Candidate = {
   /** The pool the template comes from; the type's default when left out. */
   family?: TemplateFamily;
   route: ReminderRoute;
-  /** Lower keeps its place first when the daily cap is reached. */
+  /** Lower keeps its place first under a collision or the daily caps (3.4). */
   priority: number;
+  /** A time the user chose: the quiet night does not apply (3.6). */
   exemptQuiet: boolean;
   backoff: boolean;
-  late: boolean;
+  bucket: Bucket;
+  /** The morning cue of its date: the evening keeps 3 hours from it, and al-Kahf may carry it (3.4). */
+  morning?: boolean;
   times: ReminderDayTimes;
   /** See PlannedSlot.existingOnly. */
   existingOnly?: boolean;
@@ -213,23 +287,107 @@ function keptByBackoff(level: BackoffLevel, date: LocalDate, weekday: number, we
   return weekday === weekStart;
 }
 
-function minutesBefore(at: Date, minutes: number): Date {
-  return new Date(at.getTime() - minutes * MINUTE);
+function plusMinutes(at: Date, minutes: number): Date {
+  return new Date(at.getTime() + minutes * MINUTE);
+}
+
+function later(a: Date, b: Date): Date {
+  return a.getTime() >= b.getTime() ? a : b;
 }
 
 /**
- * Spec 8.9. Plans every reminder for the next 7 local days from habit state, preferences and what
+ * 3.6: the quiet night of a date's morning (last night's R to W) and of its evening (from tonight's
+ * R). Nothing the planner places fires inside it; times the user chose are exempt.
+ */
+export function inQuietNight(times: EngagementTimes, at: Date): boolean {
+  const ms = at.getTime();
+  return (ms >= times.sleptAt.getTime() && ms < times.wokeAt.getTime()) || ms >= times.sleepAt.getTime();
+}
+
+/** 2.8.1: Later may come at `at` on `date`: outside the quiet night and no later than R_day − 30 min. */
+export function laterFitsAt(times: EngagementTimes, at: Date): boolean {
+  return (
+    !inQuietNight(times, at) && at.getTime() <= plusMinutes(times.sleepDayAt, -LATER_BEFORE_SLEEP_MINUTES).getTime()
+  );
+}
+
+/** The 2.3 clock input for a planner input: the reminder anchors plus the sleep time. */
+export function engagementClockOf(input: PlannerInput): EngagementClockInput {
+  return {
+    clock: input.clock,
+    prayers: input.prayers,
+    anchor: input.prefs.anchor,
+    reviewAnchor: input.prefs.reviewAnchor,
+    ramadanAnchor: input.prefs.ramadanAnchor,
+    isRamadan: input.isRamadan,
+    sleepMinutes: input.sleepMinutes ?? DEFAULT_SLEEP_MINUTES,
+  };
+}
+
+/** 2.8.1, for the "Later" action and request: Later fits at `at` on `date` under this input. */
+export function remindLaterFits(input: PlannerInput, date: LocalDate, at: Date): boolean {
+  return laterFitsAt(engagementTimes(engagementClockOf(input), date), at);
+}
+
+/** 3.5: the bedtime reminder's minute of the day for a sleep time: R_day − 30 min. */
+export function bedtimeMinutesOf(sleepMinutes: number): number {
+  const minutes = mod(sleepMinutes, 24 * 60);
+  const evening = minutes < 12 * 60 ? 24 * 60 : minutes;
+  return evening - LATER_BEFORE_SLEEP_MINUTES;
+}
+
+/** 2.5.1: the evening family for a kind. Kinds without lines in this build (buddy, month) use the gain lines. */
+const KIND_FAMILY: Readonly<Record<EveningKind, TemplateFamily>> = {
+  firstWeek: "firstWeekEvening",
+  calm: "calm",
+  streakStake: "streakEvening",
+  buddy: "gain",
+  milestone: "milestone",
+  month: "gain",
+  graceStake: "graceStake",
+  gain: "gain",
+};
+
+/** The kind an evening cue was sent under, read back from its template's family. */
+function kindOfFamily(family: TemplateFamily | undefined): EveningKind | null {
+  switch (family) {
+    case "firstWeekEvening":
+      return "firstWeek";
+    case "calm":
+      return "calm";
+    case "streakEvening":
+      return "streakStake";
+    case "milestone":
+      return "milestone";
+    case "graceStake":
+      return "graceStake";
+    case "gain":
+      return "gain";
+    default:
+      return null;
+  }
+}
+
+/** Wird-type candidates that count as the morning cue for the 3-hour spacing (3.4). */
+function isEveningSpaced(type: string): boolean {
+  return type === "streak_at_risk";
+}
+
+/**
+ * Spec 3. Plans every reminder for the next 7 local days from habit state, preferences and what
  * already fired. Pure: the platform adapter schedules the result.
  *
- * Rules: nothing on a day already done, excused or paused (NOT-05); quiet hours except the opt-in
- * late reminder and a Ramadan anchor the user chose (NOT-08, NOT-10); every slot inside its own
- * date (NOT-06); back-off (NOT-09); the daily cap with follow-ups counted (NOT-07); follow-up skip
- * rules (NOT-05b); random template choice without repeats (NOT-12). The optional review reminder
- * (REMIND-07) follows its own rules: see its slot below.
+ * Rules: nothing on a day already done, excused, paused or a rest day (3.3); the quiet night from R
+ * to W except times the user chose (3.6); every slot inside its own date (NOT-06); the evening cue at
+ * V worded by its evening kind (2.5.1); the bedtime reminder at L only when the streak itself is at
+ * stake, at most twice in 7 days (3.5); earn-back once on window day 1 after the cutoff, then the
+ * earn-back day lines (3.2); spacing and collisions by priority (3.4); the 3.5 caps; back-off
+ * (NOT-09); LS-1's tapering start (2.6); follow-up skip rules (NOT-05b); template choice without
+ * repeats (NOT-12). The optional review reminder (REMIND-07) follows its own rules: see its slot below.
  */
 export function planNotifications(input: PlannerInput): PlanResult {
   const { now, clock, prefs } = input;
-  if (!prefs.enabled) return { slots: [], skipped: [] };
+  if (!prefs.enabled) return { slots: [], skipped: [], evenings: [] };
   const today = clock.dateOf(now);
   const horizon = input.horizonDays ?? PLAN_HORIZON_DAYS;
   const dayTimesInput: DayTimesInput = {
@@ -240,13 +398,22 @@ export function planNotifications(input: PlannerInput): PlanResult {
     ramadanAnchor: prefs.ramadanAnchor,
     isRamadan: input.isRamadan,
   };
+  const clockInput = engagementClockOf(input);
   const timesCache = new Map<LocalDate, ReminderDayTimes>();
   const timesFor = (date: LocalDate) => {
     if (!timesCache.has(date)) timesCache.set(date, buildDayTimes(dayTimesInput, date));
     return timesCache.get(date)!;
   };
+  const engagementCache = new Map<LocalDate, EngagementTimes>();
+  const engagementFor = (date: LocalDate) => {
+    if (!engagementCache.has(date)) engagementCache.set(date, engagementTimes(clockInput, date));
+    return engagementCache.get(date)!;
+  };
   // The history is settled once; every slot below projects from that summary.
   const project = createHabitProjector(input, today);
+  const rules = input.habit.rules ?? DEFAULT_HABIT_RULES;
+  const profile: EngagementProfile = input.profile ?? "self";
+  const child = profile === "child";
   const unit = input.planUnit ?? "page";
   const streakShown = input.showStreak !== false;
   const stepVars: TemplateVars = {
@@ -255,6 +422,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
     zayt: input.showZayt ? 1 : undefined,
     streakShown: streakShown ? 1 : undefined,
     hasPlan: input.habit.hasPlan ? 1 : undefined,
+    adult: child ? undefined : 1,
   };
   const sharedVars = (date: LocalDate): TemplateVars => ({ ...stepVars, surah: input.facts(date).surah });
   // Lifetime and gaps read the stored days: the projection summarizes older history and adds no wird days.
@@ -265,24 +433,61 @@ export function planNotifications(input: PlannerInput): PlanResult {
     return count >= 3 ? count : undefined;
   };
   const streakDays = (length: number) => (streakShown && length >= 1 ? length : undefined);
-  const nightInput = {
-    clock,
-    prayers: input.prayers,
-    ramadanAnchor: prefs.ramadanAnchor,
-    isRamadan: input.isRamadan,
-    sleepMinutes: input.sleepMinutes ?? DEFAULT_SLEEP_MINUTES,
+  const tomorrowCutoff = (date: LocalDate) => (input.prayers(addDays(date, 1)) ? "dhuhr" : "12:30");
+  // Facts read every settled day (WP-02); the projector gives them without a replay per instant.
+  const factsMemo = new Map<string, EngagementFacts>();
+  const factsAt = (date: LocalDate, at: Date): EngagementFacts => {
+    // From V to L nothing settles (yesterday's make-up closed at C, before V), so the bedtime
+    // reminder reads the evening's facts.
+    const V = engagementFor(date).eveningAt;
+    const instant =
+      V && at.getTime() >= V.getTime() && at.getTime() <= engagementFor(date).sleepDayAt.getTime() ? V : at;
+    const key = `${date}|${instant.getTime()}`;
+    const known = factsMemo.get(key);
+    if (known) return known;
+    const projection = project(date, instant);
+    const facts = deriveFacts({
+      days: project.settledDays(date, instant),
+      snapshot: projection.snapshot,
+      grace: projection.grace,
+      rules,
+      setupDate: input.setupDate ?? null,
+      profile,
+      showStreak: streakShown,
+      minimum: input.minimum,
+      restDay: restOn(date),
+      restDays: restOn,
+    });
+    factsMemo.set(key, facts);
+    return facts;
   };
+  const deadlineAt = (date: LocalDate, facts: EngagementFacts, evening: EveningKind | null, at: Date): RealDeadline =>
+    realDeadline({ facts, times: engagementFor(date), yesterday: engagementFor(addDays(date, -1)), evening, now: at });
   // 2.3: when R is after midnight, the night until W belongs to yesterday, so no line says "today"
   // before W. With R before midnight the day changes at midnight as usual.
-  const wakeCache = new Map<LocalDate, number>();
   const awakeAt = (date: LocalDate, at: Date): TemplateVars => {
-    if (!wakeCache.has(date)) {
-      const night = addDays(date, -1);
-      const afterMidnight = sleepAt(nightInput, night).getTime() > dayEndAt(clock, night).getTime();
-      wakeCache.set(date, afterMidnight ? wakeAfter(nightInput, night).getTime() : -Infinity);
-    }
-    return { awake: at.getTime() >= wakeCache.get(date)! ? 1 : undefined };
+    const times = engagementFor(date);
+    const afterMidnight = times.sleptAt.getTime() > clock.at(date, 0).getTime();
+    return { awake: !afterMidnight || at.getTime() >= times.wokeAt.getTime() ? 1 : undefined };
   };
+
+  // 2.5.1: the kinds of earlier evenings, from the evening cues that went out, then the kinds this
+  // plan chose for its earlier dates. They feed the 4-in-7 and 2-in-7 caps and the repeat rule.
+  const eveningKinds = new Map<LocalDate, EveningKind>();
+  for (const item of input.delivered) {
+    if (item.type !== "streak_at_risk") continue;
+    const kind = kindOfFamily(templateById(item.templateId)?.family);
+    if (kind) eveningKinds.set(item.localDate, kind);
+  }
+  for (const [date, kind] of input.pastEvenings ?? []) if (date < today) eveningKinds.set(date, kind);
+  const historyFor = (date: LocalDate): EveningHistory =>
+    Array.from({ length: 7 }, (_, index) => eveningKinds.get(addDays(date, index - 7)) ?? null);
+  const evenings: PlannedEvening[] = [];
+  // 3.5: bedtime reminders delivered or planned, by date.
+  const bedtimeDates = new Set(
+    input.delivered.filter((item) => item.type === "late_reminder").map((item) => item.localDate),
+  );
+  const elsewhere = input.elsewhere !== null && input.elsewhere !== undefined;
 
   const candidates: Candidate[] = [];
   const skipped: SkippedSlot[] = [];
@@ -293,10 +498,11 @@ export function planNotifications(input: PlannerInput): PlanResult {
   for (let offset = 0; offset < horizon; offset += 1) {
     const date = addDays(today, offset);
     const times = timesFor(date);
+    const day = engagementFor(date);
     const weekday = clock.weekdayOf(date);
     const base = sharedVars(date);
-    // A slot at a time the user chose (the anchor, the second sitting, the bedtime reminder) finds
-    // them awake, so its lines may say "today" even before W.
+    // A slot at a time the user chose (the anchor, the second sitting) finds them awake, so its lines
+    // may say "today" even before W.
     const slotVars = (vars: TemplateVars, at: Date, chosen: boolean): TemplateVars => ({
       ...vars,
       ...partOfDay(clock, at),
@@ -309,6 +515,23 @@ export function planNotifications(input: PlannerInput): PlanResult {
         localDate: date,
         times,
       });
+
+    // Friday al-Kahf: opt-in, independent of the wird, stopped only by a pause (STR-13). LS-E keeps it,
+    // since it is not about the wird.
+    if (prefs.types.friday_kahf && weekday === 5 && project(date, times.kahfAt).snapshot.headline.kind !== "paused") {
+      add({
+        type: "friday_kahf",
+        at: times.kahfAt,
+        vars: {},
+        route: "kahf",
+        priority: PRIORITY.kahf,
+        exemptQuiet: false,
+        backoff: false,
+        bucket: "extra",
+      });
+    }
+    // LS-E (2.6): someone who keeps the wird elsewhere gets nothing about it but their own Later.
+    if (elsewhere) continue;
 
     // Morning slot: one of make-up, earn-back, grace note, wird reminder or comeback.
     const morning = project(date, times.anchorAt);
@@ -328,29 +551,60 @@ export function planNotifications(input: PlannerInput): PlanResult {
       g: morning.snapshot.graceHeld,
       graceYesterday: morning.snapshot.recentGraceDay === addDays(date, -1) ? 1 : undefined,
     });
-    // LS-1: nothing has counted yet, so the morning reminder is the first wird (8.2.2).
-    const wirdFamily: TemplateFamily = headline.kind === "start" || headline.kind === "empty" ? "start" : "wird";
-    // Slots at the anchor come at the time the user chose for reminders (3.3), so quiet hours, which
-    // keep unasked-for messages out of the night, do not apply to them. Otherwise an anchor such as
-    // 90 minutes after Isha could never fire.
-    const wirdCandidate = () =>
+    // Slots at the anchor come at the time the user chose for reminders (3.6), so the quiet night,
+    // which keeps unasked-for messages out of the night, does not apply to them. Otherwise an anchor
+    // such as 90 minutes after Isha could never fire.
+    const morningCandidate = (
+      candidate: Omit<
+        Candidate,
+        "localDate" | "times" | "at" | "route" | "priority" | "exemptQuiet" | "bucket" | "morning"
+      > &
+        Partial<Pick<Candidate, "route" | "priority">>,
+    ) =>
       add({
-        type: "wird_reminder",
         at: times.anchorAt,
-        vars: wirdVars,
-        family: wirdFamily,
         route: "wird",
-        priority: 1,
+        priority: PRIORITY.morning,
         exemptQuiet: true,
-        backoff: true,
-        late: false,
+        bucket: "wird",
+        morning: true,
+        ...candidate,
       });
 
-    // 8.9: the make-up reminder comes at the anchor, or 90 minutes before the cutoff when that is earlier.
+    // 3.2: the make-up reminder comes at the anchor, or 90 minutes before the cutoff when that is earlier.
     const cutoffAt = makeUpCutoff(input, addDays(date, -1));
-    const leadAt = minutesBefore(cutoffAt, MAKE_UP_LEAD_MINUTES);
+    const leadAt = plusMinutes(cutoffAt, -MAKE_UP_LEAD_MINUTES);
     const makeUpAt = leadAt.getTime() < times.anchorAt.getTime() ? leadAt : times.anchorAt;
     const makeUp = project(date, makeUpAt).snapshot;
+    // 3.2: earn-back on window day 1 comes at max(C + 30 min, A).
+    const earnBackAt = later(plusMinutes(cutoffAt, EARN_BACK_AFTER_CUTOFF_MINUTES), times.anchorAt);
+    const earnBackOpenCandidate = () => {
+      const state = project(date, earnBackAt);
+      const open = state.snapshot.headline;
+      if (open.kind !== "earn_back" || open.earnBack.windowStart !== date || isCoveredToday(state.snapshot)) return;
+      if (!prefs.types.earnback_open || once("earnback_open", open.earnBack.windowStart, open.earnBack.windowEnd))
+        return;
+      const todayFull = state.days.some((item) => item.localDate === date && item.fullMet);
+      const path = earnBackPath(open.earnBack, date, state.snapshot.streak.doneToday, todayFull);
+      if (!path) return;
+      const atAnchor = earnBackAt.getTime() === times.anchorAt.getTime();
+      add({
+        type: "earnback_open",
+        at: earnBackAt,
+        vars: {
+          ...base,
+          days: streakDays(open.earnBack.brokenLength),
+          path: path.key,
+          pathWeekday: path.weekdayDate ?? undefined,
+        },
+        route: "home",
+        priority: PRIORITY.earnBack,
+        exemptQuiet: atAnchor,
+        backoff: false,
+        bucket: "wird",
+        morning: atAnchor,
+      });
+    };
 
     // Home shows yesterday's open make-up even on an excused or paused day, but a reminder to recite
     // today would press on a day the user set aside, so it is not sent then. A day already done is
@@ -364,6 +618,9 @@ export function planNotifications(input: PlannerInput): PlanResult {
       !isSetAsideToday(makeUp, input.habit.pause, date) &&
       prefs.types.makeup_window
     ) {
+      const facts = factsAt(date, makeUpAt);
+      const deadline = deadlineAt(date, facts, null, makeUpAt);
+      const atAnchor = makeUpAt.getTime() === times.anchorAt.getTime();
       add({
         type: "makeup_window",
         at: makeUpAt,
@@ -372,41 +629,41 @@ export function planNotifications(input: PlannerInput): PlanResult {
           days: streakDays(makeUp.streak.length),
           cutoff: times.prayerTimesSet ? "dhuhr" : "12:30",
           // 8.2.6: a held grace day covers yesterday if it is not made up, so the grace lines apply.
-          graceCovers: makeUp.graceHeld > 0 ? 1 : undefined,
+          graceCovers: facts.afterDeadline === "grace" ? 1 : undefined,
+          // P-04: the streak ending is named only from C − 90 min, and the grace stake only in make-up.
+          lossWords: deadline.lossWords ? 1 : undefined,
+          graceStakeWords: deadline.graceStakeWords ? 1 : undefined,
+          restart: facts.afterDeadline === "restart" ? 1 : undefined,
+          hold: facts.afterDeadline === "hold" ? 1 : undefined,
         },
         route: "wird",
-        priority: 1,
-        exemptQuiet: false,
+        priority: PRIORITY.morning,
+        exemptQuiet: atAnchor,
         backoff: true,
-        late: false,
+        bucket: "wird",
+        morning: true,
       });
     } else if (!isCoveredToday(morning.snapshot)) {
-      const todayFull = morning.days.some((day) => day.localDate === date && day.fullMet);
-      const path =
-        headline.kind === "earn_back"
-          ? earnBackPath(headline.earnBack, date, morning.snapshot.streak.doneToday, todayFull)
-          : null;
-      if (
-        headline.kind === "earn_back" &&
-        path !== null &&
-        prefs.types.earnback_open &&
-        !once("earnback_open", headline.earnBack.windowStart, headline.earnBack.windowEnd)
-      ) {
-        add({
-          type: "earnback_open",
-          at: times.anchorAt,
-          vars: {
-            ...base,
-            days: streakDays(headline.earnBack.brokenLength),
-            path: path.key,
-            pathWeekday: path.weekdayDate ?? undefined,
-          },
-          route: "home",
-          priority: 1,
-          exemptQuiet: true,
-          backoff: false,
-          late: false,
-        });
+      if (headline.kind === "earn_back") {
+        // Window day 1 gets its one note below; days 2 and 3 the earn-back day lines.
+        if (headline.earnBack.windowStart !== date && prefs.types.wird_reminder) {
+          // 3.2: window days 2 and 3 get the earn-back day lines in the morning slot.
+          const todayFull = morning.days.some((item) => item.localDate === date && item.fullMet);
+          const path = earnBackPath(headline.earnBack, date, morning.snapshot.streak.doneToday, todayFull);
+          if (path) {
+            morningCandidate({
+              type: "wird_reminder",
+              family: "earnBackDay",
+              vars: {
+                ...base,
+                path: path.key,
+                pathWeekday: path.weekdayDate ?? undefined,
+                dayOrd: diffDays(headline.earnBack.windowStart, date) + 1,
+              },
+              backoff: false,
+            });
+          }
+        }
       } else if (
         headline.kind === "at_risk" &&
         morning.snapshot.recentGraceDay !== null &&
@@ -416,68 +673,100 @@ export function planNotifications(input: PlannerInput): PlanResult {
         // then gets the ordinary morning family, as with the grace note turned off (3.1).
         hasTemplate("grace_used", "graceUsed", slotVars(graceVars(), times.anchorAt, true))
       ) {
-        add({
-          type: "grace_used",
-          at: times.anchorAt,
-          vars: graceVars(),
-          route: "home",
-          priority: 1,
-          exemptQuiet: true,
-          backoff: false,
-          late: false,
-        });
-      } else if (
-        headline.kind === "at_risk" ||
-        headline.kind === "empty" ||
-        headline.kind === "start" ||
-        headline.kind === "make_up_open"
-      ) {
-        if (prefs.types.wird_reminder) wirdCandidate();
+        morningCandidate({ type: "grace_used", vars: graceVars(), route: "home", backoff: false });
+      } else if (headline.kind === "start" || headline.kind === "empty") {
+        // LS-1 (2.6): nothing has counted yet, so the morning reminder is the first wird (8.2.2),
+        // tapering to a stop note on day 28.
+        const dayNumber = diffDays(input.startSince ?? today, date) + 1;
+        if (dayNumber === START_STOP_DAY) {
+          morningCandidate({ type: "quiet_notice", family: "quiet", vars: base, route: "home", backoff: false });
+        } else if (prefs.types.wird_reminder && startDayKept(dayNumber)) {
+          morningCandidate({ type: "wird_reminder", family: "start", vars: wirdVars, backoff: true });
+        }
+      } else if (headline.kind === "at_risk" || headline.kind === "make_up_open") {
+        if (prefs.types.wird_reminder)
+          morningCandidate({ type: "wird_reminder", family: "wird", vars: wirdVars, backoff: true });
       } else if (prefs.types.comeback) {
         const comeback = comebackCadence(morning.days, date, weekday, input.isRamadanStart(date));
         if (comeback) {
-          add({
+          morningCandidate({
             type: "comeback",
-            at: times.anchorAt,
             vars: { ...base, lifetime: lifetimeBefore(date), ramadan: comeback.ramadan ? 1 : undefined },
             family: comeback.ramadan ? "season" : comebackTier(gapBefore(storedDays, date, restOn)),
-            route: "wird",
-            priority: 1,
-            exemptQuiet: true,
             backoff: comeback.backoff,
-            late: false,
           });
         }
       }
     }
 
-    // Evening: streak at risk (5.8.2), only with a streak of 2 or more and no wird yet.
-    if (prefs.types.streak_at_risk) {
-      const evening = project(date, times.atRiskAt).snapshot;
-      if (evening.headline.kind === "at_risk" && evening.streak.length >= 2) {
-        add({
-          type: "streak_at_risk",
-          at: times.atRiskAt,
-          vars: {
-            ...base,
-            days: streakDays(evening.streak.length),
-            nextDays: streakShown ? evening.streak.length + 1 : undefined,
-            lifetime: lifetimeBefore(date),
-          },
-          route: "wird",
-          priority: 2,
-          exemptQuiet: false,
-          backoff: true,
-          late: false,
-        });
+    // The earn-back window opens when yesterday's make-up closes unmade with no grace day to cover
+    // it: one note on window day 1. Other mornings cannot open one, so they are not projected again.
+    if (headline.kind === "earn_back" || (makeUp.headline.kind === "make_up_open" && makeUp.graceHeld === 0)) {
+      earnBackOpenCandidate();
+    }
+
+    // Evening at V (2.3, 2.5.1): an open evening with a run of 2 or more, or a first-week evening,
+    // worded by its evening kind. V is dropped within 3 hours of the morning cue on either side (3.4).
+    const V = day.eveningAt;
+    if (
+      prefs.types.streak_at_risk &&
+      V &&
+      Math.abs(V.getTime() - times.anchorAt.getTime()) >= WIRD_SPACING_MINUTES * MINUTE
+    ) {
+      const projected = project(date, V).snapshot;
+      if (projected.headline.kind === "at_risk") {
+        const facts = factsAt(date, V);
+        if (facts.dayOpen && (runLength(projected) >= 2 || facts.firstWeekEvening)) {
+          const kind = eveningKind({ ...facts, calmEvenings: input.calmEvenings ?? false }, historyFor(date));
+          if (kind) {
+            eveningKinds.set(date, kind);
+            evenings.push({ localDate: date, kind, stake: facts.stake });
+            const deadline = deadlineAt(date, facts, kind, V);
+            const vars: TemplateVars = {
+              ...base,
+              days: streakDays(facts.streak),
+              nextDays: streakShown && facts.streak >= 1 ? facts.streak + 1 : undefined,
+              lifetime: lifetimeBefore(date),
+              g: facts.graceHeld,
+              cutoff: tomorrowCutoff(date),
+              dayOrd: kind === "firstWeek" ? facts.wirdDayNumber : undefined,
+              first: facts.firstRun ? 1 : undefined,
+              one: unit === "page" && input.minimum.pages === 1 ? 1 : undefined,
+              kDays: kind === "milestone" ? facts.milestoneIn : undefined,
+              milestoneDays: kind === "milestone" && facts.milestoneKind === "streak" ? facts.nextMilestone : undefined,
+              lifetimeMilestone:
+                kind === "milestone" && facts.milestoneKind === "lifetime" ? facts.nextLifetimeMilestone : undefined,
+              graceStakeWords: deadline.graceStakeWords ? 1 : undefined,
+            };
+            // A kind whose lines all need a value this date lacks falls back to the gain lines.
+            const family = KIND_FAMILY[kind];
+            const usable = hasTemplate("streak_at_risk", family, slotVars(vars, V, false)) ? family : "gain";
+            add({
+              type: "streak_at_risk",
+              at: V,
+              vars,
+              family: usable,
+              route: "wird",
+              priority: PRIORITY.evening,
+              exemptQuiet: false,
+              backoff: true,
+              bucket: "wird",
+            });
+          }
+        }
       }
     }
 
     // REMIND-07: the second sitting for review, only while review is left. It is not a wird reminder, so
     // it stays due after today's minimum. It must come after the main sitting on the same date, and it
-    // comes at the time the user chose, so quiet hours do not apply. Ignoring it never raises back-off.
+    // comes at the time the user chose, so the quiet night does not apply. Ignoring it never raises back-off.
     const reviewAt = times.reviewAt;
-    if (prefs.reviewAnchor && reviewAt && reviewFitsDay(clock, date, times.anchorAt, reviewAt) && input.reviewLeft?.(date)) {
+    if (
+      prefs.reviewAnchor &&
+      reviewAt &&
+      reviewFitsDay(clock, date, times.anchorAt, reviewAt) &&
+      input.reviewLeft?.(date)
+    ) {
       const review = project(date, reviewAt);
       if (reviewSittingGate(review.snapshot, review.days, input.habit.pause, date)) {
         add({
@@ -486,54 +775,53 @@ export function planNotifications(input: PlannerInput): PlanResult {
           // Only today's review is known; a later date's copy says "if you have review left".
           vars: { ...base, reviewLeft: date === today ? 1 : undefined },
           route: "wird",
-          priority: 4,
+          priority: PRIORITY.review,
           exemptQuiet: true,
           backoff: true,
-          late: false,
+          bucket: "extra",
         });
       }
     }
 
-    // Late reminder: opt-in and exempt from quiet hours. Planning at 23:00 or later schedules no new
-    // one for today, but keeps one already set, so a replan late in the evening does not cancel it.
-    if (prefs.types.late_reminder) {
-      const lateDay = project(date, times.lateAt).snapshot;
+    // Bedtime at L (2.3, 3.3, 3.5): opt-in, only when the streak itself is at stake (no grace day
+    // covers tonight), never for a child, at most twice in any 7 days. Planning within 15 minutes
+    // of L schedules no new one for today, but keeps one already set.
+    const L = day.bedtimeAt;
+    if (prefs.types.late_reminder && !child) {
+      const lateDay = project(date, L).snapshot;
       if (lateDay.headline.kind === "at_risk" && lateDay.streak.length >= 2) {
-        const lateHour = date === today && clock.minutesOf(now) >= 23 * 60;
-        add({
-          existingOnly: lateHour || undefined,
-          type: "late_reminder",
-          at: times.lateAt,
-          vars: {
-            ...base,
-            days: streakDays(lateDay.streak.length),
-            cutoff: input.prayers(addDays(date, 1)) ? "dhuhr" : "12:30",
-          },
-          route: "wird",
-          priority: 5,
-          exemptQuiet: true,
-          backoff: true,
-          late: true,
-        });
+        const facts = factsAt(date, L);
+        const deadline = deadlineAt(date, facts, eveningKinds.get(date) ?? null, L);
+        const recent = Array.from({ length: 6 }, (_, index) => addDays(date, index - 6)).filter((item) =>
+          bedtimeDates.has(item),
+        );
+        if (facts.stake === "streak" && deadline.bedtime && recent.length < BEDTIME_PER_WEEK) {
+          bedtimeDates.add(date);
+          const keepOnly = date === today && now.getTime() >= plusMinutes(L, -BEDTIME_KEEP_ONLY_MINUTES).getTime();
+          add({
+            existingOnly: keepOnly || undefined,
+            type: "late_reminder",
+            at: L,
+            vars: {
+              ...base,
+              days: streakDays(facts.streak),
+              cutoff: tomorrowCutoff(date),
+              lossWords: deadline.lossWords ? 1 : undefined,
+              restart: facts.afterDeadline === "restart" ? 1 : undefined,
+              hold: facts.afterDeadline === "hold" ? 1 : undefined,
+            },
+            route: "wird",
+            priority: PRIORITY.bedtime,
+            exemptQuiet: false,
+            backoff: true,
+            bucket: "bedtime",
+          });
+        }
       }
-    }
-
-    // Friday al-Kahf: opt-in, independent of the wird, stopped only by a pause (STR-13).
-    if (prefs.types.friday_kahf && weekday === 5 && project(date, times.kahfAt).snapshot.headline.kind !== "paused") {
-      add({
-        type: "friday_kahf",
-        at: times.kahfAt,
-        vars: {},
-        route: "kahf",
-        priority: 3,
-        exemptQuiet: false,
-        backoff: false,
-        late: false,
-      });
     }
   }
 
-  const remindLater = remindLaterCandidate(input, today, timesFor, project, sharedVars, skipped);
+  const remindLater = remindLaterCandidate(input, today, timesFor, engagementFor, project, sharedVars, skipped);
   if (remindLater) remindLater.vars = { ...remindLater.vars, ...awakeAt(remindLater.localDate, remindLater.at) };
   if (remindLater) candidates.push(remindLater);
 
@@ -542,46 +830,12 @@ export function planNotifications(input: PlannerInput): PlanResult {
   const sent = (candidate: Candidate) =>
     candidate.type !== "remind_later" &&
     input.delivered.some((item) => item.type === candidate.type && item.localDate === candidate.localDate);
-  // REMIND-07: one message when the review reminder falls within 30 minutes of another reminder of its
-  // day, planned or already shown (or held late by the OS), even when an earlier run sent it. The
-  // other one keeps its wording: the main sitting, the streak at risk or al-Kahf.
   const shown = [...input.delivered, ...(input.late ?? [])];
-  const nearOther = (candidate: Candidate, others: readonly { type: string; localDate: LocalDate; at: Date }[]) =>
-    others.some(
-      (item) =>
-        item.type !== "review_reminder" &&
-        item.localDate === candidate.localDate &&
-        Math.abs(item.at.getTime() - candidate.at.getTime()) <= REVIEW_MERGE_MINUTES * MINUTE,
-    );
-  // NOT-07 caps per date, counting everything that already fired that day, follow-ups included. A
-  // follow-up ranks first, so it takes the place of the lowest-ranked later reminder of its day only
-  // when the cap would otherwise be exceeded.
-  const capDate = (date: LocalDate, list: readonly Candidate[]) => {
-    const kept: Candidate[] = [];
-    const dropped: Candidate[] = [];
-    let used =
-      input.delivered.filter((item) => item.localDate === date && item.at.getTime() <= now.getTime()).length +
-      (input.late ?? []).filter((item) => item.localDate === date).length;
-    const ordered = [...list].sort((a, b) => a.priority - b.priority || a.at.getTime() - b.at.getTime());
-    for (const candidate of ordered.filter((item) => !item.late)) {
-      if (used < DAILY_CAP) {
-        kept.push(candidate);
-        used += 1;
-      } else dropped.push(candidate);
-    }
-    for (const candidate of ordered.filter((item) => item.late)) {
-      if (used < LATE_DAY_CAP) {
-        kept.push(candidate);
-        used += 1;
-      } else dropped.push(candidate);
-    }
-    return { kept, dropped };
-  };
 
-  // Day by day in date order: the timing filters, then the cap. A reminder sent and left unanswered
-  // until a session, which replans, counts as ignored for the reminders after it (NOT-09), but only
-  // one the cap keeps is sent. So within a day the timing runs again counting only the reminders the
-  // first pass kept, and the next day starts from the kept ones.
+  // Day by day in date order: the timing filters, the Kahf merge, collisions, then the caps. A
+  // reminder sent and left unanswered until a session, which replans, counts as ignored for the
+  // reminders after it (NOT-09), but only one the caps keep is sent. So within a day the timing runs
+  // again counting only the reminders the first pass kept, and the next day starts from the kept ones.
   const accepted: Candidate[] = [];
   let projectedIgnored = input.ignoredCount ?? null;
   const byDate = new Map<LocalDate, Candidate[]>();
@@ -591,33 +845,36 @@ export function planNotifications(input: PlannerInput): PlanResult {
   for (const date of [...byDate.keys()].sort()) {
     const list = byDate.get(date)!;
     const dayStart = projectedIgnored;
+    const shownToday = shown.filter((item) => item.localDate === date);
     const timeDate = (counts: (candidate: Candidate) => boolean) => {
       const timed: Candidate[] = [];
       const late: SkippedSlot[] = [];
       let projected = dayStart;
       for (const candidate of list) {
         const level = projected === null ? input.backoff : backoffLevel(projected);
-        const reason = timingProblem(candidate, now, level, input.weekStart, clock) ?? (sent(candidate) ? "sent" : null);
-        if (reason) late.push({ type: candidate.type, localDate: candidate.localDate, at: candidate.at, reason });
+        const reason =
+          timingProblem(candidate, now, level, input.weekStart, clock, engagementFor(candidate.localDate)) ??
+          (sent(candidate) ? "sent" : null);
+        if (reason) late.push(skipOf(candidate, reason));
         else {
           timed.push(candidate);
           if (projected !== null && COUNTED_FOR_BACKOFF.has(candidate.type) && counts(candidate)) projected += 1;
         }
       }
-      const merged = timed.filter(
-        (candidate) => candidate.type === "review_reminder" && (nearOther(candidate, timed) || nearOther(candidate, shown)),
-      );
-      for (const candidate of merged) late.push({ type: candidate.type, localDate: candidate.localDate, at: candidate.at, reason: "merged" });
-      const kept = timed.filter((candidate) => !merged.includes(candidate));
-      return { timed: kept, skippedHere: late, ...capDate(date, kept) };
+      const merged = mergeKahf(timed);
+      const { kept: spaced, dropped: collided } = resolveCollisions(merged, shownToday);
+      for (const candidate of collided) late.push(skipOf(candidate, "merged"));
+      const capped = capDate(spaced, shownToday, now, clock.weekdayOf(date) === 5);
+      return { skippedHere: late, ...capped };
     };
     const first = timeDate(() => true);
     const firstKept = new Set(first.kept);
     const final = first.dropped.length === 0 ? first : timeDate((candidate) => firstKept.has(candidate));
     skipped.push(...final.skippedHere);
-    for (const candidate of final.dropped) skipped.push({ type: candidate.type, localDate: date, at: candidate.at, reason: "cap" });
+    for (const candidate of final.dropped) skipped.push(skipOf(candidate, "cap"));
     accepted.push(...final.kept);
-    if (dayStart !== null) projectedIgnored = dayStart + final.kept.filter((candidate) => COUNTED_FOR_BACKOFF.has(candidate.type)).length;
+    if (dayStart !== null)
+      projectedIgnored = dayStart + final.kept.filter((candidate) => COUNTED_FOR_BACKOFF.has(candidate.type)).length;
   }
 
   // Templates, in time order so earlier slots count toward later no-repeat checks.
@@ -635,7 +892,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
       preferredId: input.preferredTemplates?.get(`${candidate.type}|${candidate.localDate}`) ?? null,
     });
     if (!template) {
-      skipped.push({ type: candidate.type, localDate: candidate.localDate, at: candidate.at, reason: "no_template" });
+      skipped.push(skipOf(candidate, "no_template"));
       continue;
     }
     history.push({ templateId: template.id, at: candidate.at });
@@ -651,7 +908,168 @@ export function planNotifications(input: PlannerInput): PlanResult {
       ...(candidate.existingOnly ? { existingOnly: true } : {}),
     });
   }
-  return { slots, skipped };
+  const plannedEvenings = new Set(slots.filter((slot) => slot.type === "streak_at_risk").map((slot) => slot.localDate));
+  return { slots, skipped, evenings: evenings.filter((item) => plannedEvenings.has(item.localDate)) };
+}
+
+/**
+ * 2.4 run: the consecutive kept days behind the streak. Under the new rules a grace day keeps the run
+ * without adding to the streak, so a run of 2 can carry a streak of 1 (3.2's "run ≥ 2").
+ */
+function runLength(snapshot: HabitSnapshot): number {
+  const { startDay, lastCoveredDay } = snapshot.streak;
+  return startDay && lastCoveredDay ? diffDays(startDay, lastCoveredDay) + 1 : 0;
+}
+
+function skipOf(candidate: Candidate, reason: SkipReason): SkippedSlot {
+  return { type: candidate.type, localDate: candidate.localDate, at: candidate.at, reason };
+}
+
+/** LS-1 (2.6): daily on days 1 to 7, every other day to 14, then day 21; day 28 is the stop note. */
+export function startDayKept(dayNumber: number): boolean {
+  if (dayNumber < 1) return true;
+  if (dayNumber <= START_DAILY_UNTIL) return true;
+  if (dayNumber <= START_EVERY_OTHER_UNTIL) return dayNumber % 2 === 0;
+  return START_WEEKLY_DAYS.includes(dayNumber);
+}
+
+/**
+ * 3.4: al-Kahf and the morning wird reminder within 2 hours become one notification at the chosen
+ * time, worded notifTKahfMerged, opening the Mushaf at 18:1. It counts as the morning cue.
+ */
+function mergeKahf(list: readonly Candidate[]): Candidate[] {
+  const kahf = list.find((candidate) => candidate.type === "friday_kahf");
+  const wird = list.find(
+    (candidate) => candidate.type === "wird_reminder" && (candidate.family === "wird" || candidate.family === "start"),
+  );
+  if (!kahf || !wird || Math.abs(kahf.at.getTime() - wird.at.getTime()) > KAHF_MERGE_MINUTES * MINUTE) return [...list];
+  const merged: Candidate = {
+    ...kahf,
+    at: wird.at,
+    vars: wird.vars,
+    family: "kahfMerged",
+    exemptQuiet: wird.exemptQuiet,
+    bucket: "wird",
+    morning: true,
+  };
+  return list
+    .filter((candidate) => candidate !== kahf && candidate !== wird)
+    .concat(merged)
+    .sort((a, b) => a.at.getTime() - b.at.getTime());
+}
+
+/** The gap one notification keeps from another of its day (3.4), in minutes. */
+function spacingBetween(a: { type: string; morning?: boolean }, b: { type: string; morning?: boolean }): number {
+  const pair = new Set([a.type, b.type]);
+  // 2.3 keeps the evening and the bedtime reminder at least 90 minutes apart by construction.
+  if (pair.has("streak_at_risk") && pair.has("late_reminder")) return 0;
+  if ((isEveningSpaced(a.type) && b.morning) || (isEveningSpaced(b.type) && a.morning)) return WIRD_SPACING_MINUTES;
+  return COLLISION_MINUTES;
+}
+
+/** Notifications already shown count as the morning cue when they were one. */
+function shownMorning(item: DeliveredReminder): boolean {
+  if (item.type === "friday_kahf") return templateById(item.templateId)?.family === "kahfMerged";
+  return ["wird_reminder", "makeup_window", "grace_used", "comeback", "quiet_notice"].includes(item.type);
+}
+
+/**
+ * 3.4: within 30 minutes of another notification of its day, planned or already shown, only the
+ * higher-priority one is sent; an evening cue also keeps 3 hours from the morning cue. Later, which
+ * the user asked for, is never dropped for one already shown.
+ */
+function resolveCollisions(
+  list: readonly Candidate[],
+  shown: readonly DeliveredReminder[],
+): { kept: Candidate[]; dropped: Candidate[] } {
+  const kept: Candidate[] = [];
+  const dropped: Candidate[] = [];
+  const blockers = shown.map((item) => ({ type: item.type, at: item.at, morning: shownMorning(item) }));
+  const ordered = [...list].sort((a, b) => a.priority - b.priority || a.at.getTime() - b.at.getTime());
+  for (const candidate of ordered) {
+    const near = (other: { type: string; at: Date; morning?: boolean }) => {
+      const gap = spacingBetween(candidate, other) * MINUTE;
+      const distance = Math.abs(other.at.getTime() - candidate.at.getTime());
+      // Within 30 minutes counts its end; the 3-hour spacing does not.
+      return gap === COLLISION_MINUTES * MINUTE ? distance <= gap : distance < gap;
+    };
+    const blockedByShown = candidate.type !== "remind_later" && blockers.some(near);
+    if (blockedByShown || kept.some(near)) dropped.push(candidate);
+    else kept.push(candidate);
+  }
+  return { kept: kept.sort((a, b) => a.at.getTime() - b.at.getTime()), dropped };
+}
+
+function bucketOfShown(item: DeliveredReminder): Bucket {
+  if (item.type === "late_reminder") return "bedtime";
+  if (item.type === "review_reminder") return "extra";
+  if (item.type === "friday_kahf") return templateById(item.templateId)?.family === "kahfMerged" ? "wird" : "extra";
+  return "wird";
+}
+
+/**
+ * 3.5 caps for one date, counting what already fired that day, follow-ups included: 2 wird-type, 1
+ * bedtime, 1 extra, 3 in all. A follow-up ranks first, so it takes the place of the lowest-ranked later
+ * reminder of its day only when a cap would otherwise be exceeded. On a Friday that would reach 4,
+ * the morning wird reminder gives way and al-Kahf carries its step.
+ */
+function capDate(
+  list: readonly Candidate[],
+  shown: readonly DeliveredReminder[],
+  now: Date,
+  friday: boolean,
+): { kept: Candidate[]; dropped: Candidate[] } {
+  const used: Record<Bucket, number> = { wird: 0, bedtime: 0, extra: 0 };
+  let total = 0;
+  for (const item of shown) {
+    if (item.at.getTime() > now.getTime()) continue;
+    used[bucketOfShown(item)] += 1;
+    total += 1;
+  }
+  const limit: Record<Bucket, number> = { wird: WIRD_CAP, bedtime: BEDTIME_CAP, extra: EXTRA_CAP };
+  const fits = (pool: readonly Candidate[]) => {
+    const count = { ...used };
+    let sum = total;
+    const kept: Candidate[] = [];
+    const dropped: Candidate[] = [];
+    for (const candidate of [...pool].sort((a, b) => a.priority - b.priority || a.at.getTime() - b.at.getTime())) {
+      if (count[candidate.bucket] < limit[candidate.bucket] && sum < TOTAL_CAP) {
+        kept.push(candidate);
+        count[candidate.bucket] += 1;
+        sum += 1;
+      } else dropped.push(candidate);
+    }
+    return { kept, dropped };
+  };
+  if (friday) {
+    // How many would fire under the per-bucket caps alone, before the total of 3.
+    const count = { ...used };
+    let wouldFire = total;
+    for (const candidate of [...list].sort((a, b) => a.priority - b.priority)) {
+      if (count[candidate.bucket] < limit[candidate.bucket]) {
+        count[candidate.bucket] += 1;
+        wouldFire += 1;
+      }
+    }
+    const kahf = list.find((candidate) => candidate.type === "friday_kahf" && candidate.family !== "kahfMerged");
+    const wird = list.find(
+      (candidate) =>
+        candidate.type === "wird_reminder" && (candidate.family === "wird" || candidate.family === "start"),
+    );
+    if (wouldFire > TOTAL_CAP && kahf && wird) {
+      const carried: Candidate = {
+        ...kahf,
+        vars: { ...kahf.vars, ...wird.vars },
+        family: "kahfMerged",
+        bucket: "wird",
+        morning: true,
+      };
+      const result = fits(list.filter((candidate) => candidate !== kahf && candidate !== wird).concat(carried));
+      return { kept: result.kept.sort((a, b) => a.at.getTime() - b.at.getTime()), dropped: [...result.dropped, wird] };
+    }
+  }
+  const result = fits(list);
+  return { kept: result.kept.sort((a, b) => a.at.getTime() - b.at.getTime()), dropped: result.dropped };
 }
 
 /** 8.0 `am` (before 12:00) and `pm` (12:00 to 17:00) for the slot's local time. */
@@ -674,12 +1092,16 @@ function timingProblem(
   level: BackoffLevel,
   weekStart: number,
   clock: DayClock,
+  night: EngagementTimes,
 ): SkipReason | null {
   const at = candidate.at.getTime();
   if (at <= now.getTime()) return "past";
   if (at >= candidate.times.endsAt.getTime() || clock.dateOf(candidate.at) !== candidate.localDate) return "expired";
-  if (!candidate.exemptQuiet && isQuietAt(candidate.times, candidate.at)) return "quiet";
-  if (candidate.backoff && !keptByBackoff(level, candidate.localDate, clock.weekdayOf(candidate.localDate), weekStart)) {
+  if (!candidate.exemptQuiet && inQuietNight(night, candidate.at)) return "quiet";
+  if (
+    candidate.backoff &&
+    !keptByBackoff(level, candidate.localDate, clock.weekdayOf(candidate.localDate), weekStart)
+  ) {
     return "backoff";
   }
   return null;
@@ -711,7 +1133,11 @@ export function comebackCadence(
     if (ramadanStart) return { backoff: false, ramadan: true };
     const since = diffDays(lastActive, date);
     if (DORMANT_WEEKLY_DAYS.includes(since)) return { backoff: false, ramadan: false };
-    if (since <= DORMANT_MONTHLY_UNTIL_DAYS && firstOfMonth && since > DORMANT_WEEKLY_DAYS[DORMANT_WEEKLY_DAYS.length - 1]) {
+    if (
+      since <= DORMANT_MONTHLY_UNTIL_DAYS &&
+      firstOfMonth &&
+      since > DORMANT_WEEKLY_DAYS[DORMANT_WEEKLY_DAYS.length - 1]
+    ) {
       return { backoff: false, ramadan: false };
     }
   }
@@ -722,6 +1148,7 @@ function remindLaterCandidate(
   input: PlannerInput,
   today: LocalDate,
   timesFor: (date: LocalDate) => ReminderDayTimes,
+  engagementFor: (date: LocalDate) => EngagementTimes,
   project: HabitProjector,
   sharedVars: (date: LocalDate) => TemplateVars,
   skipped: SkippedSlot[],
@@ -743,17 +1170,23 @@ function remindLaterCandidate(
   if (isCoveredToday(state)) return skip("state_changed");
   if (streakFingerprint(project(today, input.now).snapshot) !== pending.fingerprint) return skip("state_changed");
   if (at.getTime() <= input.now.getTime()) return skip("past");
+  // 2.8.1: never after R_day − 30 min, and never in the quiet night.
+  if (!laterFitsAt(engagementFor(date), at)) return skip("quiet");
   const length = state.streak.length;
   return {
     type: "remind_later",
     localDate: date,
     at,
-    vars: { ...sharedVars(date), ...partOfDay(input.clock, at), days: length >= 1 && input.showStreak !== false ? length : undefined },
+    vars: {
+      ...sharedVars(date),
+      ...partOfDay(input.clock, at),
+      days: length >= 1 && input.showStreak !== false ? length : undefined,
+    },
     route: "wird",
-    priority: 0,
+    priority: PRIORITY.later,
     exemptQuiet: false,
     backoff: false,
-    late: false,
+    bucket: "wird",
     times: timesFor(date),
   };
 }

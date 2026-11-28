@@ -152,7 +152,7 @@ describe("back-off counting (8.11, NOT-09)", () => {
 
 describe("templates (engagement 8.1, 8.2, NOT-12)", () => {
   const placeholders = (text: string) =>
-    [...new Set([...text.matchAll(/\{\{([^}:]+)(?::\w+)?\}\}/g)].map((match) => ({ n: "days", lifetimeN: "lifetime" })[match[1]] ?? match[1]))].sort();
+    [...new Set([...text.matchAll(/\{\{([^}:]+)(?::\w+)?\}\}/g)].map((match) => ({ n: "days", lifetimeN: "lifetime", milestone: "milestoneDays", lifetimeMilestoneN: "lifetimeMilestone", k: "kDays" } as Record<string, string>)[match[1]] ?? match[1]))].sort();
   const PLAIN_ALWAYS = { step: "pages:1", makeUpStep: "pages:2", cutoff: "dhuhr", awake: 1 } as const;
 
   it("gives every deployed type a pool, in both languages, with matching values after the alias table", () => {
@@ -169,20 +169,36 @@ describe("templates (engagement 8.1, 8.2, NOT-12)", () => {
     }
   });
 
-  it("keeps template ids unique and leaves out lines whose stake or predicate the planner cannot prove", () => {
+  it("keeps template ids unique and leaves out lines whose predicate the planner cannot prove", () => {
     const ids = NOTIFICATION_TEMPLATES.map((template) => template.id);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const key of ["notifTLateZ2", "notifTLateZ3", "notifTLateP2", "notifTMakeUpZ5", "notifTMakeUpZ8", "notifTWirdZ5", "notifTWirdZ10", "notifTBackSZ5", "notifTBack7Z2", "notifTBack14Z2"]) {
+    for (const key of ["notifTWirdZ5", "notifTWirdZ10", "notifTGsP5", "notifTBackSZ5", "notifTBack7Z2", "notifTBack14Z2"]) {
       expect({ key, planned: templateById(key) !== undefined }).toEqual({ key, planned: false });
     }
   });
 
-  it("never quotes religious text or names a loss in any reminder", () => {
+  it("plans stake lines only with the deadline's proof, and adult lines only for an adult (P-04, 8.0)", () => {
+    for (const key of ["notifTLateZ2", "notifTLateP2", "notifTMakeUpZ5", "notifTMakeUpZ11"]) {
+      expect({ key, needs: templateById(key)?.needs }).toEqual({ key, needs: expect.arrayContaining(["lossWords", "restart", "adult"]) });
+    }
+    for (const key of ["notifTLateZ3", "notifTMakeUpZ6"]) {
+      expect({ key, needs: templateById(key)?.needs }).toEqual({ key, needs: expect.arrayContaining(["lossWords", "hold", "adult"]) });
+    }
+    for (const key of ["notifTMakeUpZ8", "notifTMakeUpZ13"]) {
+      expect({ key, needs: templateById(key)?.needs }).toEqual({ key, needs: expect.arrayContaining(["graceStakeWords", "graceCovers"]) });
+    }
+    for (const template of NOTIFICATION_TEMPLATES.filter((item) => item.family === "graceStake" || item.family === "streakEvening")) {
+      expect({ id: template.id, adult: template.needs.includes("adult") }).toEqual({ id: template.id, adult: true });
+    }
+  });
+
+  it("never quotes religious text, and names a loss only in a line that needs the deadline's proof", () => {
     for (const language of ["en", "ar"] as const) {
       for (const template of NOTIFICATION_TEMPLATES) {
         const text = notificationsStrings[language][template.key];
         expect(text).not.toMatch(/Bukhari|Muslim \d|Abu Dawud|Tirmidhi|رواه|﴿|«|hasanat|حسنات/i);
-        expect(text).not.toMatch(/starts over|goes on hold|\blose\b|تبدأ من جديد|تُعلَّق|تخسر/i);
+        if (template.needs.includes("lossWords")) continue;
+        expect({ id: template.id, text }).not.toEqual({ id: template.id, text: expect.stringMatching(/starts over|goes on hold|\blose\b|تبدأ من جديد|تُعلَّق|تخسر/i) });
       }
     }
   });
@@ -272,7 +288,19 @@ describe("templates (engagement 8.1, 8.2, NOT-12)", () => {
     // What the planner always sets for a family: the step, and each family's own facts.
     const always: Readonly<Record<TemplateFamily, TemplateVars>> = {
       wird: {}, start: {}, gain: {}, later: {}, comebackShort: {}, comeback7: {}, comeback14: {}, comeback30: {}, kahf: {}, review: {},
-      bedtime: { cutoff: "dhuhr" },
+      kahfMerged: {}, calm: {},
+      // The LS-1 stop note says the plan is ready; without a plan the planner stops without a note.
+      quiet: { hasPlan: 1 },
+      // Each evening kind's own values: the first-week day, the grace balance and tomorrow's cutoff,
+      // the adult profile the stake kinds need, and a milestone's distance and target. A kind with no
+      // line for a date falls back to gain in the planner, but each has its own `*` line here.
+      firstWeekEvening: { dayOrd: 4 },
+      graceStake: { g: 1, cutoff: "dhuhr", adult: 1, graceStakeWords: 1 },
+      streakEvening: { cutoff: "dhuhr", adult: 1 },
+      milestone: { kDays: 2, lifetimeMilestone: 100 },
+      earnBackDay: { path: "path.full2", dayOrd: 2 },
+      // Only an adult gets the bedtime reminder (2.1).
+      bedtime: { cutoff: "dhuhr", adult: 1 },
       makeUp: { cutoff: "dhuhr" },
       earnBack: { path: "path.either3" },
       season: { ramadan: 1 },

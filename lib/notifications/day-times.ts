@@ -153,8 +153,9 @@ export function makeUpCutoff(input: Pick<DayTimesInput, "clock" | "prayers">, mi
 
 // ---------------------------------------------------------------------------------------------
 // Engagement spec v4, 2.3: sleep time R, R_day, the quiet night, W, the evening slot V, the fallback
-// slot F and the bedtime reminder L. They are keyed by the evening's local date. The deployed planner
-// still reads buildDayTimes (atRiskAt, lateAt, quietStartsAt); WP-09 moves it onto these.
+// slot F and the bedtime reminder L. They are keyed by the evening's local date. The planner reads
+// them through lib/engagement/clock.ts (WP-09); buildDayTimes' atRiskAt, lateAt and quiet hours are
+// left for the widget's evening band until WP-04 moves it.
 
 export type NightInput = Pick<DayTimesInput, "clock" | "prayers" | "ramadanAnchor" | "isRamadan"> &
   Readonly<{

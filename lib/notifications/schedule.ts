@@ -1,7 +1,7 @@
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
 import { sleepMinutesFor } from "@/lib/engagement/clock";
-import { recordDayDone } from "@/lib/engagement/log";
+import { recordDayDone, recordEveningKind } from "@/lib/engagement/log";
 import { readHabitDays } from "@/lib/habit/queries";
 import type { HabitSnapshot } from "@/lib/habit/snapshot";
 import { effectiveWeekStart, habitDayRulesOf, readHabitSettings } from "@/lib/habit/settings";
@@ -11,7 +11,7 @@ import { createId } from "@/lib/id";
 import { readPrayerLocation } from "@/lib/prayer/settings";
 import { createPrayerTimesLookup } from "@/lib/prayer/times";
 import { deviceClock, type DayClock } from "@/lib/notifications/clock";
-import { buildDayTimes, isQuietAt } from "@/lib/notifications/day-times";
+import { buildDayTimes } from "@/lib/notifications/day-times";
 import { projectHabit } from "@/lib/notifications/habit-projection";
 import {
   advanceIgnoredTally,
@@ -33,10 +33,12 @@ import {
 } from "@/lib/notifications/log";
 import {
   backoffLevel,
+  bedtimeMinutesOf,
   isCoveredToday,
   isSetAsideToday,
   PLAN_HORIZON_DAYS,
   planNotifications,
+  remindLaterFits,
   streakFingerprint,
   type DeliveredReminder,
   type PlannerInput,
@@ -55,6 +57,7 @@ import {
   readReminderPrefs,
   readUiLanguage,
   remindLaterSchema,
+  startSinceSchema,
   writeLocalSetting,
 } from "@/lib/notifications/settings";
 import { NO_REPEAT_DAYS, renderNotification, type Language, type SurahNames } from "@/lib/notifications/templates";
@@ -92,6 +95,8 @@ export type ReminderContext = Readonly<{
   surahNames: SurahNames;
   /** REMIND-07: today's review left, read only while the second sitting is on. */
   reviewLeft: ReviewLeft;
+  /** LS-1: the start date to store, when none is stored yet and nothing has been recited (2.6). */
+  startSinceToStore: LocalDate | null;
 }>;
 
 const NO_REVIEW_LEFT: ReviewLeft = { hasPlan: false, left: false };
@@ -193,6 +198,13 @@ export async function loadReminderContext(
       readLocalSetting(db, LOCAL_KEYS.backoff, backoffSchema),
       readHifzPlan(db).catch(() => null),
     ]);
+  // LS-1 (2.6) counts its days from the first start reminder: the stored date, or for an install
+  // that has none yet the first wird reminder in the log, else today.
+  const recited = days.some((day) => day.status === "done" || day.status === "made_up" || day.status === "earned_back");
+  const storedStart = recited ? null : await readLocalSetting(db, LOCAL_KEYS.startSince, startSinceSchema);
+  const firstLogged = recited || storedStart ? null : await readFirstWirdReminderDate(db, now);
+  const startSince = recited ? null : (storedStart?.since ?? (firstLogged && firstLogged < today ? firstLogged : today));
+  const startSinceToStore = !recited && !storedStart ? startSince : null;
   // NOT-09 counts from the latest session, not from the rows this run reads for templates and caps.
   const previous: IgnoredTally | null =
     storedBackoff && storedBackoff.since !== undefined
@@ -254,6 +266,10 @@ export async function loadReminderContext(
     showZayt: habitSettings.showZayt,
     showStreak: habitSettings.showStreak,
     sleepMinutes: sleepMinutesFor(habitSettings.profile, habitSettings.sleepTime),
+    profile: habitSettings.profile,
+    calmEvenings: habitSettings.calmEvenings,
+    elsewhere: habitSettings.elsewhere,
+    startSince,
     weekStart: effectiveWeekStart(habitSettings, lang),
     backoff: backoffLevel(ignored.count),
     ignoredCount: ignored.count,
@@ -265,7 +281,28 @@ export async function loadReminderContext(
     reviewLeft: (date) => (date === today ? reviewLeft.left : reviewLeft.hasPlan),
     preferredTemplates,
   };
-  return { prefs, input, log, sessionStarts, ignored, stillScheduled, language: lang, surahNames, reviewLeft };
+  return {
+    prefs,
+    input,
+    log,
+    sessionStarts,
+    ignored,
+    stillScheduled,
+    language: lang,
+    surahNames,
+    reviewLeft,
+    startSinceToStore,
+  };
+}
+
+/** The local date of the first wird reminder this device showed, from the 90-day log. */
+async function readFirstWirdReminderDate(db: DatabaseExecutor, now: Date): Promise<LocalDate | null> {
+  const row = await db.getFirstAsync<{ first: LocalDate | null }>(
+    `SELECT MIN(local_date) AS first FROM notification_log
+     WHERE type = 'wird_reminder' AND scheduled_for <= ? AND (cancelled_at IS NULL OR delivered_at IS NOT NULL)`,
+    [now.toISOString()],
+  );
+  return row?.first ?? null;
 }
 
 /** A short stable hash, so an unchanged reminder keeps its OS notification. */
@@ -388,24 +425,15 @@ function renderDesired(
   const { prefs, input, language, surahNames } = context;
   return slots.map((slot) => {
     const { title, body } = renderNotification(slot, language, surahNames);
-    // The follow-up action appears only where an hour later is still outside quiet hours (NOT-08).
-    const times = buildDayTimes(
-      {
-        clock: input.clock,
-        prayers: input.prayers,
-        anchor: prefs.anchor,
-        ramadanAnchor: prefs.ramadanAnchor,
-        isRamadan: input.isRamadan,
-      },
-      slot.localDate,
-    );
+    // The follow-up action appears only where an hour later Later still fits: outside the quiet
+    // night and no later than R_day − 30 min (2.8.1).
     const later = new Date(slot.at.getTime() + REMIND_LATER_DELAY_MS);
     const remindLaterAction =
       prefs.types.remind_later &&
       WIRD_TYPES.has(slot.type) &&
       slot.type !== "remind_later" &&
-      later.getTime() < times.endsAt.getTime() &&
-      !isQuietAt(times, later);
+      input.clock.dateOf(later) === slot.localDate &&
+      remindLaterFits(input, slot.localDate, later);
     const badge =
       reminderPlatform.badgeOnDelivery &&
       prefs.badge &&
@@ -530,6 +558,27 @@ async function recordDoneToday(
   });
 }
 
+/**
+ * What a run keeps from its plan: the LS-1 start date the first time one is planned (2.6), and
+ * today's evening kind with its stake class for the metrics (M-18, P-17). A failed write is logged
+ * and never stops the schedule.
+ */
+async function recordPlanFacts(
+  db: DatabaseExecutor,
+  context: ReminderContext,
+  plan: PlanResult,
+  today: LocalDate,
+  now: Date,
+): Promise<void> {
+  try {
+    if (context.startSinceToStore) await writeLocalSetting(db, LOCAL_KEYS.startSince, { since: context.startSinceToStore });
+    const evening = plan.evenings.find((item) => item.localDate === today);
+    if (evening) await recordEveningKind(db, today, { kind: evening.kind, stakeClass: evening.stake }, now);
+  } catch (error) {
+    console.warn("[Reminders] Could not record the plan's facts:", error);
+  }
+}
+
 async function updateBadge(context: ReminderContext, permitted: boolean, covered: boolean): Promise<void> {
   await reminderPlatform.setBadge(permitted && context.prefs.enabled && context.prefs.badge && !covered ? 1 : 0);
 }
@@ -590,6 +639,7 @@ async function runReschedule(db: AppDatabase, now: Date, language?: Language): P
   }
 
   const plan = planNotifications(context.input);
+  await recordPlanFacts(db, context, plan, today, now);
   await clearSpentRemindLater(db, context, plan);
   const desired = renderDesired(context, plan.slots, covered ? today : null);
   const { keep, cancel, create } = reconcileReminders(scheduled, desired, now, plan.skipped);
@@ -679,6 +729,8 @@ export type ReminderPreview = Readonly<{
   next: PlannedSlot | null;
   /** The chosen time falls in quiet hours, so the daily reminder is not sent (NOT-08). */
   prayerTimesSet: boolean;
+  /** L, the bedtime reminder's minute of the day: 30 minutes before the sleep time (2.3). */
+  bedtimeMinutes: number;
 }>;
 
 /** For the settings screen: the next reminder and whether the chosen time can be used. */
@@ -696,6 +748,7 @@ export async function previewReminders(
   return {
     next: plan.slots[0] ?? null,
     prayerTimesSet: times.prayerTimesSet,
+    bedtimeMinutes: bedtimeMinutesOf(input.sleepMinutes ?? 23 * 60),
   };
 }
 
@@ -706,7 +759,7 @@ export async function recordReminderOpened(db: DatabaseExecutor, data: ReminderD
 
 /**
  * "Remind me in 1 hour" (5.8.2, NOT-05b). The follow-up is for the same local date only, never in
- * quiet hours, and is dropped at replan time when the day is done or the streak state changed. It
+ * the quiet night or after R_day − 30 min (2.8.1), and is dropped at replan time when the day is done or the streak state changed. It
  * counts toward the daily cap (NOT-07). Returns false when no follow-up was scheduled.
  */
 export async function requestRemindLater(
@@ -722,17 +775,7 @@ export async function requestRemindLater(
     const at = new Date(now.getTime() + REMIND_LATER_DELAY_MS);
     const date = clock.dateOf(now);
     if (response.data.localDate !== date || clock.dateOf(at) !== date) return false;
-    const times = buildDayTimes(
-      {
-        clock,
-        prayers: context.input.prayers,
-        anchor: context.prefs.anchor,
-        ramadanAnchor: context.prefs.ramadanAnchor,
-        isRamadan: context.input.isRamadan,
-      },
-      date,
-    );
-    if (isQuietAt(times, at)) return false;
+    if (!remindLaterFits(context.input, date, at)) return false;
     const fingerprint = streakFingerprint(projectHabit(context.input, date, now).snapshot);
     await writeLocalSetting(db, LOCAL_KEYS.remindLater, { at: at.toISOString(), local_date: date, fingerprint });
     return true;

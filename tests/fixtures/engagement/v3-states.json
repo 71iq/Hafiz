@@ -18,13 +18,7 @@
       "setupDaysAgo": 40,
       "prefs": { "late_reminder": true },
       "history": [{ "from": -30, "to": -1, "status": "done" }],
-      "expect": { "headline": "at_risk", "graceHeld": 2 },
-      "pending": [
-        {
-          "wp": "WP-09",
-          "rule": "Settings says the bedtime reminder comes only when the streak itself is at stake (set.type.late hint), once the planner sends it only then"
-        }
-      ]
+      "expect": { "headline": "at_risk", "graceHeld": 2 }
     },
     {
       "id": "cp2-kept-today-after-pause",
@@ -70,7 +64,12 @@
       "history": [{ "from": -20, "to": -1, "status": "done" }],
       "simulate": { "days": 7, "doneAt": "21:30" },
       "expect": { "headline": "at_risk", "streak": 20 },
-      "pending": [{ "wp": "WP-09", "rule": "the seven-day evening sitter sees at least three evening kinds" }]
+      "pending": [
+        {
+          "wp": "WP-19",
+          "rule": "the seven-day evening sitter sees at least three evening kinds once the month ring kind exists"
+        }
+      ]
     },
     {
       "id": "cp2-week-default-cadence-bedtime",
@@ -81,8 +80,7 @@
       "prefs": { "late_reminder": true },
       "history": [{ "from": -20, "to": -1, "status": "done" }],
       "simulate": { "days": 7, "doneAt": "21:30" },
-      "expect": { "headline": "at_risk", "streak": 20 },
-      "pending": [{ "wp": "WP-09", "rule": "the bedtime reminder fires at most twice in any 7 days (3.5)" }]
+      "expect": { "headline": "at_risk", "streak": 20 }
     },
     {
       "id": "cp2-buddy-excused-6",
@@ -378,8 +376,7 @@
       "setupDaysAgo": 60,
       "history": [{ "from": -20, "to": -15, "status": "done" }],
       "expect": { "headline": "fresh_start" },
-      "future": { "elsewhere": true },
-      "pending": [{ "wp": "WP-09", "rule": "LS-E: no reminders except the user's own Later" }]
+      "future": { "elsewhere": true }
     },
     {
       "id": "v2-hijri-offset",

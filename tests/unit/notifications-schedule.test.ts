@@ -20,6 +20,7 @@ import {
   shouldOfferNotificationPrompt,
 } from "@/lib/notifications/permission";
 import { reminderPlatform } from "@/lib/notifications/platform";
+import { planNotifications } from "@/lib/notifications/planner";
 import { openReminderRoute, resolveReminderHref } from "@/lib/notifications/reminder-route";
 import {
   diffReminders,
@@ -233,14 +234,18 @@ describe("rescheduleReminders", () => {
     expect(fake.scheduled.map((item) => item.osId).sort()).toEqual(ids);
   });
 
-  it("keeps tonight's late reminder when it replans after 23:00 with the wird still open", async () => {
-    await seed(lastDays(5));
+  it("keeps tonight's bedtime reminder when it replans within 15 minutes of L with the wird still open", async () => {
+    // Ten days past the first week with both grace days spent: the streak itself is at stake (D-33).
+    await seed([...lastDays(5, -6), ...lastDays(3)]);
+    await store.db.withTransactionAsync(async (tx) => {
+      for (const date of [addDays(TODAY, -5), addDays(TODAY, -4)]) await putHabitDay(tx, day(date, "grace"));
+    });
     await writeReminderPref(store.db, { kind: "type", type: "late_reminder", value: true });
     await rescheduleReminders(store.db, { now: at(TODAY, 22), language: "en" });
     const lateId = fake.scheduled.find((item) => item.data.type === "late_reminder" && item.data.localDate === TODAY)?.osId;
     expect(lateId).toBeDefined();
-    osFires(at(TODAY, 23, 1));
-    await rescheduleReminders(store.db, { now: at(TODAY, 23, 1), language: "en" });
+    osFires(at(TODAY, 22, 20));
+    await rescheduleReminders(store.db, { now: at(TODAY, 22, 20), language: "en" });
     expect(fake.scheduled.filter((item) => item.data.type === "late_reminder" && item.data.localDate === TODAY).map((item) => item.osId)).toEqual([lateId]);
   });
 
@@ -480,7 +485,8 @@ describe("rescheduleReminders", () => {
     await seed(lastDays(5));
     await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
     const original = fake.scheduled.find((item) => item.data.type === "wird_reminder" && item.data.localDate === TODAY)!;
-    await addLogRow("kahf-1", "friday_kahf", at(TODAY, 9));
+    // A second wird-type reminder fired; an extra such as al-Kahf would not take a wird place (3.5).
+    await addLogRow("comeback-1", "comeback", at(TODAY, 9));
     osFires(at(TODAY, 10));
     // It showed and is still in the tray.
     fake.presented = [...fake.presented, { osId: original.osId, data: original.data }];
@@ -711,7 +717,8 @@ describe("a day already done under another headline (NOT-04, STR-07)", () => {
     }
     await writeReminderPref(store.db, { kind: "badge", value: true });
     await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
-    const alarm = fake.scheduled.find((item) => item.data.type === "earnback_open" && item.data.localDate === TODAY)!;
+    // Today is window day 2, so the morning reminder carries the way back (3.2).
+    const alarm = fake.scheduled.find((item) => item.data.type === "wird_reminder" && item.data.localDate === TODAY)!;
     expect(alarm).toBeTruthy();
     osFires(at(TODAY, 7));
     fake.presented = [{ osId: alarm.osId, data: alarm.data }];
@@ -847,6 +854,57 @@ describe("when the day is done (2.9.2, 3.12)", () => {
     expect(badges().every((item) => !item.badge)).toBe(true);
     expect({ created: result.created, cancelled: result.cancelled }).toEqual({ created: 0, cancelled: 0 });
     expect(fake.badge).toBe(1);
+  });
+});
+
+describe("what a run keeps from its plan (WP-09)", () => {
+  const startSince = () =>
+    (store.sql.prepare("SELECT value FROM user_settings WHERE key = 'notif_start_since'").get() as { value: string } | undefined)?.value;
+
+  it("stores the LS-1 start date once, so the start reminders taper and stop (2.6)", async () => {
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    expect(startSince()).toBe(JSON.stringify({ since: TODAY }));
+    await rescheduleReminders(store.db, { now: at(addDays(TODAY, 1), 3), language: "en" });
+    expect(startSince()).toBe(JSON.stringify({ since: TODAY }));
+    const later = await loadReminderContext(store.db, { now: at(addDays(TODAY, 30), 3), language: "en" });
+    expect(later.input.startSince).toBe(TODAY);
+    // Day 31: past the stop note, nothing about the wird is planned.
+    const plan = planNotifications(later.input);
+    expect(plan.slots.filter((slot) => slot.type === "wird_reminder" || slot.type === "quiet_notice")).toEqual([]);
+  });
+
+  it("counts an upgraded install's start from its first wird reminder in the log", async () => {
+    await addLogRow("old-1", "wird_reminder", at(addDays(TODAY, -40), 5, 20), at(addDays(TODAY, -40), 5, 20));
+    const context = await loadReminderContext(store.db, { now: at(TODAY, 3), language: "en" });
+    expect(context.input.startSince).toBe(addDays(TODAY, -40));
+    expect(planNotifications(context.input).slots.filter((slot) => slot.type === "wird_reminder")).toEqual([]);
+  });
+
+  it("stores no start date once a wird day exists", async () => {
+    await seed(lastDays(2));
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    expect(startSince()).toBeUndefined();
+  });
+
+  it("records today's evening kind and stake class for the metrics (M-18, P-17)", async () => {
+    await seed(lastDays(5));
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    const row = store.sql.prepare("SELECT local_date, key, data FROM engagement_log WHERE kind = 'evening'").get() as
+      | { local_date: string; key: string; data: string }
+      | undefined;
+    expect(row).toEqual({ local_date: TODAY, key: "firstWeek", data: JSON.stringify({ kind: "firstWeek", stakeClass: "none" }) });
+    // A replan keeps one row for the date.
+    await rescheduleReminders(store.db, { now: at(TODAY, 4), language: "en" });
+    expect(store.sql.prepare("SELECT COUNT(*) AS n FROM engagement_log WHERE kind = 'evening'").get()).toEqual({ n: 1 });
+  });
+
+  it("offers Later only where it still fits before R_day − 30 min (2.8.1)", async () => {
+    await seed(lastDays(5));
+    await writeReminderPref(store.db, { kind: "anchor", value: { kind: "clock", minutes: 21 * 60 + 40 } });
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    const morning = fake.scheduled.find((item) => item.data.type === "wird_reminder" && item.data.localDate === TODAY)!;
+    // An hour after 21:40 is 22:40, after 22:30 with the default 23:00 sleep time.
+    expect(morning.request.remindLaterAction).toBe(false);
   });
 });
 
