@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { MirroredRow } from "@/components/ui/MirroredRow";
@@ -12,6 +12,7 @@ import {
   chooseCalmOffer,
   motivationCheckDue,
   motivationOffer,
+  motivationOfferCopyKey,
   readMotivationEvents,
   recordMotivationAnswer,
   recordOffer,
@@ -20,6 +21,7 @@ import {
   type OfferChoice,
 } from "@/lib/engagement/motivation";
 import type { HabitOverview } from "@/lib/habit/queries";
+import { accountHonorsEngagementSettings } from "@/lib/habit/settings";
 import { toDayMap } from "@/lib/habit/streak";
 import { emitHabitChanged } from "@/lib/habit/use-habit-overview";
 import { formatNumber } from "@/lib/i18n/count";
@@ -75,7 +77,9 @@ export function MotivationCheckCard({ db, overview, language, s }: Props) {
     };
   }, [db, today, lifetime, doneToday, settings]);
 
-  if (!due || step.kind === "closed") return null;
+  // The offer stays once shown: the answer it follows makes `due` false on the next overview reload
+  // (focus, sync, resume), and the offer is logged once and cannot come back for 90 days.
+  if (step.kind === "closed" || (step.kind === "ask" && !due)) return null;
 
   const run = async (work: () => Promise<Step>) => {
     setBusy(true);
@@ -92,7 +96,10 @@ export function MotivationCheckCard({ db, overview, language, s }: Props) {
   const submit = () =>
     run(async () => {
       await recordMotivationAnswer(db, { answer, automaticity });
-      const offer = motivationOffer(answer, settings);
+      // P-13: on web, calm evenings take effect only once an Android app that reads them has run on
+      // the account, the same gate that shows their switch in Settings > Wird.
+      const calmAvailable = Platform.OS !== "web" || accountHonorsEngagementSettings(settings);
+      const offer = motivationOffer(answer, settings, calmAvailable);
       if (!offer) return { kind: "closed" };
       await recordOffer(db, { key: offer.key, choice: null, source: "motivation" });
       return { kind: "offer", offer };
@@ -119,17 +126,19 @@ export function MotivationCheckCard({ db, overview, language, s }: Props) {
     return (
       <Card elevation="low" className="mt-4 p-5" accessibilityLiveRegion="polite">
         <View style={{ gap: 12 }}>
-          {heading(s["home.motivation.calmOffer"])}
+          {heading(s[motivationOfferCopyKey(step.offer)])}
           <View style={{ gap: 8 }}>
             {/* D-53: "Keep as is" is an equal button, so every choice has the same weight. */}
-            <Button
-              dir={dir}
-              variant="outline"
-              className="border border-warm-300 dark:border-neutral-700"
-              disabled={busy}
-              onPress={() => void choose("accept")}
-              label={s["home.motivation.calmYes"]}
-            />
+            {step.offer.calm ? (
+              <Button
+                dir={dir}
+                variant="outline"
+                className="border border-warm-300 dark:border-neutral-700"
+                disabled={busy}
+                onPress={() => void choose("accept")}
+                label={s["home.motivation.calmYes"]}
+              />
+            ) : null}
             {step.offer.hideStreak ? (
               <Button
                 dir={dir}

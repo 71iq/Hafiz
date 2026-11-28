@@ -14,8 +14,11 @@ import type { MotivationAnswer } from "@/lib/engagement/metrics";
 export const MOTIVATION_FROM_LIFETIME = 30;
 export const MOTIVATION_EVERY_DAYS = 90;
 
-/** The offers the check can make today. The fallback slot (WP-11) and the reason echo (WP-19) are not built yet. */
-export type MotivationOffer = Readonly<{ key: "calm"; hideStreak: boolean }>;
+/**
+ * The offers the check can make today. The fallback slot (WP-11) and the reason echo (WP-19) are not
+ * built yet. `calm` and `hideStreak` say which buttons show; at least one is true.
+ */
+export type MotivationOffer = Readonly<{ key: "calm"; calm: boolean; hideStreak: boolean }>;
 
 export type MotivationCheckInput = Readonly<{
   today: LocalDate;
@@ -53,17 +56,33 @@ export function motivationCheckDue(input: MotivationCheckInput): boolean {
 
 /**
  * D-53: the one change an answer offers, or null. "I'd feel bad if I didn't" offers calm evenings
- * and, while the streak shows, hiding its number. "The app reminds me", an automaticity of 6 or 7
- * (the fallback slot, WP-11) and "Others expect it of me" (the reason echo, WP-19) offer nothing until
- * those exist, so no offer promises a change the app cannot make.
+ * while they are off and can take effect, and hiding the streak number while it shows. "The app
+ * reminds me", an automaticity of 6 or 7 (the fallback slot, WP-11) and "Others expect it of me" (the
+ * reason echo, WP-19) offer nothing until those exist, so no offer promises a change the app cannot
+ * make.
+ *
+ * `calmAvailable` is false on web until an Android app that reads habit_calm_evenings has run on the
+ * account (P-13): web has no surface that reads it, older APKs ignore it, and Settings > Wird hides
+ * its switch there, so accepting would change nothing the user could see or undo.
  */
 export function motivationOffer(
   answer: MotivationAnswer | null,
   settings: Pick<HabitSettings, "calmEvenings" | "showStreak">,
+  calmAvailable: boolean,
 ): MotivationOffer | null {
   if (answer !== "a2") return null;
-  if (settings.calmEvenings && !settings.showStreak) return null;
-  return { key: "calm", hideStreak: settings.showStreak };
+  const calm = calmAvailable && !settings.calmEvenings;
+  const hideStreak = settings.showStreak;
+  if (!calm && !hideStreak) return null;
+  return { key: "calm", calm, hideStreak };
+}
+
+/** The offer's heading, which names only the changes it shows buttons for. */
+export function motivationOfferCopyKey(
+  offer: MotivationOffer,
+): "home.motivation.calmOffer" | "home.motivation.calmOnly" | "home.motivation.hideOffer" {
+  if (offer.calm && offer.hideStreak) return "home.motivation.calmOffer";
+  return offer.calm ? "home.motivation.calmOnly" : "home.motivation.hideOffer";
 }
 
 export async function recordMotivationAnswer(

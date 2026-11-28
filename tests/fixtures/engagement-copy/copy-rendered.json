@@ -5122,6 +5122,14 @@
   "en": "Thanks for saying so. Want calmer evenings, with no talk of losing anything? You can also hide the streak number.",
   "ar": "شكرًا لصراحتك. هل نجعل الأمسيات أهدأ، دون كلام عن خسارة أي شيء؟ ويمكن أيضًا إخفاء رقم السلسلة."
  },
+ "home.motivation.calmOnly": {
+  "en": "Thanks for saying so. Want calmer evenings, with no talk of losing anything?",
+  "ar": "شكرًا لصراحتك. هل نجعل الأمسيات أهدأ، دون كلام عن خسارة أي شيء؟"
+ },
+ "home.motivation.hideOffer": {
+  "en": "Thanks for saying so. Want to hide the streak number? Your wird days still count.",
+  "ar": "شكرًا لصراحتك. هل نخفي رقم السلسلة؟ تبقى أيام الوِرد محتسبة."
+ },
  "home.motivation.calmYes": {
   "en": "Calmer evenings",
   "ar": "أمسيات أهدأ"

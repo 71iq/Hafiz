@@ -351,6 +351,8 @@ export const engagementStrings = {
     "home.motivation.skip": "Skip",
     "home.motivation.calmOffer":
       "Thanks for saying so. Want calmer evenings, with no talk of losing anything? You can also hide the streak number.",
+    "home.motivation.calmOnly": "Thanks for saying so. Want calmer evenings, with no talk of losing anything?",
+    "home.motivation.hideOffer": "Thanks for saying so. Want to hide the streak number? Your wird days still count.",
     "home.motivation.calmYes": "Calmer evenings",
     "home.motivation.hideStreak": "Hide the streak number",
     "home.motivation.keep": "Keep as is",
@@ -725,6 +727,8 @@ export const engagementStrings = {
     "home.motivation.skip": "تخطٍّ",
     "home.motivation.calmOffer":
       "شكرًا لصراحتك. هل نجعل الأمسيات أهدأ، دون كلام عن خسارة أي شيء؟ ويمكن أيضًا إخفاء رقم السلسلة.",
+    "home.motivation.calmOnly": "شكرًا لصراحتك. هل نجعل الأمسيات أهدأ، دون كلام عن خسارة أي شيء؟",
+    "home.motivation.hideOffer": "شكرًا لصراحتك. هل نخفي رقم السلسلة؟ تبقى أيام الوِرد محتسبة.",
     "home.motivation.calmYes": "أمسيات أهدأ",
     "home.motivation.hideStreak": "إخفاء رقم السلسلة",
     "home.motivation.keep": "الإبقاء على ما هو عليه",

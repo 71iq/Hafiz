@@ -790,6 +790,8 @@ export const COPY_META = {
   "home.motivation.done": { surface: "home", family: "motivation", voice: "plain" },
   "home.motivation.skip": { surface: "home", family: "motivation", voice: "plain" },
   "home.motivation.calmOffer": { surface: "home", family: "motivation", voice: "plain" },
+  "home.motivation.calmOnly": { surface: "home", family: "motivation", voice: "plain" },
+  "home.motivation.hideOffer": { surface: "home", family: "motivation", voice: "plain" },
   "home.motivation.calmYes": { surface: "home", family: "motivation", voice: "plain" },
   "home.motivation.hideStreak": { surface: "home", family: "motivation", voice: "plain" },
   "home.motivation.keep": { surface: "home", family: "motivation", voice: "plain" },

@@ -1,4 +1,5 @@
 import React from "react";
+import { Platform } from "react-native";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { MotivationCheckCard } from "@/components/habit/MotivationCheckCard";
 import { addDays, atLocalTime, localDateOf } from "@/lib/habit/dates";
@@ -10,7 +11,7 @@ import { parseHabitSettings, readHabitSettings } from "@/lib/habit/settings";
 import { buildHabitSnapshot } from "@/lib/habit/snapshot";
 import type { HabitDay } from "@/lib/habit/types";
 import { logEngagement, readEngagementLog, type EngagementEvent } from "@/lib/engagement/log";
-import { motivationCheckDue, motivationOffer } from "@/lib/engagement/motivation";
+import { motivationCheckDue, motivationOffer, motivationOfferCopyKey } from "@/lib/engagement/motivation";
 import { strings } from "@/lib/i18n/strings";
 import { DirectionProvider } from "@/lib/ui/direction";
 import { openOutboxDatabase, type OutboxDatabase } from "@/tests/jest/outbox-sqlite";
@@ -35,10 +36,30 @@ describe("the 90-day check (9.3, D-53)", () => {
   });
 
   it("offers calm evenings for 'I'd feel bad', and nothing it cannot do yet", () => {
-    expect(motivationOffer("a2", SELF)).toEqual({ key: "calm", hideStreak: true });
-    expect(motivationOffer("a2", { ...SELF, showStreak: false })).toEqual({ key: "calm", hideStreak: false });
-    expect(motivationOffer("a2", { ...SELF, calmEvenings: true, showStreak: false })).toBeNull();
-    for (const answer of ["a1", "a3", "a4", "a5", null] as const) expect(motivationOffer(answer, SELF)).toBeNull();
+    expect(motivationOffer("a2", SELF, true)).toEqual({ key: "calm", calm: true, hideStreak: true });
+    expect(motivationOffer("a2", { ...SELF, showStreak: false }, true)).toEqual({ key: "calm", calm: true, hideStreak: false });
+    expect(motivationOffer("a2", { ...SELF, calmEvenings: true, showStreak: false }, true)).toBeNull();
+    for (const answer of ["a1", "a3", "a4", "a5", null] as const) expect(motivationOffer(answer, SELF, true)).toBeNull();
+  });
+
+  it("offers only the changes that are not made already, with a heading that names just those", () => {
+    const both = motivationOffer("a2", SELF, true)!;
+    const calmOnly = motivationOffer("a2", { ...SELF, showStreak: false }, true)!;
+    const hideOnly = motivationOffer("a2", { ...SELF, calmEvenings: true }, true)!;
+    expect(hideOnly).toEqual({ key: "calm", calm: false, hideStreak: true });
+    expect(motivationOfferCopyKey(both)).toBe("home.motivation.calmOffer");
+    expect(motivationOfferCopyKey(calmOnly)).toBe("home.motivation.calmOnly");
+    expect(motivationOfferCopyKey(hideOnly)).toBe("home.motivation.hideOffer");
+    // The streak is named only where its button shows, and calm evenings only where theirs does.
+    expect(strings.en["home.motivation.calmOnly"]).not.toMatch(/streak/);
+    expect(strings.ar["home.motivation.calmOnly"]).not.toMatch(/السلسلة/);
+    expect(strings.en["home.motivation.hideOffer"]).not.toMatch(/evening/);
+    expect(strings.ar["home.motivation.hideOffer"]).not.toMatch(/الأمسيات/);
+  });
+
+  it("does not offer calm evenings where they cannot take effect (web before a 1.0.22 Android app)", () => {
+    expect(motivationOffer("a2", SELF, false)).toEqual({ key: "calm", calm: false, hideStreak: true });
+    expect(motivationOffer("a2", { ...SELF, showStreak: false }, false)).toBeNull();
   });
 });
 
@@ -116,6 +137,67 @@ describe("MotivationCheckCard (WIRD-14)", () => {
       ["offer", "calm", { choice: null, source: "motivation" }],
       ["offer", "calm", { choice: "accept", source: "motivation" }],
     ]);
+  });
+
+  it("keeps the offer on screen when the overview reloads after the answer", async () => {
+    const s = strings.en;
+    const first = overview(30);
+    const view = renderCard(first);
+    fireEvent.press(await view.findByRole("radio", { name: s["home.motivation.a2"] }));
+    await pressAndSettle(view.getByText(s["home.motivation.done"]));
+    expect(view.getByText(s["home.motivation.calmOffer"])).toBeTruthy();
+    // A sync, focus or resume reload: a new overview whose settings object is new, after today's answer.
+    view.rerender(
+      <DirectionProvider dir="ltr">
+        <MotivationCheckCard db={store.db} overview={{ ...first, settings: { ...first.settings } }} language="en" s={s} />
+      </DirectionProvider>,
+    );
+    await act(async () => {
+      await settled();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(view.getByText(s["home.motivation.calmOffer"])).toBeTruthy();
+    await pressAndSettle(view.getByText(s["home.motivation.calmYes"]));
+    expect((await readHabitSettings(store.db)).calmEvenings).toBe(true);
+  });
+
+  it("on web, offers only hiding the streak until a 1.0.22 Android app has run on the account", async () => {
+    jest.replaceProperty(Platform, "OS", "web");
+    const s = strings.en;
+    const view = renderCard(overview(30));
+    fireEvent.press(await view.findByRole("radio", { name: s["home.motivation.a2"] }));
+    await pressAndSettle(view.getByText(s["home.motivation.done"]));
+    expect(view.getByText(s["home.motivation.hideOffer"])).toBeTruthy();
+    expect(view.queryByText(s["home.motivation.calmYes"])).toBeNull();
+    expect(view.getByText(s["home.motivation.hideStreak"])).toBeTruthy();
+    view.unmount();
+
+    await store.db.runAsync("DELETE FROM engagement_log");
+    const honoring = overview(30);
+    const again = renderCard({ ...honoring, settings: { ...honoring.settings, clientMin: "1.0.22" } });
+    fireEvent.press(await again.findByRole("radio", { name: s["home.motivation.a2"] }));
+    await pressAndSettle(again.getByText(s["home.motivation.done"]));
+    expect(again.getByText(s["home.motivation.calmOffer"])).toBeTruthy();
+    expect(again.getByText(s["home.motivation.calmYes"])).toBeTruthy();
+  });
+
+  it("names only the remaining change when the streak is already hidden or calm evenings are on", async () => {
+    const s = strings.en;
+    const hidden = overview(30);
+    const view = renderCard({ ...hidden, settings: { ...hidden.settings, showStreak: false } });
+    fireEvent.press(await view.findByRole("radio", { name: s["home.motivation.a2"] }));
+    await pressAndSettle(view.getByText(s["home.motivation.done"]));
+    expect(view.getByText(s["home.motivation.calmOnly"])).toBeTruthy();
+    expect(view.queryByText(s["home.motivation.hideStreak"])).toBeNull();
+    view.unmount();
+
+    await store.db.runAsync("DELETE FROM engagement_log");
+    const calm = overview(30);
+    const again = renderCard({ ...calm, settings: { ...calm.settings, calmEvenings: true } });
+    fireEvent.press(await again.findByRole("radio", { name: s["home.motivation.a2"] }));
+    await pressAndSettle(again.getByText(s["home.motivation.done"]));
+    expect(again.getByText(s["home.motivation.hideOffer"])).toBeTruthy();
+    expect(again.queryByText(s["home.motivation.calmYes"])).toBeNull();
   });
 
   it("hides the streak number from the offer without turning on calm evenings", async () => {
