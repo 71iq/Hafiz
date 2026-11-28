@@ -21,11 +21,28 @@ const PRAYER_LABEL_KEYS: Readonly<Record<Prayer, keyof UIStrings>> = {
   isha: "hifzPrayerIsha",
 };
 
-/** A pill radio choice; Setup and Settings use it for sittings and the word-meaning answers. */
-export function ChoiceChip({ label, accessibilityLabel, selected, disabled, onPress }: { label: string; accessibilityLabel?: string; selected: boolean; disabled?: boolean; onPress: () => void }) {
+/**
+ * A pill radio choice; Setup and Settings use it for sittings and the word-meaning answers. With
+ * `role="checkbox"` it is one of several choices that can be on together, as the rest days are.
+ */
+export function ChoiceChip({
+  label,
+  accessibilityLabel,
+  selected,
+  disabled,
+  onPress,
+  role = "radio",
+}: {
+  label: string;
+  accessibilityLabel?: string;
+  selected: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+  role?: "radio" | "checkbox";
+}) {
   return (
     <Pressable
-      accessibilityRole="radio"
+      accessibilityRole={role}
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ checked: selected, disabled: !!disabled }}
       // React Native Web ignores accessibilityState, so the web export reads the choice from aria-checked.

@@ -299,12 +299,17 @@ function stateOf(projection: HabitProjection, at: Date, input: WidgetCopyInput, 
     case "excused_today":
     case "kept_today":
       return "kept";
+    case "rest_day":
+      // A rest day keeps a run going into it; with none, the day reads as the fresh start it is.
+      if (headline.length > 0) return "kept";
+      return projection.snapshot.longest > 0 ? "fresh_start" : "begin";
     case "paused":
       return "paused";
     case "at_risk":
       return at.getTime() >= input.eveningStartsAt(input.clock.dateOf(at)).getTime() ? "open_evening" : "open_day";
     case "fresh_start":
       return "fresh_start";
+    case "start":
     case "empty":
       return "begin";
     default: {

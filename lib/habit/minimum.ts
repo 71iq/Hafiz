@@ -10,7 +10,7 @@ export const DEFAULT_WIRD_MINIMUM: WirdMinimum = { pages: 1, minutes: 5 };
 export const WIRD_MINIMUM_PAGE_OPTIONS = [0.5, 1, 2, 3] as const;
 export const WIRD_MINIMUM_MINUTE_OPTIONS = [3, 5, 10, 15] as const;
 
-const wirdMinimumSchema = z.object({
+export const wirdMinimumSchema = z.object({
   pages: z.number().min(0.25).max(20),
   minutes: z.number().int().min(1).max(120),
 });

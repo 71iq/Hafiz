@@ -50,14 +50,7 @@
         { "on": 0, "status": "paused" }
       ],
       "expect": { "headline": "kept_today", "todayStatus": "paused" },
-      "future": { "restWeekdays": { "weekdays": [4], "from": "2026-11-01", "previous": null } },
-      "pending": [
-        {
-          "wp": "WP-03",
-          "rule": "headline rest_day is checked before the paused branch",
-          "expect": { "headline": "rest_day" }
-        }
-      ]
+      "future": { "restWeekdays": { "weekdays": [4], "from": "2026-11-01", "previous": null } }
     },
     {
       "id": "cp2-day2-evening",
@@ -440,12 +433,7 @@
       ],
       "expect": { "headline": "earn_back" },
       "future": { "earnbackDeclined": true },
-      "pending": [
-        {
-          "wp": "WP-03",
-          "rule": "a window whose start equals habit_earnback_declined is ended; Home shows Start a new streak"
-        }
-      ]
+      "pending": [{ "wp": "WP-06", "rule": "Home shows Start a new streak while the earn-back window is open" }]
     }
   ]
 }

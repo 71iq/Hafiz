@@ -1,7 +1,7 @@
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
 import { readHabitDays } from "@/lib/habit/queries";
-import { effectiveWeekStart, readHabitSettings } from "@/lib/habit/settings";
+import { effectiveWeekStart, habitDayRulesOf, readHabitSettings } from "@/lib/habit/settings";
 import { notificationsStrings } from "@/lib/i18n/features/notifications";
 import { interpolate } from "@/lib/i18n/useStrings";
 import { createId } from "@/lib/id";
@@ -238,7 +238,7 @@ export async function loadReminderContext(
     prayers: createPrayerTimesLookup(location),
     isRamadan,
     isRamadanStart,
-    habit: { days, pause: habitSettings.pause, rules: habitSettings.rules },
+    habit: { days, ...habitDayRulesOf(habitSettings) },
     minimum: habitSettings.minimum,
     weekStart: effectiveWeekStart(habitSettings, lang),
     backoff: backoffLevel(ignored.count),

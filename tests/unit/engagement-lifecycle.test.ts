@@ -52,7 +52,10 @@ import {
   type Case,
   type Fixture,
   type Language,
+  wp03HabitInputs,
 } from "@/tests/jest/engagement-lifecycle";
+import { isSetAsideToday } from "@/lib/notifications/planner";
+import { strings } from "@/lib/i18n/strings";
 
 const MINUTE = 60_000;
 
@@ -1088,6 +1091,61 @@ describe("WP-02 engagement clock, facts, deadline, step and evening kind", () =>
     expect(mismatches).toEqual([]);
     // Grace-yesterday make-ups were checked both with grace still held and with none left.
     expect([...graceMakeUps].sort()).toEqual(["v4-mixed-version-grace-new-rules-short:0", "v4-mixed-version-grace:1"]);
+  });
+});
+
+describe("WP-03 headline kinds, rest days and settings", () => {
+  const fixture = (id: string) => {
+    const found = fixtures.find((entry) => entry.id === id);
+    if (!found) throw new Error(`no fixture ${id}`);
+    return found;
+  };
+  const wp03Case = (entry: Fixture) => buildCase(entry, { habit: wp03HabitInputs(entry) });
+
+  it("probe-day0: a saved plan with nothing counted yet is start, split from empty", () => {
+    const c = wp03Case(fixture("probe-day0"));
+    expect(c.project(c.today, c.now).snapshot.headline).toEqual({ kind: "start" });
+    expect(c.home(c.now).message.en).toBe(strings.en.habitBeginToday);
+    // The deployed reminders treat start as they treated empty.
+    expect(c.plan.slots.map((slot) => slot.type)).toEqual(caseOf(fixture("probe-day0")).plan.slots.map((slot) => slot.type));
+  });
+
+  it("cp2-rest-day-paused-row: rest_day is read before the paused branch, on Home, the widget and reminders", () => {
+    const c = wp03Case(fixture("cp2-rest-day-paused-row"));
+    const snapshot = c.project(c.today, c.now).snapshot;
+    expect(snapshot.headline).toEqual({ kind: "rest_day", length: 10 });
+    expect(c.home(c.now).message).toEqual({ en: strings.en.habitRestDayToday, ar: strings.ar.habitRestDayToday });
+    expect(c.widgetToday.en.every((entry) => entry.state === "kept")).toBe(true);
+    expect(c.todaySlots.filter(({ slot }) => WIRD_TYPES.has(slot.type))).toEqual([]);
+  });
+
+  it("v4-rest-weekday-after-missed-week: rest rows come only from the dated history", () => {
+    const entry = fixture("v4-rest-weekday-after-missed-week");
+    const habit = wp03HabitInputs(entry);
+    const c = buildCase(entry, { habit });
+    // The missed week stays missed: no rest row before `from`, and today (Thursday) is a fresh start.
+    const today = c.project(c.today, c.now);
+    expect(today.snapshot.headline.kind).toBe("fresh_start");
+    expect(today.days.filter((day) => day.status === "paused")).toEqual([]);
+    // Tomorrow is Friday, a rest day with no run going into it: set aside, with no wird reminder.
+    const friday = addDays(c.today, 1);
+    const fridayAt = c.clock.at(friday, 9 * 60);
+    const projected = c.project(friday, fridayAt).snapshot;
+    expect(projected.headline).toEqual({ kind: "rest_day", length: 0 });
+    expect(isSetAsideToday(projected, null, friday)).toBe(true);
+    expect(c.plan.slots.filter((slot) => slot.localDate === friday && WIRD_TYPES.has(slot.type))).toEqual([]);
+    // Without the record, Friday gets its reminder as before.
+    expect(caseOf(entry).plan.slots.some((slot) => slot.localDate === friday && WIRD_TYPES.has(slot.type))).toBe(true);
+  });
+
+  it("v2-declined-earnback: a window whose start equals habit_earnback_declined is ended", () => {
+    const entry = fixture("v2-declined-earnback");
+    const habit = wp03HabitInputs(entry);
+    expect(habit.earnBackDeclined).not.toBeNull();
+    const c = buildCase(entry, { habit });
+    expect(c.project(c.today, c.now).snapshot.headline.kind).not.toBe("earn_back");
+    expect(c.plan.slots.some((slot) => slot.type === "earnback_open")).toBe(false);
+    expect(caseOf(entry).project(entry.today, caseOf(entry).now).snapshot.headline.kind).toBe("earn_back");
   });
 });
 

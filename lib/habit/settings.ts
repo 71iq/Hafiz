@@ -1,7 +1,8 @@
 import { z } from "zod";
 import type { DatabaseExecutor } from "@/lib/database/types";
-import { isLocalDate, localDateOf } from "@/lib/habit/dates";
-import { parseWirdMinimum, type TallyOptions, type WirdMinimum } from "@/lib/habit/minimum";
+import { isLocalDate, localDateOf, type LocalDate } from "@/lib/habit/dates";
+import { parseWirdMinimum, wirdMinimumSchema, type TallyOptions, type WirdMinimum } from "@/lib/habit/minimum";
+import { restWeekdaysSchema, type RestWeekdays } from "@/lib/habit/rest-days";
 import { parseHifzPlan } from "@/lib/hifz/plan";
 import {
   HABIT_RULES_FROM,
@@ -28,7 +29,39 @@ export const HABIT_SETTING_KEYS = {
   hideWeakSpots: "habit_hide_weak_spots",
   /** Engagement 2.3: R, the sleep time, as "HH:MM". lib/engagement/clock.ts applies the default and range. */
   sleepTime: "habit_sleep_time",
+  /** Engagement D-28: `{ weekdays, from, previous }`, the weekly rest days in force on each date. */
+  restWeekdays: "habit_rest_weekdays",
+  /** Engagement 2.1: `self` (default) or `child`. hafiz is derived from the plan, never stored. */
+  profile: "habit_profile",
+  /** Engagement D-32: days added to the device's Hijri date, -2 to 2. */
+  hijriOffset: "habit_hijri_offset",
+  /** Engagement D-17: "false" hides the streak count everywhere. On when unset. */
+  showStreak: "habit_show_streak",
+  /** Engagement D-36: the month goal percent (60, 70, 80, 90 or 100) or "off". 80 when unset. */
+  monthGoal: "habit_month_goal",
+  /** Engagement D-36: `hijri` or `gregorian`. Unset follows the UI language. */
+  monthCalendar: "habit_month_calendar",
+  /** Engagement LS-E: the local date the user chose "I keep my wird elsewhere now". */
+  elsewhere: "habit_elsewhere",
+  /** Engagement 6.2: the start of the earn-back window the user declined; that window is ended. */
+  earnBackDeclined: "habit_earnback_declined",
+  /** Engagement LR-6: `{ minimum, until, previous }`, a lighter minimum the resolver honors until a date. */
+  lighter: "habit_lighter",
+  /** Engagement P-13: the newest Android app version on the account, written by that app at start. */
+  clientMin: "habit_client_min",
+  /** Engagement D-59: the key ID of the device that plans wird reminders, or "browser". */
+  reminderDevice: "habit_reminder_device",
 } as const;
+
+/**
+ * Engagement 6.5: one synced key per celebrated value, `habit_celebrated_<scope>_<value>`, so
+ * last-write-wins per key acts as a union across devices. The scope is the run's start date for a
+ * streak milestone, `life` for a lifetime milestone and the month id for a month goal.
+ */
+export const CELEBRATED_PREFIX = "habit_celebrated_";
+
+/** Device-only: the Arabic address form, `m` (default) or `f` (engagement 2.1). Never synced. */
+export const ENGAGEMENT_ADDRESS_KEY = "device_engagement_address";
 
 /**
  * Device-only: whether this install ran a client older than the D-02 rules before. Written once at
@@ -43,6 +76,23 @@ export const MAX_PAUSE_DAYS = 60;
 const localDate = z.string().refine(isLocalDate);
 const pauseSchema = z.object({ start: localDate, end: localDate }).refine((pause) => pause.start <= pause.end);
 const goalSchema = z.object({ target: z.number().int().min(1).max(1000), start: localDate });
+const lighterSchema = z.object({ minimum: wirdMinimumSchema, until: localDate, previous: wirdMinimumSchema });
+
+export type HabitProfile = "self" | "child";
+export type MonthCalendar = "hijri" | "gregorian";
+/** LR-6: a lighter minimum until a date, with the minimum to go back to. */
+export type LighterStart = z.infer<typeof lighterSchema>;
+
+/** D-36: month goal percents the user can choose. */
+export const MONTH_GOAL_OPTIONS = [60, 70, 80, 90, 100] as const;
+export const DEFAULT_MONTH_GOAL = 80;
+/** D-32: the Hijri adjustment's range. */
+export const MAX_HIJRI_OFFSET = 2;
+/**
+ * P-13: the first Android version that honors rest days, sleep time, profile and month goal. Web
+ * shows those settings only once an Android app of this version or later has run on the account.
+ */
+export const ENGAGEMENT_CLIENT_VERSION = "1.0.22";
 
 export type HabitSettings = Readonly<{
   minimum: WirdMinimum;
@@ -63,6 +113,21 @@ export type HabitSettings = Readonly<{
   rules: HabitRules;
   /** Engagement 2.3: the stored sleep time as a minute of the day (01:30 is 90), or null when unset. */
   sleepTime: number | null;
+  /** A hifz plan is saved (2.7 start against empty). */
+  hasPlan: boolean;
+  restWeekdays: RestWeekdays | null;
+  profile: HabitProfile;
+  hijriOffset: number;
+  showStreak: boolean;
+  /** Percent of the month's planned days, or null when the goal is off. */
+  monthGoal: number | null;
+  /** Null follows the UI language (effectiveMonthCalendar). */
+  monthCalendar: MonthCalendar | null;
+  elsewhere: LocalDate | null;
+  earnBackDeclined: LocalDate | null;
+  lighter: LighterStart | null;
+  clientMin: string | null;
+  reminderDevice: string | null;
 }>;
 
 function parseJson<T>(value: string | undefined, schema: z.ZodType<T>): T | null {
@@ -86,8 +151,42 @@ export function parseSleepTime(value: string | undefined): number | null {
 /** The hifz plan's key, read with the habit settings because the plan's unit decides whether Retention counts. */
 const PLAN_KEY = "hifz_plan";
 
+function parseDate(value: string | undefined): LocalDate | null {
+  return value !== undefined && isLocalDate(value) ? value : null;
+}
+
+/** An integer setting within a range, or the fallback for anything else. */
+function parseIntIn(value: string | undefined, min: number, max: number, fallback: number): number {
+  if (value === undefined || !/^-?\d+$/.test(value)) return fallback;
+  const number = Number(value);
+  return number >= min && number <= max ? number : fallback;
+}
+
+function parseMonthGoal(value: string | undefined): number | null {
+  if (value === "off") return null;
+  const percent = Number(value);
+  return value !== undefined && (MONTH_GOAL_OPTIONS as readonly number[]).includes(percent) ? percent : DEFAULT_MONTH_GOAL;
+}
+
+const VERSION = /^(\d+)\.(\d+)\.(\d+)$/;
+
+/** Orders dotted versions such as "1.0.21" and "1.0.22"; null when either is not one. */
+export function compareAppVersions(a: string, b: string): number | null {
+  const left = VERSION.exec(a);
+  const right = VERSION.exec(b);
+  if (!left || !right) return null;
+  for (let index = 1; index <= 3; index += 1) {
+    const order = Number(left[index]) - Number(right[index]);
+    if (order !== 0) return Math.sign(order);
+  }
+  return 0;
+}
+
 export function parseHabitSettings(values: ReadonlyMap<string, string>): HabitSettings {
   const weekStart = Number(values.get(HABIT_SETTING_KEYS.weekStart));
+  const calendar = values.get(HABIT_SETTING_KEYS.monthCalendar);
+  const clientMin = values.get(HABIT_SETTING_KEYS.clientMin);
+  const reminderDevice = values.get(HABIT_SETTING_KEYS.reminderDevice);
   return {
     minimum: parseWirdMinimum(values.get(HABIT_SETTING_KEYS.minimum)),
     studyCountsTowardMinimum: values.get(HABIT_SETTING_KEYS.studyCountsTowardMinimum) === "true",
@@ -100,6 +199,18 @@ export function parseHabitSettings(values: ReadonlyMap<string, string>): HabitSe
     showZayt: values.get(HABIT_SETTING_KEYS.hideZayt) !== "true",
     showWeakSpots: values.get(HABIT_SETTING_KEYS.hideWeakSpots) !== "true",
     sleepTime: parseSleepTime(values.get(HABIT_SETTING_KEYS.sleepTime)),
+    hasPlan: parseHifzPlan(values.get(PLAN_KEY)) !== null,
+    restWeekdays: parseJson(values.get(HABIT_SETTING_KEYS.restWeekdays), restWeekdaysSchema),
+    profile: values.get(HABIT_SETTING_KEYS.profile) === "child" ? "child" : "self",
+    hijriOffset: parseIntIn(values.get(HABIT_SETTING_KEYS.hijriOffset), -MAX_HIJRI_OFFSET, MAX_HIJRI_OFFSET, 0),
+    showStreak: values.get(HABIT_SETTING_KEYS.showStreak) !== "false",
+    monthGoal: parseMonthGoal(values.get(HABIT_SETTING_KEYS.monthGoal)),
+    monthCalendar: calendar === "hijri" || calendar === "gregorian" ? calendar : null,
+    elsewhere: parseDate(values.get(HABIT_SETTING_KEYS.elsewhere)),
+    earnBackDeclined: parseDate(values.get(HABIT_SETTING_KEYS.earnBackDeclined)),
+    lighter: parseJson(values.get(HABIT_SETTING_KEYS.lighter), lighterSchema),
+    clientMin: clientMin !== undefined && VERSION.test(clientMin) ? clientMin : null,
+    reminderDevice: reminderDevice && reminderDevice.length <= 64 ? reminderDevice : null,
     rules: {
       from: HABIT_RULES_FROM,
       oldRulesThrough: oldRulesThroughOf([...values].filter(([key]) => isOldRulesMarkerKey(key)).map(([, value]) => value)),
@@ -117,9 +228,93 @@ export async function readHabitSettings(db: DatabaseExecutor): Promise<HabitSett
   return parseHabitSettings(new Map(rows.map((row) => [row.key, row.value])));
 }
 
+/**
+ * What the snapshot, settle pass and projection read from the settings besides the days: the pause,
+ * the run rules, rest days, a declined earn-back window and whether a plan is saved. One place, so
+ * Home, the widget and reminders settle the same days the same way.
+ */
+export function habitDayRulesOf(settings: HabitSettings): Readonly<{
+  pause: HabitPause | null;
+  rules: HabitRules;
+  rest: RestWeekdays | null;
+  earnBackDeclined: LocalDate | null;
+  hasPlan: boolean;
+}> {
+  return {
+    pause: settings.pause,
+    rules: settings.rules,
+    rest: settings.restWeekdays,
+    earnBackDeclined: settings.earnBackDeclined,
+    hasPlan: settings.hasPlan,
+  };
+}
+
 /** The tally's flags from the habit settings, so every caller weighs reviews the same way. */
 export function tallyOptionsOf(settings: Pick<HabitSettings, "studyCountsTowardMinimum" | "retentionCounts">): TallyOptions {
   return { studyCounts: settings.studyCountsTowardMinimum, retentionCounts: settings.retentionCounts };
+}
+
+/**
+ * D-36: the month ring's calendar. Hijri by default in Arabic and Gregorian in English; Gregorian
+ * whenever the device has no Hijri calendar (`hijriAvailable` false).
+ */
+export function effectiveMonthCalendar(
+  settings: Pick<HabitSettings, "monthCalendar">,
+  language: "en" | "ar",
+  hijriAvailable: boolean,
+): MonthCalendar {
+  if (!hijriAvailable) return "gregorian";
+  return settings.monthCalendar ?? (language === "ar" ? "hijri" : "gregorian");
+}
+
+/**
+ * P-13: whether an Android app that honors rest days, sleep time, profile and month goal has run on
+ * the account. Web hides those settings until it has, because older APKs ignore them.
+ */
+export function accountHonorsEngagementSettings(settings: Pick<HabitSettings, "clientMin">): boolean {
+  if (settings.clientMin === null) return false;
+  return (compareAppVersions(settings.clientMin, ENGAGEMENT_CLIENT_VERSION) ?? -1) >= 0;
+}
+
+/**
+ * P-13: an Android app records its version in habit_client_min at start when it is newer than the
+ * stored one, so the key holds the newest Android version on the account. Devices that write
+ * concurrently each rewrite on their next start while the stored value is older than their own.
+ */
+export async function noteAndroidClientVersion(db: DatabaseExecutor, version: string | null): Promise<void> {
+  if (version === null || !VERSION.test(version)) return;
+  const row = await db.getFirstAsync<{ value: string }>(
+    "SELECT value FROM user_settings WHERE key = ? AND deleted_at IS NULL",
+    [HABIT_SETTING_KEYS.clientMin],
+  );
+  if (row && (compareAppVersions(row.value, version) ?? -1) >= 0) return;
+  await putUserSetting(db, HABIT_SETTING_KEYS.clientMin, version);
+}
+
+/** 6.5: the key that records one celebration. */
+export function celebratedKey(scope: LocalDate | "life" | string, value: number | string): string {
+  return `${CELEBRATED_PREFIX}${scope}_${value}`;
+}
+
+/** 6.5: every celebration recorded on the account. */
+export async function readCelebrated(db: DatabaseExecutor): Promise<ReadonlySet<string>> {
+  const rows = await db.getAllAsync<{ key: string }>(
+    "SELECT key FROM user_settings WHERE key LIKE ? ESCAPE '\\' AND deleted_at IS NULL",
+    [`${CELEBRATED_PREFIX.replace(/_/g, "\\_")}%`],
+  );
+  return new Set(rows.map((row) => row.key));
+}
+
+/** 6.5: records a celebration once. Returns false when it was already recorded, here or on another device. */
+export async function markCelebrated(db: DatabaseExecutor, key: string, now = new Date()): Promise<boolean> {
+  if (!key.startsWith(CELEBRATED_PREFIX)) throw new RangeError("Not a celebration key");
+  const seen = await db.getFirstAsync<{ found: number }>(
+    "SELECT 1 AS found FROM user_settings WHERE key = ? AND deleted_at IS NULL",
+    [key],
+  );
+  if (seen) return false;
+  await putUserSetting(db, key, now.toISOString());
+  return true;
 }
 
 /** STR-28: Saturday in Arabic, Monday elsewhere, unless the user chose a day. */

@@ -4,7 +4,7 @@ import { SMART_DECK_IDS } from "@/lib/fsrs/smart-decks";
 import { REVIEW_LEARN_AHEAD_MS } from "@/lib/fsrs/review-transition";
 import { addDays, deviceTimeZone, type LocalDate } from "@/lib/habit/dates";
 import { readHabitDayRow, readHabitDays } from "@/lib/habit/queries";
-import { readHabitSettings } from "@/lib/habit/settings";
+import { habitDayRulesOf, readHabitSettings } from "@/lib/habit/settings";
 import { loadTodayWird, reviewLeftToday, type TodayWird } from "@/lib/hifz/pages";
 import { countDueRemediation, nextRemediationAt } from "@/lib/hifz/remediation";
 import { deviceClock, type DayClock } from "@/lib/notifications/clock";
@@ -126,7 +126,7 @@ export async function loadWidgetInput(db: AppDatabase, options: WidgetLoadOption
     now,
     clock,
     timeZone: deviceTimeZone(now),
-    habit: { days, pause: habitSettings.pause, rules: habitSettings.rules },
+    habit: { days, ...habitDayRulesOf(habitSettings) },
     prayers,
     eveningStartsAt: (date) => buildDayTimes(dayTimes, date).atRiskAt,
     plan,

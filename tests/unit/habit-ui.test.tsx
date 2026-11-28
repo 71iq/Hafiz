@@ -14,6 +14,8 @@ import type { DayStatus, HabitDay } from "@/lib/habit/types";
 import { strings } from "@/lib/i18n/strings";
 import { DirectionProvider } from "@/lib/ui/direction";
 import { openOutboxDatabase, type OutboxDatabase } from "@/tests/jest/outbox-sqlite";
+import { parseHabitSettings, readHabitSettings } from "@/lib/habit/settings";
+import { WirdSettingsSection } from "@/components/habit/WirdSettingsSection";
 
 const mockSettings = {
   isDark: false,
@@ -46,7 +48,7 @@ function overview(days: HabitDay[], extra: Partial<HabitOverview> = {}, now = af
   });
   return {
     ...snapshot,
-    settings: { minimum: DEFAULT_WIRD_MINIMUM, studyCountsTowardMinimum: false, retentionCounts: false, goal: null, pause: null, weekStart: null, showZayt: true, showWeakSpots: true, rules: DEFAULT_HABIT_RULES, sleepTime: null },
+    settings: { ...parseHabitSettings(new Map()), minimum: DEFAULT_WIRD_MINIMUM, rules: DEFAULT_HABIT_RULES },
     days,
     minimumProgressToday: 0.4,
     ...extra,
@@ -93,6 +95,30 @@ describe("WirdStreakCard", () => {
     expect(earnBack.getByText("1 of 3 days")).toBeTruthy();
     const fresh = renderCard(overview(run(addDays(TODAY, -3), 4)));
     expect(fresh.getByText(/A new streak begins today|A fresh week and a new streak/)).toBeTruthy();
+  });
+
+  it("says a rest day keeps the streak only when one goes into it (WIRD-12)", () => {
+    // TODAY is a Friday, the rest weekday.
+    const rest = { weekdays: [5 as const], from: "2026-11-01", previous: null };
+    const restOverview = (days: HabitDay[]) => {
+      const snapshot = buildHabitSnapshot({
+        days,
+        today: TODAY,
+        now: afternoon,
+        makeUpCutoff: makeUpCutoffFor(addDays(TODAY, -1)),
+        pause: null,
+        goal: null,
+        rest,
+      });
+      return overview(days, { ...snapshot });
+    };
+    const kept = renderCard(restOverview([...run(addDays(TODAY, -1), 6), { localDate: TODAY, status: "paused", fullMet: false }]));
+    expect(kept.getByText(s.habitRestDayToday)).toBeTruthy();
+    expect(kept.queryByText(/Minimum:/)).toBeNull();
+    const after = renderCard(restOverview(run(addDays(TODAY, -3), 2)));
+    expect(after.getByText(s.habitRestDayPlain)).toBeTruthy();
+    const ar = renderCard(restOverview([...run(addDays(TODAY, -1), 6)]), "ar");
+    expect(ar.getByText(strings.ar.habitRestDayToday)).toBeTruthy();
   });
 
   it("shows a grace note that can be dismissed, and opens the break sheet", () => {
@@ -258,5 +284,60 @@ describe("WirdExtras", () => {
     expect(onStrengthen).not.toHaveBeenCalled();
     // One row button (connect) and one hide button per extra.
     expect(view.getAllByRole("button")).toHaveLength(3);
+  });
+});
+
+describe("WirdSettingsSection rest days (WIRD-12)", () => {
+  let store: OutboxDatabase;
+
+  beforeEach(async () => {
+    store = await openOutboxDatabase();
+    jest.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
+  afterEach(async () => {
+    await store.db.getFirstAsync("SELECT 1");
+    await store.close();
+    jest.restoreAllMocks();
+  });
+
+  function renderSettings(language: "en" | "ar" = "en") {
+    return render(
+      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+        <DirectionProvider dir={language === "ar" ? "rtl" : "ltr"}>
+          <WirdSettingsSection db={store.db} language={language} isDark={false} s={strings[language]} onOpenPlan={jest.fn()} />
+        </DirectionProvider>
+      </SafeAreaProvider>,
+    );
+  }
+
+  it("stores up to 2 weekdays from tomorrow, then holds the rest back", async () => {
+    const s = strings.en;
+    const view = renderSettings();
+    fireEvent.press(await view.findByRole("checkbox", { name: s.habitWeekdayFriday }));
+    await waitFor(async () => expect((await readHabitSettings(store.db)).restWeekdays?.weekdays).toEqual([5]));
+    const tomorrow = addDays(localDateOf(new Date()), 1);
+    expect((await readHabitSettings(store.db)).restWeekdays).toEqual({ weekdays: [5], from: tomorrow, previous: null });
+    await waitFor(() => expect(view.getByRole("checkbox", { name: s.habitWeekdayFriday }).props.accessibilityState).toMatchObject({ checked: true }));
+    fireEvent.press(view.getByRole("checkbox", { name: s.habitWeekdaySaturday }));
+    await waitFor(async () => expect((await readHabitSettings(store.db)).restWeekdays?.weekdays).toEqual([5, 6]));
+    await waitFor(() =>
+      expect(view.getByRole("checkbox", { name: s.habitWeekdayMonday }).props.accessibilityState).toMatchObject({ disabled: true }),
+    );
+    expect(view.getByText(s.habitSettingsRestDaysHint)).toBeTruthy();
+    // Unticking one frees the others again.
+    fireEvent.press(view.getByRole("checkbox", { name: s.habitWeekdayFriday }));
+    await waitFor(async () => expect((await readHabitSettings(store.db)).restWeekdays?.weekdays).toEqual([6]));
+  });
+
+  it("names the weekdays in Arabic, starting from the Arabic week start", async () => {
+    const ar = strings.ar;
+    const view = renderSettings("ar");
+    const chips = await view.findAllByRole("checkbox");
+    expect(view.getByText(ar.habitSettingsRestDays)).toBeTruthy();
+    expect(view.getByText(ar.habitSettingsRestDaysHint)).toBeTruthy();
+    expect(chips).toHaveLength(7);
+    expect(view.getByRole("checkbox", { name: ar.habitWeekdaySaturday })).toBe(chips[0]);
+    expect(view.getByRole("checkbox", { name: ar.habitWeekdayFriday })).toBe(chips[6]);
   });
 });

@@ -36,6 +36,8 @@ import { WIDGET_PALETTES } from "@/lib/widget/palette";
 import { buildWidgetTimeline, selectWidgetEntry, type WidgetBuildInput } from "@/lib/widget/timeline";
 import type { WidgetEntry, WidgetPose, WidgetTimeline } from "@/lib/widget/types";
 import { zonedClock } from "@/tests/jest/zoned-clock";
+import { parseHabitSettings } from "@/lib/habit/settings";
+import { restWeekdaysSchema, type RestWeekdays } from "@/lib/habit/rest-days";
 
 export const LANGUAGES = ["en", "ar"] as const;
 export type Language = (typeof LANGUAGES)[number];
@@ -408,29 +410,46 @@ function overviewOf(
 ): HabitOverview {
   return {
     ...snapshot,
-    settings: {
-      minimum,
-      studyCountsTowardMinimum: false,
-      retentionCounts: false,
-      goal: null,
-      pause: null,
-      weekStart: null,
-      showZayt: true,
-      showWeakSpots: true,
-      rules,
-      sleepTime: null,
-    },
+    settings: { ...parseHabitSettings(new Map()), minimum, rules },
     days,
     minimumProgressToday: 0,
   };
 }
 
 /**
- * `rules` is the D-02 rules date and run markers the case counts with. Without it the source rules
- * apply, so a fixture dated before HABIT_RULES_FROM characterizes the deployed counting.
+ * The WP-03 habit inputs a fixture's future inputs describe: its rest weekdays and the earn-back
+ * window it declined (the window open at `now`). Every fixture stands for someone who saved a plan
+ * (LS-1 onward), so `hasPlan` is on. A case built with them shows what the snapshot, settle pass and
+ * projection do with them.
  */
-export function buildCase(fixture: Fixture, options: Readonly<{ rules?: HabitRules }> = {}): Case {
+export type CaseHabitInputs = Readonly<{
+  rest?: RestWeekdays | null;
+  earnBackDeclined?: LocalDate | null;
+  hasPlan?: boolean;
+}>;
+
+export function wp03HabitInputs(fixture: Fixture): CaseHabitInputs {
+  const rest = fixture.future.restWeekdays === undefined ? null : restWeekdaysSchema.parse(fixture.future.restWeekdays);
+  let earnBackDeclined: LocalDate | null = null;
+  if (fixture.future.earnbackDeclined === true) {
+    const plain = buildCase(fixture);
+    const open = plain.project(fixture.today, plain.now).snapshot.headline;
+    if (open.kind === "earn_back") earnBackDeclined = open.earnBack.windowStart;
+  }
+  return { rest, earnBackDeclined, hasPlan: true };
+}
+
+/**
+ * `rules` is the D-02 rules date and run markers the case counts with. Without it the source rules
+ * apply, so a fixture dated before HABIT_RULES_FROM characterizes the deployed counting. `habit`
+ * adds the WP-03 inputs (wp03HabitInputs) to the planner, the projection and the widget.
+ */
+export function buildCase(
+  fixture: Fixture,
+  options: Readonly<{ rules?: HabitRules; habit?: CaseHabitInputs }> = {},
+): Case {
   const rules = options.rules ?? DEFAULT_HABIT_RULES;
+  const habitInputs = options.habit ?? {};
   const place = PLACES[fixture.place];
   const clock = zonedClock(place.zone);
   const today = fixture.today;
@@ -465,7 +484,7 @@ export function buildCase(fixture: Fixture, options: Readonly<{ rules?: HabitRul
     prayers,
     isRamadan: () => false,
     isRamadanStart: () => false,
-    habit: { days, pause, rules },
+    habit: { days, pause, rules, ...habitInputs },
     minimum: fixture.minimum,
     weekStart: 6,
     backoff: (fixture.backoff?.level ?? 0) as BackoffLevel,
@@ -480,7 +499,7 @@ export function buildCase(fixture: Fixture, options: Readonly<{ rules?: HabitRul
     random: () => 0,
   };
 
-  const projector = createHabitProjector({ habit: { days, pause, rules }, clock, prayers }, today);
+  const projector = createHabitProjector({ habit: { days, pause, rules, ...habitInputs }, clock, prayers }, today);
   const memo = new Map<string, HabitProjection>();
   const project = (date: LocalDate, at: Date) => {
     const key = `${date}|${at.getTime()}`;
@@ -508,7 +527,7 @@ export function buildCase(fixture: Fixture, options: Readonly<{ rules?: HabitRul
     now,
     clock,
     timeZone: place.zone,
-    habit: { days, pause, rules },
+    habit: { days, pause, rules, ...habitInputs },
     prayers,
     eveningStartsAt: (date) => buildDayTimes(dayTimesInput, date).atRiskAt,
     plan: {

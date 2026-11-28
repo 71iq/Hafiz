@@ -8,8 +8,7 @@
       "now": "03:00",
       "expect": { "headline": "empty", "streak": 0 },
       "pending": [
-        { "wp": "WP-09", "rule": "LS-1 gets the start family, not review copy that is not true (D7)" },
-        { "wp": "WP-03", "rule": "headline is start, split from empty" }
+        { "wp": "WP-09", "rule": "LS-1 gets the start family, not review copy that is not true (D7)" }
       ]
     },
     {

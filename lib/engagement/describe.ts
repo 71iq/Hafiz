@@ -7,7 +7,9 @@
  */
 import { addDays, diffDays, startOfWeek, type LocalDate } from "@/lib/habit/dates";
 import { isStreakMilestone } from "@/lib/habit/milestones";
+import { isRestDay, type RestWeekdays } from "@/lib/habit/rest-days";
 import type { HabitRules } from "@/lib/habit/rules-date";
+import { effectiveWeekStart, type HabitSettings } from "@/lib/habit/settings";
 import type { HabitHeadline, HabitSnapshot } from "@/lib/habit/snapshot";
 import type { HabitDay } from "@/lib/habit/types";
 import type { WirdMinimum } from "@/lib/habit/minimum";
@@ -39,17 +41,17 @@ export const DAY_STATES = [
 ] as const;
 export type DayState = (typeof DAY_STATES)[number];
 
-/**
- * The headline kinds dayState reads: lib/habit's own, plus `rest_day` and `start`, which WP-03 adds
- * to HabitHeadline (2.7 orders 7 and 11).
- */
-export type DayHeadline = HabitHeadline | Readonly<{ kind: "rest_day" }> | Readonly<{ kind: "start" }>;
+/** The headline kinds dayState reads: lib/habit's HabitHeadline, rest_day and start included (2.7). */
+export type DayHeadline = HabitHeadline;
 export type DayHeadlineKind = DayHeadline["kind"];
 
 export type DayStateFlags = Readonly<{
   /** Plan work left today (StudyState.planLeft). */
   planLeft: number;
-  /** A plan is saved. Until WP-03 splits `start` from `empty`, an empty headline with a plan is DAY-START. */
+  /**
+   * A plan is saved. The snapshot splits `start` from `empty` when it is given the plan; a snapshot
+   * built without it (a projection, a test) still reads as DAY-START when a plan exists.
+   */
   hasPlan: boolean;
 }>;
 
@@ -89,7 +91,10 @@ const AFTER_REST_DAY: ReadonlySet<DayHeadlineKind> = new Set<DayHeadlineKind>([
   "empty",
 ]);
 
-/** The headline with 2.7's rest_day applied: a rest weekday wins over every kind ordered after it. */
+/**
+ * The headline with 2.7's rest_day applied: a rest weekday wins over every kind ordered after it.
+ * The snapshot already does this when it is given the rest weekdays; this covers one built without.
+ */
 export function withRestDay(headline: Pick<DayHeadline, "kind">, restDay: boolean): Pick<DayHeadline, "kind"> {
   return restDay && AFTER_REST_DAY.has(headline.kind) ? { kind: "rest_day" } : headline;
 }
@@ -106,7 +111,7 @@ export function gapTier(gap: number | null): GapTier | null {
   return "short";
 }
 
-/** The preferences describe reads. Settings that WP-03 adds default as listed. */
+/** The preferences describe reads, from lib/habit/settings (engagementPrefsOf). */
 export type EngagementPrefs = Readonly<{
   profile: EngagementProfile;
   /** habit_show_streak, on by default. */
@@ -116,6 +121,22 @@ export type EngagementPrefs = Readonly<{
   /** The week start the user sees (habit_week_start or the locale default). */
   weekStart: number;
 }>;
+
+/**
+ * The preferences from the synced habit settings. Calm evenings are chosen at the 90-day check
+ * (D-53), which WP-18 stores; until then they are off.
+ */
+export function engagementPrefsOf(
+  settings: Pick<HabitSettings, "profile" | "showStreak" | "weekStart">,
+  language: "en" | "ar",
+): EngagementPrefs {
+  return {
+    profile: settings.profile,
+    showStreak: settings.showStreak,
+    calmEvenings: false,
+    weekStart: effectiveWeekStart(settings, language),
+  };
+}
 
 export type DescribeInput = Readonly<{
   snapshot: HabitSnapshot;
@@ -135,8 +156,16 @@ export type DescribeInput = Readonly<{
   /** StudyState.planLeft and whether a plan is saved. */
   planLeft: number;
   hasPlan: boolean;
-  /** Inputs later packages provide. */
+  /**
+   * D-28: the rest weekdays in force on each date. Today is a rest day when the snapshot says so
+   * or the record does; earlier rest weekdays leave the gap alone.
+   */
+  rest?: RestWeekdays | null;
+  /** Overrides today's rest day; otherwise it follows `rest` and the snapshot. */
   restDay?: boolean;
+  /** DAY-START's flag: something is memorized already (2.7). */
+  hasMemorized?: boolean;
+  /** Inputs later packages provide. */
   buddyKeptToday?: boolean;
   multiDevice?: boolean;
   monthGoal?: MonthGoalFact | null;
@@ -160,6 +189,7 @@ export type EngagementFlags = Readonly<{
   fullWeek: boolean;
   goalReached: boolean;
   restDay: boolean;
+  hasMemorized: boolean;
   until: LocalDate | null;
   longest: number;
   gapTier: GapTier | null;
@@ -177,6 +207,8 @@ export type EngagementView = Readonly<{
 export function describe(input: DescribeInput): EngagementView {
   const { snapshot, prefs, now } = input;
   const today = snapshot.today;
+  const rest = input.rest ?? null;
+  const restDay = input.restDay ?? (snapshot.headline.kind === "rest_day" || isRestDay(rest, today));
   const facts = deriveFacts({
     days: input.days,
     snapshot,
@@ -185,12 +217,12 @@ export function describe(input: DescribeInput): EngagementView {
     profile: prefs.profile,
     showStreak: prefs.showStreak,
     minimum: input.minimum,
-    restDay: input.restDay ?? false,
+    restDay,
+    restDays: rest ? (date) => isRestDay(rest, date) : undefined,
     buddyKeptToday: input.buddyKeptToday,
     multiDevice: input.multiDevice,
     monthGoal: input.monthGoal,
   });
-  const restDay = input.restDay ?? false;
   const headline = withRestDay(snapshot.headline, restDay);
   const dayMap = new Map(input.days.map((day) => [day.localDate, day]));
   const todayDay = dayMap.get(today);
@@ -214,6 +246,7 @@ export function describe(input: DescribeInput): EngagementView {
       fullWeek: diffDays(weekFirst, today) === 6 && isFullWeek(dayMap, weekFirst),
       goalReached: snapshot.goal?.reached ?? false,
       restDay,
+      hasMemorized: input.hasMemorized ?? false,
       until: snapshot.headline.kind === "paused" ? snapshot.headline.until : null,
       longest: snapshot.longest,
       gapTier: headline.kind === "fresh_start" ? gapTier(facts.gap) : null,

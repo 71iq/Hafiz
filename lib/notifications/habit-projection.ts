@@ -2,6 +2,7 @@ import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
 import { findEarnBack, type EarnBack } from "@/lib/habit/earn-back";
 import { GraceWalk, walkGrace } from "@/lib/habit/grace";
 import { nextStreakMilestone, streakTier } from "@/lib/habit/milestones";
+import type { RestWeekdays } from "@/lib/habit/rest-days";
 import { DEFAULT_HABIT_RULES, rulesOfRun, type HabitRules, type RunRules } from "@/lib/habit/rules-date";
 import { planSettlement, settleGrace } from "@/lib/habit/settle";
 import { buildHabitSnapshot, type HabitHeadline, type HabitSnapshot } from "@/lib/habit/snapshot";
@@ -12,8 +13,19 @@ import { makeUpCutoff } from "@/lib/notifications/day-times";
 import type { DayPrayerTimes } from "@/lib/prayer/times";
 
 export type HabitProjectionInput = Readonly<{
-  /** `rules` defaults to the source rules date with no run markers (D-02). */
-  habit: Readonly<{ days: readonly HabitDay[]; pause: HabitPause | null; rules?: HabitRules }>;
+  /**
+   * `rules` defaults to the source rules date with no run markers (D-02). `rest` projects future rest
+   * days (D-28), `earnBackDeclined` ends a declined earn-back window (6.2) and `hasPlan` splits
+   * `start` from `empty`.
+   */
+  habit: Readonly<{
+    days: readonly HabitDay[];
+    pause: HabitPause | null;
+    rules?: HabitRules;
+    rest?: RestWeekdays | null;
+    earnBackDeclined?: LocalDate | null;
+    hasPlan?: boolean;
+  }>;
   clock: DayClock;
   prayers: (date: LocalDate) => DayPrayerTimes | null;
 }>;
@@ -56,8 +68,17 @@ function settledDay(localDate: LocalDate, status: DayStatus): HabitDay {
  */
 export function replayHabit(input: HabitProjectionInput, date: LocalDate, at: Date): HabitProjection {
   const cutoffFor = (missed: LocalDate) => makeUpCutoff(input, missed);
-  const { rules } = input.habit;
-  const writes = planSettlement({ days: input.habit.days, today: date, now: at, makeUpCutoffFor: cutoffFor, pause: input.habit.pause, rules });
+  const { rules, rest, earnBackDeclined, hasPlan } = input.habit;
+  const writes = planSettlement({
+    days: input.habit.days,
+    today: date,
+    now: at,
+    makeUpCutoffFor: cutoffFor,
+    pause: input.habit.pause,
+    rules,
+    rest,
+    earnBackDeclined,
+  });
   let days = input.habit.days;
   if (writes.length > 0) {
     const byDate = new Map(days.map((day) => [day.localDate, day]));
@@ -72,6 +93,9 @@ export function replayHabit(input: HabitProjectionInput, date: LocalDate, at: Da
     pause: input.habit.pause,
     goal: null,
     rules,
+    rest,
+    earnBackDeclined,
+    hasPlan,
   });
   return { snapshot, days };
 }
@@ -109,7 +133,7 @@ export function createHabitProjector(input: HabitProjectionInput, from: LocalDat
     }
     return cutoff;
   };
-  const { pause } = input.habit;
+  const { pause, rest, earnBackDeclined, hasPlan } = input.habit;
   const rules = input.habit.rules ?? DEFAULT_HABIT_RULES;
   const cut = addDays(from, -RECENT_DAYS);
   const beforeCut = addDays(cut, -1);
@@ -130,6 +154,7 @@ export function createHabitProjector(input: HabitProjectionInput, from: LocalDat
     cutoffFor,
     lifecycleFrom: addDays(from, -LIFECYCLE_DAYS),
     rules,
+    rest: rest ?? null,
   });
   // Stand-in days are recited days, which count under either rules; the stand-in run's first day
   // takes the real run's rules, so the window's days count the way the whole run does.
@@ -157,14 +182,15 @@ export function createHabitProjector(input: HabitProjectionInput, from: LocalDat
         if (!days.has(day)) days.set(day, settledDay(day, "paused"));
       }
     }
-    // STR-14, STR-15: the grace walk continues from the earlier replay.
-    settleGrace(days, date, earlier.walk.clone(), { now: at, makeUpCutoffFor: cutoffFor });
+    // D-28, STR-14, STR-15: rest days and the grace walk continue from the earlier replay.
+    settleGrace(days, date, earlier.walk.clone(), { now: at, makeUpCutoffFor: cutoffFor, rest });
     // STR-17: an earn-back that succeeded restores its missed days.
     const withStandIn = new Map<LocalDate, HabitDay>([...standIn.map((day) => [day.localDate, day] as const), ...days]);
     const makeUpCutoffToday = cutoffFor(addDays(date, -1));
     const settledEarnBack = findEarnBack(withStandIn, date, {
       makeUpOpen: at.getTime() < makeUpCutoffToday.getTime(),
       rules: standInRules,
+      declined: earnBackDeclined,
     });
     if (settledEarnBack?.succeeded) {
       for (const day of settledEarnBack.restoreDays) {
@@ -182,6 +208,9 @@ export function createHabitProjector(input: HabitProjectionInput, from: LocalDat
       pause,
       goal: null,
       rules: standInRules,
+      rest,
+      earnBackDeclined,
+      hasPlan,
     });
     const throughDate = [...days.keys()].filter((day) => day <= date).sort();
     const reachesEarlier = (lastDay: LocalDate) => {
@@ -247,6 +276,7 @@ function summarizeEarlier(
     cutoffFor: (missed: LocalDate) => Date;
     lifecycleFrom: LocalDate;
     rules: HabitRules;
+    rest: RestWeekdays | null;
   }>,
 ): EarlierSummary {
   const { pause, cut, rules } = options;
@@ -257,6 +287,7 @@ function summarizeEarlier(
       ? { start: pause.start, end: pause.end < beforeCut ? pause.end : beforeCut }
       : null;
   // Earn-back days restored here belong to a window the replay no longer looks at, so they are dropped.
+  // A rest row on the cut itself belongs to the window, which each projection settles.
   const writes = planSettlement({
     days: stored,
     today: cut,
@@ -264,8 +295,9 @@ function summarizeEarlier(
     makeUpCutoffFor: options.cutoffFor,
     pause: earlierPause,
     rules,
+    rest: options.rest,
   })
-    .filter((write) => write.status !== "earned_back")
+    .filter((write) => write.status !== "earned_back" && write.localDate < cut)
     .map((write) => settledDay(write.localDate, write.status));
   const settled = toDayMap([...stored, ...writes]);
   const dates = [...settled.keys()].sort();
@@ -315,14 +347,16 @@ function restoreHeadline(
     case "excused_today":
     case "kept_today":
     case "paused":
+    case "rest_day":
     case "at_risk":
     case "make_up_open":
       return { ...headline, length };
     case "earn_back":
       return { kind: "earn_back", earnBack: restoreEarnBack(headline.earnBack) };
     case "fresh_start":
+    case "start":
     case "empty":
-      return longest > 0 ? { kind: "fresh_start", longest } : { kind: "empty" };
+      return longest > 0 ? { kind: "fresh_start", longest } : headline;
     default: {
       const unknown: never = headline;
       return unknown;

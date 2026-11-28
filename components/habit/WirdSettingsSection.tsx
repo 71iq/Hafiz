@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Pressable, View } from "react-native";
+import { Platform, Pressable, View } from "react-native";
 import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import { Card } from "@/components/ui/Card";
 import { MirroredRow } from "@/components/ui/MirroredRow";
@@ -7,6 +7,7 @@ import { Switch } from "@/components/ui/Switch";
 import { Text } from "@/components/ui/Text";
 import { ToggleGroup } from "@/components/ui/ToggleGroup";
 import { HabitBreakSheet } from "@/components/habit/HabitBreakSheet";
+import { ChoiceChip } from "@/components/notifications/SittingChips";
 import { ZaytStill } from "@/components/habit/ZaytAnimation";
 import { useSettings } from "@/lib/settings/context";
 import { mutedIconColor } from "@/lib/ui/theme-icons";
@@ -14,8 +15,15 @@ import type { AppDatabase } from "@/lib/database/types";
 import { deleteUserSetting, writeUserSetting } from "@/lib/database/user-settings";
 import { STREAK_GOAL_OPTIONS } from "@/lib/habit/milestones";
 import { WIRD_MINIMUM_MINUTE_OPTIONS, WIRD_MINIMUM_PAGE_OPTIONS } from "@/lib/habit/minimum";
-import { setStreakGoal } from "@/lib/habit/queries";
-import { effectiveWeekStart, HABIT_SETTING_KEYS, readHabitSettings, type HabitSettings } from "@/lib/habit/settings";
+import { setRestWeekdays, setStreakGoal } from "@/lib/habit/queries";
+import { MAX_REST_WEEKDAYS, type Weekday } from "@/lib/habit/rest-days";
+import {
+  accountHonorsEngagementSettings,
+  effectiveWeekStart,
+  HABIT_SETTING_KEYS,
+  readHabitSettings,
+  type HabitSettings,
+} from "@/lib/habit/settings";
 import { emitHabitChanged, subscribeHabitChanged } from "@/lib/habit/use-habit-overview";
 import { formatMinutesShort, formatNumber } from "@/lib/i18n/count";
 import type { UIStrings } from "@/lib/i18n/strings";
@@ -28,6 +36,16 @@ type Props = {
   /** Opens the hifz plan and memorized portion setup. */
   onOpenPlan: () => void;
 };
+
+const WEEKDAY_NAME_KEYS = [
+  "habitWeekdaySunday",
+  "habitWeekdayMonday",
+  "habitWeekdayTuesday",
+  "habitWeekdayWednesday",
+  "habitWeekdayThursday",
+  "habitWeekdayFriday",
+  "habitWeekdaySaturday",
+] as const satisfies readonly (keyof UIStrings)[];
 
 /** A short page count for a segmented chip: "½", "1" or "١", under a "Pages" caption. */
 function shortPages(pages: number, language: "en" | "ar"): string {
@@ -51,8 +69,10 @@ function Row({ label, hint, dir, children }: { label: string; hint?: string; dir
 }
 
 /**
- * Wird settings (spec 7.6): the minimum wird, the week start for steady weeks (STR-28), the streak goal (STR-19) and the excused days and pause sheet.
- * All are synced settings, so a change follows the account.
+ * Wird settings (spec 7.6): the minimum wird, the week start for steady weeks (STR-28), rest days
+ * (WIRD-12), the streak goal (STR-19) and the excused days and pause sheet. All are synced settings,
+ * so a change follows the account. Web shows rest days only once an Android app that honors them has
+ * run on the account (P-13), because older APKs would still remind on those days.
  */
 export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Props) {
   const dir = language === "ar" ? "rtl" : "ltr";
@@ -92,6 +112,13 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
   if (!settings) return null;
   const weekStart = effectiveWeekStart(settings, language);
   const Chevron = dir === "rtl" ? ChevronLeft : ChevronRight;
+  const showRestDays = Platform.OS !== "web" || accountHonorsEngagementSettings(settings);
+  // The weekdays chosen, which apply from the record's date (tomorrow after a change).
+  const restDays: readonly Weekday[] = settings.restWeekdays?.weekdays ?? [];
+  const toggleRestDay = (weekday: Weekday) => {
+    const next = restDays.includes(weekday) ? restDays.filter((day) => day !== weekday) : [...restDays, weekday];
+    return save(() => setRestWeekdays(db, { weekdays: next }));
+  };
 
   return (
     <Card elevation="low" className="p-5 mb-8">
@@ -184,6 +211,26 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
             ]}
           />
         </Row>
+
+        {showRestDays ? (
+          <Row label={s.habitSettingsRestDays} hint={s.habitSettingsRestDaysHint} dir={dir}>
+            <MirroredRow dir={dir} className="flex-wrap gap-2" accessibilityLabel={s.habitSettingsRestDays}>
+              {Array.from({ length: 7 }, (_, index) => ((weekStart + index) % 7) as Weekday).map((weekday) => {
+                const selected = restDays.includes(weekday);
+                return (
+                  <ChoiceChip
+                    key={weekday}
+                    role="checkbox"
+                    label={s[WEEKDAY_NAME_KEYS[weekday]]}
+                    selected={selected}
+                    disabled={!selected && restDays.length >= MAX_REST_WEEKDAYS}
+                    onPress={() => toggleRestDay(weekday)}
+                  />
+                );
+              })}
+            </MirroredRow>
+          </Row>
+        ) : null}
 
         <Row label={s.habitSettingsGoal} dir={dir}>
           <ToggleGroup<string>

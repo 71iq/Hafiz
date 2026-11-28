@@ -11,8 +11,34 @@ import { meetsMinimum, minimumProgress, PAGE_UNITS, STUDY_RULES_FROM, tallyRevie
 import { isMakeUpOpen, planSettlement } from "@/lib/habit/settle";
 import { buildHabitSnapshot } from "@/lib/habit/snapshot";
 import { computeStreak, countSteadyWeeks, longestStreak, runLengthEndingOn, runStartsThrough, toDayMap } from "@/lib/habit/streak";
-import { COUNTS_TOWARD_LENGTH, countsTowardLength, EARNED_STATUSES, effectiveStatus, type DayStatus, type HabitDay, type HabitDayRow } from "@/lib/habit/types";
+import {
+  COUNTS_TOWARD_LENGTH,
+  countsTowardLength,
+  EARNED_STATUSES,
+  effectiveStatus,
+  STATUS_PRECEDENCE,
+  type DayStatus,
+  type HabitDay,
+  type HabitDayRow,
+  type HabitPause,
+} from "@/lib/habit/types";
 import { userState } from "@/lib/habit/user-state";
+import { changeRestWeekdays, isRestDay, restDaysBetween, restWeekdaysOn, type RestWeekdays, type Weekday } from "@/lib/habit/rest-days";
+import {
+  accountHonorsEngagementSettings,
+  celebratedKey,
+  compareAppVersions,
+  effectiveMonthCalendar,
+  ENGAGEMENT_ADDRESS_KEY,
+  HABIT_SETTING_KEYS,
+  parseHabitSettings,
+} from "@/lib/habit/settings";
+import { isSyncableUserSetting } from "@/lib/database/user-settings";
+import { parseAddressForm } from "@/lib/engagement/address";
+import { parseHifzPlan } from "@/lib/hifz/plan";
+import { createHabitProjector, replayHabit } from "@/lib/notifications/habit-projection";
+import { isSetAsideToday } from "@/lib/notifications/planner";
+import { deviceClock } from "@/lib/notifications/clock";
 
 const TODAY = "2026-11-13";
 
@@ -711,5 +737,346 @@ describe("rules date and per-run grace (D-02, D-05)", () => {
     expect(oldRulesThroughOf([])).toBeNull();
     expect(rulesOfRun("2026-11-27")).toBe("old");
     expect(rulesOfRun(HABIT_RULES_FROM)).toBe("new");
+  });
+});
+
+describe("rest days (D-28)", () => {
+  // TODAY is Friday 2026-11-13. Friday is the rest weekday, set on 1 November.
+  const NEW_RULES: HabitRules = { from: "2020-01-01", oldRulesThrough: null };
+  const FRIDAYS: RestWeekdays = { weekdays: [5], from: "2026-11-01", previous: null };
+  const settle = (days: HabitDay[], options: { now?: Date; today?: string; rest?: RestWeekdays | null; pause?: HabitPause | null } = {}) =>
+    planSettlement({
+      days,
+      today: options.today ?? TODAY,
+      now: options.now ?? afternoon,
+      makeUpCutoffFor: cutoff,
+      pause: options.pause ?? null,
+      rules: NEW_RULES,
+      rest: options.rest === undefined ? FRIDAYS : options.rest,
+    });
+  const settled = (days: HabitDay[], writes: { localDate: string; status: DayStatus }[]) =>
+    [...days, ...writes.map((write) => day(write.localDate, write.status))].sort((a, b) => (a.localDate < b.localDate ? -1 : 1));
+
+  it("writes today's rest day as a paused row when yesterday kept the run, and the run goes on", () => {
+    const history = run(addDays(TODAY, -1), 4);
+    const writes = settle(history, { now: morning });
+    expect(writes).toEqual([{ localDate: TODAY, status: "paused" }]);
+    const snapshot = buildHabitSnapshot({
+      days: settled(history, writes),
+      today: TODAY,
+      now: afternoon,
+      makeUpCutoff: cutoff(addDays(TODAY, -1)),
+      pause: null,
+      goal: null,
+      rules: NEW_RULES,
+      rest: FRIDAYS,
+    });
+    expect(snapshot.headline).toEqual({ kind: "rest_day", length: 4 });
+    // Saturday's wird joins the run across the rest day and adds one; the rest day adds nothing.
+    const saturday = addDays(TODAY, 1);
+    const withSaturday = [...settled(history, writes), day(saturday)];
+    expect(computeStreak(toDayMap(withSaturday), saturday, { makeUpOpen: false, rules: NEW_RULES }).length).toBe(5);
+  });
+
+  it("writes rest days through the history since `from`, using the weekdays in force on each date", () => {
+    // Two weeks of wird with nothing on Fridays: last Friday (-7) becomes a rest day, and the Friday
+    // before `from` does not.
+    const history = run(addDays(TODAY, -1), 20).filter((entry) => weekdayOf(entry.localDate) !== 5);
+    const writes = settle(history, { now: afternoon });
+    expect(writes.filter((write) => write.status === "paused").map((write) => write.localDate)).toEqual([addDays(TODAY, -7), TODAY]);
+    // The Friday before `from` is a plain miss, which grace covers.
+    expect(writes).toContainEqual({ localDate: addDays(TODAY, -14), status: "grace" });
+  });
+
+  it("never covers a miss with a weekday added later, so last week's missed Friday stays missed", () => {
+    // Set on Thursday 12 November: rest Fridays from today. The missed Friday a week ago stays open.
+    const added: RestWeekdays = { weekdays: [5], from: TODAY, previous: null };
+    const history = [...run(addDays(TODAY, -20), 12)];
+    const writes = settle(history, { rest: added });
+    expect(writes.filter((write) => write.status === "paused")).toEqual([]);
+    expect(changeRestWeekdays(null, [5], addDays(TODAY, -1))).toEqual(added);
+  });
+
+  it("gives a rest day after a missed day no row, so a lapse stays a lapse", () => {
+    // Tuesday's wird earned the run's grace day, which covers Wednesday. Thursday is missed with no
+    // grace, so the run ended, and Friday has no run to keep.
+    const history = [day(addDays(TODAY, -3))];
+    expect(settle(history)).toEqual([{ localDate: addDays(TODAY, -2), status: "grace" }]);
+    const snapshot = buildHabitSnapshot({
+      days: history,
+      today: TODAY,
+      now: afternoon,
+      makeUpCutoff: cutoff(addDays(TODAY, -1)),
+      pause: null,
+      goal: null,
+      rules: NEW_RULES,
+      rest: FRIDAYS,
+    });
+    // Still a rest day with nothing at stake, and no streak to call safe.
+    expect(snapshot.headline).toEqual({ kind: "rest_day", length: 0 });
+    // A month away with rest Fridays writes no rest row in the gap, only the one grace day.
+    expect(settle([day(addDays(TODAY, -40))], { now: afternoon })).toEqual([{ localDate: addDays(TODAY, -39), status: "grace" }]);
+  });
+
+  it("settles a missed day before it with grace first, then writes the rest day once the cutoff passes", () => {
+    const history = run(addDays(TODAY, -2), 8);
+    // Before Dhuhr, Thursday can still be made up: no grace and no rest row yet, make-up first.
+    expect(settle(history, { now: morning })).toEqual([]);
+    const morningSnapshot = buildHabitSnapshot({
+      days: history,
+      today: TODAY,
+      now: morning,
+      makeUpCutoff: cutoff(addDays(TODAY, -1)),
+      pause: null,
+      goal: null,
+      rules: NEW_RULES,
+      rest: FRIDAYS,
+    });
+    expect(morningSnapshot.headline.kind).toBe("make_up_open");
+    // After the cutoff grace covers Thursday and the rest day keeps the run.
+    expect(settle(history, { now: afternoon })).toEqual([
+      { localDate: addDays(TODAY, -1), status: "grace" },
+      { localDate: TODAY, status: "paused" },
+    ]);
+  });
+
+  it("never spends grace on a rest day, and a wird on a rest day is a normal wird day", () => {
+    const history = run(addDays(TODAY, -1), 5);
+    const nextWeek = settle(history, { today: addDays(TODAY, 1), now: atLocalTime(addDays(TODAY, 1), 15 * 60) });
+    expect(nextWeek).toEqual([{ localDate: TODAY, status: "paused" }]);
+    const recited = [...history, day(TODAY)];
+    expect(settle(recited)).toEqual([]);
+    const snapshot = buildHabitSnapshot({
+      days: recited,
+      today: TODAY,
+      now: afternoon,
+      makeUpCutoff: cutoff(addDays(TODAY, -1)),
+      pause: null,
+      goal: null,
+      rules: NEW_RULES,
+      rest: FRIDAYS,
+    });
+    expect(snapshot.headline).toEqual({ kind: "done_today", length: 6 });
+    // The merge keeps a wird over the rest day's paused row (DB-02).
+    expect(STATUS_PRECEDENCE.done).toBeGreaterThan(STATUS_PRECEDENCE.paused);
+  });
+
+  it("is idempotent with rest days, pauses and grace together", () => {
+    fc.assert(
+      fc.property(
+        fc.uniqueArray(fc.integer({ min: 1, max: 40 }), { maxLength: 30 }),
+        fc.integer({ min: 0, max: 23 * 60 }),
+        fc.uniqueArray(fc.integer({ min: 0, max: 6 }), { maxLength: 2 }),
+        (offsets, minutes, weekdays) => {
+          const now = atLocalTime(TODAY, minutes);
+          const rest: RestWeekdays = { weekdays: weekdays as Weekday[], from: addDays(TODAY, -30), previous: null };
+          const days = offsets.map((offset) => day(addDays(TODAY, -offset)));
+          const writes = settle(days, { now, rest });
+          const after = settled(days, writes);
+          // Every rest row follows a kept day, and grace never lands on a rest weekday after a kept day.
+          const map = toDayMap(after);
+          const restRowsFollowKept = writes
+            .filter((write) => write.status === "paused")
+            .every((write) => isRestDay(rest, write.localDate) && map.has(addDays(write.localDate, -1)));
+          return restRowsFollowKept && settle(after, { now, rest }).length === 0;
+        },
+      ),
+    );
+  });
+
+  it("keeps today's state through a same-day change: a change applies from tomorrow", () => {
+    // Fridays were rest days; on Friday the user removes them. Today stays a rest day.
+    const removed = changeRestWeekdays(FRIDAYS, [], TODAY);
+    expect(removed).toEqual({ weekdays: [], from: addDays(TODAY, 1), previous: { weekdays: [5], from: "2026-11-01" } });
+    expect(isRestDay(removed, TODAY)).toBe(true);
+    expect(isRestDay(removed, addDays(TODAY, 7))).toBe(false);
+    expect(settle(run(addDays(TODAY, -1), 3), { rest: removed })).toEqual([{ localDate: TODAY, status: "paused" }]);
+    // Adding Friday on a Friday does not make today a rest day.
+    const added = changeRestWeekdays(null, [5], TODAY);
+    expect(isRestDay(added, TODAY)).toBe(false);
+    expect(isRestDay(added, addDays(TODAY, 7))).toBe(true);
+    // A second change the same day replaces the first, which never applied, and keeps today's weekdays.
+    const twice = changeRestWeekdays(changeRestWeekdays(FRIDAYS, [4], TODAY), [0, 6], TODAY);
+    expect(twice).toEqual({ weekdays: [0, 6], from: addDays(TODAY, 1), previous: { weekdays: [5], from: "2026-11-01" } });
+    expect(() => changeRestWeekdays(null, [1, 2, 3], TODAY)).toThrow(RangeError);
+  });
+
+  it("reads the stored record strictly and dates the weekdays in force", () => {
+    const parse = (value: unknown) => parseHabitSettings(new Map([["habit_rest_weekdays", JSON.stringify(value)]])).restWeekdays;
+    const dated = { weekdays: [6, 5], from: "2026-11-20", previous: { weekdays: [4], from: "2026-11-01" } };
+    expect(parse(dated)).toEqual({ weekdays: [5, 6], from: "2026-11-20", previous: { weekdays: [4], from: "2026-11-01" } });
+    expect(restWeekdaysOn(parse(dated), "2026-10-31")).toEqual([]);
+    expect(restWeekdaysOn(parse(dated), "2026-11-12")).toEqual([4]);
+    expect(restWeekdaysOn(parse(dated), "2026-11-20")).toEqual([5, 6]);
+    expect(restDaysBetween(parse(dated), "2026-11-01", "2026-11-22")).toEqual(["2026-11-05", "2026-11-12", "2026-11-19", "2026-11-20", "2026-11-21"]);
+    expect(parse({ weekdays: [1, 2, 3], from: "2026-11-20", previous: null })).toBeNull();
+    expect(parse({ weekdays: [1, 1], from: "2026-11-20", previous: null })).toBeNull();
+    expect(parse({ weekdays: [7], from: "2026-11-20", previous: null })).toBeNull();
+    expect(parse({ weekdays: [1], from: "2026-11-20", previous: { weekdays: [2], from: "2026-11-20" } })).toBeNull();
+    expect(parse({ weekdays: [1], from: "2026-02-30", previous: null })).toBeNull();
+    expect(parseHabitSettings(new Map()).restWeekdays).toBeNull();
+  });
+
+  it("projects future rest days, so reminders treat them as set aside and the projector matches the replay", () => {
+    const history = run(addDays(TODAY, -1), 10);
+    const input = {
+      habit: { days: history, pause: null, rules: NEW_RULES, rest: FRIDAYS },
+      clock: deviceClock,
+      prayers: () => null,
+    };
+    const nextFriday = addDays(TODAY, 7);
+    const at = atLocalTime(nextFriday, 9 * 60);
+    const replay = replayHabit(input, nextFriday, at).snapshot;
+    expect(replay.headline.kind).toBe("rest_day");
+    expect(isSetAsideToday(replay, null, nextFriday)).toBe(true);
+    const projector = createHabitProjector(input, TODAY);
+    for (let offset = 0; offset < 14; offset += 1) {
+      const date = addDays(TODAY, offset);
+      for (const minutes of [9 * 60, 15 * 60, 21 * 60]) {
+        const when = atLocalTime(date, minutes);
+        const summary = projector(date, when).snapshot;
+        const full = replayHabit(input, date, when).snapshot;
+        expect([date, minutes, summary.headline, summary.streak.length, summary.graceHeld]).toEqual([
+          date,
+          minutes,
+          full.headline,
+          full.streak.length,
+          full.graceHeld,
+        ]);
+      }
+    }
+    // Saturday after the rest day is an ordinary open day.
+    expect(isSetAsideToday(replayHabit(input, addDays(TODAY, 8), atLocalTime(addDays(TODAY, 8), 9 * 60)).snapshot, null, addDays(TODAY, 8))).toBe(false);
+  });
+});
+
+describe("headline precedence (2.7)", () => {
+  const FRIDAYS: RestWeekdays = { weekdays: [5], from: "2026-11-01", previous: null };
+  const snapshotOf = (days: HabitDay[], extra: Partial<Parameters<typeof buildHabitSnapshot>[0]> = {}, now = afternoon) =>
+    buildHabitSnapshot({ days, today: TODAY, now, makeUpCutoff: cutoff(addDays(TODAY, -1)), pause: null, goal: null, ...extra });
+
+  it("orders rest_day after the excuse and the active pause, and before kept_today", () => {
+    const kept = run(addDays(TODAY, -1), 3);
+    // Excused today beats a rest weekday.
+    expect(snapshotOf([...kept, day(TODAY, "excused")], { rest: FRIDAYS }).headline.kind).toBe("excused_today");
+    // An active pause beats it.
+    const pause = { start: addDays(TODAY, -1), end: addDays(TODAY, 3) };
+    expect(snapshotOf([...kept, day(TODAY, "paused")], { rest: FRIDAYS, pause }).headline.kind).toBe("paused");
+    // A rest day's paused row reads rest_day, not kept_today; the same row on another weekday stays kept_today.
+    expect(snapshotOf([...kept, day(TODAY, "paused")], { rest: FRIDAYS }).headline).toEqual({ kind: "rest_day", length: 3 });
+    expect(snapshotOf([...kept, day(TODAY, "paused")]).headline).toEqual({ kind: "kept_today", length: 3 });
+    // A rest weekday wins over at_risk, fresh_start, start and empty.
+    expect(snapshotOf(kept, { rest: FRIDAYS }).headline.kind).toBe("rest_day");
+    expect(snapshotOf(run(addDays(TODAY, -3), 3), { rest: FRIDAYS }).headline).toEqual({ kind: "rest_day", length: 0 });
+    expect(snapshotOf([], { rest: FRIDAYS, hasPlan: true }).headline.kind).toBe("rest_day");
+    // Done today and yesterday's open make-up come first.
+    expect(snapshotOf([...kept, day(TODAY)], { rest: FRIDAYS }).headline.kind).toBe("done_today");
+    expect(snapshotOf(run(addDays(TODAY, -2), 3), { rest: FRIDAYS }, morning).headline.kind).toBe("make_up_open");
+  });
+
+  it("splits start, a saved plan with nothing counted yet, from empty", () => {
+    expect(snapshotOf([], { hasPlan: true }).headline).toEqual({ kind: "start" });
+    expect(snapshotOf([]).headline).toEqual({ kind: "empty" });
+    expect(snapshotOf(run(addDays(TODAY, -3), 2), { hasPlan: true }).headline.kind).toBe("fresh_start");
+  });
+
+  it("ends a declined earn-back window on every surface and in the settle pass (6.2)", () => {
+    // A 10-day streak of excused days (no grace earned) ended 4 days ago; the day after it was
+    // missed, and the window's first two days are recited.
+    const history = [...run(addDays(TODAY, -4), 10, "excused"), day(addDays(TODAY, -2)), day(addDays(TODAY, -1))];
+    const open = snapshotOf(history);
+    expect(open.headline.kind).toBe("earn_back");
+    const windowStart = open.headline.kind === "earn_back" ? open.headline.earnBack.windowStart : "";
+    const declined = snapshotOf(history, { earnBackDeclined: windowStart });
+    expect(declined.headline).toEqual({ kind: "at_risk", length: 2 });
+    // Reciting the third day earns nothing back once declined.
+    const third = [...history, day(TODAY)];
+    expect(planSettlement({ days: third, today: TODAY, now: afternoon, makeUpCutoffFor: cutoff, pause: null })).toEqual([
+      { localDate: addDays(TODAY, -3), status: "earned_back" },
+    ]);
+    expect(
+      planSettlement({ days: third, today: TODAY, now: afternoon, makeUpCutoffFor: cutoff, pause: null, earnBackDeclined: windowStart }),
+    ).toEqual([]);
+    expect(findEarnBack(toDayMap(third), TODAY, { makeUpOpen: false, declined: windowStart })).toBeNull();
+  });
+});
+
+describe("engagement settings (WP-03)", () => {
+  const parse = (entries: [string, string][]) => parseHabitSettings(new Map(entries));
+
+  it("defaults every new key to the deployed behavior", () => {
+    expect(parse([])).toMatchObject({
+      hasPlan: false,
+      restWeekdays: null,
+      profile: "self",
+      hijriOffset: 0,
+      showStreak: true,
+      monthGoal: 80,
+      monthCalendar: null,
+      elsewhere: null,
+      earnBackDeclined: null,
+      lighter: null,
+      clientMin: null,
+      reminderDevice: null,
+    });
+  });
+
+  it("reads each key and rejects values outside its range", () => {
+    expect(parse([["habit_profile", "child"]]).profile).toBe("child");
+    expect(parse([["habit_profile", "hafiz"]]).profile).toBe("self");
+    expect(parse([["habit_hijri_offset", "-2"]]).hijriOffset).toBe(-2);
+    expect(parse([["habit_hijri_offset", "3"]]).hijriOffset).toBe(0);
+    expect(parse([["habit_hijri_offset", "1.5"]]).hijriOffset).toBe(0);
+    expect(parse([["habit_show_streak", "false"]]).showStreak).toBe(false);
+    expect(parse([["habit_show_streak", "true"]]).showStreak).toBe(true);
+    expect(parse([["habit_month_goal", "off"]]).monthGoal).toBeNull();
+    expect(parse([["habit_month_goal", "90"]]).monthGoal).toBe(90);
+    expect(parse([["habit_month_goal", "85"]]).monthGoal).toBe(80);
+    expect(parse([["habit_month_calendar", "gregorian"]]).monthCalendar).toBe("gregorian");
+    expect(parse([["habit_month_calendar", "julian"]]).monthCalendar).toBeNull();
+    expect(parse([["habit_elsewhere", "2026-11-20"]]).elsewhere).toBe("2026-11-20");
+    expect(parse([["habit_elsewhere", "true"]]).elsewhere).toBeNull();
+    expect(parse([["habit_earnback_declined", "2026-11-11"]]).earnBackDeclined).toBe("2026-11-11");
+    const lighter = { minimum: { pages: 0.5, minutes: 3 }, until: "2026-11-20", previous: { pages: 1, minutes: 5 } };
+    expect(parse([["habit_lighter", JSON.stringify(lighter)]]).lighter).toEqual(lighter);
+    expect(parse([["habit_lighter", JSON.stringify({ ...lighter, until: "soon" })]]).lighter).toBeNull();
+    expect(parse([["habit_client_min", "1.0.22"]]).clientMin).toBe("1.0.22");
+    expect(parse([["habit_client_min", "new"]]).clientMin).toBeNull();
+    expect(parse([["habit_reminder_device", "k-1f2e"]]).reminderDevice).toBe("k-1f2e");
+    expect(parse([["hifz_plan", JSON.stringify({})]]).hasPlan).toBe(parseHifzPlan(JSON.stringify({})) !== null);
+  });
+
+  it("picks the month calendar by language unless chosen, and Gregorian without a Hijri calendar", () => {
+    expect(effectiveMonthCalendar({ monthCalendar: null }, "ar", true)).toBe("hijri");
+    expect(effectiveMonthCalendar({ monthCalendar: null }, "en", true)).toBe("gregorian");
+    expect(effectiveMonthCalendar({ monthCalendar: "hijri" }, "en", true)).toBe("hijri");
+    expect(effectiveMonthCalendar({ monthCalendar: "hijri" }, "ar", false)).toBe("gregorian");
+  });
+
+  it("shows web the settings older APKs ignore only once a 1.0.22 or later Android app ran (P-13)", () => {
+    expect(accountHonorsEngagementSettings({ clientMin: null })).toBe(false);
+    expect(accountHonorsEngagementSettings({ clientMin: "1.0.21" })).toBe(false);
+    expect(accountHonorsEngagementSettings({ clientMin: "1.0.22" })).toBe(true);
+    expect(accountHonorsEngagementSettings({ clientMin: "1.1.0" })).toBe(true);
+    expect(compareAppVersions("1.0.9", "1.0.10")).toBe(-1);
+    expect(compareAppVersions("1.0.22", "1.0.22")).toBe(0);
+    expect(compareAppVersions("1.0", "1.0.22")).toBeNull();
+  });
+
+  it("names one key per celebration", () => {
+    expect(celebratedKey("2026-11-01", 30)).toBe("habit_celebrated_2026-11-01_30");
+    expect(celebratedKey("life", 100)).toBe("habit_celebrated_life_100");
+    expect(isSyncableUserSetting(celebratedKey("life", 100))).toBe(true);
+  });
+
+  it("keeps the address form on this device only", () => {
+    expect(isSyncableUserSetting(ENGAGEMENT_ADDRESS_KEY)).toBe(false);
+    expect(parseAddressForm("f")).toBe("f");
+    expect(parseAddressForm("x")).toBe("m");
+    expect(parseAddressForm(undefined)).toBe("m");
+    // Every new synced key carries the habit_ prefix, so it syncs with the account.
+    for (const key of Object.values(HABIT_SETTING_KEYS)) {
+      if (key.startsWith("habit_")) expect(isSyncableUserSetting(key)).toBe(true);
+    }
   });
 });

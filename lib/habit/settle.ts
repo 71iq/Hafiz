@@ -1,6 +1,7 @@
 import { addDays, datesBetween, type LocalDate } from "@/lib/habit/dates";
 import { findEarnBack } from "@/lib/habit/earn-back";
 import { GraceWalk } from "@/lib/habit/grace";
+import { isRestDay, type RestWeekdays } from "@/lib/habit/rest-days";
 import { DEFAULT_HABIT_RULES, type HabitRules } from "@/lib/habit/rules-date";
 import { toDayMap } from "@/lib/habit/streak";
 import type { DayStatus, HabitDay, HabitPause } from "@/lib/habit/types";
@@ -15,6 +16,10 @@ export type SettlementInput = Readonly<{
   makeUpCutoffFor: (missedDay: LocalDate) => Date;
   pause: HabitPause | null;
   rules?: HabitRules;
+  /** D-28: the weekly rest days in force on each date. */
+  rest?: RestWeekdays | null;
+  /** 6.2: the earn-back window the user declined, which is ended. */
+  earnBackDeclined?: LocalDate | null;
 }>;
 
 /** Whether yesterday can still be made up right now (STR-07). */
@@ -26,19 +31,37 @@ export function isMakeUpOpen(input: Pick<SettlementInput, "today" | "now" | "mak
  * Walks days before `before` from the walk's position, recording a grace day for each missed day
  * whose make-up window has closed by `now` while the replay holds grace (STR-14, STR-15). Only a
  * day right after a covered day can take grace. `days` gains the grace days.
+ *
+ * With `rest`, a rest weekday (D-28) that follows a covered day is recorded as a paused day first,
+ * and `before` itself too, so a rest day keeps a run going. A rest day after a missed day has no
+ * run to keep and gets no row, so a lapse stays a lapse for every client.
  */
 export function settleGrace(
   days: Map<LocalDate, HabitDay>,
   before: LocalDate,
   walk: GraceWalk,
-  options: Readonly<{ now: Date; makeUpCutoffFor: (missedDay: LocalDate) => Date; onGrace?: (date: LocalDate) => void }>,
+  options: Readonly<{
+    now: Date;
+    makeUpCutoffFor: (missedDay: LocalDate) => Date;
+    onGrace?: (date: LocalDate) => void;
+    rest?: RestWeekdays | null;
+    onRest?: (date: LocalDate) => void;
+  }>,
 ): GraceWalk {
+  const rest = options.rest ?? null;
+  const restRow = (date: LocalDate): boolean => {
+    if (!rest || days.has(date) || !walk.alive || !isRestDay(rest, date)) return false;
+    days.set(date, { localDate: date, status: "paused", fullMet: false });
+    options.onRest?.(date);
+    return true;
+  };
   let first: LocalDate | null = walk.last === null ? null : addDays(walk.last, 1);
   if (first === null) {
     for (const date of days.keys()) if (date < before && (first === null || date < first)) first = date;
   }
   if (first === null) return walk;
   for (let date = first; date < before; date = addDays(date, 1)) {
+    restRow(date);
     const day = days.get(date);
     if (day) {
       walk.covered(date, day.status);
@@ -52,17 +75,22 @@ export function settleGrace(
       walk.uncovered(date);
     }
   }
+  // Today's rest day, when yesterday kept the run. It is not fed to the walk, which stops before today.
+  if (walk.last === addDays(before, -1)) restRow(before);
   return walk;
 }
 
 /**
  * The idempotent "settle days" pass, run on app open, on Home focus and after sync, never as a
  * background job. It records what the rules already decided:
- * 1. Paused days inside the user's pause, through today (STR-13).
- * 2. Grace days for missed days whose make-up window has closed, while grace is held (STR-14, STR-15),
+ * 1. Rest days (D-28): paused rows with no reason for each rest weekday in force on its date, through
+ *    today, while the day before is kept. A weekday added today applies from tomorrow, so it never
+ *    covers last week's miss.
+ * 2. Paused days inside the user's pause, through today (STR-13).
+ * 3. Grace days for missed days whose make-up window has closed, while grace is held (STR-14, STR-15),
  *    replayed over the whole history with the per-run rule (D-05), so an earlier unsettled gap is not
- *    skipped.
- * 3. Earned-back days once an earn-back succeeded (STR-17).
+ *    skipped. A rest day is settled before grace on the same walk, so grace never covers a rest day.
+ * 4. Earned-back days once an earn-back succeeded (STR-17), unless the user declined its window.
  * Days already covered are never touched, so running it twice writes nothing the second time.
  */
 export function planSettlement(input: SettlementInput): SettlementWrite[] {
@@ -88,9 +116,15 @@ export function planSettlement(input: SettlementInput): SettlementWrite[] {
     now,
     makeUpCutoffFor,
     onGrace: (date) => writes.push({ localDate: date, status: "grace" }),
+    rest: input.rest,
+    onRest: (date) => writes.push({ localDate: date, status: "paused" }),
   });
 
-  const earnBack = findEarnBack(days, today, { makeUpOpen: isMakeUpOpen(input), rules });
+  const earnBack = findEarnBack(days, today, {
+    makeUpOpen: isMakeUpOpen(input),
+    rules,
+    declined: input.earnBackDeclined,
+  });
   if (earnBack?.succeeded) {
     for (const date of earnBack.restoreDays) record(date, "earned_back");
   }

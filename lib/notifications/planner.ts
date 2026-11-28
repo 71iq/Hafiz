@@ -128,23 +128,30 @@ export function streakFingerprint(snapshot: HabitSnapshot): string {
   return `${snapshot.streak.length}|${snapshot.graceHeld}|${snapshot.headline.kind}`;
 }
 
-const COVERED_TODAY = new Set(["done_today", "excused_today", "kept_today", "paused"]);
+const COVERED_TODAY = new Set(["done_today", "excused_today", "rest_day", "kept_today", "paused"]);
 
 /**
- * Today already has its wird, an excuse or a pause. The headline alone is not enough: an open
- * earn-back leads the headline even on a day that is already done.
+ * Today already has its wird, an excuse, a pause or a rest day. The headline alone is not enough: an
+ * open earn-back leads the headline even on a day that is already done.
  */
 export function isCoveredToday(snapshot: HabitSnapshot): boolean {
   return snapshot.streak.todayStatus !== null || COVERED_TODAY.has(snapshot.headline.kind);
 }
 
 /**
- * Today is excused or paused: the user set the day aside, so nothing presses them to recite. A day
- * already done is not set aside; yesterday's open make-up can still be reminded then (STR-07).
+ * Today is excused, paused or a rest day: the user set the day aside, so nothing presses them to
+ * recite. A day already done is not set aside; yesterday's open make-up can still be reminded then
+ * (STR-07). A future rest day is set aside too: the projection writes its paused row, and the
+ * headline names it even when no run goes into it (D-28).
  */
 export function isSetAsideToday(snapshot: HabitSnapshot, pause: HabitPause | null, date: LocalDate): boolean {
   const status = snapshot.streak.todayStatus;
-  return status === "excused" || status === "paused" || (pause !== null && pause.start <= date && date <= pause.end);
+  return (
+    status === "excused" ||
+    status === "paused" ||
+    snapshot.headline.kind === "rest_day" ||
+    (pause !== null && pause.start <= date && date <= pause.end)
+  );
 }
 
 const RECITED: ReadonlySet<string> = new Set(["done", "made_up", "earned_back"]);
@@ -324,7 +331,12 @@ export function planNotifications(input: PlannerInput): PlanResult {
           backoff: false,
           late: false,
         });
-      } else if (headline.kind === "at_risk" || headline.kind === "empty" || headline.kind === "make_up_open") {
+      } else if (
+        headline.kind === "at_risk" ||
+        headline.kind === "empty" ||
+        headline.kind === "start" ||
+        headline.kind === "make_up_open"
+      ) {
         if (prefs.types.wird_reminder) wirdCandidate();
       } else if (prefs.types.comeback) {
         const comeback = comebackCadence(morning.days, date, weekday, input.isRamadanStart(date));

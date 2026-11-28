@@ -1058,7 +1058,7 @@
         },
         {
           "id": "wird.settle",
-          "title": "Settling grace, pause and earned-back days",
+          "title": "Settling rest, pause, grace and earned-back days",
           "kind": "transition",
           "cases": ["WIRD-04"],
           "uses": [],
@@ -1744,7 +1744,17 @@
           "cases": ["SET-16"],
           "uses": ["hifz.setup", "wird.zayt"],
           "native": false,
-          "children": []
+          "children": [
+            {
+              "id": "settings.wird.restdays",
+              "title": "Weekly rest days, applied from tomorrow",
+              "kind": "widget",
+              "cases": ["WIRD-12"],
+              "uses": ["wird.settle", "home.wird"],
+              "native": false,
+              "children": []
+            }
+          ]
         },
         {
           "id": "settings.dailystudy",

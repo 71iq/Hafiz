@@ -8,7 +8,9 @@ import { findEarnBack } from "@/lib/habit/earn-back";
 import { mergeHabitDays } from "@/lib/habit/merge";
 import { dayTallySql, makeUpTallySql, meetsMinimum, minimumProgress, type WirdTally } from "@/lib/habit/minimum";
 import type { HabitRules } from "@/lib/habit/rules-date";
+import { changeRestWeekdays, type Weekday } from "@/lib/habit/rest-days";
 import {
+  habitDayRulesOf,
   readHabitSettings,
   MAX_PAUSE_DAYS,
   HABIT_SETTING_KEYS,
@@ -217,10 +219,11 @@ async function restoreEarnBack(
   db: DatabaseExecutor,
   today: LocalDate,
   at: string,
-  rules: HabitRules,
+  settings: Pick<HabitSettings, "rules" | "earnBackDeclined">,
 ): Promise<{ restored: number; length: number } | null> {
+  const { rules } = settings;
   const dayMap = toDayMap(await readHabitDays(db));
-  const earnBack = findEarnBack(dayMap, today, { makeUpOpen: false, rules });
+  const earnBack = findEarnBack(dayMap, today, { makeUpOpen: false, rules, declined: settings.earnBackDeclined });
   if (!earnBack?.succeeded || earnBack.restoreDays.length === 0) return null;
   for (const date of earnBack.restoreDays) {
     await putHabitDay(db, earnedDay(date, "earned_back", at));
@@ -272,7 +275,7 @@ export async function recordWirdProgress(db: DatabaseExecutor, context: WirdProg
     return { kind: "none" };
   }
   await putHabitDay(db, earnedDay(today, "done", at, { minimum_met: 1, source_session_id: sessionId }));
-  const restored = await restoreEarnBack(db, today, at, settings.rules);
+  const restored = await restoreEarnBack(db, today, at, settings);
   if (restored) return { kind: "earned_back", length: restored.length, restoredDays: restored.restored };
   return { kind: "minimum_met", length: await streakLength(db, today, settings.rules) };
 }
@@ -303,7 +306,7 @@ export async function markFullWirdIfComplete(
     const row = await readHabitDayRow(db, today);
     if (!row || row.status !== "done" || row.full_met === 1) return;
     await putHabitDay(db, { ...row, full_met: 1, updated_at: at });
-    await restoreEarnBack(db, today, at, (await readHabitSettings(db)).rules);
+    await restoreEarnBack(db, today, at, await readHabitSettings(db));
     marked = true;
   });
   return marked;
@@ -320,7 +323,8 @@ export async function settleHabitDays(
     const [settings, days] = await Promise.all([readHabitSettings(db), readHabitDays(db)]);
     const today = localDateOf(now);
     const makeUpCutoffForDay = (missed: LocalDate) => makeUpCutoffFor(missed, dhuhr);
-    writes = planSettlement({ days, today, now, makeUpCutoffFor: makeUpCutoffForDay, pause: settings.pause, rules: settings.rules });
+    const { pause, rules, rest, earnBackDeclined } = habitDayRulesOf(settings);
+    writes = planSettlement({ days, today, now, makeUpCutoffFor: makeUpCutoffForDay, pause, rules, rest, earnBackDeclined });
     const at = now.toISOString();
     for (const write of writes) await putHabitDay(db, earnedDay(write.localDate, write.status, at));
   });
@@ -350,9 +354,8 @@ export async function loadHabitOverview(
     today,
     now,
     makeUpCutoff: makeUpCutoffFor(yesterday, dhuhr),
-    pause: settings.pause,
     goal: settings.goal,
-    rules: settings.rules,
+    ...habitDayRulesOf(settings),
   });
   const pendingMakeUp = snapshot.streak.makeUpPending;
   const progressTally =
@@ -416,6 +419,30 @@ export async function setHabitPause(
     await putUserSetting(db, HABIT_SETTING_KEYS.pause, JSON.stringify({ start, end }));
   });
   await settleHabitDays(database, { now });
+}
+
+/**
+ * D-28: set the weekly rest days (at most 2). Today is settled by the weekdays in force first, so its
+ * rest row and every earlier one stay written, then the change is stored to apply from tomorrow.
+ */
+export async function setRestWeekdays(
+  database: AppDatabase,
+  { weekdays, now = new Date() }: { weekdays: readonly Weekday[]; now?: Date },
+): Promise<void> {
+  await settleHabitDays(database, { now });
+  await database.withTransactionAsync(async (db) => {
+    const settings = await readHabitSettings(db);
+    const next = changeRestWeekdays(settings.restWeekdays, weekdays, localDateOf(now));
+    await putUserSetting(db, HABIT_SETTING_KEYS.restWeekdays, JSON.stringify(next));
+  });
+}
+
+/**
+ * 6.2: "Start a new streak instead". The open earn-back window ends on every device and in every
+ * surface, and today starts a new streak.
+ */
+export async function declineEarnBack(database: AppDatabase, { windowStart }: { windowStart: LocalDate }): Promise<void> {
+  await database.withTransactionAsync((db) => putUserSetting(db, HABIT_SETTING_KEYS.earnBackDeclined, windowStart));
 }
 
 /** End a pause now. Days already paused stay in the history. */

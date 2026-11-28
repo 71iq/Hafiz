@@ -122,6 +122,11 @@ export class GraceWalk {
     if (this.start !== null) this.gap = true;
   }
 
+  /** A run is in progress and the latest date fed was covered, so the next day can keep it going. */
+  get alive(): boolean {
+    return this.start !== null && !this.gap;
+  }
+
   /** The day just after the latest one fed can take a grace day: it follows a covered day and grace is held. */
   get canCoverNext(): boolean {
     return this.start !== null && !this.gap && this.held > 0;

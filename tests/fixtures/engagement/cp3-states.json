@@ -323,13 +323,7 @@
       "setupDaysAgo": 40,
       "history": [{ "from": -20, "to": -9, "status": "done" }],
       "expect": { "headline": "fresh_start" },
-      "future": { "restWeekdays": { "weekdays": [5], "from": "2026-11-12", "previous": null } },
-      "pending": [
-        {
-          "wp": "WP-03",
-          "rule": "rest rows come only from the dated history: the missed week stays missed and tomorrow (Friday) is a rest day"
-        }
-      ]
+      "future": { "restWeekdays": { "weekdays": [5], "from": "2026-11-12", "previous": null } }
     },
     {
       "id": "v4-two-replans",

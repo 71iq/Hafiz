@@ -30,13 +30,15 @@ export type EarnBack = Readonly<{
  * earned_back so the old and new runs join (Duolingo repair: new length = previous + current). On a
  * new-rule run the restored days keep the run and add nothing to its length (D-02).
  *
- * Returns null when there is nothing to earn back: no break, a short streak, a closed window, or a
- * window that can no longer succeed.
+ * Returns null when there is nothing to earn back: no break, a short streak, a closed window, a
+ * window that can no longer succeed, or the window the user declined with "Start a new streak
+ * instead" (`declined`, synced habit_earnback_declined, engagement 6.2), which every surface and the
+ * settle pass treat as ended.
  */
 export function findEarnBack(
   days: DayMap,
   today: LocalDate,
-  options: { makeUpOpen: boolean; rules?: HabitRules },
+  options: { makeUpOpen: boolean; rules?: HabitRules; declined?: LocalDate | null },
 ): EarnBack | null {
   if (computeStreak(days, today, options).makeUpPending) return null;
   // The break is found from the window, not from the latest run: a missed day inside the window
@@ -46,7 +48,7 @@ export function findEarnBack(
     const lastDay = addDays(today, -offset);
     if (!days.has(lastDay) || days.has(addDays(lastDay, 1))) continue;
     const earnBack = earnBackFrom(days, today, lastDay, options.rules);
-    if (earnBack) return earnBack;
+    if (earnBack && earnBack.windowStart !== options.declined) return earnBack;
   }
   return null;
 }

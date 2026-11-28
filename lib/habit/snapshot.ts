@@ -2,16 +2,25 @@ import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
 import { findEarnBack, type EarnBack } from "@/lib/habit/earn-back";
 import { graceBalance } from "@/lib/habit/grace";
 import { nextStreakMilestone, streakTier } from "@/lib/habit/milestones";
+import { isRestDay, type RestWeekdays } from "@/lib/habit/rest-days";
 import { DEFAULT_HABIT_RULES, rulesOfRun, type HabitRules } from "@/lib/habit/rules-date";
 import { computeStreak, longestStreak, toDayMap, type StreakView } from "@/lib/habit/streak";
 import { countsTowardLength, type HabitDay, type HabitPause, type StreakGoal } from "@/lib/habit/types";
 
-/** What Home and the session end say about the streak today. One state per day. */
+/**
+ * What Home and the session end say about the streak today. One state per day, in the precedence
+ * order of engagement spec 2.7: earn_back, make_up_open, done_today, excused_today, paused,
+ * rest_day, kept_today, at_risk, fresh_start, start, empty.
+ */
 export type HabitHeadline =
   | { kind: "empty" }
+  /** A plan is saved and nothing has counted yet (2.7 order 11, split from empty). */
+  | { kind: "start" }
   | { kind: "done_today"; length: number }
   | { kind: "excused_today"; length: number }
   | { kind: "paused"; length: number; until: LocalDate }
+  /** Today is a weekly rest day (D-28). `length` is 0 when no run is going into it. */
+  | { kind: "rest_day"; length: number }
   | { kind: "kept_today"; length: number }
   | { kind: "at_risk"; length: number }
   | { kind: "make_up_open"; length: number; cutoff: Date }
@@ -43,6 +52,12 @@ export type SnapshotInput = Readonly<{
   goal: StreakGoal | null;
   /** D-02 rules date and run markers. Defaults to the source date with no markers. */
   rules?: HabitRules;
+  /** D-28: the weekly rest days in force on each date. */
+  rest?: RestWeekdays | null;
+  /** 6.2: the earn-back window the user declined, which is ended. */
+  earnBackDeclined?: LocalDate | null;
+  /** A plan is saved, so a day with nothing counted yet is `start`, not `empty`. */
+  hasPlan?: boolean;
 }>;
 
 function goalProgress(
@@ -71,7 +86,7 @@ export function buildHabitSnapshot(input: SnapshotInput): HabitSnapshot {
   const makeUpOpen = now.getTime() < makeUpCutoff.getTime();
   const streak = computeStreak(days, today, { makeUpOpen, rules });
   const longest = longestStreak(days, today, rules);
-  const earnBack = findEarnBack(days, today, { makeUpOpen, rules });
+  const earnBack = findEarnBack(days, today, { makeUpOpen, rules, declined: input.earnBackDeclined });
 
   // An open earn-back leads: it spans several days, and today's wird is one step of it.
   let headline: HabitHeadline;
@@ -85,11 +100,16 @@ export function buildHabitSnapshot(input: SnapshotInput): HabitSnapshot {
   else if (todayStatus === "excused") headline = { kind: "excused_today", length: streak.length };
   else if (pause && pause.start <= today && today <= pause.end) {
     headline = { kind: "paused", length: streak.length, until: pause.end };
+  } else if ((todayStatus === null || todayStatus === "paused") && isRestDay(input.rest ?? null, today)) {
+    // A rest weekday by the weekdays in force today, whether or not the settle pass has written its
+    // paused row yet (D-28). It comes before kept_today, which a rest day's paused row would show.
+    headline = { kind: "rest_day", length: streak.length };
   } else if (todayStatus === "paused") {
     // Ending a pause keeps days already covered, including today.
     headline = { kind: "kept_today", length: streak.length };
   } else if (streak.length > 0) headline = { kind: "at_risk", length: streak.length };
   else if (longest > 0) headline = { kind: "fresh_start", longest };
+  else if (input.hasPlan) headline = { kind: "start" };
   else headline = { kind: "empty" };
 
   let recentGraceDay: LocalDate | null = null;

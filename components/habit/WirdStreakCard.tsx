@@ -57,6 +57,9 @@ export function headlineMessage(overview: HabitOverview, language: "en" | "ar", 
       return s.habitExcusedToday;
     case "kept_today":
       return s.habitKeptToday;
+    case "rest_day":
+      // "Your streak is safe" only when a run goes into the rest day.
+      return headline.length > 0 ? s.habitRestDayToday : s.habitRestDayPlain;
     case "paused":
       return interpolate(s.habitPausedUntil, { date: formatShortDate(headline.until, language) });
     case "make_up_open":
@@ -75,6 +78,7 @@ export function headlineMessage(overview: HabitOverview, language: "en" | "ar", 
     }
     case "at_risk":
       return s.habitAtRisk;
+    case "start":
     case "empty":
       return s.habitBeginToday;
   }
@@ -91,6 +95,7 @@ function HeadlineIcon({ kind, color }: { kind: HabitOverview["headline"]["kind"]
     case "earn_back":
       return <RotateCcw size={15} color={color} />;
     case "fresh_start":
+    case "start":
     case "empty":
       return <Sprout size={15} color={color} />;
     default:
@@ -121,6 +126,7 @@ export function WirdStreakCard({
   const showMinimum =
     headline.kind === "at_risk" ||
     headline.kind === "empty" ||
+    headline.kind === "start" ||
     headline.kind === "make_up_open" ||
     (headline.kind === "earn_back" && !streak.doneToday);
   const showGraceNote = overview.recentGraceDay !== null && !graceNoteDismissed;

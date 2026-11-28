@@ -12,7 +12,8 @@ import {
   type TableColumns,
 } from "./schema";
 import { reconcileLegacyHabitDaysOnce } from "@/lib/habit/reconcile";
-import { markOldRulesRunsOnce, noteHabitRulesClientOnce } from "@/lib/habit/settings";
+import { markOldRulesRunsOnce, noteAndroidClientVersion, noteHabitRulesClientOnce } from "@/lib/habit/settings";
+import { installedAppVersion } from "@/lib/app-update/build-info";
 import { normalizeArabicCore, normalizeArabicWord } from "@/lib/arabic";
 import { mapRowsToCanonicalWords, type CanonicalWord } from "@/lib/database/word-mapping";
 import {
@@ -1050,6 +1051,8 @@ export async function initializeDatabase(db: AppDatabase, onProgress: ProgressCa
     await reconcileLegacyHabitDaysOnce(tx);
     // Before any reader or sync, so no streak is counted by the new rule on an upgraded device.
     await markOldRulesRunsOnce(tx);
+    // P-13: web shows the settings older APKs ignore once this Android version has run on the account.
+    if (Platform.OS === "android") await noteAndroidClientVersion(tx, installedAppVersion());
   });
 
   const importState = await resolveContentImportState(db);

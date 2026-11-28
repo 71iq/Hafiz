@@ -360,7 +360,7 @@ export function deriveFacts(input: FactsInput): EngagementFacts {
   const todayOpen =
     !input.restDay &&
     snapshot.streak.todayStatus === null &&
-    (kind === "at_risk" || kind === "fresh_start" || kind === "empty" || kind === "earn_back");
+    (kind === "at_risk" || kind === "fresh_start" || kind === "start" || kind === "empty" || kind === "earn_back");
   const target: Target | null = makeUp ? "yesterday" : todayOpen ? "today" : null;
   const stakeEligible =
     (kind === "at_risk" || kind === "make_up_open") &&
