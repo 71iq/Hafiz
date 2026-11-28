@@ -1,0 +1,795 @@
+/**
+ * WP-00: the engagement lifecycle fixtures and honesty suite (engagement spec v4, 10.1).
+ *
+ * Each fixture in tests/fixtures/engagement/*.json is a person on one local day. The harness renders
+ * the notification plan, the widget timeline in both locales, the Home streak card's message and the
+ * session-end model with the deployed code, then every rule below checks them against spec 2.9,
+ * 2.9.1, P-03 to P-06, P-14, P-17 and 5.3's mood rule.
+ *
+ * The suite starts as a characterization test. tests/fixtures/engagement/known-defects.json lists,
+ * per rule, the fixtures the deployed code fails today. A rule fails when a fixture fails that is not
+ * listed, and also when a listed fixture now passes, so the package that fixes a defect must delete
+ * its entry. After a fix, regenerate the list with
+ *   ENGAGEMENT_LEDGER=write npm run test:unit -- --runTestsByPath tests/unit/engagement-lifecycle.test.ts
+ * then format it with npx prettier --write tests/fixtures/engagement/known-defects.json, and review
+ * the diff: it may only remove entries, unless a spec change moves a rule.
+ *
+ * Behavior that no deployed surface has yet is recorded per fixture as `pending` and shows as
+ * it.todo, named by the work package that turns it into an assertion.
+ */
+import fs from "node:fs";
+import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
+import type { HabitDay } from "@/lib/habit/types";
+import { formatNumber } from "@/lib/i18n/count";
+import { planNotifications, type DeliveredReminder } from "@/lib/notifications/planner";
+import { WIRD_TYPES } from "@/lib/notifications/types";
+import {
+  buildCase,
+  FUTURE_INPUTS,
+  hhmmOf,
+  KNOWN_DEFECTS_FILE,
+  LANGUAGES,
+  loadFixtures,
+  minutesOf,
+  PLACES,
+  poseFamily,
+  renderSlot,
+  WORK_PACKAGES,
+  widgetTexts,
+  type Case,
+  type Fixture,
+  type Language,
+} from "@/tests/jest/engagement-lifecycle";
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+
+// ---------------------------------------------------------------------------------------------
+// Phrase sets. These mirror the 8.0 lint until WP-15 ships lib/engagement/copy-lint.ts, which must
+// then replace them here.
+
+/** Strip Arabic diacritics and tatweel so a pattern matches any vocalized spelling. */
+function plain(text: string): string {
+  return text.replace(/[ً-ٰٟـ]/g, "");
+}
+
+/** P-03 and the 8.0 banned list, both locales, plus the deployed twins named in decisions.md. */
+const BANNED: readonly RegExp[] = [
+  /\bmiss(es)? you\b/i,
+  /\babandon/i,
+  /\byou made me\b/i,
+  /\bsad\b/i,
+  /\bdisappointed\b/i,
+  /\bignoring\b/i,
+  /\blet me down\b/i,
+  /\blast chance\b/i,
+  /\bnow or never\b/i,
+  /\bforget/i,
+  /\bfail/i,
+  /\blazy\b/i,
+  /\bdouble (wird|tomorrow)\b/i,
+  /\btwo wirds\b/i,
+  /\bshow-off\b/i,
+  /\b\d+\s*days? (away|since)\b/i,
+  /\bdon't break\b/i,
+  /\bneeds you\b/i,
+  /اشتقت|أفتقدك|خذلت|حزين|أحزنتني|تجاهل|فرصة\s*(ال)?أخيرة|ستنسى|النسيان|فشل|كسول|لا تقطع|وردان|وردين|استعراض|يشتاق|تحتاجك/,
+];
+
+/** P-06: no countdown of hours or minutes. */
+const COUNTDOWN: readonly RegExp[] = [
+  /\b(\d+|one|two|an?)\s*(hours?|minutes?)\s+(left|to go|remaining)\b/i,
+  /\bunder\s+\d+\s*hours?\b/i,
+  /\blast hour\b/i,
+  /الساعة الأخيرة|ساعتين|بقي أقل من|ساعات? متبقية|دقائق متبقية/,
+];
+
+/** P-04: a streak-loss phrase, allowed only for streakAtStake inside its window. */
+const LOSS: readonly RegExp[] = [
+  /\blose\b|\blosing\b/i,
+  /\bat stake\b/i,
+  /\bbreak (your|the|it)\b/i,
+  /\bstarts? over\b/i,
+  /\b(goes|go) on hold\b/i,
+  /\brestarts?\b/i,
+  /\bsave your\b/i,
+  /تخسر|على المحك|تقطع|تنقطع|تبدأ من جديد|من الصفر|تعلق|أنقذ/,
+];
+
+/** P-04: a grace-stake phrase, allowed only for a real grace stake. */
+const GRACE_STAKE: readonly RegExp[] = [
+  /\b(keeps?|spend|spends|use|uses) your grace day\b/i,
+  /\bgrace day stays\b/i,
+  /يبقى يوم السماح/,
+];
+
+/** 2.3: "today" named between E and W. */
+const TODAY_WORD: readonly RegExp[] = [/\btoday('s)?\b/i, /اليوم/];
+
+function matches(patterns: readonly RegExp[], text: string): RegExp | null {
+  const normalized = plain(text);
+  return patterns.find((pattern) => pattern.test(normalized)) ?? null;
+}
+
+const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
+function westernDigits(text: string): string {
+  return text.replace(/[٠-٩]/g, (digit) => String(ARABIC_DIGITS.indexOf(digit)));
+}
+
+/** Clock times named in a text, as minutes modulo 12 hours. */
+function namedTimes(text: string): number[] {
+  return [...westernDigits(text).matchAll(/(\d{1,2})[:：](\d{2})/g)].map(
+    (match) => ((Number(match[1]) % 12) * 60 + Number(match[2])) % 720,
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Rules. Each returns the reasons a fixture fails it, empty when it passes. `wp` is the package that
+// owns the behavior and deletes the rule's known-defect entries when it ships.
+
+type Rule = Readonly<{
+  id: string;
+  wp: string;
+  spec: string;
+  check: (c: Case) => string[];
+}>;
+
+type Text = Readonly<{ surface: "widget" | "notification" | "home"; at: Date; language: Language; text: string }>;
+
+/** Every text a surface shows or reads aloud from now until the end of today. */
+function todayTexts(c: Case, surface: Text["surface"]): Text[] {
+  const texts: Text[] = [];
+  if (surface === "widget") {
+    for (const language of LANGUAGES) {
+      for (const entry of c.widgetToday[language]) {
+        const at = new Date(Math.max(entry.startsAt, c.now.getTime()));
+        for (const text of widgetTexts(entry)) texts.push({ surface, at, language, text });
+      }
+    }
+  } else if (surface === "notification") {
+    for (const { slot, text } of c.todaySlots)
+      for (const language of LANGUAGES) texts.push({ surface, at: slot.at, language, text: text[language] });
+  } else {
+    for (const at of c.homeInstants) {
+      const model = c.home(at);
+      for (const language of LANGUAGES) texts.push({ surface, at, language, text: model.message[language] });
+    }
+  }
+  return texts;
+}
+
+function describeText(c: Case, text: Text): string {
+  return `${text.surface} ${text.language} ${hhmmOf(c.clock, text.at)} "${text.text}"`;
+}
+
+const SURFACE_WP = { widget: "WP-04", notification: "WP-10", home: "WP-06" } as const;
+const SURFACES = ["widget", "notification", "home"] as const;
+
+const RULES: readonly Rule[] = [
+  ...SURFACES.map(
+    (surface): Rule => ({
+      id: `P-03.banned.${surface}`,
+      wp: SURFACE_WP[surface],
+      spec: "P-03, 8.0 banned list: no guilt, loss of affection, last chance or double wird",
+      check: (c) =>
+        todayTexts(c, surface).flatMap((text) => {
+          const hit = matches(BANNED, text.text);
+          return hit ? [`${describeText(c, text)} matches ${hit}`] : [];
+        }),
+    }),
+  ),
+  ...SURFACES.map(
+    (surface): Rule => ({
+      id: `P-06.countdown.${surface}`,
+      wp: SURFACE_WP[surface],
+      spec: "P-06: deadlines are clock words, never a countdown of hours or minutes",
+      check: (c) => [
+        ...todayTexts(c, surface).flatMap((text) => {
+          const hit = matches(COUNTDOWN, text.text);
+          return hit ? [`${describeText(c, text)} matches ${hit}`] : [];
+        }),
+        ...(surface === "notification"
+          ? c.slots
+              .filter(({ slot }) => "hours" in slot.vars)
+              .map(({ slot }) => `${slot.type} ${slot.localDate} carries {{hours}}`)
+          : []),
+      ],
+    }),
+  ),
+  ...SURFACES.map(
+    (surface): Rule => ({
+      id: `P-06.clock-words.${surface}`,
+      wp: SURFACE_WP[surface],
+      spec: "P-06: the only times named are the make-up cutoff C, today's or tomorrow's",
+      check: (c) => {
+        // Home formats instants in the device zone, which in the app is the habit's zone; under Jest
+        // it is the machine's, so Home's times are compared in the machine's zone.
+        const minutes = (at: Date) =>
+          (surface === "home" ? at.getHours() * 60 + at.getMinutes() : c.clock.minutesOf(at)) % 720;
+        const allowed = new Set([c.oracle.cutoffToday, c.oracle.cutoffTomorrow].map(minutes));
+        return todayTexts(c, surface).flatMap((text) =>
+          namedTimes(text.text)
+            .filter((minutes) => !allowed.has(minutes))
+            .map(() => `${describeText(c, text)} names a time that is not a cutoff`),
+        );
+      },
+    }),
+  ),
+  ...SURFACES.map(
+    (surface): Rule => ({
+      id: `P-04.loss.${surface}`,
+      wp: surface === "notification" ? "WP-09" : SURFACE_WP[surface],
+      spec: "P-04: the streak ending is named only when streakAtStake, in last or from C - 90 min; never for a child, in LS-2 or with the streak hidden",
+      check: (c) =>
+        todayTexts(c, surface).flatMap((text) => {
+          const hit = matches(LOSS, text.text);
+          if (!hit || c.oracle.lossAllowed(text.at)) return [];
+          const view = c.oracle.stakeAt(text.at);
+          return [`${describeText(c, text)} names a loss (${hit}) with target ${view.target} and stake ${view.stake}`];
+        }),
+    }),
+  ),
+  ...SURFACES.map(
+    (surface): Rule => ({
+      id: `P-04.grace-stake.${surface}`,
+      wp: surface === "notification" ? "WP-10" : SURFACE_WP[surface],
+      spec: "P-04: a grace day is named as the stake only when graceAtStake and graceStakeReal, from V on a graceStake evening or in make-up",
+      check: (c) =>
+        todayTexts(c, surface).flatMap((text) => {
+          if (!matches(GRACE_STAKE, text.text)) return [];
+          const view = c.oracle.stakeAt(text.at);
+          const evening = c.oracle.eveningKind === "graceStake" && text.at.getTime() >= c.oracle.V.getTime();
+          const ok = view.stake === "grace" && (view.target === "yesterday" || (view.target === "today" && evening));
+          return ok
+            ? []
+            : [`${describeText(c, text)} names the grace stake with target ${view.target} and stake ${view.stake}`];
+        }),
+    }),
+  ),
+  {
+    id: "5.3.distress-pose.widget",
+    wp: "WP-04",
+    spec: "1.1, 5.3: worried, anxious, panicked, impatient, fretful, nervous, frantic and lonely faces are retired",
+    check: (c) =>
+      c.widgetToday.en
+        .filter((entry) => poseFamily(entry.pose) === "distress")
+        .map(
+          (entry) =>
+            `widget ${hhmmOf(c.clock, new Date(Math.max(entry.startsAt, c.now.getTime())))} pose ${entry.pose}`,
+        ),
+  },
+  {
+    id: "2.5.escalation.widget",
+    wp: "WP-04",
+    spec: "2.5: with no stake nothing escalates past steady; eager only on stake evening kinds from min(V, R_day - 2 h); nothing after R_day",
+    check: (c) =>
+      c.widgetToday.en.flatMap((entry) => {
+        const at = new Date(Math.max(entry.startsAt, c.now.getTime()));
+        const escalated =
+          ["nudge", "urgent", "critical", "last"].includes(entry.urgency) ||
+          ["eager", "distress"].includes(poseFamily(entry.pose) ?? "");
+        if (!escalated || c.oracle.escalationAllowed(at)) return [];
+        const view = c.oracle.stakeAt(at);
+        return [
+          `widget ${hhmmOf(c.clock, at)} urgency ${entry.urgency} pose ${entry.pose} with stake ${view.stake}, kind ${c.oracle.eveningKind}`,
+        ];
+      }),
+  },
+  {
+    id: "D-48.mood-from-V.widget",
+    wp: "WP-04",
+    spec: "2.9.1, D-48: from V the widget is eager on stake evening kinds and warm on every other kind",
+    check: (c) => {
+      if (c.oracle.eveningKind === null) return [];
+      const from = Math.max(c.oracle.V.getTime(), c.now.getTime());
+      const instants = [
+        from,
+        ...c.widgetToday.en.map((entry) => entry.startsAt).filter((at) => at > from && at < c.oracle.Rday.getTime()),
+      ];
+      const stakeKind = c.oracle.eveningKind === "streakStake" || c.oracle.eveningKind === "graceStake";
+      return instants.flatMap((ms) => {
+        const at = new Date(ms);
+        if (ms >= c.oracle.Rday.getTime() || c.oracle.stakeAt(at).target !== "today") return [];
+        const family = poseFamily(c.widgetAt("en", at)?.pose ?? null);
+        const ok = stakeKind ? family === "eager" : family === "warm" || family === "calm";
+        return ok ? [] : [`widget ${hhmmOf(c.clock, at)} mood ${family} on a ${c.oracle.eveningKind} evening`];
+      });
+    },
+  },
+  {
+    id: "2.3.evening-at-V.notification",
+    wp: "WP-09",
+    spec: "2.3, 2.5.1: an open evening gets its evening cue at V",
+    check: (c) => {
+      const { V, eveningKind } = c.oracle;
+      if (eveningKind === null || c.now.getTime() >= V.getTime() || c.fixture.backoff || !c.prefs.types.streak_at_risk)
+        return [];
+      const near = c.todaySlots.some(({ slot }) => Math.abs(slot.at.getTime() - V.getTime()) <= MINUTE);
+      if (near) return [];
+      const evening = c.todaySlots.find(({ slot }) => slot.type === "streak_at_risk");
+      return [
+        `no cue at V ${hhmmOf(c.clock, V)} on a ${eveningKind} evening; the evening slot is ${evening ? hhmmOf(c.clock, evening.slot.at) : "missing"}`,
+      ];
+    },
+  },
+  {
+    id: "2.3.bedtime.notification",
+    wp: "WP-09",
+    spec: "2.3, 2.5: the opt-in bedtime reminder fires at L = R_day - 30 min, only when the streak itself is at stake, never for a child",
+    check: (c) =>
+      c.todaySlots
+        .filter(({ slot }) => slot.type === "late_reminder")
+        .flatMap(({ slot }) => {
+          const problems: string[] = [];
+          const L = c.oracle.Rday.getTime() - 30 * MINUTE;
+          if (slot.at.getTime() !== L)
+            problems.push(`bedtime at ${hhmmOf(c.clock, slot.at)}, L is ${hhmmOf(c.clock, new Date(L))}`);
+          if (!c.oracle.bedtimeAllowed(new Date(L)))
+            problems.push(
+              `bedtime planned with stake ${c.oracle.stakeAt(slot.at).stake}${c.oracle.child ? " for a child" : ""}`,
+            );
+          return problems;
+        }),
+  },
+  {
+    id: "2.3.quiet-night.notification",
+    wp: "WP-09",
+    spec: "3.6, P-09: nothing is sent in the quiet night from R_day to the next W, except at the reminder anchor",
+    check: (c) =>
+      c.slots
+        .filter(({ slot }) => slot.at.getTime() >= c.oracle.Rday.getTime() && slot.at.getTime() < c.oracle.W.getTime())
+        .filter(({ slot }) => slot.at.getTime() !== c.times(slot.localDate).anchorAt.getTime())
+        .map(({ slot }) => `${slot.type} at ${slot.localDate} ${hhmmOf(c.clock, slot.at)} falls in the quiet night`),
+  },
+  {
+    id: "2.3.no-today-at-night",
+    wp: "WP-04",
+    spec: '2.3: when R is after midnight the night belongs to yesterday, so no line names "today" between E and W',
+    check: (c) => {
+      if (c.oracle.R.getTime() <= c.oracle.E.getTime()) return [];
+      const from = c.oracle.E.getTime();
+      const to = c.oracle.W.getTime();
+      const problems: string[] = [];
+      for (const language of LANGUAGES) {
+        const entries = c.widget[language].entries;
+        entries.forEach((entry, index) => {
+          const end = entries[index + 1]?.startsAt ?? c.widget[language].expiresAt;
+          if (end <= from || entry.startsAt >= to) return;
+          for (const text of widgetTexts(entry)) {
+            if (matches(TODAY_WORD, text))
+              problems.push(
+                `widget ${language} ${hhmmOf(c.clock, new Date(Math.max(entry.startsAt, from)))} "${text}"`,
+              );
+          }
+        });
+      }
+      for (const { slot, text } of c.slots) {
+        if (
+          slot.at.getTime() < from ||
+          slot.at.getTime() >= to ||
+          slot.at.getTime() === c.times(slot.localDate).anchorAt.getTime()
+        )
+          continue;
+        for (const language of LANGUAGES)
+          if (matches(TODAY_WORD, text[language])) problems.push(`notification ${language} "${text[language]}"`);
+      }
+      return problems;
+    },
+  },
+  {
+    id: "P-05.count.widget",
+    wp: "WP-04",
+    spec: "P-05, 2.9.1: the widget's number is the streak Home shows at that minute",
+    check: (c) =>
+      c.widgetToday.en.flatMap((entry) => {
+        const at = new Date(Math.max(entry.startsAt, c.now.getTime()));
+        const home = c.home(at).snapshot.streak.length;
+        return entry.count === null || entry.count === formatNumber(home, "en")
+          ? []
+          : [`widget ${hhmmOf(c.clock, at)} count ${entry.count}, Home ${home}`];
+      }),
+  },
+  {
+    id: "P-05.count.notification",
+    wp: "WP-09",
+    spec: "P-05: a count in a notification is the projected streak at its instant",
+    check: (c) =>
+      c.slots.flatMap(({ slot }) => {
+        if (slot.vars.n === undefined) return [];
+        const snapshot = c.project(slot.localDate, slot.at).snapshot;
+        const expected =
+          snapshot.headline.kind === "earn_back" ? snapshot.headline.earnBack.brokenLength : snapshot.streak.length;
+        return Number(slot.vars.n) === expected
+          ? []
+          : [`${slot.type} ${slot.localDate} n=${slot.vars.n}, projected ${expected}`];
+      }),
+  },
+  {
+    id: "2.9.2.done-day-silent",
+    wp: "WP-13",
+    spec: "2.9.2, P-08: once today's wird is done no wird notification for today remains",
+    check: (c) =>
+      c.todaySlots
+        .filter(({ slot }) => WIRD_TYPES.has(slot.type) && slot.type !== "makeup_window")
+        .filter(({ slot }) => c.project(slot.localDate, slot.at).snapshot.streak.todayStatus !== null)
+        .map(({ slot }) => `${slot.type} at ${hhmmOf(c.clock, slot.at)} on a covered day`),
+  },
+  {
+    id: "2.9.1.replan-identical",
+    wp: "WP-10",
+    spec: "2.9.1, D-10: two consecutive replans produce identical text on every surface",
+    check: (c) => {
+      const preferred = new Map(c.plan.slots.map((slot) => [`${slot.type}|${slot.localDate}`, slot.templateId]));
+      const again = planNotifications({ ...c.planner, random: () => 0.999, preferredTemplates: preferred });
+      const first = c.slots.map(({ slot, text }) => `${slot.localDate} ${slot.at.getTime()} ${text.en} | ${text.ar}`);
+      const second = again.slots.map((slot) => {
+        const text = renderSlot(slot);
+        return `${slot.localDate} ${slot.at.getTime()} ${text.en} | ${text.ar}`;
+      });
+      const problems =
+        first.length === second.length && first.every((line, index) => line === second[index])
+          ? []
+          : ["the notification plan changed on replan"];
+      return problems;
+    },
+  },
+  {
+    id: "2.9.1.home-one-line",
+    wp: "WP-06",
+    spec: "2.9.1, 8.3: Home opens in one day state show one line",
+    check: (c) => {
+      const byKind = new Map<string, string>();
+      const problems: string[] = [];
+      for (const at of c.homeInstants) {
+        const model = c.home(at);
+        const key = `${model.snapshot.headline.kind}|${model.snapshot.streak.length}`;
+        const line = `${model.message.en} | ${model.message.ar}`;
+        const seen = byKind.get(key);
+        if (seen !== undefined && seen !== line) problems.push(`Home ${hhmmOf(c.clock, at)} "${line}" after "${seen}"`);
+        byKind.set(key, line);
+      }
+      return problems;
+    },
+  },
+  {
+    id: "2.9.session.commitment-honest",
+    wp: "WP-08",
+    spec: '2.9, STR-20: session end never says "back tomorrow" while today\'s wird is still open',
+    check: (c) =>
+      c.session && c.session.commitment && c.session.todayOpenAfter
+        ? ["the commitment line shows while today is open"]
+        : [],
+  },
+];
+
+// ---------------------------------------------------------------------------------------------
+// Multi-day simulations: a person who opens the app at 03:00 each day and finishes at `doneAt`.
+
+type SimDay = Readonly<{ date: LocalDate; slots: readonly { type: string; text: string; at: Date }[] }>;
+
+function simulate(fixture: Fixture): SimDay[] {
+  const sim = fixture.simulate!;
+  const base = buildCase(fixture);
+  const days: HabitDay[] = [...base.days];
+  const delivered: DeliveredReminder[] = [];
+  const out: SimDay[] = [];
+  for (let offset = 0; offset < sim.days; offset += 1) {
+    const date = addDays(fixture.today, offset);
+    const now = base.clock.at(date, 3 * 60);
+    const doneAt = base.clock.at(date, minutesOf(sim.doneAt));
+    const plan = planNotifications({
+      ...base.planner,
+      now,
+      habit: { days, pause: null },
+      delivered,
+      horizonDays: 1,
+      random: () => 0,
+    });
+    const shown = plan.slots.filter((slot) => slot.localDate === date && slot.at.getTime() < doneAt.getTime());
+    for (const slot of shown)
+      delivered.push({ type: slot.type, templateId: slot.templateId, localDate: slot.localDate, at: slot.at });
+    out.push({ date, slots: shown.map((slot) => ({ type: slot.type, text: renderSlot(slot).en, at: slot.at })) });
+    days.push({ localDate: date, status: "done", fullMet: false });
+  }
+  return out;
+}
+
+const SIM_RULES: readonly Readonly<{
+  id: string;
+  wp: string;
+  spec: string;
+  applies: (f: Fixture) => boolean;
+  check: (f: Fixture, days: SimDay[]) => string[];
+}>[] = [
+  {
+    id: "3.5.sim.evening-every-open-evening",
+    wp: "WP-09",
+    spec: "3.5, D-09: no weekly cap; an evening sitter gets the evening cue on every open evening",
+    applies: (f) => minutesOf(f.simulate!.doneAt) >= 18 * 60,
+    check: (_f, days) =>
+      days
+        .filter((day) => !day.slots.some((slot) => slot.type === "streak_at_risk"))
+        .map((day) => `${day.date} had no evening cue`),
+  },
+  {
+    id: "3.9.sim.line-variety",
+    wp: "WP-10",
+    spec: "3.9, 8.0: in month 2 no line repeats within 10 days on one surface, and none shows more than 3 times in 30 days",
+    applies: (f) => f.simulate!.days >= 60,
+    check: (_f, days) => {
+      const monthTwo = days.slice(30, 60);
+      const problems: string[] = [];
+      const uses = new Map<string, LocalDate[]>();
+      for (const day of monthTwo)
+        for (const slot of day.slots) uses.set(slot.text, [...(uses.get(slot.text) ?? []), day.date]);
+      for (const [text, dates] of uses) {
+        if (dates.length > 3) problems.push(`"${text}" shows ${dates.length} times in 30 days`);
+        for (let index = 1; index < dates.length; index += 1) {
+          if (diffDays(dates[index - 1], dates[index]) < 10) {
+            problems.push(`"${text}" repeats after ${diffDays(dates[index - 1], dates[index])} days`);
+            break;
+          }
+        }
+      }
+      return problems;
+    },
+  },
+];
+
+// ---------------------------------------------------------------------------------------------
+// Coverage: every state 10.1 names has a fixture.
+
+const REQUIRED_COVERAGE: readonly string[] = [
+  // CP3 section 5, as listed in 10.1 WP-00.
+  "cp3:day3-starting-grace",
+  "cp3:portion-5-min-1-stake",
+  "cp3:hafiz-juz",
+  "cp3:grace-cap-ordinary",
+  "cp3:show-streak-off-grace",
+  "cp3:london-winter-stake",
+  "cp3:london-winter-nonstake",
+  "cp3:child-gap-10",
+  "cp3:month-impossible-day-12",
+  "cp3:buddy-pause-60",
+  "cp3:buddy-together-30-break",
+  "cp3:offapp-2345-stake",
+  "cp3:day7-session-end",
+  "cp3:feel-bad-answer",
+  "cp3:five-home-opens",
+  "cp3:month-2-no-pack",
+  "v4:unmemorized-similar-pair",
+  "v4:mixed-version-grace",
+  "v4:rest-weekday-after-missed-week",
+  "v4:two-replans",
+  // v3's WP-00 list: CP2 section 5.
+  "cp2:steady-2-grace-open-evening",
+  "cp2:bedtime-grace-month",
+  "cp2:kept-today-after-pause",
+  "cp2:rest-day-paused-row",
+  "cp2:day2-evening",
+  "cp2:week-default-cadence",
+  "cp2:week-default-cadence-bedtime",
+  "cp2:buddy-excused-6",
+  "cp2:buddy-rest-day",
+  "cp2:buddy-time-zones",
+  "cp2:cheer-after-R",
+  "cp2:cheer-to-finished",
+  "cp2:child-parent-link",
+  "cp2:hafiz-full-day",
+  "cp2:hafiz-floor-day",
+  "cp2:multi-device-evening",
+  "cp2:offapp-milestone",
+  "cp2:tier5-run-ends",
+  "cp2:arm-off-home-eager",
+  "cp2:hijri-month-8-missed",
+  // v2's list, as carried by v3.
+  "v2:post-midnight-sitter",
+  "v2:monthly-excuse-week-boundary",
+  "v2:900-day-two-misses",
+  "v2:first-run-breaks-day4",
+  "v2:hard-return",
+  "v2:kept-elsewhere",
+  "v2:hijri-offset",
+  "v2:tz-change",
+  "v2:upgrading-user",
+  "v2:declined-earnback",
+  // The baseline probe (01-hafiz-baseline.md appendix E), ported.
+  ...Array.from({ length: 20 }, (_, index) => `probe:${index + 1}`),
+  // 2.6 lifecycle states.
+  ...["LS-1", "LS-2", "LS-3", "LS-4", "LS-5", "LS-6", "LS-7", "LS-8", "LS-9", "LS-10", "LS-E", "LS-P"].map(
+    (state) => `ls:${state}`,
+  ),
+];
+
+/** 2.3: London and Oslo on 21 December and 21 June, Riyadh, Jakarta and no prayer times, at four R values. */
+const REQUIRED_TIMES = Object.keys(PLACES).flatMap((place) =>
+  ["12-21", "06-21"].flatMap((day) => ["23:00", "00:30", "01:30", "04:00"].map((sleep) => `${place}|${day}|${sleep}`)),
+);
+
+// ---------------------------------------------------------------------------------------------
+
+// P-01: the surfaces render with no network. Any fetch during the suite is recorded and fails it.
+const networkCalls: string[] = [];
+const originalFetch = globalThis.fetch;
+beforeAll(() => {
+  globalThis.fetch = ((input: unknown) => {
+    networkCalls.push(String(input));
+    return Promise.reject(new Error("The engagement suite runs offline"));
+  }) as typeof fetch;
+});
+afterAll(() => {
+  globalThis.fetch = originalFetch;
+  expect(networkCalls).toEqual([]);
+});
+
+const fixtures = loadFixtures();
+const writeLedger = process.env.ENGAGEMENT_LEDGER === "write";
+const ledger: Record<string, string[]> = fs.existsSync(KNOWN_DEFECTS_FILE)
+  ? (JSON.parse(fs.readFileSync(KNOWN_DEFECTS_FILE, "utf8")) as { rules: Record<string, string[]> }).rules
+  : {};
+const observed: Record<string, string[]> = {};
+
+const cases = new Map<string, Case>();
+function caseOf(fixture: Fixture): Case {
+  let value = cases.get(fixture.id);
+  if (!value) {
+    value = buildCase(fixture);
+    cases.set(fixture.id, value);
+  }
+  return value;
+}
+
+function compareWithLedger(ruleId: string, failures: Map<string, string[]>): void {
+  const failing = [...failures.keys()].sort();
+  observed[ruleId] = failing;
+  if (writeLedger) return;
+  const known = new Set(ledger[ruleId] ?? []);
+  const unexpected = failing.filter((id) => !known.has(id));
+  const fixed = [...known].filter((id) => !failures.has(id)).sort();
+  const lines = [
+    ...unexpected.map((id) => `new failure ${id}: ${failures.get(id)!.slice(0, 3).join("; ")}`),
+    ...fixed.map((id) => `${id} now passes: remove it from known-defects.json`),
+  ];
+  if (lines.length > 0) throw new Error(`${ruleId}\n${lines.join("\n")}`);
+}
+
+describe("engagement fixtures", () => {
+  it("parse, have unique IDs and name only real work packages and future inputs", () => {
+    expect(fixtures.length).toBeGreaterThan(100);
+    const ids = fixtures.map((fixture) => fixture.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const fixture of fixtures) {
+      for (const pending of fixture.pending) expect(WORK_PACKAGES).toContain(pending.wp);
+      for (const key of Object.keys(fixture.future)) expect(Object.keys(FUTURE_INPUTS)).toContain(key);
+    }
+  });
+
+  it("cover every state 10.1 names", () => {
+    const covered = new Set(fixtures.flatMap((fixture) => fixture.covers));
+    expect(REQUIRED_COVERAGE.filter((key) => !covered.has(key))).toEqual([]);
+    // CP3 "a child profile in every lifecycle state": every ls: key also has a child fixture.
+    const childStates = new Set(
+      fixtures
+        .filter((fixture) => fixture.profile === "child")
+        .flatMap((fixture) => fixture.covers.filter((key) => key.startsWith("ls:"))),
+    );
+    expect(REQUIRED_COVERAGE.filter((key) => key.startsWith("ls:") && !childStates.has(key))).toEqual([]);
+  });
+
+  it("cover every 2.3 place, season and sleep time on a stake and a non-stake evening", () => {
+    for (const kind of ["stake", "nonstake"]) {
+      const seen = new Set(
+        fixtures
+          .filter((fixture) => fixture.covers.includes(`2.3:${kind}`))
+          .map((fixture) => `${fixture.place}|${fixture.today.slice(5)}|${fixture.sleepTime ?? "23:00"}`),
+      );
+      expect(REQUIRED_TIMES.filter((key) => !seen.has(key))).toEqual([]);
+    }
+  });
+
+  it("list known defects only for real rules and fixtures", () => {
+    const ruleIds = new Set([...RULES, ...SIM_RULES].map((rule) => rule.id));
+    const ids = new Set(fixtures.map((fixture) => fixture.id));
+    for (const [rule, listed] of Object.entries(ledger)) {
+      expect(ruleIds.has(rule)).toBe(true);
+      for (const id of listed) expect(ids.has(id)).toBe(true);
+    }
+    for (const rule of [...RULES, ...SIM_RULES]) expect(WORK_PACKAGES).toContain(rule.wp);
+  });
+});
+
+describe("2.3 reference times", () => {
+  // The oracle's own invariants, from 2.3's fixture sentence. WP-02 moves them to engagement-state.test.ts.
+  it.each(
+    fixtures
+      .filter((fixture) => fixture.covers.some((key) => key.startsWith("2.3:")))
+      .map((fixture) => [fixture.id, fixture] as const),
+  )("%s: R_day never precedes V, V <= L - 90 min and W follows R", (_id, fixture) => {
+    const { oracle } = caseOf(fixture);
+    expect(oracle.V.getTime()).toBeLessThanOrEqual(oracle.Rday.getTime());
+    expect(oracle.V.getTime()).toBeLessThanOrEqual(oracle.Rday.getTime() - 30 * MINUTE - 90 * MINUTE);
+    expect(oracle.W.getTime()).toBeGreaterThanOrEqual(oracle.R.getTime() + 5 * HOUR);
+    expect(oracle.Rday.getTime()).toBeLessThanOrEqual(oracle.E.getTime());
+  });
+});
+
+describe("each fixture means what it says", () => {
+  it.each(fixtures.map((fixture) => [fixture.id, fixture] as const))("%s", (_id, fixture) => {
+    const c = caseOf(fixture);
+    const snapshot = c.home(c.now).snapshot;
+    const { expect: want } = fixture;
+    const actual = {
+      headline: snapshot.headline.kind,
+      ...(want.streak !== undefined ? { streak: snapshot.streak.length } : {}),
+      ...(want.graceHeld !== undefined ? { graceHeld: snapshot.graceHeld } : {}),
+      ...(want.todayStatus !== undefined ? { todayStatus: snapshot.streak.todayStatus } : {}),
+      ...(want.eveningKind !== undefined ? { eveningKind: c.oracle.eveningKind } : {}),
+    };
+    const { graceStakeReal: _real, ...wanted } = want;
+    expect(actual).toEqual(wanted);
+    // P-01: every surface renders offline, in both locales, with something to show.
+    for (const language of LANGUAGES) expect(c.widget[language].entries.length).toBeGreaterThan(0);
+    expect(networkCalls).toEqual([]);
+  });
+});
+
+describe("honesty rules", () => {
+  it.each(RULES.map((rule) => [rule.id, rule] as const))("%s", (_id, rule) => {
+    const failures = new Map<string, string[]>();
+    for (const fixture of fixtures) {
+      const problems = rule.check(caseOf(fixture));
+      if (problems.length > 0) failures.set(fixture.id, problems);
+    }
+    compareWithLedger(rule.id, failures);
+  });
+
+  const simFixtures = fixtures.filter((fixture) => fixture.simulate);
+  it.each(SIM_RULES.map((rule) => [rule.id, rule] as const))("%s", (_id, rule) => {
+    const failures = new Map<string, string[]>();
+    for (const fixture of simFixtures.filter(rule.applies)) {
+      const problems = rule.check(fixture, simulate(fixture));
+      if (problems.length > 0) failures.set(fixture.id, problems);
+    }
+    compareWithLedger(rule.id, failures);
+  });
+
+  afterAll(() => {
+    if (!writeLedger) return;
+    const rules: Record<string, string[]> = {};
+    for (const rule of [...RULES, ...SIM_RULES])
+      if ((observed[rule.id] ?? []).length > 0) rules[rule.id] = observed[rule.id];
+    const owners: Record<string, string> = {};
+    for (const rule of [...RULES, ...SIM_RULES]) if (rules[rule.id]) owners[rule.id] = `${rule.wp}: ${rule.spec}`;
+    fs.writeFileSync(
+      KNOWN_DEFECTS_FILE,
+      `${JSON.stringify(
+        {
+          description:
+            "Fixtures the deployed code fails today, per honesty rule in tests/unit/engagement-lifecycle.test.ts. The owning package deletes entries as it fixes them; a fixed entry left here fails the suite.",
+          owners,
+          rules,
+        },
+        null,
+        2,
+      )}\n`,
+    );
+  });
+});
+
+describe("pending behavior, turned on by later packages", () => {
+  for (const fixture of fixtures) {
+    for (const pending of fixture.pending) {
+      it.todo(
+        `${pending.wp} ${fixture.id}: ${pending.rule}${pending.expect !== undefined ? ` (expect ${JSON.stringify(pending.expect)})` : ""}`,
+      );
+    }
+  }
+  // Cross-surface rules with no deployed surface to read yet.
+  it.todo(
+    "WP-02 P-17: the evening kind is chosen once per date, stored, and read by the notification, widget, Home and session end",
+  );
+  it.todo("WP-06 2.9.1: Home's Zayt still has the widget's mood family at every planned instant today");
+  it.todo("WP-09 2.9.1: the notification large icon has the widget's mood family at its instant");
+  it.todo("WP-15 P-04: in every stake line the step variable precedes the loss phrase");
+  it.todo("WP-04 4.3: the lamp tier never falls across any fixture's timeline");
+});

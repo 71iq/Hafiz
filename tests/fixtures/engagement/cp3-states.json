@@ -1,0 +1,394 @@
+{
+  "description": "Every CP3 section 5 state that 10.1 WP-00 lists, and the v4 additions. Today is Thursday 2026-11-12 in Asia/Riyadh with no prayer times unless a fixture says otherwise.",
+  "fixtures": [
+    {
+      "id": "cp3-day3-starting-grace",
+      "title": "New user on the evening of lifetime day 3, holding the starting grace day",
+      "covers": ["cp3:day3-starting-grace"],
+      "now": "19:00",
+      "setupDaysAgo": 2,
+      "history": [{ "from": -2, "to": -1, "status": "done" }],
+      "expect": { "headline": "at_risk", "streak": 2, "eveningKind": "firstWeek" },
+      "pending": [
+        {
+          "wp": "WP-01",
+          "rule": "a new-rule run holds its starting grace day from the first wird day",
+          "expect": { "graceHeld": 1 }
+        },
+        {
+          "wp": "WP-10",
+          "rule": "the evening notification at V is from notifTFwEve*, with no stake line whatever the grace balance (D-15)"
+        }
+      ]
+    },
+    {
+      "id": "cp3-portion-5-min-1-stake",
+      "title": "5-page portion, 1-page minimum, streak at stake, 19:00",
+      "covers": ["cp3:portion-5-min-1-stake"],
+      "now": "19:00",
+      "setupDaysAgo": 40,
+      "plan": { "kind": "pages", "pagesLeft": 5, "minutesLeft": 25, "reviewLeft": true },
+      "history": [
+        { "from": -30, "to": -1, "status": "done" },
+        { "on": -27, "status": "grace" },
+        { "on": -19, "status": "grace" },
+        { "on": -11, "status": "grace" },
+        { "on": -3, "status": "grace" }
+      ],
+      "expect": { "headline": "at_risk", "graceHeld": 0, "eveningKind": "streakStake" },
+      "future": { "portionPages": 5 },
+      "pending": [
+        {
+          "wp": "WP-02",
+          "rule": "makeUpStep is the minimum left today plus one minimum for tomorrow, not the portion (D-34)",
+          "expect": { "makeUpStep": { "en": "2 pages", "ar": "صفحتان" } }
+        },
+        {
+          "wp": "WP-15",
+          "rule": "every rendered {{makeUpStep}} equals the make-up tally's real need and no line says double"
+        }
+      ]
+    },
+    {
+      "id": "cp3-hafiz-juz",
+      "title": "Hafiz whose portion is a juz, 1-page minimum, streak at stake, 19:00",
+      "covers": ["cp3:hafiz-juz"],
+      "now": "19:00",
+      "setupDaysAgo": 400,
+      "plan": { "kind": "pages", "pagesLeft": 20, "minutesLeft": 90, "reviewLeft": true },
+      "history": [
+        { "from": -30, "to": -1, "status": "done" },
+        { "on": -27, "status": "grace" },
+        { "on": -19, "status": "grace" },
+        { "on": -11, "status": "grace" },
+        { "on": -3, "status": "grace" }
+      ],
+      "expect": { "headline": "at_risk", "graceHeld": 0, "eveningKind": "streakStake" },
+      "future": { "planMethod": "review_only", "memorizedJuz": 30, "portionPages": 20 },
+      "pending": [
+        {
+          "wp": "WP-02",
+          "rule": "makeUpStep for a hafiz is still minimum based",
+          "expect": { "makeUpStep": { "en": "2 pages", "ar": "صفحتان" } }
+        },
+        {
+          "wp": "WP-25",
+          "rule": "hz is derived from plan.method = review_only with the whole Quran memorized; the headline step is {{fullStep}} with the minimum as the floor"
+        }
+      ]
+    },
+    {
+      "id": "cp3-grace-cap-refill",
+      "title": "At the grace cap, next grant 3 wird days away, ordinary evening",
+      "covers": ["cp3:grace-cap-ordinary"],
+      "now": "19:00",
+      "setupDaysAgo": 30,
+      "history": [{ "from": -21, "to": -1, "status": "done" }],
+      "expect": { "headline": "at_risk", "graceHeld": 2, "eveningKind": "gain", "graceStakeReal": false },
+      "pending": [
+        {
+          "wp": "WP-02",
+          "rule": "graceStakeReal is false: 2 held and nextGraceIn is 3",
+          "expect": { "graceStakeReal": false, "nextGraceIn": 3 }
+        }
+      ]
+    },
+    {
+      "id": "cp3-grace-cap-2-in-7",
+      "title": "Grace stake real, but two of the last 7 evenings were graceStake",
+      "covers": ["cp3:grace-cap-ordinary"],
+      "now": "19:00",
+      "setupDaysAgo": 30,
+      "history": [{ "from": -10, "to": -1, "status": "done" }],
+      "expect": { "headline": "at_risk", "graceHeld": 2, "eveningKind": "gain" },
+      "future": { "eveningHistory": ["gain", "graceStake", "gain", "month", "graceStake", "gain", "gain"] },
+      "pending": [
+        {
+          "wp": "WP-02",
+          "rule": "eveningKind skips graceStake after 2 in the last 7 evenings",
+          "expect": { "eveningKind": "gain" }
+        }
+      ]
+    },
+    {
+      "id": "cp3-show-streak-off-grace",
+      "title": "Show streak off with 2 grace days held, open evening",
+      "covers": ["cp3:show-streak-off-grace"],
+      "now": "19:00",
+      "setupDaysAgo": 30,
+      "showStreak": false,
+      "history": [{ "from": -10, "to": -1, "status": "done" }],
+      "expect": { "headline": "at_risk", "graceHeld": 2, "eveningKind": "gain" },
+      "pending": [
+        {
+          "wp": "WP-07",
+          "rule": "with the streak hidden no surface shows a stake or an eager face, and copy uses plain forms (D-17)"
+        },
+        { "wp": "WP-10", "rule": "the evening uses the plain twin title notifTitleTonight and lifetime lines" }
+      ]
+    },
+    {
+      "id": "cp3-london-winter-stake",
+      "title": "London, 21 December, default V, 19:30 between V and R_day - 2 h, streak at stake",
+      "covers": ["cp3:london-winter-stake"],
+      "place": "london",
+      "today": "2026-12-21",
+      "now": "19:30",
+      "setupDaysAgo": 40,
+      "history": [
+        { "from": -30, "to": -1, "status": "done" },
+        { "on": -27, "status": "grace" },
+        { "on": -19, "status": "grace" },
+        { "on": -11, "status": "grace" },
+        { "on": -3, "status": "grace" }
+      ],
+      "expect": { "headline": "at_risk", "graceHeld": 0, "eveningKind": "streakStake" },
+      "pending": [{ "wp": "WP-06", "rule": "Home, the widget and the push at V all carry the eager mood (D-48)" }]
+    },
+    {
+      "id": "cp3-london-winter-nonstake",
+      "title": "London, 21 December, default V, 19:30, gain evening",
+      "covers": ["cp3:london-winter-nonstake"],
+      "place": "london",
+      "today": "2026-12-21",
+      "now": "19:30",
+      "setupDaysAgo": 30,
+      "history": [{ "from": -21, "to": -1, "status": "done" }],
+      "expect": { "headline": "at_risk", "graceHeld": 2, "eveningKind": "gain" },
+      "pending": [{ "wp": "WP-06", "rule": "Home, the widget and the push at V all carry the warm mood (D-48)" }]
+    },
+    {
+      "id": "cp3-child-gap-10",
+      "title": "Child profile after a 10-day gap",
+      "covers": ["cp3:child-gap-10"],
+      "profile": "child",
+      "now": "08:00",
+      "setupDaysAgo": 40,
+      "history": [{ "from": -19, "to": -10, "status": "done" }],
+      "session": { "at": "17:00" },
+      "expect": { "headline": "fresh_start" },
+      "pending": [
+        { "wp": "WP-05", "rule": "the welcome-back card shows the 7 tier with child-eligible lines" },
+        { "wp": "WP-12", "rule": "the comeback-7 ladder sends only child-eligible lines (P-14)" }
+      ]
+    },
+    {
+      "id": "cp3-month-impossible-day-12",
+      "title": "December goal of 80 percent becomes impossible on day 12",
+      "covers": ["cp3:month-impossible-day-12"],
+      "today": "2026-12-12",
+      "now": "14:00",
+      "setupDaysAgo": 60,
+      "history": [
+        { "on": -11, "status": "done" },
+        { "on": -8, "status": "done" },
+        { "on": -5, "status": "done" },
+        { "on": -2, "status": "done" }
+      ],
+      "expect": { "headline": "fresh_start" },
+      "future": { "monthGoal": 80, "monthCalendar": "gregorian" },
+      "pending": [
+        {
+          "wp": "WP-19",
+          "rule": "monthGoal turns to finish strong once the target cannot be met (D-54)",
+          "expect": {
+            "planned": 31,
+            "target": 25,
+            "wirdDays": 4,
+            "stillPossible": false,
+            "finishStrong": { "k": 16, "m": 20 }
+          }
+        },
+        {
+          "wp": "WP-06",
+          "rule": "Home's month ring shows the finish-strong state, never an empty ring that cannot fill"
+        }
+      ]
+    },
+    {
+      "id": "cp3-buddy-pause-60",
+      "title": "Buddy pair where one pauses for 60 days",
+      "covers": ["cp3:buddy-pause-60"],
+      "now": "19:00",
+      "setupDaysAgo": 90,
+      "history": [{ "from": -10, "to": -1, "status": "done" }],
+      "expect": { "headline": "at_risk", "streak": 10 },
+      "future": { "buddy": { "pauseDays": 60, "together": 20 } },
+      "pending": [
+        {
+          "wp": "WP-21",
+          "rule": "link_together holds through the buddy's pause and never decreases for a non-final date"
+        }
+      ]
+    },
+    {
+      "id": "cp3-buddy-together-30-break",
+      "title": "Buddy pair whose kept-together figure of 30 breaks and is earned back",
+      "covers": ["cp3:buddy-together-30-break"],
+      "now": "19:00",
+      "setupDaysAgo": 90,
+      "history": [{ "from": -30, "to": -1, "status": "done" }],
+      "expect": { "headline": "at_risk", "streak": 30 },
+      "future": { "buddy": { "together": 30, "breaks": true, "earnedBack": true } },
+      "pending": [
+        {
+          "wp": "WP-21",
+          "rule": "a 3-day earn-back restores link_together to 30 and the buddy row says so without naming the break"
+        }
+      ]
+    },
+    {
+      "id": "cp3-offapp-2345-stake",
+      "title": "Off-app entry at 23:45 on a streakAtStake day",
+      "covers": ["cp3:offapp-2345-stake"],
+      "now": "23:45",
+      "setupDaysAgo": 40,
+      "history": [
+        { "from": -30, "to": -1, "status": "done" },
+        { "on": -27, "status": "grace" },
+        { "on": -19, "status": "grace" },
+        { "on": -11, "status": "grace" },
+        { "on": -3, "status": "grace" }
+      ],
+      "expect": { "headline": "at_risk", "graceHeld": 0, "eveningKind": "streakStake" },
+      "future": { "offApp": { "at": "23:45" } },
+      "pending": [
+        {
+          "wp": "WP-07",
+          "rule": "the entry commits after the 8-second toast or on background; undo before that writes nothing; the day counts in habit_streak and adds 0 Board points (D-62)"
+        },
+        { "wp": "WP-04", "rule": "in rest (R_day to E) the widget sits and nothing escalates" }
+      ]
+    },
+    {
+      "id": "cp3-day7-session-end",
+      "title": "Day-7 session end with a milestone and the reminder and widget offers both eligible",
+      "covers": ["cp3:day7-session-end"],
+      "now": "08:00",
+      "setupDaysAgo": 6,
+      "history": [{ "from": -6, "to": -1, "status": "done" }],
+      "session": { "at": "08:30", "reminderOffer": true, "widgetOffer": true },
+      "expect": { "headline": "at_risk", "streak": 6 },
+      "pending": [
+        {
+          "wp": "WP-08",
+          "rule": "milestone, calendar offer, goal offer and ring introduction never share a screen: one offer per screen and per day (D-55)",
+          "expect": { "offers": 1 }
+        }
+      ]
+    },
+    {
+      "id": "cp3-feel-bad-answer",
+      "title": "A user who answers \"I'd feel bad if I didn't\" at the 90-day check",
+      "covers": ["cp3:feel-bad-answer"],
+      "now": "19:00",
+      "setupDaysAgo": 90,
+      "history": [{ "from": -88, "to": -1, "status": "done" }],
+      "expect": { "headline": "at_risk", "streak": 88 },
+      "future": { "ninetyDayAnswer": "feel_bad" },
+      "pending": [
+        {
+          "wp": "WP-18",
+          "rule": "the answer offers calm evenings once (D-53); accepted, eveningKind is calm",
+          "expect": { "eveningKind": "calm" }
+        }
+      ]
+    },
+    {
+      "id": "cp3-five-home-opens",
+      "title": "Five Home opens on one open day",
+      "covers": ["cp3:five-home-opens"],
+      "now": "08:00",
+      "setupDaysAgo": 30,
+      "history": [{ "from": -10, "to": -1, "status": "done" }],
+      "homeOpens": ["09:00", "11:30", "13:00", "15:45", "17:10"],
+      "expect": { "headline": "at_risk", "streak": 10 },
+      "pending": [
+        { "wp": "WP-06", "rule": "Zayt's Home speech is picked once per date and stays the same across opens (D-10)" }
+      ]
+    },
+    {
+      "id": "cp3-month-2-no-pack",
+      "title": "Month 2 of a daily morning user with no copy pack installed",
+      "covers": ["cp3:month-2-no-pack"],
+      "now": "03:00",
+      "setupDaysAgo": 0,
+      "simulate": { "days": 60, "doneAt": "06:00" },
+      "expect": { "headline": "empty" },
+      "future": { "copyPack": false },
+      "pending": [
+        { "wp": "WP-28", "rule": "offline start uses the bundled pool, which alone meets the 8.0 pool floors (M-21)" }
+      ]
+    },
+    {
+      "id": "v4-unmemorized-similar-pair",
+      "title": "A due surah whose only due cards are similar-verse pairs with an unmemorized partner",
+      "covers": ["v4:unmemorized-similar-pair"],
+      "now": "03:00",
+      "setupDaysAgo": 30,
+      "history": [{ "from": -10, "to": -1, "status": "done" }],
+      "plan": { "kind": "pages", "pagesLeft": 2, "minutesLeft": 10, "reviewLeft": true },
+      "expect": { "headline": "at_risk", "streak": 10 },
+      "future": { "dueSurahs": { "scheduled": [2, 3], "shown": [3] } },
+      "pending": [
+        {
+          "wp": "WP-02",
+          "rule": "forecastStep's first due surah reads readDueSurahs, so an S line names only a surah the session shows",
+          "expect": { "surah": 3 }
+        }
+      ]
+    },
+    {
+      "id": "v4-mixed-version-grace",
+      "title": "Mixed-version account: a 1.0.21 tablet spent a grace day yesterday",
+      "covers": ["v4:mixed-version-grace"],
+      "now": "15:00",
+      "setupDaysAgo": 30,
+      "history": [
+        { "from": -11, "to": -2, "status": "done" },
+        { "on": -1, "status": "grace" }
+      ],
+      "expect": { "headline": "at_risk", "graceHeld": 1 },
+      "future": { "graceRowFrom": "1.0.21" },
+      "pending": [
+        {
+          "wp": "WP-01",
+          "rule": "the v4 graceHeld is never below the deployed balance on a habit_grace_compat_run run (D-05)",
+          "expect": { "graceHeldAtLeast": 1 }
+        },
+        { "wp": "WP-01", "rule": "every grace-stake claim is followed by a grace row written by some client" }
+      ]
+    },
+    {
+      "id": "v4-rest-weekday-after-missed-week",
+      "title": "A Friday rest weekday added after a missed week",
+      "covers": ["v4:rest-weekday-after-missed-week"],
+      "now": "10:00",
+      "setupDaysAgo": 40,
+      "history": [{ "from": -20, "to": -9, "status": "done" }],
+      "expect": { "headline": "fresh_start" },
+      "future": { "restWeekdays": { "weekdays": [5], "from": "2026-11-12", "previous": null } },
+      "pending": [
+        {
+          "wp": "WP-03",
+          "rule": "rest rows come only from the dated history: the missed week stays missed and tomorrow (Friday) is a rest day"
+        }
+      ]
+    },
+    {
+      "id": "v4-two-replans",
+      "title": "Two consecutive replans on an open morning",
+      "covers": ["v4:two-replans"],
+      "now": "08:00",
+      "setupDaysAgo": 30,
+      "history": [{ "from": -10, "to": -1, "status": "done" }],
+      "expect": { "headline": "at_risk", "streak": 10 },
+      "pending": [
+        {
+          "wp": "WP-10",
+          "rule": "stored picks per surface, date and slot keep identical text across replans, including the widget and Home lines"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "description": "Spec 2.3 reference times: London 51.5N and Oslo 59.9N on 21 December and 21 June, Riyadh, Jakarta and no prayer times, at R = 23:00, 00:30, 01:30 and 04:00, on a streakStake evening and on a gain evening (grace held at the cap with the next grant 3 wird days away, so graceStakeReal is false). Bedtime is opted in so L is checked. Planned at 15:00.",
+  "fixtures": [
+    {
+      "id": "times-stake",
+      "title": "Streak at stake: run of 30 with every grace day spent",
+      "covers": ["2.3:stake"],
+      "now": "15:00",
+      "setupDaysAgo": 40,
+      "prefs": { "late_reminder": true },
+      "history": [
+        { "from": -30, "to": -1, "status": "done" },
+        { "on": -27, "status": "grace" },
+        { "on": -19, "status": "grace" },
+        { "on": -11, "status": "grace" },
+        { "on": -3, "status": "grace" }
+      ],
+      "expect": { "headline": "at_risk", "graceHeld": 0, "eveningKind": "streakStake" },
+      "matrix": {
+        "place": ["london", "oslo", "riyadh", "jakarta", "none"],
+        "today": ["2026-12-21", "2027-06-21"],
+        "sleepTime": ["23:00", "00:30", "01:30", "04:00"]
+      },
+      "pending": [
+        {
+          "wp": "WP-02",
+          "rule": "every phase (morning, sitting, day, evening, eager, last, rest) falls where 2.5 puts it for this place, season and R"
+        },
+        { "wp": "WP-14", "rule": "an opted-in bedtime reminder fires with default prayer settings (3.4)" }
+      ]
+    },
+    {
+      "id": "times-nonstake",
+      "title": "Ordinary evening: 21 wird days, 2 grace held, next grant 3 days away",
+      "covers": ["2.3:nonstake"],
+      "now": "15:00",
+      "setupDaysAgo": 30,
+      "prefs": { "late_reminder": true },
+      "history": [{ "from": -21, "to": -1, "status": "done" }],
+      "expect": { "headline": "at_risk", "graceHeld": 2, "eveningKind": "gain" },
+      "matrix": {
+        "place": ["london", "oslo", "riyadh", "jakarta", "none"],
+        "today": ["2026-12-21", "2027-06-21"],
+        "sleepTime": ["23:00", "00:30", "01:30", "04:00"]
+      }
+    }
+  ]
+}

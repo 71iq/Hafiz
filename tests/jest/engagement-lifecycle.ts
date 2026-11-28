@@ -1,0 +1,757 @@
+/**
+ * WP-00 harness for the engagement lifecycle suite (engagement spec v4, 10.1).
+ *
+ * It loads the fixtures in tests/fixtures/engagement/*.json, expands their matrices, and renders
+ * every surface the deployed code has for each one: the notification plan, the widget timeline in
+ * both locales, the Home streak card's model and the session-end model. It also holds the spec's
+ * reference facts (2.3 times, 2.4 facts, 2.5 stake and phase, 2.5.1 evening kind) as a test-side
+ * oracle, because lib/engagement does not exist yet. WP-02 replaces the oracle with
+ * lib/engagement/{clock,facts,deadline,evening}.ts and must keep these fixtures passing.
+ *
+ * Everything here is pure and offline: no database, no network, no native module.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { z } from "zod";
+import { headlineMessage } from "@/components/habit/WirdStreakCard";
+import { promptCard, sessionZayt, showsCommitment, type SessionHabitInput } from "@/components/habit/SessionHabitCards";
+import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
+import { DEFAULT_WIRD_MINIMUM } from "@/lib/habit/minimum";
+import type { HabitOverview } from "@/lib/habit/queries";
+import type { HabitSnapshot } from "@/lib/habit/snapshot";
+import type { DayStatus, HabitDay, HabitPause } from "@/lib/habit/types";
+import { strings } from "@/lib/i18n/strings";
+import type { DayClock } from "@/lib/notifications/clock";
+import { buildDayTimes, makeUpCutoff, type DayTimesInput, type ReminderDayTimes } from "@/lib/notifications/day-times";
+import { createHabitProjector, type HabitProjection } from "@/lib/notifications/habit-projection";
+import { planNotifications, type BackoffLevel, type PlannerInput, type PlanResult } from "@/lib/notifications/planner";
+import { renderNotification } from "@/lib/notifications/templates";
+import { DEFAULT_REMINDER_PREFS, type PlannedSlot, type ReminderPrefs } from "@/lib/notifications/types";
+import { createPrayerTimesLookup, type PrayerLocation } from "@/lib/prayer/times";
+import { WIDGET_PALETTES } from "@/lib/widget/palette";
+import { buildWidgetTimeline, selectWidgetEntry, type WidgetBuildInput } from "@/lib/widget/timeline";
+import type { WidgetEntry, WidgetPose, WidgetTimeline } from "@/lib/widget/types";
+import { zonedClock } from "@/tests/jest/zoned-clock";
+
+export const LANGUAGES = ["en", "ar"] as const;
+export type Language = (typeof LANGUAGES)[number];
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+
+export const FIXTURE_DIR = path.join(__dirname, "..", "fixtures", "engagement");
+export const KNOWN_DEFECTS_FILE = path.join(FIXTURE_DIR, "known-defects.json");
+
+/** The 10.1 work packages, so a pending entry or a known defect always names a real owner. */
+export const WORK_PACKAGES: readonly string[] = Array.from(
+  { length: 31 },
+  (_, index) => `WP-${String(index).padStart(2, "0")}`,
+);
+
+/** The 2.3 places. "none" has no prayer times, so C is 12:30 and V falls back to 21:00. */
+export const PLACES = {
+  none: { zone: "Asia/Riyadh", location: null },
+  riyadh: { zone: "Asia/Riyadh", location: { latitude: 24.71, longitude: 46.68, method: "UmmAlQura" } },
+  jakarta: { zone: "Asia/Jakarta", location: { latitude: -6.21, longitude: 106.85, method: "Singapore" } },
+  london: { zone: "Europe/London", location: { latitude: 51.51, longitude: -0.13, method: "MuslimWorldLeague" } },
+  oslo: { zone: "Europe/Oslo", location: { latitude: 59.91, longitude: 10.75, method: "MuslimWorldLeague" } },
+} as const;
+type PlaceKey = keyof typeof PLACES;
+
+/**
+ * Inputs the deployed code cannot read yet, with the package that first reads them. A fixture
+ * records them now so the package that adds the input has its fixture waiting.
+ */
+export const FUTURE_INPUTS: Readonly<Record<string, string>> = {
+  portionPages: "WP-02",
+  planMethod: "WP-25",
+  memorizedJuz: "WP-25",
+  eveningHistory: "WP-02",
+  monthGoal: "WP-19",
+  monthCalendar: "WP-19",
+  buddy: "WP-21",
+  link: "WP-21",
+  offApp: "WP-07",
+  ninetyDayAnswer: "WP-18",
+  copyPack: "WP-28",
+  dueSurahs: "WP-02",
+  graceRowFrom: "WP-01",
+  restWeekdays: "WP-03",
+  multiDevice: "WP-09",
+  fullDay: "WP-08",
+  studyArm: "WP-23",
+  nightSitter: "WP-11",
+  elsewhere: "WP-09",
+  hijriOffset: "WP-12",
+  tzChange: "WP-04",
+  upgradeFrom: "WP-01",
+  earnbackDeclined: "WP-03",
+};
+
+const STATUSES = ["done", "made_up", "earned_back", "excused", "paused", "grace"] as const;
+const EVENING_KINDS = [
+  "firstWeek",
+  "calm",
+  "streakStake",
+  "buddy",
+  "milestone",
+  "month",
+  "graceStake",
+  "gain",
+] as const;
+export type EveningKind = (typeof EVENING_KINDS)[number];
+const HEADLINES = [
+  "empty",
+  "done_today",
+  "excused_today",
+  "paused",
+  "kept_today",
+  "at_risk",
+  "make_up_open",
+  "earn_back",
+  "fresh_start",
+] as const;
+
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const localDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const offset = z.number().int();
+
+/** Later entries override earlier ones on the same date; "none" removes a date. */
+const historyEntry = z.union([
+  z
+    .object({ from: offset, to: offset, status: z.enum([...STATUSES, "none"]), fullMet: z.boolean().optional() })
+    .strict(),
+  z.object({ on: offset, status: z.enum([...STATUSES, "none"]), fullMet: z.boolean().optional() }).strict(),
+]);
+
+const pendingEntry = z
+  .object({
+    wp: z.string().regex(/^WP-\d\d$/),
+    rule: z.string().min(1),
+    /** The value the package must produce for this fixture, where the spec gives one. */
+    expect: z.unknown().optional(),
+  })
+  .strict();
+
+const fixtureBody = {
+  title: z.string().min(1),
+  /** Spec items this fixture stands for, checked against REQUIRED_COVERAGE. */
+  covers: z.array(z.string()).default([]),
+  place: z.enum(Object.keys(PLACES) as [PlaceKey, ...PlaceKey[]]).default("none"),
+  today: localDate.default("2026-11-12"),
+  now: hhmm,
+  history: z.array(historyEntry).default([]),
+  pause: z.object({ start: offset, end: offset }).strict().nullable().default(null),
+  minimum: z
+    .object({ pages: z.number().positive(), minutes: z.number().positive() })
+    .strict()
+    .default(DEFAULT_WIRD_MINIMUM),
+  plan: z
+    .object({
+      kind: z.enum(["pages", "ayah", "none"]),
+      pagesLeft: z.number().nonnegative().default(0),
+      minutesLeft: z.number().nonnegative().default(0),
+      reviewLeft: z.boolean().default(false),
+    })
+    .strict()
+    .default({ kind: "none", pagesLeft: 0, minutesLeft: 0, reviewLeft: false }),
+  prefs: z
+    .object({
+      late_reminder: z.boolean().optional(),
+      friday_kahf: z.boolean().optional(),
+      anchorAt: hhmm.optional(),
+      reviewAt: hhmm.optional(),
+    })
+    .strict()
+    .default({}),
+  backoff: z
+    .object({ level: z.union([z.literal(0), z.literal(1), z.literal(2)]), ignored: z.number().int().nonnegative() })
+    .strict()
+    .optional(),
+  profile: z.enum(["self", "child"]).default("self"),
+  showStreak: z.boolean().default(true),
+  /** R (2.3). Default 23:00, or 20:30 for a child. */
+  sleepTime: hhmm.optional(),
+  /** Days since the plan was saved. Default: days since the first history entry, 0 without history. */
+  setupDaysAgo: z.number().int().nonnegative().optional(),
+  session: z
+    .object({
+      at: hhmm,
+      againCount: z.number().int().nonnegative().default(0),
+      total: z.number().int().nonnegative().default(10),
+      minutes: z.number().nonnegative().default(10),
+      reminderOffer: z.boolean().default(false),
+      widgetOffer: z.boolean().default(false),
+    })
+    .strict()
+    .optional(),
+  homeOpens: z.array(hhmm).optional(),
+  /** Run the day for `days` days from `today`: plan at 03:00, deliver what fires before `doneAt`, then record the wird. */
+  simulate: z.object({ days: z.number().int().positive(), doneAt: hhmm }).strict().optional(),
+  /** What the fixture means, checked against the deployed snapshot at `now`; eveningKind and graceStakeReal steer the oracle. */
+  expect: z
+    .object({
+      headline: z.enum(HEADLINES),
+      streak: z.number().int().nonnegative().optional(),
+      graceHeld: z.number().int().nonnegative().optional(),
+      todayStatus: z.enum(STATUSES).nullable().optional(),
+      eveningKind: z.enum(EVENING_KINDS).nullable().optional(),
+      graceStakeReal: z.boolean().optional(),
+    })
+    .strict(),
+  future: z.record(z.string(), z.unknown()).default({}),
+  pending: z.array(pendingEntry).default([]),
+};
+
+const matrix = z
+  .object({
+    place: z.array(z.enum(Object.keys(PLACES) as [PlaceKey, ...PlaceKey[]])).optional(),
+    today: z.array(localDate).optional(),
+    sleepTime: z.array(hhmm).optional(),
+    profile: z.array(z.enum(["self", "child"])).optional(),
+  })
+  .strict();
+
+const fixtureSchema = z
+  .object({ id: z.string().regex(/^[a-z0-9-]+$/), ...fixtureBody, matrix: matrix.optional() })
+  .strict();
+const fileSchema = z.object({ description: z.string(), fixtures: z.array(fixtureSchema) }).strict();
+
+export type Fixture = Omit<z.infer<typeof fixtureSchema>, "matrix"> & { file: string };
+
+function suffix(key: string, value: string): string {
+  if (key === "today") return value.slice(5).replace("-", "");
+  if (key === "sleepTime") return `r${value.replace(":", "")}`;
+  return value;
+}
+
+/** Every fixture, matrices expanded, in file order. */
+export function loadFixtures(): Fixture[] {
+  const files = fs
+    .readdirSync(FIXTURE_DIR)
+    .filter((name) => name.endsWith(".json") && name !== path.basename(KNOWN_DEFECTS_FILE))
+    .sort();
+  const fixtures: Fixture[] = [];
+  for (const file of files) {
+    const result = fileSchema.safeParse(JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, file), "utf8")));
+    if (!result.success) throw new Error(`${file}: ${result.error.message}`);
+    const parsed = result.data;
+    for (const { matrix: grid, ...base } of parsed.fixtures) {
+      let variants: Fixture[] = [{ ...base, file }];
+      for (const [key, values] of Object.entries(grid ?? {}) as [keyof z.infer<typeof matrix>, string[]][]) {
+        variants = variants.flatMap((variant) =>
+          values.map((value) => ({ ...variant, id: `${variant.id}-${suffix(key, value)}`, [key]: value }) as Fixture),
+        );
+      }
+      fixtures.push(...variants);
+    }
+  }
+  return fixtures;
+}
+
+export function minutesOf(text: string): number {
+  const [hours, minutes] = text.split(":").map(Number);
+  return hours * 60 + minutes;
+}
+
+function buildDays(fixture: Fixture): HabitDay[] {
+  const byDate = new Map<LocalDate, HabitDay>();
+  for (const entry of fixture.history) {
+    const [from, to] = "on" in entry ? [entry.on, entry.on] : [entry.from, entry.to];
+    for (let day = from; day <= to; day += 1) {
+      const date = addDays(fixture.today, day);
+      if (entry.status === "none") byDate.delete(date);
+      else byDate.set(date, { localDate: date, status: entry.status as DayStatus, fullMet: entry.fullMet ?? false });
+    }
+  }
+  return [...byDate.values()].sort((a, b) => (a.localDate < b.localDate ? -1 : 1));
+}
+
+export type RenderedSlot = Readonly<{ slot: PlannedSlot; text: Readonly<Record<Language, string>> }>;
+
+export type HomeModel = Readonly<{
+  at: Date;
+  snapshot: HabitSnapshot;
+  message: Readonly<Record<Language, string>>;
+}>;
+
+export type SessionModel = Readonly<{
+  input: SessionHabitInput;
+  zayt: string | null;
+  prompt: string | null;
+  commitment: boolean;
+  /** Today still has no wird after the session, as after a morning make-up. */
+  todayOpenAfter: boolean;
+}>;
+
+export type Stake = "streak" | "grace" | "none";
+export type StakeView = Readonly<{ target: "today" | "yesterday" | null; stake: Stake }>;
+
+/** The spec's reference facts for today (2.3 to 2.5.1), until WP-02's lib/engagement replaces them. */
+export type Oracle = Readonly<{
+  lifetime: number;
+  firstWeek: boolean;
+  child: boolean;
+  R: Date;
+  Rday: Date;
+  E: Date;
+  /** The next morning's W, which ends the quiet night that starts at R. */
+  W: Date;
+  V: Date;
+  /** Yesterday's make-up cutoff (today's Dhuhr or 12:30) and today's (tomorrow's). */
+  cutoffToday: Date;
+  cutoffTomorrow: Date;
+  eveningKind: EveningKind | null;
+  eagerStart: Date;
+  stakeAt: (at: Date) => StakeView;
+  /** Eager urgency or face may show (2.5 consequences, 5.3). */
+  escalationAllowed: (at: Date) => boolean;
+  /** A line may name the streak ending or being lost (P-04). */
+  lossAllowed: (at: Date) => boolean;
+  /** The bedtime reminder may fire at this instant (2.5: streakStake, or stake streak on any kind). */
+  bedtimeAllowed: (at: Date) => boolean;
+}>;
+
+export type Case = Readonly<{
+  fixture: Fixture;
+  clock: DayClock;
+  today: LocalDate;
+  now: Date;
+  endOfToday: Date;
+  days: readonly HabitDay[];
+  pause: HabitPause | null;
+  prefs: ReminderPrefs;
+  planner: PlannerInput;
+  project: (date: LocalDate, at: Date) => HabitProjection;
+  /** The deployed reminder times for a date (lib/notifications/day-times.ts). */
+  times: (date: LocalDate) => ReminderDayTimes;
+  plan: PlanResult;
+  slots: readonly RenderedSlot[];
+  /** Slots dated today. */
+  todaySlots: readonly RenderedSlot[];
+  widget: Readonly<Record<Language, WidgetTimeline>>;
+  /** Entries active at some instant of [now, E). */
+  widgetToday: Readonly<Record<Language, readonly WidgetEntry[]>>;
+  widgetAt: (language: Language, at: Date) => WidgetEntry | null;
+  home: (at: Date) => HomeModel;
+  /** Now, every planned instant today, every widget change today and every Home open. */
+  homeInstants: readonly Date[];
+  session: SessionModel | null;
+  oracle: Oracle;
+}>;
+
+const surahNames = (surah: number, language: Language) => (language === "en" ? `Surah ${surah}` : `سورة ${surah}`);
+
+export function renderSlot(slot: Pick<PlannedSlot, "type" | "templateId" | "vars">): Record<Language, string> {
+  const text = {} as Record<Language, string>;
+  for (const language of LANGUAGES) {
+    const { title, body } = renderNotification(slot, language, surahNames);
+    text[language] = `${title}: ${body}`;
+  }
+  return text;
+}
+
+function lifetimeOf(days: readonly HabitDay[], through: LocalDate): number {
+  return days.filter((day) => day.localDate <= through && (day.status === "done" || day.status === "made_up")).length;
+}
+
+/** Wird days until the next grace grant, replaying lib/habit/grace.ts's counter (2.4 nextGraceIn). */
+function nextGraceIn(days: readonly HabitDay[], before: LocalDate): number {
+  let earnedRun = 0;
+  let firstAwarded = false;
+  for (const day of days) {
+    if (day.localDate >= before) break;
+    if (day.status !== "done" && day.status !== "made_up" && day.status !== "earned_back") continue;
+    earnedRun += 1;
+    if (earnedRun >= (firstAwarded ? 7 : 3)) {
+      firstAwarded = true;
+      earnedRun = 0;
+    }
+  }
+  return (firstAwarded ? 7 : 3) - earnedRun;
+}
+
+function overviewOf(snapshot: HabitSnapshot, days: readonly HabitDay[], minimum: Fixture["minimum"]): HabitOverview {
+  return {
+    ...snapshot,
+    settings: {
+      minimum,
+      studyCountsTowardMinimum: false,
+      retentionCounts: false,
+      goal: null,
+      pause: null,
+      weekStart: null,
+      showZayt: true,
+      showWeakSpots: true,
+    },
+    days,
+    minimumProgressToday: 0,
+  };
+}
+
+function later(a: Date, b: Date): Date {
+  return a.getTime() >= b.getTime() ? a : b;
+}
+
+function earlier(a: Date, b: Date): Date {
+  return a.getTime() <= b.getTime() ? a : b;
+}
+
+function plus(at: Date, minutes: number): Date {
+  return new Date(at.getTime() + minutes * MINUTE);
+}
+
+export function buildCase(fixture: Fixture): Case {
+  const place = PLACES[fixture.place];
+  const clock = zonedClock(place.zone);
+  const today = fixture.today;
+  const now = clock.at(today, minutesOf(fixture.now));
+  const endOfToday = clock.at(addDays(today, 1), 0);
+  const location: PrayerLocation | null = place.location
+    ? { ...place.location, madhab: "shafi", source: "manual" }
+    : null;
+  const prayers = createPrayerTimesLookup(location);
+  const days = buildDays(fixture);
+  const pause = fixture.pause
+    ? { start: addDays(today, fixture.pause.start), end: addDays(today, fixture.pause.end) }
+    : null;
+
+  const prefs: ReminderPrefs = {
+    ...DEFAULT_REMINDER_PREFS,
+    types: {
+      ...DEFAULT_REMINDER_PREFS.types,
+      ...(fixture.prefs.late_reminder !== undefined ? { late_reminder: fixture.prefs.late_reminder } : {}),
+      ...(fixture.prefs.friday_kahf !== undefined ? { friday_kahf: fixture.prefs.friday_kahf } : {}),
+    },
+    anchor: fixture.prefs.anchorAt
+      ? { kind: "clock", minutes: minutesOf(fixture.prefs.anchorAt) }
+      : DEFAULT_REMINDER_PREFS.anchor,
+    reviewAnchor: fixture.prefs.reviewAt ? { kind: "clock", minutes: minutesOf(fixture.prefs.reviewAt) } : null,
+  };
+
+  const planner: PlannerInput = {
+    now,
+    clock,
+    prefs,
+    prayers,
+    isRamadan: () => false,
+    isRamadanStart: () => false,
+    habit: { days, pause },
+    minimum: fixture.minimum,
+    weekStart: 6,
+    backoff: (fixture.backoff?.level ?? 0) as BackoffLevel,
+    ignoredCount: fixture.backoff?.ignored,
+    delivered: [],
+    remindLater: null,
+    facts: (date) =>
+      date === today && fixture.plan.kind === "pages" && fixture.plan.pagesLeft > 0
+        ? { pages: fixture.plan.pagesLeft, minutes: fixture.plan.minutesLeft }
+        : {},
+    reviewLeft: fixture.prefs.reviewAt ? () => fixture.plan.reviewLeft : undefined,
+    random: () => 0,
+  };
+
+  const projector = createHabitProjector({ habit: { days, pause }, clock, prayers }, today);
+  const memo = new Map<string, HabitProjection>();
+  const project = (date: LocalDate, at: Date) => {
+    const key = `${date}|${at.getTime()}`;
+    let projection = memo.get(key);
+    if (!projection) {
+      projection = projector(date, at);
+      memo.set(key, projection);
+    }
+    return projection;
+  };
+
+  const plan = planNotifications(planner);
+  const slots = plan.slots.map((slot) => ({ slot, text: renderSlot(slot) }));
+  const todaySlots = slots.filter(({ slot }) => slot.localDate === today);
+
+  const dayTimesInput: DayTimesInput = {
+    clock,
+    prayers,
+    anchor: prefs.anchor,
+    reviewAnchor: prefs.reviewAnchor,
+    ramadanAnchor: null,
+    isRamadan: () => false,
+  };
+  const widgetInput = (language: Language): WidgetBuildInput => ({
+    now,
+    clock,
+    timeZone: place.zone,
+    habit: { days, pause },
+    prayers,
+    eveningStartsAt: (date) => buildDayTimes(dayTimesInput, date).atRiskAt,
+    plan: {
+      date: today,
+      plan: fixture.plan.kind,
+      reviewLeft: fixture.plan.kind === "none" ? false : fixture.plan.reviewLeft,
+      pagesLeft: fixture.plan.kind === "pages" ? fixture.plan.pagesLeft : 0,
+      minutesLeft: fixture.plan.kind === "pages" ? fixture.plan.minutesLeft : 0,
+      moreDueAt: null,
+    },
+    language,
+    appearance: { colorMode: "fixed", colors: WIDGET_PALETTES.beige },
+    showZayt: true,
+    showNumbers: true,
+    todayFinishedAt: null,
+  });
+  const widget = { en: buildWidgetTimeline(widgetInput("en")), ar: buildWidgetTimeline(widgetInput("ar")) };
+  const widgetToday = {} as Record<Language, WidgetEntry[]>;
+  for (const language of LANGUAGES) {
+    const entries = widget[language].entries;
+    widgetToday[language] = entries.filter((entry, index) => {
+      const next = entries[index + 1]?.startsAt ?? widget[language].expiresAt;
+      return entry.startsAt < endOfToday.getTime() && next > now.getTime();
+    });
+  }
+  const widgetAt = (language: Language, at: Date) => {
+    const selection = selectWidgetEntry(widget[language], at.getTime(), true);
+    return selection.kind === "entry" ? selection.entry : null;
+  };
+
+  const homeMemo = new Map<number, HomeModel>();
+  const home = (at: Date): HomeModel => {
+    let model = homeMemo.get(at.getTime());
+    if (!model) {
+      const snapshot = project(clock.dateOf(at), at).snapshot;
+      const overview = overviewOf(snapshot, days, fixture.minimum);
+      model = {
+        at,
+        snapshot,
+        message: {
+          en: headlineMessage(overview, "en", strings.en, false),
+          ar: headlineMessage(overview, "ar", strings.ar, false),
+        },
+      };
+      homeMemo.set(at.getTime(), model);
+    }
+    return model;
+  };
+  const homeInstants = [
+    ...new Set([
+      now.getTime(),
+      ...todaySlots.map(({ slot }) => slot.at.getTime()),
+      ...widgetToday.en.map((entry) => Math.max(entry.startsAt, now.getTime())),
+      ...(fixture.homeOpens ?? []).map((open) => clock.at(today, minutesOf(open)).getTime()),
+    ]),
+  ]
+    .filter((at) => at >= now.getTime() && at < endOfToday.getTime())
+    .sort((a, b) => a - b)
+    .map((at) => new Date(at));
+
+  const oracle = buildOracle({ fixture, clock, today, now, endOfToday, days, prayers, project });
+  const session = fixture.session ? buildSession(fixture, clock, today, days, pause, prayers) : null;
+
+  return {
+    fixture,
+    clock,
+    today,
+    now,
+    endOfToday,
+    days,
+    pause,
+    prefs,
+    planner,
+    project,
+    times: (date) => buildDayTimes(dayTimesInput, date),
+    plan,
+    slots,
+    todaySlots,
+    widget,
+    widgetToday,
+    widgetAt,
+    home,
+    homeInstants,
+    session,
+    oracle,
+  };
+}
+
+function buildOracle(input: {
+  fixture: Fixture;
+  clock: DayClock;
+  today: LocalDate;
+  now: Date;
+  endOfToday: Date;
+  days: readonly HabitDay[];
+  prayers: ReturnType<typeof createPrayerTimesLookup>;
+  project: (date: LocalDate, at: Date) => HabitProjection;
+}): Oracle {
+  const { fixture, clock, today, endOfToday: E, days, prayers, project } = input;
+  const child = fixture.profile === "child";
+  const lifetime = lifetimeOf(days, addDays(today, -1));
+  const firstDate = days[0]?.localDate ?? today;
+  const setupDaysAgo = fixture.setupDaysAgo ?? Math.max(0, diffDays(firstDate, today));
+  // Today would be lifetime wird day 2 to 7 (2.5.1 firstWeek, LS-2).
+  const firstWeek = lifetime >= 1 && lifetime <= 6 && setupDaysAgo <= 21;
+
+  // 2.3: R, R_day, W and V.
+  const sleep = minutesOf(fixture.sleepTime ?? (child ? "20:30" : "23:00"));
+  const R = sleep < 12 * 60 ? clock.at(addDays(today, 1), sleep) : clock.at(today, sleep);
+  const Rday = earlier(R, E);
+  const tomorrow = addDays(today, 1);
+  const fajrTomorrow = prayers(tomorrow)?.fajr ?? null;
+  const W = later(fajrTomorrow ? plus(fajrTomorrow, -30) : clock.at(tomorrow, 6 * 60), plus(R, 5 * 60));
+  const isha = prayers(today)?.isha ?? null;
+  const twoHoursBeforeR = plus(Rday, -120);
+  const V = isha
+    ? later(earlier(plus(isha, 20), twoHoursBeforeR), clock.at(today, 17 * 60 + 30))
+    : earlier(clock.at(today, 21 * 60), twoHoursBeforeR);
+  const cutoffToday = makeUpCutoff({ clock, prayers }, addDays(today, -1));
+  const cutoffTomorrow = makeUpCutoff({ clock, prayers }, today);
+
+  const excluded = child || !fixture.showStreak || firstWeek;
+  const stakeAt = (at: Date): StakeView => {
+    const snapshot = project(today, at).snapshot;
+    const kind = snapshot.headline.kind;
+    const target = kind === "make_up_open" ? "yesterday" : kind === "at_risk" ? "today" : null;
+    if (target === null || excluded || snapshot.streak.length < 2) return { target, stake: "none" };
+    return { target, stake: snapshot.graceHeld === 0 ? "streak" : "grace" };
+  };
+
+  // 2.5.1, without the buddy, milestone and month kinds or the caps, which need inputs the deployed
+  // code does not have. A fixture that needs them states the kind in expect.eveningKind.
+  const atV = stakeAt(V);
+  const graceHeld = project(today, V).snapshot.graceHeld;
+  const graceStakeReal =
+    fixture.expect.graceStakeReal ?? (graceHeld === 1 || (graceHeld >= 2 && nextGraceIn(days, today) >= 4));
+  const derivedKind: EveningKind | null =
+    atV.target !== "today"
+      ? null
+      : firstWeek
+        ? "firstWeek"
+        : child
+          ? "calm"
+          : atV.stake === "streak"
+            ? "streakStake"
+            : atV.stake === "grace" && graceStakeReal
+              ? "graceStake"
+              : "gain";
+  const eveningKind = fixture.expect.eveningKind !== undefined ? fixture.expect.eveningKind : derivedKind;
+  const stakeKind = eveningKind === "streakStake" || eveningKind === "graceStake";
+  const eagerStart = stakeKind ? earlier(V, plus(Rday, -120)) : plus(Rday, -120);
+  const inLast = (at: Date) => at.getTime() >= Rday.getTime() - HOUR && at.getTime() < Rday.getTime();
+
+  const escalationAllowed = (at: Date) => {
+    const { target, stake } = stakeAt(at);
+    if (target === "today") {
+      if (at.getTime() >= Rday.getTime()) return false;
+      if (stakeKind && stake !== "none" && at.getTime() >= eagerStart.getTime()) return true;
+      return stake === "streak" && inLast(at);
+    }
+    if (target === "yesterday") return stake === "streak" && at.getTime() >= cutoffToday.getTime() - 3 * HOUR;
+    return false;
+  };
+  const lossAllowed = (at: Date) => {
+    const { target, stake } = stakeAt(at);
+    if (stake !== "streak") return false;
+    if (target === "today") return inLast(at);
+    return target === "yesterday" && at.getTime() >= cutoffToday.getTime() - 90 * MINUTE;
+  };
+  const bedtimeAllowed = (at: Date) => {
+    if (child) return false;
+    const { target, stake } = stakeAt(at);
+    return target === "today" && stake === "streak" && at.getTime() <= Rday.getTime() - 30 * MINUTE;
+  };
+
+  return {
+    lifetime,
+    firstWeek,
+    child,
+    R,
+    Rday,
+    E,
+    W,
+    V,
+    cutoffToday,
+    cutoffTomorrow,
+    eveningKind,
+    eagerStart,
+    stakeAt,
+    escalationAllowed,
+    lossAllowed,
+    bedtimeAllowed,
+  };
+}
+
+/** The session-end model for a session that meets the minimum at `session.at`, as recordWirdProgress would. */
+function buildSession(
+  fixture: Fixture,
+  clock: DayClock,
+  today: LocalDate,
+  days: readonly HabitDay[],
+  pause: HabitPause | null,
+  prayers: ReturnType<typeof createPrayerTimesLookup>,
+): SessionModel {
+  const session = fixture.session!;
+  const at = clock.at(today, minutesOf(session.at));
+  const before = createHabitProjector({ habit: { days, pause }, clock, prayers }, today)(today, at).snapshot;
+  const madeUp = before.headline.kind === "make_up_open";
+  const credited = madeUp ? addDays(today, -1) : today;
+  const after = [
+    ...days.filter((day) => day.localDate !== credited),
+    { localDate: credited, status: madeUp ? "made_up" : "done", fullMet: false } as HabitDay,
+  ].sort((a, b) => (a.localDate < b.localDate ? -1 : 1));
+  const snapshot = createHabitProjector({ habit: { days: after, pause }, clock, prayers }, today)(today, at).snapshot;
+  const event: SessionHabitInput["event"] = madeUp
+    ? { kind: "made_up", madeUpDay: credited, length: snapshot.streak.length }
+    : { kind: "minimum_met", length: snapshot.streak.length };
+  const input: SessionHabitInput = {
+    event,
+    overview: overviewOf(snapshot, after, fixture.minimum),
+    againCount: session.againCount,
+    total: session.total,
+    durationMs: session.minutes * MINUTE,
+  };
+  return {
+    input,
+    zayt: sessionZayt(input)?.animation ?? null,
+    prompt: promptCard(input, session.reminderOffer, session.widgetOffer),
+    commitment: showsCommitment(input),
+    todayOpenAfter: snapshot.streak.todayStatus === null,
+  };
+}
+
+/** Text a widget entry puts on screen or reads aloud. */
+export function widgetTexts(entry: WidgetEntry): string[] {
+  return [entry.line, entry.note, entry.contentDescription].filter((text): text is string => text !== null);
+}
+
+/** Mood families (2.9.1) for the deployed widget poses. "distress" is retired by 1.1 and 5.3. */
+export function poseFamily(
+  pose: WidgetPose | null,
+): "calm" | "warm" | "eager" | "rest" | "celebrate" | "distress" | null {
+  switch (pose) {
+    case null:
+      return null;
+    case "rest":
+    case "wave":
+      return "calm";
+    case "warm":
+    case "warm_halo":
+    case "glow":
+    case "glow_halo":
+    case "open":
+    case "open_halo":
+      return "warm";
+    case "eager":
+      return "eager";
+    case "sit":
+      return "rest";
+    case "shimmer":
+    case "shimmer_halo":
+    case "milestone":
+    case "relieved":
+    case "relieved_halo":
+      return "celebrate";
+    default:
+      return "distress";
+  }
+}
+
+/** "HH:MM" local for a message. */
+export function hhmmOf(clock: DayClock, at: Date): string {
+  const minutes = clock.minutesOf(at);
+  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+}

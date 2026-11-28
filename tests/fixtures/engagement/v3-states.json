@@ -1,0 +1,450 @@
+{
+  "description": "Every fixture v3's WP-00 listed: the CP2 section 5 states and v2's list. Today is Thursday 2026-11-12 in Asia/Riyadh with no prayer times unless a fixture says otherwise. The 2.3 winter and summer fixtures at 51N and 60N are in times.json.",
+  "fixtures": [
+    {
+      "id": "cp2-steady-2-grace-open-evening",
+      "title": "Steady user holding 2 grace days on an open evening",
+      "covers": ["cp2:steady-2-grace-open-evening"],
+      "now": "19:00",
+      "setupDaysAgo": 30,
+      "history": [{ "from": -10, "to": -1, "status": "done" }],
+      "expect": { "headline": "at_risk", "graceHeld": 2, "eveningKind": "graceStake" }
+    },
+    {
+      "id": "cp2-bedtime-grace-month",
+      "title": "Bedtime reminder opted in while holding grace",
+      "covers": ["cp2:bedtime-grace-month"],
+      "now": "15:00",
+      "setupDaysAgo": 40,
+      "prefs": { "late_reminder": true },
+      "history": [{ "from": -30, "to": -1, "status": "done" }],
+      "expect": { "headline": "at_risk", "graceHeld": 2 },
+      "pending": [
+        {
+          "wp": "WP-15",
+          "rule": "Settings says the bedtime reminder comes only when the streak itself is at stake (set.type.late hint)"
+        }
+      ]
+    },
+    {
+      "id": "cp2-kept-today-after-pause",
+      "title": "kept_today: a pause ended today",
+      "covers": ["cp2:kept-today-after-pause"],
+      "now": "10:00",
+      "setupDaysAgo": 30,
+      "history": [
+        { "from": -15, "to": -4, "status": "done" },
+        { "from": -3, "to": 0, "status": "paused" }
+      ],
+      "expect": { "headline": "kept_today", "todayStatus": "paused" },
+      "pending": [{ "wp": "WP-04", "rule": "the widget shows day_off, the same art and line as excused and rest days" }]
+    },
+    {
+      "id": "cp2-rest-day-paused-row",
+      "title": "A rest day stored as a paused row",
+      "covers": ["cp2:rest-day-paused-row"],
+      "now": "10:00",
+      "setupDaysAgo": 30,
+      "history": [
+        { "from": -10, "to": -1, "status": "done" },
+        { "on": 0, "status": "paused" }
+      ],
+      "expect": { "headline": "kept_today", "todayStatus": "paused" },
+      "future": { "restWeekdays": { "weekdays": [4], "from": "2026-11-01", "previous": null } },
+      "pending": [
+        {
+          "wp": "WP-03",
+          "rule": "headline rest_day is checked before the paused branch",
+          "expect": { "headline": "rest_day" }
+        }
+      ]
+    },
+    {
+      "id": "cp2-day2-evening",
+      "title": "New user on the evening of day 2, today open",
+      "covers": ["cp2:day2-evening"],
+      "now": "19:00",
+      "setupDaysAgo": 1,
+      "history": [{ "on": -1, "status": "done" }],
+      "expect": { "headline": "at_risk", "streak": 1, "eveningKind": "firstWeek" }
+    },
+    {
+      "id": "cp2-week-default-cadence",
+      "title": "A week at the default cadence for an evening sitter",
+      "covers": ["cp2:week-default-cadence"],
+      "now": "03:00",
+      "setupDaysAgo": 30,
+      "history": [{ "from": -20, "to": -1, "status": "done" }],
+      "simulate": { "days": 7, "doneAt": "21:30" },
+      "expect": { "headline": "at_risk", "streak": 20 },
+      "pending": [{ "wp": "WP-09", "rule": "the seven-day evening sitter sees at least three evening kinds" }]
+    },
+    {
+      "id": "cp2-week-default-cadence-bedtime",
+      "title": "The same week with the bedtime reminder on",
+      "covers": ["cp2:week-default-cadence-bedtime"],
+      "now": "03:00",
+      "setupDaysAgo": 30,
+      "prefs": { "late_reminder": true },
+      "history": [{ "from": -20, "to": -1, "status": "done" }],
+      "simulate": { "days": 7, "doneAt": "21:30" },
+      "expect": { "headline": "at_risk", "streak": 20 },
+      "pending": [{ "wp": "WP-09", "rule": "the bedtime reminder fires at most twice in any 7 days (3.5)" }]
+    },
+    {
+      "id": "cp2-buddy-excused-6",
+      "title": "Buddy excused for 6 days",
+      "covers": ["cp2:buddy-excused-6"],
+      "now": "19:00",
+      "setupDaysAgo": 60,
+      "history": [{ "from": -10, "to": -1, "status": "done" }],
+      "expect": { "headline": "at_risk", "streak": 10 },
+      "future": { "buddy": { "excusedDays": 6 } },
+      "pending": [
+        { "wp": "WP-21", "rule": "the buddy row never shows an excuse and buddyKeptToday stays false on excused days" }
+      ]
+    },
+    {
+      "id": "cp2-buddy-rest-day",
+      "title": "Buddy on a rest day",
+      "covers": ["cp2:buddy-rest-day"],
+      "now": "19:00",
+      "setupDaysAgo": 60,
+      "history": [{ "from": -10, "to": -1, "status": "done" }],
+      "expect": { "headline": "at_risk", "streak": 10 },
+      "future": { "buddy": { "restDay": true } },
+      "pending": [
+        { "wp": "WP-21", "rule": "a buddy's rest day is not a kept-today cue and the evening kind is not buddy" }
+      ]
+    },
+    {
+      "id": "cp2-buddy-time-zones",
+      "title": "Buddies whose local dates differ",
+      "covers": ["cp2:buddy-time-zones"],
+      "now": "19:00",
+      "setupDaysAgo": 60,
+      "history": [{ "from": -10, "to": -1, "status": "done" }],
+      "expect": { "headline": "at_risk", "streak": 10 },
+      "future": { "buddy": { "timeZone": "America/Los_Angeles" } },
+      "pending": [{ "wp": "WP-21", "rule": "link_days are keyed by each person's own local date" }]
+    },
+    {
+      "id": "cp2-cheer-after-r",
+      "title": "A cheer sent at 20:00 that reaches the receiver after R",
+      "covers": ["cp2:cheer-after-R"],
+      "now": "19:00",
+      "setupDaysAgo": 60,
+      "history": [{ "from": -10, "to": -1, "status": "done" }],
+      "expect": { "headline": "at_risk", "streak": 10 },
+      "future": { "buddy": { "cheerAt": "23:30" } },
+      "pending": [
+        {
+          "wp": "WP-21",
+          "rule": "a cheer rides the receiver's next own reminder and never fires in the quiet night (3.17)"
+        }
+      ]
+    },
+    {
+      "id": "cp2-cheer-to-finished",
+      "title": "A cheer to a receiver who already finished",
+      "covers": ["cp2:cheer-to-finished"],
+      "now": "20:00",
+      "setupDaysAgo": 60,
+      "history": [{ "from": -10, "to": 0, "status": "done" }],
+      "expect": { "headline": "done_today", "todayStatus": "done" },
+      "future": { "buddy": { "cheerAt": "20:00" } },
+      "pending": [
+        { "wp": "WP-21", "rule": "a cheer to a finished receiver is shown in the app only, with no notification" }
+      ]
+    },
+    {
+      "id": "cp2-child-parent-link",
+      "title": "Child profile whose parent wants to see kept today from another phone",
+      "covers": ["cp2:child-parent-link"],
+      "profile": "child",
+      "now": "15:00",
+      "setupDaysAgo": 60,
+      "history": [{ "from": -10, "to": -1, "status": "done" }],
+      "expect": { "headline": "at_risk", "streak": 10 },
+      "future": { "link": { "kind": "parent" } },
+      "pending": [
+        {
+          "wp": "WP-21",
+          "rule": "the parent link is made under the settings lock through a hashed token that reaches no other table; no auth user is created for the child device"
+        }
+      ]
+    },
+    {
+      "id": "cp2-hafiz-full-day",
+      "title": "Hafiz with the full revision portion done today",
+      "covers": ["cp2:hafiz-full-day"],
+      "now": "10:00",
+      "setupDaysAgo": 400,
+      "history": [
+        { "from": -10, "to": -1, "status": "done" },
+        { "on": 0, "status": "done", "fullMet": true }
+      ],
+      "session": { "at": "10:30" },
+      "expect": { "headline": "done_today", "todayStatus": "done" },
+      "future": { "planMethod": "review_only", "memorizedJuz": 30, "fullDay": true },
+      "pending": [
+        { "wp": "WP-08", "rule": "session end says se.fullHz with A06c and records a full revision day (D-37)" }
+      ]
+    },
+    {
+      "id": "cp2-hafiz-floor-day",
+      "title": "Hafiz with only the minimum done today",
+      "covers": ["cp2:hafiz-floor-day"],
+      "now": "10:00",
+      "setupDaysAgo": 400,
+      "history": [{ "from": -10, "to": 0, "status": "done" }],
+      "session": { "at": "10:30" },
+      "expect": { "headline": "done_today", "todayStatus": "done" },
+      "future": { "planMethod": "review_only", "memorizedJuz": 30, "fullDay": false },
+      "pending": [
+        {
+          "wp": "WP-08",
+          "rule": "a floor day is a wird day with no full-day celebration and no claim that the portion was done"
+        }
+      ]
+    },
+    {
+      "id": "cp2-multi-device-evening",
+      "title": "Signed-in user with a second device active this week, open evening",
+      "covers": ["cp2:multi-device-evening"],
+      "now": "19:00",
+      "setupDaysAgo": 60,
+      "history": [{ "from": -10, "to": -1, "status": "done" }],
+      "expect": { "headline": "at_risk", "streak": 10 },
+      "future": { "multiDevice": true },
+      "pending": [
+        { "wp": "WP-10", "rule": "every evening kind uses only cond lines under multiDevice (2.9.3)" },
+        { "wp": "WP-14", "rule": "only the reminder device plans wird reminders" }
+      ]
+    },
+    {
+      "id": "cp2-offapp-milestone",
+      "title": "Off-app entry on the day that reaches 7",
+      "covers": ["cp2:offapp-milestone"],
+      "now": "20:00",
+      "setupDaysAgo": 10,
+      "history": [{ "from": -6, "to": -1, "status": "done" }],
+      "expect": { "headline": "at_risk", "streak": 6 },
+      "future": { "offApp": { "at": "20:00" } },
+      "pending": [
+        {
+          "wp": "WP-07",
+          "rule": "the off-app toast celebrates nothing; the next in-app session end carries the milestone (6.5)"
+        }
+      ]
+    },
+    {
+      "id": "cp2-tier5-run-ends",
+      "title": "A tier-5 lifetime lamp whose run ended, then the fresh-start widget",
+      "covers": ["cp2:tier5-run-ends"],
+      "now": "14:00",
+      "setupDaysAgo": 300,
+      "history": [{ "from": -260, "to": -11, "status": "done" }],
+      "expect": { "headline": "fresh_start" },
+      "pending": [
+        { "wp": "WP-04", "rule": "the lamp keeps lifetime tier 5 and shows no number until a wird day is done (D-35)" }
+      ]
+    },
+    {
+      "id": "cp2-arm-off-home-eager",
+      "title": "Study arm with the expressive evening off, on a stake evening",
+      "covers": ["cp2:arm-off-home-eager"],
+      "now": "19:30",
+      "setupDaysAgo": 40,
+      "history": [
+        { "from": -30, "to": -1, "status": "done" },
+        { "on": -27, "status": "grace" },
+        { "on": -19, "status": "grace" },
+        { "on": -11, "status": "grace" },
+        { "on": -3, "status": "grace" }
+      ],
+      "expect": { "headline": "at_risk", "graceHeld": 0 },
+      "future": { "studyArm": { "expressiveEvening": false } },
+      "pending": [
+        {
+          "wp": "WP-23",
+          "rule": "the expressive-evening factor turns the widget levels, Home's eager still and the stake family off together"
+        }
+      ]
+    },
+    {
+      "id": "cp2-hijri-month-8-missed",
+      "title": "A Hijri month with 8 of 30 days missed",
+      "covers": ["cp2:hijri-month-8-missed"],
+      "now": "15:00",
+      "setupDaysAgo": 60,
+      "history": [
+        { "from": -30, "to": -1, "status": "done" },
+        { "on": -28, "status": "none" },
+        { "on": -24, "status": "none" },
+        { "on": -21, "status": "none" },
+        { "on": -17, "status": "none" },
+        { "on": -14, "status": "none" },
+        { "on": -10, "status": "none" },
+        { "on": -6, "status": "none" },
+        { "on": -3, "status": "none" }
+      ],
+      "expect": { "headline": "at_risk" },
+      "future": { "monthCalendar": "hijri", "monthGoal": 80 },
+      "pending": [
+        {
+          "wp": "WP-19",
+          "rule": "the Hijri month ring counts 22 wird days of 30 planned; grace days are planned days that are not wird days"
+        }
+      ]
+    },
+    {
+      "id": "v2-post-midnight-sitter",
+      "title": "Night sitter with R at 01:30, 23:30 on an open day",
+      "covers": ["v2:post-midnight-sitter"],
+      "now": "23:30",
+      "sleepTime": "01:30",
+      "setupDaysAgo": 40,
+      "history": [{ "from": -20, "to": -1, "status": "done" }],
+      "expect": { "headline": "at_risk", "streak": 20 },
+      "future": { "nightSitter": true },
+      "pending": [
+        { "wp": "WP-02", "rule": "after E the night belongs to yesterday: a session then is Counted for {{weekday}}" },
+        { "wp": "WP-11", "rule": "R is the median night start + 60 min under the night-sitter plan, at most 04:00" }
+      ]
+    },
+    {
+      "id": "v2-monthly-excuse-week-boundary",
+      "title": "A monthly excuse across a week boundary",
+      "covers": ["v2:monthly-excuse-week-boundary"],
+      "now": "15:00",
+      "setupDaysAgo": 60,
+      "history": [
+        { "from": -20, "to": -1, "status": "done" },
+        { "from": -9, "to": -4, "status": "excused" }
+      ],
+      "expect": { "headline": "at_risk" },
+      "pending": [
+        { "wp": "WP-19", "rule": "fullWeeks counts both weeks the excuse touches when every other day was a wird day" }
+      ]
+    },
+    {
+      "id": "v2-900-day-two-misses",
+      "title": "A 900-day run with two grace days",
+      "covers": ["v2:900-day-two-misses"],
+      "now": "15:00",
+      "setupDaysAgo": 950,
+      "history": [
+        { "from": -900, "to": -1, "status": "done" },
+        { "on": -500, "status": "grace" },
+        { "on": -200, "status": "grace" }
+      ],
+      "expect": { "headline": "at_risk", "streak": 900 },
+      "pending": [{ "wp": "WP-01", "rule": "an old-rule run keeps its deployed count across the rules date (P-13)" }]
+    },
+    {
+      "id": "v2-first-run-breaks-day4",
+      "title": "First run breaking on day 4",
+      "covers": ["v2:first-run-breaks-day4"],
+      "now": "14:00",
+      "setupDaysAgo": 6,
+      "history": [{ "from": -5, "to": -3, "status": "done" }],
+      "expect": { "headline": "fresh_start" },
+      "pending": [
+        {
+          "wp": "WP-17",
+          "rule": "the first-week arc follows lifetime days and drops in-a-row lines while firstRun is false"
+        }
+      ]
+    },
+    {
+      "id": "v2-hard-return",
+      "title": "Hard return after 40 days, done today",
+      "covers": ["v2:hard-return", "ls:LS-9"],
+      "now": "10:00",
+      "setupDaysAgo": 120,
+      "history": [
+        { "from": -60, "to": -41, "status": "done" },
+        { "on": 0, "status": "done" }
+      ],
+      "session": { "at": "10:30" },
+      "expect": { "headline": "done_today", "todayStatus": "done" },
+      "pending": [
+        { "wp": "WP-17", "rule": "returnDay: Home home.done.return, widget welcome, session end A21 return card" }
+      ]
+    },
+    {
+      "id": "v2-kept-elsewhere",
+      "title": "A user who keeps the wird elsewhere now",
+      "covers": ["v2:kept-elsewhere"],
+      "now": "08:00",
+      "setupDaysAgo": 60,
+      "history": [{ "from": -20, "to": -15, "status": "done" }],
+      "expect": { "headline": "fresh_start" },
+      "future": { "elsewhere": true },
+      "pending": [{ "wp": "WP-09", "rule": "LS-E: no reminders except the user's own Later" }]
+    },
+    {
+      "id": "v2-hijri-offset",
+      "title": "Hijri offset of +1 near 1 Ramadan",
+      "covers": ["v2:hijri-offset"],
+      "today": "2027-02-07",
+      "now": "08:00",
+      "setupDaysAgo": 60,
+      "history": [{ "from": -10, "to": -1, "status": "done" }],
+      "expect": { "headline": "at_risk", "streak": 10 },
+      "future": { "hijriOffset": 1 },
+      "pending": [{ "wp": "WP-12", "rule": "seasons and landmarks use the adjusted Hijri date" }]
+    },
+    {
+      "id": "v2-tz-change",
+      "title": "Time-zone change from Riyadh to London",
+      "covers": ["v2:tz-change"],
+      "now": "08:00",
+      "setupDaysAgo": 60,
+      "history": [{ "from": -10, "to": -1, "status": "done" }],
+      "expect": { "headline": "at_risk", "streak": 10 },
+      "future": { "tzChange": { "from": "Asia/Riyadh", "to": "Europe/London" } },
+      "pending": [
+        { "wp": "WP-04", "rule": "the widget shows its neutral state until the next publish in the new zone" }
+      ]
+    },
+    {
+      "id": "v2-upgrading-user",
+      "title": "A 1.0.21 user upgrading mid-run",
+      "covers": ["v2:upgrading-user"],
+      "now": "15:00",
+      "setupDaysAgo": 60,
+      "history": [
+        { "from": -40, "to": -1, "status": "done" },
+        { "on": -12, "status": "grace" }
+      ],
+      "expect": { "headline": "at_risk", "streak": 40 },
+      "future": { "upgradeFrom": "1.0.21" },
+      "pending": [
+        { "wp": "WP-01", "rule": "updating never lowers the current streak (P-13)", "expect": { "streakAtLeast": 40 } },
+        { "wp": "WP-16", "rule": "the upgrade series starts with up.rules" }
+      ]
+    },
+    {
+      "id": "v2-declined-earnback",
+      "title": "A declined earn-back",
+      "covers": ["v2:declined-earnback"],
+      "now": "15:00",
+      "setupDaysAgo": 60,
+      "history": [
+        { "from": -12, "to": -3, "status": "done" },
+        { "on": -9, "status": "grace" },
+        { "on": -1, "status": "done" }
+      ],
+      "expect": { "headline": "earn_back" },
+      "future": { "earnbackDeclined": true },
+      "pending": [
+        {
+          "wp": "WP-03",
+          "rule": "a window whose start equals habit_earnback_declined is ended; Home shows Start a new streak"
+        }
+      ]
+    }
+  ]
+}

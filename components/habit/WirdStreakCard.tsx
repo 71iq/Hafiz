@@ -46,7 +46,8 @@ export function formatShortDate(localDate: string, language: "en" | "ar"): strin
   });
 }
 
-function headlineMessage(overview: HabitOverview, language: "en" | "ar", s: UIStrings, wirdLeft: boolean): string {
+/** The card's one line for today's state. Exported for the engagement lifecycle suite (WP-00). */
+export function headlineMessage(overview: HabitOverview, language: "en" | "ar", s: UIStrings, wirdLeft: boolean): string {
   const { headline } = overview;
   switch (headline.kind) {
     case "done_today":
