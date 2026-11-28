@@ -4,7 +4,7 @@ import { putUserSetting, removeUserSetting, writeUserSetting } from "@/lib/datab
 import { createEmptyCard } from "./scheduler";
 import { reviewDueCutoff } from "./review-transition";
 import { stampsOverDeletedCards } from "./card-stamps";
-import { ayahGlyphs, glyphsBeforeWord, glyphsFromWord } from "@/lib/mushaf/glyph-words";
+import { ayahGlyphs, glyphsBeforeWord, glyphsForWords, glyphsFromWord } from "@/lib/mushaf/glyph-words";
 import { readMemorizedAyahs } from "@/lib/hifz/memorized-ayahs";
 import { parseSimilarCardId, similarCardId } from "./similar-card-id";
 import { isExcludedSimilarCard } from "./similar-card-exclusions";
@@ -1235,7 +1235,7 @@ function buildMutashabihatPrompt(
 > & { answerKind: "rest" | "nextAyah"; plainWordCount: number; previousAyah?: boolean } {
   const front = mutashabihatFront(targetRef, refs, cue);
   const uthmaniWords = splitQuranWords(targetRef.textUthmani);
-  const prompt = { ...buildPrefixPrompt(targetRef, uthmaniWords, front.prefixWordCount), previousAyah: front.previousAyah };
+  const prompt = { ...buildPhrasePrompt(targetRef, uthmaniWords, front.skipWords ?? 0, front.prefixWordCount), previousAyah: front.previousAyah };
   if (front.prefixWordCount >= uthmaniWords.length) {
     return { ...prompt, needsExplicitRefLabel: front.needsExplicitRefLabel, plainWordCount: front.plainWordCount, answerKind: "nextAyah" };
   }
@@ -1253,20 +1253,20 @@ function buildMutashabihatPrompt(
 }
 
 /**
- * The prompt's first words in the page font through lib/mushaf/glyph-words, which keeps a hizb mark
+ * The prompt's selected words in the page font through lib/mushaf/glyph-words, which keeps a hizb mark
  * with the first word. A whole ayah is all of its word glyphs even when its layout is unknown.
  */
-function buildPrefixPrompt(targetRef: SmartDeckRef, uthmaniWords: string[], prefixWordCount: number) {
+function buildPhrasePrompt(targetRef: SmartDeckRef, uthmaniWords: string[], start: number, prefixWordCount: number) {
   const layout = ayahGlyphs(targetRef.surah, targetRef.ayah, targetRef.textQcf2, uthmaniWords.length);
-  const wholeAyah = prefixWordCount === uthmaniWords.length;
+  const wholeAyah = start === 0 && prefixWordCount === uthmaniWords.length;
   const promptQcf2 = layout
-    ? glyphsBeforeWord(layout, prefixWordCount)
+    ? glyphsForWords(layout, start, prefixWordCount)
     : wholeAyah
       ? splitQcf2Words(targetRef.textQcf2).slice(0, -1).join(" ")
       : null;
   return {
     promptQcf2: promptQcf2 ?? undefined,
-    promptUthmani: uthmaniWords.slice(0, prefixWordCount).join(" "),
+    promptUthmani: uthmaniWords.slice(start, prefixWordCount).join(" "),
     prefixWordCount,
   };
 }

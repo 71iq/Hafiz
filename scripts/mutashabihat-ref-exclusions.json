@@ -89,9 +89,26 @@
     "nq-sim-2ccad56bd638f3": [1, 2],
     "nq-sim-63fbe39fc708cb": [0, 1, 2],
     "nq-sim-6349391c93dd01": [0, 1],
-    "nq-sim-e5d3f172635c8b": [0]
+    "nq-sim-e5d3f172635c8b": [0],
+    "nq-sim-eeb6caef0d6f2c": [3],
+    "nq-sim-decf4acfc01161": [4],
+    "nq-sim-c2bc8ad7325f7a": [1, 2],
+    "nq-sim-55908f6a57d503": [0, 1],
+    "nq-sim-5befe74d2fc3aa": [0, 2],
+    "nq-sim-05f6b56641eb5d": [0, 1],
+    "nq-sim-0f81f14073ec66": [0, 1],
+    "nq-sim-9555342ff0cf00": [0, 1],
+    "nq-sim-7e1759aa2e1c34": [0, 1],
+    "nq-sim-e7a4cb282e1749": [0, 1],
+    "nq-sim-8e5f9a9baad24c": [0, 2],
+    "nq-sim-71b276c4636661": [0, 3],
+    "nq-sim-3aa08b85ffa4ae": [0, 1],
+    "nq-sim-0783744b0feaef": [0, 1],
+    "nq-sim-7553ceaf1995b2": [0, 1],
+    "nq-sim-77da6f72f296d7": [0, 1, 2]
   },
   "redundant_groups": {
+    "nq-sim-bd8f30a7566984": "The three trumpet references and their exercises already occur in the larger group nq-sim-1518fb75ab36cb.",
     "nq-sim-ccd407da6bab73": "The two targets 11:110 and 41:45 have identical wording, and both ask for the identical remainder.",
     "nq-sim-c7c08e4f2dcab6": "All three exercises have the same cue, prompts and answers in nq-sim-eeb6caef0d6f2c."
   },

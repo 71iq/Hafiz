@@ -1,3 +1,4 @@
+import { reviewedFronts } from "@/lib/fsrs/reviewed-mutashabihat-fronts";
 import { similarCardId } from "@/lib/fsrs/similar-card-id";
 
 /**
@@ -304,9 +305,11 @@ export type FrontRef = {
 };
 
 export type MutashabihatFront = {
+  /** Leading Uthmani words omitted when the cue is inside the ayah. */
+  skipWords?: number;
   /** A reviewed exception to the usual context for an ambiguous or whole-ayah front. */
   previousAyah?: boolean;
-  /** How many Uthmani words of the ayah the front shows, from its start. */
+  /** Number of Uthmani words through the end of the cue, including any omitted leading words. */
   prefixWordCount: number;
   /** The same front in plain words (`text_clean`, `text_search`). */
   plainWordCount: number;
@@ -322,30 +325,18 @@ export type MutashabihatFront = {
 export function mutashabihatFront(targetRef: FrontRef, refs: readonly FrontRef[], cue = ""): MutashabihatFront {
   const base = segmentedFront(targetRef, refs) ?? uniqueOpeningFront(targetRef, refs);
   const decision = reviewedFronts[`${targetRef.groupId}:${targetRef.sortOrder}`];
-  const count = decision ? (decision.words ?? 0) : sharedOpeningLength(targetRef, refs, cue);
+  const count = decision?.words ?? sharedOpeningLength(targetRef, refs, cue);
   let front = base;
-  if (count > 0 && count < base.prefixWordCount) {
+  if (count > 0 && (decision?.words !== undefined || count < base.prefixWordCount)) {
     const plain = normalizeArabicWords(targetRef.textClean);
     front = frontOf(targetRef, refs, plain, uthmaniIndexOfPlainWords(plain, targetRef.surah, targetRef.ayah), count);
   }
-  return decision ? { ...front, previousAyah: decision.previousAyah } : front;
+  if (!decision) return front;
+  return {
+    ...front, previousAyah: decision.previousAyah,
+    ...(decision.skipWords ? { skipWords: decision.skipWords, needsExplicitRefLabel: true } : {}),
+  };
 }
-
-// Word boundaries are in the target's Uthmani text. Context-only decisions leave its answer intact.
-const reviewedFronts: Readonly<Record<string, { words?: number; previousAyah: boolean }>> = {
-  "nq-sim-04af8dbcf57426:1": { words: 3, previousAyah: false }, // 2:161
-  "nq-sim-52a774622a14c7:0": { words: 4, previousAyah: true }, // 2:13
-  "nq-sim-52a774622a14c7:1": { words: 4, previousAyah: true }, // 2:91
-  "nq-sim-9680fab8f6040e:1": { words: 5, previousAyah: false }, // 7:19
-  "nq-sim-132571eddfe5e2:6": { previousAyah: false }, // 64:10
-  "nq-sim-a19a5c2177427c:2": { previousAyah: false }, // 10:94
-  "nq-sim-3be4b1d17fc85e:5": { words: 5, previousAyah: true }, // 27:26
-  "nq-sim-4ec8a9a74bb1c8:0": { words: 3, previousAyah: true }, // 3:21
-  "nq-sim-4cbb4e99e1706f:0": { words: 4, previousAyah: false }, // 3:55
-  "nq-sim-579498bed0ca65:1": { words: 3, previousAyah: true }, // 3:98
-  "nq-sim-29c8f7a40df2d2:3": { words: 2, previousAyah: true }, // 4:171
-  "nq-sim-86bab0a3a3c5f4:1": { words: 2, previousAyah: true }, // 4:109
-};
 
 function wordLetters(word: string): string {
   return word.normalize("NFD").replace(/ٱ/g, "ا").replace(/ى/g, "ي").replace(/[^ء-غف-ي]/g, "");

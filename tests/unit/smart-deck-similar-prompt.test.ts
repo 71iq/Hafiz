@@ -453,6 +453,25 @@ describe("curated front, back and membership in the shipped corpus", () => {
     },
   );
 
+  test.each([
+    ["45e74e120101a0:0", "21:76", 5, 7],
+    ["574b0ced1d711f:1", "40:73", 3, 6],
+    ["574b0ced1d711f:2", "26:92", 2, 5],
+  ] as const)("shows only the interior cue in Unicode and page glyphs on %s", async (slot, key, start, end) => {
+    const card = await getSmartCardContent(store.db, "mutashabihat:nq-sim-" + slot);
+    const words = splitQuranWords(uthmani(key));
+    expect(card).toMatchObject({
+      answerKind: "rest", needsExplicitRefLabel: true, promptUthmani: words.slice(start, end).join(" "),
+      hiddenAnswerUthmani: words.slice(end).join(" "),
+    });
+    expect(card?.promptContextUthmani).toBeUndefined();
+    const glyphs = card!.targetRef.textQcf2.split(/\s+/);
+    // Each Unicode word of these three ayahs has exactly one page glyph, plus the final ayah marker.
+    expect(glyphs).toHaveLength(words.length + 1);
+    expect(card?.promptQcf2).toBe(glyphs.slice(start, end).join(" "));
+    expect(card?.hiddenAnswerQcf2).toBe(glyphs.slice(end).join(" "));
+  });
+
   test("a saved Book card finds just its Book peers through the old ID, and requires a memorized Book partner", async () => {
     const id = "mutashabihat:nq-sim-f0eff098a17d5a:0";
     const card = await getSmartCardContent(store.db, id);

@@ -118,7 +118,7 @@ describe("the bundled similar-verse passages", () => {
       const problem = segmentProblem(ref);
       return problem ? [`${ref.group_id}#${ref.sort_order} (${ref.surah}:${ref.ayah}): ${problem}`] : [];
     });
-    expect(similarRefs).toHaveLength(1777);
+    expect(similarRefs).toHaveLength(1738);
     expect(failures).toEqual([]);
   });
 
@@ -219,7 +219,7 @@ describe("the bundled similar-verse passages", () => {
     expect([...retired]).toEqual(
       expect.arrayContaining(["mutashabihat:nq-sim-6b0cb090bae7db:1", "mutashabihat:nq-sim-7d0576c830de2e:2"]),
     );
-    expect(retired.size).toBe(199);
+    expect(retired.size).toBe(238);
   });
 
   it("are the rows of the rows file the app refreshes from, at the version it expects", () => {

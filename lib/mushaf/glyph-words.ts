@@ -129,11 +129,18 @@ export function ayahGlyphs(surah: number, ayah: number, textQcf2: string, unicod
  * one glyph ("بَعْدَ" without "مَا").
  */
 export function glyphsBeforeWord(layout: AyahGlyphs, wordCount: number): string | null {
+  return glyphsForWords(layout, 0, wordCount);
+}
+
+/** Draw exactly the given Unicode word span when both edges are also glyph boundaries. */
+export function glyphsForWords(layout: AyahGlyphs, start: number, end: number): string | null {
   const words = layout.unicodeWords;
-  if (wordCount <= 0 || wordCount > words.length) return null;
-  const last = words[wordCount - 1];
-  if (wordCount < words.length && words[wordCount].from <= last.to) return null;
-  return layout.glyphs.slice(0, last.to + 1).join(" ");
+  if (start < 0 || start >= end || end > words.length) return null;
+  const first = words[start];
+  const last = words[end - 1];
+  if (start > 0 && words[start - 1].to >= first.from) return null;
+  if (end < words.length && words[end].from <= last.to) return null;
+  return layout.glyphs.slice(first.from, last.to + 1).join(" ");
 }
 
 /**

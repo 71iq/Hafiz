@@ -8,6 +8,10 @@ type ReleaseNotes = Readonly<{ en: readonly string[]; ar: readonly string[] }>;
 export const MAX_RELEASE_NOTE_BULLETS = 3;
 
 export const BUNDLED_RELEASE_NOTES: Readonly<Record<string, ReleaseNotes>> = {
+  "1.0.23": {
+    en: ["The Mutashabihat deck now offers 1,732 cards. Revised prompts can ask you to finish an ayah from a shared phrase in the middle."],
+    ar: ["تضم مجموعة المتشابهات الآن ١٬٧٣٢ بطاقة للمذاكرة، وتطلب بعض البطاقات إكمال الآية من عبارة مشتركة في وسطها."],
+  },
   "1.0.22": {
     en: [
       "Mutashabihat cards now stop at the shared opening when the next word distinguishes the ayahs. Selected cards show the previous ayah for context.",
