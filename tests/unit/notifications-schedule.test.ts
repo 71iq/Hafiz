@@ -42,6 +42,7 @@ jest.mock("@/lib/notifications/calendar-file", () => ({ saveCalendarFile: jest.f
 
 type FakePlatform = {
   supportsScheduling: boolean;
+  badgeOnDelivery: boolean;
   permission: PermissionState;
   requested: PermissionState;
   scheduled: (ScheduledReminder & { request: ReminderRequest })[];
@@ -53,6 +54,7 @@ type FakePlatform = {
 
 const fake: FakePlatform = {
   supportsScheduling: true,
+  badgeOnDelivery: false,
   permission: { status: "granted", canAskAgain: true },
   requested: { status: "granted", canAskAgain: true },
   scheduled: [],
@@ -66,6 +68,9 @@ jest.mock("@/lib/notifications/platform", () => ({
   reminderPlatform: {
     get supportsScheduling() {
       return fake.supportsScheduling;
+    },
+    get badgeOnDelivery() {
+      return fake.badgeOnDelivery;
     },
     getPermission: async () => fake.permission,
     requestPermission: async () => {
@@ -176,6 +181,7 @@ beforeEach(async () => {
   store = await openOutboxDatabase();
   Object.assign(fake, {
     supportsScheduling: true,
+    badgeOnDelivery: false,
     permission: { status: "granted", canAskAgain: true },
     requested: { status: "granted", canAskAgain: true },
     scheduled: [],
@@ -241,6 +247,7 @@ describe("rescheduleReminders", () => {
   it("cancels today's wird reminders once the day is done and tidies the tray (NOT-05)", async () => {
     await seed(lastDays(5));
     await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    const morning = fake.scheduled.find((item) => item.data.type === "wird_reminder" && item.data.localDate === TODAY)!;
     fake.presented = [
       { osId: "shown-today", data: { ...fake.scheduled[0].data, localDate: TODAY, type: "wird_reminder" } },
       { osId: "shown-yesterday", data: { ...fake.scheduled[0].data, localDate: addDays(TODAY, -1), type: "wird_reminder" } },
@@ -249,7 +256,8 @@ describe("rescheduleReminders", () => {
     osFires(at(TODAY, 7));
     await rescheduleReminders(store.db, { now: at(TODAY, 7), language: "en" });
     expect(fake.scheduled.some((item) => item.data.localDate === TODAY)).toBe(false);
-    expect(fake.dismissed.sort()).toEqual(["shown-today", "shown-yesterday"]);
+    // The 05:20 reminder fired: its OS id in notification_log is dismissed too (2.9.2).
+    expect(fake.dismissed.sort()).toEqual([morning.osId, "shown-today", "shown-yesterday"].sort());
     // The 05:20 reminder already fired, so its row stays for back-off; the evening one is gone.
     expect(logCount(`local_date = '${TODAY}' AND scheduled_for > '${at(TODAY, 7).toISOString()}'`)).toBe(0);
     expect(logCount(`local_date = '${TODAY}' AND type = 'wird_reminder'`)).toBe(1);
@@ -547,6 +555,7 @@ describe("reconcileReminders", () => {
     title: "",
     body: "",
     remindLaterAction: false,
+    badge: false,
     contentKey: `${type}-new`,
   });
 
@@ -678,6 +687,7 @@ describe("diffReminders", () => {
       title: "",
       body: "",
       remindLaterAction: false,
+      badge: false,
       contentKey: key,
     }));
     const result = diffReminders(scheduled, desired);
@@ -738,6 +748,90 @@ describe("a day already done under another headline (NOT-04, STR-07)", () => {
 
     expect(fake.badge).toBe(0);
     expect(fake.presented.map((item) => item.data.type)).toEqual(["makeup_window"]);
+  });
+});
+
+describe("when the day is done (2.9.2, 3.12)", () => {
+  const dayDone = () =>
+    store.sql.prepare("SELECT local_date, at FROM engagement_log WHERE kind = 'day_done' ORDER BY at").all();
+
+  it("leaves a fired reminder in the tray while today is open", async () => {
+    await seed(lastDays(5));
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    osFires(at(TODAY, 7));
+    await rescheduleReminders(store.db, { now: at(TODAY, 7), language: "en" });
+    expect(fake.dismissed).toEqual([]);
+    expect(dayDone()).toEqual([]);
+  });
+
+  it("dismisses today's fired wird reminders by their logged OS id, and none for other dates", async () => {
+    await seed(lastDays(5));
+    await addLogRow("yesterday-row", "wird_reminder", at(addDays(TODAY, -1), 5, 20));
+    await store.db.runAsync("UPDATE notification_log SET os_id = 'os-yesterday' WHERE id = 'yesterday-row'");
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    const fired = fake.scheduled.filter((item) => item.data.localDate === TODAY && item.data.at <= at(TODAY, 18).getTime());
+    expect(fired.length).toBeGreaterThan(0);
+    // The OS lists nothing it can read, as for a notification posted with data this build rejects.
+    osFires(at(TODAY, 18));
+    await seed([TODAY]);
+    await rescheduleReminders(store.db, { now: at(TODAY, 18), language: "en" });
+    expect(fake.dismissed.sort()).toEqual(fired.map((item) => item.osId).sort());
+    expect(fake.scheduled.some((item) => item.data.localDate === TODAY)).toBe(false);
+  });
+
+  it("records the first time today's minimum is met, once, and nothing for an excused day", async () => {
+    await seed(lastDays(5));
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    await seed([TODAY]);
+    await rescheduleReminders(store.db, { now: at(TODAY, 7), language: "en" });
+    await rescheduleReminders(store.db, { now: at(TODAY, 9), language: "en" });
+    expect(dayDone()).toEqual([{ local_date: TODAY, at: at(TODAY, 7).toISOString() }]);
+
+    const tomorrow = addDays(TODAY, 1);
+    await putHabitDay(store.db, { ...day(tomorrow), status: "excused", earned_status: null, reason: "travel", minimum_met: 0 });
+    await rescheduleReminders(store.db, { now: at(tomorrow, 9), language: "en" });
+    expect(dayDone()).toHaveLength(1);
+  });
+
+  it("records the done day on web too, where nothing is scheduled", async () => {
+    fake.supportsScheduling = false;
+    await seed([...lastDays(5), TODAY]);
+    expect((await rescheduleReminders(store.db, { now: at(TODAY, 10), language: "en" })).status).toBe("unsupported");
+    expect(dayDone()).toEqual([{ local_date: TODAY, at: at(TODAY, 10).toISOString() }]);
+  });
+
+  const badges = () => fake.scheduled.map((item) => ({ type: item.data.type, badge: item.request.badge }));
+
+  it("puts the badge in each wird reminder on iOS while the badge setting is on, and in nothing else", async () => {
+    await seed(lastDays(5));
+    fake.badgeOnDelivery = true;
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    expect(badges().every((item) => !item.badge)).toBe(true);
+
+    await writeReminderPref(store.db, { kind: "badge", value: true });
+    const result = await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    // Each wird reminder is replaced, so the scheduled one carries the badge.
+    expect(result.kept).toBe(0);
+    expect(badges().length).toBeGreaterThan(0);
+    expect(badges().every((item) => item.badge)).toBe(true);
+
+    // The review reminder is not about today's wird, so it sets no badge.
+    jest.mocked(loadReviewLeft).mockResolvedValue({ hasPlan: true, left: true });
+    await writeReminderPref(store.db, { kind: "reviewAnchor", value: { kind: "clock", minutes: 19 * 60 } });
+    await seed([TODAY]);
+    await rescheduleReminders(store.db, { now: at(TODAY, 9), language: "en" });
+    const today = badges().filter((_, index) => fake.scheduled[index].data.localDate === TODAY);
+    expect(today).toEqual([{ type: "review_reminder", badge: false }]);
+  });
+
+  it("never puts a count in an Android reminder, so turning the badge on replaces nothing", async () => {
+    await seed(lastDays(5));
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    await writeReminderPref(store.db, { kind: "badge", value: true });
+    const result = await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    expect(badges().every((item) => !item.badge)).toBe(true);
+    expect({ created: result.created, cancelled: result.cancelled }).toEqual({ created: 0, cancelled: 0 });
+    expect(fake.badge).toBe(1);
   });
 });
 

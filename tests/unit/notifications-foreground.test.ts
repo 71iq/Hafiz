@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import { reminderPlatform } from "@/lib/notifications/platform";
 import type { ReminderData } from "@/lib/notifications/platform-types";
 import { configureReminderPlatform } from "@/lib/notifications/schedule";
@@ -13,6 +14,7 @@ type OsNotification = { identifier: string; content: { data: unknown } };
 const mockHandlers: Handler[] = [];
 const mockCategories: unknown[][] = [];
 const mockOs: { scheduled: OsNotification[]; presented: OsNotification[] } = { scheduled: [], presented: [] };
+const mockRequests: { content: Record<string, unknown> }[] = [];
 jest.mock("expo-notifications", () => ({
   setNotificationHandler: (handler: unknown) => mockHandlers.push(handler as Handler),
   setNotificationChannelAsync: async () => undefined,
@@ -20,6 +22,10 @@ jest.mock("expo-notifications", () => ({
     mockCategories.push(args);
   },
   getAllScheduledNotificationsAsync: async () => mockOs.scheduled,
+  scheduleNotificationAsync: async (request: { content: Record<string, unknown> }) => {
+    mockRequests.push(request);
+    return `os-${mockRequests.length}`;
+  },
   getPresentedNotificationsAsync: async () => mockOs.presented.map((request) => ({ request })),
   cancelScheduledNotificationAsync: async (id: string) => {
     mockOs.scheduled = mockOs.scheduled.filter((item) => item.identifier !== id);
@@ -114,5 +120,29 @@ describe("the remind-later action on Android (NOT-05b)", () => {
       { identifier: string; options: object }[],
     ];
     expect(actions).toEqual([expect.objectContaining({ options: { opensAppToForeground: true } })]);
+  });
+});
+
+describe("the app-icon badge in a scheduled reminder (3.12)", () => {
+  const schedule = (badge: boolean) =>
+    reminderPlatform.schedule({ title: "Today's wird", body: "1 page", data: reminder("wird_reminder"), remindLaterAction: false, badge });
+
+  it("sets the badge at delivery on iOS only when asked", async () => {
+    expect(Platform.OS).toBe("ios");
+    expect(reminderPlatform.badgeOnDelivery).toBe(true);
+    await schedule(true);
+    await schedule(false);
+    expect(mockRequests.slice(-2).map((request) => request.content.badge)).toEqual([1, undefined]);
+  });
+
+  it("puts no count in an Android notification", async () => {
+    const original = Platform.OS;
+    Object.defineProperty(Platform, "OS", { value: "android", configurable: true });
+    try {
+      await schedule(true);
+      expect(mockRequests.at(-1)?.content.badge).toBeUndefined();
+    } finally {
+      Object.defineProperty(Platform, "OS", { value: original, configurable: true });
+    }
   });
 });

@@ -1,7 +1,9 @@
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
 import { sleepMinutesFor } from "@/lib/engagement/clock";
+import { recordDayDone } from "@/lib/engagement/log";
 import { readHabitDays } from "@/lib/habit/queries";
+import type { HabitSnapshot } from "@/lib/habit/snapshot";
 import { effectiveWeekStart, habitDayRulesOf, readHabitSettings } from "@/lib/habit/settings";
 import { notificationsStrings } from "@/lib/i18n/features/notifications";
 import { interpolate } from "@/lib/i18n/useStrings";
@@ -61,7 +63,13 @@ import { HIFZ_PAGES_DECK_ID, HIFZ_NEW_LINES_DECK_ID } from "@/lib/hifz/units";
 import { readHifzPlan } from "@/lib/hifz/plan";
 import { getSmartDeckCandidateCardIds, SMART_DECK_IDS } from "@/lib/fsrs/smart-decks";
 import { readDailyDeckIds } from "@/lib/study/daily-decks";
-import { WIRD_TYPES, type NotificationLogRow, type PlannedSlot, type ReminderPrefs } from "@/lib/notifications/types";
+import {
+  WIRD_TYPES,
+  type NotificationLogRow,
+  type NotificationType,
+  type PlannedSlot,
+  type ReminderPrefs,
+} from "@/lib/notifications/types";
 
 const DAY_MS = 86_400_000;
 /**
@@ -272,6 +280,8 @@ export type DesiredReminder = Readonly<{
   title: string;
   body: string;
   remindLaterAction: boolean;
+  /** 3.12: an iOS wird reminder sets the app-icon badge at delivery while the badge setting is on. */
+  badge: boolean;
   contentKey: string;
 }>;
 
@@ -387,13 +397,11 @@ function renderDesired(context: ReminderContext, slots: readonly PlannedSlot[]):
       slot.type !== "remind_later" &&
       later.getTime() < times.endsAt.getTime() &&
       !isQuietAt(times, later);
-    return {
-      slot,
-      title,
-      body,
-      remindLaterAction,
-      contentKey: contentKeyOf([slot.type, slot.localDate, slot.at.getTime(), title, body, remindLaterAction]),
-    };
+    const badge = reminderPlatform.badgeOnDelivery && prefs.badge && WIRD_TYPES.has(slot.type);
+    // The badge joins the key only when set, so every reminder without one keeps its key.
+    const keyParts = [slot.type, slot.localDate, slot.at.getTime(), title, body, remindLaterAction];
+    if (badge) keyParts.push("badge");
+    return { slot, title, body, remindLaterAction, badge, contentKey: contentKeyOf(keyParts) };
   });
 }
 
@@ -445,10 +453,14 @@ export function configureReminderPlatform(labels: Readonly<{ channelName: string
 }
 
 /**
- * Remove reminders for past dates (NOT-06) and today's wird reminders once the day is covered (NOT-05).
- * Yesterday's make-up reminder stays while the make-up is still open: a day already done does not
- * close it (STR-07). Today's review reminder (REMIND-07) stays after the minimum, and goes once
+ * Remove reminders for past dates (NOT-06) and today's wird reminders once the day is covered (NOT-05,
+ * 2.9.2). Yesterday's make-up reminder stays while the make-up is still open: a day already done does
+ * not close it (STR-07). Today's review reminder (REMIND-07) stays after the minimum, and goes once
  * today's review is finished, the day is set aside, or the second sitting or reminders are off.
+ *
+ * Today's wird reminders are also found through notification_log by their OS id once their time has
+ * passed, so one the OS still shows goes even when the tray listing misses it or cannot read its data
+ * (3.12). Dismissing an id that is not shown does nothing.
  */
 async function dismissStale(
   presented: readonly PresentedReminder[],
@@ -459,16 +471,50 @@ async function dismissStale(
   reviewStillDue: boolean,
 ): Promise<void> {
   const today = context.input.clock.dateOf(now);
-  const stale = presented.filter(
-    (item) =>
-      item.data.localDate < today ||
-      (item.data.localDate === today && item.data.type === "review_reminder" && !reviewStillDue) ||
-      (covered &&
-        item.data.localDate === today &&
-        WIRD_TYPES.has(item.data.type) &&
-        !(makeUpOpen && item.data.type === "makeup_window")),
+  const coveredWird = (type: string, localDate: LocalDate) =>
+    covered &&
+    localDate === today &&
+    WIRD_TYPES.has(type as NotificationType) &&
+    !(makeUpOpen && type === "makeup_window");
+  const stale = new Set(
+    presented
+      .filter(
+        (item) =>
+          item.data.localDate < today ||
+          (item.data.localDate === today && item.data.type === "review_reminder" && !reviewStillDue) ||
+          coveredWird(item.data.type, item.data.localDate),
+      )
+      .map((item) => item.osId),
   );
-  if (stale.length > 0) await reminderPlatform.dismiss(stale.map((item) => item.osId));
+  for (const row of context.log) {
+    if (row.os_id && Date.parse(row.scheduled_for) <= now.getTime() && coveredWird(row.type, row.local_date)) {
+      stale.add(row.os_id);
+    }
+  }
+  if (stale.size > 0) await reminderPlatform.dismiss([...stale]);
+}
+
+/**
+ * 2.9.2: the first run that finds today's minimum met records the time in engagement_log. The same
+ * run clears the tray (dismissStale), cancels the rest of the date (the plan has none for a covered
+ * day) and clears the badge; the widget and Home republish on the same habit and review events.
+ *
+ * Not built yet: the presentation gate `wird:<date>` that stops a reminder already handed to Android
+ * on another device's done day. It needs the expo-notifications patch and its SharedPreferences
+ * reader (WP-27), so until then a reminder for a day done elsewhere can still show before this device
+ * syncs (2.9.3), and the next run here takes it out of the tray.
+ */
+async function recordDoneToday(
+  db: DatabaseExecutor,
+  snapshot: HabitSnapshot,
+  today: LocalDate,
+  now: Date,
+): Promise<void> {
+  if (snapshot.streak.todayStatus !== "done") return;
+  // A failed record must not keep the tray, the plan or the badge from following the done day.
+  await recordDayDone(db, today, now).catch((error: unknown) => {
+    console.warn("[Reminders] Could not record the done day:", error);
+  });
 }
 
 async function updateBadge(context: ReminderContext, permitted: boolean, covered: boolean): Promise<void> {
@@ -484,7 +530,10 @@ async function cancelEverything(db: DatabaseExecutor, scheduled: readonly Schedu
 async function runReschedule(db: AppDatabase, now: Date, language?: Language): Promise<RescheduleResult> {
   const empty = { plan: null, kept: 0, created: 0, cancelled: 0, failed: 0 };
   if (!reminderPlatform.supportsScheduling) {
-    await recordOutcomes(db, await loadReminderContext(db, { now, language }), now);
+    const context = await loadReminderContext(db, { now, language });
+    await recordOutcomes(db, context, now);
+    const today = context.input.clock.dateOf(now);
+    await recordDoneToday(db, projectHabit(context.input, today, now).snapshot, today, now);
     return { status: "unsupported", ...empty };
   }
 
@@ -517,6 +566,7 @@ async function runReschedule(db: AppDatabase, now: Date, language?: Language): P
     context.prefs.reviewAnchor !== null &&
     context.reviewLeft.left &&
     !isSetAsideToday(snapshot, context.input.habit.pause, today);
+  await recordDoneToday(db, snapshot, today, now);
   await updateBadge(context, permitted, covered);
   // Expired and covered reminders leave the tray whatever the settings (NOT-06): turning reminders
   // off or losing permission must not leave yesterday's notification behind.
@@ -561,6 +611,7 @@ async function runReschedule(db: AppDatabase, now: Date, language?: Language): P
         body: item.body,
         data,
         remindLaterAction: item.remindLaterAction,
+        badge: item.badge,
       });
       await insertLogRow(db, {
         id: logId,

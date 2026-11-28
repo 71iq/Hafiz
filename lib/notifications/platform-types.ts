@@ -29,6 +29,11 @@ export type ReminderRequest = Readonly<{
   data: ReminderData;
   /** Adds the "Remind me in 1 hour" action (NOT-05b). */
   remindLaterAction: boolean;
+  /**
+   * 3.12: the notification sets the app-icon badge to 1 when it is delivered, where the platform
+   * supports it (badgeOnDelivery). The app clears it once the day is covered.
+   */
+  badge: boolean;
 }>;
 
 export type ReminderResponse = Readonly<{
@@ -44,6 +49,12 @@ export type ReminderResponse = Readonly<{
  */
 export type ReminderPlatform = Readonly<{
   supportsScheduling: boolean;
+  /**
+   * 3.12: a scheduled notification can carry the app-icon badge, so it shows while the app is closed.
+   * iOS only. On Android the launcher's dot follows the notification in the tray, and Hafiz puts no
+   * count in a notification.
+   */
+  badgeOnDelivery: boolean;
   getPermission: () => Promise<PermissionState>;
   requestPermission: () => Promise<PermissionState>;
   /** Channel, category and foreground handler. Safe to call repeatedly. */

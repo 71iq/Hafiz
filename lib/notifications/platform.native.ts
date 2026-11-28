@@ -64,6 +64,7 @@ function toResponse(response: Notifications.NotificationResponse): ReminderRespo
 
 export const reminderPlatform: ReminderPlatform = {
   supportsScheduling: true,
+  badgeOnDelivery: Platform.OS === "ios",
 
   async getPermission() {
     return toPermission(await Notifications.getPermissionsAsync());
@@ -117,7 +118,7 @@ export const reminderPlatform: ReminderPlatform = {
     });
   },
 
-  async schedule({ title, body, data, remindLaterAction }) {
+  async schedule({ title, body, data, remindLaterAction, badge }) {
     return Notifications.scheduleNotificationAsync({
       content: {
         title,
@@ -125,6 +126,9 @@ export const reminderPlatform: ReminderPlatform = {
         data: { ...data },
         sound: false,
         ...(remindLaterAction ? { categoryIdentifier: CATEGORY_ID } : {}),
+        // iOS sets the app-icon badge at delivery (3.12). Android would show the number on the
+        // notification itself, and its launcher dot needs none.
+        ...(badge && Platform.OS === "ios" ? { badge: 1 } : {}),
       },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: data.at, channelId: CHANNEL_ID },
     });

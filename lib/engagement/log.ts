@@ -14,6 +14,8 @@ import { ENGAGEMENT_ADDRESS_KEY } from "@/lib/habit/settings";
  * - `offer`: an offer shown and the choice made (D-53, M-24).
  * - `opt_out`: a switch turned off, with the state at the time (M-09).
  * - `open`: Home opened, with whether today's wird was still open (M-10).
+ * - `day_done`: the first time this device found today's minimum met and cleared that date's
+ *   reminders (2.9.2), one row per date.
  * Later packages add their own kinds (widget events, return answers, evening kinds, off-app entries);
  * the metrics read them by name and report nothing while none exist.
  */
@@ -24,6 +26,7 @@ export type EngagementLogKind =
   | "offer"
   | "opt_out"
   | "open"
+  | "day_done"
   | "widget"
   | "evening"
   | "offapp"
@@ -128,6 +131,24 @@ export async function readEngagementLog(
     args,
   );
   return rows.map(toEngagementEvent);
+}
+
+function dayDoneId(date: LocalDate): string {
+  return `day_done:${date}`;
+}
+
+/**
+ * 2.9.2: the time this device first found today's minimum met and cleared that date's reminders, one
+ * row per date. The first record stays, so a later run never moves the time. Returns true only for
+ * the run that wrote it.
+ */
+export async function recordDayDone(db: DatabaseExecutor, date: LocalDate, now: Date = new Date()): Promise<boolean> {
+  const result = await db.runAsync(
+    `INSERT OR IGNORE INTO engagement_log (id, kind, local_date, at, surface, slot, key, data)
+     VALUES (?, 'day_done', ?, ?, NULL, NULL, NULL, '{}')`,
+    [dayDoneId(date), date, now.toISOString()],
+  );
+  return (result.changes ?? 0) > 0;
 }
 
 function pickId(surface: string, date: LocalDate, slot: string): string {
