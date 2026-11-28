@@ -12,6 +12,43 @@ import type { UIStrings } from "@/lib/i18n/strings";
 
 type Row = Readonly<{ title: string; description: string; onPress?: () => void }>;
 
+/** One widget switch: a label, its hint and the track, in the row's reading direction. */
+function WidgetSwitch({
+  label,
+  hint,
+  value,
+  onValueChange,
+  isRTL,
+}: Readonly<{ label: string; hint: string; value: boolean; onValueChange: (value: boolean) => void; isRTL: boolean }>) {
+  const textStyle = { ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" } as const;
+  return (
+    <SwitchRow
+      label={label}
+      hint={hint}
+      value={value}
+      onValueChange={onValueChange}
+      className="items-center justify-between gap-3 px-3 py-3"
+      style={{ direction: isRTL ? "rtl" : "ltr", flexDirection: "row", minHeight: 44 }}
+    >
+      <View className="min-w-0 flex-1">
+        <Text
+          className="mb-1 text-charcoal dark:text-neutral-100"
+          style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14, ...textStyle }}
+        >
+          {label}
+        </Text>
+        <Text
+          className="text-warm-400 dark:text-neutral-500"
+          style={{ fontFamily: "Manrope_400Regular", fontSize: 12, lineHeight: 16, ...textStyle }}
+        >
+          {hint}
+        </Text>
+      </View>
+      <SwitchTrack value={value} />
+    </SwitchRow>
+  );
+}
+
 /** Spec 8.1: the add row follows what the launcher supports and what is already placed. */
 function widgetRow(widget: HomeWidgetState, s: UIStrings): Row | null {
   const { canPin, placement } = widget;
@@ -37,8 +74,9 @@ function widgetRow(widget: HomeWidgetState, s: UIStrings): Row | null {
 }
 
 /**
- * Settings > General > Home screen widget (Android): add or report the widget, and Show numbers on
- * the widget. Nothing renders until its state is known, so no wrong state flashes.
+ * Settings > General > Home screen widget (Android): add or report the widget, Show numbers on the
+ * widget and Show today's deadline on the widget (engagement 4.8). Nothing renders until its state is
+ * known, so no wrong state flashes.
  */
 export function HomeWidgetSettings() {
   const db = useDatabase();
@@ -46,8 +84,7 @@ export function HomeWidgetSettings() {
   const { isDark, isRTL } = useSettings();
   const widget = useHomeWidget(db);
   const row = widgetRow(widget, s);
-  const textStyle = { ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" } as const;
-  if (!row && widget.showNumbers === null) return null;
+  if (!row && widget.showNumbers === null && widget.showDeadline === null) return null;
 
   return (
     <Card elevation="low" className="p-2 mb-8">
@@ -63,30 +100,22 @@ export function HomeWidgetSettings() {
           />
         ) : null}
         {widget.showNumbers !== null ? (
-          <SwitchRow
+          <WidgetSwitch
             label={s.widgetShowNumbers}
             hint={s.widgetShowNumbersHint}
             value={widget.showNumbers}
             onValueChange={widget.setShowNumbers}
-            className="items-center justify-between gap-3 px-3 py-3"
-            style={{ direction: isRTL ? "rtl" : "ltr", flexDirection: "row", minHeight: 44 }}
-          >
-            <View className="min-w-0 flex-1">
-              <Text
-                className="mb-1 text-charcoal dark:text-neutral-100"
-                style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14, ...textStyle }}
-              >
-                {s.widgetShowNumbers}
-              </Text>
-              <Text
-                className="text-warm-400 dark:text-neutral-500"
-                style={{ fontFamily: "Manrope_400Regular", fontSize: 12, lineHeight: 16, ...textStyle }}
-              >
-                {s.widgetShowNumbersHint}
-              </Text>
-            </View>
-            <SwitchTrack value={widget.showNumbers} />
-          </SwitchRow>
+            isRTL={isRTL}
+          />
+        ) : null}
+        {widget.showDeadline !== null ? (
+          <WidgetSwitch
+            label={s["w.set.timeLeft"]}
+            hint={s["w.set.timeLeftHint"]}
+            value={widget.showDeadline}
+            onValueChange={widget.setShowDeadline}
+            isRTL={isRTL}
+          />
         ) : null}
       </View>
     </Card>

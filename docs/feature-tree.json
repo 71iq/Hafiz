@@ -1803,7 +1803,7 @@
         },
         {
           "id": "settings.widget",
-          "title": "Home screen widget: add, placed status, Show numbers",
+          "title": "Home screen widget: add, placed status, Show numbers, Show today's deadline",
           "kind": "widget",
           "cases": ["WIDGET-06", "WIDGET-07"],
           "uses": ["homewidget.layouts"],

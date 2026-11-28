@@ -2,7 +2,12 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { HomeWidgetSettings } from "@/components/settings/HomeWidgetSettings";
 import { strings } from "@/lib/i18n/strings";
 import { requestWidgetRefresh } from "@/lib/widget/publish";
-import { readWidgetShowNumbers, writeWidgetShowNumbers } from "@/lib/widget/settings";
+import {
+  readWidgetShowDeadline,
+  readWidgetShowNumbers,
+  writeWidgetShowDeadline,
+  writeWidgetShowNumbers,
+} from "@/lib/widget/settings";
 
 const mockDb = { name: "synthetic" };
 let mockCanPin: Promise<boolean> = Promise.resolve(true);
@@ -32,6 +37,8 @@ jest.mock("@/lib/widget/platform", () => ({
 jest.mock("@/lib/widget/settings", () => ({
   readWidgetShowNumbers: jest.fn(async () => true),
   writeWidgetShowNumbers: jest.fn(async () => undefined),
+  readWidgetShowDeadline: jest.fn(async () => true),
+  writeWidgetShowDeadline: jest.fn(async () => undefined),
 }));
 jest.mock("@/lib/widget/publish", () => ({ requestWidgetRefresh: jest.fn() }));
 
@@ -44,6 +51,8 @@ beforeEach(() => {
   mockRequestPin.mockClear();
   jest.mocked(readWidgetShowNumbers).mockReset().mockResolvedValue(true);
   jest.mocked(writeWidgetShowNumbers).mockClear();
+  jest.mocked(readWidgetShowDeadline).mockReset().mockResolvedValue(true);
+  jest.mocked(writeWidgetShowDeadline).mockClear();
   jest.mocked(requestWidgetRefresh).mockClear();
 });
 
@@ -52,6 +61,7 @@ describe("Settings > Home screen widget (spec 8.1)", () => {
     mockCanPin = new Promise(() => {});
     mockPlacement = new Promise(() => {});
     jest.mocked(readWidgetShowNumbers).mockReturnValue(new Promise(() => {}));
+    jest.mocked(readWidgetShowDeadline).mockReturnValue(new Promise(() => {}));
     render(<HomeWidgetSettings />);
     expect(screen.queryByText(s.widgetAddTitle)).toBeNull();
     expect(screen.queryByText(s.widgetManualTitle)).toBeNull();
@@ -104,11 +114,25 @@ describe("Settings > Home screen widget (spec 8.1)", () => {
 
   it("turns Show numbers off, saves it and asks the widget to refresh", async () => {
     render(<HomeWidgetSettings />);
-    const toggle = await screen.findByRole("switch");
+    const toggle = (await screen.findAllByRole("switch"))[0];
     expect(toggle.props.accessibilityState).toMatchObject({ checked: true });
     fireEvent.press(toggle);
     await waitFor(() => expect(requestWidgetRefresh).toHaveBeenCalledTimes(1));
     expect(writeWidgetShowNumbers).toHaveBeenCalledWith(mockDb, false);
-    expect(screen.getByRole("switch").props.accessibilityState).toMatchObject({ checked: false });
+    expect(writeWidgetShowDeadline).not.toHaveBeenCalled();
+    expect(screen.getAllByRole("switch")[0].props.accessibilityState).toMatchObject({ checked: false });
+  });
+
+  it("turns Show today's deadline off, saves it on this device and asks the widget to refresh (engagement 4.8)", async () => {
+    render(<HomeWidgetSettings />);
+    expect(await screen.findByText(s["w.set.timeLeft"])).toBeTruthy();
+    expect(screen.getByText(s["w.set.timeLeftHint"])).toBeTruthy();
+    const toggle = screen.getAllByRole("switch")[1];
+    expect(toggle.props.accessibilityState).toMatchObject({ checked: true });
+    fireEvent.press(toggle);
+    await waitFor(() => expect(requestWidgetRefresh).toHaveBeenCalledTimes(1));
+    expect(writeWidgetShowDeadline).toHaveBeenCalledWith(mockDb, false);
+    expect(writeWidgetShowNumbers).not.toHaveBeenCalled();
+    expect(screen.getAllByRole("switch")[1].props.accessibilityState).toMatchObject({ checked: false });
   });
 });
