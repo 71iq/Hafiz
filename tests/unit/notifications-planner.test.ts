@@ -407,6 +407,32 @@ describe("planNotifications", () => {
     expect(strings.en[templateById(grace[0].templateId)!.key]).not.toMatch(/yesterday/i);
   });
 
+  it("sends the morning reminder at the time the user chose, even before W after a late night (WP-15 review)", () => {
+    // R at 01:30, so W is 06:30, after the 06:00 anchor. Show Zayt off, no prayer times, a 12-day streak.
+    const prefs = prefsWith({ anchor: { kind: "clock", minutes: 6 * 60 } });
+    const base = { prefs, sleepMinutes: 90, showZayt: false, now: RIYADH.at(TODAY, 3 * 60) };
+    const wird = planNotifications(input({ ...base, habit: { days: days(streak(12)), pause: null } }));
+    expect(summary(wird)[0]).toBe(`${TODAY} 06:00 wird_reminder`);
+    // The user chose 06:00, so the whole morning family, not only its `*` line, may say "today".
+    expect(wird.slots[0].vars.awake).toBe(1);
+    expect(wird.skipped.filter((slot) => slot.reason === "no_template")).toEqual([]);
+    // A new user with no plan gets the start family at the same hour.
+    const start = planNotifications(input({ ...base, habit: { days: [], pause: null } }));
+    expect(summary(start)[0]).toBe(`${TODAY} 06:00 wird_reminder`);
+    expect(start.skipped.filter((slot) => slot.reason === "no_template")).toEqual([]);
+  });
+
+  it("sends the ordinary morning reminder when no grace line is true, two days after the grace day with the streak hidden", () => {
+    const habit = { days: days({ ...streak(6, -2), [addDays(TODAY, -1)]: "grace", [TODAY]: "done" }), pause: null };
+    const tomorrow = addDays(TODAY, 1);
+    const plan = (showStreak: boolean) =>
+      planNotifications(input({ habit, showStreak, showZayt: false, now: RIYADH.at(TODAY, 20 * 60) }));
+    expect(summary(plan(true))).toContain(`${tomorrow} 05:20 grace_used`);
+    const hidden = plan(false);
+    expect(summary(hidden)).toContain(`${tomorrow} 05:20 wird_reminder`);
+    expect(hidden.skipped.filter((slot) => slot.reason === "no_template")).toEqual([]);
+  });
+
   it("keeps a remind-later follow-up only while its date, state and open day hold (NOT-05b)", () => {
     const now = RIYADH.at(TODAY, 9 * 60);
     const base = input({ now });

@@ -25,6 +25,7 @@ import type { RemindLaterPending } from "@/lib/notifications/settings";
 import {
   chooseTemplate,
   encodeStep,
+  hasTemplate,
   type TemplateFamily,
   type TemplateUse,
   type TemplateVars,
@@ -294,10 +295,17 @@ export function planNotifications(input: PlannerInput): PlanResult {
     const times = timesFor(date);
     const weekday = clock.weekdayOf(date);
     const base = sharedVars(date);
+    // A slot at a time the user chose (the anchor, the second sitting, the bedtime reminder) finds
+    // them awake, so its lines may say "today" even before W.
+    const slotVars = (vars: TemplateVars, at: Date, chosen: boolean): TemplateVars => ({
+      ...vars,
+      ...partOfDay(clock, at),
+      ...(chosen ? { awake: 1 } : awakeAt(date, at)),
+    });
     const add = (candidate: Omit<Candidate, "localDate" | "times">) =>
       candidates.push({
         ...candidate,
-        vars: { ...candidate.vars, ...partOfDay(clock, candidate.at), ...awakeAt(date, candidate.at) },
+        vars: slotVars(candidate.vars, candidate.at, candidate.exemptQuiet),
         localDate: date,
         times,
       });
@@ -314,6 +322,12 @@ export function planNotifications(input: PlannerInput): PlanResult {
       lifetime: lifetimeBefore(date),
       prayer: prayerVar,
     };
+    const graceVars = (): TemplateVars => ({
+      ...base,
+      days: streakDays(length),
+      g: morning.snapshot.graceHeld,
+      graceYesterday: morning.snapshot.recentGraceDay === addDays(date, -1) ? 1 : undefined,
+    });
     // LS-1: nothing has counted yet, so the morning reminder is the first wird (8.2.2).
     const wirdFamily: TemplateFamily = headline.kind === "start" || headline.kind === "empty" ? "start" : "wird";
     // Slots at the anchor come at the time the user chose for reminders (3.3), so quiet hours, which
@@ -397,17 +411,15 @@ export function planNotifications(input: PlannerInput): PlanResult {
         headline.kind === "at_risk" &&
         morning.snapshot.recentGraceDay !== null &&
         prefs.types.grace_used &&
-        !once("grace_used", addDays(morning.snapshot.recentGraceDay, 1), addDays(morning.snapshot.recentGraceDay, 2))
+        !once("grace_used", addDays(morning.snapshot.recentGraceDay, 1), addDays(morning.snapshot.recentGraceDay, 2)) &&
+        // Two days after the grace day with the streak hidden, no grace line is true; the morning
+        // then gets the ordinary morning family, as with the grace note turned off (3.1).
+        hasTemplate("grace_used", "graceUsed", slotVars(graceVars(), times.anchorAt, true))
       ) {
         add({
           type: "grace_used",
           at: times.anchorAt,
-          vars: {
-            ...base,
-            days: streakDays(length),
-            g: morning.snapshot.graceHeld,
-            graceYesterday: morning.snapshot.recentGraceDay === addDays(date, -1) ? 1 : undefined,
-          },
+          vars: graceVars(),
           route: "home",
           priority: 1,
           exemptQuiet: true,

@@ -4,10 +4,13 @@ import { advanceIgnoredTally, findConversions, isFired } from "@/lib/notificatio
 import { canAskNotificationPermission } from "@/lib/notifications/permission";
 import {
   chooseTemplate,
+  hasTemplate,
   NOTIFICATION_TEMPLATES,
   renderNotification,
   templateById,
+  type TemplateFamily,
   type TemplateUse,
+  type TemplateVars,
 } from "@/lib/notifications/templates";
 import { isReminderData } from "@/lib/notifications/platform-types";
 import { NOTIFICATION_TYPES } from "@/lib/notifications/types";
@@ -261,6 +264,36 @@ describe("templates (engagement 8.1, 8.2, NOT-12)", () => {
     expect(renderNotification({ ...grace, vars: { ...grace.vars, streakShown: undefined as unknown as number } }, "en", surahNames).title).toBe(
       "Tonight's wird",
     );
+  });
+
+  it("keeps a line for every family under every combination of the values the planner may leave out (8.0 `*`)", () => {
+    // Values a slot may lack: Show streak, Show Zayt, a surah, a prayer anchor, a plan, before W, and so on.
+    const optional = ["streakShown", "days", "nextDays", "surah", "prayer", "lifetime", "hasPlan", "awake", "zayt", "am", "pm", "graceCovers", "reviewLeft"] as const;
+    // What the planner always sets for a family: the step, and each family's own facts.
+    const always: Readonly<Record<TemplateFamily, TemplateVars>> = {
+      wird: {}, start: {}, gain: {}, later: {}, comebackShort: {}, comeback7: {}, comeback14: {}, comeback30: {}, kahf: {}, review: {},
+      bedtime: { cutoff: "dhuhr" },
+      makeUp: { cutoff: "dhuhr" },
+      earnBack: { path: "path.either3" },
+      season: { ramadan: 1 },
+      // The planner sends the grace note only when one of its lines holds; the `*` line needs "yesterday".
+      graceUsed: { g: 1, graceYesterday: 1 },
+    };
+    const missing: string[] = [];
+    for (const [family, own] of Object.entries(always) as [TemplateFamily, TemplateVars][]) {
+      const type = NOTIFICATION_TEMPLATES.find((template) => template.family === family)!.type;
+      for (let mask = 0; mask < 1 << optional.length; mask += 1) {
+        const vars: Record<string, string | number> = { step: "pages:1", makeUpStep: "pages:2", ...own };
+        optional.forEach((name, bit) => {
+          if (mask & (1 << bit)) vars[name] = name === "surah" ? 67 : name === "prayer" ? "fajr" : 1;
+        });
+        if (!hasTemplate(type, family, vars)) {
+          missing.push(`${family} {${Object.keys(vars).join(",")}}`);
+          break;
+        }
+      }
+    }
+    expect(missing).toEqual([]);
   });
 
   it("falls back to an always-true line of the family for a template an older plan stored", () => {

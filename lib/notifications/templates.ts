@@ -29,8 +29,9 @@ import type { NotificationType, PlannedSlot } from "@/lib/notifications/types";
  * - graceCovers: a held grace day covers yesterday if it is not made up (8.2.6 `grace` lines).
  * - graceYesterday: the grace day a grace note reports was yesterday, so a line may say "yesterday".
  * - hasPlan: a hifz plan is saved, so a line may say the plan is set.
- * - awake: the slot is after W, the wake time after last night (2.3), so a line may say "today".
- *   Before W the night still belongs to yesterday.
+ * - awake: the slot comes at a time the user chose, or after W, the wake time after last night
+ *   (2.3), so a line may say "today". Before W the night still belongs to yesterday. A family's `*`
+ *   line never needs it, because 8.0 keeps the `*` line eligible when predicates remove the rest.
  * - reviewLeft: today's review is known to be left (REMIND-07).
  */
 export type TemplateVar =
@@ -170,7 +171,8 @@ function templateFromMeta(key: string, meta: CopyMeta): NotificationTemplate | n
     needs.add(value);
   }
   if (/\bplan\b/i.test(en)) needs.add("hasPlan");
-  if (/\btoday/i.test(en) || /اليوم/.test(notificationsStrings.ar[key as NotificationStringKey])) needs.add("awake");
+  const sayToday = /\btoday/i.test(en) || /اليوم/.test(notificationsStrings.ar[key as NotificationStringKey]);
+  if (sayToday && meta.fallback !== true) needs.add("awake");
   // 8.2.7 lines that say "yesterday" are true only on the day after the grace day.
   if (family === "graceUsed" && /yesterday/i.test(en)) needs.add("graceYesterday");
   const zayt = meta.voice === "zayt";
@@ -230,6 +232,22 @@ function eligible(template: NotificationTemplate, vars: TemplateVars): boolean {
   return template.needs.every((name) => present(vars, name)) && template.without.every((name) => !present(vars, name));
 }
 
+function eligiblePool(
+  type: NotificationType,
+  family: TemplateFamily | undefined,
+  vars: TemplateVars,
+): NotificationTemplate[] {
+  const name = family ?? TYPE_FAMILY[type];
+  return NOTIFICATION_TEMPLATES.filter(
+    (template) => template.type === type && template.family === name && eligible(template, vars),
+  );
+}
+
+/** Whether a slot of this type and family has a line it can stand behind with these values. */
+export function hasTemplate(type: NotificationType, family: TemplateFamily | undefined, vars: TemplateVars): boolean {
+  return eligiblePool(type, family, vars).length > 0;
+}
+
 /**
  * Picks a template of the slot's family: at random among eligible templates not used in the last 15
  * days, falling back to the least recently used eligible template. With Show Zayt on, Zayt lines and
@@ -246,9 +264,7 @@ export function chooseTemplate(input: {
   preferredId?: string | null;
 }): NotificationTemplate | null {
   const { at, vars, history, random } = input;
-  const family = input.family ?? TYPE_FAMILY[input.type];
-  const pool = NOTIFICATION_TEMPLATES.filter((template) => template.type === input.type && template.family === family);
-  const usable = pool.filter((template) => eligible(template, vars));
+  const usable = eligiblePool(input.type, input.family, vars);
   if (usable.length === 0) return null;
 
   const preferred = input.preferredId ? usable.find((template) => template.id === input.preferredId) : undefined;
