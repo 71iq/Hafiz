@@ -90,6 +90,7 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
   const [rhythmOpen, setRhythmOpen] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [removeOpen, setRemoveOpen] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -149,6 +150,7 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
       setNotice(s["set.removeReasonsFailed"]);
     } finally {
       setRemoving(false);
+      setRemoveOpen(false);
     }
   };
 
@@ -379,7 +381,8 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
               dir={dir}
               className="self-start border border-warm-300 dark:border-neutral-700"
               disabled={removing}
-              onPress={() => void removeReasons()}
+              // The server rewrite cannot be undone, so it asks first, as Clear does.
+              onPress={() => setRemoveOpen(true)}
               label={s["set.removeReasons"]}
             />
           </Row>
@@ -412,6 +415,21 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
           if (!clearing) setClearOpen(false);
         }}
         onConfirm={() => void clearData()}
+      />
+      <ConfirmDialog
+        visible={removeOpen}
+        title={s["set.removeReasons"]}
+        message={s["set.removeReasonsHint"]}
+        cancelLabel={s.flashcardsCancel}
+        confirmLabel={s["set.removeReasonsConfirm"]}
+        destructive
+        confirmLoading={removing}
+        isDark={isDark}
+        isRTL={dir === "rtl"}
+        onCancel={() => {
+          if (!removing) setRemoveOpen(false);
+        }}
+        onConfirm={() => void removeReasons()}
       />
       <HabitBreakSheet
         open={breakOpen}

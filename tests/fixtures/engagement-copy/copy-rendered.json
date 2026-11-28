@@ -5190,6 +5190,10 @@
   "en": "Clear",
   "ar": "مسح"
  },
+ "set.removeReasonsConfirm": {
+  "en": "Remove",
+  "ar": "حذف"
+ },
  "set.rhythm": {
   "en": "Your rhythm",
   "ar": "إيقاعك"

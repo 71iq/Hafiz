@@ -375,6 +375,7 @@ export const engagementStrings = {
     "set.removeReasonsHint":
       'Older versions of Hafiz uploaded the reason for an excused day. This replaces them with "Other" on the server. This device keeps its own copy.',
     "set.clearConfirm": "Clear",
+    "set.removeReasonsConfirm": "Remove",
     "set.rhythm": "Your rhythm",
     "rh.title": "Your rhythm",
     "rh.kept": "Wird days in the last 30: {{n}}",
@@ -751,6 +752,7 @@ export const engagementStrings = {
     "set.removeReasonsHint":
       "كانت إصدارات حافظ السابقة ترفع سبب اليوم المعذور، وهذا يستبدل بها «سبب آخر» على الخادم، ويحتفظ هذا الجهاز بنسخته.",
     "set.clearConfirm": "مسح",
+    "set.removeReasonsConfirm": "حذف",
     "set.rhythm": "إيقاعك",
     "rh.title": "إيقاعك",
     "rh.kept": "أيام الوِرد في آخر ٣٠ يومًا: {{n}}",

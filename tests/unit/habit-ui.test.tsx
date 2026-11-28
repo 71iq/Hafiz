@@ -408,8 +408,10 @@ describe("WirdSettingsSection engagement rows (WIRD-13, WIRD-15, D-53)", () => {
     expect(await view.findByText(s["set.clearDone"])).toBeTruthy();
   });
 
-  it("offers to remove excuse reasons from the account only while signed in", async () => {
+  it("offers to remove excuse reasons from the account only while signed in, after a confirmation", async () => {
     const s = strings.en;
+    const remove = removeAccountExcuseReasons as jest.Mock;
+    remove.mockClear();
     const signedOut = renderSettings();
     await signedOut.findByText(s["set.rhythm"]);
     expect(signedOut.queryByText(s["set.removeReasonsHint"])).toBeNull();
@@ -419,8 +421,18 @@ describe("WirdSettingsSection engagement rows (WIRD-13, WIRD-15, D-53)", () => {
     const view = renderSettings("ar");
     const ar = strings.ar;
     expect(await view.findByText(ar["set.removeReasonsHint"])).toBeTruthy();
+    // The server rewrite cannot be undone: the first tap only opens the dialog, and Cancel sends nothing.
     fireEvent.press(view.getAllByText(ar["set.removeReasons"]).at(-1)!);
+    await waitFor(() => expect(view.getAllByText(ar["set.removeReasonsHint"])).toHaveLength(2));
+    expect(remove).not.toHaveBeenCalled();
+    fireEvent.press(view.getByText(ar.flashcardsCancel));
+    await waitFor(() => expect(view.getAllByText(ar["set.removeReasonsHint"])).toHaveLength(1));
+    expect(remove).not.toHaveBeenCalled();
+
+    fireEvent.press(view.getAllByText(ar["set.removeReasons"]).at(-1)!);
+    fireEvent.press(await view.findByText(ar["set.removeReasonsConfirm"]));
     await waitFor(() => expect(view.getByText(ar["set.removeReasonsDone"])).toBeTruthy());
-    expect(removeAccountExcuseReasons).toHaveBeenCalledWith("user-1");
+    expect(remove).toHaveBeenCalledTimes(1);
+    expect(remove).toHaveBeenCalledWith("user-1");
   });
 });

@@ -807,6 +807,7 @@ export const COPY_META = {
   "set.removeReasons": { surface: "settings", family: "set", voice: "plain" },
   "set.removeReasonsHint": { surface: "settings", family: "set", voice: "plain" },
   "set.clearConfirm": { surface: "settings", family: "set", voice: "plain" },
+  "set.removeReasonsConfirm": { surface: "settings", family: "set", voice: "plain" },
   "set.rhythm": { surface: "settings", family: "set", voice: "plain" },
   "set.calmEvenings": { surface: "settings", family: "set", voice: "plain" },
   "set.calmEveningsHint": { surface: "settings", family: "set", voice: "plain" },
