@@ -3,12 +3,7 @@ package com.anonymous.hafiz.widget
 import android.graphics.Color
 import com.anonymous.hafiz.R
 
-/**
- * The widget's art (spec 4.6): one sky per scene in a square and a wide crop, Zayt's stills, the
- * idle blink loops and the one-shot clips. Every resource is named here, not looked up by string, so
- * release resource shrinking keeps them. The names match WIDGET_SCENES and WIDGET_POSES in
- * lib/widget/types.ts; tests/unit/widget-resources.test.ts checks both lists against this file.
- */
+/** Resources and ink colors for the widget's scenes, flame and week row. */
 object WidgetArt {
   /**
    * Text colors per scene from the studio export's manifest, measured against the text areas of both
@@ -56,84 +51,6 @@ object WidgetArt {
       "dawn_rose" -> if (wide) R.drawable.hafiz_widget_scene_dawn_rose_wide else R.drawable.hafiz_widget_scene_dawn_rose_sq
       "dawn_red" -> if (wide) R.drawable.hafiz_widget_scene_dawn_red_wide else R.drawable.hafiz_widget_scene_dawn_red_sq
       else -> if (wide) R.drawable.hafiz_widget_scene_day_wide else R.drawable.hafiz_widget_scene_day_sq
-    }
-
-  fun pose(pose: String): Int =
-    when (pose) {
-      "rest" -> R.drawable.hafiz_widget_zayt_rest
-      "warm" -> R.drawable.hafiz_widget_zayt_warm
-      "glow" -> R.drawable.hafiz_widget_zayt_glow
-      "open" -> R.drawable.hafiz_widget_zayt_open
-      "shimmer" -> R.drawable.hafiz_widget_zayt_shimmer
-      "milestone" -> R.drawable.hafiz_widget_zayt_milestone
-      "sit" -> R.drawable.hafiz_widget_zayt_sit
-      "glow_halo" -> R.drawable.hafiz_widget_zayt_glow_halo
-      "open_halo" -> R.drawable.hafiz_widget_zayt_open_halo
-      "warm_halo" -> R.drawable.hafiz_widget_zayt_warm_halo
-      "shimmer_halo" -> R.drawable.hafiz_widget_zayt_shimmer_halo
-      "eager" -> R.drawable.hafiz_widget_zayt_eager
-      "impatient" -> R.drawable.hafiz_widget_zayt_impatient
-      "worried" -> R.drawable.hafiz_widget_zayt_worried
-      "anxious" -> R.drawable.hafiz_widget_zayt_anxious
-      "panicked" -> R.drawable.hafiz_widget_zayt_panicked
-      "relieved" -> R.drawable.hafiz_widget_zayt_relieved
-      "lonely" -> R.drawable.hafiz_widget_zayt_lonely
-      "worried_halo" -> R.drawable.hafiz_widget_zayt_worried_halo
-      "anxious_halo" -> R.drawable.hafiz_widget_zayt_anxious_halo
-      "panicked_halo" -> R.drawable.hafiz_widget_zayt_panicked_halo
-      "relieved_halo" -> R.drawable.hafiz_widget_zayt_relieved_halo
-      "fretful" -> R.drawable.hafiz_widget_zayt_fretful
-      "nervous" -> R.drawable.hafiz_widget_zayt_nervous
-      "frantic" -> R.drawable.hafiz_widget_zayt_frantic
-      "nervous_halo" -> R.drawable.hafiz_widget_zayt_nervous_halo
-      "frantic_halo" -> R.drawable.hafiz_widget_zayt_frantic_halo
-      else -> R.drawable.hafiz_widget_zayt_wave
-    }
-
-  /**
-   * A pose's idle loop, as a layout whose ProgressBar runs the frame list: the urgency faces' own
-   * movement (a bounce, a foot tap, a drip, a tremble) or the slow blink of the calm poses. Seated
-   * and celebrating stills have none.
-   */
-  fun idle(pose: String): Int? =
-    when (pose) {
-      "rest" -> R.layout.hafiz_widget_motion_blink_rest
-      "warm" -> R.layout.hafiz_widget_motion_blink_warm
-      "wave" -> R.layout.hafiz_widget_motion_blink_wave
-      "glow" -> R.layout.hafiz_widget_motion_blink_glow
-      "open" -> R.layout.hafiz_widget_motion_blink_open
-      "glow_halo" -> R.layout.hafiz_widget_motion_blink_glow_halo
-      "open_halo" -> R.layout.hafiz_widget_motion_blink_open_halo
-      "warm_halo" -> R.layout.hafiz_widget_motion_blink_warm_halo
-      "eager" -> R.layout.hafiz_widget_motion_loop_eager
-      "impatient" -> R.layout.hafiz_widget_motion_loop_impatient
-      "worried" -> R.layout.hafiz_widget_motion_loop_worried
-      "anxious" -> R.layout.hafiz_widget_motion_loop_anxious
-      "panicked" -> R.layout.hafiz_widget_motion_loop_panicked
-      "lonely" -> R.layout.hafiz_widget_motion_loop_lonely
-      "worried_halo" -> R.layout.hafiz_widget_motion_loop_worried_halo
-      "anxious_halo" -> R.layout.hafiz_widget_motion_loop_anxious_halo
-      "panicked_halo" -> R.layout.hafiz_widget_motion_loop_panicked_halo
-      "fretful" -> R.layout.hafiz_widget_motion_loop_fretful
-      "nervous" -> R.layout.hafiz_widget_motion_loop_nervous
-      "frantic" -> R.layout.hafiz_widget_motion_loop_frantic
-      "nervous_halo" -> R.layout.hafiz_widget_motion_loop_nervous_halo
-      "frantic_halo" -> R.layout.hafiz_widget_motion_loop_frantic_halo
-      else -> null
-    }
-
-  /**
-   * The one-shot clip for an event earned in this app session, chosen by the entry now showing:
-   * the A07 turn on a milestone, the A06 hop on any other day that counts. Each ends on the entry's
-   * own still.
-   */
-  fun celebration(entry: WidgetEntry): Int? =
-    when (entry.pose) {
-      "milestone" -> R.layout.hafiz_widget_motion_milestone
-      "shimmer" -> R.layout.hafiz_widget_motion_done
-      "shimmer_halo" -> R.layout.hafiz_widget_motion_done_halo
-      "relieved_halo" -> R.layout.hafiz_widget_motion_done_relieved_halo
-      else -> null
     }
 
   /** The waiting flame: what to draw, whether to tint it like the text, and its loop if any. */

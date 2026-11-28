@@ -1195,7 +1195,7 @@
         },
         {
           "id": "homewidget.states",
-          "title": "Widget states, sky bands, streak flame, Zayt stills, blink and earned-day clips, TalkBack label",
+          "title": "Widget states, sky bands, streak flame, Zayt poses, animated state changes and earned-day clips, TalkBack label",
           "kind": "widget",
           "cases": ["WIDGET-02"],
           "uses": ["wird.settle", "wird.makeup", "wird.earnback", "home.hifzplan", "wird.zayt"],

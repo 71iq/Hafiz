@@ -58,9 +58,9 @@
                 android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:importantForAccessibility="noHideDescendants">
-                <!-- Wraps the still exactly, so a frame list in widget_motion gets the same box. FrameLayout
+                <!-- Wraps the still exactly, so the vector player gets the same box. FrameLayout
                      measures match_parent children again at its final size only when it has two or more, so the
-                     empty widget_motion_pair is what stretches the frame list to the still. -->
+                     empty widget_motion_pair is what stretches the player to the still. -->
                 <FrameLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -74,11 +74,7 @@
                         android:adjustViewBounds="true"
                         android:scaleType="fitCenter"
                         android:importantForAccessibility="no"/>
-                    <FrameLayout
-                        android:id="@+id/widget_motion"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:visibility="gone"/>
+                    <include layout="@layout/hafiz_zayt_player"/>
                     <FrameLayout
                         android:id="@+id/widget_motion_pair"
                         android:layout_width="match_parent"

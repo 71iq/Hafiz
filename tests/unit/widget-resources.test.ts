@@ -1,6 +1,5 @@
 import fs from "node:fs";
 import path from "node:path";
-import { widgetArt } from "@/lib/widget/copy";
 import { WIDGET_PALETTES } from "@/lib/widget/palette";
 import {
   WIDGET_FLAMES,
@@ -72,7 +71,7 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
     expect(arabic.get("hafiz_widget_medium_label")).toBe("وِرد حافظ");
   });
 
-  it("has a sky in both crops for every scene and a still for every pose, each named in WidgetArt.kt", () => {
+  it("has both sky crops and a flame for every scene and tier", () => {
     const kotlin = fs.readFileSync(
       path.join(root, "android/app/src/main/java/com/anonymous/hafiz/widget/WidgetArt.kt"),
       "utf8",
@@ -83,10 +82,6 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
         const name = `hafiz_widget_scene_${scene}_${crop}`;
         expect([name, art(name), kotlin.includes(`R.drawable.${name}`)]).toEqual([name, true, true]);
       }
-    }
-    for (const pose of WIDGET_POSES) {
-      const name = `hafiz_widget_zayt_${pose}`;
-      expect([name, art(name), kotlin.includes(`R.drawable.${name}`)]).toEqual([name, true, true]);
     }
     for (const layout of kotlin.matchAll(/R\.layout\.(hafiz_widget_\w+)/g)) {
       expect([layout[1], fs.existsSync(path.join(res, `layout/${layout[1]}.xml`))]).toEqual([layout[1], true]);
@@ -111,22 +106,28 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
     expect(roomy.replace('android:maxWidth="165dp"', 'android:maxWidth="112dp"')).toBe(regular);
   });
 
-  it("has a celebration clip for every pose a done day or milestone can show", () => {
+  it("opens each motion on the same vector as its reduced-motion pose", () => {
     const kotlin = fs.readFileSync(
-      path.join(root, "android/app/src/main/java/com/anonymous/hafiz/widget/WidgetArt.kt"),
+      path.join(root, "android/app/src/main/java/com/anonymous/hafiz/widget/WidgetZayt.kt"),
       "utf8",
     );
-    const celebration = /fun celebration[\s\S]*?else -> null/.exec(kotlin)![0];
-    const poses = new Set<string>();
-    for (const evening of [false, true]) {
-      for (let day = 1; day <= 28; day += 1) {
-        const date = `2026-11-${String(day).padStart(2, "0")}`;
-        for (const state of ["done", "milestone"] as const) {
-          for (const late of [false, true]) poses.add(widgetArt(state, "none", evening, date, late)[1]);
-        }
+    const stills = [...kotlin.matchAll(/^  [A-Z_]+\(R\.drawable\.(hafiz_zayt_\w+)\)/gm)].map((m) => m[1]);
+    const player = read("layout/hafiz_zayt_player.xml");
+    const layers = [...player.matchAll(/android:(?:src|indeterminateDrawable)="@drawable\/(\w+)"/g)];
+    expect(stills.length).toBeGreaterThan(0);
+    expect(layers).toHaveLength(stills.length);
+    for (const [index, [, layer]] of layers.entries()) {
+      const xml = read(`drawable/${layer}.xml`);
+      const first = /android:drawable="@drawable\/(\w+)"/.exec(xml)?.[1] ?? layer;
+      expect([layer, first]).toEqual([layer, stills[index]]);
+      const vector = read(`drawable/${first}.xml`);
+      for (const [, target] of xml.matchAll(/<target android:name="(\w+)"/g)) {
+        expect(vector).toContain(`android:name="${target}"`);
+      }
+      for (const [, frame] of xml.matchAll(/<item android:drawable="@drawable\/(\w+)"/g)) {
+        expect(read(`drawable/${frame}.xml`)).toContain("<vector");
       }
     }
-    for (const pose of poses) expect([pose, celebration.includes(`"${pose}" ->`)]).toEqual([pose, true]);
   });
 
   it("lets the Kotlin parser accept exactly the states, scenes, poses and flames JavaScript sends", () => {

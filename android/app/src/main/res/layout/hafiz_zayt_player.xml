@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- WidgetZayt selects a child only on publication. LayoutTransition fades visibility changes
+     on a live host reapply. There is no flipping timer and a repeated selection keeps playing. -->
+<ViewFlipper xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_motion"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:visibility="gone" android:importantForAccessibility="noHideDescendants"
+    android:measureAllChildren="false" android:autoStart="false" android:animateLayoutChanges="true">
+    <ProgressBar style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_idle_loop"/>
+    <ProgressBar style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_idle_wave_loop"/>
+    <ProgressBar style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_warm_loop"/>
+    <ProgressBar style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_warm_wave_loop"/>
+    <ProgressBar style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_eager_loop"/>
+    <ProgressBar style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_lean_in_loop"/>
+    <ImageView style="@style/HafizZaytStill" android:src="@drawable/hafiz_zayt_ready"/>
+    <ImageView style="@style/HafizZaytStill" android:src="@drawable/hafiz_zayt_ready_set"/>
+    <ProgressBar style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_wave"/>
+    <ProgressBar style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_rest_loop"/>
+    <ImageView style="@style/HafizZaytStill" android:src="@drawable/hafiz_zayt_rest"/>
+    <ImageView style="@style/HafizZaytStill" android:src="@drawable/hafiz_zayt_done"/>
+    <ProgressBar style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_hop"/>
+    <ImageView style="@style/HafizZaytStill" android:src="@drawable/hafiz_zayt_milestone"/>
+    <ProgressBar style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_turn"/>
+</ViewFlipper>

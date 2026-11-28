@@ -34,7 +34,7 @@ data class WidgetPlacementCounts(val small: Int, val medium: Int) {
  * never race, so a render always reads a whole stored timeline.
  */
 object WidgetWork {
-  /** How long a one-shot stays in place before the resting blink returns. */
+  /** How long an earned clip stays in place before the widget returns to the ordinary day pose. */
   private const val CELEBRATION_HOLD_SECONDS = 12L
 
   val executor: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { runnable ->
@@ -67,7 +67,7 @@ object WidgetWork {
     // Turning off system animations leaves every widget still (spec 8.3).
     val animations = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
     val entry = (selection as? WidgetSelection.Entry)?.entry
-    val celebrating = celebrate && animations && ids.isNotEmpty() && entry?.pose != null && WidgetArt.celebration(entry) != null
+    val celebrating = celebrate && animations && ids.isNotEmpty() && entry?.pose != null && WidgetZayt.forEntry(entry).celebration != null
     val motion = when {
       celebrating -> WidgetRenderer.Motion.CELEBRATE
       animations -> WidgetRenderer.Motion.IDLE
@@ -75,10 +75,7 @@ object WidgetWork {
     }
     WidgetRenderer.renderAll(context, manager, ids, timeline, selection, appearance, motion)
     if (celebrating) {
-      // Replace the one-shot with the resting blink, which starts from the clip's last drawing. Read
-      // the current timeline again in case settings, account or today's state changed. A launcher
-      // decodes every frame before the clip starts; on a slow one that took 7 s, so the clip keeps
-      // its final drawing, the entry's still, until well after it can have played.
+      // Retire the event so a later host reattachment cannot replay a finished celebration.
       executor.schedule({ refresh(context) }, CELEBRATION_HOLD_SECONDS, TimeUnit.SECONDS)
     }
     if (ids.isNotEmpty() && selection is WidgetSelection.Entry) {

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="HafizZaytLayer">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:importantForAccessibility">no</item>
+        <!-- The invisible, width-capped widget_zayt ImageView sizes the parent. The player
+             receives that exact box on FrameLayout's second measure. -->
+        <item name="android:maxWidth">1dp</item>
+        <item name="android:maxHeight">1dp</item>
+    </style>
+    <style name="HafizZaytStill" parent="HafizZaytLayer">
+        <item name="android:adjustViewBounds">true</item>
+    </style>
+    <style name="HafizZaytMotion" parent="HafizZaytLayer">
+        <item name="android:indeterminateOnly">true</item>
+        <item name="android:indeterminate">true</item>
+        <item name="android:indeterminateTint">@null</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:minHeight">0dp</item>
+    </style>
+</resources>
