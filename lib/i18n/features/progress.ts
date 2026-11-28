@@ -10,7 +10,7 @@ export const progressStrings = {
       "The share of your ayah cards you have reviewed at least once. It is not an estimate of recall.",
     progressHelpTotalMemorized: "Ayah cards you have reviewed at least once.",
     progressHelpCurrentConsistency:
-      "Wird days in your current streak, following your wird rules for the minimum, grace, make-up and pause.",
+      "Your current streak, counted by your wird rules for the minimum, grace days, make-up and pause.",
     progressHelpLongestConsistency: "Your longest run of kept wird days, by the same rules.",
     progressHelpTotalReviews: "Every review you have graded.",
     progressHelpAverage: "Total reviews divided by the days that have at least one review.",
@@ -53,7 +53,7 @@ export const progressStrings = {
     progressHelpMemorizedShare: "نسبة بطاقات الآيات التي راجعتها مرة واحدة على الأقل. ليست تقديرًا لقوة التذكر.",
     progressHelpTotalMemorized: "بطاقات الآيات التي راجعتها مرة واحدة على الأقل.",
     progressHelpCurrentConsistency:
-      "أيام الوِرد في سلسلتك الحالية، وفق قواعد وردك في الحد الأدنى والسماح والقضاء والإيقاف.",
+      "سلسلتك الحالية، محسوبة وفق قواعد وردك في الحد الأدنى ويوم السماح وقضاء وِرد الأمس والتوقف المؤقت.",
     progressHelpLongestConsistency: "أطول سلسلة أيام حافظت فيها على وردك، بالقواعد نفسها.",
     progressHelpTotalReviews: "كل المراجعات التي قيّمتها.",
     progressHelpAverage: "إجمالي المراجعات مقسومًا على الأيام التي فيها مراجعة واحدة على الأقل.",
