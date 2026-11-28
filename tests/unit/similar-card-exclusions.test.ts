@@ -32,6 +32,13 @@ test("the excluded similar-verse cards are the ones the shipped rows give", () =
   };
 
   const expected = excludedSimilarCards(rows, (surah, ayah) => ayat.get(`${surah}:${ayah}`)).map((card) => card.id);
+  // Both ayahs add the same three words to the tail. In 33:54 the word after the
+  // shortened front distinguishes it from 4:149, so that comparison stays in study.
+  expect(expected).toEqual(expect.arrayContaining([
+    "mutashabihat:nq-sim-d25e583b7b2163:0",
+    "mutashabihat:nq-sim-d25e583b7b2163:1",
+  ]));
+  expect(expected).not.toContain("mutashabihat:nq-sim-ad502c90c90ad8:1");
   expect(excludedCardsFile.cards).toEqual(expected);
   expect([...excludedCardsFile.cards].sort()).toEqual(excludedCardsFile.cards);
   expect(EXCLUDED_SIMILAR_CARD_IDS.size).toBe(expected.length);

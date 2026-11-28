@@ -348,14 +348,18 @@ describe("what a similar-verse card's back answers", () => {
     expect(content?.promptContextQcf2).toBeUndefined();
   });
 
-  test("a whole first ayah whose opening its group tells apart is still named, since nothing stands above it", async () => {
+  test("a first ayah with a shared heading stops before its distinguishing word and keeps the reference", async () => {
     addAyat("89:5", "105:2");
     addGroup("f", "similar", "ألم تر كيف فعل ربك", [
       ["89:6", "هَلْ فِى ذَٰلِكَ قَسَمٌ لِّذِى حِجْرٍ", "أَلَمْ تَرَ كَيْفَ فَعَلَ رَبُّكَ بِعَادٍ"],
       ["105:1", "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ", "أَلَمْ تَرَ كَيْفَ فَعَلَ رَبُّكَ بِأَصْحَٰبِ ٱلْفِيلِ"],
     ]);
     const content = await getSmartCardContent(store.db, "mutashabihat:f:1");
-    expect(content).toMatchObject({ answerKind: "nextAyah", needsExplicitRefLabel: true, promptUthmani: uthmani("105:1") });
+    const words = splitQuranWords(uthmani("105:1"));
+    expect(content).toMatchObject({
+      answerKind: "rest", needsExplicitRefLabel: true,
+      promptUthmani: words.slice(0, 5).join(" "), hiddenAnswerUthmani: words.slice(5).join(" "),
+    });
     expect(content?.promptContextUthmani).toBeUndefined();
   });
 
@@ -411,5 +415,52 @@ describe("what a similar-verse card's back answers", () => {
     const ids = await getSmartDeckCandidateCardIds(store.db, SMART_DECK_IDS.mutashabihat, { type: "all" });
     expect(ids).toEqual(expect.arrayContaining(["mutashabihat:excluded:0", "mutashabihat:excluded:2"]));
     expect(ids).not.toContain("mutashabihat:excluded:1");
+  });
+});
+
+describe("curated front, back and membership in the shipped corpus", () => {
+  beforeEach(() => {
+    store.sql.prepare("ATTACH DATABASE ? AS bundled").run(path.resolve(__dirname, "../../assets/data/quran.db"));
+    for (const table of ["quran_text", "surahs", "mutashabihat_groups", "mutashabihat_refs"]) {
+      store.sql.exec(`DELETE FROM main.${table}; INSERT INTO main.${table} SELECT * FROM bundled.${table}`);
+    }
+  });
+
+  test.each([
+    ["04af8dbcf57426:1", "2:161", 3, false],
+    ["52a774622a14c7:0", "2:13", 4, true], ["52a774622a14c7:1", "2:91", 4, true],
+    ["9680fab8f6040e:1", "7:19", 5, false], ["3be4b1d17fc85e:5", "27:26", 5, true],
+    ["4ec8a9a74bb1c8:0", "3:21", 3, true], ["4cbb4e99e1706f:0", "3:55", 4, false],
+    ["579498bed0ca65:1", "3:98", 3, true], ["29c8f7a40df2d2:3", "4:171", 2, true],
+    ["86bab0a3a3c5f4:1", "4:109", 2, true],
+  ] as const)("shows the requested shared opening and context for %s", async (slot, key, count, previous) => {
+    const card = await getSmartCardContent(store.db, "mutashabihat:nq-sim-" + slot);
+    const words = splitQuranWords(uthmani(key));
+    expect(card).toMatchObject({
+      answerKind: "rest", prefixWordCount: count,
+      promptUthmani: words.slice(0, count).join(" "), hiddenAnswerUthmani: words.slice(count).join(" "),
+    });
+    expect(Boolean(card?.promptQcf2)).toBe(true);
+    expect(Boolean(card?.promptContextUthmani)).toBe(previous);
+    expect(card?.nextAyah).toBeUndefined();
+  });
+
+  test.each([["132571eddfe5e2:6", "rest"], ["a19a5c2177427c:2", "nextAyah"]])(
+    "omits the previous ayah without changing the recall task for %s", async (slot, answerKind) => {
+      const card = await getSmartCardContent(store.db, "mutashabihat:nq-sim-" + slot);
+      expect(card?.answerKind).toBe(answerKind);
+      expect(card?.promptContextUthmani).toBeUndefined();
+    },
+  );
+
+  test("a saved Book card finds just its Book peers through the old ID, and requires a memorized Book partner", async () => {
+    const id = "mutashabihat:nq-sim-f0eff098a17d5a:0";
+    const card = await getSmartCardContent(store.db, id);
+    expect(card?.targetRef).toMatchObject({ surah: 2, ayah: 2 });
+    expect(card?.refs.map(ref => ref.surah)).toEqual([2, 10, 32]);
+    await recordMemorizedPortion(store.db, [2, 3], []);
+    expect(await getSmartDeckCandidateCardIds(store.db, SMART_DECK_IDS.mutashabihat)).not.toContain(id);
+    await recordMemorizedPortion(store.db, [2, 10], []);
+    expect(await getSmartDeckCandidateCardIds(store.db, SMART_DECK_IDS.mutashabihat)).toContain(id);
   });
 });

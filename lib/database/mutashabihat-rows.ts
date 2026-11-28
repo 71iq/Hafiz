@@ -17,7 +17,7 @@ export const MUTASHABIHAT_ROWS_FILE = "mutashabihat/nourquran_hafiz_rows.json";
  * rows. tests/unit/mutashabihat-data.test.ts checks that they match, so rebuilt rows come with a new
  * version and installed apps refresh to them.
  */
-export const MUTASHABIHAT_DATA_VERSION = "f1b5616c9763d6d4";
+export const MUTASHABIHAT_DATA_VERSION = "9dbc71ae8eae8557";
 
 /** Device-only setting (lib/database/user-settings.ts): the version of the rows this database holds. */
 export const MUTASHABIHAT_VERSION_SETTING = "device_mutashabihat_data_version";

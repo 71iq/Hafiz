@@ -1,3 +1,5 @@
+import { similarCardId } from "@/lib/fsrs/similar-card-id";
+
 /**
  * The text rules of the similar-verse cards, kept free of the database so the card loader
  * (lib/fsrs/smart-decks.ts), the exclusion generator (scripts/build-similar-card-exclusions.mjs) and
@@ -290,6 +292,7 @@ function plainCountOf(index: readonly number[], uthmaniCount: number): number {
 
 /** The fields of a similar-verse ref the card front is built from. */
 export type FrontRef = {
+  groupId?: string | null;
   sortOrder: number;
   /** The ayah, for the few joins JOINED_SPANS lists; without it only vocatives are joined. */
   surah?: number;
@@ -301,6 +304,8 @@ export type FrontRef = {
 };
 
 export type MutashabihatFront = {
+  /** A reviewed exception to the usual context for an ambiguous or whole-ayah front. */
+  previousAyah?: boolean;
   /** How many Uthmani words of the ayah the front shows, from its start. */
   prefixWordCount: number;
   /** The same front in plain words (`text_clean`, `text_search`). */
@@ -314,8 +319,55 @@ export type MutashabihatFront = {
  * holds them, otherwise its shortest opening that no other ayah of the group shares, otherwise the
  * whole ayah with a label naming it.
  */
-export function mutashabihatFront(targetRef: FrontRef, refs: readonly FrontRef[]): MutashabihatFront {
-  return segmentedFront(targetRef, refs) ?? uniqueOpeningFront(targetRef, refs);
+export function mutashabihatFront(targetRef: FrontRef, refs: readonly FrontRef[], cue = ""): MutashabihatFront {
+  const base = segmentedFront(targetRef, refs) ?? uniqueOpeningFront(targetRef, refs);
+  const decision = reviewedFronts[`${targetRef.groupId}:${targetRef.sortOrder}`];
+  const count = decision ? (decision.words ?? 0) : sharedOpeningLength(targetRef, refs, cue);
+  let front = base;
+  if (count > 0 && count < base.prefixWordCount) {
+    const plain = normalizeArabicWords(targetRef.textClean);
+    front = frontOf(targetRef, refs, plain, uthmaniIndexOfPlainWords(plain, targetRef.surah, targetRef.ayah), count);
+  }
+  return decision ? { ...front, previousAyah: decision.previousAyah } : front;
+}
+
+// Word boundaries are in the target's Uthmani text. Context-only decisions leave its answer intact.
+const reviewedFronts: Readonly<Record<string, { words?: number; previousAyah: boolean }>> = {
+  "nq-sim-04af8dbcf57426:1": { words: 3, previousAyah: false }, // 2:161
+  "nq-sim-52a774622a14c7:0": { words: 4, previousAyah: true }, // 2:13
+  "nq-sim-52a774622a14c7:1": { words: 4, previousAyah: true }, // 2:91
+  "nq-sim-9680fab8f6040e:1": { words: 5, previousAyah: false }, // 7:19
+  "nq-sim-132571eddfe5e2:6": { previousAyah: false }, // 64:10
+  "nq-sim-a19a5c2177427c:2": { previousAyah: false }, // 10:94
+  "nq-sim-3be4b1d17fc85e:5": { words: 5, previousAyah: true }, // 27:26
+  "nq-sim-4ec8a9a74bb1c8:0": { words: 3, previousAyah: true }, // 3:21
+  "nq-sim-4cbb4e99e1706f:0": { words: 4, previousAyah: false }, // 3:55
+  "nq-sim-579498bed0ca65:1": { words: 3, previousAyah: true }, // 3:98
+  "nq-sim-29c8f7a40df2d2:3": { words: 2, previousAyah: true }, // 4:171
+  "nq-sim-86bab0a3a3c5f4:1": { words: 2, previousAyah: true }, // 4:109
+};
+
+function wordLetters(word: string): string {
+  return word.normalize("NFD").replace(/ٱ/g, "ا").replace(/ى/g, "ي").replace(/[^ء-غف-ي]/g, "");
+}
+
+/** Stop before a giveaway when the group heading opens several ayahs and their very next word differs. */
+function sharedOpeningLength(target: FrontRef, refs: readonly FrontRef[], cue: string): number {
+  const variant = /^([^()]+?)\s*\(([^()]+)\)\s*$/.exec(cue.trim());
+  if (variant && (!/[-–]/.test(variant[2]) || /[وف]$/.test(variant[1].trim()))) return 0;
+  const heading = (variant?.[1] ?? cue).trim();
+  if (!heading || /[^\u0600-\u06ff\s]|[،؛؟٠-٩]/.test(heading)) return 0;
+  const phrase = splitQuranWords(heading).map(wordLetters);
+  if (phrase.length < 2 || phrase.some(word => !word)) return 0;
+  const startsAt = (words: string[], start: number) => phrase.every((word, i) => word === words[start + i]);
+  const words = splitQuranWords(target.textUthmani).map(wordLetters);
+  if (phrase.length >= words.length || !startsAt(words, 0) || words.some((_, i) => i > 0 && startsAt(words, i))) return 0;
+  const different = refs.some(peer => {
+    if (peer.surah === target.surah && peer.ayah === target.ayah) return false;
+    const other = splitQuranWords(peer.textUthmani).map(wordLetters);
+    return startsAt(other, 0) && other[phrase.length] !== words[phrase.length];
+  });
+  return different ? phrase.length : 0;
 }
 
 /**
@@ -497,32 +549,36 @@ export function excludedSimilarCards(
 
   const excluded: ExcludedSimilarCard[] = [];
   for (const [groupId, refs] of refsByGroup) {
-    if (groups.get(groupId)?.kind !== "similar") continue;
-    const fronts = refs.flatMap((ref) => {
+    const group = groups.get(groupId);
+    if (group?.kind !== "similar") continue;
+    const targets = refs.flatMap((ref) => {
       const text = ayahText(ref.surah, ref.ayah);
-      return text
-        ? [{ ref, front: { sortOrder: ref.sortOrder, surah: ref.surah, ayah: ref.ayah, ...text, preText: ref.preText, similarText: ref.similarText } }]
-        : [];
+      return text ? [{ ...ref, ...text }] : [];
     });
-    for (const { ref, front } of fronts) {
+    const answers = targets.map(ref => {
+      const { prefixWordCount } = mutashabihatFront(ref, targets, group.cue);
+      const rest = splitQuranWords(ref.textUthmani).slice(prefixWordCount);
+      return { ref, rest, letters: rest.map(wordLetters) };
+    });
+    for (const { ref, rest, letters } of answers) {
       const tails = tailsByAyah.get(`${ref.surah}:${ref.ayah}`);
-      if (!tails) continue;
-      const words = splitQuranWords(front.textUthmani);
-      const { prefixWordCount } = mutashabihatFront(
-        front,
-        fronts.map((item) => item.front),
-      );
-      const restWordCount = words.length - prefixWordCount;
-      if (restWordCount <= 0) continue;
-      const tail = tails.find((item) => sameAnswerAsTail(restWordCount, item.hiddenWordCount));
+      if (!rest.length || !tails) continue;
+      const partners = answers.filter(other => other.ref.surah !== ref.surah || other.ref.ayah !== ref.ayah);
+      const tail = tails.find(({ hiddenWordCount }) => {
+        if (sameAnswerAsTail(rest.length, hiddenWordCount)) return true;
+        // More words before the same tail still add no contrast if every partner asks for those very words.
+        const extra = letters.slice(0, rest.length - hiddenWordCount);
+        return rest.length > hiddenWordCount && partners.length > 0 &&
+          partners.every(other => extra.every((word, i) => word === other.letters[i]));
+      });
       if (!tail) continue;
       excluded.push({
-        id: `mutashabihat:${groupId}:${ref.sortOrder}`,
+        id: similarCardId("similar", groupId, ref.sortOrder),
         tailId: tail.id,
         surah: ref.surah,
         ayah: ref.ayah,
-        restUthmani: words.slice(prefixWordCount).join(" "),
-        tailUthmani: words.slice(words.length - tail.hiddenWordCount).join(" "),
+        restUthmani: rest.join(" "),
+        tailUthmani: splitQuranWords(ref.textUthmani).slice(-tail.hiddenWordCount).join(" "),
       });
     }
   }

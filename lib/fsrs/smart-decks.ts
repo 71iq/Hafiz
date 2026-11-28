@@ -6,6 +6,7 @@ import { reviewDueCutoff } from "./review-transition";
 import { stampsOverDeletedCards } from "./card-stamps";
 import { ayahGlyphs, glyphsBeforeWord, glyphsFromWord } from "@/lib/mushaf/glyph-words";
 import { readMemorizedAyahs } from "@/lib/hifz/memorized-ayahs";
+import { parseSimilarCardId, similarCardId } from "./similar-card-id";
 import { isExcludedSimilarCard } from "./similar-card-exclusions";
 import { mutashabihatFront, splitQuranWords, tailHiddenWordCount } from "./similar-card-text";
 import {
@@ -528,21 +529,21 @@ export async function getSmartDeckCandidateCardIds(
     const params: (string | number)[] = known ? [JSON.stringify([...known])] : [];
     const scope = buildFilterClause("r", activeFilter, params);
     // A memorized partner can lie outside the target's deck filter.
-    const rows = await db.getAllAsync<{ id: string }>(
+    const rows = await db.getAllAsync<{ group_id: string; sort_order: number }>(
       `WITH memorized AS (
          SELECT r.group_id, r.sort_order, r.surah, r.ayah, g.sort_order AS group_order
            FROM mutashabihat_refs r JOIN mutashabihat_groups g ON g.id = r.group_id
           WHERE g.kind = 'similar'
             ${known ? "AND (r.surah || ':' || r.ayah) IN (SELECT value FROM json_each(?))" : ""}
        )
-       SELECT 'mutashabihat:' || r.group_id || ':' || r.sort_order AS id FROM memorized r
+       SELECT r.group_id, r.sort_order FROM memorized r
         WHERE r.group_id IN (
           SELECT group_id FROM memorized GROUP BY group_id HAVING COUNT(DISTINCT surah || ':' || ayah) >= 2
         ) ${scope ? `AND ${scope}` : ""}
         ORDER BY r.group_order, r.sort_order`,
       params,
     );
-    return rows.map((row) => row.id).filter((id) => !isExcludedSimilarCard(id));
+    return rows.map((row) => similarCardId("similar", row.group_id, row.sort_order)).filter((id) => !isExcludedSimilarCard(id));
   }
 
   const params: (string | number)[] = [];
@@ -928,12 +929,12 @@ export async function getSmartCardContent(
   cardId: string
 ): Promise<SmartCardContent | null> {
   if (cardId.startsWith("mutashabihat:")) {
-    const parsed = parseMutashabihatCardId(cardId, "mutashabihat:");
+    const parsed = parseSimilarCardId(cardId);
     if (!parsed) return null;
     return getMutashabihatCardContent(db, parsed.groupId, parsed.sortOrder, "mutashabihat");
   }
   if (cardId.startsWith("similar-tail:")) {
-    const parsed = parseMutashabihatCardId(cardId, "similar-tail:");
+    const parsed = parseSimilarCardId(cardId);
     if (!parsed) return null;
     return getMutashabihatCardContent(db, parsed.groupId, parsed.sortOrder, "similarTail");
   }
@@ -1109,7 +1110,7 @@ async function getMutashabihatCardContent(
     };
   }
 
-  const { plainWordCount, ...prompt } = buildMutashabihatPrompt(targetRef, refs);
+  const { plainWordCount, previousAyah, ...prompt } = buildMutashabihatPrompt(targetRef, refs, rows[0].cue);
   const wholeAyah = prompt.answerKind !== "rest";
   // A front its group tells apart can still open another ayah elsewhere in the Quran; it is named too.
   // So is a whole first ayah, which has no ayah before it to set the scene: the label names its surah.
@@ -1121,7 +1122,7 @@ async function getMutashabihatCardContent(
   const nextAyah = answerKind === "nextAyah" ? await getAyahPromptText(db, targetRef.surah, targetRef.ayah + 1) : null;
   // The ayah before sets the scene for a front that names its ayah or asks what follows it. A surah's
   // first ayah has none: the label names the surah instead.
-  const previousAyahContext = wholeAyah || needsExplicitRefLabel
+  const previousAyahContext = (previousAyah ?? (wholeAyah || needsExplicitRefLabel))
     ? await getPreviousAyahPromptContext(db, targetRef)
     : null;
 
@@ -1196,19 +1197,6 @@ async function getPreviousAyahPromptContext(
   return getAyahPromptText(db, targetRef.surah, targetRef.ayah - 1);
 }
 
-function parseMutashabihatCardId(
-  cardId: string,
-  prefix: "mutashabihat:" | "similar-tail:"
-): { groupId: string; sortOrder: number } | null {
-  const body = cardId.slice(prefix.length);
-  const separator = body.lastIndexOf(":");
-  if (separator <= 0) return null;
-  const groupId = body.slice(0, separator);
-  const sortOrder = parseInt(body.slice(separator + 1), 10);
-  if (!groupId || !Number.isFinite(sortOrder)) return null;
-  return { groupId, sortOrder };
-}
-
 function buildTailPrompt(
   cue: string,
   targetRef: SmartDeckRef
@@ -1239,14 +1227,15 @@ function buildTailPrompt(
  */
 function buildMutashabihatPrompt(
   targetRef: SmartDeckRef,
-  refs: SmartDeckRef[]
+  refs: SmartDeckRef[],
+  cue: string,
 ): Pick<
   SmartCardContent,
   "promptQcf2" | "promptUthmani" | "prefixWordCount" | "needsExplicitRefLabel" | "hiddenAnswerQcf2" | "hiddenAnswerUthmani"
-> & { answerKind: "rest" | "nextAyah"; plainWordCount: number } {
-  const front = mutashabihatFront(targetRef, refs);
+> & { answerKind: "rest" | "nextAyah"; plainWordCount: number; previousAyah?: boolean } {
+  const front = mutashabihatFront(targetRef, refs, cue);
   const uthmaniWords = splitQuranWords(targetRef.textUthmani);
-  const prompt = buildPrefixPrompt(targetRef, uthmaniWords, front.prefixWordCount);
+  const prompt = { ...buildPrefixPrompt(targetRef, uthmaniWords, front.prefixWordCount), previousAyah: front.previousAyah };
   if (front.prefixWordCount >= uthmaniWords.length) {
     return { ...prompt, needsExplicitRefLabel: front.needsExplicitRefLabel, plainWordCount: front.plainWordCount, answerKind: "nextAyah" };
   }
