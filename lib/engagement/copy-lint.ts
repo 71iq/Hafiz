@@ -334,6 +334,22 @@ function titleKeyFor(line: LintLine): string | null {
       return "notifTitleStart";
     case "gain":
       return "notifTitleGain";
+    case "firstWeekEvening":
+      return "notifTitleFirstWeekDay";
+    case "calm":
+      return "notifTitleEvening";
+    case "graceStake":
+      return "notifTitleGrace";
+    case "streakEvening":
+      return "notifTitleStreak";
+    case "milestone":
+      return "notifTitleMilestone";
+    case "earnBackDay":
+      return "notifTitleWird";
+    case "kahfMerged":
+      return "notifTitleKahf";
+    case "quiet":
+      return "notifTitleQuiet";
     case "bedtime":
       return isStakeStreak(line) ? "notifTitleStreak" : "notifTitleLate";
     case "makeUp":
@@ -350,6 +366,18 @@ function titleKeyFor(line: LintLine): string | null {
       return line.meta.family.startsWith("comeback") ? "notifTitleComeback" : null;
   }
 }
+
+/** Evening, bedtime and make-up families, whose step must show in the collapsed shade (8.0 rule 2). */
+const EVENING_STEP_FAMILIES: ReadonlySet<string> = new Set([
+  "gain",
+  "firstWeekEvening",
+  "calm",
+  "graceStake",
+  "streakEvening",
+  "milestone",
+  "bedtime",
+  "makeUp",
+]);
 
 function firstWords(text: string, count: number): string {
   return text
@@ -493,7 +521,7 @@ export function lintCopy(lines: readonly LintLine[], allLines: readonly LintLine
     }
 
     // The step shows within the first 60 characters of an evening, bedtime or make-up body.
-    if (isNotification(line) && ["gain", "bedtime", "makeUp"].includes(meta.family)) {
+    if (isNotification(line) && EVENING_STEP_FAMILIES.has(meta.family)) {
       each(line, (text, locale) => {
         const at = text.indexOf("{{step}}");
         if (at < 0) return;

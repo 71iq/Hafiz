@@ -270,7 +270,7 @@ describe("rendering values (8.0 variables)", () => {
 describe("rendered review set (8.0)", () => {
   const COUNTS = [0, 1, 2, 3, 11, 100, 101];
   const COUNTED =
-    /\{\{(days|nextDays|longestDays|milestoneDays|nextMilestoneDays|kDays|needDays|lifetime|lifetimeN|n|g|count|need|target|weeks|minutes|lines|dayOrd)(:\w+)?\}\}/;
+    /\{\{(days|nextDays|longestDays|milestoneDays|nextMilestoneDays|kDays|needDays|lifetime|lifetimeN|lifetimeMilestone|lifetimeMilestoneN|n|g|count|need|target|weeks|minutes|lines|dayOrd)(:\w+)?\}\}/;
   const NAMES = ["Fatima", "Ahmad", "Maryam bint Abdullah"];
   const STEPS = [
     { unit: "pages", pages: 1 },
@@ -338,6 +338,7 @@ describe("rendered review set (8.0)", () => {
       kDays: count,
       needDays: count,
       lifetime: count,
+      lifetimeMilestone: count,
       g: count,
       count,
       target: count,
