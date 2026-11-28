@@ -4,7 +4,6 @@ import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import { fullMinimum, makeUpStep } from "@/lib/engagement/step";
 import { addDays, weekdayOf, type LocalDate } from "@/lib/habit/dates";
 import { isStreakMilestone, streakTier } from "@/lib/habit/milestones";
-import { lifetimeWirdDays, toDayMap } from "@/lib/habit/streak";
 import { formatDays, formatNumber } from "@/lib/i18n/count";
 import { strings } from "@/lib/i18n/strings";
 import { formatClockMinutesForDisplay, type DayClock } from "@/lib/notifications/clock";
@@ -50,6 +49,11 @@ export type WidgetCopyInput = Readonly<{
   minimum?: Readonly<{ pages: number; minutes: number }>;
   /** Show streak (6.10); stake lines and lines that print the streak need it. Shown when left out. */
   showStreak?: boolean;
+  /**
+   * Recited days through a date, for w.note.lifetime, counted from the stored days. The projection
+   * summarizes history older than about 30 days, so its days would undercount.
+   */
+  lifetimeThrough: (date: LocalDate) => number;
 }>;
 
 type Language = "en" | "ar";
@@ -521,7 +525,7 @@ export function describeWidgetEntry(projection: HabitProjection, at: Date, input
   const line = familyLine(family, values, lineOptions);
 
   const yesterday = addDays(date, -1);
-  const lifetime = lifetimeWirdDays(toDayMap(projection.days), date);
+  const lifetime = input.lifetimeThrough(date);
   const noteText = (note: Note): string | null => {
     const render = (key: string, noteValues: CopyValues) => {
       const text = renderCopy(key, noteValues, { language });

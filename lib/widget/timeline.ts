@@ -1,4 +1,5 @@
 import { addDays, type LocalDate } from "@/lib/habit/dates";
+import { lifetimeWirdDays, toDayMap } from "@/lib/habit/streak";
 import type { HabitPause, HabitDay } from "@/lib/habit/types";
 import type { DayClock } from "@/lib/notifications/clock";
 import { makeUpCutoff } from "@/lib/notifications/day-times";
@@ -82,13 +83,16 @@ export function buildWidgetTimeline(input: WidgetBuildInput): WidgetTimeline {
   const instants = [...new Set(candidates.filter((at) => at >= nowMs && at < expiresAt))].sort((a, b) => a - b);
 
   const projector = createHabitProjector({ habit: input.habit, clock, prayers }, today);
+  // Lifetime reads the stored days: the projection summarizes older history and adds no wird days.
+  const storedDays = toDayMap(input.habit.days);
+  const copyInput = { ...input, lifetimeThrough: (date: LocalDate) => lifetimeWirdDays(storedDays, date) };
   const entries: WidgetEntry[] = [];
   let previous: WidgetEntryContent | null = null;
   // A full entry list ends the timeline early, at the change it has no room for.
   let end = expiresAt;
   for (const startsAt of instants) {
     const at = new Date(startsAt);
-    const content = describeWidgetEntry(projector(clock.dateOf(at), at), at, input);
+    const content = describeWidgetEntry(projector(clock.dateOf(at), at), at, copyInput);
     if (previous && sameContent(previous, content)) continue;
     if (entries.length === WIDGET_MAX_ENTRIES) {
       end = startsAt;

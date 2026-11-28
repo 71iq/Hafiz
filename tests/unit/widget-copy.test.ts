@@ -1,6 +1,7 @@
 import { addDays, type LocalDate } from "@/lib/habit/dates";
 import type { EarnBack } from "@/lib/habit/earn-back";
 import type { HabitHeadline, HabitSnapshot } from "@/lib/habit/snapshot";
+import { lifetimeWirdDays, toDayMap } from "@/lib/habit/streak";
 import { strings } from "@/lib/i18n/strings";
 import { renderCopy, type CopyValues } from "@/lib/engagement/copy";
 import { formatMinutes, formatNumber, formatPages } from "@/lib/i18n/count";
@@ -88,6 +89,9 @@ function earnBack(values: Values): EarnBack {
 }
 
 /** A projection whose snapshot leads to `state` at `at`, with `values` in every field the copy reads. */
+/** The fixture projections hold every day they mean, so lifetime counts from them here. */
+const lifetimeOf = (projection: HabitProjection) => (date: LocalDate) => lifetimeWirdDays(toDayMap(projection.days), date);
+
 function projectionFor(
   state: WidgetState,
   values: Values,
@@ -164,6 +168,7 @@ function describe1(
     showZayt: true,
     showNumbers,
     todayFinishedAt: finishedAtMinutes === undefined ? null : CLOCK.at(D, finishedAtMinutes),
+    lifetimeThrough: lifetimeOf(projection),
   });
   expect(entry.state).toBe(state);
   return entry;
@@ -443,6 +448,7 @@ describe("widget copy rules (spec 4.3)", () => {
       showZayt: false,
       showNumbers: true,
       todayFinishedAt: null,
+      lifetimeThrough: lifetimeOf(projection),
     });
     expect([plain.pose, plain.scene]).toEqual([null, "radiant"]);
     // Show Zayt off uses the plain pool.
@@ -501,6 +507,7 @@ describe("review findings: today's recitation, restored days and the spoken line
       showZayt: true,
       showNumbers: true,
       todayFinishedAt: null,
+      lifetimeThrough: lifetimeOf(recited),
     });
     expect([entry.state, entry.flame, entry.week[6].mark]).toEqual(["make_up", "lit", "lit"]);
   });

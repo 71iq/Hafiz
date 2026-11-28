@@ -612,4 +612,14 @@ describe("buildWidgetTimeline (spec 7.2)", () => {
       "أنا في الإحماء. الخطة ٣ صفحات، وأقلّها صفحة واحدة. السلسلة: ١٢ يومًا. النقر مرتين يفتح وِرد اليوم.",
     );
   });
+
+  it("17. counts the lifetime note from every stored day, past the projection's 30-day summary", () => {
+    // 200 recited days before today; the projection keeps only about 31 of them.
+    const history = days("done", addDays(D, -200), addDays(D, -1));
+    const note = (language: "en" | "ar") => at(buildWidgetTimeline(input({ language, days: history })), CLOCK.at(D, 9 * 60));
+    const en = note("en");
+    expect([en.state, en.count, en.note]).toEqual(["open_day", "200", "200 wird days so far"]);
+    const ar = note("ar");
+    expect([ar.state, ar.count, ar.note]).toEqual(["open_day", "٢٠٠", "أيام الوِرد: ٢٠٠"]);
+  });
 });
