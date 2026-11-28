@@ -1048,6 +1048,47 @@ describe("WP-02 engagement clock, facts, deadline, step and evening kind", () =>
     // After W the morning is today's again.
     expect(deadlineAt(new Date(c.oracle.W.getTime() + MINUTE)).namesToday).toBe(true);
   });
+
+  it("every fixture's stake, afterDeadline and loss window match the spec's own restatement all day", () => {
+    // Every fixture as written, plus v4-mixed-version-grace's account counted by the new rules
+    // with only the starting grace day, which another device already spent yesterday: the morning
+    // make-up then holds no grace beyond the one it would give back.
+    const mixed = fixture("v4-mixed-version-grace");
+    const graceOnly: Fixture = {
+      ...mixed,
+      id: "v4-mixed-version-grace-new-rules-short",
+      history: [
+        { from: -4, to: -2, status: "done" },
+        { on: -1, status: "grace" },
+      ],
+    } as Fixture;
+    const all: Case[] = [
+      ...fixtures.map(caseOf),
+      buildCase(graceOnly, { rules: { from: addDays(mixed.today, -2000), oldRulesThrough: null } }),
+    ];
+    const mismatches: string[] = [];
+    const graceMakeUps = new Set<string>();
+    for (const c of all) {
+      const graceYesterday = c.days.some((d) => d.localDate === addDays(c.today, -1) && d.status === "grace");
+      for (let at = c.clock.at(c.today, 0).getTime(); at < c.endOfToday.getTime(); at += 30 * MINUTE) {
+        const now = new Date(at);
+        const want = c.oracle.specStakeAt(now);
+        const facts = c.oracle.factsAt(now);
+        const got = {
+          target: want.target === null ? null : facts.target,
+          stake: facts.stake,
+          afterDeadline: want.target === null ? null : facts.afterDeadline,
+          lossWords: c.oracle.deadlineAt(now).lossWords,
+        };
+        if (want.target === "yesterday" && graceYesterday) graceMakeUps.add(`${c.fixture.id}:${facts.graceHeld}`);
+        if (JSON.stringify(got) !== JSON.stringify(want))
+          mismatches.push(`${c.fixture.id} ${c.clock.minutesOf(now)}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
+      }
+    }
+    expect(mismatches).toEqual([]);
+    // Grace-yesterday make-ups were checked both with grace still held and with none left.
+    expect([...graceMakeUps].sort()).toEqual(["v4-mixed-version-grace-new-rules-short:0", "v4-mixed-version-grace:1"]);
+  });
 });
 
 describe("pending behavior, turned on by later packages", () => {

@@ -13,6 +13,7 @@ import {
 import type { HabitRules } from "@/lib/habit/rules-date";
 import { parseHabitSettings, parseSleepTime } from "@/lib/habit/settings";
 import { buildHabitSnapshot } from "@/lib/habit/snapshot";
+import type { DayMap } from "@/lib/habit/streak";
 import type { DayStatus, HabitDay } from "@/lib/habit/types";
 import { formatNewLines } from "@/lib/i18n/count";
 import { engagementTimes, sleepMinutesFor, type EngagementClockInput } from "@/lib/engagement/clock";
@@ -22,6 +23,7 @@ import {
   DAY_STATES,
   describe as describeDay,
   gapTier,
+  withRestDay,
   type DayHeadlineKind,
 } from "@/lib/engagement/describe";
 import {
@@ -35,11 +37,13 @@ import {
   afterDeadlineOf,
   countFullWeeks,
   deriveFacts,
+  gapBefore,
   gapOn,
   graceStakeReal,
   isFullDaysMilestone,
   isLifetimeMilestone,
   isNightSitter,
+  latestReturn,
   lifetimeTier,
   nextLifetimeMilestone,
   returnWeekDay,
@@ -162,35 +166,92 @@ describe("2.3 times", () => {
     if (prayers(date)) expect(zoned.minutesOf(V)).toBeGreaterThanOrEqual(17 * 60 + 30);
     else expect(zoned.minutesOf(V)).toBe(21 * 60);
 
-    // Every today phase falls where 2.5 puts it, on a stake evening and on an ordinary one.
+    // Phases never go back during the day, and the evening always ends in last. The literal
+    // table below pins where each phase starts.
     for (const evening of ["streakStake", "gain"] as const) {
-      const eager = eagerStartOf(t, evening);
+      // D-48: the eager start is min(V, R_day − 2 h) on a stake evening, else R_day − 2 h.
       const twoBefore = t.sleepDayAt.getTime() - 2 * HOUR;
-      expect(eager.getTime()).toBe(evening === "streakStake" ? Math.min(V.getTime(), twoBefore) : twoBefore);
+      expect(eagerStartOf(t, evening).getTime()).toBe(
+        evening === "streakStake" ? Math.min(V.getTime(), twoBefore) : twoBefore,
+      );
       const order: TodayPhase[] = ["morning", "sitting", "day", "evening", "eager", "last", "rest"];
       let previous = -1;
       for (let at = zoned.at(date, 0).getTime(); at < E.getTime(); at += 5 * MINUTE) {
-        const now = new Date(at);
-        const phase = todayPhase(t, evening, now);
-        const rday = t.sleepDayAt.getTime();
-        const expected: TodayPhase =
-          at >= rday
-            ? "rest"
-            : at >= rday - HOUR
-              ? "last"
-              : at >= eager.getTime()
-                ? "eager"
-                : at >= rday - 5 * HOUR
-                  ? "evening"
-                  : at >= t.anchorAt.getTime() && at < t.anchorAt.getTime() + 2 * HOUR
-                    ? "sitting"
-                    : at >= t.anchorAt.getTime()
-                      ? "day"
-                      : "morning";
-        expect(phase).toBe(expected);
-        // Phases never go back during the day.
+        const phase = todayPhase(t, evening, new Date(at));
         expect(order.indexOf(phase)).toBeGreaterThanOrEqual(previous);
         previous = order.indexOf(phase);
+      }
+      expect(todayPhase(t, evening, new Date(t.sleepDayAt.getTime() - MINUTE))).toBe("last");
+    }
+  });
+
+  // Where each today phase starts, stated as clock times from 2.3 and 2.5 by hand: sitting is A to
+  // A + 2 h, evening from R_day − 5 h, eager from min(V, R_day − 2 h) on a stake evening and from
+  // R_day − 2 h otherwise, last from R_day − 1 h, rest from R_day when R is before midnight.
+  // A is Fajr + 20 (05:20 with no prayer times); V is Isha + 20, or 21:00 with no prayer times.
+  it.each([
+    [
+      "none 2026-12-21 R=23:00",
+      "none",
+      "2026-12-21",
+      23 * 60,
+      "morning 00:00, sitting 05:20, day 07:20, evening 18:00, eager 21:00, last 22:00, rest 23:00",
+      "morning 00:00, sitting 05:20, day 07:20, evening 18:00, eager 21:00, last 22:00, rest 23:00",
+    ],
+    [
+      "none 2026-12-21 R=00:30",
+      "none",
+      "2026-12-21",
+      30,
+      "morning 00:00, sitting 05:20, day 07:20, evening 19:00, eager 21:00, last 23:00",
+      "morning 00:00, sitting 05:20, day 07:20, evening 19:00, eager 22:00, last 23:00",
+    ],
+    [
+      "london 2026-12-21 R=23:00 (V 18:11)",
+      "london",
+      "2026-12-21",
+      23 * 60,
+      "morning 00:00, sitting 06:19, day 08:19, evening 18:00, eager 18:11, last 22:00, rest 23:00",
+      "morning 00:00, sitting 06:19, day 08:19, evening 18:00, eager 21:00, last 22:00, rest 23:00",
+    ],
+    [
+      "riyadh 2027-06-21 R=01:30 (V 20:35)",
+      "riyadh",
+      "2027-06-21",
+      90,
+      "morning 00:00, sitting 03:53, day 05:53, evening 19:00, eager 20:35, last 23:00",
+      "morning 00:00, sitting 03:53, day 05:53, evening 19:00, eager 22:00, last 23:00",
+    ],
+  ] as const)("%s: phases start at stated clock times", (_name, place, date, minutes, stake, ordinary) => {
+    const { zone, location } = PLACES[place];
+    const zoned = zonedClock(zone);
+    const prayers = createPrayerTimesLookup(location ? { ...location, madhab: "shafi", source: "manual" } : null);
+    const t = engagementTimes(
+      {
+        clock: zoned,
+        prayers,
+        anchor: DEFAULT_ANCHOR,
+        ramadanAnchor: null,
+        isRamadan: () => false,
+        sleepMinutes: minutes,
+      },
+      date,
+    );
+    const starts = (table: string) =>
+      table.split(", ").map((entry) => {
+        const [phase, hhmm] = entry.split(" ");
+        const [h, m] = hhmm.split(":").map(Number);
+        return { phase, minute: h * 60 + m };
+      });
+    for (const [evening, table] of [
+      ["streakStake", stake],
+      ["gain", ordinary],
+    ] as const) {
+      const expected = starts(table);
+      for (let minute = 0; minute < 24 * 60; minute += 1) {
+        const want = expected.filter((entry) => entry.minute <= minute).at(-1)!.phase;
+        const got = todayPhase(t, evening, zoned.at(date, minute));
+        if (got !== want) throw new Error(`${evening} ${Math.floor(minute / 60)}:${minute % 60}: ${got}, want ${want}`);
       }
     }
   });
@@ -198,6 +259,38 @@ describe("2.3 times", () => {
   it("the 2.3 stake fixtures escalate from min(V, R_day − 2 h), show ready in last and nothing in rest", () => {
     const stake = loadFixtures().filter((fixture) => fixture.covers.includes("2.3:stake"));
     expect(stake).toHaveLength(40);
+    // Stated by hand: London 2026-12-21 R=23:00 has V at 18:11, so eager from 18:11, ready from
+    // 22:00 and steady from 23:00; with no prayer times R=00:30 is eager from 21:00 and ready from
+    // 23:00 to midnight.
+    const literal = (place: string, sleepTime: string, points: [string, string][]) => {
+      const fixture = stake.find(
+        (entry) => entry.place === place && entry.today === "2026-12-21" && entry.sleepTime === sleepTime,
+      )!;
+      const { oracle, clock: zoned } = buildCase(fixture);
+      for (const [hhmm, want] of points) {
+        const [h, m] = hhmm.split(":").map(Number);
+        expect([place, hhmm, oracle.deadlineAt(zoned.at(fixture.today, h * 60 + m)).escalation]).toEqual([
+          place,
+          hhmm,
+          want,
+        ]);
+      }
+    };
+    literal("london", "23:00", [
+      ["18:10", "steady"],
+      ["18:11", "eager"],
+      ["21:59", "eager"],
+      ["22:00", "ready"],
+      ["22:59", "ready"],
+      ["23:00", "steady"],
+    ]);
+    literal("none", "00:30", [
+      ["20:59", "steady"],
+      ["21:00", "eager"],
+      ["22:59", "eager"],
+      ["23:00", "ready"],
+      ["23:59", "ready"],
+    ]);
     for (const fixture of stake) {
       const { oracle } = buildCase(fixture);
       expect(oracle.eveningKind).toBe("streakStake");
@@ -414,6 +507,79 @@ describe("2.4 stake classes", () => {
     expect(makeUp(11 * 60 + 15)).toMatchObject({ phase: "makeupEager", escalation: "eager", lossWords: true });
     expect(makeUp(11 * 60 + 45)).toMatchObject({ phase: "makeupLast", escalation: "ready", lossWords: true });
     expect(makeUpPhase(times, clock.at(TODAY, 9 * 60 + 29))).toBe("makeup");
+  });
+
+  it("a make-up of a day a grace row already covers stakes that grace day, never the streak", () => {
+    // A device with an earlier cutoff wrote yesterday's grace row; this one's make-up is still open
+    // until 12:30. Skipping the make-up leaves the run going, so no line may say it starts over.
+    const input: EngagementClockInput = {
+      clock,
+      prayers: () => null,
+      anchor: DEFAULT_ANCHOR,
+      ramadanAnchor: null,
+      isRamadan: () => false,
+      sleepMinutes: 23 * 60,
+    };
+    const times = engagementTimes(input, TODAY);
+    const yesterday = engagementTimes(input, addDays(TODAY, -1));
+    const cases: [string, HabitDay[], HabitRules, number | null][] = [
+      ["new rules, nothing else held", history([...run(-4, -2), [-1, "grace"]]), NEW_RULES, 0],
+      [
+        "old rules, nothing else held",
+        history([...run(-12, -7), [-6, "grace"], ...run(-5, -2), [-1, "grace"]]),
+        OLD_RULES,
+        0,
+      ],
+      ["old rules, more grace held", history([...run(-20, -2), [-1, "grace"]]), OLD_RULES, null],
+    ];
+    for (const [name, days, rules, held] of cases) {
+      for (const minutes of [9 * 60, 10 * 60 + 30, 11 * 60 + 15, 11 * 60 + 45]) {
+        const now = clock.at(TODAY, minutes);
+        const facts = factsFor(days, { now, rules });
+        expect([name, minutes, facts]).toMatchObject([
+          name,
+          minutes,
+          {
+            target: "yesterday",
+            makeUp: true,
+            stake: "grace",
+            streakAtStake: false,
+            graceAtStake: true,
+            afterDeadline: "grace",
+          },
+        ]);
+        if (held !== null) expect(facts.graceHeld).toBe(held);
+        else expect(facts.graceHeld).toBeGreaterThanOrEqual(1);
+        expect([name, minutes, realDeadline({ facts, times, yesterday, evening: null, now })]).toMatchObject([
+          name,
+          minutes,
+          { escalation: "steady", lossWords: false, graceStakeWords: true },
+        ]);
+      }
+    }
+  });
+
+  it("grace-stake words come from the eager start when V is dropped near the morning cue", () => {
+    // A clock anchor at 18:30 drops V (21:00 with no prayer times), so the graceStake evening's
+    // eager start is R_day − 2 h = 21:00, and its words come with it.
+    const input: EngagementClockInput = {
+      clock,
+      prayers: () => null,
+      anchor: { kind: "clock", minutes: 18 * 60 + 30 },
+      ramadanAnchor: null,
+      isRamadan: () => false,
+      sleepMinutes: 23 * 60,
+    };
+    const times = engagementTimes(input, TODAY);
+    expect(times.eveningAt).toBeNull();
+    const yesterday = engagementTimes(input, addDays(TODAY, -1));
+    const facts = factsFor(history(run(-5, -1)));
+    expect(facts).toMatchObject({ stake: "grace", graceHeld: 1 });
+    const at = (minutes: number) =>
+      realDeadline({ facts, times, yesterday, evening: "graceStake", now: clock.at(TODAY, minutes) });
+    expect(at(20 * 60 + 59)).toMatchObject({ escalation: "steady", graceStakeWords: false });
+    expect(at(21 * 60)).toMatchObject({ escalation: "eager", graceStakeWords: true });
+    expect(at(22 * 60 + 30)).toMatchObject({ escalation: "eager", graceStakeWords: true, lossWords: false });
   });
 });
 
@@ -774,6 +940,21 @@ describe("2.7 dayState", () => {
     expect(at("empty", 0, false)).toBe("DAY-NOPLAN");
   });
 
+  it("a rest weekday is DAY-OFF over every headline 2.7 orders after rest_day, and nothing before it", () => {
+    const at = (kind: DayHeadlineKind, restDay: boolean) =>
+      dayState(withRestDay({ kind }, restDay), { planLeft: 1, hasPlan: true });
+    for (const kind of ["kept_today", "at_risk", "fresh_start", "start", "empty"] as const) {
+      expect([kind, at(kind, true)]).toEqual([kind, "DAY-OFF"]);
+    }
+    expect(at("fresh_start", false)).toBe("DAY-FRESH");
+    expect(at("empty", false)).toBe("DAY-START");
+    expect(at("earn_back", true)).toBe("DAY-EARNBACK");
+    expect(at("make_up_open", true)).toBe("DAY-MAKEUP");
+    expect(at("done_today", true)).toBe("DAY-KEPT");
+    expect(at("excused_today", true)).toBe("DAY-OFF");
+    expect(at("paused", true)).toBe("DAY-PAUSED");
+  });
+
   it("describe() reads one view of the day: a rest day is DAY-OFF with nothing at stake", () => {
     const days = history(run(-5, -1));
     const input: EngagementClockInput = {
@@ -827,6 +1008,31 @@ describe("2.7 dayState", () => {
       deadline: { target: null, stake: "none", escalation: "steady" },
     });
     expect(rest.flags.restDay).toBe(true);
+
+    // A run that ended last week, opened on a rest weekday: DAY-OFF, no target and no gap tier.
+    const snapshotOf = (days: HabitDay[]) =>
+      buildHabitSnapshot({
+        days,
+        today: TODAY,
+        now,
+        makeUpCutoff: clock.at(TODAY, 750),
+        pause: null,
+        goal: null,
+        rules: OLD_RULES,
+      });
+    const freshDays = history(run(-12, -9));
+    const fresh = { ...base, snapshot: snapshotOf(freshDays), days: freshDays, evening: null };
+    expect(fresh.snapshot.headline.kind).toBe("fresh_start");
+    expect(describeDay(fresh)).toMatchObject({ dayState: "DAY-FRESH", flags: { gapTier: "7" } });
+    expect(describeDay({ ...fresh, restDay: true })).toMatchObject({
+      dayState: "DAY-OFF",
+      facts: { target: null },
+      flags: { restDay: true, gapTier: null },
+    });
+    const empty = { ...base, snapshot: snapshotOf([]), days: [], evening: null };
+    expect(empty.snapshot.headline.kind).toBe("empty");
+    expect(describeDay(empty)).toMatchObject({ dayState: "DAY-START", facts: { target: "today" } });
+    expect(describeDay({ ...empty, restDay: true })).toMatchObject({ dayState: "DAY-OFF", facts: { target: null } });
   });
 });
 
@@ -845,8 +1051,32 @@ describe("2.4 facts", () => {
 
   it("milestoneIn is the nearer of the streak and lifetime milestones, the streak's only while shown", () => {
     const days = history(run(-12, -1));
-    expect(factsFor(days)).toMatchObject({ streak: 12, nextMilestone: 14, milestoneIn: 2, eve: false });
-    expect(factsFor(days, { showStreak: false }).milestoneIn).toBe(28);
+    expect(factsFor(days)).toMatchObject({
+      streak: 12,
+      nextMilestone: 14,
+      streakMilestoneIn: 2,
+      lifetimeMilestoneIn: 28,
+      milestoneIn: 2,
+      milestoneKind: "streak",
+      eve: false,
+    });
+    expect(factsFor(days, { showStreak: false })).toMatchObject({
+      streakMilestoneIn: null,
+      milestoneIn: 28,
+      milestoneKind: "lifetime",
+    });
+    // Streak 11 (14 is 3 wird days away) and lifetime 98 (100 is 2 away): the nearer is the
+    // lifetime one, so a line counting 2 days must name 100 wird days, not a 14-day streak.
+    expect(factsFor(history([...run(-120, -34), ...run(-11, -1)]))).toMatchObject({
+      streak: 11,
+      lifetime: 98,
+      nextMilestone: 14,
+      streakMilestoneIn: 3,
+      nextLifetimeMilestone: 100,
+      lifetimeMilestoneIn: 2,
+      milestoneIn: 2,
+      milestoneKind: "lifetime",
+    });
     expect(factsFor(history(run(-13, -1)))).toMatchObject({ eve: true, milestoneIn: 1 });
   });
 
@@ -930,6 +1160,59 @@ describe("2.4 facts", () => {
         ]),
       ),
     ).toMatchObject({ returnDay: true, returnWeekDay: 1 });
+  });
+
+  it("latestReturn agrees with the gap definition and visits each day a bounded number of times", () => {
+    // The definition: the latest wird day whose gapBefore is 7+, unless a gap of 7+ is open today.
+    const reference = (days: DayMap, today: LocalDate, rest: (date: LocalDate) => boolean) => {
+      const wird = [...days.values()]
+        .filter((day) => day.localDate <= today && (day.status === "done" || day.status === "made_up"))
+        .map((day) => day.localDate)
+        .sort();
+      for (let index = wird.length - 1; index >= 1; index -= 1) {
+        const gap = gapBefore(days, wird[index], rest);
+        if (gap !== null && gap >= 7) {
+          const open = gapOn(days, today, rest);
+          return open !== null && open >= 7 ? null : wird[index];
+        }
+      }
+      return null;
+    };
+    const statuses: (DayStatus | null)[] = ["done", "done", "made_up", "excused", "paused", "grace", null, null, null];
+    let seed = 7;
+    const random = () => {
+      seed = (seed * 1103515245 + 12345) % 2 ** 31;
+      return seed / 2 ** 31;
+    };
+    for (let trial = 0; trial < 300; trial += 1) {
+      const entries: [number, DayStatus][] = [];
+      const blank = random() < 0.5 ? Math.floor(random() * 12) : 0;
+      for (let offset = -60; offset <= 0; offset += 1) {
+        const status = offset > -blank - 20 && offset < -20 ? null : statuses[Math.floor(random() * statuses.length)];
+        if (status) entries.push([offset, status]);
+      }
+      const map: DayMap = new Map(history(entries).map((day) => [day.localDate, day]));
+      const restWeekday = Math.floor(random() * 8);
+      const rest = (date: LocalDate) => weekdayOf(date) === restWeekday;
+      expect([trial, latestReturn(map, TODAY, rest)]).toEqual([trial, reference(map, TODAY, rest)]);
+    }
+
+    // Four years of daily wird: one pass, not a scan per wird day.
+    class CountingMap<K, V> extends Map<K, V> {
+      visits = 0;
+      override get(key: K) {
+        this.visits += 1;
+        return super.get(key);
+      }
+      // A full pass over the values counts as one visit per day.
+      override values() {
+        this.visits += this.size;
+        return super.values();
+      }
+    }
+    const long = new CountingMap<LocalDate, HabitDay>(history(run(-1500, -1)).map((day) => [day.localDate, day]));
+    expect(latestReturn(long, TODAY)).toBeNull();
+    expect(long.visits).toBeLessThan(10 * 1500);
   });
 
   it("nightSitter needs 4 of the last 7 wird starts between 00:00 and 04:00", () => {

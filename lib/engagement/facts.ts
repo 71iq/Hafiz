@@ -150,24 +150,35 @@ export function gapOn(days: DayMap, today: LocalDate, restDays?: (date: LocalDat
 const RETURN_GAP = 7;
 const RETURN_WEEK = 7;
 
-/** The latest return day on or before `today`, while no gap of 7+ has reopened since. */
+/**
+ * The latest return day on or before `today`, while no gap of 7+ has reopened since. One pass over
+ * the dates from the first wird day: the gap before each wird day counts the days since the one
+ * before it, skipping excused, paused and rest days, as gapBefore does.
+ */
 export function latestReturn(
   days: DayMap,
   today: LocalDate,
-  restDays?: (date: LocalDate) => boolean,
+  restDays: (date: LocalDate) => boolean = () => false,
 ): LocalDate | null {
-  const wird = [...days.values()]
-    .filter((day) => day.localDate <= today && isWirdDay(day))
-    .map((day) => day.localDate)
-    .sort();
-  for (let index = wird.length - 1; index >= 1; index -= 1) {
-    const gap = gapBefore(days, wird[index], restDays);
-    if (gap !== null && gap >= RETURN_GAP) {
-      const reopened = gapOn(days, today, restDays);
-      return reopened !== null && reopened >= RETURN_GAP ? null : wird[index];
+  let first: LocalDate | null = null;
+  for (const day of days.values()) {
+    if (day.localDate <= today && isWirdDay(day) && (first === null || day.localDate < first)) first = day.localDate;
+  }
+  if (first === null) return null;
+  let back: LocalDate | null = null;
+  let gap = 0;
+  for (let date = addDays(first, 1); date <= today; date = addDays(date, 1)) {
+    const day = days.get(date);
+    if (isWirdDay(day)) {
+      // gapBefore counts the wird day itself unless it falls on a rest weekday.
+      if (gap + (restDays(date) ? 0 : 1) >= RETURN_GAP) back = date;
+      gap = 0;
+    } else if (!((day && SET_ASIDE.has(day.status)) || restDays(date))) {
+      gap += 1;
     }
   }
-  return null;
+  // `gap` is now the open gap after the last wird day, through today.
+  return back !== null && gap < RETURN_GAP ? back : null;
 }
 
 /** returnWeekDay: 1 on the return day, up to 7 for the days after it. */
@@ -230,6 +241,7 @@ export type FactsInput = Readonly<{
 }>;
 
 export type Target = "today" | "yesterday";
+export type MilestoneKind = "streak" | "lifetime";
 export type Stake = "streak" | "grace" | "none";
 
 /** afterDeadline: what happens if the target is not met. */
@@ -273,8 +285,14 @@ export type EngagementFacts = Readonly<{
   nextMilestone: number;
   eve: boolean;
   nextLifetimeMilestone: number;
-  /** Wird days to the nearest next milestone: the streak's (when shown) or the lifetime count's. */
+  /** Wird days to the next streak milestone, or null with the streak hidden. */
+  streakMilestoneIn: number | null;
+  /** Wird days to the next lifetime milestone. */
+  lifetimeMilestoneIn: number;
+  /** Wird days to the nearer of the two; the streak's on a tie. */
   milestoneIn: number;
+  /** Which milestone milestoneIn counts toward, so a line names the matching one ({{kDays}}). */
+  milestoneKind: MilestoneKind;
   child: boolean;
   showStreak: boolean;
   buddyKeptToday: boolean;
@@ -351,15 +369,26 @@ export function deriveFacts(input: FactsInput): EngagementFacts {
     !child &&
     input.showStreak &&
     firstWeekDay === null;
-  const streakAtStake = stakeEligible && graceHeld === 0;
-  const graceAtStake = stakeEligible && graceHeld >= 1;
+  // A make-up of a day a grace row already covers only gives that grace day back: skipping it
+  // leaves the run as it is (canStillMakeUp keeps a grace yesterday open, and made_up outranks
+  // grace). So the stake is the grace day, counted by the balance the make-up would restore.
+  const yesterdayDay = days.get(yesterday);
+  const restored =
+    makeUp && yesterdayDay?.status === "grace"
+      ? graceFacts(new Map(days).set(yesterday, { ...yesterdayDay, status: "made_up" }), today, rules)
+      : null;
+  const stakeGrace = restored ? Math.max(1, restored.held) : graceHeld;
+  const stakeGraceReal = graceStakeReal(stakeGrace, restored ? restored.nextGraceIn : nextGraceIn);
+  const streakAtStake = stakeEligible && stakeGrace === 0;
+  const graceAtStake = stakeEligible && stakeGrace >= 1;
 
   const nextMilestone = nextStreakMilestone(streak);
   const nextLifetime = nextLifetimeMilestone(lifetime);
-  const milestoneIn = Math.min(
-    input.showStreak ? nextMilestone - streak : Number.POSITIVE_INFINITY,
-    nextLifetime - lifetime,
-  );
+  const streakMilestoneIn = input.showStreak ? nextMilestone - streak : null;
+  const lifetimeMilestoneIn = nextLifetime - lifetime;
+  const streakNearer = streakMilestoneIn !== null && streakMilestoneIn <= lifetimeMilestoneIn;
+  const milestoneKind: MilestoneKind = streakNearer ? "streak" : "lifetime";
+  const milestoneIn = streakNearer ? streakMilestoneIn : lifetimeMilestoneIn;
 
   const back = returnWeekDay(days, today, input.restDays);
   return {
@@ -376,7 +405,7 @@ export function deriveFacts(input: FactsInput): EngagementFacts {
     longest: snapshot.longest,
     graceHeld,
     nextGraceIn,
-    graceStakeReal: graceStakeReal(graceHeld, nextGraceIn),
+    graceStakeReal: stakeGraceReal,
     makeUp,
     dayOpen: target === "today" && kind === "at_risk",
     target,
@@ -384,7 +413,7 @@ export function deriveFacts(input: FactsInput): EngagementFacts {
     streakAtStake,
     graceAtStake,
     stake: streakAtStake ? "streak" : graceAtStake ? "grace" : "none",
-    afterDeadline: target === null ? null : afterDeadlineOf(streak, graceHeld),
+    afterDeadline: target === null ? null : afterDeadlineOf(streak, stakeGrace),
     firstRun: snapshot.streak.startDay !== null && runStartsThrough(days, today).length === 1,
     bestNotJustEnded: bestNotJustEndedOf(days, snapshot, rules),
     yesterdayWird: isWirdDay(days.get(yesterday)),
@@ -393,7 +422,10 @@ export function deriveFacts(input: FactsInput): EngagementFacts {
     nextMilestone,
     eve: nextMilestone === streak + 1,
     nextLifetimeMilestone: nextLifetime,
+    streakMilestoneIn,
+    lifetimeMilestoneIn,
     milestoneIn,
+    milestoneKind,
     child,
     showStreak: input.showStreak,
     buddyKeptToday: !child && (input.buddyKeptToday ?? false),

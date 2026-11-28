@@ -136,7 +136,6 @@ export function realDeadline(input: DeadlineInput): RealDeadline {
       if (phase === "last" && stake === "streak") escalation = "ready";
       else if (stakeKind && at >= ms(eagerStartsAt)) escalation = "eager";
     }
-    const v = times.eveningAt;
     return {
       ...base,
       endsAt: times.endsAt,
@@ -144,7 +143,8 @@ export function realDeadline(input: DeadlineInput): RealDeadline {
       phase,
       escalation,
       lossWords: stake === "streak" && phase === "last",
-      graceStakeWords: stake === "grace" && evening === "graceStake" && v !== null && at >= ms(v),
+      // From the eager start, which is V, or R_day − 2 h when V is dropped near the morning cue.
+      graceStakeWords: stake === "grace" && evening === "graceStake" && at >= ms(eagerStartsAt),
       bedtime: stake === "streak" && !facts.child && at <= ms(times.bedtimeAt),
     };
   }

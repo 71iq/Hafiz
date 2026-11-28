@@ -14,7 +14,7 @@ import path from "node:path";
 import { z } from "zod";
 import { headlineMessage } from "@/components/habit/WirdStreakCard";
 import { promptCard, sessionZayt, showsCommitment, type SessionHabitInput } from "@/components/habit/SessionHabitCards";
-import { addDays, type LocalDate } from "@/lib/habit/dates";
+import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
 import { DEFAULT_WIRD_MINIMUM } from "@/lib/habit/minimum";
 import type { HabitOverview } from "@/lib/habit/queries";
 import { DEFAULT_HABIT_RULES, type HabitRules } from "@/lib/habit/rules-date";
@@ -22,7 +22,7 @@ import type { HabitSnapshot } from "@/lib/habit/snapshot";
 import type { DayStatus, HabitDay, HabitPause } from "@/lib/habit/types";
 import { strings } from "@/lib/i18n/strings";
 import type { DayClock } from "@/lib/notifications/clock";
-import { buildDayTimes, type DayTimesInput, type ReminderDayTimes } from "@/lib/notifications/day-times";
+import { buildDayTimes, makeUpCutoff, type DayTimesInput, type ReminderDayTimes } from "@/lib/notifications/day-times";
 import { createHabitProjector, replayHabit, type HabitProjection } from "@/lib/notifications/habit-projection";
 import { engagementTimes, type EngagementClockInput, type EngagementTimes } from "@/lib/engagement/clock";
 import { eagerStartOf, realDeadline, type RealDeadline } from "@/lib/engagement/deadline";
@@ -308,6 +308,17 @@ export type SessionModel = Readonly<{
 export type Stake = "streak" | "grace" | "none";
 export type StakeView = Readonly<{ target: "today" | "yesterday" | null; stake: Stake }>;
 
+/**
+ * The 2.4 and 2.5 stake, afterDeadline and loss window, restated from the spec without
+ * lib/engagement, so a wrong derivation there cannot pass by being its own oracle.
+ */
+export type SpecStake = Readonly<{
+  target: "today" | "yesterday" | null;
+  stake: Stake;
+  afterDeadline: "grace" | "hold" | "restart" | "none" | null;
+  lossWords: boolean;
+}>;
+
 /** The spec's facts for today (2.3 to 2.5.1), read from lib/engagement. */
 export type Oracle = Readonly<{
   /** Wird days before today. */
@@ -341,6 +352,8 @@ export type Oracle = Readonly<{
   lossAllowed: (at: Date) => boolean;
   /** The bedtime reminder may fire at this instant (2.5: streakStake, or stake streak on any kind). */
   bedtimeAllowed: (at: Date) => boolean;
+  /** The independent restatement of the stake at an instant today (SpecStake). */
+  specStakeAt: (at: Date) => SpecStake;
 }>;
 
 export type Case = Readonly<{
@@ -652,6 +665,8 @@ function buildOracle(input: {
     return { target: facts.target, stake: facts.stake };
   };
 
+  const specStakeAt = specStakeOf({ fixture, clock, today, days, pause, prayers, rules, setupDate });
+
   return {
     lifetime: atV.wirdDayNumber - 1,
     firstWeek: atV.firstWeekEvening,
@@ -675,6 +690,57 @@ function buildOracle(input: {
     escalationAllowed: (at) => deadlineAt(at).escalation !== "steady",
     lossAllowed: (at) => deadlineAt(at).lossWords,
     bedtimeAllowed: (at) => deadlineAt(at).bedtime,
+    specStakeAt,
+  };
+}
+
+/**
+ * SpecStake from the replayed snapshot (lib/habit, lib/notifications) and the spec's words alone:
+ * - target (2.5): today while the headline is at_risk, yesterday while make_up_open.
+ * - stake (D-33): none for a run under 2, a child, the streak hidden or LS-2 (lifetime 1 to 7
+ *   within 21 days of setup); grace when grace would cover the miss, else streak. A make-up of a
+ *   day a grace row already covers can only return that grace day, so its stake is grace.
+ * - afterDeadline (2.4): grace when grace covers, else none under 2, hold from 7, else restart.
+ * - lossWords (P-04): a streak stake, today in R_day − 1 h to R_day, yesterday from C − 90 min.
+ */
+function specStakeOf(input: {
+  fixture: Fixture;
+  clock: DayClock;
+  today: LocalDate;
+  days: readonly HabitDay[];
+  pause: HabitPause | null;
+  prayers: ReturnType<typeof createPrayerTimesLookup>;
+  rules: HabitRules;
+  setupDate: LocalDate | null;
+}): (at: Date) => SpecStake {
+  const { fixture, clock, today, days, pause, prayers, rules } = input;
+  const yesterday = addDays(today, -1);
+  const E = clock.at(addDays(today, 1), 0);
+  const sleep = fixtureSleepMinutes(fixture);
+  const R = sleep < 12 * 60 ? clock.at(addDays(today, 1), sleep) : clock.at(today, sleep);
+  const Rday = Math.min(R.getTime(), E.getTime());
+  const C = makeUpCutoff({ clock, prayers }, yesterday).getTime();
+  const setup = input.setupDate ?? days[0]?.localDate ?? today;
+  return (at) => {
+    const replay = replayHabit({ habit: { days, pause, rules }, clock, prayers }, today, at);
+    const { snapshot } = replay;
+    const kind = snapshot.headline.kind;
+    const target = kind === "make_up_open" ? "yesterday" : kind === "at_risk" ? "today" : null;
+    if (target === null) return { target, stake: "none", afterDeadline: null, lossWords: false };
+    const lifetime = replay.days.filter(
+      (day) => day.localDate <= today && (day.status === "done" || day.status === "made_up"),
+    ).length;
+    const firstWeek = lifetime >= 1 && lifetime <= 7 && diffDays(setup, today) <= 21;
+    const streak = snapshot.streak.length;
+    const graceYesterday =
+      target === "yesterday" && replay.days.find((day) => day.localDate === yesterday)?.status === "grace";
+    const graceCovers = graceYesterday || snapshot.graceHeld >= 1;
+    const excluded = streak < 2 || fixture.profile === "child" || !fixture.showStreak || firstWeek;
+    const stake: Stake = excluded ? "none" : graceCovers ? "grace" : "streak";
+    const afterDeadline = graceCovers ? "grace" : streak < 2 ? "none" : streak >= 7 ? "hold" : "restart";
+    const ms = at.getTime();
+    const window = target === "today" ? ms >= Rday - HOUR && ms < Rday : ms >= C - 90 * MINUTE && ms < C;
+    return { target, stake, afterDeadline, lossWords: stake === "streak" && window };
   };
 }
 

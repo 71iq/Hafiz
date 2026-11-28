@@ -80,6 +80,20 @@ export function dayState(headline: Pick<DayHeadline, "kind">, flags: DayStateFla
   }
 }
 
+/** Headlines that 2.7 orders after rest_day (7), which a rest weekday therefore replaces. */
+const AFTER_REST_DAY: ReadonlySet<DayHeadlineKind> = new Set<DayHeadlineKind>([
+  "kept_today",
+  "at_risk",
+  "fresh_start",
+  "start",
+  "empty",
+]);
+
+/** The headline with 2.7's rest_day applied: a rest weekday wins over every kind ordered after it. */
+export function withRestDay(headline: Pick<DayHeadline, "kind">, restDay: boolean): Pick<DayHeadline, "kind"> {
+  return restDay && AFTER_REST_DAY.has(headline.kind) ? { kind: "rest_day" } : headline;
+}
+
 /** DAY-FRESH's gap tier (2.7). */
 export type GapTier = "short" | "7" | "14" | "30" | "quiet";
 
@@ -177,10 +191,7 @@ export function describe(input: DescribeInput): EngagementView {
     monthGoal: input.monthGoal,
   });
   const restDay = input.restDay ?? false;
-  const headline: Pick<DayHeadline, "kind"> =
-    restDay && (snapshot.headline.kind === "at_risk" || snapshot.headline.kind === "kept_today")
-      ? { kind: "rest_day" }
-      : snapshot.headline;
+  const headline = withRestDay(snapshot.headline, restDay);
   const dayMap = new Map(input.days.map((day) => [day.localDate, day]));
   const todayDay = dayMap.get(today);
   const yesterdayStatus = dayMap.get(addDays(today, -1))?.status;
@@ -205,7 +216,7 @@ export function describe(input: DescribeInput): EngagementView {
       restDay,
       until: snapshot.headline.kind === "paused" ? snapshot.headline.until : null,
       longest: snapshot.longest,
-      gapTier: snapshot.headline.kind === "fresh_start" ? gapTier(facts.gap) : null,
+      gapTier: headline.kind === "fresh_start" ? gapTier(facts.gap) : null,
     },
     deadline: realDeadline({ facts, times: input.times, yesterday: input.yesterdayTimes, evening, now }),
     step: input.step,
