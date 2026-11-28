@@ -1209,6 +1209,7 @@ $$;
 -- Inserts store the effective status of their own parts. An upload that meets an existing row (the
 -- client's INSERT ... ON CONFLICT DO UPDATE) merges with it instead of replacing it, so an older or
 -- concurrent upload still contributes. Runs as owner only to reach the private helpers.
+-- D-29: the reason a 1.0.17 to 1.0.21 client uploads is stored as 'other' (migration 20261128140000).
 CREATE OR REPLACE FUNCTION private.habit_days_before_write()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -1223,6 +1224,10 @@ BEGIN
     NEW := private.merge_habit_day(OLD, NEW);
   ELSE
     NEW.status := private.effective_habit_status(NEW.earned_status, NEW.reason);
+  END IF;
+  -- D-29 backstop: the stored reason is 'other' whenever there is one.
+  IF NEW.reason IS NOT NULL THEN
+    NEW.reason := 'other';
   END IF;
   RETURN NEW;
 END;

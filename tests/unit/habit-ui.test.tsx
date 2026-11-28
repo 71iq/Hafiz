@@ -175,12 +175,15 @@ describe("HabitBreakSheet", () => {
     fireEvent.changeText(view.getByLabelText(s.habitExcuseDays), "2");
     fireEvent.press(view.getByText(s.habitExcuseSave));
     await waitFor(() => expect(view.getByText(s.habitBreakSaved)).toBeTruthy());
-    expect(await readHabitDayRow(store.db, today)).toMatchObject({ status: "excused", reason: "travel" });
-    expect(await readHabitDayRow(store.db, addDays(today, 1))).toMatchObject({ status: "excused", reason: "travel" });
+    // D-29: habit_days holds 'other'; the sheet still lists the true reason from excuse_detail.
+    expect(await readHabitDayRow(store.db, today)).toMatchObject({ status: "excused", reason: "other" });
+    expect(await readHabitDayRow(store.db, addDays(today, 1))).toMatchObject({ status: "excused", reason: "other" });
     const removeButtons = await view.findAllByLabelText(/Remove the excuse for/);
     expect(removeButtons).toHaveLength(2);
+    expect(view.getAllByText(new RegExp(`· ${s.habitExcuseTravel}$`))).toHaveLength(2);
     fireEvent.press(removeButtons[0]);
     await waitFor(async () => expect(await readHabitDayRow(store.db, today)).toMatchObject({ status: null }));
+    expect(await store.db.getFirstAsync("SELECT reason FROM excuse_detail WHERE local_date = ?", [today])).toBeNull();
   });
 
   it("schedules one day beyond tomorrow and leaves today and tomorrow alone", async () => {

@@ -9,6 +9,7 @@ import { mergeHabitDays } from "@/lib/habit/merge";
 import { dayTallySql, makeUpTallySql, meetsMinimum, minimumProgress, type WirdTally } from "@/lib/habit/minimum";
 import type { HabitRules } from "@/lib/habit/rules-date";
 import { changeRestWeekdays, type Weekday } from "@/lib/habit/rest-days";
+import { readExcuseDetails, recordExcuseDetail, sharedReason, shownReason, storedHabitRow } from "@/lib/habit/excuse-privacy";
 import {
   habitDayRulesOf,
   readHabitSettings,
@@ -26,13 +27,16 @@ import { putUserSetting, removeUserSetting } from "@/lib/database/user-settings"
 const HABIT_DAY_COLUMNS =
   "local_date, status, earned_status, reason, excuse_updated_at, minimum_met, full_met, manzil_cycle_completed, source_session_id, credited_through, tz, created_at, updated_at";
 
-/** The upload payload. Flags go up as booleans, which is what the server columns hold. */
+/**
+ * The upload payload. Flags go up as booleans, which is what the server columns hold. An excuse goes
+ * up as 'other' whatever its reason (D-29): the true reason stays in excuse_detail on this device.
+ */
 export function habitDaySyncData(row: HabitDayRow): Record<string, unknown> {
   return {
     local_date: row.local_date,
     status: row.status,
     earned_status: row.earned_status,
-    reason: row.reason,
+    reason: sharedReason(row.reason),
     excuse_updated_at: row.excuse_updated_at,
     minimum_met: row.minimum_met === 1,
     full_met: row.full_met === 1,
@@ -57,7 +61,10 @@ export async function readHabitDays(db: DatabaseExecutor): Promise<HabitDay[]> {
   return rows.flatMap((row) => toHabitDay(row) ?? []);
 }
 
-async function writeHabitDayRow(db: DatabaseExecutor, row: HabitDayRow): Promise<void> {
+/** Write a merged row. habit_days keeps 'other' for an excuse; its true reason goes to excuse_detail (D-29). */
+async function writeHabitDayRow(db: DatabaseExecutor, merged: HabitDayRow): Promise<void> {
+  await recordExcuseDetail(db, merged);
+  const row = storedHabitRow(merged);
   await db.runAsync(
     `INSERT OR REPLACE INTO habit_days (${HABIT_DAY_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
@@ -89,17 +96,20 @@ function sameRow(a: HabitDayRow, b: HabitDayRow): boolean {
 export async function putHabitDay(db: DatabaseExecutor, incoming: HabitDayRow): Promise<HabitDayRow> {
   const existing = await readHabitDayRow(db, incoming.local_date);
   const merged = existing ? mergeHabitDays(existing, incoming) : incoming;
-  if (existing && sameRow(existing, merged)) return merged;
+  const stored = storedHabitRow(merged);
+  if (existing && sameRow(existing, stored)) return stored;
   await writeHabitDayRow(db, merged);
   await enqueueSync(db, "habit_days", "UPDATE", merged.local_date, habitDaySyncData(merged));
-  return merged;
+  return stored;
 }
 
 /** Apply a pulled or restored row. It merges like a local change but is not uploaded again. */
 export async function applyRemoteHabitDay(db: DatabaseExecutor, remote: HabitDayRow): Promise<void> {
   const existing = await readHabitDayRow(db, remote.local_date);
   const merged = existing ? mergeHabitDays(existing, remote) : remote;
-  if (existing && sameRow(existing, merged)) return;
+  // A pulled 'travel' that ties this device's stored 'other' for the same excuse changes nothing here,
+  // so a reason cleared from this device is not copied back from an older server row.
+  if (existing && sameRow(existing, storedHabitRow(merged))) return;
   await writeHabitDayRow(db, merged);
 }
 
@@ -495,11 +505,22 @@ export async function setStreakGoal(
 
 export type ExcusedDay = Readonly<{ localDate: LocalDate; reason: ExcuseReason; covered: boolean }>;
 
-/** Excused days in a range, for the break sheet. `covered` is false when another status shows instead. */
+/**
+ * Excused days in a range, for the break sheet. `covered` is false when another status shows instead.
+ * The reason is this device's true reason for that excuse (excuse_detail, D-29), else the stored one,
+ * which is 'other' for an excuse written on another device or by another account.
+ */
 export async function readExcusedDays(db: DatabaseExecutor, from: LocalDate, to: LocalDate): Promise<ExcusedDay[]> {
-  const rows = await db.getAllAsync<{ local_date: LocalDate; reason: ExcuseReason; status: string | null }>(
-    "SELECT local_date, reason, status FROM habit_days WHERE reason IS NOT NULL AND local_date >= ? AND local_date <= ? ORDER BY local_date",
-    [from, to],
-  );
-  return rows.map((row) => ({ localDate: row.local_date, reason: row.reason, covered: row.status === "excused" }));
+  const [rows, details] = await Promise.all([
+    db.getAllAsync<{ local_date: LocalDate; reason: ExcuseReason; excuse_updated_at: string | null; updated_at: string; status: string | null }>(
+      "SELECT local_date, reason, excuse_updated_at, updated_at, status FROM habit_days WHERE reason IS NOT NULL AND local_date >= ? AND local_date <= ? ORDER BY local_date",
+      [from, to],
+    ),
+    readExcuseDetails(db, from, to),
+  ]);
+  return rows.map((row) => ({
+    localDate: row.local_date,
+    reason: shownReason(row, details.get(row.local_date) ?? null) ?? row.reason,
+    covered: row.status === "excused",
+  }));
 }

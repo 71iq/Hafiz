@@ -1,0 +1,209 @@
+import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
+import { addDays, localDateOf, type LocalDate } from "@/lib/habit/dates";
+import { createId } from "@/lib/id";
+import { ENGAGEMENT_ADDRESS_KEY } from "@/lib/habit/settings";
+
+/**
+ * The device-only engagement log (2.2, P-02). Rows never sync, restore or leave the device. The
+ * metrics (lib/engagement/metrics.ts) read it with habit_days, review_sessions and notification_log.
+ *
+ * Kinds written today:
+ * - `pick`: a stored line for a planned surface, one per (surface, date, slot) (D-10).
+ * - `motivation`: a 90-day check answer and the optional automaticity item (9.3).
+ * - `motivation_skip`: the 90-day check was skipped.
+ * - `offer`: an offer shown and the choice made (D-53, M-24).
+ * - `opt_out`: a switch turned off, with the state at the time (M-09).
+ * - `open`: Home opened, with whether today's wird was still open (M-10).
+ * Later packages add their own kinds (widget events, return answers, evening kinds, off-app entries);
+ * the metrics read them by name and report nothing while none exist.
+ */
+export type EngagementLogKind =
+  | "pick"
+  | "motivation"
+  | "motivation_skip"
+  | "offer"
+  | "opt_out"
+  | "open"
+  | "widget"
+  | "evening"
+  | "offapp"
+  | "quick_check"
+  | "onboarding"
+  | "month"
+  | "return_answer";
+
+export type EngagementLogRow = Readonly<{
+  id: string;
+  kind: EngagementLogKind;
+  local_date: LocalDate;
+  at: string;
+  surface: string | null;
+  slot: string | null;
+  key: string | null;
+  data: string;
+}>;
+
+export type EngagementEvent = Readonly<{
+  id: string;
+  kind: EngagementLogKind;
+  localDate: LocalDate;
+  at: string;
+  surface: string | null;
+  slot: string | null;
+  key: string | null;
+  data: Readonly<Record<string, unknown>>;
+}>;
+
+/** 2.2: the log keeps 180 days. */
+export const ENGAGEMENT_LOG_RETENTION_DAYS = 180;
+
+function parseData(value: string): Readonly<Record<string, unknown>> {
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+export function toEngagementEvent(row: EngagementLogRow): EngagementEvent {
+  return {
+    id: row.id,
+    kind: row.kind,
+    localDate: row.local_date,
+    at: row.at,
+    surface: row.surface,
+    slot: row.slot,
+    key: row.key,
+    data: parseData(row.data),
+  };
+}
+
+export async function logEngagement(
+  db: DatabaseExecutor,
+  event: Readonly<{
+    kind: Exclude<EngagementLogKind, "pick">;
+    key?: string | null;
+    surface?: string | null;
+    slot?: string | null;
+    data?: Readonly<Record<string, unknown>>;
+    now?: Date;
+  }>,
+): Promise<void> {
+  const now = event.now ?? new Date();
+  await db.runAsync(
+    "INSERT INTO engagement_log (id, kind, local_date, at, surface, slot, key, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    [
+      createId("eng"),
+      event.kind,
+      localDateOf(now),
+      now.toISOString(),
+      event.surface ?? null,
+      event.slot ?? null,
+      event.key ?? null,
+      JSON.stringify(event.data ?? {}),
+    ],
+  );
+}
+
+export async function readEngagementLog(
+  db: DatabaseExecutor,
+  { kinds, since }: { kinds?: readonly EngagementLogKind[]; since?: LocalDate } = {},
+): Promise<EngagementEvent[]> {
+  const where: string[] = [];
+  const args: string[] = [];
+  if (kinds && kinds.length > 0) {
+    where.push(`kind IN (${kinds.map(() => "?").join(", ")})`);
+    args.push(...kinds);
+  }
+  if (since) {
+    where.push("local_date >= ?");
+    args.push(since);
+  }
+  const rows = await db.getAllAsync<EngagementLogRow>(
+    `SELECT id, kind, local_date, at, surface, slot, key, data FROM engagement_log
+     ${where.length > 0 ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY at, id`,
+    args,
+  );
+  return rows.map(toEngagementEvent);
+}
+
+function pickId(surface: string, date: LocalDate, slot: string): string {
+  return `pick:${surface}:${date}:${slot}`;
+}
+
+/**
+ * D-10 line memory: the key published for a planned surface (a notification slot, a widget entry, a
+ * Home line for a date, day state and mood). A replan reads it back and keeps it while it is still
+ * eligible; storing again for the same surface, date and slot replaces it.
+ */
+export async function storePick(
+  db: DatabaseExecutor,
+  {
+    surface,
+    date,
+    slot,
+    key,
+    now = new Date(),
+  }: { surface: string; date: LocalDate; slot: string; key: string; now?: Date },
+): Promise<void> {
+  await db.runAsync(
+    `INSERT OR REPLACE INTO engagement_log (id, kind, local_date, at, surface, slot, key, data)
+     VALUES (?, 'pick', ?, ?, ?, ?, ?, '{}')`,
+    [pickId(surface, date, slot), date, now.toISOString(), surface, slot, key],
+  );
+}
+
+export async function readPick(
+  db: DatabaseExecutor,
+  { surface, date, slot }: { surface: string; date: LocalDate; slot: string },
+): Promise<string | null> {
+  const row = await db.getFirstAsync<{ key: string | null }>("SELECT key FROM engagement_log WHERE id = ?", [
+    pickId(surface, date, slot),
+  ]);
+  return row?.key ?? null;
+}
+
+/** Picks on a surface since a date, for the 10-day rule and voice freshness (M-21). */
+export async function readPicks(db: DatabaseExecutor, surface: string, since: LocalDate): Promise<EngagementEvent[]> {
+  const rows = await db.getAllAsync<EngagementLogRow>(
+    `SELECT id, kind, local_date, at, surface, slot, key, data FROM engagement_log
+     WHERE kind = 'pick' AND surface = ? AND local_date >= ? ORDER BY at, id`,
+    [surface, since],
+  );
+  return rows.map(toEngagementEvent);
+}
+
+/** Rows older than 180 days go. Runs at database start. */
+export async function pruneEngagementLog(db: DatabaseExecutor, now: Date = new Date()): Promise<void> {
+  await db.runAsync("DELETE FROM engagement_log WHERE local_date < ?", [
+    addDays(localDateOf(now), -ENGAGEMENT_LOG_RETENTION_DAYS),
+  ]);
+}
+
+/**
+ * Device-only engagement keys that "Clear my engagement data" keeps: the address form is how the app
+ * speaks, not something the app learned about the user, and set.clearHint does not list it.
+ */
+const KEPT_DEVICE_ENGAGEMENT_KEYS: ReadonlySet<string> = new Set([ENGAGEMENT_ADDRESS_KEY]);
+export const DEVICE_ENGAGEMENT_PREFIX = "device_engagement_";
+
+/**
+ * D-29 "Clear my engagement data": the engagement log, the true excuse reasons and every
+ * device_engagement_* key but the address form leave this device. Habit days, the plan and synced
+ * settings stay, and nothing is uploaded, because none of it ever synced.
+ */
+export async function clearEngagementData(database: AppDatabase): Promise<void> {
+  await database.withTransactionAsync(async (db) => {
+    await db.runAsync("DELETE FROM engagement_log");
+    await db.runAsync("DELETE FROM excuse_detail");
+    const keys = await db.getAllAsync<{ key: string }>("SELECT key FROM user_settings WHERE key LIKE ? ESCAPE '\\'", [
+      `${DEVICE_ENGAGEMENT_PREFIX.replace(/_/g, "\\_")}%`,
+    ]);
+    for (const { key } of keys) {
+      if (!KEPT_DEVICE_ENGAGEMENT_KEYS.has(key)) await db.runAsync("DELETE FROM user_settings WHERE key = ?", [key]);
+    }
+  });
+}

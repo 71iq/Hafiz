@@ -409,7 +409,8 @@ describe("settle pass, excuses and pause", () => {
   it("marks and withdraws excused days within 3 days back and 30 ahead", async () => {
     const now = atLocalTime(TODAY, 600);
     await markExcusedDays(store.db, { from: addDays(TODAY, -1), to: addDays(TODAY, 1), reason: "illness", now });
-    expect(await readHabitDayRow(store.db, TODAY)).toMatchObject({ status: "excused", reason: "illness" });
+    // D-29: the day stores 'other'; the true reason stays in excuse_detail on this device.
+    expect(await readHabitDayRow(store.db, TODAY)).toMatchObject({ status: "excused", reason: "other" });
     await expect(
       markExcusedDays(store.db, { from: addDays(TODAY, -4), to: TODAY, reason: "travel", now }),
     ).rejects.toThrow(RangeError);

@@ -13,6 +13,8 @@ import {
 } from "./schema";
 import { reconcileLegacyHabitDaysOnce } from "@/lib/habit/reconcile";
 import { markOldRulesRunsOnce, noteAndroidClientVersion, noteHabitRulesClientOnce } from "@/lib/habit/settings";
+import { protectExcuseReasons } from "@/lib/habit/excuse-privacy";
+import { pruneEngagementLog } from "@/lib/engagement/log";
 import { installedAppVersion } from "@/lib/app-update/build-info";
 import { normalizeArabicCore, normalizeArabicWord } from "@/lib/arabic";
 import { mapRowsToCanonicalWords, type CanonicalWord } from "@/lib/database/word-mapping";
@@ -1053,6 +1055,9 @@ export async function initializeDatabase(db: AppDatabase, onProgress: ProgressCa
     await markOldRulesRunsOnce(tx);
     // P-13: web shows the settings older APKs ignore once this Android version has run on the account.
     if (Platform.OS === "android") await noteAndroidClientVersion(tx, installedAppVersion());
+    // D-29: before any pull, true excuse reasons move to the device-only excuse_detail table.
+    await protectExcuseReasons(tx);
+    await pruneEngagementLog(tx);
   });
 
   const importState = await resolveContentImportState(db);

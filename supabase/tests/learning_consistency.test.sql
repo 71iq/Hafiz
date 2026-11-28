@@ -258,7 +258,11 @@ BEGIN
           synced_at = EXCLUDED.synced_at;
       END LOOP;
       SELECT * INTO stored FROM public.habit_days WHERE user_id = uid;
-      PERFORM hz_test.check_row(format('%s %s (upsert trigger)', entry.c->>'name', ord.ord), stored, entry.c->'expected');
+      -- D-29: the trigger stores 'other' for any reason (migration 20261128140000); the excuse it picks
+      -- is the TypeScript merge's, because 'other' replaces every reason the same way.
+      PERFORM hz_test.check_row(format('%s %s (upsert trigger)', entry.c->>'name', ord.ord), stored,
+        CASE WHEN entry.c->'expected'->>'reason' IS NULL THEN entry.c->'expected'
+          ELSE jsonb_set(entry.c->'expected', '{reason}', '"other"') END);
       checked := checked + 1;
     END LOOP;
   END LOOP;
@@ -275,6 +279,8 @@ BEGIN
   VALUES ('00000000-0000-4000-8000-0000000000aa', '2026-11-10', 'done', 'grace', 'travel', now(), now(), now());
   SELECT status INTO stored FROM public.habit_days WHERE local_date = '2026-11-10';
   PERFORM hz_test.eq('insert derives status', stored, 'excused');
+  SELECT reason INTO stored FROM public.habit_days WHERE local_date = '2026-11-10';
+  PERFORM hz_test.eq('insert stores the reason as other (D-29)', stored, 'other');
   PERFORM hz_test.expect_error(
     $q$INSERT INTO public.habit_days (user_id, local_date, created_at, updated_at)
        VALUES ('00000000-0000-4000-8000-0000000000aa', '2026-02-30', now(), now())$q$, 'out of range');

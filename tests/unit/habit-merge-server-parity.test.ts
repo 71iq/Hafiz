@@ -107,6 +107,11 @@ function buildCases(): MergeCase[] {
     ["equal status and session ties on zone", [row({ tz: "Asia/Amman" }), row({ tz: "Europe/Berlin" })]],
     ["null session sorts first", [row({ source_session_id: null, tz: "Europe/Berlin" }), row({ source_session_id: "s1", tz: null })]],
     ["same excuse time ties on reason", [excuse("illness", T(9)), excuse("travel", T(9))]],
+    // D-29: a v4 client uploads 'other' for an excuse an older client uploaded with its reason.
+    ["v4 'other' ties a legacy reason that sorts before it", [excuse("illness", T(9)), excuse("other", T(9))]],
+    ["v4 'other' ties a legacy reason that sorts after it", [excuse("travel", T(9)), excuse("other", T(9))]],
+    ["a later v4 'other' replaces a legacy reason", [excuse("menstruation", T(8)), excuse("other", T(10))]],
+    ["a legacy withdrawal after a v4 excuse removes it", [excuse("other", T(8)), excuse(null, T(10))]],
     [
       "same instant spelled differently ties on reason",
       [excuse("illness", "2026-11-13T12:00:00Z"), excuse("travel", "2026-11-13T12:00:00.000Z")],
@@ -146,6 +151,38 @@ describe("server habit merge fixture (DB-02)", () => {
   it.each(fixture.map((entry) => [entry.name, entry] as const))("%s: every order merges to the expected row", (_, entry) => {
     for (const order of permutations(entry.rows)) {
       expect(mergeAll(order)).toEqual(entry.expected);
+    }
+  });
+});
+
+/**
+ * D-29: after migration 20261128140000 the trigger stores 'other' for any reason, after the merge.
+ * learning_consistency.test.sql expects each stored row to be the fixture's expected row with its
+ * reason replaced; this proves that holds for every order, because the backstop picks the same excuse
+ * (time and presence) as the merge of the original rows. Times compare as instants, as the server
+ * stores them.
+ */
+describe("server excuse backstop (D-29)", () => {
+  const shared = (row: HabitDayRow): HabitDayRow => ({ ...row, reason: row.reason === null ? null : "other" });
+  const instants = (row: HabitDayRow) => ({
+    ...row,
+    excuse_updated_at: row.excuse_updated_at === null ? null : new Date(row.excuse_updated_at).toISOString(),
+    created_at: new Date(row.created_at).toISOString(),
+    updated_at: new Date(row.updated_at).toISOString(),
+  });
+  const serverStore = (rows: HabitDayRow[]) =>
+    rows.slice(1).reduce((stored, next) => shared(mergeHabitDays(stored, next)), shared(rows[0]));
+  const fixture: MergeCase[] = JSON.parse(fs.readFileSync(FIXTURE, "utf8"));
+
+  it.each(fixture.map((entry) => [entry.name, entry] as const))("%s: the stored row is the merge with 'other'", (_, entry) => {
+    for (const order of permutations(entry.rows)) {
+      expect(instants(serverStore(order))).toEqual(instants(shared(entry.expected)));
+    }
+  });
+
+  it("keeps every excused day excused", () => {
+    for (const entry of fixture) {
+      expect({ name: entry.name, status: serverStore(entry.rows).status }).toEqual({ name: entry.name, status: entry.expected.status });
     }
   });
 });

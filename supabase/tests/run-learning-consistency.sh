@@ -11,7 +11,9 @@
 #    a former minor's hidden rows, a minor on the Board and an adult's photo with the old functions; the
 #    under-18 removal must refuse to run over a row written privately and leave the database as it was,
 #    then runs twice in single transactions, and remove_minor_setting.test.sql checks the result.
-#    20261128120000 runs twice in single transactions. Then
+#    20261128120000 runs twice in single transactions. excuse_reason_backstop.test.sql writes reasons as
+#    a 1.0.21 client would, 20261128140000 runs twice in single transactions, and the test checks that
+#    no stored row changed and that new writes store 'other'. Then
 #    learning_consistency.test.sql (merge parity, RLS as several users, every RPC) and
 #    learning_consistency_races.sh (two-session races on the board, reflection counts and account
 #    deletion). 20261117213000 is not applied: it replaces public.handle_new_user, an auth trigger
@@ -139,6 +141,14 @@ for run in first second; do
   apply "$MIGRATED" --single-transaction <"$ROOT/supabase/migrations/20261128120000_habit_rules_from.sql"
   echo "applied 20261128120000_habit_rules_from.sql ($run run)"
 done
+# D-29: the excuse reason backstop over reasons a 1.0.21 client uploaded. It only replaces a trigger
+# function and rewrites no stored row, so a second run changes nothing.
+pg "$MIGRATED" -v phase=before <"$ROOT/supabase/tests/excuse_reason_backstop.test.sql" >/dev/null
+for run in first second; do
+  apply "$MIGRATED" --single-transaction <"$ROOT/supabase/migrations/20261128140000_excuse_reason_backstop.sql"
+  echo "applied 20261128140000_excuse_reason_backstop.sql ($run run)"
+done
+pg "$MIGRATED" -v phase=after <"$ROOT/supabase/tests/excuse_reason_backstop.test.sql" >/dev/null
 dump "$MIGRATED" >"$WORK/migrated.sql"
 
 echo "== SQL tests"

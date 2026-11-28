@@ -430,6 +430,33 @@ export async function createSchema(db: DatabaseExecutor): Promise<void> {
       cancelled_at TEXT
     );
 
+    -- Engagement history on this device (P-02): stored line picks, offers and their answers, motivation
+    -- answers and measured events. Never synced, restored or uploaded; pruned after 180 days.
+    CREATE TABLE IF NOT EXISTS engagement_log (
+      id TEXT PRIMARY KEY,
+      kind TEXT NOT NULL,
+      local_date TEXT NOT NULL,
+      at TEXT NOT NULL,
+      surface TEXT,
+      slot TEXT,
+      key TEXT,
+      data TEXT NOT NULL DEFAULT '{}'
+    );
+
+    -- One single-flight lock shared by foreground replans and periodic work (3.13). Expires after 2 minutes.
+    CREATE TABLE IF NOT EXISTS engagement_lock (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      owner TEXT NOT NULL,
+      acquired_at TEXT NOT NULL
+    );
+
+    -- The true reason of an excused day (D-29). Device-only: habit_days and uploads carry 'other'.
+    CREATE TABLE IF NOT EXISTS excuse_detail (
+      local_date TEXT PRIMARY KEY,
+      reason TEXT NOT NULL CHECK (reason IN ('illness', 'travel', 'menstruation', 'other')),
+      updated_at TEXT NOT NULL
+    );
+
     -- User bookmarks
     CREATE TABLE IF NOT EXISTS bookmarks (
       surah INTEGER NOT NULL,
@@ -814,6 +841,9 @@ async function createUserMigrationIndexes(db: DatabaseExecutor): Promise<void> {
     "CREATE INDEX IF NOT EXISTS idx_recitation_errors_location ON recitation_errors(surah, ayah, word)",
     "CREATE INDEX IF NOT EXISTS idx_study_log_makeup_for ON study_log(makeup_for) WHERE makeup_for IS NOT NULL",
     "CREATE INDEX IF NOT EXISTS idx_notification_log_date ON notification_log(local_date)",
+    "CREATE INDEX IF NOT EXISTS idx_engagement_log_kind_date ON engagement_log(kind, local_date)",
+    // D-10: one stored pick per surface, date and slot.
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_engagement_log_pick ON engagement_log(surface, local_date, slot) WHERE kind = 'pick'",
   ];
 
   try {
