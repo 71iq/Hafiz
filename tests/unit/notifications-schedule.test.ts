@@ -873,6 +873,27 @@ describe("what a run keeps from its plan (WP-09)", () => {
     expect(plan.slots.filter((slot) => slot.type === "wird_reminder" || slot.type === "quiet_notice")).toEqual([]);
   });
 
+  it("starts LS-1 over on the first run that finds a saved plan, so weeks before setup do not count (2.6)", async () => {
+    fake.permission = { status: "denied", canAskAgain: true };
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    expect(startSince()).toBe(JSON.stringify({ since: TODAY }));
+
+    // Five weeks of reading later, the plan is saved and permission granted at setup.
+    const saved = addDays(TODAY, 35);
+    await writeHifzPlan(store.db, DEFAULT_HIFZ_PLAN);
+    fake.permission = { status: "granted", canAskAgain: true };
+    await rescheduleReminders(store.db, { now: at(saved, 3), language: "en" });
+    expect(startSince()).toBe(JSON.stringify({ since: saved, plan: true }));
+    await rescheduleReminders(store.db, { now: at(addDays(saved, 1), 3), language: "en" });
+    expect(startSince()).toBe(JSON.stringify({ since: saved, plan: true }));
+
+    // Days 1 to 7 after setup each get the start reminder, as on a fresh install.
+    const context = await loadReminderContext(store.db, { now: at(saved, 3), language: "en" });
+    expect(context.input.startSince).toBe(saved);
+    const starts = planNotifications(context.input).slots.filter((slot) => slot.type === "wird_reminder");
+    expect(starts.map((slot) => slot.localDate)).toEqual(Array.from({ length: 7 }, (_, index) => addDays(saved, index)));
+  });
+
   it("stores the start date without notification permission too, so the in-app banner tapers alike", async () => {
     fake.permission = { status: "denied", canAskAgain: false };
     await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });

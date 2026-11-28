@@ -181,7 +181,9 @@ export async function readUiLanguage(db: DatabaseExecutor): Promise<"en" | "ar">
   return values.get("ui_language") === "ar" ? "ar" : "en";
 }
 
-export const startSinceSchema = z.object({ since: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) });
+/** LS-1's day 1 on this device; `plan` is set once the date counts from a saved plan (2.6). */
+export const startSinceSchema = z.object({ since: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), plan: z.literal(true).optional() });
+export type StartSince = z.infer<typeof startSinceSchema>;
 
 export const optInPromptsSchema = z.object({
   count: z.number().int().min(0),

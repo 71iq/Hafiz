@@ -58,6 +58,7 @@ import {
   readUiLanguage,
   remindLaterSchema,
   startSinceSchema,
+  type StartSince,
   writeLocalSetting,
 } from "@/lib/notifications/settings";
 import { NO_REPEAT_DAYS, renderNotification, type Language, type SurahNames } from "@/lib/notifications/templates";
@@ -95,8 +96,11 @@ export type ReminderContext = Readonly<{
   surahNames: SurahNames;
   /** REMIND-07: today's review left, read only while the second sitting is on. */
   reviewLeft: ReviewLeft;
-  /** LS-1: the start date to store, when none is stored yet and nothing has been recited (2.6). */
-  startSinceToStore: LocalDate | null;
+  /**
+   * LS-1: the start date to store, when none is stored yet, or only one from before the plan was
+   * saved, and nothing has been recited (2.6).
+   */
+  startSinceToStore: StartSince | null;
 }>;
 
 const NO_REVIEW_LEFT: ReviewLeft = { hasPlan: false, left: false };
@@ -198,13 +202,19 @@ export async function loadReminderContext(
       readLocalSetting(db, LOCAL_KEYS.backoff, backoffSchema),
       readHifzPlan(db).catch(() => null),
     ]);
-  // LS-1 (2.6) counts its days from the first start reminder: the stored date, or for an install
-  // that has none yet the first wird reminder in the log, else today.
+  // LS-1 (2.6) begins when the plan is saved. Its days count from the stored date, or for an install
+  // that has none yet from the first wird reminder in the log, else today. A date stored before any
+  // plan existed starts over on the first run that finds a plan, so weeks of reading the Mushaf
+  // before setup do not use up the start reminders.
   const recited = days.some((day) => day.status === "done" || day.status === "made_up" || day.status === "earned_back");
-  const storedStart = recited ? null : await readLocalSetting(db, LOCAL_KEYS.startSince, startSinceSchema);
-  const firstLogged = recited || storedStart ? null : await readFirstWirdReminderDate(db, now);
+  const hasPlan = habitSettings.hasPlan;
+  const stored = recited ? null : await readLocalSetting(db, LOCAL_KEYS.startSince, startSinceSchema);
+  const planSaved = hasPlan && stored !== null && stored.plan !== true;
+  const storedStart = planSaved ? null : stored;
+  const firstLogged = recited || stored ? null : await readFirstWirdReminderDate(db, now);
   const startSince = recited ? null : (storedStart?.since ?? (firstLogged && firstLogged < today ? firstLogged : today));
-  const startSinceToStore = !recited && !storedStart ? startSince : null;
+  const startSinceToStore: StartSince | null =
+    startSince !== null && !storedStart ? { since: startSince, ...(hasPlan ? { plan: true } : {}) } : null;
   // NOT-09 counts from the latest session, not from the rows this run reads for templates and caps.
   const previous: IgnoredTally | null =
     storedBackoff && storedBackoff.since !== undefined
@@ -560,12 +570,13 @@ async function recordDoneToday(
 
 /**
  * LS-1 (2.6): the first run that finds nothing recited stores the start date, on every platform and
- * with or without permission, so the in-app banner tapers like the notifications. A failed write
- * is logged and never stops the schedule.
+ * with or without permission, so the in-app banner tapers like the notifications. The first run that
+ * finds a saved plan stores it again from that day. A failed write is logged and never stops the
+ * schedule.
  */
 async function storeStartSince(db: DatabaseExecutor, context: ReminderContext): Promise<void> {
   if (!context.startSinceToStore) return;
-  await writeLocalSetting(db, LOCAL_KEYS.startSince, { since: context.startSinceToStore }).catch((error: unknown) => {
+  await writeLocalSetting(db, LOCAL_KEYS.startSince, context.startSinceToStore).catch((error: unknown) => {
     console.warn("[Reminders] Could not store the start date:", error);
   });
 }
