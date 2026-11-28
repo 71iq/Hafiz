@@ -7,7 +7,7 @@ import { notificationsStrings, type NotificationStringKey } from "@/lib/i18n/fea
 import { strings } from "@/lib/i18n/strings";
 import { formatClockMinutesForDisplay } from "@/lib/notifications/clock";
 import type { PrayerName } from "@/lib/prayer/times";
-import type { NotificationType, PlannedSlot } from "@/lib/notifications/types";
+import { COUNTED_FOR_BACKOFF, WIRD_TYPES, type NotificationType, type PlannedSlot } from "@/lib/notifications/types";
 
 /**
  * Engagement spec v4, 8.1 and 8.2: the reminder bank for the deployed reminder types. A slot's family
@@ -322,6 +322,24 @@ const BY_ID = new Map(NOTIFICATION_TEMPLATES.map((template) => [template.id, tem
 
 export function templateById(id: string): NotificationTemplate | undefined {
   return BY_ID.get(id);
+}
+
+/**
+ * 3.4: al-Kahf merged with the morning wird reminder (notifTKahfMerged) keeps the friday_kahf type
+ * but stands in for the morning wird cue, so it is treated as a wird reminder.
+ */
+export function isMergedKahf(type: string, templateId: string | null | undefined): boolean {
+  return type === "friday_kahf" && !!templateId && templateById(templateId)?.family === "kahfMerged";
+}
+
+/** About today's wird (WIRD_TYPES), the merged al-Kahf notification included. */
+export function isWirdNotification(type: string, templateId: string | null | undefined): boolean {
+  return WIRD_TYPES.has(type as NotificationType) || isMergedKahf(type, templateId);
+}
+
+/** Counted as ignored for back-off (NOT-09), the merged al-Kahf notification included. */
+export function countsForBackoff(type: string, templateId: string | null | undefined): boolean {
+  return COUNTED_FOR_BACKOFF.has(type as NotificationType) || isMergedKahf(type, templateId);
 }
 
 /** NOT-12: a template is not repeated within 15 days for the same type. */

@@ -268,6 +268,26 @@ describe("rescheduleReminders", () => {
     expect(logCount(`local_date = '${TODAY}' AND type = 'wird_reminder'`)).toBe(1);
   });
 
+  it("treats the merged al-Kahf reminder as the morning wird reminder: Later, the badge and the done-day tray (3.4, 2.9.2)", async () => {
+    const friday = addDays(TODAY, 1);
+    await seed(lastDays(6, 0));
+    await writeReminderPref(store.db, { kind: "type", type: "friday_kahf", value: true });
+    await writeReminderPref(store.db, { kind: "anchor", value: { kind: "clock", minutes: 8 * 60 } });
+    await writeReminderPref(store.db, { kind: "badge", value: true });
+    fake.badgeOnDelivery = true;
+    await rescheduleReminders(store.db, { now: at(friday, 3), language: "en" });
+    const merged = fake.scheduled.find((item) => item.data.type === "friday_kahf" && item.data.localDate === friday)!;
+    expect(merged.request.body).toContain("Surah al-Kahf, then today's wird");
+    expect({ later: merged.request.remindLaterAction, badge: merged.request.badge }).toEqual({ later: true, badge: true });
+
+    // It fires at 08:00 and the day is done by 08:30: the next run takes it out of the tray.
+    osFires(at(friday, 8));
+    fake.presented = [{ osId: merged.osId, data: merged.data }];
+    await seed([friday]);
+    await rescheduleReminders(store.db, { now: at(friday, 8, 30), language: "en" });
+    expect(fake.dismissed).toContain(merged.osId);
+  });
+
   it("cancels everything when the master switch is off or permission is missing", async () => {
     await seed(lastDays(5));
     await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });

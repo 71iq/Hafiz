@@ -82,6 +82,12 @@ describe("back-off counting (8.11, NOT-09)", () => {
     expect(tally(rows, NOW.toISOString())).toBe(0);
   });
 
+  it("counts an ignored merged al-Kahf reminder, which stands in for the morning wird reminder (3.4)", () => {
+    const merged = { ...row("friday_kahf", daysAgo(2)), template_id: "notifTKahfMerged" };
+    const plain = { ...row("friday_kahf", daysAgo(1)), template_id: "notifTKahf1" };
+    expect(tally([merged, plain])).toBe(1);
+  });
+
   it("never counts an ignored review reminder, so the second sitting cannot thin the main reminder (REMIND-07)", () => {
     const rows = [row("review_reminder", daysAgo(3)), row("review_reminder", daysAgo(2)), row("review_reminder", daysAgo(1))];
     expect(tally(rows)).toBe(0);

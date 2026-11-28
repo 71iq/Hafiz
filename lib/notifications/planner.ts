@@ -35,6 +35,7 @@ import {
   chooseTemplate,
   encodeStep,
   hasTemplate,
+  isMergedKahf,
   templateById,
   type TemplateFamily,
   type TemplateUse,
@@ -866,7 +867,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
         if (reason) late.push(skipOf(candidate, reason));
         else {
           timed.push(candidate);
-          if (projected !== null && COUNTED_FOR_BACKOFF.has(candidate.type) && counts(candidate)) projected += 1;
+          if (projected !== null && countedForBackoff(candidate) && counts(candidate)) projected += 1;
         }
       }
       const merged = mergeKahf(timed);
@@ -882,7 +883,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
     for (const candidate of final.dropped) skipped.push(skipOf(candidate, "cap"));
     accepted.push(...final.kept);
     if (dayStart !== null)
-      projectedIgnored = dayStart + final.kept.filter((candidate) => COUNTED_FOR_BACKOFF.has(candidate.type)).length;
+      projectedIgnored = dayStart + final.kept.filter(countedForBackoff).length;
   }
 
   // Templates, in time order so earlier slots count toward later no-repeat checks.
@@ -975,9 +976,14 @@ function spacingBetween(a: { type: string; morning?: boolean }, b: { type: strin
   return COLLISION_MINUTES;
 }
 
+/** NOT-09: the merged al-Kahf notification stands in for the morning wird reminder, so it counts. */
+function countedForBackoff(candidate: Candidate): boolean {
+  return COUNTED_FOR_BACKOFF.has(candidate.type) || (candidate.type === "friday_kahf" && candidate.family === "kahfMerged");
+}
+
 /** Notifications already shown count as the morning cue when they were one. */
 function shownMorning(item: DeliveredReminder): boolean {
-  if (item.type === "friday_kahf") return templateById(item.templateId)?.family === "kahfMerged";
+  if (item.type === "friday_kahf") return isMergedKahf(item.type, item.templateId);
   return ["wird_reminder", "makeup_window", "grace_used", "comeback", "quiet_notice"].includes(item.type);
 }
 
@@ -1011,7 +1017,7 @@ function resolveCollisions(
 function bucketOfShown(item: DeliveredReminder): Bucket {
   if (item.type === "late_reminder") return "bedtime";
   if (item.type === "review_reminder") return "extra";
-  if (item.type === "friday_kahf") return templateById(item.templateId)?.family === "kahfMerged" ? "wird" : "extra";
+  if (item.type === "friday_kahf") return isMergedKahf(item.type, item.templateId) ? "wird" : "extra";
   return "wird";
 }
 

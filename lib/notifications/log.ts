@@ -1,5 +1,6 @@
 import type { DatabaseExecutor } from "@/lib/database/types";
-import { COUNTED_FOR_BACKOFF, type NotificationLogRow } from "@/lib/notifications/types";
+import { countsForBackoff } from "@/lib/notifications/templates";
+import type { NotificationLogRow } from "@/lib/notifications/types";
 
 /**
  * "Ignored" means no session started within 2 hours of delivery (8.11). The same window marks a
@@ -52,7 +53,7 @@ export type LogCursor = Readonly<{ at: string; id: string }>;
  */
 export type IgnoredTally = Readonly<{ count: number; since: string | null; cursor: LogCursor | null }>;
 
-type TallyRow = Pick<NotificationLogRow, "id" | "type"> & FiredFields;
+type TallyRow = Pick<NotificationLogRow, "id" | "type"> & Partial<Pick<NotificationLogRow, "template_id">> & FiredFields;
 
 function afterCursor(row: TallyRow, cursor: LogCursor | null): boolean {
   if (cursor === null) return true;
@@ -90,7 +91,7 @@ export function advanceIgnoredTally(
     // A cancelled reminder that never showed waits out the same 2 hours, so the cursor stays behind.
     const settlesAt = fired ? responseWindowOf(row).end : Date.parse(row.scheduled_for) + CONVERSION_WINDOW_MS;
     if (!(settlesAt <= now.getTime())) break;
-    if (fired && (COUNTED_FOR_BACKOFF as ReadonlySet<string>).has(row.type)) count += 1;
+    if (fired && countsForBackoff(row.type, row.template_id)) count += 1;
     cursor = { at: row.scheduled_for, id: row.id };
   }
   return { count, since: latestSession, cursor };
@@ -148,9 +149,9 @@ export async function readLatestSessionAt(db: DatabaseExecutor): Promise<string 
 export async function readBackoffRows(
   db: DatabaseExecutor,
   from: string | null,
-): Promise<Pick<NotificationLogRow, "id" | "type" | "scheduled_for" | "cancelled_at" | "delivered_at">[]> {
+): Promise<Pick<NotificationLogRow, "id" | "type" | "template_id" | "scheduled_for" | "cancelled_at" | "delivered_at">[]> {
   return db.getAllAsync(
-    `SELECT id, type, scheduled_for, cancelled_at, delivered_at FROM notification_log WHERE scheduled_for >= ?
+    `SELECT id, type, template_id, scheduled_for, cancelled_at, delivered_at FROM notification_log WHERE scheduled_for >= ?
       ORDER BY scheduled_for, id`,
     [from === null ? "" : new Date(from).toISOString()],
   );

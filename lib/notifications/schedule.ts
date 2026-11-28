@@ -61,19 +61,19 @@ import {
   type StartSince,
   writeLocalSetting,
 } from "@/lib/notifications/settings";
-import { NO_REPEAT_DAYS, renderNotification, type Language, type SurahNames } from "@/lib/notifications/templates";
+import {
+  isWirdNotification,
+  NO_REPEAT_DAYS,
+  renderNotification,
+  type Language,
+  type SurahNames,
+} from "@/lib/notifications/templates";
 import { loadReviewLeft, type ReviewLeft } from "@/lib/hifz/review-left";
 import { HIFZ_PAGES_DECK_ID, HIFZ_NEW_LINES_DECK_ID } from "@/lib/hifz/units";
 import { readHifzPlan } from "@/lib/hifz/plan";
 import { getSmartDeckCandidateCardIds, SMART_DECK_IDS } from "@/lib/fsrs/smart-decks";
 import { readDailyDeckIds } from "@/lib/study/daily-decks";
-import {
-  WIRD_TYPES,
-  type NotificationLogRow,
-  type NotificationType,
-  type PlannedSlot,
-  type ReminderPrefs,
-} from "@/lib/notifications/types";
+import type { NotificationLogRow, PlannedSlot, ReminderPrefs } from "@/lib/notifications/types";
 
 const DAY_MS = 86_400_000;
 /**
@@ -440,14 +440,14 @@ function renderDesired(
     const later = new Date(slot.at.getTime() + REMIND_LATER_DELAY_MS);
     const remindLaterAction =
       prefs.types.remind_later &&
-      WIRD_TYPES.has(slot.type) &&
+      isWirdNotification(slot.type, slot.templateId) &&
       slot.type !== "remind_later" &&
       input.clock.dateOf(later) === slot.localDate &&
       remindLaterFits(input, slot.localDate, later);
     const badge =
       reminderPlatform.badgeOnDelivery &&
       prefs.badge &&
-      WIRD_TYPES.has(slot.type) &&
+      isWirdNotification(slot.type, slot.templateId) &&
       !(slot.type === "makeup_window" && slot.localDate === coveredDate);
     // The badge joins the key only when set, so every reminder without one keeps its key.
     const keyParts = [slot.type, slot.localDate, slot.at.getTime(), title, body, remindLaterAction];
@@ -522,10 +522,12 @@ async function dismissStale(
   reviewStillDue: boolean,
 ): Promise<void> {
   const today = context.input.clock.dateOf(now);
-  const coveredWird = (type: string, localDate: LocalDate) =>
+  // The tray data names no template, so the merged al-Kahf notification is found by its log row.
+  const templateOf = new Map(context.log.map((row) => [row.id, row.template_id] as const));
+  const coveredWird = (type: string, localDate: LocalDate, templateId: string | undefined) =>
     covered &&
     localDate === today &&
-    WIRD_TYPES.has(type as NotificationType) &&
+    isWirdNotification(type, templateId) &&
     !(makeUpOpen && type === "makeup_window");
   const stale = new Set(
     presented
@@ -533,12 +535,12 @@ async function dismissStale(
         (item) =>
           item.data.localDate < today ||
           (item.data.localDate === today && item.data.type === "review_reminder" && !reviewStillDue) ||
-          coveredWird(item.data.type, item.data.localDate),
+          coveredWird(item.data.type, item.data.localDate, templateOf.get(item.data.logId)),
       )
       .map((item) => item.osId),
   );
   for (const row of context.log) {
-    if (row.os_id && Date.parse(row.scheduled_for) <= now.getTime() && coveredWird(row.type, row.local_date)) {
+    if (row.os_id && Date.parse(row.scheduled_for) <= now.getTime() && coveredWird(row.type, row.local_date, row.template_id)) {
       stale.add(row.os_id);
     }
   }
