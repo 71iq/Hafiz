@@ -82,6 +82,21 @@ describe("the session-end Zayt (spec 7.1 order)", () => {
   });
 });
 
+describe("the render catalog", () => {
+  it("selects each first-week level and the themed sixth-day sparkle", () => {
+    const { zaytClip } = jest.requireActual<typeof import("@/lib/zayt/animations")>("@/lib/zayt/animations");
+    const { FIRST_WEEK, STILLS } = jest.requireActual<typeof import("@/lib/zayt/assets")>("@/lib/zayt/assets");
+    for (const level of [1, 2, 3, 4, 5] as const) {
+      expect(zaytClip({ tier: "S", animation: "A20", level }, "beige").animated).toBe(FIRST_WEEK[level].shared);
+    }
+    for (const theme of ["light", "beige", "dark", "amoled"] as const) {
+      const clip = zaytClip({ tier: "S", animation: "A20", level: 6 }, theme);
+      expect(clip.animated).toBe(FIRST_WEEK[6][theme]);
+      expect(clip.start).toBe(STILLS.S.rest.shared);
+    }
+  });
+});
+
 describe("ZaytAnimation (10.2 and 10.3)", () => {
   it("plays a new event once, and a remount shows the poster", async () => {
     const view = render(<ZaytAnimation tier="S" animation="A06" height={64} presentationId="result:a" />);
