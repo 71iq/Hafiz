@@ -15,7 +15,7 @@ import {
   type WirdTally,
 } from "@/lib/habit/minimum";
 import type { HifzPlan } from "@/lib/hifz/plan";
-import { formatMinutes, formatNewLines, formatPages } from "@/lib/i18n/count";
+import { formatMinutes, formatNewLines, formatPages, type GrammaticalCase } from "@/lib/i18n/count";
 import type { ReminderFactValues } from "@/lib/notifications/planner";
 import type { StudyStep } from "@/lib/study/resolve";
 
@@ -56,20 +56,21 @@ const STEP_WORDS: Readonly<Record<Language, Readonly<{ halfPage: string; lessTha
 };
 
 /**
- * {{step}} and its relatives in the nominative. Halves are worded here ("half a page"), not by
- * formatPages, which writes "½ page" (2.8). Case forms (:acc, :gen) arrive with WP-15.
+ * {{step}} and its relatives, in the case the line asks for ({{makeUpStep:gen}}, 8.0). Halves are
+ * worded here ("half a page"), not by formatPages, which writes "½ page" (2.8). Without vowel marks
+ * only one and two change with the case (صفحتين، صفحةٍ واحدة).
  */
-export function formatStep(amount: StepAmount, language: Language): string {
+export function formatStep(amount: StepAmount, language: Language, grammaticalCase: GrammaticalCase = "nom"): string {
   const words = STEP_WORDS[language];
   switch (amount.unit) {
     case "pages":
-      return amount.pages === 0.5 ? words.halfPage : formatPages(amount.pages, language);
+      return amount.pages === 0.5 ? words.halfPage : formatPages(amount.pages, language, grammaticalCase);
     case "lessThanPage":
       return words.lessThanPage;
     case "minutes":
-      return formatMinutes(amount.minutes, language);
+      return formatMinutes(amount.minutes, language, grammaticalCase);
     case "newLines":
-      return formatNewLines(amount.lines, language);
+      return formatNewLines(amount.lines, language, grammaticalCase);
     case "fewCards":
       return words.fewCards;
   }
