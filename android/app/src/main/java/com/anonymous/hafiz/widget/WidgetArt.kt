@@ -91,8 +91,9 @@ object WidgetArt {
     }
 
   /**
-   * A pose's idle loop, as a layout whose ProgressBar runs the frame list: the urgency faces' own
-   * movement (a bounce, a foot tap, a drip, a tremble) or the slow blink of the calm poses. Seated
+   * A pose's idle loop, as a layout whose ProgressBar runs the frame list: the eager bounce or the
+   * slow blink of the calm and warm poses (engagement 4.4; the warm set's small bounce is WP-22 art,
+   * so it blinks until then). The retired faces keep their loops in the bundle until WP-22. Seated
    * and celebrating stills have none.
    */
   fun idle(pose: String): Int? =
@@ -136,9 +137,6 @@ object WidgetArt {
       else -> null
     }
 
-  /** The waiting flame: what to draw, whether to tint it like the text, and its loop if any. */
-  data class Waiting(val drawable: Int, val tinted: Boolean, val loop: Int?)
-
   /**
    * The ember frames' outline: white on dark skies and cards, dark on light ones, and the System
    * theme's own text color on its plain card, which follows the launcher's day or night.
@@ -146,36 +144,16 @@ object WidgetArt {
   enum class Outline { LIGHT, DARK, SYSTEM }
 
   /**
-   * Spec 4.6: while today waits, the flame's ember grows with the urgency, with Zayt or without.
-   * Calm days show the outline with a small ember, tinted like the text; from the nudge the ember
-   * glows warm, from two to four hours left it pulses, and in the last hour it pulses red. The ember
-   * frames carry their own colors, since frame lists cannot be tinted on every Android version.
+   * Engagement 4.2: the evening glow of a stake evening (eager and last), still: no pulse, so the
+   * lamp never counts down (D-60). The red embers are retired from selection (4.4) and stay in the
+   * bundle until WP-22 removes them. The frames carry their own colors, since frame lists cannot be
+   * tinted on every Android version.
    */
-  fun waiting(urgency: String, outline: Outline): Waiting =
-    when (urgency) {
-      "nudge" ->
-        Waiting(
-          when (outline) {
-            Outline.LIGHT -> R.drawable.hafiz_widget_flame_ember_light_dim
-            Outline.DARK -> R.drawable.hafiz_widget_flame_ember_dark_dim
-            Outline.SYSTEM -> R.drawable.hafiz_widget_flame_ember_system_dim
-          },
-          false,
-          null,
-        )
-      "urgent", "critical" ->
-        when (outline) {
-          Outline.LIGHT -> Waiting(R.drawable.hafiz_widget_flame_ember_light_bright, false, R.layout.hafiz_widget_flame_ember_light)
-          Outline.DARK -> Waiting(R.drawable.hafiz_widget_flame_ember_dark_bright, false, R.layout.hafiz_widget_flame_ember_dark)
-          Outline.SYSTEM -> Waiting(R.drawable.hafiz_widget_flame_ember_system_bright, false, R.layout.hafiz_widget_flame_ember_system)
-        }
-      "last" ->
-        when (outline) {
-          Outline.LIGHT -> Waiting(R.drawable.hafiz_widget_flame_ember_red_light_bright, false, R.layout.hafiz_widget_flame_ember_red_light)
-          Outline.DARK -> Waiting(R.drawable.hafiz_widget_flame_ember_red_dark_bright, false, R.layout.hafiz_widget_flame_ember_red_dark)
-          Outline.SYSTEM -> Waiting(R.drawable.hafiz_widget_flame_ember_red_system_bright, false, R.layout.hafiz_widget_flame_ember_red_system)
-        }
-      else -> Waiting(R.drawable.hafiz_widget_flame_unlit, true, null)
+  fun glow(outline: Outline): Int =
+    when (outline) {
+      Outline.LIGHT -> R.drawable.hafiz_widget_flame_ember_light_bright
+      Outline.DARK -> R.drawable.hafiz_widget_flame_ember_dark_bright
+      Outline.SYSTEM -> R.drawable.hafiz_widget_flame_ember_system_bright
     }
 
   fun day(mark: String): Int =
@@ -186,6 +164,11 @@ object WidgetArt {
       else -> R.drawable.hafiz_widget_day_empty
     }
 
+  /**
+   * The lamp for an entry. Lit, it shows the lifetime tier (D-35), which never falls; tiers 6 to 8
+   * share the t6 art until WP-22 exports the last tiers. Unlit and glowing lamps do not change with
+   * the tier yet. A day off shows the outline.
+   */
   fun flame(entry: WidgetEntry): Int =
     when (entry.flame) {
       "lit" ->
@@ -198,7 +181,7 @@ object WidgetArt {
           5 -> R.drawable.hafiz_widget_flame_lit_t5
           else -> R.drawable.hafiz_widget_flame_lit_t6
         }
-      "out" -> R.drawable.hafiz_widget_flame_out
+      "outline" -> R.drawable.hafiz_widget_flame_out
       else -> R.drawable.hafiz_widget_flame_unlit
     }
 }

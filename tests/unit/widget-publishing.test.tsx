@@ -3,6 +3,8 @@ import { AppState, type AppStateStatus } from "react-native";
 import { emitReviewActivity } from "@/lib/fsrs/review-events";
 import { deviceZoneKey } from "@/lib/habit/dates";
 import { emitHabitChanged } from "@/lib/habit/use-habit-overview";
+import { storePick } from "@/lib/engagement/log";
+import { notifyRemindersRescheduled } from "@/lib/notifications/events";
 import { emitSyncCompleted } from "@/lib/sync/events";
 import { loadWidgetInput } from "@/lib/widget/load";
 import { publishWidget, requestWidgetRefresh, setWidgetPublishOptions } from "@/lib/widget/publish";
@@ -45,6 +47,7 @@ jest.mock("@/lib/habit/dates", () => ({
   deviceZoneKey: jest.fn(() => "Asia/Riyadh|-180"),
 }));
 jest.mock("@/lib/widget/load", () => ({ loadWidgetInput: jest.fn() }));
+jest.mock("@/lib/engagement/log", () => ({ storePick: jest.fn(async () => undefined) }));
 jest.mock("@/lib/widget/publish", () => {
   const actual = jest.requireActual<typeof import("@/lib/widget/publish")>("@/lib/widget/publish");
   return {
@@ -67,6 +70,7 @@ beforeEach(() => {
   jest.mocked(publishWidget).mockClear();
   jest.mocked(setWidgetPublishOptions).mockClear();
   jest.mocked(loadWidgetInput).mockReset();
+  jest.mocked(storePick).mockClear();
   mockPublish.mockClear();
   mockClear.mockClear();
   jest.spyOn(AppState, "addEventListener").mockImplementation((_type, listener) => {
@@ -134,6 +138,14 @@ describe("useWidgetPublishing triggers (spec 6.5)", () => {
     act(() => jest.advanceTimersByTime(1499));
     expect(publishWidget).not.toHaveBeenCalled();
     act(() => jest.advanceTimersByTime(1));
+    expect(publishWidget).toHaveBeenCalledTimes(1);
+  });
+
+  it("republishes after a reminder plan that changed, so change points follow the reminders (engagement 4.3)", () => {
+    mount();
+    jest.mocked(publishWidget).mockClear();
+    act(() => notifyRemindersRescheduled());
+    act(() => jest.advanceTimersByTime(1500));
     expect(publishWidget).toHaveBeenCalledTimes(1);
   });
 
@@ -234,7 +246,7 @@ describe("useWidgetPublishing triggers (spec 6.5)", () => {
 });
 
 /** A begin-state input for the real builder, in the requested language. */
-function stubInput(language: "en" | "ar", now: Date): WidgetBuildInput {
+function stubInput(language: "en" | "ar", now: Date, picks?: ReadonlyMap<string, string>): WidgetBuildInput {
   const clock = {
     at: (date: string, minutes: number) => new Date(Date.parse(`${date}T00:00:00Z`) + minutes * 60_000),
     dateOf: (at: Date) => at.toISOString().slice(0, 10),
@@ -243,17 +255,23 @@ function stubInput(language: "en" | "ar", now: Date): WidgetBuildInput {
   };
   return {
     now,
-    clock,
+    clockInput: {
+      clock,
+      prayers: () => null,
+      anchor: { kind: "clock", minutes: 6 * 60 },
+      reviewAnchor: null,
+      ramadanAnchor: null,
+      isRamadan: () => false,
+      sleepMinutes: 23 * 60,
+    },
     timeZone: "UTC",
     habit: { days: [], pause: null },
-    prayers: () => null,
-    eveningStartsAt: (date) => clock.at(date, 21 * 60),
     plan: { date: clock.dateOf(now), plan: "none", reviewLeft: false, pagesLeft: 0, minutesLeft: 0, moreDueAt: null },
     language,
     appearance: { colorMode: "system" },
     showZayt: true,
     showNumbers: true,
-    todayFinishedAt: null,
+    picks,
   };
 }
 
@@ -315,6 +333,38 @@ describe("publishWidget (spec 6.4)", () => {
     expect(mockClear).toHaveBeenCalledTimes(1);
     expect(mockPublish).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledWith("[Widget] Could not publish:", expect.any(Error));
+  });
+
+  it("stores the lines it published that differ from the stored ones, after the publish (D-10)", async () => {
+    const now = new Date();
+    jest.mocked(loadWidgetInput).mockImplementation(async (_db, options) => stubInput(options.language, options.now));
+    actualPublish.setWidgetPublishOptions({ language: "en", themeMode: "white", effectiveTheme: "white" });
+    await expect(actualPublish.publishWidget(mockDb as never)).resolves.toMatchObject({ status: "published" });
+    const stored = jest.mocked(storePick).mock.calls.map(([, pick]) => pick);
+    expect(stored.length).toBeGreaterThan(0);
+    expect(stored[0]).toMatchObject({
+      surface: "widget",
+      date: now.toISOString().slice(0, 10),
+      slot: expect.any(String),
+    });
+    // A replan that finds the same lines stored writes nothing.
+    jest.mocked(storePick).mockClear();
+    const picks = new Map(stored.map((pick) => [`${pick.date}|${pick.slot}`, pick.key]));
+    jest
+      .mocked(loadWidgetInput)
+      .mockImplementation(async (_db, options) => stubInput(options.language, options.now, picks));
+    await actualPublish.publishWidget(mockDb as never);
+    expect(storePick).not.toHaveBeenCalled();
+  });
+
+  it("stores no line when native rejects the timeline", async () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    jest.mocked(loadWidgetInput).mockImplementation(async (_db, options) => stubInput(options.language, options.now));
+    mockPublish.mockRejectedValueOnce(new Error("E_WIDGET_INVALID"));
+    actualPublish.setWidgetPublishOptions({ language: "en", themeMode: "white", effectiveTheme: "white" });
+    await expect(actualPublish.publishWidget(mockDb as never)).resolves.toEqual({ status: "failed" });
+    expect(storePick).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 
   it("never loads or builds where the widget is unsupported", async () => {

@@ -152,6 +152,8 @@ export const widgetStrings = {
     "w.note.planLeft": "Left in today's plan: {{left}}",
     "w.note.cheer": "A cheer from {{buddy}}",
     "w.note.laterSet": "Later: {{nextSitting}}",
+    // {{nextSitting}} for w.note.next on a prayer anchor (8.7's worst case is "tomorrow after Maghrib").
+    "w.nextSitting.after": "tomorrow after {{prayer}}",
     "w.set.timeLeft": "Show today's deadline on the widget",
     "w.set.timeLeftHint": "Off keeps the widget calm all day.",
     "w.offer.title": "Zayt on your home screen",
@@ -331,6 +333,7 @@ export const widgetStrings = {
     "w.note.planLeft": "بقي في خطة اليوم {{left}}",
     "w.note.cheer": "تحية من {{buddy}}",
     "w.note.laterSet": "لاحقًا: {{nextSitting}}",
+    "w.nextSitting.after": "غدًا بعد {{prayer}}",
     "w.set.timeLeft": "إظهار موعد اليوم في الأداة",
     "w.set.timeLeftHint": "عند الإيقاف تبقى الأداة هادئة طوال اليوم.",
     "w.offer.title": "زيت على شاشتك الرئيسية",

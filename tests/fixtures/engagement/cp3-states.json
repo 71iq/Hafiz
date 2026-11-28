@@ -221,8 +221,7 @@
         {
           "wp": "WP-07",
           "rule": "the entry commits after the 8-second toast or on background; undo before that writes nothing; the day counts in habit_streak and adds 0 Board points (D-62)"
-        },
-        { "wp": "WP-04", "rule": "in rest (R_day to E) the widget sits and nothing escalates" }
+        }
       ]
     },
     {

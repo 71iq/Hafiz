@@ -1,14 +1,15 @@
 import fs from "node:fs";
 import path from "node:path";
-import { widgetArt } from "@/lib/widget/copy";
+import { WIDGET_POSE_SETS } from "@/lib/widget/copy";
 import { WIDGET_PALETTES } from "@/lib/widget/palette";
 import {
   WIDGET_FLAMES,
+  WIDGET_LEVELS,
   WIDGET_MAX_TIER,
   WIDGET_POSES,
   WIDGET_SCENES,
   WIDGET_STATES,
-  WIDGET_URGENCIES,
+  WIDGET_TAPS,
 } from "@/lib/widget/types";
 
 const root = path.resolve(__dirname, "../..");
@@ -91,7 +92,8 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
     for (const layout of kotlin.matchAll(/R\.layout\.(hafiz_widget_\w+)/g)) {
       expect([layout[1], fs.existsSync(path.join(res, `layout/${layout[1]}.xml`))]).toEqual([layout[1], true]);
     }
-    const flames = [...Array.from({ length: WIDGET_MAX_TIER + 1 }, (_, tier) => `lit_t${tier}`), "unlit", "out"];
+    // Tiers 6 to 8 share the t6 art until WP-22 (WidgetArt.flame); the outline is flame_out.
+    const flames = [...Array.from({ length: 7 }, (_, tier) => `lit_t${tier}`), "unlit", "out"];
     for (const flame of flames) {
       const name = `hafiz_widget_flame_${flame}`;
       expect([
@@ -111,22 +113,61 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
     expect(roomy.replace('android:maxWidth="165dp"', 'android:maxWidth="112dp"')).toBe(regular);
   });
 
-  it("has a celebration clip for every pose a done day or milestone can show", () => {
+  it("has a celebration clip for every pose a done day or milestone can show, halo forms included", () => {
     const kotlin = fs.readFileSync(
       path.join(root, "android/app/src/main/java/com/anonymous/hafiz/widget/WidgetArt.kt"),
       "utf8",
     );
     const celebration = /fun celebration[\s\S]*?else -> null/.exec(kotlin)![0];
-    const poses = new Set<string>();
-    for (const evening of [false, true]) {
-      for (let day = 1; day <= 28; day += 1) {
-        const date = `2026-11-${String(day).padStart(2, "0")}`;
-        for (const state of ["done", "milestone"] as const) {
-          for (const late of [false, true]) poses.add(widgetArt(state, "none", evening, date, late)[1]);
-        }
+    const poses = [
+      ...WIDGET_POSE_SETS.done,
+      ...WIDGET_POSE_SETS.done.map((pose) => `${pose}_halo`),
+      ...WIDGET_POSE_SETS.milestone,
+    ];
+    for (const pose of poses) expect([pose, celebration.includes(`"${pose}" ->`)]).toEqual([pose, true]);
+  });
+
+  it("builds every 4.4 set from bundled stills and no retired face (P-03, P-10)", () => {
+    const retired = ["worried", "anxious", "panicked", "relieved", "lonely", "fretful", "nervous", "frantic"];
+    for (const [set, poses] of Object.entries(WIDGET_POSE_SETS)) {
+      for (const pose of poses as readonly string[]) {
+        expect([set, pose, (WIDGET_POSES as readonly string[]).includes(pose)]).toEqual([set, pose, true]);
+        expect([set, pose, retired.includes(pose)]).toEqual([set, pose, false]);
+        expect([set, pose, fs.existsSync(path.join(res, `drawable-nodpi/hafiz_widget_zayt_${pose}.webp`))]).toEqual([
+          set,
+          pose,
+          true,
+        ]);
       }
     }
-    for (const pose of poses) expect([pose, celebration.includes(`"${pose}" ->`)]).toEqual([pose, true]);
+  });
+
+  it("gives the wide sizes a Later time view, in every layout they use", () => {
+    const renderer = fs.readFileSync(
+      path.join(root, "android/app/src/main/java/com/anonymous/hafiz/widget/WidgetRenderer.kt"),
+      "utf8",
+    );
+    const layouts = new Set(
+      [...renderer.matchAll(/^\s+\w+\(R\.layout\.(hafiz_widget_\w+),[^\n]*laterView = true/gm)].map(
+        (match) => match[1],
+      ),
+    );
+    expect([...layouts].sort()).toEqual(["hafiz_widget_wide", "hafiz_widget_wide_roomy", "hafiz_widget_wide_tall"]);
+    for (const layout of layouts) {
+      expect([layout, read(`layout/${layout}.xml`).includes('android:id="@+id/widget_later"')]).toEqual([layout, true]);
+    }
+    for (const layout of ["hafiz_widget_tile", "hafiz_widget_short", "hafiz_widget_strip", "hafiz_widget_compact"]) {
+      expect([layout, read(`layout/${layout}.xml`).includes("widget_later")]).toEqual([layout, false]);
+    }
+  });
+
+  it("wakes nothing for the widget: the boundary alarm is non-wakeup RTC (D-60)", () => {
+    const scheduler = fs.readFileSync(
+      path.join(root, "android/app/src/main/java/com/anonymous/hafiz/widget/WidgetScheduler.kt"),
+      "utf8",
+    );
+    expect(scheduler).toContain("AlarmManager.RTC,");
+    expect(scheduler).not.toContain("RTC_WAKEUP");
   });
 
   it("lets the Kotlin parser accept exactly the states, scenes, poses and flames JavaScript sends", () => {
@@ -143,8 +184,10 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
     expect(set("SCENES")).toEqual([...WIDGET_SCENES].sort());
     expect(set("POSES")).toEqual([...WIDGET_POSES].sort());
     expect(set("FLAMES")).toEqual([...WIDGET_FLAMES].sort());
-    expect(set("URGENCIES")).toEqual([...WIDGET_URGENCIES].sort());
+    expect(set("LEVELS")).toEqual([...WIDGET_LEVELS].sort());
+    expect(set("TAPS")).toEqual([...WIDGET_TAPS].sort());
     expect(kotlin).toContain(`const val MAX_TIER = ${WIDGET_MAX_TIER}`);
+    expect(kotlin).toContain("const val VERSION = 3");
   });
 
   it("declares the three receivers unexported, boot completed and no exact alarms", () => {

@@ -73,6 +73,24 @@ class HafizWidgetModule(reactContext: ReactApplicationContext) : ReactContextBas
     }
   }
 
+  /**
+   * Engagement 4.3 and 4.7: renders the stored timeline again without publishing, so an entry whose
+   * change point moved onto a notification shows when that notification arrives.
+   */
+  @ReactMethod
+  fun refreshNow(promise: Promise) {
+    val context = reactApplicationContext.applicationContext
+    WidgetWork.executor.execute {
+      try {
+        WidgetWork.refresh(context)
+        promise.resolve(null)
+      } catch (error: Exception) {
+        WidgetLog.failure("refreshNow", error)
+        promise.reject(E_FAILED, error.javaClass.simpleName)
+      }
+    }
+  }
+
   @ReactMethod
   fun clearTimeline(promise: Promise) {
     val context = reactApplicationContext.applicationContext

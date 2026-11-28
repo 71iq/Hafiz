@@ -6,10 +6,12 @@ import android.content.Context
 import android.content.Intent
 
 /**
- * Spec 9.3: one inexact alarm for the next entry boundary. Inexact alarms never fire early and need
- * no exact-alarm permission; Doze may defer them by minutes, and each render picks the entry from the
- * current time, so a late alarm only delays a change. Reusing one PendingIntent replaces the previous
- * alarm, so there is never more than one.
+ * Spec 9.3 and engagement D-60: one inexact, non-wakeup alarm for the next entry boundary. A widget
+ * is seen only with the screen on, and a non-wakeup alarm due while the device sleeps is delivered
+ * when it next wakes, so the widget is current whenever it can be seen without waking the phone for
+ * it. Inexact alarms never fire early and need no exact-alarm permission; each render picks the
+ * entry from the current time, so a late alarm only delays a change. Reusing one PendingIntent
+ * replaces the previous alarm, so there is never more than one.
  */
 object WidgetScheduler {
   private const val REQUEST_TICK = 1001
@@ -25,7 +27,7 @@ object WidgetScheduler {
 
   fun schedule(context: Context, boundary: Long) {
     val alarms = context.getSystemService(AlarmManager::class.java) ?: return
-    alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, boundary + SLACK_MS, tick(context))
+    alarms.set(AlarmManager.RTC, boundary + SLACK_MS, tick(context))
   }
 
   fun cancel(context: Context) {

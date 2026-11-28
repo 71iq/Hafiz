@@ -14,6 +14,8 @@ type HafizWidgetModule = NativeModule & {
   publishTimeline: (json: string) => Promise<WidgetPlacement>;
   publishCelebration?: (json: string) => Promise<WidgetPlacement>;
   clearTimeline: () => Promise<void>;
+  /** Missing on a native build before the v3 widget, which JS never runs against. */
+  refreshNow?: () => Promise<void>;
   getPlacement: () => Promise<WidgetPlacement>;
   canRequestPin: () => Promise<boolean>;
   requestPin: (kind: WidgetKind) => Promise<boolean>;
@@ -32,6 +34,7 @@ export const widgetPlatform: WidgetPlatform = native
       publish: (json, celebrate) =>
         celebrate && native.publishCelebration ? native.publishCelebration(json) : native.publishTimeline(json),
       clear: () => native.clearTimeline(),
+      refreshNow: () => (native.refreshNow ? native.refreshNow() : Promise.resolve()),
       getPlacement: () => native.getPlacement(),
       canRequestPin: () => native.canRequestPin(),
       requestPin: (kind) => native.requestPin(kind),

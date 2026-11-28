@@ -7,9 +7,11 @@ import java.math.BigDecimal
 import java.util.TimeZone
 
 /**
- * The widget timeline contract, mirroring lib/widget/types.ts and lib/widget/schema.ts (spec 7). Both
- * sides enforce the same rules, so a timeline JavaScript accepts is one this parser accepts. A new
- * field needs a version bump on both sides.
+ * The widget timeline contract, mirroring lib/widget/types.ts and lib/widget/schema.ts (spec 7,
+ * engagement spec v4 section 4). Both sides enforce the same rules, so a timeline JavaScript accepts
+ * is one this parser accepts. A new field needs a version bump on both sides. JS and native ship
+ * together in each APK, so a timeline of another version renders the neutral state until Hafiz next
+ * publishes.
  */
 data class WidgetColors(
   val surface: Int,
@@ -25,8 +27,8 @@ data class WidgetDay(val mark: String, val label: String)
 data class WidgetEntry(
   val startsAt: Long,
   val state: String,
-  /** Time left before the streak is at stake, "none" when nothing is; drives the waiting flame. */
-  val urgency: String,
+  /** Engagement 4.3: none, calm, steady, eager, last or rest. `last` is still: no loop plays. */
+  val level: String,
   val scene: String,
   /** Null when Show Zayt is off. */
   val pose: String?,
@@ -34,8 +36,13 @@ data class WidgetEntry(
   val tier: Int,
   val count: String?,
   val line: String?,
+  /** The 2 by 1 sizes show the line beside the count only when this is set (engagement 4.5). */
+  val lineKey: Boolean,
+  /** Spoken only, in contentDescription. */
   val note: String?,
-  /** Seven days, oldest first, or empty for a version 1 timeline. */
+  /** The waiting Later reminder's time, shown on the wide sizes, or null. */
+  val later: String?,
+  /** Seven days, oldest first. */
   val week: List<WidgetDay>,
   val contentDescription: String,
   val tap: String,
@@ -56,10 +63,9 @@ data class WidgetTimeline(
 class InvalidTimelineException(val reason: String) : Exception(reason)
 
 object WidgetLimits {
-  const val VERSION = 2
-  /** A version 1 timeline stored before an upgrade still renders until Hafiz next publishes. */
-  const val LEGACY_VERSION = 1
-  const val MAX_TIER = 6
+  const val VERSION = 3
+  /** The lamp's lifetime tier, capped; lit_t6 draws tiers 6 to 8 until WP-22 ships their art. */
+  const val MAX_TIER = 8
   const val MAX_ENTRIES = 64
   const val MAX_BYTES = 65_536
   const val MAX_SPAN_MS = 7L * 86_400_000L + 2L * 3_600_000L
@@ -67,7 +73,7 @@ object WidgetLimits {
   const val MAX_INSTANT = 4_102_444_800_000L
   val STATES = setOf(
     "begin", "fresh_start", "open_day", "open_evening", "make_up", "earn_back_open",
-    "earn_back_done", "done", "safe", "milestone", "kept", "paused",
+    "earn_back_done", "done", "welcome", "safe", "milestone", "day_off", "rest",
   )
   val SCENES = setOf(
     "dawn", "morning", "day", "golden", "dusk", "night", "midnight", "sunrise", "radiant", "radiant_night", "milestone", "calm",
@@ -79,25 +85,20 @@ object WidgetLimits {
     "worried_halo", "anxious_halo", "panicked_halo", "relieved_halo",
     "fretful", "nervous", "frantic", "nervous_halo", "frantic_halo",
   )
-  val URGENCIES = setOf("none", "calm", "steady", "nudge", "urgent", "critical", "last")
-  val FLAMES = setOf("lit", "unlit", "out")
+  val LEVELS = setOf("none", "calm", "steady", "eager", "last", "rest")
+  val FLAMES = setOf("lit", "unlit", "glow", "outline")
   val DAY_MARKS = setOf("lit", "kept", "open", "empty")
   const val WEEK_DAYS = 7
-  val TAPS = setOf("wird", "home")
-  val LIT_STATES = setOf("earn_back_done", "done", "safe", "milestone", "kept")
+  val TAPS = setOf("wird", "home", "kahf")
 }
 
 object WidgetTimelineParser {
   private val TOP_KEYS = setOf("version", "generatedAt", "expiresAt", "timeZone", "language", "direction", "colorMode", "colors", "entries")
   private val ENTRY_KEYS = setOf(
-    "startsAt", "state", "urgency", "scene", "pose", "flame", "tier", "count", "line", "note", "week", "contentDescription", "tap",
+    "startsAt", "state", "level", "scene", "pose", "flame", "tier", "count", "line", "lineKey", "note", "later", "week",
+    "contentDescription", "tap",
   )
   private val DAY_KEYS = setOf("mark", "label")
-  private val LEGACY_ENTRY_KEYS = setOf(
-    "startsAt", "state", "marker", "count", "countCaption", "headline", "detail", "note", "image", "contentDescription", "tap",
-  )
-  private val LEGACY_MARKERS = setOf("begin", "open", "done", "kept", "paused")
-  private val LEGACY_IMAGES = setOf("rest", "warm", "glow", "sit")
   private val COLOR_KEYS = setOf("surface", "textPrimary", "textSecondary", "accent", "accentText")
   private val COLOR = Regex("^#[0-9A-F]{6}$")
   private val TIME_ZONE = Regex("^[A-Za-z0-9_+\\-/:]+$")
@@ -111,8 +112,7 @@ object WidgetTimelineParser {
 
     // Rule 1.
     val version = integer(root["version"], "version")
-    if (version != WidgetLimits.VERSION.toLong() && version != WidgetLimits.LEGACY_VERSION.toLong()) fail("version")
-    val legacy = version == WidgetLimits.LEGACY_VERSION.toLong()
+    if (version != WidgetLimits.VERSION.toLong()) fail("version")
     // Rule 2.
     val generatedAt = instant(root["generatedAt"])
     val expiresAt = instant(root["expiresAt"])
@@ -139,7 +139,7 @@ object WidgetTimelineParser {
     if (list.isEmpty() || list.size > WidgetLimits.MAX_ENTRIES) fail("entries")
     val entries = list.map {
       val map = it as? Map<*, *> ?: fail("entry")
-      if (legacy) parseLegacyEntry(map) else parseEntry(map)
+      parseEntry(map)
     }
     if (entries[0].startsAt != generatedAt) fail("first")
     for (index in 1 until entries.size) {
@@ -171,14 +171,16 @@ object WidgetTimelineParser {
     return WidgetEntry(
       startsAt = instant(map["startsAt"]),
       state = enumValue(map["state"], WidgetLimits.STATES, "state"),
-      urgency = enumValue(map["urgency"], WidgetLimits.URGENCIES, "urgency"),
+      level = enumValue(map["level"], WidgetLimits.LEVELS, "level"),
       scene = enumValue(map["scene"], WidgetLimits.SCENES, "scene"),
       pose = if (map["pose"] == null) null else enumValue(map["pose"], WidgetLimits.POSES, "pose"),
       flame = enumValue(map["flame"], WidgetLimits.FLAMES, "flame"),
       tier = tier.toInt(),
       count = count,
       line = line,
+      lineKey = map["lineKey"] as? Boolean ?: fail("lineKey"),
       note = text(map["note"], 80, nullable = true, reason = "note"),
+      later = text(map["later"], 48, nullable = true, reason = "later"),
       week = parseWeek(map["week"]),
       contentDescription = text(map["contentDescription"], 400, nullable = false, reason = "description")!!,
       tap = enumValue(map["tap"], WidgetLimits.TAPS, "tap"),
@@ -193,50 +195,6 @@ object WidgetTimelineParser {
       exactKeys(day, DAY_KEYS, "week")
       WidgetDay(enumValue(day["mark"], WidgetLimits.DAY_MARKS, "week"), text(day["label"], 3, nullable = false, reason = "week")!!)
     }
-  }
-
-  /**
-   * A version 1 entry, validated by its own rules and shown in the version 2 look. It has no time of
-   * day, so open days get the midday sky until Hafiz publishes again.
-   */
-  private fun parseLegacyEntry(map: Map<*, *>): WidgetEntry {
-    exactKeys(map, LEGACY_ENTRY_KEYS, "entryKeys")
-    val state = enumValue(map["state"], WidgetLimits.STATES, "state")
-    enumValue(map["marker"], LEGACY_MARKERS, "marker")
-    val image = if (map["image"] == null) null else enumValue(map["image"], LEGACY_IMAGES, "image")
-    val count = text(map["count"], 12, nullable = true, reason = "count")
-    val caption = text(map["countCaption"], 24, nullable = true, reason = "caption")
-    if ((count == null) != (caption == null)) fail("caption")
-    text(map["detail"], 120, nullable = true, reason = "detail")
-    val (scene, pose) = when (state) {
-      "begin", "fresh_start", "make_up" -> "dawn" to "wave"
-      "open_evening" -> "dusk" to "glow"
-      "earn_back_done" -> "sunrise" to "open"
-      "done" -> "radiant" to "shimmer"
-      "safe" -> "radiant" to "warm"
-      "milestone" -> "milestone" to "milestone"
-      "kept", "paused" -> "calm" to "sit"
-      else -> "day" to "wave"
-    }
-    return WidgetEntry(
-      startsAt = instant(map["startsAt"]),
-      state = state,
-      urgency = "none",
-      scene = scene,
-      pose = if (image == null) null else pose,
-      flame = when {
-        state == "begin" || state == "fresh_start" -> "out"
-        state in WidgetLimits.LIT_STATES -> "lit"
-        else -> "unlit"
-      },
-      tier = 0,
-      count = count,
-      line = text(map["headline"], 48, nullable = false, reason = "headline"),
-      note = text(map["note"], 80, nullable = true, reason = "note"),
-      week = emptyList(),
-      contentDescription = text(map["contentDescription"], 400, nullable = false, reason = "description")!!,
-      tap = enumValue(map["tap"], WidgetLimits.TAPS, "tap"),
-    )
   }
 
   private fun exactKeys(map: Map<*, *>, keys: Set<String>, reason: String) {

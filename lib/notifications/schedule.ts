@@ -46,6 +46,7 @@ import {
   type ReminderFactValues,
   type SkippedSlot,
 } from "@/lib/notifications/planner";
+import { notifyRemindersRescheduled } from "@/lib/notifications/events";
 import { reminderPlatform } from "@/lib/notifications/platform";
 import type { PresentedReminder, ReminderData, ReminderResponse, ScheduledReminder } from "@/lib/notifications/platform-types";
 import { hijriDateOf, isRamadan, RAMADAN_MONTH } from "@/lib/notifications/ramadan";
@@ -709,6 +710,7 @@ async function runReschedule(db: AppDatabase, now: Date, language?: Language): P
       console.warn("[Reminders] Could not schedule a reminder:", error);
     }
   }
+  if (created > 0 || cancel.length > 0) notifyRemindersRescheduled();
   return { status: "scheduled", plan, kept: keep.length, created, cancelled: cancel.length, failed };
 }
 

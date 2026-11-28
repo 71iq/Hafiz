@@ -820,6 +820,7 @@ export const COPY_META = {
   "w.note.planLeft": { surface: "widgetNote", family: "w", voice: "plain", max: [38, 32] },
   "w.note.cheer": { surface: "widgetNote", family: "w", voice: "plain", max: [33, 28] },
   "w.note.laterSet": { surface: "widgetNote", family: "w", voice: "plain", max: [29, 23] },
+  "w.nextSitting.after": { surface: "widgetOther", family: "nextSitting", voice: "plain" },
   "w.set.timeLeft": { surface: "widgetOther", family: "set", voice: "plain" },
   "w.set.timeLeftHint": { surface: "widgetOther", family: "set", voice: "plain" },
   "w.offer.title": { surface: "widgetOther", family: "offer", voice: "plain" },

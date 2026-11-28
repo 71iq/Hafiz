@@ -5,7 +5,7 @@ import { WIDGET_MAX_BYTES, WIDGET_MAX_SPAN_MS, type WidgetEntry, type WidgetTime
 
 const FIXTURES = path.resolve(__dirname, "../fixtures/widget");
 const readFixture = (name: string): unknown => JSON.parse(fs.readFileSync(path.join(FIXTURES, name), "utf8"));
-const valid = () => readFixture("timeline-v2-valid.json") as WidgetTimeline;
+const valid = () => readFixture("timeline-v3-valid.json") as WidgetTimeline;
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 type MutableTimeline = Mutable<Omit<WidgetTimeline, "entries">> & { entries: Mutable<WidgetEntry>[] };
@@ -27,15 +27,16 @@ describe("widget timeline fixtures", () => {
   });
 
   it("rejects the invalid fixtures as named", () => {
-    expect(accepts(readFixture("timeline-v2-invalid-order.json"))).toBe(false);
-    expect(accepts(readFixture("timeline-v2-invalid-version.json"))).toBe(false);
+    expect(accepts(readFixture("timeline-v3-invalid-order.json"))).toBe(false);
+    expect(accepts(readFixture("timeline-v3-invalid-version.json"))).toBe(false);
   });
 });
 
 describe("widget timeline validation (spec 7.4)", () => {
   const cases: [string, (timeline: MutableTimeline & Record<string, unknown>) => void][] = [
     ["version 1", (t) => Object.assign(t, { version: 1 })],
-    ["version 3", (t) => Object.assign(t, { version: 3 })],
+    ["version 2", (t) => Object.assign(t, { version: 2 })],
+    ["version 4", (t) => Object.assign(t, { version: 4 })],
     ["an unknown top-level key", (t) => Object.assign(t, { extra: true })],
     ["an unknown entry key", (t) => Object.assign(t.entries[0], { extra: true })],
     ["no entries", (t) => (t.entries = [])],
@@ -69,8 +70,16 @@ describe("widget timeline validation (spec 7.4)", () => {
     ["an unknown scene", (t) => Object.assign(t.entries[0], { scene: "noon" })],
     ["an unknown pose", (t) => Object.assign(t.entries[0], { pose: "cheer" })],
     ["an unknown flame", (t) => Object.assign(t.entries[0], { flame: "frozen" })],
-    ["a tier above 6", (t) => Object.assign(t.entries[0], { tier: 7 })],
-    ["an unknown urgency", (t) => Object.assign(t.entries[0], { urgency: "panic" })],
+    ["a tier above 8", (t) => Object.assign(t.entries[0], { tier: 9 })],
+    ["an unknown level", (t) => Object.assign(t.entries[0], { level: "panic" })],
+    ["a version 2 urgency", (t) => Object.assign(t.entries[0], { urgency: "calm" })],
+    ["no level", (t) => delete (t.entries[0] as Record<string, unknown>).level],
+    ["a lineKey that is not a boolean", (t) => Object.assign(t.entries[0], { lineKey: "yes" })],
+    ["no lineKey", (t) => delete (t.entries[0] as Record<string, unknown>).lineKey],
+    ["no later", (t) => delete (t.entries[0] as Record<string, unknown>).later],
+    ["a Later of 49 characters", (t) => (t.entries[0].later = "x".repeat(49))],
+    ["the retired kept state", (t) => Object.assign(t.entries[0], { state: "kept" })],
+    ["the retired out flame", (t) => Object.assign(t.entries[0], { flame: "out" })],
     ["a fractional tier", (t) => Object.assign(t.entries[0], { tier: 1.5 })],
     ["a version 1 field", (t) => Object.assign(t.entries[0], { headline: "Today's wird awaits" })],
     ["a week of six days", (t) => (t.entries[0].week = t.entries[0].week.slice(1))],
@@ -86,6 +95,19 @@ describe("widget timeline validation (spec 7.4)", () => {
     const timeline = variant(change);
     expect(accepts(timeline)).toBe(false);
     expect(() => serializeWidgetTimeline(timeline as WidgetTimeline)).toThrow(WidgetTimelineError);
+  });
+
+  it("accepts the v4 states, levels, flames, taps and a Later time", () => {
+    for (const change of [
+      { state: "day_off", flame: "outline", tap: "home" },
+      { state: "rest", level: "rest" },
+      { state: "welcome", level: "none", flame: "lit" },
+      { state: "open_evening", level: "last", flame: "glow" },
+      { tap: "kahf", lineKey: true },
+      { later: "Later: 4:30 PM", tier: 8 },
+    ]) {
+      expect([change, accepts(variant((t) => Object.assign(t.entries[0], change)))]).toEqual([change, true]);
+    }
   });
 
   it("accepts the System theme without colors", () => {

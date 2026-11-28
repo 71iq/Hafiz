@@ -31,7 +31,7 @@
         { "from": -3, "to": 0, "status": "paused" }
       ],
       "expect": { "headline": "kept_today", "todayStatus": "paused" },
-      "pending": [{ "wp": "WP-04", "rule": "the widget shows day_off, the same art and line as excused and rest days" }]
+      "pending": []
     },
     {
       "id": "cp2-rest-day-paused-row",
@@ -237,9 +237,7 @@
       "setupDaysAgo": 300,
       "history": [{ "from": -260, "to": -11, "status": "done" }],
       "expect": { "headline": "fresh_start" },
-      "pending": [
-        { "wp": "WP-04", "rule": "the lamp keeps lifetime tier 5 and shows no number until a wird day is done (D-35)" }
-      ]
+      "pending": []
     },
     {
       "id": "cp2-arm-off-home-eager",
@@ -399,9 +397,7 @@
       "history": [{ "from": -10, "to": -1, "status": "done" }],
       "expect": { "headline": "at_risk", "streak": 10 },
       "future": { "tzChange": { "from": "Asia/Riyadh", "to": "Europe/London" } },
-      "pending": [
-        { "wp": "WP-04", "rule": "the widget shows its neutral state until the next publish in the new zone" }
-      ]
+      "pending": []
     },
     {
       "id": "v2-upgrading-user",

@@ -6,6 +6,7 @@ import { subscribeReviewActivity } from "@/lib/fsrs/review-events";
 import { deviceZoneKey, localDateOf } from "@/lib/habit/dates";
 import { useLocalToday } from "@/lib/habit/use-day-boundary";
 import { subscribeHabitChanged } from "@/lib/habit/use-habit-overview";
+import { subscribeRemindersRescheduled } from "@/lib/notifications/events";
 import { useSettings } from "@/lib/settings/context";
 import { subscribeSyncCompleted } from "@/lib/sync/events";
 import { widgetPlatform } from "@/lib/widget/platform";
@@ -18,7 +19,8 @@ const ZONE_CHECK_MS = 60_000;
 /**
  * Spec 6.5: republishes the widget timeline on start, on language, theme, account and day changes,
  * on return to the foreground and on going to the background, after a time zone change, reviews,
- * habit changes, sync with new data, a Show numbers change and a widget placed or removed. Mount
+ * habit changes, sync with new data, a Show numbers change, a reminder plan that changed and a widget
+ * placed or removed. Mount
  * once, beside the reminder lifecycle. Does nothing where the widget is unsupported.
  */
 export function useWidgetPublishing(): void {
@@ -91,6 +93,8 @@ export function useWidgetPublishing(): void {
       }
     });
     const unsubscribeRefresh = subscribeWidgetRefresh(publish);
+    // New reminder times, a Later included, move the widget's change points (engagement 4.3, 4.7).
+    const unsubscribeReminders = subscribeRemindersRescheduled(settleThenPublish);
     const unsubscribePlacement = widgetPlatform.subscribePlacement(publish);
     return () => {
       owner.abort();
@@ -101,6 +105,7 @@ export function useWidgetPublishing(): void {
       unsubscribeHabit();
       unsubscribeSync();
       unsubscribeRefresh();
+      unsubscribeReminders();
       unsubscribePlacement();
     };
   }, [active, db, userId, today]);

@@ -28,7 +28,13 @@ import { engagementTimes, type EngagementClockInput, type EngagementTimes } from
 import { eagerStartOf, realDeadline, type RealDeadline } from "@/lib/engagement/deadline";
 import { eveningKind as chooseEveningKind, EVENING_KINDS, type EveningHistory, type EveningKind } from "@/lib/engagement/evening";
 import { deriveFacts, type EngagementFacts } from "@/lib/engagement/facts";
-import { planNotifications, type BackoffLevel, type PlannerInput, type PlanResult } from "@/lib/notifications/planner";
+import {
+  engagementClockOf,
+  planNotifications,
+  type BackoffLevel,
+  type PlannerInput,
+  type PlanResult,
+} from "@/lib/notifications/planner";
 import { renderNotification } from "@/lib/notifications/templates";
 import { DEFAULT_REMINDER_PREFS, type PlannedSlot, type ReminderPrefs } from "@/lib/notifications/types";
 import { createPrayerTimesLookup, type PrayerLocation } from "@/lib/prayer/times";
@@ -537,11 +543,10 @@ export function buildCase(
   };
   const widgetInput = (language: Language): WidgetBuildInput => ({
     now,
-    clock,
+    // The planner's 2.3 clock, so the widget and the reminders read the same times.
+    clockInput: engagementClockOf(planner),
     timeZone: place.zone,
     habit: { days, pause, rules, ...habitInputs },
-    prayers,
-    eveningStartsAt: (date) => buildDayTimes(dayTimesInput, date).atRiskAt,
     plan: {
       date: today,
       plan: fixture.plan.kind,
@@ -554,7 +559,15 @@ export function buildCase(
     appearance: { colorMode: "fixed", colors: WIDGET_PALETTES.beige },
     showZayt: true,
     showNumbers: true,
-    todayFinishedAt: fixture.finishedAt ? clock.at(today, minutesOf(fixture.finishedAt)) : null,
+    minimum: fixture.minimum,
+    showStreak: fixture.showStreak,
+    profile: fixture.profile,
+    setupDate: planner.setupDate,
+    // The kind today's plan chose, as engagement_log stores it for the widget (2.5.1, P-17).
+    storedEvening: plan.evenings.find((evening) => evening.localDate === today)?.kind ?? null,
+    pastEvenings: planner.pastEvenings,
+    kahf: prefs.types.friday_kahf,
+    notificationTimes: plan.slots.map((slot) => slot.at.getTime()),
   });
   const widget = { en: buildWidgetTimeline(widgetInput("en")), ar: buildWidgetTimeline(widgetInput("ar")) };
   const widgetToday = {} as Record<Language, WidgetEntry[]>;

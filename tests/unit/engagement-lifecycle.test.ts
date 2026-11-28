@@ -60,6 +60,7 @@ import { decodeStep, templateById } from "@/lib/notifications/templates";
 import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import { isSetAsideToday } from "@/lib/notifications/planner";
 import { strings } from "@/lib/i18n/strings";
+import { selectWidgetEntry } from "@/lib/widget/timeline";
 
 const MINUTE = 60_000;
 
@@ -279,12 +280,11 @@ const RULES: readonly Rule[] = [
       c.widgetToday.en.flatMap((entry) => {
         const at = new Date(Math.max(entry.startsAt, c.now.getTime()));
         const escalated =
-          ["nudge", "urgent", "critical", "last"].includes(entry.urgency) ||
-          ["eager", "distress"].includes(poseFamily(entry.pose) ?? "");
+          entry.level === "eager" || entry.level === "last" || ["eager", "distress"].includes(poseFamily(entry.pose) ?? "");
         if (!escalated || c.oracle.escalationAllowed(at)) return [];
         const view = c.oracle.stakeAt(at);
         return [
-          `widget ${hhmmOf(c.clock, at)} urgency ${entry.urgency} pose ${entry.pose} with stake ${view.stake}, kind ${c.oracle.eveningKind}`,
+          `widget ${hhmmOf(c.clock, at)} level ${entry.level} pose ${entry.pose} with stake ${view.stake}, kind ${c.oracle.eveningKind}`,
         ];
       }),
   },
@@ -826,9 +826,10 @@ describe("rule regressions", () => {
     expect(poseFamily("impatient")).toBe("eager");
     expect(poseFamily("relieved")).toBe("distress");
     expect(poseFamily("relieved_halo")).toBe("distress");
+    // WP-04: a late finish shows the done set, never the relieved face.
     const c = caseOf(byId("ls-done-late-self"));
-    expect(c.widgetToday.en.map((entry) => entry.pose)).toContain("relieved_halo");
-    expect(rule("5.3.distress-pose.widget").check(c)).not.toEqual([]);
+    expect(c.widgetToday.en.map((entry) => entry.pose)).not.toContain("relieved_halo");
+    expect(rule("5.3.distress-pose.widget").check(c)).toEqual([]);
   });
 
   it("a stated evening kind or graceStakeReal must follow from the inputs unless a kind input is present", () => {
@@ -1265,7 +1266,7 @@ describe("WP-03 headline kinds, rest days and settings", () => {
     const snapshot = c.project(c.today, c.now).snapshot;
     expect(snapshot.headline).toEqual({ kind: "rest_day", length: 10 });
     expect(c.home(c.now).message).toEqual({ en: strings.en.habitRestDayToday, ar: strings.ar.habitRestDayToday });
-    expect(c.widgetToday.en.every((entry) => entry.state === "kept")).toBe(true);
+    expect(c.widgetToday.en.every((entry) => entry.state === "day_off")).toBe(true);
     expect(c.todaySlots.filter(({ slot }) => WIRD_TYPES.has(slot.type))).toEqual([]);
   });
 
@@ -1299,6 +1300,74 @@ describe("WP-03 headline kinds, rest days and settings", () => {
   });
 });
 
+describe("WP-04 widget v4", () => {
+  const byId = (id: string) => {
+    const fixture = fixtures.find((candidate) => candidate.id === id);
+    if (!fixture) throw new Error(`no fixture ${id}`);
+    return fixture;
+  };
+
+  it("cp3-offapp-2345-stake: in rest (R_day to E) the widget sits and nothing escalates", () => {
+    const c = caseOf(byId("cp3-offapp-2345-stake"));
+    expect(c.now.getTime()).toBeGreaterThanOrEqual(c.oracle.Rday.getTime());
+    for (const language of LANGUAGES) {
+      const entry = c.widgetAt(language, c.now)!;
+      expect(entry).toMatchObject({ state: "rest", level: "rest", scene: "midnight", pose: "sit", flame: "unlit" });
+    }
+  });
+
+  it("cp2-kept-today-after-pause: the widget shows day_off, the same art and line as excused and rest days", () => {
+    const c = caseOf(byId("cp2-kept-today-after-pause"));
+    const entry = c.widgetAt("en", c.now)!;
+    expect(entry).toMatchObject({
+      state: "day_off",
+      scene: "calm",
+      pose: "sit",
+      flame: "outline",
+      line: strings.en["w.dayoff"],
+      tap: "home",
+    });
+    expect(c.widgetAt("ar", c.now)!.line).toBe(strings.ar["w.dayoff"]);
+  });
+
+  it("cp2-tier5-run-ends: the lamp keeps its lifetime tier and shows no number until a wird day is done (D-35)", () => {
+    const c = caseOf(byId("cp2-tier5-run-ends"));
+    // 250 wird days: the fifth step of the lamp, tier 4 counted from 0.
+    for (const entry of c.widgetToday.en) {
+      expect(entry).toMatchObject({ state: "fresh_start", count: null, tier: 4, flame: "unlit" });
+    }
+  });
+
+  it("v2-tz-change: the widget shows its neutral state until the next publish in the new zone", () => {
+    const c = caseOf(byId("v2-tz-change"));
+    expect(selectWidgetEntry(c.widget.en, c.now.getTime(), false)).toEqual({ kind: "neutral", reason: "zone" });
+    expect(selectWidgetEntry(c.widget.en, c.now.getTime(), true).kind).toBe("entry");
+  });
+
+  it("4.3: the lamp tier never falls across any fixture's timeline", () => {
+    for (const fixture of fixtures) {
+      const c = caseOf(fixture);
+      for (const language of LANGUAGES) {
+        const tiers = c.widget[language].entries.map((entry) => entry.tier);
+        tiers.forEach((tier, index) => {
+          if (index > 0) expect([fixture.id, tier >= tiers[index - 1]]).toEqual([fixture.id, true]);
+        });
+      }
+    }
+  });
+
+  it("4.4 and P-03: no fixture's widget ever shows a retired face, a red ember or the old levels", () => {
+    const retired = new Set(["worried", "anxious", "panicked", "relieved", "lonely", "fretful", "nervous", "frantic"]);
+    for (const fixture of fixtures) {
+      const c = caseOf(fixture);
+      for (const entry of c.widget.en.entries) {
+        const pose = (entry.pose ?? "").replace(/_halo$/, "");
+        expect([fixture.id, retired.has(pose), entry.scene === "dawn_red"]).toEqual([fixture.id, false, false]);
+      }
+    }
+  });
+});
+
 describe("pending behavior, turned on by later packages", () => {
   for (const fixture of fixtures) {
     for (const pending of fixture.pending) {
@@ -1313,5 +1382,4 @@ describe("pending behavior, turned on by later packages", () => {
   );
   it.todo("WP-06 2.9.1: Home's Zayt still has the widget's mood family at every planned instant today");
   it.todo("WP-09 2.9.1: the notification large icon has the widget's mood family at its instant");
-  it.todo("WP-04 4.3: the lamp tier never falls across any fixture's timeline");
 });

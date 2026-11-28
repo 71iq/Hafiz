@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "generatedAt": 1795413600000,
   "expiresAt": 1795986000000,
   "timeZone": "Asia/Riyadh",
@@ -17,14 +17,62 @@
     {
       "startsAt": 1795413600000,
       "state": "open_day",
-      "urgency": "calm",
+      "level": "calm",
       "scene": "morning",
-      "pose": "rest",
+      "pose": "warm",
       "flame": "unlit",
       "tier": 1,
       "count": "12",
       "line": "Warming up over here",
+      "lineKey": false,
       "note": "Plan 3 pages; minimum 1 page",
+      "later": null,
+      "week": [
+        {
+          "mark": "lit",
+          "label": "T"
+        },
+        {
+          "mark": "lit",
+          "label": "W"
+        },
+        {
+          "mark": "lit",
+          "label": "T"
+        },
+        {
+          "mark": "lit",
+          "label": "F"
+        },
+        {
+          "mark": "lit",
+          "label": "S"
+        },
+        {
+          "mark": "lit",
+          "label": "S"
+        },
+        {
+          "mark": "open",
+          "label": "M"
+        }
+      ],
+      "contentDescription": "Warming up over here. Plan 3 pages; minimum 1 page. Streak: 12 days. Double tap to open today's wird.",
+      "tap": "wird"
+    },
+    {
+      "startsAt": 1795446000000,
+      "state": "open_day",
+      "level": "calm",
+      "scene": "day",
+      "pose": "warm",
+      "flame": "unlit",
+      "tier": 1,
+      "count": "12",
+      "line": "Warming up over here",
+      "lineKey": false,
+      "note": "Plan 3 pages; minimum 1 page",
+      "later": null,
       "week": [
         {
           "mark": "lit",
@@ -61,14 +109,16 @@
     {
       "startsAt": 1795424400000,
       "state": "open_day",
-      "urgency": "steady",
+      "level": "steady",
       "scene": "day",
-      "pose": "eager",
+      "pose": "open",
       "flame": "unlit",
       "tier": 1,
       "count": "12",
-      "line": "Your move: 1 page",
+      "line": "Your move: 1 page",
+      "lineKey": false,
       "note": "Plan 3 pages; minimum 1 page",
+      "later": null,
       "week": [
         {
           "mark": "lit",
@@ -99,108 +149,22 @@
           "label": "M"
         }
       ],
-      "contentDescription": "Your move: 1 page. Plan 3 pages; minimum 1 page. Streak: 12 days. Double tap to open today's wird.",
-      "tap": "wird"
-    },
-    {
-      "startsAt": 1795438800000,
-      "state": "open_day",
-      "urgency": "nudge",
-      "scene": "golden",
-      "pose": "impatient",
-      "flame": "unlit",
-      "tier": 1,
-      "count": "12",
-      "line": "Your move: 1 page",
-      "note": "Plan 3 pages; minimum 1 page",
-      "week": [
-        {
-          "mark": "lit",
-          "label": "T"
-        },
-        {
-          "mark": "lit",
-          "label": "W"
-        },
-        {
-          "mark": "lit",
-          "label": "T"
-        },
-        {
-          "mark": "lit",
-          "label": "F"
-        },
-        {
-          "mark": "lit",
-          "label": "S"
-        },
-        {
-          "mark": "lit",
-          "label": "S"
-        },
-        {
-          "mark": "open",
-          "label": "M"
-        }
-      ],
-      "contentDescription": "Your move: 1 page. Plan 3 pages; minimum 1 page. Streak: 12 days. Double tap to open today's wird.",
-      "tap": "wird"
-    },
-    {
-      "startsAt": 1795453200000,
-      "state": "open_day",
-      "urgency": "urgent",
-      "scene": "dusk",
-      "pose": "fretful",
-      "flame": "unlit",
-      "tier": 1,
-      "count": "12",
-      "line": "Your move: 1 page",
-      "note": "Plan 3 pages; minimum 1 page",
-      "week": [
-        {
-          "mark": "lit",
-          "label": "T"
-        },
-        {
-          "mark": "lit",
-          "label": "W"
-        },
-        {
-          "mark": "lit",
-          "label": "T"
-        },
-        {
-          "mark": "lit",
-          "label": "F"
-        },
-        {
-          "mark": "lit",
-          "label": "S"
-        },
-        {
-          "mark": "lit",
-          "label": "S"
-        },
-        {
-          "mark": "open",
-          "label": "M"
-        }
-      ],
-      "contentDescription": "Your move: 1 page. Plan 3 pages; minimum 1 page. Streak: 12 days. Double tap to open today's wird.",
+      "contentDescription": "Your move: 1 page. Plan 3 pages; minimum 1 page. Streak: 12 days. Double tap to open today's wird.",
       "tap": "wird"
     },
     {
       "startsAt": 1795456800000,
-      "state": "open_evening",
-      "urgency": "urgent",
-      "scene": "dusk",
-      "pose": "fretful",
+      "state": "open_day",
+      "level": "steady",
+      "scene": "golden",
+      "pose": "open",
       "flame": "unlit",
       "tier": 1,
       "count": "12",
-      "line": "Your move: 1 page",
+      "line": "2 days to 14 days",
+      "lineKey": true,
       "note": "Plan 3 pages; minimum 1 page",
+      "later": null,
       "week": [
         {
           "mark": "lit",
@@ -231,64 +195,22 @@
           "label": "M"
         }
       ],
-      "contentDescription": "Your move: 1 page. Plan 3 pages; minimum 1 page. Streak: 12 days. Double tap to open today's wird.",
-      "tap": "wird"
-    },
-    {
-      "startsAt": 1795460400000,
-      "state": "open_evening",
-      "urgency": "critical",
-      "scene": "night",
-      "pose": "nervous_halo",
-      "flame": "unlit",
-      "tier": 1,
-      "count": "12",
-      "line": "The drawer stays full",
-      "note": "Plan 3 pages; minimum 1 page",
-      "week": [
-        {
-          "mark": "lit",
-          "label": "T"
-        },
-        {
-          "mark": "lit",
-          "label": "W"
-        },
-        {
-          "mark": "lit",
-          "label": "T"
-        },
-        {
-          "mark": "lit",
-          "label": "F"
-        },
-        {
-          "mark": "lit",
-          "label": "S"
-        },
-        {
-          "mark": "lit",
-          "label": "S"
-        },
-        {
-          "mark": "open",
-          "label": "M"
-        }
-      ],
-      "contentDescription": "The drawer stays full. Plan 3 pages; minimum 1 page. Streak: 12 days. Double tap to open today's wird.",
+      "contentDescription": "2 days to 14 days. Plan 3 pages; minimum 1 page. Streak: 12 days. Double tap to open today's wird.",
       "tap": "wird"
     },
     {
       "startsAt": 1795464000000,
-      "state": "open_evening",
-      "urgency": "last",
+      "state": "rest",
+      "level": "rest",
       "scene": "midnight",
-      "pose": "frantic_halo",
+      "pose": "sit",
       "flame": "unlit",
       "tier": 1,
       "count": "12",
-      "line": "The drawer stays full",
-      "note": "Plan 3 pages; minimum 1 page",
+      "line": "Shh. Tomorrow's a day",
+      "lineKey": false,
+      "note": "11 wird days so far",
+      "later": null,
       "week": [
         {
           "mark": "lit",
@@ -319,20 +241,22 @@
           "label": "M"
         }
       ],
-      "contentDescription": "The drawer stays full. Plan 3 pages; minimum 1 page. Streak: 12 days. Double tap to open today's wird.",
+      "contentDescription": "Shh. Tomorrow's a day. 11 wird days so far. Streak: 12 days. Double tap to open today's wird.",
       "tap": "wird"
     },
     {
       "startsAt": 1795467600000,
       "state": "make_up",
-      "urgency": "calm",
+      "level": "calm",
       "scene": "dawn",
-      "pose": "wave",
+      "pose": "rest",
       "flame": "unlit",
       "tier": 1,
       "count": "12",
       "line": "Yesterday counts till 12:30 PM",
+      "lineKey": true,
       "note": "If not, a grace day covers it",
+      "later": null,
       "week": [
         {
           "mark": "lit",
@@ -364,239 +288,21 @@
         }
       ],
       "contentDescription": "Yesterday counts till 12:30 PM. If not, a grace day covers it. Streak: 12 days. Double tap to open Hafiz.",
-      "tap": "wird"
-    },
-    {
-      "startsAt": 1795469400000,
-      "state": "make_up",
-      "urgency": "steady",
-      "scene": "dawn",
-      "pose": "eager",
-      "flame": "unlit",
-      "tier": 1,
-      "count": "12",
-      "line": "Yesterday counts till 12:30 PM",
-      "note": "If not, a grace day covers it",
-      "week": [
-        {
-          "mark": "lit",
-          "label": "W"
-        },
-        {
-          "mark": "lit",
-          "label": "T"
-        },
-        {
-          "mark": "lit",
-          "label": "F"
-        },
-        {
-          "mark": "lit",
-          "label": "S"
-        },
-        {
-          "mark": "lit",
-          "label": "S"
-        },
-        {
-          "mark": "empty",
-          "label": "M"
-        },
-        {
-          "mark": "open",
-          "label": "T"
-        }
-      ],
-      "contentDescription": "Yesterday counts till 12:30 PM. If not, a grace day covers it. Streak: 12 days. Double tap to open Hafiz.",
-      "tap": "wird"
-    },
-    {
-      "startsAt": 1795483800000,
-      "state": "make_up",
-      "urgency": "nudge",
-      "scene": "dawn",
-      "pose": "warm",
-      "flame": "unlit",
-      "tier": 1,
-      "count": "12",
-      "line": "Yesterday counts till 12:30 PM",
-      "note": "If not, a grace day covers it",
-      "week": [
-        {
-          "mark": "lit",
-          "label": "W"
-        },
-        {
-          "mark": "lit",
-          "label": "T"
-        },
-        {
-          "mark": "lit",
-          "label": "F"
-        },
-        {
-          "mark": "lit",
-          "label": "S"
-        },
-        {
-          "mark": "lit",
-          "label": "S"
-        },
-        {
-          "mark": "empty",
-          "label": "M"
-        },
-        {
-          "mark": "open",
-          "label": "T"
-        }
-      ],
-      "contentDescription": "Yesterday counts till 12:30 PM. If not, a grace day covers it. Streak: 12 days. Double tap to open Hafiz.",
-      "tap": "wird"
-    },
-    {
-      "startsAt": 1795498200000,
-      "state": "make_up",
-      "urgency": "urgent",
-      "scene": "dawn_rose",
-      "pose": "fretful",
-      "flame": "unlit",
-      "tier": 1,
-      "count": "12",
-      "line": "Yesterday's still open!",
-      "note": "If not, a grace day covers it",
-      "week": [
-        {
-          "mark": "lit",
-          "label": "W"
-        },
-        {
-          "mark": "lit",
-          "label": "T"
-        },
-        {
-          "mark": "lit",
-          "label": "F"
-        },
-        {
-          "mark": "lit",
-          "label": "S"
-        },
-        {
-          "mark": "lit",
-          "label": "S"
-        },
-        {
-          "mark": "empty",
-          "label": "M"
-        },
-        {
-          "mark": "open",
-          "label": "T"
-        }
-      ],
-      "contentDescription": "Yesterday's still open! If not, a grace day covers it. Streak: 12 days. Double tap to open Hafiz.",
-      "tap": "wird"
-    },
-    {
-      "startsAt": 1795505400000,
-      "state": "make_up",
-      "urgency": "critical",
-      "scene": "dawn_red",
-      "pose": "anxious",
-      "flame": "unlit",
-      "tier": 1,
-      "count": "12",
-      "line": "Yesterday's still open!",
-      "note": "If not, a grace day covers it",
-      "week": [
-        {
-          "mark": "lit",
-          "label": "W"
-        },
-        {
-          "mark": "lit",
-          "label": "T"
-        },
-        {
-          "mark": "lit",
-          "label": "F"
-        },
-        {
-          "mark": "lit",
-          "label": "S"
-        },
-        {
-          "mark": "lit",
-          "label": "S"
-        },
-        {
-          "mark": "empty",
-          "label": "M"
-        },
-        {
-          "mark": "open",
-          "label": "T"
-        }
-      ],
-      "contentDescription": "Yesterday's still open! If not, a grace day covers it. Streak: 12 days. Double tap to open Hafiz.",
-      "tap": "wird"
-    },
-    {
-      "startsAt": 1795509000000,
-      "state": "make_up",
-      "urgency": "last",
-      "scene": "dawn_red",
-      "pose": "frantic",
-      "flame": "unlit",
-      "tier": 1,
-      "count": "12",
-      "line": "Make up till 12:30 PM",
-      "note": "If not, a grace day covers it",
-      "week": [
-        {
-          "mark": "lit",
-          "label": "W"
-        },
-        {
-          "mark": "lit",
-          "label": "T"
-        },
-        {
-          "mark": "lit",
-          "label": "F"
-        },
-        {
-          "mark": "lit",
-          "label": "S"
-        },
-        {
-          "mark": "lit",
-          "label": "S"
-        },
-        {
-          "mark": "empty",
-          "label": "M"
-        },
-        {
-          "mark": "open",
-          "label": "T"
-        }
-      ],
-      "contentDescription": "Make up till 12:30 PM. If not, a grace day covers it. Streak: 12 days. Double tap to open Hafiz.",
       "tap": "wird"
     },
     {
       "startsAt": 1795512600000,
       "state": "open_day",
-      "urgency": "steady",
+      "level": "calm",
       "scene": "day",
-      "pose": "wave",
+      "pose": "rest",
       "flame": "unlit",
       "tier": 1,
       "count": "13",
-      "line": "Stopwatch: 1 page",
-      "note": "A grace day covered yesterday",
+      "line": "Wird time? Jar's open",
+      "lineKey": false,
+      "note": "11 wird days so far",
+      "later": null,
       "week": [
         {
           "mark": "lit",
@@ -627,20 +333,22 @@
           "label": "T"
         }
       ],
-      "contentDescription": "Stopwatch: 1 page. A grace day covered yesterday. Streak: 13 days. Double tap to open today's wird.",
+      "contentDescription": "Wird time? Jar's open. 11 wird days so far. Streak: 13 days. Double tap to open today's wird.",
       "tap": "wird"
     },
     {
-      "startsAt": 1795525200000,
+      "startsAt": 1795532400000,
       "state": "open_day",
-      "urgency": "nudge",
-      "scene": "golden",
+      "level": "steady",
+      "scene": "day",
       "pose": "warm",
       "flame": "unlit",
       "tier": 1,
       "count": "13",
-      "line": "Stopwatch: 1 page",
-      "note": "A grace day covered yesterday",
+      "line": "Stopwatch: 1 page",
+      "lineKey": false,
+      "note": "11 wird days so far",
+      "later": null,
       "week": [
         {
           "mark": "lit",
@@ -671,64 +379,22 @@
           "label": "T"
         }
       ],
-      "contentDescription": "Stopwatch: 1 page. A grace day covered yesterday. Streak: 13 days. Double tap to open today's wird.",
-      "tap": "wird"
-    },
-    {
-      "startsAt": 1795539600000,
-      "state": "open_day",
-      "urgency": "urgent",
-      "scene": "dusk",
-      "pose": "worried",
-      "flame": "unlit",
-      "tier": 1,
-      "count": "13",
-      "line": "Stopwatch: 1 page",
-      "note": "A grace day covered yesterday",
-      "week": [
-        {
-          "mark": "lit",
-          "label": "W"
-        },
-        {
-          "mark": "lit",
-          "label": "T"
-        },
-        {
-          "mark": "lit",
-          "label": "F"
-        },
-        {
-          "mark": "lit",
-          "label": "S"
-        },
-        {
-          "mark": "lit",
-          "label": "S"
-        },
-        {
-          "mark": "kept",
-          "label": "M"
-        },
-        {
-          "mark": "open",
-          "label": "T"
-        }
-      ],
-      "contentDescription": "Stopwatch: 1 page. A grace day covered yesterday. Streak: 13 days. Double tap to open today's wird.",
+      "contentDescription": "Stopwatch: 1 page. 11 wird days so far. Streak: 13 days. Double tap to open today's wird.",
       "tap": "wird"
     },
     {
       "startsAt": 1795543200000,
       "state": "open_evening",
-      "urgency": "urgent",
+      "level": "eager",
       "scene": "dusk",
-      "pose": "worried",
-      "flame": "unlit",
+      "pose": "eager",
+      "flame": "glow",
       "tier": 1,
       "count": "13",
-      "line": "Stopwatch: 1 page",
-      "note": "A grace day covered yesterday",
+      "line": "Eyes on the clock",
+      "lineKey": false,
+      "note": "11 wird days so far",
+      "later": null,
       "week": [
         {
           "mark": "lit",
@@ -759,20 +425,22 @@
           "label": "T"
         }
       ],
-      "contentDescription": "Stopwatch: 1 page. A grace day covered yesterday. Streak: 13 days. Double tap to open today's wird.",
+      "contentDescription": "Eyes on the clock. 11 wird days so far. Streak: 13 days. Double tap to open today's wird.",
       "tap": "wird"
     },
     {
       "startsAt": 1795546800000,
       "state": "open_evening",
-      "urgency": "critical",
+      "level": "last",
       "scene": "night",
-      "pose": "anxious_halo",
-      "flame": "unlit",
+      "pose": "impatient",
+      "flame": "glow",
       "tier": 1,
       "count": "13",
-      "line": "Eyes on the clock",
-      "note": "A grace day covered yesterday",
+      "line": "Ready, set...",
+      "lineKey": false,
+      "note": "11 wird days so far",
+      "later": null,
       "week": [
         {
           "mark": "lit",
@@ -803,20 +471,22 @@
           "label": "T"
         }
       ],
-      "contentDescription": "Eyes on the clock. A grace day covered yesterday. Streak: 13 days. Double tap to open today's wird.",
+      "contentDescription": "Ready, set. 11 wird days so far. Streak: 13 days. Double tap to open today's wird.",
       "tap": "wird"
     },
     {
       "startsAt": 1795550400000,
-      "state": "open_evening",
-      "urgency": "last",
+      "state": "rest",
+      "level": "rest",
       "scene": "midnight",
-      "pose": "panicked_halo",
+      "pose": "sit",
       "flame": "unlit",
       "tier": 1,
       "count": "13",
-      "line": "Ready, set...",
-      "note": "A grace day covered yesterday",
+      "line": "Couch time for me",
+      "lineKey": false,
+      "note": "11 wird days so far",
+      "later": null,
       "week": [
         {
           "mark": "lit",
@@ -847,20 +517,22 @@
           "label": "T"
         }
       ],
-      "contentDescription": "Ready, set. A grace day covered yesterday. Streak: 13 days. Double tap to open today's wird.",
+      "contentDescription": "Couch time for me. 11 wird days so far. Streak: 13 days. Double tap to open today's wird.",
       "tap": "wird"
     },
     {
       "startsAt": 1795554000000,
       "state": "make_up",
-      "urgency": "calm",
+      "level": "calm",
       "scene": "dawn",
       "pose": "wave",
       "flame": "unlit",
       "tier": 1,
       "count": "13",
       "line": "Yesterday counts till 12:30 PM",
+      "lineKey": true,
       "note": null,
+      "later": null,
       "week": [
         {
           "mark": "lit",
@@ -895,148 +567,18 @@
       "tap": "wird"
     },
     {
-      "startsAt": 1795555800000,
+      "startsAt": 1795588200000,
       "state": "make_up",
-      "urgency": "steady",
-      "scene": "dawn",
+      "level": "eager",
+      "scene": "dawn_rose",
       "pose": "eager",
       "flame": "unlit",
       "tier": 1,
       "count": "13",
-      "line": "Yesterday counts till 12:30 PM",
-      "note": null,
-      "week": [
-        {
-          "mark": "lit",
-          "label": "T"
-        },
-        {
-          "mark": "lit",
-          "label": "F"
-        },
-        {
-          "mark": "lit",
-          "label": "S"
-        },
-        {
-          "mark": "lit",
-          "label": "S"
-        },
-        {
-          "mark": "kept",
-          "label": "M"
-        },
-        {
-          "mark": "empty",
-          "label": "T"
-        },
-        {
-          "mark": "open",
-          "label": "W"
-        }
-      ],
-      "contentDescription": "Yesterday counts till 12:30 PM. Streak: 13 days. Double tap to open Hafiz.",
-      "tap": "wird"
-    },
-    {
-      "startsAt": 1795570200000,
-      "state": "make_up",
-      "urgency": "nudge",
-      "scene": "dawn",
-      "pose": "impatient",
-      "flame": "unlit",
-      "tier": 1,
-      "count": "13",
-      "line": "Yesterday counts till 12:30 PM",
-      "note": null,
-      "week": [
-        {
-          "mark": "lit",
-          "label": "T"
-        },
-        {
-          "mark": "lit",
-          "label": "F"
-        },
-        {
-          "mark": "lit",
-          "label": "S"
-        },
-        {
-          "mark": "lit",
-          "label": "S"
-        },
-        {
-          "mark": "kept",
-          "label": "M"
-        },
-        {
-          "mark": "empty",
-          "label": "T"
-        },
-        {
-          "mark": "open",
-          "label": "W"
-        }
-      ],
-      "contentDescription": "Yesterday counts till 12:30 PM. Streak: 13 days. Double tap to open Hafiz.",
-      "tap": "wird"
-    },
-    {
-      "startsAt": 1795584600000,
-      "state": "make_up",
-      "urgency": "urgent",
-      "scene": "dawn_rose",
-      "pose": "worried",
-      "flame": "unlit",
-      "tier": 1,
-      "count": "13",
       "line": "Rescue window: till 12:30 PM",
+      "lineKey": true,
       "note": null,
-      "week": [
-        {
-          "mark": "lit",
-          "label": "T"
-        },
-        {
-          "mark": "lit",
-          "label": "F"
-        },
-        {
-          "mark": "lit",
-          "label": "S"
-        },
-        {
-          "mark": "lit",
-          "label": "S"
-        },
-        {
-          "mark": "kept",
-          "label": "M"
-        },
-        {
-          "mark": "empty",
-          "label": "T"
-        },
-        {
-          "mark": "open",
-          "label": "W"
-        }
-      ],
-      "contentDescription": "Rescue window: till 12:30 PM. Streak: 13 days. Double tap to open Hafiz.",
-      "tap": "wird"
-    },
-    {
-      "startsAt": 1795591800000,
-      "state": "make_up",
-      "urgency": "critical",
-      "scene": "dawn_red",
-      "pose": "anxious",
-      "flame": "unlit",
-      "tier": 1,
-      "count": "13",
-      "line": "Rescue window: till 12:30 PM",
-      "note": null,
+      "later": null,
       "week": [
         {
           "mark": "lit",
@@ -1073,14 +615,16 @@
     {
       "startsAt": 1795595400000,
       "state": "make_up",
-      "urgency": "last",
-      "scene": "dawn_red",
-      "pose": "frantic",
+      "level": "last",
+      "scene": "dawn_rose",
+      "pose": "impatient",
       "flame": "unlit",
       "tier": 1,
       "count": "13",
       "line": "Make up till 12:30 PM",
+      "lineKey": true,
       "note": null,
+      "later": null,
       "week": [
         {
           "mark": "lit",
@@ -1117,14 +661,16 @@
     {
       "startsAt": 1795599000000,
       "state": "earn_back_open",
-      "urgency": "steady",
+      "level": "calm",
       "scene": "day",
-      "pose": "eager",
-      "flame": "out",
-      "tier": 0,
-      "count": "0",
-      "line": "3 days bring it back",
+      "pose": "wave",
+      "flame": "unlit",
+      "tier": 1,
+      "count": "13",
+      "line": "3 days bring it back",
+      "lineKey": true,
       "note": null,
+      "later": null,
       "week": [
         {
           "mark": "lit",
@@ -1155,20 +701,22 @@
           "label": "W"
         }
       ],
-      "contentDescription": "3 days bring it back. Streak: 0 days. Double tap to open today's wird.",
+      "contentDescription": "3 days bring it back. Streak: 13 days. Double tap to open today's wird.",
       "tap": "wird"
     },
     {
-      "startsAt": 1795611600000,
+      "startsAt": 1795618800000,
       "state": "earn_back_open",
-      "urgency": "nudge",
-      "scene": "golden",
-      "pose": "impatient",
-      "flame": "out",
-      "tier": 0,
-      "count": "0",
-      "line": "3 days bring it back",
+      "level": "steady",
+      "scene": "day",
+      "pose": "wave",
+      "flame": "unlit",
+      "tier": 1,
+      "count": "13",
+      "line": "3 days bring it back",
+      "lineKey": true,
       "note": null,
+      "later": null,
       "week": [
         {
           "mark": "lit",
@@ -1199,64 +747,22 @@
           "label": "W"
         }
       ],
-      "contentDescription": "3 days bring it back. Streak: 0 days. Double tap to open today's wird.",
+      "contentDescription": "3 days bring it back. Streak: 13 days. Double tap to open today's wird.",
       "tap": "wird"
     },
     {
-      "startsAt": 1795626000000,
+      "startsAt": 1795629600000,
       "state": "earn_back_open",
-      "urgency": "urgent",
-      "scene": "dusk",
-      "pose": "fretful",
-      "flame": "out",
-      "tier": 0,
-      "count": "0",
-      "line": "3 days bring it back",
-      "note": null,
-      "week": [
-        {
-          "mark": "lit",
-          "label": "T"
-        },
-        {
-          "mark": "lit",
-          "label": "F"
-        },
-        {
-          "mark": "lit",
-          "label": "S"
-        },
-        {
-          "mark": "lit",
-          "label": "S"
-        },
-        {
-          "mark": "kept",
-          "label": "M"
-        },
-        {
-          "mark": "empty",
-          "label": "T"
-        },
-        {
-          "mark": "open",
-          "label": "W"
-        }
-      ],
-      "contentDescription": "3 days bring it back. Streak: 0 days. Double tap to open today's wird.",
-      "tap": "wird"
-    },
-    {
-      "startsAt": 1795633200000,
-      "state": "earn_back_open",
-      "urgency": "critical",
+      "level": "steady",
       "scene": "night",
-      "pose": "anxious_halo",
-      "flame": "out",
-      "tier": 0,
-      "count": "0",
-      "line": "3 days bring it back",
+      "pose": "warm_halo",
+      "flame": "unlit",
+      "tier": 1,
+      "count": "13",
+      "line": "3 days bring it back",
+      "lineKey": true,
       "note": null,
+      "later": null,
       "week": [
         {
           "mark": "lit",
@@ -1287,64 +793,22 @@
           "label": "W"
         }
       ],
-      "contentDescription": "3 days bring it back. Streak: 0 days. Double tap to open today's wird.",
-      "tap": "wird"
-    },
-    {
-      "startsAt": 1795636800000,
-      "state": "earn_back_open",
-      "urgency": "last",
-      "scene": "midnight",
-      "pose": "frantic_halo",
-      "flame": "out",
-      "tier": 0,
-      "count": "0",
-      "line": "3 days bring it back",
-      "note": null,
-      "week": [
-        {
-          "mark": "lit",
-          "label": "T"
-        },
-        {
-          "mark": "lit",
-          "label": "F"
-        },
-        {
-          "mark": "lit",
-          "label": "S"
-        },
-        {
-          "mark": "lit",
-          "label": "S"
-        },
-        {
-          "mark": "kept",
-          "label": "M"
-        },
-        {
-          "mark": "empty",
-          "label": "T"
-        },
-        {
-          "mark": "open",
-          "label": "W"
-        }
-      ],
-      "contentDescription": "3 days bring it back. Streak: 0 days. Double tap to open today's wird.",
+      "contentDescription": "3 days bring it back. Streak: 13 days. Double tap to open today's wird.",
       "tap": "wird"
     },
     {
       "startsAt": 1795640400000,
       "state": "earn_back_open",
-      "urgency": "calm",
-      "scene": "morning",
+      "level": "calm",
+      "scene": "dawn",
       "pose": "wave",
-      "flame": "out",
-      "tier": 0,
-      "count": "0",
-      "line": "Full wird, 2 days",
+      "flame": "unlit",
+      "tier": 1,
+      "count": "13",
+      "line": "Full wird, 2 days",
+      "lineKey": true,
       "note": null,
+      "later": null,
       "week": [
         {
           "mark": "lit",
@@ -1375,20 +839,68 @@
           "label": "T"
         }
       ],
-      "contentDescription": "Full wird, 2 days. Streak: 0 days. Double tap to open today's wird.",
+      "contentDescription": "Full wird, 2 days. Streak: 13 days. Double tap to open today's wird.",
+      "tap": "wird"
+    },
+    {
+      "startsAt": 1795662000000,
+      "state": "earn_back_open",
+      "level": "calm",
+      "scene": "morning",
+      "pose": "wave",
+      "flame": "unlit",
+      "tier": 1,
+      "count": "13",
+      "line": "Full wird, 2 days",
+      "lineKey": true,
+      "note": null,
+      "later": null,
+      "week": [
+        {
+          "mark": "lit",
+          "label": "F"
+        },
+        {
+          "mark": "lit",
+          "label": "S"
+        },
+        {
+          "mark": "lit",
+          "label": "S"
+        },
+        {
+          "mark": "kept",
+          "label": "M"
+        },
+        {
+          "mark": "empty",
+          "label": "T"
+        },
+        {
+          "mark": "empty",
+          "label": "W"
+        },
+        {
+          "mark": "open",
+          "label": "T"
+        }
+      ],
+      "contentDescription": "Full wird, 2 days. Streak: 13 days. Double tap to open today's wird.",
       "tap": "wird"
     },
     {
       "startsAt": 1795683600000,
       "state": "earn_back_open",
-      "urgency": "steady",
+      "level": "calm",
       "scene": "day",
-      "pose": "eager",
-      "flame": "out",
-      "tier": 0,
-      "count": "0",
-      "line": "Full wird, 2 days",
+      "pose": "wave",
+      "flame": "unlit",
+      "tier": 1,
+      "count": "13",
+      "line": "Full wird, 2 days",
+      "lineKey": true,
       "note": null,
+      "later": null,
       "week": [
         {
           "mark": "lit",
@@ -1419,20 +931,22 @@
           "label": "T"
         }
       ],
-      "contentDescription": "Full wird, 2 days. Streak: 0 days. Double tap to open today's wird.",
+      "contentDescription": "Full wird, 2 days. Streak: 13 days. Double tap to open today's wird.",
       "tap": "wird"
     },
     {
-      "startsAt": 1795698000000,
+      "startsAt": 1795705200000,
       "state": "earn_back_open",
-      "urgency": "nudge",
-      "scene": "golden",
-      "pose": "impatient",
-      "flame": "out",
-      "tier": 0,
-      "count": "0",
-      "line": "Full wird, 2 days",
+      "level": "steady",
+      "scene": "day",
+      "pose": "wave",
+      "flame": "unlit",
+      "tier": 1,
+      "count": "13",
+      "line": "Full wird, 2 days",
+      "lineKey": true,
       "note": null,
+      "later": null,
       "week": [
         {
           "mark": "lit",
@@ -1463,64 +977,22 @@
           "label": "T"
         }
       ],
-      "contentDescription": "Full wird, 2 days. Streak: 0 days. Double tap to open today's wird.",
+      "contentDescription": "Full wird, 2 days. Streak: 13 days. Double tap to open today's wird.",
       "tap": "wird"
     },
     {
-      "startsAt": 1795712400000,
+      "startsAt": 1795716000000,
       "state": "earn_back_open",
-      "urgency": "urgent",
-      "scene": "dusk",
-      "pose": "fretful",
-      "flame": "out",
-      "tier": 0,
-      "count": "0",
-      "line": "Full wird, 2 days",
-      "note": null,
-      "week": [
-        {
-          "mark": "lit",
-          "label": "F"
-        },
-        {
-          "mark": "lit",
-          "label": "S"
-        },
-        {
-          "mark": "lit",
-          "label": "S"
-        },
-        {
-          "mark": "kept",
-          "label": "M"
-        },
-        {
-          "mark": "empty",
-          "label": "T"
-        },
-        {
-          "mark": "empty",
-          "label": "W"
-        },
-        {
-          "mark": "open",
-          "label": "T"
-        }
-      ],
-      "contentDescription": "Full wird, 2 days. Streak: 0 days. Double tap to open today's wird.",
-      "tap": "wird"
-    },
-    {
-      "startsAt": 1795719600000,
-      "state": "earn_back_open",
-      "urgency": "critical",
+      "level": "steady",
       "scene": "night",
-      "pose": "anxious_halo",
-      "flame": "out",
-      "tier": 0,
-      "count": "0",
-      "line": "Full wird, 2 days",
+      "pose": "warm_halo",
+      "flame": "unlit",
+      "tier": 1,
+      "count": "13",
+      "line": "Full wird, 2 days",
+      "lineKey": true,
       "note": null,
+      "later": null,
       "week": [
         {
           "mark": "lit",
@@ -1551,64 +1023,22 @@
           "label": "T"
         }
       ],
-      "contentDescription": "Full wird, 2 days. Streak: 0 days. Double tap to open today's wird.",
-      "tap": "wird"
-    },
-    {
-      "startsAt": 1795723200000,
-      "state": "earn_back_open",
-      "urgency": "last",
-      "scene": "midnight",
-      "pose": "panicked_halo",
-      "flame": "out",
-      "tier": 0,
-      "count": "0",
-      "line": "Full wird, 2 days",
-      "note": null,
-      "week": [
-        {
-          "mark": "lit",
-          "label": "F"
-        },
-        {
-          "mark": "lit",
-          "label": "S"
-        },
-        {
-          "mark": "lit",
-          "label": "S"
-        },
-        {
-          "mark": "kept",
-          "label": "M"
-        },
-        {
-          "mark": "empty",
-          "label": "T"
-        },
-        {
-          "mark": "empty",
-          "label": "W"
-        },
-        {
-          "mark": "open",
-          "label": "T"
-        }
-      ],
-      "contentDescription": "Full wird, 2 days. Streak: 0 days. Double tap to open today's wird.",
+      "contentDescription": "Full wird, 2 days. Streak: 13 days. Double tap to open today's wird.",
       "tap": "wird"
     },
     {
       "startsAt": 1795726800000,
       "state": "fresh_start",
-      "urgency": "none",
+      "level": "calm",
       "scene": "dawn",
-      "pose": "lonely",
-      "flame": "out",
-      "tier": 0,
-      "count": "0",
+      "pose": "wave",
+      "flame": "unlit",
+      "tier": 1,
+      "count": null,
       "line": "One drop starts it",
+      "lineKey": false,
       "note": "11 wird days so far",
+      "later": null,
       "week": [
         {
           "mark": "lit",
@@ -1639,20 +1069,206 @@
           "label": "F"
         }
       ],
-      "contentDescription": "One drop starts it. 11 wird days so far. Streak: 0 days. Double tap to open today's wird.",
+      "contentDescription": "One drop starts it. 11 wird days so far. Double tap to open today's wird.",
+      "tap": "wird"
+    },
+    {
+      "startsAt": 1795748400000,
+      "state": "fresh_start",
+      "level": "calm",
+      "scene": "morning",
+      "pose": "wave",
+      "flame": "unlit",
+      "tier": 1,
+      "count": null,
+      "line": "One drop starts it",
+      "lineKey": false,
+      "note": "11 wird days so far",
+      "later": null,
+      "week": [
+        {
+          "mark": "lit",
+          "label": "S"
+        },
+        {
+          "mark": "lit",
+          "label": "S"
+        },
+        {
+          "mark": "kept",
+          "label": "M"
+        },
+        {
+          "mark": "empty",
+          "label": "T"
+        },
+        {
+          "mark": "empty",
+          "label": "W"
+        },
+        {
+          "mark": "empty",
+          "label": "T"
+        },
+        {
+          "mark": "open",
+          "label": "F"
+        }
+      ],
+      "contentDescription": "One drop starts it. 11 wird days so far. Double tap to open today's wird.",
+      "tap": "wird"
+    },
+    {
+      "startsAt": 1795770000000,
+      "state": "fresh_start",
+      "level": "calm",
+      "scene": "day",
+      "pose": "wave",
+      "flame": "unlit",
+      "tier": 1,
+      "count": null,
+      "line": "One drop starts it",
+      "lineKey": false,
+      "note": "11 wird days so far",
+      "later": null,
+      "week": [
+        {
+          "mark": "lit",
+          "label": "S"
+        },
+        {
+          "mark": "lit",
+          "label": "S"
+        },
+        {
+          "mark": "kept",
+          "label": "M"
+        },
+        {
+          "mark": "empty",
+          "label": "T"
+        },
+        {
+          "mark": "empty",
+          "label": "W"
+        },
+        {
+          "mark": "empty",
+          "label": "T"
+        },
+        {
+          "mark": "open",
+          "label": "F"
+        }
+      ],
+      "contentDescription": "One drop starts it. 11 wird days so far. Double tap to open today's wird.",
+      "tap": "wird"
+    },
+    {
+      "startsAt": 1795791600000,
+      "state": "fresh_start",
+      "level": "steady",
+      "scene": "day",
+      "pose": "wave",
+      "flame": "unlit",
+      "tier": 1,
+      "count": null,
+      "line": "One drop starts it",
+      "lineKey": false,
+      "note": "11 wird days so far",
+      "later": null,
+      "week": [
+        {
+          "mark": "lit",
+          "label": "S"
+        },
+        {
+          "mark": "lit",
+          "label": "S"
+        },
+        {
+          "mark": "kept",
+          "label": "M"
+        },
+        {
+          "mark": "empty",
+          "label": "T"
+        },
+        {
+          "mark": "empty",
+          "label": "W"
+        },
+        {
+          "mark": "empty",
+          "label": "T"
+        },
+        {
+          "mark": "open",
+          "label": "F"
+        }
+      ],
+      "contentDescription": "One drop starts it. 11 wird days so far. Double tap to open today's wird.",
+      "tap": "wird"
+    },
+    {
+      "startsAt": 1795802400000,
+      "state": "fresh_start",
+      "level": "steady",
+      "scene": "night",
+      "pose": "wave",
+      "flame": "unlit",
+      "tier": 1,
+      "count": null,
+      "line": "One drop starts it",
+      "lineKey": false,
+      "note": "11 wird days so far",
+      "later": null,
+      "week": [
+        {
+          "mark": "lit",
+          "label": "S"
+        },
+        {
+          "mark": "lit",
+          "label": "S"
+        },
+        {
+          "mark": "kept",
+          "label": "M"
+        },
+        {
+          "mark": "empty",
+          "label": "T"
+        },
+        {
+          "mark": "empty",
+          "label": "W"
+        },
+        {
+          "mark": "empty",
+          "label": "T"
+        },
+        {
+          "mark": "open",
+          "label": "F"
+        }
+      ],
+      "contentDescription": "One drop starts it. 11 wird days so far. Double tap to open today's wird.",
       "tap": "wird"
     },
     {
       "startsAt": 1795813200000,
       "state": "fresh_start",
-      "urgency": "none",
+      "level": "calm",
       "scene": "dawn",
-      "pose": "lonely",
-      "flame": "out",
-      "tier": 0,
-      "count": "0",
+      "pose": "wave",
+      "flame": "unlit",
+      "tier": 1,
+      "count": null,
       "line": "New streak? I'm in",
+      "lineKey": false,
       "note": "11 wird days so far",
+      "later": null,
       "week": [
         {
           "mark": "lit",
@@ -1683,20 +1299,206 @@
           "label": "S"
         }
       ],
-      "contentDescription": "New streak? I'm in. 11 wird days so far. Streak: 0 days. Double tap to open today's wird.",
+      "contentDescription": "New streak? I'm in. 11 wird days so far. Double tap to open today's wird.",
+      "tap": "wird"
+    },
+    {
+      "startsAt": 1795834800000,
+      "state": "fresh_start",
+      "level": "calm",
+      "scene": "morning",
+      "pose": "wave",
+      "flame": "unlit",
+      "tier": 1,
+      "count": null,
+      "line": "New streak? I'm in",
+      "lineKey": false,
+      "note": "11 wird days so far",
+      "later": null,
+      "week": [
+        {
+          "mark": "lit",
+          "label": "S"
+        },
+        {
+          "mark": "kept",
+          "label": "M"
+        },
+        {
+          "mark": "empty",
+          "label": "T"
+        },
+        {
+          "mark": "empty",
+          "label": "W"
+        },
+        {
+          "mark": "empty",
+          "label": "T"
+        },
+        {
+          "mark": "empty",
+          "label": "F"
+        },
+        {
+          "mark": "open",
+          "label": "S"
+        }
+      ],
+      "contentDescription": "New streak? I'm in. 11 wird days so far. Double tap to open today's wird.",
+      "tap": "wird"
+    },
+    {
+      "startsAt": 1795856400000,
+      "state": "fresh_start",
+      "level": "calm",
+      "scene": "day",
+      "pose": "wave",
+      "flame": "unlit",
+      "tier": 1,
+      "count": null,
+      "line": "New streak? I'm in",
+      "lineKey": false,
+      "note": "11 wird days so far",
+      "later": null,
+      "week": [
+        {
+          "mark": "lit",
+          "label": "S"
+        },
+        {
+          "mark": "kept",
+          "label": "M"
+        },
+        {
+          "mark": "empty",
+          "label": "T"
+        },
+        {
+          "mark": "empty",
+          "label": "W"
+        },
+        {
+          "mark": "empty",
+          "label": "T"
+        },
+        {
+          "mark": "empty",
+          "label": "F"
+        },
+        {
+          "mark": "open",
+          "label": "S"
+        }
+      ],
+      "contentDescription": "New streak? I'm in. 11 wird days so far. Double tap to open today's wird.",
+      "tap": "wird"
+    },
+    {
+      "startsAt": 1795878000000,
+      "state": "fresh_start",
+      "level": "steady",
+      "scene": "day",
+      "pose": "wave",
+      "flame": "unlit",
+      "tier": 1,
+      "count": null,
+      "line": "New streak? I'm in",
+      "lineKey": false,
+      "note": "11 wird days so far",
+      "later": null,
+      "week": [
+        {
+          "mark": "lit",
+          "label": "S"
+        },
+        {
+          "mark": "kept",
+          "label": "M"
+        },
+        {
+          "mark": "empty",
+          "label": "T"
+        },
+        {
+          "mark": "empty",
+          "label": "W"
+        },
+        {
+          "mark": "empty",
+          "label": "T"
+        },
+        {
+          "mark": "empty",
+          "label": "F"
+        },
+        {
+          "mark": "open",
+          "label": "S"
+        }
+      ],
+      "contentDescription": "New streak? I'm in. 11 wird days so far. Double tap to open today's wird.",
+      "tap": "wird"
+    },
+    {
+      "startsAt": 1795888800000,
+      "state": "fresh_start",
+      "level": "steady",
+      "scene": "night",
+      "pose": "wave",
+      "flame": "unlit",
+      "tier": 1,
+      "count": null,
+      "line": "New streak? I'm in",
+      "lineKey": false,
+      "note": "11 wird days so far",
+      "later": null,
+      "week": [
+        {
+          "mark": "lit",
+          "label": "S"
+        },
+        {
+          "mark": "kept",
+          "label": "M"
+        },
+        {
+          "mark": "empty",
+          "label": "T"
+        },
+        {
+          "mark": "empty",
+          "label": "W"
+        },
+        {
+          "mark": "empty",
+          "label": "T"
+        },
+        {
+          "mark": "empty",
+          "label": "F"
+        },
+        {
+          "mark": "open",
+          "label": "S"
+        }
+      ],
+      "contentDescription": "New streak? I'm in. 11 wird days so far. Double tap to open today's wird.",
       "tap": "wird"
     },
     {
       "startsAt": 1795899600000,
       "state": "fresh_start",
-      "urgency": "none",
+      "level": "calm",
       "scene": "dawn",
-      "pose": "lonely",
-      "flame": "out",
-      "tier": 0,
-      "count": "0",
+      "pose": "wave",
+      "flame": "unlit",
+      "tier": 1,
+      "count": null,
       "line": "New jar, same oil",
+      "lineKey": false,
       "note": "11 wird days so far",
+      "later": null,
       "week": [
         {
           "mark": "kept",
@@ -1727,7 +1529,191 @@
           "label": "S"
         }
       ],
-      "contentDescription": "New jar, same oil. 11 wird days so far. Streak: 0 days. Double tap to open today's wird.",
+      "contentDescription": "New jar, same oil. 11 wird days so far. Double tap to open today's wird.",
+      "tap": "wird"
+    },
+    {
+      "startsAt": 1795921200000,
+      "state": "fresh_start",
+      "level": "calm",
+      "scene": "morning",
+      "pose": "wave",
+      "flame": "unlit",
+      "tier": 1,
+      "count": null,
+      "line": "New jar, same oil",
+      "lineKey": false,
+      "note": "11 wird days so far",
+      "later": null,
+      "week": [
+        {
+          "mark": "kept",
+          "label": "M"
+        },
+        {
+          "mark": "empty",
+          "label": "T"
+        },
+        {
+          "mark": "empty",
+          "label": "W"
+        },
+        {
+          "mark": "empty",
+          "label": "T"
+        },
+        {
+          "mark": "empty",
+          "label": "F"
+        },
+        {
+          "mark": "empty",
+          "label": "S"
+        },
+        {
+          "mark": "open",
+          "label": "S"
+        }
+      ],
+      "contentDescription": "New jar, same oil. 11 wird days so far. Double tap to open today's wird.",
+      "tap": "wird"
+    },
+    {
+      "startsAt": 1795942800000,
+      "state": "fresh_start",
+      "level": "calm",
+      "scene": "day",
+      "pose": "wave",
+      "flame": "unlit",
+      "tier": 1,
+      "count": null,
+      "line": "New jar, same oil",
+      "lineKey": false,
+      "note": "11 wird days so far",
+      "later": null,
+      "week": [
+        {
+          "mark": "kept",
+          "label": "M"
+        },
+        {
+          "mark": "empty",
+          "label": "T"
+        },
+        {
+          "mark": "empty",
+          "label": "W"
+        },
+        {
+          "mark": "empty",
+          "label": "T"
+        },
+        {
+          "mark": "empty",
+          "label": "F"
+        },
+        {
+          "mark": "empty",
+          "label": "S"
+        },
+        {
+          "mark": "open",
+          "label": "S"
+        }
+      ],
+      "contentDescription": "New jar, same oil. 11 wird days so far. Double tap to open today's wird.",
+      "tap": "wird"
+    },
+    {
+      "startsAt": 1795964400000,
+      "state": "fresh_start",
+      "level": "steady",
+      "scene": "day",
+      "pose": "wave",
+      "flame": "unlit",
+      "tier": 1,
+      "count": null,
+      "line": "New jar, same oil",
+      "lineKey": false,
+      "note": "11 wird days so far",
+      "later": null,
+      "week": [
+        {
+          "mark": "kept",
+          "label": "M"
+        },
+        {
+          "mark": "empty",
+          "label": "T"
+        },
+        {
+          "mark": "empty",
+          "label": "W"
+        },
+        {
+          "mark": "empty",
+          "label": "T"
+        },
+        {
+          "mark": "empty",
+          "label": "F"
+        },
+        {
+          "mark": "empty",
+          "label": "S"
+        },
+        {
+          "mark": "open",
+          "label": "S"
+        }
+      ],
+      "contentDescription": "New jar, same oil. 11 wird days so far. Double tap to open today's wird.",
+      "tap": "wird"
+    },
+    {
+      "startsAt": 1795975200000,
+      "state": "fresh_start",
+      "level": "steady",
+      "scene": "night",
+      "pose": "wave",
+      "flame": "unlit",
+      "tier": 1,
+      "count": null,
+      "line": "New jar, same oil",
+      "lineKey": false,
+      "note": "11 wird days so far",
+      "later": null,
+      "week": [
+        {
+          "mark": "kept",
+          "label": "M"
+        },
+        {
+          "mark": "empty",
+          "label": "T"
+        },
+        {
+          "mark": "empty",
+          "label": "W"
+        },
+        {
+          "mark": "empty",
+          "label": "T"
+        },
+        {
+          "mark": "empty",
+          "label": "F"
+        },
+        {
+          "mark": "empty",
+          "label": "S"
+        },
+        {
+          "mark": "open",
+          "label": "S"
+        }
+      ],
+      "contentDescription": "New jar, same oil. 11 wird days so far. Double tap to open today's wird.",
       "tap": "wird"
     }
   ]

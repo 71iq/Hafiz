@@ -16,6 +16,11 @@ export type WidgetPlatform = Readonly<{
   publish: (json: string, celebrate?: boolean) => Promise<WidgetPlacement>;
   /** Removes the stored timeline, so placed widgets show the neutral state. */
   clear: () => Promise<void>;
+  /**
+   * Renders the stored timeline again without publishing (engagement 4.3, 4.7), for callers that run
+   * when a reminder arrives or in background work.
+   */
+  refreshNow: () => Promise<void>;
   getPlacement: () => Promise<WidgetPlacement>;
   /** Whether the launcher can show Android's add-widget dialog. */
   canRequestPin: () => Promise<boolean>;
@@ -32,6 +37,7 @@ export const UNSUPPORTED_WIDGET_PLATFORM: WidgetPlatform = {
   supported: false,
   publish: async () => NO_WIDGETS,
   clear: async () => {},
+  refreshNow: async () => {},
   getPlacement: async () => NO_WIDGETS,
   canRequestPin: async () => false,
   requestPin: async () => false,

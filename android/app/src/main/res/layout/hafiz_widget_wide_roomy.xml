@@ -46,6 +46,17 @@
                 android:ellipsize="end"
                 android:maxLines="2"
                 android:layout_marginTop="4dp"/>
+            <TextView
+                android:id="@+id/widget_later"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                android:textSize="12sp"
+                android:textColor="@color/hafiz_widget_text_secondary"
+                android:textAlignment="viewStart"
+                android:maxLines="1"
+                android:layout_marginTop="2dp"
+                android:visibility="gone"/>
             <include layout="@layout/hafiz_widget_week"/>
         </LinearLayout>
         <FrameLayout

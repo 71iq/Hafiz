@@ -1204,7 +1204,7 @@
         },
         {
           "id": "homewidget.states",
-          "title": "Widget states, sky bands, streak flame, Zayt stills, blink and earned-day clips, TalkBack label",
+          "title": "Widget states, levels by evening kind, sky, lifetime lamp, Zayt sets, al-Kahf and Later lines, clips, TalkBack label",
           "kind": "widget",
           "cases": ["WIDGET-02"],
           "uses": ["wird.settle", "wird.makeup", "wird.earnback", "home.hifzplan", "wird.zayt"],
@@ -1216,13 +1216,13 @@
           "title": "Timeline republish while Hafiz is open",
           "kind": "transition",
           "cases": ["WIDGET-03"],
-          "uses": ["wird.minimum", "home.wird.break", "shell.sync", "settings.general", "settings.wird"],
+          "uses": ["wird.minimum", "home.wird.break", "shell.sync", "settings.general", "settings.wird", "reminders.delivery"],
           "native": true,
           "children": []
         },
         {
           "id": "homewidget.background",
-          "title": "Boundary alarms, refresh broadcasts and neutral state",
+          "title": "Non-wakeup boundary alarms, refresh broadcasts and neutral state",
           "kind": "transition",
           "cases": ["WIDGET-04"],
           "uses": ["wird.settle"],

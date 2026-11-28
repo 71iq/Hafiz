@@ -1,58 +1,138 @@
 import type { AppDatabase } from "@/lib/database/types";
-import type { HabitDayRow } from "@/lib/habit/types";
-import { todayFinishedAt } from "@/lib/widget/load";
+import { readEngagementLog, readPicks } from "@/lib/engagement/log";
+import { readHabitSettings } from "@/lib/habit/settings";
+import { readLocalSetting, readReminderPrefs } from "@/lib/notifications/settings";
+import { DEFAULT_REMINDER_PREFS } from "@/lib/notifications/types";
+import { loadWidgetInput } from "@/lib/widget/load";
+import { readWidgetShowDeadline } from "@/lib/widget/settings";
+import { CLOCK, D } from "../jest/widget-input";
 
-const TODAY = "2026-11-23";
+jest.mock("@/lib/habit/queries", () => ({ readHabitDays: jest.fn(async () => []) }));
+jest.mock("@/lib/habit/settings", () => ({
+  ...jest.requireActual<object>("@/lib/habit/settings"),
+  readHabitSettings: jest.fn(),
+}));
+jest.mock("@/lib/prayer/settings", () => ({ readPrayerLocation: jest.fn(async () => null) }));
+jest.mock("@/lib/hifz/pages", () => ({ loadTodayWird: jest.fn(async () => null), reviewLeftToday: jest.fn() }));
+jest.mock("@/lib/hifz/remediation", () => ({
+  countDueRemediation: jest.fn(async () => 0),
+  nextRemediationAt: jest.fn(async () => null),
+}));
+jest.mock("@/lib/notifications/settings", () => ({
+  ...jest.requireActual<object>("@/lib/notifications/settings"),
+  readReminderPrefs: jest.fn(),
+  readLocalSetting: jest.fn(),
+}));
+jest.mock("@/lib/widget/settings", () => ({
+  readWidgetShowNumbers: jest.fn(async () => true),
+  readWidgetShowDeadline: jest.fn(async () => false),
+}));
+jest.mock("@/lib/engagement/log", () => ({ readEngagementLog: jest.fn(), readPicks: jest.fn() }));
 
-function row(overrides: Partial<HabitDayRow>): HabitDayRow {
+const NOW = CLOCK.at(D, 9 * 60);
+
+/** Answers the planned-reminder query; nothing else reaches the database in these tests. */
+function database(): AppDatabase {
   return {
-    local_date: TODAY,
-    status: "done",
-    earned_status: "done",
-    reason: null,
-    excuse_updated_at: null,
-    minimum_met: 1,
-    full_met: 0,
-    manzil_cycle_completed: 0,
-    source_session_id: "session-1",
-    credited_through: null,
-    tz: "Asia/Riyadh",
-    created_at: "2026-11-23T18:40:00.000Z",
-    updated_at: "2026-11-23T19:10:00.000Z",
-    ...overrides,
-  };
-}
-
-/** Answers today's habit row and the review session by id, as the local database would. */
-function database(day: HabitDayRow | null, sessionUpdatedAt: string | null = null): AppDatabase {
-  return {
-    getFirstAsync: async (sql: string, params: readonly unknown[]) => {
-      if (sql.includes("FROM habit_days")) return params[0] === TODAY ? day : null;
-      if (sql.includes("FROM review_sessions")) {
-        return params[0] === day?.source_session_id && sessionUpdatedAt ? { updated_at: sessionUpdatedAt } : null;
-      }
-      throw new Error(`Unexpected query: ${sql}`);
+    getAllAsync: async (sql: string, params: readonly unknown[]) => {
+      if (!sql.includes("FROM notification_log")) throw new Error(`Unexpected query: ${sql}`);
+      expect(params).toEqual([NOW.toISOString()]);
+      return [{ scheduled_for: CLOCK.at(D, 21 * 60).toISOString() }, { scheduled_for: "not a time" }];
     },
   } as unknown as AppDatabase;
 }
 
-describe("todayFinishedAt", () => {
-  it("reads when today's wird was done from the row the finish created", async () => {
-    await expect(todayFinishedAt(database(row({})), TODAY)).resolves.toEqual(new Date("2026-11-23T18:40:00.000Z"));
+beforeEach(() => {
+  const actual = jest.requireActual<typeof import("@/lib/habit/settings")>("@/lib/habit/settings");
+  jest.mocked(readHabitSettings).mockResolvedValue({
+    ...actual.parseHabitSettings(new Map()),
+    profile: "child",
+    sleepTime: 21 * 60,
+    calmEvenings: true,
+    showStreak: false,
+  });
+  jest.mocked(readReminderPrefs).mockResolvedValue({
+    ...DEFAULT_REMINDER_PREFS,
+    types: { ...DEFAULT_REMINDER_PREFS.types, friday_kahf: true },
+  });
+  jest.mocked(readLocalSetting).mockResolvedValue({
+    at: CLOCK.at(D, 16 * 60).toISOString(),
+    local_date: D,
+    fingerprint: "12|0|at_risk",
+  });
+  jest.mocked(readEngagementLog).mockResolvedValue([
+    {
+      id: "a",
+      kind: "evening",
+      localDate: "2026-11-21",
+      at: "",
+      surface: null,
+      slot: null,
+      key: "graceStake",
+      data: {},
+    },
+    { id: "b", kind: "evening", localDate: D, at: "", surface: null, slot: null, key: "streakStake", data: {} },
+    {
+      id: "c",
+      kind: "evening",
+      localDate: "2026-11-22",
+      at: "",
+      surface: null,
+      slot: null,
+      key: "no-such-kind",
+      data: {},
+    },
+  ]);
+  jest
+    .mocked(readPicks)
+    .mockResolvedValue([
+      { id: "p", kind: "pick", localDate: D, at: "", surface: "widget", slot: "calm", key: "w.calm.z3", data: {} },
+    ]);
+});
+
+describe("loadWidgetInput (engagement 4)", () => {
+  it("reads the clock, profile, evening kinds, stored lines, reminders, Later and the widget settings", async () => {
+    const input = await loadWidgetInput(database(), {
+      now: NOW,
+      language: "en",
+      themeMode: "white",
+      effectiveTheme: "white",
+      clock: CLOCK,
+    });
+    expect(input.clockInput).toMatchObject({
+      clock: CLOCK,
+      sleepMinutes: 21 * 60,
+      anchor: DEFAULT_REMINDER_PREFS.anchor,
+    });
+    expect(input).toMatchObject({
+      profile: "child",
+      calmEvenings: true,
+      showStreak: false,
+      showDeadline: false,
+      kahf: true,
+      storedEvening: "streakStake",
+      notificationTimes: [CLOCK.at(D, 21 * 60).getTime()],
+      later: { at: CLOCK.at(D, 16 * 60), localDate: D },
+    });
+    expect([...input.pastEvenings!]).toEqual([["2026-11-21", "graceStake"]]);
+    expect([...input.picks!]).toEqual([[`${D}|calm`, "w.calm.z3"]]);
+    expect(readWidgetShowDeadline).toHaveBeenCalled();
   });
 
-  it("asks the earning session when an excuse created the row first", async () => {
-    const excused = row({ excuse_updated_at: "2026-11-23T05:00:00.000Z", created_at: "2026-11-23T05:00:00.000Z" });
-    await expect(todayFinishedAt(database(excused, "2026-11-23T20:15:00.000Z"), TODAY)).resolves.toEqual(
-      new Date("2026-11-23T20:15:00.000Z"),
-    );
-    await expect(todayFinishedAt(database(excused), TODAY)).resolves.toBeNull();
-    await expect(todayFinishedAt(database({ ...excused, source_session_id: null }), TODAY)).resolves.toBeNull();
-  });
-
-  it("knows no finish while today is not done", async () => {
-    await expect(todayFinishedAt(database(null), TODAY)).resolves.toBeNull();
-    const excusedOnly = row({ status: "excused", earned_status: null, reason: "travel" });
-    await expect(todayFinishedAt(database(excusedOnly), TODAY)).resolves.toBeNull();
+  it("still builds when the engagement log cannot be read", async () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    jest.mocked(readEngagementLog).mockRejectedValue(new Error("synthetic"));
+    jest.mocked(readPicks).mockRejectedValue(new Error("synthetic"));
+    const input = await loadWidgetInput(database(), {
+      now: NOW,
+      language: "ar",
+      themeMode: "system",
+      effectiveTheme: "dark",
+      clock: CLOCK,
+    });
+    expect(input.storedEvening).toBeNull();
+    expect(input.pastEvenings!.size).toBe(0);
+    expect(input.picks!.size).toBe(0);
+    warn.mockRestore();
   });
 });

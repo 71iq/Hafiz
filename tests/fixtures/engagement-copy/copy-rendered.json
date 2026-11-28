@@ -5952,6 +5952,10 @@
   "en": "Later: tomorrow after Maghrib",
   "ar": "لاحقًا: غدًا بعد المغرب"
  },
+ "w.nextSitting.after": {
+  "en": "tomorrow after Maghrib",
+  "ar": "غدًا بعد المغرب"
+ },
  "w.set.timeLeft": {
   "en": "Show today's deadline on the widget",
   "ar": "إظهار موعد اليوم في الأداة"

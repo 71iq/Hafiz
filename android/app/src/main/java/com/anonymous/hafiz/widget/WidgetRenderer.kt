@@ -14,6 +14,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -53,26 +54,41 @@ object WidgetRenderer {
     val lineWithCount: Boolean,
     /** The smallest tile has no room for a line beside Zayt without cutting its face; without Zayt it does. */
     val lineBesideZayt: Boolean = true,
+    /**
+     * Engagement 4.5: a 2 by 1 shows the line beside the count only where the count alone cannot say
+     * it (the entry's lineKey); without a count the line always shows.
+     */
+    val lineKeyOnly: Boolean = false,
+    /** The layout has widget_later, the Later reminder's time (engagement 4.6). */
+    val laterView: Boolean = false,
+    /** widget_line's text size in sp and line count, from the layout, for the drop rule. */
+    val lineSp: Float = 13f,
+    val lineMaxLines: Int = 2,
+    /** The width widget_line can count on at the ideal size, in dp, with Zayt and without. */
+    val lineDp: Float = 100f,
+    val lineDpPlain: Float = 100f,
   ) {
     // Both width bands switch to the tall composition at the same height on a resizing launcher.
-    TALL_ROOMY(R.layout.hafiz_widget_wide_tall, R.layout.hafiz_widget_wide_roomy_plain, R.layout.hafiz_widget_wide_roomy_plain_system, 320f, 210f, wideScene = true, weekView = true, art = true, lineWithCount = true),
-    TALL(R.layout.hafiz_widget_wide_tall, R.layout.hafiz_widget_wide_plain, R.layout.hafiz_widget_wide_plain_system, 250f, 210f, wideScene = true, weekView = true, art = true, lineWithCount = true),
-    WIDE_ROOMY(R.layout.hafiz_widget_wide_roomy, R.layout.hafiz_widget_wide_roomy_plain, R.layout.hafiz_widget_wide_roomy_plain_system, 320f, 170f, wideScene = true, weekView = true, art = true, lineWithCount = true),
-    WIDE(R.layout.hafiz_widget_wide, R.layout.hafiz_widget_wide_plain, R.layout.hafiz_widget_wide_plain_system, 250f, 170f, wideScene = true, weekView = true, art = true, lineWithCount = true),
+    // Engagement 4.5: the 4 by 2 sizes with room (TALL, WIDE_ROOMY and WIDE, which WIDE_ROOMY mirrors)
+    // keep the week row and show the Later time. The month ring waits for the month goal (WP-19).
+    TALL_ROOMY(R.layout.hafiz_widget_wide_tall, R.layout.hafiz_widget_wide_roomy_plain, R.layout.hafiz_widget_wide_roomy_plain_system, 320f, 210f, wideScene = true, weekView = true, art = true, lineWithCount = true, laterView = true, lineSp = 15f, lineMaxLines = 3, lineDp = 108f, lineDpPlain = 108f),
+    TALL(R.layout.hafiz_widget_wide_tall, R.layout.hafiz_widget_wide_plain, R.layout.hafiz_widget_wide_plain_system, 250f, 210f, wideScene = true, weekView = true, art = true, lineWithCount = true, laterView = true, lineSp = 15f, lineMaxLines = 3, lineDp = 108f, lineDpPlain = 108f),
+    WIDE_ROOMY(R.layout.hafiz_widget_wide_roomy, R.layout.hafiz_widget_wide_roomy_plain, R.layout.hafiz_widget_wide_roomy_plain_system, 320f, 170f, wideScene = true, weekView = true, art = true, lineWithCount = true, laterView = true, lineSp = 15f, lineDp = 127f, lineDpPlain = 300f),
+    WIDE(R.layout.hafiz_widget_wide, R.layout.hafiz_widget_wide_plain, R.layout.hafiz_widget_wide_plain_system, 250f, 170f, wideScene = true, weekView = true, art = true, lineWithCount = true, laterView = true, lineSp = 15f, lineDp = 110f, lineDpPlain = 230f),
     // A 4 x 2 on a launcher with short rows keeps its week row (the provider's minimum is 130 dp).
-    WIDE_LOW(R.layout.hafiz_widget_wide_low, R.layout.hafiz_widget_wide_low_plain, R.layout.hafiz_widget_wide_low_plain_system, 250f, 130f, wideScene = true, weekView = true, art = true, lineWithCount = true),
-    TILE(R.layout.hafiz_widget_tile, R.layout.hafiz_widget_tile_plain, R.layout.hafiz_widget_tile_plain_system, 130f, 130f, wideScene = false, weekView = false, art = true, lineWithCount = true),
+    WIDE_LOW(R.layout.hafiz_widget_wide_low, R.layout.hafiz_widget_wide_low_plain, R.layout.hafiz_widget_wide_low_plain_system, 250f, 130f, wideScene = true, weekView = true, art = true, lineWithCount = true, lineDp = 110f, lineDpPlain = 230f),
+    TILE(R.layout.hafiz_widget_tile, R.layout.hafiz_widget_tile_plain, R.layout.hafiz_widget_tile_plain_system, 130f, 130f, wideScene = false, weekView = false, art = true, lineWithCount = true, lineDp = 110f, lineDpPlain = 110f),
     // Below 130 dp a line would cut Zayt's face, so the smallest tile with Zayt keeps the flame, count
     // and Zayt; the plain tile keeps its line.
-    TILE_SMALL(R.layout.hafiz_widget_tile, R.layout.hafiz_widget_tile_plain, R.layout.hafiz_widget_tile_plain_system, 110f, 100f, wideScene = false, weekView = false, art = true, lineWithCount = true, lineBesideZayt = false),
+    TILE_SMALL(R.layout.hafiz_widget_tile, R.layout.hafiz_widget_tile_plain, R.layout.hafiz_widget_tile_plain_system, 110f, 100f, wideScene = false, weekView = false, art = true, lineWithCount = true, lineBesideZayt = false, lineDp = 90f, lineDpPlain = 90f),
     // A wide, short widget looks like a long 2 x 1: Zayt looks up from the bottom edge.
-    WIDE_SHORT(R.layout.hafiz_widget_short, R.layout.hafiz_widget_short_plain, R.layout.hafiz_widget_short_plain_system, 250f, 64f, wideScene = true, weekView = false, art = true, lineWithCount = true),
-    SHORT(R.layout.hafiz_widget_short, R.layout.hafiz_widget_short_plain, R.layout.hafiz_widget_short_plain_system, 170f, 64f, wideScene = true, weekView = false, art = true, lineWithCount = true),
-    STRIP(R.layout.hafiz_widget_strip, R.layout.hafiz_widget_strip_plain, R.layout.hafiz_widget_strip_plain_system, 210f, 40f, wideScene = true, weekView = false, art = true, lineWithCount = true),
+    WIDE_SHORT(R.layout.hafiz_widget_short, R.layout.hafiz_widget_short_plain, R.layout.hafiz_widget_short_plain_system, 250f, 64f, wideScene = true, weekView = false, art = true, lineWithCount = true, lineKeyOnly = true, lineSp = 12f, lineDp = 150f, lineDpPlain = 234f),
+    SHORT(R.layout.hafiz_widget_short, R.layout.hafiz_widget_short_plain, R.layout.hafiz_widget_short_plain_system, 170f, 64f, wideScene = true, weekView = false, art = true, lineWithCount = true, lineKeyOnly = true, lineSp = 12f, lineDp = 70f, lineDpPlain = 154f),
+    STRIP(R.layout.hafiz_widget_strip, R.layout.hafiz_widget_strip_plain, R.layout.hafiz_widget_strip_plain_system, 210f, 40f, wideScene = true, weekView = false, art = true, lineWithCount = true, lineKeyOnly = true, lineSp = 12f, lineDp = 70f, lineDpPlain = 140f),
     // A short 2 x 1, as on five-column launchers: the flame and count with Zayt at the end and no line.
     // Without Zayt it is the strip's plain card, with the count or, with Show numbers off, the line.
-    COMPACT(R.layout.hafiz_widget_compact, R.layout.hafiz_widget_strip_plain, R.layout.hafiz_widget_strip_plain_system, 130f, 48f, wideScene = true, weekView = false, art = true, lineWithCount = false, lineBesideZayt = false),
-    TINY(R.layout.hafiz_widget_tiny, R.layout.hafiz_widget_tiny_plain, R.layout.hafiz_widget_tiny_plain_system, 100f, 40f, wideScene = true, weekView = false, art = false, lineWithCount = false),
+    COMPACT(R.layout.hafiz_widget_compact, R.layout.hafiz_widget_strip_plain, R.layout.hafiz_widget_strip_plain_system, 130f, 48f, wideScene = true, weekView = false, art = true, lineWithCount = false, lineBesideZayt = false, lineSp = 12f, lineDp = 60f, lineDpPlain = 100f),
+    TINY(R.layout.hafiz_widget_tiny, R.layout.hafiz_widget_tiny_plain, R.layout.hafiz_widget_tiny_plain_system, 100f, 40f, wideScene = true, weekView = false, art = false, lineWithCount = false, lineSp = 12f, lineDp = 66f, lineDpPlain = 66f),
   }
 
   /** What may move: nothing, the idle blink, or the blink after a one-shot clip earned this session. */
@@ -89,6 +105,7 @@ object WidgetRenderer {
 
   private const val REQUEST_TAP_WIRD = 2001
   private const val REQUEST_TAP_HOME = 2002
+  private const val REQUEST_TAP_KAHF = 2003
 
   /** Renders every placed widget. Each id is separate, so one failure leaves the others correct. */
   fun renderAll(
@@ -232,8 +249,7 @@ object WidgetRenderer {
     // text. A color filter of 0 leaves the drawable as it is, clearing a tint from a reapplied view.
     var flame = WidgetArt.flame(entry)
     var flameTint = 0
-    var flameLoop: Int? = null
-    // The one-color flames' tints, at 0 and while waiting calmly; 0 keeps the System theme's own.
+    // The one-color lamps' tints, the outline of a day off and the unlit lamp; 0 keeps the System theme's own.
     var outTint = 0
     var waitTint = 0
     var outline = WidgetArt.Outline.SYSTEM
@@ -246,6 +262,7 @@ object WidgetRenderer {
       if (rounded != null) views.setImageViewBitmap(R.id.widget_scene, rounded) else views.setImageViewResource(R.id.widget_scene, scene)
       views.setTextColor(R.id.widget_count, if (entry.flame == "lit") ink.lit else ink.primary)
       views.setTextColor(R.id.widget_line, ink.primary)
+      if (bucket.laterView) views.setTextColor(R.id.widget_later, ink.secondary)
       outTint = ink.secondary
       waitTint = ink.primary
       outline = if (ink.light) WidgetArt.Outline.LIGHT else WidgetArt.Outline.DARK
@@ -254,34 +271,38 @@ object WidgetRenderer {
       views.setInt(R.id.widget_scene, "setColorFilter", colors.surface)
       views.setTextColor(R.id.widget_count, colors.accentText)
       views.setTextColor(R.id.widget_line, colors.textPrimary)
+      if (bucket.laterView) views.setTextColor(R.id.widget_later, colors.textSecondary)
       outTint = colors.textSecondary
       waitTint = colors.accent
       outline = if (Color.luminance(colors.textPrimary) > 0.5f) WidgetArt.Outline.LIGHT else WidgetArt.Outline.DARK
       weekColors = intArrayOf(colors.textSecondary, colors.accent, colors.textSecondary)
     }
     when (entry.flame) {
-      "out" -> flameTint = outTint
-      "unlit" -> {
-        // The ember grows with the time running out (spec 4.6), with Zayt or without.
-        val waiting = WidgetArt.waiting(entry.urgency, outline)
-        flame = waiting.drawable
-        if (waiting.tinted) flameTint = waitTint
-        if (motion != Motion.NONE) flameLoop = waiting.loop
-      }
+      "outline" -> flameTint = outTint
+      "unlit" -> flameTint = waitTint
+      // A stake evening's lamp glows, still: no pulse counts the evening down (D-60).
+      "glow" -> flame = WidgetArt.glow(outline)
     }
     views.setImageViewResource(R.id.widget_flame, flame)
     // The System theme's unlit drawables carry the launcher's day or night color themselves.
     if (pose != null || colors != null) views.setInt(R.id.widget_flame, "setColorFilter", flameTint)
+    // No lamp moves in version 3; the ember loops stay in the layouts until WP-22.
     views.removeAllViews(R.id.widget_flame_motion)
-    flameLoop?.let { views.addView(R.id.widget_flame_motion, RemoteViews(context.packageName, it)) }
-    views.setViewVisibility(R.id.widget_flame_motion, if (flameLoop != null) View.VISIBLE else View.GONE)
-    views.setViewVisibility(R.id.widget_flame, if (flameLoop != null) View.INVISIBLE else View.VISIBLE)
+    views.setViewVisibility(R.id.widget_flame_motion, View.GONE)
+    views.setViewVisibility(R.id.widget_flame, View.VISIBLE)
 
     showText(views, R.id.widget_count, entry.count)
     val zayt = if (bucket.art) pose else null
-    val lineShown = (bucket.lineWithCount || entry.count == null) && (bucket.lineBesideZayt || zayt == null)
-    showText(views, R.id.widget_line, if (lineShown) entry.line else null)
+    val lineWanted = (bucket.lineWithCount || entry.count == null) &&
+      (bucket.lineBesideZayt || zayt == null) &&
+      (!bucket.lineKeyOnly || entry.lineKey || entry.count == null)
+    // Engagement 4.5: a line that would not fit at the system font scale is dropped, never cut,
+    // unless it is all the widget has to say.
+    val line = entry.line?.takeIf { lineWanted && (entry.count == null || lineFits(context, bucket, it, zayt != null)) }
+    showText(views, R.id.widget_line, line)
     // The plan or grace note is spoken in the label only; the widget stays minimal (owner, 2026-11-21).
+    // The Later time is the one note shown, on the sizes with room for it.
+    if (bucket.laterView) showText(views, R.id.widget_later, entry.later)
     if (bucket.weekView) showWeek(views, entry.week, weekColors)
 
     views.setViewVisibility(R.id.widget_art, if (zayt == null) View.GONE else View.VISIBLE)
@@ -319,10 +340,12 @@ object WidgetRenderer {
   private fun showZayt(context: Context, views: RemoteViews, entry: WidgetEntry, pose: String, motion: Motion) {
     views.setImageViewResource(R.id.widget_zayt, WidgetArt.pose(pose))
     views.removeAllViews(R.id.widget_motion)
+    // Engagement 4.3 and P-09: the last hour is still.
+    val idle = if (entry.level == "last") null else WidgetArt.idle(pose)
     val moving = when (motion) {
       Motion.NONE -> null
-      Motion.IDLE -> WidgetArt.idle(pose)
-      Motion.CELEBRATE -> WidgetArt.celebration(entry) ?: WidgetArt.idle(pose)
+      Motion.IDLE -> idle
+      Motion.CELEBRATE -> WidgetArt.celebration(entry) ?: idle
     }
     if (moving == null) {
       views.setViewVisibility(R.id.widget_motion, View.GONE)
@@ -365,6 +388,36 @@ object WidgetRenderer {
     return context.createConfigurationContext(configuration)
   }
 
+  /**
+   * Engagement 4.5: whether `text` wraps into the bucket's lines at the system font scale, measured
+   * with the line's typeface against the width the bucket can count on at its ideal size. Sizes are
+   * in dp throughout: a text size of sp times the font scale measures in dp. Words wrap whole, as
+   * the TextView's breakStrategy does; a word wider than a line never fits.
+   */
+  private fun lineFits(context: Context, bucket: Bucket, text: String, withZayt: Boolean): Boolean {
+    val width = if (withZayt) bucket.lineDp else bucket.lineDpPlain
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+      textSize = bucket.lineSp * context.resources.configuration.fontScale
+    }
+    val space = paint.measureText(" ")
+    var lines = 1
+    var used = 0f
+    for (word in text.split(' ')) {
+      val wordWidth = paint.measureText(word)
+      if (wordWidth > width) return false
+      val next = if (used == 0f) wordWidth else used + space + wordWidth
+      if (next <= width) {
+        used = next
+      } else {
+        lines += 1
+        used = wordWidth
+        if (lines > bucket.lineMaxLines) return false
+      }
+    }
+    return true
+  }
+
   private fun showText(views: RemoteViews, id: Int, text: String?) {
     if (text == null) {
       views.setViewVisibility(id, View.GONE)
@@ -374,15 +427,25 @@ object WidgetRenderer {
     }
   }
 
-  /** Opens MainActivity with hafiz://widget?to=wird or ?to=home, which +native-intent routes. */
+  /**
+   * Opens MainActivity with hafiz://widget?to=wird, ?to=home or ?to=kahf (the Friday al-Kahf line),
+   * which +native-intent routes.
+   */
   private fun tapIntent(context: Context, tap: String): PendingIntent {
-    val target = if (tap == "wird") "wird" else "home"
+    val target = when (tap) {
+      "wird", "kahf" -> tap
+      else -> "home"
+    }
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse("hafiz://widget?to=$target"))
       .setClass(context, MainActivity::class.java)
       .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     return PendingIntent.getActivity(
       context,
-      if (target == "wird") REQUEST_TAP_WIRD else REQUEST_TAP_HOME,
+      when (target) {
+        "wird" -> REQUEST_TAP_WIRD
+        "kahf" -> REQUEST_TAP_KAHF
+        else -> REQUEST_TAP_HOME
+      },
       intent,
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )

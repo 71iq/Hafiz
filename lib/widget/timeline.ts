@@ -1,14 +1,31 @@
+import {
+  engagementTimes,
+  type EngagementClockInput,
+  type EngagementProfile,
+  type EngagementTimes,
+} from "@/lib/engagement/clock";
+import { eagerStartOf, realDeadline } from "@/lib/engagement/deadline";
+import { eveningKind, kindHolds, type EveningHistory, type EveningKind } from "@/lib/engagement/evening";
+import { deriveFacts, type EngagementFacts } from "@/lib/engagement/facts";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
+import { isRestDay } from "@/lib/habit/rest-days";
+import { DEFAULT_HABIT_RULES } from "@/lib/habit/rules-date";
 import { lifetimeWirdDays, toDayMap } from "@/lib/habit/streak";
-import type { HabitPause, HabitDay } from "@/lib/habit/types";
-import type { DayClock } from "@/lib/notifications/clock";
-import { makeUpCutoff } from "@/lib/notifications/day-times";
 import { createHabitProjector, type HabitProjectionInput } from "@/lib/notifications/habit-projection";
-import type { DayPrayerTimes } from "@/lib/prayer/times";
-import { describeWidgetEntry, WIDGET_URGENCY_HOURS, type WidgetPlanFacts } from "@/lib/widget/copy";
+import {
+  describeWidgetEntry,
+  widgetPickId,
+  type WidgetCopyInput,
+  type WidgetLater,
+  type WidgetMoment,
+  type WidgetPlanFacts,
+} from "@/lib/widget/copy";
 import type { WidgetAppearance } from "@/lib/widget/palette";
+import { utf8Length } from "@/lib/widget/schema";
 import {
   WIDGET_HORIZON_DAYS,
+  WIDGET_MAX_BYTES,
+  WIDGET_MAX_DAY_ENTRIES,
   WIDGET_MAX_ENTRIES,
   WIDGET_TIMELINE_VERSION,
   type WidgetEntry,
@@ -16,95 +33,317 @@ import {
   type WidgetTimeline,
 } from "@/lib/widget/types";
 
+const MINUTE = 60_000;
+/** Without prayer times, the Friday al-Kahf line ends at 18:00, as copy.ts reads it. */
+const KAHF_FALLBACK_END = 18 * 60;
+const HOUR = 60 * MINUTE;
+/** 4.3: a change point this close to a planned notification moves onto it. */
+export const WIDGET_NOTIFICATION_CLEARANCE_MS = 10 * MINUTE;
+
 export type WidgetBuildInput = Readonly<{
   now: Date;
-  clock: DayClock;
+  /** The 2.3 clock: the habit zone, prayer times, the reminder anchors and R. */
+  clockInput: EngagementClockInput;
   timeZone: string;
   habit: HabitProjectionInput["habit"];
-  prayers: (date: LocalDate) => DayPrayerTimes | null;
-  /** The streak-at-risk time from buildDayTimes, where the calm evening band starts (spec 4.5). */
-  eveningStartsAt: (date: LocalDate) => Date;
   plan: WidgetPlanFacts;
   language: "en" | "ar";
   appearance: WidgetAppearance;
   showZayt: boolean;
   showNumbers: boolean;
-  /** When today's wird was finished, for the relieved face after a late finish; null when unknown. */
-  todayFinishedAt: Date | null;
   /** The minimum wird, for the step lines (8.7). */
   minimum?: Readonly<{ pages: number; minutes: number }>;
   showStreak?: boolean;
   /** D-53 calm evenings: no stake lines. */
   calmEvenings?: boolean;
+  /** 4.8 Show today's deadline on the widget. On when left out. */
+  showDeadline?: boolean;
+  /** 2.1 profile: a child's evenings never pass steady. Self when left out. */
+  profile?: EngagementProfile;
+  /** When the plan was saved, for the first week; the first habit day stands in when null. */
+  setupDate?: LocalDate | null;
+  /** Today's evening kind as the latest reminder plan stored it (engagement_log), or null. */
+  storedEvening?: EveningKind | null;
+  /** The evening kinds stored for earlier dates, for the caps and the repeat rule (2.5.1). */
+  pastEvenings?: ReadonlyMap<LocalDate, EveningKind>;
+  /** Friday al-Kahf is opted in. */
+  kahf?: boolean;
+  /** The pending Later reminder, or null. */
+  later?: WidgetLater | null;
+  /** Epoch ms of the reminders scheduled after now, for the 10-minute clearance. */
+  notificationTimes?: readonly number[];
+  /** D-10 stored picks, `${date}|${slot}` to key. */
+  picks?: ReadonlyMap<string, string>;
 }>;
+
+export type WidgetPick = Readonly<{ date: LocalDate; slot: string; key: string }>;
 
 function sameContent(a: WidgetEntryContent, b: WidgetEntryContent): boolean {
   return (
     a.state === b.state &&
-    a.urgency === b.urgency &&
+    a.level === b.level &&
     a.scene === b.scene &&
     a.pose === b.pose &&
     a.flame === b.flame &&
     a.tier === b.tier &&
     a.count === b.count &&
     a.line === b.line &&
+    a.lineKey === b.lineKey &&
     a.note === b.note &&
+    a.later === b.later &&
     a.week.every((day, index) => day.mark === b.week[index].mark && day.label === b.week[index].label) &&
     a.contentDescription === b.contentDescription &&
     a.tap === b.tap
   );
 }
 
-/**
- * Spec 7.2: the next 7 local days for a person who does nothing more, as entries that start at each
- * instant the widget can change: now, each local midnight, each make-up cutoff (where yesterday's
- * window closes and grace settles), each evening start, 20:00, each urgency step before midnight
- * and before each cutoff (12, 8, 4, 2 and 1 hours left), and when more review comes due today.
- * lib/habit's projection applies every streak rule; this only words the result. Pure.
- */
-export function buildWidgetTimeline(input: WidgetBuildInput): WidgetTimeline {
-  const { now, clock, prayers } = input;
-  const today = clock.dateOf(now);
-  const expiresAt = clock.at(addDays(today, WIDGET_HORIZON_DAYS), 0).getTime();
-  const nowMs = now.getTime();
+/** Two entries that differ only in the sky, Zayt's still or the spoken note. */
+function onlyCosmetic(a: WidgetEntryContent, b: WidgetEntryContent): boolean {
+  return (
+    a.state === b.state &&
+    a.level === b.level &&
+    a.flame === b.flame &&
+    a.tier === b.tier &&
+    a.count === b.count &&
+    a.line === b.line &&
+    a.lineKey === b.lineKey &&
+    a.later === b.later &&
+    a.tap === b.tap
+  );
+}
 
-  const candidates = [nowMs];
+function minus(at: Date, ms: number): number {
+  return at.getTime() - ms;
+}
+
+/**
+ * Engagement 4.3: the instants a date's entry can change. Hard points (midnight, the make-up cutoff
+ * C) keep their time, because the day or the make-up ends there. Soft points (W, A, noon, C − 3 h,
+ * C − 1 h, R_day − 5 h, the eager start, V, R_day − 1 h, R_day, Maghrib on Fridays) only change the
+ * level, the sky or a note, so each may move onto a notification within 10 minutes. No point counts
+ * hours (D-60).
+ */
+function changePoints(
+  times: EngagementTimes,
+  noon: Date,
+  friday: boolean,
+  maghrib: Date,
+): { hard: number[]; soft: number[] } {
+  const rday = times.sleepDayAt;
+  const soft = [
+    times.wokeAt.getTime(),
+    times.anchorAt.getTime(),
+    noon.getTime(),
+    minus(times.cutoffToday, 3 * HOUR),
+    minus(times.cutoffToday, HOUR),
+    minus(rday, 5 * HOUR),
+    eagerStartOf(times, "streakStake").getTime(),
+    minus(rday, HOUR),
+    rday.getTime(),
+  ];
+  if (times.eveningAt) soft.push(times.eveningAt.getTime());
+  if (friday) soft.push(maghrib.getTime());
+  return { hard: [times.cutoffToday.getTime()], soft };
+}
+
+/** An entry boundary: when it starts, and the instant whose state it shows. */
+type Point = Readonly<{ startsAt: number; evalAt: number }>;
+
+/**
+ * 4.3: a soft point within 10 minutes of a planned notification moves onto it, unless a hard point
+ * lies between them. Moved earlier, it shows the state due at its own time from the notification
+ * on, so the change it stands for is not lost.
+ */
+function clearNotifications(at: number, notifications: readonly number[], hard: readonly number[]): Point {
+  let best: number | null = null;
+  for (const instant of notifications) {
+    const gap = Math.abs(instant - at);
+    if (gap > WIDGET_NOTIFICATION_CLEARANCE_MS || (best !== null && gap >= Math.abs(best - at))) continue;
+    const [from, to] = instant < at ? [instant, at] : [at, instant];
+    if (hard.some((point) => point > from && point <= to)) continue;
+    best = instant;
+  }
+  return best === null ? { startsAt: at, evalAt: at } : { startsAt: best, evalAt: Math.max(best, at) };
+}
+
+/**
+ * Engagement 4: the next 7 local days for a person who does nothing more, as entries that start at
+ * each instant the widget can change (changePoints, plus the plan's next due review and the Later
+ * reminder). lib/habit's projection applies every streak rule, lib/engagement the facts, the evening
+ * kind and the real deadline; this only words the result. At most 8 entries a day, 64 in all and
+ * 65,536 bytes: a timeline that would exceed them ends at the start of the first day that does, and
+ * the next publish extends it. Pure. Returns the timeline and the line picks it used (D-10).
+ */
+export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
+  timeline: WidgetTimeline;
+  picks: WidgetPick[];
+} {
+  const { now, clockInput } = input;
+  const { clock } = clockInput;
+  const today = clock.dateOf(now);
+  const horizonEnd = clock.at(addDays(today, WIDGET_HORIZON_DAYS), 0).getTime();
+  const nowMs = now.getTime();
+  const notifications = (input.notificationTimes ?? []).filter((at) => at > nowMs && at < horizonEnd);
+
+  const timesCache = new Map<LocalDate, EngagementTimes>();
+  const timesFor = (date: LocalDate) => {
+    let times = timesCache.get(date);
+    if (!times) {
+      times = engagementTimes(clockInput, date);
+      timesCache.set(date, times);
+    }
+    return times;
+  };
+  const maghribOf = (date: LocalDate): Date | null => clockInput.prayers(date)?.maghrib ?? null;
+
+  const hardPoints: number[] = [nowMs];
+  const softPoints: number[] = [];
   for (let offset = 0; offset < WIDGET_HORIZON_DAYS; offset += 1) {
     const date = addDays(today, offset);
-    const midnight = clock.at(addDays(date, 1), 0).getTime();
-    const cutoff = makeUpCutoff({ clock, prayers }, addDays(date, -1)).getTime();
-    candidates.push(
-      clock.at(date, 0).getTime(),
-      cutoff,
-      input.eveningStartsAt(date).getTime(),
-      clock.at(date, 20 * 60).getTime(),
-      ...WIDGET_URGENCY_HOURS.flatMap((hours) => [midnight - hours * 3_600_000, cutoff - hours * 3_600_000]),
-    );
+    const times = timesFor(date);
+    const friday = input.kahf === true && clock.weekdayOf(date) === 5;
+    const maghrib = maghribOf(date) ?? clock.at(date, KAHF_FALLBACK_END);
+    const { hard, soft } = changePoints(times, clock.at(date, 12 * 60), friday, maghrib);
+    hardPoints.push(clock.at(date, 0).getTime(), ...hard);
+    softPoints.push(...soft);
   }
-  if (input.plan.moreDueAt) candidates.push(input.plan.moreDueAt.getTime());
-  const instants = [...new Set(candidates.filter((at) => at >= nowMs && at < expiresAt))].sort((a, b) => a - b);
+  // Review due later today and a waiting Later reminder change the entry at their own time.
+  if (input.plan.moreDueAt) hardPoints.push(input.plan.moreDueAt.getTime());
+  if (input.later) hardPoints.push(input.later.at.getTime());
+  const byStart = new Map<number, number>();
+  const addPoint = ({ startsAt, evalAt }: Point) => {
+    if (startsAt < nowMs || startsAt >= horizonEnd) return;
+    byStart.set(startsAt, Math.max(byStart.get(startsAt) ?? startsAt, evalAt));
+  };
+  for (const at of hardPoints) addPoint({ startsAt: at, evalAt: at });
+  for (const at of softPoints) addPoint(clearNotifications(at, notifications, hardPoints));
+  // Boundaries in order of their start; a point moved earlier keeps the ones after it from showing
+  // an older state.
+  const points: Point[] = [];
+  for (const startsAt of [...byStart.keys()].sort((a, b) => a - b)) {
+    const evalAt = Math.max(byStart.get(startsAt)!, points.at(-1)?.evalAt ?? startsAt);
+    points.push({ startsAt, evalAt });
+  }
 
-  const projector = createHabitProjector({ habit: input.habit, clock, prayers }, today);
+  const rules = input.habit.rules ?? DEFAULT_HABIT_RULES;
+  const projector = createHabitProjector({ habit: input.habit, clock, prayers: clockInput.prayers }, today);
+  const showStreak = input.showStreak !== false;
+  const profile = input.profile ?? "self";
+  const minimum = input.minimum ?? { pages: 1, minutes: 5 };
+  const restOn = (date: LocalDate) => isRestDay(input.habit.rest ?? null, date);
+  const factsAt = (date: LocalDate, at: Date) => {
+    const projection = projector(date, at);
+    const facts: EngagementFacts = deriveFacts({
+      days: projector.settledDays(date, at),
+      snapshot: projection.snapshot,
+      grace: projection.grace,
+      rules,
+      setupDate: input.setupDate ?? null,
+      profile,
+      showStreak,
+      minimum,
+      restDay: restOn(date),
+      restDays: restOn,
+    });
+    return { projection, facts };
+  };
+
+  // 2.5.1: one evening kind per open evening, read at V (or R_day − 2 h without V), as the planner
+  // reads it. Today keeps the kind the latest reminder plan stored while its condition holds (P-17).
+  const kinds = new Map<LocalDate, EveningKind | null>();
+  const history = new Map<LocalDate, EveningKind>(input.pastEvenings ?? []);
+  const kindOf = (date: LocalDate): EveningKind | null => {
+    if (kinds.has(date)) return kinds.get(date)!;
+    for (let offset = 0; addDays(today, offset) < date; offset += 1) kindOf(addDays(today, offset));
+    const times = timesFor(date);
+    const at = times.eveningAt ?? new Date(times.sleepDayAt.getTime() - 2 * HOUR);
+    const { facts } = factsAt(date, at);
+    const eveningFacts = { ...facts, calmEvenings: input.calmEvenings ?? false };
+    const past: EveningHistory = Array.from({ length: 7 }, (_, index) => history.get(addDays(date, index - 7)) ?? null);
+    const stored = date === today ? (input.storedEvening ?? null) : null;
+    const kind = stored && facts.dayOpen && kindHolds(stored, eveningFacts) ? stored : eveningKind(eveningFacts, past);
+    kinds.set(date, kind);
+    if (kind) history.set(date, kind);
+    return kind;
+  };
+
+  const momentAt = (at: Date): WidgetMoment => {
+    const date = clock.dateOf(at);
+    const times = timesFor(date);
+    const { projection, facts } = factsAt(date, at);
+    const evening = facts.dayOpen ? kindOf(date) : null;
+    const deadline = realDeadline({ facts, times, yesterday: timesFor(addDays(date, -1)), evening, now: at });
+    return { projection, facts, times, evening, deadline };
+  };
+
   // Lifetime reads the stored days: the projection summarizes older history and adds no wird days.
   const storedDays = toDayMap(input.habit.days);
-  const copyInput = { ...input, lifetimeThrough: (date: LocalDate) => lifetimeWirdDays(storedDays, date) };
+  const copyInput: WidgetCopyInput = {
+    clock,
+    plan: input.plan,
+    language: input.language,
+    showZayt: input.showZayt,
+    showNumbers: input.showNumbers,
+    minimum: input.minimum,
+    showStreak: input.showStreak,
+    calmEvenings: input.calmEvenings,
+    showDeadline: input.showDeadline,
+    kahf: input.kahf,
+    maghribAt: maghribOf,
+    later: input.later ?? null,
+    sittingPrayer: (date) =>
+      clockInput.anchor.kind === "prayer" &&
+      clockInput.prayers(date) !== null &&
+      !(clockInput.ramadanAnchor && clockInput.isRamadan(date))
+        ? clockInput.anchor.prayer
+        : null,
+    picks: input.picks,
+    lifetimeThrough: (date) => lifetimeWirdDays(storedDays, date),
+  };
+
+  type Built = { startsAt: number; date: LocalDate; content: WidgetEntryContent; pick: WidgetPick | null };
+  const built: Built[] = [];
+  for (const { startsAt, evalAt } of points) {
+    const at = new Date(evalAt);
+    const date = clock.dateOf(new Date(startsAt));
+    const { content, pick } = describeWidgetEntry(momentAt(at), at, copyInput);
+    if (built.length > 0 && sameContent(built[built.length - 1].content, content)) continue;
+    built.push({ startsAt, date, content, pick: pick ? { date, ...pick } : null });
+  }
+
+  // 4.3 budget: a day over 8 entries first drops the changes nobody sees at a glance (the sky,
+  // Zayt's still, the spoken note), each held until the day's next kept change.
+  const compact: Built[] = [];
+  for (const date of [...new Set(built.map((item) => item.date))]) {
+    let day = built.filter((item) => item.date === date);
+    for (let index = day.length - 1; day.length > WIDGET_MAX_DAY_ENTRIES && index > 0; index -= 1) {
+      if (onlyCosmetic(day[index - 1].content, day[index].content)) day = day.filter((_, at) => at !== index);
+    }
+    for (const item of day) {
+      if (compact.length > 0 && sameContent(compact[compact.length - 1].content, item.content)) continue;
+      compact.push(item);
+    }
+  }
+
   const entries: WidgetEntry[] = [];
-  let previous: WidgetEntryContent | null = null;
-  // A full entry list ends the timeline early, at the change it has no room for.
-  let end = expiresAt;
-  for (const startsAt of instants) {
-    const at = new Date(startsAt);
-    const content = describeWidgetEntry(projector(clock.dateOf(at), at), at, copyInput);
-    if (previous && sameContent(previous, content)) continue;
-    if (entries.length === WIDGET_MAX_ENTRIES) {
-      end = startsAt;
+  const picks = new Map<string, WidgetPick>();
+  const dayCounts = new Map<LocalDate, number>();
+  let end = horizonEnd;
+  for (const { startsAt, date, content, pick } of compact) {
+    const dayCount = dayCounts.get(date) ?? 0;
+    if (entries.length === WIDGET_MAX_ENTRIES || dayCount === WIDGET_MAX_DAY_ENTRIES) {
+      // Today keeps what fits; a later day that overflows ends the timeline at its midnight.
+      end = date === today ? startsAt : clock.at(date, 0).getTime();
       break;
     }
     entries.push({ startsAt, ...content });
-    previous = content;
+    dayCounts.set(date, dayCount + 1);
+    if (pick) picks.set(widgetPickId(date, pick.slot), pick);
   }
+  // An overflowing later day ends the timeline at its midnight, so its entries go.
+  while (entries.length > 1 && entries[entries.length - 1].startsAt >= end) entries.pop();
 
-  return {
+  let timeline: WidgetTimeline = {
     version: WIDGET_TIMELINE_VERSION,
     generatedAt: nowMs,
     expiresAt: end,
@@ -115,6 +354,24 @@ export function buildWidgetTimeline(input: WidgetBuildInput): WidgetTimeline {
     colors: input.appearance.colorMode === "fixed" ? input.appearance.colors : null,
     entries,
   };
+  // Over 65,536 bytes: end a day earlier until it fits.
+  while (utf8Length(JSON.stringify(timeline)) > WIDGET_MAX_BYTES && timeline.entries.length > 1) {
+    const last = timeline.entries[timeline.entries.length - 1];
+    const lastDay = clock.dateOf(new Date(last.startsAt));
+    const cut = lastDay === today ? last.startsAt : clock.at(lastDay, 0).getTime();
+    timeline = {
+      ...timeline,
+      expiresAt: cut,
+      entries: timeline.entries.filter((entry) => entry.startsAt < cut),
+    };
+  }
+  const kept = new Set(timeline.entries.map((entry) => clock.dateOf(new Date(entry.startsAt))));
+  return { timeline, picks: [...picks.values()].filter((pick) => kept.has(pick.date)) };
+}
+
+/** buildWidgetTimelineWithPicks without the picks. */
+export function buildWidgetTimeline(input: WidgetBuildInput): WidgetTimeline {
+  return buildWidgetTimelineWithPicks(input).timeline;
 }
 
 export type WidgetSelection =

@@ -1,10 +1,12 @@
 import type { AppDatabase } from "@/lib/database/types";
+import { storePick } from "@/lib/engagement/log";
 import type { ThemeMode, ThemePalette } from "@/lib/settings/context";
+import { WIDGET_PICK_SURFACE, widgetPickId } from "@/lib/widget/copy";
 import { loadWidgetInput } from "@/lib/widget/load";
 import { widgetPlatform } from "@/lib/widget/platform";
 import type { WidgetPlacement } from "@/lib/widget/platform-types";
 import { serializeWidgetTimeline } from "@/lib/widget/schema";
-import { buildWidgetTimeline, selectWidgetEntry } from "@/lib/widget/timeline";
+import { buildWidgetTimelineWithPicks, selectWidgetEntry, type WidgetPick } from "@/lib/widget/timeline";
 
 export type WidgetPublishOptions = Readonly<{
   language: "en" | "ar";
@@ -40,9 +42,11 @@ async function runPublish(db: AppDatabase, celebration?: AbortSignal): Promise<W
   const options = latestOptions;
   if (!options || celebration?.aborted) return { status: "waiting" };
   let json: string;
+  let newPicks: WidgetPick[] = [];
   try {
     const input = await loadWidgetInput(db, { now, ...options });
-    const timeline = buildWidgetTimeline(input);
+    const { timeline, picks } = buildWidgetTimelineWithPicks(input);
+    newPicks = picks.filter((pick) => input.picks?.get(widgetPickId(pick.date, pick.slot)) !== pick.key);
     if (selectWidgetEntry(timeline, now.getTime(), true).kind !== "entry") {
       throw new Error("The new timeline has no entry for now");
     }
@@ -56,11 +60,27 @@ async function runPublish(db: AppDatabase, celebration?: AbortSignal): Promise<W
   }
   try {
     if (celebration?.aborted) return { status: "waiting" };
-    return { status: "published", placement: await widgetPlatform.publish(json, Boolean(celebration)) };
+    const placement = await widgetPlatform.publish(json, Boolean(celebration));
+    await storeWidgetPicks(db, newPicks, now);
+    return { status: "published", placement };
   } catch (error) {
     // Native rejected it (E_WIDGET_INVALID) and has already cleared its stored timeline.
     console.warn("[Widget] Could not publish:", error);
     return { status: "failed" };
+  }
+}
+
+/**
+ * D-10: the lines this publish chose that differ from the stored ones, so the next replan keeps
+ * them. A failed write only loses the memory, never the widget.
+ */
+async function storeWidgetPicks(db: AppDatabase, picks: readonly WidgetPick[], now: Date): Promise<void> {
+  try {
+    for (const pick of picks) {
+      await storePick(db, { surface: WIDGET_PICK_SURFACE, date: pick.date, slot: pick.slot, key: pick.key, now });
+    }
+  } catch (error) {
+    console.warn("[Widget] Could not store the widget lines:", error);
   }
 }
 
