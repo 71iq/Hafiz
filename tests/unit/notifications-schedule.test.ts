@@ -873,6 +873,12 @@ describe("what a run keeps from its plan (WP-09)", () => {
     expect(plan.slots.filter((slot) => slot.type === "wird_reminder" || slot.type === "quiet_notice")).toEqual([]);
   });
 
+  it("stores the start date without notification permission too, so the in-app banner tapers alike", async () => {
+    fake.permission = { status: "denied", canAskAgain: false };
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    expect(startSince()).toBe(JSON.stringify({ since: TODAY }));
+  });
+
   it("counts an upgraded install's start from its first wird reminder in the log", async () => {
     await addLogRow("old-1", "wird_reminder", at(addDays(TODAY, -40), 5, 20), at(addDays(TODAY, -40), 5, 20));
     const context = await loadReminderContext(store.db, { now: at(TODAY, 3), language: "en" });

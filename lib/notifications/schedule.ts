@@ -559,24 +559,24 @@ async function recordDoneToday(
 }
 
 /**
- * What a run keeps from its plan: the LS-1 start date the first time one is planned (2.6), and
- * today's evening kind with its stake class for the metrics (M-18, P-17). A failed write is logged
- * and never stops the schedule.
+ * LS-1 (2.6): the first run that finds nothing recited stores the start date, on every platform and
+ * with or without permission, so the in-app banner tapers like the notifications. A failed write
+ * is logged and never stops the schedule.
  */
-async function recordPlanFacts(
-  db: DatabaseExecutor,
-  context: ReminderContext,
-  plan: PlanResult,
-  today: LocalDate,
-  now: Date,
-): Promise<void> {
-  try {
-    if (context.startSinceToStore) await writeLocalSetting(db, LOCAL_KEYS.startSince, { since: context.startSinceToStore });
-    const evening = plan.evenings.find((item) => item.localDate === today);
-    if (evening) await recordEveningKind(db, today, { kind: evening.kind, stakeClass: evening.stake }, now);
-  } catch (error) {
-    console.warn("[Reminders] Could not record the plan's facts:", error);
-  }
+async function storeStartSince(db: DatabaseExecutor, context: ReminderContext): Promise<void> {
+  if (!context.startSinceToStore) return;
+  await writeLocalSetting(db, LOCAL_KEYS.startSince, { since: context.startSinceToStore }).catch((error: unknown) => {
+    console.warn("[Reminders] Could not store the start date:", error);
+  });
+}
+
+/** Today's evening kind and its stake class from the plan, for the metrics (M-18, P-17). */
+async function recordPlanFacts(db: DatabaseExecutor, plan: PlanResult, today: LocalDate, now: Date): Promise<void> {
+  const evening = plan.evenings.find((item) => item.localDate === today);
+  if (!evening) return;
+  await recordEveningKind(db, today, { kind: evening.kind, stakeClass: evening.stake }, now).catch((error: unknown) => {
+    console.warn("[Reminders] Could not record the evening kind:", error);
+  });
 }
 
 async function updateBadge(context: ReminderContext, permitted: boolean, covered: boolean): Promise<void> {
@@ -594,6 +594,7 @@ async function runReschedule(db: AppDatabase, now: Date, language?: Language): P
   if (!reminderPlatform.supportsScheduling) {
     const context = await loadReminderContext(db, { now, language });
     await recordOutcomes(db, context, now);
+    await storeStartSince(db, context);
     const today = context.input.clock.dateOf(now);
     await recordDoneToday(db, projectHabit(context.input, today, now).snapshot, today, now);
     return { status: "unsupported", ...empty };
@@ -614,6 +615,7 @@ async function runReschedule(db: AppDatabase, now: Date, language?: Language): P
   await markInferredDelivered(db, stillScheduled, now);
   const context = await loadReminderContext(db, { now, language, stillScheduled });
   await recordOutcomes(db, context, now);
+  await storeStartSince(db, context);
 
   const permission = await reminderPlatform.getPermission();
   const permitted = permission.status === "granted";
@@ -639,7 +641,7 @@ async function runReschedule(db: AppDatabase, now: Date, language?: Language): P
   }
 
   const plan = planNotifications(context.input);
-  await recordPlanFacts(db, context, plan, today, now);
+  await recordPlanFacts(db, plan, today, now);
   await clearSpentRemindLater(db, context, plan);
   const desired = renderDesired(context, plan.slots, covered ? today : null);
   const { keep, cancel, create } = reconcileReminders(scheduled, desired, now, plan.skipped);
