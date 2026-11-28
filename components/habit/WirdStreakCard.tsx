@@ -3,9 +3,11 @@ import { CalendarCheck2, CalendarClock, Moon, PauseCircle, RotateCcw, Sprout, X 
 import { Text } from "@/components/ui/Text";
 import { MirroredRow } from "@/components/ui/MirroredRow";
 import { Progress } from "@/components/ui/Progress";
+import { renderCopy } from "@/lib/engagement/copy";
+import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import type { HabitOverview } from "@/lib/habit/queries";
 import { isEveOfStreakTier } from "@/lib/habit/milestones";
-import { weekdayOf } from "@/lib/habit/dates";
+import { addDays, weekdayOf } from "@/lib/habit/dates";
 import { formatDays, formatMinutes, formatNumber, formatPages } from "@/lib/i18n/count";
 import type { UIStrings } from "@/lib/i18n/strings";
 import { interpolate } from "@/lib/i18n/useStrings";
@@ -64,17 +66,17 @@ export function headlineMessage(overview: HabitOverview, language: "en" | "ar", 
       return interpolate(s.habitPausedUntil, { date: formatShortDate(headline.until, language) });
     case "make_up_open":
       return interpolate(s.habitMakeUpOpen, { time: formatClockTime(headline.cutoff, language) });
-    case "earn_back":
-      return interpolate(s.habitEarnBack, {
-        n: formatNumber(headline.earnBack.brokenLength, language),
-        days: formatDays(headline.earnBack.brokenLength, language),
-      });
+    case "earn_back": {
+      // 8.3 home.earnback: the way back names only a path the window still allows (8.2.9).
+      const todayFull = overview.days.some((day) => day.localDate === overview.today && day.fullMet);
+      const path = earnBackPath(headline.earnBack, overview.today, overview.streak.doneToday, todayFull);
+      const pathText = path ? (renderCopy(path.key, { weekday: weekdayText(path.weekdayDate, language, s) }, { language }) ?? "") : "";
+      const key = overview.settings.showStreak === false ? "home.earnback.plain" : "home.earnback";
+      return (renderCopy(key, { days: headline.earnBack.brokenLength, path: pathText }, { language }) ?? "").trim();
+    }
     case "fresh_start": {
       const template = weekdayOf(overview.today) === 1 ? s.habitFreshStartMonday : s.habitFreshStart;
-      return interpolate(template, {
-        n: formatNumber(headline.longest, language),
-        days: formatDays(headline.longest, language),
-      });
+      return interpolate(template, { longestDays: formatDays(headline.longest, language) });
     }
     case "at_risk":
       return s.habitAtRisk;
@@ -82,6 +84,20 @@ export function headlineMessage(overview: HabitOverview, language: "en" | "ar", 
     case "empty":
       return s.habitBeginToday;
   }
+}
+
+const WEEKDAY_KEYS = [
+  "habitWeekdaySunday",
+  "habitWeekdayMonday",
+  "habitWeekdayTuesday",
+  "habitWeekdayWednesday",
+  "habitWeekdayThursday",
+  "habitWeekdayFriday",
+  "habitWeekdaySaturday",
+] as const;
+
+function weekdayText(date: string | null, _language: "en" | "ar", s: UIStrings): string | undefined {
+  return date ? s[WEEKDAY_KEYS[weekdayOf(date)]] : undefined;
 }
 
 function HeadlineIcon({ kind, color }: { kind: HabitOverview["headline"]["kind"]; color: string }) {
@@ -129,7 +145,8 @@ export function WirdStreakCard({
     headline.kind === "start" ||
     headline.kind === "make_up_open" ||
     (headline.kind === "earn_back" && !streak.doneToday);
-  const showGraceNote = overview.recentGraceDay !== null && !graceNoteDismissed;
+  // 8.3 home.grace.used says "yesterday", so it shows on the day after the grace day only.
+  const showGraceNote = overview.recentGraceDay === addDays(overview.today, -1) && !graceNoteDismissed;
   const tomorrowTier = streak.doneToday && isEveOfStreakTier(streak.length);
   // With no goal, grace or tier line, the break link sits under the message instead of alone in a row.
   const hasFooterNotes = goal !== null || overview.graceHeld > 0 || tomorrowTier;
@@ -204,7 +221,7 @@ export function WirdStreakCard({
       {showGraceNote ? (
         <MirroredRow dir={dir} className="mt-3 items-start gap-2 rounded-2xl bg-surface-high dark:bg-surface-dark-high px-3 py-2">
           <Text dir={dir} className="flex-1 self-center text-charcoal dark:text-neutral-200" style={{ fontFamily: "Manrope_500Medium", fontSize: 13, lineHeight: 18 }}>
-            {interpolate(s.habitGraceUsed, { n: formatNumber(overview.graceHeld, language) })}
+            {interpolate(s.habitGraceUsed, { g: formatNumber(overview.graceHeld, language) })}
           </Text>
           <Pressable
             onPress={onDismissGraceNote}

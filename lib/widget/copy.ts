@@ -1,8 +1,12 @@
+import { renderCopy, type CopyValues } from "@/lib/engagement/copy";
+import { COPY_META, type CopyMeta } from "@/lib/engagement/copy-meta";
+import { earnBackPath } from "@/lib/engagement/earn-back-path";
+import { fullMinimum, makeUpStep } from "@/lib/engagement/step";
 import { addDays, weekdayOf, type LocalDate } from "@/lib/habit/dates";
 import { isStreakMilestone, streakTier } from "@/lib/habit/milestones";
-import { formatDays, formatMinutes, formatNumber, formatPages } from "@/lib/i18n/count";
+import { lifetimeWirdDays, toDayMap } from "@/lib/habit/streak";
+import { formatDays, formatNumber } from "@/lib/i18n/count";
 import { strings } from "@/lib/i18n/strings";
-import { interpolate } from "@/lib/i18n/useStrings";
 import { formatClockMinutesForDisplay, type DayClock } from "@/lib/notifications/clock";
 import { RECITED_STATUSES, type HabitDay } from "@/lib/habit/types";
 import type { HabitProjection } from "@/lib/notifications/habit-projection";
@@ -42,6 +46,10 @@ export type WidgetCopyInput = Readonly<{
   showNumbers: boolean;
   /** When today's wird was finished, or null when it is not done or the time is unknown. */
   todayFinishedAt: Date | null;
+  /** The minimum wird, for {{step}} and {{makeUpStep}}; 1 page or 5 minutes when left out. */
+  minimum?: Readonly<{ pages: number; minutes: number }>;
+  /** Show streak (6.10); stake lines and lines that print the streak need it. Shown when left out. */
+  showStreak?: boolean;
 }>;
 
 type Language = "en" | "ar";
@@ -248,8 +256,6 @@ export function widgetWeek(
 /** Today already counts towards the streak in these states, so the flame is lit. */
 const LIT: ReadonlySet<WidgetState> = new Set<WidgetState>(["earn_back_done", "done", "safe", "milestone", "kept"]);
 
-type Note = "graceUsed" | "plan" | "graceHeld" | "longest";
-
 /**
  * "Feb 3" in English, "٣ فبراير" in Arabic with Arabic-Indic digits. The local date is formatted at
  * UTC midnight in UTC, so the device zone never moves it to another day.
@@ -319,34 +325,125 @@ function stateOf(projection: HabitProjection, at: Date, input: WidgetCopyInput, 
   }
 }
 
+/** Spec 8.7: a line family, its Zayt and plain lines, and the no-variable line that always fits (D-61). */
+type LineFamily = Readonly<{ id: string; zayt: readonly string[]; plain: readonly string[]; fallback: string }>;
+
+const zaytLines = (family: string, count: number) => Array.from({ length: count }, (_, index) => `w.${family}.z${index + 1}`);
+
+const FAMILIES = {
+  noplan: { id: "noplan", zayt: [], plain: ["w.noplan"], fallback: "w.noplan" },
+  begin: { id: "begin", zayt: zaytLines("begin", 4), plain: ["w.begin"], fallback: "w.begin" },
+  fresh: { id: "fresh", zayt: zaytLines("fresh", 6), plain: ["w.fresh"], fallback: "w.fresh" },
+  calm: { id: "calm", zayt: zaytLines("calm", 13), plain: ["w.calm", "w.calm2"], fallback: "w.calm" },
+  steady: { id: "steady", zayt: zaytLines("steady", 12), plain: ["w.steady", "w.steady2"], fallback: "w.shortSitting" },
+  graceStake: {
+    id: "graceStake",
+    zayt: zaytLines("graceStake", 12),
+    plain: ["w.graceStake", "w.graceStake2"],
+    fallback: "w.graceStake.short",
+  },
+  eager: { id: "eager", zayt: zaytLines("eager", 12), plain: ["w.eager", "w.eager2"], fallback: "w.eager" },
+  antsy: { id: "antsy", zayt: zaytLines("antsy", 6), plain: ["w.antsy", "w.antsy2"], fallback: "w.eager" },
+  makeup: { id: "makeup", zayt: [], plain: ["w.makeup"], fallback: "w.makeup.plain" },
+  makeupEager: { id: "makeupEager", zayt: zaytLines("makeup", 6), plain: ["w.makeup"], fallback: "w.makeup.plain" },
+  makeupLast: { id: "makeupLast", zayt: [], plain: ["w.makeup.last"], fallback: "w.makeup.plain" },
+  earnback: { id: "earnback", zayt: [], plain: ["w.earnback"], fallback: "w.fallback" },
+  earnbackDone: { id: "earnbackDone", zayt: zaytLines("earnbackDone", 2), plain: ["w.earnbackDone"], fallback: "w.earnbackDone" },
+  done: { id: "done", zayt: zaytLines("done", 12), plain: ["w.done"], fallback: "w.done" },
+  eve: { id: "eve", zayt: [], plain: ["w.eve"], fallback: "w.done" },
+  safe: { id: "safe", zayt: [], plain: ["w.safe"], fallback: "w.safe" },
+  milestone: { id: "milestone", zayt: zaytLines("milestone", 4), plain: ["w.milestone"], fallback: "w.milestone.plain" },
+  milestonePlain: { id: "milestonePlain", zayt: [], plain: ["w.milestone.plain"], fallback: "w.milestone.plain" },
+  dayoff: { id: "dayoff", zayt: [], plain: ["w.dayoff"], fallback: "w.dayoff" },
+} as const satisfies Record<string, LineFamily>;
+
+/** Spec 4.5 and D-61: a widget line is at most 30 code units at real values, a note at most 40. */
+export const WIDGET_LINE_MAX = 30;
+export const WIDGET_NOTE_MAX = 40;
+
+/** Zayt lines marked `am` show only before noon. */
+const AM_ONLY: ReadonlySet<string> = new Set(
+  Object.entries(COPY_META)
+    .filter(([key, meta]) => key.startsWith("w.") && ((meta as CopyMeta).preds ?? []).includes("am"))
+    .map(([key]) => key),
+);
+
+/**
+ * One line of a family, chosen per date and family so every refresh agrees (3.9's stored picks come
+ * with WP-04). With Show Zayt on the Zayt lines are the pool, else the plain ones. A line whose
+ * values are missing or that runs over 30 at real values drops out, and the family's no-variable
+ * line takes its place when none is left.
+ */
+function familyLine(
+  family: LineFamily,
+  values: CopyValues,
+  options: Readonly<{ language: Language; showZayt: boolean; date: LocalDate; morning: boolean }>,
+): string {
+  const render = (key: string) => {
+    const text = renderCopy(key, values, { language: options.language });
+    return text !== null && text.length <= WIDGET_LINE_MAX ? text : null;
+  };
+  const pick = (keys: readonly string[]) => {
+    const fits = keys
+      .filter((key) => options.morning || !AM_ONLY.has(key))
+      .map(render)
+      .filter((text): text is string => text !== null);
+    return fits.length > 0 ? fits[widgetVariant(options.date, `line:${family.id}`, fits.length)] : null;
+  };
+  return (options.showZayt ? pick(family.zayt) : null) ?? pick(family.plain) ?? render(family.fallback) ?? "";
+}
+
+/** Spec 4.3, until the evening kinds of WP-04: which family an open day's level and stake use. */
+function openFamily(level: Level, stake: boolean, graceHeld: boolean): LineFamily {
+  if (level === "calm") return FAMILIES.calm;
+  if (stake && (level === "critical" || level === "last")) {
+    if (graceHeld) return FAMILIES.graceStake;
+    return level === "last" ? FAMILIES.antsy : FAMILIES.eager;
+  }
+  return FAMILIES.steady;
+}
+
+function makeUpFamily(level: Level): LineFamily {
+  if (level === "last") return FAMILIES.makeupLast;
+  if (level === "urgent" || level === "critical") return FAMILIES.makeupEager;
+  return FAMILIES.makeup;
+}
+
+type Note = "graceUsed" | "plan" | "planLeft" | "lifetime" | "makeupGrace";
+
 function notesFor(state: WidgetState, reviewLeft: boolean): readonly Note[] {
   switch (state) {
-    case "fresh_start":
-      return ["longest"];
     case "open_day":
     case "open_evening":
-      return ["graceUsed", "plan", "graceHeld"];
+      return ["graceUsed", "plan", "lifetime"];
     case "make_up":
-      return ["plan", "graceHeld"];
+      return ["makeupGrace", "plan"];
     case "earn_back_open":
       return ["plan"];
     case "done":
-      return ["graceUsed", "graceHeld"];
+      return ["graceUsed", "lifetime"];
     case "safe":
-      return ["plan", "graceUsed", "graceHeld"];
+      return ["planLeft", "graceUsed"];
     case "milestone":
-      return reviewLeft ? ["plan", "graceUsed", "graceHeld"] : ["graceUsed", "graceHeld"];
+      return reviewLeft ? ["planLeft", "graceUsed", "lifetime"] : ["graceUsed", "lifetime"];
+    case "fresh_start":
+    case "kept":
+    case "paused":
+      return ["lifetime"];
     default:
       return [];
   }
 }
 
 /**
- * Spec 4.2 and 4.3: everything one entry shows, worded in the app language. With Show numbers off
- * the entry carries no streak length, day counts, grace count or plan figures, in text or label.
+ * Spec 4.2, 4.3 and 8.7: everything one entry shows, worded in the app language. With Show numbers
+ * off the entry carries no streak length, day counts, step, time or plan figures, in text or label;
+ * lines fall back to their plain forms. Nothing names a loss: an open evening says what keeps today
+ * (the step, or the grace day while one is held), never that the streak ends.
  */
 export function describeWidgetEntry(projection: HabitProjection, at: Date, input: WidgetCopyInput): WidgetEntryContent {
   const { language, showNumbers, clock } = input;
+  const showStreak = input.showStreak !== false;
   const s = strings[language];
   const { snapshot } = projection;
   const { headline: h } = snapshot;
@@ -362,6 +459,7 @@ export function describeWidgetEntry(projection: HabitProjection, at: Date, input
   const date = clock.dateOf(at);
   const deadline = widgetDeadline(state, at, clock, h.kind === "make_up_open" ? h.cutoff : null);
   const urgency: WidgetUrgency = deadline ? widgetUrgencyAt(at, deadline) : "none";
+  const level: Level = urgency === "none" ? "calm" : urgency;
   const [scene, pose] = widgetArt(
     state,
     urgency,
@@ -369,111 +467,83 @@ export function describeWidgetEntry(projection: HabitProjection, at: Date, input
     date,
     isFinishedLate(input.todayFinishedAt, date, clock),
   );
-  // Loss framing names the streak from the nudge on, when Show numbers is on (owner decision). The
-  // number stays on one line with its unit.
-  const days = showNumbers && length > 0 ? keepTogether(formatDays(length, language)) : null;
-  const time =
-    h.kind === "make_up_open" ? keepTogether(formatClockMinutesForDisplay(clock.minutesOf(h.cutoff), language)) : "";
-  const earnBack = h.kind === "earn_back" ? h.earnBack : null;
-  const earnBackValues = earnBack
-    ? {
-        done: formatNumber(earnBack.daysDone, language),
-        n: formatNumber(earnBack.brokenLength, language),
-        days: keepTogether(formatDays(earnBack.brokenLength, language)),
+
+  const unit = input.plan.plan === "ayah" ? "ayah" : "page";
+  const minimum = input.minimum ?? DEFAULT_MINIMUM;
+  const todayFull = projection.days.some((day) => day.localDate === date && day.fullMet);
+  const earnBack = h.kind === "earn_back" ? earnBackPath(h.earnBack, date, snapshot.streak.doneToday, todayFull) : null;
+  const pathShort = earnBack ? renderCopy(earnBack.shortKey, { weekday: weekdayLabel(earnBack.weekdayDate, s) }, { language }) : null;
+  // Numbers stay off the home screen with Show numbers off: the step, time and counts are left out,
+  // so their lines fall back to the plain forms.
+  const values: CopyValues = {
+    step: showNumbers ? fullMinimum(minimum, unit) : null,
+    makeUpStep: showNumbers ? makeUpStep(minimum, unit) : null,
+    time: showNumbers && h.kind === "make_up_open" ? keepTogether(formatClockMinutesForDisplay(clock.minutesOf(h.cutoff), language)) : null,
+    days: showNumbers && showStreak && length > 0 ? keepTogether(formatDays(length, language)) : null,
+    milestoneDays: showNumbers && showStreak ? keepTogether(formatDays(snapshot.nextMilestone, language, "acc")) : null,
+    "path.short": pathShort,
+  };
+  const stake = showStreak && length >= 2;
+  const morning = clock.minutesOf(at) < 12 * 60;
+  const lineOptions = { language, showZayt: input.showZayt, date, morning } as const;
+  const eve = snapshot.nextMilestone === length + 1;
+
+  const family: LineFamily = (() => {
+    switch (state) {
+      case "begin":
+        return input.plan.plan === "none" ? FAMILIES.noplan : FAMILIES.begin;
+      case "fresh_start":
+        return FAMILIES.fresh;
+      case "open_day":
+      case "open_evening":
+        return openFamily(level, stake, snapshot.graceHeld > 0);
+      case "make_up":
+        return makeUpFamily(level);
+      case "earn_back_open":
+        return FAMILIES.earnback;
+      case "earn_back_done":
+        return FAMILIES.earnbackDone;
+      case "done":
+        return eve && values.milestoneDays ? FAMILIES.eve : FAMILIES.done;
+      case "safe":
+        return FAMILIES.safe;
+      case "milestone":
+        return showNumbers && showStreak ? FAMILIES.milestone : FAMILIES.milestonePlain;
+      case "kept":
+      case "paused":
+        return FAMILIES.dayoff;
+      default: {
+        const unknown: never = state;
+        throw new Error(`Unknown widget state ${String(unknown)}`);
       }
-    : { done: "", n: "", days: "" };
-  const doneOrSafeHeadline = plan.reviewLeft ? s.widgetSafeHeadline : s.habitDoneToday;
-  const doneOrSafeDetail = plan.reviewLeft ? s.widgetSafeDetail : s.habitCommitted;
-
-  let headline: string;
-  let detail: string;
-  switch (state) {
-    case "begin":
-      headline = s.widgetLineBegin;
-      detail = s.widgetBeginDetail;
-      break;
-    case "fresh_start": {
-      const lines = [s.widgetLineFresh, s.widgetLineFresh2];
-      headline = lines[widgetVariant(date, "fresh", lines.length)];
-      detail = s.widgetFreshStartDetail;
-      break;
     }
-    case "open_day":
-      headline = openLine(urgency === "none" ? "calm" : urgency, date, s, days);
-      detail = s.habitAtRisk;
-      break;
-    case "open_evening":
-      headline = openLine(urgency === "none" ? "calm" : urgency, date, s, days);
-      detail = s.widgetEveningDetail;
-      break;
-    case "make_up":
-      headline = interpolate(
-        urgency === "urgent" || urgency === "critical" || urgency === "last"
-          ? s.widgetLineMakeUpLast
-          : s.widgetMakeUpHeadline,
-        { time },
-      );
-      detail = interpolate(s.habitMakeUpOpen, { time });
-      break;
-    case "earn_back_open":
-      headline = showNumbers ? interpolate(s.widgetEarnBackHeadline, earnBackValues) : s.widgetEarnBackHeadlinePlain;
-      detail = showNumbers ? interpolate(s.widgetEarnBackDetail, earnBackValues) : s.widgetEarnBackDetailPlain;
-      break;
-    case "earn_back_done":
-      headline = showNumbers
-        ? interpolate(s.widgetEarnBackDoneHeadline, earnBackValues)
-        : s.widgetEarnBackDoneHeadlinePlain;
-      detail = showNumbers ? interpolate(s.widgetEarnBackDoneDetail, earnBackValues) : s.widgetEarnBackDoneDetailPlain;
-      break;
-    case "done":
-      headline = s.habitDoneToday;
-      detail = s.habitCommitted;
-      break;
-    case "safe":
-      headline = s.widgetSafeHeadline;
-      detail = s.widgetSafeDetail;
-      break;
-    case "milestone":
-      headline = showNumbers
-        ? interpolate(s.habitMilestoneTitle, { days: formatDays(length, language) })
-        : doneOrSafeHeadline;
-      detail = showNumbers ? (plan.reviewLeft ? s.widgetSafeDetail : s.habitDoneToday) : doneOrSafeDetail;
-      break;
-    case "kept":
-      headline = s.widgetKeptHeadline;
-      detail = s.widgetKeptDetail;
-      break;
-    case "paused":
-      headline = interpolate(s.widgetPausedHeadline, {
-        date: h.kind === "paused" ? formatWidgetDate(h.until, language) : "",
-      });
-      detail = s.widgetPausedDetail;
-      break;
-    default: {
-      const unknown: never = state;
-      throw new Error(`Unknown widget state ${String(unknown)}`);
-    }
-  }
+  })();
+  const line = familyLine(family, values, lineOptions);
 
+  const yesterday = addDays(date, -1);
+  const lifetime = lifetimeWirdDays(toDayMap(projection.days), date);
   const noteText = (note: Note): string | null => {
+    const render = (key: string, noteValues: CopyValues) => {
+      const text = renderCopy(key, noteValues, { language });
+      return text !== null && text.length <= WIDGET_NOTE_MAX ? text : null;
+    };
     switch (note) {
       case "graceUsed":
-        return snapshot.recentGraceDay !== null ? s.widgetGraceUsedNote : null;
+        // 8.7 w.note.graceUsed says "yesterday".
+        return snapshot.recentGraceDay === yesterday ? render("w.note.graceUsed", {}) : null;
+      case "makeupGrace":
+        return snapshot.graceHeld > 0 ? render("w.note.makeupGrace", {}) : null;
       case "plan":
+        // `P`: a whole-page plan total, with the minimum beside it.
         return plan.valid && input.plan.plan === "pages" && input.plan.pagesLeft > 0 && showNumbers
-          ? interpolate(s.hifzPagesLeft, {
-              pages: formatPages(input.plan.pagesLeft, language),
-              minutes: formatMinutes(input.plan.minutesLeft, language),
-            })
+          ? render("w.note.plan", { pages: input.plan.pagesLeft, step: fullMinimum(minimum, unit) })
           : null;
-      case "graceHeld":
-        return snapshot.graceHeld > 0 && showNumbers
-          ? interpolate(s.habitGraceHeld, { n: formatNumber(snapshot.graceHeld, language) })
+      case "planLeft":
+        return plan.valid && input.plan.plan === "pages" && input.plan.pagesLeft > 0 && showNumbers
+          ? render("w.note.planLeft", { left: input.plan.pagesLeft })
           : null;
-      case "longest":
-        return snapshot.longest > 0 && showNumbers
-          ? interpolate(s.habitLongest, { days: formatDays(snapshot.longest, language) })
-          : null;
+      case "lifetime":
+        return lifetime > 0 && showNumbers ? render("w.note.lifetime", { lifetime }) : null;
     }
   };
   let note: string | null = null;
@@ -481,12 +551,6 @@ export function describeWidgetEntry(projection: HabitProjection, at: Date, input
     note = noteText(candidate);
     if (note !== null) break;
   }
-
-  // With no count and nothing else to say, the line still tells a done day apart; the label then says
-  // it in place of the done headline, which means the same.
-  const ownLine = lineFor(state, language, headline, plan.reviewLeft);
-  const line = ownLine ?? (count === null ? s.widgetLineDone : null);
-  const spokenHeadline = ownLine === null && line !== null ? null : headline === line ? null : headline;
 
   // SPEC 3.9: every state that can have study left opens the study resolver, which opens Home itself
   // when nothing is left. Only a kept or paused day, with nothing asked of it, opens Home directly.
@@ -503,83 +567,41 @@ export function describeWidgetEntry(projection: HabitProjection, at: Date, input
     line,
     note,
     week: widgetWeek(projection.days, clock.dateOf(at), todayLit, language),
-    // The label says the line the screen shows, then the headline when it adds something.
+    // 8.7 w.a11y: the line, the note, the streak and what a double tap does.
     contentDescription: joinSentences([
-      s.appName,
-      count === null ? null : interpolate(s.habitStreakCount, { days: formatDays(length, language) }),
       line,
-      spokenHeadline,
-      detail,
       note,
+      count === null ? null : renderCopy("w.a11y.streak", { days: formatDays(length, language) }, { language }),
+      // While yesterday is open the tap goes to its make-up, so the label does not say "today's wird".
+      tap === "wird" && state !== "make_up" ? s["w.a11y.open"] : s["w.a11y.home"],
     ]),
     tap,
   };
 }
 
+const DEFAULT_MINIMUM = { pages: 1, minutes: 5 } as const;
+
+const WEEKDAY_KEYS = [
+  "habitWeekdaySunday",
+  "habitWeekdayMonday",
+  "habitWeekdayTuesday",
+  "habitWeekdayWednesday",
+  "habitWeekdayThursday",
+  "habitWeekdayFriday",
+  "habitWeekdaySaturday",
+] as const;
+
+function weekdayLabel(date: LocalDate | null, s: (typeof strings)[Language]): string | undefined {
+  return date ? s[WEEKDAY_KEYS[weekdayOf(date)]] : undefined;
+}
+
 /** Joins a number and its unit with no-break spaces, so a wrapped line never leaves "days" alone. */
 function keepTogether(text: string): string {
-  return text.replace(/ /g, "\u00A0");
+  return text.replace(/ /g, " ");
 }
 
 /** Today's wird was finished with under four hours left before midnight. */
 function isFinishedLate(finishedAt: Date | null, date: LocalDate, clock: DayClock): boolean {
   if (finishedAt === null || clock.dateOf(finishedAt) !== date) return false;
   return LATE_LEVELS.has(widgetUrgencyAt(finishedAt, clock.at(addDays(date, 1), 0)));
-}
-
-/**
- * The open day's line at each level: an invitation while there is time, then the streak at stake as
- * the deadline nears. Each level has two lines; one is picked per level and day.
- */
-function openLine(level: Level, date: LocalDate, s: (typeof strings)[Language], days: string | null): string {
-  const lines: readonly string[] = (() => {
-    switch (level) {
-      case "calm":
-        return [s.widgetLineCalm, s.widgetOpenHeadline];
-      case "steady":
-        return [s.widgetLineDay, s.widgetLineSteady];
-      case "nudge":
-        return days
-          ? [interpolate(s.widgetLineNudge, { days }), interpolate(s.widgetLineNudge2, { days })]
-          : [s.widgetLineNudgePlain, s.widgetLineNudge2Plain];
-      case "urgent":
-        return [days ? interpolate(s.widgetLineUrgent, { days }) : s.widgetLineUrgentPlain, s.widgetLineUrgent2];
-      case "critical":
-        return [s.widgetLineCritical, days ? interpolate(s.widgetLineCritical2, { days }) : s.widgetLineCritical2Plain];
-      case "last":
-        return [s.widgetLineLast, days ? interpolate(s.widgetLineLast2, { days }) : s.widgetLineLast2Plain];
-    }
-  })();
-  return lines[widgetVariant(date, `line:${level}`, lines.length)];
-}
-
-/**
- * Spec 4.2: the one short line beside the count. Open days say how much of the day is left; a done
- * day says nothing, because the lit flame and the gold scene already do. `headline` is the spoken
- * headline, reused where it is already short, so TalkBack reads what the screen shows.
- */
-function lineFor(state: WidgetState, language: Language, headline: string, reviewLeft: boolean): string | null {
-  const s = strings[language];
-  switch (state) {
-    case "begin":
-    case "fresh_start":
-    case "open_day":
-    case "open_evening":
-    case "make_up":
-    case "earn_back_open":
-    case "earn_back_done":
-    case "kept":
-    case "paused":
-      return headline;
-    case "safe":
-      return s.widgetLineSafe;
-    case "milestone":
-      return reviewLeft ? s.widgetLineSafe : null;
-    case "done":
-      return null;
-    default: {
-      const unknown: never = state;
-      throw new Error(`Unknown widget state ${String(unknown)}`);
-    }
-  }
 }

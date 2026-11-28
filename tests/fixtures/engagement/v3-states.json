@@ -21,8 +21,8 @@
       "expect": { "headline": "at_risk", "graceHeld": 2 },
       "pending": [
         {
-          "wp": "WP-15",
-          "rule": "Settings says the bedtime reminder comes only when the streak itself is at stake (set.type.late hint)"
+          "wp": "WP-09",
+          "rule": "Settings says the bedtime reminder comes only when the streak itself is at stake (set.type.late hint), once the planner sends it only then"
         }
       ]
     },

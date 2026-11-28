@@ -31,13 +31,7 @@
         { "on": -3, "status": "grace" }
       ],
       "expect": { "headline": "at_risk", "graceHeld": 0, "eveningKind": "streakStake" },
-      "future": { "portionPages": 5 },
-      "pending": [
-        {
-          "wp": "WP-15",
-          "rule": "every rendered {{makeUpStep}} equals the make-up tally's real need and no line says double"
-        }
-      ]
+      "future": { "portionPages": 5 }
     },
     {
       "id": "cp3-hafiz-juz",

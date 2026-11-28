@@ -3,9 +3,17 @@ import { strings } from "@/lib/i18n/strings";
 describe("bilingual UI strings", () => {
   it("keeps English and Arabic string keys in parity", () => {
     const englishKeys = Object.keys(strings.en).sort();
-    const arabicKeys = Object.keys(strings.ar).sort();
+    // A key ending in __f is the Arabic form addressed to a woman (engagement 8.0), with no English twin.
+    const arabicKeys = Object.keys(strings.ar)
+      .filter((key) => !key.endsWith("__f"))
+      .sort();
 
     expect(arabicKeys).toEqual(englishKeys);
+  });
+
+  it("gives every Arabic __f variant a base key", () => {
+    const variants = Object.keys(strings.ar).filter((key) => key.endsWith("__f"));
+    expect(variants.filter((key) => !(key.slice(0, -3) in strings.en))).toEqual([]);
   });
 
   it("does not leave empty string values in either locale", () => {

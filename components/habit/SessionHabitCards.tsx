@@ -8,7 +8,8 @@ import { WidgetOfferCard, useWidgetOffer } from "@/components/habit/WidgetOfferC
 import { MirroredRow } from "@/components/ui/MirroredRow";
 import { Text } from "@/components/ui/Text";
 import type { AppDatabase } from "@/lib/database/types";
-import { isStreakMilestone, STREAK_GOAL_OPTIONS } from "@/lib/habit/milestones";
+import { renderCopy } from "@/lib/engagement/copy";
+import { isStreakMilestone, nextStreakMilestone, STREAK_GOAL_OPTIONS } from "@/lib/habit/milestones";
 import { setStreakGoal, type HabitOverview, type WirdProgressEvent } from "@/lib/habit/queries";
 import { emitHabitChanged } from "@/lib/habit/use-habit-overview";
 import { formatDays, formatNumber } from "@/lib/i18n/count";
@@ -216,7 +217,7 @@ export function SessionHabitCards({
           </MirroredRow>
           {milestone ? (
             <Text dir={dir} variant="caption" className="mt-1.5">
-              {length >= 30 ? s.habitMilestoneLine : s.habitMilestoneSmall}
+              {renderCopy("se.milestone.next", { nextMilestoneDays: nextStreakMilestone(length) }, { language })}
             </Text>
           ) : null}
           {input.overview?.goal && !input.overview.goal.reached ? (

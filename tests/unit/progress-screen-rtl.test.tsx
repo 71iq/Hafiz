@@ -375,7 +375,7 @@ describe("ProgressScreen RTL behavior", () => {
 
     await waitFor(() => expect(english.getByText("40%")).toBeTruthy());
     expect(english.getByText("⁦2 / 2⁩")).toBeTruthy();
-    for (const label of ["Memorized share", "Total memorized", "Current consistency", "Total reviews"]) {
+    for (const label of ["Memorized share", "Total memorized", "Current streak", "Total reviews"]) {
       expect(english.getByText(label)).toBeTruthy();
     }
     expect(english.queryByText("Average reviews per active day")).toBeNull();

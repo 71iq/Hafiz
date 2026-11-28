@@ -3,7 +3,7 @@
  */
 export const progressStrings = {
   en: {
-    progressCurrentConsistency: "Current consistency",
+    progressCurrentConsistency: "Current streak",
     progressMoreStats: "More stats",
     progressFewerStats: "Fewer stats",
     progressHelpMemorizedShare:
@@ -11,7 +11,7 @@ export const progressStrings = {
     progressHelpTotalMemorized: "Ayah cards you have reviewed at least once.",
     progressHelpCurrentConsistency:
       "Your current streak, counted by your wird rules for the minimum, grace days, make-up and pause.",
-    progressHelpLongestConsistency: "Your longest run of kept wird days, by the same rules.",
+    progressHelpLongestConsistency: "Your longest streak, counted by the same rules.",
     progressHelpTotalReviews: "Every review you have graded.",
     progressHelpAverage: "Total reviews divided by the days that have at least one review.",
     progressHelpSteadyWeeks: "Weeks in which all seven days were recited or excused.",
@@ -47,14 +47,14 @@ export const progressStrings = {
     "achievementRarity.legendary": "Legendary",
   },
   ar: {
-    progressCurrentConsistency: "المواظبة الحالية",
+    progressCurrentConsistency: "السلسلة الحالية",
     progressMoreStats: "إحصاءات أخرى",
     progressFewerStats: "إحصاءات أقل",
     progressHelpMemorizedShare: "نسبة بطاقات الآيات التي راجعتها مرة واحدة على الأقل. ليست تقديرًا لقوة التذكر.",
     progressHelpTotalMemorized: "بطاقات الآيات التي راجعتها مرة واحدة على الأقل.",
     progressHelpCurrentConsistency:
       "سلسلتك الحالية، محسوبة وفق قواعد وردك في الحد الأدنى ويوم السماح وقضاء وِرد الأمس والتوقف المؤقت.",
-    progressHelpLongestConsistency: "أطول سلسلة أيام حافظت فيها على وردك، بالقواعد نفسها.",
+    progressHelpLongestConsistency: "أطول سلسلة لك، بالقواعد نفسها.",
     progressHelpTotalReviews: "كل المراجعات التي قيّمتها.",
     progressHelpAverage: "إجمالي المراجعات مقسومًا على الأيام التي فيها مراجعة واحدة على الأقل.",
     progressHelpSteadyWeeks: "أسابيع كانت أيامها السبعة كلها بتلاوة أو بعذر.",

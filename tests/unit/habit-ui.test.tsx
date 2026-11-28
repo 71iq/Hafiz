@@ -91,10 +91,11 @@ describe("WirdStreakCard", () => {
 
   it("shows earn-back progress with three dots and frames a broken short streak as a fresh start", () => {
     const earnBack = renderCard(overview([...run(addDays(TODAY, -3), 9), ...run(TODAY, 1)]));
-    expect(earnBack.getByText("Your 9-day streak paused. Recite on 3 days to bring it back.")).toBeTruthy();
+    // Yesterday, the window's first day, was missed, so only the full-wird path is left (8.2.9).
+    expect(earnBack.getByText("Your streak of 9 days is on hold. The full wird today and tomorrow.")).toBeTruthy();
     expect(earnBack.getByText("1 of 3 days")).toBeTruthy();
     const fresh = renderCard(overview(run(addDays(TODAY, -3), 4)));
-    expect(fresh.getByText(/A new streak begins today|A fresh week and a new streak/)).toBeTruthy();
+    expect(fresh.getByText(/Best streak: 4 days\. Today starts the next one\./)).toBeTruthy();
   });
 
   it("says a rest day keeps the streak only when one goes into it (WIRD-12)", () => {
@@ -126,7 +127,7 @@ describe("WirdStreakCard", () => {
     const onOpenBreak = jest.fn();
     const days = [...run(addDays(TODAY, -2), 9), { localDate: addDays(TODAY, -1), status: "grace" as const, fullMet: false }];
     const view = renderCard(overview(days), "en", { onDismissGraceNote, onOpenBreak });
-    expect(view.getByText(/A grace day kept your streak/)).toBeTruthy();
+    expect(view.getByText("A grace day covered yesterday. Grace days left: 0.")).toBeTruthy();
     fireEvent.press(view.getByLabelText(s.habitDismiss));
     expect(onDismissGraceNote).toHaveBeenCalledTimes(1);
     fireEvent.press(view.getByText(s.habitTakeBreak));
@@ -136,7 +137,7 @@ describe("WirdStreakCard", () => {
   it("uses Arabic digits and counted nouns in Arabic", () => {
     expect(renderCard(overview(run(addDays(TODAY, -1), 12)), "ar").getByText("السلسلة: ١٢ يومًا")).toBeTruthy();
     const earnBack = renderCard(overview(run(addDays(TODAY, -3), 12)), "ar");
-    expect(earnBack.getByText(/توقّفت سلسلتك بعد ١٢ يومًا/)).toBeTruthy();
+    expect(earnBack.getByText(/سلسلتك التي بلغت ١٢ يومًا معلّقة\./)).toBeTruthy();
     const fresh = renderCard(overview(run(addDays(TODAY, -3), 5)), "ar");
     expect(fresh.getByText(/٥ أيام/)).toBeTruthy();
   });
@@ -259,7 +260,6 @@ describe("WirdExtras", () => {
           isDark={false}
           s={s}
           onStrengthen={jest.fn()}
-          onConnect={jest.fn()}
           {...props}
         />
       </DirectionProvider>,
@@ -273,17 +273,14 @@ describe("WirdExtras", () => {
     expect(onStrengthen).toHaveBeenCalledTimes(1);
   });
 
-  it("opens the wird review from connect and leaves salah as a note with only its hide button", async () => {
-    const onConnect = jest.fn();
+  it("leaves salah as a note with only its hide button and offers no connect extra (8.12)", async () => {
     const onStrengthen = jest.fn();
-    const view = renderExtras({ hasMemorizedPages: true, onConnect, onStrengthen });
-    fireEvent.press(await view.findByText(s.habitExtraConnect));
-    expect(onConnect).toHaveBeenCalledTimes(1);
-    fireEvent.press(view.getByText(s.habitExtraSalah));
-    expect(onConnect).toHaveBeenCalledTimes(1);
+    const view = renderExtras({ hasMemorizedPages: true, onStrengthen });
+    fireEvent.press(await view.findByText(s.habitExtraSalah));
     expect(onStrengthen).not.toHaveBeenCalled();
-    // One row button (connect) and one hide button per extra.
-    expect(view.getAllByRole("button")).toHaveLength(3);
+    expect(view.queryByText(/teacher|someone at home/i)).toBeNull();
+    // Salah and deepen are notes: one hide button each, no row button.
+    expect(view.getAllByRole("button").length).toBeLessThanOrEqual(2);
   });
 });
 

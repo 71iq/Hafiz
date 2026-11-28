@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
-import { BookText, Check, ChevronLeft, ChevronRight, HandHeart, Moon, PenLine, X as XIcon } from "lucide-react-native";
+import { BookText, Check, ChevronLeft, ChevronRight, Moon, PenLine, X as XIcon } from "lucide-react-native";
 import { MirroredRow } from "@/components/ui/MirroredRow";
 import { Text } from "@/components/ui/Text";
 import type { AppDatabase } from "@/lib/database/types";
@@ -31,18 +31,14 @@ type Props = {
   s: UIStrings;
   /** Opens the mistake drill, where "strengthen" is done. */
   onStrengthen: () => void;
-  /** Opens the wird review, where a listener can follow along ("connect"). */
-  onConnect: () => void;
 };
 
-const ICONS: Record<ExtraKind, typeof BookText> = { strengthen: PenLine, connect: HandHeart, salah: Moon, deepen: BookText };
+const ICONS: Record<ExtraKind, typeof BookText> = { strengthen: PenLine, salah: Moon, deepen: BookText };
 
 function label(kind: ExtraKind, s: UIStrings): string {
   switch (kind) {
     case "strengthen":
       return s.habitExtraStrengthen;
-    case "connect":
-      return s.habitExtraConnect;
     case "salah":
       return s.habitExtraSalah;
     case "deepen":
@@ -51,18 +47,25 @@ function label(kind: ExtraKind, s: UIStrings): string {
 }
 
 /**
+ * A done extra's note (8.6 se.extraDone). Reading the tafsir records no review, so it only says done.
+ */
+function doneLabel(kind: ExtraKind, s: UIStrings): string {
+  return kind === "deepen" ? s.notifDone : s["se.extraDone"];
+}
+
+/**
  * Up to 2 optional extras under the wird (5.4), each hidden with one tap, done marked quietly. An extra
- * the app can start (strengthen, connect) opens it; one done away from the app (salah) or already done
+ * the app can start (strengthen) opens it; one done away from the app (salah) or already done
  * reads as a plain note, so nothing looks tappable that is not.
  */
-export function WirdExtras({ db, inboxCount, hasMemorizedPages, memorizeToday, language, isDark, s, onStrengthen, onConnect }: Props) {
+export function WirdExtras({ db, inboxCount, hasMemorizedPages, memorizeToday, language, isDark, s, onStrengthen }: Props) {
   const dir = language === "ar" ? "rtl" : "ltr";
   const accent = isDark ? "#2dd4bf" : "#0d9488";
   const accentText = isDark ? "#2dd4bf" : "#0f766e";
   // Muted icons take the theme's secondary text colour, so they match the text beside them.
   const muted = mutedIconColor(useSettings().effectiveTheme);
   const Chevron = dir === "rtl" ? ChevronLeft : ChevronRight;
-  const openers: Partial<Record<ExtraKind, () => void>> = { strengthen: onStrengthen, connect: onConnect };
+  const openers: Partial<Record<ExtraKind, () => void>> = { strengthen: onStrengthen };
   const [state, setState] = useState<ExtrasState | null>(null);
   const [doneToday, setDoneToday] = useState<Set<ExtraKind>>(new Set());
 
@@ -122,7 +125,7 @@ export function WirdExtras({ db, inboxCount, hasMemorizedPages, memorizeToday, l
             className={`flex-1 ${open || markable ? "text-charcoal dark:text-neutral-200" : "text-warm-600 dark:text-neutral-400"}`}
             style={{ fontFamily: "Manrope_500Medium", fontSize: 13, lineHeight: 18 }}
           >
-            {done ? s.habitExtraDone : label(kind, s)}
+            {done ? doneLabel(kind, s) : label(kind, s)}
           </Text>
         );
 

@@ -2,6 +2,7 @@ import { addDays, type LocalDate } from "@/lib/habit/dates";
 import type { EarnBack } from "@/lib/habit/earn-back";
 import type { HabitHeadline, HabitSnapshot } from "@/lib/habit/snapshot";
 import { strings } from "@/lib/i18n/strings";
+import { renderCopy, type CopyValues } from "@/lib/engagement/copy";
 import { formatMinutes, formatNumber, formatPages } from "@/lib/i18n/count";
 import type { DayClock } from "@/lib/notifications/clock";
 import type { HabitProjection } from "@/lib/notifications/habit-projection";
@@ -168,6 +169,22 @@ function describe1(
   return entry;
 }
 
+/** Every line of an 8.7 family at the fixture's values: the plain line, the Zayt lines and the no-variable fallback. */
+function familyTexts(language: "en" | "ar", family: string, extra: CopyValues = {}): string[] {
+  const values: CopyValues = {
+    step: { unit: "pages", pages: 1 },
+    makeUpStep: { unit: "pages", pages: 2 },
+    ...extra,
+  };
+  const keys = Object.keys(strings.en).filter(
+    (key) => key === `w.${family}` || key.startsWith(`w.${family}.`) || key.startsWith(`w.${family}2`),
+  );
+  const extraFallbacks: Record<string, string[]> = { steady: ["w.shortSitting"], antsy: ["w.eager"], makeup: ["w.makeup.plain"] };
+  return [...keys, ...(extraFallbacks[family] ?? [])]
+    .map((key) => renderCopy(key, values, { language }))
+    .filter((text): text is string => text !== null);
+}
+
 const texts = (entry: WidgetEntryContent) =>
   [entry.count, entry.line, entry.note, entry.contentDescription].filter((value): value is string => value !== null);
 
@@ -246,20 +263,9 @@ describe("widget copy rules (spec 4.3)", () => {
           minutes: false,
         });
       }
-      expect(
-        entry.note === null ||
-          ![s.habitGraceHeld.split("{{")[0], s.habitLongest.split("{{")[0]].some((prefix) =>
-            entry.note!.startsWith(prefix),
-          ),
-      ).toBe(true);
-      if (state === "earn_back_open") {
-        expect(entry.line).toBe(s.widgetEarnBackHeadlinePlain);
-        expect(entry.contentDescription).toContain(s.widgetEarnBackDetailPlain);
-      }
-      if (state === "earn_back_done") {
-        expect(entry.line).toBe(s.widgetEarnBackDoneHeadlinePlain);
-        expect(entry.contentDescription).toContain(s.widgetEarnBackDoneDetailPlain);
-      }
+      // The earn-back line names the way back, which carries no figure of the user's (8.2.9).
+      if (state === "earn_back_open") expect(entry.line).toBe(s["path.today1.short"]);
+      if (state === "earn_back_done") expect(familyTexts(language, "earnbackDone")).toContain(entry.line);
     }
   });
 
@@ -295,28 +301,16 @@ describe("widget copy rules (spec 4.3)", () => {
   it("escalates an open day's sky, Zayt and line as midnight nears, and turns a done night gold", () => {
     const at = (minutes: number) =>
       describe1(minutes >= 21 * 60 ? "open_evening" : "open_day", DISTINCT, "en", true, undefined, minutes);
-    const days = "4,321\u00A0days";
+    // DISTINCT holds 2 grace days, so the last two hours are about keeping the grace day (8.7).
     const rows = [
-      [9 * 60, "calm", "morning", ["rest", "wave"], [strings.en.widgetLineCalm, strings.en.widgetOpenHeadline]],
-      [12 * 60 + 30, "steady", "day", ["eager", "wave"], [strings.en.widgetLineDay, strings.en.widgetLineSteady]],
-      [16 * 60 + 30, "nudge", "golden", ["impatient", "warm"], [`Keep your ${days}`, `Don't break ${days}`]],
-      [21 * 60, "urgent", "dusk", ["worried", "fretful"], [`Save your ${days}`, strings.en.widgetLineUrgent2]],
-      [
-        22 * 60 + 30,
-        "critical",
-        "night",
-        ["anxious_halo", "nervous_halo"],
-        [strings.en.widgetLineCritical, `${days} at stake!`],
-      ],
-      [
-        23 * 60 + 30,
-        "last",
-        "midnight",
-        ["panicked_halo", "frantic_halo"],
-        [strings.en.widgetLineLast, `Now, or lose ${days}`],
-      ],
+      [9 * 60, "calm", "morning", ["rest", "wave"], "calm"],
+      [12 * 60 + 30, "steady", "day", ["eager", "wave"], "steady"],
+      [16 * 60 + 30, "nudge", "golden", ["impatient", "warm"], "steady"],
+      [21 * 60, "urgent", "dusk", ["worried", "fretful"], "steady"],
+      [22 * 60 + 30, "critical", "night", ["anxious_halo", "nervous_halo"], "graceStake"],
+      [23 * 60 + 30, "last", "midnight", ["panicked_halo", "frantic_halo"], "graceStake"],
     ] as const;
-    for (const [minutes, urgency, scene, poses, lines] of rows) {
+    for (const [minutes, urgency, scene, poses, family] of rows) {
       const entry = at(minutes);
       expect([minutes, entry.urgency, entry.scene, (poses as readonly string[]).includes(entry.pose!)]).toEqual([
         minutes,
@@ -324,8 +318,13 @@ describe("widget copy rules (spec 4.3)", () => {
         scene,
         true,
       ]);
-      expect([minutes, (lines as readonly string[]).includes(entry.line!)]).toEqual([minutes, true]);
+      expect([minutes, familyTexts("en", family).includes(entry.line!)]).toEqual([minutes, true]);
     }
+    // With no grace day held, the last hours name tonight's step: eager, then antsy at the last hour.
+    const noGrace = (minutes: number) =>
+      describe1("open_evening", { ...DISTINCT, graceHeld: 0 }, "en", true, undefined, minutes).line!;
+    expect(familyTexts("en", "eager")).toContain(noGrace(22 * 60 + 30));
+    expect(familyTexts("en", "antsy")).toContain(noGrace(23 * 60 + 30));
     const doneLate = describe1("done", DISTINCT, "en", true, undefined, 22 * 60 + 30, 21 * 60);
     expect([doneLate.urgency, doneLate.scene, doneLate.pose]).toEqual(["none", "radiant_night", "relieved_halo"]);
     const beginLate = describe1("begin", DISTINCT, "en", true, undefined, 21 * 60 + 30);
@@ -337,13 +336,11 @@ describe("widget copy rules (spec 4.3)", () => {
     expect([at(8 * 60).urgency, at(8 * 60).scene, at(8 * 60).line]).toEqual([
       "nudge",
       "dawn",
-      "Make up by 12:30\u00A0PM",
+      "Yesterday counts till 12:30\u00A0PM",
     ]);
-    expect([at(10 * 60).urgency, at(10 * 60).scene, at(10 * 60).line]).toEqual([
-      "urgent",
-      "dawn_rose",
-      "Last chance: 12:30\u00A0PM",
-    ]);
+    expect([at(10 * 60).urgency, at(10 * 60).scene]).toEqual(["urgent", "dawn_rose"]);
+    expect(familyTexts("en", "makeup", { time: "12:30\u00A0PM" })).toContain(at(10 * 60).line);
+    expect(at(12 * 60).line).toBe("Make up till 12:30\u00A0PM");
     expect(["worried", "fretful"]).toContain(at(10 * 60).pose);
     // The dawn turns red in the last two hours before the cutoff.
     expect([at(11 * 60).urgency, at(11 * 60).scene, at(12 * 60).urgency, at(12 * 60).scene]).toEqual([
@@ -388,8 +385,32 @@ describe("widget copy rules (spec 4.3)", () => {
   });
 
   it("names no figure in an urgent line when Show numbers is off", () => {
-    const entry = describe1("open_evening", DISTINCT, "en", false, undefined, 23 * 60 + 30);
-    expect([strings.en.widgetLineLast, strings.en.widgetLineLast2Plain]).toContain(entry.line);
+    for (const graceHeld of [0, 2]) {
+      const entry = describe1("open_evening", { ...DISTINCT, graceHeld }, "en", false, undefined, 23 * 60 + 30);
+      expect(entry.line).not.toMatch(/\d/);
+      expect(entry.line!.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("never names a loss, a countdown or a last chance on any state and hour (P-04, P-06, 8.12)", () => {
+    for (let minutes = 0; minutes < 24 * 60; minutes += 30) {
+      for (const graceHeld of [0, 2]) {
+        for (const language of ["en", "ar"] as const) {
+          for (const state of ["open_day", "open_evening", "make_up"] as const) {
+            if (state === "open_evening" && minutes < 21 * 60) continue;
+            if (state === "open_day" && minutes >= 21 * 60) continue;
+            if (state === "make_up" && minutes >= 12 * 60 + 30) continue;
+            const entry = describe1(state, { ...DISTINCT, graceHeld }, language, true, undefined, minutes);
+            for (const text of texts(entry)) {
+              expect({ text, loss: /lose|at stake|last chance|last hour|hours? left|needs you|don't break|save your|تخسر|على المحك|الفرصة الأخيرة|الساعة الأخيرة|لا تقطع|أنقذ|تحتاجك/i.test(text) }).toEqual({
+                text,
+                loss: false,
+              });
+            }
+          }
+        }
+      }
+    }
   });
 
   it("shows a zero streak as 0 with an unlit flame, in each language's digits", () => {
@@ -399,15 +420,14 @@ describe("widget copy rules (spec 4.3)", () => {
       expect([state, english.count, arabic.count, english.flame, english.tier]).toEqual([state, "0", "٠", "out", 0]);
       expect(english.line).not.toBeNull();
     }
-    expect(describe1("begin", DISTINCT, "en", true).line).toBe(strings.en.widgetLineBegin);
+    expect(familyTexts("en", "begin")).toContain(describe1("begin", DISTINCT, "en", true).line);
   });
 
-  it("drops the words a lit flame already says, and keeps a line when numbers are hidden", () => {
-    expect(describe1("done", DISTINCT, "en", true).line).toBeNull();
-    expect(describe1("milestone", DISTINCT, "en", true).line).toBeNull();
-    expect(describe1("milestone", DISTINCT, "en", true, true).line).toBe(strings.en.widgetLineSafe);
-    expect(describe1("done", DISTINCT, "en", false).line).toBe(strings.en.widgetLineDone);
-    expect(describe1("done", DISTINCT, "en", true).contentDescription).toContain(strings.en.habitDoneToday);
+  it("gives a done day and a milestone their 8.7 lines, with plain forms when numbers are hidden", () => {
+    expect(familyTexts("en", "done")).toContain(describe1("done", DISTINCT, "en", true).line);
+    expect(familyTexts("en", "milestone", { days: "4,300\u00A0days" })).toContain(describe1("milestone", DISTINCT, "en", true).line);
+    expect(describe1("milestone", DISTINCT, "en", false).line).toBe(strings.en["w.milestone.plain"]);
+    expect(familyTexts("en", "done")).toContain(describe1("done", DISTINCT, "en", false).line);
   });
 
   it("gives the lit flame the streak's stage and leaves Zayt out when Show Zayt is off", () => {
@@ -425,6 +445,8 @@ describe("widget copy rules (spec 4.3)", () => {
       todayFinishedAt: null,
     });
     expect([plain.pose, plain.scene]).toEqual([null, "radiant"]);
+    // Show Zayt off uses the plain pool.
+    expect(plain.line).toBe(strings.en["w.done"]);
   });
 });
 

@@ -925,7 +925,6 @@ export default function HomeScreen() {
             isDark={isDark}
             s={s}
             onStrengthen={() => router.push({ pathname: "/hifz/review", params: { mode: "mistakes" } } as Href)}
-            onConnect={() => router.push("/hifz/review" as Href)}
           />
         ) : null}
 

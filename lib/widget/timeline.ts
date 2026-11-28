@@ -30,6 +30,9 @@ export type WidgetBuildInput = Readonly<{
   showNumbers: boolean;
   /** When today's wird was finished, for the relieved face after a late finish; null when unknown. */
   todayFinishedAt: Date | null;
+  /** The minimum wird, for the step lines (8.7). */
+  minimum?: Readonly<{ pages: number; minutes: number }>;
+  showStreak?: boolean;
 }>;
 
 function sameContent(a: WidgetEntryContent, b: WidgetEntryContent): boolean {

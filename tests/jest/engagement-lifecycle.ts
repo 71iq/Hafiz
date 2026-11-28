@@ -486,6 +486,7 @@ export function buildCase(
     isRamadanStart: () => false,
     habit: { days, pause, rules, ...habitInputs },
     minimum: fixture.minimum,
+    sleepMinutes: fixtureSleepMinutes(fixture),
     weekStart: 6,
     backoff: (fixture.backoff?.level ?? 0) as BackoffLevel,
     ignoredCount: fixture.backoff?.ignored,

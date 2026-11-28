@@ -402,15 +402,16 @@ export function ReminderSettingsSection() {
           {TOGGLEABLE_NOTIFICATION_TYPES.map((type) => {
             if (isWeb && type === "remind_later") return null;
             const [labelKey, hintKey] = TYPE_LABELS[type];
-            const label =
+            // The bedtime reminder's hint names its fixed time until it follows the sleep time (WP-09).
+            const hint =
               type === "late_reminder"
-                ? interpolate(s[labelKey], { time: formatClockMinutesForDisplay(LATE_REMINDER_MINUTES, uiLanguage) })
-                : s[labelKey];
+                ? interpolate(s[hintKey], { time: formatClockMinutesForDisplay(LATE_REMINDER_MINUTES, uiLanguage) })
+                : s[hintKey];
             return (
               <ReminderSwitchRow
                 key={type}
-                label={label}
-                hint={s[hintKey]}
+                label={s[labelKey]}
+                hint={hint}
                 value={prefs.types[type]}
                 onValueChange={(value) => void update({ kind: "type", type, value })}
               />

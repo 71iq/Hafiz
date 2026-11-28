@@ -54,14 +54,18 @@ import {
   type Language,
   wp03HabitInputs,
 } from "@/tests/jest/engagement-lifecycle";
+import { BANNED_AR, BANNED_EN, lintCopy, type LintLine } from "@/lib/engagement/copy-lint";
+import { COPY_META, type CopyMeta } from "@/lib/engagement/copy-meta";
+import { decodeStep } from "@/lib/notifications/templates";
 import { isSetAsideToday } from "@/lib/notifications/planner";
 import { strings } from "@/lib/i18n/strings";
 
 const MINUTE = 60_000;
 
 // ---------------------------------------------------------------------------------------------
-// Phrase sets. These mirror the 8.0 lint until WP-15 ships lib/engagement/copy-lint.ts, which must
-// then replace them here.
+// Phrase sets. The banned list is the 8.0 lint's (lib/engagement/copy-lint.ts) plus the deployed twins
+// named in decisions.md; loss, grace-stake and countdown phrases are this suite's own, broader than
+// the lint's stake words, because they read deployed text too.
 
 /** Strip Arabic diacritics and tatweel so a pattern matches any vocalized spelling. */
 function plain(text: string): string {
@@ -70,25 +74,11 @@ function plain(text: string): string {
 
 /** P-03 and the 8.0 banned list, both locales, plus the deployed twins named in decisions.md. */
 const BANNED: readonly RegExp[] = [
-  /\bmiss(es)? you\b/i,
-  /\babandon/i,
-  /\byou made me\b/i,
-  /\bsad\b/i,
-  /\bdisappointed\b/i,
-  /\bignoring\b/i,
-  /\blet me down\b/i,
-  /\blast chance\b/i,
-  /\bnow or never\b/i,
-  /\bforget/i,
-  /\bfail/i,
-  /\blazy\b/i,
-  /\bdouble (wird|tomorrow)\b/i,
-  /\btwo wirds\b/i,
-  /\bshow-off\b/i,
-  /\b\d+\s*days? (away|since)\b/i,
+  ...BANNED_EN,
+  ...BANNED_AR,
   /\bdon't break\b/i,
   /\bneeds you\b/i,
-  /اشتقت|أفتقدك|خذلت|حزين|أحزنتني|تجاهل|فرصة\s*(ال)?أخيرة|ستنسى|النسيان|فشل|كسول|لا تقطع|وردان|وردين|استعراض|يشتاق|تحتاجك/,
+  /فرصة\s*(ال)?أخيرة|وردان|وردين|يشتاق|تحتاجك/,
 ];
 
 /** P-06: no countdown of hours or minutes. */
@@ -1094,6 +1084,34 @@ describe("WP-02 engagement clock, facts, deadline, step and evening kind", () =>
   });
 });
 
+describe("WP-15 copy", () => {
+  const bank: LintLine[] = Object.entries(COPY_META).map(([key, meta]) => ({
+    key,
+    en: (strings.en as Readonly<Record<string, string>>)[key],
+    ar: (strings.ar as Readonly<Record<string, string>>)[key],
+    meta: meta as CopyMeta,
+  }));
+
+  it("P-04: in every stake line the step variable precedes the loss phrase", () => {
+    const stakeLines = bank.filter((line) => (line.meta.preds ?? []).some((pred) => pred === "stake.streak" || pred === "stake.grace"));
+    expect(stakeLines.length).toBeGreaterThan(10);
+    expect(lintCopy(stakeLines, bank).filter((issue) => issue.rule === "step-before-loss")).toEqual([]);
+  });
+
+  it("cp3-portion-5-min-1-stake: every rendered {{makeUpStep}} is the make-up tally's real need, and no line says double", () => {
+    const entry = fixtures.find((item) => item.id === "cp3-portion-5-min-1-stake")!;
+    const c = caseOf(entry);
+    const need = makeUpStep({ pages: entry.minimum.pages, minutes: entry.minimum.minutes }, "page");
+    for (const { slot, text } of c.slots) {
+      if (slot.vars.makeUpStep !== undefined) expect(decodeStep(slot.vars.makeUpStep)).toEqual(need);
+      for (const language of LANGUAGES) expect(text[language]).not.toMatch(/double (wird|tomorrow)|twice|وِردان|وردان|ضعف/i);
+    }
+    for (const language of LANGUAGES) {
+      for (const entryText of c.widget[language].entries.flatMap(widgetTexts)) expect(entryText).not.toMatch(/double (wird|tomorrow)|twice|وِردان|ضعف/i);
+    }
+  });
+});
+
 describe("WP-03 headline kinds, rest days and settings", () => {
   const fixture = (id: string) => {
     const found = fixtures.find((entry) => entry.id === id);
@@ -1163,6 +1181,5 @@ describe("pending behavior, turned on by later packages", () => {
   );
   it.todo("WP-06 2.9.1: Home's Zayt still has the widget's mood family at every planned instant today");
   it.todo("WP-09 2.9.1: the notification large icon has the widget's mood family at its instant");
-  it.todo("WP-15 P-04: in every stake line the step variable precedes the loss phrase");
   it.todo("WP-04 4.3: the lamp tier never falls across any fixture's timeline");
 });

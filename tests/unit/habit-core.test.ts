@@ -596,6 +596,17 @@ describe("wird extras (5.4)", () => {
   it("starts fresh from a malformed saved state", () => {
     expect(parseExtrasState("{bad", TODAY)).toEqual(emptyExtrasState(TODAY));
   });
+
+  it("reads a state an older version saved with the connect extra, without it (8.12)", () => {
+    const stored = JSON.stringify({
+      date: TODAY,
+      hidden: ["connect", "salah"],
+      done: ["connect"],
+      skips: { connect: 2, salah: 1 },
+      snoozedUntil: { connect: addDays(TODAY, 3) },
+    });
+    expect(parseExtrasState(stored, TODAY)).toEqual({ date: TODAY, hidden: ["salah"], done: [], skips: { salah: 1 }, snoozedUntil: {} });
+  });
 });
 
 describe("rules date and per-run grace (D-02, D-05)", () => {

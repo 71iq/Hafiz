@@ -1,5 +1,6 @@
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
+import { sleepMinutesFor } from "@/lib/engagement/clock";
 import { readHabitDays } from "@/lib/habit/queries";
 import { effectiveWeekStart, habitDayRulesOf, readHabitSettings } from "@/lib/habit/settings";
 import { notificationsStrings } from "@/lib/i18n/features/notifications";
@@ -169,7 +170,7 @@ export async function loadReminderContext(
   const since = new Date(now.getTime() - (NO_REPEAT_DAYS + 1) * DAY_MS);
   const today = clock.dateOf(now);
   const horizonEnd = clock.at(addDays(today, PLAN_HORIZON_DAYS), 0);
-  const [prefs, location, days, habitSettings, log, sessionStarts, remindLater, lang, due, latestSession, storedBackoff] =
+  const [prefs, location, days, habitSettings, log, sessionStarts, remindLater, lang, due, latestSession, storedBackoff, plan] =
     await Promise.all([
       readReminderPrefs(db),
       readPrayerLocation(db),
@@ -182,6 +183,7 @@ export async function loadReminderContext(
       readDueSurahs(db, horizonEnd),
       readLatestSessionAt(db),
       readLocalSetting(db, LOCAL_KEYS.backoff, backoffSchema),
+      readHifzPlan(db).catch(() => null),
     ]);
   // NOT-09 counts from the latest session, not from the rows this run reads for templates and caps.
   const previous: IgnoredTally | null =
@@ -240,6 +242,10 @@ export async function loadReminderContext(
     isRamadanStart,
     habit: { days, ...habitDayRulesOf(habitSettings) },
     minimum: habitSettings.minimum,
+    planUnit: plan?.unit ?? null,
+    showZayt: habitSettings.showZayt,
+    showStreak: habitSettings.showStreak,
+    sleepMinutes: sleepMinutesFor(habitSettings.profile, habitSettings.sleepTime),
     weekStart: effectiveWeekStart(habitSettings, lang),
     backoff: backoffLevel(ignored.count),
     ignoredCount: ignored.count,

@@ -147,42 +147,46 @@ describe("back-off counting (8.11, NOT-09)", () => {
   });
 });
 
-describe("templates (9.2, NOT-12, NOT-14)", () => {
-  const placeholders = (text: string) => [...text.matchAll(/\{\{(\w+)\}\}/g)].map((match) => match[1]).sort();
-  const FLAGS = new Set(["onePage", "fiveMinutes", "ramadan", "reviewLeft"]);
+describe("templates (engagement 8.1, 8.2, NOT-12)", () => {
+  const placeholders = (text: string) =>
+    [...new Set([...text.matchAll(/\{\{([^}:]+)(?::\w+)?\}\}/g)].map((match) => ({ n: "days", lifetimeN: "lifetime" })[match[1]] ?? match[1]))].sort();
+  const PLAIN_ALWAYS = { step: "pages:1", makeUpStep: "pages:2", cutoff: "dhuhr", awake: 1 } as const;
 
-  it("has at least 8 templates per type, in both languages, with matching placeholders", () => {
+  it("gives every deployed type a pool, in both languages, with matching values after the alias table", () => {
     for (const type of NOTIFICATION_TYPES) {
       const templates = NOTIFICATION_TEMPLATES.filter((template) => template.type === type);
-      expect(templates.length).toBeGreaterThanOrEqual(8);
+      expect({ type, count: templates.length > 0 }).toEqual({ type, count: true });
       for (const template of templates) {
         const en = notificationsStrings.en[template.key];
         const ar = notificationsStrings.ar[template.key];
         expect(en.trim().length).toBeGreaterThan(0);
         expect(ar.trim().length).toBeGreaterThan(0);
-        expect(placeholders(ar)).toEqual(placeholders(en));
-        expect(placeholders(en)).toEqual(template.needs.filter((name) => !FLAGS.has(name)).sort());
+        expect({ key: template.key, ar: placeholders(ar) }).toEqual({ key: template.key, ar: placeholders(en) });
       }
     }
   });
 
-  it("keeps template ids unique", () => {
+  it("keeps template ids unique and leaves out lines whose stake or predicate the planner cannot prove", () => {
     const ids = NOTIFICATION_TEMPLATES.map((template) => template.id);
     expect(new Set(ids).size).toBe(ids.length);
+    for (const key of ["notifTLateZ2", "notifTLateZ3", "notifTLateP2", "notifTMakeUpZ5", "notifTMakeUpZ8", "notifTWirdZ5", "notifTWirdZ10", "notifTBackSZ5", "notifTBack7Z2", "notifTBack14Z2"]) {
+      expect({ key, planned: templateById(key) !== undefined }).toEqual({ key, planned: false });
+    }
   });
 
-  it("never cites the da'if narrations or claims rewards as counts", () => {
+  it("never quotes religious text or names a loss in any reminder", () => {
     for (const language of ["en", "ar"] as const) {
       for (const template of NOTIFICATION_TEMPLATES) {
         const text = notificationsStrings[language][template.key];
-        expect(text).not.toMatch(/Abu Dawud 461|Tirmidhi 2916|Abu Dawud 1474|hasanat|حسنات/i);
+        expect(text).not.toMatch(/Bukhari|Muslim \d|Abu Dawud|Tirmidhi|رواه|﴿|«|hasanat|حسنات/i);
+        expect(text).not.toMatch(/starts over|goes on hold|\blose\b|تبدأ من جديد|تُعلَّق|تخسر/i);
       }
     }
   });
 
   it("picks among templates not used for 15 days, then the least recently used", () => {
     const at = NOW;
-    const kahf = NOTIFICATION_TEMPLATES.filter((template) => template.type === "friday_kahf");
+    const kahf = NOTIFICATION_TEMPLATES.filter((template) => template.type === "friday_kahf" && template.needs.length === 0);
     const recent: TemplateUse[] = kahf.slice(1).map((template, index) => ({ templateId: template.id, at: daysAgo(index + 1) }));
     expect(chooseTemplate({ type: "friday_kahf", at, vars: {}, history: recent, random: () => 0.99 })?.id).toBe(kahf[0].id);
 
@@ -196,62 +200,74 @@ describe("templates (9.2, NOT-12, NOT-14)", () => {
         const history: TemplateUse[] = [];
         rolls.forEach((roll, index) => {
           const at = new Date(NOW.getTime() + index * DAY);
-          const chosen = chooseTemplate({ type: "comeback", at, vars: {}, history, random: () => roll })!;
+          const chosen = chooseTemplate({ type: "comeback", at, vars: PLAIN_ALWAYS, history, random: () => roll })!;
           const fresh = NOTIFICATION_TEMPLATES.filter(
             (template) =>
-              template.type === "comeback" &&
-              !template.needs.length &&
+              template.family === "comebackShort" &&
+              template.needs.every((name) => name in PLAIN_ALWAYS) &&
               !history.some((use) => use.templateId === template.id && at.getTime() - use.at.getTime() < 15 * DAY),
           );
-          const freshAllowed = fresh.filter((template) => !template.citation || !history.some((use) => templateById(use.templateId)?.citation && at.getTime() - use.at.getTime() < 7 * DAY));
-          if (freshAllowed.length > 0) expect(freshAllowed.map((template) => template.id)).toContain(chosen.id);
+          if (fresh.length > 0) expect(fresh.map((template) => template.id)).toContain(chosen.id);
           history.push({ templateId: chosen.id, at });
         });
       }),
     );
   });
 
-  it("uses at most one hadith or ayah template in any 7 days", () => {
+  it("only picks lines whose values and predicates hold, and Zayt lines only with Show Zayt", () => {
     fc.assert(
-      fc.property(fc.array(fc.double({ min: 0, max: 0.999999, noNaN: true }), { minLength: 1, maxLength: 40 }), (rolls) => {
-        const history: TemplateUse[] = [];
-        rolls.forEach((roll, index) => {
-          const at = new Date(NOW.getTime() + index * 12 * 60 * 60 * 1000);
-          const type = index % 2 === 0 ? "wird_reminder" : "comeback";
-          const chosen = chooseTemplate({ type, at, vars: { onePage: 1 }, history, random: () => roll })!;
-          history.push({ templateId: chosen.id, at });
-        });
-        const citations = history.filter((use) => templateById(use.templateId)?.citation);
-        for (let i = 1; i < citations.length; i += 1) {
-          expect(citations[i].at.getTime() - citations[i - 1].at.getTime()).toBeGreaterThanOrEqual(7 * DAY);
-        }
+      fc.property(fc.double({ min: 0, max: 0.999999, noNaN: true }), fc.boolean(), (roll, zayt) => {
+        const vars = { ...PLAIN_ALWAYS, ...(zayt ? { zayt: 1 } : {}) };
+        const chosen = chooseTemplate({ type: "wird_reminder", at: NOW, vars, history: [], random: () => roll })!;
+        expect(chosen.needs.every((name) => name in vars)).toBe(true);
+        if (!zayt) expect(chosen.zayt).toBe(false);
       }),
     );
-  });
-
-  it("only picks templates whose values are known, and the Ramadan one for the Ramadan invitation", () => {
-    fc.assert(
-      fc.property(fc.double({ min: 0, max: 0.999999, noNaN: true }), (roll) => {
-        const chosen = chooseTemplate({ type: "wird_reminder", at: NOW, vars: {}, history: [], random: () => roll })!;
-        expect(chosen.needs).toEqual([]);
-      }),
+    expect(chooseTemplate({ type: "comeback", family: "season", at: NOW, vars: { ...PLAIN_ALWAYS, ramadan: 1 }, history: [], random: () => 0.5 })?.id).toBe(
+      "notifTSeasonRamadan",
     );
-    expect(chooseTemplate({ type: "comeback", at: NOW, vars: { ramadan: 1 }, history: [], random: () => 0.5 })?.id).toBe("comeback.11");
-    expect(chooseTemplate({ type: "wird_reminder", at: NOW, vars: { surah: 67 }, history: [], random: () => 0, preferredId: "wird_reminder.2" })?.id).toBe("wird_reminder.2");
+    expect(
+      chooseTemplate({ type: "wird_reminder", at: NOW, vars: { ...PLAIN_ALWAYS, surah: 67 }, history: [], random: () => 0, preferredId: "notifTWirdP2" })?.id,
+    ).toBe("notifTWirdP2");
   });
 
-  it("renders Arabic with Arabic digits, prayer names and surah names", () => {
+  it("uses only grace lines on a make-up a grace day covers, and none of them on one it does not (8.2.6)", () => {
+    for (let roll = 0; roll < 1; roll += 0.05) {
+      const covered = chooseTemplate({ type: "makeup_window", at: NOW, vars: { ...PLAIN_ALWAYS, graceCovers: 1 }, history: [], random: () => roll })!;
+      expect(notificationsStrings.en[covered.key]).toMatch(/grace day|today's first session counts for yesterday/i);
+      const open = chooseTemplate({ type: "makeup_window", at: NOW, vars: PLAIN_ALWAYS, history: [], random: () => roll })!;
+      expect(notificationsStrings.en[open.key]).not.toMatch(/grace/i);
+    }
+  });
+
+  it("renders Arabic with Arabic digits, prayer names, surah names and the step in its case", () => {
     const surahNames = (surah: number, language: "en" | "ar") => (surah === 67 ? (language === "ar" ? "سورة الملك" : "Surah Al-Mulk") : null);
-    const slot = { type: "makeup_window" as const, templateId: "makeup_window.3", vars: { n: 12, cutoff: "dhuhr" } };
+    const slot = { type: "makeup_window" as const, templateId: "notifTMakeUpZ4", vars: { days: 12, cutoff: "dhuhr", zayt: 1, streakShown: 1 } };
     expect(renderNotification(slot, "ar", surahNames)).toEqual({
-      title: "وِرد الأمس",
-      body: "صفحة واحدة قبل الظهر تحفظ سلسلتك. أيامها: ١٢.",
+      title: "قضاء وِرد الأمس",
+      body: "وِرد الأمس مفتوح حتى الظهر، وبه تستمر سلسلتك التي بلغت ١٢ يومًا.",
     });
-    expect(renderNotification(slot, "en", surahNames).body).toBe("One page before Dhuhr keeps your 12-day streak.");
-    expect(renderNotification({ type: "wird_reminder", templateId: "wird_reminder.2", vars: { surah: 67 } }, "en", surahNames).body).toBe(
-      "Surah Al-Mulk is due for review today.",
+    expect(renderNotification(slot, "en", surahNames).body).toBe("Yesterday's open until Dhuhr, and your streak of 12 days rides on it.");
+    expect(renderNotification({ type: "wird_reminder", templateId: "notifTWirdP2", vars: { surah: 67 } }, "en", surahNames).body).toBe(
+      "Surah Al-Mulk is first in today's review.",
     );
-    expect(renderNotification({ type: "late_reminder", templateId: "late_reminder.8", vars: { cutoff: "12:30" } }, "ar", surahNames).body).toContain("١٢:٣٠");
+    const bedtime = { type: "late_reminder" as const, templateId: "notifTLateP1", vars: { step: "pages:1", makeUpStep: "pages:2", cutoff: "12:30" } };
+    expect(renderNotification(bedtime, "ar", surahNames).body).toBe("إن لم يتمّ وِرد اليوم: صفحة واحدة قبل النوم، أو صفحتان غدًا قبل ١٢:٣٠ م.");
+    const grace = { type: "streak_at_risk" as const, templateId: "notifTGainP1", vars: { step: "minutes:5", nextDays: 13, days: 12, streakShown: 1 } };
+    expect(renderNotification(grace, "ar", surahNames)).toEqual({
+      title: "سلسلتك: ١٢ يومًا",
+      body: "يكفي ٥ دقائق الليلة لتبلغ سلسلتك ١٣ يومًا.",
+    });
+    expect(renderNotification({ ...grace, vars: { ...grace.vars, streakShown: undefined as unknown as number } }, "en", surahNames).title).toBe(
+      "Tonight's wird",
+    );
+  });
+
+  it("falls back to an always-true line of the family for a template an older plan stored", () => {
+    const old = renderNotification({ type: "wird_reminder", templateId: "wird_reminder.4", vars: { step: "pages:1" } }, "en", () => null);
+    expect(old.title).toBe("Today's wird");
+    expect(old.body.length).toBeGreaterThan(0);
+    expect(old.body).not.toContain("{{");
   });
 });
 

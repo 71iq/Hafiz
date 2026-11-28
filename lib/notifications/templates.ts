@@ -1,157 +1,211 @@
 import { toArabicNumber } from "@/lib/arabic";
+import { renderCopy, type CopyValues } from "@/lib/engagement/copy";
+import { COPY_META, type CopyMeta } from "@/lib/engagement/copy-meta";
+import type { StepAmount } from "@/lib/engagement/step";
+import { weekdayOf, type LocalDate } from "@/lib/habit/dates";
 import { notificationsStrings, type NotificationStringKey } from "@/lib/i18n/features/notifications";
-import { interpolate } from "@/lib/i18n/useStrings";
+import { strings } from "@/lib/i18n/strings";
+import { formatClockMinutesForDisplay } from "@/lib/notifications/clock";
 import type { PrayerName } from "@/lib/prayer/times";
 import type { NotificationType, PlannedSlot } from "@/lib/notifications/types";
 
 /**
- * Values a template can need. A template is eligible only when every value it needs is known, so
- * copy never mentions a surah, page count or prayer it cannot fill in.
- * - n: the streak length; next: the day the wird would complete; g: grace days left.
- * - onePage, fiveMinutes: the user's minimum wird is at most one page, or at most five minutes, so
- *   "one page is enough" stays true when the user raised their minimum.
- * - ramadan: only for the Ramadan invitation.
- * - reviewLeft: today's review is known to be left, so the review reminder may say so. Later dates
- *   are unknown, so their copy stays conditional (REMIND-07).
+ * Engagement spec v4, 8.1 and 8.2: the reminder bank for the deployed reminder types. A slot's family
+ * picks its pool (the start, morning, gain evening, bedtime, make-up, grace note, earn-back, Later,
+ * comeback tier or al-Kahf), and a template is eligible only when every value and predicate it
+ * needs holds, so copy never mentions a surah, a streak, a grace day or a prayer it cannot stand
+ * behind. Zayt lines need Show Zayt.
+ *
+ * Kinds that need the planner's evening kinds and stakes (WP-09) are not in this bank yet: the
+ * grace-stake, streak, month, milestone, buddy and first-week evenings, and the `stake.streak`,
+ * `stake.grace`, `restart` and `hold` lines. Those lines are never eligible here.
+ *
+ * Template values (PlannedSlot.vars) are raw: counts as numbers, prayers and cutoffs as keys or
+ * "HH:MM", steps encoded by encodeStep, the earn-back path as its 8.2.9 key with `pathWeekday`.
+ * Flags are 1 when true:
+ * - streakShown: Show streak is on (lines with the `streak` predicate).
+ * - zayt: Show Zayt is on.
+ * - am, pm: the slot is before 12:00, or from 12:00 to 17:00.
+ * - graceCovers: a held grace day covers yesterday if it is not made up (8.2.6 `grace` lines).
+ * - graceYesterday: the grace day a grace note reports was yesterday, so a line may say "yesterday".
+ * - hasPlan: a hifz plan is saved, so a line may say the plan is set.
+ * - awake: the slot is after W, the wake time after last night (2.3), so a line may say "today".
+ *   Before W the night still belongs to yesterday.
+ * - reviewLeft: today's review is known to be left (REMIND-07).
  */
 export type TemplateVar =
-  | "n"
-  | "next"
+  | "days"
+  | "nextDays"
   | "g"
   | "surah"
   | "prayer"
   | "cutoff"
-  | "pages"
-  | "minutes"
-  | "range"
-  | "longTerm"
-  | "onePage"
-  | "fiveMinutes"
+  | "step"
+  | "makeUpStep"
+  | "lifetime"
+  | "path"
+  | "pathWeekday"
+  | "streakShown"
+  | "zayt"
+  | "am"
+  | "pm"
+  | "graceCovers"
+  | "graceYesterday"
+  | "hasPlan"
+  | "awake"
   | "ramadan"
   | "reviewLeft";
 
+/** The pool a slot draws from. */
+export type TemplateFamily =
+  | "wird"
+  | "start"
+  | "gain"
+  | "bedtime"
+  | "makeUp"
+  | "graceUsed"
+  | "earnBack"
+  | "later"
+  | "comebackShort"
+  | "comeback7"
+  | "comeback14"
+  | "comeback30"
+  | "season"
+  | "kahf"
+  | "review";
+
 export type NotificationTemplate = Readonly<{
+  /** The string key, also stored as the notification log's template_id. */
   id: string;
   type: NotificationType;
+  family: TemplateFamily;
   key: NotificationStringKey;
   needs: readonly TemplateVar[];
-  /** Quotes a hadith or ayah from spec 9.3. At most one a week across all reminders (NOT-14). */
-  citation: boolean;
+  /** Flags that must be absent (8.2.6: a make-up line without `grace` is for a day no grace day covers). */
+  without: readonly TemplateVar[];
+  zayt: boolean;
+  /** The family's `*` line. */
+  fallback: boolean;
 }>;
 
-function t(
-  type: NotificationType,
-  index: number,
-  key: NotificationStringKey,
-  needs: readonly TemplateVar[] = [],
-  citation = false,
-): NotificationTemplate {
-  return { id: `${type}.${index}`, type, key, needs, citation };
+/** Which type each family belongs to. */
+const FAMILY_TYPE: Readonly<Record<TemplateFamily, NotificationType>> = {
+  wird: "wird_reminder",
+  start: "wird_reminder",
+  gain: "streak_at_risk",
+  bedtime: "late_reminder",
+  makeUp: "makeup_window",
+  graceUsed: "grace_used",
+  earnBack: "earnback_open",
+  later: "remind_later",
+  comebackShort: "comeback",
+  comeback7: "comeback",
+  comeback14: "comeback",
+  comeback30: "comeback",
+  season: "comeback",
+  kahf: "friday_kahf",
+  review: "review_reminder",
+};
+
+/** The default family of a type, when the planner names none. */
+export const TYPE_FAMILY: Readonly<Record<NotificationType, TemplateFamily>> = {
+  wird_reminder: "wird",
+  streak_at_risk: "gain",
+  remind_later: "later",
+  late_reminder: "bedtime",
+  makeup_window: "makeUp",
+  grace_used: "graceUsed",
+  earnback_open: "earnBack",
+  friday_kahf: "kahf",
+  comeback: "comebackShort",
+  review_reminder: "review",
+};
+
+/** Variables a line can print, mapped to the planner's value; aliases (8.0) share one value. */
+const VARIABLE_VALUE: Readonly<Record<string, TemplateVar>> = {
+  days: "days",
+  n: "days",
+  nextDays: "nextDays",
+  g: "g",
+  surah: "surah",
+  prayer: "prayer",
+  cutoff: "cutoff",
+  step: "step",
+  makeUpStep: "makeUpStep",
+  lifetime: "lifetime",
+  lifetimeN: "lifetime",
+  path: "path",
+};
+
+/** Predicates the planner can prove today, and the flag or value each needs. */
+const PREDICATE_NEEDS: Readonly<Record<string, readonly TemplateVar[]>> = {
+  am: ["am"],
+  pm: ["pm"],
+  S: ["surah"],
+  prayer: ["prayer"],
+  streak: ["streakShown"],
+  "L3+": ["lifetime"],
+  grace: ["graceCovers"],
+  cond: [],
+};
+
+const GAP_TIER = /^gap (2-6|7-13|14-29|30\+)$/;
+
+function templateFromMeta(key: string, meta: CopyMeta): NotificationTemplate | null {
+  if (meta.surface !== "notification") return null;
+  const family = meta.family as TemplateFamily;
+  if (!(family in FAMILY_TYPE)) return null;
+  const needs = new Set<TemplateVar>();
+  for (const pred of meta.preds ?? []) {
+    if (GAP_TIER.test(pred)) continue;
+    const required = PREDICATE_NEEDS[pred];
+    // A predicate the planner cannot prove yet (P, N, hz, best, wb, light, stakes) keeps the line out.
+    if (!required) return null;
+    for (const name of required) needs.add(name);
+  }
+  const en = notificationsStrings.en[key as NotificationStringKey];
+  for (const match of en.matchAll(/\{\{([^}:]+)(?::\w+)?\}\}/g)) {
+    const value = VARIABLE_VALUE[match[1]];
+    if (!value) return null;
+    needs.add(value);
+  }
+  if (/\bplan\b/i.test(en)) needs.add("hasPlan");
+  if (/\btoday/i.test(en) || /اليوم/.test(notificationsStrings.ar[key as NotificationStringKey])) needs.add("awake");
+  // 8.2.7 lines that say "yesterday" are true only on the day after the grace day.
+  if (family === "graceUsed" && /yesterday/i.test(en)) needs.add("graceYesterday");
+  const zayt = meta.voice === "zayt";
+  if (zayt) needs.add("zayt");
+  // A season line is the Ramadan invitation, which a dormant user gets on its first day (6.3).
+  if (family === "season") needs.add("ramadan");
+  const without: TemplateVar[] = [];
+  if (family === "makeUp" && !needs.has("graceCovers")) without.push("graceCovers");
+  return {
+    id: key,
+    type: FAMILY_TYPE[family],
+    family,
+    key: key as NotificationStringKey,
+    needs: [...needs],
+    without,
+    zayt,
+    fallback: meta.fallback === true,
+  };
 }
 
+/** REMIND-07's second sitting keeps its deployed lines (8.12); 6 to 8 only today, when review is known to be left. */
+const REVIEW_TEMPLATES: readonly NotificationTemplate[] = [1, 2, 3, 4, 5, 6, 7, 8].map((index) => ({
+  id: `review_reminder.${index}`,
+  type: "review_reminder",
+  family: "review",
+  key: `notifTReview${index}` as NotificationStringKey,
+  needs: index >= 6 ? ["reviewLeft"] : [],
+  without: [],
+  zayt: false,
+  fallback: index === 1,
+}));
+
 export const NOTIFICATION_TEMPLATES: readonly NotificationTemplate[] = [
-  t("wird_reminder", 1, "notifTWird1", ["pages", "minutes"]),
-  t("wird_reminder", 2, "notifTWird2", ["surah"]),
-  t("wird_reminder", 3, "notifTWird3", ["prayer"]),
-  t("wird_reminder", 4, "notifTWird4", ["n", "onePage"]),
-  t("wird_reminder", 5, "notifTWird5", ["range"]),
-  t("wird_reminder", 6, "notifTWird6", [], true),
-  t("wird_reminder", 7, "notifTWird7", ["longTerm"]),
-  t("wird_reminder", 8, "notifTWird8", [], true),
-  t("wird_reminder", 9, "notifTWird9"),
-  t("wird_reminder", 10, "notifTWird10", ["surah", "fiveMinutes"]),
-  t("wird_reminder", 11, "notifTWird11", ["fiveMinutes"]),
-  t("wird_reminder", 12, "notifTWird12"),
-  t("wird_reminder", 13, "notifTWird13", [], true),
-
-  t("streak_at_risk", 1, "notifTRisk1", ["n"]),
-  t("streak_at_risk", 2, "notifTRisk2", ["onePage"]),
-  t("streak_at_risk", 3, "notifTRisk3", ["fiveMinutes"]),
-  t("streak_at_risk", 4, "notifTRisk4", ["surah"]),
-  t("streak_at_risk", 5, "notifTRisk5", ["n", "onePage"]),
-  t("streak_at_risk", 6, "notifTRisk6"),
-  t("streak_at_risk", 7, "notifTRisk7", ["onePage"]),
-  t("streak_at_risk", 8, "notifTRisk8", ["pages", "onePage"]),
-  t("streak_at_risk", 9, "notifTRisk9", ["onePage"]),
-  t("streak_at_risk", 10, "notifTRisk10", ["onePage"], true),
-  t("streak_at_risk", 11, "notifTRisk11", ["next"]),
-  t("streak_at_risk", 12, "notifTRisk12"),
-
-  t("remind_later", 1, "notifTLater1"),
-  t("remind_later", 2, "notifTLater2"),
-  t("remind_later", 3, "notifTLater3", ["surah"]),
-  t("remind_later", 4, "notifTLater4"),
-  t("remind_later", 5, "notifTLater5"),
-  t("remind_later", 6, "notifTLater6", ["next"]),
-  t("remind_later", 7, "notifTLater7"),
-  t("remind_later", 8, "notifTLater8"),
-
-  t("late_reminder", 1, "notifTLate1", ["n", "onePage"]),
-  t("late_reminder", 2, "notifTLate2", ["onePage"]),
-  t("late_reminder", 3, "notifTLate3", ["onePage"]),
-  t("late_reminder", 4, "notifTLate4"),
-  t("late_reminder", 5, "notifTLate5", ["surah"]),
-  t("late_reminder", 6, "notifTLate6"),
-  t("late_reminder", 7, "notifTLate7", ["onePage"]),
-  t("late_reminder", 8, "notifTLate8", ["cutoff"]),
-
-  t("makeup_window", 1, "notifTMakeUp1", ["cutoff"]),
-  t("makeup_window", 2, "notifTMakeUp2", ["cutoff"]),
-  t("makeup_window", 3, "notifTMakeUp3", ["n", "cutoff", "onePage"]),
-  t("makeup_window", 4, "notifTMakeUp4", ["cutoff"], true),
-  t("makeup_window", 5, "notifTMakeUp5", ["surah", "cutoff"]),
-  t("makeup_window", 6, "notifTMakeUp6", ["cutoff"]),
-  t("makeup_window", 7, "notifTMakeUp7"),
-  t("makeup_window", 8, "notifTMakeUp8", ["cutoff"]),
-  t("makeup_window", 9, "notifTMakeUp9"),
-
-  t("grace_used", 1, "notifTGrace1", ["n", "g"]),
-  t("grace_used", 2, "notifTGrace2"),
-  t("grace_used", 3, "notifTGrace3", ["g"]),
-  t("grace_used", 4, "notifTGrace4", ["n"]),
-  t("grace_used", 5, "notifTGrace5"),
-  t("grace_used", 6, "notifTGrace6"),
-  t("grace_used", 7, "notifTGrace7", ["surah"]),
-  t("grace_used", 8, "notifTGrace8"),
-
-  t("earnback_open", 1, "notifTEarn1", ["n"]),
-  t("earnback_open", 2, "notifTEarn2"),
-  t("earnback_open", 3, "notifTEarn3", ["n"]),
-  t("earnback_open", 4, "notifTEarn4"),
-  t("earnback_open", 5, "notifTEarn5"),
-  t("earnback_open", 6, "notifTEarn6", ["surah"]),
-  t("earnback_open", 7, "notifTEarn7"),
-  t("earnback_open", 8, "notifTEarn8", [], true),
-
-  t("friday_kahf", 1, "notifTKahf1"),
-  t("friday_kahf", 2, "notifTKahf2"),
-  t("friday_kahf", 3, "notifTKahf3"),
-  t("friday_kahf", 4, "notifTKahf4"),
-  t("friday_kahf", 5, "notifTKahf5"),
-  t("friday_kahf", 6, "notifTKahf6"),
-  t("friday_kahf", 7, "notifTKahf7"),
-  t("friday_kahf", 8, "notifTKahf8"),
-
-  t("comeback", 1, "notifTBack1"),
-  t("comeback", 2, "notifTBack2", ["surah"]),
-  t("comeback", 3, "notifTBack3"),
-  t("comeback", 4, "notifTBack4"),
-  t("comeback", 5, "notifTBack5"),
-  t("comeback", 6, "notifTBack6", [], true),
-  t("comeback", 7, "notifTBack7"),
-  t("comeback", 8, "notifTBack8"),
-  t("comeback", 9, "notifTBack9", [], true),
-  t("comeback", 10, "notifTBack10"),
-  t("comeback", 11, "notifTBack11", ["ramadan"]),
-
-  t("review_reminder", 1, "notifTReview1"),
-  t("review_reminder", 2, "notifTReview2"),
-  t("review_reminder", 3, "notifTReview3"),
-  t("review_reminder", 4, "notifTReview4"),
-  t("review_reminder", 5, "notifTReview5"),
-  t("review_reminder", 6, "notifTReview6", ["reviewLeft"]),
-  t("review_reminder", 7, "notifTReview7", ["reviewLeft"]),
-  t("review_reminder", 8, "notifTReview8", ["reviewLeft"]),
+  ...Object.entries(COPY_META).flatMap(([key, meta]) => templateFromMeta(key, meta as CopyMeta) ?? []),
+  ...REVIEW_TEMPLATES,
 ];
 
 const BY_ID = new Map(NOTIFICATION_TEMPLATES.map((template) => [template.id, template]));
@@ -160,61 +214,44 @@ export function templateById(id: string): NotificationTemplate | undefined {
   return BY_ID.get(id);
 }
 
-const TITLE_KEYS: Readonly<Record<NotificationType, NotificationStringKey>> = {
-  wird_reminder: "notifTitleWird",
-  streak_at_risk: "notifTitleStreak",
-  remind_later: "notifTitleRemindLater",
-  late_reminder: "notifTitleLate",
-  makeup_window: "notifTitleMakeUp",
-  grace_used: "notifTitleGrace",
-  earnback_open: "notifTitleEarnBack",
-  friday_kahf: "notifTitleKahf",
-  comeback: "notifTitleComeback",
-  review_reminder: "notifTitleReview",
-};
-
 /** NOT-12: a template is not repeated within 15 days for the same type. */
 export const NO_REPEAT_DAYS = 15;
-/** NOT-14: at most one hadith or ayah template a week. */
-const CITATION_GAP_DAYS = 7;
 const DAY_MS = 86_400_000;
 
 export type TemplateUse = Readonly<{ templateId: string; at: Date }>;
 export type TemplateVars = Readonly<Partial<Record<TemplateVar, string | number>>>;
 
-function hasVars(template: NotificationTemplate, vars: TemplateVars): boolean {
-  return template.needs.every((name) => vars[name] !== undefined && vars[name] !== null && vars[name] !== "");
+function present(vars: TemplateVars, name: TemplateVar): boolean {
+  const value = vars[name];
+  return value !== undefined && value !== null && value !== "";
 }
 
-function citationAllowed(at: Date, history: readonly TemplateUse[]): boolean {
-  return !history.some((use) => {
-    if (!templateById(use.templateId)?.citation) return false;
-    return Math.abs(at.getTime() - use.at.getTime()) < CITATION_GAP_DAYS * DAY_MS;
-  });
+function eligible(template: NotificationTemplate, vars: TemplateVars): boolean {
+  return template.needs.every((name) => present(vars, name)) && template.without.every((name) => !present(vars, name));
 }
 
 /**
- * NOT-12: pick at random among eligible templates that were not used for this type in the last 15
- * days, falling back to the least recently used eligible template. A Ramadan slot uses the Ramadan
- * templates only. Returns null only when no template of the type has the values it needs.
+ * Picks a template of the slot's family: at random among eligible templates not used in the last 15
+ * days, falling back to the least recently used eligible template. With Show Zayt on, Zayt lines and
+ * plain lines share the pool; off, only plain lines are eligible. Returns null when no template of
+ * the family has what it needs.
  */
 export function chooseTemplate(input: {
   type: NotificationType;
+  family?: TemplateFamily;
   at: Date;
   vars: TemplateVars;
   history: readonly TemplateUse[];
   random: () => number;
   preferredId?: string | null;
 }): NotificationTemplate | null {
-  const { type, at, vars, history, random } = input;
-  const ofType = NOTIFICATION_TEMPLATES.filter((template) => template.type === type);
-  const ramadan = vars.ramadan !== undefined;
-  let eligible = ofType.filter((template) => hasVars(template, vars) && (!ramadan || template.needs.includes("ramadan")));
-  if (eligible.length === 0) eligible = ofType.filter((template) => hasVars(template, vars));
-  if (!citationAllowed(at, history)) eligible = eligible.filter((template) => !template.citation);
-  if (eligible.length === 0) return null;
+  const { at, vars, history, random } = input;
+  const family = input.family ?? TYPE_FAMILY[input.type];
+  const pool = NOTIFICATION_TEMPLATES.filter((template) => template.type === input.type && template.family === family);
+  const usable = pool.filter((template) => eligible(template, vars));
+  if (usable.length === 0) return null;
 
-  const preferred = input.preferredId ? eligible.find((template) => template.id === input.preferredId) : undefined;
+  const preferred = input.preferredId ? usable.find((template) => template.id === input.preferredId) : undefined;
   if (preferred) return preferred;
 
   const lastUse = new Map<string, number>();
@@ -223,7 +260,7 @@ export function chooseTemplate(input: {
     if (time > at.getTime()) continue;
     lastUse.set(use.templateId, Math.max(lastUse.get(use.templateId) ?? -Infinity, time));
   }
-  const fresh = eligible.filter((template) => {
+  const fresh = usable.filter((template) => {
     const last = lastUse.get(template.id);
     return last === undefined || at.getTime() - last >= NO_REPEAT_DAYS * DAY_MS;
   });
@@ -231,7 +268,7 @@ export function chooseTemplate(input: {
     const index = Math.min(fresh.length - 1, Math.floor(random() * fresh.length));
     return fresh[index];
   }
-  return [...eligible].sort((a, b) => (lastUse.get(a.id) ?? -Infinity) - (lastUse.get(b.id) ?? -Infinity))[0];
+  return [...usable].sort((a, b) => (lastUse.get(a.id) ?? -Infinity) - (lastUse.get(b.id) ?? -Infinity))[0];
 }
 
 const PRAYER_KEYS: Readonly<Record<PrayerName, NotificationStringKey>> = {
@@ -256,30 +293,153 @@ export function localizeDigits(value: string | number, language: Language): stri
 
 export type SurahNames = (surah: number, language: Language) => string | null;
 
+/** A step amount as a template value: "pages:1", "minutes:5", "newLines:3", "lessThanPage", "fewCards". */
+export function encodeStep(amount: StepAmount): string {
+  switch (amount.unit) {
+    case "pages":
+      return `pages:${amount.pages}`;
+    case "minutes":
+      return `minutes:${amount.minutes}`;
+    case "newLines":
+      return `newLines:${amount.lines}`;
+    case "lessThanPage":
+    case "fewCards":
+      return amount.unit;
+  }
+}
+
+export function decodeStep(value: string | number | undefined): StepAmount | null {
+  if (typeof value !== "string") return null;
+  const [unit, raw] = value.split(":");
+  const n = Number(raw);
+  if (unit === "lessThanPage" || unit === "fewCards") return { unit };
+  if (!Number.isFinite(n) || n <= 0) return null;
+  if (unit === "pages") return { unit, pages: n };
+  if (unit === "minutes") return { unit, minutes: n };
+  if (unit === "newLines") return { unit, lines: n };
+  return null;
+}
+
+const WEEKDAY_KEYS = [
+  "habitWeekdaySunday",
+  "habitWeekdayMonday",
+  "habitWeekdayTuesday",
+  "habitWeekdayWednesday",
+  "habitWeekdayThursday",
+  "habitWeekdayFriday",
+  "habitWeekdaySaturday",
+] as const;
+
+export function weekdayName(date: LocalDate, language: Language): string {
+  return strings[language][WEEKDAY_KEYS[weekdayOf(date)]];
+}
+
+/** A cutoff or clock value: a prayer key in the prayer's name, "HH:MM" as a short time. */
+function timeValue(raw: string | number, language: Language): string {
+  const text = String(raw);
+  if (text in PRAYER_KEYS) return prayerLabel(text as PrayerName, language);
+  const match = /^(\d{1,2}):(\d{2})$/.exec(text);
+  if (match) return formatClockMinutesForDisplay(Number(match[1]) * 60 + Number(match[2]), language);
+  return localizeDigits(text, language);
+}
+
+/** The title of a family; the gain evening says the streak only while it is shown (8.1). */
+function titleKeyOf(family: TemplateFamily, vars: Readonly<Record<string, string | number>>): string {
+  switch (family) {
+    case "wird":
+    case "graceUsed":
+      return "notifTitleWird";
+    case "start":
+      return "notifTitleStart";
+    case "gain":
+      return vars.streakShown && vars.days !== undefined ? "notifTitleGain" : "notifTitleTonight";
+    case "bedtime":
+      return "notifTitleLate";
+    case "makeUp":
+      return "notifTitleMakeUp";
+    case "earnBack":
+      return "notifTitleEarnBack";
+    case "later":
+      return "notifTitleLater";
+    case "kahf":
+      return "notifTitleKahf";
+    case "review":
+      return "notifTitleReview";
+    case "comebackShort":
+    case "comeback7":
+    case "comeback14":
+    case "comeback30":
+    case "season":
+      return "notifTitleComeback";
+  }
+}
+
+/** The slot's values, worded for `language`. */
+function copyValues(
+  vars: Readonly<Record<string, string | number>>,
+  language: Language,
+  surahNames: SurahNames,
+): CopyValues {
+  const values: Record<string, CopyValues[string]> = {};
+  for (const [name, raw] of Object.entries(vars)) {
+    if (raw === undefined || raw === null) continue;
+    switch (name) {
+      case "prayer":
+        values.prayer = prayerLabel(raw as PrayerName, language);
+        break;
+      case "cutoff":
+        values.cutoff = timeValue(raw, language);
+        break;
+      case "surah": {
+        const surahName = surahNames(Number(raw), language);
+        if (surahName) values.surah = surahName;
+        break;
+      }
+      case "step":
+      case "makeUpStep": {
+        const amount = decodeStep(raw);
+        if (amount) values[name] = amount;
+        break;
+      }
+      case "days":
+      case "nextDays":
+      case "g":
+      case "lifetime":
+        values[name] = Number(raw);
+        break;
+      default:
+        break;
+    }
+  }
+  if (typeof vars.path === "string") {
+    const weekday =
+      typeof vars.pathWeekday === "string" ? weekdayName(vars.pathWeekday as LocalDate, language) : undefined;
+    const path = renderCopy(vars.path, { weekday }, { language });
+    if (path) values.path = path;
+  }
+  return values;
+}
+
 /**
- * The title and body for a planned slot in `language`. `cutoff` is a prayer key ("dhuhr") or a
- * clock time ("12:30"); `prayer` is a prayer key; `surah` is a surah number.
+ * The title and body for a planned slot in `language`. A slot whose template is gone (an older plan)
+ * or whose values no longer fill it falls back to its family's always-true line.
  */
 export function renderNotification(
   slot: Pick<PlannedSlot, "type" | "templateId" | "vars">,
   language: Language,
   surahNames: SurahNames,
 ): { title: string; body: string } {
-  const strings = notificationsStrings[language];
   const template = templateById(slot.templateId);
-  const title = strings[TITLE_KEYS[slot.type]];
-  if (!template) return { title, body: strings.notifTWird9 };
-  const values: Record<string, string> = {};
-  for (const [name, raw] of Object.entries(slot.vars)) {
-    if (raw === undefined || raw === null) continue;
-    if (name === "prayer" || (name === "cutoff" && typeof raw === "string" && raw in PRAYER_KEYS)) {
-      values[name] = prayerLabel(raw as PrayerName, language);
-    } else if (name === "surah") {
-      const surahName = surahNames(Number(raw), language);
-      if (surahName) values[name] = surahName;
-    } else {
-      values[name] = localizeDigits(raw, language);
-    }
-  }
-  return { title, body: interpolate(strings[template.key], values) };
+  const family = template?.family ?? TYPE_FAMILY[slot.type];
+  const values = copyValues(slot.vars, language, surahNames);
+  const options = { language } as const;
+  const title =
+    renderCopy(titleKeyOf(family, slot.vars), values, options) ?? notificationsStrings[language].notifTitleWird;
+  const body = template ? renderCopy(template.key, values, options) : null;
+  if (body !== null) return { title, body };
+  const fallback = NOTIFICATION_TEMPLATES.find(
+    (item) => item.family === family && !item.zayt && eligible(item, slot.vars),
+  );
+  const fallbackBody = fallback ? renderCopy(fallback.key, values, options) : null;
+  return { title, body: fallbackBody ?? notificationsStrings[language].notifTLaterP3 };
 }

@@ -1,6 +1,11 @@
+import { earnBackPath } from "@/lib/engagement/earn-back-path";
+import { gapBefore } from "@/lib/engagement/facts";
+import { fullMinimum, makeUpStep, type PlanUnit } from "@/lib/engagement/step";
 import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
+import { isRestDay } from "@/lib/habit/rest-days";
 import type { HabitSnapshot } from "@/lib/habit/snapshot";
 import type { HabitDay, HabitPause } from "@/lib/habit/types";
+import { lifetimeWirdDays, toDayMap } from "@/lib/habit/streak";
 import { userState } from "@/lib/habit/user-state";
 import type { DayPrayerTimes } from "@/lib/prayer/times";
 import type { DayClock } from "@/lib/notifications/clock";
@@ -8,15 +13,26 @@ import {
   buildDayTimes,
   isQuietAt,
   makeUpCutoff,
+  dayEndAt,
   reviewFitsDay,
+  sleepAt,
+  wakeAfter,
   type DayTimesInput,
   type ReminderDayTimes,
 } from "@/lib/notifications/day-times";
 import { createHabitProjector, type HabitProjectionInput, type HabitProjector } from "@/lib/notifications/habit-projection";
 import type { RemindLaterPending } from "@/lib/notifications/settings";
-import { chooseTemplate, type TemplateUse, type TemplateVars } from "@/lib/notifications/templates";
+import {
+  chooseTemplate,
+  encodeStep,
+  type TemplateFamily,
+  type TemplateUse,
+  type TemplateVars,
+} from "@/lib/notifications/templates";
 import { COUNTED_FOR_BACKOFF, type NotificationType, type PlannedSlot, type ReminderPrefs, type ReminderRoute } from "@/lib/notifications/types";
 
+/** 2.3: R when the planner is given none, 23:00. */
+const DEFAULT_SLEEP_MINUTES = 23 * 60;
 /** NOT-04: individual dated notifications for the next 7 days. */
 export const PLAN_HORIZON_DAYS = 7;
 /** NOT-07: 2 a day, or 3 on an at-risk day with the late reminder enabled. */
@@ -62,8 +78,16 @@ export type PlannerInput = Readonly<{
   /** The first day of Ramadan, for the one dormant-user invitation (6.3). */
   isRamadanStart: (date: LocalDate) => boolean;
   habit: HabitInput;
-  /** The user's minimum wird, so "one page is enough" copy stays true. */
+  /** The user's minimum wird: {{step}} is the minimum in the plan's unit, {{makeUpStep}} two of them (2.4). */
   minimum: Readonly<{ pages: number; minutes: number }>;
+  /** The hifz plan's unit, so an ayah plan's step is in minutes. Left out, steps are in pages. */
+  planUnit?: PlanUnit;
+  /** Show Zayt: Zayt lines join the plain pool (8.0). Left out, only plain lines are used. */
+  showZayt?: boolean;
+  /** Show streak (6.10): lines that print the streak need it. Left out, the streak is shown. */
+  showStreak?: boolean;
+  /** R as a minute of the day (2.3), for W: before it no line says "today". Left out, 23:00. */
+  sleepMinutes?: number;
   /** 0 is Sunday. Weekly back-off reminds on this day. */
   weekStart: number;
   backoff: BackoffLevel;
@@ -112,6 +136,8 @@ type Candidate = {
   localDate: LocalDate;
   at: Date;
   vars: TemplateVars;
+  /** The pool the template comes from; the type's default when left out. */
+  family?: TemplateFamily;
   route: ReminderRoute;
   /** Lower keeps its place first when the daily cap is reached. */
   priority: number;
@@ -220,13 +246,41 @@ export function planNotifications(input: PlannerInput): PlanResult {
   };
   // The history is settled once; every slot below projects from that summary.
   const project = createHabitProjector(input, today);
-  const sharedVars = (date: LocalDate): TemplateVars => {
-    const facts = input.facts(date);
-    return {
-      ...facts,
-      onePage: input.minimum.pages <= 1 ? 1 : undefined,
-      fiveMinutes: input.minimum.minutes <= 5 ? 1 : undefined,
-    };
+  const unit = input.planUnit ?? "page";
+  const streakShown = input.showStreak !== false;
+  const stepVars: TemplateVars = {
+    step: encodeStep(fullMinimum(input.minimum, unit)),
+    makeUpStep: encodeStep(makeUpStep(input.minimum, unit)),
+    zayt: input.showZayt ? 1 : undefined,
+    streakShown: streakShown ? 1 : undefined,
+    hasPlan: input.habit.hasPlan ? 1 : undefined,
+  };
+  const sharedVars = (date: LocalDate): TemplateVars => ({ ...stepVars, surah: input.facts(date).surah });
+  // Lifetime and gaps read the stored days: the projection summarizes older history and adds no wird days.
+  const storedDays = toDayMap(input.habit.days);
+  const restOn = (date: LocalDate) => isRestDay(input.habit.rest ?? null, date);
+  const lifetimeBefore = (date: LocalDate) => {
+    const count = lifetimeWirdDays(storedDays, addDays(date, -1));
+    return count >= 3 ? count : undefined;
+  };
+  const streakDays = (length: number) => (streakShown && length >= 1 ? length : undefined);
+  const nightInput = {
+    clock,
+    prayers: input.prayers,
+    ramadanAnchor: prefs.ramadanAnchor,
+    isRamadan: input.isRamadan,
+    sleepMinutes: input.sleepMinutes ?? DEFAULT_SLEEP_MINUTES,
+  };
+  // 2.3: when R is after midnight, the night until W belongs to yesterday, so no line says "today"
+  // before W. With R before midnight the day changes at midnight as usual.
+  const wakeCache = new Map<LocalDate, number>();
+  const awakeAt = (date: LocalDate, at: Date): TemplateVars => {
+    if (!wakeCache.has(date)) {
+      const night = addDays(date, -1);
+      const afterMidnight = sleepAt(nightInput, night).getTime() > dayEndAt(clock, night).getTime();
+      wakeCache.set(date, afterMidnight ? wakeAfter(nightInput, night).getTime() : -Infinity);
+    }
+    return { awake: at.getTime() >= wakeCache.get(date)! ? 1 : undefined };
   };
 
   const candidates: Candidate[] = [];
@@ -240,7 +294,13 @@ export function planNotifications(input: PlannerInput): PlanResult {
     const times = timesFor(date);
     const weekday = clock.weekdayOf(date);
     const base = sharedVars(date);
-    const add = (candidate: Omit<Candidate, "localDate" | "times">) => candidates.push({ ...candidate, localDate: date, times });
+    const add = (candidate: Omit<Candidate, "localDate" | "times">) =>
+      candidates.push({
+        ...candidate,
+        vars: { ...candidate.vars, ...partOfDay(clock, candidate.at), ...awakeAt(date, candidate.at) },
+        localDate: date,
+        times,
+      });
 
     // Morning slot: one of make-up, earn-back, grace note, wird reminder or comeback.
     const morning = project(date, times.anchorAt);
@@ -249,10 +309,13 @@ export function planNotifications(input: PlannerInput): PlanResult {
     const prayerVar = prefs.anchor.kind === "prayer" && !times.ramadanAnchor ? prefs.anchor.prayer : undefined;
     const wirdVars: TemplateVars = {
       ...base,
-      n: length >= 2 ? length : undefined,
-      next: length >= 1 ? length + 1 : undefined,
+      days: streakDays(length),
+      nextDays: streakShown && length >= 1 ? length + 1 : undefined,
+      lifetime: lifetimeBefore(date),
       prayer: prayerVar,
     };
+    // LS-1: nothing has counted yet, so the morning reminder is the first wird (8.2.2).
+    const wirdFamily: TemplateFamily = headline.kind === "start" || headline.kind === "empty" ? "start" : "wird";
     // Slots at the anchor come at the time the user chose for reminders (3.3), so quiet hours, which
     // keep unasked-for messages out of the night, do not apply to them. Otherwise an anchor such as
     // 90 minutes after Isha could never fire.
@@ -261,6 +324,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
         type: "wird_reminder",
         at: times.anchorAt,
         vars: wirdVars,
+        family: wirdFamily,
         route: "wird",
         priority: 1,
         exemptQuiet: true,
@@ -291,8 +355,10 @@ export function planNotifications(input: PlannerInput): PlanResult {
         at: makeUpAt,
         vars: {
           ...base,
-          n: makeUp.streak.length >= 1 ? makeUp.streak.length : undefined,
+          days: streakDays(makeUp.streak.length),
           cutoff: times.prayerTimesSet ? "dhuhr" : "12:30",
+          // 8.2.6: a held grace day covers yesterday if it is not made up, so the grace lines apply.
+          graceCovers: makeUp.graceHeld > 0 ? 1 : undefined,
         },
         route: "wird",
         priority: 1,
@@ -301,15 +367,26 @@ export function planNotifications(input: PlannerInput): PlanResult {
         late: false,
       });
     } else if (!isCoveredToday(morning.snapshot)) {
+      const todayFull = morning.days.some((day) => day.localDate === date && day.fullMet);
+      const path =
+        headline.kind === "earn_back"
+          ? earnBackPath(headline.earnBack, date, morning.snapshot.streak.doneToday, todayFull)
+          : null;
       if (
         headline.kind === "earn_back" &&
+        path !== null &&
         prefs.types.earnback_open &&
         !once("earnback_open", headline.earnBack.windowStart, headline.earnBack.windowEnd)
       ) {
         add({
           type: "earnback_open",
           at: times.anchorAt,
-          vars: { ...base, n: headline.earnBack.brokenLength },
+          vars: {
+            ...base,
+            days: streakDays(headline.earnBack.brokenLength),
+            path: path.key,
+            pathWeekday: path.weekdayDate ?? undefined,
+          },
           route: "home",
           priority: 1,
           exemptQuiet: true,
@@ -325,7 +402,12 @@ export function planNotifications(input: PlannerInput): PlanResult {
         add({
           type: "grace_used",
           at: times.anchorAt,
-          vars: { ...base, n: length, g: morning.snapshot.graceHeld },
+          vars: {
+            ...base,
+            days: streakDays(length),
+            g: morning.snapshot.graceHeld,
+            graceYesterday: morning.snapshot.recentGraceDay === addDays(date, -1) ? 1 : undefined,
+          },
           route: "home",
           priority: 1,
           exemptQuiet: true,
@@ -345,7 +427,8 @@ export function planNotifications(input: PlannerInput): PlanResult {
           add({
             type: "comeback",
             at: times.anchorAt,
-            vars: { ...base, ramadan: comeback.ramadan ? 1 : undefined },
+            vars: { ...base, lifetime: lifetimeBefore(date), ramadan: comeback.ramadan ? 1 : undefined },
+            family: comeback.ramadan ? "season" : comebackTier(gapBefore(storedDays, date, restOn)),
             route: "wird",
             priority: 1,
             exemptQuiet: true,
@@ -363,7 +446,12 @@ export function planNotifications(input: PlannerInput): PlanResult {
         add({
           type: "streak_at_risk",
           at: times.atRiskAt,
-          vars: { ...base, n: evening.streak.length, next: evening.streak.length + 1 },
+          vars: {
+            ...base,
+            days: streakDays(evening.streak.length),
+            nextDays: streakShown ? evening.streak.length + 1 : undefined,
+            lifetime: lifetimeBefore(date),
+          },
           route: "wird",
           priority: 2,
           exemptQuiet: false,
@@ -406,7 +494,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
           at: times.lateAt,
           vars: {
             ...base,
-            n: lateDay.streak.length,
+            days: streakDays(lateDay.streak.length),
             cutoff: input.prayers(addDays(date, 1)) ? "dhuhr" : "12:30",
           },
           route: "wird",
@@ -434,6 +522,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
   }
 
   const remindLater = remindLaterCandidate(input, today, timesFor, project, sharedVars, skipped);
+  if (remindLater) remindLater.vars = { ...remindLater.vars, ...awakeAt(remindLater.localDate, remindLater.at) };
   if (remindLater) candidates.push(remindLater);
 
   // Timing filters. A reminder that already fired is not sent again that day, even at a new time;
@@ -519,13 +608,14 @@ export function planNotifications(input: PlannerInput): PlanResult {
     if (dayStart !== null) projectedIgnored = dayStart + final.kept.filter((candidate) => COUNTED_FOR_BACKOFF.has(candidate.type)).length;
   }
 
-  // Templates, in time order so earlier slots count toward later no-repeat and citation checks.
+  // Templates, in time order so earlier slots count toward later no-repeat checks.
   const random = input.random ?? Math.random;
   const history: TemplateUse[] = input.delivered.map((item) => ({ templateId: item.templateId, at: item.at }));
   const slots: PlannedSlot[] = [];
   for (const candidate of accepted.sort((a, b) => a.at.getTime() - b.at.getTime())) {
     const template = chooseTemplate({
       type: candidate.type,
+      family: candidate.family,
       at: candidate.at,
       vars: candidate.vars,
       history,
@@ -550,6 +640,20 @@ export function planNotifications(input: PlannerInput): PlanResult {
     });
   }
   return { slots, skipped };
+}
+
+/** 8.0 `am` (before 12:00) and `pm` (12:00 to 17:00) for the slot's local time. */
+function partOfDay(clock: DayClock, at: Date): TemplateVars {
+  const minutes = clock.minutesOf(at);
+  return { am: minutes < 12 * 60 ? 1 : undefined, pm: minutes >= 12 * 60 && minutes < 17 * 60 ? 1 : undefined };
+}
+
+/** 8.2.11: the comeback tier for a gap of missed days (excused, paused and rest days do not count). */
+export function comebackTier(gap: number | null): TemplateFamily {
+  if (gap === null || gap < 7) return "comebackShort";
+  if (gap < 14) return "comeback7";
+  if (gap < 30) return "comeback14";
+  return "comeback30";
 }
 
 function timingProblem(
@@ -632,7 +736,7 @@ function remindLaterCandidate(
     type: "remind_later",
     localDate: date,
     at,
-    vars: { ...sharedVars(date), next: length >= 1 ? length + 1 : undefined },
+    vars: { ...sharedVars(date), ...partOfDay(input.clock, at), days: length >= 1 && input.showStreak !== false ? length : undefined },
     route: "wird",
     priority: 0,
     exemptQuiet: false,

@@ -1,3 +1,5 @@
+import { joinSentences } from "@/lib/widget/copy";
+import { renderCopy } from "@/lib/engagement/copy";
 import fs from "node:fs";
 import path from "node:path";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
@@ -148,6 +150,10 @@ const FIXTURES = path.resolve(__dirname, "../fixtures/widget");
 describe("widget timeline example (spec 7.3)", () => {
   it("matches the checked-in fixture byte for byte", () => {
     const timeline = buildWidgetTimeline(exampleInput());
+    // UPDATE_WIDGET_FIXTURE=1 rewrites the fixture after a deliberate copy or schema change.
+    if (process.env.UPDATE_WIDGET_FIXTURE) {
+      fs.writeFileSync(path.join(FIXTURES, "timeline-v2-valid.json"), `${JSON.stringify(timeline, null, 2)}\n`);
+    }
     const fixture = fs.readFileSync(path.join(FIXTURES, "timeline-v2-valid.json"), "utf8");
     expect(fixture).toBe(`${JSON.stringify(timeline, null, 2)}\n`);
     expect(serializeWidgetTimeline(timeline)).toBe(JSON.stringify(JSON.parse(fixture)));
@@ -184,10 +190,10 @@ describe("widget timeline example (spec 7.3)", () => {
         flame: "unlit",
         tier: 1,
         count: "12",
-        line: "Today's wird awaits",
-        note: "3 pages left, about 15 minutes",
+        line: "Warming up over here",
+        note: "Plan 3 pages; minimum 1 page",
         contentDescription:
-          "Hafiz. Streak: 12 days. Today's wird awaits. A short review today keeps your streak. 3 pages left, about 15 minutes.",
+          "Warming up over here. Plan 3 pages; minimum 1 page. Streak: 12 days. Double tap to open today's wird.",
         tap: "wird",
       },
       {
@@ -199,10 +205,9 @@ describe("widget timeline example (spec 7.3)", () => {
         flame: "unlit",
         tier: 1,
         count: "12",
-        line: "Keep it going",
-        note: "3 pages left, about 15 minutes",
-        contentDescription:
-          "Hafiz. Streak: 12 days. Keep it going. A short review today keeps your streak. 3 pages left, about 15 minutes.",
+        line: "Your move: 1 page",
+        note: "Plan 3 pages; minimum 1 page",
+        contentDescription: "Your move: 1 page. Plan 3 pages; minimum 1 page. Streak: 12 days. Double tap to open today's wird.",
         tap: "wird",
       },
       {
@@ -214,10 +219,10 @@ describe("widget timeline example (spec 7.3)", () => {
         flame: "unlit",
         tier: 1,
         count: "12",
-        line: "Keep your 12\u00A0days",
-        note: "3 pages left, about 15 minutes",
-        contentDescription:
-          "Hafiz. Streak: 12 days. Keep your 12\u00A0days. A short review today keeps your streak. 3 pages left, about 15 minutes.",
+        // No line names the streak at stake: the steady level gives the step (8.7).
+        line: "Your move: 1 page",
+        note: "Plan 3 pages; minimum 1 page",
+        contentDescription: "Your move: 1 page. Plan 3 pages; minimum 1 page. Streak: 12 days. Double tap to open today's wird.",
         tap: "wird",
       },
       {
@@ -229,10 +234,9 @@ describe("widget timeline example (spec 7.3)", () => {
         flame: "unlit",
         tier: 1,
         count: "12",
-        line: "Save your 12\u00A0days",
-        note: "3 pages left, about 15 minutes",
-        contentDescription:
-          "Hafiz. Streak: 12 days. Save your 12\u00A0days. A short review today keeps your streak. 3 pages left, about 15 minutes.",
+        line: "Your move: 1 page",
+        note: "Plan 3 pages; minimum 1 page",
+        contentDescription: "Your move: 1 page. Plan 3 pages; minimum 1 page. Streak: 12 days. Double tap to open today's wird.",
         tap: "wird",
       },
     ]);
@@ -256,12 +260,12 @@ describe("buildWidgetTimeline (spec 7.2)", () => {
     expect(at(timeline, CLOCK.at(after, 0))).toMatchObject({
       state: "make_up",
       count: "5",
-      line: "Make up by 12:30\u00A0PM",
+      line: "Yesterday counts till 12:30\u00A0PM",
     });
     expect(at(timeline, CLOCK.at(after, 12 * 60 + 30))).toMatchObject({
       state: "open_day",
       count: "6",
-      note: "A grace day kept your streak",
+      note: "A grace day covered yesterday",
     });
   });
 
@@ -288,14 +292,14 @@ describe("buildWidgetTimeline (spec 7.2)", () => {
       state: "fresh_start",
       count: "0",
       flame: "out",
-      note: "Longest: 2 days",
+      note: "2 wird days so far",
       tap: "wird",
     });
     const withGrace = buildWidgetTimeline(input({ days: days("done", "2026-11-19", "2026-11-22") }));
     expect(at(withGrace, cutoff)).toMatchObject({
       state: "open_day",
       count: "5",
-      note: "A grace day kept your streak",
+      note: "A grace day covered yesterday",
     });
   });
 
@@ -312,7 +316,8 @@ describe("buildWidgetTimeline (spec 7.2)", () => {
       state: "paused",
       scene: "calm",
       count: "3",
-      line: "Paused until Nov 25",
+      // 4.2 day_off: one line for excused days, rest days, pauses and kept days.
+      line: "Streak safe today",
       pose: "sit",
       tap: "home",
     });
@@ -324,7 +329,7 @@ describe("buildWidgetTimeline (spec 7.2)", () => {
     const arabic = buildWidgetTimeline(
       input({ days: days("done", "2026-11-20", "2026-11-22"), pause: { start: D, end: "2026-11-25" }, language: "ar" }),
     );
-    expect(arabic.entries[0].line).toMatch(/^متوقفة حتى ٢٥ /);
+    expect(arabic.entries[0].line).toBe("سلسلتك بأمان اليوم");
   });
 
   it("5. shows an excuse stored for tomorrow as a kept day, never named", () => {
@@ -356,10 +361,10 @@ describe("buildWidgetTimeline (spec 7.2)", () => {
       state: "earn_back_open",
       flame: "unlit",
       count: "1",
-      line: "Earning back: 1 of 3",
+      line: "Today and tomorrow",
       tap: "wird",
     });
-    expect(open.entries[0].contentDescription).toContain("Recite today to keep earning back your 10-day streak.");
+    expect(open.entries[0].contentDescription).toBe("Today and tomorrow. Streak: 1 day. Double tap to open today's wird.");
 
     const counted = buildWidgetTimeline(input({ days: [...broken, ...days("done", "2026-11-22", D)] }));
     expect(counted.entries[0]).toMatchObject({
@@ -368,7 +373,7 @@ describe("buildWidgetTimeline (spec 7.2)", () => {
       pose: "open",
       flame: "lit",
       count: "2",
-      line: "Today counts: 2 of 3",
+      line: expect.stringMatching(/^(Today counts\. Nice!|One step closer)$/),
       tap: "wird",
     });
 
@@ -379,8 +384,9 @@ describe("buildWidgetTimeline (spec 7.2)", () => {
     const plain = buildWidgetTimeline(
       input({ days: [...broken, ...days("done", "2026-11-22", "2026-11-22")], showNumbers: false }),
     );
-    expect(plain.entries[0]).toMatchObject({ state: "earn_back_open", count: null, line: "Bring your streak back" });
-    expect(plain.entries[0].contentDescription).toContain("Recite on 3 days to bring your streak back.");
+    // The way back names the path still open (8.2.9), with or without numbers.
+    expect(plain.entries[0]).toMatchObject({ state: "earn_back_open", count: null, line: "Today and tomorrow" });
+    expect(plain.entries[0].contentDescription).toBe("Today and tomorrow. Double tap to open today's wird.");
   });
 
   it("7. marks a milestone with its own scene and stage, and keeps a line without numbers", () => {
@@ -393,15 +399,18 @@ describe("buildWidgetTimeline (spec 7.2)", () => {
       flame: "lit",
       tier: 1,
       count: "7",
-      line: null,
       tap: "wird",
     });
+    const milestoneLines = ["w.milestone.z1", "w.milestone.z2", "w.milestone.z3", "w.milestone.z4"].map((key) =>
+      renderCopy(key, { days: "7\u00A0days" }, { language: "en" }),
+    );
+    expect(milestoneLines).toContain(milestone.line);
     expect(milestone.contentDescription).toBe(
-      "Hafiz. Streak: 7 days. 7 days of wird. Wird done for today. Grace days: 1.",
+      joinSentences([milestone.line, "7 wird days so far", "Streak: 7 days", "Double tap to open today's wird"]),
     );
     const plain = buildWidgetTimeline(input({ days: streak, showNumbers: false })).entries[0];
-    expect(plain).toMatchObject({ state: "milestone", pose: "milestone", count: null, line: "Done today" });
-    expect(plain.contentDescription).toBe("Hafiz. Done today. See you tomorrow, in sha' Allah.");
+    expect(plain).toMatchObject({ state: "milestone", pose: "milestone", count: null, line: "A new milestone!" });
+    expect(plain.contentDescription).toBe("A new milestone! Double tap to open today's wird.");
   });
 
   it("8. starts the evening band at the streak-at-risk time", () => {
@@ -433,10 +442,10 @@ describe("buildWidgetTimeline (spec 7.2)", () => {
       moreDueAt,
     };
     const open = buildWidgetTimeline(input({ days: streak, plan: pages }));
-    expect(at(open, CLOCK.at(D, 15 * 60 + 59)).note).toBe("3 pages left, about 15 minutes");
-    expect(at(open, moreDueAt).note).toBe("Grace days: 1");
+    expect(at(open, CLOCK.at(D, 15 * 60 + 59)).note).toBe("Plan 3 pages; minimum 1 page");
+    expect(at(open, moreDueAt).note).toBe("4 wird days so far");
     expect(open.entries.some((entry) => entry.startsAt === moreDueAt.getTime())).toBe(true);
-    expect(at(open, CLOCK.at(addDays(D, 1), 12 * 60 + 31)).note).not.toBe("3 pages left, about 15 minutes");
+    expect(at(open, CLOCK.at(addDays(D, 1), 12 * 60 + 31)).note).not.toBe("Plan 3 pages; minimum 1 page");
 
     const finished: WidgetPlanFacts = {
       date: D,
@@ -450,9 +459,9 @@ describe("buildWidgetTimeline (spec 7.2)", () => {
     expect(at(done, CLOCK.at(D, 9 * 60))).toMatchObject({ state: "done", tap: "wird" });
     expect(at(done, moreDueAt)).toMatchObject({
       state: "safe",
-      line: "Review left today",
+      line: "Today counts. Review left",
       tap: "wird",
-      note: "Grace days: 1",
+      note: null,
     });
 
     const left: WidgetPlanFacts = {
@@ -465,7 +474,7 @@ describe("buildWidgetTimeline (spec 7.2)", () => {
     };
     expect(buildWidgetTimeline(input({ days: days("done", "2026-11-19", D), plan: left })).entries[0]).toMatchObject({
       state: "safe",
-      note: "2 pages left, about 10 minutes",
+      note: "Left in today's plan: 2 pages",
     });
 
     const ayah: WidgetPlanFacts = {
@@ -477,7 +486,7 @@ describe("buildWidgetTimeline (spec 7.2)", () => {
       moreDueAt: null,
     };
     const ayahTimeline = buildWidgetTimeline(input({ days: streak, plan: ayah }));
-    for (const entry of ayahTimeline.entries) expect(entry.note ?? "").not.toMatch(/left, about/);
+    for (const entry of ayahTimeline.entries) expect(entry.note ?? "").not.toMatch(/^Plan |Left in today's plan/);
   });
 
   it("10. leaves out Zayt and every figure when those settings are off", () => {
@@ -580,7 +589,7 @@ describe("buildWidgetTimeline (spec 7.2)", () => {
       pose: "wave",
       flame: "out",
       count: "0",
-      line: "Start your streak",
+      line: "Set up your plan",
       tap: "wird",
     });
     expect(at(timeline, CLOCK.at(D, 21 * 60))).toMatchObject({ scene: "night", pose: "glow_halo", count: "0" });
@@ -600,7 +609,7 @@ describe("buildWidgetTimeline (spec 7.2)", () => {
       for (const text of entryTexts(entry)) expect(text).not.toMatch(/[0-9]/);
     }
     expect(timeline.entries[0].contentDescription).toBe(
-      "حافظ. السلسلة: ١٢ يومًا. وِرد اليوم بانتظارك. مراجعة قصيرة اليوم تحفظ سلسلتك. بقي ٣ صفحات، نحو ١٥ دقيقة.",
+      "أنا في الإحماء. الخطة ٣ صفحات، وأقلّها صفحة واحدة. السلسلة: ١٢ يومًا. النقر مرتين يفتح وِرد اليوم.",
     );
   });
 });

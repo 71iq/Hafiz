@@ -12,6 +12,7 @@ import {
   type PlannerInput,
 } from "@/lib/notifications/planner";
 import { templateById } from "@/lib/notifications/templates";
+import { strings } from "@/lib/i18n/strings";
 import { DEFAULT_REMINDER_PREFS, WIRD_TYPES, type NotificationType, type ReminderAnchor, type ReminderPrefs } from "@/lib/notifications/types";
 import type { DayPrayerTimes } from "@/lib/prayer/times";
 import { zonedClock } from "@/tests/jest/zoned-clock";
@@ -400,7 +401,10 @@ describe("planNotifications", () => {
     const tomorrow = addDays(TODAY, 1);
     const grace = result.slots.filter((slot) => slot.type === "grace_used");
     expect(grace.map((slot) => slot.localDate)).toEqual([tomorrow]);
-    expect(grace[0].vars).toEqual(expect.objectContaining({ n: 8 }));
+    expect(grace[0].vars).toEqual(expect.objectContaining({ days: 8 }));
+    // The grace day was the day before yesterday by then, so no line says "yesterday" (8.2.7).
+    expect(grace[0].vars.graceYesterday).toBeUndefined();
+    expect(strings.en[templateById(grace[0].templateId)!.key]).not.toMatch(/yesterday/i);
   });
 
   it("keeps a remind-later follow-up only while its date, state and open day hold (NOT-05b)", () => {
@@ -438,7 +442,7 @@ describe("planNotifications", () => {
   it("uses the Ramadan template for the dormant invitation", () => {
     const habit = { days: days(streak(3, -200)), pause: null };
     const result = planNotifications(input({ habit, isRamadanStart: (date) => date === TODAY }));
-    expect(result.slots.map((slot) => slot.templateId)).toEqual(["comeback.11"]);
+    expect(result.slots.map((slot) => slot.templateId)).toEqual(["notifTSeasonRamadan"]);
   });
 
   it("places reminders on the right instant across a daylight-saving change", () => {
