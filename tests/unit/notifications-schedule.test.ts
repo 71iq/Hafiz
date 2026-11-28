@@ -824,6 +824,21 @@ describe("when the day is done (2.9.2, 3.12)", () => {
     expect(today).toEqual([{ type: "review_reminder", badge: false }]);
   });
 
+  it("sets no badge in yesterday's make-up reminder once today is done, matching the app's badge", async () => {
+    await seed(lastDays(5, -2));
+    fake.badgeOnDelivery = true;
+    await writeReminderPref(store.db, { kind: "badge", value: true });
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    const open = fake.scheduled.find((item) => item.data.type === "makeup_window" && item.data.localDate === TODAY)!;
+    expect({ badge: open.request.badge, app: fake.badge }).toEqual({ badge: true, app: 1 });
+
+    await seed([TODAY]);
+    await rescheduleReminders(store.db, { now: at(TODAY, 5), language: "en" });
+    const makeUp = fake.scheduled.find((item) => item.data.type === "makeup_window" && item.data.localDate === TODAY)!;
+    expect(makeUp).toBeTruthy();
+    expect({ badge: makeUp.request.badge, app: fake.badge }).toEqual({ badge: false, app: 0 });
+  });
+
   it("never puts a count in an Android reminder, so turning the badge on replaces nothing", async () => {
     await seed(lastDays(5));
     await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });

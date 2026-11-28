@@ -375,7 +375,16 @@ async function recordCancelled(db: DatabaseExecutor, cancelled: readonly Schedul
   );
 }
 
-function renderDesired(context: ReminderContext, slots: readonly PlannedSlot[]): DesiredReminder[] {
+/**
+ * `coveredDate` is today when today's minimum is met. The badge means today's wird is open (3.12), so
+ * yesterday's make-up reminder, which the planner keeps on a done day (STR-07), sets none on that day;
+ * updateBadge leaves the badge at 0 then too.
+ */
+function renderDesired(
+  context: ReminderContext,
+  slots: readonly PlannedSlot[],
+  coveredDate: LocalDate | null,
+): DesiredReminder[] {
   const { prefs, input, language, surahNames } = context;
   return slots.map((slot) => {
     const { title, body } = renderNotification(slot, language, surahNames);
@@ -397,7 +406,11 @@ function renderDesired(context: ReminderContext, slots: readonly PlannedSlot[]):
       slot.type !== "remind_later" &&
       later.getTime() < times.endsAt.getTime() &&
       !isQuietAt(times, later);
-    const badge = reminderPlatform.badgeOnDelivery && prefs.badge && WIRD_TYPES.has(slot.type);
+    const badge =
+      reminderPlatform.badgeOnDelivery &&
+      prefs.badge &&
+      WIRD_TYPES.has(slot.type) &&
+      !(slot.type === "makeup_window" && slot.localDate === coveredDate);
     // The badge joins the key only when set, so every reminder without one keeps its key.
     const keyParts = [slot.type, slot.localDate, slot.at.getTime(), title, body, remindLaterAction];
     if (badge) keyParts.push("badge");
@@ -578,7 +591,7 @@ async function runReschedule(db: AppDatabase, now: Date, language?: Language): P
 
   const plan = planNotifications(context.input);
   await clearSpentRemindLater(db, context, plan);
-  const desired = renderDesired(context, plan.slots);
+  const desired = renderDesired(context, plan.slots, covered ? today : null);
   const { keep, cancel, create } = reconcileReminders(scheduled, desired, now, plan.skipped);
 
   await reminderPlatform.cancel(cancel.map((item) => item.osId));
