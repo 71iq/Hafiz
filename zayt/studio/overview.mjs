@@ -2,7 +2,6 @@ import path from "node:path";
 import fs from "node:fs";
 import { out, manifest, sharp, save, surfaces } from "./common.mjs";
 import { groups } from "./sheets.mjs";
-import { decode } from "./decoded.mjs";
 const evidence = process.env.ZAYT_EVIDENCE;
 const collections = [
   ["A01-S", "A01-M", "A01-L", "A02-S", "A04-S", "A06-S", "A06b-S", "A06c-S"],
@@ -57,15 +56,19 @@ for (const [r, group] of items.entries()) {
   const j = group[0],
     label = [j.id, j.tier, j.level].filter(Boolean).join(" ");
   labels.push([5, r * 58 + 62, label]);
+  const thumbnails = new Map();
   for (const [c, background] of surfaces.entries()) {
-    const actual = group.find((j) => j.variant === palette[c]) || j,
-      d = await decode(path.join(out, actual.media));
-    const time = { A02: 2.3, A07: 0.87, A15: 1.12, A20: 0.86 }[j.id] ?? j.seconds * 0.48;
-    const input = await sharp(d.at(time * 1000), { raw: { width: d.width, height: d.height, channels: 4 } })
-      .resize(45, 56)
-      .flatten({ background })
-      .png()
-      .toBuffer();
+    const actual = group.find((j) => j.variant === palette[c]) || j;
+    if (!thumbnails.has(actual.media)) {
+      const file = path.join(out, actual.media);
+      const { delay = [] } = await sharp(file, { animated: true }).metadata();
+      const time = { A02: 2.3, A07: 0.87, A15: 1.12, A20: 0.86 }[j.id] ?? j.seconds * 0.48;
+      let end = 0;
+      const index = delay.findIndex((duration) => (end += duration) > time * 1000);
+      const page = index < 0 ? Math.max(0, delay.length - 1) : index;
+      thumbnails.set(actual.media, await sharp(file, { page }).resize(45, 56).png().toBuffer());
+    }
+    const input = await sharp(thumbnails.get(actual.media)).flatten({ background }).png().toBuffer();
     parts.push({ input, left: 100 + c * 54, top: 32 + r * 58 });
   }
 }

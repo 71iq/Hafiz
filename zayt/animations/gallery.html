@@ -1,18 +1,345 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' file:; connect-src 'none'; base-uri 'none'"><title>Zayt · Motion proofs</title>
-<style>*{box-sizing:border-box}body{margin:0;background:#f4f0e7;color:#2f3023;font:16px/1.55 system-ui,sans-serif}main{max-width:1120px;margin:auto;padding:clamp(12px,4vw,48px)}h1{font:normal clamp(30px,5vw,52px)/1.1 Georgia,serif;margin:8px 0}header p{max-width:65ch}small,figcaption{font-size:13px}small{letter-spacing:.08em}fieldset{border:0;padding:0;margin:22px 0;display:flex;gap:10px;flex-wrap:wrap}label{display:grid;gap:2px;font-size:13px}select,button{font:inherit;min-height:44px;border:1px solid #a6a38d;border-radius:8px;padding:5px 9px;background:#fffdf8;color:#282a1f}button{cursor:pointer;background:#414d32;color:white}a{color:inherit}a:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid #aa621e;outline-offset:2px}.surface{background:var(--surface);color:var(--ink);border:1px solid #817e6944;border-radius:16px;padding:16px}.pair,.cards{display:grid;gap:14px;grid-template-columns:repeat(2,minmax(0,1fr))}figure{margin:0;min-width:0}figcaption{margin-bottom:5px}.stage{display:flex;align-items:flex-end;justify-content:space-around;flex-wrap:wrap;gap:6px}.stage img{display:block;max-width:100%;height:auto}.cards{margin-top:12px}.card{border:1px solid #8885;border-radius:16px;padding:14px}.row{display:flex;align-items:center;gap:12px}.row img{flex:none;width:45px;height:56px}.choices{display:grid;gap:4px;margin-top:10px}.choices span{background:#8882;padding:8px 12px;border-radius:8px}.card p{margin:4px 0}nav{display:flex;gap:12px;flex-wrap:wrap;margin:18px 0}#notes{font-variant-numeric:tabular-nums}.stage span{display:block;font-size:12px;text-align:center}picture{display:block}.note{font-size:13px}@media(max-width:660px){.cards,.pair{grid-template-columns:1fr}}</style>
-<main><header><small>HAFIZ &nbsp; / &nbsp; CHARACTER STUDIES</small><h1>Zayt in motion</h1><p>Review the gesture at card size first. Compare its last frame with the poster, then enlarge to inspect the oil and the alpha edge.</p></header>
-<fieldset><label>Animation<select id="anim"></select></label><label>Tier<select id="tier"></select></label><label>Surface<select id="surface"></select></label><label>Render<select id="variant"></select></label><label>Card language<select id="locale"><option value="en">English</option><option value="ar">العربية</option></select></label><label>Play at<select id="size"><option value="slot">Actual slot</option><option value="zoom">Enlarged</option></select></label></fieldset>
-<button id="replay" type="button">Replay</button> <span id="notes" aria-live="polite"></span>
-<section class="surface" style="margin-top:12px"><div class="pair"><figure><figcaption id="slotCaption"></figcaption><div class="stage" id="slot"></div></figure><figure><figcaption>Enlarged · 2× slot</figcaption><div class="stage" id="zoom"></div></figure></div></section>
-<h2>Card placement</h2><p class="note">These are review mockups, not app screens. Choose a card under “Play at” to see the selected gesture there. The other card stays on its poster.</p><div class="cards" id="cards"><article class="surface card"><div class="row"><img alt="" src="S/A06_wird_done_shimmer_poster.webp"><div><strong id="done"></strong><p id="streak"></p></div></div></article><article class="surface card"><div class="row"><img alt="" src="S/A04_welcome_wave_poster.webp"><div><strong id="welcome"></strong><p id="question"></p></div></div><div class="choices" id="choices"></div></article></div>
-<nav><a id="contact">Contact sheet</a><a href="five-samples.png">56 pt strips</a><a href="surfaces.png">Eight surfaces</a><a href="reference.png">Reference</a><a href="reference-grid.png">Colour and eyes</a><a href="pilot-report.md">Pilot</a><a href="size-report.md">Sizes</a><a href="acceptance.md">Acceptance checks</a></nav></main>
-<script>const jobs=[{"key":"A01-S","id":"A01","name":"rest_pose","tier":"S","role":"runtime","media":"S/A01_rest_pose.webp","poster":null,"seconds":null},{"key":"A01-M","id":"A01","name":"rest_pose","tier":"M","role":"review","media":"M/A01_rest_pose.webp","poster":null,"seconds":null},{"key":"A01-L","id":"A01","name":"rest_pose","tier":"L","role":"review","media":"L/A01_rest_pose.webp","poster":null,"seconds":null},{"key":"A02-S","id":"A02","name":"idle_breathe","tier":"S","role":"review","media":"S/A02_idle_breathe.webp","poster":"S/A01_rest_pose.webp","seconds":4.8},{"key":"A04-S","id":"A04","name":"welcome_wave","tier":"S","role":"runtime","media":"S/A04_welcome_wave.webp","poster":"S/A04_welcome_wave_poster.webp","seconds":2},{"key":"A06-S","id":"A06","name":"wird_done_shimmer","tier":"S","role":"runtime","media":"S/A06_wird_done_shimmer.webp","poster":"S/A06_wird_done_shimmer_poster.webp","seconds":1.6},{"key":"A06-M","id":"A06","name":"wird_done_shimmer","tier":"M","role":"runtime","media":"M/A06_wird_done_shimmer.webp","poster":"M/A06_wird_done_shimmer_poster.webp","seconds":1.6},{"key":"A07-S-light","id":"A07","name":"milestone_glow","tier":"S","variant":"light","role":"runtime","media":"S/A07_milestone_glow_light.webp","poster":"S/A07_milestone_glow_light_poster.webp","seconds":3},{"key":"A07-S-dark","id":"A07","name":"milestone_glow","tier":"S","variant":"dark","role":"runtime","media":"S/A07_milestone_glow_dark.webp","poster":"S/A07_milestone_glow_dark_poster.webp","seconds":3},{"key":"A08-S","id":"A08","name":"earned_back_steady","tier":"S","role":"runtime","media":"S/A08_earned_back_steady.webp","poster":"S/A08_earned_back_steady_poster.webp","seconds":2},{"key":"A10-S","id":"A10","name":"hard_session_compassion","tier":"S","role":"runtime","media":"S/A10_hard_session_compassion.webp","poster":"S/A10_hard_session_compassion_poster.webp","seconds":2},{"key":"A10-M","id":"A10","name":"hard_session_compassion","tier":"M","role":"runtime","media":"M/A10_hard_session_compassion.webp","poster":"M/A10_hard_session_compassion_poster.webp","seconds":2},{"key":"A11-S","id":"A11","name":"rest_sit","tier":"S","role":"runtime","media":"S/A11_rest_sit.webp","poster":"S/A11_rest_sit_poster.webp","seconds":2.2},{"key":"A15-M-light","id":"A15","name":"juz_light","tier":"M","variant":"light","role":"runtime","media":"M/A15_juz_light_light.webp","poster":"M/A15_juz_light_light_poster.webp","seconds":4},{"key":"A15-M-dark","id":"A15","name":"juz_light","tier":"M","variant":"dark","role":"runtime","media":"M/A15_juz_light_dark.webp","poster":"M/A15_juz_light_dark_poster.webp","seconds":4},{"key":"A17-S","id":"A17","name":"tap_hello","tier":"S","role":"review","media":"S/A17_tap_hello.webp","poster":"S/A17_tap_hello_poster.webp","seconds":1},{"key":"A19-L","id":"A19","name":"onboarding_hello","tier":"L","role":"review","media":"L/A19_onboarding_hello.webp","poster":"L/A19_onboarding_hello_poster.webp","seconds":2.6}],surfaces=["#FFF8F1","#F9F3EB","#FFFFFF","#F8FAFC","#0A0A0A","#141414","#000000","#030303"],el=id=>document.getElementById(id);const sel=(id,values)=>{const previous=el(id).value;el(id).replaceChildren(...values.map(([v,t])=>new Option(t,v)));if(values.some(([v])=>v===previous))el(id).value=previous};let nonce=0,current;
-sel('anim',[...new Map(jobs.map(j=>[j.id,[j.id,j.id+' · '+j.name.replaceAll('_',' ')+(jobs.some(k=>k.id===j.id&&k.role==='runtime')?'':' (review only)')]] )).values()]);sel('surface',surfaces.map((c,i)=>[c,['Beige','Beige card','White','White card','Dark','Dark card','AMOLED','AMOLED card'][i]+' '+c]));
-const labels={en:["Wird complete","Your streak is safe for today","Welcome back. Let's start with what you know well.","How does your memorization feel?","Most of it is solid","Some is shaky","A lot needs review"],ar:['اكتمل الوِرد','سلسلتك محفوظة لهذا اليوم','أهلًا بعودتك. لنبدأ بما تحفظه جيدًا.','كيف تجد حفظك؟','أغلبه ثابت','بعضه مهتز','كثير منه يحتاج مراجعة']};
-function draw(play=false){const id=el('anim').value,options=jobs.filter(j=>j.id===id),bg=el('surface').value,dark=surfaces.indexOf(bg)>3;sel('tier',[...new Set(options.map(j=>j.tier))].map(v=>[v,v]));const choices=options.filter(j=>j.tier===el('tier').value);sel('variant',choices.length>1?[['auto','Match surface'],['light','Light'],['dark','Dark']]:[['auto','Shared']]);const variant=el('variant').value==='auto'?(dark?'dark':'light'):el('variant').value;
-current=choices.find(j=>j.variant===variant)||choices[0];const hold=current.poster||current.media,isStill=!current.poster;const pt={S:56,M:112,L:160}[current.tier];document.body.style.setProperty('--surface',bg);document.body.style.setProperty('--ink',dark?'#f8f3e8':'#34352a');el('slotCaption').textContent='Actual slot · '+pt+' pt';el('contact').href='contacts/'+current.key+'.png';el('replay').disabled=isStill;el('notes').textContent=current.role+' · '+current.key+(isStill?' · still':' · '+current.seconds+' s · '+(id==='A02'?'two cycles':'once'));
-for(const group of ['slot','zoom'])el(group).replaceChildren();for(const group of ['slot','zoom']){const chosen=group===el('size').value,moving=chosen&&play&&!isStill;for(const index of [0,1]){const box=document.createElement('div'),image=document.createElement('img'),tag=document.createElement('span');image.alt='';image.style.width=Math.round(pt*(group==='zoom'?2:1)*.8)+'px';image.src=index===0&&moving?current.media+'?play='+ ++nonce:hold;if(index===0&&moving)image.dataset.moving='true';tag.textContent=index===1?'Poster':isStill?'Still':chosen?'Clip':'Hold';box.append(image,tag);el(group).append(box)}}
-const lang=el('locale').value,words=labels[lang];el('cards').lang=lang;el('cards').dir=lang==='ar'?'rtl':'ltr';['done','streak','welcome','question'].forEach((id,i)=>el(id).textContent=words[i]);el('choices').replaceChildren(...words.slice(4).map(word=>{const span=document.createElement('span');span.textContent=word;return span}));drawCards(play);}
-el('size').add(new Option('Session-end card','session'));el('size').add(new Option('Welcome-back card','welcome-card'));
-function drawCards(play){const where=el('size').value;document.querySelectorAll('#cards img').forEach((image,index)=>{const place=index?'welcome-card':'session',selected=where===place,base=index?'S/A04_welcome_wave_poster.webp':'S/A06_wird_done_shimmer_poster.webp';image.removeAttribute('data-moving');image.src=selected?current.poster||current.media:base;const tall=selected?{S:56,M:112,L:160}[current.tier]:56;image.style.height=tall+'px';image.style.width=Math.round(tall*.8)+'px';if(selected&&play&&current.poster){image.src=current.media+'?play='+ ++nonce;image.dataset.moving='true'}})}
-document.querySelectorAll('select').forEach(s=>s.addEventListener('change',()=>draw(!matchMedia('(prefers-reduced-motion: reduce)').matches)));el('replay').onclick=()=>draw(true);el('anim').value='A04';draw(false);</script></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline';img-src 'self' file:;media-src 'self' file:;connect-src 'none';base-uri 'none'"
+    />
+    <title>Zayt motion studio</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: #29372c;
+        background: #f2eee5;
+        font:
+          15px/1.45 system-ui,
+          sans-serif;
+      }
+      main {
+        max-width: 990px;
+        margin: auto;
+        padding: clamp(16px, 4vw, 44px);
+      }
+      h1,
+      h2 {
+        font:
+          normal 38px/1.1 Georgia,
+          serif;
+        letter-spacing: -0.035em;
+        margin: 0 0 16px;
+      }
+      h2 {
+        font-size: 26px;
+        margin-top: 30px;
+      }
+      .controls,
+      nav,
+      .audio {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: end;
+        gap: 10px;
+        margin: 16px 0;
+      }
+      label,
+      figcaption {
+        font-size: 13px;
+      }
+      label {
+        display: grid;
+        gap: 4px;
+      }
+      select,
+      button {
+        max-width: 100%;
+        font: inherit;
+        min-height: 42px;
+        background: #fffdf6;
+        border: 1px solid #aaa792;
+        border-radius: 7px;
+        padding: 6px 10px;
+        color: inherit;
+      }
+      button {
+        cursor: pointer;
+        background: #344b38;
+        color: white;
+        border-color: transparent;
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      a {
+        color: #35543f;
+      }
+      :focus-visible {
+        outline: 3px solid #b76816;
+        outline-offset: 3px;
+      }
+      .stage,
+      .card,
+      .proof {
+        background: var(--surface);
+        color: var(--ink);
+        border: 1px solid #8885;
+        border-radius: 14px;
+      }
+      .stage {
+        display: flex;
+        align-items: end;
+        justify-content: space-around;
+        gap: 10px;
+        flex-wrap: wrap;
+        padding: 18px;
+      }
+      figure {
+        margin: 0;
+        display: grid;
+        justify-items: center;
+        gap: 7px;
+      }
+      figure img,
+      .card img {
+        display: block;
+        object-fit: contain;
+      }
+      .controls > label:first-child {
+        max-width: 100%;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        margin-top: 12px;
+      }
+      .card {
+        padding: 14px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .card span {
+        font-size: 13px;
+      }
+      .proofs {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .proof {
+        display: grid;
+        justify-items: center;
+        align-content: center;
+        padding: 12px 4px;
+        min-height: 110px;
+        font-size: 12px;
+      }
+      .proof img {
+        height: 78px;
+        width: 100%;
+        object-fit: contain;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      audio {
+        max-width: 100%;
+        width: 220px;
+      }
+      nav {
+        margin-top: 24px;
+        font-size: 14px;
+      }
+      @media (max-width: 600px) {
+        .cards {
+          grid-template-columns: 1fr;
+        }
+        .stage {
+          padding: 10px 4px;
+        }
+        .proofs {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Zayt motion studio</h1>
+      <div class="controls">
+        <label>Performance<select id="anim"></select></label>
+        <label>Slot<select id="tier"></select></label>
+        <label id="day-label">First-week day<select id="level"></select></label>
+        <label>Theme<select id="surface"></select></label>
+        <label
+          >Play in<select id="size">
+            <option value="slot">Actual slot</option>
+            <option value="zoom">Enlarged slot</option>
+            <option value="session">Session card</option>
+            <option value="welcome">Welcome card</option>
+          </select></label
+        >
+        <button id="replay" type="button">Replay</button>
+      </div>
+      <div id="stage" class="stage"></div>
+      <div class="controls">
+        <label
+          >Card language<select id="locale">
+            <option value="en">English</option>
+            <option value="ar">العربية</option>
+          </select></label
+        ><span id="notes" aria-live="polite"></span>
+      </div>
+      <div id="cards" class="cards">
+        <div id="session" class="card"></div>
+        <div id="welcome" class="card"></div>
+      </div>
+      <nav>
+        <a id="contact">Decoded frames at slot size</a><a href="rig-poses.json">Rig pose table</a
+        ><a href="size-report.md">Export sizes</a><a href="acceptance.md">Verification</a>
+      </nav>
+      <h2>Widget and Home artwork</h2>
+      <div class="controls">
+        <label
+          >Artwork<select id="kind">
+            <option value="poses">Widget poses</option>
+            <option value="props">Scene props and month ring</option>
+            <option value="icons">Notification icons</option>
+          </select></label
+        ><label>Asset<select id="still"></select></label>
+      </div>
+      <div class="proofs" id="proofs"></div>
+      <h2>Practice sounds</h2>
+      <div class="audio">
+        <label>Drop<audio controls preload="none" src="../../android/app/src/main/res/raw/zayt_drop.wav"></audio></label
+        ><label
+          >Glint<audio controls preload="none" src="../../android/app/src/main/res/raw/zayt_glint.wav"></audio
+        ></label>
+      </div>
+    </main>
+    <script>
+      const clips = [{"id":"A01","name":"rest_pose","tier":"S","level":null,"variant":null,"seconds":0,"media":"S/A01_rest_pose.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/A01_rest_pose.webp","beige":"../../assets/zayt/S/A01_rest_pose.webp","dark":"../../assets/zayt/S/A01_rest_pose.webp","amoled":"../../assets/zayt/S/A01_rest_pose.webp"},"sheet":"contacts/A01-S.png"},{"id":"A01","name":"rest_pose","tier":"M","level":null,"variant":null,"seconds":0,"media":"M/A01_rest_pose.webp","rest":"M/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/M/A01_rest_pose.webp","beige":"../../assets/zayt/M/A01_rest_pose.webp","dark":"../../assets/zayt/M/A01_rest_pose.webp","amoled":"../../assets/zayt/M/A01_rest_pose.webp"},"sheet":"contacts/A01-M.png"},{"id":"A01","name":"rest_pose","tier":"L","level":null,"variant":null,"seconds":0,"media":"L/A01_rest_pose.webp","rest":"L/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/L/A01_rest_pose.webp","beige":"../../assets/zayt/L/A01_rest_pose.webp","dark":"../../assets/zayt/L/A01_rest_pose.webp","amoled":"../../assets/zayt/L/A01_rest_pose.webp"},"sheet":"contacts/A01-L.png"},{"id":"A02","name":"idle_breathe","tier":"S","level":null,"variant":null,"seconds":4.8,"media":"S/A02_idle_breathe.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/A01_rest_pose.webp","beige":"../../assets/zayt/S/A01_rest_pose.webp","dark":"../../assets/zayt/S/A01_rest_pose.webp","amoled":"../../assets/zayt/S/A01_rest_pose.webp"},"sheet":"contacts/A02-S.png"},{"id":"A04","name":"welcome_wave","tier":"S","level":null,"variant":null,"seconds":2,"media":"S/A04_welcome_wave.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/wave.webp","beige":"../../assets/zayt/S/wave.webp","dark":"../../assets/zayt/S/wave.webp","amoled":"../../assets/zayt/S/wave.webp"},"sheet":"contacts/A04-S.png"},{"id":"A04","name":"welcome_wave","tier":"M","level":null,"variant":null,"seconds":2,"media":"M/A04_welcome_wave.webp","rest":"M/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/M/wave.webp","beige":"../../assets/zayt/M/wave.webp","dark":"../../assets/zayt/M/wave.webp","amoled":"../../assets/zayt/M/wave.webp"},"sheet":"contacts/A04-M.png"},{"id":"A06","name":"wird_done_shimmer","tier":"S","level":null,"variant":null,"seconds":1.6,"media":"S/A06_wird_done_shimmer.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/shimmer.webp","beige":"../../assets/zayt/S/shimmer.webp","dark":"../../assets/zayt/S/shimmer.webp","amoled":"../../assets/zayt/S/shimmer.webp"},"sheet":"contacts/A06-S.png"},{"id":"A06","name":"wird_done_shimmer","tier":"M","level":null,"variant":null,"seconds":1.6,"media":"M/A06_wird_done_shimmer.webp","rest":"M/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/M/shimmer.webp","beige":"../../assets/zayt/M/shimmer.webp","dark":"../../assets/zayt/M/shimmer.webp","amoled":"../../assets/zayt/M/shimmer.webp"},"sheet":"contacts/A06-M.png"},{"id":"A06b","name":"wird_done_turn","tier":"S","level":null,"variant":null,"seconds":1.5,"media":"S/A06b_wird_done_turn.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/warm.webp","beige":"../../assets/zayt/S/warm.webp","dark":"../../assets/zayt/S/warm.webp","amoled":"../../assets/zayt/S/warm.webp"},"sheet":"contacts/A06b-S.png"},{"id":"A06c","name":"wird_done_leaf","tier":"S","level":null,"variant":null,"seconds":1.65,"media":"S/A06c_wird_done_leaf.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/shimmer.webp","beige":"../../assets/zayt/S/shimmer.webp","dark":"../../assets/zayt/S/shimmer.webp","amoled":"../../assets/zayt/S/shimmer.webp"},"sheet":"contacts/A06c-S.png"},{"id":"A07","name":"milestone_glow","tier":"S","level":null,"variant":"light","seconds":3,"media":"S/A07_milestone_glow_light.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/milestone_light.webp","beige":"../../assets/zayt/S/milestone_beige.webp","dark":"../../assets/zayt/S/milestone_dark.webp","amoled":"../../assets/zayt/S/milestone_amoled.webp"},"sheet":"contacts/A07-S.png"},{"id":"A07","name":"milestone_glow","tier":"S","level":null,"variant":"beige","seconds":3,"media":"S/A07_milestone_glow_beige.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/milestone_light.webp","beige":"../../assets/zayt/S/milestone_beige.webp","dark":"../../assets/zayt/S/milestone_dark.webp","amoled":"../../assets/zayt/S/milestone_amoled.webp"},"sheet":"contacts/A07-S.png"},{"id":"A07","name":"milestone_glow","tier":"S","level":null,"variant":"dark","seconds":3,"media":"S/A07_milestone_glow_dark.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/milestone_light.webp","beige":"../../assets/zayt/S/milestone_beige.webp","dark":"../../assets/zayt/S/milestone_dark.webp","amoled":"../../assets/zayt/S/milestone_amoled.webp"},"sheet":"contacts/A07-S.png"},{"id":"A07","name":"milestone_glow","tier":"S","level":null,"variant":"amoled","seconds":3,"media":"S/A07_milestone_glow_amoled.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/milestone_light.webp","beige":"../../assets/zayt/S/milestone_beige.webp","dark":"../../assets/zayt/S/milestone_dark.webp","amoled":"../../assets/zayt/S/milestone_amoled.webp"},"sheet":"contacts/A07-S.png"},{"id":"A08","name":"earned_back_steady","tier":"S","level":null,"variant":null,"seconds":2,"media":"S/A08_earned_back_steady.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/open.webp","beige":"../../assets/zayt/S/open.webp","dark":"../../assets/zayt/S/open.webp","amoled":"../../assets/zayt/S/open.webp"},"sheet":"contacts/A08-S.png"},{"id":"A08s","name":"earned_back_burst","tier":"S","level":null,"variant":"light","seconds":2,"media":"S/A08s_earned_back_burst_light.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/milestone_light.webp","beige":"../../assets/zayt/S/milestone_beige.webp","dark":"../../assets/zayt/S/milestone_dark.webp","amoled":"../../assets/zayt/S/milestone_amoled.webp"},"sheet":"contacts/A08s-S.png"},{"id":"A08s","name":"earned_back_burst","tier":"S","level":null,"variant":"beige","seconds":2,"media":"S/A08s_earned_back_burst_beige.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/milestone_light.webp","beige":"../../assets/zayt/S/milestone_beige.webp","dark":"../../assets/zayt/S/milestone_dark.webp","amoled":"../../assets/zayt/S/milestone_amoled.webp"},"sheet":"contacts/A08s-S.png"},{"id":"A08s","name":"earned_back_burst","tier":"S","level":null,"variant":"dark","seconds":2,"media":"S/A08s_earned_back_burst_dark.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/milestone_light.webp","beige":"../../assets/zayt/S/milestone_beige.webp","dark":"../../assets/zayt/S/milestone_dark.webp","amoled":"../../assets/zayt/S/milestone_amoled.webp"},"sheet":"contacts/A08s-S.png"},{"id":"A08s","name":"earned_back_burst","tier":"S","level":null,"variant":"amoled","seconds":2,"media":"S/A08s_earned_back_burst_amoled.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/milestone_light.webp","beige":"../../assets/zayt/S/milestone_beige.webp","dark":"../../assets/zayt/S/milestone_dark.webp","amoled":"../../assets/zayt/S/milestone_amoled.webp"},"sheet":"contacts/A08s-S.png"},{"id":"A10","name":"hard_session_compassion","tier":"S","level":null,"variant":null,"seconds":2,"media":"S/A10_hard_session_compassion.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/warm.webp","beige":"../../assets/zayt/S/warm.webp","dark":"../../assets/zayt/S/warm.webp","amoled":"../../assets/zayt/S/warm.webp"},"sheet":"contacts/A10-S.png"},{"id":"A10","name":"hard_session_compassion","tier":"M","level":null,"variant":null,"seconds":2,"media":"M/A10_hard_session_compassion.webp","rest":"M/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/M/warm.webp","beige":"../../assets/zayt/M/warm.webp","dark":"../../assets/zayt/M/warm.webp","amoled":"../../assets/zayt/M/warm.webp"},"sheet":"contacts/A10-M.png"},{"id":"A11","name":"rest_sit","tier":"S","level":null,"variant":null,"seconds":2.2,"media":"S/A11_rest_sit.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/sit.webp","beige":"../../assets/zayt/S/sit.webp","dark":"../../assets/zayt/S/sit.webp","amoled":"../../assets/zayt/S/sit.webp"},"sheet":"contacts/A11-S.png"},{"id":"A15","name":"juz_light","tier":"M","level":null,"variant":"light","seconds":4,"media":"M/A15_juz_light_light.webp","rest":"M/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/M/glow.webp","beige":"../../assets/zayt/M/glow.webp","dark":"../../assets/zayt/M/glow.webp","amoled":"../../assets/zayt/M/glow.webp"},"sheet":"contacts/A15-M.png"},{"id":"A15","name":"juz_light","tier":"M","level":null,"variant":"beige","seconds":4,"media":"M/A15_juz_light_beige.webp","rest":"M/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/M/glow.webp","beige":"../../assets/zayt/M/glow.webp","dark":"../../assets/zayt/M/glow.webp","amoled":"../../assets/zayt/M/glow.webp"},"sheet":"contacts/A15-M.png"},{"id":"A15","name":"juz_light","tier":"M","level":null,"variant":"dark","seconds":4,"media":"M/A15_juz_light_dark.webp","rest":"M/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/M/glow.webp","beige":"../../assets/zayt/M/glow.webp","dark":"../../assets/zayt/M/glow.webp","amoled":"../../assets/zayt/M/glow.webp"},"sheet":"contacts/A15-M.png"},{"id":"A15","name":"juz_light","tier":"M","level":null,"variant":"amoled","seconds":4,"media":"M/A15_juz_light_amoled.webp","rest":"M/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/M/glow.webp","beige":"../../assets/zayt/M/glow.webp","dark":"../../assets/zayt/M/glow.webp","amoled":"../../assets/zayt/M/glow.webp"},"sheet":"contacts/A15-M.png"},{"id":"A17","name":"tap_hello","tier":"S","level":null,"variant":null,"seconds":1,"media":"S/A17_tap_hello.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/warm.webp","beige":"../../assets/zayt/S/warm.webp","dark":"../../assets/zayt/S/warm.webp","amoled":"../../assets/zayt/S/warm.webp"},"sheet":"contacts/A17-S.png"},{"id":"A19","name":"onboarding_hello","tier":"L","level":null,"variant":null,"seconds":2.6,"media":"L/A19_onboarding_hello.webp","rest":"L/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/L/wave.webp","beige":"../../assets/zayt/L/wave.webp","dark":"../../assets/zayt/L/wave.webp","amoled":"../../assets/zayt/L/wave.webp"},"sheet":"contacts/A19-L.png"},{"id":"A20","name":"first_week_light","tier":"S","level":1,"variant":null,"seconds":1.65,"media":"S/A20_first_week_light_day1.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/shimmer.webp","beige":"../../assets/zayt/S/shimmer.webp","dark":"../../assets/zayt/S/shimmer.webp","amoled":"../../assets/zayt/S/shimmer.webp"},"sheet":"contacts/A20-S-1.png"},{"id":"A20","name":"first_week_light","tier":"S","level":2,"variant":null,"seconds":1.65,"media":"S/A20_first_week_light_day2.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/shimmer.webp","beige":"../../assets/zayt/S/shimmer.webp","dark":"../../assets/zayt/S/shimmer.webp","amoled":"../../assets/zayt/S/shimmer.webp"},"sheet":"contacts/A20-S-2.png"},{"id":"A20","name":"first_week_light","tier":"S","level":3,"variant":null,"seconds":1.65,"media":"S/A20_first_week_light_day3.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/shimmer.webp","beige":"../../assets/zayt/S/shimmer.webp","dark":"../../assets/zayt/S/shimmer.webp","amoled":"../../assets/zayt/S/shimmer.webp"},"sheet":"contacts/A20-S-3.png"},{"id":"A20","name":"first_week_light","tier":"S","level":4,"variant":null,"seconds":1.65,"media":"S/A20_first_week_light_day4.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/shimmer.webp","beige":"../../assets/zayt/S/shimmer.webp","dark":"../../assets/zayt/S/shimmer.webp","amoled":"../../assets/zayt/S/shimmer.webp"},"sheet":"contacts/A20-S-4.png"},{"id":"A20","name":"first_week_light","tier":"S","level":5,"variant":null,"seconds":1.65,"media":"S/A20_first_week_light_day5.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/shimmer.webp","beige":"../../assets/zayt/S/shimmer.webp","dark":"../../assets/zayt/S/shimmer.webp","amoled":"../../assets/zayt/S/shimmer.webp"},"sheet":"contacts/A20-S-5.png"},{"id":"A20","name":"first_week_light","tier":"S","level":6,"variant":"light","seconds":1.65,"media":"S/A20_first_week_light_day6_light.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/shimmer.webp","beige":"../../assets/zayt/S/shimmer.webp","dark":"../../assets/zayt/S/shimmer.webp","amoled":"../../assets/zayt/S/shimmer.webp"},"sheet":"contacts/A20-S-6.png"},{"id":"A20","name":"first_week_light","tier":"S","level":6,"variant":"beige","seconds":1.65,"media":"S/A20_first_week_light_day6_beige.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/shimmer.webp","beige":"../../assets/zayt/S/shimmer.webp","dark":"../../assets/zayt/S/shimmer.webp","amoled":"../../assets/zayt/S/shimmer.webp"},"sheet":"contacts/A20-S-6.png"},{"id":"A20","name":"first_week_light","tier":"S","level":6,"variant":"dark","seconds":1.65,"media":"S/A20_first_week_light_day6_dark.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/shimmer.webp","beige":"../../assets/zayt/S/shimmer.webp","dark":"../../assets/zayt/S/shimmer.webp","amoled":"../../assets/zayt/S/shimmer.webp"},"sheet":"contacts/A20-S-6.png"},{"id":"A20","name":"first_week_light","tier":"S","level":6,"variant":"amoled","seconds":1.65,"media":"S/A20_first_week_light_day6_amoled.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/shimmer.webp","beige":"../../assets/zayt/S/shimmer.webp","dark":"../../assets/zayt/S/shimmer.webp","amoled":"../../assets/zayt/S/shimmer.webp"},"sheet":"contacts/A20-S-6.png"},{"id":"A21","name":"return_joy","tier":"S","level":null,"variant":null,"seconds":1.95,"media":"S/A21_return_joy.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/wave.webp","beige":"../../assets/zayt/S/wave.webp","dark":"../../assets/zayt/S/wave.webp","amoled":"../../assets/zayt/S/wave.webp"},"sheet":"contacts/A21-S.png"},{"id":"G01","name":"hop","tier":"S","level":null,"variant":null,"seconds":0.88,"media":"S/G01_hop.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/A01_rest_pose.webp","beige":"../../assets/zayt/S/A01_rest_pose.webp","dark":"../../assets/zayt/S/A01_rest_pose.webp","amoled":"../../assets/zayt/S/A01_rest_pose.webp"},"sheet":"contacts/G01-S.png"},{"id":"G02","name":"spin","tier":"S","level":null,"variant":null,"seconds":1.12,"media":"S/G02_spin.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/A01_rest_pose.webp","beige":"../../assets/zayt/S/A01_rest_pose.webp","dark":"../../assets/zayt/S/A01_rest_pose.webp","amoled":"../../assets/zayt/S/A01_rest_pose.webp"},"sheet":"contacts/G02-S.png"},{"id":"G03","name":"double_flick","tier":"S","level":null,"variant":null,"seconds":1.04,"media":"S/G03_double_flick.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/A01_rest_pose.webp","beige":"../../assets/zayt/S/A01_rest_pose.webp","dark":"../../assets/zayt/S/A01_rest_pose.webp","amoled":"../../assets/zayt/S/A01_rest_pose.webp"},"sheet":"contacts/G03-S.png"},{"id":"G04","name":"twig_twirl","tier":"S","level":null,"variant":null,"seconds":1.12,"media":"S/G04_twig_twirl.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/A01_rest_pose.webp","beige":"../../assets/zayt/S/A01_rest_pose.webp","dark":"../../assets/zayt/S/A01_rest_pose.webp","amoled":"../../assets/zayt/S/A01_rest_pose.webp"},"sheet":"contacts/G04-S.png"},{"id":"G05","name":"cartwheel","tier":"S","level":null,"variant":null,"seconds":1.16,"media":"S/G05_cartwheel.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/A01_rest_pose.webp","beige":"../../assets/zayt/S/A01_rest_pose.webp","dark":"../../assets/zayt/S/A01_rest_pose.webp","amoled":"../../assets/zayt/S/A01_rest_pose.webp"},"sheet":"contacts/G05-S.png"},{"id":"G06","name":"float","tier":"S","level":null,"variant":null,"seconds":1.16,"media":"S/G06_float.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/A01_rest_pose.webp","beige":"../../assets/zayt/S/A01_rest_pose.webp","dark":"../../assets/zayt/S/A01_rest_pose.webp","amoled":"../../assets/zayt/S/A01_rest_pose.webp"},"sheet":"contacts/G06-S.png"},{"id":"G07","name":"leaf_salute","tier":"S","level":null,"variant":null,"seconds":1.08,"media":"S/G07_leaf_salute.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/A01_rest_pose.webp","beige":"../../assets/zayt/S/A01_rest_pose.webp","dark":"../../assets/zayt/S/A01_rest_pose.webp","amoled":"../../assets/zayt/S/A01_rest_pose.webp"},"sheet":"contacts/G07-S.png"},{"id":"G08","name":"splash_crown","tier":"S","level":null,"variant":"light","seconds":1.16,"media":"S/G08_splash_crown_light.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/A01_rest_pose.webp","beige":"../../assets/zayt/S/A01_rest_pose.webp","dark":"../../assets/zayt/S/A01_rest_pose.webp","amoled":"../../assets/zayt/S/A01_rest_pose.webp"},"sheet":"contacts/G08-S.png"},{"id":"G08","name":"splash_crown","tier":"S","level":null,"variant":"beige","seconds":1.16,"media":"S/G08_splash_crown_beige.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/A01_rest_pose.webp","beige":"../../assets/zayt/S/A01_rest_pose.webp","dark":"../../assets/zayt/S/A01_rest_pose.webp","amoled":"../../assets/zayt/S/A01_rest_pose.webp"},"sheet":"contacts/G08-S.png"},{"id":"G08","name":"splash_crown","tier":"S","level":null,"variant":"dark","seconds":1.16,"media":"S/G08_splash_crown_dark.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/A01_rest_pose.webp","beige":"../../assets/zayt/S/A01_rest_pose.webp","dark":"../../assets/zayt/S/A01_rest_pose.webp","amoled":"../../assets/zayt/S/A01_rest_pose.webp"},"sheet":"contacts/G08-S.png"},{"id":"G08","name":"splash_crown","tier":"S","level":null,"variant":"amoled","seconds":1.16,"media":"S/G08_splash_crown_amoled.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/A01_rest_pose.webp","beige":"../../assets/zayt/S/A01_rest_pose.webp","dark":"../../assets/zayt/S/A01_rest_pose.webp","amoled":"../../assets/zayt/S/A01_rest_pose.webp"},"sheet":"contacts/G08-S.png"},{"id":"T01","name":"wave_to_warm","tier":"S","level":null,"variant":null,"seconds":0.96,"media":"S/T01_wave_to_warm.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/warm.webp","beige":"../../assets/zayt/S/warm.webp","dark":"../../assets/zayt/S/warm.webp","amoled":"../../assets/zayt/S/warm.webp"},"sheet":"contacts/T01-S.png"},{"id":"T02","name":"warm_to_eager","tier":"S","level":null,"variant":null,"seconds":0.96,"media":"S/T02_warm_to_eager.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/eager.webp","beige":"../../assets/zayt/S/eager.webp","dark":"../../assets/zayt/S/eager.webp","amoled":"../../assets/zayt/S/eager.webp"},"sheet":"contacts/T02-S.png"},{"id":"T03","name":"eager_to_ready","tier":"S","level":null,"variant":null,"seconds":0.96,"media":"S/T03_eager_to_ready.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/ready.webp","beige":"../../assets/zayt/S/ready.webp","dark":"../../assets/zayt/S/ready.webp","amoled":"../../assets/zayt/S/ready.webp"},"sheet":"contacts/T03-S.png"},{"id":"T04","name":"ready_to_sit","tier":"S","level":null,"variant":null,"seconds":1.06,"media":"S/T04_ready_to_sit.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/sit.webp","beige":"../../assets/zayt/S/sit.webp","dark":"../../assets/zayt/S/sit.webp","amoled":"../../assets/zayt/S/sit.webp"},"sheet":"contacts/T04-S.png"},{"id":"T05","name":"sit_to_wave","tier":"S","level":null,"variant":null,"seconds":1.06,"media":"S/T05_sit_to_wave.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/wave.webp","beige":"../../assets/zayt/S/wave.webp","dark":"../../assets/zayt/S/wave.webp","amoled":"../../assets/zayt/S/wave.webp"},"sheet":"contacts/T05-S.png"},{"id":"T06","name":"wave_to_shimmer","tier":"S","level":null,"variant":null,"seconds":1,"media":"S/T06_wave_to_shimmer.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/shimmer.webp","beige":"../../assets/zayt/S/shimmer.webp","dark":"../../assets/zayt/S/shimmer.webp","amoled":"../../assets/zayt/S/shimmer.webp"},"sheet":"contacts/T06-S.png"},{"id":"T07","name":"warm_to_shimmer","tier":"S","level":null,"variant":null,"seconds":1,"media":"S/T07_warm_to_shimmer.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/shimmer.webp","beige":"../../assets/zayt/S/shimmer.webp","dark":"../../assets/zayt/S/shimmer.webp","amoled":"../../assets/zayt/S/shimmer.webp"},"sheet":"contacts/T07-S.png"},{"id":"T08","name":"eager_to_shimmer","tier":"S","level":null,"variant":null,"seconds":1,"media":"S/T08_eager_to_shimmer.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/shimmer.webp","beige":"../../assets/zayt/S/shimmer.webp","dark":"../../assets/zayt/S/shimmer.webp","amoled":"../../assets/zayt/S/shimmer.webp"},"sheet":"contacts/T08-S.png"},{"id":"T09","name":"ready_to_shimmer","tier":"S","level":null,"variant":null,"seconds":1,"media":"S/T09_ready_to_shimmer.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/shimmer.webp","beige":"../../assets/zayt/S/shimmer.webp","dark":"../../assets/zayt/S/shimmer.webp","amoled":"../../assets/zayt/S/shimmer.webp"},"sheet":"contacts/T09-S.png"},{"id":"T10","name":"warm_to_sit","tier":"S","level":null,"variant":null,"seconds":1,"media":"S/T10_warm_to_sit.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/sit.webp","beige":"../../assets/zayt/S/sit.webp","dark":"../../assets/zayt/S/sit.webp","amoled":"../../assets/zayt/S/sit.webp"},"sheet":"contacts/T10-S.png"},{"id":"T11","name":"eager_to_sit","tier":"S","level":null,"variant":null,"seconds":1,"media":"S/T11_eager_to_sit.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/sit.webp","beige":"../../assets/zayt/S/sit.webp","dark":"../../assets/zayt/S/sit.webp","amoled":"../../assets/zayt/S/sit.webp"},"sheet":"contacts/T11-S.png"},{"id":"T12","name":"warm_to_ready","tier":"S","level":null,"variant":null,"seconds":1,"media":"S/T12_warm_to_ready.webp","rest":"S/A01_rest_pose.webp","poster":{"light":"../../assets/zayt/S/ready.webp","beige":"../../assets/zayt/S/ready.webp","dark":"../../assets/zayt/S/ready.webp","amoled":"../../assets/zayt/S/ready.webp"},"sheet":"contacts/T12-S.png"}];
+const assets = {"poses":{"rest":{"light":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_rest.webp","beige":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_rest.webp","dark":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_rest.webp","amoled":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_rest.webp"},"wave":{"light":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_wave.webp","beige":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_wave.webp","dark":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_wave.webp","amoled":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_wave.webp"},"warm":{"light":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_warm.webp","beige":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_warm.webp","dark":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_warm.webp","amoled":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_warm.webp"},"open":{"light":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_open.webp","beige":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_open.webp","dark":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_open.webp","amoled":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_open.webp"},"glow":{"light":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_glow.webp","beige":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_glow.webp","dark":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_glow.webp","amoled":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_glow.webp"},"eager":{"light":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_eager.webp","beige":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_eager.webp","dark":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_eager.webp","amoled":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_eager.webp"},"bounce_up":{"light":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_bounce_up.webp","beige":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_bounce_up.webp","dark":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_bounce_up.webp","amoled":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_bounce_up.webp"},"lean_in":{"light":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_lean_in.webp","beige":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_lean_in.webp","dark":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_lean_in.webp","amoled":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_lean_in.webp"},"antsy":{"light":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_antsy.webp","beige":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_antsy.webp","dark":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_antsy.webp","amoled":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_antsy.webp"},"ready":{"light":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_ready.webp","beige":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_ready.webp","dark":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_ready.webp","amoled":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_ready.webp"},"sit":{"light":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_sit.webp","beige":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_sit.webp","dark":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_sit.webp","amoled":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_sit.webp"},"sit_halo":{"light":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_sit_halo_light.webp","beige":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_sit_halo_beige.webp","dark":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_sit_halo_dark.webp","amoled":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_sit_halo.webp"},"shimmer":{"light":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_shimmer.webp","beige":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_shimmer.webp","dark":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_shimmer.webp","amoled":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_shimmer.webp"},"shimmer_halo":{"light":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_shimmer_halo_light.webp","beige":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_shimmer_halo_beige.webp","dark":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_shimmer_halo_dark.webp","amoled":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_shimmer_halo.webp"},"milestone":{"light":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_milestone.webp","beige":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_milestone_beige.webp","dark":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_milestone_dark.webp","amoled":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_milestone_amoled.webp"},"glow_halo":{"light":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_glow_halo_light.webp","beige":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_glow_halo_beige.webp","dark":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_glow_halo_dark.webp","amoled":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_glow_halo.webp"},"open_halo":{"light":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_open_halo_light.webp","beige":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_open_halo_beige.webp","dark":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_open_halo_dark.webp","amoled":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_open_halo.webp"},"warm_halo":{"light":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_warm_halo_light.webp","beige":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_warm_halo_beige.webp","dark":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_warm_halo_dark.webp","amoled":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_warm_halo.webp"}},"props":{"shelf":{"light":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t1_shelf.webp","beige":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t1_shelf_beige.webp","dark":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t1_shelf_dark.webp","amoled":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t1_shelf_amoled.webp"},"sprig_cup":{"light":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t2_sprig_cup.webp","beige":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t2_sprig_cup_beige.webp","dark":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t2_sprig_cup_dark.webp","amoled":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t2_sprig_cup_amoled.webp"},"second_olive":{"light":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t3_second_olive.webp","beige":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t3_second_olive_beige.webp","dark":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t3_second_olive_dark.webp","amoled":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t3_second_olive_amoled.webp"},"grove_window":{"light":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t4_grove_window.webp","beige":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t4_grove_window_beige.webp","dark":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t4_grove_window_dark.webp","amoled":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t4_grove_window_amoled.webp"},"woven_rug":{"light":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t5_woven_rug.webp","beige":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t5_woven_rug_beige.webp","dark":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t5_woven_rug_dark.webp","amoled":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t5_woven_rug_amoled.webp"},"window_star":{"light":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t6_window_star.webp","beige":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t6_window_star_beige.webp","dark":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t6_window_star_dark.webp","amoled":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t6_window_star_amoled.webp"},"lantern_ring":{"light":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t7_lantern_ring.webp","beige":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t7_lantern_ring_beige.webp","dark":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t7_lantern_ring_dark.webp","amoled":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t7_lantern_ring_amoled.webp"},"grove_in_bloom":{"light":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t8_grove_in_bloom.webp","beige":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t8_grove_in_bloom_beige.webp","dark":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t8_grove_in_bloom_dark.webp","amoled":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t8_grove_in_bloom_amoled.webp"},"month_ring":{"light":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_month_ring.webp","beige":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_month_ring_beige.webp","dark":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_month_ring_dark.webp","amoled":"../../android/app/src/main/res/drawable-nodpi/hafiz_widget_month_ring_amoled.webp"}},"icons":{"wave":{"light":"../../android/app/src/main/res/drawable-nodpi/zayt_n_wave.webp","beige":"../../android/app/src/main/res/drawable-nodpi/zayt_n_wave.webp","dark":"../../android/app/src/main/res/drawable-nodpi/zayt_n_wave.webp","amoled":"../../android/app/src/main/res/drawable-nodpi/zayt_n_wave.webp"},"warm":{"light":"../../android/app/src/main/res/drawable-nodpi/zayt_n_warm.webp","beige":"../../android/app/src/main/res/drawable-nodpi/zayt_n_warm.webp","dark":"../../android/app/src/main/res/drawable-nodpi/zayt_n_warm.webp","amoled":"../../android/app/src/main/res/drawable-nodpi/zayt_n_warm.webp"},"eager":{"light":"../../android/app/src/main/res/drawable-nodpi/zayt_n_eager.webp","beige":"../../android/app/src/main/res/drawable-nodpi/zayt_n_eager.webp","dark":"../../android/app/src/main/res/drawable-nodpi/zayt_n_eager.webp","amoled":"../../android/app/src/main/res/drawable-nodpi/zayt_n_eager.webp"},"ready":{"light":"../../android/app/src/main/res/drawable-nodpi/zayt_n_ready.webp","beige":"../../android/app/src/main/res/drawable-nodpi/zayt_n_ready.webp","dark":"../../android/app/src/main/res/drawable-nodpi/zayt_n_ready.webp","amoled":"../../android/app/src/main/res/drawable-nodpi/zayt_n_ready.webp"},"shimmer":{"light":"../../android/app/src/main/res/drawable-nodpi/zayt_n_shimmer.webp","beige":"../../android/app/src/main/res/drawable-nodpi/zayt_n_shimmer.webp","dark":"../../android/app/src/main/res/drawable-nodpi/zayt_n_shimmer.webp","amoled":"../../android/app/src/main/res/drawable-nodpi/zayt_n_shimmer.webp"}}};
+const themes = {"light":"#FFFFFF","beige":"#FFF8F1","dark":"#0A0A0A","amoled":"#000000"};
+      const el = (id) => document.getElementById(id),
+        themeNames = { light: "Light", beige: "Beige", dark: "Dark", amoled: "AMOLED" };
+      const slots = { S: 56, M: 112, L: 160 };
+      const cards = {
+        en: [
+          ["Wird complete", "Your streak is safe for today."],
+          ["Welcome back", "Start with what you know well."],
+        ],
+        ar: [
+          ["اكتمل الوِرد", "سلسلتك محفوظة لهذا اليوم."],
+          ["أهلًا بعودتك", "لنبدأ بما تحفظه جيدًا."],
+        ],
+      };
+      const accessibleMotion = matchMedia("(prefers-reduced-motion: reduce)");
+      let nonce = 0;
+      function options(id, pairs) {
+        const item = el(id),
+          before = item.value;
+        item.replaceChildren(...pairs.map(([value, label]) => new Option(label, value)));
+        if ([...item.options].some((o) => o.value === before)) item.value = before;
+      }
+      function image(file, height, moving = false) {
+        const node = document.createElement("img");
+        node.alt = "";
+        node.width = Math.round(height * 0.8);
+        node.height = height;
+        if (moving) node.dataset.moving = "true";
+        node.src = moving ? file + "?play=" + ++nonce : file;
+        return node;
+      }
+      function captioned(label, node) {
+        const figure = document.createElement("figure"),
+          caption = document.createElement("figcaption");
+        caption.textContent = label;
+        figure.append(node, caption);
+        return figure;
+      }
+      function draw(play) {
+        const set = clips.filter((c) => c.id === el("anim").value);
+        options(
+          "tier",
+          [...new Set(set.map((c) => c.tier))].map((t) => [t, t + " · " + slots[t] + " pt"]),
+        );
+        const tier = el("tier").value,
+          theme = el("surface").value,
+          weeks = set.some((c) => c.level);
+        el("day-label").hidden = !weeks;
+        const group = set.filter((c) => c.tier === tier && (!weeks || c.level === Number(el("level").value)));
+        const clip = group.find((c) => c.variant === theme) || group[0],
+          height = slots[tier],
+          target = el("size").value;
+        const motion = (where, h) =>
+          play && clip.seconds && where === target ? image(clip.media, h, true) : image(clip.poster[theme], h);
+        document.body.style.setProperty("--surface", themes[theme]);
+        document.body.style.setProperty("--ink", ["dark", "amoled"].includes(theme) ? "#f8f3e8" : "#34352a");
+        el("stage").replaceChildren(
+          captioned(height + " pt", motion("slot", height)),
+          captioned("2×", motion("zoom", height * 2)),
+          captioned("Rest seam", image(clip.rest, height)),
+        );
+        el("notes").textContent = clip.seconds
+          ? clip.seconds + " s · 48 fps · " + (clip.id === "A02" ? "two cycles" : "once")
+          : "Still";
+        el("replay").disabled = !clip.seconds;
+        el("contact").href = clip.sheet;
+        const lang = el("locale").value;
+        el("cards").lang = lang;
+        el("cards").dir = lang === "ar" ? "rtl" : "ltr";
+        ["session", "welcome"].forEach((where, i) => {
+          const words = document.createElement("div"),
+            title = document.createElement("strong"),
+            line = document.createElement("span");
+          [title.textContent, line.textContent] = cards[lang][i];
+          words.append(title, document.createElement("br"), line);
+          el(where).replaceChildren(motion(where, where === target ? height : 56), words);
+        });
+      }
+      function drawArt() {
+        const family = assets[el("kind").value];
+        options(
+          "still",
+          Object.keys(family).map((k) => [k, k.replaceAll("_", " ")]),
+        );
+        el("proofs").replaceChildren(
+          ...Object.entries(themes).map(([key, color]) => {
+            const box = document.createElement("div");
+            box.className = "proof";
+            box.style.background = color;
+            box.style.color = ["amoled", "dark"].includes(key) ? "white" : "#34352a";
+            const img = document.createElement("img");
+            img.alt = "";
+            img.src = family[el("still").value][key];
+            box.append(img, themeNames[key]);
+            return box;
+          }),
+        );
+      }
+      options("anim", [
+        ...new Map(clips.map((c) => [c.id, [c.id, c.id + " · " + c.name.replaceAll("_", " ")]])).values(),
+      ]);
+      options("surface", Object.entries(themeNames));
+      options(
+        "level",
+        [1, 2, 3, 4, 5, 6].map((n) => [n, "Day " + n]),
+      );
+      el("anim").value = "A07";
+      el("surface").value = "beige";
+      for (const id of ["anim", "tier", "surface", "size", "locale", "level"])
+        el(id).addEventListener("change", () => draw(!accessibleMotion.matches));
+      for (const id of ["kind", "still"]) el(id).addEventListener("change", drawArt);
+      el("replay").onclick = () => draw(true);
+      draw(false);
+      drawArt();
+    </script>
+  </body>
+</html>

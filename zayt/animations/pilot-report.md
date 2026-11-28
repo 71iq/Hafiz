@@ -1,12 +1,5 @@
-# Milestone energy pilot
+# A07 at phone size
 
-A07 lasts three seconds. Zayt squashes, jumps 35% of its body height, turns once and opens both arms. Seven sparks move out from the upper body at the landing. The blink comes after the glow falls. Compare the two renders at 56 pt on beige and AMOLED in the [pilot strip](pilot-slots.png) or play them in the [gallery](gallery.html).
+The 56 pt review used the decoded beige and AMOLED files. The counter-turn, airborne spin, open smile, diagonal cheer and landing read in the first pass. Increasing the size and contrast of the glints made their outward motion visible on beige. Each dark glint separates from the amber spill as the core fades back to gold. The measured centre runs from #E0B32D at rest to #FFF3C8 at peak.
 
-| Render | Bytes | Cap | Light at the peak |
-| --- | ---: | ---: | --- |
-| S light | 238,506 | 300,000 | The gold-edged sparks separate from beige. The body has no outer spill. |
-| S dark | 269,630 | 300,000 | The amber spill extends 11.18 source pixels beyond the silhouette and reaches alpha 71/255. |
-
-Both files use 72 nominal samples at 24 fps, libwebp quality 83 and effort 6. The start and end match the existing rest and milestone poses. The final decoded frames have zero visible pixels outside the hold silhouette.
-
-The pilot was rendered first. The full set followed at the requested energy for visual review. The owner's phone-size decision is still open. The [size report](size-report.json) records the hashes and encoder settings.
+The first and last decoded frames equal the S rest asset byte for byte. Both light variants and both dark variants were rendered. The studio then continued to the remaining performances. [Final strip](pilot-slots.png) · [Lighting measurements](review-metrics.json)

@@ -1,28 +1,17 @@
-# Zayt v4 animation review
+# Zayt render review
 
-Open the gallery from disk and press Replay. Start at the card size, then compare the last frame with the poster. S uses a 56 pt slot in the gallery and M uses 112 pt. [Offline gallery](gallery.html)
+The [gallery](gallery.html) plays the full set at its intended slot size. Choose a first-week day for A20. The widget and Home section shows the selected pose, notification icon or prop on all four themes. [Contact strips](contacts) · [Widget art](widget-art.png) · [Rig pose table](rig-poses.json)
 
-| Moment | Export | What to look for |
-| --- | --- | --- |
-| Welcome back | A04 S | A hop followed by two waves with Zayt's right hand. |
-| Daily wird | A06 S and M | A short hop, followed by a band of light rising from the feet and softening across the face. |
-| Streak milestone | A07 S, light and dark | One turn on the way up, a diagonal cheer and seven sparks at landing. |
-| Streak earned back | A08 S | Two bounces. The second is higher and opens both arms. |
-| Juz complete | A15 M, light and dark | A higher spinning jump, eight sparks, a smaller victory hop and five rising motes. |
-| Tap hello | A17 S, review only | A small hop and leaf flick that returns to the original warm smile. |
+## What changed after viewing the renders
 
-The comfort, rest, breathing and onboarding art carries over from v3.1. All posters are byte-identical to the earlier set. The original studio acceptance notes include Fable's visual findings and their fixes. [v3.1 production checks](https://github.com/71iq/Hafiz/blob/37acac0a457387ccfdf7e054dba4dfa61cf870d2/zayt/animations/acceptance.md)
+At 56 pt, A07's first sparkle burst was difficult to see on beige. The revised burst has larger four-point glints, deeper gold edges and staggered arrivals. Its front-facing cheer follows a counter-turn and one complete spin. The other leaf and the second wrist arrive later. [A07 pilot](pilot-slots.png)
 
-## Visual review
-
-Opus distinguished the six gestures at card size. Across the two spinning jumps, the face turns out of sight and returns before the cheer. Both hands stay apart, out to the sides and below the top of the body. The studio review and Opus both read the pose as celebration. The gold edge on the sparks reads on beige and the amber spill follows the silhouette on AMOLED. [56 pt strips](five-samples.png) · [Eight surfaces](surfaces.png)
-
-Opus flagged the expression returning to rest at 2.00 s in A07 and 3.00 s in A15. The revised mouth closes first, and the eyes go directly from arcs to open eyes on the next sample. Opus rechecked the eight adjacent frames around each transition in both themes and passed the correction. The pose audit checks each reopening frame. [A07 frames](contacts/A07-S-light.png) · [A15 frames](contacts/A15-M-dark.png)
+The first-week light originally changed mostly in intensity. Each day now raises the visible edge of the light higher up the drop. Day six adds a single glint beside the face. The quarter-turn, two-hop, float and splash poses have more headroom, and the cartwheel tucks in enough to keep the twig inside the side edge. The second olive hangs clear of the leaves. [Day six](contacts/A20-S-6.png) · [Cartwheel](contacts/G05-S.png) · [Eight backgrounds](surfaces.png)
 
 ## Verification
 
-The audit checks every encoded sample against its master, the registered start and hold poses, transparent margins, all eight background colours and one-play duration. It also checks jump count and height, spin count, cheer duration and sparkle count. The reference flash-area bound applies at the specified display sizes. The runtime candidate set uses 2,610,982 of 5,000,000 bytes. Every file fits its cap. The size report includes per-export hashes, poster differences and a repeated A06 render. [Size report](size-report.md) · [Pixel measurements](review-metrics.json)
+All 4,994 nominal samples in the 61 tier and lighting exports matched their captured pixels at every nontransparent pixel and every alpha value. Each moving file starts and ends on the exact decoded A01 for its tier. The smallest transparent margin is two source pixels. The audit also checked the durations, play counts and parity of the light/beige and dark/AMOLED foregrounds. [Decoded measurements](review-metrics.json) · [Export inventory](size-report.md)
 
-The local Chromium gallery covers English and Arabic card placements, reduced-motion posters, Replay and the final hold. Typecheck passes. Repository lint reports its existing render-time assignment error in tests/unit/recitation-range-pause.test.tsx.
+At a 390 px Chromium viewport, the gallery loaded all 184 slot, day and theme combinations offline. Replay, the reduced-motion poster and Arabic card direction worked. A06 and A07 painted identical held frames at 56 pt. Chromium's separate still-image scaling path differed from the animated hold by 1.11 RMS levels out of 255.
 
-The feature branch contains the art for owner review. Physical-phone energy approval, app integration and release are pending.
+Android 10's image decoder played A07 at 45 × 56 and A15 at 90 × 112. With the decoder set to one play, both stopped on the same slot pixels as their starting pose and A01. The probe used the exported files directly. Physical-device playback, iOS animation, the installed Hafiz launcher experience and audience testing are unverified.

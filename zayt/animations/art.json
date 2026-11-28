@@ -1,0 +1,8941 @@
+{
+  "widgets": {
+    "rest": {
+      "light": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_rest.webp",
+      "beige": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_rest.webp",
+      "dark": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_rest.webp",
+      "amoled": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_rest.webp"
+    },
+    "wave": {
+      "light": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_wave.webp",
+      "beige": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_wave.webp",
+      "dark": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_wave.webp",
+      "amoled": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_wave.webp"
+    },
+    "warm": {
+      "light": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_warm.webp",
+      "beige": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_warm.webp",
+      "dark": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_warm.webp",
+      "amoled": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_warm.webp"
+    },
+    "open": {
+      "light": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_open.webp",
+      "beige": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_open.webp",
+      "dark": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_open.webp",
+      "amoled": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_open.webp"
+    },
+    "glow": {
+      "light": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_glow.webp",
+      "beige": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_glow.webp",
+      "dark": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_glow.webp",
+      "amoled": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_glow.webp"
+    },
+    "eager": {
+      "light": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_eager.webp",
+      "beige": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_eager.webp",
+      "dark": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_eager.webp",
+      "amoled": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_eager.webp"
+    },
+    "bounce_up": {
+      "light": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_bounce_up.webp",
+      "beige": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_bounce_up.webp",
+      "dark": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_bounce_up.webp",
+      "amoled": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_bounce_up.webp"
+    },
+    "lean_in": {
+      "light": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_lean_in.webp",
+      "beige": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_lean_in.webp",
+      "dark": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_lean_in.webp",
+      "amoled": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_lean_in.webp"
+    },
+    "antsy": {
+      "light": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_antsy.webp",
+      "beige": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_antsy.webp",
+      "dark": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_antsy.webp",
+      "amoled": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_antsy.webp"
+    },
+    "ready": {
+      "light": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_ready.webp",
+      "beige": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_ready.webp",
+      "dark": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_ready.webp",
+      "amoled": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_ready.webp"
+    },
+    "sit": {
+      "light": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_sit.webp",
+      "beige": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_sit.webp",
+      "dark": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_sit.webp",
+      "amoled": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_sit.webp"
+    },
+    "sit_halo": {
+      "light": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_sit_halo_light.webp",
+      "beige": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_sit_halo_beige.webp",
+      "dark": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_sit_halo_dark.webp",
+      "amoled": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_sit_halo.webp"
+    },
+    "shimmer": {
+      "light": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_shimmer.webp",
+      "beige": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_shimmer.webp",
+      "dark": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_shimmer.webp",
+      "amoled": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_shimmer.webp"
+    },
+    "shimmer_halo": {
+      "light": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_shimmer_halo_light.webp",
+      "beige": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_shimmer_halo_beige.webp",
+      "dark": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_shimmer_halo_dark.webp",
+      "amoled": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_shimmer_halo.webp"
+    },
+    "milestone": {
+      "light": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_milestone.webp",
+      "beige": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_milestone_beige.webp",
+      "dark": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_milestone_dark.webp",
+      "amoled": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_milestone_amoled.webp"
+    },
+    "glow_halo": {
+      "light": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_glow_halo_light.webp",
+      "beige": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_glow_halo_beige.webp",
+      "dark": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_glow_halo_dark.webp",
+      "amoled": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_glow_halo.webp"
+    },
+    "open_halo": {
+      "light": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_open_halo_light.webp",
+      "beige": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_open_halo_beige.webp",
+      "dark": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_open_halo_dark.webp",
+      "amoled": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_open_halo.webp"
+    },
+    "warm_halo": {
+      "light": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_warm_halo_light.webp",
+      "beige": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_warm_halo_beige.webp",
+      "dark": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_warm_halo_dark.webp",
+      "amoled": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_zayt_warm_halo.webp"
+    }
+  },
+  "props": {
+    "shelf": {
+      "light": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t1_shelf.webp",
+      "beige": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t1_shelf_beige.webp",
+      "dark": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t1_shelf_dark.webp",
+      "amoled": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t1_shelf_amoled.webp"
+    },
+    "sprig_cup": {
+      "light": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t2_sprig_cup.webp",
+      "beige": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t2_sprig_cup_beige.webp",
+      "dark": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t2_sprig_cup_dark.webp",
+      "amoled": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t2_sprig_cup_amoled.webp"
+    },
+    "second_olive": {
+      "light": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t3_second_olive.webp",
+      "beige": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t3_second_olive_beige.webp",
+      "dark": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t3_second_olive_dark.webp",
+      "amoled": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t3_second_olive_amoled.webp"
+    },
+    "grove_window": {
+      "light": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t4_grove_window.webp",
+      "beige": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t4_grove_window_beige.webp",
+      "dark": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t4_grove_window_dark.webp",
+      "amoled": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t4_grove_window_amoled.webp"
+    },
+    "woven_rug": {
+      "light": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t5_woven_rug.webp",
+      "beige": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t5_woven_rug_beige.webp",
+      "dark": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t5_woven_rug_dark.webp",
+      "amoled": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t5_woven_rug_amoled.webp"
+    },
+    "window_star": {
+      "light": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t6_window_star.webp",
+      "beige": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t6_window_star_beige.webp",
+      "dark": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t6_window_star_dark.webp",
+      "amoled": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t6_window_star_amoled.webp"
+    },
+    "lantern_ring": {
+      "light": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t7_lantern_ring.webp",
+      "beige": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t7_lantern_ring_beige.webp",
+      "dark": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t7_lantern_ring_dark.webp",
+      "amoled": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t7_lantern_ring_amoled.webp"
+    },
+    "grove_in_bloom": {
+      "light": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t8_grove_in_bloom.webp",
+      "beige": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t8_grove_in_bloom_beige.webp",
+      "dark": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t8_grove_in_bloom_dark.webp",
+      "amoled": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_prop_t8_grove_in_bloom_amoled.webp"
+    },
+    "month_ring": {
+      "light": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_month_ring.webp",
+      "beige": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_month_ring_beige.webp",
+      "dark": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_month_ring_dark.webp",
+      "amoled": "../../android/app/src/main/res/drawable-nodpi/hafiz_widget_month_ring_amoled.webp"
+    }
+  },
+  "notifications": {
+    "wave": "../../android/app/src/main/res/drawable-nodpi/zayt_n_wave.webp",
+    "warm": "../../android/app/src/main/res/drawable-nodpi/zayt_n_warm.webp",
+    "eager": "../../android/app/src/main/res/drawable-nodpi/zayt_n_eager.webp",
+    "ready": "../../android/app/src/main/res/drawable-nodpi/zayt_n_ready.webp",
+    "shimmer": "../../android/app/src/main/res/drawable-nodpi/zayt_n_shimmer.webp"
+  },
+  "stills": {
+    "S": {
+      "rest": {
+        "light": "S/A01_rest_pose.webp",
+        "beige": "S/A01_rest_pose.webp",
+        "dark": "S/A01_rest_pose.webp",
+        "amoled": "S/A01_rest_pose.webp"
+      },
+      "wave": {
+        "light": "S/wave.webp",
+        "beige": "S/wave.webp",
+        "dark": "S/wave.webp",
+        "amoled": "S/wave.webp"
+      },
+      "warm": {
+        "light": "S/warm.webp",
+        "beige": "S/warm.webp",
+        "dark": "S/warm.webp",
+        "amoled": "S/warm.webp"
+      },
+      "open": {
+        "light": "S/open.webp",
+        "beige": "S/open.webp",
+        "dark": "S/open.webp",
+        "amoled": "S/open.webp"
+      },
+      "glow": {
+        "light": "S/glow.webp",
+        "beige": "S/glow.webp",
+        "dark": "S/glow.webp",
+        "amoled": "S/glow.webp"
+      },
+      "eager": {
+        "light": "S/eager.webp",
+        "beige": "S/eager.webp",
+        "dark": "S/eager.webp",
+        "amoled": "S/eager.webp"
+      },
+      "bounce_up": {
+        "light": "S/bounce_up.webp",
+        "beige": "S/bounce_up.webp",
+        "dark": "S/bounce_up.webp",
+        "amoled": "S/bounce_up.webp"
+      },
+      "lean_in": {
+        "light": "S/lean_in.webp",
+        "beige": "S/lean_in.webp",
+        "dark": "S/lean_in.webp",
+        "amoled": "S/lean_in.webp"
+      },
+      "antsy": {
+        "light": "S/antsy.webp",
+        "beige": "S/antsy.webp",
+        "dark": "S/antsy.webp",
+        "amoled": "S/antsy.webp"
+      },
+      "ready": {
+        "light": "S/ready.webp",
+        "beige": "S/ready.webp",
+        "dark": "S/ready.webp",
+        "amoled": "S/ready.webp"
+      },
+      "sit": {
+        "light": "S/sit.webp",
+        "beige": "S/sit.webp",
+        "dark": "S/sit.webp",
+        "amoled": "S/sit.webp"
+      },
+      "sit_halo": {
+        "light": "S/sit_halo_light.webp",
+        "beige": "S/sit_halo_beige.webp",
+        "dark": "S/sit_halo_dark.webp",
+        "amoled": "S/sit_halo_amoled.webp"
+      },
+      "shimmer": {
+        "light": "S/shimmer.webp",
+        "beige": "S/shimmer.webp",
+        "dark": "S/shimmer.webp",
+        "amoled": "S/shimmer.webp"
+      },
+      "shimmer_halo": {
+        "light": "S/shimmer_halo_light.webp",
+        "beige": "S/shimmer_halo_beige.webp",
+        "dark": "S/shimmer_halo_dark.webp",
+        "amoled": "S/shimmer_halo_amoled.webp"
+      },
+      "milestone": {
+        "light": "S/milestone_light.webp",
+        "beige": "S/milestone_beige.webp",
+        "dark": "S/milestone_dark.webp",
+        "amoled": "S/milestone_amoled.webp"
+      }
+    },
+    "M": {
+      "rest": {
+        "light": "M/A01_rest_pose.webp",
+        "beige": "M/A01_rest_pose.webp",
+        "dark": "M/A01_rest_pose.webp",
+        "amoled": "M/A01_rest_pose.webp"
+      },
+      "wave": {
+        "light": "M/wave.webp",
+        "beige": "M/wave.webp",
+        "dark": "M/wave.webp",
+        "amoled": "M/wave.webp"
+      },
+      "warm": {
+        "light": "M/warm.webp",
+        "beige": "M/warm.webp",
+        "dark": "M/warm.webp",
+        "amoled": "M/warm.webp"
+      },
+      "shimmer": {
+        "light": "M/shimmer.webp",
+        "beige": "M/shimmer.webp",
+        "dark": "M/shimmer.webp",
+        "amoled": "M/shimmer.webp"
+      },
+      "glow": {
+        "light": "M/glow.webp",
+        "beige": "M/glow.webp",
+        "dark": "M/glow.webp",
+        "amoled": "M/glow.webp"
+      }
+    },
+    "L": {
+      "rest": {
+        "light": "L/A01_rest_pose.webp",
+        "beige": "L/A01_rest_pose.webp",
+        "dark": "L/A01_rest_pose.webp",
+        "amoled": "L/A01_rest_pose.webp"
+      },
+      "wave": {
+        "light": "L/wave.webp",
+        "beige": "L/wave.webp",
+        "dark": "L/wave.webp",
+        "amoled": "L/wave.webp"
+      }
+    }
+  },
+  "poses": {
+    "rest": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        29,
+        29
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 0,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 0.45,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "wave": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0.05235987755982989,
+      "roll": 0,
+      "arms": [
+        139,
+        46
+      ],
+      "wrists": [
+        17,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 12,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.73,
+        "eyeArc": 0.1,
+        "eyeOpen": 1,
+        "gaze": -0.025,
+        "eyeY": 0,
+        "browHeight": 0.05475,
+        "browTilt": 0,
+        "mouthCurve": 0.8515,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "warm": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        48,
+        40
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 9,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0.016,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 1.2,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "open": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        89,
+        84
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 13,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.78,
+        "eyeArc": 0.08,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.058499999999999996,
+        "browTilt": 0,
+        "mouthCurve": 0.879,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "glow": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        50.6,
+        45.8
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0.8,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 8,
+      "leafFollower": 0,
+      "glow": 0.64,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.51,
+        "eyeArc": 0.09,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.03825,
+        "browTilt": 0,
+        "mouthCurve": 0.7305,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "eager": {
+      "root": [
+        -0.07,
+        0,
+        0
+      ],
+      "height": 1.045,
+      "width": 0.978231976089037,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 9,
+      "twirl": 0,
+      "leaf": 23,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "bounce_up": {
+      "root": [
+        0,
+        0.34,
+        0
+      ],
+      "height": 0.947,
+      "width": 1.0276021647901048,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.68,
+        1.1
+      ],
+      "spin": 0,
+      "lean": 0.06981317007977318,
+      "roll": 0,
+      "arms": [
+        103,
+        89
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": -25,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 1,
+        "eyeArc": 0.93,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.075,
+        "browTilt": 0,
+        "mouthCurve": 1,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "lean_in": {
+      "root": [
+        -0.15,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.46,
+        0.09
+      ],
+      "spin": 0,
+      "lean": -0.19198621771937624,
+      "roll": 0,
+      "arms": [
+        49.68,
+        78.82
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0.94,
+      "chest": 0,
+      "twig": -9,
+      "twirl": 0,
+      "leaf": 17,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.85,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.065,
+        "eyeY": 0,
+        "browHeight": 0.06375,
+        "browTilt": 0,
+        "mouthCurve": 0.9175,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "antsy": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.92,
+        0
+      ],
+      "spin": -0.13,
+      "lean": 0.05235987755982989,
+      "roll": 0,
+      "arms": [
+        47.480000000000004,
+        38.24
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0.84,
+      "chest": 0,
+      "twig": -8,
+      "twirl": 0,
+      "leaf": 0,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.46,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": -0.088,
+        "eyeY": 0.022,
+        "browHeight": 0.0345,
+        "browTilt": 0,
+        "mouthCurve": 0.7030000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "ready": {
+      "root": [
+        -0.12,
+        0.035,
+        0
+      ],
+      "height": 0.83,
+      "width": 1.0976425998969035,
+      "size": 1,
+      "sit": 0,
+      "feet": 0.53,
+      "kick": [
+        0.24,
+        0
+      ],
+      "spin": 0,
+      "lean": -0.15707963267948966,
+      "roll": 0,
+      "arms": [
+        77,
+        42
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": -11,
+      "twirl": 0,
+      "leaf": -7,
+      "leafFollower": 21,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.052,
+        "eyeY": 0.045,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "sit": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 0.88,
+      "width": 1.0660035817780522,
+      "size": 1,
+      "sit": 1,
+      "feet": 1,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        39,
+        42
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": -9,
+      "leafFollower": 7,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 1.05,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "sit_halo": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 0.88,
+      "width": 1.0660035817780522,
+      "size": 1,
+      "sit": 1,
+      "feet": 1,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        39,
+        42
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": -9,
+      "leafFollower": 7,
+      "glow": 0.32,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.78,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 1.05,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "shimmer": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        81,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 16,
+      "leafFollower": 0,
+      "glow": 0.5,
+      "fillHeight": 3.2,
+      "sweep": 0.93,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.89,
+        "eyeArc": 0.5,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.06675,
+        "browTilt": 0,
+        "mouthCurve": 0.9395,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "shimmer_halo": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        81,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 16,
+      "leafFollower": 0,
+      "glow": 0.5,
+      "fillHeight": 3.2,
+      "sweep": 0.93,
+      "sweepGain": 1,
+      "halo": 0.95,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.89,
+        "eyeArc": 0.5,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.06675,
+        "browTilt": 0,
+        "mouthCurve": 0.9395,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "milestone": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        130,
+        118
+      ],
+      "wrists": [
+        -12,
+        -8
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 18,
+      "leafFollower": 0,
+      "glow": 0.85,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.88,
+      "burst": 0.47,
+      "sparkleCount": 7,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 1,
+        "eyeArc": 1,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.075,
+        "browTilt": 0,
+        "mouthCurve": 1,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "glow_halo": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        50.6,
+        45.8
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0.8,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 8,
+      "leafFollower": 0,
+      "glow": 0.64,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.86,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.51,
+        "eyeArc": 0.09,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.03825,
+        "browTilt": 0,
+        "mouthCurve": 0.7305,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "open_halo": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        89,
+        84
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 13,
+      "leafFollower": 0,
+      "glow": 0.36,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.86,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.78,
+        "eyeArc": 0.08,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.058499999999999996,
+        "browTilt": 0,
+        "mouthCurve": 0.879,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "warm_halo": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        48,
+        40
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 9,
+      "leafFollower": 0,
+      "glow": 0.36,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.86,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0.016,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 1.2,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "rest_blink": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        29,
+        29
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 0,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 0.025,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 0.45,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "warm_blink": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        48,
+        40
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 9,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 0.025,
+        "gaze": 0,
+        "eyeY": 0.016,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 1.2,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "wave_blink": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0.05235987755982989,
+      "roll": 0,
+      "arms": [
+        139,
+        46
+      ],
+      "wrists": [
+        17,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 12,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.73,
+        "eyeArc": 0,
+        "eyeOpen": 0.025,
+        "gaze": -0.025,
+        "eyeY": 0,
+        "browHeight": 0.05475,
+        "browTilt": 0,
+        "mouthCurve": 0.8515,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "glow_blink": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        50.6,
+        45.8
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0.8,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 8,
+      "leafFollower": 0,
+      "glow": 0.64,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.51,
+        "eyeArc": 0,
+        "eyeOpen": 0.025,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.03825,
+        "browTilt": 0,
+        "mouthCurve": 0.7305,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "open_blink": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        89,
+        84
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 13,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.78,
+        "eyeArc": 0,
+        "eyeOpen": 0.025,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.058499999999999996,
+        "browTilt": 0,
+        "mouthCurve": 0.879,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "glow_halo_blink": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        50.6,
+        45.8
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0.8,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 8,
+      "leafFollower": 0,
+      "glow": 0.64,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.86,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.51,
+        "eyeArc": 0,
+        "eyeOpen": 0.025,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.03825,
+        "browTilt": 0,
+        "mouthCurve": 0.7305,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "open_halo_blink": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        89,
+        84
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 13,
+      "leafFollower": 0,
+      "glow": 0.36,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.86,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.78,
+        "eyeArc": 0,
+        "eyeOpen": 0.025,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.058499999999999996,
+        "browTilt": 0,
+        "mouthCurve": 0.879,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "warm_halo_blink": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        48,
+        40
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 9,
+      "leafFollower": 0,
+      "glow": 0.36,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.86,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 0.025,
+        "gaze": 0,
+        "eyeY": 0.016,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 1.2,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "sit_blink": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 0.88,
+      "width": 1.0660035817780522,
+      "size": 1,
+      "sit": 1,
+      "feet": 1,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        39,
+        42
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": -9,
+      "leafFollower": 7,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 0.025,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 1.05,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "sit_halo_blink": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 0.88,
+      "width": 1.0660035817780522,
+      "size": 1,
+      "sit": 1,
+      "feet": 1,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        39,
+        42
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": -9,
+      "leafFollower": 7,
+      "glow": 0.32,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.78,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 0.025,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 1.05,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "eager_loop_00": {
+      "root": [
+        -0.07,
+        0,
+        0
+      ],
+      "height": 1.045,
+      "width": 0.978231976089037,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 9,
+      "twirl": 0,
+      "leaf": 23,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "eager_loop_01": {
+      "root": [
+        -0.07,
+        0.035,
+        0
+      ],
+      "height": 1.005,
+      "width": 0.9975093361076329,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 15,
+      "twirl": 0,
+      "leaf": 29,
+      "leafFollower": 3,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "eager_loop_02": {
+      "root": [
+        -0.07,
+        0.16,
+        0
+      ],
+      "height": 1.081,
+      "width": 0.9618052714575417,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 4,
+      "leafFollower": -9,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "eager_loop_03": {
+      "root": [
+        -0.07,
+        0.045,
+        0
+      ],
+      "height": 1.02,
+      "width": 0.9901475429766743,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 13,
+      "twirl": 0,
+      "leaf": 35,
+      "leafFollower": 15,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "antsy_loop_00": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.92,
+        0
+      ],
+      "spin": -0.13,
+      "lean": 0.05235987755982989,
+      "roll": 0,
+      "arms": [
+        47.480000000000004,
+        38.24
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0.84,
+      "chest": 0,
+      "twig": -8,
+      "twirl": 0,
+      "leaf": 0,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.46,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": -0.088,
+        "eyeY": 0.022,
+        "browHeight": 0.0345,
+        "browTilt": 0,
+        "mouthCurve": 0.7030000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "antsy_loop_01": {
+      "root": [
+        0,
+        0.035,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.5700000000000001,
+        0
+      ],
+      "spin": -0.13,
+      "lean": 0.05235987755982989,
+      "roll": 0,
+      "arms": [
+        47.480000000000004,
+        38.24
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0.84,
+      "chest": 0,
+      "twig": -2,
+      "twirl": 0,
+      "leaf": 6,
+      "leafFollower": 3,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.46,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": -0.088,
+        "eyeY": 0.022,
+        "browHeight": 0.0345,
+        "browTilt": 0,
+        "mouthCurve": 0.7030000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "antsy_loop_02": {
+      "root": [
+        0,
+        0.16,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        1.08,
+        0
+      ],
+      "spin": -0.13,
+      "lean": 0.05235987755982989,
+      "roll": 0,
+      "arms": [
+        47.480000000000004,
+        38.24
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0.84,
+      "chest": 0,
+      "twig": -17,
+      "twirl": 0,
+      "leaf": -19,
+      "leafFollower": -9,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.46,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": -0.088,
+        "eyeY": 0.022,
+        "browHeight": 0.0345,
+        "browTilt": 0,
+        "mouthCurve": 0.7030000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "antsy_loop_03": {
+      "root": [
+        0,
+        0.045,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.75,
+        0
+      ],
+      "spin": -0.13,
+      "lean": 0.05235987755982989,
+      "roll": 0,
+      "arms": [
+        47.480000000000004,
+        38.24
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0.84,
+      "chest": 0,
+      "twig": -4,
+      "twirl": 0,
+      "leaf": 12,
+      "leafFollower": 15,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.46,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": -0.088,
+        "eyeY": 0.022,
+        "browHeight": 0.0345,
+        "browTilt": 0,
+        "mouthCurve": 0.7030000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "warm_loop_00": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        48,
+        40
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 9,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0.016,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 1.2,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "warm_loop_01": {
+      "root": [
+        0,
+        0.16,
+        0
+      ],
+      "height": 1.036,
+      "width": 0.9824718648648242,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        48,
+        40
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": -9,
+      "twirl": 0,
+      "leaf": -10,
+      "leafFollower": -9,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0.016,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 1.2,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "anxious": {
+      "root": [
+        -0.07,
+        0,
+        0
+      ],
+      "height": 1.045,
+      "width": 0.978231976089037,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 9,
+      "twirl": 0,
+      "leaf": 23,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "anxious_halo": {
+      "root": [
+        -0.07,
+        0,
+        0
+      ],
+      "height": 1.045,
+      "width": 0.978231976089037,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 9,
+      "twirl": 0,
+      "leaf": 23,
+      "leafFollower": 0,
+      "glow": 0.32,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.82,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "anxious_halo_loop_00": {
+      "root": [
+        -0.07,
+        0,
+        0
+      ],
+      "height": 1.045,
+      "width": 0.978231976089037,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 9,
+      "twirl": 0,
+      "leaf": 23,
+      "leafFollower": 0,
+      "glow": 0.32,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.82,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "anxious_halo_loop_01": {
+      "root": [
+        -0.07,
+        0.035,
+        0
+      ],
+      "height": 1.005,
+      "width": 0.9975093361076329,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 15,
+      "twirl": 0,
+      "leaf": 29,
+      "leafFollower": 3,
+      "glow": 0.32,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.82,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "anxious_halo_loop_02": {
+      "root": [
+        -0.07,
+        0.16,
+        0
+      ],
+      "height": 1.081,
+      "width": 0.9618052714575417,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 4,
+      "leafFollower": -9,
+      "glow": 0.32,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.82,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "anxious_halo_loop_03": {
+      "root": [
+        -0.07,
+        0.045,
+        0
+      ],
+      "height": 1.02,
+      "width": 0.9901475429766743,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 13,
+      "twirl": 0,
+      "leaf": 35,
+      "leafFollower": 15,
+      "glow": 0.32,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.82,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "anxious_loop_00": {
+      "root": [
+        -0.07,
+        0,
+        0
+      ],
+      "height": 1.045,
+      "width": 0.978231976089037,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 9,
+      "twirl": 0,
+      "leaf": 23,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "anxious_loop_01": {
+      "root": [
+        -0.07,
+        0.035,
+        0
+      ],
+      "height": 1.005,
+      "width": 0.9975093361076329,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 15,
+      "twirl": 0,
+      "leaf": 29,
+      "leafFollower": 3,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "anxious_loop_02": {
+      "root": [
+        -0.07,
+        0.16,
+        0
+      ],
+      "height": 1.081,
+      "width": 0.9618052714575417,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 4,
+      "leafFollower": -9,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "anxious_loop_03": {
+      "root": [
+        -0.07,
+        0.045,
+        0
+      ],
+      "height": 1.02,
+      "width": 0.9901475429766743,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 13,
+      "twirl": 0,
+      "leaf": 35,
+      "leafFollower": 15,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "frantic": {
+      "root": [
+        -0.12,
+        0.035,
+        0
+      ],
+      "height": 0.83,
+      "width": 1.0976425998969035,
+      "size": 1,
+      "sit": 0,
+      "feet": 0.53,
+      "kick": [
+        0.24,
+        0
+      ],
+      "spin": 0,
+      "lean": -0.15707963267948966,
+      "roll": 0,
+      "arms": [
+        77,
+        42
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": -11,
+      "twirl": 0,
+      "leaf": -7,
+      "leafFollower": 21,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.052,
+        "eyeY": 0.045,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "frantic_halo": {
+      "root": [
+        -0.12,
+        0.035,
+        0
+      ],
+      "height": 0.83,
+      "width": 1.0976425998969035,
+      "size": 1,
+      "sit": 0,
+      "feet": 0.53,
+      "kick": [
+        0.24,
+        0
+      ],
+      "spin": 0,
+      "lean": -0.15707963267948966,
+      "roll": 0,
+      "arms": [
+        77,
+        42
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": -11,
+      "twirl": 0,
+      "leaf": -7,
+      "leafFollower": 21,
+      "glow": 0.32,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.82,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.052,
+        "eyeY": 0.045,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "frantic_halo_loop_00": {
+      "root": [
+        -0.12,
+        0.035,
+        0
+      ],
+      "height": 0.83,
+      "width": 1.0976425998969035,
+      "size": 1,
+      "sit": 0,
+      "feet": 0.53,
+      "kick": [
+        0.24,
+        0
+      ],
+      "spin": 0,
+      "lean": -0.15707963267948966,
+      "roll": 0,
+      "arms": [
+        77,
+        42
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": -11,
+      "twirl": 0,
+      "leaf": -7,
+      "leafFollower": 21,
+      "glow": 0.32,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.82,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.052,
+        "eyeY": 0.045,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "frantic_halo_loop_01": {
+      "root": [
+        -0.12,
+        0.07,
+        0
+      ],
+      "height": 0.7899999999999999,
+      "width": 1.125087900926024,
+      "size": 1,
+      "sit": 0,
+      "feet": 0.53,
+      "kick": [
+        0.24,
+        0
+      ],
+      "spin": 0,
+      "lean": -0.15707963267948966,
+      "roll": 0,
+      "arms": [
+        77,
+        42
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": -5,
+      "twirl": 0,
+      "leaf": -1,
+      "leafFollower": 24,
+      "glow": 0.32,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.82,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.052,
+        "eyeY": 0.045,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "frantic_halo_loop_02": {
+      "root": [
+        -0.12,
+        0.195,
+        0
+      ],
+      "height": 0.866,
+      "width": 1.0745856927604471,
+      "size": 1,
+      "sit": 0,
+      "feet": 0.53,
+      "kick": [
+        0.24,
+        0
+      ],
+      "spin": 0,
+      "lean": -0.15707963267948966,
+      "roll": 0,
+      "arms": [
+        77,
+        42
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": -20,
+      "twirl": 0,
+      "leaf": -26,
+      "leafFollower": 12,
+      "glow": 0.32,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.82,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.052,
+        "eyeY": 0.045,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "frantic_halo_loop_03": {
+      "root": [
+        -0.12,
+        0.08,
+        0
+      ],
+      "height": 0.8049999999999999,
+      "width": 1.1145564251507056,
+      "size": 1,
+      "sit": 0,
+      "feet": 0.53,
+      "kick": [
+        0.24,
+        0
+      ],
+      "spin": 0,
+      "lean": -0.15707963267948966,
+      "roll": 0,
+      "arms": [
+        77,
+        42
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": -7,
+      "twirl": 0,
+      "leaf": 5,
+      "leafFollower": 36,
+      "glow": 0.32,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.82,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.052,
+        "eyeY": 0.045,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "frantic_loop_00": {
+      "root": [
+        -0.12,
+        0.035,
+        0
+      ],
+      "height": 0.83,
+      "width": 1.0976425998969035,
+      "size": 1,
+      "sit": 0,
+      "feet": 0.53,
+      "kick": [
+        0.24,
+        0
+      ],
+      "spin": 0,
+      "lean": -0.15707963267948966,
+      "roll": 0,
+      "arms": [
+        77,
+        42
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": -11,
+      "twirl": 0,
+      "leaf": -7,
+      "leafFollower": 21,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.052,
+        "eyeY": 0.045,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "frantic_loop_01": {
+      "root": [
+        -0.12,
+        0.07,
+        0
+      ],
+      "height": 0.7899999999999999,
+      "width": 1.125087900926024,
+      "size": 1,
+      "sit": 0,
+      "feet": 0.53,
+      "kick": [
+        0.24,
+        0
+      ],
+      "spin": 0,
+      "lean": -0.15707963267948966,
+      "roll": 0,
+      "arms": [
+        77,
+        42
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": -5,
+      "twirl": 0,
+      "leaf": -1,
+      "leafFollower": 24,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.052,
+        "eyeY": 0.045,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "frantic_loop_02": {
+      "root": [
+        -0.12,
+        0.195,
+        0
+      ],
+      "height": 0.866,
+      "width": 1.0745856927604471,
+      "size": 1,
+      "sit": 0,
+      "feet": 0.53,
+      "kick": [
+        0.24,
+        0
+      ],
+      "spin": 0,
+      "lean": -0.15707963267948966,
+      "roll": 0,
+      "arms": [
+        77,
+        42
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": -20,
+      "twirl": 0,
+      "leaf": -26,
+      "leafFollower": 12,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.052,
+        "eyeY": 0.045,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "frantic_loop_03": {
+      "root": [
+        -0.12,
+        0.08,
+        0
+      ],
+      "height": 0.8049999999999999,
+      "width": 1.1145564251507056,
+      "size": 1,
+      "sit": 0,
+      "feet": 0.53,
+      "kick": [
+        0.24,
+        0
+      ],
+      "spin": 0,
+      "lean": -0.15707963267948966,
+      "roll": 0,
+      "arms": [
+        77,
+        42
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": -7,
+      "twirl": 0,
+      "leaf": 5,
+      "leafFollower": 36,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.052,
+        "eyeY": 0.045,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "fretful": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        48,
+        40
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 9,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0.016,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 1.2,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "fretful_loop_00": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        48,
+        40
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 9,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0.016,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 1.2,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "fretful_loop_01": {
+      "root": [
+        0,
+        0.035,
+        0
+      ],
+      "height": 0.96,
+      "width": 1.0206207261596576,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        48,
+        40
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 6,
+      "twirl": 0,
+      "leaf": 15,
+      "leafFollower": 3,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0.016,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 1.2,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "fretful_loop_02": {
+      "root": [
+        0,
+        0.16,
+        0
+      ],
+      "height": 1.036,
+      "width": 0.9824718648648242,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        48,
+        40
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": -9,
+      "twirl": 0,
+      "leaf": -10,
+      "leafFollower": -9,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0.016,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 1.2,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "fretful_loop_03": {
+      "root": [
+        0,
+        0.045,
+        0
+      ],
+      "height": 0.975,
+      "width": 1.0127393670836666,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        48,
+        40
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 4,
+      "twirl": 0,
+      "leaf": 21,
+      "leafFollower": 15,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0.016,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 1.2,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "impatient": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.92,
+        0
+      ],
+      "spin": -0.13,
+      "lean": 0.05235987755982989,
+      "roll": 0,
+      "arms": [
+        47.480000000000004,
+        38.24
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0.84,
+      "chest": 0,
+      "twig": -8,
+      "twirl": 0,
+      "leaf": 0,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.46,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": -0.088,
+        "eyeY": 0.022,
+        "browHeight": 0.0345,
+        "browTilt": 0,
+        "mouthCurve": 0.7030000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "impatient_loop_00": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.92,
+        0
+      ],
+      "spin": -0.13,
+      "lean": 0.05235987755982989,
+      "roll": 0,
+      "arms": [
+        47.480000000000004,
+        38.24
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0.84,
+      "chest": 0,
+      "twig": -8,
+      "twirl": 0,
+      "leaf": 0,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.46,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": -0.088,
+        "eyeY": 0.022,
+        "browHeight": 0.0345,
+        "browTilt": 0,
+        "mouthCurve": 0.7030000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "impatient_loop_01": {
+      "root": [
+        0,
+        0.035,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.5700000000000001,
+        0
+      ],
+      "spin": -0.13,
+      "lean": 0.05235987755982989,
+      "roll": 0,
+      "arms": [
+        47.480000000000004,
+        38.24
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0.84,
+      "chest": 0,
+      "twig": -2,
+      "twirl": 0,
+      "leaf": 6,
+      "leafFollower": 3,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.46,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": -0.088,
+        "eyeY": 0.022,
+        "browHeight": 0.0345,
+        "browTilt": 0,
+        "mouthCurve": 0.7030000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "impatient_loop_02": {
+      "root": [
+        0,
+        0.16,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        1.08,
+        0
+      ],
+      "spin": -0.13,
+      "lean": 0.05235987755982989,
+      "roll": 0,
+      "arms": [
+        47.480000000000004,
+        38.24
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0.84,
+      "chest": 0,
+      "twig": -17,
+      "twirl": 0,
+      "leaf": -19,
+      "leafFollower": -9,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.46,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": -0.088,
+        "eyeY": 0.022,
+        "browHeight": 0.0345,
+        "browTilt": 0,
+        "mouthCurve": 0.7030000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "impatient_loop_03": {
+      "root": [
+        0,
+        0.045,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.75,
+        0
+      ],
+      "spin": -0.13,
+      "lean": 0.05235987755982989,
+      "roll": 0,
+      "arms": [
+        47.480000000000004,
+        38.24
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0.84,
+      "chest": 0,
+      "twig": -4,
+      "twirl": 0,
+      "leaf": 12,
+      "leafFollower": 15,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.46,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": -0.088,
+        "eyeY": 0.022,
+        "browHeight": 0.0345,
+        "browTilt": 0,
+        "mouthCurve": 0.7030000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "lonely": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        48,
+        40
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 9,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0.016,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 1.2,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "lonely_loop_00": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        48,
+        40
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 9,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0.016,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 1.2,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "lonely_loop_01": {
+      "root": [
+        0,
+        0.035,
+        0
+      ],
+      "height": 0.96,
+      "width": 1.0206207261596576,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        48,
+        40
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 6,
+      "twirl": 0,
+      "leaf": 15,
+      "leafFollower": 3,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0.016,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 1.2,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "lonely_loop_02": {
+      "root": [
+        0,
+        0.16,
+        0
+      ],
+      "height": 1.036,
+      "width": 0.9824718648648242,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        48,
+        40
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": -9,
+      "twirl": 0,
+      "leaf": -10,
+      "leafFollower": -9,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0.016,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 1.2,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "lonely_loop_03": {
+      "root": [
+        0,
+        0.045,
+        0
+      ],
+      "height": 0.975,
+      "width": 1.0127393670836666,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        48,
+        40
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 4,
+      "twirl": 0,
+      "leaf": 21,
+      "leafFollower": 15,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0.016,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 1.2,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "nervous": {
+      "root": [
+        -0.07,
+        0,
+        0
+      ],
+      "height": 1.045,
+      "width": 0.978231976089037,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 9,
+      "twirl": 0,
+      "leaf": 23,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "nervous_halo": {
+      "root": [
+        -0.07,
+        0,
+        0
+      ],
+      "height": 1.045,
+      "width": 0.978231976089037,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 9,
+      "twirl": 0,
+      "leaf": 23,
+      "leafFollower": 0,
+      "glow": 0.32,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.82,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "nervous_halo_loop_00": {
+      "root": [
+        -0.07,
+        0,
+        0
+      ],
+      "height": 1.045,
+      "width": 0.978231976089037,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 9,
+      "twirl": 0,
+      "leaf": 23,
+      "leafFollower": 0,
+      "glow": 0.32,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.82,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "nervous_halo_loop_01": {
+      "root": [
+        -0.07,
+        0.035,
+        0
+      ],
+      "height": 1.005,
+      "width": 0.9975093361076329,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 15,
+      "twirl": 0,
+      "leaf": 29,
+      "leafFollower": 3,
+      "glow": 0.32,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.82,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "nervous_halo_loop_02": {
+      "root": [
+        -0.07,
+        0.16,
+        0
+      ],
+      "height": 1.081,
+      "width": 0.9618052714575417,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 4,
+      "leafFollower": -9,
+      "glow": 0.32,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.82,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "nervous_halo_loop_03": {
+      "root": [
+        -0.07,
+        0.045,
+        0
+      ],
+      "height": 1.02,
+      "width": 0.9901475429766743,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 13,
+      "twirl": 0,
+      "leaf": 35,
+      "leafFollower": 15,
+      "glow": 0.32,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.82,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "nervous_loop_00": {
+      "root": [
+        -0.07,
+        0,
+        0
+      ],
+      "height": 1.045,
+      "width": 0.978231976089037,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 9,
+      "twirl": 0,
+      "leaf": 23,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "nervous_loop_01": {
+      "root": [
+        -0.07,
+        0.035,
+        0
+      ],
+      "height": 1.005,
+      "width": 0.9975093361076329,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 15,
+      "twirl": 0,
+      "leaf": 29,
+      "leafFollower": 3,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "nervous_loop_02": {
+      "root": [
+        -0.07,
+        0.16,
+        0
+      ],
+      "height": 1.081,
+      "width": 0.9618052714575417,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 4,
+      "leafFollower": -9,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "nervous_loop_03": {
+      "root": [
+        -0.07,
+        0.045,
+        0
+      ],
+      "height": 1.02,
+      "width": 0.9901475429766743,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 13,
+      "twirl": 0,
+      "leaf": 35,
+      "leafFollower": 15,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "panicked": {
+      "root": [
+        -0.12,
+        0.035,
+        0
+      ],
+      "height": 0.83,
+      "width": 1.0976425998969035,
+      "size": 1,
+      "sit": 0,
+      "feet": 0.53,
+      "kick": [
+        0.24,
+        0
+      ],
+      "spin": 0,
+      "lean": -0.15707963267948966,
+      "roll": 0,
+      "arms": [
+        77,
+        42
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": -11,
+      "twirl": 0,
+      "leaf": -7,
+      "leafFollower": 21,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.052,
+        "eyeY": 0.045,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "panicked_halo": {
+      "root": [
+        -0.12,
+        0.035,
+        0
+      ],
+      "height": 0.83,
+      "width": 1.0976425998969035,
+      "size": 1,
+      "sit": 0,
+      "feet": 0.53,
+      "kick": [
+        0.24,
+        0
+      ],
+      "spin": 0,
+      "lean": -0.15707963267948966,
+      "roll": 0,
+      "arms": [
+        77,
+        42
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": -11,
+      "twirl": 0,
+      "leaf": -7,
+      "leafFollower": 21,
+      "glow": 0.32,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.82,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.052,
+        "eyeY": 0.045,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "panicked_halo_loop_00": {
+      "root": [
+        -0.12,
+        0.035,
+        0
+      ],
+      "height": 0.83,
+      "width": 1.0976425998969035,
+      "size": 1,
+      "sit": 0,
+      "feet": 0.53,
+      "kick": [
+        0.24,
+        0
+      ],
+      "spin": 0,
+      "lean": -0.15707963267948966,
+      "roll": 0,
+      "arms": [
+        77,
+        42
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": -11,
+      "twirl": 0,
+      "leaf": -7,
+      "leafFollower": 21,
+      "glow": 0.32,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.82,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.052,
+        "eyeY": 0.045,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "panicked_halo_loop_01": {
+      "root": [
+        -0.12,
+        0.07,
+        0
+      ],
+      "height": 0.7899999999999999,
+      "width": 1.125087900926024,
+      "size": 1,
+      "sit": 0,
+      "feet": 0.53,
+      "kick": [
+        0.24,
+        0
+      ],
+      "spin": 0,
+      "lean": -0.15707963267948966,
+      "roll": 0,
+      "arms": [
+        77,
+        42
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": -5,
+      "twirl": 0,
+      "leaf": -1,
+      "leafFollower": 24,
+      "glow": 0.32,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.82,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.052,
+        "eyeY": 0.045,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "panicked_halo_loop_02": {
+      "root": [
+        -0.12,
+        0.195,
+        0
+      ],
+      "height": 0.866,
+      "width": 1.0745856927604471,
+      "size": 1,
+      "sit": 0,
+      "feet": 0.53,
+      "kick": [
+        0.24,
+        0
+      ],
+      "spin": 0,
+      "lean": -0.15707963267948966,
+      "roll": 0,
+      "arms": [
+        77,
+        42
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": -20,
+      "twirl": 0,
+      "leaf": -26,
+      "leafFollower": 12,
+      "glow": 0.32,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.82,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.052,
+        "eyeY": 0.045,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "panicked_halo_loop_03": {
+      "root": [
+        -0.12,
+        0.08,
+        0
+      ],
+      "height": 0.8049999999999999,
+      "width": 1.1145564251507056,
+      "size": 1,
+      "sit": 0,
+      "feet": 0.53,
+      "kick": [
+        0.24,
+        0
+      ],
+      "spin": 0,
+      "lean": -0.15707963267948966,
+      "roll": 0,
+      "arms": [
+        77,
+        42
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": -7,
+      "twirl": 0,
+      "leaf": 5,
+      "leafFollower": 36,
+      "glow": 0.32,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.82,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.052,
+        "eyeY": 0.045,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "panicked_loop_00": {
+      "root": [
+        -0.12,
+        0.035,
+        0
+      ],
+      "height": 0.83,
+      "width": 1.0976425998969035,
+      "size": 1,
+      "sit": 0,
+      "feet": 0.53,
+      "kick": [
+        0.24,
+        0
+      ],
+      "spin": 0,
+      "lean": -0.15707963267948966,
+      "roll": 0,
+      "arms": [
+        77,
+        42
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": -11,
+      "twirl": 0,
+      "leaf": -7,
+      "leafFollower": 21,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.052,
+        "eyeY": 0.045,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "panicked_loop_01": {
+      "root": [
+        -0.12,
+        0.07,
+        0
+      ],
+      "height": 0.7899999999999999,
+      "width": 1.125087900926024,
+      "size": 1,
+      "sit": 0,
+      "feet": 0.53,
+      "kick": [
+        0.24,
+        0
+      ],
+      "spin": 0,
+      "lean": -0.15707963267948966,
+      "roll": 0,
+      "arms": [
+        77,
+        42
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": -5,
+      "twirl": 0,
+      "leaf": -1,
+      "leafFollower": 24,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.052,
+        "eyeY": 0.045,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "panicked_loop_02": {
+      "root": [
+        -0.12,
+        0.195,
+        0
+      ],
+      "height": 0.866,
+      "width": 1.0745856927604471,
+      "size": 1,
+      "sit": 0,
+      "feet": 0.53,
+      "kick": [
+        0.24,
+        0
+      ],
+      "spin": 0,
+      "lean": -0.15707963267948966,
+      "roll": 0,
+      "arms": [
+        77,
+        42
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": -20,
+      "twirl": 0,
+      "leaf": -26,
+      "leafFollower": 12,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.052,
+        "eyeY": 0.045,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "panicked_loop_03": {
+      "root": [
+        -0.12,
+        0.08,
+        0
+      ],
+      "height": 0.8049999999999999,
+      "width": 1.1145564251507056,
+      "size": 1,
+      "sit": 0,
+      "feet": 0.53,
+      "kick": [
+        0.24,
+        0
+      ],
+      "spin": 0,
+      "lean": -0.15707963267948966,
+      "roll": 0,
+      "arms": [
+        77,
+        42
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": -7,
+      "twirl": 0,
+      "leaf": 5,
+      "leafFollower": 36,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.052,
+        "eyeY": 0.045,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "relieved": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        81,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 16,
+      "leafFollower": 0,
+      "glow": 0.5,
+      "fillHeight": 3.2,
+      "sweep": 0.93,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.89,
+        "eyeArc": 0.5,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.06675,
+        "browTilt": 0,
+        "mouthCurve": 0.9395,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "relieved_halo": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        81,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 16,
+      "leafFollower": 0,
+      "glow": 0.5,
+      "fillHeight": 3.2,
+      "sweep": 0.93,
+      "sweepGain": 1,
+      "halo": 0.82,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.89,
+        "eyeArc": 0.5,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.06675,
+        "browTilt": 0,
+        "mouthCurve": 0.9395,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "worried": {
+      "root": [
+        -0.07,
+        0,
+        0
+      ],
+      "height": 1.045,
+      "width": 0.978231976089037,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 9,
+      "twirl": 0,
+      "leaf": 23,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "worried_halo": {
+      "root": [
+        -0.07,
+        0,
+        0
+      ],
+      "height": 1.045,
+      "width": 0.978231976089037,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 9,
+      "twirl": 0,
+      "leaf": 23,
+      "leafFollower": 0,
+      "glow": 0.32,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.82,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "worried_halo_loop_00": {
+      "root": [
+        -0.07,
+        0,
+        0
+      ],
+      "height": 1.045,
+      "width": 0.978231976089037,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 9,
+      "twirl": 0,
+      "leaf": 23,
+      "leafFollower": 0,
+      "glow": 0.32,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.82,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "worried_halo_loop_01": {
+      "root": [
+        -0.07,
+        0.035,
+        0
+      ],
+      "height": 1.005,
+      "width": 0.9975093361076329,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 15,
+      "twirl": 0,
+      "leaf": 29,
+      "leafFollower": 3,
+      "glow": 0.32,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.82,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "worried_halo_loop_02": {
+      "root": [
+        -0.07,
+        0.16,
+        0
+      ],
+      "height": 1.081,
+      "width": 0.9618052714575417,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 4,
+      "leafFollower": -9,
+      "glow": 0.32,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.82,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "worried_halo_loop_03": {
+      "root": [
+        -0.07,
+        0.045,
+        0
+      ],
+      "height": 1.02,
+      "width": 0.9901475429766743,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 13,
+      "twirl": 0,
+      "leaf": 35,
+      "leafFollower": 15,
+      "glow": 0.32,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.82,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "worried_loop_00": {
+      "root": [
+        -0.07,
+        0,
+        0
+      ],
+      "height": 1.045,
+      "width": 0.978231976089037,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 9,
+      "twirl": 0,
+      "leaf": 23,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "worried_loop_01": {
+      "root": [
+        -0.07,
+        0.035,
+        0
+      ],
+      "height": 1.005,
+      "width": 0.9975093361076329,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 15,
+      "twirl": 0,
+      "leaf": 29,
+      "leafFollower": 3,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "worried_loop_02": {
+      "root": [
+        -0.07,
+        0.16,
+        0
+      ],
+      "height": 1.081,
+      "width": 0.9618052714575417,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 4,
+      "leafFollower": -9,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "worried_loop_03": {
+      "root": [
+        -0.07,
+        0.045,
+        0
+      ],
+      "height": 1.02,
+      "width": 0.9901475429766743,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.12,
+        0.69
+      ],
+      "spin": 0,
+      "lean": -0.08726646259971647,
+      "roll": 0,
+      "arms": [
+        62,
+        70
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 13,
+      "twirl": 0,
+      "leaf": 35,
+      "leafFollower": 15,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.94,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0.036,
+        "eyeY": 0.032,
+        "browHeight": 0.0705,
+        "browTilt": 0,
+        "mouthCurve": 0.9670000000000001,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "done_00": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        29,
+        29
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 0,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 0.45,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "done_01": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 0.8648021180772641,
+      "width": 1.0753296671947863,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": -0.004848634924008696,
+      "roll": 0,
+      "arms": [
+        31.857436409038737,
+        31.69868994186992
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0.0793732335844094,
+      "chest": 0,
+      "twig": 2.6133579914729315,
+      "twirl": 0,
+      "leaf": 5.828429703802762,
+      "leafFollower": 1.1477267592378384,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 0.45,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "done_02": {
+      "root": [
+        0,
+        0.13562499999999994,
+        0
+      ],
+      "height": 1.1279386088237175,
+      "width": 0.941580094446971,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.29466624292111904,
+        0.18368804753524304
+      ],
+      "spin": 0,
+      "lean": -0.04121703787552463,
+      "roll": 0,
+      "arms": [
+        53.29035523278377,
+        51.94089105318467
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0.6747320897995491,
+      "chest": 0,
+      "twig": 0.27043703996909574,
+      "twirl": 0,
+      "leaf": 7.472229402581546,
+      "leafFollower": 8.04701254742406,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.6039558454088795,
+        "eyeArc": 0.22967959127220083,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.04529668840566596,
+        "browTilt": 0,
+        "mouthCurve": 0.7821757149748838,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "done_03": {
+      "root": [
+        0,
+        0.26957561728395063,
+        0
+      ],
+      "height": 1.0379952655664115,
+      "width": 0.9815271422410279,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.6494114132759221,
+        0.4048278939901852
+      ],
+      "spin": 0,
+      "lean": -0.060388514561696596,
+      "roll": 0,
+      "arms": [
+        64.58864358748087,
+        62.61149672150971
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0.9885734329855798,
+      "chest": 0,
+      "twig": -7.764254450237123,
+      "twirl": 0,
+      "leaf": -18.015779209429017,
+      "leafFollower": 1.3218845043320862,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 1,
+        "eyeArc": 0.9949107209404664,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.075,
+        "browTilt": 0,
+        "mouthCurve": 1,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "done_04": {
+      "root": [
+        0,
+        0.3090432098765432,
+        0
+      ],
+      "height": 0.9682500474038593,
+      "width": 1.016263286472903,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.7670699175306441,
+        0.47817345508403786
+      ],
+      "spin": 0,
+      "lean": -0.061086523819801536,
+      "roll": 0,
+      "arms": [
+        65,
+        63
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": -6.22922434036173,
+      "twirl": 0,
+      "leaf": -21.967019626437345,
+      "leafFollower": -20.30030627989879,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 1,
+        "eyeArc": 1,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.075,
+        "browTilt": 0,
+        "mouthCurve": 1,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "done_05": {
+      "root": [
+        0,
+        0.2695756172839505,
+        0
+      ],
+      "height": 1.0003448217198434,
+      "width": 0.9998276337155266,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.6494114132759219,
+        0.4048278939901851
+      ],
+      "spin": 0,
+      "lean": -0.061086523819801536,
+      "roll": 0,
+      "arms": [
+        65,
+        63
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": -2.4411903395478896,
+      "twirl": 0,
+      "leaf": -12.104394142045464,
+      "leafFollower": -18.280895805616446,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 1,
+        "eyeArc": 1,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.075,
+        "browTilt": 0,
+        "mouthCurve": 1,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "done_06": {
+      "root": [
+        0,
+        0.18346450617283944,
+        0
+      ],
+      "height": 1.039104048631051,
+      "width": 0.9810033298524145,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.41372069842705433,
+        0.2579038120064754
+      ],
+      "spin": 0,
+      "lean": -0.061086523819801536,
+      "roll": 0,
+      "arms": [
+        65,
+        63
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 0.5366101031570922,
+      "twirl": 0,
+      "leaf": -1.753713792944025,
+      "leafFollower": -10.375194978896113,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 1,
+        "eyeArc": 1,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.075,
+        "browTilt": 0,
+        "mouthCurve": 1,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "done_07": {
+      "root": [
+        0,
+        0.033487654320987666,
+        0
+      ],
+      "height": 1.048015873469067,
+      "width": 0.9768234337849758,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.06710992191569681,
+        0.04183475651887593
+      ],
+      "spin": 0,
+      "lean": -0.060647186802216105,
+      "roll": 0,
+      "arms": [
+        64.74108638625876,
+        62.755470475911046
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0.9928079551738542,
+      "chest": 0,
+      "twig": 1.8313981998141085,
+      "twirl": 0,
+      "leaf": 4.118232962630967,
+      "leafFollower": -0.7643151777947741,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -0.45523255813953484,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 1,
+        "eyeArc": 1,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.075,
+        "browTilt": 0,
+        "mouthCurve": 1,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "done_08": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 0.8758248067969947,
+      "width": 1.0685414632704004,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        9.42978035343462e-17,
+        5.878304635907295e-17
+      ],
+      "spin": 0,
+      "lean": -0.051677332010722485,
+      "roll": 0,
+      "arms": [
+        59.45489964159584,
+        57.76296077261829
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0.8459694344887733,
+      "chest": 0,
+      "twig": 7.840000000000001,
+      "twirl": 0,
+      "leaf": 20.80882247127136,
+      "leafFollower": 5.181339286575438,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -0.0355377906976746,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 1,
+        "eyeArc": 0.8535533905932741,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.075,
+        "browTilt": 0,
+        "mouthCurve": 1,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "done_09": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1.0175,
+      "width": 0.9913631941932194,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        9.42978035343462e-17,
+        5.878304635907295e-17
+      ],
+      "spin": 0,
+      "lean": -0.02410842978743463,
+      "roll": 0,
+      "arms": [
+        43.207773140076945,
+        42.41845241007267
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0.3946603650021373,
+      "chest": 0,
+      "twig": -3.0084442352070453,
+      "twirl": 0,
+      "leaf": -8.19552718107888,
+      "leafFollower": 10.057200545856277,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": 0.6079941860465115,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.7356983684129993,
+        "eyeArc": 0.12212521282287114,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.055177377630974946,
+        "browTilt": 0,
+        "mouthCurve": 0.8546341026271497,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "done_10": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 0.9937120546488121,
+      "width": 1.0031588776437612,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        9.42978035343462e-17,
+        5.878304635907295e-17
+      ],
+      "spin": 0,
+      "lean": -0.003878563200578858,
+      "roll": 0,
+      "arms": [
+        31.285745963098616,
+        31.158760076259806
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0.06349294341940603,
+      "chest": 0,
+      "twig": 1.048444235207043,
+      "twirl": 0,
+      "leaf": 1.275522820060802,
+      "leafFollower": -5.461050789081141,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": 1.167587209302326,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.26430163158700115,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.019822622369025086,
+        "browTilt": 0,
+        "mouthCurve": 0.5953658973728506,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "done_11": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        9.42978035343462e-17,
+        5.878304635907295e-17
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        29,
+        29
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 0,
+      "leafFollower": 1.1138446549069012,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": 1.9789970930232554,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 0.45,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "done_12": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        9.42978035343462e-17,
+        5.878304635907295e-17
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        29,
+        29
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 0,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": 2.566569767441861,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 0.45,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "done_13": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        9.42978035343462e-17,
+        5.878304635907295e-17
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        29,
+        29
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 0,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": 3.2101017441860473,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 0.45,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "done_14": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        9.42978035343462e-17,
+        5.878304635907295e-17
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        29,
+        29
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 0,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 0.45,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "done_15": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        29,
+        29
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 0,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 0.45,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "done_halo_00": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        29,
+        29
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 0,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 0.45,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "done_halo_01": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 0.8648021180772641,
+      "width": 1.0753296671947863,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": -0.004848634924008696,
+      "roll": 0,
+      "arms": [
+        31.857436409038737,
+        31.69868994186992
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0.0793732335844094,
+      "chest": 0,
+      "twig": 2.6133579914729315,
+      "twirl": 0,
+      "leaf": 5.828429703802762,
+      "leafFollower": 1.1477267592378384,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 0.45,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "done_halo_02": {
+      "root": [
+        0,
+        0.13562499999999994,
+        0
+      ],
+      "height": 1.1279386088237175,
+      "width": 0.941580094446971,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.29466624292111904,
+        0.18368804753524304
+      ],
+      "spin": 0,
+      "lean": -0.04121703787552463,
+      "roll": 0,
+      "arms": [
+        53.29035523278377,
+        51.94089105318467
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0.6747320897995491,
+      "chest": 0,
+      "twig": 0.27043703996909574,
+      "twirl": 0,
+      "leaf": 7.472229402581546,
+      "leafFollower": 8.04701254742406,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.33821527342897256,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.6039558454088795,
+        "eyeArc": 0.22967959127220083,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.04529668840566596,
+        "browTilt": 0,
+        "mouthCurve": 0.7821757149748838,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "done_halo_03": {
+      "root": [
+        0,
+        0.26957561728395063,
+        0
+      ],
+      "height": 1.0379952655664115,
+      "width": 0.9815271422410279,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.6494114132759221,
+        0.4048278939901852
+      ],
+      "spin": 0,
+      "lean": -0.060388514561696596,
+      "roll": 0,
+      "arms": [
+        64.58864358748087,
+        62.61149672150971
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0.9885734329855798,
+      "chest": 0,
+      "twig": -7.764254450237123,
+      "twirl": 0,
+      "leaf": -18.015779209429017,
+      "leafFollower": 1.3218845043320862,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.56,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 1,
+        "eyeArc": 0.9949107209404664,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.075,
+        "browTilt": 0,
+        "mouthCurve": 1,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "done_halo_04": {
+      "root": [
+        0,
+        0.3090432098765432,
+        0
+      ],
+      "height": 0.9682500474038593,
+      "width": 1.016263286472903,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.7670699175306441,
+        0.47817345508403786
+      ],
+      "spin": 0,
+      "lean": -0.061086523819801536,
+      "roll": 0,
+      "arms": [
+        65,
+        63
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": -6.22922434036173,
+      "twirl": 0,
+      "leaf": -21.967019626437345,
+      "leafFollower": -20.30030627989879,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.56,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 1,
+        "eyeArc": 1,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.075,
+        "browTilt": 0,
+        "mouthCurve": 1,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "done_halo_05": {
+      "root": [
+        0,
+        0.2695756172839505,
+        0
+      ],
+      "height": 1.0003448217198434,
+      "width": 0.9998276337155266,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.6494114132759219,
+        0.4048278939901851
+      ],
+      "spin": 0,
+      "lean": -0.061086523819801536,
+      "roll": 0,
+      "arms": [
+        65,
+        63
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": -2.4411903395478896,
+      "twirl": 0,
+      "leaf": -12.104394142045464,
+      "leafFollower": -18.280895805616446,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.56,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 1,
+        "eyeArc": 1,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.075,
+        "browTilt": 0,
+        "mouthCurve": 1,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "done_halo_06": {
+      "root": [
+        0,
+        0.18346450617283944,
+        0
+      ],
+      "height": 1.039104048631051,
+      "width": 0.9810033298524145,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.41372069842705433,
+        0.2579038120064754
+      ],
+      "spin": 0,
+      "lean": -0.061086523819801536,
+      "roll": 0,
+      "arms": [
+        65,
+        63
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": 0.5366101031570922,
+      "twirl": 0,
+      "leaf": -1.753713792944025,
+      "leafFollower": -10.375194978896113,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.56,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 1,
+        "eyeArc": 1,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.075,
+        "browTilt": 0,
+        "mouthCurve": 1,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "done_halo_07": {
+      "root": [
+        0,
+        0.033487654320987666,
+        0
+      ],
+      "height": 1.048015873469067,
+      "width": 0.9768234337849758,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.06710992191569681,
+        0.04183475651887593
+      ],
+      "spin": 0,
+      "lean": -0.060647186802216105,
+      "roll": 0,
+      "arms": [
+        64.74108638625876,
+        62.755470475911046
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0.9928079551738542,
+      "chest": 0,
+      "twig": 1.8313981998141085,
+      "twirl": 0,
+      "leaf": 4.118232962630967,
+      "leafFollower": -0.7643151777947741,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -0.45523255813953484,
+      "sweepGain": 1,
+      "halo": 0.56,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 1,
+        "eyeArc": 1,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.075,
+        "browTilt": 0,
+        "mouthCurve": 1,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "done_halo_08": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 0.8758248067969947,
+      "width": 1.0685414632704004,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        9.42978035343462e-17,
+        5.878304635907295e-17
+      ],
+      "spin": 0,
+      "lean": -0.051677332010722485,
+      "roll": 0,
+      "arms": [
+        59.45489964159584,
+        57.76296077261829
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0.8459694344887733,
+      "chest": 0,
+      "twig": 7.840000000000001,
+      "twirl": 0,
+      "leaf": 20.80882247127136,
+      "leafFollower": 5.181339286575438,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -0.0355377906976746,
+      "sweepGain": 1,
+      "halo": 0.56,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 1,
+        "eyeArc": 0.8535533905932741,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.075,
+        "browTilt": 0,
+        "mouthCurve": 1,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "done_halo_09": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1.0175,
+      "width": 0.9913631941932194,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        9.42978035343462e-17,
+        5.878304635907295e-17
+      ],
+      "spin": 0,
+      "lean": -0.02410842978743463,
+      "roll": 0,
+      "arms": [
+        43.207773140076945,
+        42.41845241007267
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0.3946603650021373,
+      "chest": 0,
+      "twig": -3.0084442352070453,
+      "twirl": 0,
+      "leaf": -8.19552718107888,
+      "leafFollower": 10.057200545856277,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": 0.6079941860465115,
+      "sweepGain": 1,
+      "halo": 0.4119910863112796,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.7356983684129993,
+        "eyeArc": 0.12212521282287114,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.055177377630974946,
+        "browTilt": 0,
+        "mouthCurve": 0.8546341026271497,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "done_halo_10": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 0.9937120546488121,
+      "width": 1.0031588776437612,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        9.42978035343462e-17,
+        5.878304635907295e-17
+      ],
+      "spin": 0,
+      "lean": -0.003878563200578858,
+      "roll": 0,
+      "arms": [
+        31.285745963098616,
+        31.158760076259806
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0.06349294341940603,
+      "chest": 0,
+      "twig": 1.048444235207043,
+      "twirl": 0,
+      "leaf": 1.275522820060802,
+      "leafFollower": -5.461050789081141,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": 1.167587209302326,
+      "sweepGain": 1,
+      "halo": 0.14800891368872066,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.26430163158700115,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.019822622369025086,
+        "browTilt": 0,
+        "mouthCurve": 0.5953658973728506,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "done_halo_11": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        9.42978035343462e-17,
+        5.878304635907295e-17
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        29,
+        29
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 0,
+      "leafFollower": 1.1138446549069012,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": 1.9789970930232554,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 0.45,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "done_halo_12": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        9.42978035343462e-17,
+        5.878304635907295e-17
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        29,
+        29
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 0,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": 2.566569767441861,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 0.45,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "done_halo_13": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        9.42978035343462e-17,
+        5.878304635907295e-17
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        29,
+        29
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 0,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": 3.2101017441860473,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 0.45,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "done_halo_14": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        9.42978035343462e-17,
+        5.878304635907295e-17
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        29,
+        29
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 0,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 0.45,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "done_halo_15": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        29,
+        29
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 0,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 0.45,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "turn_00": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        29,
+        29
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 0,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 0.45,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "turn_01": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 0.8609301862375512,
+      "width": 1.0777450386221397,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": -0.22907797401561578,
+      "lean": -0.06853996954920878,
+      "roll": 0,
+      "arms": [
+        22.454915028125264,
+        33.581559480312315
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0,
+      "chest": 0,
+      "twig": 1.9357568053111252,
+      "twirl": 0,
+      "leaf": 4.810440657917631,
+      "leafFollower": 2.148058244157102,
+      "glow": 0.02212258247327059,
+      "fillHeight": -0.26493722795226793,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 7,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0.022907797401561583,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 0.45,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "turn_02": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 0.8371478426111962,
+      "width": 1.0929465381731214,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": -0.35,
+      "lean": -0.10471975511965978,
+      "roll": 0,
+      "arms": [
+        19,
+        36
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0,
+      "chest": 0,
+      "twig": 2.8000000000000003,
+      "twirl": 0,
+      "leaf": 8.272695985582084,
+      "leafFollower": 6.087825536352712,
+      "glow": 0.07937323358440945,
+      "fillHeight": -0.08031797799977261,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 7,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0.035,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 0.45,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "turn_03": {
+      "root": [
+        0.03560334943301027,
+        0.12260204081632642,
+        0
+      ],
+      "height": 1.131275088138075,
+      "width": 0.9401905640302117,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.1399555951291347,
+        0.08061442279438158
+      ],
+      "spin": -0.2021103736670021,
+      "lean": -0.04229905540781933,
+      "roll": 0,
+      "arms": [
+        22.364660183412887,
+        33.64473787161098
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0,
+      "chest": 0,
+      "twig": -4.619999999999991,
+      "twirl": 0,
+      "leaf": -3.3116835733510173,
+      "leafFollower": 7.199093645793024,
+      "glow": 0.135160417102985,
+      "fillHeight": 0.10849864451381508,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 7,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0.0232236893580549,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 0.45,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "turn_04": {
+      "root": [
+        0.12127547570327249,
+        0.42065617913832204,
+        0
+      ],
+      "height": 1.1389394062087221,
+      "width": 0.9370217899784185,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.5212009784516601,
+        0.3002117635881562
+      ],
+      "spin": 0.9302331991797698,
+      "lean": 0.09048277249946372,
+      "roll": 0,
+      "arms": [
+        28.797464868072485,
+        29.14177459234926
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0,
+      "chest": 0,
+      "twig": -12.023331825345764,
+      "twirl": 0,
+      "leaf": -35.84594246164776,
+      "leafFollower": -17.36739516740287,
+      "glow": 0.21885095070246108,
+      "fillHeight": 0.3979943953817567,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 7,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0.0007088729617462981,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 0.45,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "turn_05": {
+      "root": [
+        0.15988811276614376,
+        0.6779691043083902,
+        0
+      ],
+      "height": 1.0044125663494146,
+      "width": 0.9978009916079847,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.9002565581701584,
+        0.5185477775060112
+      ],
+      "spin": 3.117402685762113,
+      "lean": 0.12208761261240193,
+      "roll": 0,
+      "arms": [
+        29,
+        29
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0,
+      "chest": 0,
+      "twig": -11.158434843882635,
+      "twirl": 0,
+      "leaf": -34.32445736235809,
+      "leafFollower": -30.61234972215797,
+      "glow": 0.33442292246952177,
+      "fillHeight": 0.8042146675106108,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 7,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 0.45,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "turn_06": {
+      "root": [
+        0.11313708498984756,
+        0.8343750000000001,
+        0
+      ],
+      "height": 0.920217886482902,
+      "width": 1.042448634405022,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        1.1548494156391085,
+        0.6651932634081265
+      ],
+      "spin": 5.31113084573828,
+      "lean": 0.08638939046419042,
+      "roll": 0,
+      "arms": [
+        74.41915477064126,
+        35.497767916454734
+      ],
+      "wrists": [
+        -6.546905192164506,
+        -0.6698729810778076
+      ],
+      "reach": 0.40918157451028164,
+      "chest": 0,
+      "twig": -9.70828177394244,
+      "twirl": 0,
+      "leaf": -30.02927415239722,
+      "leafFollower": -27.65784857745723,
+      "glow": 0.46109400461003,
+      "fillHeight": 1.2544896641709884,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 7,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.08850806705317199,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.006638105028987899,
+        "browTilt": 0,
+        "mouthCurve": 0.4986794368792446,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "turn_07": {
+      "root": [
+        -1.2251419836566238e-16,
+        0.89,
+        0
+      ],
+      "height": 0.9244470857293848,
+      "width": 1.0400613821128977,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        1.25,
+        0.72
+      ],
+      "spin": 6.283185307179586,
+      "lean": -9.354958120909907e-17,
+      "roll": 0,
+      "arms": [
+        138.67221120435394,
+        101.74999999999997
+      ],
+      "wrists": [
+        -15.808607020447415,
+        -7.499999999999998
+      ],
+      "reach": 0.9880379387779634,
+      "chest": 0,
+      "twig": -8.96,
+      "twirl": 0,
+      "leaf": -26.987341628297568,
+      "leafFollower": -23.988792376223874,
+      "glow": 0.5967492612770998,
+      "fillHeight": 1.7405352628730102,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 7,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 1,
+        "eyeArc": 0.9045084971874735,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.075,
+        "browTilt": 0,
+        "mouthCurve": 1,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "turn_08": {
+      "root": [
+        -0.11728829949277227,
+        0.8289512471655329,
+        0
+      ],
+      "height": 0.9315432771950677,
+      "width": 1.0360923856177995,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        1.1457028198374701,
+        0.6599248242263828
+      ],
+      "spin": 6.283185307179586,
+      "lean": -0.08955918125936561,
+      "roll": 0,
+      "arms": [
+        140,
+        126
+      ],
+      "wrists": [
+        -16,
+        -10
+      ],
+      "reach": 1,
+      "chest": 0,
+      "twig": -6.693388448521149,
+      "twirl": 0,
+      "leaf": -22.10180212976406,
+      "leafFollower": -22.168486094343788,
+      "glow": 0.7310342219701982,
+      "fillHeight": 2.2244995061667074,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.10257277929332331,
+      "burst": 0,
+      "sparkleCount": 7,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 1,
+        "eyeArc": 1,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.075,
+        "browTilt": 0,
+        "mouthCurve": 1,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "turn_09": {
+      "root": [
+        -0.09013120929017951,
+        0.3067573696145121,
+        0
+      ],
+      "height": 1.0914865859247056,
+      "width": 0.9571737915251619,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0.3684439680136302,
+        0.21222372557585098
+      ],
+      "spin": 6.283185307179586,
+      "lean": -0.06882252829015086,
+      "roll": 0,
+      "arms": [
+        127.35469043970359,
+        120.84118305568549
+      ],
+      "wrists": [
+        -14.17725267599331,
+        -9.46816320161706
+      ],
+      "reach": 0.946816320161706,
+      "chest": 0,
+      "twig": -3.261680517432428,
+      "twirl": 0,
+      "leaf": -10.822589883708183,
+      "leafFollower": -11.467450581412937,
+      "glow": 0.9403856165317321,
+      "fillHeight": 2.983194262792686,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.7150326011382603,
+      "burst": 0,
+      "sparkleCount": 7,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 1,
+        "eyeArc": 1,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.075,
+        "browTilt": 0,
+        "mouthCurve": 1,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "turn_10": {
+      "root": [
+        -3.91886975727153e-17,
+        0,
+        0
+      ],
+      "height": 0.8762714998616896,
+      "width": 1.0682690757137878,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        1.5308084989341916e-16,
+        8.817456953860943e-17
+      ],
+      "spin": 6.283185307179586,
+      "lean": -2.99237663467834e-17,
+      "roll": 0,
+      "arms": [
+        92.82807460812822,
+        98.42222418554078
+      ],
+      "wrists": [
+        -9.20044318675722,
+        -7.156930328406267
+      ],
+      "reach": 0.7156930328406267,
+      "chest": 0,
+      "twig": 8.768097985169042,
+      "twirl": 0,
+      "leaf": 27.238278346298994,
+      "leafFollower": 3.496416927075836,
+      "glow": 0.9993260441994115,
+      "fillHeight": 3.1975472821658997,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.9964905480067585,
+      "burst": 0.09803921568627473,
+      "sparkleCount": 7,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 1,
+        "eyeArc": 1,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.075,
+        "browTilt": 0,
+        "mouthCurve": 1,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "turn_11": {
+      "root": [
+        -3.91886975727153e-17,
+        0,
+        0
+      ],
+      "height": 1.0155624156950245,
+      "width": 0.9923084509371612,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        1.5308084989341916e-16,
+        8.817456953860943e-17
+      ],
+      "spin": 6.283185307179586,
+      "lean": -2.99237663467834e-17,
+      "roll": 0,
+      "arms": [
+        62.43637380731816,
+        74.67997579784195
+      ],
+      "wrists": [
+        -4.819657485739555,
+        -4.709275855447624
+      ],
+      "reach": 0.47092758554476233,
+      "chest": 0,
+      "twig": -3.9762058255831834,
+      "twirl": 0,
+      "leaf": -12.574537045177314,
+      "leafFollower": 1.972658771310599,
+      "glow": 1,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.9929355092591181,
+      "burst": 0.2679738562091504,
+      "sparkleCount": 7,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 1,
+        "eyeArc": 1,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.075,
+        "browTilt": 0,
+        "mouthCurve": 1,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "turn_12": {
+      "root": [
+        -3.91886975727153e-17,
+        0,
+        0
+      ],
+      "height": 0.9981913429510899,
+      "width": 1.0009055570914285,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        1.5308084989341916e-16,
+        8.817456953860943e-17
+      ],
+      "spin": 6.283185307179586,
+      "lean": -2.99237663467834e-17,
+      "roll": 0,
+      "arms": [
+        31.499345105533326,
+        41.583615364213266
+      ],
+      "wrists": [
+        -0.36026596115795684,
+        -1.2972799344549757
+      ],
+      "reach": 0.12972799344549757,
+      "chest": 0,
+      "twig": 1.3337396119256768,
+      "twirl": 0,
+      "leaf": 4.604243047171894,
+      "leafFollower": 4.1111165982064355,
+      "glow": 0.9887016949089333,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.6384177557124249,
+      "burst": 0.5294117647058826,
+      "sparkleCount": 7,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0.66353398165871,
+        "eyeArc": 0.00851345015804883,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0.04976504862440325,
+        "browTilt": 0,
+        "mouthCurve": 0.8149436899122906,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "turn_13": {
+      "root": [
+        -3.91886975727153e-17,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        1.5308084989341916e-16,
+        8.817456953860943e-17
+      ],
+      "spin": 6.283185307179586,
+      "lean": -2.99237663467834e-17,
+      "roll": 0,
+      "arms": [
+        29,
+        29
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 0,
+      "leafFollower": 0,
+      "glow": 0.808762307473096,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0.03806023374435674,
+      "burst": 0.8692810457516342,
+      "sparkleCount": 7,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 0.45,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "turn_14": {
+      "root": [
+        -3.91886975727153e-17,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        1.5308084989341916e-16,
+        8.817456953860943e-17
+      ],
+      "spin": 6.283185307179586,
+      "lean": -2.99237663467834e-17,
+      "roll": 0,
+      "arms": [
+        29,
+        29
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 0,
+      "leafFollower": 0,
+      "glow": 0.4733889125789109,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 1,
+      "sparkleCount": 7,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 0.45,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "turn_15": {
+      "root": [
+        -3.91886975727153e-17,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        1.5308084989341916e-16,
+        8.817456953860943e-17
+      ],
+      "spin": 6.283185307179586,
+      "lean": -2.99237663467834e-17,
+      "roll": 0,
+      "arms": [
+        29,
+        29
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 0,
+      "leafFollower": 0,
+      "glow": 0.011298305091066663,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 1,
+      "sparkleCount": 7,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 0.9950125065216564,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 0.45,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    },
+    "turn_16": {
+      "root": [
+        0,
+        0,
+        0
+      ],
+      "height": 1,
+      "width": 1,
+      "size": 1,
+      "sit": 0,
+      "feet": 0,
+      "kick": [
+        0,
+        0
+      ],
+      "spin": 0,
+      "lean": 0,
+      "roll": 0,
+      "arms": [
+        29,
+        29
+      ],
+      "wrists": [
+        0,
+        0
+      ],
+      "reach": 0,
+      "chest": 0,
+      "twig": 0,
+      "twirl": 0,
+      "leaf": 0,
+      "leafFollower": 0,
+      "glow": 0,
+      "fillHeight": 3.2,
+      "sweep": -2,
+      "sweepGain": 1,
+      "halo": 0,
+      "burst": 0,
+      "sparkleCount": 0,
+      "crown": 0,
+      "motes": [],
+      "drift": 0,
+      "opacity": 1,
+      "face": {
+        "joy": 0,
+        "eyeArc": 0,
+        "eyeOpen": 1,
+        "gaze": 0,
+        "eyeY": 0,
+        "browHeight": 0,
+        "browTilt": 0,
+        "mouthCurve": 0.45,
+        "blush": 0.5,
+        "highlight": 1
+      }
+    }
+  }
+}
