@@ -84,7 +84,7 @@ Study opens today's next step, the same one as Home's Study button: the welcome-
 
 ## Motion and event ownership
 
-Zayt blinks and looks around on calm days. A steady day brings a small bounce, an eager day a double bounce, and a new or returning reader gets a wave. On pause Zayt sits and blinks. The last-hour ready stance and the kept-day pose hold still. On a live widget the launcher fades between poses as the state changes. A freshly inflated widget opens directly on the current pose.
+Zayt blinks and looks around on calm days. A steady day brings a small bounce, an eager day a double bounce, and a new or returning reader gets a wave. On pause Zayt sits and blinks. The last-hour ready stance and the kept-day pose hold still. On a live widget the new pose appears while the previous one lifts and fades. Each new pose starts visibly because Android 10 could briefly clear the mascot with its default layout transition. A freshly inflated widget opens on the current pose.
 
 When a locally committed review meets the minimum, makes up a day or earns back a streak, the first background transition consumes the event. A done day can play one hop with sparkles, and a milestone can play a turn. The clip lands on the day's still. The existing follow-up refresh retires the event after twelve seconds. A routine publication, pin or resize cannot earn a celebration. Changing accounts or restoring local data discards a pending event.
 

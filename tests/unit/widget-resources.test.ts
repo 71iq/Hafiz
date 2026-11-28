@@ -111,8 +111,12 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
       path.join(root, "android/app/src/main/java/com/anonymous/hafiz/widget/WidgetZayt.kt"),
       "utf8",
     );
-    const stills = [...kotlin.matchAll(/^  [A-Z_]+\(R\.drawable\.(hafiz_zayt_\w+)\)/gm)].map((m) => m[1]);
+    const poses = [...kotlin.matchAll(/^  [A-Z_]+\(R\.drawable\.(hafiz_zayt_\w+), R\.id\.(\w+)\)/gm)];
+    const stills = poses.map((m) => m[1]);
     const player = read("layout/hafiz_zayt_player.xml");
+    expect([...player.matchAll(/android:id="@\+id\/(zayt_layer_\w+)"/g)].map((m) => m[1])).toEqual(
+      poses.map((m) => m[2]),
+    );
     const layers = [...player.matchAll(/android:(?:src|indeterminateDrawable)="@drawable\/(\w+)"/g)];
     expect(stills.length).toBeGreaterThan(0);
     expect(layers).toHaveLength(stills.length);

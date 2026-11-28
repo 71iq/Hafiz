@@ -4,6 +4,8 @@
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">match_parent</item>
         <item name="android:importantForAccessibility">no</item>
+        <item name="android:enabled">false</item>
+        <item name="android:stateListAnimator">@animator/hafiz_zayt_arrive</item>
         <!-- The invisible, width-capped widget_zayt ImageView sizes the parent. The player
              receives that exact box on FrameLayout's second measure. -->
         <item name="android:maxWidth">1dp</item>
