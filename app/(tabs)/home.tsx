@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect, useRef } from "react";
+import React, { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import {
   ActivityIndicator,
   View,
@@ -54,6 +54,8 @@ import {
   MEANINGS_DECK_ID,
 } from "@/lib/fsrs/queries";
 import { WirdStreakCard } from "@/components/habit/WirdStreakCard";
+import { useHomeCard } from "@/lib/engagement/use-home-card";
+import { formatClockTime } from "@/lib/engagement/home-card";
 import { MotivationCheckCard } from "@/components/habit/MotivationCheckCard";
 import { logEngagement } from "@/lib/engagement/log";
 import { WirdReminderBanner } from "@/components/notifications/WirdReminderBanner";
@@ -64,7 +66,7 @@ import { WirdPlanCard } from "@/components/hifz/WirdPlanCard";
 import { WelcomeBackCard } from "@/components/hifz/WelcomeBackCard";
 import { ElsewhereBackCard, WelcomeBackHomeCard } from "@/components/habit/WelcomeBackHomeCard";
 import { ELSEWHERE_BACK_SEEN_KEY } from "@/lib/engagement/return";
-import { lighterStep } from "@/lib/engagement/step";
+import { fullMinimum, lighterStep } from "@/lib/engagement/step";
 import { elsewhereBackShows, welcomeBackFacts, welcomeBackPlacement, welcomeBackStep } from "@/lib/engagement/welcome-back";
 import { isRestDay } from "@/lib/habit/rest-days";
 import { accountHonorsEngagementSettings } from "@/lib/habit/settings";
@@ -666,6 +668,26 @@ export default function HomeScreen() {
     markFullWirdIfComplete(db, { now: new Date(), remaining: remainingToday }).catch(console.warn);
   }, [db, dueLoaded, habit?.streak.doneToday, remainingToday]);
 
+  // 8.3: the streak card's model, from the engagement view of today.
+  const planUnit = wird?.plan.unit ?? null;
+  const pagesLeftToday = wird && wird.plan.unit !== "ayah" ? wird.todo.length : 0;
+  const homeCardPlanLeft = useMemo(
+    () => (pagesLeftToday > 0 ? ({ unit: "pages", pages: pagesLeftToday } as const) : null),
+    [pagesLeftToday],
+  );
+  const { card: homeCard, failed: homeCardFailed, actions: homeCardActions } = useHomeCard(db, habit, {
+    language: uiLanguage,
+    step,
+    planUnit,
+    // Unknown while the wird loads; without a plan there is no wird review to wait for.
+    wirdLeft: wird === undefined || (wird !== null && reviewLeftToday(wird, { remediationDue, ayahReviewsDue })),
+    planLeft: homeCardPlanLeft,
+    newLinesLeft: wird ? Math.max(0, wird.newLines - wird.memorizeLinesToday) : 0,
+    hasMemorized: memorizedCards > 0 || (wird?.memorizedPages ?? 0) > 0,
+    showZayt,
+    graceNoteDismissed: !!habit && habit.recentGraceDay !== null && graceNoteSeen === habit.recentGraceDay,
+  });
+
   const dismissGraceNote = useCallback(() => {
     const seen = habit?.recentGraceDay;
     if (!seen) return;
@@ -926,22 +948,27 @@ export default function HomeScreen() {
               else openReminderRoute(db, route).catch(console.warn);
             }}
           />
-          {habit ? (
+          {habit && homeCard ? (
             <WirdStreakCard
+              model={homeCard.model}
               overview={habit}
               language={uiLanguage}
               isDark={isDark}
               s={s}
-              graceNoteDismissed={habit.recentGraceDay !== null && graceNoteSeen === habit.recentGraceDay}
+              zaytHere={zaytHolder === "streak"}
               onDismissGraceNote={dismissGraceNote}
               onOpenBreak={() => {
                 setBreakReason(undefined);
                 setHabitBreakOpen(true);
               }}
-              // Unknown while the wird loads; without a plan there is no wird review to wait for.
-              wirdLeft={wird === undefined || (wird !== null && reviewLeftToday(wird, { remediationDue, ayahReviewsDue }))}
+              onLater={homeCardActions.later}
+              onDeclineEarnBack={homeCardActions.declineEarnBack}
+              onFinishStrong={homeCardActions.finishStrong}
+              onToast={setToast}
+              rulesMinimum={fullMinimum(habit.settings.minimum, wird?.plan.unit ?? null)}
+              rulesCutoff={formatClockTime(homeCard.times.cutoffTomorrow, uiLanguage)}
             />
-          ) : habitFailed ? null : (
+          ) : habitFailed || homeCardFailed ? null : (
             // Hold the card's place while it loads, so the content below does not jump down.
             <Skeleton isDark={isDark} height={64} borderRadius={24} className="mt-4" accessibilityElementsHidden />
           )}

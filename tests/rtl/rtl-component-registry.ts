@@ -155,6 +155,12 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "Answer and scale chips wrap through MirroredRow; the scale ends and buttons follow the interface direction and digits.",
   ),
   entry(
+    "components/habit/StreakRulesSheet.tsx",
+    "overlay",
+    "rntl",
+    "Rule lines and More follow the interface direction; the minimum and cutoff use the interface digits.",
+  ),
+  entry(
     "components/habit/RhythmSheet.tsx",
     "overlay",
     "rntl",
@@ -200,7 +206,7 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "components/habit/WirdStreakCard.tsx",
     "card",
     "rntl",
-    "Home streak card mirrors its rows and the progress fill direction follows the interface.",
+    "Home streak card mirrors its rows, Zayt, the month ring and the overflow menu; the progress fill direction follows the interface.",
   ),
   entry(
     "components/habit/ZaytAnimation.tsx",

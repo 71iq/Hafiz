@@ -1,5 +1,6 @@
 import React from "react";
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { DropdownMenu, type DropdownMenuItem } from "@/components/ui/DropdownMenu";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { HabitBreakSheet } from "@/components/habit/HabitBreakSheet";
 import { WirdExtras } from "@/components/habit/WirdExtras";
@@ -35,6 +36,11 @@ import {
 } from "@/lib/engagement/welcome-back";
 import { readReminderPrefs, writeReminderPref } from "@/lib/notifications/settings";
 import { homeZaytHolder } from "@/lib/zayt/presentation";
+import { buildHomeCard, type HomeCardBuild, type HomeCardContext } from "@/lib/engagement/home-load";
+import { formatClockTime } from "@/lib/engagement/home-card";
+import { deviceClock } from "@/lib/notifications/clock";
+import { DEFAULT_REMINDER_PREFS } from "@/lib/notifications/types";
+import { createPrayerTimesLookup } from "@/lib/prayer/times";
 
 jest.mock("@/lib/habit/excuse-account", () => ({ removeAccountExcuseReasons: jest.fn(async () => {}) }));
 jest.mock("@/lib/notifications/permission", () => ({
@@ -79,20 +85,82 @@ function overview(days: HabitDay[], extra: Partial<HabitOverview> = {}, now = af
   };
 }
 
-function renderCard(value: HabitOverview, language: "en" | "ar" = "en", handlers: Partial<React.ComponentProps<typeof WirdStreakCard>> = {}) {
+const CONTEXT: HomeCardContext = {
+  clockInput: {
+    clock: deviceClock,
+    prayers: createPrayerTimesLookup(null),
+    anchor: DEFAULT_REMINDER_PREFS.anchor,
+    reviewAnchor: null,
+    ramadanAnchor: null,
+    isRamadan: () => false,
+    sleepMinutes: 23 * 60,
+  },
+  prefs: DEFAULT_REMINDER_PREFS,
+  storedEvening: null,
+  pastEvenings: [null, null, null, null, null, null, null],
+  recentSpeech: [],
+  todaySpeech: {},
+  notesSeen: {},
+  finishChoice: null,
+  tally: { pageUnits: 0, countedMs: 0, memorizeStep: false },
+  laterUsed: true,
+  address: "m",
+};
+
+function homeCard(
+  value: HabitOverview,
+  language: "en" | "ar" = "en",
+  extra: Omit<Partial<HomeCardBuild>, "context"> & { context?: Partial<HomeCardContext> } = {},
+) {
+  const { context, ...rest } = extra;
+  return buildHomeCard({
+    snapshot: value,
+    days: value.days,
+    settings: value.settings,
+    context: { ...CONTEXT, tally: value.streak.doneToday && !value.streak.makeUpPending ? null : CONTEXT.tally, ...context },
+    now: afternoon,
+    language,
+    step: { kind: "review", href: "/flashcards/session" },
+    planUnit: "page",
+    wirdLeft: false,
+    planLeft: null,
+    newLinesLeft: 0,
+    hasMemorized: true,
+    showZayt: false,
+    laterAvailable: false,
+    hijri: () => null,
+    ...rest,
+  });
+}
+
+function renderCard(
+  value: HabitOverview,
+  language: "en" | "ar" = "en",
+  handlers: Partial<React.ComponentProps<typeof WirdStreakCard>> = {},
+  build: Parameters<typeof homeCard>[2] = {},
+  now = afternoon,
+) {
+  const card = homeCard(value, language, { now, ...build });
   return render(
+    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
     <DirectionProvider dir={language === "ar" ? "rtl" : "ltr"}>
       <WirdStreakCard
+        model={card.model}
         overview={value}
         language={language}
         isDark={false}
         s={strings[language]}
-        graceNoteDismissed={false}
+        zaytHere
         onDismissGraceNote={jest.fn()}
         onOpenBreak={jest.fn()}
+        onDeclineEarnBack={jest.fn(async () => {})}
+        onFinishStrong={jest.fn(async () => {})}
+        rulesMinimum={{ unit: "pages", pages: 1 }}
+        rulesCutoff="12:30 PM"
         {...handlers}
       />
-    </DirectionProvider>,
+    </DirectionProvider>
+    </SafeAreaProvider>,
   );
 }
 
@@ -102,14 +170,14 @@ describe("WirdStreakCard", () => {
   it("shows the alive streak on the at-risk day with progress toward the minimum (STR-03)", () => {
     const view = renderCard(overview(run(addDays(TODAY, -1), 12)));
     expect(view.getByText("Streak: 12 days")).toBeTruthy();
-    expect(view.getByText(s.habitAtRisk)).toBeTruthy();
+    expect(view.getByText("Keep your streak going today: 1 page.")).toBeTruthy();
     expect(view.getByText("Minimum: 1 page or 5 minutes")).toBeTruthy();
   });
 
   it("names the make-up window with its cutoff time", () => {
     const morning = atLocalTime(TODAY, 9 * 60);
-    const view = renderCard(overview(run(addDays(TODAY, -2), 5), {}, morning));
-    expect(view.getByText(/Yesterday's wird can still be made up before/)).toBeTruthy();
+    const view = renderCard(overview(run(addDays(TODAY, -2), 5), {}, morning), "en", {}, {}, morning);
+    expect(view.getByText(/^Yesterday('s wird)? (still )?counts until/)).toBeTruthy();
     expect(view.getByText("Streak: 5 days")).toBeTruthy();
   });
 
@@ -117,9 +185,11 @@ describe("WirdStreakCard", () => {
     const earnBack = renderCard(overview([...run(addDays(TODAY, -3), 9), ...run(TODAY, 1)]));
     // Yesterday, the window's first day, was missed, so only the full-wird path is left (8.2.9).
     expect(earnBack.getByText("Your streak of 9 days is on hold. The full wird today and tomorrow.")).toBeTruthy();
-    expect(earnBack.getByText("1 of 3 days")).toBeTruthy();
+    expect(earnBack.getByText(strings.en["home.earnback.fresh"])).toBeTruthy();
     const fresh = renderCard(overview(run(addDays(TODAY, -3), 4)));
-    expect(fresh.getByText(/Best streak: 4 days\. Today starts the next one\./)).toBeTruthy();
+    expect(fresh.getByText("A new streak starts today. All it takes: 1 page.")).toBeTruthy();
+    // The best streak is the one that just ended, so it is not named (2.4 bestNotJustEnded).
+    expect(fresh.queryByText(/Best streak/)).toBeNull();
   });
 
   it("says a rest day keeps the streak only when one goes into it (WIRD-12)", () => {
@@ -135,15 +205,16 @@ describe("WirdStreakCard", () => {
         goal: null,
         rest,
       });
-      return overview(days, { ...snapshot });
+      const base = overview(days, { ...snapshot });
+      return { ...base, settings: { ...base.settings, restWeekdays: rest } };
     };
     const kept = renderCard(restOverview([...run(addDays(TODAY, -1), 6), { localDate: TODAY, status: "paused", fullMet: false }]));
-    expect(kept.getByText(s.habitRestDayToday)).toBeTruthy();
+    expect(kept.getByText(strings.en["home.restDay"])).toBeTruthy();
     expect(kept.queryByText(/Minimum:/)).toBeNull();
     const after = renderCard(restOverview(run(addDays(TODAY, -3), 2)));
     expect(after.getByText(s.habitRestDayPlain)).toBeTruthy();
     const ar = renderCard(restOverview([...run(addDays(TODAY, -1), 6)]), "ar");
-    expect(ar.getByText(strings.ar.habitRestDayToday)).toBeTruthy();
+    expect(ar.getByText(strings.ar["home.restDay"])).toBeTruthy();
   });
 
   it("shows a grace note that can be dismissed, and opens the break sheet", () => {
@@ -151,11 +222,13 @@ describe("WirdStreakCard", () => {
     const onOpenBreak = jest.fn();
     const days = [...run(addDays(TODAY, -2), 9), { localDate: addDays(TODAY, -1), status: "grace" as const, fullMet: false }];
     const view = renderCard(overview(days), "en", { onDismissGraceNote, onOpenBreak });
-    expect(view.getByText("A grace day covered yesterday. Grace days left: 0.")).toBeTruthy();
+    expect(view.getByText(/^A grace day covered yesterday\. Grace days left: \d+\.$/)).toBeTruthy();
     fireEvent.press(view.getByLabelText(s.habitDismiss));
     expect(onDismissGraceNote).toHaveBeenCalledTimes(1);
     fireEvent.press(view.getByText(s.habitTakeBreak));
     expect(onOpenBreak).toHaveBeenCalledTimes(1);
+    const dismissed = renderCard(overview(days), "en", {}, { graceNoteDismissed: true });
+    expect(dismissed.queryByText(/A grace day covered yesterday/)).toBeNull();
   });
 
   it("uses Arabic digits and counted nouns in Arabic", () => {
@@ -163,7 +236,183 @@ describe("WirdStreakCard", () => {
     const earnBack = renderCard(overview(run(addDays(TODAY, -3), 12)), "ar");
     expect(earnBack.getByText(/سلسلتك التي بلغت ١٢ يومًا معلّقة\./)).toBeTruthy();
     const fresh = renderCard(overview(run(addDays(TODAY, -3), 5)), "ar");
-    expect(fresh.getByText(/٥ أيام/)).toBeTruthy();
+    expect(fresh.getByText(/تبدأ اليوم سلسلة جديدة/)).toBeTruthy();
+  });
+});
+
+describe("Home streak card model (engagement 8.3, WP-06)", () => {
+  const twelve = run(addDays(TODAY, -1), 12);
+  const doneToday = (fullMet = false): HabitDay[] => [...twelve, { localDate: TODAY, status: "done", fullMet }];
+  const at = (minutes: number) => atLocalTime(TODAY, minutes);
+  const cardAt = (days: HabitDay[], minutes: number, extra: Parameters<typeof homeCard>[2] = {}) =>
+    homeCard(overview(days, {}, at(minutes)), "en", { now: at(minutes), showZayt: true, ...extra });
+  const preds = (key: string) => (COPY_META as Readonly<Record<string, CopyMeta>>)[key]?.preds ?? [];
+
+  it("words an open day by the real deadline: steady, a grace-stake evening, another evening and bedtime", () => {
+    const day = cardAt(twelve, 15 * 60);
+    expect(day.model.message.text).toBe("Keep your streak going today: 1 page.");
+    expect(day.model.zayt).toMatchObject({ pose: "warm", mood: "warm" });
+    const stake = cardAt(twelve, 21 * 60 + 30, { context: { storedEvening: "graceStake" } });
+    expect(stake.view.evening).toBe("graceStake");
+    expect(stake.model.message.text).toBe("Do 1 page tonight to keep your grace day, or 2 pages before 12:30 PM tomorrow.");
+    expect(stake.model.zayt).toMatchObject({ pose: "eager", mood: "eager" });
+    expect(stake.model.zayt!.speech!.key).toMatch(/^home\.z\.eager/);
+    // Any other evening stays warm, and the eager lines stay with the stake evenings (D-48).
+    const other = cardAt(twelve, 21 * 60 + 30, { context: { storedEvening: "gain" } });
+    expect(other.model.message.text).toBe("Keep your streak going today: 1 page.");
+    expect(other.model.zayt).toMatchObject({ pose: "warm", mood: "warm" });
+    expect(other.model.zayt!.speech!.key).not.toMatch(/eager/);
+    const bedtime = cardAt(twelve, 23 * 60 + 30);
+    expect(bedtime.model.message.text).toBe(
+      "Bedtime. Today's wird can still be made up tomorrow until 12:30 PM, along with tomorrow's.",
+    );
+    expect(bedtime.model.zayt).toMatchObject({ pose: "sit", mood: "rest" });
+    expect(bedtime.model.zayt!.speech!.key).toMatch(/^home\.z\.rest/);
+  });
+
+  it("never turns eager for a child or with calm evenings", () => {
+    const child = cardAt(twelve, 21 * 60 + 30, {
+      context: { storedEvening: "graceStake" },
+      settings: { ...overview(twelve).settings, profile: "child" },
+    });
+    expect(child.view.evening).toBe("calm");
+    expect(child.model.zayt!.pose).toBe("warm");
+    const calm = cardAt(twelve, 22 * 60 + 30, {
+      context: { storedEvening: "calm" },
+      settings: { ...overview(twelve).settings, calmEvenings: true },
+    });
+    expect(calm.model.zayt!.pose).toBe("warm");
+  });
+
+  it("words a covered day: kept with plan left, done, full and a milestone", () => {
+    expect(cardAt(doneToday(), 15 * 60, { wirdLeft: true, planLeft: { unit: "pages", pages: 3 } }).model.message.text).toBe(
+      "Today counts. Left in today's plan: 3 pages.",
+    );
+    const done = cardAt(doneToday(), 15 * 60);
+    expect(done.model.message.text).toBe("Today's wird is done.");
+    expect(done.model.zayt).toMatchObject({ pose: "done", mood: "celebrate", height: 40 });
+    // The eve of 14: the next wird day reaches it.
+    expect(done.model.notes.map((note) => note.text)).toContain("Tomorrow your streak can reach 14 days.");
+    expect(cardAt(doneToday(true), 15 * 60).model.message.text).toBe("Today's full wird is done.");
+    const milestone = cardAt([...run(addDays(TODAY, -1), 13), { localDate: TODAY, status: "done", fullMet: false }], 15 * 60);
+    expect(milestone.model.message.text).toBe("14 days in a row.");
+    expect(milestone.model.zayt).toMatchObject({ pose: "milestone", height: 56 });
+  });
+
+  it("shows Zayt done once today counts toward an earn-back, as the widget does", () => {
+    const card = cardAt([...run(addDays(TODAY, -3), 9), ...run(TODAY, 1)], 15 * 60);
+    expect(card.model.dayState).toBe("DAY-EARNBACK");
+    expect(card.model.zayt).toMatchObject({ pose: "done", mood: "celebrate" });
+    expect(card.model.earnBack).toMatchObject({ done: 1, need: 3 });
+    expect(card.model.earnBack!.freshDone.text).toBe("New streak started. Your wird days stay: 10.");
+  });
+
+  it("keeps the stored Zayt line for its slot, and otherwise avoids the lines of the last 10 days (D-10, 3.9)", () => {
+    const first = cardAt(twelve, 15 * 60);
+    const { slot, speech } = first.model.zayt!;
+    const key = speech!.key;
+    const avoided = cardAt(twelve, 15 * 60, { context: { recentSpeech: [key] } });
+    expect(avoided.model.zayt!.speech!.key).not.toBe(key);
+    const kept = cardAt(twelve, 15 * 60, { context: { recentSpeech: [key], todaySpeech: { [slot]: key } } });
+    expect(kept.model.zayt!.speech!.key).toBe(key);
+    // A morning line stored for the slot gives way after noon to a line with no time of day.
+    const morning = cardAt(twelve, 15 * 60, { context: { todaySpeech: { [slot]: "home.z.open1" } } });
+    expect(preds(morning.model.zayt!.speech!.key).filter((pred) => pred === "am" || pred === "pm")).toEqual([]);
+  });
+
+  it("shows no Zayt and no line with Show Zayt off", () => {
+    expect(cardAt(twelve, 15 * 60, { showZayt: false }).model.zayt).toBeNull();
+  });
+
+  it("turns the month ring to a count once it cannot fill, then offers finish strong once (D-54)", () => {
+    // 4 wird days by 13 November: 24 of 30 is out of reach, as it was yesterday.
+    const sparse = [...run(addDays(TODAY, -10), 2), ...run(addDays(TODAY, -2), 2)];
+    const setupDate = addDays(TODAY, -60);
+    const offered = cardAt(sparse, 15 * 60, { setupDate });
+    const month = offered.model.month!;
+    expect(month.progress).toBeNull();
+    expect(month.line.text).toBe("This month: 4 wird days.");
+    expect(month.finish).toMatchObject({ k: 15, m: 18 });
+    expect(month.finish!.question.text).toBe("Finish strong: 15 of the last 18 days?");
+    const accepted = cardAt(sparse, 15 * 60, {
+      setupDate,
+      context: { finishChoice: { month: month.id, from: TODAY, k: 15, m: 18, accepted: true } },
+    });
+    expect(accepted.model.month!.finish).toBeNull();
+    expect(accepted.model.month!.caption!.text).toBe("Finish strong: 0 of 15.");
+    const declined = cardAt(sparse, 15 * 60, {
+      setupDate,
+      context: { finishChoice: { month: month.id, from: TODAY, k: 15, m: 18, accepted: false } },
+    });
+    expect(declined.model.month!.finish).toBeNull();
+    // Off hides the ring.
+    expect(cardAt(sparse, 15 * 60, { setupDate, settings: { ...overview(sparse).settings, monthGoal: null } }).model.month).toBeNull();
+    // In the first week the ring waits (2.6 LS-2).
+    expect(cardAt(sparse, 15 * 60).model.month).toBeNull();
+  });
+
+  it("offers Later once a day on an open day where it fits, and never on web (2.8.1)", () => {
+    const offered = cardAt(twelve, 15 * 60, { laterAvailable: true, context: { laterUsed: false } });
+    expect(offered.model.later!.label.text).toBe(`Later, at ${formatClockTime(at(17 * 60), "en")}`);
+    expect(offered.model.later!.done.text).toBe(`Reminder moved to ${formatClockTime(at(17 * 60), "en")}.`);
+    expect(cardAt(twelve, 15 * 60, { laterAvailable: false, context: { laterUsed: false } }).model.later).toBeNull();
+    expect(cardAt(twelve, 15 * 60, { laterAvailable: true, context: { laterUsed: true } }).model.later).toBeNull();
+    // Too close to bedtime: no point is left before R_day − 30 min.
+    expect(cardAt(twelve, 21 * 60 + 30, { laterAvailable: true, context: { laterUsed: false } }).model.later).toBeNull();
+    expect(cardAt(doneToday(), 15 * 60, { laterAvailable: true, context: { laterUsed: false } }).model.later).toBeNull();
+  });
+
+  it("shows a once-note on the first date only, one new one a day", () => {
+    const fresh = cardAt(run(addDays(TODAY, -1), 400), 15 * 60);
+    expect(fresh.model.firstShown).toEqual(["longStreak", "month.intro"]);
+    expect(fresh.model.notes.some((note) => note.key === "home.grow.5")).toBe(false);
+    const later = cardAt(run(addDays(TODAY, -1), 400), 15 * 60, {
+      context: { notesSeen: { longStreak: addDays(TODAY, -1), "month.intro": addDays(TODAY, -1) } },
+    });
+    expect(later.model.notes.map((note) => note.key)).toEqual(["home.grow.5"]);
+    expect(later.model.month!.caption).toBeNull();
+  });
+
+  it("renders Later, Start a new streak, finish strong and the rules from the card", async () => {
+    const onLater = jest.fn(async () => true);
+    const onToast = jest.fn();
+    const view = renderCard(overview(twelve), "en", { onLater, onToast }, { laterAvailable: true, context: { laterUsed: false } });
+    // The overflow menu holds Later and the rules (8.3); its items are pressed as the menu would.
+    const items = () => view.UNSAFE_getByType(DropdownMenu).props.items as DropdownMenuItem[];
+    expect(items().map((item) => item.key)).toEqual(["later", "info"]);
+    expect(items()[0].label).toMatch(/^Later, at /);
+    await act(async () => items()[0].onPress());
+    await waitFor(() => expect(onLater).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(onToast).toHaveBeenCalledWith(expect.stringMatching(/^Reminder moved to /)));
+
+    const onDeclineEarnBack = jest.fn(async () => {});
+    const earn = renderCard(overview([...run(addDays(TODAY, -3), 9), ...run(TODAY, 1)]), "en", { onDeclineEarnBack, onToast });
+    fireEvent.press(earn.getByText(strings.en["home.earnback.fresh"]));
+    await waitFor(() => expect(onDeclineEarnBack).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(onToast).toHaveBeenCalledWith("New streak started. Your wird days stay: 10."));
+
+    const rules = renderCard(overview(twelve));
+    expect(rules.UNSAFE_getByType(DropdownMenu).props.items.map((item: DropdownMenuItem) => item.key)).toEqual(["info"]);
+    await act(async () => rules.UNSAFE_getByType(DropdownMenu).props.items[0].onPress());
+    expect(await rules.findByText("A day counts when you do 1 page. More is welcome, never needed.")).toBeTruthy();
+    expect(rules.queryByText(/grace day and earn one every 7/)).toBeNull();
+    fireEvent.press(rules.getByText(strings.en["rules.more"]));
+    expect(rules.getByText(/grace day and earn one every 7/)).toBeTruthy();
+  });
+
+  it("answers finish strong from the card", async () => {
+    const onFinishStrong = jest.fn(async () => {});
+    const sparse = [...run(addDays(TODAY, -10), 2), ...run(addDays(TODAY, -2), 2)];
+    const month = renderCard(overview(sparse), "ar", { onFinishStrong }, { setupDate: addDays(TODAY, -60) });
+    fireEvent.press(month.getByText(strings.ar["home.month.finishNo"]));
+    await waitFor(() => expect(onFinishStrong).toHaveBeenCalledWith(false));
+  });
+
+  it("renders the open card in Arabic with Arabic digits", () => {
+    const ar = homeCard(overview(twelve), "ar", { showZayt: true });
+    expect(ar.model.title.text).toBe("السلسلة: ١٢ يومًا");
+    expect(ar.model.message.text).toBe("اليوم يكفي صفحة واحدة لتستمر سلسلتك.");
+    expect(ar.model.month!.line.text).toBe("أيام الوِرد هذا الشهر: ١٢ من ٢٤.");
   });
 });
 

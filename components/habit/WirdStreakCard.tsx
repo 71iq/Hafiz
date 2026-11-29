@@ -1,268 +1,369 @@
+import { useRef, useState } from "react";
 import { Pressable, View } from "react-native";
-import { CalendarCheck2, CalendarClock, Moon, PauseCircle, RotateCcw, Sprout, X as XIcon } from "lucide-react-native";
-import { Text } from "@/components/ui/Text";
+import Svg, { Circle } from "react-native-svg";
+import { BellRing, Info, X as XIcon } from "lucide-react-native";
+import { Button } from "@/components/ui/Button";
+import { DropdownMenu, type DropdownMenuItem } from "@/components/ui/DropdownMenu";
 import { MirroredRow } from "@/components/ui/MirroredRow";
 import { Progress } from "@/components/ui/Progress";
-import { renderCopy } from "@/lib/engagement/copy";
-import { earnBackPath } from "@/lib/engagement/earn-back-path";
+import { Text } from "@/components/ui/Text";
+import { StreakRulesSheet } from "@/components/habit/StreakRulesSheet";
+import { ZaytAnimation, ZaytStill } from "@/components/habit/ZaytAnimation";
+import type { HomeCardModel, HomeNote, HomeZayt } from "@/lib/engagement/home-card";
+import type { StepAmount } from "@/lib/engagement/step";
 import type { HabitOverview } from "@/lib/habit/queries";
-import { isEveOfStreakTier } from "@/lib/habit/milestones";
-import { addDays, weekdayOf } from "@/lib/habit/dates";
 import { formatDays, formatMinutes, formatNumber, formatPages } from "@/lib/i18n/count";
 import type { UIStrings } from "@/lib/i18n/strings";
 import { interpolate } from "@/lib/i18n/useStrings";
 import { useSettings } from "@/lib/settings/context";
-import { mutedIconColor } from "@/lib/ui/theme-icons";
+import { accentIconColor, mutedIconColor } from "@/lib/ui/theme-icons";
+
+export { formatShortDate } from "@/lib/engagement/home-card";
 
 /** Card notes at 13 px in a darker warm tone, readable on the tinted card. */
 const CAPTION_CLASS = "text-warm-600 dark:text-neutral-400";
 const CAPTION_STYLE = { fontSize: 13, lineHeight: 18 } as const;
+const RING = 22;
+const RING_STROKE = 3;
 
 type Props = {
-  overview: HabitOverview;
+  model: HomeCardModel;
+  /** The deployed footer: the streak goal and held grace days. */
+  overview: Pick<HabitOverview, "goal" | "graceHeld" | "settings">;
   language: "en" | "ar";
   isDark: boolean;
   s: UIStrings;
-  /** Hide the grace note after the user has seen it. */
-  graceNoteDismissed: boolean;
+  /** Zayt holds this card (5.2: no welcome back or juz notice has it). */
+  zaytHere: boolean;
   onDismissGraceNote: () => void;
-  /** Today's plan still has pages or lines left, so a met minimum is "safe", not "done". */
-  wirdLeft?: boolean;
   onOpenBreak: () => void;
+  /** 2.8.1: the Later the model offers. Resolves to whether it was set. */
+  onLater?: () => Promise<boolean>;
+  /** 6.2: Start a new streak instead. */
+  onDeclineEarnBack?: () => Promise<void>;
+  /** D-54: the finish-strong answer. */
+  onFinishStrong?: (accepted: boolean) => Promise<void>;
+  onToast?: (message: string) => void;
+  /** 8.9 {{minimum}} and {{cutoff}} for the rules sheet. */
+  rulesMinimum: StepAmount;
+  rulesCutoff: string;
 };
 
-/** Arabic dates and times use Arabic-Indic digits throughout, never a mix with Latin digits. */
-function dateLocale(language: "en" | "ar"): string {
-  return language === "ar" ? "ar-u-nu-arab" : "en";
+function MonthRing({ progress, accent, track }: { progress: number | null; accent: string; track: string }) {
+  const radius = (RING - RING_STROKE) / 2;
+  const length = 2 * Math.PI * radius;
+  // Count only (D-54): the ring shows as a plain outline with no share to fill.
+  const share = progress === null ? 0 : Math.max(0, Math.min(1, progress));
+  return (
+    <Svg width={RING} height={RING} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Circle cx={RING / 2} cy={RING / 2} r={radius} stroke={track} strokeWidth={RING_STROKE} fill="none" />
+      {share > 0 ? (
+        <Circle
+          cx={RING / 2}
+          cy={RING / 2}
+          r={radius}
+          stroke={accent}
+          strokeWidth={RING_STROKE}
+          fill="none"
+          strokeLinecap="round"
+          strokeDasharray={`${length * share} ${length}`}
+          transform={`rotate(-90 ${RING / 2} ${RING / 2})`}
+        />
+      ) : null}
+    </Svg>
+  );
 }
 
-function formatClockTime(at: Date, language: "en" | "ar"): string {
-  return at.toLocaleTimeString(dateLocale(language), { hour: "numeric", minute: "2-digit" });
-}
-
-export function formatShortDate(localDate: string, language: "en" | "ar"): string {
-  const [year, month, day] = localDate.split("-").map(Number);
-  return new Date(year, month - 1, day).toLocaleDateString(dateLocale(language), {
-    month: "short",
-    day: "numeric",
-  });
-}
-
-/** The card's one line for today's state. Exported for the engagement lifecycle suite (WP-00). */
-export function headlineMessage(overview: HabitOverview, language: "en" | "ar", s: UIStrings, wirdLeft: boolean): string {
-  const { headline } = overview;
-  switch (headline.kind) {
-    case "done_today":
-      // The minimum keeps the streak; while the day's plan still has work, the wird is not "done".
-      return wirdLeft ? s.habitMinimumMet : s.habitDoneToday;
-    case "excused_today":
-      return s.habitExcusedToday;
-    case "kept_today":
-      return s.habitKeptToday;
-    case "rest_day":
-      // "Your streak is safe" only when a run goes into the rest day.
-      return headline.length > 0 ? s.habitRestDayToday : s.habitRestDayPlain;
-    case "paused":
-      return interpolate(s.habitPausedUntil, { date: formatShortDate(headline.until, language) });
-    case "make_up_open":
-      return interpolate(s.habitMakeUpOpen, { time: formatClockTime(headline.cutoff, language) });
-    case "earn_back": {
-      // 8.3 home.earnback: the way back names only a path the window still allows (8.2.9).
-      const todayFull = overview.days.some((day) => day.localDate === overview.today && day.fullMet);
-      const path = earnBackPath(headline.earnBack, overview.today, overview.streak.doneToday, todayFull);
-      const pathText = path ? (renderCopy(path.key, { weekday: weekdayText(path.weekdayDate, language, s) }, { language }) ?? "") : "";
-      const key = overview.settings.showStreak === false ? "home.earnback.plain" : "home.earnback";
-      return (renderCopy(key, { days: headline.earnBack.brokenLength, path: pathText }, { language }) ?? "").trim();
-    }
-    case "fresh_start": {
-      const template = weekdayOf(overview.today) === 1 ? s.habitFreshStartMonday : s.habitFreshStart;
-      return interpolate(template, { longestDays: formatDays(headline.longest, language) });
-    }
-    case "at_risk":
-      return s.habitAtRisk;
-    case "start":
-    case "empty":
-      return s.habitBeginToday;
-  }
-}
-
-const WEEKDAY_KEYS = [
-  "habitWeekdaySunday",
-  "habitWeekdayMonday",
-  "habitWeekdayTuesday",
-  "habitWeekdayWednesday",
-  "habitWeekdayThursday",
-  "habitWeekdayFriday",
-  "habitWeekdaySaturday",
-] as const;
-
-function weekdayText(date: string | null, _language: "en" | "ar", s: UIStrings): string | undefined {
-  return date ? s[WEEKDAY_KEYS[weekdayOf(date)]] : undefined;
-}
-
-function HeadlineIcon({ kind, color }: { kind: HabitOverview["headline"]["kind"]; color: string }) {
-  switch (kind) {
-    case "paused":
-      return <PauseCircle size={15} color={color} />;
-    case "excused_today":
-      return <Moon size={15} color={color} />;
-    case "make_up_open":
-      return <CalendarClock size={15} color={color} />;
-    case "earn_back":
-      return <RotateCcw size={15} color={color} />;
-    case "fresh_start":
-    case "start":
-    case "empty":
-      return <Sprout size={15} color={color} />;
-    default:
-      return <CalendarCheck2 size={15} color={color} />;
-  }
+function ZaytArt({ zayt }: { zayt: HomeZayt }) {
+  if (zayt.art.kind === "rest") return <ZaytStill tier="S" height={zayt.height} />;
+  // A still on Home (5.2): the moment's clip plays at session end, where it happened.
+  return <ZaytAnimation tier="S" animation={zayt.art.animation} height={zayt.height} presentationId={null} />;
 }
 
 /**
- * The Home streak card (5.3). The count shows the alive streak even before today's wird (STR-03),
- * with one calm message for today's state, progress toward the minimum, the streak goal, held grace
- * days and a way to mark an excuse or pause. No sad states, no fear.
+ * The Home streak card (8.3, 2.9). One main line for today's state from the engagement model, the
+ * notes that go with it, progress toward the minimum, the earn-back dots with a way to start fresh,
+ * the month ring, Zayt's still and line, and the overflow with Later and the rules. No sad states,
+ * no fear, no countdown.
  */
 export function WirdStreakCard({
+  model,
   overview,
   language,
   isDark,
   s,
-  graceNoteDismissed,
+  zaytHere,
   onDismissGraceNote,
   onOpenBreak,
-  wirdLeft = false,
+  onLater,
+  onDeclineEarnBack,
+  onFinishStrong,
+  onToast,
+  rulesMinimum,
+  rulesCutoff,
 }: Props) {
   const dir = language === "ar" ? "rtl" : "ltr";
-  const accent = isDark ? "#2dd4bf" : "#0d9488";
-  // Muted icons take the theme's secondary text colour, so they match the text beside them.
-  const muted = mutedIconColor(useSettings().effectiveTheme);
-  const { streak, headline, settings, goal } = overview;
-  const showMinimum =
-    headline.kind === "at_risk" ||
-    headline.kind === "empty" ||
-    headline.kind === "start" ||
-    headline.kind === "make_up_open" ||
-    (headline.kind === "earn_back" && !streak.doneToday);
-  // 8.3 home.grace.used says "yesterday", so it shows on the day after the grace day only.
-  const showGraceNote = overview.recentGraceDay === addDays(overview.today, -1) && !graceNoteDismissed;
-  const tomorrowTier = streak.doneToday && isEveOfStreakTier(streak.length);
-  // With no goal, grace or tier line, the break link sits under the message instead of alone in a row.
-  const hasFooterNotes = goal !== null || overview.graceHeld > 0 || tomorrowTier;
-  // The link keeps a 44 pt target around its 18 px line. Negative margins take the extra 13 px above
-  // and below out of the layout, so the card's padding holds whether the link or a wrapped note is
-  // the tallest item in the last row. Under the message it keeps a 6 px gap above its text.
-  const renderBreakLink = (margins: string) => (
-    <Pressable onPress={onOpenBreak} accessibilityRole="button" className={`min-h-[44px] justify-center ${margins}`}>
-      <Text
-        dir={dir}
-        className="text-primary-muted dark:text-primary-bright"
-        style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13, lineHeight: 18 }}
-      >
-        {s.habitTakeBreak}
-      </Text>
-    </Pressable>
+  const { effectiveTheme } = useSettings();
+  const accent = accentIconColor(effectiveTheme);
+  const muted = mutedIconColor(effectiveTheme);
+  const track = isDark ? "#3f3f46" : "#e7e1d8";
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const { goal, graceHeld } = overview;
+  const zayt = zaytHere ? model.zayt : null;
+
+  // One action at a time: a second tap while one runs does nothing.
+  const running = useRef(false);
+  const perform = async <T,>(action: () => Promise<T>, after?: (result: T) => void) => {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    try {
+      const result = await action();
+      after?.(result);
+    } catch (error) {
+      console.warn("[Habit] The streak card action failed:", error);
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  };
+
+  const menu: DropdownMenuItem[] = [
+    ...(model.later && onLater
+      ? [
+          {
+            key: "later",
+            label: model.later.label.text,
+            icon: (color: string) => <BellRing size={16} color={color} />,
+            onPress: () =>
+              void perform(onLater, (set) => {
+                if (set) onToast?.(model.later!.done.text);
+              }),
+          },
+        ]
+      : []),
+    {
+      key: "info",
+      label: model.info.text,
+      icon: (color: string) => <Info size={16} color={color} />,
+      onPress: () => setRulesOpen(true),
+    },
+  ];
+
+  const caption = (key: string, text: string) => (
+    <Text key={key} dir={dir} variant="caption" className={CAPTION_CLASS} style={CAPTION_STYLE}>
+      {text}
+    </Text>
   );
+  const noteView = (note: HomeNote) =>
+    note.dismissible ? (
+      <MirroredRow
+        key={note.id}
+        dir={dir}
+        className="items-start gap-2 rounded-2xl bg-surface-high dark:bg-surface-dark-high px-3 py-2"
+      >
+        <Text
+          dir={dir}
+          className="flex-1 self-center text-charcoal dark:text-neutral-200"
+          style={{ fontFamily: "Manrope_500Medium", fontSize: 13, lineHeight: 18 }}
+        >
+          {note.text}
+        </Text>
+        <Pressable
+          onPress={onDismissGraceNote}
+          accessibilityRole="button"
+          accessibilityLabel={s.habitDismiss}
+          className="w-11 h-11 -my-1.5 items-center justify-center"
+        >
+          <XIcon size={14} color={muted} />
+        </Pressable>
+      </MirroredRow>
+    ) : (
+      caption(note.id, note.text)
+    );
+
+  const footer = [
+    model.lifetime ? caption("lifetime", model.lifetime.text) : null,
+    goal
+      ? caption(
+          "goal",
+          goal.reached
+            ? interpolate(s.habitGoalReached, { days: formatDays(goal.target, language) })
+            : interpolate(s.habitGoalProgress, {
+                done: formatNumber(goal.done, language),
+                target: formatNumber(goal.target, language),
+              }),
+        )
+      : null,
+    model.title.key === "home.title" && graceHeld > 0
+      ? caption("grace", interpolate(s.habitGraceHeld, { n: formatNumber(graceHeld, language) }))
+      : null,
+  ].filter((item) => item !== null);
+
+  const label = [model.title.text, model.message.text].join(". ");
 
   return (
     <View
       className="mt-4 rounded-3xl bg-surface-low dark:bg-surface-dark-low px-4 pt-3 pb-3"
       accessibilityRole="summary"
-      accessibilityLabel={`${s.habitStreakLabel}: ${formatDays(streak.length, language)}. ${headlineMessage(overview, language, s, wirdLeft)}`}
+      accessibilityLabel={label}
     >
-      <MirroredRow dir={dir} className="items-start justify-between gap-3">
-        <MirroredRow dir={dir} className="min-h-[24px] items-center gap-1.5 flex-shrink-0">
-          <HeadlineIcon kind={headline.kind} color={accent} />
-          <Text dir={dir} className="text-charcoal dark:text-neutral-100" style={{ fontFamily: "Manrope_700Bold", fontSize: 15 }}>
-            {interpolate(s.habitStreakCount, { days: formatDays(streak.length, language) })}
-          </Text>
-        </MirroredRow>
-        {/* Start-aligned beside the count. The MirroredRow pins LTR, so the hand-mirrored items-end is the right side in Arabic. */}
+      <MirroredRow dir={dir} className="items-start gap-3">
+        {zayt ? <ZaytArt zayt={zayt} /> : null}
+        {/* The MirroredRow pins LTR, so the hand-mirrored items-end is the start side in Arabic. */}
         <View className={`min-w-0 flex-1 ${dir === "rtl" ? "items-end" : "items-start"}`}>
+          <Text
+            dir={dir}
+            className="text-charcoal dark:text-neutral-100"
+            style={{ fontFamily: "Manrope_700Bold", fontSize: 15, lineHeight: 22 }}
+          >
+            {model.title.text}
+          </Text>
           <Text
             dir={dir}
             className="text-warm-600 dark:text-neutral-400"
             style={{ fontFamily: "Manrope_500Medium", fontSize: 13, lineHeight: 18 }}
           >
-            {headlineMessage(overview, language, s, wirdLeft)}
+            {model.message.text}
           </Text>
-          {hasFooterNotes ? null : renderBreakLink("-mt-[7px] -mb-[13px]")}
         </View>
+        <DropdownMenu triggerLabel={model.info.text} items={menu} align="end" isRTL={dir === "rtl"} />
       </MirroredRow>
 
-      {headline.kind === "earn_back" ? (
-        <MirroredRow dir={dir} className="mt-2.5 items-center gap-2">
-          {[0, 1, 2].map((index) => (
-            <View
-              key={index}
-              className={index < headline.earnBack.daysDone ? "bg-primary-accent dark:bg-primary-bright" : "bg-surface-high dark:bg-surface-dark-high"}
-              style={{ width: 10, height: 10, borderRadius: 5 }}
-            />
-          ))}
-          <Text dir={dir} variant="caption" className={CAPTION_CLASS} style={CAPTION_STYLE}>
-            {interpolate(s.habitEarnBackProgress, { done: formatNumber(headline.earnBack.daysDone, language) })}
-          </Text>
-        </MirroredRow>
+      {zayt?.speech ? (
+        <Text
+          dir={dir}
+          className="mt-2 text-charcoal dark:text-neutral-200"
+          style={{ fontFamily: "Manrope_500Medium", fontStyle: "italic", fontSize: 13, lineHeight: 18 }}
+        >
+          {zayt.speech.text}
+        </Text>
       ) : null}
 
-      {showMinimum ? (
-        <View className="mt-3" style={{ gap: 6 }}>
-          <Progress value={overview.minimumProgressToday * 100} dir={dir} className="h-1" />
-          <Text dir={dir} variant="caption" className={CAPTION_CLASS} style={CAPTION_STYLE}>
-            {interpolate(s.habitMinimumHint, {
-              pages: formatPages(settings.minimum.pages, language),
-              minutes: formatMinutes(settings.minimum.minutes, language),
-            })}
-          </Text>
+      {model.earnBack ? (
+        <View className="mt-2.5" style={{ gap: 4 }}>
+          <MirroredRow dir={dir} className="items-center gap-2">
+            {Array.from({ length: model.earnBack.need }, (_, index) => (
+              <View
+                key={index}
+                className={
+                  index < model.earnBack!.done
+                    ? "bg-primary-accent dark:bg-primary-bright"
+                    : "bg-surface-high dark:bg-surface-dark-high"
+                }
+                style={{ width: 10, height: 10, borderRadius: 5 }}
+              />
+            ))}
+            {caption("dots", model.earnBack.dots.text)}
+          </MirroredRow>
+          {onDeclineEarnBack ? (
+            <Pressable
+              onPress={() => void perform(onDeclineEarnBack, () => onToast?.(model.earnBack!.freshDone.text))}
+              accessibilityRole="button"
+              className={`min-h-[44px] justify-center ${dir === "rtl" ? "items-end" : "items-start"}`}
+            >
+              <Text
+                dir={dir}
+                className="text-primary-muted dark:text-primary-bright"
+                style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13, lineHeight: 18 }}
+              >
+                {model.earnBack.fresh.text}
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
       ) : null}
 
-      {showGraceNote ? (
-        <MirroredRow dir={dir} className="mt-3 items-start gap-2 rounded-2xl bg-surface-high dark:bg-surface-dark-high px-3 py-2">
-          <Text dir={dir} className="flex-1 self-center text-charcoal dark:text-neutral-200" style={{ fontFamily: "Manrope_500Medium", fontSize: 13, lineHeight: 18 }}>
-            {interpolate(s.habitGraceUsed, { g: formatNumber(overview.graceHeld, language) })}
-          </Text>
-          <Pressable
-            onPress={onDismissGraceNote}
-            accessibilityRole="button"
-            accessibilityLabel={s.habitDismiss}
-            className="w-11 h-11 -my-1.5 items-center justify-center"
-          >
-            <XIcon size={14} color={muted} />
-          </Pressable>
-        </MirroredRow>
+      {model.showMinimum ? (
+        <View className="mt-3" style={{ gap: 6 }}>
+          <Progress value={model.minimumProgress * 100} dir={dir} className="h-1" />
+          {caption(
+            "minimum",
+            interpolate(s.habitMinimumHint, {
+              pages: formatPages(overview.settings.minimum.pages, language),
+              minutes: formatMinutes(overview.settings.minimum.minutes, language),
+            }),
+          )}
+        </View>
       ) : null}
 
-      {hasFooterNotes ? (
-      // 12 px above, like the blocks above it: the link's 44 px target adds no height, and this
-      // keeps its target clear of the grace note's dismiss button.
+      {model.notes.length > 0 ? (
+        <View className="mt-3" style={{ gap: 6 }}>
+          {model.notes.map(noteView)}
+        </View>
+      ) : null}
+
+      {model.buddies.length > 0 ? (
+        <View className="mt-3" style={{ gap: 2 }}>
+          {model.buddies.map((buddy) => caption(buddy.text, buddy.text))}
+        </View>
+      ) : null}
+
+      {model.month ? (
+        <View className="mt-3" style={{ gap: 6 }}>
+          <MirroredRow dir={dir} className="items-center gap-2">
+            <MonthRing progress={model.month.progress} accent={accent} track={track} />
+            <View className={`min-w-0 flex-1 ${dir === "rtl" ? "items-end" : "items-start"}`}>
+              {caption("month", model.month.line.text)}
+              {model.month.caption ? caption("monthCaption", model.month.caption.text) : null}
+            </View>
+          </MirroredRow>
+          {model.month.finish && onFinishStrong ? (
+            <View style={{ gap: 8 }}>
+              <Text
+                dir={dir}
+                className="text-charcoal dark:text-neutral-200"
+                style={{ fontFamily: "Manrope_500Medium", fontSize: 13, lineHeight: 18 }}
+              >
+                {model.month.finish.question.text}
+              </Text>
+              <MirroredRow dir={dir} className="flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  dir={dir}
+                  label={model.month.finish.yes.text}
+                  disabled={busy}
+                  onPress={() => void perform(() => onFinishStrong(true))}
+                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  dir={dir}
+                  label={model.month.finish.no.text}
+                  disabled={busy}
+                  onPress={() => void perform(() => onFinishStrong(false))}
+                />
+              </MirroredRow>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+
+      {/* 12 px above, like the blocks above it: the link's 44 px target adds no height. */}
       <MirroredRow dir={dir} className="mt-3 items-center justify-between gap-3">
         <MirroredRow dir={dir} className="flex-1 flex-wrap items-center gap-x-3 gap-y-1">
-          {goal ? (
-            <Text dir={dir} variant="caption" className={CAPTION_CLASS} style={CAPTION_STYLE}>
-              {goal.reached
-                ? interpolate(s.habitGoalReached, { days: formatDays(goal.target, language) })
-                : interpolate(s.habitGoalProgress, {
-                    done: formatNumber(goal.done, language),
-                    target: formatNumber(goal.target, language),
-                  })}
-            </Text>
-          ) : null}
-          {overview.graceHeld > 0 ? (
-            <Text dir={dir} variant="caption" className={CAPTION_CLASS} style={CAPTION_STYLE}>
-              {interpolate(s.habitGraceHeld, { n: formatNumber(overview.graceHeld, language) })}
-            </Text>
-          ) : null}
-          {tomorrowTier ? (
-            <Text dir={dir} variant="caption" className={CAPTION_CLASS} style={CAPTION_STYLE}>
-              {interpolate(s.habitTomorrowTier, { days: formatDays(streak.length + 1, language) })}
-            </Text>
-          ) : null}
+          {footer}
         </MirroredRow>
-        {renderBreakLink("-my-[13px]")}
+        <Pressable onPress={onOpenBreak} accessibilityRole="button" className="min-h-[44px] justify-center -my-[13px]">
+          <Text
+            dir={dir}
+            className="text-primary-muted dark:text-primary-bright"
+            style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13, lineHeight: 18 }}
+          >
+            {s.habitTakeBreak}
+          </Text>
+        </Pressable>
       </MirroredRow>
-      ) : null}
+
+      <StreakRulesSheet
+        open={rulesOpen}
+        onClose={() => setRulesOpen(false)}
+        language={language}
+        s={s}
+        minimum={rulesMinimum}
+        cutoff={rulesCutoff}
+      />
     </View>
   );
 }

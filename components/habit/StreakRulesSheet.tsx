@@ -1,0 +1,80 @@
+import { useState } from "react";
+import { Pressable, View } from "react-native";
+import { OverlayBody, OverlayHeader, ResponsiveSheet } from "@/components/ui/ResponsiveOverlay";
+import { Text } from "@/components/ui/Text";
+import { renderCopy } from "@/lib/engagement/copy";
+import type { StepAmount } from "@/lib/engagement/step";
+import type { UIStrings } from "@/lib/i18n/strings";
+
+type Props = {
+  open: boolean;
+  onClose: () => void;
+  language: "en" | "ar";
+  s: UIStrings;
+  /** {{minimum}}: the minimum in the unit the tally uses. */
+  minimum: StepAmount;
+  /** {{cutoff}}: the make-up cutoff as a clock time. */
+  cutoff: string;
+};
+
+/** 6.4 and 8.9: the four lines first, then "More" for the rest. */
+const FIRST = ["rules.minimum", "rules.streak", "rules.makeup", "rules.lifetime"] as const;
+/**
+ * rules.together waits for links (WP-21), and rules.offapp and rules.hide for the off-app entry and
+ * the Show my streak row (WP-07), so the sheet names nothing the app cannot do yet.
+ */
+const MORE = ["rules.grace", "rules.keep", "rules.earnback", "rules.month", "rules.why"] as const;
+
+export function streakRuleLines(
+  input: Pick<Props, "language" | "minimum" | "cutoff">,
+  expanded: boolean,
+): readonly { key: string; text: string }[] {
+  const keys = expanded ? [...FIRST, ...MORE] : FIRST;
+  return keys.flatMap((key) => {
+    const text = renderCopy(key, { minimum: input.minimum, cutoff: input.cutoff }, { language: input.language });
+    return text === null ? [] : [{ key, text }];
+  });
+}
+
+/** "How your streak works" (8.9), opened from the Home streak card. */
+export function StreakRulesSheet({ open, onClose, language, s, minimum, cutoff }: Props) {
+  const dir = language === "ar" ? "rtl" : "ltr";
+  const [expanded, setExpanded] = useState(false);
+  const close = () => {
+    setExpanded(false);
+    onClose();
+  };
+  return (
+    <ResponsiveSheet open={open} onClose={close} maxWidth={480} maxHeight={620}>
+      <OverlayHeader title={s["rules.title"]} onClose={close} isRTL={dir === "rtl"} showHandle />
+      <OverlayBody contentContainerClassName="px-5 py-4" contentContainerStyle={{ gap: 12 }}>
+        {streakRuleLines({ language, minimum, cutoff }, expanded).map((line) => (
+          <View key={line.key} className="rounded-2xl bg-surface-low dark:bg-surface-dark-low px-4 py-3">
+            <Text
+              dir={dir}
+              style={{ fontFamily: "Manrope_500Medium", fontSize: 14, lineHeight: 21 }}
+              className="text-charcoal dark:text-neutral-200"
+            >
+              {line.text}
+            </Text>
+          </View>
+        ))}
+        {expanded ? null : (
+          <Pressable
+            onPress={() => setExpanded(true)}
+            accessibilityRole="button"
+            className={`min-h-[44px] justify-center ${dir === "rtl" ? "items-end" : "items-start"}`}
+          >
+            <Text
+              dir={dir}
+              className="text-primary-muted dark:text-primary-bright"
+              style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14, lineHeight: 20 }}
+            >
+              {s["rules.more"]}
+            </Text>
+          </Pressable>
+        )}
+      </OverlayBody>
+    </ResponsiveSheet>
+  );
+}

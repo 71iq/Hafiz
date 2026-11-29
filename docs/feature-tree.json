@@ -446,10 +446,19 @@
         },
         {
           "id": "home.wird",
-          "title": "Wird streak card and minimum progress",
+          "title": "Wird streak card: day line, notes, Zayt, month ring and Later",
           "kind": "widget",
-          "cases": ["WIRD-01"],
-          "uses": ["wird.settle"],
+          "cases": ["WIRD-01", "WIRD-17"],
+          "uses": ["wird.settle", "home.wird.rules", "homewidget.states"],
+          "native": false,
+          "children": []
+        },
+        {
+          "id": "home.wird.rules",
+          "title": "How your streak works sheet",
+          "kind": "widget",
+          "cases": [],
+          "uses": ["shared.overlay"],
           "native": false,
           "children": []
         },
