@@ -88,9 +88,22 @@ function pagesAmount(units: number): StepAmount | null {
   return { unit: "pages", pages: Math.ceil(units / PAGE_UNITS) };
 }
 
-function minutesAmount(ms: number): StepAmount | null {
-  if (ms <= 0) return null;
-  return { unit: "minutes", minutes: Math.ceil(ms / 60_000) };
+/**
+ * Whole minutes from a duration, to the nearest minute: the one rule for every minute count a
+ * surface shows, the session summary's Duration included (app/flashcards/session.tsx rounds the
+ * same way), so "Duration 2 min" sits next to "Still to go: 3 minutes" for a 5-minute minimum.
+ */
+export function wholeMinutes(ms: number): number {
+  return Math.round(ms / 60_000);
+}
+
+/**
+ * The minutes path of an unmet minimum, split on wholeMinutes: done and left add up to the minimum,
+ * and at least one minute is left while it is not met, so nothing reads as finished early.
+ */
+export function minuteSplit(minimumMinutes: number, countedMs: number): Readonly<{ done: number; left: number }> {
+  const done = Math.max(0, Math.min(wholeMinutes(countedMs), minimumMinutes - 1));
+  return { done, left: minimumMinutes - done };
 }
 
 /** The minimum left from a tally, in the plan's unit, or null once it is met. */
@@ -100,7 +113,9 @@ export function minimumLeft(minimum: WirdMinimum, tally: WirdTally, unit: PlanUn
   const msLeft = minimum.minutes * 60_000 - tally.countedMs;
   // Either path meets the minimum: once one is done nothing is left.
   if (pagesLeft <= 0 || msLeft <= 0) return null;
-  return usesMinutes(unit) ? minutesAmount(msLeft) : pagesAmount(pagesLeft);
+  return usesMinutes(unit)
+    ? { unit: "minutes", minutes: minuteSplit(minimum.minutes, tally.countedMs).left }
+    : pagesAmount(pagesLeft);
 }
 
 /** The whole minimum in the plan's unit. */

@@ -18,7 +18,7 @@ import { isStakeKind } from "@/lib/engagement/evening";
 import { graceEarnedOn, lifetimeTierStart } from "@/lib/engagement/facts";
 import { datedHistory, selectDatedLine, type DatedUse } from "@/lib/engagement/select";
 import { MONTH_CLOSE_NEED, type FinishStrongChoice, type MonthGoal } from "@/lib/engagement/month";
-import { fullMinimum, makeUpStep, type PlanUnit, type StepAmount } from "@/lib/engagement/step";
+import { fullMinimum, makeUpStep, minuteSplit, type PlanUnit, type StepAmount } from "@/lib/engagement/step";
 import { addDays, weekdayOf, type LocalDate } from "@/lib/habit/dates";
 import type { OffAppTargets } from "@/lib/habit/off-app";
 import { PAGE_UNITS, type WirdMinimum, type WirdTally } from "@/lib/habit/minimum";
@@ -222,10 +222,13 @@ const SPEECH: ReadonlyMap<string, readonly string[]> = (() => {
   return families;
 })();
 
-/** Done so far, never overstated: whole pages down, or half a page, or less than a page. */
-export function doneAmount(tally: WirdTally, unit: PlanUnit): StepAmount | null {
+/**
+ * Done so far: whole pages down, or half a page, or less than a page; minutes on the minuteSplit
+ * rule, so done and left add up to the minimum and match the session summary's Duration.
+ */
+export function doneAmount(tally: WirdTally, unit: PlanUnit, minimum: WirdMinimum): StepAmount | null {
   if (unit === "ayah") {
-    const minutes = Math.floor(tally.countedMs / 60_000);
+    const minutes = minuteSplit(minimum.minutes, tally.countedMs).done;
     return minutes > 0 ? { unit: "minutes", minutes } : null;
   }
   const units = tally.pageUnits;
@@ -283,7 +286,7 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
         : must("home.open.plain", { step }, "home.open.plain");
       break;
     case "DAY-OPEN": {
-      const progress = input.tally ? doneAmount(input.tally, input.planUnit) : null;
+      const progress = input.tally ? doneAmount(input.tally, input.planUnit, input.minimum) : null;
       const stakeEvening = isStakeKind(view.evening) && now.getTime() >= deadline.eagerStartsAt.getTime();
       if (deadline.phase === "rest") {
         message = must("home.open.rest", { cutoff: tomorrowCutoff }, "home.open.plain", { step });

@@ -11,6 +11,7 @@ import { readAddressForm } from "@/lib/engagement/address";
 import { lifetimeThrough } from "@/lib/engagement/facts";
 import { homeMonthGoal } from "@/lib/engagement/home-load";
 import { logEngagement, readEngagementLog, readLastPickBefore, readPicks, storePick } from "@/lib/engagement/log";
+import { wholeMinutes } from "@/lib/engagement/step";
 import {
   GOAL_LATER_DAYS,
   SESSION_POOL_SLOT,
@@ -109,7 +110,7 @@ export async function readSessionRow(
 export function totalsOf(row: SessionRow | null, durationMs: number): SessionTotals | null {
   if (!row) return null;
   const ms = row.duration_ms > 0 ? row.duration_ms : durationMs;
-  return { pages: row.pages_reviewed, minutes: Math.round(ms / 60_000), newLines: row.new_lines };
+  return { pages: row.pages_reviewed, minutes: wholeMinutes(ms), newLines: row.new_lines };
 }
 
 /** The notifications were declined: a prompt was answered and the permission is not granted (4.9 rung 3). */

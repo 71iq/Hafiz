@@ -829,7 +829,7 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
     const makeUp = overview.streak.makeUpPending;
     const tally = context.tally;
     const left = tally ? minimumLeft(settings.minimum, tally, context.planUnit) : null;
-    const done = tally ? doneAmount(tally, context.planUnit) : null;
+    const done = tally ? doneAmount(tally, context.planUnit, settings.minimum) : null;
     if (doneToday && !makeUp) {
       // P-08: after a done day nothing asks for more; the extra review is counted.
       title = line("se.extraDone");
