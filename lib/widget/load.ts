@@ -4,6 +4,7 @@ import { SMART_DECK_IDS } from "@/lib/fsrs/smart-decks";
 import { REVIEW_LEARN_AHEAD_MS } from "@/lib/fsrs/review-transition";
 import { sleepMinutesFor } from "@/lib/engagement/clock";
 import { EVENING_KINDS, type EveningKind } from "@/lib/engagement/evening";
+import { monthGoalForSettings } from "@/lib/engagement/month";
 import { readEngagementLog, readPicks } from "@/lib/engagement/log";
 import { addDays, deviceTimeZone, type LocalDate } from "@/lib/habit/dates";
 import { readHabitDays, readWirdTally } from "@/lib/habit/queries";
@@ -208,6 +209,9 @@ export async function loadWidgetInput(db: AppDatabase, options: WidgetLoadOption
     calmEvenings: habitSettings.calmEvenings,
     profile: habitSettings.profile,
     storedEvening: kinds.get(today) ?? null,
+    // 2.5.1: the month ring the planner and Home read, so the widget words the same month evening.
+    monthGoal: (settled, date, makeUpDate) =>
+      monthGoalForSettings({ days: settled, date, settings: habitSettings, language, makeUpDate }),
     pastEvenings,
     kahf: prefs.types.friday_kahf,
     later,

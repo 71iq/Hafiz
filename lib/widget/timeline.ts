@@ -7,6 +7,7 @@ import {
 import { eagerStartOf, realDeadline } from "@/lib/engagement/deadline";
 import { eveningKind, kindHolds, type EveningHistory, type EveningKind } from "@/lib/engagement/evening";
 import { deriveFacts, type EngagementFacts } from "@/lib/engagement/facts";
+import { monthGoalFact, type MonthGoalLookup } from "@/lib/engagement/month";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
 import { isRestDay } from "@/lib/habit/rest-days";
 import { DEFAULT_HABIT_RULES } from "@/lib/habit/rules-date";
@@ -76,6 +77,8 @@ export type WidgetBuildInput = Readonly<{
   notificationTimes?: readonly number[];
   /** D-10 stored picks, `${date}|${slot}` to key. */
   picks?: ReadonlyMap<string, string>;
+  /** 2.4 monthGoal for a date's facts, as the reminder planner reads it (2.5.1 month). Off when left out. */
+  monthGoal?: MonthGoalLookup;
 }>;
 
 export type WidgetPick = Readonly<{ date: LocalDate; slot: string; key: string }>;
@@ -238,8 +241,12 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
   const restOn = (date: LocalDate) => isRestDay(input.habit.rest ?? null, date);
   const factsAt = (date: LocalDate, at: Date) => {
     const projection = projector(date, at);
+    const settled = projector.settledDays(date, at);
+    const month =
+      input.monthGoal?.(settled, date, projection.snapshot.streak.makeUpPending ? addDays(date, -1) : null) ?? null;
     const facts: EngagementFacts = deriveFacts({
-      days: projector.settledDays(date, at),
+      days: settled,
+      monthGoal: monthGoalFact(month),
       snapshot: projection.snapshot,
       grace: projection.grace,
       rules,
