@@ -116,6 +116,47 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
     for (const [, name] of frames) expect(names).toContain(name + ".webp");
   });
 
+  it("draws one scene prop per lifetime tier in tier order, only beside Zayt and where it has room (5.9)", () => {
+    const kotlin = (file: string) =>
+      fs.readFileSync(path.join(root, `android/app/src/main/java/com/anonymous/hafiz/widget/${file}`), "utf8");
+    const prop = /fun prop\(tier: Int, darkSky: Boolean\)[\s\S]*?\n    }\n/.exec(kotlin("WidgetArt.kt"))![0];
+    const branches = [...prop.matchAll(/^      (\d|else) -> (.*)$/gm)];
+    expect(branches.map((m) => m[1])).toEqual(["0", "1", "2", "3", "4", "5", "6", "7", "else"]);
+    expect(branches[0][2]).toBe("0");
+    const growth = ["shelf", "sprig_cup", "second_olive", "grove_window", "woven_rug", "window_star", "lantern_ring", "grove_in_bloom"];
+    expect(growth).toHaveLength(WIDGET_MAX_TIER);
+    for (const [index, name] of growth.entries()) {
+      const tier = index + 1;
+      const art = `hafiz_widget_prop_t${tier}_${name}`;
+      expect([tier, branches[tier][2]]).toEqual([
+        tier,
+        `if (darkSky) R.drawable.${art}_dark else R.drawable.${art}`,
+      ]);
+      for (const file of [art, `${art}_dark`]) {
+        expect([file, fs.existsSync(path.join(res, `drawable-nodpi/${file}.webp`))]).toEqual([file, true]);
+      }
+    }
+    // Every layout of a bucket that draws the prop has the view, and no other layout has it.
+    const renderer = kotlin("WidgetRenderer.kt");
+    const buckets = [...renderer.matchAll(/^    ([A-Z_]+)\(R\.layout\.(\w+), R\.layout\.(\w+), R\.layout\.(\w+),([^\n]*)$/gm)];
+    const aliases = new Map(
+      [...read("values/hafiz_widget_layouts.xml").matchAll(/name="(\w+)">@layout\/(\w+)</g)].map((m) => [m[1], m[2]]),
+    );
+    const file = (name: string) => aliases.get(name) ?? name;
+    const withProp = (name: string) => read(`layout/${file(name)}.xml`).includes('android:id="@+id/widget_prop"');
+    expect(buckets.length).toBeGreaterThan(10);
+    for (const [, bucket, scene, plain, system, rest] of buckets) {
+      const view = rest.includes("propView = true");
+      for (const layout of [scene, plain, system]) {
+        if (view) expect([bucket, layout, withProp(layout)]).toEqual([bucket, layout, true]);
+      }
+      if (!view) expect([bucket, scene, withProp(scene)]).toEqual([bucket, scene, false]);
+    }
+    const room = buckets.filter(([, , , , , rest]) => rest.includes("propView = true") && !rest.includes("propRoom = false"));
+    expect(room.map((m) => m[1]).sort()).toEqual(["TALL", "TALL_ROOMY", "TILE", "WIDE", "WIDE_LOW", "WIDE_ROOMY"]);
+    expect(renderer).toContain("val prop = if (zayt != null && bucket.propRoom) WidgetArt.prop(entry.tier");
+  });
+
   it("keeps the roomy 4 by 2 identical to the regular one except for Zayt's width cap", () => {
     const body = (file: string) => read(`layout/${file}.xml`).replace(/^<\?xml[^>]*>\n<!--[\s\S]*?-->/, "");
     const regular = body("hafiz_widget_wide");

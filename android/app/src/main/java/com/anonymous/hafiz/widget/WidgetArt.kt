@@ -68,6 +68,24 @@ object WidgetArt {
       Outline.SYSTEM -> R.drawable.hafiz_widget_flame_ember_system_bright
     }
 
+  /**
+   * Engagement 5.9: the scene prop of the lifetime tier, one per tier in tier order, from 10 wird
+   * days; tiers past 8 keep the grove in bloom. Each is lit for the sky behind it. 0 when there is
+   * none yet.
+   */
+  fun prop(tier: Int, darkSky: Boolean): Int =
+    when (tier) {
+      0 -> 0
+      1 -> if (darkSky) R.drawable.hafiz_widget_prop_t1_shelf_dark else R.drawable.hafiz_widget_prop_t1_shelf
+      2 -> if (darkSky) R.drawable.hafiz_widget_prop_t2_sprig_cup_dark else R.drawable.hafiz_widget_prop_t2_sprig_cup
+      3 -> if (darkSky) R.drawable.hafiz_widget_prop_t3_second_olive_dark else R.drawable.hafiz_widget_prop_t3_second_olive
+      4 -> if (darkSky) R.drawable.hafiz_widget_prop_t4_grove_window_dark else R.drawable.hafiz_widget_prop_t4_grove_window
+      5 -> if (darkSky) R.drawable.hafiz_widget_prop_t5_woven_rug_dark else R.drawable.hafiz_widget_prop_t5_woven_rug
+      6 -> if (darkSky) R.drawable.hafiz_widget_prop_t6_window_star_dark else R.drawable.hafiz_widget_prop_t6_window_star
+      7 -> if (darkSky) R.drawable.hafiz_widget_prop_t7_lantern_ring_dark else R.drawable.hafiz_widget_prop_t7_lantern_ring
+      else -> if (darkSky) R.drawable.hafiz_widget_prop_t8_grove_in_bloom_dark else R.drawable.hafiz_widget_prop_t8_grove_in_bloom
+    }
+
   fun day(mark: String): Int =
     when (mark) {
       "lit" -> R.drawable.hafiz_widget_flame_lit_t1

@@ -70,6 +70,17 @@
                 android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:importantForAccessibility="noHideDescendants">
+                <!-- Engagement 5.9: the lifetime tier's scene prop, above the week row, beside and behind Zayt. -->
+                <ImageView
+                    android:id="@+id/widget_prop"
+                    android:layout_width="48dp"
+                    android:layout_height="41dp"
+                    android:layout_gravity="bottom|end"
+                    android:layout_marginEnd="4dp"
+                    android:layout_marginBottom="4dp"
+                    android:scaleType="fitCenter"
+                    android:visibility="gone"
+                    android:importantForAccessibility="no"/>
                 <!-- Wraps the still exactly, so the vector player gets the same box. FrameLayout
                      measures match_parent children again at its final size only when it has two or more, so the
                      empty widget_motion_pair is what stretches the player to the still. -->

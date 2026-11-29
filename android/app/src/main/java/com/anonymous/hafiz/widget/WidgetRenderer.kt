@@ -61,6 +61,12 @@ object WidgetRenderer {
     val lineKeyOnly: Boolean = false,
     /** The layout has widget_later, the Later reminder's time (engagement 4.6). */
     val laterView: Boolean = false,
+    /**
+     * The layout has widget_prop, the lifetime tier's scene prop (engagement 5.9), and whether this
+     * size has room for it beside Zayt.
+     */
+    val propView: Boolean = false,
+    val propRoom: Boolean = propView,
     /** widget_line's text size in sp and line count, from the layout, for the drop rule. */
     val lineSp: Float = 13f,
     val lineMaxLines: Int = 2,
@@ -71,16 +77,16 @@ object WidgetRenderer {
     // Both width bands switch to the tall composition at the same height on a resizing launcher.
     // Engagement 4.5: the 4 by 2 sizes with room (TALL, WIDE_ROOMY and WIDE, which WIDE_ROOMY mirrors)
     // keep the week row and show the Later time. The month ring waits for the month goal (WP-19).
-    TALL_ROOMY(R.layout.hafiz_widget_wide_tall, R.layout.hafiz_widget_wide_roomy_plain, R.layout.hafiz_widget_wide_roomy_plain_system, 320f, 210f, wideScene = true, weekView = true, art = true, lineWithCount = true, laterView = true, lineSp = 15f, lineMaxLines = 3, lineDp = 108f, lineDpPlain = 108f),
-    TALL(R.layout.hafiz_widget_wide_tall, R.layout.hafiz_widget_wide_plain, R.layout.hafiz_widget_wide_plain_system, 250f, 210f, wideScene = true, weekView = true, art = true, lineWithCount = true, laterView = true, lineSp = 15f, lineMaxLines = 3, lineDp = 108f, lineDpPlain = 108f),
-    WIDE_ROOMY(R.layout.hafiz_widget_wide_roomy, R.layout.hafiz_widget_wide_roomy_plain, R.layout.hafiz_widget_wide_roomy_plain_system, 320f, 170f, wideScene = true, weekView = true, art = true, lineWithCount = true, laterView = true, lineSp = 15f, lineDp = 127f, lineDpPlain = 300f),
-    WIDE(R.layout.hafiz_widget_wide, R.layout.hafiz_widget_wide_plain, R.layout.hafiz_widget_wide_plain_system, 250f, 170f, wideScene = true, weekView = true, art = true, lineWithCount = true, laterView = true, lineSp = 15f, lineDp = 110f, lineDpPlain = 230f),
+    TALL_ROOMY(R.layout.hafiz_widget_wide_tall, R.layout.hafiz_widget_wide_roomy_plain, R.layout.hafiz_widget_wide_roomy_plain_system, 320f, 210f, wideScene = true, weekView = true, art = true, lineWithCount = true, laterView = true, lineSp = 15f, lineMaxLines = 3, lineDp = 108f, lineDpPlain = 108f, propView = true),
+    TALL(R.layout.hafiz_widget_wide_tall, R.layout.hafiz_widget_wide_plain, R.layout.hafiz_widget_wide_plain_system, 250f, 210f, wideScene = true, weekView = true, art = true, lineWithCount = true, laterView = true, lineSp = 15f, lineMaxLines = 3, lineDp = 108f, lineDpPlain = 108f, propView = true),
+    WIDE_ROOMY(R.layout.hafiz_widget_wide_roomy, R.layout.hafiz_widget_wide_roomy_plain, R.layout.hafiz_widget_wide_roomy_plain_system, 320f, 170f, wideScene = true, weekView = true, art = true, lineWithCount = true, laterView = true, lineSp = 15f, lineDp = 127f, lineDpPlain = 300f, propView = true),
+    WIDE(R.layout.hafiz_widget_wide, R.layout.hafiz_widget_wide_plain, R.layout.hafiz_widget_wide_plain_system, 250f, 170f, wideScene = true, weekView = true, art = true, lineWithCount = true, laterView = true, lineSp = 15f, lineDp = 110f, lineDpPlain = 230f, propView = true),
     // A 4 x 2 on a launcher with short rows keeps its week row (the provider's minimum is 130 dp).
-    WIDE_LOW(R.layout.hafiz_widget_wide_low, R.layout.hafiz_widget_wide_low_plain, R.layout.hafiz_widget_wide_low_plain_system, 250f, 130f, wideScene = true, weekView = true, art = true, lineWithCount = true, lineDp = 110f, lineDpPlain = 230f),
-    TILE(R.layout.hafiz_widget_tile, R.layout.hafiz_widget_tile_plain, R.layout.hafiz_widget_tile_plain_system, 130f, 130f, wideScene = false, weekView = false, art = true, lineWithCount = true, lineDp = 110f, lineDpPlain = 110f),
+    WIDE_LOW(R.layout.hafiz_widget_wide_low, R.layout.hafiz_widget_wide_low_plain, R.layout.hafiz_widget_wide_low_plain_system, 250f, 130f, wideScene = true, weekView = true, art = true, lineWithCount = true, lineDp = 110f, lineDpPlain = 230f, propView = true),
+    TILE(R.layout.hafiz_widget_tile, R.layout.hafiz_widget_tile_plain, R.layout.hafiz_widget_tile_plain_system, 130f, 130f, wideScene = false, weekView = false, art = true, lineWithCount = true, lineDp = 110f, lineDpPlain = 110f, propView = true),
     // Below 130 dp a line would cut Zayt's face, so the smallest tile with Zayt keeps the flame, count
     // and Zayt; the plain tile keeps its line.
-    TILE_SMALL(R.layout.hafiz_widget_tile, R.layout.hafiz_widget_tile_plain, R.layout.hafiz_widget_tile_plain_system, 110f, 100f, wideScene = false, weekView = false, art = true, lineWithCount = true, lineBesideZayt = false, lineDp = 90f, lineDpPlain = 90f),
+    TILE_SMALL(R.layout.hafiz_widget_tile, R.layout.hafiz_widget_tile_plain, R.layout.hafiz_widget_tile_plain_system, 110f, 100f, wideScene = false, weekView = false, art = true, lineWithCount = true, lineBesideZayt = false, lineDp = 90f, lineDpPlain = 90f, propView = true, propRoom = false),
     // A wide, short widget looks like a long 2 x 1: Zayt looks up from the bottom edge.
     WIDE_SHORT(R.layout.hafiz_widget_short, R.layout.hafiz_widget_short_plain, R.layout.hafiz_widget_short_plain_system, 250f, 64f, wideScene = true, weekView = false, art = true, lineWithCount = true, lineKeyOnly = true, lineSp = 12f, lineDp = 150f, lineDpPlain = 234f),
     SHORT(R.layout.hafiz_widget_short, R.layout.hafiz_widget_short_plain, R.layout.hafiz_widget_short_plain_system, 170f, 64f, wideScene = true, weekView = false, art = true, lineWithCount = true, lineKeyOnly = true, lineSp = 12f, lineDp = 70f, lineDpPlain = 154f),
@@ -303,6 +309,12 @@ object WidgetRenderer {
 
     views.setViewVisibility(R.id.widget_art, if (zayt == null) View.GONE else View.VISIBLE)
     if (zayt != null) WidgetZayt.forEntry(entry).bind(views, motion)
+    // The prop belongs to Zayt's scene: none on the plain card or where Zayt is hidden.
+    if (bucket.propView) {
+      val prop = if (zayt != null && bucket.propRoom) WidgetArt.prop(entry.tier, WidgetArt.ink(entry.scene).light) else 0
+      if (prop != 0) views.setImageViewResource(R.id.widget_prop, prop)
+      views.setViewVisibility(R.id.widget_prop, if (prop != 0) View.VISIBLE else View.GONE)
+    }
 
     // Engagement 4.6: the al-Kahf tap and its label go with the line, so a size that hides the line
     // (COMPACT and TINY beside a count, the small tile beside Zayt, or one that does not fit) keeps
