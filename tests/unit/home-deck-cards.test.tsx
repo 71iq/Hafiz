@@ -263,7 +263,14 @@ function queueOf(cards: { state: number; virtual?: boolean }[], overrides: Parti
 }
 
 function habitOverview(doneToday: boolean, minimumProgressToday: number): HabitOverview {
-  return { streak: { doneToday, makeUpPending: false }, minimumProgressToday, days: [], today: "2026-11-25", settings: { showZayt: false } } as unknown as HabitOverview;
+  return {
+    streak: { doneToday, makeUpPending: false },
+    headline: doneToday ? { kind: "done_today", length: 1 } : { kind: "at_risk", length: 1 },
+    minimumProgressToday,
+    days: [],
+    today: "2026-11-25",
+    settings: { showZayt: false, elsewhere: null, restWeekdays: null },
+  } as unknown as HabitOverview;
 }
 function width(value: number) {
   jest.mocked(useWindowDimensions).mockReturnValue({ width: value, height: 900, scale: 1, fontScale: 1 });

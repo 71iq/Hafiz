@@ -20,8 +20,25 @@ import { useAuthStore } from "@/lib/auth/store";
 import { logEngagement, readEngagementLog } from "@/lib/engagement/log";
 import { markExcusedDays, readExcusedDays } from "@/lib/habit/queries";
 import { removeAccountExcuseReasons } from "@/lib/habit/excuse-account";
+import { WelcomeBackHomeCard } from "@/components/habit/WelcomeBackHomeCard";
+import { COPY_META, type CopyMeta } from "@/lib/engagement/copy-meta";
+import {
+  elsewhereBackShows,
+  WB_ANSWERS,
+  wbFollowUp,
+  welcomeBackFacts,
+  welcomeBackModel,
+  welcomeBackPlacement,
+  welcomeBackTier,
+  type WelcomeBackInput,
+} from "@/lib/engagement/welcome-back";
+import { readReminderPrefs } from "@/lib/notifications/settings";
+import { homeZaytHolder } from "@/lib/zayt/presentation";
 
 jest.mock("@/lib/habit/excuse-account", () => ({ removeAccountExcuseReasons: jest.fn(async () => {}) }));
+jest.mock("@/lib/notifications/permission", () => ({
+  getNotificationPermission: jest.fn(async () => ({ status: "denied", canAskAgain: true })),
+}));
 
 const mockSettings = {
   isDark: false,
@@ -434,5 +451,250 @@ describe("WirdSettingsSection engagement rows (WIRD-13, WIRD-15, D-53)", () => {
     await waitFor(() => expect(view.getByText(ar["set.removeReasonsDone"])).toBeTruthy());
     expect(remove).toHaveBeenCalledTimes(1);
     expect(remove).toHaveBeenCalledWith("user-1");
+  });
+});
+
+describe("welcome back on Home for every plan (engagement 7.4, WP-05)", () => {
+  const minutes = { unit: "minutes", minutes: 5 } as const;
+  const lighter = { unit: "minutes", minutes: 3 } as const;
+  const base: Omit<WelcomeBackInput, "gap"> = {
+    lifetime: 40,
+    wbMode: false,
+    step: minutes,
+    lighterStep: lighter,
+    remindersStopped: false,
+    answered: false,
+    showZayt: true,
+    language: "en",
+  };
+
+  it("tiers by the gap: 7 to 13, 14 to 29, then 30 and over", () => {
+    expect([6, 7, 13, 14, 29, 30, 120, null].map(welcomeBackTier)).toEqual([null, 7, 7, 14, 14, 30, 30, null]);
+  });
+
+  it("places the deployed card for the page review it welcomes back, and its own card for any other plan", () => {
+    const review = { kind: "review", href: "/flashcards/session" } as const;
+    const place = (extra: Partial<Parameters<typeof welcomeBackPlacement>[0]>) =>
+      welcomeBackPlacement({ deployedReturning: false, headline: "fresh_start", gap: 10, hasPlan: true, step: review, ...extra });
+    expect(place({ deployedReturning: true })).toBe("deployed");
+    expect(place({})).toBe("engagement");
+    expect(place({ step: { kind: "memorize", href: "/hifz/memorize" } })).toBe("engagement");
+    expect(place({ gap: 6 })).toBeNull();
+    expect(place({ headline: "at_risk" })).toBeNull();
+    expect(place({ hasPlan: false })).toBeNull();
+    expect(place({ step: { kind: "home", reason: "failed" } })).toBeNull();
+    expect(place({ step: null })).toBeNull();
+  });
+
+  it("promises a strong page only with the `wb` predicate, and names the wird days", () => {
+    for (const language of ["en", "ar"] as const) {
+      const s = strings[language];
+      const wb = welcomeBackModel({ ...base, language, gap: 9, wbMode: true })!;
+      const plain = welcomeBackModel({ ...base, language, gap: 9 })!;
+      expect(wb.keys).toContain("wb.body7");
+      expect(plain.keys).toContain("wb.body7.plain");
+      expect(plain.keys).not.toContain("wb.body7");
+      expect(plain.title).toBe(s["wb.title"]);
+      expect(plain.body).not.toMatch(/\{\{/);
+    }
+    expect(welcomeBackModel({ ...base, gap: 9 })!.body).toBe("Wird days so far: 40. A short review is a good start.");
+    expect(welcomeBackModel({ ...base, gap: 6 })).toBeNull();
+  });
+
+  it("offers each tier's options with no lighter start until LR-6, and reminders only when stopped", () => {
+    const options = (gap: number, extra: Partial<typeof base> = {}) =>
+      welcomeBackModel({ ...base, gap, ...extra })!.options.map((option) => [option.kind, option.label]);
+    expect(options(8)).toEqual([["start", "Start with 5 minutes"]]);
+    expect(options(20)).toEqual([["start", "Start with 5 minutes"]]);
+    expect(welcomeBackModel({ ...base, gap: 20 })!.keys).toContain("wb.body14");
+    expect(options(45)).toEqual([["usual", strings.en["wb.usual"]]]);
+    expect(options(45, { remindersStopped: true }).map(([kind]) => kind)).toEqual(["usual", "reminders"]);
+    // wb.body30 names a lighter week the card cannot offer yet.
+    expect(welcomeBackModel({ ...base, gap: 45 })!.keys).not.toContain("wb.body30");
+    for (const gap of [8, 20, 45]) {
+      const model = welcomeBackModel({ ...base, gap })!;
+      expect(model.keys.some((key) => key === "wb.lighter" || key === "wb.lighterWeek")).toBe(false);
+      expect(model.skip).toBe(strings.en["wb.skip"]);
+    }
+  });
+
+  it("asks what got in the way until answered, speaks as Zayt only with Show Zayt, and has no adult line for a child", () => {
+    const asked = welcomeBackModel({ ...base, gap: 10 })!;
+    expect(asked.ask?.answers.map((item) => item.answer)).toEqual([...WB_ANSWERS]);
+    expect(asked.zaytLine).toBe(strings.en["wb.z"]);
+    expect(welcomeBackModel({ ...base, gap: 10, answered: true })!.ask).toBeNull();
+    expect(welcomeBackModel({ ...base, gap: 10, showZayt: false })!.zaytLine).toBeNull();
+    for (const gap of [10, 20, 45]) {
+      for (const key of welcomeBackModel({ ...base, gap, remindersStopped: true })!.keys) {
+        expect([key, (COPY_META as Readonly<Record<string, CopyMeta>>)[key]?.adult === true]).toEqual([key, false]);
+      }
+    }
+    expect(WB_ANSWERS.map(wbFollowUp)).toEqual(["excuse", "excuse", null, "move", "elsewhere", null]);
+  });
+
+  it("reads the gap and wird days without excused, paused or rest days", () => {
+    const history: HabitDay[] = [...run("2026-11-01", 5), { localDate: "2026-11-05", status: "excused", fullMet: false }];
+    expect(welcomeBackFacts(history, TODAY)).toEqual({ gap: 11, lifetime: 5, lastWirdDay: "2026-11-01" });
+    expect(welcomeBackFacts(history, TODAY, (date) => date === "2026-11-10").gap).toBe(10);
+  });
+
+  it("gives Home one Zayt: the welcome back, then a juz notice, then the streak card", () => {
+    expect(homeZaytHolder({ showZayt: true, welcomeBack: true, juzNotice: true })).toBe("welcome");
+    expect(homeZaytHolder({ showZayt: true, welcomeBack: false, juzNotice: true })).toBe("juz");
+    expect(homeZaytHolder({ showZayt: true, welcomeBack: false, juzNotice: false })).toBe("streak");
+    expect(homeZaytHolder({ showZayt: false, welcomeBack: true, juzNotice: true })).toBeNull();
+  });
+
+  it("shows home.elsewhere.back on a wird day after the elsewhere choice, until closed for it", () => {
+    const shows = (extra: Partial<Parameters<typeof elsewhereBackShows>[0]>) =>
+      elsewhereBackShows({ elsewhere: "2026-11-01", today: TODAY, doneToday: true, closedFor: null, ...extra });
+    expect(shows({})).toBe(true);
+    expect(shows({ elsewhere: null })).toBe(false);
+    expect(shows({ elsewhere: TODAY })).toBe(false);
+    expect(shows({ doneToday: false })).toBe(false);
+    expect(shows({ closedFor: "2026-11-01" })).toBe(false);
+    expect(shows({ closedFor: "2026-10-01" })).toBe(true);
+  });
+});
+
+describe("WelcomeBackHomeCard (WP-05)", () => {
+  let store: OutboxDatabase;
+  const s = strings.en;
+  const EPISODE = "2026-11-01";
+
+  beforeEach(async () => {
+    store = await openOutboxDatabase();
+    jest.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
+  afterEach(async () => {
+    await store.db.getFirstAsync("SELECT 1");
+    await store.close();
+    jest.restoreAllMocks();
+  });
+
+  function renderWelcome(props: Partial<React.ComponentProps<typeof WelcomeBackHomeCard>> = {}, language: "en" | "ar" = "en") {
+    const handlers = { onStart: jest.fn(), onOpenExcuse: jest.fn(), onOpenReminderSettings: jest.fn(), onToast: jest.fn() };
+    const view = render(
+      <DirectionProvider dir={language === "ar" ? "rtl" : "ltr"}>
+        <WelcomeBackHomeCard
+          db={store.db}
+          language={language}
+          s={strings[language]}
+          today={TODAY}
+          episode={EPISODE}
+          gap={12}
+          lifetime={30}
+          wbMode={false}
+          step={{ unit: "minutes", minutes: 5 }}
+          lighterStep={{ unit: "minutes", minutes: 3 }}
+          showZayt={false}
+          elsewhereAvailable
+          zaytEventId={null}
+          {...handlers}
+          {...props}
+        />
+      </DirectionProvider>,
+    );
+    return { view, ...handlers };
+  }
+
+  it("opens today's step from its start and from Skip to my wird, in both locales", async () => {
+    const { view, onStart } = renderWelcome();
+    fireEvent.press(await view.findByText("Start with 5 minutes"));
+    fireEvent.press(view.getByText(s["wb.skip"]));
+    expect(onStart).toHaveBeenCalledTimes(2);
+    view.unmount();
+    const ar = renderWelcome({}, "ar");
+    expect(await ar.view.findByText(strings.ar["wb.title"])).toBeTruthy();
+    expect(ar.view.getByText(strings.ar["wb.skip"])).toBeTruthy();
+  });
+
+  it("stores the answer on this device for the episode and offers the excuse sheet for travel", async () => {
+    const { view, onOpenExcuse } = renderWelcome();
+    fireEvent.press(await view.findByText(s["wb.ask.travel"]));
+    fireEvent.press(await view.findByText(s["wb.ask.excuse"]));
+    expect(onOpenExcuse).toHaveBeenCalledWith("travel");
+    await waitFor(async () =>
+      expect((await readEngagementLog(store.db, { kinds: ["return_answer"] })).map((event) => [event.key, event.data])).toEqual([
+        ["travel", { episode: EPISODE, tier: 7 }],
+      ]),
+    );
+    const queued = await store.db.getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM sync_queue");
+    expect(queued?.n).toBe(0);
+    view.unmount();
+    // Once per return episode: answered here, the question does not come back.
+    const again = renderWelcome();
+    await again.view.findByText(s["wb.title"]);
+    expect(again.view.queryByText(s["wb.ask"])).toBeNull();
+    // A new episode asks again.
+    again.view.unmount();
+    const next = renderWelcome({ episode: "2026-11-02" });
+    expect(await next.view.findByText(s["wb.ask"])).toBeTruthy();
+  });
+
+  it("opens the reminder time for work, and keeps the wird elsewhere on every device", async () => {
+    const { view, onOpenReminderSettings, onToast } = renderWelcome();
+    fireEvent.press(await view.findByText(s["wb.ask.work"]));
+    fireEvent.press(await view.findByText(s["wb.ask.move"]));
+    expect(onOpenReminderSettings).toHaveBeenCalledTimes(1);
+    view.unmount();
+
+    const elsewhere = renderWelcome({ episode: "2026-10-20" });
+    fireEvent.press(await elsewhere.view.findByText(s["wb.ask.elsewhere"]));
+    expect(await elsewhere.view.findByText(s["wb.elsewhere.body"])).toBeTruthy();
+    fireEvent.press(elsewhere.view.getByText(s["wb.elsewhere.keep"]));
+    await waitFor(() => expect(elsewhere.onToast).toHaveBeenCalledWith(s["toast.elsewhere"]));
+    expect((await readHabitSettings(store.db)).elsewhere).toBe(TODAY);
+    const queued = await store.db.getFirstAsync<{ row_id: string }>("SELECT row_id FROM sync_queue WHERE table_name = 'user_settings'");
+    expect(queued).toEqual({ row_id: "habit_elsewhere" });
+    expect(onToast).not.toHaveBeenCalled();
+  });
+
+  it("leaves the elsewhere choice out where an older app on the account would not honor it", async () => {
+    const { view } = renderWelcome({ elsewhereAvailable: false });
+    fireEvent.press(await view.findByText(s["wb.ask.elsewhere"]));
+    expect(await view.findByText(s["wb.elsewhere.back"])).toBeTruthy();
+    expect(view.queryByText(s["wb.elsewhere.keep"])).toBeNull();
+  });
+
+  it("turns reminders back on from the 30-day card, ending the elsewhere choice", async () => {
+    await store.db.runAsync("INSERT INTO user_settings (key, value, updated_at) VALUES ('notif_pref_enabled', 'off', '2026-11-01T00:00:00Z')");
+    await store.db.runAsync("INSERT INTO user_settings (key, value, updated_at) VALUES ('habit_elsewhere', '2026-10-01', '2026-11-01T00:00:00Z')");
+    const { view, onOpenReminderSettings } = renderWelcome({ gap: 40 });
+    expect(await view.findByText(s["wb.usual"])).toBeTruthy();
+    fireEvent.press(view.getByText(s["wb.reminders"]));
+    await waitFor(() => expect(view.queryByText(s["wb.reminders"])).toBeNull());
+    // Without permission on this device, the reminder settings open where it is asked.
+    expect(onOpenReminderSettings).toHaveBeenCalledTimes(1);
+    expect((await readReminderPrefs(store.db)).enabled).toBe(true);
+    expect((await readHabitSettings(store.db)).elsewhere).toBeNull();
+  });
+});
+
+describe("HabitBreakSheet from the welcome back (WP-05)", () => {
+  let store: OutboxDatabase;
+
+  beforeEach(async () => {
+    store = await openOutboxDatabase();
+  });
+
+  afterEach(async () => {
+    await store.db.getFirstAsync("SELECT 1");
+    await store.close();
+  });
+
+  it("opens with the answer's reason chosen", async () => {
+    const s = strings.en;
+    const view = render(
+      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+        <DirectionProvider dir="ltr">
+          <HabitBreakSheet open onClose={jest.fn()} db={store.db} pause={null} language="en" isDark={false} s={s} initialReason="travel" />
+        </DirectionProvider>
+      </SafeAreaProvider>,
+    );
+    await waitFor(() =>
+      expect(view.getByRole("button", { name: s.habitExcuseTravel }).props.accessibilityState).toMatchObject({ selected: true }),
+    );
   });
 });

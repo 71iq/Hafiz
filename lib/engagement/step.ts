@@ -137,8 +137,11 @@ export function makeUpStep(minimum: WirdMinimum, unit: PlanUnit): StepAmount {
   return pagesAmount(2 * Math.round(minimum.pages * PAGE_UNITS))!;
 }
 
-/** LR-6 (the lighter start on the welcome-back screen) has not landed, so the minimum is the step. */
-const LIGHTER_START_LANDED = false;
+/**
+ * LR-6 (the resolver honors a lighter-start record) has not landed, so the minimum is the step and
+ * no surface offers the lighter start (the `light` predicate, 7.4).
+ */
+export const LIGHTER_START_LANDED = false;
 
 export type StepInput = Readonly<{
   study: Readonly<{ step: StudyStep }>;

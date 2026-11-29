@@ -30,6 +30,7 @@ import {
   readHabitSettings,
   type HabitSettings,
 } from "@/lib/habit/settings";
+import { localDateOf } from "@/lib/habit/dates";
 import { emitHabitChanged, subscribeHabitChanged } from "@/lib/habit/use-habit-overview";
 import { formatMinutesShort, formatNumber } from "@/lib/i18n/count";
 import type { UIStrings } from "@/lib/i18n/strings";
@@ -270,6 +271,26 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
                   value
                     ? writeUserSetting(db, HABIT_SETTING_KEYS.calmEvenings, "true")
                     : deleteUserSetting(db, HABIT_SETTING_KEYS.calmEvenings),
+                )
+              }
+            />
+          </MirroredRow>
+        ) : null}
+
+        {/* LS-E (2.6): on every device; the welcome back sets it, and this is where it is turned off. */}
+        {showRestDays ? (
+          <MirroredRow dir={dir} className="items-center justify-between gap-3">
+            <Text dir={dir} style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }} className="flex-1 text-charcoal dark:text-neutral-200">
+              {s["set.elsewhere"]}
+            </Text>
+            <Switch
+              accessibilityLabel={s["set.elsewhere"]}
+              value={settings.elsewhere !== null}
+              onValueChange={(value) =>
+                save(() =>
+                  value
+                    ? writeUserSetting(db, HABIT_SETTING_KEYS.elsewhere, localDateOf(new Date()))
+                    : deleteUserSetting(db, HABIT_SETTING_KEYS.elsewhere),
                 )
               }
             />

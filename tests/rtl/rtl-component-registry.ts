@@ -173,6 +173,12 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "End-screen Continue, Study more and Done stack vertically; captions follow the interface direction and counts use the interface digits.",
   ),
   entry(
+    "components/habit/WelcomeBackHomeCard.tsx",
+    "card",
+    "rntl",
+    "Zayt and the title share a mirrored row; options, answer chips and the skip link follow the interface direction (habit-ui WP-05).",
+  ),
+  entry(
     "components/habit/WidgetOfferCard.tsx",
     "card",
     "source",

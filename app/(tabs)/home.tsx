@@ -62,6 +62,13 @@ import { useHabitOverview } from "@/lib/habit/use-habit-overview";
 import { markFullWirdIfComplete } from "@/lib/habit/queries";
 import { WirdPlanCard } from "@/components/hifz/WirdPlanCard";
 import { WelcomeBackCard } from "@/components/hifz/WelcomeBackCard";
+import { ElsewhereBackCard, WelcomeBackHomeCard } from "@/components/habit/WelcomeBackHomeCard";
+import { ELSEWHERE_BACK_SEEN_KEY } from "@/lib/engagement/return";
+import { fullMinimum, lighterStep } from "@/lib/engagement/step";
+import { elsewhereBackShows, welcomeBackFacts, welcomeBackPlacement } from "@/lib/engagement/welcome-back";
+import { isRestDay } from "@/lib/habit/rest-days";
+import { accountHonorsEngagementSettings } from "@/lib/habit/settings";
+import type { ExcuseReason } from "@/lib/habit/types";
 import { WirdExtras } from "@/components/habit/WirdExtras";
 import { MonthlyCheckCard } from "@/components/hifz/MonthlyCheckCard";
 import { reviewLeftToday } from "@/lib/hifz/pages";
@@ -85,7 +92,7 @@ import { subscribeReviewActivity } from "@/lib/fsrs/review-events";
 import { subscribeSyncCompleted } from "@/lib/sync/events";
 import { getUnseenUnlocks, markAchievementSeen, subscribeAchievementUnlocks } from "@/lib/achievements/queries";
 import { ZaytAnimation } from "@/components/habit/ZaytAnimation";
-import { isZaytLiveEvent, markZaytLiveEvent, markZaytPresented } from "@/lib/zayt/presentation";
+import { homeZaytHolder, isZaytLiveEvent, markZaytLiveEvent, markZaytPresented } from "@/lib/zayt/presentation";
 import type { AchievementUnlock } from "@/lib/achievements/types";
 import { getReflectionJourneySummary } from "@/lib/reflection-journey/queries";
 import { localizeReflectionJourneyText } from "@/lib/reflection-journey/schema";
@@ -220,6 +227,10 @@ export default function HomeScreen() {
     },
   });
   const [habitBreakOpen, setHabitBreakOpen] = useState(false);
+  /** The excuse reason the break sheet opens with, from the welcome back's answer (7.4). */
+  const [breakReason, setBreakReason] = useState<ExcuseReason | undefined>(undefined);
+  /** The LS-E date whose home.elsewhere.back note was closed on this device. */
+  const [elsewhereClosed, setElsewhereClosed] = useState<string | null>(null);
   const [graceNoteSeen, setGraceNoteSeen] = useState<string | null>(null);
   /** Whether the played return episode was read, so the wave never starts before it is known. */
   const [zaytReturnLoaded, setZaytReturnLoaded] = useState(false);
@@ -297,11 +308,12 @@ export default function HomeScreen() {
       await settleAutomaticDecks(db).catch((error: unknown) => console.warn("[Home] Could not settle the study decks:", error));
 
       const studyLoad = ++latestStudyLoad.current;
-      const [memorizedTotal, reflectionJourneySummary, graceSeen, zaytReturnSeen, studyState, deckIds] = await Promise.all([
+      const [memorizedTotal, reflectionJourneySummary, graceSeen, zaytReturnSeen, elsewhereSeen, studyState, deckIds] = await Promise.all([
         getMemorizedAyahCardCount(db),
         getReflectionJourneySummary(db),
         db.getFirstAsync<{ value: string }>("SELECT value FROM user_settings WHERE key = ?", [GRACE_NOTE_SEEN_KEY]),
         db.getFirstAsync<{ value: string }>("SELECT value FROM user_settings WHERE key = ?", [ZAYT_RETURN_SEEN_KEY]),
+        db.getFirstAsync<{ value: string }>("SELECT value FROM user_settings WHERE key = ?", [ELSEWHERE_BACK_SEEN_KEY]),
         // Never throws: a failed read resolves to Home with no step.
         loadStudyState(db),
         readDailyDeckIds(db),
@@ -318,6 +330,7 @@ export default function HomeScreen() {
       setSurahNames(nameMap);
       setMemorizedCards(memorizedTotal);
       setGraceNoteSeen(graceSeen?.value ?? null);
+      setElsewhereClosed(elsewhereSeen?.value ?? null);
       if (zaytReturnSeen?.value) markZaytPresented(`return:${zaytReturnSeen.value}`);
       setZaytReturnLoaded(true);
       // A plan-timer read that started after this one is newer.
@@ -593,20 +606,57 @@ export default function HomeScreen() {
   const remainingToday = study && queue ? study.planLeft + queue.leftAtBase : 1;
   // MST-01: with page or half-page review, Home counts memorized pages instead of ayah cards.
   const pageMode = !!wird && wird.plan.unit !== "ayah";
+  const step = study?.step ?? null;
   // 6.4: after 7 or more days without a wird, welcome the user back before today's review.
   const lastWirdDay = habit ? habit.days.filter((day) => day.localDate <= habit.today).at(-1)?.localDate ?? null : null;
   const returning =
     !!habit && !!wird && wird.todo.length > 0 && !habit.streak.doneToday && lastWirdDay !== null && diffDays(lastWirdDay, habit.today) >= 7;
+  // Engagement 7.4: a welcome back for every plan. The deployed card keeps page plans the review
+  // welcomes back; engagement's card takes every other plan on a fresh start after 7 or more days.
+  const rest = habit?.settings.restWeekdays ?? null;
+  const returnFacts = habit ? welcomeBackFacts(habit.days, habit.today, (date) => isRestDay(rest, date)) : null;
+  const welcomeBack =
+    habit && returnFacts
+      ? welcomeBackPlacement({
+          deployedReturning: returning,
+          headline: habit.headline.kind,
+          gap: returnFacts.gap,
+          hasPlan: !!wird,
+          step,
+        })
+      : null;
   // ZAY-02: no Zayt until the setting is known to be on. The return episode is the gap since the
   // last wird day, so the wave plays once per episode, on this device, across launches.
   const showZayt = habit?.settings.showZayt === true;
-  const returnZaytEventId = returning && zaytReturnLoaded && lastWirdDay ? `return:${lastWirdDay}` : null;
+  const returnZaytEventId = welcomeBack !== null && zaytReturnLoaded && lastWirdDay ? `return:${lastWirdDay}` : null;
   const rememberZaytReturn = useCallback(() => {
     if (lastWirdDay) putUserSetting(db, ZAYT_RETURN_SEEN_KEY, lastWirdDay).catch(console.warn);
   }, [db, lastWirdDay]);
-  // One Zayt per screen: the welcome-back card wins over a juz notice.
-  const juzZaytId =
-    latestUnlock && showZayt && !returning && JUZ_UNLOCK.test(latestUnlock.achievementId) ? juzZaytEventId(latestUnlock) : null;
+  // 5.2, one Zayt per screen: the welcome-back card, then a juz notice, then the streak card's still.
+  const zaytHolder = homeZaytHolder({
+    showZayt,
+    welcomeBack: welcomeBack !== null,
+    juzNotice: !!latestUnlock && JUZ_UNLOCK.test(latestUnlock.achievementId),
+  });
+  const juzZaytId = latestUnlock && zaytHolder === "juz" ? juzZaytEventId(latestUnlock) : null;
+  // 2.6 LS-E exit: a wird day in Hafiz after choosing to keep the wird elsewhere.
+  const elsewhereBack =
+    !!habit &&
+    elsewhereBackShows({
+      elsewhere: habit.settings.elsewhere,
+      today: habit.today,
+      doneToday: habit.streak.doneToday,
+      closedFor: elsewhereClosed,
+    });
+  const openReminderSettings = useCallback(() => {
+    router.push({ pathname: "/(tabs)/settings", params: { category: "general", section: "reminders" } } as Href);
+  }, [router]);
+  const closeElsewhereBack = useCallback(() => {
+    const elsewhere = habit?.settings.elsewhere;
+    if (!elsewhere) return;
+    setElsewhereClosed(elsewhere);
+    putUserSetting(db, ELSEWHERE_BACK_SEEN_KEY, elsewhere).catch(console.warn);
+  }, [db, habit?.settings.elsewhere]);
   useEffect(() => {
     if (!dueLoaded || !habit?.streak.doneToday || remainingToday > 0) return;
     markFullWirdIfComplete(db, { now: new Date(), remaining: remainingToday }).catch(console.warn);
@@ -619,7 +669,6 @@ export default function HomeScreen() {
     putUserSetting(db, GRACE_NOTE_SEEN_KEY, seen).catch(console.warn);
   }, [db, habit?.recentGraceDay]);
 
-  const step = study?.step ?? null;
   // Start until anything was graded today, Continue after.
   const startedToday =
     (habit?.minimumProgressToday ?? 0) > 0 || (wird?.done.length ?? 0) > 0 || (queue?.studiedToday ?? 0) > 0 || !!wird?.memorizeDoneToday;
@@ -815,8 +864,8 @@ export default function HomeScreen() {
             </View>
             {!dueLoaded || wird === undefined ? null : wird === null ? (
               <HeaderAction label={s.studySetUpPlan} onPress={() => router.push("/hifz/setup" as Href)} stacked={headerStacked} isRTL={isRTL} />
-            ) : step && (step.kind === "review" || step.kind === "memorize" || step.kind === "cards") ? (
-              // SPEC 3.1: one Study button. The welcome-back card below takes its place that day.
+            ) : step && (step.kind === "review" || step.kind === "memorize" || step.kind === "cards") && welcomeBack === null ? (
+              // SPEC 3.1: one Study button. A welcome-back card below takes its place that day.
               <HeaderAction
                 label={startedToday ? s.studyContinue : s.studyStart}
                 icon={<Play size={15} color="#fff" />}
@@ -881,7 +930,10 @@ export default function HomeScreen() {
               s={s}
               graceNoteDismissed={habit.recentGraceDay !== null && graceNoteSeen === habit.recentGraceDay}
               onDismissGraceNote={dismissGraceNote}
-              onOpenBreak={() => setHabitBreakOpen(true)}
+              onOpenBreak={() => {
+                setBreakReason(undefined);
+                setHabitBreakOpen(true);
+              }}
               // Unknown while the wird loads; without a plan there is no wird review to wait for.
               wirdLeft={wird === undefined || (wird !== null && reviewLeftToday(wird, { remediationDue, ayahReviewsDue }))}
             />
@@ -893,7 +945,44 @@ export default function HomeScreen() {
           {habit ? <MotivationCheckCard db={db} overview={habit} language={uiLanguage} s={s} /> : null}
         </View>
 
-        {returning ? (
+        {welcomeBack === "engagement" && habit && wird && returnFacts?.lastWirdDay && returnFacts.gap !== null ? (
+          <WelcomeBackHomeCard
+            db={db}
+            language={uiLanguage}
+            s={s}
+            today={habit.today}
+            episode={returnFacts.lastWirdDay}
+            gap={returnFacts.gap}
+            lifetime={returnFacts.lifetime}
+            wbMode={step?.kind === "welcome_back"}
+            // The full minimum, as the widget and reminders word it (2.9.1); doing it always meets the day.
+            step={fullMinimum(habit.settings.minimum, wird.plan.unit)}
+            lighterStep={lighterStep(habit.settings.minimum, wird.plan.unit)}
+            showZayt={showZayt}
+            elsewhereAvailable={Platform.OS !== "web" || accountHonorsEngagementSettings(habit.settings)}
+            zaytEventId={returnZaytEventId}
+            onZaytPresented={rememberZaytReturn}
+            onStart={startStudy}
+            onOpenExcuse={(reason) => {
+              setBreakReason(reason);
+              setHabitBreakOpen(true);
+            }}
+            onOpenReminderSettings={openReminderSettings}
+            onToast={setToast}
+          />
+        ) : null}
+
+        {elsewhereBack ? (
+          <ElsewhereBackCard
+            db={db}
+            language={uiLanguage}
+            s={s}
+            onClose={closeElsewhereBack}
+            onOpenReminderSettings={openReminderSettings}
+          />
+        ) : null}
+
+        {welcomeBack === "deployed" ? (
           <WelcomeBackCard
             language={uiLanguage}
             s={s}
@@ -922,7 +1011,7 @@ export default function HomeScreen() {
           <Skeleton isDark={isDark} height={160} borderRadius={32} className="mb-6" accessibilityElementsHidden />
         )}
 
-        {monthlyCheckDue && !returning ? (
+        {monthlyCheckDue && welcomeBack === null ? (
           <MonthlyCheckCard
             language={uiLanguage}
             s={s}
@@ -1223,6 +1312,7 @@ export default function HomeScreen() {
         language={uiLanguage}
         isDark={isDark}
         s={s}
+        initialReason={breakReason}
       />
 
       {toast && <Toast message={toast} onDismiss={() => setToast(null)} />}

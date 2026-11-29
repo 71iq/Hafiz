@@ -38,6 +38,8 @@ type Props = {
   language: "en" | "ar";
   isDark: boolean;
   s: UIStrings;
+  /** The reason chosen when the sheet opens, as from the welcome back's travel or illness answer (7.4). */
+  initialReason?: ExcuseReason;
 };
 
 type Tab = "excuse" | "pause";
@@ -92,7 +94,7 @@ function Chip({
  * Excused days and pause (STR-11 to STR-13). Both are free, private and easy to undo. Excused days
  * can be marked 3 days back to 30 ahead; a pause lasts up to 60 days.
  */
-export function HabitBreakSheet({ open, onClose, db, pause, language, isDark, s }: Props) {
+export function HabitBreakSheet({ open, onClose, db, pause, language, isDark, s, initialReason }: Props) {
   const dir = language === "ar" ? "rtl" : "ltr";
   const mutedIcon = mutedIconColor(useSettings().effectiveTheme);
   const [tab, setTab] = useState<Tab>("excuse");
@@ -110,6 +112,12 @@ export function HabitBreakSheet({ open, onClose, db, pause, language, isDark, s 
     const now = localDateOf(new Date());
     setMarked(await readExcusedDays(db, addDays(now, -EXCUSE_DAYS_BACK), addDays(now, EXCUSE_DAYS_AHEAD)));
   }, [db]);
+
+  useEffect(() => {
+    if (!open || !initialReason) return;
+    setTab("excuse");
+    setReason(initialReason);
+  }, [initialReason, open]);
 
   useEffect(() => {
     if (!open) return;

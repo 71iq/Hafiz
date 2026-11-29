@@ -197,22 +197,24 @@ export default function SettingsScreen() {
   const { isLaptop } = useScreenContentLayout({ maxWidth: SETTINGS_CONTENT_MAX_WIDTH });
   const categoryParam = Array.isArray(params.category) ? params.category[0] : params.category;
   const activeCategory = parseSettingsCategory(categoryParam) ?? "general";
-  // Home's Off marker on a deck opens Settings at the Daily study section (?section=daily-study). The
-  // sections above it (the wird settings, the Quran preview) load after the first layout and push it
-  // down, so the request stays open and is measured again on each layout change until layout has
-  // settled for a moment or the user scrolls. measureLayout is used rather than a stored onLayout y,
-  // which web does not report again when only the position moves.
+  // Home's Off marker on a deck opens Settings at the Daily study section (?section=daily-study), and
+  // the welcome back's "Move my reminder" at Reminders (?section=reminders). The sections above them
+  // (the wird settings, the Quran preview) load after the first layout and push them down, so the
+  // request stays open and is measured again on each layout change until layout has settled for a
+  // moment or the user scrolls. measureLayout is used rather than a stored onLayout y, which web does
+  // not report again when only the position moves.
   const sectionParam = Array.isArray(params.section) ? params.section[0] : params.section;
   const scrollRef = useRef<ScrollView>(null);
   const panelsRef = useRef<View>(null);
   const panelsY = useRef(0);
   const dailyStudyRef = useRef<View>(null);
-  const pendingDailyStudy = useRef(false);
+  const remindersRef = useRef<View>(null);
+  const pendingSection = useRef<"daily-study" | "reminders" | null>(null);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const scrollToDailyStudy = useCallback(() => {
-    const target = dailyStudyRef.current;
+  const scrollToSection = useCallback(() => {
+    const target = pendingSection.current === "reminders" ? remindersRef.current : dailyStudyRef.current;
     const panels = panelsRef.current;
-    if (!pendingDailyStudy.current || !target || !panels) return;
+    if (!pendingSection.current || !target || !panels) return;
     target.measureLayout(
       panels as never,
       (_x, y) => scrollRef.current?.scrollTo({ y: Math.max(0, panelsY.current + y - 16), animated: false }),
@@ -220,15 +222,15 @@ export default function SettingsScreen() {
     );
     if (settleTimer.current) clearTimeout(settleTimer.current);
     settleTimer.current = setTimeout(() => {
-      pendingDailyStudy.current = false;
+      pendingSection.current = null;
     }, 1500);
   }, []);
   useEffect(() => {
-    if (sectionParam !== "daily-study") return;
-    pendingDailyStudy.current = true;
+    if (sectionParam !== "daily-study" && sectionParam !== "reminders") return;
+    pendingSection.current = sectionParam;
     router.setParams({ section: undefined });
-    scrollToDailyStudy();
-  }, [sectionParam, router, scrollToDailyStudy]);
+    scrollToSection();
+  }, [sectionParam, router, scrollToSection]);
   useEffect(
     () => () => {
       if (settleTimer.current) clearTimeout(settleTimer.current);
@@ -819,13 +821,15 @@ export default function SettingsScreen() {
             onOpenPlan={() => router.push("/hifz/setup" as Href)}
           />
 
-          <View ref={dailyStudyRef} onLayout={scrollToDailyStudy}>
+          <View ref={dailyStudyRef} onLayout={scrollToSection}>
             <SectionLabel>{s.studyDecksTitle}</SectionLabel>
             <StudyDecksSettings db={db} language={uiLanguage} s={s} />
           </View>
 
-          <SectionLabel>{s.notifSettingsTitle}</SectionLabel>
-          <ReminderSettingsSection />
+          <View ref={remindersRef} onLayout={scrollToSection}>
+            <SectionLabel>{s.notifSettingsTitle}</SectionLabel>
+            <ReminderSettingsSection />
+          </View>
 
           {widgetPlatform.supported ? (
             // The reminder section ends without a margin, as General's last section did before this one.
@@ -1186,9 +1190,9 @@ export default function SettingsScreen() {
         ref={scrollRef}
         maxWidth={SETTINGS_CONTENT_MAX_WIDTH}
         bottomInset={COMPACT_SCREEN_BOTTOM_INSET}
-        // The user's own scroll ends a pending jump to Daily study.
+        // The user's own scroll ends a pending jump to a section.
         onScrollBeginDrag={() => {
-          pendingDailyStudy.current = false;
+          pendingSection.current = null;
         }}
       >
         <View
@@ -1228,8 +1232,8 @@ export default function SettingsScreen() {
           className="pb-8"
           onLayout={(event) => {
             panelsY.current = event.nativeEvent.layout.y;
-            // The panels grow as the sections above Daily study load; measure again then.
-            scrollToDailyStudy();
+            // The panels grow as the sections above the target load; measure again then.
+            scrollToSection();
           }}
         >
           {categoryPanels}
