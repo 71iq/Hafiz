@@ -869,6 +869,34 @@ describe("the full planner (WP-09)", () => {
       // No comeback reminders in LS-10 on other days.
       expect(planNotifications(input({ habit: away(130), setupDate: longAgo, horizonDays: 7 })).slots).toEqual([]);
     });
+
+    it("sends no 'way back' Ramadan invitation to someone who never started, but keeps 1 Muharram (LS-10, 8.2.15)", () => {
+      const habit = { days: [], pause: null, hasPlan: true };
+      const startSince = addDays(TODAY, -60);
+      const season = (which: "ramadan" | "muharram") =>
+        planNotifications(input({ habit, startSince, setupDate: startSince, seasonOn: (date) => (date === TODAY ? which : null), horizonDays: 1 }));
+      const ramadan = season("ramadan");
+      expect(ramadan.lifecycle).toBe("LS-10");
+      expect(ramadan.slots).toEqual([]);
+      expect(season("muharram").slots.map((slot) => slot.templateId)).toEqual(["notifTSeasonMuharram"]);
+    });
+
+    it("keeps the morning comeback note when the caps drop the season invitation for al-Kahf (3.4, 3.5)", () => {
+      const friday = addDays(TODAY, 1);
+      const prefs = prefsWith({ types: { friday_kahf: true } });
+      // The last wird day is 30 days before Friday: LS-8, and the 30-day comeback note is due.
+      const habit = { days: days(streak(3, -29)), pause: null };
+      const base = { prefs, habit, now: RIYADH.at(friday, 3 * 60), setupDate: longAgo, horizonDays: 1 };
+      const plain = planNotifications(input(base));
+      expect(plain.slots.map((slot) => slot.type)).toEqual(["comeback", "friday_kahf"]);
+      const result = planNotifications(input({ ...base, seasonOn: (date) => (date === friday ? "ramadan" : null) }));
+      expect(result.lifecycle).toBe("LS-8");
+      expect(result.slots.map((slot) => slot.type)).toEqual(["comeback", "friday_kahf"]);
+      expect(result.skipped).toContainEqual(expect.objectContaining({ type: "season", localDate: friday, reason: "cap" }));
+      // Without al-Kahf the invitation still takes the morning's place.
+      const alone = planNotifications(input({ ...base, prefs: DEFAULT_REMINDER_PREFS, seasonOn: (date) => (date === friday ? "ramadan" : null) }));
+      expect(alone.slots.map((slot) => slot.type)).toEqual(["season"]);
+    });
   });
 
   it("words the month evening with the ring's need and count (2.5.1 month, 8.2.4)", () => {
@@ -963,6 +991,17 @@ describe("the full planner (WP-09)", () => {
       expect(plain.slots.every((slot) => slot.largeIcon === undefined)).toBe(true);
     });
 
+    it("gives al-Kahf no Zayt, merged with the morning or not (8.2.14, P-10)", () => {
+      const friday = addDays(TODAY, 1);
+      const now = RIYADH.at(friday, 3 * 60);
+      const habit = { days: days(streak(6, 0)), pause: null };
+      const merged = planNotifications(input({ prefs: prefsWith({ types: { friday_kahf: true }, anchor: { kind: "clock", minutes: 8 * 60 } }), habit, now, showZayt: true }));
+      const alone = planNotifications(input({ prefs: prefsWith({ types: { friday_kahf: true } }), habit, now, showZayt: true }));
+      const kahf = [...merged.slots, ...alone.slots].filter((slot) => slot.type === "friday_kahf");
+      expect(kahf.map((slot) => slot.templateId).sort()).toEqual(["notifTKahf1", "notifTKahfMerged"].sort());
+      expect(kahf.map((slot) => slot.largeIcon)).toEqual([undefined, undefined]);
+    });
+
     it("marks make-up, grace, earn-back and comeback notifications sensitive, and the rest not", () => {
       const result = planNotifications(input({ habit: { days: days(streak(5, -2)), pause: null } }));
       for (const slot of result.slots) {
@@ -995,6 +1034,16 @@ describe("the full planner (WP-09)", () => {
       const morning = planNotifications(input({ cheer, prefs: prefsWith({ anchor: { kind: "clock", minutes: 8 * 60 } }) }));
       expect(morning.slots.find((slot) => slot.cheer)?.type).toBe("wird_reminder");
       expect(morning.slots.find((slot) => slot.cheer)?.cheer?.clause).toBe("clause.step");
+    });
+
+    it("skips the merged al-Kahf notification, whose text and tap are al-Kahf's (2.9.1)", () => {
+      const friday = addDays(TODAY, 1);
+      const prefs = prefsWith({ types: { friday_kahf: true }, anchor: { kind: "clock", minutes: 8 * 60 } });
+      const habit = { days: days(streak(6, 0)), pause: null };
+      const result = planNotifications(input({ prefs, habit, now: RIYADH.at(friday, 7 * 60), cheer: { ...cheer, localDate: friday } }));
+      expect(result.slots.find((slot) => slot.type === "friday_kahf")?.templateId).toBe("notifTKahfMerged");
+      expect(result.cheerPlaced).toBe(true);
+      expect(result.slots.filter((slot) => slot.cheer).map((slot) => slot.type)).toEqual(["streak_at_risk"]);
     });
 
     it("never adds a notification, and waits for Home when nothing is left today", () => {

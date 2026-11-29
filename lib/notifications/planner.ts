@@ -289,6 +289,11 @@ type Candidate = {
   times: ReminderDayTimes;
   /** See PlannedSlot.existingOnly. */
   existingOnly?: boolean;
+  /**
+   * 3.4: the morning wird-type cue a season invitation replaces. It is sent only when the
+   * collisions or the caps drop that invitation, so the morning is never left with neither.
+   */
+  seasonFallback?: boolean;
 };
 
 /** NOT-05b: the streak state a remind-later follow-up was scheduled under. */
@@ -648,14 +653,17 @@ export function planNotifications(input: PlannerInput): PlanResult {
 
     // 3.11, 8.2.15: 1 Ramadan (LS-8 to LS-10) and 1 Muharram (LS-10) bring one season invitation
     // within a year of the last wird day, in place of that morning's wird-type cue (3.4). It follows
-    // the comeback switch, which it replaced for the Ramadan invitation.
+    // the comeback switch, which it replaced for the Ramadan invitation. The Ramadan line offers a
+    // "way back", so someone who never had a wird day gets only Muharram's line, worded as a start.
     const season = seasonOf(date);
-    const awaySince = lastWirdDay(storedDays, addDays(date, -1)) ?? input.startSince ?? null;
+    const lastWird = lastWirdDay(storedDays, addDays(date, -1));
+    const awaySince = lastWird ?? input.startSince ?? null;
     const seasonDue =
       planWird &&
       prefs.types.comeback &&
       season !== null &&
       SEASON_STATES[season].includes(lifecycle) &&
+      !(season === "ramadan" && lastWird === null) &&
       awaySince !== null &&
       diffDays(awaySince, date) <= SEASON_WITHIN_DAYS &&
       !isCoveredToday(morning.snapshot) &&
@@ -739,9 +747,10 @@ export function planNotifications(input: PlannerInput): PlanResult {
     // own time still shows the window open.
     // A planned make-up reminder with the grace lines, which the grace note folds into (8.2.7).
     let graceMakeUpPlanned = false;
+    // With a season invitation due, the morning cue below is planned as its fallback (3.4).
+    const beforeMorning = candidates.length;
     if (
       planWird &&
-      !seasonDue &&
       makeUp.headline.kind === "make_up_open" &&
       input.now.getTime() < cutoffAt.getTime() &&
       !isSetAsideToday(makeUp, input.habit.pause, date) &&
@@ -773,7 +782,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
         bucket: "wird",
         morning: true,
       });
-    } else if (planWird && !seasonDue && !isCoveredToday(morning.snapshot)) {
+    } else if (planWird && !isCoveredToday(morning.snapshot)) {
       if (headline.kind === "earn_back") {
         // Window day 1 gets its one note below; days 2 and 3 the earn-back day lines.
         if (headline.earnBack.windowStart !== date && prefs.types.wird_reminder) {
@@ -832,6 +841,11 @@ export function planNotifications(input: PlannerInput): PlanResult {
             route: family === "comebackShort" ? "wird" : "home",
           });
         }
+      }
+    }
+    if (seasonDue) {
+      for (let index = beforeMorning; index < candidates.length; index += 1) {
+        candidates[index] = { ...candidates[index], seasonFallback: true };
       }
     }
 
@@ -1066,11 +1080,29 @@ export function planNotifications(input: PlannerInput): PlanResult {
       };
       // 8.2.7: a make-up reminder with the grace lines carries the grace news, so the grace note
       // folds into it, unless the collisions or the caps drop that make-up reminder.
-      const graceMakeUp = timed.find((candidate) => candidate.type === "makeup_window" && candidate.vars.graceCovers);
-      const graceNotes = graceMakeUp ? timed.filter((candidate) => candidate.type === "grace_used") : [];
-      let settled = settle(timed.filter((candidate) => !graceNotes.includes(candidate)));
-      if (graceMakeUp && graceNotes.length > 0 && !settled.kept.includes(graceMakeUp)) settled = settle(timed);
-      else for (const candidate of graceNotes) late.push(skipOf(candidate, "merged"));
+      const settleFolding = (pool: readonly Candidate[]) => {
+        const graceMakeUp = pool.find((candidate) => candidate.type === "makeup_window" && candidate.vars.graceCovers);
+        const graceNotes = graceMakeUp ? pool.filter((candidate) => candidate.type === "grace_used") : [];
+        let settled = settle(pool.filter((candidate) => !graceNotes.includes(candidate)));
+        const folded: Candidate[] = [];
+        if (graceMakeUp && graceNotes.length > 0 && !settled.kept.includes(graceMakeUp)) settled = settle(pool);
+        else folded.push(...graceNotes);
+        return { ...settled, folded };
+      };
+      // 3.4: a season invitation replaces the morning cue, which is kept as its fallback and sent
+      // only when the collisions or the caps drop the invitation (al-Kahf takes the one extra).
+      const fallbacks = timed.filter((candidate) => candidate.seasonFallback);
+      const invitation = timed.find((candidate) => candidate.type === "season");
+      let settled = settleFolding(timed.filter((candidate) => !candidate.seasonFallback));
+      let unused = fallbacks;
+      if (invitation && fallbacks.length > 0 && !settled.kept.includes(invitation)) {
+        const collided = settled.collided.includes(invitation);
+        settled = settleFolding(timed.filter((candidate) => candidate !== invitation));
+        if (collided) late.push(skipOf(invitation, "merged"));
+        else settled = { ...settled, dropped: [...settled.dropped, invitation] };
+        unused = [];
+      }
+      for (const candidate of [...settled.folded, ...unused]) late.push(skipOf(candidate, "merged"));
       for (const candidate of settled.collided) late.push(skipOf(candidate, "merged"));
       return { skippedHere: late, kept: settled.kept, dropped: settled.dropped };
     };
@@ -1129,7 +1161,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
   }
 
   // 3.17: a pending cheer rides the next wird-type notification still planned today before R_day,
-  // outside the quiet night, as a prefix followed by that slot's own clause.
+  // outside the quiet night and other than the merged al-Kahf, as a prefix and that slot's clause.
   let cheerPlaced = false;
   const cheer = input.cheer ?? null;
   if (cheer && cheer.localDate === today) {
@@ -1139,6 +1171,9 @@ export function planNotifications(input: PlannerInput): PlanResult {
         slot.localDate === today &&
         !slot.existingOnly &&
         isWirdNotification(slot.type, slot.templateId) &&
+        // The merged al-Kahf line names al-Kahf and opens it, so a cheer and the step clause in its
+        // place would no longer match the tap (2.9.1); the cheer rides the next one.
+        !isMergedKahf(slot.type, slot.templateId) &&
         slot.at.getTime() > now.getTime() &&
         slot.at.getTime() < night.sleepDayAt.getTime() &&
         !inQuietNight(night, slot.at),
@@ -1185,7 +1220,8 @@ const SENSITIVE_FAMILIES: ReadonlySet<TemplateFamily> = new Set<TemplateFamily>(
  * 3.1: the large icon for a slot. It follows the mood every surface shows at that instant (D-48):
  * the ready still where the deadline allows it, eager while the deadline escalates, else the
  * family's own still (a wave for starting and coming back, a shimmer for earn-back, warm for the
- * rest). al-Kahf, the second sitting and the quiet notices are plain voice, with no Zayt.
+ * rest). al-Kahf, merged with the morning or not, the second sitting and the quiet notices are
+ * plain voice, with no Zayt.
  */
 function iconOf(
   candidate: Pick<Candidate, "type">,
@@ -1193,7 +1229,7 @@ function iconOf(
   escalation: RealDeadline["escalation"],
 ): NotificationIcon | null {
   if (candidate.type === "review_reminder" || candidate.type === "quiet_notice") return null;
-  if (family === "kahf") return null;
+  if (family === "kahf" || family === "kahfMerged") return null;
   if (escalation === "ready") return "zayt_n_ready";
   if (escalation === "eager") return "zayt_n_eager";
   switch (family) {
