@@ -1,4 +1,4 @@
-import { FIDGETS, MOMENTS, POSTURES, TRICKS, zaytMoment } from "@/lib/zayt/machine";
+import { MOMENTS, POSTURES, TRICKS, zaytMoment } from "@/lib/zayt/machine";
 
 it("provides every engagement pose, a finite action and its resting posture", () => {
   expect(Object.keys(POSTURES)).toEqual(["rest", "warm", "wave", "eager", "sit", "shimmer", "milestone"]);
@@ -17,7 +17,6 @@ it("provides every engagement pose, a finite action and its resting posture", ()
     "A20",
     "A21",
   ]);
-  expect(FIDGETS).toContain("blink");
   expect(zaytMoment("A11").pose).toBe("sit");
   expect(zaytMoment("A15").ms).toBeGreaterThan(zaytMoment("A07").ms);
   expect(zaytMoment("A07").ms).toBeGreaterThan(zaytMoment("A06").ms);

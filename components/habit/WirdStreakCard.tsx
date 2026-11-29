@@ -9,7 +9,7 @@ import { Progress } from "@/components/ui/Progress";
 import { Text } from "@/components/ui/Text";
 import { StreakRulesSheet } from "@/components/habit/StreakRulesSheet";
 import { Image } from "expo-image";
-import { hidden, useZaytTheme, ZaytStill } from "@/components/habit/ZaytAnimation";
+import { hidden, useZaytTheme, ZaytAnimation } from "@/components/habit/ZaytAnimation";
 import type { HomeCardModel, HomeNote, HomeZayt } from "@/lib/engagement/home-card";
 import type { OffAppTarget } from "@/lib/habit/off-app";
 import type { StepAmount } from "@/lib/engagement/step";
@@ -89,14 +89,14 @@ export function MonthRing({ progress, accent, track }: { progress: number | null
 }
 
 /**
- * A v5 still on Home (5.2): the moment's clip plays at session end, where it happened. From the
+ * Home holds the engagement pose between idle movements. The celebration plays at session end. From the
  * first lifetime tier the tier's scene prop (5.9) stands on the ground beside Zayt, on the text side,
  * clear of Zayt's hand (4.4: Zayt holds nothing).
  */
 function ZaytArt({ zayt, dir }: { zayt: HomeZayt; dir: "ltr" | "rtl" }) {
   const theme = useZaytTheme();
-  const still = <ZaytStill tier="S" height={zayt.height} pose={zayt.art} />;
-  if (zayt.growth < 1) return still;
+  const mascot = <ZaytAnimation tier="S" height={zayt.height} animation={zayt.art} presentationId={null} />;
+  if (zayt.growth < 1) return mascot;
   const propHeight = Math.round(zayt.height * PROP_SHARE);
   const propWidth = Math.round(propHeight * PROP_ASPECT);
   // MirroredRow pins LTR, so the text side is the right in English and the left in Arabic.
@@ -104,17 +104,17 @@ function ZaytArt({ zayt, dir }: { zayt: HomeZayt; dir: "ltr" | "rtl" }) {
   const zaytSide = dir === "rtl" ? "right" : "left";
   return (
     <View
-      {...hidden}
       testID={`zayt-prop-${zayt.growth}`}
       style={{ width: zaytWidth("S", zayt.height) + Math.round(zayt.height * PROP_GAP) + propWidth, height: zayt.height }}
     >
       <Image
+        {...hidden}
         source={zaytGrowth(zayt.growth as ZaytGrowthTier, theme).prop}
         contentFit="contain"
         transition={null}
         style={{ position: "absolute", bottom: 0, [textSide]: 0, width: propWidth, height: propHeight }}
       />
-      <View style={{ position: "absolute", top: 0, [zaytSide]: 0 }}>{still}</View>
+      <View style={{ position: "absolute", top: 0, [zaytSide]: 0 }}>{mascot}</View>
     </View>
   );
 }
