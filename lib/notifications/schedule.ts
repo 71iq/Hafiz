@@ -17,6 +17,7 @@ import { readHabitDays } from "@/lib/habit/queries";
 import type { HabitSnapshot } from "@/lib/habit/snapshot";
 import { DEVICE_KEY_ID_KEY, effectiveWeekStart, habitDayRulesOf, readHabitSettings } from "@/lib/habit/settings";
 import { isMultiDevice, isReminderDeviceOf, readHeartbeats } from "@/lib/engagement/devices";
+import { noteBackgroundStandby } from "@/lib/engagement/standby-store";
 import { lockOwner, withEngagementLockWaiting } from "@/lib/engagement/lock";
 import type { ReliabilitySignals, StandbyBucket } from "@/lib/engagement/reliability";
 import { readReliability } from "@/lib/notifications/reliability-platform";
@@ -821,7 +822,7 @@ async function readSignals(): Promise<ReliabilitySignals | null> {
   });
 }
 
-async function runReschedule(db: AppDatabase, now: Date, language?: Language): Promise<RescheduleResult> {
+async function runReschedule(db: AppDatabase, now: Date, language?: Language, background = false): Promise<RescheduleResult> {
   const empty = { plan: null, kept: 0, created: 0, cancelled: 0, failed: 0 };
   // 3.9: the run is the one writer of the install salt the seeded picks read.
   await ensureLineSalt(db, now).catch((error: unknown) => {
@@ -862,6 +863,12 @@ async function runReschedule(db: AppDatabase, now: Date, language?: Language): P
   ).catch((error: unknown) => console.warn("[Reminders] Could not record when reminders were posted:", error));
   const signals = await readSignals();
   const context = await loadReminderContext(db, { now, language, stillScheduled, standby: signals?.standbyBucket ?? null });
+  // 3.13: only a run in the background sees Rare or Restricted, so it keeps the reading for Home.
+  if (background && signals?.standbyBucket) {
+    await noteBackgroundStandby(db, { bucket: signals.standbyBucket, date: context.input.clock.dateOf(now) }).catch(
+      (error: unknown) => console.warn("[Reminders] Could not keep the background standby bucket:", error),
+    );
+  }
   await recordOutcomes(db, context, now);
   await storeStartSince(db, context);
 
@@ -992,13 +999,14 @@ export function rescheduleReminders(
 
 /**
  * 3.13: the periodic work's replan. Its caller already holds the engagement lock, so this joins the
- * in-process queue without taking it again.
+ * in-process queue without taking it again. It runs with Hafiz in the background, so the standby
+ * bucket it reads is the one Android applies there.
  */
 export function rescheduleRemindersHoldingLock(
   db: AppDatabase,
   options: { now?: Date; language?: Language } = {},
 ): Promise<RescheduleResult> {
-  return serialized(() => runReschedule(db, options.now ?? new Date(), options.language));
+  return serialized(() => runReschedule(db, options.now ?? new Date(), options.language, true));
 }
 
 export type ReminderPreview = Readonly<{
@@ -1050,9 +1058,26 @@ export async function previewReminders(
   };
 }
 
-/** A tap opened Hafiz from a reminder: record it (7.2 opened_at). */
-export async function recordReminderOpened(db: DatabaseExecutor, data: ReminderData, now = new Date()): Promise<void> {
-  await markOpened(db, data.logId, now);
+/**
+ * 3.13: when Android posted a reminder the user acted on. A tap removes it from the tray and "Remind
+ * me in 1 hour" dismisses it, so the next run's tray read never sees it; the response carries the
+ * post time instead, and a late reminder the user taps still counts toward the reliability card.
+ */
+async function notePostedFromResponse(db: DatabaseExecutor, response: Pick<ReminderResponse, "data" | "postedAt">): Promise<void> {
+  if (response.postedAt === undefined) return;
+  await markPosted(db, [{ id: response.data.logId, at: new Date(response.postedAt) }]).catch((error: unknown) =>
+    console.warn("[Reminders] Could not record when a reminder was posted:", error),
+  );
+}
+
+/** A tap opened Hafiz from a reminder: record it (7.2 opened_at) and when it was posted (3.13). */
+export async function recordReminderOpened(
+  db: DatabaseExecutor,
+  response: Pick<ReminderResponse, "data" | "postedAt">,
+  now = new Date(),
+): Promise<void> {
+  await notePostedFromResponse(db, response);
+  await markOpened(db, response.data.logId, now);
 }
 
 /**
@@ -1098,6 +1123,7 @@ export async function requestRemindLater(
   response: ReminderResponse,
   { now = new Date(), clock = deviceClock }: { now?: Date; clock?: DayClock } = {},
 ): Promise<boolean> {
+  await notePostedFromResponse(db, response);
   // Written in the reschedule queue, never alongside a run: a run that read the previous follow-up
   // and is about to drop it as spent would otherwise erase this one.
   const recorded = await serialized(async () => {

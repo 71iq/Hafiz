@@ -28,9 +28,14 @@ import {
   previewReminders,
   reconcileReminders,
   requestHomeLater,
+  recordReminderOpened,
   requestRemindLater,
   rescheduleReminders,
+  rescheduleRemindersHoldingLock,
 } from "@/lib/notifications/schedule";
+import { readBackgroundStandby } from "@/lib/engagement/standby-store";
+import { readPostedReminders } from "@/lib/notifications/log";
+import { lateDeliveries } from "@/lib/engagement/reliability";
 import { exportWirdCalendar } from "@/lib/notifications/calendar";
 import { saveCalendarFile } from "@/lib/notifications/calendar-file";
 import { loadReviewSittingAhead } from "@/lib/notifications/review-today";
@@ -299,6 +304,21 @@ describe("rescheduleReminders", () => {
     }
   });
 
+  it("keeps the standby bucket only from the periodic work's run, for the Home card (3.13)", async () => {
+    await seed(lastDays(5));
+    mockSignals.current = { notificationsEnabled: true, exactAlarms: true, backgroundRestricted: false, standbyBucket: "restricted", sdk: 34 };
+    try {
+      await rescheduleRemindersHoldingLock(store.db, { now: at(TODAY, 3), language: "en" });
+      expect(await readBackgroundStandby(store.db, TODAY)).toBe("restricted");
+      // A foreground run reads Active and leaves the background reading alone.
+      mockSignals.current = { ...mockSignals.current, standbyBucket: "active" };
+      await rescheduleReminders(store.db, { now: at(TODAY, 9), language: "en" });
+      expect(await readBackgroundStandby(store.db, TODAY)).toBe("restricted");
+    } finally {
+      mockSignals.current = null;
+    }
+  });
+
   it("records when Android posted a reminder, once (3.13)", async () => {
     await seed(lastDays(5));
     await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
@@ -311,6 +331,24 @@ describe("rescheduleReminders", () => {
     await rescheduleReminders(store.db, { now: new Date(postedAt + 10 * 60_000), language: "en" });
     const row = store.sql.prepare("SELECT posted_at FROM notification_log WHERE id = ?").get(first.data.logId) as { posted_at: string };
     expect(row.posted_at).toBe(new Date(postedAt).toISOString());
+  });
+
+  it("counts a late reminder the user tapped or answered with Later, which never stays in the tray (3.13)", async () => {
+    await seed(lastDays(5));
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    const [first, second] = [...fake.scheduled].sort((a, b) => a.data.at - b.data.at);
+    // Android 14 without the exact grant: each one posts about an hour late. A tap clears it from
+    // the tray (autoCancel) and Later dismisses it, so the tray read at the next run finds nothing.
+    const tapped = { data: first.data, action: "open", postedAt: first.data.at + 60 * 60_000 } as const;
+    osFires(new Date(tapped.postedAt));
+    await recordReminderOpened(store.db, tapped, new Date(tapped.postedAt + 60_000));
+    const later = { data: second.data, action: "remind_later", osId: second.osId, postedAt: second.data.at + 62 * 60_000 } as const;
+    osFires(new Date(later.postedAt));
+    await requestRemindLater(store.db, later, { now: new Date(later.postedAt + 60_000) });
+    fake.presented = [];
+    await rescheduleReminders(store.db, { now: new Date(later.postedAt + 5 * 60_000), language: "en" });
+    const rows = await readPostedReminders(store.db, new Date(later.postedAt + 10 * 60_000));
+    expect(lateDeliveries(rows)).toBe(2);
   });
 
   it("schedules dated reminders for the next 14 days and logs each one", async () => {

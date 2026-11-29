@@ -59,7 +59,7 @@ import { formatClockTime } from "@/lib/engagement/home-card";
 import { MotivationCheckCard } from "@/components/habit/MotivationCheckCard";
 import { TimingOfferCard } from "@/components/habit/TimingOfferCard";
 import { HijriCheckCard } from "@/components/habit/HijriCheckCard";
-import { ReliabilityCard } from "@/components/habit/ReliabilityCard";
+import { ReliabilityCard, useReliabilityIssue } from "@/components/habit/ReliabilityCard";
 import { logEngagement } from "@/lib/engagement/log";
 import { WirdReminderBanner } from "@/components/notifications/WirdReminderBanner";
 import { HabitBreakSheet } from "@/components/habit/HabitBreakSheet";
@@ -643,11 +643,14 @@ export default function HomeScreen() {
   const rememberZaytReturn = useCallback(() => {
     if (lastWirdDay) putUserSetting(db, ZAYT_RETURN_SEEN_KEY, lastWirdDay).catch(console.warn);
   }, [db, lastWirdDay]);
+  // 3.13: the reliability card's reason, owned here so Zayt stays away while it shows (5.7).
+  const reliability = useReliabilityIssue(db, habit?.today ?? null);
   // 5.2, one Zayt per screen: the welcome-back card, then a juz notice, then the streak card's still.
   const zaytHolder = homeZaytHolder({
     showZayt,
     welcomeBack: welcomeBack !== null,
     juzNotice: !!latestUnlock && JUZ_UNLOCK.test(latestUnlock.achievementId),
+    reliabilityCard: reliability.issue !== null,
   });
   const juzZaytId = latestUnlock && zaytHolder === "juz" ? juzZaytEventId(latestUnlock) : null;
   // 2.6 LS-E exit: a wird day in Hafiz after choosing to keep the wird elsewhere.
@@ -997,7 +1000,7 @@ export default function HomeScreen() {
           {habit ? <TimingOfferCard db={db} overview={habit} language={uiLanguage} s={s} /> : null}
           {/* 6.8, D-32: has the month begun where you are? After Maghrib on the 29th (WIRD-20). */}
           {habit ? <HijriCheckCard db={db} today={habit.today} language={uiLanguage} s={s} /> : null}
-          {habit ? <ReliabilityCard db={db} today={habit.today} language={uiLanguage} s={s} /> : null}
+          <ReliabilityCard issue={reliability.issue} onDismiss={reliability.dismiss} language={uiLanguage} s={s} />
         </View>
 
         {welcomeBack === "engagement" && habit && wird && step && returnFacts?.lastWirdDay && returnFacts.gap !== null ? (

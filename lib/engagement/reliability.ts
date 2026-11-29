@@ -7,6 +7,16 @@ import { addDays } from "@/lib/habit/dates";
  */
 export type StandbyBucket = "active" | "working_set" | "frequent" | "rare" | "restricted";
 
+/** From the least to the most limited. */
+export const STANDBY_BUCKETS: readonly StandbyBucket[] = ["active", "working_set", "frequent", "rare", "restricted"];
+
+/** The more limited of two readings; a missing one gives way to the other. */
+export function worseBucket(a: StandbyBucket | null, b: StandbyBucket | null): StandbyBucket | null {
+  if (a === null) return b;
+  if (b === null) return a;
+  return STANDBY_BUCKETS.indexOf(a) >= STANDBY_BUCKETS.indexOf(b) ? a : b;
+}
+
 /** What can keep a reminder from arriving on time, read natively (HafizWidgetModule.reliability). */
 export type ReliabilitySignals = Readonly<{
   notificationsEnabled: boolean;

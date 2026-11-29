@@ -140,7 +140,7 @@ export function useReminderResponses(): void {
         requestRemindLater(db, response).catch(warn);
         return;
       }
-      recordReminderOpened(db, response.data).catch(warn);
+      recordReminderOpened(db, response).catch(warn);
       setPendingRoute(response.data.route);
     };
     reminderPlatform

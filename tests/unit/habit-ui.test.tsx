@@ -1188,6 +1188,9 @@ describe("welcome back on Home for every plan (engagement 7.4, WP-05)", () => {
     expect(homeZaytHolder({ showZayt: true, welcomeBack: false, juzNotice: true })).toBe("juz");
     expect(homeZaytHolder({ showZayt: true, welcomeBack: false, juzNotice: false })).toBe("streak");
     expect(homeZaytHolder({ showZayt: false, welcomeBack: true, juzNotice: true })).toBeNull();
+    // 5.7, D-56: never beside the reliability card.
+    expect(homeZaytHolder({ showZayt: true, welcomeBack: false, juzNotice: false, reliabilityCard: true })).toBeNull();
+    expect(homeZaytHolder({ showZayt: true, welcomeBack: true, juzNotice: false, reliabilityCard: true })).toBeNull();
   });
 
   it("shows home.elsewhere.back on a wird day after the elsewhere choice, until closed for it", () => {

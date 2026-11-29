@@ -5,7 +5,8 @@ import { DEVICE_KEY_ID_KEY, HABIT_SETTING_KEYS } from "@/lib/habit/settings";
 
 /**
  * Engagement 2.2, 2.9.3, D-59: one synced heartbeat per install, `habit_device_<keyId>`, holding the
- * last local date the app was open on that install, its app version and platform. `keyId` is a
+ * last local date the app was open on that install, the moment it was last noted, its app version
+ * and platform. `keyId` is a
  * random ID made on the install (device_install_key_id), not the install salt, with no link to the
  * hardware. Older clients write none and ignore these keys (10.2).
  */
@@ -19,9 +20,17 @@ export const BROWSER_REMINDER_DEVICE = "browser";
 
 export type DevicePlatform = "android" | "ios" | "web";
 
+/**
+ * A heartbeat is rewritten when this many hours have passed since `at`, so a same-day tie goes to
+ * the install used later in the day while each install syncs it a few times a day at most.
+ */
+export const HEARTBEAT_REFRESH_HOURS = 4;
+
 export type Heartbeat = Readonly<{
   keyId: string;
   date: LocalDate;
+  /** The ISO instant it was last noted; null in heartbeats written before it existed. */
+  at: string | null;
   version: string | null;
   platform: DevicePlatform;
 }>;
@@ -48,11 +57,21 @@ export function parseHeartbeat(key: string, value: string): Heartbeat | null {
   const fields = parsed as Record<string, unknown>;
   if (!isLocalDate(fields.date) || typeof fields.platform !== "string" || !PLATFORMS.includes(fields.platform)) return null;
   const version = typeof fields.version === "string" && fields.version.length <= 32 ? fields.version : null;
-  return { keyId, date: fields.date, version, platform: fields.platform as DevicePlatform };
+  const at = typeof fields.at === "string" && Number.isFinite(Date.parse(fields.at)) ? new Date(fields.at).toISOString() : null;
+  return { keyId, date: fields.date, at, version, platform: fields.platform as DevicePlatform };
 }
 
 export function heartbeatValue(beat: Omit<Heartbeat, "keyId">): string {
-  return JSON.stringify({ date: beat.date, version: beat.version, platform: beat.platform });
+  return JSON.stringify({ date: beat.date, at: beat.at, version: beat.version, platform: beat.platform });
+}
+
+/** Later activity first: the date, then the moment (a missing one counts as earlier), then the key ID. */
+function moreRecent(a: Heartbeat, b: Heartbeat): boolean {
+  if (a.date !== b.date) return a.date > b.date;
+  const aAt = a.at === null ? -Infinity : Date.parse(a.at);
+  const bAt = b.at === null ? -Infinity : Date.parse(b.at);
+  if (aAt !== bAt) return aAt > bAt;
+  return a.keyId > b.keyId;
 }
 
 /** Every readable heartbeat on the account, as this device last synced them. */
@@ -81,13 +100,14 @@ const isNative = (beat: Heartbeat) => beat.platform === "android" || beat.platfo
 
 /**
  * D-59: the most recently active phone or tablet install, the default reminder device. A tie on the
- * date goes to the larger key ID, so every device picks the same one and no two plan together.
+ * date goes to the later moment, then to the larger key ID, so every device picks the same one and
+ * no two plan together.
  */
 export function defaultReminderDevice(beats: readonly Heartbeat[]): string | null {
   let best: Heartbeat | null = null;
   for (const beat of beats) {
     if (!isNative(beat)) continue;
-    if (best === null || beat.date > best.date || (beat.date === best.date && beat.keyId > best.keyId)) best = beat;
+    if (best === null || moreRecent(beat, best)) best = beat;
   }
   return best?.keyId ?? null;
 }
@@ -101,14 +121,27 @@ export type ReminderDeviceInput = Readonly<{
 }>;
 
 /**
+ * Whether the install habit_reminder_device names still counts. One with no heartbeat in 30 days is
+ * gone (pruned). One unseen for 7 days while another phone or tablet was opened since is taken for
+ * gone too: a reinstall or a new phone makes a new key ID, and the restored setting would otherwise
+ * keep every install from planning for weeks. A phone the person still uses opens on its reminders
+ * well within 7 days, and its next heartbeat does not take the name back; only the switch does.
+ */
+function namedDeviceLive(named: Heartbeat | undefined, beats: readonly Heartbeat[], today: LocalDate): boolean {
+  if (!named || !within(named.date, today, HEARTBEAT_PRUNE_DAYS)) return false;
+  if (within(named.date, today, MULTI_DEVICE_DAYS)) return true;
+  return !beats.some((beat) => beat.keyId !== named.keyId && isNative(beat) && beat.date > named.date);
+}
+
+/**
  * 2.4 reminderDevice: this install plans the wird reminders when habit_reminder_device names it, or
  * when nothing usable is named and it is the most recently active phone or tablet. A named install
- * with no heartbeat in 30 days is gone (reinstalled, pruned), so the default applies again and the
- * account never goes without reminders. With no heartbeat at all, every install plans, as before.
+ * that is gone (see namedDeviceLive) leaves the default in charge, so the account does not go
+ * without reminders for long. With no heartbeat at all, every install plans, as before.
  */
 export function isReminderDeviceOf({ setting, beats, ownKeyId, today }: ReminderDeviceInput): boolean {
   if (setting === BROWSER_REMINDER_DEVICE) return false;
-  if (setting !== null && beats.some((beat) => beat.keyId === setting && within(beat.date, today, HEARTBEAT_PRUNE_DAYS))) {
+  if (setting !== null && namedDeviceLive(beats.find((beat) => beat.keyId === setting), beats, today)) {
     return ownKeyId !== null && setting === ownKeyId;
   }
   const fallback = defaultReminderDevice(beats.filter((beat) => within(beat.date, today, HEARTBEAT_PRUNE_DAYS)));
@@ -120,7 +153,7 @@ export function isReminderDeviceOf({ setting, beats, ownKeyId, today }: Reminder
 export function otherReminderDevices(beats: readonly Heartbeat[], ownKeyId: string | null, today: LocalDate): Heartbeat[] {
   return beats
     .filter((beat) => beat.keyId !== ownKeyId && isNative(beat) && within(beat.date, today, HEARTBEAT_PRUNE_DAYS))
-    .sort((a, b) => (a.date === b.date ? (a.keyId < b.keyId ? 1 : -1) : a.date < b.date ? 1 : -1));
+    .sort((a, b) => (moreRecent(a, b) ? -1 : 1));
 }
 
 function newKeyId(): string {
@@ -148,20 +181,31 @@ export async function ensureDeviceKeyId(db: DatabaseExecutor): Promise<string> {
   return keyId;
 }
 
-export type HeartbeatNote = Readonly<{ today: LocalDate; version: string | null; platform: DevicePlatform }>;
+export type HeartbeatNote = Readonly<{
+  today: LocalDate;
+  version: string | null;
+  platform: DevicePlatform;
+  now?: Date;
+}>;
 
 /**
  * Called when the app is open (start and each return to the foreground), never from background
- * work, so the date means the person used this install. Writes the heartbeat only when the date or
- * version changed, so it syncs at most about once a day, and deletes heartbeats older than 30 days.
- * Returns this install's key ID.
+ * work, so the date means the person used this install. Writes the heartbeat when the date, version
+ * or platform changed, or 4 hours after the moment it holds, so it syncs a few times a day at most,
+ * and deletes heartbeats older than 30 days. Returns this install's key ID.
  */
 export async function noteDeviceActive(db: DatabaseExecutor, note: HeartbeatNote): Promise<string> {
   const keyId = await ensureDeviceKeyId(db);
   const beats = await readHeartbeats(db);
   const own = beats.find((beat) => beat.keyId === keyId);
-  if (!own || own.date !== note.today || own.version !== note.version || own.platform !== note.platform) {
-    await putUserSetting(db, heartbeatKey(keyId), heartbeatValue({ date: note.today, version: note.version, platform: note.platform }));
+  const now = note.now ?? new Date();
+  const stale = own?.at == null || now.getTime() - Date.parse(own.at) >= HEARTBEAT_REFRESH_HOURS * 3_600_000;
+  if (!own || stale || own.date !== note.today || own.version !== note.version || own.platform !== note.platform) {
+    await putUserSetting(
+      db,
+      heartbeatKey(keyId),
+      heartbeatValue({ date: note.today, at: now.toISOString(), version: note.version, platform: note.platform }),
+    );
   }
   for (const beat of beats) {
     if (beat.keyId !== keyId && beat.date <= addDays(note.today, -HEARTBEAT_PRUNE_DAYS)) {

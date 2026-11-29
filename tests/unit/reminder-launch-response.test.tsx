@@ -64,7 +64,7 @@ describe("a reminder action that opened the app (NOT-05b)", () => {
   it("records a plain tap as opened instead", async () => {
     mockLaunch = { data, action: "open" } as ReminderResponse;
     renderHook(() => useReminderResponses());
-    await waitFor(() => expect(recordReminderOpened).toHaveBeenCalledWith(mockDb, data));
+    await waitFor(() => expect(recordReminderOpened).toHaveBeenCalledWith(mockDb, mockLaunch));
     expect(requestRemindLater).not.toHaveBeenCalled();
   });
 

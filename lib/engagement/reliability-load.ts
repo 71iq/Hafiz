@@ -1,7 +1,8 @@
 import type { DatabaseExecutor } from "@/lib/database/types";
 import { putUserSetting } from "@/lib/database/user-settings";
 import { DEVICE_ENGAGEMENT_PREFIX } from "@/lib/engagement/log";
-import { reliabilityIssue, type ReliabilityIssue } from "@/lib/engagement/reliability";
+import { reliabilityIssue, worseBucket, type ReliabilityIssue } from "@/lib/engagement/reliability";
+import { readBackgroundStandby } from "@/lib/engagement/standby-store";
 import { isLocalDate, type LocalDate } from "@/lib/habit/dates";
 import { readPostedReminders } from "@/lib/notifications/log";
 import { getNotificationPermission, openNotificationSystemSettings } from "@/lib/notifications/permission";
@@ -23,20 +24,23 @@ async function readDismissedOn(db: DatabaseExecutor): Promise<LocalDate | null> 
 /**
  * 3.13: the Home reliability card's message for today, or null. Nothing where the platform schedules
  * no notifications (web). A failed read of the signals leaves only the permission and lateness.
+ * Home is in the foreground, so its own bucket read is always Active; the bucket is the worse of
+ * that and the one the periodic work last saw in the background.
  */
 export async function loadReliabilityIssue(db: DatabaseExecutor, today: LocalDate): Promise<ReliabilityIssue | null> {
   if (!reminderPlatform.supportsScheduling) return null;
-  const [prefs, permission, signals, posted, dismissedOn] = await Promise.all([
+  const [prefs, permission, signals, posted, dismissedOn, background] = await Promise.all([
     readReminderPrefs(db),
     getNotificationPermission().catch(() => null),
     readReliability().catch(() => null),
     readPostedReminders(db, new Date()).catch(() => []),
     readDismissedOn(db).catch(() => null),
+    readBackgroundStandby(db, today).catch(() => null),
   ]);
   return reliabilityIssue({
     remindersOn: prefs.enabled,
     permission: permission?.status ?? "undetermined",
-    signals,
+    signals: signals ? { ...signals, standbyBucket: worseBucket(signals.standbyBucket, background) } : null,
     posted,
     dismissedOn,
     today,

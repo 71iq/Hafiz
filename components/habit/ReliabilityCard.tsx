@@ -9,9 +9,8 @@ import { dismissReliabilityCard, loadReliabilityIssue, openReliabilityFix } from
 import type { UIStringKey, UIStrings } from "@/lib/i18n/strings";
 
 type Props = {
-  db: AppDatabase;
-  /** Today's local date, so the card looks again on a new day. */
-  today: string;
+  issue: ReliabilityIssue | null;
+  onDismiss: () => void;
   language: "en" | "ar";
   s: UIStrings;
 };
@@ -26,20 +25,22 @@ const BODY: Readonly<Record<ReliabilityIssue, UIStringKey>> = {
 };
 
 /**
- * Engagement 3.13 (REMIND-09): when reminders are on but may not arrive, because notifications are
- * off, Android limits Hafiz in the background, or recent reminders came late, Home says so once in
- * the plain voice with a way to fix it. It looks again when Hafiz returns from system settings, and
- * Dismiss keeps it away for 30 days.
+ * Engagement 3.13 (REMIND-09): the card's reason for today, or null. Home owns it, so Zayt can stay
+ * off Home while the card shows (5.7, D-56). It looks again when Hafiz returns from system settings,
+ * and Dismiss keeps the card away for 30 days. Null `today` (the habit not loaded) reads nothing.
  */
-export function ReliabilityCard({ db, today, language, s }: Props) {
-  const dir = language === "ar" ? "rtl" : "ltr";
-  const [issue, setIssue] = useState<ReliabilityIssue | null>(null);
+export function useReliabilityIssue(
+  db: AppDatabase,
+  today: string | null,
+): Readonly<{ issue: ReliabilityIssue | null; dismiss: () => void }> {
+  const [loaded, setLoaded] = useState<Readonly<{ today: string; issue: ReliabilityIssue | null }> | null>(null);
 
   const load = useCallback(() => {
+    if (today === null) return () => undefined;
     let live = true;
     loadReliabilityIssue(db, today)
-      .then((next) => {
-        if (live) setIssue(next);
+      .then((issue) => {
+        if (live) setLoaded({ today, issue });
       })
       .catch((error) => console.warn("[Reminders] The reliability card failed to load:", error));
     return () => {
@@ -60,12 +61,24 @@ export function ReliabilityCard({ db, today, language, s }: Props) {
     };
   }, [load]);
 
-  if (!issue) return null;
-
-  const dismiss = () => {
-    setIssue(null);
+  const dismiss = useCallback(() => {
+    if (today === null) return;
+    setLoaded({ today, issue: null });
     dismissReliabilityCard(db, today).catch((error) => console.warn("[Reminders] Could not dismiss the card:", error));
-  };
+  }, [db, today]);
+
+  // A reading from another date is not today's.
+  return { issue: loaded && loaded.today === today ? loaded.issue : null, dismiss };
+}
+
+/**
+ * Engagement 3.13 (REMIND-09): when reminders are on but may not arrive, because notifications are
+ * off, Android limits Hafiz in the background, or recent reminders came late, Home says so once in
+ * the plain voice with a way to fix it.
+ */
+export function ReliabilityCard({ issue, onDismiss, language, s }: Props) {
+  const dir = language === "ar" ? "rtl" : "ltr";
+  if (!issue) return null;
 
   return (
     <Card elevation="low" className="mt-4 p-5" accessibilityLiveRegion="polite" testID="reliability-card">
@@ -91,7 +104,7 @@ export function ReliabilityCard({ db, today, language, s }: Props) {
             }}
             label={s["home.reliable.open"]}
           />
-          <Button dir={dir} variant="ghost" onPress={dismiss} label={s.habitDismiss} />
+          <Button dir={dir} variant="ghost" onPress={onDismiss} label={s.habitDismiss} />
         </View>
       </View>
     </Card>

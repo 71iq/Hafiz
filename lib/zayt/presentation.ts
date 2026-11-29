@@ -113,12 +113,13 @@ export type HomeZaytHolder = "welcome" | "juz" | "streak";
 
 /**
  * 5.2: one Zayt per screen on Home, in this order: the welcome-back card, then a juz notice, then
- * the streak card's still, which hides when another shows. Null while Show Zayt is off or unknown.
+ * the streak card's still, which hides when another shows. Null while Show Zayt is off or unknown,
+ * and while the reliability card shows, since Zayt is never beside one (5.7, D-56).
  */
 export function homeZaytHolder(
-  input: Readonly<{ showZayt: boolean; welcomeBack: boolean; juzNotice: boolean }>,
+  input: Readonly<{ showZayt: boolean; welcomeBack: boolean; juzNotice: boolean; reliabilityCard?: boolean }>,
 ): HomeZaytHolder | null {
-  if (!input.showZayt) return null;
+  if (!input.showZayt || input.reliabilityCard) return null;
   if (input.welcomeBack) return "welcome";
   if (input.juzNotice) return "juz";
   return "streak";

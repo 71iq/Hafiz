@@ -4,7 +4,7 @@
  */
 import React from "react";
 import { act, fireEvent, render } from "@testing-library/react-native";
-import { ReliabilityCard } from "@/components/habit/ReliabilityCard";
+import { ReliabilityCard, useReliabilityIssue } from "@/components/habit/ReliabilityCard";
 import type { AppDatabase } from "@/lib/database/types";
 import { strings } from "@/lib/i18n/strings";
 import { DirectionProvider } from "@/lib/ui/direction";
@@ -23,10 +23,16 @@ const mocked = jest.requireMock("@/lib/engagement/reliability-load") as {
   openReliabilityFix: jest.Mock;
 };
 
+/** As Home places it: Home owns the reason through the hook. */
+function HomeSlot({ language }: { language: "en" | "ar" }) {
+  const { issue, dismiss } = useReliabilityIssue(db, TODAY);
+  return <ReliabilityCard issue={issue} onDismiss={dismiss} language={language} s={strings[language]} />;
+}
+
 const renderCard = async (language: "en" | "ar") => {
   const view = render(
     <DirectionProvider dir={language === "ar" ? "rtl" : "ltr"}>
-      <ReliabilityCard db={db} today={TODAY} language={language} s={strings[language]} />
+      <HomeSlot language={language} />
     </DirectionProvider>,
   );
   await act(async () => {});

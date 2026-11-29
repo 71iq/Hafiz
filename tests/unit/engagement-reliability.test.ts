@@ -23,7 +23,22 @@ import {
 import { putUserSetting } from "@/lib/database/user-settings";
 import { DEVICE_KEY_ID_KEY, HABIT_SETTING_KEYS } from "@/lib/habit/settings";
 import { markPosted, readPostedReminders } from "@/lib/notifications/log";
+import { loadReliabilityIssue } from "@/lib/engagement/reliability-load";
+import { BACKGROUND_STANDBY_KEY, noteBackgroundStandby, readBackgroundStandby } from "@/lib/engagement/standby-store";
+import { writeReminderPref } from "@/lib/notifications/settings";
 import { openOutboxDatabase, type OutboxDatabase } from "@/tests/jest/outbox-sqlite";
+
+// The Home read in the foreground: Android reports Active there whatever the background bucket is.
+const mockLive: { signals: ReliabilitySignals | null } = { signals: null };
+jest.mock("@/lib/notifications/reliability-platform", () => ({
+  readReliability: async () => mockLive.signals,
+  openExactAlarmSettings: async () => false,
+}));
+jest.mock("@/lib/notifications/permission", () => ({
+  getNotificationPermission: async () => ({ status: "granted", canAskAgain: true }),
+  openNotificationSystemSettings: async () => undefined,
+}));
+jest.mock("@/lib/notifications/platform", () => ({ reminderPlatform: { supportsScheduling: true } }));
 
 const TODAY = "2026-11-29";
 
@@ -145,17 +160,58 @@ describe("posted times in the log (3.13)", () => {
   });
 });
 
+describe("the background standby bucket on Home (3.13)", () => {
+  let store: OutboxDatabase;
+
+  beforeEach(async () => {
+    store = await openOutboxDatabase();
+    mockLive.signals = SIGNALS;
+    await writeReminderPref(store.db, { kind: "enabled", value: true });
+  });
+
+  afterEach(async () => {
+    mockLive.signals = null;
+    await store.close();
+  });
+
+  it("shows the battery reason from the bucket the periodic work saw, though Home reads Active", async () => {
+    expect(await loadReliabilityIssue(store.db, TODAY)).toBeNull();
+    await noteBackgroundStandby(store.db, { bucket: "restricted", date: "2026-11-28" });
+    expect(await loadReliabilityIssue(store.db, TODAY)).toBe("battery");
+    await noteBackgroundStandby(store.db, { bucket: "rare", date: TODAY });
+    expect(await loadReliabilityIssue(store.db, TODAY)).toBe("battery");
+    // Back in Working set in the background: Home's Active read does not keep the card.
+    await noteBackgroundStandby(store.db, { bucket: "working_set", date: TODAY });
+    expect(await loadReliabilityIssue(store.db, TODAY)).toBeNull();
+  });
+
+  it("drops a reading 3 or more days old, and keeps it on the device", async () => {
+    await noteBackgroundStandby(store.db, { bucket: "restricted", date: "2026-11-27" });
+    expect(await readBackgroundStandby(store.db, TODAY)).toBe("restricted");
+    await noteBackgroundStandby(store.db, { bucket: "restricted", date: "2026-11-26" });
+    expect(await readBackgroundStandby(store.db, TODAY)).toBeNull();
+    expect(await loadReliabilityIssue(store.db, TODAY)).toBeNull();
+    const queued = store.sql.prepare("SELECT row_id FROM sync_queue WHERE row_id = ?").all(BACKGROUND_STANDBY_KEY);
+    expect(queued).toEqual([]);
+  });
+});
+
 describe("device heartbeats and the reminder device (2.9.3, D-59)", () => {
-  const beat = (keyId: string, date: string, platform: Heartbeat["platform"] = "android"): Heartbeat => ({
+  const beat = (keyId: string, date: string, platform: Heartbeat["platform"] = "android", at: string | null = null): Heartbeat => ({
     keyId,
     date,
+    at,
     version: "1.0.24",
     platform,
   });
 
   it("reads only well-formed heartbeats", () => {
-    const value = heartbeatValue({ date: TODAY, version: "1.0.24", platform: "android" });
-    expect(parseHeartbeat(heartbeatKey("abcdef12-3456"), value)).toEqual(beat("abcdef12-3456", TODAY));
+    const value = heartbeatValue({ date: TODAY, at: "2026-11-29T21:00:00.000Z", version: "1.0.24", platform: "android" });
+    expect(parseHeartbeat(heartbeatKey("abcdef12-3456"), value)).toEqual(beat("abcdef12-3456", TODAY, "android", "2026-11-29T21:00:00.000Z"));
+    // Written before the moment existed: the date alone.
+    expect(parseHeartbeat(heartbeatKey("abcdef12-3456"), JSON.stringify({ date: TODAY, version: "1.0.24", platform: "android" }))).toEqual(
+      beat("abcdef12-3456", TODAY),
+    );
     expect(parseHeartbeat("habit_device_x", value)).toBeNull();
     expect(parseHeartbeat(heartbeatKey("abcdef12-3456"), "{")).toBeNull();
     expect(parseHeartbeat(heartbeatKey("abcdef12-3456"), JSON.stringify({ date: "today", platform: "android" }))).toBeNull();
@@ -181,8 +237,33 @@ describe("device heartbeats and the reminder device (2.9.3, D-59)", () => {
     expect(isReminderDeviceOf({ setting: null, beats: tie, ownKeyId: "phone-0001", today: TODAY })).toBe(false);
   });
 
+  it("breaks a same-day tie by the install used later that day, not by the key ID", () => {
+    // The tablet was opened once at 10:00 and its key ID is larger; the phone is opened at 21:00.
+    const beats = [beat("phone-0001", TODAY, "android", "2026-11-29T21:00:00.000Z"), beat("tablet-001", TODAY, "android", "2026-11-29T10:00:00.000Z")];
+    expect(defaultReminderDevice(beats)).toBe("phone-0001");
+    expect(isReminderDeviceOf({ setting: null, beats, ownKeyId: "phone-0001", today: TODAY })).toBe(true);
+    expect(isReminderDeviceOf({ setting: null, beats, ownKeyId: "tablet-001", today: TODAY })).toBe(false);
+    expect(otherReminderDevices(beats, "browser-01", TODAY).map((item) => item.keyId)).toEqual(["phone-0001", "tablet-001"]);
+    // A moment beats none (a heartbeat from before the field).
+    expect(defaultReminderDevice([beat("phone-0001", TODAY, "android", "2026-11-29T08:00:00.000Z"), beat("tablet-001", TODAY)])).toBe(
+      "phone-0001",
+    );
+  });
+
+  it("does not let a restored setting naming a replaced install keep every device from planning", () => {
+    // The old phone was last opened 8 days ago and then replaced; the restore brought its name back.
+    // The new install and the tablet have been opened since.
+    const beats = [beat("old-phone-1", "2026-11-21"), beat("new-phone-1", TODAY), beat("tablet-001", "2026-11-28")];
+    expect(isReminderDeviceOf({ setting: "old-phone-1", beats, ownKeyId: "new-phone-1", today: TODAY })).toBe(true);
+    expect(isReminderDeviceOf({ setting: "old-phone-1", beats, ownKeyId: "tablet-001", today: TODAY })).toBe(false);
+    // Within 7 days the name still holds, and with no newer phone or tablet it holds until pruning.
+    expect(isReminderDeviceOf({ setting: "old-phone-1", beats, ownKeyId: "new-phone-1", today: "2026-11-27" })).toBe(false);
+    const alone = [beat("old-phone-1", "2026-11-21"), beat("browser-01", TODAY, "web")];
+    expect(isReminderDeviceOf({ setting: "old-phone-1", beats: alone, ownKeyId: "old-phone-1", today: TODAY })).toBe(true);
+  });
+
   it("follows Remind me on this device, and falls back once the named install is gone", () => {
-    const beats = [beat("phone-0001", "2026-11-20"), beat("tablet-001", TODAY)];
+    const beats = [beat("phone-0001", "2026-11-24"), beat("tablet-001", TODAY)];
     expect(isReminderDeviceOf({ setting: "phone-0001", beats, ownKeyId: "phone-0001", today: TODAY })).toBe(true);
     expect(isReminderDeviceOf({ setting: "phone-0001", beats, ownKeyId: "tablet-001", today: TODAY })).toBe(false);
     // A named install with no heartbeat in 30 days (reinstalled) leaves the default in charge.
@@ -212,17 +293,22 @@ describe("device heartbeats and the reminder device (2.9.3, D-59)", () => {
       const keyId = await ensureDeviceKeyId(store.db);
       expect(await ensureDeviceKeyId(store.db)).toBe(keyId);
       expect(queued()).not.toContain(DEVICE_KEY_ID_KEY);
-      await noteDeviceActive(store.db, { today: TODAY, version: "1.0.24", platform: "android" });
-      await noteDeviceActive(store.db, { today: TODAY, version: "1.0.24", platform: "android" });
+      const morning = new Date("2026-11-29T08:00:00.000Z");
+      await noteDeviceActive(store.db, { today: TODAY, version: "1.0.24", platform: "android", now: morning });
+      await noteDeviceActive(store.db, { today: TODAY, version: "1.0.24", platform: "android", now: new Date("2026-11-29T11:59:00.000Z") });
       expect(queued()).toEqual([heartbeatKey(keyId)]);
-      expect(await readHeartbeats(store.db)).toEqual([{ keyId, date: TODAY, version: "1.0.24", platform: "android" }]);
-      await noteDeviceActive(store.db, { today: "2026-11-30", version: "1.0.24", platform: "android" });
+      expect(await readHeartbeats(store.db)).toEqual([{ keyId, date: TODAY, at: morning.toISOString(), version: "1.0.24", platform: "android" }]);
+      // 4 hours on, the moment is refreshed for the same-day tie.
+      await noteDeviceActive(store.db, { today: TODAY, version: "1.0.24", platform: "android", now: new Date("2026-11-29T12:00:00.000Z") });
       expect(queued()).toEqual([heartbeatKey(keyId), heartbeatKey(keyId)]);
+      expect((await readHeartbeats(store.db))[0].at).toBe("2026-11-29T12:00:00.000Z");
+      await noteDeviceActive(store.db, { today: "2026-11-30", version: "1.0.24", platform: "android", now: new Date("2026-11-30T12:30:00.000Z") });
+      expect(queued()).toEqual([heartbeatKey(keyId), heartbeatKey(keyId), heartbeatKey(keyId)]);
     });
 
     it("deletes other installs' heartbeats older than 30 days, with a synced tombstone", async () => {
-      await putUserSetting(store.db, heartbeatKey("old-phone-1"), heartbeatValue({ date: "2026-10-30", version: "1.0.22", platform: "android" }));
-      await putUserSetting(store.db, heartbeatKey("tablet-0001"), heartbeatValue({ date: "2026-10-31", version: "1.0.22", platform: "android" }));
+      await putUserSetting(store.db, heartbeatKey("old-phone-1"), heartbeatValue({ date: "2026-10-30", at: null, version: "1.0.22", platform: "android" }));
+      await putUserSetting(store.db, heartbeatKey("tablet-0001"), heartbeatValue({ date: "2026-10-31", at: null, version: "1.0.22", platform: "android" }));
       await noteDeviceActive(store.db, { today: TODAY, version: "1.0.24", platform: "android" });
       expect((await readHeartbeats(store.db)).map((item) => item.keyId).sort()).toEqual(
         [await ensureDeviceKeyId(store.db), "tablet-0001"].sort(),
@@ -235,8 +321,8 @@ describe("device heartbeats and the reminder device (2.9.3, D-59)", () => {
 
     it("hands the reminders to another device and takes them back", async () => {
       const own = await ensureDeviceKeyId(store.db);
-      await putUserSetting(store.db, heartbeatKey("tablet-0001"), heartbeatValue({ date: "2026-11-28", version: "1.0.24", platform: "android" }));
-      await putUserSetting(store.db, heartbeatKey("browser-001"), heartbeatValue({ date: TODAY, version: null, platform: "web" }));
+      await putUserSetting(store.db, heartbeatKey("tablet-0001"), heartbeatValue({ date: "2026-11-28", at: null, version: "1.0.24", platform: "android" }));
+      await putUserSetting(store.db, heartbeatKey("browser-001"), heartbeatValue({ date: TODAY, at: null, version: null, platform: "web" }));
       expect(otherReminderDevices(await readHeartbeats(store.db), own, TODAY).map((item) => item.keyId)).toEqual(["tablet-0001"]);
       const setting = () =>
         (store.sql.prepare("SELECT value FROM user_settings WHERE key = ?").get(HABIT_SETTING_KEYS.reminderDevice) as { value: string } | undefined)
