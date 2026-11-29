@@ -4301,6 +4301,10 @@
   "en {\"unit\":\"fewCards\"}": "Today counts. Reviewed 1 of a few cards.",
   "ar {\"unit\":\"fewCards\"}": "احتُسب اليوم. المراجَع: ١ من بطاقات قليلة."
  },
+ "se.kept.plain": {
+  "en": "Today counts. Some review is left for today.",
+  "ar": "احتُسب اليوم، وبقيت مراجعة لليوم."
+ },
  "se.partial": {
   "en {\"unit\":\"pages\",\"pages\":1}": "Done today: 1 page. Left for a wird day: 1 page.",
   "ar {\"unit\":\"pages\",\"pages\":1}": "تمّ اليوم: صفحة واحدة. ويبقى صفحة واحدة ليُحتسب يومك.",

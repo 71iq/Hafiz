@@ -65,7 +65,7 @@ export const habitStrings = {
     habitBreakFailed: "Couldn't save. Try again.",
     // Session end
     habitMadeUp: "Yesterday is made up. Today is still open.",
-    habitMinimumMet: "Your streak is safe for today",
+    habitMinimumMet: "Today's minimum is met. Today counts.",
     habitEarnedBack: "Your streak is back: {{days}}",
     habitStreakDay: "Day {{n}}",
     habitCommitTomorrow: "I'll be back tomorrow",
@@ -214,7 +214,7 @@ export const habitStrings = {
     habitBreakSaved: "تم الحفظ",
     habitBreakFailed: "تعذّر الحفظ. حاول مجددًا.",
     habitMadeUp: "قُضي وِرد الأمس، ووِرد اليوم ما زال مفتوحًا.",
-    habitMinimumMet: "سلسلتك بأمان اليوم",
+    habitMinimumMet: "تحقّق الحد الأدنى، واحتُسب اليوم.",
     habitEarnedBack: "عادت سلسلتك: {{days}}",
     habitStreakDay: "اليوم {{n}} من السلسلة",
     habitCommitTomorrow: "سأعود غدًا",

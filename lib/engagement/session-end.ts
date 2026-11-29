@@ -715,9 +715,9 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
       title = line("se.full");
     } else if (planLeft === true && context.pages && context.pages.total > 0) {
       title = line("se.kept", { doneN: context.pages.done, total: context.pages.total });
-    } else if (planLeft === true && showStreak) {
-      // DAY-KEPT without page counts: the deployed line, true while the streak shows.
-      title = deployedLine("habitMinimumMet", {}, language);
+    } else if (planLeft === true) {
+      // DAY-KEPT without page counts (an ayah plan, or cards left): today counts and review is left.
+      title = line("se.kept.plain");
     }
     title ??= line("se.done");
 

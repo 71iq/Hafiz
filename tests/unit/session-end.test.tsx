@@ -83,6 +83,14 @@ describe("the session-end result per moment (8.6, 5.4)", () => {
     expect(m.card?.title).toEqual({ key: "se.kept", text: "Today counts. Reviewed 2 of 5 pages." });
   });
 
+  it("says today counts with review left and no page counts, never that the streak is safe (8.6)", () => {
+    for (const showStreak of [true, false]) {
+      const m = model(steady(20), { remaining: 3, pages: null }, {}, { showStreak });
+      expect(m.card?.title).toEqual({ key: "se.kept.plain", text: "Today counts. Some review is left for today." });
+      expect(JSON.stringify(m.card)).not.toMatch(/safe/i);
+    }
+  });
+
   it("reads totals from the session's own row (se.result.totals) and new lines", () => {
     const m = model(steady(20), { totals: { pages: 3, minutes: 12, newLines: 5 } });
     const texts = m.card?.lines.map((line) => line.text);

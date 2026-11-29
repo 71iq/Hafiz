@@ -570,6 +570,7 @@ export const COPY_META = {
   "se.full": { surface: "session", family: "se", voice: "plain" },
   "se.fullHz": { surface: "session", family: "se", voice: "plain", preds: ["hz"] },
   "se.kept": { surface: "session", family: "se", voice: "plain" },
+  "se.kept.plain": { surface: "session", family: "se", voice: "plain" },
   "se.partial": { surface: "session", family: "se", voice: "plain" },
   "se.madeUp": { surface: "session", family: "se", voice: "plain" },
   "se.countedFor": { surface: "session", family: "se", voice: "plain" },
