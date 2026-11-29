@@ -55,14 +55,13 @@ export const WIDGET_SCENES = [
   "radiant_night",
   "milestone",
   "calm",
-  // The make-up window's dawn, reddening as the cutoff nears.
+  // The make-up window's dawn.
   "dawn_rose",
-  "dawn_red",
 ] as const;
 /**
  * Zayt's still. The _halo poses carry their own light for the night scenes. The urgency faces
- * (worried to frantic, relieved and lonely) are retired from selection (engagement 4.4, P-03); they
- * stay here and in the bundle until WP-22 removes their art.
+ * (worried to frantic, relieved and lonely) and `impatient`, antsy's old name, were retired with
+ * their art (engagement 4.4, P-03, WP-22); no released build wrote a version 3 timeline with them.
  */
 export const WIDGET_POSES = [
   "rest",
@@ -83,22 +82,6 @@ export const WIDGET_POSES = [
   "antsy",
   "ready",
   "sit_halo",
-  // Timelines saved by earlier builds use these names for the cheerful fallback art.
-  "impatient",
-  "worried",
-  "anxious",
-  "panicked",
-  "relieved",
-  "lonely",
-  "worried_halo",
-  "anxious_halo",
-  "panicked_halo",
-  "relieved_halo",
-  "fretful",
-  "nervous",
-  "frantic",
-  "nervous_halo",
-  "frantic_halo",
 ] as const;
 /**
  * Engagement 4.3 levels, from the real deadline and the evening kind: calm, steady, eager, last and

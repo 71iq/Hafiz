@@ -82,14 +82,11 @@ object WidgetLimits {
   )
   val SCENES = setOf(
     "dawn", "morning", "day", "golden", "dusk", "night", "midnight", "sunrise", "radiant", "radiant_night", "milestone", "calm",
-    "dawn_rose", "dawn_red",
+    "dawn_rose",
   )
   val POSES = setOf(
     "rest", "warm", "wave", "glow", "open", "shimmer", "milestone", "sit", "glow_halo", "open_halo", "warm_halo", "shimmer_halo",
-    "bounce_up", "lean_in", "antsy", "ready", "sit_halo",
-    "eager", "impatient", "worried", "anxious", "panicked", "relieved", "lonely",
-    "worried_halo", "anxious_halo", "panicked_halo", "relieved_halo",
-    "fretful", "nervous", "frantic", "nervous_halo", "frantic_halo",
+    "eager", "bounce_up", "lean_in", "antsy", "ready", "sit_halo",
   )
   val LEVELS = setOf("none", "calm", "steady", "eager", "last", "rest")
   val FLAMES = setOf("lit", "unlit", "glow", "outline")

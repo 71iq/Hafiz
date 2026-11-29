@@ -4,7 +4,7 @@
 // The source is the studio's widget export (branch feat/zayt-widget-art, zayt/widget/README.md). It
 // holds res/drawable-nodpi/*.webp with the final names, clips.json with each one-shot's frames as
 // { "done": [{ "file": "hafiz_widget_zayt_done_00.webp", "durationMs": 110 }, ...], ... }, and
-// loops.json with each urgency pose's idle loop in the same format.
+// loops.json with each idle loop in the same format.
 import { copyFile, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,7 +19,9 @@ const layout = path.join(res, "layout");
 /** Calm poses with a slow-blink frame. The urgency poses bring their own loops. */
 const BLINKING = ["rest", "warm", "wave", "glow", "open", "glow_halo", "open_halo", "warm_halo"];
 /** The exported frame lists for the older bitmap clips; the live widget plays the vector player. */
-const CLIPS = { done: "done", done_halo: "done_halo", done_relieved_halo: "done_halo", milestone: "turn" };
+const CLIPS = { done: "done", done_halo: "done_halo", milestone: "turn" };
+/** Faces retired in WP-22 (engagement 4.4, P-03). An older export may still hold their loops. */
+const RETIRED = /^(worried|anxious|panicked|relieved|lonely|fretful|nervous|frantic|impatient)(_halo)?$/;
 /**
  * Open eyes, then the studio's slow blink of a quarter second (Zayt spec 5.6). Two unequal gaps keep
  * the loop from reading as a metronome.
@@ -62,7 +64,7 @@ const motion = (comment, drawableName) =>
 await mkdir(art, { recursive: true });
 const exported = path.join(source, "res", "drawable-nodpi");
 const files = (await readdir(exported)).filter((file) => /^hafiz_widget_(zayt|scene)_[a-z0-9_]+\.webp$/.test(file));
-const skies = files.filter((file) => file.startsWith("hafiz_widget_scene_"));
+const skies = files.filter((file) => file.startsWith("hafiz_widget_scene_") && !file.startsWith("hafiz_widget_scene_dawn_red_"));
 for (const file of await readdir(art)) {
   if (file.startsWith("hafiz_widget_scene_") && !skies.includes(file)) await rm(path.join(art, file));
 }
@@ -85,8 +87,10 @@ for (const pose of BLINKING) {
   );
 }
 
-// The urgency faces' idle loops: a bounce, a foot tap, a drip, a tremble.
-const loops = JSON.parse(await readFile(path.join(source, "loops.json"), "utf8"));
+// The eager idle loop. The retired faces' loops are skipped.
+const loops = Object.fromEntries(
+  Object.entries(JSON.parse(await readFile(path.join(source, "loops.json"), "utf8"))).filter(([pose]) => !RETIRED.test(pose)),
+);
 for (const [pose, frames] of Object.entries(loops)) {
   if (!Array.isArray(frames) || frames.length < 2) throw new Error(`loops.json has no frames for ${pose}`);
   const items = frames.map(({ file, durationMs }) => [need(file.replace(/\.webp$/, "")), durationMs]);
@@ -210,46 +214,22 @@ await writeFile(
       `  <path android:fillColor="@color/hafiz_widget_accent" android:pathData="${emberData}"/>\n`,
   ),
 );
-// The waiting flame's ember as the day runs out (WidgetArt.waiting): warm from the nudge, pulsing
-// from two hours before, red in the last hour. Each is drawn with a white outline for dark skies and
-// dark cards, a dark one for light skies and light cards, and the System theme's text color for its
-// plain card, since frame lists cannot be tinted on every Android version.
+// A stake evening's lamp glows, still (engagement 4.2, D-60): the waiting flame with its ember
+// bright. Each is drawn with a white outline for dark skies and dark cards, a dark one for light
+// skies and light cards, and the System theme's text color for its plain card.
 for (const [outlineName, outlineColor] of [
   ["light", "#FFFFFFFF"],
   ["dark", "#FF1D2430"],
   ["system", "@color/hafiz_widget_text_primary"],
 ]) {
   const outlined = outline.replace("@color/hafiz_widget_text_secondary", outlineColor);
-  for (const [kind, low, high, glowColor, dimMs, brightMs] of [
-    ["", "#CCF59E2B", "#FFFFC45C", "#80FFB547", 1100, 900],
-    ["red_", "#CCE5482A", "#FFFF5A36", "#99FF4D2E", 600, 500],
-  ]) {
-    const name = `hafiz_widget_flame_ember_${kind}${outlineName}`;
-    await writeFile(
-      path.join(drawable, `${name}_dim.xml`),
-      vector(
-        "The waiting flame, ember low.",
-        outlined + `  <path android:fillColor="${low}" android:pathData="${emberData}"/>\n`,
-      ),
-    );
-    await writeFile(
-      path.join(drawable, `${name}_bright.xml`),
-      vector(
-        "The waiting flame, ember glowing.",
-        glow(12.2, 17.6, 6.5, glowColor) +
-          outlined +
-          `  <path android:fillColor="${high}" android:pathData="${emberData}"/>\n`,
-        true,
-      ),
-    );
-    await writeFile(
-      path.join(drawable, `${name}_loop.xml`),
-      list(`The waiting flame's ember pulsing${kind ? " red" : ""}.`, false, [
-        [`${name}_dim`, dimMs],
-        [`${name}_bright`, brightMs],
-      ]),
-    );
-    await writeFile(path.join(layout, `${name}.xml`), motion(`Runs ${name}_loop on the launcher.`, `${name}_loop`));
-  }
+  await writeFile(
+    path.join(drawable, `hafiz_widget_flame_ember_${outlineName}_bright.xml`),
+    vector(
+      "The waiting flame, ember glowing.",
+      glow(12.2, 17.6, 6.5, "#80FFB547") + outlined + `  <path android:fillColor="#FFFFC45C" android:pathData="${emberData}"/>\n`,
+      true,
+    ),
+  );
 }
 console.log("Wrote the streak flames.");

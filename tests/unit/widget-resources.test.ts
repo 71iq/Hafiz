@@ -174,7 +174,6 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
       ...WIDGET_POSE_SETS.eager,
       ...WIDGET_POSE_SETS.ready,
       ...WIDGET_POSE_SETS.welcome,
-      "impatient",
     ]);
     for (const [, pose] of openDay.matchAll(/"(\w+)"(?= ->|,)/g)) {
       if ((WIDGET_LEVELS as readonly string[]).includes(pose)) continue;
@@ -195,12 +194,30 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
   });
 
   it("builds every 4.4 set from parseable poses and no retired face (P-03, P-10)", () => {
-    const retired = ["worried", "anxious", "panicked", "relieved", "lonely", "fretful", "nervous", "frantic"];
+    const retired = ["worried", "anxious", "panicked", "relieved", "lonely", "fretful", "nervous", "frantic", "impatient"];
     for (const [set, poses] of Object.entries(WIDGET_POSE_SETS)) {
       for (const pose of poses as readonly string[]) {
         expect([set, pose, (WIDGET_POSES as readonly string[]).includes(pose)]).toEqual([set, pose, true]);
         expect([set, pose, retired.includes(pose)]).toEqual([set, pose, false]);
       }
+    }
+  });
+
+  it("bundles no retired face, red ember, ember loop or reddening sky, and nothing names one (WP-22)", () => {
+    const retired = /(worried|anxious|panicked|relieved|lonely|fretful|nervous|frantic|impatient|ember_red|ember_\w+_(dim|loop)|dawn_red|flame_motion)/;
+    const bundled = ["drawable", "drawable-nodpi", "layout"].flatMap((dir) => fs.readdirSync(path.join(res, dir)));
+    expect(bundled.filter((name) => retired.test(name))).toEqual([]);
+    const sources = [
+      ...["drawable", "layout"].flatMap((dir) =>
+        fs.readdirSync(path.join(res, dir)).map((name) => path.join(res, dir, name)),
+      ),
+      ...fs
+        .readdirSync(path.join(root, "android/app/src/main/java/com/anonymous/hafiz/widget"))
+        .map((name) => path.join(root, "android/app/src/main/java/com/anonymous/hafiz/widget", name)),
+    ];
+    for (const file of sources) {
+      const text = fs.readFileSync(file, "utf8").replace(/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
+      expect([path.basename(file), retired.exec(text)?.[0] ?? null]).toEqual([path.basename(file), null]);
     }
   });
 

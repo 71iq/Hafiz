@@ -123,7 +123,7 @@ export function widgetVariant(date: LocalDate, key: string, count: number): numb
 
 /**
  * Engagement 4.4: Zayt's sets, with the v5 widget poses (bounce_up, lean_in, antsy, ready, sit_halo).
- * No set holds a retired face; `impatient` stays parseable for stored timelines only.
+ * No set holds a retired face (P-03).
  */
 export const WIDGET_POSE_SETS = {
   calm: ["rest", "wave", "warm"],

@@ -286,10 +286,6 @@ object WidgetRenderer {
     views.setImageViewResource(R.id.widget_flame, flame)
     // The System theme's unlit drawables carry the launcher's day or night color themselves.
     if (pose != null || colors != null) views.setInt(R.id.widget_flame, "setColorFilter", flameTint)
-    // No lamp moves in version 3; the ember loops stay in the layouts until WP-22.
-    views.removeAllViews(R.id.widget_flame_motion)
-    views.setViewVisibility(R.id.widget_flame_motion, View.GONE)
-    views.setViewVisibility(R.id.widget_flame, View.VISIBLE)
 
     showText(views, R.id.widget_count, entry.count)
     val zayt = if (bucket.art) pose else null

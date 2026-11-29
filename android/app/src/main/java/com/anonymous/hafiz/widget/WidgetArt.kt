@@ -31,7 +31,6 @@ object WidgetArt {
       "milestone" -> Ink(color("#302317"), color("#44321F"), color("#9A3412"))
       "calm" -> Ink(color("#272D3A"), color("#373D49"), color("#9A3412"))
       "dawn_rose" -> Ink(color("#34232B"), color("#50313C"), color("#9A3412"))
-      "dawn_red" -> Ink(color("#FFF8E8"), color("#FAE6D9"), color("#FFC94D"))
       else -> Ink(color("#142D35"), color("#203E45"), color("#9A3412"))
     }
 
@@ -49,7 +48,6 @@ object WidgetArt {
       "milestone" -> if (wide) R.drawable.hafiz_widget_scene_milestone_wide else R.drawable.hafiz_widget_scene_milestone_sq
       "calm" -> if (wide) R.drawable.hafiz_widget_scene_calm_wide else R.drawable.hafiz_widget_scene_calm_sq
       "dawn_rose" -> if (wide) R.drawable.hafiz_widget_scene_dawn_rose_wide else R.drawable.hafiz_widget_scene_dawn_rose_sq
-      "dawn_red" -> if (wide) R.drawable.hafiz_widget_scene_dawn_red_wide else R.drawable.hafiz_widget_scene_dawn_red_sq
       else -> if (wide) R.drawable.hafiz_widget_scene_day_wide else R.drawable.hafiz_widget_scene_day_sq
     }
 
@@ -61,9 +59,7 @@ object WidgetArt {
 
   /**
    * Engagement 4.2: the evening glow of a stake evening (eager and last), still: no pulse, so the
-   * lamp never counts down (D-60). The red embers are retired from selection (4.4) and stay in the
-   * bundle until WP-22 removes them. The frames carry their own colors, since frame lists cannot be
-   * tinted on every Android version.
+   * lamp never counts down (D-60). The drawables carry their own outline colors.
    */
   fun glow(outline: Outline): Int =
     when (outline) {

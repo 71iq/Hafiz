@@ -200,7 +200,6 @@ export function widgetZaytMood(pose: string): ZaytMoodFamily {
     case "lean_in":
     case "antsy":
     case "ready":
-    case "impatient":
       return "eager";
     case "sit":
       return "rest";

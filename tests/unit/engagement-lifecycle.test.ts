@@ -61,6 +61,7 @@ import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import { isSetAsideToday } from "@/lib/notifications/planner";
 import { strings } from "@/lib/i18n/strings";
 import { selectWidgetEntry } from "@/lib/widget/timeline";
+import { WIDGET_POSES, WIDGET_SCENES } from "@/lib/widget/types";
 import { welcomeBackFacts, welcomeBackModel, welcomeBackPlacement, type WelcomeBackModel } from "@/lib/engagement/welcome-back";
 import { homeZaytHolder, widgetZaytMood } from "@/lib/zayt/presentation";
 import { elsewhereBackShows } from "@/lib/engagement/welcome-back";
@@ -872,13 +873,12 @@ describe("rule regressions", () => {
     expect(rule("d55.session.one-offer").check(c)).toEqual([]);
   });
 
-  it("4.4: impatient is the antsy still of the eager evening; relieved faces are retired", () => {
-    expect(poseFamily("impatient")).toBe("eager");
-    expect(poseFamily("relieved")).toBe("distress");
-    expect(poseFamily("relieved_halo")).toBe("distress");
+  it("4.4: antsy is the ready set's still; the retired faces are gone from the pose list (WP-22)", () => {
+    expect(poseFamily("antsy")).toBe("eager");
+    for (const pose of WIDGET_POSES) expect([pose, poseFamily(pose)]).not.toEqual([pose, "distress"]);
     // WP-04: a late finish shows the done set, never the relieved face.
     const c = caseOf(byId("ls-done-late-self"));
-    expect(c.widgetToday.en.map((entry) => entry.pose)).not.toContain("relieved_halo");
+    expect(c.widgetToday.en.map((entry) => entry.pose)).toContain("shimmer_halo");
     expect(rule("5.3.distress-pose.widget").check(c)).toEqual([]);
   });
 
@@ -1706,13 +1706,17 @@ describe("WP-04 widget v4", () => {
     }
   });
 
-  it("4.4 and P-03: no fixture's widget ever shows a retired face, a red ember or the old levels", () => {
-    const retired = new Set(["worried", "anxious", "panicked", "relieved", "lonely", "fretful", "nervous", "frantic"]);
+  it("4.4 and P-03: no retired face, red ember or reddening sky can be sent to the widget (WP-22)", () => {
+    const retired = ["worried", "anxious", "panicked", "relieved", "lonely", "fretful", "nervous", "frantic", "impatient"];
+    const poses: readonly string[] = WIDGET_POSES;
+    const scenes: readonly string[] = WIDGET_SCENES;
+    for (const face of retired) {
+      expect([face, poses.includes(face), poses.includes(`${face}_halo`)]).toEqual([face, false, false]);
+    }
+    expect(scenes).not.toContain("dawn_red");
     for (const fixture of fixtures) {
-      const c = caseOf(fixture);
-      for (const entry of c.widget.en.entries) {
-        const pose = (entry.pose ?? "").replace(/_halo$/, "");
-        expect([fixture.id, retired.has(pose), entry.scene === "dawn_red"]).toEqual([fixture.id, false, false]);
+      for (const entry of caseOf(fixture).widget.en.entries) {
+        expect([fixture.id, poses.includes(entry.pose ?? "rest"), scenes.includes(entry.scene)]).toEqual([fixture.id, true, true]);
       }
     }
   });

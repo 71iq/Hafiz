@@ -936,9 +936,9 @@ export function widgetTexts(entry: WidgetEntry): string[] {
 }
 
 /**
- * Mood families (2.9.1) for the deployed widget poses. "distress" is every face 1.1, 4.4 and 5.3
- * retire, relieved included. The ready set (antsy, ready) shows inside eager evenings, so it counts
- * as eager; impatient is antsy's name in timelines stored before the v5 poses.
+ * Mood families (2.9.1) for the widget poses. "distress" is any pose outside them; the faces 1.1,
+ * 4.4 and 5.3 retire left WIDGET_POSES with their art (WP-22). The ready set (antsy, ready) shows
+ * inside eager evenings, so it counts as eager.
  */
 export function poseFamily(
   pose: WidgetPose | null,
@@ -961,7 +961,6 @@ export function poseFamily(
     case "lean_in":
     case "antsy":
     case "ready":
-    case "impatient":
       return "eager";
     case "sit":
     case "sit_halo":

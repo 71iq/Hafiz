@@ -21,18 +21,6 @@ function widgetPose(name) {
   p.glow = Math.max(0.36, p.glow);
   return p;
 }
-// The old APK's state vocabulary remains loadable during the engagement migration.
-const legacy = {
-  impatient: "antsy",
-  worried: "eager",
-  anxious: "eager",
-  panicked: "ready",
-  relieved: "shimmer",
-  lonely: "warm",
-  fretful: "warm",
-  nervous: "eager",
-  frantic: "ready",
-};
 function loopPose(name, i) {
   const p = widgetPose(name);
   const lift = [0, 0.035, 0.16, 0.045][i];
@@ -117,21 +105,6 @@ await camera(async (capture) => {
       save(drawable(prefix + key), await picture(widgetSize, p, null));
       index.poses[key] = p;
     }
-  }
-  // An old timeline can still request any of these keys. Its still and all
-  // the frames in its native frame list use the new, cheerful pose family.
-  for (const file of fs.readdirSync(android)) {
-    const match = /^hafiz_widget_zayt_(\w+?)(_halo)?(?:_loop_(\d\d))?\.webp$/.exec(file);
-    if (!match || !Object.hasOwn(legacy, match[1])) continue;
-    const name = legacy[match[1]],
-      frame = match[3];
-    const p = frame === undefined ? widgetPose(name) : loopPose(name, Number(frame));
-    if (match[2]) {
-      p.halo = 0.82;
-      p.glow = Math.max(0.32, p.glow);
-    }
-    save(path.join(android, file), await picture(widgetSize, p, match[2] ? "amoled" : null));
-    index.poses[file.slice(prefix.length, -extension.length)] = p;
   }
   // The launcher one-shots keep their registered timing and meet A01 at both ends.
   for (const [name, id] of [

@@ -68,7 +68,7 @@ internal enum class WidgetZayt(val still: Int, private val layerId: Int) {
       return when (entry.level) {
         "last" -> when (pose) {
           "ready" -> READY
-          "antsy", "impatient" -> READY_SET
+          "antsy" -> READY_SET
           else -> EAGER_STILL
         }
         "eager" -> if (pose == "lean_in") LEAN_IN else EAGER
