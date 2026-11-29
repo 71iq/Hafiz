@@ -38,6 +38,7 @@ import {
   type WelcomeBackInput,
 } from "@/lib/engagement/welcome-back";
 import { readReminderPrefs, writeReminderPref } from "@/lib/notifications/settings";
+import { zaytMoment } from "@/lib/zayt/machine";
 import { homeZaytHolder } from "@/lib/zayt/presentation";
 import { buildHomeCard, type HomeCardBuild, type HomeCardContext } from "@/lib/engagement/home-load";
 import { formatClockTime } from "@/lib/engagement/home-card";
@@ -450,8 +451,12 @@ describe("Home streak card model (engagement 8.3, WP-06)", () => {
     expect(prop(card(46, "ar"))).toEqual(["zayt-prop-2"]);
     expect(prop(card(1600))).toEqual(["zayt-prop-8"]);
     expect(prop(card(46, "en", false))).toEqual([]);
-    // The line about tiers past 8 names only what is drawn: a new sparkle color, no blossom.
+    // The line about tiers past 8 names only what is drawn: a new sparkle color, no blossom. The color
+    // changes once per tier (zaytMoment), so neither locale promises a new one for each celebration.
     expect(strings.en["home.grow.more"]).not.toMatch(/blossom/);
+    expect(strings.en["home.grow.more"]).not.toMatch(/each|every/i);
+    expect(strings.ar["home.grow.more"]).not.toMatch(/لكل|كل احتفال/);
+    expect(zaytMoment("A07", undefined, 10).sparkle).toBe(zaytMoment("A15", undefined, 10).sparkle);
   });
 
   it("renders Later, Start a new streak, finish strong and the rules from the card", async () => {
