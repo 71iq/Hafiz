@@ -570,6 +570,28 @@ describe("planNotifications", () => {
     expect(makeUp?.vars.graceCovers).toBe(1);
   });
 
+  it("keeps one grace note per grace day whatever the time of the plan (8.2.7, REMIND-04)", () => {
+    // Yesterday was missed with a grace day held; the evening cue is off, so the wird cap hides nothing.
+    const habit = { days: days(streak(8, -2)), pause: null };
+    const prefs = prefsWith({ types: { streak_at_risk: false } });
+    const morning = planNotifications(input({ habit, prefs, now: RIYADH.at(TODAY, 3 * 60) }));
+    expect(summary(morning).filter((line) => line.startsWith(TODAY))).toEqual([`${TODAY} 05:20 makeup_window`]);
+    const makeUp = morning.slots.find((slot) => slot.type === "makeup_window")!;
+    // A replan after the cutoff, with that make-up reminder shown, sends no second note.
+    const delivered = [{ type: makeUp.type, templateId: makeUp.templateId, localDate: TODAY, at: makeUp.at }];
+    const replan = planNotifications(input({ habit, prefs, delivered, now: RIYADH.at(TODAY, 12 * 60 + 40) }));
+    expect(replan.slots.filter((slot) => slot.type === "grace_used")).toEqual([]);
+    // With no make-up reminder shown, the replan still sends the grace note.
+    const unseen = planNotifications(input({ habit, prefs, now: RIYADH.at(TODAY, 12 * 60 + 40) }));
+    expect(summary(unseen).filter((line) => line.startsWith(TODAY))).toEqual([`${TODAY} 13:00 grace_used`]);
+    // When back-off drops the make-up reminder, the grace note carries the news instead.
+    const backedOff = planNotifications(input({ habit, prefs, backoff: 2, now: RIYADH.at(TODAY, 3 * 60) }));
+    expect(summary(backedOff).filter((line) => line.startsWith(TODAY))).toEqual([`${TODAY} 13:00 grace_used`]);
+    expect(backedOff.skipped).toContainEqual(
+      expect.objectContaining({ type: "makeup_window", localDate: TODAY, reason: "backoff" }),
+    );
+  });
+
   it("sends no grace note after the day it settled, and the ordinary morning reminder instead", () => {
     // Yesterday was covered by grace at 12:30 today, and today's wird is done.
     const habit = { days: days({ ...streak(6, -2), [addDays(TODAY, -1)]: "grace", [TODAY]: "done" }), pause: null };

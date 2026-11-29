@@ -608,8 +608,8 @@ export function planNotifications(input: PlannerInput): PlanResult {
     // Once the cutoff has passed nothing can be made up, so a make-up alarm the OS delivers late is
     // not kept as a slot whose time merely passed (reconcileReminders); the projection at the slot's
     // own time still shows the window open.
-    // The make-up morning's grace lines already said a grace day would cover yesterday.
-    let graceAnnounced = false;
+    // A planned make-up reminder with the grace lines, which the grace note folds into (8.2.7).
+    let graceMakeUpPlanned = false;
     if (
       makeUp.headline.kind === "make_up_open" &&
       input.now.getTime() < cutoffAt.getTime() &&
@@ -619,7 +619,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
       const facts = factsAt(date, makeUpAt);
       const deadline = deadlineAt(date, facts, null, makeUpAt);
       const atAnchor = makeUpAt.getTime() === times.anchorAt.getTime();
-      graceAnnounced = facts.afterDeadline === "grace";
+      graceMakeUpPlanned = facts.afterDeadline === "grace";
       add({
         type: "makeup_window",
         at: makeUpAt,
@@ -696,9 +696,14 @@ export function planNotifications(input: PlannerInput): PlanResult {
     // 8.2.7 (D12): the grace note comes the day the grace day settles, at max(C + 30 min, A), so its
     // "yesterday" is the grace day and today's step is still ahead; it no longer waits for the next
     // morning. A make-up morning whose grace lines said a grace day would cover yesterday already
-    // carried the news, so no second note follows it. The tap opens today's step.
+    // carried the news, so no second note follows it: one already shown is checked here, whatever
+    // the time of this plan, and one still planned folds the note away in the day pass below, which
+    // keeps the note when the make-up reminder itself is dropped. The tap opens today's step.
     const graceAt = later(plusMinutes(cutoffAt, EARN_BACK_AFTER_CUTOFF_MINUTES), times.anchorAt);
-    if (prefs.types.grace_used && !graceAnnounced) {
+    const graceShown = [...input.delivered, ...(input.late ?? [])].some(
+      (item) => item.type === "makeup_window" && item.localDate === date && saidGraceCovers(item),
+    );
+    if (prefs.types.grace_used && !graceShown) {
       const graced = project(date, graceAt).snapshot;
       const graceDay = addDays(date, -1);
       const atAnchor = graceAt.getTime() === times.anchorAt.getTime();
@@ -747,8 +752,10 @@ export function planNotifications(input: PlannerInput): PlanResult {
       if (projected.headline.kind === "at_risk") {
         const facts = factsAt(date, V);
         const nearMorning = (at: Date) => Math.abs(at.getTime() - V.getTime()) < WIRD_SPACING_MINUTES * MINUTE;
+        // A grace note that folds into the make-up reminder is not this date's morning cue.
+        const folded = (item: Candidate) => graceMakeUpPlanned && item.type === "grace_used";
         const morningNear =
-          candidates.some((item) => item.localDate === date && item.morning && nearMorning(item.at)) ||
+          candidates.some((item) => item.localDate === date && item.morning && !folded(item) && nearMorning(item.at)) ||
           [...input.delivered, ...(input.late ?? [])].some(
             (item) => item.localDate === date && shownMorning(item) && nearMorning(item.at),
           );
@@ -900,11 +907,19 @@ export function planNotifications(input: PlannerInput): PlanResult {
           if (projected !== null && countedForBackoff(candidate) && counts(candidate)) projected += 1;
         }
       }
-      const merged = mergeKahf(timed);
-      const { kept: spaced, dropped: collided } = resolveCollisions(merged, shownToday);
-      for (const candidate of collided) late.push(skipOf(candidate, "merged"));
-      const capped = capDate(spaced, shownToday, now, clock.weekdayOf(date) === 5);
-      return { skippedHere: late, ...capped };
+      const settle = (pool: readonly Candidate[]) => {
+        const { kept: spaced, dropped: collided } = resolveCollisions(mergeKahf(pool), shownToday);
+        return { collided, ...capDate(spaced, shownToday, now, clock.weekdayOf(date) === 5) };
+      };
+      // 8.2.7: a make-up reminder with the grace lines carries the grace news, so the grace note
+      // folds into it, unless the collisions or the caps drop that make-up reminder.
+      const graceMakeUp = timed.find((candidate) => candidate.type === "makeup_window" && candidate.vars.graceCovers);
+      const graceNotes = graceMakeUp ? timed.filter((candidate) => candidate.type === "grace_used") : [];
+      let settled = settle(timed.filter((candidate) => !graceNotes.includes(candidate)));
+      if (graceMakeUp && graceNotes.length > 0 && !settled.kept.includes(graceMakeUp)) settled = settle(timed);
+      else for (const candidate of graceNotes) late.push(skipOf(candidate, "merged"));
+      for (const candidate of settled.collided) late.push(skipOf(candidate, "merged"));
+      return { skippedHere: late, kept: settled.kept, dropped: settled.dropped };
     };
     const first = timeDate(() => true);
     const firstKept = new Set(first.kept);
@@ -1009,6 +1024,11 @@ function spacingBetween(a: { type: string; morning?: boolean }, b: { type: strin
 /** NOT-09: the merged al-Kahf notification stands in for the morning wird reminder, so it counts. */
 function countedForBackoff(candidate: Candidate): boolean {
   return COUNTED_FOR_BACKOFF.has(candidate.type) || (candidate.type === "friday_kahf" && candidate.family === "kahfMerged");
+}
+
+/** 8.2.6: a make-up reminder already shown said a grace day would cover yesterday. */
+function saidGraceCovers(item: DeliveredReminder): boolean {
+  return templateById(item.templateId)?.needs.includes("graceCovers") ?? false;
 }
 
 /** Notifications already shown count as the morning cue when they were one. */
