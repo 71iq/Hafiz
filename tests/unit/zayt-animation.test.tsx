@@ -102,7 +102,7 @@ describe("the session-end Zayt (5.4 order)", () => {
   });
 
   it("never puts Zayt in the struggle card: a hard session keeps the moment's clip on the result (m8, D-30)", () => {
-    expect(sessionZayt(seResult(ordinary, { againCount: 4, total: 10 }))).toEqual({ animation: "A06", card: "result" });
+    expect(sessionZayt(seResult(ordinary, { againCount: 4, total: 10 }))).toEqual({ animation: "A06b", card: "result" });
     expect(sessionZayt(seResult(ordinary, { event: null, againCount: 4, total: 10 }))).toBeNull();
   });
 
@@ -111,8 +111,8 @@ describe("the session-end Zayt (5.4 order)", () => {
     expect(sessionZayt(seResult(thirty), seContext())).toEqual({ animation: "A07", card: "result" });
   });
 
-  it("uses A08s (A08 until it ships) for a streak earned back and A08 for a day made up", () => {
-    expect(sessionZayt(seResult(ordinary, { event: { kind: "earned_back", length: 20, restoredDays: 1 } }))?.animation).toBe("A08");
+  it("uses A08s for a streak earned back and A08 for a day made up", () => {
+    expect(sessionZayt(seResult(ordinary, { event: { kind: "earned_back", length: 20, restoredDays: 1 } }))?.animation).toBe("A08s");
     const madeUp = seOverview([...seRun(addDays(SE_TODAY, -2), 19), { localDate: addDays(SE_TODAY, -1), status: "made_up", fullMet: false }]);
     expect(
       sessionZayt(seResult(madeUp, { event: { kind: "made_up", madeUpDay: addDays(SE_TODAY, -1), length: 20 } }))?.animation,
@@ -120,7 +120,8 @@ describe("the session-end Zayt (5.4 order)", () => {
   });
 
   it("marks today's minimum with the A06 pool, and shows nothing without an event or an overview", () => {
-    expect(sessionZayt(seResult(ordinary))).toEqual({ animation: "A06", card: "result" });
+    // Twenty wird days: the pool's even-day clip.
+    expect(sessionZayt(seResult(ordinary))).toEqual({ animation: "A06b", card: "result" });
     expect(sessionZayt(seResult(ordinary, { event: null }))).toBeNull();
     expect(sessionZayt(seResult(null))).toBeNull();
   });
@@ -334,7 +335,7 @@ describe("Show Zayt in the session summary (ZAY-02)", () => {
   it("shows Zayt only when the setting is known to be on", async () => {
     const shown = render(<SessionHabitCards input={seResult(seOverview(LONG))} db={db} language="en" isDark={false} s={strings.en} />);
     await act(async () => undefined);
-    expect(screen.queryByTestId("zayt-A06-playing", HIDDEN)).toBeTruthy();
+    expect(screen.queryByTestId("zayt-A06b-playing", HIDDEN)).toBeTruthy();
     shown.unmount();
 
     const hidden = render(
@@ -367,7 +368,7 @@ describe("Show streak off in the session summary (6.10, D-17)", () => {
     const old = [{ localDate: "2026-10-01", status: "done" as const, fullMet: false }, ...seven];
     expect(sessionZayt(seResult(seOverview(old)), seContext())?.animation).toBe("A07");
     const hiddenInput = seResult(hidden(old));
-    expect(sessionZayt(hiddenInput, seContext())?.animation).toBe("A06");
+    expect(sessionZayt(hiddenInput, seContext())?.animation).toBe("A06b");
     for (const language of ["en", "ar"] as const) {
       const view = render(<SessionHabitCards input={hiddenInput} db={db} language={language} isDark={false} s={strings[language]} />);
       await act(async () => undefined);

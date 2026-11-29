@@ -4,7 +4,7 @@ import { readHabitSettings } from "@/lib/habit/settings";
 import { subscribeHabitChanged } from "@/lib/habit/use-habit-overview";
 import type { Escalation, Phase } from "@/lib/engagement/deadline";
 import type { DayState } from "@/lib/engagement/describe";
-import type { ZaytSmallAnimation } from "@/lib/zayt/animations";
+import type { ZaytPose } from "@/lib/zayt/machine";
 
 /**
  * 10.3: which Zayt events have already played. An event plays once, when it is new: a session result,
@@ -172,26 +172,24 @@ export function homeZaytPose(input: HomeZaytPoseInput): HomeZaytPose {
 }
 
 /**
- * 5.3 fallbacks until WP-22 exports the S stills: wave is the A04 clip's first frame (the rest
- * pose), eager the warm smile, sit the A11 poster. The A04, A06 and A08 clips share the warm smile
- * poster.
+ * 5.3: the Rive posture Home's Zayt holds for a pose, with idle blinks and fidgets where motion is
+ * allowed and the v5 still otherwise. A done day stands in the shimmer, a milestone or the month met
+ * in the milestone glow, and a return waves.
  */
-export type HomeZaytArt = Readonly<{ kind: "rest" }> | Readonly<{ kind: "poster"; animation: ZaytSmallAnimation }>;
+export type HomeZaytArt = ZaytPose;
 
 export function homeZaytArt(pose: HomeZaytPose): HomeZaytArt {
   switch (pose) {
-    case "wave":
-      return { kind: "rest" };
-    case "sit":
-      return { kind: "poster", animation: "A11" };
-    case "milestone":
-      return { kind: "poster", animation: "A07" };
+    case "done":
+      return "shimmer";
     case "welcome":
-      return { kind: "poster", animation: "A04" };
+      return "wave";
+    case "wave":
     case "warm":
     case "eager":
-    case "done":
-      return { kind: "poster", animation: "A06" };
+    case "sit":
+    case "milestone":
+      return pose;
   }
 }
 

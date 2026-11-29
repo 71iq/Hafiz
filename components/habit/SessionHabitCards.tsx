@@ -379,7 +379,14 @@ export function SessionHabitCards({
   const zaytView = (place: "result" | "rest") =>
     zayt && zayt.card === place ? (
       <View className="flex-shrink-0">
-        <ZaytAnimation tier="S" animation={zayt.animation} height={64} presentationId={zaytResultEventId(input)} />
+        <ZaytAnimation
+          tier="S"
+          animation={zayt.animation}
+          firstWeekDay={zayt.firstWeekDay ?? undefined}
+          lifetimeTier={zayt.lifetimeTier}
+          height={64}
+          presentationId={zaytResultEventId(input)}
+        />
       </View>
     ) : null;
   const answer = (kind: SessionOfferKind, choice: string) => {

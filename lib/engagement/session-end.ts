@@ -9,8 +9,8 @@
  * and the device context lib/engagement/session-end-load.ts reads, so the lifecycle suite builds the
  * session end the app shows. SessionHabitCards only renders it.
  *
- * Clips name the 5.6 export; until an export ships, `animation` is its 5.6 fallback among the
- * clips that exist (A20 and A06c fall back to A06, A21 to A04, A08s to A08, a tier trick to A07).
+ * Clips name the 5.6 export, which the Rive surface plays: A20 at the first-week level, and every A07
+ * with the trick of the lifetime tier reached so far (5.9).
  */
 import type { AddressForm } from "@/lib/engagement/address";
 import { renderCopy, type CopyLanguage, type CopyValues } from "@/lib/engagement/copy";
@@ -179,19 +179,7 @@ export type SessionMoment =
   | "partial";
 
 /** 5.4 and 5.6 clip names. */
-export type SessionClip = "A11" | "A21" | "A07" | "A08s" | "A20" | "A08" | "A06c" | "A06";
-
-/** 5.6 fallbacks until the exports ship. */
-const CLIP_FALLBACK: Readonly<Record<SessionClip, ZaytSmallAnimation>> = {
-  A11: "A11",
-  A21: "A04",
-  A07: "A07",
-  A08s: "A08",
-  A20: "A06",
-  A08: "A08",
-  A06c: "A06",
-  A06: "A06",
-};
+export type SessionClip = "A11" | "A21" | "A07" | "A08s" | "A20" | "A08" | "A06c" | "A06" | "A06b";
 
 /** D-55 queue order. The fade offer (D-49) joins when WP-11 ships its condition. */
 export const SESSION_OFFERS = ["permission", "intention", "reason", "widget", "calendar", "goal", "listener"] as const;
@@ -234,6 +222,10 @@ export type SessionEndModel = Readonly<{
   zayt: Readonly<{
     clip: SessionClip;
     animation: ZaytSmallAnimation;
+    /** A20's first-week level, 1 to 6, or null for any other clip. */
+    firstWeekDay: number | null;
+    /** The lifetime tier (5.9), whose trick every A07 plays from then on. */
+    lifetimeTier: number;
     /** The card Zayt sits in: the result card, or the rest suggestion. */
     card: "result" | "rest";
     speech: SessionLine | null;
@@ -800,7 +792,7 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
     // No result to show: the rest suggestion still holds Zayt (WIRD-08); the struggle card never does.
     const restZayt =
       showZayt && effort.rest
-        ? ({ clip: "A11", animation: "A11", card: "rest", speech: null, slot: "rest" } as const)
+        ? ({ clip: "A11", animation: "A11", firstWeekDay: null, lifetimeTier: 0, card: "rest", speech: null, slot: "rest" } as const)
         : null;
     return {
       ...EMPTY_MODEL,
@@ -866,7 +858,7 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
   let zayt: SessionEndModel["zayt"] = null;
   if (showZayt) {
     if (effort.rest) {
-      zayt = { clip: "A11", animation: "A11", card: "rest", speech: null, slot: "rest" };
+      zayt = { clip: "A11", animation: "A11", firstWeekDay: null, lifetimeTier: 0, card: "rest", speech: null, slot: "rest" };
     } else if (moment && moment !== "partial") {
       const clip: SessionClip =
         moment === "return"
@@ -881,11 +873,22 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
                   ? "A08"
                   : moment === "full"
                     ? "A06c"
-                    : "A06";
+                    : // 5.4 row 9: the A06 pool alternates by wird day, so the next day never repeats it.
+                      facts.lifetime % 2 === 0
+                      ? "A06b"
+                      : "A06";
       speechValues = { days: facts.streak };
       const speech = pickSpeech(speechFamily, speechSlot, speechValues, facts, context, today);
       if (speech) keys.push(speech.key);
-      zayt = { clip, animation: CLIP_FALLBACK[clip], card: "result", speech, slot: speechSlot };
+      zayt = {
+        clip,
+        animation: clip,
+        firstWeekDay: clip === "A20" ? facts.firstWeekDay : null,
+        lifetimeTier: lifetimeTier(facts.lifetime),
+        card: "result",
+        speech,
+        slot: speechSlot,
+      };
     }
   }
 

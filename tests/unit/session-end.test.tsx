@@ -69,10 +69,10 @@ describe("the session-end result per moment (8.6, 5.4)", () => {
     expect(m.moment).toBe("done");
   });
 
-  it("says the full wird with A06c (A06 until it ships) once nothing is left today", () => {
+  it("says the full wird with A06c once nothing is left today", () => {
     const m = model(steady(20), { remaining: 0 });
     expect(m.card?.title.key).toBe("se.full");
-    expect(m.zayt).toMatchObject({ clip: "A06c", animation: "A06" });
+    expect(m.zayt).toMatchObject({ clip: "A06c", animation: "A06c", firstWeekDay: null });
     expect(m.zayt?.speech?.key).toMatch(/^se\.z\.full\d$/);
   });
 
@@ -103,6 +103,13 @@ describe("the session-end result per moment (8.6, 5.4)", () => {
     expect(again.zayt?.clip).toBe("A06");
   });
 
+  it("alternates the A06 pool by wird day, so consecutive days never repeat a clip (5.4 row 9)", () => {
+    const today = model(steady(20)).zayt;
+    const tomorrow = model(steady(21)).zayt;
+    expect(today).toMatchObject({ clip: "A06", animation: "A06", lifetimeTier: 1 });
+    expect(tomorrow).toMatchObject({ clip: "A06b", animation: "A06b" });
+  });
+
   it("names the near milestone and the eve while the streak shows", () => {
     expect(model(steady(28)).card?.lines.map((line) => line.text)).toContain("2 days to a 30-day streak.");
     expect(model(steady(29)).card?.lines.map((line) => line.text)).toContain("Tomorrow could be day 30.");
@@ -118,7 +125,8 @@ describe("the session-end result per moment (8.6, 5.4)", () => {
     expect(m.card?.lines.map((line) => line.key)).toEqual(
       expect.arrayContaining(["se.lifetimeMilestone", "home.grow.1"]),
     );
-    expect(m.zayt).toMatchObject({ clip: "A07" });
+    // The rig plays A07 with the new tier's trick, the hop at tier 1.
+    expect(m.zayt).toMatchObject({ clip: "A07", animation: "A07", lifetimeTier: 1 });
     expect(m.zayt?.speech?.key).toBe("se.z.tier");
     expect(m.celebrations).toContain(celebratedKey("life", 10));
   });
@@ -226,18 +234,19 @@ describe("the session-end result per moment (8.6, 5.4)", () => {
     expect(m.celebrations).toContain(celebratedKey(addDays(SE_TODAY, -6), 7));
   });
 
-  it("says the streak is back with its length, and A08s (A08 until it ships)", () => {
+  it("says the streak is back with its length, and A08s", () => {
     const m = model(steady(20), {}, { event: { kind: "earned_back", length: 20, restoredDays: 1 } });
     expect(m.card?.title.text).toBe("Your streak of 20 days is back.");
-    expect(m.zayt).toMatchObject({ clip: "A08s", animation: "A08" });
+    expect(m.zayt).toMatchObject({ clip: "A08s", animation: "A08s" });
   });
 
-  it("gives each first-week day its own line and A20 (A06 until it ships), and day 3 its milestone", () => {
+  it("gives each first-week day its own line and A20 at that day's light, and day 3 its milestone", () => {
     const titles = [1, 2, 3, 4, 5, 6, 7].map((n) => model(seRun(SE_TODAY, n)).card?.title.key);
     expect(titles).toEqual(["se.first1", "se.first2", "se.first3", "se.first4", "se.first5", "se.first6", "se.first7"]);
     const day1 = model(seRun(SE_TODAY, 1));
     expect(day1.card?.lines.map((line) => line.key)).toContain("se.first1.rules");
-    expect(day1.zayt).toMatchObject({ clip: "A20", animation: "A06", speech: { key: "se.z.first1" } });
+    expect(day1.zayt).toMatchObject({ clip: "A20", animation: "A20", firstWeekDay: 1, speech: { key: "se.z.first1" } });
+    expect(model(seRun(SE_TODAY, 5)).zayt).toMatchObject({ clip: "A20", firstWeekDay: 5 });
     expect(model(seRun(SE_TODAY, 3)).zayt).toMatchObject({ clip: "A07", speech: { key: "se.z.first3" } });
     expect(model(seRun(SE_TODAY, 7)).zayt?.clip).toBe("A07");
   });
@@ -251,11 +260,11 @@ describe("the session-end result per moment (8.6, 5.4)", () => {
     expect(model(days).card?.title.text).toBe("A grace day covered yesterday. This is your day 3.");
   });
 
-  it("welcomes a return with A21 (A04 until it ships) over a milestone it also reaches", () => {
+  it("welcomes a return with A21 over a milestone it also reaches", () => {
     const days = [...seRun("2026-11-01", 9), { localDate: SE_TODAY, status: "done" as const, fullMet: false }];
     const m = model(days);
     expect(m.card?.title.text).toBe("Welcome back! You have 10 wird days, and today is one of them.");
-    expect(m.zayt).toMatchObject({ clip: "A21", animation: "A04" });
+    expect(m.zayt).toMatchObject({ clip: "A21", animation: "A21" });
     expect(m.zayt?.speech?.key).toMatch(/^se\.z\.return\d$/);
     // The lifetime milestone is said in text (5.5).
     expect(m.card?.lines.map((line) => line.key)).toContain("se.lifetimeMilestone");
