@@ -436,7 +436,7 @@ describe("Home streak card model (engagement 8.3, WP-06)", () => {
     expect(growth(150)?.key).toBe("home.grow.3.since");
   });
 
-  it("stands the lifetime tier's scene prop behind Zayt's still, from 10 wird days and never past tier 8 (5.9)", () => {
+  it("stands the lifetime tier's scene prop beside Zayt's still, from 10 wird days and never past tier 8 (5.9)", () => {
     const seen = { longStreak: addDays(TODAY, -1), "month.intro": addDays(TODAY, -1) };
     const card = (days: number, language: "en" | "ar" = "en", showZayt = true) =>
       renderCard(overview(run(addDays(TODAY, -1), days), {}, at(15 * 60)), language, {}, {
