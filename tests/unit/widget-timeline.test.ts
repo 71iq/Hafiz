@@ -370,6 +370,20 @@ describe("engagement 3.9 and D-10 stored picks", () => {
     const foreign = buildWidgetTimeline({ ...input, picks: new Map([[`${D}|calm`, "w.done.z1"]]) });
     expect(entryAt(foreign, at(D, 9)).line).toBe(entryAt(first.timeline, at(D, 9)).line);
   });
+
+  it("stores the morning line when an `am` line gives way after noon, so a morning replan keeps it", () => {
+    // Sunday 2026-11-29, a 12-day run: the calm variant is w.calm.z2, an `am` line.
+    const date: LocalDate = "2026-11-29";
+    const input = widgetInput({ days: days("done", "2026-11-17", "2026-11-28"), now: at(date, 8) });
+    const first = buildWidgetTimelineWithPicks(input);
+    expect(entryAt(first.timeline, at(date, 9)).line).toBe("Morning! I'm shiny");
+    expect(entryAt(first.timeline, at(date, 13)).line).not.toBe("Morning! I'm shiny");
+    expect(first.picks.find((pick) => pick.date === date && pick.slot === "calm")?.key).toBe("w.calm.z2");
+    const picks = new Map(first.picks.map((pick) => [`${pick.date}|${pick.slot}`, pick.key]));
+    const replan = buildWidgetTimeline({ ...input, now: at(date, 9), picks });
+    expect(entryAt(replan, at(date, 9)).line).toBe("Morning! I'm shiny");
+    expect(entryAt(replan, at(date, 13)).line).toBe(entryAt(first.timeline, at(date, 13)).line);
+  });
 });
 
 describe("buildWidgetTimeline basics", () => {

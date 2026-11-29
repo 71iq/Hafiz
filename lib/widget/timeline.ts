@@ -338,7 +338,10 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
     }
     entries.push({ startsAt, ...content });
     dayCounts.set(date, dayCount + 1);
-    if (pick) picks.set(widgetPickId(date, pick.slot), pick);
+    // The first pick of a date and slot is the one to keep: an `am` line gives way after noon to a
+    // substitute the date's hash finds again, and storing that would replace the morning line.
+    const id = pick ? widgetPickId(date, pick.slot) : null;
+    if (pick && id && !picks.has(id)) picks.set(id, pick);
   }
   // An overflowing later day ends the timeline at its midnight, so its entries go.
   while (entries.length > 1 && entries[entries.length - 1].startsAt >= end) entries.pop();
