@@ -897,6 +897,24 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "Centered loading and error states are position-neutral.",
   ),
   entry(
+    "components/zayt/ZaytRig.native.tsx",
+    "media-preview",
+    "source",
+    "Native Rive surface fills Zayt's box; the artboard is never mirrored.",
+  ),
+  entry(
+    "components/zayt/ZaytRig.tsx",
+    "media-preview",
+    "source",
+    "Fallback rig renders nothing and reports the poster fallback.",
+  ),
+  entry(
+    "components/zayt/ZaytRig.web.tsx",
+    "media-preview",
+    "source",
+    "Web Rive canvas fills Zayt's box; canvas coordinates are asset-local.",
+  ),
+  entry(
     "components/zayt/ZaytRivePreview.native.tsx",
     "media-preview",
     "source",

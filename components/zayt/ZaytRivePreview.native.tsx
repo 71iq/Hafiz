@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
 import { Alignment, Fit, RiveView, useRive, useRiveFile } from "@rive-app/react-native";
+import { ZAYT_MACHINE } from "@/lib/zayt/machine";
 import type { ZaytRivePreviewProps } from "./types";
 import { ZaytPreviewError, ZaytPreviewLoading } from "./ZaytPreviewStates";
 
-const zaytRiveAsset = require("@/zayt/idle_calm.riv");
+const zaytRiveAsset = require("@/assets/zayt/zayt.riv");
 
 export function ZaytRivePreview({
   loadingLabel,
@@ -38,6 +39,7 @@ export function ZaytRivePreview({
       hybridRef={setHybridRef}
       file={riveFile}
       autoPlay={autoPlay}
+      stateMachineName={ZAYT_MACHINE}
       fit={Fit.Contain}
       alignment={Alignment.Center}
       onError={() => onError?.()}

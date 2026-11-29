@@ -1121,7 +1121,7 @@
         },
         {
           "id": "wird.zayt",
-          "title": "Zayt animation playback, once per new moment",
+          "title": "Zayt poses, greetings and one celebration per new moment",
           "kind": "widget",
           "cases": ["WIRD-11"],
           "uses": [],
