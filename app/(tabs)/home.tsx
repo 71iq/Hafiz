@@ -39,7 +39,7 @@ import { isBoardEnabled } from "@/lib/board/config";
 import { interpolate, useStrings } from "@/lib/i18n/useStrings";
 import type { UIStrings } from "@/lib/i18n/strings";
 import { Card } from "@/components/ui/Card";
-import { Screen, ScreenScrollView, TAB_SCREEN_BOTTOM_INSET } from "@/components/ui/ScreenContent";
+import { COMPACT_SCREEN_BOTTOM_INSET, Screen, ScreenScrollView } from "@/components/ui/ScreenContent";
 import { DeckReviewSettingsSheet } from "@/components/flashcards/DeckReviewSettingsSheet";
 import { DeckCardsSheet } from "@/components/flashcards/DeckCardsSheet";
 import { SmartDeckFilterSheet } from "@/components/flashcards/SmartDeckFilterSheet";
@@ -749,7 +749,13 @@ export default function HomeScreen() {
 
   return (
     <Screen>
-      <ScreenScrollView ref={scrollRef} maxWidth={DESKTOP_CONTENT_MAX_WIDTH} bottomInset={TAB_SCREEN_BOTTOM_INSET}>
+      {/* The content ends at the floating tab bar's top, so no card rests under the bar (PHONE-2 G5). */}
+      <ScreenScrollView
+        ref={scrollRef}
+        maxWidth={DESKTOP_CONTENT_MAX_WIDTH}
+        bottomInset={COMPACT_SCREEN_BOTTOM_INSET}
+        clearTabBar
+      >
         <View className="pt-6 pb-3">
           <View
             className={`flex-row items-center justify-between ${isRTL ? "flex-row-reverse" : ""}`}

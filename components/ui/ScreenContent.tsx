@@ -1,8 +1,9 @@
 import React, { useMemo } from "react";
 import { ScrollView, useWindowDimensions, View, type ScrollViewProps, type ViewStyle } from "react-native";
-import { SafeAreaView, type SafeAreaViewProps } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets, type SafeAreaViewProps } from "react-native-safe-area-context";
 import { cn } from "@/lib/utils";
 import { useSettings } from "@/lib/settings/context";
+import { useTabBarClearance } from "@/lib/ui/chrome";
 import {
   DESKTOP_CONTENT_GUTTER,
   DESKTOP_CONTENT_MAX_WIDTH,
@@ -38,6 +39,11 @@ type ScreenScrollViewProps = ScrollViewProps & {
   desktopGutter?: number;
   topInset?: number;
   bottomInset?: number;
+  /**
+   * End the scroll view at the floating bottom bar's top, so no content rests under the bar. For a
+   * tab screen inside Screen, which already keeps the bottom safe area. The side panels need none.
+   */
+  clearTabBar?: boolean;
   contentClassName?: string;
   ref?: React.Ref<ScrollView>;
   children: React.ReactNode;
@@ -106,9 +112,11 @@ export function ScreenScrollView({
   desktopGutter = DESKTOP_CONTENT_GUTTER,
   topInset = 0,
   bottomInset = 0,
+  clearTabBar = false,
   className,
   contentClassName,
   contentContainerStyle,
+  style,
   contentInsetAdjustmentBehavior = "automatic",
   keyboardShouldPersistTaps = "handled",
   showsVerticalScrollIndicator = false,
@@ -127,10 +135,14 @@ export function ScreenScrollView({
     }),
     [bottomInset, topInset],
   );
+  const tabBarClearance = useTabBarClearance();
+  const { bottom: safeBottom } = useSafeAreaInsets();
+  const clearance = clearTabBar ? Math.max(0, tabBarClearance - safeBottom) : 0;
 
   return (
     <ScrollView
       className={cn("flex-1", className)}
+      style={clearance > 0 ? [style, { marginBottom: clearance }] : style}
       contentContainerStyle={[railContainerStyle, insetStyle, contentContainerStyle]}
       contentInsetAdjustmentBehavior={contentInsetAdjustmentBehavior}
       keyboardShouldPersistTaps={keyboardShouldPersistTaps}

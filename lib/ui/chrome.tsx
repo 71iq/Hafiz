@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type Dispatch,
   type SetStateAction,
 } from "react";
@@ -71,4 +72,28 @@ export function ChromeProvider({ children }: { children: React.ReactNode }) {
       <ChromeStateContext.Provider value={state}>{children}</ChromeStateContext.Provider>
     </ChromeActionsContext.Provider>
   );
+}
+
+// PHONE-2 G5: how far the floating bottom bar's top sits above the screen's bottom edge, in dp, or 0
+// while no bottom bar is shown. The bar measures itself; ScreenScrollView's clearTabBar reads it.
+let tabBarClearance = 0;
+const clearanceListeners = new Set<() => void>();
+
+export function setTabBarClearance(value: number) {
+  if (value === tabBarClearance) return;
+  tabBarClearance = value;
+  for (const listener of clearanceListeners) listener();
+}
+
+function subscribeTabBarClearance(listener: () => void) {
+  clearanceListeners.add(listener);
+  return () => {
+    clearanceListeners.delete(listener);
+  };
+}
+
+const readTabBarClearance = () => tabBarClearance;
+
+export function useTabBarClearance(): number {
+  return useSyncExternalStore(subscribeTabBarClearance, readTabBarClearance, readTabBarClearance);
 }
