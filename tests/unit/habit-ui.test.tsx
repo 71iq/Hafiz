@@ -652,6 +652,19 @@ describe("WirdSettingsSection engagement rows (WIRD-13, WIRD-15, D-53)", () => {
     await waitFor(async () => expect((await readHabitSettings(store.db)).calmEvenings).toBe(false));
   });
 
+  it("chooses the month goal and its months, and Off hides the ring (D-36, WIRD-17)", async () => {
+    const view = renderSettings("ar");
+    const ar = strings.ar;
+    expect(await view.findByText(ar["set.month"])).toBeTruthy();
+    fireEvent.press(view.getByText("٧٠٪"));
+    await waitFor(async () => expect((await readHabitSettings(store.db)).monthGoal).toBe(70));
+    fireEvent.press(await view.findByText(ar["set.monthCalendar.gregorian"]));
+    await waitFor(async () => expect((await readHabitSettings(store.db)).monthCalendar).toBe("gregorian"));
+    fireEvent.press(view.getByText(ar["set.monthOff"]));
+    await waitFor(async () => expect((await readHabitSettings(store.db)).monthGoal).toBeNull());
+    await waitFor(() => expect(view.queryByText(ar["set.monthCalendar"])).toBeNull());
+  });
+
   it("opens Your rhythm with this device's figures", async () => {
     const s = strings.en;
     const view = renderSettings();

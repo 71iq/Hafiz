@@ -25,12 +25,15 @@ import { setRestWeekdays, setStreakGoal } from "@/lib/habit/queries";
 import { MAX_REST_WEEKDAYS, type Weekday } from "@/lib/habit/rest-days";
 import {
   accountHonorsEngagementSettings,
+  effectiveMonthCalendar,
   effectiveWeekStart,
   HABIT_SETTING_KEYS,
+  MONTH_GOAL_OPTIONS,
   readHabitSettings,
   type HabitSettings,
 } from "@/lib/habit/settings";
 import { localDateOf } from "@/lib/habit/dates";
+import { hijriDateOf } from "@/lib/notifications/ramadan";
 import { emitHabitChanged, subscribeHabitChanged } from "@/lib/habit/use-habit-overview";
 import { formatMinutesShort, formatNumber } from "@/lib/i18n/count";
 import type { UIStrings } from "@/lib/i18n/strings";
@@ -157,6 +160,8 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
 
   if (!settings) return null;
   const weekStart = effectiveWeekStart(settings, language);
+  // 6.8: where the device has no Hijri calendar, the ring uses calendar months and says so.
+  const hijriAvailable = hijriDateOf(localDateOf(new Date())) !== null;
   const Chevron = dir === "rtl" ? ChevronLeft : ChevronRight;
   const showRestDays = Platform.OS !== "web" || accountHonorsEngagementSettings(settings);
   // The weekdays chosen, which apply from the record's date (tomorrow after a change).
@@ -327,6 +332,40 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
                 );
               })}
             </MirroredRow>
+          </Row>
+        ) : null}
+
+        {/* D-36, WIRD-17: the month ring. It is drawn on this device only, so every client can show it. */}
+        <Row
+          label={s["set.month"]}
+          hint={hijriAvailable ? s["set.monthHint"] : `${s["set.monthHint"]} ${s["set.monthGregorian"]}`}
+          dir={dir}
+        >
+          <ToggleGroup<string>
+            dir={dir}
+            value={settings.monthGoal === null ? "off" : String(settings.monthGoal)}
+            onValueChange={(value) => save(() => writeUserSetting(db, HABIT_SETTING_KEYS.monthGoal, value))}
+            items={[
+              ...MONTH_GOAL_OPTIONS.map((percent) => ({
+                value: String(percent),
+                label: language === "ar" ? `${formatNumber(percent, "ar")}٪` : `${percent}%`,
+              })),
+              { value: "off", label: s["set.monthOff"] },
+            ]}
+            itemClassName="flex-auto px-2"
+          />
+        </Row>
+        {settings.monthGoal !== null && hijriAvailable ? (
+          <Row label={s["set.monthCalendar"]} dir={dir}>
+            <ToggleGroup<string>
+              dir={dir}
+              value={effectiveMonthCalendar(settings, language, true)}
+              onValueChange={(value) => save(() => writeUserSetting(db, HABIT_SETTING_KEYS.monthCalendar, value))}
+              items={[
+                { value: "hijri", label: s["set.monthCalendar.hijri"] },
+                { value: "gregorian", label: s["set.monthCalendar.gregorian"] },
+              ]}
+            />
           </Row>
         ) : null}
 
