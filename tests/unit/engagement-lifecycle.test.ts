@@ -1200,18 +1200,33 @@ describe("WP-09 planner honesty for Release A", () => {
     expect(evening.text.en).toMatch(/^Day 2 of 7: /);
   });
 
-  it("probe-missed1-after-cutoff: the morning-after grace note names no missed day", () => {
-    // The grace day settled at today's cutoff. If today goes unrecited, tomorrow morning is another
-    // make-up, whose grace lines carry the news; once today is recited, tomorrow gets the grace note.
+  it("probe-missed1-after-cutoff: no grace note the morning after the user recited again (D12)", () => {
+    // The grace day settled at today's cutoff. The note comes the day it settles, or the make-up
+    // morning's grace lines carry the news; it never arrives the next morning after today is recited.
     const c = caseOf(byId("probe-missed1-after-cutoff"));
     const recited = { ...c.planner.habit, days: [...c.planner.habit.days, { localDate: c.today, status: "done" as const, fullMet: false }] };
     const plan = planNotifications({ ...c.planner, habit: recited });
-    const notes = plan.slots.filter((slot) => slot.type === "grace_used").map((slot) => ({ slot, text: renderSlot(slot) }));
-    expect(notes.length).toBeGreaterThan(0);
-    for (const { text } of notes) {
-      expect(text.en).not.toMatch(/miss/i);
-      expect(text.ar).not.toMatch(/فات/);
+    expect(plan.slots.filter((slot) => slot.type === "grace_used")).toEqual([]);
+  });
+
+  it("every grace note comes the day after its grace day, names no missed day and opens the step (D12)", () => {
+    // With the default reminders the make-up morning carries the news; with those mornings off the
+    // grace note itself comes, so every fixture is planned that way too.
+    let seen = 0;
+    for (const fixture of fixtures) {
+      const c = caseOf(fixture);
+      const types = { ...c.planner.prefs.types, makeup_window: false, wird_reminder: false };
+      const plan = planNotifications({ ...c.planner, prefs: { ...c.planner.prefs, types } });
+      for (const slot of plan.slots) {
+        if (slot.type !== "grace_used") continue;
+        const text = renderSlot(slot);
+        seen += 1;
+        expect([fixture.id, slot.vars.graceYesterday, slot.route]).toEqual([fixture.id, 1, "wird"]);
+        expect(text.en).not.toMatch(/miss/i);
+        expect(text.ar).not.toMatch(/فات/);
+      }
     }
+    expect(seen).toBeGreaterThan(0);
   });
 
   it("probe-kahf-late: the opt-in Friday Kahf reminder is not dropped by the cap (D8)", () => {

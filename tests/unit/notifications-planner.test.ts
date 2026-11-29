@@ -539,17 +539,47 @@ describe("planNotifications", () => {
     expect(result.slots.filter((slot) => slot.localDate === TODAY && WIRD_TYPES.has(slot.type))).toEqual([]);
   });
 
-  it("notes a grace day the morning after it is used", () => {
+  it("notes a grace day the day it settles, after the cutoff, never two days late (8.2.7, D12)", () => {
+    // Yesterday was missed with a grace day held. With no morning reminder, the grace note comes half
+    // an hour after today's cutoff, when the grace day has covered yesterday, and opens the step.
+    const habit = { days: days(streak(8, -2)), pause: null };
+    const types = { ...DEFAULT_REMINDER_PREFS.types, makeup_window: false, wird_reminder: false };
+    const result = planNotifications(input({ habit, prefs: prefsWith({ types }), now: RIYADH.at(TODAY, 0) }));
+    const grace = result.slots.filter((slot) => slot.type === "grace_used");
+    expect(grace.map((slot) => slot.localDate)).toEqual([TODAY]);
+    expect(grace[0].at.getTime()).toBeGreaterThan(RIYADH.at(TODAY, 12 * 60).getTime());
+    expect(grace[0].route).toBe("wird");
+    expect(grace[0].vars.graceYesterday).toBe(1);
+    // The next morning is an ordinary wird reminder, not a stale grace note.
+    expect(summary(result).filter((line) => line.startsWith(addDays(TODAY, 1)) && line.endsWith("grace_used"))).toEqual(
+      [],
+    );
+    // With the morning wird reminder on, the evening cue keeps its place under the wird cap of 2.
+    const capped = planNotifications(
+      input({ habit, prefs: prefsWith({ types: { ...types, wird_reminder: true } }), now: RIYADH.at(TODAY, 0) }),
+    );
+    expect(summary(capped).filter((line) => line.startsWith(TODAY))).toEqual([
+      `${TODAY} 05:20 wird_reminder`,
+      `${TODAY} 21:00 streak_at_risk`,
+    ]);
+    expect(capped.skipped).toContainEqual(expect.objectContaining({ type: "grace_used", localDate: TODAY, reason: "cap" }));
+    // With the make-up reminder on, its grace lines carried the news that morning: no second note.
+    const folded = planNotifications(input({ habit, now: RIYADH.at(TODAY, 0) }));
+    expect(folded.slots.filter((slot) => slot.type === "grace_used")).toEqual([]);
+    const makeUp = folded.slots.find((slot) => slot.type === "makeup_window" && slot.localDate === TODAY);
+    expect(makeUp?.vars.graceCovers).toBe(1);
+  });
+
+  it("sends no grace note after the day it settled, and the ordinary morning reminder instead", () => {
     // Yesterday was covered by grace at 12:30 today, and today's wird is done.
     const habit = { days: days({ ...streak(6, -2), [addDays(TODAY, -1)]: "grace", [TODAY]: "done" }), pause: null };
-    const result = planNotifications(input({ habit, now: RIYADH.at(TODAY, 20 * 60) }));
     const tomorrow = addDays(TODAY, 1);
-    const grace = result.slots.filter((slot) => slot.type === "grace_used");
-    expect(grace.map((slot) => slot.localDate)).toEqual([tomorrow]);
-    expect(grace[0].vars).toEqual(expect.objectContaining({ days: 8 }));
-    // The grace day was the day before yesterday by then, so no line says "yesterday" (8.2.7).
-    expect(grace[0].vars.graceYesterday).toBeUndefined();
-    expect(strings.en[templateById(grace[0].templateId)!.key]).not.toMatch(/yesterday/i);
+    for (const showStreak of [true, false]) {
+      const plan = planNotifications(input({ habit, showStreak, showZayt: false, now: RIYADH.at(TODAY, 20 * 60) }));
+      expect(plan.slots.filter((slot) => slot.type === "grace_used")).toEqual([]);
+      expect(summary(plan)).toContain(`${tomorrow} 05:20 wird_reminder`);
+      expect(plan.skipped.filter((slot) => slot.reason === "no_template")).toEqual([]);
+    }
   });
 
   it("sends the morning reminder at the time the user chose, even before W after a late night (WP-15 review)", () => {
@@ -565,17 +595,6 @@ describe("planNotifications", () => {
     const start = planNotifications(input({ ...base, habit: { days: [], pause: null } }));
     expect(summary(start)[0]).toBe(`${TODAY} 06:00 wird_reminder`);
     expect(start.skipped.filter((slot) => slot.reason === "no_template")).toEqual([]);
-  });
-
-  it("sends the ordinary morning reminder when no grace line is true, two days after the grace day with the streak hidden", () => {
-    const habit = { days: days({ ...streak(6, -2), [addDays(TODAY, -1)]: "grace", [TODAY]: "done" }), pause: null };
-    const tomorrow = addDays(TODAY, 1);
-    const plan = (showStreak: boolean) =>
-      planNotifications(input({ habit, showStreak, showZayt: false, now: RIYADH.at(TODAY, 20 * 60) }));
-    expect(summary(plan(true))).toContain(`${tomorrow} 05:20 grace_used`);
-    const hidden = plan(false);
-    expect(summary(hidden)).toContain(`${tomorrow} 05:20 wird_reminder`);
-    expect(hidden.skipped.filter((slot) => slot.reason === "no_template")).toEqual([]);
   });
 
   it("keeps the chosen evening anchor and drops the evening cue within 3 hours of it, either side (3.4)", () => {

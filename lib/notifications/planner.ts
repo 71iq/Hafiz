@@ -94,9 +94,10 @@ const START_STOP_DAY = 28;
 
 /**
  * 3.4 priority under a collision or a cap; lower keeps its place: Later 0, al-Kahf 1, morning or
- * make-up 2, earn-back 3, evening 4, bedtime 5, second sitting 6.
+ * make-up 2, earn-back 3, evening 4, the grace note 5, bedtime 6, second sitting 7. The grace note
+ * after the cutoff gives way to the evening cue under the wird cap.
  */
-const PRIORITY = { later: 0, kahf: 1, morning: 2, earnBack: 3, evening: 4, bedtime: 5, review: 6 } as const;
+const PRIORITY = { later: 0, kahf: 1, morning: 2, earnBack: 3, evening: 4, grace: 5, bedtime: 6, review: 7 } as const;
 
 /** NOT-09, spec 8.11. */
 export type BackoffLevel = 0 | 1 | 2;
@@ -546,12 +547,6 @@ export function planNotifications(input: PlannerInput): PlanResult {
       lifetime: lifetimeBefore(date),
       prayer: prayerVar,
     };
-    const graceVars = (): TemplateVars => ({
-      ...base,
-      days: streakDays(length),
-      g: morning.snapshot.graceHeld,
-      graceYesterday: morning.snapshot.recentGraceDay === addDays(date, -1) ? 1 : undefined,
-    });
     // Slots at the anchor come at the time the user chose for reminders (3.6), so the quiet night,
     // which keeps unasked-for messages out of the night, does not apply to them. Otherwise an anchor
     // such as 90 minutes after Isha could never fire.
@@ -613,6 +608,8 @@ export function planNotifications(input: PlannerInput): PlanResult {
     // Once the cutoff has passed nothing can be made up, so a make-up alarm the OS delivers late is
     // not kept as a slot whose time merely passed (reconcileReminders); the projection at the slot's
     // own time still shows the window open.
+    // The make-up morning's grace lines already said a grace day would cover yesterday.
+    let graceAnnounced = false;
     if (
       makeUp.headline.kind === "make_up_open" &&
       input.now.getTime() < cutoffAt.getTime() &&
@@ -622,6 +619,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
       const facts = factsAt(date, makeUpAt);
       const deadline = deadlineAt(date, facts, null, makeUpAt);
       const atAnchor = makeUpAt.getTime() === times.anchorAt.getTime();
+      graceAnnounced = facts.afterDeadline === "grace";
       add({
         type: "makeup_window",
         at: makeUpAt,
@@ -665,22 +663,14 @@ export function planNotifications(input: PlannerInput): PlanResult {
             });
           }
         }
-      } else if (
-        headline.kind === "at_risk" &&
-        morning.snapshot.recentGraceDay !== null &&
-        prefs.types.grace_used &&
-        !once("grace_used", addDays(morning.snapshot.recentGraceDay, 1), addDays(morning.snapshot.recentGraceDay, 2)) &&
-        // Two days after the grace day with the streak hidden, no grace line is true; the morning
-        // then gets the ordinary morning family, as with the grace note turned off (3.1).
-        hasTemplate("grace_used", "graceUsed", slotVars(graceVars(), times.anchorAt, true))
-      ) {
-        morningCandidate({ type: "grace_used", vars: graceVars(), route: "home", backoff: false });
       } else if (headline.kind === "start" || headline.kind === "empty") {
         // LS-1 (2.6): nothing has counted yet, so the morning reminder is the first wird (8.2.2),
         // tapering to a stop note on day 28.
         const dayNumber = diffDays(input.startSince ?? today, date) + 1;
         if (dayNumber === START_STOP_DAY) {
-          morningCandidate({ type: "quiet_notice", family: "quiet", vars: base, route: "home", backoff: false });
+          // The stop note's tap opens the first step, as the start reminders did; with nothing to
+          // start, the resolver opens Home.
+          morningCandidate({ type: "quiet_notice", family: "quiet", vars: base, route: "wird", backoff: false });
         } else if (prefs.types.wird_reminder && startDayKept(dayNumber)) {
           morningCandidate({ type: "wird_reminder", family: "start", vars: wirdVars, backoff: true });
         }
@@ -700,6 +690,43 @@ export function planNotifications(input: PlannerInput): PlanResult {
             route: family === "comebackShort" ? "wird" : "home",
           });
         }
+      }
+    }
+
+    // 8.2.7 (D12): the grace note comes the day the grace day settles, at max(C + 30 min, A), so its
+    // "yesterday" is the grace day and today's step is still ahead; it no longer waits for the next
+    // morning. A make-up morning whose grace lines said a grace day would cover yesterday already
+    // carried the news, so no second note follows it. The tap opens today's step.
+    const graceAt = later(plusMinutes(cutoffAt, EARN_BACK_AFTER_CUTOFF_MINUTES), times.anchorAt);
+    if (prefs.types.grace_used && !graceAnnounced) {
+      const graced = project(date, graceAt).snapshot;
+      const graceDay = addDays(date, -1);
+      const atAnchor = graceAt.getTime() === times.anchorAt.getTime();
+      const vars: TemplateVars = {
+        ...base,
+        days: streakDays(graced.streak.length),
+        g: graced.graceHeld,
+        graceYesterday: 1,
+      };
+      if (
+        graced.headline.kind === "at_risk" &&
+        graced.recentGraceDay === graceDay &&
+        !isCoveredToday(graced) &&
+        !isSetAsideToday(graced, input.habit.pause, date) &&
+        !once("grace_used", date, date) &&
+        hasTemplate("grace_used", "graceUsed", slotVars(vars, graceAt, atAnchor))
+      ) {
+        add({
+          type: "grace_used",
+          at: graceAt,
+          vars,
+          route: "wird",
+          priority: PRIORITY.grace,
+          exemptQuiet: atAnchor,
+          backoff: false,
+          bucket: "wird",
+          morning: atAnchor,
+        });
       }
     }
 
