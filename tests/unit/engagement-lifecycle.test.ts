@@ -1744,8 +1744,10 @@ describe("WP-12 the comeback ladder, landmarks and the stop notes", () => {
   const family = (templateId: string) => templateById(templateId)?.family;
   const variants = (prefix: string) => fixtures.filter((entry) => entry.id === prefix || entry.id.startsWith(`${prefix}-`));
   /** The comeback-type slots of a case, by the gap they fall on. */
+  // The week from the fixture's today: the plan itself reaches 14 days (3.13).
   const ladder = (c: Case, last: LocalDate) =>
     c.slots
+      .filter(({ slot }) => slot.localDate < addDays(c.today, 7))
       .filter(({ slot }) => slot.type === "comeback" || slot.type === "quiet_notice")
       .map(({ slot }) => [diffDays(last, slot.localDate), slot.type, family(slot.templateId)]);
 
@@ -1802,7 +1804,8 @@ describe("WP-12 the comeback ladder, landmarks and the stop notes", () => {
   it("cp3-child-gap-10: the child's comeback notes are child-eligible lines (P-14)", () => {
     const c = caseOf(fixtures.find((entry) => entry.id === "cp3-child-gap-10")!);
     const comebacks = c.slots.filter(({ slot }) => slot.type === "comeback");
-    expect(comebacks.map(({ slot }) => diffDays(addDays(c.today, -10), slot.localDate))).toEqual([14]);
+    // The 14-day plan (3.13) holds the day-14 and day-21 notes.
+    expect(comebacks.map(({ slot }) => diffDays(addDays(c.today, -10), slot.localDate))).toEqual([14, 21]);
     for (const { slot } of comebacks) expect(COPY_META[slot.templateId as keyof typeof COPY_META]).not.toHaveProperty("adult");
   });
 

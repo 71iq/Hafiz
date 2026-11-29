@@ -30,7 +30,14 @@ export type ReminderData = Readonly<{
 }>;
 
 export type ScheduledReminder = Readonly<{ osId: string; data: ReminderData }>;
-export type PresentedReminder = Readonly<{ osId: string; data: ReminderData }>;
+/** `postedAt` is when the OS posted it, in milliseconds, where the platform reports it (3.13). */
+export type PresentedReminder = Readonly<{ osId: string; data: ReminderData; postedAt?: number }>;
+
+/**
+ * 3.1: "Wird reminders" keeps its deployed channel ID and the system notification sound; "Extras"
+ * (al-Kahf, the second sitting, season invitations and quiet notes) is low importance with no sound.
+ */
+export type ReminderChannel = "wird" | "extras";
 
 export type ReminderRequest = Readonly<{
   title: string;
@@ -43,6 +50,7 @@ export type ReminderRequest = Readonly<{
    * supports it (badgeOnDelivery). The app clears it once the day is covered.
    */
   badge: boolean;
+  channel: ReminderChannel;
 }>;
 
 export type ReminderResponse = Readonly<{
@@ -50,6 +58,8 @@ export type ReminderResponse = Readonly<{
   action: "open" | "remind_later";
   /** The notification acted on, so the remind-later action can take it out of the tray. */
   osId?: string;
+  /** When the OS posted the notification acted on, in milliseconds (3.13). */
+  postedAt?: number;
 }>;
 
 /**
@@ -66,8 +76,10 @@ export type ReminderPlatform = Readonly<{
   badgeOnDelivery: boolean;
   getPermission: () => Promise<PermissionState>;
   requestPermission: () => Promise<PermissionState>;
-  /** Channel, category and foreground handler. Safe to call repeatedly. */
-  configure: (options: Readonly<{ channelName: string; remindLaterAction: string }>) => Promise<void>;
+  /** Channels, category and foreground handler. Safe to call repeatedly. */
+  configure: (
+    options: Readonly<{ channelName: string; extrasChannelName: string; remindLaterAction: string }>,
+  ) => Promise<void>;
   listScheduled: () => Promise<ScheduledReminder[]>;
   listPresented: () => Promise<PresentedReminder[]>;
   schedule: (request: ReminderRequest) => Promise<string>;

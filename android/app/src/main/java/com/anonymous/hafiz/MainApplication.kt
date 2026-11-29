@@ -40,6 +40,8 @@ class MainApplication : Application(), ReactApplication {
     }
     loadReactNative(this)
     ApplicationLifecycleDispatcher.onApplicationCreate(this)
+    // Engagement 3.13: the periodic work exists after an update or reboot, before JavaScript runs.
+    EngagementWork.ensureRegistered(this)
   }
 
   override fun onConfigurationChanged(newConfig: Configuration) {

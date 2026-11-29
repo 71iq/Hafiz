@@ -12,7 +12,7 @@ const CONVERSION_WINDOW_MS = 2 * 60 * 60 * 1000;
 const LOG_RETENTION_DAYS = 90;
 
 const LOG_COLUMNS =
-  "id, type, template_id, local_date, scheduled_for, os_id, delivered_at, opened_at, converted, cancelled_at, language, pool, surface";
+  "id, type, template_id, local_date, scheduled_for, os_id, delivered_at, opened_at, converted, cancelled_at, language, pool, surface, posted_at";
 
 
 type FiredFields = Pick<NotificationLogRow, "scheduled_for" | "cancelled_at"> &
@@ -176,7 +176,7 @@ export async function readBackoffRows(
 
 export async function insertLogRow(db: DatabaseExecutor, row: NotificationLogRow): Promise<void> {
   await db.runAsync(
-    `INSERT OR REPLACE INTO notification_log (${LOG_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT OR REPLACE INTO notification_log (${LOG_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       row.id,
       row.type,
@@ -191,6 +191,7 @@ export async function insertLogRow(db: DatabaseExecutor, row: NotificationLogRow
       row.language ?? null,
       row.pool ?? null,
       row.surface ?? null,
+      row.posted_at ?? null,
     ],
   );
 }
@@ -292,6 +293,35 @@ export async function markInferredDelivered(db: DatabaseExecutor, held: Readonly
       }`,
     [stamp, stamp, ...ids],
   );
+}
+
+/**
+ * 3.13: the moment Android posted each reminder, from the tray or a tap, kept once. Unlike
+ * delivered_at, which is when this device first learned of the delivery, it measures lateness.
+ */
+export async function markPosted(db: DatabaseExecutor, posted: readonly { id: string; at: Date }[]): Promise<void> {
+  for (const item of posted) {
+    if (!Number.isFinite(item.at.getTime())) continue;
+    await db.runAsync("UPDATE notification_log SET posted_at = COALESCE(posted_at, ?) WHERE id = ?", [
+      item.at.toISOString(),
+      item.id,
+    ]);
+  }
+}
+
+/** 3.13: the reminders seen posted in the last 90 days, newest first, for the lateness signal. */
+export async function readPostedReminders(
+  db: DatabaseExecutor,
+  now: Date,
+): Promise<{ scheduledFor: string; postedAt: string }[]> {
+  const since = new Date(now.getTime() - LOG_RETENTION_DAYS * 86_400_000).toISOString();
+  const rows = await db.getAllAsync<{ scheduled_for: string; posted_at: string }>(
+    `SELECT scheduled_for, posted_at FROM notification_log
+      WHERE posted_at IS NOT NULL AND scheduled_for >= ? AND (surface IS NULL OR surface = ?)
+      ORDER BY scheduled_for DESC LIMIT 7`,
+    [since, NOTIFICATION_SURFACE],
+  );
+  return rows.map((row) => ({ scheduledFor: row.scheduled_for, postedAt: row.posted_at }));
 }
 
 export async function markOpened(db: DatabaseExecutor, id: string, at: Date): Promise<void> {

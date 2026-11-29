@@ -15,13 +15,11 @@ import {
 import { SUCCESS_WINDOW_DAYS } from "@/lib/engagement/select";
 import { readHabitDays } from "@/lib/habit/queries";
 import type { HabitSnapshot } from "@/lib/habit/snapshot";
-import {
-  DEVICE_KEY_ID_KEY,
-  effectiveWeekStart,
-  habitDayRulesOf,
-  isReminderDevice,
-  readHabitSettings,
-} from "@/lib/habit/settings";
+import { DEVICE_KEY_ID_KEY, effectiveWeekStart, habitDayRulesOf, readHabitSettings } from "@/lib/habit/settings";
+import { isMultiDevice, isReminderDeviceOf, readHeartbeats } from "@/lib/engagement/devices";
+import { lockOwner, withEngagementLockWaiting } from "@/lib/engagement/lock";
+import type { ReliabilitySignals, StandbyBucket } from "@/lib/engagement/reliability";
+import { readReliability } from "@/lib/notifications/reliability-platform";
 import { monthGoalForSettings } from "@/lib/engagement/month";
 import { notificationsStrings } from "@/lib/i18n/features/notifications";
 import { interpolate } from "@/lib/i18n/useStrings";
@@ -42,6 +40,7 @@ import {
   markDelivered,
   markInferredDelivered,
   markOpened,
+  markPosted,
   NOTIFICATION_SURFACE,
   pruneLog,
   readBackoffRows,
@@ -71,7 +70,13 @@ import {
 } from "@/lib/notifications/planner";
 import { notifyRemindersRescheduled } from "@/lib/notifications/events";
 import { reminderPlatform } from "@/lib/notifications/platform";
-import type { PresentedReminder, ReminderData, ReminderResponse, ScheduledReminder } from "@/lib/notifications/platform-types";
+import type {
+  PresentedReminder,
+  ReminderChannel,
+  ReminderData,
+  ReminderResponse,
+  ScheduledReminder,
+} from "@/lib/notifications/platform-types";
 import { adjustedHijriDateOf, hijriDateOf, isRamadan, MUHARRAM_MONTH, RAMADAN_MONTH } from "@/lib/notifications/ramadan";
 import {
   backoffSchema,
@@ -316,12 +321,20 @@ export async function loadReminderContext(
     language,
     clock = deviceClock,
     stillScheduled,
-  }: { now: Date; language?: Language; clock?: DayClock; stillScheduled?: ReadonlySet<string> },
+    standby = null,
+  }: {
+    now: Date;
+    language?: Language;
+    clock?: DayClock;
+    stillScheduled?: ReadonlySet<string>;
+    /** 3.13: the standby bucket a run read; previews leave it out. */
+    standby?: StandbyBucket | null;
+  },
 ): Promise<ReminderContext> {
   const since = new Date(now.getTime() - LOG_WINDOW_DAYS * DAY_MS);
   const today = clock.dateOf(now);
   const horizonEnd = clock.at(addDays(today, PLAN_HORIZON_DAYS), 0);
-  const [prefs, location, days, habitSettings, log, sessionStarts, remindLater, lang, due, latestSession, storedBackoff, plan, keyId, salt] =
+  const [prefs, location, days, habitSettings, log, sessionStarts, remindLater, lang, due, latestSession, storedBackoff, plan, keyId, salt, beats] =
     await Promise.all([
       readReminderPrefs(db),
       readPrayerLocation(db),
@@ -337,6 +350,7 @@ export async function loadReminderContext(
       readHifzPlan(db).catch(() => null),
       readDeviceKeyId(db),
       readLineSalt(db).catch(() => ""),
+      readHeartbeats(db).catch(() => []),
     ]);
   // LS-1 (2.6) begins when the plan is saved. Its days count from the stored date, or for an install
   // that has none yet from the first wird reminder in the log, else today. A date stored before any
@@ -431,7 +445,10 @@ export async function loadReminderContext(
     calmEvenings: habitSettings.calmEvenings,
     elsewhere: habitSettings.elsewhere,
     startSince,
-    reminderDevice: isReminderDevice(habitSettings, keyId),
+    // D-59, 2.9.3: one install plans the wird reminders; another active one makes the lines conditional.
+    reminderDevice: isReminderDeviceOf({ setting: habitSettings.reminderDevice, beats, ownKeyId: keyId, today }),
+    multiDevice: isMultiDevice(beats, keyId, today),
+    standby,
     ...learnedTimingInput(learned, clock),
     // 2.3 F: today's fallback evening cue is sent only while no session has started today.
     sessionStartedToday: ownDayStarts.some((start) => clock.dateOf(new Date(start)) === today),
@@ -497,6 +514,7 @@ function poolOfTemplate(templateId: string): string | null {
 
 export type DesiredReminder = Readonly<{
   slot: PlannedSlot;
+  channel: ReminderChannel;
   title: string;
   body: string;
   /** 3.18: the lock screen's public title for a sensitive slot. */
@@ -606,6 +624,7 @@ function renderDesired(
   context: ReminderContext,
   slots: readonly PlannedSlot[],
   coveredDate: LocalDate | null,
+  exact: boolean,
 ): DesiredReminder[] {
   const { prefs, input, language, surahNames } = context;
   return slots.map((slot) => {
@@ -625,11 +644,22 @@ function renderDesired(
       isWirdNotification(slot.type, slot.templateId) &&
       !(slot.type === "makeup_window" && slot.localDate === coveredDate);
     const publicTitle = slot.sensitive ? notificationsStrings[language].notifPublic : null;
+    const channel: ReminderChannel = isWirdNotification(slot.type, slot.templateId) ? "wird" : "extras";
     // The badge and the patch's fields join the key only when set, so a reminder without them keeps its key.
-    const keyParts: (string | number | boolean)[] = [slot.type, slot.localDate, slot.at.getTime(), title, body, remindLaterAction];
+    // The channel and the exact grant always join it (3.1, 3.13): a reminder set inexact, or on the
+    // wrong channel, is replaced once exact times are allowed or after the update that added Extras.
+    const keyParts: (string | number | boolean)[] = [
+      slot.type,
+      slot.localDate,
+      slot.at.getTime(),
+      title,
+      body,
+      remindLaterAction,
+      `${channel}:${exact ? "exact" : "inexact"}`,
+    ];
     if (badge) keyParts.push("badge");
     if (slot.gate || slot.largeIcon || publicTitle) keyParts.push(slot.gate ?? "", slot.largeIcon ?? "", publicTitle ?? "");
-    return { slot, title, body, publicTitle, remindLaterAction, badge, contentKey: contentKeyOf(keyParts) };
+    return { slot, channel, title, body, publicTitle, remindLaterAction, badge, contentKey: contentKeyOf(keyParts) };
   });
 }
 
@@ -678,7 +708,9 @@ async function clearSpentRemindLater(db: DatabaseExecutor, context: ReminderCont
 }
 
 /** Channel, category and the foreground handler. Safe to call repeatedly. */
-export function configureReminderPlatform(labels: Readonly<{ channelName: string; remindLaterAction: string }>): Promise<void> {
+export function configureReminderPlatform(
+  labels: Readonly<{ channelName: string; extrasChannelName: string; remindLaterAction: string }>,
+): Promise<void> {
   return reminderPlatform.configure(labels);
 }
 
@@ -781,6 +813,14 @@ async function cancelEverything(db: DatabaseExecutor, scheduled: readonly Schedu
   return scheduled.length;
 }
 
+/** 3.13: the reliability signals, or null where the platform has none or the read fails. */
+async function readSignals(): Promise<ReliabilitySignals | null> {
+  return readReliability().catch((error: unknown) => {
+    console.warn("[Reminders] Could not read the reliability signals:", error);
+    return null;
+  });
+}
+
 async function runReschedule(db: AppDatabase, now: Date, language?: Language): Promise<RescheduleResult> {
   const empty = { plan: null, kept: 0, created: 0, cancelled: 0, failed: 0 };
   // 3.9: the run is the one writer of the install salt the seeded picks read.
@@ -815,7 +855,13 @@ async function runReschedule(db: AppDatabase, now: Date, language?: Language): P
     now,
   );
   await markInferredDelivered(db, stillScheduled, now);
-  const context = await loadReminderContext(db, { now, language, stillScheduled });
+  // 3.13: when Android posted each one, which measures lateness for the Home reliability card.
+  await markPosted(
+    db,
+    presented.flatMap((item) => (item.postedAt === undefined ? [] : [{ id: item.data.logId, at: new Date(item.postedAt) }])),
+  ).catch((error: unknown) => console.warn("[Reminders] Could not record when reminders were posted:", error));
+  const signals = await readSignals();
+  const context = await loadReminderContext(db, { now, language, stillScheduled, standby: signals?.standbyBucket ?? null });
   await recordOutcomes(db, context, now);
   await storeStartSince(db, context);
 
@@ -846,7 +892,8 @@ async function runReschedule(db: AppDatabase, now: Date, language?: Language): P
   await recordPlanFacts(db, plan, today, now);
   await storeNotificationPicks(db, plan.slots, now);
   await clearSpentRemindLater(db, context, plan);
-  const desired = renderDesired(context, plan.slots, covered ? today : null);
+  // No signal (iOS, or an older native build) keeps the key as Android 11 and older would: exact.
+  const desired = renderDesired(context, plan.slots, covered ? today : null, signals?.exactAlarms ?? true);
   const { keep, cancel, create } = reconcileReminders(scheduled, desired, now, plan.skipped);
 
   await reminderPlatform.cancel(cancel.map((item) => item.osId));
@@ -883,6 +930,7 @@ async function runReschedule(db: AppDatabase, now: Date, language?: Language): P
         data,
         remindLaterAction: item.remindLaterAction,
         badge: item.badge,
+        channel: item.channel,
       });
       await insertLogRow(db, {
         id: logId,
@@ -920,21 +968,37 @@ function serialized<T>(work: () => Promise<T>): Promise<T> {
 }
 
 /**
- * Replan and reschedule the next 7 days (NOT-04). Idempotent: unchanged reminders stay scheduled,
- * changed ones are replaced and stale ones cancelled. Calls made while one run waits share it, and
- * runs never overlap. On web it only records reminder outcomes; the banner reads state directly.
+ * Replan and reschedule the next 14 days (NOT-04, 3.13). Idempotent: unchanged reminders stay
+ * scheduled, changed ones are replaced and stale ones cancelled. Calls made while one run waits share
+ * it, and runs never overlap. Each run first takes the engagement lock the periodic work shares
+ * (3.13), waiting while that work holds it, so a foreground replan and the background task never
+ * plan at once, even from two JavaScript runtimes. On web it only records reminder outcomes; the
+ * banner reads state directly.
  */
 export function rescheduleReminders(
   db: AppDatabase,
   options: { now?: Date; language?: Language } = {},
 ): Promise<RescheduleResult> {
   if (queued) return queued;
-  const run: Promise<RescheduleResult> = serialized(() => {
-    if (queued === run) queued = null;
-    return runReschedule(db, options.now ?? new Date(), options.language);
-  });
+  const run: Promise<RescheduleResult> = withEngagementLockWaiting(db, lockOwner("foreground"), () =>
+    serialized(() => {
+      if (queued === run) queued = null;
+      return runReschedule(db, options.now ?? new Date(), options.language);
+    }),
+  );
   queued = run;
   return run;
+}
+
+/**
+ * 3.13: the periodic work's replan. Its caller already holds the engagement lock, so this joins the
+ * in-process queue without taking it again.
+ */
+export function rescheduleRemindersHoldingLock(
+  db: AppDatabase,
+  options: { now?: Date; language?: Language } = {},
+): Promise<RescheduleResult> {
+  return serialized(() => runReschedule(db, options.now ?? new Date(), options.language));
 }
 
 export type ReminderPreview = Readonly<{

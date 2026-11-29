@@ -430,7 +430,8 @@ export async function createSchema(db: DatabaseExecutor): Promise<void> {
       cancelled_at TEXT,
       language TEXT,
       pool TEXT,
-      surface TEXT
+      surface TEXT,
+      posted_at TEXT
     );
 
     -- Engagement history on this device (P-02): stored line picks, offers and their answers, motivation
@@ -761,6 +762,8 @@ export async function migrateUserSchema(db: DatabaseExecutor, known?: TableColum
   await addColumnIfMissing(db, columns, "notification_log", "language", "language TEXT");
   await addColumnIfMissing(db, columns, "notification_log", "pool", "pool TEXT");
   await addColumnIfMissing(db, columns, "notification_log", "surface", "surface TEXT");
+  // 3.13: when Android posted a reminder, for the lateness signal. Device-only, never synced.
+  await addColumnIfMissing(db, columns, "notification_log", "posted_at", "posted_at TEXT");
   await addColumnIfMissing(db, columns, "study_cards", "tier_changed_at", "tier_changed_at TEXT");
 
   await db.execAsync(`

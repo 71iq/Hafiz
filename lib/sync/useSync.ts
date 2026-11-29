@@ -107,6 +107,35 @@ function isOrdinaryResult(result: SyncResult): boolean {
   );
 }
 
+/**
+ * Engagement 3.13: the periodic task's pull, for a signed-in install whose account restore is done.
+ * It takes the same single-flight lease as the app's own runs and drops when one holds it, never
+ * asks for restore consent, and skips a paused sync or a connection that is not known to be up.
+ * Returns the result, or null when it did not run.
+ */
+export async function runBackgroundSync(db: Parameters<typeof fullSync>[0]): Promise<SyncResult | null> {
+  if (!isSupabaseConfigured() || physicalSyncRun) return null;
+  const userId = useAuthStore.getState().user?.id;
+  if (!userId || !captureSyncOwner(userId)) return null;
+  if (!(await hasCompletedAccountRestore(db, userId)) || (await readRestorePause(db, userId))) return null;
+  if ((await NetInfo.fetch()).isConnected !== true) return null;
+  if (physicalSyncRun) return null;
+  const token = Symbol("background sync");
+  let settle!: () => void;
+  physicalSyncRun = token;
+  physicalSyncSettled = new Promise<void>((resolve) => {
+    settle = resolve;
+  });
+  try {
+    const result = await fullSync(db);
+    if (isOrdinaryResult(result) && (result.pushed > 0 || result.pulled > 0)) emitSyncCompleted(result);
+    return result;
+  } finally {
+    if (physicalSyncRun === token) physicalSyncRun = null;
+    settle();
+  }
+}
+
 /** Automatic sync never blocks local reads. A retired run keeps the physical
  * single-flight lease until it settles, then the latest eligible owner can run. */
 export function useSync() {

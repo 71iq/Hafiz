@@ -42,6 +42,12 @@ jest.mock("expo-router", () => ({ router: { push: jest.fn(), navigate: jest.fn()
 // Today's review list comes from the hifz plan (lib/hifz/review-left); these tests set it directly.
 jest.mock("@/lib/hifz/review-left", () => ({ loadReviewLeft: jest.fn() }));
 jest.mock("@/lib/notifications/calendar-file", () => ({ saveCalendarFile: jest.fn(async () => {}) }));
+// 3.13: the Android reliability signals; null (iOS, web) unless a test sets them.
+const mockSignals: { current: import("@/lib/engagement/reliability").ReliabilitySignals | null } = { current: null };
+jest.mock("@/lib/notifications/reliability-platform", () => ({
+  readReliability: async () => mockSignals.current,
+  openExactAlarmSettings: async () => false,
+}));
 
 type FakePlatform = {
   supportsScheduling: boolean;
@@ -227,6 +233,10 @@ describe("rescheduleReminders", () => {
     const put = (key: string, value: string) =>
       store.db.runAsync("INSERT OR REPLACE INTO user_settings (key, value, updated_at) VALUES (?, ?, ?)", [key, value, new Date().toISOString()]);
     await put("habit_reminder_device", "other-device");
+    // A named install with no heartbeat is gone, so this install still plans (D-59).
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    expect(fake.scheduled.some((item) => item.data.type === "wird_reminder")).toBe(true);
+    await put("habit_device_other-device", JSON.stringify({ date: TODAY, version: "1.0.24", platform: "android" }));
     await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
     expect(fake.scheduled.filter((item) => item.data.type !== "review_reminder" && item.data.type !== "friday_kahf")).toEqual([]);
     await put("device_install_key_id", "other-device");
@@ -234,7 +244,76 @@ describe("rescheduleReminders", () => {
     expect(fake.scheduled.some((item) => item.data.type === "wird_reminder")).toBe(true);
   });
 
-  it("schedules dated reminders for the next 7 days and logs each one", async () => {
+  it("leaves the wird reminders to the most recently active other phone when none is named (D-59, 2.9.3)", async () => {
+    await seed(lastDays(5));
+    const put = (key: string, value: string) =>
+      store.db.runAsync("INSERT OR REPLACE INTO user_settings (key, value, updated_at) VALUES (?, ?, ?)", [key, value, new Date().toISOString()]);
+    await put("device_install_key_id", "this-phone-01");
+    await put("habit_device_this-phone-01", JSON.stringify({ date: addDays(TODAY, -1), version: "1.0.24", platform: "android" }));
+    await put("habit_device_tablet-00001", JSON.stringify({ date: TODAY, version: "1.0.24", platform: "android" }));
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    expect(fake.scheduled.some((item) => item.data.type === "wird_reminder")).toBe(false);
+    // This phone open today and later than the tablet's date: it takes the reminders, worded for two devices.
+    await put("habit_device_this-phone-01", JSON.stringify({ date: TODAY, version: "1.0.24", platform: "android" }));
+    await put("habit_device_tablet-00001", JSON.stringify({ date: addDays(TODAY, -2), version: "1.0.24", platform: "android" }));
+    const context = await loadReminderContext(store.db, { now: at(TODAY, 3), language: "en" });
+    expect(context.input.reminderDevice).toBe(true);
+    expect(context.input.multiDevice).toBe(true);
+  });
+
+  it("schedules wird reminders on their channel and extras on Extras, and replaces them when exact times change (3.1, 3.13)", async () => {
+    await seed(lastDays(5));
+    await writeReminderPref(store.db, { kind: "type", type: "friday_kahf", value: true });
+    mockSignals.current = { notificationsEnabled: true, exactAlarms: false, backgroundRestricted: false, standbyBucket: "active", sdk: 34 };
+    try {
+      await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+      const channels = new Map(fake.scheduled.map((item) => [item.data.type, item.request.channel]));
+      expect(channels.get("wird_reminder")).toBe("wird");
+      expect(channels.get("streak_at_risk")).toBe("wird");
+      expect(channels.get("friday_kahf")).toBe("extras");
+      const before = fake.scheduled.map((item) => item.osId);
+      // Unchanged grant: the reminders stay.
+      await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+      expect(fake.scheduled.map((item) => item.osId)).toEqual(before);
+      // Allowing exact times replaces every inexact alarm.
+      mockSignals.current = { ...mockSignals.current, exactAlarms: true };
+      await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+      expect(fake.scheduled.some((item) => before.includes(item.osId))).toBe(false);
+      expect(fake.scheduled.length).toBe(before.length);
+    } finally {
+      mockSignals.current = null;
+    }
+  });
+
+  it("plans only each day's first wird reminder in the Restricted bucket (3.13)", async () => {
+    await seed(lastDays(12));
+    mockSignals.current = { notificationsEnabled: true, exactAlarms: true, backgroundRestricted: false, standbyBucket: "restricted", sdk: 34 };
+    try {
+      await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+      const perDate = new Map<string, number>();
+      for (const item of fake.scheduled) perDate.set(item.data.localDate, (perDate.get(item.data.localDate) ?? 0) + 1);
+      expect([...perDate.values()].every((count) => count === 1)).toBe(true);
+      expect(fake.scheduled.some((item) => item.data.type === "streak_at_risk")).toBe(false);
+    } finally {
+      mockSignals.current = null;
+    }
+  });
+
+  it("records when Android posted a reminder, once (3.13)", async () => {
+    await seed(lastDays(5));
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    const first = fake.scheduled.find((item) => item.data.type === "wird_reminder")!;
+    const postedAt = first.data.at + 70 * 60_000;
+    fake.presented = [{ osId: first.osId, data: first.data, postedAt }];
+    osFires(new Date(first.data.at));
+    await rescheduleReminders(store.db, { now: new Date(postedAt + 5 * 60_000), language: "en" });
+    fake.presented = [{ osId: first.osId, data: first.data, postedAt: postedAt + 60_000 }];
+    await rescheduleReminders(store.db, { now: new Date(postedAt + 10 * 60_000), language: "en" });
+    const row = store.sql.prepare("SELECT posted_at FROM notification_log WHERE id = ?").get(first.data.logId) as { posted_at: string };
+    expect(row.posted_at).toBe(new Date(postedAt).toISOString());
+  });
+
+  it("schedules dated reminders for the next 14 days and logs each one", async () => {
     await seed(lastDays(5));
     const result = await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
     expect(result.status).toBe("scheduled");
@@ -659,6 +738,7 @@ describe("reconcileReminders", () => {
   });
   const desiredAt = (type: "wird_reminder" | "streak_at_risk", time: Date) => ({
     slot: { type, localDate: TODAY, at: time, templateId: `${type}.2`, vars: {}, route: "wird" as const },
+    channel: "wird" as const,
     title: "",
     body: "",
     remindLaterAction: false,
@@ -804,6 +884,7 @@ describe("diffReminders", () => {
     const scheduled = [{ osId: "1", data: data("a") }, { osId: "2", data: data("b") }];
     const desired = ["a", "c"].map((key) => ({
       slot: { type: "wird_reminder" as const, localDate: TODAY, at: new Date(0), templateId: "wird_reminder.9", vars: {}, route: "wird" as const },
+      channel: "wird" as const,
       title: "",
       body: "",
       remindLaterAction: false,

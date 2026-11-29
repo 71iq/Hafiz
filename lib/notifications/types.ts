@@ -182,4 +182,6 @@ export type NotificationLogRow = {
   pool?: string | null;
   /** 3.9: where it showed, "notification" for a scheduled reminder; null on rows from before. */
   surface?: string | null;
+  /** 3.13: when Android posted it, read from the tray or a tap; null until seen. Measures lateness. */
+  posted_at?: string | null;
 };

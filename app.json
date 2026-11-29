@@ -29,7 +29,7 @@
       "predictiveBackGestureEnabled": false,
       "package": "com.anonymous.hafiz",
       "versionCode": 25,
-      "permissions": ["android.permission.REQUEST_INSTALL_PACKAGES"],
+      "permissions": ["android.permission.REQUEST_INSTALL_PACKAGES", "android.permission.SCHEDULE_EXACT_ALARM"],
       "blockedPermissions": ["android.permission.CAMERA", "android.permission.RECORD_AUDIO"],
       "intentFilters": [
         {
@@ -73,7 +73,8 @@
           "isAndroidForegroundServiceEnabled": false
         }
       ],
-      "expo-image"
+      "expo-image",
+      "expo-background-task"
     ],
     "experiments": {
       "typedRoutes": true

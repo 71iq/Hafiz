@@ -15,6 +15,7 @@ import { monthGoalFact, type MonthGoal, type MonthGoalLookup } from "@/lib/engag
 import { lineSeed, seededRandom } from "@/lib/engagement/select";
 import { fullMinimum, makeUpStep, type PlanUnit } from "@/lib/engagement/step";
 import { anchorShift } from "@/lib/engagement/timing";
+import type { StandbyBucket } from "@/lib/engagement/reliability";
 import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
 import { isRestDay } from "@/lib/habit/rest-days";
 import { DEFAULT_HABIT_RULES } from "@/lib/habit/rules-date";
@@ -62,8 +63,14 @@ import {
 
 /** 2.3: R when the planner is given none, 23:00. */
 const DEFAULT_SLEEP_MINUTES = 23 * 60;
-/** NOT-04: individual dated notifications for the next 7 days. */
-export const PLAN_HORIZON_DAYS = 7;
+/**
+ * NOT-04, 3.13: individual dated notifications for the next 14 days, so a phone the app does not
+ * open for two weeks still has its reminders. At most 3 a day plus a Later stays under iOS's 64
+ * pending notifications.
+ */
+export const PLAN_HORIZON_DAYS = 14;
+/** iOS keeps at most 64 pending local notifications per app (4.11). */
+export const IOS_PENDING_LIMIT = 64;
 /**
  * 3.5 caps, per day: at most 2 wird-type notifications, plus the opt-in bedtime reminder; at most 1
  * extra (al-Kahf, the second sitting); never more than 3 in all.
@@ -203,6 +210,11 @@ export type PlannerInput = Readonly<{
   reminderDevice?: boolean;
   /** 2.9.3 multiDevice: another device was active in the last 7 days. Left out, false. */
   multiDevice?: boolean;
+  /**
+   * 3.13: Android's standby bucket. In Restricted Android fires about one alarm a day, so only each
+   * day's first wird reminder (its cue) is planned. Left out or null, the full plan.
+   */
+  standby?: StandbyBucket | null;
   /** 2.4 monthGoal for a date's facts (D-36), so the month evening can be chosen. Left out, off. */
   monthGoal?: MonthGoalLookup;
   /**
@@ -286,7 +298,8 @@ export type SkipReason =
   | "no_template"
   | "state_changed"
   | "sent"
-  | "merged";
+  | "merged"
+  | "standby";
 export type SkippedSlot = Readonly<{ type: NotificationType; localDate: LocalDate; at: Date; reason: SkipReason }>;
 /** The evening kind chosen for a date's evening cue (2.5.1), with the stake class behind it (M-18). */
 export type PlannedEvening = Readonly<{ localDate: LocalDate; kind: EveningKind; stake: EngagementFacts["stake"] }>;
@@ -488,7 +501,7 @@ function isEveningSpaced(type: string): boolean {
 }
 
 /**
- * Spec 3. Plans every reminder for the next 7 local days from habit state, preferences and what
+ * Spec 3. Plans every reminder for the next 14 local days from habit state, preferences and what
  * already fired. Pure: the platform adapter schedules the result.
  *
  * Rules: nothing on a day already done, excused, paused or a rest day (3.3); the quiet night from R
@@ -1288,6 +1301,22 @@ export function planNotifications(input: PlannerInput): PlanResult {
       ...(icon ? { largeIcon: icon } : {}),
       ...(SENSITIVE_FAMILIES.has(template.family) ? { sensitive: true } : {}),
     });
+  }
+
+  // 3.13: in the Restricted bucket only each day's first wird-type notification is planned, since
+  // Android allows about one alarm a day; the Home reliability card says why.
+  if (input.standby === "restricted") {
+    const cueDates = new Set<LocalDate>();
+    for (let index = 0; index < slots.length; index += 1) {
+      const slot = slots[index];
+      if (isWirdNotification(slot.type, slot.templateId) && !cueDates.has(slot.localDate)) {
+        cueDates.add(slot.localDate);
+        continue;
+      }
+      skipped.push({ type: slot.type, localDate: slot.localDate, at: slot.at, reason: "standby" });
+      slots.splice(index, 1);
+      index -= 1;
+    }
   }
 
   // 3.17: a pending cheer rides the next wird-type notification still planned today before R_day,

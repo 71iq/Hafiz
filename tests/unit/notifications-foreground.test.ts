@@ -14,10 +14,13 @@ type OsNotification = { identifier: string; content: { data: unknown } };
 const mockHandlers: Handler[] = [];
 const mockCategories: unknown[][] = [];
 const mockOs: { scheduled: OsNotification[]; presented: OsNotification[] } = { scheduled: [], presented: [] };
-const mockRequests: { content: Record<string, unknown> }[] = [];
+const mockRequests: { content: Record<string, unknown>; trigger?: Record<string, unknown> }[] = [];
+const mockChannels: [string, Record<string, unknown>][] = [];
 jest.mock("expo-notifications", () => ({
   setNotificationHandler: (handler: unknown) => mockHandlers.push(handler as Handler),
-  setNotificationChannelAsync: async () => undefined,
+  setNotificationChannelAsync: async (id: string, channel: Record<string, unknown>) => {
+    mockChannels.push([id, channel]);
+  },
   setNotificationCategoryAsync: async (...args: unknown[]) => {
     mockCategories.push(args);
   },
@@ -26,14 +29,14 @@ jest.mock("expo-notifications", () => ({
     mockRequests.push(request);
     return `os-${mockRequests.length}`;
   },
-  getPresentedNotificationsAsync: async () => mockOs.presented.map((request) => ({ request })),
+  getPresentedNotificationsAsync: async () => mockOs.presented.map((request) => ({ request, date: Date.UTC(2026, 10, 14, 11, 40) })),
   cancelScheduledNotificationAsync: async (id: string) => {
     mockOs.scheduled = mockOs.scheduled.filter((item) => item.identifier !== id);
   },
   dismissNotificationAsync: async (id: string) => {
     mockOs.presented = mockOs.presented.filter((item) => item.identifier !== id);
   },
-  AndroidImportance: { DEFAULT: 3 },
+  AndroidImportance: { DEFAULT: 3, LOW: 2 },
   IosAuthorizationStatus: { PROVISIONAL: 3 },
   DEFAULT_ACTION_IDENTIFIER: "expo.modules.notifications.actions.DEFAULT",
   SchedulableTriggerInputTypes: { DATE: "date" },
@@ -41,7 +44,7 @@ jest.mock("expo-notifications", () => ({
 // The native adapter, whatever platform Jest resolves.
 jest.mock("@/lib/notifications/platform", () => jest.requireActual("@/lib/notifications/platform.native"));
 
-const LABELS = { channelName: "Reminders", remindLaterAction: "Remind me in 1 hour" };
+const LABELS = { channelName: "Reminders", extrasChannelName: "Friday and season reminders", remindLaterAction: "Remind me in 1 hour" };
 const ACCOUNT_B = "00000000-0000-4000-8000-00000000000b";
 
 function reminder(type: ReminderData["type"]): ReminderData {
@@ -125,7 +128,14 @@ describe("the remind-later action on Android (NOT-05b)", () => {
 
 describe("the app-icon badge in a scheduled reminder (3.12)", () => {
   const schedule = (badge: boolean) =>
-    reminderPlatform.schedule({ title: "Today's wird", body: "1 page", data: reminder("wird_reminder"), remindLaterAction: false, badge });
+    reminderPlatform.schedule({
+      title: "Today's wird",
+      body: "1 page",
+      data: reminder("wird_reminder"),
+      remindLaterAction: false,
+      badge,
+      channel: "wird",
+    });
 
   it("sets the badge at delivery on iOS only when asked", async () => {
     expect(Platform.OS).toBe("ios");
@@ -144,5 +154,44 @@ describe("the app-icon badge in a scheduled reminder (3.12)", () => {
     } finally {
       Object.defineProperty(Platform, "OS", { value: original, configurable: true });
     }
+  });
+});
+
+describe("channels and sound on Android (3.1)", () => {
+  const asAndroid = async (work: () => Promise<void>) => {
+    const original = Platform.OS;
+    Object.defineProperty(Platform, "OS", { value: "android", configurable: true });
+    try {
+      await work();
+    } finally {
+      Object.defineProperty(Platform, "OS", { value: original, configurable: true });
+    }
+  };
+
+  it("keeps the deployed Wird reminders channel ID and adds a silent, low Extras channel", async () => {
+    await asAndroid(async () => {
+      mockChannels.length = 0;
+      await configureReminderPlatform(LABELS);
+      expect(mockChannels).toEqual([
+        ["wird-reminders", { name: "Reminders", importance: 3 }],
+        ["extras", { name: "Friday and season reminders", importance: 2, sound: null, enableVibrate: false }],
+      ]);
+    });
+  });
+
+  it("gives a wird reminder the system sound on its channel and an extra no sound on Extras", async () => {
+    await reminderPlatform.schedule({ title: "Wird", body: "1 page", data: reminder("wird_reminder"), remindLaterAction: false, badge: false, channel: "wird" });
+    expect(mockRequests.at(-1)?.content.sound).toBe("default");
+    expect(mockRequests.at(-1)?.trigger?.channelId).toBe("wird-reminders");
+    await reminderPlatform.schedule({ title: "Al-Kahf", body: "Friday", data: reminder("friday_kahf"), remindLaterAction: false, badge: false, channel: "extras" });
+    expect(mockRequests.at(-1)?.content.sound).toBe(false);
+    expect(mockRequests.at(-1)?.trigger?.channelId).toBe("extras");
+  });
+
+  it("reports when Android posted a reminder in the tray (3.13)", async () => {
+    mockOs.presented = [{ identifier: "os-wird", content: { data: reminder("wird_reminder") } }];
+    expect(await reminderPlatform.listPresented()).toEqual([
+      { osId: "os-wird", data: reminder("wird_reminder"), postedAt: Date.UTC(2026, 10, 14, 11, 40) },
+    ]);
   });
 });

@@ -11,12 +11,18 @@ import {
  * Native reminders through expo-notifications (NOT-01). Each reminder is one dated local
  * notification (NOT-04).
  *
- * Android exactness (NOT-02): expo-notifications 55 chooses per device, not per notification. It
+ * Android exactness (3.13, D-19): expo-notifications 55 chooses per device, not per notification. It
  * uses an exact alarm when the app may schedule exact alarms and an inexact one otherwise. The app
- * does not declare SCHEDULE_EXACT_ALARM, so on Android 12 and later every reminder, the late one
- * included, is inexact. See the report for the trade-off.
+ * declares SCHEDULE_EXACT_ALARM: Android 12 and 13 grant it on install, Android 14 and later only
+ * once the user allows it (Settings > Reminders, the bedtime reminder, the Home reliability card).
+ * Without it a reminder can come about an hour late. The reminder run puts the grant in each
+ * reminder's content key, so allowing or revoking it replaces the scheduled alarms.
+ *
+ * Channels (3.1): "wird-reminders" keeps its deployed ID, so the user's system choices for it
+ * survive, and plays the system notification sound. "extras" is low importance and silent.
  */
 const CHANNEL_ID = "wird-reminders";
+const EXTRAS_CHANNEL_ID = "extras";
 const CATEGORY_ID = "wird-reminder";
 const REMIND_LATER_ACTION = "remind_later";
 
@@ -55,10 +61,11 @@ function toPermission(response: Notifications.NotificationPermissionsStatus): Pe
 function toResponse(response: Notifications.NotificationResponse): ReminderResponse | null {
   const data = response.notification.request.content.data;
   if (!isReminderData(data)) return null;
+  const postedAt = typeof response.notification.date === "number" ? response.notification.date : undefined;
   if (response.actionIdentifier === REMIND_LATER_ACTION) {
-    return { data, action: "remind_later", osId: response.notification.request.identifier };
+    return { data, action: "remind_later", osId: response.notification.request.identifier, postedAt };
   }
-  if (response.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER) return { data, action: "open" };
+  if (response.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER) return { data, action: "open", postedAt };
   return null;
 }
 
@@ -76,7 +83,7 @@ export const reminderPlatform: ReminderPlatform = {
     );
   },
 
-  async configure({ channelName, remindLaterAction }) {
+  async configure({ channelName, extrasChannelName, remindLaterAction }) {
     // Until this runs, expo-notifications shows nothing that arrives while the app is open.
     if (!handlerInstalled) {
       Notifications.setNotificationHandler({
@@ -88,9 +95,16 @@ export const reminderPlatform: ReminderPlatform = {
       handlerInstalled = true;
     }
     if (Platform.OS === "android") {
+      // Android keeps a channel's sound and importance once created; only the name follows the language.
       await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
         name: channelName,
         importance: Notifications.AndroidImportance.DEFAULT,
+      });
+      await Notifications.setNotificationChannelAsync(EXTRAS_CHANNEL_ID, {
+        name: extrasChannelName,
+        importance: Notifications.AndroidImportance.LOW,
+        sound: null,
+        enableVibrate: false,
       });
     }
     // "Remind me in 1 hour" opens the app: its handler (useReminderResponses) needs the database, and
@@ -114,23 +128,32 @@ export const reminderPlatform: ReminderPlatform = {
     const presented = await Notifications.getPresentedNotificationsAsync();
     return presented.flatMap((notification) => {
       const data = notification.request.content.data;
-      return isReminderData(data) ? [{ osId: notification.request.identifier, data }] : [];
+      return isReminderData(data)
+        ? [{ osId: notification.request.identifier, data, postedAt: typeof notification.date === "number" ? notification.date : undefined }]
+        : [];
     });
   },
 
-  async schedule({ title, body, data, remindLaterAction, badge }) {
+  async schedule({ title, body, data, remindLaterAction, badge, channel }) {
+    const wird = channel === "wird";
     return Notifications.scheduleNotificationAsync({
       content: {
         title,
         body,
         data: { ...data },
-        sound: false,
+        // 3.1, D-50: the system notification sound on Wird reminders; the channel decides on Android 8+,
+        // and `false` would post the notification silent whatever the channel says.
+        sound: wird ? "default" : false,
         ...(remindLaterAction ? { categoryIdentifier: CATEGORY_ID } : {}),
         // iOS sets the app-icon badge at delivery (3.12). Android would show the number on the
         // notification itself, and its launcher dot needs none.
         ...(badge && Platform.OS === "ios" ? { badge: 1 } : {}),
       },
-      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: data.at, channelId: CHANNEL_ID },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: data.at,
+        channelId: wird ? CHANNEL_ID : EXTRAS_CHANNEL_ID,
+      },
     });
   },
 

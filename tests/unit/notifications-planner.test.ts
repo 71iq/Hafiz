@@ -9,6 +9,8 @@ import {
   backoffLevel,
   engagementClockOf,
   inQuietNight,
+  IOS_PENDING_LIMIT,
+  PLAN_HORIZON_DAYS,
   planNotifications,
   startDayKept,
   streakFingerprint,
@@ -427,16 +429,18 @@ describe("planNotifications", () => {
   it("backs off to every other day after 7 ignored and weekly after 14 (NOT-09)", () => {
     expect([0, 6, 7, 13, 14, 40].map(backoffLevel)).toEqual([0, 0, 1, 1, 2, 2]);
     const habit = { days: [], pause: null };
-    const everyOther = planNotifications(input({ habit, backoff: 1 })).slots.map((slot) => slot.localDate);
+    const everyOther = planNotifications(input({ habit, backoff: 1, horizonDays: 7 })).slots.map((slot) => slot.localDate);
     expect(new Set(everyOther).size).toBeLessThanOrEqual(4);
-    const weekly = planNotifications(input({ habit, backoff: 2, weekStart: 1 })).slots;
+    const weekly = planNotifications(input({ habit, backoff: 2, weekStart: 1, horizonDays: 7 })).slots;
     expect(weekly.map((slot) => RIYADH.weekdayOf(slot.localDate))).toEqual([1]);
   });
 
   it("projects the ignored tally through the batch: the seventh unanswered reminder starts back-off (NOT-09)", () => {
     // Six ignored since the latest session; a fresh week of daily reminders with no session.
-    const plain = planNotifications(input({ backoff: backoffLevel(6) })).slots.map((slot) => slot.localDate);
-    const projected = planNotifications(input({ backoff: backoffLevel(6), ignoredCount: 6 })).slots.map((slot) => slot.localDate);
+    const plain = planNotifications(input({ backoff: backoffLevel(6), horizonDays: 7 })).slots.map((slot) => slot.localDate);
+    const projected = planNotifications(input({ backoff: backoffLevel(6), ignoredCount: 6, horizonDays: 7 })).slots.map(
+      (slot) => slot.localDate,
+    );
     // Without the projection every day keeps its reminders; with it, today's first reminder is the
     // seventh, and from then on only every other day keeps one.
     expect(new Set(plain).size).toBe(7);
@@ -979,8 +983,9 @@ describe("the full planner (WP-09)", () => {
       const friday = addDays(TODAY, 1);
       const now = RIYADH.at(friday, 3 * 60);
       const habit = { days: days(streak(6, 0)), pause: null };
-      const merged = planNotifications(input({ prefs: prefsWith({ types: { friday_kahf: true }, anchor: { kind: "clock", minutes: 8 * 60 } }), habit, now, showZayt: true }));
-      const alone = planNotifications(input({ prefs: prefsWith({ types: { friday_kahf: true } }), habit, now, showZayt: true }));
+      // One Friday each: the 14-day plan would hold a second one.
+      const merged = planNotifications(input({ prefs: prefsWith({ types: { friday_kahf: true }, anchor: { kind: "clock", minutes: 8 * 60 } }), habit, now, showZayt: true, horizonDays: 7 }));
+      const alone = planNotifications(input({ prefs: prefsWith({ types: { friday_kahf: true } }), habit, now, showZayt: true, horizonDays: 7 }));
       const kahf = [...merged.slots, ...alone.slots].filter((slot) => slot.type === "friday_kahf");
       expect(kahf.map((slot) => slot.templateId).sort()).toEqual(["notifTKahf1", "notifTKahfMerged"].sort());
       expect(kahf.map((slot) => slot.largeIcon)).toEqual([undefined, undefined]);
@@ -1510,5 +1515,58 @@ describe("planNotifications properties", () => {
       }),
       { numRuns: 50 },
     );
+  });
+});
+
+describe("the 14-day horizon and standby buckets (3.13)", () => {
+  const everything = prefsWith({
+    reviewAnchor: { kind: "prayer", prayer: "maghrib", offsetMinutes: 20 },
+    types: { late_reminder: true, friday_kahf: true },
+  });
+
+  it("plans 14 days, never past the iOS limit of 64 pending notifications", () => {
+    expect(PLAN_HORIZON_DAYS).toBe(14);
+    const result = planNotifications(
+      input({
+        prefs: everything,
+        prayers: prayerTimes(RIYADH, WINTER),
+        habit: { days: days(atStake()), pause: null },
+        remindLater: null,
+        reviewLeft: () => true,
+      }),
+    );
+    const dates = new Set(result.slots.map((slot) => slot.localDate));
+    // Two Fridays, so al-Kahf comes in the second week too, and nothing past day 14.
+    const fridays = result.slots.filter((slot) => slot.type === "friday_kahf" || slot.templateId === "notifTKahfMerged");
+    expect(new Set(fridays.map((slot) => slot.localDate)).size).toBe(2);
+    expect([...dates].sort().at(-1)! <= addDays(TODAY, 13)).toBe(true);
+    expect([...dates].some((date) => date >= addDays(TODAY, 7))).toBe(true);
+    // 3.5 caps 3 a day, so 14 days hold at most 42, plus one Later.
+    expect(result.slots.length).toBeLessThanOrEqual(3 * 14 + 1);
+    expect(3 * PLAN_HORIZON_DAYS + 1).toBeLessThan(IOS_PENDING_LIMIT);
+    for (const date of dates) expect(result.slots.filter((slot) => slot.localDate === date).length).toBeLessThanOrEqual(3);
+  });
+
+  it("plans only each day's first wird reminder in the Restricted bucket, and the full plan in Rare", () => {
+    const base = { prefs: everything, prayers: prayerTimes(RIYADH, WINTER), habit: { days: days(streak(12)), pause: null } };
+    const full = planNotifications(input(base));
+    const rare = planNotifications(input({ ...base, standby: "rare" }));
+    expect(summary(rare)).toEqual(summary(full));
+    const restricted = planNotifications(input({ ...base, standby: "restricted" }));
+    const byDate = new Map<string, string[]>();
+    for (const slot of restricted.slots) byDate.set(slot.localDate, [...(byDate.get(slot.localDate) ?? []), slot.type]);
+    const cueDates = new Set(full.slots.filter((slot) => WIRD_TYPES.has(slot.type)).map((slot) => slot.localDate));
+    expect(new Set(byDate.keys())).toEqual(cueDates);
+    expect([...cueDates].some((date) => date >= addDays(TODAY, 7))).toBe(true);
+    for (const types of byDate.values()) expect(types).toHaveLength(1);
+    // The one kept is the day's first wird reminder in the full plan: the morning cue.
+    for (const [date, types] of byDate) {
+      const first = full.slots.find((slot) => slot.localDate === date && WIRD_TYPES.has(slot.type));
+      expect(types[0]).toBe(first?.type);
+    }
+    expect(restricted.skipped.some((slot) => slot.reason === "standby" && slot.type === "streak_at_risk")).toBe(true);
+    // An extra (al-Kahf alone on a Friday) gives way too.
+    expect(full.slots.some((slot) => slot.templateId === "notifTKahf1" || slot.templateId === "notifTKahf2")).toBe(true);
+    expect(restricted.slots.some((slot) => slot.templateId === "notifTKahf1" || slot.templateId === "notifTKahf2")).toBe(false);
   });
 });

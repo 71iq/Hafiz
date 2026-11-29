@@ -1,11 +1,18 @@
 package com.anonymous.hafiz.widget
 
+import android.app.ActivityManager
+import android.app.AlarmManager
 import android.app.PendingIntent
+import android.app.usage.UsageStatsManager
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
+import androidx.core.app.NotificationManagerCompat
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -159,6 +166,64 @@ class HafizWidgetModule(reactContext: ReactApplicationContext) : ReactContextBas
         promise.reject(E_FAILED, error.javaClass.simpleName)
       }
     }
+  }
+
+  /**
+   * Engagement 3.13: what can keep a reminder from arriving on time. Notifications allowed, the exact
+   * alarm grant (API 31+, always true before), background restriction (API 28+) and the standby
+   * bucket (API 28+, null before). Read on the calling thread: each is one system call.
+   */
+  @ReactMethod
+  fun reliability(promise: Promise) {
+    try {
+      val context = reactApplicationContext.applicationContext
+      promise.resolve(
+        Arguments.createMap().apply {
+          putBoolean("notificationsEnabled", NotificationManagerCompat.from(context).areNotificationsEnabled())
+          putBoolean("exactAlarms", canScheduleExactAlarms(context))
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val activity = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            putBoolean("backgroundRestricted", activity.isBackgroundRestricted)
+            val usage = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+            putInt("standbyBucket", usage.appStandbyBucket)
+          } else {
+            putBoolean("backgroundRestricted", false)
+            putNull("standbyBucket")
+          }
+          putInt("sdk", Build.VERSION.SDK_INT)
+        },
+      )
+    } catch (error: Exception) {
+      promise.reject(E_FAILED, error.javaClass.simpleName)
+    }
+  }
+
+  /**
+   * Engagement 3.13: opens Android's "Alarms and reminders" page for Hafiz (API 31+), where the user
+   * allows exact alarms. Resolves false where there is no such page.
+   */
+  @ReactMethod
+  fun openExactAlarmSettings(promise: Promise) {
+    try {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+        promise.resolve(false)
+        return
+      }
+      val context = reactApplicationContext.applicationContext
+      val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}"))
+      val activity = reactApplicationContext.currentActivity
+      if (activity != null) activity.startActivity(intent)
+      else context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      promise.resolve(true)
+    } catch (error: Exception) {
+      WidgetLog.failure("exactAlarmSettings", error)
+      promise.resolve(false)
+    }
+  }
+
+  private fun canScheduleExactAlarms(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+    return (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).canScheduleExactAlarms()
   }
 
   private fun pinSupported(): Boolean =

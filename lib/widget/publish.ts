@@ -1,4 +1,6 @@
+import { z } from "zod";
 import type { AppDatabase } from "@/lib/database/types";
+import { readLocalSetting, writeLocalSetting } from "@/lib/notifications/settings";
 import { storePick } from "@/lib/engagement/log";
 import type { ThemeMode, ThemePalette } from "@/lib/settings/context";
 import { WIDGET_PICK_SURFACE, widgetPickId } from "@/lib/widget/copy";
@@ -21,6 +23,44 @@ export type WidgetPublishResult =
   | Readonly<{ status: "failed" }>;
 
 let latestOptions: WidgetPublishOptions | null = null;
+
+/**
+ * 3.13: the language and theme of the last publish from the app, kept on the device so the periodic
+ * work, which has no screen, words and colors the widget the same way.
+ */
+export const WIDGET_OPTIONS_KEY = "device_widget_publish_options";
+const PALETTES = ["beige", "dark", "white", "amoled"] as const;
+const optionsSchema = z.object({
+  language: z.enum(["en", "ar"]),
+  themeMode: z.enum([...PALETTES, "system"]),
+  effectiveTheme: z.enum(PALETTES),
+});
+let storedOptions: string | null = null;
+
+async function rememberOptions(db: AppDatabase, options: WidgetPublishOptions): Promise<void> {
+  const value = JSON.stringify(options);
+  if (value === storedOptions) return;
+  try {
+    await writeLocalSetting(db, WIDGET_OPTIONS_KEY, options);
+    storedOptions = value;
+  } catch (error) {
+    console.warn("[Widget] Could not remember the widget's language and theme:", error);
+  }
+}
+
+/**
+ * 3.13: publishes from background work. With no screen having set the options in this runtime, it
+ * uses the ones the app last published with; with none stored, it publishes nothing.
+ */
+export async function publishWidgetInBackground(db: AppDatabase): Promise<WidgetPublishResult> {
+  if (!latestOptions) {
+    const stored = await readLocalSetting(db, WIDGET_OPTIONS_KEY, optionsSchema).catch(() => null);
+    if (!stored) return { status: "waiting" };
+    latestOptions = stored;
+    storedOptions = JSON.stringify(stored);
+  }
+  return publishWidget(db);
+}
 let queued: Promise<WidgetPublishResult> | null = null;
 let chain: Promise<unknown> = Promise.resolve();
 
@@ -62,6 +102,7 @@ async function runPublish(db: AppDatabase, celebration?: AbortSignal): Promise<W
     if (celebration?.aborted) return { status: "waiting" };
     const placement = await widgetPlatform.publish(json, Boolean(celebration));
     await storeWidgetPicks(db, newPicks, now);
+    await rememberOptions(db, options);
     return { status: "published", placement };
   } catch (error) {
     // Native rejected it (E_WIDGET_INVALID) and has already cleared its stored timeline.

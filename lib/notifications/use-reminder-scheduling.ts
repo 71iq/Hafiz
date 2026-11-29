@@ -1,6 +1,11 @@
 import { useNavigationContainerRef, usePathname, useRootNavigationState } from "expo-router";
 import { useEffect, useState } from "react";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
+import { installedAppVersion } from "@/lib/app-update/build-info";
+import { noteDeviceActive, type DevicePlatform } from "@/lib/engagement/devices";
+import { ensureEngagementBackgroundTask } from "@/lib/engagement/background-task";
+import { deviceClock } from "@/lib/notifications/clock";
+import { engagementStrings } from "@/lib/i18n/features/engagement";
 import { useDatabaseStatus } from "@/lib/database/provider";
 import { subscribeReviewActivity } from "@/lib/fsrs/review-events";
 import { deviceZoneKey } from "@/lib/habit/dates";
@@ -27,9 +32,24 @@ function warn(error: unknown) {
 }
 
 /**
- * NOT-04: replan the next 7 days on app start, on return to the foreground, when the time zone
+ * D-59, 2.9.3: the heartbeat that says this install was open today. Written before the replan, so the
+ * plan already knows which install is the reminder device. A failure never stops the replan.
+ */
+function noteActive(db: Parameters<typeof noteDeviceActive>[0]): Promise<void> {
+  return noteDeviceActive(db, {
+    today: deviceClock.dateOf(new Date()),
+    version: installedAppVersion(),
+    platform: Platform.OS as DevicePlatform,
+  })
+    .then(() => undefined)
+    .catch((error: unknown) => console.warn("[Reminders] Could not note this device as active:", error));
+}
+
+/**
+ * NOT-04: replan the next 14 days on app start, on return to the foreground, when the time zone
  * changes, after sync, after review activity (sessions and grades), and when the language changes.
- * Mount once, under the database and settings providers.
+ * Start and each return to the foreground also write this install's heartbeat (D-59) and make sure
+ * the periodic work is registered (3.13). Mount once, under the database and settings providers.
  */
 export function useReminderScheduling(): void {
   const { db, isReady } = useDatabaseStatus();
@@ -42,15 +62,21 @@ export function useReminderScheduling(): void {
       if (active) rescheduleReminders(db, { language: uiLanguage }).catch(warn);
     };
     const strings = notificationsStrings[uiLanguage];
-    configureReminderPlatform({ channelName: strings.notifChannelName, remindLaterAction: strings.notifActionRemindLater })
+    configureReminderPlatform({
+      channelName: strings.notifChannelName,
+      extrasChannelName: engagementStrings[uiLanguage]["set.channel.extras"],
+      remindLaterAction: strings.notifActionRemindLater,
+    })
       .catch(warn)
+      .then(() => noteActive(db))
       .finally(run);
+    ensureEngagementBackgroundTask().catch(warn);
 
     let zone = deviceZoneKey();
     const appState = AppState.addEventListener("change", (state) => {
       if (state !== "active") return;
       zone = deviceZoneKey();
-      run();
+      void noteActive(db).finally(run);
     });
     const zoneTimer = setInterval(() => {
       const next = deviceZoneKey();
