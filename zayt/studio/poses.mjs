@@ -1,0 +1,660 @@
+// Coordinates are in drop-model units. Y points up. Left in these arrays is the
+// viewer's left (Zayt's right). Spin, lean and roll use radians; joints use degrees.
+const pi = Math.PI,
+  rad = pi / 180;
+const clamp = (x) => Math.max(0, Math.min(1, x));
+const phase = (t, a, b) => clamp((t - a) / (b - a));
+const ease = (t, a, b) => (1 - Math.cos(pi * phase(t, a, b))) / 2;
+const accent = (t, a, b, c, d) => ease(t, a, b) * (1 - ease(t, c, d));
+const mix = (a, b, k) => a + (b - a) * k;
+function keys(t, points) {
+  for (let i = 1; i < points.length; i++) {
+    const [end, value] = points[i],
+      [start, before] = points[i - 1];
+    if (t <= end) return mix(before, value, ease(t, start, end));
+  }
+  return points.at(-1)[1];
+}
+
+export function rest() {
+  return {
+    root: [0, 0, 0],
+    height: 1,
+    width: 1,
+    size: 1,
+    sit: 0,
+    feet: 0,
+    kick: [0, 0],
+    spin: 0,
+    lean: 0,
+    roll: 0,
+    arms: [29, 29],
+    wrists: [0, 0],
+    reach: 0,
+    chest: 0,
+    twig: 0,
+    twirl: 0,
+    leaf: 0,
+    leafFollower: 0,
+    glow: 0,
+    fillHeight: 3.2,
+    sweep: -2,
+    sweepGain: 1,
+    halo: 0,
+    burst: 0,
+    sparkleCount: 0,
+    crown: 0,
+    motes: [],
+    drift: 0,
+    opacity: 1,
+    face: {
+      joy: 0,
+      eyeArc: 0,
+      eyeOpen: 1,
+      gaze: 0,
+      eyeY: 0,
+      browHeight: 0,
+      browTilt: 0,
+      mouthCurve: 0.45,
+      blush: 0.5,
+      highlight: 1,
+    },
+  };
+}
+
+function stretch(p, amount) {
+  p.height += amount;
+  p.width = 1 / Math.sqrt(p.height);
+}
+function happy(p, mouth, eyes = mouth) {
+  p.face.joy = mouth;
+  p.face.eyeArc = eyes;
+  p.face.browHeight = 0.075 * mouth;
+  p.face.mouthCurve = 0.45 + 0.55 * mouth;
+}
+function blink(p, t, start, hold = 0.035) {
+  p.face.eyeOpen = 1 - 0.98 * accent(t, start, start + 0.07, start + 0.07 + hold, start + 0.18 + hold);
+}
+function openArms(p, left, right, amount) {
+  p.arms = [mix(29, left, amount), mix(29, right, amount)];
+  p.reach = amount;
+}
+// Secondary joints cross their neutral positions at different times on the rebound.
+function foliage(p, t, curve) {
+  p.twig += 0.28 * curve(t);
+  p.leaf += 0.84 * curve(t - 0.022);
+  p.leafFollower += 0.72 * curve(t - 0.072);
+}
+
+function hop(p, t, lift = 0.34, air = 0.34, prep = 0.15, compression = 0.14) {
+  const land = prep + air,
+    u = phase(t, prep, land);
+  p.root[1] += 4 * lift * u * (1 - u);
+  stretch(
+    p,
+    keys(t, [
+      [0, 0],
+      [prep * 0.78, -compression],
+      [prep + 0.048, compression * 0.92],
+      [prep + air * 0.48, -0.034],
+      [land - 0.018, 0.055],
+      [land + 0.048, -compression],
+      [land + 0.14, compression * 0.38],
+      [land + 0.22, -compression * 0.13],
+      [land + 0.32, 0],
+    ]),
+  );
+  const tuck = Math.sin(pi * u);
+  p.kick[0] += 0.77 * tuck;
+  p.kick[1] += 0.48 * tuck;
+  foliage(p, t, (s) =>
+    keys(s, [
+      [0, 0],
+      [prep, 12],
+      [prep + air * 0.36, -29],
+      [land - 0.025, 5],
+      [land + 0.065, 28],
+      [land + 0.17, -11],
+      [land + 0.29, 4],
+      [land + 0.4, 0],
+    ]),
+  );
+}
+function wave(p, t, length) {
+  const u = t / length,
+    lift = accent(u, 0, 0.21, 0.76, 1);
+  const wag = Math.sin(2 * pi * (u - 0.2) * 3) * lift;
+  p.arms[0] += 115 * lift + 14 * wag;
+  p.wrists[0] = 25 * wag + 8 * lift;
+  p.arms[1] += 27 * lift;
+  p.reach = lift;
+  p.lean += rad * (3.5 * lift + 2.8 * wag);
+  p.face.gaze = -0.046 * lift;
+  p.twig += 4 * wag;
+  p.leaf += 8 * Math.sin(2 * pi * (u - 0.24) * 3) * lift;
+}
+function lightBand(p, t, a, b) {
+  if (t >= a && t < b) p.sweep = mix(-0.5, 3.35, phase(t, a, b));
+}
+function burst(p, t, start, end, count) {
+  p.burst = phase(t, start, end);
+  p.sparkleCount = count;
+}
+function milestone(p, t, juz) {
+  const launch = juz ? 0.5 : 0.32,
+    apex = juz ? 1.03 : 0.74;
+  const land = juz ? 1.58 : 1.16,
+    air = land - launch,
+    u = phase(t, launch, land);
+  const height = juz ? 1.11 : 0.89,
+    winding = accent(t, 0.025, launch - 0.045, launch - 0.035, launch + 0.13);
+  p.root[1] = 4 * height * u * (1 - u);
+  p.root[0] = 0.16 * Math.sin(2 * pi * u);
+  // Counter-turn before takeoff, a fast middle, then a sustained frontal silhouette.
+  p.spin = 2 * pi * ease(t, launch + 0.012, apex) - 0.35 * winding;
+  p.lean = rad * (-6 * winding + 7 * Math.sin(2 * pi * u));
+  stretch(
+    p,
+    keys(t, [
+      [0, 0],
+      [launch - 0.058, -0.185],
+      [launch + 0.054, 0.17],
+      [apex - 0.1, juz ? -0.115 : -0.08],
+      [apex + 0.14, -0.068],
+      [land - 0.036, 0.105],
+      [land + 0.055, -0.18],
+      [land + 0.165, 0.065],
+      [land + 0.27, -0.027],
+      [land + 0.45, 0],
+    ]),
+  );
+  const tuck = Math.sin(pi * u);
+  p.kick = [tuck * 1.25, tuck * 0.72];
+  const cheer = accent(t, apex - 0.2, apex + 0.015, apex + 0.18, land + 0.49);
+  const rightCheer = accent(t, apex - 0.14, apex + 0.07, apex + 0.22, land + 0.61);
+  p.arms = [29 + 111 * cheer - 10 * winding, 29 + 97 * rightCheer + 7 * winding];
+  p.wrists = [-16 * cheer, -10 * rightCheer];
+  p.reach = Math.max(cheer, rightCheer);
+  foliage(p, t, (s) =>
+    keys(s, [
+      [0, 0],
+      [launch - 0.04, 10],
+      [launch + 0.1, -43],
+      [apex, -32],
+      [apex + 0.2, -18],
+      [land - 0.02, -10],
+      [land + 0.075, 33],
+      [land + 0.2, -15],
+      [land + 0.36, 6],
+      [land + 0.56, 0],
+    ]),
+  );
+  const grin = accent(t, apex - 0.13, apex, land + 0.29, land + 0.62);
+  happy(p, grin, accent(t, apex - 0.08, apex + 0.02, land + 0.26, land + 0.43));
+  p.face.eyeY = 0.035 * winding;
+  const peak = land + 0.11;
+  p.glow = ease(t, 0.06, peak) * (1 - ease(t, peak + 0.23, juz ? 3.72 : 2.68));
+  p.fillHeight = mix(-0.32, 3.2, ease(t, 0.08, peak));
+  p.halo = accent(t, apex, peak, peak + 0.08, peak + 0.64);
+  burst(p, t, land + 0.015, land + 0.78, juz ? 8 : 7);
+  if (juz) {
+    hop(p, t - (land + 0.1), 0.39, 0.41, 0.12, 0.075);
+    p.arms[0] += 40 * accent(t, 1.7, 1.92, 2.21, 2.68);
+    p.arms[1] += 54 * accent(t, 1.73, 1.98, 2.24, 2.76);
+    p.motes = Array.from({ length: 5 }, (_, i) => phase(t, 2.22 + i * 0.091, 2.96 + i * 0.091));
+  }
+  blink(p, t, juz ? 3.43 : 2.37, 0.055);
+}
+export function sample(job, t) {
+  const p = rest();
+  if (!t || t >= job.seconds || !job.seconds) return p;
+  if (job.id === "A07" || job.id === "A15") milestone(p, t, job.id === "A15");
+  else perform(p, job, t);
+  return p;
+}
+// The same poses drive the widget, static cards and the keyed transitions.
+export const stillNames = [
+  "rest",
+  "wave",
+  "warm",
+  "open",
+  "glow",
+  "eager",
+  "bounce_up",
+  "lean_in",
+  "antsy",
+  "ready",
+  "sit",
+  "sit_halo",
+  "shimmer",
+  "shimmer_halo",
+  "milestone",
+];
+export function stillPose(name) {
+  const p = rest();
+  switch (name) {
+    case "rest":
+      break;
+    case "wave":
+      openArms(p, 139, 46, 1);
+      p.wrists[0] = 17;
+      p.lean = 3 * rad;
+      p.leaf = 12;
+      p.face.gaze = -0.025;
+      happy(p, 0.73, 0.1);
+      break;
+    case "warm":
+      openArms(p, 48, 40, 1);
+      p.leaf = 9;
+      p.face.mouthCurve = 1.2;
+      p.face.eyeY = 0.016;
+      break;
+    case "open":
+      openArms(p, 89, 84, 1);
+      happy(p, 0.78, 0.08);
+      p.leaf = 13;
+      break;
+    case "glow":
+      p.glow = 0.64;
+      p.leaf = 8;
+      openArms(p, 56, 50, 0.8);
+      happy(p, 0.51, 0.09);
+      break;
+    case "eager":
+      p.lean = -5 * rad;
+      p.root[0] = -0.07;
+      stretch(p, 0.045);
+      p.twig = 9;
+      p.leaf = 23;
+      p.kick = [0.12, 0.69];
+      openArms(p, 62, 70, 1);
+      happy(p, 0.94, 0);
+      p.face.eyeY = 0.032;
+      p.face.gaze = 0.036;
+      break;
+    case "bounce_up":
+      p.root[1] = 0.34;
+      p.kick = [0.68, 1.1];
+      stretch(p, -0.053);
+      p.lean = 4 * rad;
+      openArms(p, 103, 89, 1);
+      p.leaf = -25;
+      happy(p, 1, 0.93);
+      break;
+    case "lean_in":
+      p.lean = -11 * rad;
+      p.root[0] = -0.15;
+      p.kick = [0.46, 0.09];
+      p.twig = -9;
+      p.leaf = 17;
+      openArms(p, 51, 82, 0.94);
+      happy(p, 0.85, 0);
+      p.face.gaze = 0.065;
+      break;
+    case "antsy":
+      p.spin = -0.13;
+      p.lean = 3 * rad;
+      p.kick = [0.92, 0];
+      p.twig = -8;
+      p.face.gaze = -0.088;
+      p.face.eyeY = 0.022;
+      happy(p, 0.46, 0);
+      openArms(p, 51, 40, 0.84);
+      break;
+    case "ready":
+      stretch(p, -0.17);
+      p.lean = -9 * rad;
+      p.root[0] = -0.12;
+      p.root[1] = 0.035;
+      p.feet = 0.53;
+      p.kick = [0.24, 0];
+      p.twig = -11;
+      p.leaf = -7;
+      p.leafFollower = 21;
+      openArms(p, 77, 42, 1);
+      p.face.gaze = 0.052;
+      p.face.eyeY = 0.045;
+      happy(p, 0.94, 0);
+      break;
+    case "sit":
+    case "sit_halo":
+      p.sit = p.feet = 1;
+      stretch(p, -0.12);
+      p.leaf = -9;
+      p.leafFollower = 7;
+      p.arms = [39, 42];
+      p.face.mouthCurve = 1.05;
+      if (name === "sit_halo") {
+        p.halo = 0.78;
+        p.glow = 0.32;
+      }
+      break;
+    case "shimmer":
+    case "shimmer_halo":
+      openArms(p, 81, 70, 1);
+      p.glow = 0.5;
+      p.sweep = 0.93;
+      p.leaf = 16;
+      happy(p, 0.89, 0.5);
+      p.halo = name === "shimmer_halo" ? 0.95 : 0;
+      break;
+    case "milestone":
+      openArms(p, 130, 118, 1);
+      p.wrists = [-12, -8];
+      p.burst = 0.47;
+      p.sparkleCount = 7;
+      p.glow = 0.85;
+      p.halo = 0.88;
+      happy(p, 1, 1);
+      p.leaf = 18;
+      break;
+    default:
+      throw Error("Unknown Zayt still " + name);
+  }
+  return p;
+}
+
+function blend(a, b, factor) {
+  if (typeof a === "number") return mix(a, b, factor);
+  if (Array.isArray(a)) return a.map((v, i) => mix(v, b[i], factor));
+  return Object.fromEntries(Object.keys(a).map((k) => [k, blend(a[k], b[k], factor)]));
+}
+export function bridgeFrames(job) {
+  const last = job.nominal_samples - 1;
+  return { fromFrame: Math.round(0.23 * last), toFrame: Math.round(0.69 * last) };
+}
+function transition(job, t) {
+  const { fromFrame, toFrame } = bridgeFrames(job);
+  const last = job.nominal_samples - 1,
+    frame = (t * last) / job.seconds;
+  const from = stillPose(job.from),
+    to = stillPose(job.to);
+  if (Math.abs(frame - fromFrame) < 1e-8) return from;
+  if (Math.abs(frame - toFrame) < 1e-8) return to;
+  if (frame < fromFrame) return blend(rest(), from, ease(frame, 0, fromFrame));
+  if (frame > toFrame) return blend(to, rest(), ease(frame, toFrame, last));
+  const p = blend(from, to, ease(frame, fromFrame, toFrame));
+  const pass = Math.sin(pi * phase(frame, fromFrame, toFrame)) ** 2;
+  stretch(p, (job.to === "sit" ? -0.032 : 0.026) * pass);
+  p.twig -= 4 * pass;
+  p.leafFollower += 11 * pass;
+  return p;
+}
+
+function daily(p, id, t, level) {
+  const turn = id === "A06b",
+    leaf = id === "A06c",
+    week = id === "A20";
+  const launch = 0.16,
+    land = turn ? 0.66 : 0.52;
+  hop(p, t, turn ? 0.37 : leaf ? 0.34 : 0.31, land - launch, launch);
+  const act = accent(t, 0.07, 0.29, land - 0.03, land + 0.34);
+  p.lean = rad * (turn ? 6 : -3.5) * act;
+  openArms(p, turn ? 88 : leaf ? 58 : 65, turn ? 53 : leaf ? 88 : 63, act);
+  happy(p, accent(t, 0.12, 0.27, land + 0.07, land + 0.39), accent(t, 0.17, 0.28, land + 0.01, land + 0.23));
+  if (turn) {
+    stretch(p, -0.025 * accent(t, 0.15, 0.21, 0.38, 0.52));
+    p.spin = keys(t, [
+      [0, 0],
+      [0.115, -0.21],
+      [0.35, pi / 2],
+      [0.43, pi / 2],
+      [0.66, -0.13],
+      [0.83, 0.046],
+      [1, 0],
+    ]);
+    p.face.gaze = -0.038 * accent(t, 0.06, 0.12, 0.65, 0.84);
+  } else {
+    lightBand(p, t, land - 0.018, 1.19);
+    if (leaf) {
+      p.face.eyeY = 0.067 * accent(t, 0.58, 0.76, 0.97, 1.21);
+      p.lean -= 5 * rad * accent(t, 0.55, 0.77, 0.97, 1.2);
+      p.arms[1] += 38 * accent(t, 0.57, 0.79, 0.98, 1.22);
+      foliage(p, t, (s) =>
+        keys(s, [
+          [0, 0],
+          [0.56, 0],
+          [0.69, -16],
+          [0.82, 46],
+          [1, -11],
+          [1.16, 5],
+          [1.35, 0],
+        ]),
+      );
+    }
+    if (week) {
+      // The visible tide line measures the week even at 56 pt; brightness
+      // alone makes the first few days almost indistinguishable on beige.
+      const crest = 0.39 + 0.36 * level;
+      p.fillHeight = mix(-0.28, crest, ease(t, 0.22, 0.78));
+      p.sweep = p.fillHeight;
+      p.sweepGain = accent(t, 0.25, 0.53, 0.9, 1.36);
+      p.glow = (0.6 + 0.061 * level) * accent(t, 0.21, 0.68, 0.99, 1.49);
+      p.arms[1] += (level - 1) * 4.5 * accent(t, 0.2, 0.43, 0.67, 0.97);
+      if (level === 6) burst(p, t, 0.69, 1.28, 1);
+    }
+  }
+  if (leaf || turn) blink(p, t, 1.16, 0.025);
+}
+function twoHops(p, t, success) {
+  hop(p, t, 0.29, 0.29, 0.13, 0.115);
+  hop(p, t - 0.43, 0.52, 0.42, 0.115, 0.14);
+  stretch(p, -0.065 * accent(t, 0.47, 0.56, 0.74, 0.96));
+  p.twig -= 16 * accent(t, 0.46, 0.57, 0.71, 0.9);
+  const open = accent(t, 0.47, 0.73, 1.05, 1.53);
+  openArms(p, 106, 91, open);
+  p.wrists = [-13 * open, 10 * open];
+  p.lean = rad * (-5 * accent(t, 0.08, 0.22, 0.33, 0.45) + 5 * open);
+  p.root[0] = -0.085 * accent(t, 0.12, 0.25, 0.3, 0.44) + 0.11 * accent(t, 0.55, 0.71, 0.8, 1);
+  happy(p, accent(t, 0.46, 0.66, 1.1, 1.42), accent(t, 0.55, 0.69, 0.99, 1.27));
+  if (success) {
+    burst(p, t, 0.73, 1.46, 7);
+    p.halo = 0.68 * accent(t, 0.68, 0.86, 0.92, 1.3);
+  }
+  blink(p, t, 1.57);
+}
+function growth(p, id, t, seconds) {
+  const u = t / seconds;
+  switch (id) {
+    case "G01":
+      hop(p, t, 0.32, 0.31, 0.12, 0.15);
+      openArms(p, 77, 60, accent(t, 0.07, 0.27, 0.4, 0.72));
+      break;
+    case "G02":
+      hop(p, t, 0.61, 0.53, 0.16, 0.16);
+      stretch(p, -0.077 * accent(t, 0.14, 0.21, 0.5, 0.66));
+      p.spin = 2 * pi * ease(t, 0.18, 0.64) - 0.27 * accent(t, 0, 0.12, 0.14, 0.24);
+      openArms(p, 98, 89, accent(t, 0.28, 0.59, 0.71, 0.97));
+      break;
+    case "G03":
+      foliage(p, t, (s) =>
+        keys(s, [
+          [0, 0],
+          [0.12, -19],
+          [0.23, 42],
+          [0.38, -22],
+          [0.53, 47],
+          [0.71, -13],
+          [0.83, 5],
+          [0.96, 0],
+        ]),
+      );
+      p.face.eyeY = 0.062 * accent(t, 0.035, 0.14, 0.7, 0.94);
+      p.lean =
+        rad *
+        keys(t, [
+          [0, 0],
+          [0.13, -4],
+          [0.24, 6],
+          [0.38, -5],
+          [0.53, 7],
+          [0.73, -3],
+          [0.97, 0],
+        ]);
+      p.arms[1] += 38 * accent(t, 0.1, 0.24, 0.57, 0.83);
+      stretch(p, 0.045 * accent(t, 0.17, 0.23, 0.24, 0.34) + 0.052 * accent(t, 0.44, 0.52, 0.54, 0.68));
+      break;
+    case "G04":
+      p.twirl = 2 * pi * ease(t, 0.13, 0.83);
+      p.twig = 15 * Math.sin(2 * pi * phase(t, 0.12, 0.86));
+      p.leaf = 21 * accent(t, 0.06, 0.19, 0.5, 0.82);
+      p.leafFollower = -17 * accent(t, 0.13, 0.26, 0.62, 0.94);
+      p.face.eyeY = 0.064 * accent(t, 0.03, 0.15, 0.82, 1);
+      p.face.gaze = 0.064 * Math.sin(2 * pi * phase(t, 0.08, 0.96));
+      openArms(p, 48, 55, accent(t, 0.13, 0.34, 0.8, 1.04));
+      break;
+    case "G05": {
+      hop(p, t, 0.64, 0.69, 0.16, 0.14);
+      const air = phase(t, 0.16, 0.85);
+      p.roll = -2 * pi * ease(t, 0.17, 0.82);
+      p.root[0] = 0.075 * Math.sin(2 * pi * air);
+      p.size = 1 - 0.32 * Math.sin(pi * air);
+      openArms(p, 94, 108, accent(t, 0.08, 0.3, 0.73, 0.96));
+      break;
+    }
+    case "G06":
+      p.root[1] = 0.56 * accent(u, 0.13, 0.4, 0.61, 0.84);
+      p.twig -= 12 * accent(u, 0.23, 0.4, 0.67, 0.85);
+      p.root[0] = 0.105 * Math.sin(2 * pi * phase(u, 0.16, 0.84));
+      stretch(
+        p,
+        keys(u, [
+          [0, 0],
+          [0.1, -0.11],
+          [0.27, 0.11],
+          [0.46, -0.04],
+          [0.69, 0.02],
+          [0.86, -0.1],
+          [0.94, 0.036],
+          [1, 0],
+        ]),
+      );
+      p.kick = [0.6, 0.98].map((v) => v * accent(u, 0.15, 0.39, 0.61, 0.84));
+      openArms(p, 87, 92, accent(u, 0.11, 0.36, 0.69, 0.94));
+      foliage(p, t, (s) =>
+        keys(s, [
+          [0, 0],
+          [0.12, 11],
+          [0.34, -28],
+          [0.76, 14],
+          [0.94, -6],
+          [1.07, 0],
+        ]),
+      );
+      break;
+    case "G07":
+      foliage(p, t, (s) =>
+        keys(s, [
+          [0, 0],
+          [0.13, 17],
+          [0.34, -54],
+          [0.61, -59],
+          [0.76, 24],
+          [0.9, -6],
+          [1, 0],
+        ]),
+      );
+      p.lean = -10 * rad * accent(t, 0.13, 0.31, 0.62, 0.91);
+      p.root[0] = -0.095 * accent(t, 0.13, 0.31, 0.62, 0.91);
+      p.arms[0] += 32 * accent(t, 0.1, 0.32, 0.61, 0.89);
+      p.face.eyeY = 0.052 * accent(t, 0.04, 0.16, 0.68, 0.92);
+      p.face.gaze = 0.061 * accent(t, 0.08, 0.19, 0.67, 0.92);
+      break;
+    case "G08":
+      hop(p, t, 0.4, 0.34, 0.16, 0.165);
+      stretch(p, -0.06 * accent(t, 0.14, 0.208, 0.35, 0.53));
+      openArms(p, 111, 108, accent(t, 0.14, 0.36, 0.63, 0.94));
+      burst(p, t, 0.34, 1.03, 8);
+      p.crown = 1;
+      p.glow = 0.68 * accent(t, 0.12, 0.5, 0.62, 1.06);
+      p.halo = 0.76 * accent(t, 0.28, 0.53, 0.63, 0.94);
+      break;
+  }
+  const leafAct = ["G03", "G04", "G07"].includes(id);
+  happy(p, 0.89 * accent(u, 0.11, 0.33, 0.63, 0.87), leafAct ? 0 : 0.95 * accent(u, 0.18, 0.34, 0.58, 0.8));
+}
+function perform(p, job, t) {
+  const { id, seconds } = job;
+  if (job.from) {
+    Object.assign(p, transition(job, t));
+    return;
+  }
+  if (id.startsWith("G")) {
+    growth(p, id, t, seconds);
+    return;
+  }
+  switch (id) {
+    case "A02": {
+      const breath = accent(t, 0, 1.97, 2.08, 4.77);
+      stretch(p, 0.053 * breath);
+      p.arms = [29 + 3 * breath, 29 + 2 * breath];
+      foliage(p, t, (s) => -14 * accent(s, 0, 2.09, 2.18, 4.6));
+      p.face.eyeY = 0.021 * breath;
+      blink(p, t, 3.19, 0.075);
+      break;
+    }
+    case "A04":
+      hop(p, t, 0.29, 0.3, 0.14, 0.12);
+      wave(p, t - 0.38, 1.4);
+      happy(p, accent(t, 0.13, 0.29, 1.36, 1.72), 0.92 * accent(t, 0.19, 0.32, 0.64, 0.87));
+      blink(p, t, 1.73, 0.02);
+      break;
+    case "A06":
+    case "A06b":
+    case "A06c":
+    case "A20":
+      daily(p, id, t, job.level || 1);
+      break;
+    case "A08":
+    case "A08s":
+      twoHops(p, t, id === "A08s");
+      break;
+    case "A10": {
+      const hand = accent(t, 0.07, 0.61, 1.24, 1.84);
+      p.chest = hand;
+      p.lean = rad * 1.8 * hand;
+      stretch(p, 0.027 * hand);
+      p.face.mouthCurve += 0.64 * hand;
+      p.arms[1] += 8 * hand;
+      foliage(p, t, (s) => -10 * accent(s, 0.18, 0.68, 1.22, 1.84));
+      blink(p, t, 0.66, 0.12);
+      break;
+    }
+    case "A11": {
+      const seated = accent(t, 0.09, 0.73, 1.3, 1.99);
+      Object.assign(p, blend(rest(), stillPose("sit"), seated));
+      stretch(
+        p,
+        -0.039 * accent(t, 0.65, 0.77, 0.78, 0.93) +
+          0.018 * accent(t, 0.87, 0.99, 1.01, 1.17) +
+          0.037 * accent(t, 1.54, 1.71, 1.76, 1.98),
+      );
+      foliage(p, t, (s) => -15 * accent(s, 0.28, 0.74, 0.79, 1.11) + 9 * accent(s, 1.5, 1.72, 1.76, 2.04));
+      blink(p, t, 0.28, 0.085);
+      break;
+    }
+    case "A17":
+      hop(p, t, 0.17, 0.25, 0.12, 0.095);
+      happy(p, accent(t, 0.1, 0.22, 0.44, 0.68), accent(t, 0.13, 0.25, 0.43, 0.62));
+      openArms(p, 53, 48, accent(t, 0.09, 0.25, 0.4, 0.7));
+      break;
+    case "A19":
+      hop(p, t, 0.52, 0.49, 0.19, 0.12);
+      wave(p, t - 0.78, 1.56);
+      happy(p, accent(t, 0.21, 0.39, 1.9, 2.28), 0.88 * accent(t, 0.34, 0.51, 0.91, 1.12));
+      break;
+    case "A21": {
+      hop(p, t, 0.55, 0.68, 0.17, 0.15);
+      stretch(p, -0.042 * accent(t, 0.17, 0.24, 0.42, 0.65));
+      wave(p, t - 0.095, 0.85);
+      const spread = accent(t, 0.66, 0.89, 1.17, 1.59);
+      openArms(p, mix(p.arms[0], 106, spread), mix(p.arms[1], 97, spread), Math.max(p.reach, spread));
+      p.wrists[1] = -13 * spread;
+      happy(p, accent(t, 0.12, 0.33, 1.17, 1.65), accent(t, 0.24, 0.38, 0.86, 1.17));
+      blink(p, t, 1.66, 0.025);
+      break;
+    }
+    default:
+      throw Error("No performance for " + id);
+  }
+}

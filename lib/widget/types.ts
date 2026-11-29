@@ -77,8 +77,13 @@ export const WIDGET_POSES = [
   "open_halo",
   "warm_halo",
   "shimmer_halo",
-  // The urgency batch (owner decision, 2026-11-21): faces that follow the time left.
   "eager",
+  "bounce_up",
+  "lean_in",
+  "antsy",
+  "ready",
+  "sit_halo",
+  // Timelines saved by earlier builds use these names for the cheerful fallback art.
   "impatient",
   "worried",
   "anxious",
@@ -89,7 +94,6 @@ export const WIDGET_POSES = [
   "anxious_halo",
   "panicked_halo",
   "relieved_halo",
-  // Second faces for the late levels, so the last hours change from day to day.
   "fretful",
   "nervous",
   "frantic",

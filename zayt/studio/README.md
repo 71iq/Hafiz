@@ -1,0 +1,47 @@
+# Zayt render studio
+
+Open the [offline gallery](../animations/gallery.html) to try a performance at its app size, compare the widget art across themes, or hear the two practice cues. The S, M and L slots are 56, 112 and 160 pt. A clip starts and ends on A01. The event poster can show a wave, a seated pose or another recognizable moment when animation is disabled.
+
+## Rebuild
+
+On x86-64 Linux with Node 24.18.0, run these commands from the repository root. Setup installs the pinned Three.js, Chromium, sharp and libwebp tools in `~/.cache/hafiz-zayt-studio`. Capture and playback then work offline. `ZAYT_CACHE` selects a different tool cache and `ZAYT_WORK` selects a different frame directory. `ZAYT_LD_LIBRARY_PATH` can supply Chromium's shared libraries.
+
+```sh
+node zayt/studio/setup.mjs
+node zayt/studio/render.mjs --encode pilot
+node zayt/studio/sheets.mjs pilot
+```
+
+Inspect A07 at 56 pt on beige and AMOLED. The contact strip contains decoded WebP frames. To build the rest of the catalog and the gallery, run the following commands in order.
+
+```sh
+node zayt/studio/render.mjs --encode remaining
+node zayt/studio/art.mjs
+node zayt/studio/sound.mjs
+node zayt/studio/catalog.mjs
+node zayt/studio/rig-export.mjs
+node zayt/studio/sheets.mjs all
+node zayt/studio/overview.mjs
+node zayt/studio/art-sheet.mjs
+node zayt/studio/reference.mjs
+node zayt/studio/gallery.mjs
+node zayt/studio/audit.mjs
+node zayt/studio/review-metrics.mjs
+node zayt/studio/gallery-check.mjs
+```
+
+Select an ID to rebuild all of its exports, for example `node zayt/studio/render.mjs --encode A20`. An export key selects one file, such as `A07-S-amoled`. `node zayt/studio/repro.mjs A06-S` repeats a capture and compares the raw frame hashes. Set `ZAYT_EVIDENCE` to write grouped review strips and Chromium evidence to an external directory.
+
+## Model and motion
+
+[The model](model.mjs) owns the lathed oil body, rounded limbs, forked twig and two leaves. [The material](oil.mjs) paints the face on the front of the mesh so it disappears around the back during a turn. The orthographic camera stays fixed. Two-times supersampling preserves the twig tips and alpha edge. [The poses](poses.mjs) control anticipation, takeoff, landing, eye and mouth timing, wrist rotation, and separate delays for the twig and each leaf. The same named pose drives the Home still, widget fallback and state transition.
+
+[The manifest](animations.json) lists the tiers, durations, first-week levels and eight growth props. The encoder stores lossless WebP at 48 nominal samples per second, merges identical holds, and writes the full A01 canvas at both ends. White and beige share the same gold edge. Dark and AMOLED share the amber spill. Foregrounds without an exterior light or sparkle use one transparent asset across all four themes. Props use four light rigs.
+
+The [rig pose table](../animations/rig-poses.json) contains joint anchors, channel units, named poses, and frame-indexed tracks for every performance. Missing tracks take their rest value. Use shortest-arc interpolation for rotation. The twelve transition tracks identify the exact source and destination frame inside their rest endpoints so a rig already in either state can use the middle of the transition.
+
+## App and Android exports
+
+`catalog.mjs` copies the motion into `assets/zayt`, preserves the earlier require paths and generates the literal Metro catalog in `lib/zayt/assets.ts`. `zaytClip` accepts the effective theme or the existing dark-mode boolean. A20 takes an optional day from 1 through 6. `zaytGrowth` returns a tier's trick ID and Home prop. Session selection and replay are owned by the app.
+
+`art.mjs` writes the 600 × 720 widget stills, launcher fallback frames, month mark, tier props and five 192 × 192 notification icons into `android/app/src/main/res/drawable-nodpi`. Historic widget identifiers resolve to cheerful poses for saved timelines. Android's two mono SoundPool sources live in `res/raw`. The [art index](../animations/art.json) maps each still and prop to its files.

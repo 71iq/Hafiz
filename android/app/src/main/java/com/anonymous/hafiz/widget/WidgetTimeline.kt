@@ -86,6 +86,7 @@ object WidgetLimits {
   )
   val POSES = setOf(
     "rest", "warm", "wave", "glow", "open", "shimmer", "milestone", "sit", "glow_halo", "open_halo", "warm_halo", "shimmer_halo",
+    "bounce_up", "lean_in", "antsy", "ready", "sit_halo",
     "eager", "impatient", "worried", "anxious", "panicked", "relieved", "lonely",
     "worried_halo", "anxious_halo", "panicked_halo", "relieved_halo",
     "fretful", "nervous", "frantic", "nervous_halo", "frantic_halo",

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The notification payload and lifetime tier select these resources by name. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/zayt_n_*,@drawable/hafiz_widget_prop_t*,@drawable/hafiz_widget_month_ring*,@raw/zayt_drop,@raw/zayt_glint"/>

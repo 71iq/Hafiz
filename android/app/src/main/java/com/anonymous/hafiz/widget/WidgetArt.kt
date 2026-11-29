@@ -71,6 +71,11 @@ object WidgetArt {
       "open_halo" -> R.drawable.hafiz_widget_zayt_open_halo
       "warm_halo" -> R.drawable.hafiz_widget_zayt_warm_halo
       "shimmer_halo" -> R.drawable.hafiz_widget_zayt_shimmer_halo
+      "bounce_up" -> R.drawable.hafiz_widget_zayt_bounce_up
+      "lean_in" -> R.drawable.hafiz_widget_zayt_lean_in
+      "ready" -> R.drawable.hafiz_widget_zayt_ready
+      "antsy" -> R.drawable.hafiz_widget_zayt_antsy
+      "sit_halo" -> R.drawable.hafiz_widget_zayt_sit_halo
       "eager" -> R.drawable.hafiz_widget_zayt_eager
       "impatient" -> R.drawable.hafiz_widget_zayt_impatient
       "worried" -> R.drawable.hafiz_widget_zayt_worried
@@ -91,15 +96,15 @@ object WidgetArt {
     }
 
   /**
-   * A pose's idle loop, as a layout whose ProgressBar runs the frame list: the eager bounce or the
-   * slow blink of the calm and warm poses (engagement 4.4; the warm set's small bounce is WP-22 art,
-   * so it blinks until then). The retired faces keep their loops in the bundle until WP-22. Seated
-   * and celebrating stills have none.
+   * A pose's idle loop, as a layout whose ProgressBar runs the frame list: the eager bounce, the warm
+   * set's small bounce, or the slow blink of the calm and seated rest poses (engagement 4.4). A plain
+   * sit stays still on a day off. The retired faces keep their loops in the bundle until WP-22.
    */
   fun idle(pose: String): Int? =
     when (pose) {
       "rest" -> R.layout.hafiz_widget_motion_blink_rest
-      "warm" -> R.layout.hafiz_widget_motion_blink_warm
+      "warm" -> R.layout.hafiz_widget_motion_warm_bounce
+      "sit_halo" -> R.layout.hafiz_widget_motion_blink_sit_halo
       "wave" -> R.layout.hafiz_widget_motion_blink_wave
       "glow" -> R.layout.hafiz_widget_motion_blink_glow
       "open" -> R.layout.hafiz_widget_motion_blink_open
@@ -125,8 +130,7 @@ object WidgetArt {
 
   /**
    * The one-shot clip for an event earned in this app session, chosen by the entry now showing:
-   * the A07 turn on a milestone, the A06 hop on any other day that counts. Each ends on the entry's
-   * own still.
+   * the A07 turn on a milestone, the A06 hop on any other day that counts. Both return to the same standing rest pose.
    */
   fun celebration(entry: WidgetEntry): Int? =
     when (entry.pose) {

@@ -7,7 +7,6 @@
 import { copyFile, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import sharp from "sharp";
 
 const source = process.argv[2];
 if (!source) throw new Error("Pass the studio's zayt/widget/out directory.");
@@ -18,14 +17,8 @@ const layout = path.join(res, "layout");
 
 /** Calm poses with a slow-blink frame (WidgetArt.idle). The urgency poses bring their own loops. */
 const BLINKING = ["rest", "warm", "wave", "glow", "open", "glow_halo", "open_halo", "warm_halo"];
-/** One-shot clips by resource name: the export's clip and the still it ends on (WidgetArt.celebration). */
-const CLIPS = {
-  done: ["done", "shimmer"],
-  done_halo: ["done_halo", "shimmer_halo"],
-  // A late finish: the same hop, landing on the relieved brow wipe.
-  done_relieved_halo: ["done_halo", "relieved_halo"],
-  milestone: ["turn", "milestone"],
-};
+/** The exported frame lists used by WidgetArt.celebration. */
+const CLIPS = { done: "done", done_halo: "done_halo", done_relieved_halo: "done_halo", milestone: "turn" };
 /**
  * Open eyes, then the studio's slow blink of a quarter second (Zayt spec 5.6). Two unequal gaps keep
  * the loop from reading as a metronome.
@@ -63,32 +56,16 @@ const motion = (comment, drawableName) =>
     android:importantForAccessibility="no"/>
 `;
 
-// Replace the previous export entirely, so renamed or dropped frames do not linger.
+// The v5 studio owns the mascot rasters. This import supplies the skies, flame
+// vectors and the original RemoteViews timing. Keep newer art and layouts.
 await mkdir(art, { recursive: true });
-for (const file of await readdir(art)) {
-  if (/^hafiz_widget_(zayt|scene)_/.test(file)) await rm(path.join(art, file));
-}
-for (const dir of [drawable, layout]) {
-  for (const file of await readdir(dir)) {
-    if (/^hafiz_widget_(anim|motion)_/.test(file) || file === "hafiz_widget_milestone_motion.xml")
-      await rm(path.join(dir, file));
-  }
-}
 const exported = path.join(source, "res", "drawable-nodpi");
 const files = (await readdir(exported)).filter((file) => /^hafiz_widget_(zayt|scene)_[a-z0-9_]+\.webp$/.test(file));
-// A launcher decodes every frame of a one-shot before it plays, and holds them all while it does.
-// Clip frames are packed at two thirds of the still's size; each clip still ends on the full still.
-const CLIP_FRAME = /^hafiz_widget_zayt_(done|done_halo|turn)_\d{2}\.webp$/;
-for (const file of files) {
-  if (CLIP_FRAME.test(file)) {
-    await sharp(path.join(exported, file))
-      .resize({ width: 400, height: 480 })
-      .webp({ quality: 86, alphaQuality: 100, effort: 6 })
-      .toFile(path.join(art, file));
-  } else {
-    await copyFile(path.join(exported, file), path.join(art, file));
-  }
+const skies = files.filter((file) => file.startsWith("hafiz_widget_scene_"));
+for (const file of await readdir(art)) {
+  if (file.startsWith("hafiz_widget_scene_") && !skies.includes(file)) await rm(path.join(art, file));
 }
+for (const file of skies) await copyFile(path.join(exported, file), path.join(art, file));
 const names = new Set(files.map((file) => file.replace(/\.webp$/, "")));
 const need = (name) => {
   if (!names.has(name)) throw new Error(`The export has no ${name}.webp`);
@@ -123,12 +100,12 @@ for (const [pose, frames] of Object.entries(loops)) {
 }
 
 const clips = JSON.parse(await readFile(path.join(source, "clips.json"), "utf8"));
-for (const [clip, [exported, still]] of Object.entries(CLIPS)) {
+for (const [clip, exported] of Object.entries(CLIPS)) {
   const frames = clips[exported];
   if (!Array.isArray(frames) || frames.length < 2) throw new Error(`clips.json has no frames for ${exported}`);
   const items = frames.map(({ file, durationMs }) => [need(file.replace(/\.webp$/, "")), durationMs]);
-  // The last drawing is the entry's own still, so the hand-over to the blink cannot jump.
-  items[items.length - 1][0] = need(`hafiz_widget_zayt_${still}`);
+  // All one-shots return to the registered base pose before the next event.
+  items[0][0] = items[items.length - 1][0] = need("hafiz_widget_zayt_rest");
   await writeFile(path.join(drawable, `hafiz_widget_anim_${clip}.xml`), list(`One-shot ${clip} clip.`, true, items));
   await writeFile(
     path.join(layout, `hafiz_widget_motion_${clip}.xml`),
@@ -136,7 +113,7 @@ for (const [clip, [exported, still]] of Object.entries(CLIPS)) {
   );
 }
 console.log(
-  `Copied ${files.length} files; wrote ${BLINKING.length} blinks, ${Object.keys(loops).length} loops and ${Object.keys(CLIPS).length} clips.`,
+  `Copied ${skies.length} skies; wrote ${BLINKING.length} blinks, ${Object.keys(loops).length} loops and ${Object.keys(CLIPS).length} clips.`,
 );
 
 // Streak flames: the export's SVGs become VectorDrawables. They use only filled paths, an evenodd
