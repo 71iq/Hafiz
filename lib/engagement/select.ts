@@ -4,8 +4,8 @@
  * applied), the lines this surface showed before, and, for notifications, the local success counts.
  *
  * 1. Lines shown on this surface in the last 10 days are left out.
- * 2. If that leaves none: lines shown fewer than 3 times in the last 30 days, other than the last one
- *    shown. If that leaves none: any line other than the last one shown. Only a pool of one line
+ * 2. If that leaves none: lines shown fewer than 3 times in the last 30 days, other than the pool's
+ *    last one shown. If that leaves none: any line other than that one. Only a pool of one line
  *    repeats it.
  * 3. Each remaining line gets a weight: a capped success weight (lines that led to a session within
  *    2 hours rank a little higher), times a recency penalty with a 15-day half-life, times a novelty
@@ -94,10 +94,17 @@ function summarize(history: readonly LineUse[], at: number): Map<string, UseSumm
   return uses;
 }
 
-/** The key shown last before `at`, or null. */
-function lastShown(history: readonly LineUse[], at: number): string | null {
+/**
+ * Of the given keys, the one shown last before `at`, or null. A surface history mixes families (a
+ * morning and an evening reminder, a calm and a done widget line), so "the last one shown" is the
+ * pool's own last line, not the surface's latest entry.
+ */
+function lastShown(history: readonly LineUse[], at: number, keys: ReadonlySet<string>): string | null {
   let latest: LineUse | null = null;
-  for (const use of history) if (use.at <= at && (latest === null || use.at >= latest.at)) latest = use;
+  for (const use of history) {
+    if (!keys.has(use.key) || !(use.at <= at)) continue;
+    if (latest === null || use.at >= latest.at) latest = use;
+  }
   return latest?.key ?? null;
 }
 
@@ -114,7 +121,7 @@ export function allowedLines<T>(
     return last === undefined || at - last >= NO_REPEAT_DAYS * DAY_MS;
   });
   if (fresh.length > 0) return fresh;
-  const latest = lastShown(history, at);
+  const latest = lastShown(history, at, new Set(candidates.map(keyOf)));
   const notLast = candidates.filter((line) => keyOf(line) !== latest);
   const varied = notLast.filter((line) => (uses.get(keyOf(line))?.recent ?? 0) < VARIETY_MAX_USES);
   if (varied.length > 0) return varied;

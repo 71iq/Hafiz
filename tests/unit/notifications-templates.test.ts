@@ -200,6 +200,62 @@ describe("the 10-day rule and month-2 variety (3.9, 8.0)", () => {
   });
 });
 
+describe("the last line shown is the pool's own (3.9)", () => {
+  it("keeps yesterday's line of a family out on a relaxed day when the surface history mixes families", () => {
+    const morning = ["m1", "m2", "m3"];
+    const evening = ["e1", "e2", "e3"];
+    const history: LineUse[] = [];
+    for (let index = 0; index < 60; index += 1) {
+      for (const [pool, hour, slot] of [
+        [morning, 8, "am"],
+        [evening, 20, "pm"],
+      ] as const) {
+        const at = NOW.getTime() + index * DAY + hour * 3_600_000;
+        const chosen = selectLine({
+          candidates: pool,
+          keyOf: (line) => line,
+          at: new Date(at),
+          history,
+          random: seededRandom(`mixed|${index}|${slot}`),
+        })!;
+        const ownLast = [...history].reverse().find((use) => pool.includes(use.key))?.key;
+        expect({ index, slot, chosen }).not.toEqual({ index, slot, chosen: ownLast });
+        history.push({ key: chosen, at });
+      }
+    }
+  });
+
+  it("never sends a family's line on two days in a row with the real bank, morning and evening on one history", () => {
+    // A new user: Show streak off, before L3+, a clock anchor and a plan; few Zayt morning lines.
+    const newMorning: TemplateVars = { step: "pages:1", zayt: 1, awake: 1, am: 1, lifetime: 3, hasPlan: 1, adult: 1 };
+    const newEvening: TemplateVars = { step: "pages:1", zayt: 1, awake: 1, adult: 1 };
+    for (const salt of ["a", "b", "c", "d", "e"]) {
+      const history: TemplateUse[] = [];
+      const last = new Map<string, string>();
+      for (let offset = 0; offset < 120; offset += 1) {
+        const date = addDays(TODAY, offset);
+        for (const [type, family, vars, minutes] of [
+          ["wird_reminder", "wird", newMorning, 5 * 60],
+          ["streak_at_risk", "gain", newEvening, 20 * 60],
+        ] as const) {
+          const at = RIYADH.at(date, minutes);
+          const chosen = chooseTemplate({
+            type,
+            family,
+            at,
+            vars,
+            history,
+            random: seededRandom(lineSeed({ salt, surface: "notification", date, slot: type })),
+          })!;
+          expect({ salt, date, type, key: chosen.key }).not.toEqual({ salt, date, type, key: last.get(type) });
+          last.set(type, chosen.key);
+          history.push({ templateId: chosen.id, at });
+        }
+      }
+    }
+  });
+});
+
 describe("weights (3.9)", () => {
   const stats = fc.record({ sends: fc.integer({ min: 0, max: 400 }), starts: fc.integer({ min: 0, max: 400 }) });
 
