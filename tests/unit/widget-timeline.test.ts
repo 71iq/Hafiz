@@ -246,9 +246,13 @@ describe("engagement 4.3 change points", () => {
     const timeline = build(options);
     const maghrib = prayerTimes(FRIDAY).maghrib;
     const morning = entryAt(timeline, at(FRIDAY, 8));
-    expect(morning).toMatchObject({ line: "Friday: al-Kahf", tap: "kahf", lineKey: true });
-    expect(entryAt(timeline, new Date(maghrib.getTime() - MINUTE)).tap).toBe("kahf");
-    expect(entryAt(timeline, maghrib)).toMatchObject({ tap: "wird" });
+    // The Mushaf tap and its label apply only where the line shows (4.6); a size that hides the line
+    // keeps today's wird tap and label.
+    expect(morning).toMatchObject({ line: "Friday: al-Kahf", tap: "wird", lineTap: "kahf", lineKey: true });
+    expect(morning.contentDescription).toMatch(/Double tap to open today's wird\.$/);
+    expect(morning.lineDescription).toMatch(/^Friday: al-Kahf\. .*Double tap to open Surah al-Kahf\.$/);
+    expect(entryAt(timeline, new Date(maghrib.getTime() - MINUTE)).lineTap).toBe("kahf");
+    expect(entryAt(timeline, maghrib)).toMatchObject({ tap: "wird", lineTap: null, lineDescription: null });
     expect(entryAt(timeline, maghrib).line).not.toBe("Friday: al-Kahf");
     // Not opted in, or not a Friday: no al-Kahf line.
     expect(entryAt(build({ ...options, kahf: false }), at(FRIDAY, 8)).line).not.toBe("Friday: al-Kahf");

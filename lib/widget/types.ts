@@ -106,8 +106,13 @@ export const WIDGET_LEVELS = ["none", "calm", "steady", "eager", "last", "rest"]
  * last), outline on a day off.
  */
 export const WIDGET_FLAMES = ["lit", "unlit", "glow", "outline"] as const;
-/** kahf opens the Mushaf at 18:1 while the Friday al-Kahf line shows (engagement 4.6). */
-export const WIDGET_TAPS = ["wird", "home", "kahf"] as const;
+/** What a tap on the widget opens: today's wird or Home. */
+export const WIDGET_TAPS = ["wird", "home"] as const;
+/**
+ * A tap that applies only on a size that shows the line: kahf opens the Mushaf at 18:1 while the
+ * Friday al-Kahf line shows (engagement 4.6).
+ */
+export const WIDGET_LINE_TAPS = ["kahf"] as const;
 /** One day in the 4 by 2 widget's week row: recited, kept without recitation, today still open, or nothing. */
 export const WIDGET_DAY_MARKS = ["lit", "kept", "open", "empty"] as const;
 export const WIDGET_WEEK_DAYS = 7;
@@ -117,7 +122,10 @@ export type WidgetScene = (typeof WIDGET_SCENES)[number];
 export type WidgetPose = (typeof WIDGET_POSES)[number];
 export type WidgetFlame = (typeof WIDGET_FLAMES)[number];
 export type WidgetLevel = (typeof WIDGET_LEVELS)[number];
-export type WidgetTap = (typeof WIDGET_TAPS)[number];
+export type WidgetEntryTap = (typeof WIDGET_TAPS)[number];
+export type WidgetLineTap = (typeof WIDGET_LINE_TAPS)[number];
+/** A widget link's target: an entry tap or a line tap. */
+export type WidgetTap = WidgetEntryTap | WidgetLineTap;
 export type WidgetDayMark = (typeof WIDGET_DAY_MARKS)[number];
 
 /** A day of the week row: its mark and its one-letter weekday in the interface language. */
@@ -161,8 +169,13 @@ export type WidgetEntry = Readonly<{
   later: string | null;
   /** The last 7 local days, oldest first and today last, for the 4 by 2 widget. */
   week: readonly WidgetWeekDay[];
+  /** The spoken label, ending with what `tap` opens. */
   contentDescription: string;
-  tap: WidgetTap;
+  tap: WidgetEntryTap;
+  /** The tap while the line shows, or null. A size that hides the line keeps `tap`. */
+  lineTap: WidgetLineTap | null;
+  /** The label while the line shows with `lineTap`, ending with what it opens; null without one. */
+  lineDescription: string | null;
 }>;
 
 /** An entry before its start time, with the line keys it used for the stored picks (D-10). */

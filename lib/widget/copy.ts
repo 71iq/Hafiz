@@ -19,12 +19,12 @@ import {
   WIDGET_MAX_TIER,
   type WidgetDayMark,
   type WidgetEntryContent,
+  type WidgetEntryTap,
   type WidgetFlame,
   type WidgetLevel,
   type WidgetPose,
   type WidgetScene,
   type WidgetState,
-  type WidgetTap,
 } from "@/lib/widget/types";
 
 /** Spec 4.4: today's plan facts, read once per build. */
@@ -752,14 +752,18 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
       : null;
 
   // SPEC 3.9: every state that can have study left opens the study resolver, which opens Home itself
-  // when nothing is left. A day off opens Home, and the al-Kahf line opens the Mushaf at 18:1.
-  const tap: WidgetTap = kahf ? "kahf" : state === "day_off" ? "home" : "wird";
+  // when nothing is left. A day off opens Home. The al-Kahf line opens the Mushaf at 18:1, but only on
+  // a size that shows it (4.6), so it is a line tap with its own label beside the entry's tap.
+  const tap: WidgetEntryTap = state === "day_off" ? "home" : "wird";
   const countLabel =
     count === null
       ? null
       : showStreak
         ? renderCopy("w.a11y.streak", { days: formatDays(length, language) }, { language })
         : renderCopy("w.note.lifetime", { lifetime }, { language });
+
+  // 8.7 w.a11y: the line, the Later time, the note, the count and what a double tap does.
+  const label = (action: string) => joinSentences([line, later, note, countLabel, action]);
 
   return {
     content: {
@@ -775,16 +779,11 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
       note,
       later,
       week: widgetWeek(projection.days, date, todayLit, language),
-      // 8.7 w.a11y: the line, the Later time, the note, the count and what a double tap does.
-      contentDescription: joinSentences([
-        line,
-        later,
-        note,
-        countLabel,
-        // While yesterday is open the tap goes to its make-up, so the label does not say "today's wird".
-        tap === "wird" && state !== "make_up" ? s["w.a11y.open"] : s["w.a11y.home"],
-      ]),
+      // While yesterday is open the tap goes to its make-up, so the label does not say "today's wird".
+      contentDescription: label(tap === "wird" && state !== "make_up" ? s["w.a11y.open"] : s["w.a11y.home"]),
       tap,
+      lineTap: kahf ? "kahf" : null,
+      lineDescription: kahf ? label(s["w.a11y.kahf"]) : null,
     },
     pick: chosen && chosenFamily ? { slot: chosenFamily.id, key: chosen.key } : null,
   };

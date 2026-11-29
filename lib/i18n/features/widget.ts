@@ -167,6 +167,7 @@ export const widgetStrings = {
     "w.a11y.streak": "Streak: {{days}}",
     "w.a11y.open": "Double tap to open today's wird",
     "w.a11y.home": "Double tap to open Hafiz",
+    "w.a11y.kahf": "Double tap to open Surah al-Kahf",
     // One letter per weekday, Sunday first, for the 4 by 2 widget's week row.
     widgetWeekdayLetters: "S M T W T F S",
     // Settings > General > Home screen widget
@@ -346,6 +347,7 @@ export const widgetStrings = {
     "w.a11y.streak": "السلسلة: {{days}}",
     "w.a11y.open": "النقر مرتين يفتح وِرد اليوم",
     "w.a11y.home": "النقر مرتين يفتح حافظ",
+    "w.a11y.kahf": "النقر مرتين يفتح سورة الكهف",
     widgetWeekdayLetters: "ح ن ث ر خ ج س",
     widgetSettingsTitle: "أداة الشاشة الرئيسية",
     widgetAddTitle: "إضافة الأداة",

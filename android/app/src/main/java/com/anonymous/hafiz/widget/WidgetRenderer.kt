@@ -308,8 +308,12 @@ object WidgetRenderer {
     views.setViewVisibility(R.id.widget_art, if (zayt == null) View.GONE else View.VISIBLE)
     if (zayt != null) showZayt(context, views, entry, zayt, motion)
 
-    views.setContentDescription(android.R.id.background, entry.contentDescription)
-    views.setOnClickPendingIntent(android.R.id.background, tapIntent(context, entry.tap))
+    // Engagement 4.6: the al-Kahf tap and its label go with the line, so a size that hides the line
+    // (COMPACT and TINY beside a count, the small tile beside Zayt, or one that does not fit) keeps
+    // the entry's own tap and label.
+    val lineTap = entry.lineTap?.takeIf { line != null }
+    views.setContentDescription(android.R.id.background, if (lineTap != null) entry.lineDescription else entry.contentDescription)
+    views.setOnClickPendingIntent(android.R.id.background, tapIntent(context, lineTap ?: entry.tap))
     return views
   }
 

@@ -3,6 +3,7 @@ import {
   WIDGET_DAY_MARKS,
   WIDGET_FLAMES,
   WIDGET_LEVELS,
+  WIDGET_LINE_TAPS,
   WIDGET_MAX_BYTES,
   WIDGET_MAX_ENTRIES,
   WIDGET_MAX_INSTANT,
@@ -69,8 +70,15 @@ const entrySchema = z
     week: z.array(z.strictObject({ mark: z.enum(WIDGET_DAY_MARKS), label: text(1, 3) })).length(WIDGET_WEEK_DAYS),
     contentDescription: text(1, 400),
     tap: z.enum(WIDGET_TAPS),
+    lineTap: z.enum(WIDGET_LINE_TAPS).nullable(),
+    lineDescription: text(1, 400).nullable(),
   })
-  .refine((entry) => entry.count !== null || entry.line !== null, "count or line");
+  .refine((entry) => entry.count !== null || entry.line !== null, "count or line")
+  .refine(
+    (entry) =>
+      (entry.lineTap === null) === (entry.lineDescription === null) && (entry.lineTap === null || entry.line !== null),
+    "line tap",
+  );
 
 export const widgetTimelineSchema = z
   .strictObject({

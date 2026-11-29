@@ -6403,5 +6403,9 @@
  "w.a11y.home": {
   "en": "Double tap to open Hafiz",
   "ar": "النقر مرتين يفتح حافظ"
+ },
+ "w.a11y.kahf": {
+  "en": "Double tap to open Surah al-Kahf",
+  "ar": "النقر مرتين يفتح سورة الكهف"
  }
 }

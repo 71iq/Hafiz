@@ -93,7 +93,9 @@ function sameContent(a: WidgetEntryContent, b: WidgetEntryContent): boolean {
     a.later === b.later &&
     a.week.every((day, index) => day.mark === b.week[index].mark && day.label === b.week[index].label) &&
     a.contentDescription === b.contentDescription &&
-    a.tap === b.tap
+    a.tap === b.tap &&
+    a.lineTap === b.lineTap &&
+    a.lineDescription === b.lineDescription
   );
 }
 
@@ -108,7 +110,8 @@ function onlyCosmetic(a: WidgetEntryContent, b: WidgetEntryContent): boolean {
     a.line === b.line &&
     a.lineKey === b.lineKey &&
     a.later === b.later &&
-    a.tap === b.tap
+    a.tap === b.tap &&
+    a.lineTap === b.lineTap
   );
 }
 

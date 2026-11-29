@@ -88,6 +88,15 @@ describe("widget timeline validation (spec 7.4)", () => {
       (t) => Object.assign(t.entries[0], { week: t.entries[0].week.map((day) => ({ ...day, mark: "missed" })) }),
     ],
     ["an unknown tap", (t) => Object.assign(t.entries[0], { tap: "settings" })],
+    ["the al-Kahf tap as the entry's tap", (t) => Object.assign(t.entries[0], { tap: "kahf" })],
+    ["an unknown line tap", (t) => Object.assign(t.entries[0], { lineTap: "home", lineDescription: "Open" })],
+    ["a line tap without its label", (t) => Object.assign(t.entries[0], { lineTap: "kahf", lineDescription: null })],
+    ["a line label without its tap", (t) => Object.assign(t.entries[0], { lineDescription: "Open" })],
+    [
+      "a line tap without a line",
+      (t) => Object.assign(t.entries[0], { count: "12", line: null, lineTap: "kahf", lineDescription: "Open" }),
+    ],
+    ["no lineTap", (t) => delete (t.entries[0] as Record<string, unknown>).lineTap],
     ["an unknown state", (t) => Object.assign(t.entries[0], { state: "frozen" })],
   ];
 
@@ -103,7 +112,7 @@ describe("widget timeline validation (spec 7.4)", () => {
       { state: "rest", level: "rest" },
       { state: "welcome", level: "none", flame: "lit" },
       { state: "open_evening", level: "last", flame: "glow" },
-      { tap: "kahf", lineKey: true },
+      { lineTap: "kahf", lineDescription: "Friday: al-Kahf. Double tap to open Surah al-Kahf.", lineKey: true },
       { later: "Later: 4:30 PM", tier: 8 },
     ]) {
       expect([change, accepts(variant((t) => Object.assign(t.entries[0], change)))]).toEqual([change, true]);

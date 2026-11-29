@@ -909,6 +909,7 @@ export const COPY_META = {
   "w.a11y.streak": { surface: "widgetOther", family: "a11y", voice: "plain", preds: ["streak"] },
   "w.a11y.open": { surface: "widgetOther", family: "a11y", voice: "plain" },
   "w.a11y.home": { surface: "widgetOther", family: "a11y", voice: "plain" },
+  "w.a11y.kahf": { surface: "widgetOther", family: "a11y", voice: "plain" },
 } as const satisfies Readonly<Record<string, CopyMeta>>;
 
 export type CopyKey = keyof typeof COPY_META;

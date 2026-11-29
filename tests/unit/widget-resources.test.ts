@@ -5,6 +5,7 @@ import { WIDGET_PALETTES } from "@/lib/widget/palette";
 import {
   WIDGET_FLAMES,
   WIDGET_LEVELS,
+  WIDGET_LINE_TAPS,
   WIDGET_MAX_TIER,
   WIDGET_POSES,
   WIDGET_SCENES,
@@ -161,6 +162,30 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
     }
   });
 
+  it("opens al-Kahf only where its line shows: never on COMPACT or TINY beside a count, nor the small tile with Zayt (4.6)", () => {
+    const renderer = fs.readFileSync(
+      path.join(root, "android/app/src/main/java/com/anonymous/hafiz/widget/WidgetRenderer.kt"),
+      "utf8",
+    );
+    const bucket = (name: string) => {
+      const match = new RegExp(`^\\s+${name}\\(R\\.layout[^\\n]*`, "m").exec(renderer);
+      if (!match) throw new Error(`No bucket ${name}`);
+      return match[0];
+    };
+    // These sizes hide the line, so the entry's own tap and label must apply there.
+    expect(bucket("COMPACT")).toContain("lineWithCount = false");
+    expect(bucket("TINY")).toContain("lineWithCount = false");
+    expect(bucket("TILE_SMALL")).toContain("lineBesideZayt = false");
+    expect(renderer).toContain("val lineTap = entry.lineTap?.takeIf { line != null }");
+    expect(renderer).toContain(
+      "views.setContentDescription(android.R.id.background, if (lineTap != null) entry.lineDescription else entry.contentDescription)",
+    );
+    expect(renderer).toContain(
+      "views.setOnClickPendingIntent(android.R.id.background, tapIntent(context, lineTap ?: entry.tap))",
+    );
+    expect(renderer).not.toContain("tapIntent(context, entry.tap)");
+  });
+
   it("wakes nothing for the widget: the boundary alarm is non-wakeup RTC (D-60)", () => {
     const scheduler = fs.readFileSync(
       path.join(root, "android/app/src/main/java/com/anonymous/hafiz/widget/WidgetScheduler.kt"),
@@ -186,6 +211,7 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
     expect(set("FLAMES")).toEqual([...WIDGET_FLAMES].sort());
     expect(set("LEVELS")).toEqual([...WIDGET_LEVELS].sort());
     expect(set("TAPS")).toEqual([...WIDGET_TAPS].sort());
+    expect(set("LINE_TAPS")).toEqual([...WIDGET_LINE_TAPS].sort());
     expect(kotlin).toContain(`const val MAX_TIER = ${WIDGET_MAX_TIER}`);
     expect(kotlin).toContain("const val VERSION = 3");
   });

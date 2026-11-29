@@ -44,8 +44,13 @@ data class WidgetEntry(
   val later: String?,
   /** Seven days, oldest first. */
   val week: List<WidgetDay>,
+  /** The spoken label, ending with what `tap` opens. */
   val contentDescription: String,
   val tap: String,
+  /** The tap while the line shows (the Friday al-Kahf line), or null; a size that hides the line keeps `tap`. */
+  val lineTap: String?,
+  /** The label while the line shows with `lineTap`, or null without one. */
+  val lineDescription: String?,
 )
 
 data class WidgetTimeline(
@@ -89,14 +94,15 @@ object WidgetLimits {
   val FLAMES = setOf("lit", "unlit", "glow", "outline")
   val DAY_MARKS = setOf("lit", "kept", "open", "empty")
   const val WEEK_DAYS = 7
-  val TAPS = setOf("wird", "home", "kahf")
+  val TAPS = setOf("wird", "home")
+  val LINE_TAPS = setOf("kahf")
 }
 
 object WidgetTimelineParser {
   private val TOP_KEYS = setOf("version", "generatedAt", "expiresAt", "timeZone", "language", "direction", "colorMode", "colors", "entries")
   private val ENTRY_KEYS = setOf(
     "startsAt", "state", "level", "scene", "pose", "flame", "tier", "count", "line", "lineKey", "note", "later", "week",
-    "contentDescription", "tap",
+    "contentDescription", "tap", "lineTap", "lineDescription",
   )
   private val DAY_KEYS = setOf("mark", "label")
   private val COLOR_KEYS = setOf("surface", "textPrimary", "textSecondary", "accent", "accentText")
@@ -168,6 +174,9 @@ object WidgetTimelineParser {
     val count = text(map["count"], 12, nullable = true, reason = "count")
     val line = text(map["line"], 48, nullable = true, reason = "line")
     if (count == null && line == null) fail("line")
+    val lineTap = if (map["lineTap"] == null) null else enumValue(map["lineTap"], WidgetLimits.LINE_TAPS, "lineTap")
+    val lineDescription = text(map["lineDescription"], 400, nullable = true, reason = "lineTap")
+    if ((lineTap == null) != (lineDescription == null) || (lineTap != null && line == null)) fail("lineTap")
     return WidgetEntry(
       startsAt = instant(map["startsAt"]),
       state = enumValue(map["state"], WidgetLimits.STATES, "state"),
@@ -184,6 +193,8 @@ object WidgetTimelineParser {
       week = parseWeek(map["week"]),
       contentDescription = text(map["contentDescription"], 400, nullable = false, reason = "description")!!,
       tap = enumValue(map["tap"], WidgetLimits.TAPS, "tap"),
+      lineTap = lineTap,
+      lineDescription = lineDescription,
     )
   }
 
