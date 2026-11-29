@@ -1525,7 +1525,7 @@ export const strings = {
     flashcardsSummaryDuration: "المدة",
     flashcardsSummaryNextReview: "المراجعة القادمة",
     flashcardsSummaryDone: "تم",
-    flashcardsSummaryMinutes: "{{n}} دقيقة",
+    flashcardsSummaryMinutes: "{{n|minutes}}",
     // Settings
     deckReviewSettingsTitle: "إعدادات المراجعة",
     deckReviewSettingsSave: "حفظ الإعدادات",
@@ -1710,7 +1710,7 @@ export const strings = {
     reflectionJourneyLevels: "المستويات",
     reflectionJourneyProgress: "{{completed}} / {{total}} مكتملة",
     reflectionJourneyCurrentLevel: "المستوى الحالي: {{title}}",
-    reflectionJourneyMinutes: "نحو {{n}} دقيقة",
+    reflectionJourneyMinutes: "نحو {{n|minutes:gen}}",
     reflectionJourneyAyahBlock: "آيات للتأمل",
     reflectionJourneyTranslationBlock: "الترجمات",
     reflectionJourneyTafseerBlock: "التفسير",

@@ -114,7 +114,7 @@ export const decksStrings = {
     sessionNothingWasDue: "لم يكن هناك شيء مستحق",
     sessionNextDue: "البطاقة التالية مستحقة {{when}}",
     sessionLoadFailed: "تعذر تحميل هذه المراجعة",
-    sessionSeconds: "{{n}} ثانية",
+    sessionSeconds: "{{n|seconds}}",
     sessionSavedOnDevice: "محفوظ على هذا الجهاز",
     sessionSynced: "تمت المزامنة",
     sessionPersonalAnswer: "جوابك",

@@ -4,6 +4,7 @@
  * months, lists and the Arabic tatweel join.
  */
 import {
+  formatCounted,
   formatDays,
   formatHijriMonth,
   formatList,
@@ -17,6 +18,8 @@ import {
   type GrammaticalCase,
 } from "@/lib/i18n/count";
 import { formatStep } from "@/lib/engagement/step";
+import { strings } from "@/lib/i18n/strings";
+import { interpolate } from "@/lib/i18n/useStrings";
 
 describe("count formatters (engagement 8.0)", () => {
   it("gives counted nouns their case forms at 0, 1, 2, 3, 11, 100 and 101", () => {
@@ -91,5 +94,68 @@ describe("count formatters (engagement 8.0)", () => {
     expect(formatStep({ unit: "minutes", minutes: 10 }, "ar", "gen")).toBe("١٠ دقائق");
     expect(formatStep({ unit: "pages", pages: 0.5 }, "ar", "gen")).toBe("نصف صفحة");
     expect(formatStep({ unit: "pages", pages: 2 }, "ar")).toBe("صفحتان");
+  });
+
+  it("gives minutes and seconds the form every count takes in Arabic", () => {
+    const counts = [1, 2, ...Array.from({ length: 8 }, (_, i) => i + 3), 11, 12, 99, 100, 101, 103, 111, 1000];
+    expect(counts.map((n) => formatCounted(n, "minutes", "ar"))).toEqual([
+      "دقيقة واحدة",
+      "دقيقتان",
+      "٣ دقائق",
+      "٤ دقائق",
+      "٥ دقائق",
+      "٦ دقائق",
+      "٧ دقائق",
+      "٨ دقائق",
+      "٩ دقائق",
+      "١٠ دقائق",
+      "١١ دقيقة",
+      "١٢ دقيقة",
+      "٩٩ دقيقة",
+      "١٠٠ دقيقة",
+      "١٠١ دقيقة",
+      "١٠٣ دقائق",
+      "١١١ دقيقة",
+      "١٠٠٠ دقيقة",
+    ]);
+    expect([1, 2, 3, 10, 11, 100, 101].map((n) => formatCounted(n, "seconds", "ar"))).toEqual([
+      "ثانية واحدة",
+      "ثانيتان",
+      "٣ ثوانٍ",
+      "١٠ ثوانٍ",
+      "١١ ثانية",
+      "١٠٠ ثانية",
+      "١٠١ ثانية",
+    ]);
+    expect([1, 2, 6, 11, 100, 101].map((n) => formatCounted(n, "minutes", "en"))).toEqual([
+      "1 minute",
+      "2 minutes",
+      "6 minutes",
+      "11 minutes",
+      "100 minutes",
+      "101 minutes",
+    ]);
+    expect(formatCounted("abc", "minutes", "ar")).toBeNull();
+    expect(formatCounted(3, "parsecs", "ar")).toBeNull();
+  });
+
+  it("reads Arabic-Indic digits and separators in a counted placeholder", () => {
+    const ar = strings.ar;
+    // The flashcard summary passes the count already in Arabic digits (formatNumber).
+    expect(interpolate(ar.flashcardsSummaryMinutes, { n: "٦" })).toBe("٦ دقائق");
+    expect(interpolate(ar.flashcardsSummaryMinutes, { n: "١" })).toBe("دقيقة واحدة");
+    expect(interpolate(ar.flashcardsSummaryMinutes, { n: "٢" })).toBe("دقيقتان");
+    expect(interpolate(ar.flashcardsSummaryMinutes, { n: "١١" })).toBe("١١ دقيقة");
+    expect(interpolate(ar.flashcardsSummaryMinutes, { n: "١٠١" })).toBe("١٠١ دقيقة");
+    expect(interpolate(ar.flashcardsSummaryMinutes, { n: "١٬٠٠٣" })).toBe("١٠٠٣ دقائق");
+    expect(interpolate(ar.sessionSeconds, { n: "٤٠" })).toBe("٤٠ ثانية");
+    expect(interpolate(ar.sessionSeconds, { n: "٥" })).toBe("٥ ثوانٍ");
+    expect(interpolate(ar.reflectionJourneyMinutes, { n: "٢" })).toBe("نحو دقيقتين");
+    expect(interpolate(ar.reflectionJourneyMinutes, { n: "١٥" })).toBe("نحو ١٥ دقيقة");
+    // English templates are unchanged, and a plain placeholder still fills as before.
+    expect(interpolate(strings.en.flashcardsSummaryMinutes, { n: "6" })).toBe("6 min");
+    expect(interpolate("Page {{n}}", { n: 5 })).toBe("Page 5");
+    // A counted placeholder in an English template words the English noun.
+    expect(interpolate("{{n|minutes}} left", { n: 1 })).toBe("1 minute left");
   });
 });

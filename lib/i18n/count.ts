@@ -79,6 +79,21 @@ const WEEKS: ArabicForms = {
   twoObl: "أسبوعين",
 };
 
+const SECONDS: ArabicForms = {
+  one: "ثانية واحدة",
+  two: "ثانيتان",
+  few: "ثوانٍ",
+  many: "ثانية",
+  oneAcc: "ثانيةً واحدة",
+  oneGen: "ثانيةٍ واحدة",
+  twoObl: "ثانيتين",
+};
+
+export function formatSeconds(n: number, language: Language, grammaticalCase: GrammaticalCase = "nom"): string {
+  if (language === "ar") return arabicCount(n, SECONDS, grammaticalCase);
+  return n === 1 ? "1 second" : `${n.toLocaleString("en")} seconds`;
+}
+
 export function formatDays(n: number, language: Language, grammaticalCase: GrammaticalCase = "nom"): string {
   if (language === "ar") return arabicCount(n, DAYS, grammaticalCase);
   return n === 1 ? "1 day" : `${n.toLocaleString("en")} days`;
@@ -299,4 +314,49 @@ export function formatList(items: readonly string[], language: Language): string
 export function joinArabicPrefix(prefix: string, value: string): string {
   if (!/(^|[\s\u00A0«(وف])[بلك]ـ$/.test(prefix)) return prefix + value;
   return /^[\u0621-\u064A]/.test(value) ? prefix.slice(0, -1) + value : prefix + value;
+}
+
+/** Counted nouns a template can name as `{{n|minutes}}` (interpolate), with their formatters. */
+const COUNTED: Readonly<Record<string, (n: number, language: Language, grammaticalCase?: GrammaticalCase) => string>> =
+  {
+    days: formatDays,
+    minutes: formatMinutes,
+    seconds: formatSeconds,
+    weeks: formatWeeks,
+    pages: formatPages,
+    lines: formatLines,
+  };
+
+const ARABIC_INDIC = /[\u0660-\u0669]/g;
+
+/**
+ * A count as a number from what a caller passed to a template: a number, or digits in either script
+ * with thousands separators ("1,234", "١٬٢٣٤", "٦"). Null when it is not a finite number.
+ */
+export function parseCount(value: string | number): number | null {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  const latin = value
+    .trim()
+    .replace(ARABIC_INDIC, (digit) => String(digit.charCodeAt(0) - 0x0660))
+    .replace(/[,\u066c]/g, "")
+    .replace(/\u066b/g, ".");
+  if (!/^\d+(\.\d+)?$/.test(latin)) return null;
+  return Number(latin);
+}
+
+/**
+ * `{{n|minutes}}` or `{{n|minutes:gen}}` in a template: the count with its noun in the form the
+ * number takes, so Arabic reads دقيقة واحدة، دقيقتان، ٦ دقائق، ١١ دقيقة، ١٠٠ دقيقة for every n.
+ * Null for an unknown noun or a value that is not a count.
+ */
+export function formatCounted(
+  value: string | number,
+  noun: string,
+  language: Language,
+  grammaticalCase: GrammaticalCase = "nom",
+): string | null {
+  const format = COUNTED[noun];
+  const n = parseCount(value);
+  if (!format || n === null) return null;
+  return format(n, language, grammaticalCase);
 }
