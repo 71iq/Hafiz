@@ -40,7 +40,7 @@ import { ENGAGEMENT_LISTENER_KEY, type HabitSettings } from "@/lib/habit/setting
 import { offAppTargets } from "@/lib/habit/off-app";
 import type { HabitDay } from "@/lib/habit/types";
 import { deviceClock, type DayClock } from "@/lib/notifications/clock";
-import { isRamadan, type HijriDate } from "@/lib/notifications/ramadan";
+import { hijriDateOf, isRamadan, type HijriDate } from "@/lib/notifications/ramadan";
 import { LOCAL_KEYS, readLocalSetting, readReminderPrefs, remindLaterSchema } from "@/lib/notifications/settings";
 import { prayerLabel } from "@/lib/notifications/templates";
 import type { ReminderAnchor, ReminderPrefs } from "@/lib/notifications/types";
@@ -444,6 +444,8 @@ export function buildHomeCard(input: HomeCardBuild): HomeCard {
       // 2.1: a child profile has no listener free text.
       listener: settings.profile === "child" ? null : context.listener,
     },
+    // D-32: the adjusted Hijri date, as the reminders and the month ring read it.
+    hijriToday: (input.hijri ?? hijriDateOf)(addDays(today, settings.hijriOffset)),
   });
   return { view, model, times };
 }

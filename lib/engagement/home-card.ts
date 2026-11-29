@@ -26,6 +26,7 @@ import type { HabitRules } from "@/lib/habit/rules-date";
 import type { HabitSnapshot } from "@/lib/habit/snapshot";
 import type { HabitDay } from "@/lib/habit/types";
 import { deviceClock, type DayClock } from "@/lib/notifications/clock";
+import { MUHARRAM_MONTH, type HijriDate } from "@/lib/notifications/ramadan";
 import { ZAYT_GROWTH_TIERS } from "@/lib/zayt/machine";
 import {
   homeZaytArt,
@@ -101,6 +102,8 @@ export type HomeCardInput = Readonly<{
   clock?: Pick<DayClock, "minutesOf">;
   /** D-16: the dates an off-app entry can be made for now, and the listener's name (6.9), if set. */
   offApp?: Readonly<{ targets: OffAppTargets; listener: string | null }>;
+  /** 6.8: today's adjusted Hijri date (D-32), for the 1 Muharram line; null without a Hijri calendar. */
+  hijriToday?: HijriDate | null;
 }>;
 
 /** D-16 and 6.9: the card menu's off-app entries, with the toast that follows a tap. */
@@ -437,6 +440,10 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
       note("best", "home.fresh.best", { longestDays: facts.longest });
     }
     if (facts.streak >= LONG_STREAK) once("longStreak", "home.longStreak");
+  }
+  // 6.8: 1 Muharram, the new Hijri year, gets one plain line on Home all day.
+  if (input.hijriToday?.month === MUHARRAM_MONTH && input.hijriToday.day === 1) {
+    note("landmark.muharram", "home.landmark.muharram");
   }
   // 5.9: Zayt's story line, once per lifetime tier: the tier the real lifetime is in. Its named line
   // ("Ten wird days") shows only while the lifetime is that count; any other day, as for someone who

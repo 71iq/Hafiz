@@ -192,8 +192,7 @@ describe("the Arabic address variants (8.0 ar_f)", () => {
       .map((key) => key.slice(0, -3))
       .sort();
     expect(variants).toEqual(marked);
-    // home.hijri.unsure, the other [f] line, ships with its Hijri check card (WP-12).
-    expect(marked).toEqual(["se.z.tier"]);
+    expect(marked).toEqual(["home.hijri.unsure", "se.z.tier"]);
   });
 
   it("picks the variant for the address form f, and the default otherwise", () => {

@@ -268,7 +268,9 @@ describe("templates (engagement 8.1, 8.2; selection rules in notifications-templ
       wird: {}, start: {}, gain: {}, later: {}, comebackShort: {}, comeback7: {}, comeback14: {}, comeback30: {}, kahf: {}, review: {},
       kahfMerged: {}, calm: {},
       // The LS-1 stop note says the plan is ready; without a plan the planner stops without a note.
-      quiet: { hasPlan: 1 },
+      quiet: { hasPlan: 1, occasion: "stopStart" },
+      // 8.2.12: a landmark names its occasion; a Hijri month start names its month.
+      landmark: { occasion: "month", month: 9 },
       // Each evening kind's own values: the first-week day, the grace balance and tomorrow's cutoff,
       // the adult profile the stake kinds need, and a milestone's distance and target. A kind with no
       // line for a date falls back to gain in the planner, but each has its own `*` line here.

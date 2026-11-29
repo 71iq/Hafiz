@@ -1985,6 +1985,150 @@
   "en": "Reminders are stopped for now. Your plan is ready whenever suits you.",
   "ar": "توقفت التذكيرات الآن، وخطتك جاهزة متى شئت."
  },
+ "notifTQuietEaseP": {
+  "en": "Reminders will come every other day for now. You can change this in Settings.",
+  "ar": "ستصل التذكيرات كل يومين في الوقت الحالي، ويمكن تغيير ذلك من الإعدادات."
+ },
+ "notifTQuietWeeklyP": {
+  "en": "Reminders will come once a week for now, on Wednesday.",
+  "ar": "ستصل التذكيرات مرة في الأسبوع في الوقت الحالي، يوم الأربعاء."
+ },
+ "notifTQuietStopP": {
+  "en": "Reminders are stopped. Your record stays in Hafiz.",
+  "ar": "توقفت التذكيرات، وسجلّك باقٍ في حافظ."
+ },
+ "notifTLandHijriZ": {
+  "en month 1": "Muharram starts today. A good day for a new streak, and I'm in.",
+  "ar month 1": "اليوم أول محرم، يوم طيّب لسلسلة جديدة، وأنا مستعد.",
+  "en month 2": "Safar starts today. A good day for a new streak, and I'm in.",
+  "ar month 2": "اليوم أول صفر، يوم طيّب لسلسلة جديدة، وأنا مستعد.",
+  "en month 3": "Rabi al-Awwal starts today. A good day for a new streak, and I'm in.",
+  "ar month 3": "اليوم أول ربيع الأول، يوم طيّب لسلسلة جديدة، وأنا مستعد.",
+  "en month 4": "Rabi al-Thani starts today. A good day for a new streak, and I'm in.",
+  "ar month 4": "اليوم أول ربيع الآخر، يوم طيّب لسلسلة جديدة، وأنا مستعد.",
+  "en month 5": "Jumada al-Ula starts today. A good day for a new streak, and I'm in.",
+  "ar month 5": "اليوم أول جمادى الأولى، يوم طيّب لسلسلة جديدة، وأنا مستعد.",
+  "en month 6": "Jumada al-Akhirah starts today. A good day for a new streak, and I'm in.",
+  "ar month 6": "اليوم أول جمادى الآخرة، يوم طيّب لسلسلة جديدة، وأنا مستعد.",
+  "en month 7": "Rajab starts today. A good day for a new streak, and I'm in.",
+  "ar month 7": "اليوم أول رجب، يوم طيّب لسلسلة جديدة، وأنا مستعد.",
+  "en month 8": "Sha'ban starts today. A good day for a new streak, and I'm in.",
+  "ar month 8": "اليوم أول شعبان، يوم طيّب لسلسلة جديدة، وأنا مستعد.",
+  "en month 9": "Ramadan starts today. A good day for a new streak, and I'm in.",
+  "ar month 9": "اليوم أول رمضان، يوم طيّب لسلسلة جديدة، وأنا مستعد.",
+  "en month 10": "Shawwal starts today. A good day for a new streak, and I'm in.",
+  "ar month 10": "اليوم أول شوال، يوم طيّب لسلسلة جديدة، وأنا مستعد.",
+  "en month 11": "Dhul-Qadah starts today. A good day for a new streak, and I'm in.",
+  "ar month 11": "اليوم أول ذي القعدة، يوم طيّب لسلسلة جديدة، وأنا مستعد.",
+  "en month 12": "Dhul-Hijjah starts today. A good day for a new streak, and I'm in.",
+  "ar month 12": "اليوم أول ذي الحجة، يوم طيّب لسلسلة جديدة، وأنا مستعد."
+ },
+ "notifTLandHijriP": {
+  "en month 1": "Muharram starts today. A good day to begin again.",
+  "ar month 1": "اليوم أول محرم، يوم طيّب لبداية جديدة.",
+  "en month 2": "Safar starts today. A good day to begin again.",
+  "ar month 2": "اليوم أول صفر، يوم طيّب لبداية جديدة.",
+  "en month 3": "Rabi al-Awwal starts today. A good day to begin again.",
+  "ar month 3": "اليوم أول ربيع الأول، يوم طيّب لبداية جديدة.",
+  "en month 4": "Rabi al-Thani starts today. A good day to begin again.",
+  "ar month 4": "اليوم أول ربيع الآخر، يوم طيّب لبداية جديدة.",
+  "en month 5": "Jumada al-Ula starts today. A good day to begin again.",
+  "ar month 5": "اليوم أول جمادى الأولى، يوم طيّب لبداية جديدة.",
+  "en month 6": "Jumada al-Akhirah starts today. A good day to begin again.",
+  "ar month 6": "اليوم أول جمادى الآخرة، يوم طيّب لبداية جديدة.",
+  "en month 7": "Rajab starts today. A good day to begin again.",
+  "ar month 7": "اليوم أول رجب، يوم طيّب لبداية جديدة.",
+  "en month 8": "Sha'ban starts today. A good day to begin again.",
+  "ar month 8": "اليوم أول شعبان، يوم طيّب لبداية جديدة.",
+  "en month 9": "Ramadan starts today. A good day to begin again.",
+  "ar month 9": "اليوم أول رمضان، يوم طيّب لبداية جديدة.",
+  "en month 10": "Shawwal starts today. A good day to begin again.",
+  "ar month 10": "اليوم أول شوال، يوم طيّب لبداية جديدة.",
+  "en month 11": "Dhul-Qadah starts today. A good day to begin again.",
+  "ar month 11": "اليوم أول ذي القعدة، يوم طيّب لبداية جديدة.",
+  "en month 12": "Dhul-Hijjah starts today. A good day to begin again.",
+  "ar month 12": "اليوم أول ذي الحجة، يوم طيّب لبداية جديدة."
+ },
+ "notifTLandWeekZ": {
+  "en {\"unit\":\"pages\",\"pages\":1}": "New week, new start. Step one: 1 page.",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "أسبوع جديد وبداية جديدة. الخطوة الأولى: صفحة واحدة.",
+  "en {\"unit\":\"pages\",\"pages\":2}": "New week, new start. Step one: 2 pages.",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "أسبوع جديد وبداية جديدة. الخطوة الأولى: صفحتان.",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "New week, new start. Step one: half a page.",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "أسبوع جديد وبداية جديدة. الخطوة الأولى: نصف صفحة.",
+  "en {\"unit\":\"lessThanPage\"}": "New week, new start. Step one: less than a page.",
+  "ar {\"unit\":\"lessThanPage\"}": "أسبوع جديد وبداية جديدة. الخطوة الأولى: أقل من صفحة.",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "New week, new start. Step one: 10 minutes.",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "أسبوع جديد وبداية جديدة. الخطوة الأولى: ١٠ دقائق.",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "New week, new start. Step one: 3 new lines.",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "أسبوع جديد وبداية جديدة. الخطوة الأولى: ٣ أسطر جديدة.",
+  "en {\"unit\":\"fewCards\"}": "New week, new start. Step one: a few cards.",
+  "ar {\"unit\":\"fewCards\"}": "أسبوع جديد وبداية جديدة. الخطوة الأولى: بطاقات قليلة."
+ },
+ "notifTLandWeekP": {
+  "en {\"unit\":\"pages\",\"pages\":1}": "A new week starts today. Minimum: 1 page.",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "يبدأ اليوم أسبوع جديد. الحد الأدنى: صفحة واحدة.",
+  "en {\"unit\":\"pages\",\"pages\":2}": "A new week starts today. Minimum: 2 pages.",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "يبدأ اليوم أسبوع جديد. الحد الأدنى: صفحتان.",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "A new week starts today. Minimum: half a page.",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "يبدأ اليوم أسبوع جديد. الحد الأدنى: نصف صفحة.",
+  "en {\"unit\":\"lessThanPage\"}": "A new week starts today. Minimum: less than a page.",
+  "ar {\"unit\":\"lessThanPage\"}": "يبدأ اليوم أسبوع جديد. الحد الأدنى: أقل من صفحة.",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "A new week starts today. Minimum: 10 minutes.",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "يبدأ اليوم أسبوع جديد. الحد الأدنى: ١٠ دقائق.",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "A new week starts today. Minimum: 3 new lines.",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "يبدأ اليوم أسبوع جديد. الحد الأدنى: ٣ أسطر جديدة.",
+  "en {\"unit\":\"fewCards\"}": "A new week starts today. Minimum: a few cards.",
+  "ar {\"unit\":\"fewCards\"}": "يبدأ اليوم أسبوع جديد. الحد الأدنى: بطاقات قليلة."
+ },
+ "notifTLandYearZ": {
+  "en": "New Hijri year. New streak? I've tuned up my hop for it.",
+  "ar": "عام هجري جديد. سلسلة جديدة؟ وقد جهّزتُ لها قفزتي."
+ },
+ "notifTLandYearP": {
+  "en": "A new Hijri year. A good day to begin again.",
+  "ar": "عام هجري جديد، ويوم طيّب لبداية جديدة."
+ },
+ "notifTLandEidZ": {
+  "en": "Eid's done and the oil is rested. A short review to restart?",
+  "ar": "انقضى العيد واستراح الزيت. مراجعة قصيرة للبداية من جديد؟"
+ },
+ "notifTLandEidP": {
+  "en": "After Eid, a short review is an easy restart.",
+  "ar": "بعد العيد، مراجعة قصيرة بداية سهلة."
+ },
+ "notifTLandAnnivZ": {
+  "en {\"unit\":\"pages\",\"pages\":1}": "One year since we met. Anniversary hop? The step: 1 page.",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "عام كامل منذ تعارفنا. قفزة الذكرى؟ الخطوة: صفحة واحدة.",
+  "en {\"unit\":\"pages\",\"pages\":2}": "One year since we met. Anniversary hop? The step: 2 pages.",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "عام كامل منذ تعارفنا. قفزة الذكرى؟ الخطوة: صفحتان.",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "One year since we met. Anniversary hop? The step: half a page.",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "عام كامل منذ تعارفنا. قفزة الذكرى؟ الخطوة: نصف صفحة.",
+  "en {\"unit\":\"lessThanPage\"}": "One year since we met. Anniversary hop? The step: less than a page.",
+  "ar {\"unit\":\"lessThanPage\"}": "عام كامل منذ تعارفنا. قفزة الذكرى؟ الخطوة: أقل من صفحة.",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "One year since we met. Anniversary hop? The step: 10 minutes.",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "عام كامل منذ تعارفنا. قفزة الذكرى؟ الخطوة: ١٠ دقائق.",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "One year since we met. Anniversary hop? The step: 3 new lines.",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "عام كامل منذ تعارفنا. قفزة الذكرى؟ الخطوة: ٣ أسطر جديدة.",
+  "en {\"unit\":\"fewCards\"}": "One year since we met. Anniversary hop? The step: a few cards.",
+  "ar {\"unit\":\"fewCards\"}": "عام كامل منذ تعارفنا. قفزة الذكرى؟ الخطوة: بطاقات قليلة."
+ },
+ "notifTLandAnnivP": {
+  "en {\"unit\":\"pages\",\"pages\":1}": "A year since you started with Hafiz. Today's step: 1 page.",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "مرّ عام على بدايتك مع حافظ. خطوة اليوم: صفحة واحدة.",
+  "en {\"unit\":\"pages\",\"pages\":2}": "A year since you started with Hafiz. Today's step: 2 pages.",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "مرّ عام على بدايتك مع حافظ. خطوة اليوم: صفحتان.",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "A year since you started with Hafiz. Today's step: half a page.",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "مرّ عام على بدايتك مع حافظ. خطوة اليوم: نصف صفحة.",
+  "en {\"unit\":\"lessThanPage\"}": "A year since you started with Hafiz. Today's step: less than a page.",
+  "ar {\"unit\":\"lessThanPage\"}": "مرّ عام على بدايتك مع حافظ. خطوة اليوم: أقل من صفحة.",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "A year since you started with Hafiz. Today's step: 10 minutes.",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "مرّ عام على بدايتك مع حافظ. خطوة اليوم: ١٠ دقائق.",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "A year since you started with Hafiz. Today's step: 3 new lines.",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "مرّ عام على بدايتك مع حافظ. خطوة اليوم: ٣ أسطر جديدة.",
+  "en {\"unit\":\"fewCards\"}": "A year since you started with Hafiz. Today's step: a few cards.",
+  "ar {\"unit\":\"fewCards\"}": "مرّ عام على بدايتك مع حافظ. خطوة اليوم: بطاقات قليلة."
+ },
  "notifTLateZ1": {
   "en {\"unit\":\"pages\",\"pages\":1}": "Not done? Do 1 page now, or it's 1 page before 12:30 PM tomorrow.",
   "ar {\"unit\":\"pages\",\"pages\":1}": "لم يتمّ بعد؟ يكفي صفحة واحدة الآن، أو صفحة واحدة غدًا قبل ١٢:٣٠ م.",
@@ -4633,6 +4777,49 @@
   "en": "Welcome back to Hafiz. Turn your reminders back on?",
   "ar": "أهلًا بعودتك إلى حافظ. هل نعيد تشغيل التذكيرات؟"
  },
+ "home.landmark.muharram": {
+  "en": "A new Hijri year starts today.",
+  "ar": "يبدأ اليوم عام هجري جديد."
+ },
+ "home.hijri.check": {
+  "en month 1": "Has Muharram begun where you are?",
+  "ar month 1": "هل بدأ شهر محرم عندكم؟",
+  "en month 2": "Has Safar begun where you are?",
+  "ar month 2": "هل بدأ شهر صفر عندكم؟",
+  "en month 3": "Has Rabi al-Awwal begun where you are?",
+  "ar month 3": "هل بدأ شهر ربيع الأول عندكم؟",
+  "en month 4": "Has Rabi al-Thani begun where you are?",
+  "ar month 4": "هل بدأ شهر ربيع الآخر عندكم؟",
+  "en month 5": "Has Jumada al-Ula begun where you are?",
+  "ar month 5": "هل بدأ شهر جمادى الأولى عندكم؟",
+  "en month 6": "Has Jumada al-Akhirah begun where you are?",
+  "ar month 6": "هل بدأ شهر جمادى الآخرة عندكم؟",
+  "en month 7": "Has Rajab begun where you are?",
+  "ar month 7": "هل بدأ شهر رجب عندكم؟",
+  "en month 8": "Has Sha'ban begun where you are?",
+  "ar month 8": "هل بدأ شهر شعبان عندكم؟",
+  "en month 9": "Has Ramadan begun where you are?",
+  "ar month 9": "هل بدأ شهر رمضان عندكم؟",
+  "en month 10": "Has Shawwal begun where you are?",
+  "ar month 10": "هل بدأ شهر شوال عندكم؟",
+  "en month 11": "Has Dhul-Qadah begun where you are?",
+  "ar month 11": "هل بدأ شهر ذي القعدة عندكم؟",
+  "en month 12": "Has Dhul-Hijjah begun where you are?",
+  "ar month 12": "هل بدأ شهر ذي الحجة عندكم؟"
+ },
+ "home.hijri.yes": {
+  "en": "Yes",
+  "ar": "نعم"
+ },
+ "home.hijri.no": {
+  "en": "Not yet",
+  "ar": "ليس بعد"
+ },
+ "home.hijri.unsure": {
+  "en": "Not sure",
+  "ar": "لست متأكدًا",
+  "ar f": "لست متأكدة"
+ },
  "home.grow.1": {
   "en": "Ten wird days. I've put up a little shelf.",
   "ar": "عشرة أيام وِرد، وقد ثبّتُّ رفًّا صغيرًا."
@@ -7187,6 +7374,14 @@
  "set.monthCalendar.gregorian": {
   "en": "Calendar months",
   "ar": "الأشهر الميلادية"
+ },
+ "set.hijriOffset": {
+  "en": "Hijri date adjustment",
+  "ar": "تعديل التاريخ الهجري"
+ },
+ "set.hijriOffsetHint": {
+  "en": "Match the date where you live: up to 2 days earlier or later.",
+  "ar": "لمطابقة التاريخ في بلدك: حتى يومين قبله أو بعده."
  },
  "set.monthGregorian": {
   "en": "This device has no Hijri calendar, so the month goal uses calendar months.",

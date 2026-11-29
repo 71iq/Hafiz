@@ -6,9 +6,10 @@ import {
   type EngagementTimes,
 } from "@/lib/engagement/clock";
 import { realDeadline, type RealDeadline } from "@/lib/engagement/deadline";
+import { comebackStep, type Landmark } from "@/lib/engagement/comeback";
 import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import { eveningKind, type EveningHistory, type EveningKind } from "@/lib/engagement/evening";
-import { deriveFacts, gapBefore, lastWirdDay, lifetimeTier, type EngagementFacts } from "@/lib/engagement/facts";
+import { deriveFacts, gapBefore, isWirdDay, lastWirdDay, lifetimeTier, type EngagementFacts } from "@/lib/engagement/facts";
 import { hasBuildingHistory, lifecycleOf, type LifecycleState } from "@/lib/engagement/lifecycle";
 import { monthGoalFact, type MonthGoal, type MonthGoalLookup } from "@/lib/engagement/month";
 import { lineSeed, seededRandom } from "@/lib/engagement/select";
@@ -20,9 +21,9 @@ import { DEFAULT_HABIT_RULES } from "@/lib/habit/rules-date";
 import type { HabitSnapshot } from "@/lib/habit/snapshot";
 import type { HabitDay, HabitPause } from "@/lib/habit/types";
 import { lifetimeWirdDays, toDayMap } from "@/lib/habit/streak";
-import { userState } from "@/lib/habit/user-state";
 import type { DayPrayerTimes } from "@/lib/prayer/times";
 import type { DayClock } from "@/lib/notifications/clock";
+import type { HijriDate } from "@/lib/notifications/ramadan";
 import {
   buildDayTimes,
   makeUpCutoff,
@@ -73,9 +74,6 @@ const EXTRA_CAP = 1;
 const TOTAL_CAP = 3;
 /** 3.5: the bedtime reminder fires at most twice in any 7 days. */
 const BEDTIME_PER_WEEK = 2;
-/** 6.3: dormant users get one message a week for 4 weeks, then monthly until 6 months. */
-const DORMANT_WEEKLY_DAYS: readonly number[] = [30, 37, 44, 51];
-const DORMANT_MONTHLY_UNTIL_DAYS = 183;
 const MAKE_UP_LEAD_MINUTES = 90;
 /** 3.2: the earn-back note on window day 1 comes 30 minutes after the make-up cutoff, or at the anchor. */
 const EARN_BACK_AFTER_CUTOFF_MINUTES = 30;
@@ -161,8 +159,13 @@ export type PlannerInput = Readonly<{
   prefs: ReminderPrefs;
   prayers: (date: LocalDate) => DayPrayerTimes | null;
   isRamadan: (date: LocalDate) => boolean;
-  /** The first day of Ramadan, for the one dormant-user invitation (6.3). */
+  /** The first day of Ramadan, for the season invitation when `seasonOn` is left out. */
   isRamadanStart: (date: LocalDate) => boolean;
+  /**
+   * 3.11, D-32: the adjusted Hijri date, for the landmarks of someone away 31 to 119 days. Left out,
+   * or null where the device has no Hijri calendar, the Hijri landmarks are skipped.
+   */
+  hijri?: (date: LocalDate) => HijriDate | null;
   habit: HabitInput;
   /** The user's minimum wird: {{step}} is the minimum in the plan's unit, {{makeUpStep}} two of them (2.4). */
   minimum: Readonly<{ pages: number; minutes: number }>;
@@ -233,6 +236,12 @@ export type PlannerInput = Readonly<{
    * for every day.
    */
   ignoredCount?: number;
+  /**
+   * 3.10: the back-off level already announced by a quiet notice since the latest session. A plan
+   * announces a higher level once, in place of that day's first plain reminder. Left out, the level
+   * in `backoff` counts as announced.
+   */
+  quietAnnounced?: BackoffLevel;
   delivered: readonly DeliveredReminder[];
   /**
    * Reminders whose time passed that the OS still holds. They are not delivered yet, but will show, so
@@ -606,6 +615,20 @@ export function planNotifications(input: PlannerInput): PlanResult {
   const seasonOf = (date: LocalDate): Season | null =>
     input.seasonOn ? input.seasonOn(date) : input.isRamadanStart(date) ? "ramadan" : null;
   let todayLifecycle: LifecycleState | null = null;
+  // 3.11: the landmarks read the gap a date would have with no wird day before it, the adjusted
+  // Hijri date and the setup anniversary (the first wird day when no setup date is stored). A
+  // 1 Ramadan invitation counts as that week's re-entry invitation.
+  const firstWirdDay = input.habit.days.reduce<LocalDate | null>(
+    (first, day) => (isWirdDay(day) && (first === null || day.localDate < first) ? day.localDate : first),
+    null,
+  );
+  const landmarkContext = {
+    gapOn: (date: LocalDate) => gapBefore(storedDays, date, restOn),
+    hijri: input.hijri ?? (() => null),
+    setupDate: input.setupDate ?? firstWirdDay,
+    weekStart: input.weekStart,
+    seasonOn: (date: LocalDate) => planWird && prefs.types.comeback && seasonOf(date) === "ramadan",
+  };
 
   const candidates: Candidate[] = [];
   const skipped: SkippedSlot[] = [];
@@ -833,7 +856,13 @@ export function planNotifications(input: PlannerInput): PlanResult {
         if (dayNumber === START_STOP_DAY) {
           // The stop note's tap opens the first step, as the start reminders did; with nothing to
           // start, the resolver opens Home.
-          morningCandidate({ type: "quiet_notice", family: "quiet", vars: base, route: "wird", backoff: false });
+          morningCandidate({
+            type: "quiet_notice",
+            family: "quiet",
+            vars: { ...base, occasion: "stopStart" },
+            route: "wird",
+            backoff: false,
+          });
         } else if (prefs.types.wird_reminder && startDayKept(dayNumber)) {
           morningCandidate({ type: "wird_reminder", family: "start", vars: wirdVars, backoff: true });
         }
@@ -850,11 +879,10 @@ export function planNotifications(input: PlannerInput): PlanResult {
           });
         }
       } else if (prefs.types.comeback && lifecycle !== "LS-10") {
-        // LS-10 (2.6, 3.3) gets the season invitations only. The Ramadan invitation is a season
-        // notification now (3.1), sent above when it is due.
-        const comeback = comebackCadence(morning.days, date, weekday, false);
-        if (comeback) {
-          const family = comebackTier(gapBefore(storedDays, date, restOn));
+        // 3.11: the comeback ladder by the gap, then the landmarks to day 119 and the stop note.
+        // LS-10 (2.6, 3.3) gets the season invitations only, sent above when one is due.
+        const step = comebackStep(date, landmarkContext);
+        if (step?.kind === "note") {
           morningCandidate({
             type: "comeback",
             vars: {
@@ -864,10 +892,27 @@ export function planNotifications(input: PlannerInput): PlanResult {
               best: morningFacts.bestNotJustEnded ? 1 : undefined,
               longestDays: streakShown && morningFacts.longest >= 7 ? morningFacts.longest : undefined,
             },
-            family,
-            backoff: comeback.backoff,
+            family: step.family,
+            backoff: step.backoff,
             // 7.4: after 7 or more days away the tap opens Home, whose welcome back opens the step.
-            route: family === "comebackShort" ? "wird" : "home",
+            route: step.family === "comebackShort" ? "wird" : "home",
+          });
+        } else if (step?.kind === "landmark") {
+          morningCandidate({
+            type: "comeback",
+            family: "landmark",
+            vars: { ...base, ...landmarkVars(step.landmark) },
+            backoff: false,
+            route: "home",
+          });
+        } else if (step?.kind === "stop") {
+          // 3.10: LS-8 day 119, the stop note in the plain voice; only season invitations follow.
+          morningCandidate({
+            type: "quiet_notice",
+            family: "quiet",
+            vars: { ...base, occasion: "stop" },
+            backoff: false,
+            route: "home",
           });
         }
       }
@@ -1084,13 +1129,40 @@ export function planNotifications(input: PlannerInput): PlanResult {
   // again counting only the reminders the first pass kept, and the next day starts from the kept ones.
   const accepted: Candidate[] = [];
   let projectedIgnored = input.ignoredCount ?? null;
+  // 3.10: the back-off level a quiet notice already announced; a higher one is announced once.
+  let announced: BackoffLevel = input.quietAnnounced ?? input.backoff;
   const byDate = new Map<LocalDate, Candidate[]>();
   for (const candidate of [...candidates].sort((a, b) => a.at.getTime() - b.at.getTime())) {
     byDate.set(candidate.localDate, [...(byDate.get(candidate.localDate) ?? []), candidate]);
   }
   for (const date of [...byDate.keys()].sort()) {
-    const list = byDate.get(date)!;
     const dayStart = projectedIgnored;
+    const dayLevel = dayStart === null ? input.backoff : backoffLevel(dayStart);
+    // 3.4, 3.10: on the first day of a new back-off level the quiet notice takes the place of the
+    // day's first plain reminder (a morning, comeback or no-stake evening cue still to come), so
+    // the stated cadence comes before the thinning. A day with a season invitation waits.
+    let notice: Candidate | null = null;
+    let list = byDate.get(date)!;
+    if (dayLevel > announced && !list.some((candidate) => candidate.type === "season")) {
+      const index = list.findIndex(
+        (candidate) =>
+          candidate.at.getTime() > now.getTime() && !sent(candidate) && !candidate.existingOnly && announceable(candidate),
+      );
+      if (index >= 0) {
+        const replaced = list[index];
+        notice = {
+          ...replaced,
+          type: "quiet_notice",
+          family: "quiet",
+          vars: { ...replaced.vars, occasion: dayLevel === 1 ? "ease" : "weekly", weekday: input.weekStart },
+          route: "home",
+          backoff: false,
+          bucket: "wird",
+          seasonFallback: undefined,
+        };
+        list = list.map((candidate, at) => (at === index ? notice! : candidate));
+      }
+    }
     const shownToday = shown.filter((item) => item.localDate === date);
     const timeDate = (counts: (candidate: Candidate) => boolean) => {
       const timed: Candidate[] = [];
@@ -1145,6 +1217,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
     skipped.push(...final.skippedHere);
     for (const candidate of final.dropped) skipped.push(skipOf(candidate, "cap"));
     accepted.push(...final.kept);
+    if (notice && final.kept.includes(notice)) announced = dayLevel;
     if (dayStart !== null) projectedIgnored = dayStart + final.kept.filter(countedForBackoff).length;
   }
 
@@ -1253,6 +1326,7 @@ const SENSITIVE_FAMILIES: ReadonlySet<TemplateFamily> = new Set<TemplateFamily>(
   "comeback7",
   "comeback14",
   "comeback30",
+  "landmark",
   "returning",
 ]);
 
@@ -1280,6 +1354,7 @@ function iconOf(
     case "comeback7":
     case "comeback14":
     case "comeback30":
+    case "landmark":
       return "zayt_n_wave";
     case "earnBack":
     case "earnBackDay":
@@ -1391,6 +1466,23 @@ function spacingBetween(a: { type: string; morning?: boolean }, b: { type: strin
   if (pair.has("streak_at_risk") && pair.has("late_reminder")) return EVENING_BEDTIME_MINUTES;
   if ((isEveningSpaced(a.type) && b.morning) || (isEveningSpaced(b.type) && a.morning)) return WIRD_SPACING_MINUTES;
   return COLLISION_MINUTES;
+}
+
+/**
+ * 3.10: a reminder a quiet notice may replace: a plain morning, a comeback note or an evening cue
+ * with no stake, so a make-up, earn-back, grace or stake reminder keeps its news.
+ */
+function announceable(candidate: Candidate): boolean {
+  if (!countedForBackoff(candidate) || candidate.type === "remind_later") return false;
+  if (candidate.type === "wird_reminder") return isPlainMorning(candidate.family);
+  if (candidate.type === "comeback") return true;
+  if (candidate.type === "streak_at_risk") return candidate.family !== "graceStake" && candidate.family !== "streakEvening";
+  return false;
+}
+
+/** 8.2.12: a landmark's line and the Hijri month it names. */
+function landmarkVars(landmark: Landmark): TemplateVars {
+  return { occasion: landmark.kind, month: landmark.month };
 }
 
 /** NOT-09: the merged al-Kahf notification stands in for the morning wird reminder, so it counts. */
@@ -1538,43 +1630,6 @@ function timingProblem(
     !keptByBackoff(level, candidate.localDate, clock.weekdayOf(candidate.localDate), weekStart)
   ) {
     return "backoff";
-  }
-  return null;
-}
-
-/**
- * 6.3 cadence for a user without a live streak. At-risk weekly: daily. At-risk monthly: Fridays,
- * Mondays and the 1st of the month (fresh starts). Dormant: weekly for 4 weeks, then the 1st of
- * each month until 6 months, then stop, except one invitation on the first day of Ramadan.
- */
-export function comebackCadence(
-  days: readonly HabitDay[],
-  date: LocalDate,
-  weekday: number,
-  ramadanStart: boolean,
-): { backoff: boolean; ramadan: boolean } | null {
-  const past = days.filter((day) => day.localDate < date).map((day) => day.localDate);
-  if (past.length === 0) return null;
-  const active = new Set(days.filter((day) => day.localDate <= date).map((day) => day.localDate));
-  const firstDate = past.reduce((min, value) => (value < min ? value : min));
-  const lastActive = past.reduce((max, value) => (value > max ? value : max));
-  const state = userState(active, firstDate, date);
-  const firstOfMonth = date.endsWith("-01");
-  if (state === "at_risk_weekly") return { backoff: true, ramadan: false };
-  if (state === "at_risk_monthly") {
-    return weekday === 5 || weekday === 1 || firstOfMonth ? { backoff: true, ramadan: false } : null;
-  }
-  if (state === "dormant") {
-    if (ramadanStart) return { backoff: false, ramadan: true };
-    const since = diffDays(lastActive, date);
-    if (DORMANT_WEEKLY_DAYS.includes(since)) return { backoff: false, ramadan: false };
-    if (
-      since <= DORMANT_MONTHLY_UNTIL_DAYS &&
-      firstOfMonth &&
-      since > DORMANT_WEEKLY_DAYS[DORMANT_WEEKLY_DAYS.length - 1]
-    ) {
-      return { backoff: false, ramadan: false };
-    }
   }
   return null;
 }

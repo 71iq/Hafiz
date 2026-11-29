@@ -149,6 +149,12 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "Sheet rows and chip groups mirror through MirroredRow; text follows the interface direction.",
   ),
   entry(
+    "components/habit/HijriCheckCard.tsx",
+    "card",
+    "rntl",
+    "The question and its three stacked answers follow the interface direction; the month is named in the interface language (WIRD-20).",
+  ),
+  entry(
     "components/habit/MotivationCheckCard.tsx",
     "card",
     "rntl",

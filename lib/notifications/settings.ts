@@ -202,6 +202,8 @@ export const backoffSchema = z.object({
   since: z.string().nullable().optional(),
   /** The last log row already counted, so a run adds only rows after it (lib/notifications/log.ts). */
   cursor: z.object({ at: z.string(), id: z.string() }).nullable().optional(),
+  /** 3.10: the level a quiet notice already announced since `since`, so each is announced once. */
+  announced: z.union([z.literal(0), z.literal(1), z.literal(2)]).optional(),
 });
 export type BackoffState = z.infer<typeof backoffSchema>;
 

@@ -111,8 +111,7 @@
       "covers": ["probe:14"],
       "now": "03:00",
       "history": [{ "from": -17, "to": -8, "status": "done" }],
-      "expect": { "headline": "fresh_start" },
-      "pending": [{ "wp": "WP-12", "rule": "the comeback ladder sends the day-7 note, then day 10" }]
+      "expect": { "headline": "fresh_start" }
     },
     {
       "id": "probe-missed30",
@@ -152,10 +151,7 @@
       "now": "03:00",
       "backoff": { "level": 2, "ignored": 20 },
       "setupDaysAgo": 60,
-      "expect": { "headline": "empty" },
-      "pending": [
-        { "wp": "WP-12", "rule": "a never-started user reaches LS-10 at 28 days and gets the stop note (D13)" }
-      ]
+      "expect": { "headline": "empty" }
     },
     {
       "id": "probe-kahf-late",

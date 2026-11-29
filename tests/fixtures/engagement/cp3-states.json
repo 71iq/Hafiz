@@ -125,8 +125,7 @@
       "setupDaysAgo": 40,
       "history": [{ "from": -19, "to": -10, "status": "done" }],
       "session": { "at": "17:00" },
-      "expect": { "headline": "fresh_start" },
-      "pending": [{ "wp": "WP-12", "rule": "the comeback-7 ladder sends only child-eligible lines (P-14)" }]
+      "expect": { "headline": "fresh_start" }
     },
     {
       "id": "cp3-month-impossible-day-12",

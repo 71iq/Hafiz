@@ -303,6 +303,19 @@ describe("Home streak card model (engagement 8.3, WP-06)", () => {
     homeCard(overview(days, {}, at(minutes)), "en", { now: at(minutes), showZayt: true, ...extra });
   const preds = (key: string) => (COPY_META as Readonly<Record<string, CopyMeta>>)[key]?.preds ?? [];
 
+  it("notes the new Hijri year on 1 Muharram on the adjusted date, all day and in both locales (6.8)", () => {
+    const value = overview(twelve, {}, at(15 * 60));
+    const newYear = (date: string) => (date === addDays(TODAY, 1) ? { year: 1449, month: 1, day: 1 } : { year: 1448, month: 12, day: 29 });
+    const plain = homeCard(value, "en", { now: at(15 * 60), hijri: newYear });
+    expect(plain.model.notes.map((note) => note.key)).not.toContain("home.landmark.muharram");
+    // With +1, today reads as tomorrow's Hijri date.
+    const adjusted = { ...value, settings: { ...value.settings, hijriOffset: 1 } };
+    const en = homeCard(adjusted, "en", { now: at(15 * 60), hijri: newYear });
+    expect(en.model.notes.find((note) => note.key === "home.landmark.muharram")?.text).toBe("A new Hijri year starts today.");
+    const ar = homeCard(adjusted, "ar", { now: at(9 * 60), hijri: newYear });
+    expect(ar.model.notes.find((note) => note.key === "home.landmark.muharram")?.text).toBe("يبدأ اليوم عام هجري جديد.");
+  });
+
   it("words an open day by the real deadline: steady, a grace-stake evening, another evening and bedtime", () => {
     const day = cardAt(twelve, 15 * 60);
     expect(day.model.message.text).toBe("Keep your streak going today: 1 page.");
@@ -951,6 +964,20 @@ describe("WirdSettingsSection engagement rows (WIRD-13, WIRD-15, D-53)", () => {
     fireEvent.press(view.getByText(ar["set.monthOff"]));
     await waitFor(async () => expect((await readHabitSettings(store.db)).monthGoal).toBeNull());
     await waitFor(() => expect(view.queryByText(ar["set.monthCalendar"])).toBeNull());
+  });
+
+  it("sets the Hijri date adjustment from 2 days earlier to 2 days later as a synced setting (D-32, WIRD-20)", async () => {
+    const view = renderSettings("ar");
+    const ar = strings.ar;
+    expect(await view.findByText(ar["set.hijriOffset"])).toBeTruthy();
+    expect(view.getByText(ar["set.hijriOffsetHint"])).toBeTruthy();
+    for (const label of ["\u2212٢", "\u2212١", "٠", "+١", "+٢"]) expect(view.getByText(label)).toBeTruthy();
+    fireEvent.press(view.getByText("+١"));
+    await waitFor(async () => expect((await readHabitSettings(store.db)).hijriOffset).toBe(1));
+    const queued = await store.db.getAllAsync<{ row_id: string }>("SELECT row_id FROM sync_queue WHERE table_name = 'user_settings'");
+    expect(queued.map((row) => row.row_id)).toContain("habit_hijri_offset");
+    fireEvent.press(view.getByText("\u2212٢"));
+    await waitFor(async () => expect((await readHabitSettings(store.db)).hijriOffset).toBe(-2));
   });
 
   it("turns Show my streak off as a synced setting, logs the opt-out and turns it back on (6.10)", async () => {

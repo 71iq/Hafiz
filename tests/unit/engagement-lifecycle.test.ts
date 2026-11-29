@@ -26,7 +26,8 @@ import { toDayMap } from "@/lib/habit/streak";
 import type { HabitDay } from "@/lib/habit/types";
 import { formatNumber } from "@/lib/i18n/count";
 import { makeUpCutoff } from "@/lib/notifications/day-times";
-import { hijriDateOf } from "@/lib/notifications/ramadan";
+import { adjustedHijriDateOf, hijriDateOf } from "@/lib/notifications/ramadan";
+import { seasonOnDate } from "@/lib/notifications/schedule";
 import { planNotifications, type DeliveredReminder } from "@/lib/notifications/planner";
 import { replayHabit } from "@/lib/notifications/habit-projection";
 import { engagementTimes } from "@/lib/engagement/clock";
@@ -1737,6 +1738,82 @@ describe("pending behavior, turned on by later packages", () => {
   it.todo(
     "WP-18 P-17: the evening kind is stored in engagement_log per date and read through settleEveningKind by the notification, widget, Home and session end",
   );
+});
+
+describe("WP-12 the comeback ladder, landmarks and the stop notes", () => {
+  const family = (templateId: string) => templateById(templateId)?.family;
+  const variants = (prefix: string) => fixtures.filter((entry) => entry.id === prefix || entry.id.startsWith(`${prefix}-`));
+  /** The comeback-type slots of a case, by the gap they fall on. */
+  const ladder = (c: Case, last: LocalDate) =>
+    c.slots
+      .filter(({ slot }) => slot.type === "comeback" || slot.type === "quiet_notice")
+      .map(({ slot }) => [diffDays(last, slot.localDate), slot.type, family(slot.templateId)]);
+
+  for (const fixture of variants("ls7-away-20")) {
+    it(`${fixture.id}: from gap 20, only the day-21 note in the week (3.11)`, () => {
+      const c = caseOf(fixture);
+      expect(ladder(c, addDays(c.today, -20))).toEqual([[21, "comeback", "comeback14"]]);
+    });
+  }
+
+  for (const fixture of variants("ls8-away-40")) {
+    it(`${fixture.id}: from gap 40, one week-start landmark a week and nothing else (3.11)`, () => {
+      const c = caseOf(fixture);
+      const sent = ladder(c, addDays(c.today, -40));
+      expect(sent).toHaveLength(1);
+      expect(sent[0][2]).toBe("landmark");
+      const slot = c.slots.find(({ slot }) => slot.type === "comeback")!.slot;
+      // The harness has no Hijri calendar and no anniversary in range, so the week start carries it.
+      expect([slot.vars.occasion, c.clock.weekdayOf(slot.localDate)]).toEqual(["week", c.planner.weekStart]);
+      // Every landmark line is child-eligible (P-14).
+      expect(COPY_META[slot.templateId as keyof typeof COPY_META]).not.toHaveProperty("adult");
+    });
+  }
+
+  for (const fixture of variants("ls10-quiet")) {
+    it(`${fixture.id}: after day 119 nothing but the season invitations, and none fall this week (3.11)`, () => {
+      expect(caseOf(fixture).slots).toEqual([]);
+    });
+  }
+
+  it("probe-missed7: the day-10 and day-14 notes, nothing between (3.11)", () => {
+    const c = caseOf(fixtures.find((entry) => entry.id === "probe-missed7")!);
+    expect(ladder(c, addDays(c.today, -8))).toEqual([
+      [10, "comeback", "comeback7"],
+      [14, "comeback", "comeback14"],
+    ]);
+  });
+
+  it("probe-never-active-backoff: a never-started user stops on day 28 with the plain note, then LS-10 (D13)", () => {
+    const c = caseOf(fixtures.find((entry) => entry.id === "probe-never-active-backoff")!);
+    const habit = { ...c.planner.habit, hasPlan: true };
+    // Set up 60 days ago: day 61 is LS-10, so nothing comes.
+    const quiet = planNotifications({ ...c.planner, habit, startSince: c.planner.setupDate });
+    expect([quiet.lifecycle, quiet.slots]).toEqual(["LS-10", []]);
+    // Day 28 falls in the week: the stop note, in the plain voice, and nothing after it.
+    const stop = planNotifications({ ...c.planner, habit, startSince: addDays(c.today, -25), showZayt: true });
+    const notes = stop.slots.filter((slot) => slot.type === "quiet_notice");
+    expect(notes.map((slot) => [slot.localDate, slot.templateId, slot.largeIcon])).toEqual([
+      [addDays(c.today, 2), "notifTQuietStopStartP", undefined],
+    ]);
+    expect(stop.slots.filter((slot) => slot.localDate > addDays(c.today, 2))).toEqual([]);
+  });
+
+  it("cp3-child-gap-10: the child's comeback notes are child-eligible lines (P-14)", () => {
+    const c = caseOf(fixtures.find((entry) => entry.id === "cp3-child-gap-10")!);
+    const comebacks = c.slots.filter(({ slot }) => slot.type === "comeback");
+    expect(comebacks.map(({ slot }) => diffDays(addDays(c.today, -10), slot.localDate))).toEqual([14]);
+    for (const { slot } of comebacks) expect(COPY_META[slot.templateId as keyof typeof COPY_META]).not.toHaveProperty("adult");
+  });
+
+  it("v2-hijri-offset: the season and the landmarks read the adjusted Hijri date (D-32)", () => {
+    const c = caseOf(fixtures.find((entry) => entry.id === "v2-hijri-offset")!);
+    // Umm al-Qura puts 1 Ramadan 1448 on 8 February 2027; with +1 the fixture's day, the 7th, is 1 Ramadan.
+    expect(hijriDateOf("2027-02-08")).toEqual({ year: 1448, month: 9, day: 1 });
+    expect(seasonOnDate(c.today, 0)).toBeNull();
+    expect(seasonOnDate(c.today, 1)).toBe("ramadan");
+    expect(adjustedHijriDateOf(c.today, 1)).toEqual({ year: 1448, month: 9, day: 1 });
+  });
 });
 
 describe("WP-09 the full planner", () => {

@@ -490,6 +490,15 @@
           "children": []
         },
         {
+          "id": "home.hijri",
+          "title": "Hijri check after Maghrib on the 29th, the date adjustment and the 1 Muharram line",
+          "kind": "widget",
+          "cases": ["WIRD-20"],
+          "uses": ["home.wird", "settings.wird", "reminders.delivery", "reminders.prayer"],
+          "native": false,
+          "children": []
+        },
+        {
           "id": "home.extras",
           "title": "Wird extras: complete or hide",
           "kind": "widget",

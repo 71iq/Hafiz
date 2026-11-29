@@ -31,6 +31,7 @@ import {
   ENGAGEMENT_LISTENER_KEY,
   HABIT_SETTING_KEYS,
   LISTENER_MAX_LENGTH,
+  MAX_HIJRI_OFFSET,
   MONTH_GOAL_OPTIONS,
   readHabitSettings,
   type HabitSettings,
@@ -59,6 +60,15 @@ const WEEKDAY_NAME_KEYS = [
   "habitWeekdayFriday",
   "habitWeekdaySaturday",
 ] as const satisfies readonly (keyof UIStrings)[];
+
+/** D-32: the Hijri adjustment's choices, 2 days earlier to 2 days later. */
+const HIJRI_OFFSETS = Array.from({ length: 2 * MAX_HIJRI_OFFSET + 1 }, (_, index) => index - MAX_HIJRI_OFFSET);
+
+/** "+1", "0" or "−2", with Arabic-Indic digits in Arabic; the sign stays before the digit. */
+function signedNumber(value: number, language: "en" | "ar"): string {
+  const digits = formatNumber(Math.abs(value), language);
+  return value > 0 ? `+${digits}` : value < 0 ? `\u2212${digits}` : digits;
+}
 
 /** A short page count for a segmented chip: "½", "1" or "١", under a "Pages" caption. */
 function shortPages(pages: number, language: "en" | "ar"): string {
@@ -433,6 +443,19 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
                 { value: "hijri", label: s["set.monthCalendar.hijri"] },
                 { value: "gregorian", label: s["set.monthCalendar.gregorian"] },
               ]}
+            />
+          </Row>
+        ) : null}
+
+        {/* D-32, WIRD-20: the Hijri date adjustment, where the device has a Hijri calendar. */}
+        {hijriAvailable ? (
+          <Row label={s["set.hijriOffset"]} hint={s["set.hijriOffsetHint"]} dir={dir}>
+            <ToggleGroup<string>
+              dir={dir}
+              value={String(settings.hijriOffset)}
+              onValueChange={(value) => save(() => writeUserSetting(db, HABIT_SETTING_KEYS.hijriOffset, value))}
+              items={HIJRI_OFFSETS.map((offset) => ({ value: String(offset), label: signedNumber(offset, language) }))}
+              itemClassName="flex-auto px-2"
             />
           </Row>
         ) : null}

@@ -58,6 +58,7 @@ import { useHomeCard } from "@/lib/engagement/use-home-card";
 import { formatClockTime } from "@/lib/engagement/home-card";
 import { MotivationCheckCard } from "@/components/habit/MotivationCheckCard";
 import { TimingOfferCard } from "@/components/habit/TimingOfferCard";
+import { HijriCheckCard } from "@/components/habit/HijriCheckCard";
 import { logEngagement } from "@/lib/engagement/log";
 import { WirdReminderBanner } from "@/components/notifications/WirdReminderBanner";
 import { HabitBreakSheet } from "@/components/habit/HabitBreakSheet";
@@ -993,6 +994,8 @@ export default function HomeScreen() {
           {habit ? <MotivationCheckCard db={db} overview={habit} language={uiLanguage} s={s} /> : null}
           {/* 3.8: the one timing note or offer due (REMIND-08). */}
           {habit ? <TimingOfferCard db={db} overview={habit} language={uiLanguage} s={s} /> : null}
+          {/* 6.8, D-32: has the month begun where you are? After Maghrib on the 29th (WIRD-20). */}
+          {habit ? <HijriCheckCard db={db} today={habit.today} language={uiLanguage} s={s} /> : null}
         </View>
 
         {welcomeBack === "engagement" && habit && wird && step && returnFacts?.lastWirdDay && returnFacts.gap !== null ? (

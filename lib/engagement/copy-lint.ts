@@ -368,6 +368,8 @@ function titleKeyFor(line: LintLine): string | null {
       return "notifTitleKahf";
     case "season":
       return "notifTitleSeason";
+    case "landmark":
+      return "notifTitleComeback";
     default:
       return line.meta.family.startsWith("comeback") ? "notifTitleComeback" : null;
   }
@@ -440,7 +442,7 @@ export function lintCopy(lines: readonly LintLine[], allLines: readonly LintLine
       if (/(^|[^{])\b(wb|light|cs|adult): /.test(text) || /\[f\]/.test(text)) add("predicate-text", key, text, locale);
       const bangs = (text.match(/[!！]/g) ?? []).length;
       if (bangs > 1) add("exclamation", key, "more than one exclamation mark", locale);
-      const noBang = meta.family.startsWith("comeback") || isStakeStreak(line) || hasPred(line, "stake.grace");
+      const noBang = meta.family.startsWith("comeback") || meta.family === "landmark" || isStakeStreak(line) || hasPred(line, "stake.grace");
       if (noBang && bangs > 0) add("exclamation", key, "exclamation mark in a comeback or stake line", locale);
       if (RELIGIOUS.test(text) && !RELIGIOUS_TEXT_ALLOWED.has(key)) add("religious-text", key, text, locale);
     });

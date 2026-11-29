@@ -239,12 +239,17 @@ describe("rescheduleReminders", () => {
     const result = await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
     expect(result.status).toBe("scheduled");
     expect(scheduledTypes().slice(0, 2)).toEqual([`${TODAY} streak_at_risk`, `${TODAY} wird_reminder`]);
-    // Two counted reminders a day reach 7 unanswered by day 4, so from then on the batch sends every
-    // other day (NOT-09). Every day without a reminder was left out by that back-off and nothing else.
+    // The counted reminders reach 7 unanswered on day 5, so from day 6 the batch sends every other
+    // day (NOT-09), and day 6's reminder becomes the quiet notice that says so (3.10). The day-7
+    // comeback note is not under back-off (3.11). Any day without a reminder was left out by that
+    // back-off and nothing else.
     const dates = new Set(fake.scheduled.map((item) => item.data.localDate));
     for (let offset = 0; offset < 4; offset += 1) expect(dates.has(addDays(TODAY, offset))).toBe(true);
+    const notices = fake.scheduled.filter((item) => item.data.type === "quiet_notice");
+    expect(notices.map((item) => [item.data.localDate, item.request.body])).toEqual([
+      [addDays(TODAY, 5), "Reminders will come every other day for now. You can change this in Settings."],
+    ]);
     const missing = Array.from({ length: 7 }, (_, offset) => addDays(TODAY, offset)).filter((date) => !dates.has(date));
-    expect(missing.length).toBeGreaterThan(0);
     for (const date of missing) {
       expect(result.plan?.skipped.filter((item) => item.localDate === date).every((item) => item.reason === "backoff")).toBe(true);
     }
@@ -588,6 +593,31 @@ describe("rescheduleReminders", () => {
     expect(await level("2027-02-11")).toBe(0);
   });
 
+  it("remembers a shown back-off notice until the next session, so each level is announced once (3.10)", async () => {
+    // Seven ignored reminders, then the every-other-day notice shown on 2 November.
+    for (let offset = 0; offset < 7; offset += 1) {
+      const shown = at(addDays("2026-10-25", offset), 5, 20);
+      await addLogRow(`ignored-${offset}`, "wird_reminder", shown, shown);
+    }
+    const notice = at("2026-11-02", 5, 20);
+    await store.db.runAsync(
+      `INSERT INTO notification_log (id, type, template_id, local_date, scheduled_for, os_id, delivered_at, opened_at, converted, cancelled_at)
+       VALUES ('ease', 'quiet_notice', 'notifTQuietEaseP', '2026-11-02', ?, NULL, ?, NULL, 0, NULL)`,
+      [notice.toISOString(), notice.toISOString()],
+    );
+    const context = () => loadReminderContext(store.db, { now: at("2026-11-03", 3), language: "en" });
+    expect((await context()).quietAnnounced).toBe(1);
+    await rescheduleReminders(store.db, { now: at("2026-11-03", 3), language: "en" });
+    expect(storedSetting(LOCAL_KEYS.backoff)).toMatchObject({ level: 1, announced: 1 });
+    expect(fake.scheduled.filter((item) => item.request.body.startsWith("Reminders will come every other day"))).toEqual([]);
+    // The notice row leaves the log; the stored record still holds it.
+    await store.db.runAsync("DELETE FROM notification_log WHERE id = 'ease'");
+    expect((await context()).quietAnnounced).toBe(1);
+    // A session starts the tally over, and with it the announcement.
+    await insertSession("s-back", at("2026-11-03", 2));
+    expect((await context()).quietAnnounced).toBe(0);
+  });
+
   it("adds new ignored reminders to the stored total after old rows are pruned (NOT-09)", async () => {
     // Runs only record outcomes here, so the log holds just these rows.
     await writeReminderPref(store.db, { kind: "enabled", value: false });
@@ -901,10 +931,11 @@ describe("when the day is done (2.9.2, 3.12)", () => {
 
     await writeReminderPref(store.db, { kind: "badge", value: true });
     const result = await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
-    // Each wird reminder is replaced, so the scheduled one carries the badge.
-    expect(result.kept).toBe(0);
+    // Each wird reminder is replaced, so the scheduled one carries the badge. The back-off quiet
+    // notice (3.10) is not about today's wird, so it keeps its place and has none.
+    expect(result.kept).toBe(1);
     expect(badges().length).toBeGreaterThan(0);
-    expect(badges().every((item) => item.badge)).toBe(true);
+    expect(badges().every((item) => item.badge === (item.type !== "quiet_notice"))).toBe(true);
 
     // The review reminder is not about today's wird, so it sets no badge.
     jest.mocked(loadReviewLeft).mockResolvedValue({ hasPlan: true, left: true });
@@ -1310,7 +1341,9 @@ describe("line memory and success counts (3.9, WP-10)", () => {
     const rows = store.sql.prepare("SELECT type, template_id, local_date, scheduled_for, language, pool, surface FROM notification_log").all() as Record<string, string>[];
     expect(rows.length).toBe(fake.scheduled.length);
     for (const row of rows) {
-      expect(row).toEqual(expect.objectContaining({ language: "ar", pool: "zayt", surface: "notification" }));
+      // Quiet notices speak in the plain voice only (D-56).
+      const pool = row.type === "quiet_notice" ? "plain" : "zayt";
+      expect(row).toEqual(expect.objectContaining({ language: "ar", pool, surface: "notification" }));
     }
     const stored = picks("notification");
     expect(stored.map((pick) => `${pick.local_date} ${pick.slot} ${pick.key}`).sort()).toEqual(

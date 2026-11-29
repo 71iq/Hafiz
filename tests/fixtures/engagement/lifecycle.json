@@ -108,8 +108,7 @@
       "history": [{ "from": -40, "to": -20, "status": "done" }],
       "session": { "at": "09:00" },
       "expect": { "headline": "fresh_start" },
-      "matrix": { "profile": ["self", "child"] },
-      "pending": [{ "wp": "WP-12", "rule": "gap day 14 and day 21 notes only" }]
+      "matrix": { "profile": ["self", "child"] }
     },
     {
       "id": "ls8-away-40",
@@ -120,8 +119,7 @@
       "history": [{ "from": -60, "to": -40, "status": "done" }],
       "session": { "at": "09:00" },
       "expect": { "headline": "fresh_start" },
-      "matrix": { "profile": ["self", "child"] },
-      "pending": [{ "wp": "WP-12", "rule": "day 30, then landmarks to day 119, then the stop note" }]
+      "matrix": { "profile": ["self", "child"] }
     },
     {
       "id": "ls9-returning",
@@ -147,13 +145,7 @@
       "history": [{ "from": -170, "to": -150, "status": "done" }],
       "session": { "at": "09:00" },
       "expect": { "headline": "fresh_start" },
-      "matrix": { "profile": ["self", "child"] },
-      "pending": [
-        {
-          "wp": "WP-12",
-          "rule": "only the 1 Ramadan and 1 Muharram invitations within 365 days of the last wird day, then nothing"
-        }
-      ]
+      "matrix": { "profile": ["self", "child"] }
     },
     {
       "id": "ls-p-paused",

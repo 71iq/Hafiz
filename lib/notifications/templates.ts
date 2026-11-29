@@ -54,6 +54,10 @@ import { COUNTED_FOR_BACKOFF, WIRD_TYPES, type NotificationType, type PlannedSlo
  *   when it is 7 days or more and the streak is shown (`longest ≥ 7`).
  * - ramadan: the date is in Ramadan, for `!ramadan` lines.
  * - lifetimeTier: the lifetime tier before the date (D-35), for the premise arcs (D-57).
+ * - occasion: which landmark (8.2.12: month, year, eid, anniversary, week) or quiet notice (8.2.16:
+ *   ease, weekly, stopStart, stop) a slot is; a line of those families names its own.
+ * - month: the Hijri month a landmark starts, 1 to 12, for {{month}} and {{month:gen}}.
+ * - weekday: the week-start weekday (0 is Sunday) the weekly quiet notice names.
  */
 export type TemplateVar =
   | "days"
@@ -97,7 +101,10 @@ export type TemplateVar =
   | "multiDevice"
   | "best"
   | "longestDays"
-  | "lifetimeTier";
+  | "lifetimeTier"
+  | "occasion"
+  | "month"
+  | "weekday";
 
 /** The pool a slot draws from. */
 export type TemplateFamily =
@@ -122,6 +129,7 @@ export type TemplateFamily =
   | "comeback7"
   | "comeback14"
   | "comeback30"
+  | "landmark"
   | "season"
   | "kahf"
   | "kahfMerged"
@@ -146,6 +154,8 @@ export type NotificationTemplate = Readonly<{
   fallback: boolean;
   /** A season line names its season (8.2.15), so it needs the slot's season to be that one. */
   season?: string;
+  /** A landmark or quiet-notice line names its occasion (8.2.12, 8.2.16), so it needs the slot's. */
+  occasion?: string;
   /** A `cond` line reads true even if today was done on another device (2.9.3). */
   cond: boolean;
 }>;
@@ -173,6 +183,7 @@ const FAMILY_TYPE: Readonly<Record<TemplateFamily, NotificationType>> = {
   comeback7: "comeback",
   comeback14: "comeback",
   comeback30: "comeback",
+  landmark: "comeback",
   season: "season",
   kahf: "friday_kahf",
   kahfMerged: "friday_kahf",
@@ -222,6 +233,8 @@ const VARIABLE_VALUE: Readonly<Record<string, TemplateVar>> = {
   count: "count",
   target: "target",
   longestDays: "longestDays",
+  month: "month",
+  weekday: "weekday",
 };
 
 /** Predicates the planner can prove today, and the flag or value each needs. */
@@ -286,6 +299,25 @@ const SEASON_OF_KEY: Readonly<Record<string, string>> = {
   notifTSeasonShawwal: "shawwal",
 };
 
+/** 8.2.12 and 8.2.16: each landmark and quiet-notice line and the occasion it is for. */
+const OCCASION_OF_KEY: Readonly<Record<string, string>> = {
+  notifTLandHijriZ: "month",
+  notifTLandHijriP: "month",
+  notifTLandWeekZ: "week",
+  notifTLandWeekP: "week",
+  notifTLandYearZ: "year",
+  notifTLandYearP: "year",
+  notifTLandEidZ: "eid",
+  notifTLandEidP: "eid",
+  notifTLandAnnivZ: "anniversary",
+  notifTLandAnnivP: "anniversary",
+  notifTQuietEaseP: "ease",
+  notifTQuietWeeklyP: "weekly",
+  notifTQuietStopStartP: "stopStart",
+  notifTQuietStopP: "stop",
+};
+const OCCASION_FAMILIES: ReadonlySet<TemplateFamily> = new Set<TemplateFamily>(["landmark", "quiet"]);
+
 function templateFromMeta(key: string, meta: CopyMeta): NotificationTemplate | null {
   if (meta.surface !== "notification") return null;
   const family = meta.family as TemplateFamily;
@@ -335,6 +367,11 @@ function templateFromMeta(key: string, meta: CopyMeta): NotificationTemplate | n
     if (!season) return null;
     needs.add("season");
   }
+  const occasion = OCCASION_FAMILIES.has(family) ? OCCASION_OF_KEY[key] : undefined;
+  if (OCCASION_FAMILIES.has(family)) {
+    if (!occasion) return null;
+    needs.add("occasion");
+  }
   if (family === "makeUp" && !needs.has("graceCovers")) without.push("graceCovers");
   return {
     id: key,
@@ -348,6 +385,7 @@ function templateFromMeta(key: string, meta: CopyMeta): NotificationTemplate | n
     zayt,
     fallback: meta.fallback === true,
     ...(season ? { season } : {}),
+    ...(occasion ? { occasion } : {}),
     cond: (meta.preds ?? []).includes("cond"),
   };
 }
@@ -456,6 +494,7 @@ function eligible(template: NotificationTemplate, vars: TemplateVars): boolean {
     template.needs.every((name) => present(vars, name)) &&
     template.without.every((name) => !present(vars, name)) &&
     (template.season === undefined || vars.season === template.season) &&
+    (template.occasion === undefined || vars.occasion === template.occasion) &&
     Object.entries(template.values).every(([name, allowed]) => allowed!.includes(Number(vars[name as TemplateVar])))
   );
 }
@@ -677,6 +716,7 @@ function titleKeysOf(
     case "comeback7":
     case "comeback14":
     case "comeback30":
+    case "landmark":
       return ["notifTitleComeback"];
   }
 }
@@ -720,8 +760,14 @@ function copyValues(
       case "count":
       case "target":
       case "longestDays":
+      case "month":
         values[name] = Number(raw);
         break;
+      case "weekday": {
+        const weekday = Number(raw);
+        if (Number.isInteger(weekday) && weekday >= 0 && weekday <= 6) values.weekday = strings[language][WEEKDAY_KEYS[weekday]];
+        break;
+      }
       case "season": {
         const label = SEASON_LABEL[String(raw)];
         if (label) values.season = notificationsStrings[language][label];

@@ -378,8 +378,7 @@
       "setupDaysAgo": 60,
       "history": [{ "from": -10, "to": -1, "status": "done" }],
       "expect": { "headline": "at_risk", "streak": 10 },
-      "future": { "hijriOffset": 1 },
-      "pending": [{ "wp": "WP-12", "rule": "seasons and landmarks use the adjusted Hijri date" }]
+      "future": { "hijriOffset": 1 }
     },
     {
       "id": "v2-tz-change",

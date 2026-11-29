@@ -6,7 +6,7 @@ import type { DayStatus, HabitDay, HabitPause } from "@/lib/habit/types";
 import type { DayClock } from "@/lib/notifications/clock";
 import { createHabitProjector, replayHabit, type HabitProjectionInput } from "@/lib/notifications/habit-projection";
 import { graceFacts } from "@/lib/engagement/facts";
-import { comebackCadence, planNotifications, type PlannerInput } from "@/lib/notifications/planner";
+import { planNotifications, type PlannerInput } from "@/lib/notifications/planner";
 import { DEFAULT_REMINDER_PREFS } from "@/lib/notifications/types";
 import type { DayPrayerTimes } from "@/lib/prayer/times";
 
@@ -96,11 +96,6 @@ function expectSameAsReplay(input: HabitProjectionInput, from: LocalDate, dates:
           at,
           grace: graceFacts(toDayMap(full.days), date, input.habit.rules ?? DEFAULT_HABIT_RULES),
         });
-      }
-      for (const ramadanStart of [false, true]) {
-        expect(comebackCadence(fast.days, date, CLOCK.weekdayOf(date), ramadanStart)).toEqual(
-          comebackCadence(full.days, date, CLOCK.weekdayOf(date), ramadanStart),
-        );
       }
     }
   }

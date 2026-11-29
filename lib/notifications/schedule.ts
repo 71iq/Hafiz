@@ -55,6 +55,7 @@ import {
 } from "@/lib/notifications/log";
 import {
   backoffLevel,
+  type BackoffLevel,
   engagementClockOf,
   isCoveredToday,
   isSetAsideToday,
@@ -71,7 +72,7 @@ import {
 import { notifyRemindersRescheduled } from "@/lib/notifications/events";
 import { reminderPlatform } from "@/lib/notifications/platform";
 import type { PresentedReminder, ReminderData, ReminderResponse, ScheduledReminder } from "@/lib/notifications/platform-types";
-import { hijriDateOf, isRamadan, RAMADAN_MONTH } from "@/lib/notifications/ramadan";
+import { adjustedHijriDateOf, hijriDateOf, isRamadan, MUHARRAM_MONTH, RAMADAN_MONTH } from "@/lib/notifications/ramadan";
 import {
   backoffSchema,
   type BackoffState,
@@ -119,6 +120,8 @@ export type ReminderContext = Readonly<{
   sessionStarts: string[];
   /** NOT-09: reminders ignored since the latest session, with the last log row already counted. */
   ignored: IgnoredTally;
+  /** 3.10: the back-off level a quiet notice announced since that session. */
+  quietAnnounced: BackoffLevel;
   /** Log ids the OS still holds, when this run listed them. */
   stillScheduled: ReadonlySet<string> | undefined;
   language: Language;
@@ -200,17 +203,33 @@ function isRamadanStart(date: LocalDate): boolean {
   return hijri !== null && hijri.month === RAMADAN_MONTH && hijri.day === 1;
 }
 
-const MUHARRAM_MONTH = 1;
-
 /**
  * 3.11, 8.2.15: the season invitation a date carries, on the adjusted Hijri date (D-32): 1 Ramadan
  * or 1 Muharram. Null where the runtime has no Hijri calendar.
  */
 export function seasonOnDate(date: LocalDate, hijriOffset: number): "ramadan" | "muharram" | null {
-  const hijri = hijriDateOf(addDays(date, hijriOffset));
+  const hijri = adjustedHijriDateOf(date, hijriOffset);
   if (hijri === null || hijri.day !== 1) return null;
   if (hijri.month === RAMADAN_MONTH) return "ramadan";
   return hijri.month === MUHARRAM_MONTH ? "muharram" : null;
+}
+
+/** 8.2.16: the back-off level each announcement states. */
+const ANNOUNCED_BY_TEMPLATE: Readonly<Record<string, BackoffLevel>> = { notifTQuietEaseP: 1, notifTQuietWeeklyP: 2 };
+
+/** 3.10: the higher of the stored announcement and any fired after the latest session (`since`). */
+export function announcedLevel(
+  stored: BackoffLevel,
+  fired: readonly Pick<NotificationLogRow, "template_id" | "scheduled_for">[],
+  since: string | null,
+): BackoffLevel {
+  const from = since === null ? -Infinity : Date.parse(since);
+  let level = stored;
+  for (const row of fired) {
+    const announced = ANNOUNCED_BY_TEMPLATE[row.template_id];
+    if (announced !== undefined && Date.parse(row.scheduled_for) > from && announced > level) level = announced;
+  }
+  return level;
 }
 
 /** D-59: this install's key ID, made by WP-14 with the heartbeat; null until then. */
@@ -357,6 +376,13 @@ export async function loadReminderContext(
     return first ? { surah: first.surah } : {};
   };
   const ignored = advanceIgnoredTally(previous, backoffRows, latestSession, now, stillScheduled);
+  // 3.10: the back-off level a quiet notice already announced since the latest session: the stored
+  // one for the same session, or one the log shows fired after it. A new session starts over.
+  const quietAnnounced = announcedLevel(
+    storedBackoff && storedBackoff.since === ignored.since ? (storedBackoff.announced ?? 0) : 0,
+    log.filter((row) => row.type === "quiet_notice" && isFired(row, now, stillScheduled)),
+    ignored.since,
+  );
   // The review list is read only for the second sitting. A failed read sends no review reminder.
   const reviewLeft = prefs.reviewAnchor
     ? await loadReviewLeft(db, now).catch((error: unknown) => {
@@ -413,9 +439,12 @@ export async function loadReminderContext(
     monthGoal: (settled, date, makeUpDate) =>
       monthGoalForSettings({ days: settled, date, settings: habitSettings, language: lang, makeUpDate }),
     seasonOn: (date) => seasonOnDate(date, habitSettings.hijriOffset),
+    // 3.11, D-32: the landmarks read the adjusted Hijri date; none where the device has no calendar.
+    hijri: (date) => adjustedHijriDateOf(date, habitSettings.hijriOffset),
     weekStart: effectiveWeekStart(habitSettings, lang),
     backoff: backoffLevel(ignored.count),
     ignoredCount: ignored.count,
+    quietAnnounced,
     delivered,
     late,
     remindLater,
@@ -433,6 +462,7 @@ export async function loadReminderContext(
     log,
     sessionStarts,
     ignored,
+    quietAnnounced,
     stillScheduled,
     language: lang,
     surahNames,
@@ -616,6 +646,7 @@ async function recordOutcomes(db: DatabaseExecutor, context: ReminderContext, no
   await markConverted(db, findConversions(context.log, context.sessionStarts, now, context.stillScheduled));
   const { count, since, cursor } = context.ignored;
   const level = backoffLevel(count);
+  const announced = context.quietAnnounced;
   const stored = await readLocalSetting(db, LOCAL_KEYS.backoff, backoffSchema);
   const unchanged =
     stored !== null &&
@@ -623,9 +654,10 @@ async function recordOutcomes(db: DatabaseExecutor, context: ReminderContext, no
     stored.level === level &&
     stored.since === since &&
     stored.cursor?.at === cursor?.at &&
-    stored.cursor?.id === cursor?.id;
+    stored.cursor?.id === cursor?.id &&
+    (stored.announced ?? 0) === announced;
   if (!unchanged) {
-    const state: BackoffState = { consecutive_ignored: count, level, since, cursor };
+    const state: BackoffState = { consecutive_ignored: count, level, since, cursor, ...(announced > 0 ? { announced } : {}) };
     await writeLocalSetting(db, LOCAL_KEYS.backoff, state);
   }
   await pruneLog(db, now);

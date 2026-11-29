@@ -7,7 +7,6 @@ import { buildDayTimes, isQuietAt } from "@/lib/notifications/day-times";
 import { projectHabit } from "@/lib/notifications/habit-projection";
 import {
   backoffLevel,
-  comebackCadence,
   engagementClockOf,
   inQuietNight,
   planNotifications,
@@ -733,21 +732,6 @@ describe("planNotifications", () => {
     expect(planNotifications({ ...base, habit: done, remindLater: pending }).slots.some((slot) => slot.type === "remind_later")).toBe(false);
   });
 
-  it("follows the 6.3 comeback cadence", () => {
-    const at = (offset: number) => addDays(TODAY, offset);
-    const weekly = days(streak(3, -3));
-    expect(comebackCadence(weekly, TODAY, 4, false)).toEqual({ backoff: true, ramadan: false });
-    const monthly = days(streak(3, -10));
-    expect(comebackCadence(monthly, TODAY, 4, false)).toBeNull();
-    expect(comebackCadence(monthly, at(1), 5, false)).toEqual({ backoff: true, ramadan: false });
-    const dormant = days(streak(3, -30));
-    expect(comebackCadence(dormant, TODAY, 4, false)).toEqual({ backoff: false, ramadan: false });
-    expect(comebackCadence(dormant, at(1), 5, false)).toBeNull();
-    const longGone = days(streak(3, -200));
-    expect(comebackCadence(longGone, "2026-12-01", 2, false)).toBeNull();
-    expect(comebackCadence(longGone, TODAY, 4, true)).toEqual({ backoff: false, ramadan: true });
-  });
-
   it("opens Home from a comeback note after 7 or more days away, where the welcome back opens the step (7.4)", () => {
     const routes = (endOffset: number) =>
       planNotifications(input({ habit: { days: days(streak(3, endOffset)), pause: null } }))
@@ -755,8 +739,8 @@ describe("planNotifications", () => {
         .map((slot) => [slot.templateId?.slice(0, 10), slot.route]);
     // Away 3 days: the short comeback opens today's step.
     expect(routes(-4)).toEqual([[expect.stringMatching(/^notifTBack/), "wird"]]);
-    // Away 30 days (the dormant weekly note): Home.
-    expect(routes(-31)).toEqual([[expect.stringMatching(/^notifTBack/), "home"]]);
+    // Away 30 days (the 30-day note, 3.11): Home.
+    expect(routes(-30)).toEqual([[expect.stringMatching(/^notifTBack/), "home"]]);
     const ramadan = planNotifications(
       input({ habit: { days: days(streak(3, -200)), pause: null }, isRamadanStart: (date) => date === TODAY }),
     );
