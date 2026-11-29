@@ -101,6 +101,50 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
     }
   });
 
+  it("gives a phone in night mode the night variant of every scene, with light ink (PHONE-2 G3)", () => {
+    const art = fs.readFileSync(
+      path.join(root, "android/app/src/main/java/com/anonymous/hafiz/widget/WidgetArt.kt"),
+      "utf8",
+    );
+    const renderer = fs.readFileSync(
+      path.join(root, "android/app/src/main/java/com/anonymous/hafiz/widget/WidgetRenderer.kt"),
+      "utf8",
+    );
+    const mapping = /fun nightScene\(scene: String\): String =\s*when \(scene\) \{([\s\S]*?)\n    \}/.exec(art)![1];
+    const nightOf = (scene: string): string => {
+      for (const [, keys, value] of mapping.matchAll(/^\s*(.+?) -> ("\w+"|scene)$/gm)) {
+        if (keys.trim() === "else" || [...keys.matchAll(/"(\w+)"/g)].some((m) => m[1] === scene)) {
+          return value === "scene" ? scene : value.slice(1, -1);
+        }
+      }
+      throw new Error(`No night scene for ${scene}`);
+    };
+    // The primary ink per scene, from WidgetArt.ink; light ink means a dark sky.
+    const inks = new Map(
+      [...art.matchAll(/"(\w+)" -> Ink\(color\("#([0-9A-F]{6})"\)/g)].map((m) => [m[1], m[2]] as const),
+    );
+    const luminance = (hex: string) => {
+      const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+      const linear = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+      return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+    };
+    for (const scene of WIDGET_SCENES) {
+      const night = nightOf(scene);
+      expect([scene, (WIDGET_SCENES as readonly string[]).includes(night)]).toEqual([scene, true]);
+      expect([scene, night, luminance(inks.get(night)!) > 0.5]).toEqual([scene, night, true]);
+      // A sky that is already dark keeps itself.
+      if (luminance(inks.get(scene) ?? "000000") > 0.5) expect([scene, night]).toEqual([scene, scene]);
+    }
+    // A done day turns gold at night, not plain night.
+    expect(nightOf("radiant")).toBe("radiant_night");
+    // From Android 12 the launcher picks each pair when it inflates, so the widget follows the phone
+    // without Hafiz waking; before that the renderer reads the system's own night mode.
+    expect(renderer).toContain("views.setColorInt(id, method, tone.day, tone.night)");
+    expect(renderer).toContain('views.setIcon(id, "setImageIcon"');
+    expect(renderer).toContain("Resources.getSystem().configuration.uiMode");
+    expect(renderer).not.toMatch(/WidgetArt\.ink\(entry\.scene\)/);
+  });
+
   it("packages the warm bounce, notification moods and lifetime artwork", () => {
     const names = fs.readdirSync(path.join(res, "drawable-nodpi"));
     for (const mood of ["wave", "warm", "eager", "ready", "shimmer"]) {
@@ -153,7 +197,7 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
     const room = buckets.filter(([, , , , , rest]) => rest.includes("propView = true") && !rest.includes("propRoom = false"));
     expect(room.map((m) => m[1]).sort()).toEqual(["TALL", "TALL_ROOMY", "TILE"]);
     expect(renderer).toContain("if (bucket.propView && pose != null) {");
-    expect(renderer).toContain("val prop = if (zayt != null && bucket.propRoom) WidgetArt.prop(entry.tier");
+    expect(renderer).toContain("val prop = if (zayt != null && bucket.propRoom && sky != null) sky.ink { WidgetArt.prop(entry.tier");
   });
 
   it("keeps the roomy 4 by 2 identical to the regular one except for Zayt's width cap", () => {

@@ -34,6 +34,18 @@ object WidgetArt {
       else -> Ink(color("#142D35"), color("#203E45"), color("#9A3412"))
     }
 
+  /**
+   * PHONE-2 G3: the sky a phone in night mode shows for a scene. A done, safe or milestone day keeps
+   * its gold as the gold night; every other light sky, the make-up dawns included, turns to night,
+   * and the dark skies (dusk, night, midnight) stay. Zayt, the line and the lamp still carry the level.
+   */
+  fun nightScene(scene: String): String =
+    when (scene) {
+      "radiant", "radiant_night", "milestone" -> "radiant_night"
+      "dusk", "midnight" -> scene
+      else -> "night"
+    }
+
   fun scene(scene: String, wide: Boolean): Int =
     when (scene) {
       "dawn" -> if (wide) R.drawable.hafiz_widget_scene_dawn_wide else R.drawable.hafiz_widget_scene_dawn_sq

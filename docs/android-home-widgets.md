@@ -35,7 +35,7 @@ Android offers **Hafiz streak**, a 2×2 tile, and **Hafiz wird** at 4×2. Both u
 
 No layout crops Zayt: each stands the whole figure, shadow included, 6 dp above the bottom of its slot, clear of the rounded corners. Android 12 and later round every widget's corners. Before that, launchers do not, so the renderer draws the sky at the widget's reported size with the card's 16 dp radius.
 
-With **Show Zayt** on, the background is the scene. With it off, each layout shows a plain card in the app's theme, the System theme following the launcher's day or night colours. An expired or unreadable timeline gets the neutral text layout.
+With **Show Zayt** on, the background is the scene. The scene follows the phone: with the phone in night mode, a done, safe or milestone day shows the gold night and every other light sky turns to night, with the matching light text, while dusk, night and midnight stay. A light phone keeps the timeline's own sky, which turns to night from the evening start. From Android 12 the launcher picks the day or night colors and art each time it draws the widget, so the widget changes with the phone without waking Hafiz; earlier versions pick when Hafiz renders, at the next scheduled refresh. With it off, each layout shows a plain card in the app's theme, the System theme following the launcher's day or night colours. An expired or unreadable timeline gets the neutral text layout.
 
 The launcher picker shows a sample done day. **Settings → General → Home screen widget** uses the current local state for the native pin dialog where the launcher supports it. The one-time, post-session offer keeps its place behind rest, encouragement and reminder prompts.
 

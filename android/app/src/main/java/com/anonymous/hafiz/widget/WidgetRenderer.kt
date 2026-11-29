@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
@@ -15,6 +16,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -254,45 +256,51 @@ object WidgetRenderer {
 
     // A lit flame keeps its own colors; zero and calm waiting flames are one color, tinted like the
     // text. A color filter of 0 leaves the drawable as it is, clearing a tint from a reapplied view.
-    var flame = WidgetArt.flame(entry)
-    var flameTint = 0
+    // PHONE-2 G3: with Zayt, the scene follows the phone. Each color and image is a pair, the scene's
+    // own for a light phone and its night variant's for a dark one; the plain cards use one value.
+    val sky = if (pose != null) Sky(entry.scene) else null
+    val night = Sky.systemNight()
+    var flameTint = Tone.of(0)
     // The one-color lamps' tints, the outline of a day off and the unlit lamp; 0 keeps the System theme's own.
-    var outTint = 0
-    var waitTint = 0
-    var outline = WidgetArt.Outline.SYSTEM
+    var outTint = Tone.of(0)
+    var waitTint = Tone.of(0)
+    var outline = Tone.of(WidgetArt.Outline.SYSTEM)
     // Week row colors: label, open-day flame, kept and empty dots. 0 keeps the System theme's own.
-    var weekColors = intArrayOf(0, 0, 0)
-    if (pose != null) {
-      val ink = WidgetArt.ink(entry.scene)
-      val scene = WidgetArt.scene(entry.scene, bucket.wideScene)
-      val rounded = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) roundedScene(context, scene, size) else null
-      if (rounded != null) views.setImageViewBitmap(R.id.widget_scene, rounded) else views.setImageViewResource(R.id.widget_scene, scene)
-      views.setTextColor(R.id.widget_count, if (entry.flame == "lit") ink.lit else ink.primary)
-      views.setTextColor(R.id.widget_line, ink.primary)
-      if (bucket.laterView) views.setTextColor(R.id.widget_later, ink.secondary)
-      outTint = ink.secondary
-      waitTint = ink.primary
-      outline = if (ink.light) WidgetArt.Outline.LIGHT else WidgetArt.Outline.DARK
-      weekColors = intArrayOf(ink.secondary, ink.primary, ink.secondary)
+    var weekColors = listOf(Tone.of(0), Tone.of(0), Tone.of(0))
+    if (sky != null) {
+      val rounded = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) roundedScene(context, sky.image(night, bucket.wideScene), size) else null
+      if (rounded != null) {
+        views.setImageViewBitmap(R.id.widget_scene, rounded)
+      } else {
+        setImage(context, views, R.id.widget_scene, sky.tone { WidgetArt.scene(it, bucket.wideScene) }, night)
+      }
+      setColor(views, R.id.widget_count, "setTextColor", sky.ink { if (entry.flame == "lit") it.lit else it.primary }, night)
+      setColor(views, R.id.widget_line, "setTextColor", sky.ink { it.primary }, night)
+      if (bucket.laterView) setColor(views, R.id.widget_later, "setTextColor", sky.ink { it.secondary }, night)
+      outTint = sky.ink { it.secondary }
+      waitTint = sky.ink { it.primary }
+      outline = sky.ink { if (it.light) WidgetArt.Outline.LIGHT else WidgetArt.Outline.DARK }
+      weekColors = listOf(sky.ink { it.secondary }, sky.ink { it.primary }, sky.ink { it.secondary })
     } else if (colors != null) {
       views.setInt(R.id.widget_scene, "setColorFilter", colors.surface)
       views.setTextColor(R.id.widget_count, colors.accentText)
       views.setTextColor(R.id.widget_line, colors.textPrimary)
       if (bucket.laterView) views.setTextColor(R.id.widget_later, colors.textSecondary)
-      outTint = colors.textSecondary
-      waitTint = colors.accent
-      outline = if (Color.luminance(colors.textPrimary) > 0.5f) WidgetArt.Outline.LIGHT else WidgetArt.Outline.DARK
-      weekColors = intArrayOf(colors.textSecondary, colors.accent, colors.textSecondary)
+      outTint = Tone.of(colors.textSecondary)
+      waitTint = Tone.of(colors.accent)
+      outline = Tone.of(if (Color.luminance(colors.textPrimary) > 0.5f) WidgetArt.Outline.LIGHT else WidgetArt.Outline.DARK)
+      weekColors = listOf(Tone.of(colors.textSecondary), Tone.of(colors.accent), Tone.of(colors.textSecondary))
     }
+    var flame = Tone.of(WidgetArt.flame(entry))
     when (entry.flame) {
       "outline" -> flameTint = outTint
       "unlit" -> flameTint = waitTint
       // A stake evening's lamp glows, still: no pulse counts the evening down (D-60).
-      "glow" -> flame = WidgetArt.glow(outline)
+      "glow" -> flame = outline.map { WidgetArt.glow(it) }
     }
-    views.setImageViewResource(R.id.widget_flame, flame)
+    setImage(context, views, R.id.widget_flame, flame, night)
     // The System theme's unlit drawables carry the launcher's day or night color themselves.
-    if (pose != null || colors != null) views.setInt(R.id.widget_flame, "setColorFilter", flameTint)
+    if (pose != null || colors != null) setColor(views, R.id.widget_flame, "setColorFilter", flameTint, night)
 
     showText(views, R.id.widget_count, entry.count)
     val zayt = if (bucket.art) pose else null
@@ -306,16 +314,17 @@ object WidgetRenderer {
     // The plan or grace note is spoken in the label only; the widget stays minimal (owner, 2026-11-21).
     // The Later time is the one note shown, on the sizes with room for it.
     if (bucket.laterView) showText(views, R.id.widget_later, entry.later)
-    if (bucket.weekView) showWeek(views, entry.week, weekColors)
+    if (bucket.weekView) showWeek(views, entry.week, weekColors, night)
 
     views.setViewVisibility(R.id.widget_art, if (zayt == null) View.GONE else View.VISIBLE)
     if (zayt != null) WidgetZayt.forEntry(entry).bind(views, motion)
     // The prop belongs to Zayt's scene: none on the plain card or where Zayt is hidden. The plain
     // layouts are inflated apart from the scene ones, where the prop starts hidden.
     if (bucket.propView && pose != null) {
-      val prop = if (zayt != null && bucket.propRoom) WidgetArt.prop(entry.tier, WidgetArt.ink(entry.scene).light) else 0
-      if (prop != 0) views.setImageViewResource(R.id.widget_prop, prop)
-      views.setViewVisibility(R.id.widget_prop, if (prop != 0) View.VISIBLE else View.GONE)
+      // A tier from 1 has a prop on every sky; it is lit for the sky behind it.
+      val prop = if (zayt != null && bucket.propRoom && sky != null) sky.ink { WidgetArt.prop(entry.tier, it.light) } else Tone.of(0)
+      if (prop.day != 0) setImage(context, views, R.id.widget_prop, prop, night)
+      views.setViewVisibility(R.id.widget_prop, if (prop.day != 0) View.VISIBLE else View.GONE)
     }
 
     // Engagement 4.6: the al-Kahf tap and its label go with the line, so a size that hides the line
@@ -328,21 +337,71 @@ object WidgetRenderer {
   }
 
   /** The 4 by 2 widget's last seven days, oldest at the start; Arabic runs them right to left. */
-  private fun showWeek(views: RemoteViews, week: List<WidgetDay>, colors: IntArray) {
+  private fun showWeek(views: RemoteViews, week: List<WidgetDay>, colors: List<Tone<Int>>, night: Boolean) {
     views.setViewVisibility(R.id.widget_week, if (week.size == WEEK_LABELS.size) View.VISIBLE else View.GONE)
     if (week.size != WEEK_LABELS.size) return
-    val (label, open, dot) = colors.toList()
+    val (label, open, dot) = colors
     for ((index, day) in week.withIndex()) {
       views.setTextViewText(WEEK_LABELS[index], day.label)
-      if (label != 0) views.setTextColor(WEEK_LABELS[index], label)
+      if (label.day != 0) setColor(views, WEEK_LABELS[index], "setTextColor", label, night)
       views.setImageViewResource(WEEK_MARKS[index], WidgetArt.day(day.mark))
       val tint = when (day.mark) {
-        "lit" -> 0
+        "lit" -> Tone.of(0)
         "open" -> open
         else -> dot
       }
       // Only the System theme leaves the drawables' own day or night colors.
-      if (label != 0) views.setInt(WEEK_MARKS[index], "setColorFilter", tint)
+      if (label.day != 0) setColor(views, WEEK_MARKS[index], "setColorFilter", tint, night)
+    }
+  }
+
+  /** A value for a light phone and one for a phone in night mode. */
+  private data class Tone<T>(val day: T, val night: T) {
+    fun <R> map(transform: (T) -> R): Tone<R> = Tone(transform(day), transform(night))
+    fun pick(night: Boolean): T = if (night) this.night else day
+
+    companion object {
+      fun <T> of(value: T): Tone<T> = Tone(value, value)
+    }
+  }
+
+  /**
+   * PHONE-2 G3: a scene and the variant a phone in night mode shows instead, so values-night is never
+   * covered by a day sky. The timeline keeps its evening rule for a light phone.
+   */
+  private class Sky(scene: String) {
+    private val scenes = Tone(scene, WidgetArt.nightScene(scene))
+
+    fun <R> tone(pick: (String) -> R): Tone<R> = scenes.map(pick)
+    fun <R> ink(pick: (WidgetArt.Ink) -> R): Tone<R> = scenes.map { pick(WidgetArt.ink(it)) }
+    fun image(night: Boolean, wide: Boolean): Int = WidgetArt.scene(scenes.pick(night), wide)
+
+    companion object {
+      /**
+       * Whether the phone is in night mode now, from the system's own configuration rather than the
+       * app's theme. Before Android 12 the renderer picks with it; from 12 the launcher picks at each
+       * inflation, so a widget changes with the phone without waking Hafiz.
+       */
+      fun systemNight(): Boolean =
+        (Resources.getSystem().configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    }
+  }
+
+  /** Calls an int setter with the color for the phone's mode, chosen by the launcher from Android 12. */
+  private fun setColor(views: RemoteViews, id: Int, method: String, tone: Tone<Int>, night: Boolean) {
+    if (tone.day == tone.night || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+      views.setInt(id, method, tone.pick(night))
+    } else {
+      views.setColorInt(id, method, tone.day, tone.night)
+    }
+  }
+
+  /** Shows the drawable for the phone's mode, chosen by the launcher from Android 12. */
+  private fun setImage(context: Context, views: RemoteViews, id: Int, tone: Tone<Int>, night: Boolean) {
+    if (tone.day == tone.night || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+      views.setImageViewResource(id, tone.pick(night))
+    } else {
+      views.setIcon(id, "setImageIcon", Icon.createWithResource(context, tone.day), Icon.createWithResource(context, tone.night))
     }
   }
 
