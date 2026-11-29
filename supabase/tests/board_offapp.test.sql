@@ -6,6 +6,9 @@
 -- false in the weekly wird-day row, made up or done, whatever its flags. It still counts in
 -- private.habit_streak. A real session uploaded for the same day by another device wins the merge
 -- tie and counts again. A day with no session id (an older client's or reconcile's) still counts.
+-- An off-app day that a 1.0.21 client recited in Hafiz keeps the mark, because that client writes no
+-- habit row for a day already done and a session-less reconcile row loses the tie, but it counts
+-- once a review_sessions row or a study_log row exists for that date, as on the phone's outline.
 \set ON_ERROR_STOP 1
 \set QUIET 1
 \pset pager off
@@ -97,6 +100,46 @@ BEGIN
     SELECT sum(private.board_points(hz_offapp.uid(2), w))::INTEGER
     FROM (VALUES (hz_offapp.week()), (hz_offapp.week() - 7)) AS weeks(w)), 1);
   PERFORM hz_offapp.eq('the streak is unchanged', private.habit_streak(hz_offapp.uid(2), hz_offapp.today()), 2);
+END $$;
+
+-- User 3, last week. Monday: off-app on a 1.0.22 phone, then a 1.0.21 tablet records its session
+-- and the reconcile uploads a session-less row that loses the tie. Tuesday: off-app, then reviews in
+-- Hafiz with no session row (study_log only). Wednesday: off-app, then a 1.0.21 make-up review for it
+-- graded on Thursday (makeup_for). Friday: off-app with a deleted session, which does not count.
+SELECT hz_offapp.login(hz_offapp.uid(3));
+SET ROLE authenticated;
+SELECT hz_offapp.upload(hz_offapp.uid(3), hz_offapp.week() - 7, 'done', '!offapp:aaaaaaaa-0000-4000-8000-000000000001');
+INSERT INTO public.review_sessions (user_id, id, kind, started_at, local_date, tz, pages_reviewed, minimum_met,
+  created_at, updated_at)
+VALUES (hz_offapp.uid(3), 'tablet-session', 'wird', now(), to_char(hz_offapp.week() - 7, 'YYYY-MM-DD'), 'UTC', 1, true,
+  now(), now());
+SELECT hz_offapp.upload(hz_offapp.uid(3), hz_offapp.week() - 7, 'done', NULL);
+SELECT hz_offapp.upload(hz_offapp.uid(3), hz_offapp.week() - 6, 'done', '!offapp:aaaaaaaa-0000-4000-8000-000000000002');
+INSERT INTO public.study_log (user_id, card_id, rating, state, due, stability, difficulty, elapsed_days, scheduled_days,
+  reviewed_at, local_date)
+VALUES (hz_offapp.uid(3), '1:1', 3, 2, now(), 5, 5, 1, 3, now(), to_char(hz_offapp.week() - 6, 'YYYY-MM-DD'));
+SELECT hz_offapp.upload(hz_offapp.uid(3), hz_offapp.week() - 5, 'made_up', '!offapp:aaaaaaaa-0000-4000-8000-000000000003');
+INSERT INTO public.study_log (user_id, card_id, rating, state, due, stability, difficulty, elapsed_days, scheduled_days,
+  reviewed_at, local_date, makeup_for)
+VALUES (hz_offapp.uid(3), '1:2', 3, 2, now(), 5, 5, 1, 3, now(), to_char(hz_offapp.week() - 4, 'YYYY-MM-DD'),
+  to_char(hz_offapp.week() - 5, 'YYYY-MM-DD'));
+SELECT hz_offapp.upload(hz_offapp.uid(3), hz_offapp.week() - 3, 'done', '!offapp:aaaaaaaa-0000-4000-8000-000000000005');
+INSERT INTO public.review_sessions (user_id, id, kind, started_at, local_date, tz, created_at, updated_at, deleted_at)
+VALUES (hz_offapp.uid(3), 'deleted-session', 'wird', now(), to_char(hz_offapp.week() - 3, 'YYYY-MM-DD'), 'UTC',
+  now(), now(), now());
+RESET ROLE;
+
+DO $$
+BEGIN
+  PERFORM hz_offapp.eq('the session-less reconcile row keeps the off-app mark', (
+    SELECT source_session_id FROM public.habit_days
+    WHERE user_id = hz_offapp.uid(3) AND local_date = to_char(hz_offapp.week() - 7, 'YYYY-MM-DD')),
+    '!offapp:aaaaaaaa-0000-4000-8000-000000000001');
+  PERFORM hz_offapp.eq('off-app days recited in Hafiz count, a deleted session does not',
+    private.week_wird_days(hz_offapp.uid(3), hz_offapp.week() - 7),
+    '[true, true, true, false, false, false, false]'::JSONB);
+  PERFORM hz_offapp.eq('and earn their points',
+    private.board_points(hz_offapp.uid(3), hz_offapp.week() - 7), 3);
 END $$;
 
 DELETE FROM auth.users WHERE id::TEXT LIKE '00000000-0000-4000-8162-%';

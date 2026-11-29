@@ -1786,7 +1786,9 @@ $$;
 -- PTS-02: per wird day, 1 for the minimum, +1 for the full wird, +1 for a completed manzil cycle, at
 -- most 3. Only recited days count; excused, paused and grace days add nothing (SB-03). Dates more
 -- than a day ahead of UTC cannot have been recited yet, so they never count. A day entered as done
--- away from Hafiz ('!offapp:' session id) adds nothing either (D-62), though it keeps the streak.
+-- away from Hafiz ('!offapp:' session id) adds nothing either (D-62), though it keeps the streak,
+-- unless reviews or a session in Hafiz exist for that date: a 1.0.21 client records its session but
+-- never replaces the mark, and the phone's outline (readSelfReportedDates) follows the same rule.
 CREATE OR REPLACE FUNCTION private.board_points(member UUID, week_start DATE)
 RETURNS INTEGER
 LANGUAGE sql
@@ -1797,7 +1799,11 @@ AS $$
   FROM public.habit_days AS h
   WHERE h.user_id = member
     AND h.status IN ('done', 'made_up', 'earned_back')
-    AND left(COALESCE(h.source_session_id, ''), 8) <> '!offapp:'
+    AND (left(COALESCE(h.source_session_id, ''), 8) <> '!offapp:'
+      OR EXISTS (SELECT 1 FROM public.study_log AS l
+        WHERE l.user_id = member AND (l.local_date = h.local_date OR l.makeup_for = h.local_date))
+      OR EXISTS (SELECT 1 FROM public.review_sessions AS r
+        WHERE r.user_id = member AND r.local_date = h.local_date AND r.deleted_at IS NULL))
     AND h.local_date >= to_char(week_start, 'YYYY-MM-DD')
     AND h.local_date < to_char(week_start + 7, 'YYYY-MM-DD')
     AND h.local_date <= to_char((now() AT TIME ZONE 'UTC')::DATE + 1, 'YYYY-MM-DD');
@@ -1805,7 +1811,7 @@ $$;
 
 -- Wird days in a week, Monday first, as seven booleans. Excused, paused and grace days are false
 -- like any other day without a wird, so no reason or excuse is ever visible (SB-03). So are days
--- entered as done away from Hafiz (D-62).
+-- entered as done away from Hafiz with no reviews or session in Hafiz that date (D-62).
 CREATE OR REPLACE FUNCTION private.week_wird_days(member UUID, week_start DATE)
 RETURNS JSONB
 LANGUAGE sql
@@ -1818,7 +1824,11 @@ AS $$
       WHERE h.user_id = member
         AND h.local_date = to_char(week_start + offs, 'YYYY-MM-DD')
         AND h.status IN ('done', 'made_up', 'earned_back')
-        AND left(COALESCE(h.source_session_id, ''), 8) <> '!offapp:'
+        AND (left(COALESCE(h.source_session_id, ''), 8) <> '!offapp:'
+          OR EXISTS (SELECT 1 FROM public.study_log AS l
+            WHERE l.user_id = member AND (l.local_date = h.local_date OR l.makeup_for = h.local_date))
+          OR EXISTS (SELECT 1 FROM public.review_sessions AS r
+            WHERE r.user_id = member AND r.local_date = h.local_date AND r.deleted_at IS NULL))
     )
     ORDER BY offs
   )
