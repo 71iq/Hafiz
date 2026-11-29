@@ -43,7 +43,7 @@ The launcher picker shows a sample done day. **Settings → General → Home scr
 
 The count is the streak, or wird days with Show streak off; a first day and a fresh start show none, never 0. The lamp beside it follows lifetime wird days and never shrinks: a lit lamp grows through nine stages, gaining a glow, a second tongue, a white-hot core and glints, then a brass lantern ring at 700 wird days and blossoms in place of the glints at 1,000. While today waits, the lamp is an outline with an ember. On an evening when the streak or a grace day is at stake the ember glows, still: no lamp pulses or counts down. A day off shows the plain outline.
 
-The line is short and follows the same urgency. A done day has none, since the lit flame and the gold scene already say it. With Show numbers off the count is hidden and no line names a figure, so a done day says "Done today". The plan and grace notes are spoken by TalkBack only.
+The line is short and follows the same urgency. A done day gets a short line of its own, such as "Done today". With Show numbers off the count is hidden and no line names a figure, so a line that needs one falls back to its plain form. The plan and grace notes are spoken by TalkBack only.
 
 The 4×2 widget from 130 dp tall adds a week row: the last seven days with today last, each under its weekday letter. A recited day is a small lit flame, a day kept by grace, an excuse or a pause is a soft dot, today's open day is the ember, and any other day is an empty ring. Nothing marks a day as missed.
 
@@ -63,19 +63,19 @@ While today is open, the level follows the real deadline (bedtime, or the make-u
 
 A child's widget, Show streak off, calmer evenings and Show today's deadline off stay calm and steady. The make-up window has its own dawn, which turns rose as the cutoff nears, with the same upbeat poses.
 
-| State                    | Scene                         | Zayt            | Line                  | Tap   |
-| ------------------------ | ----------------------------- | --------------- | --------------------- | ----- |
-| Begin                    | Dawn, or night in the evening | Welcome wave    | Start your streak     | Study |
-| After a lost streak      | Dawn                          | Welcome wave    | Fresh start: 1 page   | Study |
-| Open day                 | By level                      | By level        | By level              | Study |
-| Make-up available        | Dawn, then rose               | By level        | Make up by the cutoff | Study |
-| Earning back, open       | By level                      | By level        | Earning back: n of 3  | Study |
-| Earning back, today done | Sunrise, or gold night        | Happy smile     | Today counts: n of 3  | Study |
-| Done                     | Gold, or gold night           | Happy smile     | None                  | Study |
-| Safe, review left        | Gold, or gold night           | Warm smile      | Review left today     | Study |
-| Milestone                | Gold burst                    | Milestone still | None, or review left  | Study |
-| Kept                     | Calm                          | Seated          | Streak kept for today | Home  |
-| Paused                   | Calm                          | Seated          | Paused until the date | Home  |
+| State                     | Scene                         | Zayt            | Line                                                              | Tap   |
+| ------------------------- | ----------------------------- | --------------- | ----------------------------------------------------------------- | ----- |
+| Begin                     | Dawn, or night in the evening | Welcome wave    | First wird: 1 page · Your first wird is ready                     | Study |
+| After a lost streak       | Dawn                          | Welcome wave    | Fresh start: 1 page                                               | Study |
+| Open day                  | By level                      | By level        | By level                                                          | Study |
+| Make-up available         | Dawn, then rose               | By level        | Yesterday counts till 12:30 · Make up till 12:30 in the last hour | Study |
+| Earning back, open        | By level                      | By level        | Today and tomorrow · Full wird today                              | Study |
+| Earning back, today done  | Sunrise, or gold night        | Happy smile     | Today counts                                                      | Study |
+| Done                      | Gold, or gold night           | Happy smile     | Done today · Full wird done!                                      | Study |
+| Safe, review left         | Gold, or gold night           | Warm smile      | Today counts. Review left                                         | Study |
+| Milestone                 | Gold burst                    | Milestone still | 14 days in a row!                                                 | Study |
+| Kept, excused or rest day | Calm                          | Seated          | Streak safe today                                                 | Home  |
+| Paused                    | Calm                          | Seated          | Streak safe today                                                 | Home  |
 
 The evening scenes for done and begin start at the evening start or 20:00, whichever comes first. A late finish is one with under 4 hours left before midnight, read from when today's habit day was recorded, or from the review session that earned it when an excuse came first. The widget never displays Quran text, an excuse category or a count of days away. These changes send no notification.
 
