@@ -44,6 +44,8 @@ jest.mock("@/lib/reflection-journey/schema", () => ({
   loadAndValidateReflectionJourneySeed: jest.fn(),
 }));
 jest.mock("../../assets/data/surah-english-names.json", () => ({ __esModule: true, default: [] }));
+// init.ts notes the Android version at startup; expo-application needs more of React Native than this mock has.
+jest.mock("@/lib/app-update/build-info", () => ({ installedAppVersion: () => null }));
 
 function isSqlInputValue(value: unknown): value is SQLInputValue {
   return (
