@@ -88,8 +88,19 @@ describe("the session-end result per moment (8.6, 5.4)", () => {
   it("says today counts with review left and no page counts, never that the streak is safe (8.6)", () => {
     for (const showStreak of [true, false]) {
       const m = model(steady(20), { remaining: 3, pages: null }, {}, { showStreak });
-      expect(m.card?.title).toEqual({ key: "se.kept.plain", text: "Today counts. Some review is left for today." });
+      expect(m.card?.title).toEqual({ key: "se.kept.plain", text: "Today counts. More of today's plan is left." });
       expect(JSON.stringify(m.card)).not.toMatch(/safe/i);
+    }
+  });
+
+  it("names no review left when only today's memorization lesson is open (8.6)", () => {
+    // remaining counts the open lesson (memorizeOpen); no review pages are due today.
+    for (const pages of [null, { done: 0, total: 0 }]) {
+      const m = model(steady(20), { remaining: 1, pages });
+      expect(m.card?.title.key).toBe("se.kept.plain");
+      expect(m.card?.title.text).not.toMatch(/review/i);
+      const ar = model(steady(20), { remaining: 1, pages, language: "ar" });
+      expect(ar.card?.title.text).not.toMatch(/مراجعة/);
     }
   });
 

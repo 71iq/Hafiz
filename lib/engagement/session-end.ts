@@ -720,7 +720,8 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
     } else if (planLeft === true && context.pages && context.pages.total > 0) {
       title = line("se.kept", { doneN: context.pages.done, total: context.pages.total });
     } else if (planLeft === true) {
-      // DAY-KEPT without page counts (an ayah plan, or cards left): today counts and review is left.
+      // DAY-KEPT without page counts (an ayah plan, cards or only today's lesson left): today counts and
+      // some of the plan is left. It names no kind of work, since the lesson alone may be what is left.
       title = line("se.kept.plain");
     }
     title ??= line("se.done");
