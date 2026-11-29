@@ -6,6 +6,7 @@ import {
   type EngagementProfile,
 } from "@/lib/engagement/clock";
 import { lifetimeThrough } from "@/lib/engagement/facts";
+import { taperHolds } from "@/lib/engagement/lifecycle";
 import { readEngagementLog, type EngagementEvent } from "@/lib/engagement/log";
 import { recordOffer, type OfferChoice } from "@/lib/engagement/motivation";
 import {
@@ -35,6 +36,7 @@ import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
 import type { HabitOverview } from "@/lib/habit/queries";
 import { HABIT_SETTING_KEYS } from "@/lib/habit/settings";
+import { isRestDay } from "@/lib/habit/rest-days";
 import { toDayMap } from "@/lib/habit/streak";
 import { deviceClock, formatClockMinutes, type DayClock } from "@/lib/notifications/clock";
 import { eveningSlotAt, fallbackSlotAt } from "@/lib/notifications/day-times";
@@ -80,6 +82,7 @@ const stateSchema = z.object({
     .nullable()
     .catch(null),
   eveningOnly: z.boolean().catch(false),
+  taper: z.boolean().catch(false),
 });
 /**
  * `since`: when this anchor was first planned, for the morning offset (reset on an anchor change).
@@ -287,6 +290,8 @@ export async function loadTimingOffer(
     fadeDue,
     fade: usual === null ? null : { at: fallbackSlotAt(clockInput, today, clock.at(today, usual)), usual },
     events: events.filter((event) => event.kind === "offer"),
+    // 3.10: rest weekdays count as kept and as neither a wird day nor a miss.
+    taperDue: taperHolds(toDayMap(overview.days), today, (date) => isRestDay(overview.settings.restWeekdays, date)),
   });
   return offer ? { offer, anchorKey: context.anchorKey, anchor: prefs.anchor } : null;
 }
@@ -297,6 +302,7 @@ const OFFER_KEY: Readonly<Record<TimingOffer["kind"], string>> = {
   eveningOnly: TIMING_OFFER_KEYS.eveningOnly,
   suggest: TIMING_OFFER_KEYS.suggest,
   fade: TIMING_OFFER_KEYS.fade,
+  taper: TIMING_OFFER_KEYS.taper,
 };
 
 /** M-24: the card is on screen. The moved note also remembers the anchor it was shown for. */
@@ -341,11 +347,16 @@ export async function answerTimingOffer(
       await updateTimingState(tx, (state) => ({ ...state, fade: { usual: offer.usual } }));
     } else if (offer.kind === "eveningOnly" && choice === "accept") {
       await updateTimingState(tx, (state) => ({ ...state, eveningOnly: true }));
+    } else if (offer.kind === "taper") {
+      // 3.10: one offer ever on this device, whichever answer.
+      await updateTimingState(tx, (state) => ({ ...state, taper: true }));
     }
   });
   if (choice !== "accept") return;
   if (offer.kind === "eveningOnly") await writeReminderPref(db, { kind: "type", type: "wird_reminder", value: false });
   if (offer.kind === "suggest") await writeReminderPref(db, { kind: "anchor", value: offer.suggestion.anchor });
+  // "One is enough" keeps the reminder at the chosen time and turns the evening reminder off.
+  if (offer.kind === "taper") await writeReminderPref(db, { kind: "type", type: "streak_at_risk", value: false });
 }
 
 // ---------------------------------------------------------------------------------------------

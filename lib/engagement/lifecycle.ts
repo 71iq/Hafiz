@@ -8,7 +8,7 @@
  */
 import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
 import type { DayMap } from "@/lib/habit/streak";
-import { isWirdDay, type EngagementFacts } from "@/lib/engagement/facts";
+import { isKept, isWirdDay, lifetimeThrough, type EngagementFacts } from "@/lib/engagement/facts";
 
 export type LifecycleState =
   | "LS-0"
@@ -108,6 +108,29 @@ function stateOf(input: LifecycleInput, facts: LifecycleInput["facts"]): Lifecyc
     return "LS-4";
   // LS-3 needs 8 wird days. A user past the first week's 21 days with fewer is still building.
   return "LS-3";
+}
+
+/** 3.10: the taper offer needs 60 days in LS-4 with 90 percent of them kept. */
+export const TAPER_DAYS = 60;
+const TAPER_KEPT_SHARE = 0.9;
+
+/**
+ * 3.10: each of the last 60 days before `today` was in LS-4 (60 wird days ever and 20 of the 28
+ * counted days before it), and 90 percent of them were kept (wird, grace, excused, paused or rest).
+ */
+export function taperHolds(
+  days: DayMap,
+  today: LocalDate,
+  restDays: (date: LocalDate) => boolean = () => false,
+): boolean {
+  let kept = 0;
+  for (let back = 1; back <= TAPER_DAYS; back += 1) {
+    const day = addDays(today, -back);
+    if (lifetimeThrough(days, day) < STEADY_LIFETIME || recentWirdDays(days, day, restDays) < STEADY_WIRD_DAYS)
+      return false;
+    if (isKept(days.get(day)) || restDays(day)) kept += 1;
+  }
+  return kept >= Math.ceil(TAPER_DAYS * TAPER_KEPT_SHARE);
 }
 
 /** 3.3 `L3+`: enough history for lines about the record, 8 wird days or more (the LS-3 entry). */

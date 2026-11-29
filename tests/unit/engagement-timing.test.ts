@@ -33,7 +33,9 @@ import {
   writeSleepTime,
 } from "@/lib/engagement/timing-load";
 import { putUserSetting } from "@/lib/database/user-settings";
-import { addDays, localDateOf, type LocalDate } from "@/lib/habit/dates";
+import { addDays, diffDays, localDateOf, type LocalDate } from "@/lib/habit/dates";
+import { taperHolds } from "@/lib/engagement/lifecycle";
+import { toDayMap } from "@/lib/habit/streak";
 import type { DayStatus, HabitDay } from "@/lib/habit/types";
 import { eveningSlotAt, sleepAt } from "@/lib/notifications/day-times";
 import { planNotifications, type PlannerInput } from "@/lib/notifications/planner";
@@ -489,6 +491,38 @@ describe("Home's timing card (3.8 steps 2, 4 to 7)", () => {
     expect(timingOffer({ ...eveningOnly, prefs: { ...base.prefs, enabled: false } })).toBeNull();
   });
 
+  it("asks a steady user with both reminders once whether one is enough, after every other offer (3.10)", () => {
+    const taper = { ...base, taperDue: true };
+    expect(timingOffer(taper)?.kind).toBe("taper");
+    expect(timingOffer({ ...taper, fadeDue: "starts" as const, fade })?.kind).toBe("fade");
+    expect(timingOffer({ ...taper, taperDue: false })).toBeNull();
+    expect(timingOffer({ ...taper, prefs: { ...base.prefs, evening: false } })).toBeNull();
+    expect(timingOffer({ ...taper, prefs: { ...base.prefs, wird: false } })).toBeNull();
+    expect(timingOffer({ ...taper, doneToday: false })).toBeNull();
+    expect(timingOffer({ ...taper, child: true })).toBeNull();
+    expect(timingOffer({ ...taper, state: { ...DEFAULT_TIMING_STATE, taper: true } })).toBeNull();
+    expect(timingOffer({ ...taper, events: [offer(addDays(TODAY, -100), "taper", "keep")] })).toBeNull();
+  });
+
+  it("finds 60 days in LS-4 with 90 percent kept before the taper offer (3.10)", () => {
+    const steady = (missed: readonly number[], length = 150) =>
+      toDayMap(
+        Array.from({ length }, (_, index) => addDays(TODAY, -length + index))
+          .filter((date) => !missed.includes(diffDays(date, TODAY)))
+          .map((localDate) => ({ localDate, status: "done" as const, fullMet: false })),
+      );
+    expect(taperHolds(steady([]), TODAY)).toBe(true);
+    // Six misses in the 60 days leave 54 kept, exactly 90 percent; a seventh does not.
+    expect(taperHolds(steady([3, 10, 20, 30, 40, 50]), TODAY)).toBe(true);
+    expect(taperHolds(steady([3, 10, 20, 30, 40, 50, 55]), TODAY)).toBe(false);
+    // Only 100 wird days: 60 days ago the lifetime was under 60, so not LS-4 the whole time.
+    expect(taperHolds(steady([], 100), TODAY)).toBe(false);
+    // Rest weekdays count as kept.
+    const restMissed = steady([7, 14, 21, 28, 35, 42, 49]);
+    expect(taperHolds(restMissed, TODAY)).toBe(false);
+    expect(taperHolds(restMissed, TODAY, (date) => [7, 14, 21, 28, 35, 42, 49].includes(diffDays(date, TODAY)))).toBe(true);
+  });
+
   it("waits out each offer's cooldown, and keeps one shown today on screen", () => {
     expect(offerDue([offer(TODAY, "fade", null)], "fade", 90, TODAY)).toBe(true);
     expect(offerDue([offer(TODAY, "fade", "keep")], "fade", 90, TODAY)).toBe(false);
@@ -606,13 +640,18 @@ describe("on the device (timing-load)", () => {
   it("applies each answer: the evening-only plan, a new time, the fade, Keep my time", async () => {
     let tick = 0;
     const next = () => new Date(now.getTime() + (tick += 1000));
-    const load = <K extends "eveningOnly" | "fade" | "moved" | "night">(
+    const load = <K extends "eveningOnly" | "fade" | "moved" | "night" | "taper">(
       offer: Extract<Parameters<typeof answerTimingOffer>[1]["offer"], { kind: K }>,
     ) => ({
       offer,
       anchorKey: "clock:320",
       anchor: { kind: "clock", minutes: ANCHOR } as ReminderAnchor,
     });
+    // 3.10: Keep both records the one offer; One is enough turns the evening reminder off.
+    await answerTimingOffer(store.db, load({ kind: "taper" }), "keep", next());
+    expect([(await readTimingState(store.db)).taper, (await readReminderPrefs(store.db)).types.streak_at_risk]).toEqual([true, true]);
+    await answerTimingOffer(store.db, load({ kind: "taper" }), "accept", next());
+    expect((await readReminderPrefs(store.db)).types.streak_at_risk).toBe(false);
     await answerTimingOffer(store.db, load({ kind: "eveningOnly" }), "accept", next());
     expect((await readReminderPrefs(store.db)).types.wird_reminder).toBe(false);
     expect((await readTimingState(store.db)).eveningOnly).toBe(true);
@@ -640,6 +679,8 @@ describe("on the device (timing-load)", () => {
     expect((await readReminderPrefs(store.db)).anchor).toEqual({ kind: "clock", minutes: 780 });
     const offers = store.sql.prepare("SELECT key, data FROM engagement_log WHERE kind = 'offer' ORDER BY at, id").all();
     expect(offers.map((row) => [row.key, JSON.parse(String(row.data)).choice])).toEqual([
+      ["taper", "keep"],
+      ["taper", "accept"],
       ["eveningOnly", "accept"],
       ["fade", "keep"],
       ["fade", "accept"],

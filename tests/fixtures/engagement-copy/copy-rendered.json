@@ -4781,6 +4781,18 @@
   "en": "A new Hijri year starts today.",
   "ar": "يبدأ اليوم عام هجري جديد."
  },
+ "home.taper": {
+  "en": "Your wird is part of your day. Keep one reminder or both?",
+  "ar": "صار وِردك جزءًا من يومك. تذكير واحد أم الاثنان؟"
+ },
+ "home.taper.one": {
+  "en": "One is enough",
+  "ar": "يكفي واحد"
+ },
+ "home.taper.both": {
+  "en": "Keep both",
+  "ar": "الإبقاء على الاثنين"
+ },
  "home.hijri.check": {
   "en month 1": "Has Muharram begun where you are?",
   "ar month 1": "هل بدأ شهر محرم عندكم؟",

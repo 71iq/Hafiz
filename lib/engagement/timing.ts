@@ -50,7 +50,8 @@ const EVENING_ONLY_CUES = 14;
 const EVENING_ONLY_STARTS = 14;
 const EVENING_ONLY_AFTER = 10;
 /** How often an offer can come back after it was shown or answered (3.8 steps 4 to 7). */
-export const OFFER_COOLDOWN_DAYS = { suggest: 30, night: 30, fade: 90, eveningOnly: 60 } as const;
+/** The taper offer (3.10) shows once; its 180 days match engagement_log's prune, and the state keeps the answer. */
+export const OFFER_COOLDOWN_DAYS = { suggest: 30, night: 30, fade: 90, eveningOnly: 60, taper: 180 } as const;
 /** engagement_log offer keys. "fade" is the key M-23 reads (lib/engagement/metrics.ts). */
 export const TIMING_OFFER_KEYS = {
   moved: "timing.moved",
@@ -58,6 +59,7 @@ export const TIMING_OFFER_KEYS = {
   night: "night",
   fade: "fade",
   eveningOnly: "eveningOnly",
+  taper: "taper",
 } as const;
 
 /** A counted session start, with its local date and minute of the day. */
@@ -84,6 +86,8 @@ export type TimingState = Readonly<{
   night: Readonly<{ start: number }> | null;
   /** D-63 accepted on this device: with the morning reminder off, the evening cue comes from a run of 1. */
   eveningOnly: boolean;
+  /** 3.10: the one taper offer was answered on this device. */
+  taper: boolean;
 }>;
 
 export const DEFAULT_TIMING_STATE: TimingState = {
@@ -92,6 +96,7 @@ export const DEFAULT_TIMING_STATE: TimingState = {
   fade: null,
   night: null,
   eveningOnly: false,
+  taper: false,
 };
 
 /** The anchor the learning counts from (3.8 step 9: the offset resets when the anchor changes). */
@@ -444,7 +449,8 @@ export type TimingOffer =
   | Readonly<{ kind: "night"; start: number }>
   | Readonly<{ kind: "eveningOnly" }>
   | Readonly<{ kind: "suggest"; suggestion: TimingSuggestion }>
-  | Readonly<{ kind: "fade"; at: Date; usual: number; because: FadeReason }>;
+  | Readonly<{ kind: "fade"; at: Date; usual: number; because: FadeReason }>
+  | Readonly<{ kind: "taper" }>;
 
 /**
  * Why the fade is due: "starts" when the user's own evening starts meet D-49, so Home may say they
@@ -478,6 +484,8 @@ export type OfferInput = Readonly<{
   fade: Readonly<{ at: Date; usual: number }> | null;
   /** engagement_log offer events with the timing keys. */
   events: readonly EngagementEvent[];
+  /** 3.10: 60 days in LS-4 with 90 percent kept (lib/engagement/lifecycle.ts taperHolds). Left out, false. */
+  taperDue?: boolean;
 }>;
 
 const L3_LIFETIME = 8;
@@ -503,7 +511,7 @@ export function offerDue(
   return within.every((event) => event.localDate === today && choiceOf(event) === null);
 }
 
-/** The one timing note or offer Home shows now, or null. Order: moved, night, evening only, suggest, fade. */
+/** The one timing note or offer Home shows now, or null. Order: moved, night, evening only, suggest, fade, taper. */
 export function timingOffer(input: OfferInput): TimingOffer | null {
   const { today, state, learned, events, prefs } = input;
   if (input.child || !prefs.enabled) return null;
@@ -559,6 +567,16 @@ export function timingOffer(input: OfferInput): TimingOffer | null {
     offerDue(events, TIMING_OFFER_KEYS.fade, OFFER_COOLDOWN_DAYS.fade, today)
   ) {
     return { kind: "fade", at: input.fade.at, usual: input.fade.usual, because: input.fadeDue };
+  }
+  // 3.10: with both reminders on, a steady user is asked once whether one is enough.
+  if (
+    input.taperDue === true &&
+    prefs.wird &&
+    prefs.evening &&
+    !state.taper &&
+    offerDue(events, TIMING_OFFER_KEYS.taper, OFFER_COOLDOWN_DAYS.taper, today)
+  ) {
+    return { kind: "taper" };
   }
   return null;
 }

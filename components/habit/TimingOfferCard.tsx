@@ -85,6 +85,9 @@ function copyOf(offer: TimingOffer, anchor: ReminderAnchor, language: "en" | "ar
         accept: s["home.fade.yes"],
         keep: s["home.fade.no"],
       };
+    case "taper":
+      // 3.10: "One is enough" keeps the reminder time and turns the evening reminder off.
+      return { text: s["home.taper"], accept: s["home.taper.one"], keep: s["home.taper.both"] };
   }
 }
 

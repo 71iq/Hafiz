@@ -157,6 +157,10 @@ export const engagementStrings = {
     "home.elsewhere.back": "Welcome back to Hafiz. Turn your reminders back on?",
     // 6.8: the 1 Muharram line and the Hijri check card (D-32)
     "home.landmark.muharram": "A new Hijri year starts today.",
+    // 3.10: the one taper offer for a steady user
+    "home.taper": "Your wird is part of your day. Keep one reminder or both?",
+    "home.taper.one": "One is enough",
+    "home.taper.both": "Keep both",
     "home.hijri.check": "Has {{month}} begun where you are?",
     "home.hijri.yes": "Yes",
     "home.hijri.no": "Not yet",
@@ -605,6 +609,9 @@ export const engagementStrings = {
     "home.goal.again": "وضع هدف جديد",
     "home.elsewhere.back": "أهلًا بعودتك إلى حافظ. هل نعيد تشغيل التذكيرات؟",
     "home.landmark.muharram": "يبدأ اليوم عام هجري جديد.",
+    "home.taper": "صار وِردك جزءًا من يومك. تذكير واحد أم الاثنان؟",
+    "home.taper.one": "يكفي واحد",
+    "home.taper.both": "الإبقاء على الاثنين",
     "home.hijri.check": "هل بدأ شهر {{month:gen}} عندكم؟",
     "home.hijri.yes": "نعم",
     "home.hijri.no": "ليس بعد",
