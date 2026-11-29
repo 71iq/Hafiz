@@ -1,13 +1,15 @@
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react-native";
 import { Image } from "expo-image";
 import { SessionHabitCards, sessionZayt } from "@/components/habit/SessionHabitCards";
 import { ZaytAnimation } from "@/components/habit/ZaytAnimation";
 import { avatarInitial } from "@/components/profile/ProfileAvatar";
 import type { AppDatabase } from "@/lib/database/types";
-import { addDays } from "@/lib/habit/dates";
+import { addDays, localDateOf } from "@/lib/habit/dates";
+import * as habitQueries from "@/lib/habit/queries";
+import { emitHabitChanged } from "@/lib/habit/use-habit-overview";
 import { SE_TODAY, seContext, seOverview, seResult, seRun } from "@/tests/jest/session-end-fixture";
 import { strings } from "@/lib/i18n/strings";
-import { isZaytPresented, resetZaytPresentationsForTests } from "@/lib/zayt/presentation";
+import { isZaytPresented, resetZaytPresentationsForTests, useZaytLifetimeTier } from "@/lib/zayt/presentation";
 
 let mockDark = false;
 let mockReduceMotion = false;
@@ -403,5 +405,28 @@ describe("the profile placeholder (7.3)", () => {
     expect(avatarInitial("  sara")).toBe("S");
     expect(avatarInitial("أحمد")).toBe("أ");
     expect(avatarInitial("   ")).toBeNull();
+  });
+});
+
+describe("the lifetime tier for a screen without the habit overview (5.5, 5.9)", () => {
+  const db = {} as AppDatabase;
+  afterEach(() => jest.restoreAllMocks());
+
+  it("reads the tier of the wird days recited so far, again after a habit change, and none after a failed read", async () => {
+    const today = localDateOf(new Date());
+    const read = jest.spyOn(habitQueries, "readHabitDays").mockResolvedValue(seRun(today, 40));
+    const hook = renderHook(() => useZaytLifetimeTier(db));
+    await waitFor(() => expect(hook.result.current).toBe(2));
+    // Kept days without a recitation are not wird days: 99 recited is still tier 2, 100 is tier 3.
+    read.mockResolvedValue([...seRun(addDays(today, -1), 99), ...seRun(today, 1, "grace")]);
+    act(() => emitHabitChanged());
+    await waitFor(() => expect(hook.result.current).toBe(2));
+    read.mockResolvedValue(seRun(today, 100));
+    act(() => emitHabitChanged());
+    await waitFor(() => expect(hook.result.current).toBe(3));
+    read.mockRejectedValue(new Error("locked"));
+    act(() => emitHabitChanged());
+    await waitFor(() => expect(hook.result.current).toBeUndefined());
+    hook.unmount();
   });
 });

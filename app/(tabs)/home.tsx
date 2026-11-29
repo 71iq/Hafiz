@@ -69,6 +69,7 @@ import { ElsewhereBackCard, WelcomeBackHomeCard } from "@/components/habit/Welco
 import { ELSEWHERE_BACK_SEEN_KEY } from "@/lib/engagement/return";
 import { fullMinimum, lighterStep } from "@/lib/engagement/step";
 import { elsewhereBackShows, welcomeBackFacts, welcomeBackPlacement, welcomeBackStep } from "@/lib/engagement/welcome-back";
+import { lifetimeTier } from "@/lib/engagement/facts";
 import { isRestDay } from "@/lib/habit/rest-days";
 import { accountHonorsEngagementSettings } from "@/lib/habit/settings";
 import type { ExcuseReason } from "@/lib/habit/types";
@@ -810,7 +811,13 @@ export default function HomeScreen() {
             unlock={latestUnlock}
             zayt={
               juzZaytId ? (
-                <ZaytAnimation tier="M" animation="A15" height={112} presentationId={isZaytLiveEvent(juzZaytId) ? juzZaytId : null} />
+                <ZaytAnimation
+                  tier="M"
+                  animation="A15"
+                  height={112}
+                  presentationId={isZaytLiveEvent(juzZaytId) ? juzZaytId : null}
+                  lifetimeTier={returnFacts ? lifetimeTier(returnFacts.lifetime) : undefined}
+                />
               ) : null
             }
             moreCount={unlockQueue.length - 1}

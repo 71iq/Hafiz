@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import type { AppDatabase } from "@/lib/database/types";
+import { lifetimeTier } from "@/lib/engagement/facts";
+import { localDateOf } from "@/lib/habit/dates";
+import { readHabitDays } from "@/lib/habit/queries";
 import { readHabitSettings } from "@/lib/habit/settings";
+import { lifetimeWirdDays, toDayMap } from "@/lib/habit/streak";
 import { subscribeHabitChanged } from "@/lib/habit/use-habit-overview";
 import type { Escalation, Phase } from "@/lib/engagement/deadline";
 import type { DayState } from "@/lib/engagement/describe";
@@ -75,6 +79,33 @@ export function useShowZayt(db: AppDatabase): boolean | undefined {
     };
   }, [db]);
   return show;
+}
+
+/**
+ * 5.5, 5.9: the lifetime tier whose trick a celebration plays, for a screen without the habit
+ * overview (the Journey's A15). Undefined while it loads or when the read fails, which plays the
+ * moment without a trick rather than a wrong one.
+ */
+export function useZaytLifetimeTier(db: AppDatabase): number | undefined {
+  const [tier, setTier] = useState<number | undefined>(undefined);
+  useEffect(() => {
+    let current = true;
+    const read = () =>
+      readHabitDays(db)
+        .then((days) => {
+          if (current) setTier(lifetimeTier(lifetimeWirdDays(toDayMap(days), localDateOf(new Date()))));
+        })
+        .catch(() => {
+          if (current) setTier(undefined);
+        });
+    void read();
+    const unsubscribe = subscribeHabitChanged(() => void read());
+    return () => {
+      current = false;
+      unsubscribe();
+    };
+  }, [db]);
+  return tier;
 }
 
 /** 5.2: who holds Home's one Zayt. */
