@@ -89,8 +89,8 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
     for (const layout of kotlin.matchAll(/R\.layout\.(hafiz_widget_\w+)/g)) {
       expect([layout[1], fs.existsSync(path.join(res, `layout/${layout[1]}.xml`))]).toEqual([layout[1], true]);
     }
-    // Tiers 6 to 8 share the t6 art until WP-22 (WidgetArt.flame); the outline is flame_out.
-    const flames = [...Array.from({ length: 7 }, (_, tier) => `lit_t${tier}`), "unlit", "out"];
+    // One lit lamp per lifetime tier, 0 to WIDGET_MAX_TIER (WidgetArt.flame); the outline is flame_out.
+    const flames = [...Array.from({ length: WIDGET_MAX_TIER + 1 }, (_, tier) => `lit_t${tier}`), "unlit", "out"];
     for (const flame of flames) {
       const name = `hafiz_widget_flame_${flame}`;
       expect([

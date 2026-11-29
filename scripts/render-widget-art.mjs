@@ -8,6 +8,7 @@
 import { copyFile, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { writeLampTiers } from "./widget-lamp-tiers.mjs";
 
 const source = process.argv[2];
 if (!source) throw new Error("Pass the studio's zayt/widget/out directory.");
@@ -197,6 +198,8 @@ for (const [tier, stage] of STAGES.entries()) {
     vector(`Lit streak flame, stage ${tier} (${stage}).`, halo + body, true),
   );
 }
+// Lifetime tiers 7 and 8 build on stage 6.
+await writeLampTiers();
 // The outline comes from the export's empty flame. The waiting flame adds the white-hot core of the
 // last stage as its ember. The System theme's default colors follow the launcher's day or night.
 const outline = convert(await svg("flame_out"), "@color/hafiz_widget_text_secondary").body;

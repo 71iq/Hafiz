@@ -77,9 +77,9 @@ object WidgetArt {
     }
 
   /**
-   * The lamp for an entry. Lit, it shows the lifetime tier (D-35), which never falls; tiers 6 to 8
-   * share the t6 art until WP-22 exports the last tiers. Unlit and glowing lamps do not change with
-   * the tier yet. A day off shows the outline.
+   * The lamp for an entry. Lit, it shows the lifetime tier (D-35), which never falls: tier 7 adds the
+   * lantern ring and tier 8 its blossoms (engagement 5.9). Unlit and glowing lamps do not change
+   * with the tier. A day off shows the outline.
    */
   fun flame(entry: WidgetEntry): Int =
     when (entry.flame) {
@@ -91,7 +91,9 @@ object WidgetArt {
           3 -> R.drawable.hafiz_widget_flame_lit_t3
           4 -> R.drawable.hafiz_widget_flame_lit_t4
           5 -> R.drawable.hafiz_widget_flame_lit_t5
-          else -> R.drawable.hafiz_widget_flame_lit_t6
+          6 -> R.drawable.hafiz_widget_flame_lit_t6
+          7 -> R.drawable.hafiz_widget_flame_lit_t7
+          else -> R.drawable.hafiz_widget_flame_lit_t8
         }
       "outline" -> R.drawable.hafiz_widget_flame_out
       else -> R.drawable.hafiz_widget_flame_unlit

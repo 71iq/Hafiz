@@ -69,7 +69,7 @@ class InvalidTimelineException(val reason: String) : Exception(reason)
 
 object WidgetLimits {
   const val VERSION = 3
-  /** The lamp's lifetime tier, capped; lit_t6 draws tiers 6 to 8 until WP-22 ships their art. */
+  /** The lamp's lifetime tier, capped: lit_t0 to lit_t8 (WidgetArt.flame). */
   const val MAX_TIER = 8
   const val MAX_ENTRIES = 64
   const val MAX_BYTES = 65_536
