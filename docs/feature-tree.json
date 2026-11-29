@@ -1220,6 +1220,15 @@
           "children": []
         },
         {
+          "id": "reminders.reliability",
+          "title": "Exact times, periodic work, one reminder device and Home's reliability card",
+          "kind": "transition",
+          "cases": ["REMIND-09"],
+          "uses": ["reminders.settings", "reminders.delivery", "reminders.permission", "home.wird", "shell.sync"],
+          "native": true,
+          "children": []
+        },
+        {
           "id": "reminders.review",
           "title": "Second sitting for review and its reminder",
           "kind": "transition",

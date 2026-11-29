@@ -15,6 +15,16 @@ import { SLEEP_RANGE } from "@/lib/engagement/clock";
 import { readTimingState, setExactReminderTime, turnFadeOff, writeSleepTime } from "@/lib/engagement/timing-load";
 import type { TimingState } from "@/lib/engagement/timing";
 import { accountHonorsEngagementSettings, readHabitSettings, type HabitSettings } from "@/lib/habit/settings";
+import {
+  isReminderDeviceOf,
+  otherReminderDevices,
+  readDeviceKeyId,
+  readHeartbeats,
+  setRemindOnThisDevice,
+  type Heartbeat,
+} from "@/lib/engagement/devices";
+import { canAskExact, type ReliabilitySignals } from "@/lib/engagement/reliability";
+import { openExactAlarmSettings, readReliability } from "@/lib/notifications/reliability-platform";
 import { addDays } from "@/lib/habit/dates";
 import type { UIStringKey } from "@/lib/i18n/strings";
 import { interpolate, useStrings } from "@/lib/i18n/useStrings";
@@ -225,13 +235,15 @@ export function ReminderSettingsSection() {
   const [preview, setPreview] = useState<ReminderPreview | null>(null);
   const [habitSettings, setHabitSettings] = useState<HabitSettings | null>(null);
   const [timing, setTiming] = useState<TimingState | null>(null);
+  const [signals, setSignals] = useState<ReliabilitySignals | null>(null);
+  const [devices, setDevices] = useState<{ ownKeyId: string; beats: Heartbeat[] } | null>(null);
   const [prayerSheetOpen, setPrayerSheetOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isWeb = Platform.OS === "web";
   const iconColor = isDark ? "#E5E5E5" : "#3F3F46";
 
   const refresh = useCallback(async () => {
-    const [nextPrefs, nextPermission, nextLocation, nextPreview, nextHabit, nextTiming] = await Promise.all([
+    const [nextPrefs, nextPermission, nextLocation, nextPreview, nextHabit, nextTiming, nextSignals, nextDevices] = await Promise.all([
       readReminderPrefs(db),
       getNotificationPermission(),
       readPrayerLocation(db),
@@ -239,6 +251,12 @@ export function ReminderSettingsSection() {
       // The sleep, learned-time and fade rows are extra: a failed read hides them, never the section.
       readHabitSettings(db).catch(() => null),
       readTimingState(db).catch(() => null),
+      // 3.13: the exact-time and device rows are extra too, and Android only.
+      readReliability().catch(() => null),
+      // Reads only: the heartbeat on app start makes the key ID (D-59).
+      Promise.all([readDeviceKeyId(db), readHeartbeats(db)])
+        .then(([ownKeyId, beats]) => (ownKeyId ? { ownKeyId, beats } : null))
+        .catch(() => null),
     ]);
     setPrefs(nextPrefs);
     setPermission(nextPermission);
@@ -246,6 +264,8 @@ export function ReminderSettingsSection() {
     setPreview(nextPreview);
     setHabitSettings(nextHabit);
     setTiming(nextTiming);
+    setSignals(nextSignals);
+    setDevices(nextDevices);
   }, [db, uiLanguage]);
 
   useEffect(() => {
@@ -269,6 +289,10 @@ export function ReminderSettingsSection() {
     await refresh().catch(() => {});
   };
   const update = (change: ReminderPrefChange) => apply(() => writeReminderPref(db, change));
+  // 3.13: Android's "Alarms and reminders" page; the grant is read again on return (AppState above).
+  const allowExact = () => {
+    openExactAlarmSettings().catch(() => setError(s.notifSaveFailed));
+  };
 
   const allowNotifications = async () => {
     if (permission && permission.status !== "granted" && !permission.canAskAgain) {
@@ -331,6 +355,17 @@ export function ReminderSettingsSection() {
   // D-49 set.fade: shown while the fallback slot is on; turning it off sends the evening reminder at V again.
   const fadeTime =
     timing?.fade && preview?.fadeAt ? formatClockMinutesForDisplay(deviceClock.minutesOf(preview.fadeAt), uiLanguage) : null;
+  // 3.13: exact times. Granted, all reminders are exact; not granted on Android 12+, a reminder can
+  // come about an hour late, and the row offers the system page.
+  const exactAsk = canAskExact(signals);
+  // D-59: "Remind me on this device", shown once another phone or tablet is on the account. On web
+  // there is nothing to schedule until web push (release D).
+  const otherDevices = devices ? otherReminderDevices(devices.beats, devices.ownKeyId, today) : [];
+  const showDevice = !isWeb && devices !== null && habitSettings !== null && otherDevices.length > 0;
+  const remindHere =
+    devices !== null && habitSettings !== null
+      ? isReminderDeviceOf({ setting: habitSettings.reminderDevice, beats: devices.beats, ownKeyId: devices.ownKeyId, today })
+      : true;
 
   const whenText = (() => {
     if (!preview?.next) return null;
@@ -363,6 +398,27 @@ export function ReminderSettingsSection() {
         )}
         {isWeb && <Text variant="body-sm">{s.notifWebNote}</Text>}
         <Text variant="caption">{s.notifLimitsNote}</Text>
+        {prefs.enabled && signals !== null && (
+          <View className="gap-2" testID="reminder-exact">
+            {signals.exactAlarms ? (
+              <Text variant="caption">{s["set.exact.note"]}</Text>
+            ) : exactAsk ? (
+              <>
+                <Text variant="body-sm">{s["set.exact.off"]}</Text>
+                <Button variant="outline" className={OUTLINE_BORDER} onPress={allowExact} label={s["set.exact.allow"]} />
+              </>
+            ) : null}
+            <Text variant="caption">{s["set.reminderSound"]}</Text>
+          </View>
+        )}
+        {prefs.enabled && showDevice && (
+          <ReminderSwitchRow
+            label={s["set.reminderDevice"]}
+            hint={s["set.multiDevice"]}
+            value={remindHere}
+            onValueChange={(on) => void apply(() => setRemindOnThisDevice(db, on, today))}
+          />
+        )}
       </Card>
 
       {prefs.enabled && (
@@ -486,8 +542,24 @@ export function ReminderSettingsSection() {
                   label={s[labelKey]}
                   hint={hint}
                   value={prefs.types[type]}
-                  onValueChange={(value) => void update({ kind: "type", type, value })}
+                  onValueChange={(value) => {
+                    void update({ kind: "type", type, value });
+                    // D-19: turning the bedtime reminder on asks for exact times where they are not allowed.
+                    if (type === "late_reminder" && value && exactAsk) allowExact();
+                  }}
                 />
+                {type === "late_reminder" && prefs.types.late_reminder && exactAsk ? (
+                  <View className="gap-2" testID="bedtime-exact">
+                    <Text variant="caption">{`${s["set.exact.reason"]} ${s["set.exact.denied"]}`}</Text>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className={`h-11 ${OUTLINE_BORDER}`}
+                      onPress={allowExact}
+                      label={s["set.exact.allow"]}
+                    />
+                  </View>
+                ) : null}
                 {type === "streak_at_risk" && prefs.types.streak_at_risk && fadeTime ? (
                   <ReminderSwitchRow
                     label={interpolate(s["set.fade"], { time: fadeTime })}

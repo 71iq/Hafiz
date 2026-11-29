@@ -167,6 +167,12 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "The notice and its Undo button sit in one row that puts Undo at the reading end (habit-ui WP-07).",
   ),
   entry(
+    "components/habit/ReliabilityCard.tsx",
+    "card",
+    "rntl",
+    "The title, the reason and the two stacked buttons follow the interface direction (REMIND-09).",
+  ),
+  entry(
     "components/habit/RhythmSheet.tsx",
     "overlay",
     "rntl",
