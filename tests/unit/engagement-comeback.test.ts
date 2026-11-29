@@ -165,15 +165,23 @@ describe("Hijri landmarks (3.11, 6.8)", () => {
     expect(hijriLandmarkOf({ year: 1448, month: 10, day: 1 })).toBeNull();
   });
 
-  it("finds the setup anniversary a year or more on, and 28 February for a 29 February start", () => {
+  it("finds the first setup anniversary only, and 28 February for a 29 February start", () => {
     expect(isSetupAnniversary("2027-03-04", "2026-03-04")).toBe(true);
-    expect(isSetupAnniversary("2028-03-04", "2026-03-04")).toBe(true);
+    // Both anniversary lines say one year, so the second and later anniversaries are not landmarks.
+    expect(isSetupAnniversary("2028-03-04", "2026-03-04")).toBe(false);
     expect(isSetupAnniversary("2026-03-04", "2026-03-04")).toBe(false);
     expect(isSetupAnniversary("2027-03-05", "2026-03-04")).toBe(false);
     expect(isSetupAnniversary("2025-02-28", "2024-02-29")).toBe(true);
-    expect(isSetupAnniversary("2028-02-29", "2024-02-29")).toBe(true);
+    expect(isSetupAnniversary("2028-02-29", "2024-02-29")).toBe(false);
     expect(isSetupAnniversary("2028-02-28", "2024-02-29")).toBe(false);
     expect(isSetupAnniversary("2027-03-04", null)).toBe(false);
+    // The planner, away 40 days on the second anniversary: no one-year line.
+    const plan = (setupDate: LocalDate) =>
+      planNotifications(
+        input({ habit: { days: done(5, addDays(TODAY, -40)), pause: null }, setupDate, horizonDays: 1 }),
+      ).slots.map((slot) => slot.templateId);
+    expect(plan("2025-11-12")).toEqual(["notifTLandAnnivP"]);
+    expect(plan("2024-11-12")).not.toContain("notifTLandAnnivP");
   });
 
   it("gives a date with two landmarks only one: the new year, then the anniversary, Eid, the month", () => {

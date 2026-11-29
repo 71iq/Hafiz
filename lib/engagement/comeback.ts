@@ -60,16 +60,16 @@ export type LandmarkContext = Readonly<{
   seasonOn?: (date: LocalDate) => boolean;
 }>;
 
-/** The setup anniversary: the same month and day, a year or more later. 29 February falls on 28 February in other years. */
+/**
+ * The first setup anniversary: the same month and day one year later. Only the first, because both
+ * 8.2.12 lines say one year. 29 February falls on 28 February, since the next year is never a leap year.
+ */
 export function isSetupAnniversary(date: LocalDate, setupDate: LocalDate | null): boolean {
-  if (setupDate === null || date <= setupDate) return false;
+  if (setupDate === null) return false;
   const [year, month, day] = date.split("-").map(Number);
   const [setupYear, setupMonth, setupDay] = setupDate.split("-").map(Number);
-  if (year <= setupYear) return false;
-  if (setupMonth === 2 && setupDay === 29) {
-    const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
-    return month === 2 && day === (leap ? 29 : 28);
-  }
+  if (year !== setupYear + 1) return false;
+  if (setupMonth === 2 && setupDay === 29) return month === 2 && day === 28;
   return month === setupMonth && day === setupDay;
 }
 
