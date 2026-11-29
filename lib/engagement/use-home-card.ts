@@ -117,11 +117,21 @@ export function useHomeCard(
       inputs.hijri,
     ],
   );
-  const { card, failed } = built;
+  const fresh = built.card;
+  const failed = built.failed;
+
+  // A reload (focus, a review, a sync) brings a new overview before its context is read. Until it
+  // is, the card last built for the same day stays, so a return to Home does not blank the card to
+  // its skeleton. A new day waits for its own context: yesterday's card would be wrong.
+  const [held, setHeld] = useState<Readonly<{ today: string; card: HomeCard }> | null>(null);
+  if (fresh && overview && (held?.card !== fresh || held.today !== overview.today)) {
+    setHeld({ today: overview.today, card: fresh });
+  }
+  const card = fresh ?? (overview && !ready && held?.today === overview.today ? held.card : null);
 
   // Rebuild at the next instant the card can change without new data.
-  const nextChange = card
-    ? homeNextChange({ now, times: card.times, eagerStartsAt: card.view.deadline.eagerStartsAt })
+  const nextChange = fresh
+    ? homeNextChange({ now, times: fresh.times, eagerStartsAt: fresh.view.deadline.eagerStartsAt })
     : null;
   useEffect(() => {
     if (!nextChange) return;
@@ -129,9 +139,9 @@ export function useHomeCard(
     return () => clearTimeout(timer);
   }, [nextChange?.getTime()]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // D-10 and the once-notes: remember what this open showed.
+  // D-10 and the once-notes: remember what this open showed, from the card built for it.
   const today = overview?.today ?? null;
-  const zayt = card?.model.zayt ?? null;
+  const zayt = fresh?.model.zayt ?? null;
   const speechKey = zayt?.speech?.key ?? null;
   const slot = zayt?.slot ?? null;
   const storedKey = slot && ready ? (ready.todaySpeech[slot] ?? null) : null;
@@ -139,7 +149,7 @@ export function useHomeCard(
     if (!today || !slot || !speechKey || speechKey === storedKey) return;
     rememberHomeSpeech(db, { date: today, slot, key: speechKey }).catch(console.warn);
   }, [db, today, slot, speechKey, storedKey]);
-  const firstShown = card?.model.firstShown.join("|") ?? "";
+  const firstShown = fresh?.model.firstShown.join("|") ?? "";
   useEffect(() => {
     if (!today || !firstShown) return;
     rememberHomeNotes(db, firstShown.split("|"), today).catch(console.warn);
