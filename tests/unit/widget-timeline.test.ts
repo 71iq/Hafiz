@@ -403,6 +403,30 @@ describe("engagement 3.9 and D-10 stored picks", () => {
   });
 });
 
+describe("engagement 3.9 line variety on the widget (WP-10)", () => {
+  it("never shows a family's line on two dates within 10 days while another fits, in one build and across builds", () => {
+    const input = widgetInput({ days: days("done", "2026-11-11", "2026-11-22"), now: at(D, 9) });
+    const first = buildWidgetTimelineWithPicks(input);
+    const keysBySlot = new Map<string, string[]>();
+    for (const pick of first.picks) keysBySlot.set(pick.slot, [...(keysBySlot.get(pick.slot) ?? []), pick.key]);
+    // A family with one fitting line (w.near, w.makeup, the rest line with tomorrow's cutoff) keeps it;
+    // any family that offered a second line never repeats one within the build's 7 days.
+    for (const [slot, keys] of keysBySlot) {
+      if (new Set(keys).size === 1) continue;
+      expect({ slot, repeats: keys.length - new Set(keys).size }).toEqual({ slot, repeats: 0 });
+    }
+    expect(new Set(keysBySlot.get("steady")).size).toBe(keysBySlot.get("steady")!.length);
+    expect(keysBySlot.get("steady")!.length).toBeGreaterThan(2);
+    // The next build, with every line of this one published on the dates before, picks around them.
+    const shown = first.picks.map((pick) => ({ key: pick.key, date: addDays(pick.date, -7) }));
+    const next = buildWidgetTimelineWithPicks({ ...input, shown });
+    const published = new Set(first.picks.filter((pick) => pick.slot === "steady").map((pick) => pick.key));
+    const steady = next.picks.find((pick) => pick.date === D && pick.slot === "steady")!;
+    expect(published.has(steady.key)).toBe(false);
+    expect(entryAt(next.timeline, at(D, 9)).line).not.toBe(entryAt(first.timeline, at(D, 9)).line);
+  });
+});
+
 describe("buildWidgetTimeline basics", () => {
   it("runs out at local midnight 7 days ahead, and goes neutral in another zone or before its first entry", () => {
     const timeline = build({ days: days("done", "2026-11-11", "2026-11-22") });

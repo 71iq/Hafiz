@@ -16,6 +16,7 @@ import type { EngagementView } from "@/lib/engagement/describe";
 import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import { isStakeKind } from "@/lib/engagement/evening";
 import { graceEarnedOn, lifetimeTierStart } from "@/lib/engagement/facts";
+import { datedHistory, selectDatedLine, type DatedUse } from "@/lib/engagement/select";
 import { MONTH_CLOSE_NEED, type FinishStrongChoice, type MonthGoal } from "@/lib/engagement/month";
 import { fullMinimum, makeUpStep, type PlanUnit, type StepAmount } from "@/lib/engagement/step";
 import { addDays, weekdayOf, type LocalDate } from "@/lib/habit/dates";
@@ -38,8 +39,8 @@ import {
 
 /** engagement_log surface for Home's stored speech picks (D-10). */
 export const HOME_PICK_SURFACE = "home";
-/** 3.9: a Zayt line is not repeated on one surface within 10 days. */
-export const HOME_SPEECH_MEMORY_DAYS = 10;
+/** 3.9: the days of Home's picks the loader reads for the 10-day rule, month-2 variety and recency. */
+export const HOME_SPEECH_MEMORY_DAYS = 60;
 /** 8.3 home.longStreak: once, from a streak of 365. */
 const LONG_STREAK = 365;
 /** Earn-back asks for 3 wird days (lib/habit/earn-back.ts). */
@@ -82,8 +83,15 @@ export type HomeCardInput = Readonly<{
   finishCount?: number;
   /** Once-notes by id and the date each first showed on this device. */
   notesSeen?: Readonly<Record<string, LocalDate>>;
-  /** D-10: today's stored speech by slot, and the keys Home showed in the 10 days before. */
-  speech?: Readonly<{ today: Readonly<Record<string, string>>; recent: readonly string[] }>;
+  /**
+   * D-10, 3.9: today's stored speech by slot, and what Home showed before today: `shown` with dates
+   * (the loader reads 60 days), or only the keys of the last 10 days as `recent`.
+   */
+  speech?: Readonly<{
+    today: Readonly<Record<string, string>>;
+    recent: readonly string[];
+    shown?: readonly DatedUse[];
+  }>;
   /** Linked people who share "Kept today" and kept today (WP-21). */
   buddies?: readonly string[];
   later?: HomeLater | null;
@@ -193,7 +201,6 @@ function monthValue(goal: MonthGoal, language: Language): number | string {
   });
 }
 
-/** A stable choice among `count` for a date and slot (FNV-1a with a final mix). */
 /**
  * home.month.count puts a fixed "wird days" after {{count}} in English; one wird day takes the
  * singular. The Arabic line puts the bare number after a label, so it needs no change.
@@ -201,14 +208,6 @@ function monthValue(goal: MonthGoal, language: Language): number | string {
 function monthCountGrammar(line: HomeLine, count: number, language: Language): HomeLine {
   if (line.key !== "home.month.count" || language !== "en" || count !== 1) return line;
   return { ...line, text: line.text.replace(/\bwird days\.$/, "wird day.") };
-}
-
-export function variant(seed: string, count: number): number {
-  let hash = 0x811c9dc5;
-  for (const character of seed) hash = Math.imul(hash ^ character.charCodeAt(0), 0x01000193);
-  hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
-  hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35);
-  return ((hash ^ (hash >>> 16)) >>> 0) % count;
 }
 
 /** Home's Zayt lines by family, in bank order (8.3). */
@@ -724,8 +723,8 @@ function speechValues(input: HomeCardInput, key: string): CopyValues {
 }
 
 /**
- * D-10 and 3.9: the stored key for this slot while it is still eligible; otherwise a seeded pick for
- * the date and slot that avoids the keys shown in the last 10 days when another line is left.
+ * D-10 and 3.9: the stored key for this slot while it is still eligible; otherwise the 3.9 selection
+ * for the date and slot over the eligible lines.
  */
 function pickSpeech(input: HomeCardInput, family: string, slot: string, monthGoal: MonthGoal | null): HomeLine | null {
   const options = { language: input.language, address: input.address };
@@ -746,8 +745,14 @@ function pickSpeech(input: HomeCardInput, family: string, slot: string, monthGoa
   // of the day, so the slot changes its line at most once.
   const untimed = stored !== null ? lines.filter((entry) => !timeBound(entry.key)) : lines;
   const pool = untimed.length > 0 ? untimed : lines;
-  const recent = new Set(input.speech?.recent ?? []);
-  const fresh = pool.filter((entry) => !recent.has(entry.key));
-  const choices = fresh.length > 0 ? fresh : pool;
-  return choices[variant(`${input.snapshot.today}|${slot}`, choices.length)];
+  // 3.9: the shared selection, seeded by the date and slot: no line Home showed in the last 10 days,
+  // month-2 variety, and recency and novelty weights.
+  const today = input.snapshot.today;
+  return selectDatedLine({
+    candidates: pool,
+    keyOf: (entry) => entry.key,
+    date: today,
+    seed: `${today}|${slot}`,
+    history: datedHistory(today, input.speech?.shown, input.speech?.recent),
+  });
 }

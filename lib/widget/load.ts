@@ -6,6 +6,7 @@ import { sleepMinutesFor } from "@/lib/engagement/clock";
 import { EVENING_KINDS, type EveningKind } from "@/lib/engagement/evening";
 import { monthGoalForSettings } from "@/lib/engagement/month";
 import { readEngagementLog, readPicks } from "@/lib/engagement/log";
+import type { DatedUse } from "@/lib/engagement/select";
 import { addDays, deviceTimeZone, type LocalDate } from "@/lib/habit/dates";
 import { readHabitDays, readWirdTally } from "@/lib/habit/queries";
 import { habitDayRulesOf, readHabitSettings } from "@/lib/habit/settings";
@@ -106,18 +107,30 @@ async function readEveningKinds(db: AppDatabase, today: LocalDate): Promise<Map<
   }
 }
 
-/** D-10: the widget lines published for today and later, by date and family. */
-async function readWidgetPicks(db: AppDatabase, today: LocalDate): Promise<Map<string, string>> {
+/** 3.9: days of earlier widget lines read for the 10-day rule, month-2 variety and recency. */
+const WIDGET_LINE_MEMORY_DAYS = 60;
+
+/**
+ * D-10, 3.9: the widget lines published for today and later, by date and family, and those of the
+ * 60 days before today, for the 10-day rule and month-2 variety.
+ */
+async function readWidgetPicks(
+  db: AppDatabase,
+  today: LocalDate,
+): Promise<{ picks: Map<string, string>; shown: DatedUse[] }> {
   try {
-    const rows = await readPicks(db, WIDGET_PICK_SURFACE, today);
-    return new Map(
-      rows.flatMap((row) =>
-        row.slot !== null && row.key !== null ? [[widgetPickId(row.localDate, row.slot), row.key]] : [],
-      ),
-    );
+    const rows = await readPicks(db, WIDGET_PICK_SURFACE, addDays(today, -WIDGET_LINE_MEMORY_DAYS));
+    const picks = new Map<string, string>();
+    const shown: DatedUse[] = [];
+    for (const row of rows) {
+      if (row.slot === null || row.key === null) continue;
+      if (row.localDate >= today) picks.set(widgetPickId(row.localDate, row.slot), row.key);
+      else shown.push({ key: row.key, date: row.localDate });
+    }
+    return { picks, shown };
   } catch (error) {
     console.warn("[Widget] Could not read the stored lines:", error);
-    return new Map();
+    return { picks: new Map(), shown: [] };
   }
 }
 
@@ -166,7 +179,7 @@ export async function loadWidgetInput(db: AppDatabase, options: WidgetLoadOption
       countDueRemediation(db, now),
       nextRemediationAt(db, now),
     ]);
-  const [kinds, picks, notificationTimes, later] = await Promise.all([
+  const [kinds, { picks, shown }, notificationTimes, later] = await Promise.all([
     readEveningKinds(db, today),
     readWidgetPicks(db, today),
     readPlannedNotifications(db, now),
@@ -217,5 +230,6 @@ export async function loadWidgetInput(db: AppDatabase, options: WidgetLoadOption
     later,
     notificationTimes,
     picks,
+    shown,
   };
 }

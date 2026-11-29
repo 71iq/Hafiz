@@ -5,6 +5,7 @@ import type { RealDeadline } from "@/lib/engagement/deadline";
 import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import type { EveningKind } from "@/lib/engagement/evening";
 import { isLifetimeMilestone, type EngagementFacts } from "@/lib/engagement/facts";
+import { dayInstant, selectDatedLine, type LineUse } from "@/lib/engagement/select";
 import { welcomeBackTier } from "@/lib/engagement/welcome-back";
 import { fullMinimum, makeUpStep, minimumLeft } from "@/lib/engagement/step";
 import type { WirdTally } from "@/lib/habit/minimum";
@@ -96,6 +97,12 @@ export type WidgetCopyInput = Readonly<{
   sittingPrayer?: (date: LocalDate) => PrayerName | null;
   /** D-10 stored picks: `${date}|${slot}` to the key published before. */
   picks?: ReadonlyMap<string, string>;
+  /**
+   * 3.9: the lines the widget showed on earlier dates, at dayInstant of their date: published picks
+   * and the earlier dates of the timeline being built. Lines of the entry's own date are ignored, so
+   * a line holds all day.
+   */
+  history?: readonly LineUse[];
   /**
    * Recited days through a date, for w.note.lifetime and the Show streak off count, counted from
    * the stored days. The projection summarizes history older than about 30 days.
@@ -484,8 +491,9 @@ type Picked = Readonly<{ key: string; text: string }>;
  * One line of a family. With Show Zayt on the Zayt lines are the pool, else the plain ones. A line
  * whose values are missing or that runs over 30 at real values drops out. The line stored for this
  * date and family (D-10) is kept while it is still in the pool, so a replan keeps the words;
- * otherwise one is chosen per date and family, so every refresh agrees. When nothing fits, the
- * family's no-variable line takes its place, or null when it has none.
+ * otherwise the 3.9 selection picks one for the date and family, seeded by both so every refresh
+ * agrees, and never one the widget showed in the 10 days before while another fits. When nothing
+ * fits, the family's no-variable line takes its place, or null when it has none.
  */
 function familyLine(
   family: LineFamily,
@@ -496,6 +504,7 @@ function familyLine(
     date: LocalDate;
     morning: boolean;
     picks: ReadonlyMap<string, string> | undefined;
+    history: readonly LineUse[] | undefined;
   }>,
 ): Picked | null {
   const render = (key: string): Picked | null => {
@@ -512,12 +521,14 @@ function familyLine(
     const stored = options.picks?.get(widgetPickId(options.date, family.id));
     const keptLine = shown.find((line) => line.key === stored);
     if (keptLine) return keptLine;
-    const start = widgetVariant(options.date, `line:${family.id}`, fits.length);
-    for (let step = 0; step < fits.length; step += 1) {
-      const line = fits[(start + step) % fits.length];
-      if (options.morning || !AM_ONLY.has(line.key)) return line;
-    }
-    return shown[0];
+    const dayStart = dayInstant(options.date);
+    return selectDatedLine({
+      candidates: shown,
+      keyOf: (line) => line.key,
+      date: options.date,
+      seed: `${options.date}:line:${family.id}`,
+      history: (options.history ?? []).filter((use) => use.at < dayStart),
+    });
   };
   return (
     (options.showZayt ? pick(family.zayt) : null) ??
@@ -649,7 +660,14 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
     "path.short": pathShort,
   };
   const morning = clock.minutesOf(at) < NOON;
-  const lineOptions = { language, showZayt: input.showZayt, date, morning, picks: input.picks } as const;
+  const lineOptions = {
+    language,
+    showZayt: input.showZayt,
+    date,
+    morning,
+    picks: input.picks,
+    history: input.history,
+  } as const;
   const eve = snapshot.nextMilestone === length + 1;
   const maghrib = input.maghribAt?.(date) ?? clock.at(date, 18 * 60);
   const kahf =

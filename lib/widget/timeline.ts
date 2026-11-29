@@ -8,6 +8,7 @@ import { eagerStartOf, realDeadline } from "@/lib/engagement/deadline";
 import { eveningKind, kindHolds, type EveningHistory, type EveningKind } from "@/lib/engagement/evening";
 import { deriveFacts, type EngagementFacts } from "@/lib/engagement/facts";
 import { monthGoalFact, type MonthGoalLookup } from "@/lib/engagement/month";
+import { datedHistory, dayInstant, type DatedUse, type LineUse } from "@/lib/engagement/select";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
 import { isRestDay } from "@/lib/habit/rest-days";
 import { DEFAULT_HABIT_RULES } from "@/lib/habit/rules-date";
@@ -77,6 +78,8 @@ export type WidgetBuildInput = Readonly<{
   notificationTimes?: readonly number[];
   /** D-10 stored picks, `${date}|${slot}` to key. */
   picks?: ReadonlyMap<string, string>;
+  /** 3.9: the lines published for dates before today, for the 10-day rule and month-2 variety. */
+  shown?: readonly DatedUse[];
   /** 2.4 monthGoal for a date's facts, as the reminder planner reads it (2.5.1 month). Off when left out. */
   monthGoal?: MonthGoalLookup;
 }>;
@@ -290,6 +293,7 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
 
   // Lifetime reads the stored days: the projection summarizes older history and adds no wird days.
   const storedDays = toDayMap(input.habit.days);
+  const lineHistory: LineUse[] = datedHistory(today, input.shown);
   const copyInput: WidgetCopyInput = {
     clock,
     plan: input.plan,
@@ -311,15 +315,22 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
         ? clockInput.anchor.prayer
         : null,
     picks: input.picks,
+    history: lineHistory,
     lifetimeThrough: (date) => lifetimeWirdDays(storedDays, date),
   };
 
   type Built = { startsAt: number; date: LocalDate; content: WidgetEntryContent; pick: WidgetPick | null };
   const built: Built[] = [];
+  // 3.9: each date's first pick per family joins the history the later dates of this build read.
+  const historyIds = new Set<string>();
   for (const { startsAt, evalAt } of points) {
     const at = new Date(evalAt);
     const date = clock.dateOf(new Date(startsAt));
     const { content, pick } = describeWidgetEntry(momentAt(at), at, copyInput);
+    if (pick && !historyIds.has(widgetPickId(date, pick.slot))) {
+      historyIds.add(widgetPickId(date, pick.slot));
+      lineHistory.push({ key: pick.key, at: dayInstant(date) });
+    }
     if (built.length > 0 && sameContent(built[built.length - 1].content, content)) continue;
     built.push({ startsAt, date, content, pick: pick ? { date, ...pick } : null });
   }

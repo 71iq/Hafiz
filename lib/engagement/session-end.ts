@@ -24,8 +24,9 @@ import {
   lifetimeTier,
   type EngagementFacts,
 } from "@/lib/engagement/facts";
-import { doneAmount, variant, weekdayName } from "@/lib/engagement/home-card";
+import { doneAmount, weekdayName } from "@/lib/engagement/home-card";
 import type { MonthGoal } from "@/lib/engagement/month";
+import { datedHistory, selectDatedLine, type DatedUse } from "@/lib/engagement/select";
 import { minimumLeft, type PlanUnit } from "@/lib/engagement/step";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
 import { isRestDay } from "@/lib/habit/rest-days";
@@ -44,8 +45,8 @@ import type { ZaytSmallAnimation } from "@/lib/zayt/animations";
 
 /** engagement_log surface for the session end's Zayt lines and offers (D-10, D-55). */
 export const SESSION_SURFACE = "session";
-/** 3.9: a Zayt line is not repeated on one surface within 10 days. */
-export const SESSION_SPEECH_MEMORY_DAYS = 10;
+/** 3.9: the days of session-end picks the loader reads for the 10-day rule, month-2 variety and recency. */
+export const SESSION_SPEECH_MEMORY_DAYS = 60;
 /** ETH-05: suggest rest after this much review in one session. */
 export const REST_SUGGESTION_MS = 45 * 60_000;
 /** 6.5: "Not now" on the goal offer holds for 14 days. */
@@ -120,8 +121,15 @@ export type SessionEndContext = Readonly<{
   month: MonthGoal | null;
   /** 6.5: every habit_celebrated_* key on the account. */
   celebrated: ReadonlySet<string>;
-  /** D-10: today's stored Zayt lines by slot, and the keys shown in the 10 days before. */
-  speech: Readonly<{ today: Readonly<Record<string, string>>; recent: readonly string[] }>;
+  /**
+   * D-10, 3.9: today's stored Zayt lines by slot, and what the session end showed before today:
+   * `shown` with dates (the loader reads 60 days), or only the keys of the last 10 days as `recent`.
+   */
+  speech: Readonly<{
+    today: Readonly<Record<string, string>>;
+    recent: readonly string[];
+    shown?: readonly DatedUse[];
+  }>;
   /**
    * 5.4 row 9: the A06 pool clip this device stored for today, and the last one it stored before
    * today, from the engagement log. Absent or null without a record.
@@ -458,8 +466,8 @@ function speechEligible(key: string, facts: EngagementFacts, context: SessionEnd
 }
 
 /**
- * D-10 and 3.9: the stored key for this slot while it is still eligible; otherwise a seeded pick for
- * the date and slot that avoids the keys shown in the last 10 days when another line is left.
+ * D-10 and 3.9: the stored key for this slot while it is still eligible; otherwise the 3.9 selection
+ * for the date and slot over the eligible lines.
  */
 function pickSpeech(
   keys: readonly string[],
@@ -479,10 +487,14 @@ function pickSpeech(
   const stored = context.speech.today[slot];
   const kept = lines.find((line) => line.key === stored);
   if (kept) return kept;
-  const recent = new Set(context.speech.recent);
-  const fresh = lines.filter((line) => !recent.has(line.key));
-  const choices = fresh.length > 0 ? fresh : lines;
-  return choices[variant(`${today}|${SESSION_SURFACE}|${slot}`, choices.length)];
+  // 3.9: the shared selection, seeded by the date and slot.
+  return selectDatedLine({
+    candidates: lines,
+    keyOf: (line) => line.key,
+    date: today,
+    seed: `${today}|${SESSION_SURFACE}|${slot}`,
+    history: datedHistory(today, context.speech.shown, context.speech.recent),
+  });
 }
 
 function anchorLine(

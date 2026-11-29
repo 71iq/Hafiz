@@ -316,9 +316,9 @@ describe("Home streak card model (engagement 8.3, WP-06)", () => {
     const first = cardAt(twelve, 15 * 60);
     const { slot, speech } = first.model.zayt!;
     const key = speech!.key;
-    const avoided = cardAt(twelve, 15 * 60, { context: { recentSpeech: [key] } });
+    const avoided = cardAt(twelve, 15 * 60, { context: { recentSpeech: [{ key, date: addDays(TODAY, -3) }] } });
     expect(avoided.model.zayt!.speech!.key).not.toBe(key);
-    const kept = cardAt(twelve, 15 * 60, { context: { recentSpeech: [key], todaySpeech: { [slot]: key } } });
+    const kept = cardAt(twelve, 15 * 60, { context: { recentSpeech: [{ key, date: addDays(TODAY, -3) }], todaySpeech: { [slot]: key } } });
     expect(kept.model.zayt!.speech!.key).toBe(key);
     // A morning line stored for the slot gives way after noon to a line with no time of day.
     const morning = cardAt(twelve, 15 * 60, { context: { todaySpeech: { [slot]: "home.z.open1" } } });

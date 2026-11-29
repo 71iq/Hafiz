@@ -531,7 +531,7 @@ describe("the session end's device record of the A06 pool clip (5.4 row 9)", () 
     const input = seResult(seOverview(steady(22)));
     const before = (await loadSessionEndContext(store.db, input, { language: "en", now: SE_NOW })).context;
     expect(before.poolClip).toEqual({ today: null, before: "A06" });
-    expect(before.speech.recent).toEqual(["se.z.done3"]);
+    expect(before.speech.shown).toEqual([{ key: "se.z.done3", date: addDays(SE_TODAY, -2) }]);
     expect(sessionEndModel(input, seContext({ poolClip: before.poolClip })).zayt?.clip).toBe("A06b");
 
     await rememberSessionPoolClip(store.db, { date: SE_TODAY, clip: "A06b" });

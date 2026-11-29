@@ -19,6 +19,7 @@ import {
 import { EVENING_KINDS, eveningKind, kindHolds, type EveningKind } from "@/lib/engagement/evening";
 import type { EngagementFacts } from "@/lib/engagement/facts";
 import { readEngagementLog, readPicks, storePick } from "@/lib/engagement/log";
+import type { DatedUse } from "@/lib/engagement/select";
 import { describe, engagementPrefsOf, type DescribeInput, type EngagementView } from "@/lib/engagement/describe";
 import { describeStep, type PlanUnit, type StepAmount } from "@/lib/engagement/step";
 import type { HabitSnapshot } from "@/lib/habit/snapshot";
@@ -93,8 +94,8 @@ export type HomeCardContext = Readonly<{
   storedEvening: EveningKind | null;
   /** The 7 evenings before today, oldest first. */
   pastEvenings: readonly (EveningKind | null)[];
-  /** Home speech picks of the last 10 days: the keys shown before today, and today's by slot. */
-  recentSpeech: readonly string[];
+  /** Home speech picks of the last 60 days: the keys shown before today with their dates, and today's by slot. */
+  recentSpeech: readonly DatedUse[];
   todaySpeech: Readonly<Record<string, string>>;
   notesSeen: Readonly<Record<string, LocalDate>>;
   finishChoice: FinishStrongChoice | null;
@@ -151,7 +152,9 @@ export async function loadHomeCardContext(db: AppDatabase, overview: HabitOvervi
     prefs,
     storedEvening: kinds.get(today) ?? null,
     pastEvenings: Array.from({ length: 7 }, (_, index) => kinds.get(addDays(today, index - 7)) ?? null),
-    recentSpeech: picks.filter((pick) => pick.localDate < today && pick.key !== null).map((pick) => pick.key!),
+    recentSpeech: picks.flatMap((pick) =>
+      pick.localDate < today && pick.key !== null ? [{ key: pick.key, date: pick.localDate }] : [],
+    ),
     todaySpeech,
     notesSeen: parseJson(notes, notesSchema) ?? {},
     finishChoice: parseJson(finish, finishSchema),
@@ -424,7 +427,7 @@ export function buildHomeCard(input: HomeCardBuild): HomeCard {
     finishChoice,
     finishCount: finishChoice ? finishStrongCount(days, finishChoice, today) : 0,
     notesSeen: context.notesSeen,
-    speech: { today: context.todaySpeech, recent: context.recentSpeech },
+    speech: { today: context.todaySpeech, recent: [], shown: context.recentSpeech },
     later: laterPoint,
     calmEvenings: settings.calmEvenings,
     clock: context.clockInput.clock,

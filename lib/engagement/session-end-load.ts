@@ -244,7 +244,10 @@ export async function loadSessionEndContext(
       celebrated,
       speech: {
         today: todaySpeech,
-        recent: picks.filter((pick) => pick.localDate < today && pick.key !== null).map((pick) => pick.key!),
+        recent: [],
+        shown: picks.flatMap((pick) =>
+          pick.localDate < today && pick.key !== null ? [{ key: pick.key, date: pick.localDate }] : [],
+        ),
       },
       poolClip: { today: poolToday, before: poolBefore },
       notesSeen,
