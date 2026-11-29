@@ -1,5 +1,5 @@
 // node zayt/rig/build.mjs /path/to/rive-author /path/to/scratch
-// Install rive-mcp-server@0.12.0 in rive-author. Use the pinned studio dependencies.
+// Install rive-mcp-server@0.12.0 in rive-author. The prepared v5 studio cache is read-only.
 // Each independent performance loads only its own textures, including on a 40 pt card.
 import fs from "node:fs";
 import path from "node:path";
@@ -204,7 +204,7 @@ await camera(async (capture) => {
         entry([tier, name, theme], variants.get(signature), 4000);
       }
     }
-});
+}, path.join(scratch, "tools.json"));
 
 const motion = jobs.filter((j) => /^[AG]/.test(j.id) && !["A01", "A02", "A19"].includes(j.id));
 const byHash = new Map();
