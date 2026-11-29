@@ -233,6 +233,40 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
     }
   });
 
+  it("plays the done and milestone celebrations once, then idles in a breath and blink loop (PHONE-2 G1)", () => {
+    const player = read("layout/hafiz_zayt_player.xml");
+    const layer = (id: string) => new RegExp(`<(\\w+) android:id="@\\+id/${id}"[^>]*>`).exec(player)![0];
+    // The layers a done or milestone day rests on loop for good; reduced motion shows widget_zayt's still.
+    for (const [id, loop] of [
+      ["zayt_layer_done", "hafiz_zayt_done_loop"],
+      ["zayt_layer_milestone", "hafiz_zayt_milestone_loop"],
+    ]) {
+      expect(layer(id)).toContain(`android:indeterminateDrawable="@drawable/${loop}"`);
+      const xml = read(`drawable/${loop}.xml`);
+      const animators = [...xml.matchAll(/<objectAnimator [^>]*>/g)].map((m) => m[0]);
+      expect(animators.length).toBeGreaterThan(0);
+      for (const animator of animators) expect(animator).toContain('android:repeatCount="infinite"');
+      expect([...xml.matchAll(/<target android:name="(\w+)"/g)].map((m) => m[1])).toEqual(
+        expect.arrayContaining(["breath", "blink"]),
+      );
+    }
+    // The hop and the turn play once on body and lids, then hand over to the same loop on the breath
+    // and blink groups, which no celebration track touches.
+    for (const clip of ["hafiz_zayt_hop", "hafiz_zayt_turn"]) {
+      const xml = read(`drawable/${clip}.xml`);
+      const targets = [...xml.matchAll(/<target android:name="(\w+)">([\s\S]*?)<\/target>/g)];
+      for (const [, target, body] of targets) {
+        const animators = [...body.matchAll(/<objectAnimator [^>]*>/g)].map((m) => m[0]);
+        const loops = ["breath", "blink"].includes(target);
+        for (const animator of animators) {
+          expect([clip, target, /repeatCount="infinite"/.test(animator)]).toEqual([clip, target, loops]);
+          expect([clip, target, /startOffset="\d+"/.test(animator)]).toEqual([clip, target, loops]);
+        }
+      }
+      expect(targets.map((m) => m[1])).toEqual(expect.arrayContaining(["breath", "blink"]));
+    }
+  });
+
   it("builds every 4.4 set from parseable poses and no retired face (P-03, P-10)", () => {
     const retired = ["worried", "anxious", "panicked", "relieved", "lonely", "fretful", "nervous", "frantic", "impatient"];
     for (const [set, poses] of Object.entries(WIDGET_POSE_SETS)) {

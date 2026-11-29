@@ -64,4 +64,33 @@
             </set>
         </aapt:attr>
     </target>
+    <target android:name="breath">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:duration="4200" android:startOffset="1350" android:interpolator="@android:interpolator/linear" android:repeatCount="infinite">
+                    <propertyValuesHolder android:propertyName="scaleY" android:valueType="floatType">
+                        <keyframe android:fraction="0" android:value="1"/>
+                        <keyframe android:fraction="0.3" android:value="1.022"/>
+                        <keyframe android:fraction="0.62" android:value="1"/>
+                        <keyframe android:fraction="1" android:value="1"/>
+                    </propertyValuesHolder>
+                </objectAnimator>
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="blink">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:duration="4200" android:startOffset="1350" android:interpolator="@android:interpolator/linear" android:repeatCount="infinite">
+                    <propertyValuesHolder android:propertyName="scaleY" android:valueType="floatType">
+                        <keyframe android:fraction="0" android:value="1"/>
+                        <keyframe android:fraction="0.7" android:value="1"/>
+                        <keyframe android:fraction="0.73" android:value="0.16"/>
+                        <keyframe android:fraction="0.77" android:value="1"/>
+                        <keyframe android:fraction="1" android:value="1"/>
+                    </propertyValuesHolder>
+                </objectAnimator>
+            </set>
+        </aapt:attr>
+    </target>
 </animated-vector>

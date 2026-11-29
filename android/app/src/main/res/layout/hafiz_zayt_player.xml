@@ -18,9 +18,9 @@
     <ProgressBar android:id="@+id/zayt_layer_welcome" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_wave"/>
     <ProgressBar android:id="@+id/zayt_layer_rest" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_rest_loop"/>
     <ImageView android:id="@+id/zayt_layer_day_off" style="@style/HafizZaytStill" android:src="@drawable/hafiz_zayt_rest"/>
-    <ImageView android:id="@+id/zayt_layer_done" style="@style/HafizZaytStill" android:src="@drawable/hafiz_zayt_done"/>
+    <ProgressBar android:id="@+id/zayt_layer_done" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_done_loop"/>
     <ProgressBar android:id="@+id/zayt_layer_hop" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_hop"/>
-    <ImageView android:id="@+id/zayt_layer_milestone" style="@style/HafizZaytStill" android:src="@drawable/hafiz_zayt_milestone"/>
+    <ProgressBar android:id="@+id/zayt_layer_milestone" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_milestone_loop"/>
     <ProgressBar android:id="@+id/zayt_layer_turn" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_turn"/>
     <ImageView android:id="@+id/zayt_layer_eager_still" style="@style/HafizZaytStill" android:src="@drawable/hafiz_zayt_eager"/>
 </ViewFlipper>

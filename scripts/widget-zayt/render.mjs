@@ -298,15 +298,67 @@ const clips = {
     ],
   },
 };
+// The done and milestone poses idle in a quiet loop, a slow breath and a blink, so the widget never
+// looks frozen (PHONE-2 G1). The loop moves only the breath and blink groups, so the hop and the turn,
+// which move body and lids, hand over to it in the same clip. Reduced motion keeps the still.
+const QUIET = 4200;
+const quiet = (shine) => [
+  [
+    "breath",
+    "scaleY",
+    [
+      [0, 1],
+      [0.3, 1.022],
+      [0.62, 1],
+      [1, 1],
+    ],
+  ],
+  [
+    "blink",
+    "scaleY",
+    [
+      [0, 1],
+      [0.7, 1],
+      [0.73, 0.16],
+      [0.77, 1],
+      [1, 1],
+    ],
+  ],
+  ...(shine
+    ? [
+        [
+          "sparkles",
+          "fillAlpha",
+          [
+            [0, 0.84],
+            [0.3, 0.45],
+            [0.62, 0.84],
+            [1, 0.84],
+          ],
+        ],
+      ]
+    : []),
+];
+clips.done_loop = { pose: "done", duration: QUIET, loop: true, tracks: quiet(false) };
+clips.milestone_loop = { pose: "milestone", duration: QUIET, loop: true, tracks: quiet(true) };
+// The celebration plays once, then the breath and blink start where the clip lands. The turn's
+// sparkles stay where it leaves them until the milestone loop takes over.
+clips.hop = { ...clips.hop, then: quiet(false) };
+clips.turn = { ...clips.turn, then: quiet(false) };
 clips.warm_wave_loop = { ...clips.warm_loop, pose: "warm_wave" };
 clips.lean_in_loop = { ...clips.eager_loop, pose: "lean_in" };
-for (const [name, { pose, duration, loop, tracks }] of Object.entries(clips)) {
-  // Android binds each named group or path in the vector to one or more property animators.
+for (const [name, { pose, duration, loop, tracks, then = [] }] of Object.entries(clips)) {
+  // Android binds each named group or path in the vector to one or more property animators. A clip's
+  // `then` tracks start when it ends and repeat for good, at the quiet loop's own length.
   const targets = new Map();
-  for (const [target, property, keys] of tracks) {
+  const timed = [
+    ...tracks.map((track) => [...track, duration, 0, loop]),
+    ...then.map((track) => [...track, QUIET, duration, true]),
+  ];
+  for (const [target, property, keys, length, offset, repeat] of timed) {
     if (!targets.has(target)) targets.set(target, []);
     targets.get(target)
-      .push(`                <objectAnimator android:duration="${duration}" android:interpolator="@android:interpolator/linear"${loop ? ' android:repeatCount="infinite"' : ""}>
+      .push(`                <objectAnimator android:duration="${length}"${offset ? ` android:startOffset="${offset}"` : ""} android:interpolator="@android:interpolator/linear"${repeat ? ' android:repeatCount="infinite"' : ""}>
                     <propertyValuesHolder android:propertyName="${property}" android:valueType="floatType">
 ${keys.map(([fraction, value]) => `                        <keyframe android:fraction="${fraction}" android:value="${value}"/>`).join("\n")}
                     </propertyValuesHolder>
