@@ -76,9 +76,16 @@ function entriesOn(timeline: WidgetTimeline, date: LocalDate): WidgetEntry[] {
 describe("widget timeline example (spec 7.3, engagement 4)", () => {
   it("matches the checked-in fixture byte for byte", () => {
     const timeline = build(exampleInput());
-    // UPDATE_WIDGET_FIXTURE=1 rewrites the fixture after a deliberate copy or schema change.
+    // UPDATE_WIDGET_FIXTURE=1 rewrites the fixture after a deliberate copy or schema change, and the
+    // two invalid fixtures from it, each with only the fault it is named for.
     if (process.env.UPDATE_WIDGET_FIXTURE) {
-      fs.writeFileSync(path.join(FIXTURES, "timeline-v3-valid.json"), `${JSON.stringify(timeline, null, 2)}\n`);
+      const write = (name: string, value: unknown) =>
+        fs.writeFileSync(path.join(FIXTURES, name), `${JSON.stringify(value, null, 2)}\n`);
+      write("timeline-v3-valid.json", timeline);
+      const entries = timeline.entries.map((entry) => ({ ...entry }));
+      [entries[1].startsAt, entries[2].startsAt] = [entries[2].startsAt, entries[1].startsAt];
+      write("timeline-v3-invalid-order.json", { ...timeline, entries });
+      write("timeline-v3-invalid-version.json", { ...timeline, version: 2 });
     }
     const fixture = fs.readFileSync(path.join(FIXTURES, "timeline-v3-valid.json"), "utf8");
     expect(fixture).toBe(`${JSON.stringify(timeline, null, 2)}\n`);

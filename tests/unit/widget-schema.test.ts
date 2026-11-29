@@ -30,6 +30,15 @@ describe("widget timeline fixtures", () => {
     expect(accepts(readFixture("timeline-v3-invalid-order.json"))).toBe(false);
     expect(accepts(readFixture("timeline-v3-invalid-version.json"))).toBe(false);
   });
+
+  it("gives each invalid fixture only the fault it is named for", () => {
+    const order = readFixture("timeline-v3-invalid-order.json") as MutableTimeline;
+    [order.entries[1].startsAt, order.entries[2].startsAt] = [order.entries[2].startsAt, order.entries[1].startsAt];
+    expect(order).toEqual(valid());
+    const version = readFixture("timeline-v3-invalid-version.json") as MutableTimeline;
+    expect(version.version).toBe(2);
+    expect({ ...version, version: 3 }).toEqual(valid());
+  });
 });
 
 describe("widget timeline validation (spec 7.4)", () => {

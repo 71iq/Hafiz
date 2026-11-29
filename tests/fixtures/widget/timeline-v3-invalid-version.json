@@ -23,7 +23,7 @@
       "flame": "unlit",
       "tier": 1,
       "count": "12",
-      "line": "Warming up over here",
+      "line": "Your move: 1 page",
       "lineKey": false,
       "note": "Plan 3 pages; minimum 1 page",
       "later": null,
@@ -57,8 +57,10 @@
           "label": "M"
         }
       ],
-      "contentDescription": "Warming up over here. Plan 3 pages; minimum 1 page. Streak: 12 days. Double tap to open today's wird.",
-      "tap": "wird"
+      "contentDescription": "Your move: 1 page. Plan 3 pages; minimum 1 page. Streak: 12 days. Double tap to open today's wird.",
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795424400000,
@@ -69,7 +71,7 @@
       "flame": "unlit",
       "tier": 1,
       "count": "12",
-      "line": "Warming up over here",
+      "line": "Your move: 1 page",
       "lineKey": false,
       "note": "Plan 3 pages; minimum 1 page",
       "later": null,
@@ -103,8 +105,10 @@
           "label": "M"
         }
       ],
-      "contentDescription": "Warming up over here. Plan 3 pages; minimum 1 page. Streak: 12 days. Double tap to open today's wird.",
-      "tap": "wird"
+      "contentDescription": "Your move: 1 page. Plan 3 pages; minimum 1 page. Streak: 12 days. Double tap to open today's wird.",
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795446000000,
@@ -150,7 +154,9 @@
         }
       ],
       "contentDescription": "Your move: 1 page. Plan 3 pages; minimum 1 page. Streak: 12 days. Double tap to open today's wird.",
-      "tap": "wird"
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795456800000,
@@ -196,18 +202,20 @@
         }
       ],
       "contentDescription": "2 days to 14 days. Plan 3 pages; minimum 1 page. Streak: 12 days. Double tap to open today's wird.",
-      "tap": "wird"
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795464000000,
       "state": "rest",
       "level": "rest",
       "scene": "midnight",
-      "pose": "sit",
+      "pose": "sit_halo",
       "flame": "unlit",
       "tier": 1,
       "count": "12",
-      "line": "Shh. Tomorrow's a day",
+      "line": "Night! Make up till 12:30 PM",
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
@@ -241,8 +249,10 @@
           "label": "M"
         }
       ],
-      "contentDescription": "Shh. Tomorrow's a day. 11 wird days so far. Streak: 12 days. Double tap to open today's wird.",
-      "tap": "wird"
+      "contentDescription": "Night! Make up till 12:30 PM. 11 wird days so far. Streak: 12 days. Double tap to open today's wird.",
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795467600000,
@@ -288,7 +298,9 @@
         }
       ],
       "contentDescription": "Yesterday counts till 12:30 PM. If not, a grace day covers it. Streak: 12 days. Double tap to open Hafiz.",
-      "tap": "wird"
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795512600000,
@@ -299,7 +311,7 @@
       "flame": "unlit",
       "tier": 1,
       "count": "13",
-      "line": "Wird time? Jar's open",
+      "line": "Stopwatch: 1 page",
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
@@ -333,8 +345,10 @@
           "label": "T"
         }
       ],
-      "contentDescription": "Wird time? Jar's open. 11 wird days so far. Streak: 13 days. Double tap to open today's wird.",
-      "tap": "wird"
+      "contentDescription": "Stopwatch: 1 page. 11 wird days so far. Streak: 13 days. Double tap to open today's wird.",
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795532400000,
@@ -380,18 +394,20 @@
         }
       ],
       "contentDescription": "Stopwatch: 1 page. 11 wird days so far. Streak: 13 days. Double tap to open today's wird.",
-      "tap": "wird"
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795543200000,
       "state": "open_evening",
       "level": "eager",
       "scene": "dusk",
-      "pose": "eager",
+      "pose": "lean_in",
       "flame": "glow",
       "tier": 1,
       "count": "13",
-      "line": "Eyes on the clock",
+      "line": "Tonight: 1 page",
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
@@ -425,19 +441,21 @@
           "label": "T"
         }
       ],
-      "contentDescription": "Eyes on the clock. 11 wird days so far. Streak: 13 days. Double tap to open today's wird.",
-      "tap": "wird"
+      "contentDescription": "Tonight: 1 page. 11 wird days so far. Streak: 13 days. Double tap to open today's wird.",
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795546800000,
       "state": "open_evening",
       "level": "last",
       "scene": "night",
-      "pose": "impatient",
+      "pose": "antsy",
       "flame": "glow",
       "tier": 1,
       "count": "13",
-      "line": "Ready, set...",
+      "line": "Tonight or 2 pages tomorrow",
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
@@ -471,19 +489,21 @@
           "label": "T"
         }
       ],
-      "contentDescription": "Ready, set. 11 wird days so far. Streak: 13 days. Double tap to open today's wird.",
-      "tap": "wird"
+      "contentDescription": "Tonight or 2 pages tomorrow. 11 wird days so far. Streak: 13 days. Double tap to open today's wird.",
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795550400000,
       "state": "rest",
       "level": "rest",
       "scene": "midnight",
-      "pose": "sit",
+      "pose": "sit_halo",
       "flame": "unlit",
       "tier": 1,
       "count": "13",
-      "line": "Couch time for me",
+      "line": "Night! Make up till 12:30 PM",
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
@@ -517,8 +537,10 @@
           "label": "T"
         }
       ],
-      "contentDescription": "Couch time for me. 11 wird days so far. Streak: 13 days. Double tap to open today's wird.",
-      "tap": "wird"
+      "contentDescription": "Night! Make up till 12:30 PM. 11 wird days so far. Streak: 13 days. Double tap to open today's wird.",
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795554000000,
@@ -564,7 +586,9 @@
         }
       ],
       "contentDescription": "Yesterday counts till 12:30 PM. Streak: 13 days. Double tap to open Hafiz.",
-      "tap": "wird"
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795588200000,
@@ -610,14 +634,16 @@
         }
       ],
       "contentDescription": "Rescue window: till 12:30 PM. Streak: 13 days. Double tap to open Hafiz.",
-      "tap": "wird"
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795595400000,
       "state": "make_up",
       "level": "last",
       "scene": "dawn_rose",
-      "pose": "impatient",
+      "pose": "ready",
       "flame": "unlit",
       "tier": 1,
       "count": "13",
@@ -656,7 +682,9 @@
         }
       ],
       "contentDescription": "Make up till 12:30 PM. Streak: 13 days. Double tap to open Hafiz.",
-      "tap": "wird"
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795599000000,
@@ -666,7 +694,7 @@
       "pose": "wave",
       "flame": "unlit",
       "tier": 1,
-      "count": "13",
+      "count": null,
       "line": "3 days bring it back",
       "lineKey": true,
       "note": null,
@@ -701,8 +729,10 @@
           "label": "W"
         }
       ],
-      "contentDescription": "3 days bring it back. Streak: 13 days. Double tap to open today's wird.",
-      "tap": "wird"
+      "contentDescription": "3 days bring it back. Double tap to open today's wird.",
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795618800000,
@@ -712,7 +742,7 @@
       "pose": "wave",
       "flame": "unlit",
       "tier": 1,
-      "count": "13",
+      "count": null,
       "line": "3 days bring it back",
       "lineKey": true,
       "note": null,
@@ -747,8 +777,10 @@
           "label": "W"
         }
       ],
-      "contentDescription": "3 days bring it back. Streak: 13 days. Double tap to open today's wird.",
-      "tap": "wird"
+      "contentDescription": "3 days bring it back. Double tap to open today's wird.",
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795629600000,
@@ -758,7 +790,7 @@
       "pose": "warm_halo",
       "flame": "unlit",
       "tier": 1,
-      "count": "13",
+      "count": null,
       "line": "3 days bring it back",
       "lineKey": true,
       "note": null,
@@ -793,8 +825,10 @@
           "label": "W"
         }
       ],
-      "contentDescription": "3 days bring it back. Streak: 13 days. Double tap to open today's wird.",
-      "tap": "wird"
+      "contentDescription": "3 days bring it back. Double tap to open today's wird.",
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795640400000,
@@ -804,7 +838,7 @@
       "pose": "wave",
       "flame": "unlit",
       "tier": 1,
-      "count": "13",
+      "count": null,
       "line": "Full wird, 2 days",
       "lineKey": true,
       "note": null,
@@ -839,8 +873,10 @@
           "label": "T"
         }
       ],
-      "contentDescription": "Full wird, 2 days. Streak: 13 days. Double tap to open today's wird.",
-      "tap": "wird"
+      "contentDescription": "Full wird, 2 days. Double tap to open today's wird.",
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795662000000,
@@ -850,7 +886,7 @@
       "pose": "wave",
       "flame": "unlit",
       "tier": 1,
-      "count": "13",
+      "count": null,
       "line": "Full wird, 2 days",
       "lineKey": true,
       "note": null,
@@ -885,8 +921,10 @@
           "label": "T"
         }
       ],
-      "contentDescription": "Full wird, 2 days. Streak: 13 days. Double tap to open today's wird.",
-      "tap": "wird"
+      "contentDescription": "Full wird, 2 days. Double tap to open today's wird.",
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795683600000,
@@ -896,7 +934,7 @@
       "pose": "wave",
       "flame": "unlit",
       "tier": 1,
-      "count": "13",
+      "count": null,
       "line": "Full wird, 2 days",
       "lineKey": true,
       "note": null,
@@ -931,8 +969,10 @@
           "label": "T"
         }
       ],
-      "contentDescription": "Full wird, 2 days. Streak: 13 days. Double tap to open today's wird.",
-      "tap": "wird"
+      "contentDescription": "Full wird, 2 days. Double tap to open today's wird.",
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795705200000,
@@ -942,7 +982,7 @@
       "pose": "wave",
       "flame": "unlit",
       "tier": 1,
-      "count": "13",
+      "count": null,
       "line": "Full wird, 2 days",
       "lineKey": true,
       "note": null,
@@ -977,8 +1017,10 @@
           "label": "T"
         }
       ],
-      "contentDescription": "Full wird, 2 days. Streak: 13 days. Double tap to open today's wird.",
-      "tap": "wird"
+      "contentDescription": "Full wird, 2 days. Double tap to open today's wird.",
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795716000000,
@@ -988,7 +1030,7 @@
       "pose": "warm_halo",
       "flame": "unlit",
       "tier": 1,
-      "count": "13",
+      "count": null,
       "line": "Full wird, 2 days",
       "lineKey": true,
       "note": null,
@@ -1023,8 +1065,10 @@
           "label": "T"
         }
       ],
-      "contentDescription": "Full wird, 2 days. Streak: 13 days. Double tap to open today's wird.",
-      "tap": "wird"
+      "contentDescription": "Full wird, 2 days. Double tap to open today's wird.",
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795726800000,
@@ -1035,7 +1079,7 @@
       "flame": "unlit",
       "tier": 1,
       "count": null,
-      "line": "One drop starts it",
+      "line": "Fresh start: 1 page",
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
@@ -1069,8 +1113,10 @@
           "label": "F"
         }
       ],
-      "contentDescription": "One drop starts it. 11 wird days so far. Double tap to open today's wird.",
-      "tap": "wird"
+      "contentDescription": "Fresh start: 1 page. 11 wird days so far. Double tap to open today's wird.",
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795748400000,
@@ -1081,7 +1127,7 @@
       "flame": "unlit",
       "tier": 1,
       "count": null,
-      "line": "One drop starts it",
+      "line": "Fresh start: 1 page",
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
@@ -1115,8 +1161,10 @@
           "label": "F"
         }
       ],
-      "contentDescription": "One drop starts it. 11 wird days so far. Double tap to open today's wird.",
-      "tap": "wird"
+      "contentDescription": "Fresh start: 1 page. 11 wird days so far. Double tap to open today's wird.",
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795770000000,
@@ -1127,7 +1175,7 @@
       "flame": "unlit",
       "tier": 1,
       "count": null,
-      "line": "One drop starts it",
+      "line": "Fresh start: 1 page",
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
@@ -1161,8 +1209,10 @@
           "label": "F"
         }
       ],
-      "contentDescription": "One drop starts it. 11 wird days so far. Double tap to open today's wird.",
-      "tap": "wird"
+      "contentDescription": "Fresh start: 1 page. 11 wird days so far. Double tap to open today's wird.",
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795791600000,
@@ -1173,7 +1223,7 @@
       "flame": "unlit",
       "tier": 1,
       "count": null,
-      "line": "One drop starts it",
+      "line": "Fresh start: 1 page",
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
@@ -1207,8 +1257,10 @@
           "label": "F"
         }
       ],
-      "contentDescription": "One drop starts it. 11 wird days so far. Double tap to open today's wird.",
-      "tap": "wird"
+      "contentDescription": "Fresh start: 1 page. 11 wird days so far. Double tap to open today's wird.",
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795802400000,
@@ -1219,7 +1271,7 @@
       "flame": "unlit",
       "tier": 1,
       "count": null,
-      "line": "One drop starts it",
+      "line": "Fresh start: 1 page",
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
@@ -1253,8 +1305,10 @@
           "label": "F"
         }
       ],
-      "contentDescription": "One drop starts it. 11 wird days so far. Double tap to open today's wird.",
-      "tap": "wird"
+      "contentDescription": "Fresh start: 1 page. 11 wird days so far. Double tap to open today's wird.",
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795813200000,
@@ -1265,7 +1319,7 @@
       "flame": "unlit",
       "tier": 1,
       "count": null,
-      "line": "New streak? I'm in",
+      "line": "Fresh start: 1 page",
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
@@ -1299,8 +1353,10 @@
           "label": "S"
         }
       ],
-      "contentDescription": "New streak? I'm in. 11 wird days so far. Double tap to open today's wird.",
-      "tap": "wird"
+      "contentDescription": "Fresh start: 1 page. 11 wird days so far. Double tap to open today's wird.",
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795834800000,
@@ -1311,7 +1367,7 @@
       "flame": "unlit",
       "tier": 1,
       "count": null,
-      "line": "New streak? I'm in",
+      "line": "Fresh start: 1 page",
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
@@ -1345,8 +1401,10 @@
           "label": "S"
         }
       ],
-      "contentDescription": "New streak? I'm in. 11 wird days so far. Double tap to open today's wird.",
-      "tap": "wird"
+      "contentDescription": "Fresh start: 1 page. 11 wird days so far. Double tap to open today's wird.",
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795856400000,
@@ -1357,7 +1415,7 @@
       "flame": "unlit",
       "tier": 1,
       "count": null,
-      "line": "New streak? I'm in",
+      "line": "Fresh start: 1 page",
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
@@ -1391,8 +1449,10 @@
           "label": "S"
         }
       ],
-      "contentDescription": "New streak? I'm in. 11 wird days so far. Double tap to open today's wird.",
-      "tap": "wird"
+      "contentDescription": "Fresh start: 1 page. 11 wird days so far. Double tap to open today's wird.",
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795878000000,
@@ -1403,7 +1463,7 @@
       "flame": "unlit",
       "tier": 1,
       "count": null,
-      "line": "New streak? I'm in",
+      "line": "Fresh start: 1 page",
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
@@ -1437,8 +1497,10 @@
           "label": "S"
         }
       ],
-      "contentDescription": "New streak? I'm in. 11 wird days so far. Double tap to open today's wird.",
-      "tap": "wird"
+      "contentDescription": "Fresh start: 1 page. 11 wird days so far. Double tap to open today's wird.",
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795888800000,
@@ -1449,7 +1511,7 @@
       "flame": "unlit",
       "tier": 1,
       "count": null,
-      "line": "New streak? I'm in",
+      "line": "Fresh start: 1 page",
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
@@ -1483,8 +1545,10 @@
           "label": "S"
         }
       ],
-      "contentDescription": "New streak? I'm in. 11 wird days so far. Double tap to open today's wird.",
-      "tap": "wird"
+      "contentDescription": "Fresh start: 1 page. 11 wird days so far. Double tap to open today's wird.",
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795899600000,
@@ -1495,7 +1559,7 @@
       "flame": "unlit",
       "tier": 1,
       "count": null,
-      "line": "New jar, same oil",
+      "line": "Fresh start: 1 page",
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
@@ -1529,8 +1593,10 @@
           "label": "S"
         }
       ],
-      "contentDescription": "New jar, same oil. 11 wird days so far. Double tap to open today's wird.",
-      "tap": "wird"
+      "contentDescription": "Fresh start: 1 page. 11 wird days so far. Double tap to open Hafiz.",
+      "tap": "home",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795921200000,
@@ -1541,7 +1607,7 @@
       "flame": "unlit",
       "tier": 1,
       "count": null,
-      "line": "New jar, same oil",
+      "line": "Fresh start: 1 page",
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
@@ -1575,8 +1641,10 @@
           "label": "S"
         }
       ],
-      "contentDescription": "New jar, same oil. 11 wird days so far. Double tap to open today's wird.",
-      "tap": "wird"
+      "contentDescription": "Fresh start: 1 page. 11 wird days so far. Double tap to open Hafiz.",
+      "tap": "home",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795942800000,
@@ -1587,7 +1655,7 @@
       "flame": "unlit",
       "tier": 1,
       "count": null,
-      "line": "New jar, same oil",
+      "line": "Fresh start: 1 page",
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
@@ -1621,8 +1689,10 @@
           "label": "S"
         }
       ],
-      "contentDescription": "New jar, same oil. 11 wird days so far. Double tap to open today's wird.",
-      "tap": "wird"
+      "contentDescription": "Fresh start: 1 page. 11 wird days so far. Double tap to open Hafiz.",
+      "tap": "home",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795964400000,
@@ -1633,7 +1703,7 @@
       "flame": "unlit",
       "tier": 1,
       "count": null,
-      "line": "New jar, same oil",
+      "line": "Fresh start: 1 page",
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
@@ -1667,8 +1737,10 @@
           "label": "S"
         }
       ],
-      "contentDescription": "New jar, same oil. 11 wird days so far. Double tap to open today's wird.",
-      "tap": "wird"
+      "contentDescription": "Fresh start: 1 page. 11 wird days so far. Double tap to open Hafiz.",
+      "tap": "home",
+      "lineTap": null,
+      "lineDescription": null
     },
     {
       "startsAt": 1795975200000,
@@ -1679,7 +1751,7 @@
       "flame": "unlit",
       "tier": 1,
       "count": null,
-      "line": "New jar, same oil",
+      "line": "Fresh start: 1 page",
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
@@ -1713,8 +1785,10 @@
           "label": "S"
         }
       ],
-      "contentDescription": "New jar, same oil. 11 wird days so far. Double tap to open today's wird.",
-      "tap": "wird"
+      "contentDescription": "Fresh start: 1 page. 11 wird days so far. Double tap to open Hafiz.",
+      "tap": "home",
+      "lineTap": null,
+      "lineDescription": null
     }
   ]
 }
