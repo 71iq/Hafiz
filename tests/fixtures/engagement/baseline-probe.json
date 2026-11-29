@@ -112,10 +112,7 @@
       "now": "03:00",
       "history": [{ "from": -17, "to": -8, "status": "done" }],
       "expect": { "headline": "fresh_start" },
-      "pending": [
-        { "wp": "WP-05", "rule": "a gap of 7+ shows the welcome-back card on every plan (D4)" },
-        { "wp": "WP-12", "rule": "the comeback ladder sends the day-7 note, then day 10" }
-      ]
+      "pending": [{ "wp": "WP-12", "rule": "the comeback ladder sends the day-7 note, then day 10" }]
     },
     {
       "id": "probe-missed30",

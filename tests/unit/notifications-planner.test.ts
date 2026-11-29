@@ -704,6 +704,21 @@ describe("planNotifications", () => {
     expect(comebackCadence(longGone, TODAY, 4, true)).toEqual({ backoff: false, ramadan: true });
   });
 
+  it("opens Home from a comeback note after 7 or more days away, where the welcome back opens the step (7.4)", () => {
+    const routes = (endOffset: number) =>
+      planNotifications(input({ habit: { days: days(streak(3, endOffset)), pause: null } }))
+        .slots.filter((slot) => slot.type === "comeback" && slot.localDate === TODAY)
+        .map((slot) => [slot.templateId?.slice(0, 10), slot.route]);
+    // Away 3 days: the short comeback opens today's step.
+    expect(routes(-4)).toEqual([[expect.stringMatching(/^notifTBack/), "wird"]]);
+    // Away 30 days (the dormant weekly note): Home.
+    expect(routes(-31)).toEqual([[expect.stringMatching(/^notifTBack/), "home"]]);
+    const ramadan = planNotifications(
+      input({ habit: { days: days(streak(3, -200)), pause: null }, isRamadanStart: (date) => date === TODAY }),
+    );
+    expect(ramadan.slots.map((slot) => slot.route)).toEqual(["home"]);
+  });
+
   it("uses the Ramadan template for the dormant invitation", () => {
     const habit = { days: days(streak(3, -200)), pause: null };
     const result = planNotifications(input({ habit, isRamadanStart: (date) => date === TODAY }));

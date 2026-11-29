@@ -61,6 +61,8 @@ import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import { isSetAsideToday } from "@/lib/notifications/planner";
 import { strings } from "@/lib/i18n/strings";
 import { selectWidgetEntry } from "@/lib/widget/timeline";
+import { welcomeBackFacts, welcomeBackModel, welcomeBackPlacement, type WelcomeBackModel } from "@/lib/engagement/welcome-back";
+import { homeZaytHolder } from "@/lib/zayt/presentation";
 
 const MINUTE = 60_000;
 
@@ -1298,6 +1300,64 @@ describe("WP-03 headline kinds, rest days and settings", () => {
     expect(c.plan.slots.some((slot) => slot.type === "earnback_open")).toBe(false);
     expect(caseOf(entry).project(entry.today, caseOf(entry).now).snapshot.headline.kind).toBe("earn_back");
   });
+});
+
+describe("WP-05 welcome back on Home", () => {
+  const byId = (id: string) => {
+    const fixture = fixtures.find((candidate) => candidate.id === id);
+    if (!fixture) throw new Error(`no fixture ${id}`);
+    return fixture;
+  };
+  const AYAH_REVIEW = { kind: "review", href: "/flashcards/session" } as const;
+  const minutes = { unit: "minutes", minutes: 5 } as const;
+
+  const welcome = (c: Case) => {
+    const snapshot = c.project(c.today, c.now).snapshot;
+    const facts = welcomeBackFacts(c.days, c.today);
+    const place = (deployedReturning: boolean) =>
+      welcomeBackPlacement({ deployedReturning, headline: snapshot.headline.kind, gap: facts.gap, hasPlan: true, step: AYAH_REVIEW });
+    const models = Object.fromEntries(
+      LANGUAGES.map((language) => [
+        language,
+        welcomeBackModel({
+          gap: facts.gap,
+          lifetime: facts.lifetime,
+          wbMode: false,
+          step: minutes,
+          lighterStep: minutes,
+          remindersStopped: false,
+          answered: false,
+          showZayt: true,
+          language,
+        }),
+      ]),
+    ) as Record<Language, WelcomeBackModel | null>;
+    return { snapshot, facts, place, models };
+  };
+
+  for (const id of ["probe-missed7", "ls6-away-10-self", "ls6-away-10-child", "cp3-child-gap-10"]) {
+    it(`${id}: the welcome back shows on every plan, holds Home's one Zayt, and comeback taps land on it`, () => {
+      const c = caseOf(byId(id));
+      const { snapshot, place, models } = welcome(c);
+      expect(snapshot.headline.kind).toBe("fresh_start");
+      // A page plan the review welcomes back keeps the deployed card; every other plan gets engagement's.
+      expect(place(true)).toBe("deployed");
+      expect(place(false)).toBe("engagement");
+      for (const language of LANGUAGES) {
+        const model = models[language]!;
+        expect(model.tier).toBe(7);
+        expect(model.title).toBe(strings[language]["wb.title"]);
+        expect(model.ask).not.toBeNull();
+        // Child-eligible: no adult line on the card (2.9.5, P-14).
+        expect(model.keys.filter((key) => (COPY_META as Readonly<Record<string, CopyMeta>>)[key]?.adult === true)).toEqual([]);
+      }
+      // 5.2: the welcome back's A04 wave, never a juz notice or the streak still beside it.
+      expect(homeZaytHolder({ showZayt: true, welcomeBack: true, juzNotice: true })).toBe("welcome");
+      // The widget's fresh start and today's comeback notes open Home, where the card opens the step.
+      for (const entry of c.widgetToday.en.filter((item) => item.state === "fresh_start")) expect(entry.tap).toBe("home");
+      for (const { slot } of c.todaySlots.filter(({ slot }) => slot.type === "comeback")) expect(slot.route).toBe("home");
+    });
+  }
 });
 
 describe("WP-04 widget v4", () => {

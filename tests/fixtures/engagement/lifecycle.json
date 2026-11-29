@@ -97,8 +97,7 @@
       "history": [{ "from": -19, "to": -10, "status": "done" }],
       "session": { "at": "09:00" },
       "expect": { "headline": "fresh_start" },
-      "matrix": { "profile": ["self", "child"] },
-      "pending": [{ "wp": "WP-05", "rule": "the welcome-back card for every plan, with A04" }]
+      "matrix": { "profile": ["self", "child"] }
     },
     {
       "id": "ls7-away-20",

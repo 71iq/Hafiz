@@ -132,10 +132,7 @@
       "history": [{ "from": -19, "to": -10, "status": "done" }],
       "session": { "at": "17:00" },
       "expect": { "headline": "fresh_start" },
-      "pending": [
-        { "wp": "WP-05", "rule": "the welcome-back card shows the 7 tier with child-eligible lines" },
-        { "wp": "WP-12", "rule": "the comeback-7 ladder sends only child-eligible lines (P-14)" }
-      ]
+      "pending": [{ "wp": "WP-12", "rule": "the comeback-7 ladder sends only child-eligible lines (P-14)" }]
     },
     {
       "id": "cp3-month-impossible-day-12",

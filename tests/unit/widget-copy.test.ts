@@ -78,7 +78,8 @@ describe("engagement 4.2 states", () => {
   it("chooses the sky, Zayt's set, the lamp and the tap of each state (4.2 to 4.4)", () => {
     const expected: Record<WidgetState, [string, string, string, string]> = {
       begin: ["morning", "calm", "unlit", "wird"],
-      fresh_start: ["morning", "welcome", "unlit", "wird"],
+      // A fresh start after 7 or more days away opens Home, whose welcome back opens the step (7.4).
+      fresh_start: ["morning", "welcome", "unlit", "home"],
       open_day: ["morning", "calm", "unlit", "wird"],
       open_evening: ["dusk", "eager", "glow", "wird"],
       rest: ["midnight", "rest", "unlit", "wird"],
@@ -103,6 +104,14 @@ describe("engagement 4.2 states", () => {
         tap,
       ]);
     }
+  });
+
+  it("opens Home from a fresh start only after 7 or more days away, and the step after a shorter gap (7.4)", () => {
+    const away = entryFor("fresh_start");
+    expect(away).toMatchObject({ state: "fresh_start", tap: "home" });
+    expect(away.contentDescription.endsWith(`${strings.en["w.a11y.home"]}.`)).toBe(true);
+    const short = entryFor("fresh_start", { days: done(addDays(D, -6), addDays(D, -5)), now: at(D, 14) });
+    expect(short).toMatchObject({ state: "fresh_start", tap: "wird" });
   });
 
   it("gives begin and fresh starts no count, never 0, and earn-back the streak Home shows (P-05)", () => {

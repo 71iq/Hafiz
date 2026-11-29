@@ -5,6 +5,7 @@ import type { RealDeadline } from "@/lib/engagement/deadline";
 import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import type { EveningKind } from "@/lib/engagement/evening";
 import { isLifetimeMilestone, type EngagementFacts } from "@/lib/engagement/facts";
+import { welcomeBackTier } from "@/lib/engagement/welcome-back";
 import { fullMinimum, makeUpStep } from "@/lib/engagement/step";
 import { addDays, weekdayOf, type LocalDate } from "@/lib/habit/dates";
 import { isStreakMilestone } from "@/lib/habit/milestones";
@@ -752,9 +753,12 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
       : null;
 
   // SPEC 3.9: every state that can have study left opens the study resolver, which opens Home itself
-  // when nothing is left. A day off opens Home. The al-Kahf line opens the Mushaf at 18:1, but only on
-  // a size that shows it (4.6), so it is a line tap with its own label beside the entry's tap.
-  const tap: WidgetEntryTap = state === "day_off" ? "home" : "wird";
+  // when nothing is left. A day off opens Home, and so does a fresh start after 7 or more days away,
+  // whose welcome back on Home opens the step (engagement 7.4). The al-Kahf line opens the Mushaf at
+  // 18:1, but only on a size that shows it (4.6), so it is a line tap with its own label beside the
+  // entry's tap.
+  const welcomesBack = state === "fresh_start" && welcomeBackTier(facts.gap) !== null;
+  const tap: WidgetEntryTap = state === "day_off" || welcomesBack ? "home" : "wird";
   const countLabel =
     count === null
       ? null

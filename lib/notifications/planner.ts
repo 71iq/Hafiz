@@ -690,11 +690,14 @@ export function planNotifications(input: PlannerInput): PlanResult {
       } else if (prefs.types.comeback) {
         const comeback = comebackCadence(morning.days, date, weekday, input.isRamadanStart(date));
         if (comeback) {
+          const family = comeback.ramadan ? "season" : comebackTier(gapBefore(storedDays, date, restOn));
           morningCandidate({
             type: "comeback",
             vars: { ...base, lifetime: lifetimeBefore(date), ramadan: comeback.ramadan ? 1 : undefined },
-            family: comeback.ramadan ? "season" : comebackTier(gapBefore(storedDays, date, restOn)),
+            family,
             backoff: comeback.backoff,
+            // 7.4: after 7 or more days away the tap opens Home, whose welcome back opens the step.
+            route: family === "comebackShort" ? "wird" : "home",
           });
         }
       }
