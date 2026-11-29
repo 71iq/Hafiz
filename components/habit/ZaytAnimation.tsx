@@ -24,7 +24,7 @@ function Rig(props: ZaytRigProps) {
   return <Player {...props} />;
 }
 type Props = ZaytRequest & Readonly<{ height: number; presentationId: string | null; onPresented?: () => void }>;
-const hidden = {
+export const hidden = {
   accessible: false,
   accessibilityElementsHidden: true,
   importantForAccessibility: "no-hide-descendants",
@@ -33,7 +33,7 @@ const hidden = {
 /** The poster and the surface swap over this long once the surface has painted. */
 const CROSS_FADE_MS = 200;
 
-function useZaytTheme(): ZaytTheme {
+export function useZaytTheme(): ZaytTheme {
   const { isDark, effectiveTheme } = useSettings();
   return effectiveTheme ?? (isDark ? "dark" : "light");
 }

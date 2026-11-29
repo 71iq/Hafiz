@@ -32,6 +32,8 @@ export const TRICKS = [
   "splashCrown",
 ] as const;
 export const TRICK_MS = 1080;
+/** 5.9: tiers with their own trick and scene prop; later tiers keep tier 8's and add sparkle colors. */
+export const ZAYT_GROWTH_TIERS = TRICKS.length;
 export const FIDGETS = ["blink", "lookLeft", "lookRight", "leafRustle"] as const;
 
 function level(value: number | undefined, fallback: number, max: number) {

@@ -8,7 +8,8 @@ import { MirroredRow } from "@/components/ui/MirroredRow";
 import { Progress } from "@/components/ui/Progress";
 import { Text } from "@/components/ui/Text";
 import { StreakRulesSheet } from "@/components/habit/StreakRulesSheet";
-import { ZaytStill } from "@/components/habit/ZaytAnimation";
+import { Image } from "expo-image";
+import { hidden, useZaytTheme, ZaytStill } from "@/components/habit/ZaytAnimation";
 import type { HomeCardModel, HomeNote, HomeZayt } from "@/lib/engagement/home-card";
 import type { OffAppTarget } from "@/lib/habit/off-app";
 import type { StepAmount } from "@/lib/engagement/step";
@@ -20,6 +21,7 @@ import type { UIStrings } from "@/lib/i18n/strings";
 import { interpolate } from "@/lib/i18n/useStrings";
 import { useSettings } from "@/lib/settings/context";
 import { accentIconColor, mutedIconColor } from "@/lib/ui/theme-icons";
+import { zaytGrowth, zaytWidth, type ZaytGrowthTier } from "@/lib/zayt/animations";
 
 export { formatShortDate } from "@/lib/engagement/home-card";
 
@@ -28,6 +30,9 @@ const CAPTION_CLASS = "text-warm-600 dark:text-neutral-400";
 const CAPTION_STYLE = { fontSize: 13, lineHeight: 18 } as const;
 const RING = 22;
 const RING_STROKE = 3;
+/** The scene prop beside Home's still (5.9): its height as a share of Zayt's, and its art's shape. */
+const PROP_SHARE = 0.65;
+const PROP_ASPECT = 320 / 272;
 
 type Props = {
   model: HomeCardModel;
@@ -79,9 +84,35 @@ export function MonthRing({ progress, accent, track }: { progress: number | null
   );
 }
 
-function ZaytArt({ zayt }: { zayt: HomeZayt }) {
-  // A v5 still on Home (5.2): the moment's clip plays at session end, where it happened.
-  return <ZaytStill tier="S" height={zayt.height} pose={zayt.art} />;
+/**
+ * A v5 still on Home (5.2): the moment's clip plays at session end, where it happened. From the
+ * first lifetime tier the tier's scene prop (5.9) stands behind Zayt on the text side, half tucked
+ * behind the drop, so it reads as Zayt's corner without crowding the card.
+ */
+function ZaytArt({ zayt, dir }: { zayt: HomeZayt; dir: "ltr" | "rtl" }) {
+  const theme = useZaytTheme();
+  const still = <ZaytStill tier="S" height={zayt.height} pose={zayt.art} />;
+  if (zayt.growth < 1) return still;
+  const propHeight = Math.round(zayt.height * PROP_SHARE);
+  const propWidth = Math.round(propHeight * PROP_ASPECT);
+  // MirroredRow pins LTR, so the text side is the right in English and the left in Arabic.
+  const textSide = dir === "rtl" ? "left" : "right";
+  const zaytSide = dir === "rtl" ? "right" : "left";
+  return (
+    <View
+      {...hidden}
+      testID={`zayt-prop-${zayt.growth}`}
+      style={{ width: zaytWidth("S", zayt.height) + Math.round(propWidth / 2), height: zayt.height }}
+    >
+      <Image
+        source={zaytGrowth(zayt.growth as ZaytGrowthTier, theme).prop}
+        contentFit="contain"
+        transition={null}
+        style={{ position: "absolute", bottom: 0, [textSide]: 0, width: propWidth, height: propHeight }}
+      />
+      <View style={{ position: "absolute", top: 0, [zaytSide]: 0 }}>{still}</View>
+    </View>
+  );
 }
 
 /**
@@ -251,7 +282,7 @@ export function WirdStreakCard({
       accessibilityLabel={label}
     >
       <MirroredRow dir={dir} className="items-start gap-3">
-        {zayt ? <ZaytArt zayt={zayt} /> : null}
+        {zayt ? <ZaytArt zayt={zayt} dir={dir} /> : null}
         {/* The MirroredRow pins LTR, so the hand-mirrored items-end is the start side in Arabic. */}
         <View className={`min-w-0 flex-1 ${dir === "rtl" ? "items-end" : "items-start"}`}>
           <Text

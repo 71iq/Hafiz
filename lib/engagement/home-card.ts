@@ -25,6 +25,7 @@ import type { HabitRules } from "@/lib/habit/rules-date";
 import type { HabitSnapshot } from "@/lib/habit/snapshot";
 import type { HabitDay } from "@/lib/habit/types";
 import { deviceClock, type DayClock } from "@/lib/notifications/clock";
+import { ZAYT_GROWTH_TIERS } from "@/lib/zayt/machine";
 import {
   homeZaytArt,
   homeZaytHeight,
@@ -124,6 +125,8 @@ export type HomeZayt = Readonly<{
   speech: HomeLine | null;
   /** The D-10 slot: the day state and mood the speech was picked for. */
   slot: string;
+  /** 5.9: the lifetime tier whose scene prop sits behind the still, 0 to 8; 0 shows none. */
+  growth: number;
 }>;
 
 export type HomeCardModel = Readonly<{
@@ -568,7 +571,15 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
     const slot = `${dayState}|${pose}|${family ?? "none"}`;
     const speech = family === null ? null : pickSpeech(input, family, slot, monthGoal);
     if (speech) keys.push(speech.key);
-    zayt = { pose, mood, art: homeZaytArt(pose), height: homeZaytHeight(pose), speech, slot };
+    zayt = {
+      pose,
+      mood,
+      art: homeZaytArt(pose),
+      height: homeZaytHeight(pose),
+      speech,
+      slot,
+      growth: Math.min(facts.lifetimeTier, ZAYT_GROWTH_TIERS),
+    };
   }
 
   const later =

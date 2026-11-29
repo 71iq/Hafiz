@@ -436,6 +436,24 @@ describe("Home streak card model (engagement 8.3, WP-06)", () => {
     expect(growth(150)?.key).toBe("home.grow.3.since");
   });
 
+  it("stands the lifetime tier's scene prop behind Zayt's still, from 10 wird days and never past tier 8 (5.9)", () => {
+    const seen = { longStreak: addDays(TODAY, -1), "month.intro": addDays(TODAY, -1) };
+    const card = (days: number, language: "en" | "ar" = "en", showZayt = true) =>
+      renderCard(overview(run(addDays(TODAY, -1), days), {}, at(15 * 60)), language, {}, {
+        showZayt,
+        context: { notesSeen: seen },
+      }, at(15 * 60));
+    const prop = (view: ReturnType<typeof card>) =>
+      view.UNSAFE_root.findAll((node) => typeof node.props.testID === "string" && node.props.testID.startsWith("zayt-prop-") && typeof node.type === "string").map((node) => node.props.testID);
+    expect(prop(card(9))).toEqual([]);
+    expect(prop(card(10))).toEqual(["zayt-prop-1"]);
+    expect(prop(card(46, "ar"))).toEqual(["zayt-prop-2"]);
+    expect(prop(card(1600))).toEqual(["zayt-prop-8"]);
+    expect(prop(card(46, "en", false))).toEqual([]);
+    // The line about tiers past 8 names only what is drawn: a new sparkle color, no blossom.
+    expect(strings.en["home.grow.more"]).not.toMatch(/blossom/);
+  });
+
   it("renders Later, Start a new streak, finish strong and the rules from the card", async () => {
     const onLater = jest.fn(async () => true);
     const onToast = jest.fn();
