@@ -6,7 +6,7 @@ import {
   type EngagementTimes,
 } from "@/lib/engagement/clock";
 import { realDeadline, type RealDeadline } from "@/lib/engagement/deadline";
-import { comebackStep, type Landmark } from "@/lib/engagement/comeback";
+import { comebackStep, weeklyFallbackOn, type Landmark } from "@/lib/engagement/comeback";
 import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import { eveningKind, type EveningHistory, type EveningKind } from "@/lib/engagement/evening";
 import { deriveFacts, gapBefore, isWirdDay, lastWirdDay, lifetimeTier, type EngagementFacts } from "@/lib/engagement/facts";
@@ -319,6 +319,12 @@ type Candidate = {
   /** A time the user chose: the quiet night does not apply (3.6). */
   exemptQuiet: boolean;
   backoff: boolean;
+  /**
+   * 3.10: a comeback-ladder note or landmark, which every-other-day back-off leaves alone. "thin":
+   * weekly back-off keeps it on the week-start day only. "fallback": the week-start stand-in for a
+   * later one that weekly back-off drops, sent only under weekly back-off.
+   */
+  weekly?: "thin" | "fallback";
   bucket: Bucket;
   /** The morning cue of its date: the evening keeps 3 hours from it, and al-Kahf may carry it (3.4). */
   morning?: boolean;
@@ -881,7 +887,11 @@ export function planNotifications(input: PlannerInput): PlanResult {
       } else if (prefs.types.comeback && lifecycle !== "LS-10") {
         // 3.11: the comeback ladder by the gap, then the landmarks to day 119 and the stop note.
         // LS-10 (2.6, 3.3) gets the season invitations only, sent above when one is due.
-        const step = comebackStep(date, landmarkContext);
+        // 3.10: weekly back-off keeps a ladder note or landmark on the week-start day only; when
+        // the week's one falls later, the week-start day carries a stand-in sent only then.
+        const own = comebackStep(date, landmarkContext);
+        const step = own ?? weeklyFallbackOn(date, landmarkContext);
+        const weekly: Candidate["weekly"] = own === null ? "fallback" : step?.kind === "stop" ? undefined : "thin";
         if (step?.kind === "note") {
           morningCandidate({
             type: "comeback",
@@ -894,6 +904,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
             },
             family: step.family,
             backoff: step.backoff,
+            weekly: step.backoff ? undefined : weekly,
             // 7.4: after 7 or more days away the tap opens Home, whose welcome back opens the step.
             route: step.family === "comebackShort" ? "wird" : "home",
           });
@@ -903,6 +914,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
             family: "landmark",
             vars: { ...base, ...landmarkVars(step.landmark) },
             backoff: false,
+            weekly,
             route: "home",
           });
         } else if (step?.kind === "stop") {
@@ -1146,7 +1158,11 @@ export function planNotifications(input: PlannerInput): PlanResult {
     if (dayLevel > announced && !list.some((candidate) => candidate.type === "season")) {
       const index = list.findIndex(
         (candidate) =>
-          candidate.at.getTime() > now.getTime() && !sent(candidate) && !candidate.existingOnly && announceable(candidate),
+          candidate.at.getTime() > now.getTime() &&
+          !sent(candidate) &&
+          !candidate.existingOnly &&
+          announceable(candidate) &&
+          (candidate.weekly !== "fallback" || dayLevel === 2),
       );
       if (index >= 0) {
         const replaced = list[index];
@@ -1157,6 +1173,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
           vars: { ...replaced.vars, occasion: dayLevel === 1 ? "ease" : "weekly", weekday: input.weekStart },
           route: "home",
           backoff: false,
+          weekly: undefined,
           bucket: "wird",
           seasonFallback: undefined,
         };
@@ -1631,6 +1648,9 @@ function timingProblem(
   ) {
     return "backoff";
   }
+  if (candidate.weekly === "thin" && level === 2 && clock.weekdayOf(candidate.localDate) !== weekStart)
+    return "backoff";
+  if (candidate.weekly === "fallback" && level !== 2) return "backoff";
   return null;
 }
 

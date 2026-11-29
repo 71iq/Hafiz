@@ -24,7 +24,7 @@ import {
   type HijriDate,
 } from "@/lib/notifications/ramadan";
 import { renderNotification, templateById } from "@/lib/notifications/templates";
-import { DEFAULT_REMINDER_PREFS } from "@/lib/notifications/types";
+import { COUNTED_FOR_BACKOFF, DEFAULT_REMINDER_PREFS } from "@/lib/notifications/types";
 import { zonedClock } from "@/tests/jest/zoned-clock";
 
 const RIYADH = zonedClock("Asia/Riyadh");
@@ -416,6 +416,34 @@ describe("the planner's ladder and landmarks (WP-12)", () => {
     )) {
       expect(RIYADH.weekdayOf(slot.localDate)).toBe(MONDAY);
     }
+  });
+
+  it("keeps the weekly notice true: after it, ladder notes and landmarks come on the week-start day only", () => {
+    // Away 21 days on Thursday, 14 ignored: today's gap-21 note becomes the weekly notice.
+    const habit = { days: done(5, addDays(TODAY, -21)), pause: null };
+    const plan = planNotifications(
+      input({ habit, backoff: 2, ignoredCount: 14, quietAnnounced: 1, hijri: fakeHijri, horizonDays: 30 }),
+    );
+    const notice = plan.slots.find((slot) => slot.type === "quiet_notice")!;
+    expect([notice.templateId, notice.localDate]).toEqual(["notifTQuietWeeklyP", TODAY]);
+    const after = plan.slots.filter((slot) => slot.localDate > notice.localDate && COUNTED_FOR_BACKOFF.has(slot.type));
+    for (const slot of after)
+      expect([slot.localDate, RIYADH.weekdayOf(slot.localDate)]).toEqual([slot.localDate, MONDAY]);
+    // Each Monday still carries the week's one: the gap-30 note moves from Saturday to Monday, and
+    // the week of 1 Rajab (Thursday 10 December) gets the week-start line.
+    const mondays = [16, 23, 30].map((day) => `2026-11-${day}`).concat(["2026-12-07"]);
+    expect(after.map((slot) => slot.localDate)).toEqual(mondays);
+    expect(templateById(after[0].templateId)?.family).toBe("comeback30");
+    for (const slot of after.slice(1)) expect(templateById(slot.templateId)?.family).toBe("landmark");
+    // Without weekly back-off the stand-ins are not sent and the dated days keep their own.
+    const daily = planNotifications(input({ habit, hijri: fakeHijri, horizonDays: 30 }));
+    expect(daily.slots.map((slot) => slot.localDate)).toEqual([
+      TODAY,
+      "2026-11-21",
+      "2026-11-23",
+      "2026-11-30",
+      firstOf(7),
+    ]);
   });
 
   it("never replaces a make-up reminder with a quiet notice; the day's next plain cue carries it", () => {

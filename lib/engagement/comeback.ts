@@ -135,3 +135,27 @@ export function comebackStep(date: LocalDate, context: LandmarkContext): Comebac
   const landmark = landmarkOn(date, context);
   return landmark ? { kind: "landmark", landmark } : null;
 }
+
+/** Weekly back-off keeps a note on the week-start day only from this gap on (LS-6). */
+const WEEKLY_FALLBACK_FROM_GAP = 7;
+
+/**
+ * 3.10: under weekly back-off only the week-start day carries a comeback note. When that day has no
+ * step of its own and a later day of its week has a ladder note or the week's landmark, which
+ * weekly back-off drops, the week-start day carries it instead: the same note, or the week-start
+ * line for a landmark. Null when the week has nothing to move, the stop note is due that week, or
+ * the gap is under 7, where the daily short notes already thin to the week-start day.
+ */
+export function weeklyFallbackOn(date: LocalDate, context: LandmarkContext): ComebackStep | null {
+  const gap = context.gapOn(date);
+  if (gap === null || gap < WEEKLY_FALLBACK_FROM_GAP || gap >= STOP_GAP) return null;
+  if (date !== startOfWeek(date, context.weekStart) || comebackStep(date, context) !== null) return null;
+  for (let offset = 1; offset < 7; offset += 1) {
+    const step = comebackStep(addDays(date, offset), context);
+    if (step === null) continue;
+    if (step.kind === "stop") return null;
+    if (step.kind === "landmark") return { kind: "landmark", landmark: { kind: "week" } };
+    if (!step.backoff) return step;
+  }
+  return null;
+}
