@@ -7,6 +7,8 @@ import { EVENING_KINDS, type EveningKind } from "@/lib/engagement/evening";
 import { monthGoalForSettings } from "@/lib/engagement/month";
 import { readEngagementLog, readPicks } from "@/lib/engagement/log";
 import type { DatedUse } from "@/lib/engagement/select";
+import { withLearnedTiming } from "@/lib/engagement/timing";
+import { readLearnedTiming } from "@/lib/engagement/timing-load";
 import { addDays, deviceTimeZone, type LocalDate } from "@/lib/habit/dates";
 import { readHabitDays, readWirdTally } from "@/lib/habit/queries";
 import { habitDayRulesOf, readHabitSettings } from "@/lib/habit/settings";
@@ -186,28 +188,33 @@ export async function loadWidgetInput(db: AppDatabase, options: WidgetLoadOption
     readLater(db),
   ]);
   const prayers = createPrayerTimesLookup(location);
-  const [facts, tally] = await Promise.all([
+  const [facts, tally, learned] = await Promise.all([
     planFacts(db, { now, clock, wird, remediationDue, nextRemediation }),
     // Today's own progress toward the minimum, so the line says what is left (8.7 w.left).
     readWirdTally(db, { day: today, makeUp: false, settings: habitSettings }).catch((error: unknown) => {
       console.warn("[Widget] Could not read today's progress:", error);
       return null;
     }),
+    // 3.8: the learned reminder time, V, F and the night plan's R, as the reminder plan reads them.
+    readLearnedTiming(db, { now, clock, prefs, prayers, profile: habitSettings.profile }),
   ]);
   const plan: WidgetPlanFacts = { ...facts, tally };
   const pastEvenings = new Map([...kinds].filter(([date]) => date < today));
   return {
     now,
     // The same 2.3 clock the reminder plan reads (lib/notifications/schedule.ts).
-    clockInput: {
-      clock,
-      prayers,
-      anchor: prefs.anchor,
-      reviewAnchor: prefs.reviewAnchor,
-      ramadanAnchor: prefs.ramadanAnchor,
-      isRamadan,
-      sleepMinutes: sleepMinutesFor(habitSettings.profile, habitSettings.sleepTime),
-    },
+    clockInput: withLearnedTiming(
+      {
+        clock,
+        prayers,
+        anchor: prefs.anchor,
+        reviewAnchor: prefs.reviewAnchor,
+        ramadanAnchor: prefs.ramadanAnchor,
+        isRamadan,
+        sleepMinutes: sleepMinutesFor(habitSettings.profile, habitSettings.sleepTime),
+      },
+      learned,
+    ),
     timeZone: deviceTimeZone(now),
     habit: { days, ...habitDayRulesOf(habitSettings) },
     plan,

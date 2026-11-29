@@ -210,7 +210,7 @@ export function sessionPoolClip(memory: SessionEndContext["poolClip"], lifetime:
   return lifetime % 2 === 0 ? "A06b" : "A06";
 }
 
-/** D-55 queue order. The fade offer (D-49) joins when WP-11 ships its condition. */
+/** D-55 queue order. The fade offer (D-49) is Home's (3.8 step 6, TimingOfferCard), not a session-end offer. */
 export const SESSION_OFFERS = ["permission", "intention", "reason", "widget", "calendar", "goal", "listener"] as const;
 /** 7.2 day 2: the reason card, else the tomorrow intention. */
 const DAY_TWO_OFFERS: readonly SessionOfferKind[] = [

@@ -22,6 +22,8 @@ import { readEngagementLog, readPicks, storePick } from "@/lib/engagement/log";
 import type { DatedUse } from "@/lib/engagement/select";
 import { describe, engagementPrefsOf, type DescribeInput, type EngagementView } from "@/lib/engagement/describe";
 import { describeStep, type PlanUnit, type StepAmount } from "@/lib/engagement/step";
+import { withLearnedTiming } from "@/lib/engagement/timing";
+import { readLearnedTiming } from "@/lib/engagement/timing-load";
 import type { HabitSnapshot } from "@/lib/habit/snapshot";
 import type { StudyStep } from "@/lib/study/resolve";
 import {
@@ -124,6 +126,9 @@ export async function loadHomeCardContext(db: AppDatabase, overview: HabitOvervi
     readAddressForm(db).catch(() => ({ form: "m" as const })),
     readSetting(db, ENGAGEMENT_LISTENER_KEY).catch(() => null),
   ]);
+  const prayers = createPrayerTimesLookup(location);
+  // 3.8: the learned reminder time, V, F and the night plan's R, as the reminder plan reads them.
+  const learned = await readLearnedTiming(db, { now: new Date(), prefs, prayers, profile: overview.settings.profile });
   const makeUp = overview.streak.makeUpPending;
   const tally =
     !makeUp && overview.streak.doneToday
@@ -140,15 +145,18 @@ export async function loadHomeCardContext(db: AppDatabase, overview: HabitOvervi
   const todaySpeech: Record<string, string> = {};
   for (const pick of picks) if (pick.localDate === today && pick.slot && pick.key) todaySpeech[pick.slot] = pick.key;
   return {
-    clockInput: {
-      clock: deviceClock,
-      prayers: createPrayerTimesLookup(location),
-      anchor: prefs.anchor,
-      reviewAnchor: prefs.reviewAnchor,
-      ramadanAnchor: prefs.ramadanAnchor,
-      isRamadan,
-      sleepMinutes: sleepMinutesFor(overview.settings.profile, overview.settings.sleepTime),
-    },
+    clockInput: withLearnedTiming(
+      {
+        clock: deviceClock,
+        prayers,
+        anchor: prefs.anchor,
+        reviewAnchor: prefs.reviewAnchor,
+        ramadanAnchor: prefs.ramadanAnchor,
+        isRamadan,
+        sleepMinutes: sleepMinutesFor(overview.settings.profile, overview.settings.sleepTime),
+      },
+      learned,
+    ),
     prefs,
     storedEvening: kinds.get(today) ?? null,
     pastEvenings: Array.from({ length: 7 }, (_, index) => kinds.get(addDays(today, index - 7)) ?? null),

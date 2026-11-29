@@ -13,6 +13,7 @@ import { hasBuildingHistory, lifecycleOf, type LifecycleState } from "@/lib/enga
 import { monthGoalFact, type MonthGoal, type MonthGoalLookup } from "@/lib/engagement/month";
 import { lineSeed, seededRandom } from "@/lib/engagement/select";
 import { fullMinimum, makeUpStep, type PlanUnit } from "@/lib/engagement/step";
+import { anchorShift } from "@/lib/engagement/timing";
 import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
 import { isRestDay } from "@/lib/habit/rest-days";
 import { DEFAULT_HABIT_RULES } from "@/lib/habit/rules-date";
@@ -209,6 +210,10 @@ export type PlannerInput = Readonly<{
   cheer?: PendingCheer | null;
   /** 3.8: the learned evening start for a date (WP-11), which moves V. */
   learnedEveningStart?: (date: LocalDate) => Date | null;
+  /** 3.8 step 2: minutes the anchor moves later (lib/engagement/timing.ts). Left out, none. */
+  learnedOffsetMinutes?: number;
+  /** D-31: the night plan's sitting start, minutes after midnight, so R is that + 60 min. Left out, none. */
+  nightSitterStartMinutes?: number | null;
   /** D-49: the usual evening start when the fade was accepted (WP-11); the evening cue moves to F. */
   fadeUsualStart?: (date: LocalDate) => Date | null;
   /** 2.3 F: a session has started today, so today's fallback evening cue is not sent. */
@@ -402,7 +407,7 @@ export function laterFitsAt(times: EngagementTimes, at: Date): boolean {
 
 /** The 2.3 clock input for a planner input: the reminder anchors plus the sleep time. */
 export function engagementClockOf(input: PlannerInput): EngagementClockInput {
-  return {
+  const base: EngagementClockInput = {
     clock: input.clock,
     prayers: input.prayers,
     anchor: input.prefs.anchor,
@@ -410,21 +415,17 @@ export function engagementClockOf(input: PlannerInput): EngagementClockInput {
     ramadanAnchor: input.prefs.ramadanAnchor,
     isRamadan: input.isRamadan,
     sleepMinutes: input.sleepMinutes ?? DEFAULT_SLEEP_MINUTES,
+    nightSitterStartMinutes: input.nightSitterStartMinutes ?? null,
     ...(input.learnedEveningStart ? { learnedEveningStart: input.learnedEveningStart } : {}),
     ...(input.fadeUsualStart ? { fadeUsualStart: input.fadeUsualStart } : {}),
   };
+  const offset = input.learnedOffsetMinutes ?? 0;
+  return offset > 0 ? { ...base, shiftAnchor: anchorShift(base, offset) } : base;
 }
 
 /** 2.8.1, for the "Later" action and request: Later fits at `at` on `date` under this input. */
 export function remindLaterFits(input: PlannerInput, date: LocalDate, at: Date): boolean {
   return laterFitsAt(engagementTimes(engagementClockOf(input), date), at);
-}
-
-/** 3.5: the bedtime reminder's minute of the day for a sleep time: R_day − 30 min. */
-export function bedtimeMinutesOf(sleepMinutes: number): number {
-  const minutes = mod(sleepMinutes, 24 * 60);
-  const evening = minutes < 12 * 60 ? 24 * 60 : minutes;
-  return evening - LATER_BEFORE_SLEEP_MINUTES;
 }
 
 /** 2.5.1: the evening family for a kind. The buddy kind has no source in this build (WP-21) and uses the gain lines. */
@@ -483,15 +484,9 @@ export function planNotifications(input: PlannerInput): PlanResult {
   if (!prefs.enabled) return { slots: [], skipped: [], evenings: [], cheerPlaced: false, lifecycle: null };
   const today = clock.dateOf(now);
   const horizon = input.horizonDays ?? PLAN_HORIZON_DAYS;
-  const dayTimesInput: DayTimesInput = {
-    clock,
-    prayers: input.prayers,
-    anchor: prefs.anchor,
-    reviewAnchor: prefs.reviewAnchor,
-    ramadanAnchor: prefs.ramadanAnchor,
-    isRamadan: input.isRamadan,
-  };
+  // One clock for both: the anchor with its learned shift (3.8) and the 2.3 times.
   const clockInput = engagementClockOf(input);
+  const dayTimesInput: DayTimesInput = clockInput;
   const timesCache = new Map<LocalDate, ReminderDayTimes>();
   const timesFor = (date: LocalDate) => {
     if (!timesCache.has(date)) timesCache.set(date, buildDayTimes(dayTimesInput, date));
@@ -951,7 +946,10 @@ export function planNotifications(input: PlannerInput): PlanResult {
           [...input.delivered, ...(input.late ?? [])].some(
             (item) => item.localDate === date && shownMorning(item) && nearMorning(item.at),
           );
-        const eveningDue = facts.dayOpen && (runLength(projected) >= 2 || facts.firstWeekEvening);
+        // D-63: with the morning reminder off (the evening-only plan), the evening is the day's one
+        // cue, so it comes from a run of 1 and the day after a fresh start is not left without one.
+        const eveningRun = prefs.types.wird_reminder ? 2 : 1;
+        const eveningDue = facts.dayOpen && (runLength(projected) >= eveningRun || facts.firstWeekEvening);
         if (eveningDue && morningNear) {
           skipped.push({ type: "streak_at_risk", localDate: date, at: V, reason: "merged" });
         } else if (eveningDue) {

@@ -15,8 +15,8 @@ export const MOTIVATION_FROM_LIFETIME = 30;
 export const MOTIVATION_EVERY_DAYS = 90;
 
 /**
- * The offers the check can make today. The fallback slot (WP-11) and the reason echo (WP-19) are not
- * built yet. `calm` and `hideStreak` say which buttons show; at least one is true.
+ * The offers the check can make today. The fallback slot is offered by Home's timing card, which
+ * reads the latest answer (lib/engagement/timing-load.ts); the reason echo (WP-19) is not built yet. `calm` and `hideStreak` say which buttons show; at least one is true.
  */
 export type MotivationOffer = Readonly<{ key: "calm"; calm: boolean; hideStreak: boolean }>;
 
@@ -57,9 +57,9 @@ export function motivationCheckDue(input: MotivationCheckInput): boolean {
 /**
  * D-53: the one change an answer offers, or null. "I'd feel bad if I didn't" offers calm evenings
  * while they are off and can take effect, and hiding the streak number while it shows. "The app
- * reminds me", an automaticity of 6 or 7 (the fallback slot, WP-11) and "Others expect it of me" (the
- * reason echo, WP-19) offer nothing until those exist, so no offer promises a change the app cannot
- * make.
+ * reminds me" and an automaticity of 6 or 7 lead to the fallback slot on Home's timing card, which
+ * names its time. "Others expect it of me" (the reason echo, WP-19) offers nothing until it exists, so
+ * no offer promises a change the app cannot make.
  *
  * `calmAvailable` is false on web until an Android app that reads habit_calm_evenings has run on the
  * account (P-13): web has no surface that reads it, older APKs ignore it, and Settings > Wird hides

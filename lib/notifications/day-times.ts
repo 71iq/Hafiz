@@ -43,6 +43,12 @@ export type DayTimesInput = Readonly<{
   reviewAnchor?: ReminderAnchor | null;
   ramadanAnchor: RamadanAnchor | null;
   isRamadan: (date: LocalDate) => boolean;
+  /**
+   * 3.8: moves the anchor's instant on a date by the learned offset (lib/engagement/timing.ts
+   * anchorShift), which already keeps it out of the quiet night and before R_day − 30 min. Left out,
+   * the anchor is the time the user chose. Ramadan anchors never move (NOT-10).
+   */
+  shiftAnchor?: (date: LocalDate, at: Date) => Date;
 }>;
 
 /** 3 hours before local midnight, used without prayer times. */
@@ -82,14 +88,16 @@ export function resolveAnchorAt(input: Pick<DayTimesInput, "clock" | "prayers">,
   return plus(prayerAt(input, date, anchor.prayer), anchor.offsetMinutes);
 }
 
-function anchorTime(input: DayTimesInput, date: LocalDate): { at: Date; ramadan: boolean } {
+function anchorTime(input: DayTimesInput, date: LocalDate): { at: Date; chosen: Date; ramadan: boolean } {
   if (input.ramadanAnchor && input.isRamadan(date)) {
-    if (input.ramadanAnchor === "after_taraweeh") {
-      return { at: plus(prayerAt(input, date, "isha"), TARAWEEH_AFTER_ISHA_MINUTES), ramadan: true };
-    }
-    return { at: plus(prayerAt(input, date, "fajr"), -SUHOOR_BEFORE_FAJR_MINUTES), ramadan: true };
+    const at =
+      input.ramadanAnchor === "after_taraweeh"
+        ? plus(prayerAt(input, date, "isha"), TARAWEEH_AFTER_ISHA_MINUTES)
+        : plus(prayerAt(input, date, "fajr"), -SUHOOR_BEFORE_FAJR_MINUTES);
+    return { at, chosen: at, ramadan: true };
   }
-  return { at: resolveAnchorAt(input, date, input.anchor), ramadan: false };
+  const chosen = resolveAnchorAt(input, date, input.anchor);
+  return { at: input.shiftAnchor ? input.shiftAnchor(date, chosen) : chosen, chosen, ramadan: false };
 }
 
 /**
@@ -109,7 +117,13 @@ export function reviewFitsDay(clock: DayClock, date: LocalDate, mainAt: Date, re
 export function buildDayTimes(input: DayTimesInput, date: LocalDate): ReminderDayTimes {
   const { clock } = input;
   const prayers = input.prayers(date);
-  const anchor = anchorTime(input, date);
+  const reviewAt = input.reviewAnchor ? resolveAnchorAt(input, date, input.reviewAnchor) : null;
+  const timed = anchorTime(input, date);
+  // 3.8: a learned shift never carries the main sitting onto or past the second sitting.
+  const anchor =
+    reviewAt && timed.at.getTime() !== timed.chosen.getTime() && timed.at.getTime() >= reviewAt.getTime()
+      ? { ...timed, at: timed.chosen }
+      : timed;
   const isha = prayers?.isha ?? null;
   const fajr = prayers?.fajr ?? null;
 
@@ -130,7 +144,7 @@ export function buildDayTimes(input: DayTimesInput, date: LocalDate): ReminderDa
     date,
     anchorAt: anchor.at,
     ramadanAnchor: anchor.ramadan,
-    reviewAt: input.reviewAnchor ? resolveAnchorAt(input, date, input.reviewAnchor) : null,
+    reviewAt,
     atRiskAt,
     lateAt,
     kahfAt,

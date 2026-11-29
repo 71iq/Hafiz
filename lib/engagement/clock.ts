@@ -19,7 +19,8 @@ export type EngagementProfile = "self" | "child";
 
 /** 2.3 defaults and allowed ranges for R, as minutes of the day. */
 const DEFAULT_SLEEP = { self: 23 * 60, child: 20 * 60 + 30 } as const;
-const SLEEP_RANGE = {
+/** As minutes after the evening date's midnight, so 01:30 is 1530. */
+export const SLEEP_RANGE = {
   self: { from: 21 * 60 + 30, to: 24 * 60 + 90 },
   child: { from: 19 * 60, to: 22 * 60 },
 } as const;
@@ -39,9 +40,9 @@ export function sleepMinutesFor(profile: EngagementProfile, stored: number | nul
 export type EngagementClockInput = DayTimesInput &
   Pick<NightInput, "sleepMinutes" | "nightSitterStartMinutes"> &
   Readonly<{
-    /** The learned evening start for a date (3.8), or null. WP-11 supplies it. */
+    /** The learned evening start for a date (3.8), or null (lib/engagement/timing.ts). */
     learnedEveningStart?: (date: LocalDate) => Date | null;
-    /** The user accepted the fade offer (D-49): the usual evening start for a date. WP-11 supplies it. */
+    /** The user accepted the fade offer (D-49): the usual evening start for a date (lib/engagement/timing.ts). */
     fadeUsualStart?: (date: LocalDate) => Date | null;
   }>;
 
