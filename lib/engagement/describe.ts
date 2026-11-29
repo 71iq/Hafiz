@@ -242,7 +242,8 @@ export function describe(input: DescribeInput): EngagementView {
       firstWeekDay: facts.firstWeekDay,
       returnWeekDay: facts.returnWeekDay,
       returnDay: facts.returnDay,
-      // 6.5: a milestone an off-app entry reaches is celebrated at the next session end in the app.
+      // 6.5: a milestone an off-app entry reaches waits for a session end in the app, not Home or the
+      // widget. A same-day session that takes the day over carries it; a later one is WP-08's.
       milestone: doneToday && !facts.offAppToday && prefs.showStreak && isStreakMilestone(snapshot.streak.length),
       lifetimeMilestone: doneToday && !facts.offAppToday && isLifetimeMilestone(facts.lifetime),
       fullDay: isFullDay(todayDay),
