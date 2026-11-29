@@ -22,6 +22,8 @@ import { readMemorizedAyahs } from "@/lib/hifz/memorized-ayahs";
 import { loadHabitOverview, makeUpTarget, recordWirdProgress } from "@/lib/habit/queries";
 import { readDhuhrResolver } from "@/lib/prayer/settings";
 import { recordCleanRecitation } from "@/lib/hifz/errors";
+import { addDays } from "@/lib/habit/dates";
+import { SE_TODAY, seOverview, seRun } from "../jest/session-end-fixture";
 import { getSmartCardContent } from "@/lib/fsrs/smart-decks";
 import {
   deleteStudyCard,
@@ -281,6 +283,18 @@ jest.mock("@/lib/prayer/settings", () => ({
 jest.mock("@/lib/hifz/errors", () => ({
   insertRecitationErrors: jest.fn(),
   recordCleanRecitation: jest.fn(),
+}));
+// The session end's stored context (speech picks, once-notes, offers) is covered by session-end. Plain
+// functions, since the suite resets every mock between cases; null builds the end from the result alone.
+jest.mock("@/lib/engagement/session-end-load", () => ({
+  loadSessionEndContext: async () => null,
+  rememberSessionSpeech: async () => undefined,
+  recordCelebrations: async () => undefined,
+  rememberSessionNotes: async () => undefined,
+  recordSessionOffer: async () => undefined,
+  recordIntention: async () => undefined,
+  postponeGoalOffer: async () => undefined,
+  saveReason: async () => undefined,
 }));
 
 const fixtureSession = {
@@ -2789,29 +2803,35 @@ describe("Flashcard session due-date editor characterization", () => {
       });
     });
 
-    it("announces the day's minimum wird and ends the first week with a commitment (STR-20)", async () => {
+    it("announces the day's minimum wird and offers tomorrow's intention in the first week (STR-20, D-55)", async () => {
       jest.mocked(loadReviewQueue).mockResolvedValue(reviewQueue([firstCard]));
       jest.mocked(recordWirdProgress).mockResolvedValueOnce({ kind: "minimum_met", length: 2 });
+      jest.mocked(loadHabitOverview).mockResolvedValue(seOverview(seRun(SE_TODAY, 2)));
       const view = renderSession();
       await reveal(view);
       fireEvent.press(getTextButton(view, s.flashcardsEasy));
       await waitFor(() => expect(view.getByText(s.flashcardsSummaryTitle)).toBeTruthy());
-      expect(view.getAllByText(s.habitMinimumMet).length).toBeGreaterThan(0);
-      expect(view.getByText("Day 2")).toBeTruthy();
-      // The commitment names the reminder's anchor, after Fajr here.
-      await waitFor(() => expect(getTextButton(view, "I'll be back tomorrow after Fajr")).toBeTruthy());
-      expect(view.queryByText(s.flashcardsSummaryDone)).toBeNull();
+      await waitFor(() => expect(view.getByText("Day 2! Two in a row.")).toBeTruthy());
+      expect(view.getByText("2 wird days")).toBeTruthy();
+      // v4 moved the commitment from Done's label to the tomorrow intention offer, so Done keeps its text.
+      expect(view.getByText("Tomorrow")).toBeTruthy();
+      expect(view.getByText(s.flashcardsSummaryDone)).toBeTruthy();
     });
 
     it("marks a streak milestone quietly at the session end (STR-23)", async () => {
       jest.mocked(loadReviewQueue).mockResolvedValue(reviewQueue([firstCard]));
-      jest.mocked(recordWirdProgress).mockResolvedValueOnce({ kind: "made_up", madeUpDay: "2026-11-01", length: 7 });
+      jest.mocked(recordWirdProgress).mockResolvedValueOnce({ kind: "made_up", madeUpDay: addDays(SE_TODAY, -1), length: 7 });
+      jest.mocked(loadHabitOverview).mockResolvedValue(
+        seOverview([...seRun(addDays(SE_TODAY, -2), 6), { localDate: addDays(SE_TODAY, -1), status: "made_up", fullMet: false }]),
+      );
       const view = renderSession();
       await reveal(view);
       fireEvent.press(getTextButton(view, s.flashcardsEasy));
       await waitFor(() => expect(view.getByText(s.flashcardsSummaryTitle)).toBeTruthy());
-      expect(view.getByText("7 days of wird")).toBeTruthy();
-      expect(view.getAllByText("Yesterday's wird is made up. Your 7-day streak continues. Start a new session for today's wird.").length).toBeGreaterThan(0);
+      await waitFor(() => expect(view.getByText("7 days in a row!")).toBeTruthy());
+      expect(view.getByText("7 wird days")).toBeTruthy();
+      // Quiet: no points on the session end (STR-23, FB-04).
+      expect(view.queryByText(/points?/i)).toBeNull();
     });
 
     it("cancels pending queue loading before fetching card content after unmount", async () => {
