@@ -107,8 +107,7 @@
         { "on": -11, "status": "grace" },
         { "on": -3, "status": "grace" }
       ],
-      "expect": { "headline": "at_risk", "graceHeld": 0, "eveningKind": "streakStake" },
-      "pending": [{ "wp": "WP-06", "rule": "Home, the widget and the push at V all carry the eager mood (D-48)" }]
+      "expect": { "headline": "at_risk", "graceHeld": 0, "eveningKind": "streakStake" }
     },
     {
       "id": "cp3-london-winter-nonstake",
@@ -119,8 +118,7 @@
       "now": "19:30",
       "setupDaysAgo": 30,
       "history": [{ "from": -21, "to": -1, "status": "done" }],
-      "expect": { "headline": "at_risk", "graceHeld": 2, "eveningKind": "gain" },
-      "pending": [{ "wp": "WP-06", "rule": "Home, the widget and the push at V all carry the warm mood (D-48)" }]
+      "expect": { "headline": "at_risk", "graceHeld": 2, "eveningKind": "gain" }
     },
     {
       "id": "cp3-child-gap-10",
@@ -160,10 +158,6 @@
             "stillPossible": false,
             "finishStrong": { "k": 16, "m": 20 }
           }
-        },
-        {
-          "wp": "WP-06",
-          "rule": "Home's month ring shows the finish-strong state, never an empty ring that cannot fill"
         }
       ]
     },
@@ -263,10 +257,7 @@
       "setupDaysAgo": 30,
       "history": [{ "from": -10, "to": -1, "status": "done" }],
       "homeOpens": ["09:00", "11:30", "13:00", "15:45", "17:10"],
-      "expect": { "headline": "at_risk", "streak": 10 },
-      "pending": [
-        { "wp": "WP-06", "rule": "Zayt's Home speech is picked once per date and stays the same across opens (D-10)" }
-      ]
+      "expect": { "headline": "at_risk", "streak": 10 }
     },
     {
       "id": "cp3-month-2-no-pack",

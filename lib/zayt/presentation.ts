@@ -2,6 +2,9 @@ import { useEffect, useState } from "react";
 import type { AppDatabase } from "@/lib/database/types";
 import { readHabitSettings } from "@/lib/habit/settings";
 import { subscribeHabitChanged } from "@/lib/habit/use-habit-overview";
+import type { Escalation, Phase } from "@/lib/engagement/deadline";
+import type { DayState } from "@/lib/engagement/describe";
+import type { ZaytSmallAnimation } from "@/lib/zayt/animations";
 
 /**
  * 10.3: which Zayt events have already played. An event plays once, when it is new: a session result,
@@ -88,4 +91,127 @@ export function homeZaytHolder(
   if (input.welcomeBack) return "welcome";
   if (input.juzNotice) return "juz";
   return "streak";
+}
+
+/**
+ * 5.3 Home column: Zayt's still on the streak card for the day state. `wave` greets a start or a
+ * fresh start, `warm` an open day, `eager` only from the eager start on a stake evening (and in a
+ * make-up's last hours with the streak at stake), `sit` in `rest` and on days off, `done` the A06
+ * poster, `milestone` the A07 poster and `welcome` the A04 poster.
+ */
+export type HomeZaytPose = "wave" | "warm" | "eager" | "sit" | "done" | "milestone" | "welcome";
+
+/**
+ * 2.9.1: the mood family a pose belongs to, shared with the widget and the notification icon. Calm
+ * and warm are one family here: 2.9 pairs Home's warm still with the widget's calm set on an open
+ * morning, and only eager, rest and celebrate tell a different story.
+ */
+export type ZaytMoodFamily = "warm" | "eager" | "rest" | "celebrate";
+
+export function homeZaytMood(pose: HomeZaytPose): ZaytMoodFamily {
+  switch (pose) {
+    case "eager":
+      return "eager";
+    case "sit":
+      return "rest";
+    case "done":
+    case "milestone":
+      return "celebrate";
+    case "wave":
+    case "warm":
+    case "welcome":
+      return "warm";
+  }
+}
+
+export type HomeZaytPoseInput = Readonly<{
+  dayState: DayState;
+  phase: Phase | null;
+  escalation: Escalation;
+  milestone: boolean;
+  monthMet: boolean;
+  returnDay: boolean;
+  /** DAY-FRESH after a gap of 7 or more. */
+  longGap: boolean;
+  /** DAY-EARNBACK with today's wird counted: the A06 poster, as the widget's done set (2.9). */
+  doneToday?: boolean;
+  /** D-53 calm evenings: nothing escalates, as the widget stops at steady (4.3). */
+  calmEvenings?: boolean;
+}>;
+
+/**
+ * 5.3, with its rule: no pose is less happy because today is open; only eager reacts to an open day,
+ * and only while the real deadline escalates (a stake evening kind from the eager start, or a
+ * make-up with the streak at stake), never in `rest`, for a child or with the streak hidden, which
+ * the deadline already rules out.
+ */
+export function homeZaytPose(input: HomeZaytPoseInput): HomeZaytPose {
+  const steady = input.escalation === "steady" || input.calmEvenings === true;
+  switch (input.dayState) {
+    case "DAY-START":
+    case "DAY-NOPLAN":
+      return "wave";
+    case "DAY-OPEN":
+      if (input.phase === "rest") return "sit";
+      return steady ? "warm" : "eager";
+    case "DAY-MAKEUP":
+      return steady ? "warm" : "eager";
+    case "DAY-EARNBACK":
+      return input.doneToday ? "done" : "warm";
+    case "DAY-KEPT":
+    case "DAY-DONE":
+      if (input.returnDay) return "welcome";
+      if (input.milestone || input.monthMet) return "milestone";
+      return "done";
+    case "DAY-OFF":
+    case "DAY-PAUSED":
+      return "sit";
+    case "DAY-FRESH":
+      return input.longGap ? "welcome" : "wave";
+  }
+}
+
+/**
+ * 5.3 fallbacks until WP-22 exports the S stills: wave is the A04 clip's first frame (the rest
+ * pose), eager the warm smile, sit the A11 poster. The A04, A06 and A08 clips share the warm smile
+ * poster.
+ */
+export type HomeZaytArt = Readonly<{ kind: "rest" }> | Readonly<{ kind: "poster"; animation: ZaytSmallAnimation }>;
+
+export function homeZaytArt(pose: HomeZaytPose): HomeZaytArt {
+  switch (pose) {
+    case "wave":
+      return { kind: "rest" };
+    case "sit":
+      return { kind: "poster", animation: "A11" };
+    case "milestone":
+      return { kind: "poster", animation: "A07" };
+    case "welcome":
+      return { kind: "poster", animation: "A04" };
+    case "warm":
+    case "eager":
+    case "done":
+      return { kind: "poster", animation: "A06" };
+  }
+}
+
+/** 2.9.1: the family of a widget still (lib/widget/copy.ts WIDGET_POSE_SETS), its halo form included. */
+export function widgetZaytMood(pose: string): ZaytMoodFamily {
+  switch (pose.replace(/_halo$/, "")) {
+    case "eager":
+    case "impatient":
+      return "eager";
+    case "sit":
+      return "rest";
+    case "shimmer":
+    case "milestone":
+      return "celebrate";
+    default:
+      return "warm";
+  }
+}
+
+/** 5.2: 40 pt on ordinary days, 56 pt on event days (a milestone, the month met, a return). */
+export function homeZaytHeight(pose: HomeZaytPose): number {
+  return pose === "milestone" || pose === "welcome" ? 56 : 40;
 }

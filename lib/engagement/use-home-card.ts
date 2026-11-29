@@ -1,0 +1,163 @@
+/**
+ * Engagement spec v4, 8.3: the Home streak card's state. Reads the device context when the overview
+ * loads, rebuilds the model at each instant the card can change (a phase, noon, the cutoff), and
+ * stores what it showed: today's Zayt line for its slot (D-10) and the once-notes seen for the first
+ * time. The model itself is buildHomeCard, the pure function the lifecycle suite renders.
+ */
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { AppDatabase } from "@/lib/database/types";
+import { writeUserSetting } from "@/lib/database/user-settings";
+import {
+  buildHomeCard,
+  HOME_LATER_AVAILABLE,
+  homeNextChange,
+  loadHomeCardContext,
+  markHomeLaterUsed,
+  rememberHomeNotes,
+  rememberHomeSpeech,
+  saveFinishStrong,
+  type HomeCard,
+  type HomeCardBuild,
+  type HomeCardContext,
+} from "@/lib/engagement/home-load";
+import type { HabitOverview } from "@/lib/habit/queries";
+import { HABIT_SETTING_KEYS } from "@/lib/habit/settings";
+import { emitHabitChanged } from "@/lib/habit/use-habit-overview";
+import { requestHomeLater } from "@/lib/notifications/schedule";
+
+export type HomeCardInputs = Omit<
+  HomeCardBuild,
+  "snapshot" | "days" | "settings" | "context" | "now" | "laterAvailable"
+>;
+
+export type HomeCardActions = Readonly<{
+  /** 2.8.1: move the cue to the Later point. Resolves to whether a Later was set. */
+  later: () => Promise<boolean>;
+  /** 6.2 "Start a new streak instead": end this earn-back window on every device. */
+  declineEarnBack: () => Promise<void>;
+  /** D-54: answer the finish-strong question for this month. */
+  finishStrong: (accepted: boolean) => Promise<void>;
+}>;
+
+export function useHomeCard(
+  db: AppDatabase,
+  overview: HabitOverview | null,
+  inputs: HomeCardInputs,
+): { card: HomeCard | null; failed: boolean; actions: HomeCardActions } {
+  const [context, setContext] = useState<Readonly<{ for: HabitOverview; value: HomeCardContext }> | null>(null);
+  const [now, setNow] = useState(() => new Date());
+  const [reload, setReload] = useState(0);
+
+  // The device records the card reads, again whenever the overview reloads (focus, sync, a new day).
+  useEffect(() => {
+    if (!overview) return;
+    let live = true;
+    loadHomeCardContext(db, overview)
+      .then((value) => {
+        if (!live) return;
+        setNow(new Date());
+        setContext({ for: overview, value });
+      })
+      .catch((error) => console.warn("[Habit] The streak card's context failed to load:", error));
+    return () => {
+      live = false;
+    };
+  }, [db, overview, reload]);
+
+  const ready = overview && context?.for === overview ? context.value : null;
+  // A model that cannot be built leaves Home without the card rather than without Home.
+  const built = useMemo((): Readonly<{ card: HomeCard | null; failed: boolean }> => {
+    if (!overview || !ready) return { card: null, failed: false };
+    try {
+      return {
+        card: buildHomeCard({
+          ...inputs,
+          snapshot: overview,
+          days: overview.days,
+          settings: overview.settings,
+          context: ready,
+          now,
+          laterAvailable: HOME_LATER_AVAILABLE,
+        }),
+        failed: false,
+      };
+    } catch (error) {
+      console.warn("[Habit] The streak card could not be built:", error);
+      return { card: null, failed: true };
+    }
+  },
+    // The inputs are spread field by field so a new object with the same values keeps the model.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      overview,
+      ready,
+      now,
+      inputs.language,
+      inputs.step,
+      inputs.planUnit,
+      inputs.wirdLeft,
+      inputs.planLeft,
+      inputs.newLinesLeft,
+      inputs.hasMemorized,
+      inputs.showZayt,
+      inputs.graceNoteDismissed,
+      inputs.hijri,
+    ],
+  );
+  const { card, failed } = built;
+
+  // Rebuild at the next instant the card can change without new data.
+  const nextChange = card
+    ? homeNextChange({ now, times: card.times, eagerStartsAt: card.view.deadline.eagerStartsAt })
+    : null;
+  useEffect(() => {
+    if (!nextChange) return;
+    const timer = setTimeout(() => setNow(new Date()), Math.max(0, nextChange.getTime() - Date.now()) + 1000);
+    return () => clearTimeout(timer);
+  }, [nextChange?.getTime()]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // D-10 and the once-notes: remember what this open showed.
+  const today = overview?.today ?? null;
+  const zayt = card?.model.zayt ?? null;
+  const speechKey = zayt?.speech?.key ?? null;
+  const slot = zayt?.slot ?? null;
+  const storedKey = slot && ready ? (ready.todaySpeech[slot] ?? null) : null;
+  useEffect(() => {
+    if (!today || !slot || !speechKey || speechKey === storedKey) return;
+    rememberHomeSpeech(db, { date: today, slot, key: speechKey }).catch(console.warn);
+  }, [db, today, slot, speechKey, storedKey]);
+  const firstShown = card?.model.firstShown.join("|") ?? "";
+  useEffect(() => {
+    if (!today || !firstShown) return;
+    rememberHomeNotes(db, firstShown.split("|"), today).catch(console.warn);
+  }, [db, today, firstShown]);
+
+  const laterAt = card?.model.later?.at ?? null;
+  const later = useCallback(async () => {
+    if (!laterAt || !today) return false;
+    const set = await requestHomeLater(db, laterAt);
+    if (set) await markHomeLaterUsed(db, today);
+    setReload((value) => value + 1);
+    return set;
+  }, [db, laterAt, today]);
+
+  const windowStart = card?.model.earnBack?.windowStart ?? null;
+  const declineEarnBack = useCallback(async () => {
+    if (!windowStart) return;
+    await writeUserSetting(db, HABIT_SETTING_KEYS.earnBackDeclined, windowStart);
+    emitHabitChanged();
+  }, [db, windowStart]);
+
+  const month = card?.model.month?.finish ?? null;
+  const monthId = card?.model.month?.id ?? null;
+  const finishStrong = useCallback(
+    async (accepted: boolean) => {
+      if (!month || !monthId || !today) return;
+      await saveFinishStrong(db, { month: monthId, from: today, k: month.k, m: month.m, accepted });
+      setReload((value) => value + 1);
+    },
+    [db, month, monthId, today],
+  );
+
+  return { card, failed, actions: { later, declineEarnBack, finishStrong } };
+}

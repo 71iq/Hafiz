@@ -12,7 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { headlineMessage } from "@/components/habit/WirdStreakCard";
+import { buildHomeCard, type HomeCard } from "@/lib/engagement/home-load";
 import { promptCard, sessionZayt, showsCommitment, type SessionHabitInput } from "@/components/habit/SessionHabitCards";
 import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
 import { DEFAULT_WIRD_MINIMUM } from "@/lib/habit/minimum";
@@ -26,7 +26,12 @@ import { buildDayTimes, makeUpCutoff, type DayTimesInput, type ReminderDayTimes 
 import { createHabitProjector, replayHabit, type HabitProjection } from "@/lib/notifications/habit-projection";
 import { engagementTimes, type EngagementClockInput, type EngagementTimes } from "@/lib/engagement/clock";
 import { eagerStartOf, realDeadline, type RealDeadline } from "@/lib/engagement/deadline";
-import { eveningKind as chooseEveningKind, EVENING_KINDS, type EveningHistory, type EveningKind } from "@/lib/engagement/evening";
+import {
+  eveningKind as chooseEveningKind,
+  EVENING_KINDS,
+  type EveningHistory,
+  type EveningKind,
+} from "@/lib/engagement/evening";
 import { deriveFacts, type EngagementFacts } from "@/lib/engagement/facts";
 import {
   engagementClockOf,
@@ -42,7 +47,9 @@ import { WIDGET_PALETTES } from "@/lib/widget/palette";
 import { buildWidgetTimeline, selectWidgetEntry, type WidgetBuildInput } from "@/lib/widget/timeline";
 import type { WidgetEntry, WidgetPose, WidgetTimeline } from "@/lib/widget/types";
 import { zonedClock } from "@/tests/jest/zoned-clock";
-import { parseHabitSettings } from "@/lib/habit/settings";
+import { DEFAULT_MONTH_GOAL, parseHabitSettings, type HabitSettings } from "@/lib/habit/settings";
+import type { HomeCardContext } from "@/lib/engagement/home-load";
+import { DAILY_SESSION_HREF, type StudyStep } from "@/lib/study/resolve";
 import { restWeekdaysSchema, type RestWeekdays } from "@/lib/habit/rest-days";
 
 export const LANGUAGES = ["en", "ar"] as const;
@@ -106,14 +113,7 @@ export const FUTURE_INPUTS: Readonly<Record<string, string>> = {
  * carrying one of them may state a kind the oracle does not derive. The evening history (the caps
  * and the three-in-a-row skip) is read by lib/engagement/evening.ts, so the oracle derives it.
  */
-export const KIND_INPUTS: readonly string[] = [
-  "buddy",
-  "link",
-  "monthGoal",
-  "monthCalendar",
-  "offApp",
-  "graceRowFrom",
-];
+export const KIND_INPUTS: readonly string[] = ["buddy", "link", "monthGoal", "monthCalendar", "offApp", "graceRowFrom"];
 
 /** The fixture carries an input the oracle cannot read that can change the evening kind. */
 export function hasKindInput(fixture: Pick<Fixture, "future">): boolean {
@@ -302,6 +302,8 @@ export type HomeModel = Readonly<{
   at: Date;
   snapshot: HabitSnapshot;
   message: Readonly<Record<Language, string>>;
+  /** The card the app renders at `at` (lib/engagement/home-load.ts buildHomeCard), per locale. */
+  card: Readonly<Record<Language, HomeCard>>;
 }>;
 
 export type SessionModel = Readonly<{
@@ -386,6 +388,8 @@ export type Case = Readonly<{
   widgetToday: Readonly<Record<Language, readonly WidgetEntry[]>>;
   widgetAt: (language: Language, at: Date) => WidgetEntry | null;
   home: (at: Date) => HomeModel;
+  /** The Home card at `at` with the Zayt lines stored for today's slots (D-10). */
+  homeCard: (at: Date, language: Language, todaySpeech?: Readonly<Record<string, string>>) => HomeCard;
   /** Now, every planned instant today, every widget change today and every Home open. */
   homeInstants: readonly Date[];
   session: SessionModel | null;
@@ -583,20 +587,72 @@ export function buildCase(
     return selection.kind === "entry" ? selection.entry : null;
   };
 
+  // The Home card as the app builds it: the same 2.3 clock, stored evening kind and settings.
+  const homeSettings: HabitSettings = {
+    ...parseHabitSettings(new Map()),
+    minimum: fixture.minimum,
+    rules,
+    pause,
+    showStreak: fixture.showStreak,
+    profile: fixture.profile,
+    restWeekdays: habitInputs.rest ?? null,
+    earnBackDeclined: habitInputs.earnBackDeclined ?? null,
+    hasPlan: habitInputs.hasPlan ?? true,
+    monthGoal: typeof fixture.future.monthGoal === "number" ? fixture.future.monthGoal : DEFAULT_MONTH_GOAL,
+    monthCalendar: fixture.future.monthCalendar === "hijri" ? "hijri" : "gregorian",
+  };
+  const homeStep: StudyStep =
+    fixture.plan.kind === "none" ? { kind: "home", reason: "no_plan" } : { kind: "review", href: DAILY_SESSION_HREF };
+  const homeCard = (at: Date, language: Language, todaySpeech: Readonly<Record<string, string>> = {}): HomeCard => {
+    const date = clock.dateOf(at);
+    const snapshot = project(date, at).snapshot;
+    const settled = projector.settledDays(date, at);
+    const context: HomeCardContext = {
+      clockInput: engagementClockOf(planner),
+      prefs,
+      storedEvening: plan.evenings.find((evening) => evening.localDate === date)?.kind ?? null,
+      pastEvenings: Array.from(
+        { length: 7 },
+        (_, index) => planner.pastEvenings?.get(addDays(date, index - 7)) ?? null,
+      ),
+      recentSpeech: [],
+      todaySpeech,
+      notesSeen: {},
+      finishChoice: null,
+      tally:
+        snapshot.streak.doneToday && !snapshot.streak.makeUpPending
+          ? null
+          : { pageUnits: 0, countedMs: 0, memorizeStep: false },
+      laterUsed: true,
+      address: "m",
+    };
+    return buildHomeCard({
+      snapshot,
+      days: settled,
+      settings: homeSettings,
+      context,
+      now: at,
+      language,
+      step: homeStep,
+      planUnit: fixture.plan.kind === "ayah" ? "ayah" : fixture.plan.kind === "pages" ? "page" : null,
+      wirdLeft: false,
+      planLeft: null,
+      newLinesLeft: 0,
+      hasMemorized: true,
+      showZayt: true,
+      laterAvailable: false,
+      // Gregorian unless a fixture asks otherwise, so the ring does not follow the machine's Intl.
+      hijri: () => null,
+      setupDate: planner.setupDate ?? null,
+    });
+  };
   const homeMemo = new Map<number, HomeModel>();
   const home = (at: Date): HomeModel => {
     let model = homeMemo.get(at.getTime());
     if (!model) {
       const snapshot = project(clock.dateOf(at), at).snapshot;
-      const overview = overviewOf(snapshot, days, fixture.minimum, rules);
-      model = {
-        at,
-        snapshot,
-        message: {
-          en: headlineMessage(overview, "en", strings.en, false),
-          ar: headlineMessage(overview, "ar", strings.ar, false),
-        },
-      };
+      const card = { en: homeCard(at, "en"), ar: homeCard(at, "ar") };
+      model = { at, snapshot, message: { en: card.en.model.message.text, ar: card.ar.model.message.text }, card };
       homeMemo.set(at.getTime(), model);
     }
     return model;
@@ -635,6 +691,7 @@ export function buildCase(
     widgetToday,
     widgetAt,
     home,
+    homeCard,
     homeInstants,
     session,
     oracle,
@@ -691,7 +748,8 @@ function buildOracle(input: {
   const atV = factsAt(V ?? new Date(times.sleepDayAt.getTime() - 2 * HOUR));
   const history = (fixture.future.eveningHistory ?? []) as EveningHistory;
   for (const entry of history) {
-    if (entry !== null && !EVENING_KINDS.includes(entry)) throw new Error(`${fixture.id}: unknown evening kind ${entry}`);
+    if (entry !== null && !EVENING_KINDS.includes(entry))
+      throw new Error(`${fixture.id}: unknown evening kind ${entry}`);
   }
   const derivedGraceStakeReal = atV.graceStakeReal;
   const derivedKind = chooseEveningKind(atV, history);
@@ -807,7 +865,10 @@ function buildSession(
     ...days.filter((day) => day.localDate !== credited),
     { localDate: credited, status: madeUp ? "made_up" : "done", fullMet: false } as HabitDay,
   ].sort((a, b) => (a.localDate < b.localDate ? -1 : 1));
-  const snapshot = createHabitProjector({ habit: { days: after, pause, rules }, clock, prayers }, today)(today, at).snapshot;
+  const snapshot = createHabitProjector({ habit: { days: after, pause, rules }, clock, prayers }, today)(
+    today,
+    at,
+  ).snapshot;
   const event: SessionHabitInput["event"] = madeUp
     ? { kind: "made_up", madeUpDay: credited, length: snapshot.streak.length }
     : { kind: "minimum_met", length: snapshot.streak.length };

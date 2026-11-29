@@ -425,8 +425,7 @@
         { "on": -1, "status": "done" }
       ],
       "expect": { "headline": "earn_back" },
-      "future": { "earnbackDeclined": true },
-      "pending": [{ "wp": "WP-06", "rule": "Home shows Start a new streak while the earn-back window is open" }]
+      "future": { "earnbackDeclined": true }
     }
   ]
 }

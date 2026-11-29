@@ -62,7 +62,8 @@ import { isSetAsideToday } from "@/lib/notifications/planner";
 import { strings } from "@/lib/i18n/strings";
 import { selectWidgetEntry } from "@/lib/widget/timeline";
 import { welcomeBackFacts, welcomeBackModel, welcomeBackPlacement, type WelcomeBackModel } from "@/lib/engagement/welcome-back";
-import { homeZaytHolder } from "@/lib/zayt/presentation";
+import { homeZaytHolder, widgetZaytMood } from "@/lib/zayt/presentation";
+import { elsewhereBackShows } from "@/lib/engagement/welcome-back";
 
 const MINUTE = 60_000;
 
@@ -454,13 +455,26 @@ const RULES: readonly Rule[] = [
   {
     id: "2.9.1.home-one-line",
     wp: "WP-06",
-    spec: "2.9.1, 8.3: Home opens in one day state show one line",
+    spec: "2.9.1, 8.3: Home opens in one day state and deadline phase show one line",
     check: (c) => {
       const byKind = new Map<string, string>();
       const problems: string[] = [];
       for (const at of c.homeInstants) {
         const model = c.home(at);
-        const key = `${model.snapshot.headline.kind}|${model.snapshot.streak.length}`;
+        // The line follows the day state and the real deadline (2.5, 2.9): the same state, phase,
+        // escalation and stake window must word it the same at every open.
+        const { view } = model.card.en;
+        const key = [
+          model.snapshot.headline.kind,
+          model.snapshot.streak.length,
+          view.dayState,
+          view.deadline.phase,
+          view.deadline.escalation,
+          view.deadline.lossWords,
+          view.deadline.graceStakeWords,
+          view.evening,
+          at.getTime() >= view.deadline.eagerStartsAt.getTime(),
+        ].join("|");
         const line = `${model.message.en} | ${model.message.ar}`;
         const seen = byKind.get(key);
         if (seen !== undefined && seen !== line) problems.push(`Home ${hhmmOf(c.clock, at)} "${line}" after "${seen}"`);
@@ -1258,7 +1272,8 @@ describe("WP-03 headline kinds, rest days and settings", () => {
   it("probe-day0: a saved plan with nothing counted yet is start, split from empty", () => {
     const c = wp03Case(fixture("probe-day0"));
     expect(c.project(c.today, c.now).snapshot.headline).toEqual({ kind: "start" });
-    expect(c.home(c.now).message.en).toBe(strings.en.habitBeginToday);
+    // 8.3 home.start.review: something is known already, so the first wird starts from it.
+    expect(c.home(c.now).message.en).toBe("Your first wird, from what you know: 1 page.");
     // The deployed reminders treat start as they treated empty.
     expect(c.plan.slots.map((slot) => slot.type)).toEqual(caseOf(fixture("probe-day0")).plan.slots.map((slot) => slot.type));
   });
@@ -1360,6 +1375,109 @@ describe("WP-05 welcome back on Home", () => {
   }
 });
 
+describe("WP-06 Home streak card", () => {
+  const byId = (id: string) => {
+    const fixture = fixtures.find((candidate) => candidate.id === id);
+    if (!fixture) throw new Error(`no fixture ${id}`);
+    return fixture;
+  };
+
+  it("2.9.1, D-48: Home's Zayt still has the widget's mood family at every widget change today", () => {
+    const problems: string[] = [];
+    for (const fixture of fixtures) {
+      const c = caseOf(fixture);
+      for (const entry of c.widgetToday.en) {
+        const at = new Date(Math.max(entry.startsAt, c.now.getTime()));
+        if (!entry.pose || at.getTime() >= c.endOfToday.getTime()) continue;
+        const zayt = c.home(at).card.en.model.zayt;
+        if (!zayt) continue;
+        const widget = widgetZaytMood(entry.pose);
+        if (zayt.mood !== widget) {
+          problems.push(`${fixture.id} ${hhmmOf(c.clock, at)}: Home ${zayt.pose} (${zayt.mood}), widget ${entry.pose} (${widget})`);
+        }
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+
+  it("cp3-london-winter-stake and -nonstake: Home at V is eager on the stake evening and warm on the gain evening (D-48)", () => {
+    for (const [id, mood] of [
+      ["cp3-london-winter-stake", "eager"],
+      ["cp3-london-winter-nonstake", "warm"],
+    ] as const) {
+      const c = caseOf(byId(id));
+      const V = c.oracle.V!;
+      const at = V.getTime() >= c.now.getTime() ? V : c.now;
+      for (const language of LANGUAGES) {
+        expect([id, c.home(at).card[language].model.zayt?.mood]).toEqual([id, mood]);
+      }
+      const widget = c.widgetAt("en", at);
+      expect([id, widgetZaytMood(widget!.pose!)]).toEqual([id, mood]);
+    }
+  });
+
+  it("cp3-five-home-opens: five opens on one open day show one line and one Zayt line (D-10)", () => {
+    const c = caseOf(byId("cp3-five-home-opens"));
+    const opens = (c.fixture.homeOpens ?? []).map((open) => c.clock.at(c.today, minutesOf(open)));
+    expect(opens).toHaveLength(5);
+    for (const language of LANGUAGES) {
+      // Each open stores what it showed for its slot, as the app does, and the next open reads it.
+      const stored: Record<string, string> = {};
+      const lines = new Set<string>();
+      const speech: string[] = [];
+      for (const at of opens) {
+        const base = c.home(at).card[language];
+        expect(base.model.dayState).toBe("DAY-OPEN");
+        lines.add(base.model.message.text);
+        const slot = base.model.zayt!.slot;
+        const again = c.homeCard(at, language, stored);
+        const key = again.model.zayt!.speech!.key;
+        if (stored[slot] !== key) stored[slot] = key;
+        speech.push(key);
+      }
+      expect(lines.size).toBe(1);
+      // A morning line gives way once after noon; otherwise the line holds.
+      expect(new Set(speech).size).toBeLessThanOrEqual(2);
+      for (const [index, key] of speech.entries()) {
+        const preds = (COPY_META as Readonly<Record<string, CopyMeta>>)[key]?.preds ?? [];
+        if (preds.includes("am")) expect(opens[index].getHours()).toBeLessThan(12);
+      }
+    }
+  });
+
+  it("cp3-month-impossible-day-12: the ring shows the count only, never a target that cannot fill (D-54)", () => {
+    const c = caseOf(byId("cp3-month-impossible-day-12"));
+    for (const language of LANGUAGES) {
+      const month = c.home(c.now).card[language].model.month!;
+      expect(month.progress).toBeNull();
+      expect(month.line.key).toBe("home.month.count");
+      expect(month.line.text).toBe(language === "en" ? "This month: 4 wird days." : "أيام الوِرد هذا الشهر: ٤.");
+    }
+  });
+
+  it("v2-declined-earnback: Home offers Start a new streak while the window is open, and not once it is declined", () => {
+    const entry = byId("v2-declined-earnback");
+    const open = caseOf(entry);
+    const earnBack = open.home(open.now).card.en.model.earnBack!;
+    expect(earnBack.fresh.text).toBe(strings.en["home.earnback.fresh"]);
+    expect(earnBack.windowStart).toBe(wp03HabitInputs(entry).earnBackDeclined);
+    const declined = buildCase(entry, { habit: wp03HabitInputs(entry) });
+    expect(declined.home(declined.now).card.en.model.earnBack).toBeNull();
+  });
+
+  for (const id of ["ls-e-elsewhere-self", "ls-e-elsewhere-child"]) {
+    it(`${id}: Home stays the normal card under LS-E, and a later wird day in Hafiz shows home.elsewhere.back`, () => {
+      const c = caseOf(byId(id));
+      const card = c.home(c.now).card.en.model;
+      expect(card.dayState).toBe("DAY-OPEN");
+      expect(card.message.key).toMatch(/^home\.open/);
+      expect(
+        elsewhereBackShows({ elsewhere: addDays(c.today, -1), today: c.today, doneToday: true, closedFor: null }),
+      ).toBe(true);
+    });
+  }
+});
+
 describe("WP-04 widget v4", () => {
   const byId = (id: string) => {
     const fixture = fixtures.find((candidate) => candidate.id === id);
@@ -1440,6 +1558,5 @@ describe("pending behavior, turned on by later packages", () => {
   it.todo(
     "WP-18 P-17: the evening kind is stored in engagement_log per date and read through settleEveningKind by the notification, widget, Home and session end",
   );
-  it.todo("WP-06 2.9.1: Home's Zayt still has the widget's mood family at every planned instant today");
   it.todo("WP-09 2.9.1: the notification large icon has the widget's mood family at its instant");
 });

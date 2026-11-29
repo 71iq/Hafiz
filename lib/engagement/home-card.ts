@@ -1,0 +1,670 @@
+/**
+ * Engagement spec v4, 8.3, 2.9 and 5.3: the Home streak card as a model. One main line for the day
+ * state, the notes that go with it, the wird days, the month ring, the earn-back dots, Zayt's still
+ * and speech, and Later. Pure over describe()'s view, so Home, the widget and the push tell one story
+ * at one minute (2.9.1); the card component only renders it.
+ *
+ * Zayt's speech is picked once per date, day state and mood (D-10): the key stored for that slot is
+ * kept while it is still eligible, otherwise a seeded pick that avoids the keys Home showed in the
+ * last 10 days (3.9). The caller stores the pick it shows.
+ */
+import type { AddressForm } from "@/lib/engagement/address";
+import { renderCopy, type CopyLanguage, type CopyValues } from "@/lib/engagement/copy";
+import { COPY_META, type CopyMeta } from "@/lib/engagement/copy-meta";
+import type { EngagementTimes } from "@/lib/engagement/clock";
+import type { EngagementView } from "@/lib/engagement/describe";
+import { earnBackPath } from "@/lib/engagement/earn-back-path";
+import { isStakeKind } from "@/lib/engagement/evening";
+import { MONTH_CLOSE_NEED, type FinishStrongChoice, type MonthGoal } from "@/lib/engagement/month";
+import { fullMinimum, makeUpStep, type PlanUnit, type StepAmount } from "@/lib/engagement/step";
+import { addDays, weekdayOf, type LocalDate } from "@/lib/habit/dates";
+import { graceState } from "@/lib/habit/grace";
+import { PAGE_UNITS, type WirdMinimum, type WirdTally } from "@/lib/habit/minimum";
+import type { HabitRules } from "@/lib/habit/rules-date";
+import type { HabitSnapshot } from "@/lib/habit/snapshot";
+import type { HabitDay } from "@/lib/habit/types";
+import { deviceClock, type DayClock } from "@/lib/notifications/clock";
+import {
+  homeZaytArt,
+  homeZaytHeight,
+  homeZaytMood,
+  homeZaytPose,
+  type HomeZaytArt,
+  type HomeZaytPose,
+  type ZaytMoodFamily,
+} from "@/lib/zayt/presentation";
+
+/** engagement_log surface for Home's stored speech picks (D-10). */
+export const HOME_PICK_SURFACE = "home";
+/** 3.9: a Zayt line is not repeated on one surface within 10 days. */
+export const HOME_SPEECH_MEMORY_DAYS = 10;
+/** 8.3 home.longStreak: once, from a streak of 365. */
+const LONG_STREAK = 365;
+/** Earn-back asks for 3 wird days (lib/habit/earn-back.ts). */
+const EARN_BACK_NEED = 3;
+
+export type HomeLine = Readonly<{ key: string; text: string }>;
+
+/** A note under the main line. `once` notes show on the first date they appear, then never again on this device. */
+export type HomeNote = HomeLine & Readonly<{ id: string; once?: true; dismissible?: true }>;
+
+export type HomeLater = Readonly<{ at: Date; prayer: string | null; time: string }>;
+
+export type HomeCardInput = Readonly<{
+  view: EngagementView;
+  snapshot: HabitSnapshot;
+  /** The settled days the view was built from. */
+  days: readonly HabitDay[];
+  rules: HabitRules;
+  times: EngagementTimes;
+  now: Date;
+  language: CopyLanguage;
+  address?: AddressForm;
+  showZayt: boolean;
+  /** D-27 hafiz profile: a review-only plan over the whole Quran. */
+  hafiz?: boolean;
+  /** Progress toward the target day's minimum, 0 to 1. */
+  minimumProgress: number;
+  /** The target day's tally, or null once the minimum is met. */
+  tally: WirdTally | null;
+  minimum: WirdMinimum;
+  planUnit: PlanUnit;
+  /** Today's plan work left after the minimum (home.kept), or null when it is not counted in pages. */
+  planLeft?: StepAmount | null;
+  graceNoteDismissed: boolean;
+  month?: MonthGoal | null;
+  /** D-54: the finish-strong question shows today. */
+  finishOffer?: boolean;
+  finishChoice?: FinishStrongChoice | null;
+  /** Wird days since the accepted finish-strong start (finishStrongCount). */
+  finishCount?: number;
+  /** Once-notes by id and the date each first showed on this device. */
+  notesSeen?: Readonly<Record<string, LocalDate>>;
+  /** D-10: today's stored speech by slot, and the keys Home showed in the 10 days before. */
+  speech?: Readonly<{ today: Readonly<Record<string, string>>; recent: readonly string[] }>;
+  /** Linked people who share "Kept today" and kept today (WP-21). */
+  buddies?: readonly string[];
+  later?: HomeLater | null;
+  /** D-53: the user chose calm evenings, so Zayt never turns eager (the widget stops at steady). */
+  calmEvenings?: boolean;
+  /** The local clock for the hour of `now` (`am`, `pm`, "Counted for" before 04:00). The device's when absent. */
+  clock?: Pick<DayClock, "minutesOf">;
+}>;
+
+export type HomeMonth = Readonly<{
+  /** MonthGoal.id, for the finish-strong answer. */
+  id: string;
+  line: HomeLine;
+  /** A second caption: home.month.close, the finish-strong progress or the intro. */
+  caption: HomeLine | null;
+  /** The filled share, or null when the ring shows the count only (D-54). */
+  progress: number | null;
+  finish: Readonly<{ question: HomeLine; yes: HomeLine; no: HomeLine; k: number; m: number }> | null;
+}>;
+
+export type HomeZayt = Readonly<{
+  pose: HomeZaytPose;
+  mood: ZaytMoodFamily;
+  art: HomeZaytArt;
+  height: number;
+  speech: HomeLine | null;
+  /** The D-10 slot: the day state and mood the speech was picked for. */
+  slot: string;
+}>;
+
+export type HomeCardModel = Readonly<{
+  dayState: EngagementView["dayState"];
+  title: HomeLine;
+  message: HomeLine;
+  notes: readonly HomeNote[];
+  /** Progress toward the minimum shows while a minimum is still needed today or for yesterday. */
+  showMinimum: boolean;
+  minimumProgress: number;
+  earnBack: Readonly<{
+    done: number;
+    need: number;
+    dots: HomeLine;
+    fresh: HomeLine;
+    /** The toast after Start a new streak instead. */
+    freshDone: HomeLine;
+    windowStart: LocalDate;
+  }> | null;
+  lifetime: HomeLine | null;
+  month: HomeMonth | null;
+  buddies: readonly HomeLine[];
+  zayt: HomeZayt | null;
+  later: Readonly<{ label: HomeLine; done: HomeLine; at: Date }> | null;
+  info: HomeLine;
+  /** Once-notes shown here for the first time, for the caller to remember. */
+  firstShown: readonly string[];
+  /** Every key the model renders, for the copy checks. */
+  keys: readonly string[];
+}>;
+
+type Language = CopyLanguage;
+
+/** Arabic dates and times use Arabic-Indic digits throughout. */
+function dateLocale(language: Language): string {
+  return language === "ar" ? "ar-u-nu-arab" : "en";
+}
+
+export function formatClockTime(at: Date, language: Language): string {
+  return at.toLocaleTimeString(dateLocale(language), { hour: "numeric", minute: "2-digit" });
+}
+
+export function formatShortDate(localDate: LocalDate, language: Language): string {
+  const [year, month, day] = localDate.split("-").map(Number);
+  return new Date(year, month - 1, day).toLocaleDateString(dateLocale(language), { month: "short", day: "numeric" });
+}
+
+const WEEKDAYS: Readonly<Record<Language, readonly string[]>> = {
+  en: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+  ar: ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"],
+};
+
+export function weekdayName(date: LocalDate, language: Language): string {
+  return WEEKDAYS[language][weekdayOf(date)];
+}
+
+/** {{month}}: a Hijri month by number (formatHijriMonth, with its genitive), a Gregorian one by name. */
+function monthValue(goal: MonthGoal, language: Language): number | string {
+  if (goal.calendar === "hijri") return goal.month;
+  return new Date(Date.UTC(goal.year, goal.month - 1, 15)).toLocaleDateString(language === "ar" ? "ar" : "en", {
+    month: "long",
+    timeZone: "UTC",
+  });
+}
+
+/** A stable choice among `count` for a date and slot (FNV-1a with a final mix). */
+function variant(seed: string, count: number): number {
+  let hash = 0x811c9dc5;
+  for (const character of seed) hash = Math.imul(hash ^ character.charCodeAt(0), 0x01000193);
+  hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
+  hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35);
+  return ((hash ^ (hash >>> 16)) >>> 0) % count;
+}
+
+/** Home's Zayt lines by family, in bank order (8.3). */
+const SPEECH: ReadonlyMap<string, readonly string[]> = (() => {
+  const families = new Map<string, string[]>();
+  for (const [key, meta] of Object.entries(COPY_META) as [string, CopyMeta][]) {
+    if (!key.startsWith("home.z.")) continue;
+    const list = families.get(meta.family) ?? [];
+    list.push(key);
+    families.set(meta.family, list);
+  }
+  return families;
+})();
+
+/** Done so far, never overstated: whole pages down, or half a page, or less than a page. */
+function doneAmount(tally: WirdTally, unit: PlanUnit): StepAmount | null {
+  if (unit === "ayah") {
+    const minutes = Math.floor(tally.countedMs / 60_000);
+    return minutes > 0 ? { unit: "minutes", minutes } : null;
+  }
+  const units = tally.pageUnits;
+  if (units <= 0) return null;
+  if (units < PAGE_UNITS) return units === PAGE_UNITS / 2 ? { unit: "pages", pages: 0.5 } : { unit: "lessThanPage" };
+  return { unit: "pages", pages: Math.floor(units / PAGE_UNITS) };
+}
+
+function hourOf(input: Pick<HomeCardInput, "now" | "clock">): number {
+  return Math.floor((input.clock ?? deviceClock).minutesOf(input.now) / 60);
+}
+
+/** 2.4 graceEarned: today's wird brought a new grace day. */
+function graceEarnedToday(days: readonly HabitDay[], today: LocalDate, rules: HabitRules): boolean {
+  const map = new Map(days.map((day) => [day.localDate, day]));
+  return graceState(map, addDays(today, 1), rules).held > graceState(map, today, rules).held;
+}
+
+export function homeCardModel(input: HomeCardInput): HomeCardModel {
+  const { view, snapshot, times, now, language } = input;
+  const { facts, flags, deadline, dayState } = view;
+  const today = snapshot.today;
+  const showStreak = facts.showStreak;
+  const keys: string[] = [];
+  const firstShown: string[] = [];
+  const seen = input.notesSeen ?? {};
+  const options = { language, address: input.address };
+  const line = (key: string, values: CopyValues = {}): HomeLine | null => {
+    const text = renderCopy(key, values, options);
+    if (text === null) return null;
+    keys.push(key);
+    return { key, text };
+  };
+  const must = (key: string, values: CopyValues, fallback: string, fallbackValues: CopyValues = {}): HomeLine =>
+    line(key, values) ?? line(fallback, fallbackValues) ?? { key: fallback, text: "" };
+  const time = (at: Date | null) => (at ? formatClockTime(at, language) : null);
+  const step = view.step.step ?? fullMinimum(input.minimum, input.planUnit);
+  const cost = makeUpStep(input.minimum, input.planUnit);
+  const tomorrowCutoff = time(deadline.recoverableUntil);
+  const doneToday = snapshot.streak.doneToday;
+  // The ring starts after the first week (2.6: LS-2 has its strip, LS-3 adds the ring), with its intro.
+  const ringShows =
+    facts.lifetime >= 1 && facts.firstWeekDay === null && dayState !== "DAY-NOPLAN" && dayState !== "DAY-START";
+  const monthGoal = ringShows ? (input.month ?? null) : null;
+  const monthMetToday = !!monthGoal && monthGoal.met && doneToday && monthGoal.count === monthGoal.target;
+
+  // The one main line (8.3, 2.9).
+  let message: HomeLine;
+  switch (dayState) {
+    case "DAY-NOPLAN":
+      message = must("home.noplan", {}, "home.noplan");
+      break;
+    case "DAY-START":
+      // home.start.memorize names the portion's first range, which Home does not read yet.
+      message = flags.hasMemorized
+        ? must("home.start.review", { step }, "home.open.plain", { step })
+        : must("home.open.plain", { step }, "home.open.plain");
+      break;
+    case "DAY-OPEN": {
+      const progress = input.tally ? doneAmount(input.tally, input.planUnit) : null;
+      const stakeEvening = isStakeKind(view.evening) && now.getTime() >= deadline.eagerStartsAt.getTime();
+      if (deadline.phase === "rest") {
+        message = must("home.open.rest", { cutoff: tomorrowCutoff }, "home.open.plain", { step });
+      } else if (deadline.graceStakeWords && tomorrowCutoff) {
+        message = must("home.open.graceStake", { step, makeUpStep: cost, cutoff: tomorrowCutoff }, "home.open", {
+          step,
+        });
+      } else if (
+        tomorrowCutoff &&
+        facts.stake === "streak" &&
+        ((view.evening === "streakStake" && stakeEvening) || deadline.phase === "last")
+      ) {
+        message = must("home.open.evening", { step, makeUpStep: cost, cutoff: tomorrowCutoff }, "home.open", { step });
+      } else if (flags.madeUpToday) {
+        message =
+          hourOf(input) < 4
+            ? must("home.open.countedFor", { weekday: weekdayName(addDays(today, -1), language) }, "home.open.madeUp")
+            : must("home.open.madeUp", {}, "home.open.madeUp");
+      } else if (progress && view.step.step) {
+        message = must("home.open.progress", { done: progress, left: view.step.step }, "home.open.plain", { step });
+      } else if (showStreak && facts.streak >= 2) {
+        message = must("home.open", { step }, "home.open.plain", { step });
+      } else {
+        message = must("home.open.plain", { step }, "home.open.plain");
+      }
+      break;
+    }
+    case "DAY-MAKEUP": {
+      const cutoff = time(times.cutoffToday);
+      if (facts.stake === "grace") {
+        message = must("home.makeup.grace", { time: cutoff }, "home.makeup", { time: cutoff });
+      } else if (deadline.lossWords && facts.afterDeadline === "hold") {
+        message = must("home.makeup.stakeHold", { step, time: cutoff }, "home.makeup", { time: cutoff });
+      } else if (deadline.lossWords && facts.afterDeadline === "restart") {
+        message = must("home.makeup.stake", { step, time: cutoff, days: facts.streak }, "home.makeup", {
+          time: cutoff,
+        });
+      } else {
+        message = must("home.makeup", { time: cutoff }, "home.makeup", { time: cutoff });
+      }
+      break;
+    }
+    case "DAY-EARNBACK": {
+      const headline = snapshot.headline;
+      if (headline.kind !== "earn_back") {
+        message = must("home.open.plain", { step }, "home.open.plain");
+        break;
+      }
+      // 8.2.9: the way back names only a path the window still allows.
+      const path = earnBackPath(headline.earnBack, today, doneToday, flags.fullDay);
+      const pathText = path
+        ? (renderCopy(
+            path.key,
+            { weekday: path.weekdayDate ? weekdayName(path.weekdayDate, language) : undefined },
+            options,
+          ) ?? "")
+        : "";
+      const key = showStreak ? "home.earnback" : "home.earnback.plain";
+      const rendered = line(key, { days: headline.earnBack.brokenLength, path: pathText });
+      message = rendered ? { key, text: rendered.text.trim() } : must("home.open.plain", { step }, "home.open.plain");
+      break;
+    }
+    case "DAY-KEPT":
+      message = input.planLeft
+        ? must("home.kept", { left: input.planLeft }, "habitMinimumMet")
+        : must("habitMinimumMet", {}, "habitMinimumMet");
+      break;
+    case "DAY-DONE":
+      if (flags.returnDay) message = must("home.done.return", {}, "home.done");
+      else if (flags.milestone) message = must("home.milestone", { days: facts.streak }, "home.milestone.plain");
+      else if (flags.lifetimeMilestone) message = must("home.milestone.plain", {}, "home.done");
+      else if (monthMetToday && monthGoal)
+        message = must(
+          "home.month.met",
+          { count: monthGoal.count, month: monthValue(monthGoal, language) },
+          "home.done",
+        );
+      else if (flags.fullDay) message = must(input.hafiz ? "home.done.fullHz" : "home.done.full", {}, "home.done");
+      else message = must("home.done", {}, "home.done");
+      break;
+    case "DAY-OFF": {
+      const { headline } = snapshot;
+      const kind = headline.kind;
+      // WIRD-12: a rest day with no run going into it has no streak to call safe.
+      const noRun = kind === "rest_day" && headline.length === 0;
+      const key = noRun
+        ? "habitRestDayPlain"
+        : kind === "excused_today"
+          ? "home.excused"
+          : kind === "kept_today"
+            ? "home.keptToday"
+            : "home.restDay";
+      message = must(key, {}, "home.keptToday");
+      break;
+    }
+    case "DAY-PAUSED":
+      message = must(
+        "home.paused",
+        { date: flags.until ? formatShortDate(flags.until, language) : null },
+        "home.keptToday",
+      );
+      break;
+    case "DAY-FRESH":
+      message = must("home.fresh", { step }, "home.open.plain", { step });
+      break;
+  }
+
+  // Notes under the main line.
+  const notes: HomeNote[] = [];
+  // One new once-note per day keeps the card calm; another waits for a later open.
+  const once = (id: string, key: string, values: CopyValues = {}) => {
+    const shownOn = seen[id];
+    if (shownOn !== undefined && shownOn !== today) return;
+    if (shownOn === undefined && firstShown.length > 0) return;
+    const rendered = line(key, values);
+    if (!rendered) return;
+    if (shownOn === undefined) firstShown.push(id);
+    notes.push({ ...rendered, id, once: true });
+  };
+  const note = (id: string, key: string, values: CopyValues = {}, dismissible = false) => {
+    const rendered = line(key, values);
+    if (rendered) notes.push({ ...rendered, id, ...(dismissible ? { dismissible: true as const } : {}) });
+  };
+  const done = dayState === "DAY-DONE" || dayState === "DAY-KEPT";
+  // 2.9: an open day words its evening kind from V (R_day − 2 h without V).
+  const fromV = now.getTime() >= (times.eveningAt ?? new Date(times.sleepDayAt.getTime() - 2 * 3_600_000)).getTime();
+  if (showStreak) {
+    // home.grace.used says "yesterday", so it shows on the day after the grace day only.
+    if (snapshot.recentGraceDay === addDays(today, -1) && !input.graceNoteDismissed && dayState !== "DAY-MAKEUP") {
+      note("grace.used", "home.grace.used", { g: facts.graceHeld }, true);
+    }
+    if (done && graceEarnedToday(input.days, today, input.rules)) {
+      if (snapshot.streak.startDay === today) once("grace.start", "home.grace.start");
+      else note("grace.earned", "home.grace.earned");
+    }
+    if (done && !flags.milestone && facts.eve) note("eve", "home.eve", { milestoneDays: facts.nextMilestone });
+    else if (
+      (done || (dayState === "DAY-OPEN" && view.evening === "milestone" && fromV && deadline.phase !== "rest")) &&
+      facts.streakMilestoneIn !== null &&
+      facts.streakMilestoneIn >= 1 &&
+      facts.streakMilestoneIn <= 3 &&
+      !(done && facts.streakMilestoneIn === 1)
+    ) {
+      note("near", "home.near", { kDays: facts.streakMilestoneIn, milestone: facts.nextMilestone });
+    }
+    if (dayState === "DAY-FRESH" && facts.longest >= 7 && facts.bestNotJustEnded) {
+      note("best", "home.fresh.best", { longestDays: facts.longest });
+    }
+    if (facts.streak >= LONG_STREAK) once("longStreak", "home.longStreak");
+  }
+  // 5.9: Zayt's story line, once per lifetime tier.
+  if (input.showZayt && facts.lifetimeTier >= 1) {
+    const tier = facts.lifetimeTier;
+    once(`grow.${tier}`, tier <= 8 ? `home.grow.${tier}` : "home.grow.more", { lifetime: facts.lifetime });
+  }
+  // 2.9.4 and 6.9: one row per link, at most 3, then "and n more".
+  const buddies = input.buddies ?? [];
+  const buddyLines: HomeLine[] = [];
+  for (const buddy of buddies.slice(0, 3)) {
+    const rendered = line("home.buddy.row", { buddy });
+    if (rendered) buddyLines.push(rendered);
+  }
+  if (buddies.length > 3) {
+    const more = line("home.buddy.more", { n: buddies.length - 3 });
+    if (more) buddyLines.push(more);
+  }
+
+  // Earn-back dots and the way out (6.2).
+  const earnBack =
+    snapshot.headline.kind === "earn_back"
+      ? {
+          done: Math.min(EARN_BACK_NEED, snapshot.headline.earnBack.daysDone),
+          need: EARN_BACK_NEED,
+          dots: must(
+            "home.earnback.dots",
+            { count: snapshot.headline.earnBack.daysDone, need: EARN_BACK_NEED },
+            "home.earnback.dots",
+          ),
+          fresh: must("home.earnback.fresh", {}, "home.earnback.fresh"),
+          freshDone: must("home.earnback.freshDone", { lifetimeN: facts.lifetime }, "home.earnback.freshDone"),
+          windowStart: snapshot.headline.earnBack.windowStart,
+        }
+      : null;
+
+  // The month ring (D-36, D-54). A month that cannot fill shows the count, never an empty target.
+  let month: HomeMonth | null = null;
+  if (monthGoal && monthGoal.planned > 0) {
+    const value = monthValue(monthGoal, language);
+    const choice = input.finishChoice && input.finishChoice.month === monthGoal.id ? input.finishChoice : null;
+    let caption: HomeLine | null = null;
+    let finish: HomeMonth["finish"] = null;
+    let ringLine: HomeLine;
+    let progress: number | null;
+    if (monthGoal.met) {
+      // On the day it fills, the main line says it; the ring keeps the count beside it.
+      ringLine =
+        message.key === "home.month.met"
+          ? must("home.month", { count: monthGoal.count, target: monthGoal.target }, "home.month.count", {
+              count: monthGoal.count,
+            })
+          : must("home.month.met", { count: monthGoal.count, month: value }, "home.month.count", {
+              count: monthGoal.count,
+            });
+      progress = 1;
+    } else if (monthGoal.stillPossible) {
+      ringLine =
+        monthGoal.firstDay && monthGoal.count === 0
+          ? must("home.month.new", { month: value, target: monthGoal.target }, "home.month", {
+              count: monthGoal.count,
+              target: monthGoal.target,
+            })
+          : must("home.month", { count: monthGoal.count, target: monthGoal.target }, "home.month.count", {
+              count: monthGoal.count,
+            });
+      progress = monthGoal.target > 0 ? Math.min(1, monthGoal.count / monthGoal.target) : 1;
+      if (monthGoal.need >= 1 && monthGoal.need <= MONTH_CLOSE_NEED) {
+        caption = line("home.month.close", { needDays: monthGoal.need });
+      }
+    } else {
+      ringLine = must("home.month.count", { count: monthGoal.count }, "home.month.count");
+      progress = null;
+      if (choice?.accepted) {
+        caption = line("home.month.finishProgress", {
+          count: Math.min(choice.k, input.finishCount ?? 0),
+          k: choice.k,
+        });
+      } else if (!choice && input.finishOffer && monthGoal.finishStrong) {
+        const { k, m } = monthGoal.finishStrong;
+        const question = line("home.month.finish", { k, m });
+        const yes = line("home.month.finishYes");
+        const no = line("home.month.finishNo");
+        if (question && yes && no) {
+          // 8.3: {{m}} takes أيام from 3 to 10 and يومًا from 11 in Arabic.
+          const text = language === "ar" && m >= 11 ? question.text.replace(/أيام؟$/, "يومًا؟") : question.text;
+          finish = { question: { ...question, text }, yes, no, k, m };
+        }
+      }
+    }
+    if (caption === null) {
+      const shownOn = seen["month.intro"];
+      if (shownOn === undefined || shownOn === today) {
+        caption = line("home.month.intro");
+        if (caption && shownOn === undefined) firstShown.push("month.intro");
+      }
+    }
+    month = { id: monthGoal.id, line: ringLine, caption, progress, finish };
+  }
+
+  // Zayt (5.2, 5.3): the still for the state, and one speech line with Show Zayt on.
+  let zayt: HomeZayt | null = null;
+  if (input.showZayt) {
+    const pose = homeZaytPose({
+      dayState,
+      phase: deadline.phase,
+      escalation: deadline.escalation,
+      milestone: flags.milestone || flags.lifetimeMilestone,
+      monthMet: monthMetToday,
+      returnDay: flags.returnDay,
+      longGap: flags.gapTier !== null && flags.gapTier !== "short",
+      doneToday,
+      calmEvenings: input.calmEvenings,
+    });
+    const mood = homeZaytMood(pose);
+    const family = speechFamily(input, pose, monthMetToday);
+    const slot = `${dayState}|${pose}|${family ?? "none"}`;
+    const speech = family === null ? null : pickSpeech(input, family, slot, monthGoal);
+    if (speech) keys.push(speech.key);
+    zayt = { pose, mood, art: homeZaytArt(pose), height: homeZaytHeight(pose), speech, slot };
+  }
+
+  const later =
+    input.later && dayState === "DAY-OPEN"
+      ? {
+          label: input.later.prayer
+            ? must("home.later.prayer", { prayer: input.later.prayer }, "home.later.clock", { time: input.later.time })
+            : must("home.later.clock", { time: input.later.time }, "home.later.clock"),
+          done: input.later.prayer
+            ? must("home.later.done", { prayer: input.later.prayer }, "home.later.doneClock", {
+                time: input.later.time,
+              })
+            : must("home.later.doneClock", { time: input.later.time }, "home.later.doneClock"),
+          at: input.later.at,
+        }
+      : null;
+
+  const showMinimum =
+    dayState === "DAY-OPEN" ||
+    dayState === "DAY-START" ||
+    dayState === "DAY-MAKEUP" ||
+    dayState === "DAY-FRESH" ||
+    (dayState === "DAY-EARNBACK" && !doneToday);
+
+  return {
+    dayState,
+    title: showStreak
+      ? must("home.title", { days: facts.streak }, "home.title")
+      : must("home.title.plain", { lifetime: facts.lifetime }, "home.title.plain"),
+    message,
+    notes,
+    showMinimum,
+    minimumProgress: input.minimumProgress,
+    earnBack,
+    lifetime: showStreak && facts.lifetime >= 1 ? line("home.lifetime", { lifetime: facts.lifetime }) : null,
+    month,
+    buddies: buddyLines,
+    zayt,
+    later,
+    info: must("home.info", {}, "home.info"),
+    firstShown,
+    keys,
+  };
+}
+
+/** The speech family for the day state and pose (8.3 Zayt table). */
+function speechFamily(input: HomeCardInput, pose: HomeZaytPose, monthMet: boolean): string | null {
+  const { view } = input;
+  const { flags, facts } = view;
+  switch (view.dayState) {
+    case "DAY-NOPLAN":
+      return null;
+    case "DAY-START":
+      return "start";
+    case "DAY-OPEN":
+      if (pose === "sit") return "rest";
+      // 8.3: the eager lines are for stake evenings only, not a last hour on another kind.
+      return pose === "eager" && isStakeKind(view.evening) ? "eager" : "open";
+    case "DAY-MAKEUP":
+      return "makeup";
+    case "DAY-EARNBACK":
+      return pose === "done" ? "done" : "earnback";
+    case "DAY-KEPT":
+      return "kept";
+    case "DAY-DONE":
+      if (flags.returnDay) return "return";
+      if (flags.milestone || flags.lifetimeMilestone) return "milestone";
+      if (monthMet) return "month";
+      if (facts.showStreak && facts.eve) return "eve";
+      if (flags.fullDay) return "full";
+      return "done";
+    case "DAY-OFF":
+    case "DAY-PAUSED":
+      return "off";
+    case "DAY-FRESH":
+      return "fresh";
+  }
+}
+
+function timeBound(key: string): boolean {
+  const meta = COPY_META[key as keyof typeof COPY_META] as CopyMeta | undefined;
+  return (meta?.preds ?? []).some((pred) => pred === "am" || pred === "pm");
+}
+
+/** Whether a Home Zayt line may show now (8.0 predicates). */
+function speechEligible(key: string, input: HomeCardInput, monthGoal: MonthGoal | null): boolean {
+  const meta = COPY_META[key as keyof typeof COPY_META] as CopyMeta | undefined;
+  if (!meta) return false;
+  const { view } = input;
+  if (meta.adult && view.facts.child) return false;
+  const hour = hourOf(input);
+  for (const pred of meta.preds ?? []) {
+    if (pred === "am" && hour >= 12) return false;
+    if (pred === "pm" && (hour < 12 || hour >= 17)) return false;
+    if (pred === "streak" && !view.facts.showStreak) return false;
+    if (pred === "rest" && view.deadline.phase !== "rest") return false;
+    if (pred === "eve" && !view.facts.eve) return false;
+  }
+  // "Grace day: safe in the drawer" is the grace-stake evening's own line.
+  if (key === "home.z.eager7") return view.evening === "graceStake";
+  if (key === "home.z.month2") return monthGoal?.firstDay ?? false;
+  if (key === "home.z.month3") return !!monthGoal && !monthGoal.met && monthGoal.count * 2 >= monthGoal.target;
+  if (key === "home.z.month1") return monthGoal?.met ?? false;
+  return true;
+}
+
+function speechValues(input: HomeCardInput, key: string): CopyValues {
+  const { view, times } = input;
+  const cutoff = key.startsWith("home.z.makeup") ? times.cutoffToday : view.deadline.recoverableUntil;
+  return { days: view.facts.streak, cutoff: cutoff ? formatClockTime(cutoff, input.language) : null };
+}
+
+/**
+ * D-10 and 3.9: the stored key for this slot while it is still eligible; otherwise a seeded pick for
+ * the date and slot that avoids the keys shown in the last 10 days when another line is left.
+ */
+function pickSpeech(input: HomeCardInput, family: string, slot: string, monthGoal: MonthGoal | null): HomeLine | null {
+  const options = { language: input.language, address: input.address };
+  const bank = SPEECH.get(family) ?? [];
+  // The month's own lines join the open and done days they fit (8.3 month2, month3).
+  const extras =
+    family === "open" || family === "done" ? (SPEECH.get("month") ?? []).filter((key) => key !== "home.z.month1") : [];
+  const lines = [...bank, ...extras].flatMap((key) => {
+    if (!speechEligible(key, input, monthGoal)) return [];
+    const text = renderCopy(key, speechValues(input, key), options);
+    return text === null ? [] : [{ key, text }];
+  });
+  if (lines.length === 0) return null;
+  const stored = input.speech?.today[slot] ?? null;
+  const kept = lines.find((entry) => entry.key === stored);
+  if (kept) return kept;
+  // A morning or afternoon line stored for this slot has lapsed: its replacement holds for the rest
+  // of the day, so the slot changes its line at most once.
+  const untimed = stored !== null ? lines.filter((entry) => !timeBound(entry.key)) : lines;
+  const pool = untimed.length > 0 ? untimed : lines;
+  const recent = new Set(input.speech?.recent ?? []);
+  const fresh = pool.filter((entry) => !recent.has(entry.key));
+  const choices = fresh.length > 0 ? fresh : pool;
+  return choices[variant(`${input.snapshot.today}|${slot}`, choices.length)];
+}

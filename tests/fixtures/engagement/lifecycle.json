@@ -177,10 +177,7 @@
       "session": { "at": "16:00" },
       "expect": { "headline": "at_risk", "streak": 20 },
       "future": { "elsewhere": true },
-      "matrix": { "profile": ["self", "child"] },
-      "pending": [
-        { "wp": "WP-06", "rule": "a wird day in Hafiz while habit_elsewhere is on shows home.elsewhere.back" }
-      ]
+      "matrix": { "profile": ["self", "child"] }
     },
     {
       "id": "ls-done",

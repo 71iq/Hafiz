@@ -3669,6 +3669,14 @@
   "en": "Reminder moved to after Maghrib.",
   "ar": "نُقل التذكير إلى ما بعد المغرب."
  },
+ "home.later.clock": {
+  "en": "Later, at 12:30 PM",
+  "ar": "لاحقًا، الساعة ١٢:٣٠ م"
+ },
+ "home.later.doneClock": {
+  "en": "Reminder moved to 12:30 PM.",
+  "ar": "نُقل التذكير إلى الساعة ١٢:٣٠ م."
+ },
  "home.info": {
   "en": "How your streak works",
   "ar": "كيف تعمل السلسلة"
@@ -6291,6 +6299,34 @@
  "set.rhythm": {
   "en": "Your rhythm",
   "ar": "إيقاعك"
+ },
+ "set.month": {
+  "en": "Month goal",
+  "ar": "هدف الشهر"
+ },
+ "set.monthHint": {
+  "en": "A share of the month's planned days. Off hides the ring.",
+  "ar": "نسبة من الأيام المخطّطة في الشهر، والإيقاف يُخفي الدائرة."
+ },
+ "set.monthOff": {
+  "en": "Off",
+  "ar": "إيقاف"
+ },
+ "set.monthCalendar": {
+  "en": "Months for the ring",
+  "ar": "أشهر الدائرة"
+ },
+ "set.monthCalendar.hijri": {
+  "en": "Hijri months",
+  "ar": "الأشهر الهجرية"
+ },
+ "set.monthCalendar.gregorian": {
+  "en": "Calendar months",
+  "ar": "الأشهر الميلادية"
+ },
+ "set.monthGregorian": {
+  "en": "This device has no Hijri calendar, so the month goal uses calendar months.",
+  "ar": "لا يتوفر التقويم الهجري على هذا الجهاز، فيعتمد هدف الشهر على الأشهر الميلادية."
  },
  "set.calmEvenings": {
   "en": "Calmer evenings",

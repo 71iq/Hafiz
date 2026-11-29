@@ -775,6 +775,39 @@ export async function recordReminderOpened(db: DatabaseExecutor, data: ReminderD
 }
 
 /**
+ * 2.8.1 Home's Later, in JS: the same follow-up record as the notification action, at the next
+ * natural point the Home card chose. One Later a day: false when one is already waiting for today,
+ * reminders or Later are off, or the time no longer fits before R_day − 30 min. On success the plan
+ * is rebuilt, which drops the wird reminders the follow-up replaces within the daily cap.
+ */
+export async function requestHomeLater(
+  db: AppDatabase,
+  at: Date,
+  { now = new Date(), clock = deviceClock }: { now?: Date; clock?: DayClock } = {},
+): Promise<boolean> {
+  const recorded = await serialized(async () => {
+    const context = await loadReminderContext(db, { now, clock });
+    if (!context.prefs.enabled || !context.prefs.types.remind_later) return false;
+    const date = clock.dateOf(now);
+    if (at.getTime() <= now.getTime() || clock.dateOf(at) !== date) return false;
+    if (context.input.remindLater?.local_date === date) return false;
+    if (!remindLaterFits(context.input, date, at)) return false;
+    const fingerprint = streakFingerprint(projectHabit(context.input, date, now).snapshot);
+    await writeLocalSetting(db, LOCAL_KEYS.remindLater, { at: at.toISOString(), local_date: date, fingerprint });
+    return true;
+  });
+  if (!recorded) return false;
+  const result = await rescheduleReminders(db, { now });
+  // As with the notification action: what counts is a follow-up the system now holds for today.
+  if (!(result.plan?.slots.some((slot) => slot.type === "remind_later") ?? false)) return false;
+  const date = clock.dateOf(now);
+  return reminderPlatform
+    .listScheduled()
+    .then((items) => items.some((item) => item.data.type === "remind_later" && item.data.localDate === date))
+    .catch(() => false);
+}
+
+/**
  * "Remind me in 1 hour" (5.8.2, NOT-05b). The follow-up is for the same local date only, never in
  * the quiet night or after R_day − 30 min (2.8.1), and is dropped at replan time when the day is done or the streak state changed. It
  * counts toward the daily cap (NOT-07). Returns false when no follow-up was scheduled.

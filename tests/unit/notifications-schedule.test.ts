@@ -26,6 +26,7 @@ import {
   diffReminders,
   loadReminderContext,
   reconcileReminders,
+  requestHomeLater,
   requestRemindLater,
   rescheduleReminders,
 } from "@/lib/notifications/schedule";
@@ -343,6 +344,23 @@ describe("rescheduleReminders", () => {
     expect(fake.scheduled.some((item) => item.data.type === "remind_later")).toBe(false);
     const pending = store.sql.prepare("SELECT COUNT(*) AS count FROM user_settings WHERE key = ?").get(LOCAL_KEYS.remindLater);
     expect(Number(pending?.count)).toBe(0);
+  });
+
+  it("moves the cue to Home's Later point once a day, and not after a Later is already waiting (2.8.1, WP-06)", async () => {
+    await seed(lastDays(5));
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    expect(await requestHomeLater(store.db, at(TODAY, 9), { now: at(TODAY, 7) })).toBe(true);
+    expect(fake.scheduled.find((item) => item.data.type === "remind_later")?.data.at).toBe(at(TODAY, 9).getTime());
+    // One Later a day: a second one is refused, and so is a time already past.
+    expect(await requestHomeLater(store.db, at(TODAY, 10), { now: at(TODAY, 7, 5) })).toBe(false);
+    expect(fake.scheduled.filter((item) => item.data.type === "remind_later")).toHaveLength(1);
+    expect(await requestHomeLater(store.db, at(TODAY, 6), { now: at(TODAY, 7, 5) })).toBe(false);
+  });
+
+  it("refuses Home's Later with reminders off", async () => {
+    await seed(lastDays(5));
+    await writeReminderPref(store.db, { kind: "enabled", value: false });
+    expect(await requestHomeLater(store.db, at(TODAY, 9), { now: at(TODAY, 7) })).toBe(false);
   });
 
   it.each(["done", "excused", "paused"] as const)(
