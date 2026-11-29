@@ -18,6 +18,7 @@ import { COPY_META, type CopyMeta } from "@/lib/engagement/copy-meta";
 import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import {
   deriveFacts,
+  graceEarnedOn,
   isLifetimeMilestone,
   lifetimeThrough,
   lifetimeTier,
@@ -235,6 +236,8 @@ export type SessionEndModel = Readonly<{
     title: SessionLine;
     /** A celebration (rung 7): the title gets the sparkle mark. */
     celebration: boolean;
+    /** Today's wird earned a grace day (2.4 graceEarned): its own marked line under the title. */
+    grace: SessionLine | null;
     lines: readonly SessionLine[];
     month: Readonly<{ line: SessionLine; progress: number }> | null;
   }> | null;
@@ -654,6 +657,7 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
   let speechSlot = "";
   let speechValues: CopyValues = {};
   let partialSpeech: SessionLine | null = null;
+  let grace: SessionLine | null = null;
 
   if (event) {
     const result2 = { ...result, overview, event };
@@ -781,6 +785,23 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
         speechFamily = SPEECH.get("done") ?? [];
     }
     speechSlot = moment;
+
+    // 2.4 graceEarned: the wird that brought a grace day gets its own moment, a marked line and, on an
+    // ordinary day, Zayt's grace line. A new run's first grace day is said by se.return.grace or Home's
+    // once-note, and the streak hidden names no grace day (D-17).
+    if (
+      showStreak &&
+      doneToday &&
+      !facts.returnDay &&
+      overview.streak.startDay !== today &&
+      graceEarnedOn(overview.days, today, settings.rules)
+    ) {
+      grace = line("se.graceEarned", { g: facts.graceHeld });
+      if (grace && (moment === "done" || moment === "full")) {
+        speechFamily = SPEECH.get("graceEarned") ?? speechFamily;
+        speechSlot = "graceEarned";
+      }
+    }
 
     // The streak's count on an ordinary day, the count that rose (D-22).
     if (
@@ -1018,7 +1039,7 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
     : [];
 
   return {
-    card: { eyebrow, title, celebration, lines, month },
+    card: { eyebrow, title, celebration, grace, lines, month },
     moment: effort.rest ? "rest" : moment,
     zayt,
     rest: effort.rest,

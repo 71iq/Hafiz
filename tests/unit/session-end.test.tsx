@@ -10,6 +10,8 @@ import { NO_OFFERS, sessionEndModel, type SessionEndContext } from "@/lib/engage
 import { readSessionRow, totalsOf } from "@/lib/engagement/session-end-load";
 import { addDays, atLocalTime } from "@/lib/habit/dates";
 import { celebratedKey } from "@/lib/habit/settings";
+import { graceEarnedOn } from "@/lib/engagement/facts";
+import { isStreakMilestone } from "@/lib/habit/milestones";
 import type { HabitDay } from "@/lib/habit/types";
 import { strings } from "@/lib/i18n/strings";
 import { DEFAULT_ANCHOR } from "@/lib/notifications/types";
@@ -89,6 +91,25 @@ describe("the session-end result per moment (8.6, 5.4)", () => {
       expect(m.card?.title).toEqual({ key: "se.kept.plain", text: "Today counts. Some review is left for today." });
       expect(JSON.stringify(m.card)).not.toMatch(/safe/i);
     }
+  });
+
+  it("gives an earned grace day its own moment: a marked line and Zayt's grace line (2.4 graceEarned)", () => {
+    const earned = Array.from({ length: 30 }, (_, i) => i + 2).filter((length) =>
+      graceEarnedOn(steady(length), SE_TODAY, seOverview(steady(length)).settings.rules),
+    );
+    expect(earned.length).toBeGreaterThan(0);
+    const length = earned.find((n) => !isStreakMilestone(n) && n > 7)!;
+    const m = model(steady(length));
+    expect(m.card?.title.key).toBe("se.done");
+    expect(m.card?.grace?.key).toBe("se.graceEarned");
+    expect(m.card?.grace?.text).toMatch(/^Grace day earned! You hold \d now\.$/);
+    expect(m.zayt?.speech?.key).toMatch(/^se\.z\.grace\d$/);
+    expect(m.zayt?.slot).toBe("graceEarned");
+    // The day before earned nothing, and the streak hidden names no grace day (D-17).
+    expect(model(steady(length - 1)).card?.grace).toBeNull();
+    expect(model(steady(length), {}, {}, { showStreak: false }).card?.grace ?? null).toBeNull();
+    // Arabic has its own line.
+    expect(model(steady(length), { language: "ar" }).card?.grace?.text).toMatch(/^يوم سماح جديد لك! أيام السماح لديك: [٠-٩]+\.$/);
   });
 
   it("reads totals from the session's own row (se.result.totals) and new lines", () => {
@@ -593,6 +614,18 @@ describe("SessionHabitCards", () => {
     await act(async () => undefined);
     expect(screen.getByText("30 days in a row!")).toBeTruthy();
     expect(mockCelebrations).toHaveBeenCalledWith(db, [celebratedKey(addDays(SE_TODAY, -29), 30)]);
+  });
+
+  it("shows an earned grace day under the title", async () => {
+    const length = Array.from({ length: 30 }, (_, i) => i + 8).find(
+      (n) => !isStreakMilestone(n) && graceEarnedOn(steady(n), SE_TODAY, seOverview(steady(n)).settings.rules),
+    )!;
+    mockLoad.mockResolvedValue({ widgetRung: null, context: seContext() });
+    render(
+      <SessionHabitCards input={seResult(seOverview(steady(length)))} db={db} language="en" isDark={false} s={strings.en} />,
+    );
+    await act(async () => undefined);
+    expect(screen.getByText(/^Grace day earned! You hold \d now\.$/)).toBeTruthy();
   });
 
   it("keeps the reason the user writes or picks on this device", async () => {

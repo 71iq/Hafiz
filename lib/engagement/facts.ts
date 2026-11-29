@@ -63,6 +63,12 @@ export function lifetimeTier(lifetime: number): number {
   return lifetime < last + LIFETIME_TIER_STEP ? fixed : fixed + Math.floor((lifetime - last) / LIFETIME_TIER_STEP);
 }
 
+/** 2.4 graceEarned: the wird recited on `date` brought a new grace day. */
+export function graceEarnedOn(days: readonly HabitDay[], date: LocalDate, rules: HabitRules): boolean {
+  const map: DayMap = new Map(days.map((day) => [day.localDate, day]));
+  return graceState(map, addDays(date, 1), rules).held > graceState(map, date, rules).held;
+}
+
 /** The wird days a lifetime tier starts at: 10 for tier 1, 1,000 for tier 8, then every 500 more. */
 export function lifetimeTierStart(tier: number): number {
   if (tier <= 0) return 0;

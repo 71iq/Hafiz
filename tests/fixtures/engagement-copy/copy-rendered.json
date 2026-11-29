@@ -4703,6 +4703,22 @@
   "en": "A grace day is ready for this new start.",
   "ar": "يوم سماح جاهز لهذه البداية الجديدة."
  },
+ "se.graceEarned": {
+  "en 0": "Grace day earned! You hold 0 now.",
+  "ar 0": "يوم سماح جديد لك! أيام السماح لديك: ٠.",
+  "en 1": "Grace day earned! You hold 1 now.",
+  "ar 1": "يوم سماح جديد لك! أيام السماح لديك: ١.",
+  "en 2": "Grace day earned! You hold 2 now.",
+  "ar 2": "يوم سماح جديد لك! أيام السماح لديك: ٢.",
+  "en 3": "Grace day earned! You hold 3 now.",
+  "ar 3": "يوم سماح جديد لك! أيام السماح لديك: ٣.",
+  "en 11": "Grace day earned! You hold 11 now.",
+  "ar 11": "يوم سماح جديد لك! أيام السماح لديك: ١١.",
+  "en 100": "Grace day earned! You hold 100 now.",
+  "ar 100": "يوم سماح جديد لك! أيام السماح لديك: ١٠٠.",
+  "en 101": "Grace day earned! You hold 101 now.",
+  "ar 101": "يوم سماح جديد لك! أيام السماح لديك: ١٠١."
+ },
  "se.milestone": {
   "en 0": "0 days in a row!",
   "ar 0": "٠ يوم على التوالي!",
@@ -4962,6 +4978,14 @@
  "se.khatm.dua": {
   "en": "May Allah accept it from you.",
   "ar": "تقبّل الله منك."
+ },
+ "se.z.grace1": {
+  "en": "New grace day! Tucked safely in the drawer.",
+  "ar": "يوم سماح جديد! وضعته في الدُّرج بعناية."
+ },
+ "se.z.grace2": {
+  "en": "Grace day earned. The drawer just got heavier.",
+  "ar": "كسبنا يوم سماح، والدُّرج صار أثقل قليلًا."
  },
  "se.z.done1": {
   "en": "That's a wird day! Hop count: one.",

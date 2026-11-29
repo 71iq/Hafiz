@@ -15,12 +15,11 @@ import type { EngagementTimes } from "@/lib/engagement/clock";
 import type { EngagementView } from "@/lib/engagement/describe";
 import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import { isStakeKind } from "@/lib/engagement/evening";
-import { LIFETIME_TIER_FRESH_DAYS, lifetimeTierStart } from "@/lib/engagement/facts";
+import { graceEarnedOn, LIFETIME_TIER_FRESH_DAYS, lifetimeTierStart } from "@/lib/engagement/facts";
 import { MONTH_CLOSE_NEED, type FinishStrongChoice, type MonthGoal } from "@/lib/engagement/month";
 import { fullMinimum, makeUpStep, type PlanUnit, type StepAmount } from "@/lib/engagement/step";
 import { addDays, weekdayOf, type LocalDate } from "@/lib/habit/dates";
 import type { OffAppTargets } from "@/lib/habit/off-app";
-import { graceState } from "@/lib/habit/grace";
 import { PAGE_UNITS, type WirdMinimum, type WirdTally } from "@/lib/habit/minimum";
 import type { HabitRules } from "@/lib/habit/rules-date";
 import type { HabitSnapshot } from "@/lib/habit/snapshot";
@@ -237,11 +236,6 @@ function hourOf(input: Pick<HomeCardInput, "now" | "clock">): number {
   return Math.floor((input.clock ?? deviceClock).minutesOf(input.now) / 60);
 }
 
-/** 2.4 graceEarned: today's wird brought a new grace day. */
-function graceEarnedToday(days: readonly HabitDay[], today: LocalDate, rules: HabitRules): boolean {
-  const map = new Map(days.map((day) => [day.localDate, day]));
-  return graceState(map, addDays(today, 1), rules).held > graceState(map, today, rules).held;
-}
 
 export function homeCardModel(input: HomeCardInput): HomeCardModel {
   const { view, snapshot, times, now, language } = input;
@@ -420,7 +414,7 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
     if (snapshot.recentGraceDay === addDays(today, -1) && !input.graceNoteDismissed && dayState !== "DAY-MAKEUP") {
       note("grace.used", "home.grace.used", { g: facts.graceHeld }, true);
     }
-    if (done && graceEarnedToday(input.days, today, input.rules)) {
+    if (done && graceEarnedOn(input.days, today, input.rules)) {
       if (snapshot.streak.startDay === today) once("grace.start", "home.grace.start");
       else note("grace.earned", "home.grace.earned");
     }

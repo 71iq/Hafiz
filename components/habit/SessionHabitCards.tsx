@@ -6,6 +6,7 @@ import {
   Coffee,
   Compass,
   HeartHandshake,
+  ShieldCheck,
   Sparkles,
   Sunrise,
   Target,
@@ -439,6 +440,14 @@ export function SessionHabitCards({
                 >
                   {zayt.speech.text}
                 </Text>
+              ) : null}
+              {card.grace ? (
+                <MirroredRow dir={dir} className="mt-1.5 items-center gap-2">
+                  <ShieldCheck size={16} color={accent} />
+                  <Text dir={dir} className="flex-shrink text-charcoal dark:text-neutral-100" style={BODY_STYLE}>
+                    {card.grace.text}
+                  </Text>
+                </MirroredRow>
               ) : null}
               {card.lines.map((entry) => (
                 <Text
