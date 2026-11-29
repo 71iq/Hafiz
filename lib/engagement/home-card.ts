@@ -223,8 +223,8 @@ const SPEECH: ReadonlyMap<string, readonly string[]> = (() => {
 })();
 
 /**
- * Done so far: whole pages down, or half a page, or less than a page; minutes on the minuteSplit
- * rule, so done and left add up to the minimum and match the session summary's Duration.
+ * Done so far, never overstated: whole pages down, or half a page, or less than a page; minutes on
+ * the minuteSplit rule, so done and left add up to the minimum.
  */
 export function doneAmount(tally: WirdTally, unit: PlanUnit, minimum: WirdMinimum): StepAmount | null {
   if (unit === "ayah") {

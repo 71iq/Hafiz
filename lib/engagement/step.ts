@@ -89,21 +89,21 @@ function pagesAmount(units: number): StepAmount | null {
 }
 
 /**
- * Whole minutes from a duration, to the nearest minute: the one rule for every minute count a
- * surface shows, the session summary's Duration included (app/flashcards/session.tsx rounds the
- * same way), so "Duration 2 min" sits next to "Still to go: 3 minutes" for a 5-minute minimum.
+ * Whole minutes from a duration, to the nearest minute, the way the session summary's Duration
+ * rounds (app/flashcards/session.tsx). Used for session totals, never for the minutes left.
  */
 export function wholeMinutes(ms: number): number {
   return Math.round(ms / 60_000);
 }
 
 /**
- * The minutes path of an unmet minimum, split on wholeMinutes: done and left add up to the minimum,
- * and at least one minute is left while it is not met, so nothing reads as finished early.
+ * The minutes path of an unmet minimum. The minutes left round up, so doing the stated amount always
+ * meets the minimum, the same rule pagesAmount follows; at least one minute is left while it is not
+ * met. Done is the rest, so done and left add up to the minimum and done is never overstated.
  */
 export function minuteSplit(minimumMinutes: number, countedMs: number): Readonly<{ done: number; left: number }> {
-  const done = Math.max(0, Math.min(wholeMinutes(countedMs), minimumMinutes - 1));
-  return { done, left: minimumMinutes - done };
+  const left = Math.max(1, Math.ceil((minimumMinutes * 60_000 - countedMs) / 60_000));
+  return { done: Math.max(0, minimumMinutes - left), left };
 }
 
 /** The minimum left from a tally, in the plan's unit, or null once it is met. */

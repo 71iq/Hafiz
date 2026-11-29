@@ -783,7 +783,7 @@ describe("2.8 describeStep and forecastStep", () => {
     });
   });
 
-  it("words the pages left without understating them, and the minutes on the nearest minute", () => {
+  it("words the pages and minutes left without understating them", () => {
     const left = (units: number) =>
       formatStep(minimumLeft({ pages: 2, minutes: 15 }, { ...zero, pageUnits: units }, "page")!, "en");
     expect(left(90)).toBe("half a page");
@@ -794,7 +794,9 @@ describe("2.8 describeStep and forecastStep", () => {
     expect(minimumLeft(MIN, { ...zero, countedMs: 5 * MINUTE }, "page")).toBeNull();
     expect(minimumLeft(MIN, { ...zero, memorizeStep: true }, "ayah")).toBeNull();
     expect(formatStep(minimumLeft(MIN, { ...zero, countedMs: 2.4 * MINUTE }, "ayah")!, "en")).toBe("3 minutes");
-    expect(formatStep(minimumLeft(MIN, { ...zero, countedMs: 2.5 * MINUTE }, "ayah")!, "en")).toBe("2 minutes");
+    // 2.5 minutes are left: "2 minutes" would not keep the day (PHONE-1 review).
+    expect(formatStep(minimumLeft(MIN, { ...zero, countedMs: 2.5 * MINUTE }, "ayah")!, "en")).toBe("3 minutes");
+    expect(formatStep(minimumLeft(MIN, { ...zero, countedMs: 3.5 * MINUTE }, "ayah")!, "en")).toBe("2 minutes");
     // Nothing reads as finished before it is: a minute is left until the minimum is met.
     expect(formatStep(minimumLeft(MIN, { ...zero, countedMs: 4.9 * MINUTE }, "ayah")!, "en")).toBe("1 minute");
     expect(formatStep(minimumLeft({ pages: 1, minutes: 5 }, { ...zero, pageUnits: 30 }, "page")!, "ar")).toBe(
@@ -805,17 +807,19 @@ describe("2.8 describeStep and forecastStep", () => {
     );
   });
 
-  it("splits the minutes done and left on the session Duration's rounding so they add up (phone check F9)", () => {
-    // The Galaxy A54 showed Duration 2 min beside "Still to go: 4 minutes" for a 5-minute minimum.
+  it("splits the minutes done and left so they add up and the left is never understated (phone check F9)", () => {
+    // 100 s against a 5-minute minimum: 200 s are left, so 3 minutes would not keep the day.
     const counted = 100_000;
     expect(wholeMinutes(counted)).toBe(2);
-    expect(minuteSplit(5, counted)).toEqual({ done: 2, left: 3 });
-    expect(minimumLeft(MIN, { ...zero, countedMs: counted }, "ayah")).toEqual({ unit: "minutes", minutes: 3 });
+    expect(minuteSplit(5, counted)).toEqual({ done: 1, left: 4 });
+    expect(minimumLeft(MIN, { ...zero, countedMs: counted }, "ayah")).toEqual({ unit: "minutes", minutes: 4 });
     for (let ms = 0; ms < 5 * MINUTE; ms += 7_000) {
       const { done, left } = minuteSplit(5, ms);
       expect(done + left).toBe(5);
       expect(left).toBeGreaterThanOrEqual(1);
-      expect(done).toBe(Math.min(wholeMinutes(ms), 4));
+      // Doing the stated minutes meets the minimum.
+      expect(ms + left * MINUTE).toBeGreaterThanOrEqual(5 * MINUTE);
+      expect(done * MINUTE).toBeLessThanOrEqual(ms);
     }
   });
 
