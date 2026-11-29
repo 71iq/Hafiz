@@ -7012,6 +7012,10 @@
   "en": "Keep as is",
   "ar": "الإبقاء على ما هو عليه"
  },
+ "home.motivation.fadeOffer": {
+  "en": "Want reminders only when you haven't started yet?",
+  "ar": "هل يصلك التذكير فقط حين لا يكون الوِرد قد بدأ؟"
+ },
  "home.timing.moved": {
   "en": "Your reminder now comes around 12:30 PM, your usual start.",
   "ar": "صار تذكيرك يصل نحو ١٢:٣٠ م، وقت بدايتك المعتاد."
@@ -7087,6 +7091,10 @@
  "set.sleep": {
   "en": "I usually sleep around",
   "ar": "أنام عادةً نحو"
+ },
+ "set.sleep.ramadan": {
+  "en": "In Ramadan, reminders stop at 12:30 PM, after Taraweeh.",
+  "ar": "في رمضان تتوقف التذكيرات عند الساعة ١٢:٣٠ م، بعد التراويح."
  },
  "set.learned": {
   "en": "Around 12:30 PM, from when you usually begin",

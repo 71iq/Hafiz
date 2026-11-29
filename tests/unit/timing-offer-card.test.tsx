@@ -72,7 +72,7 @@ describe("Home's timing card (REMIND-08)", () => {
   it("asks the fade with F named and two equal answers, and closes after a choice in both locales", async () => {
     const at = deviceClock.at(TODAY, 21 * 60);
     const load: TimingCardLoad = {
-      offer: { kind: "fade", at, usual: 20 * 60 },
+      offer: { kind: "fade", at, usual: 20 * 60, because: "starts" },
       anchorKey: "prayer:fajr:35",
       anchor: ANCHOR,
     };
@@ -89,6 +89,26 @@ describe("Home's timing card (REMIND-08)", () => {
       expect(answerTimingOffer).toHaveBeenLastCalledWith(db, load, "accept");
       expect(rescheduleReminders).toHaveBeenCalled();
       expect(view.queryByText(s["home.fade.no"])).toBeNull();
+      view.unmount();
+    }
+  });
+
+  it("does not say the user starts on their own when only the 90-day answer asked for the fade (D-53)", async () => {
+    const at = deviceClock.at(TODAY, 21 * 60);
+    jest.mocked(loadTimingOffer).mockResolvedValue({
+      offer: { kind: "fade", at, usual: 20 * 60, because: "answer" },
+      anchorKey: "prayer:fajr:35",
+      anchor: ANCHOR,
+    });
+    for (const language of ["en", "ar"] as const) {
+      const s = strings[language];
+      const view = renderCard(language);
+      await settle();
+      expect(view.getByText(s["home.motivation.fadeOffer"])).toBeTruthy();
+      expect(
+        view.queryByText(interpolate(s["home.fade.offer"], { time: formatClockMinutesForDisplay(21 * 60, language) })),
+      ).toBeNull();
+      expect(view.getByText(s["home.fade.yes"])).toBeTruthy();
       view.unmount();
     }
   });

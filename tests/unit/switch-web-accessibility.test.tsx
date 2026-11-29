@@ -99,6 +99,7 @@ const { writeReminderPref, readReminderPrefs } = jest.requireMock<{ writeReminde
 );
 const { strings } = jest.requireActual<typeof import("@/lib/i18n/strings")>("@/lib/i18n/strings");
 const en = strings.en;
+const { interpolate } = jest.requireActual<typeof import("@/lib/i18n/useStrings")>("@/lib/i18n/useStrings");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -183,6 +184,8 @@ describe("switch rows on web", () => {
       prayerTimesSet: false,
       bedtimeMinutes: 22 * 60 + 30,
       sleepMinutes: 23 * 60,
+      chosenSleepMinutes: 23 * 60,
+      nightPlan: false,
       learnedOffset: 45,
       learnedAnchorAt: at(6 * 60 + 5),
       fadeAt: at(21 * 60),
@@ -211,6 +214,57 @@ describe("switch rows on web", () => {
     expect(rescheduleReminders).toHaveBeenCalledTimes(3);
     previewReminders.mockResolvedValue({ next: null });
     timing.readTimingState.mockResolvedValue({ exact: false, moved: null, fade: null, night: null });
+  });
+
+  it("steps the stored sleep time, not Ramadan's later R after Taraweeh, which shows as a hint (2.3)", async () => {
+    const { previewReminders } = jest.requireMock<{ previewReminders: jest.Mock }>("@/lib/notifications/schedule");
+    const timing = jest.requireMock<{ writeSleepTime: jest.Mock }>("@/lib/engagement/timing-load");
+    // Stored 22:00; in Ramadan R is Taraweeh + 60 = 23:30.
+    previewReminders.mockResolvedValue({
+      next: null,
+      prayerTimesSet: true,
+      bedtimeMinutes: 23 * 60,
+      sleepMinutes: 23 * 60 + 30,
+      chosenSleepMinutes: 22 * 60,
+      nightPlan: false,
+      learnedOffset: 0,
+      learnedAnchorAt: null,
+      fadeAt: null,
+    });
+    await show(<ReminderSettingsSection />);
+    expect(host.textContent).toContain("10:00 PM");
+    expect(host.textContent).toContain(interpolate(en["set.sleep.ramadan"], { time: "11:30 PM" }));
+    const earlier = [...host.querySelectorAll<HTMLElement>('[aria-label="15 minutes earlier"]')].at(-1)!;
+    await act(async () => {
+      earlier.click();
+    });
+    expect(timing.writeSleepTime).toHaveBeenLastCalledWith(mockDb, 21 * 60 + 45);
+    previewReminders.mockResolvedValue({ next: null });
+  });
+
+  it("steps the night plan's R while the plan is on (D-31)", async () => {
+    const { previewReminders } = jest.requireMock<{ previewReminders: jest.Mock }>("@/lib/notifications/schedule");
+    const timing = jest.requireMock<{ writeSleepTime: jest.Mock }>("@/lib/engagement/timing-load");
+    previewReminders.mockResolvedValue({
+      next: null,
+      prayerTimesSet: true,
+      bedtimeMinutes: 30,
+      sleepMinutes: 60,
+      chosenSleepMinutes: 22 * 60,
+      nightPlan: true,
+      learnedOffset: 0,
+      learnedAnchorAt: null,
+      fadeAt: null,
+    });
+    await show(<ReminderSettingsSection />);
+    expect(host.textContent).toContain("1:00 AM");
+    expect(host.textContent).not.toContain("after Taraweeh");
+    const later = [...host.querySelectorAll<HTMLElement>('[aria-label="15 minutes later"]')].at(-1)!;
+    await act(async () => {
+      later.click();
+    });
+    expect(timing.writeSleepTime).toHaveBeenLastCalledWith(mockDb, 75);
+    previewReminders.mockResolvedValue({ next: null });
   });
 
   it("edits the second sitting with its own switch and no separate review-reminder type row (REMIND-07)", async () => {

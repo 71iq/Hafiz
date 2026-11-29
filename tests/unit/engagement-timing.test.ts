@@ -52,7 +52,14 @@ const NOW = RIYADH.at(TODAY, 23 * 60 + 30);
 /** The default anchor without prayer times: Fajr's fallback 05:00 + 20 min. */
 const ANCHOR = 5 * 60 + 20;
 const anchorAt = (date: LocalDate) => RIYADH.at(date, ANCHOR);
-const NONE: LearnedTiming = { learnedOffset: 0, offset: 0, eveningStart: null, nightStart: null, fadeUsual: null };
+const NONE: LearnedTiming = {
+  learnedOffset: 0,
+  offset: 0,
+  eveningStart: null,
+  nightStart: null,
+  fadeUsual: null,
+  eveningOnly: false,
+};
 
 /** One counted start per entry: [days before today, minute of the day]. */
 function starts(entries: readonly (readonly [number, number])[], clock: DayClock = RIYADH): TimingStart[] {
@@ -139,6 +146,7 @@ describe("the morning offset (3.8 step 2)", () => {
       eveningStart: null,
       nightStart: null,
       fadeUsual: null,
+      eveningOnly: false,
     };
     expect(RIYADH.minutesOf(engagementTimes(withLearnedTiming(BASE_CLOCK, learned), TODAY).anchorAt)).toBe(ANCHOR + 45);
     const review: ReminderAnchor = { kind: "clock", minutes: ANCHOR + 30 };
@@ -194,6 +202,15 @@ describe("the fade (D-49)", () => {
     expect(holds(starts(daily(24, 20 * 60)))).toBe(false);
   });
 
+  it("does not hold on the first day back after a break, from old starts alone", () => {
+    // 7 early evenings, then 30 days away: every one of the 21 days still sees those 7 old starts.
+    expect(holds(starts(daily(7, 20 * 60, 30)))).toBe(false);
+    // Back today after the break: still no early start in the two weeks before this one.
+    expect(holds(starts([...daily(7, 20 * 60, 30), [0, 20 * 60]]))).toBe(false);
+    // One early evening in each week of the 21 days, with the rest earlier in the 60 days, holds.
+    expect(holds(starts([...daily(7, 20 * 60, 30), [14, 20 * 60], [7, 20 * 60], [0, 20 * 60]]))).toBe(true);
+  });
+
   it("does not hold when the sessions start after V + 60 min", () => {
     expect(holds(starts(daily(25, 22 * 60 + 15)))).toBe(false);
     // Two late starts in the last 7 still leave 5 early ones.
@@ -245,18 +262,22 @@ describe("the evening-only plan (D-63)", () => {
     expect(eveningOnlyHolds(cues(14), starts(daily(13, 20 * 60)))).toBe(false);
   });
 
-  it("sends the evening cue from a run of 1 once the morning reminder is off", () => {
+  it("sends the evening cue from a run of 1 only under the accepted evening-only plan", () => {
     // Long past the first week: 10 wird days a month ago, a gap, then yesterday.
     const history: Record<LocalDate, DayStatus> = { [addDays(TODAY, -1)]: "done" };
     for (let back = 30; back < 40; back += 1) history[addDays(TODAY, -back)] = "done";
     const habit = { days: dayRows(history), pause: null };
-    const evening = (prefs: ReminderPrefs) =>
-      planNotifications(plannerInput({ prefs, habit })).slots.some(
+    const evening = (prefs: ReminderPrefs, eveningOnlyPlan?: boolean) =>
+      planNotifications(plannerInput({ prefs, habit, eveningOnlyPlan })).slots.some(
         (slot) => slot.localDate === TODAY && slot.type === "streak_at_risk",
       );
     expect(evening(DEFAULT_REMINDER_PREFS)).toBe(false);
-    const eveningOnly = { ...DEFAULT_REMINDER_PREFS, types: { ...DEFAULT_REMINDER_PREFS.types, wird_reminder: false } };
-    expect(evening(eveningOnly)).toBe(true);
+    const morningOff = { ...DEFAULT_REMINDER_PREFS, types: { ...DEFAULT_REMINDER_PREFS.types, wird_reminder: false } };
+    expect(evening(morningOff, true)).toBe(true);
+    // A morning reminder turned off without the evening-only plan keeps 3.3's run of 2.
+    expect(evening(morningOff)).toBe(false);
+    // The plan with the morning reminder turned back on keeps it too.
+    expect(evening(DEFAULT_REMINDER_PREFS, true)).toBe(false);
   });
 });
 
@@ -408,7 +429,7 @@ describe("Home's timing card (3.8 steps 2, 4 to 7)", () => {
     nightStart: null,
     eveningOnly: false,
     suggestion: null,
-    fadeDue: false,
+    fadeDue: null,
     fade: null,
     events: [],
   };
@@ -436,7 +457,14 @@ describe("Home's timing card (3.8 steps 2, 4 to 7)", () => {
   });
 
   it("offers one thing at a time, after the wird is done, in order", () => {
-    const all = { ...base, nightStart: 60, eveningOnly: true, suggestion: suggestionFor(), fadeDue: true, fade };
+    const all = {
+      ...base,
+      nightStart: 60,
+      eveningOnly: true,
+      suggestion: suggestionFor(),
+      fadeDue: "starts" as const,
+      fade,
+    };
     expect(timingOffer(all)?.kind).toBe("night");
     expect(timingOffer({ ...all, nightStart: null })?.kind).toBe("eveningOnly");
     expect(timingOffer({ ...all, nightStart: null, eveningOnly: false })?.kind).toBe("suggest");
@@ -447,8 +475,10 @@ describe("Home's timing card (3.8 steps 2, 4 to 7)", () => {
   });
 
   it("keeps the fade and the evening-only plan for L3+ and for the reminders they change", () => {
-    const fadeOnly = { ...base, fadeDue: true, fade };
-    expect(timingOffer(fadeOnly)?.kind).toBe("fade");
+    const fadeOnly = { ...base, fadeDue: "starts" as const, fade };
+    expect(timingOffer(fadeOnly)).toMatchObject({ kind: "fade", because: "starts" });
+    // The 90-day answer alone makes the offer, which then says nothing about starting on one's own.
+    expect(timingOffer({ ...fadeOnly, fadeDue: "answer" })).toMatchObject({ kind: "fade", because: "answer" });
     expect(timingOffer({ ...fadeOnly, lifetime: 7 })).toBeNull();
     expect(timingOffer({ ...fadeOnly, prefs: { ...base.prefs, evening: false } })).toBeNull();
     expect(timingOffer({ ...fadeOnly, state: { ...DEFAULT_TIMING_STATE, fade: { usual: 1200 } } })).toBeNull();
@@ -585,9 +615,16 @@ describe("on the device (timing-load)", () => {
     });
     await answerTimingOffer(store.db, load({ kind: "eveningOnly" }), "accept", next());
     expect((await readReminderPrefs(store.db)).types.wird_reminder).toBe(false);
-    await answerTimingOffer(store.db, load({ kind: "fade", at: now, usual: 1200 }), "keep", next());
+    expect((await readTimingState(store.db)).eveningOnly).toBe(true);
+    expect((await loadReminderContext(store.db, { now, clock: deviceClock })).input.eveningOnlyPlan).toBe(true);
+    await answerTimingOffer(store.db, load({ kind: "fade", at: now, usual: 1200, because: "starts" }), "keep", next());
     expect((await readTimingState(store.db)).fade).toBeNull();
-    await answerTimingOffer(store.db, load({ kind: "fade", at: now, usual: 1200 }), "accept", next());
+    await answerTimingOffer(
+      store.db,
+      load({ kind: "fade", at: now, usual: 1200, because: "starts" }),
+      "accept",
+      next(),
+    );
     expect((await readTimingState(store.db)).fade).toEqual({ usual: 1200 });
     await answerTimingOffer(store.db, load({ kind: "night", start: 60 }), "accept", next());
     expect((await readTimingState(store.db)).night).toEqual({ start: 60 });
@@ -610,6 +647,36 @@ describe("on the device (timing-load)", () => {
       ["timing.moved", "keep"],
       ["timing.suggest", "accept"],
     ]);
+  });
+
+  it("stops today's fallback cue only for a session toward today's wird, not a make-up for yesterday", async () => {
+    const started = async () =>
+      (await loadReminderContext(store.db, { now, clock: deviceClock })).input.sessionStartedToday;
+    const yesterday = addDays(today, -1);
+    const review = (sessionId: string, at: Date, makeupFor: LocalDate | null) =>
+      store.db.runAsync(
+        `INSERT INTO study_log (card_id, rating, state, due, stability, difficulty, elapsed_days, scheduled_days,
+          reviewed_at, session_id, local_date, tz, makeup_for)
+         VALUES ('chunk:1', 3, 2, ?, 1, 5, 1, 1, ?, ?, ?, 'UTC', ?)`,
+        [at.toISOString(), at.toISOString(), sessionId, localDateOf(at), makeupFor],
+      );
+    // A sitting after midnight that counted for yesterday (D-42).
+    const night = deviceClock.at(today, 40);
+    await session("night", night);
+    await review("night", night, yesterday);
+    // A morning make-up for yesterday before C.
+    const morning = deviceClock.at(today, Math.min(9 * 60, deviceClock.minutesOf(now)));
+    await session("makeup", morning);
+    await review("makeup", morning, yesterday);
+    expect(await started()).toBe(false);
+    // A session whose reviews count for today stops it, as does one with no reviews (listening).
+    await session("own", now);
+    await review("own", now, null);
+    expect(await started()).toBe(true);
+    await store.db.runAsync("DELETE FROM review_sessions WHERE id = 'own'");
+    expect(await started()).toBe(false);
+    await session("listen", now);
+    expect(await started()).toBe(true);
   });
 
   it("stores the sleep time as HH:MM in the synced key and ends the night plan", async () => {

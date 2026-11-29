@@ -47,6 +47,7 @@ import {
   readBackoffRows,
   readLatestSessionAt,
   readLogSince,
+  readOwnDaySessionStartsSince,
   readSessionStartsSince,
   readShownReminders,
   readTemplateStats,
@@ -338,7 +339,7 @@ export async function loadReminderContext(
       : null;
   const tallyFrom = previous?.since === latestSession && previous.cursor ? previous.cursor.at : latestSession;
   const prayers = createPrayerTimesLookup(location);
-  const [surahNames, backoffRows, lines, learned] = await Promise.all([
+  const [surahNames, backoffRows, lines, learned, ownDayStarts] = await Promise.all([
     readSurahNames(
       db,
       due.map((item) => item.surah),
@@ -347,6 +348,8 @@ export async function loadReminderContext(
     readLineMemory(db, now, today, lang),
     // 3.8: the learned anchor shift, V, F and the night plan's R, as Home and the widget read them.
     readLearnedTiming(db, { now, clock, prefs, prayers, profile: habitSettings.profile }),
+    // 2.3 F: only a session for today's wird stops today's fallback cue, not a make-up for yesterday.
+    readOwnDaySessionStartsSince(db, clock.at(today, 0)),
   ]);
   const facts = (date: LocalDate): ReminderFactValues => {
     const endOfDate = clock.at(addDays(date, 1), 0).toISOString();
@@ -405,7 +408,7 @@ export async function loadReminderContext(
     reminderDevice: isReminderDevice(habitSettings, keyId),
     ...learnedTimingInput(learned, clock),
     // 2.3 F: today's fallback evening cue is sent only while no session has started today.
-    sessionStartedToday: sessionStarts.some((start) => clock.dateOf(new Date(start)) === today),
+    sessionStartedToday: ownDayStarts.some((start) => clock.dateOf(new Date(start)) === today),
     // 2.5.1 month evening: the ring the Home card shows, from the same settings.
     monthGoal: (settled, date, makeUpDate) =>
       monthGoalForSettings({ days: settled, date, settings: habitSettings, language: lang, makeUpDate }),
@@ -908,8 +911,12 @@ export type ReminderPreview = Readonly<{
   prayerTimesSet: boolean;
   /** L, the bedtime reminder's minute of the day: 30 minutes before the sleep time (2.3). */
   bedtimeMinutes: number;
-  /** R today as a minute of the day: the sleep time, or the night plan's (2.3, D-31). */
+  /** R today as a minute of the day: the sleep time, or the night plan's (2.3, D-31), or Ramadan's. */
   sleepMinutes: number;
+  /** The stored sleep time for the profile (habit_sleep_time), before the night plan or Ramadan. */
+  chosenSleepMinutes: number;
+  /** The night plan (D-31) sets R today. */
+  nightPlan: boolean;
   /** 3.8: the offset learned from when the user begins, before "Use the exact time I chose". */
   learnedOffset: number;
   /** Today's reminder time with the learned offset, when it moves the anchor today; else null. */
@@ -931,12 +938,15 @@ export async function previewReminders(
   );
   const plan = planNotifications(input);
   const today = input.clock.dateOf(now);
-  const learnedTimes = engagementTimes(engagementClockOf(input), today);
+  const clockInput = engagementClockOf(input);
+  const learnedTimes = engagementTimes(clockInput, today);
   return {
     next: plan.slots[0] ?? null,
     prayerTimesSet: times.prayerTimesSet,
     bedtimeMinutes: input.clock.minutesOf(learnedTimes.bedtimeAt),
     sleepMinutes: input.clock.minutesOf(learnedTimes.sleepAt),
+    chosenSleepMinutes: clockInput.sleepMinutes,
+    nightPlan: clockInput.nightSitterStartMinutes !== null && clockInput.nightSitterStartMinutes !== undefined,
     learnedOffset: context.learned.learnedOffset,
     learnedAnchorAt:
       learnedTimes.anchorAt.getTime() !== times.anchorAt.getTime() && !times.ramadanAnchor ? learnedTimes.anchorAt : null,

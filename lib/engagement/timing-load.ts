@@ -79,6 +79,7 @@ const stateSchema = z.object({
     .object({ start: z.number().int().min(0).max(239) })
     .nullable()
     .catch(null),
+  eveningOnly: z.boolean().catch(false),
 });
 /**
  * `since`: when this anchor was first planned, for the morning offset (reset on an anchor change).
@@ -251,16 +252,17 @@ export async function loadTimingOffer(
       };
     });
   const usual = usualEveningStart(starts, now);
-  const fadeDue =
-    fadeConditionHolds({
-      starts,
-      now,
-      clock,
-      eveningAt: (date) =>
-        eveningSlotAt(clockInput, date, {
-          learnedStart: learned.eveningStart !== null ? clock.at(date, learned.eveningStart) : null,
-        }),
-    }) || motivationAsksFade(events);
+  const selfStarted = fadeConditionHolds({
+    starts,
+    now,
+    clock,
+    eveningAt: (date) =>
+      eveningSlotAt(clockInput, date, {
+        learnedStart: learned.eveningStart !== null ? clock.at(date, learned.eveningStart) : null,
+      }),
+  });
+  // Only the user's own starts let Home say they start on their own; the 90-day answer alone does not.
+  const fadeDue = selfStarted ? "starts" : motivationAsksFade(events) ? "answer" : null;
   const offer = timingOffer({
     today,
     child: profile === "child",
@@ -317,8 +319,9 @@ export async function markTimingOfferShown(
 
 /**
  * A choice on the card. "accept" applies the offer: the moved note keeps the learned time, the night
- * plan and the fade are recorded on this device, the evening-only plan turns the synced morning
- * reminder switch off (which older apps honor too), and a suggestion moves the reminder time. "keep"
+ * plan and the fade are recorded on this device, the evening-only plan is recorded on this device
+ * and turns the synced morning reminder switch off (which older apps honor too), and a suggestion
+ * moves the reminder time. "keep"
  * changes nothing, except on the moved note, where "Keep my time" turns the learned shift off.
  */
 export async function answerTimingOffer(
@@ -336,6 +339,8 @@ export async function answerTimingOffer(
       await updateTimingState(tx, (state) => ({ ...state, night: { start: offer.start } }));
     } else if (offer.kind === "fade" && choice === "accept") {
       await updateTimingState(tx, (state) => ({ ...state, fade: { usual: offer.usual } }));
+    } else if (offer.kind === "eveningOnly" && choice === "accept") {
+      await updateTimingState(tx, (state) => ({ ...state, eveningOnly: true }));
     }
   });
   if (choice !== "accept") return;

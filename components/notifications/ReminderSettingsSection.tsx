@@ -303,13 +303,19 @@ export function ReminderSettingsSection() {
   const showRamadan = prefs.ramadanAnchor !== null || isRamadan(today);
   const nativeBlocked = !isWeb && permission !== null && permission.status !== "granted";
 
-  // 2.3 set.sleep: R in quarter hours within the profile's range. The value shown is the R the plan
-  // uses, the night plan's when it is on (D-31); a change ends the night plan. Web shows it once an
-  // Android app that honors it has run on the account (P-13).
+  // 2.3 set.sleep: the stored sleep time in quarter hours within the profile's range, or the night
+  // plan's R while it is on (D-31); a change ends the night plan. Ramadan's later R after Taraweeh
+  // lasts one month, so it shows as a hint and never becomes the stored time. Web shows the row once
+  // an Android app that honors it has run on the account (P-13).
   const showSleep = habitSettings !== null && (!isWeb || accountHonorsEngagementSettings(habitSettings));
   const sleepRange = SLEEP_RANGE[habitSettings?.profile ?? "self"];
-  const sleepNow = preview && Number.isFinite(preview.sleepMinutes) ? preview.sleepMinutes : null;
+  const sleepChosen = preview ? (preview.nightPlan ? preview.sleepMinutes : preview.chosenSleepMinutes) : null;
+  const sleepNow = sleepChosen !== null && Number.isFinite(sleepChosen) ? sleepChosen : null;
   const sleepEvening = sleepNow === null ? null : sleepNow < 12 * 60 ? sleepNow + 1440 : sleepNow;
+  const sleepHint =
+    preview && !preview.nightPlan && sleepNow !== null && preview.sleepMinutes !== sleepNow
+      ? interpolate(s["set.sleep.ramadan"], { time: formatClockMinutesForDisplay(preview.sleepMinutes, uiLanguage) })
+      : null;
   const sleepBase = sleepEvening === null ? null : Math.min(sleepRange.to, Math.max(sleepRange.from, sleepEvening));
   const stepSleep = (by: number) => {
     if (sleepBase === null) return;
@@ -418,6 +424,7 @@ export function ReminderSettingsSection() {
                 onIncrease={() => stepSleep(SLEEP_STEP)}
                 iconColor={iconColor}
               />
+              {sleepHint ? <Text variant="caption">{sleepHint}</Text> : null}
             </View>
           )}
         </Card>

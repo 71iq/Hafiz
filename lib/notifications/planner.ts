@@ -216,8 +216,13 @@ export type PlannerInput = Readonly<{
   nightSitterStartMinutes?: number | null;
   /** D-49: the usual evening start when the fade was accepted (WP-11); the evening cue moves to F. */
   fadeUsualStart?: (date: LocalDate) => Date | null;
-  /** 2.3 F: a session has started today, so today's fallback evening cue is not sent. */
+  /** 2.3 F: a session for today's wird has started, so today's fallback evening cue is not sent. */
   sessionStartedToday?: boolean;
+  /**
+   * D-63: the evening-only plan was accepted on this device. With the morning reminder off, the
+   * evening cue then comes from a run of 1. Left out, false: run 2 as 3.3 says.
+   */
+  eveningOnlyPlan?: boolean;
   /** 0 is Sunday. Weekly back-off reminds on this day. */
   weekStart: number;
   backoff: BackoffLevel;
@@ -946,9 +951,10 @@ export function planNotifications(input: PlannerInput): PlanResult {
           [...input.delivered, ...(input.late ?? [])].some(
             (item) => item.localDate === date && shownMorning(item) && nearMorning(item.at),
           );
-        // D-63: with the morning reminder off (the evening-only plan), the evening is the day's one
-        // cue, so it comes from a run of 1 and the day after a fresh start is not left without one.
-        const eveningRun = prefs.types.wird_reminder ? 2 : 1;
+        // D-63: under the accepted evening-only plan the evening is the day's one cue, so it comes from
+        // a run of 1 and the day after a fresh start is not left without one. A morning reminder turned
+        // off any other way keeps 3.3's run of 2.
+        const eveningRun = input.eveningOnlyPlan === true && !prefs.types.wird_reminder ? 1 : 2;
         const eveningDue = facts.dayOpen && (runLength(projected) >= eveningRun || facts.firstWeekEvening);
         if (eveningDue && morningNear) {
           skipped.push({ type: "streak_at_risk", localDate: date, at: V, reason: "merged" });

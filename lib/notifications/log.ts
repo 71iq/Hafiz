@@ -130,6 +130,23 @@ export async function readSessionStartsSince(db: DatabaseExecutor, since: Date):
 }
 
 /**
+ * Starts of the sessions that count for their own calendar day: every session except one whose
+ * reviews all went to a make-up (study_log.makeup_for), such as a sitting after midnight that counted
+ * for yesterday (D-42) or a morning make-up before C. A session with no study_log rows (listening)
+ * counts for its own day.
+ */
+export async function readOwnDaySessionStartsSince(db: DatabaseExecutor, since: Date): Promise<string[]> {
+  const rows = await db.getAllAsync<{ started_at: string }>(
+    `SELECT s.started_at AS started_at FROM review_sessions s
+     WHERE s.started_at >= ? AND s.deleted_at IS NULL
+       AND NOT (EXISTS (SELECT 1 FROM study_log l WHERE l.session_id = s.id AND l.makeup_for IS NOT NULL)
+            AND NOT EXISTS (SELECT 1 FROM study_log l WHERE l.session_id = s.id AND l.makeup_for IS NULL))`,
+    [since.toISOString()],
+  );
+  return rows.map((row) => row.started_at);
+}
+
+/**
  * The latest session on this device or synced to it, however long ago: a session row, or a review in
  * study_log for reviews without one. Back-off counts from here (8.11).
  */

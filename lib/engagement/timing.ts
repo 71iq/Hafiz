@@ -82,9 +82,17 @@ export type TimingState = Readonly<{
   fade: Readonly<{ usual: number }> | null;
   /** D-31 accepted: the median night start (minutes after midnight) when it was accepted. */
   night: Readonly<{ start: number }> | null;
+  /** D-63 accepted on this device: with the morning reminder off, the evening cue comes from a run of 1. */
+  eveningOnly: boolean;
 }>;
 
-export const DEFAULT_TIMING_STATE: TimingState = { exact: false, moved: null, fade: null, night: null };
+export const DEFAULT_TIMING_STATE: TimingState = {
+  exact: false,
+  moved: null,
+  fade: null,
+  night: null,
+  eveningOnly: false,
+};
 
 /** The anchor the learning counts from (3.8 step 9: the offset resets when the anchor changes). */
 export function anchorFingerprint(anchor: ReminderAnchor): string {
@@ -202,21 +210,34 @@ export type FadeInput = Readonly<{
 
 /**
  * D-49: on each of the last 21 days, 5 of the last 7 counted evening starts up to that day (within 60
- * days) began before that session's V + 60 min.
+ * days) began before that session's V + 60 min, and each week of the 21 days has one such start, so
+ * old starts alone never carry the 21 days across a break.
  */
 export function fadeConditionHolds({ starts, now, clock, eveningAt }: FadeInput): boolean {
   const today = clock.dateOf(now);
+  const early = (start: TimingStart) => {
+    const slot = eveningAt(start.date);
+    return (
+      start.minutes >= EVENING_FROM_MINUTES &&
+      slot !== null &&
+      start.at.getTime() < slot.getTime() + FADE_AFTER_V * MINUTE
+    );
+  };
+  for (let week = 0; week < FADE_DAYS / 7; week += 1) {
+    const to = addDays(today, -7 * week);
+    const from = addDays(to, -6);
+    const inWeek = starts.some(
+      (start) => start.date >= from && start.date <= to && start.at.getTime() <= now.getTime() && early(start),
+    );
+    if (!inWeek) return false;
+  }
   for (let back = 0; back < FADE_DAYS; back += 1) {
     const date = addDays(today, -back);
     const end = Math.min(now.getTime(), clock.at(addDays(date, 1), 0).getTime());
     const evening = recent(starts, new Date(end), EVENING_LOOKBACK_DAYS)
       .filter((start) => start.at.getTime() < end && start.minutes >= EVENING_FROM_MINUTES)
       .slice(-LEARN_STARTS);
-    const early = evening.filter((start) => {
-      const slot = eveningAt(start.date);
-      return slot !== null && start.at.getTime() < slot.getTime() + FADE_AFTER_V * MINUTE;
-    });
-    if (early.length < FADE_AGREE) return false;
+    if (evening.filter(early).length < FADE_AGREE) return false;
   }
   return true;
 }
@@ -319,6 +340,8 @@ export type LearnedTiming = Readonly<{
   nightStart: number | null;
   /** The usual evening start behind F when the fade was accepted, else null. */
   fadeUsual: number | null;
+  /** The evening-only plan was accepted on this device (D-63). */
+  eveningOnly: boolean;
 }>;
 
 export const NO_LEARNED_TIMING: LearnedTiming = {
@@ -327,6 +350,7 @@ export const NO_LEARNED_TIMING: LearnedTiming = {
   eveningStart: null,
   nightStart: null,
   fadeUsual: null,
+  eveningOnly: false,
 };
 
 export type LearnInput = Readonly<{
@@ -350,6 +374,7 @@ export function learnTiming({ starts, now, state, anchorAt, since, child }: Lear
     // The plan follows the current night sittings while they hold, else the start when accepted.
     nightStart: state.night ? (nightSittingStart(starts, now) ?? state.night.start) : null,
     fadeUsual: state.fade ? (usualEveningStart(starts, now) ?? state.fade.usual) : null,
+    eveningOnly: state.eveningOnly,
   };
 }
 
@@ -388,6 +413,7 @@ export function learnedTimingInput(
 ): Readonly<{
   learnedOffsetMinutes: number;
   nightSitterStartMinutes: number | null;
+  eveningOnlyPlan: boolean;
   learnedEveningStart?: (date: LocalDate) => Date;
   fadeUsualStart?: (date: LocalDate) => Date;
 }> {
@@ -396,6 +422,7 @@ export function learnedTimingInput(
   return {
     learnedOffsetMinutes: learned.offset,
     nightSitterStartMinutes: learned.nightStart,
+    eveningOnlyPlan: learned.eveningOnly,
     ...(evening !== null ? { learnedEveningStart: (date: LocalDate) => clock.at(date, evening) } : {}),
     ...(usual !== null ? { fadeUsualStart: (date: LocalDate) => clock.at(date, usual) } : {}),
   };
@@ -417,7 +444,14 @@ export type TimingOffer =
   | Readonly<{ kind: "night"; start: number }>
   | Readonly<{ kind: "eveningOnly" }>
   | Readonly<{ kind: "suggest"; suggestion: TimingSuggestion }>
-  | Readonly<{ kind: "fade"; at: Date; usual: number }>;
+  | Readonly<{ kind: "fade"; at: Date; usual: number; because: FadeReason }>;
+
+/**
+ * Why the fade is due: "starts" when the user's own evening starts meet D-49, so Home may say they
+ * start on their own; "answer" when only the 90-day check asked for it (D-53), which says nothing
+ * about when they start.
+ */
+export type FadeReason = "starts" | "answer";
 
 export type OfferInput = Readonly<{
   today: LocalDate;
@@ -438,8 +472,8 @@ export type OfferInput = Readonly<{
   nightStart: number | null;
   eveningOnly: boolean;
   suggestion: TimingSuggestion | null;
-  /** D-49 or a 90-day automaticity of 6 or 7 (or "The app reminds me", D-53). */
-  fadeDue: boolean;
+  /** D-49 ("starts"), or a 90-day automaticity of 6 or 7 or "The app reminds me" (D-53, "answer"). */
+  fadeDue: FadeReason | null;
   /** F today for the usual start, when one is known. */
   fade: Readonly<{ at: Date; usual: number }> | null;
   /** engagement_log offer events with the timing keys. */
@@ -519,12 +553,12 @@ export function timingOffer(input: OfferInput): TimingOffer | null {
   if (
     building &&
     prefs.evening &&
-    input.fadeDue &&
+    input.fadeDue !== null &&
     input.fade &&
     !state.fade &&
     offerDue(events, TIMING_OFFER_KEYS.fade, OFFER_COOLDOWN_DAYS.fade, today)
   ) {
-    return { kind: "fade", at: input.fade.at, usual: input.fade.usual };
+    return { kind: "fade", at: input.fade.at, usual: input.fade.usual, because: input.fadeDue };
   }
   return null;
 }

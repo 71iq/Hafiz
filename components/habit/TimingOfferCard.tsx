@@ -76,7 +76,12 @@ function copyOf(offer: TimingOffer, anchor: ReminderAnchor, language: "en" | "ar
       return { text: s["home.eveningOnly.offer"], accept: s["home.eveningOnly.yes"], keep: s["home.eveningOnly.no"] };
     case "fade":
       return {
-        text: line("home.fade.offer", language, s, { time: timeOf(offer.at, language) }),
+        // "You often start on your own" only when the starts show it; after the 90-day answer alone
+        // (D-53) the offer says nothing about when the user starts.
+        text:
+          offer.because === "starts"
+            ? line("home.fade.offer", language, s, { time: timeOf(offer.at, language) })
+            : s["home.motivation.fadeOffer"],
         accept: s["home.fade.yes"],
         keep: s["home.fade.no"],
       };
