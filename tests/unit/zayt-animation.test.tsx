@@ -199,6 +199,9 @@ describe("Show streak off in the session summary (6.10, D-17)", () => {
       expect(screen.getByText(language === "en" ? "7 wird days" : "أيام الوِرد: ٧")).toBeTruthy();
       expect(screen.queryByText(strings[language].habitGoalOfferTitle)).toBeNull();
       expect(screen.queryByText(/7 in a row|على التوالي/)).toBeNull();
+      // D-17: the plain done line, never "Your streak is safe for today".
+      expect(screen.getByText(strings[language]["se.done"])).toBeTruthy();
+      expect(screen.queryByText(strings[language].habitMinimumMet)).toBeNull();
       view.unmount();
     }
   });

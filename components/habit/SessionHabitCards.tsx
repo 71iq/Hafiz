@@ -153,16 +153,23 @@ export function sessionZayt(input: SessionHabitInput): Readonly<{ animation: Zay
   return { animation: "A06", card: "streak" };
 }
 
+/** 8.6: the plain done line, for a session end that must not mention the hidden streak (D-17). */
+function plainDoneLine(language: "en" | "ar", s: UIStrings): string {
+  return renderCopy("se.done", {}, { language }) ?? s["se.done"];
+}
+
 function eventLine(input: SessionHabitInput, language: "en" | "ar", s: UIStrings): string {
   const event = input.event!;
   const length = event.length;
   const days = formatDays(length, language);
   if (event.kind === "made_up") return interpolate(s.habitMadeUp, { n: formatNumber(length, language), days });
-  if (event.kind === "earned_back") {
-    return streakShown(input)
-      ? interpolate(s.habitEarnedBack, { days })
-      : (renderCopy("se.earn.back.plain", {}, { language }) ?? s.habitMinimumMet);
+  // D-17: with the streak hidden no line says the streak is safe or at stake.
+  if (!streakShown(input)) {
+    return event.kind === "earned_back"
+      ? (renderCopy("se.earn.back.plain", {}, { language }) ?? plainDoneLine(language, s))
+      : plainDoneLine(language, s);
   }
+  if (event.kind === "earned_back") return interpolate(s.habitEarnedBack, { days });
   return s.habitMinimumMet;
 }
 
@@ -228,7 +235,7 @@ export function SessionHabitCards({
                 {milestone ? <Sparkles size={16} color={accent} /> : <CalendarCheck2 size={16} color={accent} />}
                 <Text dir={dir} className="flex-shrink text-charcoal dark:text-neutral-100" style={{ fontFamily: "Manrope_700Bold", fontSize: 15 }}>
                   {!showStreak
-                    ? (renderCopy("se.lifetime", { lifetime }, { language }) ?? s.habitMinimumMet)
+                    ? (renderCopy("se.lifetime", { lifetime }, { language }) ?? plainDoneLine(language, s))
                     : milestone
                       ? interpolate(s.habitMilestoneTitle, { days: formatDays(length, language) })
                       : interpolate(s.habitStreakDay, { n: formatNumber(length, language) })}
