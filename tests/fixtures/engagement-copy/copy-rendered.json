@@ -7263,6 +7263,30 @@
   "en": "Keep things as they are",
   "ar": "إبقاؤها كما هي"
  },
+ "home.reliable.title": {
+  "en": "Reminders may not arrive",
+  "ar": "قد لا تصل التذكيرات"
+ },
+ "home.reliable.blocked": {
+  "en": "Notifications are off for Hafiz on this phone. Turn them on to get your wird reminder.",
+  "ar": "الإشعارات متوقفة لحافظ على هذا الهاتف، وبتفعيلها يصلك تذكير الوِرد."
+ },
+ "home.reliable.battery": {
+  "en": "Android is limiting Hafiz in the background, so reminders can be late. Allowing background use fixes it.",
+  "ar": "يقيّد أندرويد عمل حافظ في الخلفية، فقد تتأخر التذكيرات. وبالسماح له بالعمل في الخلفية تصل في وقتها."
+ },
+ "home.reliable.late": {
+  "en": "Your last reminders arrived late. Allowing background use helps them arrive on time.",
+  "ar": "وصلت تذكيراتك الأخيرة متأخرة، وبالسماح لحافظ بالعمل في الخلفية تصل في وقتها."
+ },
+ "home.reliable.exact": {
+  "en": "Your last reminders arrived late. Allowing exact times lets each one arrive at its time.",
+  "ar": "وصلت تذكيراتك الأخيرة متأخرة، وبالسماح بالأوقات الدقيقة يصل كل تذكير في وقته."
+ },
+ "home.reliable.open": {
+  "en": "Open settings",
+  "ar": "فتح الإعدادات"
+ },
  "home.fade.offer": {
   "en": "You often start on your own. Remind you only if you haven't started before 12:30 PM?",
   "ar": "كثيرًا ما يبدأ وِردك دون تذكير. هل يصلك التذكير فقط إن لم يبدأ قبل الساعة ١٢:٣٠ م؟"
@@ -7398,6 +7422,42 @@
  "set.monthGregorian": {
   "en": "This device has no Hijri calendar, so the month goal uses calendar months.",
   "ar": "لا يتوفر التقويم الهجري على هذا الجهاز، فيعتمد هدف الشهر على الأشهر الميلادية."
+ },
+ "set.channel.extras": {
+  "en": "Friday and season reminders",
+  "ar": "تذكيرات الجمعة والمواسم"
+ },
+ "set.reminderSound": {
+  "en": "The reminder sound follows your phone's notification settings.",
+  "ar": "يتبع صوت التذكير إعدادات الإشعارات في هاتفك."
+ },
+ "set.reminderDevice": {
+  "en": "Remind me on this device",
+  "ar": "التذكير على هذا الجهاز"
+ },
+ "set.multiDevice": {
+  "en": "Reminders come to one device. On more than one device, a reminder can arrive after you finish on another one.",
+  "ar": "تصل التذكيرات إلى جهاز واحد. وعند استخدام أكثر من جهاز، قد يصل تذكير بعد إتمام الوِرد على جهاز آخر."
+ },
+ "set.exact.reason": {
+  "en": "So the bedtime reminder arrives on time.",
+  "ar": "ليصل التذكير قبل النوم في وقته."
+ },
+ "set.exact.note": {
+  "en": "When allowed, all reminders arrive at their exact time. At most 3 a day.",
+  "ar": "عند السماح تصل كل التذكيرات في وقتها تمامًا، ثلاثة في اليوم على الأكثر."
+ },
+ "set.exact.denied": {
+  "en": "Not allowed: the bedtime reminder may arrive a little late.",
+  "ar": "دون السماح قد يتأخر التذكير قبل النوم قليلًا."
+ },
+ "set.exact.off": {
+  "en": "Without exact times, Android can send a reminder up to about an hour late.",
+  "ar": "دون الأوقات الدقيقة قد يرسل أندرويد التذكير متأخرًا نحو ساعة."
+ },
+ "set.exact.allow": {
+  "en": "Allow exact times",
+  "ar": "السماح بالأوقات الدقيقة"
  },
  "set.calmEvenings": {
   "en": "Calmer evenings",
