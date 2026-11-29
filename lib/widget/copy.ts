@@ -744,7 +744,8 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
     if (note !== null) break;
   }
 
-  const pending = input.later;
+  // The Later text is a clock time, so Show numbers off leaves it out, as it does every other time.
+  const pending = showNumbers ? input.later : null;
   const later =
     pending && LATER_STATES.has(state) && pending.localDate === date && at.getTime() < pending.at.getTime()
       ? renderCopy("w.note.laterSet", { nextSitting: clockText(pending.at) }, { language })

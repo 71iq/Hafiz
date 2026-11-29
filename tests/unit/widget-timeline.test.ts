@@ -409,7 +409,10 @@ describe("buildWidgetTimeline basics", () => {
       showZayt: false,
       showNumbers: false,
       plan: pagePlan(),
+      later: { at: at(D, 16), localDate: D },
     });
+    // The Later reminder's clock time is a figure too, so it stays off the widget (8.7).
+    expect(entryAt(timeline, at(D, 10)).later).toBeNull();
     for (const entry of timeline.entries) {
       expect(entry.pose).toBeNull();
       expect(entry.count).toBeNull();
