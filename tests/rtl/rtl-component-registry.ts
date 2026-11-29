@@ -155,12 +155,6 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "Answer and scale chips wrap through MirroredRow; the scale ends and buttons follow the interface direction and digits.",
   ),
   entry(
-    "components/habit/StreakRulesSheet.tsx",
-    "overlay",
-    "rntl",
-    "Rule lines and More follow the interface direction; the minimum and cutoff use the interface digits.",
-  ),
-  entry(
     "components/habit/RhythmSheet.tsx",
     "overlay",
     "rntl",
@@ -177,6 +171,12 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "card",
     "rntl",
     "End-screen Continue, Study more and Done stack vertically; captions follow the interface direction and counts use the interface digits.",
+  ),
+  entry(
+    "components/habit/StreakRulesSheet.tsx",
+    "overlay",
+    "rntl",
+    "Rule lines and More follow the interface direction; the minimum and cutoff use the interface digits.",
   ),
   entry(
     "components/habit/WelcomeBackHomeCard.tsx",
