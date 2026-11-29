@@ -165,6 +165,46 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
     expect(roomy.replace('android:maxWidth="165dp"', 'android:maxWidth="112dp"')).toBe(regular);
   });
 
+  it("shows the whole Zayt, shadow included, in every layout with art (PHONE-2 G2)", () => {
+    const kotlin = fs.readFileSync(
+      path.join(root, "android/app/src/main/java/com/anonymous/hafiz/widget/WidgetRenderer.kt"),
+      "utf8",
+    );
+    const layouts = new Set(
+      [...kotlin.matchAll(/^    [A-Z_]+\(R\.layout\.(hafiz_widget_\w+),[^\n]*art = true/gm)].map((m) => m[1]),
+    );
+    expect([...layouts].sort()).toEqual(
+      [
+        "hafiz_widget_compact",
+        "hafiz_widget_short",
+        "hafiz_widget_strip",
+        "hafiz_widget_tile",
+        "hafiz_widget_wide",
+        "hafiz_widget_wide_low",
+        "hafiz_widget_wide_roomy",
+        "hafiz_widget_wide_tall",
+      ].sort(),
+    );
+    expect(read("values/dimens.xml")).toMatch(/<dimen name="hafiz_widget_zayt_ground">[1-9]\d*dp<\/dimen>/);
+    for (const layout of layouts) {
+      const xml = read(`layout/${layout}.xml`);
+      const art = attributes(xml.slice(xml.indexOf('android:id="@+id/widget_art"') - 40), "FrameLayout");
+      // No negative margin pushes the figure past an edge of the widget.
+      for (const [name, value] of art) {
+        if (name.startsWith("android:layout_margin")) expect([layout, name, value.startsWith("-")]).toEqual([layout, name, false]);
+      }
+      const frame = attributes(xml.slice(xml.indexOf('android:id="@+id/widget_art"')), "FrameLayout");
+      if (layout === "hafiz_widget_wide_tall") {
+        // The tall 4 by 2 centres Zayt above the week row, inside the row's own height.
+        expect(frame.get("android:layout_gravity")).toBe("center");
+      } else {
+        // Everywhere else Zayt stands on the ground gap at the bottom of its slot.
+        expect([layout, art.get("android:layout_marginBottom")]).toEqual([layout, "@dimen/hafiz_widget_zayt_ground"]);
+        expect([layout, frame.get("android:layout_gravity")?.split("|").includes("bottom")]).toEqual([layout, true]);
+      }
+    }
+  });
+
   it("keeps Zayt's slot on the tall 4 by 2 still when the line rewraps (PHONE-2 G4)", () => {
     const xml = read("layout/hafiz_widget_wide_tall.xml");
     // The text column is the first vertical LinearLayout after the top row; its width only grows

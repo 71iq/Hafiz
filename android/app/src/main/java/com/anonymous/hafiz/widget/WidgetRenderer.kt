@@ -63,8 +63,8 @@ object WidgetRenderer {
     val laterView: Boolean = false,
     /**
      * The scene layout has widget_prop, the lifetime tier's scene prop (engagement 5.9), and whether
-     * this size has room for it beside Zayt. The wide 4 by 2 layouts cut Zayt's feet at the bottom
-     * edge, so a prop there stands at Zayt's hand and reads as held (4.4); they have none.
+     * this size has room for it beside Zayt. The wide 4 by 2 layouts put Zayt at the end beside the
+     * text column, with no ground beside it for a prop clear of Zayt's hand (4.4); they have none.
      */
     val propView: Boolean = false,
     val propRoom: Boolean = propView,

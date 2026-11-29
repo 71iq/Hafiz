@@ -66,16 +66,15 @@
             android:layout_height="0dp"
             android:layout_weight="1"
             android:importantForAccessibility="no"/>
-        <!-- Zayt follows the widget's height with only the twig tip and the feet cut, so the face, low on
-             the drop, always shows. The inner frame wraps the still, and the empty pair makes FrameLayout
-             measure the player at the still's own size. -->
+        <!-- Zayt follows the widget's height, whole from the twig tip to its shadow. The inner frame wraps
+             the still, and the empty pair makes FrameLayout measure the player at the still's own size. -->
         <FrameLayout
             android:id="@+id/widget_art"
             android:layout_width="wrap_content"
             android:layout_height="match_parent"
-            android:layout_marginTop="-10dp"
-            android:layout_marginBottom="-6dp"
-            android:layout_marginEnd="4dp"
+            android:layout_marginTop="0dp"
+            android:layout_marginBottom="@dimen/hafiz_widget_zayt_ground"
+            android:layout_marginEnd="8dp"
             android:importantForAccessibility="noHideDescendants">
             <FrameLayout
                 android:layout_width="wrap_content"

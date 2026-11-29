@@ -65,7 +65,7 @@
             android:layout_height="match_parent"
             android:layout_marginTop="10dp"
             android:layout_marginEnd="8dp"
-            android:layout_marginBottom="-8dp"
+            android:layout_marginBottom="@dimen/hafiz_widget_zayt_ground"
             android:importantForAccessibility="noHideDescendants">
             <!-- Wraps the still exactly, so the vector player gets the same box. FrameLayout
                  measures match_parent children again at its final size only when it has two or more, so the

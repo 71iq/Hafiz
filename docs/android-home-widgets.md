@@ -26,14 +26,14 @@ Android offers **Hafiz streak**, a 2×2 tile, and **Hafiz wird** at 4×2. Both u
 | 320×170             | Roomy wide: flame and count, one line and the week row at the start; Zayt up to 165 dp wide at the end.                                               |
 | 250×170             | Wide: the same with Zayt up to 112 dp wide.                                                                                                           |
 | 250×130             | Low wide: the wide layout with a smaller count and line, so a 4×2 on short launcher rows keeps its week row. Hafiz wird is never shorter than 130 dp. |
-| 130×130             | Tile: flame and count centred at the top, one line below, Zayt filling the rest with only its feet cut.                                               |
+| 130×130             | Tile: flame and count centred at the top, one line below, and Zayt filling the rest down to its shadow.                                              |
 | 110×100             | Small tile: flame, count and Zayt, with no line so Zayt's face is never cut; with Zayt off, the plain tile keeps its line.                            |
-| 250×64 and 170×64   | Short: flame, count and line at the start; Zayt fills the height at the end, with only the twig tip and feet cut.                                     |
+| 250×64 and 170×64   | Short: flame, count and line at the start; Zayt fills the height at the end, whole from the twig tip to its shadow.                                   |
 | 210×40              | Strip: one row with the line beside the count, and Zayt filling the height.                                                                           |
 | 130×48              | Compact: a short 2×1 with the flame and count at the start and Zayt at the end, no line. With Zayt off, the strip's plain card.                       |
 | 100×40              | Tiny: the flame with the count, or the line when there is no count. No Zayt, so neither is cut.                                                       |
 
-Zayt's face sits low on the drop, so no layout crops more than the feet and the tip of the twig. Android 12 and later round every widget's corners. Before that, launchers do not, so the renderer draws the sky at the widget's reported size with the card's 16 dp radius.
+No layout crops Zayt: each stands the whole figure, shadow included, 6 dp above the bottom of its slot, clear of the rounded corners. Android 12 and later round every widget's corners. Before that, launchers do not, so the renderer draws the sky at the widget's reported size with the card's 16 dp radius.
 
 With **Show Zayt** on, the background is the scene. With it off, each layout shows a plain card in the app's theme, the System theme following the launcher's day or night colours. An expired or unreadable timeline gets the neutral text layout.
 
@@ -89,7 +89,7 @@ When a locally committed review meets the minimum, makes up a day or earns back 
 
 The launcher plays the motion. Long blink holds use timed vector frames. Bounces, the wave and earned clips use animated vectors. System animations off and pin previews select the matching still. A stake evening's lamp glows without a pulse. The widget makes no sound and gives no haptic feedback.
 
-From 10 wird days the 2×2 and the tall 4×2 sizes show a scene prop standing on the ground beside Zayt, clear of Zayt's hand: one per lifetime tier, in order a shelf, an olive sprig in a cup, a second olive, a window onto the grove, a woven rug, a star in the window, a lantern and the grove in bloom. Each is lit for its sky. It follows the lamp's tier, so a lapse never takes it away, and it hides with Zayt. The other 4×2 sizes cut Zayt's feet at the bottom edge, so a prop there would sit at Zayt's hand; they show none.
+From 10 wird days the 2×2 and the tall 4×2 sizes show a scene prop standing on the ground beside Zayt, clear of Zayt's hand: one per lifetime tier, in order a shelf, an olive sprig in a cup, a second olive, a window onto the grove, a woven rug, a star in the window, a lantern and the grove in bloom. Each is lit for its sky. It follows the lamp's tier, so a lapse never takes it away, and it hides with Zayt. The other 4×2 sizes put Zayt at the end beside the text, with no ground beside it for a prop clear of Zayt's hand; they show none.
 
 ## Offline use, privacy and accessibility
 

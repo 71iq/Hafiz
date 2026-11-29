@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 110 x 100 dp and up: the tile. Flame and count over the scene, one line, and Zayt filling the rest
-     with only its feet cut, since its face sits low on the drop.
+<!-- 110 x 100 dp and up: the tile. Flame and count over the scene, one line, and Zayt filling the rest,
+     whole down to its shadow and standing on the bottom of its slot.
      Shared by both modes. With Show Zayt on, widget_scene shows the sky and widget_art holds Zayt; the
      renderer sets every color. With it off, widget_scene is the theme card and widget_art is gone. -->
 <FrameLayout
@@ -23,7 +23,7 @@
         android:layout_height="34dp"
         android:layout_gravity="bottom|end"
         android:layout_marginEnd="4dp"
-        android:layout_marginBottom="4dp"
+        android:layout_marginBottom="@dimen/hafiz_widget_zayt_ground"
         android:scaleType="fitCenter"
         android:visibility="gone"
         android:importantForAccessibility="no"/>
@@ -88,7 +88,7 @@
             android:layout_height="0dp"
             android:layout_weight="1"
             android:layout_marginTop="2dp"
-            android:layout_marginBottom="-8dp"
+            android:layout_marginBottom="@dimen/hafiz_widget_zayt_ground"
             android:importantForAccessibility="noHideDescendants">
             <!-- Wraps the still exactly, so the vector player gets the same box. FrameLayout
                  measures match_parent children again at its final size only when it has two or more, so the
