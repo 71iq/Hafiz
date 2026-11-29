@@ -1231,7 +1231,7 @@
         },
         {
           "id": "homewidget.states",
-          "title": "Widget states, levels by evening kind, sky, lifetime lamp, Zayt sets, al-Kahf and Later lines, clips, TalkBack label",
+          "title": "Widget states, levels by evening kind, sky, lifetime lamp, Zayt poses and animated state changes, al-Kahf and Later lines, clips, TalkBack label",
           "kind": "widget",
           "cases": ["WIDGET-02"],
           "uses": ["wird.settle", "wird.makeup", "wird.earnback", "home.hifzplan", "wird.zayt"],

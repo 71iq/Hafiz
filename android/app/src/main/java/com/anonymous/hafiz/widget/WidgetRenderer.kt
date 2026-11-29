@@ -91,7 +91,7 @@ object WidgetRenderer {
     TINY(R.layout.hafiz_widget_tiny, R.layout.hafiz_widget_tiny_plain, R.layout.hafiz_widget_tiny_plain_system, 100f, 40f, wideScene = true, weekView = false, art = false, lineWithCount = false, lineSp = 12f, lineDp = 66f, lineDpPlain = 66f),
   }
 
-  /** What may move: nothing, the idle blink, or the blink after a one-shot clip earned this session. */
+  /** Rendering mode for previews, a live entry, or a celebration earned in this session. */
   enum class Motion { NONE, IDLE, CELEBRATE }
 
   private val WEEK_LABELS = intArrayOf(
@@ -306,7 +306,7 @@ object WidgetRenderer {
     if (bucket.weekView) showWeek(views, entry.week, weekColors)
 
     views.setViewVisibility(R.id.widget_art, if (zayt == null) View.GONE else View.VISIBLE)
-    if (zayt != null) showZayt(context, views, entry, zayt, motion)
+    if (zayt != null) WidgetZayt.forEntry(entry).bind(views, motion)
 
     // Engagement 4.6: the al-Kahf tap and its label go with the line, so a size that hides the line
     // (COMPACT and TINY beside a count, the small tile beside Zayt, or one that does not fit) keeps
@@ -333,31 +333,6 @@ object WidgetRenderer {
       }
       // Only the System theme leaves the drawables' own day or night colors.
       if (label != 0) views.setInt(WEEK_MARKS[index], "setColorFilter", tint)
-    }
-  }
-
-  /**
-   * The still always sizes the art box. A moving frame list plays over it in widget_motion, with the
-   * still hidden so two semi-transparent halos never stack. The host runs the frames itself, so
-   * Hafiz never wakes to animate.
-   */
-  private fun showZayt(context: Context, views: RemoteViews, entry: WidgetEntry, pose: String, motion: Motion) {
-    views.setImageViewResource(R.id.widget_zayt, WidgetArt.pose(pose))
-    views.removeAllViews(R.id.widget_motion)
-    // Engagement 4.3 and P-09: the last hour is still.
-    val idle = if (entry.level == "last") null else WidgetArt.idle(pose)
-    val moving = when (motion) {
-      Motion.NONE -> null
-      Motion.IDLE -> idle
-      Motion.CELEBRATE -> WidgetArt.celebration(entry) ?: idle
-    }
-    if (moving == null) {
-      views.setViewVisibility(R.id.widget_motion, View.GONE)
-      views.setViewVisibility(R.id.widget_zayt, View.VISIBLE)
-    } else {
-      views.addView(R.id.widget_motion, RemoteViews(context.packageName, moving))
-      views.setViewVisibility(R.id.widget_motion, View.VISIBLE)
-      views.setViewVisibility(R.id.widget_zayt, View.INVISIBLE)
     }
   }
 

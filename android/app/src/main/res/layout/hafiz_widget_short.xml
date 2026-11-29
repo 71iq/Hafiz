@@ -82,7 +82,7 @@
         </LinearLayout>
         <!-- Zayt follows the widget's height with only the twig tip and the feet cut, so the face, low on
              the drop, always shows. The inner frame wraps the still, and the empty pair makes FrameLayout
-             measure the frame list at the still's own size. -->
+             measure the player at the still's own size. -->
         <FrameLayout
             android:id="@+id/widget_art"
             android:layout_width="wrap_content"
@@ -103,11 +103,7 @@
                     android:maxWidth="84dp"
                     android:scaleType="fitCenter"
                     android:importantForAccessibility="no"/>
-                <FrameLayout
-                    android:id="@+id/widget_motion"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:visibility="gone"/>
+                <include layout="@layout/hafiz_zayt_player"/>
                 <FrameLayout
                     android:id="@+id/widget_motion_pair"
                     android:layout_width="match_parent"

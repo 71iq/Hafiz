@@ -150,11 +150,12 @@ describe("engagement 4.3 levels by evening kind", () => {
   });
 
   it("keeps the last hour still: native plays no loop at level last", () => {
-    const renderer = fs.readFileSync(
-      path.resolve(__dirname, "../../android/app/src/main/java/com/anonymous/hafiz/widget/WidgetRenderer.kt"),
+    // Native draws `last` with ImageView layers only (widget-resources.test.ts checks the player).
+    const zayt = fs.readFileSync(
+      path.resolve(__dirname, "../../android/app/src/main/java/com/anonymous/hafiz/widget/WidgetZayt.kt"),
       "utf8",
     );
-    expect(renderer).toContain('val idle = if (entry.level == "last") null else WidgetArt.idle(pose)');
+    expect(zayt).toContain('"last" -> when (pose) {');
     const timeline = build({ days: days("done", "2026-09-01", "2026-11-22"), now: at(D, 15) });
     const last = entriesOn(timeline, D).filter((entry) => entry.level === "last");
     expect(last.length).toBeGreaterThan(0);

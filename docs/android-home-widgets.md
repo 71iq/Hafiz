@@ -4,11 +4,11 @@ A glance at the home screen should answer two questions. Does today count yet? H
 
 ## Concept
 
-The widget is minimal and expressive: the flame and count, one short line, and Zayt, the largest thing on it. Its job is to keep the person consistent, so it pushes harder as the streak's deadline nears, the way Duolingo's widget does. The owner decided this on 2026-11-21 and lifted the Zayt rules that kept Zayt's face calm for it.
+The widget is minimal and expressive: the flame and count, one short line, and Zayt, the largest thing on it. Zayt stays upbeat as the deadline approaches.
 
-Zayt is a drop of olive oil, the fuel of a lamp. The streak is the flame beside the number. The background is the sky over an olive grove. While today is open, the time left before the streak is at stake sets the urgency: the sky darkens towards midnight, the waiting flame's ember grows, the line names what is at stake, and Zayt goes from happy to eager, impatient, worried, anxious and panicked. When today counts, the scene turns gold, by night too, Zayt celebrates, and the widget needs no words.
+Zayt is a drop of olive oil, the fuel of a lamp. The streak is the flame beside the number. The background is the sky over an olive grove. While today is open, the time left before the streak is at stake sets the urgency: the sky darkens towards midnight, the waiting flame's ember grows, the line names what is at stake, and Zayt goes from calm to eager and finishes in a ready stance. When today counts, the scene turns gold, by night too, Zayt celebrates, and the widget needs no words.
 
-The flame is the only fire in the Zayt system. It never appears on or around Zayt. Zayt never holds anything and never takes a pose that resembles worship. After a lost streak Zayt is lonely but hopeful and invites a fresh start; the widget never counts the days away or blames the person.
+The flame is the only fire in the Zayt system. It never appears on or around Zayt. Zayt never holds anything and never takes a pose that resembles worship. After a lost streak Zayt waves to invite a fresh start; the widget never counts the days away or blames the person.
 
 ## What we learned from Duolingo
 
@@ -51,32 +51,32 @@ The 4×2 widget from 130 dp tall adds a week row: the last seven days with today
 
 Each entry uses the same habit projection and review-left rules as Home. **Wird** means the page review for a page plan and the ayah review otherwise. An onboarding or review session already in progress keeps its place.
 
-While today is open, urgency is the time left before local midnight. While yesterday can still be made up, it is the time left before the make-up cutoff: Dhuhr, or 12:30 without prayer times. Each level has two Zayt or line variants, and the widget picks one per level and day, so the faces change from day to day without flickering between refreshes. A level never shows the face the level before it showed that day.
+While today is open, urgency follows the time left before local midnight. During make-up it follows the cutoff at Dhuhr, or 12:30 without prayer times. The line and pose vary by day.
 
-| Level    | Time left | Sky on an open day           | Zayt                                                            | Line, numbers on                          | Motion                                         |
-| -------- | --------- | ---------------------------- | --------------------------------------------------------------- | ----------------------------------------- | ---------------------------------------------- |
-| Calm     | over 12 h | Morning                      | Standing or waving                                              | Wird time? · Today's wird awaits          | Blink                                          |
-| Steady   | 8 to 12 h | Midday                       | Eager or waving                                                 | Keep it going · Keep your streak going    | Bounce or blink                                |
-| Nudge    | 4 to 8 h  | Golden hour                  | Impatient or warm                                               | Keep your 12 days · Don't break 12 days   | Foot tap or blink                              |
-| Urgent   | 2 to 4 h  | Dusk                         | Worried with a bead of oil sweat, or fretful and glancing aside | Save your 12 days · Your streak needs you | The bead drips, or a weight shift and a glance |
-| Critical | 1 to 2 h  | Night                        | Anxious and trembling, or nervous on tiptoe, with its own light | Under 2 hours left! · 12 days at stake!   | Tremble, or darting eyes and a shiver          |
-| Last     | under 1 h | Midnight, red at the horizon | Panicked with its light flickering, or frantic and hopping      | Last hour! · Now, or lose 12 days         | Tremble and flicker, or two quick hops         |
+| Level    | Time left | Sky on an open day           | Zayt                               | Line, numbers on                          |
+| -------- | --------- | ---------------------------- | ---------------------------------- | ----------------------------------------- |
+| Calm     | Over 12 h | Morning                      | Blinks and glances sideways        | Wird time? · Today's wird awaits          |
+| Steady   | 8 to 12 h | Midday                       | Small bounce                       | Keep it going · Keep your streak going    |
+| Nudge    | 4 to 8 h  | Golden hour                  | Two eager bounces and a leaf flick | Keep your 12 days · Don't break 12 days   |
+| Urgent   | 2 to 4 h  | Dusk                         | Eager                              | Save your 12 days · Your streak needs you |
+| Critical | 1 to 2 h  | Night                        | Eager                              | Under 2 hours left! · 12 days at stake!   |
+| Last     | Under 1 h | Midnight, red at the horizon | Ready stance and steady gaze       | Last hour! · Now, or lose 12 days         |
 
-The make-up window has its own dawn, which turns rose from 4 hours before the cutoff and red from 2 hours before, with the same faces without the night halo. It says "Make up by 12:30", then "Last chance: 12:30" from 4 hours before the cutoff.
+The make-up window has its own dawn, which turns rose from four hours before the cutoff and red from two hours before it. It keeps the same upbeat poses. The line changes from "Make up by 12:30" to "Last chance: 12:30" four hours before the cutoff.
 
-| State                    | Scene                         | Zayt                                     | Line                                     | Tap                                    |
-| ------------------------ | ----------------------------- | ---------------------------------------- | ---------------------------------------- | -------------------------------------- |
-| Begin                    | Dawn, or night in the evening | Wave, or glowing                         | Start your streak                        | Study                                  |
-| After a lost streak      | Dawn                          | Lonely but hopeful                       | Start again today · Your wird misses you | Study                                  |
-| Open day                 | By level                      | By level                                 | By level                                 | Study                                  |
-| Make-up available        | Dawn, then rose, then red     | By level                                 | Make up by the cutoff, then last chance  | Study                                  |
-| Earning back, open       | By level                      | By level                                 | Earning back: n of 3                     | Study                                  |
-| Earning back, today done | Sunrise, or gold night        | Arms open                                | Today counts: n of 3                     | Study                                  |
-| Done                     | Gold, or gold night           | Shimmer, or relieved after a late finish | None                                     | Study                                  |
-| Safe, review left        | Gold, or gold night           | Warm smile                               | Review left today                        | Study                                  |
-| Milestone                | Gold burst                    | Milestone still                          | None, or review left                     | Study                                  |
-| Kept                     | Calm                          | Seated                                   | Streak kept for today                    | Home                                   |
-| Paused                   | Calm                          | Seated                                   | Paused until the date                    | Home                                   |
+| State                    | Scene                         | Zayt            | Line                                     | Tap   |
+| ------------------------ | ----------------------------- | --------------- | ---------------------------------------- | ----- |
+| Begin                    | Dawn, or night in the evening | Welcome wave    | Start your streak                        | Study |
+| After a lost streak      | Dawn                          | Welcome wave    | Start again today · Your wird misses you | Study |
+| Open day                 | By level                      | By level        | By level                                 | Study |
+| Make-up available        | Dawn, then rose, then red     | By level        | Make up by the cutoff, then last chance  | Study |
+| Earning back, open       | By level                      | By level        | Earning back: n of 3                     | Study |
+| Earning back, today done | Sunrise, or gold night        | Happy smile     | Today counts: n of 3                     | Study |
+| Done                     | Gold, or gold night           | Happy smile     | None                                     | Study |
+| Safe, review left        | Gold, or gold night           | Warm smile      | Review left today                        | Study |
+| Milestone                | Gold burst                    | Milestone still | None, or review left                     | Study |
+| Kept                     | Calm                          | Seated          | Streak kept for today                    | Home  |
+| Paused                   | Calm                          | Seated          | Paused until the date                    | Home  |
 
 The evening scenes for done and begin start at the evening start or 20:00, whichever comes first. A late finish is one with under 4 hours left before midnight, read from when today's habit day was recorded, or from the review session that earned it when an excuse came first. The widget never displays Quran text, an excuse category or a count of days away. These changes send no notification.
 
@@ -84,11 +84,11 @@ Study opens today's next step, the same one as Home's Study button: the welcome-
 
 ## Motion and event ownership
 
-Calm stills blink slowly about every 4 and 6 seconds, two blinks with unequal gaps. The urgency faces loop their own short movement: a bounce, a foot tap, a drip, a glance, darting eyes, a tremble or two quick hops. The seated and celebrating stills stay still. From 4 hours left the waiting flame's ember pulses, faster and red in the last hour. Each is a frame list on an indeterminate ProgressBar inside the widget's RemoteViews, so the launcher runs it and Hafiz never wakes to animate.
+Zayt blinks and looks around on calm days. A steady day brings a small bounce, an eager day a double bounce, and a new or returning reader gets a wave. From bedtime Zayt sits and blinks. The last-hour stance and the day-off pose hold still. On a live widget the new pose appears while the previous one lifts and fades. Each new pose starts visibly because Android 10 could briefly clear the mascot with its default layout transition. A freshly inflated widget opens on the current pose.
 
-A completed, locally committed review can carry a wird progress event: the minimum met, a day made up or a streak earned back. The widget lifecycle remembers it in memory for that local day and the first background transition consumes it. At backgrounding, Hafiz sends a fresh timeline with a one-time celebration request. Native plays the clip that the entry now showing calls for: the A07 turn on a milestone or the A06 hop on a done day, landing on the relieved brow wipe after a late finish. Other states keep the blink. Each clip ends on the entry's own still. Twelve seconds after publication, one follow-up refresh reads the latest state and returns to the blink. The launcher decodes every frame before a clip starts, which took about 7 seconds on a software-rendered emulator, so the hold leaves a slow launcher time to play it. Clip frames are packed at 400 by 480 pixels to keep that decoding and its memory small; the last drawing is the full-size still. Actual display timing depends on the launcher.
+When a locally committed review meets the minimum, makes up a day or earns back a streak, the first background transition consumes the event. A done day can play one hop with sparkles, and a milestone can play a turn. The clip lands on the day's still. The existing follow-up refresh retires the event after twelve seconds. A routine publication, pin or resize cannot earn a celebration. Changing accounts or restoring local data discards a pending event.
 
-A new install, pin, resize, startup, clock change, sync or account restore shows the current still and blink. None of those creates a locally earned event, and a second trip to the launcher that day does not repeat one. Changing accounts or restoring local data discards a pending event. With system animations off, every widget is still. There is no sound or haptic feedback.
+The launcher plays the motion. Long blink holds use timed vector frames. Bounces, the wave and earned clips use animated vectors. System animations off and pin previews select the matching still. A stake evening's lamp glows without a pulse. The widget makes no sound and gives no haptic feedback.
 
 ## Offline use, privacy and accessibility
 
@@ -100,7 +100,7 @@ The entire card is one tap target and one TalkBack description, which keeps the 
 
 ## Art and acceptance
 
-The [Zayt studio](../zayt/studio/README.md) renders the mascot stills, fallback frames, lifetime props, month mark and notification icons into Android resources. Earlier timelines keep their pose names and display the current artwork. The original widget export on `feat/zayt-widget-art` supplies the square and wide skies, legacy frame timings and flame vectors. Run `node scripts/render-widget-art.mjs /path/to/studio/zayt/widget/out` to refresh those resources. The import preserves the current mascot renders. `tests/unit/widget-resources.test.ts` checks the native catalog against the JavaScript timeline.
+The square and wide skies and the flame vectors come from the Zayt studio widget export; run `node scripts/render-widget-art.mjs /path/to/studio/zayt/widget/out` to refresh them. The widget character is a native vector with the studio's gold drop and olive twig, played by the launcher, so previews, reduced motion and every clip share one figure. Edit the figure and clips in `scripts/widget-zayt/` and run `node scripts/widget-zayt/render.mjs` to regenerate the Android drawables. `WidgetZayt.kt` maps each timeline state and level to a player layer, and the pose JavaScript picks inside a set to its variant. The last hour uses still layers only. The studio's bitmap widget poses, lifetime props, month mark and notification icons stay in the resources for the surfaces that use them. `tests/unit/widget-resources.test.ts` checks the native catalog against the JavaScript timeline.
 
 Acceptance covers both picker entries, every size in the table above, every state and urgency level, both directions, fixed and System themes with Zayt off, numbers off, reduced motion, expired data and tap routing. On a native widget host, watch the blink, a done hop and a milestone turn end on their stills, then repeat with reduced motion. Read the Arabic line and check the start edge at narrow widths. Check that the text, destination and accessible label remain useful with no art.
 

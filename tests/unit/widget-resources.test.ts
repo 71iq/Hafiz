@@ -74,7 +74,7 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
     expect(arabic.get("hafiz_widget_medium_label")).toBe("وِرد حافظ");
   });
 
-  it("has a sky in both crops for every scene and a still for every pose, each named in WidgetArt.kt", () => {
+  it("has both sky crops and a flame for every scene and tier", () => {
     const kotlin = fs.readFileSync(
       path.join(root, "android/app/src/main/java/com/anonymous/hafiz/widget/WidgetArt.kt"),
       "utf8",
@@ -85,10 +85,6 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
         const name = `hafiz_widget_scene_${scene}_${crop}`;
         expect([name, art(name), kotlin.includes(`R.drawable.${name}`)]).toEqual([name, true, true]);
       }
-    }
-    for (const pose of WIDGET_POSES) {
-      const name = `hafiz_widget_zayt_${pose}`;
-      expect([name, art(name), kotlin.includes(`R.drawable.${name}`)]).toEqual([name, true, true]);
     }
     for (const layout of kotlin.matchAll(/R\.layout\.(hafiz_widget_\w+)/g)) {
       expect([layout[1], fs.existsSync(path.join(res, `layout/${layout[1]}.xml`))]).toEqual([layout[1], true]);
@@ -129,31 +125,81 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
     expect(roomy.replace('android:maxWidth="165dp"', 'android:maxWidth="112dp"')).toBe(regular);
   });
 
-  it("has a celebration clip for every pose a done day or milestone can show, halo forms included", () => {
+  it("opens each motion on the same vector as its reduced-motion pose", () => {
     const kotlin = fs.readFileSync(
-      path.join(root, "android/app/src/main/java/com/anonymous/hafiz/widget/WidgetArt.kt"),
+      path.join(root, "android/app/src/main/java/com/anonymous/hafiz/widget/WidgetZayt.kt"),
       "utf8",
     );
-    const celebration = /fun celebration[\s\S]*?else -> null/.exec(kotlin)![0];
-    const poses = [
-      ...WIDGET_POSE_SETS.done,
-      ...WIDGET_POSE_SETS.done.map((pose) => `${pose}_halo`),
-      ...WIDGET_POSE_SETS.milestone,
-    ];
-    for (const pose of poses) expect([pose, celebration.includes(`"${pose}" ->`)]).toEqual([pose, true]);
+    const poses = [...kotlin.matchAll(/^  [A-Z_]+\(R\.drawable\.(hafiz_zayt_\w+), R\.id\.(\w+)\)/gm)];
+    const stills = poses.map((m) => m[1]);
+    const player = read("layout/hafiz_zayt_player.xml");
+    expect([...player.matchAll(/android:id="@\+id\/(zayt_layer_\w+)"/g)].map((m) => m[1])).toEqual(
+      poses.map((m) => m[2]),
+    );
+    const layers = [...player.matchAll(/android:(?:src|indeterminateDrawable)="@drawable\/(\w+)"/g)];
+    expect(stills.length).toBeGreaterThan(0);
+    expect(layers).toHaveLength(stills.length);
+    for (const [index, [, layer]] of layers.entries()) {
+      const xml = read(`drawable/${layer}.xml`);
+      const first = /android:drawable="@drawable\/(\w+)"/.exec(xml)?.[1] ?? layer;
+      expect([layer, first]).toEqual([layer, stills[index]]);
+      const vector = read(`drawable/${first}.xml`);
+      for (const [, target] of xml.matchAll(/<target android:name="(\w+)"/g)) {
+        expect(vector).toContain(`android:name="${target}"`);
+      }
+      for (const [, frame] of xml.matchAll(/<item android:drawable="@drawable\/(\w+)"/g)) {
+        expect(read(`drawable/${frame}.xml`)).toContain("<vector");
+      }
+    }
   });
 
-  it("builds every 4.4 set from bundled stills and no retired face (P-03, P-10)", () => {
+  it("maps every v4 state, level and set pose to a player layer, and keeps the last hour still (4.3, 4.4, P-09)", () => {
+    const kotlin = fs.readFileSync(
+      path.join(root, "android/app/src/main/java/com/anonymous/hafiz/widget/WidgetZayt.kt"),
+      "utf8",
+    );
+    const forEntry = /fun forEntry[\s\S]*?else -> openDay\(entry\)/.exec(kotlin)![0];
+    const openDay = /private fun openDay[\s\S]*?\n    }\n/.exec(kotlin)![0];
+    // States the vector player names directly; the rest go through the level ladder.
+    const named = [...forEntry.matchAll(/"(\w+)"/g)].map((m) => m[1]);
+    const laddered = ["begin", "fresh_start", "open_day", "open_evening", "make_up", "earn_back_open"];
+    expect([...named, ...laddered].sort()).toEqual([...WIDGET_STATES].sort());
+    for (const level of WIDGET_LEVELS.filter((level) => level !== "none" && level !== "calm")) {
+      expect([level, openDay.includes(`"${level}" ->`)]).toEqual([level, true]);
+    }
+    // Every pose a variant names is one JavaScript can send in an open-day set.
+    const openPoses = new Set<string>([
+      ...WIDGET_POSE_SETS.calm,
+      ...WIDGET_POSE_SETS.warm,
+      ...WIDGET_POSE_SETS.eager,
+      ...WIDGET_POSE_SETS.ready,
+      ...WIDGET_POSE_SETS.welcome,
+      "impatient",
+    ]);
+    for (const [, pose] of openDay.matchAll(/"(\w+)"(?= ->|,)/g)) {
+      if ((WIDGET_LEVELS as readonly string[]).includes(pose)) continue;
+      expect([pose, openPoses.has(pose)]).toEqual([pose, true]);
+    }
+    // The last hour shows only ImageView layers, which never animate.
+    const player = read("layout/hafiz_zayt_player.xml");
+    const layerOf = new Map(
+      [...kotlin.matchAll(/^  ([A-Z_]+)\(R\.drawable\.\w+, R\.id\.(\w+)\)/gm)].map((m) => [m[1], m[2]]),
+    );
+    const last = /"last" -> when \(pose\) \{[\s\S]*?\n        \}/.exec(openDay)![0];
+    const lastLayers = [...last.matchAll(/-> ([A-Z_]+)/g)].map((m) => m[1]);
+    expect(lastLayers.sort()).toEqual(["EAGER_STILL", "READY", "READY_SET"]);
+    for (const name of lastLayers) {
+      const id = layerOf.get(name)!;
+      expect([name, new RegExp(`<ImageView android:id="@\\+id/${id}"`).test(player)]).toEqual([name, true]);
+    }
+  });
+
+  it("builds every 4.4 set from parseable poses and no retired face (P-03, P-10)", () => {
     const retired = ["worried", "anxious", "panicked", "relieved", "lonely", "fretful", "nervous", "frantic"];
     for (const [set, poses] of Object.entries(WIDGET_POSE_SETS)) {
       for (const pose of poses as readonly string[]) {
         expect([set, pose, (WIDGET_POSES as readonly string[]).includes(pose)]).toEqual([set, pose, true]);
         expect([set, pose, retired.includes(pose)]).toEqual([set, pose, false]);
-        expect([set, pose, fs.existsSync(path.join(res, `drawable-nodpi/hafiz_widget_zayt_${pose}.webp`))]).toEqual([
-          set,
-          pose,
-          true,
-        ]);
       }
     }
   });

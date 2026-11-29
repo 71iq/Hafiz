@@ -1,4 +1,5 @@
-// Packages the Zayt widget art into Android resources.
+// Packages studio scenes, flame art and the legacy bitmap widget export.
+// The live character is generated separately by scripts/widget-zayt/render.mjs.
 // Usage: node scripts/render-widget-art.mjs /path/to/studio/zayt/widget/out
 // The source is the studio's widget export (branch feat/zayt-widget-art, zayt/widget/README.md). It
 // holds res/drawable-nodpi/*.webp with the final names, clips.json with each one-shot's frames as
@@ -15,9 +16,9 @@ const art = path.join(res, "drawable-nodpi");
 const drawable = path.join(res, "drawable");
 const layout = path.join(res, "layout");
 
-/** Calm poses with a slow-blink frame (WidgetArt.idle). The urgency poses bring their own loops. */
+/** Calm poses with a slow-blink frame. The urgency poses bring their own loops. */
 const BLINKING = ["rest", "warm", "wave", "glow", "open", "glow_halo", "open_halo", "warm_halo"];
-/** The exported frame lists used by WidgetArt.celebration. */
+/** The exported frame lists for the older bitmap clips; the live widget plays the vector player. */
 const CLIPS = { done: "done", done_halo: "done_halo", done_relieved_halo: "done_halo", milestone: "turn" };
 /**
  * Open eyes, then the studio's slow blink of a quarter second (Zayt spec 5.6). Two unequal gaps keep
@@ -84,7 +85,7 @@ for (const pose of BLINKING) {
   );
 }
 
-// The urgency faces' idle loops: a bounce, a foot tap, a drip, a tremble (WidgetArt.idle).
+// The urgency faces' idle loops: a bounce, a foot tap, a drip, a tremble.
 const loops = JSON.parse(await readFile(path.join(source, "loops.json"), "utf8"));
 for (const [pose, frames] of Object.entries(loops)) {
   if (!Array.isArray(frames) || frames.length < 2) throw new Error(`loops.json has no frames for ${pose}`);
