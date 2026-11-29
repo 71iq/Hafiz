@@ -1,3 +1,5 @@
+import { resolveRecallCardIds } from "@/lib/fsrs/matching-recalls";
+import { similarCardId } from "@/lib/fsrs/similar-card-id";
 import type { DatabaseExecutor } from "@/lib/database/types";
 import { putCardRow } from "@/lib/fsrs/queries";
 import type { StudyCardRow } from "@/lib/fsrs/types";
@@ -493,7 +495,7 @@ export async function bringSimilarCardsForward(db: DatabaseExecutor, { surah, ay
       WHERE r.group_id IN (SELECT group_id FROM mutashabihat_refs WHERE surah = ? AND ayah = ?)`,
     [surah, ayah],
   );
-  const ids = refs.map((ref) => `${ref.kind === "tail" ? "similar-tail" : "mutashabihat"}:${ref.group_id}:${ref.sort_order}`);
+  const ids = await resolveRecallCardIds(db, refs.map((ref) => similarCardId(ref.kind, ref.group_id, ref.sort_order)));
   if (ids.length === 0) return 0;
   const cards = await db.getAllAsync<StudyCardRow>(
     `SELECT * FROM study_cards WHERE id IN (${ids.map(() => "?").join(", ")}) AND deleted_at IS NULL`,

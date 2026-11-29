@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { BOOK_GROUP, DOUBT_GROUP, similarCardId } from "@/lib/fsrs/similar-card-id";
 import { MUTASHABIHAT_DATA_VERSION, parseMutashabihatRows } from "@/lib/database/mutashabihat-rows";
 
 /**
@@ -117,7 +118,7 @@ describe("the bundled similar-verse passages", () => {
       const problem = segmentProblem(ref);
       return problem ? [`${ref.group_id}#${ref.sort_order} (${ref.surah}:${ref.ayah}): ${problem}`] : [];
     });
-    expect(similarRefs.length).toBeGreaterThan(1900);
+    expect(similarRefs).toHaveLength(1738);
     expect(failures).toEqual([]);
   });
 
@@ -125,19 +126,18 @@ describe("the bundled similar-verse passages", () => {
     const moved: string[] = [];
     const relabelled: string[] = [];
     for (const ref of refs) {
-      const list = sourceRefs.get(ref.group_id) ?? [];
+      const list = sourceRefs.get(ref.group_id === BOOK_GROUP ? DOUBT_GROUP : ref.group_id) ?? [];
       const was = list[ref.sort_order];
       if (ref.sort_order >= list.length) relabelled.push(`${ref.group_id}#${ref.sort_order} ${ref.surah}:${ref.ayah}`);
       else if (was.surah !== ref.surah || was.ayah !== ref.ayah) moved.push(`${ref.group_id}#${ref.sort_order}`);
     }
     expect(moved).toEqual([]);
-    expect(relabelled).toHaveLength(22);
+    expect(relabelled).toHaveLength(21);
     expect(relabelled).toEqual(
       expect.arrayContaining([
         "nq-tail-e3a870147c9f10#7 3:94",
         "nq-tail-29827878016486#3 11:17",
         "nq-sim-6b0cb090bae7db#2 2:265",
-        "nq-sim-f58bbe09e8ddf0#2 65:2",
         "nq-sim-1b532f39044afd#3 11:13",
         // 101:7's similar words shared with 7:8 and 23:102 are 101:6's, so it is 101:6 as they are.
         "nq-sim-7d0576c830de2e#3 7:8",
@@ -174,6 +174,25 @@ describe("the bundled similar-verse passages", () => {
     }
   });
 
+  it("retires each reviewed slot and separates the Book without changing the ten surviving study IDs", () => {
+    const { excluded_slots } = JSON.parse(
+      fs.readFileSync(path.join(ROOT, "scripts/mutashabihat-ref-exclusions.json"), "utf8"),
+    ) as { excluded_slots: Record<string, number[]> };
+    const retired: string[] = JSON.parse(
+      fs.readFileSync(path.join(ROOT, "assets/data/mutashabihat/nourquran_hafiz_retired_cards.json"), "utf8"),
+    ).cards;
+    for (const [id, slots] of Object.entries(excluded_slots)) {
+      for (const slot of slots) expect(retired).toContain(similarCardId("similar", id, slot));
+    }
+    expect(refs.filter(r => r.group_id === BOOK_GROUP).map(r => [r.sort_order, r.surah, r.ayah])).toEqual([
+      [0, 2, 2], [5, 10, 37], [9, 32, 2],
+    ]);
+    expect(refs.filter(r => r.group_id === DOUBT_GROUP).map(r => r.sort_order)).toEqual([1, 2, 3, 4, 6, 8, 11]);
+    for (const r of refs.filter(r => r.group_id === BOOK_GROUP || r.group_id === DOUBT_GROUP)) {
+      expect(similarCardId("similar", r.group_id, r.sort_order)).toBe(`mutashabihat:${DOUBT_GROUP}:${r.sort_order}`);
+    }
+  });
+
   it("list every source sort order left without its ayah as retired, and give no retired slot a ref", () => {
     const retired = new Set(
       (
@@ -184,7 +203,7 @@ describe("the bundled similar-verse passages", () => {
     );
     const tailIds = new Set(source.tail_groups.map((group) => group.id));
     const cardId = (groupId: string, sortOrder: number) =>
-      `${tailIds.has(groupId) ? "similar-tail" : "mutashabihat"}:${groupId}:${sortOrder}`;
+      similarCardId(tailIds.has(groupId) ? "tail" : "similar", groupId, sortOrder);
     const live = new Map(refs.map((ref) => [cardId(ref.group_id, ref.sort_order), `${ref.surah}:${ref.ayah}`]));
     const unlisted: string[] = [];
     for (const [groupId, list] of sourceRefs) {
@@ -200,7 +219,7 @@ describe("the bundled similar-verse passages", () => {
     expect([...retired]).toEqual(
       expect.arrayContaining(["mutashabihat:nq-sim-6b0cb090bae7db:1", "mutashabihat:nq-sim-7d0576c830de2e:2"]),
     );
-    expect(retired.size).toBe(41);
+    expect(retired.size).toBe(238);
   });
 
   it("are the rows of the rows file the app refreshes from, at the version it expects", () => {

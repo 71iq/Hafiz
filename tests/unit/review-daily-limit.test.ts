@@ -17,9 +17,18 @@ describe("daily review limit", () => {
       CREATE TABLE study_log (id INTEGER PRIMARY KEY AUTOINCREMENT, card_id TEXT NOT NULL, reviewed_at TEXT NOT NULL);
     `);
     db = {
-      getFirstAsync: async (query: string, params: (string | number | null)[] = []) =>
-        sql.prepare(query).get(...params) ?? null,
+      getAllAsync: async (query: string, params: (string | number | null)[] = []) => sql.prepare(query).all(...params),
     } as unknown as AppDatabase;
+  });
+
+  it("two existing IDs for the same Mutashabihat exercise spend one place", async () => {
+    const deck = "default-mutashabihat";
+    for (const id of ["mutashabihat:nq-sim-7547a708ee54b4:0", "mutashabihat:nq-sim-dc4a25143dc797:0"]) {
+      sql.prepare("INSERT INTO study_cards VALUES (?, ?, NULL)").run(id, deck);
+      sql.prepare("INSERT INTO study_log (card_id, reviewed_at) VALUES (?, ?)").run(id, NOW.toISOString());
+    }
+    await expect(getRemainingReviewLimit(db, deck, 20)).resolves.toBe(19);
+    await expect(getRemainingReviewLimit(db, undefined, 20)).resolves.toBe(19);
   });
 
   afterEach(() => {

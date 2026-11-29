@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
+import { BOOK_GROUP, DOUBT_GROUP, similarCardId, similarRefGroup } from "../lib/fsrs/similar-card-id.ts";
 import { rebuildRef } from "./mutashabihat-align.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -356,7 +357,7 @@ function buildQiraatRows(data) {
  * the slots of the rows before any relabelling (retiredSimilarCards).
  */
 function buildMutashabihatRows(data, quran) {
-  const { refs_by_group: exclusions, corrected_tail_refs: correctedRefs, corrected_tail_cues: correctedCues } = JSON.parse(
+  const { refs_by_group: exclusions, excluded_slots: excludedSlots, redundant_groups: redundantGroups, corrected_tail_refs: correctedRefs, corrected_tail_cues: correctedCues } = JSON.parse(
     fs.readFileSync(new URL("./mutashabihat-ref-exclusions.json", import.meta.url), "utf8"),
   );
   const groupRows = [];
@@ -448,33 +449,37 @@ function buildMutashabihatRows(data, quran) {
         kept.push(row);
       }
       // Review decisions apply to the published slots. Leave gaps in both sort orders.
-      const remaining = kept.filter((row) => !exclusions[id]?.includes(`${row.surah}:${row.ayah}`));
-      if (new Set(remaining.map((row) => `${row.surah}:${row.ayah}`)).size < 2) continue;
-      groupRows.push([id, kind, cue.trim(), String(group.source ?? data.source?.name ?? "nourquran"), groupSortOrder]);
-      for (const row of remaining.sort((a, b) => a.sortOrder - b.sortOrder)) {
-        refRows.push([
-          id,
-          row.sortOrder,
-          row.surah,
-          row.ayah,
-          row.surahName,
-          row.tail5,
-          row.segments.pre,
-          row.segments.similar,
-          row.segments.post,
-        ]);
+      if (Object.hasOwn(redundantGroups, id)) continue;
+      const remaining = kept.filter((row) =>
+        !exclusions[id]?.includes(`${row.surah}:${row.ayah}`) && !excludedSlots[id]?.includes(row.sortOrder)
+      );
+      const emitGroup = (groupId, groupCue, order, rows) => {
+        if (new Set(rows.map((row) => `${row.surah}:${row.ayah}`)).size < 2) return;
+        groupRows.push([groupId, kind, groupCue, String(group.source ?? data.source?.name ?? "nourquran"), order]);
+        for (const row of rows.sort((a, b) => a.sortOrder - b.sortOrder)) {
+          refRows.push([
+            groupId, row.sortOrder, row.surah, row.ayah, row.surahName, row.tail5,
+            row.segments.pre, row.segments.similar, row.segments.post,
+          ]);
+        }
+      };
+      if (id === DOUBT_GROUP) {
+        emitGroup(id, "لا ريب فيه أو فيها (الجمع واليوم والأجل والساعة)", groupSortOrder,
+          remaining.filter(row => similarRefGroup(id, row.sortOrder) === id));
+        // Append the new group without shifting the published order of any other group.
+        emitGroup(BOOK_GROUP, "الكتاب لا ريب فيه", data.similar_groups.length + data.tail_groups.length,
+          remaining.filter(row => similarRefGroup(id, row.sortOrder) === BOOK_GROUP));
+      } else {
+        emitGroup(id, cue.trim(), groupSortOrder, remaining);
       }
     }
   };
 
   appendGroups(Array.isArray(data.similar_groups) ? data.similar_groups : [], "similar");
   appendGroups(Array.isArray(data.tail_groups) ? data.tail_groups : [], "tail");
+  // The JSON and database loaders both enumerate groups by sort order.
+  groupRows.sort((a, b) => a[4] - b[4]);
   return { groupRows, refRows, sourceSlots, tally };
-}
-
-/** A ref's study card id, as lib/fsrs/smart-decks.ts builds it. */
-function similarCardId(kind, groupId, sortOrder) {
-  return `${kind === "tail" ? "similar-tail" : "mutashabihat"}:${groupId}:${sortOrder}`;
 }
 
 /** Each slot's card id with the ayah it holds ("surah:ayah"), from groups and refs rows. */

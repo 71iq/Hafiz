@@ -4,8 +4,10 @@ import { putUserSetting, removeUserSetting, writeUserSetting } from "@/lib/datab
 import { createEmptyCard } from "./scheduler";
 import { reviewDueCutoff } from "./review-transition";
 import { stampsOverDeletedCards } from "./card-stamps";
-import { ayahGlyphs, glyphsBeforeWord, glyphsFromWord } from "@/lib/mushaf/glyph-words";
+import { ayahGlyphs, glyphsBeforeWord, glyphsForWords, glyphsFromWord } from "@/lib/mushaf/glyph-words";
 import { readMemorizedAyahs } from "@/lib/hifz/memorized-ayahs";
+import { matchingRecallId, resolveRecallCardIds } from "./matching-recalls";
+import { parseSimilarCardId, similarCardId } from "./similar-card-id";
 import { isExcludedSimilarCard } from "./similar-card-exclusions";
 import { mutashabihatFront, splitQuranWords, tailHiddenWordCount } from "./similar-card-text";
 import {
@@ -528,21 +530,22 @@ export async function getSmartDeckCandidateCardIds(
     const params: (string | number)[] = known ? [JSON.stringify([...known])] : [];
     const scope = buildFilterClause("r", activeFilter, params);
     // A memorized partner can lie outside the target's deck filter.
-    const rows = await db.getAllAsync<{ id: string }>(
+    const rows = await db.getAllAsync<{ group_id: string; sort_order: number }>(
       `WITH memorized AS (
          SELECT r.group_id, r.sort_order, r.surah, r.ayah, g.sort_order AS group_order
            FROM mutashabihat_refs r JOIN mutashabihat_groups g ON g.id = r.group_id
           WHERE g.kind = 'similar'
             ${known ? "AND (r.surah || ':' || r.ayah) IN (SELECT value FROM json_each(?))" : ""}
        )
-       SELECT 'mutashabihat:' || r.group_id || ':' || r.sort_order AS id FROM memorized r
+       SELECT r.group_id, r.sort_order FROM memorized r
         WHERE r.group_id IN (
           SELECT group_id FROM memorized GROUP BY group_id HAVING COUNT(DISTINCT surah || ':' || ayah) >= 2
         ) ${scope ? `AND ${scope}` : ""}
         ORDER BY r.group_order, r.sort_order`,
       params,
     );
-    return rows.map((row) => row.id).filter((id) => !isExcludedSimilarCard(id));
+    const eligible = rows.map((row) => similarCardId("similar", row.group_id, row.sort_order)).filter((id) => !isExcludedSimilarCard(id));
+    return resolveRecallCardIds(db, eligible);
   }
 
   const params: (string | number)[] = [];
@@ -793,29 +796,29 @@ export async function materializeSmartCardIds(
 
   const emptyCard = createEmptyCard();
   const due = emptyCard.due.toISOString();
-  const createdRows = missingIds.map((id) => ({
-    id,
-    deck_id: deckId,
-    due,
-    stability: emptyCard.stability,
-    difficulty: emptyCard.difficulty,
-    elapsed_days: emptyCard.elapsed_days,
-    scheduled_days: emptyCard.scheduled_days,
-    learning_steps: emptyCard.learning_steps,
-    reps: emptyCard.reps,
-    lapses: emptyCard.lapses,
-    state: emptyCard.state,
-    last_review: null,
-    suspended_at: null,
-    buried_until: null,
-    marked_at: null,
-    created_at: nowIso,
-    updated_at: nowIso,
-    deleted_at: null,
-  }));
-
   let insertedCount = 0;
   await db.withTransactionAsync(async (tx) => {
+    const ids = deckId === SMART_DECK_IDS.mutashabihat ? await resolveRecallCardIds(tx, [...missingIds]) : missingIds;
+    const createdRows = ids.map((id) => ({
+      id,
+      deck_id: deckId,
+      due,
+      stability: emptyCard.stability,
+      difficulty: emptyCard.difficulty,
+      elapsed_days: emptyCard.elapsed_days,
+      scheduled_days: emptyCard.scheduled_days,
+      learning_steps: emptyCard.learning_steps,
+      reps: emptyCard.reps,
+      lapses: emptyCard.lapses,
+      state: emptyCard.state,
+      last_review: null,
+      suspended_at: null,
+      buried_until: null,
+      marked_at: null,
+      created_at: nowIso,
+      updated_at: nowIso,
+      deleted_at: null,
+    }));
     // A card id is global. Skip ids that are live in any deck now, including rows a sync pull wrote
     // after the deck-scoped read above; queueing an empty card for them would overwrite real progress.
     const live = await getLiveStudyCardIds(tx, createdRows.map((row) => row.id));
@@ -928,12 +931,26 @@ export async function getSmartCardContent(
   cardId: string
 ): Promise<SmartCardContent | null> {
   if (cardId.startsWith("mutashabihat:")) {
-    const parsed = parseMutashabihatCardId(cardId, "mutashabihat:");
+    const parsed = parseSimilarCardId(cardId);
     if (!parsed) return null;
-    return getMutashabihatCardContent(db, parsed.groupId, parsed.sortOrder, "mutashabihat");
+    const content = await getMutashabihatCardContent(db, parsed.groupId, parsed.sortOrder, "mutashabihat");
+    const otherId = matchingRecallId(cardId);
+    if (!content || !otherId) return content;
+    const other = parseSimilarCardId(otherId);
+    if (!other) return content;
+    const comparison = await getMutashabihatCardContent(db, other.groupId, other.sortOrder, "mutashabihat");
+    if (!comparison) return content;
+    // Build each front in its own source group before collecting partners for the back.
+    // Start with the selected target, so it occurs once and keeps its original identity.
+    const refs = new Map<string, SmartDeckRef>();
+    for (const ref of [content.targetRef, ...content.refs, ...comparison.refs]) {
+      const key = `${ref.surah}:${ref.ayah}`;
+      if (!refs.has(key)) refs.set(key, ref);
+    }
+    return { ...content, cue: [...new Set([content.cue, comparison.cue])].join("\n"), refs: [...refs.values()] };
   }
   if (cardId.startsWith("similar-tail:")) {
-    const parsed = parseMutashabihatCardId(cardId, "similar-tail:");
+    const parsed = parseSimilarCardId(cardId);
     if (!parsed) return null;
     return getMutashabihatCardContent(db, parsed.groupId, parsed.sortOrder, "similarTail");
   }
@@ -1109,7 +1126,7 @@ async function getMutashabihatCardContent(
     };
   }
 
-  const { plainWordCount, ...prompt } = buildMutashabihatPrompt(targetRef, refs);
+  const { plainWordCount, previousAyah, ...prompt } = buildMutashabihatPrompt(targetRef, refs, rows[0].cue);
   const wholeAyah = prompt.answerKind !== "rest";
   // A front its group tells apart can still open another ayah elsewhere in the Quran; it is named too.
   // So is a whole first ayah, which has no ayah before it to set the scene: the label names its surah.
@@ -1121,7 +1138,7 @@ async function getMutashabihatCardContent(
   const nextAyah = answerKind === "nextAyah" ? await getAyahPromptText(db, targetRef.surah, targetRef.ayah + 1) : null;
   // The ayah before sets the scene for a front that names its ayah or asks what follows it. A surah's
   // first ayah has none: the label names the surah instead.
-  const previousAyahContext = wholeAyah || needsExplicitRefLabel
+  const previousAyahContext = (previousAyah ?? (wholeAyah || needsExplicitRefLabel))
     ? await getPreviousAyahPromptContext(db, targetRef)
     : null;
 
@@ -1196,19 +1213,6 @@ async function getPreviousAyahPromptContext(
   return getAyahPromptText(db, targetRef.surah, targetRef.ayah - 1);
 }
 
-function parseMutashabihatCardId(
-  cardId: string,
-  prefix: "mutashabihat:" | "similar-tail:"
-): { groupId: string; sortOrder: number } | null {
-  const body = cardId.slice(prefix.length);
-  const separator = body.lastIndexOf(":");
-  if (separator <= 0) return null;
-  const groupId = body.slice(0, separator);
-  const sortOrder = parseInt(body.slice(separator + 1), 10);
-  if (!groupId || !Number.isFinite(sortOrder)) return null;
-  return { groupId, sortOrder };
-}
-
 function buildTailPrompt(
   cue: string,
   targetRef: SmartDeckRef
@@ -1239,14 +1243,15 @@ function buildTailPrompt(
  */
 function buildMutashabihatPrompt(
   targetRef: SmartDeckRef,
-  refs: SmartDeckRef[]
+  refs: SmartDeckRef[],
+  cue: string,
 ): Pick<
   SmartCardContent,
   "promptQcf2" | "promptUthmani" | "prefixWordCount" | "needsExplicitRefLabel" | "hiddenAnswerQcf2" | "hiddenAnswerUthmani"
-> & { answerKind: "rest" | "nextAyah"; plainWordCount: number } {
-  const front = mutashabihatFront(targetRef, refs);
+> & { answerKind: "rest" | "nextAyah"; plainWordCount: number; previousAyah?: boolean } {
+  const front = mutashabihatFront(targetRef, refs, cue);
   const uthmaniWords = splitQuranWords(targetRef.textUthmani);
-  const prompt = buildPrefixPrompt(targetRef, uthmaniWords, front.prefixWordCount);
+  const prompt = { ...buildPhrasePrompt(targetRef, uthmaniWords, front.skipWords ?? 0, front.prefixWordCount), previousAyah: front.previousAyah };
   if (front.prefixWordCount >= uthmaniWords.length) {
     return { ...prompt, needsExplicitRefLabel: front.needsExplicitRefLabel, plainWordCount: front.plainWordCount, answerKind: "nextAyah" };
   }
@@ -1264,20 +1269,20 @@ function buildMutashabihatPrompt(
 }
 
 /**
- * The prompt's first words in the page font through lib/mushaf/glyph-words, which keeps a hizb mark
+ * The prompt's selected words in the page font through lib/mushaf/glyph-words, which keeps a hizb mark
  * with the first word. A whole ayah is all of its word glyphs even when its layout is unknown.
  */
-function buildPrefixPrompt(targetRef: SmartDeckRef, uthmaniWords: string[], prefixWordCount: number) {
+function buildPhrasePrompt(targetRef: SmartDeckRef, uthmaniWords: string[], start: number, prefixWordCount: number) {
   const layout = ayahGlyphs(targetRef.surah, targetRef.ayah, targetRef.textQcf2, uthmaniWords.length);
-  const wholeAyah = prefixWordCount === uthmaniWords.length;
+  const wholeAyah = start === 0 && prefixWordCount === uthmaniWords.length;
   const promptQcf2 = layout
-    ? glyphsBeforeWord(layout, prefixWordCount)
+    ? glyphsForWords(layout, start, prefixWordCount)
     : wholeAyah
       ? splitQcf2Words(targetRef.textQcf2).slice(0, -1).join(" ")
       : null;
   return {
     promptQcf2: promptQcf2 ?? undefined,
-    promptUthmani: uthmaniWords.slice(0, prefixWordCount).join(" "),
+    promptUthmani: uthmaniWords.slice(start, prefixWordCount).join(" "),
     prefixWordCount,
   };
 }

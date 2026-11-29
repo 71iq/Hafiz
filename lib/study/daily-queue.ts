@@ -1,3 +1,5 @@
+import { recallTaskId, resolveRecallCardIds } from "@/lib/fsrs/matching-recalls";
+import { reviewDueCutoff } from "@/lib/fsrs/review-transition";
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { putUserSetting } from "@/lib/database/user-settings";
 import {
@@ -119,7 +121,7 @@ async function readStudiedToday(
         AND sc.deck_id IN (${deckIds.map(() => "?").join(", ")})`,
     [DAILY_SESSION_DECK_ID, today, ...deckIds],
   );
-  return new Map(rows.map((row) => [row.card_id, row.deck_id]));
+  return new Map(rows.map((row) => [recallTaskId(row.card_id), row.deck_id]));
 }
 
 type DeckQueue = {
@@ -221,7 +223,7 @@ export async function buildDailyQueue(db: AppDatabase, now = new Date()): Promis
   let heldBack = 0;
   let leftAtBase = 0;
   for (const item of ordered) {
-    if (studied.has(item.card.id)) {
+    if (studied.has(recallTaskId(item.card.id))) {
       cards.push(item);
       leftAtBase += 1;
       continue;
@@ -283,15 +285,23 @@ export async function loadDailyReviewQueue(db: AppDatabase, now = new Date()): P
   for (const [deckId, ids] of virtualByDeck) {
     if (!isSmartDeckId(deckId) && deckId !== MEANINGS_DECK_ID) continue;
     await materializeSmartCardIds(db, deckId, ids);
-    const rows = await db.getAllAsync<StudyCardRow>(
-      `SELECT * FROM study_cards WHERE deck_id = ? AND deleted_at IS NULL AND id IN (${ids.map(() => "?").join(", ")})`,
-      [deckId, ...ids],
-    );
-    for (const row of rows) created.set(row.id, row);
+    // A sync may have supplied the other copy between planning and opening the session.
+    // Read its real due state, using the same logical key as the planned virtual card.
+    await db.withTransactionAsync(async (tx) => {
+      const selected = deckId === SMART_DECK_IDS.mutashabihat ? await resolveRecallCardIds(tx, ids) : ids;
+      const at = new Date();
+      const rows = await tx.getAllAsync<StudyCardRow>(
+        `SELECT * FROM study_cards WHERE deck_id = ? AND deleted_at IS NULL AND suspended_at IS NULL
+          AND (buried_until IS NULL OR buried_until <= ?) AND due <= ?
+          AND id IN (${selected.map(() => "?").join(", ")})`,
+        [deckId, at.toISOString(), reviewDueCutoff(at), ...selected],
+      );
+      for (const row of rows) created.set(recallTaskId(row.id), row);
+    });
   }
   return items.flatMap((item) => {
     if (!item.virtual) return [{ card: item.card, settings: item.settings }];
-    const row = created.get(item.card.id);
+    const row = created.get(recallTaskId(item.card.id));
     return row ? [{ card: row, settings: item.settings }] : [];
   });
 }

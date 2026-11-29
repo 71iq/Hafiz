@@ -72,6 +72,7 @@ import {
 import { loadReviewLeft, type ReviewLeft } from "@/lib/hifz/review-left";
 import { HIFZ_PAGES_DECK_ID, HIFZ_NEW_LINES_DECK_ID } from "@/lib/hifz/units";
 import { readHifzPlan } from "@/lib/hifz/plan";
+import { parseSimilarCardId } from "@/lib/fsrs/similar-card-id";
 import { getSmartDeckCandidateCardIds, SMART_DECK_IDS } from "@/lib/fsrs/smart-decks";
 import { readDailyDeckIds } from "@/lib/study/daily-decks";
 import type { NotificationLogRow, PlannedSlot, ReminderPrefs } from "@/lib/notifications/types";
@@ -108,7 +109,6 @@ const NO_REVIEW_LEFT: ReviewLeft = { hasPlan: false, left: false };
 
 /** A card id that names its surah: an ayah, a word, a qira'at or a reasons-of-revelation card. */
 const SURAH_IN_ID = /^(?:(?:mutashabihat|word|qiraat|asbab):)?(\d{1,3}):\d{1,3}(?::\d+)?$/;
-const SIMILAR_CARD = /^(?:mutashabihat|similar-tail):(.+):(\d+)$/;
 
 /**
  * The most overdue card's surah for each date, so copy can name it (NOT-14). Only the decks the user
@@ -132,7 +132,7 @@ async function readDueSurahs(db: DatabaseExecutor, through: Date): Promise<{ sur
       ...(includesSimilar ? [SMART_DECK_IDS.mutashabihat, JSON.stringify(eligible)] : [])],
   );
   // A similar-verse card names its group and place, so its surah comes from the bundled refs.
-  const groups = [...new Set(rows.flatMap((row) => SIMILAR_CARD.exec(row.id)?.[1] ?? []))];
+  const groups = [...new Set(rows.flatMap((row) => parseSimilarCardId(row.id)?.groupId ?? []))];
   const refSurah = new Map<string, number>();
   if (groups.length > 0) {
     const refs = await db.getAllAsync<{ group_id: string; sort_order: number; surah: number }>(
@@ -144,8 +144,8 @@ async function readDueSurahs(db: DatabaseExecutor, through: Date): Promise<{ sur
   return rows.flatMap((row) => {
     const direct = SURAH_IN_ID.exec(row.id);
     if (direct) return [{ surah: Number(direct[1]), due: row.due }];
-    const similar = SIMILAR_CARD.exec(row.id);
-    const surah = similar ? refSurah.get(`${similar[1]}:${similar[2]}`) : undefined;
+    const similar = parseSimilarCardId(row.id);
+    const surah = similar ? refSurah.get(`${similar.groupId}:${similar.sortOrder}`) : undefined;
     return surah ? [{ surah, due: row.due }] : [];
   });
 }

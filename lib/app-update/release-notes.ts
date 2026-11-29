@@ -8,6 +8,24 @@ type ReleaseNotes = Readonly<{ en: readonly string[]; ar: readonly string[] }>;
 export const MAX_RELEASE_NOTE_BULLETS = 3;
 
 export const BUNDLED_RELEASE_NOTES: Readonly<Record<string, ReleaseNotes>> = {
+  "1.0.24": {
+    en: ["Mutashabihat now offers 1,709 cards. Each of the 23 matching recall pairs is studied once, with the related ayahs from both groups."],
+    ar: ["تضم المتشابهات الآن ١٬٧٠٩ بطاقات للمذاكرة. جُمِع ٢٣ زوجًا من البطاقات المتطابقة في المطلوب تذكّره، مع الاحتفاظ بالآيات المرتبطة من كلتا المجموعتين."],
+  },
+  "1.0.23": {
+    en: ["The Mutashabihat deck now offers 1,732 cards. Revised prompts can ask you to finish an ayah from a shared phrase in the middle."],
+    ar: ["تضم مجموعة المتشابهات الآن ١٬٧٣٢ بطاقة للمذاكرة، وتطلب بعض البطاقات إكمال الآية من عبارة مشتركة في وسطها."],
+  },
+  "1.0.22": {
+    en: [
+      "Mutashabihat cards now stop at the shared opening when the next word distinguishes the ayahs. Selected cards show the previous ayah for context.",
+      "The Book and Day of Gathering comparisons are separate. Duplicate exercises and reviewed removals have been cleared from study.",
+    ],
+    ar: [
+      "تقف بطاقات المتشابهات عند العبارة المشتركة حين تختلف الآيات في الكلمة التالية، وتعرض بعض البطاقات الآية السابقة للسياق.",
+      "فُصلت مواضع الكتاب عن مواضع الجمع واليوم في مجموعة «لا ريب»، وأُزيلت البطاقات المكررة والبطاقات المستبعدة في المراجعة.",
+    ],
+  },
   "1.0.21": {
     en: ["A Mutashabihat card appears once you have memorized its ayah and another ayah from the same group. The back shows the comparisons you know."],
     ar: ["تظهر بطاقة المتشابهات بعد أن تحفظ آيتها وآية أخرى من المجموعة نفسها، ويعرض ظهر البطاقة الآيات التي حفظتها للمقارنة."],
