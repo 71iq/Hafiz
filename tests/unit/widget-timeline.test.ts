@@ -10,6 +10,7 @@ import {
   selectWidgetEntry,
   WIDGET_NOTIFICATION_CLEARANCE_MS,
 } from "@/lib/widget/timeline";
+import { WIDGET_POSE_SETS } from "@/lib/widget/copy";
 import {
   WIDGET_MAX_BYTES,
   WIDGET_MAX_DAY_ENTRIES,
@@ -91,7 +92,8 @@ describe("widget timeline example (spec 7.3, engagement 4)", () => {
     expect(today[0]).toEqual(["open_day", "calm"]);
     expect(today).toContainEqual(["open_day", "steady"]);
     expect(today.at(-1)).toEqual(["rest", "rest"]);
-    expect(entryAt(timeline, at(D, 23, 30))).toMatchObject({ state: "rest", pose: "sit", scene: "midnight" });
+    // The midnight sky takes the seated pose that carries its own light (4.4 rest set).
+    expect(entryAt(timeline, at(D, 23, 30))).toMatchObject({ state: "rest", pose: "sit_halo", scene: "midnight" });
   });
 });
 
@@ -142,7 +144,7 @@ describe("engagement 4.3 levels by evening kind", () => {
   it("rests at R_day: Zayt sits, nothing escalates, and the line gives tomorrow's make-up time", () => {
     const timeline = build({ days: days("done", "2026-09-01", "2026-11-22"), now: at(D, 15) });
     const rest = entryAt(timeline, at(D, 23));
-    expect(rest).toMatchObject({ state: "rest", level: "rest", pose: "sit", scene: "midnight", flame: "unlit" });
+    expect(rest).toMatchObject({ state: "rest", level: "rest", pose: "sit_halo", scene: "midnight", flame: "unlit" });
     expect(entryAt(timeline, at(D, 23, 59))).toEqual(rest);
     expect(timeline.entries.find((entry) => entry.startsAt === at(D, 23).getTime())).toBeDefined();
   });
@@ -163,7 +165,8 @@ describe("engagement 4.3 levels by evening kind", () => {
     const c = caseOf("probe-at-risk-1900");
     expect(c.oracle.eveningKind).toBe("graceStake");
     const last = c.widgetAt("en", new Date(c.oracle.Rday.getTime() - 30 * MINUTE))!;
-    expect(last).toMatchObject({ state: "open_evening", level: "last", pose: "eager", flame: "glow", lineKey: true });
+    expect(last).toMatchObject({ state: "open_evening", level: "last", flame: "glow", lineKey: true });
+    expect(WIDGET_POSE_SETS.eager).toContain(last.pose);
   });
 
   it("never lowers the lamp tier in any fixture or language", () => {

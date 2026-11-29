@@ -116,16 +116,15 @@ export function widgetVariant(date: LocalDate, key: string, count: number): numb
 }
 
 /**
- * Engagement 4.4: Zayt's sets, each 2 or 3 poses in the spec. Art WP-22 has not exported yet falls
- * back as 4.4 says: bounce_up and lean_in to eager, ready to antsy (the existing `impatient` still),
- * sit_halo to sit. No set holds a retired face.
+ * Engagement 4.4: Zayt's sets, with the v5 widget poses (bounce_up, lean_in, antsy, ready, sit_halo).
+ * No set holds a retired face; `impatient` stays parseable for stored timelines only.
  */
 export const WIDGET_POSE_SETS = {
   calm: ["rest", "wave", "warm"],
   warm: ["warm", "open", "glow"],
-  eager: ["eager"],
-  ready: ["impatient"],
-  rest: ["sit"],
+  eager: ["eager", "bounce_up", "lean_in"],
+  ready: ["antsy", "ready"],
+  rest: ["sit", "sit_halo"],
   done: ["shimmer"],
   welcome: ["wave"],
   milestone: ["milestone"],
@@ -142,6 +141,7 @@ const HALO: Partial<Record<WidgetPose, WidgetPose>> = {
   open: "open_halo",
   glow: "glow_halo",
   shimmer: "shimmer_halo",
+  sit: "sit_halo",
 };
 const NIGHT_SCENES: ReadonlySet<WidgetScene> = new Set<WidgetScene>(["night", "midnight", "radiant_night"]);
 

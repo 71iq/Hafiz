@@ -937,8 +937,8 @@ export function widgetTexts(entry: WidgetEntry): string[] {
 
 /**
  * Mood families (2.9.1) for the deployed widget poses. "distress" is every face 1.1, 4.4 and 5.3
- * retire, relieved included. impatient is 4.4's antsy, the ready set, which shows inside eager
- * evenings, so it counts as eager.
+ * retire, relieved included. The ready set (antsy, ready) shows inside eager evenings, so it counts
+ * as eager; impatient is antsy's name in timelines stored before the v5 poses.
  */
 export function poseFamily(
   pose: WidgetPose | null,
@@ -957,9 +957,14 @@ export function poseFamily(
     case "open_halo":
       return "warm";
     case "eager":
+    case "bounce_up":
+    case "lean_in":
+    case "antsy":
+    case "ready":
     case "impatient":
       return "eager";
     case "sit":
+    case "sit_halo":
       return "rest";
     case "shimmer":
     case "shimmer_halo":

@@ -199,6 +199,10 @@ export function homeZaytArt(pose: HomeZaytPose): HomeZaytArt {
 export function widgetZaytMood(pose: string): ZaytMoodFamily {
   switch (pose.replace(/_halo$/, "")) {
     case "eager":
+    case "bounce_up":
+    case "lean_in":
+    case "antsy":
+    case "ready":
     case "impatient":
       return "eager";
     case "sit":

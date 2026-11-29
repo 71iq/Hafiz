@@ -1647,7 +1647,7 @@ describe("WP-04 widget v4", () => {
     expect(c.now.getTime()).toBeGreaterThanOrEqual(c.oracle.Rday.getTime());
     for (const language of LANGUAGES) {
       const entry = c.widgetAt(language, c.now)!;
-      expect(entry).toMatchObject({ state: "rest", level: "rest", scene: "midnight", pose: "sit", flame: "unlit" });
+      expect(entry).toMatchObject({ state: "rest", level: "rest", scene: "midnight", pose: "sit_halo", flame: "unlit" });
     }
   });
 
