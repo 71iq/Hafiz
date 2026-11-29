@@ -2,6 +2,7 @@ import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { DropdownMenu, type DropdownMenuItem } from "@/components/ui/DropdownMenu";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { StyleSheet, Text } from "react-native";
 import { HabitBreakSheet } from "@/components/habit/HabitBreakSheet";
 import { OffAppToast } from "@/components/habit/OffAppToast";
 import { offAppQueue } from "@/lib/habit/off-app-queue";
@@ -41,11 +42,60 @@ import { readReminderPrefs, writeReminderPref } from "@/lib/notifications/settin
 import { zaytMoment } from "@/lib/zayt/machine";
 import { homeZaytHolder } from "@/lib/zayt/presentation";
 import { buildHomeCard, type HomeCardBuild, type HomeCardContext } from "@/lib/engagement/home-load";
+import { useHomeCard, type HomeCardInputs } from "@/lib/engagement/use-home-card";
+import type { AppDatabase } from "@/lib/database/types";
 import { formatClockTime } from "@/lib/engagement/home-card";
 import { deviceClock } from "@/lib/notifications/clock";
 import { DEFAULT_REMINDER_PREFS } from "@/lib/notifications/types";
 import { createPrayerTimesLookup } from "@/lib/prayer/times";
 
+// INT-02: the live Home Zayt cases swap in a counting rig and a poster that reports itself drawn.
+// Every other case keeps the real modules.
+let mockLiveZayt = false;
+const mockRig = { mounts: 0, unmounts: 0, scenes: [] as import("@/components/zayt/rig-types").ZaytScene[] };
+jest.mock("@/components/zayt/ZaytRig", () => {
+  const React = require("react") as typeof import("react");
+  function CountingRig(props: import("@/components/zayt/rig-types").ZaytRigProps) {
+    const ref = React.useRef(props);
+    ref.current = props;
+    React.useEffect(() => {
+      mockRig.mounts++;
+      return () => {
+        mockRig.unmounts++;
+      };
+    }, []);
+    React.useEffect(() => {
+      mockRig.scenes.push(props.scene);
+      ref.current.onPaint(props.scene.token);
+    }, [props.scene]);
+    return null;
+  }
+  return {
+    __esModule: true,
+    default: function MaybeRig(props: import("@/components/zayt/rig-types").ZaytRigProps) {
+      if (mockLiveZayt) return React.createElement(CountingRig, props);
+      const actual = jest.requireActual<typeof import("@/components/zayt/ZaytRig")>("@/components/zayt/ZaytRig");
+      return React.createElement(actual.default, props);
+    },
+  };
+});
+jest.mock("expo-image", () => {
+  const React = require("react") as typeof import("react");
+  const actual = jest.requireActual<typeof import("expo-image")>("expo-image");
+  function DrawnImage(props: import("expo-image").ImageProps) {
+    const { onDisplay } = props;
+    React.useEffect(() => {
+      if (mockLiveZayt) onDisplay?.();
+    }, [onDisplay]);
+    return React.createElement(actual.Image, props);
+  }
+  return { ...actual, Image: DrawnImage };
+});
+// Jest runs as iOS, which keeps posters; the live cases stand in for Android, which passes the gate.
+jest.mock("@/lib/zayt/animations", () => {
+  const actual = jest.requireActual<typeof import("@/lib/zayt/animations")>("@/lib/zayt/animations");
+  return { ...actual, zaytMotionAllowed: (os: import("react-native").PlatformOSType) => mockLiveZayt || actual.zaytMotionAllowed(os) };
+});
 jest.mock("@/lib/habit/excuse-account", () => ({ removeAccountExcuseReasons: jest.fn(async () => {}) }));
 jest.mock("@/lib/notifications/permission", () => ({
   getNotificationPermission: jest.fn(async () => ({ status: "denied", canAskAgain: true })),
@@ -1298,5 +1348,128 @@ describe("HabitBreakSheet from the welcome back (WP-05)", () => {
     await waitFor(() =>
       expect(view.getByRole("button", { name: s.habitExcuseTravel }).props.accessibilityState).toMatchObject({ selected: true }),
     );
+  });
+});
+
+describe("Home's live Zayt (INT-02: v5 Rive playback, PHONE-1 held card)", () => {
+  const twelve = run(addDays(TODAY, -1), 12);
+  const at = (minutes: number) => atLocalTime(TODAY, minutes);
+  const measureInWindow = jest.requireActual<{ default: { measureInWindow: jest.Mock } }>("react-native/jest/MockNativeMethods")
+    .default.measureInWindow;
+  const opacity = (view: ReturnType<typeof render>, layer: string) =>
+    StyleSheet.flatten(view.getByTestId(layer, { includeHiddenElements: true }).props.style).opacity;
+
+  beforeEach(() => {
+    mockLiveZayt = true;
+    mockRig.mounts = 0;
+    mockRig.unmounts = 0;
+    mockRig.scenes = [];
+    measureInWindow.mockImplementation((callback: (x: number, y: number, w: number, h: number) => void) =>
+      callback(20, 100, 32, 40),
+    );
+  });
+  afterEach(() => {
+    mockLiveZayt = false;
+    measureInWindow.mockReset();
+  });
+
+  it("idles in the pose each Home state selects, from that pose's own Rive file", async () => {
+    const { files, performances } = jest.requireActual<typeof import("@/lib/zayt/performances")>("@/lib/zayt/performances");
+    const states = [
+      { name: "an open day", days: twelve, minutes: 15 * 60, context: {}, art: "warm" },
+      { name: "a grace-stake evening", days: twelve, minutes: 21 * 60 + 30, context: { storedEvening: "graceStake" as const }, art: "eager" },
+      { name: "bedtime", days: twelve, minutes: 23 * 60 + 30, context: {}, art: "sit" },
+      { name: "a done day", days: [...twelve, { localDate: TODAY, status: "done" as const, fullMet: false }], minutes: 15 * 60, context: {}, art: "shimmer" },
+      { name: "a milestone", days: [...run(addDays(TODAY, -1), 13), { localDate: TODAY, status: "done" as const, fullMet: false }], minutes: 15 * 60, context: {}, art: "milestone" },
+    ];
+    for (const state of states) {
+      mockRig.scenes = [];
+      const now = at(state.minutes);
+      const view = renderCard(overview(state.days, {}, now), "en", {}, { now, showZayt: true, context: state.context }, now);
+      await act(async () => undefined);
+      expect([state.name, mockRig.scenes.at(-1)]).toEqual([
+        state.name,
+        expect.objectContaining({ source: files[performances.S[state.art].light], idle: true, fps: 12, timeline: "Zayt" }),
+      ]);
+      expect([state.name, opacity(view, "zayt-poster-layer"), opacity(view, "zayt-surface-layer")]).toEqual([state.name, 0, 1]);
+      view.unmount();
+    }
+  });
+
+  it("keeps the same Rive surface through a warm return's reload and the rebuilt card", async () => {
+    jest.useFakeTimers({ now: afternoon, doNotFake: ["nextTick", "queueMicrotask", "setImmediate"] });
+    const homeLoad = jest.requireActual<typeof import("@/lib/engagement/home-load")>("@/lib/engagement/home-load");
+    const reloaded: { resolve?: (value: HomeCardContext) => void } = {};
+    const load = jest
+      .spyOn(homeLoad, "loadHomeCardContext")
+      .mockResolvedValueOnce(CONTEXT)
+      .mockImplementationOnce(() => new Promise((resolve) => (reloaded.resolve = resolve)));
+    const speech = jest.spyOn(homeLoad, "rememberHomeSpeech").mockResolvedValue(undefined);
+    const notes = jest.spyOn(homeLoad, "rememberHomeNotes").mockResolvedValue({});
+    const inputs: HomeCardInputs = {
+      language: "en",
+      step: { kind: "review", href: "/flashcards/session" },
+      planUnit: "page",
+      wirdLeft: false,
+      planLeft: null,
+      newLinesLeft: 0,
+      hasMemorized: true,
+      showZayt: true,
+      hijri: () => null,
+    };
+    const db = {} as AppDatabase;
+    function Home({ snapshot }: { snapshot: HabitOverview }) {
+      const { card } = useHomeCard(db, snapshot, inputs);
+      if (!card) return <Text testID="streak-skeleton">loading</Text>;
+      return (
+        <WirdStreakCard
+          model={card.model}
+          overview={snapshot}
+          language="en"
+          isDark={false}
+          s={strings.en}
+          zaytHere
+          onDismissGraceNote={jest.fn()}
+          onOpenBreak={jest.fn()}
+          onDeclineEarnBack={jest.fn(async () => {})}
+          onFinishStrong={jest.fn(async () => {})}
+          rulesMinimum={{ unit: "pages", pages: 1 }}
+          rulesCutoff="12:30 PM"
+        />
+      );
+    }
+    const wrap = (snapshot: HabitOverview) => (
+      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+        <DirectionProvider dir="ltr">
+          <Home snapshot={snapshot} />
+        </DirectionProvider>
+      </SafeAreaProvider>
+    );
+    try {
+      const view = render(wrap(overview(twelve)));
+      await act(async () => undefined);
+      expect(mockRig.mounts).toBe(1);
+      const idle = mockRig.scenes.at(-1);
+      expect(idle).toMatchObject({ idle: true });
+
+      // A return to Home loads a new overview of the same day; its context is still loading.
+      view.rerender(wrap(overview(twelve)));
+      await act(async () => undefined);
+      expect(view.queryByTestId("streak-skeleton")).toBeNull();
+      expect([mockRig.mounts, mockRig.unmounts]).toEqual([1, 0]);
+
+      // The context lands and the card is rebuilt for the new overview, with the same pose.
+      await act(async () => reloaded.resolve?.(CONTEXT));
+      expect(load).toHaveBeenCalledTimes(2);
+      expect([mockRig.mounts, mockRig.unmounts]).toEqual([1, 0]);
+      expect(mockRig.scenes.at(-1)).toBe(idle);
+      expect([opacity(view, "zayt-poster-layer"), opacity(view, "zayt-surface-layer")]).toEqual([0, 1]);
+      view.unmount();
+    } finally {
+      load.mockRestore();
+      speech.mockRestore();
+      notes.mockRestore();
+      jest.useRealTimers();
+    }
   });
 });

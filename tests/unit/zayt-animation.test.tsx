@@ -175,6 +175,26 @@ describe("the render catalog", () => {
     }
   });
 
+  it("plays every Home pose and session-end moment through a bundled performance in each phase (INT-02)", () => {
+    const { zaytPlayback } = jest.requireActual<typeof import("@/lib/zayt/playback")>("@/lib/zayt/playback");
+    const { files } = jest.requireActual<typeof import("@/lib/zayt/performances")>("@/lib/zayt/performances");
+    const { MOMENTS, POSTURES } = jest.requireActual<typeof import("@/lib/zayt/machine")>("@/lib/zayt/machine");
+    const { homeZaytArt } = jest.requireActual<typeof import("@/lib/zayt/presentation")>("@/lib/zayt/presentation");
+    const homeArt = (["done", "welcome", "wave", "warm", "eager", "sit", "milestone"] as const).map(homeZaytArt);
+    const poses = [...new Set([...homeArt, ...(Object.keys(POSTURES) as (keyof typeof POSTURES)[])])];
+    const moments = Object.keys(MOMENTS) as (keyof typeof MOMENTS)[];
+    const phases = ["event", "growth", "arrive", "idle", "leave", "hello"] as const;
+    for (const tier of ["S", "M"] as const)
+      for (const theme of ["white", "light", "beige", "dark", "amoled"] as const)
+        for (const animation of [...poses, ...moments])
+          for (const lifetimeTier of [0, 3, 12])
+            for (const phase of phases) {
+              const scene = zaytPlayback({ tier, animation, firstWeekDay: 4, lifetimeTier }, theme, phase);
+              const where = [tier, theme, animation, lifetimeTier, phase].join(" ");
+              expect([where, files.includes(scene.source), scene.duration > 0]).toEqual([where, true, true]);
+            }
+  });
+
   it("selects each first-week level and the themed sixth-day sparkle", () => {
     const { zaytClip } = jest.requireActual<typeof import("@/lib/zayt/animations")>("@/lib/zayt/animations");
     const { FIRST_WEEK, STILLS } = jest.requireActual<typeof import("@/lib/zayt/assets")>("@/lib/zayt/assets");
