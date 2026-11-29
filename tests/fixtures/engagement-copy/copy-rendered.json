@@ -4687,6 +4687,46 @@
   "en": "See you after Maghrib.",
   "ar": "نلتقي بعد المغرب."
  },
+ "se.intent.yesAt": {
+  "en": "Tomorrow at 12:30 PM, in sha' Allah",
+  "ar": "غدًا الساعة ١٢:٣٠ م إن شاء الله"
+ },
+ "se.intent.todayAt": {
+  "en": "Today's wird at 12:30 PM, in sha' Allah",
+  "ar": "وِرد اليوم الساعة ١٢:٣٠ م إن شاء الله"
+ },
+ "se.intent.confirmAt": {
+  "en": "See you at 12:30 PM.",
+  "ar": "نلتقي الساعة ١٢:٣٠ م."
+ },
+ "se.reason.title": {
+  "en": "What makes this matter to you? A few words, just for you.",
+  "ar": "ما الذي يجعل هذا مهمًا لك؟ كلمات قليلة لك وحدك."
+ },
+ "se.reason.hint": {
+  "en": "Stays on this device. Hafiz may show it to you now and then.",
+  "ar": "يبقى على هذا الجهاز، وقد يعرضه حافظ عليك بين حين وآخر."
+ },
+ "se.reason.s1": {
+  "en": "To draw closer to Allah",
+  "ar": "لأتقرّب إلى الله"
+ },
+ "se.reason.s2": {
+  "en": "To recite it in my prayer",
+  "ar": "لأقرأ به في صلاتي"
+ },
+ "se.reason.s3": {
+  "en": "To teach my children",
+  "ar": "لأعلّمه أولادي"
+ },
+ "se.reason.s4": {
+  "en": "To keep what I've memorized",
+  "ar": "لأثبّت ما حفظت"
+ },
+ "se.reason.skip": {
+  "en": "Not now",
+  "ar": "ليس الآن"
+ },
  "se.goal.title": {
   "en": "A streak goal?",
   "ar": "هدف للسلسلة؟"
