@@ -127,6 +127,25 @@ function buildCases(): MergeCase[] {
     ["nothing recorded stays uncovered", [row({ earned_status: null }), row({ earned_status: null, updated_at: T(9) })]],
     ["earliest creation and latest update", [row({ created_at: T(6), updated_at: T(7) }), row({ created_at: T(9), updated_at: T(11) })]],
     ["identical rows are idempotent", [row({ earned_status: "earned_back", minimum_met: 1 }), row({ earned_status: "earned_back", minimum_met: 1 })]],
+    // D-16: '!' sorts below every UUID character, so a real session wins an off-app entry's tie.
+    [
+      "a real session beats an off-app entry for the same day",
+      [
+        row({ minimum_met: 1, source_session_id: "!offapp:ffffffff-ffff-4fff-8fff-ffffffffffff", tz: "Europe/Berlin" }),
+        row({ minimum_met: 1, source_session_id: "0a9d7e21-5b3c-4f60-8e14-7c2a9b1d4f33", tz: "Asia/Amman" }),
+      ],
+    ],
+    [
+      "an off-app make-up loses to a real done day",
+      [
+        row({ earned_status: "made_up", minimum_met: 1, source_session_id: "!offapp:6f1c2b9e-0d4a-4c1e-9a77-2f0b5d3c8e10" }),
+        row({ earned_status: "done", minimum_met: 1, source_session_id: null }),
+      ],
+    ],
+    [
+      "an off-app entry keeps its mark over a session-less reconcile row",
+      [row({ minimum_met: 1, source_session_id: null }), row({ minimum_met: 1, source_session_id: "!offapp:6f1c2b9e-0d4a-4c1e-9a77-2f0b5d3c8e10" })],
+    ],
   ];
   const pairs = fc.sample(fc.tuple(arbitraryRow, arbitraryRow), { seed: 20261113, numRuns: 40 });
   const triples = fc.sample(fc.tuple(arbitraryRow, arbitraryRow, arbitraryRow), { seed: 1113, numRuns: 12 });

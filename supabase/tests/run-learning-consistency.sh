@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Disposable check of supabase/migrations/20261113120000_learning_consistency.sql,
-# 20261120120000_drop_halaqa.sql, 20261120200000_remove_minor_setting.sql and
-# 20261128120000_habit_rules_from.sql. Starts its own
+# 20261120120000_drop_halaqa.sql, 20261120200000_remove_minor_setting.sql,
+# 20261128120000_habit_rules_from.sql, 20261128140000_excuse_reason_backstop.sql and
+# 20261129120000_board_excludes_offapp.sql. Starts its own
 # network-less Supabase Postgres containers with synthetic users, never touches production or any other
 # container, and removes each container when it is done.
 #
@@ -13,7 +14,8 @@
 #    then runs twice in single transactions, and remove_minor_setting.test.sql checks the result.
 #    20261128120000 runs twice in single transactions. excuse_reason_backstop.test.sql writes reasons as
 #    a 1.0.21 client would, 20261128140000 runs twice in single transactions, and the test checks that
-#    no stored row changed and that new writes store 'other'. Then
+#    no stored row changed and that new writes store 'other'. 20261129120000 runs twice, and
+#    board_offapp.test.sql checks that off-app days add no Board points but keep the streak. Then
 #    learning_consistency.test.sql (merge parity, RLS as several users, every RPC) and
 #    learning_consistency_races.sh (two-session races on the board, reflection counts and account
 #    deletion). 20261117213000 is not applied: it replaces public.handle_new_user, an auth trigger
@@ -149,6 +151,13 @@ for run in first second; do
   echo "applied 20261128140000_excuse_reason_backstop.sql ($run run)"
 done
 pg "$MIGRATED" -v phase=after <"$ROOT/supabase/tests/excuse_reason_backstop.test.sql" >/dev/null
+# D-62: the Board leaves out days entered as done away from Hafiz. The migration replaces two
+# functions, so a second run changes nothing.
+for run in first second; do
+  apply "$MIGRATED" --single-transaction <"$ROOT/supabase/migrations/20261129120000_board_excludes_offapp.sql"
+  echo "applied 20261129120000_board_excludes_offapp.sql ($run run)"
+done
+pg "$MIGRATED" <"$ROOT/supabase/tests/board_offapp.test.sql" >/dev/null
 dump "$MIGRATED" >"$WORK/migrated.sql"
 
 echo "== SQL tests"
