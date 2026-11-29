@@ -178,6 +178,46 @@ describe("Show Zayt in the session summary (ZAY-02)", () => {
   });
 });
 
+describe("Show streak off in the session summary (6.10, D-17)", () => {
+  const db = {} as AppDatabase;
+  const days = Array.from({ length: 7 }, (_, index) => ({
+    localDate: `2026-11-${String(10 + index).padStart(2, "0")}`,
+    status: "done" as const,
+    fullMet: false,
+  }));
+  const overview = (showStreak: boolean) =>
+    ({ settings: { showZayt: true, showStreak }, streak: { length: 7 }, goal: null, days, today: "2026-11-16" }) as unknown as HabitOverview;
+
+  it("counts wird days instead of the streak, celebrates no streak milestone and offers no streak goal", async () => {
+    const milestone = input({ event: { kind: "minimum_met", length: 7 }, overview: overview(true) });
+    expect(sessionZayt(milestone)?.animation).toBe("A07");
+    const hiddenInput = input({ event: { kind: "minimum_met", length: 7 }, overview: overview(false) });
+    expect(sessionZayt(hiddenInput)?.animation).toBe("A06");
+    for (const language of ["en", "ar"] as const) {
+      const view = render(<SessionHabitCards input={hiddenInput} db={db} language={language} isDark={false} s={strings[language]} />);
+      await act(async () => undefined);
+      expect(screen.getByText(language === "en" ? "7 wird days" : "أيام الوِرد: ٧")).toBeTruthy();
+      expect(screen.queryByText(strings[language].habitGoalOfferTitle)).toBeNull();
+      expect(screen.queryByText(/7 in a row|على التوالي/)).toBeNull();
+      view.unmount();
+    }
+  });
+
+  it("says the streak is back without its length", async () => {
+    render(
+      <SessionHabitCards
+        input={input({ event: { kind: "earned_back", length: 9, restoredDays: 1 }, overview: overview(false) })}
+        db={db}
+        language="en"
+        isDark={false}
+        s={strings.en}
+      />,
+    );
+    await act(async () => undefined);
+    expect(screen.getByText(strings.en["se.earn.back.plain"])).toBeTruthy();
+  });
+});
+
 describe("the profile placeholder (7.3)", () => {
   it("uses the first visible character of the trimmed name", () => {
     expect(avatarInitial("  sara")).toBe("S");

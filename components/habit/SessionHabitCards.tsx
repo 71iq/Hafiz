@@ -11,6 +11,7 @@ import type { AppDatabase } from "@/lib/database/types";
 import { renderCopy } from "@/lib/engagement/copy";
 import { isStreakMilestone, nextStreakMilestone, STREAK_GOAL_OPTIONS } from "@/lib/habit/milestones";
 import { setStreakGoal, type HabitOverview, type WirdProgressEvent } from "@/lib/habit/queries";
+import { lifetimeWirdDays, toDayMap } from "@/lib/habit/streak";
 import { emitHabitChanged } from "@/lib/habit/use-habit-overview";
 import { formatDays, formatNumber } from "@/lib/i18n/count";
 import type { UIStrings } from "@/lib/i18n/strings";
@@ -49,6 +50,16 @@ export function strongerWirdEvent(
   if (next.kind === "none") return current;
   if (!current || EVENT_RANK[next.kind] >= EVENT_RANK[current.kind]) return next;
   return current;
+}
+
+/** 6.10, D-17: the streak is shown unless the user hid it; while the setting loads it counts as shown. */
+function streakShown(input: SessionHabitInput): boolean {
+  return input.overview?.settings?.showStreak !== false;
+}
+
+/** 6.10: a streak milestone is celebrated only while the streak is shown. */
+function streakMilestoneEvent(input: SessionHabitInput): boolean {
+  return input.event !== null && streakShown(input) && isStreakMilestone(input.event.length);
 }
 
 /** STR-20: during the first week the session ends with a commitment instead of a plain Done. */
@@ -119,7 +130,10 @@ export function promptCard(input: SessionHabitInput, reminderOffer: boolean, wid
   if (input.againCount >= 3 && input.total > 0 && input.againCount / input.total >= 0.3) return "struggle";
   if (reminderOffer) return "reminders";
   if (widgetOffer && input.event && input.event.length >= WIDGET_OFFER_MIN_STREAK) return "widget";
-  if (input.event && input.overview && !input.overview.goal && input.overview.streak.length >= 1) return "goal";
+  // 6.10: the streak goal counts streak days, so it is not offered while the streak is hidden.
+  if (input.event && input.overview && streakShown(input) && !input.overview.goal && input.overview.streak.length >= 1) {
+    return "goal";
+  }
   return null;
 }
 
@@ -134,7 +148,7 @@ export function sessionZayt(input: SessionHabitInput): Readonly<{ animation: Zay
   if (prompt === "rest") return { animation: "A11", card: "rest" };
   if (prompt === "struggle") return { animation: "A10", card: "struggle" };
   if (!input.event) return null;
-  if (isStreakMilestone(input.event.length)) return { animation: "A07", card: "streak" };
+  if (streakMilestoneEvent(input)) return { animation: "A07", card: "streak" };
   if (input.event.kind === "earned_back" || input.event.kind === "made_up") return { animation: "A08", card: "streak" };
   return { animation: "A06", card: "streak" };
 }
@@ -144,7 +158,11 @@ function eventLine(input: SessionHabitInput, language: "en" | "ar", s: UIStrings
   const length = event.length;
   const days = formatDays(length, language);
   if (event.kind === "made_up") return interpolate(s.habitMadeUp, { n: formatNumber(length, language), days });
-  if (event.kind === "earned_back") return interpolate(s.habitEarnedBack, { days });
+  if (event.kind === "earned_back") {
+    return streakShown(input)
+      ? interpolate(s.habitEarnedBack, { days })
+      : (renderCopy("se.earn.back.plain", {}, { language }) ?? s.habitMinimumMet);
+  }
   return s.habitMinimumMet;
 }
 
@@ -174,7 +192,11 @@ export function SessionHabitCards({
   const widgetOffer = useWidgetOffer(db);
   const prompt = promptCard(input, reminderAnchor !== null, widgetOffer);
   const length = input.event?.length ?? 0;
-  const milestone = input.event !== null && isStreakMilestone(length);
+  const milestone = streakMilestoneEvent(input);
+  const showStreak = streakShown(input);
+  // 6.10: with the streak hidden the card's count is wird days.
+  const lifetime =
+    !showStreak && input.overview ? lifetimeWirdDays(toDayMap(input.overview.days), input.overview.today) : 0;
   // ZAY-02: no Zayt until the setting is known to be on.
   const placement = input.overview?.settings.showZayt === true ? sessionZayt(input) : null;
 
@@ -205,9 +227,11 @@ export function SessionHabitCards({
               <MirroredRow dir={dir} className="items-center gap-2">
                 {milestone ? <Sparkles size={16} color={accent} /> : <CalendarCheck2 size={16} color={accent} />}
                 <Text dir={dir} className="flex-shrink text-charcoal dark:text-neutral-100" style={{ fontFamily: "Manrope_700Bold", fontSize: 15 }}>
-                  {milestone
-                    ? interpolate(s.habitMilestoneTitle, { days: formatDays(length, language) })
-                    : interpolate(s.habitStreakDay, { n: formatNumber(length, language) })}
+                  {!showStreak
+                    ? (renderCopy("se.lifetime", { lifetime }, { language }) ?? s.habitMinimumMet)
+                    : milestone
+                      ? interpolate(s.habitMilestoneTitle, { days: formatDays(length, language) })
+                      : interpolate(s.habitStreakDay, { n: formatNumber(length, language) })}
                 </Text>
               </MirroredRow>
               <Text dir={dir} className="mt-1.5 text-warm-600 dark:text-neutral-400" style={{ fontFamily: "Manrope_500Medium", fontSize: 13, lineHeight: 19 }}>
@@ -220,7 +244,7 @@ export function SessionHabitCards({
               {renderCopy("se.milestone.next", { nextMilestoneDays: nextStreakMilestone(length) }, { language })}
             </Text>
           ) : null}
-          {input.overview?.goal && !input.overview.goal.reached ? (
+          {showStreak && input.overview?.goal && !input.overview.goal.reached ? (
             <Text dir={dir} variant="caption" className="mt-1.5">
               {interpolate(s.habitGoalProgress, {
                 done: formatNumber(input.overview.goal.done, language),

@@ -65,6 +65,12 @@ export const CELEBRATED_PREFIX = "habit_celebrated_";
 /** Device-only: the Arabic address form, `m` (default) or `f` (engagement 2.1). Never synced. */
 export const ENGAGEMENT_ADDRESS_KEY = "device_engagement_address";
 
+/** Device-only: "Someone I recite to" (6.9), the name the listener entry uses. Never synced. */
+export const ENGAGEMENT_LISTENER_KEY = "device_engagement_listener";
+
+/** 8.0: a user-typed name is shown cut to 20 characters; this is the most the field keeps. */
+export const LISTENER_MAX_LENGTH = 40;
+
 /**
  * Device-only: whether this install ran a client older than the D-02 rules before. Written once at
  * the first database start of this client: `pending` when the device already had wird days, `done`

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Platform, Pressable, View } from "react-native";
 import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
 import { Card } from "@/components/ui/Card";
 import { MirroredRow } from "@/components/ui/MirroredRow";
 import { Switch } from "@/components/ui/Switch";
@@ -27,7 +28,9 @@ import {
   accountHonorsEngagementSettings,
   effectiveMonthCalendar,
   effectiveWeekStart,
+  ENGAGEMENT_LISTENER_KEY,
   HABIT_SETTING_KEYS,
+  LISTENER_MAX_LENGTH,
   MONTH_GOAL_OPTIONS,
   readHabitSettings,
   type HabitSettings,
@@ -99,13 +102,31 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
   const [notice, setNotice] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
 
+  // 6.9: "Someone I recite to", kept on this device only. The draft saves when the field is left.
+  const [listener, setListener] = useState("");
+  const [listenerDraft, setListenerDraft] = useState("");
+
   const load = useCallback(async () => {
     try {
       setSettings(await readHabitSettings(db));
+      const row = await db.getFirstAsync<{ value: string }>(
+        "SELECT value FROM user_settings WHERE key = ? AND deleted_at IS NULL",
+        [ENGAGEMENT_LISTENER_KEY],
+      );
+      setListener(row?.value ?? "");
+      setListenerDraft(row?.value ?? "");
     } catch (error) {
       console.warn("[Habit] Settings failed to load:", error);
     }
   }, [db]);
+
+  const saveListener = () => {
+    const name = listenerDraft.trim();
+    if (name === listener) return;
+    void save(() =>
+      name ? writeUserSetting(db, ENGAGEMENT_LISTENER_KEY, name) : deleteUserSetting(db, ENGAGEMENT_LISTENER_KEY),
+    );
+  };
 
   useEffect(() => {
     load();
@@ -282,6 +303,35 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
           </MirroredRow>
         ) : null}
 
+        {/* 6.10, D-17: plain forms and no stakes anywhere while it is off. Web shows it once an Android app
+            that honors it has run on the account (P-13), since older APKs keep naming the streak. */}
+        {showRestDays ? (
+          <MirroredRow dir={dir} className="items-center justify-between gap-3">
+            <View className="flex-1">
+              <Text dir={dir} style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }} className="text-charcoal dark:text-neutral-200">
+                {s["set.showStreak"]}
+              </Text>
+              <Text dir={dir} variant="caption">
+                {s["set.showStreakHint"]}
+              </Text>
+            </View>
+            <Switch
+              accessibilityLabel={s["set.showStreak"]}
+              value={settings.showStreak}
+              onValueChange={(value) =>
+                save(async () => {
+                  if (value) await deleteUserSetting(db, HABIT_SETTING_KEYS.showStreak);
+                  else {
+                    await writeUserSetting(db, HABIT_SETTING_KEYS.showStreak, "false");
+                    // M-09: an opt-out signal, kept on this device.
+                    await logEngagement(db, { kind: "opt_out", key: "show_streak" });
+                  }
+                })
+              }
+            />
+          </MirroredRow>
+        ) : null}
+
         {/* LS-E (2.6): on every device; the welcome back sets it, and this is where it is turned off. */}
         {showRestDays ? (
           <MirroredRow dir={dir} className="items-center justify-between gap-3">
@@ -300,6 +350,24 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
               }
             />
           </MirroredRow>
+        ) : null}
+
+        {/* 6.9: the listener entry on the Home card names this person. A child profile has no free text (2.1). */}
+        {settings.profile !== "child" ? (
+          <Row label={s["set.listener"]} hint={s["set.listenerHint"]} dir={dir}>
+            <Input
+              dir={dir}
+              accessibilityLabel={s["set.listener"]}
+              value={listenerDraft}
+              maxLength={LISTENER_MAX_LENGTH}
+              onChangeText={setListenerDraft}
+              onBlur={saveListener}
+              onSubmitEditing={saveListener}
+              returnKeyType="done"
+              autoCapitalize="words"
+              className="bg-surface-low"
+            />
+          </Row>
         ) : null}
 
         <Row label={s.habitSettingsWeekStart} dir={dir}>
@@ -369,18 +437,21 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
           </Row>
         ) : null}
 
-        <Row label={s.habitSettingsGoal} dir={dir}>
-          <ToggleGroup<string>
-            dir={dir}
-            value={settings.goal ? String(settings.goal.target) : "none"}
-            onValueChange={(value) => save(() => setStreakGoal(db, { target: value === "none" ? null : Number(value) }))}
-            items={[
-              { value: "none", label: s.habitSettingsGoalNone },
-              ...STREAK_GOAL_OPTIONS.map((target) => ({ value: String(target), label: formatNumber(target, language) })),
-            ]}
-            itemClassName="flex-auto px-2"
-          />
-        </Row>
+        {/* 6.10: the streak goal counts streak days, so it leaves with the streak; a goal set stays stored. */}
+        {settings.showStreak ? (
+          <Row label={s.habitSettingsGoal} dir={dir}>
+            <ToggleGroup<string>
+              dir={dir}
+              value={settings.goal ? String(settings.goal.target) : "none"}
+              onValueChange={(value) => save(() => setStreakGoal(db, { target: value === "none" ? null : Number(value) }))}
+              items={[
+                { value: "none", label: s.habitSettingsGoalNone },
+                ...STREAK_GOAL_OPTIONS.map((target) => ({ value: String(target), label: formatNumber(target, language) })),
+              ]}
+              itemClassName="flex-auto px-2"
+            />
+          </Row>
+        ) : null}
 
         <Pressable
           accessibilityRole="button"
