@@ -1,5 +1,6 @@
 import { addDays, type LocalDate } from "@/lib/habit/dates";
 import type { HabitDay } from "@/lib/habit/types";
+import { PAGE_UNITS } from "@/lib/habit/minimum";
 import { strings } from "@/lib/i18n/strings";
 import type { RealDeadline } from "@/lib/engagement/deadline";
 import {
@@ -241,6 +242,56 @@ describe("engagement 8.7 lines", () => {
     expect(entryFor("done", options).note).toBe("Next: tomorrow after Fajr");
     expect(entryFor("done", { ...options, language: "ar" }).note).toBe("التالي: غدًا بعد الفجر");
     expect(entryFor("done").note).not.toMatch(/Next/);
+  });
+
+  it("puts the step, what is left of it or the honest deadline on every open state's line, Zayt on or off", () => {
+    const informative = /[0-9٠-٩]|page|minute|midnight|صفح|دقي|منتصف/;
+    const open: ReadonlySet<WidgetState> = new Set<WidgetState>([
+      "begin",
+      "fresh_start",
+      "open_day",
+      "open_evening",
+      "rest",
+      "make_up",
+    ]);
+    for (const showZayt of [true, false]) {
+      for (const { language, showNumbers, state, entry } of everyEntry({ showZayt })) {
+        if (!showNumbers || !open.has(entry.state) || entry.line === null) continue;
+        const where = `${language} ${state} ${entry.level} zayt=${showZayt}: ${entry.line}`;
+        expect([where, informative.test(entry.line)]).toEqual([where, true]);
+      }
+    }
+    // A stake evening names the step with Zayt on, where it used to be a joke.
+    const stake = entryFor("open_evening");
+    expect(stake.level).toBe("eager");
+    expect(["Keep grace: 1\u00a0page", "Tonight or 2\u00a0pages tomorrow"]).toContain(stake.line);
+  });
+
+  it("says what is left of the minimum after partial progress, so it never looks like a fresh day", () => {
+    const options: WidgetOptions = { ...SCENARIOS.open_day, minimum: { pages: 2, minutes: 10 } };
+    const fresh = entryFor("open_day", { ...options, plan: { ...pagePlan(D, 5), tally: null } });
+    const partial = entryFor("open_day", {
+      ...options,
+      plan: { ...pagePlan(D, 5), tally: { pageUnits: PAGE_UNITS, countedMs: 0, memorizeStep: false } },
+    });
+    // Numbers keep their unit on the same line with a no-break space.
+    expect(fresh.line).toMatch(/2\u00a0pages/);
+    expect(partial.line).toBe("Left today: 1\u00a0page");
+    expect(partial.lineKey).toBe(true);
+    expect(partial.contentDescription).toContain("Left today: 1\u00a0page");
+    const arabic = entryFor("open_day", {
+      ...options,
+      language: "ar",
+      showZayt: false,
+      plan: { ...pagePlan(D, 5), tally: { pageUnits: PAGE_UNITS, countedMs: 0, memorizeStep: false } },
+    });
+    expect(arabic.line).toBe("بقي اليوم: صفحة واحدة");
+    // Progress read on another date does not carry over: that date needs the whole minimum.
+    const stale = entryFor("open_day", {
+      ...options,
+      plan: { ...pagePlan(addDays(D, -1), 5), tally: { pageUnits: PAGE_UNITS, countedMs: 0, memorizeStep: false } },
+    });
+    expect(stale.line).toMatch(/2\u00a0pages/);
   });
 
   it("shows the full-day line on a full day and the eve line before a milestone", () => {

@@ -6,7 +6,8 @@ import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import type { EveningKind } from "@/lib/engagement/evening";
 import { isLifetimeMilestone, type EngagementFacts } from "@/lib/engagement/facts";
 import { welcomeBackTier } from "@/lib/engagement/welcome-back";
-import { fullMinimum, makeUpStep } from "@/lib/engagement/step";
+import { fullMinimum, makeUpStep, minimumLeft } from "@/lib/engagement/step";
+import type { WirdTally } from "@/lib/habit/minimum";
 import { addDays, weekdayOf, type LocalDate } from "@/lib/habit/dates";
 import { isStreakMilestone } from "@/lib/habit/milestones";
 import { formatDays, formatNumber } from "@/lib/i18n/count";
@@ -42,6 +43,11 @@ export type WidgetPlanFacts = Readonly<{
   minutesLeft: number;
   /** When more review comes due later today, or null. */
   moreDueAt: Date | null;
+  /**
+   * Today's own tally toward the minimum (without reviews made up for yesterday), or null when not
+   * read. With progress the step is what is left of the minimum, and the line says so (w.left).
+   */
+  tally?: WirdTally | null;
 }>;
 
 /**
@@ -406,23 +412,29 @@ const zaytLines = (family: string, count: number) =>
 
 const FAMILIES = {
   noplan: { id: "noplan", zayt: [], plain: ["w.noplan"], fallback: "w.noplan" },
+  // An open day's line carries information: the step, what is left of it, or the honest deadline.
+  // Zayt's lines without one stay for the states where the lamp and pose already say it (done).
+  beginStep: { id: "beginStep", zayt: [], plain: ["w.begin.step"], fallback: null },
+  freshStep: { id: "freshStep", zayt: [], plain: ["w.fresh.step"], fallback: null },
+  left: { id: "left", zayt: [], plain: ["w.left"], fallback: null },
   begin: { id: "begin", zayt: zaytLines("begin", 4), plain: ["w.begin"], fallback: "w.begin" },
   fresh: { id: "fresh", zayt: zaytLines("fresh", 6), plain: ["w.fresh"], fallback: "w.fresh" },
   calm: { id: "calm", zayt: zaytLines("calm", 13), plain: ["w.calm", "w.calm2"], fallback: "w.calm" },
   steady: { id: "steady", zayt: zaytLines("steady", 12), plain: ["w.steady", "w.steady2"], fallback: "w.shortSitting" },
   near: { id: "near", zayt: [], plain: ["w.near"], fallback: null },
+  // Stake evenings name the step or the deadline in both voices; the pose carries Zayt's mood.
   graceStake: {
     id: "graceStake",
-    zayt: zaytLines("graceStake", 12),
+    zayt: [],
     plain: ["w.graceStake", "w.graceStake2"],
     fallback: "w.graceStake.short",
   },
-  eager: { id: "eager", zayt: zaytLines("eager", 12), plain: ["w.eager", "w.eager2"], fallback: "w.eager" },
-  antsy: { id: "antsy", zayt: zaytLines("antsy", 6), plain: ["w.antsy", "w.antsy2"], fallback: "w.eager" },
-  // w.rest needs tomorrow's cutoff; without it the plain line is today's still-ready wird.
-  rest: { id: "rest", zayt: zaytLines("rest", 6), plain: ["w.rest"], fallback: "w.calm2" },
+  eager: { id: "eager", zayt: [], plain: ["w.eager2"], fallback: "w.eager" },
+  antsy: { id: "antsy", zayt: [], plain: ["w.antsy", "w.antsy2"], fallback: "w.eager" },
+  // w.rest needs tomorrow's cutoff; without it the step for today follows (steady).
+  rest: { id: "rest", zayt: ["w.rest.z1"], plain: ["w.rest"], fallback: null },
   makeup: { id: "makeup", zayt: [], plain: ["w.makeup"], fallback: "w.makeup.plain" },
-  makeupEager: { id: "makeupEager", zayt: zaytLines("makeup", 6), plain: ["w.makeup"], fallback: "w.makeup.plain" },
+  makeupEager: { id: "makeupEager", zayt: ["w.makeup.z5"], plain: ["w.makeup"], fallback: "w.makeup.plain" },
   makeupLast: { id: "makeupLast", zayt: [], plain: ["w.makeup.last"], fallback: "w.makeup.plain" },
   earnback: { id: "earnback", zayt: [], plain: ["w.earnback"], fallback: "w.fallback" },
   earnbackDone: {
@@ -616,8 +628,12 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
   const streakNumbers = showNumbers && showStreak;
   // Numbers stay off the home screen with Show numbers off: the step, time and counts are left out,
   // so their lines fall back to the plain forms.
+  // Today the step is what is left of the minimum after today's own progress; later dates need all of it.
+  const tally = date === input.plan.date ? (input.plan.tally ?? null) : null;
+  const progress = tally !== null && !tally.memorizeStep && (tally.pageUnits > 0 || tally.countedMs > 0);
+  const stepLeft = progress ? minimumLeft(minimum, tally, unit) : null;
   const values: CopyValues = {
-    step: showNumbers ? fullMinimum(minimum, unit) : null,
+    step: showNumbers ? (stepLeft ?? fullMinimum(minimum, unit)) : null,
     makeUpStep: showNumbers ? makeUpStep(minimum, unit) : null,
     time: !showNumbers
       ? null
@@ -648,20 +664,22 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
     if (kahf) return [FAMILIES.kahf];
     switch (state) {
       case "begin":
-        return [input.plan.plan === "none" ? FAMILIES.noplan : FAMILIES.begin];
+        return input.plan.plan === "none" ? [FAMILIES.noplan] : [FAMILIES.beginStep, FAMILIES.begin];
       case "fresh_start":
-        return [FAMILIES.fresh];
+        return [FAMILIES.freshStep, FAMILIES.fresh];
       case "open_day":
         // A milestone evening names how near it is from V (2.9).
         if (entryLevel === "steady" && moment.evening === "milestone" && at.getTime() >= darkAt(times)) {
           return [FAMILIES.near, FAMILIES.steady];
         }
-        return [entryLevel === "calm" ? FAMILIES.calm : FAMILIES.steady];
+        // Partial progress says what is left, so it never looks like a fresh day. Otherwise calm and
+        // steady share the step lines, so the words hold through the day (D-10).
+        return stepLeft && showNumbers ? [FAMILIES.left, FAMILIES.steady] : [FAMILIES.steady];
       case "open_evening":
         if (stakeKind === "graceStake" && deadline.graceStakeWords) return [FAMILIES.graceStake];
         return [entryLevel === "last" && deadline.stake === "streak" ? FAMILIES.antsy : FAMILIES.eager];
       case "rest":
-        return [FAMILIES.rest];
+        return [FAMILIES.rest, FAMILIES.steady];
       case "make_up":
         return [
           entryLevel === "last" ? FAMILIES.makeupLast : entryLevel === "eager" ? FAMILIES.makeupEager : FAMILIES.makeup,
@@ -703,6 +721,7 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
     state === "earn_back_open" ||
     state === "earn_back_done" ||
     chosenFamily?.id === "graceStake" ||
+    chosenFamily?.id === "left" ||
     chosenFamily?.id === "eve" ||
     chosenFamily?.id === "near";
 

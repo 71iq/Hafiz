@@ -366,31 +366,33 @@ describe("engagement 3.9 and D-10 stored picks", () => {
     const input = widgetInput({ days: days("done", "2026-11-11", "2026-11-22"), now: at(D, 9) });
     const first = buildWidgetTimelineWithPicks(input);
     expect(first.picks.length).toBeGreaterThan(0);
-    const calm = first.picks.find((pick) => pick.date === D && pick.slot === "calm")!;
+    const calm = first.picks.find((pick) => pick.date === D && pick.slot === "steady")!;
     // A replan with the same picks keeps every word.
     const picks = new Map(first.picks.map((pick) => [`${pick.date}|${pick.slot}`, pick.key]));
     expect(buildWidgetTimeline({ ...input, picks })).toEqual(first.timeline);
     // A stored pick wins over the day's variant.
-    const other = calm.key === "w.calm.z3" ? "w.calm.z5" : "w.calm.z3";
-    const stored = buildWidgetTimeline({ ...input, picks: new Map([[`${D}|calm`, other]]) });
-    expect(entryAt(stored, at(D, 9)).line).toBe(other === "w.calm.z3" ? "Leaf up. Let's go" : "One drop today?");
+    const other = calm.key === "w.steady.z3" ? "w.steady.z5" : "w.steady.z3";
+    const stored = buildWidgetTimeline({ ...input, picks: new Map([[`${D}|steady`, other]]) });
+    expect(entryAt(stored, at(D, 9)).line).toBe(
+      other === "w.steady.z3" ? "Today's drop: 1\u00a0page" : "Slick: 1\u00a0page",
+    );
     // A stored key that is not in the family's pool is ignored.
-    const foreign = buildWidgetTimeline({ ...input, picks: new Map([[`${D}|calm`, "w.done.z1"]]) });
+    const foreign = buildWidgetTimeline({ ...input, picks: new Map([[`${D}|steady`, "w.done.z1"]]) });
     expect(entryAt(foreign, at(D, 9)).line).toBe(entryAt(first.timeline, at(D, 9)).line);
   });
 
-  it("stores the morning line when an `am` line gives way after noon, so a morning replan keeps it", () => {
-    // Sunday 2026-11-29, a 12-day run: the calm variant is w.calm.z2, an `am` line.
+  it("keeps one step line from the calm morning into the steady afternoon, and through a replan", () => {
     const date: LocalDate = "2026-11-29";
     const input = widgetInput({ days: days("done", "2026-11-17", "2026-11-28"), now: at(date, 8) });
     const first = buildWidgetTimelineWithPicks(input);
-    expect(entryAt(first.timeline, at(date, 9)).line).toBe("Morning! I'm shiny");
-    expect(entryAt(first.timeline, at(date, 13)).line).not.toBe("Morning! I'm shiny");
-    expect(first.picks.find((pick) => pick.date === date && pick.slot === "calm")?.key).toBe("w.calm.z2");
+    const morning = entryAt(first.timeline, at(date, 9));
+    const afternoon = entryAt(first.timeline, at(date, 19));
+    expect([morning.level, afternoon.level]).toEqual(["calm", "steady"]);
+    expect(morning.line).toMatch(/1\u00a0page/);
+    expect(afternoon.line).toBe(morning.line);
     const picks = new Map(first.picks.map((pick) => [`${pick.date}|${pick.slot}`, pick.key]));
     const replan = buildWidgetTimeline({ ...input, now: at(date, 9), picks });
-    expect(entryAt(replan, at(date, 9)).line).toBe("Morning! I'm shiny");
-    expect(entryAt(replan, at(date, 13)).line).toBe(entryAt(first.timeline, at(date, 13)).line);
+    expect(entryAt(replan, at(date, 19)).line).toBe(morning.line);
   });
 });
 

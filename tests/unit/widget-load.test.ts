@@ -7,7 +7,10 @@ import { loadWidgetInput } from "@/lib/widget/load";
 import { readWidgetShowDeadline } from "@/lib/widget/settings";
 import { CLOCK, D } from "../jest/widget-input";
 
-jest.mock("@/lib/habit/queries", () => ({ readHabitDays: jest.fn(async () => []) }));
+jest.mock("@/lib/habit/queries", () => ({
+  readHabitDays: jest.fn(async () => []),
+  readWirdTally: jest.fn(async () => ({ pageUnits: 2, countedMs: 0, memorizeStep: false })),
+}));
 jest.mock("@/lib/habit/settings", () => ({
   ...jest.requireActual<object>("@/lib/habit/settings"),
   readHabitSettings: jest.fn(),
@@ -116,6 +119,8 @@ describe("loadWidgetInput (engagement 4)", () => {
     });
     expect([...input.pastEvenings!]).toEqual([["2026-11-21", "graceStake"]]);
     expect([...input.picks!]).toEqual([[`${D}|calm`, "w.calm.z3"]]);
+    // Today's own progress, for the line that says what is left (8.7 w.left).
+    expect(input.plan.tally).toEqual({ pageUnits: 2, countedMs: 0, memorizeStep: false });
     expect(readWidgetShowDeadline).toHaveBeenCalled();
   });
 

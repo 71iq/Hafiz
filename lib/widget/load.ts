@@ -6,7 +6,7 @@ import { sleepMinutesFor } from "@/lib/engagement/clock";
 import { EVENING_KINDS, type EveningKind } from "@/lib/engagement/evening";
 import { readEngagementLog, readPicks } from "@/lib/engagement/log";
 import { addDays, deviceTimeZone, type LocalDate } from "@/lib/habit/dates";
-import { readHabitDays } from "@/lib/habit/queries";
+import { readHabitDays, readWirdTally } from "@/lib/habit/queries";
 import { habitDayRulesOf, readHabitSettings } from "@/lib/habit/settings";
 import { loadTodayWird, reviewLeftToday, type TodayWird } from "@/lib/hifz/pages";
 import { countDueRemediation, nextRemediationAt } from "@/lib/hifz/remediation";
@@ -172,7 +172,15 @@ export async function loadWidgetInput(db: AppDatabase, options: WidgetLoadOption
     readLater(db),
   ]);
   const prayers = createPrayerTimesLookup(location);
-  const plan = await planFacts(db, { now, clock, wird, remediationDue, nextRemediation });
+  const [facts, tally] = await Promise.all([
+    planFacts(db, { now, clock, wird, remediationDue, nextRemediation }),
+    // Today's own progress toward the minimum, so the line says what is left (8.7 w.left).
+    readWirdTally(db, { day: today, makeUp: false, settings: habitSettings }).catch((error: unknown) => {
+      console.warn("[Widget] Could not read today's progress:", error);
+      return null;
+    }),
+  ]);
+  const plan: WidgetPlanFacts = { ...facts, tally };
   const pastEvenings = new Map([...kinds].filter(([date]) => date < today));
   return {
     now,
