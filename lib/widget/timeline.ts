@@ -294,6 +294,9 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
   // Lifetime reads the stored days: the projection summarizes older history and adds no wird days.
   const storedDays = toDayMap(input.habit.days);
   const lineHistory: LineUse[] = datedHistory(today, input.shown);
+  // D-10: the stored picks, joined by each date's first pick per slot as the build goes, so an
+  // afternoon entry knows the morning's `am` line even before it is stored.
+  const buildPicks = new Map<string, string>(input.picks ?? []);
   const copyInput: WidgetCopyInput = {
     clock,
     plan: input.plan,
@@ -314,22 +317,27 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
       !(clockInput.ramadanAnchor && clockInput.isRamadan(date))
         ? clockInput.anchor.prayer
         : null,
-    picks: input.picks,
+    picks: buildPicks,
     history: lineHistory,
     lifetimeThrough: (date) => lifetimeWirdDays(storedDays, date),
   };
 
   type Built = { startsAt: number; date: LocalDate; content: WidgetEntryContent; pick: WidgetPick | null };
   const built: Built[] = [];
-  // 3.9: each date's first pick per family joins the history the later dates of this build read.
+  // 3.9: every line a date shows, the morning's and the afternoon's, joins the history the later
+  // dates of this build read.
   const historyIds = new Set<string>();
   for (const { startsAt, evalAt } of points) {
     const at = new Date(evalAt);
     const date = clock.dateOf(new Date(startsAt));
     const { content, pick } = describeWidgetEntry(momentAt(at), at, copyInput);
-    if (pick && !historyIds.has(widgetPickId(date, pick.slot))) {
-      historyIds.add(widgetPickId(date, pick.slot));
-      lineHistory.push({ key: pick.key, at: dayInstant(date) });
+    if (pick) {
+      const id = widgetPickId(date, pick.slot);
+      if (!buildPicks.has(id)) buildPicks.set(id, pick.key);
+      if (!historyIds.has(`${date}|${pick.key}`)) {
+        historyIds.add(`${date}|${pick.key}`);
+        lineHistory.push({ key: pick.key, at: dayInstant(date) });
+      }
     }
     if (built.length > 0 && sameContent(built[built.length - 1].content, content)) continue;
     built.push({ startsAt, date, content, pick: pick ? { date, ...pick } : null });
@@ -362,8 +370,8 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
     }
     entries.push({ startsAt, ...content });
     dayCounts.set(date, dayCount + 1);
-    // The first pick of a date and slot is the one to keep: an `am` line gives way after noon to a
-    // substitute the date's hash finds again, and storing that would replace the morning line.
+    // The first pick of a date and slot is the one to keep. An `am` line's afternoon substitute has
+    // its own slot (widgetAfternoonSlot), so storing it never replaces the morning line.
     const id = pick ? widgetPickId(date, pick.slot) : null;
     if (pick && id && !picks.has(id)) picks.set(id, pick);
   }

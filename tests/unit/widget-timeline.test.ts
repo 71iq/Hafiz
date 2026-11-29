@@ -427,6 +427,55 @@ describe("engagement 3.9 line variety on the widget (WP-10)", () => {
   });
 });
 
+describe("engagement 3.9 afternoon lines after an `am` morning line (WP-10)", () => {
+  // An 8-day streak done by 07:00 on D: the done family all day, with no milestone eve.
+  const doneInput = (now: Date, through: LocalDate = D) =>
+    widgetInput({ days: days("done", "2026-11-16", through), now, showZayt: true });
+  const AM_LINE = "w.done.z12";
+
+  it("stores the afternoon line in its own slot beside the morning one, from a morning or an afternoon build", () => {
+    const morning = buildWidgetTimelineWithPicks({ ...doneInput(at(D, 7)), picks: new Map([[`${D}|done`, AM_LINE]]) });
+    const before = entryAt(morning.timeline, at(D, 9)).line;
+    const after = entryAt(morning.timeline, at(D, 15)).line;
+    expect(after).not.toBe(before);
+    const today = morning.picks.filter((pick) => pick.date === D);
+    expect(today.find((pick) => pick.slot === "done")?.key).toBe(AM_LINE);
+    const pm = today.find((pick) => pick.slot === "done:pm")!;
+    expect(pm.key).not.toBe(AM_LINE);
+
+    // An afternoon build finds the same line and never stores it over the morning's.
+    const noon = buildWidgetTimelineWithPicks({ ...doneInput(at(D, 14)), picks: new Map([[`${D}|done`, AM_LINE]]) });
+    const noonToday = noon.picks.filter((pick) => pick.date === D);
+    expect(noonToday.filter((pick) => pick.slot === "done")).toEqual([]);
+    expect(noonToday.find((pick) => pick.slot === "done:pm")?.key).toBe(pm.key);
+    expect(entryAt(noon.timeline, at(D, 15)).line).toBe(after);
+  });
+
+  it("keeps a stored afternoon line on a replan, and counts it as shown on the next day", () => {
+    const morning = buildWidgetTimelineWithPicks({ ...doneInput(at(D, 7)), picks: new Map([[`${D}|done`, AM_LINE]]) });
+    const pm = morning.picks.find((pick) => pick.date === D && pick.slot === "done:pm")!;
+    const other = pm.key === "w.done.z5" ? "w.done.z6" : "w.done.z5";
+    const replan = buildWidgetTimelineWithPicks({
+      ...doneInput(at(D, 14)),
+      picks: new Map([
+        [`${D}|done`, AM_LINE],
+        [`${D}|done:pm`, other],
+      ]),
+    });
+    expect(replan.picks.filter((pick) => pick.date === D && pick.slot.startsWith("done"))).toEqual([
+      { date: D, slot: "done:pm", key: other },
+    ]);
+
+    // The next day, with both of D's lines published, picks neither of them.
+    const next = addDays(D, 1);
+    const shown = morning.picks.map((pick) => ({ key: pick.key, date: pick.date }));
+    const nextDay = buildWidgetTimelineWithPicks({ ...doneInput(at(next, 7), next), shown });
+    const nextDone = nextDay.picks.filter((pick) => pick.date === next && pick.slot.startsWith("done"));
+    expect(nextDone.length).toBeGreaterThan(0);
+    for (const pick of nextDone) expect([AM_LINE, pm.key]).not.toContain(pick.key);
+  });
+});
+
 describe("buildWidgetTimeline basics", () => {
   it("runs out at local midnight 7 days ahead, and goes neutral in another zone or before its first entry", () => {
     const timeline = build({ days: days("done", "2026-11-11", "2026-11-22") });

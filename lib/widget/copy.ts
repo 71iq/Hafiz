@@ -485,7 +485,16 @@ export function widgetPickId(date: LocalDate, slot: string): string {
   return `${date}|${slot}`;
 }
 
-type Picked = Readonly<{ key: string; text: string }>;
+/**
+ * The slot of a family's afternoon line on a date whose morning line is an `am` one. It is stored
+ * beside the morning pick, so both count as shown (3.9) and neither replaces the other.
+ */
+export function widgetAfternoonSlot(family: string): string {
+  return `${family}:pm`;
+}
+
+/** A family's line; `slot` is set for an afternoon line stored apart from the morning one. */
+type Picked = Readonly<{ key: string; text: string; slot?: string }>;
 
 /**
  * One line of a family. With Show Zayt on the Zayt lines are the pool, else the plain ones. A line
@@ -521,14 +530,23 @@ function familyLine(
     const stored = options.picks?.get(widgetPickId(options.date, family.id));
     const keptLine = shown.find((line) => line.key === stored);
     if (keptLine) return keptLine;
+    // The morning's `am` line still fits but not after noon: the afternoon line has its own slot.
+    const afternoon = !options.morning && AM_ONLY.has(stored ?? "") && fits.some((line) => line.key === stored);
+    const slot = afternoon ? widgetAfternoonSlot(family.id) : undefined;
+    if (slot) {
+      const storedAfternoon = options.picks?.get(widgetPickId(options.date, slot));
+      const keptAfternoon = shown.find((line) => line.key === storedAfternoon);
+      if (keptAfternoon) return { ...keptAfternoon, slot };
+    }
     const dayStart = dayInstant(options.date);
-    return selectDatedLine({
+    const chosen = selectDatedLine({
       candidates: shown,
       keyOf: (line) => line.key,
       date: options.date,
       seed: `${options.date}:line:${family.id}`,
       history: (options.history ?? []).filter((use) => use.at < dayStart),
     });
+    return chosen && slot ? { ...chosen, slot } : chosen;
   };
   return (
     (options.showZayt ? pick(family.zayt) : null) ??
@@ -830,7 +848,7 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
       lineTap: kahf ? "kahf" : null,
       lineDescription: kahf ? label(s["w.a11y.kahf"]) : null,
     },
-    pick: chosen && chosenFamily ? { slot: chosenFamily.id, key: chosen.key } : null,
+    pick: chosen && chosenFamily ? { slot: chosen.slot ?? chosenFamily.id, key: chosen.key } : null,
   };
 }
 
