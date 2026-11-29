@@ -362,9 +362,9 @@ export function SessionHabitCards({
   useEffect(() => {
     if (!model || !context || !today || recorded.current === input) return;
     recorded.current = input;
-    const speech = model.zayt?.speech ?? null;
-    if (speech && model.zayt && context.speech.today[model.zayt.slot] !== speech.key) {
-      rememberSessionSpeech(db, { date: today, slot: model.zayt.slot, key: speech.key }).catch(console.warn);
+    const speech = model.speech;
+    if (speech && context.speech.today[speech.slot] !== speech.line.key) {
+      rememberSessionSpeech(db, { date: today, slot: speech.slot, key: speech.line.key }).catch(console.warn);
     }
     if (model.celebrations.length > 0) {
       recordCelebrations(db, model.celebrations).catch(console.warn);

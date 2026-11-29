@@ -30,10 +30,11 @@ const mockRecordIntention = jest.fn(async (..._args: unknown[]) => undefined);
 const mockCelebrations = jest.fn(async (..._args: unknown[]) => undefined);
 const mockPostpone = jest.fn(async (..._args: unknown[]) => undefined);
 const mockSaveReason = jest.fn(async (..._args: unknown[]) => undefined);
+const mockSpeech = jest.fn(async (..._args: unknown[]) => undefined);
 jest.mock("@/lib/engagement/session-end-load", () => ({
   ...jest.requireActual<typeof import("@/lib/engagement/session-end-load")>("@/lib/engagement/session-end-load"),
   loadSessionEndContext: (...args: unknown[]) => mockLoad(...args),
-  rememberSessionSpeech: jest.fn(async () => undefined),
+  rememberSessionSpeech: (...args: unknown[]) => mockSpeech(...args),
   recordCelebrations: (...args: unknown[]) => mockCelebrations(...args),
   rememberSessionNotes: jest.fn(async () => undefined),
   recordSessionOffer: (...args: unknown[]) => mockRecordOffer(...args),
@@ -159,12 +160,35 @@ describe("the session-end result per moment (8.6, 5.4)", () => {
       { localDate: addDays(SE_TODAY, -1), status: "done" as const, fullMet: false, offApp: true },
       { localDate: SE_TODAY, status: "done" as const, fullMet: false },
     ];
-    const m = model(days, { lastSessionDate: addDays(SE_TODAY, -2) });
+    const m = model(days);
     expect(m.card?.title.text).toBe("Your wird away from Hafiz made it 7 days in a row!");
     expect(m.zayt?.clip).toBe("A07");
+    const key = celebratedKey(addDays(SE_TODAY, -7), 7);
+    expect(m.celebrations).toContain(key);
+    // Once a session end celebrated it, on any device, it is not celebrated again.
+    expect(model(days, { celebrated: new Set([key]) }).card?.title.key).toBe("se.done");
+    // An entry older than the window is not claimed weeks later.
+    const old = [
+      OLD,
+      ...seRun(addDays(SE_TODAY, -10), 6),
+      { localDate: addDays(SE_TODAY, -9), status: "done" as const, fullMet: false, offApp: true },
+      ...seRun(SE_TODAY, 9),
+    ];
+    expect(model(old).card?.title.key).not.toBe("se.offappMilestone");
+  });
+
+  it("celebrates an off-app milestone entered on the day of an earlier session below the minimum (5.5)", () => {
+    // Yesterday a session ended below the minimum, then the day was finished away from Hafiz and
+    // made a 7-day run. Today's session is the next session end: the 7 days are celebrated here.
+    const days = [
+      OLD,
+      ...seRun(addDays(SE_TODAY, -2), 6),
+      { localDate: addDays(SE_TODAY, -1), status: "done" as const, fullMet: false, offApp: true },
+      { localDate: SE_TODAY, status: "done" as const, fullMet: false },
+    ];
+    const m = model(days);
+    expect(m.card?.title.key).toBe("se.offappMilestone");
     expect(m.celebrations).toContain(celebratedKey(addDays(SE_TODAY, -7), 7));
-    // Without a session before it, nothing says when the entry was made, so it is not claimed.
-    expect(model(days).card?.title.key).not.toBe("se.offappMilestone");
   });
 
   it("says yesterday is made up with today still open, and the day it counted for before 04:00", () => {
@@ -184,6 +208,22 @@ describe("the session-end result per moment (8.6, 5.4)", () => {
     );
     const both = model([...days, { localDate: SE_TODAY, status: "done", fullMet: false }], {}, { event });
     expect(both.card?.title.key).toBe("se.madeUp.both");
+  });
+
+  it("celebrates the streak milestone reached when a make-up and today's minimum both count (6.5)", () => {
+    // A 5-day run ending two days ago, yesterday made up and today done in one session: the event
+    // was measured at the make-up (6), and the run the session reached is 7.
+    const yesterday = addDays(SE_TODAY, -1);
+    const days = [
+      OLD,
+      ...seRun(addDays(SE_TODAY, -2), 5),
+      { localDate: yesterday, status: "made_up" as const, fullMet: false },
+      { localDate: SE_TODAY, status: "done" as const, fullMet: false },
+    ];
+    const m = model(days, {}, { event: { kind: "made_up", madeUpDay: yesterday, length: 6 } });
+    expect(m.card?.title.text).toBe("7 days in a row!");
+    expect(m.zayt?.clip).toBe("A07");
+    expect(m.celebrations).toContain(celebratedKey(addDays(SE_TODAY, -6), 7));
   });
 
   it("says the streak is back with its length, and A08s (A08 until it ships)", () => {
@@ -228,6 +268,8 @@ describe("the session-end result per moment (8.6, 5.4)", () => {
     const plain = sessionEndModel(result, seContext({ tally, planUnit: "ayah" }));
     expect(plain.moment).toBe("partial");
     expect(plain.zayt).toBeNull();
+    // The partial line is Zayt's, so it is kept for the 10-day memory like a clip's line.
+    expect(plain.speech).toEqual({ slot: "partial", line: plain.card?.title });
     const zaytLine = plain.card?.title.text ?? "";
     expect(zaytLine).toMatch(/3 minutes/);
     const off = sessionEndModel(
@@ -326,7 +368,7 @@ describe("the D-55 offer queue", () => {
     expect(model(seRun(SE_TODAY, 5), offers({ reasonDone: false })).offer).toBe("intention");
   });
 
-  it("words the intention for tomorrow, and for today after a make-up that left today open", () => {
+  it("words the intention for tomorrow, and for today after a make-up while today's anchor is ahead", () => {
     const tomorrow = model(seRun(SE_TODAY, 2), offers({}));
     expect(tomorrow.intention?.title?.text).toBe("Tomorrow");
     expect(tomorrow.intention?.forDate).toBe(addDays(SE_TODAY, 1));
@@ -339,21 +381,38 @@ describe("the D-55 offer queue", () => {
       "Not sure yet",
     ]);
     const yesterday = addDays(SE_TODAY, -1);
-    const madeUp = model(
-      [...seRun(addDays(SE_TODAY, -2), 1), { localDate: yesterday, status: "made_up", fullMet: false }],
-      offers({}),
-      { event: { kind: "made_up", madeUpDay: yesterday, length: 2 } },
-    );
-    expect(madeUp.offer).toBe("intention");
-    expect(madeUp.intention?.title).toBeNull();
-    expect(madeUp.intention?.forDate).toBe(SE_TODAY);
-    expect(madeUp.intention?.options[0].line.text).toBe("Today's wird after Fajr, in sha' Allah");
-    expect(madeUp.intention?.options.some((option) => /Tomorrow/.test(option.line.text))).toBe(false);
+    const madeUpAt = (minutes: number, extra: Partial<SessionEndContext["offers"]> = {}) =>
+      model(
+        [...seRun(addDays(SE_TODAY, -2), 1), { localDate: yesterday, status: "made_up", fullMet: false }],
+        { now: atLocalTime(SE_TODAY, minutes), ...offers(extra) },
+        { event: { kind: "made_up", madeUpDay: yesterday, length: 2 } },
+      );
+    // 04:30, before Fajr's fallback time: today's Fajr is still ahead.
+    const early = madeUpAt(4 * 60 + 30);
+    expect(early.offer).toBe("intention");
+    expect(early.intention?.title).toBeNull();
+    expect(early.intention?.forDate).toBe(SE_TODAY);
+    expect(early.intention?.options[0].line.text).toBe("Today's wird after Fajr, in sha' Allah");
+    expect(early.intention?.options.some((option) => /Tomorrow/.test(option.line.text))).toBe(false);
+    // 15:00: today's Fajr has passed, so no card asks for it.
+    expect(madeUpAt(15 * 60).offer).toBeNull();
+    // A clock anchor still ahead is named, one that passed is not; the loader's instant wins.
+    const clock = { anchor: { kind: "clock" as const, minutes: 20 * 60 } };
+    expect(madeUpAt(15 * 60, clock).intention?.options[0].line.text).toBe("Today's wird at 8:00 PM, in sha' Allah");
+    expect(madeUpAt(15 * 60, { anchor: { kind: "clock", minutes: 7 * 60 } }).offer).toBeNull();
+    expect(madeUpAt(15 * 60, { anchorTodayAt: atLocalTime(SE_TODAY, 16 * 60) }).offer).toBe("intention");
+    expect(madeUpAt(15 * 60, { ...clock, anchorTodayAt: atLocalTime(SE_TODAY, 14 * 60) }).offer).toBeNull();
   });
 
   it("names a clock anchor's time in the intention", () => {
     const m = model(seRun(SE_TODAY, 2), offers({ anchor: { kind: "clock", minutes: 7 * 60 } }));
     expect(m.intention?.options[0].line.text).toBe("Tomorrow at 7:00 AM, in sha' Allah");
+  });
+
+  it("names dinner as the meal in Arabic, not the Isha prayer", () => {
+    const m = model(seRun(SE_TODAY, 2), { language: "ar", ...offers({}) });
+    const dinner = m.intention?.options.find((option) => option.id === "event:dinner");
+    expect(dinner?.line.text).toBe("بعد وجبة العشاء إن شاء الله");
   });
 });
 
@@ -404,6 +463,7 @@ describe("SessionHabitCards", () => {
     mockCelebrations.mockClear();
     mockPostpone.mockClear();
     mockSaveReason.mockClear();
+    mockSpeech.mockClear();
   });
 
   it("waits for its context, then shows the result and records the one offer once", async () => {
@@ -497,6 +557,27 @@ describe("SessionHabitCards", () => {
     expect(mockSaveReason).toHaveBeenCalledWith(db, EN["se.reason.s2"]);
     expect(mockRecordOffer).toHaveBeenCalledWith(db, "reason", "saved", SE_TODAY);
     expect(screen.queryByText(EN["se.reason.title"])).toBeNull();
+  });
+
+  it("stores Zayt's partial line for the 10-day memory (D-10, 3.9)", async () => {
+    const overview = seOverview([OLD, ...seRun(addDays(SE_TODAY, -1), 20)]);
+    const tally = { pageUnits: 0, countedMs: 2 * 60_000, memorizeStep: false };
+    mockLoad.mockResolvedValue({ widgetRung: null, context: seContext({ tally, planUnit: "ayah" }) });
+    render(
+      <SessionHabitCards
+        input={seResult(overview, { event: null })}
+        db={db}
+        language="en"
+        isDark={false}
+        s={strings.en}
+      />,
+    );
+    await act(async () => undefined);
+    expect(mockSpeech).toHaveBeenCalledWith(db, {
+      date: SE_TODAY,
+      slot: "partial",
+      key: expect.stringMatching(/^se\.z\.partial\d$/),
+    });
   });
 
   it("still shows the result when its context cannot be read", async () => {

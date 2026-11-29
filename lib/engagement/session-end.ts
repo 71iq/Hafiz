@@ -1,7 +1,7 @@
 /**
  * Engagement spec v4, 8.6, 5.4, 5.5, 6.5, 7.2 and D-55: the session end as a model. The result line
  * for what the session did, the celebration it earned (a streak, wird-days or month milestone, one
- * an off-app entry reached since the last session, a first-week day, a return, an earn-back), the
+ * an off-app entry reached in the past week, a first-week day, a return, an earn-back), the
  * lines that go with it (totals, wird days, the month ring, the next milestone), Zayt's clip and
  * line, and at most one offer from the D-55 queue.
  *
@@ -35,6 +35,7 @@ import { celebratedKey } from "@/lib/habit/settings";
 import { runLengthEndingOn, runStartOn } from "@/lib/habit/streak";
 import { deviceClock, formatClockMinutesForDisplay, type DayClock } from "@/lib/notifications/clock";
 import { prayerLabel } from "@/lib/notifications/templates";
+import { FALLBACK_PRAYER_MINUTES } from "@/lib/prayer/times";
 import { formatNumber } from "@/lib/i18n/count";
 import { strings as STRINGS } from "@/lib/i18n/strings";
 import type { ReminderAnchor } from "@/lib/notifications/types";
@@ -52,6 +53,8 @@ export const GOAL_LATER_DAYS = 14;
 export const LISTENER_EVERY_DAYS = 7;
 /** 8.6 se.prompt.calendar: from lifetime day 8, once. */
 export const CALENDAR_FROM_LIFETIME = 8;
+/** 5.5: an off-app entry's milestone is celebrated at a session end within this many days of it. */
+export const OFF_APP_MILESTONE_DAYS = 7;
 /** 6.6 se.expect: once, between lifetime 30 and 40. */
 const EXPECT_FROM = 30;
 const EXPECT_TO = 40;
@@ -83,6 +86,8 @@ export type SessionOfferState = Readonly<{
   permission: ReminderAnchor | null;
   /** The reminder anchor the tomorrow intention names (STR-20). */
   anchor: ReminderAnchor | null;
+  /** The anchor's instant today, for an intention for today; null derives it from the fallback times. */
+  anchorTodayAt: Date | null;
   /** The widget offer's ladder has a rung due and the launcher can pin one (4.9). */
   widget: boolean;
   /** The calendar offer was already shown on this device. */
@@ -114,8 +119,6 @@ export type SessionEndContext = Readonly<{
   month: MonthGoal | null;
   /** 6.5: every habit_celebrated_* key on the account. */
   celebrated: ReadonlySet<string>;
-  /** The local date of the last session that ended before this one, for off-app milestones (5.4 row 4). */
-  lastSessionDate: LocalDate | null;
   /** D-10: today's stored Zayt lines by slot, and the keys shown in the 10 days before. */
   speech: Readonly<{ today: Readonly<Record<string, string>>; recent: readonly string[] }>;
   /** Once-lines this device showed, by id, with the date. */
@@ -130,6 +133,7 @@ export const NO_OFFERS: SessionOfferState = {
   shownToday: false,
   permission: null,
   anchor: null,
+  anchorTodayAt: null,
   widget: false,
   calendarShown: true,
   goalLaterUntil: null,
@@ -150,7 +154,6 @@ export function emptySessionContext(
     tally: null,
     month: null,
     celebrated: new Set(),
-    lastSessionDate: null,
     speech: { today: {}, recent: [] },
     notesSeen: {},
     offers: NO_OFFERS,
@@ -257,6 +260,11 @@ export type SessionEndModel = Readonly<{
     starters: readonly SessionLine[];
     skip: SessionLine;
   }> | null;
+  /**
+   * D-10 and 3.9: the Zayt line this session end shows and its slot, for the caller to store: the
+   * result card's line, or the partial line that is the title (5.4 row 10 has no clip).
+   */
+  speech: Readonly<{ slot: string; line: SessionLine }> | null;
   /** 6.5: celebration keys to record once this session end shows. */
   celebrations: readonly string[];
   /** Once-lines shown here for the first time, for the caller to remember. */
@@ -278,6 +286,7 @@ const EMPTY_MODEL: SessionEndModel = {
   permission: null,
   calendar: null,
   reason: null,
+  speech: null,
   celebrations: [],
   firstShown: [],
   keys: [],
@@ -313,7 +322,7 @@ const SPEECH: ReadonlyMap<string, readonly string[]> = (() => {
 type Milestones = Readonly<{
   /** A streak milestone this session reached, with its celebration key. */
   streak: Readonly<{ days: number; key: string }> | null;
-  /** One an off-app entry reached since the last session (6.5). */
+  /** One an off-app entry reached in the past week and no session end celebrated yet (6.5). */
   offApp: Readonly<{ days: number; key: string }> | null;
   lifetime: Readonly<{ value: number; key: string }> | null;
   month: Readonly<{ key: string }> | null;
@@ -329,8 +338,8 @@ function daysAdded(event: SessionWirdEvent, overview: HabitOverview): number {
 
 /**
  * 6.5: the milestones this session end celebrates, each once per account by its synced key. An
- * off-app entry's milestone (D-16) waits for the next session end with a wird event: the '!offapp:'
- * days after the last session's date, their run lengths and wird days.
+ * off-app entry's milestone (D-16) waits for the next session end with a wird event: the recent
+ * '!offapp:' days whose run lengths and wird days no session end has celebrated yet.
  */
 function milestonesOf(
   result: SessionResult & { overview: HabitOverview; event: SessionWirdEvent },
@@ -343,12 +352,22 @@ function milestonesOf(
   const showStreak = streakShownIn(result);
   const added = daysAdded(event, overview);
 
+  // Every streak length this session reached: a make-up measured its event before today counted, so
+  // when today's minimum is met too the run grew once more (overview.streak.length). The largest
+  // milestone among them is celebrated, keyed on the length it names.
   const runStart = overview.streak.startDay;
-  const streakKey = runStart ? celebratedKey(runStart, event.length) : null;
-  const streak =
-    showStreak && streakKey && isStreakMilestone(event.length) && fresh(streakKey)
-      ? { days: event.length, key: streakKey }
-      : null;
+  const reached = added === 2 ? overview.streak.length : event.length;
+  let streak: Milestones["streak"] = null;
+  if (showStreak && runStart) {
+    for (let length = reached; length > reached - added && length > 0; length -= 1) {
+      const key = celebratedKey(runStart, length);
+      if (isStreakMilestone(length) && fresh(key)) {
+        streak = { days: length, key };
+        break;
+      }
+    }
+  }
+  const streakKey = streak?.key ?? null;
 
   const lifetime = facts.lifetime;
   let lifetimeHit: Milestones["lifetime"] = null;
@@ -373,25 +392,24 @@ function milestonesOf(
       ? { days: goal.target, key: goalKey }
       : null;
 
-  // Off-app entries since the last session (5.4 row 4): the largest streak milestone among them.
+  // Off-app entries not yet celebrated (5.4 row 4, 5.5): the largest streak milestone among the
+  // recent '!offapp:' days of the run this session continues, and a lifetime milestone among them.
+  // The synced keys stop a repeat, so no session date bounds them; the window keeps a stale one out.
   let offApp: Milestones["offApp"] = null;
-  const last = context.lastSessionDate;
-  if (last !== null) {
-    const map = new Map(overview.days.map((day) => [day.localDate, day]));
-    for (const day of overview.days) {
-      if (!day.offApp || day.localDate <= last || day.localDate > overview.today) continue;
-      const length = runLengthEndingOn(map, day.localDate, overview.settings.rules);
-      const start = runStartOn(map, day.localDate);
-      if (showStreak && start && isStreakMilestone(length)) {
-        const key = celebratedKey(start, length);
-        if (fresh(key) && key !== streakKey && (offApp === null || length > offApp.days))
-          offApp = { days: length, key };
-      }
-      const through = lifetimeThrough(map, day.localDate);
-      const lifeKey = celebratedKey("life", through);
-      if (lifetimeHit === null && isLifetimeMilestone(through) && fresh(lifeKey))
-        lifetimeHit = { value: through, key: lifeKey };
+  const map = new Map(overview.days.map((day) => [day.localDate, day]));
+  const oldest = addDays(overview.today, -OFF_APP_MILESTONE_DAYS);
+  for (const day of overview.days) {
+    if (!day.offApp || day.localDate <= oldest || day.localDate > overview.today) continue;
+    const length = runLengthEndingOn(map, day.localDate, overview.settings.rules);
+    const start = runStartOn(map, day.localDate);
+    if (showStreak && start && start === runStart && isStreakMilestone(length)) {
+      const key = celebratedKey(start, length);
+      if (fresh(key) && key !== streakKey && (offApp === null || length > offApp.days)) offApp = { days: length, key };
     }
+    const through = lifetimeThrough(map, day.localDate);
+    const lifeKey = celebratedKey("life", through);
+    if (lifetimeHit === null && isLifetimeMilestone(through) && fresh(lifeKey))
+      lifetimeHit = { value: through, key: lifeKey };
   }
   // 5.9: every tier threshold is a lifetime milestone, so a tier is new exactly when its milestone is
   // celebrated here, once per account.
@@ -466,6 +484,19 @@ function anchorLine(
   return text === null ? null : { key, text };
 }
 
+/**
+ * Whether today's anchor time is still ahead, so an intention for today can name it. The loader passes
+ * the instant from saved prayer times; without it a prayer anchor uses the fallback clock times.
+ */
+function anchorAheadToday(anchor: ReminderAnchor | null, context: SessionEndContext): boolean {
+  if (!anchor) return false;
+  const at = context.offers.anchorTodayAt;
+  if (at) return at.getTime() > context.now.getTime();
+  const minutes =
+    anchor.kind === "clock" ? anchor.minutes : FALLBACK_PRAYER_MINUTES[anchor.prayer] + anchor.offsetMinutes;
+  return minutes > (context.clock ?? deviceClock).minutesOf(context.now);
+}
+
 /** 8.0 {{anchorEvent}}: the events the intention offers, as string keys. */
 export const INTENTION_EVENTS = [
   ["breakfast", "intentEventBreakfast"],
@@ -477,7 +508,8 @@ export const INTENTION_EVENTS = [
  * STR-20 next version (7.2): the tomorrow intention. The reminder's anchor ("Tomorrow after Fajr,
  * in sha' Allah") or its clock twin, an event the user already does ("After breakfast"), Another
  * time and Not sure yet. After a make-up with today still open it is for today (se.intent.today),
- * so it never says tomorrow while today's wird is open.
+ * so it never says tomorrow while today's wird is open, and it is offered only while today's anchor
+ * time is still ahead.
  */
 function intentionOf(
   anchor: ReminderAnchor | null,
@@ -606,6 +638,7 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
   let speechFamily: readonly string[] = [];
   let speechSlot = "";
   let speechValues: CopyValues = {};
+  let partialSpeech: SessionLine | null = null;
 
   if (event) {
     const result2 = { ...result, overview, event };
@@ -758,6 +791,7 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
         ? pickSpeech(SPEECH.get("partial") ?? [], "partial", { left }, facts, context, today)
         : null;
       if (zaytLine) keys.push(zaytLine.key);
+      partialSpeech = zaytLine;
       title = zaytLine ?? line("se.partial", { done, left });
     }
   }
@@ -868,7 +902,12 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
         case "permission":
           return offers.permission !== null;
         case "intention":
-          return event !== null && intentionDue(facts, context);
+          // After a make-up with today open it is for today, so it needs today's anchor still ahead.
+          return (
+            event !== null &&
+            intentionDue(facts, context) &&
+            (!madeUpTodayOpen || anchorAheadToday(offers.anchor, context))
+          );
         case "reason":
           // 7.1: on the second wird day; child profiles never see it.
           return event !== null && first === 2 && !facts.child && !offers.reasonDone;
@@ -968,6 +1007,11 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
     permission,
     calendar,
     reason,
+    speech: zayt?.speech
+      ? { slot: zayt.slot, line: zayt.speech }
+      : partialSpeech
+        ? { slot: "partial", line: partialSpeech }
+        : null,
     celebrations,
     firstShown,
     keys,

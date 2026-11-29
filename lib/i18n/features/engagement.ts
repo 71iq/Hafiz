@@ -645,7 +645,7 @@ export const engagementStrings = {
     "se.intent.confirmAt": "نلتقي الساعة {{time}}.",
     intentEventBreakfast: "الفطور",
     intentEventWork: "العمل أو الدراسة",
-    intentEventDinner: "العشاء",
+    intentEventDinner: "وجبة العشاء",
     listenerPromptYes: "نعم، هذا الأسبوع",
     "se.reason.title": "ما الذي يجعل هذا مهمًا لك؟ كلمات قليلة لك وحدك.",
     "se.reason.hint": "يبقى على هذا الجهاز، وقد يعرضه حافظ عليك بين حين وآخر.",

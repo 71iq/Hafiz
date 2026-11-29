@@ -28,7 +28,11 @@ import { loadTodayWird } from "@/lib/hifz/pages";
 import { readOptInPrompts, shouldOfferNotificationPrompt } from "@/lib/notifications/permission";
 import { reminderPlatform } from "@/lib/notifications/platform";
 import { hijriDateOf } from "@/lib/notifications/ramadan";
+import { deviceClock } from "@/lib/notifications/clock";
+import { resolveAnchorAt } from "@/lib/notifications/day-times";
 import { readReminderPrefs } from "@/lib/notifications/settings";
+import { readPrayerLocation } from "@/lib/prayer/settings";
+import { createPrayerTimesLookup } from "@/lib/prayer/times";
 import { loadStudyState } from "@/lib/study/resolve";
 import { widgetPinAvailable } from "@/lib/widget/offer";
 import { readWidgetOffer, widgetOfferRung, type WidgetOfferRung } from "@/lib/widget/settings";
@@ -106,21 +110,6 @@ export function totalsOf(row: SessionRow | null, durationMs: number): SessionTot
   return { pages: row.pages_reviewed, minutes: Math.round(ms / 60_000), newLines: row.new_lines };
 }
 
-/** The local date of the latest session that ended before this one started (5.4 row 4). */
-async function readLastSessionDate(
-  db: DatabaseExecutor,
-  row: SessionRow | null,
-  before: Date,
-): Promise<LocalDate | null> {
-  const found = await db.getFirstAsync<{ local_date: LocalDate }>(
-    `SELECT local_date FROM review_sessions
-     WHERE deleted_at IS NULL AND ended_at IS NOT NULL AND id != ? AND ended_at < ?
-     ORDER BY ended_at DESC LIMIT 1`,
-    [row?.id ?? "", row?.started_at ?? before.toISOString()],
-  );
-  return found?.local_date ?? null;
-}
-
 /** The notifications were declined: a prompt was answered and the permission is not granted (4.9 rung 3). */
 async function notificationsDeclined(db: DatabaseExecutor): Promise<boolean> {
   if (!reminderPlatform.supportsScheduling) return false;
@@ -169,6 +158,7 @@ export async function loadSessionEndContext(
     pinAvailable,
     declined,
     reason,
+    location,
   ] = await Promise.all([
     quiet(readSessionRow(db, result, today), null),
     quiet(loadStudyState(db, now), null),
@@ -188,6 +178,7 @@ export async function loadSessionEndContext(
     quiet(widgetPinAvailable(), false),
     quiet(notificationsDeclined(db), false),
     quiet(readSetting(db, REASON_KEY), "unknown"),
+    quiet(readPrayerLocation(db), null),
   ]);
   const settings = overview?.settings ?? null;
   const tally =
@@ -201,7 +192,6 @@ export async function loadSessionEndContext(
           null,
         )
       : null;
-  const lastSessionDate = await quiet(readLastSessionDate(db, row, new Date(now.getTime() - result.durationMs)), null);
   const days = overview?.days ?? [];
   const month =
     overview && settings
@@ -245,7 +235,6 @@ export async function loadSessionEndContext(
       tally,
       month,
       celebrated,
-      lastSessionDate,
       speech: {
         today: todaySpeech,
         recent: picks.filter((pick) => pick.localDate < today && pick.key !== null).map((pick) => pick.key!),
@@ -255,6 +244,10 @@ export async function loadSessionEndContext(
         shownToday: offersToday.some((entry) => entry.surface === SESSION_SURFACE),
         permission: permission && prefs ? prefs.anchor : null,
         anchor: prefs?.anchor ?? null,
+        // Today's time for the anchor, from saved prayer times or the fallback clock times.
+        anchorTodayAt: prefs
+          ? resolveAnchorAt({ clock: deviceClock, prayers: createPrayerTimesLookup(location) }, today, prefs.anchor)
+          : null,
         widget: widgetRung !== null,
         calendarShown: calendar !== null,
         goalLaterUntil: goalLater,
