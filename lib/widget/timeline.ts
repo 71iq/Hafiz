@@ -58,6 +58,8 @@ export type WidgetBuildInput = Readonly<{
   calmEvenings?: boolean;
   /** 4.8 Show today's deadline on the widget. On when left out. */
   showDeadline?: boolean;
+  /** LS-E (2.6): the wird is kept elsewhere. Off when left out. */
+  elsewhere?: boolean;
   /** 2.1 profile: a child's evenings never pass steady. Self when left out. */
   profile?: EngagementProfile;
   /** When the plan was saved, for the first week; the first habit day stands in when null. */
@@ -291,6 +293,7 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
     showStreak: input.showStreak,
     calmEvenings: input.calmEvenings,
     showDeadline: input.showDeadline,
+    elsewhere: input.elsewhere,
     kahf: input.kahf,
     maghribAt: maghribOf,
     later: input.later ?? null,

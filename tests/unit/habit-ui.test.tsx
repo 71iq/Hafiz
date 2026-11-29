@@ -29,10 +29,11 @@ import {
   welcomeBackFacts,
   welcomeBackModel,
   welcomeBackPlacement,
+  welcomeBackStep,
   welcomeBackTier,
   type WelcomeBackInput,
 } from "@/lib/engagement/welcome-back";
-import { readReminderPrefs } from "@/lib/notifications/settings";
+import { readReminderPrefs, writeReminderPref } from "@/lib/notifications/settings";
 import { homeZaytHolder } from "@/lib/zayt/presentation";
 
 jest.mock("@/lib/habit/excuse-account", () => ({ removeAccountExcuseReasons: jest.fn(async () => {}) }));
@@ -475,7 +476,15 @@ describe("welcome back on Home for every plan (engagement 7.4, WP-05)", () => {
   it("places the deployed card for the page review it welcomes back, and its own card for any other plan", () => {
     const review = { kind: "review", href: "/flashcards/session" } as const;
     const place = (extra: Partial<Parameters<typeof welcomeBackPlacement>[0]>) =>
-      welcomeBackPlacement({ deployedReturning: false, headline: "fresh_start", gap: 10, hasPlan: true, step: review, ...extra });
+      welcomeBackPlacement({
+        deployedReturning: false,
+        headline: "fresh_start",
+        gap: 10,
+        hasPlan: true,
+        step: review,
+        elsewhere: false,
+        ...extra,
+      });
     expect(place({ deployedReturning: true })).toBe("deployed");
     expect(place({})).toBe("engagement");
     expect(place({ step: { kind: "memorize", href: "/hifz/memorize" } })).toBe("engagement");
@@ -484,6 +493,26 @@ describe("welcome back on Home for every plan (engagement 7.4, WP-05)", () => {
     expect(place({ hasPlan: false })).toBeNull();
     expect(place({ step: { kind: "home", reason: "failed" } })).toBeNull();
     expect(place({ step: null })).toBeNull();
+    // LS-E (2.6): normal Home while the wird is kept elsewhere; the deployed card keeps its own rule.
+    expect(place({ elsewhere: true })).toBeNull();
+    expect(place({ elsewhere: true, gap: 45 })).toBeNull();
+    expect(place({ elsewhere: true, deployedReturning: true })).toBe("deployed");
+  });
+
+  it("names the step the tap opens: new lines, the minimum's minutes for cards, or the minimum", () => {
+    const amount = (kind: "welcome_back" | "review" | "memorize" | "cards", unit: "page" | "half" | "ayah", newLinesLeft = 0) =>
+      welcomeBackStep({ step: { kind, href: "/" }, minimum: DEFAULT_WIRD_MINIMUM, unit, newLinesLeft });
+    expect(amount("review", "page")).toEqual({ unit: "pages", pages: 1 });
+    expect(amount("welcome_back", "page")).toEqual({ unit: "pages", pages: 1 });
+    expect(amount("memorize", "page", 3)).toEqual({ unit: "newLines", lines: 3 });
+    expect(amount("memorize", "page", 0)).toEqual({ unit: "pages", pages: 1 });
+    expect(amount("cards", "page")).toEqual({ unit: "minutes", minutes: 5 });
+    expect(amount("cards", "ayah")).toEqual({ unit: "minutes", minutes: 5 });
+    expect(amount("review", "ayah")).toEqual({ unit: "minutes", minutes: 5 });
+    const label = (step: ReturnType<typeof welcomeBackStep>, language: "en" | "ar") =>
+      welcomeBackModel({ ...base, gap: 9, step, language })!.options[0].label;
+    expect(label(amount("memorize", "page", 3), "en")).toBe("Start with 3 new lines");
+    expect(label(amount("memorize", "page", 3), "ar")).not.toMatch(/\{\{|صفح/);
   });
 
   it("promises a strong page only with the `wb` predicate, and names the wird days", () => {
@@ -669,6 +698,40 @@ describe("WelcomeBackHomeCard (WP-05)", () => {
     expect(onOpenReminderSettings).toHaveBeenCalledTimes(1);
     expect((await readReminderPrefs(store.db)).enabled).toBe(true);
     expect((await readHabitSettings(store.db)).elsewhere).toBeNull();
+  });
+
+  it("reads the reminder prefs again when Home reloads, as after a change in Settings", async () => {
+    await writeReminderPref(store.db, { kind: "enabled", value: false });
+    const { view } = renderWelcome({ gap: 40, refreshKey: 0 });
+    expect(await view.findByText(s["wb.reminders"])).toBeTruthy();
+    // Reminders turned on in Settings > Reminders while Home stays mounted behind it.
+    await writeReminderPref(store.db, { kind: "enabled", value: true });
+    view.rerender(
+      <DirectionProvider dir="ltr">
+        <WelcomeBackHomeCard
+          db={store.db}
+          language="en"
+          s={s}
+          today={TODAY}
+          episode={EPISODE}
+          gap={40}
+          lifetime={30}
+          wbMode={false}
+          step={{ unit: "minutes", minutes: 5 }}
+          lighterStep={{ unit: "minutes", minutes: 3 }}
+          showZayt={false}
+          elsewhereAvailable
+          zaytEventId={null}
+          onStart={jest.fn()}
+          onOpenExcuse={jest.fn()}
+          onOpenReminderSettings={jest.fn()}
+          onToast={jest.fn()}
+          refreshKey={1}
+        />
+      </DirectionProvider>,
+    );
+    await waitFor(() => expect(view.queryByText(s["wb.reminders"])).toBeNull(), { timeout: 5000 });
+    expect(view.getByText(s["wb.usual"])).toBeTruthy();
   });
 });
 

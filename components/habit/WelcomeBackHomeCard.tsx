@@ -48,6 +48,11 @@ type Props = {
   onOpenExcuse: (reason: "travel" | "illness") => void;
   onOpenReminderSettings: () => void;
   onToast: (message: string) => void;
+  /**
+   * Changes when Home reloads (focus, sync, a new day). Home is a tab that stays mounted, so the
+   * reminder prefs and LS-E are read again then, after a change in Settings or on another device.
+   */
+  refreshKey?: number;
 };
 
 const OPTION_CLASS = "min-h-[44px] justify-center rounded-2xl bg-surface-high dark:bg-surface-dark-high px-4 py-2";
@@ -78,7 +83,7 @@ function OptionButton({ label, dir, onPress, primary }: { label: string; dir: "l
  * whose answer stays on this device. Zayt waves once per episode (A04).
  */
 export function WelcomeBackHomeCard(props: Props) {
-  const { db, language, s, episode } = props;
+  const { db, language, s, episode, refreshKey } = props;
   const dir = language === "ar" ? "rtl" : "ltr";
   const [state, setState] = useState<{ episode: LocalDate; answered: boolean; remindersStopped: boolean } | null>(null);
   /** The answer just given, whose follow-up shows until Home reloads. */
@@ -96,7 +101,8 @@ export function WelcomeBackHomeCard(props: Props) {
       current = false;
     };
   }, [db, episode]);
-  useEffect(load, [load]);
+  // A new refreshKey reads the state again; the last read stays on screen until it lands.
+  useEffect(load, [load, refreshKey]);
 
   // Nothing renders until the episode's state is read, so the question never flashes and leaves.
   const loaded = state !== null && state.episode === episode ? state : null;

@@ -77,6 +77,8 @@ export type WidgetCopyInput = Readonly<{
   showDeadline?: boolean;
   /** Friday al-Kahf is opted in (4.6): w.kahf until Maghrib. */
   kahf?: boolean;
+  /** LS-E (2.6): the wird is kept elsewhere, so Home shows no welcome back. Off when left out. */
+  elsewhere?: boolean;
   /** Maghrib on a date, or null without prayer times. */
   maghribAt?: (date: LocalDate) => Date | null;
   /** The pending Later reminder, or null. */
@@ -757,7 +759,8 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
   // whose welcome back on Home opens the step (engagement 7.4). The al-Kahf line opens the Mushaf at
   // 18:1, but only on a size that shows it (4.6), so it is a line tap with its own label beside the
   // entry's tap.
-  const welcomesBack = state === "fresh_start" && welcomeBackTier(facts.gap) !== null;
+  // Under LS-E Home is normal Home (2.6), with no welcome back, so the tap opens the step.
+  const welcomesBack = state === "fresh_start" && welcomeBackTier(facts.gap) !== null && input.elsewhere !== true;
   const tap: WidgetEntryTap = state === "day_off" || welcomesBack ? "home" : "wird";
   const countLabel =
     count === null

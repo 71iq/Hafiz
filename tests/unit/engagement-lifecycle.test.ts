@@ -1315,7 +1315,7 @@ describe("WP-05 welcome back on Home", () => {
     const snapshot = c.project(c.today, c.now).snapshot;
     const facts = welcomeBackFacts(c.days, c.today);
     const place = (deployedReturning: boolean) =>
-      welcomeBackPlacement({ deployedReturning, headline: snapshot.headline.kind, gap: facts.gap, hasPlan: true, step: AYAH_REVIEW });
+      welcomeBackPlacement({ deployedReturning, headline: snapshot.headline.kind, gap: facts.gap, hasPlan: true, step: AYAH_REVIEW, elsewhere: false });
     const models = Object.fromEntries(
       LANGUAGES.map((language) => [
         language,

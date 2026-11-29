@@ -64,8 +64,8 @@ import { WirdPlanCard } from "@/components/hifz/WirdPlanCard";
 import { WelcomeBackCard } from "@/components/hifz/WelcomeBackCard";
 import { ElsewhereBackCard, WelcomeBackHomeCard } from "@/components/habit/WelcomeBackHomeCard";
 import { ELSEWHERE_BACK_SEEN_KEY } from "@/lib/engagement/return";
-import { fullMinimum, lighterStep } from "@/lib/engagement/step";
-import { elsewhereBackShows, welcomeBackFacts, welcomeBackPlacement } from "@/lib/engagement/welcome-back";
+import { lighterStep } from "@/lib/engagement/step";
+import { elsewhereBackShows, welcomeBackFacts, welcomeBackPlacement, welcomeBackStep } from "@/lib/engagement/welcome-back";
 import { isRestDay } from "@/lib/habit/rest-days";
 import { accountHonorsEngagementSettings } from "@/lib/habit/settings";
 import type { ExcuseReason } from "@/lib/habit/types";
@@ -231,6 +231,8 @@ export default function HomeScreen() {
   const [breakReason, setBreakReason] = useState<ExcuseReason | undefined>(undefined);
   /** The LS-E date whose home.elsewhere.back note was closed on this device. */
   const [elsewhereClosed, setElsewhereClosed] = useState<string | null>(null);
+  /** Counts Home's loads (focus, sync, new day), so the welcome back re-reads reminder prefs changed elsewhere. */
+  const [loadVersion, setLoadVersion] = useState(0);
   const [graceNoteSeen, setGraceNoteSeen] = useState<string | null>(null);
   /** Whether the played return episode was read, so the wave never starts before it is known. */
   const [zaytReturnLoaded, setZaytReturnLoaded] = useState(false);
@@ -337,6 +339,7 @@ export default function HomeScreen() {
       if (studyLoad === latestStudyLoad.current) setStudy(studyState);
       setDailyDeckIds(deckIds);
       setDueLoaded(true);
+      setLoadVersion((version) => version + 1);
       loadUnlocks();
       setJourneySummary({
         totalLevels: reflectionJourneySummary.totalLevels,
@@ -623,6 +626,7 @@ export default function HomeScreen() {
           gap: returnFacts.gap,
           hasPlan: !!wird,
           step,
+          elsewhere: habit.settings.elsewhere !== null,
         })
       : null;
   // ZAY-02: no Zayt until the setting is known to be on. The return episode is the gap since the
@@ -945,7 +949,7 @@ export default function HomeScreen() {
           {habit ? <MotivationCheckCard db={db} overview={habit} language={uiLanguage} s={s} /> : null}
         </View>
 
-        {welcomeBack === "engagement" && habit && wird && returnFacts?.lastWirdDay && returnFacts.gap !== null ? (
+        {welcomeBack === "engagement" && habit && wird && step && returnFacts?.lastWirdDay && returnFacts.gap !== null ? (
           <WelcomeBackHomeCard
             db={db}
             language={uiLanguage}
@@ -955,8 +959,13 @@ export default function HomeScreen() {
             gap={returnFacts.gap}
             lifetime={returnFacts.lifetime}
             wbMode={step?.kind === "welcome_back"}
-            // The full minimum, as the widget and reminders word it (2.9.1); doing it always meets the day.
-            step={fullMinimum(habit.settings.minimum, wird.plan.unit)}
+            // What the tap opens (2.8): new lines, the minimum's minutes for cards, or the minimum.
+            step={welcomeBackStep({
+              step,
+              minimum: habit.settings.minimum,
+              unit: wird.plan.unit,
+              newLinesLeft: Math.max(0, wird.newLines - wird.memorizeLinesToday),
+            })}
             lighterStep={lighterStep(habit.settings.minimum, wird.plan.unit)}
             showZayt={showZayt}
             elsewhereAvailable={Platform.OS !== "web" || accountHonorsEngagementSettings(habit.settings)}
@@ -969,6 +978,7 @@ export default function HomeScreen() {
             }}
             onOpenReminderSettings={openReminderSettings}
             onToast={setToast}
+            refreshKey={loadVersion}
           />
         ) : null}
 

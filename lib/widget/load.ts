@@ -194,6 +194,7 @@ export async function loadWidgetInput(db: AppDatabase, options: WidgetLoadOption
     showZayt: habitSettings.showZayt,
     showNumbers,
     showDeadline,
+    elsewhere: habitSettings.elsewhere !== null,
     minimum: habitSettings.minimum,
     showStreak: habitSettings.showStreak,
     calmEvenings: habitSettings.calmEvenings,

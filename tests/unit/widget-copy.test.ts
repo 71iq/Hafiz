@@ -112,6 +112,8 @@ describe("engagement 4.2 states", () => {
     expect(away.contentDescription.endsWith(`${strings.en["w.a11y.home"]}.`)).toBe(true);
     const short = entryFor("fresh_start", { days: done(addDays(D, -6), addDays(D, -5)), now: at(D, 14) });
     expect(short).toMatchObject({ state: "fresh_start", tap: "wird" });
+    // LS-E (2.6): Home shows no welcome back while the wird is kept elsewhere, so the tap opens the step.
+    expect(entryFor("fresh_start", { elsewhere: true })).toMatchObject({ state: "fresh_start", tap: "wird" });
   });
 
   it("gives begin and fresh starts no count, never 0, and earn-back the streak Home shows (P-05)", () => {

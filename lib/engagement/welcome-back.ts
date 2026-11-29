@@ -11,8 +11,9 @@
 import type { AddressForm } from "@/lib/engagement/address";
 import { renderCopy, type CopyLanguage, type CopyValues } from "@/lib/engagement/copy";
 import { gapOn, lastWirdDay, lifetimeThrough } from "@/lib/engagement/facts";
-import { LIGHTER_START_LANDED, type StepAmount } from "@/lib/engagement/step";
+import { describeStep, fullMinimum, LIGHTER_START_LANDED, type PlanUnit, type StepAmount } from "@/lib/engagement/step";
 import type { LocalDate } from "@/lib/habit/dates";
+import type { WirdMinimum } from "@/lib/habit/minimum";
 import type { HabitHeadline } from "@/lib/habit/snapshot";
 import type { HabitDay } from "@/lib/habit/types";
 import type { StudyStep } from "@/lib/study/resolve";
@@ -48,7 +49,8 @@ export function welcomeBackFacts(
  * Which welcome back Home shows: the deployed WelcomeBackCard while its own condition holds (a page
  * plan with pages due, 7 or more days since the last wird day, today open), engagement's card on a
  * fresh start after a gap of 7 or more for any other plan with a step to open, or none. One card a
- * day, never both.
+ * day, never both. While the wird is kept elsewhere (LS-E), Home is normal Home (2.6): no
+ * engagement card, so the Study button, the monthly check and the juz notice's Zayt stay.
  */
 export type WelcomeBackPlacement = "deployed" | "engagement" | null;
 
@@ -61,13 +63,35 @@ export function welcomeBackPlacement(
     hasPlan: boolean;
     /** The resolver's step, or null while it loads. */
     step: StudyStep | null;
+    /** LS-E: the user keeps the wird elsewhere (habit_elsewhere is set). */
+    elsewhere: boolean;
   }>,
 ): WelcomeBackPlacement {
   if (input.deployedReturning) return "deployed";
+  if (input.elsewhere) return null;
   if (input.headline !== "fresh_start" || welcomeBackTier(input.gap) === null) return null;
   // No plan, or nothing to open (a read failed, or nothing is due): Home's own cards lead instead.
   if (!input.hasPlan || input.step === null || input.step.kind === "home") return null;
   return "engagement";
+}
+
+/**
+ * {{step}} on the engagement card (2.8): what the tap opens, worded as describeStep words it on a
+ * fresh start, with nothing counted toward today yet. New lines for a memorize step, the minimum's
+ * minutes for a cards step, and the minimum in the plan's unit for a review. Home does not know
+ * whether the daily cards alone meet the minimum, so a cards step never says "a few cards".
+ */
+export function welcomeBackStep(
+  input: Readonly<{ step: StudyStep; minimum: WirdMinimum; unit: PlanUnit; newLinesLeft: number }>,
+): StepAmount {
+  const text = describeStep({
+    study: { step: input.step },
+    minimum: input.minimum,
+    tally: { pageUnits: 0, countedMs: 0, memorizeStep: false },
+    planUnit: input.unit,
+    newLines: input.newLinesLeft,
+  });
+  return text.step ?? fullMinimum(input.minimum, input.unit);
 }
 
 /** 7.4: what the options do. Each opens `study.step` except `reminders`, which turns them back on. */
