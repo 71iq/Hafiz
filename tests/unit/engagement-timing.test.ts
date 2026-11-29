@@ -521,6 +521,11 @@ describe("Home's timing card (3.8 steps 2, 4 to 7)", () => {
     const restMissed = steady([7, 14, 21, 28, 35, 42, 49]);
     expect(taperHolds(restMissed, TODAY)).toBe(false);
     expect(taperHolds(restMissed, TODAY, (date) => [7, 14, 21, 28, 35, 42, 49].includes(diffDays(date, TODAY)))).toBe(true);
+    // Six days missed in a row 20 days ago: 54 of 60 kept and 20 of 28 still read, but days 2 to 6 of
+    // that lapse were LS-5, so not LS-4 the whole time.
+    expect(taperHolds(steady([20, 21, 22, 23, 24, 25], 200), TODAY)).toBe(false);
+    // A single missed day (gap 1) stays LS-4.
+    expect(taperHolds(steady([20, 40], 200), TODAY)).toBe(true);
   });
 
   it("waits out each offer's cooldown, and keeps one shown today on screen", () => {

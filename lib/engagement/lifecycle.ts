@@ -8,7 +8,7 @@
  */
 import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
 import type { DayMap } from "@/lib/habit/streak";
-import { isKept, isWirdDay, lifetimeThrough, type EngagementFacts } from "@/lib/engagement/facts";
+import { gapOn, isKept, isWirdDay, lifetimeThrough, returnWeekDay, type EngagementFacts } from "@/lib/engagement/facts";
 
 export type LifecycleState =
   | "LS-0"
@@ -115,8 +115,9 @@ export const TAPER_DAYS = 60;
 const TAPER_KEPT_SHARE = 0.9;
 
 /**
- * 3.10: each of the last 60 days before `today` was in LS-4 (60 wird days ever and 20 of the 28
- * counted days before it), and 90 percent of them were kept (wird, grace, excused, paused or rest).
+ * 3.10: each of the last 60 days before `today` was in LS-4, and 90 percent of them were kept (wird,
+ * grace, excused, paused or rest). LS-4 as stateOf decides it: no gap of 2 or more (LS-5 and on), not
+ * in a return week (LS-9), 60 wird days ever and 20 of the 28 counted days before it.
  */
 export function taperHolds(
   days: DayMap,
@@ -126,6 +127,8 @@ export function taperHolds(
   let kept = 0;
   for (let back = 1; back <= TAPER_DAYS; back += 1) {
     const day = addDays(today, -back);
+    if ((gapOn(days, day, restDays) ?? 0) >= 2) return false;
+    if (returnWeekDay(days, day, restDays) !== null) return false;
     if (lifetimeThrough(days, day) < STEADY_LIFETIME || recentWirdDays(days, day, restDays) < STEADY_WIRD_DAYS)
       return false;
     if (isKept(days.get(day)) || restDays(day)) kept += 1;
