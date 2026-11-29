@@ -63,6 +63,19 @@ export function lifetimeTier(lifetime: number): number {
   return lifetime < last + LIFETIME_TIER_STEP ? fixed : fixed + Math.floor((lifetime - last) / LIFETIME_TIER_STEP);
 }
 
+/** The wird days a lifetime tier starts at: 10 for tier 1, 1,000 for tier 8, then every 500 more. */
+export function lifetimeTierStart(tier: number): number {
+  if (tier <= 0) return 0;
+  if (tier <= LIFETIME_TIERS.length) return LIFETIME_TIERS[tier - 1];
+  return LIFETIME_TIERS[LIFETIME_TIERS.length - 1] + (tier - LIFETIME_TIERS.length) * LIFETIME_TIER_STEP;
+}
+
+/**
+ * A tier's story line names the count it starts at ("Ten wird days"), which is true only for a
+ * while after it is reached. Past this many wird days, Home words the line with the real count.
+ */
+export const LIFETIME_TIER_FRESH_DAYS = 7;
+
 const LIFETIME_MILESTONES = [10, 40, 100, 200, 300, 365, 500, 700, 1000] as const;
 
 /** lifetimeMilestone: 10, 40, 100, 200, 300, 365, 500, 700, 1000, then every 500. */

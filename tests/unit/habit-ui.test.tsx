@@ -406,8 +406,29 @@ describe("Home streak card model (engagement 8.3, WP-06)", () => {
     const later = cardAt(run(addDays(TODAY, -1), 400), 15 * 60, {
       context: { notesSeen: { longStreak: addDays(TODAY, -1), "month.intro": addDays(TODAY, -1) } },
     });
-    expect(later.model.notes.map((note) => note.key)).toEqual(["home.grow.5"]);
+    // 400 wird days is 35 past the 365 tier, so the line names the real count, not 365.
+    expect(later.model.notes.map((note) => note.key)).toEqual(["home.grow.5.since"]);
+    expect(later.model.notes[0].text).toBe("400 wird days so far. I can do a cartwheel. I'm as surprised as you.");
     expect(later.model.month!.caption).toBeNull();
+  });
+
+  it("picks the growth line from the real lifetime count, never a lower tier's number (5.9)", () => {
+    const seen = { longStreak: addDays(TODAY, -1), "month.intro": addDays(TODAY, -1) };
+    const growth = (days: number, language: "en" | "ar" = "en") =>
+      homeCard(overview(run(addDays(TODAY, -1), days), {}, at(15 * 60)), language, {
+        now: at(15 * 60),
+        showZayt: true,
+        context: { notesSeen: seen },
+      }).model.notes.find((item) => item.key.startsWith("home.grow"));
+    // An upgrade with 34 wird days: tier 1, worded with 34, not "Ten wird days".
+    expect(growth(34)).toMatchObject({ key: "home.grow.1.since", text: "34 wird days so far. I've put up a little shelf." });
+    expect(growth(34, "ar")?.text).toBe("أيام الوِرد حتى الآن: ٣٤، وقد ثبّتُّ رفًّا صغيرًا.");
+    // Within the tier's first week the named line is still true enough to show.
+    expect(growth(12)?.key).toBe("home.grow.1");
+    expect(growth(16)?.key).toBe("home.grow.1");
+    expect(growth(17)?.key).toBe("home.grow.1.since");
+    expect(growth(41)?.key).toBe("home.grow.2");
+    expect(growth(150)?.key).toBe("home.grow.3.since");
   });
 
   it("renders Later, Start a new streak, finish strong and the rules from the card", async () => {
