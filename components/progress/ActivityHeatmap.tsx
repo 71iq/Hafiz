@@ -26,6 +26,11 @@ type Props = {
   dayStatuses?: ReadonlyMap<string, DayStatus>;
   /** First day of each column, 0 is Sunday. The owner's Progress screen passes the effective week start. */
   weekStart?: number;
+  /**
+   * 6.2: wird days entered away from Hafiz that no review here backs (readSelfReportedDates). They
+   * show as an outline, labelled pr.selfReported. Owner's Progress only.
+   */
+  selfReported?: ReadonlySet<string>;
 };
 
 const STATUS_ORDER: readonly DayStatus[] = ["done", "made_up", "earned_back", "excused", "paused", "grace"];
@@ -75,6 +80,16 @@ function statusCellStyle(status: DayStatus, count: number, isDark: boolean) {
         ? { backgroundColor: "#1e3a8a", borderWidth: 1, borderColor: "#3b82f6" }
         : { backgroundColor: "#93c5fd", borderWidth: 1, borderColor: "#3b82f6" };
   }
+}
+
+/** 6.2: an off-app wird day is an outline in the recited hue, with no fill for reviews it never had. */
+function selfReportedCellStyle(isDark: boolean): {
+  backgroundColor: string | undefined;
+  borderWidth: number;
+  borderColor: string;
+  borderStyle?: "solid" | "dashed";
+} {
+  return { backgroundColor: undefined, borderWidth: 2, borderColor: isDark ? "#2dd4bf" : "#0d9488" };
 }
 
 const BASE_CELL_SIZE = 13;
@@ -165,6 +180,7 @@ export function ActivityHeatmap({
   size = "compact",
   dayStatuses,
   weekStart = 0,
+  selfReported,
 }: Props) {
   const { themeColors } = useSettings();
   const [containerWidth, setContainerWidth] = useState(0);
@@ -319,6 +335,7 @@ export function ActivityHeatmap({
     return [
       `${formatHeatmapDayFull(dateKey, language)}: ${formatReviews(count, language)}`,
       status ? statusLabel(status, s) : null,
+      selfReported?.has(dateKey) ? s["pr.selfReported"] : null,
       dateKey === todayKey ? s.heatmapToday : null,
     ]
       .filter(Boolean)
@@ -453,7 +470,11 @@ export function ActivityHeatmap({
                   const isToday = day.dateStr === todayKey;
                   const isSelected = day.dateStr === selected;
                   const status = dayStatuses?.get(day.dateStr);
-                  const statusStyle = status ? statusCellStyle(status, day.count, isDark) : null;
+                  const statusStyle = selfReported?.has(day.dateStr)
+                    ? selfReportedCellStyle(isDark)
+                    : status
+                      ? statusCellStyle(status, day.count, isDark)
+                      : null;
                   const ringColor = isToday ? TODAY_RING(isDark) : isSelected ? strongText : null;
                   return (
                     <Pressable
@@ -586,6 +607,7 @@ export function ActivityHeatmap({
               {[
                 formatReviews(selectedCount, language),
                 selectedStatus ? statusLabel(selectedStatus, s) : null,
+                selfReported?.has(selected) ? s["pr.selfReported"] : null,
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -650,6 +672,22 @@ export function ActivityHeatmap({
                   </View>
                 );
               })}
+              {selfReported && selfReported.size > 0 ? (
+                <View style={{ flexDirection: isRTL ? "row-reverse" : "row", alignItems: "center", gap: 4 }}>
+                  <View
+                    style={{
+                      width: 10,
+                      height: 10,
+                      borderRadius: 2,
+                      borderWidth: 1.5,
+                      borderColor: selfReportedCellStyle(isDark).borderColor,
+                    }}
+                  />
+                  <Text style={{ fontFamily: "Manrope_500Medium", fontSize: 10, color: isDark ? "#d4d4d4" : "#6e5a47" }}>
+                    {s["pr.selfReported"]}
+                  </Text>
+                </View>
+              ) : null}
             </View>
           ) : null}
         </View>

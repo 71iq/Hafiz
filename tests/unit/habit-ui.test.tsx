@@ -3,6 +3,8 @@ import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { DropdownMenu, type DropdownMenuItem } from "@/components/ui/DropdownMenu";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { HabitBreakSheet } from "@/components/habit/HabitBreakSheet";
+import { OffAppToast } from "@/components/habit/OffAppToast";
+import { offAppQueue } from "@/lib/habit/off-app-queue";
 import { WirdExtras } from "@/components/habit/WirdExtras";
 import { formatShortDate, WirdStreakCard } from "@/components/habit/WirdStreakCard";
 import { addDays, atLocalTime, localDateOf } from "@/lib/habit/dates";
@@ -105,6 +107,7 @@ const CONTEXT: HomeCardContext = {
   tally: { pageUnits: 0, countedMs: 0, memorizeStep: false },
   laterUsed: true,
   address: "m",
+  listener: null,
 };
 
 function homeCard(
@@ -450,6 +453,116 @@ describe("Home streak card model (engagement 8.3, WP-06)", () => {
   });
 });
 
+describe("off-app entry and Show streak on the Home card (D-16, 6.10, WP-07)", () => {
+  const twelve = run(addDays(TODAY, -1), 12);
+  const planned = (value: HabitOverview, extra: Partial<HabitOverview["settings"]> = {}): HabitOverview => ({
+    ...value,
+    settings: { ...value.settings, hasPlan: true, ...extra },
+  });
+  const items = (view: ReturnType<typeof renderCard>) => view.UNSAFE_getByType(DropdownMenu).props.items as DropdownMenuItem[];
+
+  it("offers today, yesterday while it can be made up, and the listener, in both locales", () => {
+    const morning = atLocalTime(TODAY, 9 * 60);
+    const makeUp = planned(overview(run(addDays(TODAY, -2), 5), {}, morning));
+    const en = homeCard(makeUp, "en", { now: morning, context: { listener: "Ustadh Ahmad" } }).model.offApp!;
+    expect(en.today?.text).toBe("I did my wird away from Hafiz");
+    expect(en.yesterday?.text).toMatch(/^For yesterday \(until .+\)$/);
+    expect(en.listener?.text).toBe("I recited to \u2068Ustadh Ahmad\u2069");
+    expect(en.done.text).toBe("Added. It counts like any wird day.");
+    expect(en.undo.text).toBe("Undo");
+    const ar = homeCard(makeUp, "ar", { now: morning }).model.offApp!;
+    expect(ar.today?.text).toBe("أدّيت وِردي خارج حافظ");
+    expect(ar.yesterday?.text).toMatch(/^عن يوم أمس \(حتى .+\)$/);
+    expect(ar.listener).toBeNull();
+    expect(ar.done.text).toBe("أُضيف، ويُحتسب كأي يوم وِرد.");
+  });
+
+  it("names the entry on its own when only yesterday is open, and leaves out a staged date", () => {
+    const morning = atLocalTime(TODAY, 9 * 60);
+    const doneToday = planned(overview([...run(addDays(TODAY, -2), 5), ...run(TODAY, 1)], {}, morning));
+    // Today is done and yesterday can still be made up.
+    expect(doneToday.streak.makeUpPending).toBe(true);
+    const model = homeCard(doneToday, "en", { now: morning }).model;
+    expect(model.offApp!.today).toBeNull();
+    expect(model.offApp!.yesterday?.text).toMatch(/^I did my wird away from Hafiz: for yesterday \(until .+\)$/);
+    const open = planned(overview(twelve));
+    expect(homeCard(open, "en", { offAppStaged: TODAY }).model.offApp).toBeNull();
+    // No plan, nothing to enter.
+    expect(homeCard(overview(twelve), "en").model.offApp).toBeNull();
+    // A done day offers nothing.
+    expect(homeCard(planned(overview(run(TODAY, 4))), "en").model.offApp).toBeNull();
+  });
+
+  it("puts the entries in the card menu, never Later's place, and passes the target", async () => {
+    const onOffApp = jest.fn();
+    const view = renderCard(planned(overview(twelve)), "en", { onOffApp }, { context: { listener: "Mom" } });
+    expect(items(view).map((item) => item.key)).toEqual(["offapp", "listener", "info"]);
+    await act(async () => items(view)[0].onPress());
+    await act(async () => items(view)[1].onPress());
+    expect(onOffApp.mock.calls).toEqual([
+      ["today", false],
+      ["today", true],
+    ]);
+    // Without the handler (a screen that cannot stage) the menu has no entry.
+    expect(items(renderCard(planned(overview(twelve)))).map((item) => item.key)).toEqual(["info"]);
+  });
+
+  it("with Show streak off the card uses plain forms and drops the streak goal", () => {
+    const hidden = planned(overview(twelve, { goal: { target: 30, done: 12, reached: false } as HabitOverview["goal"] }), {
+      showStreak: false,
+    });
+    const view = renderCard(hidden);
+    expect(view.getByText("12 wird days")).toBeTruthy();
+    expect(view.queryByText(/Streak: /)).toBeNull();
+    expect(view.queryByText(/12 of 30/)).toBeNull();
+    const ar = renderCard(hidden, "ar");
+    expect(ar.getByText("أيام الوِرد: ١٢")).toBeTruthy();
+  });
+
+  it("lists rules.offapp and rules.hide under More", async () => {
+    const view = renderCard(planned(overview(twelve)));
+    await act(async () => items(view).at(-1)!.onPress());
+    fireEvent.press(await view.findByText(strings.en["rules.more"]));
+    expect(view.getByText(strings.en["rules.offapp"])).toBeTruthy();
+    expect(view.getByText(strings.en["rules.hide"])).toBeTruthy();
+  });
+});
+
+describe("OffAppToast (D-16)", () => {
+  afterEach(async () => {
+    await offAppQueue.flush();
+  });
+
+  it("shows Added with Undo while the entry waits, and Undo drops it before it is written", async () => {
+    const commit = jest.fn(async () => undefined);
+    const view = render(<OffAppToast language="en" />);
+    expect(view.queryByText(strings.en["home.offapp.done"])).toBeNull();
+    act(() => offAppQueue.stage({ id: "toast-a", date: TODAY, target: "today", commit }));
+    expect(view.getByText(strings.en["home.offapp.done"])).toBeTruthy();
+    fireEvent.press(view.getByLabelText(strings.en["home.offapp.undo"]));
+    expect(view.queryByText(strings.en["home.offapp.done"])).toBeNull();
+    await offAppQueue.flush();
+    expect(commit).not.toHaveBeenCalled();
+  });
+
+  it("writes the entry when the toast's time is up", async () => {
+    jest.useFakeTimers();
+    try {
+      const commit = jest.fn(async () => undefined);
+      const view = render(<OffAppToast language="ar" />);
+      act(() => offAppQueue.stage({ id: "toast-b", date: TODAY, target: "today", commit }));
+      expect(view.getByText(strings.ar["home.offapp.done"])).toBeTruthy();
+      await act(async () => {
+        jest.advanceTimersByTime(8_000);
+      });
+      expect(commit).toHaveBeenCalledTimes(1);
+      expect(view.queryByText(strings.ar["home.offapp.done"])).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});
+
 describe("HabitBreakSheet", () => {
   let store: OutboxDatabase;
   const s = strings.en;
@@ -474,6 +587,31 @@ describe("HabitBreakSheet", () => {
       </SafeAreaProvider>,
     );
   }
+
+  it("offers the off-app entry for each open date and closes on a tap (D-16)", () => {
+    const onPress = jest.fn();
+    const onClose = jest.fn();
+    const view = render(
+      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+        <DirectionProvider dir="ltr">
+          <HabitBreakSheet
+            open
+            onClose={onClose}
+            db={store.db}
+            pause={null}
+            language="en"
+            isDark={false}
+            s={s}
+            offApp={{ today: s["home.offapp"], yesterday: "For yesterday (until 12:30 PM)", onPress }}
+          />
+        </DirectionProvider>
+      </SafeAreaProvider>,
+    );
+    fireEvent.press(view.getByText("For yesterday (until 12:30 PM)"));
+    expect(onPress).toHaveBeenCalledWith("yesterday");
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(renderSheet().queryByText(s["home.offapp"])).toBeNull();
+  });
 
   it("marks excused days from today, lists them and withdraws one", async () => {
     const today = localDateOf(new Date());
@@ -697,6 +835,43 @@ describe("WirdSettingsSection engagement rows (WIRD-13, WIRD-15, D-53)", () => {
     fireEvent.press(view.getByText(ar["set.monthOff"]));
     await waitFor(async () => expect((await readHabitSettings(store.db)).monthGoal).toBeNull());
     await waitFor(() => expect(view.queryByText(ar["set.monthCalendar"])).toBeNull());
+  });
+
+  it("turns Show my streak off as a synced setting, logs the opt-out and turns it back on (6.10)", async () => {
+    const s = strings.en;
+    const view = renderSettings();
+    expect(await view.findByText(s["set.showStreakHint"])).toBeTruthy();
+    fireEvent(view.getByLabelText(s["set.showStreak"]), "valueChange", false);
+    await waitFor(async () => expect((await readHabitSettings(store.db)).showStreak).toBe(false));
+    const queued = await store.db.getFirstAsync<{ row_id: string }>(
+      "SELECT row_id FROM sync_queue WHERE table_name = 'user_settings' AND row_id = 'habit_show_streak'",
+    );
+    expect(queued).toEqual({ row_id: "habit_show_streak" });
+    expect((await readEngagementLog(store.db, { kinds: ["opt_out"] })).map((event) => event.key)).toEqual(["show_streak"]);
+    fireEvent(view.getByLabelText(s["set.showStreak"]), "valueChange", true);
+    await waitFor(async () => expect((await readHabitSettings(store.db)).showStreak).toBe(true));
+  });
+
+  it("keeps the listener's name on this device only, and Clear removes it (6.9, P-02)", async () => {
+    const ar = strings.ar;
+    const view = renderSettings("ar");
+    const field = await view.findByLabelText(ar["set.listener"]);
+    fireEvent.changeText(field, "  الأستاذ أحمد ");
+    fireEvent(field, "blur");
+    await waitFor(async () =>
+      expect(
+        await store.db.getFirstAsync("SELECT value FROM user_settings WHERE key = 'device_engagement_listener'"),
+      ).toEqual({ value: "الأستاذ أحمد" }),
+    );
+    expect(
+      await store.db.getFirstAsync("SELECT row_id FROM sync_queue WHERE row_id = 'device_engagement_listener'"),
+    ).toBeNull();
+    fireEvent.press(view.getByLabelText(ar["set.clear"]));
+    await waitFor(() => expect(view.getAllByText(ar["set.clearHint"])).toHaveLength(2));
+    fireEvent.press(view.getAllByText(ar["set.clearConfirm"]).at(-1)!);
+    await waitFor(async () =>
+      expect(await store.db.getFirstAsync("SELECT value FROM user_settings WHERE key = 'device_engagement_listener'")).toBeNull(),
+    );
   });
 
   it("opens Your rhythm with this device's figures", async () => {

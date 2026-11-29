@@ -60,6 +60,7 @@ import { MotivationCheckCard } from "@/components/habit/MotivationCheckCard";
 import { logEngagement } from "@/lib/engagement/log";
 import { WirdReminderBanner } from "@/components/notifications/WirdReminderBanner";
 import { HabitBreakSheet } from "@/components/habit/HabitBreakSheet";
+import { OffAppToast } from "@/components/habit/OffAppToast";
 import { useHabitOverview } from "@/lib/habit/use-habit-overview";
 import { markFullWirdIfComplete } from "@/lib/habit/queries";
 import { WirdPlanCard } from "@/components/hifz/WirdPlanCard";
@@ -964,6 +965,7 @@ export default function HomeScreen() {
               onLater={homeCardActions.later}
               onDeclineEarnBack={homeCardActions.declineEarnBack}
               onFinishStrong={homeCardActions.finishStrong}
+              onOffApp={(target, listener) => homeCardActions.offApp(target, { surface: "home", listener })}
               onToast={setToast}
               rulesMinimum={fullMinimum(habit.settings.minimum, wird?.plan.unit ?? null)}
               rulesCutoff={formatClockTime(homeCard.times.cutoffTomorrow, uiLanguage)}
@@ -1350,9 +1352,19 @@ export default function HomeScreen() {
         isDark={isDark}
         s={s}
         initialReason={breakReason}
+        offApp={
+          homeCard?.model.offApp
+            ? {
+                today: homeCard.model.offApp.today?.text ?? null,
+                yesterday: homeCard.model.offApp.yesterday?.text ?? null,
+                onPress: (target) => homeCardActions.offApp(target, { surface: "break" }),
+              }
+            : null
+        }
       />
 
       {toast && <Toast message={toast} onDismiss={() => setToast(null)} />}
+      <OffAppToast language={uiLanguage} />
     </Screen>
   );
 }

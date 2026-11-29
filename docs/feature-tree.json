@@ -449,7 +449,7 @@
           "title": "Wird streak card: day line, notes, Zayt, month ring and Later",
           "kind": "widget",
           "cases": ["WIRD-01", "WIRD-17"],
-          "uses": ["wird.settle", "home.wird.rules", "homewidget.states"],
+          "uses": ["wird.settle", "home.wird.rules", "home.wird.offapp", "homewidget.states"],
           "native": false,
           "children": []
         },
@@ -468,6 +468,15 @@
           "kind": "widget",
           "cases": ["WIRD-05", "WIRD-06"],
           "uses": ["shared.overlay"],
+          "native": false,
+          "children": []
+        },
+        {
+          "id": "home.wird.offapp",
+          "title": "Did my wird away from Hafiz: card menu, break sheet, undo toast",
+          "kind": "widget",
+          "cases": ["WIRD-18"],
+          "uses": ["home.wird.break", "wird.settle", "settings.wird"],
           "native": false,
           "children": []
         },
@@ -1768,7 +1777,7 @@
           "id": "settings.wird",
           "title": "Wird settings and hifz plan link",
           "kind": "widget",
-          "cases": ["SET-16"],
+          "cases": ["SET-16", "WIRD-19"],
           "uses": ["hifz.setup", "wird.zayt"],
           "native": false,
           "children": [

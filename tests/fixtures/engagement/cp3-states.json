@@ -85,10 +85,6 @@
       "history": [{ "from": -10, "to": -1, "status": "done" }],
       "expect": { "headline": "at_risk", "graceHeld": 2, "eveningKind": "gain" },
       "pending": [
-        {
-          "wp": "WP-07",
-          "rule": "with the streak hidden no surface shows a stake or an eager face, and copy uses plain forms (D-17)"
-        },
         { "wp": "WP-10", "rule": "the evening uses the plain twin title notifTitleTonight and lifetime lines" }
       ]
     },
@@ -207,13 +203,7 @@
         { "on": -3, "status": "grace" }
       ],
       "expect": { "headline": "at_risk", "graceHeld": 0, "eveningKind": "streakStake" },
-      "future": { "offApp": { "at": "23:45" } },
-      "pending": [
-        {
-          "wp": "WP-07",
-          "rule": "the entry commits after the 8-second toast or on background; undo before that writes nothing; the day counts in habit_streak and adds 0 Board points (D-62)"
-        }
-      ]
+      "future": { "offApp": { "at": "23:45" } }
     },
     {
       "id": "cp3-day7-session-end",

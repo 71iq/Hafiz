@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
-import { AccessibilityInfo, Animated, Platform, Text } from "react-native";
+import { AccessibilityInfo, Animated, Platform, Pressable, Text, View } from "react-native";
 import { useReducedMotionPreference } from "@/lib/ui/reduced-motion";
 import { useSettings, type ThemePalette } from "@/lib/settings/context";
 
@@ -13,6 +13,10 @@ type Props = {
    * notice already announces the same text, so it is not read twice.
    */
   announce?: boolean;
+  /** One action beside the message, such as Undo. The toast then takes touches on that button. */
+  action?: Readonly<{ label: string; onPress: () => void }>;
+  /** Reading direction for a toast with an action, so the button sits at the end. */
+  dir?: "ltr" | "rtl";
 };
 
 /** Inverse-surface pill per theme: dark on the light themes, light on the dark ones (all above 12:1). */
@@ -38,7 +42,7 @@ type Phase = {
   deadline: number;
 };
 
-export function Toast({ message, onDismiss, duration: explicitDuration, announce = true }: Props) {
+export function Toast({ message, onDismiss, duration: explicitDuration, announce = true, action, dir = "ltr" }: Props) {
   const { effectiveTheme } = useSettings();
   const inverse = TOAST_INVERSE_COLORS[effectiveTheme] ?? TOAST_INVERSE_COLORS.white;
   const duration = explicitDuration ?? (message ? noticeDurationMs(message) : NOTICE_BASE_MS);
@@ -116,6 +120,58 @@ export function Toast({ message, onDismiss, duration: explicitDuration, announce
   }, [message, duration, onDismiss, updateOpacity]);
 
   if (!message) return null;
+
+  if (action) {
+    return (
+      <Animated.View
+        pointerEvents="box-none"
+        style={{ position: "absolute", top: 60, left: 0, right: 0, alignItems: "center", zIndex: 9999, opacity }}
+      >
+        <View
+          style={{
+            flexDirection: dir === "rtl" ? "row-reverse" : "row",
+            direction: "ltr",
+            alignItems: "center",
+            gap: 4,
+            backgroundColor: inverse.surface,
+            borderRadius: 999,
+            // The row is laid out left to right, so the message side takes the wider padding.
+            paddingLeft: dir === "rtl" ? 6 : 20,
+            paddingRight: dir === "rtl" ? 20 : 6,
+            marginHorizontal: 16,
+            maxWidth: 560,
+          }}
+        >
+          <Text
+            accessibilityLiveRegion={announce ? "polite" : undefined}
+            aria-live={announce ? "polite" : undefined}
+            style={{
+              flexShrink: 1,
+              color: inverse.text,
+              fontFamily: "Manrope_600SemiBold",
+              fontSize: 13,
+              paddingVertical: 10,
+              writingDirection: dir,
+              textAlign: dir === "rtl" ? "right" : "left",
+            }}
+          >
+            {message}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={action.label}
+            onPress={action.onPress}
+            hitSlop={4}
+            style={{ minHeight: 44, minWidth: 44, justifyContent: "center", alignItems: "center", paddingHorizontal: 12 }}
+          >
+            <Text style={{ color: inverse.text, fontFamily: "Manrope_700Bold", fontSize: 13, textDecorationLine: "underline" }}>
+              {action.label}
+            </Text>
+          </Pressable>
+        </View>
+      </Animated.View>
+    );
+  }
 
   return (
     <Animated.View

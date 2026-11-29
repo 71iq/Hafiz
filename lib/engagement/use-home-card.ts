@@ -4,7 +4,7 @@
  * stores what it showed: today's Zayt line for its slot (D-10) and the once-notes seen for the first
  * time. The model itself is buildHomeCard, the pure function the lifecycle suite renders.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { AppDatabase } from "@/lib/database/types";
 import { writeUserSetting } from "@/lib/database/user-settings";
 import {
@@ -20,14 +20,18 @@ import {
   type HomeCardBuild,
   type HomeCardContext,
 } from "@/lib/engagement/home-load";
-import type { HabitOverview } from "@/lib/habit/queries";
+import type { OffAppTarget } from "@/lib/habit/off-app";
+import { offAppQueue } from "@/lib/habit/off-app-queue";
+import { recordOffAppDay, type HabitOverview } from "@/lib/habit/queries";
+import { createId } from "@/lib/id";
 import { HABIT_SETTING_KEYS } from "@/lib/habit/settings";
 import { emitHabitChanged } from "@/lib/habit/use-habit-overview";
+import { addDays } from "@/lib/habit/dates";
 import { requestHomeLater } from "@/lib/notifications/schedule";
 
 export type HomeCardInputs = Omit<
   HomeCardBuild,
-  "snapshot" | "days" | "settings" | "context" | "now" | "laterAvailable"
+  "snapshot" | "days" | "settings" | "context" | "now" | "laterAvailable" | "offAppStaged"
 >;
 
 export type HomeCardActions = Readonly<{
@@ -37,6 +41,11 @@ export type HomeCardActions = Readonly<{
   declineEarnBack: () => Promise<void>;
   /** D-54: answer the finish-strong question for this month. */
   finishStrong: (accepted: boolean) => Promise<void>;
+  /**
+   * D-16: stage "I did my wird away from Hafiz" for today or yesterday from `surface`. It is written
+   * when its undo toast ends or the app leaves the foreground. Returns whether it was staged.
+   */
+  offApp: (target: OffAppTarget, options: { surface: "home" | "break"; listener?: boolean }) => boolean;
 }>;
 
 export function useHomeCard(
@@ -47,6 +56,8 @@ export function useHomeCard(
   const [context, setContext] = useState<Readonly<{ for: HabitOverview; value: HomeCardContext }> | null>(null);
   const [now, setNow] = useState(() => new Date());
   const [reload, setReload] = useState(0);
+  const staged = useSyncExternalStore(offAppQueue.subscribe, offAppQueue.pending, offAppQueue.pending);
+  const offAppStaged = staged?.date ?? null;
 
   // The device records the card reads, again whenever the overview reloads (focus, sync, a new day).
   useEffect(() => {
@@ -78,6 +89,7 @@ export function useHomeCard(
           context: ready,
           now,
           laterAvailable: HOME_LATER_AVAILABLE,
+          offAppStaged,
         }),
         failed: false,
       };
@@ -92,6 +104,7 @@ export function useHomeCard(
       overview,
       ready,
       now,
+      offAppStaged,
       inputs.language,
       inputs.step,
       inputs.planUnit,
@@ -159,5 +172,35 @@ export function useHomeCard(
     [db, month, monthId, today],
   );
 
-  return { card, failed, actions: { later, declineEarnBack, finishStrong } };
+  const offAppCard = card?.model.offApp ? card : null;
+  const offApp = useCallback(
+    (target: OffAppTarget, options: { surface: "home" | "break"; listener?: boolean }) => {
+      const offered = offAppCard?.model.offApp;
+      if (!offAppCard || !offered || !overview || !(target === "today" ? offered.today : offered.yesterday)) return false;
+      const date = target === "today" ? overview.today : addDays(overview.today, -1);
+      const { facts, deadline } = offAppCard.view;
+      const context = {
+        surface: options.surface,
+        listener: options.listener,
+        stakeDay: facts.stake !== "none",
+        phase: deadline.phase,
+      };
+      const id = createId("offapp");
+      const enteredAt = new Date();
+      offAppQueue.stage({
+        id,
+        date,
+        target,
+        commit: async () => {
+          const changed = await recordOffAppDay(db, { id, date, target, enteredAt, context });
+          // 2.9.2: the same sequence as a session that meets the minimum (tray, plan, gate, widget, Home).
+          if (changed) emitHabitChanged();
+        },
+      });
+      return true;
+    },
+    [db, offAppCard, overview],
+  );
+
+  return { card, failed, actions: { later, declineEarnBack, finishStrong, offApp } };
 }

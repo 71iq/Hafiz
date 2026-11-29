@@ -155,6 +155,12 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "Answer and scale chips wrap through MirroredRow; the scale ends and buttons follow the interface direction and digits.",
   ),
   entry(
+    "components/habit/OffAppToast.tsx",
+    "feedback",
+    "rntl",
+    "The notice and its Undo button sit in one row that puts Undo at the reading end (habit-ui WP-07).",
+  ),
+  entry(
     "components/habit/RhythmSheet.tsx",
     "overlay",
     "rntl",

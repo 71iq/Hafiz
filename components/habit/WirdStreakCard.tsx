@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
-import { Pressable, View } from "react-native";
+import { Platform, Pressable, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
-import { BellRing, Info, X as XIcon } from "lucide-react-native";
+import { BellRing, CalendarCheck2, Info, UserRound, X as XIcon } from "lucide-react-native";
 import { Button } from "@/components/ui/Button";
 import { DropdownMenu, type DropdownMenuItem } from "@/components/ui/DropdownMenu";
 import { MirroredRow } from "@/components/ui/MirroredRow";
@@ -10,8 +10,10 @@ import { Text } from "@/components/ui/Text";
 import { StreakRulesSheet } from "@/components/habit/StreakRulesSheet";
 import { ZaytAnimation, ZaytStill } from "@/components/habit/ZaytAnimation";
 import type { HomeCardModel, HomeNote, HomeZayt } from "@/lib/engagement/home-card";
+import type { OffAppTarget } from "@/lib/habit/off-app";
 import type { StepAmount } from "@/lib/engagement/step";
 import type { HabitOverview } from "@/lib/habit/queries";
+import { accountHonorsEngagementSettings } from "@/lib/habit/settings";
 import { formatDays, formatMinutes, formatNumber, formatPages } from "@/lib/i18n/count";
 import type { UIStrings } from "@/lib/i18n/strings";
 import { interpolate } from "@/lib/i18n/useStrings";
@@ -44,6 +46,8 @@ type Props = {
   /** D-54: the finish-strong answer. */
   onFinishStrong?: (accepted: boolean) => Promise<void>;
   onToast?: (message: string) => void;
+  /** D-16: stage an off-app entry; its undo toast is OffAppToast's. */
+  onOffApp?: (target: OffAppTarget, listener: boolean) => void;
   /** 8.9 {{minimum}} and {{cutoff}} for the rules sheet. */
   rulesMinimum: StepAmount;
   rulesCutoff: string;
@@ -99,6 +103,7 @@ export function WirdStreakCard({
   onDeclineEarnBack,
   onFinishStrong,
   onToast,
+  onOffApp,
   rulesMinimum,
   rulesCutoff,
 }: Props) {
@@ -143,6 +148,41 @@ export function WirdStreakCard({
           },
         ]
       : []),
+    // D-16: only here and in the break sheet, never in a notification or on the widget.
+    ...(model.offApp && onOffApp
+      ? [
+          ...(model.offApp.today
+            ? [
+                {
+                  key: "offapp",
+                  label: model.offApp.today.text,
+                  icon: (color: string) => <CalendarCheck2 size={16} color={color} />,
+                  onPress: () => onOffApp("today", false),
+                },
+              ]
+            : []),
+          ...(model.offApp.yesterday
+            ? [
+                {
+                  key: "offapp.yesterday",
+                  label: model.offApp.yesterday.text,
+                  icon: (color: string) => <CalendarCheck2 size={16} color={color} />,
+                  onPress: () => onOffApp("yesterday", false),
+                },
+              ]
+            : []),
+          ...(model.offApp.listener
+            ? [
+                {
+                  key: "listener",
+                  label: model.offApp.listener.text,
+                  icon: (color: string) => <UserRound size={16} color={color} />,
+                  onPress: () => onOffApp("today", true),
+                },
+              ]
+            : []),
+        ]
+      : []),
     {
       key: "info",
       label: model.info.text,
@@ -183,9 +223,10 @@ export function WirdStreakCard({
       caption(note.id, note.text)
     );
 
+  // 6.10: the streak goal counts streak days, so it leaves with the streak.
   const footer = [
     model.lifetime ? caption("lifetime", model.lifetime.text) : null,
-    goal
+    goal && overview.settings.showStreak
       ? caption(
           "goal",
           goal.reached
@@ -363,6 +404,7 @@ export function WirdStreakCard({
         s={s}
         minimum={rulesMinimum}
         cutoff={rulesCutoff}
+        hideAvailable={Platform.OS !== "web" || accountHonorsEngagementSettings(overview.settings)}
       />
     </View>
   );

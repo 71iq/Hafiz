@@ -6,6 +6,8 @@ import { readDhuhrResolver } from "@/lib/prayer/settings";
 import { addDays, datesBetween, deviceTimeZone, diffDays, localDateOf, type LocalDate } from "@/lib/habit/dates";
 import { findEarnBack } from "@/lib/habit/earn-back";
 import { mergeHabitDays } from "@/lib/habit/merge";
+import { isOffAppSessionId, offAppSessionId, type OffAppTarget } from "@/lib/habit/off-app";
+import { logEngagement } from "@/lib/engagement/log";
 import { dayTallySql, makeUpTallySql, meetsMinimum, minimumProgress, type WirdTally } from "@/lib/habit/minimum";
 import type { HabitRules } from "@/lib/habit/rules-date";
 import { changeRestWeekdays, type Weekday } from "@/lib/habit/rest-days";
@@ -21,7 +23,7 @@ import {
 import { planSettlement, type SettlementWrite } from "@/lib/habit/settle";
 import { buildHabitSnapshot, type HabitSnapshot } from "@/lib/habit/snapshot";
 import { canStillMakeUp, computeStreak, toDayMap } from "@/lib/habit/streak";
-import { toHabitDay, type EarnedStatus, type ExcuseReason, type HabitDay, type HabitDayRow } from "@/lib/habit/types";
+import { OFF_APP_PREFIX, toHabitDay, type EarnedStatus, type ExcuseReason, type HabitDay, type HabitDayRow } from "@/lib/habit/types";
 import { putUserSetting, removeUserSetting } from "@/lib/database/user-settings";
 
 const HABIT_DAY_COLUMNS =
@@ -312,11 +314,17 @@ export async function recordWirdProgress(db: DatabaseExecutor, context: WirdProg
     return { kind: "made_up", madeUpDay: makeupFor, length: await streakLength(db, { now, dhuhr: context.dhuhr, settings }) };
   }
 
-  if ((await readHabitDayRow(db, today))?.status === "done") return { kind: "none" };
+  const todayRow = await readHabitDayRow(db, today);
+  // D-16: a day entered as done away from Hafiz becomes this session's once a session here meets the
+  // minimum, so the Board counts it and its milestone is celebrated now. A real session id wins the
+  // tie in the merge; with none there is nothing to change.
+  const offAppToday = todayRow?.status === "done" && isOffAppSessionId(todayRow.source_session_id);
+  if (todayRow?.status === "done" && (!offAppToday || !sessionId)) return { kind: "none" };
   if (!meetsMinimum(await readWirdTally(db, { day: today, makeUp: false, settings }), settings.minimum)) {
     return { kind: "none" };
   }
   await putHabitDay(db, earnedDay(today, "done", at, { minimum_met: 1, source_session_id: sessionId }));
+  if (offAppToday) return { kind: "minimum_met", length: await streakLength(db, { now, dhuhr: context.dhuhr, settings }) };
   const restored = await restoreEarnBack(db, today, at, settings);
   if (restored) return { kind: "earned_back", length: restored.length, restoredDays: restored.restored };
   return { kind: "minimum_met", length: await streakLength(db, { now, dhuhr: context.dhuhr, settings }) };
@@ -352,6 +360,90 @@ export async function markFullWirdIfComplete(
     marked = true;
   });
   return marked;
+}
+
+/** What M-22 reads about an off-app entry: whether a loss was at stake, and the deadline phase. */
+export type OffAppContext = Readonly<{
+  stakeDay: boolean;
+  phase: string | null;
+  surface: "home" | "break";
+  /** The entry came from "I recited to {{listener}}" (6.9). The name stays out of the log. */
+  listener?: boolean;
+}>;
+
+/**
+ * D-16: write a staged off-app entry. Today becomes `done` and yesterday `made_up`, each with
+ * minimum_met and an `!offapp:` session id. The tap decides: `enteredAt` is when the user tapped, so
+ * an entry for yesterday tapped before the make-up cutoff counts though it commits 8 seconds later.
+ * The merge only raises a day, so a date done in the meantime is left as it is, and a real session
+ * wins the tie. A done today can complete an earn-back, as any wird day does. Returns whether the
+ * day changed.
+ */
+export async function recordOffAppDay(
+  database: AppDatabase,
+  {
+    id,
+    date,
+    target,
+    enteredAt,
+    now = new Date(),
+    dhuhr: given,
+    context,
+  }: {
+    id: string;
+    date: LocalDate;
+    target: OffAppTarget;
+    enteredAt: Date;
+    now?: Date;
+    dhuhr?: DhuhrResolver;
+    context: OffAppContext;
+  },
+): Promise<boolean> {
+  const at = now.toISOString();
+  let changed = false;
+  await database.withTransactionAsync(async (db) => {
+    const entered = localDateOf(enteredAt);
+    if (target === "today" && date !== entered) return;
+    if (target === "yesterday") {
+      const dhuhr = given ?? (await readDhuhrResolver(db));
+      if (date !== addDays(entered, -1) || enteredAt.getTime() >= makeUpCutoffFor(date, dhuhr).getTime()) return;
+    }
+    const before = await readHabitDayRow(db, date);
+    if (target === "today" && before?.status === "done") return;
+    if (target === "yesterday" && !canStillMakeUp(before?.status ?? null)) return;
+    const status: EarnedStatus = target === "today" ? "done" : "made_up";
+    const stored = await putHabitDay(
+      db,
+      earnedDay(date, status, at, { minimum_met: 1, source_session_id: offAppSessionId(id) }),
+    );
+    changed = stored.status !== (before?.status ?? null);
+    if (!changed) return;
+    if (target === "today") await restoreEarnBack(db, date, at, await readHabitSettings(db));
+    await logEngagement(db, {
+      kind: "offapp",
+      surface: context.surface,
+      now: enteredAt,
+      data: { target, date, stakeDay: context.stakeDay, phase: context.phase, listener: context.listener === true },
+    });
+  });
+  return changed;
+}
+
+/**
+ * 6.2 and 8.8 pr.selfReported: the wird days entered away from Hafiz that no review in Hafiz backs.
+ * A date with any review_sessions or study_log row (its own, or graded toward making it up) is not
+ * listed, so a day the review log proves, such as one reconcile recorded, never shows as off-app.
+ */
+export async function readSelfReportedDates(db: DatabaseExecutor): Promise<Set<LocalDate>> {
+  const rows = await db.getAllAsync<{ local_date: LocalDate }>(
+    `SELECT h.local_date FROM habit_days AS h
+     WHERE h.status IN ('done', 'made_up')
+       AND substr(h.source_session_id, 1, ${OFF_APP_PREFIX.length}) = ?
+       AND NOT EXISTS (SELECT 1 FROM study_log AS l WHERE l.local_date = h.local_date OR l.makeup_for = h.local_date)
+       AND NOT EXISTS (SELECT 1 FROM review_sessions AS r WHERE r.local_date = h.local_date AND r.deleted_at IS NULL)`,
+    [OFF_APP_PREFIX],
+  );
+  return new Set(rows.map((row) => row.local_date));
 }
 
 /** Run the idempotent settle pass (8.4) and return what it recorded. */

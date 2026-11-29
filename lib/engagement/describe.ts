@@ -193,6 +193,8 @@ export type EngagementFlags = Readonly<{
   until: LocalDate | null;
   longest: number;
   gapTier: GapTier | null;
+  /** DAY-DONE offApp (2.7): today was entered as done away from Hafiz. */
+  offApp: boolean;
 }>;
 
 export type EngagementView = Readonly<{
@@ -240,8 +242,9 @@ export function describe(input: DescribeInput): EngagementView {
       firstWeekDay: facts.firstWeekDay,
       returnWeekDay: facts.returnWeekDay,
       returnDay: facts.returnDay,
-      milestone: doneToday && prefs.showStreak && isStreakMilestone(snapshot.streak.length),
-      lifetimeMilestone: doneToday && isLifetimeMilestone(facts.lifetime),
+      // 6.5: a milestone an off-app entry reaches is celebrated at the next session end in the app.
+      milestone: doneToday && !facts.offAppToday && prefs.showStreak && isStreakMilestone(snapshot.streak.length),
+      lifetimeMilestone: doneToday && !facts.offAppToday && isLifetimeMilestone(facts.lifetime),
       fullDay: isFullDay(todayDay),
       fullWeek: diffDays(weekFirst, today) === 6 && isFullWeek(dayMap, weekFirst),
       goalReached: snapshot.goal?.reached ?? false,
@@ -250,6 +253,7 @@ export function describe(input: DescribeInput): EngagementView {
       until: snapshot.headline.kind === "paused" ? snapshot.headline.until : null,
       longest: snapshot.longest,
       gapTier: headline.kind === "fresh_start" ? gapTier(facts.gap) : null,
+      offApp: facts.offAppToday,
     },
     deadline: realDeadline({ facts, times: input.times, yesterday: input.yesterdayTimes, evening, now }),
     step: input.step,

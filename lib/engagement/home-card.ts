@@ -18,6 +18,7 @@ import { isStakeKind } from "@/lib/engagement/evening";
 import { MONTH_CLOSE_NEED, type FinishStrongChoice, type MonthGoal } from "@/lib/engagement/month";
 import { fullMinimum, makeUpStep, type PlanUnit, type StepAmount } from "@/lib/engagement/step";
 import { addDays, weekdayOf, type LocalDate } from "@/lib/habit/dates";
+import type { OffAppTargets } from "@/lib/habit/off-app";
 import { graceState } from "@/lib/habit/grace";
 import { PAGE_UNITS, type WirdMinimum, type WirdTally } from "@/lib/habit/minimum";
 import type { HabitRules } from "@/lib/habit/rules-date";
@@ -89,6 +90,19 @@ export type HomeCardInput = Readonly<{
   calmEvenings?: boolean;
   /** The local clock for the hour of `now` (`am`, `pm`, "Counted for" before 04:00). The device's when absent. */
   clock?: Pick<DayClock, "minutesOf">;
+  /** D-16: the dates an off-app entry can be made for now, and the listener's name (6.9), if set. */
+  offApp?: Readonly<{ targets: OffAppTargets; listener: string | null }>;
+}>;
+
+/** D-16 and 6.9: the card menu's off-app entries, with the toast that follows a tap. */
+export type HomeOffApp = Readonly<{
+  today: HomeLine | null;
+  yesterday: HomeLine | null;
+  /** "I recited to {{listener}}": an off-app entry for today that notes the listener. */
+  listener: HomeLine | null;
+  /** The 8-second toast and its undo. */
+  done: HomeLine;
+  undo: HomeLine;
 }>;
 
 export type HomeMonth = Readonly<{
@@ -134,6 +148,7 @@ export type HomeCardModel = Readonly<{
   buddies: readonly HomeLine[];
   zayt: HomeZayt | null;
   later: Readonly<{ label: HomeLine; done: HomeLine; at: Date }> | null;
+  offApp: HomeOffApp | null;
   info: HomeLine;
   /** Once-notes shown here for the first time, for the caller to remember. */
   firstShown: readonly string[];
@@ -249,11 +264,14 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
   const cost = makeUpStep(input.minimum, input.planUnit);
   const tomorrowCutoff = time(deadline.recoverableUntil);
   const doneToday = snapshot.streak.doneToday;
+  // 2.9 DAY-DONE offApp: the day is done, plainly; its milestone, month or return waits for the next
+  // session end in the app (6.5).
+  const offAppDay = flags.offApp;
   // The ring starts after the first week (2.6: LS-2 has its strip, LS-3 adds the ring), with its intro.
   const ringShows =
     facts.lifetime >= 1 && facts.firstWeekDay === null && dayState !== "DAY-NOPLAN" && dayState !== "DAY-START";
   const monthGoal = ringShows ? (input.month ?? null) : null;
-  const monthMetToday = !!monthGoal && monthGoal.met && doneToday && monthGoal.count === monthGoal.target;
+  const monthMetToday = !offAppDay && !!monthGoal && monthGoal.met && doneToday && monthGoal.count === monthGoal.target;
 
   // The one main line (8.3, 2.9).
   let message: HomeLine;
@@ -337,7 +355,8 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
         : must("habitMinimumMet", {}, "habitMinimumMet");
       break;
     case "DAY-DONE":
-      if (flags.returnDay) message = must("home.done.return", {}, "home.done");
+      if (offAppDay) message = must("home.done", {}, "home.done");
+      else if (flags.returnDay) message = must("home.done.return", {}, "home.done");
       else if (flags.milestone) message = must("home.milestone", { days: facts.streak }, "home.milestone.plain");
       else if (flags.lifetimeMilestone) message = must("home.milestone.plain", {}, "home.done");
       else if (monthMetToday && monthGoal)
@@ -540,7 +559,7 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
       escalation: deadline.escalation,
       milestone: flags.milestone || flags.lifetimeMilestone,
       monthMet: monthMetToday,
-      returnDay: flags.returnDay,
+      returnDay: flags.returnDay && !offAppDay,
       longGap: flags.gapTier !== null && flags.gapTier !== "short",
       doneToday,
       calmEvenings: input.calmEvenings,
@@ -568,6 +587,35 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
         }
       : null;
 
+  // D-16: the menu offers the entry for each open date; the listener entry is for today only.
+  const targets = input.offApp?.targets ?? null;
+  const listenerName = input.offApp?.listener ?? null;
+  const offAppToday = targets?.today ? line("home.offapp") : null;
+  const offAppYesterday = targets?.yesterday
+    ? line("home.offapp.yesterday", { cutoff: time(times.cutoffToday) })
+    : null;
+  const offApp: HomeOffApp | null =
+    offAppToday || offAppYesterday
+      ? {
+          today: offAppToday,
+          // On its own, the yesterday entry needs the main label to read as an off-app entry.
+          yesterday:
+            offAppYesterday && !offAppToday
+              ? {
+                  key: offAppYesterday.key,
+                  text: `${renderCopy("home.offapp", {}, options) ?? ""}: ${
+                    language === "en"
+                      ? offAppYesterday.text.charAt(0).toLowerCase() + offAppYesterday.text.slice(1)
+                      : offAppYesterday.text
+                  }`,
+                }
+              : offAppYesterday,
+          listener: offAppToday && listenerName ? line("home.listener", { listener: listenerName }) : null,
+          done: must("home.offapp.done", {}, "home.offapp.done"),
+          undo: must("home.offapp.undo", {}, "home.offapp.undo"),
+        }
+      : null;
+
   const showMinimum =
     dayState === "DAY-OPEN" ||
     dayState === "DAY-START" ||
@@ -590,6 +638,7 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
     buddies: buddyLines,
     zayt,
     later,
+    offApp,
     info: must("home.info", {}, "home.info"),
     firstShown,
     keys,
@@ -616,6 +665,7 @@ function speechFamily(input: HomeCardInput, pose: HomeZaytPose, monthMet: boolea
     case "DAY-KEPT":
       return "kept";
     case "DAY-DONE":
+      if (flags.offApp) return "done";
       if (flags.returnDay) return "return";
       if (flags.milestone || flags.lifetimeMilestone) return "milestone";
       if (monthMet) return "month";

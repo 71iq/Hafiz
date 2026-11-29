@@ -331,6 +331,11 @@ export type EngagementFacts = Readonly<{
   buddyKeptToday: boolean;
   multiDevice: boolean;
   monthGoal: MonthGoalFact | null;
+  /**
+   * D-16: today's wird was entered as done away from Hafiz. Its milestones wait for the next session
+   * end in the app (6.5), so no surface celebrates the tap.
+   */
+  offAppToday: boolean;
 }>;
 
 /** Earn-back opens for a broken run of at least this length (lib/habit/earn-back.ts). */
@@ -517,5 +522,6 @@ export function deriveFacts(input: FactsInput): EngagementFacts {
     buddyKeptToday: !child && (input.buddyKeptToday ?? false),
     multiDevice: input.multiDevice ?? false,
     monthGoal: input.monthGoal ?? null,
+    offAppToday: days.get(today)?.offApp === true,
   };
 }

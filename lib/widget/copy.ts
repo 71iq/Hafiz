@@ -363,7 +363,8 @@ function stateOf(moment: WidgetMoment, reviewLeft: boolean, level: (state: Widge
       const milestone = moment.facts.showStreak
         ? isStreakMilestone(headline.length)
         : isLifetimeMilestone(moment.facts.lifetime);
-      if (milestone) return "milestone";
+      // 2.9 DAY-DONE offApp: the widget shows done; the milestone waits for a session end (6.5).
+      if (milestone && !moment.facts.offAppToday) return "milestone";
       if (moment.facts.returnDay) return "welcome";
       return reviewLeft ? "safe" : "done";
     }

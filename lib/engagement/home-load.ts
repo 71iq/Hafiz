@@ -35,7 +35,8 @@ import { addDays, type LocalDate } from "@/lib/habit/dates";
 import { minimumProgress, type WirdTally } from "@/lib/habit/minimum";
 import { readWirdTally, type HabitOverview } from "@/lib/habit/queries";
 import { isRestDay } from "@/lib/habit/rest-days";
-import { effectiveMonthCalendar, type HabitSettings } from "@/lib/habit/settings";
+import { effectiveMonthCalendar, ENGAGEMENT_LISTENER_KEY, type HabitSettings } from "@/lib/habit/settings";
+import { offAppTargets } from "@/lib/habit/off-app";
 import type { HabitDay } from "@/lib/habit/types";
 import { deviceClock, type DayClock } from "@/lib/notifications/clock";
 import { hijriDateOf, isRamadan, type HijriDate } from "@/lib/notifications/ramadan";
@@ -104,13 +105,15 @@ export type HomeCardContext = Readonly<{
   /** A Later already waits for today, or Home's Later was used today. */
   laterUsed: boolean;
   address: AddressForm;
+  /** "Someone I recite to" (6.9), or null. */
+  listener: string | null;
 }>;
 
 const KINDS: ReadonlySet<string> = new Set(EVENING_KINDS);
 
 export async function loadHomeCardContext(db: AppDatabase, overview: HabitOverview): Promise<HomeCardContext> {
   const today = overview.today;
-  const [prefs, location, evenings, picks, notes, finish, pendingLater, laterUsedOn, address] = await Promise.all([
+  const [prefs, location, evenings, picks, notes, finish, pendingLater, laterUsedOn, address, listener] = await Promise.all([
     readReminderPrefs(db),
     readPrayerLocation(db),
     readEngagementLog(db, { kinds: ["evening"], since: addDays(today, -7) }).catch(() => []),
@@ -120,6 +123,7 @@ export async function loadHomeCardContext(db: AppDatabase, overview: HabitOvervi
     readLocalSetting(db, LOCAL_KEYS.remindLater, remindLaterSchema).catch(() => null),
     readSetting(db, HOME_LATER_USED_KEY),
     readAddressForm(db).catch(() => ({ form: "m" as const })),
+    readSetting(db, ENGAGEMENT_LISTENER_KEY).catch(() => null),
   ]);
   const makeUp = overview.streak.makeUpPending;
   const tally =
@@ -156,6 +160,7 @@ export async function loadHomeCardContext(db: AppDatabase, overview: HabitOvervi
     tally,
     laterUsed: pendingLater?.local_date === today || laterUsedOn === today,
     address: address.form,
+    listener: listener?.trim() ? listener.trim() : null,
   };
 }
 
@@ -359,6 +364,8 @@ export type HomeCardBuild = Readonly<{
   hijri?: (date: LocalDate) => HijriDate | null;
   /** 2.4's setup date for firstWeekDay; the app stores none, so facts fall back to the first wird day. */
   setupDate?: LocalDate | null;
+  /** D-16: the date of an off-app entry waiting for its undo to expire, which the menu leaves out. */
+  offAppStaged?: LocalDate | null;
 }>;
 
 export type HomeCard = Readonly<{ view: EngagementView; model: HomeCardModel; times: EngagementTimes }>;
@@ -455,6 +462,11 @@ export function buildHomeCard(input: HomeCardBuild): HomeCard {
     later: laterPoint,
     calmEvenings: settings.calmEvenings,
     clock: context.clockInput.clock,
+    offApp: {
+      targets: offAppTargets(snapshot, { hasPlan: settings.hasPlan, staged: input.offAppStaged ?? null }),
+      // 2.1: a child profile has no listener free text.
+      listener: settings.profile === "child" ? null : context.listener,
+    },
   });
   return { view, model, times };
 }

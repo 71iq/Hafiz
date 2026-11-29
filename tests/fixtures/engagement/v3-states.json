@@ -221,13 +221,7 @@
       "setupDaysAgo": 10,
       "history": [{ "from": -6, "to": -1, "status": "done" }],
       "expect": { "headline": "at_risk", "streak": 6 },
-      "future": { "offApp": { "at": "20:00" } },
-      "pending": [
-        {
-          "wp": "WP-07",
-          "rule": "the off-app toast celebrates nothing; the next in-app session end carries the milestone (6.5)"
-        }
-      ]
+      "future": { "offApp": { "at": "20:00" } }
     },
     {
       "id": "cp2-tier5-run-ends",

@@ -27,6 +27,8 @@ import { useDatabase } from "@/lib/database/provider";
 import { useAccountPromo } from "@/lib/auth/account-promo";
 import { consistencyFromHabit, loadStudyMetrics, type StudyMetrics } from "@/lib/progress/metrics";
 import { useHabitOverview } from "@/lib/habit/use-habit-overview";
+import { readSelfReportedDates } from "@/lib/habit/queries";
+import { lifetimeWirdDays, toDayMap } from "@/lib/habit/streak";
 import { nextLocalMidnight, useDayBoundaryRefresh } from "@/lib/habit/use-day-boundary";
 import { HifzProgressCard } from "@/components/hifz/HifzProgressCard";
 import { loadHifzProgress, type HifzProgress } from "@/lib/hifz/progress";
@@ -59,6 +61,8 @@ export default function ProgressScreen() {
   const { isLaptop } = useScreenContentLayout({ maxWidth: DESKTOP_CONTENT_MAX_WIDTH });
 
   const { overview: habit, failed: habitFailed } = useHabitOverview(db);
+  // 6.2: wird days entered away from Hafiz with no review here, outlined on the heatmap.
+  const [selfReported, setSelfReported] = useState<ReadonlySet<string>>(() => new Set());
   const [metrics, setMetrics] = useState<StudyMetrics | null>(null);
   const [metricsStatus, setMetricsStatus] = useState<"loading" | "ready" | "error">("loading");
   const [refreshFailed, setRefreshFailed] = useState(false);
@@ -109,7 +113,14 @@ export default function ProgressScreen() {
       loadHifzProgress(db),
       getReflectionJourneySummary(db),
     ]);
+    // 6.2: the outline is a detail of the calendar, so a failed read keeps the last outline and
+    // raises no refresh warning.
+    const offApp = await readSelfReportedDates(db).catch((error: unknown) => {
+      console.warn("[Progress] Failed to load off-app days:", error);
+      return null;
+    });
     if (request !== latestLoad.current) return;
+    if (offApp) setSelfReported(offApp);
     setBoundary(nextLocalMidnight(new Date()).getTime());
 
     let failed = false;
@@ -174,6 +185,7 @@ export default function ProgressScreen() {
   const weekStart = effectiveWeekStart(habit?.settings ?? { weekStart: null }, uiLanguage);
   const consistency = useMemo(() => consistencyFromHabit(habit, weekStart), [habit, weekStart]);
   const unknown = "—";
+  const streakHidden = habit?.settings.showStreak === false;
   const primaryStats: ProgressStatItem[] = [
     {
       key: "memorizedShare",
@@ -187,12 +199,20 @@ export default function ProgressScreen() {
       label: s.progressTotalMemorized,
       help: s.progressHelpTotalMemorized,
     },
-    {
-      key: "currentConsistency",
-      value: consistency ? formatStat(consistency.current) : unknown,
-      label: s.progressCurrentConsistency,
-      help: s.progressHelpCurrentConsistency,
-    },
+    // 6.10: with the streak hidden the tile counts wird days instead.
+    streakHidden
+      ? {
+          key: "currentConsistency",
+          value: habit ? formatStat(lifetimeWirdDays(toDayMap(habit.days), habit.today)) : unknown,
+          label: s["pr.lifetime"],
+          help: s["rules.lifetime"],
+        }
+      : {
+          key: "currentConsistency",
+          value: consistency ? formatStat(consistency.current) : unknown,
+          label: s.progressCurrentConsistency,
+          help: s.progressHelpCurrentConsistency,
+        },
     {
       key: "totalReviews",
       value: metrics ? formatStat(metrics.totalReviews) : unknown,
@@ -308,6 +328,7 @@ export default function ProgressScreen() {
                   size="expanded"
                   dayStatuses={dayStatuses}
                   weekStart={weekStart}
+                  selfReported={selfReported}
                 />
               </View>
               {noReviewsYet ? (

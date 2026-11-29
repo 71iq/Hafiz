@@ -1515,6 +1515,93 @@ describe("WP-06 Home streak card", () => {
   }
 });
 
+describe("WP-07 off-app entry and Show streak", () => {
+  const byId = (id: string) => {
+    const fixture = fixtures.find((candidate) => candidate.id === id);
+    if (!fixture) throw new Error(`no fixture ${id}`);
+    return fixture;
+  };
+  /** The fixture with today recorded as a wird day, entered away from Hafiz or not. */
+  const withToday = (fixture: Fixture, offApp: boolean): Fixture => ({
+    ...fixture,
+    id: `${fixture.id}+today${offApp ? "-offapp" : ""}`,
+    history: [...fixture.history, { on: 0, status: "done", ...(offApp ? { offApp: true } : {}) }],
+  });
+
+  it("cp2-offapp-milestone: the entry that reaches 7 shows done everywhere and celebrates nothing until a session end (6.5)", () => {
+    const fixture = byId("cp2-offapp-milestone");
+    const recited = buildCase(withToday(fixture, false));
+    const offApp = buildCase(withToday(fixture, true));
+    for (const language of LANGUAGES) {
+      expect(recited.home(recited.now).card[language].model.message.key).toBe("home.milestone");
+      expect(recited.widgetAt(language, recited.now)!.state).toBe("milestone");
+      const card = offApp.home(offApp.now).card[language];
+      expect(card.view.dayState).toBe("DAY-DONE");
+      expect(card.view.flags).toMatchObject({ offApp: true, milestone: false, lifetimeMilestone: false });
+      expect(card.model.message).toEqual({ key: "home.done", text: strings[language]["home.done"] });
+      // 2.9 DAY-DONE offApp: the A06 poster, not the milestone's A07.
+      expect(card.model.zayt?.pose).toBe("done");
+      expect(card.model.offApp).toBeNull();
+      expect(offApp.widgetAt(language, offApp.now)!.state).toBe("done");
+    }
+    // The streak and wird days still count the day.
+    expect(offApp.home(offApp.now).card.en.view.facts.streak).toBe(7);
+  });
+
+  it("cp3-offapp-2345-stake: the entry is offered on the card at 23:45, and once made the day reads done, not eager", () => {
+    const fixture = byId("cp3-offapp-2345-stake");
+    const open = caseOf(fixture);
+    const done = buildCase(withToday(fixture, true));
+    for (const language of LANGUAGES) {
+      const offer = open.home(open.now).card[language].model.offApp!;
+      expect(offer.today?.text).toBe(strings[language]["home.offapp"]);
+      expect(offer.done.text).toBe(strings[language]["home.offapp.done"]);
+      expect(offer.undo.text).toBe(strings[language]["home.offapp.undo"]);
+      const card = done.home(done.now).card[language];
+      expect(card.view.dayState).toBe("DAY-DONE");
+      expect(card.model.message.key).toBe("home.done");
+      expect(card.model.zayt?.mood).not.toBe("eager");
+      expect(done.widgetAt(language, done.now)!.state).toBe("done");
+    }
+    expect(done.home(done.now).card.en.view.facts.stake).toBe("none");
+  });
+
+  it("D-16: the entry never appears in a notification or on the widget", () => {
+    const phrases = LANGUAGES.flatMap((language) => [strings[language]["home.offapp"], strings[language]["home.offapp.done"]]);
+    const found: string[] = [];
+    for (const fixture of fixtures) {
+      const c = caseOf(fixture);
+      const texts = [
+        ...c.slots.flatMap((slot) => LANGUAGES.map((language) => slot.text[language])),
+        ...LANGUAGES.flatMap((language) => c.widget[language].entries.map((entry) => entry.line ?? "")),
+      ];
+      for (const text of texts) if (phrases.some((phrase) => text.includes(phrase))) found.push(`${fixture.id}: ${text}`);
+    }
+    expect(found).toEqual([]);
+  });
+
+  it("cp3-show-streak-off-grace: with the streak hidden no surface names a stake or turns eager, and Home uses plain forms (D-17)", () => {
+    const c = caseOf(byId("cp3-show-streak-off-grace"));
+    const stakeKeys = /^home\.(open\.graceStake|open\.evening|makeup\.stake|makeup\.grace|title$|lifetime$|near|eve$|milestone$)/;
+    for (const at of c.homeInstants) {
+      if (at.getTime() >= c.endOfToday.getTime()) continue;
+      for (const language of LANGUAGES) {
+        const card = c.home(at).card[language];
+        expect(card.view.evening === "graceStake" || card.view.evening === "streakStake").toBe(false);
+        expect(card.view.facts.stake).toBe("none");
+        expect(card.model.title.key).toBe("home.title.plain");
+        expect(card.model.keys.filter((key) => stakeKeys.test(key))).toEqual([]);
+        expect(card.model.zayt?.mood).not.toBe("eager");
+      }
+    }
+    for (const language of LANGUAGES) {
+      for (const entry of c.widgetToday[language]) {
+        expect(["eager", "last"]).not.toContain(entry.level);
+      }
+    }
+  });
+});
+
 describe("WP-04 widget v4", () => {
   const byId = (id: string) => {
     const fixture = fixtures.find((candidate) => candidate.id === id);

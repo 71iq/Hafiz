@@ -139,11 +139,20 @@ const localDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const offset = z.number().int();
 
 /** Later entries override earlier ones on the same date; "none" removes a date. */
+/** `offApp`: the day was entered as done away from Hafiz (D-16, WP-07). */
 const historyEntry = z.union([
   z
-    .object({ from: offset, to: offset, status: z.enum([...STATUSES, "none"]), fullMet: z.boolean().optional() })
+    .object({
+      from: offset,
+      to: offset,
+      status: z.enum([...STATUSES, "none"]),
+      fullMet: z.boolean().optional(),
+      offApp: z.boolean().optional(),
+    })
     .strict(),
-  z.object({ on: offset, status: z.enum([...STATUSES, "none"]), fullMet: z.boolean().optional() }).strict(),
+  z
+    .object({ on: offset, status: z.enum([...STATUSES, "none"]), fullMet: z.boolean().optional(), offApp: z.boolean().optional() })
+    .strict(),
 ]);
 
 const pendingEntry = z
@@ -290,7 +299,10 @@ function buildDays(fixture: Fixture): HabitDay[] {
     for (let day = from; day <= to; day += 1) {
       const date = addDays(fixture.today, day);
       if (entry.status === "none") byDate.delete(date);
-      else byDate.set(date, { localDate: date, status: entry.status as DayStatus, fullMet: entry.fullMet ?? false });
+      else {
+        const day = { localDate: date, status: entry.status as DayStatus, fullMet: entry.fullMet ?? false };
+        byDate.set(date, entry.offApp ? { ...day, offApp: true } : day);
+      }
     }
   }
   return [...byDate.values()].sort((a, b) => (a.localDate < b.localDate ? -1 : 1));
@@ -625,6 +637,7 @@ export function buildCase(
           : { pageUnits: 0, countedMs: 0, memorizeStep: false },
       laterUsed: true,
       address: "m",
+      listener: null,
     };
     return buildHomeCard({
       snapshot,

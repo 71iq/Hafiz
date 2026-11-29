@@ -22,6 +22,7 @@ import {
   setHabitPause,
   type ExcusedDay,
 } from "@/lib/habit/queries";
+import type { OffAppTarget } from "@/lib/habit/off-app";
 import type { HabitPause } from "@/lib/habit/types";
 import { EXCUSE_REASONS, type ExcuseReason } from "@/lib/habit/types";
 import { emitHabitChanged } from "@/lib/habit/use-habit-overview";
@@ -40,6 +41,15 @@ type Props = {
   s: UIStrings;
   /** The reason chosen when the sheet opens, as from the welcome back's travel or illness answer (7.4). */
   initialReason?: ExcuseReason;
+  /**
+   * D-16: "I did my wird away from Hafiz" for the dates it is open (today, yesterday while make-up is
+   * open), as the Home card offers them. A tap stages the entry and closes the sheet.
+   */
+  offApp?: Readonly<{
+    today: string | null;
+    yesterday: string | null;
+    onPress: (target: OffAppTarget) => void;
+  }> | null;
 };
 
 type Tab = "excuse" | "pause";
@@ -94,7 +104,7 @@ function Chip({
  * Excused days and pause (STR-11 to STR-13). Both are free, private and easy to undo. Excused days
  * can be marked 3 days back to 30 ahead; a pause lasts up to 60 days.
  */
-export function HabitBreakSheet({ open, onClose, db, pause, language, isDark, s, initialReason }: Props) {
+export function HabitBreakSheet({ open, onClose, db, pause, language, isDark, s, initialReason, offApp }: Props) {
   const dir = language === "ar" ? "rtl" : "ltr";
   const mutedIcon = mutedIconColor(useSettings().effectiveTheme);
   const [tab, setTab] = useState<Tab>("excuse");
@@ -166,6 +176,29 @@ export function HabitBreakSheet({ open, onClose, db, pause, language, isDark, s,
     <ResponsiveSheet open={open} onClose={onClose} maxWidth={480} maxHeight={720} avoidKeyboard>
       <OverlayHeader title={s.habitBreakTitle} subtitle={s.habitBreakSubtitle} onClose={onClose} isRTL={dir === "rtl"} showHandle />
       <OverlayBody contentContainerClassName="px-5 py-4" contentContainerStyle={{ gap: 16 }}>
+        {offApp && (offApp.today || offApp.yesterday) ? (
+          <View style={{ gap: 8 }}>
+            {([
+              ["today", offApp.today],
+              ["yesterday", offApp.yesterday],
+            ] as const).map(([target, label]) =>
+              label ? (
+                <Button
+                  key={target}
+                  variant="outline"
+                  dir={dir}
+                  className="border border-warm-300 dark:border-neutral-700"
+                  label={label}
+                  disabled={busy}
+                  onPress={() => {
+                    offApp.onPress(target);
+                    onClose();
+                  }}
+                />
+              ) : null,
+            )}
+          </View>
+        ) : null}
         <ToggleGroup<Tab>
           value={tab}
           onValueChange={setTab}

@@ -1,6 +1,9 @@
 import type { LocalDate } from "@/lib/habit/dates";
 import type { RunRules } from "@/lib/habit/rules-date";
 
+/** D-16: the session id prefix of a wird entered as done away from Hafiz (lib/habit/off-app.ts). */
+export const OFF_APP_PREFIX = "!offapp:";
+
 /**
  * How a local day counts toward the wird streak.
  * done: the minimum wird was recited that day.
@@ -100,6 +103,11 @@ export type HabitDay = Readonly<{
   localDate: LocalDate;
   status: DayStatus;
   fullMet: boolean;
+  /**
+   * D-16: the day's wird was entered as done away from Hafiz (an `!offapp:` session id on a done or
+   * made-up day). Absent means false.
+   */
+  offApp?: boolean;
 }>;
 
 export type HabitPause = Readonly<{ start: LocalDate; end: LocalDate }>;
@@ -108,5 +116,8 @@ export type StreakGoal = Readonly<{ target: number; start: LocalDate }>;
 /** The day as streak logic sees it, or null when nothing covers it. */
 export function toHabitDay(row: HabitDayRow): HabitDay | null {
   if (row.status === null) return null;
-  return { localDate: row.local_date, status: row.status, fullMet: row.full_met === 1 };
+  const day = { localDate: row.local_date, status: row.status, fullMet: row.full_met === 1 };
+  return RECITED_STATUSES.has(row.status) && row.source_session_id?.startsWith(OFF_APP_PREFIX)
+    ? { ...day, offApp: true }
+    : day;
 }

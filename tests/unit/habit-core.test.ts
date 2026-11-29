@@ -21,7 +21,9 @@ import {
   type HabitDay,
   type HabitDayRow,
   type HabitPause,
+  toHabitDay,
 } from "@/lib/habit/types";
+import { createOffAppQueue, isOffAppSessionId, OFF_APP_UNDO_MS, offAppSessionId, offAppTargets } from "@/lib/habit/off-app";
 import { userState } from "@/lib/habit/user-state";
 import { changeRestWeekdays, isRestDay, restDaysBetween, restWeekdaysOn, type RestWeekdays, type Weekday } from "@/lib/habit/rest-days";
 import {
@@ -1089,5 +1091,158 @@ describe("engagement settings (WP-03)", () => {
     for (const key of Object.values(HABIT_SETTING_KEYS)) {
       if (key.startsWith("habit_")) expect(isSyncableUserSetting(key)).toBe(true);
     }
+  });
+});
+
+describe("off-app entry (D-16)", () => {
+  function fakeTimers() {
+    const timers = new Map<number, () => void>();
+    let next = 0;
+    let background: (() => void) | null = null;
+    return {
+      deps: {
+        setTimer: (run: () => void) => {
+          next += 1;
+          timers.set(next, run);
+          return next;
+        },
+        clearTimer: (timer: unknown) => {
+          timers.delete(timer as number);
+        },
+        onBackground: (run: () => void) => {
+          background = run;
+          return () => {
+            background = null;
+          };
+        },
+      },
+      fireAll: () => [...timers.values()].forEach((run) => run()),
+      background: () => background?.(),
+      pendingTimers: () => timers.size,
+    };
+  }
+  const entry = (id: string, commit: () => Promise<void>) => ({ id, date: TODAY, target: "today" as const, commit });
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it("waits 8 seconds before it commits", () => {
+    const timers: number[] = [];
+    const queue = createOffAppQueue({ setTimer: (_run, ms) => timers.push(ms), clearTimer: () => undefined });
+    queue.stage(entry("a", async () => undefined));
+    expect(timers).toEqual([OFF_APP_UNDO_MS]);
+    expect(OFF_APP_UNDO_MS).toBe(8_000);
+  });
+
+  it("undo before commit writes nothing; the timer and the background hook are released", async () => {
+    const t = fakeTimers();
+    const commit = jest.fn(async () => undefined);
+    const queue = createOffAppQueue(t.deps);
+    queue.stage(entry("a", commit));
+    expect(queue.pending()?.id).toBe("a");
+    expect(queue.undo("a")).toBe(true);
+    expect(t.pendingTimers()).toBe(0);
+    t.background();
+    t.fireAll();
+    await queue.flush();
+    expect(commit).not.toHaveBeenCalled();
+    expect(queue.pending()).toBeNull();
+    expect(queue.undo("a")).toBe(false);
+  });
+
+  it("commits once on expiry, or at once when the app leaves the foreground", async () => {
+    const t = fakeTimers();
+    const commit = jest.fn(async () => undefined);
+    const queue = createOffAppQueue(t.deps);
+    queue.stage(entry("a", commit));
+    t.fireAll();
+    await tick();
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(queue.undo("a")).toBe(false);
+
+    const other = jest.fn(async () => undefined);
+    queue.stage(entry("b", other));
+    t.background();
+    await tick();
+    t.fireAll();
+    await tick();
+    expect(other).toHaveBeenCalledTimes(1);
+  });
+
+  it("staging a second entry commits the waiting one first", async () => {
+    const t = fakeTimers();
+    const first = jest.fn(async () => undefined);
+    const queue = createOffAppQueue(t.deps);
+    queue.stage(entry("a", first));
+    queue.stage(entry("b", async () => undefined));
+    await tick();
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(queue.pending()?.id).toBe("b");
+  });
+
+  it("offers today while it is open and yesterday while it can be made up, never a staged date or without a plan", () => {
+    const snapshot = (todayStatus: DayStatus | null, makeUpPending: boolean) => ({
+      today: TODAY,
+      streak: { todayStatus, makeUpPending } as Parameters<typeof offAppTargets>[0]["streak"],
+    });
+    expect(offAppTargets(snapshot(null, true), { hasPlan: true })).toEqual({ today: TODAY, yesterday: addDays(TODAY, -1) });
+    expect(offAppTargets(snapshot("done", false), { hasPlan: true })).toEqual({ today: null, yesterday: null });
+    expect(offAppTargets(snapshot("excused", false), { hasPlan: true }).today).toBe(TODAY);
+    expect(offAppTargets(snapshot(null, false), { hasPlan: true, staged: TODAY }).today).toBeNull();
+    expect(offAppTargets(snapshot(null, true), { hasPlan: false })).toEqual({ today: null, yesterday: null });
+  });
+
+  it("marks done and made-up rows with the prefix as off-app, and nothing else", () => {
+    const base: HabitDayRow = {
+      local_date: TODAY,
+      status: "done",
+      earned_status: "done",
+      reason: null,
+      excuse_updated_at: null,
+      minimum_met: 1,
+      full_met: 0,
+      manzil_cycle_completed: 0,
+      source_session_id: offAppSessionId("6f1c2b9e-0d4a-4c1e-9a77-2f0b5d3c8e10"),
+      credited_through: null,
+      tz: "UTC",
+      created_at: "2026-11-13T20:00:00.000Z",
+      updated_at: "2026-11-13T20:00:00.000Z",
+    };
+    expect(toHabitDay(base)).toEqual({ localDate: TODAY, status: "done", fullMet: false, offApp: true });
+    expect(toHabitDay({ ...base, status: "made_up", earned_status: "made_up" })?.offApp).toBe(true);
+    expect(toHabitDay({ ...base, source_session_id: null })?.offApp).toBeUndefined();
+    expect(toHabitDay({ ...base, source_session_id: "3b7e9c10-2d4f-4a8b-9c61-5e0f1a2b3c4d" })?.offApp).toBeUndefined();
+    expect(toHabitDay({ ...base, status: "excused", reason: "other", excuse_updated_at: base.created_at })?.offApp).toBeUndefined();
+    expect(isOffAppSessionId(base.source_session_id)).toBe(true);
+    expect(isOffAppSessionId(null)).toBe(false);
+  });
+
+  it("a real session from another device wins the tie in either order; a session-less reconcile row loses it", () => {
+    const at = "2026-11-13T20:00:00.000Z";
+    const day = (source_session_id: string | null): HabitDayRow => ({
+      local_date: TODAY,
+      status: "done",
+      earned_status: "done",
+      reason: null,
+      excuse_updated_at: null,
+      minimum_met: 1,
+      full_met: 0,
+      manzil_cycle_completed: 0,
+      source_session_id,
+      credited_through: null,
+      tz: "UTC",
+      created_at: at,
+      updated_at: at,
+    });
+    const offApp = day(offAppSessionId("ffffffff-ffff-4fff-8fff-ffffffffffff"));
+    fc.assert(
+      fc.property(fc.uuid(), (uuid) => {
+        const real = day(uuid);
+        expect(mergeHabitDays(offApp, real).source_session_id).toBe(uuid);
+        expect(mergeHabitDays(real, offApp).source_session_id).toBe(uuid);
+      }),
+    );
+    // The fallback id of a runtime without crypto.randomUUID also wins.
+    expect(mergeHabitDays(offApp, day("session_m3x_ab12cd34")).source_session_id).toBe("session_m3x_ab12cd34");
+    // Reconcile writes no session id: the off-app mark stays, so Progress checks the review log (6.2).
+    expect(mergeHabitDays(day(null), offApp).source_session_id).toBe(offApp.source_session_id);
   });
 });

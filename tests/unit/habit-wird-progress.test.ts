@@ -16,8 +16,13 @@ import {
   applyRemoteHabitDay,
   putHabitDay,
   readHabitDayRow,
+  readSelfReportedDates,
+  recordOffAppDay,
   settleHabitDays,
 } from "@/lib/habit/queries";
+import { createOffAppQueue } from "@/lib/habit/off-app";
+import { makeUpCutoffFor } from "@/lib/habit/cutoff";
+import { OFF_APP_PREFIX } from "@/lib/habit/types";
 import { reconcileHabitDaysFromLogs } from "@/lib/habit/reconcile";
 import { HABIT_RULES_CLIENT_KEY, HABIT_SETTING_KEYS, markOldRulesRunsOnce, noteHabitRulesClientOnce, readHabitSettings } from "@/lib/habit/settings";
 import type { HabitDayRow } from "@/lib/habit/types";
@@ -869,5 +874,112 @@ describe("make-up attribution on each review (STR-08)", () => {
     }
     expect((await grade("3:10", atLocalTime(TODAY, 13 * 60 + 9))).wird).toEqual({ kind: "minimum_met", length: 1 });
     expect(await readHabitDayRow(store.db, yesterday)).toBeNull();
+  });
+});
+
+describe("off-app entry (D-16, 6.2)", () => {
+  const yesterday = addDays(TODAY, -1);
+  const context = { surface: "home" as const, stakeDay: false, phase: "open" };
+  const offApp = (target: "today" | "yesterday", minutes: number, id = "6f1c2b9e-0d4a-4c1e-9a77-2f0b5d3c8e10") =>
+    recordOffAppDay(store.db, {
+      id,
+      date: target === "today" ? TODAY : yesterday,
+      target,
+      enteredAt: atLocalTime(TODAY, minutes),
+      now: atLocalTime(TODAY, minutes + 0.15),
+      context,
+    });
+
+  it("an undo before the toast ends writes nothing", async () => {
+    const commit = jest.fn(() => offApp("today", 20 * 60).then(() => undefined));
+    let fire: (() => void) | null = null;
+    const queue = createOffAppQueue({
+      setTimer: (run) => {
+        fire = run;
+        return 1;
+      },
+      clearTimer: () => {
+        fire = null;
+      },
+    });
+    queue.stage({ id: "a", date: TODAY, target: "today", commit });
+    expect(queue.undo("a")).toBe(true);
+    expect(fire).toBeNull();
+    await queue.flush();
+    expect(commit).not.toHaveBeenCalled();
+    expect(await readHabitDayRow(store.db, TODAY)).toBeNull();
+    expect(count("sync_queue", "table_name = 'habit_days'")).toBe(0);
+    expect(count("engagement_log", "kind = 'offapp'")).toBe(0);
+  });
+
+  it("commits once when the toast ends: today done with the !offapp: id, queued for sync and logged", async () => {
+    await seedDone([addDays(TODAY, -2), yesterday]);
+    expect(await offApp("today", 20 * 60)).toBe(true);
+    expect(await readHabitDayRow(store.db, TODAY)).toMatchObject({
+      status: "done",
+      minimum_met: 1,
+      source_session_id: `${OFF_APP_PREFIX}6f1c2b9e-0d4a-4c1e-9a77-2f0b5d3c8e10`,
+    });
+    expect(count("sync_queue", "table_name = 'habit_days'")).toBe(3);
+    const log = store.sql.prepare("SELECT data FROM engagement_log WHERE kind = 'offapp'").get() as { data: string };
+    expect(JSON.parse(log.data)).toMatchObject({ target: "today", date: TODAY, stakeDay: false, phase: "open", listener: false });
+    // A second commit of the same day changes nothing.
+    expect(await offApp("today", 20 * 60 + 1)).toBe(false);
+    const overview = await loadHabitOverview(store.db, { now: atLocalTime(TODAY, 20 * 60 + 2) });
+    expect(overview.streak.length).toBe(3);
+    expect(overview.days.find((day) => day.localDate === TODAY)).toMatchObject({ status: "done", offApp: true });
+  });
+
+  it("makes yesterday up only for a tap before the cutoff, whenever it commits", async () => {
+    await seedDone([addDays(TODAY, -2)]);
+    const cutoff = makeUpCutoffFor(yesterday);
+    const cutoffMinutes = cutoff.getHours() * 60 + cutoff.getMinutes();
+    expect(await offApp("yesterday", cutoffMinutes)).toBe(false);
+    expect(await readHabitDayRow(store.db, yesterday)).toBeNull();
+    const tappedBefore = await recordOffAppDay(store.db, {
+      id: "0a9d7e21-5b3c-4f60-8e14-7c2a9b1d4f33",
+      date: yesterday,
+      target: "yesterday",
+      enteredAt: new Date(cutoff.getTime() - 3_000),
+      now: new Date(cutoff.getTime() + 5_000),
+      context,
+    });
+    expect(tappedBefore).toBe(true);
+    expect(await readHabitDayRow(store.db, yesterday)).toMatchObject({ status: "made_up", minimum_met: 1 });
+  });
+
+  it("a real session on this device takes the day over, so the Board counts it", async () => {
+    await offApp("today", 9 * 60);
+    const session = startReviewSession("wird", { now: atLocalTime(TODAY, 10 * 60) });
+    let event;
+    for (let i = 0; i < 10; i += 1) event = await grade(`2:${i + 1}`, atLocalTime(TODAY, 10 * 60 + i), Rating.Good, { session });
+    expect(event!.wird).toEqual({ kind: "minimum_met", length: 1 });
+    expect(await readHabitDayRow(store.db, TODAY)).toMatchObject({ status: "done", source_session_id: session.id });
+    expect(await readSelfReportedDates(store.db)).toEqual(new Set());
+  });
+
+  it("a real session pulled from another device wins the tie, and a later off-app pull changes nothing", async () => {
+    await offApp("today", 9 * 60);
+    const real = { ...doneDay(TODAY), source_session_id: "3b7e9c10-2d4f-4a8b-9c61-5e0f1a2b3c4d" };
+    await store.db.withTransactionAsync((tx) => applyRemoteHabitDay(tx, real));
+    expect(await readHabitDayRow(store.db, TODAY)).toMatchObject({ source_session_id: real.source_session_id });
+    await offApp("today", 9 * 60 + 5, "ffffffff-ffff-4fff-8fff-ffffffffffff");
+    expect(await readHabitDayRow(store.db, TODAY)).toMatchObject({ source_session_id: real.source_session_id });
+  });
+
+  it("outlines only days no review backs: a reconcile row the review log proves is never shown as off-app", async () => {
+    await offApp("today", 9 * 60);
+    expect(await readSelfReportedDates(store.db)).toEqual(new Set([TODAY]));
+    // Another device's reviews for the same date arrive; the off-app id still wins the tie with a
+    // reconcile row (null session), but the review log now backs the date.
+    store.sql
+      .prepare(
+        `INSERT INTO study_log (card_id, rating, state, due, stability, difficulty, elapsed_days, scheduled_days, reviewed_at,
+          local_date, grader) VALUES ('2:1', 3, 2, ?, 1, 1, 0, 1, ?, ?, 'self')`,
+      )
+      .run(atLocalTime(TODAY, 8 * 60).toISOString(), atLocalTime(TODAY, 8 * 60).toISOString(), TODAY);
+    await store.db.withTransactionAsync((tx) => applyRemoteHabitDay(tx, doneDay(TODAY)));
+    expect(await readHabitDayRow(store.db, TODAY)).toMatchObject({ source_session_id: expect.stringMatching(/^!offapp:/) });
+    expect(await readSelfReportedDates(store.db)).toEqual(new Set());
   });
 });
