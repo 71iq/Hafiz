@@ -12,7 +12,7 @@ const CONVERSION_WINDOW_MS = 2 * 60 * 60 * 1000;
 const LOG_RETENTION_DAYS = 90;
 
 const LOG_COLUMNS =
-  "id, type, template_id, local_date, scheduled_for, os_id, delivered_at, opened_at, converted, cancelled_at";
+  "id, type, template_id, local_date, scheduled_for, os_id, delivered_at, opened_at, converted, cancelled_at, language, pool, surface";
 
 
 type FiredFields = Pick<NotificationLogRow, "scheduled_for" | "cancelled_at"> &
@@ -159,7 +159,7 @@ export async function readBackoffRows(
 
 export async function insertLogRow(db: DatabaseExecutor, row: NotificationLogRow): Promise<void> {
   await db.runAsync(
-    `INSERT OR REPLACE INTO notification_log (${LOG_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT OR REPLACE INTO notification_log (${LOG_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       row.id,
       row.type,
@@ -171,7 +171,56 @@ export async function insertLogRow(db: DatabaseExecutor, row: NotificationLogRow
       row.opened_at,
       row.converted,
       row.cancelled_at,
+      row.language ?? null,
+      row.pool ?? null,
+      row.surface ?? null,
     ],
+  );
+}
+
+/** 3.9: the scheduled reminders' surface in the log. */
+export const NOTIFICATION_SURFACE = "notification";
+
+/**
+ * 3.9, 3.16: per template, the reminders sent in `language` over the last 90 days and how many were
+ * followed by a session start within 2 hours (`converted`). Only rows whose response window has
+ * closed count, so a reminder still within its 2 hours is not taken as ignored. Rows from before the
+ * language column count for the current language, the only one most installs ever used.
+ */
+export async function readTemplateStats(
+  db: DatabaseExecutor,
+  { now, language }: { now: Date; language: string },
+): Promise<Map<string, { sends: number; starts: number }>> {
+  const settled = new Date(now.getTime() - CONVERSION_WINDOW_MS).toISOString();
+  const since = new Date(now.getTime() - LOG_RETENTION_DAYS * 86_400_000).toISOString();
+  const rows = await db.getAllAsync<{ template_id: string; sends: number; starts: number | null }>(
+    `SELECT template_id, COUNT(*) AS sends, SUM(converted) AS starts FROM notification_log
+      WHERE scheduled_for >= ? AND scheduled_for <= ?
+        AND (delivered_at IS NOT NULL OR cancelled_at IS NULL)
+        AND (delivered_at IS NULL OR delivered_at <= ?)
+        AND (language IS NULL OR language = ?)
+        AND (surface IS NULL OR surface = ?)
+      GROUP BY template_id`,
+    [since, settled, settled, language, NOTIFICATION_SURFACE],
+  );
+  return new Map(rows.map((row) => [row.template_id, { sends: row.sends, starts: row.starts ?? 0 }]));
+}
+
+/**
+ * 3.9: the reminders this device showed or is showing late over the last 90 days, for the line
+ * history: every row past its time that was not cancelled before it showed.
+ */
+export async function readShownReminders(
+  db: DatabaseExecutor,
+  now: Date,
+): Promise<Pick<NotificationLogRow, "type" | "template_id" | "local_date" | "scheduled_for">[]> {
+  const since = new Date(now.getTime() - LOG_RETENTION_DAYS * 86_400_000).toISOString();
+  return db.getAllAsync(
+    `SELECT type, template_id, local_date, scheduled_for FROM notification_log
+      WHERE scheduled_for >= ? AND scheduled_for <= ? AND (cancelled_at IS NULL OR delivered_at IS NOT NULL)
+        AND (surface IS NULL OR surface = ?)
+      ORDER BY scheduled_for`,
+    [since, now.toISOString(), NOTIFICATION_SURFACE],
   );
 }
 

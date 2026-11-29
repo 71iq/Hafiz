@@ -9,7 +9,6 @@ import {
   renderNotification,
   templateById,
   type TemplateFamily,
-  type TemplateUse,
   type TemplateVars,
 } from "@/lib/notifications/templates";
 import { isReminderData } from "@/lib/notifications/platform-types";
@@ -156,7 +155,7 @@ describe("back-off counting (8.11, NOT-09)", () => {
   });
 });
 
-describe("templates (engagement 8.1, 8.2, NOT-12)", () => {
+describe("templates (engagement 8.1, 8.2; selection rules in notifications-templates)", () => {
   const placeholders = (text: string) =>
     [...new Set([...text.matchAll(/\{\{([^}:]+)(?::\w+)?\}\}/g)].map((match) => ({ n: "days", lifetimeN: "lifetime", milestone: "milestoneDays", lifetimeMilestoneN: "lifetimeMilestone", k: "kDays" } as Record<string, string>)[match[1]] ?? match[1]))].sort();
   const PLAIN_ALWAYS = { step: "pages:1", makeUpStep: "pages:2", cutoff: "dhuhr", awake: 1 } as const;
@@ -178,9 +177,11 @@ describe("templates (engagement 8.1, 8.2, NOT-12)", () => {
   it("keeps template ids unique and leaves out lines whose predicate the planner cannot prove", () => {
     const ids = NOTIFICATION_TEMPLATES.map((template) => template.id);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const key of ["notifTWirdZ5", "notifTWirdZ10", "notifTGsP5", "notifTBackSZ5", "notifTBack7Z2", "notifTBack14Z2"]) {
+    for (const key of ["notifTWirdZ5", "notifTWirdZ10", "notifTGsP5", "notifTBack7Z2", "notifTBack14Z2"]) {
       expect({ key, planned: templateById(key) !== undefined }).toEqual({ key, planned: false });
     }
+    // 3.9 (WP-10): `best` and `longest ≥ 7` are proved by the planner now.
+    expect(templateById("notifTBackSZ5")?.needs).toEqual(expect.arrayContaining(["best", "longestDays", "streakShown"]));
   });
 
   it("plans stake lines only with the deadline's proof, and adult lines only for an adult (P-04, 8.0)", () => {
@@ -209,43 +210,14 @@ describe("templates (engagement 8.1, 8.2, NOT-12)", () => {
     }
   });
 
-  it("picks among templates not used for 15 days, then the least recently used", () => {
-    const at = NOW;
-    const kahf = NOTIFICATION_TEMPLATES.filter((template) => template.type === "friday_kahf" && template.needs.length === 0);
-    const recent: TemplateUse[] = kahf.slice(1).map((template, index) => ({ templateId: template.id, at: daysAgo(index + 1) }));
-    expect(chooseTemplate({ type: "friday_kahf", at, vars: {}, history: recent, random: () => 0.99 })?.id).toBe(kahf[0].id);
-
-    const allRecent: TemplateUse[] = kahf.map((template, index) => ({ templateId: template.id, at: daysAgo(index + 1) }));
-    expect(chooseTemplate({ type: "friday_kahf", at, vars: {}, history: allRecent, random: () => 0 })?.id).toBe(kahf[kahf.length - 1].id);
-  });
-
-  it("never repeats a template within 15 days while a fresh one is eligible", () => {
-    fc.assert(
-      fc.property(fc.array(fc.double({ min: 0, max: 0.999999, noNaN: true }), { minLength: 1, maxLength: 30 }), (rolls) => {
-        const history: TemplateUse[] = [];
-        rolls.forEach((roll, index) => {
-          const at = new Date(NOW.getTime() + index * DAY);
-          const chosen = chooseTemplate({ type: "comeback", at, vars: PLAIN_ALWAYS, history, random: () => roll })!;
-          const fresh = NOTIFICATION_TEMPLATES.filter(
-            (template) =>
-              template.family === "comebackShort" &&
-              template.needs.every((name) => name in PLAIN_ALWAYS) &&
-              !history.some((use) => use.templateId === template.id && at.getTime() - use.at.getTime() < 15 * DAY),
-          );
-          if (fresh.length > 0) expect(fresh.map((template) => template.id)).toContain(chosen.id);
-          history.push({ templateId: chosen.id, at });
-        });
-      }),
-    );
-  });
-
   it("only picks lines whose values and predicates hold, and Zayt lines only with Show Zayt", () => {
     fc.assert(
       fc.property(fc.double({ min: 0, max: 0.999999, noNaN: true }), fc.boolean(), (roll, zayt) => {
         const vars = { ...PLAIN_ALWAYS, ...(zayt ? { zayt: 1 } : {}) };
         const chosen = chooseTemplate({ type: "wird_reminder", at: NOW, vars, history: [], random: () => roll })!;
         expect(chosen.needs.every((name) => name in vars)).toBe(true);
-        if (!zayt) expect(chosen.zayt).toBe(false);
+        // 8.0, 3.9: two voices, never mixed: Show Zayt on draws from the Zayt pool.
+        expect(chosen.zayt).toBe(zayt);
       }),
     );
     expect(chooseTemplate({ type: "season", family: "season", at: NOW, vars: { ...PLAIN_ALWAYS, season: "ramadan" }, history: [], random: () => 0.5 })?.id).toBe(

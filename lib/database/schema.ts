@@ -427,7 +427,10 @@ export async function createSchema(db: DatabaseExecutor): Promise<void> {
       delivered_at TEXT,
       opened_at TEXT,
       converted INTEGER NOT NULL DEFAULT 0,
-      cancelled_at TEXT
+      cancelled_at TEXT,
+      language TEXT,
+      pool TEXT,
+      surface TEXT
     );
 
     -- Engagement history on this device (P-02): stored line picks, offers and their answers, motivation
@@ -753,6 +756,11 @@ export async function migrateUserSchema(db: DatabaseExecutor, known?: TableColum
   // STR-08: the missed day this review was graded toward, while that day could still be made up.
   await addColumnIfMissing(db, columns, "study_log", "makeup_for", "makeup_for TEXT");
   await addColumnIfMissing(db, columns, "study_cards", "tier", "tier TEXT");
+  // Engagement 3.9, 3.16: the language, voice pool and surface of each scheduled reminder, so success
+  // counts are per language. Rows from before have none; notification_log never syncs.
+  await addColumnIfMissing(db, columns, "notification_log", "language", "language TEXT");
+  await addColumnIfMissing(db, columns, "notification_log", "pool", "pool TEXT");
+  await addColumnIfMissing(db, columns, "notification_log", "surface", "surface TEXT");
   await addColumnIfMissing(db, columns, "study_cards", "tier_changed_at", "tier_changed_at TEXT");
 
   await db.execAsync(`

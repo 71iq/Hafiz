@@ -188,14 +188,37 @@ export async function storePick(
     date,
     slot,
     key,
+    shownAt,
     now = new Date(),
-  }: { surface: string; date: LocalDate; slot: string; key: string; now?: Date },
+  }: {
+    surface: string;
+    date: LocalDate;
+    slot: string;
+    key: string;
+    /** 3.9: the instant the line shows, when it is not the publish time (a planned notification). */
+    shownAt?: Date;
+    now?: Date;
+  },
 ): Promise<void> {
   await db.runAsync(
     `INSERT OR REPLACE INTO engagement_log (id, kind, local_date, at, surface, slot, key, data)
-     VALUES (?, 'pick', ?, ?, ?, ?, ?, '{}')`,
-    [pickId(surface, date, slot), date, now.toISOString(), surface, slot, key],
+     VALUES (?, 'pick', ?, ?, ?, ?, ?, ?)`,
+    [
+      pickId(surface, date, slot),
+      date,
+      now.toISOString(),
+      surface,
+      slot,
+      key,
+      shownAt ? JSON.stringify({ shownAt: shownAt.toISOString() }) : "{}",
+    ],
   );
+}
+
+/** 3.9: the instant a stored pick shows: its `shownAt`, else the time it was stored. */
+export function pickShownAt(event: EngagementEvent): Date {
+  const shown = typeof event.data.shownAt === "string" ? Date.parse(event.data.shownAt) : Number.NaN;
+  return new Date(Number.isFinite(shown) ? shown : Date.parse(event.at));
 }
 
 export async function readPick(
@@ -230,6 +253,30 @@ export async function readPicks(db: DatabaseExecutor, surface: string, since: Lo
     [surface, since],
   );
   return rows.map(toEngagementEvent);
+}
+
+/**
+ * Device-only: this install's random salt for seeded line picks (3.9), so two installs on one
+ * account do not draw the same lines in step. Outside the device_engagement_ prefix: clearing
+ * engagement data keeps it, as it says nothing about the user.
+ */
+export const LINE_SALT_KEY = "device_line_salt";
+
+/** 3.9: the install salt, made on first use. */
+export async function readLineSalt(db: DatabaseExecutor, now: Date = new Date()): Promise<string> {
+  const read = () =>
+    db.getFirstAsync<{ value: string }>("SELECT value FROM user_settings WHERE key = ? AND deleted_at IS NULL", [
+      LINE_SALT_KEY,
+    ]);
+  const known = await read();
+  if (known?.value) return known.value;
+  await db.runAsync(
+    `INSERT INTO user_settings (key, value, updated_at, deleted_at) VALUES (?, ?, ?, NULL)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, deleted_at = NULL
+     WHERE user_settings.deleted_at IS NOT NULL OR user_settings.value = ''`,
+    [LINE_SALT_KEY, createId("salt"), now.toISOString()],
+  );
+  return (await read())?.value ?? "";
 }
 
 /** Rows older than 180 days go. Runs at database start. */

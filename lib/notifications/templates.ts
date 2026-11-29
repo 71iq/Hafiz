@@ -1,6 +1,8 @@
 import { toArabicNumber } from "@/lib/arabic";
 import { renderCopy, type CopyValues } from "@/lib/engagement/copy";
 import { COPY_META, type CopyMeta } from "@/lib/engagement/copy-meta";
+import { premiseArcAllows } from "@/lib/engagement/premise-arcs";
+import { pooledStats, selectLine, type LineStats, type LineUse } from "@/lib/engagement/select";
 import type { StepAmount } from "@/lib/engagement/step";
 import { weekdayOf, type LocalDate } from "@/lib/habit/dates";
 import { notificationsStrings, type NotificationStringKey } from "@/lib/i18n/features/notifications";
@@ -48,6 +50,10 @@ import { COUNTED_FOR_BACKOFF, WIRD_TYPES, type NotificationType, type PlannedSlo
  * - l3: 8 wird days or more before the date, the LS-3 entry (`L3+`, 3.3).
  * - multiDevice: another device was active in the last 7 days (2.9.3), so the evening kinds,
  *   bedtime, make-up and earn-back families use only their `cond` lines.
+ * - best, longestDays: the best streak is not the run that just ended (`best`), and the best streak
+ *   when it is 7 days or more and the streak is shown (`longest ≥ 7`).
+ * - ramadan: the date is in Ramadan, for `!ramadan` lines.
+ * - lifetimeTier: the lifetime tier before the date (D-35), for the premise arcs (D-57).
  */
 export type TemplateVar =
   | "days"
@@ -88,7 +94,10 @@ export type TemplateVar =
   | "yW"
   | "season"
   | "l3"
-  | "multiDevice";
+  | "multiDevice"
+  | "best"
+  | "longestDays"
+  | "lifetimeTier";
 
 /** The pool a slot draws from. */
 export type TemplateFamily =
@@ -212,6 +221,7 @@ const VARIABLE_VALUE: Readonly<Record<string, TemplateVar>> = {
   need: "needDays",
   count: "count",
   target: "target",
+  longestDays: "longestDays",
 };
 
 /** Predicates the planner can prove today, and the flag or value each needs. */
@@ -235,6 +245,8 @@ const PREDICATE_NEEDS: Readonly<Record<string, readonly TemplateVar[]>> = {
   hold: ["hold"],
   // The milestone evening's lifetime lines (8.2.4); the planner sets the value only for that kind.
   lifetime: ["lifetimeMilestone"],
+  best: ["best"],
+  "longest ≥ 7": ["longestDays"],
 };
 
 /** Predicates that fix a number: the first-week day and the milestone distance (8.2.4). */
@@ -271,6 +283,7 @@ const GAP_TIER = /^gap (2-6|7-13|14-29|30\+)$/;
 const SEASON_OF_KEY: Readonly<Record<string, string>> = {
   notifTSeasonRamadan: "ramadan",
   notifTSeasonMuharram: "muharram",
+  notifTSeasonShawwal: "shawwal",
 };
 
 function templateFromMeta(key: string, meta: CopyMeta): NotificationTemplate | null {
@@ -285,6 +298,10 @@ function templateFromMeta(key: string, meta: CopyMeta): NotificationTemplate | n
     // 8.2.3 twins: a day-2 line for a first week that follows a broken first run.
     if (pred === "not first") {
       without.push("first");
+      continue;
+    }
+    if (pred === "!ramadan") {
+      without.push("ramadan");
       continue;
     }
     const fixed = predicateValues(pred);
@@ -392,12 +409,21 @@ export function countsForBackoff(type: string, templateId: string | null | undef
   return COUNTED_FOR_BACKOFF.has(type as NotificationType) || isMergedKahf(type, templateId);
 }
 
-/** NOT-12: a template is not repeated within 15 days for the same type. */
-export const NO_REPEAT_DAYS = 15;
-const DAY_MS = 86_400_000;
-
+/**
+ * A line this surface showed: a delivered notification, a stored pick whose instant passed, or an
+ * earlier slot of the same plan.
+ */
 export type TemplateUse = Readonly<{ templateId: string; at: Date }>;
 export type TemplateVars = Readonly<Partial<Record<TemplateVar, string | number>>>;
+/** 3.16: sends and 2-hour session starts per template id, in the reminder's language, over 90 days. */
+export type TemplateStats = ReadonlyMap<string, LineStats>;
+
+/** The notification log's `pool` column: which voice a template speaks in (8.0). */
+export type TemplatePool = "zayt" | "plain";
+
+export function poolOf(template: NotificationTemplate): TemplatePool {
+  return template.zayt ? "zayt" : "plain";
+}
 
 function present(vars: TemplateVars, name: TemplateVar): boolean {
   const value = vars[name];
@@ -424,6 +450,8 @@ const COND_FAMILIES: ReadonlySet<TemplateFamily> = new Set<TemplateFamily>([
 
 function eligible(template: NotificationTemplate, vars: TemplateVars): boolean {
   if (present(vars, "multiDevice") && COND_FAMILIES.has(template.family) && !template.cond) return false;
+  const tier = vars.lifetimeTier;
+  if (!premiseArcAllows(template.key, typeof tier === "number" ? { lifetimeTier: tier } : null)) return false;
   return (
     template.needs.every((name) => present(vars, name)) &&
     template.without.every((name) => !present(vars, name)) &&
@@ -449,10 +477,34 @@ export function hasTemplate(type: NotificationType, family: TemplateFamily | und
 }
 
 /**
- * Picks a template of the slot's family: at random among eligible templates not used in the last 15
- * days, falling back to the least recently used eligible template. With Show Zayt on, Zayt lines and
- * plain lines share the pool; off, only plain lines are eligible. Returns null when no template of
- * the family has what it needs.
+ * The pool a slot draws from (8.0, 3.9): with Show Zayt on, the family's eligible Zayt lines, else
+ * its plain lines. A family with no eligible Zayt line (al-Kahf, quiet notices, the second sitting,
+ * or predicates that leave none) uses its plain lines. Each pool holds its family's `*` line.
+ */
+function poolFor(usable: readonly NotificationTemplate[], vars: TemplateVars): NotificationTemplate[] {
+  const zayt = usable.filter((template) => template.zayt);
+  if (present(vars, "zayt") && zayt.length > 0) return zayt;
+  return usable.filter((template) => !template.zayt);
+}
+
+/** Stats by string key: two ids that share a key (8.2.4 shared lines) are one line to the reader. */
+function statsByKey(stats: TemplateStats | undefined): Map<string, LineStats> {
+  const byKey = new Map<string, LineStats>();
+  for (const [id, line] of stats ?? []) {
+    const key = templateById(id)?.key ?? id;
+    const known = byKey.get(key);
+    byKey.set(key, known ? { sends: known.sends + line.sends, starts: known.starts + line.starts } : line);
+  }
+  return byKey;
+}
+
+/**
+ * 3.9: the template for a slot. The stored pick (`preferredId`) is kept while it is still in the
+ * slot's pool, so a replan with no state change keeps the words. Otherwise selectLine draws from the
+ * pool: no line shown on this surface in the last 10 days, then the month-2 variety rule, weighted by
+ * the line's local success rate against its family's (capped to 0.8 to 1.25), a 15-day recency
+ * penalty and a novelty bonus. `history` is this surface's (see TemplateUse); `random` is seeded per
+ * date and slot by the caller. Returns null when no template of the family has what it needs.
  */
 export function chooseTemplate(input: {
   type: NotificationType;
@@ -462,29 +514,33 @@ export function chooseTemplate(input: {
   history: readonly TemplateUse[];
   random: () => number;
   preferredId?: string | null;
+  stats?: TemplateStats;
 }): NotificationTemplate | null {
-  const { at, vars, history, random } = input;
-  const usable = eligiblePool(input.type, input.family, vars);
-  if (usable.length === 0) return null;
+  const { at, vars } = input;
+  const pool = poolFor(eligiblePool(input.type, input.family, vars), vars);
+  if (pool.length === 0) return null;
 
-  const preferred = input.preferredId ? usable.find((template) => template.id === input.preferredId) : undefined;
+  const preferred = input.preferredId ? pool.find((template) => template.id === input.preferredId) : undefined;
   if (preferred) return preferred;
 
-  const lastUse = new Map<string, number>();
-  for (const use of history) {
-    const time = use.at.getTime();
-    if (time > at.getTime()) continue;
-    lastUse.set(use.templateId, Math.max(lastUse.get(use.templateId) ?? -Infinity, time));
-  }
-  const fresh = usable.filter((template) => {
-    const last = lastUse.get(template.id);
-    return last === undefined || at.getTime() - last >= NO_REPEAT_DAYS * DAY_MS;
+  const history: LineUse[] = input.history.map((use) => ({
+    key: templateById(use.templateId)?.key ?? use.templateId,
+    at: use.at.getTime(),
+  }));
+  const stats = statsByKey(input.stats);
+  const familyName = input.family ?? TYPE_FAMILY[input.type];
+  const familyKeys = new Set(
+    NOTIFICATION_TEMPLATES.filter((template) => template.family === familyName).map((template) => template.key),
+  );
+  return selectLine({
+    candidates: pool,
+    keyOf: (template) => template.key,
+    at,
+    history,
+    random: input.random,
+    stats,
+    family: pooledStats(familyKeys, stats),
   });
-  if (fresh.length > 0) {
-    const index = Math.min(fresh.length - 1, Math.floor(random() * fresh.length));
-    return fresh[index];
-  }
-  return [...usable].sort((a, b) => (lastUse.get(a.id) ?? -Infinity) - (lastUse.get(b.id) ?? -Infinity))[0];
 }
 
 /** 8.1 notifTitleSeason: the season's name. */
@@ -663,6 +719,7 @@ function copyValues(
       case "needDays":
       case "count":
       case "target":
+      case "longestDays":
         values[name] = Number(raw);
         break;
       case "season": {

@@ -1,5 +1,7 @@
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
-import type { LocalDate } from "@/lib/habit/dates";
+import { pickShownAt, readPicks, storePick } from "@/lib/engagement/log";
+import { SUCCESS_WINDOW_DAYS } from "@/lib/engagement/select";
+import { addDays, type LocalDate } from "@/lib/habit/dates";
 import { deviceClock, type DayClock } from "@/lib/notifications/clock";
 import { projectHabit } from "@/lib/notifications/habit-projection";
 import { isSetAsideToday, planNotifications } from "@/lib/notifications/planner";
@@ -14,7 +16,7 @@ import {
   writeLocalSetting,
   writeReminderPref,
 } from "@/lib/notifications/settings";
-import { renderNotification, type Language } from "@/lib/notifications/templates";
+import { renderNotification, type Language, type TemplateUse } from "@/lib/notifications/templates";
 import { WIRD_TYPES, type NotificationType, type RamadanAnchor, type ReminderRoute } from "@/lib/notifications/types";
 
 export type ReminderBanner =
@@ -28,17 +30,29 @@ export type ReminderBanner =
       route: ReminderRoute;
     }>;
 
-/** A small seeded generator, so the banner's template stays the same through the day. */
-function seededRandom(seed: string): () => number {
-  let state = 0;
-  for (const char of seed) state = (Math.imul(state, 31) + char.charCodeAt(0)) >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let value = state;
-    value = Math.imul(value ^ (value >>> 15), value | 1);
-    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
-    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
-  };
+/** 3.9: the banner is its own surface, with its own stored picks and 10-day rule. */
+export const BANNER_SURFACE = "banner";
+
+/** The banner's earlier lines (picks whose instant passed) and today's stored picks by type. */
+async function readBannerLines(
+  db: DatabaseExecutor,
+  today: LocalDate,
+  now: Date,
+): Promise<{ history: TemplateUse[]; preferred: Map<string, string> }> {
+  try {
+    const picks = await readPicks(db, BANNER_SURFACE, addDays(today, -SUCCESS_WINDOW_DAYS));
+    const history: TemplateUse[] = [];
+    const preferred = new Map<string, string>();
+    for (const pick of picks) {
+      if (pick.slot === null || pick.key === null) continue;
+      if (pick.localDate === today) preferred.set(`${pick.slot}|${today}`, pick.key);
+      else if (pickShownAt(pick).getTime() <= now.getTime()) history.push({ templateId: pick.key, at: pickShownAt(pick) });
+    }
+    return { history, preferred };
+  } catch (error) {
+    console.warn("[Reminders] Could not read the banner's lines:", error);
+    return { history: [], preferred: new Map() };
+  }
 }
 
 const STATE_FOR_TYPE: Partial<Record<NotificationType, readonly string[]>> = {
@@ -93,6 +107,7 @@ export async function loadReminderBanner(
   if (reminderPlatform.supportsScheduling && (await reminderPlatform.getPermission()).status === "granted") return null;
 
   const dayStart = clock.at(today, 0);
+  const lines = await readBannerLines(db, today, now);
   const plan = planNotifications({
     ...input,
     // Plan from just before midnight so every slot of today counts as upcoming.
@@ -101,7 +116,9 @@ export async function loadReminderBanner(
     backoff: 0,
     delivered: [],
     remindLater: null,
-    random: seededRandom(today),
+    surface: BANNER_SURFACE,
+    lineHistory: lines.history,
+    preferredTemplates: lines.preferred,
   });
   const snapshot = projectHabit(input, today, now).snapshot;
   const minimumMet = snapshot.streak.todayStatus === "done";
@@ -139,6 +156,10 @@ export async function loadReminderBanner(
   if (dismissed?.local_date === today && dismissed.kind === latest.type) return null;
 
   const { title, body } = renderNotification(latest, context.language, context.surahNames);
+  // D-10: the line shown is the banner's pick for today and its type, so it holds through the day.
+  await storePick(db, { surface: BANNER_SURFACE, date: today, slot: latest.type, key: latest.templateId, now }).catch(
+    (error: unknown) => console.warn("[Reminders] Could not store the banner's line:", error),
+  );
   return { kind: "reminder", type: latest.type, localDate: today, title, body, route: latest.route };
 }
 

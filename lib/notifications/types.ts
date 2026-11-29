@@ -176,4 +176,10 @@ export type NotificationLogRow = {
   opened_at: string | null;
   converted: number;
   cancelled_at: string | null;
+  /** 3.9: the language the reminder was worded in, "en" or "ar"; null on rows from before. */
+  language?: string | null;
+  /** 3.9: the template's voice pool, "zayt" or "plain"; null on rows from before. */
+  pool?: string | null;
+  /** 3.9: where it showed, "notification" for a scheduled reminder; null on rows from before. */
+  surface?: string | null;
 };

@@ -1294,3 +1294,84 @@ describe("the second sitting for review (REMIND-07)", () => {
     expect(await loadReviewSittingAhead(store.db, { now: at(TODAY, 9) })).toBeNull();
   });
 });
+
+describe("line memory and success counts (3.9, WP-10)", () => {
+  const picks = (surface: string) =>
+    store.sql
+      .prepare("SELECT local_date, slot, key, data FROM engagement_log WHERE kind = 'pick' AND surface = ? ORDER BY local_date, slot")
+      .all(surface) as { local_date: string; slot: string; key: string; data: string }[];
+  const bodies = () =>
+    fake.scheduled.map((item) => `${item.data.localDate} ${item.data.type} ${item.request.body}`).sort();
+
+  it("logs each reminder's language, pool and surface, and stores its line as the notification pick", async () => {
+    await seed(lastDays(5));
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "ar" });
+    const rows = store.sql.prepare("SELECT type, template_id, local_date, scheduled_for, language, pool, surface FROM notification_log").all() as Record<string, string>[];
+    expect(rows.length).toBe(fake.scheduled.length);
+    for (const row of rows) {
+      expect(row).toEqual(expect.objectContaining({ language: "ar", pool: "zayt", surface: "notification" }));
+    }
+    const stored = picks("notification");
+    expect(stored.map((pick) => `${pick.local_date} ${pick.slot} ${pick.key}`).sort()).toEqual(
+      rows.map((row) => `${row.local_date} ${row.type} ${row.template_id}`).sort(),
+    );
+    // Each pick carries the instant it shows, so it counts for the 10-day rule from then (3.9).
+    for (const pick of stored) {
+      const row = rows.find((item) => item.local_date === pick.local_date && item.type === pick.slot)!;
+      expect(JSON.parse(pick.data)).toEqual({ shownAt: row.scheduled_for });
+    }
+  });
+
+  it("keeps every reminder's words from the stored picks when the install salt changes", async () => {
+    await seed(lastDays(5));
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    const before = bodies();
+    // The OS loses the reminders (a reinstall of the schedule) and the salt is new: only the picks remain.
+    fake.scheduled = [];
+    await store.db.runAsync("DELETE FROM notification_log");
+    await store.db.runAsync("UPDATE user_settings SET value = 'another-salt' WHERE key = 'device_line_salt'");
+    await rescheduleReminders(store.db, { now: at(TODAY, 3, 20), language: "en" });
+    expect(bodies()).toEqual(before);
+  });
+
+  it("reads the success counts in the reminder's language, from settled rows only", async () => {
+    await seed(lastDays(5));
+    const add = (id: string, template: string, daysAgo: number, language: string | null, converted: number) =>
+      store.db.runAsync(
+        `INSERT INTO notification_log (id, type, template_id, local_date, scheduled_for, os_id, delivered_at, opened_at, converted, cancelled_at, language, pool, surface)
+         VALUES (?, 'wird_reminder', ?, ?, ?, NULL, ?, NULL, ?, NULL, ?, 'zayt', 'notification')`,
+        [id, template, addDays(TODAY, -daysAgo), at(addDays(TODAY, -daysAgo), 5).toISOString(), at(addDays(TODAY, -daysAgo), 5).toISOString(), converted, language],
+      );
+    await add("en-1", "notifTWirdZ3", 3, "en", 1);
+    await add("en-2", "notifTWirdZ3", 4, "en", 0);
+    await add("old-1", "notifTWirdZ3", 5, null, 1);
+    await add("ar-1", "notifTWirdZ3", 6, "ar", 1);
+    await add("ar-2", "notifTWirdZ13", 7, "ar", 1);
+    // Still inside its 2-hour window: not counted yet.
+    await store.db.runAsync(
+      `INSERT INTO notification_log (id, type, template_id, local_date, scheduled_for, os_id, delivered_at, opened_at, converted, cancelled_at, language)
+       VALUES ('open-1', 'wird_reminder', 'notifTWirdZ3', ?, ?, NULL, ?, NULL, 0, NULL, 'en')`,
+      [TODAY, at(TODAY, 5).toISOString(), at(TODAY, 5).toISOString()],
+    );
+    const { input } = await loadReminderContext(store.db, { now: at(TODAY, 6), language: "en" });
+    expect(Object.fromEntries(input.templateStats ?? [])).toEqual({ notifTWirdZ3: { sends: 3, starts: 2 } });
+    // Every shown reminder joins the line history, whatever its language.
+    expect(input.lineHistory?.map((use) => use.templateId).sort()).toEqual(
+      ["notifTWirdZ13", "notifTWirdZ3", "notifTWirdZ3", "notifTWirdZ3", "notifTWirdZ3", "notifTWirdZ3"].sort(),
+    );
+  });
+
+  it("gives the in-app banner its own stored pick, so its line holds through the day", async () => {
+    fake.supportsScheduling = false;
+    await seed(lastDays(5));
+    const first = await loadReminderBanner(store.db, { now: at(TODAY, 9), language: "en" });
+    expect(first).toEqual(expect.objectContaining({ kind: "reminder", type: "wird_reminder" }));
+    const stored = picks("banner");
+    expect(stored).toEqual([expect.objectContaining({ local_date: TODAY, slot: "wird_reminder" })]);
+    await store.db.runAsync("UPDATE user_settings SET value = 'another-salt' WHERE key = 'device_line_salt'");
+    const again = await loadReminderBanner(store.db, { now: at(TODAY, 11), language: "en" });
+    expect(again).toEqual(first);
+    // The banner's lines are not the notification surface's.
+    expect(picks("notification")).toEqual([]);
+  });
+});

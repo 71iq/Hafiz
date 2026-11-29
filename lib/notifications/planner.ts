@@ -8,9 +8,10 @@ import {
 import { realDeadline, type RealDeadline } from "@/lib/engagement/deadline";
 import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import { eveningKind, type EveningHistory, type EveningKind } from "@/lib/engagement/evening";
-import { deriveFacts, gapBefore, lastWirdDay, type EngagementFacts } from "@/lib/engagement/facts";
+import { deriveFacts, gapBefore, lastWirdDay, lifetimeTier, type EngagementFacts } from "@/lib/engagement/facts";
 import { hasBuildingHistory, lifecycleOf, type LifecycleState } from "@/lib/engagement/lifecycle";
 import { monthGoalFact, type MonthGoal, type MonthGoalLookup } from "@/lib/engagement/month";
+import { lineSeed, seededRandom } from "@/lib/engagement/select";
 import { fullMinimum, makeUpStep, type PlanUnit } from "@/lib/engagement/step";
 import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
 import { isRestDay } from "@/lib/habit/rest-days";
@@ -42,6 +43,7 @@ import {
   isWirdNotification,
   templateById,
   type TemplateFamily,
+  type TemplateStats,
   type TemplateUse,
   type TemplateVars,
 } from "@/lib/notifications/templates";
@@ -235,8 +237,23 @@ export type PlannerInput = Readonly<{
    * Left out, no review reminder is planned.
    */
   reviewLeft?: (date: LocalDate) => boolean;
-  /** Templates already chosen for a `type|localDate`, kept when still eligible so replans are stable. */
+  /**
+   * D-10, 3.9: templates already chosen for a `type|localDate` (stored picks and upcoming reminders),
+   * kept while still eligible so replans are stable.
+   */
   preferredTemplates?: ReadonlyMap<string, string>;
+  /**
+   * 3.9: lines this surface showed before now beyond `delivered`: older delivered reminders and
+   * stored picks whose instant passed, for the 10-day rule, month-2 variety, recency and novelty.
+   */
+  lineHistory?: readonly TemplateUse[];
+  /** 3.9, 3.16: sends and 2-hour session starts per template in this language over 90 days. */
+  templateStats?: TemplateStats;
+  /** 3.9: this install's salt for the seeded pick. Left out, the empty string. */
+  salt?: string;
+  /** 3.9: the surface the plan is for, in the seed: "notification" (default) or "banner". */
+  surface?: string;
+  /** A fixed generator for every pick, for tests; left out, each pick is seeded by salt, date and slot. */
   random?: () => number;
   horizonDays?: number;
 }>;
@@ -501,9 +518,15 @@ export function planNotifications(input: PlannerInput): PlanResult {
     adult: child ? undefined : 1,
     multiDevice: input.multiDevice ? 1 : undefined,
   };
-  const sharedVars = (date: LocalDate): TemplateVars => ({ ...stepVars, surah: input.facts(date).surah });
   // Lifetime and gaps read the stored days: the projection summarizes older history and adds no wird days.
   const storedDays = toDayMap(input.habit.days);
+  // 3.9: the premise arcs read the lifetime tier before the date (D-57); `!ramadan` lines read Ramadan.
+  const sharedVars = (date: LocalDate): TemplateVars => ({
+    ...stepVars,
+    surah: input.facts(date).surah,
+    lifetimeTier: lifetimeTier(lifetimeWirdDays(storedDays, addDays(date, -1))),
+    ramadan: input.isRamadan(date) ? 1 : undefined,
+  });
   const restOn = (date: LocalDate) => isRestDay(input.habit.rest ?? null, date);
   const lifetimeBefore = (date: LocalDate) => {
     const count = lifetimeWirdDays(storedDays, addDays(date, -1));
@@ -834,7 +857,13 @@ export function planNotifications(input: PlannerInput): PlanResult {
           const family = comebackTier(gapBefore(storedDays, date, restOn));
           morningCandidate({
             type: "comeback",
-            vars: { ...base, ...historyVars(date) },
+            vars: {
+              ...base,
+              ...historyVars(date),
+              // 8.2.11 `best` and `longest ≥ 7`: the best streak, unless it is the run that just ended.
+              best: morningFacts.bestNotJustEnded ? 1 : undefined,
+              longestDays: streakShown && morningFacts.longest >= 7 ? morningFacts.longest : undefined,
+            },
             family,
             backoff: comeback.backoff,
             // 7.4: after 7 or more days away the tap opens Home, whose welcome back opens the step.
@@ -1122,9 +1151,13 @@ export function planNotifications(input: PlannerInput): PlanResult {
     return deadlineAt(candidate.localDate, facts, evening, candidate.at).escalation;
   };
 
-  // Templates, in time order so earlier slots count toward later no-repeat checks.
-  const random = input.random ?? Math.random;
-  const history: TemplateUse[] = input.delivered.map((item) => ({ templateId: item.templateId, at: item.at }));
+  // Templates, in time order so earlier slots count toward later no-repeat checks (3.9). Each pick is
+  // seeded by the install salt, the date and the slot, so a replan draws the same line.
+  const history: TemplateUse[] = [
+    ...input.delivered.map((item) => ({ templateId: item.templateId, at: item.at })),
+    ...(input.lineHistory ?? []),
+  ];
+  const surface = input.surface ?? "notification";
   const slots: PlannedSlot[] = [];
   for (const candidate of accepted.sort((a, b) => a.at.getTime() - b.at.getTime())) {
     const template = chooseTemplate({
@@ -1133,8 +1166,11 @@ export function planNotifications(input: PlannerInput): PlanResult {
       at: candidate.at,
       vars: candidate.vars,
       history,
-      random,
+      random:
+        input.random ??
+        seededRandom(lineSeed({ salt: input.salt ?? "", surface, date: candidate.localDate, slot: candidate.type })),
       preferredId: input.preferredTemplates?.get(`${candidate.type}|${candidate.localDate}`) ?? null,
+      stats: input.templateStats,
     });
     if (!template) {
       skipped.push(skipOf(candidate, "no_template"));

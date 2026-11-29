@@ -540,7 +540,10 @@ function simulate(fixture: Fixture): SimDay[] {
       habit: { days, pause: null },
       delivered,
       horizonDays: 1,
-      random: () => 0,
+      // 3.9: the default user, with Show Zayt on (8.0: plain lines may repeat), and the seeded pick.
+      showZayt: true,
+      random: undefined,
+      salt: fixture.id,
     });
     const shown = plan.slots.filter((slot) => slot.localDate === date && slot.at.getTime() < doneAt.getTime());
     for (const slot of shown)

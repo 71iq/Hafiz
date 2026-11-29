@@ -1,7 +1,15 @@
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
 import { sleepMinutesFor } from "@/lib/engagement/clock";
-import { recordDayDone, recordEveningKind } from "@/lib/engagement/log";
+import {
+  pickShownAt,
+  readLineSalt,
+  readPicks,
+  recordDayDone,
+  recordEveningKind,
+  storePick,
+} from "@/lib/engagement/log";
+import { SUCCESS_WINDOW_DAYS } from "@/lib/engagement/select";
 import { readHabitDays } from "@/lib/habit/queries";
 import type { HabitSnapshot } from "@/lib/habit/snapshot";
 import {
@@ -31,11 +39,14 @@ import {
   markDelivered,
   markInferredDelivered,
   markOpened,
+  NOTIFICATION_SURFACE,
   pruneLog,
   readBackoffRows,
   readLatestSessionAt,
   readLogSince,
   readSessionStartsSince,
+  readShownReminders,
+  readTemplateStats,
   type IgnoredTally,
 } from "@/lib/notifications/log";
 import {
@@ -71,10 +82,13 @@ import {
 } from "@/lib/notifications/settings";
 import {
   isWirdNotification,
-  NO_REPEAT_DAYS,
+  poolOf,
   renderNotification,
+  templateById,
   type Language,
   type SurahNames,
+  type TemplateStats,
+  type TemplateUse,
 } from "@/lib/notifications/templates";
 import { loadReviewLeft, type ReviewLeft } from "@/lib/hifz/review-left";
 import { HIFZ_PAGES_DECK_ID, HIFZ_NEW_LINES_DECK_ID } from "@/lib/hifz/units";
@@ -85,6 +99,8 @@ import { readDailyDeckIds } from "@/lib/study/daily-decks";
 import type { NotificationLogRow, PlannedSlot, ReminderPrefs } from "@/lib/notifications/types";
 
 const DAY_MS = 86_400_000;
+/** Days of the log a run reads for caps, late reminders and Later; the line history reads 90. */
+const LOG_WINDOW_DAYS = 16;
 /**
  * A reminder due this soon may fire while the run is in progress. It is left as it is while the plan
  * still has it, because replacing it could show it twice.
@@ -199,6 +215,70 @@ async function readDeviceKeyId(db: DatabaseExecutor): Promise<string | null> {
   return row?.value ? row.value : null;
 }
 
+type LineMemory = Readonly<{
+  history: TemplateUse[];
+  preferred: (readonly [string, string])[];
+  stats: TemplateStats;
+}>;
+
+const NO_LINE_MEMORY: LineMemory = { history: [], preferred: [], stats: new Map() };
+
+/**
+ * 3.9 line memory for the notification surface: the reminders shown in the last 90 days, the stored
+ * picks whose instant passed without a shown reminder (a widget-style "counts as shown"), the stored
+ * picks for today and later, and the success counts in this language. A failed read plans with no
+ * memory, as a new install would.
+ */
+async function readLineMemory(db: DatabaseExecutor, now: Date, today: LocalDate, language: Language): Promise<LineMemory> {
+  try {
+    const [shown, picks, stats] = await Promise.all([
+      readShownReminders(db, now),
+      readPicks(db, NOTIFICATION_SURFACE, addDays(today, -SUCCESS_WINDOW_DAYS)),
+      readTemplateStats(db, { now, language }),
+    ]);
+    const shownSlots = new Set(shown.map((row) => `${row.type}|${row.local_date}`));
+    const history: TemplateUse[] = shown.map((row) => ({ templateId: row.template_id, at: new Date(row.scheduled_for) }));
+    const preferred: (readonly [string, string])[] = [];
+    for (const pick of picks) {
+      if (pick.slot === null || pick.key === null) continue;
+      const slot = `${pick.slot}|${pick.localDate}`;
+      if (pick.localDate >= today) preferred.push([slot, pick.key] as const);
+      const at = pickShownAt(pick);
+      if (at.getTime() <= now.getTime() && !shownSlots.has(slot)) history.push({ templateId: pick.key, at });
+    }
+    return { history, preferred, stats };
+  } catch (error) {
+    console.warn("[Reminders] Could not read the line memory:", error);
+    return NO_LINE_MEMORY;
+  }
+}
+
+/**
+ * D-10, 3.9: every planned reminder's template is stored as the notification surface's pick for its
+ * date and type, at the instant it shows, so the next replan keeps it and the 10-day rule counts it.
+ * A failed write is logged and never stops the schedule.
+ */
+async function storeNotificationPicks(db: AppDatabase, slots: readonly PlannedSlot[], now: Date): Promise<void> {
+  const planned = slots.filter((slot) => !slot.existingOnly);
+  if (planned.length === 0) return;
+  await db
+    .withTransactionAsync(async (tx) => {
+      for (const slot of planned) {
+        await storePick(tx, {
+          surface: NOTIFICATION_SURFACE,
+          date: slot.localDate,
+          slot: slot.type,
+          key: slot.templateId,
+          shownAt: slot.at,
+          now,
+        });
+      }
+    })
+    .catch((error: unknown) => {
+      console.warn("[Reminders] Could not store the reminder lines:", error);
+    });
+}
+
 /**
  * Everything the planner needs, read from the local database. A run passes the log ids the OS still
  * has scheduled: a reminder past its time that the OS still holds is late, not delivered (NOT-07,
@@ -213,10 +293,10 @@ export async function loadReminderContext(
     stillScheduled,
   }: { now: Date; language?: Language; clock?: DayClock; stillScheduled?: ReadonlySet<string> },
 ): Promise<ReminderContext> {
-  const since = new Date(now.getTime() - (NO_REPEAT_DAYS + 1) * DAY_MS);
+  const since = new Date(now.getTime() - LOG_WINDOW_DAYS * DAY_MS);
   const today = clock.dateOf(now);
   const horizonEnd = clock.at(addDays(today, PLAN_HORIZON_DAYS), 0);
-  const [prefs, location, days, habitSettings, log, sessionStarts, remindLater, lang, due, latestSession, storedBackoff, plan, keyId] =
+  const [prefs, location, days, habitSettings, log, sessionStarts, remindLater, lang, due, latestSession, storedBackoff, plan, keyId, salt] =
     await Promise.all([
       readReminderPrefs(db),
       readPrayerLocation(db),
@@ -231,6 +311,7 @@ export async function loadReminderContext(
       readLocalSetting(db, LOCAL_KEYS.backoff, backoffSchema),
       readHifzPlan(db).catch(() => null),
       readDeviceKeyId(db),
+      readLineSalt(db).catch(() => ""),
     ]);
   // LS-1 (2.6) begins when the plan is saved. Its days count from the stored date, or for an install
   // that has none yet from the first wird reminder in the log, else today. A date stored before any
@@ -251,12 +332,13 @@ export async function loadReminderContext(
       ? { count: storedBackoff.consecutive_ignored, since: storedBackoff.since, cursor: storedBackoff.cursor ?? null }
       : null;
   const tallyFrom = previous?.since === latestSession && previous.cursor ? previous.cursor.at : latestSession;
-  const [surahNames, backoffRows] = await Promise.all([
+  const [surahNames, backoffRows, lines] = await Promise.all([
     readSurahNames(
       db,
       due.map((item) => item.surah),
     ),
     readBackoffRows(db, tallyFrom),
+    readLineMemory(db, now, today, lang),
   ]);
   const facts = (date: LocalDate): ReminderFactValues => {
     const endOfDate = clock.at(addDays(date, 1), 0).toISOString();
@@ -287,12 +369,14 @@ export async function loadReminderContext(
         Date.parse(row.scheduled_for) <= now.getTime(),
     )
     .map(asDelivered);
-  // Upcoming reminders keep their template, so an unchanged reminder keeps its OS notification.
-  const preferredTemplates = new Map(
-    log
+  // D-10: the stored picks for today and later, then the upcoming reminders the OS holds, keep their
+  // template, so an unchanged reminder keeps its words and its OS notification.
+  const preferredTemplates = new Map([
+    ...lines.preferred,
+    ...log
       .filter((row) => row.cancelled_at === null && Date.parse(row.scheduled_for) > now.getTime())
       .map((row) => [`${row.type}|${row.local_date}`, row.template_id] as const),
-  );
+  ]);
   const input: PlannerInput = {
     now,
     clock,
@@ -325,6 +409,9 @@ export async function loadReminderContext(
     // Later dates have an unknown workload, so only a plan is needed; their copy stays conditional.
     reviewLeft: (date) => (date === today ? reviewLeft.left : reviewLeft.hasPlan),
     preferredTemplates,
+    lineHistory: lines.history,
+    templateStats: lines.stats,
+    salt,
   };
   return {
     prefs,
@@ -355,6 +442,12 @@ function contentKeyOf(parts: readonly (string | number | boolean)[]): string {
   let hash = 5381;
   for (const char of parts.join("␟")) hash = ((hash * 33) ^ char.charCodeAt(0)) >>> 0;
   return hash.toString(36);
+}
+
+/** The notification log's `pool` for a template id, or null for one no longer in the bank. */
+function poolOfTemplate(templateId: string): string | null {
+  const template = templateById(templateId);
+  return template ? poolOf(template) : null;
 }
 
 export type DesiredReminder = Readonly<{
@@ -694,6 +787,7 @@ async function runReschedule(db: AppDatabase, now: Date, language?: Language): P
 
   const plan = planNotifications(context.input);
   await recordPlanFacts(db, plan, today, now);
+  await storeNotificationPicks(db, plan.slots, now);
   await clearSpentRemindLater(db, context, plan);
   const desired = renderDesired(context, plan.slots, covered ? today : null);
   const { keep, cancel, create } = reconcileReminders(scheduled, desired, now, plan.skipped);
@@ -744,6 +838,9 @@ async function runReschedule(db: AppDatabase, now: Date, language?: Language): P
         opened_at: null,
         converted: 0,
         cancelled_at: null,
+        language: context.language,
+        pool: poolOfTemplate(item.slot.templateId),
+        surface: NOTIFICATION_SURFACE,
       });
       created += 1;
     } catch (error) {
