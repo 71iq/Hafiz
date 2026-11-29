@@ -683,6 +683,12 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
   ),
   entry("components/settings/NavigationBarTheme.tsx", "direction-neutral", "source", "Renders nothing on web and iOS."),
   entry(
+    "components/settings/NavigationTheme.tsx",
+    "direction-neutral",
+    "source",
+    "Gives navigation's screen containers the theme's surface color; draws nothing of its own.",
+  ),
+  entry(
     "components/settings/ProfilePrivacySheet.tsx",
     "overlay",
     "source",

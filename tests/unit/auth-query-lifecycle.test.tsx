@@ -56,6 +56,7 @@ jest.mock("@/lib/audio/ayah-audio", () => ({
 }));
 jest.mock("@/lib/settings/context", () => ({
   SettingsProvider: ({ children }: { children: React.ReactNode }) => children,
+  useSettings: () => ({ isDark: false, themeSurface: "#FFFFFF" }),
 }));
 jest.mock("@/lib/fonts/ui-fonts", () => ({ UI_FONTS: {}, loadUiFontsWeb: async () => undefined }));
 jest.mock("@/lib/widget/use-widget-publishing", () => ({ useWidgetPublishing: () => undefined }));

@@ -28,6 +28,7 @@ import { strings } from "@/lib/i18n/strings";
 import { documentTitleFor } from "@/lib/navigation/document-title";
 import { getStartupLanguage } from "@/lib/i18n/startup-language";
 import { NavigationBarTheme } from "@/components/settings/NavigationBarTheme";
+import { NavigationTheme } from "@/components/settings/NavigationTheme";
 import { AppUpdateHost } from "@/components/app-update/AppUpdateHost";
 
 const queryClient = createAppQueryClient();
@@ -184,38 +185,41 @@ export default function RootLayout() {
                 <BoardBandRefresh />
                 <AuthRedirectReturn />
                 <AppUpdateHost />
-                <Stack
-                  screenOptions={{ headerShown: false }}
-                  // Routes outside the tabs get the Hafiz fallback inside the providers; the tabs
-                  // have their own per-tab boundaries.
-                  screenLayout={({ children, route }) => (
-                    <ScopedErrorBoundary section={`route:${route.name}`}>{children}</ScopedErrorBoundary>
-                  )}
-                >
-                  <Stack.Screen name="(tabs)" />
-                  <Stack.Screen name="about" />
-                  <Stack.Screen name="credits" />
-                  <Stack.Screen name="privacy" />
-                  <Stack.Screen name="terms" />
-                  <Stack.Screen name="onboarding" options={{ animation: "fade" }} />
-                  <Stack.Screen name="open" />
-                  <Stack.Screen name="flashcards/session" options={{ animation: "slide_from_bottom" }} />
-                  <Stack.Screen name="hifz/review" options={{ animation: "slide_from_bottom" }} />
-                  <Stack.Screen name="hifz/memorize" options={{ animation: "slide_from_bottom" }} />
-                  <Stack.Screen name="hifz/setup" options={{ animation: "slide_from_bottom" }} />
-                  <Stack.Screen name="auth/login" options={{ animation: "slide_from_bottom" }} />
-                  <Stack.Screen name="auth/signup" options={{ animation: "slide_from_bottom" }} />
-                  <Stack.Screen name="auth/forgot-password" options={{ animation: "slide_from_bottom" }} />
-                  <Stack.Screen name="auth/reset-password" options={{ animation: "slide_from_bottom" }} />
-                  <Stack.Screen
-                    name="profile/index"
-                    options={{ animation: "fade", presentation: "transparentModal" }}
-                  />
-                  <Stack.Screen
-                    name="profile/[userId]"
-                    options={{ animation: "fade", presentation: "transparentModal" }}
-                  />
-                </Stack>
+                {/* Screen containers paint the theme's surface before a screen draws, not light gray. */}
+                <NavigationTheme>
+                  <Stack
+                    screenOptions={{ headerShown: false }}
+                    // Routes outside the tabs get the Hafiz fallback inside the providers; the tabs
+                    // have their own per-tab boundaries.
+                    screenLayout={({ children, route }) => (
+                      <ScopedErrorBoundary section={`route:${route.name}`}>{children}</ScopedErrorBoundary>
+                    )}
+                  >
+                    <Stack.Screen name="(tabs)" />
+                    <Stack.Screen name="about" />
+                    <Stack.Screen name="credits" />
+                    <Stack.Screen name="privacy" />
+                    <Stack.Screen name="terms" />
+                    <Stack.Screen name="onboarding" options={{ animation: "fade" }} />
+                    <Stack.Screen name="open" />
+                    <Stack.Screen name="flashcards/session" options={{ animation: "slide_from_bottom" }} />
+                    <Stack.Screen name="hifz/review" options={{ animation: "slide_from_bottom" }} />
+                    <Stack.Screen name="hifz/memorize" options={{ animation: "slide_from_bottom" }} />
+                    <Stack.Screen name="hifz/setup" options={{ animation: "slide_from_bottom" }} />
+                    <Stack.Screen name="auth/login" options={{ animation: "slide_from_bottom" }} />
+                    <Stack.Screen name="auth/signup" options={{ animation: "slide_from_bottom" }} />
+                    <Stack.Screen name="auth/forgot-password" options={{ animation: "slide_from_bottom" }} />
+                    <Stack.Screen name="auth/reset-password" options={{ animation: "slide_from_bottom" }} />
+                    <Stack.Screen
+                      name="profile/index"
+                      options={{ animation: "fade", presentation: "transparentModal" }}
+                    />
+                    <Stack.Screen
+                      name="profile/[userId]"
+                      options={{ animation: "fade", presentation: "transparentModal" }}
+                    />
+                  </Stack>
+                </NavigationTheme>
                 <PortalHost />
               </AudioProviderBoundary>
             </DatabaseNoticeBoundary>
