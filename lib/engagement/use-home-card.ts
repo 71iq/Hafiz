@@ -54,6 +54,8 @@ export function useHomeCard(
   inputs: HomeCardInputs,
 ): { card: HomeCard | null; failed: boolean; actions: HomeCardActions } {
   const [context, setContext] = useState<Readonly<{ for: HabitOverview; value: HomeCardContext }> | null>(null);
+  // The overview whose context failed to load, so the held card does not stand in for it.
+  const [loadFailedFor, setLoadFailedFor] = useState<HabitOverview | null>(null);
   const [now, setNow] = useState(() => new Date());
   const [reload, setReload] = useState(0);
   const staged = useSyncExternalStore(offAppQueue.subscribe, offAppQueue.pending, offAppQueue.pending);
@@ -69,7 +71,10 @@ export function useHomeCard(
         setNow(new Date());
         setContext({ for: overview, value });
       })
-      .catch((error) => console.warn("[Habit] The streak card's context failed to load:", error));
+      .catch((error) => {
+        console.warn("[Habit] The streak card's context failed to load:", error);
+        if (live) setLoadFailedFor(overview);
+      });
     return () => {
       live = false;
     };
@@ -118,16 +123,18 @@ export function useHomeCard(
     ],
   );
   const fresh = built.card;
-  const failed = built.failed;
+  const loadFailed = !!overview && !ready && loadFailedFor === overview;
+  const failed = built.failed || loadFailed;
 
   // A reload (focus, a review, a sync) brings a new overview before its context is read. Until it
   // is, the card last built for the same day stays, so a return to Home does not blank the card to
-  // its skeleton. A new day waits for its own context: yesterday's card would be wrong.
+  // its skeleton. A new day waits for its own context: yesterday's card would be wrong. A context
+  // that failed to load drops the held card too, since nothing would rebuild it at the next phase.
   const [held, setHeld] = useState<Readonly<{ today: string; card: HomeCard }> | null>(null);
   if (fresh && overview && (held?.card !== fresh || held.today !== overview.today)) {
     setHeld({ today: overview.today, card: fresh });
   }
-  const card = fresh ?? (overview && !ready && held?.today === overview.today ? held.card : null);
+  const card = fresh ?? (overview && !ready && !loadFailed && held?.today === overview.today ? held.card : null);
 
   // Rebuild at the next instant the card can change without new data.
   const nextChange = fresh

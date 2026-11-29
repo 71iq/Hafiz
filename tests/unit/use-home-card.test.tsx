@@ -97,6 +97,26 @@ test("a new day waits for its own context instead of showing yesterday's card", 
   expect(shownFrom(result.current.card)).toBe("today");
 });
 
+test("a context that fails to load is not covered by the last card", async () => {
+  const first = deferred<object>();
+  jest.mocked(loadHomeCardContext)
+    .mockReturnValueOnce(first.promise as never)
+    .mockRejectedValueOnce(new Error("database is locked") as never);
+  const { result, rerender } = renderHook(({ overview }: Props) => useHomeCard(db, overview, inputs), {
+    initialProps: { overview: overviewOn("2026-11-29", "first") } as Props,
+  });
+  await act(async () => first.resolve({ todaySpeech: {} }));
+  expect(shownFrom(result.current.card)).toBe("first");
+
+  // The minimum was met and the overview reloaded, but its context failed: the pre-session card
+  // would keep saying the day is open, with no timer to rebuild it.
+  const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+  await act(async () => rerender({ overview: overviewOn("2026-11-29", "second") }));
+  expect(result.current.card).toBeNull();
+  expect(result.current.failed).toBe(true);
+  warn.mockRestore();
+});
+
 test("a card that cannot be built is not covered by the last one", async () => {
   const first = deferred<object>();
   jest.mocked(loadHomeCardContext).mockReturnValueOnce(first.promise as never).mockResolvedValueOnce({ todaySpeech: {} } as never);
