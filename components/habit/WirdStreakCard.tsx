@@ -30,8 +30,12 @@ const CAPTION_CLASS = "text-warm-600 dark:text-neutral-400";
 const CAPTION_STYLE = { fontSize: 13, lineHeight: 18 } as const;
 const RING = 22;
 const RING_STROKE = 3;
-/** The scene prop beside Home's still (5.9): its height as a share of Zayt's, and its art's shape. */
-const PROP_SHARE = 0.65;
+/**
+ * The scene prop beside Home's still (5.9): its height and its gap from Zayt's box as shares of
+ * Zayt's height, and its art's shape. The gap keeps it clear of Zayt's hand, so it never reads as held.
+ */
+const PROP_SHARE = 0.5;
+const PROP_GAP = 0.08;
 const PROP_ASPECT = 320 / 272;
 
 type Props = {
@@ -86,8 +90,8 @@ export function MonthRing({ progress, accent, track }: { progress: number | null
 
 /**
  * A v5 still on Home (5.2): the moment's clip plays at session end, where it happened. From the
- * first lifetime tier the tier's scene prop (5.9) stands behind Zayt on the text side, half tucked
- * behind the drop, so it reads as Zayt's corner without crowding the card.
+ * first lifetime tier the tier's scene prop (5.9) stands on the ground beside Zayt, on the text side,
+ * clear of Zayt's hand (4.4: Zayt holds nothing).
  */
 function ZaytArt({ zayt, dir }: { zayt: HomeZayt; dir: "ltr" | "rtl" }) {
   const theme = useZaytTheme();
@@ -102,7 +106,7 @@ function ZaytArt({ zayt, dir }: { zayt: HomeZayt; dir: "ltr" | "rtl" }) {
     <View
       {...hidden}
       testID={`zayt-prop-${zayt.growth}`}
-      style={{ width: zaytWidth("S", zayt.height) + Math.round(propWidth / 2), height: zayt.height }}
+      style={{ width: zaytWidth("S", zayt.height) + Math.round(zayt.height * PROP_GAP) + propWidth, height: zayt.height }}
     >
       <Image
         source={zaytGrowth(zayt.growth as ZaytGrowthTier, theme).prop}

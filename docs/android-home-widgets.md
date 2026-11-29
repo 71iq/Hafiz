@@ -89,7 +89,7 @@ When a locally committed review meets the minimum, makes up a day or earns back 
 
 The launcher plays the motion. Long blink holds use timed vector frames. Bounces, the wave and earned clips use animated vectors. System animations off and pin previews select the matching still. A stake evening's lamp glows without a pulse. The widget makes no sound and gives no haptic feedback.
 
-From 10 wird days the 2×2 and 4×2 sizes show a scene prop in the corner on Zayt's side, behind Zayt: one per lifetime tier, in order a shelf, an olive sprig in a cup, a second olive, a window onto the grove, a woven rug, a star in the window, a lantern and the grove in bloom. Each is lit for its sky. It follows the lamp's tier, so a lapse never takes it away, and it hides with Zayt.
+From 10 wird days the 2×2 and the tall 4×2 sizes show a scene prop standing on the ground beside Zayt, clear of Zayt's hand: one per lifetime tier, in order a shelf, an olive sprig in a cup, a second olive, a window onto the grove, a woven rug, a star in the window, a lantern and the grove in bloom. Each is lit for its sky. It follows the lamp's tier, so a lapse never takes it away, and it hides with Zayt. The other 4×2 sizes cut Zayt's feet at the bottom edge, so a prop there would sit at Zayt's hand; they show none.
 
 ## Offline use, privacy and accessibility
 
