@@ -10,7 +10,9 @@ import {
 import { lockOwner } from "@/lib/engagement/lock";
 import { pruneEngagementLog } from "@/lib/engagement/log";
 import { settleHabitDays } from "@/lib/habit/queries";
-import { rescheduleRemindersHoldingLock } from "@/lib/notifications/schedule";
+import { engagementStrings } from "@/lib/i18n/features/engagement";
+import { notificationsStrings } from "@/lib/i18n/features/notifications";
+import { configureReminderPlatform, rescheduleRemindersHoldingLock } from "@/lib/notifications/schedule";
 import { readUiLanguage } from "@/lib/notifications/settings";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import { runBackgroundSync } from "@/lib/sync/useSync";
@@ -34,7 +36,16 @@ async function runPeriodicWork(): Promise<void> {
           await runBackgroundSync(db);
         },
         settle: () => settleHabitDays(db),
-        replan: () => rescheduleRemindersHoldingLock(db, { language }),
+        replan: async () => {
+          // The channels first: after an update the app may never have opened to create Extras, and
+          // Android drops a notification posted to a channel that does not exist.
+          await configureReminderPlatform({
+            channelName: notificationsStrings[language].notifChannelName,
+            extrasChannelName: engagementStrings[language]["set.channel.extras"],
+            remindLaterAction: notificationsStrings[language].notifActionRemindLater,
+          });
+          await rescheduleRemindersHoldingLock(db, { language });
+        },
         publishWidget: () => publishWidgetInBackground(db),
         prune: () => pruneEngagementLog(db),
       },
