@@ -83,24 +83,33 @@ export function ZaytStill({ tier, height, pose = "rest" }: { tier: "S" | "M"; he
 
 /** The poster owns the slot until the matching first Rive frame is ready to composite. */
 export function ZaytAnimation(props: Props) {
-  return <ZaytSlot key={JSON.stringify([props.tier, props.animation, props.presentationId])} {...props} />;
+  const focused = useScreenFocused();
+  const taps = useRef({ count: 0, last: -Infinity });
+  useEffect(() => {
+    if (!focused) taps.current = { count: 0, last: -Infinity };
+  }, [focused]);
+  return (
+    <ZaytSlot
+      key={JSON.stringify([props.tier, props.animation, props.presentationId])}
+      {...props}
+      focused={focused}
+      taps={taps}
+    />
+  );
 }
 
-function ZaytSlot(props: Props) {
-  const { tier, height, animation, presentationId } = props;
+type Greetings = RefObject<{ count: number; last: number }>;
+
+function ZaytSlot(props: Props & { focused: boolean; taps: Greetings }) {
+  const { tier, height, animation, presentationId, focused, taps } = props;
   const theme = useZaytTheme();
   const reduced = useReducedMotionPreference();
-  const focused = useScreenFocused();
   const active = useAppActive();
   const canMove = zaytMotionAllowed(Platform.OS) && !reduced && active && focused;
   const viewRef = useRef<View>(null);
   const visible = useInView(viewRef, canMove);
   const [failed, setFailed] = useState(false);
   const onError = useCallback(() => setFailed(true), []);
-  const taps = useRef({ count: 0, last: -Infinity });
-  useEffect(() => {
-    if (!focused) taps.current = { count: 0, last: -Infinity };
-  }, [focused]);
   const [started, setStarted] = useState(false);
   useEffect(() => {
     if (!visible) setStarted(false);
@@ -175,7 +184,7 @@ function LiveZayt({
   playing: boolean;
   onPaint: () => void;
   onError: () => void;
-  taps: RefObject<{ count: number; last: number }>;
+  taps: Greetings;
 }) {
   const s = useStrings();
   const { tier, animation, firstWeekDay, lifetimeTier } = request;

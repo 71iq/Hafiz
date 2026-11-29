@@ -297,7 +297,7 @@ describe("ZaytAnimation (10.2 and 10.3)", () => {
   it("a greeting returns to the same posture, with a cooldown and three greetings per visit", async () => {
     jest.useFakeTimers();
     try {
-      render(<ZaytAnimation tier="S" animation="warm" height={64} presentationId={null} />);
+      const view = render(<ZaytAnimation tier="S" animation="warm" height={64} presentationId={null} />);
       await act(async () => undefined);
       const greet = () => fireEvent.press(screen.getByRole("button"));
       const completeGreeting = () => {
@@ -313,6 +313,8 @@ describe("ZaytAnimation (10.2 and 10.3)", () => {
         expect(screen.getByRole("button")).toBeDisabled();
         act(() => jest.advanceTimersByTime(3100));
       }
+      expect(screen.getByRole("button")).toBeDisabled();
+      view.rerender(<ZaytAnimation tier="S" animation="wave" height={64} presentationId={null}/>);
       expect(screen.getByRole("button")).toBeDisabled();
     } finally { jest.useRealTimers(); }
   });
