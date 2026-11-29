@@ -64,6 +64,18 @@ class NativeOwnershipTests(unittest.TestCase):
                 (self.root / "app.json").write_text(json.dumps(data))
                 self.assertTrue(checker.check(self.root))
 
+    def test_dark_splash_drift(self):
+        original = json.loads((self.root / "app.json").read_text())
+        data = json.loads(json.dumps(original))
+        data["expo"]["splash"]["dark"]["backgroundColor"] = "#FFFFFF"
+        (self.root / "app.json").write_text(json.dumps(data))
+        self.assertTrue(checker.check(self.root))
+        (self.root / "app.json").write_text(json.dumps(original))
+        self.assertEqual(checker.check(self.root), [])
+        for file in (self.root / "android/app/src/main/res").glob("drawable-night*/splashscreen_logo.*"):
+            file.unlink()
+        self.assertTrue(checker.check(self.root))
+
     def test_unreviewed_plugin_and_ios_project(self):
         data = json.loads((self.root / "app.json").read_text())
         data["expo"]["plugins"].append("another-plugin")
