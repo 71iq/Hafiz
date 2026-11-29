@@ -424,11 +424,15 @@ describe("Home streak card model (engagement 8.3, WP-06)", () => {
     // An upgrade with 34 wird days: tier 1, worded with 34, not "Ten wird days".
     expect(growth(34)).toMatchObject({ key: "home.grow.1.since", text: "34 wird days so far. I've put up a little shelf." });
     expect(growth(34, "ar")?.text).toBe("أيام الوِرد حتى الآن: ٣٤، وقد ثبّتُّ رفًّا صغيرًا.");
-    // Within the tier's first week the named line is still true enough to show.
-    expect(growth(12)?.key).toBe("home.grow.1");
-    expect(growth(16)?.key).toBe("home.grow.1");
-    expect(growth(17)?.key).toBe("home.grow.1.since");
-    expect(growth(41)?.key).toBe("home.grow.2");
+    // The named line shows only on the count it names; a day past it, the real count.
+    expect(growth(10)).toMatchObject({ key: "home.grow.1" });
+    expect(growth(10)?.text).toMatch(/^Ten wird days/);
+    expect(growth(40)?.key).toBe("home.grow.2");
+    expect(growth(11)?.key).toBe("home.grow.1.since");
+    expect(growth(12)?.key).toBe("home.grow.1.since");
+    expect(growth(16)).toMatchObject({ key: "home.grow.1.since", text: "16 wird days so far. I've put up a little shelf." });
+    expect(growth(46)?.key).toBe("home.grow.2.since");
+    expect(growth(46)?.text).toMatch(/^46 wird days so far/);
     expect(growth(150)?.key).toBe("home.grow.3.since");
   });
 

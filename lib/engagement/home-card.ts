@@ -15,7 +15,7 @@ import type { EngagementTimes } from "@/lib/engagement/clock";
 import type { EngagementView } from "@/lib/engagement/describe";
 import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import { isStakeKind } from "@/lib/engagement/evening";
-import { graceEarnedOn, LIFETIME_TIER_FRESH_DAYS, lifetimeTierStart } from "@/lib/engagement/facts";
+import { graceEarnedOn, lifetimeTierStart } from "@/lib/engagement/facts";
 import { MONTH_CLOSE_NEED, type FinishStrongChoice, type MonthGoal } from "@/lib/engagement/month";
 import { fullMinimum, makeUpStep, type PlanUnit, type StepAmount } from "@/lib/engagement/step";
 import { addDays, weekdayOf, type LocalDate } from "@/lib/habit/dates";
@@ -434,11 +434,11 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
     if (facts.streak >= LONG_STREAK) once("longStreak", "home.longStreak");
   }
   // 5.9: Zayt's story line, once per lifetime tier: the tier the real lifetime is in. Its named line
-  // ("Ten wird days") shows in the tier's first week; past that, as for someone who updates with a
-  // long history, the line says the real count instead.
+  // ("Ten wird days") shows only while the lifetime is that count; any other day, as for someone who
+  // updates with a long history or skips Home for a while, the line says the real count instead.
   if (input.showZayt && facts.lifetimeTier >= 1) {
     const tier = facts.lifetimeTier;
-    const fresh = facts.lifetime - lifetimeTierStart(tier) < LIFETIME_TIER_FRESH_DAYS;
+    const fresh = facts.lifetime === lifetimeTierStart(tier);
     const key = tier > 8 ? "home.grow.more" : fresh ? `home.grow.${tier}` : `home.grow.${tier}.since`;
     once(`grow.${tier}`, key, { lifetime: facts.lifetime });
   }
