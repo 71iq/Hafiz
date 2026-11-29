@@ -10,12 +10,14 @@ import { putUserSetting } from "@/lib/database/user-settings";
 import { readAddressForm } from "@/lib/engagement/address";
 import { lifetimeThrough } from "@/lib/engagement/facts";
 import { homeMonthGoal } from "@/lib/engagement/home-load";
-import { logEngagement, readEngagementLog, readPicks, storePick } from "@/lib/engagement/log";
+import { logEngagement, readEngagementLog, readLastPickBefore, readPicks, storePick } from "@/lib/engagement/log";
 import {
   GOAL_LATER_DAYS,
+  SESSION_POOL_SLOT,
   SESSION_SPEECH_MEMORY_DAYS,
   SESSION_SURFACE,
   type SessionEndContext,
+  type SessionPoolClip,
   type SessionOfferKind,
   type SessionResult,
   type SessionTotals,
@@ -144,7 +146,8 @@ export async function loadSessionEndContext(
     study,
     wird,
     celebrated,
-    picks,
+    allPicks,
+    poolBefore,
     offersToday,
     notes,
     address,
@@ -165,6 +168,7 @@ export async function loadSessionEndContext(
     quiet(loadTodayWird(db, now), null),
     quiet(readCelebrated(db), new Set<string>()),
     quiet(readPicks(db, SESSION_SURFACE, addDays(today, -SESSION_SPEECH_MEMORY_DAYS)), []),
+    quiet(readLastPickBefore(db, { surface: SESSION_SURFACE, slot: SESSION_POOL_SLOT, before: today }), null),
     quiet(readEngagementLog(db, { kinds: ["offer"], since: today }), []),
     quiet(readSetting(db, SESSION_NOTES_KEY), null),
     quiet(readAddressForm(db), { form: "m" as const, chosen: false }),
@@ -219,6 +223,9 @@ export async function loadSessionEndContext(
   } catch {
     notesSeen = {};
   }
+  // The A06 pool clip shares the session surface's picks but is not a Zayt line.
+  const picks = allPicks.filter((pick) => pick.slot !== SESSION_POOL_SLOT);
+  const poolToday = allPicks.find((pick) => pick.slot === SESSION_POOL_SLOT && pick.localDate === today)?.key ?? null;
   const todaySpeech: Record<string, string> = {};
   for (const pick of picks) if (pick.localDate === today && pick.slot && pick.key) todaySpeech[pick.slot] = pick.key;
   const listenerName = settings?.profile === "child" ? null : listener?.trim() ? listener.trim() : null;
@@ -239,6 +246,7 @@ export async function loadSessionEndContext(
         today: todaySpeech,
         recent: picks.filter((pick) => pick.localDate < today && pick.key !== null).map((pick) => pick.key!),
       },
+      poolClip: { today: poolToday, before: poolBefore },
       notesSeen,
       offers: {
         shownToday: offersToday.some((entry) => entry.surface === SESSION_SURFACE),
@@ -266,6 +274,14 @@ export async function rememberSessionSpeech(
   input: Readonly<{ date: LocalDate; slot: string; key: string }>,
 ): Promise<void> {
   await storePick(db, { surface: SESSION_SURFACE, date: input.date, slot: input.slot, key: input.key });
+}
+
+/** 5.4 row 9: remember the A06 pool clip shown for this date, so the next session plays the other. */
+export async function rememberSessionPoolClip(
+  db: DatabaseExecutor,
+  input: Readonly<{ date: LocalDate; clip: SessionPoolClip }>,
+): Promise<void> {
+  await storePick(db, { surface: SESSION_SURFACE, date: input.date, slot: SESSION_POOL_SLOT, key: input.clip });
 }
 
 /** 6.5: record each celebration once on the account. */

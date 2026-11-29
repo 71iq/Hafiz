@@ -58,6 +58,7 @@ jest.mock("@/components/habit/WidgetOfferCard", () => ({ WidgetOfferCard: () => 
 jest.mock("@/lib/engagement/session-end-load", () => ({
   loadSessionEndContext: jest.fn(async () => null),
   rememberSessionSpeech: jest.fn(async () => undefined),
+  rememberSessionPoolClip: jest.fn(async () => undefined),
   recordCelebrations: jest.fn(async () => undefined),
   rememberSessionNotes: jest.fn(async () => undefined),
   recordSessionOffer: jest.fn(async () => undefined),

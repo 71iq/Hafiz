@@ -289,6 +289,7 @@ jest.mock("@/lib/hifz/errors", () => ({
 jest.mock("@/lib/engagement/session-end-load", () => ({
   loadSessionEndContext: async () => null,
   rememberSessionSpeech: async () => undefined,
+  rememberSessionPoolClip: async () => undefined,
   recordCelebrations: async () => undefined,
   rememberSessionNotes: async () => undefined,
   recordSessionOffer: async () => undefined,

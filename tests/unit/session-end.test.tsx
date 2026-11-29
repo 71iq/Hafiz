@@ -31,10 +31,12 @@ const mockCelebrations = jest.fn(async (..._args: unknown[]) => undefined);
 const mockPostpone = jest.fn(async (..._args: unknown[]) => undefined);
 const mockSaveReason = jest.fn(async (..._args: unknown[]) => undefined);
 const mockSpeech = jest.fn(async (..._args: unknown[]) => undefined);
+const mockPoolClip = jest.fn(async (..._args: unknown[]) => undefined);
 jest.mock("@/lib/engagement/session-end-load", () => ({
   ...jest.requireActual<typeof import("@/lib/engagement/session-end-load")>("@/lib/engagement/session-end-load"),
   loadSessionEndContext: (...args: unknown[]) => mockLoad(...args),
   rememberSessionSpeech: (...args: unknown[]) => mockSpeech(...args),
+  rememberSessionPoolClip: (...args: unknown[]) => mockPoolClip(...args),
   recordCelebrations: (...args: unknown[]) => mockCelebrations(...args),
   rememberSessionNotes: jest.fn(async () => undefined),
   recordSessionOffer: (...args: unknown[]) => mockRecordOffer(...args),
@@ -103,11 +105,26 @@ describe("the session-end result per moment (8.6, 5.4)", () => {
     expect(again.zayt?.clip).toBe("A06");
   });
 
-  it("alternates the A06 pool by wird day, so consecutive days never repeat a clip (5.4 row 9)", () => {
-    const today = model(steady(20)).zayt;
-    const tomorrow = model(steady(21)).zayt;
-    expect(today).toMatchObject({ clip: "A06", animation: "A06", lifetimeTier: 1 });
-    expect(tomorrow).toMatchObject({ clip: "A06b", animation: "A06b" });
+  it("falls back to the parity of wird days for the A06 pool without a device record (5.4 row 9)", () => {
+    const today = model(steady(20));
+    const tomorrow = model(steady(21));
+    expect(today.zayt).toMatchObject({ clip: "A06", animation: "A06", lifetimeTier: 1 });
+    expect(today.poolClip).toBe("A06");
+    expect(tomorrow.zayt).toMatchObject({ clip: "A06b", animation: "A06b" });
+  });
+
+  it("plays the A06 pool clip not shown last on this device, even when the wird days kept their parity", () => {
+    // Day L on this device played A06; day L+1 was off-app; day L+2 has the same parity as day L.
+    const first = model(steady(20));
+    expect(first.zayt?.clip).toBe("A06");
+    const later = model(steady(22), { poolClip: { today: null, before: first.poolClip } });
+    expect(later.zayt).toMatchObject({ clip: "A06b", animation: "A06b" });
+    expect(later.poolClip).toBe("A06b");
+    expect(model(steady(23), { poolClip: { today: null, before: "A06b" } }).zayt?.clip).toBe("A06");
+    // The clip stored for today stays on a reload of the same day.
+    expect(model(steady(22), { poolClip: { today: "A06", before: "A06" } }).zayt?.clip).toBe("A06");
+    // Other moments have no pool clip to store.
+    expect(model(steady(20), { remaining: 0 }).poolClip).toBeNull();
   });
 
   it("names the near milestone and the eve while the streak shows", () => {
@@ -462,6 +479,29 @@ describe("the session's own review_sessions row (B5)", () => {
   });
 });
 
+describe("the session end's device record of the A06 pool clip (5.4 row 9)", () => {
+  it("reads the clip from this device's log apart from Zayt's lines", async () => {
+    const { loadSessionEndContext, rememberSessionPoolClip, rememberSessionSpeech } = jest.requireActual<
+      typeof import("@/lib/engagement/session-end-load")
+    >("@/lib/engagement/session-end-load");
+    const store = await openOutboxDatabase();
+    // Shown 12 days ago, outside the 10-day line memory, and nothing since.
+    await rememberSessionPoolClip(store.db, { date: addDays(SE_TODAY, -12), clip: "A06" });
+    await rememberSessionSpeech(store.db, { date: addDays(SE_TODAY, -2), slot: "done", key: "se.z.done3" });
+    const input = seResult(seOverview(steady(22)));
+    const before = (await loadSessionEndContext(store.db, input, { language: "en", now: SE_NOW })).context;
+    expect(before.poolClip).toEqual({ today: null, before: "A06" });
+    expect(before.speech.recent).toEqual(["se.z.done3"]);
+    expect(sessionEndModel(input, seContext({ poolClip: before.poolClip })).zayt?.clip).toBe("A06b");
+
+    await rememberSessionPoolClip(store.db, { date: SE_TODAY, clip: "A06b" });
+    const after = (await loadSessionEndContext(store.db, input, { language: "en", now: SE_NOW })).context;
+    expect(after.poolClip).toEqual({ today: "A06b", before: "A06" });
+    expect(after.speech.today).toEqual({});
+    await store.close();
+  });
+});
+
 describe("SessionHabitCards", () => {
   const db = {} as AppDatabase;
 
@@ -473,6 +513,7 @@ describe("SessionHabitCards", () => {
     mockPostpone.mockClear();
     mockSaveReason.mockClear();
     mockSpeech.mockClear();
+    mockPoolClip.mockClear();
   });
 
   it("waits for its context, then shows the result and records the one offer once", async () => {
@@ -587,6 +628,34 @@ describe("SessionHabitCards", () => {
       slot: "partial",
       key: expect.stringMatching(/^se\.z\.partial\d$/),
     });
+  });
+
+  it("stores the A06 pool clip it shows, and not again when today's record already names it (5.4 row 9)", async () => {
+    const input = seResult(seOverview(steady(22)));
+    mockLoad.mockResolvedValue({
+      widgetRung: null,
+      context: seContext({ poolClip: { today: null, before: "A06" } }),
+    });
+    render(<SessionHabitCards input={input} db={db} language="en" isDark={false} s={strings.en} />);
+    await act(async () => undefined);
+    expect(mockPoolClip).toHaveBeenCalledWith(db, { date: SE_TODAY, clip: "A06b" });
+
+    mockPoolClip.mockClear();
+    mockLoad.mockResolvedValue({
+      widgetRung: null,
+      context: seContext({ poolClip: { today: "A06b", before: "A06" } }),
+    });
+    render(
+      <SessionHabitCards
+        input={seResult(seOverview(steady(22)))}
+        db={db}
+        language="en"
+        isDark={false}
+        s={strings.en}
+      />,
+    );
+    await act(async () => undefined);
+    expect(mockPoolClip).not.toHaveBeenCalled();
   });
 
   it("still shows the result when its context cannot be read", async () => {

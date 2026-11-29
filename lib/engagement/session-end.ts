@@ -121,6 +121,11 @@ export type SessionEndContext = Readonly<{
   celebrated: ReadonlySet<string>;
   /** D-10: today's stored Zayt lines by slot, and the keys shown in the 10 days before. */
   speech: Readonly<{ today: Readonly<Record<string, string>>; recent: readonly string[] }>;
+  /**
+   * 5.4 row 9: the A06 pool clip this device stored for today, and the last one it stored before
+   * today, from the engagement log. Absent or null without a record.
+   */
+  poolClip?: Readonly<{ today: string | null; before: string | null }>;
   /** Once-lines this device showed, by id, with the date. */
   notesSeen: Readonly<Record<string, LocalDate>>;
   offers: SessionOfferState;
@@ -180,6 +185,21 @@ export type SessionMoment =
 
 /** 5.4 and 5.6 clip names. */
 export type SessionClip = "A11" | "A21" | "A07" | "A08s" | "A20" | "A08" | "A06c" | "A06" | "A06b";
+export type SessionPoolClip = "A06" | "A06b";
+
+/** The engagement-log slot on the session surface that remembers the A06 pool clip (5.4 row 9). */
+export const SESSION_POOL_SLOT = "clip.a06";
+
+/**
+ * 5.4 row 9: the A06 pool plays the clip not shown last on this device. Today's stored clip stays, so
+ * a reload of the same day does not swap it; without any record the parity of lifetime wird days picks.
+ */
+export function sessionPoolClip(memory: SessionEndContext["poolClip"], lifetime: number): SessionPoolClip {
+  if (memory?.today === "A06" || memory?.today === "A06b") return memory.today;
+  if (memory?.before === "A06") return "A06b";
+  if (memory?.before === "A06b") return "A06";
+  return lifetime % 2 === 0 ? "A06b" : "A06";
+}
 
 /** D-55 queue order. The fade offer (D-49) joins when WP-11 ships its condition. */
 export const SESSION_OFFERS = ["permission", "intention", "reason", "widget", "calendar", "goal", "listener"] as const;
@@ -257,6 +277,8 @@ export type SessionEndModel = Readonly<{
    * result card's line, or the partial line that is the title (5.4 row 10 has no clip).
    */
   speech: Readonly<{ slot: string; line: SessionLine }> | null;
+  /** 5.4 row 9: the A06 pool clip this session end shows, for the caller to store under SESSION_POOL_SLOT. */
+  poolClip: SessionPoolClip | null;
   /** 6.5: celebration keys to record once this session end shows. */
   celebrations: readonly string[];
   /** Once-lines shown here for the first time, for the caller to remember. */
@@ -279,6 +301,7 @@ const EMPTY_MODEL: SessionEndModel = {
   calendar: null,
   reason: null,
   speech: null,
+  poolClip: null,
   celebrations: [],
   firstShown: [],
   keys: [],
@@ -873,10 +896,7 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
                   ? "A08"
                   : moment === "full"
                     ? "A06c"
-                    : // 5.4 row 9: the A06 pool alternates by wird day, so the next day never repeats it.
-                      facts.lifetime % 2 === 0
-                      ? "A06b"
-                      : "A06";
+                    : sessionPoolClip(context.poolClip, facts.lifetime);
       speechValues = { days: facts.streak };
       const speech = pickSpeech(speechFamily, speechSlot, speechValues, facts, context, today);
       if (speech) keys.push(speech.key);
@@ -1015,6 +1035,7 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
       : partialSpeech
         ? { slot: "partial", line: partialSpeech }
         : null,
+    poolClip: zayt?.clip === "A06" || zayt?.clip === "A06b" ? zayt.clip : null,
     celebrations,
     firstShown,
     keys,

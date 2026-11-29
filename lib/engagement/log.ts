@@ -208,6 +208,20 @@ export async function readPick(
   return row?.key ?? null;
 }
 
+/** The latest key stored for a surface and slot on a date before `before`, with no window. */
+export async function readLastPickBefore(
+  db: DatabaseExecutor,
+  { surface, slot, before }: { surface: string; slot: string; before: LocalDate },
+): Promise<string | null> {
+  const row = await db.getFirstAsync<{ key: string | null }>(
+    `SELECT key FROM engagement_log
+     WHERE kind = 'pick' AND surface = ? AND slot = ? AND local_date < ?
+     ORDER BY local_date DESC, at DESC, id DESC LIMIT 1`,
+    [surface, slot, before],
+  );
+  return row?.key ?? null;
+}
+
 /** Picks on a surface since a date, for the 10-day rule and voice freshness (M-21). */
 export async function readPicks(db: DatabaseExecutor, surface: string, since: LocalDate): Promise<EngagementEvent[]> {
   const rows = await db.getAllAsync<EngagementLogRow>(

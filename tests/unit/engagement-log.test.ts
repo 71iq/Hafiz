@@ -4,6 +4,7 @@ import {
   logEngagement,
   pruneEngagementLog,
   readEngagementLog,
+  readLastPickBefore,
   readPick,
   readPicks,
   storePick,
@@ -34,6 +35,19 @@ describe("engagement_log (2.2, D-10)", () => {
     expect(await readPick(store.db, { surface: "notification", date, slot: "evening" })).toBe("notifTGainZ5");
     expect((await readPicks(store.db, "notification", date)).map((pick) => pick.key)).toEqual(["notifTGainZ5"]);
     expect(await readPick(store.db, { surface: "home", date, slot: "evening" })).toBeNull();
+  });
+
+  it("reads the latest pick of a slot before a date, with no window and no other slot", async () => {
+    const today = localDateOf(NOW);
+    const pick = (date: string, slot: string, key: string) =>
+      storePick(store.db, { surface: "session", date, slot, key, now: NOW });
+    await pick(addDays(today, -40), "clip.a06", "A06b");
+    await pick(addDays(today, -30), "clip.a06", "A06");
+    await pick(addDays(today, -1), "done", "se.z.done3");
+    await pick(today, "clip.a06", "A06b");
+    const before = { surface: "session", slot: "clip.a06", before: today };
+    expect(await readLastPickBefore(store.db, before)).toBe("A06");
+    expect(await readLastPickBefore(store.db, { ...before, surface: "home" })).toBeNull();
   });
 
   it("keeps 180 days and prunes older rows", async () => {

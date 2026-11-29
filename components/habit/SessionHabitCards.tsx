@@ -37,6 +37,7 @@ import {
   recordIntention,
   recordSessionOffer,
   rememberSessionNotes,
+  rememberSessionPoolClip,
   rememberSessionSpeech,
   saveReason,
   type SessionEndLoad,
@@ -365,6 +366,9 @@ export function SessionHabitCards({
     const speech = model.speech;
     if (speech && context.speech.today[speech.slot] !== speech.line.key) {
       rememberSessionSpeech(db, { date: today, slot: speech.slot, key: speech.line.key }).catch(console.warn);
+    }
+    if (model.poolClip && context.poolClip?.today !== model.poolClip) {
+      rememberSessionPoolClip(db, { date: today, clip: model.poolClip }).catch(console.warn);
     }
     if (model.celebrations.length > 0) {
       recordCelebrations(db, model.celebrations).catch(console.warn);
