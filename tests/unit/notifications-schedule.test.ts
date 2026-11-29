@@ -706,6 +706,19 @@ describe("in-app banner (NOT-03)", () => {
     expect(await loadReminderBanner(store.db, { now: at(addDays(TODAY, 0), 22), language: "en" })).toBeNull();
   });
 
+  it("shows the al-Kahf banner under Home's streak card when an evening wird reminder is the latest due (REMIND-06)", async () => {
+    const friday = addDays(TODAY, 1);
+    await seed(lastDays(6, 0));
+    await writeReminderPref(store.db, { kind: "type", type: "friday_kahf", value: true });
+    const now = at(friday, 21, 10);
+    expect(await loadReminderBanner(store.db, { now, language: "en" })).toEqual(
+      expect.objectContaining({ type: "streak_at_risk" }),
+    );
+    expect(await loadReminderBanner(store.db, { now, language: "en", streakCardShown: true })).toEqual(
+      expect.objectContaining({ kind: "reminder", type: "friday_kahf", route: "kahf" }),
+    );
+  });
+
   it("does not schedule anything on web", async () => {
     await seed(lastDays(5));
     expect((await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" })).status).toBe("unsupported");

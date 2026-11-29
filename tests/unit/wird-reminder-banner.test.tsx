@@ -76,6 +76,8 @@ it("leaves a wird reminder to Home's streak card when the card shows, and keeps 
   await waitFor(() => expect(loadReminderBanner).toHaveBeenCalled());
   await act(async () => {});
   expect(view.queryByText(wirdBanner.title)).toBeNull();
+  // The loader is told, so it can pick the latest other reminder due instead.
+  expect(loadReminderBanner).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ streakCardShown: true }));
 
   const review: ReminderBanner = { ...wirdBanner, type: "review_reminder", title: "Second sitting" };
   jest.mocked(loadReminderBanner).mockResolvedValue(review);

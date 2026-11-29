@@ -63,7 +63,21 @@ const SHOWN_WHEN_DONE: ReadonlySet<NotificationType> = new Set<NotificationType>
  */
 export async function loadReminderBanner(
   db: AppDatabase,
-  { now = new Date(), language, clock = deviceClock }: { now?: Date; language?: Language; clock?: DayClock } = {},
+  {
+    now = new Date(),
+    language,
+    clock = deviceClock,
+    streakCardShown = false,
+  }: {
+    now?: Date;
+    language?: Language;
+    clock?: DayClock;
+    /**
+     * REMIND-06: Home's streak card is on screen and already says the wird reminder's step and
+     * stake, so the banner skips wird-type reminders and shows the latest other one due.
+     */
+    streakCardShown?: boolean;
+  } = {},
 ): Promise<ReminderBanner | null> {
   const context = await loadReminderContext(db, { now, language, clock });
   const { prefs, input } = context;
@@ -89,9 +103,17 @@ export async function loadReminderBanner(
     remindLater: null,
     random: seededRandom(today),
   });
-  const due = plan.slots.filter((slot) => slot.at.getTime() <= now.getTime() && slot.localDate === today);
   const snapshot = projectHabit(input, today, now).snapshot;
   const minimumMet = snapshot.streak.todayStatus === "done";
+  const dueAll = plan.slots.filter((slot) => slot.at.getTime() <= now.getTime() && slot.localDate === today);
+  const wirdDue = dueAll.some((slot) => WIRD_TYPES.has(slot.type));
+  // Under the streak card a due wird reminder still holds REMIND-07's review banner back until the
+  // minimum is met, as it would if it were shown.
+  const due = streakCardShown
+    ? dueAll.filter(
+        (slot) => !WIRD_TYPES.has(slot.type) && !(slot.type === "review_reminder" && !minimumMet && wirdDue),
+      )
+    : dueAll;
   // Before today's minimum, the main sitting's reminder keeps the banner when it is due: REMIND-07's
   // review banner takes over only once the minimum is met or nothing else is due.
   const latestDue = due[due.length - 1];

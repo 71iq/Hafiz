@@ -50,10 +50,10 @@ export function WirdReminderBanner({ onStart, wirdStartable = true, streakCardSh
   const [busy, setBusy] = useState(false);
 
   const refresh = useCallback(() => {
-    loadReminderBanner(db, { language: uiLanguage })
+    loadReminderBanner(db, { language: uiLanguage, streakCardShown })
       .then(setBanner)
       .catch(() => setBanner(null));
-  }, [db, uiLanguage]);
+  }, [db, uiLanguage, streakCardShown]);
 
   useEffect(() => {
     refresh();
@@ -68,6 +68,7 @@ export function WirdReminderBanner({ onStart, wirdStartable = true, streakCardSh
   }, [refresh]);
 
   if (!banner) return null;
+  // The loader already skips wird reminders under the card; this guards a result loaded just before it showed.
   if (streakCardShown && banner.kind === "reminder" && WIRD_TYPES.has(banner.type)) return null;
 
   const dismiss = () => {
