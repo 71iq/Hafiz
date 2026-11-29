@@ -16,7 +16,7 @@ import {
   type ReminderBanner,
 } from "@/lib/notifications/banner";
 import { resolveReminderHref } from "@/lib/notifications/reminder-route";
-import type { RamadanAnchor, ReminderRoute } from "@/lib/notifications/types";
+import { WIRD_TYPES, type RamadanAnchor, type ReminderRoute } from "@/lib/notifications/types";
 import { useSettings } from "@/lib/settings/context";
 
 export type WirdReminderBannerProps = {
@@ -27,6 +27,11 @@ export type WirdReminderBannerProps = {
    * shows no Start, since it would open nothing, and stays until the day is done (SPEC 3.3).
    */
   wirdStartable?: boolean;
+  /**
+   * Home's streak card is on screen and already says today's step and stake, so a wird reminder's
+   * banner would repeat it: only the al-Kahf, review and Ramadan banners show (REMIND-06).
+   */
+  streakCardShown?: boolean;
 };
 
 /**
@@ -34,7 +39,7 @@ export type WirdReminderBannerProps = {
  * while notifications are not allowed. It also carries the one-time Ramadan time offer (NOT-10).
  * Renders nothing when there is no reminder due. Refreshes on focus and after reviews.
  */
-export function WirdReminderBanner({ onStart, wirdStartable = true }: WirdReminderBannerProps) {
+export function WirdReminderBanner({ onStart, wirdStartable = true, streakCardShown = false }: WirdReminderBannerProps) {
   const db = useDatabase();
   const s = useStrings();
   const { isDark, uiLanguage } = useSettings();
@@ -63,6 +68,7 @@ export function WirdReminderBanner({ onStart, wirdStartable = true }: WirdRemind
   }, [refresh]);
 
   if (!banner) return null;
+  if (streakCardShown && banner.kind === "reminder" && WIRD_TYPES.has(banner.type)) return null;
 
   const dismiss = () => {
     setBanner(null);

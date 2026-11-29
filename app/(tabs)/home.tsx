@@ -942,6 +942,7 @@ export default function HomeScreen() {
               the same plan-aware route as a notification tap (lib/notifications/reminder-route). */}
           <WirdReminderBanner
             wirdStartable={!step || step.kind !== "home"}
+            streakCardShown={!!habit && !!homeCard}
             // A wird reminder opens the same step as the Study button, at once and under its guard, so
             // the two can never stack two sessions. Other reminders open their own route.
             onStart={(route) => {
