@@ -7448,8 +7448,8 @@
   "ar": "عند السماح تصل كل التذكيرات في وقتها تمامًا، ثلاثة في اليوم على الأكثر."
  },
  "set.exact.denied": {
-  "en": "Not allowed: the bedtime reminder may arrive a little late.",
-  "ar": "دون السماح قد يتأخر التذكير قبل النوم قليلًا."
+  "en": "Not allowed: the bedtime reminder may arrive up to about an hour late.",
+  "ar": "دون السماح قد يتأخر التذكير قبل النوم نحو ساعة."
  },
  "set.exact.off": {
   "en": "Without exact times, Android can send a reminder up to about an hour late.",
