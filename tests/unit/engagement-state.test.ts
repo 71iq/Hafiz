@@ -16,6 +16,7 @@ import { buildHabitSnapshot } from "@/lib/habit/snapshot";
 import type { DayMap } from "@/lib/habit/streak";
 import type { DayStatus, HabitDay } from "@/lib/habit/types";
 import { formatNewLines } from "@/lib/i18n/count";
+import { hasBuildingHistory, lifecycleOf, recentWirdDays } from "@/lib/engagement/lifecycle";
 import { engagementTimes, sleepMinutesFor, type EngagementClockInput } from "@/lib/engagement/clock";
 import { eagerStartOf, makeUpPhase, realDeadline, todayPhase, type TodayPhase } from "@/lib/engagement/deadline";
 import {
@@ -1267,5 +1268,69 @@ describe("2.4 facts", () => {
       "30",
       "quiet",
     ]);
+  });
+});
+
+describe("2.6 lifecycle states (WP-09)", () => {
+  const TODAY: LocalDate = "2026-11-12";
+  const mapOf = (entries: Record<LocalDate, DayStatus>): DayMap =>
+    new Map(Object.entries(entries).map(([localDate, status]) => [localDate, { localDate, status, fullMet: false }]));
+  const done = (from: number, to: number, status: DayStatus = "done"): Record<LocalDate, DayStatus> => {
+    const out: Record<LocalDate, DayStatus> = {};
+    for (let offset = from; offset <= to; offset += 1) out[addDays(TODAY, offset)] = status;
+    return out;
+  };
+  const facts = (overrides: Partial<{ lifetime: number; firstWeekDay: number | null; gap: number | null; returnWeekDay: number | null }>) => ({
+    today: TODAY,
+    lifetime: 20,
+    firstWeekDay: null,
+    gap: 1,
+    returnWeekDay: null,
+    ...overrides,
+  });
+  const state = (input: Partial<Parameters<typeof lifecycleOf>[0]> & { f?: Parameters<typeof facts>[0] }) =>
+    lifecycleOf({ facts: facts(input.f ?? {}), days: input.days ?? new Map(), hasPlan: input.hasPlan ?? true, startSince: input.startSince, restDays: input.restDays }).state;
+
+  it("starts at setup, then the start state, then quiet after 28 days without a first wird day", () => {
+    expect(state({ f: { lifetime: 0, gap: null }, hasPlan: false })).toBe("LS-0");
+    expect(state({ f: { lifetime: 0, gap: null }, startSince: addDays(TODAY, -27) })).toBe("LS-1");
+    expect(state({ f: { lifetime: 0, gap: null }, startSince: addDays(TODAY, -28) })).toBe("LS-10");
+  });
+
+  it("reads the gap tiers first, then a short lapse, the return week, the first week and the rest", () => {
+    expect(state({ f: { gap: 120 } })).toBe("LS-10");
+    expect(state({ f: { gap: 119 } })).toBe("LS-8");
+    expect(state({ f: { gap: 30 } })).toBe("LS-8");
+    expect(state({ f: { gap: 29 } })).toBe("LS-7");
+    expect(state({ f: { gap: 14 } })).toBe("LS-7");
+    expect(state({ f: { gap: 7, firstWeekDay: 3 } })).toBe("LS-6");
+    expect(state({ f: { gap: 2, firstWeekDay: 3 } })).toBe("LS-5");
+    expect(state({ f: { gap: 6, returnWeekDay: 3 } })).toBe("LS-5");
+    expect(state({ f: { gap: 1, returnWeekDay: 3, lifetime: 70 } })).toBe("LS-9");
+    expect(state({ f: { gap: 1, firstWeekDay: 4, lifetime: 4 } })).toBe("LS-2");
+    expect(state({ f: { gap: 1, lifetime: 20 } })).toBe("LS-3");
+  });
+
+  it("is steady at 60 wird days with 20 of the last 28, where rest and excused days count as neither", () => {
+    const steady = mapOf(done(-28, -1));
+    expect(state({ f: { lifetime: 60 }, days: steady })).toBe("LS-4");
+    expect(state({ f: { lifetime: 59 }, days: steady })).toBe("LS-3");
+    // 19 of the last 28: building.
+    const thin = mapOf({ ...done(-19, -1), ...done(-28, -20, "grace") });
+    expect(recentWirdDays(thin, TODAY)).toBe(19);
+    expect(state({ f: { lifetime: 80 }, days: thin })).toBe("LS-3");
+    // Nine excused days are skipped, so the window reaches back to nine more wird days.
+    const excused = mapOf({ ...done(-37, -10), ...done(-9, -1, "excused") });
+    expect(recentWirdDays(excused, TODAY)).toBe(28);
+    expect(state({ f: { lifetime: 80 }, days: excused })).toBe("LS-4");
+    // A rest weekday is skipped the same way.
+    const rest = (date: LocalDate) => weekdayOf(date) === 5;
+    const restDays = mapOf(Object.fromEntries(Object.entries(done(-40, -1)).filter(([date]) => !rest(date))));
+    expect(recentWirdDays(restDays, TODAY, rest)).toBe(28);
+  });
+
+  it("names L3+ history from 8 wird days, the LS-3 entry", () => {
+    expect(hasBuildingHistory(7)).toBe(false);
+    expect(hasBuildingHistory(8)).toBe(true);
   });
 });

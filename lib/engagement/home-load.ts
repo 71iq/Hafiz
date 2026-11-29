@@ -27,19 +27,17 @@ import {
   finishStrongCount,
   finishStrongOffered,
   monthGoalFact,
-  monthGoalOf,
+  monthGoalForSettings,
   type FinishStrongChoice,
-  type MonthGoal,
 } from "@/lib/engagement/month";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
 import { minimumProgress, type WirdTally } from "@/lib/habit/minimum";
 import { readWirdTally, type HabitOverview } from "@/lib/habit/queries";
-import { isRestDay } from "@/lib/habit/rest-days";
-import { effectiveMonthCalendar, ENGAGEMENT_LISTENER_KEY, type HabitSettings } from "@/lib/habit/settings";
+import { ENGAGEMENT_LISTENER_KEY, type HabitSettings } from "@/lib/habit/settings";
 import { offAppTargets } from "@/lib/habit/off-app";
 import type { HabitDay } from "@/lib/habit/types";
 import { deviceClock, type DayClock } from "@/lib/notifications/clock";
-import { hijriDateOf, isRamadan, type HijriDate } from "@/lib/notifications/ramadan";
+import { isRamadan, type HijriDate } from "@/lib/notifications/ramadan";
 import { LOCAL_KEYS, readLocalSetting, readReminderPrefs, remindLaterSchema } from "@/lib/notifications/settings";
 import { prayerLabel } from "@/lib/notifications/templates";
 import type { ReminderAnchor, ReminderPrefs } from "@/lib/notifications/types";
@@ -236,40 +234,8 @@ export function describeHome(
   return kind === first.evening ? first : describe({ ...input, evening: kind });
 }
 
-/** The month ring for a date (D-36), with the D-32 Hijri adjustment and the days the month sets aside. */
-export function homeMonthGoal(
-  input: Readonly<{
-    days: readonly HabitDay[];
-    date: LocalDate;
-    settings: Pick<HabitSettings, "monthGoal" | "monthCalendar" | "hijriOffset" | "restWeekdays" | "pause">;
-    language: "en" | "ar";
-    hijri?: (date: LocalDate) => HijriDate | null;
-    /** 2.4's setup date; without one the plan starts on the first habit day, as facts.ts falls back. */
-    setupDate?: LocalDate | null;
-    /** Yesterday while its make-up is open. */
-    makeUpDate?: LocalDate | null;
-  }>,
-): MonthGoal | null {
-  const { settings } = input;
-  const firstDay = input.days.reduce<LocalDate | null>(
-    (first, day) => (first === null || day.localDate < first ? day.localDate : first),
-    null,
-  );
-  const hijriOf = input.hijri ?? hijriDateOf;
-  const hijri = (date: LocalDate) => hijriOf(addDays(date, settings.hijriOffset));
-  const pause = settings.pause;
-  return monthGoalOf({
-    days: input.days,
-    today: input.date,
-    percent: settings.monthGoal,
-    calendar: effectiveMonthCalendar(settings, input.language, hijri(input.date) !== null),
-    hijri,
-    setAside: (date) =>
-      isRestDay(settings.restWeekdays, date) || (pause !== null && date >= pause.start && date <= pause.end),
-    start: input.setupDate ?? firstDay ?? input.date,
-    makeUpDate: input.makeUpDate ?? null,
-  });
-}
+/** The month ring for a date (D-36): lib/engagement/month.ts monthGoalForSettings, shared with the planner and widget. */
+export const homeMonthGoal = monthGoalForSettings;
 
 /**
  * The next instant Home's card can change without new data: a phase boundary (2.5), the eager start,

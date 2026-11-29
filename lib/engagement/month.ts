@@ -8,10 +8,11 @@
  * the adjusted Hijri date (lib/notifications/ramadan.ts hijriDateOf with habit_hijri_offset).
  */
 import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
-import type { MonthCalendar } from "@/lib/habit/settings";
+import { isRestDay } from "@/lib/habit/rest-days";
+import { effectiveMonthCalendar, type HabitSettings, type MonthCalendar } from "@/lib/habit/settings";
 import type { HabitDay } from "@/lib/habit/types";
 import { isWirdDay, type MonthGoalFact } from "@/lib/engagement/facts";
-import type { HijriDate } from "@/lib/notifications/ramadan";
+import { hijriDateOf, type HijriDate } from "@/lib/notifications/ramadan";
 
 /** D-54: finish strong asks for 80 percent of the planned days left. */
 const FINISH_SHARE = 0.8;
@@ -137,6 +138,61 @@ export function monthGoalOf(input: MonthGoalInput): MonthGoal | null {
     firstDay: input.today === span.first,
   };
 }
+
+/** The settings the month ring reads. */
+export type MonthGoalSettings = Pick<
+  HabitSettings,
+  "monthGoal" | "monthCalendar" | "hijriOffset" | "restWeekdays" | "pause"
+>;
+
+/**
+ * The month ring for a date from the synced settings (D-36), with the D-32 Hijri adjustment and
+ * the days the month sets aside. Home, session end, the widget and the reminder planner share it,
+ * so each surface words the same month evening (2.5.1, 2.9.1).
+ */
+export function monthGoalForSettings(
+  input: Readonly<{
+    days: readonly HabitDay[];
+    date: LocalDate;
+    settings: MonthGoalSettings;
+    language: "en" | "ar";
+    hijri?: (date: LocalDate) => HijriDate | null;
+    /** 2.4's setup date; without one the plan starts on the first habit day, as facts.ts falls back. */
+    setupDate?: LocalDate | null;
+    /** Yesterday while its make-up is open. */
+    makeUpDate?: LocalDate | null;
+  }>,
+): MonthGoal | null {
+  const { settings } = input;
+  const firstDay = input.days.reduce<LocalDate | null>(
+    (first, day) => (first === null || day.localDate < first ? day.localDate : first),
+    null,
+  );
+  const hijriOf = input.hijri ?? hijriDateOf;
+  const hijri = (date: LocalDate) => hijriOf(addDays(date, settings.hijriOffset));
+  const pause = settings.pause;
+  return monthGoalOf({
+    days: input.days,
+    today: input.date,
+    percent: settings.monthGoal,
+    calendar: effectiveMonthCalendar(settings, input.language, hijri(input.date) !== null),
+    hijri,
+    setAside: (date) =>
+      isRestDay(settings.restWeekdays, date) || (pause !== null && date >= pause.start && date <= pause.end),
+    start: input.setupDate ?? firstDay ?? input.date,
+    makeUpDate: input.makeUpDate ?? null,
+  });
+}
+
+/**
+ * The month fact for one date's facts, from the days settled through that instant. The planner and
+ * the widget timeline take it as an input so their forecasts word the same month evening.
+ */
+export type MonthGoalLookup = (
+  days: readonly HabitDay[],
+  date: LocalDate,
+  makeUpDate: LocalDate | null,
+) => MonthGoal | null;
 
 /** What the evening kind reads (2.5.1 month). */
 export function monthGoalFact(goal: MonthGoal | null): MonthGoalFact | null {
