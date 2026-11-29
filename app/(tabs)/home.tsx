@@ -57,6 +57,7 @@ import { WirdStreakCard } from "@/components/habit/WirdStreakCard";
 import { useHomeCard } from "@/lib/engagement/use-home-card";
 import { formatClockTime } from "@/lib/engagement/home-card";
 import { MotivationCheckCard } from "@/components/habit/MotivationCheckCard";
+import { TimingOfferCard } from "@/components/habit/TimingOfferCard";
 import { logEngagement } from "@/lib/engagement/log";
 import { WirdReminderBanner } from "@/components/notifications/WirdReminderBanner";
 import { HabitBreakSheet } from "@/components/habit/HabitBreakSheet";
@@ -984,6 +985,8 @@ export default function HomeScreen() {
           )}
           {/* 9.3: the 90-day check, on a done day only (WIRD-14). */}
           {habit ? <MotivationCheckCard db={db} overview={habit} language={uiLanguage} s={s} /> : null}
+          {/* 3.8: the one timing note or offer due (REMIND-08). */}
+          {habit ? <TimingOfferCard db={db} overview={habit} language={uiLanguage} s={s} /> : null}
         </View>
 
         {welcomeBack === "engagement" && habit && wird && step && returnFacts?.lastWirdDay && returnFacts.gap !== null ? (

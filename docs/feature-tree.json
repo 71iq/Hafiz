@@ -1202,6 +1202,15 @@
           "children": []
         },
         {
+          "id": "reminders.timing",
+          "title": "Learned reminder times and Home's timing offers",
+          "kind": "transition",
+          "cases": ["REMIND-08"],
+          "uses": ["reminders.settings", "reminders.delivery", "home.motivation", "settings.wird"],
+          "native": false,
+          "children": []
+        },
+        {
           "id": "reminders.review",
           "title": "Second sitting for review and its reminder",
           "kind": "transition",

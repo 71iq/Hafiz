@@ -11,6 +11,10 @@ import { SwitchRow, SwitchTrack } from "@/components/ui/Switch";
 import { Text } from "@/components/ui/Text";
 import { ToggleGroup } from "@/components/ui/ToggleGroup";
 import { useDatabase } from "@/lib/database/provider";
+import { SLEEP_RANGE } from "@/lib/engagement/clock";
+import { readTimingState, setExactReminderTime, turnFadeOff, writeSleepTime } from "@/lib/engagement/timing-load";
+import type { TimingState } from "@/lib/engagement/timing";
+import { accountHonorsEngagementSettings, readHabitSettings, type HabitSettings } from "@/lib/habit/settings";
 import { addDays } from "@/lib/habit/dates";
 import type { UIStringKey } from "@/lib/i18n/strings";
 import { interpolate, useStrings } from "@/lib/i18n/useStrings";
@@ -58,6 +62,8 @@ const TYPE_LABELS: Readonly<Record<ToggleableNotificationType, readonly [UIStrin
 
 const OFFSET_STEP = 5;
 const CLOCK_STEP = 15;
+/** set.sleep moves in quarter hours, like the clock anchor. */
+const SLEEP_STEP = 15;
 /** "Morning" in the plan anchor list (3.3). */
 const DEFAULT_CLOCK_MINUTES = 6 * 60;
 const KIND_DEFAULTS: Readonly<Record<ReminderAnchor["kind"], ReminderAnchor>> = {
@@ -217,22 +223,29 @@ export function ReminderSettingsSection() {
   const [permission, setPermission] = useState<PermissionState | null>(null);
   const [location, setLocation] = useState<PrayerLocation | null>(null);
   const [preview, setPreview] = useState<ReminderPreview | null>(null);
+  const [habitSettings, setHabitSettings] = useState<HabitSettings | null>(null);
+  const [timing, setTiming] = useState<TimingState | null>(null);
   const [prayerSheetOpen, setPrayerSheetOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isWeb = Platform.OS === "web";
   const iconColor = isDark ? "#E5E5E5" : "#3F3F46";
 
   const refresh = useCallback(async () => {
-    const [nextPrefs, nextPermission, nextLocation, nextPreview] = await Promise.all([
+    const [nextPrefs, nextPermission, nextLocation, nextPreview, nextHabit, nextTiming] = await Promise.all([
       readReminderPrefs(db),
       getNotificationPermission(),
       readPrayerLocation(db),
       previewReminders(db, { language: uiLanguage }),
+      // The sleep, learned-time and fade rows are extra: a failed read hides them, never the section.
+      readHabitSettings(db).catch(() => null),
+      readTimingState(db).catch(() => null),
     ]);
     setPrefs(nextPrefs);
     setPermission(nextPermission);
     setLocation(nextLocation);
     setPreview(nextPreview);
+    setHabitSettings(nextHabit);
+    setTiming(nextTiming);
   }, [db, uiLanguage]);
 
   useEffect(() => {
@@ -244,16 +257,18 @@ export function ReminderSettingsSection() {
     return () => subscription.remove();
   }, [refresh, s.notifSaveFailed]);
 
-  const update = async (change: ReminderPrefChange) => {
+  /** Every change replans the reminders (NOT-04), then reads the settings back. */
+  const apply = async (write: () => Promise<void>) => {
     setError(null);
     try {
-      await writeReminderPref(db, change);
+      await write();
       await rescheduleReminders(db, { language: uiLanguage });
     } catch {
       setError(s.notifSaveFailed);
     }
     await refresh().catch(() => {});
   };
+  const update = (change: ReminderPrefChange) => apply(() => writeReminderPref(db, change));
 
   const allowNotifications = async () => {
     if (permission && permission.status !== "granted" && !permission.canAskAgain) {
@@ -287,6 +302,29 @@ export function ReminderSettingsSection() {
   const reviewSwitchDisabled = review === null && reviewDefault === null;
   const showRamadan = prefs.ramadanAnchor !== null || isRamadan(today);
   const nativeBlocked = !isWeb && permission !== null && permission.status !== "granted";
+
+  // 2.3 set.sleep: R in quarter hours within the profile's range. The value shown is the R the plan
+  // uses, the night plan's when it is on (D-31); a change ends the night plan. Web shows it once an
+  // Android app that honors it has run on the account (P-13).
+  const showSleep = habitSettings !== null && (!isWeb || accountHonorsEngagementSettings(habitSettings));
+  const sleepRange = SLEEP_RANGE[habitSettings?.profile ?? "self"];
+  const sleepNow = preview && Number.isFinite(preview.sleepMinutes) ? preview.sleepMinutes : null;
+  const sleepEvening = sleepNow === null ? null : sleepNow < 12 * 60 ? sleepNow + 1440 : sleepNow;
+  const sleepBase = sleepEvening === null ? null : Math.min(sleepRange.to, Math.max(sleepRange.from, sleepEvening));
+  const stepSleep = (by: number) => {
+    if (sleepBase === null) return;
+    const next = Math.min(sleepRange.to, Math.max(sleepRange.from, sleepBase + by));
+    void apply(() => writeSleepTime(db, next % 1440));
+  };
+  // 3.8 set.learned: the time the learned offset moves the reminder to, and "Use the exact time I chose".
+  const showLearned = timing !== null && preview !== null && (preview.learnedOffset > 0 || timing.exact);
+  const learnedTime =
+    preview?.learnedAnchorAt && !timing?.exact
+      ? formatClockMinutesForDisplay(deviceClock.minutesOf(preview.learnedAnchorAt), uiLanguage)
+      : null;
+  // D-49 set.fade: shown while the fallback slot is on; turning it off sends the evening reminder at V again.
+  const fadeTime =
+    timing?.fade && preview?.fadeAt ? formatClockMinutesForDisplay(deviceClock.minutesOf(preview.fadeAt), uiLanguage) : null;
 
   const whenText = (() => {
     if (!preview?.next) return null;
@@ -326,6 +364,14 @@ export function ReminderSettingsSection() {
           <Text variant="title-md">{s.notifAnchorTitle}</Text>
           <AnchorEditor anchor={prefs.anchor} onChange={setAnchor} iconColor={iconColor} />
           {whenText && <Text variant="body-sm">{interpolate(s.notifNextReminder, { when: whenText })}</Text>}
+          {showLearned && (
+            <ReminderSwitchRow
+              label={s["set.learned.off"]}
+              hint={learnedTime ? interpolate(s["set.learned"], { time: learnedTime }) : undefined}
+              value={timing?.exact ?? false}
+              onValueChange={(exact) => void apply(() => setExactReminderTime(db, exact))}
+            />
+          )}
 
           {showRamadan && (
             <View className="gap-2">
@@ -358,6 +404,22 @@ export function ReminderSettingsSection() {
               label={location ? s.notifPrayerTimesEdit : s.notifPrayerTimesSetup}
             />
           </MirroredRow>
+
+          {showSleep && sleepBase !== null && (
+            <View className="gap-2">
+              <Text variant="title-sm">{s["set.sleep"]}</Text>
+              <Stepper
+                value={formatClockMinutesForDisplay(sleepEvening ?? sleepBase, uiLanguage)}
+                decreaseLabel={s.notifClockEarlier}
+                increaseLabel={s.notifClockLater}
+                canDecrease={sleepBase > sleepRange.from}
+                canIncrease={sleepBase < sleepRange.to}
+                onDecrease={() => stepSleep(-SLEEP_STEP)}
+                onIncrease={() => stepSleep(SLEEP_STEP)}
+                iconColor={iconColor}
+              />
+            </View>
+          )}
         </Card>
       )}
 
@@ -412,13 +474,23 @@ export function ReminderSettingsSection() {
                   })
                 : s[hintKey];
             return (
-              <ReminderSwitchRow
-                key={type}
-                label={s[labelKey]}
-                hint={hint}
-                value={prefs.types[type]}
-                onValueChange={(value) => void update({ kind: "type", type, value })}
-              />
+              <View key={type}>
+                <ReminderSwitchRow
+                  label={s[labelKey]}
+                  hint={hint}
+                  value={prefs.types[type]}
+                  onValueChange={(value) => void update({ kind: "type", type, value })}
+                />
+                {type === "streak_at_risk" && prefs.types.streak_at_risk && fadeTime ? (
+                  <ReminderSwitchRow
+                    label={interpolate(s["set.fade"], { time: fadeTime })}
+                    value
+                    onValueChange={(on) => {
+                      if (!on) void apply(() => turnFadeOff(db));
+                    }}
+                  />
+                ) : null}
+              </View>
             );
           })}
           {!isWeb && (

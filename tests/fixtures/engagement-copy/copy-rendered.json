@@ -7012,6 +7012,94 @@
   "en": "Keep as is",
   "ar": "الإبقاء على ما هو عليه"
  },
+ "home.timing.moved": {
+  "en": "Your reminder now comes around 12:30 PM, your usual start.",
+  "ar": "صار تذكيرك يصل نحو ١٢:٣٠ م، وقت بدايتك المعتاد."
+ },
+ "home.timing.keep": {
+  "en": "Keep my time",
+  "ar": "الإبقاء على وقتي"
+ },
+ "home.timing.ok": {
+  "en": "Sounds good",
+  "ar": "حسنًا"
+ },
+ "home.timing.suggest": {
+  "en": "You usually start after Maghrib. Move your reminder there?",
+  "ar": "بدايتك في الغالب بعد المغرب. هل ننقل التذكير إلى ما بعد المغرب؟"
+ },
+ "home.timing.suggest.clock": {
+  "en": "You usually start around 12:30 PM. Move your reminder there?",
+  "ar": "بدايتك في الغالب نحو الساعة ١٢:٣٠ م. هل ننقل التذكير إلى الساعة ١٢:٣٠ م؟"
+ },
+ "home.timing.move": {
+  "en": "Move it",
+  "ar": "نقله"
+ },
+ "home.timing.stay": {
+  "en": "Keep after Maghrib",
+  "ar": "الإبقاء على بعد المغرب"
+ },
+ "home.timing.current.prayer": {
+  "en": "after Maghrib",
+  "ar": "بعد المغرب"
+ },
+ "home.timing.current.clock": {
+  "en": "12:30 PM",
+  "ar": "الساعة ١٢:٣٠ م"
+ },
+ "home.night.offer": {
+  "en": "Many of your sessions are after midnight. Plan reminders and bedtime around that?",
+  "ar": "كثير من جلساتك بعد منتصف الليل. هل نضبط التذكيرات وموعد النوم على ذلك؟"
+ },
+ "home.night.yes": {
+  "en": "Plan around it",
+  "ar": "ضبطها على ذلك"
+ },
+ "home.night.no": {
+  "en": "Keep things as they are",
+  "ar": "إبقاؤها كما هي"
+ },
+ "home.fade.offer": {
+  "en": "You often start on your own. Remind you only if you haven't started before 12:30 PM?",
+  "ar": "كثيرًا ما يبدأ وِردك دون تذكير. هل يصلك التذكير فقط إن لم يبدأ قبل الساعة ١٢:٣٠ م؟"
+ },
+ "home.fade.yes": {
+  "en": "Only if I haven't started",
+  "ar": "فقط إن لم أبدأ"
+ },
+ "home.fade.no": {
+  "en": "Keep it as is",
+  "ar": "الإبقاء على ما هو عليه"
+ },
+ "home.eveningOnly.offer": {
+  "en": "Your sittings are in the evening. Just one reminder, in the evening?",
+  "ar": "جلساتك في المساء. هل نكتفي بتذكير واحد مساءً؟"
+ },
+ "home.eveningOnly.yes": {
+  "en": "Evening only",
+  "ar": "المساء فقط"
+ },
+ "home.eveningOnly.no": {
+  "en": "Keep both",
+  "ar": "الإبقاء على الاثنين"
+ },
+ "set.sleep": {
+  "en": "I usually sleep around",
+  "ar": "أنام عادةً نحو"
+ },
+ "set.learned": {
+  "en": "Around 12:30 PM, from when you usually begin",
+  "ar": "نحو ١٢:٣٠ م، بحسب وقت بدايتك المعتاد"
+ },
+ "set.learned.off": {
+  "en": "Use the exact time I chose",
+  "ar": "استخدام الوقت الذي اخترته تمامًا"
+ },
+ "set.fade": {
+  "en": "Only if I haven't started before 12:30 PM",
+  "ar": "فقط إن لم يبدأ الوِرد قبل الساعة ١٢:٣٠ م"
+ },
  "set.address": {
   "en": "How we address you",
   "ar": "كيف نخاطبك"

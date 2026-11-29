@@ -53,6 +53,17 @@ jest.mock("@/lib/notifications/schedule", () => ({
   rescheduleReminders: jest.fn(async () => {}),
 }));
 jest.mock("@/lib/notifications/calendar", () => ({ exportWirdCalendar: jest.fn() }));
+jest.mock("@/lib/engagement/timing-load", () => ({
+  readTimingState: jest.fn(async () => ({ exact: false, moved: null, fade: null, night: null })),
+  setExactReminderTime: jest.fn(async () => {}),
+  turnFadeOff: jest.fn(async () => {}),
+  writeSleepTime: jest.fn(async () => {}),
+}));
+jest.mock("@/lib/habit/settings", () => {
+  const actual = jest.requireActual("@/lib/habit/settings");
+  // An account where a 1.0.22 Android app has run, so web shows the sleep row (P-13).
+  return { ...actual, readHabitSettings: jest.fn(async () => actual.parseHabitSettings(new Map([["habit_client_min", "1.0.22"]]))) };
+});
 jest.mock("@/lib/prayer/settings", () => ({ readPrayerLocation: jest.fn(async () => null) }));
 jest.mock("@/components/notifications/PrayerTimesSetup", () => ({
   PrayerTimesSetup: () => null,
@@ -157,6 +168,49 @@ describe("switch rows on web", () => {
     ]);
     expect(values).toContain("false");
     rows.forEach(expectOneTabStop);
+  });
+
+  it("shows the sleep time, the learned time with its exact-time switch, and the fallback slot (3.8, WP-11)", async () => {
+    const { previewReminders, rescheduleReminders } = jest.requireMock<{ previewReminders: jest.Mock; rescheduleReminders: jest.Mock }>(
+      "@/lib/notifications/schedule",
+    );
+    const timing = jest.requireMock<{ readTimingState: jest.Mock; setExactReminderTime: jest.Mock; turnFadeOff: jest.Mock; writeSleepTime: jest.Mock }>(
+      "@/lib/engagement/timing-load",
+    );
+    const at = (minutes: number) => new Date(2026, 10, 12, Math.floor(minutes / 60), minutes % 60);
+    previewReminders.mockResolvedValue({
+      next: null,
+      prayerTimesSet: false,
+      bedtimeMinutes: 22 * 60 + 30,
+      sleepMinutes: 23 * 60,
+      learnedOffset: 45,
+      learnedAnchorAt: at(6 * 60 + 5),
+      fadeAt: at(21 * 60),
+    });
+    timing.readTimingState.mockResolvedValue({ exact: false, moved: null, fade: { usual: 20 * 60 }, night: null });
+    await show(<ReminderSettingsSection />);
+    const exact = switchNamed(en["set.learned.off"]);
+    expect(exact.getAttribute("aria-checked")).toBe("false");
+    expect(host.textContent).toContain("Around 6:05 AM, from when you usually begin");
+    const fade = switchNamed("Only if I haven't started before 9:00 PM");
+    expect(fade.getAttribute("aria-checked")).toBe("true");
+    expect(host.textContent).toContain(en["set.sleep"]);
+    expect(host.textContent).toContain("11:00 PM");
+
+    press(exact, " ");
+    await act(async () => {});
+    expect(timing.setExactReminderTime).toHaveBeenCalledWith(mockDb, true);
+    press(fade, " ");
+    await act(async () => {});
+    expect(timing.turnFadeOff).toHaveBeenCalledWith(mockDb);
+    const later = [...host.querySelectorAll<HTMLElement>('[aria-label="15 minutes later"]')].at(-1)!;
+    await act(async () => {
+      later.click();
+    });
+    expect(timing.writeSleepTime).toHaveBeenCalledWith(mockDb, 23 * 60 + 15);
+    expect(rescheduleReminders).toHaveBeenCalledTimes(3);
+    previewReminders.mockResolvedValue({ next: null });
+    timing.readTimingState.mockResolvedValue({ exact: false, moved: null, fade: null, night: null });
   });
 
   it("edits the second sitting with its own switch and no separate review-reminder type row (REMIND-07)", async () => {

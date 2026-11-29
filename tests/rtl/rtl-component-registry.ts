@@ -185,6 +185,12 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "Rule lines and More follow the interface direction; the minimum and cutoff use the interface digits.",
   ),
   entry(
+    "components/habit/TimingOfferCard.tsx",
+    "card",
+    "rntl",
+    "The question and its two stacked equal buttons follow the interface direction; times use the interface digits.",
+  ),
+  entry(
     "components/habit/WelcomeBackHomeCard.tsx",
     "card",
     "rntl",
