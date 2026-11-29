@@ -385,7 +385,7 @@ describe("the planner's ladder and landmarks (WP-12)", () => {
     expect(notices[0].localDate).toBe(addDays(TODAY, 1));
     expect(renderNotification(notices[0], "en", () => null)).toEqual({
       title: "Your reminders",
-      body: "Reminders will come every other day for now. You can change this in Settings.",
+      body: "Reminders will come every other day for now. One session brings them back to daily.",
     });
     expect(notices[0].largeIcon).toBeUndefined();
     // Once announced, the next plan sends no second ease notice.

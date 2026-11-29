@@ -247,7 +247,7 @@ export const notificationsStrings = {
     notifTKahfMerged: "Surah al-Kahf, then today's wird: {{step}}.",
     notifTQuietStopStartP: "Reminders are stopped for now. Your plan is ready whenever suits you.",
     // 8.2.16 the back-off and day-119 notes, plain voice only (D-56)
-    notifTQuietEaseP: "Reminders will come every other day for now. You can change this in Settings.",
+    notifTQuietEaseP: "Reminders will come every other day for now. One session brings them back to daily.",
     notifTQuietWeeklyP: "Reminders will come once a week for now, on {{weekday}}.",
     notifTQuietStopP: "Reminders are stopped. Your record stays in Hafiz.",
     // 8.2.12 landmarks for someone away 31 to 119 days
@@ -695,7 +695,7 @@ export const notificationsStrings = {
     // 8.2.14 Kahf merged with the morning cue; 8.2.16 the LS-1 stop note
     notifTKahfMerged: "سورة الكهف، ثم وِرد اليوم: {{step}}.",
     notifTQuietStopStartP: "توقفت التذكيرات الآن، وخطتك جاهزة متى شئت.",
-    notifTQuietEaseP: "ستصل التذكيرات كل يومين في الوقت الحالي، ويمكن تغيير ذلك من الإعدادات.",
+    notifTQuietEaseP: "ستصل التذكيرات كل يومين في الوقت الحالي، وتعود يومية بعد أي جلسة.",
     notifTQuietWeeklyP: "ستصل التذكيرات مرة في الأسبوع في الوقت الحالي، يوم {{weekday}}.",
     notifTQuietStopP: "توقفت التذكيرات، وسجلّك باقٍ في حافظ.",
     notifTLandHijriZ: "اليوم أول {{month:gen}}، يوم طيّب لسلسلة جديدة، وأنا مستعد.",

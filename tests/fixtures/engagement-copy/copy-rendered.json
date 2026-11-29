@@ -1986,8 +1986,8 @@
   "ar": "توقفت التذكيرات الآن، وخطتك جاهزة متى شئت."
  },
  "notifTQuietEaseP": {
-  "en": "Reminders will come every other day for now. You can change this in Settings.",
-  "ar": "ستصل التذكيرات كل يومين في الوقت الحالي، ويمكن تغيير ذلك من الإعدادات."
+  "en": "Reminders will come every other day for now. One session brings them back to daily.",
+  "ar": "ستصل التذكيرات كل يومين في الوقت الحالي، وتعود يومية بعد أي جلسة."
  },
  "notifTQuietWeeklyP": {
   "en": "Reminders will come once a week for now, on Wednesday.",

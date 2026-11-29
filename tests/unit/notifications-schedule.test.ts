@@ -247,7 +247,7 @@ describe("rescheduleReminders", () => {
     for (let offset = 0; offset < 4; offset += 1) expect(dates.has(addDays(TODAY, offset))).toBe(true);
     const notices = fake.scheduled.filter((item) => item.data.type === "quiet_notice");
     expect(notices.map((item) => [item.data.localDate, item.request.body])).toEqual([
-      [addDays(TODAY, 5), "Reminders will come every other day for now. You can change this in Settings."],
+      [addDays(TODAY, 5), "Reminders will come every other day for now. One session brings them back to daily."],
     ]);
     const missing = Array.from({ length: 7 }, (_, offset) => addDays(TODAY, offset)).filter((date) => !dates.has(date));
     for (const date of missing) {
