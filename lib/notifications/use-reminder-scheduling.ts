@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import { AppState, Platform } from "react-native";
 import { installedAppVersion } from "@/lib/app-update/build-info";
 import { noteDeviceActive, type DevicePlatform } from "@/lib/engagement/devices";
-import { ensureEngagementBackgroundTask } from "@/lib/engagement/background-task";
 import { deviceClock } from "@/lib/notifications/clock";
 import { engagementStrings } from "@/lib/i18n/features/engagement";
 import { useDatabaseStatus } from "@/lib/database/provider";
@@ -48,8 +47,9 @@ function noteActive(db: Parameters<typeof noteDeviceActive>[0]): Promise<void> {
 /**
  * NOT-04: replan the next 14 days on app start, on return to the foreground, when the time zone
  * changes, after sync, after review activity (sessions and grades), and when the language changes.
- * Start and each return to the foreground also write this install's heartbeat (D-59) and make sure
- * the periodic work is registered (3.13). Mount once, under the database and settings providers.
+ * Start and each return to the foreground also write this install's heartbeat (D-59). The periodic
+ * work registers itself when the entry module loads (lib/engagement/background-task). Mount once,
+ * under the database and settings providers.
  */
 export function useReminderScheduling(): void {
   const { db, isReady } = useDatabaseStatus();
@@ -70,7 +70,6 @@ export function useReminderScheduling(): void {
       .catch(warn)
       .then(() => noteActive(db))
       .finally(run);
-    ensureEngagementBackgroundTask().catch(warn);
 
     let zone = deviceZoneKey();
     const appState = AppState.addEventListener("change", (state) => {

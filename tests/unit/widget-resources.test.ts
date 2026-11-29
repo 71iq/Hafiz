@@ -470,7 +470,7 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
     expect(kotlin).toContain("const val VERSION = 3");
   });
 
-  it("declares the three receivers unexported, boot completed and no exact alarms", () => {
+  it("declares the three receivers unexported, boot completed, and no exact alarms for the widget", () => {
     const manifest = fs.readFileSync(path.join(root, "android/app/src/main/AndroidManifest.xml"), "utf8");
     for (const receiver of [
       ".widget.HafizWidgetSmallProvider",
@@ -481,7 +481,12 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
       expect([receiver, element?.[1].includes('android:exported="false"')]).toEqual([receiver, true]);
     }
     expect(manifest).toContain('<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>');
-    expect(manifest).not.toMatch(/SCHEDULE_EXACT_ALARM|USE_EXACT_ALARM/);
+    // D-19: SCHEDULE_EXACT_ALARM is for the reminders only; USE_EXACT_ALARM is never declared, and
+    // the widget's boundary alarms stay inexact and non-waking (3.13).
+    expect(manifest).toContain('<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>');
+    expect(manifest).not.toMatch(/android:name="android.permission.USE_EXACT_ALARM"/);
+    const scheduler = fs.readFileSync(path.join(root, "android/app/src/main/java/com/anonymous/hafiz/widget/WidgetScheduler.kt"), "utf8");
+    expect(scheduler).not.toMatch(/setExact|RTC_WAKEUP|setAlarmClock/);
     for (const action of ["BOOT_COMPLETED", "MY_PACKAGE_REPLACED", "TIMEZONE_CHANGED", "TIME_SET", "LOCALE_CHANGED"]) {
       expect(manifest).toContain(`<action android:name="android.intent.action.${action}"/>`);
     }

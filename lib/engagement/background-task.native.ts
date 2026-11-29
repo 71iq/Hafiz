@@ -72,3 +72,9 @@ export async function ensureEngagementBackgroundTask(linkCount = 0): Promise<voi
   if (registered) await BackgroundTask.unregisterTaskAsync(ENGAGEMENT_TASK);
   await BackgroundTask.registerTaskAsync(ENGAGEMENT_TASK, { minimumInterval: interval });
 }
+
+// Registered when the entry module loads, on every start, headless ones included: it does nothing
+// when the task is already registered with the interval it needs.
+ensureEngagementBackgroundTask().catch((error: unknown) => {
+  console.warn("[Engagement] Could not register the periodic work:", error);
+});
