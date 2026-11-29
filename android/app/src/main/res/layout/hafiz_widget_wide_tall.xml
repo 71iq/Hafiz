@@ -25,12 +25,14 @@
             android:layout_weight="1"
             android:orientation="horizontal"
             android:baselineAligned="false">
-            <!-- Only the reminder has a width limit. The flame and count claim their intrinsic
-                 width, including separators and the user's font scale. -->
+            <!-- The line and the Later time wrap at 108 dp, and the column is never narrower than the
+                 start padding plus that, so Zayt's slot does not move when the line rewraps. Only the
+                 flame and count can widen it: they claim their intrinsic width, including separators
+                 and the user's font scale. -->
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="match_parent"
-                android:minWidth="110dp"
+                android:minWidth="122dp"
                 android:orientation="vertical"
                 android:gravity="center_vertical"
                 android:paddingStart="14dp">

@@ -165,6 +165,24 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
     expect(roomy.replace('android:maxWidth="165dp"', 'android:maxWidth="112dp"')).toBe(regular);
   });
 
+  it("keeps Zayt's slot on the tall 4 by 2 still when the line rewraps (PHONE-2 G4)", () => {
+    const xml = read("layout/hafiz_widget_wide_tall.xml");
+    // The text column is the first vertical LinearLayout after the top row; its width only grows
+    // past its minimum for the flame and count, never for the line or the Later time.
+    const column = attributes(xml.slice(xml.indexOf("<!-- The line and the Later time")), "LinearLayout");
+    const dp = (value: string | undefined) => Number(/^(\d+)dp$/.exec(value ?? "")?.[1] ?? NaN);
+    const minWidth = dp(column.get("android:minWidth"));
+    const start = dp(column.get("android:paddingStart"));
+    for (const id of ["widget_line", "widget_later"]) {
+      const view = attributes(xml.slice(xml.indexOf(`android:id="@+id/${id}"`) - 40), "TextView");
+      const cap = dp(view.get("android:maxWidth"));
+      expect([id, start + cap <= minWidth]).toEqual([id, true]);
+    }
+    // Zayt's frame takes the rest of the row by weight, so only the column can move it.
+    const art = attributes(xml.slice(xml.indexOf('android:id="@+id/widget_art"') - 40), "FrameLayout");
+    expect([art.get("android:layout_width"), art.get("android:layout_weight")]).toEqual(["0dp", "1"]);
+  });
+
   it("opens each motion on the same vector as its reduced-motion pose", () => {
     const kotlin = fs.readFileSync(
       path.join(root, "android/app/src/main/java/com/anonymous/hafiz/widget/WidgetZayt.kt"),
