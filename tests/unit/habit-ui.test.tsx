@@ -351,6 +351,40 @@ describe("Home streak card model (engagement 8.3, WP-06)", () => {
     expect(cardAt(sparse, 15 * 60).model.month).toBeNull();
   });
 
+  it("asks finish strong on one date only, answered or not (D-54 offers once)", () => {
+    const sparse = [...run(addDays(TODAY, -10), 2), ...run(addDays(TODAY, -2), 2)];
+    const setupDate = addDays(TODAY, -60);
+    const first = cardAt(sparse, 15 * 60, { setupDate });
+    const id = `month.finish:${first.model.month!.id}`;
+    expect(first.model.firstShown).toContain(id);
+    // Later that day it still shows; from the next day it does not come back.
+    const again = cardAt(sparse, 15 * 60, { setupDate, context: { notesSeen: { [id]: TODAY, "month.intro": TODAY } } });
+    expect(again.model.month!.finish).not.toBeNull();
+    expect(again.model.firstShown).not.toContain(id);
+    const next = cardAt(sparse, 15 * 60, { setupDate, context: { notesSeen: { [id]: addDays(TODAY, -1) } } });
+    expect(next.model.month!.finish).toBeNull();
+    expect(next.model.month!.line.text).toBe("This month: 4 wird days.");
+  });
+
+  it("words one wird day in a count-only month in the singular", () => {
+    const one = [{ localDate: "2026-11-01", status: "done" as const, fullMet: false }];
+    const setupDate = addDays(TODAY, -60);
+    expect(cardAt(one, 15 * 60, { setupDate }).model.month!.line.text).toBe("This month: 1 wird day.");
+    const ar = homeCard(overview(one, {}, at(15 * 60)), "ar", { now: at(15 * 60), setupDate });
+    expect(ar.model.month!.line.text).toBe("أيام الوِرد هذا الشهر: ١.");
+  });
+
+  it("keeps the month's target while yesterday can still be made up (D-54)", () => {
+    // 7 to 11 November kept, the 12th open for make-up at 10:00: 5 + 18 days left reach 24 only with it.
+    const five = run(addDays(TODAY, -2), 5);
+    const card = cardAt(five, 10 * 60, { setupDate: addDays(TODAY, -60) });
+    expect(card.model.dayState).toBe("DAY-MAKEUP");
+    const month = card.model.month!;
+    expect(month.line.text).toBe("This month: 5 of 24 wird days.");
+    expect(month.progress).not.toBeNull();
+    expect(card.view.facts.monthGoal).toMatchObject({ stillPossible: true });
+  });
+
   it("offers Later once a day on an open day where it fits, and never on web (2.8.1)", () => {
     const offered = cardAt(twelve, 15 * 60, { laterAvailable: true, context: { laterUsed: false } });
     expect(offered.model.later!.label.text).toBe(`Later, at ${formatClockTime(at(17 * 60), "en")}`);

@@ -176,6 +176,15 @@ function monthValue(goal: MonthGoal, language: Language): number | string {
 }
 
 /** A stable choice among `count` for a date and slot (FNV-1a with a final mix). */
+/**
+ * home.month.count puts a fixed "wird days" after {{count}} in English; one wird day takes the
+ * singular. The Arabic line puts the bare number after a label, so it needs no change.
+ */
+function monthCountGrammar(line: HomeLine, count: number, language: Language): HomeLine {
+  if (line.key !== "home.month.count" || language !== "en" || count !== 1) return line;
+  return { ...line, text: line.text.replace(/\bwird days\.$/, "wird day.") };
+}
+
 function variant(seed: string, count: number): number {
   let hash = 0x811c9dc5;
   for (const character of seed) hash = Math.imul(hash ^ character.charCodeAt(0), 0x01000193);
@@ -449,6 +458,7 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
   if (monthGoal && monthGoal.planned > 0) {
     const value = monthValue(monthGoal, language);
     const choice = input.finishChoice && input.finishChoice.month === monthGoal.id ? input.finishChoice : null;
+    const finishNoteId = `month.finish:${monthGoal.id}`;
     let caption: HomeLine | null = null;
     let finish: HomeMonth["finish"] = null;
     let ringLine: HomeLine;
@@ -486,7 +496,12 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
           count: Math.min(choice.k, input.finishCount ?? 0),
           k: choice.k,
         });
-      } else if (!choice && input.finishOffer && monthGoal.finishStrong) {
+      } else if (
+        !choice &&
+        input.finishOffer &&
+        monthGoal.finishStrong &&
+        (seen[finishNoteId] === undefined || seen[finishNoteId] === today)
+      ) {
         const { k, m } = monthGoal.finishStrong;
         const question = line("home.month.finish", { k, m });
         const yes = line("home.month.finishYes");
@@ -495,6 +510,8 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
           // 8.3: {{m}} takes أيام from 3 to 10 and يومًا from 11 in Arabic.
           const text = language === "ar" && m >= 11 ? question.text.replace(/أيام؟$/, "يومًا؟") : question.text;
           finish = { question: { ...question, text }, yes, no, k, m };
+          // D-54 "offers once": the question shows on its first date only, answered or not.
+          if (seen[finishNoteId] === undefined) firstShown.push(finishNoteId);
         }
       }
     }
@@ -505,7 +522,13 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
         if (caption && shownOn === undefined) firstShown.push("month.intro");
       }
     }
-    month = { id: monthGoal.id, line: ringLine, caption, progress, finish };
+    month = {
+      id: monthGoal.id,
+      line: monthCountGrammar(ringLine, monthGoal.count, language),
+      caption,
+      progress,
+      finish,
+    };
   }
 
   // Zayt (5.2, 5.3): the still for the state, and one speech line with Show Zayt on.

@@ -320,6 +320,16 @@
           "rule": "stored picks per surface, date and slot keep identical text across replans, including the widget and Home lines"
         }
       ]
+    },
+    {
+      "id": "wp06-milestone-evening-late-bed",
+      "title": "A milestone evening with a 23:30 bedtime, so V comes before R_day minus 2 hours",
+      "covers": ["wp06:milestone-evening-late-bed"],
+      "now": "18:00",
+      "sleepTime": "23:30",
+      "setupDaysAgo": 40,
+      "history": [{ "from": -11, "to": -2, "status": "done" }],
+      "expect": { "headline": "at_risk", "graceHeld": 1, "eveningKind": "milestone" }
     }
   ]
 }

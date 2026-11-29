@@ -64,6 +64,7 @@ import { selectWidgetEntry } from "@/lib/widget/timeline";
 import { welcomeBackFacts, welcomeBackModel, welcomeBackPlacement, type WelcomeBackModel } from "@/lib/engagement/welcome-back";
 import { homeZaytHolder, widgetZaytMood } from "@/lib/zayt/presentation";
 import { elsewhereBackShows } from "@/lib/engagement/welcome-back";
+import { homeNextChange } from "@/lib/engagement/home-load";
 
 const MINUTE = 60_000;
 
@@ -1414,6 +1415,42 @@ describe("WP-06 Home streak card", () => {
       const widget = c.widgetAt("en", at);
       expect([id, widgetZaytMood(widget!.pose!)]).toEqual([id, mood]);
     }
+  });
+
+  it("2.9.1: on a milestone evening Home rebuilds at V and shows home.near from then, as the push and widget do", () => {
+    let checked = 0;
+    for (const fixture of fixtures) {
+      const c = caseOf(fixture);
+      const V = c.oracle.V;
+      if (!V || V.getTime() <= c.now.getTime() || V.getTime() >= c.endOfToday.getTime()) continue;
+      const atV = c.home(V).card.en;
+      if (atV.model.dayState !== "DAY-OPEN" || atV.view.evening !== "milestone") continue;
+      checked += 1;
+      // The card the app holds from now follows homeNextChange; one of its rebuilds lands on V.
+      let at = c.now;
+      const stops: number[] = [];
+      while (at.getTime() < V.getTime()) {
+        const card = c.home(at).card.en;
+        const next = homeNextChange({
+          now: at,
+          times: card.times,
+          eagerStartsAt: card.view.deadline.eagerStartsAt,
+          clock: c.clock,
+        });
+        if (!next) break;
+        stops.push(next.getTime());
+        at = next;
+      }
+      expect([fixture.id, stops.includes(V.getTime())]).toEqual([fixture.id, true]);
+      const near = atV.view.facts.streakMilestoneIn;
+      if (near !== null && near >= 1 && near <= 3 && atV.view.deadline.phase !== "rest") {
+        for (const language of LANGUAGES) {
+          const keys = c.home(V).card[language].model.notes.map((note) => note.key);
+          expect([fixture.id, language, keys.includes("home.near")]).toEqual([fixture.id, language, true]);
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
   });
 
   it("cp3-five-home-opens: five opens on one open day show one line and one Zayt line (D-10)", () => {

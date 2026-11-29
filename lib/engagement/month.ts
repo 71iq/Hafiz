@@ -15,6 +15,8 @@ import type { HijriDate } from "@/lib/notifications/ramadan";
 
 /** D-54: finish strong asks for 80 percent of the planned days left. */
 const FINISH_SHARE = 0.8;
+/** 8.3: {{m}} is at least 3, so finish strong is not offered with fewer planned days left. */
+export const FINISH_MIN_DAYS = 3;
 /** 8.3 home.month.close: the need is shown from 5 days. */
 export const MONTH_CLOSE_NEED = 5;
 
@@ -54,6 +56,13 @@ export type MonthGoalInput = Readonly<{
   hijri: (date: LocalDate) => HijriDate | null;
   /** A rest weekday or a paused date (an active pause, including dates ahead). */
   setAside: (date: LocalDate) => boolean;
+  /**
+   * The plan start (the setup date, else the first habit day). Days before it were never planned,
+   * so a user who starts mid-month is not counted as missing the days before.
+   */
+  start?: LocalDate | null;
+  /** Yesterday while its make-up is open: not a wird day yet, but it can still become one. */
+  makeUpDate?: LocalDate | null;
 }>;
 
 type Span = Readonly<{ id: string; month: number; year: number; first: LocalDate; last: LocalDate }>;
@@ -95,9 +104,11 @@ export function monthGoalOf(input: MonthGoalInput): MonthGoal | null {
   let planned = 0;
   let count = 0;
   let left = 0;
+  let makeUp = 0;
   const length = diffDays(span.first, span.last) + 1;
   for (let offset = 0; offset < length; offset += 1) {
     const date = addDays(span.first, offset);
+    if (input.start && date < input.start) continue;
     const day = byDate.get(date);
     const wird = isWirdDay(day);
     // A wird done on a rest day is a normal wird day (6.2), so it is planned and counted.
@@ -106,10 +117,11 @@ export function monthGoalOf(input: MonthGoalInput): MonthGoal | null {
     planned += 1;
     if (wird && date <= input.today) count += 1;
     else if (date >= input.today) left += 1;
+    else if (date === input.makeUpDate) makeUp += 1;
   }
   const target = Math.ceil((input.percent / 100) * planned);
   const met = count >= target;
-  const stillPossible = met || count + left >= target;
+  const stillPossible = met || count + left + makeUp >= target;
   return {
     ...span,
     calendar,
@@ -121,7 +133,7 @@ export function monthGoalOf(input: MonthGoalInput): MonthGoal | null {
     met,
     stillPossible,
     left,
-    finishStrong: stillPossible || left === 0 ? null : { k: Math.ceil(FINISH_SHARE * left), m: left },
+    finishStrong: stillPossible || left < FINISH_MIN_DAYS ? null : { k: Math.ceil(FINISH_SHARE * left), m: left },
     firstDay: input.today === span.first,
   };
 }
@@ -141,7 +153,8 @@ export function finishStrongCount(days: readonly HabitDay[], choice: FinishStron
 
 /**
  * D-54 "from the next day Home offers once": the goal could not fill yesterday either, within the
- * same month, and no choice is stored for this month yet.
+ * same month, and no choice is stored for this month yet. The card shows the question on one date
+ * only (the `month.finish:` once-note, lib/engagement/home-card.ts).
  */
 export function finishStrongOffered(
   today: MonthGoal | null,

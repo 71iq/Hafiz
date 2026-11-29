@@ -239,9 +239,17 @@ export function homeMonthGoal(
     settings: Pick<HabitSettings, "monthGoal" | "monthCalendar" | "hijriOffset" | "restWeekdays" | "pause">;
     language: "en" | "ar";
     hijri?: (date: LocalDate) => HijriDate | null;
+    /** 2.4's setup date; without one the plan starts on the first habit day, as facts.ts falls back. */
+    setupDate?: LocalDate | null;
+    /** Yesterday while its make-up is open. */
+    makeUpDate?: LocalDate | null;
   }>,
 ): MonthGoal | null {
   const { settings } = input;
+  const firstDay = input.days.reduce<LocalDate | null>(
+    (first, day) => (first === null || day.localDate < first ? day.localDate : first),
+    null,
+  );
   const hijriOf = input.hijri ?? hijriDateOf;
   const hijri = (date: LocalDate) => hijriOf(addDays(date, settings.hijriOffset));
   const pause = settings.pause;
@@ -253,13 +261,15 @@ export function homeMonthGoal(
     hijri,
     setAside: (date) =>
       isRestDay(settings.restWeekdays, date) || (pause !== null && date >= pause.start && date <= pause.end),
+    start: input.setupDate ?? firstDay ?? input.date,
+    makeUpDate: input.makeUpDate ?? null,
   });
 }
 
 /**
  * The next instant Home's card can change without new data: a phase boundary (2.5), the eager start,
- * noon and 17:00 for the `am` and `pm` lines, 04:00 for "Counted for", the make-up cutoff and its
- * stake windows, and midnight. Null when none is left before midnight.
+ * noon and 17:00 for the `am` and `pm` lines, 04:00 for "Counted for", V (R_day − 2 h
+ * without V) for home.near on a milestone evening, the make-up cutoff and its stake windows, and midnight. Null when none is left before midnight.
  */
 export function homeNextChange(
   input: Readonly<{ now: Date; times: EngagementTimes; eagerStartsAt: Date; clock?: DayClock }>,
@@ -276,6 +286,7 @@ export function homeNextChange(
     times.anchorAt.getTime() + 2 * hour,
     times.sleepDayAt.getTime() - 5 * hour,
     input.eagerStartsAt.getTime(),
+    (times.eveningAt ?? new Date(times.sleepDayAt.getTime() - 2 * hour)).getTime(),
     times.sleepDayAt.getTime() - hour,
     times.sleepDayAt.getTime(),
     times.cutoffToday.getTime() - 3 * hour,
@@ -368,14 +379,23 @@ export function buildHomeCard(input: HomeCardBuild): HomeCard {
     planUnit: input.planUnit,
     newLines: input.newLinesLeft,
   });
-  const month = homeMonthGoal({ days, date: today, settings, language, hijri: input.hijri });
+  const setupDate = input.setupDate ?? null;
+  const month = homeMonthGoal({
+    days,
+    date: today,
+    settings,
+    language,
+    hijri: input.hijri,
+    setupDate,
+    makeUpDate: snapshot.streak.makeUpPending ? addDays(today, -1) : null,
+  });
   const view = describeHome(
     {
       snapshot,
       days,
       rules: settings.rules,
       minimum: settings.minimum,
-      setupDate: input.setupDate ?? null,
+      setupDate,
       step,
       times,
       yesterdayTimes: yesterday,
@@ -391,7 +411,7 @@ export function buildHomeCard(input: HomeCardBuild): HomeCard {
     settings.calmEvenings,
   );
   const yesterdayMonth = month
-    ? homeMonthGoal({ days, date: addDays(today, -1), settings, language, hijri: input.hijri })
+    ? homeMonthGoal({ days, date: addDays(today, -1), settings, language, hijri: input.hijri, setupDate })
     : null;
   const prefs = context.prefs;
   const laterPoint =
