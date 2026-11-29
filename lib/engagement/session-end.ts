@@ -1,0 +1,975 @@
+/**
+ * Engagement spec v4, 8.6, 5.4, 5.5, 6.5, 7.2 and D-55: the session end as a model. The result line
+ * for what the session did, the celebration it earned (a streak, wird-days or month milestone, one
+ * an off-app entry reached since the last session, a first-week day, a return, an earn-back), the
+ * lines that go with it (totals, wird days, the month ring, the next milestone), Zayt's clip and
+ * line, and at most one offer from the D-55 queue.
+ *
+ * Pure over the session's result (the strongest wird event and the habit overview read after it)
+ * and the device context lib/engagement/session-end-load.ts reads, so the lifecycle suite builds the
+ * session end the app shows. SessionHabitCards only renders it.
+ *
+ * Clips name the 5.6 export; until an export ships, `animation` is its 5.6 fallback among the
+ * clips that exist (A20 and A06c fall back to A06, A21 to A04, A08s to A08, a tier trick to A07).
+ */
+import type { AddressForm } from "@/lib/engagement/address";
+import { renderCopy, type CopyLanguage, type CopyValues } from "@/lib/engagement/copy";
+import { COPY_META, type CopyMeta } from "@/lib/engagement/copy-meta";
+import { earnBackPath } from "@/lib/engagement/earn-back-path";
+import {
+  deriveFacts,
+  isLifetimeMilestone,
+  lifetimeThrough,
+  lifetimeTier,
+  type EngagementFacts,
+} from "@/lib/engagement/facts";
+import { doneAmount, variant, weekdayName } from "@/lib/engagement/home-card";
+import type { MonthGoal } from "@/lib/engagement/month";
+import { minimumLeft, type PlanUnit } from "@/lib/engagement/step";
+import { addDays, type LocalDate } from "@/lib/habit/dates";
+import { isRestDay } from "@/lib/habit/rest-days";
+import { isStreakMilestone, nextStreakMilestone, STREAK_GOAL_OPTIONS } from "@/lib/habit/milestones";
+import type { WirdTally } from "@/lib/habit/minimum";
+import type { HabitOverview, WirdProgressEvent } from "@/lib/habit/queries";
+import { celebratedKey } from "@/lib/habit/settings";
+import { runLengthEndingOn, runStartOn } from "@/lib/habit/streak";
+import { deviceClock, formatClockMinutesForDisplay, type DayClock } from "@/lib/notifications/clock";
+import { prayerLabel } from "@/lib/notifications/templates";
+import { formatNumber } from "@/lib/i18n/count";
+import { strings as STRINGS } from "@/lib/i18n/strings";
+import type { ReminderAnchor } from "@/lib/notifications/types";
+import type { ZaytSmallAnimation } from "@/lib/zayt/animations";
+
+/** engagement_log surface for the session end's Zayt lines and offers (D-10, D-55). */
+export const SESSION_SURFACE = "session";
+/** 3.9: a Zayt line is not repeated on one surface within 10 days. */
+export const SESSION_SPEECH_MEMORY_DAYS = 10;
+/** ETH-05: suggest rest after this much review in one session. */
+export const REST_SUGGESTION_MS = 45 * 60_000;
+/** 6.5: "Not now" on the goal offer holds for 14 days. */
+export const GOAL_LATER_DAYS = 14;
+/** 8.6 se.prompt.listener: weekly at most. */
+export const LISTENER_EVERY_DAYS = 7;
+/** 8.6 se.prompt.calendar: from lifetime day 8, once. */
+export const CALENDAR_FROM_LIFETIME = 8;
+/** 6.6 se.expect: once, between lifetime 30 and 40. */
+const EXPECT_FROM = 30;
+const EXPECT_TO = 40;
+/** Earn-back asks for 3 wird days (lib/habit/earn-back.ts). */
+const EARN_BACK_NEED = 3;
+/** 5.9: a tier above 8 has the `more` story line. */
+const NAMED_TIERS = 8;
+
+export type SessionWirdEvent = Exclude<WirdProgressEvent, { kind: "none" }>;
+
+/** What a session screen passes to the session end: its strongest wird event and the overview after it. */
+export type SessionResult = Readonly<{
+  /** The strongest wird event this session produced, or null. */
+  event: SessionWirdEvent | null;
+  overview: HabitOverview | null;
+  againCount: number;
+  total: number;
+  durationMs: number;
+}>;
+
+/** The session's own review_sessions row (8.6 se.result.totals, se.result.new). */
+export type SessionTotals = Readonly<{ pages: number; minutes: number; newLines: number }>;
+
+/** What the D-55 offers need from the device; each is null or false when not due. */
+export type SessionOfferState = Readonly<{
+  /** An offer already showed at a session end today (one a day). */
+  shownToday: boolean;
+  /** The reminder anchor when the permission ask is due (ONB-02, ONB-03), else null. */
+  permission: ReminderAnchor | null;
+  /** The reminder anchor the tomorrow intention names (STR-20). */
+  anchor: ReminderAnchor | null;
+  /** The widget offer's ladder has a rung due and the launcher can pin one (4.9). */
+  widget: boolean;
+  /** The calendar offer was already shown on this device. */
+  calendarShown: boolean;
+  /** "Not now" on the goal offer holds until this date. */
+  goalLaterUntil: LocalDate | null;
+  /** "Someone I recite to" (6.9), or null. */
+  listener: string | null;
+  /** The last date the listener prompt showed. */
+  listenerShownOn: LocalDate | null;
+  /** 7.1: the user already wrote or chose a reason, or skipped it. */
+  reasonDone: boolean;
+}>;
+
+export type SessionEndContext = Readonly<{
+  now: Date;
+  language: CopyLanguage;
+  address?: AddressForm;
+  /** The device clock for the hour; tests pass their own. */
+  clock?: Pick<DayClock, "minutesOf">;
+  totals: SessionTotals | null;
+  /** Today's plan work left plus the daily cards left at the base budget (GOAL-04), or null while unknown. */
+  remaining: number | null;
+  /** A page plan's pages today, for se.kept. */
+  pages: Readonly<{ done: number; total: number }> | null;
+  planUnit: PlanUnit;
+  /** The target day's tally when the session ended below the minimum. */
+  tally: WirdTally | null;
+  month: MonthGoal | null;
+  /** 6.5: every habit_celebrated_* key on the account. */
+  celebrated: ReadonlySet<string>;
+  /** The local date of the last session that ended before this one, for off-app milestones (5.4 row 4). */
+  lastSessionDate: LocalDate | null;
+  /** D-10: today's stored Zayt lines by slot, and the keys shown in the 10 days before. */
+  speech: Readonly<{ today: Readonly<Record<string, string>>; recent: readonly string[] }>;
+  /** Once-lines this device showed, by id, with the date. */
+  notesSeen: Readonly<Record<string, LocalDate>>;
+  offers: SessionOfferState;
+  /** The day of Ramadan today (1 to 30), or null outside it. */
+  ramadanDay: number | null;
+  setupDate?: LocalDate | null;
+}>;
+
+export const NO_OFFERS: SessionOfferState = {
+  shownToday: false,
+  permission: null,
+  anchor: null,
+  widget: false,
+  calendarShown: true,
+  goalLaterUntil: null,
+  listener: null,
+  listenerShownOn: null,
+  reasonDone: true,
+};
+
+/** A context with nothing read from the device: no totals, no month, no offers but the ones passed. */
+export function emptySessionContext(
+  input: Readonly<{ now: Date; language: CopyLanguage }> & Partial<SessionEndContext>,
+): SessionEndContext {
+  return {
+    totals: null,
+    remaining: null,
+    pages: null,
+    planUnit: null,
+    tally: null,
+    month: null,
+    celebrated: new Set(),
+    lastSessionDate: null,
+    speech: { today: {}, recent: [] },
+    notesSeen: {},
+    offers: NO_OFFERS,
+    ramadanDay: null,
+    ...input,
+  };
+}
+
+export type SessionLine = Readonly<{ key: string; text: string }>;
+
+/** 5.4: the moment that picks the clip, first match wins. */
+export type SessionMoment =
+  | "rest"
+  | "return"
+  | "milestone"
+  | "earnBack"
+  | "first"
+  | "tier"
+  | "madeUp"
+  | "earnDay"
+  | "full"
+  | "done"
+  | "partial";
+
+/** 5.4 and 5.6 clip names. */
+export type SessionClip = "A11" | "A21" | "A07" | "A08s" | "A20" | "A08" | "A06c" | "A06";
+
+/** 5.6 fallbacks until the exports ship. */
+const CLIP_FALLBACK: Readonly<Record<SessionClip, ZaytSmallAnimation>> = {
+  A11: "A11",
+  A21: "A04",
+  A07: "A07",
+  A08s: "A08",
+  A20: "A06",
+  A08: "A08",
+  A06c: "A06",
+  A06: "A06",
+};
+
+/** D-55 queue order. The fade offer (D-49) joins when WP-11 ships its condition. */
+export const SESSION_OFFERS = ["permission", "intention", "reason", "widget", "calendar", "goal", "listener"] as const;
+/** 7.2 day 2: the reason card, else the tomorrow intention. */
+const DAY_TWO_OFFERS: readonly SessionOfferKind[] = [
+  "permission",
+  "reason",
+  "intention",
+  "widget",
+  "calendar",
+  "goal",
+  "listener",
+];
+export type SessionOfferKind = (typeof SESSION_OFFERS)[number];
+
+export type SessionIntentionOption = Readonly<{ id: string; line: SessionLine }>;
+
+export type SessionIntention = Readonly<{
+  /** se.intent.title, or null when the intention is for today (se.intent.today). */
+  title: SessionLine | null;
+  options: readonly SessionIntentionOption[];
+  /** What the card says after the anchor option, by option id. */
+  confirm: Readonly<Record<string, SessionLine>>;
+  /** The date the intention is for. */
+  forDate: LocalDate;
+}>;
+
+export type SessionEndModel = Readonly<{
+  /** The result card: shown after a wird event, a session below the minimum, or extra review on a done day. */
+  card: Readonly<{
+    /** "Day {{n}}" of the streak on an ordinary day. */
+    eyebrow: SessionLine | null;
+    title: SessionLine;
+    /** A celebration (rung 7): the title gets the sparkle mark. */
+    celebration: boolean;
+    lines: readonly SessionLine[];
+    month: Readonly<{ line: SessionLine; progress: number }> | null;
+  }> | null;
+  moment: SessionMoment | null;
+  zayt: Readonly<{
+    clip: SessionClip;
+    animation: ZaytSmallAnimation;
+    /** The card Zayt sits in: the result card, or the rest suggestion. */
+    card: "result" | "rest";
+    speech: SessionLine | null;
+    /** D-10 slot for the stored line. */
+    slot: string;
+  }> | null;
+  rest: boolean;
+  /** A hard session: the deployed encouragement with its Muslim 798 note, never with Zayt (D-23, D-30). */
+  struggle: boolean;
+  offer: SessionOfferKind | null;
+  intention: SessionIntention | null;
+  goal: Readonly<{
+    title: SessionLine;
+    options: readonly (SessionLine & { days: number })[];
+    later: SessionLine;
+  }> | null;
+  listener: SessionLine | null;
+  permission: SessionLine | null;
+  calendar: SessionLine | null;
+  /** 7.1: the reason card, with its starters (the user's own words, not app theming). */
+  reason: Readonly<{
+    title: SessionLine;
+    hint: SessionLine;
+    starters: readonly SessionLine[];
+    skip: SessionLine;
+  }> | null;
+  /** 6.5: celebration keys to record once this session end shows. */
+  celebrations: readonly string[];
+  /** Once-lines shown here for the first time, for the caller to remember. */
+  firstShown: readonly string[];
+  /** Every key the model renders, for the copy checks. */
+  keys: readonly string[];
+}>;
+
+const EMPTY_MODEL: SessionEndModel = {
+  card: null,
+  moment: null,
+  zayt: null,
+  rest: false,
+  struggle: false,
+  offer: null,
+  intention: null,
+  goal: null,
+  listener: null,
+  permission: null,
+  calendar: null,
+  reason: null,
+  celebrations: [],
+  firstShown: [],
+  keys: [],
+};
+
+/** 6.10, D-17: the streak is shown unless the user hid it; while the setting loads it counts as shown. */
+export function streakShownIn(result: Pick<SessionResult, "overview">): boolean {
+  return result.overview?.settings?.showStreak !== false;
+}
+
+/** ETH-05 and the struggle card: how the session went, by time and by Again grades. */
+export function sessionEffort(result: Pick<SessionResult, "durationMs" | "againCount" | "total">): {
+  rest: boolean;
+  struggle: boolean;
+} {
+  const rest = result.durationMs >= REST_SUGGESTION_MS;
+  const struggle = !rest && result.againCount >= 3 && result.total > 0 && result.againCount / result.total >= 0.3;
+  return { rest, struggle };
+}
+
+/** Zayt's session-end lines by family, in bank order (8.6). */
+const SPEECH: ReadonlyMap<string, readonly string[]> = (() => {
+  const families = new Map<string, string[]>();
+  for (const [key, meta] of Object.entries(COPY_META) as [string, CopyMeta][]) {
+    if (!key.startsWith("se.z.")) continue;
+    const list = families.get(meta.family) ?? [];
+    list.push(key);
+    families.set(meta.family, list);
+  }
+  return families;
+})();
+
+type Milestones = Readonly<{
+  /** A streak milestone this session reached, with its celebration key. */
+  streak: Readonly<{ days: number; key: string }> | null;
+  /** One an off-app entry reached since the last session (6.5). */
+  offApp: Readonly<{ days: number; key: string }> | null;
+  lifetime: Readonly<{ value: number; key: string }> | null;
+  month: Readonly<{ key: string }> | null;
+  /** A new lifetime tier (5.9): its number. */
+  tier: number | null;
+  goal: Readonly<{ days: number; key: string }> | null;
+}>;
+
+/** Wird days this session added: two when it made up yesterday and met today's minimum too. */
+function daysAdded(event: SessionWirdEvent, overview: HabitOverview): number {
+  return event.kind === "made_up" && overview.streak.doneToday ? 2 : 1;
+}
+
+/**
+ * 6.5: the milestones this session end celebrates, each once per account by its synced key. An
+ * off-app entry's milestone (D-16) waits for the next session end with a wird event: the '!offapp:'
+ * days after the last session's date, their run lengths and wird days.
+ */
+function milestonesOf(
+  result: SessionResult & { overview: HabitOverview; event: SessionWirdEvent },
+  facts: EngagementFacts,
+  context: SessionEndContext,
+): Milestones {
+  const { overview, event } = result;
+  const { celebrated } = context;
+  const fresh = (key: string) => !celebrated.has(key);
+  const showStreak = streakShownIn(result);
+  const added = daysAdded(event, overview);
+
+  const runStart = overview.streak.startDay;
+  const streakKey = runStart ? celebratedKey(runStart, event.length) : null;
+  const streak =
+    showStreak && streakKey && isStreakMilestone(event.length) && fresh(streakKey)
+      ? { days: event.length, key: streakKey }
+      : null;
+
+  const lifetime = facts.lifetime;
+  let lifetimeHit: Milestones["lifetime"] = null;
+  for (let value = lifetime; value > lifetime - added && value > 0; value -= 1) {
+    const key = celebratedKey("life", value);
+    if (isLifetimeMilestone(value) && fresh(key)) {
+      lifetimeHit = { value, key };
+      break;
+    }
+  }
+
+  const month = context.month;
+  const monthKey = month ? celebratedKey(month.id, "met") : null;
+  const monthHit =
+    month && monthKey && month.met && month.count - added < month.target && fresh(monthKey) ? { key: monthKey } : null;
+
+  const goal = overview.goal;
+  const goalSetting = overview.settings.goal;
+  const goalKey = goal && goalSetting ? celebratedKey(`goal${goalSetting.start}`, goal.target) : null;
+  const goalHit =
+    showStreak && goal && goalKey && goal.reached && goal.done === goal.target && fresh(goalKey)
+      ? { days: goal.target, key: goalKey }
+      : null;
+
+  // Off-app entries since the last session (5.4 row 4): the largest streak milestone among them.
+  let offApp: Milestones["offApp"] = null;
+  const last = context.lastSessionDate;
+  if (last !== null) {
+    const map = new Map(overview.days.map((day) => [day.localDate, day]));
+    for (const day of overview.days) {
+      if (!day.offApp || day.localDate <= last || day.localDate > overview.today) continue;
+      const length = runLengthEndingOn(map, day.localDate, overview.settings.rules);
+      const start = runStartOn(map, day.localDate);
+      if (showStreak && start && isStreakMilestone(length)) {
+        const key = celebratedKey(start, length);
+        if (fresh(key) && key !== streakKey && (offApp === null || length > offApp.days))
+          offApp = { days: length, key };
+      }
+      const through = lifetimeThrough(map, day.localDate);
+      const lifeKey = celebratedKey("life", through);
+      if (lifetimeHit === null && isLifetimeMilestone(through) && fresh(lifeKey))
+        lifetimeHit = { value: through, key: lifeKey };
+    }
+  }
+  // 5.9: every tier threshold is a lifetime milestone, so a tier is new exactly when its milestone is
+  // celebrated here, once per account.
+  const hit = lifetimeHit;
+  const tier = hit && lifetimeTier(hit.value) > lifetimeTier(hit.value - 1) ? lifetimeTier(hit.value) : null;
+  return { streak, offApp, lifetime: hit, month: monthHit, tier, goal: goalHit };
+}
+
+function hourOf(context: SessionEndContext): number {
+  return Math.floor((context.clock ?? deviceClock).minutesOf(context.now) / 60);
+}
+
+/** Whether a session-end Zayt line may show now (8.0 predicates). */
+function speechEligible(key: string, facts: EngagementFacts, context: SessionEndContext): boolean {
+  const meta = COPY_META[key as keyof typeof COPY_META] as CopyMeta | undefined;
+  if (!meta) return false;
+  if (meta.adult && facts.child) return false;
+  const hour = hourOf(context);
+  for (const pred of meta.preds ?? []) {
+    if (pred === "am" && hour >= 12) return false;
+    if (pred === "pm" && (hour < 12 || hour >= 17)) return false;
+    if (pred === "streak" && !(facts.showStreak && facts.streak >= 2)) return false;
+    if (pred === "!ramadan" && context.ramadanDay !== null) return false;
+  }
+  // 8.6 se.z.done14: "after 17:00".
+  if (key === "se.z.done14") return hour >= 17;
+  return true;
+}
+
+/**
+ * D-10 and 3.9: the stored key for this slot while it is still eligible; otherwise a seeded pick for
+ * the date and slot that avoids the keys shown in the last 10 days when another line is left.
+ */
+function pickSpeech(
+  keys: readonly string[],
+  slot: string,
+  values: CopyValues,
+  facts: EngagementFacts,
+  context: SessionEndContext,
+  today: LocalDate,
+): SessionLine | null {
+  const options = { language: context.language, address: context.address };
+  const lines = keys.flatMap((key) => {
+    if (!speechEligible(key, facts, context)) return [];
+    const text = renderCopy(key, values, options);
+    return text === null ? [] : [{ key, text }];
+  });
+  if (lines.length === 0) return null;
+  const stored = context.speech.today[slot];
+  const kept = lines.find((line) => line.key === stored);
+  if (kept) return kept;
+  const recent = new Set(context.speech.recent);
+  const fresh = lines.filter((line) => !recent.has(line.key));
+  const choices = fresh.length > 0 ? fresh : lines;
+  return choices[variant(`${today}|${SESSION_SURFACE}|${slot}`, choices.length)];
+}
+
+function anchorLine(
+  anchor: ReminderAnchor | null,
+  prayerKey: string,
+  clockKey: string,
+  language: CopyLanguage,
+  options: Readonly<{ language: CopyLanguage; address?: AddressForm }>,
+): SessionLine | null {
+  if (!anchor) return null;
+  const key = anchor.kind === "prayer" ? prayerKey : clockKey;
+  const values =
+    anchor.kind === "prayer"
+      ? { prayer: prayerLabel(anchor.prayer, language) }
+      : { time: formatClockMinutesForDisplay(anchor.minutes, language) };
+  const text = renderCopy(key, values, options);
+  return text === null ? null : { key, text };
+}
+
+/** 8.0 {{anchorEvent}}: the events the intention offers, as string keys. */
+export const INTENTION_EVENTS = [
+  ["breakfast", "intentEventBreakfast"],
+  ["work", "intentEventWork"],
+  ["dinner", "intentEventDinner"],
+] as const;
+
+/**
+ * STR-20 next version (7.2): the tomorrow intention. The reminder's anchor ("Tomorrow after Fajr,
+ * in sha' Allah") or its clock twin, an event the user already does ("After breakfast"), Another
+ * time and Not sure yet. After a make-up with today still open it is for today (se.intent.today),
+ * so it never says tomorrow while today's wird is open.
+ */
+function intentionOf(
+  anchor: ReminderAnchor | null,
+  forToday: boolean,
+  today: LocalDate,
+  context: SessionEndContext,
+): SessionIntention {
+  const { language } = context;
+  const options = { language, address: context.address };
+  const line = (key: string, values: CopyValues = {}): SessionLine | null => {
+    const text = renderCopy(key, values, options);
+    return text === null ? null : { key, text };
+  };
+  const choices: SessionIntentionOption[] = [];
+  const confirm: Record<string, SessionLine> = {};
+  const yes = forToday
+    ? anchorLine(anchor, "se.intent.today", "se.intent.todayAt", language, options)
+    : anchorLine(anchor, "se.intent.yes", "se.intent.yesAt", language, options);
+  if (yes) {
+    choices.push({ id: "anchor", line: yes });
+    const done = anchorLine(anchor, "se.intent.confirm", "se.intent.confirmAt", language, options);
+    if (done) confirm.anchor = done;
+  }
+  // An event cue is for a day ahead; today's intention keeps to the anchor.
+  if (!forToday) {
+    const strings = (language === "ar" ? AR_EVENTS : EN_EVENTS) as Readonly<Record<string, string>>;
+    for (const [id, stringKey] of INTENTION_EVENTS) {
+      const event = line("se.intent.event", { anchorEvent: strings[stringKey] });
+      if (event) {
+        choices.push({ id: `event:${id}`, line: event });
+        confirm[`event:${id}`] = event;
+      }
+    }
+  }
+  const other = line("se.intent.other");
+  const unsure = line("se.intent.unsure");
+  if (other) choices.push({ id: "other", line: other });
+  if (unsure) choices.push({ id: "unsure", line: unsure });
+  return {
+    title: forToday ? null : line("se.intent.title"),
+    options: choices,
+    confirm,
+    forDate: forToday ? today : addDays(today, 1),
+  };
+}
+
+// The event names come from the string tables, so they follow the bank's review.
+const EN_EVENTS = STRINGS.en;
+const AR_EVENTS = STRINGS.ar;
+
+/** A deployed line outside the bank, with its counts as plain numbers ("Day {{n}}"). */
+function deployedLine(
+  key: string,
+  values: Readonly<Record<string, number>>,
+  language: CopyLanguage,
+): SessionLine | null {
+  const template = (STRINGS[language] as Readonly<Record<string, string>>)[key];
+  if (template === undefined) return null;
+  return {
+    key,
+    text: template.replace(/\{\{(\w+)\}\}/g, (whole, name: string) =>
+      name in values ? formatNumber(values[name], language) : whole,
+    ),
+  };
+}
+
+/** 7.2, 7.4 and LS-9: the days the tomorrow intention is due. */
+function intentionDue(facts: EngagementFacts, context: SessionEndContext): boolean {
+  const first = facts.firstWeekDay;
+  if (first === 1 || first === 2 || first === 3 || first === 5) return true;
+  if (facts.returnWeekDay !== null && facts.returnWeekDay <= 3) return true;
+  return context.ramadanDay !== null && context.ramadanDay <= 7;
+}
+
+/**
+ * The session end for `result`. With no overview (a failed read) only the rest suggestion and the
+ * struggle card can show, as before.
+ */
+export function sessionEndModel(result: SessionResult, context: SessionEndContext): SessionEndModel {
+  const effort = sessionEffort(result);
+  const overview = result.overview;
+  if (!overview) return { ...EMPTY_MODEL, rest: effort.rest, struggle: effort.struggle };
+  const { language } = context;
+  const options = { language, address: context.address };
+  const keys: string[] = [];
+  const line = (key: string, values: CopyValues = {}): SessionLine | null => {
+    const text = renderCopy(key, values, options);
+    if (text === null) return null;
+    keys.push(key);
+    return { key, text };
+  };
+  const today = overview.today;
+  const settings = overview.settings;
+  const showStreak = streakShownIn(result);
+  const rest = settings.restWeekdays;
+  const facts = deriveFacts({
+    days: overview.days,
+    snapshot: overview,
+    rules: settings.rules,
+    setupDate: context.setupDate ?? null,
+    profile: settings.profile,
+    showStreak,
+    minimum: settings.minimum,
+    restDay: overview.restToday,
+    restDays: rest ? (date) => isRestDay(rest, date) : undefined,
+  });
+  const event = result.event;
+  const showZayt = settings.showZayt === true;
+  const firstShown: string[] = [];
+  const lines: SessionLine[] = [];
+  const push = (entry: SessionLine | null) => {
+    if (entry) lines.push(entry);
+  };
+  const doneToday = overview.streak.doneToday;
+  const todayDay = overview.days.find((day) => day.localDate === today);
+
+  // GOAL-04: the full portion is done once the minimum is met and nothing is left today.
+  const full = doneToday && (todayDay?.fullMet === true || context.remaining === 0);
+  const planLeft = context.remaining === null ? null : context.remaining > 0;
+
+  let moment: SessionMoment | null = null;
+  let title: SessionLine | null = null;
+  let celebration = false;
+  let eyebrow: SessionLine | null = null;
+  let milestones: Milestones | null = null;
+  let speechFamily: readonly string[] = [];
+  let speechSlot = "";
+  let speechValues: CopyValues = {};
+
+  if (event) {
+    const result2 = { ...result, overview, event };
+    milestones = milestonesOf(result2, facts, context);
+    const first = facts.firstWeekDay;
+    const anyMilestone =
+      milestones.streak !== null ||
+      milestones.offApp !== null ||
+      milestones.lifetime !== null ||
+      milestones.month !== null;
+    const earnBack = overview.headline.kind === "earn_back" ? overview.headline.earnBack : null;
+    const madeUp = event.kind === "made_up";
+
+    // The title: the rarest moment first (5.4's return over a milestone), first-week lines over the
+    // milestone they carry (7.2 day 3 and 7).
+    if (facts.returnDay) {
+      title = line("se.return", { lifetime: facts.lifetime });
+      if (showStreak && facts.graceHeld >= 1) push(line("se.return.grace"));
+    } else if (first !== null && !madeUp) {
+      const yesterdayGrace = overview.days.find((day) => day.localDate === addDays(today, -1))?.status === "grace";
+      if (yesterdayGrace && first >= 2) title = line("se.firstGrace", { dayOrd: first });
+      else if (first === 2) title = line(facts.firstRun ? "se.first2" : "se.first2.any");
+      else title = line(`se.first${first}`);
+      if (first === 1) push(line("se.first1.rules"));
+    } else if (milestones.streak) {
+      title = line("se.milestone", { days: milestones.streak.days });
+      celebration = true;
+    } else if (milestones.offApp) {
+      title = line("se.offappMilestone", { days: milestones.offApp.days });
+      celebration = true;
+    } else if (milestones.lifetime) {
+      title = line("se.lifetimeMilestone", { lifetime: milestones.lifetime.value });
+      celebration = true;
+    } else if (milestones.month) {
+      title = line("se.month.met");
+      celebration = true;
+    } else if (event.kind === "earned_back") {
+      title = showStreak ? line("se.earn.back", { days: event.length }) : line("se.earn.back.plain");
+    } else if (madeUp) {
+      // 6.2: a make-up finished before 04:00 names the day it counted for.
+      if (hourOf(context) < 4) title = line("se.countedFor", { weekday: weekdayName(event.madeUpDay, language) });
+      else title = line(doneToday ? "se.madeUp.both" : "se.madeUp");
+    } else if (earnBack && !earnBack.succeeded) {
+      const path = earnBackPath(earnBack, today, doneToday, todayDay?.fullMet === true);
+      const pathText = path
+        ? (renderCopy(
+            path.key,
+            { weekday: path.weekdayDate ? weekdayName(path.weekdayDate, language) : undefined },
+            options,
+          ) ?? "")
+        : "";
+      const progress = line("se.earn.progress", {
+        count: Math.min(EARN_BACK_NEED, earnBack.daysDone),
+        need: EARN_BACK_NEED,
+        path: pathText,
+      });
+      title = progress ? { ...progress, text: progress.text.trim() } : null;
+    } else if (full) {
+      title = line("se.full");
+    } else if (planLeft === true && context.pages && context.pages.total > 0) {
+      title = line("se.kept", { doneN: context.pages.done, total: context.pages.total });
+    } else if (planLeft === true && showStreak) {
+      // DAY-KEPT without page counts: the deployed line, true while the streak shows.
+      title = deployedLine("habitMinimumMet", {}, language);
+    }
+    title ??= line("se.done");
+
+    // A milestone the title does not carry is said in text (5.5: the higher rung plays).
+    const titleKey = title?.key ?? "";
+    if (milestones.streak && titleKey !== "se.milestone") push(line("se.milestone", { days: milestones.streak.days }));
+    if (milestones.offApp && titleKey !== "se.offappMilestone")
+      push(line("se.offappMilestone", { days: milestones.offApp.days }));
+    if (milestones.lifetime && titleKey !== "se.lifetimeMilestone") {
+      push(line("se.lifetimeMilestone", { lifetime: milestones.lifetime.value }));
+    }
+    if (milestones.month && titleKey !== "se.month.met") push(line("se.month.met"));
+    if (milestones.streak)
+      push(line("se.milestone.next", { nextMilestoneDays: nextStreakMilestone(milestones.streak.days) }));
+    if (milestones.goal) push(line("se.goal.reached", { days: milestones.goal.days }));
+    if (milestones.tier !== null && milestones.lifetime) {
+      const tier = milestones.tier;
+      push(tier <= NAMED_TIERS ? line(`home.grow.${tier}`) : line("home.grow.more", { lifetime: facts.lifetime }));
+    }
+    celebration ||= anyMilestone;
+
+    // 5.4: the moment that picks Zayt's clip.
+    const firstMilestone = first === 3 || first === 7;
+    if (facts.returnDay) moment = "return";
+    else if (anyMilestone || firstMilestone) moment = "milestone";
+    else if (event.kind === "earned_back") moment = "earnBack";
+    else if (first !== null && first <= 6) moment = "first";
+    else if (milestones.tier !== null) moment = "tier";
+    else if (madeUp || (earnBack && !earnBack.succeeded)) moment = madeUp ? "madeUp" : "earnDay";
+    else if (full) moment = "full";
+    else moment = "done";
+
+    // Zayt's line for the moment (8.6), one per screen.
+    switch (moment) {
+      case "return":
+        speechFamily = SPEECH.get("return") ?? [];
+        break;
+      case "milestone":
+        if (milestones.tier !== null && milestones.lifetime) speechFamily = ["se.z.tier"];
+        else if (first === 3) speechFamily = ["se.z.first3"];
+        else if (milestones.month && !milestones.streak && !milestones.lifetime && !milestones.offApp) {
+          speechFamily = SPEECH.get("month") ?? [];
+        } else speechFamily = SPEECH.get("milestone") ?? [];
+        break;
+      case "earnBack":
+        speechFamily = SPEECH.get("earnBack") ?? [];
+        break;
+      case "first":
+        speechFamily = [`se.z.first${first}`];
+        break;
+      case "tier":
+        speechFamily = ["se.z.tier"];
+        break;
+      case "madeUp":
+        speechFamily = SPEECH.get("madeUp") ?? [];
+        break;
+      case "full":
+        speechFamily = SPEECH.get("full") ?? [];
+        break;
+      default:
+        speechFamily = SPEECH.get("done") ?? [];
+    }
+    speechSlot = moment;
+
+    // The streak's count on an ordinary day, the count that rose (D-22).
+    if (
+      showStreak &&
+      overview.streak.length >= 2 &&
+      (moment === "done" || moment === "full" || moment === "madeUp" || moment === "earnDay") &&
+      title?.key !== "se.return"
+    ) {
+      eyebrow = deployedLine("habitStreakDay", { n: overview.streak.length }, language);
+    }
+  } else {
+    const makeUp = overview.streak.makeUpPending;
+    const tally = context.tally;
+    const left = tally ? minimumLeft(settings.minimum, tally, context.planUnit) : null;
+    const done = tally ? doneAmount(tally, context.planUnit) : null;
+    if (doneToday && !makeUp) {
+      // P-08: after a done day nothing asks for more; the extra review is counted.
+      title = line("se.extraDone");
+    } else if (tally && left && done) {
+      moment = "partial";
+      // 5.4 row 10: no clip; Zayt's partial line carries it with Show Zayt on.
+      const zaytLine = showZayt
+        ? pickSpeech(SPEECH.get("partial") ?? [], "partial", { left }, facts, context, today)
+        : null;
+      if (zaytLine) keys.push(zaytLine.key);
+      title = zaytLine ?? line("se.partial", { done, left });
+    }
+  }
+
+  if (!title) {
+    // No result to show: the rest suggestion still holds Zayt (WIRD-08); the struggle card never does.
+    const restZayt =
+      showZayt && effort.rest
+        ? ({ clip: "A11", animation: "A11", card: "rest", speech: null, slot: "rest" } as const)
+        : null;
+    return {
+      ...EMPTY_MODEL,
+      moment: effort.rest ? "rest" : null,
+      zayt: restZayt,
+      rest: effort.rest,
+      struggle: effort.struggle,
+      keys,
+    };
+  }
+
+  // Totals from the session's own row (8.6 se.result.totals until LR-3), and new lines.
+  const totals = context.totals;
+  if (totals && totals.pages > 0)
+    push(line("se.result.totals", { pages: totals.pages, minutes: Math.max(1, totals.minutes) }));
+  if (totals && totals.newLines > 0) push(line("se.result.new", { lines: totals.newLines }));
+
+  if (event) {
+    // Wird days (6.6), unless the title already names them.
+    const titleKey = title.key;
+    if (facts.lifetime >= 2 && titleKey !== "se.return" && titleKey !== "se.lifetimeMilestone") {
+      push(line("se.lifetime", { lifetime: facts.lifetime }));
+    }
+    // Near target (6.5): tomorrow's milestone, or one 2 to 3 days away, while the streak shows.
+    if (showStreak && doneToday && !milestones?.streak && facts.streakMilestoneIn !== null) {
+      if (facts.eve) push(line("se.eve", { milestone: facts.nextMilestone }));
+      else if (facts.streakMilestoneIn >= 2 && facts.streakMilestoneIn <= 3) {
+        push(line("se.near", { kDays: facts.streakMilestoneIn, milestone: facts.nextMilestone }));
+      }
+    }
+    // The goal's progress (STR-19), while it runs.
+    const goal = overview.goal;
+    if (showStreak && goal && !goal.reached)
+      push(deployedLine("habitGoalProgress", { done: goal.done, target: goal.target }, language));
+    // 6.6: the expectation line, once, between lifetime 30 and 40.
+    const seenExpect = context.notesSeen.expect;
+    if (
+      facts.lifetime >= EXPECT_FROM &&
+      facts.lifetime <= EXPECT_TO &&
+      (seenExpect === undefined || seenExpect === today)
+    ) {
+      const expect = line("se.expect");
+      if (expect) {
+        lines.push(expect);
+        if (seenExpect === undefined) firstShown.push("expect");
+      }
+    }
+  }
+
+  // The month ring (D-36): the count toward the goal while it can fill, full once met.
+  let month: { line: SessionLine; progress: number } | null = null;
+  const goal = context.month;
+  if (event && goal && goal.planned > 0 && (goal.met || goal.stillPossible)) {
+    const ring = goal.met
+      ? milestones?.month
+        ? line("se.month", { count: goal.count, target: goal.target })
+        : line("se.month.met")
+      : line("se.month", { count: goal.count, target: goal.target });
+    if (ring) month = { line: ring, progress: goal.target > 0 ? Math.min(1, goal.count / goal.target) : 1 };
+  }
+
+  // Zayt (5.4): the rest suggestion holds it first; the struggle card never does (D-30).
+  let zayt: SessionEndModel["zayt"] = null;
+  if (showZayt) {
+    if (effort.rest) {
+      zayt = { clip: "A11", animation: "A11", card: "rest", speech: null, slot: "rest" };
+    } else if (moment && moment !== "partial") {
+      const clip: SessionClip =
+        moment === "return"
+          ? "A21"
+          : moment === "milestone" || moment === "tier"
+            ? "A07"
+            : moment === "earnBack"
+              ? "A08s"
+              : moment === "first"
+                ? "A20"
+                : moment === "madeUp" || moment === "earnDay"
+                  ? "A08"
+                  : moment === "full"
+                    ? "A06c"
+                    : "A06";
+      speechValues = { days: facts.streak };
+      const speech = pickSpeech(speechFamily, speechSlot, speechValues, facts, context, today);
+      if (speech) keys.push(speech.key);
+      zayt = { clip, animation: CLIP_FALLBACK[clip], card: "result", speech, slot: speechSlot };
+    }
+  }
+
+  // D-55: at most one offer, from the fixed queue, one a day. Rest and the struggle card answer how
+  // the session went and take the offer's place.
+  let offer: SessionOfferKind | null = null;
+  const offers = context.offers;
+  const madeUpTodayOpen = event?.kind === "made_up" && !doneToday;
+  if (!effort.rest && !effort.struggle && !offers.shownToday) {
+    const first = facts.firstWeekDay;
+    const milestoneDay = moment === "milestone" || moment === "tier";
+    const due = (kind: SessionOfferKind): boolean => {
+      switch (kind) {
+        case "permission":
+          return offers.permission !== null;
+        case "intention":
+          return event !== null && intentionDue(facts, context);
+        case "reason":
+          // 7.1: on the second wird day; child profiles never see it.
+          return event !== null && first === 2 && !facts.child && !offers.reasonDone;
+        case "widget":
+          return event !== null && offers.widget;
+        case "calendar":
+          return event !== null && facts.lifetime >= CALENDAR_FROM_LIFETIME && !offers.calendarShown;
+        case "goal":
+          return (
+            event !== null &&
+            showStreak &&
+            !overview.goal &&
+            overview.streak.length >= 1 &&
+            (first === null || first === 7) &&
+            !(offers.goalLaterUntil !== null && today < offers.goalLaterUntil)
+          );
+        case "listener":
+          return (
+            event !== null &&
+            !facts.child &&
+            offers.listener !== null &&
+            doneToday &&
+            planLeft === false &&
+            (offers.listenerShownOn === null || addDays(offers.listenerShownOn, LISTENER_EVERY_DAYS) <= today)
+          );
+      }
+    };
+    // 7.2: day 6 has no offer; a milestone day has none (A07), except the first week's own offer.
+    const allowed = (kind: SessionOfferKind): boolean => {
+      if (first === 6) return false;
+      if (!milestoneDay) return true;
+      if (first === 7) return kind === "goal";
+      if (first === 3) return kind === "intention";
+      return false;
+    };
+    offer = (first === 2 ? DAY_TWO_OFFERS : SESSION_OFFERS).find((kind) => allowed(kind) && due(kind)) ?? null;
+  }
+
+  const intention = offer === "intention" ? intentionOf(offers.anchor, madeUpTodayOpen, today, context) : null;
+  if (intention) {
+    if (intention.title) keys.push(intention.title.key);
+    for (const option of intention.options) keys.push(option.line.key);
+  }
+  const goalOffer =
+    offer === "goal"
+      ? (() => {
+          const goalTitle = line("se.goal.title");
+          const later = line("se.goal.later");
+          const goalOptions = STREAK_GOAL_OPTIONS.flatMap((days) => {
+            const option = line("se.goal.option", { days });
+            return option ? [{ ...option, days }] : [];
+          });
+          return goalTitle && later ? { title: goalTitle, options: goalOptions, later } : null;
+        })()
+      : null;
+  const listener =
+    offer === "listener" && offers.listener
+      ? line(facts.minIsOnePage ? "se.prompt.listener" : "se.prompt.listener.any", { listener: offers.listener })
+      : null;
+  const permission =
+    offer === "permission" && offers.permission?.kind === "prayer"
+      ? line(facts.returnDay ? "se.prompt.permission.return" : "se.prompt.permission", {
+          prayer: prayerLabel(offers.permission.prayer, language),
+        })
+      : null;
+  const calendar = offer === "calendar" ? line("se.prompt.calendar") : null;
+  const reason =
+    offer === "reason"
+      ? (() => {
+          const reasonTitle = line("se.reason.title");
+          const hint = line("se.reason.hint");
+          const skip = line("se.reason.skip");
+          const starters = ["s1", "s2", "s3", "s4"].flatMap((id) => {
+            const starter = line(`se.reason.${id}`);
+            return starter ? [starter] : [];
+          });
+          return reasonTitle && hint && skip ? { title: reasonTitle, hint, starters, skip } : null;
+        })()
+      : null;
+
+  const celebrations = milestones
+    ? [milestones.streak, milestones.offApp, milestones.lifetime, milestones.month, milestones.goal].flatMap((hit) =>
+        hit ? [hit.key] : [],
+      )
+    : [];
+
+  return {
+    card: { eyebrow, title, celebration, lines, month },
+    moment: effort.rest ? "rest" : moment,
+    zayt,
+    rest: effort.rest,
+    struggle: effort.struggle,
+    offer: offer === "goal" && !goalOffer ? null : offer,
+    intention,
+    goal: goalOffer,
+    listener,
+    permission,
+    calendar,
+    reason,
+    celebrations,
+    firstShown,
+    keys,
+  };
+}

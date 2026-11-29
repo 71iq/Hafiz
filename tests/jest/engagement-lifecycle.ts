@@ -13,7 +13,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { buildHomeCard, type HomeCard } from "@/lib/engagement/home-load";
-import { promptCard, sessionZayt, showsCommitment, type SessionHabitInput } from "@/components/habit/SessionHabitCards";
+import { showsCommitment, type SessionHabitInput } from "@/components/habit/SessionHabitCards";
+import { emptySessionContext, NO_OFFERS, sessionEndModel, type SessionEndModel } from "@/lib/engagement/session-end";
+import { DEFAULT_ANCHOR } from "@/lib/notifications/types";
 import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
 import { DEFAULT_WIRD_MINIMUM } from "@/lib/habit/minimum";
 import type { HabitOverview } from "@/lib/habit/queries";
@@ -320,7 +322,10 @@ export type HomeModel = Readonly<{
 
 export type SessionModel = Readonly<{
   input: SessionHabitInput;
+  /** The session end the app builds (lib/engagement/session-end.ts), per locale. */
+  model: Readonly<Record<Language, SessionEndModel>>;
   zayt: string | null;
+  /** D-55: the one offer, or null. */
   prompt: string | null;
   commitment: boolean;
   /** Today still has no wird after the session, as after a morning make-up. */
@@ -683,7 +688,9 @@ export function buildCase(
     .map((at) => new Date(at));
 
   const oracle = buildOracle({ fixture, clock, today, days, pause, prayers, rules, prefs });
-  const session = fixture.session ? buildSession(fixture, clock, today, days, pause, prayers, rules) : null;
+  const session = fixture.session
+    ? buildSession(fixture, clock, today, days, pause, prayers, rules, fixture.setupDaysAgo !== undefined ? addDays(today, -fixture.setupDaysAgo) : null)
+    : null;
 
   return {
     fixture,
@@ -868,6 +875,7 @@ function buildSession(
   pause: HabitPause | null,
   prayers: ReturnType<typeof createPrayerTimesLookup>,
   rules: HabitRules,
+  setupDate: LocalDate | null,
 ): SessionModel {
   const session = fixture.session!;
   const at = clock.at(today, minutesOf(session.at));
@@ -892,10 +900,31 @@ function buildSession(
     total: session.total,
     durationMs: session.minutes * MINUTE,
   };
+  const model = Object.fromEntries(
+    LANGUAGES.map((language) => [
+      language,
+      sessionEndModel(
+        input,
+        emptySessionContext({
+          now: at,
+          language,
+          clock,
+          setupDate,
+          offers: {
+            ...NO_OFFERS,
+            anchor: DEFAULT_ANCHOR,
+            permission: session.reminderOffer ? DEFAULT_ANCHOR : null,
+            widget: session.widgetOffer,
+          },
+        }),
+      ),
+    ]),
+  ) as Record<Language, SessionEndModel>;
   return {
     input,
-    zayt: sessionZayt(input)?.animation ?? null,
-    prompt: promptCard(input, session.reminderOffer, session.widgetOffer),
+    model,
+    zayt: model.en.zayt?.animation ?? null,
+    prompt: model.en.offer,
     commitment: showsCommitment(input),
     todayOpenAfter: snapshot.streak.todayStatus === null,
   };

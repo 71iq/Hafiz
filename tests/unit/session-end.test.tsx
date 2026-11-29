@@ -1,0 +1,518 @@
+/**
+ * Engagement spec v4 WP-08: the session end per moment (8.6, 5.4, 6.5, 7.2), the D-55 offer queue,
+ * the totals read from the session's own review_sessions row (B5), and the rendered cards.
+ */
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { SessionHabitCards } from "@/components/habit/SessionHabitCards";
+import type { AppDatabase } from "@/lib/database/types";
+import type { MonthGoal } from "@/lib/engagement/month";
+import { NO_OFFERS, sessionEndModel, type SessionEndContext } from "@/lib/engagement/session-end";
+import { readSessionRow, totalsOf } from "@/lib/engagement/session-end-load";
+import { addDays, atLocalTime } from "@/lib/habit/dates";
+import { celebratedKey } from "@/lib/habit/settings";
+import type { HabitDay } from "@/lib/habit/types";
+import { strings } from "@/lib/i18n/strings";
+import { DEFAULT_ANCHOR } from "@/lib/notifications/types";
+import { openOutboxDatabase } from "@/tests/jest/outbox-sqlite";
+import { SE_NOW, SE_TODAY, seContext, seOverview, seResult, seRun } from "@/tests/jest/session-end-fixture";
+
+jest.mock("@/lib/settings/context", () => ({ useSettings: () => ({ isDark: false }) }));
+jest.mock("@/components/notifications/ReminderPromptCard", () => ({
+  ReminderPromptCard: ({ body }: { body: string | null }) => {
+    const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
+    return <Text>{body ?? "permission"}</Text>;
+  },
+}));
+jest.mock("@/components/habit/WidgetOfferCard", () => ({ WidgetOfferCard: () => null }));
+const mockLoad = jest.fn();
+const mockRecordOffer = jest.fn(async (..._args: unknown[]) => undefined);
+const mockRecordIntention = jest.fn(async (..._args: unknown[]) => undefined);
+const mockCelebrations = jest.fn(async (..._args: unknown[]) => undefined);
+const mockPostpone = jest.fn(async (..._args: unknown[]) => undefined);
+const mockSaveReason = jest.fn(async (..._args: unknown[]) => undefined);
+jest.mock("@/lib/engagement/session-end-load", () => ({
+  ...jest.requireActual<typeof import("@/lib/engagement/session-end-load")>("@/lib/engagement/session-end-load"),
+  loadSessionEndContext: (...args: unknown[]) => mockLoad(...args),
+  rememberSessionSpeech: jest.fn(async () => undefined),
+  recordCelebrations: (...args: unknown[]) => mockCelebrations(...args),
+  rememberSessionNotes: jest.fn(async () => undefined),
+  recordSessionOffer: (...args: unknown[]) => mockRecordOffer(...args),
+  recordIntention: (...args: unknown[]) => mockRecordIntention(...args),
+  postponeGoalOffer: (...args: unknown[]) => mockPostpone(...args),
+  saveReason: (...args: unknown[]) => mockSaveReason(...args),
+}));
+jest.mock("@/lib/habit/queries", () => ({
+  ...jest.requireActual<typeof import("@/lib/habit/queries")>("@/lib/habit/queries"),
+  setStreakGoal: jest.fn(async () => undefined),
+}));
+
+const EN = strings.en as Readonly<Record<string, string>>;
+
+/** A first day long ago, so the run below is not a first week. */
+const OLD: HabitDay = { localDate: "2026-01-01", status: "done", fullMet: false };
+const steady = (length: number, extra: HabitDay[] = []) => [OLD, ...seRun(SE_TODAY, length), ...extra];
+
+function model(days: HabitDay[], context: Partial<SessionEndContext> = {}, result = {}, settings = {}) {
+  const overview = seOverview(days, { settings });
+  return sessionEndModel(seResult(overview, result), seContext(context));
+}
+
+describe("the session-end result per moment (8.6, 5.4)", () => {
+  it("says today's wird is done, with the wird days and the streak's day, and Zayt's A06 line", () => {
+    const m = model(steady(20));
+    expect(m.card?.title.key).toBe("se.done");
+    expect(m.card?.eyebrow?.text).toBe("Day 20");
+    expect(m.card?.lines.map((line) => line.key)).toContain("se.lifetime");
+    expect(m.zayt).toMatchObject({ clip: "A06", animation: "A06", card: "result" });
+    expect(m.zayt?.speech?.key).toMatch(/^se\.z\.done\d+$/);
+    expect(m.moment).toBe("done");
+  });
+
+  it("says the full wird with A06c (A06 until it ships) once nothing is left today", () => {
+    const m = model(steady(20), { remaining: 0 });
+    expect(m.card?.title.key).toBe("se.full");
+    expect(m.zayt).toMatchObject({ clip: "A06c", animation: "A06" });
+    expect(m.zayt?.speech?.key).toMatch(/^se\.z\.full\d$/);
+  });
+
+  it("says today counts with review left on a page plan, never that the portion was done (DAY-KEPT)", () => {
+    const m = model(steady(20), { remaining: 3, pages: { done: 2, total: 5 } });
+    expect(m.card?.title).toEqual({ key: "se.kept", text: "Today counts. Reviewed 2 of 5 pages." });
+  });
+
+  it("reads totals from the session's own row (se.result.totals) and new lines", () => {
+    const m = model(steady(20), { totals: { pages: 3, minutes: 12, newLines: 5 } });
+    const texts = m.card?.lines.map((line) => line.text);
+    expect(texts).toContain("Reviewed: 3 pages, in 12 minutes.");
+    expect(texts).toContain("New: 5 lines, plus your review.");
+  });
+
+  it("celebrates a streak milestone once with A07, the next stop and its synced key", () => {
+    const days = steady(30);
+    const m = model(days);
+    expect(m.card?.title.text).toBe("30 days in a row!");
+    expect(m.card?.celebration).toBe(true);
+    expect(m.card?.lines.map((line) => line.text)).toContain("Next stop: 40 days.");
+    expect(m.zayt?.clip).toBe("A07");
+    const key = celebratedKey(addDays(SE_TODAY, -29), 30);
+    expect(m.celebrations).toContain(key);
+    // Already celebrated on another device: no second celebration.
+    const again = model(days, { celebrated: new Set([key]) });
+    expect(again.card?.celebration).toBe(false);
+    expect(again.zayt?.clip).toBe("A06");
+  });
+
+  it("names the near milestone and the eve while the streak shows", () => {
+    expect(model(steady(28)).card?.lines.map((line) => line.text)).toContain("2 days to a 30-day streak.");
+    expect(model(steady(29)).card?.lines.map((line) => line.text)).toContain("Tomorrow could be day 30.");
+    expect(model(steady(29), {}, {}, { showStreak: false }).card?.lines.map((line) => line.key)).not.toContain(
+      "se.eve",
+    );
+  });
+
+  it("celebrates a lifetime milestone and the new tier's trick (5.9, D-57)", () => {
+    // 10 wird days: the first lifetime milestone and tier 1; the run is not a first week.
+    const days = [...seRun(addDays(SE_TODAY, -40), 3), ...seRun(SE_TODAY, 7)];
+    const m = model(days);
+    expect(m.card?.lines.map((line) => line.key)).toEqual(
+      expect.arrayContaining(["se.lifetimeMilestone", "home.grow.1"]),
+    );
+    expect(m.zayt).toMatchObject({ clip: "A07" });
+    expect(m.zayt?.speech?.key).toBe("se.z.tier");
+    expect(m.celebrations).toContain(celebratedKey("life", 10));
+  });
+
+  it("celebrates the month goal once when this session fills it", () => {
+    const month: MonthGoal = {
+      id: "g:2026-12",
+      calendar: "gregorian",
+      month: 12,
+      year: 2026,
+      first: "2026-12-01",
+      last: "2026-12-31",
+      percent: 80,
+      planned: 10,
+      target: 8,
+      count: 8,
+      need: 0,
+      met: true,
+      stillPossible: true,
+      left: 0,
+      finishStrong: null,
+      firstDay: false,
+    };
+    const m = model(steady(20), { month });
+    expect(m.card?.title.key).toBe("se.month.met");
+    expect(m.zayt?.speech?.key).toMatch(/^se\.z\.month\d$/);
+    expect(m.card?.month?.line.text).toBe("This month: 8 of 8 wird days.");
+    expect(m.celebrations).toContain(celebratedKey("g:2026-12", "met"));
+    // A ring that is still filling shows its count.
+    const filling = model(steady(20), { month: { ...month, count: 5, need: 3, met: false } });
+    expect(filling.card?.month).toMatchObject({ line: { text: "This month: 5 of 8 wird days." }, progress: 5 / 8 });
+  });
+
+  it("celebrates at the session end a milestone an off-app entry reached since the last session (6.5)", () => {
+    // Day 7 of the run was entered away from Hafiz yesterday; the last session was the day before.
+    const days = [
+      OLD,
+      ...seRun(addDays(SE_TODAY, -2), 6),
+      { localDate: addDays(SE_TODAY, -1), status: "done" as const, fullMet: false, offApp: true },
+      { localDate: SE_TODAY, status: "done" as const, fullMet: false },
+    ];
+    const m = model(days, { lastSessionDate: addDays(SE_TODAY, -2) });
+    expect(m.card?.title.text).toBe("Your wird away from Hafiz made it 7 days in a row!");
+    expect(m.zayt?.clip).toBe("A07");
+    expect(m.celebrations).toContain(celebratedKey(addDays(SE_TODAY, -7), 7));
+    // Without a session before it, nothing says when the entry was made, so it is not claimed.
+    expect(model(days).card?.title.key).not.toBe("se.offappMilestone");
+  });
+
+  it("says yesterday is made up with today still open, and the day it counted for before 04:00", () => {
+    const yesterday = addDays(SE_TODAY, -1);
+    const days = [
+      OLD,
+      ...seRun(addDays(SE_TODAY, -2), 19),
+      { localDate: yesterday, status: "made_up" as const, fullMet: false },
+    ];
+    const event = { kind: "made_up" as const, madeUpDay: yesterday, length: 20 };
+    const m = model(days, {}, { event });
+    expect(m.card?.title.key).toBe("se.madeUp");
+    expect(m.zayt).toMatchObject({ clip: "A08" });
+    const night = model(days, { now: atLocalTime(SE_TODAY, 2 * 60) }, { event });
+    expect(night.card?.title.text).toBe(
+      `Counted for ${new Date(`${yesterday}T12:00:00`).toLocaleDateString("en", { weekday: "long" })}.`,
+    );
+    const both = model([...days, { localDate: SE_TODAY, status: "done", fullMet: false }], {}, { event });
+    expect(both.card?.title.key).toBe("se.madeUp.both");
+  });
+
+  it("says the streak is back with its length, and A08s (A08 until it ships)", () => {
+    const m = model(steady(20), {}, { event: { kind: "earned_back", length: 20, restoredDays: 1 } });
+    expect(m.card?.title.text).toBe("Your streak of 20 days is back.");
+    expect(m.zayt).toMatchObject({ clip: "A08s", animation: "A08" });
+  });
+
+  it("gives each first-week day its own line and A20 (A06 until it ships), and day 3 its milestone", () => {
+    const titles = [1, 2, 3, 4, 5, 6, 7].map((n) => model(seRun(SE_TODAY, n)).card?.title.key);
+    expect(titles).toEqual(["se.first1", "se.first2", "se.first3", "se.first4", "se.first5", "se.first6", "se.first7"]);
+    const day1 = model(seRun(SE_TODAY, 1));
+    expect(day1.card?.lines.map((line) => line.key)).toContain("se.first1.rules");
+    expect(day1.zayt).toMatchObject({ clip: "A20", animation: "A06", speech: { key: "se.z.first1" } });
+    expect(model(seRun(SE_TODAY, 3)).zayt).toMatchObject({ clip: "A07", speech: { key: "se.z.first3" } });
+    expect(model(seRun(SE_TODAY, 7)).zayt?.clip).toBe("A07");
+  });
+
+  it("says a grace day covered yesterday in the first week", () => {
+    const days = [
+      ...seRun(addDays(SE_TODAY, -2), 2),
+      { localDate: addDays(SE_TODAY, -1), status: "grace" as const, fullMet: false },
+      { localDate: SE_TODAY, status: "done" as const, fullMet: false },
+    ];
+    expect(model(days).card?.title.text).toBe("A grace day covered yesterday. This is your day 3.");
+  });
+
+  it("welcomes a return with A21 (A04 until it ships) over a milestone it also reaches", () => {
+    const days = [...seRun("2026-11-01", 9), { localDate: SE_TODAY, status: "done" as const, fullMet: false }];
+    const m = model(days);
+    expect(m.card?.title.text).toBe("Welcome back! You have 10 wird days, and today is one of them.");
+    expect(m.zayt).toMatchObject({ clip: "A21", animation: "A04" });
+    expect(m.zayt?.speech?.key).toMatch(/^se\.z\.return\d$/);
+    // The lifetime milestone is said in text (5.5).
+    expect(m.card?.lines.map((line) => line.key)).toContain("se.lifetimeMilestone");
+  });
+
+  it("says what was done and what is left for a wird day after a session below the minimum, with no clip", () => {
+    const overview = seOverview([OLD, ...seRun(addDays(SE_TODAY, -1), 20)]);
+    const result = seResult(overview, { event: null });
+    const tally = { pageUnits: 0, countedMs: 2 * 60_000, memorizeStep: false };
+    const plain = sessionEndModel(result, seContext({ tally, planUnit: "ayah" }));
+    expect(plain.moment).toBe("partial");
+    expect(plain.zayt).toBeNull();
+    const zaytLine = plain.card?.title.text ?? "";
+    expect(zaytLine).toMatch(/3 minutes/);
+    const off = sessionEndModel(
+      seResult(seOverview(overview.days, { settings: { showZayt: false } }), { event: null }),
+      seContext({ tally, planUnit: "ayah" }),
+    );
+    expect(off.card?.title.text).toBe("Done today: 2 minutes. Left for a wird day: 3 minutes.");
+  });
+
+  it("counts extra review on a done day without asking for more (P-08, se.extraDone)", () => {
+    const m = model(steady(20), {}, { event: null });
+    expect(m.card?.title.key).toBe("se.extraDone");
+    expect(m.offer).toBeNull();
+  });
+
+  it("shows the expectation line once between lifetime 30 and 40 (6.6)", () => {
+    const days = seRun(SE_TODAY, 35);
+    const first = model(days);
+    expect(first.card?.lines.map((line) => line.key)).toContain("se.expect");
+    expect(first.firstShown).toContain("expect");
+    expect(model(days, { notesSeen: { expect: "2026-12-01" } }).card?.lines.map((line) => line.key)).not.toContain(
+      "se.expect",
+    );
+  });
+
+  it("puts Zayt in the rest card after 45 minutes, and never in the struggle card", () => {
+    const rest = model(steady(20), {}, { durationMs: 50 * 60_000 });
+    expect(rest).toMatchObject({ rest: true, zayt: { card: "rest", animation: "A11" } });
+    const hard = model(steady(20), {}, { againCount: 5, total: 10 });
+    expect(hard.struggle).toBe(true);
+    expect(hard.zayt?.card).toBe("result");
+  });
+});
+
+describe("the D-55 offer queue", () => {
+  const offers = (extra: Partial<SessionEndContext["offers"]>) => ({
+    offers: { ...NO_OFFERS, anchor: DEFAULT_ANCHOR, ...extra },
+  });
+
+  it("follows the queue: permission, intention, widget, calendar, goal, listener", () => {
+    const all = { permission: DEFAULT_ANCHOR, widget: true, calendarShown: false, listener: "Sara" };
+    // Day 1: permission when not yet asked, else the intention.
+    expect(model(seRun(SE_TODAY, 1), offers(all)).offer).toBe("permission");
+    expect(model(seRun(SE_TODAY, 1), offers({ ...all, permission: null })).offer).toBe("intention");
+    // Day 4 is the widget's (D-55), day 6 has no offer, day 7 only the goal.
+    expect(model(seRun(SE_TODAY, 4), offers({ ...all, permission: null })).offer).toBe("widget");
+    expect(model(seRun(SE_TODAY, 6), offers(all)).offer).toBeNull();
+    expect(model(seRun(SE_TODAY, 7), offers(all)).offer).toBe("goal");
+    // Day 3's milestone keeps the intention only.
+    expect(model(seRun(SE_TODAY, 3), offers(all)).offer).toBe("intention");
+    // After the first week: calendar from lifetime 8, then the goal, then the listener on a done day.
+    expect(model(steady(20), offers({ calendarShown: false })).offer).toBe("calendar");
+    expect(model(steady(20), offers({})).offer).toBe("goal");
+    expect(
+      model(
+        steady(20),
+        { remaining: 0, ...offers({ listener: "Sara" }) },
+        {},
+        { goal: { target: 30, start: "2026-12-01" } },
+      ).offer,
+    ).toBe("listener");
+  });
+
+  it("shows one offer a day, none with rest or the struggle card, and none on a milestone day", () => {
+    expect(model(steady(20), offers({ shownToday: true })).offer).toBeNull();
+    expect(model(steady(20), offers({}), { durationMs: 50 * 60_000 }).offer).toBeNull();
+    expect(model(steady(20), offers({}), { againCount: 5 }).offer).toBeNull();
+    expect(model(steady(30), offers({ calendarShown: false })).offer).toBeNull();
+  });
+
+  it("holds the goal after Not now for 14 days, and never offers it with the streak hidden", () => {
+    expect(model(steady(20), offers({ goalLaterUntil: addDays(SE_TODAY, 1) })).offer).toBeNull();
+    expect(model(steady(20), offers({ goalLaterUntil: SE_TODAY })).offer).toBe("goal");
+    expect(model(steady(20), offers({}), {}, { showStreak: false }).offer).toBeNull();
+  });
+
+  it("offers the listener weekly at most, never to a child", () => {
+    const listener = (extra: Partial<SessionEndContext["offers"]>, settings = {}) =>
+      model(
+        steady(20),
+        { remaining: 0, ...offers({ listener: "Sara", ...extra }) },
+        {},
+        { goal: { target: 30, start: "2026-12-01" }, ...settings },
+      );
+    expect(listener({ listenerShownOn: addDays(SE_TODAY, -6) }).offer).toBeNull();
+    expect(listener({ listenerShownOn: addDays(SE_TODAY, -7) }).offer).toBe("listener");
+    expect(listener({}).listener?.text).toBe("Recite this page to ⁨Sara⁩ this week?");
+    expect(listener({}, { profile: "child" }).offer).toBeNull();
+  });
+
+  it("asks the reason on day 2 before the intention, never for a child or once answered (7.1, 7.2)", () => {
+    expect(model(seRun(SE_TODAY, 2), offers({ reasonDone: false })).offer).toBe("reason");
+    expect(model(seRun(SE_TODAY, 2), offers({ reasonDone: false })).reason?.starters).toHaveLength(4);
+    expect(model(seRun(SE_TODAY, 2), offers({ reasonDone: false }), {}, { profile: "child" }).offer).toBe("intention");
+    expect(model(seRun(SE_TODAY, 2), offers({ reasonDone: true })).offer).toBe("intention");
+    expect(model(seRun(SE_TODAY, 5), offers({ reasonDone: false })).offer).toBe("intention");
+  });
+
+  it("words the intention for tomorrow, and for today after a make-up that left today open", () => {
+    const tomorrow = model(seRun(SE_TODAY, 2), offers({}));
+    expect(tomorrow.intention?.title?.text).toBe("Tomorrow");
+    expect(tomorrow.intention?.forDate).toBe(addDays(SE_TODAY, 1));
+    expect(tomorrow.intention?.options.map((option) => option.line.text)).toEqual([
+      "Tomorrow after Fajr, in sha' Allah",
+      "After breakfast, in sha' Allah",
+      "After work or school, in sha' Allah",
+      "After dinner, in sha' Allah",
+      "Another time",
+      "Not sure yet",
+    ]);
+    const yesterday = addDays(SE_TODAY, -1);
+    const madeUp = model(
+      [...seRun(addDays(SE_TODAY, -2), 1), { localDate: yesterday, status: "made_up", fullMet: false }],
+      offers({}),
+      { event: { kind: "made_up", madeUpDay: yesterday, length: 2 } },
+    );
+    expect(madeUp.offer).toBe("intention");
+    expect(madeUp.intention?.title).toBeNull();
+    expect(madeUp.intention?.forDate).toBe(SE_TODAY);
+    expect(madeUp.intention?.options[0].line.text).toBe("Today's wird after Fajr, in sha' Allah");
+    expect(madeUp.intention?.options.some((option) => /Tomorrow/.test(option.line.text))).toBe(false);
+  });
+
+  it("names a clock anchor's time in the intention", () => {
+    const m = model(seRun(SE_TODAY, 2), offers({ anchor: { kind: "clock", minutes: 7 * 60 } }));
+    expect(m.intention?.options[0].line.text).toBe("Tomorrow at 7:00 AM, in sha' Allah");
+  });
+});
+
+describe("the session's own review_sessions row (B5)", () => {
+  it("is the row the wird event's habit day names, else the latest that ended today", async () => {
+    const store = await openOutboxDatabase();
+    const insert = (id: string, endedMinutes: number, pages: number) =>
+      store.sql
+        .prepare(
+          `INSERT INTO review_sessions (id, kind, started_at, ended_at, duration_ms, local_date, tz, pages_reviewed, new_lines, created_at, updated_at)
+           VALUES (?, 'wird', ?, ?, ?, ?, 'UTC', ?, 0, ?, ?)`,
+        )
+        .run(
+          id,
+          atLocalTime(SE_TODAY, endedMinutes - 10).toISOString(),
+          atLocalTime(SE_TODAY, endedMinutes).toISOString(),
+          10 * 60_000,
+          SE_TODAY,
+          pages,
+          SE_NOW.toISOString(),
+          SE_NOW.toISOString(),
+        );
+    insert("session_a", 600, 2);
+    insert("session_b", 700, 5);
+    const overview = seOverview(steady(20));
+    const event = { kind: "minimum_met" as const, length: 20 };
+    expect((await readSessionRow(store.db, seResult(overview, { event }), SE_TODAY))?.id).toBe("session_b");
+    store.sql
+      .prepare(
+        `INSERT INTO habit_days (local_date, status, minimum_met, source_session_id, created_at, updated_at) VALUES (?, 'done', 1, 'session_a', ?, ?)`,
+      )
+      .run(SE_TODAY, SE_NOW.toISOString(), SE_NOW.toISOString());
+    const row = await readSessionRow(store.db, seResult(overview, { event }), SE_TODAY);
+    expect(row?.id).toBe("session_a");
+    expect(totalsOf(row, 0)).toEqual({ pages: 2, minutes: 10, newLines: 0 });
+    expect(totalsOf(null, 0)).toBeNull();
+    await store.close();
+  });
+});
+
+describe("SessionHabitCards", () => {
+  const db = {} as AppDatabase;
+
+  beforeEach(() => {
+    mockLoad.mockReset();
+    mockRecordOffer.mockClear();
+    mockRecordIntention.mockClear();
+    mockCelebrations.mockClear();
+    mockPostpone.mockClear();
+    mockSaveReason.mockClear();
+  });
+
+  it("waits for its context, then shows the result and records the one offer once", async () => {
+    let resolve: (value: unknown) => void = () => undefined;
+    mockLoad.mockReturnValue(new Promise((done) => (resolve = done)));
+    const input = seResult(seOverview(seRun(SE_TODAY, 2)));
+    const view = render(<SessionHabitCards input={input} db={db} language="en" isDark={false} s={strings.en} />);
+    expect(screen.queryByText(EN["se.first2"])).toBeNull();
+    await act(async () =>
+      resolve({ widgetRung: null, context: seContext({ offers: { ...NO_OFFERS, anchor: DEFAULT_ANCHOR } }) }),
+    );
+    expect(screen.getByText(EN["se.first2"])).toBeTruthy();
+    expect(screen.getByText("Tomorrow")).toBeTruthy();
+    expect(mockRecordOffer).toHaveBeenCalledWith(db, "intention", "shown", SE_TODAY);
+    fireEvent.press(screen.getByText("After dinner, in sha' Allah"));
+    expect(mockRecordIntention).toHaveBeenCalledWith(db, { choice: "event:dinner", forDate: addDays(SE_TODAY, 1) });
+    expect(screen.queryByText("Another time")).toBeNull();
+    view.rerender(<SessionHabitCards input={input} db={db} language="en" isDark={false} s={strings.en} />);
+    expect(mockRecordOffer).toHaveBeenCalledTimes(2);
+  });
+
+  it("offers the goal as the user's intention with Not now holding it, in Arabic", async () => {
+    mockLoad.mockResolvedValue({ widgetRung: null, context: seContext({ language: "ar", offers: { ...NO_OFFERS } }) });
+    render(
+      <SessionHabitCards
+        input={seResult(seOverview(steady(20)))}
+        db={db}
+        language="ar"
+        isDark={false}
+        s={strings.ar}
+      />,
+    );
+    await act(async () => undefined);
+    expect(screen.getByText(strings.ar["se.goal.title"])).toBeTruthy();
+    expect(screen.getByText("أنوي المواظبة على وِردي ٧ أيام إن شاء الله")).toBeTruthy();
+    fireEvent.press(screen.getByText(strings.ar["se.goal.later"]));
+    expect(mockPostpone).toHaveBeenCalledWith(db, SE_TODAY);
+    expect(screen.queryByText(strings.ar["se.goal.title"])).toBeNull();
+  });
+
+  it("records a milestone's celebration and shows the session end's own permission ask", async () => {
+    mockLoad.mockResolvedValue({
+      widgetRung: null,
+      context: seContext({ offers: { ...NO_OFFERS, permission: DEFAULT_ANCHOR, anchor: DEFAULT_ANCHOR } }),
+    });
+    render(
+      <SessionHabitCards
+        input={seResult(seOverview(seRun(SE_TODAY, 1)))}
+        db={db}
+        language="en"
+        isDark={false}
+        s={strings.en}
+      />,
+    );
+    await act(async () => undefined);
+    expect(screen.getByText(EN["se.first1"])).toBeTruthy();
+    expect(screen.getByText("Want a daily reminder after Fajr? Two a day at most, unless you add more.")).toBeTruthy();
+
+    mockLoad.mockResolvedValue({ widgetRung: null, context: seContext() });
+    render(
+      <SessionHabitCards
+        input={seResult(seOverview(steady(30)))}
+        db={db}
+        language="en"
+        isDark={false}
+        s={strings.en}
+      />,
+    );
+    await act(async () => undefined);
+    expect(screen.getByText("30 days in a row!")).toBeTruthy();
+    expect(mockCelebrations).toHaveBeenCalledWith(db, [celebratedKey(addDays(SE_TODAY, -29), 30)]);
+  });
+
+  it("keeps the reason the user writes or picks on this device", async () => {
+    mockLoad.mockResolvedValue({
+      widgetRung: null,
+      context: seContext({ offers: { ...NO_OFFERS, reasonDone: false } }),
+    });
+    render(
+      <SessionHabitCards
+        input={seResult(seOverview(seRun(SE_TODAY, 2)))}
+        db={db}
+        language="en"
+        isDark={false}
+        s={strings.en}
+      />,
+    );
+    await act(async () => undefined);
+    fireEvent.press(screen.getByText(EN["se.reason.s2"]));
+    fireEvent.press(screen.getByText(EN.reasonSave));
+    expect(mockSaveReason).toHaveBeenCalledWith(db, EN["se.reason.s2"]);
+    expect(mockRecordOffer).toHaveBeenCalledWith(db, "reason", "saved", SE_TODAY);
+    expect(screen.queryByText(EN["se.reason.title"])).toBeNull();
+  });
+
+  it("still shows the result when its context cannot be read", async () => {
+    mockLoad.mockRejectedValue(new Error("synthetic"));
+    jest.spyOn(console, "warn").mockImplementation(() => {});
+    render(
+      <SessionHabitCards
+        input={seResult(seOverview(steady(20)))}
+        db={db}
+        language="en"
+        isDark={false}
+        s={strings.en}
+      />,
+    );
+    await act(async () => undefined);
+    expect(screen.getByText(EN["se.done"])).toBeTruthy();
+    jest.restoreAllMocks();
+  });
+});

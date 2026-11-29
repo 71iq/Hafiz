@@ -18,6 +18,7 @@ import { ENGAGEMENT_ADDRESS_KEY } from "@/lib/habit/settings";
  *   reminders (2.9.2), one row per date.
  * - `evening`: the evening kind the latest plan chose for a date's evening cue, with its stake
  *   class (2.5.1, P-17), one row per date, replaced by each replan that plans the cue.
+ * - `intent`: the tomorrow intention chosen at a session end (STR-20, 7.2), with the date it is for.
  * Later packages add their own kinds (widget events, return answers, evening kinds, off-app entries);
  * the metrics read them by name and report nothing while none exist.
  */
@@ -35,7 +36,8 @@ export type EngagementLogKind =
   | "quick_check"
   | "onboarding"
   | "month"
-  | "return_answer";
+  | "return_answer"
+  | "intent";
 
 export type EngagementLogRow = Readonly<{
   id: string;

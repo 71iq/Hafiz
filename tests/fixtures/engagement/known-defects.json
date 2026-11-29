@@ -1,11 +1,9 @@
 {
   "description": "Fixtures the deployed code fails today, per honesty rule in tests/unit/engagement-lifecycle.test.ts. The owning package deletes entries as it fixes them; a fixed entry left here fails the suite.",
   "owners": {
-    "2.9.session.commitment-honest": "WP-08: 2.9, STR-20: session end never says \"back tomorrow\" while today's wird is still open",
     "3.9.sim.line-variety": "WP-10: 3.9, 8.0: in month 2 no line repeats within 10 days on one surface, and none shows more than 3 times in 30 days"
   },
   "rules": {
-    "2.9.session.commitment-honest": ["ls5-make-up-short-child", "ls5-make-up-short-self"],
     "3.9.sim.line-variety": ["cp3-month-2-no-pack"]
   }
 }

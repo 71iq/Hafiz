@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { BellRing } from "lucide-react-native";
 import { Button } from "@/components/ui/Button";
@@ -9,27 +9,9 @@ import type { AppDatabase } from "@/lib/database/types";
 import type { UIStrings } from "@/lib/i18n/strings";
 import { interpolate } from "@/lib/i18n/useStrings";
 import { formatClockMinutesForDisplay } from "@/lib/notifications/clock";
-import { declineNotificationPrompt, requestNotificationPermission, shouldOfferNotificationPrompt } from "@/lib/notifications/permission";
-import { readReminderPrefs } from "@/lib/notifications/settings";
+import { declineNotificationPrompt, requestNotificationPermission } from "@/lib/notifications/permission";
 import { prayerLabel } from "@/lib/notifications/templates";
 import type { ReminderAnchor } from "@/lib/notifications/types";
-
-/** Whether the session end may ask for notification permission now (ONB-02, ONB-03), with the reminder time. */
-export function useReminderOffer(db: AppDatabase): ReminderAnchor | null {
-  const [anchor, setAnchor] = useState<ReminderAnchor | null>(null);
-  useEffect(() => {
-    let active = true;
-    (async () => {
-      if (!(await shouldOfferNotificationPrompt(db))) return;
-      const prefs = await readReminderPrefs(db);
-      if (active) setAnchor(prefs.anchor);
-    })().catch((error) => console.warn("[Reminders] Could not check the permission offer:", error));
-    return () => {
-      active = false;
-    };
-  }, [db]);
-  return anchor;
-}
 
 /**
  * The contextual permission card (5.8.2, ONB-02): says when the reminder comes before the system
@@ -38,12 +20,15 @@ export function useReminderOffer(db: AppDatabase): ReminderAnchor | null {
 export function ReminderPromptCard({
   db,
   anchor,
+  body,
   language,
   isDark,
   s,
 }: {
   db: AppDatabase;
   anchor: ReminderAnchor;
+  /** The session end's own ask (8.6 se.prompt.permission), in place of the reason line. */
+  body?: string | null;
   language: "en" | "ar";
   isDark: boolean;
   s: UIStrings;
@@ -52,9 +37,10 @@ export function ReminderPromptCard({
   const accent = isDark ? "#2dd4bf" : "#0d9488";
   const [answered, setAnswered] = useState(false);
   const reason =
-    anchor.kind === "prayer"
+    body ??
+    (anchor.kind === "prayer"
       ? interpolate(s.notifPermissionReasonPrayer, { prayer: prayerLabel(anchor.prayer, language) })
-      : interpolate(s.notifPermissionReasonClock, { time: formatClockMinutesForDisplay(anchor.minutes, language) });
+      : interpolate(s.notifPermissionReasonClock, { time: formatClockMinutesForDisplay(anchor.minutes, language) }));
 
   if (answered) return null;
 

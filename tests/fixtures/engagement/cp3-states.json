@@ -213,14 +213,7 @@
       "setupDaysAgo": 6,
       "history": [{ "from": -6, "to": -1, "status": "done" }],
       "session": { "at": "08:30", "reminderOffer": true, "widgetOffer": true },
-      "expect": { "headline": "at_risk", "streak": 6 },
-      "pending": [
-        {
-          "wp": "WP-08",
-          "rule": "milestone, calendar offer, goal offer and ring introduction never share a screen: one offer per screen and per day (D-55)",
-          "expect": { "offers": 1 }
-        }
-      ]
+      "expect": { "headline": "at_risk", "streak": 6 }
     },
     {
       "id": "cp3-feel-bad-answer",

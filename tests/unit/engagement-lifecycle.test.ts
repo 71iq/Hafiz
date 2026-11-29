@@ -488,10 +488,33 @@ const RULES: readonly Rule[] = [
     id: "2.9.session.commitment-honest",
     wp: "WP-08",
     spec: '2.9, STR-20: session end never says "back tomorrow" while today\'s wird is still open',
-    check: (c) =>
-      c.session && c.session.commitment && c.session.todayOpenAfter
-        ? ["the commitment line shows while today is open"]
-        : [],
+    check: (c) => {
+      if (!c.session || !c.session.todayOpenAfter) return [];
+      const problems: string[] = [];
+      if (c.session.commitment) problems.push("the commitment line shows while today is open");
+      for (const language of LANGUAGES) {
+        const intention = c.session.model[language].intention;
+        if (intention && intention.forDate !== c.today) problems.push(`the ${language} intention is for tomorrow while today is open`);
+        if (intention?.title) problems.push(`the ${language} intention is titled ${intention.title.text}`);
+      }
+      return problems;
+    },
+  },
+  {
+    id: "d55.session.one-offer",
+    wp: "WP-08",
+    spec: "D-55: the session end shows at most one offer, and none on a milestone day but the first week's own",
+    check: (c) => {
+      if (!c.session) return [];
+      const problems: string[] = [];
+      for (const language of LANGUAGES) {
+        const model = c.session.model[language];
+        const shown = [model.intention, model.goal, model.listener, model.permission, model.calendar].filter(Boolean).length;
+        if (shown > 1) problems.push(`${language}: ${shown} offers on one screen`);
+        if (model.offer === null && shown > 0) problems.push(`${language}: an offer card with no offer`);
+      }
+      return problems;
+    },
   },
 ];
 
@@ -833,10 +856,20 @@ describe("rule regressions", () => {
     expect(rule("2.3.quiet-night.notification").check(moved)).toHaveLength(night.length);
   });
 
-  it("2.9, D11: the commitment after a morning make-up at a short streak fails the honesty rule", () => {
+  it("2.9, D11: after a morning make-up with today open, Done says nothing about tomorrow", () => {
     const c = caseOf(byId("ls5-make-up-short-self"));
-    expect(c.session).toMatchObject({ commitment: true, todayOpenAfter: true });
-    expect(rule("2.9.session.commitment-honest").check(c)).toEqual(["the commitment line shows while today is open"]);
+    expect(c.session).toMatchObject({ commitment: false, todayOpenAfter: true });
+    expect(rule("2.9.session.commitment-honest").check(c)).toEqual([]);
+    const forged = { ...c, session: { ...c.session!, commitment: true } };
+    expect(rule("2.9.session.commitment-honest").check(forged)).toEqual(["the commitment line shows while today is open"]);
+  });
+
+  it("D-55, 7.2: the day-7 session end shows its milestone and the goal as its one offer", () => {
+    const c = caseOf(byId("cp3-day7-session-end"));
+    expect(c.session?.prompt).toBe("goal");
+    expect(c.session?.model.en.card?.title.key).toBe("se.first7");
+    expect(c.session?.zayt).toBe("A07");
+    expect(rule("d55.session.one-offer").check(c)).toEqual([]);
   });
 
   it("4.4: impatient is the antsy still of the eager evening; relieved faces are retired", () => {

@@ -1,21 +1,52 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
-import { CalendarCheck2, Coffee, HeartHandshake, Sparkles, Target } from "lucide-react-native";
+import {
+  CalendarCheck2,
+  CalendarPlus,
+  Coffee,
+  Compass,
+  HeartHandshake,
+  Sparkles,
+  Sunrise,
+  Target,
+  UserRound,
+} from "lucide-react-native";
+import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { ZaytAnimation } from "@/components/habit/ZaytAnimation";
-import { ReminderPromptCard, useReminderOffer } from "@/components/notifications/ReminderPromptCard";
-import { WidgetOfferCard, useWidgetOffer } from "@/components/habit/WidgetOfferCard";
+import { Input } from "@/components/ui/Input";
 import { MirroredRow } from "@/components/ui/MirroredRow";
 import { Text } from "@/components/ui/Text";
+import { MonthRing } from "@/components/habit/WirdStreakCard";
+import { WidgetOfferCard } from "@/components/habit/WidgetOfferCard";
+import { ZaytAnimation } from "@/components/habit/ZaytAnimation";
+import { ReminderPromptCard } from "@/components/notifications/ReminderPromptCard";
 import type { AppDatabase } from "@/lib/database/types";
-import { renderCopy } from "@/lib/engagement/copy";
-import { isStreakMilestone, nextStreakMilestone, STREAK_GOAL_OPTIONS } from "@/lib/habit/milestones";
-import { setStreakGoal, type HabitOverview, type WirdProgressEvent } from "@/lib/habit/queries";
-import { lifetimeWirdDays, toDayMap } from "@/lib/habit/streak";
+import {
+  emptySessionContext,
+  sessionEndModel,
+  type SessionEndContext,
+  type SessionEndModel,
+  type SessionIntention,
+  type SessionOfferKind,
+  type SessionResult,
+} from "@/lib/engagement/session-end";
+import {
+  loadSessionEndContext,
+  postponeGoalOffer,
+  recordCelebrations,
+  recordIntention,
+  recordSessionOffer,
+  rememberSessionNotes,
+  rememberSessionSpeech,
+  saveReason,
+  type SessionEndLoad,
+} from "@/lib/engagement/session-end-load";
+import { setStreakGoal, type WirdProgressEvent } from "@/lib/habit/queries";
 import { emitHabitChanged } from "@/lib/habit/use-habit-overview";
-import { formatDays, formatNumber } from "@/lib/i18n/count";
+import { formatDays } from "@/lib/i18n/count";
 import type { UIStrings } from "@/lib/i18n/strings";
 import { interpolate } from "@/lib/i18n/useStrings";
+import { exportWirdCalendar } from "@/lib/notifications/calendar";
 import { formatClockMinutesForDisplay } from "@/lib/notifications/clock";
 import { loadReviewSittingAhead } from "@/lib/notifications/review-today";
 import { readReminderPrefs } from "@/lib/notifications/settings";
@@ -24,17 +55,8 @@ import type { ReminderAnchor } from "@/lib/notifications/types";
 import type { ZaytSmallAnimation } from "@/lib/zayt/animations";
 import { zaytResultEventId } from "@/lib/zayt/presentation";
 
-/** ETH-05: suggest rest after this much review in one session. */
-const REST_SUGGESTION_MS = 45 * 60_000;
-
-export type SessionHabitInput = Readonly<{
-  /** The strongest wird event this session produced, or null. */
-  event: Exclude<WirdProgressEvent, { kind: "none" }> | null;
-  overview: HabitOverview | null;
-  againCount: number;
-  total: number;
-  durationMs: number;
-}>;
+/** What a session screen passes: its strongest wird event, the overview after it, and how it went. */
+export type SessionHabitInput = SessionResult;
 
 const EVENT_RANK: Record<Exclude<WirdProgressEvent["kind"], "none">, number> = {
   minimum_met: 1,
@@ -52,32 +74,24 @@ export function strongerWirdEvent(
   return current;
 }
 
-/** 6.10, D-17: the streak is shown unless the user hid it; while the setting loads it counts as shown. */
-function streakShown(input: SessionHabitInput): boolean {
-  return input.overview?.settings?.showStreak !== false;
-}
-
-/** 6.10: a streak milestone is celebrated only while the streak is shown. */
-function streakMilestoneEvent(input: SessionHabitInput): boolean {
-  return input.event !== null && streakShown(input) && isStreakMilestone(input.event.length);
-}
-
-/** STR-20: during the first week the session ends with a commitment instead of a plain Done. */
-export function showsCommitment(input: SessionHabitInput): boolean {
-  return input.event !== null && (input.overview?.streak.length ?? 0) <= 7;
+/**
+ * STR-20's next version is the tomorrow intention, one of the session end's offers (7.2, D-55), so
+ * Done keeps its own text. A label on Done said "back tomorrow" after a make-up that left today open.
+ */
+export function showsCommitment(_input: SessionHabitInput): boolean {
+  return false;
 }
 
 /**
- * STR-20: the commitment names when the person comes back, the reminder's anchor (the hifz plan's,
- * or the reminder setting's without a plan): "I'll be back tomorrow after Fajr", or the time for a
- * clock anchor. Read once when the session screen mounts, so it is ready at the end; until then, or
- * when it cannot be read, the commitment has no anchor.
- *
- * With the second sitting on (REMIND-07), review still left and its time later today, it names that
- * sitting instead: "I'll finish my review after Maghrib". That is read again each time `sessionResult`
- * changes, so it reflects the review the session just did; while `sessionResult` is null it is not read.
+ * STR-20 (before v4): the label Done carried, naming when the person comes back. Kept for the session
+ * screens that still read it; showsCommitment no longer asks for it.
  */
-export function useCommitmentLabel(db: AppDatabase, s: UIStrings, language: "en" | "ar", sessionResult?: unknown): string {
+export function useCommitmentLabel(
+  db: AppDatabase,
+  s: UIStrings,
+  language: "en" | "ar",
+  sessionResult?: unknown,
+): string {
   const [anchor, setAnchor] = useState<ReminderAnchor | null>(null);
   const [review, setReview] = useState<ReminderAnchor | null>(null);
   useEffect(() => {
@@ -115,68 +129,197 @@ export function useCommitmentLabel(db: AppDatabase, s: UIStrings, language: "en"
     : interpolate(s.habitCommitTomorrowAt, { time: formatClockMinutesForDisplay(anchor.minutes, language) });
 }
 
-type CardKind = "goal" | "rest" | "struggle" | "reminders" | "widget";
-
-/** WIDGET-08: the widget offer comes only after a session that kept a streak of at least this many days. */
-const WIDGET_OFFER_MIN_STREAK = 3;
-
 /**
- * SES-01: at most one prompt card after the streak card, so a summary never shows more than 3. Rest
- * and encouragement come first because they answer how the session went; the reminder offer (ONB-02)
- * and then the one-time widget offer (WIDGET-08) come before the streak goal.
+ * 5.4: Zayt at the session end, or null when the summary shows none, so a screen with its own hero
+ * Zayt shows it only then (one Zayt per screen). The rest suggestion holds it first; otherwise the
+ * result card after a wird event. The struggle card never does (D-30).
  */
-export function promptCard(input: SessionHabitInput, reminderOffer: boolean, widgetOffer: boolean): CardKind | null {
-  if (input.durationMs >= REST_SUGGESTION_MS) return "rest";
-  if (input.againCount >= 3 && input.total > 0 && input.againCount / input.total >= 0.3) return "struggle";
-  if (reminderOffer) return "reminders";
-  if (widgetOffer && input.event && input.event.length >= WIDGET_OFFER_MIN_STREAK) return "widget";
-  // 6.10: the streak goal counts streak days, so it is not offered while the streak is hidden.
-  if (input.event && input.overview && streakShown(input) && !input.overview.goal && input.overview.streak.length >= 1) {
-    return "goal";
+export function sessionZayt(
+  input: SessionHabitInput,
+  context?: SessionEndContext,
+): Readonly<{ animation: ZaytSmallAnimation; card: "result" | "rest" }> | null {
+  const zayt = sessionEndModel(input, context ?? emptySessionContext({ now: new Date(), language: "en" })).zayt;
+  return zayt ? { animation: zayt.animation, card: zayt.card } : null;
+}
+
+/** D-55: the session end's one offer, as the queue picks it for `input` in `context`. */
+export function sessionOffer(input: SessionHabitInput, context: SessionEndContext): SessionOfferKind | null {
+  return sessionEndModel(input, context).offer;
+}
+
+const OUTLINE = "border border-warm-300 dark:border-neutral-700";
+const TITLE_STYLE = { fontFamily: "Manrope_700Bold", fontSize: 15 } as const;
+const BODY_STYLE = { fontFamily: "Manrope_500Medium", fontSize: 13, lineHeight: 19 } as const;
+const CHOICE_TEXT = { fontFamily: "Manrope_600SemiBold", fontSize: 13 } as const;
+
+function Choice({ label, onPress, dir }: { label: string; onPress: () => void; dir: "ltr" | "rtl" }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      className="min-h-[44px] justify-center rounded-full bg-primary-accent/10 dark:bg-primary-bright/15 px-4 py-2"
+    >
+      <Text dir={dir} className="text-primary-muted dark:text-primary-bright" style={CHOICE_TEXT}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+function NotNow({ label, onPress, dir }: { label: string; onPress: () => void; dir: "ltr" | "rtl" }) {
+  return (
+    <MirroredRow dir={dir}>
+      <Pressable accessibilityRole="button" onPress={onPress} className="mt-1 min-h-[44px] justify-center px-1">
+        <Text className="text-warm-600 dark:text-neutral-400" style={CHOICE_TEXT}>
+          {label}
+        </Text>
+      </Pressable>
+    </MirroredRow>
+  );
+}
+
+/** STR-20 next version (7.2): the tomorrow intention, answered once. */
+function IntentionCard({
+  intention,
+  onChoose,
+  dir,
+  accent,
+}: {
+  intention: SessionIntention;
+  onChoose: (id: string) => void;
+  dir: "ltr" | "rtl";
+  accent: string;
+}) {
+  const [chosen, setChosen] = useState<string | null>(null);
+  if (chosen !== null) {
+    const confirm = intention.confirm[chosen];
+    if (!confirm) return null;
+    return (
+      <Card elevation="low" className="px-5 py-4">
+        <MirroredRow dir={dir} className="items-center gap-2">
+          <Sunrise size={16} color={accent} />
+          <Text dir={dir} className="flex-1 text-charcoal dark:text-neutral-100" style={TITLE_STYLE}>
+            {confirm.text}
+          </Text>
+        </MirroredRow>
+      </Card>
+    );
   }
-  return null;
+  return (
+    <Card elevation="low" className="px-5 py-4">
+      {intention.title ? (
+        <MirroredRow dir={dir} className="items-center gap-2">
+          <Sunrise size={16} color={accent} />
+          <Text dir={dir} className="text-charcoal dark:text-neutral-100" style={TITLE_STYLE}>
+            {intention.title.text}
+          </Text>
+        </MirroredRow>
+      ) : null}
+      <View className={intention.title ? "mt-3" : undefined} style={{ gap: 8 }}>
+        {intention.options.map((option) => (
+          <Choice
+            key={option.id}
+            dir={dir}
+            label={option.line.text}
+            onPress={() => {
+              setChosen(option.id);
+              onChoose(option.id);
+            }}
+          />
+        ))}
+      </View>
+    </Card>
+  );
+}
+
+/** 7.1: a few words on why this matters, kept on this device. A starter fills the field. */
+const REASON_MAX_LENGTH = 80;
+
+function ReasonCard({
+  reason,
+  onSave,
+  onSkip,
+  dir,
+  accent,
+  saveLabel,
+}: {
+  reason: NonNullable<SessionEndModel["reason"]>;
+  onSave: (text: string) => void;
+  onSkip: () => void;
+  dir: "ltr" | "rtl";
+  accent: string;
+  saveLabel: string;
+}) {
+  const [text, setText] = useState("");
+  return (
+    <Card elevation="low" className="px-5 py-4">
+      <MirroredRow dir={dir} className="items-center gap-2">
+        <Compass size={16} color={accent} />
+        <Text dir={dir} className="flex-1 text-charcoal dark:text-neutral-100" style={TITLE_STYLE}>
+          {reason.title.text}
+        </Text>
+      </MirroredRow>
+      <Text dir={dir} variant="caption" className="mt-1.5">
+        {reason.hint.text}
+      </Text>
+      <MirroredRow dir={dir} className="mt-3 flex-wrap gap-2">
+        {reason.starters.map((starter) => (
+          <Choice key={starter.key} dir={dir} label={starter.text} onPress={() => setText(starter.text)} />
+        ))}
+      </MirroredRow>
+      <Input
+        dir={dir}
+        containerClassName="mt-3"
+        accessibilityLabel={reason.title.text}
+        value={text}
+        maxLength={REASON_MAX_LENGTH}
+        onChangeText={setText}
+      />
+      <View className="mt-3" style={{ gap: 6 }}>
+        <Button
+          variant="outline"
+          dir={dir}
+          className={OUTLINE}
+          label={saveLabel}
+          disabled={!text.trim()}
+          onPress={() => onSave(text)}
+        />
+        <NotNow dir={dir} label={reason.skip.text} onPress={onSkip} />
+      </View>
+    </Card>
+  );
+}
+
+/** The device context for `input`, read once per result. Null while it loads. */
+function useSessionEndLoad(
+  db: AppDatabase,
+  input: SessionHabitInput,
+  language: "en" | "ar",
+): SessionEndLoad | null | undefined {
+  const [load, setLoad] = useState<Readonly<{ for: SessionHabitInput; value: SessionEndLoad | null }> | null>(null);
+  useEffect(() => {
+    let live = true;
+    loadSessionEndContext(db, input, { language })
+      .then((value) => {
+        if (live) setLoad({ for: input, value });
+      })
+      .catch((error: unknown) => {
+        console.warn("[Habit] The session end could not read its context:", error);
+        if (live) setLoad({ for: input, value: null });
+      });
+    return () => {
+      live = false;
+    };
+  }, [db, input, language]);
+  // undefined while loading; null when the read failed, so the result still shows.
+  return load?.for === input ? load.value : undefined;
 }
 
 /**
- * 5.11: Zayt's animation at the session end, calm in every case (ZAY-01). The first match wins:
- * rest, a hard session, a streak milestone, a streak earned back or a day made up, then today's
- * minimum. Rest and a hard session put Zayt in their prompt card; the rest put it in the streak card.
- * The reminder offer, the widget offer and the goal never hold Zayt, so the choice does not depend on them.
- */
-export function sessionZayt(input: SessionHabitInput): Readonly<{ animation: ZaytSmallAnimation; card: "streak" | "rest" | "struggle" }> | null {
-  const prompt = promptCard(input, false, false);
-  if (prompt === "rest") return { animation: "A11", card: "rest" };
-  if (prompt === "struggle") return { animation: "A10", card: "struggle" };
-  if (!input.event) return null;
-  if (streakMilestoneEvent(input)) return { animation: "A07", card: "streak" };
-  if (input.event.kind === "earned_back" || input.event.kind === "made_up") return { animation: "A08", card: "streak" };
-  return { animation: "A06", card: "streak" };
-}
-
-/** 8.6: the plain done line, for a session end that must not mention the hidden streak (D-17). */
-function plainDoneLine(language: "en" | "ar", s: UIStrings): string {
-  return renderCopy("se.done", {}, { language }) ?? s["se.done"];
-}
-
-function eventLine(input: SessionHabitInput, language: "en" | "ar", s: UIStrings): string {
-  const event = input.event!;
-  const length = event.length;
-  const days = formatDays(length, language);
-  if (event.kind === "made_up") return interpolate(s.habitMadeUp, { n: formatNumber(length, language), days });
-  // D-17: with the streak hidden no line says the streak is safe or at stake.
-  if (!streakShown(input)) {
-    return event.kind === "earned_back"
-      ? (renderCopy("se.earn.back.plain", {}, { language }) ?? plainDoneLine(language, s))
-      : plainDoneLine(language, s);
-  }
-  if (event.kind === "earned_back") return interpolate(s.habitEarnedBack, { days });
-  return s.habitMinimumMet;
-}
-
-/**
- * Session-end habit cards (5.10): the streak card when this session met today's minimum, made up
- * yesterday or earned a streak back, then one prompt: a streak goal, a rest suggestion, or a word of
- * encouragement after a hard session. Quiet, with no point totals (STR-23, ETH-05, FB-04).
+ * The session end (8.6, 5.4, D-55): the result card with what the session did, the celebration it
+ * earned, wird days, the month ring and the next milestone, Zayt's clip and line beside that text,
+ * then the rest suggestion or the encouragement after a hard session, or at most one offer. Quiet,
+ * with no points (STR-23, ETH-05, FB-04). It waits for its context so nothing on it moves.
  */
 export function SessionHabitCards({
   input,
@@ -193,22 +336,64 @@ export function SessionHabitCards({
 }) {
   const dir = language === "ar" ? "rtl" : "ltr";
   const accent = isDark ? "#2dd4bf" : "#0d9488";
+  const track = isDark ? "#3f3f46" : "#e7e1d8";
+  const load = useSessionEndLoad(db, input, language);
+  const context = useMemo(
+    () => (load === undefined ? null : (load?.context ?? emptySessionContext({ now: new Date(), language }))),
+    [load, language],
+  );
+  const model: SessionEndModel | null = useMemo(() => {
+    if (!context) return null;
+    try {
+      return sessionEndModel(input, context);
+    } catch (error) {
+      console.warn("[Habit] The session end could not be built:", error);
+      return null;
+    }
+  }, [input, context]);
+  const today = input.overview?.today ?? null;
   const [goalChoice, setGoalChoice] = useState<number | null>(null);
-  const [goalDismissed, setGoalDismissed] = useState(false);
-  const reminderAnchor = useReminderOffer(db);
-  const widgetOffer = useWidgetOffer(db);
-  const prompt = promptCard(input, reminderAnchor !== null, widgetOffer);
-  const length = input.event?.length ?? 0;
-  const milestone = streakMilestoneEvent(input);
-  const showStreak = streakShown(input);
-  // 6.10: with the streak hidden the card's count is wird days.
-  const lifetime =
-    !showStreak && input.overview ? lifetimeWirdDays(toDayMap(input.overview.days), input.overview.today) : 0;
-  // ZAY-02: no Zayt until the setting is known to be on.
-  const placement = input.overview?.settings.showZayt === true ? sessionZayt(input) : null;
+  const [answered, setAnswered] = useState<SessionOfferKind | null>(null);
+  const [calendarFailed, setCalendarFailed] = useState(false);
+
+  // What this session end showed: its Zayt line (D-10), its celebrations (6.5), its once-lines and
+  // its offer (D-55), each recorded once per result.
+  const recorded = useRef<SessionHabitInput | null>(null);
+  useEffect(() => {
+    if (!model || !context || !today || recorded.current === input) return;
+    recorded.current = input;
+    const speech = model.zayt?.speech ?? null;
+    if (speech && model.zayt && context.speech.today[model.zayt.slot] !== speech.key) {
+      rememberSessionSpeech(db, { date: today, slot: model.zayt.slot, key: speech.key }).catch(console.warn);
+    }
+    if (model.celebrations.length > 0) {
+      recordCelebrations(db, model.celebrations).catch(console.warn);
+    }
+    if (model.firstShown.length > 0) rememberSessionNotes(db, model.firstShown, today).catch(console.warn);
+    if (model.offer) recordSessionOffer(db, model.offer, "shown", today).catch(console.warn);
+  }, [db, input, model, context, today]);
+
+  if (!model) return null;
+  const card = model.card;
+  const zayt = model.zayt;
+  const zaytView = (place: "result" | "rest") =>
+    zayt && zayt.card === place ? (
+      <View className="flex-shrink-0">
+        <ZaytAnimation tier="S" animation={zayt.animation} height={64} presentationId={zaytResultEventId(input)} />
+      </View>
+    ) : null;
+  const answer = (kind: SessionOfferKind, choice: string) => {
+    if (today) recordSessionOffer(db, kind, choice, today).catch(console.warn);
+  };
+  const close = (kind: SessionOfferKind, choice: string) => {
+    setAnswered(kind);
+    answer(kind, choice);
+  };
+  const offer = model.offer && answered !== model.offer ? model.offer : null;
 
   const chooseGoal = (target: number) => {
     setGoalChoice(target);
+    answer("goal", `goal:${target}`);
     setStreakGoal(db, { target })
       .then(emitHabitChanged)
       .catch((error) => {
@@ -217,123 +402,198 @@ export function SessionHabitCards({
       });
   };
 
-  // Zayt sits inside the card whose text it accompanies, beside that text, never between cards.
-  const zayt = placement ? (
-    <View className="flex-shrink-0">
-      <ZaytAnimation tier="S" animation={placement.animation} height={64} presentationId={zaytResultEventId(input)} />
-    </View>
-  ) : null;
-
   return (
     <View className="w-full max-w-sm" style={{ gap: 10 }}>
-      {input.event ? (
+      {card ? (
         <Card elevation="low" className="px-5 py-4" accessibilityRole="summary">
           <MirroredRow dir={dir} className="items-center gap-3">
-            {placement?.card === "streak" ? zayt : null}
+            {zaytView("result")}
             <View className="flex-1">
+              {card.eyebrow ? (
+                <Text dir={dir} variant="caption" className="mb-0.5">
+                  {card.eyebrow.text}
+                </Text>
+              ) : null}
               <MirroredRow dir={dir} className="items-center gap-2">
-                {milestone ? <Sparkles size={16} color={accent} /> : <CalendarCheck2 size={16} color={accent} />}
-                <Text dir={dir} className="flex-shrink text-charcoal dark:text-neutral-100" style={{ fontFamily: "Manrope_700Bold", fontSize: 15 }}>
-                  {!showStreak
-                    ? (renderCopy("se.lifetime", { lifetime }, { language }) ?? plainDoneLine(language, s))
-                    : milestone
-                      ? interpolate(s.habitMilestoneTitle, { days: formatDays(length, language) })
-                      : interpolate(s.habitStreakDay, { n: formatNumber(length, language) })}
+                {card.celebration ? <Sparkles size={16} color={accent} /> : <CalendarCheck2 size={16} color={accent} />}
+                <Text dir={dir} className="flex-shrink text-charcoal dark:text-neutral-100" style={TITLE_STYLE}>
+                  {card.title.text}
                 </Text>
               </MirroredRow>
-              <Text dir={dir} className="mt-1.5 text-warm-600 dark:text-neutral-400" style={{ fontFamily: "Manrope_500Medium", fontSize: 13, lineHeight: 19 }}>
-                {eventLine(input, language, s)}
-              </Text>
+              {zayt?.card === "result" && zayt.speech ? (
+                <Text
+                  dir={dir}
+                  className="mt-1.5 text-charcoal dark:text-neutral-200"
+                  style={{ ...BODY_STYLE, fontStyle: "italic" }}
+                >
+                  {zayt.speech.text}
+                </Text>
+              ) : null}
+              {card.lines.map((entry) => (
+                <Text
+                  key={entry.key}
+                  dir={dir}
+                  className="mt-1.5 text-warm-600 dark:text-neutral-400"
+                  style={BODY_STYLE}
+                >
+                  {entry.text}
+                </Text>
+              ))}
             </View>
           </MirroredRow>
-          {milestone ? (
-            <Text dir={dir} variant="caption" className="mt-1.5">
-              {renderCopy("se.milestone.next", { nextMilestoneDays: nextStreakMilestone(length) }, { language })}
-            </Text>
-          ) : null}
-          {showStreak && input.overview?.goal && !input.overview.goal.reached ? (
-            <Text dir={dir} variant="caption" className="mt-1.5">
-              {interpolate(s.habitGoalProgress, {
-                done: formatNumber(input.overview.goal.done, language),
-                target: formatNumber(input.overview.goal.target, language),
-              })}
-            </Text>
-          ) : null}
-        </Card>
-      ) : null}
-
-      {prompt === "goal" && !goalDismissed ? (
-        <Card elevation="low" className="px-5 py-4">
-          <MirroredRow dir={dir} className="items-center gap-2">
-            <Target size={16} color={accent} />
-            <Text dir={dir} className="text-charcoal dark:text-neutral-100" style={{ fontFamily: "Manrope_700Bold", fontSize: 15 }}>
-              {goalChoice ? interpolate(s.habitGoalSet, { days: formatDays(goalChoice, language) }) : s.habitGoalOfferTitle}
-            </Text>
-          </MirroredRow>
-          {goalChoice === null ? (
-            <>
-              <Text dir={dir} variant="caption" className="mt-1.5" style={{ lineHeight: 18 }}>
-                {s.habitGoalOfferBody}
+          {card.month ? (
+            <MirroredRow dir={dir} className="mt-3 items-center gap-2">
+              <MonthRing progress={card.month.progress} accent={accent} track={track} />
+              <Text dir={dir} variant="caption" className="flex-1">
+                {card.month.line.text}
               </Text>
-              {/* The goals share one row; Not now has its own line instead of wrapping alone. */}
-              <MirroredRow dir={dir} className="mt-3 flex-wrap gap-2">
-                {STREAK_GOAL_OPTIONS.map((target) => (
-                  <Pressable
-                    key={target}
-                    accessibilityRole="button"
-                    onPress={() => chooseGoal(target)}
-                    style={{ flexGrow: 1 }}
-                    className="min-h-[44px] items-center justify-center rounded-full bg-primary-accent/10 dark:bg-primary-bright/15 px-3"
-                  >
-                    <Text className="text-primary-muted dark:text-primary-bright" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>
-                      {formatDays(target, language)}
-                    </Text>
-                  </Pressable>
-                ))}
-              </MirroredRow>
-              <MirroredRow dir={dir}>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => setGoalDismissed(true)}
-                  className="mt-1 min-h-[44px] justify-center px-1"
-                >
-                  <Text className="text-warm-600 dark:text-neutral-400" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>
-                    {s.habitGoalNotNow}
-                  </Text>
-                </Pressable>
-              </MirroredRow>
-            </>
+            </MirroredRow>
           ) : null}
         </Card>
       ) : null}
 
-      {prompt === "reminders" && reminderAnchor ? (
-        <ReminderPromptCard db={db} anchor={reminderAnchor} language={language} isDark={isDark} s={s} />
-      ) : null}
-
-      {prompt === "widget" ? <WidgetOfferCard db={db} language={language} isDark={isDark} s={s} /> : null}
-
-      {prompt === "rest" ? (
+      {model.rest ? (
         <Card elevation="low" className="px-5 py-4">
           <MirroredRow dir={dir} className="items-center gap-2">
-            {placement?.card === "rest" ? zayt : null}
+            {zaytView("rest")}
             <Coffee size={16} color={accent} />
-            <Text dir={dir} className="flex-1 text-charcoal dark:text-neutral-200" style={{ fontFamily: "Manrope_500Medium", fontSize: 13, lineHeight: 19 }}>
+            <Text dir={dir} className="flex-1 text-charcoal dark:text-neutral-200" style={BODY_STYLE}>
               {s.habitRestSuggestion}
             </Text>
           </MirroredRow>
         </Card>
       ) : null}
 
-      {prompt === "struggle" ? (
+      {model.struggle ? (
+        // D-23, D-30: the deployed note stays and Zayt never sits beside it.
         <Card elevation="low" className="px-5 py-4">
           <MirroredRow dir={dir} className="items-center gap-2">
-            {placement?.card === "struggle" ? zayt : null}
             <HeartHandshake size={16} color={accent} />
-            <Text dir={dir} className="flex-1 text-charcoal dark:text-neutral-200" style={{ fontFamily: "Manrope_500Medium", fontSize: 13, lineHeight: 19 }}>
+            <Text dir={dir} className="flex-1 text-charcoal dark:text-neutral-200" style={BODY_STYLE}>
               {s.habitStruggleReward}
             </Text>
           </MirroredRow>
+        </Card>
+      ) : null}
+
+      {offer === "permission" && context?.offers.permission ? (
+        <ReminderPromptCard
+          db={db}
+          anchor={context.offers.permission}
+          body={model.permission?.text ?? null}
+          language={language}
+          isDark={isDark}
+          s={s}
+        />
+      ) : null}
+
+      {offer === "intention" && model.intention ? (
+        <IntentionCard
+          intention={model.intention}
+          dir={dir}
+          accent={accent}
+          onChoose={(id) => {
+            answer("intention", id);
+            recordIntention(db, { choice: id, forDate: model.intention!.forDate }).catch(console.warn);
+          }}
+        />
+      ) : null}
+
+      {offer === "reason" && model.reason ? (
+        <ReasonCard
+          reason={model.reason}
+          dir={dir}
+          accent={accent}
+          saveLabel={s.reasonSave}
+          onSave={(text) => {
+            close("reason", "saved");
+            saveReason(db, text).catch(console.warn);
+          }}
+          onSkip={() => {
+            close("reason", "later");
+            saveReason(db, "").catch(console.warn);
+          }}
+        />
+      ) : null}
+
+      {offer === "widget" && load?.widgetRung && today ? (
+        <WidgetOfferCard db={db} rung={load.widgetRung} today={today} language={language} isDark={isDark} s={s} />
+      ) : null}
+
+      {offer === "calendar" && model.calendar ? (
+        <Card elevation="low" className="px-5 py-4">
+          <MirroredRow dir={dir} className="items-center gap-2">
+            <CalendarPlus size={16} color={accent} />
+            <Text dir={dir} className="flex-1 text-charcoal dark:text-neutral-100" style={TITLE_STYLE}>
+              {model.calendar.text}
+            </Text>
+          </MirroredRow>
+          {calendarFailed ? (
+            <Text dir={dir} variant="caption" className="mt-1.5">
+              {s.notifCalendarFailed}
+            </Text>
+          ) : null}
+          <View className="mt-3" style={{ gap: 6 }}>
+            <Button
+              variant="outline"
+              dir={dir}
+              className={OUTLINE}
+              label={s.notifCalendarButton}
+              onPress={() => {
+                setCalendarFailed(false);
+                exportWirdCalendar(db, { language })
+                  .then(() => close("calendar", "added"))
+                  .catch(() => setCalendarFailed(true));
+              }}
+            />
+            <NotNow dir={dir} label={s.notifSkip} onPress={() => close("calendar", "later")} />
+          </View>
+        </Card>
+      ) : null}
+
+      {offer === "goal" && model.goal ? (
+        <Card elevation="low" className="px-5 py-4">
+          <MirroredRow dir={dir} className="items-center gap-2">
+            <Target size={16} color={accent} />
+            <Text dir={dir} className="flex-1 text-charcoal dark:text-neutral-100" style={TITLE_STYLE}>
+              {goalChoice
+                ? interpolate(s.habitGoalSet, { days: formatDays(goalChoice, language) })
+                : model.goal.title.text}
+            </Text>
+          </MirroredRow>
+          {goalChoice === null ? (
+            <>
+              {/* 6.5: no preselection; each goal is the user's own intention. */}
+              <View className="mt-3" style={{ gap: 8 }}>
+                {model.goal.options.map((option) => (
+                  <Choice key={option.days} dir={dir} label={option.text} onPress={() => chooseGoal(option.days)} />
+                ))}
+              </View>
+              <NotNow
+                dir={dir}
+                label={model.goal.later.text}
+                onPress={() => {
+                  close("goal", "later");
+                  if (today) postponeGoalOffer(db, today).catch(console.warn);
+                }}
+              />
+            </>
+          ) : null}
+        </Card>
+      ) : null}
+
+      {offer === "listener" && model.listener ? (
+        <Card elevation="low" className="px-5 py-4">
+          <MirroredRow dir={dir} className="items-center gap-2">
+            <UserRound size={16} color={accent} />
+            <Text dir={dir} className="flex-1 text-charcoal dark:text-neutral-100" style={BODY_STYLE}>
+              {model.listener.text}
+            </Text>
+          </MirroredRow>
+          <View className="mt-3" style={{ gap: 6 }}>
+            <Choice dir={dir} label={s.listenerPromptYes} onPress={() => close("listener", "yes")} />
+            <NotNow dir={dir} label={s.notifSkip} onPress={() => close("listener", "later")} />
+          </View>
         </Card>
       ) : null}
     </View>

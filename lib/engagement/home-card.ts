@@ -200,7 +200,7 @@ function monthCountGrammar(line: HomeLine, count: number, language: Language): H
   return { ...line, text: line.text.replace(/\bwird days\.$/, "wird day.") };
 }
 
-function variant(seed: string, count: number): number {
+export function variant(seed: string, count: number): number {
   let hash = 0x811c9dc5;
   for (const character of seed) hash = Math.imul(hash ^ character.charCodeAt(0), 0x01000193);
   hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
@@ -221,7 +221,7 @@ const SPEECH: ReadonlyMap<string, readonly string[]> = (() => {
 })();
 
 /** Done so far, never overstated: whole pages down, or half a page, or less than a page. */
-function doneAmount(tally: WirdTally, unit: PlanUnit): StepAmount | null {
+export function doneAmount(tally: WirdTally, unit: PlanUnit): StepAmount | null {
   if (unit === "ayah") {
     const minutes = Math.floor(tally.countedMs / 60_000);
     return minutes > 0 ? { unit: "minutes", minutes } : null;

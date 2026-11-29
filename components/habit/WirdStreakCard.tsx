@@ -53,7 +53,7 @@ type Props = {
   rulesCutoff: string;
 };
 
-function MonthRing({ progress, accent, track }: { progress: number | null; accent: string; track: string }) {
+export function MonthRing({ progress, accent, track }: { progress: number | null; accent: string; track: string }) {
   const radius = (RING - RING_STROKE) / 2;
   const length = 2 * Math.PI * radius;
   // Count only (D-54): the ring shows as a plain outline with no share to fill.
