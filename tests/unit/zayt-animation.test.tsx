@@ -32,6 +32,20 @@ jest.mock("@/components/zayt/ZaytRig", () => ({
     return null;
   },
 }));
+// The real poster reports itself on screen; a held poster has not drawn yet (WIRD-11 first paint).
+let mockHoldPoster = false;
+jest.mock("expo-image", () => {
+  const React = require("react") as typeof import("react");
+  const actual = jest.requireActual<typeof import("expo-image")>("expo-image");
+  function MockImage(props: import("expo-image").ImageProps) {
+    const { onDisplay, onLoad } = props;
+    React.useEffect(() => {
+      if (!mockHoldPoster) (onDisplay ?? (onLoad as (() => void) | undefined))?.();
+    }, [onDisplay, onLoad]);
+    return React.createElement(actual.Image, props);
+  }
+  return { ...actual, Image: MockImage };
+});
 jest.mock("@/lib/settings/context", () => ({ useSettings: () => ({ isDark: mockDark }) }));
 jest.mock("@/lib/ui/reduced-motion", () => ({ useReducedMotionPreference: () => mockReduceMotion }));
 jest.mock("@/lib/zayt/animations", () => ({
@@ -60,6 +74,7 @@ const HIDDEN = { includeHiddenElements: true } as const;
 beforeEach(() => {
   mockLoadFailure = false;
   mockDelayFrame = false;
+  mockHoldPoster = false;
   mockAdvanceFrame = undefined;
   mockFire.mockClear();
   mockSetLook.mockClear();
@@ -280,8 +295,27 @@ describe("ZaytAnimation (10.2 and 10.3)", () => {
     expect(screen.getByTestId("zayt-A11-poster", HIDDEN)).toBeTruthy();
   });
 
-  it("waits on the rest still for a new moment and shows the moment's v5 poster once it is not new", async () => {
+  it("paints the matching poster first, mounts the surface only once it shows, then cross-fades", async () => {
+    mockHoldPoster = true;
     mockDelayFrame = true;
+    const { STILLS } = jest.requireActual<typeof import("@/lib/zayt/assets")>("@/lib/zayt/assets");
+    const view = render(<ZaytAnimation tier="S" animation="eager" height={40} presentationId={null} />);
+    await act(async () => undefined);
+    const poster = view.UNSAFE_getByType(Image);
+    expect(poster.props.source).toBe(STILLS.S.eager.shared);
+    // The poster has not drawn, so no renderer competes with it for the first frames.
+    expect(mockAdvanceFrame).toBeUndefined();
+    expect(screen.getByTestId("zayt-eager-poster", HIDDEN)).toBeTruthy();
+    await act(async () => poster.props.onDisplay());
+    expect(mockAdvanceFrame).toBeDefined();
+    expect(mockSetLook).not.toHaveBeenCalled();
+    act(() => mockAdvanceFrame?.());
+    expect(mockSetLook).toHaveBeenLastCalledWith(3, false, 0);
+    expect(view.UNSAFE_getByType(Image)).toBe(poster);
+  });
+
+  it("waits on the rest still for a new moment and shows the moment's v5 poster once it is not new", async () => {
+    mockHoldPoster = true;
     const { STILLS } = jest.requireActual<typeof import("@/lib/zayt/assets")>("@/lib/zayt/assets");
     const first = render(<ZaytAnimation tier="S" animation="A21" height={64} presentationId="return:x" />);
     await act(async () => undefined);

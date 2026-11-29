@@ -30,13 +30,15 @@ const hidden = {
   importantForAccessibility: "no-hide-descendants",
   "aria-hidden": true,
 } as const;
+/** The poster and the surface swap over this long once the surface has painted. */
+const CROSS_FADE_MS = 200;
 
 function useZaytTheme(): ZaytTheme {
   const { isDark, effectiveTheme } = useSettings();
   return effectiveTheme ?? (isDark ? "dark" : "light");
 }
 
-function Poster({ source, testID }: { source: number; testID?: string }) {
+function Poster({ source, testID, onShown }: { source: number; testID?: string; onShown?: () => void }) {
   return (
     <Image
       {...hidden}
@@ -48,6 +50,10 @@ function Poster({ source, testID }: { source: number; testID?: string }) {
       transition={null}
       style={StyleSheet.absoluteFill}
       testID={testID}
+      // Android reports the main image on screen through onDisplay; the web only reports its load.
+      onDisplay={Platform.OS === "web" ? undefined : onShown}
+      onLoad={Platform.OS === "web" ? onShown : undefined}
+      onError={onShown}
     />
   );
 }
@@ -62,7 +68,12 @@ export function ZaytStill({ tier, height, pose = "rest" }: { tier: "S" | "M"; he
   );
 }
 
-/** Callers own Show Zayt, card selection and the event ID. The same visible artboard receives every input. */
+/**
+ * Callers own Show Zayt, card selection and the event ID. The same visible artboard receives every input.
+ * The matching poster paints first; the Rive surface mounts only after the poster is on screen, so a
+ * new card never shows an empty frame while the renderer loads, and the two cross-fade once the
+ * surface paints. iOS, reduced motion and a missing player keep the poster.
+ */
 export function ZaytAnimation(props: Props) {
   const { tier, height, animation } = props;
   const { isDark } = useSettings();
@@ -75,6 +86,8 @@ export function ZaytAnimation(props: Props) {
   const visible = useInView(viewRef, canMove);
   const [failed, setFailed] = useState(false);
   const onError = useCallback(() => setFailed(true), []);
+  const [posterShown, setPosterShown] = useState(false);
+  const onPosterShown = useCallback(() => setPosterShown(true), []);
   const taps = useRef({ count: 0, last: -Infinity });
   useEffect(() => {
     if (!focused) taps.current = { count: 0, last: -Infinity };
@@ -92,20 +105,26 @@ export function ZaytAnimation(props: Props) {
     props.onPresented?.();
   };
   const waiting = pending && canMove && !failed;
-  const mounted = visible && !failed && live;
+  const mounted = visible && !failed && live && posterShown;
   const [advanced, setAdvanced] = useState(false);
   const onAdvance = useCallback(() => setAdvanced(true), []);
   useEffect(() => {
     if (!mounted) setAdvanced(false);
   }, [mounted]);
+  // 1 shows the poster, 0 the surface; the surface layer takes the inverse, so they cross-fade.
   const [poster] = useState(() => new Animated.Value(1));
+  const [surface] = useState(() => poster.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }));
   const playingSurface = mounted && advanced;
   useEffect(() => {
     if (!playingSurface) {
       poster.setValue(1);
       return;
     }
-    const fade = Animated.timing(poster, { toValue: 0, duration: 160, useNativeDriver: Platform.OS !== "web" });
+    const fade = Animated.timing(poster, {
+      toValue: 0,
+      duration: CROSS_FADE_MS,
+      useNativeDriver: Platform.OS !== "web",
+    });
     fade.start();
     return () => fade.stop();
   }, [playingSurface, poster]);
@@ -116,24 +135,27 @@ export function ZaytAnimation(props: Props) {
   return (
     <View ref={viewRef} collapsable={false} style={{ width: zaytWidth(tier, height), height }}>
       {mounted && (
-        <LiveZayt
-          animation={animation}
-          pose={pose}
-          trigger={action?.trigger}
-          duration={action?.ms ?? 0}
-          sparkle={action?.sparkle ?? 0}
-          isDark={isDark}
-          presentationId={props.presentationId}
-          onPresented={remember}
-          onAdvance={onAdvance}
-          onError={onError}
-          taps={taps}
-        />
+        <Animated.View style={[StyleSheet.absoluteFill, { opacity: surface }]}>
+          <LiveZayt
+            animation={animation}
+            pose={pose}
+            trigger={action?.trigger}
+            duration={action?.ms ?? 0}
+            sparkle={action?.sparkle ?? 0}
+            isDark={isDark}
+            presentationId={props.presentationId}
+            onPresented={remember}
+            onAdvance={onAdvance}
+            onError={onError}
+            taps={taps}
+          />
+        </Animated.View>
       )}
       {/* Keep this specific image mounted from first layout through the renderer's first frame. */}
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: playingSurface ? poster : 1 }]}>
         <Poster
           source={posterSource}
+          onShown={onPosterShown}
           testID={mounted ? undefined : `zayt-${animation}-${waiting ? "waiting" : "poster"}`}
         />
       </Animated.View>
