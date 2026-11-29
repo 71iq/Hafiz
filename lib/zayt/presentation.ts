@@ -172,9 +172,8 @@ export function homeZaytPose(input: HomeZaytPoseInput): HomeZaytPose {
 }
 
 /**
- * 5.3: the Rive posture Home's Zayt holds for a pose, with idle blinks and fidgets where motion is
- * allowed and the v5 still otherwise. A done day stands in the shimmer, a milestone or the month met
- * in the milestone glow, and a return waves.
+ * 5.3: the v5 still Home's Zayt shows for a pose. A done day shows the shimmer, a milestone or the
+ * month met the milestone glow, and a return waves.
  */
 export type HomeZaytArt = ZaytPose;
 

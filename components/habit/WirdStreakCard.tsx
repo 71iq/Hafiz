@@ -8,7 +8,7 @@ import { MirroredRow } from "@/components/ui/MirroredRow";
 import { Progress } from "@/components/ui/Progress";
 import { Text } from "@/components/ui/Text";
 import { StreakRulesSheet } from "@/components/habit/StreakRulesSheet";
-import { ZaytAnimation } from "@/components/habit/ZaytAnimation";
+import { ZaytStill } from "@/components/habit/ZaytAnimation";
 import type { HomeCardModel, HomeNote, HomeZayt } from "@/lib/engagement/home-card";
 import type { OffAppTarget } from "@/lib/habit/off-app";
 import type { StepAmount } from "@/lib/engagement/step";
@@ -79,9 +79,8 @@ export function MonthRing({ progress, accent, track }: { progress: number | null
 }
 
 function ZaytArt({ zayt }: { zayt: HomeZayt }) {
-  // Home holds the day's pose on the Rive surface (5.2, 5.3): it breathes and blinks, and the
-  // moment's clip plays at session end, where it happened.
-  return <ZaytAnimation tier="S" animation={zayt.art} height={zayt.height} presentationId={null} />;
+  // A v5 still on Home (5.2): the moment's clip plays at session end, where it happened.
+  return <ZaytStill tier="S" height={zayt.height} pose={zayt.art} />;
 }
 
 /**
