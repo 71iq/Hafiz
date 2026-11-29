@@ -25,6 +25,7 @@ import { openReminderRoute, resolveReminderHref } from "@/lib/notifications/remi
 import {
   diffReminders,
   loadReminderContext,
+  previewReminders,
   reconcileReminders,
   requestHomeLater,
   requestRemindLater,
@@ -1320,6 +1321,20 @@ describe("line memory and success counts (3.9, WP-10)", () => {
       const row = rows.find((item) => item.local_date === pick.local_date && item.type === pick.slot)!;
       expect(JSON.parse(pick.data)).toEqual({ shownAt: row.scheduled_for });
     }
+  });
+
+  it("makes the install salt only in the reminder run, never while a screen reads the plan", async () => {
+    await seed(lastDays(5));
+    const salt = () =>
+      store.sql.prepare("SELECT value FROM user_settings WHERE key = 'device_line_salt'").all() as { value: string }[];
+    await previewReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    await loadReminderContext(store.db, { now: at(TODAY, 3), language: "en" });
+    expect(salt()).toEqual([]);
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    const made = salt();
+    expect(made).toEqual([{ value: expect.stringMatching(/.+/) }]);
+    await rescheduleReminders(store.db, { now: at(TODAY, 4), language: "en" });
+    expect(salt()).toEqual(made);
   });
 
   it("keeps every reminder's words from the stored picks when the install salt changes", async () => {

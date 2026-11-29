@@ -262,21 +262,27 @@ export async function readPicks(db: DatabaseExecutor, surface: string, since: Lo
  */
 export const LINE_SALT_KEY = "device_line_salt";
 
-/** 3.9: the install salt, made on first use. */
-export async function readLineSalt(db: DatabaseExecutor, now: Date = new Date()): Promise<string> {
-  const read = () =>
-    db.getFirstAsync<{ value: string }>("SELECT value FROM user_settings WHERE key = ? AND deleted_at IS NULL", [
-      LINE_SALT_KEY,
-    ]);
-  const known = await read();
-  if (known?.value) return known.value;
+/** 3.9: the install salt, or "" before the first reminder run makes it (ensureLineSalt). Read-only. */
+export async function readLineSalt(db: DatabaseExecutor): Promise<string> {
+  const row = await db.getFirstAsync<{ value: string }>(
+    "SELECT value FROM user_settings WHERE key = ? AND deleted_at IS NULL",
+    [LINE_SALT_KEY],
+  );
+  return row?.value ?? "";
+}
+
+/**
+ * 3.9: makes the install salt once. Only the reminder run calls it, so screens that read the plan
+ * (Settings, Home's banner) never write.
+ */
+export async function ensureLineSalt(db: DatabaseExecutor, now: Date = new Date()): Promise<void> {
+  if (await readLineSalt(db)) return;
   await db.runAsync(
     `INSERT INTO user_settings (key, value, updated_at, deleted_at) VALUES (?, ?, ?, NULL)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, deleted_at = NULL
      WHERE user_settings.deleted_at IS NOT NULL OR user_settings.value = ''`,
     [LINE_SALT_KEY, createId("salt"), now.toISOString()],
   );
-  return (await read())?.value ?? "";
 }
 
 /** Rows older than 180 days go. Runs at database start. */

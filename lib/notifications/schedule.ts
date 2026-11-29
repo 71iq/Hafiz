@@ -2,6 +2,7 @@ import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
 import { sleepMinutesFor } from "@/lib/engagement/clock";
 import {
+  ensureLineSalt,
   pickShownAt,
   readLineSalt,
   readPicks,
@@ -736,6 +737,10 @@ async function cancelEverything(db: DatabaseExecutor, scheduled: readonly Schedu
 
 async function runReschedule(db: AppDatabase, now: Date, language?: Language): Promise<RescheduleResult> {
   const empty = { plan: null, kept: 0, created: 0, cancelled: 0, failed: 0 };
+  // 3.9: the run is the one writer of the install salt the seeded picks read.
+  await ensureLineSalt(db, now).catch((error: unknown) => {
+    console.warn("[Reminders] Could not make the line salt:", error);
+  });
   if (!reminderPlatform.supportsScheduling) {
     const context = await loadReminderContext(db, { now, language });
     await recordOutcomes(db, context, now);
