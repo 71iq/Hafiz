@@ -1,487 +1,274 @@
-// The plates and centers in parts/ are from the Hafiz studio model and oil shader at
-// 278afa4b38f036980358c656a9090526f4fc6aaa, isolated at 2x with the original orthographic camera.
-// Their full-resolution pixels are embedded once. All motion below runs on the artboard.
-// Node 24. Install the authoring tool in a temporary directory, outside the app's dependencies:
-// npm install --prefix /tmp/zayt-author --ignore-scripts rive-mcp-server@0.12.0
-// node zayt/rig/build.mjs /tmp/zayt-author
+// node zayt/rig/build.mjs /path/to/rive-author /path/to/scratch
+// Install rive-mcp-server@0.12.0 in rive-author. Use the pinned studio dependencies.
+// Each independent performance loads only its own textures, including on a 40 pt card.
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import {
-  FIDGETS,
-  FRAME_READY,
-  MOMENTS,
-  POSTURES,
-  REQUEST_FRAME,
-  TRICKS,
-  ZAYT_MACHINE,
-  zaytMoment,
-} from "../../lib/zayt/machine.ts";
-import { clamp, cos, idle, moment, sin } from "./motion.mjs";
+import { pathToFileURL } from "node:url";
+import { sharp, appAssets, manifest, jobs, sha, out, cache } from "../studio/common.mjs";
+import { sparkleAt, sparkTracks } from "../studio/spark-tracks.mjs";
+import { camera } from "../studio/capture.mjs";
+import { blend, rest, stillPose } from "../studio/poses.mjs";
 
-const dir = path.dirname(fileURLToPath(import.meta.url));
-const requireAuthor = createRequire(path.resolve(process.argv[2], "package.json"));
-const { buildScene, writeRiv } = await import(
-  pathToFileURL(requireAuthor.resolve("rive-mcp-server/dist/rivWriter.js"))
-);
-const centers = JSON.parse(fs.readFileSync(path.join(dir, "parts/centers.json")));
-const groups = [],
-  images = [],
-  shapes = [],
-  animations = [];
-const pivots = new Map([[undefined, [0, 0]]]);
-const base = new Map();
-function group(id, parent, x, y, opacity = 1) {
-  const [px, py] = pivots.get(parent);
-  pivots.set(id, [x, y]);
-  const node = { id, parent, x: x - px, y: y - py, opacity };
-  groups.push(node);
-  base.set(id, node);
-}
-function plate(id, parent, z, opacity = 1) {
-  const [x, y] = centers[id],
-    [px, py] = pivots.get(parent);
-  const image = {
-    id,
-    parent,
-    z,
-    x: x - px,
-    y: y - py,
-    scale: 0.5,
-    opacity,
-    bytes: fs.readFileSync(path.join(dir, `parts/${id}.png`)),
-  };
-  images.push(image);
-  base.set(id, image);
-}
+const writer = createRequire(path.resolve(process.argv[2], "package.json"));
+const { buildScene, writeRiv } = await import(pathToFileURL(writer.resolve("rive-mcp-server/dist/rivWriter.js")));
+const scratch = path.resolve(process.argv[3]);
+const output = path.join(appAssets, "rive");
+fs.mkdirSync(output, { recursive: true });
+fs.mkdirSync(scratch, { recursive: true });
 
-group("jump", undefined, 154, 235);
-group("bodyPivot", "jump", 154, 356);
-group("dark", "bodyPivot", 154, 239, 0);
-for (const [side, x, shoulder] of [
-  ["left", 123.5, 84.5],
-  ["right", 184.5, 223.5],
-]) {
-  group(`${side}Ankle`, "jump", x, 354);
-  plate(`${side}Foot`, `${side}Ankle`, 1);
-  group(`${side}Shoulder`, "bodyPivot", shoulder, 283);
-  plate(`${side}Arm`, `${side}Shoulder`, 3);
-}
-plate("body", "bodyPivot", 4);
-plate("lit", "bodyPivot", 5, 0);
-plate("halo", "dark", 0, 0);
-group("sprig", "bodyPivot", 154, 123);
-group("rustle", "sprig", 158, 114);
-plate("stem", "sprig", 7);
-group("longLeaf", "rustle", 161, 109);
-group("shortLeaf", "rustle", 160, 116);
-plate("leaf", "longLeaf", 8);
-plate("smallLeaf", "shortLeaf", 9);
-group("expression", "bodyPivot", 154, 275);
-group("look", "expression", 154, 275);
-group("eyelids", "look", 154, 274.75);
-group("quickBlink", "eyelids", 154, 274.75);
-plate("eyes", "quickBlink", 12);
-plate("arcs", "look", 13, 0);
-plate("brows", "look", 14);
-plate("smile", "expression", 12);
-plate("grin", "expression", 13, 0);
-group("chestArm", "bodyPivot", 84, 283);
-plate("chest", "chestArm", 10, 0);
-
-// Use the studio's lathed profile for the light band's clipping path.
-const outline = [
-  [0, 0.185],
-  [0.51, 0.178],
-  [0.853, 0.405],
-  [0.863, 1.09],
-  [0.879, 1.7],
-  [0.482, 2.095],
-  [0.248, 2.39],
-  [0.111, 2.57],
-  [0.046, 2.694],
-  [0.035, 2.745],
-  [0.027, 2.766],
-  [0.011, 2.771],
-  [0, 2.769],
-];
-const half = [];
-for (let i = 0; i < outline.length - 1; i += 3)
-  for (let k = 0; k <= 14; k++) {
-    const u = k / 14,
-      v = 1 - u;
-    const xy = [0, 1].map(
-      (c) =>
-        outline[i][c] * v ** 3 +
-        3 * outline[i + 1][c] * u * v ** 2 +
-        3 * outline[i + 2][c] * u * u * v +
-        outline[i + 3][c] * u ** 3,
-    );
-    half.push({ x: (xy[0] * 384) / 4.17, y: ((4.08 - xy[1]) * 384) / 4.17 - 356 });
-  }
-shapes.push({
-  id: "oilOutline",
-  type: "polygon",
-  parent: "bodyPivot",
-  x: 0,
-  y: 0,
-  z: 4,
-  points: [
-    ...half,
-    ...half
-      .slice(1, -1)
-      .reverse()
-      .map((v) => ({ x: -v.x, y: v.y })),
-  ],
-});
-shapes.push({
-  id: "shimmerBand",
-  type: "ellipse",
-  parent: "bodyPivot",
-  x: 0,
-  y: 0,
-  z: 6,
-  width: 198,
-  height: 62,
-  clipBy: "oilOutline",
-  opacity: 0,
-  fill: {
-    gradient: {
-      type: "linear",
-      start: { x: 0, y: -31 },
-      end: { x: 0, y: 31 },
-      stops: [
-        { color: "#00FFE9A0" },
-        { color: "#48FFE9A0" },
-        { color: "#B0FFF2B8" },
-        { color: "#48FFE9A0" },
-        { color: "#00FFE9A0" },
-      ],
-    },
-  },
-});
-const rays = [
-  [-1, -0.72],
-  [0.67, -1],
-  [-1, 0.32],
-  [1, -0.34],
-  [-0.26, -1.2],
-  [0.98, 0.32],
-  [0.36, -1.22],
-  [-0.95, -0.18],
-];
-function star(id, size) {
-  shapes.push({
-    id,
-    type: "polygon",
-    x: 154,
-    y: 222,
-    z: 20,
-    opacity: 0,
-    points: [
-      [0, -1],
-      [0.22, -0.23],
-      [0.77, 0],
-      [0.22, 0.23],
-      [0, 1],
-      [-0.22, 0.23],
-      [-0.77, 0],
-      [-0.22, -0.23],
-    ].map(([x, y]) => ({ x: x * size, y: y * size })),
-    fill: { color: "#FFD676" },
-    stroke: { color: "#B57B28", width: 0.9 },
-  });
-}
-rays.forEach((_, i) => star(`spark${i}`, 6.6 + (i % 3)));
-for (let i = 0; i < 5; i++)
-  shapes.push({
-    id: `mote${i}`,
-    type: "ellipse",
-    x: 154,
-    y: 100,
-    z: 0,
-    width: 5,
-    height: 6,
-    opacity: 0,
-    fill: { color: "#FFE7A1" },
-  });
-
-// Sample the pose curves into Rive transform tracks. Remove points within a subpixel tolerance.
-// Every body state also keys its neutral channels, so an interrupted gesture can always blend out.
-function channels(p) {
-  const yawCos = cos(p.yaw),
-    yawSin = sin(p.yaw),
-    front = clamp((yawCos + 0.02) * 4.8);
-  const result = {};
-  const set = (id, values) => {
-    result[id] = values;
-  };
-  const normal = (id, key) => base.get(id)[key];
-  const wheel = Math.abs(p.lean) > 10 ? Math.abs(sin(p.lean)) : 0;
-  set("jump", { y: 235 - p.jump, rotation: p.lean % 360, scaleX: 1 - 0.25 * wheel, scaleY: 1 - 0.25 * wheel });
-  // Tuck at the apex to keep the olive leaves inside the fixed card viewport.
-  const tuck = 0.14 * clamp((p.jump - 14) / 42);
-  const sy = 1 + p.stretch - 0.102 * p.sit - tuck;
-  set("bodyPivot", {
-    y: normal("bodyPivot", "y") + 7 * p.sit,
-    scaleY: sy,
-    scaleX: (0.92 + 0.08 * yawCos ** 2) / Math.sqrt(sy),
-  });
-  for (const [s, sign] of [
-    ["left", -1],
-    ["right", 1],
-  ]) {
-    const shoulder = `${s}Shoulder`,
-      ankle = `${s}Ankle`;
-    set(shoulder, {
-      x: normal(shoulder, "x") * yawCos,
-      rotation: -sign * p[s] * yawCos,
-      scaleY: 1 + 0.18 * clamp(p[s] / 110),
-      opacity: s === "left" ? 1 - p.chest : 1,
+const tintedFiles = new Set();
+async function writePerformance(name, size, sequences, sparks) {
+  const images = [],
+    contents = [],
+    animations = [],
+    stateMachines = [];
+  const seen = new Map();
+  for (const { label, samples, fps, loop } of sequences) {
+    const keyframes = [];
+    for (const [frame, source] of samples.entries()) {
+      const input = typeof source === "string" ? fs.readFileSync(source) : source;
+      const hash = sha(input);
+      let ref = seen.get(hash);
+      if (!ref) {
+        ref = "frame" + images.length;
+        seen.set(hash, ref);
+        // Trim only fully transparent rows and columns. Keep even faint halo pixels.
+        const { data, info } = await sharp(input).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+        let left = info.width,
+          top = info.height,
+          right = 0,
+          bottom = 0;
+        for (let y = 0; y < info.height; y++)
+          for (let x = 0; x < info.width; x++) {
+            if (!data[4 * (y * info.width + x) + 3]) continue;
+            left = Math.min(x, left);
+            right = Math.max(x, right);
+            top = Math.min(y, top);
+            bottom = Math.max(y, bottom);
+          }
+        // Transparent guard texels keep bilinear sampling inside the original canvas.
+        left = Math.max(0, left - 2);
+        top = Math.max(0, top - 2);
+        right = Math.min(info.width - 1, right + 2);
+        bottom = Math.min(info.height - 1, bottom + 2);
+        const width = right - left + 1,
+          height = bottom - top + 1;
+        const crop = sharp(data, { raw: info }).extract({ left, top, width, height });
+        const scale = size[1] / info.height;
+        images.push({
+          id: ref,
+          parent: "frames",
+          scale,
+          x: (left + width / 2) * scale,
+          y: (top + height / 2) * scale,
+          bytes: await crop.clone().png().toBuffer(),
+        });
+        contents.push(await crop.webp({ lossless: true, effort: 1 }).toBuffer());
+      }
+      if (keyframes.at(-1)?.ref !== ref) keyframes.push({ frame, ref });
+    }
+    animations.push({
+      name: label,
+      duration: samples.length - 1,
+      fps,
+      loop: loop ? "loop" : "oneShot",
+      tracks: [{ target: "frames", property: "soloActive", keyframes }],
     });
-    set(ankle, {
-      x: (normal(ankle, "x") + sign * 13 * p.sit) * yawCos,
-      y: normal(ankle, "y") + 1.5 * p.sit,
-      scaleX: 1 + 0.26 * p.sit,
-      rotation: -sign * (6 * p.sit + p.jump * 0.095),
+    stateMachines.push({
+      name: label,
+      states: [{ name: "play", animation: label }],
+      transitions: [{ from: "entry", to: "play" }],
     });
   }
-  set("sprig", { rotation: p.twig % 360, scaleX: yawCos });
-  set("longLeaf", { rotation: -p.leaf });
-  set("shortLeaf", { rotation: -p.smallLeaf });
-  set("expression", {
-    x: normal("expression", "x") + 65 * yawSin + p.gaze,
-    scaleX: Math.max(0.025, yawCos),
-    opacity: front,
-  });
-  set("eyelids", { scaleY: 1 - 0.89 * p.blink });
-  set("eyes", { opacity: 1 - p.joy });
-  set("arcs", { opacity: p.joy });
-  set("smile", { opacity: 1 - p.joy });
-  set("grin", { opacity: p.joy });
-  set("brows", { y: normal("brows", "y") - p.brow });
-  set("chest", { opacity: p.chest });
-  set("chestArm", { rotation: (1 - p.chest) * 38 });
-  set("lit", { opacity: p.glow });
-  set("halo", { opacity: p.halo });
-  set("shimmerBand", {
-    y: 10 - 252 * p.sweep,
-    opacity: 0.78 * Math.sin(p.sweep * Math.PI) * (1 - 0.37 * Math.exp(-((p.sweep - 0.4) ** 2) / 0.023)),
-  });
-  for (const [i, [dx, dy]] of rays.entries()) {
-    const crown = p.crown > 0 && p.crown < 1,
-      u = crown ? p.crown : p.burst;
-    const spread = 1 - (1 - u) ** 2,
-      power = clamp(u * 6) * (1 - u ** 2);
-    const angle = -160 + i * 20;
-    set(`spark${i}`, {
-      x: 154 + (crown ? cos(angle) * (37 + 65 * spread) : dx * (62 + 50 * spread)),
-      y: crown ? 155 - p.jump + sin(angle) * (18 + 40 * spread) : 222 + dy * (46 + 40 * spread) + 8 * u * u,
-      opacity: crown || i < p.count ? power : 0,
-      scaleX: 0.65 + 0.55 * power,
-      scaleY: 0.65 + 0.55 * power,
-      rotation: ((i % 3) - 1) * 14 + 15 * u,
-    });
+  const shapes = [];
+  if (sparks) {
+    const scale = size[1] / 4.17;
+    for (let index = 0; index < sparkTracks.length; index++) {
+      const points = sparks.map((pose) => sparkleAt(pose, index));
+      if (!points.some(Boolean)) continue;
+      const id = "glint" + index;
+      shapes.push({
+        id,
+        type: "polygon",
+        x: 0,
+        y: 0,
+        z: 10000,
+        opacity: 0,
+        points: [
+          { x: 0, y: -1 },
+          { x: 0.28, y: -0.28 },
+          { x: 1, y: 0 },
+          { x: 0.28, y: 0.28 },
+          { x: 0, y: 1 },
+          { x: -0.28, y: 0.28 },
+          { x: -1, y: 0 },
+          { x: -0.28, y: -0.28 },
+        ],
+        fill: { color: "#00000000", bind: { source: "color" } },
+      });
+      const track = (property, select) => ({
+        target: id,
+        property,
+        keyframes: points.map((p, frame) => ({ frame, value: p ? select(p) : 0, easing: "hold" })),
+      });
+      const radius = (p) => (p.radius ?? p.scale * 0.085) * scale;
+      for (const animation of animations)
+        animation.tracks.push(
+          track("x", (p) => size[0] / 2 + p.x * scale),
+          track("y", (p) => (4.08 - p.y) * scale),
+          track("scaleX", radius),
+          track("scaleY", radius),
+          track("opacity", (p) => p.opacity),
+        );
+    }
   }
-  for (let i = 0; i < 5; i++) {
-    const u = clamp((p.motes - i * 0.065) / 0.72);
-    set(`mote${i}`, { x: 154 + (i - 2) * 12, y: 115 - 47 * u + (i % 2) * 8, opacity: Math.sin(Math.PI * u) * 0.92 });
-  }
-  return result;
+  const colorBinding = shapes.length
+    ? {
+        viewModels: [{ name: "Sparkles", properties: [{ name: "color", type: "color" }] }],
+        viewModelInstances: [{ name: "Original", viewModel: "Sparkles", values: { color: "#00000000" } }],
+        viewModel: "Sparkles",
+        viewModelInstance: "Original",
+      }
+    : {};
+  const { objects, warnings } = buildScene({
+    artboard: { name: "Zayt", width: size[0], height: size[1] },
+    ...colorBinding,
+    shapes,
+    groups: [{ id: "frames", solo: true, x: 0, y: 0, active: images[0].id }],
+    images,
+    animations,
+    stateMachine: stateMachines,
+  });
+  if (warnings.length) throw Error(warnings.join("\n"));
+  let i = 0;
+  for (const object of objects) if (object.type === "FileAssetContents") object.props.bytes = contents[i++];
+  const filename = name === "S_rest" ? path.join(appAssets, "zayt.riv") : path.join(output, name + ".riv");
+  fs.writeFileSync(filename, writeRiv(objects));
+  console.log(name, images.length, fs.statSync(filename).size);
+  const relative = path.relative(appAssets, filename);
+  if (shapes.length) tintedFiles.add(relative);
+  return relative;
 }
-function simplify(keys, tolerance) {
-  const keep = new Set([0, keys.length - 1]);
-  function visit(a, b) {
-    if (b - a <= 1) return;
-    let error = tolerance,
-      split = -1;
-    for (let i = a + 1; i < b; i++) {
-      const expected = keys[a] + ((keys[b] - keys[a]) * (i - a)) / (b - a);
-      const diff = Math.abs(keys[i] - expected);
-      if (diff > error) {
-        error = diff;
-        split = i;
+
+const catalog = [];
+const entry = (key, file, ms) => catalog.push([key, file, ms]);
+const poses = {
+  S: ["rest", "warm", "wave", "eager", "sit", "shimmer", "milestone"],
+  M: ["rest", "warm", "wave", "shimmer", "glow"],
+};
+const art = JSON.parse(fs.readFileSync(path.join(out, "art.json")));
+await camera(async (capture) => {
+  for (const [tier, names] of Object.entries(poses))
+    for (const name of names) {
+      const size = manifest.tiers[tier].canvas_px;
+      const variants = new Map();
+      for (const [theme, filename] of Object.entries(art.stills[tier][name])) {
+        const poster = path.join(appAssets, filename);
+        const signature = sha(fs.readFileSync(poster));
+        if (!variants.has(signature)) {
+          const id = tier + "_" + name + (variants.size ? "_" + theme : "");
+          const draw = async (pose, suffix) => {
+            const file = path.join(scratch, id + "_" + suffix + ".png");
+            await capture(size, pose, { variant: theme }, null, file);
+            return file;
+          };
+          // The first and last samples are the shipped poster, including its original lighting.
+          const target = stillPose(name);
+          const idle = [poster];
+          for (let i = 1; i < 48; i++) {
+            const t = i / 12;
+            const p = stillPose(name);
+            const breath = Math.sin((Math.PI * t) / 4) ** 2;
+            p.height *= 1 + 0.027 * breath;
+            p.width *= 1 - 0.012 * breath;
+            p.leaf += 7 * breath;
+            const glance = Math.max(0, 1 - Math.abs(t - 1.2) / 0.55);
+            p.face.gaze += 0.07 * glance;
+            const blink = Math.max(0, 1 - Math.abs(t - 2.75) / 0.19);
+            p.face.eyeOpen *= 1 - 0.98 * blink;
+            p.face.eyeArc *= 1 - blink;
+            idle.push(await draw(p, "idle_" + i));
+          }
+          idle.push(poster);
+          const arrival = [path.join(appAssets, tier, "A01_rest_pose.webp")];
+          for (let i = 1; i < 6; i++) arrival.push(await draw(blend(rest(), target, i / 6), "arrive_" + i));
+          arrival.push(poster);
+          const file = await writePerformance(id, size, [
+            { label: "Zayt", samples: idle, fps: 12, loop: true },
+            { label: "arrive", samples: arrival, fps: 24 },
+            { label: "leave", samples: [...arrival].reverse(), fps: 24 },
+          ]);
+          variants.set(signature, file);
+        }
+        entry([tier, name, theme], variants.get(signature), 4000);
       }
     }
-    if (split !== -1) {
-      keep.add(split);
-      visit(a, split);
-      visit(split, b);
-    }
-  }
-  visit(0, keys.length - 1);
-  return [...keep].sort((a, b) => a - b).map((frame) => ({ frame, value: +keys[frame].toFixed(5) }));
-}
-function timeline(name, ms, sample, loop = "oneShot") {
-  const duration = Math.round((ms * 60) / 1000),
-    tracks = [];
-  const frames = Array.from({ length: duration + 1 }, (_, i) => sample(i / 60));
-  for (const [target, props] of Object.entries(frames[0]))
-    for (const property of Object.keys(props)) {
-      const values = frames.map((frame) => frame[target][property]);
-      const tolerance = ["opacity", "scaleX", "scaleY"].includes(property) ? 0.0018 : 0.12;
-      const keyframes = simplify(values, tolerance);
-      if (keyframes.length === 2 && keyframes[0].value === keyframes[1].value) keyframes.pop();
-      if (property === "rotation")
-        for (let i = 1; i < keyframes.length; i++)
-          if (Math.abs(keyframes[i].value - keyframes[i - 1].value) > 180) keyframes[i].easing = "hold";
-      tracks.push({ target, property, keyframes });
-    }
-  animations.push({ name, duration, fps: 60, loop, tracks });
-  return { name, animation: name };
-}
-const inputs = [
-  { name: "posture", type: "number" },
-  { name: "dark", type: "bool" },
-  { name: "sparkle", type: "number" },
-];
-const states = [],
-  transitions = [{ from: "entry", to: "rest" }];
-const poseEntries = Object.entries(POSTURES);
-function returnToPose(from, exitTimeMs) {
-  for (const [to, value] of poseEntries)
-    if (from !== to)
-      transitions.push({
-        from,
-        to,
-        condition: { input: "posture", value },
-        durationMs: 210,
-        ...(exitTimeMs === undefined ? {} : { exitTimeMs }),
-      });
-}
-for (const [pose] of poseEntries) {
-  states.push(timeline(pose, 4800, (t) => channels(idle(pose, t)), "loop"));
-  returnToPose(pose);
-}
-for (const [id, { ms }] of Object.entries(MOMENTS)) {
-  const variants =
-    id === "A20"
-      ? Array.from({ length: 6 }, (_, i) => ({ day: i + 1 }))
-      : ["A07", "A15"].includes(id)
-        ? [{}, ...TRICKS.map((growth, i) => ({ growth, tier: i + 1 }))]
-        : [{}];
-  for (const { day, growth, tier } of variants) {
-    const action = zaytMoment(id, day, tier);
-    inputs.push({ name: action.trigger, type: "trigger" });
-    states.push(timeline(action.trigger, action.ms, (t) => channels(moment(id, t, ms / 1000, day, growth))));
-    // Rive skips transitions to the current state. A second event with the same action
-    // can mix into a fresh instance of the very same timeline.
-    const replay = `${action.trigger} again`;
-    states.push({ name: replay, animation: action.trigger });
-    transitions.push(
-      { from: "any", to: action.trigger, condition: { input: action.trigger }, durationMs: 110 },
-      { from: action.trigger, to: replay, condition: { input: action.trigger }, durationMs: 110 },
-    );
-    returnToPose(action.trigger, action.ms - 140);
-    returnToPose(replay, action.ms - 140);
-  }
-}
-// Independent layers never overwrite the pose channels. Fidgets have their own transform parents.
-const quiet = { look: { x: 0, y: 0 }, quickBlink: { scaleY: 1 }, rustle: { rotation: 0 } };
-const fidgetStates = [timeline("quiet", 16, () => quiet)],
-  fidgetTransitions = [{ from: "entry", to: "quiet" }];
-for (const name of FIDGETS) {
-  inputs.push({ name, type: "trigger" });
-  fidgetStates.push(
-    timeline(name, 1200, (t) => {
-      const envelope = (a, b, c, d) =>
-        (((1 - cos(180 * clamp((t - a) / (b - a)))) / 2) * (1 + cos(180 * clamp((t - c) / (d - c))))) / 2;
-      const glance = envelope(0, 0.17, 0.72, 1.02),
-        blink = envelope(0.02, 0.09, 0.16, 0.29);
-      return {
-        look: {
-          x: (name === "lookLeft" ? -6 : name === "lookRight" ? 6 : 0) * glance,
-          y: name.startsWith("look") ? -1.7 * glance : 0,
-        },
-        quickBlink: { scaleY: name === "blink" ? 1 - 0.93 * blink : 1 },
-        rustle: { rotation: name === "leafRustle" ? 13 * Math.sin(t * 11) * envelope(0, 0.18, 0.24, 1.11) : 0 },
-      };
-    }),
-  );
-  fidgetTransitions.push(
-    { from: "quiet", to: name, condition: { input: name }, durationMs: 45 },
-    { from: name, to: "quiet", exitTimeMs: 1150, durationMs: 60 },
-  );
-}
-const theme = {
-  name: "Halo",
-  states: [0, 1].map((value) => timeline(`halo${value}`, 16, () => ({ dark: { opacity: value } }))),
-  transitions: [
-    { from: "entry", to: "halo0" },
-    { from: "halo0", to: "halo1", condition: { input: "dark", value: true }, durationMs: 120 },
-    { from: "halo1", to: "halo0", condition: { input: "dark", value: false }, durationMs: 120 },
-  ],
-};
-const swatches = ["#FFD676", "#FFE0A5", "#DAEDAB", "#FFD0AC", "#FFF3C8", "#FFE0A5"];
-const tint = {
-  name: "Sparkle color",
-  states: [
-    {
-      name: "tint",
-      blend1d: {
-        input: "sparkle",
-        animations: swatches.map((color, value) => {
-          const name = `tint${value}`;
-          animations.push({
-            name,
-            duration: 1,
-            fps: 60,
-            loop: "oneShot",
-            tracks: rays.map((_, i) => ({
-              target: `spark${i}`,
-              property: "fillColor",
-              keyframes: [{ frame: 0, color }],
-            })),
-          });
-          return { animation: name, value };
-        }),
-      },
-    },
-  ],
-  transitions: [{ from: "entry", to: "tint" }],
-};
-// Native can construct a view before its drawing surface advances. Acknowledge the
-// first advance after the listener attaches, even on a slow cold start.
-inputs.push({ name: REQUEST_FRAME, type: "trigger" });
-const handshake = {
-  name: "Surface",
-  states: [
-    { name: "waiting", animation: "surface" },
-    { name: "painted", animation: "surface", fireEvent: FRAME_READY },
-  ],
-  transitions: [
-    { from: "entry", to: "waiting" },
-    { from: "waiting", to: "painted", condition: { input: REQUEST_FRAME } },
-  ],
-};
-// This layer owns no pose properties.
-animations.push({ name: "surface", duration: 1, fps: 60, loop: "oneShot", tracks: [] });
-const stateMachine = {
-  name: ZAYT_MACHINE,
-  inputs,
-  layers: [
-    { name: "Body", states, transitions },
-    { name: "Fidgets", states: fidgetStates, transitions: fidgetTransitions },
-    theme,
-    tint,
-    handshake,
-  ],
-};
-const { objects, warnings } = buildScene({
-  artboard: { name: "Zayt", width: 308, height: 384 },
-  groups,
-  images,
-  shapes,
-  animations,
-  stateMachine,
-  events: [{ id: FRAME_READY, type: "general" }],
 });
-if (warnings.length) throw new Error(warnings.join("\n"));
-// A new event may arrive while the resting posture is still mixing in. Rive's
-// EnableEarlyExit flag lets Any State consume that trigger on this very frame.
-for (const obj of objects)
-  if (obj.type === "StateTransition" && obj.props.duration) obj.props.flags = (obj.props.flags ?? 0) | 32;
-const bytes = writeRiv(objects);
-fs.writeFileSync(path.join(dir, "../../assets/zayt/zayt.riv"), bytes);
-console.log(`Wrote ${bytes.length} bytes, ${states.length} body states, ${FIDGETS.length} independent fidgets.`);
+
+const motion = jobs.filter((j) => /^[AG]/.test(j.id) && !["A01", "A02", "A19"].includes(j.id));
+const byHash = new Map();
+for (const j of motion) {
+  const webp = path.join(appAssets, j.media);
+  const hash = sha(fs.readFileSync(webp));
+  if (!byHash.has(hash)) {
+    const frames = path.join(process.env.ZAYT_WORK || path.join(cache, "v5"), "frames", j.key);
+    const count = Math.round(j.seconds * 24);
+    const samples = Array.from({ length: count + 1 }, (_, i) =>
+      path.join(frames, String(Math.round((i * (j.nominal_samples - 1)) / count)).padStart(3, "0") + ".png"),
+    );
+    samples[0] = samples[count] = path.join(appAssets, j.tier, "A01_rest_pose.webp");
+    const otherTier = j.tier === "M" ? "S" : "M";
+    const other = [...samples];
+    other[0] = other[count] = path.join(appAssets, otherTier, "A01_rest_pose.webp");
+    const poses = JSON.parse(fs.readFileSync(path.join(frames, "capture.json"))).poses;
+    const sampledPoses = samples.map((_, i) => poses[Math.round((i * (poses.length - 1)) / count)]);
+    const file = await writePerformance(
+      j.key.replaceAll("-", "_"),
+      j.size,
+      [
+        { label: "Zayt", samples, fps: 24 },
+        { label: otherTier, samples: other, fps: 24 },
+      ],
+      sampledPoses.some((p) => p.sparkleCount > 0) ? sampledPoses : null,
+    );
+    byHash.set(hash, file);
+  }
+  for (const theme of j.variant ? [j.variant] : Object.keys(manifest.themes))
+    entry(
+      [j.tier, j.id + (j.level ? "_" + j.level : ""), theme],
+      byHash.get(hash),
+      Math.round((Math.round(j.seconds * 24) * 1000) / 24),
+    );
+}
+const groups = {};
+const files = [...new Set(catalog.map(([, file]) => file))];
+for (const [[tier, name, theme], file, ms] of catalog) {
+  const group = (groups[tier] ??= {});
+  const perf = (group[name] ??= { ms });
+  perf[theme] = files.indexOf(file);
+  if (tintedFiles.has(file)) perf.glints = true;
+}
+const ts =
+  "// Generated by zayt/rig/build.mjs from the v5 studio renders.\n" +
+  "export const files = [\n" +
+  files.map((file) => '  require("../../assets/zayt/' + file + '") as number,').join("\n") +
+  "\n];\n" +
+  'type Performance = Readonly<Record<"ms" | "light" | "beige" | "dark" | "amoled", number> & {glints?: boolean}>;\n' +
+  "export const performances: Record<'S' | 'M', Record<string, Performance>> = " +
+  "{\n" +
+  Object.entries(groups)
+    .map(
+      ([tier, entries]) =>
+        "  " +
+        tier +
+        ": {\n" +
+        Object.entries(entries)
+          .map(([name, perf]) => "    " + name + ": " + JSON.stringify(perf) + ",")
+          .join("\n") +
+        "\n  },",
+    )
+    .join("\n") +
+  "\n}" +
+  ";\n";
+fs.writeFileSync(new URL("../../lib/zayt/performances.ts", import.meta.url), ts);

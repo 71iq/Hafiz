@@ -1,3 +1,4 @@
+import { sparkTracks, sparkleAt } from "./spark-tracks.mjs";
 import * as THREE from "three";
 import { oilMaterial, palettes, studioReflection } from "./oil.mjs";
 
@@ -185,17 +186,6 @@ function aura(scene, profile) {
   scene.add(mesh);
   return mesh;
 }
-// An uneven fan keeps the sparks separated and the space above the twig clear.
-const sparkTracks = [
-  [-1.28, 0.29],
-  [0.85, 0.83],
-  [-0.9, 0.81],
-  [1.34, 0.18],
-  [-1.16, -0.28],
-  [0.46, 1.12],
-  [1.2, -0.39],
-  [-0.41, 1.05],
-];
 function makeSparkles(scene) {
   const quad = new THREE.PlaneGeometry(0.285, 0.285);
   return sparkTracks.map(() => {
@@ -381,36 +371,22 @@ export function buildRig(scene) {
     halo.visible = night && pose.halo > 0;
     halo.material.uniforms.power.value = pose.halo * 0.39;
     sparks.forEach((spark, index) => {
-      const t = (pose.burst - 0.028 * (index % 3)) / (1 - 0.028 * (index % 3)),
-        [x, y] = sparkTracks[index];
-      const visible = index < pose.sparkleCount && t > 0 && t < 1;
+      const point = sparkleAt(pose, index);
       const bead = beads[index];
-      bead.visible = visible && pose.crown > 0;
-      spark.visible = visible && !bead.visible;
+      bead.visible = !!point && pose.crown > 0;
+      spark.visible = !!point && !bead.visible;
+      if (!point) return;
       if (bead.visible) {
-        // The oil lifts in separate drops, briefly outlining a crown before falling.
-        const theta = ((index + 0.4) / pose.sparkleCount) * Math.PI;
-        const fan = 0.52 + 0.94 * t;
-        const radius = 0.115 * Math.sin(Math.PI * t) ** 0.55;
-        bead.position.set(
-          Math.cos(theta) * fan,
-          1.38 + 0.72 * Math.sin(theta) + (0.76 + 0.72 * Math.sin(theta)) * Math.sin(Math.PI * t),
-          0.65,
-        );
-        bead.scale.set(radius * 0.79, radius * 1.42, radius);
-        bead.rotation.z = 0.85 * (theta - Math.PI / 2);
+        bead.position.set(point.x, point.y, 0.65);
+        bead.scale.set(point.radius * 0.79, point.radius * 1.42, point.radius);
+        bead.rotation.z = 0.85 * (point.theta - Math.PI / 2);
+        return;
       }
-      if (!spark.visible) return;
-      const outward = 0.52 + 0.62 * (1 - (1 - t) ** 2);
-      spark.position.set(x * outward, 1.8 + y * outward - 0.22 * t * t, 1.05);
-      spark.scale.setScalar((1.13 + 0.32 * Math.sin(Math.PI * t)) * (1 - 0.48 * t) * (index % 3 === 1 ? 0.8 : 1));
-      if (pose.sparkleCount === 1) {
-        spark.position.set(-0.83 - 0.4 * t, 2.1 + 0.39 * Math.sin(Math.PI * t), 1.05);
-        spark.scale.multiplyScalar(1.72);
-      }
+      spark.position.set(point.x, point.y, 1.05);
+      spark.scale.setScalar(point.scale);
       spark.rotation.z = 0.16 * ((index % 3) - 1);
       spark.material.uniforms.edged.value = night ? 0 : 1;
-      spark.material.uniforms.opacity.value = Math.min(1, t / 0.19) * (1 - t * t);
+      spark.material.uniforms.opacity.value = point.opacity;
     });
     motes.forEach(({ mesh, x, raise }, index) => {
       const progress = pose.motes[index] ?? 0;
