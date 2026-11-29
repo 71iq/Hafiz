@@ -354,7 +354,7 @@ export function stillPose(name) {
   return p;
 }
 
-function blend(a, b, factor) {
+export function blend(a, b, factor) {
   if (typeof a === "number") return mix(a, b, factor);
   if (Array.isArray(a)) return a.map((v, i) => mix(v, b[i], factor));
   return Object.fromEntries(Object.keys(a).map((k) => [k, blend(a[k], b[k], factor)]));

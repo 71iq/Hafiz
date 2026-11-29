@@ -1,5 +1,6 @@
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react-native";
 import { Image } from "expo-image";
+import { AppState, StyleSheet } from "react-native";
 import { SessionHabitCards, sessionZayt } from "@/components/habit/SessionHabitCards";
 import { ZaytAnimation } from "@/components/habit/ZaytAnimation";
 import { avatarInitial } from "@/components/profile/ProfileAvatar";
@@ -15,22 +16,29 @@ let mockDark = false;
 let mockReduceMotion = false;
 let mockMotionAllowed = true;
 
-const mockFire = jest.fn();
-const mockSetLook = jest.fn();
+const mockScene = jest.fn<void, [import("@/components/zayt/rig-types").ZaytScene]>();
 let mockLoadFailure = false;
 let mockDelayFrame = false;
 let mockAdvanceFrame: (() => void) | undefined;
+let mockEnd: (() => void) | undefined;
 jest.mock("@/components/zayt/ZaytRig", () => ({
   __esModule: true,
-  default: function MockRig({ onReady, onError }: import("@/components/zayt/rig-types").ZaytRigProps) {
+  default: function MockRig(props: import("@/components/zayt/rig-types").ZaytRigProps) {
     const React = require("react") as typeof import("react");
+    const {scene,onError} = props;
+    const ref = React.useRef(props);
+    ref.current = props;
     React.useEffect(() => {
+      let mounted = true;
       if (mockLoadFailure) onError();
       else {
-        mockAdvanceFrame = () => onReady({ setLook: mockSetLook, fire: mockFire });
+        mockScene(scene);
+        mockEnd = () => { if (mounted) ref.current.onEnd(scene.token); };
+        mockAdvanceFrame = () => { if (mounted) ref.current.onPaint(scene.token); };
         if (!mockDelayFrame) mockAdvanceFrame();
       }
-    }, [onReady, onError]);
+      return () => { mounted = false; };
+    }, [scene,onError]);
     return null;
   },
 }));
@@ -79,8 +87,8 @@ beforeEach(() => {
   mockDelayFrame = false;
   mockHoldPoster = false;
   mockAdvanceFrame = undefined;
-  mockFire.mockClear();
-  mockSetLook.mockClear();
+  mockScene.mockClear();
+  mockEnd = undefined;
   mockDark = false;
   mockReduceMotion = false;
   mockMotionAllowed = true;
@@ -151,6 +159,22 @@ describe("the render catalog", () => {
     expect(zaytPoster("S", "sit", "dark")).toBe(STILLS.S.sit.shared);
   });
 
+  it("opens the matching Rive performance for each tier, day, theme and growth beat", () => {
+    const {zaytPlayback} = jest.requireActual<typeof import("@/lib/zayt/playback")>("@/lib/zayt/playback");
+    const {files,performances} = jest.requireActual<typeof import("@/lib/zayt/performances")>("@/lib/zayt/performances");
+    for (const tier of ["S","M"] as const) for (const theme of ["light","beige","dark","amoled"] as const) {
+      for (const firstWeekDay of [1,2,3,4,5,6]) {
+        const event = zaytPlayback({tier,animation:"A20",firstWeekDay},theme,"event");
+        expect(event.source).toBe(files[performances.S[`A20_${firstWeekDay}`][theme]]);
+        expect(event.timeline).toBe(tier === "S" ? "Zayt" : "M");
+      }
+      const request = {tier, animation:"A07",lifetimeTier:10} as const;
+      expect(zaytPlayback(request,theme,"growth")).toMatchObject({source:files[performances.S.G08[theme]],growth:true});
+      expect(zaytPlayback(request,theme,"growth").tint).not.toBe(0);
+      expect(zaytPlayback({...request,lifetimeTier:8},theme,"growth").tint).toBe(0);
+    }
+  });
+
   it("selects each first-week level and the themed sixth-day sparkle", () => {
     const { zaytClip } = jest.requireActual<typeof import("@/lib/zayt/animations")>("@/lib/zayt/animations");
     const { FIRST_WEEK, STILLS } = jest.requireActual<typeof import("@/lib/zayt/assets")>("@/lib/zayt/assets");
@@ -219,16 +243,19 @@ describe("ZaytAnimation (10.2 and 10.3)", () => {
     jest.useRealTimers();
   });
 
-  it("updates the halo during a celebration without restarting it", async () => {
-    const view = render(<ZaytAnimation tier="S" animation="A07" height={64} presentationId="result:c" />);
+  it("changes the themed performance in place without presenting the celebration twice", async () => {
+    const presented = jest.fn();
+    const props = {tier:"S",animation:"A07",height:64,presentationId:"result:c",onPresented:presented} as const;
+    const view = render(<ZaytAnimation {...props}/>);
     await act(async () => undefined);
-    expect(screen.getByTestId("zayt-A07-playing", HIDDEN)).toBeTruthy();
+    const light = mockScene.mock.lastCall![0];
     mockDark = true;
-    view.rerender(<ZaytAnimation tier="S" animation="A07" height={64} presentationId="result:c" />);
-    await act(async () => undefined);
+    view.rerender(<ZaytAnimation {...props}/>);
+    const dark = mockScene.mock.lastCall![0];
+    expect(dark.token).toBe(light.token);
+    expect(dark.source).not.toBe(light.source);
+    expect(presented).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId("zayt-A07-playing", HIDDEN)).toBeTruthy();
-    expect(mockSetLook).toHaveBeenLastCalledWith(6, true, 0);
-    expect(mockFire.mock.calls).toEqual([["A07"]]);
   });
 
   it("keeps the same decoded poster through visibility and the first surface frame", async () => {
@@ -246,17 +273,16 @@ describe("ZaytAnimation (10.2 and 10.3)", () => {
       expect(mockAdvanceFrame).toBeDefined();
       act(() => mockAdvanceFrame?.());
       expect(view.UNSAFE_getByType(Image)).toBe(poster);
-      expect(mockFire).toHaveBeenCalledWith("A06");
+      expect(mockScene.mock.lastCall![0].token).toBe("event");
     } finally { jest.useRealTimers(); }
   });
 
-  it("sends consecutive event IDs to the same artboard, including a repeated animation", async () => {
+  it("starts consecutive event IDs, including a repeated animation", async () => {
     const presented = jest.fn();
     const view = render(<ZaytAnimation tier="S" animation="A06" height={64} presentationId="one" onPresented={presented} />);
     await act(async () => undefined);
     view.rerender(<ZaytAnimation tier="S" animation="A06" height={64} presentationId="two" onPresented={presented} />);
-    expect(mockFire.mock.calls).toEqual([["A06"], ["A06"]]);
-    expect(mockSetLook).toHaveBeenCalledTimes(1);
+    expect(mockScene.mock.calls.map(([scene]) => scene.token)).toEqual(["event","event"]);
     expect(presented).toHaveBeenCalledTimes(2);
   });
 
@@ -271,21 +297,25 @@ describe("ZaytAnimation (10.2 and 10.3)", () => {
   it("a greeting returns to the same posture, with a cooldown and three greetings per visit", async () => {
     jest.useFakeTimers();
     try {
-      render(<ZaytAnimation tier="S" animation="warm" height={64} presentationId={null} />);
+      const view = render(<ZaytAnimation tier="S" animation="warm" height={64} presentationId={null} />);
       await act(async () => undefined);
       const greet = () => fireEvent.press(screen.getByRole("button"));
-      greet();
-      expect(mockFire).toHaveBeenLastCalledWith("A17");
-      act(() => jest.advanceTimersByTime(1100));
-      greet();
-      expect(mockFire).toHaveBeenCalledTimes(1);
-      act(() => jest.advanceTimersByTime(2000));
-      greet();
-      act(() => jest.advanceTimersByTime(3100));
-      greet();
-      act(() => jest.advanceTimersByTime(1100));
+      const completeGreeting = () => {
+        for (const token of ["leave","hello","arrive"]) {
+          expect(mockScene.mock.lastCall![0].token).toBe(token);
+          act(() => mockEnd?.());
+        }
+        expect(mockScene.mock.lastCall![0].token).toBe("idle");
+      };
+      for (let visit = 0; visit < 3; visit++) {
+        greet();
+        completeGreeting();
+        expect(screen.getByRole("button")).toBeDisabled();
+        act(() => jest.advanceTimersByTime(3100));
+      }
       expect(screen.getByRole("button")).toBeDisabled();
-      expect(mockFire.mock.calls.filter(([name]) => name === "A17")).toHaveLength(3);
+      view.rerender(<ZaytAnimation tier="S" animation="wave" height={64} presentationId={null}/>);
+      expect(screen.getByRole("button")).toBeDisabled();
     } finally { jest.useRealTimers(); }
   });
 
@@ -299,7 +329,7 @@ describe("ZaytAnimation (10.2 and 10.3)", () => {
     expect(screen.getByTestId("zayt-A11-poster", HIDDEN)).toBeTruthy();
   });
 
-  it("paints the matching poster first, mounts the surface only once it shows, then cross-fades", async () => {
+  it("keeps the poster fully opaque until the first painted frame, then swaps both layers in one commit", async () => {
     mockHoldPoster = true;
     mockDelayFrame = true;
     const { STILLS } = jest.requireActual<typeof import("@/lib/zayt/assets")>("@/lib/zayt/assets");
@@ -312,10 +342,31 @@ describe("ZaytAnimation (10.2 and 10.3)", () => {
     expect(screen.getByTestId("zayt-eager-poster", HIDDEN)).toBeTruthy();
     await act(async () => poster.props.onDisplay());
     expect(mockAdvanceFrame).toBeDefined();
-    expect(mockSetLook).not.toHaveBeenCalled();
+    const opacity = (layer: string) => StyleSheet.flatten(screen.getByTestId(layer,HIDDEN).props.style).opacity;
+    expect([opacity("zayt-poster-layer"),opacity("zayt-surface-layer")]).toEqual([1,0]);
     act(() => mockAdvanceFrame?.());
-    expect(mockSetLook).toHaveBeenLastCalledWith(3, false, 0);
+    expect([opacity("zayt-poster-layer"),opacity("zayt-surface-layer")]).toEqual([0,1]);
     expect(view.UNSAFE_getByType(Image)).toBe(poster);
+  });
+
+  it("unmounts Home idle in the background and when scrolled away", async () => {
+    jest.useFakeTimers();
+    let y = 100;
+    const sub = jest.spyOn(AppState,"addEventListener");
+    try {
+      measureInWindow.mockImplementation(callback => callback(20,y,32,40));
+      render(<ZaytAnimation tier="S" animation="wave" height={40} presentationId={null}/>);
+      await act(async () => undefined);
+      expect(mockScene.mock.lastCall![0]).toMatchObject({fps:12,idle:true});
+      const notify = (state: "active" | "background") => { for (const [type, listener] of sub.mock.calls) if (type === "change") listener(state); };
+      act(() => notify("background"));
+      expect(screen.queryByTestId("zayt-surface-layer",HIDDEN)).toBeNull();
+      act(() => notify("active"));
+      expect(screen.getByTestId("zayt-wave-idle",HIDDEN)).toBeTruthy();
+      y = 4000;
+      act(() => jest.advanceTimersByTime(450));
+      expect(screen.queryByTestId("zayt-surface-layer",HIDDEN)).toBeNull();
+    } finally { sub.mockRestore(); jest.useRealTimers(); }
   });
 
   it("waits on the rest still for a new moment and shows the moment's v5 poster once it is not new", async () => {

@@ -1,8 +1,18 @@
-export type ZaytController = Readonly<{
-  setLook: (posture: number, dark: boolean, sparkle: number) => void;
-  fire: (trigger: string) => void;
+export type ZaytScene = Readonly<{
+  source: number;
+  rasterHeight: number;
+  timeline: "Zayt" | "arrive" | "leave" | "S" | "M";
+  duration: number;
+  fps: number;
+  tint: number;
+  idle: boolean;
+  token: string;
 }>;
+
 export type ZaytRigProps = Readonly<{
-  onReady: (controller: ZaytController) => void;
+  scene: ZaytScene;
+  playing: boolean;
+  onPaint: (token: string) => void;
+  onEnd: (token: string) => void;
   onError: () => void;
 }>;

@@ -1,47 +1,53 @@
-import { useEffect } from "react";
-import { Alignment, Fit, RiveView, useRive, useRiveFile } from "@rive-app/react-native";
-import { FRAME_READY, REQUEST_FRAME, ZAYT_MACHINE } from "@/lib/zayt/machine";
-import type { ZaytRigProps } from "./rig-types";
+import { useEffect, useState } from "react";
+import { Asset } from "expo-asset";
+import { requireNativeViewManager } from "expo-modules-core";
+import { StyleSheet, type NativeSyntheticEvent, type ViewProps } from "react-native";
+import type { ZaytRigProps, ZaytScene } from "./rig-types";
 
-const file = require("@/assets/zayt/zayt.riv");
+type FrameEvent = NativeSyntheticEvent<{ token: string }>;
+const Surface = requireNativeViewManager<
+  ViewProps & {
+    scene: Omit<ZaytScene, "source"> & { uri: string };
+    playing: boolean;
+    onPaint: (event: FrameEvent) => void;
+    onEnd: (event: FrameEvent) => void;
+    onFailure: (event: FrameEvent) => void;
+  }
+>("HafizZayt");
 
-export default function ZaytRig({ onReady, onError }: ZaytRigProps) {
-  const { riveFile, error } = useRiveFile(file);
-  const { riveViewRef: view, setHybridRef } = useRive();
+export default function ZaytRig({ scene, playing, onPaint, onEnd, onError }: ZaytRigProps) {
+  // Retain the painted scene until the next offline asset is available.
+  const [display, setDisplay] = useState<(ZaytScene & { uri: string }) | null>(null);
   useEffect(() => {
-    if (error) onError();
-  }, [error, onError]);
-  useEffect(() => {
-    if (!view) return;
-    let current = true;
-    // A ready native view may still be waiting for its first TextureView frame.
-    view.onEventListener((event) => {
-      if (!current || event.name !== FRAME_READY) return;
-      onReady({
-        setLook(posture, dark, sparkle) {
-          view.setNumberInputValue("posture", posture);
-          view.setBooleanInputValue("dark", dark);
-          view.setNumberInputValue("sparkle", sparkle);
+    let active = true;
+    Asset.fromModule(scene.source)
+      .downloadAsync()
+      .then(
+        (asset) => {
+          if (!active) return;
+          if (asset.localUri) setDisplay({ ...scene, uri: asset.localUri });
+          else onError();
         },
-        fire: (name) => view.triggerInput(name),
-      });
-    });
-    view.triggerInput(REQUEST_FRAME);
+        () => {
+          if (active) onError();
+        },
+      );
     return () => {
-      current = false;
-      view.removeEventListeners();
+      active = false;
     };
-  }, [view, onReady]);
-  return riveFile ? (
-    <RiveView
-      file={riveFile}
-      hybridRef={setHybridRef}
-      stateMachineName={ZAYT_MACHINE}
-      autoPlay
-      alignment={Alignment.Center}
-      fit={Fit.Contain}
-      onError={onError}
-      style={{ width: "100%", height: "100%" }}
-    />
-  ) : null;
+  }, [scene, onError]);
+  return (
+    display && (
+      <Surface
+        style={StyleSheet.absoluteFill}
+        scene={display}
+        playing={playing}
+        onPaint={(e) => onPaint(e.nativeEvent.token)}
+        onEnd={(e) => onEnd(e.nativeEvent.token)}
+        onFailure={(e) => {
+          if (e.nativeEvent.token === scene.token) onError();
+        }}
+      />
+    )
+  );
 }

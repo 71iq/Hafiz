@@ -1,7 +1,7 @@
 import path from "node:path";
 import fs from "node:fs";
 import { dependency, cache, studio, flags, sharp, sha, save, json } from "./common.mjs";
-export async function camera(work) {
+export async function camera(work, metadataFile = path.join(cache, "tools.json")) {
   const bundle = await dependency("esbuild").build({
     entryPoints: [path.join(studio, "scene.mjs")],
     bundle: true,
@@ -36,7 +36,7 @@ export async function camera(work) {
         const gpu = await page.evaluate(([w, h]) => window.setup(w * 2, h * 2), size);
         if (!gpu.driver.includes("SwiftShader") || !gpu.webgl.startsWith("WebGL 2")) throw Error(JSON.stringify(gpu));
         const browsers = JSON.parse(fs.readFileSync(path.join(cache, "node_modules/playwright-core/browsers.json")));
-        json(path.join(cache, "tools.json"), {
+        json(metadataFile, {
           node: process.version,
           playwright: dependency("playwright/package.json").version,
           chromium: browser.version(),

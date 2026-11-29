@@ -64,7 +64,7 @@ export function isZaytPose(name: ZaytRequest["animation"]): name is ZaytPose {
 }
 
 /** The medium renders hold fewer poses; each missing one takes the nearest medium still. */
-const MEDIUM_POSE: Readonly<Record<ZaytPose, keyof typeof STILLS.M>> = {
+export const MEDIUM_POSE: Readonly<Record<ZaytPose, keyof typeof STILLS.M>> = {
   rest: "rest",
   warm: "warm",
   wave: "wave",

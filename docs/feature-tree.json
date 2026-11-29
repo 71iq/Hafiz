@@ -449,7 +449,7 @@
           "title": "Wird streak card: day line, notes, Zayt, month ring and Later",
           "kind": "widget",
           "cases": ["WIRD-01", "WIRD-17"],
-          "uses": ["wird.settle", "home.wird.rules", "home.wird.offapp", "homewidget.states"],
+          "uses": ["wird.settle", "wird.zayt", "home.wird.rules", "home.wird.offapp", "homewidget.states"],
           "native": false,
           "children": []
         },
