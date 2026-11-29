@@ -4852,8 +4852,8 @@
   "ar": "ما الذي يجعل هذا مهمًا لك؟ كلمات قليلة لك وحدك."
  },
  "se.reason.hint": {
-  "en": "Stays on this device. Hafiz may show it to you now and then.",
-  "ar": "يبقى على هذا الجهاز، وقد يعرضه حافظ عليك بين حين وآخر."
+  "en": "Stays on this device, for you only.",
+  "ar": "يبقى على هذا الجهاز، ولا يراه غيرك."
  },
  "se.reason.s1": {
   "en": "To draw closer to Allah",

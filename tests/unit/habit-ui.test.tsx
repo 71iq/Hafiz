@@ -19,6 +19,7 @@ import { DirectionProvider } from "@/lib/ui/direction";
 import { openOutboxDatabase, type OutboxDatabase } from "@/tests/jest/outbox-sqlite";
 import { parseHabitSettings, readHabitSettings } from "@/lib/habit/settings";
 import { WirdSettingsSection } from "@/components/habit/WirdSettingsSection";
+import { streakRuleLines } from "@/components/habit/StreakRulesSheet";
 import { useAuthStore } from "@/lib/auth/store";
 import { logEngagement, readEngagementLog } from "@/lib/engagement/log";
 import { markExcusedDays, readExcusedDays } from "@/lib/habit/queries";
@@ -456,6 +457,23 @@ describe("Home streak card model (engagement 8.3, WP-06)", () => {
     expect(rules.queryByText(/grace day and earn one every 7/)).toBeNull();
     fireEvent.press(rules.getByText(strings.en["rules.more"]));
     expect(rules.getByText(/grace day and earn one every 7/)).toBeTruthy();
+    // This streak began before the new rules, so the sheet says it keeps the earlier ones.
+    expect(rules.getByText(strings.en["up.rules"])).toBeTruthy();
+  });
+
+  it("says a streak from before the new rules keeps them, and says nothing of it for a newer streak (WP-01)", async () => {
+    const lines = (oldRun: boolean) =>
+      streakRuleLines({ language: "en", minimum: { unit: "pages", pages: 1 }, cutoff: "12:30 PM", oldRun }, false).map(
+        (line) => line.key,
+      );
+    expect(lines(true)).toEqual(["rules.minimum", "rules.streak", "up.rules", "rules.makeup", "rules.lifetime"]);
+    expect(lines(false)).not.toContain("up.rules");
+    const newer = renderCard(
+      overview(twelve, { settings: { ...overview(twelve).settings, rules: { from: "2026-01-01", oldRulesThrough: null } } }),
+    );
+    await act(async () => newer.UNSAFE_getByType(DropdownMenu).props.items[0].onPress());
+    expect(await newer.findByText("A day counts when you do 1 page. More is welcome, never needed.")).toBeTruthy();
+    expect(newer.queryByText(strings.en["up.rules"])).toBeNull();
   });
 
   it("answers finish strong from the card", async () => {
@@ -1027,7 +1045,9 @@ describe("welcome back on Home for every plan (engagement 7.4, WP-05)", () => {
       welcomeBackModel({ ...base, gap, ...extra })!.options.map((option) => [option.kind, option.label]);
     expect(options(8)).toEqual([["start", "Start with 5 minutes"]]);
     expect(options(20)).toEqual([["start", "Start with 5 minutes"]]);
-    expect(welcomeBackModel({ ...base, gap: 20 })!.keys).toContain("wb.body14");
+    // wb.body14 promises a light start the card cannot offer yet, so the plain body stands in.
+    expect(welcomeBackModel({ ...base, gap: 20 })!.keys).not.toContain("wb.body14");
+    expect(welcomeBackModel({ ...base, gap: 20 })!.body).toBe("Wird days so far: 40. A short review is a good start.");
     expect(options(45)).toEqual([["usual", strings.en["wb.usual"]]]);
     expect(options(45, { remindersStopped: true }).map(([kind]) => kind)).toEqual(["usual", "reminders"]);
     // wb.body30 names a lighter week the card cannot offer yet.

@@ -13,6 +13,7 @@ import type { HomeCardModel, HomeNote, HomeZayt } from "@/lib/engagement/home-ca
 import type { OffAppTarget } from "@/lib/habit/off-app";
 import type { StepAmount } from "@/lib/engagement/step";
 import type { HabitOverview } from "@/lib/habit/queries";
+import { rulesOfRun } from "@/lib/habit/rules-date";
 import { accountHonorsEngagementSettings } from "@/lib/habit/settings";
 import { formatDays, formatMinutes, formatNumber, formatPages } from "@/lib/i18n/count";
 import type { UIStrings } from "@/lib/i18n/strings";
@@ -31,7 +32,7 @@ const RING_STROKE = 3;
 type Props = {
   model: HomeCardModel;
   /** The deployed footer: the streak goal and held grace days. */
-  overview: Pick<HabitOverview, "goal" | "graceHeld" | "settings">;
+  overview: Pick<HabitOverview, "goal" | "graceHeld" | "settings" | "streak">;
   language: "en" | "ar";
   isDark: boolean;
   s: UIStrings;
@@ -404,6 +405,9 @@ export function WirdStreakCard({
         minimum={rulesMinimum}
         cutoff={rulesCutoff}
         hideAvailable={Platform.OS !== "web" || accountHonorsEngagementSettings(overview.settings)}
+        oldRun={
+          overview.streak.startDay !== null && rulesOfRun(overview.streak.startDay, overview.settings.rules) === "old"
+        }
       />
     </View>
   );

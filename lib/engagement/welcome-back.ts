@@ -190,7 +190,8 @@ export function welcomeBackModel(input: WelcomeBackInput): WelcomeBackModel | nu
       if (light) choices.push(option("lighter", "wb.lighter"));
       break;
     case 14:
-      body = line("wb.body14");
+      // wb.body14 promises a light start; until LR-6 offers one, the plain 7-day body stands in.
+      body = light ? line("wb.body14") : line("wb.body7.plain", { lifetime: input.lifetime });
       if (light) choices.push(option("lighter", "wb.lighter"));
       choices.push(option("start", "wb.start"));
       break;

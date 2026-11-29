@@ -257,7 +257,7 @@ export const engagementStrings = {
     // se.prompt.listener's answer; Not now is se.goal.later.
     listenerPromptYes: "Yes, this week",
     "se.reason.title": "What makes this matter to you? A few words, just for you.",
-    "se.reason.hint": "Stays on this device. Hafiz may show it to you now and then.",
+    "se.reason.hint": "Stays on this device, for you only.",
     "se.reason.s1": "To draw closer to Allah",
     "se.reason.s2": "To recite it in my prayer",
     "se.reason.s3": "To teach my children",
@@ -670,7 +670,7 @@ export const engagementStrings = {
     intentEventDinner: "وجبة العشاء",
     listenerPromptYes: "نعم، هذا الأسبوع",
     "se.reason.title": "ما الذي يجعل هذا مهمًا لك؟ كلمات قليلة لك وحدك.",
-    "se.reason.hint": "يبقى على هذا الجهاز، وقد يعرضه حافظ عليك بين حين وآخر.",
+    "se.reason.hint": "يبقى على هذا الجهاز، ولا يراه غيرك.",
     "se.reason.s1": "لأتقرّب إلى الله",
     "se.reason.s2": "لأقرأ به في صلاتي",
     "se.reason.s3": "لأعلّمه أولادي",
