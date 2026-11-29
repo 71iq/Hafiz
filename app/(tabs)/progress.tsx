@@ -220,13 +220,19 @@ export default function ProgressScreen() {
       help: s.progressHelpTotalReviews,
     },
   ];
+  // 6.10: the longest streak is a streak count, so it leaves with the streak.
+  const longestStats: ProgressStatItem[] = streakHidden
+    ? []
+    : [
+        {
+          key: "longestConsistency",
+          value: consistency ? formatStat(consistency.longest) : unknown,
+          label: s.progressLongestStreak,
+          help: s.progressHelpLongestConsistency,
+        },
+      ];
   const moreStats: ProgressStatItem[] = [
-    {
-      key: "longestConsistency",
-      value: consistency ? formatStat(consistency.longest) : unknown,
-      label: s.progressLongestStreak,
-      help: s.progressHelpLongestConsistency,
-    },
+    ...longestStats,
     {
       key: "averageReviewsPerActiveDay",
       value: metrics ? formatStat(metrics.averageReviewsPerActiveDay) : unknown,
