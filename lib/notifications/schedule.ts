@@ -4,7 +4,14 @@ import { sleepMinutesFor } from "@/lib/engagement/clock";
 import { recordDayDone, recordEveningKind } from "@/lib/engagement/log";
 import { readHabitDays } from "@/lib/habit/queries";
 import type { HabitSnapshot } from "@/lib/habit/snapshot";
-import { effectiveWeekStart, habitDayRulesOf, readHabitSettings } from "@/lib/habit/settings";
+import {
+  DEVICE_KEY_ID_KEY,
+  effectiveWeekStart,
+  habitDayRulesOf,
+  isReminderDevice,
+  readHabitSettings,
+} from "@/lib/habit/settings";
+import { monthGoalForSettings } from "@/lib/engagement/month";
 import { notificationsStrings } from "@/lib/i18n/features/notifications";
 import { interpolate } from "@/lib/i18n/useStrings";
 import { createId } from "@/lib/id";
@@ -171,6 +178,27 @@ function isRamadanStart(date: LocalDate): boolean {
   return hijri !== null && hijri.month === RAMADAN_MONTH && hijri.day === 1;
 }
 
+const MUHARRAM_MONTH = 1;
+
+/**
+ * 3.11, 8.2.15: the season invitation a date carries, on the adjusted Hijri date (D-32): 1 Ramadan
+ * or 1 Muharram. Null where the runtime has no Hijri calendar.
+ */
+export function seasonOnDate(date: LocalDate, hijriOffset: number): "ramadan" | "muharram" | null {
+  const hijri = hijriDateOf(addDays(date, hijriOffset));
+  if (hijri === null || hijri.day !== 1) return null;
+  if (hijri.month === RAMADAN_MONTH) return "ramadan";
+  return hijri.month === MUHARRAM_MONTH ? "muharram" : null;
+}
+
+/** D-59: this install's key ID, made by WP-14 with the heartbeat; null until then. */
+async function readDeviceKeyId(db: DatabaseExecutor): Promise<string | null> {
+  const row = await db
+    .getFirstAsync<{ value: string }>("SELECT value FROM user_settings WHERE key = ? AND deleted_at IS NULL", [DEVICE_KEY_ID_KEY])
+    .catch(() => null);
+  return row?.value ? row.value : null;
+}
+
 /**
  * Everything the planner needs, read from the local database. A run passes the log ids the OS still
  * has scheduled: a reminder past its time that the OS still holds is late, not delivered (NOT-07,
@@ -188,7 +216,7 @@ export async function loadReminderContext(
   const since = new Date(now.getTime() - (NO_REPEAT_DAYS + 1) * DAY_MS);
   const today = clock.dateOf(now);
   const horizonEnd = clock.at(addDays(today, PLAN_HORIZON_DAYS), 0);
-  const [prefs, location, days, habitSettings, log, sessionStarts, remindLater, lang, due, latestSession, storedBackoff, plan] =
+  const [prefs, location, days, habitSettings, log, sessionStarts, remindLater, lang, due, latestSession, storedBackoff, plan, keyId] =
     await Promise.all([
       readReminderPrefs(db),
       readPrayerLocation(db),
@@ -202,6 +230,7 @@ export async function loadReminderContext(
       readLatestSessionAt(db),
       readLocalSetting(db, LOCAL_KEYS.backoff, backoffSchema),
       readHifzPlan(db).catch(() => null),
+      readDeviceKeyId(db),
     ]);
   // LS-1 (2.6) begins when the plan is saved. Its days count from the stored date, or for an install
   // that has none yet from the first wird reminder in the log, else today. A date stored before any
@@ -281,6 +310,11 @@ export async function loadReminderContext(
     calmEvenings: habitSettings.calmEvenings,
     elsewhere: habitSettings.elsewhere,
     startSince,
+    reminderDevice: isReminderDevice(habitSettings, keyId),
+    // 2.5.1 month evening: the ring the Home card shows, from the same settings.
+    monthGoal: (settled, date, makeUpDate) =>
+      monthGoalForSettings({ days: settled, date, settings: habitSettings, language: lang, makeUpDate }),
+    seasonOn: (date) => seasonOnDate(date, habitSettings.hijriOffset),
     weekStart: effectiveWeekStart(habitSettings, lang),
     backoff: backoffLevel(ignored.count),
     ignoredCount: ignored.count,
@@ -327,6 +361,8 @@ export type DesiredReminder = Readonly<{
   slot: PlannedSlot;
   title: string;
   body: string;
+  /** 3.18: the lock screen's public title for a sensitive slot. */
+  publicTitle?: string | null;
   remindLaterAction: boolean;
   /** 3.12: an iOS wird reminder sets the app-icon badge at delivery while the badge setting is on. */
   badge: boolean;
@@ -450,10 +486,12 @@ function renderDesired(
       prefs.badge &&
       isWirdNotification(slot.type, slot.templateId) &&
       !(slot.type === "makeup_window" && slot.localDate === coveredDate);
-    // The badge joins the key only when set, so every reminder without one keeps its key.
-    const keyParts = [slot.type, slot.localDate, slot.at.getTime(), title, body, remindLaterAction];
+    const publicTitle = slot.sensitive ? notificationsStrings[language].notifPublic : null;
+    // The badge and the patch's fields join the key only when set, so a reminder without them keeps its key.
+    const keyParts: (string | number | boolean)[] = [slot.type, slot.localDate, slot.at.getTime(), title, body, remindLaterAction];
     if (badge) keyParts.push("badge");
-    return { slot, title, body, remindLaterAction, badge, contentKey: contentKeyOf(keyParts) };
+    if (slot.gate || slot.largeIcon || publicTitle) keyParts.push(slot.gate ?? "", slot.largeIcon ?? "", publicTitle ?? "");
+    return { slot, title, body, publicTitle, remindLaterAction, badge, contentKey: contentKeyOf(keyParts) };
   });
 }
 
@@ -683,6 +721,9 @@ async function runReschedule(db: AppDatabase, now: Date, language?: Language): P
       route: item.slot.route,
       at: item.slot.at.getTime(),
       contentKey: item.contentKey,
+      ...(item.slot.gate ? { gate: item.slot.gate } : {}),
+      ...(item.slot.largeIcon ? { largeIcon: item.slot.largeIcon } : {}),
+      ...(item.publicTitle ? { sensitive: true, publicTitle: item.publicTitle } : {}),
     };
     try {
       const osId = await reminderPlatform.schedule({

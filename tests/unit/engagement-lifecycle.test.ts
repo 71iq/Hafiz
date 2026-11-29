@@ -1734,5 +1734,41 @@ describe("pending behavior, turned on by later packages", () => {
   it.todo(
     "WP-18 P-17: the evening kind is stored in engagement_log per date and read through settleEveningKind by the notification, widget, Home and session end",
   );
-  it.todo("WP-09 2.9.1: the notification large icon has the widget's mood family at its instant");
+});
+
+describe("WP-09 the full planner", () => {
+  const byId = (id: string) => {
+    const found = fixtures.find((entry) => entry.id === id);
+    if (!found) throw new Error(`no fixture ${id}`);
+    return found;
+  };
+
+  it("2.9.1, D-48: the notification large icon is eager exactly when the widget is, at its instant", () => {
+    const problems: string[] = [];
+    let checked = 0;
+    for (const fixture of fixtures) {
+      const c = caseOf(fixture);
+      // The same plan with Show Zayt on, which only adds the Zayt lines and the icons.
+      const plan = planNotifications({ ...c.planner, showZayt: true });
+      for (const slot of plan.slots.filter((item) => item.localDate === c.today && item.largeIcon)) {
+        const entry = c.widgetAt("en", slot.at);
+        if (!entry?.pose) continue;
+        checked += 1;
+        const iconEager = slot.largeIcon === "zayt_n_eager" || slot.largeIcon === "zayt_n_ready";
+        const widgetEager = widgetZaytMood(entry.pose) === "eager";
+        if (iconEager !== widgetEager) {
+          problems.push(`${fixture.id} ${hhmmOf(c.clock, slot.at)} ${slot.type}: icon ${slot.largeIcon}, widget ${entry.pose}`);
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(20);
+    expect(problems).toEqual([]);
+  });
+
+  it("2.9.3: cp2-multi-device-evening words every evening kind with cond lines only", () => {
+    const c = caseOf(byId("cp2-multi-device-evening"));
+    const evenings = c.slots.filter(({ slot }) => slot.type === "streak_at_risk");
+    expect(evenings.length).toBeGreaterThan(0);
+    for (const { slot } of evenings) expect([slot.templateId, templateById(slot.templateId)?.cond]).toEqual([slot.templateId, true]);
+  });
 });

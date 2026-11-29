@@ -50,6 +50,7 @@ import { buildWidgetTimeline, selectWidgetEntry, type WidgetBuildInput } from "@
 import type { WidgetEntry, WidgetPose, WidgetTimeline } from "@/lib/widget/types";
 import { zonedClock } from "@/tests/jest/zoned-clock";
 import { DEFAULT_MONTH_GOAL, parseHabitSettings, type HabitSettings } from "@/lib/habit/settings";
+import { monthGoalForSettings, type MonthGoalLookup } from "@/lib/engagement/month";
 import type { HomeCardContext } from "@/lib/engagement/home-load";
 import { DAILY_SESSION_HREF, type StudyStep } from "@/lib/study/resolve";
 import { restWeekdaysSchema, type RestWeekdays } from "@/lib/habit/rest-days";
@@ -504,8 +505,32 @@ export function buildCase(
     reviewAnchor: fixture.prefs.reviewAt ? { kind: "clock", minutes: minutesOf(fixture.prefs.reviewAt) } : null,
   };
 
+  // 2.5.1 month evening: a fixture that sets a month goal gives the planner and the widget the ring
+  // Home reads, Gregorian unless it asks otherwise, so the three word the same evening.
+  const fixtureSetup = fixture.setupDaysAgo !== undefined ? addDays(today, -fixture.setupDaysAgo) : null;
+  const monthLookup: MonthGoalLookup | undefined =
+    typeof fixture.future.monthGoal === "number"
+      ? (settled, date, makeUpDate) =>
+          monthGoalForSettings({
+            days: settled,
+            date,
+            settings: {
+              monthGoal: fixture.future.monthGoal as number,
+              monthCalendar: fixture.future.monthCalendar === "hijri" ? "hijri" : "gregorian",
+              hijriOffset: 0,
+              restWeekdays: habitInputs.rest ?? null,
+              pause,
+            },
+            language: "en",
+            hijri: () => null,
+            setupDate: fixtureSetup,
+            makeUpDate,
+          })
+      : undefined;
+
   const planner: PlannerInput = {
     now,
+    monthGoal: monthLookup,
     clock,
     prefs,
     prayers,
@@ -514,6 +539,8 @@ export function buildCase(
     habit: { days, pause, rules, ...habitInputs },
     minimum: fixture.minimum,
     sleepMinutes: fixtureSleepMinutes(fixture),
+    // 2.9.3: another device active this week, so the stake families use only `cond` lines.
+    multiDevice: fixture.future.multiDevice === true,
     // WP-09: the planner reads the profile, Show streak, the setup date and LS-E.
     profile: fixture.profile,
     showStreak: fixture.showStreak,
@@ -589,6 +616,7 @@ export function buildCase(
     pastEvenings: planner.pastEvenings,
     kahf: prefs.types.friday_kahf,
     notificationTimes: plan.slots.map((slot) => slot.at.getTime()),
+    monthGoal: monthLookup,
   });
   const widget = { en: buildWidgetTimeline(widgetInput("en")), ar: buildWidgetTimeline(widgetInput("ar")) };
   const widgetToday = {} as Record<Language, WidgetEntry[]>;

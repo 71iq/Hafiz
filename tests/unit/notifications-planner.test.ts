@@ -13,13 +13,16 @@ import {
   planNotifications,
   startDayKept,
   streakFingerprint,
+  type DeliveredReminder,
   type PlannerInput,
 } from "@/lib/notifications/planner";
-import { renderNotification, templateById } from "@/lib/notifications/templates";
+import { chooseTemplate, renderNotification, templateById } from "@/lib/notifications/templates";
+import { monthGoalForSettings, type MonthGoal } from "@/lib/engagement/month";
 import { strings } from "@/lib/i18n/strings";
 import { DEFAULT_REMINDER_PREFS, WIRD_TYPES, type NotificationType, type ReminderAnchor, type ReminderPrefs } from "@/lib/notifications/types";
 import type { DayPrayerTimes } from "@/lib/prayer/times";
 import { zonedClock } from "@/tests/jest/zoned-clock";
+import { buildCase, loadFixtures, wp03HabitInputs, type Case } from "@/tests/jest/engagement-lifecycle";
 
 const RIYADH = zonedClock("Asia/Riyadh");
 const LONDON = zonedClock("Europe/London");
@@ -786,6 +789,361 @@ describe("planNotifications", () => {
       expect(template.needs).not.toContain("surah");
     }
   });
+});
+
+describe("the full planner (WP-09)", () => {
+  const titleOf = (slot: { type: NotificationType; templateId: string; vars: Readonly<Record<string, string | number>> }) =>
+    renderNotification(slot, "en", () => null).title;
+  const todayOf = (result: ReturnType<typeof planNotifications>, type: NotificationType) =>
+    result.slots.find((slot) => slot.localDate === TODAY && slot.type === type);
+  const familyOf = (slot: { templateId: string } | undefined) => (slot ? templateById(slot.templateId)?.family : undefined);
+  // A run of 16 wird days with one grace day spent: one grace day held, no milestone within 3 days.
+  const graceHeld = () => ({ days: days({ ...streak(12, -6), [addDays(TODAY, -5)]: "grace", ...streak(4) }), pause: null });
+  const longAgo = addDays(TODAY, -90);
+
+  describe("lifecycle states (2.6)", () => {
+    it("words the first week's morning by the next wird day, with its own title (LS-2, 8.2.3)", () => {
+      const habit = { days: days(streak(3)), pause: null };
+      const result = planNotifications(input({ habit, setupDate: addDays(TODAY, -4) }));
+      expect(result.lifecycle).toBe("LS-2");
+      const morning = todayOf(result, "wird_reminder")!;
+      expect(familyOf(morning)).toBe("firstWeekMorning");
+      expect(morning.vars.dayOrd).toBe(4);
+      expect(titleOf(morning)).toBe("Your first week");
+      // After the first week the morning is the regular one.
+      const later = planNotifications(input({ habit: { days: days(streak(10)), pause: null }, setupDate: longAgo }));
+      expect(familyOf(todayOf(later, "wird_reminder"))).toBe("wird");
+      expect(later.lifecycle).toBe("LS-3");
+    });
+
+    it("never says 'in a row' on day 2 unless the run is the first (8.2.3 twins)", () => {
+      for (let roll = 0; roll < 1; roll += 0.05) {
+        const second = chooseTemplate({ type: "wird_reminder", family: "firstWeekMorning", at: RIYADH.at(TODAY, 300), vars: { step: "pages:1", dayOrd: 2, zayt: 1, awake: 1 }, history: [], random: () => roll })!;
+        expect(["notifTFirstZ1", "notifTFirstP4"]).not.toContain(second.id);
+        const first = chooseTemplate({ type: "wird_reminder", family: "firstWeekMorning", at: RIYADH.at(TODAY, 300), vars: { step: "pages:1", dayOrd: 2, first: 1, zayt: 1, awake: 1 }, history: [], random: () => roll })!;
+        expect(["notifTFirstZ1b", "notifTFirstP4b"]).not.toContain(first.id);
+      }
+    });
+
+    it("words the return week's mornings as the days back, days 2 to 7 (LS-9, 8.2.13)", () => {
+      // Ten wird days a month and more ago, then a return two days ago: today is day 3 back.
+      const habit = { days: days({ ...streak(10, -40), ...streak(2) }), pause: null };
+      const result = planNotifications(input({ habit, setupDate: longAgo }));
+      expect(result.lifecycle).toBe("LS-9");
+      const morning = todayOf(result, "wird_reminder")!;
+      expect(familyOf(morning)).toBe("returning");
+      expect(morning.vars.dayOrd).toBe(3);
+      expect(titleOf(morning)).toBe("Welcome back");
+      expect(renderNotification(morning, "en", () => null).body).toMatch(/^(Day 3 since you returned|Your wird is ready today too)/);
+    });
+
+    it("keeps lines about the record for 8 wird days or more (L3+, 3.3)", () => {
+      const preferredTemplates = new Map([[`wird_reminder|${TODAY}`, "notifTWirdP8"]]);
+      const at = (count: number) =>
+        todayOf(planNotifications(input({ habit: { days: days(streak(count)), pause: null }, setupDate: longAgo, preferredTemplates })), "wird_reminder")!.templateId;
+      expect(at(5)).not.toBe("notifTWirdP8");
+      expect(at(8)).toBe("notifTWirdP8");
+    });
+
+    it("sends LS-10 nothing but the season invitations: 1 Ramadan and 1 Muharram within a year (3.11, 8.2.15)", () => {
+      const away = (gap: number) => ({ days: days(streak(5, -gap)), pause: null });
+      const season = (gap: number, which: "ramadan" | "muharram", prefs = DEFAULT_REMINDER_PREFS) =>
+        planNotifications(input({ habit: away(gap), prefs, seasonOn: (date) => (date === TODAY ? which : null), setupDate: longAgo }));
+      const ramadan = season(200, "ramadan");
+      expect(ramadan.lifecycle).toBe("LS-10");
+      expect(ramadan.slots.map((slot) => [slot.type, slot.route, slot.templateId])).toEqual([["season", "home", "notifTSeasonRamadan"]]);
+      const text = renderNotification(ramadan.slots[0], "en", () => null);
+      expect(text).toEqual({ title: "Ramadan", body: "Ramadan is here. An easy way back: 1 page a day." });
+      expect(renderNotification(ramadan.slots[0], "ar", () => null).title).toBe("رمضان");
+      const muharram = season(200, "muharram");
+      expect(muharram.slots.map((slot) => slot.templateId)).toEqual(["notifTSeasonMuharram"]);
+      expect(renderNotification(muharram.slots[0], "en", () => null).title).toBe("Muharram");
+      // 1 Ramadan reaches someone away 30 days or more (LS-8); 1 Muharram only LS-10.
+      const ls8 = season(40, "ramadan");
+      expect(ls8.lifecycle).toBe("LS-8");
+      expect(ls8.slots.filter((slot) => slot.localDate === TODAY).map((slot) => slot.type)).toEqual(["season"]);
+      expect(season(40, "muharram").slots.some((slot) => slot.type === "season")).toBe(false);
+      // After a year, nothing; with the comeback switch off, nothing.
+      expect(season(400, "ramadan").slots).toEqual([]);
+      expect(season(200, "ramadan", prefsWith({ types: { comeback: false } })).slots).toEqual([]);
+      // No comeback reminders in LS-10 on other days.
+      expect(planNotifications(input({ habit: away(130), setupDate: longAgo, horizonDays: 7 })).slots).toEqual([]);
+    });
+  });
+
+  it("words the month evening with the ring's need and count (2.5.1 month, 8.2.4)", () => {
+    const goal = { need: 3, count: 21, target: 24, stillPossible: true, met: false } as unknown as MonthGoal;
+    const result = planNotifications(input({ habit: graceHeld(), monthGoal: () => goal }));
+    const evening = todayOf(result, "streak_at_risk")!;
+    expect(familyOf(evening)).toBe("monthEvening");
+    expect(result.evenings.find((item) => item.localDate === TODAY)?.kind).toBe("month");
+    expect(titleOf(evening)).toBe("This month's ring");
+    expect(renderNotification(evening, "en", () => null).body).toMatch(/3 wird days|21 of 24/);
+    // A ring that can no longer fill, or one already met, is no month evening.
+    const missed = planNotifications(input({ habit: graceHeld(), monthGoal: () => ({ ...goal, stillPossible: false }) }));
+    expect(familyOf(todayOf(missed, "streak_at_risk"))).not.toBe("monthEvening");
+  });
+
+  it("gives a seven-day evening sitter at least three evening kinds (2.5.1 expected mix)", () => {
+    // Every day since 1 October, and the last week of November ahead: the ring needs a few days,
+    // a grace day is held, and the streak grows.
+    const start = "2026-11-21";
+    const history: HabitDay[] = [];
+    for (let date = "2026-10-01"; date < start; date = addDays(date, 1)) history.push({ localDate: date, status: "done", fullMet: false });
+    const settings = { monthGoal: 90, monthCalendar: "gregorian" as const, hijriOffset: 0, restWeekdays: null, pause: null };
+    const monthGoal = (settled: readonly HabitDay[], date: LocalDate, makeUpDate: LocalDate | null) =>
+      monthGoalForSettings({ days: settled, date, settings, language: "en", hijri: () => null, setupDate: "2026-10-01", makeUpDate });
+    const delivered: DeliveredReminder[] = [];
+    const kinds: string[] = [];
+    for (let offset = 0; offset < 7; offset += 1) {
+      const date = addDays(start, offset);
+      const result = planNotifications(
+        input({ now: RIYADH.at(date, 3 * 60), habit: { days: history, pause: null }, delivered, monthGoal, setupDate: "2026-10-01", horizonDays: 1 }),
+      );
+      const evening = result.slots.find((slot) => slot.localDate === date && slot.type === "streak_at_risk");
+      expect([date, evening !== undefined]).toEqual([date, true]);
+      kinds.push(result.evenings.find((item) => item.localDate === date)!.kind);
+      for (const slot of result.slots) delivered.push({ type: slot.type, templateId: slot.templateId, localDate: slot.localDate, at: slot.at });
+      history.push({ localDate: date, status: "done", fullMet: false });
+    }
+    expect(new Set(kinds).size).toBeGreaterThanOrEqual(3);
+    expect(kinds.filter((kind) => kind === "graceStake").length).toBeLessThanOrEqual(2);
+  });
+
+  describe("one reminder device per account (D-59, 2.9.3)", () => {
+    it("plans no wird reminder on another device, only its Later and its extras", () => {
+      const prefs = prefsWith({ types: { friday_kahf: true, late_reminder: true }, reviewAnchor: { kind: "clock", minutes: 20 * 60 } });
+      const friday = addDays(TODAY, 1);
+      const habit = { days: days(atStake()), pause: null };
+      const remindLater = { at: RIYADH.at(TODAY, 10 * 60).toISOString(), local_date: TODAY, fingerprint: streakFingerprint(projectHabit(input({ habit }), TODAY, RIYADH.at(TODAY, 3 * 60)).snapshot) };
+      const other = planNotifications(input({ prefs, habit: { days: days(atStake()), pause: null }, reminderDevice: false, remindLater, reviewLeft: () => true }));
+      expect(other.slots.filter((slot) => WIRD_TYPES.has(slot.type) && slot.type !== "remind_later")).toEqual([]);
+      expect(other.slots.some((slot) => slot.type === "remind_later")).toBe(true);
+      expect(other.slots.some((slot) => slot.type === "friday_kahf" && slot.localDate === friday)).toBe(true);
+      expect(other.slots.some((slot) => slot.type === "review_reminder")).toBe(true);
+      const reminder = planNotifications(input({ prefs, habit: { days: days(atStake()), pause: null }, remindLater, reviewLeft: () => true }));
+      // The reminder device plans them: the morning beside Later fills today's two (3.5).
+      expect(reminder.slots.some((slot) => slot.localDate === TODAY && slot.type === "wird_reminder")).toBe(true);
+      expect(reminder.slots.some((slot) => slot.localDate === friday && slot.type === "makeup_window")).toBe(true);
+    });
+
+    it("uses only cond lines in the evening, bedtime and make-up families under multiDevice", () => {
+      const prefs = prefsWith({ types: { late_reminder: true } });
+      for (const habit of [graceHeld(), { days: days(atStake()), pause: null }]) {
+        for (let roll = 0; roll < 1; roll += 0.1) {
+          const result = planNotifications(input({ prefs, habit, multiDevice: true, showZayt: true, random: () => roll }));
+          for (const slot of result.slots.filter((item) => ["streak_at_risk", "late_reminder", "makeup_window"].includes(item.type))) {
+            expect([slot.templateId, templateById(slot.templateId)?.cond]).toEqual([slot.templateId, true]);
+          }
+        }
+      }
+    });
+  });
+
+  describe("what the D-40 patch reads (3.1, 3.2, 3.18)", () => {
+    it("sets the gate on every wird-type notification but Later, and on no extra", () => {
+      const prefs = prefsWith({ types: { friday_kahf: true } });
+      const result = planNotifications(input({ prefs }));
+      for (const slot of result.slots) {
+        const wird = WIRD_TYPES.has(slot.type) && slot.type !== "remind_later";
+        expect([slot.type, slot.gate]).toEqual([slot.type, wird ? `wird:${slot.localDate}` : undefined]);
+      }
+    });
+
+    it("picks the large icon by the mood at the instant, and none with Show Zayt off", () => {
+      const prefs = prefsWith({ types: { late_reminder: true } });
+      const stake = planNotifications(input({ prefs, habit: { days: days(atStake()), pause: null }, showZayt: true }));
+      expect(todayOf(stake, "streak_at_risk")?.largeIcon).toBe("zayt_n_eager");
+      expect(todayOf(stake, "late_reminder")?.largeIcon).toBe("zayt_n_ready");
+      const gain = planNotifications(input({ showZayt: true, horizonDays: 1 }));
+      expect(todayOf(gain, "wird_reminder")?.largeIcon).toBe("zayt_n_warm");
+      const comeback = planNotifications(input({ habit: { days: days(streak(3, -4)), pause: null }, showZayt: true }));
+      expect(todayOf(comeback, "comeback")?.largeIcon).toBe("zayt_n_wave");
+      const plain = planNotifications(input({ prefs, habit: { days: days(atStake()), pause: null } }));
+      expect(plain.slots.every((slot) => slot.largeIcon === undefined)).toBe(true);
+    });
+
+    it("marks make-up, grace, earn-back and comeback notifications sensitive, and the rest not", () => {
+      const result = planNotifications(input({ habit: { days: days(streak(5, -2)), pause: null } }));
+      for (const slot of result.slots) {
+        const family = templateById(slot.templateId)!.family;
+        const sensitive = ["makeUp", "graceUsed", "earnBack", "earnBackDay", "comebackShort", "comeback7", "comeback14", "comeback30", "returning"].includes(family);
+        expect([slot.templateId, slot.sensitive === true]).toEqual([slot.templateId, sensitive]);
+      }
+    });
+  });
+
+  describe("cheers inside reminders (3.17)", () => {
+    const cheer = { kind: "wave" as const, buddy: "Maryam", localDate: TODAY };
+
+    it("rides the next wird-type notification today with the slot's own clause, so a stake stays", () => {
+      const result = planNotifications(input({ habit: { days: days(atStake()), pause: null }, cheer, now: RIYADH.at(TODAY, 12 * 60), showZayt: true }));
+      expect(result.cheerPlaced).toBe(true);
+      const carried = result.slots.filter((slot) => slot.cheer);
+      expect(carried.map((slot) => [slot.type, slot.cheer?.clause])).toEqual([["streak_at_risk", "clause.streak"]]);
+      expect(carried[0].sensitive).toBe(true);
+      expect(carried[0].largeIcon).toBe("zayt_n_shimmer");
+      expect(renderNotification(carried[0], "en", () => null).body).toBe("⁨Maryam⁩ sent a wave. Do 1 page tonight to keep the streak going.");
+      expect(renderNotification(carried[0], "ar", () => null).body).toBe("تلويحة من ⁨Maryam⁩. يكفي صفحة واحدة الليلة لتمضي السلسلة.");
+      // A grace-stake evening keeps its grace clause; an ordinary morning the step.
+      const grace = planNotifications(input({ habit: graceHeld(), cheer, now: RIYADH.at(TODAY, 12 * 60) }));
+      expect(grace.slots.find((slot) => slot.cheer)?.cheer?.clause).toBe("clause.grace");
+      // The 05:20 morning falls before W, inside the quiet night, so the cheer waits for the evening;
+      // a morning at 08:00 carries it.
+      const early = planNotifications(input({ cheer }));
+      expect(early.slots.find((slot) => slot.cheer)?.type).toBe("streak_at_risk");
+      const morning = planNotifications(input({ cheer, prefs: prefsWith({ anchor: { kind: "clock", minutes: 8 * 60 } }) }));
+      expect(morning.slots.find((slot) => slot.cheer)?.type).toBe("wird_reminder");
+      expect(morning.slots.find((slot) => slot.cheer)?.cheer?.clause).toBe("clause.step");
+    });
+
+    it("never adds a notification, and waits for Home when nothing is left today", () => {
+      const without = planNotifications(input({ now: RIYADH.at(TODAY, 21 * 60 + 30) }));
+      const result = planNotifications(input({ cheer, now: RIYADH.at(TODAY, 21 * 60 + 30) }));
+      expect(result.slots.length).toBe(without.slots.length);
+      expect(result.cheerPlaced).toBe(false);
+      expect(result.slots.some((slot) => slot.cheer)).toBe(false);
+      // A day already kept drops the cheer.
+      const done = planNotifications(input({ cheer, habit: { days: days({ ...streak(5), [TODAY]: "done" }), pause: null } }));
+      expect(done.cheerPlaced).toBe(false);
+    });
+  });
+
+  describe("the fallback slot F after the fade (2.3, D-49)", () => {
+    it("moves the evening cue to F and sends it only while no session has started today", () => {
+      const fadeUsualStart = (date: LocalDate) => RIYADH.at(date, 20 * 60);
+      const result = planNotifications(input({ fadeUsualStart }));
+      expect(summary(result)).toContain(`${TODAY} 21:00 streak_at_risk`);
+      const started = planNotifications(input({ fadeUsualStart, sessionStartedToday: true }));
+      expect(started.slots.some((slot) => slot.localDate === TODAY && slot.type === "streak_at_risk")).toBe(false);
+      expect(started.slots.some((slot) => slot.localDate === addDays(TODAY, 1) && slot.type === "streak_at_risk")).toBe(true);
+    });
+
+    it("keeps the bedtime reminder 90 minutes from the evening cue, and drops it when F comes closer", () => {
+      const prefs = prefsWith({ types: { late_reminder: true } });
+      const habit = { days: days(atStake()), pause: null };
+      const close = planNotifications(input({ prefs, habit, fadeUsualStart: (date) => RIYADH.at(date, 21 * 60 + 30) }));
+      expect(summary(close).filter((line) => line.startsWith(TODAY))).toEqual([`${TODAY} 05:20 wird_reminder`, `${TODAY} 22:30 streak_at_risk`]);
+      const apart = planNotifications(input({ prefs, habit }));
+      expect(summary(apart).filter((line) => line.startsWith(TODAY))).toEqual([
+        `${TODAY} 05:20 wird_reminder`,
+        `${TODAY} 21:00 streak_at_risk`,
+        `${TODAY} 22:30 late_reminder`,
+      ]);
+    });
+  });
+});
+
+/**
+ * CP3 section 5 (spec 10.1 WP-00, WP-09): the notification plan for every missing state the review
+ * named, built from the lifecycle fixtures as the honesty suite builds them.
+ */
+describe("CP3 section 5 notification states (WP-09)", () => {
+  const cp3 = loadFixtures().filter((fixture) => fixture.file.includes("cp3-states"));
+  const caseFor = (id: string) => {
+    const fixture = cp3.find((entry) => entry.id === id);
+    if (!fixture) throw new Error(`no fixture ${id}`);
+    return buildCase(fixture, { habit: wp03HabitInputs(fixture) });
+  };
+  const ahead = (c: Case) => c.todaySlots.filter(({ slot }) => slot.at.getTime() > c.now.getTime());
+  const eveningOf = (c: Case) => ahead(c).find(({ slot }) => slot.type === "streak_at_risk");
+  const familyAt = (c: Case) => templateById(eveningOf(c)?.slot.templateId ?? "")?.family;
+  const STAKE = new Set(["graceStake", "streakEvening"]);
+
+  const rows: readonly Readonly<{ id: string; check: (c: Case) => void }>[] = [
+    {
+      id: "cp3-day3-starting-grace",
+      // A new user holding the starting grace day gets the first-week evening, no stake.
+      check: (c) => {
+        expect(familyAt(c)).toBe("firstWeekEvening");
+        expect(eveningOf(c)!.text.en).toMatch(/^Day 3 of 7: /);
+      },
+    },
+    {
+      id: "cp3-portion-5-min-1-stake",
+      // The make-up step is twice the minimum, never the portion.
+      check: (c) => {
+        expect(familyAt(c)).toBe("streakEvening");
+        expect(eveningOf(c)!.slot.vars.makeUpStep).toBe("pages:2");
+      },
+    },
+    { id: "cp3-hafiz-juz", check: (c) => expect(eveningOf(c)!.slot.vars.makeUpStep).toBe("pages:2") },
+    { id: "cp3-grace-cap-refill", check: (c) => expect(familyAt(c)).toBe("gain") },
+    { id: "cp3-grace-cap-2-in-7", check: (c) => expect(familyAt(c)).toBe("gain") },
+    {
+      id: "cp3-show-streak-off-grace",
+      check: (c) => {
+        expect(familyAt(c)).toBe("gain");
+        expect(eveningOf(c)!.text.en).toMatch(/^Tonight's wird: /);
+        // No stake family and no streak count anywhere (D-17); plain forms such as earn-back's
+        // "Your streak can come back" stay, as on Home.
+        for (const { slot, text } of c.slots) {
+          const template = templateById(slot.templateId)!;
+          expect([slot.templateId, STAKE.has(template.family), template.needs.includes("streakShown")]).toEqual([slot.templateId, false, false]);
+          expect(text.en).not.toMatch(/\d+-day streak|Streak: \d/);
+        }
+      },
+    },
+    // At 19:30 in a London winter, V (18:11) has passed: nothing more today.
+    { id: "cp3-london-winter-stake", check: (c) => expect(ahead(c)).toEqual([]) },
+    { id: "cp3-london-winter-nonstake", check: (c) => expect(ahead(c)).toEqual([]) },
+    {
+      id: "cp3-child-gap-10",
+      check: (c) => {
+        for (const { slot } of c.slots) {
+          expect([slot.templateId, templateById(slot.templateId)!.needs.includes("adult")]).toEqual([slot.templateId, false]);
+          expect(slot.type).not.toBe("late_reminder");
+        }
+      },
+    },
+    { id: "cp3-month-impossible-day-12", check: (c) => expect(familyAt(c)).not.toBe("monthEvening") },
+    {
+      id: "cp3-buddy-pause-60",
+      check: (c) => {
+        expect(c.plan.cheerPlaced).toBe(false);
+        expect(c.slots.some(({ slot }) => slot.cheer)).toBe(false);
+      },
+    },
+    { id: "cp3-buddy-together-30-break", check: (c) => expect(familyAt(c)).toBe("gain") },
+    // At 23:45 the evening has passed and the off-app entry adds no notification.
+    { id: "cp3-offapp-2345-stake", check: (c) => expect(ahead(c)).toEqual([]) },
+    { id: "cp3-day7-session-end", check: (c) => expect(eveningOf(c)!.text.en).toMatch(/^Day 7 of 7: /) },
+    { id: "cp3-feel-bad-answer", check: (c) => expect(familyAt(c)).toBe("graceStake") },
+    { id: "cp3-five-home-opens", check: (c) => expect(familyAt(c)).toBe("graceStake") },
+    {
+      id: "cp3-month-2-no-pack",
+      check: (c) => {
+        for (const { slot } of c.slots) expect(templateById(slot.templateId)?.family).toBe("start");
+      },
+    },
+    {
+      id: "v4-rest-weekday-after-missed-week",
+      // Friday is a rest weekday: no wird reminder on any Friday of the plan.
+      check: (c) => {
+        const fridays = c.slots.filter(({ slot }) => c.clock.weekdayOf(slot.localDate) === 5);
+        expect(fridays.filter(({ slot }) => WIRD_TYPES.has(slot.type))).toEqual([]);
+      },
+    },
+    {
+      id: "v4-two-replans",
+      check: (c) => {
+        const again = planNotifications(c.planner);
+        expect(again.slots).toEqual(c.plan.slots);
+      },
+    },
+  ];
+
+  it("has a row for every CP3 fixture with a notification state", () => {
+    const covered = new Set(rows.map((row) => row.id));
+    const missing = cp3
+      .map((fixture) => fixture.id)
+      .filter((id) => !covered.has(id) && !["v4-unmemorized-similar-pair", "v4-mixed-version-grace", "wp06-milestone-evening-late-bed"].includes(id));
+    expect(missing).toEqual([]);
+  });
+
+  for (const row of rows) {
+    it(row.id, () => row.check(caseFor(row.id)));
+  }
 });
 
 describe("the second sitting for review (REMIND-07)", () => {

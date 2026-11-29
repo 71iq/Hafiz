@@ -18,6 +18,15 @@ export type ReminderData = Readonly<{
   at: number;
   /** Changes whenever the time or text changes, so an unchanged reminder is left in place. */
   contentKey: string;
+  /**
+   * Read by the expo-notifications patch (3.1, D-40, WP-27) and ignored without it: the presentation
+   * gate `wird:<date>`, the Zayt large icon's drawable name, and for a sensitive family the private
+   * lock-screen visibility with `publicTitle` as the public version (3.18).
+   */
+  gate?: string;
+  largeIcon?: string;
+  sensitive?: boolean;
+  publicTitle?: string;
 }>;
 
 export type ScheduledReminder = Readonly<{ osId: string; data: ReminderData }>;

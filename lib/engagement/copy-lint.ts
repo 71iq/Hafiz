@@ -332,6 +332,12 @@ function titleKeyFor(line: LintLine): string | null {
       return "notifTitleWird";
     case "start":
       return "notifTitleStart";
+    case "firstWeekMorning":
+      return "notifTitleFirstWeek";
+    case "returning":
+      return "notifTitleReturning";
+    case "monthEvening":
+      return "notifTitleMonth";
     case "gain":
       return "notifTitleGain";
     case "firstWeekEvening":
@@ -375,6 +381,7 @@ const EVENING_STEP_FAMILIES: ReadonlySet<string> = new Set([
   "graceStake",
   "streakEvening",
   "milestone",
+  "monthEvening",
   "bedtime",
   "makeUp",
 ]);

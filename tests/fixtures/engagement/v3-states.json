@@ -209,7 +209,6 @@
       "expect": { "headline": "at_risk", "streak": 10 },
       "future": { "multiDevice": true },
       "pending": [
-        { "wp": "WP-10", "rule": "every evening kind uses only cond lines under multiDevice (2.9.3)" },
         { "wp": "WP-14", "rule": "only the reminder device plans wird reminders" }
       ]
     },

@@ -248,7 +248,7 @@ describe("templates (engagement 8.1, 8.2, NOT-12)", () => {
         if (!zayt) expect(chosen.zayt).toBe(false);
       }),
     );
-    expect(chooseTemplate({ type: "comeback", family: "season", at: NOW, vars: { ...PLAIN_ALWAYS, ramadan: 1 }, history: [], random: () => 0.5 })?.id).toBe(
+    expect(chooseTemplate({ type: "season", family: "season", at: NOW, vars: { ...PLAIN_ALWAYS, season: "ramadan" }, history: [], random: () => 0.5 })?.id).toBe(
       "notifTSeasonRamadan",
     );
     expect(
@@ -309,7 +309,12 @@ describe("templates (engagement 8.1, 8.2, NOT-12)", () => {
       bedtime: { cutoff: "dhuhr", adult: 1 },
       makeUp: { cutoff: "dhuhr" },
       earnBack: { path: "path.either3" },
-      season: { ramadan: 1 },
+      season: { season: "ramadan" },
+      // 2.6: the first-week morning names the next wird day, the returning morning the day back,
+      // and the month evening the ring's need, count and target.
+      firstWeekMorning: { dayOrd: 4 },
+      returning: { dayOrd: 3 },
+      monthEvening: { needDays: 3, count: 5, target: 8 },
       // The planner sends the grace note only when one of its lines holds; the `*` line needs "yesterday".
       graceUsed: { g: 1, graceYesterday: 1 },
     };
@@ -383,5 +388,78 @@ describe("reminder settings keys (7.6)", () => {
     const data = { source: "hafiz-reminder", logId: "l", type: "review_reminder", localDate: "2026-11-12", route: "wird", at: 0, contentKey: "k" };
     expect(isReminderData(data)).toBe(true);
     expect(isReminderData({ ...data, type: "unknown_type" })).toBe(false);
+  });
+});
+
+/**
+ * WP-09: the line rules behind the CP3 section 5 notification states (spec 2.9.3, 2.9.5, 3.17,
+ * 3.18, 8.2.15): which lines a slot may draw from in each state.
+ */
+describe("lines by CP3 state (WP-09)", () => {
+  const AT = new Date("2026-11-12T18:00:00.000Z");
+  const base = { step: "pages:1", makeUpStep: "pages:2", cutoff: "dhuhr", awake: 1, zayt: 1 } as const;
+  const pool = (type: (typeof NOTIFICATION_TYPES)[number], family: TemplateFamily, vars: TemplateVars) =>
+    NOTIFICATION_TEMPLATES.filter((template) => template.family === family).filter((template) =>
+      Array.from({ length: 40 }, (_, roll) =>
+        chooseTemplate({ type, family, at: AT, vars, history: [], random: () => roll / 40 })?.id,
+      ).includes(template.id),
+    );
+
+  it("multi-device: the evening, bedtime, make-up and earn-back families draw only cond lines (2.9.3)", () => {
+    const rows: readonly [(typeof NOTIFICATION_TYPES)[number], TemplateFamily, TemplateVars][] = [
+      ["streak_at_risk", "gain", { days: 12, streakShown: 1, nextDays: 13 }],
+      ["streak_at_risk", "graceStake", { g: 1, adult: 1, graceStakeWords: 1 }],
+      ["streak_at_risk", "streakEvening", { days: 12, streakShown: 1, adult: 1 }],
+      ["streak_at_risk", "firstWeekEvening", { dayOrd: 4 }],
+      ["streak_at_risk", "monthEvening", { needDays: 3, count: 5, target: 8 }],
+      ["makeup_window", "makeUp", {}],
+      ["earnback_open", "earnBack", { path: "path.either3" }],
+    ];
+    for (const [type, family, own] of rows) {
+      const chosen = pool(type, family, { ...base, ...own, multiDevice: 1 });
+      expect([family, chosen.length > 0]).toEqual([family, true]);
+      expect([family, chosen.every((template) => template.cond)]).toEqual([family, true]);
+    }
+    // One device alone draws from the whole family.
+    expect(pool("streak_at_risk", "gain", { ...base, days: 12, streakShown: 1, nextDays: 13 }).some((template) => !template.cond)).toBe(true);
+  });
+
+  it("a child: no stake family line, no bedtime and no adult line is eligible (2.9.5)", () => {
+    for (const family of ["graceStake", "streakEvening", "bedtime"] as const) {
+      const type = family === "bedtime" ? "late_reminder" : "streak_at_risk";
+      expect([family, hasTemplate(type, family, { ...base, g: 1, days: 12, streakShown: 1, graceStakeWords: 1 })]).toEqual([family, false]);
+    }
+    for (const family of ["firstWeekEvening", "calm", "comeback7", "returning"] as const) {
+      const type = NOTIFICATION_TEMPLATES.find((template) => template.family === family)!.type;
+      const chosen = pool(type, family, { ...base, dayOrd: 4 });
+      expect([family, chosen.length > 0, chosen.some((template) => template.needs.includes("adult"))]).toEqual([family, true, false]);
+    }
+  });
+
+  it("a season line names only its own season (8.2.15)", () => {
+    expect(pool("season", "season", { ...base, season: "ramadan" }).map((template) => template.id)).toEqual(["notifTSeasonRamadan"]);
+    expect(pool("season", "season", { ...base, season: "muharram" }).map((template) => template.id)).toEqual(["notifTSeasonMuharram"]);
+    expect(hasTemplate("season", "season", base)).toBe(false);
+  });
+
+  it("a month evening line that prints the ring needs its need, count and target (8.2.4)", () => {
+    expect(pool("streak_at_risk", "monthEvening", base).map((template) => template.id)).toEqual(["notifTMonthZ4"]);
+    expect(hasTemplate("streak_at_risk", "monthEvening", { ...base, needDays: 2, count: 20, target: 22 })).toBe(true);
+  });
+
+  it("a cheer keeps the slot's clause, and the body falls back to the slot's line without a name (3.17)", () => {
+    const slot = { type: "streak_at_risk" as const, templateId: "notifTGsP1", vars: { step: "pages:1", g: 1 } };
+    const cheered = renderNotification({ ...slot, cheer: { kind: "cheer", buddy: "Ahmad", clause: "clause.grace" } }, "en", () => null);
+    expect(cheered).toEqual({ title: "Your grace day", body: "A cheer from ⁨Ahmad⁩. Do 1 page tonight to keep your grace day." });
+    const nameless = renderNotification({ ...slot, cheer: { kind: "cheer", buddy: " ", clause: "clause.grace" } }, "en", () => null);
+    expect(nameless.body).toBe(renderNotification(slot, "en", () => null).body);
+    const together = renderNotification({ ...slot, cheer: { kind: "together", buddy: "Ahmad", clause: "clause.grace" } }, "ar", () => null);
+    expect(together.body).toBe("من ⁨Ahmad⁩: «يومي احتُسب، فماذا عن يومك؟» يكفي صفحة واحدة الليلة ليبقى يوم السماح.");
+  });
+
+  it("carries the patch's fields through the reminder data check (3.1, 3.18)", () => {
+    const data = { source: "hafiz-reminder", logId: "n1", type: "makeup_window", localDate: "2026-11-12", route: "wird", at: 1, contentKey: "k" };
+    expect(isReminderData({ ...data, gate: "wird:2026-11-12", largeIcon: "zayt_n_warm", sensitive: true, publicTitle: "Hafiz: today's wird" })).toBe(true);
+    expect(isReminderData({ ...data, type: "season" })).toBe(true);
   });
 });

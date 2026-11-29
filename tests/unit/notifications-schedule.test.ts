@@ -203,6 +203,36 @@ afterEach(async () => {
 });
 
 describe("rescheduleReminders", () => {
+  it("hands the patch its fields: the gate, the large icon, and the public title on sensitive families (3.1, 3.18)", async () => {
+    // Yesterday was missed after a 5-day run: today opens with the make-up reminder, which is sensitive.
+    await seed(lastDays(5, -2));
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    const makeUp = fake.scheduled.find((item) => item.data.type === "makeup_window" && item.data.localDate === TODAY)!;
+    expect(makeUp.data).toMatchObject({ gate: `wird:${TODAY}`, largeIcon: "zayt_n_warm", sensitive: true, publicTitle: "Hafiz: today's wird" });
+    const evening = fake.scheduled.find((item) => item.data.type === "streak_at_risk")!;
+    expect(evening.data.gate).toBe(`wird:${evening.data.localDate}`);
+    expect(evening.data.sensitive).toBeUndefined();
+    expect(evening.data.publicTitle).toBeUndefined();
+    // With Show Zayt off there is no large icon.
+    await store.db.runAsync("INSERT OR REPLACE INTO user_settings (key, value, updated_at) VALUES ('habit_hide_zayt', 'true', ?)", [
+      new Date().toISOString(),
+    ]);
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    expect(fake.scheduled.every((item) => item.data.largeIcon === undefined)).toBe(true);
+  });
+
+  it("plans the wird reminders only on the reminder device the account names (D-59)", async () => {
+    await seed(lastDays(5));
+    const put = (key: string, value: string) =>
+      store.db.runAsync("INSERT OR REPLACE INTO user_settings (key, value, updated_at) VALUES (?, ?, ?)", [key, value, new Date().toISOString()]);
+    await put("habit_reminder_device", "other-device");
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    expect(fake.scheduled.filter((item) => item.data.type !== "review_reminder" && item.data.type !== "friday_kahf")).toEqual([]);
+    await put("device_install_key_id", "other-device");
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    expect(fake.scheduled.some((item) => item.data.type === "wird_reminder")).toBe(true);
+  });
+
   it("schedules dated reminders for the next 7 days and logs each one", async () => {
     await seed(lastDays(5));
     const result = await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
@@ -221,7 +251,9 @@ describe("rescheduleReminders", () => {
     const first = fake.scheduled.find((item) => item.data.type === "wird_reminder" && item.data.localDate === TODAY)!;
     expect(first.data.at).toBe(at(TODAY, 5, 20).getTime());
     expect(first.request.remindLaterAction).toBe(true);
-    expect(first.request.title).toBe("Today's wird");
+    // Five wird days in a row with no setup date: today can be the sixth, so the morning uses the
+    // first-week family (2.6 LS-2, 8.2.3).
+    expect(first.request.title).toBe("Your first week");
   });
 
   it("is idempotent: a second run keeps every reminder", async () => {
@@ -310,7 +342,7 @@ describe("rescheduleReminders", () => {
     ]);
     await rescheduleReminders(store.db, { now: at(TODAY, 3) });
     const wird = fake.scheduled.find((item) => item.data.type === "wird_reminder")!;
-    expect(wird.request.title).toBe("وِرد اليوم");
+    expect(wird.request.title).toBe("أسبوعك الأول");
   });
 
   it("sets the app-icon badge only when enabled and today is open (AMB-04)", async () => {

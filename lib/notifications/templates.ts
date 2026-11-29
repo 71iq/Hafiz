@@ -17,10 +17,11 @@ import { COUNTED_FOR_BACKOFF, WIRD_TYPES, type NotificationType, type PlannedSlo
  * behind. Zayt lines need Show Zayt.
  *
  * The evening cue draws from the family of its evening kind (2.5.1): first week, calm, grace stake,
- * streak, milestone or gain. Stake lines need the planner's proof: `stake.streak` lines need loss
- * words allowed at the slot (lossWords) and the matching `restart` or `hold`; `stake.grace` lines
- * need grace-stake words (graceStakeWords). The month and buddy kinds have no source yet and use
- * the gain lines. Lines tagged `adult` need an adult profile.
+ * streak, milestone, month or gain. Stake lines need the planner's proof: `stake.streak` lines need
+ * loss words allowed at the slot (lossWords) and the matching `restart` or `hold`; `stake.grace`
+ * lines need grace-stake words (graceStakeWords). The buddy kind has no source yet (WP-21) and uses
+ * the gain lines. Lines tagged `adult` need an adult profile. The morning follows the lifecycle
+ * (2.6): the first-week family in LS-2 and the returning family in LS-9.
  *
  * Template values (PlannedSlot.vars) are raw: counts as numbers, prayers and cutoffs as keys or
  * "HH:MM", steps encoded by encodeStep, the earn-back path as its 8.2.9 key with `pathWeekday`.
@@ -41,6 +42,12 @@ import { COUNTED_FOR_BACKOFF, WIRD_TYPES, type NotificationType, type PlannedSlo
  * - dayOrd: the first-week day tonight would make, or the earn-back window day; fwDay its number.
  * - first: the current run is the first (firstRun); one: a one-page minimum on a page plan.
  * - kDays, milestoneDays, lifetimeMilestone: the milestone evening's distance and target, by kind.
+ * - needDays, count, target: the month ring's wird days still needed, so far and its target.
+ * - yW: yesterday is a wird day.
+ * - season: the season of an invitation (3.1), "ramadan" or "muharram"; a line names its own.
+ * - l3: 8 wird days or more before the date, the LS-3 entry (`L3+`, 3.3).
+ * - multiDevice: another device was active in the last 7 days (2.9.3), so the evening kinds,
+ *   bedtime, make-up and earn-back families use only their `cond` lines.
  */
 export type TemplateVar =
   | "days"
@@ -74,18 +81,28 @@ export type TemplateVar =
   | "one"
   | "kDays"
   | "milestoneDays"
-  | "lifetimeMilestone";
+  | "lifetimeMilestone"
+  | "needDays"
+  | "count"
+  | "target"
+  | "yW"
+  | "season"
+  | "l3"
+  | "multiDevice";
 
 /** The pool a slot draws from. */
 export type TemplateFamily =
   | "wird"
   | "start"
+  | "firstWeekMorning"
+  | "returning"
   | "gain"
   | "firstWeekEvening"
   | "calm"
   | "graceStake"
   | "streakEvening"
   | "milestone"
+  | "monthEvening"
   | "bedtime"
   | "makeUp"
   | "graceUsed"
@@ -118,18 +135,25 @@ export type NotificationTemplate = Readonly<{
   zayt: boolean;
   /** The family's `*` line. */
   fallback: boolean;
+  /** A season line names its season (8.2.15), so it needs the slot's season to be that one. */
+  season?: string;
+  /** A `cond` line reads true even if today was done on another device (2.9.3). */
+  cond: boolean;
 }>;
 
 /** Which type each family belongs to. */
 const FAMILY_TYPE: Readonly<Record<TemplateFamily, NotificationType>> = {
   wird: "wird_reminder",
   start: "wird_reminder",
+  firstWeekMorning: "wird_reminder",
+  returning: "wird_reminder",
   gain: "streak_at_risk",
   firstWeekEvening: "streak_at_risk",
   calm: "streak_at_risk",
   graceStake: "streak_at_risk",
   streakEvening: "streak_at_risk",
   milestone: "streak_at_risk",
+  monthEvening: "streak_at_risk",
   bedtime: "late_reminder",
   makeUp: "makeup_window",
   graceUsed: "grace_used",
@@ -140,7 +164,7 @@ const FAMILY_TYPE: Readonly<Record<TemplateFamily, NotificationType>> = {
   comeback7: "comeback",
   comeback14: "comeback",
   comeback30: "comeback",
-  season: "comeback",
+  season: "season",
   kahf: "friday_kahf",
   kahfMerged: "friday_kahf",
   quiet: "quiet_notice",
@@ -160,6 +184,7 @@ export const TYPE_FAMILY: Readonly<Record<NotificationType, TemplateFamily>> = {
   comeback: "comebackShort",
   review_reminder: "review",
   quiet_notice: "quiet",
+  season: "season",
 };
 
 /** Variables a line can print, mapped to the planner's value; aliases (8.0) share one value. */
@@ -183,6 +208,10 @@ const VARIABLE_VALUE: Readonly<Record<string, TemplateVar>> = {
   milestoneDays: "milestoneDays",
   lifetimeMilestone: "lifetimeMilestone",
   lifetimeMilestoneN: "lifetimeMilestone",
+  needDays: "needDays",
+  need: "needDays",
+  count: "count",
+  target: "target",
 };
 
 /** Predicates the planner can prove today, and the flag or value each needs. */
@@ -192,12 +221,13 @@ const PREDICATE_NEEDS: Readonly<Record<string, readonly TemplateVar[]>> = {
   S: ["surah"],
   prayer: ["prayer"],
   streak: ["streakShown"],
-  "L3+": ["lifetime"],
+  "L3+": ["l3"],
   grace: ["graceCovers"],
   cond: [],
   // No cheer prefix exists yet (3.17), so a line that never takes one is always eligible.
   noPrefix: [],
   first: ["first"],
+  yW: ["yW"],
   one: ["one"],
   "stake.streak": ["lossWords"],
   "stake.grace": ["graceStakeWords"],
@@ -210,6 +240,8 @@ const PREDICATE_NEEDS: Readonly<Record<string, readonly TemplateVar[]>> = {
 /** Predicates that fix a number: the first-week day and the milestone distance (8.2.4). */
 const PREDICATE_VALUES: readonly Readonly<{ pattern: RegExp; name: TemplateVar }>[] = [
   { pattern: /^day (\d)(?: to (\d))?$/, name: "dayOrd" },
+  // 8.2.3: the first-week morning names the next wird day's number, which the planner puts in dayOrd.
+  { pattern: /^next (\d)(?: to (\d))?$/, name: "dayOrd" },
   { pattern: /^k (?:= )?(\d)(?: to (\d))?$/, name: "kDays" },
 ];
 
@@ -235,14 +267,26 @@ const SHARED_FAMILIES: Readonly<Record<string, readonly Readonly<{ family: Templ
 
 const GAP_TIER = /^gap (2-6|7-13|14-29|30\+)$/;
 
+/** 8.2.15: each season line and the season it names. */
+const SEASON_OF_KEY: Readonly<Record<string, string>> = {
+  notifTSeasonRamadan: "ramadan",
+  notifTSeasonMuharram: "muharram",
+};
+
 function templateFromMeta(key: string, meta: CopyMeta): NotificationTemplate | null {
   if (meta.surface !== "notification") return null;
   const family = meta.family as TemplateFamily;
   if (!(family in FAMILY_TYPE)) return null;
   const needs = new Set<TemplateVar>();
   const values: Partial<Record<TemplateVar, readonly number[]>> = {};
+  const without: TemplateVar[] = [];
   for (const pred of meta.preds ?? []) {
     if (GAP_TIER.test(pred)) continue;
+    // 8.2.3 twins: a day-2 line for a first week that follows a broken first run.
+    if (pred === "not first") {
+      without.push("first");
+      continue;
+    }
     const fixed = predicateValues(pred);
     if (fixed) {
       needs.add(fixed.name);
@@ -268,9 +312,12 @@ function templateFromMeta(key: string, meta: CopyMeta): NotificationTemplate | n
   const zayt = meta.voice === "zayt";
   if (zayt) needs.add("zayt");
   if (meta.adult) needs.add("adult");
-  // A season line is the Ramadan invitation, which a dormant user gets on its first day (6.3).
-  if (family === "season") needs.add("ramadan");
-  const without: TemplateVar[] = [];
+  // A season line names its season, so it needs the slot to be that season's invitation (8.2.15).
+  const season = family === "season" ? SEASON_OF_KEY[key] : undefined;
+  if (family === "season") {
+    if (!season) return null;
+    needs.add("season");
+  }
   if (family === "makeUp" && !needs.has("graceCovers")) without.push("graceCovers");
   return {
     id: key,
@@ -283,6 +330,8 @@ function templateFromMeta(key: string, meta: CopyMeta): NotificationTemplate | n
     stakeStreak: (meta.preds ?? []).includes("stake.streak"),
     zayt,
     fallback: meta.fallback === true,
+    ...(season ? { season } : {}),
+    cond: (meta.preds ?? []).includes("cond"),
   };
 }
 
@@ -308,6 +357,7 @@ const REVIEW_TEMPLATES: readonly NotificationTemplate[] = [1, 2, 3, 4, 5, 6, 7, 
   stakeStreak: false,
   zayt: false,
   fallback: index === 1,
+  cond: false,
 }));
 
 export const NOTIFICATION_TEMPLATES: readonly NotificationTemplate[] = [
@@ -354,10 +404,30 @@ function present(vars: TemplateVars, name: TemplateVar): boolean {
   return value !== undefined && value !== null && value !== "";
 }
 
+/**
+ * 2.9.3: families whose lines may name today as still open; under multiDevice only their `cond`
+ * lines are eligible, because another device may have finished the day before this one syncs.
+ */
+const COND_FAMILIES: ReadonlySet<TemplateFamily> = new Set<TemplateFamily>([
+  "gain",
+  "firstWeekEvening",
+  "calm",
+  "graceStake",
+  "streakEvening",
+  "milestone",
+  "monthEvening",
+  "bedtime",
+  "makeUp",
+  "earnBack",
+  "earnBackDay",
+]);
+
 function eligible(template: NotificationTemplate, vars: TemplateVars): boolean {
+  if (present(vars, "multiDevice") && COND_FAMILIES.has(template.family) && !template.cond) return false;
   return (
     template.needs.every((name) => present(vars, name)) &&
     template.without.every((name) => !present(vars, name)) &&
+    (template.season === undefined || vars.season === template.season) &&
     Object.entries(template.values).every(([name, allowed]) => allowed!.includes(Number(vars[name as TemplateVar])))
   );
 }
@@ -416,6 +486,12 @@ export function chooseTemplate(input: {
   }
   return [...usable].sort((a, b) => (lastUse.get(a.id) ?? -Infinity) - (lastUse.get(b.id) ?? -Infinity))[0];
 }
+
+/** 8.1 notifTitleSeason: the season's name. */
+const SEASON_LABEL: Readonly<Record<string, NotificationStringKey>> = {
+  ramadan: "notifSeasonRamadan",
+  muharram: "notifSeasonMuharram",
+};
 
 const PRAYER_KEYS: Readonly<Record<PrayerName, NotificationStringKey>> = {
   fajr: "notifPrayerFajr",
@@ -506,6 +582,12 @@ function titleKeysOf(
       return ["notifTitleWird"];
     case "start":
       return ["notifTitleStart"];
+    case "firstWeekMorning":
+      return ["notifTitleFirstWeek"];
+    case "returning":
+      return ["notifTitleReturning"];
+    case "monthEvening":
+      return ["notifTitleMonth"];
     case "gain":
       return vars.streakShown && vars.days !== undefined ? ["notifTitleGain"] : ["notifTitleTonight"];
     case "firstWeekEvening":
@@ -533,11 +615,12 @@ function titleKeysOf(
       return ["notifTitleQuiet"];
     case "review":
       return ["notifTitleReview"];
+    case "season":
+      return ["notifTitleSeason", "notifTitleComeback"];
     case "comebackShort":
     case "comeback7":
     case "comeback14":
     case "comeback30":
-    case "season":
       return ["notifTitleComeback"];
   }
 }
@@ -577,8 +660,16 @@ function copyValues(
       case "kDays":
       case "milestoneDays":
       case "lifetimeMilestone":
+      case "needDays":
+      case "count":
+      case "target":
         values[name] = Number(raw);
         break;
+      case "season": {
+        const label = SEASON_LABEL[String(raw)];
+        if (label) values.season = notificationsStrings[language][label];
+        break;
+      }
       default:
         break;
     }
@@ -593,11 +684,25 @@ function copyValues(
 }
 
 /**
+ * 3.17, 8.2.17: a cheer's body, its prefix in the receiver's language and the slot's own clause,
+ * or null when either cannot be filled, so the slot keeps its own line.
+ */
+function cheerBody(
+  cheer: NonNullable<PlannedSlot["cheer"]>,
+  values: CopyValues,
+  options: Readonly<{ language: Language }>,
+): string | null {
+  const prefix = renderCopy(`cheer.${cheer.kind}.prefix`, { buddy: cheer.buddy }, options);
+  const clause = renderCopy(cheer.clause, values, options);
+  return prefix !== null && clause !== null ? `${prefix} ${clause}` : null;
+}
+
+/**
  * The title and body for a planned slot in `language`. A slot whose template is gone (an older plan)
  * or whose values no longer fill it falls back to its family's always-true line.
  */
 export function renderNotification(
-  slot: Pick<PlannedSlot, "type" | "templateId" | "vars">,
+  slot: Pick<PlannedSlot, "type" | "templateId" | "vars" | "cheer">,
   language: Language,
   surahNames: SurahNames,
 ): { title: string; body: string } {
@@ -609,6 +714,8 @@ export function renderNotification(
     titleKeysOf(family, template, slot.vars)
       .map((key) => renderCopy(key, values, options))
       .find((text) => text !== null) ?? notificationsStrings[language].notifTitleWird;
+  const cheered = slot.cheer ? cheerBody(slot.cheer, values, options) : null;
+  if (cheered !== null) return { title, body: cheered };
   const body = template ? renderCopy(template.key, values, options) : null;
   if (body !== null) return { title, body };
   const fallback = NOTIFICATION_TEMPLATES.find(

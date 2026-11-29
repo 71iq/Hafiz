@@ -1,5 +1,6 @@
 import {
   engagementTimes,
+  eveningCueAt,
   type EngagementClockInput,
   type EngagementProfile,
   type EngagementTimes,
@@ -7,7 +8,9 @@ import {
 import { realDeadline, type RealDeadline } from "@/lib/engagement/deadline";
 import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import { eveningKind, type EveningHistory, type EveningKind } from "@/lib/engagement/evening";
-import { deriveFacts, gapBefore, type EngagementFacts } from "@/lib/engagement/facts";
+import { deriveFacts, gapBefore, lastWirdDay, type EngagementFacts } from "@/lib/engagement/facts";
+import { hasBuildingHistory, lifecycleOf, type LifecycleState } from "@/lib/engagement/lifecycle";
+import { monthGoalFact, type MonthGoal, type MonthGoalLookup } from "@/lib/engagement/month";
 import { fullMinimum, makeUpStep, type PlanUnit } from "@/lib/engagement/step";
 import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
 import { isRestDay } from "@/lib/habit/rest-days";
@@ -36,6 +39,7 @@ import {
   encodeStep,
   hasTemplate,
   isMergedKahf,
+  isWirdNotification,
   templateById,
   type TemplateFamily,
   type TemplateUse,
@@ -43,6 +47,9 @@ import {
 } from "@/lib/notifications/templates";
 import {
   COUNTED_FOR_BACKOFF,
+  type CheerClause,
+  type CheerKind,
+  type NotificationIcon,
   type NotificationType,
   type PlannedSlot,
   type ReminderPrefs,
@@ -94,10 +101,35 @@ const START_STOP_DAY = 28;
 
 /**
  * 3.4 priority under a collision or a cap; lower keeps its place: Later 0, al-Kahf 1, morning or
- * make-up 2, earn-back 3, evening 4, the grace note 5, bedtime 6, second sitting 7. The grace note
- * after the cutoff gives way to the evening cue under the wird cap.
+ * make-up 2, earn-back 3, evening 4, the grace note 5, bedtime 6, second sitting 7, season 8. The
+ * grace note after the cutoff gives way to the evening cue under the wird cap.
  */
-const PRIORITY = { later: 0, kahf: 1, morning: 2, earnBack: 3, evening: 4, grace: 5, bedtime: 6, review: 7 } as const;
+const PRIORITY = {
+  later: 0,
+  kahf: 1,
+  morning: 2,
+  earnBack: 3,
+  evening: 4,
+  grace: 5,
+  bedtime: 6,
+  review: 7,
+  season: 8,
+} as const;
+/** 2.3: the evening cue and the bedtime reminder keep 90 minutes apart; F can come closer to L. */
+const EVENING_BEDTIME_MINUTES = 90;
+/** 3.11: season invitations reach someone away, but not after a year without a wird day. */
+const SEASON_WITHIN_DAYS = 365;
+/** 8.2.15: 1 Ramadan reaches LS-8 to LS-10; 1 Muharram only LS-10. */
+const SEASON_STATES: Readonly<Record<Season, readonly LifecycleState[]>> = {
+  ramadan: ["LS-8", "LS-10"],
+  muharram: ["LS-10"],
+};
+
+/** 3.1 season: the invitations a date can carry (8.2.15). */
+export type Season = "ramadan" | "muharram";
+
+/** 3.17: a cheer from a linked person, waiting for the receiver's next reminder on its date. */
+export type PendingCheer = Readonly<{ kind: CheerKind; buddy: string; localDate: LocalDate }>;
 
 /** NOT-09, spec 8.11. */
 export type BackoffLevel = 0 | 1 | 2;
@@ -157,6 +189,28 @@ export type PlannerInput = Readonly<{
    * history. Each entry wins over the kind read from that date's delivered evening cue.
    */
   pastEvenings?: ReadonlyMap<LocalDate, EveningKind>;
+  /**
+   * D-59: this device plans the wird reminders. Any other device plans only its own Later and the
+   * extras turned on there (al-Kahf, the second sitting), so the daily caps hold per account.
+   * Left out, this device is the reminder device.
+   */
+  reminderDevice?: boolean;
+  /** 2.9.3 multiDevice: another device was active in the last 7 days. Left out, false. */
+  multiDevice?: boolean;
+  /** 2.4 monthGoal for a date's facts (D-36), so the month evening can be chosen. Left out, off. */
+  monthGoal?: MonthGoalLookup;
+  /**
+   * 3.11, 8.2.15: the season invitation a date carries. Left out, 1 Ramadan from isRamadanStart.
+   */
+  seasonOn?: (date: LocalDate) => Season | null;
+  /** 3.17: a cheer waiting for the receiver's next wird-type notification today, or null. */
+  cheer?: PendingCheer | null;
+  /** 3.8: the learned evening start for a date (WP-11), which moves V. */
+  learnedEveningStart?: (date: LocalDate) => Date | null;
+  /** D-49: the usual evening start when the fade was accepted (WP-11); the evening cue moves to F. */
+  fadeUsualStart?: (date: LocalDate) => Date | null;
+  /** 2.3 F: a session has started today, so today's fallback evening cue is not sent. */
+  sessionStartedToday?: boolean;
   /** 0 is Sunday. Weekly back-off reminds on this day. */
   weekStart: number;
   backoff: BackoffLevel;
@@ -200,7 +254,18 @@ export type SkipReason =
 export type SkippedSlot = Readonly<{ type: NotificationType; localDate: LocalDate; at: Date; reason: SkipReason }>;
 /** The evening kind chosen for a date's evening cue (2.5.1), with the stake class behind it (M-18). */
 export type PlannedEvening = Readonly<{ localDate: LocalDate; kind: EveningKind; stake: EngagementFacts["stake"] }>;
-export type PlanResult = Readonly<{ slots: PlannedSlot[]; skipped: SkippedSlot[]; evenings: PlannedEvening[] }>;
+export type PlanResult = Readonly<{
+  slots: PlannedSlot[];
+  skipped: SkippedSlot[];
+  evenings: PlannedEvening[];
+  /**
+   * 3.17: the pending cheer rides a slot of this plan. False when no wird-type notification is
+   * left today before R_day, so Home shows it instead (cheer.home).
+   */
+  cheerPlaced: boolean;
+  /** 2.6: today's lifecycle state, from the facts at the anchor. */
+  lifecycle: LifecycleState | null;
+}>;
 
 /** 3.5: which daily allowance a notification uses. */
 type Bucket = "wird" | "bedtime" | "extra";
@@ -323,6 +388,8 @@ export function engagementClockOf(input: PlannerInput): EngagementClockInput {
     ramadanAnchor: input.prefs.ramadanAnchor,
     isRamadan: input.isRamadan,
     sleepMinutes: input.sleepMinutes ?? DEFAULT_SLEEP_MINUTES,
+    ...(input.learnedEveningStart ? { learnedEveningStart: input.learnedEveningStart } : {}),
+    ...(input.fadeUsualStart ? { fadeUsualStart: input.fadeUsualStart } : {}),
   };
 }
 
@@ -338,14 +405,14 @@ export function bedtimeMinutesOf(sleepMinutes: number): number {
   return evening - LATER_BEFORE_SLEEP_MINUTES;
 }
 
-/** 2.5.1: the evening family for a kind. Kinds without lines in this build (buddy, month) use the gain lines. */
+/** 2.5.1: the evening family for a kind. The buddy kind has no source in this build (WP-21) and uses the gain lines. */
 const KIND_FAMILY: Readonly<Record<EveningKind, TemplateFamily>> = {
   firstWeek: "firstWeekEvening",
   calm: "calm",
   streakStake: "streakEvening",
   buddy: "gain",
   milestone: "milestone",
-  month: "gain",
+  month: "monthEvening",
   graceStake: "graceStake",
   gain: "gain",
 };
@@ -361,6 +428,8 @@ function kindOfFamily(family: TemplateFamily | undefined): EveningKind | null {
       return "streakStake";
     case "milestone":
       return "milestone";
+    case "monthEvening":
+      return "month";
     case "graceStake":
       return "graceStake";
     case "gain":
@@ -389,7 +458,7 @@ function isEveningSpaced(type: string): boolean {
  */
 export function planNotifications(input: PlannerInput): PlanResult {
   const { now, clock, prefs } = input;
-  if (!prefs.enabled) return { slots: [], skipped: [], evenings: [] };
+  if (!prefs.enabled) return { slots: [], skipped: [], evenings: [], cheerPlaced: false, lifecycle: null };
   const today = clock.dateOf(now);
   const horizon = input.horizonDays ?? PLAN_HORIZON_DAYS;
   const dayTimesInput: DayTimesInput = {
@@ -425,6 +494,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
     streakShown: streakShown ? 1 : undefined,
     hasPlan: input.habit.hasPlan ? 1 : undefined,
     adult: child ? undefined : 1,
+    multiDevice: input.multiDevice ? 1 : undefined,
   };
   const sharedVars = (date: LocalDate): TemplateVars => ({ ...stepVars, surah: input.facts(date).surah });
   // Lifetime and gaps read the stored days: the projection summarizes older history and adds no wird days.
@@ -434,22 +504,31 @@ export function planNotifications(input: PlannerInput): PlanResult {
     const count = lifetimeWirdDays(storedDays, addDays(date, -1));
     return count >= 3 ? count : undefined;
   };
+  // 3.3 `L3+`: lines about the record need 8 wird days before the date (the LS-3 entry).
+  const historyVars = (date: LocalDate): TemplateVars => ({
+    lifetime: lifetimeBefore(date),
+    l3: hasBuildingHistory(lifetimeWirdDays(storedDays, addDays(date, -1))) ? 1 : undefined,
+  });
   const streakDays = (length: number) => (streakShown && length >= 1 ? length : undefined);
   const tomorrowCutoff = (date: LocalDate) => (input.prayers(addDays(date, 1)) ? "dhuhr" : "12:30");
   // Facts read every settled day (WP-02); the projector gives them without a replay per instant.
-  const factsMemo = new Map<string, EngagementFacts>();
-  const factsAt = (date: LocalDate, at: Date): EngagementFacts => {
+  const stateMemo = new Map<string, { facts: EngagementFacts; month: MonthGoal | null }>();
+  const stateAt = (date: LocalDate, at: Date) => {
     // From V to L nothing settles (yesterday's make-up closed at C, before V), so the bedtime
     // reminder reads the evening's facts.
     const V = engagementFor(date).eveningAt;
     const instant =
       V && at.getTime() >= V.getTime() && at.getTime() <= engagementFor(date).sleepDayAt.getTime() ? V : at;
     const key = `${date}|${instant.getTime()}`;
-    const known = factsMemo.get(key);
+    const known = stateMemo.get(key);
     if (known) return known;
     const projection = project(date, instant);
+    const settled = project.settledDays(date, instant);
+    // 2.4 monthGoal: the month ring as the settled days leave it, with yesterday while it can be made up.
+    const month =
+      input.monthGoal?.(settled, date, projection.snapshot.streak.makeUpPending ? addDays(date, -1) : null) ?? null;
     const facts = deriveFacts({
-      days: project.settledDays(date, instant),
+      days: settled,
       snapshot: projection.snapshot,
       grace: projection.grace,
       rules,
@@ -459,10 +538,14 @@ export function planNotifications(input: PlannerInput): PlanResult {
       minimum: input.minimum,
       restDay: restOn(date),
       restDays: restOn,
+      multiDevice: input.multiDevice ?? false,
+      monthGoal: monthGoalFact(month),
     });
-    factsMemo.set(key, facts);
-    return facts;
+    const state = { facts, month };
+    stateMemo.set(key, state);
+    return state;
   };
+  const factsAt = (date: LocalDate, at: Date): EngagementFacts => stateAt(date, at).facts;
   const deadlineAt = (date: LocalDate, facts: EngagementFacts, evening: EveningKind | null, at: Date): RealDeadline =>
     realDeadline({ facts, times: engagementFor(date), yesterday: engagementFor(addDays(date, -1)), evening, now: at });
   // 2.3: when R is after midnight, the night until W belongs to yesterday, so no line says "today"
@@ -490,6 +573,11 @@ export function planNotifications(input: PlannerInput): PlanResult {
     input.delivered.filter((item) => item.type === "late_reminder").map((item) => item.localDate),
   );
   const elsewhere = input.elsewhere !== null && input.elsewhere !== undefined;
+  // D-59: only the reminder device plans the wird reminders.
+  const planWird = input.reminderDevice !== false;
+  const seasonOf = (date: LocalDate): Season | null =>
+    input.seasonOn ? input.seasonOn(date) : input.isRamadanStart(date) ? "ramadan" : null;
+  let todayLifecycle: LifecycleState | null = null;
 
   const candidates: Candidate[] = [];
   const skipped: SkippedSlot[] = [];
@@ -535,7 +623,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
     // LS-E (2.6): someone who keeps the wird elsewhere gets nothing about it but their own Later.
     if (elsewhere) continue;
 
-    // Morning slot: one of make-up, earn-back, grace note, wird reminder or comeback.
+    // Morning slot: one of make-up, earn-back, grace note, wird reminder, comeback or season.
     const morning = project(date, times.anchorAt);
     const headline = morning.snapshot.headline;
     const length = morning.snapshot.streak.length;
@@ -544,9 +632,50 @@ export function planNotifications(input: PlannerInput): PlanResult {
       ...base,
       days: streakDays(length),
       nextDays: streakShown && length >= 1 ? length + 1 : undefined,
-      lifetime: lifetimeBefore(date),
+      ...historyVars(date),
       prayer: prayerVar,
     };
+    // 2.6: the day's lifecycle state, from the facts at the anchor.
+    const morningFacts = factsAt(date, times.anchorAt);
+    const lifecycle = lifecycleOf({
+      facts: morningFacts,
+      days: toDayMap(project.settledDays(date, times.anchorAt)),
+      hasPlan: input.habit.hasPlan ?? false,
+      startSince: input.startSince ?? null,
+      restDays: restOn,
+    }).state;
+    if (date === today) todayLifecycle = lifecycle;
+
+    // 3.11, 8.2.15: 1 Ramadan (LS-8 to LS-10) and 1 Muharram (LS-10) bring one season invitation
+    // within a year of the last wird day, in place of that morning's wird-type cue (3.4). It follows
+    // the comeback switch, which it replaced for the Ramadan invitation.
+    const season = seasonOf(date);
+    const awaySince = lastWirdDay(storedDays, addDays(date, -1)) ?? input.startSince ?? null;
+    const seasonDue =
+      planWird &&
+      prefs.types.comeback &&
+      season !== null &&
+      SEASON_STATES[season].includes(lifecycle) &&
+      awaySince !== null &&
+      diffDays(awaySince, date) <= SEASON_WITHIN_DAYS &&
+      !isCoveredToday(morning.snapshot) &&
+      !isSetAsideToday(morning.snapshot, input.habit.pause, date) &&
+      morning.snapshot.headline.kind !== "paused";
+    if (seasonDue) {
+      add({
+        type: "season",
+        family: "season",
+        at: times.anchorAt,
+        vars: { ...base, season },
+        // 7.4: the tap opens Home, whose welcome back opens the step.
+        route: "home",
+        priority: PRIORITY.season,
+        exemptQuiet: true,
+        backoff: false,
+        bucket: "extra",
+        morning: true,
+      });
+    }
     // Slots at the anchor come at the time the user chose for reminders (3.6), so the quiet night,
     // which keeps unasked-for messages out of the night, does not apply to them. Otherwise an anchor
     // such as 90 minutes after Isha could never fire.
@@ -611,6 +740,8 @@ export function planNotifications(input: PlannerInput): PlanResult {
     // A planned make-up reminder with the grace lines, which the grace note folds into (8.2.7).
     let graceMakeUpPlanned = false;
     if (
+      planWird &&
+      !seasonDue &&
       makeUp.headline.kind === "make_up_open" &&
       input.now.getTime() < cutoffAt.getTime() &&
       !isSetAsideToday(makeUp, input.habit.pause, date) &&
@@ -642,7 +773,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
         bucket: "wird",
         morning: true,
       });
-    } else if (!isCoveredToday(morning.snapshot)) {
+    } else if (planWird && !seasonDue && !isCoveredToday(morning.snapshot)) {
       if (headline.kind === "earn_back") {
         // Window day 1 gets its one note below; days 2 and 3 the earn-back day lines.
         if (headline.earnBack.windowStart !== date && prefs.types.wird_reminder) {
@@ -675,15 +806,26 @@ export function planNotifications(input: PlannerInput): PlanResult {
           morningCandidate({ type: "wird_reminder", family: "start", vars: wirdVars, backoff: true });
         }
       } else if (headline.kind === "at_risk" || headline.kind === "make_up_open") {
-        if (prefs.types.wird_reminder)
-          morningCandidate({ type: "wird_reminder", family: "wird", vars: wirdVars, backoff: true });
-      } else if (prefs.types.comeback) {
-        const comeback = comebackCadence(morning.days, date, weekday, input.isRamadanStart(date));
+        if (prefs.types.wird_reminder) {
+          const morningLine = morningLineOf(lifecycle, morningFacts);
+          const vars: TemplateVars = { ...wirdVars, ...morningLine.vars };
+          const usable = hasTemplate("wird_reminder", morningLine.family, slotVars(vars, times.anchorAt, true));
+          morningCandidate({
+            type: "wird_reminder",
+            family: usable ? morningLine.family : "wird",
+            vars: usable ? vars : wirdVars,
+            backoff: true,
+          });
+        }
+      } else if (prefs.types.comeback && lifecycle !== "LS-10") {
+        // LS-10 (2.6, 3.3) gets the season invitations only. The Ramadan invitation is a season
+        // notification now (3.1), sent above when it is due.
+        const comeback = comebackCadence(morning.days, date, weekday, false);
         if (comeback) {
-          const family = comeback.ramadan ? "season" : comebackTier(gapBefore(storedDays, date, restOn));
+          const family = comebackTier(gapBefore(storedDays, date, restOn));
           morningCandidate({
             type: "comeback",
-            vars: { ...base, lifetime: lifetimeBefore(date), ramadan: comeback.ramadan ? 1 : undefined },
+            vars: { ...base, ...historyVars(date) },
             family,
             backoff: comeback.backoff,
             // 7.4: after 7 or more days away the tap opens Home, whose welcome back opens the step.
@@ -703,7 +845,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
     const graceShown = [...input.delivered, ...(input.late ?? [])].some(
       (item) => item.type === "makeup_window" && item.localDate === date && saidGraceCovers(item),
     );
-    if (prefs.types.grace_used && !graceShown) {
+    if (planWird && prefs.types.grace_used && !graceShown) {
       const graced = project(date, graceAt).snapshot;
       const graceDay = addDays(date, -1);
       const atAnchor = graceAt.getTime() === times.anchorAt.getTime();
@@ -737,7 +879,10 @@ export function planNotifications(input: PlannerInput): PlanResult {
 
     // The earn-back window opens when yesterday's make-up closes unmade with no grace day to cover
     // it: one note on window day 1. Other mornings cannot open one, so they are not projected again.
-    if (headline.kind === "earn_back" || (makeUp.headline.kind === "make_up_open" && makeUp.graceHeld === 0)) {
+    if (
+      planWird &&
+      (headline.kind === "earn_back" || (makeUp.headline.kind === "make_up_open" && makeUp.graceHeld === 0))
+    ) {
       earnBackOpenCandidate();
     }
 
@@ -746,11 +891,15 @@ export function planNotifications(input: PlannerInput): PlanResult {
     // side (3.4): one planned above or one already shown. A date with no morning cue near V, such as
     // the wird reminder turned off or a make-up morning at C − 90, keeps its evening. A dropped
     // evening records no kind, so the evening history holds only evenings that can be sent.
-    const V = day.eveningAt;
-    if (prefs.types.streak_at_risk && V) {
+    // After the fade (D-49) the cue comes at F instead, and today only while no session has started.
+    const V = eveningCueAt(day);
+    const fadeSkip = day.fallbackAt !== null && date === today && input.sessionStartedToday === true;
+    if (V && fadeSkip) skipped.push({ type: "streak_at_risk", localDate: date, at: V, reason: "state_changed" });
+    if (planWird && prefs.types.streak_at_risk && V && !fadeSkip) {
       const projected = project(date, V).snapshot;
       if (projected.headline.kind === "at_risk") {
         const facts = factsAt(date, V);
+        const month = stateAt(date, V).month;
         const nearMorning = (at: Date) => Math.abs(at.getTime() - V.getTime()) < WIRD_SPACING_MINUTES * MINUTE;
         // A grace note that folds into the make-up reminder is not this date's morning cue.
         const folded = (item: Candidate) => graceMakeUpPlanned && item.type === "grace_used";
@@ -772,7 +921,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
               ...base,
               days: streakDays(facts.streak),
               nextDays: streakShown && facts.streak >= 1 ? facts.streak + 1 : undefined,
-              lifetime: lifetimeBefore(date),
+              ...historyVars(date),
               g: facts.graceHeld,
               cutoff: tomorrowCutoff(date),
               dayOrd: kind === "firstWeek" ? facts.wirdDayNumber : undefined,
@@ -783,6 +932,10 @@ export function planNotifications(input: PlannerInput): PlanResult {
               lifetimeMilestone:
                 kind === "milestone" && facts.milestoneKind === "lifetime" ? facts.nextLifetimeMilestone : undefined,
               graceStakeWords: deadline.graceStakeWords ? 1 : undefined,
+              // 8.2.4 month evening: the ring's need, count and target.
+              needDays: kind === "month" && month ? month.need : undefined,
+              count: kind === "month" && month ? month.count : undefined,
+              target: kind === "month" && month ? month.target : undefined,
             };
             // A kind whose lines all need a value this date lacks falls back to the gain lines.
             const family = KIND_FAMILY[kind];
@@ -833,7 +986,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
     // covers tonight), never for a child, at most twice in any 7 days. Planning within 15 minutes
     // of L schedules no new one for today, but keeps one already set.
     const L = day.bedtimeAt;
-    if (prefs.types.late_reminder && !child) {
+    if (planWird && prefs.types.late_reminder && !child) {
       const lateDay = project(date, L).snapshot;
       if (lateDay.headline.kind === "at_risk" && lateDay.streak.length >= 2) {
         const facts = factsAt(date, L);
@@ -927,9 +1080,15 @@ export function planNotifications(input: PlannerInput): PlanResult {
     skipped.push(...final.skippedHere);
     for (const candidate of final.dropped) skipped.push(skipOf(candidate, "cap"));
     accepted.push(...final.kept);
-    if (dayStart !== null)
-      projectedIgnored = dayStart + final.kept.filter(countedForBackoff).length;
+    if (dayStart !== null) projectedIgnored = dayStart + final.kept.filter(countedForBackoff).length;
   }
+
+  // 3.1, D-48: the escalation every surface shows at a slot's instant, for its large icon.
+  const moodAt = (candidate: Candidate): RealDeadline["escalation"] => {
+    const facts = factsAt(candidate.localDate, candidate.at);
+    const evening = facts.dayOpen ? (eveningKinds.get(candidate.localDate) ?? null) : null;
+    return deadlineAt(candidate.localDate, facts, evening, candidate.at).escalation;
+  };
 
   // Templates, in time order so earlier slots count toward later no-repeat checks.
   const random = input.random ?? Math.random;
@@ -952,6 +1111,8 @@ export function planNotifications(input: PlannerInput): PlanResult {
     history.push({ templateId: template.id, at: candidate.at });
     const vars: Record<string, string | number> = {};
     for (const [key, value] of Object.entries(candidate.vars)) if (value !== undefined) vars[key] = value;
+    const wird = isWirdNotification(candidate.type, template.id);
+    const icon = input.showZayt ? iconOf(candidate, template.family, moodAt(candidate)) : null;
     slots.push({
       type: candidate.type,
       localDate: candidate.localDate,
@@ -960,10 +1121,138 @@ export function planNotifications(input: PlannerInput): PlanResult {
       vars,
       route: candidate.route,
       ...(candidate.existingOnly ? { existingOnly: true } : {}),
+      // 3.2 step 4: the gate on every wird-type notification but the user's own Later (2.8.1).
+      ...(wird && candidate.type !== "remind_later" ? { gate: `wird:${candidate.localDate}` } : {}),
+      ...(icon ? { largeIcon: icon } : {}),
+      ...(SENSITIVE_FAMILIES.has(template.family) ? { sensitive: true } : {}),
     });
   }
+
+  // 3.17: a pending cheer rides the next wird-type notification still planned today before R_day,
+  // outside the quiet night, as a prefix followed by that slot's own clause.
+  let cheerPlaced = false;
+  const cheer = input.cheer ?? null;
+  if (cheer && cheer.localDate === today) {
+    const night = engagementFor(today);
+    const index = slots.findIndex(
+      (slot) =>
+        slot.localDate === today &&
+        !slot.existingOnly &&
+        isWirdNotification(slot.type, slot.templateId) &&
+        slot.at.getTime() > now.getTime() &&
+        slot.at.getTime() < night.sleepDayAt.getTime() &&
+        !inQuietNight(night, slot.at),
+    );
+    if (index >= 0) {
+      const slot = slots[index];
+      slots[index] = {
+        ...slot,
+        cheer: { kind: cheer.kind, buddy: cheer.buddy, clause: clauseOf(slot) },
+        sensitive: true,
+        ...(input.showZayt ? { largeIcon: "zayt_n_shimmer" as const } : {}),
+      };
+      cheerPlaced = true;
+    }
+  }
+
   const plannedEvenings = new Set(slots.filter((slot) => slot.type === "streak_at_risk").map((slot) => slot.localDate));
-  return { slots, skipped, evenings: evenings.filter((item) => plannedEvenings.has(item.localDate)) };
+  return {
+    slots,
+    skipped,
+    evenings: evenings.filter((item) => plannedEvenings.has(item.localDate)),
+    cheerPlaced,
+    lifecycle: todayLifecycle,
+  };
+}
+
+/**
+ * 3.18: families whose text stays private on a secure lock screen: make-up, grace used, earn-back,
+ * comeback and returning. A cheer makes its slot sensitive too.
+ */
+const SENSITIVE_FAMILIES: ReadonlySet<TemplateFamily> = new Set<TemplateFamily>([
+  "makeUp",
+  "graceUsed",
+  "earnBack",
+  "earnBackDay",
+  "comebackShort",
+  "comeback7",
+  "comeback14",
+  "comeback30",
+  "returning",
+]);
+
+/**
+ * 3.1: the large icon for a slot. It follows the mood every surface shows at that instant (D-48):
+ * the ready still where the deadline allows it, eager while the deadline escalates, else the
+ * family's own still (a wave for starting and coming back, a shimmer for earn-back, warm for the
+ * rest). al-Kahf, the second sitting and the quiet notices are plain voice, with no Zayt.
+ */
+function iconOf(
+  candidate: Pick<Candidate, "type">,
+  family: TemplateFamily,
+  escalation: RealDeadline["escalation"],
+): NotificationIcon | null {
+  if (candidate.type === "review_reminder" || candidate.type === "quiet_notice") return null;
+  if (family === "kahf") return null;
+  if (escalation === "ready") return "zayt_n_ready";
+  if (escalation === "eager") return "zayt_n_eager";
+  switch (family) {
+    case "start":
+    case "returning":
+    case "season":
+    case "comebackShort":
+    case "comeback7":
+    case "comeback14":
+    case "comeback30":
+      return "zayt_n_wave";
+    case "earnBack":
+    case "earnBackDay":
+      return "zayt_n_shimmer";
+    default:
+      return "zayt_n_warm";
+  }
+}
+
+/** 3.17: the clause after a cheer, so a stake slot keeps its stake and a make-up its cutoff. */
+function clauseOf(slot: PlannedSlot): CheerClause {
+  const template = templateById(slot.templateId);
+  switch (template?.family) {
+    case "graceStake":
+      return "clause.grace";
+    case "streakEvening":
+      return "clause.streak";
+    case "bedtime":
+      return template.stakeStreak ? "clause.streak" : "clause.step";
+    case "makeUp":
+      return "clause.makeup";
+    default:
+      return "clause.step";
+  }
+}
+
+/**
+ * 2.6, 8.2.3, 8.2.13: the morning wird reminder's family by lifecycle state: the returning lines on
+ * days 2 to 7 after a return (LS-9), the first-week lines while today would be wird day 2 to 7
+ * (LS-2), else the regular morning lines.
+ */
+function morningLineOf(
+  lifecycle: LifecycleState,
+  facts: EngagementFacts,
+): { family: TemplateFamily; vars: TemplateVars } {
+  if (lifecycle === "LS-9" && facts.returnWeekDay !== null && facts.returnWeekDay >= 2) {
+    return { family: "returning", vars: { dayOrd: facts.returnWeekDay } };
+  }
+  if (lifecycle === "LS-2" && facts.firstWeekEvening) {
+    return {
+      family: "firstWeekMorning",
+      vars: {
+        dayOrd: facts.wirdDayNumber,
+        first: facts.firstRun ? 1 : undefined,
+        yW: facts.yesterdayWird ? 1 : undefined,
+      },
+    };
+  }
+  return { family: "wird", vars: {} };
 }
 
 /**
@@ -993,9 +1282,7 @@ export function startDayKept(dayNumber: number): boolean {
  */
 function mergeKahf(list: readonly Candidate[]): Candidate[] {
   const kahf = list.find((candidate) => candidate.type === "friday_kahf");
-  const wird = list.find(
-    (candidate) => candidate.type === "wird_reminder" && (candidate.family === "wird" || candidate.family === "start"),
-  );
+  const wird = list.find((candidate) => candidate.type === "wird_reminder" && isPlainMorning(candidate.family));
   if (!kahf || !wird || Math.abs(kahf.at.getTime() - wird.at.getTime()) > KAHF_MERGE_MINUTES * MINUTE) return [...list];
   const merged: Candidate = {
     ...kahf,
@@ -1012,18 +1299,29 @@ function mergeKahf(list: readonly Candidate[]): Candidate[] {
     .sort((a, b) => a.at.getTime() - b.at.getTime());
 }
 
+/**
+ * The morning wird reminder in any of its lifecycle families (2.6), which al-Kahf may merge with or
+ * carry (3.4); a make-up, earn-back or grace morning carries news al-Kahf's line cannot.
+ */
+function isPlainMorning(family: TemplateFamily | undefined): boolean {
+  return family === "wird" || family === "start" || family === "firstWeekMorning" || family === "returning";
+}
+
 /** The gap one notification keeps from another of its day (3.4), in minutes. */
 function spacingBetween(a: { type: string; morning?: boolean }, b: { type: string; morning?: boolean }): number {
   const pair = new Set([a.type, b.type]);
-  // 2.3 keeps the evening and the bedtime reminder at least 90 minutes apart by construction.
-  if (pair.has("streak_at_risk") && pair.has("late_reminder")) return 0;
+  // 2.3 keeps the evening and the bedtime reminder at least 90 minutes apart. V is that far from L
+  // by construction; F after the fade can come closer, and then the bedtime reminder gives way.
+  if (pair.has("streak_at_risk") && pair.has("late_reminder")) return EVENING_BEDTIME_MINUTES;
   if ((isEveningSpaced(a.type) && b.morning) || (isEveningSpaced(b.type) && a.morning)) return WIRD_SPACING_MINUTES;
   return COLLISION_MINUTES;
 }
 
 /** NOT-09: the merged al-Kahf notification stands in for the morning wird reminder, so it counts. */
 function countedForBackoff(candidate: Candidate): boolean {
-  return COUNTED_FOR_BACKOFF.has(candidate.type) || (candidate.type === "friday_kahf" && candidate.family === "kahfMerged");
+  return (
+    COUNTED_FOR_BACKOFF.has(candidate.type) || (candidate.type === "friday_kahf" && candidate.family === "kahfMerged")
+  );
 }
 
 /** 8.2.6: a make-up reminder already shown said a grace day would cover yesterday. */
@@ -1054,7 +1352,7 @@ function resolveCollisions(
     const near = (other: { type: string; at: Date; morning?: boolean }) => {
       const gap = spacingBetween(candidate, other) * MINUTE;
       const distance = Math.abs(other.at.getTime() - candidate.at.getTime());
-      // Within 30 minutes counts its end; the 3-hour spacing does not.
+      // Within 30 minutes counts its end; the 3-hour and 90-minute spacings do not.
       return gap === COLLISION_MINUTES * MINUTE ? distance <= gap : distance < gap;
     };
     const blockedByShown = candidate.type !== "remind_later" && blockers.some(near);
@@ -1066,7 +1364,7 @@ function resolveCollisions(
 
 function bucketOfShown(item: DeliveredReminder): Bucket {
   if (item.type === "late_reminder") return "bedtime";
-  if (item.type === "review_reminder") return "extra";
+  if (item.type === "review_reminder" || item.type === "season") return "extra";
   if (item.type === "friday_kahf") return isMergedKahf(item.type, item.templateId) ? "wird" : "extra";
   return "wird";
 }
@@ -1116,10 +1414,7 @@ function capDate(
       }
     }
     const kahf = list.find((candidate) => candidate.type === "friday_kahf" && candidate.family !== "kahfMerged");
-    const wird = list.find(
-      (candidate) =>
-        candidate.type === "wird_reminder" && (candidate.family === "wird" || candidate.family === "start"),
-    );
+    const wird = list.find((candidate) => candidate.type === "wird_reminder" && isPlainMorning(candidate.family));
     if (wouldFire > TOTAL_CAP && kahf && wird) {
       const carried: Candidate = {
         ...kahf,

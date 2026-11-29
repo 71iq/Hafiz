@@ -62,6 +62,14 @@ export const HABIT_SETTING_KEYS = {
  */
 export const CELEBRATED_PREFIX = "habit_celebrated_";
 
+/**
+ * Device-only: this install's random key ID (2.2), the name habit_reminder_device and the
+ * habit_device_<keyId> heartbeat use (D-59). WP-14 makes it with the heartbeat; until then no
+ * install has one, and the reminder device is whichever device plans, as before. Outside the
+ * device_engagement_ prefix, so clearing engagement data keeps the device's identity.
+ */
+export const DEVICE_KEY_ID_KEY = "device_install_key_id";
+
 /** Device-only: the Arabic address form, `m` (default) or `f` (engagement 2.1). Never synced. */
 export const ENGAGEMENT_ADDRESS_KEY = "device_engagement_address";
 
@@ -269,6 +277,16 @@ export function tallyOptionsOf(settings: Pick<HabitSettings, "studyCountsTowardM
  * D-36: the month ring's calendar. Hijri by default in Arabic and Gregorian in English; Gregorian
  * whenever the device has no Hijri calendar (`hijriAvailable` false).
  */
+/**
+ * D-59: whether this install plans the wird reminders. With no reminder device set, every install
+ * does (the heartbeat default of 2.9.3 arrives with WP-14). With one set, only the install whose key
+ * ID it names; "browser" names web push, so no native install plans them then.
+ */
+export function isReminderDevice(settings: Pick<HabitSettings, "reminderDevice">, ownKeyId: string | null): boolean {
+  if (settings.reminderDevice === null) return true;
+  return ownKeyId !== null && settings.reminderDevice === ownKeyId;
+}
+
 export function effectiveMonthCalendar(
   settings: Pick<HabitSettings, "monthCalendar">,
   language: "en" | "ar",
