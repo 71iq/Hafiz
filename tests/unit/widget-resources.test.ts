@@ -136,7 +136,7 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
         expect([file, fs.existsSync(path.join(res, `drawable-nodpi/${file}.webp`))]).toEqual([file, true]);
       }
     }
-    // Every layout of a bucket that draws the prop has the view, and no other layout has it.
+    // Every scene layout of a bucket that draws the prop has the view, and no other scene layout has it.
     const renderer = kotlin("WidgetRenderer.kt");
     const buckets = [...renderer.matchAll(/^    ([A-Z_]+)\(R\.layout\.(\w+), R\.layout\.(\w+), R\.layout\.(\w+),([^\n]*)$/gm)];
     const aliases = new Map(
@@ -145,15 +145,14 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
     const file = (name: string) => aliases.get(name) ?? name;
     const withProp = (name: string) => read(`layout/${file(name)}.xml`).includes('android:id="@+id/widget_prop"');
     expect(buckets.length).toBeGreaterThan(10);
-    for (const [, bucket, scene, plain, system, rest] of buckets) {
-      const view = rest.includes("propView = true");
-      for (const layout of [scene, plain, system]) {
-        if (view) expect([bucket, layout, withProp(layout)]).toEqual([bucket, layout, true]);
-      }
-      if (!view) expect([bucket, scene, withProp(scene)]).toEqual([bucket, scene, false]);
+    for (const [, bucket, scene, , , rest] of buckets) {
+      expect([bucket, scene, withProp(scene)]).toEqual([bucket, scene, rest.includes("propView = true")]);
     }
+    // Only where Zayt's feet stand inside the card, so the prop stands beside them and is never at
+    // Zayt's hand (4.4: no props held by Zayt).
     const room = buckets.filter(([, , , , , rest]) => rest.includes("propView = true") && !rest.includes("propRoom = false"));
-    expect(room.map((m) => m[1]).sort()).toEqual(["TALL", "TALL_ROOMY", "TILE", "WIDE", "WIDE_LOW", "WIDE_ROOMY"]);
+    expect(room.map((m) => m[1]).sort()).toEqual(["TALL", "TALL_ROOMY", "TILE"]);
+    expect(renderer).toContain("if (bucket.propView && pose != null) {");
     expect(renderer).toContain("val prop = if (zayt != null && bucket.propRoom) WidgetArt.prop(entry.tier");
   });
 

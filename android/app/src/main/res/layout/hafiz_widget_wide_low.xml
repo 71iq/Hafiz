@@ -16,17 +16,6 @@
         android:src="@drawable/hafiz_widget_card"
         android:scaleType="centerCrop"
         android:importantForAccessibility="no"/>
-    <!-- Engagement 5.9: the lifetime tier's scene prop, in the corner on Zayt's side, behind Zayt. -->
-    <ImageView
-        android:id="@+id/widget_prop"
-        android:layout_width="48dp"
-        android:layout_height="41dp"
-        android:layout_gravity="bottom|end"
-        android:layout_marginEnd="4dp"
-        android:layout_marginBottom="4dp"
-        android:scaleType="fitCenter"
-        android:visibility="gone"
-        android:importantForAccessibility="no"/>
     <LinearLayout
         android:id="@+id/widget_content"
         android:layout_width="match_parent"
