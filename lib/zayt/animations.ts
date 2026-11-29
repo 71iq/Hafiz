@@ -99,6 +99,17 @@ export function zaytWidth(_tier: ZaytTier, height: number): number {
   return Math.round(height * 0.8);
 }
 
+/** The smallest touch target for a Zayt control, matching the 44 pt controls beside it. */
+export const ZAYT_MIN_TOUCH = 44;
+
+/**
+ * How far a Zayt control reaches past the art on each side so the target is at least 44 x 44 pt.
+ * Insets rather than hitSlop, because the web ignores hitSlop. Home's 40 pt Zayt is only 32 pt wide.
+ */
+export function zaytTouchOutset(width: number, height: number): { x: number; y: number } {
+  return { x: Math.max(0, (ZAYT_MIN_TOUCH - width) / 2), y: Math.max(0, (ZAYT_MIN_TOUCH - height) / 2) };
+}
+
 /** The shared native player also builds for iOS. Spec 5.8 requires a device pass before enabling it there. */
 export function zaytMotionAllowed(os: PlatformOSType): boolean {
   return os === "web" || os === "android";

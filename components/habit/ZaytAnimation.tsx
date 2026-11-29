@@ -21,6 +21,7 @@ import {
   zaytPoseStill,
   zaytPoster,
   zaytRestPose,
+  zaytTouchOutset,
   zaytWidth,
   type ZaytRequest,
   type ZaytTheme,
@@ -140,7 +141,15 @@ function ZaytSlot(props: Props & { focused: boolean; taps: Greetings }) {
     <View ref={viewRef} collapsable={false} style={{ width: zaytWidth(tier, height), height }}>
       {mounted && (
         <View testID="zayt-surface-layer" style={[StyleSheet.absoluteFill, { opacity: painted ? 1 : 0 }]}>
-          <LiveZayt request={props} theme={theme} playing={painted} onPaint={reveal} onError={onError} taps={taps} />
+          <LiveZayt
+            request={props}
+            reach={zaytTouchOutset(zaytWidth(tier, height), height)}
+            theme={theme}
+            playing={painted}
+            onPaint={reveal}
+            onError={onError}
+            taps={taps}
+          />
         </View>
       )}
       <View
@@ -173,6 +182,7 @@ class RigBoundary extends Component<{ onError: () => void; children: ReactNode }
 
 function LiveZayt({
   request,
+  reach,
   theme,
   playing,
   onPaint,
@@ -180,6 +190,7 @@ function LiveZayt({
   taps,
 }: {
   request: ZaytRequest;
+  reach: { x: number; y: number };
   theme: ZaytTheme;
   playing: boolean;
   onPaint: () => void;
@@ -239,7 +250,8 @@ function LiveZayt({
           accessibilityRole="button"
           accessibilityLabel={s.zaytSayHello}
           onPress={greet}
-          style={StyleSheet.absoluteFill}
+          // Reaches past the art to a 44 pt target without moving the layout. Nothing above clips it.
+          style={{ position: "absolute", top: -reach.y, bottom: -reach.y, left: -reach.x, right: -reach.x }}
         />
       )}
     </>

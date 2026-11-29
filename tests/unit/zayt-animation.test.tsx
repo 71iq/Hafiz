@@ -339,6 +339,22 @@ describe("ZaytAnimation (10.2 and 10.3)", () => {
     } finally { jest.useRealTimers(); }
   });
 
+  it("gives the greeting a 44 pt target around Home's small Zayt without moving the slot (INT-02)", async () => {
+    for (const height of [40, 56, 64]) {
+      const view = render(<ZaytAnimation tier="S" animation="warm" height={height} presentationId={null} />);
+      await act(async () => undefined);
+      const style = StyleSheet.flatten(screen.getByRole("button").props.style) as Record<string, number>;
+      const width = Math.round(height * 0.8);
+      expect(style.position).toBe("absolute");
+      expect(width - style.left - style.right).toBeGreaterThanOrEqual(44);
+      expect(height - style.top - style.bottom).toBeGreaterThanOrEqual(44);
+      // The target only reaches outward, and not at all once the art is 44 pt on that side.
+      for (const side of [style.left, style.right, style.top, style.bottom]) expect(side).toBeLessThanOrEqual(0);
+      if (width >= 44) expect(Math.abs(style.left) + Math.abs(style.right)).toBe(0);
+      view.unmount();
+    }
+  });
+
   it("stops at the poster when reduced motion turns on part way", async () => {
     const view = render(<ZaytAnimation tier="S" animation="A11" height={64} presentationId="result:d" />);
     await act(async () => undefined);
