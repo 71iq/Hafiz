@@ -467,7 +467,7 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
     expect(set("TAPS")).toEqual([...WIDGET_TAPS].sort());
     expect(set("LINE_TAPS")).toEqual([...WIDGET_LINE_TAPS].sort());
     expect(kotlin).toContain(`const val MAX_TIER = ${WIDGET_MAX_TIER}`);
-    expect(kotlin).toContain("const val VERSION = 3");
+    expect(kotlin).toContain("const val VERSION = 4");
   });
 
   it("declares the three receivers unexported, boot completed, and no exact alarms for the widget", () => {

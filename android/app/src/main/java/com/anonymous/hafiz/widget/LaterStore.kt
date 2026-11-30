@@ -1,0 +1,239 @@
+package com.anonymous.hafiz.widget
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** One way Later can land: a prayer point, or a fallback mark with the fallback's text. */
+data class LaterChoice(
+  val at: Long,
+  val title: String,
+  val body: String,
+  val templateId: String,
+  val contentKey: String,
+  /** w.note.laterSet with this time, for the widget. */
+  val label: String,
+  val prayer: String?,
+  val largeIcon: String?,
+  val publicTitle: String?,
+  /** OS ids of today's reminders the caps drop once this Later is planned (3.5). */
+  val drops: List<String>,
+)
+
+/**
+ * Engagement 2.8.1, D-40: what the native Later needs while Hafiz is closed. JavaScript writes today's
+ * offer at each replan (lib/notifications/later-offer.ts): the prayer points still ahead and the
+ * fallback's 5-minute marks, each with the Later reminder's pre-rendered text, its content key and the
+ * reminders the caps drop for it. HafizLaterReceiver takes one point from it and logs what it
+ * scheduled here, for the next JavaScript run to reconcile into notification_log. The presentation
+ * gate lives in its own preferences file, which the expo-notifications patch reads.
+ *
+ * Call only from the WidgetWork executor, so a tap, a render and a JavaScript write never race.
+ */
+object LaterStore {
+  private const val PREFS = "hafiz_later"
+  private const val GATE_PREFS = "hafiz_notif_gate"
+  private const val OFFER = "offer"
+  private const val READ_AT = "readAt"
+  private const val USED_DAY = "usedDay"
+  private const val SET = "set"
+  private const val LOG = "log"
+  private const val FALLBACK_MS = 2 * 3_600_000L
+  private const val DAY_MS = 86_400_000L
+
+  const val TYPE = "remind_later"
+  const val CHANNEL_ID = "wird-reminders"
+
+  private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+  private fun parse(text: String): JSONObject? = try {
+    JSONObject(text)
+  } catch (_: Exception) {
+    null
+  }
+
+  private fun parseArray(text: String?): JSONArray? = try {
+    text?.let { JSONArray(it) }
+  } catch (_: Exception) {
+    null
+  }
+
+  /**
+   * Stores JavaScript's offer for today, or none, and its view of a waiting Later. `readAt` is when
+   * that run read the receiver's log: a tap after it is not known to the run yet, so the note the tap
+   * put on the widget stays.
+   */
+  fun saveOffer(context: Context, json: String?, readAt: Long) {
+    val prefs = prefs(context)
+    val editor = prefs.edit()
+    val set = prefs.getString(SET, null)?.let { parse(it) }
+    val offer = json?.let { parse(it) }
+    if (offer == null) editor.remove(OFFER) else editor.putString(OFFER, json)
+    editor.putLong(READ_AT, readAt)
+    if (set == null || set.optLong("tappedAt", 0L) <= readAt) {
+      val waiting = offer?.optJSONObject("waiting")
+      if (waiting == null) editor.remove(SET) else editor.putString(SET, waiting.put("tappedAt", 0L).toString())
+    }
+    editor.apply()
+  }
+
+  private fun offer(context: Context, now: Long): JSONObject? {
+    val offer = prefs(context).getString(OFFER, null)?.let { parse(it) } ?: return null
+    if (offer.optInt("version") != 1) return null
+    if (now < offer.optLong("from") || now >= offer.optLong("until")) return null
+    // One Later a day: the receiver already used today's offer.
+    if (prefs(context).getLong(USED_DAY, 0L) == offer.optLong("from")) return null
+    return offer
+  }
+
+  private fun strings(array: JSONArray?): List<String> =
+    if (array == null) emptyList() else (0 until array.length()).map { array.getString(it) }
+
+  private fun optText(json: JSONObject, key: String): String? =
+    if (json.isNull(key)) null else json.optString(key, "").takeIf { it.isNotEmpty() }
+
+  /** 2.8.1: the next prayer point after now, else the first fallback mark at least two hours away. */
+  fun choose(offer: JSONObject, now: Long): LaterChoice? {
+    val points = offer.optJSONArray("points") ?: JSONArray()
+    for (index in 0 until points.length()) {
+      val point = points.getJSONObject(index)
+      val at = point.getLong("at")
+      if (at <= now) continue
+      return LaterChoice(
+        at, point.getString("title"), point.getString("body"), point.getString("templateId"), point.getString("key"),
+        point.getString("label"), optText(point, "prayer"), optText(point, "largeIcon"), optText(point, "publicTitle"),
+        strings(point.optJSONArray("drops")),
+      )
+    }
+    val fallback = offer.optJSONObject("fallback") ?: return null
+    val marks = fallback.optJSONArray("marks") ?: return null
+    for (index in 0 until marks.length()) {
+      val mark = marks.getJSONObject(index)
+      val at = mark.getLong("at")
+      if (at < now + FALLBACK_MS) continue
+      return LaterChoice(
+        at, fallback.getString("title"), fallback.getString("body"), fallback.getString("templateId"), mark.getString("key"),
+        mark.getString("label"), null, optText(fallback, "largeIcon"), optText(fallback, "publicTitle"),
+        strings(fallback.optJSONArray("drops")),
+      )
+    }
+    return null
+  }
+
+  /** The last instant a tap still finds a point, so the chip leaves the widget then. */
+  private fun availableUntil(offer: JSONObject): Long {
+    var until = 0L
+    val points = offer.optJSONArray("points") ?: JSONArray()
+    for (index in 0 until points.length()) until = maxOf(until, points.getJSONObject(index).getLong("at") - 1)
+    val marks = offer.optJSONObject("fallback")?.optJSONArray("marks")
+    if (marks != null && marks.length() > 0) {
+      until = maxOf(until, marks.getJSONObject(marks.length() - 1).getLong("at") - FALLBACK_MS)
+    }
+    return until
+  }
+
+  /** What the wide widget shows in its Later place now: the note of a Later set, the chip, or nothing. */
+  data class WidgetLater(val label: String?, val chip: Boolean, val boundary: Long?)
+
+  fun widgetLater(context: Context, now: Long): WidgetLater {
+    val set = prefs(context).getString(SET, null)?.let { parse(it) }
+    if (set != null && now < set.optLong("at") && now >= set.optLong("from") && now < set.optLong("until")) {
+      // With Show numbers off the note is empty (WIDGET-07): the place stays empty until the Later.
+      return WidgetLater(set.optString("label").takeIf { it.isNotEmpty() }, false, set.optLong("at"))
+    }
+    val offer = offer(context, now) ?: return WidgetLater(null, false, null)
+    if (choose(offer, now) == null) return WidgetLater(null, false, null)
+    return WidgetLater(null, true, minOf(availableUntil(offer) + 1, offer.optLong("until")))
+  }
+
+  /** The Later reminder the receiver is about to schedule. */
+  data class Taken(val choice: LaterChoice, val data: JSONObject, val osId: String, val logId: String)
+
+  /**
+   * Takes today's Later for a tap at `now`, or null when none is offered: none written, another day,
+   * already used, past every point, or a notification from another date. Marks the day used and
+   * writes the gate, the widget's note and the log entry. The caller schedules the request.
+   */
+  fun take(context: Context, now: Long, source: String, notificationDate: String?, fromLogId: String?, postedAt: Long?): Taken? {
+    val offer = offer(context, now) ?: return null
+    val date = offer.getString("date")
+    if (notificationDate != null && notificationDate != date) return null
+    val choice = choose(offer, now) ?: return null
+    val osId = java.util.UUID.randomUUID().toString()
+    val logId = java.util.UUID.randomUUID().toString()
+    val data = JSONObject().apply {
+      put("source", "hafiz-reminder")
+      put("logId", logId)
+      put("type", TYPE)
+      put("localDate", date)
+      put("route", "wird")
+      put("at", choice.at)
+      put("contentKey", choice.contentKey)
+      // 2.8.1: the Later reminder carries no gate, so the gate it writes never holds it back.
+      choice.largeIcon?.let { put("largeIcon", it) }
+      choice.publicTitle?.let {
+        put("sensitive", true)
+        put("publicTitle", it)
+      }
+    }
+    val entry = JSONObject().apply {
+      put("logId", logId)
+      put("osId", osId)
+      put("at", choice.at)
+      put("date", date)
+      put("templateId", choice.templateId)
+      put("fingerprint", offer.optString("fingerprint"))
+      choice.prayer?.let { put("prayer", it) }
+      put("language", offer.optString("language"))
+      put("source", source)
+      put("tappedAt", now)
+      fromLogId?.let { put("fromLogId", it) }
+      postedAt?.let { put("postedAt", it) }
+    }
+    val prefs = prefs(context)
+    val log = parseArray(prefs.getString(LOG, null)) ?: JSONArray()
+    log.put(entry)
+    val set = JSONObject().apply {
+      put("from", offer.optLong("from"))
+      put("until", offer.optLong("until"))
+      put("at", choice.at)
+      put("label", choice.label)
+      put("tappedAt", now)
+    }
+    prefs.edit()
+      .putLong(USED_DAY, offer.optLong("from"))
+      .putString(LOG, log.toString())
+      .putString(SET, set.toString())
+      .commit()
+    raiseGate(context, "wird:$date", choice.at + offer.optLong("gateMs", 30 * 60_000L), now)
+    return Taken(choice, data, osId, logId)
+  }
+
+  /** The receiver's log, oldest first, as JSON. */
+  fun readLog(context: Context): String = prefs(context).getString(LOG, null) ?: "[]"
+
+  /** Removes the entries JavaScript reconciled. */
+  fun ackLog(context: Context, logIds: Set<String>) {
+    val prefs = prefs(context)
+    val log = parseArray(prefs.getString(LOG, null)) ?: return
+    val kept = JSONArray()
+    for (index in 0 until log.length()) {
+      val entry = log.optJSONObject(index) ?: continue
+      if (entry.optString("logId") !in logIds) kept.put(entry)
+    }
+    prefs.edit().putString(LOG, kept.toString()).commit()
+  }
+
+  /**
+   * D-40 (2): the gate holds every planned notification whose data.gate is `key` until `until`. It
+   * only rises, so the done day's gate (to midnight) and a Later's window never shorten each other.
+   * Keys more than a day past are dropped.
+   */
+  fun raiseGate(context: Context, key: String, until: Long, now: Long = System.currentTimeMillis()) {
+    val gates = context.getSharedPreferences(GATE_PREFS, Context.MODE_PRIVATE)
+    val editor = gates.edit()
+    for ((name, value) in gates.all) if (value is Long && value < now - DAY_MS) editor.remove(name)
+    if (gates.getLong(key, 0L) < until) editor.putLong(key, until)
+    editor.commit()
+  }
+}

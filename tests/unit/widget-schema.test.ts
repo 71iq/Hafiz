@@ -5,7 +5,7 @@ import { WIDGET_MAX_BYTES, WIDGET_MAX_SPAN_MS, type WidgetEntry, type WidgetTime
 
 const FIXTURES = path.resolve(__dirname, "../fixtures/widget");
 const readFixture = (name: string): unknown => JSON.parse(fs.readFileSync(path.join(FIXTURES, name), "utf8"));
-const valid = () => readFixture("timeline-v3-valid.json") as WidgetTimeline;
+const valid = () => readFixture("timeline-v4-valid.json") as WidgetTimeline;
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 type MutableTimeline = Mutable<Omit<WidgetTimeline, "entries">> & { entries: Mutable<WidgetEntry>[] };
@@ -27,17 +27,17 @@ describe("widget timeline fixtures", () => {
   });
 
   it("rejects the invalid fixtures as named", () => {
-    expect(accepts(readFixture("timeline-v3-invalid-order.json"))).toBe(false);
-    expect(accepts(readFixture("timeline-v3-invalid-version.json"))).toBe(false);
+    expect(accepts(readFixture("timeline-v4-invalid-order.json"))).toBe(false);
+    expect(accepts(readFixture("timeline-v4-invalid-version.json"))).toBe(false);
   });
 
   it("gives each invalid fixture only the fault it is named for", () => {
-    const order = readFixture("timeline-v3-invalid-order.json") as MutableTimeline;
+    const order = readFixture("timeline-v4-invalid-order.json") as MutableTimeline;
     [order.entries[1].startsAt, order.entries[2].startsAt] = [order.entries[2].startsAt, order.entries[1].startsAt];
     expect(order).toEqual(valid());
-    const version = readFixture("timeline-v3-invalid-version.json") as MutableTimeline;
-    expect(version.version).toBe(2);
-    expect({ ...version, version: 3 }).toEqual(valid());
+    const version = readFixture("timeline-v4-invalid-version.json") as MutableTimeline;
+    expect(version.version).toBe(3);
+    expect({ ...version, version: 4 }).toEqual(valid());
   });
 });
 
@@ -45,7 +45,8 @@ describe("widget timeline validation (spec 7.4)", () => {
   const cases: [string, (timeline: MutableTimeline & Record<string, unknown>) => void][] = [
     ["version 1", (t) => Object.assign(t, { version: 1 })],
     ["version 2", (t) => Object.assign(t, { version: 2 })],
-    ["version 4", (t) => Object.assign(t, { version: 4 })],
+    ["version 3", (t) => Object.assign(t, { version: 3 })],
+    ["version 5", (t) => Object.assign(t, { version: 5 })],
     ["an unknown top-level key", (t) => Object.assign(t, { extra: true })],
     ["an unknown entry key", (t) => Object.assign(t.entries[0], { extra: true })],
     ["no entries", (t) => (t.entries = [])],
@@ -87,6 +88,8 @@ describe("widget timeline validation (spec 7.4)", () => {
     ["no lineKey", (t) => delete (t.entries[0] as Record<string, unknown>).lineKey],
     ["no later", (t) => delete (t.entries[0] as Record<string, unknown>).later],
     ["a Later of 49 characters", (t) => (t.entries[0].later = "x".repeat(49))],
+    ["no laterChip", (t) => delete (t.entries[0] as Record<string, unknown>).laterChip],
+    ["a Later chip of 17 characters", (t) => ((t.entries[0] as Record<string, unknown>).laterChip = "x".repeat(17))],
     ["the retired kept state", (t) => Object.assign(t.entries[0], { state: "kept" })],
     ["the retired out flame", (t) => Object.assign(t.entries[0], { flame: "out" })],
     ["a fractional tier", (t) => Object.assign(t.entries[0], { tier: 1.5 })],

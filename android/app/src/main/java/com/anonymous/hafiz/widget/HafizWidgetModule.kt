@@ -18,6 +18,7 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.WritableMap
 
 /**
@@ -93,6 +94,70 @@ class HafizWidgetModule(reactContext: ReactApplicationContext) : ReactContextBas
         promise.resolve(null)
       } catch (error: Exception) {
         WidgetLog.failure("refreshNow", error)
+        promise.reject(E_FAILED, error.javaClass.simpleName)
+      }
+    }
+  }
+
+  /**
+   * Engagement 2.8.1, D-40: today's Later offer for HafizLaterReceiver, or null for none, written at
+   * each replan. `readAt` is when that run read the receiver's log. The widget re-renders, since the
+   * Later chip depends on it.
+   */
+  @ReactMethod
+  fun setLaterOffer(json: String?, readAt: Double, promise: Promise) {
+    val context = reactApplicationContext.applicationContext
+    WidgetWork.executor.execute {
+      try {
+        LaterStore.saveOffer(context, json, readAt.toLong())
+        WidgetWork.refresh(context)
+        promise.resolve(null)
+      } catch (error: Exception) {
+        WidgetLog.failure("laterOffer", error)
+        promise.reject(E_FAILED, error.javaClass.simpleName)
+      }
+    }
+  }
+
+  /** The Later reminders HafizLaterReceiver scheduled since the last acknowledgement, as JSON. */
+  @ReactMethod
+  fun readLaterLog(promise: Promise) {
+    val context = reactApplicationContext.applicationContext
+    WidgetWork.executor.execute {
+      try {
+        promise.resolve(LaterStore.readLog(context))
+      } catch (error: Exception) {
+        promise.reject(E_FAILED, error.javaClass.simpleName)
+      }
+    }
+  }
+
+  @ReactMethod
+  fun ackLaterLog(logIds: ReadableArray, promise: Promise) {
+    val context = reactApplicationContext.applicationContext
+    val ids = (0 until logIds.size()).mapNotNull { logIds.getString(it) }.toSet()
+    WidgetWork.executor.execute {
+      try {
+        LaterStore.ackLog(context, ids)
+        promise.resolve(null)
+      } catch (error: Exception) {
+        promise.reject(E_FAILED, error.javaClass.simpleName)
+      }
+    }
+  }
+
+  /**
+   * D-40 (2), 2.9.2: holds the planned notifications whose data.gate is `key` until `until` (epoch
+   * ms), so a day done here keeps a reminder already handed to Android from showing.
+   */
+  @ReactMethod
+  fun raiseNotificationGate(key: String, until: Double, promise: Promise) {
+    val context = reactApplicationContext.applicationContext
+    WidgetWork.executor.execute {
+      try {
+        LaterStore.raiseGate(context, key, until.toLong())
+        promise.resolve(null)
+      } catch (error: Exception) {
         promise.reject(E_FAILED, error.javaClass.simpleName)
       }
     }

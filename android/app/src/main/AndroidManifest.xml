@@ -66,6 +66,13 @@
         <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
         <action android:name="android.intent.action.TIME_SET"/>
         <action android:name="android.intent.action.LOCALE_CHANGED"/>
+        <action android:name="com.anonymous.hafiz.action.NOTIFICATION_PRESENTED"/>
+      </intent-filter>
+    </receiver>
+    <!-- Engagement 2.8.1, D-40: Later from a reminder's action (the expo-notifications patch) and the widget chip. -->
+    <receiver android:name=".widget.HafizLaterReceiver" android:exported="false">
+      <intent-filter>
+        <action android:name="com.anonymous.hafiz.action.LATER"/>
       </intent-filter>
     </receiver>
     <service android:name="expo.modules.audio.service.AudioControlsService" android:exported="false" android:foregroundServiceType="mediaPlayback">

@@ -81,20 +81,20 @@ describe("widget timeline example (spec 7.3, engagement 4)", () => {
     if (process.env.UPDATE_WIDGET_FIXTURE) {
       const write = (name: string, value: unknown) =>
         fs.writeFileSync(path.join(FIXTURES, name), `${JSON.stringify(value, null, 2)}\n`);
-      write("timeline-v3-valid.json", timeline);
+      write("timeline-v4-valid.json", timeline);
       const entries = timeline.entries.map((entry) => ({ ...entry }));
       [entries[1].startsAt, entries[2].startsAt] = [entries[2].startsAt, entries[1].startsAt];
-      write("timeline-v3-invalid-order.json", { ...timeline, entries });
-      write("timeline-v3-invalid-version.json", { ...timeline, version: 2 });
+      write("timeline-v4-invalid-order.json", { ...timeline, entries });
+      write("timeline-v4-invalid-version.json", { ...timeline, version: 3 });
     }
-    const fixture = fs.readFileSync(path.join(FIXTURES, "timeline-v3-valid.json"), "utf8");
+    const fixture = fs.readFileSync(path.join(FIXTURES, "timeline-v4-valid.json"), "utf8");
     expect(fixture).toBe(`${JSON.stringify(timeline, null, 2)}\n`);
     expect(serializeWidgetTimeline(timeline)).toBe(JSON.stringify(JSON.parse(fixture)));
   });
 
-  it("is a version 3 timeline whose open day climbs calm, steady, then rests at R_day", () => {
+  it("is a version 4 timeline whose open day climbs calm, steady, then rests at R_day", () => {
     const timeline = build(exampleInput());
-    expect(timeline).toMatchObject({ version: 3, timeZone: "Asia/Riyadh", language: "en", direction: "ltr" });
+    expect(timeline).toMatchObject({ version: 4, timeZone: "Asia/Riyadh", language: "en", direction: "ltr" });
     const today = entriesOn(timeline, D).map((entry) => [entry.state, entry.level]);
     expect(today[0]).toEqual(["open_day", "calm"]);
     expect(today).toContainEqual(["open_day", "steady"]);
@@ -288,6 +288,30 @@ describe("engagement 4.3 change points", () => {
       later: { at: at(D, 16, 30), localDate: D },
     });
     expect(entryAt(done, at(D, 15)).later).toBeNull();
+  });
+
+  it("offers the Later chip in the steady and eager levels of an open day, and never while a Later waits (2.8.1, 4.5)", () => {
+    const open = { days: days("done", "2026-11-11", "2026-11-22"), laterChip: true };
+    const timeline = build({ ...open, now: at(D, 7) });
+    const today = entriesOn(timeline, D);
+    for (const entry of today) {
+      const offered = (entry.level === "steady" || entry.level === "eager") && entry.state === "open_day";
+      expect([entry.level, entry.state, entry.laterChip]).toEqual([entry.level, entry.state, offered ? "Later" : null]);
+    }
+    expect(today.some((entry) => entry.laterChip === "Later")).toBe(true);
+    // Calm mornings, the rest phase and a done day have none.
+    expect(today.filter((entry) => entry.level === "calm" || entry.level === "rest").every((entry) => entry.laterChip === null)).toBe(true);
+    const done = build({ days: days("done", "2026-11-11", D), laterChip: true, now: at(D, 15) });
+    expect(entriesOn(done, D).every((entry) => entry.laterChip === null)).toBe(true);
+    // A Later already waiting today takes the chip's place with its time.
+    const waiting = build({ ...open, now: at(D, 15), later: { at: at(D, 18), localDate: D } });
+    expect(entriesOn(waiting, D).every((entry) => entry.laterChip === null)).toBe(true);
+    // Its visible result is a clock time, so Show numbers off has no chip; nor does a build without the input.
+    expect(entriesOn(build({ ...open, now: at(D, 15), showNumbers: false }), D).every((entry) => entry.laterChip === null)).toBe(true);
+    expect(entriesOn(build({ days: open.days, now: at(D, 15) }), D).every((entry) => entry.laterChip === null)).toBe(true);
+    // Arabic labels it in Arabic.
+    const arabic = entriesOn(build({ ...open, now: at(D, 15), language: "ar" }), D);
+    expect(arabic.some((entry) => entry.laterChip === "لاحقًا")).toBe(true);
   });
 
   it("uses today's plan facts until more review comes due, and only for page plans", () => {

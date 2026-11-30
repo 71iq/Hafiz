@@ -115,6 +115,7 @@ object WidgetRenderer {
   private const val REQUEST_TAP_WIRD = 2001
   private const val REQUEST_TAP_HOME = 2002
   private const val REQUEST_TAP_KAHF = 2003
+  private const val REQUEST_LATER = 2004
 
   /** Renders every placed widget. Each id is separate, so one failure leaves the others correct. */
   fun renderAll(
@@ -125,10 +126,11 @@ object WidgetRenderer {
     selection: WidgetSelection,
     appearance: WidgetAppearance?,
     motion: Motion = Motion.NONE,
+    later: LaterStore.WidgetLater = LaterStore.WidgetLater(null, false, null),
   ) {
     for (id in ids) {
       try {
-        manager.updateAppWidget(id, viewsFor(context, manager.getAppWidgetOptions(id), timeline, selection, appearance, motion))
+        manager.updateAppWidget(id, viewsFor(context, manager.getAppWidgetOptions(id), timeline, selection, appearance, motion, later))
       } catch (error: Exception) {
         // The neutral view failed too: the widget keeps its previous view.
         WidgetLog.failure("render", error)
@@ -164,14 +166,15 @@ object WidgetRenderer {
     selection: WidgetSelection,
     appearance: WidgetAppearance?,
     motion: Motion,
+    later: LaterStore.WidgetLater,
   ): RemoteViews {
     if (timeline != null && selection is WidgetSelection.Entry) {
       try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-          return RemoteViews(Bucket.entries.associate { SizeF(it.width, it.height) to entryViews(context, it, timeline, selection.entry, motion) })
+          return RemoteViews(Bucket.entries.associate { SizeF(it.width, it.height) to entryViews(context, it, timeline, selection.entry, motion, later = later) })
         }
         val size = reportedSize(context, options)
-        return entryViews(context, bucketFor(size), timeline, selection.entry, motion, size)
+        return entryViews(context, bucketFor(size), timeline, selection.entry, motion, size, later)
       } catch (error: Exception) {
         WidgetLog.failure("entry", error)
       }
@@ -243,6 +246,7 @@ object WidgetRenderer {
     entry: WidgetEntry,
     motion: Motion,
     size: SizeF? = null,
+    later: LaterStore.WidgetLater = LaterStore.WidgetLater(null, false, null),
   ): RemoteViews {
     val pose = entry.pose
     val colors = timeline.colors
@@ -312,8 +316,20 @@ object WidgetRenderer {
     val line = entry.line?.takeIf { lineWanted && (entry.count == null || lineFits(context, bucket, it, zayt != null)) }
     showText(views, R.id.widget_line, line)
     // The plan or grace note is spoken in the label only; the widget stays minimal (owner, 2026-11-21).
-    // The Later time is the one note shown, on the sizes with room for it.
-    if (bucket.laterView) showText(views, R.id.widget_later, entry.later)
+    // The Later time is the one note shown, on the sizes with room for it. Engagement 2.8.1, 4.6: where
+    // none waits, the entry may offer the Later chip, which the receiver replaces with "Later: {{time}}".
+    if (bucket.laterView) {
+      val laterText = later.label ?: entry.later
+      val chip = laterText == null && later.chip && entry.laterChip != null
+      showText(views, R.id.widget_later, laterText ?: entry.laterChip?.takeIf { chip })
+      if (chip) {
+        val padH = dp(context, 12f)
+        val padV = dp(context, 6f)
+        views.setInt(R.id.widget_later, "setBackgroundResource", R.drawable.hafiz_widget_chip)
+        views.setViewPadding(R.id.widget_later, padH, padV, padH, padV)
+        views.setOnClickPendingIntent(R.id.widget_later, laterIntent(context))
+      }
+    }
     if (bucket.weekView) showWeek(views, entry.week, weekColors, night)
 
     views.setViewVisibility(R.id.widget_art, if (zayt == null) View.GONE else View.VISIBLE)
@@ -465,6 +481,17 @@ object WidgetRenderer {
     }
     return true
   }
+
+  private fun dp(context: Context, value: Float): Int = (value * context.resources.displayMetrics.density).toInt()
+
+  /** The Later chip's tap: HafizLaterReceiver moves today's reminder without opening Hafiz. */
+  private fun laterIntent(context: Context): PendingIntent =
+    PendingIntent.getBroadcast(
+      context,
+      REQUEST_LATER,
+      Intent(context, HafizLaterReceiver::class.java).setAction(HafizLaterReceiver.ACTION_WIDGET),
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
 
   private fun showText(views: RemoteViews, id: Int, text: String?) {
     if (text == null) {

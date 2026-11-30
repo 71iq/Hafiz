@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import type { AppDatabase } from "@/lib/database/types";
 import { getNextEligibleReviewDate } from "@/lib/fsrs/queries";
 import { SMART_DECK_IDS } from "@/lib/fsrs/smart-decks";
@@ -235,6 +236,8 @@ export async function loadWidgetInput(db: AppDatabase, options: WidgetLoadOption
     pastEvenings,
     kahf: prefs.types.friday_kahf,
     later,
+    // 2.8.1: web and iOS have no widget; the chip needs reminders and the Later type on.
+    laterChip: Platform.OS === "android" && prefs.enabled && prefs.types.remind_later,
     notificationTimes,
     picks,
     shown,

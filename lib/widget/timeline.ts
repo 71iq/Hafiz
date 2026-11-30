@@ -74,6 +74,8 @@ export type WidgetBuildInput = Readonly<{
   kahf?: boolean;
   /** The pending Later reminder, or null. */
   later?: WidgetLater | null;
+  /** 2.8.1: the widget may offer the Later chip (reminders and the Later type on, Android). */
+  laterChip?: boolean;
   /** Epoch ms of the reminders scheduled after now, for the 10-minute clearance. */
   notificationTimes?: readonly number[];
   /** D-10 stored picks, `${date}|${slot}` to key. */
@@ -99,6 +101,7 @@ function sameContent(a: WidgetEntryContent, b: WidgetEntryContent): boolean {
     a.lineKey === b.lineKey &&
     a.note === b.note &&
     a.later === b.later &&
+    a.laterChip === b.laterChip &&
     a.week.every((day, index) => day.mark === b.week[index].mark && day.label === b.week[index].label) &&
     a.contentDescription === b.contentDescription &&
     a.tap === b.tap &&
@@ -118,6 +121,7 @@ function onlyCosmetic(a: WidgetEntryContent, b: WidgetEntryContent): boolean {
     a.line === b.line &&
     a.lineKey === b.lineKey &&
     a.later === b.later &&
+    a.laterChip === b.laterChip &&
     a.tap === b.tap &&
     a.lineTap === b.lineTap
   );
@@ -311,6 +315,7 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
     kahf: input.kahf,
     maghribAt: maghribOf,
     later: input.later ?? null,
+    laterChip: input.laterChip ?? false,
     sittingPrayer: (date) =>
       clockInput.anchor.kind === "prayer" &&
       clockInput.prayers(date) !== null &&

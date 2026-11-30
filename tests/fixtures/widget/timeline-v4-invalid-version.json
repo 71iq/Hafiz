@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "generatedAt": 1795413600000,
   "expiresAt": 1795986000000,
   "timeZone": "Asia/Riyadh",
@@ -27,6 +27,7 @@
       "lineKey": false,
       "note": "Plan 3 pages; minimum 1 page",
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "lit",
@@ -75,6 +76,7 @@
       "lineKey": false,
       "note": "Plan 3 pages; minimum 1 page",
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "lit",
@@ -123,6 +125,7 @@
       "lineKey": false,
       "note": "Plan 3 pages; minimum 1 page",
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "lit",
@@ -171,6 +174,7 @@
       "lineKey": true,
       "note": "Plan 3 pages; minimum 1 page",
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "lit",
@@ -219,6 +223,7 @@
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "lit",
@@ -267,6 +272,7 @@
       "lineKey": true,
       "note": "If not, a grace day covers it",
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "lit",
@@ -315,6 +321,7 @@
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "lit",
@@ -363,6 +370,7 @@
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "lit",
@@ -411,6 +419,7 @@
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "lit",
@@ -459,6 +468,7 @@
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "lit",
@@ -507,6 +517,7 @@
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "lit",
@@ -555,6 +566,7 @@
       "lineKey": true,
       "note": null,
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "lit",
@@ -603,6 +615,7 @@
       "lineKey": true,
       "note": null,
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "lit",
@@ -651,6 +664,7 @@
       "lineKey": true,
       "note": null,
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "lit",
@@ -699,6 +713,7 @@
       "lineKey": true,
       "note": null,
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "lit",
@@ -747,6 +762,7 @@
       "lineKey": true,
       "note": null,
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "lit",
@@ -795,6 +811,7 @@
       "lineKey": true,
       "note": null,
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "lit",
@@ -843,6 +860,7 @@
       "lineKey": true,
       "note": null,
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "lit",
@@ -891,6 +909,7 @@
       "lineKey": true,
       "note": null,
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "lit",
@@ -939,6 +958,7 @@
       "lineKey": true,
       "note": null,
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "lit",
@@ -987,6 +1007,7 @@
       "lineKey": true,
       "note": null,
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "lit",
@@ -1035,6 +1056,7 @@
       "lineKey": true,
       "note": null,
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "lit",
@@ -1083,6 +1105,7 @@
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "lit",
@@ -1131,6 +1154,7 @@
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "lit",
@@ -1179,6 +1203,7 @@
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "lit",
@@ -1227,6 +1252,7 @@
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "lit",
@@ -1275,6 +1301,7 @@
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "lit",
@@ -1323,6 +1350,7 @@
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "lit",
@@ -1371,6 +1399,7 @@
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "lit",
@@ -1419,6 +1448,7 @@
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "lit",
@@ -1467,6 +1497,7 @@
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "lit",
@@ -1515,6 +1546,7 @@
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "lit",
@@ -1563,6 +1595,7 @@
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "kept",
@@ -1611,6 +1644,7 @@
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "kept",
@@ -1659,6 +1693,7 @@
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "kept",
@@ -1707,6 +1742,7 @@
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "kept",
@@ -1755,6 +1791,7 @@
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
+      "laterChip": null,
       "week": [
         {
           "mark": "kept",

@@ -67,6 +67,7 @@ const entrySchema = z
     lineKey: z.boolean(),
     note: text(1, 80).nullable(),
     later: text(1, 48).nullable(),
+    laterChip: text(1, 16).nullable(),
     week: z.array(z.strictObject({ mark: z.enum(WIDGET_DAY_MARKS), label: text(1, 3) })).length(WIDGET_WEEK_DAYS),
     contentDescription: text(1, 400),
     tap: z.enum(WIDGET_TAPS),

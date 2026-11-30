@@ -6,7 +6,7 @@
  * JS and native ship together in each APK, so a stored timeline of another version only shows the
  * neutral state until the app publishes again.
  */
-export const WIDGET_TIMELINE_VERSION = 3;
+export const WIDGET_TIMELINE_VERSION = 4;
 export const WIDGET_HORIZON_DAYS = 7;
 export const WIDGET_MAX_ENTRIES = 64;
 export const WIDGET_MAX_BYTES = 65_536;
@@ -154,6 +154,11 @@ export type WidgetEntry = Readonly<{
   note: string | null;
   /** w.note.laterSet, shown as text on the wide sizes while a Later reminder waits, or null. */
   later: string | null;
+  /**
+   * v4: the Later chip's label (w.later) where the entry offers Later from the wide sizes, or null.
+   * Native shows it only while its Later offer has a point now and no Later was set (2.8.1, 4.6).
+   */
+  laterChip: string | null;
   /** The last 7 local days, oldest first and today last, for the 4 by 2 widget. */
   week: readonly WidgetWeekDay[];
   /** The spoken label, ending with what `tap` opens. */

@@ -42,6 +42,8 @@ data class WidgetEntry(
   val note: String?,
   /** The waiting Later reminder's time, shown on the wide sizes, or null. */
   val later: String?,
+  /** v4: the Later chip's label where the entry offers Later, or null (engagement 2.8.1, 4.6). */
+  val laterChip: String?,
   /** Seven days, oldest first. */
   val week: List<WidgetDay>,
   /** The spoken label, ending with what `tap` opens. */
@@ -68,7 +70,7 @@ data class WidgetTimeline(
 class InvalidTimelineException(val reason: String) : Exception(reason)
 
 object WidgetLimits {
-  const val VERSION = 3
+  const val VERSION = 4
   /** The lamp's lifetime tier, capped: lit_t0 to lit_t8 (WidgetArt.flame). */
   const val MAX_TIER = 8
   const val MAX_ENTRIES = 64
@@ -99,7 +101,7 @@ object WidgetLimits {
 object WidgetTimelineParser {
   private val TOP_KEYS = setOf("version", "generatedAt", "expiresAt", "timeZone", "language", "direction", "colorMode", "colors", "entries")
   private val ENTRY_KEYS = setOf(
-    "startsAt", "state", "level", "scene", "pose", "flame", "tier", "count", "line", "lineKey", "note", "later", "week",
+    "startsAt", "state", "level", "scene", "pose", "flame", "tier", "count", "line", "lineKey", "note", "later", "laterChip", "week",
     "contentDescription", "tap", "lineTap", "lineDescription",
   )
   private val DAY_KEYS = setOf("mark", "label")
@@ -188,6 +190,7 @@ object WidgetTimelineParser {
       lineKey = map["lineKey"] as? Boolean ?: fail("lineKey"),
       note = text(map["note"], 80, nullable = true, reason = "note"),
       later = text(map["later"], 48, nullable = true, reason = "later"),
+      laterChip = text(map["laterChip"], 16, nullable = true, reason = "laterChip"),
       week = parseWeek(map["week"]),
       contentDescription = text(map["contentDescription"], 400, nullable = false, reason = "description")!!,
       tap = enumValue(map["tap"], WidgetLimits.TAPS, "tap"),

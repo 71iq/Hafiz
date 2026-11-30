@@ -73,13 +73,15 @@ object WidgetWork {
       animations -> WidgetRenderer.Motion.IDLE
       else -> WidgetRenderer.Motion.NONE
     }
-    WidgetRenderer.renderAll(context, manager, ids, timeline, selection, appearance, motion)
+    // Engagement 2.8.1: the Later chip or the note of a Later set, and when that changes.
+    val later = LaterStore.widgetLater(context, System.currentTimeMillis())
+    WidgetRenderer.renderAll(context, manager, ids, timeline, selection, appearance, motion, later)
     if (celebrating) {
       // Retire the event so a later host reattachment cannot replay a finished celebration.
       executor.schedule({ refresh(context) }, CELEBRATION_HOLD_SECONDS, TimeUnit.SECONDS)
     }
     if (ids.isNotEmpty() && selection is WidgetSelection.Entry) {
-      WidgetScheduler.schedule(context, selection.nextBoundary)
+      WidgetScheduler.schedule(context, later.boundary?.let { minOf(it, selection.nextBoundary) } ?: selection.nextBoundary)
     } else {
       WidgetScheduler.cancel(context)
     }

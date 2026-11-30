@@ -91,6 +91,11 @@ export type WidgetCopyInput = Readonly<{
   /** The pending Later reminder, or null. */
   later?: WidgetLater | null;
   /**
+   * 2.8.1, 4.5: Later may be asked from the widget (reminders and the Later type on, Android). The
+   * chip itself shows only while the native Later offer has a point (HafizLaterReceiver). Off when left out.
+   */
+  laterChip?: boolean;
+  /**
    * The prayer a date's sitting follows, for w.note.next ("Next: tomorrow after Fajr"), or null for a
    * clock anchor, Ramadan's anchor or no prayer times: the note names no clock time (P-06).
    */
@@ -809,6 +814,16 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
     pending && LATER_STATES.has(state) && pending.localDate === date && at.getTime() < pending.at.getTime()
       ? renderCopy("w.note.laterSet", { nextSitting: clockText(pending.at) }, { language })
       : null;
+  // 2.8.1, 4.5: the Later chip in the steady and eager levels of an open day, while no Later waits for it.
+  const laterChip =
+    input.laterChip === true &&
+    // The chip's visible result is the Later time, a clock time Show numbers off leaves out (WIDGET-07).
+    showNumbers &&
+    LATER_STATES.has(state) &&
+    (entryLevel === "steady" || entryLevel === "eager") &&
+    input.later?.localDate !== date
+      ? s["w.later"]
+      : null;
 
   // SPEC 3.9: every state that can have study left opens the study resolver, which opens Home itself
   // when nothing is left. A day off opens Home, and so does a fresh start after 7 or more days away,
@@ -841,6 +856,7 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
       lineKey,
       note,
       later,
+      laterChip,
       week: widgetWeek(projection.days, date, todayLit, language),
       // While yesterday is open the tap goes to its make-up, so the label does not say "today's wird".
       contentDescription: label(tap === "wird" && state !== "make_up" ? s["w.a11y.open"] : s["w.a11y.home"]),
