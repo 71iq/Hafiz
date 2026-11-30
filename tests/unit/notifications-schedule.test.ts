@@ -63,6 +63,7 @@ const mockLater = {
   readAt: 0,
   log: [] as MockLaterEntry[],
   gates: new Map<string, number>(),
+  coverage: null as { date: string; until: number; allowMakeUp: boolean } | null,
   usedDay: 0,
 };
 jest.mock("@/lib/notifications/later-platform", () => ({
@@ -78,8 +79,8 @@ jest.mock("@/lib/notifications/later-platform", () => ({
     ackLog: async (ids: readonly string[]) => {
       mockLater.log = mockLater.log.filter((entry) => !ids.includes(entry.logId));
     },
-    raiseGate: async (key: string, until: number) => {
-      if ((mockLater.gates.get(key) ?? 0) < until) mockLater.gates.set(key, until);
+    setDayCoverage: async (date: string, until: number, allowMakeUp: boolean) => {
+      mockLater.coverage = { date, until, allowMakeUp };
     },
   },
 }));
@@ -234,7 +235,7 @@ beforeEach(async () => {
     badge: null,
     nextId: 1,
   });
-  Object.assign(mockLater, { supported: false, offer: null, readAt: 0, log: [], gates: new Map(), usedDay: 0 });
+  Object.assign(mockLater, { supported: false, offer: null, readAt: 0, log: [], gates: new Map(), coverage: null, usedDay: 0 });
   jest.mocked(loadReviewLeft).mockResolvedValue({ hasPlan: false, left: false });
   jest.spyOn(console, "warn").mockImplementation(() => {});
 });
@@ -1713,15 +1714,29 @@ describe("the native Later (2.8.1, D-40)", () => {
   it("gates a done day's reminders until midnight, but not while yesterday's make-up stays open (2.9.2)", async () => {
     await seed([...lastDays(5), TODAY]);
     await rescheduleReminders(store.db, { now: at(TODAY, 9), language: "en" });
-    expect(mockLater.gates.get(`wird:${TODAY}`)).toBe(at(addDays(TODAY, 1), 0).getTime());
+    const midnight = at(addDays(TODAY, 1), 0).getTime();
+    expect(mockLater.coverage).toEqual({ date: TODAY, until: midnight, allowMakeUp: false });
     expect(JSON.parse(mockLater.offer!)).toMatchObject({ points: [], fallback: null });
 
-    mockLater.gates = new Map();
     // Yesterday missed after a run, today done: yesterday's make-up reminder must still come.
     await store.db.runAsync("DELETE FROM habit_days");
     await seed([...lastDays(5, -2), TODAY]);
     await rescheduleReminders(store.db, { now: at(TODAY, 9), language: "en" });
-    expect(mockLater.gates.has(`wird:${TODAY}`)).toBe(false);
+    expect(mockLater.coverage).toEqual({ date: TODAY, until: midnight, allowMakeUp: true });
+  });
+
+  it("delivers reminders again after a same-day pause ends", async () => {
+    await seed(lastDays(5));
+    await putUserSetting(store.db, "habit_pause", JSON.stringify({ start: TODAY, end: addDays(TODAY, 3) }));
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    expect(mockLater.coverage?.until).toBe(at(addDays(TODAY, 1), 0).getTime());
+    await putUserSetting(store.db, "habit_pause", "null");
+    const now = at(TODAY, 3, 5);
+    await rescheduleReminders(store.db, { now, language: "en" });
+    const morning = fake.scheduled.find((item) => item.data.type === "wird_reminder" && item.data.localDate === TODAY)!;
+    expect(morning.data.gate).toBe(`wird:${TODAY}`);
+    expect(mockLater.coverage).toEqual({ date: TODAY, until: 0, allowMakeUp: false });
+    expect(mockLater.gates.get(morning.data.gate!) ?? 0).toBeLessThanOrEqual(morning.data.at);
   });
 
   it("clears the offer when reminders are turned off", async () => {

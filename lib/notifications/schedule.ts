@@ -982,21 +982,20 @@ async function runReschedule(db: AppDatabase, now: Date, language?: Language, ba
   // that is already done, so the headline alone does not say whether today is covered.
   const snapshot = projectHabit(context.input, today, now).snapshot;
   const covered = isCoveredToday(snapshot);
-  const makeUpOpen = snapshot.headline.kind === "make_up_open";
+  const setAside = isSetAsideToday(snapshot, context.input.habit.pause, today);
+  const makeUpOpen = snapshot.headline.kind === "make_up_open" && !setAside;
   const reviewStillDue =
     context.prefs.enabled &&
     context.prefs.reviewAnchor !== null &&
     context.reviewLeft.left &&
-    !isSetAsideToday(snapshot, context.input.habit.pause, today);
+    !setAside;
   await recordDoneToday(db, snapshot, today, now);
-  // 2.9.2, D-40 (2): a done day's gate runs to midnight, so a reminder already handed to Android for
-  // it never shows. Not while yesterday's make-up stays open on a done day (STR-07): its reminder is
-  // dated today and must still come.
-  if (covered && !makeUpOpen) {
-    await laterPlatform
-      .raiseGate(`wird:${today}`, context.input.clock.at(addDays(today, 1), 0).getTime())
-      .catch((error: unknown) => console.warn("[Reminders] Could not set the done day's gate:", error));
-  }
+  // A pause can end or an off-app entry can be undone today. Replace coverage independently
+  // of the cooldown from a Later tap. Yesterday's open make-up can still arrive on a done day.
+  const coveredUntil = covered ? context.input.clock.at(addDays(today, 1), 0).getTime() : 0;
+  await laterPlatform.setDayCoverage(today, coveredUntil, makeUpOpen).catch((error: unknown) => {
+    console.warn("[Reminders] Could not update today's presentation gate:", error);
+  });
   await updateBadge(context, permitted, covered);
   // Expired and covered reminders leave the tray whatever the settings (NOT-06): turning reminders
   // off or losing permission must not leave yesterday's notification behind.

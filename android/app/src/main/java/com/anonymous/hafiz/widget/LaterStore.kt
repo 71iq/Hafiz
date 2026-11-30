@@ -224,12 +224,19 @@ object LaterStore {
     prefs.edit().putString(LOG, kept.toString()).commit()
   }
 
-  /**
-   * D-40 (2): the gate holds every planned notification whose data.gate is `key` until `until`. It
-   * only rises, so the done day's gate (to midnight) and a Later's window never shorten each other.
-   * Keys more than a day past are dropped.
-   */
-  fun raiseGate(context: Context, key: String, until: Long, now: Long = System.currentTimeMillis()) {
+  /** Day coverage is reversible. A Later tap has its own cutoff under the reminder's gate key. */
+  fun setDayCoverage(context: Context, date: String, until: Long, allowMakeUp: Boolean) {
+    val prefs = context.getSharedPreferences(GATE_PREFS, Context.MODE_PRIVATE)
+    val editor = prefs.edit()
+    for ((name, value) in prefs.all) {
+      if (value is Long && value < System.currentTimeMillis() - DAY_MS) editor.remove(name)
+    }
+    if (until > 0) editor.putLong("covered:$date", until) else editor.remove("covered:$date")
+    if (until > 0 && !allowMakeUp) editor.putLong("coveredMakeUp:$date", until) else editor.remove("coveredMakeUp:$date")
+    editor.apply()
+  }
+
+  private fun raiseGate(context: Context, key: String, until: Long, now: Long = System.currentTimeMillis()) {
     val gates = context.getSharedPreferences(GATE_PREFS, Context.MODE_PRIVATE)
     val editor = gates.edit()
     for ((name, value) in gates.all) if (value is Long && value < now - DAY_MS) editor.remove(name)

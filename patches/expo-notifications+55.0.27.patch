@@ -42,17 +42,35 @@ diff --git a/node_modules/expo-notifications/android/src/main/java/expo/modules/
 diff --git a/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoPresentationDelegate.kt b/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoPresentationDelegate.kt
 --- a/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoPresentationDelegate.kt
 +++ b/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoPresentationDelegate.kt
-@@ -94,1 +94,12 @@
+@@ -93,1 +93,15 @@
+-   */
++   */
++  // A Later tap silences competing reminders. Day coverage also applies to Later itself,
++  // but yesterday's make-up may still be due after today's wird was completed.
++  private fun hafizHoldsReminder(body: JSONObject?): Boolean {
++    if (body == null || body.optString("source") != "hafiz-reminder") return false
++    val gate = body.optString("gate")
++    val type = body.optString("type")
++    if (gate.isEmpty() && type != "remind_later") return false
++    val date = body.optString("localDate")
++    val coverage = if (type == "makeup_window") "coveredMakeUp:$date" else "covered:$date"
++    val prefs = context.getSharedPreferences("hafiz_notif_gate", Context.MODE_PRIVATE)
++    val now = System.currentTimeMillis()
++    return prefs.getLong(coverage, 0L) > now || (gate.isNotEmpty() && prefs.getLong(gate, 0L) > now)
++  }
++
+@@ -94,1 +108,3 @@
 -  override fun presentNotification(notification: Notification, behavior: NotificationBehaviorRecord?) {
 +  override fun presentNotification(notification: Notification, behavior: NotificationBehaviorRecord?) {
-+    // Hafiz D-40 (2): skip a notification whose data.gate key holds a later time in hafiz_notif_gate,
-+    // and otherwise ask the app to re-render its widget for this instant.
 +    val hafizBody = notification.notificationRequest.content.body
-+    val hafizGate = hafizBody?.optString("gate", "") ?: ""
-+    if (hafizGate.isNotEmpty() && context.getSharedPreferences("hafiz_notif_gate", Context.MODE_PRIVATE).getLong(hafizGate, 0L) > System.currentTimeMillis()) {
-+      Log.i("expo-notifications", "Hafiz gate holds $hafizGate")
-+      return
-+    }
-+    if (hafizBody?.optString("source", "") == "hafiz-reminder") {
-+      context.sendBroadcast(android.content.Intent("com.anonymous.hafiz.action.NOTIFICATION_PRESENTED").setPackage(context.packageName))
-+    }
++    if (hafizHoldsReminder(hafizBody)) return
+@@ -107,1 +123,2 @@
+-
++
++      if (hafizHoldsReminder(hafizBody)) return@launch
+@@ -112,1 +129,4 @@
+-      )
++      )
++      if (hafizBody?.optString("source") == "hafiz-reminder") {
++        context.sendBroadcast(android.content.Intent("com.anonymous.hafiz.action.NOTIFICATION_PRESENTED").setPackage(context.packageName))
++      }

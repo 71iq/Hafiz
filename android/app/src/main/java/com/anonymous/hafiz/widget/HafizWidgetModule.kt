@@ -146,16 +146,13 @@ class HafizWidgetModule(reactContext: ReactApplicationContext) : ReactContextBas
     }
   }
 
-  /**
-   * D-40 (2), 2.9.2: holds the planned notifications whose data.gate is `key` until `until` (epoch
-   * ms), so a day done here keeps a reminder already handed to Android from showing.
-   */
+  /** Update the presentation gate after a completion, pause, or same-day correction. */
   @ReactMethod
-  fun raiseNotificationGate(key: String, until: Double, promise: Promise) {
+  fun setNotificationDayCoverage(date: String, until: Double, allowMakeUp: Boolean, promise: Promise) {
     val context = reactApplicationContext.applicationContext
     WidgetWork.executor.execute {
       try {
-        LaterStore.raiseGate(context, key, until.toLong())
+        LaterStore.setDayCoverage(context, date, until.toLong(), allowMakeUp)
         promise.resolve(null)
       } catch (error: Exception) {
         promise.reject(E_FAILED, error.javaClass.simpleName)

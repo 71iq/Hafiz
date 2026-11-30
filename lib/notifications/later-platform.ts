@@ -10,8 +10,8 @@ export type LaterPlatform = Readonly<{
   /** The receiver's log as JSON, oldest first. */
   readLog: () => Promise<string>;
   ackLog: (logIds: readonly string[]) => Promise<void>;
-  /** D-40 (2): holds planned notifications whose data.gate is `key` until `until` (epoch ms). */
-  raiseGate: (key: string, until: number) => Promise<void>;
+  /** Replace today's coverage on each replan. An open day has no cutoff. */
+  setDayCoverage: (date: string, until: number, allowMakeUp: boolean) => Promise<void>;
 }>;
 
 export const laterPlatform: LaterPlatform = {
@@ -19,5 +19,5 @@ export const laterPlatform: LaterPlatform = {
   setOffer: async () => undefined,
   readLog: async () => "[]",
   ackLog: async () => undefined,
-  raiseGate: async () => undefined,
+  setDayCoverage: async () => undefined,
 };
