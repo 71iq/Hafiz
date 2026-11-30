@@ -322,6 +322,8 @@ export type EngagementFacts = Readonly<{
   stake: Stake;
   afterDeadline: AfterDeadline | null;
   firstRun: boolean;
+  /** Each calendar day in the current run was actually practised that day. */
+  consecutivePractice: boolean;
   bestNotJustEnded: boolean;
   yesterdayWird: boolean;
   /** Yesterday is kept, so a miss today can still be made up tomorrow. */
@@ -375,7 +377,7 @@ function dayNumber(date: LocalDate): number {
   return number;
 }
 
-type Run = Readonly<{ start: LocalDate; last: LocalDate; length: number }>;
+type Run = Readonly<{ start: LocalDate; last: LocalDate; length: number; allPractised: boolean }>;
 
 /**
  * One pass over the days through `today`: every run of consecutive covered days with its length
@@ -402,17 +404,20 @@ function historyOf(
   let start: LocalDate | null = null;
   let last: LocalDate | null = null;
   let length = 0;
+  let allPractised = true;
   let previous = Number.NaN;
   let runRules = rulesOfRun(today, rules);
   for (const date of dates) {
     const number = dayNumber(date);
     const day = days.get(date)!;
     if (number - previous !== 1) {
-      if (start !== null && last !== null) runs.push({ start, last, length });
+      if (start !== null && last !== null) runs.push({ start, last, length, allPractised });
       start = date;
       length = 0;
+      allPractised = true;
       runRules = rulesOfRun(date, rules);
     }
+    if (day.status !== "done") allPractised = false;
     if (countsTowardLength(day.status, runRules)) length += 1;
     if (isWirdDay(day)) {
       lifetime += 1;
@@ -421,7 +426,7 @@ function historyOf(
     last = date;
     previous = number;
   }
-  if (start !== null && last !== null) runs.push({ start, last, length });
+  if (start !== null && last !== null) runs.push({ start, last, length, allPractised });
   return { dates, runs, longest: runs.reduce((max, run) => Math.max(max, run.length), 0), lifetime, lifetimeBefore };
 }
 
@@ -450,7 +455,8 @@ export function deriveFacts(input: FactsInput): EngagementFacts {
     (first, day) => (first === null || day.localDate < first ? day.localDate : first),
     null,
   );
-  const setup = input.setupDate ?? firstDay ?? today;
+  // Restoring an older completion flag can update its timestamp. Earlier practice never starts a new week.
+  const setup = firstDay && input.setupDate && firstDay < input.setupDate ? firstDay : input.setupDate ?? firstDay ?? today;
   const withinSetup = diffDays(setup, today) <= FIRST_WEEK_SETUP_DAYS;
   const firstWeekDay = withinSetup && lifetime >= 1 && lifetime <= FIRST_WEEK_DAYS ? lifetime : null;
   const firstWeekEvening = withinSetup && lifetimeBefore >= 1 && lifetimeBefore <= FIRST_WEEK_DAYS - 1;
@@ -518,6 +524,7 @@ export function deriveFacts(input: FactsInput): EngagementFacts {
     graceAtStake,
     stake: streakAtStake ? "streak" : graceAtStake ? "grace" : "none",
     afterDeadline: target === null ? null : afterDeadlineOf(streak, stakeGrace),
+    consecutivePractice: history.runs.some(run => run.start === snapshot.streak.startDay && run.allPractised),
     firstRun: snapshot.streak.startDay !== null && history.runs.length === 1,
     bestNotJustEnded: bestNotJustEndedOf(history.runs, history.longest, snapshot),
     yesterdayWird: isWirdDay(days.get(yesterday)),

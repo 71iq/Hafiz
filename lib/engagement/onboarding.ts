@@ -2,10 +2,9 @@ import { localDateOf } from "@/lib/habit/dates";
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { putUserSetting } from "@/lib/database/user-settings";
 import { writeAddressForm, type AddressForm } from "@/lib/engagement/address";
-import { HABIT_SETTING_KEYS, type HabitProfile } from "@/lib/habit/settings";
+import { ENGAGEMENT_ONBOARDING_KEY, HABIT_SETTING_KEYS, type HabitProfile } from "@/lib/habit/settings";
 
-/** Completed the Welcome screen that includes profile choice. Older completions are eligible for the upgrade series. */
-export const ENGAGEMENT_ONBOARDING_KEY = "habit_engagement_onboarded";
+export { ENGAGEMENT_ONBOARDING_KEY } from "@/lib/habit/settings";
 
 export async function completeOnboarding(
   db: AppDatabase,

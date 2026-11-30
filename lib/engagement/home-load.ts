@@ -46,7 +46,7 @@ import { prayerLabel } from "@/lib/notifications/templates";
 import type { ReminderAnchor, ReminderPrefs } from "@/lib/notifications/types";
 import { readPrayerLocation } from "@/lib/prayer/settings";
 import { createPrayerTimesLookup, type DayPrayerTimes } from "@/lib/prayer/times";
-import { laterPointAt } from "@/lib/notifications/later";
+import { backupAt, laterPointAt } from "@/lib/notifications/later";
 import {
   HOME_PICK_SURFACE,
   HOME_SPEECH_MEMORY_DAYS,
@@ -210,6 +210,7 @@ export function homeLaterPoint(
     times: EngagementTimes;
     prayers: DayPrayerTimes | null;
     anchor: ReminderAnchor;
+    backupAt?: Date | null;
     language: "en" | "ar";
   }>,
 ): HomeLater | null {
@@ -356,7 +357,7 @@ export function buildHomeCard(input: HomeCardBuild): HomeCard {
     planUnit: input.planUnit,
     newLines: input.newLinesLeft,
   });
-  const setupDate = input.setupDate ?? null;
+  const setupDate = input.setupDate ?? settings.setupDate;
   const month = homeMonthGoal({
     days,
     date: today,
@@ -402,6 +403,7 @@ export function buildHomeCard(input: HomeCardBuild): HomeCard {
           times,
           prayers: context.clockInput.prayers(today),
           anchor: prefs.anchor,
+          backupAt: backupAt(prefs, today, context.clockInput.clock),
           language,
         })
       : null;

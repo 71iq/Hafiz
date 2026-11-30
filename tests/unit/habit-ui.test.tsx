@@ -219,6 +219,27 @@ function renderCard(
   );
 }
 
+describe("Home's first and returning weeks", () => {
+  it("uses lifetime practice days through a break, and expires the initial arc after setup", () => {
+    const history = [...run(addDays(TODAY, -4), 2), ...run(TODAY, 1)];
+    const { week } = homeCard(overview(history)).model;
+    expect(week?.label.key).toBe("home.firstweek.strip");
+    expect(week?.kept).toEqual([true, true, true, false, false, false, false]);
+    expect(homeCard(overview(history), "en", { setupDate: addDays(TODAY, -22) }).model.week).toBeNull();
+  });
+  it("celebrates a protected streak without saying each day was practised", () => {
+    const days = [...run(addDays(TODAY, -2), 1), ...run(addDays(TODAY, -1), 1, "grace"), ...run(TODAY, 1)];
+    const card = homeCard(overview(days), "en", { showZayt: true });
+    expect(card.model.message.text).toBe("Your streak reached 3 days.");
+    expect(card.model.zayt?.speech?.text).not.toMatch(/in a row/);
+  });
+  it("marks actual practice on a returning week, including a miss between two kept days", () => {
+    const history = [...run(addDays(TODAY, -24), 10), ...run(addDays(TODAY, -2), 1), ...run(TODAY, 1)];
+    const { week } = homeCard(overview(history)).model;
+    expect(week?.label.key).toBe("home.return.strip");
+    expect(week?.kept).toEqual([true, false, true, false, false, false, false]);
+  });
+});
 describe("WirdStreakCard", () => {
   const s = strings.en;
 

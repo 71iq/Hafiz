@@ -49,3 +49,13 @@ it("does not show upgrade prompts during Welcome or after new onboarding", async
   await completeOnboarding(store.db, "child", null);
   expect(await offer(2)).toBeNull();
 });
+
+
+it("offers a backup only after Later has been used on this device and only until answered", async () => {
+  await completeOnboarding(store.db, "self", null);
+  await writeUserSetting(store.db, "device_engagement_used_later", "true");
+  expect(await offer(2, true)).toBeNull();
+  expect(await offer(2)).toEqual({ step: "backup" });
+  await writeUserSetting(store.db, "notif_pref_backup", "off");
+  expect(await offer(2)).toBeNull();
+});

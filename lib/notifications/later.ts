@@ -1,6 +1,8 @@
 import type { EngagementTimes } from "@/lib/engagement/clock";
 import { laterFitsAt } from "@/lib/notifications/planner";
-import type { ReminderAnchor } from "@/lib/notifications/types";
+import type { DayClock } from "@/lib/notifications/clock";
+import type { LocalDate } from "@/lib/habit/dates";
+import type { ReminderAnchor, ReminderPrefs } from "@/lib/notifications/types";
 import { PRAYERS, type DayPrayerTimes, type PrayerName } from "@/lib/prayer/times";
 
 /** 2.8.1: without a prayer point left, Later comes two hours from now. */
@@ -17,44 +19,35 @@ export function ceilToStep(ms: number): number {
   return Math.ceil(ms / LATER_STEP_MS) * LATER_STEP_MS;
 }
 
-/**
- * 2.8.1: the next natural point for Later at `now`: the next prayer after now plus the anchor's
- * offset, else two hours from now (rounded up to 5 minutes), never in the quiet night and never
- * after R_day − 30 min. Null when no point remains, so Later is not offered. The backup sitting
- * (D-14) has no setting yet, so it is not a candidate. Home, the notification action and the native
- * receiver (through the offer built from the same points) all use this rule.
- */
-export function laterPointAt(
-  input: Readonly<{ now: Date; times: EngagementTimes; prayers: DayPrayerTimes | null; anchor: ReminderAnchor }>,
-): LaterPoint | null {
-  const { now, times, prayers, anchor } = input;
-  const offset = anchor.kind === "prayer" ? anchor.offsetMinutes * 60_000 : 0;
-  if (prayers) {
-    for (const prayer of PRAYERS) {
-      const at = new Date(prayers[prayer].getTime() + offset);
-      if (at.getTime() <= now.getTime()) continue;
-      if (!laterFitsAt(times, at)) {
-        if (at.getTime() > times.sleepDayAt.getTime()) break;
-        continue;
-      }
-      return { at, prayer };
-    }
-  }
-  const at = new Date(ceilToStep(now.getTime() + LATER_FALLBACK_MS));
-  return laterFitsAt(times, at) ? { at, prayer: null } : null;
+export function backupAt(prefs: ReminderPrefs, date: LocalDate, clock: DayClock): Date | null {
+  return typeof prefs.backup === "number" ? clock.at(date, prefs.backup) : null;
 }
 
-/** The prayer points still ahead of `now` today that Later may use, in time order. */
-export function laterPrayerPoints(
-  input: Readonly<{ now: Date; times: EngagementTimes; prayers: DayPrayerTimes | null; anchor: ReminderAnchor }>,
-): LaterPoint[] {
-  const { now, times, prayers, anchor } = input;
-  if (!prayers) return [];
-  const offset = anchor.kind === "prayer" ? anchor.offsetMinutes * 60_000 : 0;
+type LaterTimes = Readonly<{
+  now: Date;
+  times: EngagementTimes;
+  prayers: DayPrayerTimes | null;
+  anchor: ReminderAnchor;
+  backupAt?: Date | null;
+}>;
+
+/** The user's backup time takes priority while it still fits. Otherwise use the next prayer or a two-hour fallback. */
+export function laterPointAt(input: LaterTimes): LaterPoint | null {
+  const preferred = laterPreferredPoints(input)[0];
+  if (preferred) return preferred;
+  const at = new Date(ceilToStep(input.now.getTime() + LATER_FALLBACK_MS));
+  return laterFitsAt(input.times, at) ? { at, prayer: null } : null;
+}
+
+/** Priority order matches the Android receiver, which takes the first point still ahead at tap time. */
+export function laterPreferredPoints({ now, times, prayers, anchor, backupAt }: LaterTimes): LaterPoint[] {
   const points: LaterPoint[] = [];
+  if (backupAt && backupAt > now && laterFitsAt(times, backupAt)) points.push({ at: backupAt, prayer: null });
+  if (!prayers) return points;
+  const offset = anchor.kind === "prayer" ? anchor.offsetMinutes * 60_000 : 0;
   for (const prayer of PRAYERS) {
     const at = new Date(prayers[prayer].getTime() + offset);
-    if (at.getTime() > now.getTime() && laterFitsAt(times, at)) points.push({ at, prayer });
+    if (at > now && at.getTime() !== backupAt?.getTime() && laterFitsAt(times, at)) points.push({ at, prayer });
   }
   return points;
 }

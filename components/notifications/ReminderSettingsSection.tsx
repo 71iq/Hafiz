@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AppState, Platform, View } from "react-native";
 import { z } from "zod";
 import { PrayerTimesSetup, CALCULATION_METHOD_LABEL_KEYS } from "@/components/notifications/PrayerTimesSetup";
+import { BackupTimePicker } from "@/components/notifications/BackupTimePicker";
 import { ReminderTimeStepper, SittingChips } from "@/components/notifications/SittingChips";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -529,6 +530,11 @@ export function ReminderSettingsSection() {
                     if (type === "late_reminder" && value && exactAsk) allowExact();
                   }}
                 />
+                {type === "remind_later" && prefs.types.remind_later && prefs.backup !== null && (
+                  <BackupTimePicker key={String(prefs.backup)} off={prefs.backup === "off"} s={s} language={uiLanguage} isDark={isDark}
+                    initialMinutes={typeof prefs.backup === "number" ? prefs.backup : 18 * 60}
+                    onSave={value => update({ kind: "backup", value })} />
+                )}
                 {type === "late_reminder" && prefs.types.late_reminder && exactAsk ? (
                   <View className="gap-2" testID="bedtime-exact">
                     <Text variant="caption">{`${s["set.exact.reason"]} ${s["set.exact.denied"]}`}</Text>

@@ -72,7 +72,8 @@ import {
   type SkippedSlot,
 } from "@/lib/notifications/planner";
 import { notifyRemindersRescheduled } from "@/lib/notifications/events";
-import { laterPointAt } from "@/lib/notifications/later";
+import { readPlannedCues } from "@/lib/engagement/intention";
+import { backupAt, laterPointAt } from "@/lib/notifications/later";
 import { buildLaterOffer, laterUsedOn, parseLaterLog } from "@/lib/notifications/later-offer";
 import { laterPlatform } from "@/lib/notifications/later-platform";
 import { readWidgetShowNumbers } from "@/lib/widget/settings";
@@ -343,7 +344,7 @@ export async function loadReminderContext(
   const since = new Date(now.getTime() - LOG_WINDOW_DAYS * DAY_MS);
   const today = clock.dateOf(now);
   const horizonEnd = clock.at(addDays(today, PLAN_HORIZON_DAYS), 0);
-  const [prefs, location, days, habitSettings, log, sessionStarts, remindLater, lang, due, latestSession, storedBackoff, plan, keyId, salt, beats] =
+  const [prefs, location, days, habitSettings, log, sessionStarts, remindLater, lang, due, latestSession, storedBackoff, plan, keyId, salt, beats, plannedCues] =
     await Promise.all([
       readReminderPrefs(db),
       readPrayerLocation(db),
@@ -360,6 +361,7 @@ export async function loadReminderContext(
       readDeviceKeyId(db),
       readLineSalt(db).catch(() => ""),
       readHeartbeats(db).catch(() => []),
+      readPlannedCues(db, today),
     ]);
   // LS-1 (2.6) begins when the plan is saved. Its days count from the stored date, or for an install
   // that has none yet from the first wird reminder in the log, else today. A date stored before any
@@ -449,6 +451,8 @@ export async function loadReminderContext(
     planUnit: plan?.unit ?? null,
     showZayt: habitSettings.showZayt,
     zaytTalks: habitSettings.zaytTalks,
+    plannedCues,
+    setupDate: habitSettings.setupDate,
     showStreak: habitSettings.showStreak,
     sleepMinutes: sleepMinutesFor(habitSettings.profile, habitSettings.sleepTime),
     profile: habitSettings.profile,
@@ -651,6 +655,7 @@ function renderDesired(
             times: engagementTimes(engagementClockOf(input), slot.localDate),
             prayers: input.prayers(slot.localDate),
             anchor: prefs.anchor,
+            backupAt: backupAt(prefs, slot.localDate, input.clock),
           })
         : null;
     const remindLaterAction =
@@ -841,6 +846,14 @@ async function readSignals(): Promise<ReliabilitySignals | null> {
   });
 }
 
+async function noteFirstLater(db: DatabaseExecutor, now: Date): Promise<void> {
+  const result = await db.runAsync(
+    "INSERT OR IGNORE INTO user_settings(key, value, updated_at) VALUES ('device_engagement_used_later', 'true', ?)",
+    [now.toISOString()],
+  );
+  if (result.changes) notifyRemindersRescheduled();
+}
+
 /**
  * 2.8.1, D-40: the Later reminders the native receiver scheduled while JavaScript did not run. Each
  * becomes the notification_log row of the notification it scheduled, with its template, and today's
@@ -890,6 +903,7 @@ async function reconcileLaterLog(db: DatabaseExecutor, now: Date, clock: DayCloc
       });
     }
   }
+  if (entries.length) await noteFirstLater(db, now);
   if (ids.length > 0) await laterPlatform.ackLog(ids);
   return readAt;
 }
@@ -1231,10 +1245,12 @@ export async function requestHomeLater(
   // As with the notification action: what counts is a follow-up the system now holds for today.
   if (!(result.plan?.slots.some((slot) => slot.type === "remind_later") ?? false)) return false;
   const date = clock.dateOf(now);
-  return reminderPlatform
+  const scheduled = await reminderPlatform
     .listScheduled()
     .then((items) => items.some((item) => item.data.type === "remind_later" && item.data.localDate === date))
     .catch(() => false);
+  if (scheduled) await noteFirstLater(db, now).catch((error: unknown) => console.warn("[Reminders] Could not offer a backup time:", error));
+  return scheduled;
 }
 
 /**
@@ -1265,6 +1281,7 @@ export async function requestRemindLater(
       times: engagementTimes(engagementClockOf(context.input), date),
       prayers: context.input.prayers(date),
       anchor: context.prefs.anchor,
+      backupAt: backupAt(context.prefs, date, clock),
     });
     if (!point || clock.dateOf(point.at) !== date) return false;
     const fingerprint = streakFingerprint(projectHabit(context.input, date, now).snapshot);
@@ -1293,6 +1310,7 @@ export async function requestRemindLater(
   // tray when one of its action buttons is pressed (iOS removes it), and a later swipe there is never
   // reported to the app, so the original is taken out here: the follow-up never outlives an original
   // the person cleared. Without a follow-up (over the daily cap, or not scheduled) it stays.
+  if (scheduled) await noteFirstLater(db, now).catch((error: unknown) => console.warn("[Reminders] Could not offer a backup time:", error));
   if (scheduled && response.osId) await reminderPlatform.dismiss([response.osId]).catch(() => undefined);
   return scheduled;
 }

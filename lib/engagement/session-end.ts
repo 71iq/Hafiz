@@ -13,6 +13,7 @@
  * with the trick of the lifetime tier reached so far (5.9).
  */
 import type { PermissionPrompt } from "@/lib/notifications/permission";
+import { INTENTION_EVENTS } from "@/lib/engagement/intention";
 import type { AddressForm } from "@/lib/engagement/address";
 import { renderCopy, type CopyLanguage, type CopyValues } from "@/lib/engagement/copy";
 import { COPY_META, type CopyMeta } from "@/lib/engagement/copy-meta";
@@ -528,13 +529,6 @@ function anchorAheadToday(anchor: ReminderAnchor | null, context: SessionEndCont
   return minutes > (context.clock ?? deviceClock).minutesOf(context.now);
 }
 
-/** 8.0 {{anchorEvent}}: the events the intention offers, as string keys. */
-export const INTENTION_EVENTS = [
-  ["breakfast", "intentEventBreakfast"],
-  ["work", "intentEventWork"],
-  ["dinner", "intentEventDinner"],
-] as const;
-
 /**
  * STR-20 next version (7.2): the tomorrow intention. The reminder's anchor ("Tomorrow after Fajr,
  * in sha' Allah") or its clock twin, an event the user already does ("After breakfast"), Another
@@ -568,7 +562,8 @@ function intentionOf(
   if (!forToday) {
     const strings = (language === "ar" ? AR_EVENTS : EN_EVENTS) as Readonly<Record<string, string>>;
     for (const [id, stringKey] of INTENTION_EVENTS) {
-      const event = line("se.intent.event", { anchorEvent: strings[stringKey] });
+      if (anchor?.kind === "prayer" && id === anchor.prayer) continue;
+      const event = id === "bed" ? line("se.intent.bed") : line("se.intent.event", { anchorEvent: strings[stringKey] });
       if (event) {
         choices.push({ id: `event:${id}`, line: event });
         confirm[`event:${id}`] = event;
@@ -640,13 +635,14 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
     days: overview.days,
     snapshot: overview,
     rules: settings.rules,
-    setupDate: context.setupDate ?? null,
+    setupDate: context.setupDate ?? settings.setupDate,
     profile: settings.profile,
     showStreak,
     minimum: settings.minimum,
     restDay: overview.restToday,
     restDays: rest ? (date) => isRestDay(rest, date) : undefined,
   });
+  const streakTitle = facts.consecutivePractice ? "se.milestone" : "se.milestone.protected";
   const event = result.event;
   const showZayt = settings.showZayt === true;
   const firstShown: string[] = [];
@@ -692,11 +688,11 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
     } else if (first !== null && !madeUp) {
       const yesterdayGrace = overview.days.find((day) => day.localDate === addDays(today, -1))?.status === "grace";
       if (yesterdayGrace && first >= 2) title = line("se.firstGrace", { dayOrd: first });
-      else if (first === 2) title = line(facts.firstRun ? "se.first2" : "se.first2.any");
+      else if (first === 2) title = line(facts.firstRun && facts.consecutivePractice ? "se.first2" : "se.first2.any");
       else title = line(`se.first${first}`);
       if (first === 1) push(line("se.first1.rules"));
     } else if (milestones.streak) {
-      title = line("se.milestone", { days: milestones.streak.days });
+      title = line(streakTitle, { days: milestones.streak.days });
       celebration = true;
     } else if (milestones.offApp) {
       title = line("se.offappMilestone", { days: milestones.offApp.days });
@@ -741,7 +737,7 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
 
     // A milestone the title does not carry is said in text (5.5: the higher rung plays).
     const titleKey = title?.key ?? "";
-    if (milestones.streak && titleKey !== "se.milestone") push(line("se.milestone", { days: milestones.streak.days }));
+    if (milestones.streak && titleKey !== streakTitle) push(line(streakTitle, { days: milestones.streak.days }));
     if (milestones.offApp && titleKey !== "se.offappMilestone")
       push(line("se.offappMilestone", { days: milestones.offApp.days }));
     if (milestones.lifetime && titleKey !== "se.lifetimeMilestone") {

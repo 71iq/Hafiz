@@ -234,7 +234,7 @@ describe("the session-end result per moment (8.6, 5.4)", () => {
       { localDate: SE_TODAY, status: "done" as const, fullMet: false },
     ];
     const m = model(days);
-    expect(m.card?.title.text).toBe("Your wird away from Hafiz made it 7 days in a row!");
+    expect(m.card?.title.text).toBe("Your practice away from Hafiz brought your streak to 7 days!");
     expect(m.zayt?.clip).toBe("A07");
     const key = celebratedKey(addDays(SE_TODAY, -7), 7);
     expect(m.celebrations).toContain(key);
@@ -294,7 +294,7 @@ describe("the session-end result per moment (8.6, 5.4)", () => {
       { localDate: SE_TODAY, status: "done" as const, fullMet: false },
     ];
     const m = model(days, {}, { event: { kind: "made_up", madeUpDay: yesterday, length: 6 } });
-    expect(m.card?.title.text).toBe("7 days in a row!");
+    expect(m.card?.title.text).toBe("Your streak reached 7 days!");
     expect(m.zayt?.clip).toBe("A07");
     expect(m.celebrations).toContain(celebratedKey(addDays(SE_TODAY, -6), 7));
   });
@@ -451,6 +451,8 @@ describe("the D-55 offer queue", () => {
       "After breakfast, in sha' Allah",
       "After work or school, in sha' Allah",
       "After dinner, in sha' Allah",
+      "After Isha, in sha' Allah",
+      "Before bed, in sha' Allah",
       "Another time",
       "Not sure yet",
     ]);

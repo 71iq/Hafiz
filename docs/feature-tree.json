@@ -526,6 +526,15 @@
           "children": []
         },
         {
+          "id": "home.practiceweek",
+          "title": "First seven wird days and the week back",
+          "kind": "widget",
+          "cases": ["HOME-09"],
+          "uses": [],
+          "native": false,
+          "children": []
+        },
+        {
           "id": "home.upgrade",
           "title": "Home setup offers after an upgrade or a first session",
           "kind": "widget",
@@ -1174,6 +1183,15 @@
       "uses": [],
       "native": false,
       "children": [
+        {
+          "id": "reminders.backup",
+          "title": "Set the backup time for Later",
+          "kind": "widget",
+          "cases": ["REMIND-10"],
+          "uses": ["home.upgrade", "reminders.settings"],
+          "native": true,
+          "children": []
+        },
         {
           "id": "reminders.settings",
           "title": "Reminder settings",

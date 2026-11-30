@@ -805,7 +805,7 @@ function cheerBody(
  * or whose values no longer fill it falls back to its family's always-true line.
  */
 export function renderNotification(
-  slot: Pick<PlannedSlot, "type" | "templateId" | "vars" | "cheer">,
+  slot: Pick<PlannedSlot, "type" | "templateId" | "vars" | "cheer" | "intention">,
   language: Language,
   surahNames: SurahNames,
 ): { title: string; body: string } {
@@ -813,7 +813,7 @@ export function renderNotification(
   const family = template?.family ?? TYPE_FAMILY[slot.type];
   const values = copyValues(slot.vars, language, surahNames);
   const options = { language } as const;
-  const title =
+  const title = slot.intention ? notificationsStrings[language][`notifCue_${slot.intention}`] :
     titleKeysOf(family, template, slot.vars)
       .map((key) => renderCopy(key, values, options))
       .find((text) => text !== null) ?? notificationsStrings[language].notifTitleWird;

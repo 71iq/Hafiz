@@ -181,6 +181,7 @@ export type PlannerInput = Readonly<{
   /** Show Zayt: Zayt lines join the plain pool (8.0). Left out, only plain lines are used. */
   showZayt?: boolean;
   zaytTalks?: boolean;
+  plannedCues?: ReadonlyMap<LocalDate, import("@/lib/engagement/intention").IntentionEvent>;
   /** Show streak (6.10): lines that print the streak need it. Left out, the streak is shown. */
   showStreak?: boolean;
   /** R as a minute of the day (2.3), for W, V, L and the quiet night. Left out, 23:00. */
@@ -1043,7 +1044,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
               g: facts.graceHeld,
               cutoff: tomorrowCutoff(date),
               dayOrd: kind === "firstWeek" ? facts.wirdDayNumber : undefined,
-              first: facts.firstRun ? 1 : undefined,
+              first: facts.firstRun && facts.consecutivePractice ? 1 : undefined,
               one: unit === "page" && input.minimum.pages === 1 ? 1 : undefined,
               kDays: kind === "milestone" ? facts.milestoneIn : undefined,
               milestoneDays: kind === "milestone" && facts.milestoneKind === "streak" ? facts.nextMilestone : undefined,
@@ -1289,7 +1290,9 @@ export function planNotifications(input: PlannerInput): PlanResult {
     for (const [key, value] of Object.entries(candidate.vars)) if (value !== undefined) vars[key] = value;
     const wird = isWirdNotification(candidate.type, template.id);
     const icon = input.showZayt ? iconOf(candidate, template.family, moodAt(candidate)) : null;
+    const intention = candidate.type === "wird_reminder" ? input.plannedCues?.get(candidate.localDate) : undefined;
     slots.push({
+      ...(intention ? { intention } : {}),
       type: candidate.type,
       localDate: candidate.localDate,
       at: candidate.at,
@@ -1300,7 +1303,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
       // 3.2 step 4: the gate on every wird-type notification but the user's own Later (2.8.1).
       ...(wird && candidate.type !== "remind_later" ? { gate: `wird:${candidate.localDate}` } : {}),
       ...(icon ? { largeIcon: icon } : {}),
-      ...(SENSITIVE_FAMILIES.has(template.family) ? { sensitive: true } : {}),
+      ...(intention || SENSITIVE_FAMILIES.has(template.family) ? { sensitive: true } : {}),
     });
   }
 
@@ -1445,7 +1448,7 @@ function morningLineOf(
       family: "firstWeekMorning",
       vars: {
         dayOrd: facts.wirdDayNumber,
-        first: facts.firstRun ? 1 : undefined,
+        first: facts.firstRun && facts.consecutivePractice ? 1 : undefined,
         yW: facts.yesterdayWird ? 1 : undefined,
       },
     };

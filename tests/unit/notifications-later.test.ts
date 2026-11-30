@@ -5,7 +5,7 @@
 import { engagementTimes } from "@/lib/engagement/clock";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
 import type { HabitDay } from "@/lib/habit/types";
-import { laterFallbackMarks, laterPointAt, laterPrayerPoints } from "@/lib/notifications/later";
+import { laterFallbackMarks, laterPointAt, laterPreferredPoints } from "@/lib/notifications/later";
 import { buildLaterOffer, laterLabel, parseLaterLog } from "@/lib/notifications/later-offer";
 import { engagementClockOf, laterHasRoom, planNotifications, type PlannerInput } from "@/lib/notifications/planner";
 import { renderNotification } from "@/lib/notifications/templates";
@@ -71,6 +71,16 @@ const timesOf = (planner: PlannerInput) => engagementTimes(engagementClockOf(pla
 describe("the Later point (2.8.1)", () => {
   const prayerAnchor = { kind: "prayer", prayer: "fajr", offsetMinutes: 10 } as const;
 
+  it("honors a chosen backup before prayers, then falls back when it has passed or is too late", () => {
+    const planner = input({ prayers: prayerTimes(RIYADH) });
+    const when = { now: hm(9 * 60), times: timesOf(planner), prayers: planner.prayers(TODAY), anchor: prayerAnchor };
+    const backupAt = hm(18 * 60);
+    expect(laterPointAt({ ...when, backupAt })).toEqual({ at: backupAt, prayer: null });
+    expect(laterPreferredPoints({ ...when, backupAt })[0]).toEqual({ at: backupAt, prayer: null });
+    expect(laterPointAt({ ...when, backupAt: hm(8 * 60) })).toEqual(laterPointAt(when));
+    expect(laterPointAt({ ...when, backupAt: hm(23 * 60) })).toEqual(laterPointAt(when));
+  });
+
   it("is the next prayer after now plus the anchor's offset", () => {
     const planner = input({ prayers: prayerTimes(RIYADH) });
     const point = laterPointAt({
@@ -82,7 +92,7 @@ describe("the Later point (2.8.1)", () => {
     expect(point && [minutes(point.at), point.prayer]).toEqual([11 * 60 + 55, "dhuhr"]);
     // Every prayer point still ahead, for the native offer.
     expect(
-      laterPrayerPoints({
+      laterPreferredPoints({
         now: hm(9 * 60),
         times: timesOf(planner),
         prayers: planner.prayers(TODAY),
@@ -163,6 +173,16 @@ describe("the native Later offer (D-40)", () => {
     const { title, body } = renderNotification(slot, "en", () => null);
     return { title, body, publicTitle: null, contentKey: `${slot.type}|${slot.at.getTime()}|${body}` };
   };
+
+  it("serializes the preferred backup first for a closed-app tap, with prayers still available after it", () => {
+    const planner = input({
+      now: hm(9 * 60), prayers: prayerTimes(RIYADH),
+      prefs: { ...DEFAULT_REMINDER_PREFS, backup: 18 * 60 },
+    });
+    const offer = buildLaterOffer({ planner, log: [], scheduled: [], language: "en", showNumbers: true, render });
+    expect(offer.points[0]).toMatchObject({ at: hm(18 * 60).getTime(), prayer: null });
+    expect(offer.points.slice(1).some(point => point.prayer === "isha")).toBe(true);
+  });
 
   it("carries each prayer point and the fallback's marks with the Later text and the evening the caps drop", () => {
     const planner = input({

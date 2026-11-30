@@ -16,7 +16,8 @@ import type { EngagementTimes } from "@/lib/engagement/clock";
 import type { EngagementView } from "@/lib/engagement/describe";
 import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import { isStakeKind } from "@/lib/engagement/evening";
-import { graceEarnedOn, lifetimeTierStart } from "@/lib/engagement/facts";
+import { runLengthEndingOn, toDayMap } from "@/lib/habit/streak";
+import { graceEarnedOn, isWirdDay, lifetimeTierStart } from "@/lib/engagement/facts";
 import { datedHistory, selectDatedLine, type DatedUse } from "@/lib/engagement/select";
 import { MONTH_CLOSE_NEED, type FinishStrongChoice, type MonthGoal } from "@/lib/engagement/month";
 import { fullMinimum, makeUpStep, minuteSplit, type PlanUnit, type StepAmount } from "@/lib/engagement/step";
@@ -160,6 +161,7 @@ export type HomeCardModel = Readonly<{
     freshDone: HomeLine;
     windowStart: LocalDate;
   }> | null;
+  week: { label: HomeLine; kept: readonly boolean[] } | null;
   lifetime: HomeLine | null;
   month: HomeMonth | null;
   buddies: readonly HomeLine[];
@@ -363,7 +365,7 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
     case "DAY-DONE":
       if (offAppDay) message = must("home.done", {}, "home.done");
       else if (flags.returnDay) message = must("home.done.return", {}, "home.done");
-      else if (flags.milestone) message = must("home.milestone", { days: facts.streak }, "home.milestone.plain");
+      else if (flags.milestone) message = must(facts.consecutivePractice ? "home.milestone" : "home.milestone.protected", { days: facts.streak }, "home.milestone.plain");
       else if (flags.lifetimeMilestone) message = must("home.milestone.plain", {}, "home.done");
       else if (monthMetToday && monthGoal)
         message = must(
@@ -420,6 +422,16 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
   const done = dayState === "DAY-DONE" || dayState === "DAY-KEPT";
   // 2.9: an open day words its evening kind from V (R_day − 2 h without V).
   const fromV = now.getTime() >= (times.eveningAt ?? new Date(times.sleepDayAt.getTime() - 2 * 3_600_000)).getTime();
+  if (!done && !snapshot.restToday && (dayState === "DAY-FRESH" || dayState === "DAY-MAKEUP" || dayState === "DAY-OPEN")) {
+    const days = toDayMap(input.days);
+    const yesterday = addDays(today, -1);
+    const prior = addDays(today, -2);
+    const missed = days.get(yesterday)?.status === "grace" || (!days.has(yesterday) && (facts.gap ?? 0) >= 2);
+    // The two-week milestone must belong to the run immediately before this miss.
+    if (missed && runLengthEndingOn(days, prior, input.rules) >= 14) {
+      once(`firstMiss.${yesterday}`, "home.afterMiss", { step });
+    }
+  }
   if (showStreak) {
     // home.grace.used says "yesterday", so it shows on the day after the grace day only.
     if (snapshot.recentGraceDay === addDays(today, -1) && !input.graceNoteDismissed && dayState !== "DAY-MAKEUP") {
@@ -646,8 +658,25 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
     dayState === "DAY-FRESH" ||
     (dayState === "DAY-EARNBACK" && !doneToday);
 
+  if (dayState === "DAY-OPEN" && facts.lifetime >= 8 && facts.lifetime <= 30) {
+    once("afterFirstWeek", "home.afterFirstWeek", { step: fullMinimum(input.minimum, input.planUnit) });
+  }
+  const weekDay = facts.returnWeekDay ?? facts.firstWeekDay;
+  let week: HomeCardModel["week"] = null;
+  if (weekDay !== null) {
+    const returning = facts.returnWeekDay !== null;
+    const label = line(returning ? "home.return.strip" : "home.firstweek.strip", { dayOrd: weekDay });
+    if (label) {
+      const keptDates = new Set(input.days.filter(isWirdDay).map(day => day.localDate));
+      const kept = Array.from({ length: 7 }, (_, index) => returning
+        ? index < weekDay && keptDates.has(addDays(today, index + 1 - weekDay))
+        : index < weekDay);
+      week = { label, kept };
+    }
+  }
   return {
     dayState,
+    week,
     title: showStreak
       ? must("home.title", { days: facts.streak }, "home.title")
       : must("home.title.plain", { lifetime: facts.lifetime }, "home.title.plain"),

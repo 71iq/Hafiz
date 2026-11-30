@@ -28,6 +28,7 @@ import { readWirdTally } from "@/lib/habit/queries";
 import { ENGAGEMENT_LISTENER_KEY, markCelebrated, readCelebrated } from "@/lib/habit/settings";
 import { OFF_APP_PREFIX } from "@/lib/habit/off-app";
 import { loadTodayWird } from "@/lib/hifz/pages";
+import { rescheduleReminders } from "@/lib/notifications/schedule";
 import { readOptInPrompts, readPermissionPrompt } from "@/lib/notifications/permission";
 import { reminderPlatform } from "@/lib/notifications/platform";
 import { hijriDateOf } from "@/lib/notifications/ramadan";
@@ -338,7 +339,7 @@ export async function postponeGoalOffer(db: DatabaseExecutor, today: LocalDate):
 
 /** STR-20: the tomorrow intention, kept on this device only (P-02). */
 export async function recordIntention(
-  db: DatabaseExecutor,
+  db: AppDatabase,
   input: Readonly<{ choice: string; forDate: LocalDate }>,
 ): Promise<void> {
   await logEngagement(db, {
@@ -347,4 +348,5 @@ export async function recordIntention(
     key: input.choice,
     data: { for: input.forDate },
   });
+  if (reminderPlatform.supportsScheduling) await rescheduleReminders(db);
 }

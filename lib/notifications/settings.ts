@@ -25,6 +25,7 @@ const PREF_KEYS = {
   anchor: "notif_pref_anchor",
   ramadanAnchor: "notif_pref_ramadan_anchor",
   badge: "notif_pref_badge",
+  backup: "notif_pref_backup",
 } as const;
 
 /**
@@ -93,10 +94,12 @@ export function parseReminderPrefs(values: ReadonlyMap<string, string>): Reminde
     TOGGLEABLE_NOTIFICATION_TYPES.map((type) => [type, onOff(values.get(typePrefKey(type)), DEFAULT_REMINDER_PREFS.types[type])]),
   ) as Record<ToggleableNotificationType, boolean>;
   const ramadan = values.get(PREF_KEYS.ramadanAnchor);
+  const backup = values.get(PREF_KEYS.backup);
   return {
     enabled: onOff(values.get(PREF_KEYS.enabled), DEFAULT_REMINDER_PREFS.enabled),
     types,
     anchor: parseJson(values.get(PREF_KEYS.anchor), anchorSchema) ?? DEFAULT_REMINDER_PREFS.anchor,
+    backup: backup === "off" ? "off" : backup && /^\d{1,4}$/.test(backup) && Number(backup) < 1440 ? Number(backup) : null,
     reviewAnchor: parseReviewAnchor(values.get(REVIEW_ANCHOR_KEY)),
     ramadanAnchor: (RAMADAN_ANCHORS as readonly string[]).includes(ramadan ?? "") ? (ramadan as RamadanAnchor) : null,
     badge: onOff(values.get(PREF_KEYS.badge), DEFAULT_REMINDER_PREFS.badge),
@@ -139,6 +142,7 @@ export async function readReviewAnchor(db: DatabaseExecutor): Promise<ReminderAn
 
 /** Each change writes one key, so turning one type off never touches the others (NOT-11). */
 export type ReminderPrefChange =
+  | { kind: "backup"; value: number | "off" }
   | { kind: "enabled"; value: boolean }
   | { kind: "type"; type: ToggleableNotificationType; value: boolean }
   | { kind: "anchor"; value: ReminderAnchor }
@@ -157,6 +161,10 @@ export async function writeReminderPref(db: AppDatabase, change: ReminderPrefCha
       const plan = await readHifzPlan(db);
       if (plan) return writeHifzPlan(db, { ...plan, anchor: anchorToPlan(anchor) });
       return writeUserSetting(db, PREF_KEYS.anchor, JSON.stringify(anchor));
+    }
+    case "backup": {
+      const value = change.value === "off" ? "off" : String(z.number().int().min(0).max(1439).parse(change.value));
+      return writeUserSetting(db, PREF_KEYS.backup, value);
     }
     case "reviewAnchor":
       return writeUserSetting(db, REVIEW_ANCHOR_KEY, reviewAnchorValue(change.value));

@@ -72,6 +72,8 @@ export const DEVICE_KEY_ID_KEY = "device_install_key_id";
 
 /** Device-only preference for mascot speech. The Show Zayt setting separately controls artwork. */
 export const ZAYT_TALKS_KEY = "device_engagement_zayt_talks";
+/** Introduced with the Welcome profile choice. Older installations only have onboarding_completed. */
+export const ENGAGEMENT_ONBOARDING_KEY = "habit_engagement_onboarded";
 
 /** Device-only: the Arabic address form, `m` (default) or `f` (engagement 2.1). Never synced. */
 export const ENGAGEMENT_ADDRESS_KEY = "device_engagement_address";
@@ -128,6 +130,7 @@ export type HabitSettings = Readonly<{
   weekStart: number | null;
   showZayt: boolean;
   zaytTalks: boolean;
+  setupDate: LocalDate | null;
   showWeakSpots: boolean;
   /** D-02: the rules date and the latest day an older client counted (synced markers). */
   rules: HabitRules;
@@ -204,7 +207,7 @@ export function compareAppVersions(a: string, b: string): number | null {
   return 0;
 }
 
-export function parseHabitSettings(values: ReadonlyMap<string, string>): HabitSettings {
+export function parseHabitSettings(values: ReadonlyMap<string, string>, setupDate: LocalDate | null = null): HabitSettings {
   const weekStart = Number(values.get(HABIT_SETTING_KEYS.weekStart));
   const calendar = values.get(HABIT_SETTING_KEYS.monthCalendar);
   const clientMin = values.get(HABIT_SETTING_KEYS.clientMin);
@@ -218,6 +221,7 @@ export function parseHabitSettings(values: ReadonlyMap<string, string>): HabitSe
     weekStart: Number.isInteger(weekStart) && weekStart >= 0 && weekStart <= 6 && values.has(HABIT_SETTING_KEYS.weekStart)
       ? weekStart
       : null,
+    setupDate,
     zaytTalks: values.get(ZAYT_TALKS_KEY) !== "false",
     showZayt: values.get(HABIT_SETTING_KEYS.hideZayt) !== "true",
     showWeakSpots: values.get(HABIT_SETTING_KEYS.hideWeakSpots) !== "true",
@@ -243,13 +247,18 @@ export function parseHabitSettings(values: ReadonlyMap<string, string>): HabitSe
 }
 
 export async function readHabitSettings(db: DatabaseExecutor): Promise<HabitSettings> {
-  const keys = [...Object.values(HABIT_SETTING_KEYS), ZAYT_TALKS_KEY, PLAN_KEY];
-  const rows = await db.getAllAsync<{ key: string; value: string }>(
-    `SELECT key, value FROM user_settings
+  const keys = [...Object.values(HABIT_SETTING_KEYS), ZAYT_TALKS_KEY, PLAN_KEY, ENGAGEMENT_ONBOARDING_KEY, "onboarding_completed"];
+  const rows = await db.getAllAsync<{ key: string; value: string; updated_at: string | null }>(
+    `SELECT key, value, updated_at FROM user_settings
      WHERE (key IN (${keys.map(() => "?").join(", ")}) OR key LIKE ? ESCAPE '\\') AND deleted_at IS NULL`,
     [...keys, `${OLD_RULES_MARKER_PREFIX.replace(/_/g, "\\_")}%`],
   );
-  return parseHabitSettings(new Map(rows.map((row) => [row.key, row.value])));
+  const setup = rows.flatMap(row => {
+    if ((row.key !== ENGAGEMENT_ONBOARDING_KEY && row.key !== "onboarding_completed") || row.value !== "true" || !row.updated_at) return [];
+    const date = new Date(row.updated_at);
+    return Number.isFinite(date.getTime()) ? [localDateOf(date)] : [];
+  }).sort()[0] ?? null;
+  return parseHabitSettings(new Map(rows.map((row) => [row.key, row.value])), setup);
 }
 
 /**

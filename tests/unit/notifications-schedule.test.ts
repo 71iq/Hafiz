@@ -1,3 +1,4 @@
+import { logEngagement } from "@/lib/engagement/log";
 import { router } from "expo-router";
 import { putUserSetting } from "@/lib/database/user-settings";
 import { addDays, atLocalTime, localDateOf } from "@/lib/habit/dates";
@@ -247,6 +248,26 @@ afterEach(async () => {
 });
 
 describe("rescheduleReminders", () => {
+  it("replaces only the target date's morning cue after an intention, preserving its time, body and caps", async () => {
+    await seed(lastDays(5));
+    const now = at(TODAY, 3);
+    await rescheduleReminders(store.db, { now, language: "en" });
+    const morning = () => fake.scheduled.find(item => item.data.localDate === TODAY && item.data.type === "wird_reminder")!;
+    const original = morning();
+    const count = fake.scheduled.length;
+    await logEngagement(store.db, { kind: "intent", key: "event:breakfast", data: { for: TODAY }, now });
+    await rescheduleReminders(store.db, { now, language: "en" });
+    expect(morning().request.title).toBe("Your breakfast plan");
+    expect(morning().request.body).toBe(original.request.body);
+    expect(morning().data.at).toBe(original.data.at);
+    expect(morning().data.sensitive).toBe(true);
+    expect(fake.scheduled).toHaveLength(count);
+    expect(fake.scheduled.filter(item => item.request.title === "Your breakfast plan")).toHaveLength(1);
+    await logEngagement(store.db, { kind: "intent", key: "unsure", data: { for: TODAY }, now: new Date(now.getTime() + 1000) });
+    await rescheduleReminders(store.db, { now: new Date(now.getTime() + 2000), language: "en" });
+    expect(morning().request.title).toBe(original.request.title);
+  });
+
   it("hands the patch its fields: the gate, the large icon, and the public title on sensitive families (3.1, 3.18)", async () => {
     // Yesterday was missed after a 5-day run: today opens with the make-up reminder, which is sensitive.
     await seed(lastDays(5, -2));

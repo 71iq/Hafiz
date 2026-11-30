@@ -3759,6 +3759,70 @@
   "en {\"unit\":\"fewCards\"}": "Yesterday's wird counts until 12:30 PM: a few cards.",
   "ar {\"unit\":\"fewCards\"}": "وِرد الأمس يُحتسب حتى ١٢:٣٠ م: بطاقات قليلة."
  },
+ "home.afterMiss": {
+  "en {\"unit\":\"pages\",\"pages\":1}": "Your earlier practice still counts. Pick up with 1 page.",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "تبقى أيام وِردك السابقة محسوبة. يمكنك المتابعة اليوم مع صفحة واحدة.",
+  "en {\"unit\":\"pages\",\"pages\":2}": "Your earlier practice still counts. Pick up with 2 pages.",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "تبقى أيام وِردك السابقة محسوبة. يمكنك المتابعة اليوم مع صفحتان.",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "Your earlier practice still counts. Pick up with half a page.",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "تبقى أيام وِردك السابقة محسوبة. يمكنك المتابعة اليوم مع نصف صفحة.",
+  "en {\"unit\":\"lessThanPage\"}": "Your earlier practice still counts. Pick up with less than a page.",
+  "ar {\"unit\":\"lessThanPage\"}": "تبقى أيام وِردك السابقة محسوبة. يمكنك المتابعة اليوم مع أقل من صفحة.",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "Your earlier practice still counts. Pick up with 10 minutes.",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "تبقى أيام وِردك السابقة محسوبة. يمكنك المتابعة اليوم مع ١٠ دقائق.",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "Your earlier practice still counts. Pick up with 3 new lines.",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "تبقى أيام وِردك السابقة محسوبة. يمكنك المتابعة اليوم مع ٣ أسطر جديدة.",
+  "en {\"unit\":\"fewCards\"}": "Your earlier practice still counts. Pick up with a few cards.",
+  "ar {\"unit\":\"fewCards\"}": "تبقى أيام وِردك السابقة محسوبة. يمكنك المتابعة اليوم مع بطاقات قليلة."
+ },
+ "home.afterFirstWeek": {
+  "en {\"unit\":\"pages\",\"pages\":1}": "On a busy day, aim for 1 page.",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "في اليوم المزدحم، يكفي صفحة واحدة لإتمام الحد الأدنى من وِردك.",
+  "en {\"unit\":\"pages\",\"pages\":2}": "On a busy day, aim for 2 pages.",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "في اليوم المزدحم، يكفي صفحتان لإتمام الحد الأدنى من وِردك.",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "On a busy day, aim for half a page.",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "في اليوم المزدحم، يكفي نصف صفحة لإتمام الحد الأدنى من وِردك.",
+  "en {\"unit\":\"lessThanPage\"}": "On a busy day, aim for less than a page.",
+  "ar {\"unit\":\"lessThanPage\"}": "في اليوم المزدحم، يكفي أقل من صفحة لإتمام الحد الأدنى من وِردك.",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "On a busy day, aim for 10 minutes.",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "في اليوم المزدحم، يكفي ١٠ دقائق لإتمام الحد الأدنى من وِردك.",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "On a busy day, aim for 3 new lines.",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "في اليوم المزدحم، يكفي ٣ أسطر جديدة لإتمام الحد الأدنى من وِردك.",
+  "en {\"unit\":\"fewCards\"}": "On a busy day, aim for a few cards.",
+  "ar {\"unit\":\"fewCards\"}": "في اليوم المزدحم، يكفي بطاقات قليلة لإتمام الحد الأدنى من وِردك."
+ },
+ "home.firstweek.strip": {
+  "en 0": "Day 1 of your first week",
+  "ar 0": "اليوم الأول من أسبوعك الأول",
+  "en 1": "Day 1 of your first week",
+  "ar 1": "اليوم الأول من أسبوعك الأول",
+  "en 2": "Day 2 of your first week",
+  "ar 2": "اليوم الثاني من أسبوعك الأول",
+  "en 3": "Day 3 of your first week",
+  "ar 3": "اليوم الثالث من أسبوعك الأول",
+  "en 11": "Day 7 of your first week",
+  "ar 11": "اليوم السابع من أسبوعك الأول",
+  "en 100": "Day 7 of your first week",
+  "ar 100": "اليوم السابع من أسبوعك الأول",
+  "en 101": "Day 7 of your first week",
+  "ar 101": "اليوم السابع من أسبوعك الأول"
+ },
+ "home.return.strip": {
+  "en 0": "Day 1 back",
+  "ar 0": "اليوم الأول منذ عودتك",
+  "en 1": "Day 1 back",
+  "ar 1": "اليوم الأول منذ عودتك",
+  "en 2": "Day 2 back",
+  "ar 2": "اليوم الثاني منذ عودتك",
+  "en 3": "Day 3 back",
+  "ar 3": "اليوم الثالث منذ عودتك",
+  "en 11": "Day 7 back",
+  "ar 11": "اليوم السابع منذ عودتك",
+  "en 100": "Day 7 back",
+  "ar 100": "اليوم السابع منذ عودتك",
+  "en 101": "Day 7 back",
+  "ar 101": "اليوم السابع منذ عودتك"
+ },
  "home.title": {
   "en 0": "Streak: 0 days",
   "ar 0": "السلسلة: ٠ يوم",
@@ -4120,6 +4184,22 @@
   "ar 100": "غدًا قد تبلغ سلسلتك ١٠٠ يوم.",
   "en 101": "Tomorrow your streak can reach 101 days.",
   "ar 101": "غدًا قد تبلغ سلسلتك ١٠١ يوم."
+ },
+ "home.milestone.protected": {
+  "en 0": "Your streak reached 0 days.",
+  "ar 0": "بلغت سلسلتك ٠ يوم.",
+  "en 1": "Your streak reached 1 day.",
+  "ar 1": "بلغت سلسلتك يومًا واحدًا.",
+  "en 2": "Your streak reached 2 days.",
+  "ar 2": "بلغت سلسلتك يومين.",
+  "en 3": "Your streak reached 3 days.",
+  "ar 3": "بلغت سلسلتك ٣ أيام.",
+  "en 11": "Your streak reached 11 days.",
+  "ar 11": "بلغت سلسلتك ١١ يومًا.",
+  "en 100": "Your streak reached 100 days.",
+  "ar 100": "بلغت سلسلتك ١٠٠ يوم.",
+  "en 101": "Your streak reached 101 days.",
+  "ar 101": "بلغت سلسلتك ١٠١ يوم."
  },
  "home.milestone": {
   "en 0": "0 days in a row.",
@@ -4718,20 +4798,20 @@
   "ar": "غدًا محطة، والليلة أتدرّب على الدوران."
  },
  "home.z.milestone1": {
-  "en 0": "0 days in a row! Did you see me spin?",
-  "ar 0": "٠ يوم على التوالي! هل رأيت دوراني في الهواء؟",
-  "en 1": "1 day in a row! Did you see me spin?",
-  "ar 1": "يوم واحد على التوالي! هل رأيت دوراني في الهواء؟",
-  "en 2": "2 days in a row! Did you see me spin?",
-  "ar 2": "يومان على التوالي! هل رأيت دوراني في الهواء؟",
-  "en 3": "3 days in a row! Did you see me spin?",
-  "ar 3": "٣ أيام على التوالي! هل رأيت دوراني في الهواء؟",
-  "en 11": "11 days in a row! Did you see me spin?",
-  "ar 11": "١١ يومًا على التوالي! هل رأيت دوراني في الهواء؟",
-  "en 100": "100 days in a row! Did you see me spin?",
-  "ar 100": "١٠٠ يوم على التوالي! هل رأيت دوراني في الهواء؟",
-  "en 101": "101 days in a row! Did you see me spin?",
-  "ar 101": "١٠١ يوم على التوالي! هل رأيت دوراني في الهواء؟"
+  "en 0": "Your streak reached 0 days! Did you see me spin?",
+  "ar 0": "بلغت سلسلتك ٠ يوم! هل رأيت دوراني في الهواء؟",
+  "en 1": "Your streak reached 1 day! Did you see me spin?",
+  "ar 1": "بلغت سلسلتك يومًا واحدًا! هل رأيت دوراني في الهواء؟",
+  "en 2": "Your streak reached 2 days! Did you see me spin?",
+  "ar 2": "بلغت سلسلتك يومين! هل رأيت دوراني في الهواء؟",
+  "en 3": "Your streak reached 3 days! Did you see me spin?",
+  "ar 3": "بلغت سلسلتك ٣ أيام! هل رأيت دوراني في الهواء؟",
+  "en 11": "Your streak reached 11 days! Did you see me spin?",
+  "ar 11": "بلغت سلسلتك ١١ يومًا! هل رأيت دوراني في الهواء؟",
+  "en 100": "Your streak reached 100 days! Did you see me spin?",
+  "ar 100": "بلغت سلسلتك ١٠٠ يوم! هل رأيت دوراني في الهواء؟",
+  "en 101": "Your streak reached 101 days! Did you see me spin?",
+  "ar 101": "بلغت سلسلتك ١٠١ يوم! هل رأيت دوراني في الهواء؟"
  },
  "home.z.milestone2": {
   "en": "Milestone! My leaf has never flicked this hard.",
@@ -5248,6 +5328,54 @@
   "en": "A grace day covered yesterday. Would a daily reminder at 12:30 PM help?",
   "ar": "سدّ يوم سماح مكان الأمس. هل يعينك تذكير يومي الساعة ١٢:٣٠ م؟"
  },
+ "notifCue_anchor": {
+  "en": "Your plan for today",
+  "ar": "خطّتك لليوم"
+ },
+ "notifCue_fajr": {
+  "en": "Your Fajr plan",
+  "ar": "خطّتك بعد صلاة الفجر"
+ },
+ "notifCue_breakfast": {
+  "en": "Your breakfast plan",
+  "ar": "خطّتك بعد الفطور"
+ },
+ "notifCue_work": {
+  "en": "Your plan after work or school",
+  "ar": "خطّتك بعد العمل أو الدراسة"
+ },
+ "notifCue_dinner": {
+  "en": "Your dinner plan",
+  "ar": "خطّتك بعد وجبة العشاء"
+ },
+ "notifCue_isha": {
+  "en": "Your Isha plan",
+  "ar": "خطّتك بعد صلاة العشاء"
+ },
+ "notifCue_bed": {
+  "en": "Your bedtime plan",
+  "ar": "خطّتك قبل النوم"
+ },
+ "later.backup.save": {
+  "en": "Save backup time",
+  "ar": "اعتماد الوقت البديل"
+ },
+ "later.backup.off": {
+  "en": "No backup is set. Choose a time here if you want one.",
+  "ar": "لم يُحدَّد وقت بديل. يمكنك اختيار وقت هنا إن أردت."
+ },
+ "later.backup.title": {
+  "en": "If that time doesn't work, when else?",
+  "ar": "إن لم يناسب هذا الوقت، فمتى بدلًا منه؟"
+ },
+ "later.backup.hint": {
+  "en": "Future Later reminders use this time if it is still ahead and outside quiet hours.",
+  "ar": "إذا اخترت «لاحقًا» في المرات القادمة، يصلك التذكير في هذا الوقت إن لم يمضِ وكان خارج ساعات الهدوء."
+ },
+ "later.backup.none": {
+  "en": "No backup",
+  "ar": "دون بديل"
+ },
  "up.rules": {
   "en": "Your current streak keeps its rules. From your next streak, only wird days add to it, and grace, excused and rest days keep it going.",
   "ar": "تبقى سلسلتك الحالية على قواعدها. ومن السلسلة القادمة تزيدها أيام الوِرد وحدها، وتُبقيها أيام السماح والأيام المعذورة وأيام الراحة مستمرة."
@@ -5570,6 +5698,22 @@
   "en 101": "Grace day earned! You hold 101 now.",
   "ar 101": "يوم سماح جديد لك! أيام السماح لديك: ١٠١."
  },
+ "se.milestone.protected": {
+  "en 0": "Your streak reached 0 days!",
+  "ar 0": "بلغت سلسلتك ٠ يوم!",
+  "en 1": "Your streak reached 1 day!",
+  "ar 1": "بلغت سلسلتك يومًا واحدًا!",
+  "en 2": "Your streak reached 2 days!",
+  "ar 2": "بلغت سلسلتك يومين!",
+  "en 3": "Your streak reached 3 days!",
+  "ar 3": "بلغت سلسلتك ٣ أيام!",
+  "en 11": "Your streak reached 11 days!",
+  "ar 11": "بلغت سلسلتك ١١ يومًا!",
+  "en 100": "Your streak reached 100 days!",
+  "ar 100": "بلغت سلسلتك ١٠٠ يوم!",
+  "en 101": "Your streak reached 101 days!",
+  "ar 101": "بلغت سلسلتك ١٠١ يوم!"
+ },
  "se.milestone": {
   "en 0": "0 days in a row!",
   "ar 0": "٠ يوم على التوالي!",
@@ -5639,20 +5783,20 @@
   "ar 101": "أيام المراجعة الكاملة: ١٠١!"
  },
  "se.offappMilestone": {
-  "en 0": "Your wird away from Hafiz made it 0 days in a row!",
-  "ar 0": "بوِردك خارج حافظ بلغت السلسلة ٠ يوم على التوالي!",
-  "en 1": "Your wird away from Hafiz made it 1 day in a row!",
-  "ar 1": "بوِردك خارج حافظ بلغت السلسلة يومًا واحدًا على التوالي!",
-  "en 2": "Your wird away from Hafiz made it 2 days in a row!",
-  "ar 2": "بوِردك خارج حافظ بلغت السلسلة يومين على التوالي!",
-  "en 3": "Your wird away from Hafiz made it 3 days in a row!",
-  "ar 3": "بوِردك خارج حافظ بلغت السلسلة ٣ أيام على التوالي!",
-  "en 11": "Your wird away from Hafiz made it 11 days in a row!",
-  "ar 11": "بوِردك خارج حافظ بلغت السلسلة ١١ يومًا على التوالي!",
-  "en 100": "Your wird away from Hafiz made it 100 days in a row!",
-  "ar 100": "بوِردك خارج حافظ بلغت السلسلة ١٠٠ يوم على التوالي!",
-  "en 101": "Your wird away from Hafiz made it 101 days in a row!",
-  "ar 101": "بوِردك خارج حافظ بلغت السلسلة ١٠١ يوم على التوالي!"
+  "en 0": "Your practice away from Hafiz brought your streak to 0 days!",
+  "ar 0": "بوِردك خارج حافظ بلغت السلسلة ٠ يوم!",
+  "en 1": "Your practice away from Hafiz brought your streak to 1 day!",
+  "ar 1": "بوِردك خارج حافظ بلغت السلسلة يومًا واحدًا!",
+  "en 2": "Your practice away from Hafiz brought your streak to 2 days!",
+  "ar 2": "بوِردك خارج حافظ بلغت السلسلة يومين!",
+  "en 3": "Your practice away from Hafiz brought your streak to 3 days!",
+  "ar 3": "بوِردك خارج حافظ بلغت السلسلة ٣ أيام!",
+  "en 11": "Your practice away from Hafiz brought your streak to 11 days!",
+  "ar 11": "بوِردك خارج حافظ بلغت السلسلة ١١ يومًا!",
+  "en 100": "Your practice away from Hafiz brought your streak to 100 days!",
+  "ar 100": "بوِردك خارج حافظ بلغت السلسلة ١٠٠ يوم!",
+  "en 101": "Your practice away from Hafiz brought your streak to 101 days!",
+  "ar 101": "بوِردك خارج حافظ بلغت السلسلة ١٠١ يوم!"
  },
  "se.expect": {
   "en": "For many people a daily habit takes two months or more to feel automatic. You're on your way.",
@@ -5669,6 +5813,10 @@
  "se.intent.today": {
   "en": "Today's wird after Maghrib, in sha' Allah",
   "ar": "وِرد اليوم بعد المغرب إن شاء الله"
+ },
+ "se.intent.bed": {
+  "en": "Before bed, in sha' Allah",
+  "ar": "قبل النوم إن شاء الله"
  },
  "se.intent.event": {
   "en": "After breakfast, in sha' Allah",
@@ -7056,36 +7204,36 @@
   "ar": "أُدّي خارج حافظ"
  },
  "ach.streak": {
-  "en 0": "0 days in a row",
-  "ar 0": "٠ يوم على التوالي",
-  "en 1": "1 day in a row",
-  "ar 1": "يوم واحد على التوالي",
-  "en 2": "2 days in a row",
-  "ar 2": "يومان على التوالي",
-  "en 3": "3 days in a row",
-  "ar 3": "٣ أيام على التوالي",
-  "en 11": "11 days in a row",
-  "ar 11": "١١ يومًا على التوالي",
-  "en 100": "100 days in a row",
-  "ar 100": "١٠٠ يوم على التوالي",
-  "en 101": "101 days in a row",
-  "ar 101": "١٠١ يوم على التوالي"
+  "en 0": "Streak of 0 days",
+  "ar 0": "سلسلة من ٠ يوم",
+  "en 1": "Streak of 1 day",
+  "ar 1": "سلسلة من يومٍ واحد",
+  "en 2": "Streak of 2 days",
+  "ar 2": "سلسلة من يومين",
+  "en 3": "Streak of 3 days",
+  "ar 3": "سلسلة من ٣ أيام",
+  "en 11": "Streak of 11 days",
+  "ar 11": "سلسلة من ١١ يومًا",
+  "en 100": "Streak of 100 days",
+  "ar 100": "سلسلة من ١٠٠ يوم",
+  "en 101": "Streak of 101 days",
+  "ar 101": "سلسلة من ١٠١ يوم"
  },
  "ach.streakDesc": {
-  "en 0": "Keep your wird 0 days in a row.",
-  "ar 0": "أداء الوِرد ٠ يوم على التوالي.",
-  "en 1": "Keep your wird 1 day in a row.",
-  "ar 1": "أداء الوِرد يومًا واحدًا على التوالي.",
-  "en 2": "Keep your wird 2 days in a row.",
-  "ar 2": "أداء الوِرد يومين على التوالي.",
-  "en 3": "Keep your wird 3 days in a row.",
-  "ar 3": "أداء الوِرد ٣ أيام على التوالي.",
-  "en 11": "Keep your wird 11 days in a row.",
-  "ar 11": "أداء الوِرد ١١ يومًا على التوالي.",
-  "en 100": "Keep your wird 100 days in a row.",
-  "ar 100": "أداء الوِرد ١٠٠ يوم على التوالي.",
-  "en 101": "Keep your wird 101 days in a row.",
-  "ar 101": "أداء الوِرد ١٠١ يوم على التوالي."
+  "en 0": "Reach a streak of 0 days.",
+  "ar 0": "بلوغ سلسلة من ٠ يوم.",
+  "en 1": "Reach a streak of 1 day.",
+  "ar 1": "بلوغ سلسلة من يومٍ واحد.",
+  "en 2": "Reach a streak of 2 days.",
+  "ar 2": "بلوغ سلسلة من يومين.",
+  "en 3": "Reach a streak of 3 days.",
+  "ar 3": "بلوغ سلسلة من ٣ أيام.",
+  "en 11": "Reach a streak of 11 days.",
+  "ar 11": "بلوغ سلسلة من ١١ يومًا.",
+  "en 100": "Reach a streak of 100 days.",
+  "ar 100": "بلوغ سلسلة من ١٠٠ يوم.",
+  "en 101": "Reach a streak of 101 days.",
+  "ar 101": "بلوغ سلسلة من ١٠١ يوم."
  },
  "ach.lifetime": {
   "en 0": "0 wird days",
@@ -7124,8 +7272,8 @@
   "ar {\"unit\":\"fewCards\"}": "يُحتسب اليوم ببطاقات قليلة، والزيادة خير وليست لازمة."
  },
  "rules.streak": {
-  "en": "Your streak counts wird days in a row.",
-  "ar": "تحتسب السلسلة أيام الوِرد المتتالية."
+  "en": "A day of practice adds to your streak.",
+  "ar": "يزيد وِرد اليوم سلسلتك يومًا."
  },
  "rules.makeup": {
   "en": "Missed a day? It still counts until 12:30 PM the next day: the minimum for that day, then your usual one.",

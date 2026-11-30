@@ -16,7 +16,7 @@ import type { StepAmount } from "@/lib/engagement/step";
 import type { HabitOverview } from "@/lib/habit/queries";
 import { rulesOfRun } from "@/lib/habit/rules-date";
 import { accountHonorsEngagementSettings } from "@/lib/habit/settings";
-import { formatDays, formatMinutes, formatNumber, formatPages } from "@/lib/i18n/count";
+import { formatDays, formatMinutes, formatNumber, formatPages, formatWirdDays } from "@/lib/i18n/count";
 import type { UIStrings } from "@/lib/i18n/strings";
 import { interpolate } from "@/lib/i18n/useStrings";
 import { useSettings } from "@/lib/settings/context";
@@ -316,6 +316,17 @@ export function WirdStreakCard({
           {zayt.speech.text}
         </Text>
       ) : null}
+
+      {model.week && (
+        <View className="mt-3 gap-2" accessible accessibilityLabel={`${model.week.label.text}. ${formatWirdDays(model.week.kept.filter(Boolean).length, language)}`}>
+          <Text dir={dir} variant="caption">{model.week.label.text}</Text>
+          <MirroredRow dir={dir} className="gap-1.5" {...hidden}>
+            {model.week.kept.map((kept, index) => (
+              <View key={index} className={`h-1.5 flex-1 rounded-full ${kept ? "bg-primary-accent" : "bg-surface-high dark:bg-surface-dark-high"}`} />
+            ))}
+          </MirroredRow>
+        </View>
+      )}
 
       {model.earnBack ? (
         <View className="mt-2.5" style={{ gap: 4 }}>

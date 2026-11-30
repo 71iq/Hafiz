@@ -223,6 +223,7 @@ export async function loadWidgetInput(db: AppDatabase, options: WidgetLoadOption
     appearance: widgetAppearance(options.themeMode, options.effectiveTheme),
     showZayt: habitSettings.showZayt,
     zaytTalks: habitSettings.zaytTalks,
+    setupDate: habitSettings.setupDate,
     showNumbers,
     showDeadline,
     elsewhere: habitSettings.elsewhere !== null,

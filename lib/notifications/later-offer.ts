@@ -4,7 +4,7 @@ import { engagementTimes } from "@/lib/engagement/clock";
 import { addDays, isLocalDate, type LocalDate } from "@/lib/habit/dates";
 import { formatClockMinutesForDisplay, type DayClock } from "@/lib/notifications/clock";
 import { projectHabit } from "@/lib/notifications/habit-projection";
-import { LATER_GATE_MS, laterFallbackMarks, laterPrayerPoints, type LaterPoint } from "@/lib/notifications/later";
+import { LATER_GATE_MS, backupAt, laterFallbackMarks, laterPreferredPoints, type LaterPoint } from "@/lib/notifications/later";
 import {
   engagementClockOf,
   planNotifications,
@@ -153,9 +153,9 @@ export function buildLaterOffer(
   if (!offered) return { ...base, points: [], fallback: null };
 
   const times = engagementTimes(engagementClockOf(planner), today);
-  const where = { now, times, prayers: planner.prayers(today), anchor: planner.prefs.anchor };
+  const where = { now, times, prayers: planner.prayers(today), anchor: planner.prefs.anchor, backupAt: backupAt(planner.prefs, today, clock) };
   const points: LaterOfferPoint[] = [];
-  for (const point of laterPrayerPoints(where)) {
+  for (const point of laterPreferredPoints(where)) {
     const planned = laterAt(planner, today, fingerprint, point, input.scheduled);
     if (!planned) continue;
     const rendered = render(planned.slot);

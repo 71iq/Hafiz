@@ -10,6 +10,13 @@ export const notificationsStrings = {
   en: {
     // Notification titles and bodies: engagement spec v4, 8.1 and 8.2, for the deployed reminder types.
     // lib/engagement/copy-meta.ts holds each line's family, voice and predicates.
+    notifCue_anchor: "Your plan for today",
+    notifCue_fajr: "Your Fajr plan",
+    notifCue_breakfast: "Your breakfast plan",
+    notifCue_work: "Your plan after work or school",
+    notifCue_dinner: "Your dinner plan",
+    notifCue_isha: "Your Isha plan",
+    notifCue_bed: "Your bedtime plan",
     notifTitleWird: "Today's wird",
     notifTitleStart: "Your first wird",
     notifTitleGain: "Streak: {{days}}",
@@ -459,6 +466,13 @@ export const notificationsStrings = {
     notifBannerLabel: "Reminder",
   },
   ar: {
+    notifCue_anchor: "خطّتك لليوم",
+    notifCue_fajr: "خطّتك بعد صلاة الفجر",
+    notifCue_breakfast: "خطّتك بعد الفطور",
+    notifCue_work: "خطّتك بعد العمل أو الدراسة",
+    notifCue_dinner: "خطّتك بعد وجبة العشاء",
+    notifCue_isha: "خطّتك بعد صلاة العشاء",
+    notifCue_bed: "خطّتك قبل النوم",
     notifTitleWird: "وِرد اليوم",
     notifTitleStart: "وِردك الأول",
     notifTitleGain: "سلسلتك: {{days}}",

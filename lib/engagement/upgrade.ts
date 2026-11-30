@@ -12,7 +12,7 @@ import type { ReminderAnchor } from "@/lib/notifications/types";
 const STEPS = ["zayt", "rules", "sleep", "month", "profile", "restDays", "permission", "monthCalendar"] as const;
 export type UpgradeStep = (typeof STEPS)[number];
 export type HomeSetupOffer =
-  | { step: Exclude<UpgradeStep, "permission"> }
+  | { step: Exclude<UpgradeStep, "permission"> | "backup" }
   | { step: "permission" | "gracePermission"; prompt: PermissionPrompt; anchor: ReminderAnchor };
 
 const SETTING: Partial<Record<UpgradeStep, string>> = {
@@ -25,7 +25,13 @@ const SETTING: Partial<Record<UpgradeStep, string>> = {
 };
 
 const answeredKey = (step: UpgradeStep) => `habit_upgrade_answered_${step}`;
-const KEYS = ["onboarding_completed", ENGAGEMENT_ONBOARDING_KEY, ...Object.values(SETTING), ...STEPS.map(answeredKey)];
+const KEYS = [
+  "onboarding_completed",
+  "device_engagement_used_later",
+  ENGAGEMENT_ONBOARDING_KEY,
+  ...Object.values(SETTING),
+  ...STEPS.map(answeredKey),
+];
 
 /** One Home offer per date. Answered steps are independent synced keys, so offline choices can merge. */
 export async function loadHomeSetupOffer(
@@ -36,7 +42,7 @@ export async function loadHomeSetupOffer(
   now = new Date(),
 ): Promise<HomeSetupOffer | null> {
   const { today, settings } = overview;
-  const [prompt, prefs] = await Promise.all([readPermissionPrompt(db, { now }), readReminderPrefs(db)]);
+  const [prompt, prefs] = await Promise.all([readPermissionPrompt(db, { now }).catch(() => null), readReminderPrefs(db)]);
   const firstGrace = overview.days.find((day) => day.status === "grace");
   const graceDue =
     prefs.enabled && prompt?.number === 3 && firstGrace?.localDate === addDays(today, -1) && now.getHours() < 12;
@@ -49,6 +55,16 @@ export async function loadHomeSetupOffer(
     );
     const values = new Map(rows.map((row) => [row.key, row.value]));
     if (values.get("onboarding_completed") !== "true") return;
+    if (
+      !web &&
+      prefs.enabled &&
+      prefs.types.remind_later &&
+      prefs.backup === null &&
+      values.get("device_engagement_used_later") === "true"
+    ) {
+      result = { step: "backup" };
+      return;
+    }
     const impressionId = `upgrade:${today}`;
     const shown = await tx.getFirstAsync<{ key: string }>("SELECT key FROM engagement_log WHERE id = ?", [
       impressionId,

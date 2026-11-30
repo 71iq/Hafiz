@@ -7,6 +7,10 @@ import { Text } from "@/components/ui/Text";
 import { MirroredRow } from "@/components/ui/MirroredRow";
 import { AddressFormChoice } from "@/components/habit/AddressFormChoice";
 import { StreakRulesSheet } from "@/components/habit/StreakRulesSheet";
+import { BackupTimePicker } from "@/components/notifications/BackupTimePicker";
+import { subscribeRemindersRescheduled } from "@/lib/notifications/events";
+import { writeReminderPref } from "@/lib/notifications/settings";
+import { rescheduleReminders } from "@/lib/notifications/schedule";
 import { ReminderPromptCard } from "@/components/notifications/ReminderPromptCard";
 import { ChoiceChip, ReminderTimeStepper } from "@/components/notifications/SittingChips";
 import type { AppDatabase } from "@/lib/database/types";
@@ -46,27 +50,31 @@ type Props = {
 export function HomeSetupCard(props: Props) {
   const { db, overview, language } = props;
   const [offer, setOffer] = useState<HomeSetupOffer | null>(null);
-  const [closed, setClosed] = useState(false);
+  const [closedStep, setClosedStep] = useState<HomeSetupOffer["step"] | null>(null);
   useFocusEffect(
     useCallback(() => {
-      let current = true;
-      if (!closed) {
+      let generation = 0;
+      const load = () => {
+        const request = ++generation;
         void loadHomeSetupOffer(db, overview, language, Platform.OS === "web")
           .then((result) => {
-            if (current) setOffer(result);
+            if (request === generation) setOffer(result);
           })
           .catch((error: unknown) => {
-            if (current) setOffer(null);
+            if (request === generation) setOffer(null);
             console.warn("[Engagement] Could not load a Home setup offer:", error);
           });
-      }
-      return () => {
-        current = false;
       };
-    }, [closed, db, language, overview]),
+      load();
+      const unsubscribe = subscribeRemindersRescheduled(load);
+      return () => {
+        generation++;
+        unsubscribe();
+      };
+    }, [db, language, overview]),
   );
-  return offer && !closed ? (
-    <SetupChoice key={offer.step} {...props} offer={offer} close={() => setClosed(true)} />
+  return offer && offer.step !== closedStep ? (
+    <SetupChoice key={offer.step} {...props} offer={offer} close={() => setClosedStep(offer.step)} />
   ) : null;
 }
 
@@ -101,7 +109,7 @@ function SetupChoice({
     setError(false);
     try {
       await write?.();
-      if (step !== "gracePermission") await dismissUpgrade(db, step);
+      if (step !== "gracePermission" && step !== "backup") await dismissUpgrade(db, step);
       close();
       if (write) emitHabitChanged();
     } catch (cause) {
@@ -112,6 +120,23 @@ function SetupChoice({
       setBusy(false);
     }
   };
+  if (offer.step === "backup") {
+    return (
+      <Card elevation="low" className="mt-4 p-5" testID="later-backup">
+        <BackupTimePicker
+          language={language}
+          isDark={isDark}
+          s={s}
+          initialMinutes={18 * 60}
+          onSave={async (value) => {
+            await writeReminderPref(db, { kind: "backup", value });
+            await rescheduleReminders(db);
+            close();
+          }}
+        />
+      </Card>
+    );
+  }
   if (offer.step === "permission" || offer.step === "gracePermission") {
     const { anchor, prompt } = offer;
     const key = offer.step === "permission" ? "up.permission" : "home.permission.grace";

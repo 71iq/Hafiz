@@ -105,6 +105,8 @@ export type ReminderPrefs = Readonly<{
    * in Ramadan; only the main anchor follows the Ramadan time.
    */
   reviewAnchor: ReminderAnchor | null;
+  /** Preferred clock time for Later, or an explicit opt-out. Unset until the learner chooses. */
+  backup: number | "off" | null;
   ramadanAnchor: RamadanAnchor | null;
   /** AMB-04: show 1 on the app icon while today's wird is open. */
   badge: boolean;
@@ -115,6 +117,7 @@ export const DEFAULT_REMINDER_PREFS: ReminderPrefs = {
   types: DEFAULT_TYPE_PREFS,
   anchor: DEFAULT_ANCHOR,
   reviewAnchor: null,
+  backup: null,
   ramadanAnchor: null,
   badge: false,
 };
@@ -139,6 +142,8 @@ export type CheerClause = "clause.step" | "clause.grace" | "clause.streak" | "cl
 
 /** One planned notification, before its text is rendered. */
 export type PlannedSlot = Readonly<{
+  /** A locally chosen cue for this date's morning invitation. */
+  intention?: import("@/lib/engagement/intention").IntentionEvent;
   type: NotificationType;
   localDate: LocalDate;
   at: Date;
