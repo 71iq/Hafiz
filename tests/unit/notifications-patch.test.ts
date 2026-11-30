@@ -21,6 +21,11 @@ describe("the expo-notifications patch (D-40)", () => {
     expect(fs.existsSync(path.join(root, "patches/expo-notifications+55.0.27.patch"))).toBe(true);
   });
 
+  it("builds the patched Android module from source instead of the published AAR", () => {
+    const pkg = JSON.parse(read("package.json"));
+    expect(pkg.expo.autolinking.android.buildFromSource).toContain("expo-notifications");
+  });
+
   it("is applied: the large icon, the gate, the Later broadcast and the private lock-screen version", () => {
     expect(read(`${expo}/notifications/model/NotificationContent.java`)).toContain('mBody.optString("largeIcon", "")');
     const presentation = read(`${expo}/service/delegates/ExpoPresentationDelegate.kt`);
