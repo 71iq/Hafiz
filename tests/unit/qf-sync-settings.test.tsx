@@ -53,6 +53,10 @@ const mockSettings: Partial<ReturnType<typeof useSettings>> = {};
 const originalWindow = Dimensions.get("window");
 const originalScreen = Dimensions.get("screen");
 
+// These controls are outside the protected practice panels. The native authentication flow has its own tests.
+jest.mock("@/components/habit/PracticeSettingsGate", () => ({
+  PracticeSettingsGate: ({ children }: React.PropsWithChildren) => children,
+}));
 jest.mock("@/lib/database/provider", () => ({ useDatabase: () => mockDatabase }));
 jest.mock("@/lib/settings/context", () => {
   const actual = jest.requireActual<typeof import("@/lib/settings/context")>("@/lib/settings/context");

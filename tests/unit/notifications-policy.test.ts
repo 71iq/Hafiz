@@ -177,9 +177,10 @@ describe("templates (engagement 8.1, 8.2; selection rules in notifications-templ
   it("keeps template ids unique and leaves out lines whose predicate the planner cannot prove", () => {
     const ids = NOTIFICATION_TEMPLATES.map((template) => template.id);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const key of ["notifTWirdZ5", "notifTWirdZ10", "notifTGsP5", "notifTBack7Z2", "notifTBack14Z2"]) {
+    for (const key of ["notifTWirdZ5", "notifTGsP5", "notifTBack7Z2", "notifTBack14Z2"]) {
       expect({ key, planned: templateById(key) !== undefined }).toEqual({ key, planned: false });
     }
+    expect(templateById("notifTWirdZ10")?.needs).toEqual(expect.arrayContaining(["hz", "fullStep", "step"]));
     // 3.9 (WP-10): `best` and `longest ≥ 7` are proved by the planner now.
     expect(templateById("notifTBackSZ5")?.needs).toEqual(expect.arrayContaining(["best", "longestDays", "streakShown"]));
   });

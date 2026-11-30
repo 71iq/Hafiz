@@ -6,6 +6,11 @@ export type RtlStyleAllowlistEntry = {
 
 export const rtlStyleAllowlist: RtlStyleAllowlistEntry[] = [
   {
+    file: "components/habit/ZaytAnimation.tsx",
+    pattern: /left: -reach\.x, right: -reach\.x/,
+    reason: "The mascot touch target extends equally on both horizontal sides in either direction.",
+  },
+  {
     file: "components/mushaf/AyahDetailModal.tsx",
     pattern: /^\s*textAlign: "left",$/,
     reason: "The English tafsir paragraph follows its source language in either interface language.",

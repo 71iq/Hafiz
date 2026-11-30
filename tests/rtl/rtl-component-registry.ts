@@ -17,6 +17,12 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "Centered loading surface; copy direction follows cached language.",
   ),
   entry(
+    "components/OnboardingGate.tsx",
+    "direction-neutral",
+    "rntl",
+    "The completion read shows a loading surface or redirects. It adds no directional controls.",
+  ),
+  entry(
     "components/SearchCommand.tsx",
     "overlay",
     "playwright",
@@ -143,6 +149,12 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "Filter sheet controls and list rows mirror; Quran labels keep natural direction.",
   ),
   entry(
+    "components/habit/AddressFormChoice.tsx",
+    "tab-segmented",
+    "playwright",
+    "Arabic address choices use RTL labels and selected states on Welcome and in settings.",
+  ),
+  entry(
     "components/habit/HabitBreakSheet.tsx",
     "overlay",
     "rntl",
@@ -155,6 +167,12 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "The question and its three stacked answers follow the interface direction; the month is named in the interface language (WIRD-20).",
   ),
   entry(
+    "components/habit/HomeSetupCard.tsx",
+    "card",
+    "playwright",
+    "The bilingual upgrade card mirrors its choices. Clock steppers keep their numerical order.",
+  ),
+  entry(
     "components/habit/MotivationCheckCard.tsx",
     "card",
     "rntl",
@@ -165,6 +183,12 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "feedback",
     "rntl",
     "The notice and its Undo button sit in one row that puts Undo at the reading end (habit-ui WP-07).",
+  ),
+  entry(
+    "components/habit/PracticeSettingsGate.tsx",
+    "feedback",
+    "rntl",
+    "Locked settings show a localized unlock button and status in the interface direction.",
   ),
   entry(
     "components/habit/ReliabilityCard.tsx",
@@ -237,6 +261,18 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "direction-neutral",
     "source",
     "Decorative character art; it is hidden from screen readers and never mirrors. Its card's MirroredRow places it on the start side.",
+  ),
+  entry(
+    "components/habit/ZaytRewardSound.tsx",
+    "direction-neutral",
+    "source",
+    "This effect has no visible layout or input.",
+  ),
+  entry(
+    "components/habit/ZaytSettingsSection.tsx",
+    "card",
+    "rntl",
+    "Mirrored setting rows preserve each label, switch and independent preference.",
   ),
   entry(
     "components/hifz/DriftPairPrompt.tsx",
@@ -553,6 +589,12 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "card",
     "source",
     "Note rows and actions mirror; note text can use natural direction.",
+  ),
+  entry(
+    "components/notifications/BackupTimePicker.tsx",
+    "form-field",
+    "rntl",
+    "Localized backup time and action labels follow the interface. The time stepper uses physical numerical order.",
   ),
   entry(
     "components/notifications/PrayerTimesSetup.tsx",
