@@ -24,7 +24,13 @@ import {
 const CHANNEL_ID = "wird-reminders";
 const EXTRAS_CHANNEL_ID = "extras";
 const CATEGORY_ID = "wird-reminder";
-const REMIND_LATER_ACTION = "remind_later";
+/**
+ * 8.2.10: the Later action's identifier. On Android the expo-notifications patch sends it to the
+ * native HafizLaterReceiver, which moves the reminder with Hafiz closed (D-40). Builds before WP-27
+ * named it "remind_later"; a response with that name is still Later.
+ */
+const LATER_ACTION = "later";
+const LEGACY_LATER_ACTION = "remind_later";
 
 let handlerInstalled = false;
 
@@ -62,7 +68,7 @@ function toResponse(response: Notifications.NotificationResponse): ReminderRespo
   const data = response.notification.request.content.data;
   if (!isReminderData(data)) return null;
   const postedAt = typeof response.notification.date === "number" ? response.notification.date : undefined;
-  if (response.actionIdentifier === REMIND_LATER_ACTION) {
+  if (response.actionIdentifier === LATER_ACTION || response.actionIdentifier === LEGACY_LATER_ACTION) {
     return { data, action: "remind_later", osId: response.notification.request.identifier, postedAt };
   }
   if (response.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER) return { data, action: "open", postedAt };
@@ -107,11 +113,12 @@ export const reminderPlatform: ReminderPlatform = {
         enableVibrate: false,
       });
     }
-    // "Remind me in 1 hour" opens the app: its handler (useReminderResponses) needs the database, and
-    // no background task is registered, so an action that stays in the background is lost when
-    // Android has ended the app's process. The launch response carries the action into the handler.
+    // Later (2.8.1). On Android the patch broadcasts it to HafizLaterReceiver, which needs no app
+    // process, so the action opens nothing (set.limits: "Later opens nothing"). On iOS its handler
+    // (useReminderResponses) needs the database and no background task is registered, so it opens
+    // the app and the launch response carries the action into the handler.
     await Notifications.setNotificationCategoryAsync(CATEGORY_ID, [
-      { identifier: REMIND_LATER_ACTION, buttonTitle: remindLaterAction, options: { opensAppToForeground: true } },
+      { identifier: LATER_ACTION, buttonTitle: remindLaterAction, options: { opensAppToForeground: Platform.OS !== "android" } },
     ]);
     await retireEncouragementReminders();
   },

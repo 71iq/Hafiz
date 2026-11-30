@@ -1576,6 +1576,28 @@ function resolveCollisions(
   return { kept: kept.sort((a, b) => a.at.getTime() - b.at.getTime()), dropped };
 }
 
+/**
+ * 2.8.1, 3.5: a Later asked from `slot` still has room in its date's caps. Later ranks first, so it
+ * takes the place of a lower-ranked reminder planned after it, but never of one already shown: the
+ * wird-type reminders and all reminders shown or planned up to the slot, the slot included, must
+ * leave a place for it. The second wird reminder of a day therefore offers no Later.
+ */
+export function laterHasRoom(input: Pick<PlannerInput, "delivered" | "late">, slots: readonly PlannedSlot[], slot: PlannedSlot): boolean {
+  const seen = new Set<string>();
+  let wird = 0;
+  let total = 0;
+  const count = (item: DeliveredReminder) => {
+    const key = `${item.type}|${item.at.getTime()}`;
+    if (item.localDate !== slot.localDate || item.at.getTime() > slot.at.getTime() || seen.has(key)) return;
+    seen.add(key);
+    total += 1;
+    if (bucketOfShown(item) === "wird") wird += 1;
+  };
+  for (const item of [...input.delivered, ...(input.late ?? [])]) count(item);
+  for (const item of slots) count({ type: item.type, templateId: item.templateId, localDate: item.localDate, at: item.at });
+  return wird < WIRD_CAP && total < TOTAL_CAP;
+}
+
 function bucketOfShown(item: DeliveredReminder): Bucket {
   if (item.type === "late_reminder") return "bedtime";
   if (item.type === "review_reminder" || item.type === "season") return "extra";
@@ -1720,6 +1742,8 @@ function remindLaterCandidate(
       ...sharedVars(date),
       ...partOfDay(input.clock, at),
       days: length >= 1 && input.showStreak !== false ? length : undefined,
+      // 8.2.10: "After {{prayer}}, as you asked" only when the Later point follows that prayer.
+      prayer: pending.prayer,
     },
     route: "wird",
     priority: PRIORITY.later,

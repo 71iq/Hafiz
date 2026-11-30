@@ -45,7 +45,8 @@ import { LOCAL_KEYS, readLocalSetting, readReminderPrefs, remindLaterSchema } fr
 import { prayerLabel } from "@/lib/notifications/templates";
 import type { ReminderAnchor, ReminderPrefs } from "@/lib/notifications/types";
 import { readPrayerLocation } from "@/lib/prayer/settings";
-import { createPrayerTimesLookup, PRAYERS, type DayPrayerTimes } from "@/lib/prayer/times";
+import { createPrayerTimesLookup, type DayPrayerTimes } from "@/lib/prayer/times";
+import { laterPointAt } from "@/lib/notifications/later";
 import {
   HOME_PICK_SURFACE,
   HOME_SPEECH_MEMORY_DAYS,
@@ -197,13 +198,11 @@ export function homeEveningKind(
   return eveningKind(eveningFacts, context.pastEvenings);
 }
 
-const TWO_HOURS = 2 * 3_600_000;
-const LATER_BEFORE_SLEEP_MS = 30 * 60_000;
-
 /**
- * 2.8.1: the next natural point for Home's Later: the next prayer after now plus the anchor's
- * offset, else two hours from now, never after R_day − 30 min. Null when no point remains, so Later
- * is not offered. The backup sitting (D-14) has no setting yet, so it is not a candidate.
+ * 2.8.1: the next natural point for Home's Later, by the rule the notification action and the widget
+ * chip share (lib/notifications/later.ts): the next prayer after now plus the anchor's offset, else
+ * two hours from now, never in the quiet night or after R_day − 30 min. Null when no point remains,
+ * so Later is not offered.
  */
 export function homeLaterPoint(
   input: Readonly<{
@@ -214,20 +213,14 @@ export function homeLaterPoint(
     language: "en" | "ar";
   }>,
 ): HomeLater | null {
-  const { now, times, prayers, anchor, language } = input;
-  const latest = times.sleepDayAt.getTime() - LATER_BEFORE_SLEEP_MS;
-  const offset = anchor.kind === "prayer" ? anchor.offsetMinutes * 60_000 : 0;
-  if (prayers) {
-    for (const prayer of PRAYERS) {
-      const at = prayers[prayer].getTime() + offset;
-      if (at <= now.getTime()) continue;
-      if (at > latest) break;
-      return { at: new Date(at), prayer: prayerLabel(prayer, language), time: formatClockTime(new Date(at), language) };
-    }
-  }
-  const at = now.getTime() + TWO_HOURS;
-  if (at > latest) return null;
-  return { at: new Date(at), prayer: null, time: formatClockTime(new Date(at), language) };
+  const point = laterPointAt(input);
+  if (!point) return null;
+  return {
+    at: point.at,
+    prayer: point.prayer ? prayerLabel(point.prayer, input.language) : null,
+    prayerName: point.prayer,
+    time: formatClockTime(point.at, input.language),
+  };
 }
 
 /**

@@ -163,13 +163,14 @@ export function useHomeCard(
   }, [db, today, firstShown]);
 
   const laterAt = card?.model.later?.at ?? null;
+  const laterPrayer = card?.model.later?.prayerName ?? null;
   const later = useCallback(async () => {
     if (!laterAt || !today) return false;
-    const set = await requestHomeLater(db, laterAt);
+    const set = await requestHomeLater(db, laterAt, { prayer: laterPrayer });
     if (set) await markHomeLaterUsed(db, today);
     setReload((value) => value + 1);
     return set;
-  }, [db, laterAt, today]);
+  }, [db, laterAt, laterPrayer, today]);
 
   const windowStart = card?.model.earnBack?.windowStart ?? null;
   const declineEarnBack = useCallback(async () => {

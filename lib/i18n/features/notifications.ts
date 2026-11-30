@@ -343,7 +343,7 @@ export const notificationsStrings = {
     notifOpenSystemSettings: "Open system settings",
     notifWebNote: "On the web, reminders show as a banner when you open Hafiz. Add the calendar event for a daily reminder.",
     notifLimitsNote:
-      "At most 2 wird reminders a day, plus the bedtime reminder if you turn it on, which comes only when your streak has no grace day to cover it and at most twice a week. The Friday reminder and the second sitting are separate, at most one a day. Never more than 3 in a day, and nothing at night except times you chose. Fewer if they go unanswered.",
+      "At most 2 wird reminders a day, plus the bedtime reminder if you turn it on, which comes only when your streak has no grace day to cover it and at most twice a week. The Friday reminder and the second sitting are separate, at most one a day. Never more than 3 in a day, and nothing at night except times you chose. Reminders come to one device. Fewer if they go unanswered. Later opens nothing; it just moves the reminder.",
     notifAnchorTitle: "Reminder time",
     notifAnchorAfterPrayer: "After a prayer",
     notifAnchorClock: "Clock time",
@@ -781,7 +781,7 @@ export const notificationsStrings = {
     notifOpenSystemSettings: "افتح إعدادات النظام",
     notifWebNote: "على الويب تظهر التذكيرات شريطًا عند فتح حافظ. أضف حدث التقويم لتذكير يومي.",
     notifLimitsNote:
-      "تذكيران للوِرد في اليوم على الأكثر، وتذكير قبل النوم إن فُعّل، ولا يأتي إلا حين لا يسدّ يوم سماح مكان اليوم، ومرتين في الأسبوع على الأكثر. وتذكير الجمعة والجلسة الثانية منفصلان، واحد منهما في اليوم على الأكثر. ولا أكثر من ثلاثة في اليوم، ولا شيء ليلًا إلا أوقاتًا اخترتها، ويقلّ عددها إن لم تلقَ استجابة.",
+      "تذكيران للوِرد في اليوم على الأكثر، وتذكير قبل النوم إن فُعّل، ولا يأتي إلا حين لا يسدّ يوم سماح مكان اليوم، ومرتين في الأسبوع على الأكثر. وتذكير الجمعة والجلسة الثانية منفصلان، واحد منهما في اليوم على الأكثر. ولا أكثر من ثلاثة في اليوم، ولا شيء ليلًا إلا أوقاتًا اخترتها. وتصل التذكيرات إلى جهاز واحد، ويقلّ عددها إن لم تلقَ استجابة. وزر «لاحقًا» لا يفتح شيئًا، بل ينقل التذكير فقط.",
     notifAnchorTitle: "وقت التذكير",
     notifAnchorAfterPrayer: "بعد صلاة",
     notifAnchorClock: "وقت محدد",

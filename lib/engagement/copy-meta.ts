@@ -1040,6 +1040,7 @@ export const COPY_META = {
   "set.channel.extras": { surface: "settings", family: "set", voice: "plain" },
   "set.reminderSound": { surface: "settings", family: "set", voice: "plain" },
   "set.reminderDevice": { surface: "settings", family: "set", voice: "plain" },
+  "set.lockText": { surface: "settings", family: "set", voice: "plain" },
   "set.multiDevice": { surface: "settings", family: "set", voice: "plain" },
   "set.exact.reason": { surface: "settings", family: "set", voice: "plain" },
   "set.exact.note": { surface: "settings", family: "set", voice: "plain" },

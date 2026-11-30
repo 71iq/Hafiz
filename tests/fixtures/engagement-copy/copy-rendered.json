@@ -7435,6 +7435,10 @@
   "en": "Remind me on this device",
   "ar": "التذكير على هذا الجهاز"
  },
+ "set.lockText": {
+  "en": "Hide reminder text on the lock screen",
+  "ar": "إخفاء نص التذكير على شاشة القفل"
+ },
  "set.multiDevice": {
   "en": "Reminders come to one device. On more than one device, a reminder can arrive after you finish on another one.",
   "ar": "تصل التذكيرات إلى جهاز واحد. وعند استخدام أكثر من جهاز، قد يصل تذكير بعد إتمام الوِرد على جهاز آخر."

@@ -115,14 +115,29 @@ describe("Halaqa encouragement reminders left by an earlier build", () => {
   });
 });
 
-describe("the remind-later action on Android (NOT-05b)", () => {
-  it("opens the app, so its handler runs even after Android ended the app's process", async () => {
+describe("the Later action (2.8.1, D-40)", () => {
+  const lastActions = () =>
+    (mockCategories[mockCategories.length - 1] as [string, { identifier: string; options: object }[]])[1];
+
+  it("is `later`, which the patch sends to the native receiver on Android, so it opens nothing there", async () => {
+    const original = Platform.OS;
+    Object.defineProperty(Platform, "OS", { value: "android", configurable: true });
+    try {
+      await reminderPlatform.configure(LABELS);
+      expect(lastActions()).toEqual([
+        expect.objectContaining({ identifier: "later", options: { opensAppToForeground: false } }),
+      ]);
+    } finally {
+      Object.defineProperty(Platform, "OS", { value: original, configurable: true });
+    }
+  });
+
+  it("opens the app on iOS, where its JavaScript handler runs after the system ended the app", async () => {
+    expect(Platform.OS).toBe("ios");
     await reminderPlatform.configure(LABELS);
-    const [, actions] = mockCategories[mockCategories.length - 1] as [
-      string,
-      { identifier: string; options: object }[],
-    ];
-    expect(actions).toEqual([expect.objectContaining({ options: { opensAppToForeground: true } })]);
+    expect(lastActions()).toEqual([
+      expect.objectContaining({ identifier: "later", options: { opensAppToForeground: true } }),
+    ]);
   });
 });
 

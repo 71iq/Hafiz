@@ -9,6 +9,7 @@ import { projectHabit } from "@/lib/notifications/habit-projection";
 import type {
   PermissionState,
   PresentedReminder,
+  ReminderData,
   ReminderRequest,
   ReminderResponse,
   ScheduledReminder,
@@ -52,6 +53,35 @@ const mockSignals: { current: import("@/lib/engagement/reliability").Reliability
 jest.mock("@/lib/notifications/reliability-platform", () => ({
   readReliability: async () => mockSignals.current,
   openExactAlarmSettings: async () => false,
+}));
+
+// 2.8.1, D-40: the native Later (HafizLaterReceiver); unsupported unless a test turns it on.
+type MockLaterEntry = Record<string, unknown> & { logId: string };
+const mockLater = {
+  supported: false,
+  offer: null as string | null,
+  readAt: 0,
+  log: [] as MockLaterEntry[],
+  gates: new Map<string, number>(),
+  usedDay: 0,
+};
+jest.mock("@/lib/notifications/later-platform", () => ({
+  laterPlatform: {
+    get supported() {
+      return mockLater.supported;
+    },
+    setOffer: async (json: string | null, readAt: number) => {
+      mockLater.offer = json;
+      mockLater.readAt = readAt;
+    },
+    readLog: async () => JSON.stringify(mockLater.log),
+    ackLog: async (ids: readonly string[]) => {
+      mockLater.log = mockLater.log.filter((entry) => !ids.includes(entry.logId));
+    },
+    raiseGate: async (key: string, until: number) => {
+      if ((mockLater.gates.get(key) ?? 0) < until) mockLater.gates.set(key, until);
+    },
+  },
 }));
 
 type FakePlatform = {
@@ -204,6 +234,7 @@ beforeEach(async () => {
     badge: null,
     nextId: 1,
   });
+  Object.assign(mockLater, { supported: false, offer: null, readAt: 0, log: [], gates: new Map(), usedDay: 0 });
   jest.mocked(loadReviewLeft).mockResolvedValue({ hasPlan: false, left: false });
   jest.spyOn(console, "warn").mockImplementation(() => {});
 });
@@ -480,7 +511,7 @@ describe("rescheduleReminders", () => {
     expect(fake.badge).toBe(0);
   });
 
-  it("schedules a remind-later follow-up and drops it when the wird is done", async () => {
+  it("moves the reminder to the next natural point, two hours on without prayer times, and drops it when the wird is done (2.8.1)", async () => {
     await seed(lastDays(5));
     await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
     const original = fake.scheduled.find((item) => item.data.type === "wird_reminder" && item.data.localDate === TODAY)!;
@@ -490,7 +521,7 @@ describe("rescheduleReminders", () => {
     const response: ReminderResponse = { data: original.data, action: "remind_later", osId: original.osId };
     expect(await requestRemindLater(store.db, response, { now: at(TODAY, 5, 30) })).toBe(true);
     const followUp = fake.scheduled.find((item) => item.data.type === "remind_later");
-    expect(followUp?.data.at).toBe(at(TODAY, 6, 30).getTime());
+    expect(followUp?.data.at).toBe(at(TODAY, 7, 30).getTime());
     // NOT-05b: the follow-up replaces the original, which leaves the tray.
     expect(fake.presented.some((item) => item.osId === original.osId)).toBe(false);
 
@@ -527,13 +558,13 @@ describe("rescheduleReminders", () => {
       osFires(at(TODAY, 5, 21));
       expect(await requestRemindLater(store.db, { data: original.data, action: "remind_later" }, { now: at(TODAY, 5, 30) })).toBe(true);
       const followUp = () => fake.scheduled.find((item) => item.data.type === "remind_later");
-      expect(followUp()?.data.at).toBe(at(TODAY, 6, 30).getTime());
+      expect(followUp()?.data.at).toBe(at(TODAY, 7, 30).getTime());
 
-      // 06:45: the 06:30 alarm is late and the OS still holds it when the day becomes covered.
+      // 07:45: the 07:30 alarm is late and the OS still holds it when the day becomes covered.
       if (cover === "done") await seed([TODAY]);
       else if (cover === "excused") await putHabitDay(store.db, { ...day(TODAY), status: "excused", earned_status: null, reason: "illness", minimum_met: 0 });
       else await putUserSetting(store.db, "habit_pause", JSON.stringify({ start: TODAY, end: addDays(TODAY, 3) }));
-      await rescheduleReminders(store.db, { now: at(TODAY, 6, 45), language: "en" });
+      await rescheduleReminders(store.db, { now: at(TODAY, 7, 45), language: "en" });
       expect(followUp()).toBeUndefined();
     },
   );
@@ -560,7 +591,7 @@ describe("rescheduleReminders", () => {
     osFires(at(TODAY, 5, 21));
     await requestRemindLater(store.db, { data: original.data, action: "remind_later" }, { now: at(TODAY, 5, 30) });
     const followUp = fake.scheduled.find((item) => item.data.type === "remind_later")!;
-    await rescheduleReminders(store.db, { now: at(TODAY, 6, 45), language: "en" });
+    await rescheduleReminders(store.db, { now: at(TODAY, 7, 45), language: "en" });
     expect(fake.scheduled.find((item) => item.data.type === "remind_later")?.osId).toBe(followUp.osId);
   });
 
@@ -1265,7 +1296,7 @@ describe("a remind-later request during a reschedule (NOT-05b)", () => {
     await run;
 
     expect(await request).toBe(true);
-    expect(fake.scheduled.find((item) => item.data.type === "remind_later")?.data.at).toBe(at(TODAY, 6, 30).getTime());
+    expect(fake.scheduled.find((item) => item.data.type === "remind_later")?.data.at).toBe(at(TODAY, 7, 30).getTime());
   });
 });
 
@@ -1540,5 +1571,179 @@ describe("line memory and success counts (3.9, WP-10)", () => {
     expect(again).toEqual(first);
     // The banner's lines are not the notification surface's.
     expect(picks("notification")).toEqual([]);
+  });
+});
+
+/**
+ * What HafizLaterReceiver does on a tap (LaterStore.take and the receiver, in Kotlin), against the fake
+ * OS: the next prayer point, else the first fallback mark two hours on; one a day; the Later request
+ * with no gate; the drops cancelled; the gate raised to the Later + 30 min; a log entry.
+ */
+function nativeLaterTap(now: Date, source: "notification" | "widget", from?: ScheduledReminder): string | null {
+  type Choice = {
+    at: number;
+    title: string;
+    body: string;
+    templateId: string;
+    key: string;
+    prayer: string | null;
+    largeIcon: string | null;
+    publicTitle: string | null;
+    drops: string[];
+  };
+  type Offer = {
+    date: string;
+    from: number;
+    until: number;
+    fingerprint: string;
+    language: string;
+    gateMs: number;
+    points: Choice[];
+    fallback: (Omit<Choice, "at" | "key" | "prayer"> & { marks: { at: number; key: string }[] }) | null;
+  };
+  if (!mockLater.offer) return null;
+  const offer = JSON.parse(mockLater.offer) as Offer;
+  const ms = now.getTime();
+  if (ms < offer.from || ms >= offer.until || mockLater.usedDay === offer.from) return null;
+  if (from && from.data.localDate !== offer.date) return null;
+  const point = offer.points.find((item) => item.at > ms);
+  const mark = point ? null : offer.fallback?.marks.find((item) => item.at >= ms + 2 * 3_600_000);
+  const choice: Choice | null = point
+    ? point
+    : mark && offer.fallback
+      ? { ...offer.fallback, at: mark.at, key: mark.key, prayer: null }
+      : null;
+  if (!choice) return null;
+  const osId = `native-${fake.nextId++}`;
+  const logId = `native-log-${osId}`;
+  const data: ReminderData = {
+    source: "hafiz-reminder",
+    logId,
+    type: "remind_later",
+    localDate: offer.date,
+    route: "wird",
+    at: choice.at,
+    contentKey: choice.key,
+    ...(choice.largeIcon ? { largeIcon: choice.largeIcon } : {}),
+    ...(choice.publicTitle ? { sensitive: true, publicTitle: choice.publicTitle } : {}),
+  };
+  const request: ReminderRequest = { title: choice.title, body: choice.body, data, remindLaterAction: false, badge: false, channel: "wird" };
+  fake.scheduled = fake.scheduled.filter((item) => !choice.drops.includes(item.osId));
+  fake.scheduled.push({ osId, data, request });
+  if (from) fake.presented = fake.presented.filter((item) => item.osId !== from.osId);
+  mockLater.usedDay = offer.from;
+  const gate = `wird:${offer.date}`;
+  mockLater.gates.set(gate, Math.max(mockLater.gates.get(gate) ?? 0, choice.at + offer.gateMs));
+  mockLater.log.push({
+    logId,
+    osId,
+    at: choice.at,
+    date: offer.date,
+    templateId: choice.templateId,
+    fingerprint: offer.fingerprint,
+    ...(choice.prayer ? { prayer: choice.prayer } : {}),
+    language: offer.language,
+    source,
+    tappedAt: ms,
+    ...(from ? { fromLogId: from.data.logId, postedAt: from.data.at + 60_000 } : {}),
+  });
+  return osId;
+}
+
+describe("the native Later (2.8.1, D-40)", () => {
+  beforeEach(() => {
+    mockLater.supported = true;
+  });
+
+  const eveningToday = () => fake.scheduled.find((item) => item.data.type === "streak_at_risk" && item.data.localDate === TODAY);
+
+  it("joins the log, keeps the receiver's notification and leaves the evening out of the day's cap", async () => {
+    await seed(lastDays(5));
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    const morning = fake.scheduled.find((item) => item.data.type === "wird_reminder" && item.data.localDate === TODAY)!;
+    // The morning reminder offers Later; the evening, the day's second wird reminder, does not (3.5).
+    expect(morning.request.remindLaterAction).toBe(true);
+    expect(eveningToday()?.request.remindLaterAction).toBe(false);
+    osFires(at(TODAY, 5, 21));
+    fake.presented = [{ osId: morning.osId, data: morning.data }];
+    await rescheduleReminders(store.db, { now: at(TODAY, 5, 25), language: "en" });
+
+    // Hafiz is closed: the action reaches the receiver at 05:30, which moves it two hours on.
+    const osId = nativeLaterTap(at(TODAY, 5, 30), "notification", morning);
+    expect(osId).not.toBeNull();
+    expect(fake.scheduled.find((item) => item.osId === osId)?.data.at).toBe(at(TODAY, 7, 30).getTime());
+    expect(eveningToday()).toBeUndefined();
+    expect(mockLater.gates.get(`wird:${TODAY}`)).toBe(at(TODAY, 8).getTime());
+    // One Later a day.
+    expect(nativeLaterTap(at(TODAY, 5, 40), "widget")).toBeNull();
+
+    await rescheduleReminders(store.db, { now: at(TODAY, 5, 45), language: "en" });
+    // Reconciled: the receiver's notification is kept as it is, under its own log row.
+    expect(fake.scheduled.filter((item) => item.data.type === "remind_later").map((item) => item.osId)).toEqual([osId]);
+    expect(logCount(`id = 'native-log-${osId}' AND type = 'remind_later' AND os_id = '${osId}'`)).toBe(1);
+    expect(storedSetting(LOCAL_KEYS.remindLater)).toMatchObject({ at: at(TODAY, 7, 30).toISOString(), local_date: TODAY });
+    expect(mockLater.log).toEqual([]);
+    // The plan keeps the evening out, so the day's cap of 2 holds after reconciliation.
+    expect(eveningToday()).toBeUndefined();
+    // The offer is spent for today, and the widget shows when the Later comes.
+    expect(JSON.parse(mockLater.offer!)).toMatchObject({
+      points: [],
+      fallback: null,
+      waiting: { at: at(TODAY, 7, 30).getTime(), label: "Later: 7:30 AM" },
+    });
+    // The post time of the reminder it was asked from counts for the reliability card (3.13).
+    expect(store.sql.prepare("SELECT posted_at FROM notification_log WHERE id = ?").get(morning.data.logId)?.posted_at).toBe(
+      new Date(morning.data.at + 60_000).toISOString(),
+    );
+  });
+
+  it("logs a widget Later for M-08 once, even when the log is handed over again", async () => {
+    await seed(lastDays(5));
+    await rescheduleReminders(store.db, { now: at(TODAY, 9), language: "en" });
+    expect(nativeLaterTap(at(TODAY, 9, 5), "widget")).not.toBeNull();
+    const entry = { ...mockLater.log[0] };
+    await rescheduleReminders(store.db, { now: at(TODAY, 9, 10), language: "en" });
+    // A lost acknowledgement hands the same entry over again.
+    mockLater.log = [entry];
+    await rescheduleReminders(store.db, { now: at(TODAY, 9, 15), language: "en" });
+    const rows = store.sql.prepare("SELECT key, data FROM engagement_log WHERE kind = 'widget'").all();
+    expect(rows).toEqual([{ key: "later", data: JSON.stringify({ at: at(TODAY, 11, 5).getTime() }) }]);
+  });
+
+  it("gates a done day's reminders until midnight, but not while yesterday's make-up stays open (2.9.2)", async () => {
+    await seed([...lastDays(5), TODAY]);
+    await rescheduleReminders(store.db, { now: at(TODAY, 9), language: "en" });
+    expect(mockLater.gates.get(`wird:${TODAY}`)).toBe(at(addDays(TODAY, 1), 0).getTime());
+    expect(JSON.parse(mockLater.offer!)).toMatchObject({ points: [], fallback: null });
+
+    mockLater.gates = new Map();
+    // Yesterday missed after a run, today done: yesterday's make-up reminder must still come.
+    await store.db.runAsync("DELETE FROM habit_days");
+    await seed([...lastDays(5, -2), TODAY]);
+    await rescheduleReminders(store.db, { now: at(TODAY, 9), language: "en" });
+    expect(mockLater.gates.has(`wird:${TODAY}`)).toBe(false);
+  });
+
+  it("clears the offer when reminders are turned off", async () => {
+    await seed(lastDays(5));
+    await rescheduleReminders(store.db, { now: at(TODAY, 9), language: "en" });
+    expect(mockLater.offer).not.toBeNull();
+    await writeReminderPref(store.db, { kind: "enabled", value: false });
+    await rescheduleReminders(store.db, { now: at(TODAY, 9, 5), language: "en" });
+    expect(mockLater.offer).toBeNull();
+  });
+});
+
+describe("Hide reminder text on the lock screen (3.18)", () => {
+  it("gives every reminder the public title, and replaces the ones already set", async () => {
+    await seed(lastDays(5));
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    const evening = () => fake.scheduled.find((item) => item.data.type === "streak_at_risk" && item.data.localDate === TODAY)!;
+    expect(evening().data.sensitive).toBeUndefined();
+    const before = evening().osId;
+    await putUserSetting(store.db, LOCAL_KEYS.lockText, "true");
+    await rescheduleReminders(store.db, { now: at(TODAY, 3, 5), language: "en" });
+    expect(evening().data).toMatchObject({ sensitive: true, publicTitle: "Hafiz: today's wird" });
+    expect(evening().osId).not.toBe(before);
   });
 });

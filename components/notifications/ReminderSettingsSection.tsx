@@ -1,6 +1,7 @@
 import { Minus, Plus } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import { AppState, Platform, View } from "react-native";
+import { z } from "zod";
 import { PrayerTimesSetup, CALCULATION_METHOD_LABEL_KEYS } from "@/components/notifications/PrayerTimesSetup";
 import { SittingChips } from "@/components/notifications/SittingChips";
 import { Button } from "@/components/ui/Button";
@@ -39,7 +40,14 @@ import type { PermissionState } from "@/lib/notifications/platform-types";
 import { isRamadan } from "@/lib/notifications/ramadan";
 import { previewReminders, rescheduleReminders, type ReminderPreview } from "@/lib/notifications/schedule";
 import { chipAnchor, chipOf, defaultReviewChip, reviewChipAllowed, type SittingDay } from "@/lib/notifications/review-sitting";
-import { readReminderPrefs, writeReminderPref, type ReminderPrefChange } from "@/lib/notifications/settings";
+import {
+  LOCAL_KEYS,
+  readLocalSetting,
+  readReminderPrefs,
+  writeLocalSetting,
+  writeReminderPref,
+  type ReminderPrefChange,
+} from "@/lib/notifications/settings";
 import { localizeDigits, prayerLabel } from "@/lib/notifications/templates";
 import {
   DEFAULT_ANCHOR,
@@ -237,13 +245,14 @@ export function ReminderSettingsSection() {
   const [timing, setTiming] = useState<TimingState | null>(null);
   const [signals, setSignals] = useState<ReliabilitySignals | null>(null);
   const [devices, setDevices] = useState<{ ownKeyId: string; beats: Heartbeat[] } | null>(null);
+  const [lockText, setLockText] = useState<boolean | null>(null);
   const [prayerSheetOpen, setPrayerSheetOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isWeb = Platform.OS === "web";
   const iconColor = isDark ? "#E5E5E5" : "#3F3F46";
 
   const refresh = useCallback(async () => {
-    const [nextPrefs, nextPermission, nextLocation, nextPreview, nextHabit, nextTiming, nextSignals, nextDevices] = await Promise.all([
+    const [nextPrefs, nextPermission, nextLocation, nextPreview, nextHabit, nextTiming, nextSignals, nextDevices, nextLockText] = await Promise.all([
       readReminderPrefs(db),
       getNotificationPermission(),
       readPrayerLocation(db),
@@ -257,6 +266,12 @@ export function ReminderSettingsSection() {
       Promise.all([readDeviceKeyId(db), readHeartbeats(db)])
         .then(([ownKeyId, beats]) => (ownKeyId ? { ownKeyId, beats } : null))
         .catch(() => null),
+      // 3.18: this phone's lock screen, Android only; a failed read hides the row.
+      Platform.OS === "android"
+        ? readLocalSetting(db, LOCAL_KEYS.lockText, z.boolean())
+            .then((value) => value === true)
+            .catch(() => null)
+        : Promise.resolve(null),
     ]);
     setPrefs(nextPrefs);
     setPermission(nextPermission);
@@ -266,6 +281,7 @@ export function ReminderSettingsSection() {
     setTiming(nextTiming);
     setSignals(nextSignals);
     setDevices(nextDevices);
+    setLockText(nextLockText);
   }, [db, uiLanguage]);
 
   useEffect(() => {
@@ -410,6 +426,14 @@ export function ReminderSettingsSection() {
             ) : null}
             <Text variant="caption">{s["set.reminderSound"]}</Text>
           </View>
+        )}
+        {/* 3.18: Android only; a sensitive family is already private on a secure lock screen. */}
+        {prefs.enabled && Platform.OS === "android" && lockText !== null && (
+          <ReminderSwitchRow
+            label={s["set.lockText"]}
+            value={lockText}
+            onValueChange={(on) => void apply(() => writeLocalSetting(db, LOCAL_KEYS.lockText, on ? true : null))}
+          />
         )}
         {prefs.enabled && showDevice && (
           <ReminderSwitchRow

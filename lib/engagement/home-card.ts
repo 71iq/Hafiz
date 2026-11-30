@@ -8,6 +8,7 @@
  * kept while it is still eligible, otherwise a seeded pick that avoids the keys Home showed in the
  * last 10 days (3.9). The caller stores the pick it shows.
  */
+import type { PrayerName } from "@/lib/prayer/times";
 import type { AddressForm } from "@/lib/engagement/address";
 import { renderCopy, type CopyLanguage, type CopyValues } from "@/lib/engagement/copy";
 import { COPY_META, type CopyMeta } from "@/lib/engagement/copy-meta";
@@ -52,7 +53,8 @@ export type HomeLine = Readonly<{ key: string; text: string }>;
 /** A note under the main line. `once` notes show on the first date they appear, then never again on this device. */
 export type HomeNote = HomeLine & Readonly<{ id: string; once?: true; dismissible?: true }>;
 
-export type HomeLater = Readonly<{ at: Date; prayer: string | null; time: string }>;
+/** `prayer` is the label shown; `prayerName` is the prayer the point follows, for the Later line. */
+export type HomeLater = Readonly<{ at: Date; prayer: string | null; prayerName?: PrayerName | null; time: string }>;
 
 export type HomeCardInput = Readonly<{
   view: EngagementView;
@@ -161,7 +163,7 @@ export type HomeCardModel = Readonly<{
   month: HomeMonth | null;
   buddies: readonly HomeLine[];
   zayt: HomeZayt | null;
-  later: Readonly<{ label: HomeLine; done: HomeLine; at: Date }> | null;
+  later: Readonly<{ label: HomeLine; done: HomeLine; at: Date; prayerName: PrayerName | null }> | null;
   offApp: HomeOffApp | null;
   info: HomeLine;
   /** Once-notes shown here for the first time, for the caller to remember. */
@@ -603,6 +605,7 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
               })
             : must("home.later.doneClock", { time: input.later.time }, "home.later.doneClock"),
           at: input.later.at,
+          prayerName: input.later.prayerName ?? null,
         }
       : null;
 

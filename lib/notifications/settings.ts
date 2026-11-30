@@ -49,6 +49,8 @@ export const LOCAL_KEYS = {
   bannerDismissed: "notif_banner_dismissed",
   // LS-1 (2.6): the first date a start reminder was planned for someone who has not recited yet.
   startSince: "notif_start_since",
+  // 3.18: "Hide reminder text on the lock screen", `true` when on. Each phone has its own lock screen.
+  lockText: "notif_lock_text",
 } as const;
 
 const anchorSchema = z.discriminatedUnion("kind", [
@@ -215,6 +217,8 @@ export const remindLaterSchema = z.object({
   local_date: localDate,
   /** The streak state when it was scheduled. A different state skips the follow-up. */
   fingerprint: z.string(),
+  /** 2.8.1: the prayer the Later point follows, so its line can say "After {{prayer}}". */
+  prayer: z.enum(PRAYERS).optional(),
 });
 export type RemindLaterPending = z.infer<typeof remindLaterSchema>;
 

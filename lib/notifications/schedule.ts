@@ -5,6 +5,7 @@ import { learnedTimingInput, type LearnedTiming } from "@/lib/engagement/timing"
 import { noteTimingAnchor, readLearnedTiming } from "@/lib/engagement/timing-load";
 import {
   ensureLineSalt,
+  logEngagement,
   pickShownAt,
   readLineSalt,
   readPicks,
@@ -26,7 +27,7 @@ import { notificationsStrings } from "@/lib/i18n/features/notifications";
 import { interpolate } from "@/lib/i18n/useStrings";
 import { createId } from "@/lib/id";
 import { readPrayerLocation } from "@/lib/prayer/settings";
-import { createPrayerTimesLookup } from "@/lib/prayer/times";
+import { createPrayerTimesLookup, type PrayerName } from "@/lib/prayer/times";
 import { deviceClock, type DayClock } from "@/lib/notifications/clock";
 import { buildDayTimes } from "@/lib/notifications/day-times";
 import { projectHabit } from "@/lib/notifications/habit-projection";
@@ -59,6 +60,7 @@ import {
   engagementClockOf,
   isCoveredToday,
   isSetAsideToday,
+  laterHasRoom,
   PLAN_HORIZON_DAYS,
   planNotifications,
   remindLaterFits,
@@ -70,6 +72,11 @@ import {
   type SkippedSlot,
 } from "@/lib/notifications/planner";
 import { notifyRemindersRescheduled } from "@/lib/notifications/events";
+import { laterPointAt } from "@/lib/notifications/later";
+import { buildLaterOffer, laterUsedOn, parseLaterLog } from "@/lib/notifications/later-offer";
+import { laterPlatform } from "@/lib/notifications/later-platform";
+import { readWidgetShowNumbers } from "@/lib/widget/settings";
+import { z } from "zod";
 import { reminderPlatform } from "@/lib/notifications/platform";
 import type {
   PresentedReminder,
@@ -117,7 +124,6 @@ const LOG_WINDOW_DAYS = 16;
  * still has it, because replacing it could show it twice.
  */
 const NEAR_FIRE_MS = 2 * 60_000;
-const REMIND_LATER_DELAY_MS = 60 * 60_000;
 
 export type ReminderContext = Readonly<{
   prefs: ReminderPrefs;
@@ -141,6 +147,8 @@ export type ReminderContext = Readonly<{
   startSinceToStore: StartSince | null;
   /** 3.8: what the plan applies of the learned timing. */
   learned: LearnedTiming;
+  /** 3.18 set.lockText: every reminder shows only its public title on a secure lock screen. */
+  lockText: boolean;
 }>;
 
 const NO_REVIEW_LEFT: ReviewLeft = { hasPlan: false, left: false };
@@ -474,7 +482,9 @@ export async function loadReminderContext(
     templateStats: lines.stats,
     salt,
   };
+  const lockText = (await readLocalSetting(db, LOCAL_KEYS.lockText, z.boolean()).catch(() => null)) === true;
   return {
+    lockText,
     prefs,
     input,
     log,
@@ -630,21 +640,30 @@ function renderDesired(
   const { prefs, input, language, surahNames } = context;
   return slots.map((slot) => {
     const { title, body } = renderNotification(slot, language, surahNames);
-    // The follow-up action appears only where an hour later Later still fits: outside the quiet
-    // night and no later than R_day − 30 min (2.8.1).
-    const later = new Date(slot.at.getTime() + REMIND_LATER_DELAY_MS);
+    // 2.8.1: the Later action appears only on a wird reminder from which Later can still land: a
+    // natural point after it that day, outside the quiet night and no later than R_day − 30 min,
+    // room in the day's caps (laterHasRoom), and no Later asked that day yet.
+    const point =
+      prefs.types.remind_later && isWirdNotification(slot.type, slot.templateId) && slot.type !== "remind_later"
+        ? laterPointAt({
+            now: slot.at,
+            times: engagementTimes(engagementClockOf(input), slot.localDate),
+            prayers: input.prayers(slot.localDate),
+            anchor: prefs.anchor,
+          })
+        : null;
     const remindLaterAction =
-      prefs.types.remind_later &&
-      isWirdNotification(slot.type, slot.templateId) &&
-      slot.type !== "remind_later" &&
-      input.clock.dateOf(later) === slot.localDate &&
-      remindLaterFits(input, slot.localDate, later);
+      point !== null &&
+      input.clock.dateOf(point.at) === slot.localDate &&
+      laterHasRoom(input, slots, slot) &&
+      !laterUsedOn(slot.localDate, input.remindLater, context.log);
     const badge =
       reminderPlatform.badgeOnDelivery &&
       prefs.badge &&
       isWirdNotification(slot.type, slot.templateId) &&
       !(slot.type === "makeup_window" && slot.localDate === coveredDate);
-    const publicTitle = slot.sensitive ? notificationsStrings[language].notifPublic : null;
+    // 3.18: sensitive families, or every family with "Hide reminder text on the lock screen" on.
+    const publicTitle = slot.sensitive || context.lockText ? notificationsStrings[language].notifPublic : null;
     const channel: ReminderChannel = isWirdNotification(slot.type, slot.templateId) ? "wird" : "extras";
     // The badge and the patch's fields join the key only when set, so a reminder without them keeps its key.
     // The channel and the exact grant always join it (3.1, 3.13): a reminder set inexact, or on the
@@ -763,11 +782,10 @@ async function dismissStale(
  * 2.9.2: the first run that finds today's minimum met records the time in engagement_log. The same
  * run clears the tray (dismissStale), cancels the rest of the date (the plan has none for a covered
  * day) and clears the badge; the widget and Home republish on the same habit and review events.
- *
- * Not built yet: the presentation gate `wird:<date>` that stops a reminder already handed to Android
- * on another device's done day. It needs the expo-notifications patch and its SharedPreferences
- * reader (WP-27), so until then a reminder for a day done elsewhere can still show before this device
- * syncs (2.9.3), and the next run here takes it out of the tray.
+ * The same run raises the gate `wird:<date>` to midnight on Android (runReschedule), so the
+ * expo-notifications patch keeps a reminder already handed to Android from showing. A day done on
+ * another device is gated once this device syncs and replans (2.9.3); until then its reminder can
+ * still show, and its lines are `cond` ones.
  */
 async function recordDoneToday(
   db: DatabaseExecutor,
@@ -822,6 +840,86 @@ async function readSignals(): Promise<ReliabilitySignals | null> {
   });
 }
 
+/**
+ * 2.8.1, D-40: the Later reminders the native receiver scheduled while JavaScript did not run. Each
+ * becomes the notification_log row of the notification it scheduled, with its template, and today's
+ * becomes the waiting Later record with the offer's streak state, so this run's plan holds it and
+ * its content key keeps the receiver's notification. A widget Later is logged for M-08 (7.2), and
+ * the post time of the reminder it was asked from for the reliability card (3.13). An entry already
+ * in the log is not logged twice. Returns the time the log was read, for the next offer.
+ */
+async function reconcileLaterLog(db: DatabaseExecutor, now: Date, clock: DayClock): Promise<number> {
+  const readAt = Date.now();
+  if (!laterPlatform.supported) return readAt;
+  const { entries, ids } = parseLaterLog(await laterPlatform.readLog());
+  const today = clock.dateOf(now);
+  for (const entry of entries) {
+    const known = await db.getFirstAsync<{ id: string }>("SELECT id FROM notification_log WHERE id = ?", [entry.logId]);
+    if (!known) {
+      await insertLogRow(db, {
+        id: entry.logId,
+        type: "remind_later",
+        template_id: entry.templateId,
+        local_date: entry.date,
+        scheduled_for: new Date(entry.at).toISOString(),
+        os_id: entry.osId,
+        delivered_at: null,
+        opened_at: null,
+        converted: 0,
+        cancelled_at: null,
+        language: entry.language === "ar" ? "ar" : "en",
+        pool: poolOfTemplate(entry.templateId),
+        surface: NOTIFICATION_SURFACE,
+      });
+      if (entry.source === "widget") {
+        await logEngagement(db, { kind: "widget", key: "later", data: { at: entry.at }, now: new Date(entry.tappedAt) }).catch(
+          (error: unknown) => console.warn("[Reminders] Could not log the widget Later:", error),
+        );
+      }
+      if (entry.fromLogId && entry.postedAt !== undefined) {
+        await markPosted(db, [{ id: entry.fromLogId, at: new Date(entry.postedAt) }]).catch(() => undefined);
+      }
+    }
+    if (entry.date === today) {
+      await writeLocalSetting(db, LOCAL_KEYS.remindLater, {
+        at: new Date(entry.at).toISOString(),
+        local_date: entry.date,
+        fingerprint: entry.fingerprint,
+        ...(entry.prayer ? { prayer: entry.prayer } : {}),
+      });
+    }
+  }
+  if (ids.length > 0) await laterPlatform.ackLog(ids);
+  return readAt;
+}
+
+/** 2.8.1: today's Later offer for the native receiver and the widget chip, or none when reminders are off. */
+async function writeLaterOffer(
+  db: DatabaseExecutor,
+  context: ReminderContext | null,
+  readAt: number,
+  render: ((slot: PlannedSlot) => DesiredReminder) | null,
+): Promise<void> {
+  if (!laterPlatform.supported) return;
+  if (!context || !render) {
+    await laterPlatform.setOffer(null, readAt);
+    return;
+  }
+  const [scheduled, showNumbers] = await Promise.all([
+    reminderPlatform.listScheduled(),
+    readWidgetShowNumbers(db).catch(() => true),
+  ]);
+  const offer = buildLaterOffer({
+    planner: context.input,
+    log: context.log,
+    scheduled,
+    language: context.language,
+    showNumbers,
+    render,
+  });
+  await laterPlatform.setOffer(JSON.stringify(offer), readAt);
+}
+
 async function runReschedule(db: AppDatabase, now: Date, language?: Language, background = false): Promise<RescheduleResult> {
   const empty = { plan: null, kept: 0, created: 0, cancelled: 0, failed: 0 };
   // 3.9: the run is the one writer of the install salt the seeded picks read.
@@ -843,6 +941,11 @@ async function runReschedule(db: AppDatabase, now: Date, language?: Language, ba
     return { status: "unsupported", ...empty };
   }
 
+  // 2.8.1: a Later the native receiver set while JavaScript did not run joins the log first.
+  const laterReadAt = await reconcileLaterLog(db, now, deviceClock).catch((error: unknown) => {
+    console.warn("[Reminders] Could not reconcile the native Later:", error);
+    return Date.now();
+  });
   const scheduled = await reminderPlatform.listScheduled();
   const presented = await reminderPlatform.listPresented();
 
@@ -886,12 +989,23 @@ async function runReschedule(db: AppDatabase, now: Date, language?: Language, ba
     context.reviewLeft.left &&
     !isSetAsideToday(snapshot, context.input.habit.pause, today);
   await recordDoneToday(db, snapshot, today, now);
+  // 2.9.2, D-40 (2): a done day's gate runs to midnight, so a reminder already handed to Android for
+  // it never shows. Not while yesterday's make-up stays open on a done day (STR-07): its reminder is
+  // dated today and must still come.
+  if (covered && !makeUpOpen) {
+    await laterPlatform
+      .raiseGate(`wird:${today}`, context.input.clock.at(addDays(today, 1), 0).getTime())
+      .catch((error: unknown) => console.warn("[Reminders] Could not set the done day's gate:", error));
+  }
   await updateBadge(context, permitted, covered);
   // Expired and covered reminders leave the tray whatever the settings (NOT-06): turning reminders
   // off or losing permission must not leave yesterday's notification behind.
   await dismissStale(presented, context, now, covered, makeUpOpen, reviewStillDue);
   if (!permitted || !context.prefs.enabled) {
     const cancelled = await cancelEverything(db, scheduled, now);
+    await writeLaterOffer(db, null, laterReadAt, null).catch((error: unknown) =>
+      console.warn("[Reminders] Could not clear the Later offer:", error),
+    );
     return { status: permitted ? "disabled" : "no_permission", ...empty, cancelled };
   }
 
@@ -900,7 +1014,8 @@ async function runReschedule(db: AppDatabase, now: Date, language?: Language, ba
   await storeNotificationPicks(db, plan.slots, now);
   await clearSpentRemindLater(db, context, plan);
   // No signal (iOS, or an older native build) keeps the key as Android 11 and older would: exact.
-  const desired = renderDesired(context, plan.slots, covered ? today : null, signals?.exactAlarms ?? true);
+  const exact = signals?.exactAlarms ?? true;
+  const desired = renderDesired(context, plan.slots, covered ? today : null, exact);
   const { keep, cancel, create } = reconcileReminders(scheduled, desired, now, plan.skipped);
 
   await reminderPlatform.cancel(cancel.map((item) => item.osId));
@@ -960,6 +1075,10 @@ async function runReschedule(db: AppDatabase, now: Date, language?: Language, ba
       console.warn("[Reminders] Could not schedule a reminder:", error);
     }
   }
+  // 2.8.1: the offer reads the reminders now held, so it names the ones a Later drops by their OS id.
+  await writeLaterOffer(db, context, laterReadAt, (slot) => renderDesired(context, [slot], covered ? today : null, exact)[0]).catch(
+    (error: unknown) => console.warn("[Reminders] Could not write the Later offer:", error),
+  );
   if (created > 0 || cancel.length > 0) notifyRemindersRescheduled();
   return { status: "scheduled", plan, kept: keep.length, created, cancelled: cancel.length, failed };
 }
@@ -1089,17 +1208,22 @@ export async function recordReminderOpened(
 export async function requestHomeLater(
   db: AppDatabase,
   at: Date,
-  { now = new Date(), clock = deviceClock }: { now?: Date; clock?: DayClock } = {},
+  { now = new Date(), clock = deviceClock, prayer }: { now?: Date; clock?: DayClock; prayer?: PrayerName | null } = {},
 ): Promise<boolean> {
   const recorded = await serialized(async () => {
     const context = await loadReminderContext(db, { now, clock });
     if (!context.prefs.enabled || !context.prefs.types.remind_later) return false;
     const date = clock.dateOf(now);
     if (at.getTime() <= now.getTime() || clock.dateOf(at) !== date) return false;
-    if (context.input.remindLater?.local_date === date) return false;
+    if (laterUsedOn(date, context.input.remindLater, context.log)) return false;
     if (!remindLaterFits(context.input, date, at)) return false;
     const fingerprint = streakFingerprint(projectHabit(context.input, date, now).snapshot);
-    await writeLocalSetting(db, LOCAL_KEYS.remindLater, { at: at.toISOString(), local_date: date, fingerprint });
+    await writeLocalSetting(db, LOCAL_KEYS.remindLater, {
+      at: at.toISOString(),
+      local_date: date,
+      fingerprint,
+      ...(prayer ? { prayer } : {}),
+    });
     return true;
   });
   if (!recorded) return false;
@@ -1114,9 +1238,13 @@ export async function requestHomeLater(
 }
 
 /**
- * "Remind me in 1 hour" (5.8.2, NOT-05b). The follow-up is for the same local date only, never in
- * the quiet night or after R_day − 30 min (2.8.1), and is dropped at replan time when the day is done or the streak state changed. It
- * counts toward the daily cap (NOT-07). Returns false when no follow-up was scheduled.
+ * The notification's Later action handled in JavaScript (5.8.2, NOT-05b): on iOS, and on an Android
+ * build without the native receiver. The follow-up moves to the next natural point (2.8.1,
+ * lib/notifications/later.ts), the same as Home and the native receiver: the next prayer after now
+ * plus the anchor's offset, else two hours from now, on the same local date only, never in the quiet
+ * night or after R_day − 30 min, one a day. It is dropped at replan time when the day is done or the
+ * streak state changed, and counts toward the daily cap (NOT-07). Returns false when no follow-up
+ * was scheduled.
  */
 export async function requestRemindLater(
   db: AppDatabase,
@@ -1129,12 +1257,23 @@ export async function requestRemindLater(
   const recorded = await serialized(async () => {
     const context = await loadReminderContext(db, { now, clock });
     if (!context.prefs.enabled || !context.prefs.types.remind_later) return false;
-    const at = new Date(now.getTime() + REMIND_LATER_DELAY_MS);
     const date = clock.dateOf(now);
-    if (response.data.localDate !== date || clock.dateOf(at) !== date) return false;
-    if (!remindLaterFits(context.input, date, at)) return false;
+    if (response.data.localDate !== date) return false;
+    if (laterUsedOn(date, context.input.remindLater, context.log)) return false;
+    const point = laterPointAt({
+      now,
+      times: engagementTimes(engagementClockOf(context.input), date),
+      prayers: context.input.prayers(date),
+      anchor: context.prefs.anchor,
+    });
+    if (!point || clock.dateOf(point.at) !== date) return false;
     const fingerprint = streakFingerprint(projectHabit(context.input, date, now).snapshot);
-    await writeLocalSetting(db, LOCAL_KEYS.remindLater, { at: at.toISOString(), local_date: date, fingerprint });
+    await writeLocalSetting(db, LOCAL_KEYS.remindLater, {
+      at: point.at.toISOString(),
+      local_date: date,
+      fingerprint,
+      ...(point.prayer ? { prayer: point.prayer } : {}),
+    });
     return true;
   });
   if (!recorded) return false;
