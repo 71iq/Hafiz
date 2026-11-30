@@ -24,9 +24,13 @@ export async function readOptInPrompts(db: DatabaseExecutor): Promise<OptInPromp
 }
 
 /** One prompt impression, whether the user allowed or declined. Stored on this device only. */
-async function recordPrompt(db: DatabaseExecutor, now: Date): Promise<void> {
+async function recordPrompt(db: DatabaseExecutor, now: Date, systemDialog: boolean): Promise<void> {
   const prompts = await readOptInPrompts(db);
-  await writeLocalSetting(db, LOCAL_KEYS.optInPrompts, { count: prompts.count + 1, last_shown_at: now.toISOString() });
+  await writeLocalSetting(db, LOCAL_KEYS.optInPrompts, {
+    count: prompts.count + 1,
+    last_shown_at: now.toISOString(),
+    ...(prompts.count === 0 && !systemDialog ? { first_declined_in_app: true } : {}),
+  });
 }
 
 async function hasCompletedSession(db: DatabaseExecutor): Promise<boolean> {
@@ -46,7 +50,11 @@ export async function shouldOfferNotificationPrompt(db: DatabaseExecutor, { now 
   if (permission.status === "granted" || !permission.canAskAgain) return false;
   if (!(await hasCompletedSession(db))) return false;
   const prompts = await readOptInPrompts(db);
-  const lastShown = prompts.last_shown_at ? new Date(prompts.last_shown_at) : null;
+  // Older records do not distinguish a Hafiz prompt from the system dialog. Keep their original gap.
+  const lastShown =
+    prompts.last_shown_at && !(prompts.count === 1 && prompts.first_declined_in_app)
+      ? new Date(prompts.last_shown_at)
+      : null;
   return canAskNotificationPermission(prompts.count, lastShown, now);
 }
 
@@ -65,7 +73,7 @@ export async function requestNotificationPermission(db: AppDatabase, { now = new
     await rescheduleReminders(db, { now });
     return current;
   }
-  await recordPrompt(db, now);
+  await recordPrompt(db, now, true);
   const result = await reminderPlatform.requestPermission();
   if (result.status === "granted") await rescheduleReminders(db, { now });
   return result;
@@ -73,7 +81,7 @@ export async function requestNotificationPermission(db: AppDatabase, { now = new
 
 /** The user chose "Not now" on the contextual card. It still counts toward the 4 prompts. */
 export async function declineNotificationPrompt(db: DatabaseExecutor, { now = new Date() } = {}): Promise<void> {
-  await recordPrompt(db, now);
+  await recordPrompt(db, now, false);
 }
 
 /** When the OS will not prompt again, the settings section links to system settings instead. */

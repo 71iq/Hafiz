@@ -889,6 +889,19 @@ describe("permission prompts (ONB-02, ONB-03)", () => {
     expect((await readOptInPrompts(store.db)).count).toBe(2);
   });
 
+  it("counts a first in-app decline without starting the system-dialog cooldown", async () => {
+    fake.permission = { status: "undetermined", canAskAgain: true };
+    await addSession();
+    const now = at(TODAY, 9);
+    await declineNotificationPrompt(store.db, { now });
+    expect(await readOptInPrompts(store.db)).toMatchObject({ count: 1, last_shown_at: now.toISOString() });
+    expect(await shouldOfferNotificationPrompt(store.db, { now })).toBe(true);
+
+    await declineNotificationPrompt(store.db, { now });
+    expect(await shouldOfferNotificationPrompt(store.db, { now })).toBe(false);
+    expect(await shouldOfferNotificationPrompt(store.db, { now: at(addDays(TODAY, 7), 9) })).toBe(true);
+  });
+
   it("never offers when the OS will not ask again, and schedules once granted", async () => {
     await addSession();
     fake.permission = { status: "denied", canAskAgain: false };

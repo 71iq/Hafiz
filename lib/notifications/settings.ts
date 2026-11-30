@@ -190,6 +190,7 @@ export type StartSince = z.infer<typeof startSinceSchema>;
 export const optInPromptsSchema = z.object({
   count: z.number().int().min(0),
   last_shown_at: z.string().nullable(),
+  first_declined_in_app: z.literal(true).optional(),
 });
 export type OptInPrompts = z.infer<typeof optInPromptsSchema>;
 
