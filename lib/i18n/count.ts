@@ -195,8 +195,8 @@ export function formatSurahs(n: number, language: Language): string {
   return n === 1 ? "1 surah" : `${n.toLocaleString("en")} surahs`;
 }
 
-export function formatAyahs(n: number, language: Language): string {
-  if (language === "ar") return arabicCount(n, AYAHS);
+export function formatAyahs(n: number, language: Language, grammaticalCase: GrammaticalCase = "nom"): string {
+  if (language === "ar") return arabicCount(n, AYAHS, grammaticalCase);
   return n === 1 ? "1 ayah" : `${n.toLocaleString("en")} ayahs`;
 }
 

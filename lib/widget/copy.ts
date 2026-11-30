@@ -516,6 +516,7 @@ function familyLine(
   options: Readonly<{
     language: Language;
     showZayt: boolean;
+    child: boolean;
     date: LocalDate;
     morning: boolean;
     picks: ReadonlyMap<string, string> | undefined;
@@ -523,6 +524,7 @@ function familyLine(
   }>,
 ): Picked | null {
   const render = (key: string): Picked | null => {
+    if (options.child && (COPY_META as Readonly<Record<string, CopyMeta>>)[key]?.adult) return null;
     const rendered = renderCopy(key, values, { language: options.language });
     const text = rendered === null ? null : keepNumbersTogether(rendered);
     return text !== null && text.length <= WIDGET_LINE_MAX ? { key, text } : null;
@@ -627,7 +629,7 @@ export type WidgetDescription = Readonly<{
 export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: WidgetCopyInput): WidgetDescription {
   const { language, showNumbers, clock } = input;
   const showStreak = input.showStreak !== false;
-  const capSteady = input.showDeadline === false || input.calmEvenings === true || !showStreak;
+  const capSteady = moment.facts.child || input.showDeadline === false || input.calmEvenings === true || !showStreak;
   const s = strings[language];
   const { projection, facts, times, deadline } = moment;
   const { snapshot } = projection;
@@ -687,6 +689,7 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
   const lineOptions = {
     language,
     showZayt: input.showZayt && input.zaytTalks !== false,
+    child: facts.child,
     date,
     morning,
     picks: input.picks,

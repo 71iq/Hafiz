@@ -635,6 +635,7 @@ export function buildCase(
   // The Home card as the app builds it: the same 2.3 clock, stored evening kind and settings.
   const homeSettings: HabitSettings = {
     ...parseHabitSettings(new Map()),
+    hafiz: fixture.future.planMethod === "review_only" && fixture.future.memorizedJuz === 30,
     minimum: fixture.minimum,
     rules,
     pause,
@@ -682,7 +683,7 @@ export function buildCase(
       step: homeStep,
       planUnit: fixture.plan.kind === "ayah" ? "ayah" : fixture.plan.kind === "pages" ? "page" : null,
       wirdLeft: false,
-      planLeft: null,
+      planLeft: typeof fixture.future.portionPages === "number" ? {unit:"pages",pages:fixture.future.portionPages} : null,
       newLinesLeft: 0,
       hasMemorized: true,
       showZayt: true,
@@ -912,7 +913,7 @@ function buildSession(
   const credited = madeUp ? addDays(today, -1) : today;
   const after = [
     ...days.filter((day) => day.localDate !== credited),
-    { localDate: credited, status: madeUp ? "made_up" : "done", fullMet: false } as HabitDay,
+    { localDate: credited, status: madeUp ? "made_up" : "done", fullMet: fixture.future.fullDay === true } as HabitDay,
   ].sort((a, b) => (a.localDate < b.localDate ? -1 : 1));
   const snapshot = createHabitProjector({ habit: { days: after, pause, rules }, clock, prayers }, today)(
     today,
@@ -921,9 +922,15 @@ function buildSession(
   const event: SessionHabitInput["event"] = madeUp
     ? { kind: "made_up", madeUpDay: credited, length: snapshot.streak.length }
     : { kind: "minimum_met", length: snapshot.streak.length };
+  const overview = overviewOf(snapshot, after, fixture.minimum, rules);
+  const sessionSettings = {
+    ...overview.settings,
+    profile: fixture.profile,
+    hafiz: fixture.future.planMethod === "review_only" && fixture.future.memorizedJuz === 30,
+  };
   const input: SessionHabitInput = {
     event,
-    overview: overviewOf(snapshot, after, fixture.minimum, rules),
+    overview: { ...overview, settings: sessionSettings },
     againCount: session.againCount,
     total: session.total,
     durationMs: session.minutes * MINUTE,
@@ -934,6 +941,7 @@ function buildSession(
       sessionEndModel(
         input,
         emptySessionContext({
+          remaining: fixture.future.fullDay === true ? 0 : fixture.future.fullDay === false ? 1 : null,
           now: at,
           language,
           clock,

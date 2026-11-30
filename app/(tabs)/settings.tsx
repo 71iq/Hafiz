@@ -51,6 +51,7 @@ import {
 } from "@/lib/settings/context";
 import { classicFontCopy, isTajweedStyle, quranBaseFont, styleForBaseFont, styleForTajweed, type QuranBaseFont } from "@/lib/settings/quran-font-choice";
 import { useDatabase } from "@/lib/database/provider";
+import { PracticeSettingsGate } from "@/components/habit/PracticeSettingsGate";
 import { WirdSettingsSection } from "@/components/habit/WirdSettingsSection";
 import { StudyDecksSettings } from "@/components/settings/StudyDecksSettings";
 import { ReminderSettingsSection } from "@/components/notifications/ReminderSettingsSection";
@@ -209,10 +210,12 @@ export default function SettingsScreen() {
   const panelsY = useRef(0);
   const dailyStudyRef = useRef<View>(null);
   const remindersRef = useRef<View>(null);
+  const lockedPracticeRef = useRef<View>(null);
   const pendingSection = useRef<"daily-study" | "reminders" | null>(null);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrollToSection = useCallback(() => {
-    const target = pendingSection.current === "reminders" ? remindersRef.current : dailyStudyRef.current;
+    const section = pendingSection.current === "reminders" ? remindersRef.current : dailyStudyRef.current;
+    const target = section ?? lockedPracticeRef.current;
     const panels = panelsRef.current;
     if (!pendingSection.current || !target || !panels) return;
     target.measureLayout(
@@ -220,6 +223,7 @@ export default function SettingsScreen() {
       (_x, y) => scrollRef.current?.scrollTo({ y: Math.max(0, panelsY.current + y - 16), animated: false }),
       () => {},
     );
+    if (!section) return;
     if (settleTimer.current) clearTimeout(settleTimer.current);
     settleTimer.current = setTimeout(() => {
       pendingSection.current = null;
@@ -812,6 +816,7 @@ export default function SettingsScreen() {
             </View>
           </Card>
 
+          <PracticeSettingsGate configure lockedRef={lockedPracticeRef} onLockedLayout={scrollToSection}>
           <SectionLabel>{s.habitSettingsTitle}</SectionLabel>
           <WirdSettingsSection
             db={db}
@@ -838,6 +843,7 @@ export default function SettingsScreen() {
               <HomeWidgetSettings />
             </View>
           ) : null}
+          </PracticeSettingsGate>
         </>
       )}
 

@@ -35,6 +35,7 @@ type Props = {
   step: StepAmount;
   lighterStep: StepAmount;
   showZayt: boolean;
+  reminderChangesAllowed?: boolean;
   zaytTalks?: boolean;
   /**
    * "I keep my wird elsewhere now" is offered where every device on the account honors it: on
@@ -115,7 +116,7 @@ export function WelcomeBackHomeCard(props: Props) {
     wbMode: props.wbMode,
     step: props.step,
     lighterStep: props.lighterStep,
-    remindersStopped: loaded.remindersStopped,
+    remindersStopped: props.reminderChangesAllowed !== false && loaded.remindersStopped,
     // The answer just given keeps the question's place for its follow-up.
     answered: loaded.answered && answer === null,
     showZayt: props.showZayt && props.zaytTalks !== false,

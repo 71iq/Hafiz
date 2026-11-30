@@ -47,6 +47,7 @@
     },
     "plugins": [
       "expo-router",
+      ["expo-local-authentication", { "faceIDPermission": "Allow Hafiz to unlock practice settings with Face ID." }],
       "expo-sharing",
       "expo-asset",
       [

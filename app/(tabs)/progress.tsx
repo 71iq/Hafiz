@@ -1,3 +1,4 @@
+import { isFullDay } from "@/lib/engagement/facts";
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { View, Text, ScrollView, Pressable } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
@@ -187,6 +188,10 @@ export default function ProgressScreen() {
   const unknown = "—";
   const streakHidden = habit?.settings.showStreak === false;
   const primaryStats: ProgressStatItem[] = [
+    ...(habit?.settings.hafiz ? [{
+      key: "fullRevisionDays" as const, value: formatStat(habit.days.filter(day => day.localDate <= habit.today && isFullDay(day)).length),
+      label: s["pr.fullDaysHz"], help: s["pr.fullDaysHelp"],
+    }] : []),
     {
       key: "memorizedShare",
       value: metrics ? percent(metrics.memorizedSharePercent) : unknown,

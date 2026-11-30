@@ -63,6 +63,16 @@ function model(days: HabitDay[], context: Partial<SessionEndContext> = {}, resul
 }
 
 describe("the session-end result per moment (8.6, 5.4)", () => {
+  it("names a full revision day only for a hafiz who completed the whole portion", () => {
+    const days = [...steady(16).slice(0, -1), { localDate: SE_TODAY, status: "done" as const, fullMet: true }];
+    const full = model(days, { remaining: 0 }, {}, { hafiz: true });
+    expect(full.keys).toContain("se.fullHz");
+    expect(full.zayt?.clip).toBe("A06c");
+    const minimum = model(steady(16), { remaining: 3 }, {}, { hafiz: true });
+    expect(minimum.keys).not.toContain("se.fullHz");
+    expect(minimum.keys).not.toContain("se.fullMilestone");
+  });
+
   it("keeps the celebration and its factual result when the user selects plain words", () => {
     const withTalks = model(seRun(SE_TODAY, 1));
     const plain = model(seRun(SE_TODAY, 1), {}, {}, { zaytTalks: false });

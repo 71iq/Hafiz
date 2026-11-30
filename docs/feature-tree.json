@@ -409,7 +409,7 @@
       "children": [
         {
           "id": "onboarding.profile",
-          "title": "Set up for yourself or a child, with optional Arabic address",
+          "title": "Learner profile, Arabic address and optional device lock for practice settings",
           "kind": "transition",
           "cases": ["START-08"],
           "uses": ["onboarding.setup"],

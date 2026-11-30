@@ -419,7 +419,7 @@ export function buildHomeCard(input: HomeCardBuild): HomeCard {
     address: context.address,
     showZayt: input.showZayt,
     zaytTalks: settings.zaytTalks,
-    hafiz: false,
+    hafiz: settings.hafiz,
     minimumProgress: context.tally ? minimumProgress(context.tally, settings.minimum) : 1,
     tally: context.tally,
     minimum: settings.minimum,

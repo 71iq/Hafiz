@@ -1,3 +1,5 @@
+import { isFullHafiz } from "@/lib/hifz/memorized-ayahs";
+import { SETTINGS_LOCK_KEY } from "@/lib/engagement/settings-lock";
 import { z } from "zod";
 import type { DatabaseExecutor } from "@/lib/database/types";
 import { isLocalDate, localDateOf, type LocalDate } from "@/lib/habit/dates";
@@ -130,6 +132,8 @@ export type HabitSettings = Readonly<{
   weekStart: number | null;
   showZayt: boolean;
   zaytTalks: boolean;
+  settingsLocked: boolean;
+  hafiz: boolean;
   setupDate: LocalDate | null;
   showWeakSpots: boolean;
   /** D-02: the rules date and the latest day an older client counted (synced markers). */
@@ -222,6 +226,8 @@ export function parseHabitSettings(values: ReadonlyMap<string, string>, setupDat
       ? weekStart
       : null,
     setupDate,
+    settingsLocked: values.get(SETTINGS_LOCK_KEY) === "true",
+    hafiz: false,
     zaytTalks: values.get(ZAYT_TALKS_KEY) !== "false",
     showZayt: values.get(HABIT_SETTING_KEYS.hideZayt) !== "true",
     showWeakSpots: values.get(HABIT_SETTING_KEYS.hideWeakSpots) !== "true",
@@ -247,7 +253,7 @@ export function parseHabitSettings(values: ReadonlyMap<string, string>, setupDat
 }
 
 export async function readHabitSettings(db: DatabaseExecutor): Promise<HabitSettings> {
-  const keys = [...Object.values(HABIT_SETTING_KEYS), ZAYT_TALKS_KEY, PLAN_KEY, ENGAGEMENT_ONBOARDING_KEY, "onboarding_completed"];
+  const keys = [...Object.values(HABIT_SETTING_KEYS), ZAYT_TALKS_KEY, SETTINGS_LOCK_KEY, PLAN_KEY, ENGAGEMENT_ONBOARDING_KEY, "onboarding_completed"];
   const rows = await db.getAllAsync<{ key: string; value: string; updated_at: string | null }>(
     `SELECT key, value, updated_at FROM user_settings
      WHERE (key IN (${keys.map(() => "?").join(", ")}) OR key LIKE ? ESCAPE '\\') AND deleted_at IS NULL`,
@@ -258,7 +264,15 @@ export async function readHabitSettings(db: DatabaseExecutor): Promise<HabitSett
     const date = new Date(row.updated_at);
     return Number.isFinite(date.getTime()) ? [localDateOf(date)] : [];
   }).sort()[0] ?? null;
-  return parseHabitSettings(new Map(rows.map((row) => [row.key, row.value])), setup);
+  const values = new Map(rows.map(row => [row.key, row.value]));
+  const settings = parseHabitSettings(values, setup);
+  if (parseHifzPlan(values.get(PLAN_KEY))?.method === "review_only") {
+    return { ...settings, hafiz: await isFullHafiz(db).catch((error: unknown) => {
+      console.warn("[Habit] Could not read memorized coverage:", error);
+      return false;
+    }) };
+  }
+  return settings;
 }
 
 /**

@@ -49,12 +49,7 @@
       ],
       "expect": { "headline": "at_risk", "graceHeld": 0, "eveningKind": "streakStake" },
       "future": { "planMethod": "review_only", "memorizedJuz": 30, "portionPages": 20 },
-      "pending": [
-        {
-          "wp": "WP-25",
-          "rule": "hz is derived from plan.method = review_only with the whole Quran memorized; the headline step is {{fullStep}} with the minimum as the floor"
-        }
-      ]
+      "pending": []
     },
     {
       "id": "cp3-grace-cap-refill",

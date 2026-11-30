@@ -42,6 +42,7 @@ export async function loadHomeSetupOffer(
   now = new Date(),
 ): Promise<HomeSetupOffer | null> {
   const { today, settings } = overview;
+  if (!web && settings.settingsLocked) return null;
   const [prompt, prefs] = await Promise.all([readPermissionPrompt(db, { now }).catch(() => null), readReminderPrefs(db)]);
   const firstGrace = overview.days.find((day) => day.status === "grace");
   const graceDue =

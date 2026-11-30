@@ -3823,6 +3823,30 @@
   "en 101": "Day 7 back",
   "ar 101": "اليوم السابع منذ عودتك"
  },
+ "home.revision": {
+  "en {\"unit\":\"pages\",\"pages\":1}": "Your revision has 1 page left. Today's minimum is 1 page.",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "بقي من مراجعتك صفحة واحدة. الحد الأدنى اليوم صفحة واحدة.",
+  "en {\"unit\":\"pages\",\"pages\":2}": "Your revision has 2 pages left. Today's minimum is 2 pages.",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "بقي من مراجعتك صفحتان. الحد الأدنى اليوم صفحتان.",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "Your revision has half a page left. Today's minimum is half a page.",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "بقي من مراجعتك نصف صفحة. الحد الأدنى اليوم نصف صفحة.",
+  "en {\"unit\":\"lessThanPage\"}": "Your revision has less than a page left. Today's minimum is less than a page.",
+  "ar {\"unit\":\"lessThanPage\"}": "بقي من مراجعتك أقل من صفحة. الحد الأدنى اليوم أقل من صفحة.",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "Your revision has 10 minutes left. Today's minimum is 10 minutes.",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "بقي من مراجعتك ١٠ دقائق. الحد الأدنى اليوم ١٠ دقائق.",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "Your revision has 3 new lines left. Today's minimum is 3 new lines.",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "بقي من مراجعتك ٣ أسطر جديدة. الحد الأدنى اليوم ٣ أسطر جديدة.",
+  "en {\"unit\":\"fewCards\"}": "Your revision has a few cards left. Today's minimum is a few cards.",
+  "ar {\"unit\":\"fewCards\"}": "بقي من مراجعتك بطاقات قليلة. الحد الأدنى اليوم بطاقات قليلة."
+ },
+ "pr.fullDaysHz": {
+  "en": "Full revision days",
+  "ar": "أيام المراجعة الكاملة"
+ },
+ "pr.fullDaysHelp": {
+  "en": "Days you completed your whole portion, including earlier plans.",
+  "ar": "الأيام التي أتممت فيها وِردك كاملًا، بما فيها أيام الخطط السابقة."
+ },
  "home.title": {
   "en 0": "Streak: 0 days",
   "ar 0": "السلسلة: ٠ يوم",
@@ -7670,6 +7694,34 @@
  "set.reminderDevice": {
   "en": "Remind me on this device",
   "ar": "التذكير على هذا الجهاز"
+ },
+ "set.lock.failed": {
+  "en": "Practice settings could not be loaded.",
+  "ar": "تعذّر تحميل إعدادات الوِرد."
+ },
+ "set.lock.note": {
+  "en": "A signed-in web session can still change synced settings.",
+  "ar": "يمكن تغيير الإعدادات المتزامنة من جلسة مسجّلة على الويب."
+ },
+ "set.lock": {
+  "en": "Lock practice settings with this device's screen lock",
+  "ar": "قفل إعدادات الوِرد بقفل شاشة هذا الجهاز"
+ },
+ "set.lock.scope": {
+  "en": "Practice, reminder and widget settings are locked.",
+  "ar": "إعدادات الوِرد والتذكيرات والأداة مقفلة."
+ },
+ "set.lock.unlock": {
+  "en": "Unlock practice settings",
+  "ar": "فتح إعدادات الوِرد"
+ },
+ "set.lock.disable": {
+  "en": "Turn off the practice settings lock",
+  "ar": "إيقاف قفل إعدادات الوِرد"
+ },
+ "set.lock.unavailable": {
+  "en": "Device authentication is unavailable. Check this device's screen lock and try again.",
+  "ar": "تعذّر التحقق. تأكد من قفل شاشة هذا الجهاز ثم حاول مجددًا."
  },
  "set.lockText": {
   "en": "Hide reminder text on the lock screen",

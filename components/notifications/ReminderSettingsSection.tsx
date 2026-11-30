@@ -510,6 +510,7 @@ export function ReminderSettingsSection() {
           </Text>
           {TOGGLEABLE_NOTIFICATION_TYPES.map((type) => {
             if (isWeb && type === "remind_later") return null;
+            if (habitSettings?.profile === "child" && type === "late_reminder") return null;
             const [labelKey, hintKey] = TYPE_LABELS[type];
             // The bedtime reminder's hint names L, 30 minutes before the sleep time (2.3).
             const hint =

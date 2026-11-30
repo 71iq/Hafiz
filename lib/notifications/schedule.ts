@@ -1,3 +1,5 @@
+import { readTodayPlanPageNumbers } from "@/lib/hifz/pages";
+import { countAyahReviewsDue } from "@/lib/study/daily-queue";
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
 import { engagementTimes, sleepMinutesFor } from "@/lib/engagement/clock";
@@ -439,6 +441,17 @@ export async function loadReminderContext(
       .filter((row) => row.cancelled_at === null && Date.parse(row.scheduled_for) > now.getTime())
       .map((row) => [`${row.type}|${row.local_date}`, row.template_id] as const),
   ]);
+  // Future portions are not known. Read today's cached page plan (or the actual due ayahs).
+  let revisionToday: PlannerInput["revisionToday"] = null;
+  if (habitSettings.hafiz && plan) {
+    if (plan.unit === "ayah") {
+      const ayahs = await countAyahReviewsDue(db).catch(() => 0);
+      if (ayahs > 0) revisionToday = { unit: "ayahs", ayahs };
+    } else {
+      const pages = new Set(await readTodayPlanPageNumbers(db, today).catch(() => [])).size;
+      if (pages > 0) revisionToday = { unit: "pages", pages };
+    }
+  }
   const input: PlannerInput = {
     now,
     clock,
@@ -451,6 +464,7 @@ export async function loadReminderContext(
     planUnit: plan?.unit ?? null,
     showZayt: habitSettings.showZayt,
     zaytTalks: habitSettings.zaytTalks,
+    revisionToday,
     plannedCues,
     setupDate: habitSettings.setupDate,
     showStreak: habitSettings.showStreak,

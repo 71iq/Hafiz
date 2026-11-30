@@ -1,3 +1,4 @@
+import { PracticeSettingsGate } from "@/components/habit/PracticeSettingsGate";
 import { useEffect, useState } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation } from "expo-router";
@@ -58,5 +59,5 @@ export default function HifzSetupScreenRoute() {
   const s = useStrings();
   if (error) return <DatabaseErrorState title={s.databaseError} message={error} />;
   if (!isReady) return <LoadingScreen progress={progress} />;
-  return <HifzSetupScreen />;
+  return <PracticeSettingsGate><HifzSetupScreen /></PracticeSettingsGate>;
 }

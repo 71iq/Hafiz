@@ -178,9 +178,7 @@
       "session": { "at": "10:30" },
       "expect": { "headline": "done_today", "todayStatus": "done" },
       "future": { "planMethod": "review_only", "memorizedJuz": 30, "fullDay": true },
-      "pending": [
-        { "wp": "WP-08", "rule": "session end says se.fullHz with A06c and records a full revision day (D-37)" }
-      ]
+      "pending": []
     },
     {
       "id": "cp2-hafiz-floor-day",
@@ -192,12 +190,7 @@
       "session": { "at": "10:30" },
       "expect": { "headline": "done_today", "todayStatus": "done" },
       "future": { "planMethod": "review_only", "memorizedJuz": 30, "fullDay": false },
-      "pending": [
-        {
-          "wp": "WP-08",
-          "rule": "a floor day is a wird day with no full-day celebration and no claim that the portion was done"
-        }
-      ]
+      "pending": []
     },
     {
       "id": "cp2-multi-device-evening",

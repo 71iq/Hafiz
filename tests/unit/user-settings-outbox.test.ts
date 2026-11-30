@@ -1,4 +1,6 @@
 import { deleteUserSetting, writeUserSetting } from "@/lib/database/user-settings";
+import { readHabitSettings } from "@/lib/habit/settings";
+import { writeHifzPlan, DEFAULT_HIFZ_PLAN } from "@/lib/hifz/plan";
 import { completeOnboarding, ENGAGEMENT_ONBOARDING_KEY, recordFirstVisit, recordFirstVisitEnd } from "@/lib/engagement/onboarding";
 import { writeAllDecksFilter } from "@/lib/fsrs/smart-decks";
 import { openOutboxDatabase, type OutboxDatabase } from "@/tests/jest/outbox-sqlite";
@@ -63,6 +65,16 @@ describe("RF-172 user setting writes and their upload queue", () => {
     const restart = new Date("2026-01-02T00:00:00Z");
     await recordFirstVisit(store.db, restart);
     expect(store.sql.prepare("SELECT at FROM engagement_log WHERE key = 'first_run_end'").get()?.at).toBe(restart.toISOString());
+  });
+
+  it("derives the revision profile only from a review-only plan and known full coverage", async () => {
+    await writeHifzPlan(store.db, { ...DEFAULT_HIFZ_PLAN, method: "review_only" });
+    expect((await readHabitSettings(store.db)).hafiz).toBe(false);
+    await writeUserSetting(store.db, "habit_declared_whole_quran", "true");
+    expect((await readHabitSettings(store.db)).hafiz).toBe(true);
+    await writeHifzPlan(store.db, { ...DEFAULT_HIFZ_PLAN, method: "standard" });
+    expect((await readHabitSettings(store.db)).hafiz).toBe(false);
+    expect(queued()).not.toContain("UPDATE:hafiz");
   });
 
   it("commits the child's profile and completion together, keeping the Arabic address on this device", async () => {

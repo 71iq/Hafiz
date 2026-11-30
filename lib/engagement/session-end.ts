@@ -1,3 +1,4 @@
+import { isFullDay, isFullDaysMilestone } from "@/lib/engagement/facts";
 /**
  * Engagement spec v4, 8.6, 5.4, 5.5, 6.5, 7.2 and D-55: the session end as a model. The result line
  * for what the session did, the celebration it earned (a streak, wird-days or month milestone, one
@@ -725,7 +726,7 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
       });
       title = progress ? { ...progress, text: progress.text.trim() } : null;
     } else if (full) {
-      title = line("se.full");
+      title = line(settings.hafiz ? "se.fullHz" : "se.full");
     } else if (planLeft === true && context.pages && context.pages.total > 0) {
       title = line("se.kept", { doneN: context.pages.done, total: context.pages.total });
     } else if (planLeft === true) {
@@ -858,6 +859,14 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
     };
   }
 
+  if (settings.hafiz && event && full && todayDay?.fullMet) {
+    const count = overview.days.filter(day => day.localDate <= today && isFullDay(day)).length;
+    const marker = `fullRevision.${count}`;
+    if (isFullDaysMilestone(count) && context.notesSeen[marker] === undefined) {
+      push(line("se.fullMilestone", { n: count }));
+      firstShown.push(marker);
+    }
+  }
   // Totals from the session's own row (8.6 se.result.totals until LR-3), and new lines.
   const totals = context.totals;
   if (totals && totals.pages > 0)

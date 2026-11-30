@@ -1,3 +1,4 @@
+import type { StepAmount } from "@/lib/engagement/step";
 import React, { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import {
   ActivityIndicator,
@@ -639,6 +640,7 @@ export default function HomeScreen() {
       : null;
   // ZAY-02: no Zayt until the setting is known to be on. The return episode is the gap since the
   // last wird day, so the wave plays once per episode, on this device, across launches.
+  const practiceSettingsLocked = Platform.OS !== "web" && habit?.settings.settingsLocked === true;
   const showZayt = habit?.settings.showZayt === true;
   const returnZaytEventId = welcomeBack !== null && zaytReturnLoaded && lastWirdDay ? `return:${lastWirdDay}` : null;
   const rememberZaytReturn = useCallback(() => {
@@ -681,8 +683,12 @@ export default function HomeScreen() {
   const planUnit = wird?.plan.unit ?? null;
   const pagesLeftToday = wird && wird.plan.unit !== "ayah" ? wird.todo.length : 0;
   const homeCardPlanLeft = useMemo(
-    () => (pagesLeftToday > 0 ? ({ unit: "pages", pages: pagesLeftToday } as const) : null),
-    [pagesLeftToday],
+    (): StepAmount | null => {
+      if (pagesLeftToday > 0) return { unit: "pages", pages: pagesLeftToday };
+      if (habit?.settings.hafiz && planUnit === "ayah" && ayahReviewsDue > 0) return { unit: "ayahs", ayahs: ayahReviewsDue };
+      return null;
+    },
+    [pagesLeftToday, habit?.settings.hafiz, planUnit, ayahReviewsDue],
   );
   const { card: homeCard, failed: homeCardFailed, actions: homeCardActions } = useHomeCard(db, habit, {
     language: uiLanguage,
@@ -1002,9 +1008,9 @@ export default function HomeScreen() {
           {/* 9.3: the 90-day check, on a done day only (WIRD-14). */}
           {habit ? <MotivationCheckCard db={db} overview={habit} language={uiLanguage} s={s} /> : null}
           {/* 3.8: the one timing note or offer due (REMIND-08). */}
-          {habit ? <TimingOfferCard db={db} overview={habit} language={uiLanguage} s={s} /> : null}
+          {habit && !practiceSettingsLocked ? <TimingOfferCard db={db} overview={habit} language={uiLanguage} s={s} /> : null}
           {/* 6.8, D-32: has the month begun where you are? After Maghrib on the 29th (WIRD-20). */}
-          {habit ? <HijriCheckCard db={db} today={habit.today} language={uiLanguage} s={s} /> : null}
+          {habit && !practiceSettingsLocked ? <HijriCheckCard db={db} today={habit.today} language={uiLanguage} s={s} /> : null}
           <ReliabilityCard issue={reliability.issue} onDismiss={reliability.dismiss} language={uiLanguage} s={s} />
         </View>
 
@@ -1028,7 +1034,8 @@ export default function HomeScreen() {
             lighterStep={lighterStep(habit.settings.minimum, wird.plan.unit)}
             showZayt={showZayt}
             zaytTalks={habit.settings.zaytTalks}
-            elsewhereAvailable={Platform.OS !== "web" || accountHonorsEngagementSettings(habit.settings)}
+            reminderChangesAllowed={!practiceSettingsLocked}
+            elsewhereAvailable={!practiceSettingsLocked && (Platform.OS !== "web" || accountHonorsEngagementSettings(habit.settings))}
             zaytEventId={returnZaytEventId}
             onZaytPresented={rememberZaytReturn}
             onStart={startStudy}
@@ -1042,7 +1049,7 @@ export default function HomeScreen() {
           />
         ) : null}
 
-        {elsewhereBack ? (
+        {elsewhereBack && !practiceSettingsLocked ? (
           <ElsewhereBackCard
             db={db}
             language={uiLanguage}

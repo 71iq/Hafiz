@@ -289,6 +289,10 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
       break;
     case "DAY-START":
       // home.start.memorize names the portion's first range, which Home does not read yet.
+      if (input.hafiz && input.planLeft) {
+        message = must("home.revision", { fullStep: input.planLeft, minimum: fullMinimum(input.minimum, input.planUnit) }, "home.open.plain", { step });
+        break;
+      }
       message = flags.hasMemorized
         ? must("home.start.review", { step }, "home.open.plain", { step })
         : must("home.open.plain", { step }, "home.open.plain");
@@ -313,6 +317,8 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
           hourOf(input) < 4
             ? must("home.open.countedFor", { weekday: weekdayName(addDays(today, -1), language) }, "home.open.madeUp")
             : must("home.open.madeUp", {}, "home.open.madeUp");
+      } else if (input.hafiz && input.planLeft) {
+        message = must("home.revision", { fullStep: input.planLeft, minimum: fullMinimum(input.minimum, input.planUnit) }, "home.open.plain", { step });
       } else if (progress && view.step.step) {
         message = must("home.open.progress", { done: progress, left: view.step.step }, "home.open.plain", { step });
       } else if (showStreak && facts.streak >= 2) {
@@ -405,6 +411,11 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
 
   // Notes under the main line.
   const notes: HomeNote[] = [];
+  if (input.hafiz && input.planLeft && dayState === "DAY-OPEN" && deadline.phase !== "rest" && message.key !== "home.revision") {
+    // Keep the real deadline and amount due even when the revision portion leads the card.
+    notes.push({ ...message, id: "revision.context" });
+    message = must("home.revision", { fullStep: input.planLeft, minimum: fullMinimum(input.minimum, input.planUnit) }, "home.open.plain", { step });
+  }
   // One new once-note per day keeps the card calm; another waits for a later open.
   const once = (id: string, key: string, values: CopyValues = {}) => {
     const shownOn = seen[id];

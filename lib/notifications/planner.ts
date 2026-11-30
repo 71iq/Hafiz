@@ -1,3 +1,4 @@
+import type { StepAmount } from "@/lib/engagement/step";
 import {
   engagementTimes,
   eveningCueAt,
@@ -181,6 +182,8 @@ export type PlannerInput = Readonly<{
   /** Show Zayt: Zayt lines join the plain pool (8.0). Left out, only plain lines are used. */
   showZayt?: boolean;
   zaytTalks?: boolean;
+  /** A known portion only for the local date on which it was read. */
+  revisionToday?: StepAmount | null;
   plannedCues?: ReadonlyMap<LocalDate, import("@/lib/engagement/intention").IntentionEvent>;
   /** Show streak (6.10): lines that print the streak need it. Left out, the streak is shown. */
   showStreak?: boolean;
@@ -553,6 +556,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
   // 3.9: the premise arcs read the lifetime tier before the date (D-57); `!ramadan` lines read Ramadan.
   const sharedVars = (date: LocalDate): TemplateVars => ({
     ...stepVars,
+    ...(date === today && input.revisionToday ? { hz: 1, fullStep: encodeStep(input.revisionToday) } : {}),
     surah: input.facts(date).surah,
     lifetimeTier: lifetimeTier(lifetimeWirdDays(storedDays, addDays(date, -1))),
     ramadan: input.isRamadan(date) ? 1 : undefined,

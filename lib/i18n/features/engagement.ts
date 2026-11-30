@@ -8,6 +8,16 @@
  */
 export const engagementStrings = {
   en: {
+    "home.revision": "Your revision has {{fullStep}} left. Today's minimum is {{minimum}}.",
+    "pr.fullDaysHz": "Full revision days",
+    "pr.fullDaysHelp": "Days you completed your whole portion, including earlier plans.",
+    "set.lock.failed": "Practice settings could not be loaded.",
+    "set.lock.note": "A signed-in web session can still change synced settings.",
+    "set.lock": "Lock practice settings with this device's screen lock",
+    "set.lock.scope": "Practice, reminder and widget settings are locked.",
+    "set.lock.unlock": "Unlock practice settings",
+    "set.lock.disable": "Turn off the practice settings lock",
+    "set.lock.unavailable": "Device authentication is unavailable. Check this device's screen lock and try again.",
     "home.milestone.protected": "Your streak reached {{days}}.",
     "se.milestone.protected": "Your streak reached {{days}}!",
     "home.afterMiss": "Your earlier practice still counts. Pick up with {{step}}.",
@@ -515,6 +525,16 @@ export const engagementStrings = {
     "rh.returns": "Returns after a break: {{n}}",
   },
   ar: {
+    "home.revision": "بقي من مراجعتك {{fullStep}}. الحد الأدنى اليوم {{minimum}}.",
+    "pr.fullDaysHz": "أيام المراجعة الكاملة",
+    "pr.fullDaysHelp": "الأيام التي أتممت فيها وِردك كاملًا، بما فيها أيام الخطط السابقة.",
+    "set.lock.failed": "تعذّر تحميل إعدادات الوِرد.",
+    "set.lock.note": "يمكن تغيير الإعدادات المتزامنة من جلسة مسجّلة على الويب.",
+    "set.lock": "قفل إعدادات الوِرد بقفل شاشة هذا الجهاز",
+    "set.lock.scope": "إعدادات الوِرد والتذكيرات والأداة مقفلة.",
+    "set.lock.unlock": "فتح إعدادات الوِرد",
+    "set.lock.disable": "إيقاف قفل إعدادات الوِرد",
+    "set.lock.unavailable": "تعذّر التحقق. تأكد من قفل شاشة هذا الجهاز ثم حاول مجددًا.",
     "home.milestone.protected": "بلغت سلسلتك {{days:acc}}.",
     "se.milestone.protected": "بلغت سلسلتك {{days:acc}}!",
     "home.afterMiss": "تبقى أيام وِردك السابقة محسوبة. يمكنك المتابعة اليوم مع {{step}}.",

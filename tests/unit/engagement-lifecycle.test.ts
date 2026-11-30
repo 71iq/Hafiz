@@ -839,6 +839,22 @@ describe("rule regressions", () => {
   };
   const rule = (id: string) => RULES.find((candidate) => candidate.id === id)!;
 
+  it("derives full-portion behavior from the revision fixtures and caps the child's widget all evening", () => {
+    const portion = caseOf(byId("cp3-hafiz-juz"));
+    expect(portion.homeCard(portion.now, "en").model.message.text).toMatch(/20 pages.*minimum/);
+    const full = caseOf(byId("cp2-hafiz-full-day")).session!.model.en;
+    expect(full.keys).toContain("se.fullHz");
+    expect(full.zayt?.clip).toBe("A06c");
+    const floor = caseOf(byId("cp2-hafiz-floor-day")).session!.model.en;
+    expect(floor.keys).not.toContain("se.fullHz");
+    expect(floor.zayt?.clip).not.toBe("A06c");
+    const child = caseOf(fixtures.find(fixture => fixture.id.startsWith("ls3-building-") && fixture.profile === "child")!);
+    for (const minutes of [17 * 60, 19 * 60, 21 * 60, 23 * 60]) {
+      const at = child.clock.at(child.today, minutes);
+      expect(["rest", "calm", "steady"]).toContain(child.widgetAt("en", at)?.level);
+      expect(["calm", null]).toContain(child.homeCard(at, "en").view.evening);
+    }
+  });
   it("3.6: a slot at the reminder anchor inside the quiet night passes, any other slot there fails", () => {
     // London on 21 June with R = 01:30: W is 06:30, and the only slots in the night are at the Fajr
     // anchor the user chose for the sitting.

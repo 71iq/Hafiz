@@ -35,7 +35,7 @@
       "session": { "at": "16:00" },
       "expect": { "headline": "at_risk", "streak": 20 },
       "matrix": { "profile": ["self", "child"] },
-      "pending": [{ "wp": "WP-25", "rule": "for a child the evening kind is calm and the widget stops at steady" }]
+      "pending": []
     },
     {
       "id": "ls4-steady",

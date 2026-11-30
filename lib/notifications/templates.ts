@@ -68,6 +68,8 @@ export type TemplateVar =
   | "cutoff"
   | "step"
   | "makeUpStep"
+  | "fullStep"
+  | "hz"
   | "lifetime"
   | "path"
   | "pathWeekday"
@@ -218,6 +220,7 @@ const VARIABLE_VALUE: Readonly<Record<string, TemplateVar>> = {
   cutoff: "cutoff",
   step: "step",
   makeUpStep: "makeUpStep",
+  fullStep: "fullStep",
   lifetime: "lifetime",
   lifetimeN: "lifetime",
   path: "path",
@@ -241,6 +244,7 @@ const VARIABLE_VALUE: Readonly<Record<string, TemplateVar>> = {
 const PREDICATE_NEEDS: Readonly<Record<string, readonly TemplateVar[]>> = {
   am: ["am"],
   pm: ["pm"],
+  hz: ["hz", "fullStep"],
   S: ["surah"],
   prayer: ["prayer"],
   streak: ["streakShown"],
@@ -343,7 +347,7 @@ function templateFromMeta(key: string, meta: CopyMeta): NotificationTemplate | n
       continue;
     }
     const required = PREDICATE_NEEDS[pred];
-    // A predicate the planner cannot prove yet (P, N, hz, best, wb, light, stakes) keeps the line out.
+    // A predicate the planner cannot prove yet (P, N, best, wb, light, stakes) keeps the line out.
     if (!required) return null;
     for (const name of required) needs.add(name);
   }
@@ -613,6 +617,7 @@ export type SurahNames = (surah: number, language: Language) => string | null;
 /** A step amount as a template value: "pages:1", "minutes:5", "newLines:3", "lessThanPage", "fewCards". */
 export function encodeStep(amount: StepAmount): string {
   switch (amount.unit) {
+    case "ayahs": return `ayahs:${amount.ayahs}`;
     case "pages":
       return `pages:${amount.pages}`;
     case "minutes":
@@ -631,6 +636,7 @@ export function decodeStep(value: string | number | undefined): StepAmount | nul
   const n = Number(raw);
   if (unit === "lessThanPage" || unit === "fewCards") return { unit };
   if (!Number.isFinite(n) || n <= 0) return null;
+  if (unit === "ayahs" && Number.isInteger(n)) return { unit, ayahs: n };
   if (unit === "pages") return { unit, pages: n };
   if (unit === "minutes") return { unit, minutes: n };
   if (unit === "newLines") return { unit, lines: n };
@@ -743,6 +749,7 @@ function copyValues(
         break;
       }
       case "step":
+      case "fullStep":
       case "makeUpStep": {
         const amount = decodeStep(raw);
         if (amount) values[name] = amount;

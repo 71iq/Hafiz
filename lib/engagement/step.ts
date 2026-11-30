@@ -15,7 +15,7 @@ import {
   type WirdTally,
 } from "@/lib/habit/minimum";
 import type { HifzPlan } from "@/lib/hifz/plan";
-import { formatMinutes, formatNewLines, formatPages, type GrammaticalCase } from "@/lib/i18n/count";
+import { formatAyahs, formatMinutes, formatNewLines, formatPages, type GrammaticalCase } from "@/lib/i18n/count";
 import type { ReminderFactValues } from "@/lib/notifications/planner";
 import type { StudyStep } from "@/lib/study/resolve";
 
@@ -23,6 +23,7 @@ type Language = "en" | "ar";
 
 export type StepAmount =
   | Readonly<{ unit: "pages"; pages: number }>
+  | Readonly<{ unit: "ayahs"; ayahs: number }>
   | Readonly<{ unit: "lessThanPage" }>
   | Readonly<{ unit: "minutes"; minutes: number }>
   | Readonly<{ unit: "newLines"; lines: number }>
@@ -63,6 +64,7 @@ const STEP_WORDS: Readonly<Record<Language, Readonly<{ halfPage: string; lessTha
 export function formatStep(amount: StepAmount, language: Language, grammaticalCase: GrammaticalCase = "nom"): string {
   const words = STEP_WORDS[language];
   switch (amount.unit) {
+    case "ayahs": return formatAyahs(amount.ayahs, language, grammaticalCase);
     case "pages":
       return amount.pages === 0.5 ? words.halfPage : formatPages(amount.pages, language, grammaticalCase);
     case "lessThanPage":

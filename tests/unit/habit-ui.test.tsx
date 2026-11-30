@@ -220,6 +220,14 @@ function renderCard(
 }
 
 describe("Home's first and returning weeks", () => {
+  it("headlines the known revision portion and keeps the minimum distinct", () => {
+    const base = overview(run(addDays(TODAY, -1), 4));
+    const value = { ...base, settings: { ...base.settings, hafiz: true } };
+    expect(homeCard(value, "en", { planLeft: { unit: "pages", pages: 20 } }).model.message.text).toMatch(/20 pages.*minimum/i);
+    expect(homeCard(value, "ar", { planLeft: { unit: "ayahs", ayahs: 7 } }).model.message.text).toContain("٧ آيات");
+    expect(homeCard(value, "en", { planLeft: null }).model.message.key).not.toBe("home.revision");
+  });
+
   it("uses lifetime practice days through a break, and expires the initial arc after setup", () => {
     const history = [...run(addDays(TODAY, -4), 2), ...run(TODAY, 1)];
     const { week } = homeCard(overview(history)).model;
