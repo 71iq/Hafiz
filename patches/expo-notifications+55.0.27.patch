@@ -1,0 +1,58 @@
+diff --git a/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/notifications/model/NotificationContent.java b/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/notifications/model/NotificationContent.java
+--- a/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/notifications/model/NotificationContent.java
++++ b/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/notifications/model/NotificationContent.java
+@@ -105,1 +105,7 @@
+-  public Object getImage(@NonNull Context context, @NonNull Continuation<? super Bitmap> $completion) {
++  public Object getImage(@NonNull Context context, @NonNull Continuation<? super Bitmap> $completion) {
++    // Hafiz D-40 (1): a per-notification large icon, a drawable named by data.largeIcon.
++    String largeIcon = mBody != null ? mBody.optString("largeIcon", "") : "";
++    if (!largeIcon.isEmpty()) {
++      int drawable = context.getResources().getIdentifier(largeIcon, "drawable", context.getPackageName());
++      return drawable != 0 ? BitmapFactory.decodeResource(context.getResources(), drawable) : null;
++    }
+diff --git a/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/notifications/presentation/builders/ExpoNotificationBuilder.kt b/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/notifications/presentation/builders/ExpoNotificationBuilder.kt
+--- a/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/notifications/presentation/builders/ExpoNotificationBuilder.kt
++++ b/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/notifications/presentation/builders/ExpoNotificationBuilder.kt
+@@ -77,1 +77,13 @@
+-  protected fun buildButtonAction(action: NotificationAction): NotificationCompat.Action {
++  protected fun buildButtonAction(action: NotificationAction): NotificationCompat.Action {
++    // Hafiz D-40 (3): the `later` action goes to the app's HafizLaterReceiver, which works with the app closed.
++    if (action.identifier == "later") {
++      val laterIntent = android.content.Intent("com.anonymous.hafiz.action.LATER").setPackage(context.packageName)
++        .putExtra("identifier", notification.notificationRequest.identifier)
++        .putExtra("data", notificationContent.body?.toString())
++      context.packageManager.queryBroadcastReceivers(laterIntent, 0).firstOrNull()?.activityInfo?.let {
++        laterIntent.setClassName(it.packageName, it.name)
++        val laterFlags = android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
++        val pending = android.app.PendingIntent.getBroadcast(context, notification.notificationRequest.identifier.hashCode(), laterIntent, laterFlags)
++        return NotificationCompat.Action.Builder(icon, action.title, pending).build()
++      }
++    }
+@@ -148,1 +160,9 @@
+-    )
++    )
++    // Hafiz D-40 (4): a sensitive family is private on a secure lock screen, with a public title only.
++    val hafizBody = content.body
++    if (hafizBody != null && hafizBody.optBoolean("sensitive", false)) {
++      builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
++      builder.setPublicVersion(
++        createBuilder().setSmallIcon(icon).setContentTitle(hafizBody.optString("publicTitle", "")).build()
++      )
++    }
+diff --git a/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoPresentationDelegate.kt b/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoPresentationDelegate.kt
+--- a/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoPresentationDelegate.kt
++++ b/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoPresentationDelegate.kt
+@@ -94,1 +94,12 @@
+-  override fun presentNotification(notification: Notification, behavior: NotificationBehaviorRecord?) {
++  override fun presentNotification(notification: Notification, behavior: NotificationBehaviorRecord?) {
++    // Hafiz D-40 (2): skip a notification whose data.gate key holds a later time in hafiz_notif_gate,
++    // and otherwise ask the app to re-render its widget for this instant.
++    val hafizBody = notification.notificationRequest.content.body
++    val hafizGate = hafizBody?.optString("gate", "") ?: ""
++    if (hafizGate.isNotEmpty() && context.getSharedPreferences("hafiz_notif_gate", Context.MODE_PRIVATE).getLong(hafizGate, 0L) > System.currentTimeMillis()) {
++      Log.i("expo-notifications", "Hafiz gate holds $hafizGate")
++      return
++    }
++    if (hafizBody?.optString("source", "") == "hafiz-reminder") {
++      context.sendBroadcast(android.content.Intent("com.anonymous.hafiz.action.NOTIFICATION_PRESENTED").setPackage(context.packageName))
++    }
