@@ -8,6 +8,9 @@
  */
 export const engagementStrings = {
   en: {
+    "ob.pace.keepSmall": "Keep the smaller pace",
+    "ob.pace.useNew": "Use this pace",
+    "ob.pace.changed": "Check your current plan in Settings.",
     "set.zayt.title": "Zayt",
     "set.zayt.sounds": "Zayt's sound effects",
     "set.zayt.soundsHint": "Short sounds after practice and at milestones. They stay quiet during recitation, in silent or vibrate mode, and while other audio plays.",
@@ -528,6 +531,9 @@ export const engagementStrings = {
     "rh.returns": "Returns after a break: {{n}}",
   },
   ar: {
+    "ob.pace.keepSmall": "الإبقاء على وتيرة أيسر",
+    "ob.pace.useNew": "اعتماد هذه الوتيرة",
+    "ob.pace.changed": "راجع خطتك الحالية في الإعدادات.",
     "set.zayt.title": "زيت",
     "set.zayt.sounds": "المؤثرات الصوتية لزيت",
     "set.zayt.soundsHint": "أصوات قصيرة بعد الوِرد وعند بلوغ المحطات. تتوقف أثناء التلاوة وفي الوضع الصامت أو وضع الاهتزاز وعند تشغيل صوت آخر.",

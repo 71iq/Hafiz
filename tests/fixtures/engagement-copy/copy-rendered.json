@@ -5950,6 +5950,18 @@
   "en 101": "Goal reached: 101 days!",
   "ar 101": "تحقّق الهدف: ١٠١ يوم!"
  },
+ "ob.pace.keepSmall": {
+  "en": "Keep the smaller pace",
+  "ar": "الإبقاء على وتيرة أيسر"
+ },
+ "ob.pace.useNew": {
+  "en": "Use this pace",
+  "ar": "اعتماد هذه الوتيرة"
+ },
+ "ob.pace.changed": {
+  "en": "Check your current plan in Settings.",
+  "ar": "راجع خطتك الحالية في الإعدادات."
+ },
  "se.goal.capacity": {
   "en": "A goal that lasts beats a big goal that stops.",
   "ar": "هدف يدوم أنفع من هدف كبير ينقطع."

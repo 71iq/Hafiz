@@ -1,3 +1,4 @@
+import { confirmPace } from "@/lib/engagement/pace";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import {
@@ -354,6 +355,8 @@ export function SessionHabitCards({
     }
   }, [input, context]);
   const today = input.overview?.today ?? null;
+  const [paceError, setPaceError] = useState(false);
+  const [savingPace, setSavingPace] = useState(false);
   const [goalChoice, setGoalChoice] = useState<number | null>(null);
   const [answered, setAnswered] = useState<SessionOfferKind | null>(null);
   const [calendarFailed, setCalendarFailed] = useState(false);
@@ -375,6 +378,7 @@ export function SessionHabitCards({
       recordCelebrations(db, model.celebrations).catch(console.warn);
     }
     if (model.firstShown.length > 0) rememberSessionNotes(db, model.firstShown, today).catch(console.warn);
+    if (model.offer === "pace" && context.offers.pace) void confirmPace(db, context.offers.pace, false).catch(console.warn);
     if (model.offer) recordSessionOffer(db, model.offer, "shown", today).catch(console.warn);
   }, [db, input, model, context, today]);
 
@@ -406,6 +410,22 @@ export function SessionHabitCards({
     answer(kind, choice);
   };
   const offer = model.offer && answered !== model.offer ? model.offer : null;
+
+  const choosePace = async (smaller: boolean) => {
+    if (!context?.offers.pace || savingPace) return;
+    setSavingPace(true);
+    setPaceError(false);
+    try {
+      const saved = await confirmPace(db, context.offers.pace, smaller);
+      if (!saved) { setPaceError(true); return; }
+      if (smaller) emitHabitChanged();
+      close("pace", smaller ? "smaller" : "current");
+    } catch {
+      setPaceError(true);
+    } finally {
+      setSavingPace(false);
+    }
+  };
 
   const chooseGoal = (target: number) => {
     setGoalChoice(target);
@@ -511,6 +531,15 @@ export function SessionHabitCards({
           s={s}
         />
       ) : null}
+
+      {offer === "pace" && context?.offers.pace && (
+        <Card elevation="low" className="gap-2 px-5 py-4">
+          <Text variant="body-sm" dir={dir}>{s["se.goal.capacity"]}</Text>
+          <Button dir={dir} label={s["ob.pace.keepSmall"]} disabled={savingPace} onPress={() => void choosePace(true)} />
+          <Button variant="outline" dir={dir} label={s["ob.pace.useNew"]} disabled={savingPace} onPress={() => void choosePace(false)} />
+          {paceError && <Text dir={dir} accessibilityRole="alert">{s["ob.pace.changed"]}</Text>}
+        </Card>
+      )}
 
       {offer === "intention" && model.intention ? (
         <IntentionCard

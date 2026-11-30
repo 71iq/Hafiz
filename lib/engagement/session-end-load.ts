@@ -1,3 +1,4 @@
+import { observePace } from "@/lib/engagement/pace";
 /**
  * Engagement spec v4, 8.6 and D-55: what the session end reads beyond the session's own result, and
  * what it records once it shows. The totals come from the session's own review_sessions row, found
@@ -187,6 +188,7 @@ export async function loadSessionEndContext(
     quiet(readPrayerLocation(db), null),
   ]);
   const settings = overview?.settings ?? null;
+  const pace = wird && settings && !settings.settingsLocked ? await quiet(observePace(db, wird.plan, settings.hafiz), null) : null;
   const tally =
     overview && settings && !result.event
       ? await quiet(
@@ -254,6 +256,7 @@ export async function loadSessionEndContext(
       poolClip: { today: poolToday, before: poolBefore },
       notesSeen,
       offers: {
+        pace,
         shownToday: offersToday.some((entry) => entry.surface === SESSION_SURFACE),
         permission: permission && prefs?.enabled ? { ...permission, anchor: prefs.anchor } : null,
         anchor: prefs?.anchor ?? null,

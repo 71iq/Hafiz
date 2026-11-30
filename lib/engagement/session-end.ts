@@ -12,6 +12,7 @@
  * Clips name the 5.6 export, which the Rive surface plays: A20 at the first-week level, and every A07
  * with the trick of the lifetime tier reached so far (5.9).
  */
+import type { PaceReview } from "@/lib/engagement/pace";
 import type { PermissionPrompt } from "@/lib/notifications/permission";
 import { INTENTION_EVENTS } from "@/lib/engagement/intention";
 import type { AddressForm } from "@/lib/engagement/address";
@@ -88,6 +89,7 @@ export type SessionTotals = Readonly<{ pages: number; minutes: number; newLines:
 export type SessionOfferState = Readonly<{
   /** An offer already showed at a session end today (one a day). */
   shownToday: boolean;
+  pace: PaceReview | null;
   /** The reminder anchor when the permission ask is due (ONB-02, ONB-03), else null. */
   permission: (PermissionPrompt & { anchor: ReminderAnchor }) | null;
   /** The reminder anchor the tomorrow intention names (STR-20). */
@@ -149,6 +151,7 @@ export type SessionEndContext = Readonly<{
 
 export const NO_OFFERS: SessionOfferState = {
   shownToday: false,
+  pace: null,
   permission: null,
   anchor: null,
   anchorTodayAt: null,
@@ -215,10 +218,11 @@ export function sessionPoolClip(memory: SessionEndContext["poolClip"], lifetime:
 }
 
 /** D-55 queue order. The fade offer (D-49) is Home's (3.8 step 6, TimingOfferCard), not a session-end offer. */
-export const SESSION_OFFERS = ["permission", "intention", "reason", "widget", "calendar", "goal", "listener"] as const;
+export const SESSION_OFFERS = ["permission", "pace", "intention", "reason", "widget", "calendar", "goal", "listener"] as const;
 /** 7.2 day 2: the reason card, else the tomorrow intention. */
 const DAY_TWO_OFFERS: readonly SessionOfferKind[] = [
   "permission",
+  "pace",
   "reason",
   "intention",
   "widget",
@@ -963,6 +967,8 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
     const milestoneDay = moment === "milestone" || moment === "tier";
     const due = (kind: SessionOfferKind): boolean => {
       switch (kind) {
+        case "pace":
+          return !!event && !settings.settingsLocked && offers.pace !== null;
         case "permission":
           return event !== null && doneToday && offers.permission !== null &&
             (offers.permission.number <= 2 || (offers.permission.number === 4 && facts.returnDay));
@@ -981,7 +987,7 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
         case "calendar":
           return event !== null && facts.lifetime >= CALENDAR_FROM_LIFETIME && !offers.calendarShown;
         case "goal":
-          return (
+          return !settings.settingsLocked && (
             event !== null &&
             showStreak &&
             !overview.goal &&
