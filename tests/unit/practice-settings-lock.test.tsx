@@ -26,7 +26,8 @@ jest.mock("@/lib/sync/events", () => ({ subscribeSyncCompleted: () => () => {} }
 jest.mock("@react-navigation/native", () => ({
   useFocusEffect: (fn: () => () => void) => {
     const { useEffect } = jest.requireActual<typeof React>("react");
-    useEffect(() => (mockFocused ? fn() : undefined), [fn, mockFocused]);
+    const focused = mockFocused;
+    useEffect(() => (focused ? fn() : undefined), [fn, focused]);
   },
 }));
 jest.mock("expo-local-authentication", () => ({

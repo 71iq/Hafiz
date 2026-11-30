@@ -1,4 +1,3 @@
-import { isFullDay, isFullDaysMilestone } from "@/lib/engagement/facts";
 /**
  * Engagement spec v4, 8.6, 5.4, 5.5, 6.5, 7.2 and D-55: the session end as a model. The result line
  * for what the session did, the celebration it earned (a streak, wird-days or month milestone, one
@@ -20,6 +19,8 @@ import { renderCopy, type CopyLanguage, type CopyValues } from "@/lib/engagement
 import { COPY_META, type CopyMeta } from "@/lib/engagement/copy-meta";
 import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import {
+  isFullDay,
+  isFullDaysMilestone,
   deriveFacts,
   graceEarnedOn,
   isLifetimeMilestone,

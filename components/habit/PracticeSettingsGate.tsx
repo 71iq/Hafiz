@@ -28,7 +28,7 @@ function NativeGate({ children, configure = false, lockedRef, onLockedLayout }: 
   const [child, setChild] = useState(false);
   const [busy, setBusy] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
-  const [retry, setRetry] = useState(0);
+  const retry = useRef<() => void>(() => {});
   const visit = useRef(0);
   const requesting = useRef(false);
 
@@ -54,6 +54,7 @@ function NativeGate({ children, configure = false, lockedRef, onLockedLayout }: 
             if (request === read) setStatus("failed");
           });
       };
+      retry.current = () => refresh(true);
       refresh(true);
       const unsubscribe = subscribeHabitChanged(() => refresh(false));
       const restored = subscribeSyncCompleted((result) => {
@@ -73,7 +74,7 @@ function NativeGate({ children, configure = false, lockedRef, onLockedLayout }: 
         restored();
         app.remove();
       };
-    }, [configure, db, retry]),
+    }, [configure, db]),
   );
 
   const authenticate = async (change?: boolean) => {
@@ -121,7 +122,7 @@ function NativeGate({ children, configure = false, lockedRef, onLockedLayout }: 
             dir={dir}
             disabled={busy}
             label={status === "failed" ? s.setupRetry : s["set.lock.unlock"]}
-            onPress={() => (status === "failed" ? setRetry((value) => value + 1) : void authenticate())}
+            onPress={() => (status === "failed" ? retry.current() : void authenticate())}
           />
         </Card>
       </View>

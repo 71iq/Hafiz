@@ -1,4 +1,3 @@
-import type { StepAmount } from "@/lib/engagement/step";
 import {
   engagementTimes,
   eveningCueAt,
@@ -14,7 +13,7 @@ import { deriveFacts, gapBefore, isWirdDay, lastWirdDay, lifetimeTier, type Enga
 import { hasBuildingHistory, lifecycleOf, type LifecycleState } from "@/lib/engagement/lifecycle";
 import { monthGoalFact, type MonthGoal, type MonthGoalLookup } from "@/lib/engagement/month";
 import { lineSeed, seededRandom } from "@/lib/engagement/select";
-import { fullMinimum, makeUpStep, type PlanUnit } from "@/lib/engagement/step";
+import { type StepAmount, fullMinimum, makeUpStep, type PlanUnit } from "@/lib/engagement/step";
 import { anchorShift } from "@/lib/engagement/timing";
 import type { StandbyBucket } from "@/lib/engagement/reliability";
 import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
