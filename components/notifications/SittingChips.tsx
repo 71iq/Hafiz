@@ -1,3 +1,5 @@
+import { Minus, Plus } from "lucide-react-native";
+import { Button } from "@/components/ui/Button";
 import { Pressable, View } from "react-native";
 import { MirroredRow } from "@/components/ui/MirroredRow";
 import { Text } from "@/components/ui/Text";
@@ -116,6 +118,48 @@ export function SittingChips({
           />
         ))}
       </MirroredRow>
+    </View>
+  );
+}
+
+type StepperProps = {
+  value: string;
+  decreaseLabel: string;
+  increaseLabel: string;
+  onDecrease: () => void;
+  onIncrease: () => void;
+  canDecrease: boolean;
+  canIncrease: boolean;
+  iconColor: string;
+};
+
+/** Minus stays on the left and plus on the right in both languages, like a number line. */
+export function ReminderTimeStepper({ value, decreaseLabel, increaseLabel, onDecrease, onIncrease, canDecrease, canIncrease, iconColor }: StepperProps) {
+  return (
+    <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 12 }}>
+      <Button
+        variant="outline"
+        size="icon"
+        className="h-11 w-11 border border-warm-300 dark:border-neutral-700"
+        onPress={onDecrease}
+        disabled={!canDecrease}
+        accessibilityLabel={decreaseLabel}
+      >
+        <Minus size={18} color={iconColor} />
+      </Button>
+      <Text variant="title-md" style={{ flex: 1 }} align="center" accessibilityLiveRegion="polite">
+        {value}
+      </Text>
+      <Button
+        variant="outline"
+        size="icon"
+        className="h-11 w-11 border border-warm-300 dark:border-neutral-700"
+        onPress={onIncrease}
+        disabled={!canIncrease}
+        accessibilityLabel={increaseLabel}
+      >
+        <Plus size={18} color={iconColor} />
+      </Button>
     </View>
   );
 }

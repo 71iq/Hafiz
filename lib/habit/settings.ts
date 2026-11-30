@@ -70,6 +70,9 @@ export const CELEBRATED_PREFIX = "habit_celebrated_";
  */
 export const DEVICE_KEY_ID_KEY = "device_install_key_id";
 
+/** Device-only preference for mascot speech. The Show Zayt setting separately controls artwork. */
+export const ZAYT_TALKS_KEY = "device_engagement_zayt_talks";
+
 /** Device-only: the Arabic address form, `m` (default) or `f` (engagement 2.1). Never synced. */
 export const ENGAGEMENT_ADDRESS_KEY = "device_engagement_address";
 
@@ -124,6 +127,7 @@ export type HabitSettings = Readonly<{
   /** 0 is Sunday. Null means the locale default (STR-28). */
   weekStart: number | null;
   showZayt: boolean;
+  zaytTalks: boolean;
   showWeakSpots: boolean;
   /** D-02: the rules date and the latest day an older client counted (synced markers). */
   rules: HabitRules;
@@ -214,6 +218,7 @@ export function parseHabitSettings(values: ReadonlyMap<string, string>): HabitSe
     weekStart: Number.isInteger(weekStart) && weekStart >= 0 && weekStart <= 6 && values.has(HABIT_SETTING_KEYS.weekStart)
       ? weekStart
       : null,
+    zaytTalks: values.get(ZAYT_TALKS_KEY) !== "false",
     showZayt: values.get(HABIT_SETTING_KEYS.hideZayt) !== "true",
     showWeakSpots: values.get(HABIT_SETTING_KEYS.hideWeakSpots) !== "true",
     sleepTime: parseSleepTime(values.get(HABIT_SETTING_KEYS.sleepTime)),
@@ -238,7 +243,7 @@ export function parseHabitSettings(values: ReadonlyMap<string, string>): HabitSe
 }
 
 export async function readHabitSettings(db: DatabaseExecutor): Promise<HabitSettings> {
-  const keys = [...Object.values(HABIT_SETTING_KEYS), PLAN_KEY];
+  const keys = [...Object.values(HABIT_SETTING_KEYS), ZAYT_TALKS_KEY, PLAN_KEY];
   const rows = await db.getAllAsync<{ key: string; value: string }>(
     `SELECT key, value FROM user_settings
      WHERE (key IN (${keys.map(() => "?").join(", ")}) OR key LIKE ? ESCAPE '\\') AND deleted_at IS NULL`,

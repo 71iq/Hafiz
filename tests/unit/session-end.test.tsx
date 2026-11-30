@@ -63,6 +63,14 @@ function model(days: HabitDay[], context: Partial<SessionEndContext> = {}, resul
 }
 
 describe("the session-end result per moment (8.6, 5.4)", () => {
+  it("keeps the celebration and its factual result when the user selects plain words", () => {
+    const withTalks = model(seRun(SE_TODAY, 1));
+    const plain = model(seRun(SE_TODAY, 1), {}, {}, { zaytTalks: false });
+    expect(plain.zayt?.clip).toBe(withTalks.zayt?.clip);
+    expect(plain.zayt?.speech).toBeNull();
+    expect(plain.card?.title.key).toBe(withTalks.card?.title.key);
+  });
+
   it("says today's wird is done, with the wird days and the streak's day, and Zayt's A06 line", () => {
     const m = model(steady(20));
     expect(m.card?.title.key).toBe("se.done");
@@ -376,7 +384,7 @@ describe("the D-55 offer queue", () => {
   });
 
   it("follows the queue: permission, intention, widget, calendar, goal, listener", () => {
-    const all = { permission: DEFAULT_ANCHOR, widget: true, calendarShown: false, listener: "Sara" };
+    const all = { permission: { number: 1, action: "request" as const, anchor: DEFAULT_ANCHOR }, widget: true, calendarShown: false, listener: "Sara" };
     // Day 1: permission when not yet asked, else the intention.
     expect(model(seRun(SE_TODAY, 1), offers(all)).offer).toBe("permission");
     expect(model(seRun(SE_TODAY, 1), offers({ ...all, permission: null })).offer).toBe("intention");
@@ -597,7 +605,7 @@ describe("SessionHabitCards", () => {
   it("records a milestone's celebration and shows the session end's own permission ask", async () => {
     mockLoad.mockResolvedValue({
       widgetRung: null,
-      context: seContext({ offers: { ...NO_OFFERS, permission: DEFAULT_ANCHOR, anchor: DEFAULT_ANCHOR } }),
+      context: seContext({ offers: { ...NO_OFFERS, permission: { number: 1, action: "request" as const, anchor: DEFAULT_ANCHOR }, anchor: DEFAULT_ANCHOR } }),
     });
     render(
       <SessionHabitCards

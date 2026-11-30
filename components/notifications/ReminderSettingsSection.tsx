@@ -1,9 +1,8 @@
-import { Minus, Plus } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import { AppState, Platform, View } from "react-native";
 import { z } from "zod";
 import { PrayerTimesSetup, CALCULATION_METHOD_LABEL_KEYS } from "@/components/notifications/PrayerTimesSetup";
-import { SittingChips } from "@/components/notifications/SittingChips";
+import { ReminderTimeStepper, SittingChips } from "@/components/notifications/SittingChips";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { MirroredRow } from "@/components/ui/MirroredRow";
@@ -122,48 +121,6 @@ function ReminderSwitchRow({ label, hint, value, onValueChange, disabled }: Remi
   );
 }
 
-type StepperProps = {
-  value: string;
-  decreaseLabel: string;
-  increaseLabel: string;
-  onDecrease: () => void;
-  onIncrease: () => void;
-  canDecrease: boolean;
-  canIncrease: boolean;
-  iconColor: string;
-};
-
-/** Minus stays on the left and plus on the right in both languages, like a number line. */
-function Stepper({ value, decreaseLabel, increaseLabel, onDecrease, onIncrease, canDecrease, canIncrease, iconColor }: StepperProps) {
-  return (
-    <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 12 }}>
-      <Button
-        variant="outline"
-        size="icon"
-        className={`h-11 w-11 ${OUTLINE_BORDER}`}
-        onPress={onDecrease}
-        disabled={!canDecrease}
-        accessibilityLabel={decreaseLabel}
-      >
-        <Minus size={18} color={iconColor} />
-      </Button>
-      <Text variant="title-md" style={{ flex: 1 }} align="center" accessibilityLiveRegion="polite">
-        {value}
-      </Text>
-      <Button
-        variant="outline"
-        size="icon"
-        className={`h-11 w-11 ${OUTLINE_BORDER}`}
-        onPress={onIncrease}
-        disabled={!canIncrease}
-        accessibilityLabel={increaseLabel}
-      >
-        <Plus size={18} color={iconColor} />
-      </Button>
-    </View>
-  );
-}
-
 /** The main sitting: a time after a prayer with its offset, or a clock time, each with the shared stepper. */
 function AnchorEditor({
   anchor,
@@ -197,7 +154,7 @@ function AnchorEditor({
             accessibilityLabel={s.notifAnchorPrayerLabel}
             items={PRAYERS.map((prayer) => ({ value: prayer, label: prayerLabel(prayer, uiLanguage) }))}
           />
-          <Stepper
+          <ReminderTimeStepper
             value={interpolate(s.notifAnchorOffset, {
               prayer: prayerLabel(anchor.prayer, uiLanguage),
               minutes: localizeDigits(anchor.offsetMinutes, uiLanguage),
@@ -212,7 +169,7 @@ function AnchorEditor({
           />
         </>
       ) : (
-        <Stepper
+        <ReminderTimeStepper
           value={interpolate(s.notifClockValue, { time: formatClockMinutesForDisplay(anchor.minutes, uiLanguage) })}
           decreaseLabel={s.notifClockEarlier}
           increaseLabel={s.notifClockLater}
@@ -494,7 +451,7 @@ export function ReminderSettingsSection() {
           {showSleep && sleepBase !== null && (
             <View className="gap-2">
               <Text variant="title-sm">{s["set.sleep"]}</Text>
-              <Stepper
+              <ReminderTimeStepper
                 value={formatClockMinutesForDisplay(sleepEvening ?? sleepBase, uiLanguage)}
                 decreaseLabel={s.notifClockEarlier}
                 increaseLabel={s.notifClockLater}

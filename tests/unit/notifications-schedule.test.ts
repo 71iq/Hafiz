@@ -15,10 +15,10 @@ import type {
   ScheduledReminder,
 } from "@/lib/notifications/platform-types";
 import {
-  declineNotificationPrompt,
+  answerPermissionPrompt,
   readOptInPrompts,
   requestNotificationPermission,
-  shouldOfferNotificationPrompt,
+  readPermissionPrompt,
 } from "@/lib/notifications/permission";
 import { reminderPlatform } from "@/lib/notifications/platform";
 import { planNotifications } from "@/lib/notifications/planner";
@@ -140,7 +140,7 @@ jest.mock("@/lib/notifications/platform", () => ({
     setBadge: async (count: number) => {
       fake.badge = count;
     },
-    openSystemSettings: async () => {},
+    openSystemSettings: jest.fn(async () => {}),
     subscribeResponses: () => () => {},
     takeLaunchResponse: async () => null,
   },
@@ -878,14 +878,15 @@ describe("permission prompts (ONB-02, ONB-03)", () => {
   it("offers the prompt only after the first session, then waits between prompts", async () => {
     fake.permission = { status: "undetermined", canAskAgain: true };
     fake.requested = { status: "denied", canAskAgain: true };
-    expect(await shouldOfferNotificationPrompt(store.db, { now: at(TODAY, 9) })).toBe(false);
+    expect(Boolean(await readPermissionPrompt(store.db, { now: at(TODAY, 9) }))).toBe(false);
     await addSession();
-    expect(await shouldOfferNotificationPrompt(store.db, { now: at(TODAY, 9) })).toBe(true);
-    expect((await requestNotificationPermission(store.db, { now: at(TODAY, 9) })).status).toBe("denied");
+    expect(Boolean(await readPermissionPrompt(store.db, { now: at(TODAY, 9) }))).toBe(true);
+    await answerPermissionPrompt(store.db, { number: 1, action: "request" }, true, { now: at(TODAY, 9) });
+    expect(fake.permission.status).toBe("denied");
     expect(await readOptInPrompts(store.db)).toEqual({ count: 1, last_shown_at: at(TODAY, 9).toISOString() });
-    expect(await shouldOfferNotificationPrompt(store.db, { now: at(addDays(TODAY, 1), 9) })).toBe(false);
-    expect(await shouldOfferNotificationPrompt(store.db, { now: at(addDays(TODAY, 2), 9) })).toBe(true);
-    await declineNotificationPrompt(store.db, { now: at(addDays(TODAY, 2), 9) });
+    expect(Boolean(await readPermissionPrompt(store.db, { now: at(addDays(TODAY, 1), 9) }))).toBe(false);
+    expect(Boolean(await readPermissionPrompt(store.db, { now: at(addDays(TODAY, 2), 9) }))).toBe(true);
+    await answerPermissionPrompt(store.db, { number: 2, action: "request" }, false, { now: at(addDays(TODAY, 2), 9) });
     expect((await readOptInPrompts(store.db)).count).toBe(2);
   });
 
@@ -893,19 +894,36 @@ describe("permission prompts (ONB-02, ONB-03)", () => {
     fake.permission = { status: "undetermined", canAskAgain: true };
     await addSession();
     const now = at(TODAY, 9);
-    await declineNotificationPrompt(store.db, { now });
+    await answerPermissionPrompt(store.db, { number: 1, action: "request" }, false, { now });
     expect(await readOptInPrompts(store.db)).toMatchObject({ count: 1, last_shown_at: now.toISOString() });
-    expect(await shouldOfferNotificationPrompt(store.db, { now })).toBe(true);
+    expect(Boolean(await readPermissionPrompt(store.db, { now }))).toBe(true);
 
-    await declineNotificationPrompt(store.db, { now });
-    expect(await shouldOfferNotificationPrompt(store.db, { now })).toBe(false);
-    expect(await shouldOfferNotificationPrompt(store.db, { now: at(addDays(TODAY, 7), 9) })).toBe(true);
+    await answerPermissionPrompt(store.db, { number: 2, action: "request" }, false, { now });
+    expect(Boolean(await readPermissionPrompt(store.db, { now }))).toBe(false);
+    expect(Boolean(await readPermissionPrompt(store.db, { now: at(addDays(TODAY, 7), 9) }))).toBe(true);
+  });
+
+  it("opens settings for a later ask when system prompts are blocked, and counts one answer across surfaces", async () => {
+    await addSession();
+    fake.permission = { status: "denied", canAskAgain: false };
+    await putUserSetting(store.db, LOCAL_KEYS.optInPrompts, JSON.stringify({ count: 2, last_shown_at: at(addDays(TODAY, -7), 8).toISOString() }));
+    const now = at(TODAY, 9);
+    const prompt = await readPermissionPrompt(store.db, { now });
+    expect(prompt).toEqual({ number: 3, action: "settings" });
+    jest.mocked(reminderPlatform.openSystemSettings).mockRejectedValueOnce(new Error("Settings did not open"));
+    await expect(answerPermissionPrompt(store.db, prompt!, true, { now })).rejects.toThrow("Settings did not open");
+    expect((await readOptInPrompts(store.db)).count).toBe(2);
+    jest.mocked(reminderPlatform.openSystemSettings).mockClear();
+    await Promise.all([answerPermissionPrompt(store.db, prompt!, true, { now }), answerPermissionPrompt(store.db, prompt!, true, { now })]);
+    expect(reminderPlatform.openSystemSettings).toHaveBeenCalledTimes(1);
+    expect((await readOptInPrompts(store.db)).count).toBe(3);
+    expect(await readPermissionPrompt(store.db, { now })).toBeNull();
   });
 
   it("never offers when the OS will not ask again, and schedules once granted", async () => {
     await addSession();
     fake.permission = { status: "denied", canAskAgain: false };
-    expect(await shouldOfferNotificationPrompt(store.db, { now: at(TODAY, 9) })).toBe(false);
+    expect(Boolean(await readPermissionPrompt(store.db, { now: at(TODAY, 9) }))).toBe(false);
     fake.permission = { status: "undetermined", canAskAgain: true };
     fake.requested = { status: "granted", canAskAgain: true };
     await seed(lastDays(5));

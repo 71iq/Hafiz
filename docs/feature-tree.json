@@ -408,6 +408,15 @@
       "native": false,
       "children": [
         {
+          "id": "onboarding.profile",
+          "title": "Set up for yourself or a child, with optional Arabic address",
+          "kind": "transition",
+          "cases": ["START-08"],
+          "uses": ["onboarding.setup"],
+          "native": false,
+          "children": []
+        },
+        {
           "id": "onboarding.setup",
           "title": "Hifz setup: goal, tracks, word meanings, pace, when",
           "kind": "screen",
@@ -513,6 +522,15 @@
           "kind": "widget",
           "cases": ["PLAN-01"],
           "uses": ["study.queue", "hifz.memorize"],
+          "native": false,
+          "children": []
+        },
+        {
+          "id": "home.upgrade",
+          "title": "Home setup offers after an upgrade or a first session",
+          "kind": "widget",
+          "cases": ["HOME-08"],
+          "uses": ["reminders.settings", "onboarding.profile"],
           "native": false,
           "children": []
         },

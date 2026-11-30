@@ -67,6 +67,7 @@ export type HomeCardInput = Readonly<{
   language: CopyLanguage;
   address?: AddressForm;
   showZayt: boolean;
+  zaytTalks?: boolean;
   /** D-27 hafiz profile: a review-only plan over the whole Quran. */
   hafiz?: boolean;
   /** Progress toward the target day's minimum, 0 to 1. */
@@ -580,7 +581,7 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
     const mood = homeZaytMood(pose);
     const family = speechFamily(input, pose, monthMetToday);
     const slot = `${dayState}|${pose}|${family ?? "none"}`;
-    const speech = family === null ? null : pickSpeech(input, family, slot, monthGoal);
+    const speech = input.zaytTalks === false || family === null ? null : pickSpeech(input, family, slot, monthGoal);
     if (speech) keys.push(speech.key);
     zayt = {
       pose,

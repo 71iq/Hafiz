@@ -3,7 +3,7 @@ import type { AppDatabase } from "@/lib/database/types";
 import { lifetimeTier } from "@/lib/engagement/facts";
 import { localDateOf } from "@/lib/habit/dates";
 import { readHabitDays } from "@/lib/habit/queries";
-import { readHabitSettings } from "@/lib/habit/settings";
+import { readHabitSettings, type HabitSettings } from "@/lib/habit/settings";
 import { lifetimeWirdDays, toDayMap } from "@/lib/habit/streak";
 import { subscribeHabitChanged } from "@/lib/habit/use-habit-overview";
 import type { Escalation, Phase } from "@/lib/engagement/deadline";
@@ -59,26 +59,27 @@ export function resetZaytPresentationsForTests(): void {
  * The Show Zayt setting (ZAY-02) for screens without the habit overview. Unknown while it loads,
  * and a failed read hides Zayt.
  */
-export function useShowZayt(db: AppDatabase): boolean | undefined {
-  const [show, setShow] = useState<boolean | undefined>(undefined);
+export function useZaytSettings(db: AppDatabase): HabitSettings | null | undefined {
+  const [settings, setSettings] = useState<HabitSettings | null>();
   useEffect(() => {
-    let current = true;
-    const read = () =>
-      readHabitSettings(db)
-        .then((settings) => {
-          if (current) setShow(settings.showZayt);
-        })
-        .catch(() => {
-          if (current) setShow(false);
-        });
-    void read();
-    const unsubscribe = subscribeHabitChanged(() => void read());
-    return () => {
-      current = false;
-      unsubscribe();
+    let generation = 0;
+    const read = () => {
+      const request = ++generation;
+      void readHabitSettings(db).then(
+        (value) => { if (request === generation) setSettings(value); },
+        () => { if (request === generation) setSettings(null); },
+      );
     };
+    read();
+    const unsubscribe = subscribeHabitChanged(read);
+    return () => { generation++; unsubscribe(); };
   }, [db]);
-  return show;
+  return settings;
+}
+
+export function useShowZayt(db: AppDatabase): boolean | undefined {
+  const settings = useZaytSettings(db);
+  return settings === undefined ? undefined : settings?.showZayt === true;
 }
 
 /**

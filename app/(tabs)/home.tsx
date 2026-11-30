@@ -67,6 +67,7 @@ import { OffAppToast } from "@/components/habit/OffAppToast";
 import { useHabitOverview } from "@/lib/habit/use-habit-overview";
 import { markFullWirdIfComplete } from "@/lib/habit/queries";
 import { WirdPlanCard } from "@/components/hifz/WirdPlanCard";
+import { HomeSetupCard } from "@/components/habit/HomeSetupCard";
 import { WelcomeBackCard } from "@/components/hifz/WelcomeBackCard";
 import { ElsewhereBackCard, WelcomeBackHomeCard } from "@/components/habit/WelcomeBackHomeCard";
 import { ELSEWHERE_BACK_SEEN_KEY } from "@/lib/engagement/return";
@@ -994,6 +995,10 @@ export default function HomeScreen() {
             // Hold the card's place while it loads, so the content below does not jump down.
             <Skeleton isDark={isDark} height={64} borderRadius={24} className="mt-4" accessibilityElementsHidden />
           )}
+          {habit && homeCard && step && welcomeBack === null && !elsewhereBack && (
+            <HomeSetupCard key={habit.today} db={db} overview={habit} language={uiLanguage} isDark={isDark} s={s}
+              minimum={fullMinimum(habit.settings.minimum, wird?.plan.unit ?? null)} cutoff={formatClockTime(homeCard.times.cutoffTomorrow, uiLanguage)} />
+          )}
           {/* 9.3: the 90-day check, on a done day only (WIRD-14). */}
           {habit ? <MotivationCheckCard db={db} overview={habit} language={uiLanguage} s={s} /> : null}
           {/* 3.8: the one timing note or offer due (REMIND-08). */}
@@ -1022,6 +1027,7 @@ export default function HomeScreen() {
             })}
             lighterStep={lighterStep(habit.settings.minimum, wird.plan.unit)}
             showZayt={showZayt}
+            zaytTalks={habit.settings.zaytTalks}
             elsewhereAvailable={Platform.OS !== "web" || accountHonorsEngagementSettings(habit.settings)}
             zaytEventId={returnZaytEventId}
             onZaytPresented={rememberZaytReturn}

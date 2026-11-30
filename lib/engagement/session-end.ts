@@ -12,6 +12,7 @@
  * Clips name the 5.6 export, which the Rive surface plays: A20 at the first-week level, and every A07
  * with the trick of the lifetime tier reached so far (5.9).
  */
+import type { PermissionPrompt } from "@/lib/notifications/permission";
 import type { AddressForm } from "@/lib/engagement/address";
 import { renderCopy, type CopyLanguage, type CopyValues } from "@/lib/engagement/copy";
 import { COPY_META, type CopyMeta } from "@/lib/engagement/copy-meta";
@@ -85,7 +86,7 @@ export type SessionOfferState = Readonly<{
   /** An offer already showed at a session end today (one a day). */
   shownToday: boolean;
   /** The reminder anchor when the permission ask is due (ONB-02, ONB-03), else null. */
-  permission: ReminderAnchor | null;
+  permission: (PermissionPrompt & { anchor: ReminderAnchor }) | null;
   /** The reminder anchor the tomorrow intention names (STR-20). */
   anchor: ReminderAnchor | null;
   /** The anchor's instant today, for an intention for today; null derives it from the fallback times. */
@@ -836,7 +837,7 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
     } else if (tally && left && done) {
       moment = "partial";
       // 5.4 row 10: no clip; Zayt's partial line carries it with Show Zayt on.
-      const zaytLine = showZayt
+      const zaytLine = showZayt && settings.zaytTalks !== false
         ? pickSpeech(SPEECH.get("partial") ?? [], "partial", { left }, facts, context, today)
         : null;
       if (zaytLine) keys.push(zaytLine.key);
@@ -932,7 +933,7 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
                     ? "A06c"
                     : sessionPoolClip(context.poolClip, facts.lifetime);
       speechValues = { days: facts.streak };
-      const speech = pickSpeech(speechFamily, speechSlot, speechValues, facts, context, today);
+      const speech = settings.zaytTalks === false ? null : pickSpeech(speechFamily, speechSlot, speechValues, facts, context, today);
       if (speech) keys.push(speech.key);
       zayt = {
         clip,
@@ -957,7 +958,8 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
     const due = (kind: SessionOfferKind): boolean => {
       switch (kind) {
         case "permission":
-          return offers.permission !== null;
+          return event !== null && doneToday && offers.permission !== null &&
+            (offers.permission.number <= 2 || (offers.permission.number === 4 && facts.returnDay));
         case "intention":
           // After a make-up with today open it is for today, so it needs today's anchor still ahead.
           return (
@@ -1025,9 +1027,9 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
       ? line(facts.minIsOnePage ? "se.prompt.listener" : "se.prompt.listener.any", { listener: offers.listener })
       : null;
   const permission =
-    offer === "permission" && offers.permission?.kind === "prayer"
+    offer === "permission" && offers.permission?.anchor.kind === "prayer"
       ? line(facts.returnDay ? "se.prompt.permission.return" : "se.prompt.permission", {
-          prayer: prayerLabel(offers.permission.prayer, language),
+          prayer: prayerLabel(offers.permission.anchor.prayer, language),
         })
       : null;
   const calendar = offer === "calendar" ? line("se.prompt.calendar") : null;

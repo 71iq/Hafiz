@@ -52,6 +52,7 @@ export type WidgetBuildInput = Readonly<{
   language: "en" | "ar";
   appearance: WidgetAppearance;
   showZayt: boolean;
+  zaytTalks?: boolean;
   showNumbers: boolean;
   /** The minimum wird, for the step lines (8.7). */
   minimum?: Readonly<{ pages: number; minutes: number }>;
@@ -306,6 +307,7 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
     plan: input.plan,
     language: input.language,
     showZayt: input.showZayt,
+    zaytTalks: input.zaytTalks,
     showNumbers: input.showNumbers,
     minimum: input.minimum,
     showStreak: input.showStreak,

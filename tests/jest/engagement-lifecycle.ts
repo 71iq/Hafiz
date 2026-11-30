@@ -941,7 +941,7 @@ function buildSession(
           offers: {
             ...NO_OFFERS,
             anchor: DEFAULT_ANCHOR,
-            permission: session.reminderOffer ? DEFAULT_ANCHOR : null,
+            permission: session.reminderOffer ? { number: 1, action: "request", anchor: DEFAULT_ANCHOR } : null,
             widget: session.widgetOffer,
           },
         }),

@@ -11,6 +11,8 @@ import { ToggleGroup } from "@/components/ui/ToggleGroup";
 import { HabitBreakSheet } from "@/components/habit/HabitBreakSheet";
 import { RhythmSheet } from "@/components/habit/RhythmSheet";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { AddressFormChoice } from "@/components/habit/AddressFormChoice";
+import { readAddressForm, writeAddressForm, type AddressForm } from "@/lib/engagement/address";
 import { ChoiceChip } from "@/components/notifications/SittingChips";
 import { ZaytStill } from "@/components/habit/ZaytAnimation";
 import { useSettings } from "@/lib/settings/context";
@@ -29,6 +31,7 @@ import {
   effectiveMonthCalendar,
   effectiveWeekStart,
   ENGAGEMENT_LISTENER_KEY,
+  ZAYT_TALKS_KEY,
   HABIT_SETTING_KEYS,
   LISTENER_MAX_LENGTH,
   MAX_HIJRI_OFFSET,
@@ -113,12 +116,15 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
   const [failed, setFailed] = useState(false);
 
   // 6.9: "Someone I recite to", kept on this device only. The draft saves when the field is left.
+  const [address, setAddress] = useState<AddressForm | null>(null);
   const [listener, setListener] = useState("");
   const [listenerDraft, setListenerDraft] = useState("");
 
   const load = useCallback(async () => {
     try {
       setSettings(await readHabitSettings(db));
+      const saved = await readAddressForm(db);
+      setAddress(saved.chosen ? saved.form : null);
       const row = await db.getFirstAsync<{ value: string }>(
         "SELECT value FROM user_settings WHERE key = ? AND deleted_at IS NULL",
         [ENGAGEMENT_LISTENER_KEY],
@@ -267,6 +273,32 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
             }
           />
         </MirroredRow>
+
+        {showRestDays && (
+          <MirroredRow dir={dir} className="items-center justify-between gap-3">
+            <View className="flex-1">
+              <Text dir={dir} variant="title-sm">{s["set.profile"]}</Text>
+              <Text dir={dir} variant="body-sm">{s["set.profileNote"]}</Text>
+            </View>
+            <Switch accessibilityLabel={s["set.profile"]} value={settings.profile === "child"}
+              onValueChange={value => save(() => writeUserSetting(db, HABIT_SETTING_KEYS.profile, value ? "child" : "self"))} />
+          </MirroredRow>
+        )}
+        {language === "ar" && <AddressFormChoice value={address} s={s} onChange={value => {
+          setAddress(value);
+          void save(() => writeAddressForm(db, value));
+        }} />}
+
+        {settings.showZayt && (
+          <MirroredRow dir={dir} className="items-center justify-between gap-3">
+            <View className="flex-1">
+              <Text dir={dir} variant="title-sm">{s["set.zayt.talks"]}</Text>
+              <Text dir={dir} variant="body-sm">{s["set.zayt.talksHint"]}</Text>
+            </View>
+            <Switch accessibilityLabel={s["set.zayt.talks"]} value={settings.zaytTalks}
+              onValueChange={(value) => save(() => writeUserSetting(db, ZAYT_TALKS_KEY, String(value)))} />
+          </MirroredRow>
+        )}
 
         <MirroredRow dir={dir} className="items-center justify-between gap-3">
           <View className="flex-1">

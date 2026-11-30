@@ -73,6 +73,7 @@ export type WidgetCopyInput = Readonly<{
   plan: WidgetPlanFacts;
   language: "en" | "ar";
   showZayt: boolean;
+  zaytTalks?: boolean;
   showNumbers: boolean;
   /** The minimum wird, for {{step}} and {{makeUpStep}}; 1 page or 5 minutes when left out. */
   minimum?: Readonly<{ pages: number; minutes: number }>;
@@ -685,7 +686,7 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
   const morning = clock.minutesOf(at) < NOON;
   const lineOptions = {
     language,
-    showZayt: input.showZayt,
+    showZayt: input.showZayt && input.zaytTalks !== false,
     date,
     morning,
     picks: input.picks,

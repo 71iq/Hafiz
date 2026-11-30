@@ -499,7 +499,8 @@ export function SessionHabitCards({
       {offer === "permission" && context?.offers.permission ? (
         <ReminderPromptCard
           db={db}
-          anchor={context.offers.permission}
+          anchor={context.offers.permission.anchor}
+          prompt={context.offers.permission}
           body={model.permission?.text ?? null}
           language={language}
           isDark={isDark}

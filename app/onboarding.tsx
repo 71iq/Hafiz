@@ -1,12 +1,15 @@
 import { ZaytAnimation } from "@/components/habit/ZaytAnimation";
-import { useShowZayt } from "@/lib/zayt/presentation";
+import { useZaytSettings } from "@/lib/zayt/presentation";
 import { Button } from "@/components/ui/Button";
 import { DatabaseErrorState } from "@/components/ui/DatabaseErrorState";
 import { OnboardingGate } from "@/components/OnboardingGate";
 import { LoadingScreen } from "@/components/LoadingScreen";
 import { HifzSetupFlow } from "@/components/hifz/HifzSetupFlow";
 import { useDatabase, useDatabaseStatus } from "@/lib/database/provider";
-import { writeUserSetting } from "@/lib/database/user-settings";
+import { completeOnboarding } from "@/lib/engagement/onboarding";
+import { readAddressForm, type AddressForm } from "@/lib/engagement/address";
+import { accountHonorsEngagementSettings, type HabitProfile } from "@/lib/habit/settings";
+import { AddressFormChoice } from "@/components/habit/AddressFormChoice";
 import { emitHabitChanged } from "@/lib/habit/use-habit-overview";
 import { useStrings } from "@/lib/i18n/useStrings";
 import { resolveStudy, studyStepHref } from "@/lib/study/resolve";
@@ -15,7 +18,7 @@ import { SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
 import { useRouter, type Href } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { ArrowLeft, ArrowRight, Languages } from "lucide-react-native";
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -27,12 +30,26 @@ import { SafeAreaView } from "react-native-safe-area-context";
  */
 function OnboardingInner() {
   const db = useDatabase();
-  const showZayt = useShowZayt(db);
+  const habitSettings = useZaytSettings(db);
+  const showZayt = habitSettings?.showZayt;
+  const canChooseProfile = Platform.OS !== "web" || (!!habitSettings && accountHonorsEngagementSettings(habitSettings));
   const { isDark, isLoaded, isRTL, themeColors, uiLanguage, setUiLanguage } = useSettings();
   const s = useStrings();
   const router = useRouter();
   const { width } = useWindowDimensions();
-  const [screen, setScreen] = useState<"welcome" | "setup">("welcome");
+  const [profile, setProfile] = useState<HabitProfile | null>(null);
+  const [address, setAddress] = useState<AddressForm | null>(null);
+  const [addressAvailable, setAddressAvailable] = useState(false);
+  useEffect(() => {
+    let current = true;
+    setAddressAvailable(false);
+    if (uiLanguage === "ar") {
+      void readAddressForm(db).then(({ chosen }) => {
+        if (current) setAddressAvailable(!chosen);
+      }).catch(() => {});
+    }
+    return () => { current = false; };
+  }, [db, uiLanguage]);
   const [completing, setCompleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Set once the plan is saved: a failed completion then retries only the completion, never the plan.
@@ -59,7 +76,7 @@ function OnboardingInner() {
       setCompleting(true);
       setError(null);
       try {
-        await writeUserSetting(db, "onboarding_completed", "true");
+        await completeOnboarding(db, canChooseProfile ? profile : null, address);
         emitHabitChanged();
         router.replace(next);
       } catch (e) {
@@ -69,7 +86,7 @@ function OnboardingInner() {
         setCompleting(false);
       }
     },
-    [completing, db, router, s.onboardingSaveFailed],
+    [address, canChooseProfile, completing, db, profile, router, s.onboardingSaveFailed],
   );
 
   /**
@@ -130,7 +147,7 @@ function OnboardingInner() {
       <View style={{ alignItems: "center", gap: 12 }}>
         {showZayt && <ZaytAnimation tier="M" height={144} animation="A04" presentationId="onboarding:welcome" />}
         <Text style={{ color: textPrimary, fontFamily: "Manrope_600SemiBold", fontSize: 16, lineHeight: 24, textAlign: "center", writingDirection: dir }}>
-          {showZayt ? s["ob.hello"] : s["ob.hello.plain"]}
+          {showZayt && habitSettings?.zaytTalks !== false ? s["ob.hello"] : s["ob.hello.plain"]}
         </Text>
       </View>
       <View style={{ gap: 12 }}>
@@ -217,7 +234,7 @@ function OnboardingInner() {
     );
   }
 
-  if (screen === "setup") {
+  if (profile !== null) {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: themeColors.surface }}>
         <StatusBar style={isDark ? "light" : "dark"} backgroundColor={themeColors.surface} />
@@ -228,7 +245,7 @@ function OnboardingInner() {
           isDark={isDark}
           s={s}
           initialPlan={null}
-          onCancel={() => setScreen("welcome")}
+          onCancel={() => setProfile(null)}
           onDone={finishSetup}
         />
       </SafeAreaView>
@@ -247,10 +264,13 @@ function OnboardingInner() {
           {renderWelcome()}
           <View style={{ gap: 12 }}>
             {error ? errorText(error) : null}
+            {uiLanguage === "ar" && addressAvailable && (
+              <AddressFormChoice s={s} value={address} onChange={setAddress} />
+            )}
             {/* The shared primary button: the label wraps to a second line and the pill grows from 54 px. */}
             <Button
               accessibilityLabel={s.onboardingGetStarted}
-              onPress={() => setScreen("setup")}
+              onPress={() => setProfile("self")}
               disabled={completing}
               dir={dir}
               className="h-auto min-h-[54px] rounded-full px-6 py-3"
@@ -263,6 +283,16 @@ function OnboardingInner() {
                 {s.onboardingGetStarted}
               </Text>
             </Button>
+            {canChooseProfile && <Button
+              variant="outline"
+              label={s["ob.child"]}
+              accessibilityLabel={s["ob.child"]}
+              onPress={() => setProfile("child")}
+              disabled={completing}
+              dir={dir}
+              className="h-auto min-h-[44px] rounded-full border px-4 py-2"
+              style={{ borderColor }}
+            />}
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ busy: completing, disabled: completing }}

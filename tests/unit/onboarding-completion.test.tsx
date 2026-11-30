@@ -2,7 +2,7 @@ import React from "react";
 import { act, fireEvent, render } from "@testing-library/react-native";
 import IndexRedirect from "@/app/(tabs)/index";
 import OnboardingScreen from "@/app/onboarding";
-import { writeUserSetting } from "@/lib/database/user-settings";
+import { completeOnboarding } from "@/lib/engagement/onboarding";
 import { strings } from "@/lib/i18n/strings";
 import { emitSyncCompleted } from "@/lib/sync/events";
 import { resolveStudy } from "@/lib/study/resolve";
@@ -12,7 +12,7 @@ const mockReplace = jest.fn();
 const mockSetUiLanguage = jest.fn();
 const mockSetupDone = jest.fn();
 let mockShowZayt = true;
-jest.mock("@/lib/zayt/presentation", () => ({ useShowZayt: () => mockShowZayt }));
+jest.mock("@/lib/zayt/presentation", () => ({ useZaytSettings: () => ({ showZayt: mockShowZayt, zaytTalks: true, clientMin: "1.0.22" }) }));
 jest.mock("@/components/habit/ZaytAnimation", () => ({
   ZaytAnimation: ({ animation }: { animation: string }) => {
     const { View } = jest.requireActual<typeof import("react-native")>("react-native");
@@ -44,7 +44,7 @@ jest.mock("@/lib/settings/context", () => ({
     themeColors: { surface: "#fff", surfaceBright: "#fff", surfaceLow: "#eee", surfaceHigh: "#ddd" },
   }),
 }));
-jest.mock("@/lib/database/user-settings", () => ({ writeUserSetting: jest.fn() }));
+jest.mock("@/lib/engagement/onboarding", () => ({ completeOnboarding: jest.fn() }));
 jest.mock("@/lib/habit/use-habit-overview", () => ({ emitHabitChanged: jest.fn() }));
 jest.mock("@/lib/study/resolve", () => ({
   ...jest.requireActual<typeof import("@/lib/study/resolve")>("@/lib/study/resolve"),
@@ -101,7 +101,7 @@ describe("onboarding completion", () => {
     await act(async () => {});
     expect(mockReplace).toHaveBeenCalledWith("/(tabs)/home");
     expect(view.queryByLabelText(s.onboardingGetStarted)).toBeNull();
-    expect(writeUserSetting).not.toHaveBeenCalled();
+    expect(completeOnboarding).not.toHaveBeenCalled();
   });
 
   it("ignores an older lookup that finishes after account data was restored", async () => {
@@ -116,7 +116,7 @@ describe("onboarding completion", () => {
   });
 
   it("retries only the completion after the plan saved, then opens the resolver's first step once", async () => {
-    jest.mocked(writeUserSetting).mockRejectedValueOnce(new Error("synthetic write failure")).mockResolvedValue();
+    jest.mocked(completeOnboarding).mockRejectedValueOnce(new Error("synthetic write failure")).mockResolvedValue();
     const view = render(<OnboardingScreen />);
     fireEvent.press(await view.findByLabelText(s.onboardingGetStarted));
     await act(async () => fireEvent.press(view.getByText("save plan")));
@@ -125,7 +125,7 @@ describe("onboarding completion", () => {
     expect(mockReplace).not.toHaveBeenCalled();
     await act(async () => fireEvent.press(view.getByText(s.setupRetry)));
     expect(mockSetupDone).toHaveBeenCalledTimes(1);
-    expect(writeUserSetting).toHaveBeenCalledTimes(2);
+    expect(completeOnboarding).toHaveBeenCalledTimes(2);
     expect(mockReplace).toHaveBeenCalledTimes(1);
     expect(mockReplace).toHaveBeenCalledWith("/hifz/review");
     // Resolved once after the plan saved; Retry reuses the answer.
@@ -133,7 +133,7 @@ describe("onboarding completion", () => {
   });
 
   it("hides the saved setup while the first step resolves, even after an earlier failed Skip", async () => {
-    jest.mocked(writeUserSetting).mockRejectedValueOnce(new Error("synthetic skip failure")).mockResolvedValue();
+    jest.mocked(completeOnboarding).mockRejectedValueOnce(new Error("synthetic skip failure")).mockResolvedValue();
     let finishResolve: (step: Awaited<ReturnType<typeof resolveStudy>>) => void = () => {};
     jest.mocked(resolveStudy).mockImplementation(() => new Promise((resolve) => (finishResolve = resolve)));
     const view = render(<OnboardingScreen />);
@@ -150,12 +150,23 @@ describe("onboarding completion", () => {
   });
 
   it("opens Home when the resolver has no step for the new plan", async () => {
-    jest.mocked(writeUserSetting).mockResolvedValue();
+    jest.mocked(completeOnboarding).mockResolvedValue();
     jest.mocked(resolveStudy).mockResolvedValue({ kind: "home", reason: "failed" });
     const view = render(<OnboardingScreen />);
     fireEvent.press(await view.findByLabelText(s.onboardingGetStarted));
     await act(async () => fireEvent.press(view.getByText("save plan")));
     expect(mockReplace).toHaveBeenCalledWith("/(tabs)/home");
+  });
+
+  it.each([
+    [s.onboardingGetStarted, "self"],
+    [s["ob.child"], "child"],
+  ])("saves the selected profile after finishing %s", async (label, profile) => {
+    const view = render(<OnboardingScreen />);
+    fireEvent.press(await view.findByLabelText(label));
+    expect(completeOnboarding).not.toHaveBeenCalled();
+    await act(async () => fireEvent.press(view.getByText("save plan")));
+    expect(completeOnboarding).toHaveBeenCalledWith(mockDb, profile, null);
   });
 
   it.each([true, false])("follows Show Zayt on Welcome (%s)", async (show) => {

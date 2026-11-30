@@ -180,6 +180,7 @@ export type PlannerInput = Readonly<{
   planUnit?: PlanUnit;
   /** Show Zayt: Zayt lines join the plain pool (8.0). Left out, only plain lines are used. */
   showZayt?: boolean;
+  zaytTalks?: boolean;
   /** Show streak (6.10): lines that print the streak need it. Left out, the streak is shown. */
   showStreak?: boolean;
   /** R as a minute of the day (2.3), for W, V, L and the quiet night. Left out, 23:00. */
@@ -540,7 +541,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
   const stepVars: TemplateVars = {
     step: encodeStep(fullMinimum(input.minimum, unit)),
     makeUpStep: encodeStep(makeUpStep(input.minimum, unit)),
-    zayt: input.showZayt ? 1 : undefined,
+    zayt: input.showZayt && input.zaytTalks !== false ? 1 : undefined,
     streakShown: streakShown ? 1 : undefined,
     hasPlan: input.habit.hasPlan ? 1 : undefined,
     adult: child ? undefined : 1,

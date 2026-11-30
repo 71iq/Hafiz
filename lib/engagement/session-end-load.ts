@@ -28,7 +28,7 @@ import { readWirdTally } from "@/lib/habit/queries";
 import { ENGAGEMENT_LISTENER_KEY, markCelebrated, readCelebrated } from "@/lib/habit/settings";
 import { OFF_APP_PREFIX } from "@/lib/habit/off-app";
 import { loadTodayWird } from "@/lib/hifz/pages";
-import { readOptInPrompts, shouldOfferNotificationPrompt } from "@/lib/notifications/permission";
+import { readOptInPrompts, readPermissionPrompt } from "@/lib/notifications/permission";
 import { reminderPlatform } from "@/lib/notifications/platform";
 import { hijriDateOf } from "@/lib/notifications/ramadan";
 import { deviceClock } from "@/lib/notifications/clock";
@@ -174,7 +174,7 @@ export async function loadSessionEndContext(
     quiet(readSetting(db, SESSION_NOTES_KEY), null),
     quiet(readAddressForm(db), { form: "m" as const, chosen: false }),
     quiet(readReminderPrefs(db), null),
-    quiet(shouldOfferNotificationPrompt(db, { now }), false),
+    quiet(readPermissionPrompt(db, { now }), null),
     quiet(readSetting(db, GOAL_LATER_KEY), null),
     quiet(readSetting(db, CALENDAR_OFFER_KEY), "unknown"),
     quiet(readSetting(db, ENGAGEMENT_LISTENER_KEY), null),
@@ -254,7 +254,7 @@ export async function loadSessionEndContext(
       notesSeen,
       offers: {
         shownToday: offersToday.some((entry) => entry.surface === SESSION_SURFACE),
-        permission: permission && prefs ? prefs.anchor : null,
+        permission: permission && prefs?.enabled ? { ...permission, anchor: prefs.anchor } : null,
         anchor: prefs?.anchor ?? null,
         // Today's time for the anchor, from saved prayer times or the fallback clock times.
         anchorTodayAt: prefs

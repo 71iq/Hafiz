@@ -8,7 +8,8 @@ import { Stack, usePathname, type ErrorBoundaryProps } from "expo-router";
 import Head from "expo-router/head";
 import * as SplashScreen from "expo-splash-screen";
 import * as Font from "expo-font";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
+import { recordFirstVisit, recordFirstVisitEnd } from "@/lib/engagement/onboarding";
 import { useEffect, useState } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { PortalHost } from "@rn-primitives/portal";
@@ -94,8 +95,24 @@ function StableDocumentTitle() {
   return null;
 }
 
-/** Local reminders: replans on start, foreground, zone change, sync and reviews, and routes taps. */
-function ReminderLifecycle() {
+const appLaunchedAt = new Date();
+
+/** Track the first visit while the app is visible, and keep local reminders current. */
+function EngagementLifecycle() {
+  const { db, isReady } = useDatabaseStatus();
+  const [firstBackground, setFirstBackground] = useState<Date | null>(null);
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "background") setFirstBackground((at) => at ?? new Date());
+    });
+    return () => sub.remove();
+  }, []);
+  useEffect(() => {
+    if (!db || !isReady) return;
+    void recordFirstVisit(db, appLaunchedAt)
+      .then(() => firstBackground && recordFirstVisitEnd(db, firstBackground))
+      .catch((error: unknown) => console.warn("[Engagement] Could not record the first visit:", error));
+  }, [db, isReady, firstBackground]);
   useReminderScheduling();
   useReminderResponses();
   return null;
@@ -180,7 +197,7 @@ export default function RootLayout() {
                 {Platform.OS === "web" ? <StableDocumentTitle /> : null}
                 {/* Android system button contrast follows the resolved theme; web and iOS render nothing. */}
                 <NavigationBarTheme />
-                <ReminderLifecycle />
+                <EngagementLifecycle />
                 <WidgetLifecycle />
                 <BoardBandRefresh />
                 <AuthRedirectReturn />

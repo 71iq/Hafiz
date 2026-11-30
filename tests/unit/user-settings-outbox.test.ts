@@ -1,4 +1,5 @@
 import { deleteUserSetting, writeUserSetting } from "@/lib/database/user-settings";
+import { completeOnboarding, ENGAGEMENT_ONBOARDING_KEY, recordFirstVisit, recordFirstVisitEnd } from "@/lib/engagement/onboarding";
 import { writeAllDecksFilter } from "@/lib/fsrs/smart-decks";
 import { openOutboxDatabase, type OutboxDatabase } from "@/tests/jest/outbox-sqlite";
 
@@ -35,6 +36,52 @@ afterEach(async () => {
 });
 
 describe("RF-172 user setting writes and their upload queue", () => {
+  it("keeps the first launch and earliest visit end locally across remounts, background and restart", async () => {
+    const launch = new Date(OLD);
+    const background = new Date(launch.getTime() + 90_000);
+    const nextLaunch = new Date(launch.getTime() + 3_600_000);
+    await recordFirstVisit(store.db, launch);
+    await recordFirstVisit(store.db, launch);
+    await recordFirstVisitEnd(store.db, background);
+    await recordFirstVisit(store.db, nextLaunch);
+    expect(store.sql.prepare("SELECT key, at FROM engagement_log ORDER BY at").all()).toEqual([
+      { key: "first_launch", at: launch.toISOString() },
+      { key: "first_run_end", at: background.toISOString() },
+    ]);
+    expect(queued()).toEqual([]);
+    store.sql.exec("DELETE FROM engagement_log");
+    await recordFirstVisit(store.db, nextLaunch);
+    expect(store.sql.prepare("SELECT count(*) AS n FROM engagement_log").get()?.n).toBe(0);
+  });
+
+  it("closes an interrupted first visit at the next startup and excludes an existing completion", async () => {
+    await writeUserSetting(store.db, "onboarding_completed", "true");
+    await recordFirstVisit(store.db, new Date(OLD));
+    expect(store.sql.prepare("SELECT count(*) AS n FROM engagement_log").get()?.n).toBe(0);
+    store.sql.exec("DELETE FROM user_settings WHERE key = 'onboarding_completed'");
+    await recordFirstVisit(store.db, new Date(OLD));
+    const restart = new Date("2026-01-02T00:00:00Z");
+    await recordFirstVisit(store.db, restart);
+    expect(store.sql.prepare("SELECT at FROM engagement_log WHERE key = 'first_run_end'").get()?.at).toBe(restart.toISOString());
+  });
+
+  it("commits the child's profile and completion together, keeping the Arabic address on this device", async () => {
+    store.failQueueInsert(2);
+    await expect(completeOnboarding(store.db, "child", "f")).rejects.toThrow();
+    expect(setting("habit_profile")).toBeUndefined();
+    expect(setting("device_engagement_address")).toBeUndefined();
+    expect(queued()).toEqual([]);
+
+    await completeOnboarding(store.db, "child", "f");
+    expect(setting("device_engagement_address")).toBe("f");
+    expect(setting("habit_profile")).toBe("child");
+    expect(setting("onboarding_completed")).toBe("true");
+    expect(queued()).toEqual(["UPDATE:habit_profile", `UPDATE:${ENGAGEMENT_ONBOARDING_KEY}`, "UPDATE:onboarding_completed"]);
+    await completeOnboarding(store.db, null, null);
+    expect(setting("device_engagement_address")).toBe("f");
+    expect(setting("habit_profile")).toBe("child");
+  });
+
   it("rolls back a syncable setting when its queue write fails, then saves and queues it on retry", async () => {
     store.failQueueInsert(1);
 

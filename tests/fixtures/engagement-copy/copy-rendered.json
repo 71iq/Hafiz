@@ -5168,6 +5168,14 @@
   "en": "Got it. No more comeback reminders on any of your devices. Your other settings stay.",
   "ar": "حسنًا. لا مزيد من تذكيرات العودة على أي من أجهزتك، وتبقى إعداداتك الأخرى كما هي."
  },
+ "ob.child": {
+  "en": "Setting up for my child",
+  "ar": "الإعداد لطفلي"
+ },
+ "ob.address": {
+  "en": "How should we address you?",
+  "ar": "كيف نخاطبك؟"
+ },
  "ob.hello": {
   "en": "Hi, I'm Zayt. A little every day, and I'll cheer.",
   "ar": "مرحبًا، أنا زيت. قليل كل يوم، وعليّ التشجيع."
@@ -5175,6 +5183,70 @@
  "ob.hello.plain": {
   "en": "Keep your wird going, a little every day.",
   "ar": "وِردك، قليلًا كل يوم."
+ },
+ "up.zayt": {
+  "en": "Hi, I'm Zayt. You'll see me on Home and your widget.",
+  "ar": "مرحبًا، أنا زيت. ستراني في الرئيسية وعلى الأداة."
+ },
+ "up.zayt.keep": {
+  "en": "Keep Zayt talking",
+  "ar": "إبقاء كلام زيت"
+ },
+ "up.zayt.off": {
+  "en": "Plain words instead",
+  "ar": "عبارات عادية بدلًا منه"
+ },
+ "up.sleep": {
+  "en": "Your usual bedtime? Reminders stop then.",
+  "ar": "موعد نومك المعتاد؟ تتوقف التذكيرات عنده."
+ },
+ "up.month": {
+  "en": "A month goal: most days, not every day. Pick a share of this month's days.",
+  "ar": "هدف شهري: أغلب الأيام لا كلها. يمكنك اختيار نسبة من أيام هذا الشهر."
+ },
+ "up.self": {
+  "en": "For myself",
+  "ar": "لنفسي"
+ },
+ "up.profile": {
+  "en": "Setting up Hafiz for a child?",
+  "ar": "هل نضبط حافظ لطفل؟"
+ },
+ "up.restDays": {
+  "en": "A day off each week? Set it, and your streak stays safe.",
+  "ar": "يوم راحة كل أسبوع؟ تحديده يُبقي سلسلتك بأمان."
+ },
+ "up.permission": {
+  "en": "Want a daily reminder after Maghrib? Two a day at most, unless you add more.",
+  "ar": "تذكير يومي بعد المغرب؟ تذكيران في اليوم على الأكثر، إلا ما تضيفه بنفسك."
+ },
+ "up.monthCalendar": {
+  "en": "Count the month ring by Hijri or calendar months?",
+  "ar": "هل نحسب دائرة الشهر بالأشهر الهجرية أم الميلادية؟"
+ },
+ "up.notNow": {
+  "en": "Not now",
+  "ar": "ليس الآن"
+ },
+ "home.permission.grace": {
+  "en": "A grace day covered yesterday. Would a daily reminder after Maghrib help?",
+  "ar": "سدّ يوم سماح مكان الأمس. هل يعينك تذكير يومي بعد المغرب؟"
+ },
+ "set.zayt.talks": {
+  "en": "Zayt talks",
+  "ar": "كلام زيت"
+ },
+ "set.zayt.talksHint": {
+  "en": "Off: reminders and cards use plain words.",
+  "ar": "عند الإيقاف تستخدم التذكيرات والبطاقات عبارات عادية."
+ },
+ "up.permission.clock": {
+  "en": "Want a daily reminder at 12:30 PM? Two a day at most, unless you add more.",
+  "ar": "تذكير يومي الساعة ١٢:٣٠ م؟ تذكيران في اليوم على الأكثر، إلا ما تضيفه بنفسك."
+ },
+ "home.permission.grace.clock": {
+  "en": "A grace day covered yesterday. Would a daily reminder at 12:30 PM help?",
+  "ar": "سدّ يوم سماح مكان الأمس. هل يعينك تذكير يومي الساعة ١٢:٣٠ م؟"
  },
  "up.rules": {
   "en": "Your current streak keeps its rules. From your next streak, only wird days add to it, and grace, excused and rest days keep it going.",
@@ -7338,6 +7410,14 @@
  "set.fade": {
   "en": "Only if I haven't started before 12:30 PM",
   "ar": "فقط إن لم يبدأ الوِرد قبل الساعة ١٢:٣٠ م"
+ },
+ "set.profile": {
+  "en": "Set up for a child",
+  "ar": "الإعداد لطفل"
+ },
+ "set.profileNote": {
+  "en": "One learner per device. A parent and a child each need their own device.",
+  "ar": "متعلّم واحد لكل جهاز، فلكلٍّ من الوالد والطفل جهازه."
  },
  "set.address": {
   "en": "How we address you",

@@ -637,7 +637,7 @@ export function decodeStep(value: string | number | undefined): StepAmount | nul
   return null;
 }
 
-const WEEKDAY_KEYS = [
+export const WEEKDAY_KEYS = [
   "habitWeekdaySunday",
   "habitWeekdayMonday",
   "habitWeekdayTuesday",

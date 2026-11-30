@@ -448,6 +448,7 @@ export async function loadReminderContext(
     minimum: habitSettings.minimum,
     planUnit: plan?.unit ?? null,
     showZayt: habitSettings.showZayt,
+    zaytTalks: habitSettings.zaytTalks,
     showStreak: habitSettings.showStreak,
     sleepMinutes: sleepMinutesFor(habitSettings.profile, habitSettings.sleepTime),
     profile: habitSettings.profile,

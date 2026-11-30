@@ -35,6 +35,7 @@ type Props = {
   step: StepAmount;
   lighterStep: StepAmount;
   showZayt: boolean;
+  zaytTalks?: boolean;
   /**
    * "I keep my wird elsewhere now" is offered where every device on the account honors it: on
    * Android 1.0.22 and later, and on web once such an app has run on the account (P-13).
@@ -117,7 +118,7 @@ export function WelcomeBackHomeCard(props: Props) {
     remindersStopped: loaded.remindersStopped,
     // The answer just given keeps the question's place for its follow-up.
     answered: loaded.answered && answer === null,
-    showZayt: props.showZayt,
+    showZayt: props.showZayt && props.zaytTalks !== false,
     language,
     address: props.address,
   });
