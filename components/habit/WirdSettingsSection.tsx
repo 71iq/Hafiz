@@ -14,7 +14,6 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { AddressFormChoice } from "@/components/habit/AddressFormChoice";
 import { readAddressForm, writeAddressForm, type AddressForm } from "@/lib/engagement/address";
 import { ChoiceChip } from "@/components/notifications/SittingChips";
-import { ZaytStill } from "@/components/habit/ZaytAnimation";
 import { useSettings } from "@/lib/settings/context";
 import { useAuthStore } from "@/lib/auth/store";
 import { clearEngagementData, logEngagement } from "@/lib/engagement/log";
@@ -31,7 +30,6 @@ import {
   effectiveMonthCalendar,
   effectiveWeekStart,
   ENGAGEMENT_LISTENER_KEY,
-  ZAYT_TALKS_KEY,
   HABIT_SETTING_KEYS,
   LISTENER_MAX_LENGTH,
   MAX_HIJRI_OFFSET,
@@ -247,33 +245,6 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
           />
         </Row>
 
-        <MirroredRow dir={dir} className="items-center justify-between gap-3">
-          {/* The still shows what the switch controls, and leaves with every other Zayt when it is off. */}
-          {settings.showZayt ? <ZaytStill tier="S" height={40} /> : null}
-          <View className="flex-1">
-            <Text dir={dir} style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }} className="text-charcoal dark:text-neutral-200">
-              {s.habitSettingsZayt}
-            </Text>
-            <Text dir={dir} variant="caption">
-              {s.habitSettingsZaytHint}
-            </Text>
-          </View>
-          <Switch
-            accessibilityLabel={s.habitSettingsZayt}
-            value={settings.showZayt}
-            onValueChange={(value) =>
-              save(async () => {
-                if (value) await deleteUserSetting(db, HABIT_SETTING_KEYS.hideZayt);
-                else {
-                  await writeUserSetting(db, HABIT_SETTING_KEYS.hideZayt, "true");
-                  // M-09: an opt-out signal, kept on this device.
-                  await logEngagement(db, { kind: "opt_out", key: "show_zayt" });
-                }
-              })
-            }
-          />
-        </MirroredRow>
-
         {showRestDays && (
           <MirroredRow dir={dir} className="items-center justify-between gap-3">
             <View className="flex-1">
@@ -288,17 +259,6 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
           setAddress(value);
           void save(() => writeAddressForm(db, value));
         }} />}
-
-        {settings.showZayt && (
-          <MirroredRow dir={dir} className="items-center justify-between gap-3">
-            <View className="flex-1">
-              <Text dir={dir} variant="title-sm">{s["set.zayt.talks"]}</Text>
-              <Text dir={dir} variant="body-sm">{s["set.zayt.talksHint"]}</Text>
-            </View>
-            <Switch accessibilityLabel={s["set.zayt.talks"]} value={settings.zaytTalks}
-              onValueChange={(value) => save(() => writeUserSetting(db, ZAYT_TALKS_KEY, String(value)))} />
-          </MirroredRow>
-        )}
 
         <MirroredRow dir={dir} className="items-center justify-between gap-3">
           <View className="flex-1">

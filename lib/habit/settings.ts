@@ -74,6 +74,7 @@ export const DEVICE_KEY_ID_KEY = "device_install_key_id";
 
 /** Device-only preference for mascot speech. The Show Zayt setting separately controls artwork. */
 export const ZAYT_TALKS_KEY = "device_engagement_zayt_talks";
+export const ZAYT_SOUNDS_KEY = "device_zayt_sounds";
 /** Introduced with the Welcome profile choice. Older installations only have onboarding_completed. */
 export const ENGAGEMENT_ONBOARDING_KEY = "habit_engagement_onboarded";
 
@@ -132,6 +133,7 @@ export type HabitSettings = Readonly<{
   weekStart: number | null;
   showZayt: boolean;
   zaytTalks: boolean;
+  zaytSounds: boolean;
   settingsLocked: boolean;
   hafiz: boolean;
   setupDate: LocalDate | null;
@@ -228,6 +230,7 @@ export function parseHabitSettings(values: ReadonlyMap<string, string>, setupDat
     setupDate,
     settingsLocked: values.get(SETTINGS_LOCK_KEY) === "true",
     hafiz: false,
+    zaytSounds: values.get(ZAYT_SOUNDS_KEY) !== "false",
     zaytTalks: values.get(ZAYT_TALKS_KEY) !== "false",
     showZayt: values.get(HABIT_SETTING_KEYS.hideZayt) !== "true",
     showWeakSpots: values.get(HABIT_SETTING_KEYS.hideWeakSpots) !== "true",
@@ -253,7 +256,7 @@ export function parseHabitSettings(values: ReadonlyMap<string, string>, setupDat
 }
 
 export async function readHabitSettings(db: DatabaseExecutor): Promise<HabitSettings> {
-  const keys = [...Object.values(HABIT_SETTING_KEYS), ZAYT_TALKS_KEY, SETTINGS_LOCK_KEY, PLAN_KEY, ENGAGEMENT_ONBOARDING_KEY, "onboarding_completed"];
+  const keys = [...Object.values(HABIT_SETTING_KEYS), ZAYT_TALKS_KEY, ZAYT_SOUNDS_KEY, SETTINGS_LOCK_KEY, PLAN_KEY, ENGAGEMENT_ONBOARDING_KEY, "onboarding_completed"];
   const rows = await db.getAllAsync<{ key: string; value: string; updated_at: string | null }>(
     `SELECT key, value, updated_at FROM user_settings
      WHERE (key IN (${keys.map(() => "?").join(", ")}) OR key LIKE ? ESCAPE '\\') AND deleted_at IS NULL`,

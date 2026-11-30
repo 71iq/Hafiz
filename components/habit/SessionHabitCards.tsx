@@ -391,6 +391,10 @@ export function SessionHabitCards({
           lifetimeTier={zayt.lifetimeTier}
           height={64}
           presentationId={zaytResultEventId(input)}
+          reward={place === "result" && (input.event || zayt.clip === "A07") ? {
+            kind: zayt.clip === "A07" ? "glint" : "drop",
+            enabled: input.overview?.settings.zaytSounds === true,
+          } : undefined}
         />
       </View>
     ) : null;

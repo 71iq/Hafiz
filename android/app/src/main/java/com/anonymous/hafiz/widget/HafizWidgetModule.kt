@@ -27,6 +27,7 @@ import com.facebook.react.bridge.WritableMap
  * executor, so publishing never races a render.
  */
 class HafizWidgetModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaModule(reactContext) {
+  private val sounds = ZaytSounds(reactContext)
   private val placementListener: () -> Unit = {
     val context = reactApplicationContext
     if (context.hasActiveReactInstance()) context.emitDeviceEvent(PLACEMENT_EVENT, null)
@@ -36,13 +37,30 @@ class HafizWidgetModule(reactContext: ReactApplicationContext) : ReactContextBas
 
   override fun initialize() {
     super.initialize()
+    reactApplicationContext.addLifecycleEventListener(sounds)
     WidgetEvents.register(placementListener)
   }
 
   override fun invalidate() {
+    reactApplicationContext.removeLifecycleEventListener(sounds)
+    sounds.dispose()
     WidgetEvents.unregister(placementListener)
     super.invalidate()
   }
+
+  @ReactMethod
+  fun audioContext(promise: Promise) {
+    promise.resolve(Arguments.createMap().apply {
+      putInt("ringerMode", sounds.ringerMode())
+      putBoolean("musicActive", sounds.musicActive())
+    })
+  }
+
+  @ReactMethod
+  fun playZaytSound(id: String, kind: String, promise: Promise) = sounds.play(id, kind, promise)
+
+  @ReactMethod
+  fun stopZaytSound(id: String) = sounds.cancel(id)
 
   private fun placementMap(): WritableMap {
     val placement = WidgetWork.placement(reactApplicationContext)

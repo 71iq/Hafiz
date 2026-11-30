@@ -51,6 +51,7 @@ import {
 } from "@/lib/settings/context";
 import { classicFontCopy, isTajweedStyle, quranBaseFont, styleForBaseFont, styleForTajweed, type QuranBaseFont } from "@/lib/settings/quran-font-choice";
 import { useDatabase } from "@/lib/database/provider";
+import { ZaytSettingsSection } from "@/components/habit/ZaytSettingsSection";
 import { PracticeSettingsGate } from "@/components/habit/PracticeSettingsGate";
 import { WirdSettingsSection } from "@/components/habit/WirdSettingsSection";
 import { StudyDecksSettings } from "@/components/settings/StudyDecksSettings";
@@ -817,6 +818,8 @@ export default function SettingsScreen() {
           </Card>
 
           <PracticeSettingsGate configure lockedRef={lockedPracticeRef} onLockedLayout={scrollToSection}>
+          <SectionLabel>{s["set.zayt.title"]}</SectionLabel>
+          <ZaytSettingsSection db={db} language={uiLanguage} s={s} />
           <SectionLabel>{s.habitSettingsTitle}</SectionLabel>
           <WirdSettingsSection
             db={db}

@@ -1828,6 +1828,15 @@
       "native": false,
       "children": [
         {
+          "id": "settings.zayt",
+          "title": "Zayt appearance, voice and reward sounds",
+          "kind": "widget",
+          "cases": ["SET-24"],
+          "uses": ["wird.sessioncards"],
+          "native": false,
+          "children": []
+        },
+        {
           "id": "settings.general",
           "title": "General: language, theme, font, marker, size, reading mode, vibration",
           "kind": "widget",

@@ -5336,6 +5336,18 @@
   "en": "A grace day covered yesterday. Would a daily reminder after Maghrib help?",
   "ar": "سدّ يوم سماح مكان الأمس. هل يعينك تذكير يومي بعد المغرب؟"
  },
+ "set.zayt.title": {
+  "en": "Zayt",
+  "ar": "زيت"
+ },
+ "set.zayt.sounds": {
+  "en": "Zayt's sound effects",
+  "ar": "المؤثرات الصوتية لزيت"
+ },
+ "set.zayt.soundsHint": {
+  "en": "Short sounds after practice and at milestones. They stay quiet during recitation, in silent or vibrate mode, and while other audio plays.",
+  "ar": "أصوات قصيرة بعد الوِرد وعند بلوغ المحطات. تتوقف أثناء التلاوة وفي الوضع الصامت أو وضع الاهتزاز وعند تشغيل صوت آخر."
+ },
  "set.zayt.talks": {
   "en": "Zayt talks",
   "ar": "كلام زيت"

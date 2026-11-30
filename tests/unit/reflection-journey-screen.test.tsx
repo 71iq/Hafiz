@@ -56,7 +56,7 @@ jest.mock("react-native-safe-area-context", () => {
   return { SafeAreaView: View, useSafeAreaInsets: () => insets };
 });
 jest.mock("@/components/reflection-journey/JourneyAyahCard", () => ({ JourneyAyahCard: () => null }));
-jest.mock("@/lib/zayt/presentation", () => ({ useShowZayt: () => true, useZaytLifetimeTier: () => 3 }));
+jest.mock("@/lib/zayt/presentation", () => ({ useZaytSettings: () => ({ showZayt: true, zaytSounds: true }), useZaytLifetimeTier: () => 3 }));
 jest.mock("@/components/habit/ZaytAnimation", () => ({ ZaytAnimation: jest.fn(() => null) }));
 jest.mock("@/lib/reflection-journey/queries", () => ({
   listReflectionJourneyLevels: jest.fn(),

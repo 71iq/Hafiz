@@ -833,6 +833,7 @@ export default function HomeScreen() {
                 <ZaytAnimation
                   tier="M"
                   animation="A15"
+                  reward={{ kind: "glint", enabled: habit?.settings.zaytSounds === true }}
                   height={112}
                   presentationId={isZaytLiveEvent(juzZaytId) ? juzZaytId : null}
                   lifetimeTier={returnFacts ? lifetimeTier(returnFacts.lifetime) : undefined}

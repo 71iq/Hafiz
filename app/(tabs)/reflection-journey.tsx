@@ -54,7 +54,7 @@ import {
 import type { ReflectionJourneyLevelListItem } from "@/lib/reflection-journey/types";
 import { useSelection, SelectionProvider } from "@/lib/selection/context";
 import { useSettings } from "@/lib/settings/context";
-import { useShowZayt, useZaytLifetimeTier } from "@/lib/zayt/presentation";
+import { useZaytSettings, useZaytLifetimeTier } from "@/lib/zayt/presentation";
 import { ZaytAnimation } from "@/components/habit/ZaytAnimation";
 import { PERSISTENT_SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
 import { textStartStyle, inputTextStartStyle } from "@/lib/ui/direction";
@@ -97,7 +97,8 @@ function ReflectionJourneyInner() {
   const [completedNotice, setCompletedNotice] = useState<string | null>(null);
   /** Set only when this device completes the last level, so a later visit shows the still. */
   const [journeyZaytEvent, setJourneyZaytEvent] = useState<string | null>(null);
-  const showZayt = useShowZayt(db) === true;
+  const zaytSettings = useZaytSettings(db);
+  const showZayt = zaytSettings?.showZayt === true;
   const zaytTier = useZaytLifetimeTier(db);
   const [inputHeight, setInputHeight] = useState(RESPONSE_MIN_HEIGHT);
 
@@ -601,6 +602,7 @@ function ReflectionJourneyInner() {
               <ZaytAnimation
                 tier="M"
                 animation="A15"
+                reward={{ kind: "glint", enabled: zaytSettings?.zaytSounds === true }}
                 height={112}
                 presentationId={journeyZaytEvent}
                 lifetimeTier={zaytTier}

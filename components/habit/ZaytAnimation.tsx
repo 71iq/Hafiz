@@ -1,3 +1,4 @@
+import { zaytSoundSupported, type ZaytSound } from "@/lib/zayt/reward-sound";
 import {
   Component,
   useCallback,
@@ -36,7 +37,7 @@ function Rig(props: ZaytRigProps) {
   const Player = (require("@/components/zayt/ZaytRig") as typeof import("@/components/zayt/ZaytRig")).default;
   return <Player {...props} />;
 }
-type Props = ZaytRequest & Readonly<{ height: number; presentationId: string | null; onPresented?: () => void }>;
+type Props = ZaytRequest & Readonly<{ height: number; presentationId: string | null; onPresented?: () => void; reward?: { kind: ZaytSound; enabled: boolean } }>;
 export const hidden = {
   accessible: false,
   accessibilityElementsHidden: true,
@@ -108,7 +109,14 @@ function ZaytSlot(props: Props & { focused: boolean; taps: Greetings }) {
   const active = useAppActive();
   const canMove = zaytMotionAllowed(Platform.OS) && !reduced && active && focused;
   const viewRef = useRef<View>(null);
-  const visible = useInView(viewRef, canMove);
+  const [freshReward] = useState(() => !!presentationId && !isZaytPresented(presentationId));
+  const hasReward = zaytSoundSupported && !!props.reward && freshReward;
+  // Only reward surfaces on a supporting device need the recitation context.
+  const RewardSound = hasReward
+    ? (require("@/components/habit/ZaytRewardSound") as typeof import("@/components/habit/ZaytRewardSound")).ZaytRewardSound
+    : null;
+  const inView = useInView(viewRef, canMove || (hasReward && active && focused));
+  const visible = canMove && inView;
   const [failed, setFailed] = useState(false);
   const onError = useCallback(() => setFailed(true), []);
   const [started, setStarted] = useState(false);
@@ -139,6 +147,10 @@ function ZaytSlot(props: Props & { focused: boolean; taps: Greetings }) {
   };
   return (
     <View ref={viewRef} collapsable={false} style={{ width: zaytWidth(tier, height), height }}>
+      {RewardSound && props.reward && presentationId && (
+        <RewardSound id={presentationId} kind={props.reward.kind} enabled={props.reward.enabled}
+          shown={active && focused && inView && decoded === poster} />
+      )}
       {mounted && (
         <View testID="zayt-surface-layer" style={[StyleSheet.absoluteFill, { opacity: painted ? 1 : 0 }]}>
           <LiveZayt

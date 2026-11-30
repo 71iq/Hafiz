@@ -8,6 +8,9 @@
  */
 export const engagementStrings = {
   en: {
+    "set.zayt.title": "Zayt",
+    "set.zayt.sounds": "Zayt's sound effects",
+    "set.zayt.soundsHint": "Short sounds after practice and at milestones. They stay quiet during recitation, in silent or vibrate mode, and while other audio plays.",
     "home.revision": "Your revision has {{fullStep}} left. Today's minimum is {{minimum}}.",
     "pr.fullDaysHz": "Full revision days",
     "pr.fullDaysHelp": "Days you completed your whole portion, including earlier plans.",
@@ -525,6 +528,9 @@ export const engagementStrings = {
     "rh.returns": "Returns after a break: {{n}}",
   },
   ar: {
+    "set.zayt.title": "زيت",
+    "set.zayt.sounds": "المؤثرات الصوتية لزيت",
+    "set.zayt.soundsHint": "أصوات قصيرة بعد الوِرد وعند بلوغ المحطات. تتوقف أثناء التلاوة وفي الوضع الصامت أو وضع الاهتزاز وعند تشغيل صوت آخر.",
     "home.revision": "بقي من مراجعتك {{fullStep}}. الحد الأدنى اليوم {{minimum}}.",
     "pr.fullDaysHz": "أيام المراجعة الكاملة",
     "pr.fullDaysHelp": "الأيام التي أتممت فيها وِردك كاملًا، بما فيها أيام الخطط السابقة.",
