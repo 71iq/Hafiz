@@ -34,7 +34,6 @@ object LaterStore {
   private const val PREFS = "hafiz_later"
   private const val GATE_PREFS = "hafiz_notif_gate"
   private const val OFFER = "offer"
-  private const val READ_AT = "readAt"
   private const val USED_DAY = "usedDay"
   private const val SET = "set"
   private const val LOG = "log"
@@ -59,9 +58,8 @@ object LaterStore {
   }
 
   /**
-   * Stores JavaScript's offer for today, or none, and its view of a waiting Later. `readAt` is when
-   * that run read the receiver's log: a tap after it is not known to the run yet, so the note the tap
-   * put on the widget stays.
+   * A freshly tapped Later keeps its native label until JavaScript acknowledges that receipt.
+   * A replan can then localize or clear the label even after a wall-clock correction.
    */
   fun saveOffer(context: Context, json: String?, readAt: Long) {
     val prefs = prefs(context)
@@ -69,8 +67,18 @@ object LaterStore {
     val set = prefs.getString(SET, null)?.let { parse(it) }
     val offer = json?.let { parse(it) }
     if (offer == null) editor.remove(OFFER) else editor.putString(OFFER, json)
-    editor.putLong(READ_AT, readAt)
-    if (set == null || set.optLong("tappedAt", 0L) <= readAt) {
+    val tappedAt = set?.optLong("tappedAt", 0L) ?: 0L
+    val entries = parseArray(prefs.getString(LOG, "[]"))
+    val unacknowledged = when {
+      tappedAt == 0L -> false
+      // A damaged journal cannot establish acknowledgement. Keep the old conservative cutoff.
+      entries == null -> tappedAt > readAt
+      else -> (0 until entries.length()).any { index ->
+        val entry = entries.optJSONObject(index)
+        entry != null && entry.optLong("tappedAt") == tappedAt && entry.optLong("at") == set?.optLong("at")
+      }
+    }
+    if (!unacknowledged) {
       val waiting = offer?.optJSONObject("waiting")
       if (waiting == null) editor.remove(SET) else editor.putString(SET, waiting.put("tappedAt", 0L).toString())
     }
