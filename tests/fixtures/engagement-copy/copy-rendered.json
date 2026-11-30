@@ -5168,6 +5168,14 @@
   "en": "Got it. No more comeback reminders on any of your devices. Your other settings stay.",
   "ar": "حسنًا. لا مزيد من تذكيرات العودة على أي من أجهزتك، وتبقى إعداداتك الأخرى كما هي."
  },
+ "ob.hello": {
+  "en": "Hi, I'm Zayt. A little every day, and I'll cheer.",
+  "ar": "مرحبًا، أنا زيت. قليل كل يوم، وعليّ التشجيع."
+ },
+ "ob.hello.plain": {
+  "en": "Keep your wird going, a little every day.",
+  "ar": "وِردك، قليلًا كل يوم."
+ },
  "up.rules": {
   "en": "Your current streak keeps its rules. From your next streak, only wird days add to it, and grace, excused and rest days keep it going.",
   "ar": "تبقى سلسلتك الحالية على قواعدها. ومن السلسلة القادمة تزيدها أيام الوِرد وحدها، وتُبقيها أيام السماح والأيام المعذورة وأيام الراحة مستمرة."

@@ -1,3 +1,5 @@
+import { ZaytAnimation } from "@/components/habit/ZaytAnimation";
+import { useShowZayt } from "@/lib/zayt/presentation";
 import { Button } from "@/components/ui/Button";
 import { DatabaseErrorState } from "@/components/ui/DatabaseErrorState";
 import { OnboardingGate } from "@/components/OnboardingGate";
@@ -12,9 +14,9 @@ import { useSettings } from "@/lib/settings/context";
 import { SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
 import { useRouter, type Href } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { ArrowLeft, ArrowRight, BookOpen, Languages } from "lucide-react-native";
+import { ArrowLeft, ArrowRight, Languages } from "lucide-react-native";
 import React, { useCallback, useState } from "react";
-import { ActivityIndicator, Platform, Pressable, Text, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Platform, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 /**
@@ -25,6 +27,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
  */
 function OnboardingInner() {
   const db = useDatabase();
+  const showZayt = useShowZayt(db);
   const { isDark, isLoaded, isRTL, themeColors, uiLanguage, setUiLanguage } = useSettings();
   const s = useStrings();
   const router = useRouter();
@@ -43,10 +46,8 @@ function OnboardingInner() {
   // The welcome and retry rows mirror themselves relative to a physical left-to-right canvas.
   const physicalDirection = Platform.OS === "web" ? "ltr" : undefined;
   const accentColor = isDark ? "#2dd4bf" : "#0d9488";
-  const goldColor = "#FDDC91";
   const textPrimary = isDark ? "#F5F5F5" : "#2D2D2D";
   const textMuted = isDark ? "#A3A3A3" : "#8a7058";
-  const panelBg = themeColors.surfaceBright;
   const softPanelBg = themeColors.surfaceLow;
   const borderColor = isDark ? "rgba(255,255,255,0.08)" : "rgba(45,45,45,0.08)";
   const ForwardIcon = isRTL ? ArrowLeft : ArrowRight;
@@ -87,92 +88,6 @@ function OnboardingInner() {
     });
   };
 
-  const renderWelcomeArt = () => (
-    <View
-      style={{
-        width: "100%",
-        maxWidth: 360,
-        aspectRatio: 1.08,
-        borderRadius: 28,
-        backgroundColor: panelBg,
-        borderWidth: 1,
-        borderColor,
-        padding: 22,
-        overflow: "hidden",
-      }}
-    >
-      <View
-        style={{
-          position: "absolute",
-          top: 20,
-          right: isRTL ? undefined : 20,
-          left: isRTL ? 20 : undefined,
-          width: 72,
-          height: 72,
-          borderRadius: 36,
-          backgroundColor: isDark ? "rgba(45,212,191,0.12)" : "rgba(13,148,136,0.10)",
-        }}
-      />
-      <View
-        style={{
-          flex: 1,
-          borderRadius: 20,
-          backgroundColor: softPanelBg,
-          borderWidth: 1,
-          borderColor,
-          padding: 18,
-          justifyContent: "space-between",
-        }}
-      >
-        <View style={{ flexDirection: rowDirection, alignItems: "center", gap: 12 }}>
-          <View
-            style={{
-              width: 54,
-              height: 54,
-              borderRadius: 18,
-              alignItems: "center",
-              justifyContent: "center",
-              backgroundColor: accentColor,
-            }}
-          >
-            <BookOpen size={27} color="#FFFFFF" strokeWidth={1.7} />
-          </View>
-          <View style={{ flex: 1, gap: 8 }}>
-            <View style={{ height: 8, width: "72%", borderRadius: 999, backgroundColor: textPrimary, opacity: 0.16 }} />
-            <View style={{ height: 8, width: "48%", borderRadius: 999, backgroundColor: goldColor, opacity: 0.85 }} />
-          </View>
-        </View>
-
-        <View style={{ gap: 10, paddingVertical: 16 }}>
-          {[0, 1, 2, 3, 4].map((line) => (
-            <View
-              key={line}
-              style={{
-                height: 7,
-                width: `${82 - line * 8}%`,
-                alignSelf: line % 2 === 0 ? "flex-start" : "flex-end",
-                borderRadius: 999,
-                backgroundColor: isDark ? "rgba(255,255,255,0.12)" : "rgba(45,45,45,0.10)",
-              }}
-            />
-          ))}
-        </View>
-
-        <View
-          style={{
-            flexDirection: rowDirection,
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 12,
-          }}
-        >
-          <View style={{ flex: 1, height: 9, borderRadius: 999, backgroundColor: themeColors.surfaceHigh }} />
-          <View style={{ width: 78, height: 9, borderRadius: 999, backgroundColor: accentColor }} />
-        </View>
-      </View>
-    </View>
-  );
-
   const otherLanguage = uiLanguage === "ar" ? "en" : "ar";
   const renderLanguagePill = () => (
     <View style={{ alignItems: isRTL ? "flex-start" : "flex-end" }}>
@@ -212,7 +127,12 @@ function OnboardingInner() {
 
   const renderWelcome = () => (
     <View style={{ flex: 1, justifyContent: "center", gap: 28 }}>
-      <View style={{ alignItems: "center" }}>{renderWelcomeArt()}</View>
+      <View style={{ alignItems: "center", gap: 12 }}>
+        {showZayt && <ZaytAnimation tier="M" height={144} animation="A04" presentationId="onboarding:welcome" />}
+        <Text style={{ color: textPrimary, fontFamily: "Manrope_600SemiBold", fontSize: 16, lineHeight: 24, textAlign: "center", writingDirection: dir }}>
+          {showZayt ? s["ob.hello"] : s["ob.hello.plain"]}
+        </Text>
+      </View>
       <View style={{ gap: 12 }}>
         <Text
           style={{
@@ -318,8 +238,11 @@ function OnboardingInner() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: themeColors.surface }}>
       <StatusBar style={isDark ? "light" : "dark"} backgroundColor={themeColors.surface} />
-      <View style={{ flex: 1, direction: physicalDirection, alignItems: "center", backgroundColor: themeColors.surface }}>
-        <View style={{ flex: 1, width: "100%", maxWidth: 560, paddingHorizontal: isWide ? 32 : 22, paddingTop: 8, paddingBottom: 12, gap: 18 }}>
+      <ScrollView
+        style={{ flex: 1, backgroundColor: themeColors.surface }}
+        contentContainerStyle={{ flexGrow: 1, direction: physicalDirection, alignItems: "center" }}
+      >
+        <View style={{ flexGrow: 1, width: "100%", maxWidth: 560, paddingHorizontal: isWide ? 32 : 22, paddingTop: 8, paddingBottom: 12, gap: 18 }}>
           {renderLanguagePill()}
           {renderWelcome()}
           <View style={{ gap: 12 }}>
@@ -354,7 +277,7 @@ function OnboardingInner() {
             </Pressable>
           </View>
         </View>
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }

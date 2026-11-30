@@ -401,7 +401,7 @@
     },
     {
       "id": "onboarding",
-      "title": "Onboarding",
+      "title": "Welcome with Zayt or a plain daily wird greeting",
       "kind": "screen",
       "cases": ["START-01"],
       "uses": [],

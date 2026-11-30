@@ -654,6 +654,8 @@ export const COPY_META = {
   "wb.elsewhere.keep": { surface: "welcome", family: "wb", voice: "plain" },
   "wb.elsewhere.back": { surface: "welcome", family: "wb", voice: "plain" },
   "toast.elsewhere": { surface: "welcome", family: "toast", voice: "plain" },
+  "ob.hello": { surface: "welcome", family: "ob", voice: "zayt" },
+  "ob.hello.plain": { surface: "welcome", family: "ob", voice: "plain" },
   "up.rules": { surface: "upgrade", family: "up", voice: "plain" },
   "se.done": { surface: "session", family: "se", voice: "plain" },
   "se.full": { surface: "session", family: "se", voice: "plain" },

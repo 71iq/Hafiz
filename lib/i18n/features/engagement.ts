@@ -8,6 +8,8 @@
  */
 export const engagementStrings = {
   en: {
+    "ob.hello": "Hi, I'm Zayt. A little every day, and I'll cheer.",
+    "ob.hello.plain": "Keep your wird going, a little every day.",
     "home.title": "Streak: {{days}}",
     "home.title.plain": "{{lifetime}}",
     "home.lifetime": "{{lifetime}}",
@@ -478,6 +480,8 @@ export const engagementStrings = {
     "rh.returns": "Returns after a break: {{n}}",
   },
   ar: {
+    "ob.hello": "مرحبًا، أنا زيت. قليل كل يوم، وعليّ التشجيع.",
+    "ob.hello.plain": "وِردك، قليلًا كل يوم.",
     "home.title": "السلسلة: {{days}}",
     "home.title.plain": "أيام الوِرد: {{lifetime}}",
     "home.lifetime": "أيام الوِرد: {{lifetime}}",

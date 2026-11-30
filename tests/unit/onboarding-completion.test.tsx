@@ -11,6 +11,14 @@ const s = strings.en;
 const mockReplace = jest.fn();
 const mockSetUiLanguage = jest.fn();
 const mockSetupDone = jest.fn();
+let mockShowZayt = true;
+jest.mock("@/lib/zayt/presentation", () => ({ useShowZayt: () => mockShowZayt }));
+jest.mock("@/components/habit/ZaytAnimation", () => ({
+  ZaytAnimation: ({ animation }: { animation: string }) => {
+    const { View } = jest.requireActual<typeof import("react-native")>("react-native");
+    return <View testID={`welcome-${animation}`} />;
+  },
+}));
 const mockDb = { getFirstAsync: jest.fn<Promise<{ value: string } | null>, [string]>() };
 
 jest.mock("expo-router", () => ({
@@ -62,6 +70,7 @@ jest.mock("@/components/hifz/HifzSetupFlow", () => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockShowZayt = true;
   mockDb.getFirstAsync.mockReset().mockResolvedValue(null);
   jest.mocked(resolveStudy).mockResolvedValue({ kind: "review", href: "/hifz/review" });
   jest.spyOn(console, "warn").mockImplementation(() => {});
@@ -147,6 +156,13 @@ describe("onboarding completion", () => {
     fireEvent.press(await view.findByLabelText(s.onboardingGetStarted));
     await act(async () => fireEvent.press(view.getByText("save plan")));
     expect(mockReplace).toHaveBeenCalledWith("/(tabs)/home");
+  });
+
+  it.each([true, false])("follows Show Zayt on Welcome (%s)", async (show) => {
+    mockShowZayt = show;
+    const view = render(<OnboardingScreen />);
+    expect(await view.findByText(s[show ? "ob.hello" : "ob.hello.plain"])).toBeTruthy();
+    expect(Boolean(view.queryByTestId("welcome-A04"))).toBe(show);
   });
 
   it("offers the other interface language from the welcome step", async () => {
