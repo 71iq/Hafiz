@@ -1669,6 +1669,7 @@ function nativeLaterTap(now: Date, source: "notification" | "widget", from?: Sch
     language: string;
     gateMs: number;
     makeUp: { until: number; latest: number } | null;
+    lockHidden: boolean;
     points: Choice[];
     fallback: (Omit<Choice, "at" | "key" | "prayer"> & { marks: { at: number; key: string }[] }) | null;
   };
@@ -1703,6 +1704,7 @@ function nativeLaterTap(now: Date, source: "notification" | "widget", from?: Sch
     contentKey: choice.key,
     ...(choice.largeIcon ? { largeIcon: choice.largeIcon } : {}),
     ...(choice.publicTitle ? { sensitive: true, publicTitle: choice.publicTitle } : {}),
+    ...(offer.lockHidden ? { lockHidden: true } : {}),
   };
   const request: ReminderRequest = { title: choice.title, body: choice.body, data, remindLaterAction: false, badge: false, channel: "wird" };
   fake.scheduled = fake.scheduled.filter((item) => !choice.drops.includes(item.osId));
@@ -1890,15 +1892,29 @@ describe("the native Later (2.8.1, D-40)", () => {
 });
 
 describe("Hide reminder text on the lock screen (3.18)", () => {
-  it("gives every reminder the public title, and replaces the ones already set", async () => {
+  it("keeps every reminder off a secure lock screen, and replaces the ones already set", async () => {
     await seed(lastDays(5));
     await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
     const evening = () => fake.scheduled.find((item) => item.data.type === "streak_at_risk" && item.data.localDate === TODAY)!;
     expect(evening().data.sensitive).toBeUndefined();
+    expect(evening().data.lockHidden).toBeUndefined();
     const before = evening().osId;
     await putUserSetting(store.db, LOCAL_KEYS.lockText, "true");
     await rescheduleReminders(store.db, { now: at(TODAY, 3, 5), language: "en" });
-    expect(evening().data).toMatchObject({ sensitive: true, publicTitle: "Hafiz: today's wird" });
+    // A private notification shows its text on a default Android lock screen, so the switch asks the
+    // patch for VISIBILITY_SECRET instead of the public title.
+    expect(evening().data.lockHidden).toBe(true);
+    expect(evening().data.sensitive).toBeUndefined();
     expect(evening().osId).not.toBe(before);
+  });
+
+  it("keeps the receiver's Later off the lock screen too", async () => {
+    mockLater.supported = true;
+    await seed(lastDays(5));
+    await putUserSetting(store.db, LOCAL_KEYS.lockText, "true");
+    await rescheduleReminders(store.db, { now: at(TODAY, 9), language: "en" });
+    expect(JSON.parse(mockLater.offer!).lockHidden).toBe(true);
+    const osId = nativeLaterTap(at(TODAY, 9, 5), "widget");
+    expect(fake.scheduled.find((item) => item.osId === osId)?.data.lockHidden).toBe(true);
   });
 });

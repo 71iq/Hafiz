@@ -36,6 +36,9 @@ describe("the expo-notifications patch (D-40)", () => {
     expect(builder).toContain('"com.anonymous.hafiz.action.LATER"');
     expect(builder).toContain("VISIBILITY_PRIVATE");
     expect(builder).toContain('optString("publicTitle", "")');
+    // 3.18 set.lockText: Android shows a private notification's text on a default lock screen, so the
+    // switch posts reminders as secret.
+    expect(builder).toMatch(/optBoolean\("lockHidden", false\)\) \{\s*builder\.setVisibility\(NotificationCompat\.VISIBILITY_SECRET\)/);
   });
 
   it("names what the app declares: the receiver, its action, the gate file and the presented broadcast", () => {
@@ -71,6 +74,7 @@ describe("the expo-notifications patch (D-40)", () => {
       "largeIcon",
       "makeUp",
       "latest",
+      "lockHidden",
     ]) {
       expect([field, store.includes(`"${field}"`)]).toEqual([field, true]);
     }

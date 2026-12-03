@@ -28,12 +28,16 @@ diff --git a/node_modules/expo-notifications/android/src/main/java/expo/modules/
 +        return NotificationCompat.Action.Builder(icon, action.title, pending).build()
 +      }
 +    }
-@@ -148,1 +160,9 @@
+@@ -148,1 +160,13 @@
 -    )
 +    )
 +    // Hafiz D-40 (4): a sensitive family is private on a secure lock screen, with a public title only.
++    // With "Hide reminder text on the lock screen" (lockHidden) it stays off a secure lock screen even
++    // when Android shows sensitive content there, which it does by default.
 +    val hafizBody = content.body
-+    if (hafizBody != null && hafizBody.optBoolean("sensitive", false)) {
++    if (hafizBody != null && hafizBody.optBoolean("lockHidden", false)) {
++      builder.setVisibility(NotificationCompat.VISIBILITY_SECRET)
++    } else if (hafizBody != null && hafizBody.optBoolean("sensitive", false)) {
 +      builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
 +      builder.setPublicVersion(
 +        createBuilder().setSmallIcon(icon).setContentTitle(hafizBody.optString("publicTitle", "")).build()

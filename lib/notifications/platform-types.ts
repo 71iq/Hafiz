@@ -27,6 +27,8 @@ export type ReminderData = Readonly<{
   largeIcon?: string;
   sensitive?: boolean;
   publicTitle?: string;
+  /** 3.18 set.lockText: the patch posts it with VISIBILITY_SECRET, off a secure lock screen. */
+  lockHidden?: boolean;
 }>;
 
 export type ScheduledReminder = Readonly<{ osId: string; data: ReminderData }>;

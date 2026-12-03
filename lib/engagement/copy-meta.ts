@@ -1098,6 +1098,7 @@ export const COPY_META = {
   "set.lock.disable": { surface: "settings", family: "set", voice: "plain" },
   "set.lock.unavailable": { surface: "settings", family: "set", voice: "plain" },
   "set.lockText": { surface: "settings", family: "set", voice: "plain" },
+  "set.lockTextHint": { surface: "settings", family: "set", voice: "plain" },
   "set.multiDevice": { surface: "settings", family: "set", voice: "plain" },
   "set.exact.reason": { surface: "settings", family: "set", voice: "plain" },
   "set.exact.note": { surface: "settings", family: "set", voice: "plain" },

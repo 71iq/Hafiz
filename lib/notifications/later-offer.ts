@@ -61,6 +61,8 @@ export type LaterOffer = Readonly<{
   gateMs: number;
   /** STR-07: until the make-up cutoff, Later lands no later than `latest` (the cutoff − 30 min). */
   makeUp: Readonly<{ until: number; latest: number }> | null;
+  /** 3.18 set.lockText: the receiver's Later stays off the lock screen like every other reminder. */
+  lockHidden: boolean;
   points: readonly LaterOfferPoint[];
   fallback: Readonly<{
     title: string;
@@ -136,6 +138,7 @@ export function buildLaterOffer(
     scheduled: readonly ScheduledReminder[];
     language: "en" | "ar";
     showNumbers: boolean;
+    lockHidden?: boolean;
     render: (slot: PlannedSlot) => RenderedSlot;
   }>,
 ): LaterOffer {
@@ -160,6 +163,7 @@ export function buildLaterOffer(
     fingerprint,
     language,
     gateMs: LATER_GATE_MS,
+    lockHidden: input.lockHidden === true,
     waiting,
   };
   const offered = planner.prefs.enabled && planner.prefs.types.remind_later && !laterUsedOn(today, pending, input.log);

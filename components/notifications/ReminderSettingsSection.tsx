@@ -385,10 +385,11 @@ export function ReminderSettingsSection() {
             <Text variant="caption">{s["set.reminderSound"]}</Text>
           </View>
         )}
-        {/* 3.18: Android only; a sensitive family is already private on a secure lock screen. */}
+        {/* 3.18: Android only. On, every reminder stays off a secure lock screen until unlock. */}
         {prefs.enabled && Platform.OS === "android" && lockText !== null && (
           <ReminderSwitchRow
             label={s["set.lockText"]}
+            hint={s["set.lockTextHint"]}
             value={lockText}
             onValueChange={(on) => void apply(() => writeLocalSetting(db, LOCAL_KEYS.lockText, on ? true : null))}
           />

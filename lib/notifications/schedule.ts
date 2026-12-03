@@ -150,7 +150,7 @@ export type ReminderContext = Readonly<{
   startSinceToStore: StartSince | null;
   /** 3.8: what the plan applies of the learned timing. */
   learned: LearnedTiming;
-  /** 3.18 set.lockText: every reminder shows only its public title on a secure lock screen. */
+  /** 3.18 set.lockText: every reminder stays off a secure lock screen (VISIBILITY_SECRET). */
   lockText: boolean;
 }>;
 
@@ -549,6 +549,8 @@ export type DesiredReminder = Readonly<{
   body: string;
   /** 3.18: the lock screen's public title for a sensitive slot. */
   publicTitle?: string | null;
+  /** 3.18 set.lockText: kept off a secure lock screen whatever Android's sensitive-content setting. */
+  lockHidden?: boolean;
   remindLaterAction: boolean;
   /** 3.12: an iOS wird reminder sets the app-icon badge at delivery while the badge setting is on. */
   badge: boolean;
@@ -686,8 +688,12 @@ function renderDesired(
       prefs.badge &&
       isWirdNotification(slot.type, slot.templateId) &&
       !(slot.type === "makeup_window" && slot.localDate === coveredDate);
-    // 3.18: sensitive families, or every family with "Hide reminder text on the lock screen" on.
-    const publicTitle = slot.sensitive || context.lockText ? notificationsStrings[language].notifPublic : null;
+    // 3.18: sensitive families are private with a public title, which Android shows in place of the
+    // text only when its own "sensitive content" setting is off. "Hide reminder text on the lock
+    // screen" keeps every reminder off a secure lock screen (VISIBILITY_SECRET), since Android shows
+    // private text there by default.
+    const publicTitle = slot.sensitive ? notificationsStrings[language].notifPublic : null;
+    const lockHidden = context.lockText;
     const channel: ReminderChannel = isWirdNotification(slot.type, slot.templateId) ? "wird" : "extras";
     // The badge and the patch's fields join the key only when set, so a reminder without them keeps its key.
     // The channel and the exact grant always join it (3.1, 3.13): a reminder set inexact, or on the
@@ -703,7 +709,8 @@ function renderDesired(
     ];
     if (badge) keyParts.push("badge");
     if (slot.gate || slot.largeIcon || publicTitle) keyParts.push(slot.gate ?? "", slot.largeIcon ?? "", publicTitle ?? "");
-    return { slot, channel, title, body, publicTitle, remindLaterAction, badge, contentKey: contentKeyOf(keyParts) };
+    if (lockHidden) keyParts.push("lockHidden");
+    return { slot, channel, title, body, publicTitle, lockHidden, remindLaterAction, badge, contentKey: contentKeyOf(keyParts) };
   });
 }
 
@@ -967,6 +974,7 @@ async function writeLaterOffer(
     scheduled,
     language: context.language,
     showNumbers,
+    lockHidden: context.lockText,
     render,
   });
   await laterPlatform.setOffer(JSON.stringify(offer), readAt);
@@ -1099,6 +1107,7 @@ async function runReschedule(db: AppDatabase, now: Date, language?: Language, ba
       ...(item.slot.gate ? { gate: item.slot.gate } : {}),
       ...(item.slot.largeIcon ? { largeIcon: item.slot.largeIcon } : {}),
       ...(item.publicTitle ? { sensitive: true, publicTitle: item.publicTitle } : {}),
+      ...(item.lockHidden ? { lockHidden: true } : {}),
     };
     try {
       const osId = await reminderPlatform.schedule({

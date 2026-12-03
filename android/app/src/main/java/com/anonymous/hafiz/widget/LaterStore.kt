@@ -216,6 +216,8 @@ object LaterStore {
         put("sensitive", true)
         put("publicTitle", it)
       }
+      // 3.18 set.lockText: kept off a secure lock screen, like every reminder JavaScript schedules then.
+      if (offer.optBoolean("lockHidden", false)) put("lockHidden", true)
     }
     val entry = JSONObject().apply {
       put("logId", logId)
