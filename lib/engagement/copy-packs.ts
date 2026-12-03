@@ -12,8 +12,8 @@
  *   family's bundled lines do not use, no markup, links or religious text, the widget's 30
  *   characters at worst-case values, and every 8.0 rule of the copy lint (lib/engagement/copy-lint.ts),
  *   checked against the bundled bank and the packs before it, including the motif caps.
- * A line that fails is dropped and reported; the rest of its pack still counts. A pack that fails the
- * hash or the schema is dropped whole. Network and storage live in copy-packs-load.ts.
+ * A line that fails, its own schema included, is dropped and reported; the rest of its pack still
+ * counts. A pack that fails the hash or the pack schema (the envelope and review) is dropped whole. Network and storage live in copy-packs-load.ts.
  */
 import { z } from "zod";
 import { baseVariable, placeholdersOf } from "@/lib/engagement/copy";
@@ -35,7 +35,8 @@ export const COPY_PACK_DIRECTORY = "/data/copy-packs/";
 export const COPY_PACK_WIDGET_MAX = 30;
 const TEXT_MAX = 200;
 const LINES_MAX = 400;
-const PACKS_MAX = 24;
+/** The most packs a manifest may list. scripts/publish-copy-packs.mjs refuses more, so keep the two equal. */
+export const COPY_PACKS_MAX = 24;
 
 /**
  * The daily families that take pack lines (8.0: monthly packs add lines per daily family), by
@@ -92,7 +93,7 @@ export const copyPackManifestSchema = z.object({
         sha256: z.string().regex(/^[0-9a-f]{64}$/),
       }),
     )
-    .max(PACKS_MAX),
+    .max(COPY_PACKS_MAX),
 });
 export type CopyPackManifest = z.infer<typeof copyPackManifestSchema>;
 
@@ -106,15 +107,25 @@ const lineSchema = z.object({
   arF: z.string().trim().min(1).max(TEXT_MAX).optional(),
 });
 
+/**
+ * The pack envelope. Lines stay unknown here and are parsed one by one with `lineSchema`, so one
+ * malformed line is dropped on its own (P-16) instead of failing the whole pack.
+ */
 export const copyPackSchema = z.object({
   schema: z.number().int(),
   id,
   title: z.string().max(80).optional(),
   review: z.object({ en: review, ar: review }),
-  lines: z.array(lineSchema).min(1).max(LINES_MAX),
+  lines: z.array(z.unknown()).min(1).max(LINES_MAX),
 });
 export type CopyPack = z.infer<typeof copyPackSchema>;
 export type CopyPackLineInput = z.infer<typeof lineSchema>;
+
+/** A name for a line in drop reports: its id when it has a usable one, else its position. */
+function lineLabel(raw: unknown, index: number): string {
+  const lineId = typeof raw === "object" && raw !== null ? (raw as { id?: unknown }).id : undefined;
+  return typeof lineId === "string" && lineId.length > 0 && lineId.length <= 40 ? lineId : `#${index + 1}`;
+}
 
 /** Why a line was dropped: lint rule names and the pack's own checks. */
 export type CopyPackDrop = Readonly<{ line: string; rules: readonly string[] }>;
@@ -255,7 +266,13 @@ export function checkCopyPack(
   const drop = (lineId: string, rule: string) => dropped.set(lineId, (dropped.get(lineId) ?? new Set()).add(rule));
   const seenIds = new Set<string>();
   const candidates: { input: CopyPackLineInput; line: CopyPackLine }[] = [];
-  for (const input of pack.lines) {
+  for (const [index, raw] of pack.lines.entries()) {
+    const parsedLine = lineSchema.safeParse(raw);
+    if (!parsedLine.success) {
+      drop(lineLabel(raw, index), "schema");
+      continue;
+    }
+    const input = parsedLine.data;
     if (seenIds.has(input.id)) {
       drop(input.id, "duplicate-id");
       continue;

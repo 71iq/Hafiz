@@ -107,6 +107,29 @@ describe("checking a pack (P-16)", () => {
     expect(checkCopyPack(other, { sha256: sha256Hex(other), id: "test" })).toEqual({ ok: false, reason: "id" });
   });
 
+  it("drops a line that fails the line schema on its own and keeps the rest of the pack (P-16)", () => {
+    const malformed = [
+      { id: "bad-surface", surface: "settings", family: "open", en: "A line for settings.", ar: "عبارة للإعدادات." },
+      { id: "Wird-1", surface: "notification", family: "wird", en: "Upper case id. Today: {{step}}.", ar: "معرّف بحروف كبيرة. اليوم: {{step}}." },
+      { id: "long", surface: "home", family: "open", en: "x".repeat(201), ar: "عبارة طويلة." },
+      { id: "preds", surface: "home", family: "open", preds: ["am", "pm", "streak", "am", "pm"], en: "Too many preds.", ar: "شروط كثيرة." },
+      { id: "family", surface: "home", family: "f".repeat(41), en: "A long family.", ar: "عائلة طويلة." },
+      "not a line",
+    ] as unknown as Line[];
+    const result = check([...GOOD, ...malformed]);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.lines.map((line) => line.key)).toEqual(GOOD.map((line) => copyPackKey("test", line.id)));
+    expect(result.dropped).toEqual([
+      { line: "bad-surface", rules: ["schema"] },
+      { line: "Wird-1", rules: ["schema"] },
+      { line: "long", rules: ["schema"] },
+      { line: "preds", rules: ["schema"] },
+      { line: "family", rules: ["schema"] },
+      { line: "#11", rules: ["schema"] },
+    ]);
+  });
+
   it("drops banned words, waiting lines and religious text, and keeps the rest of the pack", () => {
     const result = check([
       ...GOOD,
