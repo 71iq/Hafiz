@@ -23,6 +23,11 @@ import { readDailyDeckIds } from "@/lib/study/daily-decks";
 import { addStudyMore, type DailyQueue, type DailyQueueItem } from "@/lib/study/daily-queue";
 import { markFullWirdIfComplete, type HabitOverview } from "@/lib/habit/queries";
 import type { TodayWird } from "@/lib/hifz/pages";
+import { TimingOfferCard } from "@/components/habit/TimingOfferCard";
+import { HijriCheckCard } from "@/components/habit/HijriCheckCard";
+import { ElsewhereBackCard, WelcomeBackHomeCard } from "@/components/habit/WelcomeBackHomeCard";
+import { welcomeBackPlacement } from "@/lib/engagement/welcome-back";
+import { parseHabitSettings } from "@/lib/habit/settings";
 
 type CardsProps = React.ComponentProps<typeof DeckCardsSheet>;
 type ReviewProps = React.ComponentProps<typeof DeckReviewSettingsSheet>;
@@ -188,6 +193,17 @@ jest.mock("@/lib/study/daily-queue", () => ({
   addStudyMore: jest.fn(async () => undefined),
 }));
 jest.mock("@/components/ui/Toast", () => ({ Toast: () => null }));
+// WP-25: whether Home offers protected configuration changes; each card has its own tests.
+jest.mock("@/components/habit/TimingOfferCard", () => ({ TimingOfferCard: jest.fn(() => null) }));
+jest.mock("@/components/habit/HijriCheckCard", () => ({ HijriCheckCard: jest.fn(() => null) }));
+jest.mock("@/components/habit/WelcomeBackHomeCard", () => ({
+  ElsewhereBackCard: jest.fn(() => null),
+  WelcomeBackHomeCard: jest.fn(() => null),
+}));
+jest.mock("@/lib/engagement/welcome-back", () => {
+  const actual = jest.requireActual<typeof import("@/lib/engagement/welcome-back")>("@/lib/engagement/welcome-back");
+  return { ...actual, welcomeBackPlacement: jest.fn(actual.welcomeBackPlacement) };
+});
 jest.mock("@/components/achievements/AchievementUnlockToast", () => ({ AchievementUnlockToast: () => null }));
 
 function cards() {
@@ -278,6 +294,9 @@ function width(value: number) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest
+    .mocked(welcomeBackPlacement)
+    .mockImplementation(jest.requireActual<typeof import("@/lib/engagement/welcome-back")>("@/lib/engagement/welcome-back").welcomeBackPlacement);
   mockParams = {};
   mockHabit = null;
   mockWird = undefined;
@@ -709,6 +728,39 @@ describe.each(["en", "ar"] satisfies ("en" | "ar")[])("the daily study header in
     expect(mockRouterPush).toHaveBeenCalledWith({
       pathname: "/(tabs)/settings",
       params: { category: "general", section: "daily-study" },
+    });
+  });
+
+  it("offers no timing, Hijri, keep-elsewhere or reminder changes while practice settings are locked (WP-25)", async () => {
+    jest.mocked(welcomeBackPlacement).mockReturnValue("engagement");
+    mockWird = pagePlanWird();
+    const returned = (settingsLocked: boolean) => {
+      const base = habitOverview(true, 1);
+      return {
+        ...base,
+        days: [{ localDate: "2026-11-20", status: "done", fullMet: false }],
+        settings: { ...parseHabitSettings(new Map()), ...base.settings, elsewhere: "2026-11-21", settingsLocked },
+      } as unknown as HabitOverview;
+    };
+    mockHabit = returned(true);
+    (await home({ openDecks: false })).unmount();
+    expect(TimingOfferCard).not.toHaveBeenCalled();
+    expect(HijriCheckCard).not.toHaveBeenCalled();
+    expect(ElsewhereBackCard).not.toHaveBeenCalled();
+    expect(jest.mocked(WelcomeBackHomeCard).mock.calls.at(-1)?.[0]).toMatchObject({
+      reminderChangesAllowed: false,
+      elsewhereAvailable: false,
+    });
+
+    jest.clearAllMocks();
+    mockHabit = returned(false);
+    await home({ openDecks: false });
+    expect(TimingOfferCard).toHaveBeenCalled();
+    expect(HijriCheckCard).toHaveBeenCalled();
+    expect(ElsewhereBackCard).toHaveBeenCalled();
+    expect(jest.mocked(WelcomeBackHomeCard).mock.calls.at(-1)?.[0]).toMatchObject({
+      reminderChangesAllowed: true,
+      elsewhereAvailable: true,
     });
   });
 

@@ -768,6 +768,44 @@ describe("planNotifications", () => {
     expect(ny.slots[0].at.toISOString()).toBe("2026-11-01T10:20:00.000Z");
   });
 
+  it("words the full revision portion only on today's reminders, in the plan's unit (WP-25)", () => {
+    const HZ = new Set(["notifTWirdP6", "notifTWirdZ10"]);
+    // Past the first week, so the morning reminder comes from the wird family.
+    const plans = (revisionToday: PlannerInput["revisionToday"], showZayt: boolean, doneToday = false) =>
+      Array.from({ length: 10 }, (_, i) =>
+        planNotifications(
+          input({
+            habit: { days: days(streak(40, doneToday ? 0 : -1)), pause: null },
+            setupDate: addDays(TODAY, -60),
+            revisionToday,
+            showZayt,
+            random: () => i / 10,
+          }),
+        ),
+      ).flatMap((result) => result.slots);
+    const hz = (slots: ReturnType<typeof plans>) => slots.filter((slot) => HZ.has(slot.templateId));
+    for (const showZayt of [false, true]) {
+      const pages = hz(plans({ unit: "pages", pages: 3 }, showZayt));
+      expect(pages.length).toBeGreaterThan(0);
+      for (const slot of pages) {
+        expect(slot.localDate).toBe(TODAY);
+        expect(slot.vars.fullStep).toBe("pages:3");
+      }
+    }
+    const ayahs = hz(plans({ unit: "ayahs", ayahs: 12 }, false));
+    expect(ayahs.length).toBeGreaterThan(0);
+    for (const slot of ayahs) {
+      expect(slot.localDate).toBe(TODAY);
+      expect(slot.vars.fullStep).toBe("ayahs:12");
+      expect(renderNotification(slot, "en", () => null).body).toContain("12 ayahs");
+    }
+    expect(hz(plans(null, false))).toEqual([]);
+    // With today done, tomorrow's ordinary morning reminders never carry today's portion.
+    const tomorrow = plans({ unit: "pages", pages: 3 }, true, true);
+    expect(tomorrow.some((slot) => slot.localDate === addDays(TODAY, 1) && templateById(slot.templateId)?.family === "wird")).toBe(true);
+    expect(hz(tomorrow)).toEqual([]);
+  });
+
   it("chooses templates that only mention known values, and not one page when the minimum is higher", () => {
     const result = planNotifications(input({ minimum: { pages: 2, minutes: 10 } }));
     for (const slot of result.slots) {
