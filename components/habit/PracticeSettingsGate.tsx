@@ -5,7 +5,16 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Text } from "@/components/ui/Text";
 import { useDatabase } from "@/lib/database/provider";
-import { confirmDeviceCredential, readSettingsLock, writeSettingsLock } from "@/lib/engagement/settings-lock";
+import {
+  confirmDeviceCredential,
+  endSettingsGrant,
+  enterSettingsGate,
+  grantSettings,
+  leaveSettingsGate,
+  readSettingsLock,
+  settingsGrantActive,
+  writeSettingsLock,
+} from "@/lib/engagement/settings-lock";
 import { readHabitSettings } from "@/lib/habit/settings";
 import { emitHabitChanged, subscribeHabitChanged } from "@/lib/habit/use-habit-overview";
 import { subscribeSyncCompleted } from "@/lib/sync/events";
@@ -35,41 +44,50 @@ function NativeGate({ children, configure = false, lockedRef, onLockedLayout }: 
   useFocusEffect(
     useCallback(() => {
       let read = 0;
-      const refresh = (relock: boolean) => {
+      // A grant from another gated screen carries over; otherwise a locked block stays locked.
+      const refresh = () => {
         const request = ++read;
-        if (relock) {
-          visit.current++;
-          requesting.current = false;
-          setBusy(false);
-          setStatus("loading");
-          setUnavailable(false);
-        }
         void Promise.all([readSettingsLock(db), configure ? readHabitSettings(db) : null])
           .then(([locked, settings]) => {
             if (request !== read) return;
             setChild(settings?.profile === "child");
-            setStatus((previous) => (!locked ? "open" : !relock && previous === "granted" ? "granted" : "locked"));
+            setStatus(!locked ? "open" : settingsGrantActive() ? "granted" : "locked");
           })
           .catch(() => {
             if (request === read) setStatus("failed");
           });
       };
-      retry.current = () => refresh(true);
-      refresh(true);
-      const unsubscribe = subscribeHabitChanged(() => refresh(false));
-      const restored = subscribeSyncCompleted((result) => {
-        if (result.accountRestored || result.localDataReplaced) refresh(true);
-      });
-      const app = AppState.addEventListener("change", (state) => {
-        if (state === "active") refresh(false);
-        else setStatus((previous) => (previous === "granted" ? "locked" : previous));
-      });
-      return () => {
+      // Drops a prompt in flight and this screen's unlock, without hiding a block that was open.
+      const relock = () => {
         visit.current++;
-        read++;
         requesting.current = false;
         setBusy(false);
+        setUnavailable(false);
+        setStatus((previous) => (previous === "granted" ? "locked" : previous));
+      };
+      enterSettingsGate();
+      relock();
+      retry.current = () => {
         setStatus("loading");
+        refresh();
+      };
+      refresh();
+      const unsubscribe = subscribeHabitChanged(refresh);
+      const restored = subscribeSyncCompleted((result) => {
+        if (!result.accountRestored && !result.localDataReplaced) return;
+        endSettingsGrant();
+        relock();
+        refresh();
+      });
+      const app = AppState.addEventListener("change", (state) => {
+        if (state === "active") return refresh();
+        endSettingsGrant();
+        setStatus((previous) => (previous === "granted" ? "locked" : previous));
+      });
+      return () => {
+        read++;
+        relock();
+        leaveSettingsGate();
         unsubscribe();
         restored();
         app.remove();
@@ -90,9 +108,14 @@ function NativeGate({ children, configure = false, lockedRef, onLockedLayout }: 
         setUnavailable(result === "unavailable");
         return;
       }
-      if (AppState.currentState !== "active") return;
+      // Android 10 and older confirm a PIN in a separate activity, so the result arrives while this
+      // one is still in the background, just before it resumes. Apply it once the app is active.
+      await untilActive();
+      if (current !== visit.current) return;
       if (change !== undefined) await writeSettingsLock(db, change);
       if (current !== visit.current || AppState.currentState !== "active") return;
+      if (change === false) endSettingsGrant();
+      else grantSettings();
       setStatus(change === false ? "open" : "granted");
       if (change !== undefined) emitHabitChanged();
     } catch {
@@ -152,4 +175,15 @@ function NativeGate({ children, configure = false, lockedRef, onLockedLayout }: 
       {children}
     </>
   );
+}
+
+function untilActive(): Promise<void> {
+  if (AppState.currentState === "active") return Promise.resolve();
+  return new Promise((resolve) => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active") return;
+      subscription.remove();
+      resolve();
+    });
+  });
 }
