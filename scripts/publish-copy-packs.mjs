@@ -6,7 +6,8 @@
 // recorded review (reviewedBy and reviewedAt) for both English and Arabic stops the build. Drafts
 // stay in content/copy-packs/drafts/, which this script never reads. The device checks every line
 // again (lib/engagement/copy-packs.ts); tests/unit/engagement-copy-pack.test.ts runs the same
-// checks over every pack here, drafts included.
+// checks over every pack here, drafts included, and the deploy job runs it, so a published pack
+// with a line the device would drop stops the deploy.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -14,6 +15,11 @@ import { fileURLToPath } from "node:url";
 
 const PACK_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+/**
+ * The most packs the apps accept in one manifest (COPY_PACKS_MAX in lib/engagement/copy-packs.ts).
+ * A longer manifest fails on every device and no pack in it is used, so the build stops instead.
+ */
+export const COPY_PACKS_MAX = 24;
 
 export class CopyPackError extends Error {}
 
@@ -39,6 +45,11 @@ export function publishCopyPacks(sourceDir, targetDir) {
         .map((entry) => entry.name)
         .sort()
     : [];
+  if (files.length > COPY_PACKS_MAX) {
+    throw new CopyPackError(
+      `${files.length} packs, but the apps accept at most ${COPY_PACKS_MAX}. Retire the oldest packs from content/copy-packs/ (docs/copy-packs.md)`,
+    );
+  }
   const packs = [];
   let latest = "";
   for (const file of files) {

@@ -5,12 +5,14 @@ Copy packs add Zayt lines without an app release (engagement spec v4, D-38). Hum
 ## How a pack reaches a phone
 
 1. A pack is a JSON file in `content/copy-packs/`. Drafts live in `content/copy-packs/drafts/`, which nothing publishes.
-2. `npm run build:web` runs `scripts/prepare-web-data.sh`, which runs `scripts/publish-copy-packs.mjs`. It copies each pack byte for byte to `public/data/copy-packs/` and writes `manifest.json` with each pack's SHA-256. It stops the build when a pack lacks a recorded review in either language.
+2. `npm run build:web` runs `scripts/prepare-web-data.sh`, which runs `scripts/publish-copy-packs.mjs`. It copies each pack byte for byte to `public/data/copy-packs/` and writes `manifest.json` with each pack's SHA-256. It stops the build when a pack lacks a recorded review in either language, or when there are more than 24 packs. The deploy job also runs `tests/unit/engagement-copy-pack.test.ts`, so a published pack with any line the device would drop stops the deploy.
 3. The deployed site serves them at `https://hafizquran.app/data/copy-packs/`. Caddy sends `no-cache` for everything outside `/_expo/static/` and `/assets/`, so a new manifest is seen on the next check.
 4. The apps check the manifest at most once a week (after a failure, once a day), on start, on return to the app and in the Android background work, while Settings > Zayt > New Zayt lines, Show Zayt and Zayt talks are on. Web fetches from its own origin. The requests carry nothing about the user.
-5. On the device, `lib/engagement/copy-packs.ts` checks each pack against the manifest hash, its schema and its review, and checks every line against the pack rules and the full 8.0 copy lint, counting the bundled bank and the packs listed before it. A failing pack or line is dropped and logged in the local engagement log (`copy_pack_drop`); the rest is used. Cached packs are checked again on each load, so a newer app with stricter rules never uses a line an older one accepted.
+5. On the device, `lib/engagement/copy-packs.ts` checks each pack against the manifest hash, its schema and its review, and checks every line against its own schema, the pack rules and the full 8.0 copy lint, counting the bundled bank and the packs listed before it. A failing pack or line is dropped and logged in the local engagement log (`copy_pack_drop`); the rest is used. Cached packs are checked again on each load, so a newer app with stricter rules never uses a line an older one accepted.
 
 Removing a pack from `content/copy-packs/` removes it from the next manifest, and phones drop it at their next check.
+
+The apps accept at most 24 packs in a manifest. A longer manifest would fail on every phone and no pack in it would be used, so the build refuses it. Retire packs oldest first: when a new pack would be the 25th, delete the oldest monthly pack in the same change. By then its lines have run their course, and the line memory and 10-day rule work the same on the remaining pool.
 
 ## Pack format
 
@@ -57,7 +59,7 @@ The copy-pack editor is the owner or a writer the owner names. The editor owns t
 - One pack a month, with at least 6 new lines per family above, per language.
 - A seasonal pack before Ramadan, published at least a week before the 1st.
 - Each Arabic line is written in Arabic from Zayt's premise list (spec 5.1), not translated, and reviewed by a native Arabic reader, who is named in `review.ar`. The English reviewer is named in `review.en`.
-- To publish: run the test above, add both review entries, move the file from `drafts/` to `content/copy-packs/`, and deploy the web app. The build refuses a pack without both reviews.
+- To publish: run the test above, add both review entries, move the file from `drafts/` to `content/copy-packs/`, and deploy the web app. The build refuses a pack without both reviews. With 24 packs already published, retire the oldest in the same change.
 - Freshness is measured on the device by M-21 (spec 9): at least 20 percent of Zayt impressions should be lines first seen in the last 30 days from month 3.
 
 | Pack | For | State |

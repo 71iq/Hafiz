@@ -20,6 +20,7 @@ import {
   COPY_PACK_DIRECTORY,
   COPY_PACK_MANIFEST_PATH,
   COPY_PACK_RETRY_HOURS,
+  COPY_PACKS_MAX,
   parseCopyPackManifest,
   type CachedCopyPack,
 } from "@/lib/engagement/copy-packs";
@@ -40,7 +41,7 @@ const cacheSchema = z.object({
   manifestVersion: z.number().int().nullable(),
   packs: z
     .array(z.object({ id: z.string().max(40), sha256: z.string().regex(/^[0-9a-f]{64}$/), text: z.string().max(TEXT_LIMIT) }))
-    .max(24),
+    .max(COPY_PACKS_MAX),
 });
 export type CopyPackCache = z.infer<typeof cacheSchema>;
 

@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { CopyPackError, publishCopyPacks } from "../publish-copy-packs.mjs";
+import { COPY_PACKS_MAX, CopyPackError, publishCopyPacks } from "../publish-copy-packs.mjs";
 
 const REVIEW = {
   en: { reviewedBy: "Editor", reviewedAt: "2026-12-01" },
@@ -62,4 +62,16 @@ test("writes an empty manifest with no reviewed packs and removes packs no longe
   write(target, "2026-11.json", "{}");
   assert.deepEqual(publishCopyPacks(source, target), { version: 0, packs: [] });
   assert.deepEqual(fs.readdirSync(target), ["manifest.json"]);
+});
+
+test("refuses more packs than the apps accept, and keeps that limit equal to the device's", (t) => {
+  const { source, target } = folders(t);
+  const id = (n) => `pack-${String(n).padStart(2, "0")}`;
+  for (let n = 1; n <= COPY_PACKS_MAX; n += 1) write(source, `${id(n)}.json`, { schema: 1, id: id(n), review: REVIEW, lines: [LINE] });
+  assert.equal(publishCopyPacks(source, target).packs.length, COPY_PACKS_MAX);
+  const extra = id(COPY_PACKS_MAX + 1);
+  write(source, `${extra}.json`, { schema: 1, id: extra, review: REVIEW, lines: [LINE] });
+  assert.throws(() => publishCopyPacks(source, target), (error) => error instanceof CopyPackError && /at most 24/.test(error.message));
+  const device = fs.readFileSync(new URL("../../lib/engagement/copy-packs.ts", import.meta.url), "utf8");
+  assert.match(device, new RegExp(`export const COPY_PACKS_MAX = ${COPY_PACKS_MAX};`));
 });
