@@ -7,7 +7,7 @@ import { strings } from "@/lib/i18n/strings";
 import type { DayClock } from "@/lib/notifications/clock";
 import { prayerLabel } from "@/lib/notifications/templates";
 import type { PrayerName } from "@/lib/prayer/times";
-import { joinSentences, keepNumbersTogether, type WidgetPlanFacts } from "@/lib/widget/copy";
+import { joinSentences, keepNumbersTogether, planAt, type WidgetPlanFacts } from "@/lib/widget/copy";
 import { utf8Length, WidgetTimelineError } from "@/lib/widget/schema";
 import {
   WIDGET_MAX_BYTES,
@@ -85,7 +85,11 @@ export type PageWidgetInput = Readonly<{
   sittingPrayer: (date: LocalDate) => PrayerName | null;
 }>;
 
-/** Today counts and the wird is done: 4.10's "done" row. */
+/**
+ * Today counts: 4.10's "done" row once no review is left. "done" itself already means that; a
+ * milestone, a return day and a kept earn-back are chosen before the review check (stateOf), so with
+ * review left they show DAY-KEPT's content, as "safe" does.
+ */
 const DONE: ReadonlySet<WidgetState> = new Set<WidgetState>(["done", "milestone", "welcome", "earn_back_done"]);
 const DEFAULT_MINIMUM = { pages: 1, minutes: 5 } as const;
 
@@ -98,8 +102,9 @@ type Content = Omit<PageWidgetEntry, "startsAt">;
  *   minimum; the tap opens the resolver's step.
  * - DAY-KEPT (the minimum met, review left): the same page or review, with "Today counts. Review
  *   left", as Home and the Zayt widget say (GOAL-04), not "Done today".
- * - done: "Done today", with the next sitting after a prayer anchor; the tap opens Home.
- * - start: a beginner's first lines and their size.
+ * - done (and a milestone, return or earn-back day with no review left): "Done today", with the next
+ *   sitting after a prayer anchor; the tap opens Home.
+ * - start: a beginner's first lines, in every state but done, with today's size on an open day.
  * - a make-up: the page or review with "Yesterday still counts".
  * - a day off (excuse, pause, rest day): the page or review without the minimum, opening Home.
  * With Show numbers off the second line carries no step, page count or line count.
@@ -129,33 +134,44 @@ function pageContent(
     };
   };
 
-  if (DONE.has(entry.state)) {
+  // The same review-left rule as the Zayt widget's state: today's facts, and review left for certain
+  // once more comes due.
+  const kept = entry.state === "safe" || (DONE.has(entry.state) && planAt(plan, clock, new Date(at)).reviewLeft);
+  if (DONE.has(entry.state) && !kept) {
     const prayer = input.sittingPrayer(addDays(date, 1));
     const next = prayer ? render("w.nextSitting.after", { prayer: prayerLabel(prayer, language) }) : null;
     return label(s["wp.done"], next ? render("wp.next.sitting", { nextSitting: next }) : null, "home");
   }
 
-  const start = input.page?.start ?? null;
-  if (entry.state === "begin" && start) {
-    const title = render("wp.start", { surah: start.surah }) ?? s["wp.ayah"];
-    const size = showNumbers && start.newLines > 0 ? formatNewLines(start.newLines, language) : null;
-    return label(title, size, entry.tap);
-  }
-
   // Today's facts hold until more review comes due later today; later dates have none (LR-5).
   const today = date === plan.date && (plan.moreDueAt === null || at < plan.moreDueAt.getTime());
+  const makeUp = entry.state === "make_up";
+  const first = today && plan.plan === "pages" ? (input.page?.first ?? null) : null;
+
+  // A beginner has no page card, so no page is due on any day until the first page is memorized: the
+  // widget names the first lines whatever the day's state, not a review that does not exist. The
+  // facts change only through the app, which republishes. The size is today's.
+  const start = input.page?.start ?? null;
+  if (start && !first) {
+    const title = render("wp.start", { surah: start.surah }) ?? s["wp.ayah"];
+    let detail: string | null = null;
+    if (kept) detail = s["w.safe"];
+    else if (makeUp) detail = s["w.makeup.plain"];
+    else if (entry.state === "day_off") detail = null;
+    else if (showNumbers && start.newLines > 0 && date === plan.date) detail = formatNewLines(start.newLines, language);
+    return label(title, detail, entry.tap, makeUp);
+  }
+
   const unit = plan.plan === "ayah" ? "ayah" : "page";
   const minimum = input.minimum ?? DEFAULT_MINIMUM;
   const tally = today ? (plan.tally ?? null) : null;
   const progress = tally !== null && !tally.memorizeStep && (tally.pageUnits > 0 || tally.countedMs > 0);
-  const makeUp = entry.state === "make_up";
   const step = (progress ? minimumLeft(minimum, tally, unit) : null) ?? fullMinimum(minimum, unit);
-  const first = today && plan.plan === "pages" ? (input.page?.first ?? null) : null;
   const page = first ? render("wp.next", { surah: first.surah, page: first.page }) : null;
   const title = page?.replace(/ ([0-9\u0660-\u0669]+)$/, "\u00a0$1") ?? s["wp.ayah"];
 
   let detail: string | null = null;
-  if (entry.state === "safe") detail = s["w.safe"];
+  if (kept) detail = s["w.safe"];
   else if (makeUp) detail = s["w.makeup.plain"];
   else if (entry.state === "day_off") detail = null;
   else if (showNumbers && first && plan.pagesLeft > 0) detail = render("wp.today", { pages: plan.pagesLeft, step });
@@ -176,12 +192,22 @@ function sameContent(a: Content, b: Content): boolean {
  */
 export function buildPageWidgetTimeline(main: WidgetTimeline, input: PageWidgetInput): PageWidgetTimeline | null {
   if (input.plan.plan === "none") return null;
+  // The main timeline drops an instant where the Zayt widget looks the same, but more review coming
+  // due always changes this widget (today's page goes, a done day is kept), so it is kept here.
+  const instants = main.entries.map((entry) => entry.startsAt);
+  const moreDue = input.plan.moreDueAt?.getTime() ?? null;
+  if (moreDue !== null && moreDue > main.generatedAt && moreDue < main.expiresAt && !instants.includes(moreDue)) {
+    instants.push(moreDue);
+    instants.sort((a, b) => a - b);
+  }
   const entries: PageWidgetEntry[] = [];
-  for (const entry of main.entries) {
-    const content = pageContent(entry, entry.startsAt, input);
+  let index = 0;
+  for (const startsAt of instants) {
+    while (index + 1 < main.entries.length && main.entries[index + 1].startsAt <= startsAt) index += 1;
+    const content = pageContent(main.entries[index], startsAt, input);
     const last = entries[entries.length - 1];
     if (last && sameContent(last, content)) continue;
-    entries.push({ startsAt: entry.startsAt, ...content });
+    entries.push({ startsAt, ...content });
   }
   return {
     version: PAGE_WIDGET_VERSION,

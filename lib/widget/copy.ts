@@ -359,7 +359,7 @@ export function joinSentences(parts: readonly (string | null | undefined)[]): st
  * Today's plan facts apply at `at` while it is still their date and no more review has come due.
  * From moreDueAt until midnight review is left for certain, so the plan line is hidden.
  */
-function planAt(plan: WidgetPlanFacts, clock: DayClock, at: Date): { valid: boolean; reviewLeft: boolean } {
+export function planAt(plan: WidgetPlanFacts, clock: DayClock, at: Date): { valid: boolean; reviewLeft: boolean } {
   if (clock.dateOf(at) !== plan.date) return { valid: false, reviewLeft: false };
   if (plan.moreDueAt && at.getTime() >= plan.moreDueAt.getTime()) return { valid: false, reviewLeft: true };
   return { valid: true, reviewLeft: plan.reviewLeft };

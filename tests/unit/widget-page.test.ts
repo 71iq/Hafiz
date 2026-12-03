@@ -170,6 +170,64 @@ describe("Today's page widget content (engagement 4.10)", () => {
     expect(entry({ days: [], plan: pagePlan(D, 0), page: start, showNumbers: false }).detail).toBeNull();
   });
 
+  it("keeps naming a beginner's first lines after day 1, when no review exists yet", () => {
+    // Day 1 memorized the first chunk of page 604; no page card exists until the page is whole.
+    const start: PageWidgetFacts = { first: null, start: { surah: "Surah An-Nas", newLines: 3 } };
+    const options: WidgetOptions = { days: done("2026-11-22", "2026-11-22"), plan: pagePlan(D, 0), page: start };
+    expect(entryAt(build(options).main, at(D, 9)).state).toBe("open_day");
+    expect(entry(options)).toMatchObject({
+      title: "Your first lines: Surah An-Nas",
+      detail: "3 new lines",
+      tap: "wird",
+    });
+    // The evening and later dates too, without today's size on a later date.
+    const { page } = build(options);
+    expect(pageAt(page!, at(D, 21, 30)).title).toBe("Your first lines: Surah An-Nas");
+    for (const item of page!.entries) expect(item.title).not.toBe("Your review is ready");
+    // Minimum met with new lines still left: the first lines with "Today counts. Review left".
+    const keptOptions = { ...options, days: done("2026-11-22", D), plan: { ...pagePlan(D, 0), reviewLeft: true } };
+    expect(entry(keptOptions)).toMatchObject({
+      title: "Your first lines: Surah An-Nas",
+      detail: "Today counts. Review left",
+    });
+    // Tomorrow opens as an ordinary day: the first lines, without today's size.
+    const tomorrow = pageAt(build(keptOptions).page!, at(addDays(D, 1), 9));
+    expect(tomorrow).toMatchObject({ title: "Your first lines: Surah An-Nas", detail: null, tap: "wird" });
+    const arabic = entry({
+      ...options,
+      language: "ar",
+      page: { first: null, start: { surah: "سورة الناس", newLines: 3 } },
+    });
+    expect(arabic.title).not.toBe(strings.ar["wp.ayah"]);
+  });
+
+  it("says Done today on a milestone, return or earn-back day only once no review is left", () => {
+    const cases: Record<"milestone" | "welcome" | "earn_back_done", WidgetOptions> = {
+      milestone: { days: done("2026-11-17", D) },
+      welcome: { days: [...done("2026-11-01", "2026-11-10"), day(D, "done")] },
+      earn_back_done: { days: [...done("2026-11-08", "2026-11-19"), day(D, "done")], now: at(D, 13) },
+    };
+    for (const [state, base] of Object.entries(cases)) {
+      const instant = base.now ?? at(D, 9);
+      const left = { ...base, plan: pagePlan(D, 2) };
+      expect(entryAt(build(left).main, instant).state).toBe(state);
+      expect(entry(left, instant)).toMatchObject({
+        title: "Surah Al-Mulk, page 562",
+        detail: "Today counts. Review left",
+        tap: "wird",
+      });
+      const finished = { ...base, plan: { ...pagePlan(D, 0), reviewLeft: false } };
+      expect(entry(finished, instant)).toMatchObject({ title: "Done today", tap: "home" });
+    }
+    // After more review comes due later today, review is left for certain.
+    const later = { ...cases.milestone, plan: { ...pagePlan(D, 0), reviewLeft: false, moreDueAt: at(D, 15) } };
+    expect(entry(later, at(D, 9)).title).toBe("Done today");
+    expect(entry(later, at(D, 16))).toMatchObject({
+      title: "Your review is ready",
+      detail: "Today counts. Review left",
+    });
+  });
+
   it("says yesterday still counts while its make-up is open", () => {
     const makeUp = entry({ days: done("2026-11-11", "2026-11-21") });
     expect(makeUp).toMatchObject({ title: "Surah Al-Mulk, page 562", detail: "Yesterday still counts", tap: "wird" });
