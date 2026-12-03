@@ -42,6 +42,7 @@ import { loadStudyState } from "@/lib/study/resolve";
 import { widgetPinAvailable } from "@/lib/widget/offer";
 import { readWidgetOffer, widgetOfferRung, type WidgetOfferRung } from "@/lib/widget/settings";
 import { z } from "zod";
+import { loadCopyPacks } from "@/lib/engagement/copy-packs-load";
 
 /** Once-lines the session end showed (se.expect), by id, with the date. */
 export const SESSION_NOTES_KEY = "device_engagement_session_notes";
@@ -144,6 +145,8 @@ export async function loadSessionEndContext(
 ): Promise<SessionEndLoad> {
   const overview = result.overview;
   const today = overview?.today ?? localDateOf(now);
+  // D-38: the cached copy packs join the pools before a line is picked.
+  await loadCopyPacks(db);
   const [
     row,
     study,

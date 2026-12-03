@@ -1,6 +1,7 @@
 import { toArabicNumber } from "@/lib/arabic";
-import { renderCopy, type CopyValues } from "@/lib/engagement/copy";
+import { copyTemplate, renderCopy, type CopyValues } from "@/lib/engagement/copy";
 import { COPY_META, type CopyMeta } from "@/lib/engagement/copy-meta";
+import { activeCopyPackLines, copyPackVersion } from "@/lib/engagement/copy-pack-registry";
 import { premiseArcAllows } from "@/lib/engagement/premise-arcs";
 import { pooledStats, selectLine, type LineStats, type LineUse } from "@/lib/engagement/select";
 import type { StepAmount } from "@/lib/engagement/step";
@@ -351,14 +352,14 @@ function templateFromMeta(key: string, meta: CopyMeta): NotificationTemplate | n
     if (!required) return null;
     for (const name of required) needs.add(name);
   }
-  const en = notificationsStrings.en[key as NotificationStringKey];
+  const en = copyTemplate(key, { language: "en" }) ?? "";
   for (const match of en.matchAll(/\{\{([^}:]+)(?::\w+)?\}\}/g)) {
     const value = VARIABLE_VALUE[match[1]];
     if (!value) return null;
     needs.add(value);
   }
   if (/\bplan\b/i.test(en)) needs.add("hasPlan");
-  const sayToday = /\btoday/i.test(en) || /اليوم/.test(notificationsStrings.ar[key as NotificationStringKey]);
+  const sayToday = /\btoday/i.test(en) || /اليوم/.test(copyTemplate(key, { language: "ar" }) ?? "");
   if (sayToday && meta.fallback !== true) needs.add("awake");
   // 8.2.7 lines that say "yesterday" are true only on the day after the grace day.
   if (family === "graceUsed" && /yesterday/i.test(en)) needs.add("graceYesterday");
@@ -429,8 +430,33 @@ export const NOTIFICATION_TEMPLATES: readonly NotificationTemplate[] = [
 
 const BY_ID = new Map(NOTIFICATION_TEMPLATES.map((template) => [template.id, template]));
 
+let packTemplates: Readonly<{ version: number; list: readonly NotificationTemplate[]; byId: ReadonlyMap<string, NotificationTemplate> }> = {
+  version: -1,
+  list: [],
+  byId: new Map(),
+};
+
+/**
+ * The bundled templates and the active copy-pack lines (D-38, 3.9: downloaded lines join their
+ * family's pool). Rebuilt only when the active pack lines change.
+ */
+function allTemplates(): readonly NotificationTemplate[] {
+  const version = copyPackVersion();
+  if (packTemplates.version !== version) {
+    const list = activeCopyPackLines().flatMap((line) => {
+      const template = templateFromMeta(line.key, line.meta);
+      return template ? [template] : [];
+    });
+    packTemplates = { version, list, byId: new Map(list.map((template) => [template.id, template])) };
+  }
+  return packTemplates.list.length === 0 ? NOTIFICATION_TEMPLATES : [...NOTIFICATION_TEMPLATES, ...packTemplates.list];
+}
+
 export function templateById(id: string): NotificationTemplate | undefined {
-  return BY_ID.get(id);
+  const bundled = BY_ID.get(id);
+  if (bundled) return bundled;
+  allTemplates();
+  return packTemplates.byId.get(id);
 }
 
 /**
@@ -509,7 +535,7 @@ function eligiblePool(
   vars: TemplateVars,
 ): NotificationTemplate[] {
   const name = family ?? TYPE_FAMILY[type];
-  return NOTIFICATION_TEMPLATES.filter(
+  return allTemplates().filter(
     (template) => template.type === type && template.family === name && eligible(template, vars),
   );
 }
@@ -573,7 +599,7 @@ export function chooseTemplate(input: {
   const stats = statsByKey(input.stats);
   const familyName = input.family ?? TYPE_FAMILY[input.type];
   const familyKeys = new Set(
-    NOTIFICATION_TEMPLATES.filter((template) => template.family === familyName).map((template) => template.key),
+    allTemplates().filter((template) => template.family === familyName).map((template) => template.key),
   );
   return selectLine({
     candidates: pool,

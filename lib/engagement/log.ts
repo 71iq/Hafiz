@@ -19,6 +19,8 @@ import { ENGAGEMENT_ADDRESS_KEY } from "@/lib/habit/settings";
  * - `evening`: the evening kind the latest plan chose for a date's evening cue, with its stake
  *   class (2.5.1, P-17), one row per date, replaced by each replan that plans the cue.
  * - `intent`: the tomorrow intention chosen at a session end (STR-20, 7.2), with the date it is for.
+ * - `copy_pack_drop`: a downloaded copy pack, or lines of one, that failed the checks (P-16), keyed
+ *   by the pack id, with the reason or each dropped line and its rules.
  * Later packages add their own kinds (widget events, return answers, evening kinds, off-app entries);
  * the metrics read them by name and report nothing while none exist.
  */
@@ -37,7 +39,8 @@ export type EngagementLogKind =
   | "onboarding"
   | "month"
   | "return_answer"
-  | "intent";
+  | "intent"
+  | "copy_pack_drop";
 
 export type EngagementLogRow = Readonly<{
   id: string;

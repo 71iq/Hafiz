@@ -29,6 +29,7 @@ import { widgetAppearance } from "@/lib/widget/palette";
 import { readWidgetShowDeadline, readWidgetShowNumbers } from "@/lib/widget/settings";
 import { countAyahReviewsDue } from "@/lib/study/daily-queue";
 import type { WidgetBuildInput } from "@/lib/widget/timeline";
+import { loadCopyPacks } from "@/lib/engagement/copy-packs-load";
 
 export type { WidgetBuildInput } from "@/lib/widget/timeline";
 
@@ -214,6 +215,8 @@ export async function loadWidgetInput(db: AppDatabase, options: WidgetLoadOption
   const { now, language } = options;
   const clock = options.clock ?? deviceClock;
   const today = clock.dateOf(now);
+  // D-38: the cached copy packs join the pools before a line is picked.
+  await loadCopyPacks(db);
   const [days, habitSettings, location, prefs, showNumbers, showDeadline, wird, remediationDue, nextRemediation] =
     await Promise.all([
       readHabitDays(db),

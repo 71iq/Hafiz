@@ -17,7 +17,8 @@ import type { PermissionPrompt } from "@/lib/notifications/permission";
 import { INTENTION_EVENTS } from "@/lib/engagement/intention";
 import type { AddressForm } from "@/lib/engagement/address";
 import { renderCopy, type CopyLanguage, type CopyValues } from "@/lib/engagement/copy";
-import { COPY_META, type CopyMeta } from "@/lib/engagement/copy-meta";
+import { COPY_META, copyMetaOf, type CopyMeta } from "@/lib/engagement/copy-meta";
+import { copyPackKeys } from "@/lib/engagement/copy-pack-registry";
 import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import {
   isFullDay,
@@ -462,7 +463,7 @@ function hourOf(context: SessionEndContext): number {
 
 /** Whether a session-end Zayt line may show now (8.0 predicates). */
 function speechEligible(key: string, facts: EngagementFacts, context: SessionEndContext): boolean {
-  const meta = COPY_META[key as keyof typeof COPY_META] as CopyMeta | undefined;
+  const meta = copyMetaOf(key);
   if (!meta) return false;
   if (meta.adult && facts.child) return false;
   const hour = hourOf(context);
@@ -802,7 +803,8 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
         speechFamily = SPEECH.get("full") ?? [];
         break;
       default:
-        speechFamily = SPEECH.get("done") ?? [];
+        // D-38: downloaded copy-pack lines join the done pool.
+        speechFamily = [...(SPEECH.get("done") ?? []), ...copyPackKeys("session", "done")];
     }
     speechSlot = moment;
 

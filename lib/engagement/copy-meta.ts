@@ -1,3 +1,5 @@
+import { copyPackMeta } from "@/lib/engagement/copy-pack-registry";
+
 /**
  * Engagement spec v4, section 8: what each line in the copy bank is, for selection and for the copy lint.
  * Built from the spec's tables for the Release A surfaces; the strings themselves live in lib/i18n
@@ -713,6 +715,8 @@ export const COPY_META = {
   "set.zayt.title": { surface: "settings", family: "set", voice: "plain" },
   "set.zayt.sounds": { surface: "settings", family: "set", voice: "plain" },
   "set.zayt.soundsHint": { surface: "settings", family: "set", voice: "plain" },
+  "set.copyPacks": { surface: "settings", family: "set", voice: "plain" },
+  "set.copyPacksHint": { surface: "settings", family: "set", voice: "plain" },
   "set.zayt.talks": { surface: "settings", family: "set", voice: "plain" },
   "set.zayt.talksHint": { surface: "settings", family: "set", voice: "plain" },
   "up.permission.clock": { surface: "upgrade", family: "up", voice: "plain" },
@@ -1183,8 +1187,9 @@ export const COPY_META = {
 
 export type CopyKey = keyof typeof COPY_META;
 
+/** A bundled line's metadata, or a downloaded copy-pack line's (D-38) while its pack is active. */
 export function copyMetaOf(key: string): CopyMeta | undefined {
-  return (COPY_META as Readonly<Record<string, CopyMeta>>)[key];
+  return (COPY_META as Readonly<Record<string, CopyMeta>>)[key] ?? copyPackMeta(key);
 }
 
 /** The keys of one surface and family, in bank order. */

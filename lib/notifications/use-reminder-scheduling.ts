@@ -2,6 +2,7 @@ import { useNavigationContainerRef, usePathname, useRootNavigationState } from "
 import { useEffect, useState } from "react";
 import { AppState, Platform } from "react-native";
 import { installedAppVersion } from "@/lib/app-update/build-info";
+import { refreshCopyPacks } from "@/lib/engagement/copy-packs-load";
 import { noteDeviceActive, type DevicePlatform } from "@/lib/engagement/devices";
 import { deviceClock } from "@/lib/notifications/clock";
 import { engagementStrings } from "@/lib/i18n/features/engagement";
@@ -61,6 +62,11 @@ export function useReminderScheduling(): void {
     const run = () => {
       if (active) rescheduleReminders(db, { language: uiLanguage }).catch(warn);
     };
+    // D-38: at most a weekly check for new copy packs; the next replan or Home load uses them.
+    const checkCopyPacks = () => {
+      refreshCopyPacks(db).catch((error: unknown) => console.warn("[Engagement] Copy pack check failed:", error));
+    };
+    checkCopyPacks();
     const strings = notificationsStrings[uiLanguage];
     configureReminderPlatform({
       channelName: strings.notifChannelName,
@@ -75,6 +81,7 @@ export function useReminderScheduling(): void {
     const appState = AppState.addEventListener("change", (state) => {
       if (state !== "active") return;
       zone = deviceZoneKey();
+      checkCopyPacks();
       void noteActive(db).finally(run);
     });
     const zoneTimer = setInterval(() => {

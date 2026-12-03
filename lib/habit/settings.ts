@@ -83,6 +83,11 @@ export const LEGACY_PROFILE_KEY = "habit_profile";
 /** Device-only preference for mascot speech. The Show Zayt setting separately controls artwork. */
 export const ZAYT_TALKS_KEY = "device_engagement_zayt_talks";
 export const ZAYT_SOUNDS_KEY = "device_zayt_sounds";
+/**
+ * Device-only: "New Zayt lines" (D-38), on unless "false". Outside the device_engagement_ prefix, so
+ * clearing engagement data keeps the choice and never turns downloads back on.
+ */
+export const COPY_PACKS_KEY = "device_copy_packs";
 /** Introduced with the Welcome profile choice. Older installations only have onboarding_completed. */
 export const ENGAGEMENT_ONBOARDING_KEY = "habit_engagement_onboarded";
 
@@ -142,6 +147,8 @@ export type HabitSettings = Readonly<{
   showZayt: boolean;
   zaytTalks: boolean;
   zaytSounds: boolean;
+  /** D-38: whether copy packs may be downloaded and used. */
+  copyPacks: boolean;
   settingsLocked: boolean;
   hafiz: boolean;
   setupDate: LocalDate | null;
@@ -240,6 +247,7 @@ export function parseHabitSettings(values: ReadonlyMap<string, string>, setupDat
     hafiz: false,
     zaytSounds: values.get(ZAYT_SOUNDS_KEY) !== "false",
     zaytTalks: values.get(ZAYT_TALKS_KEY) !== "false",
+    copyPacks: values.get(COPY_PACKS_KEY) !== "false",
     showZayt: values.get(HABIT_SETTING_KEYS.hideZayt) !== "true",
     showWeakSpots: values.get(HABIT_SETTING_KEYS.hideWeakSpots) !== "true",
     sleepTime: parseSleepTime(values.get(HABIT_SETTING_KEYS.sleepTime)),
@@ -264,7 +272,7 @@ export function parseHabitSettings(values: ReadonlyMap<string, string>, setupDat
 }
 
 export async function readHabitSettings(db: DatabaseExecutor): Promise<HabitSettings> {
-  const keys = [...Object.values(HABIT_SETTING_KEYS), PROFILE_KEY, ZAYT_TALKS_KEY, ZAYT_SOUNDS_KEY, SETTINGS_LOCK_KEY, PLAN_KEY, ENGAGEMENT_ONBOARDING_KEY];
+  const keys = [...Object.values(HABIT_SETTING_KEYS), PROFILE_KEY, ZAYT_TALKS_KEY, ZAYT_SOUNDS_KEY, COPY_PACKS_KEY, SETTINGS_LOCK_KEY, PLAN_KEY, ENGAGEMENT_ONBOARDING_KEY];
   const rows = await db.getAllAsync<{ key: string; value: string; updated_at: string | null }>(
     `SELECT key, value, updated_at FROM user_settings
      WHERE (key IN (${keys.map(() => "?").join(", ")}) OR key LIKE ? ESCAPE '\\') AND deleted_at IS NULL`,

@@ -128,6 +128,7 @@ import { parseSimilarCardId } from "@/lib/fsrs/similar-card-id";
 import { getSmartDeckCandidateCardIds, SMART_DECK_IDS } from "@/lib/fsrs/smart-decks";
 import { readDailyDeckIds } from "@/lib/study/daily-decks";
 import type { NotificationLogRow, PlannedSlot, ReminderPrefs } from "@/lib/notifications/types";
+import { loadCopyPacks } from "@/lib/engagement/copy-packs-load";
 
 const DAY_MS = 86_400_000;
 /** Days of the log a run reads for caps, late reminders and Later; the line history reads 90. */
@@ -1015,6 +1016,8 @@ async function writeLaterOffer(
 
 async function runReschedule(db: AppDatabase, now: Date, language?: Language, background = false): Promise<RescheduleResult> {
   const empty = { plan: null, kept: 0, created: 0, cancelled: 0, failed: 0 };
+  // D-38: the cached copy packs join the template pools before any slot picks a line.
+  await loadCopyPacks(db);
   // 3.9: the run is the one writer of the install salt the seeded picks read.
   await ensureLineSalt(db, now).catch((error: unknown) => {
     console.warn("[Reminders] Could not make the line salt:", error);

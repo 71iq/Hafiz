@@ -9,6 +9,7 @@
  * shows a placeholder or a claim it cannot fill.
  */
 import type { AddressForm } from "@/lib/engagement/address";
+import { copyPackTemplate } from "@/lib/engagement/copy-pack-registry";
 import { formatStep, type StepAmount } from "@/lib/engagement/step";
 import {
   formatDays,
@@ -149,14 +150,17 @@ export function fillTemplate(template: string, values: CopyValues, language: Cop
   return out + template.slice(last);
 }
 
-/** The template for `key` in `language`: the `__f` form in Arabic when it exists and the address is `f`. */
+/**
+ * The template for `key` in `language`: the `__f` form in Arabic when it exists and the address is
+ * `f`. A key outside the bundled bank is looked up among the active copy-pack lines (D-38).
+ */
 export function copyTemplate(key: string, options: CopyOptions): string | null {
   const map = strings[options.language] as Readonly<Record<string, string>>;
   if (options.language === "ar" && options.address === "f") {
     const feminine = map[`${key}__f`];
     if (feminine !== undefined) return feminine;
   }
-  return map[key] ?? null;
+  return map[key] ?? copyPackTemplate(key, options.language, options.address);
 }
 
 /** 8.0 `t(key, vars)`: the line for `key` with its values, or null when the key or a value is missing. */

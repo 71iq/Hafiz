@@ -315,7 +315,7 @@ const EN_STEP_SUBJECT = new RegExp(
 const EN_STEP_START = new RegExp(`(^|[.?!] )\\{\\{(${STEP_VARS})\\}\\}`);
 const AR_PREPOSITIONS = /(^|\s)(في|من|إلى|على|عن|بعد|قبل|نحو|منذ|حتى)\s*$/;
 
-const MOTIFS: readonly Readonly<{ name: string; en: RegExp; ar: RegExp }>[] = [
+export const MOTIFS: readonly Readonly<{ name: string; en: RegExp; ar: RegExp }>[] = [
   { name: "hop", en: /\bhops?\b/i, ar: /قفز/ },
   { name: "ready", en: /\bready\b/i, ar: /مستعد|جاهز/ },
   { name: "warm-up", en: /\bwarm|rehears|practic|stretch/i, ar: /إحماء|أتدرّب|تدرّبت|تمارين|تماري/ },

@@ -5652,6 +5652,14 @@
   "en": "Short sounds after practice and at milestones. They stay quiet during recitation, in silent or vibrate mode, and while other audio plays.",
   "ar": "أصوات قصيرة بعد الوِرد وعند بلوغ المحطات. تتوقف أثناء التلاوة وفي الوضع الصامت أو وضع الاهتزاز وعند تشغيل صوت آخر."
  },
+ "set.copyPacks": {
+  "en": "New Zayt lines",
+  "ar": "عبارات جديدة لزيت"
+ },
+ "set.copyPacksHint": {
+  "en": "Downloads new lines from hafizquran.app now and then. Nothing about you is sent.",
+  "ar": "ينزّل عبارات جديدة من hafizquran.app بين حين وآخر، دون إرسال أي شيء عنك."
+ },
  "set.zayt.talks": {
   "en": "Zayt talks",
   "ar": "كلام زيت"

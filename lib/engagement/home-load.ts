@@ -60,6 +60,7 @@ import {
   type HomeCardModel,
   type HomeLater,
 } from "@/lib/engagement/home-card";
+import { loadCopyPacks } from "@/lib/engagement/copy-packs-load";
 
 /** Once-notes (home.grace.start, home.longStreak, home.month.intro, home.grow.*) and the date each first showed. */
 export const HOME_NOTES_SEEN_KEY = "device_engagement_home_notes";
@@ -122,6 +123,8 @@ const KINDS: ReadonlySet<string> = new Set(EVENING_KINDS);
 
 export async function loadHomeCardContext(db: AppDatabase, overview: HabitOverview): Promise<HomeCardContext> {
   const today = overview.today;
+  // D-38: the cached copy packs join the pools before a line is picked.
+  await loadCopyPacks(db);
   const [prefs, location, evenings, picks, notes, finish, pendingLater, laterUsedOn, address, listener, ramadanPlan] = await Promise.all([
     readReminderPrefs(db),
     readPrayerLocation(db),

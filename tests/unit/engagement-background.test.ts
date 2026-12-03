@@ -161,17 +161,18 @@ describe("one periodic run (3.13)", () => {
     return {
       pull: step("pull"),
       settle: step("settle"),
+      copyPacks: step("copyPacks"),
       replan: step("replan"),
       publishWidget: step("publishWidget"),
       prune: step("prune"),
     };
   };
 
-  it("pulls, settles, replans, publishes the widget and prunes, in that order, under the lock", async () => {
+  it("pulls, settles, checks copy packs, replans, publishes the widget and prunes, in that order, under the lock", async () => {
     const order: string[] = [];
     const run = await runEngagementBackgroundWork(store.db, recordingSteps(order), { owner: "background:here", clock: () => NOW });
     expect(run).toEqual({ outcome: "done", failed: [] });
-    expect(order).toEqual(["pull", "settle", "replan", "publishWidget", "prune"]);
+    expect(order).toEqual(["pull", "settle", "copyPacks", "replan", "publishWidget", "prune"]);
     expect(await acquireEngagementLock(store.db, "foreground:here", NOW)).toBe(true);
   });
 
@@ -181,7 +182,7 @@ describe("one periodic run (3.13)", () => {
     const run = await runEngagementBackgroundWork(store.db, recordingSteps(order, "pull"), { owner: "background:here", clock: () => NOW });
     warn.mockRestore();
     expect(run).toEqual({ outcome: "done", failed: ["pull"] });
-    expect(order).toEqual(["pull", "settle", "replan", "publishWidget", "prune"]);
+    expect(order).toEqual(["pull", "settle", "copyPacks", "replan", "publishWidget", "prune"]);
   });
 
   it("does nothing while a foreground replan holds the lock", async () => {

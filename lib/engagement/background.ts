@@ -22,6 +22,7 @@ export function backgroundIntervalMinutes(linkCount: number): number {
  * a failed pull never keeps the reminders or the widget from being rebuilt.
  * - pull: habit days (and links, once they exist) when signed in and online;
  * - settle: the idempotent settle pass, which writes grace, rest-day and earn-back rows, never a wird day;
+ * - copyPacks: at most a weekly check for new copy packs (D-38), before the replan that uses them;
  * - replan: the 14-day reminder plan;
  * - publishWidget: the 7-day widget timeline;
  * - prune: the engagement log past its retention (the reminder run prunes its own log).
@@ -29,13 +30,14 @@ export function backgroundIntervalMinutes(linkCount: number): number {
 export type BackgroundSteps = Readonly<{
   pull: () => Promise<unknown>;
   settle: () => Promise<unknown>;
+  copyPacks: () => Promise<unknown>;
   replan: () => Promise<unknown>;
   publishWidget: () => Promise<unknown>;
   prune: () => Promise<unknown>;
 }>;
 
 export type BackgroundStep = keyof BackgroundSteps;
-const ORDER: readonly BackgroundStep[] = ["pull", "settle", "replan", "publishWidget", "prune"];
+const ORDER: readonly BackgroundStep[] = ["pull", "settle", "copyPacks", "replan", "publishWidget", "prune"];
 
 export type BackgroundRun = Readonly<
   | { outcome: "busy" }

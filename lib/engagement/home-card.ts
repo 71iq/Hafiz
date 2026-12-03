@@ -11,7 +11,8 @@
 import type { PrayerName } from "@/lib/prayer/times";
 import type { AddressForm } from "@/lib/engagement/address";
 import { renderCopy, type CopyLanguage, type CopyValues } from "@/lib/engagement/copy";
-import { COPY_META, type CopyMeta } from "@/lib/engagement/copy-meta";
+import { COPY_META, copyMetaOf, type CopyMeta } from "@/lib/engagement/copy-meta";
+import { copyPackKeys } from "@/lib/engagement/copy-pack-registry";
 import type { EngagementTimes } from "@/lib/engagement/clock";
 import type { EngagementView } from "@/lib/engagement/describe";
 import { earnBackPath } from "@/lib/engagement/earn-back-path";
@@ -765,13 +766,13 @@ function speechFamily(input: HomeCardInput, pose: HomeZaytPose, monthMet: boolea
 }
 
 function timeBound(key: string): boolean {
-  const meta = COPY_META[key as keyof typeof COPY_META] as CopyMeta | undefined;
+  const meta = copyMetaOf(key);
   return (meta?.preds ?? []).some((pred) => pred === "am" || pred === "pm");
 }
 
 /** Whether a Home Zayt line may show now (8.0 predicates). */
 function speechEligible(key: string, input: HomeCardInput, monthGoal: MonthGoal | null): boolean {
-  const meta = COPY_META[key as keyof typeof COPY_META] as CopyMeta | undefined;
+  const meta = copyMetaOf(key);
   if (!meta) return false;
   const { view } = input;
   if (meta.adult && view.facts.child) return false;
@@ -803,7 +804,8 @@ function speechValues(input: HomeCardInput, key: string): CopyValues {
  */
 function pickSpeech(input: HomeCardInput, family: string, slot: string, monthGoal: MonthGoal | null): HomeLine | null {
   const options = { language: input.language, address: input.address };
-  const bank = SPEECH.get(family) ?? [];
+  // D-38: downloaded copy-pack lines join their family's pool.
+  const bank = [...(SPEECH.get(family) ?? []), ...copyPackKeys("home", family)];
   // The month's own lines join the open and done days they fit (8.3 month2, month3).
   const extras =
     family === "open" || family === "done" ? (SPEECH.get("month") ?? []).filter((key) => key !== "home.z.month1") : [];

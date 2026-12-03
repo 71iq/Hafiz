@@ -8,7 +8,8 @@ import { Text } from "@/components/ui/Text";
 import type { AppDatabase } from "@/lib/database/types";
 import { deleteUserSetting, writeUserSetting } from "@/lib/database/user-settings";
 import { logEngagement } from "@/lib/engagement/log";
-import { HABIT_SETTING_KEYS, ZAYT_SOUNDS_KEY, ZAYT_TALKS_KEY } from "@/lib/habit/settings";
+import { clearCopyPacks, refreshCopyPacks } from "@/lib/engagement/copy-packs-load";
+import { COPY_PACKS_KEY, HABIT_SETTING_KEYS, ZAYT_SOUNDS_KEY, ZAYT_TALKS_KEY } from "@/lib/habit/settings";
 import { emitHabitChanged } from "@/lib/habit/use-habit-overview";
 import type { UIStrings } from "@/lib/i18n/strings";
 import { useZaytSettings } from "@/lib/zayt/presentation";
@@ -22,7 +23,8 @@ export function ZaytSettingsSection({ db, language, s }: { db: AppDatabase; lang
   useEffect(() => {
     if (!pending || !saved || writing) return;
     const stored = pending.key === HABIT_SETTING_KEYS.hideZayt ? saved.showZayt :
-      pending.key === ZAYT_TALKS_KEY ? saved.zaytTalks : saved.zaytSounds;
+      pending.key === ZAYT_TALKS_KEY ? saved.zaytTalks :
+      pending.key === COPY_PACKS_KEY ? saved.copyPacks : saved.zaytSounds;
     if (stored === pending.value) setPending(null);
   }, [pending, saved, writing]);
   if (!saved) return null;
@@ -43,8 +45,16 @@ export function ZaytSettingsSection({ db, language, s }: { db: AppDatabase; lang
         }
       } else {
         await writeUserSetting(db, key, String(next));
-        // M-09: turning off the voice or the sounds is an opt-out signal, kept on this device.
-        const optOut = key === ZAYT_TALKS_KEY ? "zayt_talks" : key === ZAYT_SOUNDS_KEY ? "zayt_sounds" : null;
+        // D-38: off removes the downloaded lines from the pools and the device at once; on checks now.
+        if (key === COPY_PACKS_KEY) {
+          if (next) refreshCopyPacks(db).catch(console.warn);
+          else await clearCopyPacks(db);
+        }
+        // M-09: turning off the voice, the sounds or new lines is an opt-out signal, kept on this device.
+        const optOut =
+          key === ZAYT_TALKS_KEY ? "zayt_talks" :
+          key === ZAYT_SOUNDS_KEY ? "zayt_sounds" :
+          key === COPY_PACKS_KEY ? "copy_packs" : null;
         if (!next && optOut) await logEngagement(db, { kind: "opt_out", key: optOut }).catch(console.warn);
       }
       emitHabitChanged();
@@ -79,6 +89,9 @@ export function ZaytSettingsSection({ db, language, s }: { db: AppDatabase; lang
       {row(showKey, s.habitSettingsZayt, s["set.zayt.hint"], shown)}
       {shown &&
         row(ZAYT_TALKS_KEY, s["set.zayt.talks"], s["set.zayt.talksHint"], value(ZAYT_TALKS_KEY, saved.zaytTalks))}
+      {shown &&
+        value(ZAYT_TALKS_KEY, saved.zaytTalks) &&
+        row(COPY_PACKS_KEY, s["set.copyPacks"], s["set.copyPacksHint"], value(COPY_PACKS_KEY, saved.copyPacks))}
       {shown &&
         zaytSoundSupported &&
         row(ZAYT_SOUNDS_KEY, s["set.zayt.sounds"], s["set.zayt.soundsHint"], value(ZAYT_SOUNDS_KEY, saved.zaytSounds))}

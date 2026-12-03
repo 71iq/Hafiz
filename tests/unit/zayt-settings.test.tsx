@@ -59,3 +59,32 @@ it("logs turning off Zayt's sounds and voice as M-09 opt-outs, and turning them 
     await store.close();
   }
 });
+
+it("offers New Zayt lines while Zayt talks, and turning it off removes downloaded lines and logs an opt-out", async () => {
+  mockPrefs = parseHabitSettings(new Map());
+  const store = await openOutboxDatabase();
+  try {
+    store.sql
+      .prepare("INSERT INTO user_settings (key, value, updated_at) VALUES ('device_engagement_copy_packs', '{}', 'x')")
+      .run();
+    const panel = () => <ZaytSettingsSection db={store.db} language="ar" s={strings.ar} />;
+    const view = render(panel());
+    const toggle = () => view.getByRole("switch", { name: strings.ar["set.copyPacks"] });
+    expect(toggle()).toBeChecked();
+    expect(view.getByText(strings.ar["set.copyPacksHint"])).toBeTruthy();
+    await act(async () => fireEvent(toggle(), "valueChange", false));
+    mockPrefs = await readHabitSettings(store.db);
+    view.rerender(panel());
+    expect(mockPrefs.copyPacks).toBe(false);
+    expect(toggle()).not.toBeChecked();
+    expect(store.sql.prepare("SELECT count(*) AS n FROM user_settings WHERE key = 'device_engagement_copy_packs'").get()?.n).toBe(0);
+    expect(store.sql.prepare("SELECT count(*) AS n FROM sync_queue WHERE row_id = 'device_copy_packs'").get()?.n).toBe(0);
+    expect((await readEngagementLog(store.db, { kinds: ["opt_out"] })).map((e) => e.key)).toEqual(["copy_packs"]);
+
+    mockPrefs = parseHabitSettings(new Map([["device_engagement_zayt_talks", "false"]]));
+    view.rerender(panel());
+    expect(view.queryByRole("switch", { name: strings.ar["set.copyPacks"] })).toBeNull();
+  } finally {
+    await store.close();
+  }
+});

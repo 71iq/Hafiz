@@ -7,6 +7,7 @@ import {
   ENGAGEMENT_TASK,
   runEngagementBackgroundWork,
 } from "@/lib/engagement/background";
+import { refreshCopyPacks } from "@/lib/engagement/copy-packs-load";
 import { lockOwner } from "@/lib/engagement/lock";
 import { pruneEngagementLog } from "@/lib/engagement/log";
 import { settleHabitDays } from "@/lib/habit/queries";
@@ -36,6 +37,7 @@ async function runPeriodicWork(): Promise<void> {
           await runBackgroundSync(db);
         },
         settle: () => settleHabitDays(db),
+        copyPacks: () => refreshCopyPacks(db),
         replan: async () => {
           // The channels first: after an update the app may never have opened to create Extras, and
           // Android drops a notification posted to a channel that does not exist.

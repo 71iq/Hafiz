@@ -1,5 +1,6 @@
 import { renderCopy, type CopyValues } from "@/lib/engagement/copy";
-import { COPY_META, type CopyMeta } from "@/lib/engagement/copy-meta";
+import { COPY_META, copyMetaOf, type CopyMeta } from "@/lib/engagement/copy-meta";
+import { copyPackKeys } from "@/lib/engagement/copy-pack-registry";
 import type { EngagementTimes } from "@/lib/engagement/clock";
 import type { RealDeadline } from "@/lib/engagement/deadline";
 import { earnBackPath } from "@/lib/engagement/earn-back-path";
@@ -487,6 +488,11 @@ const AM_ONLY: ReadonlySet<string> = new Set(
     .map(([key]) => key),
 );
 
+/** A bundled or copy-pack line (D-38) that shows only before noon. */
+function amOnly(key: string): boolean {
+  return AM_ONLY.has(key) || (copyMetaOf(key)?.preds ?? []).includes("am");
+}
+
 /** engagement_log surface for the widget's stored line picks (D-10). */
 export const WIDGET_PICK_SURFACE = "widget";
 
@@ -528,7 +534,7 @@ function familyLine(
   }>,
 ): Picked | null {
   const render = (key: string): Picked | null => {
-    if (options.child && (COPY_META as Readonly<Record<string, CopyMeta>>)[key]?.adult) return null;
+    if (options.child && copyMetaOf(key)?.adult) return null;
     const rendered = renderCopy(key, values, { language: options.language });
     const text = rendered === null ? null : keepNumbersTogether(rendered);
     return text !== null && text.length <= WIDGET_LINE_MAX ? { key, text } : null;
@@ -537,13 +543,13 @@ function familyLine(
   // gives way after noon to the next one that may show.
   const pick = (keys: readonly string[]): Picked | null => {
     const fits = keys.map(render).filter((line): line is Picked => line !== null);
-    const shown = fits.filter((line) => options.morning || !AM_ONLY.has(line.key));
+    const shown = fits.filter((line) => options.morning || !amOnly(line.key));
     if (shown.length === 0) return null;
     const stored = options.picks?.get(widgetPickId(options.date, family.id));
     const keptLine = shown.find((line) => line.key === stored);
     if (keptLine) return keptLine;
     // The morning's `am` line still fits but not after noon: the afternoon line has its own slot.
-    const afternoon = !options.morning && AM_ONLY.has(stored ?? "") && fits.some((line) => line.key === stored);
+    const afternoon = !options.morning && amOnly(stored ?? "") && fits.some((line) => line.key === stored);
     const slot = afternoon ? widgetAfternoonSlot(family.id) : undefined;
     if (slot) {
       const storedAfternoon = options.picks?.get(widgetPickId(options.date, slot));
@@ -561,7 +567,8 @@ function familyLine(
     return chosen && slot ? { ...chosen, slot } : chosen;
   };
   return (
-    (options.showZayt ? pick(family.zayt) : null) ??
+    // D-38: downloaded copy-pack lines join the family's Zayt pool.
+    (options.showZayt ? pick([...family.zayt, ...copyPackKeys("widget", family.id)]) : null) ??
     pick(family.plain) ??
     (family.fallback === null ? null : render(family.fallback))
   );
