@@ -50,9 +50,16 @@ export function baseVariable(placeholder: string): string {
 const DAY_COUNTS = new Set(["days", "nextDays", "longestDays", "milestoneDays", "nextMilestoneDays", "kDays"]);
 const STEPS = new Set(["step", "makeUpStep", "lighterStep", "fullStep", "minimum"]);
 const PAGE_AMOUNTS = new Set(["pages", "left", "done", "strengthened", "total"]);
-/** Text the user typed: kept apart from the line's direction and cut to 20 characters (8.0). */
-const USER_TEXT = new Set(["buddy", "listener", "reason"]);
-const USER_TEXT_MAX = 20;
+/**
+ * Text the user typed, kept apart from the line's direction. 8.0 cuts names to 20 characters; the
+ * reason is the user's own sentence, kept whole up to the reason card's 80 characters.
+ */
+const USER_TEXT_MAX: ReadonlyMap<string, number> = new Map([
+  ["buddy", 20],
+  ["listener", 20],
+  ["reason", 80],
+]);
+const NAME_MAX = 20;
 
 const PLACEHOLDER = /\{\{([^}]+)\}\}/g;
 
@@ -71,8 +78,8 @@ function isStep(value: CopyValue): value is StepAmount {
 }
 
 /** First strong isolate and pop directional isolate around a name, so a Latin name reads right in Arabic. */
-export function isolate(text: string): string {
-  const cut = [...text.trim()].slice(0, USER_TEXT_MAX).join("");
+export function isolate(text: string, max: number = NAME_MAX): string {
+  const cut = [...text.trim()].slice(0, max).join("");
   return `⁨${cut}⁩`;
 }
 
@@ -90,7 +97,8 @@ export function formatCopyValue(
   }
   if (name === "surahList") return Array.isArray(value) ? formatList(value, language) : null;
   if (Array.isArray(value) || isStep(value)) return null;
-  if (USER_TEXT.has(name)) return typeof value === "string" && value.trim() ? isolate(value) : null;
+  const userTextMax = USER_TEXT_MAX.get(name);
+  if (userTextMax !== undefined) return typeof value === "string" && value.trim() ? isolate(value, userTextMax) : null;
   if (typeof value === "string") return value;
   if (typeof value !== "number" || !Number.isFinite(value)) return null;
   if (DAY_COUNTS.has(name)) return formatDays(value, language, grammaticalCase);

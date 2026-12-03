@@ -4949,7 +4949,9 @@
   "en Ahmad": "Your reason: ⁨Ahmad⁩",
   "ar Ahmad": "سببك: ⁨Ahmad⁩",
   "en Maryam bint Abdullah": "Your reason: ⁨Maryam bint Abdullah⁩",
-  "ar Maryam bint Abdullah": "سببك: ⁨Maryam bint Abdullah⁩"
+  "ar Maryam bint Abdullah": "سببك: ⁨Maryam bint Abdullah⁩",
+  "en long reason": "Your reason: ⁨To recite it in my prayer and teach my children⁩",
+  "ar long reason": "سببك: ⁨لأقرأ به في صلاتي وأعلّمه أولادي⁩"
  },
  "home.reason.hide": {
   "en": "Don't show this again",

@@ -247,6 +247,14 @@ describe("rendering values (8.0 variables)", () => {
     expect(line).toBe("⁨Fatima Abdulrahman A⁩: احتُسب اليوم");
   });
 
+  it("keeps the user's reason whole up to the reason card's 80 characters", () => {
+    expect(renderCopy("home.reason", { reason: EN["se.reason.s2"] }, en)).toBe(
+      "Your reason: \u2068To recite it in my prayer\u2069",
+    );
+    const long = "x".repeat(85);
+    expect(renderCopy("home.reason", { reason: long }, en)).toBe(`Your reason: \u2068${"x".repeat(80)}\u2069`);
+  });
+
   it("puts the two ذو months in the genitive after a construct head", () => {
     expect(renderCopy("home.month.new", { month: 12, target: 24 }, ar)).toBe(
       "يبدأ اليوم شهر ذي الحجة، وهدفه ٢٤ من أيام الوِرد.",
@@ -271,6 +279,8 @@ describe("rendered review set (8.0)", () => {
   const COUNTED =
     /\{\{(days|nextDays|longestDays|milestoneDays|nextMilestoneDays|kDays|needDays|lifetime|lifetimeN|lifetimeMilestone|lifetimeMilestoneN|n|g|count|need|target|weeks|minutes|lines|dayOrd)(:\w+)?\}\}/;
   const NAMES = ["Fatima", "Ahmad", "Maryam bint Abdullah"];
+  /** A reason longer than a name, which 8.0 does not cut to 20 characters. */
+  const LONG_REASON = { en: "To recite it in my prayer and teach my children", ar: "لأقرأ به في صلاتي وأعلّمه أولادي" };
   const STEPS = [
     { unit: "pages", pages: 1 },
     { unit: "pages", pages: 2 },
@@ -327,6 +337,7 @@ describe("rendered review set (8.0)", () => {
     name: string,
     month: number,
     language: "en" | "ar",
+    longReason = false,
   ): CopyValues {
     return {
       days: count,
@@ -366,7 +377,7 @@ describe("rendered review set (8.0)", () => {
       strengthened: step,
       buddy: name,
       listener: name,
-      reason: name,
+      reason: longReason ? LONG_REASON[language] : name,
       ...TEXT[language],
     };
   }
@@ -380,22 +391,25 @@ describe("rendered review set (8.0)", () => {
     for (const key of Object.keys(COPY_META)) {
       const template = EN[key] + AR[key];
       const base = { count: 1, step: STEPS[0] as (typeof STEPS)[number], name: NAMES[0], month: 9 };
-      const variations: (typeof base & { label: string })[] = [];
+      const variations: (typeof base & { label: string; longReason?: boolean })[] = [];
       if (COUNTED.test(template)) for (const count of COUNTS) variations.push({ ...base, count, label: `${count}` });
       if (STEP_VARIABLE.test(template))
         for (const step of STEPS) variations.push({ ...base, step, label: JSON.stringify(step) });
       if (/\{\{(buddy|listener|reason)\}\}/.test(template))
         for (const name of NAMES) variations.push({ ...base, name, label: name });
+      if (/\{\{reason\}\}/.test(template)) variations.push({ ...base, longReason: true, label: "long reason" });
       if (/\{\{month(:\w+)?\}\}/.test(template)) {
         for (let month = 1; month <= 12; month += 1) variations.push({ ...base, month, label: `month ${month}` });
       }
       if (variations.length === 0) variations.push({ ...base, label: "" });
       const forms: Record<string, string | null> = {};
-      for (const { label, count, step, name, month } of variations) {
-        forms[`en ${label}`.trim()] = renderCopy(key, valuesFor(count, step, name, month, "en"), { language: "en" });
-        forms[`ar ${label}`.trim()] = renderCopy(key, valuesFor(count, step, name, month, "ar"), { language: "ar" });
+      for (const { label, count, step, name, month, longReason } of variations) {
+        const enValues = valuesFor(count, step, name, month, "en", longReason);
+        const arValues = valuesFor(count, step, name, month, "ar", longReason);
+        forms[`en ${label}`.trim()] = renderCopy(key, enValues, { language: "en" });
+        forms[`ar ${label}`.trim()] = renderCopy(key, arValues, { language: "ar" });
         if (`${key}__f` in AR) {
-          forms[`ar f ${label}`.trim()] = renderCopy(key, valuesFor(count, step, name, month, "ar"), {
+          forms[`ar f ${label}`.trim()] = renderCopy(key, arValues, {
             language: "ar",
             address: "f",
           });
