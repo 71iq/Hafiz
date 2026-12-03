@@ -934,7 +934,7 @@ async function holdNativeLater(db: DatabaseExecutor, context: ReminderContext, e
   const record = {
     at: new Date(entry.at).toISOString(),
     local_date: entry.date,
-    fingerprint: entry.fingerprint,
+    fingerprint: streakFingerprint(projectHabit(context.input, entry.date, new Date(entry.tappedAt)).snapshot),
     ...(entry.prayer ? { prayer: entry.prayer } : {}),
   };
   await writeLocalSetting(db, LOCAL_KEYS.remindLater, record);

@@ -1848,6 +1848,21 @@ describe("the native Later (2.8.1, D-40)", () => {
     expect(fake.scheduled.find((item) => item.osId === osId)?.data.at).toBe(at(TODAY, 15).getTime());
   });
 
+  it("keeps a widget Later tapped after the make-up cutoff from an offer written before it", async () => {
+    // Yesterday was missed; Hafiz last replanned at 08:00, while the make-up was open.
+    await seed(lastDays(5, -2));
+    await rescheduleReminders(store.db, { now: at(TODAY, 8), language: "en" });
+    expect(JSON.parse(mockLater.offer!).fingerprint).toMatch(/make_up_open$/);
+    // At 13:00, after the 12:30 cutoff, the widget's chip is tapped with Hafiz closed.
+    const osId = nativeLaterTap(at(TODAY, 13), "widget");
+    expect(fake.scheduled.find((item) => item.osId === osId)?.data.at).toBe(at(TODAY, 15).getTime());
+    // Hafiz opens at 14:00: the receiver's Later is kept, not skipped as a changed streak state.
+    await rescheduleReminders(store.db, { now: at(TODAY, 14), language: "en" });
+    expect(fake.scheduled.filter((item) => item.data.type === "remind_later").map((item) => item.osId)).toEqual([osId]);
+    expect(storedSetting(LOCAL_KEYS.remindLater)).toMatchObject({ at: at(TODAY, 15).toISOString(), local_date: TODAY });
+    expect((storedSetting(LOCAL_KEYS.remindLater) as { fingerprint: string }).fingerprint).not.toMatch(/make_up_open$/);
+  });
+
   it("clears the offer when reminders are turned off", async () => {
     await seed(lastDays(5));
     await rescheduleReminders(store.db, { now: at(TODAY, 9), language: "en" });
