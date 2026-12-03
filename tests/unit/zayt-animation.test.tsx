@@ -64,6 +64,12 @@ jest.mock("@/lib/zayt/animations", () => ({
 }));
 jest.mock("@/components/notifications/ReminderPromptCard", () => ({ ReminderPromptCard: () => null }));
 jest.mock("@/components/habit/WidgetOfferCard", () => ({ WidgetOfferCard: () => null }));
+// A device that can play the reward sounds (WP-24); the sound itself is recorded, not played.
+const mockRewardSound = jest.fn<null, [{ id: string; kind: string; enabled: boolean; shown: boolean }]>(() => null);
+jest.mock("@/lib/zayt/reward-sound", () => ({ zaytSoundSupported: true, presentRewardSound: () => undefined }));
+jest.mock("@/components/habit/ZaytRewardSound", () => ({
+  ZaytRewardSound: (props: { id: string; kind: string; enabled: boolean; shown: boolean }) => mockRewardSound(props),
+}));
 // The device context is read from SQLite in the app; here it is empty.
 jest.mock("@/lib/engagement/session-end-load", () => ({
   loadSessionEndContext: jest.fn(async () => null),
@@ -88,6 +94,7 @@ beforeEach(() => {
   mockHoldPoster = false;
   mockAdvanceFrame = undefined;
   mockScene.mockClear();
+  mockRewardSound.mockClear();
   mockEnd = undefined;
   mockDark = false;
   mockReduceMotion = false;
@@ -444,6 +451,56 @@ describe("Show Zayt in the session summary (ZAY-02)", () => {
     render(<SessionHabitCards input={seResult(null)} db={db} language="en" isDark={false} s={strings.en} />);
     await act(async () => undefined);
     expect(screen.queryByTestId(/^zayt-/, HIDDEN)).toBeNull();
+  });
+});
+
+describe("the reward sound request (WP-24, D-50)", () => {
+  const db = {} as AppDatabase;
+  const OLD = { localDate: "2026-01-01", status: "done" as const, fullMet: false };
+  const requested = () => mockRewardSound.mock.calls.map(([props]) => ({ kind: props.kind, enabled: props.enabled }));
+  const end = async (input: ReturnType<typeof seResult>) => {
+    const view = render(<SessionHabitCards input={input} db={db} language="en" isDark={false} s={strings.en} />);
+    await act(async () => undefined);
+    return view;
+  };
+
+  it("asks for the drop when today's minimum is met, following the sound switch", async () => {
+    (await end(seResult(seOverview([OLD, ...LONG], { settings: { zaytSounds: true } }))) ).unmount();
+    expect(requested().at(-1)).toEqual({ kind: "drop", enabled: true });
+    mockRewardSound.mockClear();
+    await end(seResult(seOverview([OLD, ...LONG], { settings: { zaytSounds: false } })));
+    expect(requested().at(-1)).toEqual({ kind: "drop", enabled: false });
+  });
+
+  it("asks for the glint at an A07 streak milestone", async () => {
+    await end(seResult(seOverview([OLD, ...seRun(SE_TODAY, 30)], { settings: { zaytSounds: true } })));
+    expect(screen.getByTestId("zayt-A07-playing", HIDDEN)).toBeTruthy();
+    expect(requested().at(-1)).toEqual({ kind: "glint", enabled: true });
+  });
+
+  it("asks for nothing after extra review, below the minimum, or from the rest card", async () => {
+    const done = seOverview([OLD, ...LONG], { settings: { zaytSounds: true } });
+    (await end(seResult(done, { event: null }))).unmount();
+    // Zayt sits in the rest suggestion after 45 minutes; that card is not a reward.
+    const rest = await end(seResult(done, { durationMs: 50 * 60_000 }));
+    expect(screen.getAllByTestId(/^zayt-A11/, HIDDEN).length).toBeGreaterThan(0);
+    rest.unmount();
+    const open = seOverview([OLD, ...seRun(addDays(SE_TODAY, -1), 20)], { settings: { zaytSounds: true } });
+    await end(seResult(open, { event: null }));
+    expect(mockRewardSound).not.toHaveBeenCalled();
+  });
+
+  it("asks only for a presentation that is new, never on a remount or without an event id", async () => {
+    const reward = { kind: "drop" as const, enabled: true };
+    const first = render(<ZaytAnimation tier="S" animation="A06" height={64} presentationId="result:sound" reward={reward} />);
+    await act(async () => undefined);
+    expect(mockRewardSound).toHaveBeenCalledWith(expect.objectContaining({ id: "result:sound", kind: "drop" }));
+    first.unmount();
+    mockRewardSound.mockClear();
+    render(<ZaytAnimation tier="S" animation="A06" height={64} presentationId="result:sound" reward={reward} />);
+    render(<ZaytAnimation tier="M" animation="A15" height={112} presentationId={null} reward={reward} />);
+    await act(async () => undefined);
+    expect(mockRewardSound).not.toHaveBeenCalled();
   });
 });
 
