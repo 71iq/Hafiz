@@ -1881,6 +1881,21 @@ describe("the native Later (2.8.1, D-40)", () => {
     expect(mockLater.log).toEqual([]);
   });
 
+  it("schedules a native Later the receiver logged but was stopped before scheduling", async () => {
+    // On the slow emulator a cold widget tap ran past Android's 10-second broadcast deadline: the
+    // receiver logged the Later, then Android stopped the process before the alarm was set.
+    await seed(lastDays(5));
+    await writeReminderPref(store.db, { kind: "anchor", value: { kind: "clock", minutes: 18 * 60 + 10 } });
+    await rescheduleReminders(store.db, { now: at(TODAY, 17, 55), language: "en" });
+    osFires(at(TODAY, 18, 11));
+    const osId = nativeLaterTap(at(TODAY, 18, 17), "widget");
+    fake.scheduled = fake.scheduled.filter((item) => item.osId !== osId);
+    await rescheduleReminders(store.db, { now: at(TODAY, 18, 35), language: "en" });
+    expect(fake.scheduled.filter((item) => item.data.type === "remind_later").map((item) => item.data.at)).toEqual([
+      at(TODAY, 20, 20).getTime(),
+    ]);
+  });
+
   it("clears the offer when reminders are turned off", async () => {
     await seed(lastDays(5));
     await rescheduleReminders(store.db, { now: at(TODAY, 9), language: "en" });
