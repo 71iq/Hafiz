@@ -19,6 +19,54 @@ export async function completeOnboarding(
   });
 }
 
+/**
+ * How long the app must stay in the background before the first visit counts as ended. Android
+ * reports "background" whenever the activity pauses, which a system dialog (location or
+ * notification permission) or a sign-in browser tab also does mid-setup.
+ */
+export const FIRST_VISIT_PAUSE_MS = 30_000;
+
+/**
+ * Turns AppState changes into the first visit's end: the moment the app left, once it has stayed
+ * away for FIRST_VISIT_PAUSE_MS. A return within that time cancels it. While the process lives the
+ * timer reports it; where timers stop in the background (iOS), the return does. If the OS kills the
+ * app instead, recordFirstVisit closes the visit on the next cold start.
+ */
+export function firstVisitEndTracker(
+  onEnd: (at: Date) => void,
+  now: () => Date = () => new Date(),
+  pauseMs: number = FIRST_VISIT_PAUSE_MS,
+): { onChange: (state: string) => void; stop: () => void } {
+  let leftAt: Date | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const stop = () => {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+  };
+  const end = () => {
+    stop();
+    const at = leftAt;
+    leftAt = null;
+    if (at) onEnd(at);
+  };
+  return {
+    onChange(state) {
+      if (state === "background") {
+        if (leftAt) return;
+        leftAt = now();
+        timer = setTimeout(end, pauseMs);
+      } else if (state === "active" && leftAt) {
+        if (now().getTime() - leftAt.getTime() >= pauseMs) end();
+        else {
+          stop();
+          leftAt = null;
+        }
+      }
+    },
+    stop,
+  };
+}
+
 /** End the first visit when it backgrounds, or on the next cold start if the OS killed it first. */
 export async function recordFirstVisitEnd(db: DatabaseExecutor, at: Date): Promise<void> {
   await db.runAsync(

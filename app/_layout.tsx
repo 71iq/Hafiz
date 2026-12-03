@@ -9,7 +9,7 @@ import Head from "expo-router/head";
 import * as SplashScreen from "expo-splash-screen";
 import * as Font from "expo-font";
 import { AppState, Platform } from "react-native";
-import { recordFirstVisit, recordFirstVisitEnd } from "@/lib/engagement/onboarding";
+import { firstVisitEndTracker, recordFirstVisit, recordFirstVisitEnd } from "@/lib/engagement/onboarding";
 import { useEffect, useState } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { PortalHost } from "@rn-primitives/portal";
@@ -102,10 +102,13 @@ function EngagementLifecycle() {
   const { db, isReady } = useDatabaseStatus();
   const [firstBackground, setFirstBackground] = useState<Date | null>(null);
   useEffect(() => {
-    const sub = AppState.addEventListener("change", (state) => {
-      if (state === "background") setFirstBackground((at) => at ?? new Date());
-    });
-    return () => sub.remove();
+    // A short pause (a permission dialog during setup) does not end the first visit.
+    const tracker = firstVisitEndTracker((at) => setFirstBackground((first) => first ?? at));
+    const sub = AppState.addEventListener("change", tracker.onChange);
+    return () => {
+      sub.remove();
+      tracker.stop();
+    };
   }, []);
   useEffect(() => {
     if (!db || !isReady) return;
