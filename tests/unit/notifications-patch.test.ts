@@ -108,4 +108,19 @@ describe("the expo-notifications patch (D-40)", () => {
     expect(receiver).toContain("Notification.FLAG_ONLY_ALERT_ONCE");
     expect(receiver).toContain("LaterStore.notePosted(context, logId, active.postTime)");
   });
+
+  it("sets a cold tap's Later alarm in its own process before the widget re-renders (2.8.1)", () => {
+    // On the emulator a cold widget tap ran past the broadcast deadline: the receiver waited behind a
+    // queued widget render and NotificationsService.schedule sent a second broadcast, so Android
+    // stopped the process before the alarm was set.
+    const receiver = read(`${app}/HafizLaterReceiver.kt`);
+    const handle = receiver.slice(receiver.indexOf("private fun handle("), receiver.indexOf("private fun dropLaterAction("));
+    expect(handle).toContain("ExpoSchedulingDelegate(context)");
+    expect(handle).toContain(".scheduleNotification(NotificationRequest(");
+    expect(handle).not.toMatch(/NotificationsService\.|WidgetWork\./);
+    const onReceive = receiver.slice(receiver.indexOf("override fun onReceive("), receiver.indexOf("private fun handle("));
+    expect(onReceive.indexOf("handle(app, intent)")).toBeLessThan(onReceive.indexOf("WidgetWork.refresh(app)"));
+    expect(onReceive).toMatch(/work\.execute \{\s*try \{\s*handle\(app, intent\)/);
+    expect(read(`${app}/LaterStore.kt`)).toMatch(/@Synchronized\s*fun take\(/);
+  });
 });

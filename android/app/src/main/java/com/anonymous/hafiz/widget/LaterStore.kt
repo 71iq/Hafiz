@@ -28,7 +28,9 @@ data class LaterChoice(
  * scheduled here, for the next JavaScript run to reconcile into notification_log. The presentation
  * gate lives in its own preferences file, which the expo-notifications patch reads.
  *
- * Call only from the WidgetWork executor, so a tap, a render and a JavaScript write never race.
+ * Writes are synchronized, so a tap, a render and a JavaScript write never race. HafizLaterReceiver
+ * takes a Later on its own thread rather than the WidgetWork executor, so the alarm is set before any
+ * queued widget render runs.
  */
 object LaterStore {
   private const val PREFS = "hafiz_later"
@@ -63,6 +65,7 @@ object LaterStore {
    * A freshly tapped Later keeps its native label until JavaScript acknowledges that receipt.
    * A replan can then localize or clear the label even after a wall-clock correction.
    */
+  @Synchronized
   fun saveOffer(context: Context, json: String?, readAt: Long) {
     val prefs = prefs(context)
     val editor = prefs.edit()
@@ -195,6 +198,7 @@ object LaterStore {
    * already used, past every point, or a notification from another date. Marks the day used and
    * writes the gate, the widget's note and the log entry. The caller schedules the request.
    */
+  @Synchronized
   fun take(context: Context, now: Long, source: String, notificationDate: String?, fromLogId: String?, postedAt: Long?): Taken? {
     val offer = offer(context, now) ?: return null
     val date = offer.getString("date")
@@ -256,6 +260,7 @@ object LaterStore {
    * A reminder's first post time, logged before the receiver reposts it without its Later button, as
    * a `posted` entry JavaScript reconciles (later-offer.ts parseLaterLog).
    */
+  @Synchronized
   fun notePosted(context: Context, fromLogId: String, postedAt: Long) {
     val prefs = prefs(context)
     val log = parseArray(prefs.getString(LOG, null)) ?: JSONArray()
@@ -272,6 +277,7 @@ object LaterStore {
   fun readLog(context: Context): String = prefs(context).getString(LOG, null) ?: "[]"
 
   /** Removes the entries JavaScript reconciled. */
+  @Synchronized
   fun ackLog(context: Context, logIds: Set<String>) {
     val prefs = prefs(context)
     val log = parseArray(prefs.getString(LOG, null)) ?: return

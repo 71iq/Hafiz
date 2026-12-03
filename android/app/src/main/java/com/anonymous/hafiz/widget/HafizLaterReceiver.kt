@@ -9,18 +9,28 @@ import android.util.Log
 import expo.modules.notifications.notifications.model.NotificationContent
 import expo.modules.notifications.notifications.model.NotificationRequest
 import expo.modules.notifications.notifications.triggers.DateTrigger
-import expo.modules.notifications.service.NotificationsService
+import expo.modules.notifications.service.delegates.ExpoPresentationDelegate
+import expo.modules.notifications.service.delegates.ExpoSchedulingDelegate
 import org.json.JSONObject
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 /**
  * Engagement 2.8.1, D-40: Later from a reminder's action and from the widget's chip, with Hafiz closed.
  * The expo-notifications patch sends a reminder's `later` action here (ACTION_LATER), and the widget's
  * chip sends ACTION_WIDGET. The receiver takes today's Later from the offer JavaScript left
  * (LaterStore), raises the gate `wird:<date>` to the Later time plus 30 minutes, builds a
- * NotificationRequest from the pre-rendered text and hands it to NotificationsService.schedule, so
- * the tap, boot rescheduling and the response flow through expo-notifications like any reminder. It
- * cancels the reminders the caps drop for it, takes the reminder it was asked from out of the tray,
- * shows "Later: {{time}}" on the widget, and logs the Later for the next JavaScript run.
+ * NotificationRequest from the pre-rendered text and schedules it with expo-notifications' own
+ * scheduling delegate, so the tap, boot rescheduling and the response flow through expo-notifications
+ * like any reminder. It cancels the reminders the caps drop for it, takes the reminder it was asked
+ * from out of the tray, shows "Later: {{time}}" on the widget, and logs the Later for the next
+ * JavaScript run.
+ *
+ * A tap often starts Hafiz's process cold, and on a slow phone that start uses much of Android's
+ * broadcast deadline. So the alarm is set in this process, on the receiver's own thread, before the
+ * widget re-renders: NotificationsService.schedule would send a second broadcast, and the WidgetWork
+ * executor may hold a render queued ahead of the tap. If Android stops the process during the render,
+ * the Later is already set.
  *
  * Not exported: the patch's action and the chip are explicit broadcasts from this app.
  */
@@ -28,13 +38,21 @@ class HafizLaterReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     val pending = goAsync()
     val app = context.applicationContext
-    WidgetWork.executor.execute {
+    work.execute {
       try {
         handle(app, intent)
       } catch (error: Exception) {
         WidgetLog.failure("later", error)
-      } finally {
-        pending.finish()
+      }
+      // The widget's note or dropped chip comes after the Later is set.
+      WidgetWork.executor.execute {
+        try {
+          WidgetWork.refresh(app)
+        } catch (error: Exception) {
+          WidgetLog.failure("later", error)
+        } finally {
+          pending.finish()
+        }
       }
     }
   }
@@ -59,7 +77,6 @@ class HafizLaterReceiver : BroadcastReceiver() {
       // Later button, and the widget drops a chip that no longer applies.
       Log.i(TAG, "no Later point")
       if (identifier != null) dropLaterAction(context, identifier, data?.optString("logId")?.takeIf { it.isNotEmpty() })
-      WidgetWork.refresh(context)
       return
     }
     val choice = taken.choice
@@ -69,12 +86,12 @@ class HafizLaterReceiver : BroadcastReceiver() {
       .setBody(taken.data)
       .setAutoDismiss(true)
       .build()
-    NotificationsService.schedule(context, NotificationRequest(taken.osId, content, DateTrigger(LaterStore.CHANNEL_ID, choice.at)))
-    if (choice.drops.isNotEmpty()) NotificationsService.removeScheduledNotifications(context, choice.drops)
+    val scheduling = ExpoSchedulingDelegate(context)
+    scheduling.scheduleNotification(NotificationRequest(taken.osId, content, DateTrigger(LaterStore.CHANNEL_ID, choice.at)))
+    if (choice.drops.isNotEmpty()) scheduling.removeScheduledNotifications(choice.drops)
     // NOT-05b: the follow-up replaces the reminder it was asked from.
-    if (identifier != null) NotificationsService.dismiss(context, arrayOf(identifier))
+    if (identifier != null) ExpoPresentationDelegate(context).dismissNotifications(listOf(identifier))
     Log.i(TAG, "Later set for ${choice.at}, ${choice.drops.size} dropped")
-    WidgetWork.refresh(context)
   }
 
   /**
@@ -109,6 +126,10 @@ class HafizLaterReceiver : BroadcastReceiver() {
 
   companion object {
     private const val TAG = "HafizLater"
+    /** One thread for taps, so two quick taps take one Later; never queued behind a widget render. */
+    private val work: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
+      Thread(runnable, "HafizLater").apply { isDaemon = true }
+    }
     /** The patch's broadcast for a reminder's `later` action (patches/expo-notifications+55.0.27.patch). */
     const val ACTION_LATER = "com.anonymous.hafiz.action.LATER"
     const val ACTION_WIDGET = "com.anonymous.hafiz.action.LATER_WIDGET"
