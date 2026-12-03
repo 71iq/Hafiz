@@ -4,6 +4,8 @@
  * and logged; with no pack, or offline, every surface uses the bundled pool.
  */
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import { copyTemplate, renderCopy } from "@/lib/engagement/copy";
 import { MOTIF_CAP } from "@/lib/engagement/copy-lint";
 import { copyMetaOf } from "@/lib/engagement/copy-meta";
@@ -294,6 +296,39 @@ describe("pack lines in the pools (3.9, D-38)", () => {
     const entry = entryAt(timeline, at(D, 15));
     expect(entry.state).toBe("done");
     expect(entry.line).toBe(GOOD[4].en);
+  });
+});
+
+describe("the packs written for month 2 and month 3", () => {
+  const root = path.resolve(__dirname, "../../content/copy-packs");
+  const files = [
+    ...fs.readdirSync(root).filter((name) => name.endsWith(".json")).map((name) => path.join(root, name)),
+    ...fs.readdirSync(path.join(root, "drafts")).filter((name) => name.endsWith(".json")).map((name) => path.join(root, "drafts", name)),
+  ];
+
+  it("exist as drafts", () => {
+    expect(files.map((file) => path.basename(file)).sort()).toEqual(expect.arrayContaining(["2027-01.json", "2027-02.json"]));
+  });
+
+  it("pass every device check together, with no dropped line, and add at least 6 lines per daily family per locale", () => {
+    const packs = files.map((file) => {
+      const pack = JSON.parse(fs.readFileSync(file, "utf8"));
+      // A draft has no review yet; the check needs one, so a stand-in is added here only.
+      const text = JSON.stringify({ ...pack, review: pack.review ?? REVIEW });
+      return { id: pack.id as string, sha256: sha256Hex(text), text };
+    });
+    const { results, lines } = activateCopyPacks(packs);
+    for (const { id, check: result } of results) expect({ id, result: result.ok ? result.dropped : result.reason }).toEqual({ id, result: [] });
+    for (const pack of packs) {
+      for (const [surface, families] of Object.entries(COPY_PACK_FAMILIES)) {
+        for (const family of families ?? []) {
+          const count = lines.filter(
+            (line) => line.key.startsWith(`pack.${pack.id}.`) && line.meta.surface === surface && line.meta.family === family,
+          ).length;
+          expect({ pack: pack.id, surface, family, enough: count >= 6 }).toEqual({ pack: pack.id, surface, family, enough: true });
+        }
+      }
+    }
   });
 });
 
