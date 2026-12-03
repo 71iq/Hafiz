@@ -201,10 +201,23 @@ export type Season =
   | Readonly<{ kind: "ramadanOffer"; year: number }>
   | Readonly<{ kind: "shawwalAsk"; plan: RamadanPlan }>;
 
-/** The season card due on Home today, by the adjusted Hijri date (D-32). */
-export function seasonCardOf(hijri: HijriDate | null, plan: RamadanPlan | null): Season | null {
+/**
+ * The season card due on Home today, by the adjusted Hijri date (D-32). The Ramadan plan offer is for
+ * active users (6.8): in a lapse or the return week the welcome back owns Home, so no pages-a-day ask.
+ */
+export function seasonCardOf(
+  hijri: HijriDate | null,
+  plan: RamadanPlan | null,
+  lifecycle: LifecycleState,
+): Season | null {
   if (!hijri) return null;
-  if (hijri.month === RAMADAN_MONTH && hijri.day <= RAMADAN_OFFER_LAST_DAY && (!plan || plan.year !== hijri.year)) {
+  if (
+    hijri.month === RAMADAN_MONTH &&
+    hijri.day <= RAMADAN_OFFER_LAST_DAY &&
+    (!plan || plan.year !== hijri.year) &&
+    !isLapseState(lifecycle) &&
+    lifecycle !== "LS-9"
+  ) {
     return { kind: "ramadanOffer", year: hijri.year };
   }
   if (

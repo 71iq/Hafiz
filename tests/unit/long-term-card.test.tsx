@@ -189,4 +189,12 @@ describe("Home long-term card (WP-19)", () => {
       }),
     );
   });
+
+  it("does not offer the Ramadan plan to a user in a lapse, whose Home the welcome back owns", async () => {
+    mockHijri = { year: 1448, month: 9, day: 1 };
+    const tuesday = addDays(MONDAY, 1);
+    const view = show(overview(run(addDays(tuesday, -40), 20), tuesday), { lifecycle: "LS-8", dayState: "DAY-OPEN" });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(view.queryByTestId("long-term-ramadanOffer")).toBeNull();
+  });
 });

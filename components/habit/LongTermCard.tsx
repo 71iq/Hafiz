@@ -137,7 +137,7 @@ export function LongTermCard({
 
   const state = loaded?.date === today ? loaded.state : null;
   const hijri = hijriDateOf(addDays(today, settings.hijriOffset));
-  const season = state && !practiceLocked ? seasonCardOf(hijri, state.ramadanPlan) : null;
+  const season = state && !practiceLocked ? seasonCardOf(hijri, state.ramadanPlan, lifecycle) : null;
   const anniversary = state ? recentAnniversary(today, setupDateOf(settings.setupDate, overview.days)) : null;
   const recap = anniversary && state && !state.recapClosed.includes(anniversary.n) ? anniversary : null;
   const weekly: WeeklyNote | null = state

@@ -343,17 +343,29 @@ describe("seasons (6.8)", () => {
   const shawwal = (day: number) => ({ year: 1448, month: 10, day });
 
   it("offers the Ramadan plan from 1 to 3 Ramadan until answered, then asks in Shawwal once", () => {
-    expect(seasonCardOf(ramadan(1), null)).toEqual({ kind: "ramadanOffer", year: 1448 });
-    expect(seasonCardOf(ramadan(3), { year: 1447, pages: 5 })).toEqual({ kind: "ramadanOffer", year: 1448 });
-    expect(seasonCardOf(ramadan(4), null)).toBeNull();
-    expect(seasonCardOf(ramadan(1), { year: 1448, pages: 0 })).toBeNull();
+    expect(seasonCardOf(ramadan(1), null, "LS-4")).toEqual({ kind: "ramadanOffer", year: 1448 });
+    expect(seasonCardOf(ramadan(3), { year: 1447, pages: 5 }, "LS-4")).toEqual({ kind: "ramadanOffer", year: 1448 });
+    expect(seasonCardOf(ramadan(4), null, "LS-4")).toBeNull();
+    expect(seasonCardOf(ramadan(1), { year: 1448, pages: 0 }, "LS-4")).toBeNull();
     const plan = { year: 1448, pages: 5 };
-    expect(seasonCardOf(shawwal(1), plan)).toBeNull();
-    expect(seasonCardOf(shawwal(2), plan)).toEqual({ kind: "shawwalAsk", plan });
-    expect(seasonCardOf(shawwal(2), { year: 1448, pages: 0 })).toBeNull();
-    expect(seasonCardOf(shawwal(2), answerShawwal(plan, "usual", "2027-03-11"))).toBeNull();
-    expect(seasonCardOf(shawwal(9), plan)).toBeNull();
-    expect(seasonCardOf(null, plan)).toBeNull();
+    expect(seasonCardOf(shawwal(1), plan, "LS-4")).toBeNull();
+    expect(seasonCardOf(shawwal(2), plan, "LS-4")).toEqual({ kind: "shawwalAsk", plan });
+    expect(seasonCardOf(shawwal(2), { year: 1448, pages: 0 }, "LS-4")).toBeNull();
+    expect(seasonCardOf(shawwal(2), answerShawwal(plan, "usual", "2027-03-11"), "LS-4")).toBeNull();
+    expect(seasonCardOf(shawwal(9), plan, "LS-4")).toBeNull();
+    expect(seasonCardOf(null, plan, "LS-4")).toBeNull();
+  });
+
+  it("offers the Ramadan plan to active users only, not in a lapse or the return week", () => {
+    expect(seasonCardOf(ramadan(1), null, "LS-2")).toEqual({ kind: "ramadanOffer", year: 1448 });
+    for (const lifecycle of ["LS-5", "LS-6", "LS-7", "LS-8", "LS-9", "LS-10"] as const) {
+      expect(seasonCardOf(ramadan(1), null, lifecycle)).toBeNull();
+    }
+    // Back on 3 Ramadan after the return week: still within the offer window.
+    expect(seasonCardOf(ramadan(3), null, "LS-3")).toEqual({ kind: "ramadanOffer", year: 1448 });
+    // The Shawwal question still reaches a plan holder who has since lapsed.
+    const plan = { year: 1448, pages: 5 };
+    expect(seasonCardOf(shawwal(2), plan, "LS-8")).toEqual({ kind: "shawwalAsk", plan });
   });
 
   it("words the plan, its 30-day continuation, the 20th's evening and Eid days", () => {
