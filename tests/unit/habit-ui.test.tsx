@@ -8,13 +8,14 @@ import { OffAppToast } from "@/components/habit/OffAppToast";
 import { offAppQueue } from "@/lib/habit/off-app-queue";
 import { WirdExtras } from "@/components/habit/WirdExtras";
 import { formatShortDate, WirdStreakCard } from "@/components/habit/WirdStreakCard";
-import { addDays, atLocalTime, localDateOf } from "@/lib/habit/dates";
+import { addDays, atLocalTime, localDateOf, weekdayOf } from "@/lib/habit/dates";
 import { makeUpCutoffFor } from "@/lib/habit/cutoff";
 import { DEFAULT_WIRD_MINIMUM } from "@/lib/habit/minimum";
 import { EXCUSE_DAYS_AHEAD, EXCUSE_DAYS_BACK, readHabitDayRow, type HabitOverview } from "@/lib/habit/queries";
 import { DEFAULT_HABIT_RULES } from "@/lib/habit/rules-date";
 import { buildHabitSnapshot } from "@/lib/habit/snapshot";
 import type { DayStatus, HabitDay } from "@/lib/habit/types";
+import type { Weekday } from "@/lib/habit/rest-days";
 import { strings } from "@/lib/i18n/strings";
 import { DirectionProvider } from "@/lib/ui/direction";
 import { openOutboxDatabase, type OutboxDatabase } from "@/tests/jest/outbox-sqlite";
@@ -295,6 +296,49 @@ describe("Home's setup date and month ring (2.4, D-36)", () => {
       put("onboarding_completed", "2026-11-13T12:00:00.000Z");
       expect((await readHabitSettings(store.db)).setupDate).toBeNull();
     });
+  });
+});
+
+describe("Home's after-miss and after-first-week notes", () => {
+  // The month ring is off so its intro, another once-note, does not take the day's slot.
+  const keys = (days: HabitDay[], now = afternoon) => {
+    const value = overview(days, {}, now);
+    return homeCard({ ...value, settings: { ...value.settings, monthGoal: null } }, "en", { now }).model.notes.map(
+      (note) => note.key,
+    );
+  };
+  const morning = atLocalTime(TODAY, 9 * 60);
+
+  it("echoes the next step after the first miss that follows a run of 14 or more", () => {
+    // Yesterday covered by grace after a 14-day run.
+    expect(keys([...run(addDays(TODAY, -2), 14), ...run(addDays(TODAY, -1), 1, "grace")])).toContain("home.afterMiss");
+    // Yesterday missed outright after a 14-day run, while its make-up is open.
+    expect(keys(run(addDays(TODAY, -2), 14), morning)).toContain("home.afterMiss");
+    // A 13-day run is under the two-week milestone.
+    expect(keys([...run(addDays(TODAY, -2), 13), ...run(addDays(TODAY, -1), 1, "grace")])).not.toContain("home.afterMiss");
+    expect(keys(run(addDays(TODAY, -2), 13), morning)).not.toContain("home.afterMiss");
+    // Practised yesterday: no miss.
+    expect(keys(run(addDays(TODAY, -1), 15))).not.toContain("home.afterMiss");
+  });
+
+  it("does not call a rest weekday a miss", () => {
+    const value = overview(run(addDays(TODAY, -2), 14), {}, morning);
+    const restYesterday = {
+      ...value.settings,
+      monthGoal: null,
+      restWeekdays: { weekdays: [weekdayOf(addDays(TODAY, -1)) as Weekday], from: "2026-01-01", previous: null },
+    };
+    const card = homeCard({ ...value, settings: restYesterday }, "en", { now: morning });
+    expect(card.model.notes.map((note) => note.key)).not.toContain("home.afterMiss");
+  });
+
+  it("suggests the minimum on an open day from the eighth to the thirtieth wird day", () => {
+    expect(keys(run(addDays(TODAY, -1), 7))).not.toContain("home.afterFirstWeek");
+    expect(keys(run(addDays(TODAY, -1), 8))).toContain("home.afterFirstWeek");
+    expect(keys(run(addDays(TODAY, -1), 30))).toContain("home.afterFirstWeek");
+    expect(keys(run(addDays(TODAY, -1), 31))).not.toContain("home.afterFirstWeek");
+    // Done today: the day is not open.
+    expect(keys(run(TODAY, 10))).not.toContain("home.afterFirstWeek");
   });
 });
 
