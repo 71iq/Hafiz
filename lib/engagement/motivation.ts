@@ -16,9 +16,12 @@ export const MOTIVATION_EVERY_DAYS = 90;
 
 /**
  * The offers the check can make today. The fallback slot is offered by Home's timing card, which
- * reads the latest answer (lib/engagement/timing-load.ts); the reason echo (WP-19) is not built yet. `calm` and `hideStreak` say which buttons show; at least one is true.
+ * reads the latest answer (lib/engagement/timing-load.ts). For `calm`, `calm` and `hideStreak` say
+ * which buttons show; at least one is true. `reason` shows the user's own reason back (6.6, D-53).
  */
-export type MotivationOffer = Readonly<{ key: "calm"; calm: boolean; hideStreak: boolean }>;
+export type MotivationOffer =
+  | Readonly<{ key: "calm"; calm: boolean; hideStreak: boolean }>
+  | Readonly<{ key: "reason"; reason: string }>;
 
 export type MotivationCheckInput = Readonly<{
   today: LocalDate;
@@ -58,8 +61,9 @@ export function motivationCheckDue(input: MotivationCheckInput): boolean {
  * D-53: the one change an answer offers, or null. "I'd feel bad if I didn't" offers calm evenings
  * while they are off and can take effect, and hiding the streak number while it shows. "The app
  * reminds me" and an automaticity of 6 or 7 lead to the fallback slot on Home's timing card, which
- * names its time. "Others expect it of me" (the reason echo, WP-19) offers nothing until it exists, so
- * no offer promises a change the app cannot make.
+ * names its time. "Others expect it of me" shows the reason saved at a session end, when there is one
+ * and its echo is not hidden (6.6); without one it offers nothing, so no offer promises a change the
+ * app cannot make.
  *
  * `calmAvailable` is false on web until an Android app that reads habit_calm_evenings has run on the
  * account (P-13): web has no surface that reads it, older APKs ignore it, and Settings > Wird hides
@@ -69,7 +73,10 @@ export function motivationOffer(
   answer: MotivationAnswer | null,
   settings: Pick<HabitSettings, "calmEvenings" | "showStreak">,
   calmAvailable: boolean,
+  /** The saved reason, or null when there is none or its echo is hidden. */
+  reason: string | null = null,
 ): MotivationOffer | null {
+  if (answer === "a4") return reason?.trim() ? { key: "reason", reason: reason.trim() } : null;
   if (answer !== "a2") return null;
   const calm = calmAvailable && !settings.calmEvenings;
   const hideStreak = settings.showStreak;
@@ -79,7 +86,7 @@ export function motivationOffer(
 
 /** The offer's heading, which names only the changes it shows buttons for. */
 export function motivationOfferCopyKey(
-  offer: MotivationOffer,
+  offer: Extract<MotivationOffer, { key: "calm" }>,
 ): "home.motivation.calmOffer" | "home.motivation.calmOnly" | "home.motivation.hideOffer" {
   if (offer.calm && offer.hideStreak) return "home.motivation.calmOffer";
   return offer.calm ? "home.motivation.calmOnly" : "home.motivation.hideOffer";

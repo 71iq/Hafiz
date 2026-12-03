@@ -1,4 +1,6 @@
 import React from "react";
+import { putUserSetting } from "@/lib/database/user-settings";
+import { readLongTermState } from "@/lib/engagement/long-term-load";
 import { Platform } from "react-native";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { MotivationCheckCard } from "@/components/habit/MotivationCheckCard";
@@ -42,10 +44,20 @@ describe("the 90-day check (9.3, D-53)", () => {
     for (const answer of ["a1", "a3", "a4", "a5", null] as const) expect(motivationOffer(answer, SELF, true)).toBeNull();
   });
 
+  it("shows the saved reason back for 'Others expect it of me', and nothing without one (6.6, D-53)", () => {
+    expect(motivationOffer("a4", SELF, true, " For my teacher ")).toEqual({ key: "reason", reason: "For my teacher" });
+    expect(motivationOffer("a4", SELF, true, "  ")).toBeNull();
+    expect(motivationOffer("a1", SELF, true, "For my teacher")).toBeNull();
+  });
+
   it("offers only the changes that are not made already, with a heading that names just those", () => {
-    const both = motivationOffer("a2", SELF, true)!;
-    const calmOnly = motivationOffer("a2", { ...SELF, showStreak: false }, true)!;
-    const hideOnly = motivationOffer("a2", { ...SELF, calmEvenings: true }, true)!;
+    const calm = (offer: ReturnType<typeof motivationOffer>) => {
+      if (offer?.key !== "calm") throw new Error("not a calm offer");
+      return offer;
+    };
+    const both = calm(motivationOffer("a2", SELF, true));
+    const calmOnly = calm(motivationOffer("a2", { ...SELF, showStreak: false }, true));
+    const hideOnly = calm(motivationOffer("a2", { ...SELF, calmEvenings: true }, true));
     expect(hideOnly).toEqual({ key: "calm", calm: false, hideStreak: true });
     expect(motivationOfferCopyKey(both)).toBe("home.motivation.calmOffer");
     expect(motivationOfferCopyKey(calmOnly)).toBe("home.motivation.calmOnly");
@@ -117,6 +129,18 @@ describe("MotivationCheckCard (WIRD-14)", () => {
       </DirectionProvider>,
     );
   }
+
+  it("shows the saved reason after 'Others expect it of me', and hides it for good on request (D-53, 6.6)", async () => {
+    const s = strings.en;
+    await putUserSetting(store.db, "device_engagement_reason", "For my teacher");
+    const view = renderCard(overview(30));
+    fireEvent.press(await view.findByRole("radio", { name: s["home.motivation.a4"] }));
+    fireEvent.press(view.getByText(s["home.motivation.done"]));
+    await view.findByText(/Your reason: .*For my teacher/);
+    await pressAndSettle(view.getByText(s["home.reason.hide"]));
+    expect((await readLongTermState(store.db)).reasonEcho).toEqual({ hidden: true, shownOn: TODAY });
+    expect(view.queryByText(/Your reason/)).toBeNull();
+  });
 
   it("asks on a done day at lifetime 30, then offers calmer evenings once and stores the choice", async () => {
     const s = strings.en;

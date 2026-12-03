@@ -21,6 +21,8 @@ import {
   type OfferChoice,
 } from "@/lib/engagement/motivation";
 import type { HabitOverview } from "@/lib/habit/queries";
+import { renderCopy } from "@/lib/engagement/copy";
+import { readLongTermState, saveReasonEcho } from "@/lib/engagement/long-term-load";
 import { accountHonorsEngagementSettings } from "@/lib/habit/settings";
 import { toDayMap } from "@/lib/habit/streak";
 import { emitHabitChanged } from "@/lib/habit/use-habit-overview";
@@ -99,7 +101,11 @@ export function MotivationCheckCard({ db, overview, language, s }: Props) {
       // P-13: on web, calm evenings take effect only once an Android app that reads them has run on
       // the account, the same gate that shows their switch in Settings > Wird.
       const calmAvailable = Platform.OS !== "web" || accountHonorsEngagementSettings(settings);
-      const offer = motivationOffer(answer, settings, calmAvailable);
+      // 6.6, D-53: "Others expect it of me" shows the user's own reason, unless its echo is hidden.
+      const longTerm = answer === "a4" ? await readLongTermState(db).catch(() => null) : null;
+      const reason = longTerm && !longTerm.reasonEcho.hidden ? longTerm.reason : null;
+      const offer = motivationOffer(answer, settings, calmAvailable, reason);
+      if (offer?.key === "reason") await saveReasonEcho(db, { hidden: false, shownOn: today });
       if (!offer) return { kind: "closed" };
       await recordOffer(db, { key: offer.key, choice: null, source: "motivation" });
       return { kind: "offer", offer };
@@ -122,7 +128,42 @@ export function MotivationCheckCard({ db, overview, language, s }: Props) {
     </Text>
   );
 
-  if (step.kind === "offer") {
+  if (step.kind === "offer" && step.offer.key === "reason") {
+    const echo = renderCopy("home.reason", { reason: step.offer.reason }, { language }) ?? "";
+    const close = (hide: boolean) =>
+      run(async () => {
+        if (hide) await saveReasonEcho(db, { hidden: true, shownOn: today });
+        await recordOffer(db, { key: "reason", choice: "keep", source: "motivation" });
+        return { kind: "closed" };
+      });
+    return (
+      <Card elevation="low" className="mt-4 p-5" accessibilityLiveRegion="polite" testID="motivation-reason">
+        <View style={{ gap: 12 }}>
+          {heading(echo)}
+          <View style={{ gap: 8 }}>
+            <Button
+              dir={dir}
+              variant="outline"
+              className="border border-warm-300 dark:border-neutral-700"
+              disabled={busy}
+              onPress={() => void close(false)}
+              label={s.habitDismiss}
+            />
+            <Button
+              dir={dir}
+              variant="outline"
+              className="border border-warm-300 dark:border-neutral-700"
+              disabled={busy}
+              onPress={() => void close(true)}
+              label={s["home.reason.hide"]}
+            />
+          </View>
+        </View>
+      </Card>
+    );
+  }
+
+  if (step.kind === "offer" && step.offer.key === "calm") {
     return (
       <Card elevation="low" className="mt-4 p-5" accessibilityLiveRegion="polite">
         <View style={{ gap: 12 }}>
