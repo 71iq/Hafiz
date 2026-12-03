@@ -8,6 +8,7 @@ import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { LongTermCard } from "@/components/habit/LongTermCard";
 import { putUserSetting } from "@/lib/database/user-settings";
+import { logEngagement } from "@/lib/engagement/log";
 import { readLongTermState, RAMADAN_PLAN_KEY, saveRamadanPlan } from "@/lib/engagement/long-term-load";
 import { addDays, atLocalTime } from "@/lib/habit/dates";
 import { makeUpCutoffFor } from "@/lib/habit/cutoff";
@@ -76,6 +77,12 @@ describe("Home long-term card (WP-19)", () => {
   beforeEach(async () => {
     store = await openOutboxDatabase();
     mockHijri = null;
+    // The 90-day check was answered 10 days ago, so it is not on Home in these tests unless one clears it.
+    await logEngagement(store.db, {
+      kind: "motivation",
+      data: { answer: "a1" },
+      now: atLocalTime(addDays(MONDAY, -10), 600),
+    });
   });
   afterEach(async () => {
     await store.close();
@@ -190,6 +197,13 @@ describe("Home long-term card (WP-19)", () => {
     );
   });
 
+  it("echoes a full starter reason without cutting it to a name's 20 characters", async () => {
+    await putUserSetting(store.db, "device_engagement_reason", strings.en["se.reason.s2"]);
+    const tuesday = addDays(MONDAY, 1);
+    const view = show(overview(run(tuesday, 70), tuesday));
+    await waitFor(() => expect(view.getByText("Your reason: \u2068To recite it in my prayer\u2069")).toBeTruthy());
+  });
+
   it("keeps the reason echo closed for the rest of the day after X, across a Home reload", async () => {
     await putUserSetting(store.db, "device_engagement_reason", "For my mother");
     const tuesday = addDays(MONDAY, 1);
@@ -223,6 +237,16 @@ describe("Home long-term card (WP-19)", () => {
     );
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(view.queryByTestId("long-term-reason")).toBeNull();
+  });
+
+  it("leaves the reason to the 90-day check on a day the check is on Home", async () => {
+    await store.db.runAsync("DELETE FROM engagement_log");
+    await putUserSetting(store.db, "device_engagement_reason", "For my mother");
+    const tuesday = addDays(MONDAY, 1);
+    const view = show(overview(run(tuesday, 70), tuesday));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(view.queryByTestId("long-term-reason")).toBeNull();
+    expect((await readLongTermState(store.db)).reasonEcho.shownOn).toBeNull();
   });
 
   it("does not offer the Ramadan plan to a user in a lapse, whose Home the welcome back owns", async () => {

@@ -10,9 +10,10 @@ import { RecapSheet } from "@/components/habit/RecapSheet";
 import { ShareCardSheet } from "@/components/habit/ShareCardSheet";
 import type { AppDatabase } from "@/lib/database/types";
 import { formatCopyValue, renderCopy, type CopyValues } from "@/lib/engagement/copy";
-import { setupDateOf } from "@/lib/engagement/facts";
+import { lifetimeThrough, setupDateOf } from "@/lib/engagement/facts";
 import type { LifecycleState } from "@/lib/engagement/lifecycle";
 import { logEngagement } from "@/lib/engagement/log";
+import { motivationCheckToday, readMotivationEvents } from "@/lib/engagement/motivation";
 import {
   answerShawwal,
   RAMADAN_PAGE_CHOICES,
@@ -40,6 +41,7 @@ import type { DayState } from "@/lib/engagement/describe";
 import { addDays, weekdayOf } from "@/lib/habit/dates";
 import type { HabitOverview } from "@/lib/habit/queries";
 import { effectiveWeekStart } from "@/lib/habit/settings";
+import { toDayMap } from "@/lib/habit/streak";
 import { emitHabitChanged } from "@/lib/habit/use-habit-overview";
 import { readHifzPlan } from "@/lib/hifz/plan";
 import type { UIStrings } from "@/lib/i18n/strings";
@@ -65,6 +67,8 @@ type Loaded = Readonly<{
   state: LongTermDeviceState;
   week: Readonly<{ pages: number; lines: number }> | null;
   roadmap: Roadmap | null;
+  /** The 90-day check is on Home today, so its answer owns the reason (one reason card a day). */
+  motivationDay: boolean;
 }>;
 
 const OUTLINE_BORDER = "border border-warm-300 dark:border-neutral-700";
@@ -98,8 +102,20 @@ export function LongTermCard({
   const [recapOpen, setRecapOpen] = useState(false);
   const line = (key: string, values: CopyValues = {}) => renderCopy(key, values, { language }) ?? "";
 
+  const doneToday = overview.streak.doneToday;
   const load = useCallback(async () => {
     const state = await readLongTermState(db);
+    const motivationDay = await readMotivationEvents(db, today)
+      .then((events) =>
+        motivationCheckToday({
+          today,
+          lifetime: lifetimeThrough(toDayMap(overview.days), today),
+          doneToday,
+          settings,
+          events,
+        }),
+      )
+      .catch(() => false);
     const weekly = weeklyNoteOf({
       days: overview.days,
       today,
@@ -120,8 +136,8 @@ export function LongTermCard({
     await recordEndedMonth(db, endedMonthOf({ days: overview.days, today, settings, language }), today).catch(
       console.warn,
     );
-    return { date: today, state, week, roadmap };
-  }, [db, overview.days, today, weekStart, lifecycle, settings, language]);
+    return { date: today, state, week, roadmap, motivationDay };
+  }, [db, overview.days, today, doneToday, weekStart, lifecycle, settings, language]);
 
   useEffect(() => {
     let live = true;
@@ -147,6 +163,7 @@ export function LongTermCard({
   const weeklyShows = !!weekly && (weekly.lines || roadmap !== null);
   const reasonDue =
     !!state &&
+    !loaded?.motivationDay &&
     reasonEchoDue({ reason: state.reason, state: state.reasonEcho, today, lifecycle, days: overview.days, child });
   const kind = season
     ? season.kind

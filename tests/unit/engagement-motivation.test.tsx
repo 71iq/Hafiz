@@ -13,7 +13,12 @@ import { parseHabitSettings, readHabitSettings } from "@/lib/habit/settings";
 import { buildHabitSnapshot } from "@/lib/habit/snapshot";
 import type { HabitDay } from "@/lib/habit/types";
 import { logEngagement, readEngagementLog, type EngagementEvent } from "@/lib/engagement/log";
-import { motivationCheckDue, motivationOffer, motivationOfferCopyKey } from "@/lib/engagement/motivation";
+import {
+  motivationCheckDue,
+  motivationCheckToday,
+  motivationOffer,
+  motivationOfferCopyKey,
+} from "@/lib/engagement/motivation";
 import { strings } from "@/lib/i18n/strings";
 import { DirectionProvider } from "@/lib/ui/direction";
 import { openOutboxDatabase, type OutboxDatabase } from "@/tests/jest/outbox-sqlite";
@@ -35,6 +40,13 @@ describe("the 90-day check (9.3, D-53)", () => {
     expect(motivationCheckDue({ ...base, settings: { ...SELF, profile: "child" } })).toBe(false);
     expect(motivationCheckDue({ ...base, events: [event("motivation", addDays("2026-12-01", -89))] })).toBe(false);
     expect(motivationCheckDue({ ...base, events: [event("motivation_skip", addDays("2026-12-01", -90))] })).toBe(true);
+  });
+
+  it("counts as on Home today while due and on the day it was answered or skipped", () => {
+    expect(motivationCheckToday(base)).toBe(true);
+    expect(motivationCheckToday({ ...base, events: [event("motivation", "2026-12-01")] })).toBe(true);
+    expect(motivationCheckToday({ ...base, events: [event("motivation_skip", "2026-11-30")] })).toBe(false);
+    expect(motivationCheckToday({ ...base, doneToday: false })).toBe(false);
   });
 
   it("offers calm evenings for 'I'd feel bad', and nothing it cannot do yet", () => {
@@ -140,6 +152,17 @@ describe("MotivationCheckCard (WIRD-14)", () => {
     await pressAndSettle(view.getByText(s["home.reason.hide"]));
     expect((await readLongTermState(store.db)).reasonEcho).toEqual({ hidden: true, shownOn: TODAY });
     expect(view.queryByText(/Your reason/)).toBeNull();
+  });
+
+  it("does not repeat the reason when Home's long-term card showed it today (one reason card a day)", async () => {
+    const s = strings.en;
+    await putUserSetting(store.db, "device_engagement_reason", "For my teacher");
+    await putUserSetting(store.db, "device_engagement_reason_echo", JSON.stringify({ hidden: false, shownOn: TODAY }));
+    const view = renderCard(overview(30));
+    fireEvent.press(await view.findByRole("radio", { name: s["home.motivation.a4"] }));
+    await pressAndSettle(view.getByText(s["home.motivation.done"]));
+    expect(view.queryByText(/Your reason/)).toBeNull();
+    expect(view.queryByText(s["home.motivation.q"])).toBeNull();
   });
 
   it("asks on a done day at lifetime 30, then offers calmer evenings once and stores the choice", async () => {

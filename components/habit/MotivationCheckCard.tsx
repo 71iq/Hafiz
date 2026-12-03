@@ -101,9 +101,11 @@ export function MotivationCheckCard({ db, overview, language, s }: Props) {
       // P-13: on web, calm evenings take effect only once an Android app that reads them has run on
       // the account, the same gate that shows their switch in Settings > Wird.
       const calmAvailable = Platform.OS !== "web" || accountHonorsEngagementSettings(settings);
-      // 6.6, D-53: "Others expect it of me" shows the user's own reason, unless its echo is hidden.
+      // 6.6, D-53: "Others expect it of me" shows the user's own reason, unless its echo is hidden or
+      // Home's long-term card already showed it today (one reason card a day).
       const longTerm = answer === "a4" ? await readLongTermState(db).catch(() => null) : null;
-      const reason = longTerm && !longTerm.reasonEcho.hidden ? longTerm.reason : null;
+      const reason =
+        longTerm && !longTerm.reasonEcho.hidden && longTerm.reasonEcho.shownOn !== today ? longTerm.reason : null;
       const offer = motivationOffer(answer, settings, calmAvailable, reason);
       if (offer?.key === "reason") await saveReasonEcho(db, { hidden: false, shownOn: today });
       if (!offer) return { kind: "closed" };
@@ -134,6 +136,8 @@ export function MotivationCheckCard({ db, overview, language, s }: Props) {
       run(async () => {
         if (hide) await saveReasonEcho(db, { hidden: true, shownOn: today });
         await recordOffer(db, { key: "reason", choice: "keep", source: "motivation" });
+        // Home's long-term card reloads the echo state it holds.
+        if (hide) emitHabitChanged();
         return { kind: "closed" };
       });
     return (

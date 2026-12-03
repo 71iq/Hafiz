@@ -58,6 +58,14 @@ export function motivationCheckDue(input: MotivationCheckInput): boolean {
 }
 
 /**
+ * The 90-day check is on Home today: due, or answered or skipped today. Its "Others expect it of me"
+ * answer owns the reason that day, so the long-term card's reason echo waits (one reason card a day).
+ */
+export function motivationCheckToday(input: MotivationCheckInput): boolean {
+  return motivationCheckDue(input) || lastMotivationCheck(input.events) === input.today;
+}
+
+/**
  * D-53: the one change an answer offers, or null. "I'd feel bad if I didn't" offers calm evenings
  * while they are off and can take effect, and hiding the streak number while it shows. "The app
  * reminds me" and an automaticity of 6 or 7 lead to the fallback slot on Home's timing card, which
