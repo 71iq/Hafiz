@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Picker preview from Android 12: the 4 x 2 card with a sample page and no personal data. -->
+<FrameLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:layoutDirection="locale">
+    <ImageView
+        android:id="@+id/widget_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:src="@drawable/hafiz_widget_bg"
+        android:scaleType="fitXY"
+        android:tint="@color/hafiz_widget_surface"
+        android:importantForAccessibility="no"/>
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:gravity="center_vertical"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
+        android:importantForAccessibility="noHideDescendants">
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-medium"
+            android:textSize="12sp"
+            android:textColor="@color/hafiz_widget_accent_text"
+            android:textAlignment="viewStart"
+            android:maxLines="1"
+            android:text="@string/hafiz_widget_page_label"/>
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:fontFamily="sans-serif-medium"
+            android:textSize="19sp"
+            android:textColor="@color/hafiz_widget_text_primary"
+            android:textAlignment="viewStart"
+            android:maxLines="2"
+            android:text="@string/hafiz_widget_page_preview"/>
+    </LinearLayout>
+</FrameLayout>

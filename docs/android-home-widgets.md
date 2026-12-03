@@ -39,6 +39,12 @@ With **Show Zayt** on, the background is the scene. The scene follows the phone:
 
 The launcher picker shows a sample done day. **Settings → General → Home screen widget** uses the current local state for the native pin dialog where the launcher supports it. The one-time, post-session offer keeps its place behind rest, encouragement and reminder prompts.
 
+## Today's page
+
+**Today's page** is a third provider, `HafizPageWidgetProvider`: a calm 2×2 card that resizes to 4×2, with no Zayt, count, lamp or deadline. It names the surah and page today's review starts with (the first page left in `loadTodayWird`), or "Your review is ready" for an ayah plan, for later dates and once more review comes due later today, since no one knows tomorrow's first page until the learning thread ships `firstDuePage` (LR-5). A beginner sees the surah of the first lines. The 4×2 adds a second line: today's pages and the minimum, the next sitting on a done day, "Today counts. Review left" while review is left after the minimum, or "Yesterday still counts" during a make-up. Without a hifz plan it shows the neutral text layout.
+
+`lib/widget/page.ts` builds its entries over the streak widget's timeline, so both widgets change at the same instants and agree on the state, and publishes them with it in one native call (`publishWithPage`). It is its own small contract, version 1, stored as `page.json` beside the main timeline and validated by `PageWidgetTimelineParser`; a failure in either clears both. Its taps use the same `hafiz://widget?to=` links, so a done day or a day off opens Home and every other state the study resolver's step. The one boundary alarm serves the soonest change of any placed widget.
+
 ## Count, flame and line
 
 The count is the streak, or wird days with Show streak off; a first day and a fresh start show none, never 0. The lamp beside it follows lifetime wird days and never shrinks: a lit lamp grows through nine stages, gaining a glow, a second tongue, a white-hot core and glints, then a brass lantern ring at 700 wird days and blossoms in place of the glints at 1,000. While today waits, the lamp is an outline with an ember. On an evening when the streak or a grace day is at stake the ember glows, still: no lamp pulses or counts down. A day off shows the plain outline.

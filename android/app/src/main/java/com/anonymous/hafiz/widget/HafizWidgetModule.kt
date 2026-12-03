@@ -76,20 +76,31 @@ class HafizWidgetModule(reactContext: ReactApplicationContext) : ReactContextBas
   @ReactMethod
   fun publishCelebration(json: String, promise: Promise) = publish(json, true, promise)
 
-  private fun publish(json: String, celebrate: Boolean, promise: Promise) {
+  /**
+   * Engagement 4.10: the Zayt widget's timeline and the "Today's page" timeline (null without a
+   * plan) in one store and one render. A timeline that does not pass clears both.
+   */
+  @ReactMethod
+  fun publishWithPage(json: String, pageJson: String?, celebrate: Boolean, promise: Promise) =
+    publish(json, celebrate, promise, page = true, pageJson = pageJson)
+
+  private fun publish(json: String, celebrate: Boolean, promise: Promise, page: Boolean = false, pageJson: String? = null) {
     val context = reactApplicationContext.applicationContext
     WidgetWork.executor.execute {
       try {
         val timeline = try {
+          if (pageJson != null) PageWidgetTimelineParser.parse(pageJson)
           WidgetTimelineParser.parse(json)
         } catch (error: InvalidTimelineException) {
           WidgetLog.reason("publish", error.reason)
           WidgetStore.deleteTimeline(context)
+          WidgetStore.deletePage(context)
           WidgetWork.refresh(context)
           promise.reject(E_INVALID, error.reason)
           return@execute
         }
         WidgetStore.save(context, json, timeline)
+        if (page) WidgetStore.savePage(context, pageJson)
         WidgetWork.refresh(context, celebrate)
         promise.resolve(placementMap())
       } catch (error: Exception) {
@@ -184,6 +195,7 @@ class HafizWidgetModule(reactContext: ReactApplicationContext) : ReactContextBas
     WidgetWork.executor.execute {
       try {
         WidgetStore.deleteTimeline(context)
+        WidgetStore.deletePage(context)
         WidgetWork.refresh(context)
         promise.resolve(null)
       } catch (error: Exception) {

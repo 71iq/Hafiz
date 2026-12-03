@@ -470,11 +470,12 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
     expect(kotlin).toContain("const val VERSION = 4");
   });
 
-  it("declares the three receivers unexported, boot completed, and no exact alarms for the widget", () => {
+  it("declares the four receivers unexported, boot completed, and no exact alarms for the widget", () => {
     const manifest = fs.readFileSync(path.join(root, "android/app/src/main/AndroidManifest.xml"), "utf8");
     for (const receiver of [
       ".widget.HafizWidgetSmallProvider",
       ".widget.HafizWidgetMediumProvider",
+      ".widget.HafizPageWidgetProvider",
       ".widget.HafizWidgetSystemReceiver",
     ]) {
       const element = new RegExp(`<receiver android:name="${receiver.replace(/\./g, "\\.")}"([^>]*)>`).exec(manifest);
@@ -492,7 +493,7 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
     }
   });
 
-  it("gives both providers the sizes and settings of spec 3.1", () => {
+  it("gives every provider the sizes and settings of spec 3.1 and engagement 4.10", () => {
     const expected = {
       small: {
         "android:minWidth": "110dp",
@@ -514,8 +515,19 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
         "android:maxResizeWidth": "560dp",
         "android:maxResizeHeight": "300dp",
       },
+      // 4.10: a 2 by 2 that resizes to 4 by 2 for its second line.
+      page: {
+        "android:minWidth": "110dp",
+        "android:minHeight": "110dp",
+        "android:targetCellWidth": "2",
+        "android:targetCellHeight": "2",
+        "android:minResizeWidth": "110dp",
+        "android:minResizeHeight": "110dp",
+        "android:maxResizeWidth": "560dp",
+        "android:maxResizeHeight": "300dp",
+      },
     };
-    for (const kind of ["small", "medium"] as const) {
+    for (const kind of ["small", "medium", "page"] as const) {
       const info = attributes(read(`xml/hafiz_widget_${kind}_info.xml`), "appwidget-provider");
       expect(Object.fromEntries(info)).toEqual({
         "xmlns:android": "http://schemas.android.com/apk/res/android",
@@ -529,6 +541,46 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
         "android:widgetCategory": "home_screen",
       });
     }
+  });
+
+  it("names the Today's page widget in both languages and draws it without Zayt, a count or a lamp (4.10)", () => {
+    const english = resources("values/strings.xml", "string");
+    const arabic = resources("values-ar/strings.xml", "string");
+    expect(english.get("hafiz_widget_page_label")).toBe("Today\\'s page");
+    expect(arabic.get("hafiz_widget_page_label")).toBe("صفحة اليوم");
+    // 8.7 w.picker.page.
+    expect(english.get("hafiz_widget_page_description")).toBe("Today\\'s first page in your review.");
+    expect(arabic.get("hafiz_widget_page_description")).toBe("أول صفحة في مراجعة اليوم.");
+    const manifest = fs.readFileSync(path.join(root, "android/app/src/main/AndroidManifest.xml"), "utf8");
+    expect(manifest).toMatch(
+      /<receiver android:name="\.widget\.HafizPageWidgetProvider" android:exported="false" android:label="@string\/hafiz_widget_page_label">[\s\S]*?android:resource="@xml\/hafiz_widget_page_info"\/>/,
+    );
+    for (const layout of ["hafiz_widget_page", "hafiz_widget_page_wide", "hafiz_widget_preview_page"]) {
+      const xml = read(`layout/${layout}.xml`);
+      for (const id of ["widget_zayt", "widget_count", "widget_flame", "widget_art", "widget_scene"]) {
+        expect([layout, id, xml.includes(id)]).toEqual([layout, id, false]);
+      }
+    }
+    for (const layout of ["hafiz_widget_page", "hafiz_widget_page_wide"]) {
+      const xml = read(`layout/${layout}.xml`);
+      for (const id of ["widget_bg", "widget_page_label", "widget_page_title", "widget_page_detail"]) {
+        expect([layout, id, xml.includes(`android:id="@+id/${id}"`)]).toEqual([layout, id, true]);
+      }
+    }
+    const aliases = read("values/hafiz_widget_layouts.xml");
+    expect(aliases).toContain('<item type="layout" name="hafiz_widget_page_system">@layout/hafiz_widget_page</item>');
+    expect(aliases).toContain('<item type="layout" name="hafiz_widget_page_wide_system">@layout/hafiz_widget_page_wide</item>');
+    const renderer = fs.readFileSync(
+      path.join(root, "android/app/src/main/java/com/anonymous/hafiz/widget/PageWidgetRenderer.kt"),
+      "utf8",
+    );
+    // The 2 by 2 shows the title, the 4 by 2 the detail too; the tap is the entry's own.
+    expect(renderer).toContain("SQUARE(R.layout.hafiz_widget_page, R.layout.hafiz_widget_page_system, 110f, 110f, detail = false)");
+    expect(renderer).toContain("WIDE(R.layout.hafiz_widget_page_wide, R.layout.hafiz_widget_page_wide_system, 250f, 110f, detail = true)");
+    expect(renderer).toContain("WidgetRenderer.tapIntent(context, entry.tap)");
+    const work = fs.readFileSync(path.join(root, "android/app/src/main/java/com/anonymous/hafiz/widget/WidgetWork.kt"), "utf8");
+    expect(work).toContain("PageWidgetRenderer.renderAll(context, manager, pageIds, page, pageSelection, appearance)");
+    expect(work).toContain("pageSelection?.nextBoundary");
   });
 
   it("never autosizes widget text", () => {

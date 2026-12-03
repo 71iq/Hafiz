@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Picker preview before Android 12: the plain page card without text. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+  <item android:width="250dp" android:height="110dp">
+    <shape android:shape="rectangle">
+      <solid android:color="@color/hafiz_widget_surface"/>
+      <corners android:radius="@dimen/hafiz_widget_radius"/>
+    </shape>
+  </item>
+  <item android:width="60dp" android:height="6dp" android:gravity="top|start" android:top="30dp" android:start="18dp">
+    <shape android:shape="rectangle">
+      <solid android:color="@color/hafiz_widget_accent"/>
+      <corners android:radius="3dp"/>
+    </shape>
+  </item>
+  <item android:width="150dp" android:height="12dp" android:gravity="top|start" android:top="48dp" android:start="18dp">
+    <shape android:shape="rectangle">
+      <solid android:color="@color/hafiz_widget_text_secondary"/>
+      <corners android:radius="6dp"/>
+    </shape>
+  </item>
+</layer-list>

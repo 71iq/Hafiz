@@ -47,6 +47,9 @@ object WidgetWork {
   fun mediumIds(context: Context, manager: AppWidgetManager): IntArray =
     manager.getAppWidgetIds(ComponentName(context, HafizWidgetMediumProvider::class.java))
 
+  fun pageIds(context: Context, manager: AppWidgetManager): IntArray =
+    manager.getAppWidgetIds(ComponentName(context, HafizPageWidgetProvider::class.java))
+
   fun placement(context: Context): WidgetPlacementCounts {
     val manager = AppWidgetManager.getInstance(context)
     return WidgetPlacementCounts(smallIds(context, manager).size, mediumIds(context, manager).size)
@@ -56,13 +59,19 @@ object WidgetWork {
   fun refresh(context: Context, celebrate: Boolean = false) {
     val manager = AppWidgetManager.getInstance(context)
     val ids = smallIds(context, manager) + mediumIds(context, manager)
+    val now = System.currentTimeMillis()
     val timeline = WidgetStore.readTimeline(context)
     val appearance = WidgetStore.readAppearance(context)
     val selection = if (timeline == null) {
       WidgetSelection.Neutral("missing")
     } else {
-      WidgetSelector.select(timeline, System.currentTimeMillis(), TimeZone.getDefault())
+      WidgetSelector.select(timeline, now, TimeZone.getDefault())
     }
+    // Engagement 4.10: the page widget renders from its own timeline, read only while one is placed.
+    val pageIds = pageIds(context, manager)
+    val page = if (pageIds.isEmpty()) null else WidgetStore.readPage(context)
+    val pageSelection = page?.let { PageWidgetSelector.select(it, now, TimeZone.getDefault()) }
+    PageWidgetRenderer.renderAll(context, manager, pageIds, page, pageSelection, appearance)
     if (selection is WidgetSelection.Neutral && selection.reason != "missing") WidgetLog.reason("select", selection.reason)
     // Turning off system animations leaves every widget still (spec 8.3).
     val animations = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
@@ -80,11 +89,14 @@ object WidgetWork {
       // Retire the event so a later host reattachment cannot replay a finished celebration.
       executor.schedule({ refresh(context) }, CELEBRATION_HOLD_SECONDS, TimeUnit.SECONDS)
     }
-    if (ids.isNotEmpty() && selection is WidgetSelection.Entry) {
-      WidgetScheduler.schedule(context, later.boundary?.let { minOf(it, selection.nextBoundary) } ?: selection.nextBoundary)
-    } else {
-      WidgetScheduler.cancel(context)
-    }
+    // One alarm for the soonest change of any placed widget.
+    val boundaries = listOfNotNull(
+      if (ids.isNotEmpty() && selection is WidgetSelection.Entry) selection.nextBoundary else null,
+      if (ids.isNotEmpty() && selection is WidgetSelection.Entry) later.boundary else null,
+      pageSelection?.nextBoundary,
+    )
+    val boundary = boundaries.minOrNull()
+    if (boundary != null) WidgetScheduler.schedule(context, boundary) else WidgetScheduler.cancel(context)
   }
 
   /** Runs a refresh for a broadcast on the executor and keeps the receiver alive until it ends. */

@@ -18,4 +18,6 @@
     <item type="layout" name="hafiz_widget_tiny_plain">@layout/hafiz_widget_tiny</item>
     <item type="layout" name="hafiz_widget_tiny_plain_system">@layout/hafiz_widget_tiny</item>
     <item type="layout" name="hafiz_widget_message_system">@layout/hafiz_widget_message</item>
+    <item type="layout" name="hafiz_widget_page_system">@layout/hafiz_widget_page</item>
+    <item type="layout" name="hafiz_widget_page_wide_system">@layout/hafiz_widget_page_wide</item>
 </resources>

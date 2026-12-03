@@ -6,8 +6,9 @@ import android.content.Context
 import android.os.Bundle
 
 /**
- * Both widgets share one renderer. Every callback re-renders all placed widgets from the stored
- * timeline on the widget executor; adding or removing one also tells a running app.
+ * Every callback re-renders all placed widgets from the stored timelines on the widget executor:
+ * the Zayt widgets share WidgetRenderer, the page widget has PageWidgetRenderer. Adding or removing
+ * one also tells a running app.
  */
 abstract class HafizWidgetProvider : AppWidgetProvider() {
   override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
@@ -40,3 +41,6 @@ class HafizWidgetSmallProvider : HafizWidgetProvider()
 
 /** "Hafiz wird", 4 by 2. */
 class HafizWidgetMediumProvider : HafizWidgetProvider()
+
+/** Engagement 4.10 "Today's page", 2 by 2 and 4 by 2: today's first due page, without Zayt. */
+class HafizPageWidgetProvider : HafizWidgetProvider()

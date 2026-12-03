@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Engagement 4.10 "Today's page", 2 x 2: a calm card with today's first page or step, no Zayt and
+     no count. Rendered by widget/PageWidgetRenderer.kt, which tints it for a fixed app theme. -->
+<FrameLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:layoutDirection="locale">
+    <ImageView
+        android:id="@+id/widget_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:src="@drawable/hafiz_widget_bg"
+        android:scaleType="fitXY"
+        android:tint="@color/hafiz_widget_surface"
+        android:importantForAccessibility="no"/>
+    <LinearLayout
+        android:id="@+id/widget_content"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:gravity="center_vertical"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="12dp"
+        android:importantForAccessibility="noHideDescendants">
+        <TextView
+            android:id="@+id/widget_page_label"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-medium"
+            android:textSize="12sp"
+            android:textColor="@color/hafiz_widget_accent_text"
+            android:textAlignment="viewStart"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:text="@string/hafiz_widget_page_label"/>
+        <TextView
+            android:id="@+id/widget_page_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:fontFamily="sans-serif-medium"
+            android:textSize="17sp"
+            android:textColor="@color/hafiz_widget_text_primary"
+            android:textAlignment="viewStart"
+            android:breakStrategy="high_quality"
+            android:hyphenationFrequency="none"
+            android:lineSpacingExtra="2dp"
+            android:ellipsize="end"
+            android:maxLines="3"/>
+        <TextView
+            android:id="@+id/widget_page_detail"
+            android:visibility="gone"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"/>
+    </LinearLayout>
+</FrameLayout>

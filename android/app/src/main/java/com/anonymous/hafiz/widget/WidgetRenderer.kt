@@ -425,7 +425,7 @@ object WidgetRenderer {
    * "Open Hafiz to see today's wird", with no numbers, in the language and colors of the last
    * accepted timeline, or the system's before any.
    */
-  private fun neutralViews(context: Context, appearance: WidgetAppearance?): RemoteViews {
+  internal fun neutralViews(context: Context, appearance: WidgetAppearance?): RemoteViews {
     val localized = appearance?.let { localizedContext(context, it.language) } ?: context
     val layout = if (appearance?.colors == null) R.layout.hafiz_widget_message_system else R.layout.hafiz_widget_message
     val views = RemoteViews(context.packageName, layout)
@@ -446,7 +446,7 @@ object WidgetRenderer {
     return views
   }
 
-  private fun localizedContext(context: Context, language: String): Context {
+  internal fun localizedContext(context: Context, language: String): Context {
     val configuration = Configuration(context.resources.configuration)
     configuration.setLocale(Locale.forLanguageTag(language))
     return context.createConfigurationContext(configuration)
@@ -506,7 +506,7 @@ object WidgetRenderer {
    * Opens MainActivity with hafiz://widget?to=wird, ?to=home or ?to=kahf (the Friday al-Kahf line),
    * which +native-intent routes.
    */
-  private fun tapIntent(context: Context, tap: String): PendingIntent {
+  internal fun tapIntent(context: Context, tap: String): PendingIntent {
     val target = when (tap) {
       "wird", "kahf" -> tap
       else -> "home"

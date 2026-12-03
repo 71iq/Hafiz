@@ -114,11 +114,20 @@ object WidgetTimelineParser {
     // Rule 10.
     if (json.toByteArray(Charsets.UTF_8).size > WidgetLimits.MAX_BYTES) fail("size")
     val root = readJson(json) as? Map<*, *> ?: fail("shape")
-    exactKeys(root, TOP_KEYS, "keys")
+    val header = header(root, WidgetLimits.VERSION)
+    // Rules 3, 7, 8 and 9.
+    val entries = entries(root, header, WidgetEntry::startsAt) { parseEntry(it) }
+    return WidgetTimeline(header.generatedAt, header.expiresAt, header.timeZone, header.language, header.language == "ar", header.colors, entries)
+  }
 
+  /** What both timelines share: their top-level fields, checked by rules 1, 2, 4, 5 and 6. */
+  internal data class Header(val generatedAt: Long, val expiresAt: Long, val timeZone: String, val language: String, val colors: WidgetColors?)
+
+  internal fun header(root: Map<*, *>, expectedVersion: Int): Header {
+    exactKeys(root, TOP_KEYS, "keys")
     // Rule 1.
     val version = integer(root["version"], "version")
-    if (version != WidgetLimits.VERSION.toLong()) fail("version")
+    if (version != expectedVersion.toLong()) fail("version")
     // Rule 2.
     val generatedAt = instant(root["generatedAt"])
     val expiresAt = instant(root["expiresAt"])
@@ -140,21 +149,22 @@ object WidgetTimelineParser {
       if (colorsValue != null) fail("colors")
       null
     }
-    // Rules 3, 7, 8 and 9.
+    return Header(generatedAt, expiresAt, timeZone, language, colors)
+  }
+
+  /** Rules 3 and 7: 1 to 64 entries, the first at generatedAt, strictly ordered, within the span. */
+  internal fun <T> entries(root: Map<*, *>, header: Header, startsAt: (T) -> Long, parse: (Map<*, *>) -> T): List<T> {
     val list = root["entries"] as? List<*> ?: fail("entries")
     if (list.isEmpty() || list.size > WidgetLimits.MAX_ENTRIES) fail("entries")
-    val entries = list.map {
-      val map = it as? Map<*, *> ?: fail("entry")
-      parseEntry(map)
+    val parsed = list.map { parse(it as? Map<*, *> ?: fail("entry")) }
+    val starts = parsed.map(startsAt)
+    if (starts[0] != header.generatedAt) fail("first")
+    for (index in 1 until starts.size) {
+      if (starts[index] <= starts[index - 1]) fail("order")
     }
-    if (entries[0].startsAt != generatedAt) fail("first")
-    for (index in 1 until entries.size) {
-      if (entries[index].startsAt <= entries[index - 1].startsAt) fail("order")
-    }
-    if (expiresAt <= entries.last().startsAt) fail("expiry")
-    if (expiresAt - generatedAt > WidgetLimits.MAX_SPAN_MS) fail("span")
-
-    return WidgetTimeline(generatedAt, expiresAt, timeZone, language, language == "ar", colors, entries)
+    if (header.expiresAt <= starts.last()) fail("expiry")
+    if (header.expiresAt - header.generatedAt > WidgetLimits.MAX_SPAN_MS) fail("span")
+    return parsed
   }
 
   private fun parseColors(map: Map<*, *>): WidgetColors {
@@ -209,18 +219,18 @@ object WidgetTimelineParser {
     }
   }
 
-  private fun exactKeys(map: Map<*, *>, keys: Set<String>, reason: String) {
+  internal fun exactKeys(map: Map<*, *>, keys: Set<String>, reason: String) {
     if (map.keys != keys) fail(reason)
   }
 
-  private fun enumValue(value: Any?, allowed: Set<String>, reason: String): String {
+  internal fun enumValue(value: Any?, allowed: Set<String>, reason: String): String {
     val text = value as? String ?: fail(reason)
     if (text !in allowed) fail(reason)
     return text
   }
 
   /** Rules 8 and 9: lengths in UTF-16 units, as JavaScript counts them, and no control characters. */
-  private fun text(value: Any?, max: Int, nullable: Boolean, reason: String): String? {
+  internal fun text(value: Any?, max: Int, nullable: Boolean, reason: String): String? {
     if (value == null) {
       if (nullable) return null
       fail(reason)
@@ -232,7 +242,7 @@ object WidgetTimelineParser {
   }
 
   /** A JSON number with an integer value, as zod's int() accepts it (1, 1.0 or 1e3). */
-  private fun integer(value: Any?, reason: String): Long {
+  internal fun integer(value: Any?, reason: String): Long {
     val number = value as? BigDecimal ?: fail(reason)
     return try {
       number.stripTrailingZeros().let { if (it.scale() > 0) fail(reason) else it.longValueExact() }
@@ -241,14 +251,14 @@ object WidgetTimelineParser {
     }
   }
 
-  private fun instant(value: Any?): Long {
+  internal fun instant(value: Any?): Long {
     val instant = integer(value, "instant")
     if (instant < WidgetLimits.MIN_INSTANT || instant > WidgetLimits.MAX_INSTANT) fail("instant")
     return instant
   }
 
   /** Strict JSON (RFC 8259) into maps, lists, strings, numbers, booleans and null. */
-  private fun readJson(json: String): Any? {
+  internal fun readJson(json: String): Any? {
     try {
       JsonReader(StringReader(json)).use { reader ->
         reader.isLenient = false
@@ -291,7 +301,7 @@ object WidgetTimelineParser {
     }
   }
 
-  private fun fail(reason: String): Nothing = throw InvalidTimelineException(reason)
+  internal fun fail(reason: String): Nothing = throw InvalidTimelineException(reason)
 }
 
 sealed class WidgetSelection {
@@ -322,5 +332,68 @@ object WidgetSelector {
     val (sign, hours, minutes) = match.destructured
     val offsetMinutes = (hours.toInt() * 60 + minutes.toInt()) * (if (sign == "-") -1 else 1)
     return offsetMinutes * 60_000 == device.getOffset(nowMs)
+  }
+}
+
+/**
+ * Engagement 4.10: one entry of the "Today's page" widget, mirroring lib/widget/page.ts. The title is
+ * the 2 by 2 line; the 4 by 2 size adds the detail.
+ */
+data class PageWidgetEntry(
+  val startsAt: Long,
+  val title: String,
+  val detail: String?,
+  val contentDescription: String,
+  /** wird or home, as the Zayt widget's taps. */
+  val tap: String,
+)
+
+data class PageWidgetTimeline(
+  val generatedAt: Long,
+  val expiresAt: Long,
+  val timeZone: String,
+  val language: String,
+  val rtl: Boolean,
+  val colors: WidgetColors?,
+  val entries: List<PageWidgetEntry>,
+)
+
+/** The rules of pageWidgetTimelineSchema in lib/widget/page.ts, on the shared top-level checks. */
+object PageWidgetTimelineParser {
+  const val VERSION = 1
+  const val TITLE_MAX = 48
+  const val DETAIL_MAX = 64
+  private val ENTRY_KEYS = setOf("startsAt", "title", "detail", "contentDescription", "tap")
+
+  fun parse(json: String): PageWidgetTimeline {
+    val parser = WidgetTimelineParser
+    if (json.toByteArray(Charsets.UTF_8).size > WidgetLimits.MAX_BYTES) parser.fail("size")
+    val root = parser.readJson(json) as? Map<*, *> ?: parser.fail("shape")
+    val header = parser.header(root, VERSION)
+    val entries = parser.entries(root, header, PageWidgetEntry::startsAt) { map ->
+      parser.exactKeys(map, ENTRY_KEYS, "entryKeys")
+      PageWidgetEntry(
+        startsAt = parser.instant(map["startsAt"]),
+        title = parser.text(map["title"], TITLE_MAX, nullable = false, reason = "title")!!,
+        detail = parser.text(map["detail"], DETAIL_MAX, nullable = true, reason = "detail"),
+        contentDescription = parser.text(map["contentDescription"], 400, nullable = false, reason = "description")!!,
+        tap = parser.enumValue(map["tap"], WidgetLimits.TAPS, "tap"),
+      )
+    }
+    return PageWidgetTimeline(header.generatedAt, header.expiresAt, header.timeZone, header.language, header.language == "ar", header.colors, entries)
+  }
+}
+
+/** Rules 7.5 for the page widget: the entry active now and when the next one starts, or null for neutral. */
+object PageWidgetSelector {
+  data class Selection(val entry: PageWidgetEntry, val nextBoundary: Long)
+
+  fun select(timeline: PageWidgetTimeline, nowMs: Long, zone: TimeZone): Selection? {
+    if (!WidgetSelector.zoneMatches(timeline.timeZone, zone, nowMs)) return null
+    val entries = timeline.entries
+    if (nowMs < entries[0].startsAt || nowMs >= timeline.expiresAt) return null
+    var index = 0
+    while (index + 1 < entries.size && entries[index + 1].startsAt <= nowMs) index += 1
+    return Selection(entries[index], if (index + 1 < entries.size) entries[index + 1].startsAt else timeline.expiresAt)
   }
 }
