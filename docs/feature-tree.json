@@ -508,6 +508,42 @@
           "children": []
         },
         {
+          "id": "home.weekly",
+          "title": "Weekly note and reason echo",
+          "kind": "widget",
+          "cases": ["WIRD-21"],
+          "uses": ["home.wird", "home.share"],
+          "native": false,
+          "children": []
+        },
+        {
+          "id": "home.recap",
+          "title": "Yearly recap",
+          "kind": "widget",
+          "cases": ["WIRD-22"],
+          "uses": ["home.share"],
+          "native": false,
+          "children": []
+        },
+        {
+          "id": "home.ramadan",
+          "title": "Ramadan plan card and Shawwal step-down",
+          "kind": "widget",
+          "cases": ["WIRD-23"],
+          "uses": ["home.wird", "settings.wird", "reminders.delivery"],
+          "native": false,
+          "children": []
+        },
+        {
+          "id": "home.share",
+          "title": "Share card",
+          "kind": "widget",
+          "cases": ["WIRD-24"],
+          "uses": [],
+          "native": false,
+          "children": []
+        },
+        {
           "id": "home.extras",
           "title": "Wird extras: complete or hide",
           "kind": "widget",
@@ -1592,6 +1628,15 @@
           "kind": "widget",
           "cases": ["PLAN-11"],
           "uses": [],
+          "native": false,
+          "children": []
+        },
+        {
+          "id": "progress.longterm",
+          "title": "Roadmap, pace, revision cycle and prayer-ready surahs",
+          "kind": "widget",
+          "cases": ["PROGRESS-07"],
+          "uses": ["progress.hifz"],
           "native": false,
           "children": []
         }
