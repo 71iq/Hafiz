@@ -1,4 +1,5 @@
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
+import { loadCopyPacks } from "@/lib/engagement/copy-packs-load";
 import { pickShownAt, readPicks, storePick } from "@/lib/engagement/log";
 import { SUCCESS_WINDOW_DAYS } from "@/lib/engagement/select";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
@@ -106,6 +107,9 @@ export async function loadReminderBanner(
 
   if (reminderPlatform.supportsScheduling && (await reminderPlatform.getPermission()).status === "granted") return null;
 
+  // D-38: the cached copy packs join the template pools before the plan picks a line, so the
+  // banner's stored pick for today (D-10) still resolves when nothing else has loaded them yet.
+  await loadCopyPacks(db);
   const dayStart = clock.at(today, 0);
   const lines = await readBannerLines(db, today, now);
   const plan = planNotifications({

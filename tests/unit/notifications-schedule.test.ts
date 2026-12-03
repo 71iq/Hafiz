@@ -1,4 +1,7 @@
-import { logEngagement } from "@/lib/engagement/log";
+import { logEngagement, storePick } from "@/lib/engagement/log";
+import { activeCopyPackLines, setCopyPackLines } from "@/lib/engagement/copy-pack-registry";
+import { COPY_PACKS_CACHE_KEY } from "@/lib/engagement/copy-packs-load";
+import { sha256Hex } from "@/lib/sha256";
 import { router } from "expo-router";
 import { putUserSetting } from "@/lib/database/user-settings";
 import { addDays, atLocalTime, localDateOf } from "@/lib/habit/dates";
@@ -993,6 +996,28 @@ describe("in-app banner (NOT-03)", () => {
     expect(await loadReminderBanner(store.db, { now: at(TODAY, 21, 40), language: "en" })).toBeNull();
     await seed([addDays(TODAY, 0)]);
     expect(await loadReminderBanner(store.db, { now: at(addDays(TODAY, 0), 22), language: "en" })).toBeNull();
+  });
+
+  it("loads the cached copy packs itself, so a stored pack line holds on a fresh load (D-10, D-38)", async () => {
+    // Past the first week, whose own lines take the morning slot.
+    await seed(lastDays(20));
+    const packLine = { id: "wird-a", surface: "notification", family: "wird", en: "Sample drop for the test. Today: {{step}}.", ar: "قطرة تجريبية للاختبار. اليوم: {{step}}." };
+    const review = { reviewedBy: "Test", reviewedAt: "2026-11-01" };
+    const text = JSON.stringify({ schema: 1, id: "test", review: { en: review, ar: review }, lines: [packLine] });
+    const cache = { checkedAt: at(TODAY, 1).toISOString(), attemptedAt: at(TODAY, 1).toISOString(), manifestVersion: 1, packs: [{ id: "test", sha256: sha256Hex(text), text }] };
+    await putUserSetting(store.db, COPY_PACKS_CACHE_KEY, JSON.stringify(cache));
+    // The banner showed this pack line this morning, before the page was reloaded.
+    await storePick(store.db, { surface: "banner", date: TODAY, slot: "wird_reminder", key: "pack.test.wird-a", now: at(TODAY, 8) });
+    // A fresh page: no other loader has filled the pool yet.
+    setCopyPackLines([]);
+    try {
+      const banner = await loadReminderBanner(store.db, { now: at(TODAY, 9), language: "en" });
+      expect(banner).toEqual(expect.objectContaining({ kind: "reminder", type: "wird_reminder" }));
+      expect(banner?.kind === "reminder" && banner.body).toMatch(/^Sample drop for the test\. Today: /);
+      expect(activeCopyPackLines().map((line) => line.key)).toEqual(["pack.test.wird-a"]);
+    } finally {
+      setCopyPackLines([]);
+    }
   });
 
   it("shows the al-Kahf banner under Home's streak card when an evening wird reminder is the latest due (REMIND-06)", async () => {
