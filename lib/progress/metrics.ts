@@ -1,6 +1,7 @@
 import type { AppDatabase } from "@/lib/database/types";
 import { getMemorizedAyahCardCount, getReviewStats, getTotalAyahCardCount, type ReviewStats } from "@/lib/fsrs/queries";
-import { countSteadyWeeks, toDayMap } from "@/lib/habit/streak";
+import { toDayMap } from "@/lib/habit/streak";
+import { countFullWeeks } from "@/lib/engagement/facts";
 import type { HabitOverview } from "@/lib/habit/queries";
 
 /**
@@ -55,7 +56,8 @@ export async function loadStudyMetrics(db: AppDatabase): Promise<StudyMetrics> {
   };
 }
 
-export type ConsistencyMetrics = Readonly<{ current: number; longest: number; steadyWeeks: number }>;
+/** Engagement 6.1 and 2.4: full weeks replace the deployed steady weeks. */
+export type ConsistencyMetrics = Readonly<{ current: number; longest: number; fullWeeks: number }>;
 
 /** Consistency from the habit owner; null while the habit overview has not loaded. */
 export function consistencyFromHabit(habit: HabitOverview | null, weekStart: number): ConsistencyMetrics | null {
@@ -63,7 +65,7 @@ export function consistencyFromHabit(habit: HabitOverview | null, weekStart: num
   return {
     current: habit.streak.length,
     longest: habit.longest,
-    steadyWeeks: countSteadyWeeks(toDayMap(habit.days), habit.today, weekStart),
+    fullWeeks: countFullWeeks(toDayMap(habit.days), habit.today, weekStart),
   };
 }
 
@@ -77,7 +79,7 @@ export const PROGRESS_PRIMARY_METRICS = [
 export const PROGRESS_MORE_METRICS = [
   "longestConsistency",
   "averageReviewsPerActiveDay",
-  "steadyWeeks",
+  "fullWeeks",
   "activeDays",
 ] as const;
 export const PROFILE_METRICS = ["totalMemorized", "currentConsistency", "activeDays", "totalReviews"] as const;

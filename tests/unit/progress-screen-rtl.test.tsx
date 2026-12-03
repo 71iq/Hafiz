@@ -409,7 +409,7 @@ describe("ProgressScreen RTL behavior", () => {
     }
     expect(english.queryByText("Average reviews per active day")).toBeNull();
     fireEvent.press(english.getByText("More stats"));
-    for (const label of ["Longest consistency", "Average reviews per active day", "Steady weeks", "Active days"]) {
+    for (const label of ["Longest consistency", "Average reviews per active day", "Full weeks", "Active days"]) {
       expect(english.getByText(label)).toBeTruthy();
     }
     // Pressing a figure explains what it counts.
@@ -435,7 +435,7 @@ describe("ProgressScreen RTL behavior", () => {
     expect(hidden.getByLabelText(`${strings.en["pr.lifetime"]}: 8`)).toBeTruthy();
     expect(hidden.queryByText(strings.en.progressCurrentConsistency)).toBeNull();
     expect(hidden.queryByText(strings.en.progressLongestStreak)).toBeNull();
-    expect(hidden.getByText(strings.en.habitSteadyWeeksLabel)).toBeTruthy();
+    expect(hidden.getByText(strings.en["pr.fullWeeks"])).toBeTruthy();
   });
 
   it("counts full wird days, including earlier plans, only for a hafiz (WP-25)", async () => {

@@ -7251,6 +7251,120 @@
   "en": "Done away from Hafiz",
   "ar": "أُدّي خارج حافظ"
  },
+ "pr.fullWeeks": {
+  "en": "Full weeks",
+  "ar": "أسابيع كاملة"
+ },
+ "pr.months": {
+  "en": "Months with the goal met",
+  "ar": "أشهر تحقّق فيها الهدف"
+ },
+ "pr.monthsHelp": {
+  "en": "Months in which the month ring filled.",
+  "ar": "الأشهر التي اكتملت فيها دائرة الشهر."
+ },
+ "pr.hijri": {
+  "en": "Wird days in 1448 AH",
+  "ar": "أيام الوِرد في ١٤٤٨هـ"
+ },
+ "pr.hijriHelp": {
+  "en": "Wird days since this Hijri year began, by the Hijri date Hafiz uses.",
+  "ar": "أيام الوِرد منذ بداية هذا العام الهجري، بالتاريخ الهجري المعتمد في حافظ."
+ },
+ "pr.roadmap": {
+  "en {\"unit\":\"pages\",\"pages\":1}": "Juz 30: 1 of 1 page",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "الجزء ٣٠: ١ من صفحةٍ واحدة",
+  "en {\"unit\":\"pages\",\"pages\":2}": "Juz 30: 1 of 2 pages",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "الجزء ٣٠: ١ من صفحتين",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "Juz 30: 1 of half a page",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "الجزء ٣٠: ١ من نصف صفحة",
+  "en {\"unit\":\"lessThanPage\"}": "Juz 30: 1 of less than a page",
+  "ar {\"unit\":\"lessThanPage\"}": "الجزء ٣٠: ١ من أقل من صفحة",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "Juz 30: 1 of 10 minutes",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "الجزء ٣٠: ١ من ١٠ دقائق",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "Juz 30: 1 of 3 new lines",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "الجزء ٣٠: ١ من ٣ أسطر جديدة",
+  "en {\"unit\":\"fewCards\"}": "Juz 30: 1 of a few cards",
+  "ar {\"unit\":\"fewCards\"}": "الجزء ٣٠: ١ من بطاقات قليلة"
+ },
+ "pr.roadmap.done": {
+  "en": "Memorized",
+  "ar": "محفوظة"
+ },
+ "pr.roadmap.now": {
+  "en": "In progress",
+  "ar": "قيد الحفظ"
+ },
+ "pr.roadmap.ahead": {
+  "en": "Ahead",
+  "ar": "لاحقًا"
+ },
+ "pr.pace": {
+  "en 0": "At this pace, Juz 30 in about 0 weeks.",
+  "ar 0": "بهذه الوتيرة يكتمل الجزء ٣٠ في نحو ٠ أسبوع.",
+  "en 1": "At this pace, Juz 30 in about 1 week.",
+  "ar 1": "بهذه الوتيرة يكتمل الجزء ٣٠ في نحو أسبوعٍ واحد.",
+  "en 2": "At this pace, Juz 30 in about 2 weeks.",
+  "ar 2": "بهذه الوتيرة يكتمل الجزء ٣٠ في نحو أسبوعين.",
+  "en 3": "At this pace, Juz 30 in about 3 weeks.",
+  "ar 3": "بهذه الوتيرة يكتمل الجزء ٣٠ في نحو ٣ أسابيع.",
+  "en 11": "At this pace, Juz 30 in about 11 weeks.",
+  "ar 11": "بهذه الوتيرة يكتمل الجزء ٣٠ في نحو ١١ أسبوعًا.",
+  "en 100": "At this pace, Juz 30 in about 100 weeks.",
+  "ar 100": "بهذه الوتيرة يكتمل الجزء ٣٠ في نحو ١٠٠ أسبوع.",
+  "en 101": "At this pace, Juz 30 in about 101 weeks.",
+  "ar 101": "بهذه الوتيرة يكتمل الجزء ٣٠ في نحو ١٠١ أسبوع."
+ },
+ "pr.cycle": {
+  "en 0": "Revision cycle 0: 0 of 1 page",
+  "ar 0": "دورة المراجعة ٠: ٠ من صفحةٍ واحدة",
+  "en 1": "Revision cycle 1: 1 of 1 page",
+  "ar 1": "دورة المراجعة ١: ١ من صفحةٍ واحدة",
+  "en 2": "Revision cycle 2: 2 of 1 page",
+  "ar 2": "دورة المراجعة ٢: ٢ من صفحةٍ واحدة",
+  "en 3": "Revision cycle 3: 3 of 1 page",
+  "ar 3": "دورة المراجعة ٣: ٣ من صفحةٍ واحدة",
+  "en 11": "Revision cycle 11: 11 of 1 page",
+  "ar 11": "دورة المراجعة ١١: ١١ من صفحةٍ واحدة",
+  "en 100": "Revision cycle 100: 100 of 1 page",
+  "ar 100": "دورة المراجعة ١٠٠: ١٠٠ من صفحةٍ واحدة",
+  "en 101": "Revision cycle 101: 101 of 1 page",
+  "ar 101": "دورة المراجعة ١٠١: ١٠١ من صفحةٍ واحدة",
+  "en {\"unit\":\"pages\",\"pages\":1}": "Revision cycle 1: 1 of 1 page",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "دورة المراجعة ١: ١ من صفحةٍ واحدة",
+  "en {\"unit\":\"pages\",\"pages\":2}": "Revision cycle 1: 1 of 2 pages",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "دورة المراجعة ١: ١ من صفحتين",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "Revision cycle 1: 1 of half a page",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "دورة المراجعة ١: ١ من نصف صفحة",
+  "en {\"unit\":\"lessThanPage\"}": "Revision cycle 1: 1 of less than a page",
+  "ar {\"unit\":\"lessThanPage\"}": "دورة المراجعة ١: ١ من أقل من صفحة",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "Revision cycle 1: 1 of 10 minutes",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "دورة المراجعة ١: ١ من ١٠ دقائق",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "Revision cycle 1: 1 of 3 new lines",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "دورة المراجعة ١: ١ من ٣ أسطر جديدة",
+  "en {\"unit\":\"fewCards\"}": "Revision cycle 1: 1 of a few cards",
+  "ar {\"unit\":\"fewCards\"}": "دورة المراجعة ١: ١ من بطاقات قليلة"
+ },
+ "pr.cycleWeek": {
+  "en 0": "Pages reviewed this week: 0",
+  "ar 0": "الصفحات المراجَعة هذا الأسبوع: ٠",
+  "en 1": "Pages reviewed this week: 1",
+  "ar 1": "الصفحات المراجَعة هذا الأسبوع: ١",
+  "en 2": "Pages reviewed this week: 2",
+  "ar 2": "الصفحات المراجَعة هذا الأسبوع: ٢",
+  "en 3": "Pages reviewed this week: 3",
+  "ar 3": "الصفحات المراجَعة هذا الأسبوع: ٣",
+  "en 11": "Pages reviewed this week: 11",
+  "ar 11": "الصفحات المراجَعة هذا الأسبوع: ١١",
+  "en 100": "Pages reviewed this week: 100",
+  "ar 100": "الصفحات المراجَعة هذا الأسبوع: ١٠٠",
+  "en 101": "Pages reviewed this week: 101",
+  "ar 101": "الصفحات المراجَعة هذا الأسبوع: ١٠١"
+ },
+ "pr.prayerReady": {
+  "en": "Ready to recite in prayer: al-Mulk, al-Qalam and al-Haqqah",
+  "ar": "جاهزة للقراءة في الصلاة: الملك، والقلم، والحاقة"
+ },
  "ach.streak": {
   "en 0": "Streak of 0 days",
   "ar 0": "سلسلة من ٠ يوم",

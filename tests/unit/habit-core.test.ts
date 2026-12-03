@@ -1,5 +1,6 @@
 import fc from "fast-check";
 import { addDays, atLocalTime, datesBetween, diffDays, isLocalDate, startOfWeek, weekdayOf } from "@/lib/habit/dates";
+import { countFullWeeks } from "@/lib/engagement/facts";
 import { makeUpCutoffFor } from "@/lib/habit/cutoff";
 import { chooseExtras, completeExtra, emptyExtrasState, EXTRAS_PER_DAY, hideExtra, parseExtrasState, type ExtraKind } from "@/lib/habit/extras";
 import { findEarnBack } from "@/lib/habit/earn-back";
@@ -10,7 +11,7 @@ import { isEveOfStreakTier, isStreakMilestone, nextStreakMilestone, streakTier }
 import { meetsMinimum, minimumProgress, PAGE_UNITS, STUDY_RULES_FROM, tallyReviews } from "@/lib/habit/minimum";
 import { isMakeUpOpen, planSettlement } from "@/lib/habit/settle";
 import { buildHabitSnapshot } from "@/lib/habit/snapshot";
-import { computeStreak, countSteadyWeeks, longestStreak, runLengthEndingOn, runStartsThrough, toDayMap } from "@/lib/habit/streak";
+import { computeStreak, longestStreak, runLengthEndingOn, runStartsThrough, toDayMap } from "@/lib/habit/streak";
 import {
   COUNTS_TOWARD_LENGTH,
   countsTowardLength,
@@ -552,16 +553,18 @@ describe("user state (6.1)", () => {
   });
 });
 
-describe("steady weeks (STR-27)", () => {
-  it("counts ended weeks whose 7 days were recited or excused, never grace", () => {
+describe("full weeks (engagement 2.4, replacing STR-27 steady weeks)", () => {
+  it("counts ended weeks of wird days with excused days set aside, never grace, and needs one wird day", () => {
     // 2026-11-07 is a Saturday.
     const full = run("2026-11-13", 7);
-    expect(countSteadyWeeks(toDayMap(full), "2026-11-13", 6)).toBe(1);
-    expect(countSteadyWeeks(toDayMap(full), "2026-11-12", 6)).toBe(0);
+    expect(countFullWeeks(toDayMap(full), "2026-11-13", 6)).toBe(1);
+    expect(countFullWeeks(toDayMap(full), "2026-11-12", 6)).toBe(0);
     const withExcuse = [...run("2026-11-12", 6), day("2026-11-13", "excused")];
-    expect(countSteadyWeeks(toDayMap(withExcuse), "2026-11-14", 6)).toBe(1);
+    expect(countFullWeeks(toDayMap(withExcuse), "2026-11-14", 6)).toBe(1);
     const withGrace = [...run("2026-11-12", 6), day("2026-11-13", "grace")];
-    expect(countSteadyWeeks(toDayMap(withGrace), "2026-11-14", 6)).toBe(0);
+    expect(countFullWeeks(toDayMap(withGrace), "2026-11-14", 6)).toBe(0);
+    const allExcused = Array.from({ length: 7 }, (_, index) => day(addDays("2026-11-07", index), "excused"));
+    expect(countFullWeeks(toDayMap(allExcused), "2026-11-14", 6)).toBe(0);
   });
 });
 

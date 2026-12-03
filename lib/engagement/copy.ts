@@ -103,6 +103,8 @@ export function formatCopyValue(
   if (name === "weeks") return formatWeeks(value, language, grammaticalCase);
   if (name === "lines") return formatLines(value, language, grammaticalCase);
   if (name === "month") return formatHijriMonth(value, language, grammaticalCase);
+  // A year is a name, not a quantity: no group separator ("1448", not "1,448").
+  if (name === "year") return language === "ar" ? String(value).replace(/[0-9]/g, (digit) => "٠١٢٣٤٥٦٧٨٩"[Number(digit)]) : String(value);
   return formatNumber(value, language);
 }
 

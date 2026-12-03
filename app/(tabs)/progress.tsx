@@ -54,6 +54,15 @@ import { textStartStyle } from "@/lib/ui/direction";
 import { errorIconColor } from "@/lib/ui/theme-icons";
 import { isBoardEnabled } from "@/lib/board/config";
 import { SecondaryDestinations } from "@/components/ui/SecondaryDestinations";
+import { LongTermRows } from "@/components/progress/LongTermRows";
+import { readCelebrated } from "@/lib/habit/settings";
+import { monthGoalForSettings } from "@/lib/engagement/month";
+import { progressRecordsOf } from "@/lib/engagement/records";
+import { renderCopy } from "@/lib/engagement/copy";
+import { loadLongTermProgress, type LongTermProgress } from "@/lib/engagement/roadmap";
+import { readHifzPlan } from "@/lib/hifz/plan";
+import { hijriDateOf } from "@/lib/notifications/ramadan";
+import { addDays } from "@/lib/habit/dates";
 
 export default function ProgressScreen() {
   const s = useStrings();
@@ -77,6 +86,10 @@ export default function ProgressScreen() {
   const [achievementsModalOpen, setAchievementsModalOpen] = useState(false);
   const [deckCardsTarget, setDeckCardsTarget] = useState<{ id: string; title: string } | null>(null);
   const [boundary, setBoundary] = useState<number | null>(null);
+  // 6.6: the celebration keys behind "Months with the goal met", and the roadmap, pace, cycle and
+  // prayer-ready rows. Each keeps its last value when a later read fails.
+  const [celebrated, setCelebrated] = useState<ReadonlySet<string>>(() => new Set());
+  const [longTerm, setLongTerm] = useState<LongTermProgress | null>(null);
   const latestLoad = useRef(0);
   const focused = useRef(false);
   /**
@@ -120,8 +133,13 @@ export default function ProgressScreen() {
       console.warn("[Progress] Failed to load off-app days:", error);
       return null;
     });
+    const celebrations = await readCelebrated(db).catch((error: unknown) => {
+      console.warn("[Progress] Failed to load celebrations:", error);
+      return null;
+    });
     if (request !== latestLoad.current) return;
     if (offApp) setSelfReported(offApp);
+    if (celebrations) setCelebrated(celebrations);
     setBoundary(nextLocalMidnight(new Date()).getTime());
 
     let failed = false;
@@ -172,6 +190,24 @@ export default function ProgressScreen() {
   // A return to the foreground and local midnight reload, so the day rolls over while Progress is open.
   useDayBoundaryRefresh(boundary, reloadIfFocused);
 
+  // 6.6: the roadmap, pace, revision cycle and prayer-ready rows, reloaded with the habit overview
+  // (which changes after reviews, sync and a new day) and the language of the surah names.
+  const hafiz = habit?.settings.hafiz ?? false;
+  const habitWeekStart = habit ? effectiveWeekStart(habit.settings, uiLanguage) : null;
+  useEffect(() => {
+    if (habitWeekStart === null) return;
+    let live = true;
+    readHifzPlan(db)
+      .then((plan) => loadLongTermProgress(db, { plan, hafiz, weekStart: habitWeekStart, language: uiLanguage }))
+      .then((next) => {
+        if (live) setLongTerm(next);
+      })
+      .catch((error: unknown) => console.warn("[Progress] Failed to load the long-term rows:", error));
+    return () => {
+      live = false;
+    };
+  }, [db, habit, hafiz, habitWeekStart, uiLanguage]);
+
   // One 14-day dismissal shared with Home; Progress also waits for the first completed review.
   const accountPromo = useAccountPromo("progress", metrics?.totalReviews ?? 0);
   // The interface language picks the digits; toLocaleString would follow the device locale.
@@ -182,7 +218,7 @@ export default function ProgressScreen() {
     for (const day of habit?.days ?? []) map.set(day.localDate, day.status);
     return map;
   }, [habit?.days]);
-  // STR-28: the heatmap columns and "Steady weeks" both follow the week start chosen in Settings.
+  // STR-28: the heatmap columns and full weeks both follow the week start chosen in Settings.
   const weekStart = effectiveWeekStart(habit?.settings ?? { weekStart: null }, uiLanguage);
   const consistency = useMemo(() => consistencyFromHabit(habit, weekStart), [habit, weekStart]);
   const unknown = "—";
@@ -236,6 +272,25 @@ export default function ProgressScreen() {
           help: s.progressHelpLongestConsistency,
         },
       ];
+  // 6.6 records: months with the goal met (D-36) and this Hijri year's wird days, on the adjusted date.
+  const records = useMemo(() => {
+    if (!habit) return null;
+    const hijri = (date: string) => hijriDateOf(addDays(date, habit.settings.hijriOffset));
+    const month = monthGoalForSettings({ days: habit.days, date: habit.today, settings: habit.settings, language: uiLanguage });
+    return progressRecordsOf({ days: habit.days, today: habit.today, weekStart, celebrated, month, hijri });
+  }, [habit, weekStart, celebrated, uiLanguage]);
+  const recordStats: ProgressStatItem[] = [];
+  if (habit && records && (habit.settings.monthGoal !== null || records.monthsMet > 0)) {
+    recordStats.push({ key: "monthsMet", value: formatStat(records.monthsMet), label: s["pr.months"], help: s["pr.monthsHelp"] });
+  }
+  if (records?.hijriYear) {
+    recordStats.push({
+      key: "hijriYear",
+      value: formatStat(records.hijriYear.count),
+      label: renderCopy("pr.hijri", { year: records.hijriYear.year }, { language: uiLanguage }) ?? s["pr.lifetime"],
+      help: s["pr.hijriHelp"],
+    });
+  }
   const moreStats: ProgressStatItem[] = [
     ...longestStats,
     {
@@ -245,11 +300,12 @@ export default function ProgressScreen() {
       help: s.progressHelpAverage,
     },
     {
-      key: "steadyWeeks",
-      value: consistency ? formatStat(consistency.steadyWeeks) : unknown,
-      label: s.habitSteadyWeeksLabel,
+      key: "fullWeeks",
+      value: consistency ? formatStat(consistency.fullWeeks) : unknown,
+      label: s["pr.fullWeeks"],
       help: s.progressHelpSteadyWeeks,
     },
+    ...recordStats,
     {
       key: "activeDays",
       value: metrics ? formatStat(metrics.activeDays) : unknown,
@@ -399,6 +455,8 @@ export default function ProgressScreen() {
         {hifzProgress && hifzProgress.memorizedPages > 0 ? (
           <HifzProgressCard progress={hifzProgress} language={uiLanguage} isDark={isDark} s={s} />
         ) : null}
+
+        {longTerm ? <LongTermRows progress={longTerm} language={uiLanguage} /> : null}
 
         <DefaultDeckProgressChart
           items={defaultDeckProgress}

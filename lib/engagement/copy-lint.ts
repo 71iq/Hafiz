@@ -58,6 +58,8 @@ export const RELIGIOUS_TEXT_ALLOWED: ReadonlySet<string> = new Set([
 /** Lines whose حفظ and محفوظ are about memorization, the only meaning the words may carry (8.0). */
 export const MEMORIZATION_ALLOWED: ReadonlySet<string> = new Set([
   "se.khatm.memorized",
+  "pr.roadmap.done",
+  "pr.roadmap.now",
   "se.reason.s4",
   "se.result.surah",
 ]);
