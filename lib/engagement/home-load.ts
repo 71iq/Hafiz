@@ -45,7 +45,7 @@ import { ENGAGEMENT_LISTENER_KEY, type HabitSettings } from "@/lib/habit/setting
 import { offAppTargets } from "@/lib/habit/off-app";
 import type { HabitDay } from "@/lib/habit/types";
 import { deviceClock, type DayClock } from "@/lib/notifications/clock";
-import { hijriDateOf, isRamadan, type HijriDate } from "@/lib/notifications/ramadan";
+import { hijriDateOf, ramadanOn, type HijriDate } from "@/lib/notifications/ramadan";
 import { LOCAL_KEYS, readLocalSetting, readReminderPrefs, remindLaterSchema } from "@/lib/notifications/settings";
 import { prayerLabel } from "@/lib/notifications/templates";
 import type { ReminderAnchor, ReminderPrefs } from "@/lib/notifications/types";
@@ -137,7 +137,13 @@ export async function loadHomeCardContext(db: AppDatabase, overview: HabitOvervi
   ]);
   const prayers = createPrayerTimesLookup(location);
   // 3.8: the learned reminder time, V, F and the night plan's R, as the reminder plan reads them.
-  const learned = await readLearnedTiming(db, { now: new Date(), prefs, prayers, profile: overview.settings.profile });
+  const learned = await readLearnedTiming(db, {
+    now: new Date(),
+    prefs,
+    prayers,
+    profile: overview.settings.profile,
+    hijriOffset: overview.settings.hijriOffset,
+  });
   const makeUp = overview.streak.makeUpPending;
   const tally =
     !makeUp && overview.streak.doneToday
@@ -161,7 +167,7 @@ export async function loadHomeCardContext(db: AppDatabase, overview: HabitOvervi
         anchor: prefs.anchor,
         reviewAnchor: prefs.reviewAnchor,
         ramadanAnchor: prefs.ramadanAnchor,
-        isRamadan,
+        isRamadan: ramadanOn(overview.settings.hijriOffset),
         sleepMinutes: sleepMinutesFor(overview.settings.profile, overview.settings.sleepTime),
       },
       learned,

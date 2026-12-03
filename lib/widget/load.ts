@@ -16,7 +16,7 @@ import { habitDayRulesOf, readHabitSettings } from "@/lib/habit/settings";
 import { loadTodayWird, reviewLeftToday, type TodayWird } from "@/lib/hifz/pages";
 import { countDueRemediation, nextRemediationAt } from "@/lib/hifz/remediation";
 import { deviceClock, type DayClock } from "@/lib/notifications/clock";
-import { isRamadan } from "@/lib/notifications/ramadan";
+import { ramadanOn } from "@/lib/notifications/ramadan";
 import { LOCAL_KEYS, readLocalSetting, readReminderPrefs, remindLaterSchema } from "@/lib/notifications/settings";
 import { readPrayerLocation } from "@/lib/prayer/settings";
 import { createPrayerTimesLookup } from "@/lib/prayer/times";
@@ -197,7 +197,7 @@ export async function loadWidgetInput(db: AppDatabase, options: WidgetLoadOption
       return null;
     }),
     // 3.8: the learned reminder time, V, F and the night plan's R, as the reminder plan reads them.
-    readLearnedTiming(db, { now, clock, prefs, prayers, profile: habitSettings.profile }),
+    readLearnedTiming(db, { now, clock, prefs, prayers, profile: habitSettings.profile, hijriOffset: habitSettings.hijriOffset }),
   ]);
   const plan: WidgetPlanFacts = { ...facts, tally };
   const pastEvenings = new Map([...kinds].filter(([date]) => date < today));
@@ -211,7 +211,7 @@ export async function loadWidgetInput(db: AppDatabase, options: WidgetLoadOption
         anchor: prefs.anchor,
         reviewAnchor: prefs.reviewAnchor,
         ramadanAnchor: prefs.ramadanAnchor,
-        isRamadan,
+        isRamadan: ramadanOn(habitSettings.hijriOffset),
         sleepMinutes: sleepMinutesFor(habitSettings.profile, habitSettings.sleepTime),
       },
       learned,

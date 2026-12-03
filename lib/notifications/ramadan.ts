@@ -64,6 +64,14 @@ export function isRamadan(date: LocalDate): boolean {
 }
 
 /**
+ * D-32, 6.8: Ramadan on the adjusted Hijri date, for the Ramadan anchor, the banner and the
+ * `!ramadan` lines, so they start and end on the same day as the Ramadan plan and the seasons.
+ */
+export function ramadanOn(hijriOffset: number): (date: LocalDate) => boolean {
+  return hijriOffset === 0 ? isRamadan : (date) => adjustedHijriDateOf(date, hijriOffset)?.month === RAMADAN_MONTH;
+}
+
+/**
  * 3.11 and 6.8: the fresh-start day a Hijri date is, for someone away 31 to 119 days.
  * - `ramadan`: 1 Ramadan, which brings the season invitation instead of a landmark line.
  * - `muharram`: 1 Muharram, the new Hijri year, with its own line.

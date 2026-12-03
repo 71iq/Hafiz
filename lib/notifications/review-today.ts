@@ -2,7 +2,8 @@ import type { AppDatabase } from "@/lib/database/types";
 import { loadReviewLeft } from "@/lib/hifz/review-left";
 import { deviceClock, type DayClock } from "@/lib/notifications/clock";
 import { buildDayTimes, reviewFitsDay } from "@/lib/notifications/day-times";
-import { isRamadan } from "@/lib/notifications/ramadan";
+import { ramadanOn } from "@/lib/notifications/ramadan";
+import { readHabitSettings } from "@/lib/habit/settings";
 import { readReminderPrefs } from "@/lib/notifications/settings";
 import type { ReminderAnchor } from "@/lib/notifications/types";
 import { readPrayerLocation } from "@/lib/prayer/settings";
@@ -20,7 +21,7 @@ export async function loadReviewSittingAhead(
   const prefs = await readReminderPrefs(db);
   const review = prefs.reviewAnchor;
   if (!review) return null;
-  const [location, left] = await Promise.all([readPrayerLocation(db), loadReviewLeft(db, now)]);
+  const [location, left, habit] = await Promise.all([readPrayerLocation(db), loadReviewLeft(db, now), readHabitSettings(db)]);
   if (!left.left) return null;
   const date = clock.dateOf(now);
   const times = buildDayTimes(
@@ -30,7 +31,7 @@ export async function loadReviewSittingAhead(
       anchor: prefs.anchor,
       reviewAnchor: review,
       ramadanAnchor: prefs.ramadanAnchor,
-      isRamadan,
+      isRamadan: ramadanOn(habit.hijriOffset),
     },
     date,
   );

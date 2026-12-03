@@ -92,8 +92,8 @@ import type {
 import {
   adjustedHijriDateOf,
   hijriDateOf,
-  isRamadan,
   MUHARRAM_MONTH,
+  ramadanOn,
   RAMADAN_MONTH,
   SHAWWAL_MONTH,
 } from "@/lib/notifications/ramadan";
@@ -420,7 +420,7 @@ export async function loadReminderContext(
     readBackoffRows(db, tallyFrom),
     readLineMemory(db, now, today, lang),
     // 3.8: the learned anchor shift, V, F and the night plan's R, as Home and the widget read them.
-    readLearnedTiming(db, { now, clock, prefs, prayers, profile: habitSettings.profile }),
+    readLearnedTiming(db, { now, clock, prefs, prayers, profile: habitSettings.profile, hijriOffset: habitSettings.hijriOffset }),
     // 2.3 F: only a session for today's wird stops today's fallback cue, not a make-up for yesterday.
     readOwnDaySessionStartsSince(db, clock.at(today, 0)),
     // 6.8: the Shawwal step-down goes to users with a Ramadan plan.
@@ -486,7 +486,8 @@ export async function loadReminderContext(
     clock,
     prefs,
     prayers,
-    isRamadan,
+    // D-32: the Ramadan anchor, banner and `!ramadan` lines follow the adjusted Hijri date.
+    isRamadan: ramadanOn(habitSettings.hijriOffset),
     isRamadanStart,
     habit: { days, ...habitDayRulesOf(habitSettings) },
     minimum: habitSettings.minimum,

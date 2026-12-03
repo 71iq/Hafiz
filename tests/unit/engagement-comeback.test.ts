@@ -14,12 +14,14 @@ import {
 import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
 import type { HabitDay } from "@/lib/habit/types";
 import { backoffLevel, planNotifications, type PlannerInput } from "@/lib/notifications/planner";
+import { seasonOnDate } from "@/lib/notifications/schedule";
 import {
   adjustedHijriDateOf,
   hijriCheckMonthOn,
   hijriDateOf,
   hijriLandmarkOf,
   hijriOffsetForAnswer,
+  ramadanOn,
   resetHijriCalendarForTests,
   type HijriDate,
 } from "@/lib/notifications/ramadan";
@@ -113,6 +115,21 @@ describe("the adjusted Hijri date under a stubbed Intl (D-32)", () => {
         hijri: { year: 1448, month: 9, day: 1 },
       });
     }
+  });
+
+  it("starts Ramadan for the anchor and the banner on the adjusted date, and names 2 Shawwal for a plan (WP-19)", () => {
+    const first = firstOf(9);
+    expect([ramadanOn(0)(addDays(first, -1)), ramadanOn(0)(first)]).toEqual([false, true]);
+    // +1: the month began a day earlier where the user lives.
+    expect(ramadanOn(1)(addDays(first, -1))).toBe(true);
+    expect(ramadanOn(-1)(first)).toBe(false);
+    const second = addDays(firstOf(10), 1);
+    const plan = { year: 1448, pages: 5 };
+    expect(seasonOnDate(second, 0, plan)).toBe("shawwal");
+    expect(seasonOnDate(second, 0, null)).toBeNull();
+    expect(seasonOnDate(second, 0, { ...plan, pages: 0 })).toBeNull();
+    expect(seasonOnDate(second, 0, { ...plan, after: { choice: "usual" } })).toBeNull();
+    expect(seasonOnDate(addDays(second, -1), 1, plan)).toBe("shawwal");
   });
 
   it("returns null where the runtime has no Hijri calendar, so landmarks are skipped", () => {

@@ -41,7 +41,7 @@ import { toDayMap } from "@/lib/habit/streak";
 import { deviceClock, formatClockMinutes, type DayClock } from "@/lib/notifications/clock";
 import { eveningSlotAt, fallbackSlotAt } from "@/lib/notifications/day-times";
 import { isFired, readLogSince, readSessionStartsSince, responseWindowOf } from "@/lib/notifications/log";
-import { isRamadan } from "@/lib/notifications/ramadan";
+import { ramadanOn } from "@/lib/notifications/ramadan";
 import {
   readLocalSetting,
   readReminderPrefs,
@@ -158,11 +158,13 @@ export type TimingLoadInput = Readonly<{
   prefs: Pick<ReminderPrefs, "anchor" | "ramadanAnchor">;
   prayers: (date: LocalDate) => DayPrayerTimes | null;
   profile: EngagementProfile;
+  /** D-32: the Hijri adjustment, so the Ramadan anchor starts on the adjusted date. */
+  hijriOffset?: number;
 }>;
 
 export async function loadTimingContext(
   db: DatabaseExecutor,
-  { now, clock = deviceClock, prefs, prayers, profile }: TimingLoadInput,
+  { now, clock = deviceClock, prefs, prayers, profile, hijriOffset = 0 }: TimingLoadInput,
 ): Promise<TimingContext> {
   const anchorKey = anchorFingerprint(prefs.anchor);
   const [state, record, instants] = await Promise.all([
@@ -177,7 +179,7 @@ export async function loadTimingContext(
     prayers,
     anchor: prefs.anchor,
     ramadanAnchor: prefs.ramadanAnchor,
-    isRamadan,
+    isRamadan: ramadanOn(hijriOffset),
   });
   const learned = learnTiming({ starts, now, state, anchorAt, since, child: profile === "child" });
   return { state, anchorKey, since, starts, learned };
@@ -221,7 +223,7 @@ export async function loadTimingOffer(
   const profile = overview.settings.profile;
   const since = new Date(now.getTime() - 60 * DAY_MS);
   const [context, events, log, sessionStarts] = await Promise.all([
-    loadTimingContext(db, { now, clock, prefs, prayers, profile }),
+    loadTimingContext(db, { now, clock, prefs, prayers, profile, hijriOffset: overview.settings.hijriOffset }),
     readEngagementLog(db, {
       kinds: ["offer", "motivation"],
       since: addDays(today, -Math.max(...Object.values(OFFER_COOLDOWN_DAYS))),
@@ -235,7 +237,7 @@ export async function loadTimingOffer(
     anchor: prefs.anchor,
     reviewAnchor: prefs.reviewAnchor,
     ramadanAnchor: prefs.ramadanAnchor,
-    isRamadan,
+    isRamadan: ramadanOn(overview.settings.hijriOffset),
     sleepMinutes: sleepMinutesFor(profile, overview.settings.sleepTime),
   };
   const { learned, starts, state } = context;
