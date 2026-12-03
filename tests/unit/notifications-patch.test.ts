@@ -69,6 +69,8 @@ describe("the expo-notifications patch (D-40)", () => {
       "label",
       "publicTitle",
       "largeIcon",
+      "makeUp",
+      "latest",
     ]) {
       expect([field, store.includes(`"${field}"`)]).toEqual([field, true]);
     }

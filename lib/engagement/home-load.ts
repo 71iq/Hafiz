@@ -201,8 +201,8 @@ export function homeEveningKind(
 /**
  * 2.8.1: the next natural point for Home's Later, by the rule the notification action and the widget
  * chip share (lib/notifications/later.ts): the next prayer after now plus the anchor's offset, else
- * two hours from now, never in the quiet night or after R_day − 30 min. Null when no point remains,
- * so Later is not offered.
+ * two hours from now, never in the quiet night or after R_day − 30 min, and while yesterday's make-up
+ * is open no later than its cutoff − 30 min. Null when no point remains, so Later is not offered.
  */
 export function homeLaterPoint(
   input: Readonly<{
@@ -211,6 +211,8 @@ export function homeLaterPoint(
     prayers: DayPrayerTimes | null;
     anchor: ReminderAnchor;
     backupAt?: Date | null;
+    /** Yesterday's make-up is open, so Later lands before its cutoff (STR-07). */
+    makeUpOpen?: boolean;
     language: "en" | "ar";
   }>,
 ): HomeLater | null {
@@ -404,6 +406,7 @@ export function buildHomeCard(input: HomeCardBuild): HomeCard {
           prayers: context.clockInput.prayers(today),
           anchor: prefs.anchor,
           backupAt: backupAt(prefs, today, context.clockInput.clock),
+          makeUpOpen: snapshot.headline.kind === "make_up_open",
           language,
         })
       : null;

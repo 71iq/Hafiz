@@ -38,6 +38,8 @@ object LaterStore {
   private const val SET = "set"
   private const val LOG = "log"
   private const val FALLBACK_MS = 2 * 3_600_000L
+  /** A fallback moved up to the make-up limit still comes at least 30 minutes after the tap. */
+  private const val MIN_LEAD_MS = 30 * 60_000L
   private const val DAY_MS = 86_400_000L
 
   const val TYPE = "remind_later"
@@ -100,13 +102,27 @@ object LaterStore {
   private fun optText(json: JSONObject, key: String): String? =
     if (json.isNull(key)) null else json.optString(key, "").takeIf { it.isNotEmpty() }
 
-  /** 2.8.1: the next prayer point after now, else the first fallback mark at least two hours away. */
+  /**
+   * STR-07: while yesterday's make-up is open at `now`, the latest instant a Later may land (the
+   * cutoff − 30 min, lib/notifications/later.ts laterMakeUpLimit), else no limit.
+   */
+  private fun makeUpLimit(offer: JSONObject, now: Long): Long {
+    val makeUp = offer.optJSONObject("makeUp") ?: return Long.MAX_VALUE
+    return if (now < makeUp.optLong("until")) makeUp.optLong("latest") else Long.MAX_VALUE
+  }
+
+  /**
+   * 2.8.1: the next prayer point after now, else the first fallback mark at least two hours away.
+   * While the make-up is open nothing lands after its limit: the fallback is then the last mark up to
+   * the limit at least 30 minutes away, the same rule as laterPointAt.
+   */
   fun choose(offer: JSONObject, now: Long): LaterChoice? {
+    val limit = makeUpLimit(offer, now)
     val points = offer.optJSONArray("points") ?: JSONArray()
     for (index in 0 until points.length()) {
       val point = points.getJSONObject(index)
       val at = point.getLong("at")
-      if (at <= now) continue
+      if (at <= now || at > limit) continue
       return LaterChoice(
         at, point.getString("title"), point.getString("body"), point.getString("templateId"), point.getString("key"),
         point.getString("label"), optText(point, "prayer"), optText(point, "largeIcon"), optText(point, "publicTitle"),
@@ -115,17 +131,30 @@ object LaterStore {
     }
     val fallback = offer.optJSONObject("fallback") ?: return null
     val marks = fallback.optJSONArray("marks") ?: return null
+    var mark: JSONObject? = null
     for (index in 0 until marks.length()) {
-      val mark = marks.getJSONObject(index)
-      val at = mark.getLong("at")
-      if (at < now + FALLBACK_MS) continue
-      return LaterChoice(
-        at, fallback.getString("title"), fallback.getString("body"), fallback.getString("templateId"), mark.getString("key"),
-        mark.getString("label"), null, optText(fallback, "largeIcon"), optText(fallback, "publicTitle"),
-        strings(fallback.optJSONArray("drops")),
-      )
+      val candidate = marks.getJSONObject(index)
+      if (candidate.getLong("at") >= now + FALLBACK_MS) {
+        mark = candidate
+        break
+      }
     }
-    return null
+    if (limit != Long.MAX_VALUE && (mark == null || mark.getLong("at") > limit)) {
+      mark = null
+      for (index in marks.length() - 1 downTo 0) {
+        val candidate = marks.getJSONObject(index)
+        val at = candidate.getLong("at")
+        if (at > limit) continue
+        if (at >= now + MIN_LEAD_MS) mark = candidate
+        break
+      }
+    }
+    val chosen = mark ?: return null
+    return LaterChoice(
+      chosen.getLong("at"), fallback.getString("title"), fallback.getString("body"), fallback.getString("templateId"),
+      chosen.getString("key"), chosen.getString("label"), null, optText(fallback, "largeIcon"), optText(fallback, "publicTitle"),
+      strings(fallback.optJSONArray("drops")),
+    )
   }
 
   /** The last instant a tap still finds a point, so the chip leaves the widget then. */
@@ -150,7 +179,11 @@ object LaterStore {
       return WidgetLater(set.optString("label").takeIf { it.isNotEmpty() }, false, set.optLong("at"))
     }
     val offer = offer(context, now) ?: return WidgetLater(null, false, null)
-    if (choose(offer, now) == null) return WidgetLater(null, false, null)
+    if (choose(offer, now) == null) {
+      // Late in the make-up window no point fits before its limit; after the cutoff the day's points apply again.
+      val until = offer.optJSONObject("makeUp")?.optLong("until")?.takeIf { it > now }
+      return WidgetLater(null, false, until)
+    }
     return WidgetLater(null, true, minOf(availableUntil(offer) + 1, offer.optLong("until")))
   }
 

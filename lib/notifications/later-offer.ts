@@ -4,7 +4,15 @@ import { engagementTimes } from "@/lib/engagement/clock";
 import { addDays, isLocalDate, type LocalDate } from "@/lib/habit/dates";
 import { formatClockMinutesForDisplay, type DayClock } from "@/lib/notifications/clock";
 import { projectHabit } from "@/lib/notifications/habit-projection";
-import { LATER_GATE_MS, backupAt, laterFallbackMarks, laterPreferredPoints, type LaterPoint } from "@/lib/notifications/later";
+import {
+  LATER_GATE_MS,
+  LATER_MIN_LEAD_MS,
+  backupAt,
+  laterFallbackMarks,
+  laterMakeUpLimit,
+  laterPreferredPoints,
+  type LaterPoint,
+} from "@/lib/notifications/later";
 import {
   engagementClockOf,
   planNotifications,
@@ -21,7 +29,9 @@ import { PRAYERS, type PrayerName } from "@/lib/prayer/times";
  * points still ahead and the fallback's 5-minute marks, each with the Later reminder the planner would
  * plan there (its words, template, content key, large icon and lock-screen title) and the reminders
  * today's caps then drop. A tap takes the next prayer point after now, else the first mark at least two
- * hours away, the same rule as Home (lib/notifications/later.ts). The next JavaScript run reconciles
+ * hours away, the same rule as Home (lib/notifications/later.ts). While yesterday's make-up is open
+ * (`makeUp`), a tap before its cutoff takes only a point up to `latest`, else the last mark up to it
+ * at least 30 minutes away. The next JavaScript run reconciles
  * what the receiver scheduled (reconcileLaterLog) and replans; the content key matches, so the
  * receiver's notification stays.
  */
@@ -49,6 +59,8 @@ export type LaterOffer = Readonly<{
   fingerprint: string;
   language: "en" | "ar";
   gateMs: number;
+  /** STR-07: until the make-up cutoff, Later lands no later than `latest` (the cutoff − 30 min). */
+  makeUp: Readonly<{ until: number; latest: number }> | null;
   points: readonly LaterOfferPoint[];
   fallback: Readonly<{
     title: string;
@@ -132,7 +144,8 @@ export function buildLaterOffer(
   const today = clock.dateOf(now);
   const from = clock.at(today, 0).getTime();
   const until = clock.at(addDays(today, 1), 0).getTime();
-  const fingerprint = streakFingerprint(projectHabit(planner, today, now).snapshot);
+  const snapshot = projectHabit(planner, today, now).snapshot;
+  const fingerprint = streakFingerprint(snapshot);
   const pending = planner.remindLater;
   const waitingAt = pending?.local_date === today ? new Date(pending.at) : null;
   const waiting =
@@ -150,10 +163,13 @@ export function buildLaterOffer(
     waiting,
   };
   const offered = planner.prefs.enabled && planner.prefs.types.remind_later && !laterUsedOn(today, pending, input.log);
-  if (!offered) return { ...base, points: [], fallback: null };
+  if (!offered) return { ...base, makeUp: null, points: [], fallback: null };
 
   const times = engagementTimes(engagementClockOf(planner), today);
+  // Every point stays in the offer: the receiver applies the make-up limit only to a tap before the cutoff.
   const where = { now, times, prayers: planner.prayers(today), anchor: planner.prefs.anchor, backupAt: backupAt(planner.prefs, today, clock) };
+  const latest = laterMakeUpLimit({ now, times, makeUpOpen: snapshot.headline.kind === "make_up_open" });
+  const makeUp = latest === null ? null : { until: times.cutoffToday.getTime(), latest };
   const points: LaterOfferPoint[] = [];
   for (const point of laterPreferredPoints(where)) {
     const planned = laterAt(planner, today, fingerprint, point, input.scheduled);
@@ -173,7 +189,8 @@ export function buildLaterOffer(
     });
   }
   // The fallback's words do not name its time, so one plan at the first mark words every mark.
-  const marks = laterFallbackMarks(times, now);
+  // In the make-up window the marks start 30 minutes on, so the receiver finds the last one before the limit.
+  const marks = laterFallbackMarks(times, now, makeUp ? LATER_MIN_LEAD_MS : undefined);
   const first = marks[0];
   const planned = first ? laterAt(planner, today, fingerprint, { at: first, prayer: null }, input.scheduled) : null;
   const fallback = planned
@@ -194,7 +211,7 @@ export function buildLaterOffer(
         };
       })()
     : null;
-  return { ...base, points, fallback };
+  return { ...base, makeUp, points, fallback };
 }
 
 /** What the native receiver logs for each Later it scheduled (LaterStore.take). */

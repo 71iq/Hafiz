@@ -7,6 +7,7 @@ import { addDays, type LocalDate } from "@/lib/habit/dates";
 import type { HabitDay } from "@/lib/habit/types";
 import { laterFallbackMarks, laterPointAt, laterPreferredPoints } from "@/lib/notifications/later";
 import { buildLaterOffer, laterLabel, parseLaterLog } from "@/lib/notifications/later-offer";
+import { homeLaterPoint } from "@/lib/engagement/home-load";
 import { engagementClockOf, laterHasRoom, planNotifications, type PlannerInput } from "@/lib/notifications/planner";
 import { renderNotification } from "@/lib/notifications/templates";
 import { DEFAULT_REMINDER_PREFS, type PlannedSlot } from "@/lib/notifications/types";
@@ -149,6 +150,46 @@ describe("the Later point (2.8.1)", () => {
     expect(
       marks.every((mark, index) => index === 0 || mark.getTime() - marks[index - 1].getTime() === 5 * 60_000),
     ).toBe(true);
+  });
+});
+
+describe("the Later point while yesterday's make-up is open (STR-07)", () => {
+  const prayerAnchor = { kind: "prayer", prayer: "fajr", offsetMinutes: 15 } as const;
+
+  it("never lands at or after the make-up cutoff from the make-up reminder at C − 90", () => {
+    // With prayer times the cutoff is Dhuhr, 11:45; the make-up reminder comes at 10:15.
+    const planner = input({ prayers: prayerTimes(RIYADH) });
+    const times = timesOf(planner);
+    expect(minutes(times.cutoffToday)).toBe(WINTER.dhuhr);
+    const from = { now: hm(10 * 60 + 15), times, prayers: planner.prayers(TODAY), anchor: prayerAnchor, makeUpOpen: true };
+    // Dhuhr + 15 min is past the cutoff, so the Later moves up to the last mark before C − 30.
+    expect(laterPreferredPoints(from)).toEqual([]);
+    const point = laterPointAt(from);
+    expect(point && [minutes(point.at), point.prayer]).toEqual([11 * 60 + 15, null]);
+    expect(point!.at.getTime()).toBeLessThan(times.cutoffToday.getTime());
+    // A backup time after the limit waits too.
+    expect(laterPointAt({ ...from, backupAt: hm(12 * 60) })?.at).toEqual(hm(11 * 60 + 15));
+    // Under 30 minutes from C − 30, no Later remains.
+    expect(laterPointAt({ ...from, now: hm(10 * 60 + 50) })).toBeNull();
+    // Without the make-up the day's points stand.
+    expect(laterPointAt({ ...from, makeUpOpen: false })?.prayer).toBe("dhuhr");
+    // Without prayer times the cutoff is 12:30: from 11:00, two hours on is 13:00, so 12:00.
+    const plain = input();
+    const at = laterPointAt({ now: hm(11 * 60), times: timesOf(plain), prayers: null, anchor: DEFAULT_REMINDER_PREFS.anchor, makeUpOpen: true });
+    expect(at && minutes(at.at)).toBe(12 * 60);
+  });
+
+  it("limits Home's Later the same way", () => {
+    const planner = input({ prayers: prayerTimes(RIYADH) });
+    const home = homeLaterPoint({
+      now: hm(10 * 60 + 15),
+      times: timesOf(planner),
+      prayers: planner.prayers(TODAY),
+      anchor: prayerAnchor,
+      makeUpOpen: true,
+      language: "en",
+    });
+    expect(home && [minutes(home.at), home.prayerName]).toEqual([11 * 60 + 15, null]);
   });
 });
 

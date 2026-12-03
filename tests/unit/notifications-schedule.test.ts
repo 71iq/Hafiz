@@ -554,6 +554,21 @@ describe("rescheduleReminders", () => {
     expect(Number(pending?.count)).toBe(0);
   });
 
+  it("moves the make-up reminder's Later to before the make-up cutoff, not two hours on (STR-07)", async () => {
+    // Yesterday was missed; the make-up reminder comes at C − 90, 11:00, before the 11:30 reminder time.
+    await seed(lastDays(5, -2));
+    await writeReminderPref(store.db, { kind: "anchor", value: { kind: "clock", minutes: 11 * 60 + 30 } });
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    const makeUp = fake.scheduled.find((item) => item.data.type === "makeup_window" && item.data.localDate === TODAY)!;
+    expect(makeUp.data.at).toBe(at(TODAY, 11).getTime());
+    osFires(at(TODAY, 11));
+    const response: ReminderResponse = { data: makeUp.data, action: "remind_later", osId: makeUp.osId };
+    expect(await requestRemindLater(store.db, response, { now: at(TODAY, 11, 2) })).toBe(true);
+    const followUp = fake.scheduled.find((item) => item.data.type === "remind_later")!;
+    expect(followUp.data.at).toBe(at(TODAY, 12).getTime());
+    expect(followUp.data.at).toBeLessThan(at(TODAY, 12, 30).getTime());
+  });
+
   it("moves the cue to Home's Later point once a day, and not after a Later is already waiting (2.8.1, WP-06)", async () => {
     await seed(lastDays(5));
     await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
@@ -1629,8 +1644,10 @@ describe("line memory and success counts (3.9, WP-10)", () => {
 
 /**
  * What HafizLaterReceiver does on a tap (LaterStore.take and the receiver, in Kotlin), against the fake
- * OS: the next prayer point, else the first fallback mark two hours on; one a day; the Later request
- * with no gate; the drops cancelled; the gate raised to the Later + 30 min; a log entry.
+ * OS: the next prayer point, else the first fallback mark two hours on; while yesterday's make-up is
+ * open nothing after its limit, the fallback then the last mark up to it at least 30 minutes on; one a
+ * day; the Later request with no gate; the drops cancelled; the gate raised to the Later + 30 min; a
+ * log entry.
  */
 function nativeLaterTap(now: Date, source: "notification" | "widget", from?: ScheduledReminder): string | null {
   type Choice = {
@@ -1651,6 +1668,7 @@ function nativeLaterTap(now: Date, source: "notification" | "widget", from?: Sch
     fingerprint: string;
     language: string;
     gateMs: number;
+    makeUp: { until: number; latest: number } | null;
     points: Choice[];
     fallback: (Omit<Choice, "at" | "key" | "prayer"> & { marks: { at: number; key: string }[] }) | null;
   };
@@ -1659,8 +1677,14 @@ function nativeLaterTap(now: Date, source: "notification" | "widget", from?: Sch
   const ms = now.getTime();
   if (ms < offer.from || ms >= offer.until || mockLater.usedDay === offer.from) return null;
   if (from && from.data.localDate !== offer.date) return null;
-  const point = offer.points.find((item) => item.at > ms);
-  const mark = point ? null : offer.fallback?.marks.find((item) => item.at >= ms + 2 * 3_600_000);
+  const limit = offer.makeUp && ms < offer.makeUp.until ? offer.makeUp.latest : Infinity;
+  const point = offer.points.find((item) => item.at > ms && item.at <= limit);
+  const marks = offer.fallback?.marks ?? [];
+  let mark = point ? null : marks.find((item) => item.at >= ms + 2 * 3_600_000);
+  if (!point && limit !== Infinity && (!mark || mark.at > limit)) {
+    const last = marks.filter((item) => item.at <= limit).at(-1);
+    mark = last && last.at >= ms + 30 * 60_000 ? last : undefined;
+  }
   const choice: Choice | null = point
     ? point
     : mark && offer.fallback
@@ -1789,6 +1813,39 @@ describe("the native Later (2.8.1, D-40)", () => {
     expect(morning.data.gate).toBe(`wird:${TODAY}`);
     expect(mockLater.coverage).toEqual({ date: TODAY, until: 0, allowMakeUp: false });
     expect(mockLater.gates.get(morning.data.gate!) ?? 0).toBeLessThanOrEqual(morning.data.at);
+  });
+
+  it("keeps a closed-app Later before the make-up cutoff, from the make-up reminder at C − 90 (STR-07)", async () => {
+    // Yesterday was missed after a run. The reminder time 11:30 is after C − 90, so the make-up
+    // reminder comes at 11:00, 90 minutes before the 12:30 cutoff.
+    await seed(lastDays(5, -2));
+    await writeReminderPref(store.db, { kind: "anchor", value: { kind: "clock", minutes: 11 * 60 + 30 } });
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    const cutoff = at(TODAY, 12, 30).getTime();
+    const makeUp = fake.scheduled.find((item) => item.data.type === "makeup_window" && item.data.localDate === TODAY)!;
+    expect(makeUp.data.at).toBe(at(TODAY, 11).getTime());
+    // A Later still lands before the cutoff, so the button stays on.
+    expect(makeUp.request.remindLaterAction).toBe(true);
+    expect(JSON.parse(mockLater.offer!).makeUp).toEqual({ until: cutoff, latest: cutoff - 30 * 60_000 });
+    osFires(at(TODAY, 11));
+    fake.presented = [{ osId: makeUp.osId, data: makeUp.data }];
+    // Tapped at 11:05: two hours on would be 13:05, after the cutoff, so Later comes at C − 30.
+    const osId = nativeLaterTap(at(TODAY, 11, 5), "notification", makeUp);
+    const later = fake.scheduled.find((item) => item.osId === osId)!;
+    expect(later.data.at).toBe(at(TODAY, 12).getTime());
+    await rescheduleReminders(store.db, { now: at(TODAY, 11, 10), language: "en" });
+    expect(fake.scheduled.filter((item) => item.data.type === "remind_later").map((item) => item.osId)).toEqual([osId]);
+    expect(fake.scheduled.every((item) => item.data.type !== "remind_later" || item.data.at < cutoff)).toBe(true);
+  });
+
+  it("offers no closed-app Later in the make-up window once C − 30 is under 30 minutes away", async () => {
+    await seed(lastDays(5, -2));
+    await writeReminderPref(store.db, { kind: "anchor", value: { kind: "clock", minutes: 11 * 60 + 30 } });
+    await rescheduleReminders(store.db, { now: at(TODAY, 11, 35), language: "en" });
+    expect(nativeLaterTap(at(TODAY, 11, 35), "widget")).toBeNull();
+    // After the cutoff the day's fallback applies again: 13:00 + 2 h.
+    const osId = nativeLaterTap(at(TODAY, 13), "widget");
+    expect(fake.scheduled.find((item) => item.osId === osId)?.data.at).toBe(at(TODAY, 15).getTime());
   });
 
   it("clears the offer when reminders are turned off", async () => {

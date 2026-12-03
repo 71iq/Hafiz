@@ -32,7 +32,7 @@ import { readPrayerLocation } from "@/lib/prayer/settings";
 import { createPrayerTimesLookup, type PrayerName } from "@/lib/prayer/times";
 import { deviceClock, type DayClock } from "@/lib/notifications/clock";
 import { buildDayTimes } from "@/lib/notifications/day-times";
-import { projectHabit } from "@/lib/notifications/habit-projection";
+import { createHabitProjector, projectHabit } from "@/lib/notifications/habit-projection";
 import {
   advanceIgnoredTally,
   deleteLogRows,
@@ -76,7 +76,7 @@ import {
 import { notifyRemindersRescheduled } from "@/lib/notifications/events";
 import { readPlannedCues } from "@/lib/engagement/intention";
 import { backupAt, laterPointAt } from "@/lib/notifications/later";
-import { buildLaterOffer, laterUsedOn, parseLaterLog } from "@/lib/notifications/later-offer";
+import { buildLaterOffer, laterUsedOn, parseLaterLog, type LaterLogEntry } from "@/lib/notifications/later-offer";
 import { laterPlatform } from "@/lib/notifications/later-platform";
 import { readWidgetShowNumbers } from "@/lib/widget/settings";
 import { z } from "zod";
@@ -657,11 +657,14 @@ function renderDesired(
   exact: boolean,
 ): DesiredReminder[] {
   const { prefs, input, language, surahNames } = context;
+  const today = input.clock.dateOf(input.now);
+  const project = createHabitProjector(input, today);
   return slots.map((slot) => {
     const { title, body } = renderNotification(slot, language, surahNames);
     // 2.8.1: the Later action appears only on a wird reminder from which Later can still land: a
     // natural point after it that day, outside the quiet night and no later than R_day − 30 min,
-    // room in the day's caps (laterHasRoom), and no Later asked that day yet.
+    // before the make-up cutoff while yesterday's make-up is open at the slot (STR-07), room in the
+    // day's caps (laterHasRoom), and no Later asked that day yet.
     const point =
       prefs.types.remind_later && isWirdNotification(slot.type, slot.templateId) && slot.type !== "remind_later"
         ? laterPointAt({
@@ -670,6 +673,7 @@ function renderDesired(
             prayers: input.prayers(slot.localDate),
             anchor: prefs.anchor,
             backupAt: backupAt(prefs, slot.localDate, input.clock),
+            makeUpOpen: project(slot.localDate, slot.at).snapshot.headline.kind === "make_up_open",
           })
         : null;
     const remindLaterAction =
@@ -870,17 +874,21 @@ async function noteFirstLater(db: DatabaseExecutor, now: Date): Promise<void> {
 
 /**
  * 2.8.1, D-40: the Later reminders the native receiver scheduled while JavaScript did not run. Each
- * becomes the notification_log row of the notification it scheduled, with its template, and today's
- * becomes the waiting Later record with the offer's streak state, so this run's plan holds it and
- * its content key keeps the receiver's notification. A widget Later is logged for M-08 (7.2), and
- * the post time of the reminder it was asked from for the reliability card (3.13). An entry already
- * in the log is not logged twice. Returns the time the log was read, for the next offer.
+ * becomes the notification_log row of the notification it scheduled, with its template. A widget
+ * Later is logged for M-08 (7.2), and the post time of the reminder it was asked from for the
+ * reliability card (3.13). An entry already in the log is not logged twice. Returns the time the log
+ * was read, for the next offer, and today's entry, which holdNativeLater makes the waiting Later.
  */
-async function reconcileLaterLog(db: DatabaseExecutor, now: Date, clock: DayClock): Promise<number> {
+async function reconcileLaterLog(
+  db: DatabaseExecutor,
+  now: Date,
+  clock: DayClock,
+): Promise<{ readAt: number; pending: LaterLogEntry | null }> {
   const readAt = Date.now();
-  if (!laterPlatform.supported) return readAt;
+  if (!laterPlatform.supported) return { readAt, pending: null };
   const { entries, ids } = parseLaterLog(await laterPlatform.readLog());
   const today = clock.dateOf(now);
+  let pending: LaterLogEntry | null = null;
   for (const entry of entries) {
     const known = await db.getFirstAsync<{ id: string }>("SELECT id FROM notification_log WHERE id = ?", [entry.logId]);
     if (!known) {
@@ -908,18 +916,29 @@ async function reconcileLaterLog(db: DatabaseExecutor, now: Date, clock: DayCloc
         await markPosted(db, [{ id: entry.fromLogId, at: new Date(entry.postedAt) }]).catch(() => undefined);
       }
     }
-    if (entry.date === today) {
-      await writeLocalSetting(db, LOCAL_KEYS.remindLater, {
-        at: new Date(entry.at).toISOString(),
-        local_date: entry.date,
-        fingerprint: entry.fingerprint,
-        ...(entry.prayer ? { prayer: entry.prayer } : {}),
-      });
-    }
+    if (entry.date === today) pending = entry;
   }
   if (entries.length) await noteFirstLater(db, now);
   if (ids.length > 0) await laterPlatform.ackLog(ids);
-  return readAt;
+  return { readAt, pending };
+}
+
+/**
+ * Today's native Later becomes the waiting Later record, so this run's plan holds it and its content
+ * key keeps the receiver's notification. Its streak state is projected at the tap, as the JavaScript
+ * Later records it at the tap: the offer's own state dates from the last replan, and the headline can
+ * change with time alone (the make-up cutoff), which would skip the receiver's Later as state_changed.
+ */
+async function holdNativeLater(db: DatabaseExecutor, context: ReminderContext, entry: LaterLogEntry | null): Promise<ReminderContext> {
+  if (!entry) return context;
+  const record = {
+    at: new Date(entry.at).toISOString(),
+    local_date: entry.date,
+    fingerprint: entry.fingerprint,
+    ...(entry.prayer ? { prayer: entry.prayer } : {}),
+  };
+  await writeLocalSetting(db, LOCAL_KEYS.remindLater, record);
+  return { ...context, input: { ...context.input, remindLater: record } };
 }
 
 /** 2.8.1: today's Later offer for the native receiver and the widget chip, or none when reminders are off. */
@@ -971,9 +990,9 @@ async function runReschedule(db: AppDatabase, now: Date, language?: Language, ba
   }
 
   // 2.8.1: a Later the native receiver set while JavaScript did not run joins the log first.
-  const laterReadAt = await reconcileLaterLog(db, now, deviceClock).catch((error: unknown) => {
+  const { readAt: laterReadAt, pending: nativeLater } = await reconcileLaterLog(db, now, deviceClock).catch((error: unknown) => {
     console.warn("[Reminders] Could not reconcile the native Later:", error);
-    return Date.now();
+    return { readAt: Date.now(), pending: null };
   });
   const scheduled = await reminderPlatform.listScheduled();
   const presented = await reminderPlatform.listPresented();
@@ -994,7 +1013,11 @@ async function runReschedule(db: AppDatabase, now: Date, language?: Language, ba
     presented.flatMap((item) => (item.postedAt === undefined ? [] : [{ id: item.data.logId, at: new Date(item.postedAt) }])),
   ).catch((error: unknown) => console.warn("[Reminders] Could not record when reminders were posted:", error));
   const signals = await readSignals();
-  const context = await loadReminderContext(db, { now, language, stillScheduled, standby: signals?.standbyBucket ?? null });
+  const context = await holdNativeLater(
+    db,
+    await loadReminderContext(db, { now, language, stillScheduled, standby: signals?.standbyBucket ?? null }),
+    nativeLater,
+  );
   // 3.13: only a run in the background sees Rare or Restricted, so it keeps the reading for Home.
   if (background && signals?.standbyBucket) {
     await noteBackgroundStandby(db, { bucket: signals.standbyBucket, date: context.input.clock.dateOf(now) }).catch(
@@ -1290,15 +1313,17 @@ export async function requestRemindLater(
     const date = clock.dateOf(now);
     if (response.data.localDate !== date) return false;
     if (laterUsedOn(date, context.input.remindLater, context.log)) return false;
+    const snapshot = projectHabit(context.input, date, now).snapshot;
     const point = laterPointAt({
       now,
       times: engagementTimes(engagementClockOf(context.input), date),
       prayers: context.input.prayers(date),
       anchor: context.prefs.anchor,
       backupAt: backupAt(context.prefs, date, clock),
+      makeUpOpen: snapshot.headline.kind === "make_up_open",
     });
     if (!point || clock.dateOf(point.at) !== date) return false;
-    const fingerprint = streakFingerprint(projectHabit(context.input, date, now).snapshot);
+    const fingerprint = streakFingerprint(snapshot);
     await writeLocalSetting(db, LOCAL_KEYS.remindLater, {
       at: point.at.toISOString(),
       local_date: date,
