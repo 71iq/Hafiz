@@ -1,5 +1,6 @@
 package com.anonymous.hafiz.widget
 
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -54,8 +55,10 @@ class HafizLaterReceiver : BroadcastReceiver() {
       postedAt = postedAt,
     )
     if (taken == null) {
-      // Nothing to move to: the reminder stays, and the widget drops a chip that no longer applies.
+      // Nothing to move to (2.8.1 "not offered when no point remains"): the reminder stays without its
+      // Later button, and the widget drops a chip that no longer applies.
       Log.i(TAG, "no Later point")
+      if (identifier != null) dropLaterAction(context, identifier, data?.optString("logId")?.takeIf { it.isNotEmpty() })
       WidgetWork.refresh(context)
       return
     }
@@ -72,6 +75,28 @@ class HafizLaterReceiver : BroadcastReceiver() {
     if (identifier != null) NotificationsService.dismiss(context, arrayOf(identifier))
     Log.i(TAG, "Later set for ${choice.at}, ${choice.drops.size} dropped")
     WidgetWork.refresh(context)
+  }
+
+  /**
+   * The Later button was planned while a point remained; once none does, a tap reposts the reminder
+   * without it, silently, so the button never sits there doing nothing. Hafiz reminders carry only the
+   * Later action (platform.native.ts CATEGORY_ID). A repost gives the notification a new post time,
+   * so the original one is logged first for the reliability card (3.13), which keeps the first.
+   */
+  private fun dropLaterAction(context: Context, identifier: String, logId: String?) {
+    try {
+      val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      val active = manager.activeNotifications.firstOrNull { it.tag == identifier } ?: return
+      val notification = active.notification
+      if (notification.actions.isNullOrEmpty()) return
+      if (logId != null) LaterStore.notePosted(context, logId, active.postTime)
+      notification.actions = null
+      notification.flags = notification.flags or Notification.FLAG_ONLY_ALERT_ONCE
+      manager.notify(active.tag, active.id, notification)
+      Log.i(TAG, "Later button removed")
+    } catch (error: Exception) {
+      WidgetLog.failure("later", error)
+    }
   }
 
   /** When Android posted the reminder the action came from, for the reliability card (3.13). */

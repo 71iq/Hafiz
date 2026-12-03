@@ -1863,6 +1863,22 @@ describe("the native Later (2.8.1, D-40)", () => {
     expect((storedSetting(LOCAL_KEYS.remindLater) as { fingerprint: string }).fingerprint).not.toMatch(/make_up_open$/);
   });
 
+  it("keeps a reminder's first post time when the receiver reposts it without its Later button", async () => {
+    await seed(lastDays(5));
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    const morning = fake.scheduled.find((item) => item.data.type === "wird_reminder" && item.data.localDate === TODAY)!;
+    const first = morning.data.at + 30_000;
+    mockLater.log.push({ logId: "note-1", kind: "posted", fromLogId: morning.data.logId, postedAt: first });
+    osFires(at(TODAY, 21, 31));
+    // The repost has a new post time, which the tray now reports.
+    fake.presented = [{ osId: morning.osId, data: morning.data, postedAt: at(TODAY, 21, 30).getTime() }];
+    await rescheduleReminders(store.db, { now: at(TODAY, 21, 35), language: "en" });
+    expect(store.sql.prepare("SELECT posted_at FROM notification_log WHERE id = ?").get(morning.data.logId)?.posted_at).toBe(
+      new Date(first).toISOString(),
+    );
+    expect(mockLater.log).toEqual([]);
+  });
+
   it("clears the offer when reminders are turned off", async () => {
     await seed(lastDays(5));
     await rescheduleReminders(store.db, { now: at(TODAY, 9), language: "en" });

@@ -886,7 +886,11 @@ async function reconcileLaterLog(
 ): Promise<{ readAt: number; pending: LaterLogEntry | null }> {
   const readAt = Date.now();
   if (!laterPlatform.supported) return { readAt, pending: null };
-  const { entries, ids } = parseLaterLog(await laterPlatform.readLog());
+  const { entries, posted, ids } = parseLaterLog(await laterPlatform.readLog());
+  // A reminder the receiver reposted without its Later button keeps its first post time (3.13).
+  if (posted.length) {
+    await markPosted(db, posted.map((note) => ({ id: note.fromLogId, at: new Date(note.postedAt) }))).catch(() => undefined);
+  }
   const today = clock.dateOf(now);
   let pending: LaterLogEntry | null = null;
   for (const entry of entries) {

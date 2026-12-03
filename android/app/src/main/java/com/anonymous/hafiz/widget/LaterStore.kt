@@ -250,6 +250,22 @@ object LaterStore {
     return Taken(choice, data, osId, logId)
   }
 
+  /**
+   * A reminder's first post time, logged before the receiver reposts it without its Later button, as
+   * a `posted` entry JavaScript reconciles (later-offer.ts parseLaterLog).
+   */
+  fun notePosted(context: Context, fromLogId: String, postedAt: Long) {
+    val prefs = prefs(context)
+    val log = parseArray(prefs.getString(LOG, null)) ?: JSONArray()
+    log.put(JSONObject().apply {
+      put("logId", java.util.UUID.randomUUID().toString())
+      put("kind", "posted")
+      put("fromLogId", fromLogId)
+      put("postedAt", postedAt)
+    })
+    prefs.edit().putString(LOG, log.toString()).commit()
+  }
+
   /** The receiver's log, oldest first, as JSON. */
   fun readLog(context: Context): String = prefs(context).getString(LOG, null) ?: "[]"
 

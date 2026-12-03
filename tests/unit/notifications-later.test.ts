@@ -369,9 +369,11 @@ describe("the native Later offer (D-40)", () => {
       source: "widget",
       tappedAt: 0,
     };
-    const { entries, ids } = parseLaterLog(JSON.stringify([good, { logId: "b", at: "bad" }, 7]));
+    const posted = { logId: "c", kind: "posted", fromLogId: "notif-1", postedAt: 5 };
+    const { entries, posted: notes, ids } = parseLaterLog(JSON.stringify([good, { logId: "b", at: "bad" }, 7, posted]));
     expect(entries.map((entry) => entry.logId)).toEqual(["a"]);
-    expect(ids).toEqual(["a", "b"]);
-    expect(parseLaterLog("not json")).toEqual({ entries: [], ids: [] });
+    expect(notes).toEqual([posted]);
+    expect(ids).toEqual(["a", "b", "c"]);
+    expect(parseLaterLog("not json")).toEqual({ entries: [], posted: [], ids: [] });
   });
 });

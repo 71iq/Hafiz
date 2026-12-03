@@ -231,22 +231,40 @@ export const laterLogEntrySchema = z.object({
 });
 export type LaterLogEntry = z.infer<typeof laterLogEntrySchema>;
 
+/**
+ * A reminder's first post time, which the receiver logs before it reposts the reminder without its
+ * Later button once no point remains (HafizLaterReceiver.dropLaterAction).
+ */
+export const laterPostedEntrySchema = z.object({
+  logId: z.string().min(1),
+  kind: z.literal("posted"),
+  fromLogId: z.string().min(1),
+  postedAt: z.number().finite(),
+});
+export type LaterPostedEntry = z.infer<typeof laterPostedEntrySchema>;
+
 /** The receiver's log; an entry that does not parse is dropped with the rest acknowledged. */
-export function parseLaterLog(raw: string): { entries: LaterLogEntry[]; ids: string[] } {
+export function parseLaterLog(raw: string): { entries: LaterLogEntry[]; posted: LaterPostedEntry[]; ids: string[] } {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch {
-    return { entries: [], ids: [] };
+    return { entries: [], posted: [], ids: [] };
   }
-  if (!Array.isArray(parsed)) return { entries: [], ids: [] };
+  if (!Array.isArray(parsed)) return { entries: [], posted: [], ids: [] };
   const entries: LaterLogEntry[] = [];
+  const posted: LaterPostedEntry[] = [];
   const ids: string[] = [];
   for (const item of parsed) {
     const id = item && typeof item === "object" ? (item as { logId?: unknown }).logId : undefined;
     if (typeof id === "string") ids.push(id);
+    const note = laterPostedEntrySchema.safeParse(item);
+    if (note.success) {
+      posted.push(note.data);
+      continue;
+    }
     const entry = laterLogEntrySchema.safeParse(item);
     if (entry.success) entries.push(entry.data);
   }
-  return { entries, ids };
+  return { entries, posted, ids };
 }

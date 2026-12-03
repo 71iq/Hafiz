@@ -89,5 +89,19 @@ describe("the expo-notifications patch (D-40)", () => {
     ]) {
       expect([field, store.includes(`put("${field}"`), offer.includes(`${field}:`)]).toEqual([field, true, true]);
     }
+    // The posted note the receiver logs before it reposts a reminder without its Later button.
+    for (const field of ["kind", "fromLogId", "postedAt"]) {
+      expect([field, store.includes(`put("${field}"`), offer.includes(`${field}:`)]).toEqual([field, true, true]);
+    }
+    expect(store).toContain('put("kind", "posted")');
+    expect(offer).toContain('kind: z.literal("posted")');
+  });
+
+  it("takes the Later button off a reminder when a tap finds no point (2.8.1)", () => {
+    const receiver = read(`${app}/HafizLaterReceiver.kt`);
+    expect(receiver).toMatch(/if \(taken == null\) \{[\s\S]*?dropLaterAction\(context, identifier/);
+    expect(receiver).toContain("notification.actions = null");
+    expect(receiver).toContain("Notification.FLAG_ONLY_ALERT_ONCE");
+    expect(receiver).toContain("LaterStore.notePosted(context, logId, active.postTime)");
   });
 });
