@@ -92,7 +92,12 @@ export function weeklyNoteOf(
   };
 }
 
-export type ReasonEchoState = Readonly<{ hidden: boolean; shownOn: LocalDate | null }>;
+export type ReasonEchoState = Readonly<{
+  hidden: boolean;
+  shownOn: LocalDate | null;
+  /** The day the echo was closed with X; it stays closed for the rest of that day. */
+  closedOn?: LocalDate | null;
+}>;
 
 /** 6.6: whether the user's reason may show today. */
 export function reasonEchoDue(
@@ -107,7 +112,8 @@ export function reasonEchoDue(
 ): boolean {
   if (input.child || !input.reason?.trim() || input.state.hidden) return false;
   if (isLapseState(input.lifecycle) || input.lifecycle === "LS-0" || input.lifecycle === "LS-1") return false;
-  // Shown today already counts as due, so the echo stays for the rest of the day.
+  if (input.state.closedOn === input.today) return false;
+  // Shown today already counts as due, so the echo stays for the rest of the day unless closed.
   if (input.state.shownOn === input.today) return true;
   if (input.state.shownOn !== null && diffDays(input.state.shownOn, input.today) < REASON_ECHO_EVERY_DAYS) return false;
   const back = latestReturn(new Map(input.days.map((day) => [day.localDate, day])), input.today);

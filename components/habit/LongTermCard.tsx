@@ -198,8 +198,11 @@ export function LongTermCard({
           update({ recapClosed: [...state.recapClosed, recap.n] });
           void closeRecap(db, recap.n, state.recapClosed).catch(console.warn);
         } else if (kind === "reason") {
-          // Closing hides it for now; the stored date already makes it wait 30 days.
-          update({ reason: null });
+          // Closed for the rest of today, so a Home reload does not bring it back; the shown date
+          // already makes it wait 30 days.
+          const next = { ...state.reasonEcho, shownOn: today, closedOn: today };
+          update({ reasonEcho: next });
+          void saveReasonEcho(db, next).catch(console.warn);
         }
       }}
       hitSlop={8}

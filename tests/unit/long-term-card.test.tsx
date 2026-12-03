@@ -190,6 +190,41 @@ describe("Home long-term card (WP-19)", () => {
     );
   });
 
+  it("keeps the reason echo closed for the rest of the day after X, across a Home reload", async () => {
+    await putUserSetting(store.db, "device_engagement_reason", "For my mother");
+    const tuesday = addDays(MONDAY, 1);
+    const view = show(overview(run(tuesday, 70), tuesday));
+    await waitFor(() => expect(view.getByTestId("long-term-reason")).toBeTruthy());
+    fireEvent.press(view.getByLabelText(strings.en.habitDismiss));
+    await waitFor(() => expect(view.queryByTestId("long-term-reason")).toBeNull());
+    await waitFor(async () => expect((await readLongTermState(store.db)).reasonEcho.closedOn).toBe(tuesday));
+    // A focus refresh hands Home a new overview for the same day.
+    view.rerender(
+      <SafeAreaProvider
+        initialMetrics={{
+          frame: { x: 0, y: 0, width: 390, height: 844 },
+          insets: { top: 0, left: 0, right: 0, bottom: 0 },
+        }}
+      >
+        <DirectionProvider dir="ltr">
+          <LongTermCard
+            db={store.db}
+            overview={overview(run(tuesday, 70), tuesday)}
+            lifecycle="LS-4"
+            dayState="DAY-DONE"
+            practiceLocked={false}
+            showZayt={false}
+            language="en"
+            s={strings.en}
+            onToast={() => {}}
+          />
+        </DirectionProvider>
+      </SafeAreaProvider>,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(view.queryByTestId("long-term-reason")).toBeNull();
+  });
+
   it("does not offer the Ramadan plan to a user in a lapse, whose Home the welcome back owns", async () => {
     mockHijri = { year: 1448, month: 9, day: 1 };
     const tuesday = addDays(MONDAY, 1);

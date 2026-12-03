@@ -28,7 +28,11 @@ export const REASON_ECHO_KEY = "device_engagement_reason_echo";
 export const RECAP_CLOSED_KEY = "device_engagement_recap";
 export const RAMADAN_PLAN_KEY = "habit_ramadan_plan";
 
-const reasonEchoSchema = z.object({ hidden: z.boolean(), shownOn: z.string().nullable() });
+const reasonEchoSchema = z.object({
+  hidden: z.boolean(),
+  shownOn: z.string().nullable(),
+  closedOn: z.string().nullable().optional(),
+});
 const recapClosedSchema = z.array(z.number().int().positive());
 const ramadanPlanSchema = z.object({
   year: z.number().int(),
@@ -94,7 +98,7 @@ export async function closeWeeklyNote(db: DatabaseExecutor, week: LocalDate): Pr
   await putUserSetting(db, WEEKLY_NOTE_KEY, week);
 }
 
-/** Remember that the echo showed today, so it waits 30 days; or hide it for good. */
+/** Remember that the echo showed today, so it waits 30 days; that it was closed today; or hide it for good. */
 export async function saveReasonEcho(db: DatabaseExecutor, state: ReasonEchoState): Promise<void> {
   await putUserSetting(db, REASON_ECHO_KEY, JSON.stringify(state));
 }

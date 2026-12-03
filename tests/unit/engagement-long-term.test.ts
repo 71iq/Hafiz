@@ -297,6 +297,8 @@ describe("reason echo (6.6)", () => {
     expect(reasonEchoDue({ ...base, state: { hidden: false, shownOn: "2026-11-29" } })).toBe(true);
     expect(reasonEchoDue({ ...base, state: { hidden: false, shownOn: "2026-11-01" } })).toBe(false);
     expect(reasonEchoDue({ ...base, state: { hidden: false, shownOn: "2026-10-30" } })).toBe(true);
+    // Closed with X today: it stays closed for the rest of the day, and returns 30 days on.
+    expect(reasonEchoDue({ ...base, state: { hidden: false, shownOn: base.today, closedOn: base.today } })).toBe(false);
   });
 
   it("never shows hidden, without a reason, for a child, in a lapse, or within 14 days of a return", () => {
