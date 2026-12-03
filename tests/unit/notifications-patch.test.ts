@@ -54,6 +54,23 @@ describe("the expo-notifications patch (D-40)", () => {
       '"com.anonymous.hafiz.action.NOTIFICATION_PRESENTED"',
     );
     expect(read(`${app}/LaterStore.kt`)).toContain('GATE_PREFS = "hafiz_notif_gate"');
+    // WP-13-gate: the presenter reads the day coverage keys LaterStore.setDayCoverage writes, and
+    // yesterday's make-up is exempt from the done day's coverage only.
+    const presentation = read(`${expo}/service/delegates/ExpoPresentationDelegate.kt`);
+    const store = read(`${app}/LaterStore.kt`);
+    expect(presentation).toContain(
+      'val coverage = if (type == "makeup_window") "coveredMakeUp:$date" else "covered:$date"',
+    );
+    expect(store).toContain('editor.putLong("covered:$date", until)');
+    expect(store).toContain('editor.remove("covered:$date")');
+    expect(store).toContain('editor.putLong("coveredMakeUp:$date", until)');
+    expect(store).toContain('editor.remove("coveredMakeUp:$date")');
+    // The Later gate: the key the planner puts in data.gate is the one a tap raises and a replan settles.
+    expect(presentation).toContain('prefs.getLong(gate, 0L) > now');
+    expect(read("lib/notifications/planner.ts")).toContain("gate: `wird:${candidate.localDate}`");
+    expect(store).toContain('raiseGate(context, "wird:$date"');
+    expect(store).toContain('val key = "wird:$date"');
+    expect(store).toMatch(/if \(!unacknowledged\) \{[\s\S]*?settleGate\(context, offer, waiting\)/);
     // The JavaScript action identifier is the one the patch matches.
     expect(read("lib/notifications/platform.native.ts")).toContain('const LATER_ACTION = "later";');
   });
