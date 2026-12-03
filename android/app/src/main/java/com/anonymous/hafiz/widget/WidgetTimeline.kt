@@ -361,7 +361,7 @@ data class PageWidgetTimeline(
 /** The rules of pageWidgetTimelineSchema in lib/widget/page.ts, on the shared top-level checks. */
 object PageWidgetTimelineParser {
   const val VERSION = 1
-  const val TITLE_MAX = 48
+  const val TITLE_MAX = 64
   const val DETAIL_MAX = 64
   private val ENTRY_KEYS = setOf("startsAt", "title", "detail", "contentDescription", "tap")
 

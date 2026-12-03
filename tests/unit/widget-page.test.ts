@@ -53,7 +53,19 @@ function build(options: WidgetOptions = {}): { main: WidgetTimeline; page: PageW
   return { main, page };
 }
 
+/** The entry shown at an instant, with its no-break spaces read as spaces (checked on their own below). */
 function pageAt(timeline: PageWidgetTimeline, instant: Date): PageWidgetEntry {
+  const found = rawPageAt(timeline, instant);
+  const plain = (text: string) => text.replace(/\u00a0/g, " ");
+  return {
+    ...found,
+    title: plain(found.title),
+    detail: found.detail === null ? null : plain(found.detail),
+    contentDescription: plain(found.contentDescription),
+  };
+}
+
+function rawPageAt(timeline: PageWidgetTimeline, instant: Date): PageWidgetEntry {
   let found: PageWidgetEntry | null = null;
   for (const entry of timeline.entries) if (entry.startsAt <= instant.getTime()) found = entry;
   if (!found || instant.getTime() >= timeline.expiresAt) throw new Error(`No page entry at ${instant.toISOString()}`);
@@ -78,6 +90,16 @@ describe("Today's page widget content (engagement 4.10)", () => {
       tap: "wird",
     });
     expect(open.contentDescription).toBe(`Surah Al-Mulk, page 562. Today: 3 pages, minimum 1 page. ${OPEN}`);
+  });
+
+  it("never wraps a number away from its word", () => {
+    const { page } = build({ days: done("2026-11-11", "2026-11-22") });
+    expect(rawPageAt(page!, at(D, 9))).toMatchObject({
+      title: "Surah Al-Mulk, page\u00a0562",
+      detail: "Today: 3\u00a0pages, minimum 1\u00a0page",
+    });
+    const { page: arabic } = build({ days: done("2026-11-11", "2026-11-22"), language: "ar", page: PAGE_AR });
+    expect(rawPageAt(arabic!, at(D, 9)).title).toBe("سورة الملك، صفحة\u00a0٥٦٢");
   });
 
   it("words the page in Arabic with Arabic digits", () => {
@@ -215,20 +237,49 @@ describe("Today's page widget timeline", () => {
     }
   });
 
-  it("keeps the worst titles and details within the contract", () => {
-    const long: PageWidgetFacts = { first: { page: 604, surah: "Surah Al-Muddaththir" }, start: null };
+  it("fits every surah name the app stores, in both languages, with the longest second lines", () => {
+    // The surahs table holds English meanings ("The Sincerity") and Arabic names; the reminders and
+    // this widget name a surah as "Surah {{name}}" / "سورة {{name}}" (notifSurahName).
+    const english = (
+      JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../assets/data/surah-english-names.json"), "utf8")) as {
+        name_english: string;
+      }[]
+    ).map((row) => `Surah ${row.name_english}`);
+    const arabic = (
+      JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../assets/data/quran-data.json"), "utf8")) as {
+        tables: { surahs: { name_arabic: string }[] };
+      }
+    ).tables.surahs.map((row) => `سورة ${row.name_arabic}`);
+    expect(english).toHaveLength(114);
     const minimum = { pages: 20, minutes: 240 };
-    const page = build({ days: done("2026-11-11", "2026-11-22"), page: long, minimum, plan: pagePlan(D, 99) }).page!;
-    const first = pageAt(page, at(D, 9));
-    expect(first.title).toBe("Surah Al-Muddaththir, page 604");
-    expect(first.title.length).toBeLessThanOrEqual(PAGE_WIDGET_TITLE_MAX);
-    expect(first.detail!.length).toBeLessThanOrEqual(PAGE_WIDGET_DETAIL_MAX);
-    const start = build({
-      days: [],
-      plan: pagePlan(D, 0),
-      page: { first: null, start: { surah: "Surah Al-Muddaththir", newLines: 15 } },
-    }).page!;
-    expect(pageAt(start, at(D, 9)).title.length).toBeLessThanOrEqual(PAGE_WIDGET_TITLE_MAX);
+    for (const [language, names] of [
+      ["en", english],
+      ["ar", arabic],
+    ] as const) {
+      for (const surah of names) {
+        const open = build({
+          days: done("2026-11-11", "2026-11-22"),
+          language,
+          minimum,
+          plan: pagePlan(D, 99),
+          page: { first: { page: 604, surah }, start: null },
+        }).page!;
+        const start = build({
+          days: [],
+          language,
+          plan: pagePlan(D, 0),
+          page: { first: null, start: { surah, newLines: 15 } },
+        }).page!;
+        for (const timeline of [open, start]) {
+          for (const item of timeline.entries) {
+            expect([surah, item.title.length <= PAGE_WIDGET_TITLE_MAX]).toEqual([surah, true]);
+            expect([surah, (item.detail ?? "").length <= PAGE_WIDGET_DETAIL_MAX]).toEqual([surah, true]);
+          }
+          expect(() => serializePageWidgetTimeline(timeline)).not.toThrow();
+        }
+      }
+    }
+    expect(english).toContain("Surah The Rivalry in World Increase");
   });
 
   it("rejects what the Kotlin parser rejects", () => {
@@ -240,7 +291,7 @@ describe("Today's page widget timeline", () => {
     };
     expect(bad((copy) => (copy.version = 2))).toThrow(WidgetTimelineError);
     expect(bad((copy) => ((copy.entries as Record<string, unknown>[])[0].extra = 1))).toThrow(WidgetTimelineError);
-    expect(bad((copy) => ((copy.entries as Record<string, unknown>[])[0].title = "x".repeat(49)))).toThrow(
+    expect(bad((copy) => ((copy.entries as Record<string, unknown>[])[0].title = "x".repeat(65)))).toThrow(
       WidgetTimelineError,
     );
     expect(bad((copy) => ((copy.entries as Record<string, unknown>[])[0].tap = "kahf"))).toThrow(WidgetTimelineError);

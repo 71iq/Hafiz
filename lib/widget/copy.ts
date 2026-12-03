@@ -908,6 +908,6 @@ function keepTogether(text: string): string {
 }
 
 /** The same for every number inside a rendered line, in either language's digits. */
-function keepNumbersTogether(text: string): string {
+export function keepNumbersTogether(text: string): string {
   return text.replace(/([0-9\u0660-\u0669][0-9\u0660-\u0669,\u066c]*) /g, "$1\u00a0");
 }

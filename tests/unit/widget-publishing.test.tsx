@@ -376,7 +376,7 @@ describe("publishWidget (spec 6.4)", () => {
     const page = JSON.parse(pageJson!) as { version: number; generatedAt: number; entries: { title: string }[] };
     expect(page.version).toBe(1);
     expect(page.generatedAt).toBe((JSON.parse(json) as { generatedAt: number }).generatedAt);
-    expect(page.entries[0].title).toBe("Surah Al-Mulk, page 562");
+    expect(page.entries[0].title).toBe("Surah Al-Mulk, page\u00a0562");
 
     jest.mocked(loadWidgetInput).mockImplementation(async (_db, options) => stubInput(options.language, options.now));
     await actualPublish.publishWidget(mockDb as never);

@@ -7,7 +7,7 @@ import { strings } from "@/lib/i18n/strings";
 import type { DayClock } from "@/lib/notifications/clock";
 import { prayerLabel } from "@/lib/notifications/templates";
 import type { PrayerName } from "@/lib/prayer/times";
-import { joinSentences, type WidgetPlanFacts } from "@/lib/widget/copy";
+import { joinSentences, keepNumbersTogether, type WidgetPlanFacts } from "@/lib/widget/copy";
 import { utf8Length, WidgetTimelineError } from "@/lib/widget/schema";
 import {
   WIDGET_MAX_BYTES,
@@ -34,7 +34,7 @@ import {
  * stored beside the main one; a new field needs a version bump on both sides.
  */
 export const PAGE_WIDGET_VERSION = 1;
-export const PAGE_WIDGET_TITLE_MAX = 48;
+export const PAGE_WIDGET_TITLE_MAX = 64;
 export const PAGE_WIDGET_DETAIL_MAX = 64;
 export const PAGE_WIDGET_MAX_BYTES = WIDGET_MAX_BYTES;
 
@@ -113,13 +113,21 @@ function pageContent(
   const s = strings[language];
   const render = (key: string, values: CopyValues = {}) => renderCopy(key, values, { language });
   const date = clock.dateOf(new Date(at));
-  const label = (title: string, detail: string | null, tap: WidgetEntryTap, makeUp = false): Content => ({
-    title,
-    detail,
-    // While yesterday is open the tap goes to its make-up, so the label does not say "today's wird".
-    contentDescription: joinSentences([title, detail, tap === "wird" && !makeUp ? s["w.a11y.open"] : s["w.a11y.home"]]),
-    tap,
-  });
+  const label = (title: string, line: string | null, tap: WidgetEntryTap, makeUp = false): Content => {
+    // A wrapped line never leaves a number apart from its word ("page 562", "3 pages").
+    const detail = line === null ? null : keepNumbersTogether(line);
+    return {
+      title,
+      detail,
+      // While yesterday is open the tap goes to its make-up, so the label does not say "today's wird".
+      contentDescription: joinSentences([
+        title,
+        detail,
+        tap === "wird" && !makeUp ? s["w.a11y.open"] : s["w.a11y.home"],
+      ]),
+      tap,
+    };
+  };
 
   if (DONE.has(entry.state)) {
     const prayer = input.sittingPrayer(addDays(date, 1));
@@ -143,7 +151,8 @@ function pageContent(
   const makeUp = entry.state === "make_up";
   const step = (progress ? minimumLeft(minimum, tally, unit) : null) ?? fullMinimum(minimum, unit);
   const first = today && plan.plan === "pages" ? (input.page?.first ?? null) : null;
-  const title = (first ? render("wp.next", { surah: first.surah, page: first.page }) : null) ?? s["wp.ayah"];
+  const page = first ? render("wp.next", { surah: first.surah, page: first.page }) : null;
+  const title = page?.replace(/ ([0-9\u0660-\u0669]+)$/, "\u00a0$1") ?? s["wp.ayah"];
 
   let detail: string | null = null;
   if (entry.state === "safe") detail = s["w.safe"];
