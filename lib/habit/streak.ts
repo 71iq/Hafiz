@@ -148,4 +148,3 @@ export function lastCoveredBefore(days: DayMap, before: LocalDate): LocalDate | 
 export function isRecited(day: HabitDay | undefined): boolean {
   return day !== undefined && RECITED_STATUSES.has(day.status);
 }
-
