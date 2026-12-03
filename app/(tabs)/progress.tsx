@@ -189,8 +189,8 @@ export default function ProgressScreen() {
   const streakHidden = habit?.settings.showStreak === false;
   const primaryStats: ProgressStatItem[] = [
     ...(habit?.settings.hafiz ? [{
-      key: "fullRevisionDays" as const, value: formatStat(habit.days.filter(day => day.localDate <= habit.today && isFullDay(day)).length),
-      label: s["pr.fullDaysHz"], help: s["pr.fullDaysHelp"],
+      key: "fullDays" as const, value: formatStat(habit.days.filter(day => day.localDate <= habit.today && isFullDay(day)).length),
+      label: s["pr.fullDays"], help: s["pr.fullDaysHelp"],
     }] : []),
     {
       key: "memorizedShare",

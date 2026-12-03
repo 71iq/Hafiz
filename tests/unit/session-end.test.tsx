@@ -73,6 +73,16 @@ describe("the session-end result per moment (8.6, 5.4)", () => {
     expect(minimum.keys).not.toContain("se.fullMilestone");
   });
 
+  it("celebrates the tenth full wird day of a hafiz once, counting full days under earlier plans", () => {
+    const earlier = Array.from({ length: 9 }, (_, i) => ({ localDate: addDays("2026-01-01", i), status: "done" as const, fullMet: true }));
+    const days = [...earlier, ...steady(16).slice(1, -1), { localDate: SE_TODAY, status: "done" as const, fullMet: true }];
+    const tenth = model(days, { remaining: 0 }, {}, { hafiz: true });
+    expect(tenth.keys.filter(key => key === "se.fullMilestone")).toHaveLength(1);
+    expect(tenth.card?.lines.map(line => line.text)).toContain("Full wird days: 10!");
+    expect(model(days, { remaining: 0, notesSeen: { "fullRevision.10": SE_TODAY } }, {}, { hafiz: true }).keys).not.toContain("se.fullMilestone");
+    expect(model(days, { remaining: 0 }).keys).not.toContain("se.fullMilestone");
+  });
+
   it("keeps the celebration and its factual result when the user selects plain words", () => {
     const withTalks = model(seRun(SE_TODAY, 1));
     const plain = model(seRun(SE_TODAY, 1), {}, {}, { zaytTalks: false });

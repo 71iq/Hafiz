@@ -7,7 +7,7 @@ import { useSettings } from "@/lib/settings/context";
 import { textStartStyle } from "@/lib/ui/direction";
 import { accentIconColor, mutedIconColor } from "@/lib/ui/theme-icons";
 
-export type ProgressStatItem = { key: StudyMetricKey | "fullRevisionDays"; value: string; label: string; help: string };
+export type ProgressStatItem = { key: StudyMetricKey | "fullDays"; value: string; label: string; help: string };
 
 /**
  * Four primary figures, then More stats for the rest. Pressing a figure shows what it counts, in a

@@ -868,6 +868,8 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
     };
   }
 
+  // Days record no plan, so the count includes full days under earlier plans and is named full wird
+  // days rather than revision days (WP-25 review).
   if (settings.hafiz && event && full && todayDay?.fullMet) {
     const count = overview.days.filter(day => day.localDate <= today && isFullDay(day)).length;
     const marker = `fullRevision.${count}`;

@@ -438,6 +438,23 @@ describe("ProgressScreen RTL behavior", () => {
     expect(hidden.getByText(strings.en.habitSteadyWeeksLabel)).toBeTruthy();
   });
 
+  it("counts full wird days, including earlier plans, only for a hafiz (WP-25)", async () => {
+    mockSettings.isRTL = false;
+    mockSettings.uiLanguage = "en";
+    const base = habitFixture(true);
+    const days = base.days.map((day, i) => ({ ...day, fullMet: i % 2 === 0 }));
+    mockHabitOverview = { ...base, days, settings: { ...base.settings, hafiz: true } };
+    const hafiz = renderProgress();
+    await waitFor(() => expect(hafiz.getByText("40%")).toBeTruthy());
+    expect(hafiz.getByLabelText(`${strings.en["pr.fullDays"]}: 4`)).toBeTruthy();
+    hafiz.unmount();
+
+    mockHabitOverview = { ...base, days };
+    const learner = renderProgress();
+    await waitFor(() => expect(learner.getByText("40%")).toBeTruthy());
+    expect(learner.queryByText(strings.en["pr.fullDays"])).toBeNull();
+  });
+
   it("keeps the last figures with a refresh warning when a later load fails", async () => {
     jest.spyOn(console, "warn").mockImplementation(() => {});
     const view = renderProgress();

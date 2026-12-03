@@ -462,7 +462,7 @@ export const COPY_META = {
   "home.firstweek.strip": { surface: "home", family: "home", voice: "plain" },
   "home.return.strip": { surface: "home", family: "home", voice: "plain" },
   "home.revision": { surface: "home", family: "home", voice: "plain", preds: ["hz"] },
-  "pr.fullDaysHz": { surface: "progress", family: "pr", voice: "plain" },
+  "pr.fullDays": { surface: "progress", family: "pr", voice: "plain" },
   "pr.fullDaysHelp": { surface: "progress", family: "pr", voice: "plain" },
   "home.title": { surface: "home", family: "home", voice: "plain" },
   "home.title.plain": { surface: "home", family: "home", voice: "plain" },

@@ -3839,9 +3839,9 @@
   "en {\"unit\":\"fewCards\"}": "Your revision has a few cards left. Today's minimum is a few cards.",
   "ar {\"unit\":\"fewCards\"}": "بقي من مراجعتك بطاقات قليلة. الحد الأدنى اليوم بطاقات قليلة."
  },
- "pr.fullDaysHz": {
-  "en": "Full revision days",
-  "ar": "أيام المراجعة الكاملة"
+ "pr.fullDays": {
+  "en": "Full wird days",
+  "ar": "أيام الوِرد الكامل"
  },
  "pr.fullDaysHelp": {
   "en": "Days you completed your whole portion, including earlier plans.",
@@ -5803,20 +5803,20 @@
   "ar 101": "أيام الوِرد: ١٠١!"
  },
  "se.fullMilestone": {
-  "en 0": "Full revision days: 0!",
-  "ar 0": "أيام المراجعة الكاملة: ٠!",
-  "en 1": "Full revision days: 1!",
-  "ar 1": "أيام المراجعة الكاملة: ١!",
-  "en 2": "Full revision days: 2!",
-  "ar 2": "أيام المراجعة الكاملة: ٢!",
-  "en 3": "Full revision days: 3!",
-  "ar 3": "أيام المراجعة الكاملة: ٣!",
-  "en 11": "Full revision days: 11!",
-  "ar 11": "أيام المراجعة الكاملة: ١١!",
-  "en 100": "Full revision days: 100!",
-  "ar 100": "أيام المراجعة الكاملة: ١٠٠!",
-  "en 101": "Full revision days: 101!",
-  "ar 101": "أيام المراجعة الكاملة: ١٠١!"
+  "en 0": "Full wird days: 0!",
+  "ar 0": "أيام الوِرد الكامل: ٠!",
+  "en 1": "Full wird days: 1!",
+  "ar 1": "أيام الوِرد الكامل: ١!",
+  "en 2": "Full wird days: 2!",
+  "ar 2": "أيام الوِرد الكامل: ٢!",
+  "en 3": "Full wird days: 3!",
+  "ar 3": "أيام الوِرد الكامل: ٣!",
+  "en 11": "Full wird days: 11!",
+  "ar 11": "أيام الوِرد الكامل: ١١!",
+  "en 100": "Full wird days: 100!",
+  "ar 100": "أيام الوِرد الكامل: ١٠٠!",
+  "en 101": "Full wird days: 101!",
+  "ar 101": "أيام الوِرد الكامل: ١٠١!"
  },
  "se.offappMilestone": {
   "en 0": "Your practice away from Hafiz brought your streak to 0 days!",
