@@ -9,7 +9,7 @@ import { realDeadline, type RealDeadline } from "@/lib/engagement/deadline";
 import { comebackStep, weeklyFallbackOn, type Landmark } from "@/lib/engagement/comeback";
 import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import { eveningKind, type EveningHistory, type EveningKind } from "@/lib/engagement/evening";
-import { deriveFacts, gapBefore, isWirdDay, lastWirdDay, lifetimeTier, type EngagementFacts } from "@/lib/engagement/facts";
+import { deriveFacts, gapBefore, setupDateOf, isWirdDay, lastWirdDay, lifetimeTier, type EngagementFacts } from "@/lib/engagement/facts";
 import { hasBuildingHistory, lifecycleOf, type LifecycleState } from "@/lib/engagement/lifecycle";
 import { monthGoalFact, type MonthGoal, type MonthGoalLookup } from "@/lib/engagement/month";
 import { lineSeed, seededRandom } from "@/lib/engagement/select";
@@ -649,7 +649,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
   const landmarkContext = {
     gapOn: (date: LocalDate) => gapBefore(storedDays, date, restOn),
     hijri: input.hijri ?? (() => null),
-    setupDate: input.setupDate ?? firstWirdDay,
+    setupDate: input.setupDate ? setupDateOf(input.setupDate, input.habit.days) : firstWirdDay,
     weekStart: input.weekStart,
     seasonOn: (date: LocalDate) => planWird && prefs.types.comeback && seasonOf(date) === "ramadan",
   };

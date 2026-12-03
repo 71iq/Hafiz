@@ -11,7 +11,7 @@ import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
 import { isRestDay } from "@/lib/habit/rest-days";
 import { effectiveMonthCalendar, type HabitSettings, type MonthCalendar } from "@/lib/habit/settings";
 import type { HabitDay } from "@/lib/habit/types";
-import { isWirdDay, type MonthGoalFact } from "@/lib/engagement/facts";
+import { isWirdDay, planStartOf, type MonthGoalFact } from "@/lib/engagement/facts";
 import { hijriDateOf, type HijriDate } from "@/lib/notifications/ramadan";
 
 /** D-54: finish strong asks for 80 percent of the planned days left. */
@@ -142,7 +142,7 @@ export function monthGoalOf(input: MonthGoalInput): MonthGoal | null {
 /** The settings the month ring reads. */
 export type MonthGoalSettings = Pick<
   HabitSettings,
-  "monthGoal" | "monthCalendar" | "hijriOffset" | "restWeekdays" | "pause"
+  "monthGoal" | "monthCalendar" | "hijriOffset" | "restWeekdays" | "pause" | "setupDate"
 >;
 
 /**
@@ -157,17 +157,17 @@ export function monthGoalForSettings(
     settings: MonthGoalSettings;
     language: "en" | "ar";
     hijri?: (date: LocalDate) => HijriDate | null;
-    /** 2.4's setup date; without one the plan starts on the first habit day, as facts.ts falls back. */
+    /**
+     * Overrides the stored setup date. Either way the plan starts on planStartOf, the same
+     * date the first-week facts use, so every surface counts the same month.
+     */
     setupDate?: LocalDate | null;
     /** Yesterday while its make-up is open. */
     makeUpDate?: LocalDate | null;
   }>,
 ): MonthGoal | null {
   const { settings } = input;
-  const firstDay = input.days.reduce<LocalDate | null>(
-    (first, day) => (first === null || day.localDate < first ? day.localDate : first),
-    null,
-  );
+  const start = planStartOf(input.setupDate !== undefined ? input.setupDate : settings.setupDate, input.days);
   const hijriOf = input.hijri ?? hijriDateOf;
   const hijri = (date: LocalDate) => hijriOf(addDays(date, settings.hijriOffset));
   const pause = settings.pause;
@@ -179,7 +179,7 @@ export function monthGoalForSettings(
     hijri,
     setAside: (date) =>
       isRestDay(settings.restWeekdays, date) || (pause !== null && date >= pause.start && date <= pause.end),
-    start: input.setupDate ?? firstDay ?? input.date,
+    start: start ?? input.date,
     makeUpDate: input.makeUpDate ?? null,
   });
 }

@@ -520,10 +520,10 @@ export function buildCase(
               hijriOffset: 0,
               restWeekdays: habitInputs.rest ?? null,
               pause,
+              setupDate: fixtureSetup,
             },
             language: "en",
             hijri: () => null,
-            setupDate: fixtureSetup,
             makeUpDate,
           })
       : undefined;
@@ -871,7 +871,10 @@ function specStakeOf(input: {
   const R = sleep < 12 * 60 ? clock.at(addDays(today, 1), sleep) : clock.at(today, sleep);
   const Rday = Math.min(R.getTime(), E.getTime());
   const C = makeUpCutoff({ clock, prayers }, yesterday).getTime();
-  const setup = input.setupDate ?? days[0]?.localDate ?? today;
+  const stored = input.setupDate ?? days[0]?.localDate ?? today;
+  // 2.6: LS-1 and LS-10 go to LS-2 on the first wird day, so a start after the 21-day window opens it.
+  const firstWird = days.find((day) => day.status === "done" || day.status === "made_up")?.localDate ?? null;
+  const setup = firstWird !== null && diffDays(stored, firstWird) > 21 ? firstWird : stored;
   return (at) => {
     const replay = replayHabit({ habit: { days, pause, rules }, clock, prayers }, today, at);
     const { snapshot } = replay;

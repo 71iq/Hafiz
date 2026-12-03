@@ -42,6 +42,7 @@ import { readReminderPrefs, writeReminderPref } from "@/lib/notifications/settin
 import { zaytMoment } from "@/lib/zayt/machine";
 import { homeZaytHolder } from "@/lib/zayt/presentation";
 import { buildHomeCard, type HomeCardBuild, type HomeCardContext } from "@/lib/engagement/home-load";
+import { monthGoalForSettings } from "@/lib/engagement/month";
 import { useHomeCard, type HomeCardInputs } from "@/lib/engagement/use-home-card";
 import type { AppDatabase } from "@/lib/database/types";
 import { formatClockTime } from "@/lib/engagement/home-card";
@@ -248,6 +249,55 @@ describe("Home's first and returning weeks", () => {
     expect(week?.kept).toEqual([true, false, true, false, false, false, false]);
   });
 });
+describe("Home's setup date and month ring (2.4, D-36)", () => {
+  // Session end, the widget and the planner call monthGoalForSettings with the settings alone.
+  const otherSurfaces = (value: HabitOverview) =>
+    monthGoalForSettings({ days: value.days, date: TODAY, settings: value.settings, language: "en", hijri: () => null })!;
+  const withSetup = (days: HabitDay[], setupDate: string) => {
+    const value = overview(days);
+    return { ...value, settings: { ...value.settings, setupDate } };
+  };
+
+  it("counts the same month as the other surfaces for a learner who started mid-month", () => {
+    const value = withSetup(run(addDays(TODAY, -1), 8), "2026-11-01");
+    const goal = otherSurfaces(value);
+    expect([goal.count, goal.target]).toEqual([8, 24]);
+    expect(homeCard(value).model.month!.line.text).toBe(`This month: ${goal.count} of ${goal.target} wird days.`);
+  });
+
+  it("keeps practice before a restored onboarding date in the month on every surface", () => {
+    const value = withSetup(run(addDays(TODAY, -1), 12), TODAY);
+    const goal = otherSurfaces(value);
+    expect([goal.count, goal.target]).toEqual([12, 24]);
+    expect(homeCard(value).model.month!.line.text).toBe(`This month: ${goal.count} of ${goal.target} wird days.`);
+  });
+
+  describe("readHabitSettings", () => {
+    let store: OutboxDatabase;
+    beforeEach(async () => {
+      store = await openOutboxDatabase();
+    });
+    afterEach(async () => {
+      await store.close();
+    });
+    const put = (key: string, updatedAt: string) =>
+      store.sql
+        .prepare("INSERT OR REPLACE INTO user_settings (key, value, updated_at, deleted_at) VALUES (?, 'true', ?, NULL)")
+        .run(key, updatedAt);
+
+    it("dates setup from this onboarding, not from a restore that rewrote onboarding_completed", async () => {
+      put("habit_engagement_onboarded", "2026-10-02T12:00:00.000Z");
+      put("onboarding_completed", "2026-11-13T12:00:00.000Z");
+      expect((await readHabitSettings(store.db)).setupDate).toBe("2026-10-02");
+    });
+
+    it("leaves an older account without the engagement flag to the first habit day", async () => {
+      put("onboarding_completed", "2026-11-13T12:00:00.000Z");
+      expect((await readHabitSettings(store.db)).setupDate).toBeNull();
+    });
+  });
+});
+
 describe("WirdStreakCard", () => {
   const s = strings.en;
 
@@ -424,7 +474,8 @@ describe("Home streak card model (engagement 8.3, WP-06)", () => {
   it("turns the month ring to a count once it cannot fill, then offers finish strong once (D-54)", () => {
     // 4 wird days by 13 November: 24 of 30 is out of reach, as it was yesterday.
     const sparse = [...run(addDays(TODAY, -10), 2), ...run(addDays(TODAY, -2), 2)];
-    const setupDate = addDays(TODAY, -60);
+    // Set up before November and started within 21 days of it, so the first week is over.
+    const setupDate = addDays(TODAY, -25);
     const offered = cardAt(sparse, 15 * 60, { setupDate });
     const month = offered.model.month!;
     expect(month.progress).toBeNull();
@@ -450,7 +501,7 @@ describe("Home streak card model (engagement 8.3, WP-06)", () => {
 
   it("asks finish strong on one date only, answered or not (D-54 offers once)", () => {
     const sparse = [...run(addDays(TODAY, -10), 2), ...run(addDays(TODAY, -2), 2)];
-    const setupDate = addDays(TODAY, -60);
+    const setupDate = addDays(TODAY, -25);
     const first = cardAt(sparse, 15 * 60, { setupDate });
     const id = `month.finish:${first.model.month!.id}`;
     expect(first.model.firstShown).toContain(id);
@@ -465,7 +516,7 @@ describe("Home streak card model (engagement 8.3, WP-06)", () => {
 
   it("words one wird day in a count-only month in the singular", () => {
     const one = [{ localDate: "2026-11-01", status: "done" as const, fullMet: false }];
-    const setupDate = addDays(TODAY, -60);
+    const setupDate = addDays(TODAY, -25);
     expect(cardAt(one, 15 * 60, { setupDate }).model.month!.line.text).toBe("This month: 1 wird day.");
     const ar = homeCard(overview(one, {}, at(15 * 60)), "ar", { now: at(15 * 60), setupDate });
     expect(ar.model.month!.line.text).toBe("أيام الوِرد هذا الشهر: ١.");
@@ -474,7 +525,7 @@ describe("Home streak card model (engagement 8.3, WP-06)", () => {
   it("keeps the month's target while yesterday can still be made up (D-54)", () => {
     // 7 to 11 November kept, the 12th open for make-up at 10:00: 5 + 18 days left reach 24 only with it.
     const five = run(addDays(TODAY, -2), 5);
-    const card = cardAt(five, 10 * 60, { setupDate: addDays(TODAY, -60) });
+    const card = cardAt(five, 10 * 60, { setupDate: addDays(TODAY, -25) });
     expect(card.model.dayState).toBe("DAY-MAKEUP");
     const month = card.model.month!;
     expect(month.line.text).toBe("This month: 5 of 24 wird days.");
@@ -598,7 +649,7 @@ describe("Home streak card model (engagement 8.3, WP-06)", () => {
   it("answers finish strong from the card", async () => {
     const onFinishStrong = jest.fn(async () => {});
     const sparse = [...run(addDays(TODAY, -10), 2), ...run(addDays(TODAY, -2), 2)];
-    const month = renderCard(overview(sparse), "ar", { onFinishStrong }, { setupDate: addDays(TODAY, -60) });
+    const month = renderCard(overview(sparse), "ar", { onFinishStrong }, { setupDate: addDays(TODAY, -25) });
     fireEvent.press(month.getByText(strings.ar["home.month.finishNo"]));
     await waitFor(() => expect(onFinishStrong).toHaveBeenCalledWith(false));
   });

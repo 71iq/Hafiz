@@ -906,9 +906,9 @@ describe("the full planner (WP-09)", () => {
     const start = "2026-11-21";
     const history: HabitDay[] = [];
     for (let date = "2026-10-01"; date < start; date = addDays(date, 1)) history.push({ localDate: date, status: "done", fullMet: false });
-    const settings = { monthGoal: 90, monthCalendar: "gregorian" as const, hijriOffset: 0, restWeekdays: null, pause: null };
+    const settings = { monthGoal: 90, monthCalendar: "gregorian" as const, hijriOffset: 0, restWeekdays: null, pause: null, setupDate: "2026-10-01" };
     const monthGoal = (settled: readonly HabitDay[], date: LocalDate, makeUpDate: LocalDate | null) =>
-      monthGoalForSettings({ days: settled, date, settings, language: "en", hijri: () => null, setupDate: "2026-10-01", makeUpDate });
+      monthGoalForSettings({ days: settled, date, settings, language: "en", hijri: () => null, makeUpDate });
     const delivered: DeliveredReminder[] = [];
     const kinds: string[] = [];
     for (let offset = 0; offset < 7; offset += 1) {

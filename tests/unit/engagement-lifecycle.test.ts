@@ -1132,6 +1132,8 @@ describe("WP-02 engagement clock, facts, deadline, step and evening kind", () =>
     const graceOnly: Fixture = {
       ...mixed,
       id: "v4-mixed-version-grace-new-rules-short",
+      // Past the first week: set up 22 days ago and started within 21 days of it.
+      setupDaysAgo: 22,
       history: [
         { from: -4, to: -2, status: "done" },
         { on: -1, status: "grace" },

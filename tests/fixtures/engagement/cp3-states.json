@@ -128,7 +128,7 @@
       "covers": ["cp3:month-impossible-day-12"],
       "today": "2026-12-12",
       "now": "14:00",
-      "setupDaysAgo": 60,
+      "setupDaysAgo": 25,
       "history": [
         { "on": -11, "status": "done" },
         { "on": -8, "status": "done" },

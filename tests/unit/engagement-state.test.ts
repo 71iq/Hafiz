@@ -47,7 +47,9 @@ import {
   latestReturn,
   lifetimeTier,
   nextLifetimeMilestone,
+  planStartOf,
   returnWeekDay,
+  setupDateOf,
 } from "@/lib/engagement/facts";
 import {
   describeStep,
@@ -88,6 +90,14 @@ function run(from: number, to: number, status: DayStatus = "done"): [number, Day
 }
 
 const clock = zonedClock("Asia/Riyadh");
+/**
+ * A setup date that puts the history past its first week: more than 21 days ago, and no more than
+ * 21 days before the first wird day, so the week did not start late (planStartOf).
+ */
+function establishedSetup(days: readonly HabitDay[]): LocalDate {
+  return days.reduce<LocalDate>((min, day) => (day.localDate < min ? day.localDate : min), addDays(TODAY, -22));
+}
+
 function factsFor(
   days: HabitDay[],
   options: Partial<{
@@ -114,7 +124,7 @@ function factsFor(
     days,
     snapshot,
     rules,
-    setupDate: options.setupDate === undefined ? addDays(TODAY, -100) : options.setupDate,
+    setupDate: options.setupDate === undefined ? establishedSetup(days) : options.setupDate,
     profile: options.profile ?? "self",
     showStreak: options.showStreak ?? true,
     minimum: MIN,
@@ -1005,7 +1015,7 @@ describe("2.7 dayState", () => {
       days,
       rules: OLD_RULES,
       minimum: MIN,
-      setupDate: addDays(TODAY, -100),
+      setupDate: addDays(TODAY, -22),
       step: describeStep({
         study: { step: { kind: "review", href: "/hifz/review" } },
         minimum: MIN,
@@ -1264,6 +1274,31 @@ describe("2.4 facts", () => {
       firstWeekEvening: false,
     });
     expect(factsFor([], { setupDate })).toMatchObject({ firstWeekDay: null, lifetime: 0, wirdDayNumber: 1 });
+  });
+
+  it("starts the first week on a first wird day that comes after the setup window closed (2.6 LS-1, LS-10 to LS-2)", () => {
+    // Set up 26 days ago, read only, and kept a first wird yesterday: 25 days after setup.
+    const late = factsFor(history([[-1, "done"]]), { setupDate: addDays(TODAY, -26) });
+    expect(late).toMatchObject({ firstWeekDay: 1, firstWeekEvening: true, wirdDayNumber: 2 });
+    expect(lifecycleOf({ facts: late, days: new Map(), hasPlan: true }).state).toBe("LS-2");
+    // Started within the 21 days: the window stays bounded by setup and has closed.
+    const started = factsFor(history(run(-5, -1)), { setupDate: addDays(TODAY, -26) });
+    expect(started.firstWeekDay).toBeNull();
+    expect(lifecycleOf({ facts: started, days: new Map(), hasPlan: true }).state).toBe("LS-3");
+  });
+
+  it("reads the setup date from practice when a restored flag postdates it", () => {
+    const days = history([[-30, "done"], [-29, "excused"], [-3, "done"]]);
+    // A restored flag after the first habit day: the first habit day.
+    expect(setupDateOf(addDays(TODAY, -2), days)).toBe(addDays(TODAY, -30));
+    expect(planStartOf(addDays(TODAY, -2), days)).toBe(addDays(TODAY, -30));
+    // No stored date: the first habit day.
+    expect(setupDateOf(null, days)).toBe(addDays(TODAY, -30));
+    // A first wird day 22 days after setup starts the plan there; the anniversary keeps setup. 21 days does not.
+    const late = history([[-40, "excused"], [-18, "done"]]);
+    expect(setupDateOf(addDays(TODAY, -40), late)).toBe(addDays(TODAY, -40));
+    expect(planStartOf(addDays(TODAY, -40), late)).toBe(addDays(TODAY, -18));
+    expect(planStartOf(addDays(TODAY, -40), history([[-19, "done"]]))).toBe(addDays(TODAY, -40));
   });
 
   it("firstRun and bestNotJustEnded", () => {

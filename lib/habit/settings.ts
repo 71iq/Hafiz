@@ -263,17 +263,17 @@ export function parseHabitSettings(values: ReadonlyMap<string, string>, setupDat
 }
 
 export async function readHabitSettings(db: DatabaseExecutor): Promise<HabitSettings> {
-  const keys = [...Object.values(HABIT_SETTING_KEYS), PROFILE_KEY, ZAYT_TALKS_KEY, ZAYT_SOUNDS_KEY, SETTINGS_LOCK_KEY, PLAN_KEY, ENGAGEMENT_ONBOARDING_KEY, "onboarding_completed"];
+  const keys = [...Object.values(HABIT_SETTING_KEYS), PROFILE_KEY, ZAYT_TALKS_KEY, ZAYT_SOUNDS_KEY, SETTINGS_LOCK_KEY, PLAN_KEY, ENGAGEMENT_ONBOARDING_KEY];
   const rows = await db.getAllAsync<{ key: string; value: string; updated_at: string | null }>(
     `SELECT key, value, updated_at FROM user_settings
      WHERE (key IN (${keys.map(() => "?").join(", ")}) OR key LIKE ? ESCAPE '\\') AND deleted_at IS NULL`,
     [...keys, `${OLD_RULES_MARKER_PREFIX.replace(/_/g, "\\_")}%`],
   );
-  const setup = rows.flatMap(row => {
-    if ((row.key !== ENGAGEMENT_ONBOARDING_KEY && row.key !== "onboarding_completed") || row.value !== "true" || !row.updated_at) return [];
-    const date = new Date(row.updated_at);
-    return Number.isFinite(date.getTime()) ? [localDateOf(date)] : [];
-  }).sort()[0] ?? null;
+  // 2.4 setup: when this onboarding was completed. onboarding_completed is not read, because an account
+  // restore rewrites it with the restore time; older installs fall back to the first habit day.
+  const onboarded = rows.find(row => row.key === ENGAGEMENT_ONBOARDING_KEY && row.value === "true" && row.updated_at);
+  const onboardedAt = onboarded ? new Date(onboarded.updated_at!) : null;
+  const setup = onboardedAt && Number.isFinite(onboardedAt.getTime()) ? localDateOf(onboardedAt) : null;
   const values = new Map(rows.map(row => [row.key, row.value]));
   const settings = parseHabitSettings(values, setup);
   if (parseHifzPlan(values.get(PLAN_KEY))?.method === "review_only") {

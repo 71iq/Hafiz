@@ -240,6 +240,28 @@ const FIRST_WEEK_SETUP_DAYS = 21;
 const FIRST_WEEK_DAYS = 7;
 
 /**
+ * 2.4's setup date: the stored onboarding date, or the first habit day when practice predates it (a
+ * restored flag) or none is stored. The setup anniversary landmark reads it.
+ */
+export function setupDateOf(stored: LocalDate | null, days: readonly HabitDay[]): LocalDate | null {
+  let firstDay: LocalDate | null = null;
+  for (const day of days) if (firstDay === null || day.localDate < firstDay) firstDay = day.localDate;
+  return stored === null || (firstDay !== null && firstDay < stored) ? firstDay : stored;
+}
+
+/**
+ * Where the first-week window and the month ring start, the same on every surface. The setup date
+ * only bounds a first week that began inside its 21 days: a first wird day after that window closed
+ * starts it there (2.6: LS-1 and LS-10 go to LS-2 on the first wird day).
+ */
+export function planStartOf(stored: LocalDate | null, days: readonly HabitDay[]): LocalDate | null {
+  const setup = setupDateOf(stored, days);
+  let firstWird: LocalDate | null = null;
+  for (const day of days) if (isWirdDay(day) && (firstWird === null || day.localDate < firstWird)) firstWird = day.localDate;
+  return setup !== null && firstWird !== null && diffDays(setup, firstWird) > FIRST_WEEK_SETUP_DAYS ? firstWird : setup;
+}
+
+/**
  * Grace held, and wird days to the run's next grace grant (2.4 graceHeld, nextGraceIn), from the
  * same per-run replay the snapshot uses (D-05).
  */
@@ -451,12 +473,7 @@ export function deriveFacts(input: FactsInput): EngagementFacts {
 
   const history = historyOf(days, today, rules);
   const { lifetime, lifetimeBefore } = history;
-  const firstDay = input.days.reduce<LocalDate | null>(
-    (first, day) => (first === null || day.localDate < first ? day.localDate : first),
-    null,
-  );
-  // Restoring an older completion flag can update its timestamp. Earlier practice never starts a new week.
-  const setup = firstDay && input.setupDate && firstDay < input.setupDate ? firstDay : input.setupDate ?? firstDay ?? today;
+  const setup = planStartOf(input.setupDate, input.days) ?? today;
   const withinSetup = diffDays(setup, today) <= FIRST_WEEK_SETUP_DAYS;
   const firstWeekDay = withinSetup && lifetime >= 1 && lifetime <= FIRST_WEEK_DAYS ? lifetime : null;
   const firstWeekEvening = withinSetup && lifetimeBefore >= 1 && lifetimeBefore <= FIRST_WEEK_DAYS - 1;

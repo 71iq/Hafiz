@@ -335,7 +335,7 @@ export type HomeCardBuild = Readonly<{
   /** Home's Later is offered on this platform (2.8.1: web hides it). */
   laterAvailable?: boolean;
   hijri?: (date: LocalDate) => HijriDate | null;
-  /** 2.4's setup date for firstWeekDay; the app stores none, so facts fall back to the first wird day. */
+  /** Overrides settings.setupDate (2.4). Facts and the month ring pass it through planStartOf. */
   setupDate?: LocalDate | null;
   /** D-16: the date of an off-app entry waiting for its undo to expire, which the menu leaves out. */
   offAppStaged?: LocalDate | null;
