@@ -15,7 +15,8 @@ import {
   planOldRulesThrough,
   type HabitRules,
 } from "@/lib/habit/rules-date";
-import { putUserSetting, removeUserSetting } from "@/lib/database/user-settings";
+import { putUserSetting } from "@/lib/database/user-settings";
+import { enqueueSync } from "@/lib/database/sync-queue";
 import type { HabitPause, StreakGoal } from "@/lib/habit/types";
 
 /** Synced habit settings (spec 7.6). `habit_` is an allowlist prefix; each `hifz_` key is listed on its own. */
@@ -76,7 +77,7 @@ export const DEVICE_KEY_ID_KEY = "device_install_key_id";
  * so "Clear my engagement data" keeps a parent's choice.
  */
 export const PROFILE_KEY = "device_learner_profile";
-/** The synced key earlier builds of this branch wrote. keepProfileOnDevice moves it here and deletes it. */
+/** The synced key earlier builds of this branch wrote. Sync ignores it; keepProfileOnDevice moves a local copy here once. */
 export const LEGACY_PROFILE_KEY = "habit_profile";
 
 /** Device-only preference for mascot speech. The Show Zayt setting separately controls artwork. */
@@ -360,9 +361,10 @@ export async function noteAndroidClientVersion(db: DatabaseExecutor, version: st
 
 /**
  * D-27, owner decision 2026-11-30: the child choice never reaches the server. Earlier builds of this
- * branch saved it as the synced habit_profile. Before any pull, a local value moves to PROFILE_KEY
- * (a choice already made there wins), queued uploads of it are dropped, and a tombstone removes the
- * server copy. A row pulled again from a device still on an earlier build moves on the next start.
+ * branch saved it as the synced habit_profile, which sync now neither uploads, pulls nor restores
+ * (isRetiredSyncedSetting). Before any sync, a local value left by such a build moves to PROFILE_KEY
+ * (a choice already made there wins), its queued uploads are dropped, and an empty tombstone removes
+ * the server copy. Only a row written before this build can be here, so the move happens once.
  */
 export async function keepProfileOnDevice(db: DatabaseExecutor): Promise<void> {
   const row = await db.getFirstAsync<{ value: string }>(
@@ -374,14 +376,23 @@ export async function keepProfileOnDevice(db: DatabaseExecutor): Promise<void> {
     [LEGACY_PROFILE_KEY],
   );
   if (!row && !queued?.n) return;
+  const now = new Date().toISOString();
   if (row?.value === "child" || row?.value === "self") {
     await db.runAsync(
       "INSERT OR IGNORE INTO user_settings (key, value, updated_at, deleted_at) VALUES (?, ?, ?, NULL)",
-      [PROFILE_KEY, row.value, new Date().toISOString()],
+      [PROFILE_KEY, row.value, now],
     );
   }
   await db.runAsync("DELETE FROM sync_queue WHERE table_name = 'user_settings' AND row_id = ?", [LEGACY_PROFILE_KEY]);
-  await removeUserSetting(db, LEGACY_PROFILE_KEY);
+  await db.runAsync("DELETE FROM user_settings WHERE key = ?", [LEGACY_PROFILE_KEY]);
+  await enqueueSync(
+    db,
+    "user_settings",
+    "DELETE",
+    LEGACY_PROFILE_KEY,
+    { key: LEGACY_PROFILE_KEY, value: "", updated_at: now, deleted_at: now },
+    now,
+  );
 }
 
 /** 6.5: the key that records one celebration. */

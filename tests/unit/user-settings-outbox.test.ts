@@ -3,6 +3,7 @@ import { keepProfileOnDevice, LEGACY_PROFILE_KEY, PROFILE_KEY, readHabitSettings
 import { writeHifzPlan, DEFAULT_HIFZ_PLAN } from "@/lib/hifz/plan";
 import { completeOnboarding, ENGAGEMENT_ONBOARDING_KEY, recordFirstVisit, recordFirstVisitEnd } from "@/lib/engagement/onboarding";
 import { writeAllDecksFilter } from "@/lib/fsrs/smart-decks";
+import { enqueueSync } from "@/lib/database/sync-queue";
 import { openOutboxDatabase, type OutboxDatabase } from "@/tests/jest/outbox-sqlite";
 
 const OLD = "2026-01-01T00:00:00.000Z";
@@ -100,7 +101,13 @@ describe("RF-172 user setting writes and their upload queue", () => {
 
   it("moves an earlier synced profile to this device, drops its upload and deletes the server copy", async () => {
     // An earlier build saved and queued the synced key.
-    await writeUserSetting(store.db, LEGACY_PROFILE_KEY, "child");
+    store.sql.prepare("INSERT INTO user_settings (key, value, updated_at) VALUES (?, 'child', ?)").run(LEGACY_PROFILE_KEY, OLD);
+    await enqueueSync(store.db, "user_settings", "UPDATE", LEGACY_PROFILE_KEY, {
+      key: LEGACY_PROFILE_KEY,
+      value: "child",
+      updated_at: OLD,
+      deleted_at: null,
+    });
     expect(queued()).toEqual([`UPDATE:${LEGACY_PROFILE_KEY}`]);
 
     await keepProfileOnDevice(store.db);
@@ -113,7 +120,7 @@ describe("RF-172 user setting writes and their upload queue", () => {
     await keepProfileOnDevice(store.db);
     expect(queued()).toEqual([`DELETE:${LEGACY_PROFILE_KEY}`]);
 
-    // A row pulled again from a device on an earlier build never replaces this device's own choice.
+    // A leftover synced row never replaces this device's own choice.
     await writeUserSetting(store.db, PROFILE_KEY, "self");
     store.sql
       .prepare("INSERT INTO user_settings (key, value, updated_at) VALUES (?, 'child', ?)")

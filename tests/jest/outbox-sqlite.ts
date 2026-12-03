@@ -35,9 +35,15 @@ function bindValues(args: unknown[]): SQLInputValue[] {
   return values;
 }
 
-/** `legacy` runs first, to create tables as an older version of the app left them. */
-export async function openOutboxDatabase(legacy?: (sql: DatabaseSync) => void): Promise<OutboxDatabase> {
-  const sql = new DatabaseSync(":memory:");
+/**
+ * `legacy` runs first, to create tables as an older version of the app left them. `path` names a file
+ * to reopen after close, which stands in for an app restart; the default is a fresh in-memory database.
+ */
+export async function openOutboxDatabase(
+  legacy?: (sql: DatabaseSync) => void,
+  path = ":memory:",
+): Promise<OutboxDatabase> {
+  const sql = new DatabaseSync(path);
   legacy?.(sql);
   let failure: { nth: number; table: string } | null = null;
   let attempts = 0;

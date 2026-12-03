@@ -35,7 +35,20 @@ export type UserSettingRow = {
   deleted_at?: string | null;
 };
 
+/**
+ * Keys earlier builds synced that now stay on the device: habit_profile, the child setup choice
+ * (engagement D-27, owner decision 2026-11-30; lib/habit/settings.ts LEGACY_PROFILE_KEY). They are
+ * never queued, uploaded with a value, pulled or restored. The only upload allowed is the empty
+ * tombstone keepProfileOnDevice queues to remove the server copy.
+ */
+const RETIRED_SYNCED_SETTING_KEYS: ReadonlySet<string> = new Set(["habit_profile"]);
+
+export function isRetiredSyncedSetting(key: string): boolean {
+  return RETIRED_SYNCED_SETTING_KEYS.has(key);
+}
+
 export function isSyncableUserSetting(key: string): boolean {
+  if (isRetiredSyncedSetting(key)) return false;
   return SYNCABLE_SETTING_KEYS.has(key) || SYNCABLE_SETTING_PREFIXES.some((prefix) => key.startsWith(prefix));
 }
 
