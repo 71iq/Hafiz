@@ -1035,8 +1035,10 @@ describe("engagement settings (WP-03)", () => {
   });
 
   it("reads each key and rejects values outside its range", () => {
-    expect(parse([["habit_profile", "child"]]).profile).toBe("child");
-    expect(parse([["habit_profile", "hafiz"]]).profile).toBe("self");
+    expect(parse([["device_learner_profile", "child"]]).profile).toBe("child");
+    expect(parse([["device_learner_profile", "hafiz"]]).profile).toBe("self");
+    // D-27: a synced habit_profile from an earlier build is not read; keepProfileOnDevice moves it.
+    expect(parse([["habit_profile", "child"]]).profile).toBe("self");
     expect(parse([["habit_hijri_offset", "-2"]]).hijriOffset).toBe(-2);
     expect(parse([["habit_hijri_offset", "3"]]).hijriOffset).toBe(0);
     expect(parse([["habit_hijri_offset", "1.5"]]).hijriOffset).toBe(0);

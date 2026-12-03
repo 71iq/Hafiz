@@ -8,7 +8,7 @@ import { HifzSetupFlow } from "@/components/hifz/HifzSetupFlow";
 import { useDatabase, useDatabaseStatus } from "@/lib/database/provider";
 import { completeOnboarding } from "@/lib/engagement/onboarding";
 import { readAddressForm, type AddressForm } from "@/lib/engagement/address";
-import { accountHonorsEngagementSettings, type HabitProfile } from "@/lib/habit/settings";
+import type { HabitProfile } from "@/lib/habit/settings";
 import { AddressFormChoice } from "@/components/habit/AddressFormChoice";
 import { emitHabitChanged } from "@/lib/habit/use-habit-overview";
 import { useStrings } from "@/lib/i18n/useStrings";
@@ -32,7 +32,6 @@ function OnboardingInner() {
   const db = useDatabase();
   const habitSettings = useZaytSettings(db);
   const showZayt = habitSettings?.showZayt;
-  const canChooseProfile = Platform.OS !== "web" || (!!habitSettings && accountHonorsEngagementSettings(habitSettings));
   const { isDark, isLoaded, isRTL, themeColors, uiLanguage, setUiLanguage } = useSettings();
   const s = useStrings();
   const router = useRouter();
@@ -76,7 +75,7 @@ function OnboardingInner() {
       setCompleting(true);
       setError(null);
       try {
-        await completeOnboarding(db, canChooseProfile ? profile : null, address);
+        await completeOnboarding(db, profile, address);
         emitHabitChanged();
         router.replace(next);
       } catch (e) {
@@ -86,7 +85,7 @@ function OnboardingInner() {
         setCompleting(false);
       }
     },
-    [address, canChooseProfile, completing, db, profile, router, s.onboardingSaveFailed],
+    [address, completing, db, profile, router, s.onboardingSaveFailed],
   );
 
   /**
@@ -283,7 +282,7 @@ function OnboardingInner() {
                 {s.onboardingGetStarted}
               </Text>
             </Button>
-            {canChooseProfile && <Button
+            <Button
               variant="outline"
               label={s["ob.child"]}
               accessibilityLabel={s["ob.child"]}
@@ -292,7 +291,7 @@ function OnboardingInner() {
               dir={dir}
               className="h-auto min-h-[44px] rounded-full border px-4 py-2"
               style={{ borderColor }}
-            />}
+            />
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ busy: completing, disabled: completing }}

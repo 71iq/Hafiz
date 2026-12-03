@@ -38,6 +38,9 @@ it("skips existing settings and respects mixed-client web and language limits", 
   for (const key of ["habit_hide_zayt", "habit_upgrade_answered_rules", "habit_month_goal"]) {
     await writeUserSetting(store.db, key, "true");
   }
+  // D-27: the profile stays on this device, so web offers it without a compatible Android client.
+  expect(await offer(2, true, "ar")).toEqual({ step: "profile" });
+  await dismissUpgrade(store.db, "profile");
   expect(await offer(2, true, "ar")).toBeNull();
   expect(await offer(3, true, "en")).toEqual({ step: "monthCalendar" });
   await writeUserSetting(store.db, "habit_client_min", "1.0.22");

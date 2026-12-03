@@ -34,6 +34,7 @@ import {
   LISTENER_MAX_LENGTH,
   MAX_HIJRI_OFFSET,
   MONTH_GOAL_OPTIONS,
+  PROFILE_KEY,
   readHabitSettings,
   type HabitSettings,
 } from "@/lib/habit/settings";
@@ -245,16 +246,15 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
           />
         </Row>
 
-        {showRestDays && (
-          <MirroredRow dir={dir} className="items-center justify-between gap-3">
-            <View className="flex-1">
-              <Text dir={dir} variant="title-sm">{s["set.profile"]}</Text>
-              <Text dir={dir} variant="body-sm">{s["set.profileNote"]}</Text>
-            </View>
-            <Switch accessibilityLabel={s["set.profile"]} value={settings.profile === "child"}
-              onValueChange={value => save(() => writeUserSetting(db, HABIT_SETTING_KEYS.profile, value ? "child" : "self"))} />
-          </MirroredRow>
-        )}
+        {/* D-27: the profile stays on this device, so web needs no compatible Android client for it. */}
+        <MirroredRow dir={dir} className="items-center justify-between gap-3">
+          <View className="flex-1">
+            <Text dir={dir} variant="title-sm">{s["set.profile"]}</Text>
+            <Text dir={dir} variant="body-sm">{s["set.profileNote"]}</Text>
+          </View>
+          <Switch accessibilityLabel={s["set.profile"]} value={settings.profile === "child"}
+            onValueChange={value => save(() => writeUserSetting(db, PROFILE_KEY, value ? "child" : "self"))} />
+        </MirroredRow>
         {language === "ar" && <AddressFormChoice value={address} s={s} onChange={value => {
           setAddress(value);
           void save(() => writeAddressForm(db, value));

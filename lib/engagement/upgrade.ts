@@ -3,7 +3,7 @@ import { putUserSetting } from "@/lib/database/user-settings";
 import { ENGAGEMENT_ONBOARDING_KEY } from "@/lib/engagement/onboarding";
 import { addDays } from "@/lib/habit/dates";
 import type { HabitOverview } from "@/lib/habit/queries";
-import { accountHonorsEngagementSettings, HABIT_SETTING_KEYS, ZAYT_TALKS_KEY } from "@/lib/habit/settings";
+import { accountHonorsEngagementSettings, HABIT_SETTING_KEYS, PROFILE_KEY, ZAYT_TALKS_KEY } from "@/lib/habit/settings";
 import { readPermissionPrompt, type PermissionPrompt } from "@/lib/notifications/permission";
 import { hijriDateOf } from "@/lib/notifications/ramadan";
 import { readReminderPrefs } from "@/lib/notifications/settings";
@@ -19,12 +19,19 @@ const SETTING: Partial<Record<UpgradeStep, string>> = {
   zayt: ZAYT_TALKS_KEY,
   sleep: HABIT_SETTING_KEYS.sleepTime,
   month: HABIT_SETTING_KEYS.monthGoal,
-  profile: HABIT_SETTING_KEYS.profile,
+  profile: PROFILE_KEY,
   restDays: HABIT_SETTING_KEYS.restWeekdays,
   monthCalendar: HABIT_SETTING_KEYS.monthCalendar,
 };
 
-const answeredKey = (step: UpgradeStep) => `habit_upgrade_answered_${step}`;
+/**
+ * A step whose setting stays on this device keeps its answer there too, so a restored account does
+ * not mark the question answered while the choice it saved is missing.
+ */
+const DEVICE_ANSWERED: Partial<Record<UpgradeStep, string>> = {
+  profile: "device_upgrade_answered_profile",
+};
+export const answeredKey = (step: UpgradeStep) => DEVICE_ANSWERED[step] ?? `habit_upgrade_answered_${step}`;
 const KEYS = [
   "onboarding_completed",
   "device_engagement_used_later",
@@ -33,7 +40,7 @@ const KEYS = [
   ...STEPS.map(answeredKey),
 ];
 
-/** One Home offer per date. Answered steps are independent synced keys, so offline choices can merge. */
+/** One Home offer per date. Answered steps are independent keys, synced unless the step's setting is device-only. */
 export async function loadHomeSetupOffer(
   db: AppDatabase,
   overview: HabitOverview,
@@ -76,7 +83,8 @@ export async function loadHomeSetupOffer(
       rules: true,
       sleep: compatible,
       month: true,
-      profile: compatible,
+      // D-27: the profile stays on this device, so no compatible Android client is needed.
+      profile: true,
       restDays: compatible,
       permission: prefs.enabled && prompt !== null,
       monthCalendar:

@@ -1,5 +1,5 @@
-import { deleteUserSetting, writeUserSetting } from "@/lib/database/user-settings";
-import { readHabitSettings } from "@/lib/habit/settings";
+import { deleteUserSetting, isSyncableUserSetting, writeUserSetting } from "@/lib/database/user-settings";
+import { keepProfileOnDevice, LEGACY_PROFILE_KEY, PROFILE_KEY, readHabitSettings } from "@/lib/habit/settings";
 import { writeHifzPlan, DEFAULT_HIFZ_PLAN } from "@/lib/hifz/plan";
 import { completeOnboarding, ENGAGEMENT_ONBOARDING_KEY, recordFirstVisit, recordFirstVisitEnd } from "@/lib/engagement/onboarding";
 import { writeAllDecksFilter } from "@/lib/fsrs/smart-decks";
@@ -77,21 +77,51 @@ describe("RF-172 user setting writes and their upload queue", () => {
     expect(queued()).not.toContain("UPDATE:hafiz");
   });
 
-  it("commits the child's profile and completion together, keeping the Arabic address on this device", async () => {
+  it("commits the child's profile and completion together, keeping the profile and Arabic address on this device", async () => {
     store.failQueueInsert(2);
     await expect(completeOnboarding(store.db, "child", "f")).rejects.toThrow();
-    expect(setting("habit_profile")).toBeUndefined();
+    expect(setting(PROFILE_KEY)).toBeUndefined();
     expect(setting("device_engagement_address")).toBeUndefined();
     expect(queued()).toEqual([]);
 
     await completeOnboarding(store.db, "child", "f");
     expect(setting("device_engagement_address")).toBe("f");
-    expect(setting("habit_profile")).toBe("child");
+    expect(setting(PROFILE_KEY)).toBe("child");
+    expect((await readHabitSettings(store.db)).profile).toBe("child");
     expect(setting("onboarding_completed")).toBe("true");
-    expect(queued()).toEqual(["UPDATE:habit_profile", `UPDATE:${ENGAGEMENT_ONBOARDING_KEY}`, "UPDATE:onboarding_completed"]);
+    // Owner decision 2026-11-30 (D-27): the child choice is never queued for the server.
+    expect(isSyncableUserSetting(PROFILE_KEY)).toBe(false);
+    expect(queued()).toEqual([`UPDATE:${ENGAGEMENT_ONBOARDING_KEY}`, "UPDATE:onboarding_completed"]);
     await completeOnboarding(store.db, null, null);
     expect(setting("device_engagement_address")).toBe("f");
-    expect(setting("habit_profile")).toBe("child");
+    expect(setting(PROFILE_KEY)).toBe("child");
+    expect(queued().some((entry) => entry.includes("profile"))).toBe(false);
+  });
+
+  it("moves an earlier synced profile to this device, drops its upload and deletes the server copy", async () => {
+    // An earlier build saved and queued the synced key.
+    await writeUserSetting(store.db, LEGACY_PROFILE_KEY, "child");
+    expect(queued()).toEqual([`UPDATE:${LEGACY_PROFILE_KEY}`]);
+
+    await keepProfileOnDevice(store.db);
+    expect(setting(PROFILE_KEY)).toBe("child");
+    expect(setting(LEGACY_PROFILE_KEY)).toBeUndefined();
+    expect(queued()).toEqual([`DELETE:${LEGACY_PROFILE_KEY}`]);
+    expect((await readHabitSettings(store.db)).profile).toBe("child");
+
+    // Nothing left to move: the next start queues nothing more.
+    await keepProfileOnDevice(store.db);
+    expect(queued()).toEqual([`DELETE:${LEGACY_PROFILE_KEY}`]);
+
+    // A row pulled again from a device on an earlier build never replaces this device's own choice.
+    await writeUserSetting(store.db, PROFILE_KEY, "self");
+    store.sql
+      .prepare("INSERT INTO user_settings (key, value, updated_at) VALUES (?, 'child', ?)")
+      .run(LEGACY_PROFILE_KEY, OLD);
+    await keepProfileOnDevice(store.db);
+    expect(setting(PROFILE_KEY)).toBe("self");
+    expect(setting(LEGACY_PROFILE_KEY)).toBeUndefined();
+    expect(queued()).toEqual([`DELETE:${LEGACY_PROFILE_KEY}`]);
   });
 
   it("rolls back a syncable setting when its queue write fails, then saves and queues it on retry", async () => {

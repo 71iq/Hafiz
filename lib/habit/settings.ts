@@ -15,7 +15,7 @@ import {
   planOldRulesThrough,
   type HabitRules,
 } from "@/lib/habit/rules-date";
-import { putUserSetting } from "@/lib/database/user-settings";
+import { putUserSetting, removeUserSetting } from "@/lib/database/user-settings";
 import type { HabitPause, StreakGoal } from "@/lib/habit/types";
 
 /** Synced habit settings (spec 7.6). `habit_` is an allowlist prefix; each `hifz_` key is listed on its own. */
@@ -33,8 +33,6 @@ export const HABIT_SETTING_KEYS = {
   sleepTime: "habit_sleep_time",
   /** Engagement D-28: `{ weekdays, from, previous }`, the weekly rest days in force on each date. */
   restWeekdays: "habit_rest_weekdays",
-  /** Engagement 2.1: `self` (default) or `child`. hafiz is derived from the plan, never stored. */
-  profile: "habit_profile",
   /** Engagement D-32: days added to the device's Hijri date, -2 to 2. */
   hijriOffset: "habit_hijri_offset",
   /** Engagement D-17: "false" hides the streak count everywhere. On when unset. */
@@ -71,6 +69,15 @@ export const CELEBRATED_PREFIX = "habit_celebrated_";
  * device_engagement_ prefix, so clearing engagement data keeps the device's identity.
  */
 export const DEVICE_KEY_ID_KEY = "device_install_key_id";
+
+/**
+ * Engagement 2.1 and D-27: `self` (default) or `child`, kept on this device only (owner decision
+ * 2026-11-30). hafiz is derived from the plan, never stored. Outside the device_engagement_ prefix,
+ * so "Clear my engagement data" keeps a parent's choice.
+ */
+export const PROFILE_KEY = "device_learner_profile";
+/** The synced key earlier builds of this branch wrote. keepProfileOnDevice moves it here and deletes it. */
+export const LEGACY_PROFILE_KEY = "habit_profile";
 
 /** Device-only preference for mascot speech. The Show Zayt setting separately controls artwork. */
 export const ZAYT_TALKS_KEY = "device_engagement_zayt_talks";
@@ -237,7 +244,7 @@ export function parseHabitSettings(values: ReadonlyMap<string, string>, setupDat
     sleepTime: parseSleepTime(values.get(HABIT_SETTING_KEYS.sleepTime)),
     hasPlan: parseHifzPlan(values.get(PLAN_KEY)) !== null,
     restWeekdays: parseJson(values.get(HABIT_SETTING_KEYS.restWeekdays), restWeekdaysSchema),
-    profile: values.get(HABIT_SETTING_KEYS.profile) === "child" ? "child" : "self",
+    profile: values.get(PROFILE_KEY) === "child" ? "child" : "self",
     hijriOffset: parseIntIn(values.get(HABIT_SETTING_KEYS.hijriOffset), -MAX_HIJRI_OFFSET, MAX_HIJRI_OFFSET, 0),
     showStreak: values.get(HABIT_SETTING_KEYS.showStreak) !== "false",
     monthGoal: parseMonthGoal(values.get(HABIT_SETTING_KEYS.monthGoal)),
@@ -256,7 +263,7 @@ export function parseHabitSettings(values: ReadonlyMap<string, string>, setupDat
 }
 
 export async function readHabitSettings(db: DatabaseExecutor): Promise<HabitSettings> {
-  const keys = [...Object.values(HABIT_SETTING_KEYS), ZAYT_TALKS_KEY, ZAYT_SOUNDS_KEY, SETTINGS_LOCK_KEY, PLAN_KEY, ENGAGEMENT_ONBOARDING_KEY, "onboarding_completed"];
+  const keys = [...Object.values(HABIT_SETTING_KEYS), PROFILE_KEY, ZAYT_TALKS_KEY, ZAYT_SOUNDS_KEY, SETTINGS_LOCK_KEY, PLAN_KEY, ENGAGEMENT_ONBOARDING_KEY, "onboarding_completed"];
   const rows = await db.getAllAsync<{ key: string; value: string; updated_at: string | null }>(
     `SELECT key, value, updated_at FROM user_settings
      WHERE (key IN (${keys.map(() => "?").join(", ")}) OR key LIKE ? ESCAPE '\\') AND deleted_at IS NULL`,
@@ -349,6 +356,32 @@ export async function noteAndroidClientVersion(db: DatabaseExecutor, version: st
   );
   if (row && (compareAppVersions(row.value, version) ?? -1) >= 0) return;
   await putUserSetting(db, HABIT_SETTING_KEYS.clientMin, version);
+}
+
+/**
+ * D-27, owner decision 2026-11-30: the child choice never reaches the server. Earlier builds of this
+ * branch saved it as the synced habit_profile. Before any pull, a local value moves to PROFILE_KEY
+ * (a choice already made there wins), queued uploads of it are dropped, and a tombstone removes the
+ * server copy. A row pulled again from a device still on an earlier build moves on the next start.
+ */
+export async function keepProfileOnDevice(db: DatabaseExecutor): Promise<void> {
+  const row = await db.getFirstAsync<{ value: string }>(
+    "SELECT value FROM user_settings WHERE key = ? AND deleted_at IS NULL",
+    [LEGACY_PROFILE_KEY],
+  );
+  const queued = await db.getFirstAsync<{ n: number }>(
+    "SELECT count(*) AS n FROM sync_queue WHERE table_name = 'user_settings' AND row_id = ? AND operation <> 'DELETE'",
+    [LEGACY_PROFILE_KEY],
+  );
+  if (!row && !queued?.n) return;
+  if (row?.value === "child" || row?.value === "self") {
+    await db.runAsync(
+      "INSERT OR IGNORE INTO user_settings (key, value, updated_at, deleted_at) VALUES (?, ?, ?, NULL)",
+      [PROFILE_KEY, row.value, new Date().toISOString()],
+    );
+  }
+  await db.runAsync("DELETE FROM sync_queue WHERE table_name = 'user_settings' AND row_id = ?", [LEGACY_PROFILE_KEY]);
+  await removeUserSetting(db, LEGACY_PROFILE_KEY);
 }
 
 /** 6.5: the key that records one celebration. */

@@ -2,7 +2,7 @@ import { localDateOf } from "@/lib/habit/dates";
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { putUserSetting } from "@/lib/database/user-settings";
 import { writeAddressForm, type AddressForm } from "@/lib/engagement/address";
-import { ENGAGEMENT_ONBOARDING_KEY, HABIT_SETTING_KEYS, type HabitProfile } from "@/lib/habit/settings";
+import { ENGAGEMENT_ONBOARDING_KEY, PROFILE_KEY, type HabitProfile } from "@/lib/habit/settings";
 
 export { ENGAGEMENT_ONBOARDING_KEY } from "@/lib/habit/settings";
 
@@ -12,7 +12,7 @@ export async function completeOnboarding(
   address: AddressForm | null,
 ): Promise<void> {
   await db.withTransactionAsync(async (tx) => {
-    if (profile !== null) await putUserSetting(tx, HABIT_SETTING_KEYS.profile, profile);
+    if (profile !== null) await putUserSetting(tx, PROFILE_KEY, profile);
     if (address !== null) await writeAddressForm(tx, address);
     await putUserSetting(tx, ENGAGEMENT_ONBOARDING_KEY, "true");
     await putUserSetting(tx, "onboarding_completed", "true");

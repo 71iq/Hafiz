@@ -27,6 +27,7 @@ import {
   accountHonorsEngagementSettings,
   HABIT_SETTING_KEYS,
   MONTH_GOAL_OPTIONS,
+  PROFILE_KEY,
   ZAYT_TALKS_KEY,
 } from "@/lib/habit/settings";
 import { emitHabitChanged } from "@/lib/habit/use-habit-overview";
@@ -180,7 +181,7 @@ function SetupChoice({
   const saveProfile = (profile: "self" | "child") =>
     void apply(() =>
       db.withTransactionAsync(async (tx) => {
-        await putUserSetting(tx, HABIT_SETTING_KEYS.profile, profile);
+        await putUserSetting(tx, PROFILE_KEY, profile);
         if (address) await writeAddressForm(tx, address);
       }),
     );

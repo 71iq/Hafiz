@@ -12,7 +12,7 @@ import {
   type TableColumns,
 } from "./schema";
 import { reconcileLegacyHabitDaysOnce } from "@/lib/habit/reconcile";
-import { markOldRulesRunsOnce, noteAndroidClientVersion, noteHabitRulesClientOnce } from "@/lib/habit/settings";
+import { keepProfileOnDevice, markOldRulesRunsOnce, noteAndroidClientVersion, noteHabitRulesClientOnce } from "@/lib/habit/settings";
 import { protectExcuseReasons } from "@/lib/habit/excuse-privacy";
 import { pruneEngagementLog } from "@/lib/engagement/log";
 import { installedAppVersion } from "@/lib/app-update/build-info";
@@ -1057,6 +1057,8 @@ export async function initializeDatabase(db: AppDatabase, onProgress: ProgressCa
     if (Platform.OS === "android") await noteAndroidClientVersion(tx, installedAppVersion());
     // D-29: before any pull, true excuse reasons move to the device-only excuse_detail table.
     await protectExcuseReasons(tx);
+    // D-27: before any pull or reader, the child choice moves off the synced settings.
+    await keepProfileOnDevice(tx);
     await pruneEngagementLog(tx);
   });
 
