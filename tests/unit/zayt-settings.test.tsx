@@ -4,6 +4,7 @@ import { ZaytSettingsSection } from "@/components/habit/ZaytSettingsSection";
 import { openOutboxDatabase } from "@/tests/jest/outbox-sqlite";
 import { strings } from "@/lib/i18n/strings";
 import { parseHabitSettings, readHabitSettings } from "@/lib/habit/settings";
+import { readEngagementLog } from "@/lib/engagement/log";
 
 let mockPrefs = parseHabitSettings(new Map());
 jest.mock("@/lib/zayt/presentation", () => ({ useZaytSettings: () => mockPrefs }));
@@ -26,6 +27,34 @@ it("silences Zayt locally while keeping the character and voice", async () => {
     expect(store.sql.prepare("SELECT count(*) AS n FROM sync_queue WHERE row_id = 'device_zayt_sounds'").get()?.n).toBe(
       0,
     );
+  } finally {
+    await store.close();
+  }
+});
+
+it("logs turning off Zayt's sounds and voice as M-09 opt-outs, and turning them on as nothing", async () => {
+  mockPrefs = parseHabitSettings(new Map());
+  const store = await openOutboxDatabase();
+  try {
+    const panel = () => <ZaytSettingsSection db={store.db} language="en" s={strings.en} />;
+    const view = render(panel());
+    const optOuts = async () => (await readEngagementLog(store.db, { kinds: ["opt_out"] })).map((e) => e.key).sort();
+    await act(async () =>
+      fireEvent(view.getByRole("switch", { name: strings.en["set.zayt.sounds"] }), "valueChange", false),
+    );
+    await act(async () =>
+      fireEvent(view.getByRole("switch", { name: strings.en["set.zayt.talks"] }), "valueChange", false),
+    );
+    expect(await optOuts()).toEqual(["zayt_sounds", "zayt_talks"]);
+    mockPrefs = await readHabitSettings(store.db);
+    view.rerender(panel());
+    await act(async () =>
+      fireEvent(view.getByRole("switch", { name: strings.en["set.zayt.sounds"] }), "valueChange", true),
+    );
+    await act(async () =>
+      fireEvent(view.getByRole("switch", { name: strings.en["set.zayt.talks"] }), "valueChange", true),
+    );
+    expect(await optOuts()).toEqual(["zayt_sounds", "zayt_talks"]);
   } finally {
     await store.close();
   }

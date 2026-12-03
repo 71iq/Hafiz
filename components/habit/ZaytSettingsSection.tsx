@@ -41,7 +41,12 @@ export function ZaytSettingsSection({ db, language, s }: { db: AppDatabase; lang
           await writeUserSetting(db, key, "true");
           await logEngagement(db, { kind: "opt_out", key: "show_zayt" }).catch(console.warn);
         }
-      } else await writeUserSetting(db, key, String(next));
+      } else {
+        await writeUserSetting(db, key, String(next));
+        // M-09: turning off the voice or the sounds is an opt-out signal, kept on this device.
+        const optOut = key === ZAYT_TALKS_KEY ? "zayt_talks" : key === ZAYT_SOUNDS_KEY ? "zayt_sounds" : null;
+        if (!next && optOut) await logEngagement(db, { kind: "opt_out", key: optOut }).catch(console.warn);
+      }
       emitHabitChanged();
     } catch {
       setPending(null);
