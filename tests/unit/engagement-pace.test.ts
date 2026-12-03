@@ -1,5 +1,5 @@
 import { openOutboxDatabase, type OutboxDatabase } from "@/tests/jest/outbox-sqlite";
-import { DEFAULT_HIFZ_PLAN, writeHifzPlan, readHifzPlan } from "@/lib/hifz/plan";
+import { applyPreset, DEFAULT_HIFZ_PLAN, presetOf, writeHifzPlan, readHifzPlan } from "@/lib/hifz/plan";
 import { observePace, confirmPace } from "@/lib/engagement/pace";
 import { writeSettingsLock } from "@/lib/engagement/settings-lock";
 let store: OutboxDatabase;
@@ -42,4 +42,44 @@ it("honors the lock, a concurrent edit, and a strict 50 percent threshold", asyn
   await writeHifzPlan(store.db, { ...plan, cycleDays: 12 });
   expect(await confirmPace(store.db, review!, true)).toBe(false);
   expect((await readHifzPlan(store.db))?.cycleDays).toBe(12);
+});
+
+it("restores every field of the smaller preset after a preset-to-preset raise", async () => {
+  const adult = applyPreset(DEFAULT_HIFZ_PLAN, "part_time_adult");
+  const fullTime = applyPreset(adult, "full_time");
+  await writeHifzPlan(store.db, adult);
+  expect(await observePace(store.db, adult, false)).toBeNull();
+  await writeHifzPlan(store.db, fullTime);
+  const review = await observePace(store.db, fullTime, false);
+  expect(review?.field).toBe("newPerDay");
+  const anchor = { kind: "clock" as const, minutes: 1200 };
+  await writeHifzPlan(store.db, { ...fullTime, anchor });
+  expect(await confirmPace(store.db, review!, true)).toBe(true);
+  const saved = await readHifzPlan(store.db);
+  expect(saved).toMatchObject({
+    newPerDay: adult.newPerDay,
+    cycleDays: adult.cycleDays,
+    recentDays: adult.recentDays,
+    recentEvery: adult.recentEvery,
+    dailyBudgetMin: adult.dailyBudgetMin,
+    anchor,
+  });
+  expect(presetOf(saved!)).toBe("part_time_adult");
+  // The restored pace is the new baseline: no second offer.
+  expect(await observePace(store.db, saved!, false)).toBeNull();
+});
+
+it("flags a standard plan's revision cycle shortened by more than a third, new pace unchanged (6.11)", async () => {
+  let plan = { ...DEFAULT_HIFZ_PLAN, cycleDays: 30 };
+  await writeHifzPlan(store.db, plan);
+  expect(await observePace(store.db, plan, false)).toBeNull();
+  plan = { ...plan, cycleDays: 20 };
+  await writeHifzPlan(store.db, plan);
+  expect(await observePace(store.db, plan, false)).toBeNull();
+  plan = { ...plan, cycleDays: 10 };
+  await writeHifzPlan(store.db, plan);
+  const review = await observePace(store.db, plan, false);
+  expect(review?.field).toBe("cycleDays");
+  expect(await confirmPace(store.db, review!, true)).toBe(true);
+  expect((await readHifzPlan(store.db))?.cycleDays).toBe(20);
 });

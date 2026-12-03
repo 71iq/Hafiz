@@ -5,22 +5,41 @@ import { readLocalSetting, writeLocalSetting } from "@/lib/notifications/setting
 import { readSettingsLock } from "@/lib/engagement/settings-lock";
 
 const PACE_KEY = "device_engagement_observed_pace";
+/**
+ * The plan fields a pace choice sets together (the setup's presets change several at once), so
+ * "Keep the smaller pace" restores all of them. Baselines saved before these were added lack the
+ * last three; those fields then keep the live plan's value.
+ */
+const PACE_FIELDS = ["newPerDay", "cycleDays", "recentDays", "recentEvery", "dailyBudgetMin"] as const;
 const paceSchema = z.object({
   unit: z.enum(["page", "half", "ayah"]),
   method: z.enum(["standard", "ottoman", "review_only"]),
   fullCoverage: z.boolean().default(false),
   newPerDay: z.number().min(0).max(2),
   cycleDays: z.number().int().min(1).max(60),
+  recentDays: z.number().int().min(1).max(60).optional(),
+  recentEvery: z.number().int().min(1).max(3).optional(),
+  dailyBudgetMin: z.number().int().min(5).max(240).optional(),
 });
 type Pace = z.infer<typeof paceSchema>;
+/** field names what rose by more than half: new memorization, or the revision portion through a shorter cycle. */
 export type PaceReview = { before: Pace; after: Pace; field: "newPerDay" | "cycleDays" };
 
 function sample(plan: HifzPlan, fullCoverage: boolean): Pace {
-  const { unit, method, newPerDay, cycleDays } = plan;
-  return { unit, method, newPerDay, cycleDays, fullCoverage };
+  const { unit, method, newPerDay, cycleDays, recentDays, recentEvery, dailyBudgetMin } = plan;
+  return { unit, method, newPerDay, cycleDays, recentDays, recentEvery, dailyBudgetMin, fullCoverage };
 }
 function samePlan(a: Pace, b: Pace): boolean {
-  return a.unit === b.unit && a.method === b.method && a.newPerDay === b.newPerDay && a.cycleDays === b.cycleDays;
+  return a.unit === b.unit && a.method === b.method && PACE_FIELDS.every((field) => a[field] === b[field]);
+}
+/** The live plan with the baseline's pace: anchor and unrelated choices stay as they are now. */
+function withPace(live: HifzPlan, pace: Pace): HifzPlan {
+  const next = { ...live };
+  for (const field of PACE_FIELDS) {
+    const value = pace[field];
+    if (value !== undefined) next[field] = value;
+  }
+  return next;
 }
 
 /** Compare the user's own prior setting. Ordinary fluctuations in the due queue do not imply a pace change. */
@@ -36,12 +55,11 @@ export async function observePace(db: AppDatabase, plan: HifzPlan, fullCoverage:
       if (after.method !== "review_only" && before.newPerDay > 0 && after.newPerDay > before.newPerDay * 1.5) {
         review = { before, after, field: "newPerDay" };
       } else if (
-        fullCoverage &&
-        before.fullCoverage &&
-        after.method === "review_only" &&
-        before.cycleDays > after.cycleDays * 1.5
+        before.cycleDays > after.cycleDays * 1.5 &&
+        (after.method !== "review_only" || (fullCoverage && before.fullCoverage))
       ) {
-        // For the same full coverage, a shorter revision cycle raises the target daily portion.
+        // 6.11: for the same memorized portion, a cycle shorter by more than a third raises the daily
+        // revision by more than half. A review-only plan counts it only with the same full coverage.
         review = { before, after, field: "cycleDays" };
       }
     }
@@ -56,8 +74,8 @@ export async function confirmPace(db: AppDatabase, review: PaceReview, smaller: 
     const live = await readHifzPlan(tx);
     if (!live || !samePlan(sample(live, review.after.fullCoverage), review.after)) return;
     if (smaller && (await readSettingsLock(tx))) return;
-    const next = smaller ? { ...live, [review.field]: review.before[review.field] } : live;
     // Read the current plan inside this transaction so an updated anchor or unrelated choice survives.
+    const next = smaller ? withPace(live, review.before) : live;
     if (smaller) await putHifzPlan(tx, next);
     await writeLocalSetting(tx, PACE_KEY, sample(next, review.after.fullCoverage));
     saved = true;
