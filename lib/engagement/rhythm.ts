@@ -1,6 +1,8 @@
 import type { DatabaseExecutor } from "@/lib/database/types";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
-import { readHabitSettings } from "@/lib/habit/settings";
+import { readCelebrated, readHabitSettings } from "@/lib/habit/settings";
+import { monthGoalForSettings } from "@/lib/engagement/month";
+import { monthsMetFrom } from "@/lib/engagement/records";
 import { sleepMinutesFor } from "@/lib/engagement/clock";
 import { isWirdDay } from "@/lib/engagement/facts";
 import { computeMetrics, loadMetricInputs, returnsThrough, type MetricInputs } from "@/lib/engagement/metrics";
@@ -23,6 +25,8 @@ export type Rhythm = Readonly<{
   reminders: Readonly<{ followed: number; total: number }>;
   /** rh.returns: wird days that ended a gap of 7 or more. */
   returns: number;
+  /** rh.months (9.2, M-20): months whose ring filled; null while the goal is off and none was met. */
+  monthsMet?: number | null;
 }>;
 
 const RHYTHM_DAYS = 30;
@@ -95,7 +99,11 @@ export function rhythmOf(inputs: MetricInputs, prayerTimes: (date: LocalDate) =>
 
 export async function loadRhythm(
   db: DatabaseExecutor,
-  { now = new Date(), clock = deviceClock }: { now?: Date; clock?: DayClock } = {},
+  {
+    now = new Date(),
+    clock = deviceClock,
+    language = "en",
+  }: { now?: Date; clock?: DayClock; language?: "en" | "ar" } = {},
 ): Promise<Rhythm> {
   const [settings, location] = await Promise.all([readHabitSettings(db), readPrayerLocation(db)]);
   const inputs = await loadMetricInputs(db, {
@@ -103,5 +111,13 @@ export async function loadRhythm(
     clock,
     sleepMinutes: sleepMinutesFor(settings.profile, settings.sleepTime),
   });
-  return rhythmOf(inputs, createPrayerTimesLookup(location));
+  const celebrated = await readCelebrated(db);
+  const today = clock.dateOf(now);
+  const month = monthGoalForSettings({ days: inputs.days, date: today, settings, language });
+  const met = new Set(monthsMetFrom(celebrated));
+  if (month?.met) met.add(month.id);
+  return {
+    ...rhythmOf(inputs, createPrayerTimesLookup(location)),
+    monthsMet: settings.monthGoal === null && met.size === 0 ? null : met.size,
+  };
 }

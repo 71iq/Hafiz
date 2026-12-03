@@ -36,6 +36,7 @@ export function rhythmLines(rhythm: Rhythm, language: "en" | "ar"): string[] {
       ? renderCopy("rh.reminders", { n: rhythm.reminders.followed, count: rhythm.reminders.total }, options)
       : null,
     renderCopy("rh.returns", { n: rhythm.returns }, options),
+    rhythm.monthsMet === null || rhythm.monthsMet === undefined ? null : renderCopy("rh.months", { n: rhythm.monthsMet }, options),
   ];
   return lines.filter((line): line is string => line !== null);
 }
@@ -51,7 +52,7 @@ export function RhythmSheet({ open, onClose, db, language, s }: Props) {
   useEffect(() => {
     if (!open) return;
     let live = true;
-    loadRhythm(db)
+    loadRhythm(db, { language })
       .then((next) => {
         if (live) setRhythm(next);
       })
@@ -59,7 +60,7 @@ export function RhythmSheet({ open, onClose, db, language, s }: Props) {
     return () => {
       live = false;
     };
-  }, [db, open]);
+  }, [db, open, language]);
 
   return (
     <ResponsiveSheet open={open} onClose={onClose} maxWidth={480} maxHeight={560}>

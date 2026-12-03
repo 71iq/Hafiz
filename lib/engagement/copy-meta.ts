@@ -1163,6 +1163,7 @@ export const COPY_META = {
   "rh.time.clock": { surface: "rhythm", family: "rh", voice: "plain", preds: ["clock"] },
   "rh.reminders": { surface: "rhythm", family: "rh", voice: "plain" },
   "rh.returns": { surface: "rhythm", family: "rh", voice: "plain" },
+  "rh.months": { surface: "rhythm", family: "rh", voice: "plain" },
   "w.shortSitting": { surface: "widget", family: "shortSitting", voice: "plain" },
   "w.makeup.plain": { surface: "widget", family: "makeup", voice: "plain" },
   "w.left": { surface: "widget", family: "left", voice: "plain" },

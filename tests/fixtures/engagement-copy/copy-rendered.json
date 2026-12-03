@@ -8283,6 +8283,22 @@
   "en 101": "Returns after a break: 101",
   "ar 101": "مرات العودة بعد انقطاع: ١٠١"
  },
+ "rh.months": {
+  "en 0": "Months with the goal met: 0",
+  "ar 0": "أشهر تحقّق فيها هدف الشهر: ٠",
+  "en 1": "Months with the goal met: 1",
+  "ar 1": "أشهر تحقّق فيها هدف الشهر: ١",
+  "en 2": "Months with the goal met: 2",
+  "ar 2": "أشهر تحقّق فيها هدف الشهر: ٢",
+  "en 3": "Months with the goal met: 3",
+  "ar 3": "أشهر تحقّق فيها هدف الشهر: ٣",
+  "en 11": "Months with the goal met: 11",
+  "ar 11": "أشهر تحقّق فيها هدف الشهر: ١١",
+  "en 100": "Months with the goal met: 100",
+  "ar 100": "أشهر تحقّق فيها هدف الشهر: ١٠٠",
+  "en 101": "Months with the goal met: 101",
+  "ar 101": "أشهر تحقّق فيها هدف الشهر: ١٠١"
+ },
  "w.shortSitting": {
   "en": "A short sitting today",
   "ar": "جلسة قصيرة اليوم"

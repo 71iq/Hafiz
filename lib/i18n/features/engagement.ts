@@ -576,6 +576,7 @@ export const engagementStrings = {
     "rh.time.clock": "You usually begin at {{time}}.",
     "rh.reminders": "Reminders followed by a session: {{n}} of {{count}}",
     "rh.returns": "Returns after a break: {{n}}",
+    "rh.months": "Months with the goal met: {{n}}",
   },
   ar: {
     "ob.pace.keepSmall": "الإبقاء على وتيرة أيسر",
@@ -1140,5 +1141,6 @@ export const engagementStrings = {
     "rh.time.clock": "بدايتك في الغالب الساعة {{time}}.",
     "rh.reminders": "تذكيرات تلتها جلسة: {{n}} من {{count}}",
     "rh.returns": "مرات العودة بعد انقطاع: {{n}}",
+    "rh.months": "أشهر تحقّق فيها هدف الشهر: {{n}}",
   },
 } as const;

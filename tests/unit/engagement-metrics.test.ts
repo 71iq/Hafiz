@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { computeMetrics, loadMetricInputs, returnsThrough, type MetricInputs } from "@/lib/engagement/metrics";
 import { loadRhythm, rhythmOf, usualStartOf } from "@/lib/engagement/rhythm";
+import { putUserSetting } from "@/lib/database/user-settings";
 import { logEngagement } from "@/lib/engagement/log";
 import type { EngagementEvent } from "@/lib/engagement/log";
 import { rhythmLines } from "@/components/habit/RhythmSheet";
@@ -174,7 +175,13 @@ describe("Your rhythm (9.2)", () => {
       await logEngagement(store.db, { kind: "motivation", data: { answer: "a5", automaticity: 7 }, now: new Date() });
       const loaded = await loadMetricInputs(store.db, { clock, sleepMinutes: 23 * 60 });
       expect(computeMetrics(loaded).m16).toBe(7);
-      expect(await loadRhythm(store.db)).toEqual({ kept: 0, usualStart: null, reminders: { followed: 0, total: 0 }, returns: 0 });
+      // The month goal is on by default (80 percent), so months met is a figure, 0 so far.
+      expect(await loadRhythm(store.db)).toEqual({ kept: 0, usualStart: null, reminders: { followed: 0, total: 0 }, returns: 0, monthsMet: 0 });
+      await putUserSetting(store.db, "habit_celebrated_g:2026-10_met", new Date().toISOString());
+      expect((await loadRhythm(store.db)).monthsMet).toBe(1);
+      expect(rhythmLines({ kept: 3, usualStart: null, reminders: { followed: 0, total: 0 }, returns: 0, monthsMet: 1 }, "ar")).toContain(
+        "أشهر تحقّق فيها هدف الشهر: ١",
+      );
     } finally {
       await store.close();
     }
