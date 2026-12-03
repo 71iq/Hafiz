@@ -219,11 +219,15 @@ export function sessionPoolClip(memory: SessionEndContext["poolClip"], lifetime:
 
 /** D-55 queue order. The fade offer (D-49) is Home's (3.8 step 6, TimingOfferCard), not a session-end offer. */
 export const SESSION_OFFERS = ["permission", "pace", "intention", "reason", "widget", "calendar", "goal", "listener"] as const;
-/** 7.2 day 2: the reason card, else the tomorrow intention. */
+/**
+ * 7.2 day 2: the reason card, else the tomorrow intention. The reason card is offered only on this
+ * day, so it goes ahead of a permission ask, which can wait for the next day with an offer (a first
+ * in-app "Not now" makes ask 2 due the next day). The pace check after a large raise (6.11) stays first.
+ */
 const DAY_TWO_OFFERS: readonly SessionOfferKind[] = [
-  "permission",
   "pace",
   "reason",
+  "permission",
   "intention",
   "widget",
   "calendar",

@@ -452,6 +452,20 @@ describe("the D-55 offer queue", () => {
     expect(model(seRun(SE_TODAY, 5), offers({ reasonDone: false })).offer).toBe("intention");
   });
 
+  it("keeps day 2 for the reason card after an in-app Not now on day 1, then asks again on the next offer day", () => {
+    // Day 1's in-app decline starts no gap, so ask 2 is due on day 2; the reason card has only day 2.
+    const askTwo = { number: 2, action: "request" as const, anchor: DEFAULT_ANCHOR };
+    expect(model(seRun(SE_TODAY, 2), offers({ reasonDone: false, permission: askTwo })).offer).toBe("reason");
+    // Answered, or a child who never sees it: ask 2 takes day 2.
+    expect(model(seRun(SE_TODAY, 2), offers({ reasonDone: true, permission: askTwo })).offer).toBe("permission");
+    expect(model(seRun(SE_TODAY, 2), offers({ reasonDone: false, permission: askTwo }), {}, { profile: "child" }).offer).toBe(
+      "permission",
+    );
+    // Day 3's milestone keeps the intention; day 4 asks again ahead of the widget.
+    expect(model(seRun(SE_TODAY, 3), offers({ reasonDone: true, permission: askTwo })).offer).toBe("intention");
+    expect(model(seRun(SE_TODAY, 4), offers({ reasonDone: true, permission: askTwo, widget: true })).offer).toBe("permission");
+  });
+
   it("words the intention for tomorrow, and for today after a make-up while today's anchor is ahead", () => {
     const tomorrow = model(seRun(SE_TODAY, 2), offers({}));
     expect(tomorrow.intention?.title?.text).toBe("Tomorrow");
