@@ -1,8 +1,9 @@
 import { openOutboxDatabase, type OutboxDatabase } from "@/tests/jest/outbox-sqlite";
-import { writeUserSetting } from "@/lib/database/user-settings";
+import { isSyncableUserSetting, writeUserSetting } from "@/lib/database/user-settings";
+import { ZAYT_TALKS_KEY } from "@/lib/habit/settings";
 import { loadHabitOverview } from "@/lib/habit/queries";
 import { completeOnboarding } from "@/lib/engagement/onboarding";
-import { dismissUpgrade, loadHomeSetupOffer } from "@/lib/engagement/upgrade";
+import { answeredKey, dismissUpgrade, loadHomeSetupOffer } from "@/lib/engagement/upgrade";
 
 jest.mock("@/lib/notifications/platform", () => ({ reminderPlatform: { supportsScheduling: false } }));
 
@@ -31,6 +32,22 @@ it("holds the selected upgrade for the date and remembers answers after reload",
   await writeUserSetting(store.db, "habit_sleep_time", "23:30");
   expect(await offer(4)).toBeNull();
   expect(await offer(5)).toEqual({ step: "month" });
+});
+
+it("keeps the Zayt step's answer on this device with its setting, so a restored account asks again", async () => {
+  await writeUserSetting(store.db, "onboarding_completed", "true");
+  expect(await offer(2)).toEqual({ step: "zayt" });
+  await writeUserSetting(store.db, ZAYT_TALKS_KEY, "false");
+  await dismissUpgrade(store.db, "zayt");
+  expect(isSyncableUserSetting(answeredKey("zayt"))).toBe(false);
+  expect(isSyncableUserSetting(answeredKey("rules"))).toBe(true);
+  expect(store.sql.prepare("SELECT row_id FROM sync_queue").all().map((row) => row.row_id)).not.toContain(answeredKey("zayt"));
+  expect(await offer(3)).toEqual({ step: "rules" });
+
+  // A reinstall restores only synced keys: neither the choice nor its answer comes back.
+  store.sql.exec("DELETE FROM user_settings WHERE substr(key, 1, 7) = 'device_'");
+  store.sql.exec("DELETE FROM engagement_log");
+  expect(await offer(4)).toEqual({ step: "zayt" });
 });
 
 it("skips existing settings and respects mixed-client web and language limits", async () => {

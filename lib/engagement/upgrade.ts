@@ -26,9 +26,11 @@ const SETTING: Partial<Record<UpgradeStep, string>> = {
 
 /**
  * A step whose setting stays on this device keeps its answer there too, so a restored account does
- * not mark the question answered while the choice it saved is missing.
+ * not mark the question answered while the choice it saved is missing. The Zayt marker shares its
+ * setting's device_engagement_ prefix, so "Clear my engagement data" resets both together.
  */
 const DEVICE_ANSWERED: Partial<Record<UpgradeStep, string>> = {
+  zayt: "device_engagement_upgrade_answered_zayt",
   profile: "device_upgrade_answered_profile",
 };
 export const answeredKey = (step: UpgradeStep) => DEVICE_ANSWERED[step] ?? `habit_upgrade_answered_${step}`;
