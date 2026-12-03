@@ -439,6 +439,46 @@ describe("Home streak card model (engagement 8.3, WP-06)", () => {
     expect(ar.model.notes.find((note) => note.key === "home.landmark.muharram")?.text).toBe("يبدأ اليوم عام هجري جديد.");
   });
 
+  it("adds the Ramadan plan line, the last ten nights on the evening of the 20th and Eid on an open day (6.8, WP-19)", () => {
+    const ramadan = (day: number) => () => ({ year: 1448, month: 9, day });
+    const plan = { year: 1448, pages: 5 };
+    const notes = (card: ReturnType<typeof homeCard>) => card.model.notes.map((note) => note.text);
+    expect(notes(homeCard(overview(twelve, {}, at(9 * 60)), "en", { now: at(9 * 60), hijri: ramadan(7), context: { ramadanPlan: plan } }))).toContain(
+      "Ramadan plan, day 7 of the month: 5 pages a day.",
+    );
+    expect(notes(homeCard(overview(twelve, {}, at(9 * 60)), "ar", { now: at(9 * 60), hijri: ramadan(7), context: { ramadanPlan: plan } }))).toContain(
+      "خطة رمضان، اليوم ٧ من الشهر، و٥ صفحات كل يوم.",
+    );
+    // The last ten nights start at sunset on the 20th: the line waits for V.
+    expect(notes(homeCard(overview(twelve, {}, at(9 * 60)), "en", { now: at(9 * 60), hijri: ramadan(20) }))).not.toContain(
+      "The last ten nights. Your wird as it is, or a little more if you can.",
+    );
+    expect(notes(homeCard(overview(twelve, {}, at(22 * 60)), "en", { now: at(22 * 60), hijri: ramadan(20) }))).toContain(
+      "The last ten nights. Your wird as it is, or a little more if you can.",
+    );
+    const eid = () => ({ year: 1448, month: 10, day: 1 });
+    const open = homeCard(overview(twelve, {}, at(9 * 60)), "en", { now: at(9 * 60), hijri: eid });
+    expect(notes(open)).toContain("Eid mubarak. Your streak needs only 1 page today, if it suits.");
+    // Done, or with the streak hidden, the Eid line says nothing about the streak.
+    expect(notes(homeCard(overview(doneToday(), {}, at(9 * 60)), "en", { now: at(9 * 60), hijri: eid }))).not.toContain(
+      "Eid mubarak. Your streak needs only 1 page today, if it suits.",
+    );
+    const hidden = overview(twelve, {}, at(9 * 60));
+    const plainCard = homeCard({ ...hidden, settings: { ...hidden.settings, showStreak: false } }, "en", { now: at(9 * 60), hijri: eid });
+    expect(plainCard.model.notes.map((note) => note.key)).not.toContain("home.season.eid");
+  });
+
+  it("says the identity line once, at the first entry to steady (LS-4, 6.6)", () => {
+    const steady = run(addDays(TODAY, -1), 70);
+    const first = homeCard(overview(steady, {}, at(9 * 60)), "en", { now: at(9 * 60) });
+    expect(first.lifecycle).toBe("LS-4");
+    expect(first.model.notes.find((note) => note.key === "home.identity")).toMatchObject({ once: true, text: "Your wird is part of your days now." });
+    expect(first.model.firstShown).toContain("identity");
+    const later = homeCard(overview(steady, {}, at(9 * 60)), "en", { now: at(9 * 60), context: { notesSeen: { identity: addDays(TODAY, -3) } } });
+    expect(later.model.notes.map((note) => note.key)).not.toContain("home.identity");
+    expect(homeCard(overview(twelve, {}, at(9 * 60)), "en", { now: at(9 * 60) }).lifecycle).toBe("LS-3");
+  });
+
   it("words an open day by the real deadline: steady, a grace-stake evening, another evening and bedtime", () => {
     const day = cardAt(twelve, 15 * 60);
     expect(day.model.message.text).toBe("Keep your streak going today: 1 page.");

@@ -60,6 +60,7 @@ import { formatClockTime } from "@/lib/engagement/home-card";
 import { MotivationCheckCard } from "@/components/habit/MotivationCheckCard";
 import { TimingOfferCard } from "@/components/habit/TimingOfferCard";
 import { HijriCheckCard } from "@/components/habit/HijriCheckCard";
+import { LongTermCard } from "@/components/habit/LongTermCard";
 import { ReliabilityCard, useReliabilityIssue } from "@/components/habit/ReliabilityCard";
 import { logEngagement } from "@/lib/engagement/log";
 import { WirdReminderBanner } from "@/components/notifications/WirdReminderBanner";
@@ -1006,6 +1007,21 @@ export default function HomeScreen() {
             <HomeSetupCard key={habit.today} db={db} overview={habit} language={uiLanguage} isDark={isDark} s={s}
               minimum={fullMinimum(habit.settings.minimum, wird?.plan.unit ?? null)} cutoff={formatClockTime(homeCard.times.cutoffTomorrow, uiLanguage)} />
           )}
+          {/* 6.6, 6.8: the one long-term card due today: Shawwal, the Ramadan plan, the yearly recap,
+              the weekly note or the reason echo (WIRD-21). */}
+          {habit && homeCard ? (
+            <LongTermCard
+              db={db}
+              overview={habit}
+              lifecycle={homeCard.lifecycle}
+              dayState={homeCard.view.dayState}
+              practiceLocked={practiceSettingsLocked}
+              showZayt={showZayt}
+              language={uiLanguage}
+              s={s}
+              onToast={setToast}
+            />
+          ) : null}
           {/* 9.3: the 90-day check, on a done day only (WIRD-14). */}
           {habit ? <MotivationCheckCard db={db} overview={habit} language={uiLanguage} s={s} /> : null}
           {/* 3.8: the one timing note or offer due (REMIND-08). */}

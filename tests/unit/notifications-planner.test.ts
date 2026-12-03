@@ -896,6 +896,22 @@ describe("the full planner (WP-09)", () => {
       expect(planNotifications(input({ habit: away(130), setupDate: longAgo, horizonDays: 7 })).slots).toEqual([]);
     });
 
+    it("asks an active user with a Ramadan plan on 2 Shawwal in place of the morning cue (6.8, 8.2.15)", () => {
+      const active = { days: days(streak(20)), pause: null };
+      const result = planNotifications(
+        input({ habit: active, setupDate: longAgo, horizonDays: 1, seasonOn: (date) => (date === TODAY ? "shawwal" : null) }),
+      );
+      expect(result.slots.map((slot) => slot.type)).toContain("season");
+      const shawwal = result.slots.find((slot) => slot.type === "season")!;
+      expect([shawwal.templateId, shawwal.route]).toEqual(["notifTSeasonShawwal", "home"]);
+      expect(renderNotification(shawwal, "en", () => null)).toEqual({
+        title: "Shawwal",
+        body: "Ramadan has ended. Keep the Ramadan pace, or back to your usual wird? Choose in Hafiz.",
+      });
+      expect(renderNotification(shawwal, "ar", () => null).title).toBe("شوال");
+      expect(result.slots.filter((slot) => slot.localDate === TODAY && slot.type === "wird_reminder")).toEqual([]);
+    });
+
     it("sends no 'way back' Ramadan invitation to someone who never started, but keeps 1 Muharram (LS-10, 8.2.15)", () => {
       const habit = { days: [], pause: null, hasPlan: true };
       const startSince = addDays(TODAY, -60);

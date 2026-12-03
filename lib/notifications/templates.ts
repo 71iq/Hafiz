@@ -590,6 +590,7 @@ export function chooseTemplate(input: {
 const SEASON_LABEL: Readonly<Record<string, NotificationStringKey>> = {
   ramadan: "notifSeasonRamadan",
   muharram: "notifSeasonMuharram",
+  shawwal: "notifSeasonShawwal",
 };
 
 const PRAYER_KEYS: Readonly<Record<PrayerName, NotificationStringKey>> = {

@@ -3219,6 +3219,10 @@
   "en {\"unit\":\"fewCards\"}": "A new Hijri year. To start: a few cards a day?",
   "ar {\"unit\":\"fewCards\"}": "عام هجري جديد. للبداية: بطاقات قليلة كل يوم؟"
  },
+ "notifTSeasonShawwal": {
+  "en": "Ramadan has ended. Keep the Ramadan pace, or back to your usual wird? Choose in Hafiz.",
+  "ar": "انقضى رمضان. وتيرة رمضان أم وِردك المعتاد؟ الاختيار في حافظ."
+ },
  "notifTFirstZ1": {
   "en": "Today can make it two in a row. That's how a streak starts.",
   "ar": "اليوم قد يصير لك يومان متتاليان، وهكذا تبدأ كل سلسلة."
@@ -4884,6 +4888,304 @@
  "home.landmark.muharram": {
   "en": "A new Hijri year starts today.",
   "ar": "يبدأ اليوم عام هجري جديد."
+ },
+ "home.weekly": {
+  "en 0": "Wird days last week: 0.",
+  "ar 0": "أيام الوِرد في الأسبوع الماضي: ٠.",
+  "en 1": "Wird days last week: 1.",
+  "ar 1": "أيام الوِرد في الأسبوع الماضي: ١.",
+  "en 2": "Wird days last week: 2.",
+  "ar 2": "أيام الوِرد في الأسبوع الماضي: ٢.",
+  "en 3": "Wird days last week: 3.",
+  "ar 3": "أيام الوِرد في الأسبوع الماضي: ٣.",
+  "en 11": "Wird days last week: 11.",
+  "ar 11": "أيام الوِرد في الأسبوع الماضي: ١١.",
+  "en 100": "Wird days last week: 100.",
+  "ar 100": "أيام الوِرد في الأسبوع الماضي: ١٠٠.",
+  "en 101": "Wird days last week: 101.",
+  "ar 101": "أيام الوِرد في الأسبوع الماضي: ١٠١."
+ },
+ "home.weekly.full": {
+  "en": "Last week was a full week.",
+  "ar": "كان الأسبوع الماضي أسبوعًا كاملًا."
+ },
+ "home.weekly.pages": {
+  "en 0": "Reviewed: 1 page. New: 0 lines.",
+  "ar 0": "المراجَع: صفحة واحدة. الجديد: ٠ سطر.",
+  "en 1": "Reviewed: 1 page. New: 1 line.",
+  "ar 1": "المراجَع: صفحة واحدة. الجديد: سطر واحد.",
+  "en 2": "Reviewed: 1 page. New: 2 lines.",
+  "ar 2": "المراجَع: صفحة واحدة. الجديد: سطران.",
+  "en 3": "Reviewed: 1 page. New: 3 lines.",
+  "ar 3": "المراجَع: صفحة واحدة. الجديد: ٣ أسطر.",
+  "en 11": "Reviewed: 1 page. New: 11 lines.",
+  "ar 11": "المراجَع: صفحة واحدة. الجديد: ١١ سطرًا.",
+  "en 100": "Reviewed: 1 page. New: 100 lines.",
+  "ar 100": "المراجَع: صفحة واحدة. الجديد: ١٠٠ سطر.",
+  "en 101": "Reviewed: 1 page. New: 101 lines.",
+  "ar 101": "المراجَع: صفحة واحدة. الجديد: ١٠١ سطر.",
+  "en {\"unit\":\"pages\",\"pages\":1}": "Reviewed: 1 page. New: 1 line.",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "المراجَع: صفحة واحدة. الجديد: سطر واحد.",
+  "en {\"unit\":\"pages\",\"pages\":2}": "Reviewed: 2 pages. New: 1 line.",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "المراجَع: صفحتان. الجديد: سطر واحد.",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "Reviewed: half a page. New: 1 line.",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "المراجَع: نصف صفحة. الجديد: سطر واحد.",
+  "en {\"unit\":\"lessThanPage\"}": "Reviewed: less than a page. New: 1 line.",
+  "ar {\"unit\":\"lessThanPage\"}": "المراجَع: أقل من صفحة. الجديد: سطر واحد.",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "Reviewed: 10 minutes. New: 1 line.",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "المراجَع: ١٠ دقائق. الجديد: سطر واحد.",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "Reviewed: 3 new lines. New: 1 line.",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "المراجَع: ٣ أسطر جديدة. الجديد: سطر واحد.",
+  "en {\"unit\":\"fewCards\"}": "Reviewed: a few cards. New: 1 line.",
+  "ar {\"unit\":\"fewCards\"}": "المراجَع: بطاقات قليلة. الجديد: سطر واحد."
+ },
+ "home.weekly.share": {
+  "en": "Share",
+  "ar": "مشاركة"
+ },
+ "home.reason": {
+  "en Fatima": "Your reason: ⁨Fatima⁩",
+  "ar Fatima": "سببك: ⁨Fatima⁩",
+  "en Ahmad": "Your reason: ⁨Ahmad⁩",
+  "ar Ahmad": "سببك: ⁨Ahmad⁩",
+  "en Maryam bint Abdullah": "Your reason: ⁨Maryam bint Abdullah⁩",
+  "ar Maryam bint Abdullah": "سببك: ⁨Maryam bint Abdullah⁩"
+ },
+ "home.reason.hide": {
+  "en": "Don't show this again",
+  "ar": "عدم إظهاره مجددًا"
+ },
+ "home.identity": {
+  "en": "Your wird is part of your days now.",
+  "ar": "صار وِردك جزءًا من أيامك."
+ },
+ "home.recap": {
+  "en": "A year since you started: your year in Hafiz is ready.",
+  "ar": "مرّ عام على بدايتك، وحصاد عامك في حافظ جاهز."
+ },
+ "home.recap.more": {
+  "en": "Another year in Hafiz: your year is ready.",
+  "ar": "عام آخر في حافظ، وحصاده جاهز."
+ },
+ "home.season.ramadanOffer": {
+  "en": "Set a Ramadan plan? Choose pages a day for this month. Change it any day.",
+  "ar": "خطة لرمضان؟ عدد الصفحات اليومية لهذا الشهر، ويمكن تغييره في أي يوم."
+ },
+ "home.season.ramadan": {
+  "en {\"unit\":\"pages\",\"pages\":1}": "Ramadan plan, day 1 of the month: 1 page a day.",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "خطة رمضان، اليوم ١ من الشهر، وصفحة واحدة كل يوم.",
+  "en {\"unit\":\"pages\",\"pages\":2}": "Ramadan plan, day 1 of the month: 2 pages a day.",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "خطة رمضان، اليوم ١ من الشهر، وصفحتان كل يوم.",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "Ramadan plan, day 1 of the month: half a page a day.",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "خطة رمضان، اليوم ١ من الشهر، ونصف صفحة كل يوم.",
+  "en {\"unit\":\"lessThanPage\"}": "Ramadan plan, day 1 of the month: less than a page a day.",
+  "ar {\"unit\":\"lessThanPage\"}": "خطة رمضان، اليوم ١ من الشهر، وأقل من صفحة كل يوم.",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "Ramadan plan, day 1 of the month: 10 minutes a day.",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "خطة رمضان، اليوم ١ من الشهر، و١٠ دقائق كل يوم.",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "Ramadan plan, day 1 of the month: 3 new lines a day.",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "خطة رمضان، اليوم ١ من الشهر، و٣ أسطر جديدة كل يوم.",
+  "en {\"unit\":\"fewCards\"}": "Ramadan plan, day 1 of the month: a few cards a day.",
+  "ar {\"unit\":\"fewCards\"}": "خطة رمضان، اليوم ١ من الشهر، وبطاقات قليلة كل يوم."
+ },
+ "home.season.keep": {
+  "en {\"unit\":\"pages\",\"pages\":1}": "Ramadan pace: 1 page a day, through Dec 28.",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "وتيرة رمضان: صفحة واحدة كل يوم، حتى ٢٨ ديسمبر.",
+  "en {\"unit\":\"pages\",\"pages\":2}": "Ramadan pace: 2 pages a day, through Dec 28.",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "وتيرة رمضان: صفحتان كل يوم، حتى ٢٨ ديسمبر.",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "Ramadan pace: half a page a day, through Dec 28.",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "وتيرة رمضان: نصف صفحة كل يوم، حتى ٢٨ ديسمبر.",
+  "en {\"unit\":\"lessThanPage\"}": "Ramadan pace: less than a page a day, through Dec 28.",
+  "ar {\"unit\":\"lessThanPage\"}": "وتيرة رمضان: أقل من صفحة كل يوم، حتى ٢٨ ديسمبر.",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "Ramadan pace: 10 minutes a day, through Dec 28.",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "وتيرة رمضان: ١٠ دقائق كل يوم، حتى ٢٨ ديسمبر.",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "Ramadan pace: 3 new lines a day, through Dec 28.",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "وتيرة رمضان: ٣ أسطر جديدة كل يوم، حتى ٢٨ ديسمبر.",
+  "en {\"unit\":\"fewCards\"}": "Ramadan pace: a few cards a day, through Dec 28.",
+  "ar {\"unit\":\"fewCards\"}": "وتيرة رمضان: بطاقات قليلة كل يوم، حتى ٢٨ ديسمبر."
+ },
+ "home.season.lastTen": {
+  "en": "The last ten nights. Your wird as it is, or a little more if you can.",
+  "ar": "العشر الأواخر. وِردك كما هو، أو أكثر قليلًا إن تيسّر."
+ },
+ "home.season.eid": {
+  "en {\"unit\":\"pages\",\"pages\":1}": "Eid mubarak. Your streak needs only 1 page today, if it suits.",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "عيد مبارك. يكفي صفحة واحدة لتستمر سلسلتك اليوم إن تيسّر.",
+  "en {\"unit\":\"pages\",\"pages\":2}": "Eid mubarak. Your streak needs only 2 pages today, if it suits.",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "عيد مبارك. يكفي صفحتان لتستمر سلسلتك اليوم إن تيسّر.",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "Eid mubarak. Your streak needs only half a page today, if it suits.",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "عيد مبارك. يكفي نصف صفحة لتستمر سلسلتك اليوم إن تيسّر.",
+  "en {\"unit\":\"lessThanPage\"}": "Eid mubarak. Your streak needs only less than a page today, if it suits.",
+  "ar {\"unit\":\"lessThanPage\"}": "عيد مبارك. يكفي أقل من صفحة لتستمر سلسلتك اليوم إن تيسّر.",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "Eid mubarak. Your streak needs only 10 minutes today, if it suits.",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "عيد مبارك. يكفي ١٠ دقائق لتستمر سلسلتك اليوم إن تيسّر.",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "Eid mubarak. Your streak needs only 3 new lines today, if it suits.",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "عيد مبارك. يكفي ٣ أسطر جديدة لتستمر سلسلتك اليوم إن تيسّر.",
+  "en {\"unit\":\"fewCards\"}": "Eid mubarak. Your streak needs only a few cards today, if it suits.",
+  "ar {\"unit\":\"fewCards\"}": "عيد مبارك. يكفي بطاقات قليلة لتستمر سلسلتك اليوم إن تيسّر."
+ },
+ "home.season.shawwal": {
+  "en": "Ramadan has ended. Keep the Ramadan pace, or back to your usual wird?",
+  "ar": "انقضى رمضان. وتيرة رمضان أم وِردك المعتاد؟"
+ },
+ "home.season.shawwalKeep": {
+  "en": "Ramadan pace for 30 days",
+  "ar": "وتيرة رمضان ٣٠ يومًا"
+ },
+ "home.season.shawwalUsual": {
+  "en": "My usual wird",
+  "ar": "وِردي المعتاد"
+ },
+ "share.card.streak": {
+  "en 0": "0-day streak with Hafiz",
+  "ar 0": "سلسلة ٠ يوم مع حافظ",
+  "en 1": "1-day streak with Hafiz",
+  "ar 1": "سلسلة يومٍ واحد مع حافظ",
+  "en 2": "2-day streak with Hafiz",
+  "ar 2": "سلسلة يومين مع حافظ",
+  "en 3": "3-day streak with Hafiz",
+  "ar 3": "سلسلة ٣ أيام مع حافظ",
+  "en 11": "11-day streak with Hafiz",
+  "ar 11": "سلسلة ١١ يومًا مع حافظ",
+  "en 100": "100-day streak with Hafiz",
+  "ar 100": "سلسلة ١٠٠ يوم مع حافظ",
+  "en 101": "101-day streak with Hafiz",
+  "ar 101": "سلسلة ١٠١ يوم مع حافظ"
+ },
+ "share.card.week": {
+  "en": "My week",
+  "ar": "أسبوعي"
+ },
+ "share.card.optional": {
+  "en": "Add a line (optional)",
+  "ar": "إضافة سطر (اختياري)"
+ },
+ "share.card.removeStreak": {
+  "en": "Hide the streak",
+  "ar": "إخفاء السلسلة"
+ },
+ "share.dua": {
+  "en": "Please make du'a for my hifz.",
+  "ar": "أسألكم الدعاء لي بالتوفيق في الحفظ."
+ },
+ "recap.title": {
+  "en": "Your year in Hafiz",
+  "ar": "حصاد عامك في حافظ"
+ },
+ "recap.open": {
+  "en": "See your year",
+  "ar": "عرض حصاد العام"
+ },
+ "recap.days": {
+  "en 0": "Wird days in your year: 0",
+  "ar 0": "أيام الوِرد في عامك: ٠",
+  "en 1": "Wird days in your year: 1",
+  "ar 1": "أيام الوِرد في عامك: ١",
+  "en 2": "Wird days in your year: 2",
+  "ar 2": "أيام الوِرد في عامك: ٢",
+  "en 3": "Wird days in your year: 3",
+  "ar 3": "أيام الوِرد في عامك: ٣",
+  "en 11": "Wird days in your year: 11",
+  "ar 11": "أيام الوِرد في عامك: ١١",
+  "en 100": "Wird days in your year: 100",
+  "ar 100": "أيام الوِرد في عامك: ١٠٠",
+  "en 101": "Wird days in your year: 101",
+  "ar 101": "أيام الوِرد في عامك: ١٠١"
+ },
+ "recap.longest": {
+  "en 0": "Longest streak: 0 days",
+  "ar 0": "أطول سلسلة: ٠ يوم",
+  "en 1": "Longest streak: 1 day",
+  "ar 1": "أطول سلسلة: يوم واحد",
+  "en 2": "Longest streak: 2 days",
+  "ar 2": "أطول سلسلة: يومان",
+  "en 3": "Longest streak: 3 days",
+  "ar 3": "أطول سلسلة: ٣ أيام",
+  "en 11": "Longest streak: 11 days",
+  "ar 11": "أطول سلسلة: ١١ يومًا",
+  "en 100": "Longest streak: 100 days",
+  "ar 100": "أطول سلسلة: ١٠٠ يوم",
+  "en 101": "Longest streak: 101 days",
+  "ar 101": "أطول سلسلة: ١٠١ يوم"
+ },
+ "recap.bestMonth": {
+  "en 0": "Best month: Ramadan, 0 wird days",
+  "ar 0": "أفضل شهر: رمضان (٠ من أيام الوِرد)",
+  "en 1": "Best month: Ramadan, 1 wird days",
+  "ar 1": "أفضل شهر: رمضان (١ من أيام الوِرد)",
+  "en 2": "Best month: Ramadan, 2 wird days",
+  "ar 2": "أفضل شهر: رمضان (٢ من أيام الوِرد)",
+  "en 3": "Best month: Ramadan, 3 wird days",
+  "ar 3": "أفضل شهر: رمضان (٣ من أيام الوِرد)",
+  "en 11": "Best month: Ramadan, 11 wird days",
+  "ar 11": "أفضل شهر: رمضان (١١ من أيام الوِرد)",
+  "en 100": "Best month: Ramadan, 100 wird days",
+  "ar 100": "أفضل شهر: رمضان (١٠٠ من أيام الوِرد)",
+  "en 101": "Best month: Ramadan, 101 wird days",
+  "ar 101": "أفضل شهر: رمضان (١٠١ من أيام الوِرد)",
+  "en month 1": "Best month: Muharram, 1 wird days",
+  "ar month 1": "أفضل شهر: محرم (١ من أيام الوِرد)",
+  "en month 2": "Best month: Safar, 1 wird days",
+  "ar month 2": "أفضل شهر: صفر (١ من أيام الوِرد)",
+  "en month 3": "Best month: Rabi al-Awwal, 1 wird days",
+  "ar month 3": "أفضل شهر: ربيع الأول (١ من أيام الوِرد)",
+  "en month 4": "Best month: Rabi al-Thani, 1 wird days",
+  "ar month 4": "أفضل شهر: ربيع الآخر (١ من أيام الوِرد)",
+  "en month 5": "Best month: Jumada al-Ula, 1 wird days",
+  "ar month 5": "أفضل شهر: جمادى الأولى (١ من أيام الوِرد)",
+  "en month 6": "Best month: Jumada al-Akhirah, 1 wird days",
+  "ar month 6": "أفضل شهر: جمادى الآخرة (١ من أيام الوِرد)",
+  "en month 7": "Best month: Rajab, 1 wird days",
+  "ar month 7": "أفضل شهر: رجب (١ من أيام الوِرد)",
+  "en month 8": "Best month: Sha'ban, 1 wird days",
+  "ar month 8": "أفضل شهر: شعبان (١ من أيام الوِرد)",
+  "en month 9": "Best month: Ramadan, 1 wird days",
+  "ar month 9": "أفضل شهر: رمضان (١ من أيام الوِرد)",
+  "en month 10": "Best month: Shawwal, 1 wird days",
+  "ar month 10": "أفضل شهر: شوال (١ من أيام الوِرد)",
+  "en month 11": "Best month: Dhul-Qadah, 1 wird days",
+  "ar month 11": "أفضل شهر: ذو القعدة (١ من أيام الوِرد)",
+  "en month 12": "Best month: Dhul-Hijjah, 1 wird days",
+  "ar month 12": "أفضل شهر: ذو الحجة (١ من أيام الوِرد)"
+ },
+ "recap.pages": {
+  "en 0": "Pages reviewed: 0",
+  "ar 0": "الصفحات المراجَعة: ٠",
+  "en 1": "Pages reviewed: 1",
+  "ar 1": "الصفحات المراجَعة: ١",
+  "en 2": "Pages reviewed: 2",
+  "ar 2": "الصفحات المراجَعة: ٢",
+  "en 3": "Pages reviewed: 3",
+  "ar 3": "الصفحات المراجَعة: ٣",
+  "en 11": "Pages reviewed: 11",
+  "ar 11": "الصفحات المراجَعة: ١١",
+  "en 100": "Pages reviewed: 100",
+  "ar 100": "الصفحات المراجَعة: ١٠٠",
+  "en 101": "Pages reviewed: 101",
+  "ar 101": "الصفحات المراجَعة: ١٠١"
+ },
+ "recap.juz": {
+  "en 0": "Juz completed: 0",
+  "ar 0": "الأجزاء المكتملة: ٠",
+  "en 1": "Juz completed: 1",
+  "ar 1": "الأجزاء المكتملة: ١",
+  "en 2": "Juz completed: 2",
+  "ar 2": "الأجزاء المكتملة: ٢",
+  "en 3": "Juz completed: 3",
+  "ar 3": "الأجزاء المكتملة: ٣",
+  "en 11": "Juz completed: 11",
+  "ar 11": "الأجزاء المكتملة: ١١",
+  "en 100": "Juz completed: 100",
+  "ar 100": "الأجزاء المكتملة: ١٠٠",
+  "en 101": "Juz completed: 101",
+  "ar 101": "الأجزاء المكتملة: ١٠١"
+ },
+ "recap.z": {
+  "en": "A whole year of drops. That's a lot of light.",
+  "ar": "عام كامل من القطرات، وهذا نور كثير."
+ },
+ "recap.share": {
+  "en": "Share this card",
+  "ar": "مشاركة هذه البطاقة"
  },
  "home.taper": {
   "en": "Your wird is part of your day. Keep one reminder or both?",
@@ -7816,6 +8118,14 @@
  "set.hijriOffsetHint": {
   "en": "Match the date where you live: up to 2 days earlier or later.",
   "ar": "لمطابقة التاريخ في بلدك: حتى يومين قبله أو بعده."
+ },
+ "set.ramadanPlan": {
+  "en": "Ramadan plan",
+  "ar": "خطة رمضان"
+ },
+ "set.ramadanPlanHint": {
+  "en": "Pages a day for this Ramadan, shown on Home. It changes nothing else.",
+  "ar": "عدد الصفحات اليومية في رمضان هذا العام، ويظهر في الرئيسية دون أن يغيّر شيئًا آخر."
  },
  "set.monthGregorian": {
   "en": "This device has no Hijri calendar, so the month goal uses calendar months.",

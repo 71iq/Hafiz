@@ -173,6 +173,12 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "The bilingual upgrade card mirrors its choices. Clock steppers keep their numerical order.",
   ),
   entry(
+    "components/habit/LongTermCard.tsx",
+    "card",
+    "rntl",
+    "Weekly note, reason echo, recap invite and season questions follow the interface direction; page chips wrap through MirroredRow (WIRD-21).",
+  ),
+  entry(
     "components/habit/MotivationCheckCard.tsx",
     "card",
     "rntl",
@@ -189,6 +195,12 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "feedback",
     "rntl",
     "Locked settings show a localized unlock button and status in the interface direction.",
+  ),
+  entry(
+    "components/habit/RecapSheet.tsx",
+    "overlay",
+    "rntl",
+    "Recap cards and their share buttons follow the interface direction; counts and Hijri month names use the interface language.",
   ),
   entry(
     "components/habit/ReliabilityCard.tsx",
@@ -213,6 +225,12 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "card",
     "rntl",
     "End-screen Continue, Study more and Done stack vertically; captions follow the interface direction and counts use the interface digits.",
+  ),
+  entry(
+    "components/habit/ShareCardSheet.tsx",
+    "overlay",
+    "rntl",
+    "The card preview mirrors Zayt and the lines; the week dots run from the reading side and the site address stays Latin.",
   ),
   entry(
     "components/habit/StreakRulesSheet.tsx",
@@ -662,6 +680,12 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "progress-chart",
     "source",
     "Chart layout does not silently reverse chronology.",
+  ),
+  entry(
+    "components/progress/LongTermRows.tsx",
+    "progress-chart",
+    "rntl",
+    "Roadmap pages run from the reading side in mushaf order; legend rows mirror and counts use the interface digits.",
   ),
   entry(
     "components/progress/ProgressStats.tsx",

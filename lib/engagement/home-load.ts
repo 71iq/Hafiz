@@ -34,6 +34,11 @@ import {
   type FinishStrongChoice,
 } from "@/lib/engagement/month";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
+import { lifecycleOf, type LifecycleState } from "@/lib/engagement/lifecycle";
+import { seasonLinesOf, type RamadanPlan } from "@/lib/engagement/long-term";
+import { readRamadanPlan } from "@/lib/engagement/long-term-load";
+import { isRestDay } from "@/lib/habit/rest-days";
+import { toDayMap } from "@/lib/habit/streak";
 import { minimumProgress, type WirdTally } from "@/lib/habit/minimum";
 import { readWirdTally, type HabitOverview } from "@/lib/habit/queries";
 import { ENGAGEMENT_LISTENER_KEY, type HabitSettings } from "@/lib/habit/settings";
@@ -109,13 +114,15 @@ export type HomeCardContext = Readonly<{
   address: AddressForm;
   /** "Someone I recite to" (6.9), or null. */
   listener: string | null;
+  /** 6.8: the synced Ramadan plan, for its Home line. Left out, no plan. */
+  ramadanPlan?: RamadanPlan | null;
 }>;
 
 const KINDS: ReadonlySet<string> = new Set(EVENING_KINDS);
 
 export async function loadHomeCardContext(db: AppDatabase, overview: HabitOverview): Promise<HomeCardContext> {
   const today = overview.today;
-  const [prefs, location, evenings, picks, notes, finish, pendingLater, laterUsedOn, address, listener] = await Promise.all([
+  const [prefs, location, evenings, picks, notes, finish, pendingLater, laterUsedOn, address, listener, ramadanPlan] = await Promise.all([
     readReminderPrefs(db),
     readPrayerLocation(db),
     readEngagementLog(db, { kinds: ["evening"], since: addDays(today, -7) }).catch(() => []),
@@ -126,6 +133,7 @@ export async function loadHomeCardContext(db: AppDatabase, overview: HabitOvervi
     readSetting(db, HOME_LATER_USED_KEY),
     readAddressForm(db).catch(() => ({ form: "m" as const })),
     readSetting(db, ENGAGEMENT_LISTENER_KEY).catch(() => null),
+    readRamadanPlan(db).catch(() => null),
   ]);
   const prayers = createPrayerTimesLookup(location);
   // 3.8: the learned reminder time, V, F and the night plan's R, as the reminder plan reads them.
@@ -171,6 +179,7 @@ export async function loadHomeCardContext(db: AppDatabase, overview: HabitOvervi
     laterUsed: pendingLater?.local_date === today || laterUsedOn === today,
     address: address.form,
     listener: listener?.trim() ? listener.trim() : null,
+    ramadanPlan,
   };
 }
 
@@ -341,7 +350,13 @@ export type HomeCardBuild = Readonly<{
   offAppStaged?: LocalDate | null;
 }>;
 
-export type HomeCard = Readonly<{ view: EngagementView; model: HomeCardModel; times: EngagementTimes }>;
+export type HomeCard = Readonly<{
+  view: EngagementView;
+  model: HomeCardModel;
+  times: EngagementTimes;
+  /** 2.6: today's lifecycle state, which Home's long-term card reads (6.6). */
+  lifecycle: LifecycleState;
+}>;
 
 /**
  * Everything the Home streak card shows at `now`, from the overview, the resolver's step and the
@@ -411,6 +426,16 @@ export function buildHomeCard(input: HomeCardBuild): HomeCard {
         })
       : null;
   const finishChoice = context.finishChoice;
+  // D-32: the adjusted Hijri date, as the reminders and the month ring read it.
+  const hijriToday = (input.hijri ?? hijriDateOf)(addDays(today, settings.hijriOffset));
+  const lifecycle = lifecycleOf({
+    facts: view.facts,
+    days: toDayMap(days),
+    hasPlan: settings.hasPlan,
+    restDays: (date) => isRestDay(settings.restWeekdays, date),
+  }).state;
+  // 6.8 "the evening of the 20th": from V, as Home's evening lines start (R_day − 2 h without V).
+  const evening = now.getTime() >= (times.eveningAt ?? new Date(times.sleepDayAt.getTime() - 2 * 3_600_000)).getTime();
   const model = homeCardModel({
     view,
     snapshot,
@@ -443,10 +468,11 @@ export function buildHomeCard(input: HomeCardBuild): HomeCard {
       // 2.1: a child profile has no listener free text.
       listener: settings.profile === "child" ? null : context.listener,
     },
-    // D-32: the adjusted Hijri date, as the reminders and the month ring read it.
-    hijriToday: (input.hijri ?? hijriDateOf)(addDays(today, settings.hijriOffset)),
+    hijriToday,
+    lifecycle,
+    seasonLines: seasonLinesOf({ hijri: hijriToday, plan: context.ramadanPlan ?? null, today, evening }),
   });
-  return { view, model, times };
+  return { view, model, times, lifecycle };
 }
 
 /** 2.8.1: Home's Later runs in JS on the native apps; web hides it. */

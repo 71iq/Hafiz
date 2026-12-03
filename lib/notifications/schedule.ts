@@ -71,6 +71,7 @@ import {
   type PlannerInput,
   type PlanResult,
   type ReminderFactValues,
+  type Season,
   type SkippedSlot,
 } from "@/lib/notifications/planner";
 import { notifyRemindersRescheduled } from "@/lib/notifications/events";
@@ -88,7 +89,16 @@ import type {
   ReminderResponse,
   ScheduledReminder,
 } from "@/lib/notifications/platform-types";
-import { adjustedHijriDateOf, hijriDateOf, isRamadan, MUHARRAM_MONTH, RAMADAN_MONTH } from "@/lib/notifications/ramadan";
+import {
+  adjustedHijriDateOf,
+  hijriDateOf,
+  isRamadan,
+  MUHARRAM_MONTH,
+  RAMADAN_MONTH,
+  SHAWWAL_MONTH,
+} from "@/lib/notifications/ramadan";
+import { SHAWWAL_ASK_FIRST_DAY, type RamadanPlan } from "@/lib/engagement/long-term";
+import { readRamadanPlan } from "@/lib/engagement/long-term-load";
 import {
   backoffSchema,
   type BackoffState,
@@ -224,9 +234,26 @@ function isRamadanStart(date: LocalDate): boolean {
  * 3.11, 8.2.15: the season invitation a date carries, on the adjusted Hijri date (D-32): 1 Ramadan
  * or 1 Muharram. Null where the runtime has no Hijri calendar.
  */
-export function seasonOnDate(date: LocalDate, hijriOffset: number): "ramadan" | "muharram" | null {
+export function seasonOnDate(
+  date: LocalDate,
+  hijriOffset: number,
+  ramadanPlan: RamadanPlan | null = null,
+): Season | null {
   const hijri = adjustedHijriDateOf(date, hijriOffset);
-  if (hijri === null || hijri.day !== 1) return null;
+  if (hijri === null) return null;
+  // 6.8, 8.2.15: 2 Shawwal asks a user with this year's Ramadan plan to keep its pace or step down,
+  // unless they already answered on Home.
+  if (
+    hijri.month === SHAWWAL_MONTH &&
+    hijri.day === SHAWWAL_ASK_FIRST_DAY &&
+    ramadanPlan !== null &&
+    ramadanPlan.year === hijri.year &&
+    ramadanPlan.pages > 0 &&
+    !ramadanPlan.after
+  ) {
+    return "shawwal";
+  }
+  if (hijri.day !== 1) return null;
   if (hijri.month === RAMADAN_MONTH) return "ramadan";
   return hijri.month === MUHARRAM_MONTH ? "muharram" : null;
 }
@@ -385,7 +412,7 @@ export async function loadReminderContext(
       : null;
   const tallyFrom = previous?.since === latestSession && previous.cursor ? previous.cursor.at : latestSession;
   const prayers = createPrayerTimesLookup(location);
-  const [surahNames, backoffRows, lines, learned, ownDayStarts] = await Promise.all([
+  const [surahNames, backoffRows, lines, learned, ownDayStarts, ramadanPlan] = await Promise.all([
     readSurahNames(
       db,
       due.map((item) => item.surah),
@@ -396,6 +423,8 @@ export async function loadReminderContext(
     readLearnedTiming(db, { now, clock, prefs, prayers, profile: habitSettings.profile }),
     // 2.3 F: only a session for today's wird stops today's fallback cue, not a make-up for yesterday.
     readOwnDaySessionStartsSince(db, clock.at(today, 0)),
+    // 6.8: the Shawwal step-down goes to users with a Ramadan plan.
+    readRamadanPlan(db).catch(() => null),
   ]);
   const facts = (date: LocalDate): ReminderFactValues => {
     const endOfDate = clock.at(addDays(date, 1), 0).toISOString();
@@ -483,7 +512,7 @@ export async function loadReminderContext(
     // 2.5.1 month evening: the ring the Home card shows, from the same settings.
     monthGoal: (settled, date, makeUpDate) =>
       monthGoalForSettings({ days: settled, date, settings: habitSettings, language: lang, makeUpDate }),
-    seasonOn: (date) => seasonOnDate(date, habitSettings.hijriOffset),
+    seasonOn: (date) => seasonOnDate(date, habitSettings.hijriOffset, ramadanPlan),
     // 3.11, D-32: the landmarks read the adjusted Hijri date; none where the device has no calendar.
     hijri: (date) => adjustedHijriDateOf(date, habitSettings.hijriOffset),
     weekStart: effectiveWeekStart(habitSettings, lang),

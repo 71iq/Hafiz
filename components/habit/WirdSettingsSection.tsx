@@ -38,8 +38,10 @@ import {
   readHabitSettings,
   type HabitSettings,
 } from "@/lib/habit/settings";
-import { localDateOf } from "@/lib/habit/dates";
-import { hijriDateOf } from "@/lib/notifications/ramadan";
+import { addDays, localDateOf, type LocalDate } from "@/lib/habit/dates";
+import { hijriDateOf, RAMADAN_MONTH } from "@/lib/notifications/ramadan";
+import { RAMADAN_PAGE_CHOICES, type RamadanPlan } from "@/lib/engagement/long-term";
+import { readRamadanPlan, saveRamadanPlan } from "@/lib/engagement/long-term-load";
 import { emitHabitChanged, subscribeHabitChanged } from "@/lib/habit/use-habit-overview";
 import { formatMinutesShort, formatNumber } from "@/lib/i18n/count";
 import type { UIStrings } from "@/lib/i18n/strings";
@@ -118,10 +120,13 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
   const [address, setAddress] = useState<AddressForm | null>(null);
   const [listener, setListener] = useState("");
   const [listenerDraft, setListenerDraft] = useState("");
+  /** 6.8: the private Ramadan plan, changeable any day while it applies. */
+  const [ramadanPlan, setRamadanPlan] = useState<RamadanPlan | null>(null);
 
   const load = useCallback(async () => {
     try {
       setSettings(await readHabitSettings(db));
+      setRamadanPlan(await readRamadanPlan(db).catch(() => null));
       const saved = await readAddressForm(db);
       setAddress(saved.chosen ? saved.form : null);
       const row = await db.getFirstAsync<{ value: string }>(
@@ -198,6 +203,7 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
   const weekStart = effectiveWeekStart(settings, language);
   // 6.8: where the device has no Hijri calendar, the ring uses calendar months and says so.
   const hijriAvailable = hijriDateOf(localDateOf(new Date())) !== null;
+  const ramadanRow = ramadanPlanRow(ramadanPlan, settings.hijriOffset, localDateOf(new Date()));
   const Chevron = dir === "rtl" ? ChevronLeft : ChevronRight;
   const showRestDays = Platform.OS !== "web" || accountHonorsEngagementSettings(settings);
   // The weekdays chosen, which apply from the record's date (tomorrow after a change).
@@ -439,6 +445,24 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
           </Row>
         ) : null}
 
+        {/* 6.8, WIRD-21: the Ramadan plan, during Ramadan and the 30 days a Shawwal "keep" adds. */}
+        {ramadanRow ? (
+          <Row label={s["set.ramadanPlan"]} hint={s["set.ramadanPlanHint"]} dir={dir}>
+            <ToggleGroup<string>
+              dir={dir}
+              value={String(ramadanRow.pages)}
+              onValueChange={(value) =>
+                save(() => saveRamadanPlan(db, { ...ramadanRow.plan, pages: Number(value) }))
+              }
+              items={[
+                ...RAMADAN_PAGE_CHOICES.map((pages) => ({ value: String(pages), label: formatNumber(pages, language) })),
+                { value: "0", label: s["set.monthOff"] },
+              ]}
+              itemClassName="flex-auto px-2"
+            />
+          </Row>
+        ) : null}
+
         {/* D-32, WIRD-20: the Hijri date adjustment, where the device has a Hijri calendar. */}
         {hijriAvailable ? (
           <Row label={s["set.hijriOffset"]} hint={s["set.hijriOffsetHint"]} dir={dir}>
@@ -588,4 +612,23 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
       />
     </Card>
   );
+}
+
+/**
+ * 6.8 "change it any day": the row shows in Ramadan (a plan for this year, set or declined) and while
+ * a Shawwal "keep" lasts. Outside those days there is nothing to change.
+ */
+function ramadanPlanRow(
+  plan: RamadanPlan | null,
+  hijriOffset: number,
+  today: LocalDate,
+): { plan: RamadanPlan; pages: number } | null {
+  const hijri = hijriDateOf(addDays(today, hijriOffset));
+  if (!hijri) return null;
+  if (hijri.month === RAMADAN_MONTH) {
+    const current = plan && plan.year === hijri.year ? plan : { year: hijri.year, pages: 0 };
+    return { plan: current, pages: current.pages };
+  }
+  if (plan?.after?.choice === "keep" && today <= plan.after.until) return { plan, pages: plan.pages };
+  return null;
 }

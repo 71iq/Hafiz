@@ -60,7 +60,12 @@ export function LongTermRows({ progress, language }: Props) {
             {/* Pages in mushaf order, read from the start of the line in each language. */}
             <View
               accessibilityLabel={roadmapLine}
-              style={{ flexDirection: dir === "rtl" ? "row-reverse" : "row", direction: "ltr", flexWrap: "wrap", gap: 4 }}
+              style={{
+                flexDirection: dir === "rtl" ? "row-reverse" : "row",
+                direction: "ltr",
+                flexWrap: "wrap",
+                gap: 4,
+              }}
             >
               {roadmap.pages.map((page) => (
                 <View key={page.page} style={{ width: 12, height: 16, borderRadius: 3, ...fill(page.state) }} />
@@ -84,12 +89,20 @@ export function LongTermRows({ progress, language }: Props) {
           </View>
         ) : null}
         {cycleLine ? (
-          <Text dir={dir} style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }} className="text-charcoal dark:text-neutral-200">
+          <Text
+            dir={dir}
+            style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }}
+            className="text-charcoal dark:text-neutral-200"
+          >
             {cycleLine}
           </Text>
         ) : null}
         {ready ? (
-          <Text dir={dir} style={{ fontFamily: "Manrope_500Medium", fontSize: 14, lineHeight: 21 }} className="text-charcoal dark:text-neutral-200">
+          <Text
+            dir={dir}
+            style={{ fontFamily: "Manrope_500Medium", fontSize: 14, lineHeight: 21 }}
+            className="text-charcoal dark:text-neutral-200"
+          >
             {ready}
           </Text>
         ) : null}

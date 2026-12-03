@@ -18,6 +18,18 @@ import {
 } from "@/lib/engagement/records";
 import { prayerReadySurahs, revisionCycleOf, roadmapOf } from "@/lib/engagement/roadmap";
 import { openOutboxDatabase } from "@/tests/jest/outbox-sqlite";
+import {
+  answerShawwal,
+  isEidDay,
+  reasonEchoDue,
+  recapFiguresOf,
+  recentAnniversary,
+  seasonCardOf,
+  seasonLinesOf,
+  shareText,
+  weeklyNoteOf,
+} from "@/lib/engagement/long-term";
+import { DEFAULT_HABIT_RULES } from "@/lib/habit/rules-date";
 
 jest.mock("@/lib/hifz/pages", () => {
   const actual = jest.requireActual("@/lib/hifz/pages");
@@ -28,8 +40,13 @@ jest.mock("@/lib/hifz/pages", () => {
   };
 });
 
-const done = (date: LocalDate, status: HabitDay["status"] = "done"): HabitDay => ({ localDate: date, status, fullMet: false });
-const run = (first: LocalDate, count: number) => Array.from({ length: count }, (_, index) => done(addDays(first, index)));
+const done = (date: LocalDate, status: HabitDay["status"] = "done"): HabitDay => ({
+  localDate: date,
+  status,
+  fullMet: false,
+});
+const run = (first: LocalDate, count: number) =>
+  Array.from({ length: count }, (_, index) => done(addDays(first, index)));
 
 describe("records (6.6, D-04)", () => {
   it("counts months met from the celebration keys only", () => {
@@ -58,7 +75,8 @@ describe("records (6.6, D-04)", () => {
 
   it("counts this Hijri year's wird days from its first day only", () => {
     // A stub: 1 Muharram 1449 falls on 2027-06-06.
-    const hijri = (date: LocalDate) => (date >= "2027-06-06" ? { year: 1449, month: 1, day: 1 } : { year: 1448, month: 12, day: 29 });
+    const hijri = (date: LocalDate) =>
+      date >= "2027-06-06" ? { year: 1449, month: 1, day: 1 } : { year: 1448, month: 12, day: 29 };
     const days = run("2027-06-01", 10);
     expect(hijriYearRecord(days, "2027-06-10", hijri)).toEqual({ year: 1449, count: 5 });
     expect(hijriYearRecord(days, "2027-06-10", () => null)).toBeNull();
@@ -66,7 +84,12 @@ describe("records (6.6, D-04)", () => {
 });
 
 describe("M-20 month rows", () => {
-  const settings = { ...parseHabitSettings(new Map()), monthGoal: 80, monthCalendar: "gregorian" as const, setupDate: "2026-10-01" };
+  const settings = {
+    ...parseHabitSettings(new Map()),
+    monthGoal: 80,
+    monthCalendar: "gregorian" as const,
+    setupDate: "2026-10-01",
+  };
 
   it("records the month that ended once, with whether its ring filled", async () => {
     const store = await openOutboxDatabase();
@@ -85,21 +108,35 @@ describe("M-20 month rows", () => {
 
   it("has no ended month before the plan started", () => {
     const fresh = { ...settings, setupDate: "2026-12-01" };
-    expect(endedMonthOf({ days: [], today: "2026-12-02", settings: fresh, language: "en", hijri: () => null })).toBeNull();
+    expect(
+      endedMonthOf({ days: [], today: "2026-12-02", settings: fresh, language: "en", hijri: () => null }),
+    ).toBeNull();
   });
 });
 
 describe("roadmap and pace (6.6)", () => {
-  const plan = { ...DEFAULT_HIFZ_PLAN, method: "standard" as const, direction: "juz_amma_first" as const, unit: "page" as const };
+  const plan = {
+    ...DEFAULT_HIFZ_PLAN,
+    method: "standard" as const,
+    direction: "juz_amma_first" as const,
+    unit: "page" as const,
+  };
   const juz30 = pagesOfJuz(30);
 
   it("shows the current juz with memorized, in-progress and ahead pages in mushaf order", () => {
     // Juz 'Amma first starts at its last page: the last five pages are memorized.
     const memorized = new Set(juz30.slice(-5));
-    const roadmap = roadmapOf({ plan, memorized, partialLines: new Map([[juz30[juz30.length - 6], 6]]), recentNewLines: 0 })!;
+    const roadmap = roadmapOf({
+      plan,
+      memorized,
+      partialLines: new Map([[juz30[juz30.length - 6], 6]]),
+      recentNewLines: 0,
+    })!;
     expect(roadmap).toMatchObject({ juz: 30, done: 5, total: 23, weeks: null });
     expect(roadmap.pages.map((page) => page.page)).toEqual(juz30);
-    expect(roadmap.pages.filter((page) => page.state === "now").map((page) => page.page)).toEqual([juz30[juz30.length - 6]]);
+    expect(roadmap.pages.filter((page) => page.state === "now").map((page) => page.page)).toEqual([
+      juz30[juz30.length - 6],
+    ]);
     expect(roadmap.pages.filter((page) => page.state === "ahead")).toHaveLength(17);
   });
 
@@ -131,7 +168,8 @@ const card = (
   tier: PageCard["tier"],
   grades: { date: LocalDate; rating: 1 | 2 | 3 | 4 }[],
   recall = 0.95,
-): PageCard => ({ page, tier, row: {} as never, history: { firstFluentDate: null, declared: true, grades }, recall }) as PageCard;
+): PageCard =>
+  ({ page, tier, row: {} as never, history: { firstFluentDate: null, declared: true, grades }, recall }) as PageCard;
 
 describe("revision cycle for a hafiz (LR-4 read from MST-04)", () => {
   it("counts long-term pages reviewed since the cycle start, and the cycle number", () => {
@@ -141,7 +179,9 @@ describe("revision cycle for a hafiz (LR-4 read from MST-04)", () => {
       card(3, "long_term.needs_work", [{ date: "2026-11-15", rating: 2 }]),
       card(4, "recent", [{ date: "2026-11-21", rating: 3 }]),
     ];
-    expect(revisionCycleOf({ cards, cycleStart: "2026-11-10", completedCycles: 2, today: "2026-11-21", pagesThisWeek: 9 })).toEqual({
+    expect(
+      revisionCycleOf({ cards, cycleStart: "2026-11-10", completedCycles: 2, today: "2026-11-21", pagesThisWeek: 9 }),
+    ).toEqual({
       kind: "cycle",
       n: 3,
       covered: 2,
@@ -150,7 +190,9 @@ describe("revision cycle for a hafiz (LR-4 read from MST-04)", () => {
   });
 
   it("falls back to pages reviewed this week before any cycle starts", () => {
-    expect(revisionCycleOf({ cards: [], cycleStart: null, completedCycles: 0, today: "2026-11-21", pagesThisWeek: 9 })).toEqual({
+    expect(
+      revisionCycleOf({ cards: [], cycleStart: null, completedCycles: 0, today: "2026-11-21", pagesThisWeek: 9 }),
+    ).toEqual({
       kind: "week",
       pages: 9,
     });
@@ -173,14 +215,186 @@ describe("surahs ready for prayer (6.6)", () => {
   });
 
   it("leaves out a page last reviewed too long ago, graded Hard, or below the steady band", () => {
-    expect(prayerReadySurahs({ cards: [card(604, "long_term", [{ date: "2026-10-01", rating: 4 }])], spans, today, now: new Date() })).toEqual([]);
-    expect(prayerReadySurahs({ cards: [card(604, "long_term", [{ date: "2026-11-20", rating: 2 }])], spans, today, now: new Date() })).toEqual([]);
-    expect(prayerReadySurahs({ cards: [card(604, "long_term", [{ date: "2026-11-20", rating: 3 }], 0.8)], spans, today, now: new Date() })).toEqual([]);
+    expect(
+      prayerReadySurahs({
+        cards: [card(604, "long_term", [{ date: "2026-10-01", rating: 4 }])],
+        spans,
+        today,
+        now: new Date(),
+      }),
+    ).toEqual([]);
+    expect(
+      prayerReadySurahs({
+        cards: [card(604, "long_term", [{ date: "2026-11-20", rating: 2 }])],
+        spans,
+        today,
+        now: new Date(),
+      }),
+    ).toEqual([]);
+    expect(
+      prayerReadySurahs({
+        cards: [card(604, "long_term", [{ date: "2026-11-20", rating: 3 }], 0.8)],
+        spans,
+        today,
+        now: new Date(),
+      }),
+    ).toEqual([]);
   });
 
   it("names at most five, the shortest first, in mushaf order", () => {
-    const many = Array.from({ length: 8 }, (_, index) => ({ surah: 100 + index, first: 590 + index, last: 590 + index, ayahs: 10 + index }));
+    const many = Array.from({ length: 8 }, (_, index) => ({
+      surah: 100 + index,
+      first: 590 + index,
+      last: 590 + index,
+      ayahs: 10 + index,
+    }));
     const cards = many.map((span) => strong(span.first));
     expect(prayerReadySurahs({ cards, spans: many, today, now: new Date() })).toEqual([100, 101, 102, 103, 104]);
+  });
+});
+
+describe("weekly note (6.6)", () => {
+  // 2026-11-16 is a Monday.
+  const days = run("2026-11-09", 7);
+
+  it("shows on the week-start day with last week's wird days, a full week and its row", () => {
+    const note = weeklyNoteOf({ days, today: "2026-11-16", weekStart: 1, lifecycle: "LS-4", dismissedWeek: null })!;
+    expect(note).toEqual({ week: "2026-11-09", wirdDays: 7, full: true, row: Array(7).fill(true), lines: true });
+    const partial = weeklyNoteOf({
+      days: days.slice(2),
+      today: "2026-11-16",
+      weekStart: 1,
+      lifecycle: "LS-3",
+      dismissedWeek: null,
+    })!;
+    expect(partial).toMatchObject({ wirdDays: 5, full: false, row: [false, false, true, true, true, true, true] });
+  });
+
+  it("is not shown on another day, in a lapse or return, or once closed; LS-2 gets the roadmap only", () => {
+    const base = { days, weekStart: 1, dismissedWeek: null } as const;
+    expect(weeklyNoteOf({ ...base, today: "2026-11-17", lifecycle: "LS-4" })).toBeNull();
+    for (const lifecycle of ["LS-5", "LS-6", "LS-8", "LS-9", "LS-10"] as const) {
+      expect(weeklyNoteOf({ ...base, today: "2026-11-16", lifecycle })).toBeNull();
+    }
+    expect(weeklyNoteOf({ ...base, today: "2026-11-16", lifecycle: "LS-4", dismissedWeek: "2026-11-09" })).toBeNull();
+    expect(weeklyNoteOf({ ...base, today: "2026-11-16", lifecycle: "LS-2" })).toMatchObject({ lines: false });
+  });
+});
+
+describe("reason echo (6.6)", () => {
+  const days = run("2026-10-01", 60);
+  const base = {
+    reason: "For my mother",
+    state: { hidden: false, shownOn: null },
+    today: "2026-11-29",
+    lifecycle: "LS-4" as const,
+    days,
+    child: false,
+  };
+
+  it("shows at most every 30 days, and all of the day it first shows", () => {
+    expect(reasonEchoDue(base)).toBe(true);
+    expect(reasonEchoDue({ ...base, state: { hidden: false, shownOn: "2026-11-29" } })).toBe(true);
+    expect(reasonEchoDue({ ...base, state: { hidden: false, shownOn: "2026-11-01" } })).toBe(false);
+    expect(reasonEchoDue({ ...base, state: { hidden: false, shownOn: "2026-10-30" } })).toBe(true);
+  });
+
+  it("never shows hidden, without a reason, for a child, in a lapse, or within 14 days of a return", () => {
+    expect(reasonEchoDue({ ...base, state: { hidden: true, shownOn: null } })).toBe(false);
+    expect(reasonEchoDue({ ...base, reason: "  " })).toBe(false);
+    expect(reasonEchoDue({ ...base, child: true })).toBe(false);
+    expect(reasonEchoDue({ ...base, lifecycle: "LS-5" })).toBe(false);
+    // Away 10 days, back on the 20th: not before 14 days after the return.
+    const returned = [...run("2026-10-01", 40), ...run("2026-11-20", 10)];
+    expect(reasonEchoDue({ ...base, days: returned })).toBe(false);
+    expect(reasonEchoDue({ ...base, days: returned, today: "2026-12-04" })).toBe(true);
+  });
+});
+
+describe("yearly recap (6.6)", () => {
+  it("is due on each setup anniversary for two weeks, and 29 February falls on the 28th", () => {
+    expect(recentAnniversary("2027-03-10", "2026-03-10")).toEqual({ n: 1, on: "2027-03-10" });
+    expect(recentAnniversary("2027-03-23", "2026-03-10")).toEqual({ n: 1, on: "2027-03-10" });
+    expect(recentAnniversary("2027-03-24", "2026-03-10")).toBeNull();
+    expect(recentAnniversary("2028-03-12", "2026-03-10")).toEqual({ n: 2, on: "2028-03-10" });
+    expect(recentAnniversary("2026-12-01", "2026-03-10")).toBeNull();
+    expect(recentAnniversary("2025-02-28", "2024-02-29")).toEqual({ n: 1, on: "2025-02-28" });
+    expect(recentAnniversary("2027-03-10", null)).toBeNull();
+  });
+
+  it("counts the 12 months before the anniversary: wird days, longest streak and best month", () => {
+    const days = [...run("2026-02-20", 20), ...run("2026-06-01", 25), done("2027-03-10")];
+    const figures = recapFiguresOf({
+      days,
+      anniversary: "2027-03-01",
+      rules: DEFAULT_HABIT_RULES,
+      monthOf: (date) => ({ id: date.slice(0, 7), value: date.slice(0, 7) }),
+      pagesReviewed: 120,
+      juzCompleted: 1,
+    });
+    // 2026-02-20 to 2026-02-28 are before the window; 1 March to 11 March are inside.
+    expect(figures).toMatchObject({ from: "2026-03-01", through: "2027-02-28", wirdDays: 11 + 25, longest: 25 });
+    expect(figures.bestMonth).toEqual({ month: "2026-06", count: 25 });
+  });
+});
+
+describe("seasons (6.8)", () => {
+  const ramadan = (day: number) => ({ year: 1448, month: 9, day });
+  const shawwal = (day: number) => ({ year: 1448, month: 10, day });
+
+  it("offers the Ramadan plan from 1 to 3 Ramadan until answered, then asks in Shawwal once", () => {
+    expect(seasonCardOf(ramadan(1), null)).toEqual({ kind: "ramadanOffer", year: 1448 });
+    expect(seasonCardOf(ramadan(3), { year: 1447, pages: 5 })).toEqual({ kind: "ramadanOffer", year: 1448 });
+    expect(seasonCardOf(ramadan(4), null)).toBeNull();
+    expect(seasonCardOf(ramadan(1), { year: 1448, pages: 0 })).toBeNull();
+    const plan = { year: 1448, pages: 5 };
+    expect(seasonCardOf(shawwal(1), plan)).toBeNull();
+    expect(seasonCardOf(shawwal(2), plan)).toEqual({ kind: "shawwalAsk", plan });
+    expect(seasonCardOf(shawwal(2), { year: 1448, pages: 0 })).toBeNull();
+    expect(seasonCardOf(shawwal(2), answerShawwal(plan, "usual", "2027-03-11"))).toBeNull();
+    expect(seasonCardOf(shawwal(9), plan)).toBeNull();
+    expect(seasonCardOf(null, plan)).toBeNull();
+  });
+
+  it("words the plan, its 30-day continuation, the 20th's evening and Eid days", () => {
+    const plan = { year: 1448, pages: 5 };
+    expect(seasonLinesOf({ hijri: ramadan(7), plan, today: "2027-02-14", evening: false })).toEqual([
+      { key: "home.season.ramadan", dayN: 7, pages: 5 },
+    ]);
+    expect(seasonLinesOf({ hijri: ramadan(20), plan: null, today: "2027-02-27", evening: false })).toEqual([]);
+    expect(seasonLinesOf({ hijri: ramadan(20), plan: null, today: "2027-02-27", evening: true })).toEqual([
+      { key: "home.season.lastTen" },
+    ]);
+    const kept = answerShawwal(plan, "keep", "2027-03-11");
+    expect(kept.after).toEqual({ choice: "keep", until: "2027-04-09" });
+    expect(seasonLinesOf({ hijri: shawwal(3), plan: kept, today: "2027-03-12", evening: false })).toEqual([
+      { key: "home.season.keep", pages: 5, until: "2027-04-09" },
+      { key: "home.season.eid" },
+    ]);
+    expect(seasonLinesOf({ hijri: shawwal(29), plan: kept, today: "2027-04-10", evening: false })).toEqual([]);
+    expect([
+      isEidDay(shawwal(1)),
+      isEidDay(shawwal(4)),
+      isEidDay({ year: 1448, month: 12, day: 10 }),
+      isEidDay({ year: 1448, month: 12, day: 14 }),
+    ]).toEqual([true, false, true, false]);
+  });
+});
+
+describe("share card text (6.9)", () => {
+  const card = {
+    headline: "Wird days last week: 5.",
+    streak: "41-day streak with Hafiz",
+    weekLabel: "My week",
+    row: [true, true, false, true, true, true, false],
+  };
+
+  it("sends the headline, the streak unless removed, the week row and the optional line", () => {
+    expect(shareText(card, { showStreak: true, line: "", link: "hafizquran.app" })).toBe(
+      "Wird days last week: 5.\n41-day streak with Hafiz\nMy week: ●●○●●●○\nhafizquran.app",
+    );
+    expect(
+      shareText(card, { showStreak: false, line: "  Please make du'a for my hifz. ", link: "hafizquran.app" }),
+    ).toBe("Wird days last week: 5.\nMy week: ●●○●●●○\nPlease make du'a for my hifz.\nhafizquran.app");
   });
 });

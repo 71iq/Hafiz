@@ -84,8 +84,7 @@ export function roadmapOf(
 }
 
 export type RevisionCycle = Readonly<
-  | { kind: "cycle"; n: number; covered: number; total: number }
-  | { kind: "week"; pages: number }
+  { kind: "cycle"; n: number; covered: number; total: number } | { kind: "week"; pages: number }
 >;
 
 /**
@@ -173,7 +172,11 @@ async function readSurahSpans(db: DatabaseExecutor): Promise<SurahSpan[]> {
   );
 }
 
-async function readSurahNames(db: DatabaseExecutor, surahs: readonly number[], language: "en" | "ar"): Promise<string[]> {
+async function readSurahNames(
+  db: DatabaseExecutor,
+  surahs: readonly number[],
+  language: "en" | "ar",
+): Promise<string[]> {
   if (surahs.length === 0) return [];
   const rows = await db.getAllAsync<{ number: number; name_arabic: string; name_english: string }>(
     `SELECT number, name_arabic, name_english FROM surahs WHERE number IN (${surahs.map(() => "?").join(", ")})`,

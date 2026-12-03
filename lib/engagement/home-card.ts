@@ -29,6 +29,8 @@ import type { HabitSnapshot } from "@/lib/habit/snapshot";
 import type { HabitDay } from "@/lib/habit/types";
 import { deviceClock, type DayClock } from "@/lib/notifications/clock";
 import { MUHARRAM_MONTH, type HijriDate } from "@/lib/notifications/ramadan";
+import type { LifecycleState } from "@/lib/engagement/lifecycle";
+import type { SeasonLine } from "@/lib/engagement/long-term";
 import { ZAYT_GROWTH_TIERS } from "@/lib/zayt/machine";
 import {
   homeZaytArt,
@@ -108,6 +110,10 @@ export type HomeCardInput = Readonly<{
   offApp?: Readonly<{ targets: OffAppTargets; listener: string | null }>;
   /** 6.8: today's adjusted Hijri date (D-32), for the 1 Muharram line; null without a Hijri calendar. */
   hijriToday?: HijriDate | null;
+  /** 2.6: today's lifecycle state, for the identity line at the first entry to LS-4 (6.6). */
+  lifecycle?: LifecycleState | null;
+  /** 6.8: the Ramadan plan, last ten nights and Eid lines due today (lib/engagement/long-term.ts). */
+  seasonLines?: readonly SeasonLine[];
 }>;
 
 /** D-16 and 6.9: the card menu's off-app entries, with the toast that follows a tap. */
@@ -471,6 +477,19 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
   if (input.hijriToday?.month === MUHARRAM_MONTH && input.hijriToday.day === 1) {
     note("landmark.muharram", "home.landmark.muharram");
   }
+  // 6.8: the Ramadan plan's line (or its Shawwal continuation), the evening of the 20th and Eid days.
+  for (const season of input.seasonLines ?? []) {
+    if (season.key === "home.season.ramadan") {
+      note("season.ramadan", season.key, { dayN: season.dayN, pages: { unit: "pages", pages: season.pages } });
+    } else if (season.key === "home.season.keep") {
+      note("season.keep", season.key, { pages: { unit: "pages", pages: season.pages }, date: formatShortDate(season.until, language) });
+    } else if (season.key === "home.season.lastTen") {
+      note("season.lastTen", season.key);
+    } else if (showStreak && (dayState === "DAY-OPEN" || dayState === "DAY-FRESH")) {
+      // "Your streak needs only {{step}} today": only while today is open, and only with the streak shown.
+      note("season.eid", season.key, { step });
+    }
+  }
   // 5.9: Zayt's story line, once per lifetime tier: the tier the real lifetime is in. Its named line
   // ("Ten wird days") shows only while the lifetime is that count; any other day, as for someone who
   // updates with a long history or skips Home for a while, the line says the real count instead.
@@ -480,6 +499,8 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
     const key = tier > 8 ? "home.grow.more" : fresh ? `home.grow.${tier}` : `home.grow.${tier}.since`;
     once(`grow.${tier}`, key, { lifetime: facts.lifetime });
   }
+  // 6.6: the identity line, once, at the first entry to LS-4; a tier's line on the same day goes first.
+  if (input.lifecycle === "LS-4") once("identity", "home.identity");
   // 2.9.4 and 6.9: one row per link, at most 3, then "and n more".
   const buddies = input.buddies ?? [];
   const buddyLines: HomeLine[] = [];
