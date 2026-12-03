@@ -13,6 +13,8 @@ import {
 type HafizWidgetModule = NativeModule & {
   publishTimeline: (json: string) => Promise<WidgetPlacement>;
   publishCelebration?: (json: string) => Promise<WidgetPlacement>;
+  /** Engagement 4.10: both timelines in one render. Missing on a native build before the page widget. */
+  publishWithPage?: (json: string, pageJson: string | null, celebrate: boolean) => Promise<WidgetPlacement>;
   clearTimeline: () => Promise<void>;
   /** Missing on a native build before the v3 widget, which JS never runs against. */
   refreshNow?: () => Promise<void>;
@@ -31,8 +33,10 @@ const emitter = native ? new NativeEventEmitter(native) : null;
 export const widgetPlatform: WidgetPlatform = native
   ? {
       supported: true,
-      publish: (json, celebrate) =>
-        celebrate && native.publishCelebration ? native.publishCelebration(json) : native.publishTimeline(json),
+      publish: (json, celebrate, pageJson = null) => {
+        if (native.publishWithPage) return native.publishWithPage(json, pageJson, Boolean(celebrate));
+        return celebrate && native.publishCelebration ? native.publishCelebration(json) : native.publishTimeline(json);
+      },
       clear: () => native.clearTimeline(),
       refreshNow: () => (native.refreshNow ? native.refreshNow() : Promise.resolve()),
       getPlacement: () => native.getPlacement(),

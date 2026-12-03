@@ -8,7 +8,13 @@ import { loadWidgetInput } from "@/lib/widget/load";
 import { widgetPlatform } from "@/lib/widget/platform";
 import type { WidgetPlacement } from "@/lib/widget/platform-types";
 import { serializeWidgetTimeline } from "@/lib/widget/schema";
-import { buildWidgetTimelineWithPicks, selectWidgetEntry, type WidgetPick } from "@/lib/widget/timeline";
+import { buildPageWidgetTimeline, serializePageWidgetTimeline } from "@/lib/widget/page";
+import {
+  buildWidgetTimelineWithPicks,
+  selectWidgetEntry,
+  widgetSittingPrayer,
+  type WidgetPick,
+} from "@/lib/widget/timeline";
 
 export type WidgetPublishOptions = Readonly<{
   language: "en" | "ar";
@@ -82,6 +88,7 @@ async function runPublish(db: AppDatabase, celebration?: AbortSignal): Promise<W
   const options = latestOptions;
   if (!options || celebration?.aborted) return { status: "waiting" };
   let json: string;
+  let pageJson: string | null;
   let newPicks: WidgetPick[] = [];
   try {
     const input = await loadWidgetInput(db, { now, ...options });
@@ -91,6 +98,17 @@ async function runPublish(db: AppDatabase, celebration?: AbortSignal): Promise<W
       throw new Error("The new timeline has no entry for now");
     }
     json = serializeWidgetTimeline(timeline);
+    // Engagement 4.10: the "Today's page" widget follows the same entries; null without a plan.
+    const page = buildPageWidgetTimeline(timeline, {
+      clock: input.clockInput.clock,
+      plan: input.plan,
+      page: input.page ?? null,
+      language: input.language,
+      showNumbers: input.showNumbers,
+      minimum: input.minimum,
+      sittingPrayer: (date) => widgetSittingPrayer(input.clockInput, date),
+    });
+    pageJson = page ? serializePageWidgetTimeline(page) : null;
   } catch (error) {
     if (celebration?.aborted) return { status: "waiting" };
     // Never log the timeline itself: it holds the person's streak and plan.
@@ -100,7 +118,7 @@ async function runPublish(db: AppDatabase, celebration?: AbortSignal): Promise<W
   }
   try {
     if (celebration?.aborted) return { status: "waiting" };
-    const placement = await widgetPlatform.publish(json, Boolean(celebration));
+    const placement = await widgetPlatform.publish(json, Boolean(celebration), pageJson);
     await storeWidgetPicks(db, newPicks, now);
     await rememberOptions(db, options);
     return { status: "published", placement };

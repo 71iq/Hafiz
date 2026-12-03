@@ -14,6 +14,7 @@ import { isRestDay } from "@/lib/habit/rest-days";
 import { DEFAULT_HABIT_RULES } from "@/lib/habit/rules-date";
 import { lifetimeWirdDays, toDayMap } from "@/lib/habit/streak";
 import { createHabitProjector, type HabitProjectionInput } from "@/lib/notifications/habit-projection";
+import type { PrayerName } from "@/lib/prayer/times";
 import {
   describeWidgetEntry,
   widgetPickId,
@@ -22,6 +23,7 @@ import {
   type WidgetMoment,
   type WidgetPlanFacts,
 } from "@/lib/widget/copy";
+import type { PageWidgetFacts } from "@/lib/widget/page";
 import type { WidgetAppearance } from "@/lib/widget/palette";
 import { utf8Length } from "@/lib/widget/schema";
 import {
@@ -85,9 +87,23 @@ export type WidgetBuildInput = Readonly<{
   shown?: readonly DatedUse[];
   /** 2.4 monthGoal for a date's facts, as the reminder planner reads it (2.5.1 month). Off when left out. */
   monthGoal?: MonthGoalLookup;
+  /** 4.10: today's first due page and a beginner's first lines, for the content widget. */
+  page?: PageWidgetFacts | null;
 }>;
 
 export type WidgetPick = Readonly<{ date: LocalDate; slot: string; key: string }>;
+
+/**
+ * The prayer a date's sitting follows, for "Next: tomorrow after Fajr", or null for a clock anchor,
+ * Ramadan's own anchor or no prayer times: no widget line names a clock time (P-06).
+ */
+export function widgetSittingPrayer(clockInput: EngagementClockInput, date: LocalDate): PrayerName | null {
+  return clockInput.anchor.kind === "prayer" &&
+    clockInput.prayers(date) !== null &&
+    !(clockInput.ramadanAnchor && clockInput.isRamadan(date))
+    ? clockInput.anchor.prayer
+    : null;
+}
 
 function sameContent(a: WidgetEntryContent, b: WidgetEntryContent): boolean {
   return (
@@ -318,12 +334,7 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
     maghribAt: maghribOf,
     later: input.later ?? null,
     laterChip: input.laterChip ?? false,
-    sittingPrayer: (date) =>
-      clockInput.anchor.kind === "prayer" &&
-      clockInput.prayers(date) !== null &&
-      !(clockInput.ramadanAnchor && clockInput.isRamadan(date))
-        ? clockInput.anchor.prayer
-        : null,
+    sittingPrayer: (date) => widgetSittingPrayer(clockInput, date),
     picks: buildPicks,
     history: lineHistory,
     lifetimeThrough: (date) => lifetimeWirdDays(storedDays, date),

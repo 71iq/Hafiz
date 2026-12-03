@@ -1,6 +1,8 @@
 import type { AppDatabase } from "@/lib/database/types";
 import { readEngagementLog, readPicks } from "@/lib/engagement/log";
 import { readHabitSettings } from "@/lib/habit/settings";
+import { loadTodayWird, type TodayWird } from "@/lib/hifz/pages";
+import { DEFAULT_HIFZ_PLAN } from "@/lib/hifz/plan";
 import { readLocalSetting, readReminderPrefs } from "@/lib/notifications/settings";
 import { DEFAULT_REMINDER_PREFS } from "@/lib/notifications/types";
 import { loadWidgetInput } from "@/lib/widget/load";
@@ -31,6 +33,9 @@ jest.mock("@/lib/widget/settings", () => ({
   readWidgetShowDeadline: jest.fn(async () => false),
 }));
 jest.mock("@/lib/engagement/log", () => ({ readEngagementLog: jest.fn(), readPicks: jest.fn() }));
+// An ayah plan's facts count the Retention cards due, which these tests do not hold.
+jest.mock("@/lib/study/daily-queue", () => ({ countAyahReviewsDue: jest.fn(async () => 0) }));
+jest.mock("@/lib/fsrs/queries", () => ({ getNextEligibleReviewDate: jest.fn(async () => null) }));
 
 const NOW = CLOCK.at(D, 9 * 60);
 
@@ -138,6 +143,84 @@ describe("loadWidgetInput (engagement 4)", () => {
     expect(input.storedEvening).toBeNull();
     expect(input.pastEvenings!.size).toBe(0);
     expect(input.picks!.size).toBe(0);
+    warn.mockRestore();
+  });
+});
+
+describe("loadWidgetInput for the Today's page widget (engagement 4.10)", () => {
+  /** A page plan's wird with these pages left and these page cards; nothing else is read. */
+  function wird(todo: number[], cards: number, plan: Partial<TodayWird["plan"]> = {}): TodayWird {
+    return {
+      plan: { ...DEFAULT_HIFZ_PLAN, ...plan },
+      todo: todo.map((page) => ({ page })),
+      cards: Array.from({ length: cards }, () => ({})),
+      newLines: 3,
+      remainingMinutes: todo.length * 5,
+      nextStepAt: null,
+    } as unknown as TodayWird;
+  }
+
+  const SURAHS: Record<number, { name_arabic: string; name_english: string }> = {
+    562: { name_arabic: "الملك", name_english: "Al-Mulk" },
+    604: { name_arabic: "الإخلاص", name_english: "Al-Ikhlas" },
+  };
+
+  function pageDatabase(pages: number[] = []): AppDatabase {
+    return {
+      ...database(),
+      getFirstAsync: async (sql: string, params: readonly number[]) => {
+        expect(sql).toMatch(
+          /FROM quran_text AS q JOIN surahs AS s ON s\.number = q\.surah\s+WHERE q\.v2_page = \? ORDER BY q\.surah, q\.ayah LIMIT 1/,
+        );
+        pages.push(params[0]);
+        return SURAHS[params[0]] ?? null;
+      },
+    } as unknown as AppDatabase;
+  }
+
+  const load = (db: AppDatabase, language: "en" | "ar" = "en") =>
+    loadWidgetInput(db, { now: NOW, language, themeMode: "white", effectiveTheme: "white", clock: CLOCK });
+
+  it("reads today's first due page and names its surah as the reminders do", async () => {
+    jest.mocked(loadTodayWird).mockResolvedValueOnce(wird([562, 563], 40));
+    const asked: number[] = [];
+    expect((await load(pageDatabase(asked))).page).toEqual({
+      first: { page: 562, surah: "Surah Al-Mulk" },
+      start: null,
+    });
+    expect(asked).toEqual([562]);
+    jest.mocked(loadTodayWird).mockResolvedValueOnce(wird([562], 40));
+    expect((await load(pageDatabase(), "ar")).page?.first).toEqual({ page: 562, surah: "سورة الملك" });
+  });
+
+  it("names a beginner's first lines from the first page in the plan's order", async () => {
+    jest.mocked(loadTodayWird).mockResolvedValueOnce(wird([], 0));
+    const asked: number[] = [];
+    // Juz 'Amma first starts at the last page of the Mushaf.
+    expect((await load(pageDatabase(asked), "ar")).page).toEqual({
+      first: null,
+      start: { surah: "سورة الإخلاص", newLines: 3 },
+    });
+    expect(asked).toEqual([604]);
+    // Review only, or a page already memorized, is not a first-lines day.
+    jest.mocked(loadTodayWird).mockResolvedValueOnce(wird([], 0, { method: "review_only" }));
+    expect((await load(pageDatabase())).page).toEqual({ first: null, start: null });
+  });
+
+  it("reads no page for an ayah plan or without a plan, and survives a failed read", async () => {
+    jest.mocked(loadTodayWird).mockResolvedValueOnce(wird([], 0, { unit: "ayah" }));
+    expect((await load(pageDatabase())).page).toBeNull();
+    jest.mocked(loadTodayWird).mockResolvedValueOnce(null);
+    expect((await load(pageDatabase())).page).toBeNull();
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    jest.mocked(loadTodayWird).mockResolvedValueOnce(wird([562], 40));
+    const failing = {
+      ...database(),
+      getFirstAsync: async () => {
+        throw new Error("synthetic");
+      },
+    } as unknown as AppDatabase;
+    expect((await load(failing)).page).toBeNull();
     warn.mockRestore();
   });
 });

@@ -13,7 +13,9 @@ import { readLearnedTiming } from "@/lib/engagement/timing-load";
 import { addDays, deviceTimeZone, type LocalDate } from "@/lib/habit/dates";
 import { readHabitDays, readWirdTally } from "@/lib/habit/queries";
 import { habitDayRulesOf, readHabitSettings } from "@/lib/habit/settings";
+import { newPageOrder } from "@/lib/hifz/memorize";
 import { loadTodayWird, reviewLeftToday, type TodayWird } from "@/lib/hifz/pages";
+import { renderCopy } from "@/lib/engagement/copy";
 import { countDueRemediation, nextRemediationAt } from "@/lib/hifz/remediation";
 import { deviceClock, type DayClock } from "@/lib/notifications/clock";
 import { ramadanOn } from "@/lib/notifications/ramadan";
@@ -22,6 +24,7 @@ import { readPrayerLocation } from "@/lib/prayer/settings";
 import { createPrayerTimesLookup } from "@/lib/prayer/times";
 import type { ThemeMode, ThemePalette } from "@/lib/settings/context";
 import { WIDGET_PICK_SURFACE, widgetPickId, type WidgetLater, type WidgetPlanFacts } from "@/lib/widget/copy";
+import type { PageWidgetFacts } from "@/lib/widget/page";
 import { widgetAppearance } from "@/lib/widget/palette";
 import { readWidgetShowDeadline, readWidgetShowNumbers } from "@/lib/widget/settings";
 import { countAyahReviewsDue } from "@/lib/study/daily-queue";
@@ -152,6 +155,47 @@ async function readPlannedNotifications(db: AppDatabase, now: Date): Promise<num
   }
 }
 
+/**
+ * Engagement 4.10: the surah each page of the content widget starts with, named as the reminders
+ * name a surah ("Surah al-Mulk"), and today's first due page or a beginner's first lines. A failed
+ * read leaves the widget on "Your review is ready", which needs no page.
+ */
+async function readPageFacts(
+  db: AppDatabase,
+  wird: TodayWird | null,
+  language: "en" | "ar",
+): Promise<PageWidgetFacts | null> {
+  if (!wird || wird.plan.unit === "ayah") return null;
+  try {
+    const surahOf = async (page: number): Promise<string | null> => {
+      // The page's first ayah: the surah its top line belongs to.
+      const row = await db.getFirstAsync<{ name_arabic: string; name_english: string }>(
+        `SELECT s.name_arabic, s.name_english FROM quran_text AS q JOIN surahs AS s ON s.number = q.surah
+         WHERE q.v2_page = ? ORDER BY q.surah, q.ayah LIMIT 1`,
+        [page],
+      );
+      if (!row) return null;
+      const name = language === "ar" ? row.name_arabic.replace(/^سورة\s+/, "") : row.name_english;
+      return renderCopy("notifSurahName", { name }, { language }) ?? null;
+    };
+    const firstPage = wird.todo[0]?.page;
+    const firstSurah = firstPage === undefined ? null : await surahOf(firstPage);
+    // A beginner: new memorization planned and no page memorized or declared yet (DAY-START).
+    const startPage =
+      wird.plan.method !== "review_only" && wird.plan.newPerDay > 0 && wird.cards.length === 0
+        ? newPageOrder(wird.plan)[0]
+        : undefined;
+    const startSurah = startPage === undefined ? null : await surahOf(startPage);
+    return {
+      first: firstPage !== undefined && firstSurah ? { page: firstPage, surah: firstSurah } : null,
+      start: startSurah ? { surah: startSurah, newLines: wird.newLines } : null,
+    };
+  } catch (error) {
+    console.warn("[Widget] Could not read today's page:", error);
+    return null;
+  }
+}
+
 async function readLater(db: AppDatabase): Promise<WidgetLater | null> {
   try {
     const pending = await readLocalSetting(db, LOCAL_KEYS.remindLater, remindLaterSchema);
@@ -189,7 +233,7 @@ export async function loadWidgetInput(db: AppDatabase, options: WidgetLoadOption
     readLater(db),
   ]);
   const prayers = createPrayerTimesLookup(location);
-  const [facts, tally, learned] = await Promise.all([
+  const [facts, tally, learned, page] = await Promise.all([
     planFacts(db, { now, clock, wird, remediationDue, nextRemediation }),
     // Today's own progress toward the minimum, so the line says what is left (8.7 w.left).
     readWirdTally(db, { day: today, makeUp: false, settings: habitSettings }).catch((error: unknown) => {
@@ -198,6 +242,7 @@ export async function loadWidgetInput(db: AppDatabase, options: WidgetLoadOption
     }),
     // 3.8: the learned reminder time, V, F and the night plan's R, as the reminder plan reads them.
     readLearnedTiming(db, { now, clock, prefs, prayers, profile: habitSettings.profile, hijriOffset: habitSettings.hijriOffset }),
+    readPageFacts(db, wird, language),
   ]);
   const plan: WidgetPlanFacts = { ...facts, tally };
   const pastEvenings = new Map([...kinds].filter(([date]) => date < today));
@@ -243,5 +288,6 @@ export async function loadWidgetInput(db: AppDatabase, options: WidgetLoadOption
     notificationTimes,
     picks,
     shown,
+    page,
   };
 }

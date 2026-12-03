@@ -14,7 +14,7 @@ import { useWidgetPublishing } from "@/lib/widget/use-widget-publishing";
 const mockDb = { name: "synthetic" };
 let mockSupported = true;
 let mockPlacementListener: (() => void) | null = null;
-const mockPublish = jest.fn(async (_json: string) => ({ small: 1, medium: 0 }));
+const mockPublish = jest.fn(async (_json: string, _pageJson?: string | null) => ({ small: 1, medium: 0 }));
 const mockClear = jest.fn(async () => undefined);
 let mockSettings = { uiLanguage: "en", theme: "white", effectiveTheme: "white", isLoaded: true };
 let mockUserId: string | null = null;
@@ -25,7 +25,7 @@ jest.mock("@/lib/widget/platform", () => ({
     get supported() {
       return mockSupported;
     },
-    publish: (json: string) => mockPublish(json),
+    publish: (json: string, _celebrate?: boolean, pageJson?: string | null) => mockPublish(json, pageJson),
     clear: () => mockClear(),
     subscribePlacement: (listener: () => void) => {
       mockPlacementListener = listener;
@@ -355,6 +355,32 @@ describe("publishWidget (spec 6.4)", () => {
       .mockImplementation(async (_db, options) => stubInput(options.language, options.now, picks));
     await actualPublish.publishWidget(mockDb as never);
     expect(storePick).not.toHaveBeenCalled();
+  });
+
+  it("publishes the Today's page timeline with the Zayt widget's, and none without a plan (4.10)", async () => {
+    jest.mocked(loadWidgetInput).mockImplementation(async (_db, options) => ({
+      ...stubInput(options.language, options.now),
+      plan: {
+        date: options.now.toISOString().slice(0, 10),
+        plan: "pages",
+        reviewLeft: true,
+        pagesLeft: 2,
+        minutesLeft: 10,
+        moreDueAt: null,
+      },
+      page: { first: { page: 562, surah: "Surah Al-Mulk" }, start: null },
+    }));
+    actualPublish.setWidgetPublishOptions({ language: "en", themeMode: "white", effectiveTheme: "white" });
+    await expect(actualPublish.publishWidget(mockDb as never)).resolves.toMatchObject({ status: "published" });
+    const [json, pageJson] = mockPublish.mock.calls.at(-1)!;
+    const page = JSON.parse(pageJson!) as { version: number; generatedAt: number; entries: { title: string }[] };
+    expect(page.version).toBe(1);
+    expect(page.generatedAt).toBe((JSON.parse(json) as { generatedAt: number }).generatedAt);
+    expect(page.entries[0].title).toBe("Surah Al-Mulk, page 562");
+
+    jest.mocked(loadWidgetInput).mockImplementation(async (_db, options) => stubInput(options.language, options.now));
+    await actualPublish.publishWidget(mockDb as never);
+    expect(mockPublish.mock.calls.at(-1)![1]).toBeNull();
   });
 
   it("stores no line when native rejects the timeline", async () => {

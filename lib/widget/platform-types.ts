@@ -10,11 +10,12 @@ export type WidgetPlacement = Readonly<{ small: number; medium: number }>;
 export type WidgetPlatform = Readonly<{
   supported: boolean;
   /**
-   * Validates and stores the timeline JSON, re-renders every placed widget, and returns the placement.
-   * `celebrate` asks for the one-shot clip of a wird day or milestone earned in this app session.
+   * Validates and stores the timeline JSON and the "Today's page" timeline (engagement 4.10; null
+   * removes it), re-renders every placed widget, and returns the placement. `celebrate` asks for the
+   * one-shot clip of a wird day or milestone earned in this app session.
    */
-  publish: (json: string, celebrate?: boolean) => Promise<WidgetPlacement>;
-  /** Removes the stored timeline, so placed widgets show the neutral state. */
+  publish: (json: string, celebrate?: boolean, pageJson?: string | null) => Promise<WidgetPlacement>;
+  /** Removes both stored timelines, so placed widgets show the neutral state. */
   clear: () => Promise<void>;
   /**
    * Renders the stored timeline again without publishing (engagement 4.3, 4.7), for callers that run

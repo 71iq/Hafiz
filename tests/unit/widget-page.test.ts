@@ -1,0 +1,272 @@
+/**
+ * Engagement 4.10, D-24 (WP-20): the "Today's page" content widget's timeline, built over the Zayt
+ * widget's entries, and its contract with the Kotlin parser.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { addDays, type LocalDate } from "@/lib/habit/dates";
+import type { HabitDay } from "@/lib/habit/types";
+import { strings } from "@/lib/i18n/strings";
+import {
+  buildPageWidgetTimeline,
+  PAGE_WIDGET_DETAIL_MAX,
+  PAGE_WIDGET_TITLE_MAX,
+  PAGE_WIDGET_VERSION,
+  serializePageWidgetTimeline,
+  type PageWidgetEntry,
+  type PageWidgetFacts,
+  type PageWidgetTimeline,
+} from "@/lib/widget/page";
+import { WidgetTimelineError } from "@/lib/widget/schema";
+import { buildWidgetTimeline, widgetSittingPrayer, type WidgetBuildInput } from "@/lib/widget/timeline";
+import type { WidgetTimeline } from "@/lib/widget/types";
+import {
+  at,
+  CLOCK,
+  D,
+  days,
+  entryAt,
+  pagePlan,
+  prayerTimes,
+  widgetInput,
+  type WidgetOptions,
+} from "../jest/widget-input";
+
+const done = (from: LocalDate, to: LocalDate) => days("done", from, to);
+const day = (localDate: LocalDate, status: HabitDay["status"]): HabitDay => ({ localDate, status, fullMet: false });
+
+const PAGE: PageWidgetFacts = { first: { page: 562, surah: "Surah Al-Mulk" }, start: null };
+const PAGE_AR: PageWidgetFacts = { first: { page: 562, surah: "سورة الملك" }, start: null };
+
+function build(options: WidgetOptions = {}): { main: WidgetTimeline; page: PageWidgetTimeline | null } {
+  const input: WidgetBuildInput = widgetInput({ plan: pagePlan(D, 3), page: PAGE, ...options });
+  const main = buildWidgetTimeline(input);
+  const page = buildPageWidgetTimeline(main, {
+    clock: input.clockInput.clock,
+    plan: input.plan,
+    page: input.page ?? null,
+    language: input.language,
+    showNumbers: input.showNumbers,
+    minimum: input.minimum,
+    sittingPrayer: (date) => widgetSittingPrayer(input.clockInput, date),
+  });
+  return { main, page };
+}
+
+function pageAt(timeline: PageWidgetTimeline, instant: Date): PageWidgetEntry {
+  let found: PageWidgetEntry | null = null;
+  for (const entry of timeline.entries) if (entry.startsAt <= instant.getTime()) found = entry;
+  if (!found || instant.getTime() >= timeline.expiresAt) throw new Error(`No page entry at ${instant.toISOString()}`);
+  return found;
+}
+
+function entry(options: WidgetOptions = {}, instant: Date = options.now ?? at(D, 9)): PageWidgetEntry {
+  const { page } = build(options);
+  if (!page) throw new Error("No page timeline");
+  return pageAt(page, instant);
+}
+
+const OPEN = `${strings.en["w.a11y.open"]}.`;
+const HOME = `${strings.en["w.a11y.home"]}.`;
+
+describe("Today's page widget content (engagement 4.10)", () => {
+  it("shows today's first due page with today's pages and the minimum, and opens the step", () => {
+    const open = entry({ days: done("2026-11-11", "2026-11-22") });
+    expect(open).toMatchObject({
+      title: "Surah Al-Mulk, page 562",
+      detail: "Today: 3 pages, minimum 1 page",
+      tap: "wird",
+    });
+    expect(open.contentDescription).toBe(`Surah Al-Mulk, page 562. Today: 3 pages, minimum 1 page. ${OPEN}`);
+  });
+
+  it("words the page in Arabic with Arabic digits", () => {
+    const open = entry({ days: done("2026-11-11", "2026-11-22"), language: "ar", page: PAGE_AR });
+    expect(open.title).toBe("سورة الملك، صفحة ٥٦٢");
+    expect(open.detail).toBe("اليوم ٣ صفحات، والحد الأدنى صفحة واحدة");
+    expect(open.contentDescription.endsWith(`${strings.ar["w.a11y.open"]}.`)).toBe(true);
+  });
+
+  it("says the review is ready for later dates until LR-5, with the full minimum", () => {
+    // Today is done, so tomorrow opens as an ordinary day.
+    const { page } = build({ days: done("2026-11-11", D), plan: { ...pagePlan(D, 0), reviewLeft: false } });
+    const tomorrow = pageAt(page!, at(addDays(D, 1), 9));
+    expect(tomorrow).toMatchObject({ title: "Your review is ready", detail: "Minimum: 1 page", tap: "wird" });
+    // Later dates never name a page: today's first page is the only one known.
+    for (const item of page!.entries.filter((e) => CLOCK.dateOf(new Date(e.startsAt)) !== D)) {
+      expect(item.title).not.toMatch(/page \d/);
+    }
+  });
+
+  it("says the review is ready for an ayah plan, with the minimum in minutes", () => {
+    const ayah = { ...pagePlan(D, 0), plan: "ayah" as const };
+    expect(entry({ days: done("2026-11-11", "2026-11-22"), plan: ayah, page: null })).toMatchObject({
+      title: "Your review is ready",
+      detail: "Minimum: 5 minutes",
+      tap: "wird",
+    });
+  });
+
+  it("stops naming the page once more review comes due later today", () => {
+    const plan = { ...pagePlan(D, 3), moreDueAt: at(D, 15) };
+    const { page } = build({ days: done("2026-11-11", "2026-11-22"), plan });
+    expect(pageAt(page!, at(D, 9)).title).toBe("Surah Al-Mulk, page 562");
+    expect(pageAt(page!, at(D, 15)).title).toBe("Your review is ready");
+  });
+
+  it("says Done today and opens Home once the wird is done, naming the next sitting after a prayer anchor", () => {
+    const options: WidgetOptions = { days: done("2026-11-11", D), plan: { ...pagePlan(D, 0), reviewLeft: false } };
+    expect(entry(options)).toMatchObject({ title: "Done today", detail: null, tap: "home" });
+    expect(entry(options).contentDescription).toBe(`Done today. ${HOME}`);
+    const prayer: WidgetOptions = {
+      ...options,
+      prayers: prayerTimes,
+      anchor: { kind: "prayer", prayer: "fajr", offsetMinutes: 20 },
+    };
+    expect(entry(prayer)).toMatchObject({ title: "Done today", detail: "Next: tomorrow after Fajr" });
+    expect(entry({ ...prayer, language: "ar" })).toMatchObject({
+      title: "تمّ وِرد اليوم",
+      detail: "التالي: غدًا بعد الفجر",
+    });
+  });
+
+  it("keeps the page while review is left after the minimum, as Home does (DAY-KEPT, GOAL-04)", () => {
+    expect(entry({ days: done("2026-11-11", D), plan: pagePlan(D, 3) })).toMatchObject({
+      title: "Surah Al-Mulk, page 562",
+      detail: "Today counts. Review left",
+      tap: "wird",
+    });
+  });
+
+  it("names a beginner's first lines and their size", () => {
+    const start: PageWidgetFacts = { first: null, start: { surah: "Surah An-Nas", newLines: 3 } };
+    expect(entry({ days: [], plan: pagePlan(D, 0), page: start })).toMatchObject({
+      title: "Your first lines: Surah An-Nas",
+      detail: "3 new lines",
+      tap: "wird",
+    });
+    expect(entry({ days: [], plan: pagePlan(D, 0), page: start, showNumbers: false }).detail).toBeNull();
+  });
+
+  it("says yesterday still counts while its make-up is open", () => {
+    const makeUp = entry({ days: done("2026-11-11", "2026-11-21") });
+    expect(makeUp).toMatchObject({ title: "Surah Al-Mulk, page 562", detail: "Yesterday still counts", tap: "wird" });
+    expect(makeUp.contentDescription.endsWith(HOME)).toBe(true);
+  });
+
+  it("asks nothing on a day off and opens Home", () => {
+    expect(entry({ days: [...done("2026-11-11", "2026-11-22"), day(D, "excused")] })).toMatchObject({
+      title: "Surah Al-Mulk, page 562",
+      detail: null,
+      tap: "home",
+    });
+  });
+
+  it("keeps figures off the second line with Show numbers off, and the page reference on", () => {
+    expect(entry({ days: done("2026-11-11", "2026-11-22"), showNumbers: false })).toMatchObject({
+      title: "Surah Al-Mulk, page 562",
+      detail: null,
+    });
+  });
+
+  it("has no timeline without a hifz plan, so the widget shows its neutral state", () => {
+    expect(build({ plan: { ...pagePlan(D, 0), plan: "none" } }).page).toBeNull();
+  });
+
+  it("carries no count, Zayt, urgency or Quran text", () => {
+    const urgent = /midnight|tonight|hurry|left today|streak|\d+ (hours|days)/i;
+    for (const options of [
+      { days: done("2026-09-01", "2026-11-22"), now: at(D, 21, 30) },
+      { days: done("2026-09-01", "2026-11-22"), now: at(D, 23, 30) },
+      { days: done("2026-11-08", "2026-11-19"), now: at(D, 13) },
+    ] satisfies WidgetOptions[]) {
+      for (const item of build(options).page!.entries) {
+        expect([item.title, urgent.test(item.title)]).toEqual([item.title, false]);
+        expect([item.detail, urgent.test(item.detail ?? "")]).toEqual([item.detail, false]);
+      }
+    }
+  });
+});
+
+describe("Today's page widget timeline", () => {
+  it("follows the Zayt widget's entries, changes only with its content and ends with it", () => {
+    for (const language of ["en", "ar"] as const) {
+      const { main, page } = build({
+        days: done("2026-11-11", "2026-11-22"),
+        language,
+        page: language === "ar" ? PAGE_AR : PAGE,
+      });
+      expect(page!.generatedAt).toBe(main.generatedAt);
+      expect(page!.expiresAt).toBe(main.expiresAt);
+      expect(page!.entries.length).toBeLessThanOrEqual(main.entries.length);
+      const starts = new Set(main.entries.map((item) => item.startsAt));
+      for (const item of page!.entries) expect(starts.has(item.startsAt)).toBe(true);
+      for (let index = 1; index < page!.entries.length; index += 1) {
+        const [a, b] = [page!.entries[index - 1], page!.entries[index]];
+        expect([a.title, a.detail, a.tap]).not.toEqual([b.title, b.detail, b.tap]);
+      }
+      // At every Zayt entry the page widget is in the matching state: done opens Home, open the step.
+      for (const item of main.entries) {
+        const shown = pageAt(page!, new Date(item.startsAt));
+        if (item.state === "done") expect(shown.tap).toBe("home");
+      }
+      expect(page!.direction).toBe(language === "ar" ? "rtl" : "ltr");
+      expect(() => serializePageWidgetTimeline(page!)).not.toThrow();
+    }
+  });
+
+  it("keeps the worst titles and details within the contract", () => {
+    const long: PageWidgetFacts = { first: { page: 604, surah: "Surah Al-Muddaththir" }, start: null };
+    const minimum = { pages: 20, minutes: 240 };
+    const page = build({ days: done("2026-11-11", "2026-11-22"), page: long, minimum, plan: pagePlan(D, 99) }).page!;
+    const first = pageAt(page, at(D, 9));
+    expect(first.title).toBe("Surah Al-Muddaththir, page 604");
+    expect(first.title.length).toBeLessThanOrEqual(PAGE_WIDGET_TITLE_MAX);
+    expect(first.detail!.length).toBeLessThanOrEqual(PAGE_WIDGET_DETAIL_MAX);
+    const start = build({
+      days: [],
+      plan: pagePlan(D, 0),
+      page: { first: null, start: { surah: "Surah Al-Muddaththir", newLines: 15 } },
+    }).page!;
+    expect(pageAt(start, at(D, 9)).title.length).toBeLessThanOrEqual(PAGE_WIDGET_TITLE_MAX);
+  });
+
+  it("rejects what the Kotlin parser rejects", () => {
+    const page = build({ days: done("2026-11-11", "2026-11-22") }).page!;
+    const bad = (change: (copy: Record<string, unknown>) => void) => {
+      const copy = JSON.parse(JSON.stringify(page)) as Record<string, unknown>;
+      change(copy);
+      return () => serializePageWidgetTimeline(copy as unknown as PageWidgetTimeline);
+    };
+    expect(bad((copy) => (copy.version = 2))).toThrow(WidgetTimelineError);
+    expect(bad((copy) => ((copy.entries as Record<string, unknown>[])[0].extra = 1))).toThrow(WidgetTimelineError);
+    expect(bad((copy) => ((copy.entries as Record<string, unknown>[])[0].title = "x".repeat(49)))).toThrow(
+      WidgetTimelineError,
+    );
+    expect(bad((copy) => ((copy.entries as Record<string, unknown>[])[0].tap = "kahf"))).toThrow(WidgetTimelineError);
+    expect(bad((copy) => (copy.direction = "rtl"))).toThrow(WidgetTimelineError);
+    expect(bad((copy) => ((copy.entries as Record<string, unknown>[])[0].startsAt = page.generatedAt + 1))).toThrow(
+      WidgetTimelineError,
+    );
+  });
+
+  it("matches the Kotlin page contract", () => {
+    const kotlin = fs.readFileSync(
+      path.resolve(__dirname, "../../android/app/src/main/java/com/anonymous/hafiz/widget/WidgetTimeline.kt"),
+      "utf8",
+    );
+    expect(kotlin).toContain(`const val VERSION = ${PAGE_WIDGET_VERSION}`);
+    expect(kotlin).toContain(`const val TITLE_MAX = ${PAGE_WIDGET_TITLE_MAX}`);
+    expect(kotlin).toContain(`const val DETAIL_MAX = ${PAGE_WIDGET_DETAIL_MAX}`);
+    const keys = /private val ENTRY_KEYS = setOf\("startsAt", "title", "detail", "contentDescription", "tap"\)/;
+    expect(kotlin).toMatch(keys);
+    const page = build({ days: done("2026-11-11", "2026-11-22") }).page!;
+    expect(Object.keys(page.entries[0]).sort()).toEqual(["contentDescription", "detail", "startsAt", "tap", "title"]);
+  });
+
+  it("opens what the Zayt widget opens at the same minute of an open day", () => {
+    const now = at(D, 9);
+    const { main, page } = build({ days: done("2026-11-11", "2026-11-22"), now });
+    expect(entryAt(main, now).tap).toBe(pageAt(page!, now).tap);
+  });
+});

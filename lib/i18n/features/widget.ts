@@ -171,6 +171,13 @@ export const widgetStrings = {
     "w.a11y.open": "Double tap to open today's wird",
     "w.a11y.home": "Double tap to open Hafiz",
     "w.a11y.kahf": "Double tap to open Surah al-Kahf",
+    // Engagement 4.10, 8.7: the "Today's page" content widget. No count, no urgency, no Zayt.
+    "wp.next": "{{surah}}, page {{page}}",
+    "wp.today": "Today: {{pages}}, minimum {{step}}",
+    "wp.ayah": "Your review is ready",
+    "wp.done": "Done today",
+    "wp.next.sitting": "Next: {{nextSitting}}",
+    "wp.start": "Your first lines: {{surah}}",
     // One letter per weekday, Sunday first, for the 4 by 2 widget's week row.
     widgetWeekdayLetters: "S M T W T F S",
     // Settings > General > Home screen widget
@@ -354,6 +361,12 @@ export const widgetStrings = {
     "w.a11y.open": "النقر مرتين يفتح وِرد اليوم",
     "w.a11y.home": "النقر مرتين يفتح حافظ",
     "w.a11y.kahf": "النقر مرتين يفتح سورة الكهف",
+    "wp.next": "{{surah}}، صفحة {{page}}",
+    "wp.today": "اليوم {{pages}}، والحد الأدنى {{step}}",
+    "wp.ayah": "مراجعتك جاهزة",
+    "wp.done": "تمّ وِرد اليوم",
+    "wp.next.sitting": "التالي: {{nextSitting}}",
+    "wp.start": "أسطرك الأولى: {{surah}}",
     widgetWeekdayLetters: "ح ن ث ر خ ج س",
     widgetSettingsTitle: "أداة الشاشة الرئيسية",
     widgetAddTitle: "إضافة الأداة",

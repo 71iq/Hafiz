@@ -1365,6 +1365,15 @@
           "children": []
         },
         {
+          "id": "homewidget.page",
+          "title": "Today's page content widget: first due page, review ready, first lines or done, 2 by 2 and 4 by 2",
+          "kind": "widget",
+          "cases": ["WIDGET-09"],
+          "uses": ["home.hifzplan", "study.entry", "homewidget.publish", "homewidget.background"],
+          "native": true,
+          "children": []
+        },
+        {
           "id": "homewidget.offer",
           "title": "One-time session-end widget offer",
           "kind": "widget",

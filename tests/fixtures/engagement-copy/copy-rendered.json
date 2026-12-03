@@ -7539,6 +7539,42 @@
   "en": "No thanks",
   "ar": "لا، شكرًا"
  },
+ "wp.next": {
+  "en": "Surah al-Mulk, page 562",
+  "ar": "سورة الملك، صفحة ٥٦٢"
+ },
+ "wp.today": {
+  "en {\"unit\":\"pages\",\"pages\":1}": "Today: 1 page, minimum 1 page",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "اليوم صفحة واحدة، والحد الأدنى صفحة واحدة",
+  "en {\"unit\":\"pages\",\"pages\":2}": "Today: 2 pages, minimum 2 pages",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "اليوم صفحتان، والحد الأدنى صفحتان",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "Today: half a page, minimum half a page",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "اليوم نصف صفحة، والحد الأدنى نصف صفحة",
+  "en {\"unit\":\"lessThanPage\"}": "Today: less than a page, minimum less than a page",
+  "ar {\"unit\":\"lessThanPage\"}": "اليوم أقل من صفحة، والحد الأدنى أقل من صفحة",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "Today: 10 minutes, minimum 10 minutes",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "اليوم ١٠ دقائق، والحد الأدنى ١٠ دقائق",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "Today: 3 new lines, minimum 3 new lines",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "اليوم ٣ أسطر جديدة، والحد الأدنى ٣ أسطر جديدة",
+  "en {\"unit\":\"fewCards\"}": "Today: a few cards, minimum a few cards",
+  "ar {\"unit\":\"fewCards\"}": "اليوم بطاقات قليلة، والحد الأدنى بطاقات قليلة"
+ },
+ "wp.ayah": {
+  "en": "Your review is ready",
+  "ar": "مراجعتك جاهزة"
+ },
+ "wp.done": {
+  "en": "Done today",
+  "ar": "تمّ وِرد اليوم"
+ },
+ "wp.next.sitting": {
+  "en": "Next: tomorrow after Maghrib",
+  "ar": "التالي: غدًا بعد المغرب"
+ },
+ "wp.start": {
+  "en": "Your first lines: Surah al-Mulk",
+  "ar": "أسطرك الأولى: سورة الملك"
+ },
  "pr.streak": {
   "en": "Current streak",
   "ar": "السلسلة الحالية"
