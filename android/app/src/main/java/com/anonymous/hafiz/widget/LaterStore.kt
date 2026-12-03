@@ -85,9 +85,27 @@ object LaterStore {
     }
     if (!unacknowledged) {
       val waiting = offer?.optJSONObject("waiting")
+      if (offer != null) settleGate(context, offer, waiting)
       if (waiting == null) editor.remove(SET) else editor.putString(SET, waiting.put("tappedAt", 0L).toString())
     }
     editor.apply()
+  }
+
+  /**
+   * A tap raises today's gate; the replan that has seen the tap owns it from then on. While the plan
+   * keeps the Later the gate ends no later than the Later + gateMs; once the plan drops it (Later
+   * turned off, reminders off and on, a changed streak state, the day done) the gate goes, so it never
+   * holds a reminder JavaScript planned again. A Later planned in JavaScript gets no gate here.
+   */
+  private fun settleGate(context: Context, offer: JSONObject, waiting: JSONObject?) {
+    val date = offer.optString("date").takeIf { it.isNotEmpty() } ?: return
+    val key = "wird:$date"
+    val gates = context.getSharedPreferences(GATE_PREFS, Context.MODE_PRIVATE)
+    val held = gates.getLong(key, 0L)
+    if (held == 0L) return
+    val bound = if (waiting == null) 0L else waiting.optLong("at") + offer.optLong("gateMs", 30 * 60_000L)
+    if (bound <= 0L) gates.edit().remove(key).apply()
+    else if (held > bound) gates.edit().putLong(key, bound).apply()
   }
 
   private fun offer(context: Context, now: Long): JSONObject? {

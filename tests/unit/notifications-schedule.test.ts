@@ -75,6 +75,15 @@ jest.mock("@/lib/notifications/later-platform", () => ({
     setOffer: async (json: string | null, readAt: number) => {
       mockLater.offer = json;
       mockLater.readAt = readAt;
+      // LaterStore.saveOffer: the replan that saw the tap lowers today's gate to the Later it keeps,
+      // or clears it once the plan drops that Later.
+      const offer = json ? (JSON.parse(json) as { date: string; gateMs: number; waiting: { at: number } | null }) : null;
+      const key = offer ? `wird:${offer.date}` : null;
+      const held = key ? mockLater.gates.get(key) : undefined;
+      if (offer && key && held) {
+        if (!offer.waiting) mockLater.gates.delete(key);
+        else mockLater.gates.set(key, Math.min(held, offer.waiting.at + offer.gateMs));
+      }
     },
     readLog: async () => JSON.stringify(mockLater.log),
     ackLog: async (ids: readonly string[]) => {
@@ -1789,6 +1798,30 @@ describe("the native Later (2.8.1, D-40)", () => {
     expect(rows).toEqual([{ key: "later", data: JSON.stringify({ at: at(TODAY, 11, 5).getTime() }) }]);
   });
 
+  it("clears the Later's note and gate once a replan drops that Later", async () => {
+    await seed(lastDays(5));
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    const evening = eveningToday()!;
+    osFires(at(TODAY, 5, 21));
+    // Hafiz is closed: the widget's Later 100 minutes before the evening reminder lands after it.
+    const tap = new Date(evening.data.at - 100 * 60_000);
+    const osId = nativeLaterTap(tap, "widget")!;
+    const later = fake.scheduled.find((item) => item.osId === osId)!;
+    expect(later.data.at).toBeGreaterThan(evening.data.at);
+    await rescheduleReminders(store.db, { now: new Date(tap.getTime() + 5 * 60_000), language: "en" });
+    expect(eveningToday()).toBeUndefined();
+    expect(mockLater.gates.get(`wird:${TODAY}`)).toBe(later.data.at + 30 * 60_000);
+
+    // Later turned off in settings: the replan cancels it and plans the evening reminder again.
+    await writeReminderPref(store.db, { kind: "type", type: "remind_later", value: false });
+    await rescheduleReminders(store.db, { now: new Date(tap.getTime() + 10 * 60_000), language: "en" });
+    expect(fake.scheduled.some((item) => item.osId === osId)).toBe(false);
+    const again = eveningToday()!;
+    expect(again.data.gate).toBe(`wird:${TODAY}`);
+    expect(mockLater.gates.get(again.data.gate!) ?? 0).toBeLessThanOrEqual(again.data.at);
+    expect(JSON.parse(mockLater.offer!).waiting).toBeNull();
+  });
+
   it("shows no Later note once the day is done", async () => {
     await seed(lastDays(5));
     await rescheduleReminders(store.db, { now: at(TODAY, 9), language: "en" });
@@ -1798,6 +1831,7 @@ describe("the native Later (2.8.1, D-40)", () => {
     await rescheduleReminders(store.db, { now: at(TODAY, 10), language: "en" });
     expect(fake.scheduled.some((item) => item.osId === osId)).toBe(false);
     expect(JSON.parse(mockLater.offer!).waiting).toBeNull();
+    expect(mockLater.gates.has(`wird:${TODAY}`)).toBe(false);
     expect(mockLater.coverage).toEqual({ date: TODAY, until: at(addDays(TODAY, 1), 0).getTime(), allowMakeUp: false });
   });
 
