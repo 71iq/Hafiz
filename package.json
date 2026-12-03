@@ -23,6 +23,7 @@
     "test:dependency-security": "node --test --test-reporter=tap scripts/tests/brace-expansion.test.cjs scripts/tests/nanoid.test.cjs scripts/tests/js-yaml.test.cjs scripts/tests/xmldom.test.cjs scripts/tests/ws.test.cjs scripts/tests/source-map-js.test.cjs scripts/tests/tailwind-source-map.test.cjs scripts/tests/router-query-string.test.cjs",
     "test:metro-unicode": "node --test --test-reporter=tap scripts/tests/metro-unicode.test.cjs",
     "test:web-build": "node --test --test-reporter=tap scripts/tests/web-build.test.mjs",
+    "test:copy-packs": "node --test --test-reporter=tap scripts/tests/copy-packs.test.mjs",
     "build:web:test": "npm run build:web",
     "test:e2e:smoke": "npm run build:web:test && playwright test --project=smoke-chromium tests/e2e/smoke.spec.ts",
     "test:ui:phase": "node scripts/run-ui-phase.mjs",

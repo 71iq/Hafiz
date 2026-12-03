@@ -41,4 +41,7 @@ for source_dir in assets/data/tafsir-sources/*; do
   done
 done
 
+# Engagement D-38: reviewed copy packs and their manifest. A pack without a recorded review stops here.
+node scripts/publish-copy-packs.mjs content/copy-packs public/data/copy-packs
+
 echo "Done. Web data files copied to public/data/"
