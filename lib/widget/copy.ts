@@ -435,6 +435,8 @@ const FAMILIES = {
   calm: { id: "calm", zayt: zaytLines("calm", 13), plain: ["w.calm", "w.calm2"], fallback: "w.calm" },
   steady: { id: "steady", zayt: zaytLines("steady", 12), plain: ["w.steady", "w.steady2"], fallback: "w.shortSitting" },
   near: { id: "near", zayt: [], plain: ["w.near"], fallback: null },
+  // 2.9 month evening: how many wird days fill the ring, from V (8.7 w.month.close).
+  monthClose: { id: "monthClose", zayt: [], plain: ["w.month.close"], fallback: null },
   // Stake evenings name the step or the deadline in both voices; the pose carries Zayt's mood.
   graceStake: {
     id: "graceStake",
@@ -459,6 +461,8 @@ const FAMILIES = {
   done: { id: "done", zayt: zaytLines("done", 12), plain: ["w.done"], fallback: "w.done" },
   doneFull: { id: "doneFull", zayt: [], plain: ["w.done.full"], fallback: "w.done" },
   eve: { id: "eve", zayt: [], plain: ["w.eve"], fallback: "w.done" },
+  // 2.9 DAY-DONE monthMet: the day the ring filled.
+  monthMet: { id: "monthMet", zayt: [], plain: ["w.monthMet"], fallback: "w.done" },
   welcome: { id: "welcome", zayt: zaytLines("welcome", 4), plain: ["w.welcome"], fallback: "w.welcome" },
   safe: { id: "safe", zayt: [], plain: ["w.safe"], fallback: "w.safe" },
   milestone: {
@@ -683,6 +687,7 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
     days: streakNumbers && length > 0 ? length : null,
     milestoneDays: streakNumbers ? snapshot.nextMilestone : null,
     kDays: streakNumbers && facts.milestoneKind === "streak" ? facts.milestoneIn : null,
+    needDays: showNumbers && facts.monthGoal?.stillPossible ? facts.monthGoal.need : null,
     "path.short": pathShort,
   };
   const morning = clock.minutesOf(at) < NOON;
@@ -717,6 +722,10 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
         if (entryLevel === "steady" && moment.evening === "milestone" && at.getTime() >= darkAt(times)) {
           return [FAMILIES.near, FAMILIES.steady];
         }
+        // A month evening names the wird days the ring still needs, from V (2.9, 8.7).
+        if (entryLevel === "steady" && moment.evening === "month" && at.getTime() >= darkAt(times)) {
+          return [FAMILIES.monthClose, FAMILIES.steady];
+        }
         // Partial progress says what is left, so it never looks like a fresh day. Otherwise calm and
         // steady share the step lines, so the words hold through the day (D-10).
         return stepLeft && showNumbers ? [FAMILIES.left, FAMILIES.steady] : [FAMILIES.steady];
@@ -735,6 +744,9 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
         return [FAMILIES.earnbackDone];
       case "done":
         if (eve && values.milestoneDays) return [FAMILIES.eve];
+        // The day the month ring filled says so (2.9 DAY-DONE monthMet); off with Show numbers off,
+        // which hides the ring's count.
+        if (showNumbers && facts.monthGoal?.filledNow && snapshot.streak.doneToday) return [FAMILIES.monthMet];
         return [todayFull ? FAMILIES.doneFull : FAMILIES.done];
       case "welcome":
         return [FAMILIES.welcome];
@@ -768,7 +780,9 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
     chosenFamily?.id === "graceStake" ||
     chosenFamily?.id === "left" ||
     chosenFamily?.id === "eve" ||
-    chosenFamily?.id === "near";
+    chosenFamily?.id === "near" ||
+    chosenFamily?.id === "monthClose" ||
+    chosenFamily?.id === "monthMet";
 
   const yesterday = addDays(date, -1);
   const noteText = (note: Note): string | null => {

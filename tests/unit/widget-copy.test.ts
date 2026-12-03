@@ -15,6 +15,7 @@ import {
   widgetWeek,
 } from "@/lib/widget/copy";
 import { buildWidgetTimeline } from "@/lib/widget/timeline";
+import type { MonthGoal } from "@/lib/engagement/month";
 import { WIDGET_STATES, type WidgetEntry, type WidgetState } from "@/lib/widget/types";
 import {
   at,
@@ -231,6 +232,31 @@ describe("engagement 8.7 lines", () => {
     expect(entryAt(timeline, at(D, 21)).line).toBe("2 days to 14 days");
     expect(entryAt(timeline, at(D, 21)).lineKey).toBe(true);
     expect(entryAt(timeline, at(D, 19)).line).not.toMatch(/to 14/);
+  });
+
+  it("names the wird days the month ring needs on a month evening from V, and the day it fills (WP-19)", () => {
+    // 20 days: no streak or lifetime milestone within 3 days, grace held, so the month kind leads.
+    const close = { stillPossible: true, met: false, need: 3, count: 21, target: 24 } as unknown as MonthGoal;
+    const options: WidgetOptions = { days: done("2026-11-03", "2026-11-22"), now: at(D, 15), monthGoal: () => close };
+    const timeline = buildWidgetTimeline(widgetInput(options));
+    // A number keeps its noun on the same line (a no-break space after it).
+    expect(entryAt(timeline, at(D, 21)).line).toBe("3\u00a0wird days to fill the ring");
+    expect(entryAt(timeline, at(D, 21)).lineKey).toBe(true);
+    expect(entryAt(timeline, at(D, 19)).line).not.toMatch(/ring/);
+    const ar = buildWidgetTimeline(widgetInput({ ...options, language: "ar" }));
+    expect(entryAt(ar, at(D, 21)).line).toBe("يبقى ٣\u00a0أيام للدائرة");
+    // Show numbers off hides the count, so the line falls back to the step.
+    expect(entryAt(buildWidgetTimeline(widgetInput({ ...options, showNumbers: false })), at(D, 21)).line).not.toMatch(/ring/);
+
+    const filled = { stillPossible: true, met: true, need: 0, count: 24, target: 24 } as unknown as MonthGoal;
+    // 21 days, not the eve of a milestone, which would come first.
+    const doneDays = done("2026-11-03", D);
+    expect(entryFor("done", { days: doneDays, monthGoal: () => filled }).line).toBe("Month goal met!");
+    expect(entryFor("done", { days: doneDays, monthGoal: () => filled, language: "ar" }).line).toBe("تحقّق هدف الشهر!");
+    // A later wird day in a month already met says the usual done line.
+    expect(entryFor("done", { days: doneDays, monthGoal: () => ({ ...filled, count: 25 }) as MonthGoal }).line).not.toBe(
+      "Month goal met!",
+    );
   });
 
   it("answers when the next sitting is aloud on a done day with a prayer anchor, and names no clock time", () => {

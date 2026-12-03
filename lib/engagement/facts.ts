@@ -275,8 +275,11 @@ export function graceStakeReal(graceHeld: number, nextGraceIn: number): boolean 
   return graceHeld === 1 || (graceHeld >= 2 && nextGraceIn >= 4);
 }
 
-/** The month goal as WP-19 will compute it; only what the evening kind reads. */
-export type MonthGoalFact = Readonly<{ on: boolean; stillPossible: boolean; need: number }>;
+/**
+ * The month goal (lib/engagement/month.ts): what the evening kind reads, and `filledNow` when the
+ * latest wird day filled the ring (count reached the target), for the widget's w.monthMet.
+ */
+export type MonthGoalFact = Readonly<{ on: boolean; stillPossible: boolean; need: number; filledNow?: boolean }>;
 
 export type FactsInput = Readonly<{
   /**

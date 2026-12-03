@@ -196,7 +196,9 @@ export type MonthGoalLookup = (
 
 /** What the evening kind reads (2.5.1 month). */
 export function monthGoalFact(goal: MonthGoal | null): MonthGoalFact | null {
-  return goal ? { on: true, stillPossible: goal.stillPossible && !goal.met, need: goal.need } : null;
+  return goal
+    ? { on: true, stillPossible: goal.stillPossible && !goal.met, need: goal.need, filledNow: goal.met && goal.count === goal.target }
+    : null;
 }
 
 /** D-54: the accepted finish-strong sub-goal for a month, kept on this device. */
