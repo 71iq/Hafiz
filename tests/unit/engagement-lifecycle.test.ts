@@ -18,7 +18,7 @@
  * it.todo, named by the work package that turns it into an assertion.
  */
 import fs from "node:fs";
-import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
+import { addDays, diffDays, weekdayOf, type LocalDate } from "@/lib/habit/dates";
 import { graceBalance } from "@/lib/habit/grace";
 import { DEFAULT_HABIT_RULES, planOldRulesThrough, type HabitRules } from "@/lib/habit/rules-date";
 import { planSettlement } from "@/lib/habit/settle";
@@ -32,7 +32,9 @@ import { planNotifications, type DeliveredReminder } from "@/lib/notifications/p
 import { replayHabit } from "@/lib/notifications/habit-projection";
 import { engagementTimes } from "@/lib/engagement/clock";
 import { realDeadline } from "@/lib/engagement/deadline";
-import { deriveFacts } from "@/lib/engagement/facts";
+import { countFullWeeks, deriveFacts, isFullWeek } from "@/lib/engagement/facts";
+import { monthGoalForSettings } from "@/lib/engagement/month";
+import { parseHabitSettings } from "@/lib/habit/settings";
 import { describeStep, forecastStep, formatStep, makeUpStep } from "@/lib/engagement/step";
 import { WIRD_TYPES } from "@/lib/notifications/types";
 import {
@@ -1320,8 +1322,17 @@ describe("WP-09 planner honesty for Release A", () => {
     const days = simulate(byId("cp2-week-default-cadence"));
     const kinds = days.flatMap((day) => day.slots.filter((slot) => slot.type === "streak_at_risk").map((slot) => familyOf(slot.templateId)));
     expect(kinds).toHaveLength(7);
-    // Gain and at most two grace-stake evenings; the third kind is the month ring (WP-19).
+    // Gain and at most two grace-stake evenings; with no month goal set the month kind never comes.
     expect(new Set(kinds)).toEqual(new Set(["gain", "graceStake"]));
+    expect(kinds.filter((kind) => kind === "graceStake").length).toBeLessThanOrEqual(2);
+  });
+
+  it("cp2-week-default-cadence-month-end: with the month ring 5 days or less from full, the week has three evening kinds (WP-19)", () => {
+    const days = simulate(byId("cp2-week-default-cadence-month-end"));
+    const kinds = days.flatMap((day) => day.slots.filter((slot) => slot.type === "streak_at_risk").map((slot) => familyOf(slot.templateId)));
+    expect(kinds).toHaveLength(7);
+    expect(kinds).toContain("monthEvening");
+    expect(new Set(kinds).size).toBeGreaterThanOrEqual(3);
     expect(kinds.filter((kind) => kind === "graceStake").length).toBeLessThanOrEqual(2);
   });
 
@@ -1740,6 +1751,59 @@ describe("WP-04 widget v4", () => {
       for (const entry of caseOf(fixture).widget.en.entries) {
         expect([fixture.id, poses.includes(entry.pose ?? "rest"), scenes.includes(entry.scene)]).toEqual([fixture.id, true, true]);
       }
+    }
+  });
+});
+
+describe("WP-19 month ring and full weeks", () => {
+  const byId = (id: string) => {
+    const fixture = fixtures.find((candidate) => candidate.id === id);
+    if (!fixture) throw new Error(`no fixture ${id}`);
+    return fixture;
+  };
+  const monthOf = (fixture: Fixture, hijri?: (date: LocalDate) => ReturnType<typeof hijriDateOf>) => {
+    const c = caseOf(fixture);
+    return monthGoalForSettings({
+      days: c.days,
+      date: c.today,
+      settings: {
+        ...parseHabitSettings(new Map()),
+        monthGoal: fixture.future.monthGoal as number,
+        monthCalendar: fixture.future.monthCalendar === "hijri" ? "hijri" : "gregorian",
+        setupDate: fixture.setupDaysAgo !== undefined ? addDays(c.today, -fixture.setupDaysAgo) : null,
+      },
+      language: "en",
+      hijri,
+    })!;
+  };
+
+  it("cp3-month-impossible-day-12: the target drops on day 12 and finish strong is sized from the 20 days left (D-54)", () => {
+    expect(monthOf(byId("cp3-month-impossible-day-12"))).toMatchObject({
+      planned: 31,
+      target: 25,
+      count: 4,
+      stillPossible: false,
+      finishStrong: { k: 16, m: 20 },
+    });
+  });
+
+  it("cp2-hijri-month-8-missed: Jumada I 1448 counts 22 wird days of 30 planned", () => {
+    const fixture = byId("cp2-hijri-month-8-missed");
+    if (!hijriDateOf(fixture.today)) return; // no umalqura calendar in this runtime
+    expect(monthOf(fixture, hijriDateOf)).toMatchObject({ calendar: "hijri", count: 22, planned: 30, target: 24 });
+  });
+
+  it("v2-monthly-excuse-week-boundary: an excuse across a week boundary keeps both weeks full", () => {
+    const c = caseOf(byId("v2-monthly-excuse-week-boundary"));
+    const days = toDayMap(c.days);
+    // Today is a Thursday; Wednesday and Thursday weeks split the excuse (days -9 to -4) in two, and
+    // both weeks end inside the 20 kept days.
+    for (const weekStart of [3, 4]) {
+      const firstOf = (date: LocalDate) => addDays(date, -((weekdayOf(date) - weekStart + 7) % 7));
+      const [before, after] = [firstOf(addDays(c.today, -9)), firstOf(addDays(c.today, -4))];
+      expect(after).toBe(addDays(before, 7));
+      expect([isFullWeek(days, before), isFullWeek(days, after)]).toEqual([true, true]);
+      expect(countFullWeeks(days, c.today, weekStart)).toBe(2);
     }
   });
 });

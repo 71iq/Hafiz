@@ -101,3 +101,60 @@ describe("homeNextChange", () => {
     expect(stops).toContain(V.getTime());
   });
 });
+
+describe("month calendars and set-aside days (WP-19)", () => {
+  /** A Hijri stub: months alternate 30 and 29 days from 2026-11-01 (1 of month 6, year 1448). */
+  const LENGTHS = [30, 29, 30, 29];
+  const stubHijri = (date: LocalDate) => {
+    let offset = Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse("2026-11-01T00:00:00Z")) / 86_400_000);
+    if (offset < 0) return null;
+    for (let index = 0; index < LENGTHS.length; index += 1) {
+      if (offset < LENGTHS[index]) return { year: 1448, month: 6 + index, day: offset + 1 };
+      offset -= LENGTHS[index];
+    }
+    return null;
+  };
+
+  it("spans a 30-day and a 29-day Hijri month and ids them by Hijri year and month", () => {
+    const thirty = goal({ days: [], today: "2026-11-15", calendar: "hijri", hijri: stubHijri })!;
+    expect(thirty).toMatchObject({ id: "h:1448-06", calendar: "hijri", first: "2026-11-01", last: "2026-11-30", planned: 30, target: 24 });
+    const twentyNine = goal({ days: [], today: "2026-12-05", calendar: "hijri", hijri: stubHijri })!;
+    expect(twentyNine).toMatchObject({ id: "h:1448-07", first: "2026-12-01", last: "2026-12-29", planned: 29, target: 24 });
+    // The 1st of a Hijri month is its fresh start.
+    expect(goal({ days: [], today: "2026-12-30", calendar: "hijri", hijri: stubHijri })!).toMatchObject({ month: 8, firstDay: true });
+  });
+
+  it("uses the Gregorian month without a Hijri calendar, February included", () => {
+    const feb = goal({ days: [], today: "2027-02-10", calendar: "hijri", hijri: () => null })!;
+    expect(feb).toMatchObject({ id: "g:2027-02", calendar: "gregorian", first: "2027-02-01", last: "2027-02-28", planned: 28, target: 23 });
+    expect(goal({ days: [], today: "2028-02-10" })!).toMatchObject({ last: "2028-02-29", planned: 29 });
+  });
+
+  it("leaves rest, excused and paused days out of the planned days, but counts a wird done on a rest day", () => {
+    const fridays = (date: LocalDate) => new Date(`${date}T12:00:00Z`).getUTCDay() === 5;
+    const days: HabitDay[] = [
+      { localDate: "2026-12-01", status: "excused", fullMet: false },
+      { localDate: "2026-12-02", status: "paused", fullMet: false },
+      // 4 December is a Friday, a rest day with a wird done.
+      done("2026-12-04"),
+    ];
+    const month = goal({ days, today: "2026-12-05", setAside: fridays })!;
+    // 31 days less the 3 Fridays without a wird (the 4th has one), the excused and the paused day.
+    expect(month.planned).toBe(31 - 3 - 2);
+    expect(month.count).toBe(1);
+    expect(month.target).toBe(Math.ceil(0.8 * 26));
+  });
+
+  it("drops the target on the day it cannot fill and sizes finish strong from the days left (D-54)", () => {
+    // December: wird days on the 1st, 4th, 7th and 10th; on the 12th 4 + 20 days left < 25.
+    const days = ["2026-12-01", "2026-12-04", "2026-12-07", "2026-12-10"].map(done);
+    expect(goal({ days, today: "2026-12-11" })!).toMatchObject({ stillPossible: true, left: 21, finishStrong: null });
+    expect(goal({ days, today: "2026-12-12" })!).toMatchObject({
+      planned: 31,
+      target: 25,
+      count: 4,
+      stillPossible: false,
+      finishStrong: { k: 16, m: 20 },
+    });
+  });
+});

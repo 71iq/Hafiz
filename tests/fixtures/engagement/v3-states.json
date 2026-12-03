@@ -63,13 +63,19 @@
       "setupDaysAgo": 30,
       "history": [{ "from": -20, "to": -1, "status": "done" }],
       "simulate": { "days": 7, "doneAt": "21:30" },
-      "expect": { "headline": "at_risk", "streak": 20 },
-      "pending": [
-        {
-          "wp": "WP-19",
-          "rule": "the seven-day evening sitter sees at least three evening kinds once the month ring kind exists"
-        }
-      ]
+      "expect": { "headline": "at_risk", "streak": 20 }
+    },
+    {
+      "id": "cp2-week-default-cadence-month-end",
+      "title": "The same evening sitter in the last week of a month whose ring is nearly full",
+      "covers": ["cp2:week-default-cadence"],
+      "today": "2026-11-22",
+      "now": "03:00",
+      "setupDaysAgo": 30,
+      "history": [{ "from": -21, "to": -1, "status": "done" }],
+      "simulate": { "days": 7, "doneAt": "21:30" },
+      "expect": { "headline": "at_risk", "streak": 21 },
+      "future": { "monthGoal": 80, "monthCalendar": "gregorian" }
     },
     {
       "id": "cp2-week-default-cadence-bedtime",
@@ -266,14 +272,7 @@
         { "on": -3, "status": "none" }
       ],
       "expect": { "headline": "done_today", "todayStatus": "done" },
-      "future": { "monthCalendar": "hijri", "monthGoal": 80 },
-      "pending": [
-        {
-          "wp": "WP-19",
-          "rule": "the Hijri month ring for Jumada I 1448 counts 22 wird days of 30 planned; grace days are planned days that are not wird days",
-          "expect": { "count": 22, "planned": 30 }
-        }
-      ]
+      "future": { "monthCalendar": "hijri", "monthGoal": 80 }
     },
     {
       "id": "v2-post-midnight-sitter",
@@ -303,10 +302,7 @@
         { "from": -20, "to": -1, "status": "done" },
         { "from": -9, "to": -4, "status": "excused" }
       ],
-      "expect": { "headline": "at_risk" },
-      "pending": [
-        { "wp": "WP-19", "rule": "fullWeeks counts both weeks the excuse touches when every other day was a wird day" }
-      ]
+      "expect": { "headline": "at_risk" }
     },
     {
       "id": "v2-900-day-two-misses",

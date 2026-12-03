@@ -136,20 +136,7 @@
         { "on": -2, "status": "done" }
       ],
       "expect": { "headline": "at_risk", "streak": 1, "graceHeld": 0 },
-      "future": { "monthGoal": 80, "monthCalendar": "gregorian" },
-      "pending": [
-        {
-          "wp": "WP-19",
-          "rule": "monthGoal turns to finish strong once the target cannot be met (D-54)",
-          "expect": {
-            "planned": 31,
-            "target": 25,
-            "wirdDays": 4,
-            "stillPossible": false,
-            "finishStrong": { "k": 16, "m": 20 }
-          }
-        }
-      ]
+      "future": { "monthGoal": 80, "monthCalendar": "gregorian" }
     },
     {
       "id": "cp3-buddy-pause-60",
