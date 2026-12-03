@@ -73,7 +73,10 @@ export type LaterOffer = Readonly<{
     drops: readonly string[];
     marks: readonly Readonly<{ at: number; key: string; label: string }>[];
   }> | null;
-  /** The Later waiting today as the widget's note (w.note.laterSet), or null. */
+  /**
+   * The Later the plan keeps today as the widget's note (w.note.laterSet), or null. The receiver also
+   * lowers or clears today's gate to it (LaterStore.saveOffer).
+   */
   waiting: Readonly<{ from: number; until: number; at: number; label: string }> | null;
 }>;
 
@@ -139,6 +142,11 @@ export function buildLaterOffer(
     language: "en" | "ar";
     showNumbers: boolean;
     lockHidden?: boolean;
+    /**
+     * The Later this run's plan keeps for today, or none. The widget's note and the native gate follow
+     * it rather than the stored request, which a run that cancels the Later still read.
+     */
+    planned?: Date | null;
     render: (slot: PlannedSlot) => RenderedSlot;
   }>,
 ): LaterOffer {
@@ -150,7 +158,7 @@ export function buildLaterOffer(
   const snapshot = projectHabit(planner, today, now).snapshot;
   const fingerprint = streakFingerprint(snapshot);
   const pending = planner.remindLater;
-  const waitingAt = pending?.local_date === today ? new Date(pending.at) : null;
+  const waitingAt = input.planned ?? null;
   const waiting =
     waitingAt && Number.isFinite(waitingAt.getTime()) && waitingAt.getTime() > now.getTime()
       ? { from, until, at: waitingAt.getTime(), label: laterLabel(waitingAt, clock, language, showNumbers) }

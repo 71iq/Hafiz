@@ -1789,6 +1789,18 @@ describe("the native Later (2.8.1, D-40)", () => {
     expect(rows).toEqual([{ key: "later", data: JSON.stringify({ at: at(TODAY, 11, 5).getTime() }) }]);
   });
 
+  it("shows no Later note once the day is done", async () => {
+    await seed(lastDays(5));
+    await rescheduleReminders(store.db, { now: at(TODAY, 9), language: "en" });
+    const osId = nativeLaterTap(at(TODAY, 9, 5), "widget")!;
+    expect(fake.scheduled.find((item) => item.osId === osId)?.data.at).toBe(at(TODAY, 11, 5).getTime());
+    await seed([TODAY]);
+    await rescheduleReminders(store.db, { now: at(TODAY, 10), language: "en" });
+    expect(fake.scheduled.some((item) => item.osId === osId)).toBe(false);
+    expect(JSON.parse(mockLater.offer!).waiting).toBeNull();
+    expect(mockLater.coverage).toEqual({ date: TODAY, until: at(addDays(TODAY, 1), 0).getTime(), allowMakeUp: false });
+  });
+
   it("gates a done day's reminders until midnight, but not while yesterday's make-up stays open (2.9.2)", async () => {
     await seed([...lastDays(5), TODAY]);
     await rescheduleReminders(store.db, { now: at(TODAY, 9), language: "en" });

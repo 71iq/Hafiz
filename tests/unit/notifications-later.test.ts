@@ -310,6 +310,7 @@ describe("the native Later offer (D-40)", () => {
       scheduled: [],
       language: "en",
       showNumbers: true,
+      planned: hm(11 * 60 + 45),
       render,
     });
     expect(used.points).toEqual([]);
@@ -320,6 +321,18 @@ describe("the native Later offer (D-40)", () => {
       at: hm(11 * 60 + 45).getTime(),
       label: "Later: 11:45 AM",
     });
+    // The note follows the plan: a stored request the run's plan dropped shows none.
+    expect(
+      buildLaterOffer({
+        planner: { ...planner, remindLater: { at: hm(11 * 60 + 45).toISOString(), local_date: TODAY, fingerprint: "f" } },
+        log: [],
+        scheduled: [],
+        language: "en",
+        showNumbers: true,
+        planned: null,
+        render,
+      }).waiting,
+    ).toBeNull();
     const logged = buildLaterOffer({
       planner,
       log: [{ type: "remind_later", local_date: TODAY }],

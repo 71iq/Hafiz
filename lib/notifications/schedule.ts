@@ -958,6 +958,7 @@ async function writeLaterOffer(
   context: ReminderContext | null,
   readAt: number,
   render: ((slot: PlannedSlot) => DesiredReminder) | null,
+  plan: PlanResult | null,
 ): Promise<void> {
   if (!laterPlatform.supported) return;
   if (!context || !render) {
@@ -968,6 +969,7 @@ async function writeLaterOffer(
     reminderPlatform.listScheduled(),
     readWidgetShowNumbers(db).catch(() => true),
   ]);
+  const today = context.input.clock.dateOf(context.input.now);
   const offer = buildLaterOffer({
     planner: context.input,
     log: context.log,
@@ -975,6 +977,7 @@ async function writeLaterOffer(
     language: context.language,
     showNumbers,
     lockHidden: context.lockText,
+    planned: plan?.slots.find((slot) => slot.type === "remind_later" && slot.localDate === today)?.at ?? null,
     render,
   });
   await laterPlatform.setOffer(JSON.stringify(offer), readAt);
@@ -1066,7 +1069,7 @@ async function runReschedule(db: AppDatabase, now: Date, language?: Language, ba
   await dismissStale(presented, context, now, covered, makeUpOpen, reviewStillDue);
   if (!permitted || !context.prefs.enabled) {
     const cancelled = await cancelEverything(db, scheduled, now);
-    await writeLaterOffer(db, null, laterReadAt, null).catch((error: unknown) =>
+    await writeLaterOffer(db, null, laterReadAt, null, null).catch((error: unknown) =>
       console.warn("[Reminders] Could not clear the Later offer:", error),
     );
     return { status: permitted ? "disabled" : "no_permission", ...empty, cancelled };
@@ -1140,9 +1143,13 @@ async function runReschedule(db: AppDatabase, now: Date, language?: Language, ba
     }
   }
   // 2.8.1: the offer reads the reminders now held, so it names the ones a Later drops by their OS id.
-  await writeLaterOffer(db, context, laterReadAt, (slot) => renderDesired(context, [slot], covered ? today : null, exact)[0]).catch(
-    (error: unknown) => console.warn("[Reminders] Could not write the Later offer:", error),
-  );
+  await writeLaterOffer(
+    db,
+    context,
+    laterReadAt,
+    (slot) => renderDesired(context, [slot], covered ? today : null, exact)[0],
+    plan,
+  ).catch((error: unknown) => console.warn("[Reminders] Could not write the Later offer:", error));
   if (created > 0 || cancel.length > 0) notifyRemindersRescheduled();
   return { status: "scheduled", plan, kept: keep.length, created, cancelled: cancel.length, failed };
 }
