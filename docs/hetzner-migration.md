@@ -121,7 +121,11 @@ Edge Function changes reach it only when copied to
 prelive OAuth client, the same client as the `custom:quran-foundation` Auth
 provider; Quran Foundation production does not know this client.
 `/etc/hafiz/functions.env` holds its credentials, `QF_CONTENT_ENV=prelive` and
-the `QF_USER_*` settings. Caddy exposes only `/functions/v1/qf-content`.
+the `QF_USER_*` settings. Caddy exposes only `/functions/v1/qf-content` on the
+VM today. The repository's Caddyfile also routes `link-redeem` and `link-days`
+(engagement links, WP-21). Those functions, the links migration and the
+`links_enabled` flag (off by default) are not deployed; turning links on needs
+an administrator to copy both functions, reload Caddy and set the flag.
 Recitation does not depend on this: the built-in recitations play per-ayah
 files from the public verses.quran.foundation and quranicaudio CDNs
 (`lib/audio/public-ayah-audio.ts`), and the online list only adds reciters
