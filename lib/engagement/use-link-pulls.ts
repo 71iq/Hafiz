@@ -3,7 +3,7 @@ import { AppState } from "react-native";
 import { useAuthStore } from "@/lib/auth/store";
 import { useDatabaseStatus } from "@/lib/database/provider";
 import { refreshLinks } from "@/lib/engagement/links-load";
-import { subscribeSyncCompleted } from "@/lib/sync/events";
+import { subscribeSyncPulled } from "@/lib/sync/events";
 
 /**
  * Engagement spec v4, 6.9 and 3.13: pulls links when the app starts, comes to the foreground or the
@@ -11,8 +11,9 @@ import { subscribeSyncCompleted } from "@/lib/sync/events";
  * while any link exists. Offline or with links off, this does nothing visible (P-01).
  *
  * A signed-in device posts its days only after this run's first sync pull, once no restore consent
- * waits (links-load). A pull before that does not start the 5-minute wait, so the pull after a sync
- * that moved rows, such as the account restore, posts at once.
+ * waits (links-load). A pull before that does not start the 5-minute wait, so the pull after the
+ * run's first finished sync posts at once, even when that sync moved nothing (GR1-04: a reload after
+ * a buddy joined otherwise never posted the day already kept, and the buddy never saw it).
  */
 export function useLinkPulls(): void {
   const { db, isReady } = useDatabaseStatus();
@@ -31,7 +32,7 @@ export function useLinkPulls(): void {
     const appState = AppState.addEventListener("change", (state) => {
       if (state === "active") pull(false);
     });
-    const unsubscribeSync = subscribeSyncCompleted(() => pull(false));
+    const unsubscribeSync = subscribeSyncPulled(() => pull(false));
     return () => {
       active = false;
       appState.remove();

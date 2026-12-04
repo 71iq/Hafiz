@@ -21,7 +21,7 @@ import { getPendingSyncCount } from "@/lib/database/sync-queue";
 import { updateProfileStats } from "@/lib/fsrs/leaderboard-sync";
 import { isQfSyncEnabled } from "@/lib/quran-foundation/config";
 import { fullQfUserSync, getPendingQfSyncCount } from "@/lib/quran-foundation/user-sync";
-import { emitSyncCompleted, subscribeSyncQueued } from "@/lib/sync/events";
+import { emitSyncCompleted, emitSyncPulled, subscribeSyncQueued } from "@/lib/sync/events";
 import {
   getRestoreConsentView,
   registerRestoreConsentHandlers,
@@ -128,7 +128,10 @@ export async function runBackgroundSync(db: Parameters<typeof fullSync>[0]): Pro
   });
   try {
     const result = await fullSync(db);
-    if (isOrdinaryResult(result) && (result.pushed > 0 || result.pulled > 0)) emitSyncCompleted(result);
+    if (isOrdinaryResult(result)) {
+      emitSyncPulled();
+      if (result.pushed > 0 || result.pulled > 0) emitSyncCompleted(result);
+    }
     return result;
   } finally {
     if (physicalSyncRun === token) physicalSyncRun = null;
@@ -281,11 +284,12 @@ export function useSync() {
         // the local data now belongs to this account, and screens and the board refresh wait for it.
         const announce = (moved: SyncResult) => {
           if (!isOrdinaryResult(moved)) return;
-          if (!(moved.pushed > 0 || moved.pulled > 0 || moved.accountRestored || moved.restoreCompleted)) return;
           const holder = latestSyncView();
-          if (isCurrent() || (isAuthCurrent() && holder !== undefined && holder.holds(db, userId))) {
-            emitSyncCompleted(moved);
-          }
+          if (!(isCurrent() || (isAuthCurrent() && holder !== undefined && holder.holds(db, userId)))) return;
+          // Every finished run, moved or not: the link pull posts only after this run's first pull.
+          emitSyncPulled();
+          if (!(moved.pushed > 0 || moved.pulled > 0 || moved.accountRestored || moved.restoreCompleted)) return;
+          emitSyncCompleted(moved);
         };
         const result =
           mode.kind === "accept"
