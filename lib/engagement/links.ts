@@ -249,6 +249,11 @@ export function homeBuddies(links: readonly LinkView[]): string[] {
 
 export type ReceivedCheer = Readonly<{ linkId: string; kind: LinkCheerKind; from: string | null; at: string }>;
 
+/** One received cheer, for remembering that a reminder already carried it. */
+export function cheerKey(cheer: Pick<ReceivedCheer, "linkId" | "at">): string {
+  return `${cheer.linkId}|${cheer.at}`;
+}
+
 /**
  * 3.17: the cheers that arrived on the receiver's today (by the receiver's clock), oldest first. Home
  * shows them all day, so cheer.sent ("or when they open Hafiz") stays true for a receiver who already
@@ -271,14 +276,17 @@ export function cheersToday(
 
 /**
  * 3.17: the cheer that rides the receiver's next reminder today: the latest one with a name, other
- * than "Heard you today", which shows on Home only. Null when none waits.
+ * than "Heard you today", which shows on Home only, and other than one a reminder already carried
+ * (`spent`, by cheerKey), so one cheer is announced once. Null when none waits.
  */
 export function plannerCheer(
   cheers: readonly ReceivedCheer[],
-): Readonly<{ kind: "wave" | "together" | "cheer"; from: string }> | null {
+  spent: ReadonlySet<string> = new Set(),
+): Readonly<{ kind: "wave" | "together" | "cheer"; from: string; key: string }> | null {
   for (let index = cheers.length - 1; index >= 0; index -= 1) {
     const cheer = cheers[index];
-    if (cheer.kind !== "heard" && cheer.from) return { kind: cheer.kind, from: cheer.from };
+    if (cheer.kind === "heard" || !cheer.from || spent.has(cheerKey(cheer))) continue;
+    return { kind: cheer.kind, from: cheer.from, key: cheerKey(cheer) };
   }
   return null;
 }

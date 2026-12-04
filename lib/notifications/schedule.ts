@@ -129,7 +129,7 @@ import { getSmartDeckCandidateCardIds, SMART_DECK_IDS } from "@/lib/fsrs/smart-d
 import { readDailyDeckIds } from "@/lib/study/daily-decks";
 import type { NotificationLogRow, PlannedSlot, ReminderPrefs } from "@/lib/notifications/types";
 import { loadCopyPacks } from "@/lib/engagement/copy-packs-load";
-import { readLinkSurfaces, NO_LINKS } from "@/lib/engagement/links-read";
+import { readLinkSurfaces, recordCheerSlot, NO_LINKS } from "@/lib/engagement/links-read";
 
 const DAY_MS = 86_400_000;
 /** Days of the log a run reads for caps, late reminders and Later; the line history reads 90. */
@@ -166,6 +166,8 @@ export type ReminderContext = Readonly<{
   lockText: boolean;
   /** M-17: a link exists in the stored pull. */
   linked?: boolean;
+  /** 3.17: the cheerKey of input.cheer, recorded once a reminder carries it. */
+  cheerKey?: string | null;
 }>;
 
 const NO_REVIEW_LEFT: ReviewLeft = { hasPlan: false, left: false };
@@ -549,6 +551,7 @@ export async function loadReminderContext(
     prefs,
     input,
     linked: links.links.length > 0,
+    cheerKey: links.plannerCheer?.key ?? null,
     log,
     sessionStarts,
     ignored,
@@ -880,6 +883,15 @@ async function recordDoneToday(
  * finds a saved plan stores it again from that day. A failed write is logged and never stops the
  * schedule.
  */
+/** 3.17: the reminder that carries today's cheer, so a replan after it fires does not repeat the cheer. */
+async function recordPlannedCheer(db: DatabaseExecutor, context: ReminderContext, plan: PlanResult, now: Date): Promise<void> {
+  const slot = plan.cheerPlaced ? plan.slots.find((item) => item.cheer) : undefined;
+  if (!slot || !context.cheerKey) return;
+  await recordCheerSlot(db, context.cheerKey, slot.at, now).catch((error: unknown) =>
+    console.warn("[Reminders] Could not record the cheer's reminder:", error),
+  );
+}
+
 async function storeStartSince(db: DatabaseExecutor, context: ReminderContext): Promise<void> {
   if (!context.startSinceToStore) return;
   await writeLocalSetting(db, LOCAL_KEYS.startSince, context.startSinceToStore).catch((error: unknown) => {
@@ -1130,6 +1142,7 @@ async function runReschedule(db: AppDatabase, now: Date, language?: Language, ba
   const plan = planNotifications(context.input);
   await recordPlanFacts(db, plan, today, now, context.linked ?? false);
   await storeNotificationPicks(db, plan.slots, now);
+  await recordPlannedCheer(db, context, plan, now);
   await clearSpentRemindLater(db, context, plan);
   // No signal (iOS, or an older native build) keeps the key as Android 11 and older would: exact.
   const exact = signals?.exactAlarms ?? true;

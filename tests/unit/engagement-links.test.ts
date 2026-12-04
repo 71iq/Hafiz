@@ -16,7 +16,7 @@ import {
   type LinkCache,
   type LinkView,
 } from "@/lib/engagement/links";
-import { LINK_CACHE_KEY, LINK_CUES_KEY, readLinkSurfaces } from "@/lib/engagement/links-read";
+import { LINK_CACHE_KEY, LINK_CUES_KEY, readLinkSurfaces, recordCheerSlot } from "@/lib/engagement/links-read";
 import { openOutboxDatabase, type OutboxDatabase } from "@/tests/jest/outbox-sqlite";
 
 /**
@@ -266,7 +266,7 @@ describe("cheers (3.17, 8.2.17)", () => {
       ["cheer", "Maryam"],
     ]);
     // "Heard you today" shows on Home only, so the reminder carries the buddy's cheer.
-    expect(plannerCheer(cheers)).toEqual({ kind: "cheer", from: "Maryam" });
+    expect(plannerCheer(cheers)).toEqual({ kind: "cheer", from: "Maryam", key: `${ID(1)}|${TODAY}T15:00:00.000Z` });
     expect(plannerCheer(cheers.filter((cheer) => cheer.kind === "heard"))).toBeNull();
   });
 
@@ -383,10 +383,55 @@ describe("the stored pull, read offline (P-01)", () => {
       ]),
     );
     const open = await readLinkSurfaces(store.db, { child: false, keptToday: false, now, dateOf, userId: "user-a" });
-    expect(open.plannerCheer).toEqual({ kind: "wave", from: "Maryam" });
+    expect(open.plannerCheer).toEqual({ kind: "wave", from: "Maryam", key: `${ID(1)}|${TODAY}T15:00:00.000Z` });
     const kept = await readLinkSurfaces(store.db, { child: false, keptToday: true, now, dateOf, userId: "user-a" });
     expect(kept.cheers).toHaveLength(1);
     expect(kept.plannerCheer).toBeNull();
+  });
+
+  it("announces a cheer on one reminder: once that reminder's time passes, a replan leaves it out", async () => {
+    const waveAt = `${TODAY}T08:00:00.000Z`;
+    save(
+      LINK_CACHE_KEY,
+      cache(`${TODAY}T08:30:00.000Z`, [link({ cheersIn: [{ kind: "wave", localDate: TODAY, at: waveAt }] })]),
+    );
+    const read = (at: string) =>
+      readLinkSurfaces(store.db, { child: false, keptToday: false, now: new Date(at), dateOf, userId: "user-a" });
+    const morning = await read(`${TODAY}T09:00:00.000Z`);
+    expect(morning.plannerCheer?.kind).toBe("wave");
+    // The 10:00 reminder carries it. A replan at 09:30 may still move it.
+    await recordCheerSlot(
+      store.db,
+      morning.plannerCheer!.key,
+      new Date(`${TODAY}T10:00:00.000Z`),
+      new Date(`${TODAY}T09:00:00.000Z`),
+    );
+    expect((await read(`${TODAY}T09:30:00.000Z`)).plannerCheer?.kind).toBe("wave");
+    // After 10:00 the 14:00 replan puts no cheer on the evening reminder; Home still lists it.
+    const afternoon = await read(`${TODAY}T14:00:00.000Z`);
+    expect(afternoon.plannerCheer).toBeNull();
+    expect(afternoon.cheers).toHaveLength(1);
+    // A replan after the reminder fired never moves its time back to the future.
+    await recordCheerSlot(
+      store.db,
+      morning.plannerCheer!.key,
+      new Date(`${TODAY}T20:30:00.000Z`),
+      new Date(`${TODAY}T14:00:00.000Z`),
+    );
+    expect((await read(`${TODAY}T14:05:00.000Z`)).plannerCheer).toBeNull();
+    // A newer cheer still rides the next reminder.
+    save(
+      LINK_CACHE_KEY,
+      cache(`${TODAY}T15:30:00.000Z`, [
+        link({
+          cheersIn: [
+            { kind: "wave", localDate: TODAY, at: waveAt },
+            { kind: "cheer", localDate: TODAY, at: `${TODAY}T15:00:00.000Z` },
+          ],
+        }),
+      ]),
+    );
+    expect((await read(`${TODAY}T16:00:00.000Z`)).plannerCheer?.kind).toBe("cheer");
   });
 
   it("never shows another account's pull on this device", async () => {

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { DatabaseExecutor } from "@/lib/database/types";
+import { putUserSetting } from "@/lib/database/user-settings";
 import {
   buddiesKeptToday,
   cheersToday,
@@ -23,6 +24,8 @@ import { localDateOf, type LocalDate } from "@/lib/habit/dates";
  *   the next pull brings it back.
  * - device_engagement_link_cues: links whose "Tell me when {{buddy}} keeps today" is off (D-51).
  * - device_engagement_link_notes: links whose first-view note on days kept together was shown.
+ * - device_engagement_link_cheer_slots: the reminder time each received cheer was planned on, so a
+ *   cheer whose reminder time has passed is not announced again by a later replan (3.17).
  * - device_link_token: a child device's link token. It is a credential for the parent's link, not
  *   something Hafiz learned, so it is outside the device_engagement_ prefix that "Clear my engagement
  *   data" removes. None of these keys sync.
@@ -30,6 +33,7 @@ import { localDateOf, type LocalDate } from "@/lib/habit/dates";
 export const LINK_CACHE_KEY = "device_engagement_links";
 export const LINK_CUES_KEY = "device_engagement_link_cues";
 export const LINK_NOTES_KEY = "device_engagement_link_notes";
+export const LINK_CHEER_SLOTS_KEY = "device_engagement_link_cheer_slots";
 export const LINK_TOKEN_KEY = "device_link_token";
 
 export const linkIdList = z.array(z.string()).max(64);
@@ -64,6 +68,30 @@ export async function readLinkNotesSeen(db: DatabaseExecutor): Promise<Set<strin
   return new Set(parseLinkJson(await readLinkValue(db, LINK_NOTES_KEY), linkIdList) ?? []);
 }
 
+const cheerSlots = z.array(z.object({ key: z.string(), at: z.string() })).max(64);
+/** A cheer is no longer read after 36 hours (link_view), so its slot is kept two days. */
+const CHEER_SLOT_KEEP_MS = 2 * 24 * 3_600_000;
+
+/** The cheers a reminder already carried: their planned reminder time is at or before `now`. */
+export async function readSpentCheers(db: DatabaseExecutor, now: Date): Promise<Set<string>> {
+  const slots = parseLinkJson(await readLinkValue(db, LINK_CHEER_SLOTS_KEY), cheerSlots) ?? [];
+  return new Set(slots.filter((slot) => Date.parse(slot.at) <= now.getTime()).map((slot) => slot.key));
+}
+
+/**
+ * 3.17: the reminder at `at` carries cheer `key`. A replan before `at` moves it; once `at` has passed
+ * the cheer counts as delivered and plannerCheer skips it. A slot already passed is never moved.
+ */
+export async function recordCheerSlot(db: DatabaseExecutor, key: string, at: Date, now: Date): Promise<void> {
+  const slots = parseLinkJson(await readLinkValue(db, LINK_CHEER_SLOTS_KEY), cheerSlots) ?? [];
+  const recent = slots.filter((slot) => now.getTime() - Date.parse(slot.at) < CHEER_SLOT_KEEP_MS);
+  const held = recent.find((slot) => slot.key === key);
+  if (held && Date.parse(held.at) <= now.getTime()) return;
+  if (held?.at === at.toISOString() && recent.length === slots.length) return;
+  const next = [...recent.filter((slot) => slot.key !== key), { key, at: at.toISOString() }].slice(-64);
+  await putUserSetting(db, LINK_CHEER_SLOTS_KEY, JSON.stringify(next));
+}
+
 // ─── Change events ─────────────────────────────────────────────
 
 type Listener = () => void;
@@ -95,8 +123,8 @@ export type LinkSurfaceState = Readonly<{
   buddy: Readonly<{ name: string; togetherDays: number | null }> | null;
   /** 3.17: cheers that arrived today, for Home. */
   cheers: readonly ReceivedCheer[];
-  /** The cheer for the next reminder today. */
-  plannerCheer: Readonly<{ kind: "wave" | "together" | "cheer"; from: string }> | null;
+  /** The cheer for the next reminder today, with its cheerKey; one a reminder already carried is left out. */
+  plannerCheer: Readonly<{ kind: "wave" | "together" | "cheer"; from: string; key: string }> | null;
   /** The last pull is older than two background intervals (link.offline). */
   stale: boolean;
   /** When the last pull was made. */
@@ -136,8 +164,8 @@ export async function readLinkSurfaces(
   const userId = input.userId !== undefined ? input.userId : cache.mode === "account" ? currentUserId() : null;
   const links = linksFor(cache, { userId, child: input.child });
   if (links.length === 0) return NO_LINKS;
-  const cuesOff = await readLinkCuesOff(db);
   const now = input.now ?? new Date();
+  const [cuesOff, spent] = await Promise.all([readLinkCuesOff(db), readSpentCheers(db, now)]);
   const dateOf = input.dateOf ?? localDateOf;
   const today = dateOf(now);
   const cheers = cheersToday(links, { today, dateOf });
@@ -150,8 +178,9 @@ export async function readLinkSurfaces(
     homeBuddies: pulledToday ? homeBuddies(links) : [],
     buddy: name ? { name, togetherDays: togetherForBuddy(links, name) } : null,
     cheers,
-    // 3.17: a cheer to a receiver who already kept today adds nothing to a reminder.
-    plannerCheer: input.keptToday ? null : plannerCheer(cheers),
+    // 3.17: a cheer to a receiver who already kept today adds nothing to a reminder, and a cheer a
+    // reminder already carried is not announced again; Home still lists both.
+    plannerCheer: input.keptToday ? null : plannerCheer(cheers, spent),
     stale: now.getTime() - Date.parse(cache.fetchedAt) > LINK_STALE_MS,
     fetchedAt: cache.fetchedAt,
   };

@@ -2004,3 +2004,55 @@ describe("Hide reminder text on the lock screen (3.18)", () => {
     expect(fake.scheduled.find((item) => item.osId === osId)?.data.lockHidden).toBe(true);
   });
 });
+
+describe("a cheer on the reminders (3.17)", () => {
+  it("rides one reminder, and a replan after that reminder fires puts it on no other", async () => {
+    const { useAuthStore } = jest.requireActual("@/lib/auth/store") as typeof import("@/lib/auth/store");
+    useAuthStore.setState({ user: { id: "user-a" } as never });
+    try {
+      await seed(lastDays(5));
+      // A 10:00 reminder, then the evening one.
+      await writeReminderPref(store.db, { kind: "anchor", value: { kind: "clock", minutes: 10 * 60 } });
+      const waveAt = at(TODAY, 8).toISOString();
+      await putUserSetting(
+        store.db,
+        "device_engagement_links",
+        JSON.stringify({
+          mode: "account",
+          userId: "user-a",
+          fetchedAt: at(TODAY, 8, 30).toISOString(),
+          links: [
+            {
+              id: "00000000-0000-4000-8000-000000000001",
+              kind: "buddy",
+              role: "buddy",
+              name: "Maryam",
+              child: false,
+              otherKeptToday: false,
+              recitedToday: null,
+              together: null,
+              otherStreak: null,
+              shareKept: true,
+              shareTogether: true,
+              cheersIn: [{ kind: "wave", localDate: TODAY, at: waveAt }],
+              cheersSent: [],
+              createdAt: "2026-11-01T10:00:00.000Z",
+            },
+          ],
+        }),
+      );
+      const carrying = () =>
+        fake.scheduled.filter((item) => item.data.localDate === TODAY && item.request.body.includes("Maryam"));
+      await rescheduleReminders(store.db, { now: at(TODAY, 9), language: "en" });
+      expect(carrying()).toHaveLength(1);
+      const first = carrying()[0].data.at;
+      // A later reminder today is still to come after the one that carried the cheer.
+      expect(fake.scheduled.some((item) => item.data.localDate === TODAY && item.data.at > first)).toBe(true);
+      // The background replan after that reminder fired.
+      await rescheduleReminders(store.db, { now: new Date(first + 60_000), language: "en" });
+      expect(carrying().filter((item) => item.data.at > first + 60_000)).toEqual([]);
+    } finally {
+      useAuthStore.setState({ user: null });
+    }
+  });
+});
