@@ -185,13 +185,13 @@ describe("grace.ts and settle.ts share one replay", () => {
             expect(settled.has(addDays(write.localDate, -1))).toBe(true);
             expect(graceBalance(settled, write.localDate, rules)).toBeGreaterThan(0);
           }
-          const walked = settleGrace(new Map(days), today, new GraceWalk(rules), { now, makeUpCutoffFor: cutoff });
-          const graceOnly = new Map(days);
-          apply(
-            graceOnly,
-            writes.filter((entry) => entry.status === "grace"),
-          );
-          expect(graceBalance(graceOnly, today, rules)).toBe(walked.held);
+          // settle.ts's walk over the settled days holds what grace.ts's replay holds, and writes nothing.
+          // (An earn-back that joins a new-rule comeback is walked with its restored days, so the
+          // settled days, not the stored ones, are what both read.)
+          const walkedDays = new Map(settled);
+          const walked = settleGrace(walkedDays, today, new GraceWalk(rules), { now, makeUpCutoffFor: cutoff });
+          expect(walkedDays.size).toBe(settled.size);
+          expect(graceBalance(settled, today, rules)).toBe(walked.held);
           expect(
             planSettlement({ days: [...settled.values()], today, now, makeUpCutoffFor: cutoff, pause: null, rules }),
           ).toEqual([]);
@@ -264,54 +264,73 @@ describe("mixed versions on one history (D-05)", () => {
     settles: fc.array(fc.boolean(), { maxLength: 3 }),
   });
 
+  type Step = { event: Event; settles: boolean[] };
+  const mixedProperty = () =>
+    fc.property(fc.array(stepArb, { minLength: 5, maxLength: 60 }), fc.integer({ min: 0, max: 30 }), checkMixed);
+
+  function checkMixed(steps: readonly Step[], fromOffset: number) {
+    const from = addDays(START, fromOffset);
+    const shared = new Map<LocalDate, HabitDay>();
+    // The v4 device never ran an older client, so it marks nothing; 1.0.21 runs on another device.
+    const v4Rules = (): HabitRules => ({ from, oldRulesThrough: null });
+    const graceClaims: LocalDate[] = [];
+    const noGraceClaims: LocalDate[] = [];
+    let lifetime = 0;
+    steps.forEach((step, index) => {
+      const date = addDays(START, index);
+      for (const v4 of step.settles) settleAt(shared, date, afternoon(date), v4 ? v4Rules() : OLD);
+      live(shared, date, step.event);
+
+      // In the evening the v4 client opens: its settle pass writes its rows, as the app does on
+      // open, and it shows what they leave. (A view that never wrote let an earn-back window
+      // pass unrecorded, which no real open does.)
+      const rules = v4Rules();
+      settleAt(shared, date, evening(date), rules);
+      const v4View = shared;
+      const v4Held = graceBalance(v4View, addDays(date, 1), rules);
+      const run = computeStreak(v4View, date, { makeUpOpen: false, rules });
+      // The deployed balance on the same days, as 1.0.21 reads them after a sync.
+      if (run.startDay !== null && run.startDay >= from) {
+        expect(v4Held).toBeGreaterThanOrEqual(graceBalance(v4View, addDays(date, 1), OLD));
+      }
+      // Today is open and the run is alive: v4 says a grace day covers it, or that none does.
+      if (!v4View.has(date) && run.startDay !== null) (v4Held > 0 ? graceClaims : noGraceClaims).push(date);
+
+      const count = lifetimeWirdDays(shared, date);
+      expect(count).toBeGreaterThanOrEqual(lifetime);
+      lifetime = count;
+    });
+    // The v4 client opens once more after the last cutoff.
+    const end = addDays(START, steps.length + 1);
+    settleAt(shared, end, afternoon(end), v4Rules());
+    for (const claim of graceClaims) expect(shared.has(claim)).toBe(true);
+    // A day v4 said no grace day would cover is never covered by one an older client spent.
+    for (const claim of noGraceClaims) expect(shared.get(claim)?.status).not.toBe("grace");
+  }
+
   it("backs every grace claim with a grace row, never says no grace where 1.0.21 spends one, and never lowers lifetime", () => {
-    fc.assert(
-      fc.property(
-        fc.array(stepArb, { minLength: 5, maxLength: 60 }),
-        fc.integer({ min: 0, max: 30 }),
-        (steps, fromOffset) => {
-          const from = addDays(START, fromOffset);
-          const shared = new Map<LocalDate, HabitDay>();
-          // The v4 device never ran an older client, so it marks nothing; 1.0.21 runs on another device.
-          const v4Rules = (): HabitRules => ({ from, oldRulesThrough: null });
-          const graceClaims: LocalDate[] = [];
-          const noGraceClaims: LocalDate[] = [];
-          let lifetime = 0;
-          steps.forEach((step, index) => {
-            const date = addDays(START, index);
-            for (const v4 of step.settles) settleAt(shared, date, afternoon(date), v4 ? v4Rules() : OLD);
-            live(shared, date, step.event);
+    fc.assert(mixedProperty(), { numRuns: 300 });
+  });
 
-            // In the evening, what each client shows after its own settle.
-            const view = (rules: HabitRules) => {
-              const settled = new Map(shared);
-              settleAt(settled, date, evening(date), rules);
-              return settled;
-            };
-            const rules = v4Rules();
-            const v4View = view(rules);
-            const v4Held = graceBalance(v4View, addDays(date, 1), rules);
-            const run = computeStreak(v4View, date, { makeUpOpen: false, rules });
-            // The deployed balance on the same days, as 1.0.21 reads them after a sync.
-            if (run.startDay !== null && run.startDay >= from) {
-              expect(v4Held).toBeGreaterThanOrEqual(graceBalance(v4View, addDays(date, 1), OLD));
-            }
-            // Today is open and the run is alive: v4 says a grace day covers it, or that none does.
-            if (!v4View.has(date) && run.startDay !== null) (v4Held > 0 ? graceClaims : noGraceClaims).push(date);
-
-            const count = lifetimeWirdDays(shared, date);
-            expect(count).toBeGreaterThanOrEqual(lifetime);
-            lifetime = count;
-          });
-          // The v4 client opens once more after the last cutoff.
-          const end = addDays(START, steps.length + 1);
-          settleAt(shared, end, afternoon(end), v4Rules());
-          for (const claim of graceClaims) expect(shared.has(claim)).toBe(true);
-          // A day v4 said no grace day would cover is never covered by one an older client spent.
-          for (const claim of noGraceClaims) expect(shared.get(claim)?.status).not.toBe("grace");
-        },
-      ),
-      { numRuns: 300 },
+  // WP-11 found this seed: a 1.0.21 settle wrote an earn-back by its own length rule, which joined the
+  // comeback days (a new-rule run with its first-day grant) to a run with no grace left, after v4 had
+  // said a grace day covered the next miss. Kept pinned so it runs every time, not one run in many.
+  it("keeps the grace v4 named when 1.0.21 later earns the run back (seed -1185223863)", () => {
+    fc.assert(mixedProperty(), { numRuns: 300, seed: -1185223863 });
+    const recite = (count: number): Step[] => Array.from({ length: count }, () => ({ event: "recite", settles: [] }));
+    const one = (event: Event, settles: boolean[] = []): Step[] => [{ event, settles }];
+    checkMixed(
+      [
+        ...recite(4),
+        ...one("excuse"),
+        ...one("miss"),
+        ...one("excuse"),
+        ...one("miss"),
+        ...recite(3),
+        ...one("miss"),
+        ...one("recite", [false]),
+      ],
+      0,
     );
   });
 });

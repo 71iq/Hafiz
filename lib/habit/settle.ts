@@ -2,7 +2,7 @@ import { addDays, datesBetween, type LocalDate } from "@/lib/habit/dates";
 import { findEarnBack } from "@/lib/habit/earn-back";
 import { GraceWalk } from "@/lib/habit/grace";
 import { isRestDay, type RestWeekdays } from "@/lib/habit/rest-days";
-import { DEFAULT_HABIT_RULES, type HabitRules } from "@/lib/habit/rules-date";
+import { DEFAULT_HABIT_RULES, rulesOfRun, type HabitRules } from "@/lib/habit/rules-date";
 import { toDayMap } from "@/lib/habit/streak";
 import type { DayStatus, HabitDay, HabitPause } from "@/lib/habit/types";
 
@@ -112,22 +112,56 @@ export function planSettlement(input: SettlementInput): SettlementWrite[] {
 
   // The gap that was never settled (the app stayed closed, or the next day's wird came from another
   // device) still gets the grace the rules gave it.
-  settleGrace(days, today, new GraceWalk(rules), {
-    now,
-    makeUpCutoffFor,
-    onGrace: (date) => writes.push({ localDate: date, status: "grace" }),
-    rest: input.rest,
-    onRest: (date) => writes.push({ localDate: date, status: "paused" }),
-  });
+  const unsettled = new Map(days);
+  const walkWrites = settleWalk(days, input, rules);
 
   const earnBack = findEarnBack(days, today, {
     makeUpOpen: isMakeUpOpen(input),
     rules,
     declined: input.earnBackDeclined,
   });
+  if (earnBack?.succeeded && comebackIsNewRun(days, earnBack.lastDay, today, rules)) {
+    // D-05: the restored days join the broken run to the comeback days, which this walk took for a
+    // new-rule run with its own first-day grant. Walk again with them in place, so no grace day rests
+    // on a grant the joined run does not have.
+    for (const date of earnBack.restoreDays)
+      unsettled.set(date, { localDate: date, status: "earned_back", fullMet: false });
+    days.clear();
+    for (const [date, day] of unsettled) days.set(date, day);
+    writes.push(...settleWalk(days, input, rules));
+    for (const date of earnBack.restoreDays) writes.push({ localDate: date, status: "earned_back" });
+    return writes;
+  }
+  writes.push(...walkWrites);
   if (earnBack?.succeeded) {
     for (const date of earnBack.restoreDays) record(date, "earned_back");
   }
 
   return writes;
+}
+
+/** Rest and grace days from one walk over the whole history (steps 1 and 3); `days` gains them. */
+function settleWalk(days: Map<LocalDate, HabitDay>, input: SettlementInput, rules: HabitRules): SettlementWrite[] {
+  const writes: SettlementWrite[] = [];
+  settleGrace(days, input.today, new GraceWalk(rules), {
+    now: input.now,
+    makeUpCutoffFor: input.makeUpCutoffFor,
+    onGrace: (date) => writes.push({ localDate: date, status: "grace" }),
+    rest: input.rest,
+    onRest: (date) => writes.push({ localDate: date, status: "paused" }),
+  });
+  return writes;
+}
+
+/** Whether the first covered day after a broken run's last day started a new-rule run (D-02). */
+function comebackIsNewRun(
+  days: ReadonlyMap<LocalDate, HabitDay>,
+  lastDay: LocalDate,
+  today: LocalDate,
+  rules: HabitRules,
+): boolean {
+  for (let date = addDays(lastDay, 2); date <= today; date = addDays(date, 1)) {
+    if (days.has(date)) return rulesOfRun(date, rules) === "new";
+  }
+  return false;
 }

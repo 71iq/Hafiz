@@ -64,6 +64,10 @@ export class GraceCounter {
  *   Those clients write no heartbeat, so every new-rule run is treated this way. A run only ends
  *   when both balances are 0, so the larger one rarely differs from the run's own.
  * Any grace row spends one from both balances, whoever wrote it; neither goes below 0.
+ * - An earned-back day joins the broken run to the comeback days, which until then were a run of their
+ *   own and had its first-day grant. The grant cadence restarts after it, so the first wird day after
+ *   an earn-back still grants one: a later earn-back row, including one a 1.0.21 client writes from its
+ *   own length rule, never takes back grace this client already said covers a day.
  *
  * Feed covered days with `covered` and days nothing covers with `uncovered`. A run of uncovered days
  * at the end may still be made up or settled, so it ends the run only once a covered day follows it.
@@ -73,6 +77,8 @@ export class GraceWalk {
   private start: LocalDate | null = null;
   private runRules: RunRules = "new";
   private wirdDays = 0;
+  /** Wird days since the run's start or its latest earned-back day, for the grant cadence. */
+  private sinceGrant = 0;
   private perRun = 0;
   private gap = false;
   private lastDate: LocalDate | null = null;
@@ -89,6 +95,7 @@ export class GraceWalk {
     copy.start = this.start;
     copy.runRules = this.runRules;
     copy.wirdDays = this.wirdDays;
+    copy.sinceGrant = this.sinceGrant;
     copy.perRun = this.perRun;
     copy.gap = this.gap;
     copy.lastDate = this.lastDate;
@@ -109,9 +116,11 @@ export class GraceWalk {
       this.perRun = Math.max(0, this.perRun - 1);
       return;
     }
+    if (status === "earned_back") this.sinceGrant = 0;
     if (!RECITED_STATUSES.has(status)) return;
     this.wirdDays += 1;
-    if ((this.wirdDays - 1) % GRACE_AWARD_EVERY === 0) {
+    this.sinceGrant += 1;
+    if ((this.sinceGrant - 1) % GRACE_AWARD_EVERY === 0) {
       const cap = this.wirdDays >= RUN_LONG_HOLD_FROM ? RUN_LONG_MAX_HELD : GRACE_MAX_HELD;
       this.perRun = Math.min(cap, this.perRun + 1);
     }
@@ -142,14 +151,15 @@ export class GraceWalk {
   /** Wird days until the run's next grace grant by its own rule (2.4 nextGraceIn). */
   get nextGraceIn(): number {
     if (this.start !== null && this.runRules === "old") return this.deployed.nextAwardIn;
-    if (this.start === null || this.wirdDays === 0) return 1;
-    return GRACE_AWARD_EVERY - ((this.wirdDays - 1) % GRACE_AWARD_EVERY);
+    if (this.start === null || this.sinceGrant === 0) return 1;
+    return GRACE_AWARD_EVERY - ((this.sinceGrant - 1) % GRACE_AWARD_EVERY);
   }
 
   private startRun(date: LocalDate): void {
     this.start = date;
     this.runRules = rulesOfRun(date, this.rules);
     this.wirdDays = 0;
+    this.sinceGrant = 0;
     this.perRun = 0;
   }
 }
