@@ -11,6 +11,7 @@ import { putUserSetting } from "@/lib/database/user-settings";
 import { readAddressForm } from "@/lib/engagement/address";
 import { lifetimeThrough } from "@/lib/engagement/facts";
 import { homeMonthGoal } from "@/lib/engagement/home-load";
+import { isInviteOffer } from "@/lib/engagement/invite";
 import { logEngagement, readEngagementLog, readLastPickBefore, readPicks, storePick } from "@/lib/engagement/log";
 import { wholeMinutes } from "@/lib/engagement/step";
 import {
@@ -260,7 +261,8 @@ export async function loadSessionEndContext(
       notesSeen,
       offers: {
         pace,
-        shownToday: offersToday.some((entry) => entry.surface === SESSION_SURFACE),
+        // D-55: Home's first-week invite (GR1-03) is that day's one offer too.
+        shownToday: offersToday.some((entry) => entry.surface === SESSION_SURFACE || isInviteOffer(entry)),
         permission: permission && prefs?.enabled ? { ...permission, anchor: prefs.anchor } : null,
         anchor: prefs?.anchor ?? null,
         // Today's time for the anchor, from saved prayer times or the fallback clock times.

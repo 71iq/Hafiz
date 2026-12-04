@@ -159,6 +159,24 @@ describe("LinksSheet (6.9)", () => {
     await waitFor(() => expect(view.getByText("That code didn't work. Check it, or ask for a new one.")).toBeTruthy());
   });
 
+  it("asks for the first-week invite's code as soon as it opens, once (GR1-03)", async () => {
+    savePull([]);
+    const { createLinkInvite } = jest.requireMock("@/lib/engagement/links-load") as { createLinkInvite: jest.Mock };
+    createLinkInvite.mockClear();
+    const view = render(
+      <SafeAreaProvider
+        initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}
+      >
+        <DirectionProvider dir="ltr">
+          <LinksSheet open onClose={jest.fn()} db={store.db} language="en" onSignIn={jest.fn()} start="teacher" />
+        </DirectionProvider>
+      </SafeAreaProvider>,
+    );
+    await waitFor(() => expect(view.getByText("Code: K7Q2MX")).toBeTruthy());
+    expect(view.getByText(/Your teacher enters this code/)).toBeTruthy();
+    expect(createLinkInvite.mock.calls.map(([want]) => want)).toEqual(["teacher"]);
+  });
+
   it("says a pull is not synced yet, and on Android in the Rare bucket that cheers may wait", async () => {
     jest.replaceProperty(Platform, "OS", "android");
     const old = new Date(Date.now() - 5 * 3_600_000).toISOString();

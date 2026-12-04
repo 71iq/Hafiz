@@ -4731,6 +4731,18 @@
   "en": "Invite a buddy",
   "ar": "دعوة صديق"
  },
+ "home.invite.title": {
+  "en": "Keep your wird with someone",
+  "ar": "وِردك مع رفيق"
+ },
+ "home.invite.body": {
+  "en": "A buddy or your teacher sees only \"Kept today\", and you can send each other one cheer a day.",
+  "ar": "لا يرى الصديق أو المعلّم إلا «احتُسب اليوم»، ويمكنكما تبادل تحية واحدة في اليوم."
+ },
+ "home.invite.later": {
+  "en": "Not now",
+  "ar": "ليس الآن"
+ },
  "link.inviteTeacher": {
   "en": "Link your teacher",
   "ar": "ربط معلّمك"

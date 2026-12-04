@@ -155,6 +155,12 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "Arabic address choices use RTL labels and selected states on Welcome and in settings.",
   ),
   entry(
+    "components/habit/FirstWeekInviteCard.tsx",
+    "card",
+    "rntl",
+    "Title, body and the three stacked buttons follow the interface direction (first-week-invite GR1-03).",
+  ),
+  entry(
     "components/habit/HabitBreakSheet.tsx",
     "overlay",
     "rntl",

@@ -580,6 +580,15 @@
           "children": []
         },
         {
+          "id": "home.invite",
+          "title": "First-week invite: a buddy or your teacher, once",
+          "kind": "widget",
+          "cases": ["WIRD-28"],
+          "uses": ["settings.wird.links", "study.endscreen"],
+          "native": false,
+          "children": []
+        },
+        {
           "id": "home.welcomeback.plans",
           "title": "One welcome back for every plan: tiers, lighter week, return question, elsewhere",
           "kind": "widget",

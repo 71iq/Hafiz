@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Platform, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { Button } from "@/components/ui/Button";
@@ -46,6 +46,8 @@ type Props = {
   s: UIStrings;
   minimum: StepAmount;
   cutoff: string;
+  /** Whether a setup offer is on screen, so Home's first-week invite waits (D-55, GR1-03). */
+  onOfferShown?: (shown: boolean) => void;
 };
 
 export function HomeSetupCard(props: Props) {
@@ -74,6 +76,11 @@ export function HomeSetupCard(props: Props) {
       };
     }, [db, language, overview]),
   );
+  const shown = offer !== null && offer.step !== closedStep;
+  const onOfferShown = props.onOfferShown;
+  useEffect(() => {
+    onOfferShown?.(shown);
+  }, [onOfferShown, shown]);
   return offer && offer.step !== closedStep ? (
     <SetupChoice key={offer.step} {...props} offer={offer} close={() => setClosedStep(offer.step)} />
   ) : null;

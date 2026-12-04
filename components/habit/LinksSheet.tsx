@@ -47,6 +47,8 @@ type Props = {
   language: "en" | "ar";
   /** Opens sign-in, for an adult without an account (link.signIn). */
   onSignIn: () => void;
+  /** GR1-03: the first-week invite opens the sheet and asks for this code at once, if it is offered. */
+  start?: "buddy" | "teacher" | null;
 };
 
 type Loaded = Readonly<{
@@ -77,7 +79,7 @@ const CODE_PATTERN = /^[A-Za-z2-9-\s]{6,10}$/;
  * Each link shows only "Kept today", "Recited to you today", the days kept together, a child's
  * streak for its parent, the per-link switches, one preset cheer a day and Leave.
  */
-export function LinksSheet({ open, onClose, db, language, onSignIn }: Props) {
+export function LinksSheet({ open, onClose, db, language, onSignIn, start = null }: Props) {
   const dir = language === "ar" ? "rtl" : "ltr";
   const userId = useAuthStore((state) => state.user?.id ?? null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -232,6 +234,17 @@ export function LinksSheet({ open, onClose, db, language, onSignIn }: Props) {
   };
 
   const offers = loaded ? linkOffers({ links: loaded.links, child: loaded.child, signedIn: userId !== null }) : null;
+  // The first-week invite's choice runs once per opening, after the links load, where it is offered.
+  const started = useRef(false);
+  useEffect(() => {
+    if (!open) started.current = false;
+  }, [open]);
+  useEffect(() => {
+    if (!open || !start || !offers || started.current || code) return;
+    started.current = true;
+    if (offers[start]) void invite(start);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per opening when the offers load.
+  }, [open, start, offers?.buddy, offers?.teacher]);
   const canJoin = loaded ? (loaded.child ? offers?.parentCode : userId !== null) : false;
 
   const label = (text: string, strong = false) => (

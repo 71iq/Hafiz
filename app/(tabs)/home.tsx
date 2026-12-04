@@ -70,6 +70,8 @@ import { useHabitOverview } from "@/lib/habit/use-habit-overview";
 import { markFullWirdIfComplete } from "@/lib/habit/queries";
 import { WirdPlanCard } from "@/components/hifz/WirdPlanCard";
 import { HomeSetupCard } from "@/components/habit/HomeSetupCard";
+import { FirstWeekInviteCard } from "@/components/habit/FirstWeekInviteCard";
+import { LinksSheet } from "@/components/habit/LinksSheet";
 import { ElsewhereBackCard, WelcomeBackHomeCard } from "@/components/habit/WelcomeBackHomeCard";
 import { ELSEWHERE_BACK_SEEN_KEY } from "@/lib/engagement/return";
 import { fullMinimum, lighterStep } from "@/lib/engagement/step";
@@ -221,6 +223,9 @@ export default function HomeScreen() {
   const headerStacked = headerWidth > 0 && headerWidth < headerNeeds;
   /** All decks starts collapsed; the legacy /flashcards link opens it. */
   const [decksOpen, setDecksOpen] = useState(false);
+  // GR1-03: the first-week invite opens the link sheet with its choice; a setup offer on screen holds it.
+  const [linksStart, setLinksStart] = useState<"buddy" | "teacher" | null>(null);
+  const [setupOfferShown, setSetupOfferShown] = useState(false);
   const [memorizedCards, setMemorizedCards] = useState(0);
   const { overview: habit, failed: habitFailed } = useHabitOverview(db);
   // M-10: each Home visit is logged on this device with whether today's wird was still open then. A
@@ -1007,8 +1012,22 @@ export default function HomeScreen() {
           )}
           {habit && homeCard && step && welcomeBack === null && !elsewhereBack && (
             <HomeSetupCard key={habit.today} db={db} overview={habit} language={uiLanguage} isDark={isDark} s={s}
-              minimum={fullMinimum(habit.settings.minimum, wird?.plan.unit ?? null)} cutoff={formatClockTime(homeCard.times.cutoffTomorrow, uiLanguage)} />
+              minimum={fullMinimum(habit.settings.minimum, wird?.plan.unit ?? null)} cutoff={formatClockTime(homeCard.times.cutoffTomorrow, uiLanguage)}
+              onOfferShown={setSetupOfferShown} />
           )}
+          {/* GR1-03: the first-week invite, that day's one offer, never beside a welcome back. */}
+          {habit && homeCard && welcomeBack === null && !elsewhereBack ? (
+            <FirstWeekInviteCard
+              key={habit.today}
+              db={db}
+              language={uiLanguage}
+              today={habit.today}
+              firstWeekDay={homeCard.view.facts.firstWeekDay}
+              child={habit.settings.profile === "child"}
+              otherOfferShown={setupOfferShown}
+              onInvite={setLinksStart}
+            />
+          ) : null}
           {/* 6.6, 6.8: the one long-term card due today: Shawwal, the Ramadan plan, the yearly recap,
               the weekly note or the reason echo (WIRD-21). */}
           {habit && homeCard ? (
@@ -1413,6 +1432,18 @@ export default function HomeScreen() {
               }
             : null
         }
+      />
+
+      <LinksSheet
+        open={linksStart !== null}
+        onClose={() => setLinksStart(null)}
+        db={db}
+        language={uiLanguage}
+        start={linksStart}
+        onSignIn={() => {
+          setLinksStart(null);
+          router.push("/auth/login" as Href);
+        }}
       />
 
       {toast && <Toast message={toast} onDismiss={() => setToast(null)} />}
