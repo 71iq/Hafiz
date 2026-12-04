@@ -331,6 +331,118 @@
   "en {\"unit\":\"fewCards\"}": "Extra virgin, extra early. Today's step: a few cards.",
   "ar {\"unit\":\"fewCards\"}": "زيت بِكر في صباح باكر، وخطوة اليوم: بطاقات قليلة."
  },
+ "notifTWirdZ16": {
+  "en {\"unit\":\"pages\",\"pages\":1}": "Small but mighty, that's me. Today's step is too: 1 page.",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "صغير لكن قوي، هكذا أنا. وخطوة اليوم مثلي: صفحة واحدة.",
+  "en {\"unit\":\"pages\",\"pages\":2}": "Small but mighty, that's me. Today's step is too: 2 pages.",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "صغير لكن قوي، هكذا أنا. وخطوة اليوم مثلي: صفحتان.",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "Small but mighty, that's me. Today's step is too: half a page.",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "صغير لكن قوي، هكذا أنا. وخطوة اليوم مثلي: نصف صفحة.",
+  "en {\"unit\":\"lessThanPage\"}": "Small but mighty, that's me. Today's step is too: less than a page.",
+  "ar {\"unit\":\"lessThanPage\"}": "صغير لكن قوي، هكذا أنا. وخطوة اليوم مثلي: أقل من صفحة.",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "Small but mighty, that's me. Today's step is too: 10 minutes.",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "صغير لكن قوي، هكذا أنا. وخطوة اليوم مثلي: ١٠ دقائق.",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "Small but mighty, that's me. Today's step is too: 3 new lines.",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "صغير لكن قوي، هكذا أنا. وخطوة اليوم مثلي: ٣ أسطر جديدة.",
+  "en {\"unit\":\"fewCards\"}": "Small but mighty, that's me. Today's step is too: a few cards.",
+  "ar {\"unit\":\"fewCards\"}": "صغير لكن قوي، هكذا أنا. وخطوة اليوم مثلي: بطاقات قليلة."
+ },
+ "notifTWirdZ17": {
+  "en {\"unit\":\"pages\",\"pages\":1}": "First rain starts with one drop. Here's today's: 1 page.",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "أول الغيث قطرة، وهذه قطرة اليوم: صفحة واحدة.",
+  "en {\"unit\":\"pages\",\"pages\":2}": "First rain starts with one drop. Here's today's: 2 pages.",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "أول الغيث قطرة، وهذه قطرة اليوم: صفحتان.",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "First rain starts with one drop. Here's today's: half a page.",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "أول الغيث قطرة، وهذه قطرة اليوم: نصف صفحة.",
+  "en {\"unit\":\"lessThanPage\"}": "First rain starts with one drop. Here's today's: less than a page.",
+  "ar {\"unit\":\"lessThanPage\"}": "أول الغيث قطرة، وهذه قطرة اليوم: أقل من صفحة.",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "First rain starts with one drop. Here's today's: 10 minutes.",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "أول الغيث قطرة، وهذه قطرة اليوم: ١٠ دقائق.",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "First rain starts with one drop. Here's today's: 3 new lines.",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "أول الغيث قطرة، وهذه قطرة اليوم: ٣ أسطر جديدة.",
+  "en {\"unit\":\"fewCards\"}": "First rain starts with one drop. Here's today's: a few cards.",
+  "ar {\"unit\":\"fewCards\"}": "أول الغيث قطرة، وهذه قطرة اليوم: بطاقات قليلة."
+ },
+ "notifTWirdZ18": {
+  "en {\"unit\":\"pages\",\"pages\":1}": "I did the counting already. Today needs 1 page.",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "أنهيتُ العدّ مسبقًا: اليوم يكفيه صفحة واحدة.",
+  "en {\"unit\":\"pages\",\"pages\":2}": "I did the counting already. Today needs 2 pages.",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "أنهيتُ العدّ مسبقًا: اليوم يكفيه صفحتان.",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "I did the counting already. Today needs half a page.",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "أنهيتُ العدّ مسبقًا: اليوم يكفيه نصف صفحة.",
+  "en {\"unit\":\"lessThanPage\"}": "I did the counting already. Today needs less than a page.",
+  "ar {\"unit\":\"lessThanPage\"}": "أنهيتُ العدّ مسبقًا: اليوم يكفيه أقل من صفحة.",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "I did the counting already. Today needs 10 minutes.",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "أنهيتُ العدّ مسبقًا: اليوم يكفيه ١٠ دقائق.",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "I did the counting already. Today needs 3 new lines.",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "أنهيتُ العدّ مسبقًا: اليوم يكفيه ٣ أسطر جديدة.",
+  "en {\"unit\":\"fewCards\"}": "I did the counting already. Today needs a few cards.",
+  "ar {\"unit\":\"fewCards\"}": "أنهيتُ العدّ مسبقًا: اليوم يكفيه بطاقات قليلة."
+ },
+ "notifTWirdZ19": {
+  "en {\"unit\":\"pages\",\"pages\":1}": "My poker face is terrible. Clearly I'm excited about 1 page.",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "وجهي لا يُخفي شيئًا، فأنا متحمس جدًا. خطوة اليوم: صفحة واحدة.",
+  "en {\"unit\":\"pages\",\"pages\":2}": "My poker face is terrible. Clearly I'm excited about 2 pages.",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "وجهي لا يُخفي شيئًا، فأنا متحمس جدًا. خطوة اليوم: صفحتان.",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "My poker face is terrible. Clearly I'm excited about half a page.",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "وجهي لا يُخفي شيئًا، فأنا متحمس جدًا. خطوة اليوم: نصف صفحة.",
+  "en {\"unit\":\"lessThanPage\"}": "My poker face is terrible. Clearly I'm excited about less than a page.",
+  "ar {\"unit\":\"lessThanPage\"}": "وجهي لا يُخفي شيئًا، فأنا متحمس جدًا. خطوة اليوم: أقل من صفحة.",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "My poker face is terrible. Clearly I'm excited about 10 minutes.",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "وجهي لا يُخفي شيئًا، فأنا متحمس جدًا. خطوة اليوم: ١٠ دقائق.",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "My poker face is terrible. Clearly I'm excited about 3 new lines.",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "وجهي لا يُخفي شيئًا، فأنا متحمس جدًا. خطوة اليوم: ٣ أسطر جديدة.",
+  "en {\"unit\":\"fewCards\"}": "My poker face is terrible. Clearly I'm excited about a few cards.",
+  "ar {\"unit\":\"fewCards\"}": "وجهي لا يُخفي شيئًا، فأنا متحمس جدًا. خطوة اليوم: بطاقات قليلة."
+ },
+ "notifTWirdZ20": {
+  "en {\"unit\":\"pages\",\"pages\":1}": "Liquid gold, reporting for duty. Today's step: 1 page.",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "ذهب سائل في الخدمة. خطوة اليوم: صفحة واحدة.",
+  "en {\"unit\":\"pages\",\"pages\":2}": "Liquid gold, reporting for duty. Today's step: 2 pages.",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "ذهب سائل في الخدمة. خطوة اليوم: صفحتان.",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "Liquid gold, reporting for duty. Today's step: half a page.",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "ذهب سائل في الخدمة. خطوة اليوم: نصف صفحة.",
+  "en {\"unit\":\"lessThanPage\"}": "Liquid gold, reporting for duty. Today's step: less than a page.",
+  "ar {\"unit\":\"lessThanPage\"}": "ذهب سائل في الخدمة. خطوة اليوم: أقل من صفحة.",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "Liquid gold, reporting for duty. Today's step: 10 minutes.",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "ذهب سائل في الخدمة. خطوة اليوم: ١٠ دقائق.",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "Liquid gold, reporting for duty. Today's step: 3 new lines.",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "ذهب سائل في الخدمة. خطوة اليوم: ٣ أسطر جديدة.",
+  "en {\"unit\":\"fewCards\"}": "Liquid gold, reporting for duty. Today's step: a few cards.",
+  "ar {\"unit\":\"fewCards\"}": "ذهب سائل في الخدمة. خطوة اليوم: بطاقات قليلة."
+ },
+ "notifTWirdZ21": {
+  "en {\"unit\":\"pages\",\"pages\":1}": "My jar label says: a little, every day. Today: 1 page.",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "على ملصق برطماني: قليل كل يوم. واليوم: صفحة واحدة.",
+  "en {\"unit\":\"pages\",\"pages\":2}": "My jar label says: a little, every day. Today: 2 pages.",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "على ملصق برطماني: قليل كل يوم. واليوم: صفحتان.",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "My jar label says: a little, every day. Today: half a page.",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "على ملصق برطماني: قليل كل يوم. واليوم: نصف صفحة.",
+  "en {\"unit\":\"lessThanPage\"}": "My jar label says: a little, every day. Today: less than a page.",
+  "ar {\"unit\":\"lessThanPage\"}": "على ملصق برطماني: قليل كل يوم. واليوم: أقل من صفحة.",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "My jar label says: a little, every day. Today: 10 minutes.",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "على ملصق برطماني: قليل كل يوم. واليوم: ١٠ دقائق.",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "My jar label says: a little, every day. Today: 3 new lines.",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "على ملصق برطماني: قليل كل يوم. واليوم: ٣ أسطر جديدة.",
+  "en {\"unit\":\"fewCards\"}": "My jar label says: a little, every day. Today: a few cards.",
+  "ar {\"unit\":\"fewCards\"}": "على ملصق برطماني: قليل كل يوم. واليوم: بطاقات قليلة."
+ },
+ "notifTWirdZ22": {
+  "en {\"unit\":\"pages\",\"pages\":1}": "I'm slippery, but a wird never slips past me. Today: 1 page.",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "أنا زَلِق، لكن الوِرد لا يفلت مني. اليوم: صفحة واحدة.",
+  "en {\"unit\":\"pages\",\"pages\":2}": "I'm slippery, but a wird never slips past me. Today: 2 pages.",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "أنا زَلِق، لكن الوِرد لا يفلت مني. اليوم: صفحتان.",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "I'm slippery, but a wird never slips past me. Today: half a page.",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "أنا زَلِق، لكن الوِرد لا يفلت مني. اليوم: نصف صفحة.",
+  "en {\"unit\":\"lessThanPage\"}": "I'm slippery, but a wird never slips past me. Today: less than a page.",
+  "ar {\"unit\":\"lessThanPage\"}": "أنا زَلِق، لكن الوِرد لا يفلت مني. اليوم: أقل من صفحة.",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "I'm slippery, but a wird never slips past me. Today: 10 minutes.",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "أنا زَلِق، لكن الوِرد لا يفلت مني. اليوم: ١٠ دقائق.",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "I'm slippery, but a wird never slips past me. Today: 3 new lines.",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "أنا زَلِق، لكن الوِرد لا يفلت مني. اليوم: ٣ أسطر جديدة.",
+  "en {\"unit\":\"fewCards\"}": "I'm slippery, but a wird never slips past me. Today: a few cards.",
+  "ar {\"unit\":\"fewCards\"}": "أنا زَلِق، لكن الوِرد لا يفلت مني. اليوم: بطاقات قليلة."
+ },
  "notifTWirdP1": {
   "en {\"unit\":\"pages\",\"pages\":1}": "Today's minimum: 1 page.",
   "ar {\"unit\":\"pages\",\"pages\":1}": "الحد الأدنى اليوم: صفحة واحدة.",
@@ -2746,6 +2858,26 @@
  "path.todayTomorrow": {
   "en": "Your wird today and tomorrow.",
   "ar": "الوِرد اليوم وغدًا."
+ },
+ "notifDuePage": {
+  "en {\"unit\":\"pages\",\"pages\":1}": "From page 562, 1 page in all.",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "من صفحة ٥٦٢، والمجموع صفحة واحدة.",
+  "en {\"unit\":\"pages\",\"pages\":2}": "From page 562, 2 pages in all.",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "من صفحة ٥٦٢، والمجموع صفحتان.",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "From page 562, half a page in all.",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "من صفحة ٥٦٢، والمجموع نصف صفحة.",
+  "en {\"unit\":\"lessThanPage\"}": "From page 562, less than a page in all.",
+  "ar {\"unit\":\"lessThanPage\"}": "من صفحة ٥٦٢، والمجموع أقل من صفحة.",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "From page 562, 10 minutes in all.",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "من صفحة ٥٦٢، والمجموع ١٠ دقائق.",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "From page 562, 3 new lines in all.",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "من صفحة ٥٦٢، والمجموع ٣ أسطر جديدة.",
+  "en {\"unit\":\"fewCards\"}": "From page 562, a few cards in all.",
+  "ar {\"unit\":\"fewCards\"}": "من صفحة ٥٦٢، والمجموع بطاقات قليلة."
+ },
+ "notifDuePageOne": {
+  "en": "Page 562.",
+  "ar": "صفحة ٥٦٢."
  },
  "path.todayTomorrow.short": {
   "en": "Today and tomorrow",
@@ -7988,6 +8120,10 @@
  "wp.next.sitting": {
   "en": "Next: tomorrow after Maghrib",
   "ar": "التالي: غدًا بعد المغرب"
+ },
+ "wp.tomorrow": {
+  "en": "Tomorrow: Surah al-Mulk, page 562",
+  "ar": "غدًا: سورة الملك، صفحة ٥٦٢"
  },
  "wp.start": {
   "en": "Your first lines: Surah al-Mulk",

@@ -178,6 +178,7 @@ export const widgetStrings = {
     "wp.done": "Done today",
     "wp.next.sitting": "Next: {{nextSitting}}",
     "wp.start": "Your first lines: {{surah}}",
+    "wp.tomorrow": "Tomorrow: {{surah}}, page {{page}}",
     // One letter per weekday, Sunday first, for the 4 by 2 widget's week row.
     widgetWeekdayLetters: "S M T W T F S",
     // Settings > General > Home screen widget
@@ -367,6 +368,7 @@ export const widgetStrings = {
     "wp.done": "تمّ وِرد اليوم",
     "wp.next.sitting": "التالي: {{nextSitting}}",
     "wp.start": "أسطرك الأولى: {{surah}}",
+    "wp.tomorrow": "غدًا: {{surah}}، صفحة {{page}}",
     widgetWeekdayLetters: "ح ن ث ر خ ج س",
     widgetSettingsTitle: "أداة الشاشة الرئيسية",
     widgetAddTitle: "إضافة الأداة",

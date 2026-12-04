@@ -630,3 +630,22 @@ describe("one showing reported twice (3.9)", () => {
     }
   });
 });
+
+describe("the morning pool floor (8.0 pool floors, GR1-05)", () => {
+  it("gives a new user with the streak hidden at least 15 Zayt morning lines", () => {
+    // What every morning slot can prove for someone with no history, no surah due, no prayer anchor
+    // and Show streak off: Zayt talking, the step, the morning, awake, a plan and an adult profile.
+    const known = new Set(["zayt", "step", "am", "awake", "hasPlan", "adult", "lifetimeTier"]);
+    const pool = NOTIFICATION_TEMPLATES.filter(
+      (template) =>
+        template.type === "wird_reminder" &&
+        template.family === "wird" &&
+        template.zayt &&
+        template.needs.every((name) => known.has(name)) &&
+        premiseArcAllows(template.key, { lifetimeTier: 0 }),
+    );
+    expect(pool.length).toBeGreaterThanOrEqual(15);
+    // A child sees the same lines unless a line is adult-only.
+    expect(pool.filter((template) => !template.needs.includes("adult")).length).toBeGreaterThanOrEqual(15);
+  });
+});
