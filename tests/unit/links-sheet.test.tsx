@@ -160,6 +160,37 @@ describe("LinksSheet (6.9)", () => {
     expect(view.queryByText("Kept today") !== null).toBe(localDateOf(new Date(old)) === today);
   });
 
+  it("offers the share switch on an account's teacher link, never on a child device's", async () => {
+    const teacher: LinkView = {
+      ...buddy,
+      id: "00000000-0000-4000-8000-000000000002",
+      kind: "teacher",
+      role: "learner",
+      name: "Ustadha Huda",
+      otherKeptToday: null,
+      together: null,
+      shareTogether: false,
+    };
+    savePull([teacher]);
+    const adult = renderSheet();
+    await waitFor(() => expect(adult.getByText("Ustadha Huda")).toBeTruthy());
+    expect(adult.getByLabelText('Share "Kept today"')).toBeTruthy();
+    adult.unmount();
+    // A child device: its teacher link came through the link token, which has no account to change it.
+    const set = (key: string, value: string) =>
+      store.sql
+        .prepare("INSERT OR REPLACE INTO user_settings (key, value, updated_at, deleted_at) VALUES (?, ?, ?, NULL)")
+        .run(key, value, new Date().toISOString());
+    set("device_learner_profile", "child");
+    set(
+      LINK_CACHE_KEY,
+      JSON.stringify({ mode: "device", userId: null, fetchedAt: new Date().toISOString(), links: [teacher] }),
+    );
+    const child = renderSheet();
+    await waitFor(() => expect(child.getByText("Ustadha Huda")).toBeTruthy());
+    expect(child.queryByLabelText('Share "Kept today"')).toBeNull();
+  });
+
   it("asks an adult without an account to sign in, in Arabic too", async () => {
     mockAuth.user = null;
     savePull([]);

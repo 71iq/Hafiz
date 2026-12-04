@@ -51,6 +51,8 @@ type Props = {
 type Loaded = Readonly<{
   links: readonly LinkView[];
   child: boolean;
+  /** The links came through a child device's link token, which has no account to change switches. */
+  deviceLinks: boolean;
   today: LocalDate;
   keptToday: boolean;
   showStreak: boolean;
@@ -103,6 +105,7 @@ export function LinksSheet({ open, onClose, db, language, onSignIn }: Props) {
       setLoaded({
         links: linksFor(cache, { userId, child }),
         child,
+        deviceLinks: cache?.mode === "device",
         today: overview.today,
         keptToday: overview.streak.doneToday,
         showStreak: overview.settings.showStreak,
@@ -278,7 +281,8 @@ export function LinksSheet({ open, onClose, db, language, onSignIn }: Props) {
               {!loaded.notesSeen.has(link.id) ? caption(t("link.together.note")) : null}
             </View>
           ) : null}
-          {link.role === "buddy" || link.role === "learner"
+          {/* link_set_share is an account call: a child device's teacher link has no account behind it. */}
+          {link.role === "buddy" || (link.role === "learner" && !loaded.deviceLinks)
             ? switchRow(
                 t("link.shareKept"),
                 link.shareKept,
