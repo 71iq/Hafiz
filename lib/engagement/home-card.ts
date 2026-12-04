@@ -119,6 +119,8 @@ export type HomeCardInput = Readonly<{
   lifecycle?: LifecycleState | null;
   /** 6.8: the Ramadan plan, last ten nights and Eid lines due today (lib/engagement/long-term.ts). */
   seasonLines?: readonly SeasonLine[];
+  /** LR-6: the last date of a lighter week in force today, whose minimum is `minimum`; null otherwise. */
+  lighterUntil?: LocalDate | null;
 }>;
 
 /** D-16 and 6.9: the card menu's off-app entries, with the toast that follows a tap. */
@@ -459,6 +461,13 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
     if (missed && runLengthEndingOn(days, prior, input.rules) >= 14) {
       once(`firstMiss.${yesterday}`, "home.afterMiss", { step });
     }
+  }
+  // LR-6: in a lighter week, say what counts and until when, while today is still open.
+  if (input.lighterUntil && !done) {
+    note("lighter", "home.lighter", {
+      minimum: fullMinimum(input.minimum, input.planUnit),
+      date: formatShortDate(input.lighterUntil, language),
+    });
   }
   if (showStreak) {
     // home.grace.used says "yesterday", so it shows on the day after the grace day only.

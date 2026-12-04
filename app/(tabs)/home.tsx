@@ -70,11 +70,17 @@ import { useHabitOverview } from "@/lib/habit/use-habit-overview";
 import { markFullWirdIfComplete } from "@/lib/habit/queries";
 import { WirdPlanCard } from "@/components/hifz/WirdPlanCard";
 import { HomeSetupCard } from "@/components/habit/HomeSetupCard";
-import { WelcomeBackCard } from "@/components/hifz/WelcomeBackCard";
 import { ElsewhereBackCard, WelcomeBackHomeCard } from "@/components/habit/WelcomeBackHomeCard";
 import { ELSEWHERE_BACK_SEEN_KEY } from "@/lib/engagement/return";
 import { fullMinimum, lighterStep } from "@/lib/engagement/step";
-import { elsewhereBackShows, welcomeBackFacts, welcomeBackPlacement, welcomeBackStep } from "@/lib/engagement/welcome-back";
+import {
+  elsewhereBackShows,
+  lighterChoice,
+  lighterWeek,
+  welcomeBackFacts,
+  welcomeBackPlacement,
+  welcomeBackStep,
+} from "@/lib/engagement/welcome-back";
 import { lifetimeTier } from "@/lib/engagement/facts";
 import { isRestDay } from "@/lib/habit/rest-days";
 import { accountHonorsEngagementSettings } from "@/lib/habit/settings";
@@ -113,7 +119,7 @@ import { SecondaryDestinations } from "@/components/ui/SecondaryDestinations";
 import { consumeSearchRequest, usePendingSearchRequest } from "@/lib/navigation/search-launcher";
 import { useOpenMushaf } from "@/lib/navigation/open-mushaf";
 import { useDayBoundaryRefresh, nextLocalMidnight } from "@/lib/habit/use-day-boundary";
-import { diffDays, localDateOf } from "@/lib/habit/dates";
+import { localDateOf } from "@/lib/habit/dates";
 import { formatCards, formatNumber, formatSurahs } from "@/lib/i18n/count";
 import { surahTransliteration } from "@/lib/search/surah-match";
 
@@ -620,18 +626,14 @@ export default function HomeScreen() {
   // MST-01: with page or half-page review, Home counts memorized pages instead of ayah cards.
   const pageMode = !!wird && wird.plan.unit !== "ayah";
   const step = study?.step ?? null;
-  // 6.4: after 7 or more days without a wird, welcome the user back before today's review.
   const lastWirdDay = habit ? habit.days.filter((day) => day.localDate <= habit.today).at(-1)?.localDate ?? null : null;
-  const returning =
-    !!habit && !!wird && wird.todo.length > 0 && !habit.streak.doneToday && lastWirdDay !== null && diffDays(lastWirdDay, habit.today) >= 7;
-  // Engagement 7.4: a welcome back for every plan. The deployed card keeps page plans the review
-  // welcomes back; engagement's card takes every other plan on a fresh start after 7 or more days.
+  // Engagement 7.4, LR-8 fallback: one welcome back for every plan on a fresh start after 7 or more
+  // days. For a page plan with pages due its start opens the welcome-back review (study.step).
   const rest = habit?.settings.restWeekdays ?? null;
   const returnFacts = habit ? welcomeBackFacts(habit.days, habit.today, (date) => isRestDay(rest, date)) : null;
   const welcomeBack =
     habit && returnFacts
       ? welcomeBackPlacement({
-          deployedReturning: returning,
           headline: habit.headline.kind,
           gap: returnFacts.gap,
           hasPlan: !!wird,
@@ -1048,7 +1050,14 @@ export default function HomeScreen() {
               unit: wird.plan.unit,
               newLinesLeft: Math.max(0, wird.newLines - wird.memorizeLinesToday),
             })}
-            lighterStep={lighterStep(habit.settings.minimum, wird.plan.unit)}
+            lighterStep={lighterStep(habit.settings.storedMinimum, wird.plan.unit)}
+            lighter={lighterChoice({
+              stored: habit.settings.storedMinimum,
+              lighter: habit.settings.lighter,
+              today: habit.today,
+              unit: wird.plan.unit,
+            })}
+            lighterWeek={lighterWeek(habit.settings.storedMinimum, habit.today)}
             showZayt={showZayt}
             zaytTalks={habit.settings.zaytTalks}
             reminderChangesAllowed={!practiceSettingsLocked}
@@ -1076,18 +1085,6 @@ export default function HomeScreen() {
           />
         ) : null}
 
-        {welcomeBack === "deployed" ? (
-          <WelcomeBackCard
-            language={uiLanguage}
-            s={s}
-            showZayt={showZayt}
-            zaytEventId={returnZaytEventId}
-            onZaytPresented={rememberZaytReturn}
-            onChoose={(level) =>
-              router.push({ pathname: "/hifz/review", params: { mode: "welcome_back", level: String(level) } } as Href)
-            }
-          />
-        ) : null}
 
         {wird !== undefined ? (
           <WirdPlanCard

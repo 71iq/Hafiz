@@ -580,20 +580,11 @@
           "children": []
         },
         {
-          "id": "home.welcomeback",
-          "title": "Welcome-back review offer for page plans",
-          "kind": "widget",
-          "cases": ["PLAN-09"],
-          "uses": ["hifz.review", "wird.zayt"],
-          "native": false,
-          "children": []
-        },
-        {
           "id": "home.welcomeback.plans",
-          "title": "Welcome back for every other plan: tiers, return question, elsewhere",
+          "title": "One welcome back for every plan: tiers, lighter week, return question, elsewhere",
           "kind": "widget",
-          "cases": ["WIRD-16"],
-          "uses": ["wird.zayt", "home.study", "home.wird.break", "settings.wird"],
+          "cases": ["WIRD-16", "PLAN-09"],
+          "uses": ["wird.zayt", "home.study", "hifz.review", "home.wird.break", "settings.wird"],
           "native": false,
           "children": []
         },

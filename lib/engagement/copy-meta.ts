@@ -490,6 +490,7 @@ export const COPY_META = {
   "home.open.madeUp": { surface: "home", family: "home", voice: "plain" },
   "home.open.countedFor": { surface: "home", family: "home", voice: "plain" },
   "home.grace.used": { surface: "home", family: "home", voice: "plain" },
+  "home.lighter": { surface: "home", family: "home", voice: "plain" },
   "home.grace.earned": { surface: "home", family: "home", voice: "plain" },
   "home.grace.start": { surface: "home", family: "home", voice: "plain" },
   "home.makeup": { surface: "home", family: "home", voice: "plain" },

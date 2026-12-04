@@ -3,17 +3,18 @@
  * plan type. Pure functions over the habit days and the resolver's answer; the card renders the
  * model and the tap opens `study.step` (2.8), never a route of its own.
  *
- * Until LR-8 lands, WelcomeBackCard (components/hifz, learning-owned) stays as it is for the page
- * plans the resolver welcomes back, and engagement's own card carries the tier copy everywhere else
- * (1.3 LR-8 fallback). Until LR-6 lands, no lighter start is offered (`light`), and until LR-1 the
- * "something you know well" line shows only when the resolver returns welcome_back (`wb`).
+ * LR-8 fallback: engagement's own card is Home's one welcome back for every plan, page plans
+ * included, and its tap opens the resolver's step, which for a page plan with pages due is the
+ * welcome-back review. LR-6 fallback: on the 14 and 30 tiers it offers a lighter week, written as
+ * `habit_lighter` and honored by the minimum (lib/habit/minimum.ts). Until LR-1 the "something you
+ * know well" line shows only when the resolver returns welcome_back (`wb`).
  */
 import type { AddressForm } from "@/lib/engagement/address";
 import { renderCopy, type CopyLanguage, type CopyValues } from "@/lib/engagement/copy";
 import { gapOn, lastWirdDay, lifetimeThrough } from "@/lib/engagement/facts";
-import { describeStep, fullMinimum, LIGHTER_START_LANDED, type PlanUnit, type StepAmount } from "@/lib/engagement/step";
-import type { LocalDate } from "@/lib/habit/dates";
-import type { WirdMinimum } from "@/lib/habit/minimum";
+import { describeStep, fullMinimum, LIGHTER_START_LANDED, lighterStep, type PlanUnit, type StepAmount } from "@/lib/engagement/step";
+import { addDays, type LocalDate } from "@/lib/habit/dates";
+import { LIGHTER_START_DAYS, lighterOn, type LighterStart, type WirdMinimum } from "@/lib/habit/minimum";
 import type { HabitHeadline } from "@/lib/habit/snapshot";
 import type { HabitDay } from "@/lib/habit/types";
 import type { StudyStep } from "@/lib/study/resolve";
@@ -46,18 +47,15 @@ export function welcomeBackFacts(
 }
 
 /**
- * Which welcome back Home shows: the deployed WelcomeBackCard while its own condition holds (a page
- * plan with pages due, 7 or more days since the last wird day, today open), engagement's card on a
- * fresh start after a gap of 7 or more for any other plan with a step to open, or none. One card a
- * day, never both. While the wird is kept elsewhere (LS-E), Home is normal Home (2.6): no
- * engagement card, so the Study button, the monthly check and the juz notice's Zayt stay.
+ * Whether Home shows the welcome back: on a fresh start after a gap of 7 or more, for any plan with a
+ * step to open (LR-8 fallback: the deployed WelcomeBackCard no longer shows). While the wird is kept
+ * elsewhere (LS-E), Home is normal Home (2.6): no card, so the Study button, the monthly check and
+ * the juz notice's Zayt stay.
  */
-export type WelcomeBackPlacement = "deployed" | "engagement" | null;
+export type WelcomeBackPlacement = "engagement" | null;
 
 export function welcomeBackPlacement(
   input: Readonly<{
-    /** The deployed card's condition, computed as Home always has (6.4). */
-    deployedReturning: boolean;
     headline: HabitHeadline["kind"];
     gap: number | null;
     hasPlan: boolean;
@@ -67,7 +65,6 @@ export function welcomeBackPlacement(
     elsewhere: boolean;
   }>,
 ): WelcomeBackPlacement {
-  if (input.deployedReturning) return "deployed";
   if (input.elsewhere) return null;
   if (input.headline !== "fresh_start" || welcomeBackTier(input.gap) === null) return null;
   // No plan, or nothing to open (a read failed, or nothing is due): Home's own cards lead instead.
@@ -94,9 +91,39 @@ export function welcomeBackStep(
   return text.step ?? fullMinimum(input.minimum, input.unit);
 }
 
-/** 7.4: what the options do. Each opens `study.step` except `reminders`, which turns them back on. */
+/**
+ * 7.4: what the options do. Each opens `study.step`; `lighter` and `lighterWeek` first write the
+ * lighter week (LR-6), and `reminders` turns the reminders back on instead.
+ */
 export type WbOptionKind = "start" | "lighter" | "lighterWeek" | "usual" | "reminders";
 export type WbOption = Readonly<{ kind: WbOptionKind; key: string; label: string }>;
+
+/**
+ * LR-6: the lighter week chosen today: the lighter start in both units (2.8 lighterStep), for 7 dates
+ * from today, with the saved minimum to go back to. Null when it would ask no less in either unit.
+ */
+export function lighterWeek(stored: WirdMinimum, today: LocalDate): LighterStart | null {
+  const pages = lighterStep(stored, "page");
+  const minutes = lighterStep(stored, "ayah");
+  const minimum = {
+    pages: pages.unit === "pages" ? pages.pages : stored.pages,
+    minutes: minutes.unit === "minutes" ? minutes.minutes : stored.minutes,
+  };
+  if (minimum.pages >= stored.pages && minimum.minutes >= stored.minutes) return null;
+  return { minimum, until: addDays(today, LIGHTER_START_DAYS - 1), previous: stored };
+}
+
+/** What the welcome back can say about a lighter week today (WelcomeBackInput.lighter). */
+export function lighterChoice(
+  input: Readonly<{ stored: WirdMinimum; lighter: LighterStart | null; today: LocalDate; unit: PlanUnit }>,
+): WelcomeBackInput["lighter"] {
+  if (lighterOn(input.stored, input.lighter, input.today)) return "on";
+  const week = lighterWeek(input.stored, input.today);
+  if (!week) return "none";
+  // The size the option names is in the plan's unit (an ayah plan's is minutes), so it must be smaller there.
+  const smaller = input.unit === "ayah" ? week.minimum.minutes < input.stored.minutes : week.minimum.pages < input.stored.pages;
+  return smaller ? "offer" : "none";
+}
 
 /** 7.4: the "what got in the way" answers, in the spec's order. */
 export const WB_ANSWERS = ["travel", "illness", "family", "work", "elsewhere", "none"] as const;
@@ -153,8 +180,14 @@ export type WelcomeBackInput = Readonly<{
   wbMode: boolean;
   /** {{step}}: what keeps today. */
   step: StepAmount;
-  /** {{lighterStep}} (2.8), shown only once LR-6 lands. */
+  /** {{lighterStep}} (2.8): the lighter week's minimum in the plan's unit. */
   lighterStep: StepAmount;
+  /**
+   * LR-6: "offer" when the 14 and 30 tiers may offer a lighter week, "on" when one is already in
+   * force today (the step is then the lighter minimum), "none" when the minimum is already the
+   * smallest, so a lighter week would ask the same.
+   */
+  lighter: "none" | "offer" | "on";
   /** Reminders are off, the wird reminder is off, or the user keeps the wird elsewhere (LS-E). */
   remindersStopped: boolean;
   /** The question was answered in this return episode. */
@@ -174,7 +207,9 @@ export function welcomeBackModel(input: WelcomeBackInput): WelcomeBackModel | nu
     keys.push(key);
     return renderCopy(key, values, options) ?? "";
   };
-  const light = LIGHTER_START_LANDED;
+  // 3.3 `light`: a lighter week exists for this return, offered or already chosen.
+  const light = LIGHTER_START_LANDED && input.lighter !== "none";
+  const offer = light && input.lighter === "offer";
   const option = (kind: WbOptionKind, key: string): WbOption => ({
     kind,
     key,
@@ -186,20 +221,21 @@ export function welcomeBackModel(input: WelcomeBackInput): WelcomeBackModel | nu
   switch (tier) {
     case 7:
       body = line(input.wbMode ? "wb.body7" : "wb.body7.plain", { lifetime: input.lifetime });
+      // The lighter week is the 14 and 30 tiers' (GR1-03); a week away starts at the usual size.
       choices.push(option("start", "wb.start"));
-      if (light) choices.push(option("lighter", "wb.lighter"));
       break;
     case 14:
-      // wb.body14 promises a light start; until LR-6 offers one, the plain 7-day body stands in.
+      // wb.body14 promises a light start; with no lighter size to give, the plain 7-day body stands in.
       body = light ? line("wb.body14") : line("wb.body7.plain", { lifetime: input.lifetime });
-      if (light) choices.push(option("lighter", "wb.lighter"));
+      if (offer) choices.push(option("lighter", "wb.lighter"));
       choices.push(option("start", "wb.start"));
       break;
     case 30:
-      // wb.body30 names a lighter week; until LR-6 offers one, the plain 7-day body stands in.
+      // wb.body30 names a lighter week; with no lighter size to give, the plain 7-day body stands in.
       body = light ? line("wb.body30") : line("wb.body7.plain", { lifetime: input.lifetime });
-      if (light) choices.push(option("lighterWeek", "wb.lighterWeek"));
-      choices.push(option("usual", "wb.usual"));
+      if (offer) choices.push(option("lighterWeek", "wb.lighterWeek"));
+      // Once the lighter week is on, the start names its size; "My usual wird" would not be true.
+      choices.push(input.lighter === "on" ? option("start", "wb.start") : option("usual", "wb.usual"));
       if (input.remindersStopped) choices.push(option("reminders", "wb.reminders"));
       break;
   }

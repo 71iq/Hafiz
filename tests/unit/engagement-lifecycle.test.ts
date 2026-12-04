@@ -1414,8 +1414,8 @@ describe("WP-05 welcome back on Home", () => {
   const welcome = (c: Case) => {
     const snapshot = c.project(c.today, c.now).snapshot;
     const facts = welcomeBackFacts(c.days, c.today);
-    const place = (deployedReturning: boolean) =>
-      welcomeBackPlacement({ deployedReturning, headline: snapshot.headline.kind, gap: facts.gap, hasPlan: true, step: AYAH_REVIEW, elsewhere: false });
+    const place = (step: typeof AYAH_REVIEW | Readonly<{ kind: "welcome_back"; href: "/hifz/review" }>) =>
+      welcomeBackPlacement({ headline: snapshot.headline.kind, gap: facts.gap, hasPlan: true, step, elsewhere: false });
     const models = Object.fromEntries(
       LANGUAGES.map((language) => [
         language,
@@ -1425,6 +1425,7 @@ describe("WP-05 welcome back on Home", () => {
           wbMode: false,
           step: minutes,
           lighterStep: minutes,
+          lighter: "none",
           remindersStopped: false,
           answered: false,
           showZayt: true,
@@ -1440,9 +1441,9 @@ describe("WP-05 welcome back on Home", () => {
       const c = caseOf(byId(id));
       const { snapshot, place, models } = welcome(c);
       expect(snapshot.headline.kind).toBe("fresh_start");
-      // A page plan the review welcomes back keeps the deployed card; every other plan gets engagement's.
-      expect(place(true)).toBe("deployed");
-      expect(place(false)).toBe("engagement");
+      // One welcome back for every plan (LR-8 fallback), a page plan's welcome-back review included.
+      expect(place({ kind: "welcome_back", href: "/hifz/review" })).toBe("engagement");
+      expect(place(AYAH_REVIEW)).toBe("engagement");
       for (const language of LANGUAGES) {
         const model = models[language]!;
         expect(model.tier).toBe(7);

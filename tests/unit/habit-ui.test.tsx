@@ -19,7 +19,7 @@ import type { Weekday } from "@/lib/habit/rest-days";
 import { strings } from "@/lib/i18n/strings";
 import { DirectionProvider } from "@/lib/ui/direction";
 import { openOutboxDatabase, type OutboxDatabase } from "@/tests/jest/outbox-sqlite";
-import { parseHabitSettings, readHabitSettings } from "@/lib/habit/settings";
+import { minimumFor, parseHabitSettings, readHabitSettings } from "@/lib/habit/settings";
 import { WirdSettingsSection } from "@/components/habit/WirdSettingsSection";
 import { streakRuleLines } from "@/components/habit/StreakRulesSheet";
 import { useAuthStore } from "@/lib/auth/store";
@@ -30,6 +30,8 @@ import { WelcomeBackHomeCard } from "@/components/habit/WelcomeBackHomeCard";
 import { COPY_META, type CopyMeta } from "@/lib/engagement/copy-meta";
 import {
   elsewhereBackShows,
+  lighterChoice,
+  lighterWeek,
   WB_ANSWERS,
   wbFollowUp,
   welcomeBackFacts,
@@ -40,6 +42,7 @@ import {
   type WelcomeBackInput,
 } from "@/lib/engagement/welcome-back";
 import { readReminderPrefs, writeReminderPref } from "@/lib/notifications/settings";
+import type { LighterStart, WirdMinimum } from "@/lib/habit/minimum";
 import { zaytMoment } from "@/lib/zayt/machine";
 import { homeZaytHolder } from "@/lib/zayt/presentation";
 import { buildHomeCard, type HomeCardBuild, type HomeCardContext } from "@/lib/engagement/home-load";
@@ -1311,6 +1314,7 @@ describe("welcome back on Home for every plan (engagement 7.4, WP-05)", () => {
     wbMode: false,
     step: minutes,
     lighterStep: lighter,
+    lighter: "none",
     remindersStopped: false,
     answered: false,
     showZayt: true,
@@ -1321,11 +1325,10 @@ describe("welcome back on Home for every plan (engagement 7.4, WP-05)", () => {
     expect([6, 7, 13, 14, 29, 30, 120, null].map(welcomeBackTier)).toEqual([null, 7, 7, 14, 14, 30, 30, null]);
   });
 
-  it("places the deployed card for the page review it welcomes back, and its own card for any other plan", () => {
+  it("places one welcome back for every plan, a page plan's welcome-back review included (LR-8 fallback)", () => {
     const review = { kind: "review", href: "/flashcards/session" } as const;
     const place = (extra: Partial<Parameters<typeof welcomeBackPlacement>[0]>) =>
       welcomeBackPlacement({
-        deployedReturning: false,
         headline: "fresh_start",
         gap: 10,
         hasPlan: true,
@@ -1333,18 +1336,19 @@ describe("welcome back on Home for every plan (engagement 7.4, WP-05)", () => {
         elsewhere: false,
         ...extra,
       });
-    expect(place({ deployedReturning: true })).toBe("deployed");
     expect(place({})).toBe("engagement");
+    // A page plan with pages due: the card's start opens the welcome-back review.
+    expect(place({ step: { kind: "welcome_back", href: "/hifz/review" } })).toBe("engagement");
     expect(place({ step: { kind: "memorize", href: "/hifz/memorize" } })).toBe("engagement");
     expect(place({ gap: 6 })).toBeNull();
     expect(place({ headline: "at_risk" })).toBeNull();
     expect(place({ hasPlan: false })).toBeNull();
     expect(place({ step: { kind: "home", reason: "failed" } })).toBeNull();
     expect(place({ step: null })).toBeNull();
-    // LS-E (2.6): normal Home while the wird is kept elsewhere; the deployed card keeps its own rule.
+    // LS-E (2.6): normal Home while the wird is kept elsewhere.
     expect(place({ elsewhere: true })).toBeNull();
     expect(place({ elsewhere: true, gap: 45 })).toBeNull();
-    expect(place({ elsewhere: true, deployedReturning: true })).toBe("deployed");
+    expect(place({ elsewhere: true, step: { kind: "welcome_back", href: "/hifz/review" } })).toBeNull();
   });
 
   it("names the step the tap opens: new lines, the minimum's minutes for cards, or the minimum", () => {
@@ -1378,23 +1382,69 @@ describe("welcome back on Home for every plan (engagement 7.4, WP-05)", () => {
     expect(welcomeBackModel({ ...base, gap: 6 })).toBeNull();
   });
 
-  it("offers each tier's options with no lighter start until LR-6, and reminders only when stopped", () => {
+  it("offers each tier's options, no lighter week where it would ask the same, and reminders only when stopped", () => {
     const options = (gap: number, extra: Partial<typeof base> = {}) =>
       welcomeBackModel({ ...base, gap, ...extra })!.options.map((option) => [option.kind, option.label]);
     expect(options(8)).toEqual([["start", "Start with 5 minutes"]]);
     expect(options(20)).toEqual([["start", "Start with 5 minutes"]]);
-    // wb.body14 promises a light start the card cannot offer yet, so the plain body stands in.
+    // wb.body14 promises a light start; with the smallest minimum there is none, so the plain body stands in.
     expect(welcomeBackModel({ ...base, gap: 20 })!.keys).not.toContain("wb.body14");
     expect(welcomeBackModel({ ...base, gap: 20 })!.body).toBe("Wird days so far: 40. A short review is a good start.");
     expect(options(45)).toEqual([["usual", strings.en["wb.usual"]]]);
     expect(options(45, { remindersStopped: true }).map(([kind]) => kind)).toEqual(["usual", "reminders"]);
-    // wb.body30 names a lighter week the card cannot offer yet.
+    // wb.body30 names a lighter week, which the smallest minimum cannot give.
     expect(welcomeBackModel({ ...base, gap: 45 })!.keys).not.toContain("wb.body30");
     for (const gap of [8, 20, 45]) {
       const model = welcomeBackModel({ ...base, gap })!;
       expect(model.keys.some((key) => key === "wb.lighter" || key === "wb.lighterWeek")).toBe(false);
       expect(model.skip).toBe(strings.en["wb.skip"]);
     }
+  });
+
+  it("offers a lighter week on the 14 and 30 tiers that names what counts, and the start names it once it is on (LR-6)", () => {
+    const options = (gap: number, extra: Partial<typeof base> = {}) =>
+      welcomeBackModel({ ...base, gap, lighter: "offer", ...extra })!.options.map((option) => [option.kind, option.label]);
+    // A week away starts at the usual size.
+    expect(options(8)).toEqual([["start", "Start with 5 minutes"]]);
+    expect(options(20)).toEqual([
+      ["lighter", "Lighter start: a day counts with 3 minutes, for 7 days"],
+      ["start", "Start with 5 minutes"],
+    ]);
+    expect(welcomeBackModel({ ...base, gap: 20, lighter: "offer" })!.keys).toContain("wb.body14");
+    expect(options(45)).toEqual([
+      ["lighterWeek", "Lighter week: each day counts with 3 minutes, for 7 days"],
+      ["usual", strings.en["wb.usual"]],
+    ]);
+    // Chosen: the step is already the lighter minimum, so the start names it and nothing else is offered.
+    const on = { step: lighter, lighter: "on" } as const;
+    expect(options(20, on)).toEqual([["start", "Start with 3 minutes"]]);
+    expect(options(45, on)).toEqual([["start", "Start with 3 minutes"]]);
+    expect(welcomeBackModel({ ...base, gap: 45, ...on })!.keys).toContain("wb.body30");
+    for (const gap of [20, 45]) {
+      const ar = welcomeBackModel({ ...base, gap, lighter: "offer", language: "ar" })!;
+      expect(ar.options[0].label).toMatch(/٣ دقائق.*سبعة أيام/);
+    }
+  });
+
+  it("builds the lighter week from the saved minimum, for 7 dates, and only where it asks less", () => {
+    expect(lighterWeek({ pages: 1, minutes: 5 }, TODAY)).toEqual({
+      minimum: { pages: 0.5, minutes: 3 },
+      until: addDays(TODAY, 6),
+      previous: { pages: 1, minutes: 5 },
+    });
+    expect(lighterWeek({ pages: 0.5, minutes: 3 }, TODAY)).toBeNull();
+    const choice = (stored: WirdMinimum, unit: "page" | "ayah", lighterStart: LighterStart | null = null) =>
+      lighterChoice({ stored, lighter: lighterStart, today: TODAY, unit });
+    expect(choice({ pages: 1, minutes: 5 }, "page")).toBe("offer");
+    // Half a page is already the smallest page option; an ayah plan counts minutes, which can still drop.
+    expect(choice({ pages: 0.5, minutes: 5 }, "page")).toBe("none");
+    expect(choice({ pages: 0.5, minutes: 5 }, "ayah")).toBe("offer");
+    expect(choice({ pages: 1, minutes: 3 }, "ayah")).toBe("none");
+    const week = lighterWeek({ pages: 1, minutes: 5 }, addDays(TODAY, -2))!;
+    expect(choice({ pages: 1, minutes: 5 }, "page", week)).toBe("on");
+    // A week that ended, or a minimum changed in Settings since, no longer holds.
+    expect(choice({ pages: 1, minutes: 5 }, "page", lighterWeek({ pages: 1, minutes: 5 }, addDays(TODAY, -7)))).toBe("offer");
+    expect(choice({ pages: 2, minutes: 5 }, "page", week)).toBe("offer");
   });
 
   it("asks what got in the way until answered, speaks as Zayt only with Show Zayt, and has no adult line for a child", () => {
@@ -1470,6 +1520,8 @@ describe("WelcomeBackHomeCard (WP-05)", () => {
           wbMode={false}
           step={{ unit: "minutes", minutes: 5 }}
           lighterStep={{ unit: "minutes", minutes: 3 }}
+          lighter="none"
+          lighterWeek={null}
           showZayt={false}
           elsewhereAvailable
           zaytEventId={null}
@@ -1480,6 +1532,21 @@ describe("WelcomeBackHomeCard (WP-05)", () => {
     );
     return { view, ...handlers };
   }
+
+  it("writes the lighter week before it opens the step, and a locked child device is not offered it (LR-6)", async () => {
+    const week = { minimum: { pages: 0.5, minutes: 3 }, until: addDays(TODAY, 6), previous: { pages: 1, minutes: 5 } };
+    const { view, onStart } = renderWelcome({ gap: 20, lighter: "offer", lighterWeek: week });
+    fireEvent.press(await view.findByText("Lighter start: a day counts with 3 minutes, for 7 days"));
+    await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
+    const settings = await readHabitSettings(store.db);
+    expect(settings.lighter).toEqual(week);
+    expect(minimumFor(settings, TODAY)).toEqual({ pages: 0.5, minutes: 3 });
+    expect(settings.storedMinimum).toEqual({ pages: 1, minutes: 5 });
+    view.unmount();
+    const locked = renderWelcome({ gap: 20, lighter: "offer", lighterWeek: week, reminderChangesAllowed: false });
+    expect(await locked.view.findByText("Start with 5 minutes")).toBeTruthy();
+    expect(locked.view.queryByText(/Lighter start/)).toBeNull();
+  });
 
   it("opens today's step from its start and from Skip to my wird, in both locales", async () => {
     const { view, onStart } = renderWelcome();
@@ -1572,6 +1639,8 @@ describe("WelcomeBackHomeCard (WP-05)", () => {
           wbMode={false}
           step={{ unit: "minutes", minutes: 5 }}
           lighterStep={{ unit: "minutes", minutes: 3 }}
+          lighter="none"
+          lighterWeek={null}
           showZayt={false}
           elsewhereAvailable
           zaytEventId={null}

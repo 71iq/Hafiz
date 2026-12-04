@@ -39,7 +39,7 @@ import { seasonLinesOf, type RamadanPlan } from "@/lib/engagement/long-term";
 import { readRamadanPlan } from "@/lib/engagement/long-term-load";
 import { isRestDay } from "@/lib/habit/rest-days";
 import { toDayMap } from "@/lib/habit/streak";
-import { minimumProgress, type WirdTally } from "@/lib/habit/minimum";
+import { lighterOn, minimumProgress, type WirdTally } from "@/lib/habit/minimum";
 import { readWirdTally, type HabitOverview } from "@/lib/habit/queries";
 import { ENGAGEMENT_LISTENER_KEY, type HabitSettings } from "@/lib/habit/settings";
 import { offAppTargets } from "@/lib/habit/off-app";
@@ -490,6 +490,7 @@ export function buildHomeCard(input: HomeCardBuild): HomeCard {
     hasBuddyLink: (context.links?.links ?? []).some((link) => link.kind === "buddy"),
     cheers: (context.links?.cheers ?? []).flatMap((cheer) => (cheer.from ? [{ kind: cheer.kind, from: cheer.from }] : [])),
     seasonLines: seasonLinesOf({ hijri: hijriToday, plan: context.ramadanPlan ?? null, today, evening }),
+    lighterUntil: settings.lighter && lighterOn(settings.storedMinimum, settings.lighter, today) ? settings.lighter.until : null,
   });
   return { view, model, times, lifecycle };
 }

@@ -9,6 +9,7 @@ import { deleteUserSetting, writeUserSetting } from "@/lib/database/user-setting
 import { readEngagementLog, logEngagement } from "@/lib/engagement/log";
 import type { WbAnswer, WelcomeBackTier } from "@/lib/engagement/welcome-back";
 import type { LocalDate } from "@/lib/habit/dates";
+import type { LighterStart } from "@/lib/habit/minimum";
 import { HABIT_SETTING_KEYS, readHabitSettings } from "@/lib/habit/settings";
 import { emitHabitChanged } from "@/lib/habit/use-habit-overview";
 import { getNotificationPermission } from "@/lib/notifications/permission";
@@ -45,6 +46,16 @@ export async function recordReturnAnswer(
 /** LS-E: "I keep my wird elsewhere now", from today, on every device. The planner then stops. */
 export async function keepWirdElsewhere(db: AppDatabase, today: LocalDate): Promise<void> {
   await writeUserSetting(db, HABIT_SETTING_KEYS.elsewhere, today);
+  emitHabitChanged();
+}
+
+/**
+ * LR-6: the welcome back's lighter week. Synced as `habit_lighter`, so every v4 device counts the
+ * same days; 1.0.17 to 1.0.21 ignore it and never lower a kept day (decisions.md, GR1-03). The
+ * saved minimum is not written. A habit change replans the reminders with the lighter step.
+ */
+export async function chooseLighterWeek(db: AppDatabase, week: LighterStart): Promise<void> {
+  await writeUserSetting(db, HABIT_SETTING_KEYS.lighter, JSON.stringify(week));
   emitHabitChanged();
 }
 

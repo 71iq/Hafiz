@@ -7,7 +7,13 @@ import { Text } from "@/components/ui/Text";
 import { ZaytAnimation } from "@/components/habit/ZaytAnimation";
 import type { AppDatabase } from "@/lib/database/types";
 import type { AddressForm } from "@/lib/engagement/address";
-import { keepWirdElsewhere, readWelcomeBackState, recordReturnAnswer, turnRemindersBackOn } from "@/lib/engagement/return";
+import {
+  chooseLighterWeek,
+  keepWirdElsewhere,
+  readWelcomeBackState,
+  recordReturnAnswer,
+  turnRemindersBackOn,
+} from "@/lib/engagement/return";
 import type { StepAmount } from "@/lib/engagement/step";
 import {
   welcomeBackModel,
@@ -16,6 +22,7 @@ import {
   type WbOptionKind,
 } from "@/lib/engagement/welcome-back";
 import type { LocalDate } from "@/lib/habit/dates";
+import type { LighterStart } from "@/lib/habit/minimum";
 import type { UIStrings } from "@/lib/i18n/strings";
 import { useSettings } from "@/lib/settings/context";
 import { mutedIconColor } from "@/lib/ui/theme-icons";
@@ -34,6 +41,10 @@ type Props = {
   wbMode: boolean;
   step: StepAmount;
   lighterStep: StepAmount;
+  /** LR-6: whether a lighter week is offered or already on today (welcome-back.ts lighterChoice). */
+  lighter: "none" | "offer" | "on";
+  /** The lighter week a lighter choice writes, from today (welcome-back.ts lighterWeek). */
+  lighterWeek: LighterStart | null;
   showZayt: boolean;
   reminderChangesAllowed?: boolean;
   zaytTalks?: boolean;
@@ -79,10 +90,10 @@ function OptionButton({ label, dir, onPress, primary }: { label: string; dir: "l
 }
 
 /**
- * Engagement 7.4: the welcome back on Home for a plan the deployed WelcomeBackCard does not welcome
- * back (an ayah plan, or a page plan with no pages due). The tier's lines, one start that opens
- * study.step, "Skip to my wird", and once per return episode the "what got in the way" question,
- * whose answer stays on this device. Zayt waves once per episode (A04).
+ * Engagement 7.4: Home's one welcome back, for every plan (LR-8 fallback). The tier's lines, one
+ * start that opens study.step, a lighter week on the 14 and 30 tiers (LR-6 fallback), "Skip to my
+ * wird", and once per return episode the "what got in the way" question, whose answer stays on this
+ * device. Zayt waves once per episode (A04).
  */
 export function WelcomeBackHomeCard(props: Props) {
   const { db, language, s, episode, refreshKey } = props;
@@ -116,6 +127,8 @@ export function WelcomeBackHomeCard(props: Props) {
     wbMode: props.wbMode,
     step: props.step,
     lighterStep: props.lighterStep,
+    // A child profile's practice settings sit behind the lock, so only an open device may lower them.
+    lighter: props.reminderChangesAllowed === false && props.lighter === "offer" ? "none" : props.lighter,
     remindersStopped: props.reminderChangesAllowed !== false && loaded.remindersStopped,
     // The answer just given keeps the question's place for its follow-up.
     answered: loaded.answered && answer === null,
@@ -126,6 +139,13 @@ export function WelcomeBackHomeCard(props: Props) {
   if (!model) return null;
 
   const choose = (kind: WbOptionKind) => {
+    if ((kind === "lighter" || kind === "lighterWeek") && props.lighterWeek) {
+      // The week is written before the step opens, so the session counts the lighter minimum.
+      chooseLighterWeek(db, props.lighterWeek)
+        .catch((error: unknown) => console.warn("[Engagement] Lighter week failed to save:", error))
+        .finally(props.onStart);
+      return;
+    }
     if (kind !== "reminders") {
       props.onStart();
       return;
