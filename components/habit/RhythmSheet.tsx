@@ -38,6 +38,10 @@ export function rhythmLines(rhythm: Rhythm, language: "en" | "ar"): string[] {
       : null,
     renderCopy("rh.returns", { n: rhythm.returns }, options),
     rhythm.monthsMet === null || rhythm.monthsMet === undefined ? null : renderCopy("rh.months", { n: rhythm.monthsMet }, options),
+    // The rule behind the count, so a 0 is never shown without its reason (GR1-01).
+    rhythm.monthsMet === null || rhythm.monthsMet === undefined || rhythm.monthsPercent == null
+      ? null
+      : renderCopy("rh.months.rule", { percent: rhythm.monthsPercent }, options),
   ];
   return lines.filter((line): line is string => line !== null);
 }

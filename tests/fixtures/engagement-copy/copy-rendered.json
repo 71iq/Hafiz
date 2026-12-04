@@ -7978,8 +7978,8 @@
   "ar": "أشهر تحقّق فيها الهدف"
  },
  "pr.monthsHelp": {
-  "en": "Months in which the month ring filled.",
-  "ar": "الأشهر التي اكتملت فيها دائرة الشهر."
+  "en": "Each month since you started in which your wird days reached the month goal's share of planned days.",
+  "ar": "كل شهر منذ بدايتك بلغت فيه أيام وِردك نسبة هدف الشهر من الأيام المخطط لها."
  },
  "pr.hijri": {
   "en": "Wird days in 1448 AH",
@@ -8730,6 +8730,10 @@
   "ar 100": "أشهر تحقّق فيها هدف الشهر: ١٠٠",
   "en 101": "Months with the goal met: 101",
   "ar 101": "أشهر تحقّق فيها هدف الشهر: ١٠١"
+ },
+ "rh.months.rule": {
+  "en": "Each month since you started counts when 80% of its planned days were wird days. Rest, excused and paused days are not planned.",
+  "ar": "يُحتسب كل شهر منذ بدايتك إذا كانت ٨٠٪ من أيامه المخطط لها أيام وِرد. أيام الراحة والعذر والتوقف ليست مخططًا لها."
  },
  "set.summary": {
   "en": "Send an anonymous summary",

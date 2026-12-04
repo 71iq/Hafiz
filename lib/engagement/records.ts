@@ -3,15 +3,18 @@
  * longest streak already come from the habit overview; this adds full weeks (2.4), months with the
  * goal met (D-36) and the wird days of the current Hijri year (6.1 "this year").
  *
- * Months met are read from the synced celebration keys session end writes when a ring fills
- * (`habit_celebrated_<monthId>_met`, 6.5), so every device counts the same months and a later change
- * of the goal's share never rewrites a past month. The current month counts once it is met.
+ * Months met are the synced celebration keys session end writes when a ring fills
+ * (`habit_celebrated_<monthId>_met`, 6.5), so a later change of the goal's share never takes back a
+ * celebrated month, plus every ended month since the plan start whose synced habit days met the goal
+ * (GR1-01): months before the month goal existed, or met on a device that never showed the session
+ * end, were never celebrated. Habit days sync, so every device counts the same months. The current
+ * month counts once it is met.
  *
  * M-20 (9.1) needs one device-only `month` row per ended month with whether its ring filled;
  * recordEndedMonth writes it the first time Home loads in a new month.
  */
 import type { DatabaseExecutor } from "@/lib/database/types";
-import { countFullWeeks, isWirdDay } from "@/lib/engagement/facts";
+import { countFullWeeks, isWirdDay, planStartOf } from "@/lib/engagement/facts";
 import { logEngagement, readEngagementLog } from "@/lib/engagement/log";
 import { monthGoalForSettings, type MonthGoal, type MonthGoalSettings } from "@/lib/engagement/month";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
@@ -30,6 +33,55 @@ export function monthsMetFrom(celebrated: Iterable<string>): ReadonlySet<string>
     if (match) months.add(match[1]);
   }
   return months;
+}
+
+export type MonthsMet = Readonly<{
+  /** The months met: celebrated ones, ended ones that met the goal and the current one once met. */
+  ids: ReadonlySet<string>;
+  /** Months since the plan start that ended with at least one planned day. */
+  ended: number;
+  /** The share the ended months are judged by, or null while the goal is off. */
+  percent: number | null;
+}>;
+
+/** A guard: no plan reaches back further than this many months. */
+const MONTHS_BACK_MAX = 600;
+
+/**
+ * Months with the goal met (D-36, 9.2 rh.months). While the goal is off only celebrated months count,
+ * since there is no share to judge an ended month by.
+ */
+export function monthsMetOf(
+  input: Readonly<{
+    days: readonly HabitDay[];
+    today: LocalDate;
+    celebrated: Iterable<string>;
+    settings: MonthGoalSettings;
+    language: "en" | "ar";
+    /** The raw Hijri date, as monthGoalForSettings takes it (it applies the offset). */
+    hijri?: (date: LocalDate) => HijriDate | null;
+  }>,
+): MonthsMet {
+  const ids = new Set(monthsMetFrom(input.celebrated));
+  const percent = input.settings.monthGoal;
+  const goal = (date: LocalDate) =>
+    monthGoalForSettings({ days: input.days, date, settings: input.settings, language: input.language, hijri: input.hijri });
+  const current = goal(input.today);
+  const start = planStartOf(input.settings.setupDate, input.days);
+  if (!current || percent === null || start === null) return { ids, ended: 0, percent };
+  if (current.met) ids.add(current.id);
+  let ended = 0;
+  let cursor = addDays(current.first, -1);
+  for (let step = 0; step < MONTHS_BACK_MAX && cursor >= start; step += 1) {
+    const month = goal(cursor);
+    if (!month) break;
+    if (month.planned > 0) {
+      ended += 1;
+      if (month.met) ids.add(month.id);
+    }
+    cursor = addDays(month.first, -1);
+  }
+  return { ids, ended, percent };
 }
 
 export type HijriYearRecord = Readonly<{ year: number; count: number }>;
@@ -59,6 +111,8 @@ export function hijriYearRecord(
 export type ProgressRecords = Readonly<{
   fullWeeks: number;
   monthsMet: number;
+  /** Ended months since the plan start, so a 0 shows only once a month could have been met. */
+  monthsEnded: number;
   hijriYear: HijriYearRecord | null;
 }>;
 
@@ -68,17 +122,19 @@ export function progressRecordsOf(
     today: LocalDate;
     weekStart: number;
     celebrated: Iterable<string>;
-    /** Today's month ring, so a month met today counts before any session end records it. */
-    month: MonthGoal | null;
+    settings: MonthGoalSettings;
+    language: "en" | "ar";
     /** The adjusted Hijri date of a local date (D-32), or null without a Hijri calendar. */
     hijri: (date: LocalDate) => HijriDate | null;
+    /** The raw Hijri date for the month ring (it applies the offset itself); the device's by default. */
+    rawHijri?: (date: LocalDate) => HijriDate | null;
   }>,
 ): ProgressRecords {
-  const months = new Set(monthsMetFrom(input.celebrated));
-  if (input.month?.met) months.add(input.month.id);
+  const months = monthsMetOf({ ...input, hijri: input.rawHijri });
   return {
     fullWeeks: countFullWeeks(new Map(input.days.map((day) => [day.localDate, day])), input.today, input.weekStart),
-    monthsMet: months.size,
+    monthsMet: months.ids.size,
+    monthsEnded: months.ended,
     hijriYear: hijriYearRecord(input.days, input.today, input.hijri),
   };
 }

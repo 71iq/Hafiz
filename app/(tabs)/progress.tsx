@@ -55,7 +55,6 @@ import { errorIconColor } from "@/lib/ui/theme-icons";
 import { isBoardEnabled } from "@/lib/board/config";
 import { SecondaryDestinations } from "@/components/ui/SecondaryDestinations";
 import { LongTermRows } from "@/components/progress/LongTermRows";
-import { monthGoalForSettings } from "@/lib/engagement/month";
 import { progressRecordsOf } from "@/lib/engagement/records";
 import { renderCopy } from "@/lib/engagement/copy";
 import { loadLongTermProgress, type LongTermProgress } from "@/lib/engagement/roadmap";
@@ -275,11 +274,19 @@ export default function ProgressScreen() {
   const records = useMemo(() => {
     if (!habit) return null;
     const hijri = (date: string) => hijriDateOf(addDays(date, habit.settings.hijriOffset));
-    const month = monthGoalForSettings({ days: habit.days, date: habit.today, settings: habit.settings, language: uiLanguage });
-    return progressRecordsOf({ days: habit.days, today: habit.today, weekStart, celebrated, month, hijri });
+    return progressRecordsOf({
+      days: habit.days,
+      today: habit.today,
+      weekStart,
+      celebrated,
+      settings: habit.settings,
+      language: uiLanguage,
+      hijri,
+    });
   }, [habit, weekStart, celebrated, uiLanguage]);
   const recordStats: ProgressStatItem[] = [];
-  if (habit && records && (habit.settings.monthGoal !== null || records.monthsMet > 0)) {
+  // Shown once a month has ended or one was met, so a 0 always has a month behind it (GR1-01).
+  if (habit && records && (records.monthsMet > 0 || (habit.settings.monthGoal !== null && records.monthsEnded > 0))) {
     recordStats.push({ key: "monthsMet", value: formatStat(records.monthsMet), label: s["pr.months"], help: s["pr.monthsHelp"] });
   }
   if (records?.hijriYear) {

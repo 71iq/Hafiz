@@ -175,13 +175,27 @@ describe("Your rhythm (9.2)", () => {
       await logEngagement(store.db, { kind: "motivation", data: { answer: "a5", automaticity: 7 }, now: new Date() });
       const loaded = await loadMetricInputs(store.db, { clock, sleepMinutes: 23 * 60 });
       expect(computeMetrics(loaded).m16).toBe(7);
-      // The month goal is on by default (80 percent), so months met is a figure, 0 so far.
-      expect(await loadRhythm(store.db)).toEqual({ kept: 0, usualStart: null, reminders: { followed: 0, total: 0 }, returns: 0, monthsMet: 0 });
+      // The month goal is on by default (80 percent), but no month has ended or been met yet, so the
+      // line stays away instead of reading 0 (GR1-01).
+      expect(await loadRhythm(store.db)).toEqual({
+        kept: 0,
+        usualStart: null,
+        reminders: { followed: 0, total: 0 },
+        returns: 0,
+        monthsMet: null,
+        monthsPercent: null,
+      });
       await putUserSetting(store.db, "habit_celebrated_g:2026-10_met", new Date().toISOString());
-      expect((await loadRhythm(store.db)).monthsMet).toBe(1);
-      expect(rhythmLines({ kept: 3, usualStart: null, reminders: { followed: 0, total: 0 }, returns: 0, monthsMet: 1 }, "ar")).toContain(
-        "أشهر تحقّق فيها هدف الشهر: ١",
-      );
+      expect(await loadRhythm(store.db)).toMatchObject({ monthsMet: 1, monthsPercent: 80 });
+      const lines = rhythmLines({ kept: 3, usualStart: null, reminders: { followed: 0, total: 0 }, returns: 0, monthsMet: 1, monthsPercent: 80 }, "ar");
+      expect(lines).toContain("أشهر تحقّق فيها هدف الشهر: ١");
+      expect(lines.at(-1)).toContain("٨٠٪");
+      // A 0 always comes with its rule.
+      const zero = rhythmLines({ kept: 3, usualStart: null, reminders: { followed: 0, total: 0 }, returns: 0, monthsMet: 0, monthsPercent: 80 }, "en");
+      expect(zero.slice(-2)).toEqual([
+        "Months with the goal met: 0",
+        "Each month since you started counts when 80% of its planned days were wird days. Rest, excused and paused days are not planned.",
+      ]);
     } finally {
       await store.close();
     }

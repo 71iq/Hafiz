@@ -363,6 +363,7 @@ describe("rendered review set (8.0)", () => {
       m: count,
       k: count,
       year: 1448,
+      percent: 80,
       juz: 30,
       page: 562,
       covered: count,

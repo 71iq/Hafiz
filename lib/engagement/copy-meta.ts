@@ -1231,6 +1231,7 @@ export const COPY_META = {
   "rh.reminders": { surface: "rhythm", family: "rh", voice: "plain" },
   "rh.returns": { surface: "rhythm", family: "rh", voice: "plain" },
   "rh.months": { surface: "rhythm", family: "rh", voice: "plain" },
+  "rh.months.rule": { surface: "rhythm", family: "rh", voice: "plain" },
   "set.summary": { surface: "settings", family: "set", voice: "plain" },
   "rh.summary.title": { surface: "rhythm", family: "rh", voice: "plain" },
   "rh.summary.body": { surface: "rhythm", family: "rh", voice: "plain" },

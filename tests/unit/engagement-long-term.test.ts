@@ -60,17 +60,62 @@ describe("records (6.6, D-04)", () => {
     expect([...months].sort()).toEqual(["g:2026-10", "h:1448-05"]);
   });
 
+  const goalSettings = (setupDate: LocalDate, goal: string | null = "80") =>
+    parseHabitSettings(
+      new Map([["habit_month_calendar", "gregorian"], ...(goal === null ? [] : ([["habit_month_goal", goal]] as [string, string][]))]),
+      setupDate,
+    );
+
   it("adds the current month once it is met, and full weeks follow the week start", () => {
-    const days = run("2026-11-02", 14);
+    const days = run("2026-11-01", 17);
     const records = progressRecordsOf({
       days,
-      today: "2026-11-15",
+      today: "2026-11-17",
       weekStart: 1,
       celebrated: ["habit_celebrated_g:2026-10_met"],
-      month: { id: "g:2026-11", met: true } as never,
+      // 60 percent of November's 30 planned days is 18: not met on the 17th, met on the 18th.
+      settings: goalSettings("2026-11-01", "60"),
+      language: "en",
       hijri: () => null,
     });
-    expect(records).toEqual({ fullWeeks: 2, monthsMet: 2, hijriYear: null });
+    expect(records).toEqual({ fullWeeks: 2, monthsMet: 1, monthsEnded: 0, hijriYear: null });
+    const met = progressRecordsOf({
+      days: run("2026-11-01", 18),
+      today: "2026-11-18",
+      weekStart: 1,
+      celebrated: ["habit_celebrated_g:2026-10_met"],
+      settings: goalSettings("2026-11-01", "60"),
+      language: "en",
+      hijri: () => null,
+    });
+    expect(met.monthsMet).toBe(2);
+  });
+
+  it("GR1-01: counts ended months that met the goal from the synced days, not only celebrated ones", () => {
+    // Set up in August, before any celebration key existed: August and September kept every day,
+    // October 10 days of 31 (below 80 percent), November not ended.
+    const days = [...run("2026-08-01", 61), ...run("2026-10-01", 10), ...run("2026-11-01", 3)];
+    const records = progressRecordsOf({
+      days,
+      today: "2026-11-03",
+      weekStart: 1,
+      celebrated: ["habit_celebrated_g:2026-09_met"],
+      settings: goalSettings("2026-08-01"),
+      language: "en",
+      hijri: () => null,
+    });
+    expect([records.monthsMet, records.monthsEnded]).toEqual([2, 3]);
+    // With the goal off, no share judges an ended month: only the celebrated one counts.
+    const off = progressRecordsOf({
+      days,
+      today: "2026-11-03",
+      weekStart: 1,
+      celebrated: ["habit_celebrated_g:2026-09_met"],
+      settings: goalSettings("2026-08-01", "off"),
+      language: "en",
+      hijri: () => null,
+    });
+    expect([off.monthsMet, off.monthsEnded]).toEqual([1, 0]);
   });
 
   it("counts this Hijri year's wird days from its first day only", () => {
