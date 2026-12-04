@@ -173,6 +173,7 @@ describe("web push in Settings > Reminders", () => {
     expect(row).toBeDefined();
     expect(row!.getAttribute("aria-checked")).toBe("false");
     expect(host.textContent).toContain(en.notifMasterHint);
+    expect(host.textContent).toContain(en.notifWebNote);
     expect(host.textContent).toContain(en["set.webPushHint"]);
     expect(switches(en["set.reminderDevice"])).toEqual([]);
     await act(async () => row!.click());
@@ -186,8 +187,10 @@ describe("web push in Settings > Reminders", () => {
     const [row] = switches(en["set.webPush"]);
     expect(row!.getAttribute("aria-checked")).toBe("true");
     expect(host.textContent).toContain(en["set.webPush.pending"]);
-    // The master switch no longer says nothing comes from a server.
+    // The master switch no longer says nothing comes from a server, and the banner-only note goes
+    // with it, since reminders now arrive by push (GR1-01).
     expect(host.textContent).not.toContain(en.notifMasterHint);
+    expect(host.textContent).not.toContain(en.notifWebNote);
     await act(async () => row!.click());
     expect(load.disableWebPush).toHaveBeenCalledWith(mockDb, "user-1");
     expect(rescheduleReminders).toHaveBeenCalledTimes(1);

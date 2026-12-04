@@ -429,7 +429,8 @@ export function ReminderSettingsSection() {
             />
           </View>
         )}
-        {isWeb && <Text variant="body-sm">{s.notifWebNote}</Text>}
+        {/* "Reminders show as a banner when you open Hafiz" stops being true once web push is on. */}
+        {isWeb && !webPushOn && <Text variant="body-sm">{s.notifWebNote}</Text>}
         <Text variant="caption">{s.notifLimitsNote}</Text>
         {prefs.enabled && signals !== null && (
           <View className="gap-2" testID="reminder-exact">
