@@ -870,8 +870,8 @@ describe("2.8 describeStep and forecastStep", () => {
     expect(lighter({ pages: 3, minutes: 5 }, "page")).toEqual(["1 page", "صفحة واحدة"]);
     expect(lighter({ pages: 1, minutes: 5 }, "ayah")).toEqual(["3 minutes", "٣ دقائق"]);
     expect(lighter({ pages: 1, minutes: 15 }, "ayah")).toEqual(["5 minutes", "٥ دقائق"]);
-    // LR-6 has not landed: choosing the lighter start does not change the welcome-back step yet.
-    expect(text({ study: { step: steps.welcome_back }, lighterChosen: true })).toMatchObject({ en: "1 page" });
+    // LR-6: in a lighter week the minimum itself is lighter, so the welcome-back step names it.
+    expect(text({ study: { step: steps.welcome_back }, minimum: { pages: 0.5, minutes: 3 } })).toMatchObject({ en: "half a page" });
   });
 
   describe("forecastStep", () => {

@@ -14,6 +14,7 @@ import { changeRestWeekdays, type Weekday } from "@/lib/habit/rest-days";
 import { readExcuseDetails, recordExcuseDetail, sharedReason, shownReason, storedHabitRow } from "@/lib/habit/excuse-privacy";
 import {
   habitDayRulesOf,
+  minimumFor,
   readHabitSettings,
   MAX_PAUSE_DAYS,
   HABIT_SETTING_KEYS,
@@ -300,7 +301,7 @@ export async function recordWirdProgress(db: DatabaseExecutor, context: WirdProg
   if (makeupFor) {
     const madeUp = await readHabitDayRow(db, makeupFor);
     if (!canStillMakeUp(madeUp?.status ?? null)) return { kind: "none" };
-    if (!meetsMinimum(await readWirdTally(db, { day: makeupFor, makeUp: true, settings }), settings.minimum)) {
+    if (!meetsMinimum(await readWirdTally(db, { day: makeupFor, makeUp: true, settings }), minimumFor(settings, makeupFor))) {
       return { kind: "none" };
     }
     await putHabitDay(
@@ -320,7 +321,7 @@ export async function recordWirdProgress(db: DatabaseExecutor, context: WirdProg
   // tie in the merge; with none there is nothing to change.
   const offAppToday = todayRow?.status === "done" && isOffAppSessionId(todayRow.source_session_id);
   if (todayRow?.status === "done" && (!offAppToday || !sessionId)) return { kind: "none" };
-  if (!meetsMinimum(await readWirdTally(db, { day: today, makeUp: false, settings }), settings.minimum)) {
+  if (!meetsMinimum(await readWirdTally(db, { day: today, makeUp: false, settings }), minimumFor(settings, today))) {
     return { kind: "none" };
   }
   await putHabitDay(db, earnedDay(today, "done", at, { minimum_met: 1, source_session_id: sessionId }));

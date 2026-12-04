@@ -224,10 +224,10 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
           </Text>
           <ToggleGroup<string>
             dir={dir}
-            value={String(settings.minimum.pages)}
+            value={String(settings.storedMinimum.pages)}
             onValueChange={(value) =>
               save(() =>
-                writeUserSetting(db, HABIT_SETTING_KEYS.minimum, JSON.stringify({ ...settings.minimum, pages: Number(value) })),
+                writeUserSetting(db, HABIT_SETTING_KEYS.minimum, JSON.stringify({ ...settings.storedMinimum, pages: Number(value) })),
               )
             }
             items={WIRD_MINIMUM_PAGE_OPTIONS.map((pages) => ({ value: String(pages), label: shortPages(pages, language) }))}
@@ -239,10 +239,10 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
           </Text>
           <ToggleGroup<string>
             dir={dir}
-            value={String(settings.minimum.minutes)}
+            value={String(settings.storedMinimum.minutes)}
             onValueChange={(value) =>
               save(() =>
-                writeUserSetting(db, HABIT_SETTING_KEYS.minimum, JSON.stringify({ ...settings.minimum, minutes: Number(value) })),
+                writeUserSetting(db, HABIT_SETTING_KEYS.minimum, JSON.stringify({ ...settings.storedMinimum, minutes: Number(value) })),
               )
             }
             items={WIRD_MINIMUM_MINUTE_OPTIONS.map((minutes) => ({

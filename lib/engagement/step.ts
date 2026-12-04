@@ -155,10 +155,11 @@ export function makeUpStep(minimum: WirdMinimum, unit: PlanUnit): StepAmount {
 }
 
 /**
- * LR-6 (the resolver honors a lighter-start record) has not landed, so the minimum is the step and
- * no surface offers the lighter start (the `light` predicate, 7.4).
+ * LR-6 fallback: the welcome back's lighter week writes `habit_lighter`, and the minimum that keeps a
+ * date honors it (lib/habit/minimum.ts minimumOn), so the minimum callers pass here is already the
+ * lighter one on those dates. The `light` predicate (7.4) holds.
  */
-export const LIGHTER_START_LANDED = false;
+export const LIGHTER_START_LANDED = true;
 
 export type StepInput = Readonly<{
   study: Readonly<{ step: StudyStep }>;
@@ -172,8 +173,6 @@ export type StepInput = Readonly<{
   cardsMeetMinimum?: boolean;
   /** The full portion left today, in pages. */
   portionPages?: number | null;
-  /** The user chose the lighter start on the welcome-back card. */
-  lighterChosen?: boolean;
   /** The first due surah today (schedule.ts readDueSurahs). */
   surah?: number | null;
 }>;
@@ -191,7 +190,7 @@ export function describeStep(input: StepInput): StepText {
     case "welcome_back":
       return {
         key: "welcome_back",
-        step: input.lighterChosen && LIGHTER_START_LANDED ? lighter : (left ?? fullMinimum(minimum, planUnit)),
+        step: left ?? fullMinimum(minimum, planUnit),
         fullStep,
         lighterStep: lighter,
         surah,

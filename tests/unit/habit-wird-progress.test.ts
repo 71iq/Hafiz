@@ -577,6 +577,75 @@ describe("reconciling wird days from the review log", () => {
   });
 });
 
+describe("lighter week (LR-6, GR1-03)", () => {
+  const LIGHTER = { minimum: { pages: 0.5, minutes: 3 }, until: addDays(TODAY, 5), previous: { pages: 1, minutes: 5 } };
+
+  async function chooseLighter(week = LIGHTER) {
+    await putUserSetting(store.db, HABIT_SETTING_KEYS.lighter, JSON.stringify(week));
+  }
+
+  async function reciteHalfPage(date: string, startMinutes: number) {
+    let last;
+    for (let i = 0; i < 5; i += 1) last = await grade(`3:${startMinutes + i + 1}`, atLocalTime(date, startMinutes + i));
+    return last!;
+  }
+
+  it("keeps a day in the lighter week with the lighter minimum, and leaves the saved minimum alone", async () => {
+    await chooseLighter();
+    const event = await reciteHalfPage(TODAY, 600);
+    expect(event.wird).toEqual({ kind: "minimum_met", length: 1 });
+    expect(await readHabitDayRow(store.db, TODAY)).toMatchObject({ status: "done", minimum_met: 1 });
+    const settings = await readHabitSettings(store.db);
+    expect(settings.storedMinimum).toEqual({ pages: 1, minutes: 5 });
+    expect(count("user_settings", `key = '${HABIT_SETTING_KEYS.minimum}'`)).toBe(0);
+  });
+
+  it.each([
+    ["the week ended", { ...LIGHTER, until: addDays(TODAY, -1) }],
+    ["the minimum changed in Settings since", { ...LIGHTER, previous: { pages: 2, minutes: 5 } }],
+  ])("asks the saved minimum again once %s", async (_, week) => {
+    await chooseLighter(week);
+    expect((await reciteHalfPage(TODAY, 600)).wird).toEqual({ kind: "none" });
+    expect(await readHabitDayRow(store.db, TODAY)).toBeNull();
+  });
+
+  it("reconciles each date by the minimum that kept it", async () => {
+    await chooseLighter({ ...LIGHTER, until: addDays(TODAY, 4) });
+    // The week runs from TODAY - 2: half a page keeps TODAY - 1, and not TODAY - 3.
+    for (const date of [addDays(TODAY, -1), addDays(TODAY, -3)]) {
+      for (let i = 0; i < 5; i += 1) {
+        const at = atLocalTime(date, 600 + i);
+        store.sql
+          .prepare(
+            `INSERT INTO study_log (card_id, rating, state, due, stability, difficulty, elapsed_days, scheduled_days, reviewed_at,
+              local_date, grader) VALUES (?, 3, 2, ?, 1, 1, 0, 1, ?, ?, 'self')`,
+          )
+          .run(`4:${i + 1}`, at.toISOString(), at.toISOString(), date);
+      }
+    }
+    await store.db.withTransactionAsync(async (tx) => {
+      await reconcileHabitDaysFromLogs(tx, { now: atLocalTime(TODAY, 600) });
+    });
+    expect(await readHabitDayRow(store.db, addDays(TODAY, -1))).toMatchObject({ status: "done" });
+    expect(await readHabitDayRow(store.db, addDays(TODAY, -3))).toBeNull();
+  });
+
+  it("mixed versions: a client that ignores habit_lighter (1.0.17 to 1.0.21) keeps the day the lighter week kept", async () => {
+    await chooseLighter();
+    await reciteHalfPage(TODAY, 600);
+    const kept = await readHabitDayRow(store.db, TODAY);
+    // The older client's view: no lighter week, the full minimum, the same reviews and the pulled row.
+    store.sql.prepare("DELETE FROM user_settings WHERE key = ?").run(HABIT_SETTING_KEYS.lighter);
+    await store.db.withTransactionAsync(async (tx) => {
+      await reconcileHabitDaysFromLogs(tx, { now: atLocalTime(TODAY, 900) });
+    });
+    expect(await readHabitDayRow(store.db, TODAY)).toMatchObject({ status: "done", minimum_met: 1 });
+    // Its own upload for the day, with nothing earned under the full minimum, merges without lowering it.
+    await applyRemoteHabitDay(store.db, { ...kept!, status: null, earned_status: null, minimum_met: 0 } as unknown as HabitDayRow);
+    expect(await readHabitDayRow(store.db, TODAY)).toMatchObject({ status: "done", earned_status: "done", minimum_met: 1 });
+  });
+});
+
 describe("SQL day tally (dayTallySql)", () => {
   const prefixes = [
     "page:madani15:",

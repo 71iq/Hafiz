@@ -504,7 +504,9 @@ export async function loadReminderContext(
     isRamadan: ramadanOn(habitSettings.hijriOffset),
     isRamadanStart,
     habit: { days, ...habitDayRulesOf(habitSettings) },
-    minimum: habitSettings.minimum,
+    // LR-6: the saved minimum and the lighter week, so each date names the minimum that keeps it.
+    minimum: habitSettings.storedMinimum,
+    lighter: habitSettings.lighter,
     planUnit: plan?.unit ?? null,
     showZayt: habitSettings.showZayt,
     zaytTalks: habitSettings.zaytTalks,

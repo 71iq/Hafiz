@@ -826,6 +826,21 @@ describe("planNotifications", () => {
   });
 });
 
+describe("lighter week in reminders (LR-6, GR1-03)", () => {
+  it("names the lighter minimum on the week's dates and the saved one after it", () => {
+    const lighter = { minimum: { pages: 0.5, minutes: 3 }, until: addDays(TODAY, 1), previous: { pages: 1, minutes: 5 } };
+    const result = planNotifications(input({ lighter, horizonDays: 4 }));
+    const stepOn = (date: LocalDate) => result.slots.find((slot) => slot.localDate === date && slot.vars.step !== undefined)?.vars.step;
+    const half = stepOn(TODAY);
+    expect(half).toBeDefined();
+    expect(stepOn(addDays(TODAY, 1))).toBe(half);
+    expect(stepOn(addDays(TODAY, 2))).toBeDefined();
+    expect(stepOn(addDays(TODAY, 2))).not.toBe(half);
+    // Without the week, today names the saved minimum, as the date after the week does.
+    expect(planNotifications(input({ horizonDays: 4 })).slots.find((slot) => slot.localDate === TODAY && slot.vars.step !== undefined)?.vars.step).toBe(stepOn(addDays(TODAY, 2)));
+  });
+});
+
 describe("the full planner (WP-09)", () => {
   const titleOf = (slot: { type: NotificationType; templateId: string; vars: Readonly<Record<string, string | number>> }) =>
     renderNotification(slot, "en", () => null).title;

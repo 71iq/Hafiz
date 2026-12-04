@@ -4,7 +4,7 @@ import { choicesOn, parseStudyState, STUDY_KEY, type OwnChoices, type StudyState
 import { z } from "zod";
 import type { DatabaseExecutor } from "@/lib/database/types";
 import { isLocalDate, localDateOf, type LocalDate } from "@/lib/habit/dates";
-import { parseWirdMinimum, wirdMinimumSchema, type TallyOptions, type WirdMinimum } from "@/lib/habit/minimum";
+import { minimumOn, parseWirdMinimum, wirdMinimumSchema, type LighterStart, type TallyOptions, type WirdMinimum } from "@/lib/habit/minimum";
 import { restWeekdaysSchema, type RestWeekdays } from "@/lib/habit/rest-days";
 import { parseHifzPlan } from "@/lib/hifz/plan";
 import {
@@ -118,8 +118,8 @@ const lighterSchema = z.object({ minimum: wirdMinimumSchema, until: localDate, p
 
 export type HabitProfile = "self" | "child";
 export type MonthCalendar = "hijri" | "gregorian";
-/** LR-6: a lighter minimum until a date, with the minimum to go back to. */
-export type LighterStart = z.infer<typeof lighterSchema>;
+/** LR-6: a lighter minimum until a date, with the minimum to go back to (lib/habit/minimum.ts). */
+export type { LighterStart };
 
 /** D-36: month goal percents the user can choose. */
 export const MONTH_GOAL_OPTIONS = [60, 70, 80, 90, 100] as const;
@@ -133,7 +133,10 @@ export const MAX_HIJRI_OFFSET = 2;
 export const ENGAGEMENT_CLIENT_VERSION = "1.0.22";
 
 export type HabitSettings = Readonly<{
+  /** The minimum that keeps today: the saved one, or the lighter one in a lighter week (LR-6). */
   minimum: WirdMinimum;
+  /** `hifz_minimum_wird` as saved. Settings shows and writes this one, never the lighter week's. */
+  storedMinimum: WirdMinimum;
   /**
    * The retired "meanings count toward my wird" switch. It still weighs reviews dated before
    * STUDY_RULES_FROM; from then on study cards always count (SPEC 3.4).
@@ -282,8 +285,11 @@ export function parseHabitSettings(
   const calendar = values.get(HABIT_SETTING_KEYS.monthCalendar);
   const clientMin = values.get(HABIT_SETTING_KEYS.clientMin);
   const reminderDevice = values.get(HABIT_SETTING_KEYS.reminderDevice);
+  const storedMinimum = parseWirdMinimum(values.get(HABIT_SETTING_KEYS.minimum));
+  const lighter = parseJson(values.get(HABIT_SETTING_KEYS.lighter), lighterSchema);
   return {
-    minimum: parseWirdMinimum(values.get(HABIT_SETTING_KEYS.minimum)),
+    minimum: minimumOn(storedMinimum, lighter, localDateOf(now)),
+    storedMinimum,
     studyCountsTowardMinimum: values.get(HABIT_SETTING_KEYS.studyCountsTowardMinimum) === "true",
     retentionCounts: parseHifzPlan(values.get(PLAN_KEY))?.unit === "ayah",
     goal: parseJson(values.get(HABIT_SETTING_KEYS.goal), goalSchema),
@@ -309,7 +315,7 @@ export function parseHabitSettings(
     monthCalendar: calendar === "hijri" || calendar === "gregorian" ? calendar : null,
     elsewhere: parseDate(values.get(HABIT_SETTING_KEYS.elsewhere)),
     earnBackDeclined: parseDate(values.get(HABIT_SETTING_KEYS.earnBackDeclined)),
-    lighter: parseJson(values.get(HABIT_SETTING_KEYS.lighter), lighterSchema),
+    lighter,
     clientMin: clientMin !== undefined && VERSION.test(clientMin) ? clientMin : null,
     reminderDevice: reminderDevice && reminderDevice.length <= 64 ? reminderDevice : null,
     calmEvenings: today.calmEvenings,
@@ -320,6 +326,11 @@ export function parseHabitSettings(
       oldRulesThrough: oldRulesThroughOf([...values].filter(([key]) => isOldRulesMarkerKey(key)).map(([, value]) => value)),
     },
   };
+}
+
+/** The minimum that keeps `date` (LR-6): the lighter one on a lighter week's dates, else the saved one. */
+export function minimumFor(settings: Pick<HabitSettings, "storedMinimum" | "lighter">, date: LocalDate): WirdMinimum {
+  return minimumOn(settings.storedMinimum, settings.lighter, date);
 }
 
 export async function readHabitSettings(db: DatabaseExecutor): Promise<HabitSettings> {

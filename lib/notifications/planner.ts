@@ -18,6 +18,7 @@ import { anchorShift } from "@/lib/engagement/timing";
 import type { StandbyBucket } from "@/lib/engagement/reliability";
 import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
 import { isRestDay } from "@/lib/habit/rest-days";
+import { minimumOn, type LighterStart } from "@/lib/habit/minimum";
 import { DEFAULT_HABIT_RULES } from "@/lib/habit/rules-date";
 import type { HabitSnapshot } from "@/lib/habit/snapshot";
 import type { HabitDay, HabitPause } from "@/lib/habit/types";
@@ -180,6 +181,11 @@ export type PlannerInput = Readonly<{
   habit: HabitInput;
   /** The user's minimum wird: {{step}} is the minimum in the plan's unit, {{makeUpStep}} two of them (2.4). */
   minimum: Readonly<{ pages: number; minutes: number }>;
+  /**
+   * LR-6: a lighter week chosen on the welcome back. On its dates the steps name the lighter minimum
+   * (`minimum` is then the saved one). Left out, every date uses `minimum`.
+   */
+  lighter?: LighterStart | null;
   /** The hifz plan's unit, so an ayah plan's step is in minutes. Left out, steps are in pages. */
   planUnit?: PlanUnit;
   /** Show Zayt: Zayt lines join the plain pool (8.0). Left out, only plain lines are used. */
@@ -558,9 +564,9 @@ export function planNotifications(input: PlannerInput): PlanResult {
   const child = profile === "child";
   const unit = input.planUnit ?? "page";
   const streakShown = input.showStreak !== false;
+  // LR-6: the minimum that keeps each date, lighter on a lighter week's dates.
+  const minimumAt = (date: LocalDate) => minimumOn(input.minimum, input.lighter, date);
   const stepVars: TemplateVars = {
-    step: encodeStep(fullMinimum(input.minimum, unit)),
-    makeUpStep: encodeStep(makeUpStep(input.minimum, unit)),
     zayt: input.showZayt && input.zaytTalks !== false ? 1 : undefined,
     streakShown: streakShown ? 1 : undefined,
     hasPlan: input.habit.hasPlan ? 1 : undefined,
@@ -572,6 +578,8 @@ export function planNotifications(input: PlannerInput): PlanResult {
   // 3.9: the premise arcs read the lifetime tier before the date (D-57); `!ramadan` lines read Ramadan.
   const sharedVars = (date: LocalDate): TemplateVars => ({
     ...stepVars,
+    step: encodeStep(fullMinimum(minimumAt(date), unit)),
+    makeUpStep: encodeStep(makeUpStep(minimumAt(date), unit)),
     ...(date === today && input.revisionToday ? { hz: 1, fullStep: encodeStep(input.revisionToday) } : {}),
     surah: input.facts(date).surah,
     lifetimeTier: lifetimeTier(lifetimeWirdDays(storedDays, addDays(date, -1))),
@@ -613,7 +621,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
       setupDate: input.setupDate ?? null,
       profile,
       showStreak: streakShown,
-      minimum: input.minimum,
+      minimum: minimumAt(date),
       restDay: restOn(date),
       restDays: restOn,
       multiDevice: input.multiDevice ?? false,
@@ -1069,7 +1077,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
               cutoff: tomorrowCutoff(date),
               dayOrd: kind === "firstWeek" ? facts.wirdDayNumber : undefined,
               first: facts.firstRun && facts.consecutivePractice ? 1 : undefined,
-              one: unit === "page" && input.minimum.pages === 1 ? 1 : undefined,
+              one: unit === "page" && minimumAt(date).pages === 1 ? 1 : undefined,
               kDays: kind === "milestone" ? facts.milestoneIn : undefined,
               milestoneDays: kind === "milestone" && facts.milestoneKind === "streak" ? facts.nextMilestone : undefined,
               lifetimeMilestone:
