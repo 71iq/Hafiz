@@ -1,4 +1,6 @@
 import { observePace } from "@/lib/engagement/pace";
+import { renderCopy } from "@/lib/engagement/copy";
+import { readSurahNowSteady } from "@/lib/engagement/surah-result";
 /**
  * Engagement spec v4, 8.6 and D-55: what the session end reads beyond the session's own result, and
  * what it records once it shows. The totals come from the session's own review_sessions row, found
@@ -117,6 +119,19 @@ export function totalsOf(row: SessionRow | null, durationMs: number): SessionTot
   return { pages: row.pages_reviewed, minutes: wholeMinutes(ms), newLines: row.new_lines };
 }
 
+/** GR1-05 (LR-3 fallback): the surah the session lifted from weak to steady, named as the reminders name it. */
+async function readSteadySurahName(db: DatabaseExecutor, sessionId: string, language: "en" | "ar"): Promise<string | null> {
+  const surah = await readSurahNowSteady(db, sessionId);
+  if (surah === null) return null;
+  const row = await db.getFirstAsync<{ name_arabic: string; name_english: string }>(
+    "SELECT name_arabic, name_english FROM surahs WHERE number = ?",
+    [surah],
+  );
+  if (!row) return null;
+  const name = language === "ar" ? row.name_arabic.replace(/^سورة\s+/, "") : row.name_english;
+  return renderCopy("notifSurahName", { name }, { language });
+}
+
 /** The notifications were declined: a prompt was answered and the permission is not granted (4.9 rung 3). */
 async function notificationsDeclined(db: DatabaseExecutor): Promise<boolean> {
   if (!reminderPlatform.supportsScheduling) return false;
@@ -192,6 +207,7 @@ export async function loadSessionEndContext(
     quiet(readPrayerLocation(db), null),
   ]);
   const settings = overview?.settings ?? null;
+  const surahNowSteady = row ? await quiet(readSteadySurahName(db, row.id, language), null) : null;
   const pace = wird && settings && !settings.settingsLocked ? await quiet(observePace(db, wird.plan, settings.hafiz), null) : null;
   const tally =
     overview && settings && !result.event
@@ -244,6 +260,7 @@ export async function loadSessionEndContext(
       language,
       address: address.form,
       totals: totalsOf(row, result.durationMs),
+      surahNowSteady,
       remaining,
       pages,
       planUnit: wird?.plan.unit ?? null,

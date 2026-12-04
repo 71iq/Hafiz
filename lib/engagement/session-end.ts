@@ -118,6 +118,11 @@ export type SessionEndContext = Readonly<{
   /** The device clock for the hour; tests pass their own. */
   clock?: Pick<DayClock, "minutesOf">;
   totals: SessionTotals | null;
+  /**
+   * GR1-05 (LR-3 fallback): the surah this session's page grades lifted from weak to steady, named
+   * as the reminders name it, or null (lib/engagement/surah-result.ts).
+   */
+  surahNowSteady?: string | null;
   /** Today's plan work left plus the daily cards left at the base budget (GOAL-04), or null while unknown. */
   remaining: number | null;
   /** A page plan's pages today, for se.kept. */
@@ -887,6 +892,7 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
   if (totals && totals.pages > 0)
     push(line("se.result.totals", { pages: totals.pages, minutes: Math.max(1, totals.minutes) }));
   if (totals && totals.newLines > 0) push(line("se.result.new", { lines: totals.newLines }));
+  if (context.surahNowSteady) push(line("se.result.surah", { surah: context.surahNowSteady }));
 
   if (event) {
     // Wird days (6.6), unless the title already names them.

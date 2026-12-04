@@ -159,6 +159,15 @@ describe("the session-end result per moment (8.6, 5.4)", () => {
     expect(texts).toContain("New: 5 lines, plus your review.");
   });
 
+  it("names a surah this session lifted from weak to steady (se.result.surah, GR1-05), else nothing", () => {
+    const m = model(steady(20), { totals: { pages: 3, minutes: 12, newLines: 0 }, surahNowSteady: "Surah al-Mulk" });
+    expect(m.card?.lines.map((line) => line.text)).toContain("Surah al-Mulk is steady again.");
+    const ar = model(steady(20), { language: "ar", totals: { pages: 3, minutes: 12, newLines: 0 }, surahNowSteady: "سورة الملك" });
+    expect(ar.card?.lines.map((line) => line.text)).toContain("عادت سورة الملك ثابتة في الحفظ.");
+    const none = model(steady(20), { totals: { pages: 3, minutes: 12, newLines: 0 }, surahNowSteady: null });
+    expect(none.keys).not.toContain("se.result.surah");
+  });
+
   it("celebrates a streak milestone once with A07, the next stop and its synced key", () => {
     const days = steady(30);
     const m = model(days);
