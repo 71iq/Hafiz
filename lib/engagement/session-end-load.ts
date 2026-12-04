@@ -1,6 +1,7 @@
 import { observePace } from "@/lib/engagement/pace";
 import { renderCopy } from "@/lib/engagement/copy";
 import { readSurahNowSteady } from "@/lib/engagement/surah-result";
+import { setupAskedPermission } from "@/lib/engagement/onboarding";
 /**
  * Engagement spec v4, 8.6 and D-55: what the session end reads beyond the session's own result, and
  * what it records once it shows. The totals come from the session's own review_sessions row, found
@@ -280,7 +281,9 @@ export async function loadSessionEndContext(
         pace,
         // D-55: Home's first-week invite (GR1-03) is that day's one offer too.
         shownToday: offersToday.some((entry) => entry.surface === SESSION_SURFACE || isInviteOffer(entry)),
-        permission: permission && prefs?.enabled ? { ...permission, anchor: prefs.anchor } : null,
+        // GR1-05: the setup step asked today, so the first session end does not ask again.
+        permission:
+          permission && prefs?.enabled && !setupAskedPermission(offersToday) ? { ...permission, anchor: prefs.anchor } : null,
         anchor: prefs?.anchor ?? null,
         // Today's time for the anchor, from saved prayer times or the fallback clock times.
         anchorTodayAt: prefs

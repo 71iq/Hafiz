@@ -235,10 +235,10 @@ function IntentionCard({
   );
 }
 
-/** 7.1: a few words on why this matters, kept on this device. A starter fills the field. */
+/** 7.1: a few words on why this matters, kept on this device. A starter fills the field. The setup step (GR1-05) shows it too. */
 const REASON_MAX_LENGTH = 80;
 
-function ReasonCard({
+export function ReasonCard({
   reason,
   onSave,
   onSkip,

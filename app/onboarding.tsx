@@ -10,6 +10,8 @@ import { completeOnboarding } from "@/lib/engagement/onboarding";
 import { readAddressForm, type AddressForm } from "@/lib/engagement/address";
 import type { HabitProfile } from "@/lib/habit/settings";
 import { AddressFormChoice } from "@/components/habit/AddressFormChoice";
+import { OnboardingSetupStep } from "@/components/habit/OnboardingSetupStep";
+import type { HifzPlan } from "@/lib/hifz/plan";
 import { emitHabitChanged } from "@/lib/habit/use-habit-overview";
 import { useStrings } from "@/lib/i18n/useStrings";
 import { resolveStudy, studyStepHref } from "@/lib/study/resolve";
@@ -24,8 +26,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 /**
  * The first route for a new install (5.1): a welcome, then the hifz setup (goal, memorized portion,
- * review tracks, pace and time), then straight into a first short session so the first recitation
- * starts within about 90 seconds (ONB-01). The session is the study resolver's first step, the same
+ * review tracks, pace and time), then one optional engagement step (GR1-05: the time read back, the
+ * reminder ask, bedtime, the pace note and the reason), then a first short session so the first
+ * recitation starts within about 90 seconds (ONB-01). The session is the study resolver's first step, the same
  * one the Study button opens (SPEC 3.1). No account is needed, and every step has "Not now".
  */
 function OnboardingInner() {
@@ -55,6 +58,8 @@ function OnboardingInner() {
   const [savedNext, setSavedNext] = useState<Href | null>(null);
   /** The plan is saved and the resolver is choosing the first session. */
   const [resolving, setResolving] = useState(false);
+  /** GR1-05 (LR-7 fallback): the plan HifzSetupFlow saved, while the engagement setup step shows. */
+  const [setupPlan, setSetupPlan] = useState<HifzPlan | null>(null);
 
   const isWide = width >= SIDEBAR_BREAKPOINT;
   const dir = isRTL ? "rtl" : "ltr";
@@ -233,6 +238,26 @@ function OnboardingInner() {
     );
   }
 
+  // GR1-05: one engagement step between the saved plan and the first session. Its rows are optional,
+  // and its primary button starts the session at once (ONB-01).
+  if (profile !== null && setupPlan !== null) {
+    return (
+      <>
+        <StatusBar style={isDark ? "light" : "dark"} backgroundColor={themeColors.surface} />
+        <OnboardingSetupStep
+          db={db}
+          plan={setupPlan}
+          profile={profile}
+          address={address}
+          language={uiLanguage}
+          isDark={isDark}
+          s={s}
+          onStart={finishSetup}
+        />
+      </>
+    );
+  }
+
   if (profile !== null) {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: themeColors.surface }}>
@@ -245,7 +270,7 @@ function OnboardingInner() {
           s={s}
           initialPlan={null}
           onCancel={() => setProfile(null)}
-          onDone={finishSetup}
+          onDone={(result) => setSetupPlan(result.plan)}
         />
       </SafeAreaView>
     );

@@ -6,6 +6,19 @@ import { ENGAGEMENT_ONBOARDING_KEY, PROFILE_KEY, type HabitProfile } from "@/lib
 
 export { ENGAGEMENT_ONBOARDING_KEY } from "@/lib/habit/settings";
 
+/** GR1-05: the setup step's offer row in engagement_log (lib/engagement/setup-step.ts). */
+export const SETUP_SURFACE = "onboarding";
+export const SETUP_OFFER_KEY = "setup";
+
+/** The setup step showed the reminder ask in these log rows, so the first session end does not repeat it. */
+export function setupAskedPermission(
+  entries: readonly Readonly<{ surface: string | null; key: string | null; data: Readonly<Record<string, unknown>> }>[],
+): boolean {
+  return entries.some(
+    (entry) => entry.surface === SETUP_SURFACE && entry.key === SETUP_OFFER_KEY && entry.data.permission === true,
+  );
+}
+
 export async function completeOnboarding(
   db: AppDatabase,
   profile: HabitProfile | null,

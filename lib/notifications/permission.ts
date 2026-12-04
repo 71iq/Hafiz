@@ -44,6 +44,18 @@ export async function readPermissionPrompt(db: DatabaseExecutor, { now = new Dat
   return session ? { number: prompts.count + 1, action: permission.canAskAgain ? "request" : "settings" } : null;
 }
 
+/**
+ * D-13 ask 1 on the setup step (GR1-05, LR-7 fallback): the first ask, before any session, when the
+ * OS can still show its dialog. Later asks keep readPermissionPrompt's session and gap rules.
+ */
+export async function readSetupPermissionPrompt(db: DatabaseExecutor): Promise<PermissionPrompt | null> {
+  if (!reminderPlatform.supportsScheduling) return null;
+  const permission = await reminderPlatform.getPermission();
+  if (permission.status === "granted" || permission.status === "unsupported" || !permission.canAskAgain) return null;
+  const prompts = await readOptInPrompts(db);
+  return prompts.count === 0 ? { number: 1, action: "request" } : null;
+}
+
 /** Two surfaces may have loaded the same offer. Only the first answer consumes it. */
 export async function answerPermissionPrompt(
   db: AppDatabase, prompt: PermissionPrompt, allow: boolean, { now = new Date() } = {},

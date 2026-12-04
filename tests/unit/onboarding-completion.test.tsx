@@ -68,6 +68,22 @@ jest.mock("@/components/hifz/HifzSetupFlow", () => {
   };
 });
 
+// GR1-05: the engagement setup step between the plan and the first session; tested on its own.
+const mockSetupStep = jest.fn();
+jest.mock("@/components/habit/OnboardingSetupStep", () => {
+  const { Pressable, Text } = jest.requireActual<typeof import("react-native")>("react-native");
+  return {
+    OnboardingSetupStep: (props: { onStart: () => void; profile: string; plan: unknown }) => {
+      mockSetupStep(props);
+      return (
+        <Pressable onPress={props.onStart}>
+          <Text>start session</Text>
+        </Pressable>
+      );
+    },
+  };
+});
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockShowZayt = true;
@@ -120,6 +136,7 @@ describe("onboarding completion", () => {
     const view = render(<OnboardingScreen />);
     fireEvent.press(await view.findByLabelText(s.onboardingGetStarted));
     await act(async () => fireEvent.press(view.getByText("save plan")));
+    await act(async () => fireEvent.press(view.getByText("start session")));
     expect(view.getByText(s.onboardingSaveFailed)).toBeTruthy();
     expect(view.queryByText("save plan")).toBeNull();
     expect(mockReplace).not.toHaveBeenCalled();
@@ -142,10 +159,25 @@ describe("onboarding completion", () => {
     expect(view.getByText(s.onboardingSaveFailed)).toBeTruthy();
     fireEvent.press(await view.findByLabelText(s.onboardingGetStarted));
     await act(async () => fireEvent.press(view.getByText("save plan")));
+    await act(async () => fireEvent.press(view.getByText("start session")));
     // The setup is gone while the resolver runs, so it cannot be saved twice.
     expect(view.queryByText("save plan")).toBeNull();
     await act(async () => finishResolve({ kind: "review", href: "/hifz/review" }));
     expect(mockSetupDone).toHaveBeenCalledTimes(1);
+    expect(mockReplace).toHaveBeenCalledWith("/hifz/review");
+  });
+
+  it("shows the setup step after the plan saves and starts the first session only from it (GR1-05)", async () => {
+    jest.mocked(completeOnboarding).mockResolvedValue();
+    const view = render(<OnboardingScreen />);
+    fireEvent.press(await view.findByLabelText(s["ob.child"]));
+    await act(async () => fireEvent.press(view.getByText("save plan")));
+    expect(view.getByText("start session")).toBeTruthy();
+    expect(mockSetupStep).toHaveBeenLastCalledWith(expect.objectContaining({ profile: "child", plan: expect.objectContaining({ unit: "page" }) }));
+    expect(resolveStudy).not.toHaveBeenCalled();
+    expect(completeOnboarding).not.toHaveBeenCalled();
+    await act(async () => fireEvent.press(view.getByText("start session")));
+    expect(resolveStudy).toHaveBeenCalledTimes(1);
     expect(mockReplace).toHaveBeenCalledWith("/hifz/review");
   });
 
@@ -155,6 +187,7 @@ describe("onboarding completion", () => {
     const view = render(<OnboardingScreen />);
     fireEvent.press(await view.findByLabelText(s.onboardingGetStarted));
     await act(async () => fireEvent.press(view.getByText("save plan")));
+    await act(async () => fireEvent.press(view.getByText("start session")));
     expect(mockReplace).toHaveBeenCalledWith("/(tabs)/home");
   });
 
@@ -166,6 +199,7 @@ describe("onboarding completion", () => {
     fireEvent.press(await view.findByLabelText(label));
     expect(completeOnboarding).not.toHaveBeenCalled();
     await act(async () => fireEvent.press(view.getByText("save plan")));
+    await act(async () => fireEvent.press(view.getByText("start session")));
     expect(completeOnboarding).toHaveBeenCalledWith(mockDb, profile, null);
   });
 

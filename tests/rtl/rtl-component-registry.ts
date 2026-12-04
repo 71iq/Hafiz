@@ -203,6 +203,12 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "The notice and its Undo button sit in one row that puts Undo at the reading end (habit-ui WP-07).",
   ),
   entry(
+    "components/habit/OnboardingSetupStep.tsx",
+    "card",
+    "rntl",
+    "The setup step's read-back, row titles and stacked buttons follow the interface direction; the bedtime stepper keeps its numerical order (onboarding-setup-step GR1-05).",
+  ),
+  entry(
     "components/habit/PracticeSettingsGate.tsx",
     "feedback",
     "rntl",
