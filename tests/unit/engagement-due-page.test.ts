@@ -71,6 +71,30 @@ describe("first due page (GR1-05, LR-5 fallback)", () => {
     expect(await firstDuePageOn(store.db, TODAY, { now })).toEqual(expected);
   });
 
+  it("drops a listed page whose card was suspended or deleted after the list was stored", async () => {
+    const now = atLocalTime(TODAY, 600);
+    await writeHifzPlan(store.db, PLAN);
+    await declareMemorizedPages(store.db, {
+      pages: Array.from({ length: 20 }, (_, index) => index + 1),
+      cycleDays: 10,
+      now: atLocalTime(addDays(TODAY, -12), 600),
+    });
+    const stored = (await loadTodayWird(store.db, now))!;
+    expect(stored.todo.length).toBeGreaterThan(2);
+    const [first, second] = stored.todo;
+    store.sql.prepare("UPDATE study_cards SET suspended_at = ? WHERE id = ?").run(now.toISOString(), first.cardId);
+    store.sql.prepare("UPDATE study_cards SET deleted_at = ? WHERE id = ?").run(now.toISOString(), second.cardId);
+    const wird = (await loadTodayWird(store.db, now))!;
+    expect(wird.todo.map((page) => page.page)).not.toContain(first.page);
+    expect(wird.todo.map((page) => page.page)).not.toContain(second.page);
+    const third = wird.todo[0].page;
+    expect(await firstDuePageOn(store.db, TODAY, { now })).toEqual({
+      page: third,
+      surah: third === 1 ? 1 : third <= 11 ? 2 : 3,
+      pages: wird.todo.length,
+    });
+  });
+
   it("forecasts a later date as the list loadTodayWird builds on that date", async () => {
     await writeHifzPlan(store.db, PLAN);
     await declareMemorizedPages(store.db, {

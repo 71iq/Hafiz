@@ -11,8 +11,9 @@ import { tierFor } from "@/lib/hifz/tiers";
  * (page cards, their grades, the plan and today's stored list); lib/study/resolve.ts and the stored
  * list are left alone, and nothing is written.
  *
- * - Today reads the list loadTodayWird fixed for the day, minus the pages already reviewed. Before
- *   that list exists, today is built the same way as a later date.
+ * - Today reads the list loadTodayWird fixed for the day, minus the pages already reviewed and those
+ *   whose card is no longer live. Before that list exists, today is built the same way as a later
+ *   date.
  * - A later date runs the daily plan (lib/hifz/daily-plan.ts) for that date from the current
  *   history, as if nothing more is reviewed before it. A review in between changes the answer; the
  *   reminders and the widget are planned again after every session, so they read it again then.
@@ -51,8 +52,10 @@ export async function readDuePages(
     );
     let list: number[];
     if (date === today && listed.length > 0) {
-      const reviewed = new Set(pages.filter((page) => page.reviewedToday).map((page) => page.page));
-      list = listed.filter((page) => !reviewed.has(page));
+      // As in loadTodayWird: a listed page whose card is no longer live (suspended, or deleted on
+      // another device) leaves the list, and so does a page already reviewed today.
+      const open = new Set(pages.filter((page) => !page.reviewedToday).map((page) => page.page));
+      list = listed.filter((page) => open.has(page));
     } else {
       const daily = buildDailyPlan({
         pages,
