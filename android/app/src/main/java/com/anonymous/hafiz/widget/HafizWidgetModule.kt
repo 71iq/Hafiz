@@ -296,7 +296,8 @@ class HafizWidgetModule(reactContext: ReactApplicationContext) : ReactContextBas
   /**
    * GR1-02: the times, in milliseconds, Hafiz's process ended at the user's or a battery manager's
    * force-stop in the last 14 days (ApplicationExitInfo REASON_USER_REQUESTED, API 30+), which also
-   * cleared its alarms. Exits for an app update are left out. Empty before API 30.
+   * cleared its alarms. Exits for an install or update and "kill background" are left out. Empty
+   * before API 30.
    */
   private fun forceStops(context: Context): com.facebook.react.bridge.WritableArray {
     val stops = Arguments.createArray()
@@ -307,7 +308,7 @@ class HafizWidgetModule(reactContext: ReactApplicationContext) : ReactContextBas
       .filter { exit ->
         val description = exit.description?.lowercase() ?: ""
         exit.reason == ApplicationExitInfo.REASON_USER_REQUESTED && exit.timestamp >= since &&
-          UPDATE_WORDS.none { description.contains(it) }
+          FORCE_STOP_WORDS.any { description.contains(it) } && UPDATE_WORDS.none { description.contains(it) }
       }
       .forEach { stops.pushDouble(it.timestamp.toDouble()) }
     return stops
@@ -361,7 +362,11 @@ class HafizWidgetModule(reactContext: ReactApplicationContext) : ReactContextBas
     private const val REQUEST_PIN_SMALL = 1002
     private const val REQUEST_PIN_MEDIUM = 1003
     private const val FORCE_STOP_WINDOW_MS = 14L * 24 * 60 * 60 * 1000
-    /** Words in an exit description that mean an install or update ended the process, not a stop. */
+    /**
+     * A force-stop's exit description reads "stop <package> due to ..." (seen on API 31). "kill
+     * background" shares the reason but leaves the alarms, and an install or update is not a stop.
+     */
+    private val FORCE_STOP_WORDS = listOf("stop ", "force")
     private val UPDATE_WORDS = listOf("install", "replace", "update", "upgrade")
   }
 }

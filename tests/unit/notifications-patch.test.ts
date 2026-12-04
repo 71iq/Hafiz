@@ -189,6 +189,9 @@ describe("reminder reliability patches (GR1-02)", () => {
     expect(stops).toContain("Build.VERSION.SDK_INT < Build.VERSION_CODES.R");
     expect(stops).toContain("exit.reason == ApplicationExitInfo.REASON_USER_REQUESTED");
     expect(stops).toContain("UPDATE_WORDS.none { description.contains(it) }");
+    // "kill background" has the same reason and leaves the alarms in place.
+    expect(stops).toContain("FORCE_STOP_WORDS.any { description.contains(it) }");
+    expect(module).toContain('private val FORCE_STOP_WORDS = listOf("stop ", "force")');
   });
 
   it("lets the periodic replan run offline, and builds that change from source", () => {
