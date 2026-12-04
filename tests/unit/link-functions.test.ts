@@ -13,7 +13,10 @@ import ts from "typescript";
 type Handler = (request: Request) => Promise<Response>;
 type Sent = { url: string; headers: Record<string, string>; body: Record<string, unknown> };
 
-function startFunction(name: "link-redeem" | "link-days", answer: (rpc: string, body: Record<string, unknown>) => unknown) {
+function startFunction(
+  name: "link-redeem" | "link-days",
+  answer: (rpc: string, body: Record<string, unknown>) => unknown,
+) {
   const source = fs.readFileSync(path.join(process.cwd(), `supabase/functions/${name}/index.ts`), "utf8");
   const script = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -159,7 +162,14 @@ describe("link-days", () => {
     [{ action: "pull", token: "short" }],
     [{ action: "drop_tables", token: TOKEN }],
     [{ action: "post", token: TOKEN, days: [{ local_date: "2026-12-04", state: "excused" }], tz: "UTC" }],
-    [{ action: "post", token: TOKEN, days: Array.from({ length: 63 }, () => ({ local_date: "2026-12-04", state: "kept" })), tz: "UTC" }],
+    [
+      {
+        action: "post",
+        token: TOKEN,
+        days: Array.from({ length: 63 }, () => ({ local_date: "2026-12-04", state: "kept" })),
+        tz: "UTC",
+      },
+    ],
     [{ action: "post", token: TOKEN, days: [], tz: "UTC", streak: -1 }],
     [{ action: "leave", token: TOKEN, link_id: "1; DROP" }],
   ])("refuses malformed request %# without calling the database", async (body) => {
@@ -176,7 +186,10 @@ describe("link-days", () => {
       body: { ok: false, error: "unknown_device" },
     });
     const odd = startFunction("link-days", () => ({ ok: false, error: "toString" }));
-    expect(await odd.call({ action: "pull", token: TOKEN })).toEqual({ status: 502, body: { ok: false, error: "upstream" } });
+    expect(await odd.call({ action: "pull", token: TOKEN })).toEqual({
+      status: 502,
+      body: { ok: false, error: "upstream" },
+    });
   });
 });
 

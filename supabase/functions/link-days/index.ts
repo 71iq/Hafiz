@@ -9,7 +9,14 @@
 // No other table is reachable with a token. Everything is behind the server flag links_enabled.
 
 type Action = "post" | "pull" | "teacher_invite" | "leave";
-type DaysError = "bad_request" | "disabled" | "unknown_device" | "not_linked" | "link_limit" | "not_configured" | "upstream";
+type DaysError =
+  | "bad_request"
+  | "disabled"
+  | "unknown_device"
+  | "not_linked"
+  | "link_limit"
+  | "not_configured"
+  | "upstream";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -97,7 +104,8 @@ Deno.serve(async (req) => {
     return fail("upstream", 502);
   }
   if (result?.ok !== true) {
-    const error = typeof result?.error === "string" && Object.hasOwn(KNOWN_ERRORS, result.error) ? result.error : "upstream";
+    const error =
+      typeof result?.error === "string" && Object.hasOwn(KNOWN_ERRORS, result.error) ? result.error : "upstream";
     return json({ ok: false, error }, KNOWN_ERRORS[error] ?? 502);
   }
   return json(result, 200);
@@ -114,7 +122,12 @@ function parseDays(value: unknown): DayRow[] | null {
     if (typeof row.state !== "string" || !STATES.has(row.state)) return null;
     if (row.final !== undefined && typeof row.final !== "boolean") return null;
     if (row.recited !== undefined && typeof row.recited !== "boolean") return null;
-    rows.push({ local_date: row.local_date, state: row.state, final: row.final === true, recited: row.recited === true });
+    rows.push({
+      local_date: row.local_date,
+      state: row.state,
+      final: row.final === true,
+      recited: row.recited === true,
+    });
   }
   return rows;
 }
@@ -129,5 +142,8 @@ function fail(error: DaysError, status: number): Response {
 }
 
 function json(body: unknown, status: number): Response {
-  return new Response(JSON.stringify(body), { status, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+  });
 }
