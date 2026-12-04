@@ -5,9 +5,10 @@
 //   (anon, authenticated or service_role) with request.jwt.claims set, inside one transaction, as
 //   PostgREST does. A scalar result is returned as JSON, a set as an array.
 // - /rest/v1/<table>: GET, POST (insert or upsert), PATCH and DELETE with eq, neq, gt, gte, lt, lte,
-//   is, in, like and ilike filters, order, limit, offset, on_conflict, Prefer return= and
-//   resolution=, and the single-object Accept header. Resource embedding and or= are refused with
-//   400 and logged, so a run never treats an unshimmed call as answered.
+//   is, in, like and ilike filters and a flat or=(...), order, limit, offset, on_conflict,
+//   Prefer return= and resolution=, and the single-object Accept header. Resource embedding and
+//   nested groups are refused with 400 and logged, so a run never treats an unshimmed call as
+//   answered.
 // - /auth/v1/user, /auth/v1/token?grant_type=refresh_token and /auth/v1/logout: a stub token issuer
 //   that signs HS256 tokens with a throwaway secret.
 // - /functions/v1/<name>: the Edge Function from supabase/functions, transpiled and run in a
@@ -322,46 +323,90 @@ function createShim(db, { baseUrl = "https://api.example.invalid", functionEnv =
   const OPS = { eq: "=", neq: "<>", gt: ">", gte: ">=", lt: "<", lte: "<=", like: "LIKE", ilike: "ILIKE" };
   const RESERVED = new Set(["select", "order", "limit", "offset", "on_conflict", "columns"]);
 
+  /** One filter, `op.value` or `not.op.value`, on one column. */
+  function conditionOf(key, raw, table, params) {
+    if (!table.columns.includes(key))
+      throw new ShimError(400, { code: "42703", message: `column ${key} does not exist` });
+    const dot = raw.indexOf(".");
+    let op = raw.slice(0, dot);
+    let value = raw.slice(dot + 1);
+    let negate = false;
+    if (op === "not") {
+      negate = true;
+      const next = value.indexOf(".");
+      op = value.slice(0, next);
+      value = value.slice(next + 1);
+    }
+    const col = quoteIdent(key);
+    let clause;
+    if (OPS[op]) {
+      const unquoted = value.replace(/^"(.*)"$/, "$1");
+      params.push(op === "like" || op === "ilike" ? unquoted.replace(/\*/g, "%") : unquoted);
+      clause =
+        op === "like" || op === "ilike"
+          ? `${col}::text ${OPS[op]} $${params.length}`
+          : `${col} ${OPS[op]} $${params.length}`;
+    } else if (op === "is") {
+      const v = value.toLowerCase();
+      if (!["null", "true", "false", "unknown"].includes(v))
+        throw new ShimError(400, { code: "PGRST100", message: `is.${value}` });
+      clause = `${col} IS ${v.toUpperCase()}`;
+    } else if (op === "in") {
+      const inner = /^\((.*)\)$/.exec(value)?.[1];
+      if (inner === undefined) throw new ShimError(400, { code: "PGRST100", message: `in.${value}` });
+      const items = inner === "" ? [] : splitTop(inner).map((item) => item.replace(/^"(.*)"$/, "$1"));
+      params.push(pgArrayLiteral(items));
+      clause = `${col}::text = ANY($${params.length}::text[])`;
+    } else {
+      throw new ShimError(400, { code: "PGRST100", message: `not shimmed: operator ${op}` });
+    }
+    return negate ? `NOT (${clause})` : clause;
+  }
+
+  /** Splits on commas outside double quotes and parentheses. */
+  function splitTop(text) {
+    const parts = [];
+    let depth = 0;
+    let quoted = false;
+    let current = "";
+    for (const ch of text) {
+      if (ch === '"') quoted = !quoted;
+      if (!quoted && ch === "(") depth += 1;
+      if (!quoted && ch === ")") depth -= 1;
+      if (!quoted && depth === 0 && ch === ",") {
+        parts.push(current);
+        current = "";
+      } else current += ch;
+    }
+    parts.push(current);
+    return parts;
+  }
+
+  /** or=(a.op.v,b.op.v): each part a column filter; nested and/or groups are refused. */
+  function orOf(raw, table, params) {
+    const inner = /^\((.*)\)$/.exec(raw)?.[1];
+    if (inner === undefined) throw new ShimError(400, { code: "PGRST100", message: `or=${raw}` });
+    const parts = splitTop(inner).map((part) => {
+      if (/^(and|or|not\.and|not\.or)\(/.test(part))
+        throw new ShimError(400, { code: "PGRST100", message: `not shimmed: nested ${part}` });
+      const dot = part.indexOf(".");
+      return conditionOf(part.slice(0, dot), part.slice(dot + 1), table, params);
+    });
+    return `(${parts.join(" OR ")})`;
+  }
+
   function whereOf(search, table, params) {
     const clauses = [];
     for (const [key, raw] of search) {
       if (RESERVED.has(key)) continue;
-      if (key === "or" || key === "and" || key === "not") {
+      if (key === "or") {
+        clauses.push(orOf(raw, table, params));
+        continue;
+      }
+      if (key === "and" || key === "not") {
         throw new ShimError(400, { code: "PGRST100", message: `not shimmed: ${key}=` });
       }
-      if (!table.columns.includes(key))
-        throw new ShimError(400, { code: "42703", message: `column ${key} does not exist` });
-      const dot = raw.indexOf(".");
-      let op = raw.slice(0, dot);
-      let value = raw.slice(dot + 1);
-      let negate = false;
-      if (op === "not") {
-        negate = true;
-        const next = value.indexOf(".");
-        op = value.slice(0, next);
-        value = value.slice(next + 1);
-      }
-      const col = quoteIdent(key);
-      let clause;
-      if (OPS[op]) {
-        params.push(op === "like" || op === "ilike" ? value.replace(/\*/g, "%") : value);
-        clause = `${col}::text ${OPS[op]} $${params.length}`;
-        if (!["like", "ilike"].includes(op)) clause = `${col} ${OPS[op]} $${params.length}`;
-      } else if (op === "is") {
-        const v = value.toLowerCase();
-        if (!["null", "true", "false", "unknown"].includes(v))
-          throw new ShimError(400, { code: "PGRST100", message: `is.${value}` });
-        clause = `${col} IS ${v.toUpperCase()}`;
-      } else if (op === "in") {
-        const inner = /^\((.*)\)$/.exec(value)?.[1];
-        if (inner === undefined) throw new ShimError(400, { code: "PGRST100", message: `in.${value}` });
-        const items = inner === "" ? [] : inner.split(",").map((s) => s.replace(/^"(.*)"$/, "$1"));
-        params.push(pgArrayLiteral(items));
-        clause = `${col}::text = ANY($${params.length}::text[])`;
-      } else {
-        throw new ShimError(400, { code: "PGRST100", message: `not shimmed: operator ${op}` });
-      }
-      clauses.push(negate ? `NOT (${clause})` : clause);
+      clauses.push(conditionOf(key, raw, table, params));
     }
     return clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
   }

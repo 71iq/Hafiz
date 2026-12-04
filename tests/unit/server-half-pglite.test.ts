@@ -516,6 +516,19 @@ describe("web-push-subscribe and web-push with a fake push service", () => {
     expect(pushSends).toHaveLength(1);
   });
 
+  it("reads the app's own rows with a flat or= filter and RLS, as the sync's conditional calls do", async () => {
+    const read = await shim.fetch(
+      `${API}/rest/v1/habit_days?select=local_date,minimum_met&user_id=eq.${uid(1)}&or=(local_date.eq.${today()},local_date.eq.2000-01-01)`,
+      { headers: { apikey: shim.anonKey, authorization: `Bearer ${sessions.a}` } },
+    );
+    expect(await read.json()).toEqual([{ local_date: today(), minimum_met: true }]);
+    // Another account's session reads none of them.
+    const other = await shim.fetch(`${API}/rest/v1/habit_days?select=local_date&user_id=eq.${uid(1)}`, {
+      headers: { apikey: shim.anonKey, authorization: `Bearer ${sessions.b}` },
+    });
+    expect(await other.json()).toEqual([]);
+  });
+
   it("refuses the timer without the server key", async () => {
     expect((await callFunction("web-push", {}, { "x-hafiz-webpush-key": "wrong" })).status).toBe(403);
   });
