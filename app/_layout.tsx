@@ -229,6 +229,7 @@ export default function RootLayout() {
                     <Stack.Screen name="terms" />
                     <Stack.Screen name="onboarding" options={{ animation: "fade" }} />
                     <Stack.Screen name="open" />
+                    <Stack.Screen name="reminder" options={{ animation: "none" }} />
                     <Stack.Screen name="flashcards/session" options={{ animation: "slide_from_bottom" }} />
                     <Stack.Screen name="hifz/review" options={{ animation: "slide_from_bottom" }} />
                     <Stack.Screen name="hifz/memorize" options={{ animation: "slide_from_bottom" }} />

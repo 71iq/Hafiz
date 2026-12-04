@@ -3,7 +3,7 @@ import { addDays, type LocalDate } from "@/lib/habit/dates";
 import { sha256Hex } from "@/lib/sha256";
 import type { PlannerInput } from "@/lib/notifications/planner";
 import { templateById, type TemplateFamily } from "@/lib/notifications/templates";
-import type { NotificationType, PlannedSlot, ReminderRoute } from "@/lib/notifications/types";
+import type { NotificationIcon, NotificationType, PlannedSlot, ReminderRoute } from "@/lib/notifications/types";
 
 /**
  * Engagement spec v4, 3.15 and D-41 (WP-29): web push for signed-in web users. The browser uploads
@@ -62,10 +62,21 @@ export type WebPushSubscription = Readonly<{
   keys: Readonly<{ p256dh: string; auth: string }>;
 }>;
 
-/** A tap on a wird reminder opens Home, which leads with today's step; al-Kahf opens 18:1. */
-export function webPushUrl(route: ReminderRoute): string {
-  return route === "kahf" ? "/open?surah=18&ayah=1" : "/home";
+/**
+ * Where a tap opens. A wird reminder opens /reminder, which asks the study resolver on the device for
+ * today's step at the moment of the tap (GR1-05, the shared reminder-route helper), the same answer
+ * a phone's tap gets; Home opens Home; al-Kahf opens 18:1. With Show Zayt on, `icon` names Zayt's
+ * still for the slot (the Android large icon, 3.1 and D-48), which public/web-push-sw.js shows and
+ * takes off the link. A plan uploaded by an older build keeps "/home", which still works.
+ */
+export function webPushUrl(route: ReminderRoute, icon?: NotificationIcon | null): string {
+  const path = route === "kahf" ? "/open?surah=18&ayah=1" : route === "wird" ? WEB_PUSH_REMINDER_PATH : "/home";
+  if (!icon) return path;
+  return `${path}${path.includes("?") ? "&" : "?"}icon=${icon.replace(/^zayt_n_/, "")}`;
 }
+
+/** The client route a tapped wird reminder opens (app/reminder.tsx). */
+export const WEB_PUSH_REMINDER_PATH = "/reminder";
 
 /** The message public/web-push-sw.js posts to an open tab when a push with another link is tapped. */
 export const WEB_PUSH_OPEN_MESSAGE = "hafiz-web-push-open";
@@ -126,36 +137,37 @@ export function webPushSteadySlot(slot: PlannedSlot): PlannedSlot | "same" | nul
   };
 }
 
-/**
- * The plan's items from the planned slots and their rendered text: allowed slots due after `now`
- * and before the 14-day horizon, earliest first, at most WEB_PUSH_MAX_ITEMS.
- */
+/** The slots a plan holds: allowed, due after `now` and before the 14-day horizon, earliest first, capped. */
+export function webPushSlots(slots: readonly PlannedSlot[], options: { now: Date; today: LocalDate }): PlannedSlot[] {
+  const last = addDays(options.today, WEB_PUSH_HORIZON_DAYS);
+  return slots
+    .filter((slot) => webPushSlotAllowed(slot) && slot.at.getTime() > options.now.getTime() && slot.localDate < last)
+    .sort((a, b) => a.at.getTime() - b.at.getTime())
+    .slice(0, WEB_PUSH_MAX_ITEMS);
+}
+
 export function webPushItems(
   slots: readonly PlannedSlot[],
   render: (slot: PlannedSlot) => { title: string; body: string },
   options: { now: Date; today: LocalDate; language: "en" | "ar" },
 ): WebPushItem[] {
-  const last = addDays(options.today, WEB_PUSH_HORIZON_DAYS);
-  return slots
-    .filter((slot) => webPushSlotAllowed(slot) && slot.at.getTime() > options.now.getTime() && slot.localDate < last)
-    .sort((a, b) => a.at.getTime() - b.at.getTime())
-    .slice(0, WEB_PUSH_MAX_ITEMS)
-    .map((slot) => {
-      const { title, body } = render(slot);
-      const steady = webPushSteadySlot(slot);
-      const alt = steady === "same" ? { title, body } : steady ? render(steady) : { title: "", body: "" };
-      return {
-        at: slot.at.toISOString(),
-        local_date: slot.localDate,
-        title: title.slice(0, WEB_PUSH_TITLE_MAX),
-        body: body.slice(0, WEB_PUSH_BODY_MAX),
-        alt_title: alt.title.slice(0, WEB_PUSH_TITLE_MAX),
-        alt_body: alt.title ? alt.body.slice(0, WEB_PUSH_BODY_MAX) : "",
-        url: webPushUrl(slot.route),
-        tag: `hafiz-${slot.type}-${slot.localDate}`,
-        lang: options.language,
-      };
-    });
+  // The plan's items from those slots and their rendered text, in the same order.
+  return webPushSlots(slots, options).map((slot) => {
+    const { title, body } = render(slot);
+    const steady = webPushSteadySlot(slot);
+    const alt = steady === "same" ? { title, body } : steady ? render(steady) : { title: "", body: "" };
+    return {
+      at: slot.at.toISOString(),
+      local_date: slot.localDate,
+      title: title.slice(0, WEB_PUSH_TITLE_MAX),
+      body: body.slice(0, WEB_PUSH_BODY_MAX),
+      alt_title: alt.title.slice(0, WEB_PUSH_TITLE_MAX),
+      alt_body: alt.title ? alt.body.slice(0, WEB_PUSH_BODY_MAX) : "",
+      url: webPushUrl(slot.route, slot.largeIcon),
+      tag: `hafiz-${slot.type}-${slot.localDate}`,
+      lang: options.language,
+    };
+  });
 }
 
 /**

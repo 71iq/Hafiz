@@ -7,9 +7,13 @@ import { planNotifications } from "@/lib/notifications/planner";
 import type { ReminderContext } from "@/lib/notifications/schedule";
 import { LOCAL_KEYS, readLocalSetting, writeLocalSetting } from "@/lib/notifications/settings";
 import { renderNotification } from "@/lib/notifications/templates";
+import { NOTIFICATION_SURFACE } from "@/lib/notifications/log";
+import type { PlannedSlot } from "@/lib/notifications/types";
+import { storePick } from "@/lib/engagement/log";
 import {
   isVapidPublicKey,
   webPushItems,
+  webPushSlots,
   webPushPlanHash,
   webPushPlannerInput,
   webPushStateSchema,
@@ -199,17 +203,47 @@ export async function releaseStaleWebPush(db: DatabaseExecutor, currentUserId: s
 
 // ─── The plan ──────────────────────────────────────────────────
 
-/** The plan's items from a replan's context: plain lines only, no stake, 14 days (3.15). */
-export function webPushPlanItems(context: ReminderContext, now: Date): WebPushItem[] {
-  if (!context.prefs.enabled) return [];
+/** The plan's slots and items from a replan's context: plain lines only, no stake, 14 days (3.15). */
+export function webPushPlan(context: ReminderContext, now: Date): { slots: PlannedSlot[]; items: WebPushItem[] } {
+  if (!context.prefs.enabled) return { slots: [], items: [] };
   const input = webPushPlannerInput(context.input);
   const plan = planNotifications(input);
   const today = input.clock.dateOf(now);
-  return webPushItems(plan.slots, (slot) => renderNotification(slot, context.language, context.surahNames), {
-    now,
-    today,
-    language: context.language,
-  });
+  return {
+    slots: webPushSlots(plan.slots, { now, today }),
+    items: webPushItems(plan.slots, (slot) => renderNotification(slot, context.language, context.surahNames), {
+      now,
+      today,
+      language: context.language,
+    }),
+  };
+}
+
+export function webPushPlanItems(context: ReminderContext, now: Date): WebPushItem[] {
+  return webPushPlan(context, now).items;
+}
+
+/**
+ * GR1-05, 3.9: the lines a plan the server accepted will show are this browser's notification picks
+ * on their instants, as a phone stores its scheduled lines, so the next replan keeps them and the
+ * 10-day rule counts them once they pass. A failed write is logged and changes nothing else.
+ */
+export async function storeWebPushPicks(db: AppDatabase, slots: readonly PlannedSlot[], now: Date): Promise<void> {
+  if (slots.length === 0) return;
+  await db
+    .withTransactionAsync(async (tx) => {
+      for (const slot of slots) {
+        await storePick(tx, {
+          surface: NOTIFICATION_SURFACE,
+          date: slot.localDate,
+          slot: slot.type,
+          key: slot.templateId,
+          shownAt: slot.at,
+          now,
+        });
+      }
+    })
+    .catch((error: unknown) => console.warn("[Web push] Could not store the plan's lines:", error));
 }
 
 /** What one upload run did, for tests and logs. */
@@ -245,7 +279,7 @@ async function syncPlan(db: AppDatabase, context: ReminderContext, now: Date): P
     await writeState(db, { ...current, sent: "none" });
     return "deleted";
   }
-  const items = webPushPlanItems(context, now);
+  const { slots, items } = webPushPlan(context, now);
   const hash = webPushPlanHash(subscription, items);
   if (current.sent === hash) {
     // Another browser of this account may have replaced or deleted the plan since. Then this one
@@ -255,6 +289,7 @@ async function syncPlan(db: AppDatabase, context: ReminderContext, now: Date): P
   }
   if (!(await putPlan(owner, subscription, items))) return "failed";
   await writeState(db, { ...current, sent: hash });
+  await storeWebPushPicks(db, slots, now);
   return "uploaded";
 }
 

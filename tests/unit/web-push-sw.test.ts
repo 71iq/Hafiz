@@ -36,7 +36,17 @@ function loadWorker(tabs: Tab[]) {
     });
     await done;
   };
-  return { tap, openWindow };
+  const push = async (data: unknown) => {
+    let done: Promise<unknown> = Promise.resolve();
+    handlers.push!({
+      data: { json: () => data },
+      waitUntil: (promise: Promise<unknown>) => {
+        done = promise;
+      },
+    });
+    await done;
+  };
+  return { tap, push, openWindow, showNotification: self.registration.showNotification };
 }
 
 const tab = (url: string): Tab => ({ url, focus: jest.fn(async () => null), postMessage: jest.fn() });
@@ -65,6 +75,42 @@ describe("a tap on a pushed reminder", () => {
     expect(worker.openWindow).toHaveBeenLastCalledWith(`${ORIGIN}/open?surah=18&ayah=1`);
     await worker.tap("//evil.example/x");
     expect(worker.openWindow).toHaveBeenLastCalledWith(`${ORIGIN}/home`);
+  });
+
+  it("opens a wird reminder's /reminder in an open tab, which resolves today's step (GR1-05)", async () => {
+    const home = tab(`${ORIGIN}/home`);
+    const worker = loadWorker([home]);
+    await worker.tap("/reminder?icon=warm");
+    expect(home.postMessage).toHaveBeenCalledWith({ type: WEB_PUSH_OPEN_MESSAGE, url: "/reminder" });
+    const cold = loadWorker([]);
+    await cold.tap("/reminder");
+    expect(cold.openWindow).toHaveBeenLastCalledWith(`${ORIGIN}/reminder`);
+  });
+
+  it("shows Zayt's still named on the link and takes it off the link (GR1-05)", async () => {
+    const worker = loadWorker([]);
+    await worker.push({
+      title: "Today's wird",
+      body: "Today's minimum: 1 page.",
+      url: "/reminder?icon=eager",
+      tag: "t",
+      lang: "en",
+    });
+    expect(worker.showNotification).toHaveBeenLastCalledWith(
+      "Today's wird",
+      expect.objectContaining({ icon: "/notification/zayt-eager.png", data: { url: "/reminder" } }),
+    );
+    await worker.push({ title: "Al-Kahf", body: "x", url: "/open?surah=18&ayah=1", tag: "k", lang: "ar" });
+    expect(worker.showNotification).toHaveBeenLastCalledWith(
+      "Al-Kahf",
+      expect.objectContaining({ icon: "/icon.png", dir: "rtl", data: { url: "/open?surah=18&ayah=1" } }),
+    );
+    // An unknown name keeps the app icon; a plan from an older build has no icon at all.
+    await worker.push({ title: "T", body: "", url: "/home?icon=../../x", tag: "h", lang: "en" });
+    expect(worker.showNotification).toHaveBeenLastCalledWith(
+      "T",
+      expect.objectContaining({ icon: "/icon.png", data: { url: "/home" } }),
+    );
   });
 
   it("is opened by the tab only for a path on this site in the plan's shape", () => {

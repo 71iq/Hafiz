@@ -209,7 +209,12 @@ describe("the web push plan", () => {
         else if (item.alt_title)
           expect(item.alt_body).toMatch(language === "en" ? /^Today's minimum: / : /^الحد الأدنى اليوم: /);
         expect(item.lang).toBe(language);
-        expect(["/home", "/open?surah=18&ayah=1"]).toContain(item.url);
+        // GR1-05: a wird reminder opens /reminder, which resolves the step on the device, with Zayt's
+        // still for the slot named on the link; al-Kahf opens 18:1 with no Zayt.
+        expect(item.url).toMatch(
+          /^(\/home|\/reminder|\/open\?surah=18&ayah=1)(?:[?&]icon=(wave|warm|eager|ready|shimmer))?$/,
+        );
+        expect(item.url).toMatch(/^\/open\?surah=18&ayah=1$|icon=/);
         expect(item.tag).toMatch(/^hafiz-[a-z_]+-\d{4}-\d{2}-\d{2}$/);
       }
     }
@@ -355,6 +360,35 @@ describe("the browser's upload", () => {
     // The same plan is not sent again.
     expect(await sync()).toBe("unchanged");
     expect(subscribeCalls()).toHaveLength(1);
+  });
+
+  it("stores the uploaded lines as notification picks on their instants, so the 10-day rule sees them (GR1-05)", async () => {
+    await enableWebPush(store.db, "user-1");
+    const before = store.sql.prepare("SELECT COUNT(*) AS n FROM engagement_log WHERE kind = 'pick'").get() as {
+      n: number;
+    };
+    expect(before.n).toBe(0);
+    expect(await sync()).toBe("uploaded");
+    const [put] = subscribeCalls();
+    const items = put!.body.instants as { at: string; local_date: string }[];
+    const picks = store.sql
+      .prepare(
+        "SELECT local_date, slot, key, data FROM engagement_log WHERE kind = 'pick' AND surface = 'notification' ORDER BY local_date",
+      )
+      .all() as { local_date: string; slot: string; key: string; data: string }[];
+    expect(picks.length).toBeGreaterThan(0);
+    // One pick per date and type, each at an uploaded item's instant, with a known template.
+    const instants = new Set(items.map((item) => item.at));
+    for (const pick of picks) {
+      expect(instants.has(JSON.parse(pick.data).shownAt)).toBe(true);
+      expect(templateById(pick.key)).toBeDefined();
+    }
+    // Picks are stored only with an upload the server accepted: an unchanged plan sends and stores nothing.
+    store.sql.prepare("DELETE FROM engagement_log WHERE kind = 'pick'").run();
+    expect(await sync()).toBe("unchanged");
+    expect(
+      (store.sql.prepare("SELECT COUNT(*) AS n FROM engagement_log WHERE kind = 'pick'").get() as { n: number }).n,
+    ).toBe(0);
   });
 
   it("keeps no web plan while an Android phone is the reminder device", async () => {
