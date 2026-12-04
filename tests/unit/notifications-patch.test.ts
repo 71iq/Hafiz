@@ -109,6 +109,8 @@ describe("the expo-notifications patch (D-40)", () => {
       "tappedAt",
       "fromLogId",
       "postedAt",
+      // GR1-02: the reminders the receiver removed, which JavaScript records as cancelled.
+      "drops",
     ]) {
       expect([field, store.includes(`put("${field}"`), offer.includes(`${field}:`)]).toEqual([field, true, true]);
     }

@@ -254,6 +254,9 @@ object LaterStore {
       put("tappedAt", now)
       fromLogId?.let { put("fromLogId", it) }
       postedAt?.let { put("postedAt", it) }
+      // GR1-02: the reminders the receiver removes for this Later, so JavaScript records them as
+      // cancelled rather than finding them lost or delivered.
+      put("drops", JSONArray(choice.drops))
     }
     val prefs = prefs(context)
     val log = parseArray(prefs.getString(LOG, null)) ?: JSONArray()

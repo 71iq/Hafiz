@@ -1000,11 +1000,36 @@ async function reconcileLaterLog(
         await markPosted(db, [{ id: entry.fromLogId, at: new Date(entry.postedAt) }]).catch(() => undefined);
       }
     }
+    // GR1-02: run on every hand-over, as it is idempotent, so a lost acknowledgement still records them.
+    if (entry.drops?.length) await recordNativeDrops(db, entry.drops, new Date(entry.tappedAt));
     if (entry.date === today) pending = entry;
   }
   if (entries.length) await noteFirstLater(db, now);
   if (ids.length > 0) await laterPlatform.ackLog(ids);
   return { readAt, pending };
+}
+
+/**
+ * GR1-02: the reminders the receiver removed for its Later (the caps drop them, 3.5) were cancelled by
+ * Hafiz, at the tap. recordCancelled's rule applies, so the replan neither counts them as lost
+ * (reminders_restored) nor infers their delivery once their time passes. A row already shown keeps its
+ * delivery.
+ */
+async function recordNativeDrops(db: DatabaseExecutor, osIds: readonly string[], tappedAt: Date): Promise<void> {
+  const rows = await db.getAllAsync<{ id: string; scheduled_for: string }>(
+    `SELECT id, scheduled_for FROM notification_log WHERE delivered_at IS NULL AND os_id IN (${osIds.map(() => "?").join(", ")})`,
+    [...osIds],
+  );
+  const nearFireBy = tappedAt.getTime() + NEAR_FIRE_MS;
+  await deleteLogRows(
+    db,
+    rows.filter((row) => Date.parse(row.scheduled_for) > nearFireBy).map((row) => row.id),
+  );
+  await markCancelled(
+    db,
+    rows.filter((row) => Date.parse(row.scheduled_for) <= nearFireBy).map((row) => row.id),
+    tappedAt,
+  );
 }
 
 /**
@@ -1178,8 +1203,9 @@ async function runReschedule(db: AppDatabase, now: Date, language?: Language, ba
     db,
     lost.map((row) => row.id),
   );
-  // 3.13 (GR1-02): reminders still planned that the OS no longer holds are scheduled again below. A reminder Hafiz cancelled has no log row left (recordCancelled), so only
-  // these count.
+  // 3.13 (GR1-02): reminders still planned that the OS no longer holds are scheduled again below. A
+  // reminder Hafiz cancelled has no log row left (recordCancelled, and recordNativeDrops for the native
+  // Later's drops), so only these count.
   if (lost.length > 0) {
     await logEngagement(db, { kind: "reminders_restored", data: { count: lost.length }, now }).catch((error: unknown) =>
       console.warn("[Reminders] Could not log the restored reminders:", error),

@@ -1849,6 +1849,7 @@ function nativeLaterTap(now: Date, source: "notification" | "widget", from?: Sch
     source,
     tappedAt: ms,
     ...(from ? { fromLogId: from.data.logId, postedAt: from.data.at + 60_000 } : {}),
+    drops: choice.drops,
   });
   return osId;
 }
@@ -1898,6 +1899,41 @@ describe("the native Later (2.8.1, D-40)", () => {
     expect(store.sql.prepare("SELECT posted_at FROM notification_log WHERE id = ?").get(morning.data.logId)?.posted_at).toBe(
       new Date(morning.data.at + 60_000).toISOString(),
     );
+  });
+
+  it("does not count the reminders the receiver dropped for its Later as lost or delivered (GR1-02)", async () => {
+    const restoredCount = () =>
+      store.sql.prepare("SELECT COUNT(*) AS count FROM engagement_log WHERE kind = 'reminders_restored'").get()?.count;
+    await seed(lastDays(5));
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    const morning = fake.scheduled.find((item) => item.data.type === "wird_reminder" && item.data.localDate === TODAY)!;
+    const evening = eveningToday()!;
+    osFires(at(TODAY, 5, 21));
+    fake.presented = [{ osId: morning.osId, data: morning.data }];
+    await rescheduleReminders(store.db, { now: at(TODAY, 5, 25), language: "en" });
+    // Hafiz is closed: the receiver sets the Later and removes the evening reminder the cap drops.
+    expect(nativeLaterTap(at(TODAY, 5, 30), "notification", morning)).not.toBeNull();
+    expect(eveningToday()).toBeUndefined();
+    await rescheduleReminders(store.db, { now: at(TODAY, 5, 45), language: "en" });
+    // Hafiz removed it on purpose: no restore is logged and its row goes, as a replan's cancel does.
+    expect(restoredCount()).toBe(0);
+    expect(logCount(`id = '${evening.data.logId}'`)).toBe(0);
+    expect(eveningToday()).toBeUndefined();
+    await rescheduleReminders(store.db, { now: at(TODAY, 5, 50), language: "en" });
+    expect(restoredCount()).toBe(0);
+  });
+
+  it("does not infer delivery for a dropped reminder whose time passed before Hafiz opened (GR1-02)", async () => {
+    await seed(lastDays(5));
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    const evening = eveningToday()!;
+    // The widget's Later at 09:00, with Hafiz closed until after the evening reminder's time.
+    expect(nativeLaterTap(at(TODAY, 9), "widget")).not.toBeNull();
+    expect(eveningToday()).toBeUndefined();
+    const reopen = new Date(evening.data.at + 30 * 60_000);
+    osFires(reopen);
+    await rescheduleReminders(store.db, { now: reopen, language: "en" });
+    expect(logCount(`id = '${evening.data.logId}' AND delivered_at IS NOT NULL`)).toBe(0);
   });
 
   it("logs a widget Later for M-08 once, even when the log is handed over again", async () => {

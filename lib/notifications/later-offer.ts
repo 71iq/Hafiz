@@ -240,6 +240,8 @@ export const laterLogEntrySchema = z.object({
   tappedAt: z.number().finite(),
   fromLogId: z.string().optional(),
   postedAt: z.number().finite().optional(),
+  /** OS ids of the reminders the receiver removed for this Later (the choice's drops). Builds before GR1-02 leave it out. */
+  drops: z.array(z.string()).optional(),
 });
 export type LaterLogEntry = z.infer<typeof laterLogEntrySchema>;
 
