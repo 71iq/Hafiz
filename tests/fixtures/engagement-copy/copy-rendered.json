@@ -8764,12 +8764,12 @@
   "ar": "قبل الانضمام"
  },
  "study.consent.body": {
-  "en": "For 12 weeks, Hafiz sends one record a day about the day before, over a secure connection, under a random study ID made when you join. Hafiz works the same if you never join.",
-  "ar": "لمدة ١٢ أسبوعًا يرسل حافظ كل يوم سجلًّا واحدًا عن اليوم السابق عبر اتصال آمن، باسم معرّف عشوائي للدراسة يُنشأ عند الانضمام. ويعمل حافظ كما هو دون انضمام."
+  "en": "For 12 weeks, Hafiz sends one record for each day over a secure connection, under a random study ID made when you join. Each record goes 4 days after its day, once the day can no longer change. Hafiz works the same if you never join.",
+  "ar": "لمدة ١٢ أسبوعًا يرسل حافظ سجلًّا واحدًا عن كل يوم عبر اتصال آمن، باسم معرّف عشوائي للدراسة يُنشأ عند الانضمام. ويُرسَل كل سجلّ بعد يومه بأربعة أيام، حين لا يعود اليوم قابلًا للتغيّر. ويعمل حافظ كما هو دون انضمام."
  },
  "study.consent.arms": {
-  "en": "On some days the study may make evenings calmer, use plain wording instead of Zayt's voice, or turn sounds off. It never turns on something you turned off.",
-  "ar": "قد تجعل الدراسة في بعض الأيام الأمسيات أهدأ، أو تستعمل صياغة عادية بدل صوت زيت، أو توقف الأصوات. ولا تشغّل أبدًا شيئًا أُوقف."
+  "en": "For the first 2 to 6 weeks, evenings are calmer, Zayt uses plain wording and sounds are off. After that, Zayt's voice or plain wording is chosen once for the rest of the study, and calmer evenings and sounds off may change from day to day. The study never turns on something you turned off.",
+  "ar": "في الأسابيع الأولى، من أسبوعين إلى ستة أسابيع، تكون الأمسيات أهدأ ويستعمل زيت صياغة عادية وتتوقف الأصوات. بعد ذلك يُختار مرة واحدة لبقية الدراسة صوت زيت أو الصياغة العادية، وقد تتغيّر الأمسيات الأهدأ وإيقاف الأصوات من يوم إلى آخر. ولا تشغّل الدراسة أبدًا شيئًا أُوقف."
  },
  "study.consent.fields": {
   "en": "Each record holds:",
