@@ -4,6 +4,7 @@ import {
   assignArm,
   choicesOn,
   parseStudyState,
+  STUDY_CHOICES_KEY,
   STUDY_DAYS,
   STUDY_EXPERIMENTS,
   STUDY_KEY,
@@ -362,6 +363,50 @@ describe("summary and study on the device", () => {
       ["2026-12-03", "made_up"],
       ["2026-12-04", "excused"],
     ]);
+  });
+
+  it("reports each date's own choices and streak setting as seen that day, not as they are when it is sent", async () => {
+    await putUserSetting(store.db, STUDY_KEY, JSON.stringify(state(TOKEN_A)));
+    const at = (day: number, hour: number) => new Date(2026, 11, day, hour, 0, 0);
+    const own = () =>
+      calls.map((call) => {
+        const record = call.body.record as { own: { show_streak: boolean; zayt_talks: boolean } };
+        return [call.body.day, record.own.show_streak, record.own.zayt_talks];
+      });
+    expect(await uploadStudyDays(store.db, { now: at(2, 8), language: "en" })).toBe(0);
+    // Offline for a few days; on the 5th the streak and Zayt's talk are turned off.
+    reply = () => "offline";
+    await putUserSetting(store.db, HABIT_SETTING_KEYS.showStreak, "false");
+    await putUserSetting(store.db, ZAYT_TALKS_KEY, "false");
+    await uploadStudyDays(store.db, { now: at(5, 20), language: "en" });
+    calls.length = 0;
+    reply = () => ({ status: 200, body: { ok: true } });
+    expect(await uploadStudyDays(store.db, { now: at(9, 8), language: "en" })).toBe(5);
+    expect(own()).toEqual([
+      ["2026-12-01", true, true],
+      ["2026-12-02", true, true],
+      ["2026-12-03", true, true],
+      ["2026-12-04", true, true],
+      ["2026-12-05", false, false],
+    ]);
+    // At the next run, dates already sent drop out of the log, but the latest of them stays for the
+    // dates after it.
+    expect(await uploadStudyDays(store.db, { now: at(9, 18), language: "en" })).toBe(0);
+    const kept = await store.db.getFirstAsync<{ value: string }>("SELECT value FROM user_settings WHERE key = ?", [
+      STUDY_CHOICES_KEY,
+    ]);
+    expect(Object.keys(JSON.parse(kept!.value) as object)).toEqual(["2026-12-05", "2026-12-09"]);
+  });
+
+  it("forgets the choice log with the membership", async () => {
+    await putUserSetting(store.db, STUDY_KEY, JSON.stringify(state(TOKEN_A)));
+    await uploadStudyDays(store.db, { now: new Date(2026, 11, 2, 8), language: "en" });
+    expect(await leaveStudy(store.db)).toBe("left");
+    const rows = await store.db.getAllAsync("SELECT key FROM user_settings WHERE key IN (?, ?)", [
+      STUDY_KEY,
+      STUDY_CHOICES_KEY,
+    ]);
+    expect(rows).toEqual([]);
   });
 
   it("refuses a malformed code without asking the server, and reports an unknown one", async () => {

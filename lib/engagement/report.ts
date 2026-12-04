@@ -156,6 +156,35 @@ export function dayOutcome(day: HabitDay | undefined, date: LocalDate, today: Lo
   }
 }
 
+/** The participant's own choices and Show my streak on one date. */
+export type DayChoices = Readonly<OwnChoices & { showStreak: boolean }>;
+/** DayChoices by local date, as last seen on each date the app ran. */
+export type ChoiceLog = Readonly<Record<LocalDate, DayChoices>>;
+
+/**
+ * The choices in force on `date`: the last ones seen on or before it. A date the app never ran on
+ * kept the values of the last date it did, since nothing could change them in between on this
+ * device. Before the first entry, the first entry, and with no entry, the values now.
+ */
+export function choicesOnDate(log: ChoiceLog, date: LocalDate, now: DayChoices): DayChoices {
+  const keys = Object.keys(log).sort();
+  const best = keys.filter((key) => key <= date).pop() ?? keys[0];
+  return best === undefined ? now : log[best]!;
+}
+
+/**
+ * The log with today's values, keeping every entry after `keepAfter` (the last date sent) and the
+ * latest one on or before it, which later dates still read.
+ */
+export function noteChoices(log: ChoiceLog, today: LocalDate, now: DayChoices, keepAfter: LocalDate | null): ChoiceLog {
+  const next: Record<LocalDate, DayChoices> = { ...log, [today]: now };
+  if (keepAfter === null) return next;
+  let floor: LocalDate | null = null;
+  for (const key of Object.keys(next)) if (key <= keepAfter && (floor === null || key > floor)) floor = key;
+  for (const key of Object.keys(next)) if (floor !== null && key < floor) delete next[key];
+  return next;
+}
+
 export type StudyRecord = Readonly<{
   v: 1;
   app: string;

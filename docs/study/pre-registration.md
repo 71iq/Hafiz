@@ -38,10 +38,10 @@ Not randomized in this protocol version: the fade factor (lead against fallback,
 From the device, one record per study day (consent version 1), sent on the fourth day after it, once the day can no longer be made up, excused, covered by grace or earned back, so the record carries the day's final status. A day that another device's sync brings later than that is recorded as it stood. The consent screen lists these fields in plain words:
 
 - `study.field.date`: the date the record is for and the study day (0 to 83).
-- `study.field.app`: app version, app language and profile (self, child or hafiz).
+- `study.field.app`: app version, app language and profile (self, child or hafiz), as they are when the record is sent.
 - `study.field.stage`: the lifecycle state on that date (spec 2.6).
 - `study.field.arms`: phase, switch week, voice, expressive evening and sounds for that date.
-- `study.field.choices`: whether calm evenings, Zayt talks, sounds and the streak were on by the participant's own choice.
+- `study.field.choices`: whether calm evenings, Zayt talks, sounds and the streak were on by the participant's own choice on that date, as the app last saw them that day (it notes them at enrollment, at each start, at each return at most hourly and in the daily background run; a date the app did not run on keeps the last values seen before it).
 - `study.field.day`: how the day counted (same day, made up, earned back, grace, excused, paused, rest, not kept).
 - `study.field.evening`: the evening kind planned for that date.
 - `study.field.counts`: the date's reminders delivered, followed by a session start and by the minimum within 2 hours (M-05), late-night opens (M-10) and settings turned off (M-09).

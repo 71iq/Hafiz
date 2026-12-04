@@ -69,6 +69,12 @@ export function assignArm(entry: Experiment, seed: string, date?: LocalDate): st
 /** Device-only: the study membership. "Clear my engagement data" keeps it; leaving is how it ends. */
 export const STUDY_KEY = "device_engagement_study";
 /**
+ * Device-only: the participant's own choices and Show my streak as last seen on each date, so a
+ * record sent days later reports that date's values (9.4). Kept by "Clear my engagement data" with
+ * the membership, and forgotten with it.
+ */
+export const STUDY_CHOICES_KEY = "device_engagement_study_choices";
+/**
  * Device-only: the local date the last opt-in summary (9.5) was sent. Kept by "Clear my engagement
  * data", so clearing never shortens the 30 days between summaries.
  */

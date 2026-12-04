@@ -1,10 +1,11 @@
+import { z } from "zod";
 import type { DatabaseExecutor } from "@/lib/database/types";
 import { putUserSetting } from "@/lib/database/user-settings";
 import { installedAppVersion } from "@/lib/app-update/build-info";
 import { addDays, isLocalDate, type LocalDate } from "@/lib/habit/dates";
 import { loadHabitOverview } from "@/lib/habit/queries";
 import { isRestDay } from "@/lib/habit/rest-days";
-import { ownChoicesOf, type HabitSettings } from "@/lib/habit/settings";
+import { ownChoicesOf, readHabitSettings, type HabitSettings } from "@/lib/habit/settings";
 import type { HabitDay } from "@/lib/habit/types";
 import { sleepMinutesFor } from "@/lib/engagement/clock";
 import { lifecycleFactsOn } from "@/lib/engagement/facts";
@@ -12,18 +13,23 @@ import { lifecycleOf, type LifecycleState } from "@/lib/engagement/lifecycle";
 import { computeMetrics, loadMetricInputs, type MetricInputs } from "@/lib/engagement/metrics";
 import {
   parseStudyState,
+  STUDY_CHOICES_KEY,
   STUDY_CONSENT_VERSION,
   STUDY_KEY,
   SUMMARY_SENT_KEY,
   type StudyState,
 } from "@/lib/engagement/experiments";
 import {
+  choicesOnDate,
   datesToUpload,
   dayOutcome,
+  noteChoices,
   studyRecord,
   summaryArms,
   summaryNextDate,
   summaryPayload,
+  type ChoiceLog,
+  type DayChoices,
   type ReportProfile,
   type SummaryPayload,
 } from "@/lib/engagement/report";
@@ -169,6 +175,49 @@ async function writeStudyState(db: DatabaseExecutor, state: StudyState): Promise
   await putUserSetting(db, STUDY_KEY, JSON.stringify(state));
 }
 
+const choiceLogSchema = z.record(
+  z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  z.object({ calmEvenings: z.boolean(), zaytTalks: z.boolean(), zaytSounds: z.boolean(), showStreak: z.boolean() }),
+);
+
+async function readChoiceLog(db: DatabaseExecutor): Promise<ChoiceLog> {
+  const raw = await readValue(db, STUDY_CHOICES_KEY);
+  if (!raw) return {};
+  try {
+    const parsed = choiceLogSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : {};
+  } catch {
+    return {};
+  }
+}
+
+function dayChoicesOf(settings: HabitSettings): DayChoices {
+  return { ...ownChoicesOf(settings), showStreak: settings.showStreak };
+}
+
+/** Notes today's own choices for the study's records, which go days later (9.4). */
+async function noteStudyChoices(
+  db: DatabaseExecutor,
+  state: StudyState,
+  today: LocalDate,
+  settings: HabitSettings,
+): Promise<ChoiceLog> {
+  const log = await readChoiceLog(db);
+  const now = dayChoicesOf(settings);
+  const seen = log[today];
+  const next = noteChoices(log, today, now, state.uploadedThrough);
+  const unchanged =
+    seen !== undefined &&
+    Object.keys(next).length === Object.keys(log).length &&
+    (Object.keys(now) as (keyof DayChoices)[]).every((key) => seen[key] === now[key]);
+  if (!unchanged) await putUserSetting(db, STUDY_CHOICES_KEY, JSON.stringify(next));
+  return next;
+}
+
+async function forgetStudy(db: DatabaseExecutor): Promise<void> {
+  await db.runAsync("DELETE FROM user_settings WHERE key IN (?, ?)", [STUDY_KEY, STUDY_CHOICES_KEY]);
+}
+
 export type EnrollResult = Readonly<
   { ok: true; state: StudyState } | { ok: false; error: "bad_code" | "offline" | "failed" }
 >;
@@ -201,6 +250,7 @@ export async function enrollInStudy(
     ...(typeof number === "string" && /^[0-9A-F]{8}$/.test(number) ? { number } : {}),
   };
   await writeStudyState(db, state);
+  await noteStudyChoices(db, state, state.enrolledOn, await readHabitSettings(db));
   return { ok: true, state };
 }
 
@@ -215,7 +265,7 @@ export async function leaveStudy(db: DatabaseExecutor): Promise<"left" | "pendin
   if (!state.leaving) await writeStudyState(db, { ...state, leaving: true });
   const result = await callReportFunction("study-daily", { action: "leave", token: state.token });
   if (!result.ok) return "pending";
-  await db.runAsync("DELETE FROM user_settings WHERE key = ?", [STUDY_KEY]);
+  await forgetStudy(db);
   return "left";
 }
 
@@ -257,12 +307,15 @@ export async function uploadStudyDays(
     return 0;
   }
   const today = clock.dateOf(now);
+  const choices = await noteStudyChoices(db, state, today, await readHabitSettings(db));
   const dates = datesToUpload(state, today);
   if (dates.length === 0) return 0;
   const base = await loadReportBase(db, now, clock);
   const byDate = new Map(base.days.map((day) => [day.localDate, day]));
+  const choicesNow = dayChoicesOf(base.settings);
   let sent = 0;
   for (const date of dates) {
+    const { showStreak, ...own } = choicesOnDate(choices, date, choicesNow);
     const record = studyRecord({
       state,
       date,
@@ -270,8 +323,8 @@ export async function uploadStudyDays(
       locale: language,
       profile: base.profile,
       lifecycle: lifecycleOnDate(base, date),
-      own: ownChoicesOf(base.settings),
-      showStreak: base.settings.showStreak,
+      own,
+      showStreak,
       status: dayOutcome(byDate.get(date), date, today, isRestDay(base.settings.restWeekdays, date)),
       evening: base.inputs.events.find((event) => event.kind === "evening" && event.localDate === date)?.key ?? null,
       day: dayFigures(base.inputs, date, clock),
@@ -281,7 +334,7 @@ export async function uploadStudyDays(
     const result = await callReportFunction("study-daily", { action: "post", token: state.token, day: date, record });
     if (!result.ok) {
       // The server no longer knows this participant (deleted by the researcher): stop the study here.
-      if (result.error === "not_enrolled") await db.runAsync("DELETE FROM user_settings WHERE key = ?", [STUDY_KEY]);
+      if (result.error === "not_enrolled") await forgetStudy(db);
       break;
     }
     // Re-read, so a leave asked while this ran is never overwritten.
