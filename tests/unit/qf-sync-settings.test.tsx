@@ -58,6 +58,8 @@ jest.mock("@/components/habit/PracticeSettingsGate", () => ({
   PracticeSettingsGate: ({ children }: React.PropsWithChildren) => children,
 }));
 jest.mock("@/lib/database/provider", () => ({ useDatabase: () => mockDatabase }));
+// Settings asks the server's links_enabled flag once per run; links-sheet and engagement-links-load cover it.
+jest.mock("@/lib/engagement/links-load", () => ({ linksEnabled: async () => false }));
 jest.mock("@/lib/settings/context", () => {
   const actual = jest.requireActual<typeof import("@/lib/settings/context")>("@/lib/settings/context");
   return { ...actual, useSettings: () => ({ ...actual.useSettings(), ...mockSettings }) };
