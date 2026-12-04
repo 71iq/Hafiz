@@ -11,7 +11,8 @@
 --   no habit_days, no profile. anon and authenticated cannot call the child functions.
 -- - link_together holds through a pause, holds through a 3-day earn-back of a figure of 7 or more and
 --   returns with it, ends without it, and never falls for a date that is not final.
--- - One cheer a day per side; "My day's kept. Yours?" only after the sender kept today; a learner
+-- - One cheer a day per side; "Done for today. Rooting for you." only after the sender kept today; a
+--   wave waits 3 days for someone away, any other cheer 36 hours (GR1-03); a learner
 --   never cheers a teacher or parent; teacher "Heard you today" reaches the learner.
 \set ON_ERROR_STOP 1
 \set QUIET 1
@@ -437,6 +438,33 @@ BEGIN
   PERFORM hz_links.eq('no cheer on a link nobody cheered', jsonb_array_length(hz_links.view_of(hz_links.get('link12')) -> 'cheers_in'), 0);
   PERFORM hz_links.eq('together after keeping today',
     public.link_send_cheer(hz_links.get('link13')::UUID, 'together', hz_links.day(0)) ->> 'ok', 'true');
+END $$;
+RESET ROLE;
+-- GR1-03: the wave is 50 hours old and an earlier plain cheer from the same side 40 hours old. The
+-- wave still reaches user 1, who has been away; the plain cheer does not.
+UPDATE public.cheers SET created_at = now() - interval '50 hours'
+  WHERE link_id = hz_links.get('link13')::UUID AND kind = 'wave';
+INSERT INTO public.cheers (link_id, from_side, local_date, kind, created_at)
+  SELECT link_id, from_side, hz_links.day(-2), 'cheer', now() - interval '40 hours'
+  FROM public.cheers WHERE link_id = hz_links.get('link13')::UUID AND kind = 'wave';
+SELECT hz_links.login(hz_links.uid(1));
+SET ROLE authenticated;
+DO $$
+DECLARE
+  seen JSONB := hz_links.view_of(hz_links.get('link13'));
+BEGIN
+  PERFORM hz_links.eq('a wave waits 3 days', seen -> 'cheers_in' -> 0 ->> 'kind', 'wave');
+  PERFORM hz_links.eq('a plain cheer waits 36 hours', jsonb_array_length(seen -> 'cheers_in'), 1);
+END $$;
+RESET ROLE;
+UPDATE public.cheers SET created_at = now() - interval '73 hours'
+  WHERE link_id = hz_links.get('link13')::UUID AND kind = 'wave';
+SELECT hz_links.login(hz_links.uid(1));
+SET ROLE authenticated;
+DO $$
+BEGIN
+  PERFORM hz_links.eq('a wave older than 3 days is gone',
+    jsonb_array_length(hz_links.view_of(hz_links.get('link13')) -> 'cheers_in'), 0);
 END $$;
 RESET ROLE;
 

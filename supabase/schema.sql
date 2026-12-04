@@ -3060,7 +3060,9 @@ AS $$
     'cheers_in', COALESCE((
       SELECT jsonb_agg(jsonb_build_object('kind', c.kind, 'local_date', c.local_date, 'at', c.created_at) ORDER BY c.created_at)
       FROM public.cheers AS c
-      WHERE c.link_id = link.id AND c.from_side <> which AND c.created_at > now() - interval '36 hours'), '[]'::JSONB),
+      -- A wave waits 3 days, so it can reach someone who has been away (GR1-03); other cheers 36 hours.
+      WHERE c.link_id = link.id AND c.from_side <> which
+        AND (c.created_at > now() - interval '36 hours' OR (c.kind = 'wave' AND c.created_at > now() - interval '3 days'))), '[]'::JSONB),
     'cheers_sent', COALESCE((
       SELECT jsonb_agg(c.local_date ORDER BY c.local_date)
       FROM public.cheers AS c
@@ -3268,7 +3270,7 @@ BEGIN
 END;
 $$;
 
--- One preset cheer a day per side of a link (8.2.17). Buddies send a wave, "My day's kept. Yours?"
+-- One preset cheer a day per side of a link (8.2.17). Buddies send a wave, "Done for today. Rooting for you."
 -- (only once the sender's own day is kept) or a cheer. A teacher sends a cheer or "Heard you today";
 -- a parent sends a cheer. A learner never sends to a teacher or parent, so nothing but a parent or
 -- teacher reaches a child.
@@ -3306,7 +3308,7 @@ BEGIN
       WHERE d.link_id = target_link AND d.side = which AND d.local_date = cheer_date AND d.state = 'kept') THEN
     RETURN jsonb_build_object('ok', false, 'error', 'not_kept');
   END IF;
-  -- Nothing reads a cheer after 36 hours.
+  -- Nothing reads a cheer after 36 hours, or a wave after 3 days.
   DELETE FROM public.cheers WHERE link_id = target_link AND created_at < now() - interval '7 days';
   INSERT INTO public.cheers (link_id, from_side, local_date, kind)
   VALUES (target_link, which, cheer_date, cheer_kind)
