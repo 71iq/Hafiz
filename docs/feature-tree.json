@@ -426,11 +426,20 @@
           "children": []
         },
         {
+          "id": "onboarding.engagement",
+          "title": "Setup step: time read back, reminder ask, bedtime, pace note and reason",
+          "kind": "screen",
+          "cases": ["START-09"],
+          "uses": ["onboarding.setup", "reminders.permission", "home.upgrade", "wird.sessioncards"],
+          "native": false,
+          "children": []
+        },
+        {
           "id": "onboarding.finish",
           "title": "Save setup and open the first session, or skip",
           "kind": "transition",
           "cases": ["START-04", "START-05"],
-          "uses": ["shell.entry", "study.next", "home"],
+          "uses": ["onboarding.engagement", "shell.entry", "study.next", "home"],
           "native": false,
           "children": []
         }
