@@ -22,26 +22,31 @@ type Props = {
    * rules.keep is not yet true for it: up.rules says so among the first lines.
    */
   oldRun?: boolean;
+  /** rules.together names days kept together, so it shows only while a buddy link exists (6.9). */
+  together?: boolean;
 };
 
 /** 6.4 and 8.9: the four lines first, then "More" for the rest. */
 const FIRST = ["rules.minimum", "rules.streak", "rules.makeup", "rules.lifetime"] as const;
-/** rules.together waits for links (WP-21), so the sheet names nothing the app cannot do yet. */
+/** rules.together shows only with a buddy link, so the sheet names nothing the app cannot do. */
 const MORE = [
   "rules.grace",
   "rules.keep",
   "rules.earnback",
   "rules.month",
   "rules.offapp",
+  "rules.together",
   "rules.why",
   "rules.hide",
 ] as const;
 
 export function streakRuleLines(
-  input: Pick<Props, "language" | "minimum" | "cutoff" | "hideAvailable" | "oldRun">,
+  input: Pick<Props, "language" | "minimum" | "cutoff" | "hideAvailable" | "oldRun" | "together">,
   expanded: boolean,
 ): readonly { key: string; text: string }[] {
-  const more = MORE.filter((key) => key !== "rules.hide" || input.hideAvailable !== false);
+  const more = MORE.filter(
+    (key) => (key !== "rules.hide" || input.hideAvailable !== false) && (key !== "rules.together" || input.together === true),
+  );
   const first: readonly string[] = input.oldRun ? [...FIRST.slice(0, 2), "up.rules", ...FIRST.slice(2)] : FIRST;
   const keys = expanded ? [...first, ...more] : first;
   return keys.flatMap((key) => {
@@ -51,7 +56,7 @@ export function streakRuleLines(
 }
 
 /** "How your streak works" (8.9), opened from the Home streak card. */
-export function StreakRulesSheet({ open, onClose, language, s, minimum, cutoff, hideAvailable, oldRun }: Props) {
+export function StreakRulesSheet({ open, onClose, language, s, minimum, cutoff, hideAvailable, oldRun, together }: Props) {
   const dir = language === "ar" ? "rtl" : "ltr";
   const [expanded, setExpanded] = useState(false);
   const close = () => {
@@ -62,7 +67,7 @@ export function StreakRulesSheet({ open, onClose, language, s, minimum, cutoff, 
     <ResponsiveSheet open={open} onClose={close} maxWidth={480} maxHeight={620}>
       <OverlayHeader title={s["rules.title"]} onClose={close} isRTL={dir === "rtl"} showHandle />
       <OverlayBody contentContainerClassName="px-5 py-4" contentContainerStyle={{ gap: 12 }}>
-        {streakRuleLines({ language, minimum, cutoff, hideAvailable, oldRun }, expanded).map((line) => (
+        {streakRuleLines({ language, minimum, cutoff, hideAvailable, oldRun, together }, expanded).map((line) => (
           <View key={line.key} className="rounded-2xl bg-surface-low dark:bg-surface-dark-low px-4 py-3">
             <Text
               dir={dir}

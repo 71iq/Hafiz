@@ -1,0 +1,375 @@
+import { z } from "zod";
+import { useAuthStore } from "@/lib/auth/store";
+import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
+import { putUserSetting, removeUserSetting } from "@/lib/database/user-settings";
+import { readEngagementLog } from "@/lib/engagement/log";
+import {
+  linkCacheSchema,
+  linkDayRows,
+  parseAccountLinks,
+  parseDeviceLinks,
+  type LinkCache,
+  type LinkCheerKind,
+} from "@/lib/engagement/links";
+import {
+  LINK_CACHE_KEY,
+  LINK_CUES_KEY,
+  LINK_NOTES_KEY,
+  LINK_TOKEN_KEY,
+  parseLinkJson,
+  readLinkCache,
+  readLinkCuesOff,
+  readLinkNotesSeen,
+  readLinkValue,
+  emitLinksChanged,
+} from "@/lib/engagement/links-read";
+import { deviceTimeZone, type LocalDate } from "@/lib/habit/dates";
+import { loadHabitOverview } from "@/lib/habit/queries";
+import { captureSocialOwner } from "@/lib/social/owner";
+import { callSocialRpcRaw, socialFailureOf } from "@/lib/social/remote";
+import { isSupabaseConfigured, supabase } from "@/lib/supabase";
+
+export { subscribeLinksChanged } from "@/lib/engagement/links-read";
+
+/**
+ * Engagement spec v4, 6.9 and 3.13: the network side of links. Everything here is optional: without
+ * an account service, offline, or while the server's links_enabled flag is off, nothing is shown and
+ * nothing else waits on it (P-01). Storage keys and the reads other surfaces use are in links-read.ts.
+ */
+/** A foreground pull at most this often; the background task runs every 2 hours while a link exists. */
+export const LINK_PULL_MIN_MS = 5 * 60_000;
+
+export async function readLinkToken(db: DatabaseExecutor): Promise<string | null> {
+  const token = await readLinkValue(db, LINK_TOKEN_KEY);
+  return token && /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null;
+}
+
+export async function setLinkCue(db: DatabaseExecutor, linkId: string, on: boolean): Promise<void> {
+  const off = await readLinkCuesOff(db);
+  if (on) off.delete(linkId);
+  else off.add(linkId);
+  await putUserSetting(db, LINK_CUES_KEY, JSON.stringify([...off]));
+  emitLinksChanged();
+}
+
+export async function markLinkNoteSeen(db: DatabaseExecutor, linkId: string): Promise<void> {
+  const seen = await readLinkNotesSeen(db);
+  if (seen.has(linkId)) return;
+  seen.add(linkId);
+  await putUserSetting(db, LINK_NOTES_KEY, JSON.stringify([...seen]));
+}
+
+// ─── The viewer and the server flag ────────────────────────────
+
+/** Who this device is for links: a child device holds a token; an adult needs an account. */
+export type LinkViewer = Readonly<{ userId: string | null; child: boolean }>;
+
+export function currentLinkViewer(child: boolean): LinkViewer {
+  return { userId: useAuthStore.getState().user?.id ?? null, child };
+}
+
+let flagKnown: boolean | null = null;
+
+/**
+ * links_enabled on the server, read once per app run: true, false, or null while it cannot be asked
+ * (offline). A server without the function counts as off for this run.
+ */
+async function linksFlag(): Promise<boolean | null> {
+  if (!isSupabaseConfigured()) return false;
+  if (flagKnown !== null) return flagKnown;
+  try {
+    flagKnown = (await callSocialRpcRaw("links_enabled", {})) === true;
+  } catch (error) {
+    if (socialFailureOf(error).kind === "offline") return null;
+    flagKnown = false;
+  }
+  return flagKnown;
+}
+
+/** Whether links are on. False without a server, offline before the first answer, or when off. */
+export async function linksEnabled(): Promise<boolean> {
+  return (await linksFlag()) === true;
+}
+
+/** Tests only. */
+export function resetLinksFlagForTests(): void {
+  flagKnown = null;
+}
+
+// ─── Remote calls ──────────────────────────────────────────────
+
+export type LinkError =
+  | "signed_out"
+  | "disabled"
+  | "offline"
+  | "invalid_code"
+  | "own_code"
+  | "link_limit"
+  | "link_exists"
+  | "too_many_attempts"
+  | "already_sent"
+  | "not_kept"
+  | "not_allowed"
+  | "not_linked"
+  | "unknown_device"
+  | "failed";
+
+export type LinkResult<T extends object = object> = Readonly<({ ok: true } & T) | { ok: false; error: LinkError }>;
+
+const KNOWN_ERRORS: ReadonlySet<string> = new Set<LinkError>([
+  "signed_out",
+  "disabled",
+  "invalid_code",
+  "own_code",
+  "link_limit",
+  "link_exists",
+  "too_many_attempts",
+  "already_sent",
+  "not_kept",
+  "not_allowed",
+  "not_linked",
+  "unknown_device",
+]);
+
+function errorOf(payload: unknown): LinkError {
+  const error = (payload as { error?: unknown } | null)?.error;
+  return typeof error === "string" && KNOWN_ERRORS.has(error) ? (error as LinkError) : "failed";
+}
+
+/** Calls an account RPC as the signed-in user, or answers signed_out or offline. */
+async function accountCall(
+  fn: string,
+  args: Record<string, unknown>,
+): Promise<{ ok: true; payload: unknown } | { ok: false; error: LinkError }> {
+  if (!isSupabaseConfigured()) return { ok: false, error: "disabled" };
+  const userId = useAuthStore.getState().user?.id ?? null;
+  const owner = userId ? captureSocialOwner(userId) : null;
+  if (!owner) return { ok: false, error: "signed_out" };
+  try {
+    const payload = await callSocialRpcRaw(fn, args, owner);
+    if ((payload as { ok?: unknown } | null)?.ok === true) return { ok: true, payload };
+    return { ok: false, error: errorOf(payload) };
+  } catch (error) {
+    return { ok: false, error: socialFailureOf(error).kind === "offline" ? "offline" : "failed" };
+  }
+}
+
+/** Calls link-redeem or link-days with the public key. The child device has no session of its own. */
+async function deviceCall(
+  fn: "link-redeem" | "link-days",
+  body: Record<string, unknown>,
+): Promise<{ ok: true; payload: unknown } | { ok: false; error: LinkError }> {
+  if (!isSupabaseConfigured()) return { ok: false, error: "disabled" };
+  try {
+    const { data, error } = await supabase.functions.invoke(fn, { body });
+    if ((data as { ok?: unknown } | null)?.ok === true) return { ok: true, payload: data };
+    if (data) return { ok: false, error: errorOf(data) };
+    const context = (error as { context?: unknown } | null)?.context;
+    if (context && typeof (context as Response).json === "function") {
+      try {
+        return { ok: false, error: errorOf(await (context as Response).json()) };
+      } catch {
+        return { ok: false, error: "failed" };
+      }
+    }
+    return { ok: false, error: "offline" };
+  } catch {
+    return { ok: false, error: "offline" };
+  }
+}
+
+const inviteSchema = z.object({ code: z.string().regex(/^[A-Z2-9]{6,8}$/), expires_at: z.string() });
+
+/** 6.9: a code for a buddy, the learner's teacher, or (8 characters, 15 minutes) a child's device. */
+export async function createLinkInvite(
+  want: "buddy" | "teacher" | "child_parent",
+): Promise<LinkResult<{ code: string; expiresAt: string }>> {
+  const result = await accountCall("link_invite", { want });
+  if (!result.ok) return result;
+  const parsed = inviteSchema.safeParse(result.payload);
+  return parsed.success
+    ? { ok: true, code: parsed.data.code, expiresAt: parsed.data.expires_at }
+    : { ok: false, error: "failed" };
+}
+
+/** "Join with a code" on an account: a buddy's, a learner's (for the teacher) or a child's teacher code. */
+export async function joinLink(db: AppDatabase, code: string): Promise<LinkResult> {
+  const result = await accountCall("link_join", { code_text: code });
+  if (result.ok) await refreshLinks(db, { force: true });
+  return result.ok ? { ok: true } : result;
+}
+
+export async function setLinkShare(
+  db: AppDatabase,
+  linkId: string,
+  change: Readonly<{ shareKept?: boolean; shareTogether?: boolean }>,
+): Promise<LinkResult> {
+  const result = await accountCall("link_set_share", {
+    target_link: linkId,
+    share_kept: change.shareKept ?? null,
+    share_together: change.shareTogether ?? null,
+  });
+  if (result.ok) await refreshLinks(db, { force: true });
+  return result.ok ? { ok: true } : result;
+}
+
+/** One preset cheer a day, dated by the sender's local date. */
+export async function sendLinkCheer(
+  db: AppDatabase,
+  linkId: string,
+  kind: LinkCheerKind,
+  today: LocalDate,
+): Promise<LinkResult> {
+  // "My day's kept. Yours?" needs today's kept row on the server first.
+  if (kind === "together") await refreshLinks(db, { force: true });
+  const result = await accountCall("link_send_cheer", { target_link: linkId, cheer_kind: kind, cheer_date: today });
+  if (result.ok || (!result.ok && result.error === "already_sent")) await refreshLinks(db, { force: true });
+  return result.ok ? { ok: true } : result;
+}
+
+export async function leaveLink(db: AppDatabase, linkId: string, viewer: LinkViewer): Promise<LinkResult> {
+  if (viewer.child) {
+    const token = await readLinkToken(db);
+    if (!token) return { ok: false, error: "unknown_device" };
+    const result = await deviceCall("link-days", { action: "leave", token, link_id: linkId });
+    if (result.ok) await refreshLinks(db, { force: true });
+    return result.ok ? { ok: true } : result;
+  }
+  const result = await accountCall("link_leave", { target_link: linkId });
+  if (result.ok) await refreshLinks(db, { force: true });
+  return result.ok ? { ok: true } : result;
+}
+
+/** On the child's device: the parent's 8-character code. A new token is stored before anything else. */
+export async function redeemParentCode(db: AppDatabase, code: string): Promise<LinkResult> {
+  const held = await readLinkToken(db);
+  const result = await deviceCall("link-redeem", held ? { code, token: held } : { code });
+  if (!result.ok) return result;
+  const token = (result.payload as { token?: unknown }).token;
+  if (!held) {
+    if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token)) return { ok: false, error: "failed" };
+    await putUserSetting(db, LINK_TOKEN_KEY, token);
+  }
+  await refreshLinks(db, { force: true });
+  return { ok: true };
+}
+
+/** On the child's device, under the parent's settings lock: a code for the child's teacher. */
+export async function createChildTeacherInvite(
+  db: AppDatabase,
+): Promise<LinkResult<{ code: string; expiresAt: string }>> {
+  const token = await readLinkToken(db);
+  if (!token) return { ok: false, error: "unknown_device" };
+  const result = await deviceCall("link-days", { action: "teacher_invite", token });
+  if (!result.ok) return result;
+  const parsed = inviteSchema.safeParse(result.payload);
+  return parsed.success
+    ? { ok: true, code: parsed.data.code, expiresAt: parsed.data.expires_at }
+    : { ok: false, error: "failed" };
+}
+
+// ─── Pull and post ─────────────────────────────────────────────
+
+let lastPull = 0;
+let inFlight: Promise<LinkCache | null> | null = null;
+
+/**
+ * Posts this device's settled days to its links and pulls what each link may see, then stores the
+ * result. Offline or refused, the last pull stays and nothing else waits (P-01, `link.offline`). A
+ * refusal for the account (signed out, flag off) or an unknown child token clears the stored pull, so
+ * nothing stale is shown. Returns the stored pull.
+ */
+export async function refreshLinks(
+  db: AppDatabase,
+  { now = new Date(), force = false }: { now?: Date; force?: boolean } = {},
+): Promise<LinkCache | null> {
+  if (!force && now.getTime() - lastPull < LINK_PULL_MIN_MS) return readLinkCache(db);
+  if (inFlight) return inFlight;
+  inFlight = pull(db, now).finally(() => {
+    inFlight = null;
+  });
+  return inFlight;
+}
+
+/** Tests only. */
+export function resetLinkPullForTests(): void {
+  lastPull = 0;
+  inFlight = null;
+}
+
+async function pull(db: AppDatabase, now: Date): Promise<LinkCache | null> {
+  const previous = await readLinkCache(db);
+  const flag = await linksFlag();
+  // Offline before the flag is known: keep the last pull for Home and the reminders.
+  if (flag === null) return previous;
+  if (!flag) return keep(db, previous, null);
+  const overview = await loadHabitOverview(db, { now });
+  const settings = overview.settings;
+  const child = settings.profile === "child";
+  const today = overview.today;
+  const recitedToday = await readEngagementLog(db, { kinds: ["offapp"], since: today })
+    .then((rows) =>
+      rows.some((row) => row.localDate === today && (row.data as { listener?: unknown } | null)?.listener === true),
+    )
+    .catch(() => false);
+  const rows = linkDayRows({
+    days: overview.days,
+    today,
+    pause: settings.pause,
+    rest: settings.restWeekdays,
+    makeUpPending: overview.streak.makeUpPending,
+    recitedToday,
+  });
+  const tz = deviceTimeZone(now);
+  lastPull = now.getTime();
+
+  if (child) {
+    const token = await readLinkToken(db);
+    if (!token) return keep(db, previous, null);
+    const streak = settings.showStreak ? overview.streak.length : null;
+    const posted = await deviceCall("link-days", { action: "post", token, days: rows, tz, streak });
+    if (!posted.ok && posted.error !== "offline")
+      return keep(db, previous, posted.error === "unknown_device" || posted.error === "disabled" ? null : previous);
+    const pulled = await deviceCall("link-days", { action: "pull", token });
+    if (!pulled.ok) {
+      return keep(db, previous, pulled.error === "offline" || pulled.error === "failed" ? previous : null);
+    }
+    const links = parseDeviceLinks(pulled.payload);
+    if (!links) return previous;
+    return store(db, { mode: "device", userId: null, fetchedAt: now.toISOString(), links });
+  }
+
+  const userId = useAuthStore.getState().user?.id ?? null;
+  if (!userId) return keep(db, previous, null);
+  const posted = await accountCall("link_post_days", { day_rows: rows, tz });
+  if (!posted.ok && posted.error !== "offline" && posted.error !== "failed") return keep(db, previous, null);
+  const viewed = await accountCall("link_view", {});
+  if (!viewed.ok) return keep(db, previous, viewed.error === "offline" || viewed.error === "failed" ? previous : null);
+  const links = parseAccountLinks(viewed.payload);
+  if (!links) return previous;
+  return store(db, { mode: "account", userId, fetchedAt: now.toISOString(), links });
+}
+
+async function store(db: AppDatabase, cache: LinkCache): Promise<LinkCache> {
+  const before = await readLinkValue(db, LINK_CACHE_KEY);
+  const next = JSON.stringify(cache);
+  await putUserSetting(db, LINK_CACHE_KEY, next);
+  if (before !== null && sameLinks(before, cache)) return cache;
+  emitLinksChanged();
+  return cache;
+}
+
+/** The pull changed something a surface shows, not only its time. */
+function sameLinks(before: string, cache: LinkCache): boolean {
+  const old = parseLinkJson(before, linkCacheSchema);
+  return old !== null && JSON.stringify({ ...old, fetchedAt: "" }) === JSON.stringify({ ...cache, fetchedAt: "" });
+}
+
+/** Keeps `next` (the previous pull, or nothing). Clearing a stored pull tells every surface. */
+async function keep(db: AppDatabase, previous: LinkCache | null, next: LinkCache | null): Promise<LinkCache | null> {
+  if (next === null && previous !== null) {
+    await removeUserSetting(db, LINK_CACHE_KEY);
+    emitLinksChanged();
+  }
+  return next;
+}

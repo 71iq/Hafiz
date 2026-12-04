@@ -231,6 +231,12 @@ export type PlannerInput = Readonly<{
   seasonOn?: (date: LocalDate) => Season | null;
   /** 3.17: a cheer waiting for the receiver's next wird-type notification today, or null. */
   cheer?: PendingCheer | null;
+  /**
+   * D-51 buddyKeptToday: a linked person who shares "Kept today", with this device's cue on, kept
+   * today at the latest pull, and the days kept together when both share them. Today only: later
+   * dates are forecasts, and the buddy kind is decided at the last replan before V.
+   */
+  buddy?: Readonly<{ name: string; togetherDays: number | null }> | null;
   /** 3.8: the learned evening start for a date (WP-11), which moves V. */
   learnedEveningStart?: (date: LocalDate) => Date | null;
   /** 3.8 step 2: minutes the anchor moves later (lib/engagement/timing.ts). Left out, none. */
@@ -469,12 +475,12 @@ export function remindLaterFits(input: PlannerInput, date: LocalDate, at: Date):
   return laterFitsAt(engagementTimes(engagementClockOf(input), date), at);
 }
 
-/** 2.5.1: the evening family for a kind. The buddy kind has no source in this build (WP-21) and uses the gain lines. */
+/** 2.5.1: the evening family for a kind. */
 const KIND_FAMILY: Readonly<Record<EveningKind, TemplateFamily>> = {
   firstWeek: "firstWeekEvening",
   calm: "calm",
   streakStake: "streakEvening",
-  buddy: "gain",
+  buddy: "buddyEvening",
   milestone: "milestone",
   month: "monthEvening",
   graceStake: "graceStake",
@@ -494,6 +500,8 @@ function kindOfFamily(family: TemplateFamily | undefined): EveningKind | null {
       return "milestone";
     case "monthEvening":
       return "month";
+    case "buddyEvening":
+      return "buddy";
     case "graceStake":
       return "graceStake";
     case "gain":
@@ -605,6 +613,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
       restDays: restOn,
       multiDevice: input.multiDevice ?? false,
       monthGoal: monthGoalFact(month),
+      buddyKeptToday: date === today && Boolean(input.buddy),
     });
     const state = { facts, month };
     stateMemo.set(key, state);
@@ -1062,6 +1071,9 @@ export function planNotifications(input: PlannerInput): PlanResult {
               needDays: kind === "month" && month ? month.need : undefined,
               count: kind === "month" && month ? month.count : undefined,
               target: kind === "month" && month ? month.target : undefined,
+              // D-51 buddy evening: the linked person's name, and the days kept together when shown.
+              buddy: kind === "buddy" ? input.buddy?.name : undefined,
+              togetherDays: kind === "buddy" ? (input.buddy?.togetherDays ?? undefined) : undefined,
             };
             // A kind whose lines all need a value this date lacks falls back to the gain lines.
             const family = KIND_FAMILY[kind];
@@ -1372,7 +1384,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
 
 /**
  * 3.18: families whose text stays private on a secure lock screen: make-up, grace used, earn-back,
- * comeback and returning. A cheer makes its slot sensitive too.
+ * comeback, returning and the buddy evening, which names a person. A cheer makes its slot sensitive too.
  */
 const SENSITIVE_FAMILIES: ReadonlySet<TemplateFamily> = new Set<TemplateFamily>([
   "makeUp",
@@ -1385,6 +1397,7 @@ const SENSITIVE_FAMILIES: ReadonlySet<TemplateFamily> = new Set<TemplateFamily>(
   "comeback30",
   "landmark",
   "returning",
+  "buddyEvening",
 ]);
 
 /**
@@ -1415,6 +1428,7 @@ function iconOf(
       return "zayt_n_wave";
     case "earnBack":
     case "earnBackDay":
+    case "buddyEvening":
       return "zayt_n_shimmer";
     default:
       return "zayt_n_warm";

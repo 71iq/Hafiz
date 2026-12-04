@@ -8,6 +8,7 @@ import {
   runEngagementBackgroundWork,
 } from "@/lib/engagement/background";
 import { refreshCopyPacks } from "@/lib/engagement/copy-packs-load";
+import { refreshLinks } from "@/lib/engagement/links-load";
 import { lockOwner } from "@/lib/engagement/lock";
 import { pruneEngagementLog } from "@/lib/engagement/log";
 import { settleHabitDays } from "@/lib/habit/queries";
@@ -37,6 +38,12 @@ async function runPeriodicWork(): Promise<void> {
           await runBackgroundSync(db);
         },
         settle: () => settleHabitDays(db),
+        // 6.9, 3.17: after the settle, so this device posts its settled days; then the interval
+        // follows whether any link exists (2 hours, else daily).
+        links: async () => {
+          const cache = await refreshLinks(db, { force: true });
+          await ensureEngagementBackgroundTask(cache?.links.length ?? 0);
+        },
         copyPacks: () => refreshCopyPacks(db),
         replan: async () => {
           // The channels first: after an update the app may never have opened to create Extras, and
@@ -72,8 +79,8 @@ TaskManager.defineTask(ENGAGEMENT_TASK, async () => {
 /**
  * 3.13: registers the periodic work, or registers it again when the interval it needs changed (24 h,
  * or 2 h while a link exists). Android also registers it natively at process start
- * (EngagementWork.kt). Links do not exist yet (WP-21), so the interval is daily. On iOS it is best
- * effort.
+ * (EngagementWork.kt), always daily; the first run with a link moves it to 2 hours. On iOS it is
+ * best effort.
  */
 export async function ensureEngagementBackgroundTask(linkCount = 0): Promise<void> {
   if ((await BackgroundTask.getStatusAsync()) !== BackgroundTask.BackgroundTaskStatus.Available) return;

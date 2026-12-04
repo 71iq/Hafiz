@@ -340,6 +340,8 @@ function titleKeyFor(line: LintLine): string | null {
       return "notifTitleReturning";
     case "monthEvening":
       return "notifTitleMonth";
+    case "buddyEvening":
+      return "notifTitleBuddy";
     case "gain":
       return "notifTitleGain";
     case "firstWeekEvening":

@@ -20,10 +20,10 @@ import { COUNTED_FOR_BACKOFF, WIRD_TYPES, type NotificationType, type PlannedSlo
  * behind. Zayt lines need Show Zayt.
  *
  * The evening cue draws from the family of its evening kind (2.5.1): first week, calm, grace stake,
- * streak, milestone, month or gain. Stake lines need the planner's proof: `stake.streak` lines need
+ * streak, milestone, month, buddy or gain. Stake lines need the planner's proof: `stake.streak` lines need
  * loss words allowed at the slot (lossWords) and the matching `restart` or `hold`; `stake.grace`
- * lines need grace-stake words (graceStakeWords). The buddy kind has no source yet (WP-21) and uses
- * the gain lines. Lines tagged `adult` need an adult profile. The morning follows the lifecycle
+ * lines need grace-stake words (graceStakeWords). The buddy lines need the buddy's name (`buddy`), and
+ * notifTBuddyZ4 the days kept together (`togetherDays`). Lines tagged `adult` need an adult profile. The morning follows the lifecycle
  * (2.6): the first-week family in LS-2 and the returning family in LS-9.
  *
  * Template values (PlannedSlot.vars) are raw: counts as numbers, prayers and cutoffs as keys or
@@ -59,6 +59,8 @@ import { COUNTED_FOR_BACKOFF, WIRD_TYPES, type NotificationType, type PlannedSlo
  *   ease, weekly, stopStart, stop) a slot is; a line of those families names its own.
  * - month: the Hijri month a landmark starts, 1 to 12, for {{month}} and {{month:gen}}.
  * - weekday: the week-start weekday (0 is Sunday) the weekly quiet notice names.
+ * - buddy, togetherDays: the buddy evening's linked person (D-51) and, when both share it, the days
+ *   kept together (notifTBuddyZ4, `together shown`).
  */
 export type TemplateVar =
   | "days"
@@ -107,7 +109,9 @@ export type TemplateVar =
   | "lifetimeTier"
   | "occasion"
   | "month"
-  | "weekday";
+  | "weekday"
+  | "buddy"
+  | "togetherDays";
 
 /** The pool a slot draws from. */
 export type TemplateFamily =
@@ -122,6 +126,7 @@ export type TemplateFamily =
   | "streakEvening"
   | "milestone"
   | "monthEvening"
+  | "buddyEvening"
   | "bedtime"
   | "makeUp"
   | "graceUsed"
@@ -176,6 +181,7 @@ const FAMILY_TYPE: Readonly<Record<TemplateFamily, NotificationType>> = {
   streakEvening: "streak_at_risk",
   milestone: "streak_at_risk",
   monthEvening: "streak_at_risk",
+  buddyEvening: "streak_at_risk",
   bedtime: "late_reminder",
   makeUp: "makeup_window",
   graceUsed: "grace_used",
@@ -239,6 +245,8 @@ const VARIABLE_VALUE: Readonly<Record<string, TemplateVar>> = {
   longestDays: "longestDays",
   month: "month",
   weekday: "weekday",
+  buddy: "buddy",
+  togetherDays: "togetherDays",
 };
 
 /** Predicates the planner can prove today, and the flag or value each needs. */
@@ -265,6 +273,7 @@ const PREDICATE_NEEDS: Readonly<Record<string, readonly TemplateVar[]>> = {
   lifetime: ["lifetimeMilestone"],
   best: ["best"],
   "longest ≥ 7": ["longestDays"],
+  "together shown": ["togetherDays"],
 };
 
 /** Predicates that fix a number: the first-week day and the milestone distance (8.2.4). */
@@ -510,6 +519,7 @@ const COND_FAMILIES: ReadonlySet<TemplateFamily> = new Set<TemplateFamily>([
   "streakEvening",
   "milestone",
   "monthEvening",
+  "buddyEvening",
   "bedtime",
   "makeUp",
   "earnBack",
@@ -716,6 +726,8 @@ function titleKeysOf(
       return ["notifTitleReturning"];
     case "monthEvening":
       return ["notifTitleMonth"];
+    case "buddyEvening":
+      return ["notifTitleBuddy", "notifTitleTonight"];
     case "gain":
       return vars.streakShown && vars.days !== undefined ? ["notifTitleGain"] : ["notifTitleTonight"];
     case "firstWeekEvening":
@@ -795,7 +807,11 @@ function copyValues(
       case "target":
       case "longestDays":
       case "month":
+      case "togetherDays":
         values[name] = Number(raw);
+        break;
+      case "buddy":
+        values.buddy = String(raw);
         break;
       case "weekday": {
         const weekday = Number(raw);

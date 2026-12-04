@@ -38,6 +38,7 @@ import {
   Sparkles,
   ShieldCheck,
   SlidersHorizontal,
+  Users,
   type LucideIcon,
 } from "lucide-react-native";
 import {
@@ -53,6 +54,8 @@ import { classicFontCopy, isTajweedStyle, quranBaseFont, styleForBaseFont, style
 import { useDatabase } from "@/lib/database/provider";
 import { ZaytSettingsSection } from "@/components/habit/ZaytSettingsSection";
 import { PracticeSettingsGate } from "@/components/habit/PracticeSettingsGate";
+import { LinksSheet } from "@/components/habit/LinksSheet";
+import { linksEnabled } from "@/lib/engagement/links-load";
 import { WirdSettingsSection } from "@/components/habit/WirdSettingsSection";
 import { StudyDecksSettings } from "@/components/settings/StudyDecksSettings";
 import { ReminderSettingsSection } from "@/components/notifications/ReminderSettingsSection";
@@ -185,6 +188,18 @@ export default function SettingsScreen() {
   const currentTafseerTitle = stringByKey(s, currentTafseerSource.labelKey, currentTafseerSource.id);
   const currentReciter = getReciterById(recitationId);
   const { user, profile, isLoading: authLoading, signOut } = useAuthStore();
+  // 6.9: links show only where the server has links_enabled on.
+  const [linksOn, setLinksOn] = useState(false);
+  const [linksOpen, setLinksOpen] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void linksEnabled().then((on) => {
+      if (live) setLinksOn(on);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
   // Never derive a name from the email; a fallback profile reads "Hafiz user" until the real one loads.
   const accountName = profile?.display_name || profile?.username || (user ? s.navigationHafizUser : s.authProfile);
   // The sign-out confirmation names the account as the person signed in with it.
@@ -828,6 +843,18 @@ export default function SettingsScreen() {
             s={s}
             onOpenPlan={() => router.push("/hifz/setup" as Href)}
           />
+          {linksOn ? (
+            <View className="mt-2">
+              <SettingsLinkRow
+                icon={Users}
+                title={s["link.title"]}
+                description={s["link.rowHint"]}
+                onPress={() => setLinksOpen(true)}
+                isDark={isDark}
+                isRTL={isRTL}
+              />
+            </View>
+          ) : null}
 
           <View ref={dailyStudyRef} onLayout={scrollToSection}>
             <SectionLabel>{s.studyDecksTitle}</SectionLabel>
@@ -847,6 +874,15 @@ export default function SettingsScreen() {
             </View>
           ) : null}
           </PracticeSettingsGate>
+          {linksOn ? (
+            <LinksSheet
+              open={linksOpen}
+              onClose={() => setLinksOpen(false)}
+              db={db}
+              language={uiLanguage}
+              onSignIn={() => openAccountAuth("/auth/login")}
+            />
+          ) : null}
         </>
       )}
 

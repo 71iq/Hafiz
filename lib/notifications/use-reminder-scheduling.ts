@@ -13,6 +13,7 @@ import { notificationsStrings } from "@/lib/i18n/features/notifications";
 import { useSettings } from "@/lib/settings/context";
 import { subscribeSyncCompleted } from "@/lib/sync/events";
 import { subscribeHabitChanged } from "@/lib/habit/use-habit-overview";
+import { subscribeLinksChanged } from "@/lib/engagement/links-read";
 import { reminderPlatform } from "@/lib/notifications/platform";
 import type { ReminderResponse } from "@/lib/notifications/platform-types";
 import { openEntryRoute } from "@/lib/navigation/entry-route";
@@ -99,6 +100,8 @@ export function useReminderScheduling(): void {
     const unsubscribeReview = subscribeReviewActivity(settleThenRun);
     // Excuses, pauses, onboarding and plan changes (including its reminder time) emit a habit change.
     const unsubscribeHabit = subscribeHabitChanged(settleThenRun);
+    // 3.17, D-51: a link pull that brought a cheer or a buddy's kept day replans today.
+    const unsubscribeLinks = subscribeLinksChanged(settleThenRun);
     return () => {
       active = false;
       appState.remove();
@@ -106,6 +109,7 @@ export function useReminderScheduling(): void {
       unsubscribeSync();
       unsubscribeReview();
       unsubscribeHabit();
+      unsubscribeLinks();
       if (reviewTimer) clearTimeout(reviewTimer);
     };
   }, [db, isReady, isLoaded, uiLanguage]);

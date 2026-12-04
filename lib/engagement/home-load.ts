@@ -61,6 +61,7 @@ import {
   type HomeLater,
 } from "@/lib/engagement/home-card";
 import { loadCopyPacks } from "@/lib/engagement/copy-packs-load";
+import { NO_LINKS, readLinkSurfaces, type LinkSurfaceState } from "@/lib/engagement/links-read";
 
 /** Once-notes (home.grace.start, home.longStreak, home.month.intro, home.grow.*) and the date each first showed. */
 export const HOME_NOTES_SEEN_KEY = "device_engagement_home_notes";
@@ -117,6 +118,8 @@ export type HomeCardContext = Readonly<{
   listener: string | null;
   /** 6.8: the synced Ramadan plan, for its Home line. Left out, no plan. */
   ramadanPlan?: RamadanPlan | null;
+  /** 6.9, 3.17: the stored link pull: the buddy row and today's cheers. Left out, no links. */
+  links?: Pick<LinkSurfaceState, "homeBuddies" | "cheers" | "links">;
 }>;
 
 const KINDS: ReadonlySet<string> = new Set(EVENING_KINDS);
@@ -125,7 +128,7 @@ export async function loadHomeCardContext(db: AppDatabase, overview: HabitOvervi
   const today = overview.today;
   // D-38: the cached copy packs join the pools before a line is picked.
   await loadCopyPacks(db);
-  const [prefs, location, evenings, picks, notes, finish, pendingLater, laterUsedOn, address, listener, ramadanPlan] = await Promise.all([
+  const [prefs, location, evenings, picks, notes, finish, pendingLater, laterUsedOn, address, listener, ramadanPlan, links] = await Promise.all([
     readReminderPrefs(db),
     readPrayerLocation(db),
     readEngagementLog(db, { kinds: ["evening"], since: addDays(today, -7) }).catch(() => []),
@@ -137,6 +140,9 @@ export async function loadHomeCardContext(db: AppDatabase, overview: HabitOvervi
     readAddressForm(db).catch(() => ({ form: "m" as const })),
     readSetting(db, ENGAGEMENT_LISTENER_KEY).catch(() => null),
     readRamadanPlan(db).catch(() => null),
+    readLinkSurfaces(db, { child: overview.settings.profile === "child", keptToday: overview.streak.doneToday }).catch(
+      () => NO_LINKS,
+    ),
   ]);
   const prayers = createPrayerTimesLookup(location);
   // 3.8: the learned reminder time, V, F and the night plan's R, as the reminder plan reads them.
@@ -189,6 +195,7 @@ export async function loadHomeCardContext(db: AppDatabase, overview: HabitOvervi
     address: address.form,
     listener: listener?.trim() ? listener.trim() : null,
     ramadanPlan,
+    links,
   };
 }
 
@@ -479,6 +486,9 @@ export function buildHomeCard(input: HomeCardBuild): HomeCard {
     },
     hijriToday,
     lifecycle,
+    buddies: context.links?.homeBuddies ?? [],
+    hasBuddyLink: (context.links?.links ?? []).some((link) => link.kind === "buddy"),
+    cheers: (context.links?.cheers ?? []).flatMap((cheer) => (cheer.from ? [{ kind: cheer.kind, from: cheer.from }] : [])),
     seasonLines: seasonLinesOf({ hijri: hijriToday, plan: context.ramadanPlan ?? null, today, evening }),
   });
   return { view, model, times, lifecycle };

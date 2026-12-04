@@ -1,0 +1,45 @@
+import { useEffect } from "react";
+import { AppState } from "react-native";
+import { useAuthStore } from "@/lib/auth/store";
+import { useDatabaseStatus } from "@/lib/database/provider";
+import { refreshLinks } from "@/lib/engagement/links-load";
+
+/**
+ * Engagement spec v4, 6.9 and 3.13: pulls links when the app starts, comes to the foreground or the
+ * signed-in account changes (at most every 5 minutes), and asks for the 2-hour background interval
+ * while any link exists. Offline or with links off, this does nothing visible (P-01).
+ */
+export function useLinkPulls(): void {
+  const { db, isReady } = useDatabaseStatus();
+  const userId = useAuthStore((state) => state.user?.id ?? null);
+
+  useEffect(() => {
+    if (!db || !isReady) return;
+    let active = true;
+    const pull = (force: boolean) => {
+      refreshLinks(db, { force })
+        .then((cache) => (active ? ensureLinkInterval(cache?.links.length ?? 0) : undefined))
+        .catch((error: unknown) => console.warn("[Links] Pull failed:", error));
+    };
+    // A changed account pulls at once, so the previous account's links never stay on screen.
+    pull(true);
+    const appState = AppState.addEventListener("change", (state) => {
+      if (state === "active") pull(false);
+    });
+    return () => {
+      active = false;
+      appState.remove();
+    };
+  }, [db, isReady, userId]);
+}
+
+/**
+ * 3.13: the 2-hour interval while a link exists. The task module is loaded here, not at the top, so
+ * the root layout does not pull the periodic work's imports (the widget publisher) into every screen
+ * test; on a device the entry module has already loaded it.
+ */
+async function ensureLinkInterval(linkCount: number): Promise<void> {
+  const { ensureEngagementBackgroundTask } =
+    require("@/lib/engagement/background-task") as typeof import("@/lib/engagement/background-task");
+  await ensureEngagementBackgroundTask(linkCount);
+}

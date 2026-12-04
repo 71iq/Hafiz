@@ -1286,7 +1286,7 @@ describe("what a run keeps from its plan (WP-09)", () => {
     const row = store.sql.prepare("SELECT local_date, key, data FROM engagement_log WHERE kind = 'evening'").get() as
       | { local_date: string; key: string; data: string }
       | undefined;
-    expect(row).toEqual({ local_date: TODAY, key: "firstWeek", data: JSON.stringify({ kind: "firstWeek", stakeClass: "none" }) });
+    expect(row).toEqual({ local_date: TODAY, key: "firstWeek", data: JSON.stringify({ kind: "firstWeek", stakeClass: "none", linked: false }) });
     // A replan keeps one row for the date.
     await rescheduleReminders(store.db, { now: at(TODAY, 4), language: "en" });
     expect(store.sql.prepare("SELECT COUNT(*) AS n FROM engagement_log WHERE kind = 'evening'").get()).toEqual({ n: 1 });

@@ -290,6 +290,8 @@ describe("templates (engagement 8.1, 8.2; selection rules in notifications-templ
       firstWeekMorning: { dayOrd: 4 },
       returning: { dayOrd: 3 },
       monthEvening: { needDays: 3, count: 5, target: 8 },
+      // D-51: the buddy evening always names the linked person.
+      buddyEvening: { buddy: "Maryam" },
       // The planner sends the grace note only when one of its lines holds; the `*` line needs "yesterday".
       graceUsed: { g: 1, graceYesterday: 1 },
     };

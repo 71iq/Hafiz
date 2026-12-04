@@ -1101,6 +1101,56 @@ describe("the full planner (WP-09)", () => {
     });
   });
 
+  describe("the buddy evening (2.5.1, D-51)", () => {
+    const buddy = { name: "Maryam", togetherDays: null };
+    // Past the first week, with grace held, so no earlier kind (first week, streak stake) comes first.
+    const settled = { habit: { days: days(streak(20)), pause: null }, setupDate: addDays(TODAY, -60) };
+    const eveningOf = (result: ReturnType<typeof planNotifications>) =>
+      result.slots.find((slot) => slot.localDate === TODAY && slot.type === "streak_at_risk");
+
+    it("words today's evening as the buddy kind when a linked person kept today, with no added notification", () => {
+      const without = planNotifications(input({ ...settled, showZayt: true }));
+      const result = planNotifications(input({ ...settled, buddy, showZayt: true }));
+      expect(result.slots.length).toBe(without.slots.length);
+      expect(result.evenings.find((item) => item.localDate === TODAY)?.kind).toBe("buddy");
+      const evening = eveningOf(result)!;
+      expect(templateById(evening.templateId)?.family).toBe("buddyEvening");
+      // 3.18 and D-48: a person's name stays off a secure lock screen, and the icon is the shimmer.
+      expect(evening.sensitive).toBe(true);
+      expect(evening.largeIcon).toBe("zayt_n_shimmer");
+      const en = renderNotification(evening, "en", () => null);
+      expect(en.title).toBe("With \u2068Maryam\u2069");
+      expect(en.body).toContain("\u2068Maryam\u2069");
+      const ar = renderNotification(evening, "ar", () => null);
+      expect(ar.title).toBe("مع \u2068Maryam\u2069");
+      // Later dates are forecasts: the buddy kind is decided for today only.
+      expect(result.evenings.filter((item) => item.kind === "buddy").map((item) => item.localDate)).toEqual([TODAY]);
+    });
+
+    it("names the days kept together only when both share them (notifTBuddyZ4)", () => {
+      const keys = new Set<string>();
+      for (let pick = 0; pick < 40; pick += 1) {
+        const result = planNotifications(input({ ...settled, buddy: { name: "Maryam", togetherDays: 12 }, showZayt: true, random: () => pick / 40 }));
+        keys.add(eveningOf(result)!.templateId);
+      }
+      expect(keys.has("notifTBuddyZ4")).toBe(true);
+      const hidden = new Set<string>();
+      for (let pick = 0; pick < 40; pick += 1) {
+        hidden.add(eveningOf(planNotifications(input({ ...settled, buddy, showZayt: true, random: () => pick / 40 })))!.templateId);
+      }
+      expect(hidden.has("notifTBuddyZ4")).toBe(false);
+    });
+
+    it("uses the cond lines with another active device, and never picks buddy for a child or a kept day", () => {
+      const multi = eveningOf(planNotifications(input({ ...settled, buddy, multiDevice: true, showZayt: false })))!;
+      expect(multi.templateId).toBe("notifTBuddyP2");
+      const child = planNotifications(input({ ...settled, buddy, profile: "child" }));
+      expect(child.evenings.find((item) => item.localDate === TODAY)?.kind).not.toBe("buddy");
+      const done = planNotifications(input({ ...settled, buddy, habit: { days: days({ ...streak(20), [TODAY]: "done" }), pause: null } }));
+      expect(done.slots.some((slot) => slot.localDate === TODAY && slot.type === "streak_at_risk")).toBe(false);
+    });
+  });
+
   describe("the fallback slot F after the fade (2.3, D-49)", () => {
     it("moves the evening cue to F and sends it only while no session has started today", () => {
       const fadeUsualStart = (date: LocalDate) => RIYADH.at(date, 20 * 60);

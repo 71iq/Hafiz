@@ -146,13 +146,7 @@
       "setupDaysAgo": 90,
       "history": [{ "from": -10, "to": -1, "status": "done" }],
       "expect": { "headline": "at_risk", "streak": 10 },
-      "future": { "buddy": { "pauseDays": 60, "together": 20 } },
-      "pending": [
-        {
-          "wp": "WP-21",
-          "rule": "link_together holds through the buddy's pause and never decreases for a non-final date"
-        }
-      ]
+      "future": { "buddy": { "pauseDays": 60, "together": 20 } }
     },
     {
       "id": "cp3-buddy-together-30-break",
@@ -162,13 +156,7 @@
       "setupDaysAgo": 90,
       "history": [{ "from": -30, "to": -1, "status": "done" }],
       "expect": { "headline": "at_risk", "streak": 30 },
-      "future": { "buddy": { "together": 30, "breaks": true, "earnedBack": true } },
-      "pending": [
-        {
-          "wp": "WP-21",
-          "rule": "a 3-day earn-back restores link_together to 30 and the buddy row says so without naming the break"
-        }
-      ]
+      "future": { "buddy": { "together": 30, "breaks": true, "earnedBack": true } }
     },
     {
       "id": "cp3-offapp-2345-stake",

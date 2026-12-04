@@ -129,6 +129,7 @@ import { getSmartDeckCandidateCardIds, SMART_DECK_IDS } from "@/lib/fsrs/smart-d
 import { readDailyDeckIds } from "@/lib/study/daily-decks";
 import type { NotificationLogRow, PlannedSlot, ReminderPrefs } from "@/lib/notifications/types";
 import { loadCopyPacks } from "@/lib/engagement/copy-packs-load";
+import { readLinkSurfaces, NO_LINKS } from "@/lib/engagement/links-read";
 
 const DAY_MS = 86_400_000;
 /** Days of the log a run reads for caps, late reminders and Later; the line history reads 90. */
@@ -163,6 +164,8 @@ export type ReminderContext = Readonly<{
   learned: LearnedTiming;
   /** 3.18 set.lockText: every reminder stays off a secure lock screen (VISIBILITY_SECRET). */
   lockText: boolean;
+  /** M-17: a link exists in the stored pull. */
+  linked?: boolean;
 }>;
 
 const NO_REVIEW_LEFT: ReviewLeft = { hasPlan: false, left: false };
@@ -413,7 +416,9 @@ export async function loadReminderContext(
       : null;
   const tallyFrom = previous?.since === latestSession && previous.cursor ? previous.cursor.at : latestSession;
   const prayers = createPrayerTimesLookup(location);
-  const [surahNames, backoffRows, lines, learned, ownDayStarts, ramadanPlan] = await Promise.all([
+  // 6.9, 3.17: the stored link pull. A day already kept drops the buddy cue and the cheer.
+  const keptToday = days.some((day) => day.localDate === today && day.status !== "paused");
+  const [surahNames, backoffRows, lines, learned, ownDayStarts, ramadanPlan, links] = await Promise.all([
     readSurahNames(
       db,
       due.map((item) => item.surah),
@@ -426,6 +431,9 @@ export async function loadReminderContext(
     readOwnDaySessionStartsSince(db, clock.at(today, 0)),
     // 6.8: the Shawwal step-down goes to users with a Ramadan plan.
     readRamadanPlan(db).catch(() => null),
+    readLinkSurfaces(db, { child: habitSettings.profile === "child", keptToday, now, dateOf: (at) => clock.dateOf(at) }).catch(
+      () => NO_LINKS,
+    ),
   ]);
   const facts = (date: LocalDate): ReminderFactValues => {
     const endOfDate = clock.at(addDays(date, 1), 0).toISOString();
@@ -525,6 +533,9 @@ export async function loadReminderContext(
     late,
     remindLater,
     facts,
+    // 3.17: a cheer rides the next wird-type reminder today; D-51: a buddy who kept today.
+    cheer: links.plannerCheer ? { kind: links.plannerCheer.kind, buddy: links.plannerCheer.from, localDate: today } : null,
+    buddy: links.buddy,
     // Later dates have an unknown workload, so only a plan is needed; their copy stays conditional.
     reviewLeft: (date) => (date === today ? reviewLeft.left : reviewLeft.hasPlan),
     preferredTemplates,
@@ -537,6 +548,7 @@ export async function loadReminderContext(
     lockText,
     prefs,
     input,
+    linked: links.links.length > 0,
     log,
     sessionStarts,
     ignored,
@@ -876,10 +888,17 @@ async function storeStartSince(db: DatabaseExecutor, context: ReminderContext): 
 }
 
 /** Today's evening kind and its stake class from the plan, for the metrics (M-18, P-17). */
-async function recordPlanFacts(db: DatabaseExecutor, plan: PlanResult, today: LocalDate, now: Date): Promise<void> {
+async function recordPlanFacts(
+  db: DatabaseExecutor,
+  plan: PlanResult,
+  today: LocalDate,
+  now: Date,
+  linked: boolean,
+): Promise<void> {
   const evening = plan.evenings.find((item) => item.localDate === today);
   if (!evening) return;
-  await recordEveningKind(db, today, { kind: evening.kind, stakeClass: evening.stake }, now).catch((error: unknown) => {
+  // M-17: whether a link existed on this evening.
+  await recordEveningKind(db, today, { kind: evening.kind, stakeClass: evening.stake, linked }, now).catch((error: unknown) => {
     console.warn("[Reminders] Could not record the evening kind:", error);
   });
 }
@@ -1109,7 +1128,7 @@ async function runReschedule(db: AppDatabase, now: Date, language?: Language, ba
   }
 
   const plan = planNotifications(context.input);
-  await recordPlanFacts(db, plan, today, now);
+  await recordPlanFacts(db, plan, today, now, context.linked ?? false);
   await storeNotificationPicks(db, plan.slots, now);
   await clearSpentRemindLater(db, context, plan);
   // No signal (iOS, or an older native build) keeps the key as Android 11 and older would: exact.

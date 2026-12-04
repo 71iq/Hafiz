@@ -1,0 +1,453 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Platform, View } from "react-native";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { Input } from "@/components/ui/Input";
+import { MirroredRow } from "@/components/ui/MirroredRow";
+import { OverlayBody, OverlayHeader, ResponsiveSheet } from "@/components/ui/ResponsiveOverlay";
+import { Switch } from "@/components/ui/Switch";
+import { Text } from "@/components/ui/Text";
+import { useAuthStore } from "@/lib/auth/store";
+import type { AppDatabase } from "@/lib/database/types";
+import { renderCopy, type CopyValues } from "@/lib/engagement/copy";
+import { formatShortDate } from "@/lib/engagement/home-card";
+import {
+  cheerChoices,
+  cheeredToday,
+  linkOffers,
+  linksFor,
+  togetherShown,
+  type LinkCheerKind,
+  type LinkView,
+} from "@/lib/engagement/links";
+import {
+  createChildTeacherInvite,
+  createLinkInvite,
+  joinLink,
+  leaveLink,
+  markLinkNoteSeen,
+  redeemParentCode,
+  refreshLinks,
+  sendLinkCheer,
+  setLinkCue,
+  setLinkShare,
+  type LinkError,
+} from "@/lib/engagement/links-load";
+import { LINK_STALE_MS, readLinkCache, readLinkCuesOff, readLinkNotesSeen } from "@/lib/engagement/links-read";
+import { readBackgroundStandby } from "@/lib/engagement/standby-store";
+import { localDateOf, type LocalDate } from "@/lib/habit/dates";
+import { loadHabitOverview } from "@/lib/habit/queries";
+import { useStrings } from "@/lib/i18n/useStrings";
+
+type Props = {
+  open: boolean;
+  onClose: () => void;
+  db: AppDatabase;
+  language: "en" | "ar";
+  /** Opens sign-in, for an adult without an account (link.signIn). */
+  onSignIn: () => void;
+};
+
+type Loaded = Readonly<{
+  links: readonly LinkView[];
+  child: boolean;
+  today: LocalDate;
+  keptToday: boolean;
+  showStreak: boolean;
+  cuesOff: ReadonlySet<string>;
+  notesSeen: ReadonlySet<string>;
+  /** "Kept today" comes from a pull made today. */
+  pulledToday: boolean;
+  stale: boolean;
+  rare: boolean;
+}>;
+
+type Code = Readonly<{ code: string; body: "inviteBody" | "teacherBody" | "childCode" }>;
+
+const CODE_PATTERN = /^[A-Za-z2-9-\s]{6,10}$/;
+
+/**
+ * Engagement 6.9: buddies, a teacher and a parent. Opened from Settings, where a child profile's
+ * practice block sits behind the settings lock, so the parent makes the child's links under it.
+ * Each link shows only "Kept today", "Recited to you today", the days kept together, a child's
+ * streak for its parent, the per-link switches, one preset cheer a day and Leave.
+ */
+export function LinksSheet({ open, onClose, db, language, onSignIn }: Props) {
+  const dir = language === "ar" ? "rtl" : "ltr";
+  const userId = useAuthStore((state) => state.user?.id ?? null);
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [code, setCode] = useState<Code | null>(null);
+  const [typed, setTyped] = useState("");
+  const [error, setError] = useState<LinkError | null>(null);
+  const [sent, setSent] = useState<string | null>(null);
+  const [confirmLeave, setConfirmLeave] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const live = useRef(0);
+  const s = useStrings();
+  const t = (key: string, values: CopyValues = {}) => renderCopy(key, values, { language }) ?? "";
+
+  const load = useCallback(
+    async (pull: boolean) => {
+      const request = ++live.current;
+      const overview = await loadHabitOverview(db);
+      if (pull) await refreshLinks(db, { force: true }).catch(() => null);
+      const [cache, cuesOff, notesSeen, standby] = await Promise.all([
+        readLinkCache(db),
+        readLinkCuesOff(db),
+        readLinkNotesSeen(db),
+        readBackgroundStandby(db, overview.today).catch(() => null),
+      ]);
+      if (request !== live.current) return;
+      const child = overview.settings.profile === "child";
+      const now = Date.now();
+      setLoaded({
+        links: linksFor(cache, { userId, child }),
+        child,
+        today: overview.today,
+        keptToday: overview.streak.doneToday,
+        showStreak: overview.settings.showStreak,
+        cuesOff,
+        notesSeen,
+        pulledToday: cache ? localDateOf(new Date(cache.fetchedAt)) === overview.today : false,
+        stale: cache ? now - Date.parse(cache.fetchedAt) > LINK_STALE_MS : false,
+        rare: Platform.OS === "android" && (standby === "rare" || standby === "restricted"),
+      });
+    },
+    [db, userId],
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    void load(true).catch(() => undefined);
+  }, [open, load]);
+
+  // The first-view note on days kept together (link.together.note) shows once per link.
+  useEffect(() => {
+    if (!loaded) return;
+    for (const link of loaded.links) {
+      if (togetherShown(link) && !loaded.notesSeen.has(link.id))
+        void markLinkNoteSeen(db, link.id).catch(() => undefined);
+    }
+  }, [db, loaded]);
+
+  const close = () => {
+    setCode(null);
+    setTyped("");
+    setError(null);
+    setSent(null);
+    setConfirmLeave(null);
+    onClose();
+  };
+
+  const run = async (action: () => Promise<{ ok: boolean; error?: LinkError }>, after?: () => void) => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await action();
+      if (result.ok) after?.();
+      else setError(result.error ?? "failed");
+      await load(false);
+    } catch {
+      setError("failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const invite = (want: "buddy" | "teacher" | "child_parent") =>
+    run(async () => {
+      const result = await createLinkInvite(want);
+      if (result.ok)
+        setCode({
+          code: result.code,
+          body: want === "buddy" ? "inviteBody" : want === "teacher" ? "teacherBody" : "childCode",
+        });
+      return result;
+    });
+
+  const childTeacher = () =>
+    run(async () => {
+      const result = await createChildTeacherInvite(db);
+      if (result.ok) setCode({ code: result.code, body: "teacherBody" });
+      return result;
+    });
+
+  const join = () => {
+    const value = typed.trim();
+    if (!CODE_PATTERN.test(value)) {
+      setError("invalid_code");
+      return;
+    }
+    void run(
+      () => (loaded?.child ? redeemParentCode(db, value) : joinLink(db, value)),
+      () => setTyped(""),
+    );
+  };
+
+  const cheer = (link: LinkView, kind: LinkCheerKind) =>
+    run(
+      () => sendLinkCheer(db, link.id, kind, loaded?.today ?? localDateOf(new Date())),
+      () => setSent(link.id),
+    );
+
+  const leave = (link: LinkView) => {
+    if (confirmLeave !== link.id) {
+      setConfirmLeave(link.id);
+      return;
+    }
+    setConfirmLeave(null);
+    void run(() => leaveLink(db, link.id, { userId, child: loaded?.child ?? false }));
+  };
+
+  const errorText = (value: LinkError | null): string | null => {
+    switch (value) {
+      case null:
+        return null;
+      case "invalid_code":
+      case "own_code":
+      case "unknown_device":
+        return t("link.error.code");
+      case "link_limit":
+        return t("link.error.limit");
+      case "link_exists":
+        return t("link.error.exists");
+      case "too_many_attempts":
+        return t("link.error.tries");
+      case "already_sent":
+        return t("cheer.sentToday");
+      case "signed_out":
+        return t("link.signIn");
+      default:
+        return t("link.error.failed");
+    }
+  };
+
+  const offers = loaded ? linkOffers({ links: loaded.links, child: loaded.child, signedIn: userId !== null }) : null;
+  const canJoin = loaded ? (loaded.child ? offers?.parentCode : userId !== null) : false;
+
+  const label = (text: string, strong = false) => (
+    <Text
+      dir={dir}
+      style={{
+        fontFamily: strong ? "Manrope_700Bold" : "Manrope_500Medium",
+        fontSize: strong ? 15 : 14,
+        lineHeight: 21,
+      }}
+      className="text-charcoal dark:text-neutral-100"
+    >
+      {text}
+    </Text>
+  );
+  const caption = (text: string) => (
+    <Text dir={dir} variant="caption" style={{ lineHeight: 18 }}>
+      {text}
+    </Text>
+  );
+  const switchRow = (text: string, value: boolean, onChange: (next: boolean) => void) => (
+    <MirroredRow dir={dir} className="items-center justify-between gap-3" style={{ minHeight: 44 }}>
+      <View style={{ flex: 1 }}>{label(text)}</View>
+      <Switch accessibilityLabel={text} value={value} onValueChange={onChange} disabled={busy} />
+    </MirroredRow>
+  );
+
+  const nameOf = (link: LinkView) => link.name ?? t("link.childName");
+  const roleOf = (link: LinkView) =>
+    link.role === "learner" ? t("link.roleTeacher") : link.role === "child" ? t("link.roleParent") : null;
+
+  const linkCard = (link: LinkView) => {
+    if (!loaded) return null;
+    const together = togetherShown(link);
+    const choices = cheerChoices(link, loaded.keptToday);
+    const cheered = cheeredToday(link, loaded.today) || sent === link.id;
+    const role = roleOf(link);
+    return (
+      <Card key={link.id} elevation="low" className="p-4" testID={`link-${link.id}`}>
+        <View style={{ gap: 8 }}>
+          {label(nameOf(link), true)}
+          {role ? caption(role) : null}
+          {loaded.pulledToday && link.otherKeptToday ? label(t("link.keptToday")) : null}
+          {loaded.pulledToday && link.recitedToday ? label(t("link.recitedToYou")) : null}
+          {link.otherStreak !== null && loaded.showStreak ? label(t("link.streak", { days: link.otherStreak })) : null}
+          {together ? (
+            <View style={{ gap: 4 }}>
+              {label(
+                t("link.together", { togetherDays: together.days, date: formatShortDate(together.through!, language) }),
+              )}
+              {together.onHold ? caption(t("link.together.hold")) : null}
+              {!loaded.notesSeen.has(link.id) ? caption(t("link.together.note")) : null}
+            </View>
+          ) : null}
+          {link.role === "buddy" || link.role === "learner"
+            ? switchRow(
+                t("link.shareKept"),
+                link.shareKept,
+                (next) => void run(() => setLinkShare(db, link.id, { shareKept: next })),
+              )
+            : null}
+          {link.role === "buddy"
+            ? switchRow(
+                t("link.shareTogether"),
+                link.shareTogether,
+                (next) => void run(() => setLinkShare(db, link.id, { shareTogether: next })),
+              )
+            : null}
+          {link.role === "buddy" && link.name
+            ? switchRow(
+                t("link.keptCue", { buddy: link.name }),
+                !loaded.cuesOff.has(link.id),
+                (next) => void setLinkCue(db, link.id, next).then(() => load(false)),
+              )
+            : null}
+          {choices.length > 0 ? (
+            <View style={{ gap: 6 }}>
+              {caption(t("link.cheer"))}
+              {cheered ? (
+                caption(sent === link.id ? t("cheer.sent") : t("cheer.sentToday"))
+              ) : (
+                <MirroredRow dir={dir} className="flex-wrap gap-2">
+                  {choices.map((kind) => (
+                    <Button
+                      key={kind}
+                      dir={dir}
+                      size="sm"
+                      variant="outline"
+                      className="border border-warm-300 dark:border-neutral-700"
+                      disabled={busy}
+                      onPress={() => void cheer(link, kind)}
+                      label={t(kind === "heard" ? "link.heard" : `link.cheer.${kind}`)}
+                    />
+                  ))}
+                </MirroredRow>
+              )}
+            </View>
+          ) : null}
+          <MirroredRow dir={dir}>
+            <Button
+              dir={dir}
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              onPress={() => leave(link)}
+              label={confirmLeave === link.id ? t("link.leaveConfirm") : t("link.leave")}
+            />
+          </MirroredRow>
+        </View>
+      </Card>
+    );
+  };
+
+  return (
+    <ResponsiveSheet open={open} onClose={close} maxWidth={520} maxHeight={720}>
+      <OverlayHeader title={t("link.title")} onClose={close} dir={dir} showHandle />
+      <OverlayBody contentContainerClassName="px-5 py-4" contentContainerStyle={{ gap: 14 }}>
+        {loaded === null ? null : (
+          <>
+            {!loaded.child && userId === null ? (
+              <View style={{ gap: 10 }}>
+                {label(t("link.signIn"))}
+                <Button
+                  dir={dir}
+                  onPress={() => {
+                    close();
+                    onSignIn();
+                  }}
+                  label={s.authLogin}
+                />
+              </View>
+            ) : null}
+            {loaded.stale && loaded.links.length > 0 ? caption(t("link.offline")) : null}
+            {loaded.rare && loaded.links.length > 0 ? caption(t("set.linksRare")) : null}
+            {loaded.links.map(linkCard)}
+            {code ? (
+              <Card elevation="mid" className="p-4" testID="link-code">
+                <View style={{ gap: 6 }}>
+                  {code.body === "childCode"
+                    ? label(t("link.childCode", { code: code.code }), true)
+                    : label(t("link.code", { code: code.code }), true)}
+                  {code.body !== "childCode" ? caption(t(`link.${code.body}`)) : null}
+                </View>
+              </Card>
+            ) : null}
+            {offers ? (
+              <View style={{ gap: 8 }}>
+                {offers.buddy ? (
+                  <Button
+                    dir={dir}
+                    variant="outline"
+                    className="border border-warm-300 dark:border-neutral-700"
+                    disabled={busy}
+                    onPress={() => void invite("buddy")}
+                    label={t("link.inviteBuddy")}
+                  />
+                ) : null}
+                {offers.teacher ? (
+                  <Button
+                    dir={dir}
+                    variant="outline"
+                    className="border border-warm-300 dark:border-neutral-700"
+                    disabled={busy}
+                    onPress={() => void invite("teacher")}
+                    label={t("link.inviteTeacher")}
+                  />
+                ) : null}
+                {offers.childDevice ? (
+                  <Button
+                    dir={dir}
+                    variant="outline"
+                    className="border border-warm-300 dark:border-neutral-700"
+                    disabled={busy}
+                    onPress={() => void invite("child_parent")}
+                    label={t("link.inviteChild")}
+                  />
+                ) : null}
+                {offers.childTeacher ? (
+                  <Button
+                    dir={dir}
+                    variant="outline"
+                    className="border border-warm-300 dark:border-neutral-700"
+                    disabled={busy}
+                    onPress={() => void childTeacher()}
+                    label={t("link.childTeacher")}
+                  />
+                ) : null}
+              </View>
+            ) : null}
+            {canJoin ? (
+              <View style={{ gap: 8 }}>
+                {label(loaded.child ? t("link.inviteParent") : t("link.join"), true)}
+                <MirroredRow dir={dir} className="items-center gap-2">
+                  <View style={{ flex: 1 }}>
+                    <Input
+                      dir="ltr"
+                      value={typed}
+                      onChangeText={(text) => setTyped(text.toUpperCase().slice(0, 10))}
+                      placeholder={t("link.codeHint")}
+                      accessibilityLabel={t("link.codeHint")}
+                      autoCapitalize="characters"
+                      autoCorrect={false}
+                      maxLength={10}
+                      onSubmitEditing={join}
+                      testID="link-code-input"
+                    />
+                  </View>
+                  <Button dir={dir} disabled={busy || typed.trim().length < 6} onPress={join} label={t("link.join")} />
+                </MirroredRow>
+              </View>
+            ) : null}
+            {error ? (
+              <Text
+                dir={dir}
+                accessibilityLiveRegion="polite"
+                className="text-red-600 dark:text-red-400"
+                style={{ fontSize: 13 }}
+              >
+                {errorText(error)}
+              </Text>
+            ) : null}
+          </>
+        )}
+      </OverlayBody>
+    </ResponsiveSheet>
+  );
+}

@@ -69,6 +69,8 @@ import { welcomeBackFacts, welcomeBackModel, welcomeBackPlacement, type WelcomeB
 import { homeZaytHolder, widgetZaytMood } from "@/lib/zayt/presentation";
 import { elsewhereBackShows } from "@/lib/engagement/welcome-back";
 import { homeNextChange } from "@/lib/engagement/home-load";
+import { buddiesKeptToday, cheerChoices, cheersToday, linkDayRows, linkOffers, linksFor, type LinkView } from "@/lib/engagement/links";
+import type { Weekday } from "@/lib/habit/rest-days";
 
 const MINUTE = 60_000;
 
@@ -1751,6 +1753,136 @@ describe("WP-04 widget v4", () => {
       for (const entry of caseOf(fixture).widget.en.entries) {
         expect([fixture.id, poses.includes(entry.pose ?? "rest"), scenes.includes(entry.scene)]).toEqual([fixture.id, true, true]);
       }
+    }
+  });
+});
+
+describe("WP-21 links on this device", () => {
+  const byId = (id: string) => {
+    const fixture = fixtures.find((candidate) => candidate.id === id);
+    if (!fixture) throw new Error(`no fixture ${id}`);
+    return fixture;
+  };
+  const buddyRows = (fixture: Fixture, statuses: Record<number, HabitDay["status"]>, extra: Partial<Parameters<typeof linkDayRows>[0]> = {}) => {
+    const c = caseOf(fixture);
+    const days: HabitDay[] = Object.entries(statuses).map(([offset, status]) => ({
+      localDate: addDays(c.today, Number(offset)),
+      status,
+      fullMet: false,
+    }));
+    return { c, rows: linkDayRows({ days, today: c.today, pause: null, rest: null, makeUpPending: false, recitedToday: false, ...extra }) };
+  };
+  const buddyLink = (overrides: Partial<LinkView> = {}): LinkView => ({
+    id: "00000000-0000-4000-8000-000000000001",
+    kind: "buddy",
+    role: "buddy",
+    name: "Maryam",
+    child: false,
+    otherKeptToday: true,
+    recitedToday: null,
+    together: null,
+    otherStreak: null,
+    shareKept: true,
+    shareTogether: true,
+    cheersIn: [],
+    cheersSent: [],
+    createdAt: "2026-01-01T00:00:00Z",
+    ...overrides,
+  });
+  const eveningKindOf = (plan: ReturnType<typeof planNotifications>, date: LocalDate) =>
+    plan.evenings.find((item) => item.localDate === date)?.kind ?? null;
+
+  it("cp2-buddy-excused-6: the buddy's excused days post as kept, today's as nothing yet, so no row shows an excuse and no cue fires", () => {
+    const fixture = byId("cp2-buddy-excused-6");
+    const excused = Object.fromEntries(Array.from({ length: 6 }, (_, index) => [index - 5, "excused" as const]));
+    const { c, rows } = buddyRows(fixture, excused);
+    expect(rows.filter((row) => row.local_date < c.today && row.local_date >= addDays(c.today, -5)).every((row) => row.state === "kept")).toBe(true);
+    expect(rows.find((row) => row.local_date === c.today)?.state).toBe("open");
+    // The server reports "Kept today" only for a kept row, so the receiver's cue stays off.
+    expect(buddiesKeptToday([buddyLink({ otherKeptToday: false })], new Set())).toEqual([]);
+    expect(eveningKindOf(planNotifications({ ...c.planner, buddy: null }), c.today)).not.toBe("buddy");
+  });
+
+  it("cp2-buddy-rest-day: a buddy's rest day is not a kept-today cue, and the evening kind is not buddy", () => {
+    const fixture = byId("cp2-buddy-rest-day");
+    const c = caseOf(fixture);
+    const weekday = weekdayOf(c.today) as Weekday;
+    const { rows } = buddyRows(fixture, { 0: "paused", [-1]: "done" }, { rest: { from: addDays(c.today, -30), weekdays: [weekday], previous: null } });
+    expect(rows.find((row) => row.local_date === c.today)?.state).toBe("open");
+    expect(eveningKindOf(planNotifications({ ...c.planner, buddy: null }), c.today)).not.toBe("buddy");
+    // With a cue, the same evening is the buddy kind: the input alone decides it.
+    expect(eveningKindOf(planNotifications({ ...c.planner, buddy: { name: "Maryam", togetherDays: null } }), c.today)).toBe("buddy");
+  });
+
+  it("cp2-buddy-time-zones: each person's rows use their own local dates", () => {
+    const fixture = byId("cp2-buddy-time-zones");
+    const { c, rows } = buddyRows(fixture, { 0: "done" });
+    expect(rows.at(-1)).toMatchObject({ local_date: c.today, state: "kept", final: false });
+    // The buddy's zone only changes which local date its own device posts; the receiver never converts it.
+    const buddyToday = c.clock.dateOf(c.now) === c.today ? c.today : addDays(c.today, -1);
+    expect(linkDayRows({ days: [], today: buddyToday, pause: null, rest: null, makeUpPending: false, recitedToday: false }).at(-1)?.local_date).toBe(buddyToday);
+  });
+
+  it("cp2-cheer-after-r: a cheer that arrives after the last reminder rides none and adds none", () => {
+    const c = caseOf(byId("cp2-cheer-after-r"));
+    const late = c.clock.at(c.today, 23 * 60 + 30);
+    const without = planNotifications({ ...c.planner, now: late });
+    const plan = planNotifications({ ...c.planner, now: late, cheer: { kind: "cheer", buddy: "Maryam", localDate: c.today } });
+    expect(plan.cheerPlaced).toBe(false);
+    expect(plan.slots.length).toBe(without.slots.length);
+    expect(plan.slots.some((slot) => slot.cheer)).toBe(false);
+  });
+
+  it("cp2-cheer-to-finished: a cheer to a receiver who finished shows on Home only", () => {
+    const c = caseOf(byId("cp2-cheer-to-finished"));
+    const at = c.clock.at(c.today, 20 * 60).toISOString();
+    const cheers = cheersToday([buddyLink({ cheersIn: [{ kind: "wave", localDate: c.today, at }] })], {
+      today: c.today,
+      dateOf: (when) => c.clock.dateOf(when),
+    });
+    expect(cheers).toHaveLength(1);
+    // readLinkSurfaces passes no planner cheer for a kept day; the planner drops one anyway.
+    const plan = planNotifications({ ...c.planner, cheer: { kind: "wave", buddy: "Maryam", localDate: c.today } });
+    expect(plan.cheerPlaced).toBe(false);
+  });
+
+  it("cp2-child-parent-link: a child device sees its parent link through the token and never a buddy", () => {
+    const fixture = byId("cp2-child-parent-link");
+    expect(fixture.profile).toBe("child");
+    const parent = buddyLink({ kind: "parent", role: "child", name: "Ahmad", otherKeptToday: null });
+    const device = { mode: "device" as const, userId: null, fetchedAt: "2026-01-01T00:00:00Z", links: [parent] };
+    expect(linksFor(device, { userId: null, child: true })).toEqual([parent]);
+    const account = { mode: "account" as const, userId: "u", fetchedAt: "2026-01-01T00:00:00Z", links: [buddyLink(), parent] };
+    expect(linksFor(account, { userId: "u", child: true }).map((item) => item.kind)).toEqual(["parent"]);
+    expect(linkOffers({ links: [], child: true, signedIn: false })).toMatchObject({ buddy: false, parentCode: true });
+    // No cheer goes from the child to the parent.
+    expect(cheerChoices(parent, true)).toEqual([]);
+  });
+
+  it("cp3-buddy-pause-60: the paused buddy's dates post as held and final, so the figure holds; today is never final", () => {
+    const fixture = byId("cp3-buddy-pause-60");
+    const c = caseOf(fixture);
+    const pause = { start: addDays(c.today, -60), end: c.today };
+    const statuses = Object.fromEntries(Array.from({ length: 61 }, (_, index) => [index - 60, "paused" as const]));
+    const { rows } = buddyRows(fixture, statuses, { pause });
+    expect(rows.every((row) => row.state === "held")).toBe(true);
+    expect(rows.filter((row) => !row.final).map((row) => row.local_date)).toEqual([c.today]);
+  });
+
+  it("cp3-buddy-together-30-break: the earn-back rewrites the missed date as kept, and the row never names the break", () => {
+    const fixture = byId("cp3-buddy-together-30-break");
+    const c = caseOf(fixture);
+    const missed = addDays(c.today, -4);
+    const done = Object.fromEntries(Array.from({ length: 29 }, (_, index) => [index - 29, "done" as const]));
+    delete done[-4];
+    const broken = buddyRows(fixture, done).rows.find((row) => row.local_date === missed);
+    expect(broken).toMatchObject({ state: "open", final: true });
+    const restored = buddyRows(fixture, { ...done, [-4]: "earned_back" }).rows.find((row) => row.local_date === missed);
+    expect(restored).toMatchObject({ state: "kept", final: true });
+    // The hold line says how the figure comes back, never whose day broke or why.
+    for (const language of ["en", "ar"] as const) {
+      const hold = strings[language]["link.together.hold"];
+      expect(hold).not.toMatch(/miss|excus|فات|عذر/i);
     }
   });
 });

@@ -165,7 +165,7 @@ export async function recordDayDone(db: DatabaseExecutor, date: LocalDate, now: 
 export async function recordEveningKind(
   db: DatabaseExecutor,
   date: LocalDate,
-  evening: Readonly<{ kind: string; stakeClass: string }>,
+  evening: Readonly<{ kind: string; stakeClass: string; linked?: boolean }>,
   now: Date = new Date(),
 ): Promise<void> {
   await db.runAsync(

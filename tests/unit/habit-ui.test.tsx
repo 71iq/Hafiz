@@ -821,6 +821,53 @@ describe("off-app entry and Show streak on the Home card (D-16, 6.10, WP-07)", (
   });
 });
 
+describe("links on the Home card (6.9, 3.17, WP-21)", () => {
+  const links = {
+    links: [],
+    homeBuddies: ["Maryam", "Ali", "Huda", "Omar"],
+    cheers: [
+      { linkId: "l1", kind: "wave" as const, from: "Maryam", at: "2026-11-12T09:00:00Z" },
+      { linkId: "l1", kind: "cheer" as const, from: "Maryam", at: "2026-11-12T10:00:00Z" },
+      { linkId: "l2", kind: "heard" as const, from: "Ustadha Huda", at: "2026-11-12T11:00:00Z" },
+    ],
+  };
+
+  it("shows up to 3 buddies who kept today, then 'and n more', and today's cheers", () => {
+    const model = homeCard(overview(run(addDays(TODAY, -1), 12)), "en", { context: { links } }).model;
+    expect(model.buddies.map((line) => line.text)).toEqual([
+      "\u2068Maryam\u2069: kept today",
+      "\u2068Ali\u2069: kept today",
+      "\u2068Huda\u2069: kept today",
+      "and 1 more",
+    ]);
+    // One line per sender: the latest cheer, and the teacher's "Heard you today".
+    expect(model.cheers.map((line) => line.text)).toEqual([
+      "A cheer from \u2068Maryam\u2069.",
+      "\u2068Ustadha Huda\u2069: \"Heard you today.\"",
+    ]);
+    const ar = homeCard(overview(run(addDays(TODAY, -1), 12)), "ar", { context: { links } }).model;
+    expect(ar.cheers.map((line) => line.text)).toEqual(["تحية من \u2068Maryam\u2069.", "\u2068Ustadha Huda\u2069: «سمعتُ منك اليوم.»"]);
+  });
+
+  it("explains days kept together in the rules only while a buddy link exists", () => {
+    const keys = (together: boolean) =>
+      streakRuleLines({ language: "en", minimum: { unit: "pages", pages: 1 }, cutoff: "12:30 PM", together }, true).map((line) => line.key);
+    expect(keys(false)).not.toContain("rules.together");
+    expect(keys(true)).toContain("rules.together");
+    const withBuddy = homeCard(overview(run(addDays(TODAY, -1), 12)), "en", {
+      context: { links: { ...links, links: [{ kind: "buddy" } as never] } },
+    }).model;
+    expect(withBuddy.hasBuddyLink).toBe(true);
+  });
+
+  it("renders the rows on the card, and nothing without links", () => {
+    const view = renderCard(overview(run(addDays(TODAY, -1), 12)), "en", {}, { context: { links } });
+    expect(view.getByText("A cheer from \u2068Maryam\u2069.")).toBeTruthy();
+    const bare = homeCard(overview(run(addDays(TODAY, -1), 12))).model;
+    expect([bare.buddies, bare.cheers, bare.hasBuddyLink]).toEqual([[], [], false]);
+  });
+});
+
 describe("OffAppToast (D-16)", () => {
   afterEach(async () => {
     await offAppQueue.flush();

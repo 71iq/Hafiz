@@ -277,7 +277,7 @@ describe("rendering values (8.0 variables)", () => {
 describe("rendered review set (8.0)", () => {
   const COUNTS = [0, 1, 2, 3, 11, 100, 101];
   const COUNTED =
-    /\{\{(days|nextDays|longestDays|milestoneDays|nextMilestoneDays|kDays|needDays|lifetime|lifetimeN|lifetimeMilestone|lifetimeMilestoneN|n|g|count|need|target|weeks|minutes|lines|dayOrd)(:\w+)?\}\}/;
+    /\{\{(days|nextDays|longestDays|milestoneDays|nextMilestoneDays|kDays|needDays|lifetime|lifetimeN|lifetimeMilestone|lifetimeMilestoneN|n|g|count|need|target|weeks|minutes|lines|dayOrd|togetherDays)(:\w+)?\}\}/;
   const NAMES = ["Fatima", "Ahmad", "Maryam bint Abdullah"];
   /** A reason longer than a name, which 8.0 does not cut to 20 characters. */
   const LONG_REASON = { en: "To recite it in my prayer and teach my children", ar: "لأقرأ به في صلاتي وأعلّمه أولادي" };
@@ -347,6 +347,7 @@ describe("rendered review set (8.0)", () => {
       nextMilestoneDays: count,
       kDays: count,
       needDays: count,
+      togetherDays: count,
       lifetime: count,
       lifetimeMilestone: count,
       g: count,

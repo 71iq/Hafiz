@@ -96,10 +96,7 @@
       "setupDaysAgo": 60,
       "history": [{ "from": -10, "to": -1, "status": "done" }],
       "expect": { "headline": "at_risk", "streak": 10 },
-      "future": { "buddy": { "excusedDays": 6 } },
-      "pending": [
-        { "wp": "WP-21", "rule": "the buddy row never shows an excuse and buddyKeptToday stays false on excused days" }
-      ]
+      "future": { "buddy": { "excusedDays": 6 } }
     },
     {
       "id": "cp2-buddy-rest-day",
@@ -109,10 +106,7 @@
       "setupDaysAgo": 60,
       "history": [{ "from": -10, "to": -1, "status": "done" }],
       "expect": { "headline": "at_risk", "streak": 10 },
-      "future": { "buddy": { "restDay": true } },
-      "pending": [
-        { "wp": "WP-21", "rule": "a buddy's rest day is not a kept-today cue and the evening kind is not buddy" }
-      ]
+      "future": { "buddy": { "restDay": true } }
     },
     {
       "id": "cp2-buddy-time-zones",
@@ -122,8 +116,7 @@
       "setupDaysAgo": 60,
       "history": [{ "from": -10, "to": -1, "status": "done" }],
       "expect": { "headline": "at_risk", "streak": 10 },
-      "future": { "buddy": { "timeZone": "America/Los_Angeles" } },
-      "pending": [{ "wp": "WP-21", "rule": "link_days are keyed by each person's own local date" }]
+      "future": { "buddy": { "timeZone": "America/Los_Angeles" } }
     },
     {
       "id": "cp2-cheer-after-r",
@@ -133,13 +126,7 @@
       "setupDaysAgo": 60,
       "history": [{ "from": -10, "to": -1, "status": "done" }],
       "expect": { "headline": "at_risk", "streak": 10 },
-      "future": { "buddy": { "cheerAt": "23:30" } },
-      "pending": [
-        {
-          "wp": "WP-21",
-          "rule": "a cheer rides the receiver's next own reminder and never fires in the quiet night (3.17)"
-        }
-      ]
+      "future": { "buddy": { "cheerAt": "23:30" } }
     },
     {
       "id": "cp2-cheer-to-finished",
@@ -149,10 +136,7 @@
       "setupDaysAgo": 60,
       "history": [{ "from": -10, "to": 0, "status": "done" }],
       "expect": { "headline": "done_today", "todayStatus": "done" },
-      "future": { "buddy": { "cheerAt": "20:00" } },
-      "pending": [
-        { "wp": "WP-21", "rule": "a cheer to a finished receiver is shown in the app only, with no notification" }
-      ]
+      "future": { "buddy": { "cheerAt": "20:00" } }
     },
     {
       "id": "cp2-child-parent-link",
@@ -163,13 +147,7 @@
       "setupDaysAgo": 60,
       "history": [{ "from": -10, "to": -1, "status": "done" }],
       "expect": { "headline": "at_risk", "streak": 10 },
-      "future": { "link": { "kind": "parent" } },
-      "pending": [
-        {
-          "wp": "WP-21",
-          "rule": "the parent link is made under the settings lock through a hashed token that reaches no other table; no auth user is created for the child device"
-        }
-      ]
+      "future": { "link": { "kind": "parent" } }
     },
     {
       "id": "cp2-hafiz-full-day",

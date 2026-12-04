@@ -100,8 +100,12 @@ export type HomeCardInput = Readonly<{
     recent: readonly string[];
     shown?: readonly DatedUse[];
   }>;
-  /** Linked people who share "Kept today" and kept today (WP-21). */
+  /** Linked people who share "Kept today" and kept today (6.9). */
   buddies?: readonly string[];
+  /** 6.9: a buddy link exists, so the rules sheet explains days kept together. */
+  hasBuddyLink?: boolean;
+  /** 3.17: cheers that arrived today, oldest first; "heard" is a teacher's "Heard you today". */
+  cheers?: readonly Readonly<{ kind: "wave" | "together" | "cheer" | "heard"; from: string }>[];
   later?: HomeLater | null;
   /** D-53: the user chose calm evenings, so Zayt never turns eager (the widget stops at steady). */
   calmEvenings?: boolean;
@@ -172,6 +176,10 @@ export type HomeCardModel = Readonly<{
   lifetime: HomeLine | null;
   month: HomeMonth | null;
   buddies: readonly HomeLine[];
+  /** 3.17: cheer.home for each cheer that arrived today, and cheer.heard for a teacher's. */
+  cheers: readonly HomeLine[];
+  /** 6.9: rules.together belongs in the rules sheet. */
+  hasBuddyLink: boolean;
   zayt: HomeZayt | null;
   later: Readonly<{ label: HomeLine; done: HomeLine; at: Date; prayerName: PrayerName | null }> | null;
   offApp: HomeOffApp | null;
@@ -513,6 +521,14 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
     const more = line("home.buddy.more", { n: buddies.length - 3 });
     if (more) buddyLines.push(more);
   }
+  // 3.17: one line per sender, the latest of theirs today, so a buddy and a teacher both show.
+  const latestBySender = new Map<string, Readonly<{ kind: string; from: string }>>();
+  for (const cheer of input.cheers ?? []) latestBySender.set(`${cheer.kind === "heard" ? "heard" : "cheer"}|${cheer.from}`, cheer);
+  const cheerLines: HomeLine[] = [];
+  for (const cheer of latestBySender.values()) {
+    const rendered = line(cheer.kind === "heard" ? "cheer.heard" : "cheer.home", { buddy: cheer.from });
+    if (rendered) cheerLines.push(rendered);
+  }
 
   // Earn-back dots and the way out (6.2).
   const earnBack =
@@ -721,6 +737,8 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
     lifetime: showStreak && facts.lifetime >= 1 ? line("home.lifetime", { lifetime: facts.lifetime }) : null,
     month,
     buddies: buddyLines,
+    cheers: cheerLines,
+    hasBuddyLink: input.hasBuddyLink === true,
     zayt,
     later,
     offApp,

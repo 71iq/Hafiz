@@ -21,6 +21,7 @@ import {
   type HomeCardContext,
 } from "@/lib/engagement/home-load";
 import type { OffAppTarget } from "@/lib/habit/off-app";
+import { subscribeLinksChanged } from "@/lib/engagement/links-read";
 import { offAppQueue } from "@/lib/habit/off-app-queue";
 import { recordOffAppDay, type HabitOverview } from "@/lib/habit/queries";
 import { createId } from "@/lib/id";
@@ -79,6 +80,9 @@ export function useHomeCard(
       live = false;
     };
   }, [db, overview, reload]);
+
+  // 6.9, 3.17: a link pull that changed the buddy row or brought a cheer reloads the card.
+  useEffect(() => subscribeLinksChanged(() => setReload((value) => value + 1)), []);
 
   const ready = overview && context?.for === overview ? context.value : null;
   // A model that cannot be built leaves Home without the card rather than without Home.

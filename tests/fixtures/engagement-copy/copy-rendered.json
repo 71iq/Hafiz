@@ -103,6 +103,14 @@
   "en": "This month's ring",
   "ar": "دائرة هذا الشهر"
  },
+ "notifTitleBuddy": {
+  "en Fatima": "With ⁨Fatima⁩",
+  "ar Fatima": "مع ⁨Fatima⁩",
+  "en Ahmad": "With ⁨Ahmad⁩",
+  "ar Ahmad": "مع ⁨Ahmad⁩",
+  "en Maryam bint Abdullah": "With ⁨Maryam bint Abdullah⁩",
+  "ar Maryam bint Abdullah": "مع ⁨Maryam bint Abdullah⁩"
+ },
  "notifPublic": {
   "en": "Hafiz: today's wird",
   "ar": "حافظ: وِرد اليوم"
@@ -3545,6 +3553,152 @@
   "en {\"unit\":\"fewCards\"}": "If today's wird is still open, do a few cards tonight. This month: 1 of 1.",
   "ar {\"unit\":\"fewCards\"}": "إن بقي وِرد اليوم مفتوحًا، فيكفي بطاقات قليلة الليلة. هذا الشهر: ١ من ١."
  },
+ "notifTBuddyZ1": {
+  "en {\"unit\":\"pages\",\"pages\":1}": "⁨Fatima⁩ kept today. Your turn, and I'm cheering: 1 page.",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "احتُسب يوم ⁨Fatima⁩، والآن يومك، والتشجيع عليّ: صفحة واحدة.",
+  "en {\"unit\":\"pages\",\"pages\":2}": "⁨Fatima⁩ kept today. Your turn, and I'm cheering: 2 pages.",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "احتُسب يوم ⁨Fatima⁩، والآن يومك، والتشجيع عليّ: صفحتان.",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "⁨Fatima⁩ kept today. Your turn, and I'm cheering: half a page.",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "احتُسب يوم ⁨Fatima⁩، والآن يومك، والتشجيع عليّ: نصف صفحة.",
+  "en {\"unit\":\"lessThanPage\"}": "⁨Fatima⁩ kept today. Your turn, and I'm cheering: less than a page.",
+  "ar {\"unit\":\"lessThanPage\"}": "احتُسب يوم ⁨Fatima⁩، والآن يومك، والتشجيع عليّ: أقل من صفحة.",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "⁨Fatima⁩ kept today. Your turn, and I'm cheering: 10 minutes.",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "احتُسب يوم ⁨Fatima⁩، والآن يومك، والتشجيع عليّ: ١٠ دقائق.",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "⁨Fatima⁩ kept today. Your turn, and I'm cheering: 3 new lines.",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "احتُسب يوم ⁨Fatima⁩، والآن يومك، والتشجيع عليّ: ٣ أسطر جديدة.",
+  "en {\"unit\":\"fewCards\"}": "⁨Fatima⁩ kept today. Your turn, and I'm cheering: a few cards.",
+  "ar {\"unit\":\"fewCards\"}": "احتُسب يوم ⁨Fatima⁩، والآن يومك، والتشجيع عليّ: بطاقات قليلة.",
+  "en Fatima": "⁨Fatima⁩ kept today. Your turn, and I'm cheering: 1 page.",
+  "ar Fatima": "احتُسب يوم ⁨Fatima⁩، والآن يومك، والتشجيع عليّ: صفحة واحدة.",
+  "en Ahmad": "⁨Ahmad⁩ kept today. Your turn, and I'm cheering: 1 page.",
+  "ar Ahmad": "احتُسب يوم ⁨Ahmad⁩، والآن يومك، والتشجيع عليّ: صفحة واحدة.",
+  "en Maryam bint Abdullah": "⁨Maryam bint Abdullah⁩ kept today. Your turn, and I'm cheering: 1 page.",
+  "ar Maryam bint Abdullah": "احتُسب يوم ⁨Maryam bint Abdullah⁩، والآن يومك، والتشجيع عليّ: صفحة واحدة."
+ },
+ "notifTBuddyZ2": {
+  "en {\"unit\":\"pages\",\"pages\":1}": "News from ⁨Fatima⁩: kept today. And us? Tonight: 1 page.",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "خبر من ⁨Fatima⁩: احتُسب اليوم. وماذا عنّا؟ الليلة: صفحة واحدة.",
+  "en {\"unit\":\"pages\",\"pages\":2}": "News from ⁨Fatima⁩: kept today. And us? Tonight: 2 pages.",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "خبر من ⁨Fatima⁩: احتُسب اليوم. وماذا عنّا؟ الليلة: صفحتان.",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "News from ⁨Fatima⁩: kept today. And us? Tonight: half a page.",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "خبر من ⁨Fatima⁩: احتُسب اليوم. وماذا عنّا؟ الليلة: نصف صفحة.",
+  "en {\"unit\":\"lessThanPage\"}": "News from ⁨Fatima⁩: kept today. And us? Tonight: less than a page.",
+  "ar {\"unit\":\"lessThanPage\"}": "خبر من ⁨Fatima⁩: احتُسب اليوم. وماذا عنّا؟ الليلة: أقل من صفحة.",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "News from ⁨Fatima⁩: kept today. And us? Tonight: 10 minutes.",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "خبر من ⁨Fatima⁩: احتُسب اليوم. وماذا عنّا؟ الليلة: ١٠ دقائق.",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "News from ⁨Fatima⁩: kept today. And us? Tonight: 3 new lines.",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "خبر من ⁨Fatima⁩: احتُسب اليوم. وماذا عنّا؟ الليلة: ٣ أسطر جديدة.",
+  "en {\"unit\":\"fewCards\"}": "News from ⁨Fatima⁩: kept today. And us? Tonight: a few cards.",
+  "ar {\"unit\":\"fewCards\"}": "خبر من ⁨Fatima⁩: احتُسب اليوم. وماذا عنّا؟ الليلة: بطاقات قليلة.",
+  "en Fatima": "News from ⁨Fatima⁩: kept today. And us? Tonight: 1 page.",
+  "ar Fatima": "خبر من ⁨Fatima⁩: احتُسب اليوم. وماذا عنّا؟ الليلة: صفحة واحدة.",
+  "en Ahmad": "News from ⁨Ahmad⁩: kept today. And us? Tonight: 1 page.",
+  "ar Ahmad": "خبر من ⁨Ahmad⁩: احتُسب اليوم. وماذا عنّا؟ الليلة: صفحة واحدة.",
+  "en Maryam bint Abdullah": "News from ⁨Maryam bint Abdullah⁩: kept today. And us? Tonight: 1 page.",
+  "ar Maryam bint Abdullah": "خبر من ⁨Maryam bint Abdullah⁩: احتُسب اليوم. وماذا عنّا؟ الليلة: صفحة واحدة."
+ },
+ "notifTBuddyZ3": {
+  "en {\"unit\":\"pages\",\"pages\":1}": "⁨Fatima⁩ kept today. If yours is still open: 1 page.",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "احتُسب يوم ⁨Fatima⁩، وإن بقي وِرد يومك مفتوحًا: صفحة واحدة.",
+  "en {\"unit\":\"pages\",\"pages\":2}": "⁨Fatima⁩ kept today. If yours is still open: 2 pages.",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "احتُسب يوم ⁨Fatima⁩، وإن بقي وِرد يومك مفتوحًا: صفحتان.",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "⁨Fatima⁩ kept today. If yours is still open: half a page.",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "احتُسب يوم ⁨Fatima⁩، وإن بقي وِرد يومك مفتوحًا: نصف صفحة.",
+  "en {\"unit\":\"lessThanPage\"}": "⁨Fatima⁩ kept today. If yours is still open: less than a page.",
+  "ar {\"unit\":\"lessThanPage\"}": "احتُسب يوم ⁨Fatima⁩، وإن بقي وِرد يومك مفتوحًا: أقل من صفحة.",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "⁨Fatima⁩ kept today. If yours is still open: 10 minutes.",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "احتُسب يوم ⁨Fatima⁩، وإن بقي وِرد يومك مفتوحًا: ١٠ دقائق.",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "⁨Fatima⁩ kept today. If yours is still open: 3 new lines.",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "احتُسب يوم ⁨Fatima⁩، وإن بقي وِرد يومك مفتوحًا: ٣ أسطر جديدة.",
+  "en {\"unit\":\"fewCards\"}": "⁨Fatima⁩ kept today. If yours is still open: a few cards.",
+  "ar {\"unit\":\"fewCards\"}": "احتُسب يوم ⁨Fatima⁩، وإن بقي وِرد يومك مفتوحًا: بطاقات قليلة.",
+  "en Fatima": "⁨Fatima⁩ kept today. If yours is still open: 1 page.",
+  "ar Fatima": "احتُسب يوم ⁨Fatima⁩، وإن بقي وِرد يومك مفتوحًا: صفحة واحدة.",
+  "en Ahmad": "⁨Ahmad⁩ kept today. If yours is still open: 1 page.",
+  "ar Ahmad": "احتُسب يوم ⁨Ahmad⁩، وإن بقي وِرد يومك مفتوحًا: صفحة واحدة.",
+  "en Maryam bint Abdullah": "⁨Maryam bint Abdullah⁩ kept today. If yours is still open: 1 page.",
+  "ar Maryam bint Abdullah": "احتُسب يوم ⁨Maryam bint Abdullah⁩، وإن بقي وِرد يومك مفتوحًا: صفحة واحدة."
+ },
+ "notifTBuddyZ4": {
+  "en 0": "Days kept together: 0, and ⁨Fatima⁩'s today is in. Your step: 1 page.",
+  "ar 0": "أيام معًا: ٠، ويوم ⁨Fatima⁩ احتُسب. خطوتك: صفحة واحدة.",
+  "en 1": "Days kept together: 1, and ⁨Fatima⁩'s today is in. Your step: 1 page.",
+  "ar 1": "أيام معًا: ١، ويوم ⁨Fatima⁩ احتُسب. خطوتك: صفحة واحدة.",
+  "en 2": "Days kept together: 2, and ⁨Fatima⁩'s today is in. Your step: 1 page.",
+  "ar 2": "أيام معًا: ٢، ويوم ⁨Fatima⁩ احتُسب. خطوتك: صفحة واحدة.",
+  "en 3": "Days kept together: 3, and ⁨Fatima⁩'s today is in. Your step: 1 page.",
+  "ar 3": "أيام معًا: ٣، ويوم ⁨Fatima⁩ احتُسب. خطوتك: صفحة واحدة.",
+  "en 11": "Days kept together: 11, and ⁨Fatima⁩'s today is in. Your step: 1 page.",
+  "ar 11": "أيام معًا: ١١، ويوم ⁨Fatima⁩ احتُسب. خطوتك: صفحة واحدة.",
+  "en 100": "Days kept together: 100, and ⁨Fatima⁩'s today is in. Your step: 1 page.",
+  "ar 100": "أيام معًا: ١٠٠، ويوم ⁨Fatima⁩ احتُسب. خطوتك: صفحة واحدة.",
+  "en 101": "Days kept together: 101, and ⁨Fatima⁩'s today is in. Your step: 1 page.",
+  "ar 101": "أيام معًا: ١٠١، ويوم ⁨Fatima⁩ احتُسب. خطوتك: صفحة واحدة.",
+  "en {\"unit\":\"pages\",\"pages\":1}": "Days kept together: 1, and ⁨Fatima⁩'s today is in. Your step: 1 page.",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "أيام معًا: ١، ويوم ⁨Fatima⁩ احتُسب. خطوتك: صفحة واحدة.",
+  "en {\"unit\":\"pages\",\"pages\":2}": "Days kept together: 1, and ⁨Fatima⁩'s today is in. Your step: 2 pages.",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "أيام معًا: ١، ويوم ⁨Fatima⁩ احتُسب. خطوتك: صفحتان.",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "Days kept together: 1, and ⁨Fatima⁩'s today is in. Your step: half a page.",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "أيام معًا: ١، ويوم ⁨Fatima⁩ احتُسب. خطوتك: نصف صفحة.",
+  "en {\"unit\":\"lessThanPage\"}": "Days kept together: 1, and ⁨Fatima⁩'s today is in. Your step: less than a page.",
+  "ar {\"unit\":\"lessThanPage\"}": "أيام معًا: ١، ويوم ⁨Fatima⁩ احتُسب. خطوتك: أقل من صفحة.",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "Days kept together: 1, and ⁨Fatima⁩'s today is in. Your step: 10 minutes.",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "أيام معًا: ١، ويوم ⁨Fatima⁩ احتُسب. خطوتك: ١٠ دقائق.",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "Days kept together: 1, and ⁨Fatima⁩'s today is in. Your step: 3 new lines.",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "أيام معًا: ١، ويوم ⁨Fatima⁩ احتُسب. خطوتك: ٣ أسطر جديدة.",
+  "en {\"unit\":\"fewCards\"}": "Days kept together: 1, and ⁨Fatima⁩'s today is in. Your step: a few cards.",
+  "ar {\"unit\":\"fewCards\"}": "أيام معًا: ١، ويوم ⁨Fatima⁩ احتُسب. خطوتك: بطاقات قليلة.",
+  "en Fatima": "Days kept together: 1, and ⁨Fatima⁩'s today is in. Your step: 1 page.",
+  "ar Fatima": "أيام معًا: ١، ويوم ⁨Fatima⁩ احتُسب. خطوتك: صفحة واحدة.",
+  "en Ahmad": "Days kept together: 1, and ⁨Ahmad⁩'s today is in. Your step: 1 page.",
+  "ar Ahmad": "أيام معًا: ١، ويوم ⁨Ahmad⁩ احتُسب. خطوتك: صفحة واحدة.",
+  "en Maryam bint Abdullah": "Days kept together: 1, and ⁨Maryam bint Abdullah⁩'s today is in. Your step: 1 page.",
+  "ar Maryam bint Abdullah": "أيام معًا: ١، ويوم ⁨Maryam bint Abdullah⁩ احتُسب. خطوتك: صفحة واحدة."
+ },
+ "notifTBuddyP1": {
+  "en {\"unit\":\"pages\",\"pages\":1}": "⁨Fatima⁩ kept today. Your step: 1 page.",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "احتُسب يوم ⁨Fatima⁩، وخطوتك: صفحة واحدة.",
+  "en {\"unit\":\"pages\",\"pages\":2}": "⁨Fatima⁩ kept today. Your step: 2 pages.",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "احتُسب يوم ⁨Fatima⁩، وخطوتك: صفحتان.",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "⁨Fatima⁩ kept today. Your step: half a page.",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "احتُسب يوم ⁨Fatima⁩، وخطوتك: نصف صفحة.",
+  "en {\"unit\":\"lessThanPage\"}": "⁨Fatima⁩ kept today. Your step: less than a page.",
+  "ar {\"unit\":\"lessThanPage\"}": "احتُسب يوم ⁨Fatima⁩، وخطوتك: أقل من صفحة.",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "⁨Fatima⁩ kept today. Your step: 10 minutes.",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "احتُسب يوم ⁨Fatima⁩، وخطوتك: ١٠ دقائق.",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "⁨Fatima⁩ kept today. Your step: 3 new lines.",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "احتُسب يوم ⁨Fatima⁩، وخطوتك: ٣ أسطر جديدة.",
+  "en {\"unit\":\"fewCards\"}": "⁨Fatima⁩ kept today. Your step: a few cards.",
+  "ar {\"unit\":\"fewCards\"}": "احتُسب يوم ⁨Fatima⁩، وخطوتك: بطاقات قليلة.",
+  "en Fatima": "⁨Fatima⁩ kept today. Your step: 1 page.",
+  "ar Fatima": "احتُسب يوم ⁨Fatima⁩، وخطوتك: صفحة واحدة.",
+  "en Ahmad": "⁨Ahmad⁩ kept today. Your step: 1 page.",
+  "ar Ahmad": "احتُسب يوم ⁨Ahmad⁩، وخطوتك: صفحة واحدة.",
+  "en Maryam bint Abdullah": "⁨Maryam bint Abdullah⁩ kept today. Your step: 1 page.",
+  "ar Maryam bint Abdullah": "احتُسب يوم ⁨Maryam bint Abdullah⁩، وخطوتك: صفحة واحدة."
+ },
+ "notifTBuddyP2": {
+  "en {\"unit\":\"pages\",\"pages\":1}": "⁨Fatima⁩ kept today. If today's wird is still open: 1 page.",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "احتُسب يوم ⁨Fatima⁩، وإن بقي وِرد اليوم مفتوحًا: صفحة واحدة.",
+  "en {\"unit\":\"pages\",\"pages\":2}": "⁨Fatima⁩ kept today. If today's wird is still open: 2 pages.",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "احتُسب يوم ⁨Fatima⁩، وإن بقي وِرد اليوم مفتوحًا: صفحتان.",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "⁨Fatima⁩ kept today. If today's wird is still open: half a page.",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "احتُسب يوم ⁨Fatima⁩، وإن بقي وِرد اليوم مفتوحًا: نصف صفحة.",
+  "en {\"unit\":\"lessThanPage\"}": "⁨Fatima⁩ kept today. If today's wird is still open: less than a page.",
+  "ar {\"unit\":\"lessThanPage\"}": "احتُسب يوم ⁨Fatima⁩، وإن بقي وِرد اليوم مفتوحًا: أقل من صفحة.",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "⁨Fatima⁩ kept today. If today's wird is still open: 10 minutes.",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "احتُسب يوم ⁨Fatima⁩، وإن بقي وِرد اليوم مفتوحًا: ١٠ دقائق.",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "⁨Fatima⁩ kept today. If today's wird is still open: 3 new lines.",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "احتُسب يوم ⁨Fatima⁩، وإن بقي وِرد اليوم مفتوحًا: ٣ أسطر جديدة.",
+  "en {\"unit\":\"fewCards\"}": "⁨Fatima⁩ kept today. If today's wird is still open: a few cards.",
+  "ar {\"unit\":\"fewCards\"}": "احتُسب يوم ⁨Fatima⁩، وإن بقي وِرد اليوم مفتوحًا: بطاقات قليلة.",
+  "en Fatima": "⁨Fatima⁩ kept today. If today's wird is still open: 1 page.",
+  "ar Fatima": "احتُسب يوم ⁨Fatima⁩، وإن بقي وِرد اليوم مفتوحًا: صفحة واحدة.",
+  "en Ahmad": "⁨Ahmad⁩ kept today. If today's wird is still open: 1 page.",
+  "ar Ahmad": "احتُسب يوم ⁨Ahmad⁩، وإن بقي وِرد اليوم مفتوحًا: صفحة واحدة.",
+  "en Maryam bint Abdullah": "⁨Maryam bint Abdullah⁩ kept today. If today's wird is still open: 1 page.",
+  "ar Maryam bint Abdullah": "احتُسب يوم ⁨Maryam bint Abdullah⁩، وإن بقي وِرد اليوم مفتوحًا: صفحة واحدة."
+ },
  "notifTRetZ1": {
   "en 0": "Day 1 back. My leaf is keeping score.",
   "ar 0": "اليوم الأول منذ عودتك، وورقتي تسجّل النقاط.",
@@ -4528,6 +4682,218 @@
   "ar 100": "و١٠٠ غيرهم",
   "en 101": "and 101 more",
   "ar 101": "و١٠١ غيرهم"
+ },
+ "cheer.home": {
+  "en Fatima": "A cheer from ⁨Fatima⁩.",
+  "ar Fatima": "تحية من ⁨Fatima⁩.",
+  "en Ahmad": "A cheer from ⁨Ahmad⁩.",
+  "ar Ahmad": "تحية من ⁨Ahmad⁩.",
+  "en Maryam bint Abdullah": "A cheer from ⁨Maryam bint Abdullah⁩.",
+  "ar Maryam bint Abdullah": "تحية من ⁨Maryam bint Abdullah⁩."
+ },
+ "cheer.heard": {
+  "en Fatima": "⁨Fatima⁩: \"Heard you today.\"",
+  "ar Fatima": "⁨Fatima⁩: «سمعتُ منك اليوم.»",
+  "en Ahmad": "⁨Ahmad⁩: \"Heard you today.\"",
+  "ar Ahmad": "⁨Ahmad⁩: «سمعتُ منك اليوم.»",
+  "en Maryam bint Abdullah": "⁨Maryam bint Abdullah⁩: \"Heard you today.\"",
+  "ar Maryam bint Abdullah": "⁨Maryam bint Abdullah⁩: «سمعتُ منك اليوم.»"
+ },
+ "link.title": {
+  "en": "Buddies, teacher, parent",
+  "ar": "الأصدقاء والمعلّم وولي الأمر"
+ },
+ "link.rowHint": {
+  "en": "Share \"Kept today\" and send a cheer a day",
+  "ar": "مشاركة «احتُسب اليوم» وتحية واحدة في اليوم"
+ },
+ "link.inviteBuddy": {
+  "en": "Invite a buddy",
+  "ar": "دعوة صديق"
+ },
+ "link.inviteTeacher": {
+  "en": "Link your teacher",
+  "ar": "ربط معلّمك"
+ },
+ "link.inviteParent": {
+  "en": "Link a parent (child profile)",
+  "ar": "ربط ولي الأمر (ملف الطفل)"
+ },
+ "link.inviteChild": {
+  "en": "Link your child's device",
+  "ar": "ربط جهاز طفلك"
+ },
+ "link.childTeacher": {
+  "en": "Link this child's teacher",
+  "ar": "ربط معلّم الطفل"
+ },
+ "link.childCode": {
+  "en": "On the child's device, enter this code within 15 minutes: K7Q2MX",
+  "ar": "على جهاز الطفل، يُدخل هذا الرمز خلال ١٥ دقيقة: K7Q2MX"
+ },
+ "link.inviteBody": {
+  "en": "This code is for sharing. You'll both see \"Kept today\" and your days kept together, nothing else.",
+  "ar": "هذا الرمز للمشاركة. سيرى كلٌّ منكما «احتُسب اليوم» وأيامكما معًا فقط."
+ },
+ "link.teacherBody": {
+  "en": "Your teacher enters this code with \"Join with a code\" within 2 days. They'll see \"Kept today\" and \"Recited to you today\", nothing else.",
+  "ar": "يُدخل المعلّم هذا الرمز من «الانضمام برمز» خلال يومين، ولا يرى إلا «احتُسب اليوم» و«تمّ التسميع عليك اليوم»."
+ },
+ "link.code": {
+  "en": "Code: K7Q2MX",
+  "ar": "الرمز: K7Q2MX"
+ },
+ "link.join": {
+  "en": "Join with a code",
+  "ar": "الانضمام برمز"
+ },
+ "link.codeHint": {
+  "en": "Code",
+  "ar": "الرمز"
+ },
+ "link.keptToday": {
+  "en": "Kept today",
+  "ar": "احتُسب اليوم"
+ },
+ "link.recitedToYou": {
+  "en": "Recited to you today",
+  "ar": "تمّ التسميع عليك اليوم"
+ },
+ "link.together": {
+  "en 0": "Days kept together: 0, through Dec 28",
+  "ar 0": "أيام معًا: ٠، حتى ٢٨ ديسمبر",
+  "en 1": "Days kept together: 1, through Dec 28",
+  "ar 1": "أيام معًا: ١، حتى ٢٨ ديسمبر",
+  "en 2": "Days kept together: 2, through Dec 28",
+  "ar 2": "أيام معًا: ٢، حتى ٢٨ ديسمبر",
+  "en 3": "Days kept together: 3, through Dec 28",
+  "ar 3": "أيام معًا: ٣، حتى ٢٨ ديسمبر",
+  "en 11": "Days kept together: 11, through Dec 28",
+  "ar 11": "أيام معًا: ١١، حتى ٢٨ ديسمبر",
+  "en 100": "Days kept together: 100, through Dec 28",
+  "ar 100": "أيام معًا: ١٠٠، حتى ٢٨ ديسمبر",
+  "en 101": "Days kept together: 101, through Dec 28",
+  "ar 101": "أيام معًا: ١٠١، حتى ٢٨ ديسمبر"
+ },
+ "link.together.note": {
+  "en": "Counts days you both kept, for any reason. It is a different count from your streak.",
+  "ar": "تحسب الأيام التي احتُسبت لكما معًا لأي سبب، وهي غير عدد سلسلتك."
+ },
+ "link.together.hold": {
+  "en": "On hold for 3 days. It comes back with an earn-back.",
+  "ar": "معلّقة ثلاثة أيام، وتعود بالاستعادة."
+ },
+ "link.keptCue": {
+  "en Fatima": "Tell me when ⁨Fatima⁩ keeps today",
+  "ar Fatima": "إعلامي حين يُحتسب يوم ⁨Fatima⁩",
+  "en Ahmad": "Tell me when ⁨Ahmad⁩ keeps today",
+  "ar Ahmad": "إعلامي حين يُحتسب يوم ⁨Ahmad⁩",
+  "en Maryam bint Abdullah": "Tell me when ⁨Maryam bint Abdullah⁩ keeps today",
+  "ar Maryam bint Abdullah": "إعلامي حين يُحتسب يوم ⁨Maryam bint Abdullah⁩"
+ },
+ "link.shareTogether": {
+  "en": "Show our days kept together",
+  "ar": "إظهار أيامنا معًا"
+ },
+ "link.shareKept": {
+  "en": "Share \"Kept today\"",
+  "ar": "مشاركة «احتُسب اليوم»"
+ },
+ "link.cheer": {
+  "en": "Send a cheer",
+  "ar": "إرسال تحية"
+ },
+ "link.cheer.wave": {
+  "en": "Wave",
+  "ar": "تلويحة"
+ },
+ "link.cheer.together": {
+  "en": "\"My day's kept. Yours?\"",
+  "ar": "«يومي احتُسب، فماذا عن يومك؟»"
+ },
+ "link.cheer.cheer": {
+  "en": "Cheer",
+  "ar": "تشجيع"
+ },
+ "link.heard": {
+  "en": "Heard you today (teacher)",
+  "ar": "سمعتُ منك اليوم (للمعلّم)"
+ },
+ "cheer.sent": {
+  "en": "Sent. It shows with their next reminder or when they open Hafiz. One a day.",
+  "ar": "أُرسلت. تظهر مع التذكير التالي على الجهاز الآخر أو عند فتح حافظ. تحية واحدة في اليوم."
+ },
+ "cheer.sentToday": {
+  "en": "Sent today. One a day.",
+  "ar": "أُرسلت تحية اليوم. تحية واحدة في اليوم."
+ },
+ "link.leave": {
+  "en": "Leave",
+  "ar": "مغادرة"
+ },
+ "link.leaveConfirm": {
+  "en": "Tap again to leave",
+  "ar": "النقر مرة أخرى يؤكد المغادرة"
+ },
+ "link.offline": {
+  "en": "Not synced yet",
+  "ar": "لم تتم المزامنة بعد"
+ },
+ "link.signIn": {
+  "en": "Sign in to link with someone. Everything else works without an account.",
+  "ar": "يلزم تسجيل الدخول للربط مع شخص آخر، وكل ما عدا ذلك يعمل دون حساب."
+ },
+ "link.childName": {
+  "en": "Child's device",
+  "ar": "جهاز الطفل"
+ },
+ "link.streak": {
+  "en 0": "Streak: 0 days",
+  "ar 0": "السلسلة: ٠ يوم",
+  "en 1": "Streak: 1 day",
+  "ar 1": "السلسلة: يوم واحد",
+  "en 2": "Streak: 2 days",
+  "ar 2": "السلسلة: يومان",
+  "en 3": "Streak: 3 days",
+  "ar 3": "السلسلة: ٣ أيام",
+  "en 11": "Streak: 11 days",
+  "ar 11": "السلسلة: ١١ يومًا",
+  "en 100": "Streak: 100 days",
+  "ar 100": "السلسلة: ١٠٠ يوم",
+  "en 101": "Streak: 101 days",
+  "ar 101": "السلسلة: ١٠١ يوم"
+ },
+ "link.roleTeacher": {
+  "en": "Your teacher",
+  "ar": "المعلّم"
+ },
+ "link.roleParent": {
+  "en": "Parent",
+  "ar": "ولي الأمر"
+ },
+ "link.error.code": {
+  "en": "That code didn't work. Check it, or ask for a new one.",
+  "ar": "الرمز غير صالح. يمكن التحقق منه أو طلب رمز جديد."
+ },
+ "link.error.limit": {
+  "en": "No room for another link: up to 3 buddies, one teacher and one parent.",
+  "ar": "لا مكان لرابط آخر: ثلاثة أصدقاء على الأكثر، ومعلّم واحد، وولي أمر واحد."
+ },
+ "link.error.exists": {
+  "en": "You're already linked.",
+  "ar": "الربط موجود بالفعل."
+ },
+ "link.error.tries": {
+  "en": "Too many tries. Try again in an hour.",
+  "ar": "محاولات كثيرة. يمكن المحاولة بعد ساعة."
+ },
+ "link.error.failed": {
+  "en": "Couldn't reach Hafiz. Try again when you're online.",
+  "ar": "تعذّر الاتصال بحافظ. يمكن المحاولة مجددًا عند الاتصال بالإنترنت."
+ },
+ "set.linksRare": {
+  "en": "When Android limits Hafiz in the background, cheers may wait until you open the app.",
+  "ar": "حين يقيّد أندرويد عمل حافظ في الخلفية، قد تتأخر التحيات حتى فتح التطبيق."
  },
  "home.z.open1": {
   "en": "Morning! Let's get today done early.",

@@ -173,6 +173,12 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "The bilingual upgrade card mirrors its choices. Clock steppers keep their numerical order.",
   ),
   entry(
+    "components/habit/LinksSheet.tsx",
+    "overlay",
+    "rntl",
+    "Link cards, switch rows and cheer chips mirror through MirroredRow; names inside lines stay isolated, and the code field stays left to right.",
+  ),
+  entry(
     "components/habit/LongTermCard.tsx",
     "card",
     "rntl",
