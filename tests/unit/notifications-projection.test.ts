@@ -2,6 +2,7 @@ import * as fc from "fast-check";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
 import { DEFAULT_HABIT_RULES, type HabitRules } from "@/lib/habit/rules-date";
 import { runStartsThrough, toDayMap } from "@/lib/habit/streak";
+import * as settleModule from "@/lib/habit/settle";
 import type { DayStatus, HabitDay, HabitPause } from "@/lib/habit/types";
 import type { DayClock } from "@/lib/notifications/clock";
 import { createHabitProjector, replayHabit, type HabitProjectionInput } from "@/lib/notifications/habit-projection";
@@ -102,17 +103,42 @@ function expectSameAsReplay(input: HabitProjectionInput, from: LocalDate, dates:
 }
 
 describe("incremental habit projection", () => {
-  it("plans over five years of history well under 100 ms", () => {
-    const input = plannerInput(longHistory(5 * 365));
-    for (let run = 0; run < 3; run += 1) planNotifications(input);
-    const times: number[] = [];
-    for (let run = 0; run < 5; run += 1) {
-      const start = performance.now();
-      planNotifications(input);
-      times.push(performance.now() - start);
+  // The cost is counted, not timed: a wall-clock budget failed on a loaded shared host while the code
+  // was unchanged (GR1-02). What keeps a plan fast is that the stored history is settled once and each
+  // instant projects only the recent window. A full replay per instant reads and settles the whole
+  // history hundreds of times, so these counts grow with every extra year, whatever the machine.
+  it("settles a long history once per plan, not once per instant", () => {
+    const settle = jest.spyOn(settleModule, "planSettlement");
+    const work = (years: number) => {
+      const days = longHistory(years * 365);
+      let reads = 0;
+      const counted = new Proxy(days, {
+        get(target, key, receiver) {
+          if (typeof key === "string" && /^\d+$/.test(key)) reads += 1;
+          return Reflect.get(target, key, receiver);
+        },
+      });
+      settle.mockClear();
+      planNotifications(plannerInput(counted));
+      return {
+        days: days.length,
+        reads,
+        settlePasses: settle.mock.calls.length,
+        settledDays: settle.mock.calls.reduce((sum, [input]) => sum + input.days.length, 0),
+      };
+    };
+    try {
+      const oneYear = work(1);
+      const fiveYears = work(5);
+      // A few passes over the stored days in all, never one per planned instant.
+      expect(fiveYears.reads).toBeLessThanOrEqual(4 * fiveYears.days);
+      // The number of settle passes does not depend on the history's length...
+      expect(fiveYears.settlePasses).toBe(oneYear.settlePasses);
+      // ...and four more years of history are settled at most once.
+      expect(fiveYears.settledDays - oneYear.settledDays).toBeLessThanOrEqual(fiveYears.days - oneYear.days);
+    } finally {
+      settle.mockRestore();
     }
-    times.sort((a, b) => a - b);
-    expect(times[2]).toBeLessThan(100);
   });
 
   it("matches the full replay for long streaks, a broken long streak, a pause and grace across the cut", () => {
