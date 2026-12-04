@@ -11,7 +11,9 @@ import {
   ENGAGEMENT_LOCK_TTL_MS,
   lockOwner,
   releaseEngagementLock,
+  WEB_ENGAGEMENT_LOCK,
   withEngagementLockWaiting,
+  type WebLockManager,
 } from "@/lib/engagement/lock";
 import { openOutboxDatabase, type OutboxDatabase } from "@/tests/jest/outbox-sqlite";
 import { readFileSync } from "fs";
@@ -131,6 +133,68 @@ describe("the replan lock shared by foreground replans and the periodic work (3.
     releaseSecond();
     await second;
     expect(await acquireEngagementLock(store.db, "background:other", NOW)).toBe(true);
+  });
+
+  describe("on web, a Web Lock the browser frees when the page goes (GR1-02)", () => {
+    // Node 24 has the browser's Web Locks API; each test's holders end before the test does.
+    const locks = (globalThis as unknown as { navigator: { locks: WebLockManager } }).navigator.locks;
+
+    it("runs a reloaded page's replan at once, though the old page's lock row is still there", async () => {
+      // The page that reloaded mid-replan left its row; its Web Lock went with the page.
+      expect(await acquireEngagementLock(store.db, "foreground:reloaded", NOW)).toBe(true);
+      const clock = steppingClock(NOW);
+      const sleep = jest.fn(clock.sleep);
+      for (let reload = 0; reload < 4; reload += 1) {
+        const work = jest.fn(async () => "uploaded");
+        expect(
+          await withEngagementLockWaiting(store.db, `foreground:page${reload}`, work, {
+            clock: clock.now,
+            sleep,
+            webLocks: locks,
+          }),
+        ).toBe("uploaded");
+        expect(work).toHaveBeenCalledTimes(1);
+      }
+      // No polling and no wait for the row's 2-minute takeover.
+      expect(sleep).not.toHaveBeenCalled();
+      expect(clock.now().getTime()).toBe(NOW.getTime());
+    });
+
+    it("keeps two tabs' replans from running at once", async () => {
+      const order: string[] = [];
+      let finishFirst!: () => void;
+      const first = withEngagementLockWaiting(
+        store.db,
+        "foreground:tab1",
+        async () => {
+          order.push("tab1 start");
+          await new Promise<void>((resolve) => (finishFirst = resolve));
+          order.push("tab1 end");
+        },
+        { webLocks: locks },
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const second = withEngagementLockWaiting(store.db, "foreground:tab2", async () => void order.push("tab2"), {
+        webLocks: locks,
+      });
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(order).toEqual(["tab1 start"]);
+      finishFirst();
+      await Promise.all([first, second]);
+      expect(order).toEqual(["tab1 start", "tab1 end", "tab2"]);
+    });
+
+    it("runs anyway once a holder that never finishes has had the row's 2 minutes", async () => {
+      let finishHung!: () => void;
+      const hung = locks.request(WEB_ENGAGEMENT_LOCK, {}, () => new Promise<void>((resolve) => (finishHung = resolve)));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const work = jest.fn(async () => "planned");
+      expect(
+        await withEngagementLockWaiting(store.db, "foreground:here", work, { webLocks: locks, timeoutMs: 20 }),
+      ).toBe("planned");
+      finishHung();
+      await hung;
+    });
   });
 
   it("gives each runtime its own owner names", () => {

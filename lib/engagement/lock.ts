@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import type { AppDatabase } from "@/lib/database/types";
 
 /** 3.13: a holder that never released the lock (a killed process) loses it after 2 minutes. */
@@ -54,15 +55,58 @@ export async function withEngagementLock<T>(
 /** How often a waiting replan looks at the lock again. */
 const LOCK_POLL_MS = 250;
 
+/** The part of the Web Locks API (navigator.locks) the replan lock uses. */
+export type WebLockManager = Readonly<{
+  request: <T>(name: string, options: { signal?: AbortSignal }, callback: () => Promise<T>) => Promise<T>;
+}>;
+
+/** GR1-02: the Web Locks name every Hafiz tab of this origin shares for the replan. */
+export const WEB_ENGAGEMENT_LOCK = "hafiz-engagement-replan";
+
+/** The browser's Web Locks on web, or null (native, or a browser without them). */
+export function webLockManager(): WebLockManager | null {
+  if (Platform.OS !== "web") return null;
+  const locks = (globalThis as { navigator?: { locks?: Partial<WebLockManager> } }).navigator?.locks;
+  return locks && typeof locks.request === "function" ? (locks as WebLockManager) : null;
+}
+
 export type LockWaitOptions = Readonly<{
   /** The longest wait before giving up and running anyway: past the TTL the lock is taken over. */
   timeoutMs?: number;
   pollMs?: number;
   clock?: () => Date;
   sleep?: (ms: number) => Promise<void>;
+  /** Defaults to the browser's Web Locks; null uses the SQLite row. */
+  webLocks?: WebLockManager | null;
 }>;
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * GR1-02: on web the lock is a Web Lock, which the browser releases as soon as the page that held it
+ * goes. The SQLite row of a reloaded page stayed until its 2-minute TTL, so the reloaded page's first
+ * replan, and with it the web push upload, waited up to 2 minutes. Every tab of the origin shares the
+ * one name. A holder that never finishes is waited for only as long as the row's takeover, then the
+ * work runs anyway, as it does on native.
+ */
+async function withWebLock<T>(locks: WebLockManager, work: () => Promise<T>, timeoutMs: number): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let granted = false;
+  try {
+    return await locks.request(WEB_ENGAGEMENT_LOCK, { signal: controller.signal }, () => {
+      granted = true;
+      clearTimeout(timer);
+      return work();
+    });
+  } catch (error) {
+    if (granted) throw error;
+    if (!controller.signal.aborted) console.warn("[Engagement] Could not take the replan lock:", error);
+    return work();
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /**
  * 3.13: run `work` once `owner` holds the lock, waiting while another owner (the periodic work in
@@ -74,11 +118,25 @@ export async function withEngagementLockWaiting<T>(
   database: AppDatabase,
   owner: string,
   work: () => Promise<T>,
-  { timeoutMs = ENGAGEMENT_LOCK_TTL_MS + 5_000, pollMs = LOCK_POLL_MS, clock = () => new Date(), sleep = defaultSleep }: LockWaitOptions = {},
+  {
+    timeoutMs = ENGAGEMENT_LOCK_TTL_MS + 5_000,
+    pollMs = LOCK_POLL_MS,
+    clock = () => new Date(),
+    sleep = defaultSleep,
+    webLocks = webLockManager(),
+  }: LockWaitOptions = {},
 ): Promise<T> {
   // Calls from one owner in this runtime share one hold: the row is released when the last ends, so
   // an earlier call finishing never frees the lock under a later one still running.
   const nested = (holds.get(owner) ?? 0) > 0;
+  if (!nested && webLocks) {
+    holds.set(owner, 1);
+    try {
+      return await withWebLock(webLocks, work, timeoutMs);
+    } finally {
+      holds.delete(owner);
+    }
+  }
   let held = nested;
   if (!nested) {
     const started = clock().getTime();
