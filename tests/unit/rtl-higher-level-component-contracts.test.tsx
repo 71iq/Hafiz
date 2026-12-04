@@ -1,5 +1,5 @@
 import React from "react";
-import { Text as RNText, View } from "react-native";
+import { StyleSheet, Text as RNText, View } from "react-native";
 import { fireEvent, render } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AchievementProgressBar } from "@/components/achievements/AchievementProgressBar";
@@ -154,6 +154,46 @@ describe("RTL higher-level component contracts", () => {
     expect(findAncestorByClassName(getByText("Cancel"), "flex-row-reverse").props.style).toMatchObject({
       direction: "ltr",
     });
+  });
+
+  it("a stacked ResponsiveOverlay footer keeps the two-button order and puts a lone button on the start side (GR1-01)", () => {
+    type Node = { parent: Node | null; props: { style?: unknown } };
+    const rowOf = (node: Node) => {
+      let current: Node | null = node;
+      while (current) {
+        const style = StyleSheet.flatten(current.props.style as never) as { direction?: string; flexDirection?: string } | undefined;
+        if (style?.direction === "ltr" && (style.flexDirection === "row" || style.flexDirection === "row-reverse")) return style;
+        current = current.parent;
+      }
+      throw new Error("no footer row");
+    };
+    for (const isRTL of [true, false]) {
+      setMockSettings({ isRTL, uiLanguage: isRTL ? "ar" : "en" });
+      const single = renderInSafeArea(
+        <OverlayFooter isRTL={isRTL} stacked>
+          <RNText>Done</RNText>
+        </OverlayFooter>,
+      );
+      // row-reverse in an ltr box starts at the right edge, so the lone button sits on the right in Arabic.
+      expect(rowOf(single.getByText("Done") as never).flexDirection).toBe(isRTL ? "row-reverse" : "row");
+      single.unmount();
+      const pair = renderInSafeArea(
+        <OverlayFooter isRTL={isRTL} stacked>
+          <RNText>Cancel</RNText>
+          <RNText>Confirm</RNText>
+        </OverlayFooter>,
+      );
+      // column-reverse keeps the main (last) action on top in both directions.
+      const directions: string[] = [];
+      let node: Node | null = pair.getByText("Confirm") as unknown as Node;
+      while (node) {
+        const flat = StyleSheet.flatten(node.props.style as never) as { flexDirection?: string } | undefined;
+        if (flat?.flexDirection) directions.push(flat.flexDirection);
+        node = node.parent;
+      }
+      expect(directions).toContain("column-reverse");
+      pair.unmount();
+    }
   });
 
   it("ConfirmDialog warns for destructive actions, informs otherwise and has no icon in the neutral tone", () => {

@@ -743,10 +743,15 @@ export function OverlayFooter({
       <OverlayFooterContext.Provider value={footerLayout}>
         {stacked ? (
           // Each action sits in its own full-width row, so a flex-1 button fills the width instead of
-          // collapsing in the column. Reversed, the main (last) action comes first.
+          // collapsing in the column. Reversed, the main (last) action comes first. A button that does
+          // not fill its row sits on the start side: the right in Arabic (GR1-01).
           <View className="w-full gap-3" style={{ flexDirection: "column-reverse" }} onLayout={handleRowLayout}>
             {Children.toArray(children).map((child, index) => (
-              <View key={index} className="w-full" style={{ flexDirection: "row", direction: "ltr" }}>
+              <View
+                key={index}
+                className="w-full"
+                style={{ flexDirection: isRTL ? "row-reverse" : "row", direction: "ltr" }}
+              >
                 {child}
               </View>
             ))}
