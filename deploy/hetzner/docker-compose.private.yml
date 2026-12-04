@@ -6,6 +6,10 @@ services:
     depends_on: !reset {}
     ports: !override
       - "127.0.0.1:8100:8000/tcp"
+    # The upstream listener template with access logging off for the opt-in summary and the study's
+    # daily upload (engagement WP-23). Compose replaces the upstream mount with the same target.
+    volumes:
+      - /etc/hafiz/envoy-lds.template.yaml:/etc/envoy/lds.template.yaml:ro
     mem_limit: 128m
     cpus: 0.5
   db:

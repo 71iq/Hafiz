@@ -2,7 +2,8 @@
 # Disposable check of supabase/migrations/20261113120000_learning_consistency.sql,
 # 20261120120000_drop_halaqa.sql, 20261120200000_remove_minor_setting.sql,
 # 20261128120000_habit_rules_from.sql, 20261128140000_excuse_reason_backstop.sql,
-# 20261129120000_board_excludes_offapp.sql and 20261204120000_links.sql. Starts its own
+# 20261129120000_board_excludes_offapp.sql, 20261204120000_links.sql and
+# 20261204180000_summary_and_study.sql. Starts its own
 # network-less Supabase Postgres containers with synthetic users, never touches production or any other
 # container, and removes each container when it is done.
 #
@@ -17,7 +18,8 @@
 #    no stored row changed and that new writes store 'other'. 20261129120000 runs twice, and
 #    board_offapp.test.sql checks that off-app days add no Board points but keep the streak.
 #    20261204120000 runs twice, and links.test.sql checks the link RPCs, the child token's reach and
-#    days kept together. Then
+#    days kept together. 20261204180000 runs twice, and summary_study.test.sql checks that no client
+#    role reaches the summary or study tables and that leaving the study deletes its rows. Then
 #    learning_consistency.test.sql (merge parity, RLS as several users, every RPC) and
 #    learning_consistency_races.sh (two-session races on the board, reflection counts and account
 #    deletion). 20261117213000 is not applied: it replaces public.handle_new_user, an auth trigger
@@ -166,6 +168,12 @@ for run in first second; do
   echo "applied 20261204120000_links.sql ($run run)"
 done
 pg "$MIGRATED" <"$ROOT/supabase/tests/links.test.sql" >/dev/null
+# WP-23: the opt-in summary and the study's daily rows, readable by no client role.
+for run in first second; do
+  apply "$MIGRATED" --single-transaction <"$ROOT/supabase/migrations/20261204180000_summary_and_study.sql"
+  echo "applied 20261204180000_summary_and_study.sql ($run run)"
+done
+pg "$MIGRATED" <"$ROOT/supabase/tests/summary_study.test.sql" >/dev/null
 dump "$MIGRATED" >"$WORK/migrated.sql"
 
 echo "== SQL tests"

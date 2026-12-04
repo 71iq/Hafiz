@@ -207,6 +207,9 @@ describe("Caddy routes for the link functions", () => {
       "/functions/v1/qf-content",
       "/functions/v1/link-redeem",
       "/functions/v1/link-days",
+      // WP-23: the opt-in summary and the study's daily upload (summary-study-functions.test.ts).
+      "/functions/v1/summary",
+      "/functions/v1/study-daily",
     ]);
   });
 });

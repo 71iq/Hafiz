@@ -126,6 +126,21 @@ VM today. The repository's Caddyfile also routes `link-redeem` and `link-days`
 (engagement links, WP-21). Those functions, the links migration and the
 `links_enabled` flag (off by default) are not deployed; turning links on needs
 an administrator to copy both functions, reload Caddy and set the flag.
+The Caddyfile also routes `summary` and `study-daily` (engagement WP-23: the
+opt-in summary and the study's daily upload). Their migration
+`20261204180000_summary_and_study.sql` keeps every row in the `private`
+schema, readable by no client role. Neither route may be access-logged: Caddy
+skips them with `log_skip`, and `deploy/hetzner/envoy-lds.template.yaml` is
+the upstream gateway template with an access log filter for both paths. Copy
+that template to `/etc/hafiz/envoy-lds.template.yaml` before installing the
+new `docker-compose.private.yml`, because the override mounts it over the
+upstream file and a missing source would be mounted as an empty directory.
+Then copy both functions, recreate `hafiz-gateway` and `hafiz-functions`, and
+check that a request to either route leaves no line in
+`docker logs hafiz-gateway`. Enrollment codes are rows in
+`private.study_codes` holding the SHA-256 of an upper-case code of 8 to 12
+characters from A-Z and 2-9, its stratum, a closing date and a use limit; the
+pre-registration in docs/study/ must be filed before any code is made.
 Recitation does not depend on this: the built-in recitations play per-ayah
 files from the public verses.quran.foundation and quranicaudio CDNs
 (`lib/audio/public-ayah-audio.ts`), and the online list only adds reciters
