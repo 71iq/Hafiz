@@ -63,7 +63,7 @@ jest.mock("@/lib/engagement/timing-load", () => ({
   turnFadeOff: jest.fn(async () => {}),
   writeSleepTime: jest.fn(async () => {}),
 }));
-const mockHabit = { reminderDevice: null as string | null };
+const mockHabit = { reminderDevice: null as string | null, hijriOffset: null as string | null };
 jest.mock("@/lib/habit/settings", () => {
   const actual = jest.requireActual("@/lib/habit/settings");
   return {
@@ -75,6 +75,7 @@ jest.mock("@/lib/habit/settings", () => {
           ...(mockHabit.reminderDevice
             ? ([["habit_reminder_device", mockHabit.reminderDevice]] as [string, string][])
             : []),
+          ...(mockHabit.hijriOffset ? ([["habit_hijri_offset", mockHabit.hijriOffset]] as [string, string][]) : []),
         ]),
       ),
     ),
@@ -150,6 +151,7 @@ beforeEach(() => {
     enableResult: "on",
   });
   mockHabit.reminderDevice = null;
+  mockHabit.hijriOffset = null;
   mockSettings.uiLanguage = "en";
   host = document.createElement("div");
   document.body.appendChild(host);
@@ -237,5 +239,21 @@ describe("web push in Settings > Reminders", () => {
     mockWeb.state = { userId: "user-2", endpoint: "https://fcm.googleapis.com/fcm/send/x", sent: "a".repeat(64) };
     await show();
     expect(switches(en["set.webPush"])[0]!.getAttribute("aria-checked")).toBe("false");
+  });
+});
+
+describe("the Ramadan time row (GR1-01)", () => {
+  afterEach(() => jest.useRealTimers());
+
+  it("follows the adjusted Hijri date, as the Ramadan anchor and plan do (D-32)", async () => {
+    // 7 Feb 2027 is 30 Sha'ban 1448 by Umm al-Qura; with the month begun a day earlier, 1 Ramadan.
+    jest.useFakeTimers({ now: new Date(2027, 1, 7, 12), doNotFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "setImmediate", "clearImmediate", "queueMicrotask", "nextTick"] });
+    await show();
+    expect(host.textContent).not.toContain(en.notifRamadanTitle);
+    act(() => root.unmount());
+    root = createRoot(host);
+    mockHabit.hijriOffset = "1";
+    await show();
+    expect(host.textContent).toContain(en.notifRamadanTitle);
   });
 });

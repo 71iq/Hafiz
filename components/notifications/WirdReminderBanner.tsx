@@ -8,6 +8,7 @@ import { MirroredRow } from "@/components/ui/MirroredRow";
 import { Text } from "@/components/ui/Text";
 import { useDatabase } from "@/lib/database/provider";
 import { subscribeReviewActivity } from "@/lib/fsrs/review-events";
+import { subscribeHabitChanged } from "@/lib/habit/use-habit-overview";
 import { useStrings } from "@/lib/i18n/useStrings";
 import {
   answerRamadanOffer,
@@ -61,9 +62,12 @@ export function WirdReminderBanner({ onStart, wirdStartable = true, streakCardSh
       if (state === "active") refresh();
     });
     const unsubscribe = subscribeReviewActivity(refresh);
+    // An answered Ramadan plan offer lets the reminder time question show (GR1-01).
+    const unsubscribeHabit = subscribeHabitChanged(refresh);
     return () => {
       appState.remove();
       unsubscribe();
+      unsubscribeHabit();
     };
   }, [refresh]);
 

@@ -41,7 +41,7 @@ import {
   requestNotificationPermission,
 } from "@/lib/notifications/permission";
 import type { PermissionState } from "@/lib/notifications/platform-types";
-import { isRamadan } from "@/lib/notifications/ramadan";
+import { ramadanOn } from "@/lib/notifications/ramadan";
 import { previewReminders, rescheduleReminders, type ReminderPreview } from "@/lib/notifications/schedule";
 import { chipAnchor, chipOf, defaultReviewChip, reviewChipAllowed, type SittingDay } from "@/lib/notifications/review-sitting";
 import {
@@ -338,7 +338,8 @@ export function ReminderSettingsSection() {
   const sittingDay: SittingDay = { clock: deviceClock, prayers: createPrayerTimesLookup(location), date: today };
   const reviewDefault = defaultReviewChip(sittingDay, prefs.anchor);
   const reviewSwitchDisabled = review === null && reviewDefault === null;
-  const showRamadan = prefs.ramadanAnchor !== null || isRamadan(today);
+  // D-32: Ramadan on the adjusted date, the day the Ramadan anchor and the plan start.
+  const showRamadan = prefs.ramadanAnchor !== null || ramadanOn(habitSettings?.hijriOffset ?? 0)(today);
   const nativeBlocked = !isWeb && permission !== null && permission.status !== "granted";
 
   // 2.3 set.sleep: the stored sleep time in quarter hours within the profile's range, or the night

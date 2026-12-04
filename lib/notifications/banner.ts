@@ -1,5 +1,7 @@
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { loadCopyPacks } from "@/lib/engagement/copy-packs-load";
+import { ramadanPlanOfferOpen } from "@/lib/engagement/long-term";
+import { readRamadanPlan } from "@/lib/engagement/long-term-load";
 import { pickShownAt, readPicks, storePick } from "@/lib/engagement/log";
 import { SUCCESS_WINDOW_DAYS } from "@/lib/engagement/select";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
@@ -99,10 +101,15 @@ export async function loadReminderBanner(
   if (!prefs.enabled) return null;
   const today = clock.dateOf(now);
 
-  const hijri = hijriDateOf(today);
+  // D-32: the adjusted Hijri date, so the offer starts on the same day as the Ramadan plan offer.
+  const hijri = (input.hijri ?? hijriDateOf)(today);
   if (hijri?.month === RAMADAN_MONTH && prefs.ramadanAnchor === null) {
     const offered = await readLocalSetting(db, LOCAL_KEYS.ramadanOffer, ramadanOfferSchema);
-    if (offered?.hijri_year !== hijri.year) return { kind: "ramadan_offer", hijriYear: hijri.year, localDate: today };
+    // One Ramadan card at a time: on 1 to 3 Ramadan the plan offer comes first (GR1-01).
+    const planFirst = offered?.hijri_year !== hijri.year && ramadanPlanOfferOpen(hijri, await readRamadanPlan(db).catch(() => null));
+    if (offered?.hijri_year !== hijri.year && !planFirst) {
+      return { kind: "ramadan_offer", hijriYear: hijri.year, localDate: today };
+    }
   }
 
   if (reminderPlatform.supportsScheduling && (await reminderPlatform.getPermission()).status === "granted") return null;

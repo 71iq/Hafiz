@@ -39,6 +39,7 @@ import {
   rescheduleRemindersHoldingLock,
 } from "@/lib/notifications/schedule";
 import { readBackgroundStandby } from "@/lib/engagement/standby-store";
+import { saveRamadanPlan } from "@/lib/engagement/long-term-load";
 import { readPostedReminders } from "@/lib/notifications/log";
 import { lateDeliveries } from "@/lib/engagement/reliability";
 import { exportWirdCalendar } from "@/lib/notifications/calendar";
@@ -1030,6 +1031,38 @@ describe("in-app banner (NOT-03)", () => {
     );
     expect(await loadReminderBanner(store.db, { now, language: "en", streakCardShown: true })).toEqual(
       expect.objectContaining({ kind: "reminder", type: "friday_kahf", route: "kahf" }),
+    );
+  });
+
+  it("holds the Ramadan time question while 1 to 3 Ramadan's plan offer is open: one Ramadan card at a time (GR1-01)", async () => {
+    // 1 Ramadan 1448 is 2027-02-08 by Umm al-Qura.
+    const first = "2027-02-08";
+    await store.db.withTransactionAsync(async (tx) => {
+      for (let back = 1; back <= 10; back += 1) await putHabitDay(tx, day(addDays(first, -back)));
+    });
+    expect(await loadReminderBanner(store.db, { now: at(first, 12), language: "en" })).not.toEqual(
+      expect.objectContaining({ kind: "ramadan_offer" }),
+    );
+    // The plan offer answered (here declined): the time question comes next.
+    await saveRamadanPlan(store.db, { year: 1448, pages: 0 });
+    expect(await loadReminderBanner(store.db, { now: at(first, 12), language: "en" })).toEqual({
+      kind: "ramadan_offer",
+      hijriYear: 1448,
+      localDate: first,
+    });
+    // On 4 Ramadan the plan offer is over, so the question shows without an answer.
+    await putUserSetting(store.db, "habit_ramadan_plan", JSON.stringify({ year: 1447, pages: 2 }));
+    expect(await loadReminderBanner(store.db, { now: at(addDays(first, 3), 12), language: "en" })).toEqual(
+      expect.objectContaining({ kind: "ramadan_offer", hijriYear: 1448 }),
+    );
+    // D-32: with the month begun a day earlier where the user lives, 7 Feb is already 1 Ramadan.
+    await putUserSetting(store.db, "habit_hijri_offset", "1");
+    expect(await loadReminderBanner(store.db, { now: at(addDays(first, -1), 12), language: "en" })).not.toEqual(
+      expect.objectContaining({ kind: "ramadan_offer" }),
+    );
+    await saveRamadanPlan(store.db, { year: 1448, pages: 0 });
+    expect(await loadReminderBanner(store.db, { now: at(addDays(first, -1), 12), language: "en" })).toEqual(
+      expect.objectContaining({ kind: "ramadan_offer", hijriYear: 1448 }),
     );
   });
 

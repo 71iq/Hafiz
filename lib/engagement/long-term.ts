@@ -255,6 +255,19 @@ export type Season =
  * The season card due on Home today, by the adjusted Hijri date (D-32). The Ramadan plan offer is for
  * active users (6.8): in a lapse or the return week the welcome back owns Home, so no pages-a-day ask.
  */
+/**
+ * 1 to 3 Ramadan with no plan answer for this year yet: the plan offer is still open. The reminder
+ * time question waits until it is answered, so Home shows one Ramadan card at a time (GR1-01).
+ */
+export function ramadanPlanOfferOpen(hijri: HijriDate | null, plan: RamadanPlan | null): boolean {
+  return (
+    hijri !== null &&
+    hijri.month === RAMADAN_MONTH &&
+    hijri.day <= RAMADAN_OFFER_LAST_DAY &&
+    (!plan || plan.year !== hijri.year)
+  );
+}
+
 export function seasonCardOf(
   hijri: HijriDate | null,
   plan: RamadanPlan | null,
@@ -262,9 +275,7 @@ export function seasonCardOf(
 ): Season | null {
   if (!hijri) return null;
   if (
-    hijri.month === RAMADAN_MONTH &&
-    hijri.day <= RAMADAN_OFFER_LAST_DAY &&
-    (!plan || plan.year !== hijri.year) &&
+    ramadanPlanOfferOpen(hijri, plan) &&
     !isLapseState(lifecycle) &&
     lifecycle !== "LS-9"
   ) {
