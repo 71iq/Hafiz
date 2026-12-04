@@ -11,9 +11,10 @@ import { subscribeSyncPulled } from "@/lib/sync/events";
  * while any link exists. Offline or with links off, this does nothing visible (P-01).
  *
  * A signed-in device posts its days only after this run's first sync pull, once no restore consent
- * waits (links-load). A pull before that does not start the 5-minute wait, so the pull after the
- * run's first finished sync posts at once, even when that sync moved nothing (GR1-04: a reload after
- * a buddy joined otherwise never posted the day already kept, and the buddy never saw it).
+ * waits (links-load). Only a pull that posts starts the 5-minute wait, and a pull still running that
+ * does not post is followed by one more, so the pull after the run's first finished sync posts at
+ * once, even when that sync moved nothing (GR1-04: a reload after a buddy joined otherwise never
+ * posted the day already kept, and the buddy never saw it).
  */
 export function useLinkPulls(): void {
   const { db, isReady } = useDatabaseStatus();

@@ -152,6 +152,68 @@ describe("links on the network (6.9, P-01)", () => {
     expect(posted).toHaveLength(1);
   });
 
+  it("posts after the first sync even when a pull ran before the auth store had a user (GR1-04)", async () => {
+    const posted: unknown[] = [];
+    server({
+      links_enabled: () => true,
+      link_post_days: (args) => {
+        posted.push(args);
+        return { ok: true, written: 30 };
+      },
+      link_view: () => ({ ok: true, links: [LINK] }),
+    });
+    // A reload: SQLite is ready before getSession restores the user, and this run has not synced yet.
+    setting("last_pull_at", "2026-11-20T08:00:00.000Z");
+    mockAuth.user = null;
+    await refreshLinks(store.db, { now: NOW, force: true });
+    // The user arrives; the forced pull cannot post before the sync.
+    mockAuth.user = { id: "user-a" };
+    await refreshLinks(store.db, { now: new Date(NOW.getTime() + 10_000), force: true });
+    expect(posted).toHaveLength(0);
+    // The sync finishes and the sync-pulled pull (not forced, within 5 minutes) posts.
+    setting("last_pull_at", new Date(NOW.getTime() + 20_000).toISOString());
+    await refreshLinks(store.db, { now: new Date(NOW.getTime() + 30_000) });
+    expect(posted).toHaveLength(1);
+  });
+
+  it("pulls again after a running pull that did not post, so the sync-pulled pull posts (GR1-04)", async () => {
+    const posted: unknown[] = [];
+    let releaseView: () => void = () => undefined;
+    let viewAsked: () => void = () => undefined;
+    const viewHeld = new Promise<void>((resolve) => (viewAsked = resolve));
+    let views = 0;
+    server({
+      links_enabled: () => true,
+      link_post_days: (args) => {
+        posted.push(args);
+        return { ok: true, written: 30 };
+      },
+      link_view: () => {
+        views += 1;
+        if (views > 1) return { ok: true, links: [LINK] };
+        viewAsked();
+        return new Promise((resolve) => (releaseView = () => resolve({ ok: true, links: [LINK] })));
+      },
+    });
+    // The startup pull reads the old last_pull_at, so it does not post, and waits on link_view.
+    setting("last_pull_at", "2026-11-20T08:00:00.000Z");
+    const startup = refreshLinks(store.db, { now: NOW, force: true });
+    await viewHeld;
+    // A quick sync finishes during that wait and announces its pull.
+    setting("last_pull_at", new Date(NOW.getTime() + 5_000).toISOString());
+    const afterSync = refreshLinks(store.db, { now: new Date(NOW.getTime() + 10_000) });
+    releaseView();
+    await startup;
+    expect((await afterSync)?.links).toHaveLength(1);
+    expect(posted).toHaveLength(1);
+    // Calls made while a posting pull runs still share it.
+    mockRpc.mockClear();
+    const first = refreshLinks(store.db, { now: new Date(NOW.getTime() + 3_600_000), force: true });
+    const second = refreshLinks(store.db, { now: new Date(NOW.getTime() + 3_600_000), force: true });
+    await Promise.all([first, second]);
+    expect(mockRpc.mock.calls.filter((call) => call[0] === "link_post_days")).toHaveLength(1);
+  });
+
   it("sends a zone Postgres reads the intended way when the device has no zone name", async () => {
     const posted: { tz: string }[] = [];
     server({

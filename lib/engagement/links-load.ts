@@ -283,8 +283,15 @@ export async function createChildTeacherInvite(
 
 // ─── Pull and post ─────────────────────────────────────────────
 
+/** When the last pull that posted this device's days ran. Only such a pull starts the 5-minute wait. */
 let lastPull = 0;
-let inFlight: Promise<LinkCache | null> | null = null;
+/** The running pull, and whether it posts this device's days (null until it has decided). */
+type RunningPull = { promise: Promise<LinkCache | null>; posts: boolean | null };
+let inFlight: RunningPull | null = null;
+/** One pull queued behind the running one, with the latest caller's time and force. */
+let followUp: Promise<LinkCache | null> | null = null;
+let followUpNow = 0;
+let followUpForce = false;
 
 /** When this JavaScript run started: a sync pull that started later reflects this run's account data. */
 const RUN_STARTED_AT = Date.now();
@@ -322,21 +329,53 @@ export async function refreshLinks(
   { now = new Date(), force = false }: { now?: Date; force?: boolean } = {},
 ): Promise<LinkCache | null> {
   if (!force && now.getTime() - lastPull < LINK_PULL_MIN_MS) return readLinkCache(db);
-  if (inFlight) return inFlight;
-  inFlight = pull(db, now).finally(() => {
-    inFlight = null;
+  if (inFlight?.posts === true) return inFlight.promise;
+  if (inFlight) {
+    // A running pull that has not decided to post may have read last_pull_at before a sync that has
+    // finished since. Once it settles, its answer stands if it posted; otherwise one more pull runs
+    // (GR1-04: the pull after the run's first sync must post).
+    const running = inFlight;
+    followUpNow = Math.max(followUpNow, now.getTime());
+    followUpForce ||= force;
+    followUp ??= running.promise
+      .catch(() => null)
+      .then((result) => {
+        const next = { now: new Date(followUpNow), force: followUpForce };
+        followUp = null;
+        followUpNow = 0;
+        followUpForce = false;
+        return running.posts === true ? result : refreshLinks(db, next);
+      });
+    return followUp;
+  }
+  const running: RunningPull = { promise: Promise.resolve(null), posts: null };
+  inFlight = running;
+  running.promise = pull(db, now, running).finally(() => {
+    if (inFlight === running) inFlight = null;
   });
-  return inFlight;
+  return running.promise;
 }
 
 /** Tests only. */
 export function resetLinkPullForTests(): void {
   lastPull = 0;
   inFlight = null;
+  followUp = null;
+  followUpNow = 0;
+  followUpForce = false;
   accountSince = null;
 }
 
-async function pull(db: AppDatabase, now: Date): Promise<LinkCache | null> {
+/**
+ * Records whether the running pull posts. Only a pull that posts starts the 5-minute wait: a pull
+ * before the auth store has a user, or before this run's first sync pull, must not delay the post.
+ */
+function decidePost(running: RunningPull, posts: boolean, now: Date): void {
+  running.posts = posts;
+  if (posts) lastPull = now.getTime();
+}
+
+async function pull(db: AppDatabase, now: Date, running: RunningPull): Promise<LinkCache | null> {
   const previous = await readLinkCache(db);
   const flag = await linksFlag();
   // Offline before the flag is known: keep the last pull for Home and the reminders.
@@ -362,14 +401,14 @@ async function pull(db: AppDatabase, now: Date): Promise<LinkCache | null> {
   const tz = linkZoneName(deviceTimeZone(now));
   const userId = useAuthStore.getState().user?.id ?? null;
   // A signed-in device posts only once its copy of the account's days is current; until then it
-  // still pulls, and the next pull after a sync (use-link-pulls) posts, so the 5-minute wait is not
-  // started. A child device without an account has nothing to restore.
+  // still pulls, and the next pull after a sync (use-link-pulls) posts. A child device without an
+  // account has nothing to restore. Only a pull that posts starts the 5-minute wait (decidePost).
   const current = userId === null || (await daysCurrentFor(db, userId, now));
-  if (current) lastPull = now.getTime();
 
   if (child) {
     const token = await readLinkToken(db);
     if (!token) return keep(db, previous, null);
+    decidePost(running, current, now);
     const streak = settings.showStreak ? overview.streak.length : null;
     const posted = current
       ? await deviceCall("link-days", { action: "post", token, days: rows, tz, streak })
@@ -386,6 +425,7 @@ async function pull(db: AppDatabase, now: Date): Promise<LinkCache | null> {
   }
 
   if (!userId) return keep(db, previous, null);
+  decidePost(running, current, now);
   const posted = current ? await accountCall("link_post_days", { day_rows: rows, tz }) : { ok: true as const };
   if (!posted.ok && posted.error !== "offline" && posted.error !== "failed") return keep(db, previous, null);
   const viewed = await accountCall("link_view", {});
