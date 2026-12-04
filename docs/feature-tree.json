@@ -1933,6 +1933,15 @@
               "uses": ["home.wird.break", "wird.sync"],
               "native": false,
               "children": []
+            },
+            {
+              "id": "settings.wird.links",
+              "title": "Buddies, teacher and parent links and cheers",
+              "kind": "widget",
+              "cases": ["WIRD-25"],
+              "uses": ["shared.overlay", "auth.login", "home.wird", "reminders.delivery", "wird.settle"],
+              "native": false,
+              "children": []
             }
           ]
         },
