@@ -3,7 +3,7 @@
 -- A browser that turned on "Get reminders in this browser" keeps one row here: its push subscription
 -- and the next 14 days of reminders, already worded in the plain voice with no stake line. The row is
 -- replaced at every web replan and deleted when the person turns web push off, signs out, or the push
--- service says the subscription is gone. The web-push Edge Function, called every 5 minutes by
+-- service says the subscription is gone, or once a phone or tablet is named as the reminder device. The web-push Edge Function, called every 5 minutes by
 -- hafiz-webpush.timer with a server key, takes the due items through web_push_due, which skips any
 -- item whose local date the synced habit_days already show as kept or set aside.
 --
@@ -182,7 +182,10 @@ $$;
 -- or nothing when that is empty. The window moves forward for every plan read, so a timer run that
 -- fails part way sends nothing twice. A plan not replaced in 14 days has run out (it held 14 days),
 -- so it is deleted and a "browser" reminder device released, as the apps also stop counting a
--- browser unseen for 14 days.
+-- browser unseen for 14 days. A plan is also deleted once a phone or tablet was named as the
+-- reminder device after it went up (D-59): the phone plans the wird reminders from then on, and the
+-- browser that made the plan may not be opened again to remove it. Its own replan deletes it too
+-- once it has synced the name.
 CREATE OR REPLACE FUNCTION public.web_push_due(max_plans INTEGER DEFAULT 500)
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -202,6 +205,13 @@ BEGIN
   LOOP
     PERFORM private.web_push_release_device(run_out.user_id);
   END LOOP;
+  -- Compared with synced_at, so a browser's own put made just before its "browser" name syncs is kept.
+  DELETE FROM public.web_push_plan AS w
+  WHERE EXISTS (
+    SELECT 1 FROM public.user_settings AS s
+    WHERE s.user_id = w.user_id AND s.key = 'habit_reminder_device' AND s.deleted_at IS NULL
+      AND s.value <> 'browser' AND s.synced_at > w.updated_at
+  );
   FOR plan IN
     SELECT w.user_id, w.subscription, w.instants, w.sent_through, w.updated_at
     FROM public.web_push_plan AS w

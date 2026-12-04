@@ -7,7 +7,8 @@
 --   an instant outside the window, and more than 64 items; it replaces the plan whole.
 -- - web_push_due sends each due item once, skips a date with minimum_met or any status, drops items
 --   more than 30 minutes late, sends the alt text (or nothing) once an earlier day was kept after
---   the plan went up, deletes a plan not replaced in 14 days, and only service_role may call it.
+--   the plan went up, deletes a plan not replaced in 14 days or one a phone was named over after it
+--   went up, and only service_role may call it.
 -- - web_push_delete and web_push_gone delete the plan and release a "browser" reminder device as a
 --   soft delete with newer timestamps, and leave a device key that names a phone alone.
 \set ON_ERROR_STOP 1
@@ -194,10 +195,26 @@ BEGIN
 END $$;
 RESET ROLE;
 
--- ─── Deletion releases a browser reminder device ────────────────────────────
+-- ─── A phone named after the plan went up takes the reminders back (D-59) ───
+-- User 2's plan went up 10 minutes ago and a phone's "Remind me on this device" synced now: the plan
+-- goes, though that browser was never opened again. User 3's phone name synced a day before its plan
+-- went up, and user 1's names the browser: both plans stay.
 INSERT INTO public.user_settings (user_id, key, value, created_at, updated_at, synced_at)
 VALUES (hz_push.uid(1), 'habit_reminder_device', 'browser', now() - INTERVAL '1 day', now() - INTERVAL '1 day', now() - INTERVAL '1 day'),
+       (hz_push.uid(2), 'habit_reminder_device', 'e5f6a7b8-phone', now(), now(), now()),
        (hz_push.uid(3), 'habit_reminder_device', 'a1b2c3d4-phone', now() - INTERVAL '1 day', now() - INTERVAL '1 day', now() - INTERVAL '1 day');
+SET ROLE service_role;
+SELECT public.web_push_due(100);
+RESET ROLE;
+DO $$ BEGIN
+  PERFORM hz_push.eq('a phone named after the plan deletes it', (SELECT count(*) FROM public.web_push_plan WHERE user_id = hz_push.uid(2)), 0::BIGINT);
+  PERFORM hz_push.eq('a phone named before the plan leaves it', (SELECT count(*) FROM public.web_push_plan WHERE user_id = hz_push.uid(3)), 1::BIGINT);
+  PERFORM hz_push.eq('the browser named leaves it', (SELECT count(*) FROM public.web_push_plan WHERE user_id = hz_push.uid(1)), 1::BIGINT);
+  PERFORM hz_push.eq('the phone''s name is untouched', (SELECT deleted_at IS NULL FROM public.user_settings
+    WHERE user_id = hz_push.uid(2) AND key = 'habit_reminder_device'), true);
+END $$;
+
+-- ─── Deletion releases a browser reminder device ────────────────────────────
 SET ROLE authenticated;
 SELECT hz_push.login(hz_push.uid(1));
 DO $$ BEGIN
