@@ -43,6 +43,40 @@ diff --git a/node_modules/expo-notifications/android/src/main/java/expo/modules/
 +        createBuilder().setSmallIcon(icon).setContentTitle(hafizBody.optString("publicTitle", "")).build()
 +      )
 +    }
+diff --git a/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/NotificationsService.kt b/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/NotificationsService.kt
+--- a/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/NotificationsService.kt
++++ b/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/NotificationsService.kt
+@@ -442,1 +442,29 @@
+-    /**
++    /**
++     * Hafiz GR1-02: whether the alarm PendingIntent [createNotificationTrigger] made for this identifier
++     * still exists. A force-stop cancels the app's alarms and PendingIntents while the request store
++     * keeps the requests. The lookup uses the same intent, request code and mutability flag, which
++     * PendingIntent matching compares; FLAG_NO_CREATE returns null instead of making one.
++     */
++    fun hasNotificationTrigger(context: Context, identifier: String): Boolean {
++      val intent = Intent(
++        NOTIFICATION_EVENT_ACTION,
++        getUriBuilder()
++          .appendPath("scheduled")
++          .appendPath(identifier)
++          .appendPath("trigger")
++          .build()
++      ).also { intent ->
++        findDesignatedBroadcastReceiver(context, intent)?.let {
++          intent.component = ComponentName(it.packageName, it.name)
++        }
++      }
++      val mutableFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
++      return PendingIntent.getBroadcast(
++        context,
++        intent.component?.className?.hashCode() ?: NotificationsService::class.java.hashCode(),
++        intent,
++        PendingIntent.FLAG_NO_CREATE or mutableFlag
++      ) != null
++    }
++
++    /**
 diff --git a/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoPresentationDelegate.kt b/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoPresentationDelegate.kt
 --- a/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoPresentationDelegate.kt
 +++ b/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoPresentationDelegate.kt
@@ -78,3 +112,21 @@ diff --git a/node_modules/expo-notifications/android/src/main/java/expo/modules/
 +      if (hafizBody?.optString("source") == "hafiz-reminder") {
 +        context.sendBroadcast(android.content.Intent("com.anonymous.hafiz.action.NOTIFICATION_PRESENTED").setPackage(context.packageName))
 +      }
+diff --git a/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoSchedulingDelegate.kt b/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoSchedulingDelegate.kt
+--- a/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoSchedulingDelegate.kt
++++ b/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoSchedulingDelegate.kt
+@@ -33,2 +33,12 @@
+-  override fun getAllScheduledNotifications(): Collection<NotificationRequest> =
+-    store.allNotificationRequests
++  override fun getAllScheduledNotifications(): Collection<NotificationRequest> {
++    // Hafiz GR1-02: after a force-stop the store still lists requests whose alarms are gone. Drop
++    // those, so the app's next replan sees them missing and schedules them again.
++    val (held, lost) = store.allNotificationRequests.partition {
++      it.trigger !is SchedulableNotificationTrigger || NotificationsService.hasNotificationTrigger(context, it.identifier)
++    }
++    lost.forEach {
++      Log.i("expo-notifications", "Notification ${it.identifier} lost its alarm, removing.")
++      store.removeNotificationRequest(it.identifier)
++    }
++    return held
++  }

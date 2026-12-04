@@ -64,7 +64,7 @@
   "expo": {
     "autolinking": {
       "android": {
-        "buildFromSource": ["expo-notifications"]
+        "buildFromSource": ["expo-notifications", "expo-background-task"]
       }
     }
   },

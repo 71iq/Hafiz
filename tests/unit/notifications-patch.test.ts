@@ -141,3 +141,59 @@ describe("the expo-notifications patch (D-40)", () => {
     expect(read(`${app}/LaterStore.kt`)).toMatch(/@Synchronized\s*fun take\(/);
   });
 });
+
+describe("reminder reliability patches (GR1-02)", () => {
+  it("drops a stored request whose alarm is gone, so the next replan schedules it again", () => {
+    // A force-stop clears the app's alarms and PendingIntents but not expo-notifications' request store,
+    // which kept listing reminders that would never fire.
+    const service = read(`${expo}/service/NotificationsService.kt`);
+    const check = service.slice(
+      service.indexOf("fun hasNotificationTrigger("),
+      service.indexOf("fun createNotificationResponseIntent("),
+    );
+    const create = service.slice(
+      service.indexOf("fun createNotificationTrigger("),
+      service.indexOf("fun hasNotificationTrigger("),
+    );
+    // The same intent, request code and mutability as the alarm's PendingIntent: matching compares them.
+    for (const part of [
+      '.appendPath("scheduled")',
+      ".appendPath(identifier)",
+      '.appendPath("trigger")',
+      "intent.component = ComponentName(it.packageName, it.name)",
+      "val mutableFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0",
+      "intent.component?.className?.hashCode() ?: NotificationsService::class.java.hashCode()",
+    ]) {
+      expect([part, create.includes(part), check.includes(part)]).toEqual([part, true, true]);
+    }
+    expect(check).toContain("PendingIntent.FLAG_NO_CREATE or mutableFlag");
+    expect(check).not.toContain("FLAG_IMMUTABLE");
+    const delegate = read(`${expo}/service/delegates/ExpoSchedulingDelegate.kt`);
+    const listing = delegate.slice(
+      delegate.indexOf("override fun getAllScheduledNotifications()"),
+      delegate.indexOf("override fun getScheduledNotification("),
+    );
+    expect(listing).toContain("NotificationsService.hasNotificationTrigger(context, it.identifier)");
+    expect(listing).toContain("store.removeNotificationRequest(it.identifier)");
+    expect(listing).toContain("return held");
+    // The JavaScript listing is this one.
+    expect(read("lib/notifications/platform.native.ts")).toContain("getAllScheduledNotificationsAsync");
+  });
+
+  it("lets the periodic replan run offline, and builds that change from source", () => {
+    const scheduler = read(
+      "node_modules/expo-background-task/android/src/main/java/expo/modules/backgroundtask/BackgroundTaskScheduler.kt",
+    );
+    expect(scheduler).toContain(".setRequiredNetworkType(NetworkType.NOT_REQUIRED)");
+    expect(scheduler).not.toContain("NetworkType.CONNECTED");
+    // A worker an older build enqueued with the network rule is replaced once.
+    expect(scheduler).toMatch(/cancelExisting && !waitsForNetwork &&/);
+    const pkg = JSON.parse(read("package.json"));
+    expect(pkg.dependencies["expo-background-task"]).toBe("~55.0.22");
+    expect((JSON.parse(read("node_modules/expo-background-task/package.json")) as { version: string }).version).toBe(
+      "55.0.22",
+    );
+    expect(pkg.expo.autolinking.android.buildFromSource).toContain("expo-background-task");
+    expect(fs.existsSync(path.join(root, "patches/expo-background-task+55.0.22.patch"))).toBe(true);
+  });
+});
