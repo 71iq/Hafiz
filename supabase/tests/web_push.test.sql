@@ -227,13 +227,16 @@ DO $$ BEGIN
     AND synced_at > now() - INTERVAL '1 minute' FROM public.user_settings WHERE user_id = hz_push.uid(1) AND key = 'habit_reminder_device'), true);
 END $$;
 
+-- A different endpoint leaves user 3's plan; the right one deletes it and leaves a phone's name alone.
+-- service_role holds no privilege on the table itself, so each count runs after RESET ROLE.
 SET ROLE service_role;
+SELECT public.web_push_gone(hz_push.uid(3), 'https://updates.push.services.mozilla.com/wpush/v2/other');
+RESET ROLE;
 DO $$ BEGIN
-  -- A different endpoint leaves user 3's plan; the right one deletes it and leaves a phone's name alone.
-  PERFORM public.web_push_gone(hz_push.uid(3), 'https://updates.push.services.mozilla.com/wpush/v2/other');
   PERFORM hz_push.eq('other endpoint keeps the plan', (SELECT count(*) FROM public.web_push_plan WHERE user_id = hz_push.uid(3)), 1::BIGINT);
-  PERFORM public.web_push_gone(hz_push.uid(3), 'https://updates.push.services.mozilla.com/wpush/v2/xyz');
 END $$;
+SET ROLE service_role;
+SELECT public.web_push_gone(hz_push.uid(3), 'https://updates.push.services.mozilla.com/wpush/v2/xyz');
 RESET ROLE;
 DO $$ BEGIN
   PERFORM hz_push.eq('gone deletes the plan', (SELECT count(*) FROM public.web_push_plan WHERE user_id = hz_push.uid(3)), 0::BIGINT);

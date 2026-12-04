@@ -569,9 +569,11 @@ RESET ROLE;
 -- An expired parent code is refused.
 INSERT INTO private.link_invites (code_hash, purpose, creator, expires_at)
 VALUES (private.link_code_hash('OLDCODE9'), 'child_parent', hz_links.uid(4), now() - interval '1 minute');
+-- service_role has no USAGE on the private schema, so the hash is taken before the role switch.
+SELECT hz_links.put('old_code_hash', private.link_code_hash('OLDCODE9'));
 SET ROLE service_role;
 DO $$ BEGIN
-  PERFORM hz_links.eq('an expired code', public.link_child_redeem(private.link_code_hash('OLDCODE9'),
+  PERFORM hz_links.eq('an expired code', public.link_child_redeem(hz_links.get('old_code_hash'),
     encode(sha256('late'::BYTEA), 'hex')) ->> 'error', 'invalid_code');
 END $$;
 RESET ROLE;
