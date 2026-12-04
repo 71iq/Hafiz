@@ -40,11 +40,6 @@ export const progressStrings = {
     achievementJuzGroup: "Juz completions {{n}}/{{total}}",
     achievementJuzGroupShow: "Show juz completions",
     achievementJuzGroupHide: "Hide juz completions",
-    "achievementRarity.common": "Common",
-    "achievementRarity.uncommon": "Uncommon",
-    "achievementRarity.rare": "Rare",
-    "achievementRarity.epic": "Epic",
-    "achievementRarity.legendary": "Legendary",
   },
   ar: {
     progressCurrentConsistency: "السلسلة الحالية",
@@ -83,10 +78,5 @@ export const progressStrings = {
     achievementJuzGroup: "إتمام الأجزاء {{n}}/{{total}}",
     achievementJuzGroupShow: "إظهار إتمام الأجزاء",
     achievementJuzGroupHide: "إخفاء إتمام الأجزاء",
-    "achievementRarity.common": "شائع",
-    "achievementRarity.uncommon": "غير شائع",
-    "achievementRarity.rare": "نادر",
-    "achievementRarity.epic": "ملحمي",
-    "achievementRarity.legendary": "أسطوري",
   },
 } as const;

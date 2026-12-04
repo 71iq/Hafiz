@@ -2129,4 +2129,12 @@ describe("GR1-01 honesty and coherence", () => {
       expect(recapShareParts(hidden, hidden[0]).streak).toBeNull();
     }
   });
+
+  it("ranks nobody: no rarity labels and no ranking claim on the Board", () => {
+    for (const language of LANGUAGES) {
+      const map = strings[language] as Readonly<Record<string, string>>;
+      expect(Object.keys(map).filter((key) => key.startsWith("achievementRarity."))).toEqual([]);
+      expect(map.boardSubtitle).not.toMatch(/rank|consisten|مرتبة|المواظبة/i);
+    }
+  });
 });

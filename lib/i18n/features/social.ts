@@ -38,7 +38,7 @@ export const socialStrings = {
     privacyNotSaved: "Your privacy choices were not saved.",
 
     boardTitle: "Board",
-    boardSubtitle: "A small weekly group of people at a similar level, ranked by consistency.",
+    boardSubtitle: "A small weekly group of people at a similar level.",
     boardSignInTitle: "Sign in to join the Board",
     boardSignInBody: "The Board is optional. Your wird, streak and plan work without an account.",
     boardIntentionTitle: "Before you join",
@@ -96,7 +96,7 @@ export const socialStrings = {
     privacyNotSaved: "لم تُحفظ اختياراتك في الخصوصية.",
 
     boardTitle: "اللوحة",
-    boardSubtitle: "مجموعة أسبوعية صغيرة من أشخاص في مستوى قريب، مرتبة بحسب المواظبة.",
+    boardSubtitle: "مجموعة أسبوعية صغيرة من أشخاص في مستوى قريب.",
     boardSignInTitle: "سجّل الدخول لتنضم إلى اللوحة",
     boardSignInBody: "اللوحة اختيارية، ويعمل وِردك وسلسلتك وخطتك دون حساب.",
     boardIntentionTitle: "قبل أن تنضم",

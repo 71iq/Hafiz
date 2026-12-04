@@ -77,7 +77,7 @@ function badge(
 }
 
 describe("all achievements dialog", () => {
-  it("collapses the juz completion badges into one expandable row and names rarity in text", () => {
+  it("collapses the juz completion badges into one expandable row, with no rarity chip (GR1-01)", () => {
     const items = [
       badge("first_review", true, { category: "reviews", titleKey: "achievement.firstReview.title" }),
       ...Array.from({ length: 30 }, (_, index) =>
@@ -87,10 +87,11 @@ describe("all achievements dialog", () => {
     const view = render(<AchievementGrid items={items} />);
     const group = view.getByRole("button", { name: "Juz completions ⁦3/30⁩" });
     expect(group.props.accessibilityState?.expanded).toBe(false);
-    expect(view.getAllByText(strings.en["achievementRarity.rare"])).toHaveLength(1);
+    expect(view.queryByText(/^(Common|Uncommon|Rare|Epic|Legendary)$/)).toBeNull();
 
     fireEvent.press(group);
-    expect(view.getAllByText(strings.en["achievementRarity.rare"])).toHaveLength(31);
+    expect(group.props.accessibilityState?.expanded).toBe(true);
+    expect(view.queryByText(/^(Common|Uncommon|Rare|Epic|Legendary)$/)).toBeNull();
   });
 });
 
