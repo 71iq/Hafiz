@@ -93,20 +93,32 @@ const TODAY: LocalDate = "2026-11-12";
 type Call = { url: string; token: string; body: Record<string, unknown> };
 let calls: Call[];
 let fetchMode: "ok" | "offline" | "refused";
+/** The server's one plan row for the account, as web_push_put and web_push_delete leave it. */
+let serverEndpoint: string | null;
 const originalOS = Platform.OS;
 
 beforeEach(() => {
   calls = [];
   fetchMode = "ok";
+  serverEndpoint = null;
   mockPlatform.permission = "granted";
   mockPlatform.subscription = null;
   mockPlatform.unsubscribed = 0;
   mockAccount.userId = "user-1";
   process.env.EXPO_PUBLIC_WEB_PUSH_VAPID_KEY = VAPID;
   Platform.OS = "web";
-  global.fetch = jest.fn(async (url: string, init: { headers: Record<string, string>; body: string }) => {
+  global.fetch = jest.fn(async (url: string, init: { headers: Record<string, string>; body?: string }) => {
     if (fetchMode === "offline") throw new TypeError("Failed to fetch");
-    calls.push({ url, token: init.headers.Authorization, body: JSON.parse(init.body) });
+    if (url.startsWith("https://api.example.invalid/rest/v1/web_push_plan?")) {
+      // The owner SELECT of the account's plan.
+      const rows = serverEndpoint ? [{ endpoint: serverEndpoint }] : [];
+      return { ok: fetchMode === "ok", json: async () => rows } as Response;
+    }
+    const body = JSON.parse(init.body ?? "{}") as Record<string, unknown>;
+    calls.push({ url, token: init.headers.Authorization, body });
+    if (fetchMode === "ok" && body.action === "put")
+      serverEndpoint = (body.subscription as { endpoint: string }).endpoint;
+    if (fetchMode === "ok" && body.action === "delete") serverEndpoint = null;
     return { ok: fetchMode === "ok", json: async () => ({ ok: fetchMode === "ok" }) } as Response;
   }) as unknown as typeof fetch;
 });
@@ -361,6 +373,42 @@ describe("the browser's upload", () => {
     expect(subscribeCalls().map((call) => call.body)).toEqual([{ action: "delete" }]);
     expect(await sync()).toBe("unchanged");
     expect(subscribeCalls()).toHaveLength(1);
+  });
+
+  it("uploads again when another browser of the account replaced or deleted the plan", async () => {
+    await enableWebPush(store.db, "user-1");
+    expect(await sync()).toBe("uploaded");
+    const accepted = (await readWebPushState(store.db))?.sent;
+    // A second browser turned web push on: its put replaced the account's one plan.
+    serverEndpoint = "https://updates.push.services.mozilla.com/wpush/v2/other-browser";
+    // While the server cannot answer, nothing changes.
+    fetchMode = "refused";
+    expect(await sync()).toBe("unchanged");
+    expect((await readWebPushState(store.db))?.sent).toBe(accepted);
+    // Offline the put fails, and Settings shows "Not synced yet" instead of on and synced.
+    fetchMode = "ok";
+    const realFetch = global.fetch;
+    global.fetch = jest.fn(async (url: string, init: { headers: Record<string, string>; body?: string }) =>
+      url.includes("/functions/v1/")
+        ? Promise.reject(new TypeError("Failed to fetch"))
+        : realFetch(url, init as RequestInit),
+    ) as unknown as typeof fetch;
+    expect(await sync()).toBe("failed");
+    expect((await readWebPushState(store.db))?.sent).toBeNull();
+    global.fetch = realFetch;
+    calls = [];
+    expect(await sync()).toBe("uploaded");
+    expect(subscribeCalls().map((call) => call.body.action)).toEqual(["put"]);
+    expect(serverEndpoint).toBe(ENDPOINT);
+    // The second browser turned it off: the row is gone, and this browser, still on, uploads again.
+    serverEndpoint = null;
+    calls = [];
+    expect(await sync()).toBe("uploaded");
+    expect(serverEndpoint).toBe(ENDPOINT);
+    // Held again: nothing more goes up.
+    calls = [];
+    expect(await sync()).toBe("unchanged");
+    expect(subscribeCalls()).toHaveLength(0);
   });
 
   it("deletes the plan when the browser stops allowing notifications", async () => {

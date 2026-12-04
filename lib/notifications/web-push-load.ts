@@ -97,6 +97,35 @@ async function putPlan(
   return accepted;
 }
 
+/**
+ * Whether the server's plan for this account still holds this browser's endpoint, read through the
+ * owner SELECT policy. The account keeps one plan, so another browser's upload replaces it and its
+ * "off" deletes it. Null when the answer is unknown (offline, a server error), which changes nothing.
+ */
+async function planHeldBy(owner: SocialOwner, endpoint: string): Promise<boolean | null> {
+  const token = await owner.accessToken();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), SUBSCRIBE_TIMEOUT_MS);
+  try {
+    const query = `select=endpoint:subscription->>endpoint&user_id=eq.${encodeURIComponent(owner.userId)}`;
+    const response = await fetch(`${supabaseUrl()}/rest/v1/web_push_plan?${query}`, {
+      method: "GET",
+      headers: { apikey: supabaseAnonKey(), Authorization: `Bearer ${token}`, Accept: "application/json" },
+      credentials: "omit",
+      signal: controller.signal,
+    });
+    owner.requireCurrent();
+    if (!response.ok) return null;
+    const rows = (await response.json()) as unknown;
+    if (!Array.isArray(rows)) return null;
+    return rows.some((row) => (row as { endpoint?: unknown } | null)?.endpoint === endpoint);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function deletePlan(owner: SocialOwner): Promise<boolean> {
   return callSubscribe(await owner.accessToken(), { action: "delete" });
 }
@@ -218,7 +247,12 @@ async function syncPlan(db: AppDatabase, context: ReminderContext, now: Date): P
   }
   const items = webPushPlanItems(context, now);
   const hash = webPushPlanHash(subscription, items);
-  if (current.sent === hash) return "unchanged";
+  if (current.sent === hash) {
+    // Another browser of this account may have replaced or deleted the plan since. Then this one
+    // shows "Not synced yet" and uploads again, so the last browser used holds the reminders.
+    if ((await planHeldBy(owner, subscription.endpoint)) !== false) return "unchanged";
+    await writeState(db, { ...current, sent: null });
+  }
   if (!(await putPlan(owner, subscription, items))) return "failed";
   await writeState(db, { ...current, sent: hash });
   return "uploaded";
