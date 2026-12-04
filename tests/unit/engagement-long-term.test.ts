@@ -428,7 +428,7 @@ describe("seasons (6.8)", () => {
     expect(kept.after).toEqual({ choice: "keep", until: "2027-04-09" });
     expect(seasonLinesOf({ hijri: shawwal(3), plan: kept, today: "2027-03-12", evening: false })).toEqual([
       { key: "home.season.keep", pages: 5, until: "2027-04-09" },
-      { key: "home.season.eid" },
+      { key: "home.season.eidDay" },
     ]);
     expect(seasonLinesOf({ hijri: shawwal(29), plan: kept, today: "2027-04-10", evening: false })).toEqual([]);
     expect([

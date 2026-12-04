@@ -10,7 +10,7 @@
  */
 import type { PrayerName } from "@/lib/prayer/times";
 import type { AddressForm } from "@/lib/engagement/address";
-import { renderCopy, type CopyLanguage, type CopyValues } from "@/lib/engagement/copy";
+import { copyTemplate, renderCopy, type CopyLanguage, type CopyValues } from "@/lib/engagement/copy";
 import { COPY_META, copyMetaOf, type CopyMeta } from "@/lib/engagement/copy-meta";
 import { copyPackKeys } from "@/lib/engagement/copy-pack-registry";
 import type { EngagementTimes } from "@/lib/engagement/clock";
@@ -386,6 +386,8 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
     case "DAY-DONE":
       if (offAppDay) message = must("home.done", {}, "home.done");
       else if (flags.returnDay) message = must("home.done.return", {}, "home.done");
+      // The title already says "Streak: {{days}}", so the card names the streak once (GR1-01).
+      else if (flags.milestone && showStreak) message = must("home.milestone.plain", {}, "home.done");
       else if (flags.milestone) message = must(facts.consecutivePractice ? "home.milestone" : "home.milestone.protected", { days: facts.streak }, "home.milestone.plain");
       else if (flags.lifetimeMilestone) message = must("home.milestone.plain", {}, "home.done");
       else if (monthMetToday && monthGoal)
@@ -494,8 +496,8 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
       note("season.keep", season.key, { pages: { unit: "pages", pages: season.pages }, date: formatShortDate(season.until, language) });
     } else if (season.key === "home.season.lastTen") {
       note("season.lastTen", season.key);
-    } else if (showStreak && (dayState === "DAY-OPEN" || dayState === "DAY-FRESH")) {
-      // "Your streak needs only {{step}} today": only while today is open, and only with the streak shown.
+    } else if (dayState === "DAY-OPEN" || dayState === "DAY-FRESH") {
+      // The Eid line leads with the day and offers the step, with no streak (GR1-01), while today is open.
       note("season.eid", season.key, { step });
     }
   }
@@ -827,8 +829,11 @@ function pickSpeech(input: HomeCardInput, family: string, slot: string, monthGoa
   // The month's own lines join the open and done days they fit (8.3 month2, month3).
   const extras =
     family === "open" || family === "done" ? (SPEECH.get("month") ?? []).filter((key) => key !== "home.z.month1") : [];
+  // On a milestone the title already names the streak, so Zayt's line does not say the number again (GR1-01).
+  const titleNamesStreak = family === "milestone" && input.view.facts.showStreak;
   const lines = [...bank, ...extras].flatMap((key) => {
     if (!speechEligible(key, input, monthGoal)) return [];
+    if (titleNamesStreak && /\{\{days[:}]/.test(copyTemplate(key, options) ?? "")) return [];
     const text = renderCopy(key, speechValues(input, key), options);
     return text === null ? [] : [{ key, text }];
   });

@@ -240,8 +240,10 @@ describe("Home's first and returning weeks", () => {
   it("celebrates a protected streak without saying each day was practised", () => {
     const days = [...run(addDays(TODAY, -2), 1), ...run(addDays(TODAY, -1), 1, "grace"), ...run(TODAY, 1)];
     const card = homeCard(overview(days), "en", { showZayt: true });
-    expect(card.model.message.text).toBe("Your streak reached 3 days.");
-    expect(card.model.zayt?.speech?.text).not.toMatch(/in a row/);
+    // GR1-01: the title names the streak once; the message and Zayt's line do not repeat it.
+    expect(card.model.title.text).toBe("Streak: 3 days");
+    expect(card.model.message.text).toBe("A new milestone today.");
+    expect(card.model.zayt?.speech?.text).not.toMatch(/in a row|3 days/);
   });
   it("marks actual practice on a returning week, including a miss between two kept days", () => {
     const history = [...run(addDays(TODAY, -24), 10), ...run(addDays(TODAY, -2), 1), ...run(TODAY, 1)];
@@ -458,14 +460,19 @@ describe("Home streak card model (engagement 8.3, WP-06)", () => {
     );
     const eid = () => ({ year: 1448, month: 10, day: 1 });
     const open = homeCard(overview(twelve, {}, at(9 * 60)), "en", { now: at(9 * 60), hijri: eid });
-    expect(notes(open)).toContain("Eid mubarak. Your streak needs only 1 page today, if it suits.");
-    // Done, or with the streak hidden, the Eid line says nothing about the streak.
-    expect(notes(homeCard(overview(doneToday(), {}, at(9 * 60)), "en", { now: at(9 * 60), hijri: eid }))).not.toContain(
-      "Eid mubarak. Your streak needs only 1 page today, if it suits.",
+    // GR1-01: the Eid line leads with the day and names no streak; it offers the step while today is open.
+    const eidLine = "Eid mubarak, and enjoy the day. A wird today can be as small as 1 page, if you'd like.";
+    expect(notes(open)).toContain(eidLine);
+    expect(notes(homeCard(overview(twelve, {}, at(9 * 60)), "ar", { now: at(9 * 60), hijri: eid }))).toContain(
+      "عيد مبارك، وطاب يومك. وإن أردت وِردًا اليوم فيكفي صفحة واحدة.",
     );
+    expect(notes(open).join(" ")).not.toMatch(/streak/i);
+    // Done, it asks for nothing.
+    expect(notes(homeCard(overview(doneToday(), {}, at(9 * 60)), "en", { now: at(9 * 60), hijri: eid }))).not.toContain(eidLine);
+    // With the streak hidden, the same line, since it names no streak.
     const hidden = overview(twelve, {}, at(9 * 60));
     const plainCard = homeCard({ ...hidden, settings: { ...hidden.settings, showStreak: false } }, "en", { now: at(9 * 60), hijri: eid });
-    expect(plainCard.model.notes.map((note) => note.key)).not.toContain("home.season.eid");
+    expect(notes(plainCard)).toContain(eidLine);
   });
 
   it("says the identity line once, at the first entry to steady (LS-4, 6.6)", () => {
@@ -526,8 +533,24 @@ describe("Home streak card model (engagement 8.3, WP-06)", () => {
     expect(done.model.notes.map((note) => note.text)).toContain("Tomorrow your streak can reach 14 days.");
     expect(cardAt(doneToday(true), 15 * 60).model.message.text).toBe("Today's full wird is done.");
     const milestone = cardAt([...run(addDays(TODAY, -1), 13), { localDate: TODAY, status: "done", fullMet: false }], 15 * 60);
-    expect(milestone.model.message.text).toBe("14 days in a row.");
+    expect(milestone.model.title.text).toBe("Streak: 14 days");
+    expect(milestone.model.message.text).toBe("A new milestone today.");
     expect(milestone.model.zayt).toMatchObject({ pose: "milestone", height: 56 });
+    // GR1-01: one card, one mention of the streak, in both languages and on every pick of Zayt's line.
+    const fourteen = [...run(addDays(TODAY, -1), 13), { localDate: TODAY, status: "done" as const, fullMet: false }];
+    for (const language of ["en", "ar"] as const) {
+      // A stored pick of a line that names the number is dropped, not kept for the day.
+      for (const stored of [null, "home.z.milestone1", "home.z.milestone4"]) {
+        const card = homeCard(overview(fourteen, {}, at(15 * 60)), language, {
+          now: at(15 * 60),
+          showZayt: true,
+          context: { todaySpeech: stored ? { "DAY-DONE|milestone|milestone": stored } : {} },
+        });
+        expect(card.model.zayt?.speech).not.toBeNull();
+        const texts = [card.model.title.text, card.model.message.text, card.model.zayt?.speech?.text ?? ""];
+        expect(texts.filter((text) => text.includes(language === "en" ? "14" : "١٤"))).toHaveLength(1);
+      }
+    }
   });
 
   it("shows Zayt done once today counts toward an earn-back, as the widget does", () => {

@@ -1617,7 +1617,7 @@ describe("WP-07 off-app entry and Show streak", () => {
     const recited = buildCase(withToday(fixture, false));
     const offApp = buildCase(withToday(fixture, true));
     for (const language of LANGUAGES) {
-      expect(recited.home(recited.now).card[language].model.message.key).toBe("home.milestone");
+      expect(recited.home(recited.now).card[language].model.message.key).toBe("home.milestone.plain");
       expect(recited.widgetAt(language, recited.now)!.state).toBe("milestone");
       const card = offApp.home(offApp.now).card[language];
       expect(card.view.dayState).toBe("DAY-DONE");

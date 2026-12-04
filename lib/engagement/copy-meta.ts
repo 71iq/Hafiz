@@ -681,7 +681,7 @@ export const COPY_META = {
   "home.season.ramadan": { surface: "home", family: "home", voice: "plain" },
   "home.season.keep": { surface: "home", family: "home", voice: "plain" },
   "home.season.lastTen": { surface: "home", family: "home", voice: "plain" },
-  "home.season.eid": { surface: "home", family: "home", voice: "plain", preds: ["streak"] },
+  "home.season.eidDay": { surface: "home", family: "home", voice: "plain" },
   "home.season.shawwal": { surface: "home", family: "home", voice: "plain" },
   "home.season.shawwalKeep": { surface: "home", family: "home", voice: "plain" },
   "home.season.shawwalUsual": { surface: "home", family: "home", voice: "plain" },

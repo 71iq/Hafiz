@@ -299,7 +299,7 @@ export type SeasonLine =
   | Readonly<{ key: "home.season.ramadan"; dayN: number; pages: number }>
   | Readonly<{ key: "home.season.keep"; pages: number; until: LocalDate }>
   | Readonly<{ key: "home.season.lastTen" }>
-  | Readonly<{ key: "home.season.eid" }>;
+  | Readonly<{ key: "home.season.eidDay" }>;
 
 /** Eid days (2.4 season): 1 to 3 Shawwal and 10 to 13 Dhul-Hijjah. */
 export function isEidDay(hijri: HijriDate | null): boolean {
@@ -332,7 +332,7 @@ export function seasonLinesOf(
     lines.push({ key: "home.season.keep", pages: plan.pages, until: plan.after.until });
   }
   if (hijri.month === RAMADAN_MONTH && hijri.day === 20 && input.evening) lines.push({ key: "home.season.lastTen" });
-  if (isEidDay(hijri)) lines.push({ key: "home.season.eid" });
+  if (isEidDay(hijri)) lines.push({ key: "home.season.eidDay" });
   return lines;
 }
 

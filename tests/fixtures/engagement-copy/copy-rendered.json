@@ -5375,21 +5375,21 @@
   "en": "The last ten nights. Your wird as it is, or a little more if you can.",
   "ar": "العشر الأواخر. وِردك كما هو، أو أكثر قليلًا إن تيسّر."
  },
- "home.season.eid": {
-  "en {\"unit\":\"pages\",\"pages\":1}": "Eid mubarak. Your streak needs only 1 page today, if it suits.",
-  "ar {\"unit\":\"pages\",\"pages\":1}": "عيد مبارك. يكفي صفحة واحدة لتستمر سلسلتك اليوم إن تيسّر.",
-  "en {\"unit\":\"pages\",\"pages\":2}": "Eid mubarak. Your streak needs only 2 pages today, if it suits.",
-  "ar {\"unit\":\"pages\",\"pages\":2}": "عيد مبارك. يكفي صفحتان لتستمر سلسلتك اليوم إن تيسّر.",
-  "en {\"unit\":\"pages\",\"pages\":0.5}": "Eid mubarak. Your streak needs only half a page today, if it suits.",
-  "ar {\"unit\":\"pages\",\"pages\":0.5}": "عيد مبارك. يكفي نصف صفحة لتستمر سلسلتك اليوم إن تيسّر.",
-  "en {\"unit\":\"lessThanPage\"}": "Eid mubarak. Your streak needs only less than a page today, if it suits.",
-  "ar {\"unit\":\"lessThanPage\"}": "عيد مبارك. يكفي أقل من صفحة لتستمر سلسلتك اليوم إن تيسّر.",
-  "en {\"unit\":\"minutes\",\"minutes\":10}": "Eid mubarak. Your streak needs only 10 minutes today, if it suits.",
-  "ar {\"unit\":\"minutes\",\"minutes\":10}": "عيد مبارك. يكفي ١٠ دقائق لتستمر سلسلتك اليوم إن تيسّر.",
-  "en {\"unit\":\"newLines\",\"lines\":3}": "Eid mubarak. Your streak needs only 3 new lines today, if it suits.",
-  "ar {\"unit\":\"newLines\",\"lines\":3}": "عيد مبارك. يكفي ٣ أسطر جديدة لتستمر سلسلتك اليوم إن تيسّر.",
-  "en {\"unit\":\"fewCards\"}": "Eid mubarak. Your streak needs only a few cards today, if it suits.",
-  "ar {\"unit\":\"fewCards\"}": "عيد مبارك. يكفي بطاقات قليلة لتستمر سلسلتك اليوم إن تيسّر."
+ "home.season.eidDay": {
+  "en {\"unit\":\"pages\",\"pages\":1}": "Eid mubarak, and enjoy the day. A wird today can be as small as 1 page, if you'd like.",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "عيد مبارك، وطاب يومك. وإن أردت وِردًا اليوم فيكفي صفحة واحدة.",
+  "en {\"unit\":\"pages\",\"pages\":2}": "Eid mubarak, and enjoy the day. A wird today can be as small as 2 pages, if you'd like.",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "عيد مبارك، وطاب يومك. وإن أردت وِردًا اليوم فيكفي صفحتان.",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "Eid mubarak, and enjoy the day. A wird today can be as small as half a page, if you'd like.",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "عيد مبارك، وطاب يومك. وإن أردت وِردًا اليوم فيكفي نصف صفحة.",
+  "en {\"unit\":\"lessThanPage\"}": "Eid mubarak, and enjoy the day. A wird today can be as small as less than a page, if you'd like.",
+  "ar {\"unit\":\"lessThanPage\"}": "عيد مبارك، وطاب يومك. وإن أردت وِردًا اليوم فيكفي أقل من صفحة.",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "Eid mubarak, and enjoy the day. A wird today can be as small as 10 minutes, if you'd like.",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "عيد مبارك، وطاب يومك. وإن أردت وِردًا اليوم فيكفي ١٠ دقائق.",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "Eid mubarak, and enjoy the day. A wird today can be as small as 3 new lines, if you'd like.",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "عيد مبارك، وطاب يومك. وإن أردت وِردًا اليوم فيكفي ٣ أسطر جديدة.",
+  "en {\"unit\":\"fewCards\"}": "Eid mubarak, and enjoy the day. A wird today can be as small as a few cards, if you'd like.",
+  "ar {\"unit\":\"fewCards\"}": "عيد مبارك، وطاب يومك. وإن أردت وِردًا اليوم فيكفي بطاقات قليلة."
  },
  "home.season.shawwal": {
   "en": "Ramadan has ended. Keep the Ramadan pace, or back to your usual wird?",
