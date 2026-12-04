@@ -1136,6 +1136,23 @@ describe("the full planner (WP-09)", () => {
       expect(result.evenings.filter((item) => item.kind === "buddy").map((item) => item.localDate)).toEqual([TODAY]);
     });
 
+    it("names one person: a cheer from someone else that takes the body also takes the title (GR1-01)", () => {
+      const result = planNotifications(
+        input({ ...settled, buddy: { name: "Sara", togetherDays: null }, cheer: { kind: "wave", buddy: "Maryam", localDate: TODAY }, now: RIYADH.at(TODAY, 12 * 60), showZayt: true }),
+      );
+      const evening = eveningOf(result)!;
+      expect(templateById(evening.templateId)?.family).toBe("buddyEvening");
+      expect(evening.cheer?.buddy).toBe("Maryam");
+      const en = renderNotification(evening, "en", () => null);
+      expect(en.title).toBe("With ⁨Maryam⁩");
+      expect(en.body.startsWith("⁨Maryam⁩ sent a wave.")).toBe(true);
+      expect(`${en.title} ${en.body}`).not.toContain("Sara");
+      const ar = renderNotification(evening, "ar", () => null);
+      expect(ar.title).toBe("مع ⁨Maryam⁩");
+      expect(ar.body.startsWith("تلويحة من ⁨Maryam⁩.")).toBe(true);
+      expect(`${ar.title} ${ar.body}`).not.toContain("Sara");
+    });
+
     it("names the days kept together only when both share them (notifTBuddyZ4)", () => {
       const keys = new Set<string>();
       for (let pick = 0; pick < 40; pick += 1) {

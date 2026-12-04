@@ -863,11 +863,14 @@ export function renderNotification(
   const family = template?.family ?? TYPE_FAMILY[slot.type];
   const values = copyValues(slot.vars, language, surahNames);
   const options = { language } as const;
+  const cheered = slot.cheer ? cheerBody(slot.cheer, values, options) : null;
+  // One notification names one person: when a cheer takes the body, a title that names a person
+  // (the buddy evening's "With {{buddy}}") names the cheer's sender, not the slot's buddy.
+  const titleValues = cheered !== null && slot.cheer ? { ...values, buddy: slot.cheer.buddy } : values;
   const title = slot.intention ? notificationsStrings[language][`notifCue_${slot.intention}`] :
     titleKeysOf(family, template, slot.vars)
-      .map((key) => renderCopy(key, values, options))
+      .map((key) => renderCopy(key, titleValues, options))
       .find((text) => text !== null) ?? notificationsStrings[language].notifTitleWird;
-  const cheered = slot.cheer ? cheerBody(slot.cheer, values, options) : null;
   if (cheered !== null) return { title, body: cheered };
   const body = template ? renderCopy(template.key, values, options) : null;
   if (body !== null) return { title, body };
