@@ -12,7 +12,7 @@ import { withLearnedTiming } from "@/lib/engagement/timing";
 import { readLearnedTiming } from "@/lib/engagement/timing-load";
 import { addDays, deviceTimeZone, type LocalDate } from "@/lib/habit/dates";
 import { readHabitDays, readWirdTally } from "@/lib/habit/queries";
-import { habitDayRulesOf, readHabitSettings } from "@/lib/habit/settings";
+import { calmEveningsOn, habitDayRulesOf, readHabitSettings } from "@/lib/habit/settings";
 import { newPageOrder } from "@/lib/hifz/memorize";
 import { loadTodayWird, reviewLeftToday, type TodayWird } from "@/lib/hifz/pages";
 import { renderCopy } from "@/lib/engagement/copy";
@@ -278,6 +278,7 @@ export async function loadWidgetInput(db: AppDatabase, options: WidgetLoadOption
     minimum: habitSettings.minimum,
     showStreak: habitSettings.showStreak,
     calmEvenings: habitSettings.calmEvenings,
+    calmEveningsOn: calmEveningsOn(habitSettings),
     profile: habitSettings.profile,
     storedEvening: kinds.get(today) ?? null,
     // 2.5.1: the month ring the planner and Home read, so the widget words the same month evening.

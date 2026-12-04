@@ -61,6 +61,8 @@ export type WidgetBuildInput = Readonly<{
   showStreak?: boolean;
   /** D-53 calm evenings: no stake lines. */
   calmEvenings?: boolean;
+  /** WP-23: calm evenings by date when a study arm calms some dates (9.4). Overrides `calmEvenings`. */
+  calmEveningsOn?: (date: LocalDate) => boolean;
   /** 4.8 Show today's deadline on the widget. On when left out. */
   showDeadline?: boolean;
   /** LS-E (2.6): the wird is kept elsewhere. Off when left out. */
@@ -294,7 +296,7 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
     const times = timesFor(date);
     const at = times.eveningAt ?? new Date(times.sleepDayAt.getTime() - 2 * HOUR);
     const { facts } = factsAt(date, at);
-    const eveningFacts = { ...facts, calmEvenings: input.calmEvenings ?? false };
+    const eveningFacts = { ...facts, calmEvenings: input.calmEveningsOn?.(date) ?? input.calmEvenings ?? false };
     const past: EveningHistory = Array.from({ length: 7 }, (_, index) => history.get(addDays(date, index - 7)) ?? null);
     const stored = date === today ? (input.storedEvening ?? null) : null;
     const kind = stored && facts.dayOpen && kindHolds(stored, eveningFacts) ? stored : eveningKind(eveningFacts, past);
@@ -328,6 +330,7 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
     minimum: input.minimum,
     showStreak: input.showStreak,
     calmEvenings: input.calmEvenings,
+    calmEveningsOn: input.calmEveningsOn,
     showDeadline: input.showDeadline,
     elsewhere: input.elsewhere,
     kahf: input.kahf,

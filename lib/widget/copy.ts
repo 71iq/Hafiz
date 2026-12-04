@@ -82,6 +82,8 @@ export type WidgetCopyInput = Readonly<{
   showStreak?: boolean;
   /** D-53 calm evenings: no stake line and no escalation past steady. Off when left out. */
   calmEvenings?: boolean;
+  /** WP-23: calm evenings by the entry's date when a study arm calms some dates. Overrides `calmEvenings`. */
+  calmEveningsOn?: (date: LocalDate) => boolean;
   /** 4.8 "Show today's deadline on the widget": off keeps the widget at calm and steady. On when left out. */
   showDeadline?: boolean;
   /** Friday al-Kahf is opted in (4.6): w.kahf until Maghrib. */
@@ -640,7 +642,8 @@ export type WidgetDescription = Readonly<{
 export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: WidgetCopyInput): WidgetDescription {
   const { language, showNumbers, clock } = input;
   const showStreak = input.showStreak !== false;
-  const capSteady = moment.facts.child || input.showDeadline === false || input.calmEvenings === true || !showStreak;
+  const calm = input.calmEveningsOn?.(moment.facts.today) ?? input.calmEvenings === true;
+  const capSteady = moment.facts.child || input.showDeadline === false || calm || !showStreak;
   const s = strings[language];
   const { projection, facts, times, deadline } = moment;
   const { snapshot } = projection;

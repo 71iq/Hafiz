@@ -146,6 +146,9 @@ describe("engagement 4.3 levels by evening kind", () => {
     expect(escalated(build({ ...stake, showDeadline: false }))).toEqual([]);
     expect(escalated(build({ ...stake, calmEvenings: true }))).toEqual([]);
     expect(escalated(build({ ...stake, showStreak: false }))).toEqual([]);
+    // WP-23: a study arm that calms this date keeps it steady; one that calms another date does not.
+    expect(escalated(build({ ...stake, calmEveningsOn: (date) => date === D }))).toEqual([]);
+    expect(escalated(build({ ...stake, calmEveningsOn: (date) => date !== D })).length).toBeGreaterThan(0);
   });
 
   it("rests at R_day: Zayt sits, nothing escalates, and the line gives tomorrow's make-up time", () => {
