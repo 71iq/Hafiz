@@ -405,13 +405,29 @@ describe("WirdStreakCard", () => {
     const onOpenBreak = jest.fn();
     const days = [...run(addDays(TODAY, -2), 9), { localDate: addDays(TODAY, -1), status: "grace" as const, fullMet: false }];
     const view = renderCard(overview(days), "en", { onDismissGraceNote, onOpenBreak });
-    expect(view.getByText(/^A grace day covered yesterday\. Grace days left: \d+\.$/)).toBeTruthy();
+    // The run's only grace day was spent, so no count of zero is announced (GR1-03).
+    expect(view.getByText("A grace day covered yesterday.")).toBeTruthy();
+    expect(view.queryByText(/Grace days left/)).toBeNull();
     fireEvent.press(view.getByLabelText(s.habitDismiss));
     expect(onDismissGraceNote).toHaveBeenCalledTimes(1);
     fireEvent.press(view.getByText(s.habitTakeBreak));
     expect(onOpenBreak).toHaveBeenCalledTimes(1);
     const dismissed = renderCard(overview(days), "en", {}, { graceNoteDismissed: true });
     expect(dismissed.queryByText(/A grace day covered yesterday/)).toBeNull();
+  });
+
+  it("names the grace days left only while one is left (GR1-03)", () => {
+    const graceAfter = (length: number) => [
+      ...run(addDays(TODAY, -2), length),
+      { localDate: addDays(TODAY, -1), status: "grace" as const, fullMet: false },
+    ];
+    const notes = (length: number, language: "en" | "ar" = "en") =>
+      homeCard(overview(graceAfter(length)), language).model.notes.filter((note) => note.id === "grace.used").map((note) => note.text);
+    expect(notes(9)).toEqual(["A grace day covered yesterday."]);
+    expect(notes(9, "ar")).toEqual(["سدّ يوم سماح مكان الأمس."]);
+    const long = notes(30);
+    expect(long).toHaveLength(1);
+    expect(long[0]).toMatch(/^A grace day covered yesterday\. Grace days left: [1-9]\d*\.$/);
   });
 
   it("uses Arabic digits and counted nouns in Arabic", () => {
@@ -609,6 +625,16 @@ describe("Home streak card model (engagement 8.3, WP-06)", () => {
     expect(cardAt(sparse, 15 * 60).model.month).toBeNull();
   });
 
+  it("holds finish strong back in the week after a return (GR1-03)", () => {
+    // Away 1 to 11 November, back on the 12th: the ring is out of reach, and this is the return week.
+    const back = [...run(addDays(TODAY, -12), 2), ...run(addDays(TODAY, -1), 1)];
+    const card = cardAt(back, 15 * 60, { setupDate: addDays(TODAY, -25) });
+    expect(card.lifecycle).toBe("LS-9");
+    expect(card.model.month!.progress).toBeNull();
+    expect(card.model.month!.finish).toBeNull();
+    expect(card.model.firstShown.some((id) => id.startsWith("month.finish"))).toBe(false);
+  });
+
   it("asks finish strong on one date only, answered or not (D-54 offers once)", () => {
     const sparse = [...run(addDays(TODAY, -10), 2), ...run(addDays(TODAY, -2), 2)];
     const setupDate = addDays(TODAY, -25);
@@ -746,7 +772,7 @@ describe("Home streak card model (engagement 8.3, WP-06)", () => {
       streakRuleLines({ language: "en", minimum: { unit: "pages", pages: 1 }, cutoff: "12:30 PM", oldRun }, false).map(
         (line) => line.key,
       );
-    expect(lines(true)).toEqual(["rules.minimum", "rules.streak", "up.rules", "rules.makeup", "rules.lifetime"]);
+    expect(lines(true)).toEqual(["rules.minimum", "rules.streak", "up.rules", "rules.makeup", "rules.lifetime", "rules.why"]);
     expect(lines(false)).not.toContain("up.rules");
     const newer = renderCard(
       overview(twelve, { settings: { ...overview(twelve).settings, rules: { from: "2026-01-01", oldRulesThrough: null } } }),

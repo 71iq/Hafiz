@@ -26,8 +26,11 @@ type Props = {
   together?: boolean;
 };
 
-/** 6.4 and 8.9: the four lines first, then "More" for the rest. */
-const FIRST = ["rules.minimum", "rules.streak", "rules.makeup", "rules.lifetime"] as const;
+/**
+ * 6.4 and 8.9: the four lines and why the streak exists first, then "More" for the rest. rules.why
+ * leads outside More (GR1-03), so someone anxious about a miss reads it without looking for it.
+ */
+const FIRST = ["rules.minimum", "rules.streak", "rules.makeup", "rules.lifetime", "rules.why"] as const;
 /** rules.together shows only with a buddy link, so the sheet names nothing the app cannot do. */
 const MORE = [
   "rules.grace",
@@ -36,7 +39,6 @@ const MORE = [
   "rules.month",
   "rules.offapp",
   "rules.together",
-  "rules.why",
   "rules.hide",
 ] as const;
 

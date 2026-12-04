@@ -4185,6 +4185,10 @@
   "en 101": "A grace day covered yesterday. Grace days left: 101.",
   "ar 101": "سدّ يوم سماح مكان الأمس. أيام السماح المتبقية: ١٠١."
  },
+ "home.grace.usedLast": {
+  "en": "A grace day covered yesterday.",
+  "ar": "سدّ يوم سماح مكان الأمس."
+ },
  "home.lighter": {
   "en {\"unit\":\"pages\",\"pages\":1}": "Lighter week: a day counts with 1 page through Dec 28.",
   "ar {\"unit\":\"pages\",\"pages\":1}": "أسبوع أخفّ: يكفي صفحة واحدة ليُحتسب اليوم حتى ٢٨ ديسمبر.",

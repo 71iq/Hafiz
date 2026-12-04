@@ -545,6 +545,20 @@ describe("planNotifications", () => {
     expect(result.slots.filter((slot) => slot.localDate === TODAY && WIRD_TYPES.has(slot.type))).toEqual([]);
   });
 
+  it("names the grace days left in a grace note only while one is left (GR1-03)", () => {
+    const habit = { days: days(streak(8, -2)), pause: null };
+    const types = { ...DEFAULT_REMINDER_PREFS.types, makeup_window: false, wird_reminder: false };
+    // Every grace line is tried by its random pick; none may say "Grace days left: 0".
+    for (let pick = 0; pick < 12; pick += 1) {
+      const result = planNotifications(input({ habit, prefs: prefsWith({ types }), now: RIYADH.at(TODAY, 0), random: () => pick / 12 }));
+      const grace = result.slots.find((slot) => slot.type === "grace_used");
+      expect(grace?.vars.g).toBeUndefined();
+      for (const language of ["en", "ar"] as const) {
+        expect(renderNotification(grace!, language, () => null).body).not.toMatch(/Grace days left|أيام السماح المتبقية/);
+      }
+    }
+  });
+
   it("notes a grace day the day it settles, after the cutoff, never two days late (8.2.7, D12)", () => {
     // Yesterday was missed with a grace day held. With no morning reminder, the grace note comes half
     // an hour after today's cutoff, when the grace day has covered yesterday, and opens the step.

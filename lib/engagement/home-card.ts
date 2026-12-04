@@ -472,7 +472,9 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
   if (showStreak) {
     // home.grace.used says "yesterday", so it shows on the day after the grace day only.
     if (snapshot.recentGraceDay === addDays(today, -1) && !input.graceNoteDismissed && dayState !== "DAY-MAKEUP") {
-      note("grace.used", "home.grace.used", { g: facts.graceHeld }, true);
+      // "Grace days left" names a count only when one is left (GR1-03); none left is not announced.
+      if (facts.graceHeld >= 1) note("grace.used", "home.grace.used", { g: facts.graceHeld }, true);
+      else note("grace.used", "home.grace.usedLast", {}, true);
     }
     if (done && graceEarnedOn(input.days, today, input.rules)) {
       if (snapshot.streak.startDay === today) once("grace.start", "home.grace.start");

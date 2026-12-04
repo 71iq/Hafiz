@@ -996,7 +996,8 @@ export function planNotifications(input: PlannerInput): PlanResult {
       const vars: TemplateVars = {
         ...base,
         days: streakDays(graced.streak.length),
-        g: graced.graceHeld,
+        // "Grace days left: {{g}}" only while one is left (GR1-03); the other grace lines remain.
+        g: graced.graceHeld >= 1 ? graced.graceHeld : undefined,
         graceYesterday: 1,
       };
       if (
@@ -1073,7 +1074,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
               days: streakDays(facts.streak),
               nextDays: streakShown && facts.streak >= 1 ? facts.streak + 1 : undefined,
               ...historyVars(date),
-              g: facts.graceHeld,
+              g: facts.graceHeld >= 1 ? facts.graceHeld : undefined,
               cutoff: tomorrowCutoff(date),
               dayOrd: kind === "firstWeek" ? facts.wirdDayNumber : undefined,
               first: facts.firstRun && facts.consecutivePractice ? 1 : undefined,

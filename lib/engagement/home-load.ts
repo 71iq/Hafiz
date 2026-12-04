@@ -471,7 +471,8 @@ export function buildHomeCard(input: HomeCardBuild): HomeCard {
     planLeft: input.planLeft,
     graceNoteDismissed: input.graceNoteDismissed ?? false,
     month,
-    finishOffer: finishStrongOffered(month, yesterdayMonth, finishChoice),
+    // GR1-03: no finish-strong push in the week after a return (LS-9); the ring alone shows.
+    finishOffer: lifecycle !== "LS-9" && finishStrongOffered(month, yesterdayMonth, finishChoice),
     finishChoice,
     finishCount: finishChoice ? finishStrongCount(days, finishChoice, today) : 0,
     notesSeen: context.notesSeen,
