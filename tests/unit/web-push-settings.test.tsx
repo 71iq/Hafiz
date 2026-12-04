@@ -89,6 +89,8 @@ const mockWeb = {
   user: "user-1" as string | null,
   permission: "default" as string,
   enableResult: "on" as string,
+  keyId: "browser-key-01" as string | null,
+  deviceListeners: new Set<() => void>(),
 };
 jest.mock("@/lib/notifications/web-push-load", () => ({
   webPushAvailable: () => mockWeb.available,
@@ -106,8 +108,12 @@ jest.mock("@/lib/auth/store", () => ({
 }));
 jest.mock("@/lib/engagement/devices", () => ({
   ...jest.requireActual("@/lib/engagement/devices"),
-  readDeviceKeyId: jest.fn(async () => "browser-key-01"),
+  readDeviceKeyId: jest.fn(async () => mockWeb.keyId),
   readHeartbeats: jest.fn(async () => mockWeb.beats),
+  subscribeDeviceChanged: (listener: () => void) => {
+    mockWeb.deviceListeners.add(listener);
+    return () => mockWeb.deviceListeners.delete(listener);
+  },
 }));
 jest.mock("@/lib/prayer/settings", () => ({ readPrayerLocation: jest.fn(async () => null) }));
 jest.mock("@/components/notifications/PrayerTimesSetup", () => ({
@@ -149,7 +155,9 @@ beforeEach(() => {
     user: "user-1",
     permission: "default",
     enableResult: "on",
+    keyId: "browser-key-01",
   });
+  mockWeb.deviceListeners.clear();
   mockHabit.reminderDevice = null;
   mockHabit.hijriOffset = null;
   mockSettings.uiLanguage = "en";
@@ -181,6 +189,24 @@ describe("web push in Settings > Reminders", () => {
     await act(async () => row!.click());
     expect(load.enableWebPush).toHaveBeenCalledWith(mockDb, "user-1");
     expect(rescheduleReminders).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the switch on a browser's first visit, once its first start writes the key ID (GR1-02)", async () => {
+    // Settings is the first page: it reads before the heartbeat on start has made the key ID.
+    mockWeb.keyId = null;
+    await show();
+    expect(switches(en["set.webPush"])).toEqual([]);
+    mockWeb.keyId = "browser-key-01";
+    await act(async () => {
+      for (const listener of mockWeb.deviceListeners) listener();
+    });
+    const [row] = switches(en["set.webPush"]);
+    expect(row).toBeDefined();
+    expect(row!.getAttribute("aria-checked")).toBe("false");
+    // Unmounting stops listening.
+    act(() => root.unmount());
+    expect(mockWeb.deviceListeners.size).toBe(0);
+    root = createRoot(host);
   });
 
   it("says Not synced yet until the server accepts a plan, and turns off", async () => {

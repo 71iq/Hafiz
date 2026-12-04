@@ -26,6 +26,7 @@ import {
   readDeviceKeyId,
   readHeartbeats,
   setRemindOnThisDevice,
+  subscribeDeviceChanged,
   type Heartbeat,
 } from "@/lib/engagement/devices";
 import { canAskExact, type ReliabilitySignals } from "@/lib/engagement/reliability";
@@ -270,9 +271,13 @@ export function ReminderSettingsSection() {
     });
     // WP-29: an upload the server accepted, or a release on sign-out, changes the web push row.
     const unsubscribeWebPush = subscribeWebPushChanged(() => void refresh().catch(() => {}));
+    // GR1-02: a browser's first start writes its key ID and heartbeat after this screen may have read
+    // them, so the web push switch shows once they exist.
+    const unsubscribeDevice = subscribeDeviceChanged(() => void refresh().catch(() => {}));
     return () => {
       subscription.remove();
       unsubscribeWebPush();
+      unsubscribeDevice();
     };
   }, [refresh, s.notifSaveFailed]);
 

@@ -19,6 +19,7 @@ import {
   parseHeartbeat,
   readHeartbeats,
   setRemindOnThisDevice,
+  subscribeDeviceChanged,
   type Heartbeat,
 } from "@/lib/engagement/devices";
 import { putUserSetting } from "@/lib/database/user-settings";
@@ -326,6 +327,25 @@ describe("device heartbeats and the reminder device (2.9.3, D-59)", () => {
       (store.sql.prepare("SELECT row_id FROM sync_queue WHERE table_name = 'user_settings' ORDER BY id").all() as { row_id: string }[]).map(
         (row) => row.row_id,
       );
+
+    it("tells Settings when the key ID or this install's heartbeat is written, and only then (GR1-02)", async () => {
+      const heard = jest.fn();
+      const stop = subscribeDeviceChanged(heard);
+      const keyId = await ensureDeviceKeyId(store.db);
+      expect(heard).toHaveBeenCalledTimes(1);
+      await ensureDeviceKeyId(store.db);
+      expect(heard).toHaveBeenCalledTimes(1);
+      const morning = new Date("2026-11-29T08:00:00.000Z");
+      await noteDeviceActive(store.db, { today: TODAY, version: "1.0.24", platform: "web", now: morning });
+      expect(heard).toHaveBeenCalledTimes(2);
+      // An unchanged heartbeat writes nothing and says nothing.
+      await noteDeviceActive(store.db, { today: TODAY, version: "1.0.24", platform: "web", now: morning });
+      expect(heard).toHaveBeenCalledTimes(2);
+      stop();
+      await noteDeviceActive(store.db, { today: "2026-11-30", version: "1.0.24", platform: "web" });
+      expect(heard).toHaveBeenCalledTimes(2);
+      expect(keyId).toBeTruthy();
+    });
 
     it("makes one key ID that never syncs and writes a synced heartbeat once a day", async () => {
       const keyId = await ensureDeviceKeyId(store.db);

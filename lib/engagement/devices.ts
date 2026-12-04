@@ -203,12 +203,27 @@ export async function readDeviceKeyId(db: DatabaseExecutor): Promise<string | nu
   return row?.value && KEY_ID.test(row.value) ? row.value : null;
 }
 
+// GR1-02: Settings reads the key ID and heartbeats, which the first start writes only after its
+// replan setup, so a browser whose first page is Settings would otherwise never see them.
+const deviceListeners = new Set<() => void>();
+function emitDeviceChanged(): void {
+  for (const listener of deviceListeners) listener();
+}
+/** Called after this install's key ID or its own heartbeat is written. Returns the unsubscribe. */
+export function subscribeDeviceChanged(listener: () => void): () => void {
+  deviceListeners.add(listener);
+  return () => {
+    deviceListeners.delete(listener);
+  };
+}
+
 /** This install's key ID, made once. Device-only: `device_` keys never sync. */
 export async function ensureDeviceKeyId(db: DatabaseExecutor): Promise<string> {
   const existing = await readDeviceKeyId(db);
   if (existing) return existing;
   const keyId = newKeyId();
   await putUserSetting(db, DEVICE_KEY_ID_KEY, keyId);
+  emitDeviceChanged();
   return keyId;
 }
 
@@ -237,6 +252,7 @@ export async function noteDeviceActive(db: DatabaseExecutor, note: HeartbeatNote
       heartbeatKey(keyId),
       heartbeatValue({ date: note.today, at: now.toISOString(), version: note.version, platform: note.platform }),
     );
+    emitDeviceChanged();
   }
   for (const beat of beats) {
     if (beat.keyId !== keyId && beat.date <= addDays(note.today, -HEARTBEAT_PRUNE_DAYS)) {
