@@ -190,6 +190,22 @@ export function ownChoicesOf(settings: Pick<HabitSettings, "calmEvenings" | "zay
   return settings.ownChoices ?? { calmEvenings: settings.calmEvenings, zaytTalks: settings.zaytTalks, zaytSounds: settings.zaytSounds };
 }
 
+/**
+ * The switches today's study arm narrows (9.4, 9.6): on in the person's own choice (off for calm
+ * evenings) but not in force today. Settings says so under each one, so a switch never shows a
+ * choice that is not in force without a reason (GR1-01).
+ */
+export function studyNarrowedToday(
+  settings: Pick<HabitSettings, "calmEvenings" | "zaytTalks" | "zaytSounds" | "ownChoices">,
+): OwnChoices {
+  const own = ownChoicesOf(settings);
+  return {
+    calmEvenings: !own.calmEvenings && settings.calmEvenings,
+    zaytTalks: own.zaytTalks && !settings.zaytTalks,
+    zaytSounds: own.zaytSounds && !settings.zaytSounds,
+  };
+}
+
 /** Calm evenings in force on `date`: the person's choice or that date's study arm (9.4). */
 export function calmEveningsOn(
   settings: Pick<HabitSettings, "calmEvenings" | "zaytTalks" | "zaytSounds" | "ownChoices" | "study">,

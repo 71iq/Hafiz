@@ -106,3 +106,25 @@ it("shows the person's own Zayt talks and sounds choices on a study day that qui
     await store.close();
   }
 });
+
+it("says under a switch that today's study arm sets it, and only then (GR1-01, WP-23)", async () => {
+  const store = await openOutboxDatabase();
+  try {
+    // The person's own choice is talks and sounds on; today's arm keeps the voice plain.
+    const own = parseHabitSettings(new Map());
+    mockPrefs = { ...own, zaytTalks: false, ownChoices: { calmEvenings: false, zaytTalks: true, zaytSounds: true } };
+    for (const language of ["en", "ar"] as const) {
+      const view = render(<ZaytSettingsSection db={store.db} language={language} s={strings[language]} />);
+      // The switch keeps the person's own choice, with the line under it.
+      expect(view.getByRole("switch", { name: strings[language]["set.zayt.talks"] })).toBeChecked();
+      expect(view.getAllByText(strings[language]["set.studyToday"])).toHaveLength(1);
+      expect(view.getByTestId(`study-today-device_engagement_zayt_talks`)).toBeTruthy();
+      view.unmount();
+    }
+    mockPrefs = own;
+    const plain = render(<ZaytSettingsSection db={store.db} language="en" s={strings.en} />);
+    expect(plain.queryByText(strings.en["set.studyToday"])).toBeNull();
+  } finally {
+    await store.close();
+  }
+});

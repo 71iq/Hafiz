@@ -9,7 +9,14 @@ import type { AppDatabase } from "@/lib/database/types";
 import { deleteUserSetting, writeUserSetting } from "@/lib/database/user-settings";
 import { logEngagement } from "@/lib/engagement/log";
 import { clearCopyPacks, refreshCopyPacks } from "@/lib/engagement/copy-packs-load";
-import { COPY_PACKS_KEY, HABIT_SETTING_KEYS, ownChoicesOf, ZAYT_SOUNDS_KEY, ZAYT_TALKS_KEY } from "@/lib/habit/settings";
+import {
+  COPY_PACKS_KEY,
+  HABIT_SETTING_KEYS,
+  ownChoicesOf,
+  studyNarrowedToday,
+  ZAYT_SOUNDS_KEY,
+  ZAYT_TALKS_KEY,
+} from "@/lib/habit/settings";
 import { emitHabitChanged } from "@/lib/habit/use-habit-overview";
 import type { UIStrings } from "@/lib/i18n/strings";
 import { useZaytSettings } from "@/lib/zayt/presentation";
@@ -67,6 +74,10 @@ export function ZaytSettingsSection({ db, language, s }: { db: AppDatabase; lang
       setWriting(false);
     }
   };
+  // WP-23: a switch that today's study arm narrows says so, once, under the switch (GR1-01).
+  const narrowed = effective ? studyNarrowedToday(effective) : null;
+  const studyKeeps = (key: string) =>
+    !!narrowed && pending?.key !== key && ((key === ZAYT_TALKS_KEY && narrowed.zaytTalks) || (key === ZAYT_SOUNDS_KEY && narrowed.zaytSounds));
   const row = (key: string, title: string, hint: string, active: boolean) => (
     <MirroredRow dir={dir} className="items-center justify-between gap-3">
       {key === showKey && shown && <ZaytStill tier="S" height={40} />}
@@ -77,6 +88,11 @@ export function ZaytSettingsSection({ db, language, s }: { db: AppDatabase; lang
         <Text dir={dir} variant="caption">
           {hint}
         </Text>
+        {studyKeeps(key) ? (
+          <Text dir={dir} variant="caption" testID={`study-today-${key}`}>
+            {s["set.studyToday"]}
+          </Text>
+        ) : null}
       </View>
       <Switch
         accessibilityLabel={title}

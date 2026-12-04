@@ -8643,6 +8643,10 @@
   "en": "Evenings stay calm, with no talk of losing anything.",
   "ar": "تبقى الأمسيات هادئة، دون كلام عن خسارة أي شيء."
  },
+ "set.studyToday": {
+  "en": "Today the study sets this one for you. Your own choice stays saved.",
+  "ar": "اليوم تضبط الدراسة هذا الخيار، ويبقى اختيارك محفوظًا."
+ },
  "set.clearDone": {
   "en": "Cleared from this device.",
   "ar": "مُسحت من هذا الجهاز."

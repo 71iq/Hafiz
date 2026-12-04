@@ -35,7 +35,7 @@ import { engagementTimes } from "@/lib/engagement/clock";
 import { realDeadline } from "@/lib/engagement/deadline";
 import { countFullWeeks, deriveFacts, isFullWeek } from "@/lib/engagement/facts";
 import { monthGoalForSettings } from "@/lib/engagement/month";
-import { parseHabitSettings } from "@/lib/habit/settings";
+import { parseHabitSettings, studyNarrowedToday } from "@/lib/habit/settings";
 import { describeStep, forecastStep, formatStep, makeUpStep } from "@/lib/engagement/step";
 import { WIRD_TYPES } from "@/lib/notifications/types";
 import {
@@ -2136,5 +2136,22 @@ describe("GR1-01 honesty and coherence", () => {
       expect(Object.keys(map).filter((key) => key.startsWith("achievementRarity."))).toEqual([]);
       expect(map.boardSubtitle).not.toMatch(/rank|consisten|مرتبة|المواظبة/i);
     }
+  });
+
+  it("names each switch a study arm narrows today, and no other (WP-23, 9.6)", () => {
+    const own = { calmEvenings: false, zaytTalks: true, zaytSounds: true };
+    // Today's arm: calm evenings and quiet sounds, the voice as chosen.
+    expect(studyNarrowedToday({ calmEvenings: true, zaytTalks: true, zaytSounds: false, ownChoices: own })).toEqual({
+      calmEvenings: true,
+      zaytTalks: false,
+      zaytSounds: true,
+    });
+    // No arm, or a choice already as narrow as the arm: nothing to say.
+    expect(studyNarrowedToday({ ...own, ownChoices: own })).toEqual({ calmEvenings: false, zaytTalks: false, zaytSounds: false });
+    expect(studyNarrowedToday({ calmEvenings: true, zaytTalks: false, zaytSounds: false })).toEqual({
+      calmEvenings: false,
+      zaytTalks: false,
+      zaytSounds: false,
+    });
   });
 });

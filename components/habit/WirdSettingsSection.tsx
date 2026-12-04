@@ -35,6 +35,7 @@ import {
   MAX_HIJRI_OFFSET,
   MONTH_GOAL_OPTIONS,
   ownChoicesOf,
+  studyNarrowedToday,
   PROFILE_KEY,
   readHabitSettings,
   type HabitSettings,
@@ -297,6 +298,12 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
               <Text dir={dir} variant="caption">
                 {s["set.calmEveningsHint"]}
               </Text>
+              {/* WP-23: today's study arm keeps evenings calm though the switch is off (GR1-01). */}
+              {studyNarrowedToday(settings).calmEvenings ? (
+                <Text dir={dir} variant="caption" testID="study-today-calm">
+                  {s["set.studyToday"]}
+                </Text>
+              ) : null}
             </View>
             <Switch
               accessibilityLabel={s["set.calmEvenings"]}

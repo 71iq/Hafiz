@@ -1221,6 +1221,7 @@ export const COPY_META = {
   "set.exact.allow": { surface: "settings", family: "set", voice: "plain" },
   "set.calmEvenings": { surface: "settings", family: "set", voice: "plain" },
   "set.calmEveningsHint": { surface: "settings", family: "set", voice: "plain" },
+  "set.studyToday": { surface: "settings", family: "set", voice: "plain" },
   "set.clearDone": { surface: "settings", family: "set", voice: "plain" },
   "set.removeReasonsDone": { surface: "settings", family: "set", voice: "plain" },
   "set.removeReasonsFailed": { surface: "settings", family: "set", voice: "plain" },
