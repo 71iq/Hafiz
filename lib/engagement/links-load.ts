@@ -1,11 +1,13 @@
 import { z } from "zod";
 import { useAuthStore } from "@/lib/auth/store";
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
+import { hasCompletedAccountRestore, readRestorePause } from "@/lib/database/sync";
 import { putUserSetting, removeUserSetting } from "@/lib/database/user-settings";
 import { readEngagementLog } from "@/lib/engagement/log";
 import {
   linkCacheSchema,
   linkDayRows,
+  linkZoneName,
   parseAccountLinks,
   parseDeviceLinks,
   type LinkCache,
@@ -273,6 +275,31 @@ export async function createChildTeacherInvite(
 let lastPull = 0;
 let inFlight: Promise<LinkCache | null> | null = null;
 
+/** When this JavaScript run started: a sync pull that started later reflects this run's account data. */
+const RUN_STARTED_AT = Date.now();
+/** The account this run last posted for, and since when the run has known it. */
+let accountSince: { userId: string; at: number } | null = null;
+
+/**
+ * D-52, 6.9: whether this device's habit days are the account's own and current enough to post.
+ * The account's restore is complete here, no restore consent or pause is waiting, and a complete
+ * sync pull has started since this run (or this account's sign-in) began. Before that, a new phone,
+ * a stale web tab or a second device would post its old copy as the account's days. The server never
+ * lowers a date either; this keeps a device from posting a copy it has not caught up yet.
+ */
+async function daysCurrentFor(db: AppDatabase, userId: string, now: Date): Promise<boolean> {
+  if (accountSince?.userId !== userId) {
+    accountSince = { userId, at: accountSince === null ? Math.min(RUN_STARTED_AT, now.getTime()) : now.getTime() };
+  }
+  const [restored, pause, pulledAt] = await Promise.all([
+    hasCompletedAccountRestore(db, userId),
+    readRestorePause(db, userId),
+    readLinkValue(db, "last_pull_at"),
+  ]);
+  const pulled = pulledAt ? Date.parse(pulledAt) : Number.NaN;
+  return restored && pause === null && Number.isFinite(pulled) && pulled >= accountSince.at;
+}
+
 /**
  * Posts this device's settled days to its links and pulls what each link may see, then stores the
  * result. Offline or refused, the last pull stays and nothing else waits (P-01, `link.offline`). A
@@ -295,6 +322,7 @@ export async function refreshLinks(
 export function resetLinkPullForTests(): void {
   lastPull = 0;
   inFlight = null;
+  accountSince = null;
 }
 
 async function pull(db: AppDatabase, now: Date): Promise<LinkCache | null> {
@@ -320,14 +348,21 @@ async function pull(db: AppDatabase, now: Date): Promise<LinkCache | null> {
     makeUpPending: overview.streak.makeUpPending,
     recitedToday,
   });
-  const tz = deviceTimeZone(now);
-  lastPull = now.getTime();
+  const tz = linkZoneName(deviceTimeZone(now));
+  const userId = useAuthStore.getState().user?.id ?? null;
+  // A signed-in device posts only once its copy of the account's days is current; until then it
+  // still pulls, and the next pull after a sync (use-link-pulls) posts, so the 5-minute wait is not
+  // started. A child device without an account has nothing to restore.
+  const current = userId === null || (await daysCurrentFor(db, userId, now));
+  if (current) lastPull = now.getTime();
 
   if (child) {
     const token = await readLinkToken(db);
     if (!token) return keep(db, previous, null);
     const streak = settings.showStreak ? overview.streak.length : null;
-    const posted = await deviceCall("link-days", { action: "post", token, days: rows, tz, streak });
+    const posted = current
+      ? await deviceCall("link-days", { action: "post", token, days: rows, tz, streak })
+      : ({ ok: true, payload: null } as const);
     if (!posted.ok && posted.error !== "offline")
       return keep(db, previous, posted.error === "unknown_device" || posted.error === "disabled" ? null : previous);
     const pulled = await deviceCall("link-days", { action: "pull", token });
@@ -339,9 +374,8 @@ async function pull(db: AppDatabase, now: Date): Promise<LinkCache | null> {
     return store(db, { mode: "device", userId: null, fetchedAt: now.toISOString(), links });
   }
 
-  const userId = useAuthStore.getState().user?.id ?? null;
   if (!userId) return keep(db, previous, null);
-  const posted = await accountCall("link_post_days", { day_rows: rows, tz });
+  const posted = current ? await accountCall("link_post_days", { day_rows: rows, tz }) : { ok: true as const };
   if (!posted.ok && posted.error !== "offline" && posted.error !== "failed") return keep(db, previous, null);
   const viewed = await accountCall("link_view", {});
   if (!viewed.ok) return keep(db, previous, viewed.error === "offline" || viewed.error === "failed" ? previous : null);

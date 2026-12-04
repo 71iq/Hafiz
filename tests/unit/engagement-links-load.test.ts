@@ -61,6 +61,7 @@ const LINK = {
   created_at: "2026-11-01T10:00:00Z",
 };
 const offline = Object.assign(new Error("offline"), { failure: { kind: "offline" } });
+const RESTORE_KEY = (userId: string) => `sync_account_restore_${userId}_20260614_account_restore_v1`;
 
 function server(handlers: Record<string, (args: Record<string, unknown>) => unknown>) {
   mockRpc.mockImplementation(async (fn: string, args: Record<string, unknown>) => {
@@ -80,7 +81,14 @@ describe("links on the network (6.9, P-01)", () => {
     resetLinkPullForTests();
     mockAuth.user = { id: "user-a" };
     mockProfile = "self";
+    // This account's restore is done and a sync pull ran in this run, so its days may be posted.
+    setting(RESTORE_KEY("user-a"), "true");
+    setting("last_pull_at", NOW.toISOString());
   });
+  const setting = (key: string, value: string) =>
+    store.sql
+      .prepare("INSERT OR REPLACE INTO user_settings (key, value, updated_at, deleted_at) VALUES (?, ?, ?, NULL)")
+      .run(key, value, NOW.toISOString());
   afterEach(async () => {
     await store.close();
   });
@@ -109,6 +117,63 @@ describe("links on the network (6.9, P-01)", () => {
     expect(changed).toHaveBeenCalledTimes(1);
     // The order matters: the view comes after this device's own post.
     expect(mockRpc.mock.calls.map((call) => call[0])).toEqual(["links_enabled", "link_post_days", "link_view"]);
+  });
+
+  it("posts no days before this account's restore and a sync pull in this run, then posts after the sync", async () => {
+    const posted: unknown[] = [];
+    server({
+      links_enabled: () => true,
+      link_post_days: (args) => {
+        posted.push(args);
+        return { ok: true, written: 30 };
+      },
+      link_view: () => ({ ok: true, links: [LINK] }),
+    });
+    // A new phone: the restore has not finished (it may wait for consent). The pull still reads links.
+    store.sql.prepare("DELETE FROM user_settings WHERE key = ?").run(RESTORE_KEY("user-a"));
+    expect((await refreshLinks(store.db, { now: NOW }))?.links).toHaveLength(1);
+    expect(posted).toHaveLength(0);
+    // A restore waiting for consent stores a pause; still no post.
+    setting(RESTORE_KEY("user-a"), "true");
+    setting(
+      "device_sync_restore_pause_user-a",
+      JSON.stringify({ version: 1, state: "pending_consent", updated_at: NOW.toISOString() }),
+    );
+    await refreshLinks(store.db, { now: NOW });
+    expect(posted).toHaveLength(0);
+    // A stale web copy: the last sync pull started before this run.
+    store.sql.prepare("DELETE FROM user_settings WHERE key = ?").run("device_sync_restore_pause_user-a");
+    setting("last_pull_at", "2026-11-20T08:00:00.000Z");
+    await refreshLinks(store.db, { now: NOW });
+    expect(posted).toHaveLength(0);
+    // The sync pull finishes; the next pull (not forced, within 5 minutes) posts at once.
+    setting("last_pull_at", new Date(NOW.getTime() + 30_000).toISOString());
+    await refreshLinks(store.db, { now: new Date(NOW.getTime() + 60_000) });
+    expect(posted).toHaveLength(1);
+  });
+
+  it("sends a zone Postgres reads the intended way when the device has no zone name", async () => {
+    const posted: { tz: string }[] = [];
+    server({
+      links_enabled: () => true,
+      link_post_days: (args) => {
+        posted.push(args as { tz: string });
+        return { ok: true };
+      },
+      link_view: () => ({ ok: true, links: [LINK] }),
+    });
+    const options = jest
+      .spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+      .mockReturnValue({ timeZone: "" } as Intl.ResolvedDateTimeFormatOptions);
+    const offset = jest.spyOn(Date.prototype, "getTimezoneOffset").mockReturnValue(-180);
+    try {
+      await refreshLinks(store.db, { now: NOW, force: true });
+    } finally {
+      options.mockRestore();
+      offset.mockRestore();
+    }
+    // UTC+3. Postgres reads "UTC+03:00" as three hours west of Greenwich.
+    expect(posted[0].tz).toBe("UTC-03:00");
   });
 
   it("keeps the last pull while offline, so Home and reminders still read it", async () => {

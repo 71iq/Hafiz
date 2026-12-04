@@ -9,6 +9,7 @@ import {
   linkDayRows,
   linkOffers,
   linksFor,
+  linkZoneName,
   parseAccountLinks,
   parseDeviceLinks,
   plannerCheer,
@@ -438,5 +439,14 @@ describe("the stored pull, read offline (P-01)", () => {
     save(LINK_CACHE_KEY, cache(`${TODAY}T16:00:00.000Z`));
     const other = await readLinkSurfaces(store.db, { child: false, keptToday: false, now, dateOf, userId: "user-b" });
     expect(other.links).toEqual([]);
+  });
+});
+
+describe("the zone a link post names", () => {
+  it("sends an IANA name as it is, and turns an offset into the POSIX form Postgres reads the same way", () => {
+    expect(linkZoneName("Asia/Riyadh")).toBe("Asia/Riyadh");
+    // Postgres reads "UTC+03:00" as three hours west of Greenwich; "UTC-03:00" is UTC+3.
+    expect(linkZoneName("UTC+03:00")).toBe("UTC-03:00");
+    expect(linkZoneName("UTC-05:30")).toBe("UTC+05:30");
   });
 });

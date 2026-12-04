@@ -291,6 +291,18 @@ export function plannerCheer(
   return null;
 }
 
+/**
+ * The zone name a link post sends. An IANA name goes as it is. Without one, lib/habit/dates.ts gives
+ * an ISO-style offset ("UTC+03:00", east positive), which Postgres reads as a POSIX zone, where the
+ * sign means west: "UTC+03:00" would be UTC-3 and the server would judge today against the wrong
+ * date. The POSIX form with the sign turned over ("UTC-03:00") is the same offset to Postgres.
+ */
+export function linkZoneName(zone: string): string {
+  const offset = /^UTC([+-])(\d{2}):(\d{2})$/.exec(zone);
+  if (!offset) return zone;
+  return `UTC${offset[1] === "+" ? "-" : "+"}${offset[2]}:${offset[3]}`;
+}
+
 /** The presets this side may send on a link (8.2.17, 6.9). "My day's kept. Yours?" needs today kept. */
 export function cheerChoices(link: LinkView, keptToday: boolean): LinkCheerKind[] {
   const all =

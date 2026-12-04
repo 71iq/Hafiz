@@ -3,11 +3,16 @@ import { AppState } from "react-native";
 import { useAuthStore } from "@/lib/auth/store";
 import { useDatabaseStatus } from "@/lib/database/provider";
 import { refreshLinks } from "@/lib/engagement/links-load";
+import { subscribeSyncCompleted } from "@/lib/sync/events";
 
 /**
  * Engagement spec v4, 6.9 and 3.13: pulls links when the app starts, comes to the foreground or the
  * signed-in account changes (at most every 5 minutes), and asks for the 2-hour background interval
  * while any link exists. Offline or with links off, this does nothing visible (P-01).
+ *
+ * A signed-in device posts its days only after this run's first sync pull, once no restore consent
+ * waits (links-load). A pull before that does not start the 5-minute wait, so the pull after a sync
+ * that moved rows, such as the account restore, posts at once.
  */
 export function useLinkPulls(): void {
   const { db, isReady } = useDatabaseStatus();
@@ -26,9 +31,11 @@ export function useLinkPulls(): void {
     const appState = AppState.addEventListener("change", (state) => {
       if (state === "active") pull(false);
     });
+    const unsubscribeSync = subscribeSyncCompleted(() => pull(false));
     return () => {
       active = false;
       appState.remove();
+      unsubscribeSync();
     };
   }, [db, isReady, userId]);
 }
