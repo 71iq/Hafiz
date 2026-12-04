@@ -7,8 +7,10 @@
  * (`habit_celebrated_<monthId>_met`, 6.5), so a later change of the goal's share never takes back a
  * celebrated month, plus every ended month since the plan start whose synced habit days met the goal
  * (GR1-01): months before the month goal existed, or met on a device that never showed the session
- * end, were never celebrated. Habit days sync, so every device counts the same months. The current
- * month counts once it is met.
+ * end, were never celebrated. The current month counts once it is met. Months are counted in one
+ * calendar, the one the ring uses now: a celebrated month from the other calendar (the UI language
+ * or habit_month_calendar changed since) counts as the month its first day falls in, so a Hijri
+ * month and the Gregorian months it overlaps are not counted twice.
  *
  * M-20 (9.1) needs one device-only `month` row per ended month with whether its ring filled;
  * recordEndedMonth writes it the first time Home loads in a new month.
@@ -18,7 +20,7 @@ import { countFullWeeks, isWirdDay, planStartOf } from "@/lib/engagement/facts";
 import { logEngagement, readEngagementLog } from "@/lib/engagement/log";
 import { monthGoalForSettings, type MonthGoal, type MonthGoalSettings } from "@/lib/engagement/month";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
-import { CELEBRATED_PREFIX } from "@/lib/habit/settings";
+import { CELEBRATED_PREFIX, type MonthCalendar } from "@/lib/habit/settings";
 import type { HabitDay } from "@/lib/habit/types";
 import type { HijriDate } from "@/lib/notifications/ramadan";
 
@@ -48,6 +50,48 @@ export type MonthsMet = Readonly<{
 const MONTHS_BACK_MAX = 600;
 
 /**
+ * The celebrated month ids in the calendar the ring uses today (GR1-01). A celebrated id from the other
+ * calendar becomes the id of the month its first day falls in. One the device cannot place (no Hijri
+ * calendar here) is kept as it is.
+ */
+function celebratedInOneCalendar(
+  input: Readonly<{
+    today: LocalDate;
+    celebrated: Iterable<string>;
+    settings: MonthGoalSettings;
+    language: "en" | "ar";
+    hijri?: (date: LocalDate) => HijriDate | null;
+  }>,
+): Set<string> {
+  // Only the span matters here, so the share is forced on and no days are read.
+  const spanOf = (date: LocalDate, monthCalendar: MonthCalendar | null) =>
+    monthGoalForSettings({
+      days: [],
+      date,
+      settings: { ...input.settings, monthGoal: input.settings.monthGoal ?? 100, monthCalendar },
+      language: input.language,
+      hijri: input.hijri,
+    })!;
+  const calendar = spanOf(input.today, input.settings.monthCalendar).calendar;
+  const prefix = calendar === "hijri" ? "h:" : "g:";
+  const other: MonthCalendar = calendar === "hijri" ? "gregorian" : "hijri";
+  const ids = new Set<string>();
+  const others = new Set<string>();
+  for (const id of monthsMetFrom(input.celebrated)) (id.startsWith(prefix) ? ids : others).add(id);
+  let cursor = input.today;
+  for (let step = 0; step < MONTHS_BACK_MAX && others.size > 0; step += 1) {
+    const span = spanOf(cursor, other);
+    if (span.calendar !== other) break;
+    if (others.delete(span.id)) ids.add(spanOf(span.first, calendar).id);
+    // Walking back, a month earlier than every id left means none of them is a real past month.
+    if ([...others].every((id) => id > span.id)) break;
+    cursor = addDays(span.first, -1);
+  }
+  for (const id of others) ids.add(id);
+  return ids;
+}
+
+/**
  * Months with the goal met (D-36, 9.2 rh.months). While the goal is off only celebrated months count,
  * since there is no share to judge an ended month by.
  */
@@ -62,7 +106,7 @@ export function monthsMetOf(
     hijri?: (date: LocalDate) => HijriDate | null;
   }>,
 ): MonthsMet {
-  const ids = new Set(monthsMetFrom(input.celebrated));
+  const ids = new Set(celebratedInOneCalendar(input));
   const percent = input.settings.monthGoal;
   const goal = (date: LocalDate) =>
     monthGoalForSettings({ days: input.days, date, settings: input.settings, language: input.language, hijri: input.hijri });

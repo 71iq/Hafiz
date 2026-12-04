@@ -118,6 +118,31 @@ describe("records (6.6, D-04)", () => {
     expect([off.monthsMet, off.monthsEnded]).toEqual([1, 0]);
   });
 
+  it("GR1-01: counts months in one calendar when celebration keys came from the other", () => {
+    // Umm al-Qura: Safar 1448 starts 2026-07-15, Rabi I 08-14, Rabi II 09-12, Jumada I 10-12, Jumada II 11-11.
+    // An Arabic-UI user (calendar unset, so Hijri) kept every day and celebrated four Hijri months.
+    const days = run("2026-07-15", 121);
+    const celebrated = ["02", "03", "04", "05"].map((month) => `habit_celebrated_h:1448-${month}_met`);
+    const settings = parseHabitSettings(new Map([["habit_month_goal", "80"]]), "2026-07-15");
+    const view = (language: "en" | "ar") =>
+      progressRecordsOf({ days, today: "2026-11-12", weekStart: 1, celebrated, settings, language, hijri: () => null });
+    // English backfills July to October in Gregorian; each Hijri key falls in one of those, so 4, not 8.
+    expect([view("en").monthsMet, view("en").monthsEnded]).toEqual([4, 4]);
+    expect([view("ar").monthsMet, view("ar").monthsEnded]).toEqual([4, 4]);
+    // A celebrated month in the other calendar still counts once when the backfill judged it unmet.
+    const sparse = progressRecordsOf({
+      days: run("2026-09-12", 30),
+      today: "2026-11-12",
+      weekStart: 1,
+      celebrated: ["habit_celebrated_h:1448-04_met"],
+      settings: parseHabitSettings(new Map([["habit_month_goal", "80"]]), "2026-09-01"),
+      language: "en",
+      hijri: () => null,
+    });
+    // September: 19 wird days of 30 planned, October 11 of 31, both under 80 percent; Rabi II counts as September.
+    expect([sparse.monthsMet, sparse.monthsEnded]).toEqual([1, 2]);
+  });
+
   it("counts this Hijri year's wird days from its first day only", () => {
     // A stub: 1 Muharram 1449 falls on 2027-06-06.
     const hijri = (date: LocalDate) =>
