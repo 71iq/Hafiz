@@ -141,8 +141,12 @@ const SEASON_STATES: Readonly<Record<Season, readonly LifecycleState[]>> = {
 /** 3.1 season: the invitations a date can carry (8.2.15). */
 export type Season = "ramadan" | "muharram" | "shawwal";
 
-/** 3.17: a cheer from a linked person, waiting for the receiver's next reminder on its date. */
-export type PendingCheer = Readonly<{ kind: CheerKind; buddy: string; localDate: LocalDate }>;
+/**
+ * 3.17: a cheer from a linked person, waiting for the receiver's next reminder on its date. A wave
+ * (GR1-03) carries `until`, 3 days after it was sent, and rides the next reminder before then on any
+ * date, a comeback note included.
+ */
+export type PendingCheer = Readonly<{ kind: CheerKind; buddy: string; localDate: LocalDate; until?: Date | null }>;
 
 /** NOT-09, spec 8.11. */
 export type BackoffLevel = 0 | 1 | 2;
@@ -1360,14 +1364,16 @@ export function planNotifications(input: PlannerInput): PlanResult {
   }
 
   // 3.17: a pending cheer rides the next wird-type notification still planned today before R_day,
-  // outside the quiet night and other than the merged al-Kahf, as a prefix and that slot's clause.
+  // outside the quiet night and other than the merged al-Kahf, as a prefix and that slot's clause. A
+  // wave with `until` may ride the next such notification on a later date, before `until` (GR1-03).
   let cheerPlaced = false;
   const cheer = input.cheer ?? null;
-  if (cheer && cheer.localDate === today) {
-    const night = engagementFor(today);
-    const index = slots.findIndex(
-      (slot) =>
-        slot.localDate === today &&
+  const waveUntil = cheer?.until ?? null;
+  if (cheer && (cheer.localDate === today || waveUntil !== null)) {
+    const index = slots.findIndex((slot) => {
+      if (waveUntil ? slot.at.getTime() >= waveUntil.getTime() : slot.localDate !== today) return false;
+      const night = engagementFor(slot.localDate);
+      return (
         !slot.existingOnly &&
         isWirdNotification(slot.type, slot.templateId) &&
         // The merged al-Kahf line names al-Kahf and opens it, so a cheer and the step clause in its
@@ -1375,8 +1381,9 @@ export function planNotifications(input: PlannerInput): PlanResult {
         !isMergedKahf(slot.type, slot.templateId) &&
         slot.at.getTime() > now.getTime() &&
         slot.at.getTime() < night.sleepDayAt.getTime() &&
-        !inQuietNight(night, slot.at),
-    );
+        !inQuietNight(night, slot.at)
+      );
+    });
     if (index >= 0) {
       const slot = slots[index];
       slots[index] = {

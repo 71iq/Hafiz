@@ -17,7 +17,8 @@ import {
   type LinkCache,
   type LinkView,
 } from "@/lib/engagement/links";
-import { LINK_CACHE_KEY, LINK_CUES_KEY, readLinkSurfaces, recordCheerSlot } from "@/lib/engagement/links-read";
+import { LINK_CACHE_KEY, LINK_CHEERS_OFF_KEY, LINK_CUES_KEY, readLinkSurfaces, recordCheerSlot } from "@/lib/engagement/links-read";
+import { linkReadFacts } from "@/lib/engagement/lifecycle";
 import { openOutboxDatabase, type OutboxDatabase } from "@/tests/jest/outbox-sqlite";
 
 /**
@@ -267,7 +268,7 @@ describe("cheers (3.17, 8.2.17)", () => {
       ["cheer", "Maryam"],
     ]);
     // "Heard you today" shows on Home only, so the reminder carries the buddy's cheer.
-    expect(plannerCheer(cheers)).toEqual({ kind: "cheer", from: "Maryam", key: `${ID(1)}|${TODAY}T15:00:00.000Z` });
+    expect(plannerCheer(cheers)).toEqual({ kind: "cheer", from: "Maryam", key: `${ID(1)}|${TODAY}T15:00:00.000Z`, until: null });
     expect(plannerCheer(cheers.filter((cheer) => cheer.kind === "heard"))).toBeNull();
   });
 
@@ -384,7 +385,12 @@ describe("the stored pull, read offline (P-01)", () => {
       ]),
     );
     const open = await readLinkSurfaces(store.db, { child: false, keptToday: false, now, dateOf, userId: "user-a" });
-    expect(open.plannerCheer).toEqual({ kind: "wave", from: "Maryam", key: `${ID(1)}|${TODAY}T15:00:00.000Z` });
+    expect(open.plannerCheer).toEqual({
+      kind: "wave",
+      from: "Maryam",
+      key: `${ID(1)}|${TODAY}T15:00:00.000Z`,
+      until: "2026-12-07T15:00:00.000Z",
+    });
     const kept = await readLinkSurfaces(store.db, { child: false, keptToday: true, now, dateOf, userId: "user-a" });
     expect(kept.cheers).toHaveLength(1);
     expect(kept.plannerCheer).toBeNull();
@@ -433,6 +439,93 @@ describe("the stored pull, read offline (P-01)", () => {
       ]),
     );
     expect((await read(`${TODAY}T16:00:00.000Z`)).plannerCheer?.kind).toBe("cheer");
+  });
+
+  it("holds the buddy row, the buddy evening and the contingent cheer in a lapse or the return week (GR1-03)", async () => {
+    save(
+      LINK_CACHE_KEY,
+      cache(`${TODAY}T16:00:00.000Z`, [
+        link({
+          cheersIn: [
+            { kind: "wave", localDate: TODAY, at: `${TODAY}T09:00:00.000Z` },
+            { kind: "together", localDate: TODAY, at: `${TODAY}T15:00:00.000Z` },
+          ],
+        }),
+      ]),
+    );
+    const read = (hold: boolean) =>
+      readLinkSurfaces(store.db, { child: false, keptToday: false, now, dateOf, userId: "user-a", hold });
+    const open = await read(false);
+    expect(open.homeBuddies).toEqual(["Maryam"]);
+    expect(open.plannerCheer?.kind).toBe("together");
+    const held = await read(true);
+    expect(held.homeBuddies).toEqual([]);
+    expect(held.buddy).toBeNull();
+    // The wave asks nothing of the receiver, so it still comes, on Home and in the next reminder.
+    expect(held.cheers.map((cheer) => cheer.kind)).toEqual(["wave"]);
+    expect(held.plannerCheer?.kind).toBe("wave");
+  });
+
+  it("derives the hold from the days: a lapse of 2 or more and the 7 days after a return", () => {
+    const run = (end: LocalDate, length: number): HabitDay[] =>
+      Array.from({ length }, (_, i) => ({ localDate: addDays(end, -(length - 1 - i)), status: "done" as DayStatus, fullMet: false }));
+    expect(linkReadFacts([], TODAY)).toEqual({ hold: false, lastKept: null });
+    expect(linkReadFacts(run(addDays(TODAY, -1), 10), TODAY)).toEqual({ hold: false, lastKept: addDays(TODAY, -1) });
+    expect(linkReadFacts(run(addDays(TODAY, -3), 10), TODAY).hold).toBe(true);
+    // Back on TODAY - 2 after 9 days away: still the return week.
+    const back = [...run(addDays(TODAY, -12), 5), ...run(addDays(TODAY, -2), 3)];
+    expect(linkReadFacts(back, TODAY).hold).toBe(true);
+    expect(linkReadFacts(back, addDays(TODAY, 4)).hold).toBe(true);
+    const later = [...back, ...run(addDays(TODAY, 5), 6)];
+    expect(linkReadFacts(later, addDays(TODAY, 5)).hold).toBe(false);
+  });
+
+  it("hides one person's cheers on Home and in reminders when their switch is off (GR1-03)", async () => {
+    save(
+      LINK_CACHE_KEY,
+      cache(`${TODAY}T16:00:00.000Z`, [
+        link({ cheersIn: [{ kind: "cheer", localDate: TODAY, at: `${TODAY}T15:00:00.000Z` }] }),
+        link({ id: ID(2), name: "Huda", cheersIn: [{ kind: "wave", localDate: TODAY, at: `${TODAY}T14:00:00.000Z` }] }),
+      ]),
+    );
+    save(LINK_CHEERS_OFF_KEY, [ID(1)]);
+    const surfaces = await readLinkSurfaces(store.db, { child: false, keptToday: false, now, dateOf, userId: "user-a" });
+    expect(surfaces.cheers.map((cheer) => cheer.from)).toEqual(["Huda"]);
+    expect(surfaces.plannerCheer?.from).toBe("Huda");
+    // "Kept today" is not a cheer; the row still names Maryam.
+    expect(surfaces.homeBuddies).toContain("Maryam");
+  });
+
+  it("lets a wave reach a buddy who has been away for up to 3 days, once, and nothing else waits (GR1-03)", async () => {
+    const waveAt = `${addDays(TODAY, -2)}T10:00:00.000Z`;
+    save(
+      LINK_CACHE_KEY,
+      cache(`${TODAY}T16:00:00.000Z`, [
+        link({
+          cheersIn: [
+            { kind: "wave", localDate: addDays(TODAY, -2), at: waveAt },
+            { kind: "cheer", localDate: addDays(TODAY, -1), at: `${addDays(TODAY, -1)}T10:00:00.000Z` },
+          ],
+        }),
+      ]),
+    );
+    const read = (lastKept: LocalDate | null, at = now) =>
+      readLinkSurfaces(store.db, { child: false, keptToday: false, now: at, dateOf, userId: "user-a", lastKept });
+    const away = await read(addDays(TODAY, -5));
+    expect(away.cheers.map((cheer) => cheer.kind)).toEqual(["wave"]);
+    expect(away.plannerCheer).toEqual({
+      kind: "wave",
+      from: "Maryam",
+      key: `${ID(1)}|${waveAt}`,
+      until: new Date(Date.parse(waveAt) + 3 * 86_400_000).toISOString(),
+    });
+    // Someone who kept a day after the wave came had it then.
+    expect((await read(addDays(TODAY, -1))).cheers).toEqual([]);
+    // Three days after it was sent, it is gone.
+    expect((await read(null, new Date(Date.parse(waveAt) + 3 * 86_400_000 + 1))).cheers).toEqual([]);
+    // Once a reminder carried it, it is not announced again.
+    await recordCheerSlot(store.db, away.plannerCheer!.key, new Date(`${TODAY}T17:00:00.000Z`), new Date(`${TODAY}T16:30:00.000Z`));
+    expect((await read(null)).plannerCheer).toBeNull();
   });
 
   it("never shows another account's pull on this device", async () => {

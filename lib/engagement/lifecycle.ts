@@ -7,8 +7,9 @@
  * state, because they stop reminders without changing where the user is in the lifecycle.
  */
 import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
-import type { DayMap } from "@/lib/habit/streak";
-import { gapOn, isKept, isWirdDay, lifetimeThrough, returnWeekDay, type EngagementFacts } from "@/lib/engagement/facts";
+import { toDayMap, type DayMap } from "@/lib/habit/streak";
+import type { HabitDay } from "@/lib/habit/types";
+import { gapOn, isKept, isWirdDay, lastWirdDay, lifetimeThrough, returnWeekDay, type EngagementFacts } from "@/lib/engagement/facts";
 
 export type LifecycleState =
   | "LS-0"
@@ -108,6 +109,27 @@ function stateOf(input: LifecycleInput, facts: LifecycleInput["facts"]): Lifecyc
     return "LS-4";
   // LS-3 needs 8 wird days. A user past the first week's 21 days with fewer is still building.
   return "LS-3";
+}
+
+/**
+ * GR1-03: someone with wird days behind them is in a lapse (a gap of 2 or more, LS-5 to LS-8 and
+ * LS-10) or the week after a return (LS-9). Home's buddy row, the buddy evening and the contingent
+ * cheer, which set their days beside someone else's, wait until this ends; a wave still comes.
+ */
+export function socialHoldOn(days: DayMap, today: LocalDate, restDays: (date: LocalDate) => boolean = () => false): boolean {
+  if (lifetimeThrough(days, today) === 0) return false;
+  if ((gapOn(days, today, restDays) ?? 0) >= 2) return true;
+  return returnWeekDay(days, today, restDays) !== null;
+}
+
+/** What a link read needs from the receiver's days: the GR1-03 hold and the latest wird day. */
+export function linkReadFacts(
+  days: readonly HabitDay[],
+  today: LocalDate,
+  restDays: (date: LocalDate) => boolean = () => false,
+): Readonly<{ hold: boolean; lastKept: LocalDate | null }> {
+  const map = toDayMap(days);
+  return { hold: socialHoldOn(map, today, restDays), lastKept: lastWirdDay(map, today) };
 }
 
 /** 3.10: the taper offer needs 60 days in LS-4 with 90 percent of them kept. */

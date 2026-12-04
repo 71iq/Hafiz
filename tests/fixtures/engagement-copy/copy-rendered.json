@@ -3576,26 +3576,26 @@
   "ar Maryam bint Abdullah": "احتُسب يوم ⁨Maryam bint Abdullah⁩، والآن يومك، والتشجيع عليّ: صفحة واحدة."
  },
  "notifTBuddyZ2": {
-  "en {\"unit\":\"pages\",\"pages\":1}": "News from ⁨Fatima⁩: kept today. And us? Tonight: 1 page.",
-  "ar {\"unit\":\"pages\",\"pages\":1}": "خبر من ⁨Fatima⁩: احتُسب اليوم. وماذا عنّا؟ الليلة: صفحة واحدة.",
-  "en {\"unit\":\"pages\",\"pages\":2}": "News from ⁨Fatima⁩: kept today. And us? Tonight: 2 pages.",
-  "ar {\"unit\":\"pages\",\"pages\":2}": "خبر من ⁨Fatima⁩: احتُسب اليوم. وماذا عنّا؟ الليلة: صفحتان.",
-  "en {\"unit\":\"pages\",\"pages\":0.5}": "News from ⁨Fatima⁩: kept today. And us? Tonight: half a page.",
-  "ar {\"unit\":\"pages\",\"pages\":0.5}": "خبر من ⁨Fatima⁩: احتُسب اليوم. وماذا عنّا؟ الليلة: نصف صفحة.",
-  "en {\"unit\":\"lessThanPage\"}": "News from ⁨Fatima⁩: kept today. And us? Tonight: less than a page.",
-  "ar {\"unit\":\"lessThanPage\"}": "خبر من ⁨Fatima⁩: احتُسب اليوم. وماذا عنّا؟ الليلة: أقل من صفحة.",
-  "en {\"unit\":\"minutes\",\"minutes\":10}": "News from ⁨Fatima⁩: kept today. And us? Tonight: 10 minutes.",
-  "ar {\"unit\":\"minutes\",\"minutes\":10}": "خبر من ⁨Fatima⁩: احتُسب اليوم. وماذا عنّا؟ الليلة: ١٠ دقائق.",
-  "en {\"unit\":\"newLines\",\"lines\":3}": "News from ⁨Fatima⁩: kept today. And us? Tonight: 3 new lines.",
-  "ar {\"unit\":\"newLines\",\"lines\":3}": "خبر من ⁨Fatima⁩: احتُسب اليوم. وماذا عنّا؟ الليلة: ٣ أسطر جديدة.",
-  "en {\"unit\":\"fewCards\"}": "News from ⁨Fatima⁩: kept today. And us? Tonight: a few cards.",
-  "ar {\"unit\":\"fewCards\"}": "خبر من ⁨Fatima⁩: احتُسب اليوم. وماذا عنّا؟ الليلة: بطاقات قليلة.",
-  "en Fatima": "News from ⁨Fatima⁩: kept today. And us? Tonight: 1 page.",
-  "ar Fatima": "خبر من ⁨Fatima⁩: احتُسب اليوم. وماذا عنّا؟ الليلة: صفحة واحدة.",
-  "en Ahmad": "News from ⁨Ahmad⁩: kept today. And us? Tonight: 1 page.",
-  "ar Ahmad": "خبر من ⁨Ahmad⁩: احتُسب اليوم. وماذا عنّا؟ الليلة: صفحة واحدة.",
-  "en Maryam bint Abdullah": "News from ⁨Maryam bint Abdullah⁩: kept today. And us? Tonight: 1 page.",
-  "ar Maryam bint Abdullah": "خبر من ⁨Maryam bint Abdullah⁩: احتُسب اليوم. وماذا عنّا؟ الليلة: صفحة واحدة."
+  "en {\"unit\":\"pages\",\"pages\":1}": "News from ⁨Fatima⁩: kept today. At your own pace: 1 page.",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "خبر من ⁨Fatima⁩: احتُسب اليوم، وعلى مهلك: صفحة واحدة.",
+  "en {\"unit\":\"pages\",\"pages\":2}": "News from ⁨Fatima⁩: kept today. At your own pace: 2 pages.",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "خبر من ⁨Fatima⁩: احتُسب اليوم، وعلى مهلك: صفحتان.",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "News from ⁨Fatima⁩: kept today. At your own pace: half a page.",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "خبر من ⁨Fatima⁩: احتُسب اليوم، وعلى مهلك: نصف صفحة.",
+  "en {\"unit\":\"lessThanPage\"}": "News from ⁨Fatima⁩: kept today. At your own pace: less than a page.",
+  "ar {\"unit\":\"lessThanPage\"}": "خبر من ⁨Fatima⁩: احتُسب اليوم، وعلى مهلك: أقل من صفحة.",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "News from ⁨Fatima⁩: kept today. At your own pace: 10 minutes.",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "خبر من ⁨Fatima⁩: احتُسب اليوم، وعلى مهلك: ١٠ دقائق.",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "News from ⁨Fatima⁩: kept today. At your own pace: 3 new lines.",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "خبر من ⁨Fatima⁩: احتُسب اليوم، وعلى مهلك: ٣ أسطر جديدة.",
+  "en {\"unit\":\"fewCards\"}": "News from ⁨Fatima⁩: kept today. At your own pace: a few cards.",
+  "ar {\"unit\":\"fewCards\"}": "خبر من ⁨Fatima⁩: احتُسب اليوم، وعلى مهلك: بطاقات قليلة.",
+  "en Fatima": "News from ⁨Fatima⁩: kept today. At your own pace: 1 page.",
+  "ar Fatima": "خبر من ⁨Fatima⁩: احتُسب اليوم، وعلى مهلك: صفحة واحدة.",
+  "en Ahmad": "News from ⁨Ahmad⁩: kept today. At your own pace: 1 page.",
+  "ar Ahmad": "خبر من ⁨Ahmad⁩: احتُسب اليوم، وعلى مهلك: صفحة واحدة.",
+  "en Maryam bint Abdullah": "News from ⁨Maryam bint Abdullah⁩: kept today. At your own pace: 1 page.",
+  "ar Maryam bint Abdullah": "خبر من ⁨Maryam bint Abdullah⁩: احتُسب اليوم، وعلى مهلك: صفحة واحدة."
  },
  "notifTBuddyZ3": {
   "en {\"unit\":\"pages\",\"pages\":1}": "⁨Fatima⁩ kept today. If yours is still open: 1 page.",
@@ -3838,12 +3838,12 @@
   "ar Maryam bint Abdullah": "تلويحة من ⁨Maryam bint Abdullah⁩."
  },
  "cheer.together.prefix": {
-  "en Fatima": "From ⁨Fatima⁩: \"My day's kept. Yours?\"",
-  "ar Fatima": "من ⁨Fatima⁩: «يومي احتُسب، فماذا عن يومك؟»",
-  "en Ahmad": "From ⁨Ahmad⁩: \"My day's kept. Yours?\"",
-  "ar Ahmad": "من ⁨Ahmad⁩: «يومي احتُسب، فماذا عن يومك؟»",
-  "en Maryam bint Abdullah": "From ⁨Maryam bint Abdullah⁩: \"My day's kept. Yours?\"",
-  "ar Maryam bint Abdullah": "من ⁨Maryam bint Abdullah⁩: «يومي احتُسب، فماذا عن يومك؟»"
+  "en Fatima": "From ⁨Fatima⁩: \"Done for today. Rooting for you.\"",
+  "ar Fatima": "من ⁨Fatima⁩: «أنهيتُ وِردي اليوم، وأنا معك.»",
+  "en Ahmad": "From ⁨Ahmad⁩: \"Done for today. Rooting for you.\"",
+  "ar Ahmad": "من ⁨Ahmad⁩: «أنهيتُ وِردي اليوم، وأنا معك.»",
+  "en Maryam bint Abdullah": "From ⁨Maryam bint Abdullah⁩: \"Done for today. Rooting for you.\"",
+  "ar Maryam bint Abdullah": "من ⁨Maryam bint Abdullah⁩: «أنهيتُ وِردي اليوم، وأنا معك.»"
  },
  "cheer.cheer.prefix": {
   "en Fatima": "A cheer from ⁨Fatima⁩.",
@@ -4811,6 +4811,14 @@
   "en Maryam bint Abdullah": "Tell me when ⁨Maryam bint Abdullah⁩ keeps today",
   "ar Maryam bint Abdullah": "إعلامي حين يُحتسب يوم ⁨Maryam bint Abdullah⁩"
  },
+ "link.showCheers": {
+  "en Fatima": "Show cheers from ⁨Fatima⁩",
+  "ar Fatima": "إظهار تحيات ⁨Fatima⁩",
+  "en Ahmad": "Show cheers from ⁨Ahmad⁩",
+  "ar Ahmad": "إظهار تحيات ⁨Ahmad⁩",
+  "en Maryam bint Abdullah": "Show cheers from ⁨Maryam bint Abdullah⁩",
+  "ar Maryam bint Abdullah": "إظهار تحيات ⁨Maryam bint Abdullah⁩"
+ },
  "link.shareTogether": {
   "en": "Show our days kept together",
   "ar": "إظهار أيامنا معًا"
@@ -4828,8 +4836,8 @@
   "ar": "تلويحة"
  },
  "link.cheer.together": {
-  "en": "\"My day's kept. Yours?\"",
-  "ar": "«يومي احتُسب، فماذا عن يومك؟»"
+  "en": "\"Done for today. Rooting for you.\"",
+  "ar": "«أنهيتُ وِردي اليوم، وأنا معك.»"
  },
  "link.cheer.cheer": {
   "en": "Cheer",

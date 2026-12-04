@@ -1127,6 +1127,32 @@ describe("the full planner (WP-09)", () => {
       expect(result.slots.filter((slot) => slot.cheer).map((slot) => slot.type)).toEqual(["streak_at_risk"]);
     });
 
+    it("lets a wave reach a buddy who is away on the next reminder within 3 days, a comeback note included (GR1-03)", () => {
+      // Away since 8 days ago: no reminder is left tonight, so a wave waits for the comeback note in 2 days.
+      const habit = { days: days(streak(20, -8)), pause: null };
+      const now = RIYADH.at(TODAY, 21 * 60 + 30);
+      const until = new Date(now.getTime() + 3 * 86_400_000);
+      const wave = { kind: "wave" as const, buddy: "Maryam", localDate: TODAY, until };
+      // An 08:00 anchor: the 05:20 default falls inside the quiet night, which a cheer never rides.
+      const prefs = prefsWith({ anchor: { kind: "clock", minutes: 8 * 60 } });
+      const result = planNotifications(input({ habit, now, prefs, cheer: wave }));
+      const carried = result.slots.filter((slot) => slot.cheer);
+      expect(result.cheerPlaced).toBe(true);
+      expect(carried).toHaveLength(1);
+      expect(carried[0].localDate > TODAY).toBe(true);
+      expect(carried[0].at.getTime()).toBeLessThan(until.getTime());
+      expect(carried[0].type).toBe("comeback");
+      // The first wird-type reminder after now carries it, whatever its type.
+      const first = result.slots.find((slot) => slot.at.getTime() > now.getTime() && WIRD_TYPES.has(slot.type) && !slot.existingOnly);
+      expect(carried[0].at).toEqual(first!.at);
+      // Any other cheer is for its own day only.
+      const plain = planNotifications(input({ habit, now, prefs, cheer: { ...wave, kind: "cheer", until: null } }));
+      expect(plain.cheerPlaced).toBe(false);
+      // And a wave whose 3 days end before the next reminder waits for Home.
+      const late = planNotifications(input({ habit, now, prefs, cheer: { ...wave, until: new Date(now.getTime() + 3_600_000) } }));
+      expect(late.cheerPlaced).toBe(false);
+    });
+
     it("never adds a notification, and waits for Home when nothing is left today", () => {
       const without = planNotifications(input({ now: RIYADH.at(TODAY, 21 * 60 + 30) }));
       const result = planNotifications(input({ cheer, now: RIYADH.at(TODAY, 21 * 60 + 30) }));

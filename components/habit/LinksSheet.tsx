@@ -29,11 +29,12 @@ import {
   redeemParentCode,
   refreshLinks,
   sendLinkCheer,
+  setLinkCheersShown,
   setLinkCue,
   setLinkShare,
   type LinkError,
 } from "@/lib/engagement/links-load";
-import { LINK_STALE_MS, readLinkCache, readLinkCuesOff, readLinkNotesSeen } from "@/lib/engagement/links-read";
+import { LINK_STALE_MS, readLinkCache, readLinkCheersOff, readLinkCuesOff, readLinkNotesSeen } from "@/lib/engagement/links-read";
 import { readBackgroundStandby } from "@/lib/engagement/standby-store";
 import { localDateOf, type LocalDate } from "@/lib/habit/dates";
 import { loadHabitOverview } from "@/lib/habit/queries";
@@ -57,6 +58,8 @@ type Loaded = Readonly<{
   keptToday: boolean;
   showStreak: boolean;
   cuesOff: ReadonlySet<string>;
+  /** GR1-03: links whose "Show cheers from" switch is off on this device. */
+  cheersOff: ReadonlySet<string>;
   notesSeen: ReadonlySet<string>;
   /** "Kept today" comes from a pull made today. */
   pulledToday: boolean;
@@ -93,9 +96,10 @@ export function LinksSheet({ open, onClose, db, language, onSignIn }: Props) {
       const request = ++live.current;
       const overview = await loadHabitOverview(db);
       if (pull) await refreshLinks(db, { force: true }).catch(() => null);
-      const [cache, cuesOff, notesSeen, standby] = await Promise.all([
+      const [cache, cuesOff, cheersOff, notesSeen, standby] = await Promise.all([
         readLinkCache(db),
         readLinkCuesOff(db),
+        readLinkCheersOff(db),
         readLinkNotesSeen(db),
         readBackgroundStandby(db, overview.today).catch(() => null),
       ]);
@@ -110,6 +114,7 @@ export function LinksSheet({ open, onClose, db, language, onSignIn }: Props) {
         keptToday: overview.streak.doneToday,
         showStreak: overview.settings.showStreak,
         cuesOff,
+        cheersOff,
         notesSeen,
         pulledToday: cache ? localDateOf(new Date(cache.fetchedAt)) === overview.today : false,
         stale: cache ? now - Date.parse(cache.fetchedAt) > LINK_STALE_MS : false,
@@ -301,6 +306,15 @@ export function LinksSheet({ open, onClose, db, language, onSignIn }: Props) {
                 t("link.keptCue", { buddy: link.name }),
                 !loaded.cuesOff.has(link.id),
                 (next) => void setLinkCue(db, link.id, next).then(() => load(false)),
+              )
+            : null}
+          {/* GR1-03: the sides a cheer can reach (a buddy, a teacher's learner, a parent's child) may
+              stop one person's cheers on this device, on Home and in reminders. */}
+          {link.role === "buddy" || link.role === "learner" || link.role === "child"
+            ? switchRow(
+                t("link.showCheers", { buddy: nameOf(link) }),
+                !loaded.cheersOff.has(link.id),
+                (next) => void setLinkCheersShown(db, link.id, next).then(() => load(false)),
               )
             : null}
           {choices.length > 0 ? (

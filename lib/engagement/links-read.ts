@@ -5,6 +5,7 @@ import {
   buddiesKeptToday,
   cheersToday,
   homeBuddies,
+  isContingentCheer,
   linkCacheSchema,
   linksFor,
   plannerCheer,
@@ -26,6 +27,8 @@ import { localDateOf, type LocalDate } from "@/lib/habit/dates";
  * - device_engagement_link_notes: links whose first-view note on days kept together was shown.
  * - device_engagement_link_cheer_slots: the reminder time each received cheer was planned on, so a
  *   cheer whose reminder time has passed is not announced again by a later replan (3.17).
+ * - device_engagement_link_cheers_off: links whose "Show cheers from {{buddy}}" is off (GR1-03): their
+ *   cheers show neither on Home nor in a reminder.
  * - device_link_token: a child device's link token. It is a credential for the parent's link, not
  *   something Hafiz learned, so it is outside the device_engagement_ prefix that "Clear my engagement
  *   data" removes. None of these keys sync.
@@ -34,6 +37,7 @@ export const LINK_CACHE_KEY = "device_engagement_links";
 export const LINK_CUES_KEY = "device_engagement_link_cues";
 export const LINK_NOTES_KEY = "device_engagement_link_notes";
 export const LINK_CHEER_SLOTS_KEY = "device_engagement_link_cheer_slots";
+export const LINK_CHEERS_OFF_KEY = "device_engagement_link_cheers_off";
 export const LINK_TOKEN_KEY = "device_link_token";
 
 export const linkIdList = z.array(z.string()).max(64);
@@ -64,13 +68,17 @@ export async function readLinkCuesOff(db: DatabaseExecutor): Promise<Set<string>
   return new Set(parseLinkJson(await readLinkValue(db, LINK_CUES_KEY), linkIdList) ?? []);
 }
 
+export async function readLinkCheersOff(db: DatabaseExecutor): Promise<Set<string>> {
+  return new Set(parseLinkJson(await readLinkValue(db, LINK_CHEERS_OFF_KEY), linkIdList) ?? []);
+}
+
 export async function readLinkNotesSeen(db: DatabaseExecutor): Promise<Set<string>> {
   return new Set(parseLinkJson(await readLinkValue(db, LINK_NOTES_KEY), linkIdList) ?? []);
 }
 
 const cheerSlots = z.array(z.object({ key: z.string(), at: z.string() })).max(64);
-/** A cheer is no longer read after 36 hours (link_view), so its slot is kept two days. */
-const CHEER_SLOT_KEEP_MS = 2 * 24 * 3_600_000;
+/** A wave is read for 3 days (link_view, WAVE_REACH_MS), so a cheer's slot is kept four. */
+const CHEER_SLOT_KEEP_MS = 4 * 24 * 3_600_000;
 
 /** The cheers a reminder already carried: their planned reminder time is at or before `now`. */
 export async function readSpentCheers(db: DatabaseExecutor, now: Date): Promise<Set<string>> {
@@ -123,8 +131,11 @@ export type LinkSurfaceState = Readonly<{
   buddy: Readonly<{ name: string; togetherDays: number | null }> | null;
   /** 3.17: cheers that arrived today, for Home. */
   cheers: readonly ReceivedCheer[];
-  /** The cheer for the next reminder today, with its cheerKey; one a reminder already carried is left out. */
-  plannerCheer: Readonly<{ kind: "wave" | "together" | "cheer"; from: string; key: string }> | null;
+  /**
+   * The cheer for the next reminder, with its cheerKey; one a reminder already carried is left out. A
+   * wave may ride a reminder until `until` (3 days after it was sent); any other cheer only today's.
+   */
+  plannerCheer: Readonly<{ kind: "wave" | "together" | "cheer"; from: string; key: string; until: string | null }> | null;
   /** The last pull is older than two background intervals (link.offline). */
   stale: boolean;
   /** When the last pull was made. */
@@ -147,6 +158,9 @@ export const LINK_STALE_MS = 4 * 3_600_000;
 /**
  * What Home and the planner show from the stored pull. `keptToday` drops the reminder cheer and the
  * buddy evening input once the receiver's day is kept (3.17, D-51); Home still shows today's cheers.
+ * `hold` (a lapse or the week after a return, GR1-03) drops what compares: the buddy row, the buddy
+ * evening and the contingent "together" cheer. A wave and a plain cheer still come. Cheers from a link
+ * whose "Show cheers" switch is off never show.
  */
 export async function readLinkSurfaces(
   db: DatabaseExecutor,
@@ -157,6 +171,10 @@ export async function readLinkSurfaces(
     dateOf?: (at: Date) => LocalDate;
     /** The signed-in account; read from the auth store when left out. */
     userId?: string | null;
+    /** GR1-03: the receiver is in a lapse or the return week (lifecycle.ts socialHoldOn). */
+    hold?: boolean;
+    /** The receiver's latest kept day, so a wave from an away day can still reach them (cheersToday). */
+    lastKept?: LocalDate | null;
   }>,
 ): Promise<LinkSurfaceState> {
   const cache = await readLinkCache(db);
@@ -165,17 +183,20 @@ export async function readLinkSurfaces(
   const links = linksFor(cache, { userId, child: input.child });
   if (links.length === 0) return NO_LINKS;
   const now = input.now ?? new Date();
-  const [cuesOff, spent] = await Promise.all([readLinkCuesOff(db), readSpentCheers(db, now)]);
+  const [cuesOff, spent, cheersOff] = await Promise.all([readLinkCuesOff(db), readSpentCheers(db, now), readLinkCheersOff(db)]);
   const dateOf = input.dateOf ?? localDateOf;
   const today = dateOf(now);
-  const cheers = cheersToday(links, { today, dateOf });
+  const hold = input.hold === true;
+  const cheers = cheersToday(links, { today, dateOf, now, lastKept: input.lastKept }).filter(
+    (cheer) => !cheersOff.has(cheer.linkId) && !(hold && isContingentCheer(cheer.kind)),
+  );
   // "Kept today" from a pull made on an earlier date says nothing about today.
   const pulledToday = dateOf(new Date(cache.fetchedAt)) === today;
-  const keptNames = input.keptToday || !pulledToday ? [] : buddiesKeptToday(links, cuesOff);
+  const keptNames = input.keptToday || !pulledToday || hold ? [] : buddiesKeptToday(links, cuesOff);
   const name = keptNames[0] ?? null;
   return {
     links,
-    homeBuddies: pulledToday ? homeBuddies(links) : [],
+    homeBuddies: pulledToday && !hold ? homeBuddies(links) : [],
     buddy: name ? { name, togetherDays: togetherForBuddy(links, name) } : null,
     cheers,
     // 3.17: a cheer to a receiver who already kept today adds nothing to a reminder, and a cheer a

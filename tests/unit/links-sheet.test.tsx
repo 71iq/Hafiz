@@ -4,7 +4,8 @@ import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { LinksSheet } from "@/components/habit/LinksSheet";
 import type { LinkView } from "@/lib/engagement/links";
-import { LINK_CACHE_KEY } from "@/lib/engagement/links-read";
+import { LINK_CACHE_KEY, LINK_CHEERS_OFF_KEY, readLinkCheersOff } from "@/lib/engagement/links-read";
+import { isSyncableUserSetting } from "@/lib/database/user-settings";
 import { BACKGROUND_STANDBY_KEY } from "@/lib/engagement/standby-store";
 import { localDateOf } from "@/lib/habit/dates";
 import { DirectionProvider } from "@/lib/ui/direction";
@@ -108,9 +109,9 @@ describe("LinksSheet (6.9)", () => {
     expect(view.getByLabelText('Share "Kept today"')).toBeTruthy();
     expect(view.getByLabelText("Show our days kept together")).toBeTruthy();
     expect(view.getByLabelText("Tell me when ⁨Maryam⁩ keeps today")).toBeTruthy();
-    // Today is not kept here, so "My day's kept. Yours?" is not offered.
+    // Today is not kept here, so the contingent preset is not offered.
     expect(view.getByText("Wave")).toBeTruthy();
-    expect(view.queryByText('"My day\'s kept. Yours?"')).toBeNull();
+    expect(view.queryByText('"Done for today. Rooting for you."')).toBeNull();
     await act(async () => fireEvent.press(view.getByText("Wave")));
     expect(mockCalls).toEqual(["cheer:wave"]);
     await waitFor(() =>
@@ -118,6 +119,22 @@ describe("LinksSheet (6.9)", () => {
         view.getByText("Sent. It shows with their next reminder or when they open Hafiz. One a day."),
       ).toBeTruthy(),
     );
+  });
+
+  it("turns one person's cheers off on this device with Show cheers from, in both languages (GR1-03)", async () => {
+    savePull([buddy]);
+    const view = renderSheet();
+    const label = "Show cheers from \u2068Maryam\u2069";
+    await waitFor(() => expect(view.getByLabelText(label)).toBeTruthy());
+    expect(view.getByLabelText(label).props.accessibilityState.checked).toBe(true);
+    await act(async () => fireEvent.press(view.getByLabelText(label)));
+    await waitFor(() => expect(view.getByLabelText(label).props.accessibilityState.checked).toBe(false));
+    expect([...(await readLinkCheersOff(store.db))]).toEqual([buddy.id]);
+    // Stored on this device only: the key is outside the synced settings.
+    expect(isSyncableUserSetting(LINK_CHEERS_OFF_KEY)).toBe(false);
+    view.unmount();
+    const ar = renderSheet("ar");
+    await waitFor(() => expect(ar.getByLabelText("إظهار تحيات \u2068Maryam\u2069")).toBeTruthy());
   });
 
   it("leaves only on a second tap", async () => {

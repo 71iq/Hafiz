@@ -563,6 +563,7 @@ export const COPY_META = {
   "link.together.note": { surface: "settings", family: "link", voice: "plain" },
   "link.together.hold": { surface: "settings", family: "link", voice: "plain" },
   "link.keptCue": { surface: "settings", family: "link", voice: "plain" },
+  "link.showCheers": { surface: "settings", family: "link", voice: "plain" },
   "link.shareTogether": { surface: "settings", family: "link", voice: "plain" },
   "link.shareKept": { surface: "settings", family: "link", voice: "plain" },
   "link.cheer": { surface: "settings", family: "link", voice: "plain" },

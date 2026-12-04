@@ -15,11 +15,13 @@ import {
 } from "@/lib/engagement/links";
 import {
   LINK_CACHE_KEY,
+  LINK_CHEERS_OFF_KEY,
   LINK_CUES_KEY,
   LINK_NOTES_KEY,
   LINK_TOKEN_KEY,
   parseLinkJson,
   readLinkCache,
+  readLinkCheersOff,
   readLinkCuesOff,
   readLinkNotesSeen,
   readLinkValue,
@@ -51,6 +53,15 @@ export async function setLinkCue(db: DatabaseExecutor, linkId: string, on: boole
   if (on) off.delete(linkId);
   else off.add(linkId);
   await putUserSetting(db, LINK_CUES_KEY, JSON.stringify([...off]));
+  emitLinksChanged();
+}
+
+/** GR1-03: "Show cheers from {{buddy}}", stored on this device only. Off hides that link's cheers everywhere. */
+export async function setLinkCheersShown(db: DatabaseExecutor, linkId: string, shown: boolean): Promise<void> {
+  const off = await readLinkCheersOff(db);
+  if (shown) off.delete(linkId);
+  else off.add(linkId);
+  await putUserSetting(db, LINK_CHEERS_OFF_KEY, JSON.stringify([...off]));
   emitLinksChanged();
 }
 
@@ -222,7 +233,7 @@ export async function sendLinkCheer(
   kind: LinkCheerKind,
   today: LocalDate,
 ): Promise<LinkResult> {
-  // "My day's kept. Yours?" needs today's kept row on the server first.
+  // The "together" preset needs today's kept row on the server first.
   if (kind === "together") await refreshLinks(db, { force: true });
   const result = await accountCall("link_send_cheer", { target_link: linkId, cheer_kind: kind, cheer_date: today });
   if (result.ok || (!result.ok && result.error === "already_sent")) await refreshLinks(db, { force: true });

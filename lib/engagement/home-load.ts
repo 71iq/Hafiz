@@ -34,7 +34,7 @@ import {
   type FinishStrongChoice,
 } from "@/lib/engagement/month";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
-import { lifecycleOf, type LifecycleState } from "@/lib/engagement/lifecycle";
+import { lifecycleOf, linkReadFacts, type LifecycleState } from "@/lib/engagement/lifecycle";
 import { seasonLinesOf, type RamadanPlan } from "@/lib/engagement/long-term";
 import { readRamadanPlan } from "@/lib/engagement/long-term-load";
 import { isRestDay } from "@/lib/habit/rest-days";
@@ -140,9 +140,11 @@ export async function loadHomeCardContext(db: AppDatabase, overview: HabitOvervi
     readAddressForm(db).catch(() => ({ form: "m" as const })),
     readSetting(db, ENGAGEMENT_LISTENER_KEY).catch(() => null),
     readRamadanPlan(db).catch(() => null),
-    readLinkSurfaces(db, { child: overview.settings.profile === "child", keptToday: overview.streak.doneToday }).catch(
-      () => NO_LINKS,
-    ),
+    readLinkSurfaces(db, {
+      child: overview.settings.profile === "child",
+      keptToday: overview.streak.doneToday,
+      ...linkReadFacts(overview.days, today, (date) => isRestDay(overview.settings.restWeekdays, date)),
+    }).catch(() => NO_LINKS),
   ]);
   const prayers = createPrayerTimesLookup(location);
   // 3.8: the learned reminder time, V, F and the night plan's R, as the reminder plan reads them.

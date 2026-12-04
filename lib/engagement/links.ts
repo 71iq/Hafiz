@@ -249,25 +249,55 @@ export function homeBuddies(links: readonly LinkView[]): string[] {
 
 export type ReceivedCheer = Readonly<{ linkId: string; kind: LinkCheerKind; from: string | null; at: string }>;
 
+/**
+ * GR1-03: a wave is the one preset that asks nothing of the receiver, so it may reach someone away:
+ * it waits up to 3 days for the receiver's next reminder or open. Every other cheer is for its day.
+ */
+export const WAVE_REACH_MS = 3 * 24 * 3_600_000;
+
+/** A cheer whose words depend on the sender's own day ("together"), held back while the receiver is away. */
+export function isContingentCheer(kind: LinkCheerKind): boolean {
+  return kind === "together";
+}
+
 /** One received cheer, for remembering that a reminder already carried it. */
 export function cheerKey(cheer: Pick<ReceivedCheer, "linkId" | "at">): string {
   return `${cheer.linkId}|${cheer.at}`;
 }
 
 /**
- * 3.17: the cheers that arrived on the receiver's today (by the receiver's clock), oldest first. Home
- * shows them all day, so cheer.sent ("or when they open Hafiz") stays true for a receiver who already
- * finished; only the reminder prefix stops once the day is kept (plannerCheer).
+ * 3.17: the cheers that arrived on the receiver's today (by the receiver's clock), oldest first. With
+ * `now` and `lastKept`, a wave from the last 3 days joins them while the receiver has kept no day
+ * since it came (GR1-03): it reaches a buddy who was away, and someone who was here that day already
+ * had it. Home shows them all day, so cheer.sent ("or when they open Hafiz") stays true for a receiver
+ * who already finished; only the reminder prefix stops once the day is kept (plannerCheer).
  */
 export function cheersToday(
   links: readonly LinkView[],
-  input: Readonly<{ today: LocalDate; dateOf: (at: Date) => LocalDate }>,
+  input: Readonly<{
+    today: LocalDate;
+    dateOf: (at: Date) => LocalDate;
+    now?: Date;
+    /** The receiver's latest kept day through today, or null for none. Left out, no older wave. */
+    lastKept?: LocalDate | null;
+  }>,
 ): ReceivedCheer[] {
   const out: ReceivedCheer[] = [];
+  const now = input.now?.getTime() ?? null;
   for (const link of links) {
     for (const cheer of link.cheersIn) {
       const at = new Date(cheer.at);
-      if (Number.isNaN(at.getTime()) || input.dateOf(at) !== input.today) continue;
+      if (Number.isNaN(at.getTime())) continue;
+      const date = input.dateOf(at);
+      const today = date === input.today;
+      const waveWaiting =
+        cheer.kind === "wave" &&
+        now !== null &&
+        input.lastKept !== undefined &&
+        (input.lastKept === null || input.lastKept < date) &&
+        at.getTime() <= now &&
+        now - at.getTime() < WAVE_REACH_MS;
+      if (!today && !waveWaiting) continue;
       out.push({ linkId: link.id, kind: cheer.kind, from: link.name, at: cheer.at });
     }
   }
@@ -282,11 +312,13 @@ export function cheersToday(
 export function plannerCheer(
   cheers: readonly ReceivedCheer[],
   spent: ReadonlySet<string> = new Set(),
-): Readonly<{ kind: "wave" | "together" | "cheer"; from: string; key: string }> | null {
+): Readonly<{ kind: "wave" | "together" | "cheer"; from: string; key: string; until: string | null }> | null {
   for (let index = cheers.length - 1; index >= 0; index -= 1) {
     const cheer = cheers[index];
     if (cheer.kind === "heard" || !cheer.from || spent.has(cheerKey(cheer))) continue;
-    return { kind: cheer.kind, from: cheer.from, key: cheerKey(cheer) };
+    // A wave rides the next reminder until 3 days after it was sent; any other cheer only today's.
+    const until = cheer.kind === "wave" ? new Date(Date.parse(cheer.at) + WAVE_REACH_MS).toISOString() : null;
+    return { kind: cheer.kind, from: cheer.from, key: cheerKey(cheer), until };
   }
   return null;
 }
@@ -303,7 +335,7 @@ export function linkZoneName(zone: string): string {
   return `UTC${offset[1] === "+" ? "-" : "+"}${offset[2]}:${offset[3]}`;
 }
 
-/** The presets this side may send on a link (8.2.17, 6.9). "My day's kept. Yours?" needs today kept. */
+/** The presets this side may send on a link (8.2.17, 6.9). The "together" preset ("Done for today. Rooting for you.") needs today kept. */
 export function cheerChoices(link: LinkView, keptToday: boolean): LinkCheerKind[] {
   const all =
     link.role === "buddy"

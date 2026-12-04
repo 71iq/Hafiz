@@ -133,6 +133,8 @@ import { readDailyDeckIds } from "@/lib/study/daily-decks";
 import type { NotificationLogRow, PlannedSlot, ReminderPrefs } from "@/lib/notifications/types";
 import { loadCopyPacks } from "@/lib/engagement/copy-packs-load";
 import { readLinkSurfaces, recordCheerSlot, NO_LINKS } from "@/lib/engagement/links-read";
+import { linkReadFacts } from "@/lib/engagement/lifecycle";
+import { isRestDay } from "@/lib/habit/rest-days";
 
 const DAY_MS = 86_400_000;
 /** Days of the log a run reads for caps, late reminders and Later; the line history reads 90. */
@@ -436,9 +438,14 @@ export async function loadReminderContext(
     readOwnDaySessionStartsSince(db, clock.at(today, 0)),
     // 6.8: the Shawwal step-down goes to users with a Ramadan plan.
     readRamadanPlan(db).catch(() => null),
-    readLinkSurfaces(db, { child: habitSettings.profile === "child", keptToday, now, dateOf: (at) => clock.dateOf(at) }).catch(
-      () => NO_LINKS,
-    ),
+    readLinkSurfaces(db, {
+      child: habitSettings.profile === "child",
+      keptToday,
+      now,
+      dateOf: (at) => clock.dateOf(at),
+      // GR1-03: a lapse or the return week holds the buddy evening and the contingent cheer back.
+      ...linkReadFacts(days, today, (date) => isRestDay(habitSettings.restWeekdays, date)),
+    }).catch(() => NO_LINKS),
   ]);
   const facts = (date: LocalDate): ReminderFactValues => {
     const endOfDate = clock.at(addDays(date, 1), 0).toISOString();
@@ -549,7 +556,14 @@ export async function loadReminderContext(
     remindLater,
     facts,
     // 3.17: a cheer rides the next wird-type reminder today; D-51: a buddy who kept today.
-    cheer: links.plannerCheer ? { kind: links.plannerCheer.kind, buddy: links.plannerCheer.from, localDate: today } : null,
+    cheer: links.plannerCheer
+      ? {
+          kind: links.plannerCheer.kind,
+          buddy: links.plannerCheer.from,
+          localDate: today,
+          until: links.plannerCheer.until ? new Date(links.plannerCheer.until) : null,
+        }
+      : null,
     buddy: links.buddy,
     // Later dates have an unknown workload, so only a plan is needed; their copy stays conditional.
     reviewLeft: (date) => (date === today ? reviewLeft.left : reviewLeft.hasPlan),
