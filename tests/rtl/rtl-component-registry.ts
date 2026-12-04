@@ -215,6 +215,12 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "The title, the reason and the two stacked buttons follow the interface direction (REMIND-09).",
   ),
   entry(
+    "components/habit/RhythmReports.tsx",
+    "overlay",
+    "rntl",
+    "Summary and study rows mirror through MirroredRow and follow the interface direction; the summary values and the study code field stay left to right.",
+  ),
+  entry(
     "components/habit/RhythmSheet.tsx",
     "overlay",
     "rntl",

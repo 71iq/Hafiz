@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { OverlayBody, OverlayHeader, ResponsiveSheet } from "@/components/ui/ResponsiveOverlay";
 import { Text } from "@/components/ui/Text";
+import { StudySection, SummarySection } from "@/components/habit/RhythmReports";
 import type { AppDatabase } from "@/lib/database/types";
 import { renderCopy } from "@/lib/engagement/copy";
 import { loadRhythm, type Rhythm } from "@/lib/engagement/rhythm";
@@ -43,7 +44,8 @@ export function rhythmLines(rhythm: Rhythm, language: "en" | "ar"): string[] {
 
 /**
  * 9.2 Settings > Wird > Your rhythm: the user's own figures, read on this device each time the sheet
- * opens. No comparison with others and no score.
+ * opens. No comparison with others and no score. Below them, the opt-in summary (9.5) and, on Android,
+ * the study (9.4).
  */
 export function RhythmSheet({ open, onClose, db, language, s }: Props) {
   const dir = language === "ar" ? "rtl" : "ltr";
@@ -63,7 +65,7 @@ export function RhythmSheet({ open, onClose, db, language, s }: Props) {
   }, [db, open, language]);
 
   return (
-    <ResponsiveSheet open={open} onClose={onClose} maxWidth={480} maxHeight={560}>
+    <ResponsiveSheet open={open} onClose={onClose} maxWidth={480} maxHeight={720}>
       <OverlayHeader title={s["rh.title"]} onClose={onClose} isRTL={dir === "rtl"} showHandle />
       <OverlayBody contentContainerClassName="px-5 py-4" contentContainerStyle={{ gap: 12 }}>
         {rhythm ? (
@@ -81,6 +83,9 @@ export function RhythmSheet({ open, onClose, db, language, s }: Props) {
         ) : (
           <View style={{ minHeight: 120 }} accessibilityElementsHidden />
         )}
+        {/* 9.5 and 9.4: only what the person chooses to send, after reading it. */}
+        {open ? <SummarySection db={db} language={language} s={s} /> : null}
+        {open ? <StudySection db={db} language={language} s={s} /> : null}
       </OverlayBody>
     </ResponsiveSheet>
   );

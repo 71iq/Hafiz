@@ -1923,7 +1923,26 @@
               "cases": ["WIRD-13"],
               "uses": ["shared.overlay", "wird.settle"],
               "native": false,
-              "children": []
+              "children": [
+                {
+                  "id": "settings.wird.rhythm.summary",
+                  "title": "Opt-in anonymous summary with every value shown first",
+                  "kind": "widget",
+                  "cases": ["WIRD-26"],
+                  "uses": ["shared.overlay"],
+                  "native": false,
+                  "children": []
+                },
+                {
+                  "id": "settings.wird.rhythm.study",
+                  "title": "Study code, consent, daily record and leaving",
+                  "kind": "widget",
+                  "cases": ["WIRD-27"],
+                  "uses": ["shared.overlay", "wird.settle"],
+                  "native": true,
+                  "children": []
+                }
+              ]
             },
             {
               "id": "settings.wird.privacy",

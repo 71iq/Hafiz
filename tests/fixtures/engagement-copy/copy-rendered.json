@@ -8711,6 +8711,154 @@
   "en 101": "Months with the goal met: 101",
   "ar 101": "أشهر تحقّق فيها هدف الشهر: ١٠١"
  },
+ "set.summary": {
+  "en": "Send an anonymous summary",
+  "ar": "إرسال ملخّص مجهول الهوية"
+ },
+ "rh.summary.title": {
+  "en": "Help improve Hafiz",
+  "ar": "المساعدة في تحسين حافظ"
+ },
+ "rh.summary.body": {
+  "en": "This sends the counts below once, with no name, account or device ID. You can read every value first.",
+  "ar": "يُرسل هذا الأرقام أدناه مرة واحدة، دون اسم أو حساب أو معرّف للجهاز، ويمكن الاطلاع على كل قيمة أولًا."
+ },
+ "rh.summary.send": {
+  "en": "Send this summary",
+  "ar": "إرسال هذا الملخّص"
+ },
+ "rh.summary.values": {
+  "en": "These are the exact values. Nothing else is sent.",
+  "ar": "هذه القيم كما ستُرسل تمامًا، ولا يُرسل غيرها."
+ },
+ "rh.summary.sent": {
+  "en": "Sent. Thank you.",
+  "ar": "أُرسل الملخّص، شكرًا لك."
+ },
+ "rh.summary.next": {
+  "en": "You can send another summary on Dec 28.",
+  "ar": "يمكن إرسال ملخّص آخر في ٢٨ ديسمبر."
+ },
+ "rh.summary.failed": {
+  "en": "Not sent. Check your connection and try again.",
+  "ar": "لم يُرسل. تحقّق من الاتصال وحاول مرة أخرى."
+ },
+ "study.title": {
+  "en": "Research study",
+  "ar": "دراسة بحثية"
+ },
+ "study.join": {
+  "en": "Join with a study code",
+  "ar": "الانضمام برمز الدراسة"
+ },
+ "study.code": {
+  "en": "Study code",
+  "ar": "رمز الدراسة"
+ },
+ "study.continue": {
+  "en": "Continue",
+  "ar": "متابعة"
+ },
+ "study.consent.title": {
+  "en": "Before you join",
+  "ar": "قبل الانضمام"
+ },
+ "study.consent.body": {
+  "en": "For 12 weeks, Hafiz sends one record a day about the day before, over a secure connection, under a random study ID made when you join. Hafiz works the same if you never join.",
+  "ar": "لمدة ١٢ أسبوعًا يرسل حافظ كل يوم سجلًّا واحدًا عن اليوم السابق عبر اتصال آمن، باسم معرّف عشوائي للدراسة يُنشأ عند الانضمام. ويعمل حافظ كما هو دون انضمام."
+ },
+ "study.consent.arms": {
+  "en": "On some days the study may make evenings calmer, use plain wording instead of Zayt's voice, or turn sounds off. It never turns on something you turned off.",
+  "ar": "قد تجعل الدراسة في بعض الأيام الأمسيات أهدأ، أو تستعمل صياغة عادية بدل صوت زيت، أو توقف الأصوات. ولا تشغّل أبدًا شيئًا أُوقف."
+ },
+ "study.consent.fields": {
+  "en": "Each record holds:",
+  "ar": "يتضمّن كل سجلّ:"
+ },
+ "study.field.date": {
+  "en": "the date it is for and the day of the study",
+  "ar": "التاريخ الذي يخصّه ورقم اليوم في الدراسة"
+ },
+ "study.field.app": {
+  "en": "the app version, the app language and the profile: self, child or hafiz",
+  "ar": "إصدار التطبيق ولغته والملف: لنفسي أو لطفل أو حافظ"
+ },
+ "study.field.stage": {
+  "en": "your stage in Hafiz, such as the first week or a return after a break",
+  "ar": "المرحلة في حافظ، مثل الأسبوع الأول أو العودة بعد انقطاع"
+ },
+ "study.field.arms": {
+  "en": "which study settings applied that day",
+  "ar": "إعدادات الدراسة التي طُبّقت في ذلك اليوم"
+ },
+ "study.field.choices": {
+  "en": "whether calmer evenings, Zayt talks, sounds and the streak were on",
+  "ar": "هل كانت الأمسيات الأهدأ وكلام زيت والأصوات والسلسلة مفعّلة"
+ },
+ "study.field.day": {
+  "en": "how the day counted: on the day, made up, earned back, grace, excused, paused, rest or not kept",
+  "ar": "كيف احتُسب اليوم: في يومه، أو قضاءً، أو استعادةً، أو بيوم سماح، أو بعذر، أو في توقّف، أو يوم راحة، أو لم يُحتسب"
+ },
+ "study.field.evening": {
+  "en": "the kind of evening reminder planned",
+  "ar": "نوع تذكير المساء المخطّط"
+ },
+ "study.field.counts": {
+  "en": "that day's counts: reminders delivered and followed by a session, late-night opens and settings turned off",
+  "ar": "أرقام ذلك اليوم: التذكيرات التي وصلت وما تلته جلسة، ومرات الفتح في آخر الليل، والإعدادات التي أُوقفت"
+ },
+ "study.field.metrics": {
+  "en": "the figures behind Your rhythm and the study's other measures, as numbers only",
+  "ar": "الأرقام التي يقوم عليها «إيقاعك» وسائر مقاييس الدراسة، أرقامًا فقط"
+ },
+ "study.consent.never": {
+  "en": "Never sent: your name, account, email, device ID, time zone, location, excuse reasons, listener or anything you typed.",
+  "ar": "لا يُرسل أبدًا: الاسم أو الحساب أو البريد أو معرّف الجهاز أو المنطقة الزمنية أو الموقع أو أسباب الأعذار أو من يُقرأ عليه أو أي نص مكتوب."
+ },
+ "study.consent.leave": {
+  "en": "You can leave at any time in Your rhythm. Leaving deletes every record sent from this device.",
+  "ar": "تمكن المغادرة في أي وقت من «إيقاعك»، والمغادرة تحذف كل سجلّ أُرسل من هذا الجهاز."
+ },
+ "study.agree": {
+  "en": "I agree, join the study",
+  "ar": "الموافقة والانضمام إلى الدراسة"
+ },
+ "study.badCode": {
+  "en": "This code is not valid or has been used.",
+  "ar": "هذا الرمز غير صالح أو استُعمل من قبل."
+ },
+ "study.offline": {
+  "en": "Hafiz could not reach its server. Check your connection and try again.",
+  "ar": "تعذّر على حافظ الوصول إلى الخادم. تحقّق من الاتصال وحاول مرة أخرى."
+ },
+ "study.member": {
+  "en": "You joined on Dec 28. The study ends on Mar 21.",
+  "ar": "تاريخ الانضمام ٢٨ ديسمبر، وتنتهي الدراسة في ٢١ مارس."
+ },
+ "study.ended": {
+  "en": "The study ended on Mar 21. Thank you for taking part.",
+  "ar": "انتهت الدراسة في ٢١ مارس. شكرًا على المشاركة."
+ },
+ "study.number": {
+  "en": "Your study number: K7Q2MX",
+  "ar": "الرقم في الدراسة: K7Q2MX"
+ },
+ "study.leave": {
+  "en": "Leave the study",
+  "ar": "مغادرة الدراسة"
+ },
+ "study.leaveHint": {
+  "en": "Leaving deletes every record sent from this device.",
+  "ar": "المغادرة تحذف كل سجلّ أُرسل من هذا الجهاز."
+ },
+ "study.leaveConfirm": {
+  "en": "Leave and delete",
+  "ar": "المغادرة والحذف"
+ },
+ "study.leaving": {
+  "en": "Leaving. Your records will be deleted as soon as Hafiz can reach its server.",
+  "ar": "جارٍ الخروج. ستُحذف السجلات حين يصل حافظ إلى الخادم."
+ },
  "w.shortSitting": {
   "en": "A short sitting today",
   "ar": "جلسة قصيرة اليوم"
