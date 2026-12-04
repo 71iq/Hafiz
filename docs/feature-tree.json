@@ -1247,6 +1247,15 @@
           "children": []
         },
         {
+          "id": "reminders.webpush",
+          "title": "Web push: the browser switch, plan upload and removal",
+          "kind": "transition",
+          "cases": ["REMIND-11"],
+          "uses": ["reminders.settings", "reminders.delivery", "settings.account"],
+          "native": false,
+          "children": []
+        },
+        {
           "id": "reminders.permission",
           "title": "Permission card after a session",
           "kind": "widget",
