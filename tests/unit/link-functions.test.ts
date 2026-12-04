@@ -210,6 +210,8 @@ describe("Caddy routes for the link functions", () => {
       // WP-23: the opt-in summary and the study's daily upload (summary-study-functions.test.ts).
       "/functions/v1/summary",
       "/functions/v1/study-daily",
+      // WP-29: the browser's web push plan; the sending function has no route (web-push-functions.test.ts).
+      "/functions/v1/web-push-subscribe",
     ]);
   });
 });
