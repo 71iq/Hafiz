@@ -278,6 +278,7 @@ export const notificationsStrings = {
     notifTSeasonRamadan: "Ramadan is here. An easy way back: {{step}} a day.",
     notifTSeasonMuharram: "A new Hijri year. To start: {{step}} a day?",
     notifTSeasonShawwal: "Ramadan has ended. Keep the Ramadan pace, or back to your usual wird? Choose in Hafiz.",
+    notifTSeasonDhulHijjah: "The first ten days of Dhul-Hijjah start today. An easy way back: {{step}} a day.",
     // 8.1 titles for the WP-09 families, the season names and the lock-screen public version (3.18)
     notifTitleFirstWeek: "Your first week",
     notifTitleReturning: "Welcome back",
@@ -286,6 +287,7 @@ export const notificationsStrings = {
     notifSeasonRamadan: "Ramadan",
     notifSeasonMuharram: "Muharram",
     notifSeasonShawwal: "Shawwal",
+    notifSeasonDhulHijjah: "Dhul-Hijjah",
     notifPublic: "Hafiz: today's wird",
     // 8.2.3 first week, morning (LS-2), by the next wird day's number
     notifTFirstZ1: "Today can make it two in a row. That's how a streak starts.",
@@ -751,6 +753,7 @@ export const notificationsStrings = {
     notifTSeasonRamadan: "أقبل رمضان، ويكفي {{step}} كل يوم للعودة.",
     notifTSeasonMuharram: "عام هجري جديد. للبداية: {{step}} كل يوم؟",
     notifTSeasonShawwal: "انقضى رمضان. وتيرة رمضان أم وِردك المعتاد؟ الاختيار في حافظ.",
+    notifTSeasonDhulHijjah: "تبدأ اليوم العشر الأوائل من ذي الحجة، ويكفي {{step}} كل يوم للعودة.",
     notifTitleFirstWeek: "أسبوعك الأول",
     notifTitleReturning: "أهلًا بعودتك",
     notifTitleMonth: "دائرة هذا الشهر",
@@ -758,6 +761,7 @@ export const notificationsStrings = {
     notifSeasonRamadan: "رمضان",
     notifSeasonMuharram: "محرّم",
     notifSeasonShawwal: "شوال",
+    notifSeasonDhulHijjah: "ذو الحجة",
     notifPublic: "حافظ: وِرد اليوم",
     notifTFirstZ1: "اليوم قد يصير لك يومان متتاليان، وهكذا تبدأ كل سلسلة.",
     notifTFirstZ1b: "قد يكون اليوم يومك الثاني، وهكذا تبدأ كل سلسلة.",

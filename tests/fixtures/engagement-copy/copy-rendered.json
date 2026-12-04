@@ -3363,6 +3363,22 @@
   "en": "Ramadan has ended. Keep the Ramadan pace, or back to your usual wird? Choose in Hafiz.",
   "ar": "انقضى رمضان. وتيرة رمضان أم وِردك المعتاد؟ الاختيار في حافظ."
  },
+ "notifTSeasonDhulHijjah": {
+  "en {\"unit\":\"pages\",\"pages\":1}": "The first ten days of Dhul-Hijjah start today. An easy way back: 1 page a day.",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "تبدأ اليوم العشر الأوائل من ذي الحجة، ويكفي صفحة واحدة كل يوم للعودة.",
+  "en {\"unit\":\"pages\",\"pages\":2}": "The first ten days of Dhul-Hijjah start today. An easy way back: 2 pages a day.",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "تبدأ اليوم العشر الأوائل من ذي الحجة، ويكفي صفحتان كل يوم للعودة.",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "The first ten days of Dhul-Hijjah start today. An easy way back: half a page a day.",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "تبدأ اليوم العشر الأوائل من ذي الحجة، ويكفي نصف صفحة كل يوم للعودة.",
+  "en {\"unit\":\"lessThanPage\"}": "The first ten days of Dhul-Hijjah start today. An easy way back: less than a page a day.",
+  "ar {\"unit\":\"lessThanPage\"}": "تبدأ اليوم العشر الأوائل من ذي الحجة، ويكفي أقل من صفحة كل يوم للعودة.",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "The first ten days of Dhul-Hijjah start today. An easy way back: 10 minutes a day.",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "تبدأ اليوم العشر الأوائل من ذي الحجة، ويكفي ١٠ دقائق كل يوم للعودة.",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "The first ten days of Dhul-Hijjah start today. An easy way back: 3 new lines a day.",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "تبدأ اليوم العشر الأوائل من ذي الحجة، ويكفي ٣ أسطر جديدة كل يوم للعودة.",
+  "en {\"unit\":\"fewCards\"}": "The first ten days of Dhul-Hijjah start today. An easy way back: a few cards a day.",
+  "ar {\"unit\":\"fewCards\"}": "تبدأ اليوم العشر الأوائل من ذي الحجة، ويكفي بطاقات قليلة كل يوم للعودة."
+ },
  "notifTFirstZ1": {
   "en": "Today can make it two in a row. That's how a streak starts.",
   "ar": "اليوم قد يصير لك يومان متتاليان، وهكذا تبدأ كل سلسلة."
@@ -4947,6 +4963,28 @@
   "en": "On hold for 3 days. It comes back with an earn-back.",
   "ar": "معلّقة ثلاثة أيام، وتعود بالاستعادة."
  },
+ "link.together.milestone": {
+  "en 0": "You and ⁨Fatima⁩: 0 days kept together.",
+  "ar 0": "أنت و⁨Fatima⁩: ٠ يوم معًا.",
+  "en 1": "You and ⁨Fatima⁩: 1 day kept together.",
+  "ar 1": "أنت و⁨Fatima⁩: يوم واحد معًا.",
+  "en 2": "You and ⁨Fatima⁩: 2 days kept together.",
+  "ar 2": "أنت و⁨Fatima⁩: يومان معًا.",
+  "en 3": "You and ⁨Fatima⁩: 3 days kept together.",
+  "ar 3": "أنت و⁨Fatima⁩: ٣ أيام معًا.",
+  "en 11": "You and ⁨Fatima⁩: 11 days kept together.",
+  "ar 11": "أنت و⁨Fatima⁩: ١١ يومًا معًا.",
+  "en 100": "You and ⁨Fatima⁩: 100 days kept together.",
+  "ar 100": "أنت و⁨Fatima⁩: ١٠٠ يوم معًا.",
+  "en 101": "You and ⁨Fatima⁩: 101 days kept together.",
+  "ar 101": "أنت و⁨Fatima⁩: ١٠١ يوم معًا.",
+  "en Fatima": "You and ⁨Fatima⁩: 1 day kept together.",
+  "ar Fatima": "أنت و⁨Fatima⁩: يوم واحد معًا.",
+  "en Ahmad": "You and ⁨Ahmad⁩: 1 day kept together.",
+  "ar Ahmad": "أنت و⁨Ahmad⁩: يوم واحد معًا.",
+  "en Maryam bint Abdullah": "You and ⁨Maryam bint Abdullah⁩: 1 day kept together.",
+  "ar Maryam bint Abdullah": "أنت و⁨Maryam bint Abdullah⁩: يوم واحد معًا."
+ },
  "link.keptCue": {
   "en Fatima": "Tell me when ⁨Fatima⁩ keeps today",
   "ar Fatima": "إعلامي حين يُحتسب يوم ⁨Fatima⁩",
@@ -5546,6 +5584,10 @@
  "home.season.lastTen": {
   "en": "The last ten nights. Your wird as it is, or a little more if you can.",
   "ar": "العشر الأواخر. وِردك كما هو، أو أكثر قليلًا إن تيسّر."
+ },
+ "home.season.dhulHijjah": {
+  "en": "The first ten days of Dhul-Hijjah. A good stretch for your wird, as it is or a little more.",
+  "ar": "العشر الأوائل من ذي الحجة. أيام طيبة لوِردك، كما هو أو أكثر قليلًا."
  },
  "home.season.eidDay": {
   "en {\"unit\":\"pages\",\"pages\":1}": "Eid mubarak, and enjoy the day. A wird today can be as small as 1 page, if you'd like.",
@@ -6535,6 +6577,10 @@
  "se.first7": {
   "en": "Seven days! Your first week is complete.",
   "ar": "سبعة أيام! أتممت أسبوعك الأول."
+ },
+ "se.week": {
+  "en": "A full week of wird days.",
+  "ar": "أسبوع كامل من أيام الوِرد."
  },
  "se.firstGrace": {
   "en 0": "A grace day covered yesterday. This is your day 1.",
@@ -8020,6 +8066,22 @@
   "ar 100": "هذا الشهر: ١٠٠ من ١٠٠",
   "en 101": "This month: 101 of 101",
   "ar 101": "هذا الشهر: ١٠١ من ١٠١"
+ },
+ "w.month.short": {
+  "en 0": "0 of 0",
+  "ar 0": "٠ من ٠",
+  "en 1": "1 of 1",
+  "ar 1": "١ من ١",
+  "en 2": "2 of 2",
+  "ar 2": "٢ من ٢",
+  "en 3": "3 of 3",
+  "ar 3": "٣ من ٣",
+  "en 11": "11 of 11",
+  "ar 11": "١١ من ١١",
+  "en 100": "100 of 100",
+  "ar 100": "١٠٠ من ١٠٠",
+  "en 101": "101 of 101",
+  "ar 101": "١٠١ من ١٠١"
  },
  "w.note.graceUsed": {
   "en": "A grace day covered yesterday",

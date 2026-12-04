@@ -417,6 +417,8 @@ export const COPY_META = {
   notifTSeasonRamadan: { surface: "notification", family: "season", voice: "plain" },
   notifTSeasonMuharram: { surface: "notification", family: "season", voice: "plain" },
   notifTSeasonShawwal: { surface: "notification", family: "season", voice: "plain" },
+  // GR1-06: 1 Dhul-Hijjah, an invitation for someone away, like 1 Ramadan's.
+  notifTSeasonDhulHijjah: { surface: "notification", family: "season", voice: "plain" },
   // 8.2.3 first week, morning (LS-2): `next n` is the number the next wird day would take.
   notifTFirstZ1: { surface: "notification", family: "firstWeekMorning", voice: "zayt", preds: ["next 2", "first"] },
   notifTFirstZ1b: {
@@ -576,6 +578,8 @@ export const COPY_META = {
   "link.together": { surface: "settings", family: "link", voice: "plain" },
   "link.together.note": { surface: "settings", family: "link", voice: "plain" },
   "link.together.hold": { surface: "settings", family: "link", voice: "plain" },
+  // GR1-06: days kept together reached 7, 30 or 100; one line, once, on both sides.
+  "link.together.milestone": { surface: "home", family: "link", voice: "plain" },
   "link.keptCue": { surface: "settings", family: "link", voice: "plain" },
   "link.showCheers": { surface: "settings", family: "link", voice: "plain" },
   "link.shareTogether": { surface: "settings", family: "link", voice: "plain" },
@@ -698,6 +702,8 @@ export const COPY_META = {
   "home.season.ramadan": { surface: "home", family: "home", voice: "plain" },
   "home.season.keep": { surface: "home", family: "home", voice: "plain" },
   "home.season.lastTen": { surface: "home", family: "home", voice: "plain" },
+  // GR1-06: 1 to 9 Dhul-Hijjah on Home, plain and with no streak.
+  "home.season.dhulHijjah": { surface: "home", family: "home", voice: "plain" },
   "home.season.eidDay": { surface: "home", family: "home", voice: "plain" },
   "home.season.shawwal": { surface: "home", family: "home", voice: "plain" },
   "home.season.shawwalKeep": { surface: "home", family: "home", voice: "plain" },
@@ -834,6 +840,8 @@ export const COPY_META = {
   "se.first5": { surface: "session", family: "se", voice: "plain" },
   "se.first6": { surface: "session", family: "se", voice: "plain" },
   "se.first7": { surface: "session", family: "se", voice: "plain" },
+  // GR1-06: today's wird closed a full week.
+  "se.week": { surface: "session", family: "se", voice: "plain" },
   "se.firstGrace": { surface: "session", family: "se", voice: "plain" },
   "se.return": { surface: "session", family: "se", voice: "plain" },
   "se.return.grace": { surface: "session", family: "se", voice: "plain" },
@@ -1074,6 +1082,8 @@ export const COPY_META = {
   "w.note.later": { surface: "widgetNote", family: "w", voice: "plain", max: [29, 23] },
   "w.note.lifetime": { surface: "widgetNote", family: "w", voice: "plain", max: [22, 18] },
   "w.note.month": { surface: "widgetNote", family: "w", voice: "plain", max: [20, 19] },
+  // GR1-06: the month ring's label when w.note.month does not fit beside the ring.
+  "w.month.short": { surface: "widgetNote", family: "w", voice: "plain", max: [8, 8] },
   "w.note.graceUsed": { surface: "widgetNote", family: "w", voice: "plain", max: [29, 23] },
   "w.note.madeUp": { surface: "widgetNote", family: "w", voice: "plain", max: [20, 15] },
   "w.note.planLeft": { surface: "widgetNote", family: "w", voice: "plain", max: [38, 32] },
