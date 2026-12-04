@@ -39,7 +39,7 @@ import { isRestDay } from "@/lib/habit/rest-days";
 import { isStreakMilestone, nextStreakMilestone, STREAK_GOAL_OPTIONS } from "@/lib/habit/milestones";
 import type { WirdTally } from "@/lib/habit/minimum";
 import type { HabitOverview, WirdProgressEvent } from "@/lib/habit/queries";
-import { celebratedKey } from "@/lib/habit/settings";
+import { celebratedKey, minimumFor } from "@/lib/habit/settings";
 import { runLengthEndingOn, runStartOn } from "@/lib/habit/streak";
 import { deviceClock, formatClockMinutesForDisplay, type DayClock } from "@/lib/notifications/clock";
 import { prayerLabel } from "@/lib/notifications/templates";
@@ -837,8 +837,10 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
   } else {
     const makeUp = overview.streak.makeUpPending;
     const tally = context.tally;
-    const left = tally ? minimumLeft(settings.minimum, tally, context.planUnit) : null;
-    const done = tally ? doneAmount(tally, context.planUnit, settings.minimum) : null;
+    // The tally is yesterday's while a make-up is open, so it is weighed by yesterday's own minimum (LR-6).
+    const targetMinimum = makeUp ? minimumFor(settings, addDays(today, -1)) : settings.minimum;
+    const left = tally ? minimumLeft(targetMinimum, tally, context.planUnit) : null;
+    const done = tally ? doneAmount(tally, context.planUnit, targetMinimum) : null;
     if (doneToday && !makeUp) {
       // P-08: after a done day nothing asks for more; the extra review is counted.
       title = line("se.extraDone");

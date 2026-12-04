@@ -12,6 +12,7 @@ import { addDays, atLocalTime } from "@/lib/habit/dates";
 import { celebratedKey } from "@/lib/habit/settings";
 import { graceEarnedOn } from "@/lib/engagement/facts";
 import { isStreakMilestone } from "@/lib/habit/milestones";
+import { DEFAULT_WIRD_MINIMUM } from "@/lib/habit/minimum";
 import type { HabitDay } from "@/lib/habit/types";
 import { strings } from "@/lib/i18n/strings";
 import { DEFAULT_ANCHOR } from "@/lib/notifications/types";
@@ -343,6 +344,20 @@ describe("the session-end result per moment (8.6, 5.4)", () => {
       { localDate: SE_TODAY, status: "done" as const, fullMet: false },
     ];
     expect(model(days).card?.title.text).toBe("A grace day covered yesterday. This is your day 3.");
+  });
+
+  it("weighs a make-up below the minimum by the missed day's own minimum, a lighter week's last day included (LR-6)", () => {
+    const yesterday = addDays(SE_TODAY, -1);
+    const lighter = { minimum: { pages: 0.5, minutes: 3 }, until: yesterday, previous: DEFAULT_WIRD_MINIMUM };
+    const overview = seOverview([OLD, ...seRun(addDays(SE_TODAY, -2), 20)], {
+      now: atLocalTime(SE_TODAY, 9 * 60),
+      settings: { showZayt: false, storedMinimum: DEFAULT_WIRD_MINIMUM, lighter },
+    });
+    expect(overview.streak.makeUpPending).toBe(true);
+    const tally = { pageUnits: 0, countedMs: 2 * 60_000, memorizeStep: false };
+    const m = sessionEndModel(seResult(overview, { event: null }), seContext({ tally, planUnit: "ayah" }));
+    // Yesterday needed 3 minutes, not today's saved 5.
+    expect(m.card?.title.text).toBe("Done today: 2 minutes. Left for a wird day: 1 minute.");
   });
 
   it("welcomes a return with A21 over a milestone it also reaches", () => {

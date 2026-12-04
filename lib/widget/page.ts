@@ -2,6 +2,7 @@ import { z } from "zod";
 import { renderCopy, type CopyValues } from "@/lib/engagement/copy";
 import { fullMinimum, minimumLeft } from "@/lib/engagement/step";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
+import { minimumOn, type LighterStart } from "@/lib/habit/minimum";
 import { formatNewLines } from "@/lib/i18n/count";
 import { strings } from "@/lib/i18n/strings";
 import type { DayClock } from "@/lib/notifications/clock";
@@ -81,6 +82,8 @@ export type PageWidgetInput = Readonly<{
   language: "en" | "ar";
   showNumbers: boolean;
   minimum?: Readonly<{ pages: number; minutes: number }>;
+  /** LR-6: a lighter week; each entry date weighs its own minimum (minimumOn). `minimum` is the saved one. */
+  lighter?: LighterStart | null;
   /** The prayer a date's sitting follows, or null (widgetSittingPrayer). */
   sittingPrayer: (date: LocalDate) => PrayerName | null;
 }>;
@@ -163,7 +166,7 @@ function pageContent(
   }
 
   const unit = plan.plan === "ayah" ? "ayah" : "page";
-  const minimum = input.minimum ?? DEFAULT_MINIMUM;
+  const minimum = minimumOn(input.minimum ?? DEFAULT_MINIMUM, input.lighter, date);
   const tally = today ? (plan.tally ?? null) : null;
   const progress = tally !== null && !tally.memorizeStep && (tally.pageUnits > 0 || tally.countedMs > 0);
   const step = (progress ? minimumLeft(minimum, tally, unit) : null) ?? fullMinimum(minimum, unit);

@@ -106,6 +106,7 @@ async function runPublish(db: AppDatabase, celebration?: AbortSignal): Promise<W
       language: input.language,
       showNumbers: input.showNumbers,
       minimum: input.minimum,
+      lighter: input.lighter,
       sittingPrayer: (date) => widgetSittingPrayer(input.clockInput, date),
     });
     pageJson = page ? serializePageWidgetTimeline(page) : null;

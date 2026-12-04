@@ -607,7 +607,7 @@ describe("2.4 makeUpStep against the make-up tally (D-34)", () => {
     "%s: the stated amount keeps both days and nothing less does",
     (_name, minimum) => {
       // Page plans: half pages, the first sessions going to the missed day until it is made up.
-      const step = makeUpStep(minimum, "page");
+      const step = makeUpStep(minimum, minimum, "page");
       expect(step.unit).toBe("pages");
       const pages = step.unit === "pages" ? step.pages : 0;
       expect(pages).toBe(2 * minimum.pages);
@@ -628,7 +628,7 @@ describe("2.4 makeUpStep against the make-up tally (D-34)", () => {
       expect(split(halves - 1)).toBe(false);
 
       // Ayah plans: minutes, one-minute reviews.
-      const minutesStep = makeUpStep(minimum, "ayah");
+      const minutesStep = makeUpStep(minimum, minimum, "ayah");
       expect(minutesStep).toEqual({ unit: "minutes", minutes: 2 * minimum.minutes });
       const byTime = (count: number) => {
         let makeUpMs = 0;
@@ -647,7 +647,7 @@ describe("2.4 makeUpStep against the make-up tally (D-34)", () => {
 
   it("is worded in the minimum's unit, never as the portion", () => {
     const words = (minimum: WirdMinimum, unit: PlanUnit) => {
-      const step = makeUpStep(minimum, unit);
+      const step = makeUpStep(minimum, minimum, unit);
       return [formatStep(step, "en"), formatStep(step, "ar")];
     };
     expect(words({ pages: 1, minutes: 5 }, "page")).toEqual(["2 pages", "صفحتان"]);

@@ -1039,7 +1039,7 @@ describe("WP-02 engagement clock, facts, deadline, step and evening kind", () =>
     "%s: makeUpStep is two minimums, not the portion (D-34)",
     (id) => {
       const entry = fixture(id);
-      const amount = makeUpStep(entry.minimum, "page");
+      const amount = makeUpStep(entry.minimum, entry.minimum, "page");
       expect({ en: formatStep(amount, "en"), ar: formatStep(amount, "ar") }).toEqual({ en: "2 pages", ar: "صفحتان" });
       // The portion is 5 or 20 pages; the step today is still the minimum.
       const step = describeStep({
@@ -1190,7 +1190,8 @@ describe("WP-15 copy", () => {
   it("cp3-portion-5-min-1-stake: every rendered {{makeUpStep}} is the make-up tally's real need, and no line says double", () => {
     const entry = fixtures.find((item) => item.id === "cp3-portion-5-min-1-stake")!;
     const c = caseOf(entry);
-    const need = makeUpStep({ pages: entry.minimum.pages, minutes: entry.minimum.minutes }, "page");
+    const minimum = { pages: entry.minimum.pages, minutes: entry.minimum.minutes };
+    const need = makeUpStep(minimum, minimum, "page");
     for (const { slot, text } of c.slots) {
       if (slot.vars.makeUpStep !== undefined) expect(decodeStep(slot.vars.makeUpStep)).toEqual(need);
       for (const language of LANGUAGES) expect(text[language]).not.toMatch(/double (wird|tomorrow)|twice|وِردان|وردان|ضعف/i);

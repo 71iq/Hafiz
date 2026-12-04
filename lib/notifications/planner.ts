@@ -583,7 +583,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
   const sharedVars = (date: LocalDate): TemplateVars => ({
     ...stepVars,
     step: encodeStep(fullMinimum(minimumAt(date), unit)),
-    makeUpStep: encodeStep(makeUpStep(minimumAt(date), unit)),
+    makeUpStep: encodeStep(makeUpStep(minimumAt(date), minimumAt(addDays(date, 1)), unit)),
     ...(date === today && input.revisionToday ? { hz: 1, fullStep: encodeStep(input.revisionToday) } : {}),
     surah: input.facts(date).surah,
     lifetimeTier: lifetimeTier(lifetimeWirdDays(storedDays, addDays(date, -1))),

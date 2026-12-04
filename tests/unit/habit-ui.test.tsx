@@ -527,6 +527,15 @@ describe("Home streak card model (engagement 8.3, WP-06)", () => {
     expect(bedtime.model.zayt!.speech!.key).toMatch(/^home\.z\.rest/);
   });
 
+  it("prices waiting on a lighter week's last day by the saved minimum for tomorrow (LR-6)", () => {
+    const base = overview(twelve, {}, at(21 * 60 + 30));
+    const lighter = { minimum: { pages: 0.5, minutes: 3 }, until: TODAY, previous: DEFAULT_WIRD_MINIMUM };
+    const value = { ...base, settings: { ...base.settings, minimum: lighter.minimum, storedMinimum: DEFAULT_WIRD_MINIMUM, lighter } };
+    const stake = homeCard(value, "en", { now: at(21 * 60 + 30), showZayt: true, context: { storedEvening: "graceStake" } });
+    // Half a page for today plus the saved page for tomorrow is 1.5 pages, named as 2, never 1.
+    expect(stake.model.message.text).toBe("Do half a page tonight to keep your grace day, or 2 pages before 12:30 PM tomorrow.");
+  });
+
   it("never turns eager for a child or with calm evenings", () => {
     const child = cardAt(twelve, 21 * 60 + 30, {
       context: { storedEvening: "graceStake" },

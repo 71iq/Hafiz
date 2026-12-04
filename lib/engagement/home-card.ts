@@ -79,6 +79,8 @@ export type HomeCardInput = Readonly<{
   /** The target day's tally, or null once the minimum is met. */
   tally: WirdTally | null;
   minimum: WirdMinimum;
+  /** LR-6: tomorrow's minimum, for the make-up cost; `minimum` when left out. It differs on a lighter week's last day. */
+  tomorrowMinimum?: WirdMinimum;
   planUnit: PlanUnit;
   /** Today's plan work left after the minimum (home.kept), or null when it is not counted in pages. */
   planLeft?: StepAmount | null;
@@ -286,7 +288,7 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
     line(key, values) ?? line(fallback, fallbackValues) ?? { key: fallback, text: "" };
   const time = (at: Date | null) => (at ? formatClockTime(at, language) : null);
   const step = view.step.step ?? fullMinimum(input.minimum, input.planUnit);
-  const cost = makeUpStep(input.minimum, input.planUnit);
+  const cost = makeUpStep(input.minimum, input.tomorrowMinimum ?? input.minimum, input.planUnit);
   const tomorrowCutoff = time(deadline.recoverableUntil);
   const doneToday = snapshot.streak.doneToday;
   // 2.9 DAY-DONE offApp: the day is done, plainly; its milestone, month or return waits for the next

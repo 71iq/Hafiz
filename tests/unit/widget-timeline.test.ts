@@ -539,6 +539,22 @@ describe("buildWidgetTimeline basics", () => {
     }
   });
 
+  it("names each entry date's own minimum, so the dates after a lighter week name the saved one (LR-6)", () => {
+    const lighter = { minimum: { pages: 0.5, minutes: 3 }, until: addDays(D, 1), previous: { pages: 1, minutes: 5 } };
+    const timeline = build({
+      days: days("done", "2026-11-11", "2026-11-22"),
+      plan: pagePlan(),
+      minimum: { pages: 1, minutes: 5 },
+      lighter,
+    });
+    // Numbers keep their word with a no-break space, so the texts are read with plain spaces.
+    const textsOn = (date: LocalDate) => entriesOn(timeline, date).flatMap(entryTexts).join(" | ").replace(/\u00a0/g, " ");
+    expect(textsOn(D)).toContain("half a page");
+    expect(textsOn(addDays(D, 1))).toContain("half a page");
+    for (let offset = 2; offset < 7; offset += 1) expect(textsOn(addDays(D, offset))).not.toContain("half a page");
+    expect(textsOn(addDays(D, 2))).toContain(": 1 page");
+  });
+
   it("counts the lifetime note from every stored day, past the projection's 30-day summary", () => {
     const timeline = build({ days: days("done", "2026-05-08", "2026-11-22") });
     expect(entryAt(timeline, at(D, 9)).note).toBe("199 wird days so far");

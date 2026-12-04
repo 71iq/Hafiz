@@ -9,7 +9,7 @@ import { isLifetimeMilestone, type EngagementFacts } from "@/lib/engagement/fact
 import { dayInstant, selectDatedLine, type LineUse } from "@/lib/engagement/select";
 import { welcomeBackTier } from "@/lib/engagement/welcome-back";
 import { fullMinimum, makeUpStep, minimumLeft } from "@/lib/engagement/step";
-import type { WirdTally } from "@/lib/habit/minimum";
+import { minimumOn, type LighterStart, type WirdTally } from "@/lib/habit/minimum";
 import { addDays, weekdayOf, type LocalDate } from "@/lib/habit/dates";
 import { isStreakMilestone } from "@/lib/habit/milestones";
 import { formatDays, formatNumber } from "@/lib/i18n/count";
@@ -76,8 +76,10 @@ export type WidgetCopyInput = Readonly<{
   showZayt: boolean;
   zaytTalks?: boolean;
   showNumbers: boolean;
-  /** The minimum wird, for {{step}} and {{makeUpStep}}; 1 page or 5 minutes when left out. */
+  /** The saved minimum wird, for {{step}} and {{makeUpStep}}; 1 page or 5 minutes when left out. */
   minimum?: Readonly<{ pages: number; minutes: number }>;
+  /** LR-6: a lighter week; each entry date weighs its own minimum (minimumOn). */
+  lighter?: LighterStart | null;
   /** Show streak (6.10): the count becomes wird days and no stake line shows. Shown when left out. */
   showStreak?: boolean;
   /** D-53 calm evenings: no stake line and no escalation past steady. Off when left out. */
@@ -669,7 +671,9 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
     state === "day_off" ? "outline" : todayLit ? "lit" : state === "open_evening" ? "glow" : "unlit";
 
   const unit = input.plan.plan === "ayah" ? "ayah" : "page";
-  const minimum = input.minimum ?? DEFAULT_MINIMUM;
+  // LR-6: each date's own minimum, so an entry past a lighter week names the saved one.
+  const saved = input.minimum ?? DEFAULT_MINIMUM;
+  const minimum = minimumOn(saved, input.lighter, date);
   const todayFull = projection.days.some((day) => day.localDate === date && day.fullMet);
   const earnBack = h.kind === "earn_back" ? earnBackPath(h.earnBack, date, snapshot.streak.doneToday, todayFull) : null;
   const pathShort = earnBack
@@ -685,7 +689,7 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
   const stepLeft = progress ? minimumLeft(minimum, tally, unit) : null;
   const values: CopyValues = {
     step: showNumbers ? (stepLeft ?? fullMinimum(minimum, unit)) : null,
-    makeUpStep: showNumbers ? makeUpStep(minimum, unit) : null,
+    makeUpStep: showNumbers ? makeUpStep(minimum, minimumOn(saved, input.lighter, addDays(date, 1)), unit) : null,
     time: !showNumbers
       ? null
       : h.kind === "make_up_open"

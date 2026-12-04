@@ -10,6 +10,7 @@ import { deriveFacts, type EngagementFacts } from "@/lib/engagement/facts";
 import { monthGoalFact, type MonthGoalLookup } from "@/lib/engagement/month";
 import { datedHistory, dayInstant, type DatedUse, type LineUse } from "@/lib/engagement/select";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
+import { minimumOn, type LighterStart } from "@/lib/habit/minimum";
 import { isRestDay } from "@/lib/habit/rest-days";
 import { DEFAULT_HABIT_RULES } from "@/lib/habit/rules-date";
 import { lifetimeWirdDays, toDayMap } from "@/lib/habit/streak";
@@ -56,8 +57,10 @@ export type WidgetBuildInput = Readonly<{
   showZayt: boolean;
   zaytTalks?: boolean;
   showNumbers: boolean;
-  /** The minimum wird, for the step lines (8.7). */
+  /** The saved minimum wird, for the step lines (8.7). */
   minimum?: Readonly<{ pages: number; minutes: number }>;
+  /** LR-6: a lighter week; each entry date weighs its own minimum (minimumOn). */
+  lighter?: LighterStart | null;
   showStreak?: boolean;
   /** D-53 calm evenings: no stake lines. */
   calmEvenings?: boolean;
@@ -264,6 +267,7 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
   const showStreak = input.showStreak !== false;
   const profile = input.profile ?? "self";
   const minimum = input.minimum ?? { pages: 1, minutes: 5 };
+  const minimumAt = (date: LocalDate) => minimumOn(minimum, input.lighter, date);
   const restOn = (date: LocalDate) => isRestDay(input.habit.rest ?? null, date);
   const factsAt = (date: LocalDate, at: Date) => {
     const projection = projector(date, at);
@@ -279,7 +283,7 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
       setupDate: input.setupDate ?? null,
       profile,
       showStreak,
-      minimum,
+      minimum: minimumAt(date),
       restDay: restOn(date),
       restDays: restOn,
     });
@@ -328,6 +332,7 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
     zaytTalks: input.zaytTalks,
     showNumbers: input.showNumbers,
     minimum: input.minimum,
+    lighter: input.lighter,
     showStreak: input.showStreak,
     calmEvenings: input.calmEvenings,
     calmEveningsOn: input.calmEveningsOn,

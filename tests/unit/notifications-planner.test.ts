@@ -17,7 +17,7 @@ import {
   type DeliveredReminder,
   type PlannerInput,
 } from "@/lib/notifications/planner";
-import { chooseTemplate, renderNotification, templateById } from "@/lib/notifications/templates";
+import { chooseTemplate, decodeStep, renderNotification, templateById } from "@/lib/notifications/templates";
 import { monthGoalForSettings, type MonthGoal } from "@/lib/engagement/month";
 import { strings } from "@/lib/i18n/strings";
 import { DEFAULT_REMINDER_PREFS, WIRD_TYPES, type NotificationType, type ReminderAnchor, type ReminderPrefs } from "@/lib/notifications/types";
@@ -852,6 +852,18 @@ describe("lighter week in reminders (LR-6, GR1-03)", () => {
     expect(stepOn(addDays(TODAY, 2))).not.toBe(half);
     // Without the week, today names the saved minimum, as the date after the week does.
     expect(planNotifications(input({ horizonDays: 4 })).slots.find((slot) => slot.localDate === TODAY && slot.vars.step !== undefined)?.vars.step).toBe(stepOn(addDays(TODAY, 2)));
+  });
+
+  it("prices waiting by both days' own minimums, so the week's last day names the saved minimum for the day after", () => {
+    const lighter = { minimum: { pages: 0.5, minutes: 3 }, until: addDays(TODAY, 1), previous: { pages: 1, minutes: 5 } };
+    const result = planNotifications(input({ lighter, horizonDays: 4 }));
+    const makeUpOn = (date: LocalDate) =>
+      decodeStep(result.slots.find((slot) => slot.localDate === date && slot.vars.makeUpStep !== undefined)?.vars.makeUpStep);
+    // Inside the week: half a page for the missed day and half for the next.
+    expect(makeUpOn(TODAY)).toEqual({ unit: "pages", pages: 1 });
+    // The last day: half a page for it and the saved page after it, 1.5 pages, named as 2, never 1.
+    expect(makeUpOn(addDays(TODAY, 1))).toEqual({ unit: "pages", pages: 2 });
+    expect(makeUpOn(addDays(TODAY, 2))).toEqual({ unit: "pages", pages: 2 });
   });
 });
 

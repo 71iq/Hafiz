@@ -146,12 +146,14 @@ export function lighterStep(minimum: WirdMinimum, unit: PlanUnit): StepAmount {
  * {{makeUpStep}} (D-34): what keeping today costs if it waits until tomorrow. A make-up credits the
  * missed day when the reviews graded toward it meet the minimum on their own (makeUpTallySql reads
  * only those reviews, so today's partial progress does not carry over), and tomorrow then needs its
- * own minimum. The cost is two minimums in the minimum's unit, all done before tomorrow's C, the
- * first sessions going to the missed day: "2 pages" for a 1-page minimum, "10 minutes" for 5.
+ * own minimum. The cost is the missed day's minimum plus tomorrow's, in the minimum's unit, all done
+ * before tomorrow's C, the first sessions going to the missed day: "2 pages" for a 1-page minimum,
+ * "10 minutes" for 5. Each day weighs its own minimum (minimumOn), so on a lighter week's last day
+ * the cost is the lighter minimum plus the saved one.
  */
-export function makeUpStep(minimum: WirdMinimum, unit: PlanUnit): StepAmount {
-  if (usesMinutes(unit)) return { unit: "minutes", minutes: 2 * minimum.minutes };
-  return pagesAmount(2 * Math.round(minimum.pages * PAGE_UNITS))!;
+export function makeUpStep(missed: WirdMinimum, next: WirdMinimum, unit: PlanUnit): StepAmount {
+  if (usesMinutes(unit)) return { unit: "minutes", minutes: missed.minutes + next.minutes };
+  return pagesAmount(Math.round(missed.pages * PAGE_UNITS) + Math.round(next.pages * PAGE_UNITS))!;
 }
 
 /**

@@ -48,6 +48,7 @@ function build(options: WidgetOptions = {}): { main: WidgetTimeline; page: PageW
     language: input.language,
     showNumbers: input.showNumbers,
     minimum: input.minimum,
+    lighter: input.lighter,
     sittingPrayer: (date) => widgetSittingPrayer(input.clockInput, date),
   });
   return { main, page };
@@ -118,6 +119,19 @@ describe("Today's page widget content (engagement 4.10)", () => {
     for (const item of page!.entries.filter((e) => CLOCK.dateOf(new Date(e.startsAt)) !== D)) {
       expect(item.title).not.toMatch(/page \d/);
     }
+  });
+
+  it("names the lighter minimum in a lighter week and the saved one on the dates after it (LR-6)", () => {
+    const lighter = { minimum: { pages: 0.5, minutes: 3 }, until: D, previous: { pages: 1, minutes: 5 } };
+    const { page } = build({
+      days: done("2026-11-11", D),
+      plan: { ...pagePlan(D, 0), reviewLeft: false },
+      minimum: { pages: 1, minutes: 5 },
+      lighter,
+    });
+    expect(pageAt(page!, at(addDays(D, 1), 9))).toMatchObject({ title: "Your review is ready", detail: "Minimum: 1 page" });
+    const open = build({ days: done("2026-11-11", "2026-11-22"), minimum: { pages: 1, minutes: 5 }, lighter }).page!;
+    expect(pageAt(open, at(D, 9)).detail).toBe("Today: 3 pages, minimum half a page");
   });
 
   it("says the review is ready for an ayah plan, with the minimum in minutes", () => {

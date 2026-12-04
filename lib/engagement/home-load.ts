@@ -41,7 +41,7 @@ import { isRestDay } from "@/lib/habit/rest-days";
 import { toDayMap } from "@/lib/habit/streak";
 import { lighterOn, minimumProgress, type WirdTally } from "@/lib/habit/minimum";
 import { readWirdTally, type HabitOverview } from "@/lib/habit/queries";
-import { ENGAGEMENT_LISTENER_KEY, type HabitSettings } from "@/lib/habit/settings";
+import { ENGAGEMENT_LISTENER_KEY, type HabitSettings, minimumFor } from "@/lib/habit/settings";
 import { offAppTargets } from "@/lib/habit/off-app";
 import type { HabitDay } from "@/lib/habit/types";
 import { deviceClock, type DayClock } from "@/lib/notifications/clock";
@@ -474,6 +474,7 @@ export function buildHomeCard(input: HomeCardBuild): HomeCard {
     minimumProgress: context.tally ? minimumProgress(context.tally, settings.minimum) : 1,
     tally: context.tally,
     minimum: settings.minimum,
+    tomorrowMinimum: minimumFor(settings, addDays(today, 1)),
     planUnit: input.planUnit,
     planLeft: input.planLeft,
     graceNoteDismissed: input.graceNoteDismissed ?? false,
