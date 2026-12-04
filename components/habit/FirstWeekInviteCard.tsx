@@ -86,7 +86,7 @@ export function FirstWeekInviteCard({ db, language, today, firstWeekDay, child, 
   };
 
   return (
-    <Card elevation="low" className="mb-6 p-5 rounded-4xl" testID="first-week-invite">
+    <Card elevation="low" className="mt-4 p-5" testID="first-week-invite">
       <View style={{ gap: 6 }}>
         <Text
           dir={dir}

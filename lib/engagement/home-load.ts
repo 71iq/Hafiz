@@ -123,6 +123,11 @@ export type HomeCardContext = Readonly<{
 }>;
 
 const KINDS: ReadonlySet<string> = new Set(EVENING_KINDS);
+/**
+ * GR1-03: away 7 days or more (LS-6 to LS-8, LS-10, where the welcome back shows) and the return week
+ * (LS-9) ask no finish-strong question. A short lapse (LS-5) still may: the month can still be rescued.
+ */
+const FINISH_STRONG_HELD: ReadonlySet<LifecycleState> = new Set<LifecycleState>(["LS-6", "LS-7", "LS-8", "LS-9", "LS-10"]);
 
 export async function loadHomeCardContext(db: AppDatabase, overview: HabitOverview): Promise<HomeCardContext> {
   const today = overview.today;
@@ -473,8 +478,8 @@ export function buildHomeCard(input: HomeCardBuild): HomeCard {
     planLeft: input.planLeft,
     graceNoteDismissed: input.graceNoteDismissed ?? false,
     month,
-    // GR1-03: no finish-strong push in the week after a return (LS-9); the ring alone shows.
-    finishOffer: lifecycle !== "LS-9" && finishStrongOffered(month, yesterdayMonth, finishChoice),
+    // GR1-03: no finish-strong push while away 7 days or more, or in the week after a return.
+    finishOffer: !FINISH_STRONG_HELD.has(lifecycle) && finishStrongOffered(month, yesterdayMonth, finishChoice),
     finishChoice,
     finishCount: finishChoice ? finishStrongCount(days, finishChoice, today) : 0,
     notesSeen: context.notesSeen,

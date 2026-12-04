@@ -625,7 +625,7 @@ describe("Home streak card model (engagement 8.3, WP-06)", () => {
     expect(cardAt(sparse, 15 * 60).model.month).toBeNull();
   });
 
-  it("holds finish strong back in the week after a return (GR1-03)", () => {
+  it("holds finish strong back after 7 days away and in the week after a return (GR1-03)", () => {
     // Away 1 to 11 November, back on the 12th: the ring is out of reach, and this is the return week.
     const back = [...run(addDays(TODAY, -12), 2), ...run(addDays(TODAY, -1), 1)];
     const card = cardAt(back, 15 * 60, { setupDate: addDays(TODAY, -25) });
@@ -633,6 +633,10 @@ describe("Home streak card model (engagement 8.3, WP-06)", () => {
     expect(card.model.month!.progress).toBeNull();
     expect(card.model.month!.finish).toBeNull();
     expect(card.model.firstShown.some((id) => id.startsWith("month.finish"))).toBe(false);
+    // Nor on a welcome back day, still away: 1 to 11 November kept nothing after the 2nd.
+    const away = cardAt(run(addDays(TODAY, -11), 2), 15 * 60, { setupDate: addDays(TODAY, -25) });
+    expect(away.lifecycle).toBe("LS-6");
+    expect(away.model.month?.finish ?? null).toBeNull();
   });
 
   it("asks finish strong on one date only, answered or not (D-54 offers once)", () => {
