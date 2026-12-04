@@ -52,6 +52,9 @@ export const LOCAL_KEYS = {
   startSince: "notif_start_since",
   // 3.18: "Hide reminder text on the lock screen", `true` when on. Each phone has its own lock screen.
   lockText: "notif_lock_text",
+  // WP-29 (3.15): this browser's web push subscription for one account. Device-only: a browser's
+  // subscription means nothing on another device.
+  webPush: "notif_web_push",
 } as const;
 
 const anchorSchema = z.discriminatedUnion("kind", [

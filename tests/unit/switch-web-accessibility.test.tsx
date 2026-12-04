@@ -11,6 +11,16 @@ jest.mock("react-native", () => jest.requireActual("react-native-web"));
 // jsdom resolves the icon package's browser build, which is ESM; none of these rows draw icons.
 jest.mock("lucide-react-native", () => new Proxy({}, { get: () => () => null }));
 jest.mock("@/lib/ui/reduced-motion", () => ({ useReducedMotionPreference: () => true }));
+// The reminder section reads the signed-in account for web push (WP-29). Signed out here, so no
+// web push row; web-push-settings.test.tsx covers it.
+jest.mock("@/lib/auth/store", () => ({ useAuthStore: (select: (state: { user: null }) => unknown) => select({ user: null }) }));
+jest.mock("@/lib/notifications/web-push-load", () => ({
+  webPushAvailable: () => false,
+  readWebPushState: async () => null,
+  enableWebPush: jest.fn(),
+  disableWebPush: jest.fn(),
+  subscribeWebPushChanged: () => () => {},
+}));
 
 const mockSettings = {
   uiLanguage: "en" as const,

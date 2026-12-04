@@ -16,7 +16,10 @@ import { SLEEP_RANGE } from "@/lib/engagement/clock";
 import { readTimingState, setExactReminderTime, turnFadeOff, writeSleepTime } from "@/lib/engagement/timing-load";
 import type { TimingState } from "@/lib/engagement/timing";
 import { accountHonorsEngagementSettings, readHabitSettings, type HabitSettings } from "@/lib/habit/settings";
+import { useAuthStore } from "@/lib/auth/store";
 import {
+  BROWSER_REMINDER_DEVICE,
+  browserMayRemind,
   isReminderDeviceOf,
   otherReminderDevices,
   readDeviceKeyId,
@@ -49,6 +52,15 @@ import {
   type ReminderPrefChange,
 } from "@/lib/notifications/settings";
 import { localizeDigits, prayerLabel } from "@/lib/notifications/templates";
+import type { WebPushState } from "@/lib/notifications/web-push";
+import {
+  disableWebPush,
+  enableWebPush,
+  readWebPushState,
+  subscribeWebPushChanged,
+  webPushAvailable,
+} from "@/lib/notifications/web-push-load";
+import { webPushPlatform } from "@/lib/notifications/web-push-platform";
 import {
   DEFAULT_ANCHOR,
   MAX_PRAYER_OFFSET_MINUTES,
@@ -204,13 +216,16 @@ export function ReminderSettingsSection() {
   const [signals, setSignals] = useState<ReliabilitySignals | null>(null);
   const [devices, setDevices] = useState<{ ownKeyId: string; beats: Heartbeat[] } | null>(null);
   const [lockText, setLockText] = useState<boolean | null>(null);
+  const [webPush, setWebPush] = useState<WebPushState | null>(null);
+  const [webPushBlocked, setWebPushBlocked] = useState(false);
+  const userId = useAuthStore((state) => state.user?.id ?? null);
   const [prayerSheetOpen, setPrayerSheetOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isWeb = Platform.OS === "web";
   const iconColor = isDark ? "#E5E5E5" : "#3F3F46";
 
   const refresh = useCallback(async () => {
-    const [nextPrefs, nextPermission, nextLocation, nextPreview, nextHabit, nextTiming, nextSignals, nextDevices, nextLockText] = await Promise.all([
+    const [nextPrefs, nextPermission, nextLocation, nextPreview, nextHabit, nextTiming, nextSignals, nextDevices, nextLockText, nextWebPush] = await Promise.all([
       readReminderPrefs(db),
       getNotificationPermission(),
       readPrayerLocation(db),
@@ -230,6 +245,8 @@ export function ReminderSettingsSection() {
             .then((value) => value === true)
             .catch(() => null)
         : Promise.resolve(null),
+      // 3.15 (WP-29): this browser's web push state, web only.
+      Platform.OS === "web" ? readWebPushState(db) : Promise.resolve(null),
     ]);
     setPrefs(nextPrefs);
     setPermission(nextPermission);
@@ -240,6 +257,8 @@ export function ReminderSettingsSection() {
     setSignals(nextSignals);
     setDevices(nextDevices);
     setLockText(nextLockText);
+    setWebPush(nextWebPush);
+    setWebPushBlocked(Platform.OS === "web" && webPushPlatform.permission() === "denied");
   }, [db, uiLanguage]);
 
   useEffect(() => {
@@ -248,7 +267,12 @@ export function ReminderSettingsSection() {
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active") refresh().catch(() => {});
     });
-    return () => subscription.remove();
+    // WP-29: an upload the server accepted, or a release on sign-out, changes the web push row.
+    const unsubscribeWebPush = subscribeWebPushChanged(() => void refresh().catch(() => {}));
+    return () => {
+      subscription.remove();
+      unsubscribeWebPush();
+    };
   }, [refresh, s.notifSaveFailed]);
 
   /** Every change replans the reminders (NOT-04), then reads the settings back. */
@@ -275,6 +299,21 @@ export function ReminderSettingsSection() {
     }
     setPermission(await requestNotificationPermission(db));
     await refresh().catch(() => {});
+  };
+
+  // 3.15 (WP-29): on asks the browser and names it the account's reminder device; the replan in
+  // apply() uploads the plan. Off deletes the plan and gives the reminders back to the phones.
+  const setWebPushOn = (on: boolean) => {
+    if (!userId) return;
+    void apply(async () => {
+      if (!on) {
+        await disableWebPush(db, userId);
+        return;
+      }
+      const result = await enableWebPush(db, userId);
+      setWebPushBlocked(result === "denied");
+      if (result === "failed") throw new Error("Web push could not start");
+    });
   };
 
   const addToCalendar = async () => {
@@ -335,11 +374,29 @@ export function ReminderSettingsSection() {
   // D-59: "Remind me on this device", shown once another phone or tablet is on the account. On web
   // there is nothing to schedule until web push (release D).
   const otherDevices = devices ? otherReminderDevices(devices.beats, devices.ownKeyId, today) : [];
-  const showDevice = !isWeb && devices !== null && habitSettings !== null && otherDevices.length > 0;
+  // WP-29: a phone also shows it while the browser holds the reminders, so the phone can take them back.
+  const showDevice =
+    !isWeb &&
+    devices !== null &&
+    habitSettings !== null &&
+    (otherDevices.length > 0 || habitSettings.reminderDevice === BROWSER_REMINDER_DEVICE);
   const remindHere =
     devices !== null && habitSettings !== null
       ? isReminderDeviceOf({ setting: habitSettings.reminderDevice, beats: devices.beats, ownKeyId: devices.ownKeyId, today })
       : true;
+
+  // 3.15, D-41 (WP-29): web push, signed in, in a browser with the Push API and a server key in the
+  // build. With no phone or tablet open in the last 7 days it is "Get reminders in this browser";
+  // with one, it is "Remind me on this device", which takes the reminders from the phone.
+  const showWebPush = isWeb && userId !== null && devices !== null && habitSettings !== null && webPushAvailable();
+  const phoneActive = devices !== null && !browserMayRemind({ setting: null, beats: devices.beats, today });
+  const webPushOn =
+    webPush !== null &&
+    webPush.userId === userId &&
+    habitSettings !== null &&
+    devices !== null &&
+    browserMayRemind({ setting: habitSettings.reminderDevice, beats: devices.beats, today });
+  const webPushPending = webPushOn && (webPush?.sent ?? null) === null;
 
   const whenText = (() => {
     if (!preview?.next) return null;
@@ -355,7 +412,8 @@ export function ReminderSettingsSection() {
       <Card elevation="low" className="p-5 gap-3">
         <ReminderSwitchRow
           label={s.notifMasterLabel}
-          hint={s.notifMasterHint}
+          // "Nothing is sent from a server" stops being true once this browser gets web push (WP-29).
+          hint={webPushOn ? undefined : s.notifMasterHint}
           value={prefs.enabled}
           onValueChange={(value) => void update({ kind: "enabled", value })}
         />
@@ -393,6 +451,18 @@ export function ReminderSettingsSection() {
             value={lockText}
             onValueChange={(on) => void apply(() => writeLocalSetting(db, LOCAL_KEYS.lockText, on ? true : null))}
           />
+        )}
+        {prefs.enabled && showWebPush && (
+          <View className="gap-2" testID="reminder-web-push">
+            <ReminderSwitchRow
+              label={phoneActive ? s["set.reminderDevice"] : s["set.webPush"]}
+              hint={phoneActive ? `${s["set.webPushHint"]} ${s["set.multiDevice"]}` : s["set.webPushHint"]}
+              value={webPushOn}
+              onValueChange={setWebPushOn}
+            />
+            {webPushBlocked && !webPushOn ? <Text variant="caption">{s["set.webPush.blocked"]}</Text> : null}
+            {webPushPending ? <Text variant="caption">{s["set.webPush.pending"]}</Text> : null}
+          </View>
         )}
         {prefs.enabled && showDevice && (
           <ReminderSwitchRow

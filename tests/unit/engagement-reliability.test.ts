@@ -268,7 +268,12 @@ describe("device heartbeats and the reminder device (2.9.3, D-59)", () => {
     expect(isReminderDeviceOf({ setting: "phone-0001", beats, ownKeyId: "tablet-001", today: TODAY })).toBe(false);
     // A named install with no heartbeat in 30 days (reinstalled) leaves the default in charge.
     expect(isReminderDeviceOf({ setting: "gone-00001", beats, ownKeyId: "tablet-001", today: TODAY })).toBe(true);
-    expect(isReminderDeviceOf({ setting: "browser", beats, ownKeyId: "tablet-001", today: TODAY })).toBe(false);
+    // WP-29: the browser keeps them while a browser opened Hafiz in the last 14 days, the plan it
+    // uploaded; after that its plan has run out and the default phone or tablet takes them back.
+    const withBrowser = [...beats, beat("browser-01", "2026-11-16", "web")];
+    expect(isReminderDeviceOf({ setting: "browser", beats: withBrowser, ownKeyId: "tablet-001", today: TODAY })).toBe(false);
+    expect(isReminderDeviceOf({ setting: "browser", beats: withBrowser, ownKeyId: "tablet-001", today: "2026-11-30" })).toBe(true);
+    expect(isReminderDeviceOf({ setting: "browser", beats, ownKeyId: "tablet-001", today: TODAY })).toBe(true);
     // With no heartbeat at all, every install plans, as before (1.0.21 accounts).
     expect(isReminderDeviceOf({ setting: null, beats: [], ownKeyId: null, today: TODAY })).toBe(true);
   });

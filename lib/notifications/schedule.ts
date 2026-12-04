@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import { readTodayPlanPageNumbers } from "@/lib/hifz/pages";
 import { countAyahReviewsDue } from "@/lib/study/daily-queue";
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
@@ -75,6 +76,7 @@ import {
   type SkippedSlot,
 } from "@/lib/notifications/planner";
 import { notifyRemindersRescheduled } from "@/lib/notifications/events";
+import { queueWebPushPlan } from "@/lib/notifications/web-push-load";
 import { readPlannedCues } from "@/lib/engagement/intention";
 import { backupAt, laterPointAt } from "@/lib/notifications/later";
 import { buildLaterOffer, laterUsedOn, parseLaterLog, type LaterLogEntry } from "@/lib/notifications/later-offer";
@@ -516,7 +518,14 @@ export async function loadReminderContext(
     elsewhere: habitSettings.elsewhere,
     startSince,
     // D-59, 2.9.3: one install plans the wird reminders; another active one makes the lines conditional.
-    reminderDevice: isReminderDeviceOf({ setting: habitSettings.reminderDevice, beats, ownKeyId: keyId, today }),
+    // WP-29: a browser named as the reminder device plans them too, for its banner and its web push plan.
+    reminderDevice: isReminderDeviceOf({
+      setting: habitSettings.reminderDevice,
+      beats,
+      ownKeyId: keyId,
+      today,
+      browser: Platform.OS === "web",
+    }),
     multiDevice: isMultiDevice(beats, keyId, today),
     standby,
     ...learnedTimingInput(learned, clock),
@@ -1062,6 +1071,8 @@ async function runReschedule(db: AppDatabase, now: Date, language?: Language, ba
     });
   if (!reminderPlatform.supportsScheduling) {
     const context = await loadReminderContext(db, { now, language });
+    // 3.15 (WP-29): a browser with web push on uploads its plan in the background; off, this does nothing.
+    void queueWebPushPlan(db, context, now);
     await recordOutcomes(db, context, now);
     await storeStartSince(db, context);
     const today = context.input.clock.dateOf(now);

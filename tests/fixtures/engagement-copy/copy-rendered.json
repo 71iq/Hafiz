@@ -8555,6 +8555,22 @@
   "en": "Remind me on this device",
   "ar": "التذكير على هذا الجهاز"
  },
+ "set.webPush": {
+  "en": "Get reminders in this browser",
+  "ar": "تلقّي التذكيرات في هذا المتصفح"
+ },
+ "set.webPushHint": {
+  "en": "Reminders come here even with Hafiz closed, in plain words. A day you already finished gets none once it has synced.",
+  "ar": "تصل التذكيرات إلى هنا حتى وحافظ مغلق، بعبارات بسيطة. ولا يصل تذكير ليوم أتممته بعد مزامنته."
+ },
+ "set.webPush.pending": {
+  "en": "Not synced yet. Reminders start once this browser reaches Hafiz.",
+  "ar": "لم تتم المزامنة بعد. تبدأ التذكيرات حين يتصل هذا المتصفح بحافظ."
+ },
+ "set.webPush.blocked": {
+  "en": "This browser blocks notifications from Hafiz. Allow them in the site settings, then try again.",
+  "ar": "يحظر هذا المتصفح إشعارات حافظ. اسمح بها من إعدادات الموقع ثم أعد المحاولة."
+ },
  "set.lock.failed": {
   "en": "Practice settings could not be loaded.",
   "ar": "تعذّر تحميل إعدادات الوِرد."
