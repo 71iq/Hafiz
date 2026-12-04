@@ -631,6 +631,81 @@ describe("one showing reported twice (3.9)", () => {
   });
 });
 
+describe("the due page after a line that names its surah (GR1-05, LR-2 and LR-5 fallback)", () => {
+  const surahNames = (surah: number, language: "en" | "ar") =>
+    surah === 67 ? (language === "ar" ? "سورة الملك" : "Surah al-Mulk") : null;
+  const vars = { surah: 67, page: 562, pageCount: 3, awake: 1 } as const;
+
+  it("adds the page and the day's count to the wird, make-up and evening lines that name the surah", () => {
+    expect(renderNotification({ type: "wird_reminder", templateId: "notifTWirdP2", vars }, "en", surahNames).body).toBe(
+      "Surah al-Mulk is first in today's review. From page 562, 3 pages in all.",
+    );
+    expect(renderNotification({ type: "wird_reminder", templateId: "notifTWirdP2", vars }, "ar", surahNames).body).toBe(
+      "أول مراجعة اليوم: سورة الملك. من صفحة ٥٦٢، والمجموع ٣ صفحات.",
+    );
+    expect(
+      renderNotification(
+        { type: "streak_at_risk", templateId: "notifTEveP2c", vars: { ...vars, pageCount: 1 } },
+        "en",
+        surahNames,
+      ).body,
+    ).toBe("Surah al-Mulk is first in tonight's review. Page 562.");
+    expect(
+      renderNotification(
+        { type: "makeup_window", templateId: "notifTMakeUpZ3", vars: { ...vars, cutoff: "12:00", zayt: 1 } },
+        "en",
+        surahNames,
+      ).body,
+    ).toMatch(/ From page 562, 3 pages in all\.$/);
+  });
+
+  it("leaves lines without the surah, other types and slots without a page as they were", () => {
+    expect(
+      renderNotification(
+        { type: "wird_reminder", templateId: "notifTWirdP1", vars: { ...vars, step: "p:1" } },
+        "en",
+        surahNames,
+      ).body,
+    ).not.toMatch(/page 562/);
+    expect(
+      renderNotification(
+        { type: "wird_reminder", templateId: "notifTWirdP2", vars: { surah: 67, awake: 1 } },
+        "en",
+        surahNames,
+      ).body,
+    ).toBe("Surah al-Mulk is first in today's review.");
+    expect(
+      renderNotification({ type: "comeback", templateId: "notifTBackSP3", vars }, "en", surahNames).body,
+    ).not.toMatch(/page 562/);
+  });
+
+  it("plans page and count only with the surah of that page", () => {
+    const base: PlannerInput = {
+      now: RIYADH.at(TODAY, 3 * 60),
+      clock: RIYADH,
+      prefs: DEFAULT_REMINDER_PREFS,
+      prayers: () => null,
+      isRamadan: () => false,
+      isRamadanStart: () => false,
+      habit: { days: [], pause: null },
+      minimum: { pages: 1, minutes: 5 },
+      showZayt: true,
+      weekStart: 1,
+      backoff: 0,
+      delivered: [],
+      remindLater: null,
+      facts: () => ({ surah: 67, page: 562, pages: 3 }),
+      salt: "install-a",
+    };
+    const plan = planNotifications(base);
+    const named = plan.slots.filter((slot) => slot.vars.surah === 67);
+    expect(named.length).toBeGreaterThan(0);
+    for (const slot of named) expect(slot.vars).toMatchObject({ page: 562, pageCount: 3 });
+    const bare = planNotifications({ ...base, facts: () => ({ surah: 67 }) });
+    for (const slot of bare.slots) expect(slot.vars.page).toBeUndefined();
+  });
+});
+
 describe("the morning pool floor (8.0 pool floors, GR1-05)", () => {
   it("gives a new user with the streak hidden at least 15 Zayt morning lines", () => {
     // What every morning slot can prove for someone with no history, no surah due, no prayer anchor

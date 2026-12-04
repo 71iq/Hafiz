@@ -30,6 +30,7 @@ import { readWidgetShowDeadline, readWidgetShowNumbers } from "@/lib/widget/sett
 import { countAyahReviewsDue } from "@/lib/study/daily-queue";
 import type { WidgetBuildInput } from "@/lib/widget/timeline";
 import { loadCopyPacks } from "@/lib/engagement/copy-packs-load";
+import { readDuePages, type DuePage } from "@/lib/engagement/due-page";
 
 export type { WidgetBuildInput } from "@/lib/widget/timeline";
 
@@ -165,6 +166,7 @@ async function readPageFacts(
   db: AppDatabase,
   wird: TodayWird | null,
   language: "en" | "ar",
+  { now, today }: { now: Date; today: LocalDate },
 ): Promise<PageWidgetFacts | null> {
   if (!wird || wird.plan.unit === "ayah") return null;
   try {
@@ -187,15 +189,30 @@ async function readPageFacts(
         ? newPageOrder(wird.plan)[0]
         : undefined;
     const startSurah = startPage === undefined ? null : await surahOf(startPage);
+    // GR1-05 (the LR-5 fallback): the later dates of the timeline name their own first due page.
+    const laterDates = Array.from({ length: WIDGET_PAGE_LATER_DAYS }, (_, index) => addDays(today, index + 1));
+    const due = await readDuePages(db, laterDates, { now, today }).catch((error: unknown) => {
+      console.warn("[Widget] Could not read the later pages:", error);
+      return new Map<LocalDate, DuePage>();
+    });
+    const later = new Map<LocalDate, { page: number; surah: string; pages: number }>();
+    for (const [date, item] of due) {
+      const surah = await surahOf(item.page);
+      if (surah) later.set(date, { page: item.page, surah, pages: item.pages });
+    }
     return {
       first: firstPage !== undefined && firstSurah ? { page: firstPage, surah: firstSurah } : null,
       start: startSurah ? { surah: startSurah, newLines: wird.newLines } : null,
+      later,
     };
   } catch (error) {
     console.warn("[Widget] Could not read today's page:", error);
     return null;
   }
 }
+
+/** The timeline spans 7 days and 2 hours, so it can reach 8 dates after today. */
+const WIDGET_PAGE_LATER_DAYS = 8;
 
 async function readLater(db: AppDatabase): Promise<WidgetLater | null> {
   try {
@@ -245,7 +262,7 @@ export async function loadWidgetInput(db: AppDatabase, options: WidgetLoadOption
     }),
     // 3.8: the learned reminder time, V, F and the night plan's R, as the reminder plan reads them.
     readLearnedTiming(db, { now, clock, prefs, prayers, profile: habitSettings.profile, hijriOffset: habitSettings.hijriOffset }),
-    readPageFacts(db, wird, language),
+    readPageFacts(db, wird, language, { now, today }),
   ]);
   const plan: WidgetPlanFacts = { ...facts, tally };
   const pastEvenings = new Map([...kinds].filter(([date]) => date < today));

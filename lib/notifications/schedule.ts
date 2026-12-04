@@ -79,6 +79,7 @@ import {
 import { notifyRemindersRescheduled } from "@/lib/notifications/events";
 import { queueWebPushPlan } from "@/lib/notifications/web-push-load";
 import { readPlannedCues } from "@/lib/engagement/intention";
+import { readDuePages, type DuePage } from "@/lib/engagement/due-page";
 import { backupAt, laterPointAt } from "@/lib/notifications/later";
 import { buildLaterOffer, laterUsedOn, parseLaterLog, type LaterLogEntry } from "@/lib/notifications/later-offer";
 import { laterPlatform } from "@/lib/notifications/later-platform";
@@ -384,7 +385,8 @@ export async function loadReminderContext(
   const since = new Date(now.getTime() - LOG_WINDOW_DAYS * DAY_MS);
   const today = clock.dateOf(now);
   const horizonEnd = clock.at(addDays(today, PLAN_HORIZON_DAYS), 0);
-  const [prefs, location, days, habitSettings, log, sessionStarts, remindLater, lang, due, latestSession, storedBackoff, plan, keyId, salt, beats, plannedCues] =
+  const horizonDates = Array.from({ length: PLAN_HORIZON_DAYS + 1 }, (_, index) => addDays(today, index));
+  const [prefs, location, days, habitSettings, log, sessionStarts, remindLater, lang, due, latestSession, storedBackoff, plan, keyId, salt, beats, plannedCues, duePages] =
     await Promise.all([
       readReminderPrefs(db),
       readPrayerLocation(db),
@@ -402,6 +404,11 @@ export async function loadReminderContext(
       readLineSalt(db).catch(() => ""),
       readHeartbeats(db).catch(() => []),
       readPlannedCues(db, today),
+      // GR1-05: each date's first due page and page count, so a line naming the surah names the page.
+      readDuePages(db, horizonDates, { now, today }).catch((error: unknown) => {
+        console.warn("[Reminders] Could not read the due pages:", error);
+        return new Map<LocalDate, DuePage>();
+      }),
     ]);
   // LS-1 (2.6) begins when the plan is saved. Its days count from the stored date, or for an install
   // that has none yet from the first wird reminder in the log, else today. A date stored before any
@@ -426,10 +433,7 @@ export async function loadReminderContext(
   // 6.9, 3.17: the stored link pull. A day already kept drops the buddy cue and the cheer.
   const keptToday = days.some((day) => day.localDate === today && day.status !== "paused");
   const [surahNames, backoffRows, lines, learned, ownDayStarts, ramadanPlan, links] = await Promise.all([
-    readSurahNames(
-      db,
-      due.map((item) => item.surah),
-    ),
+    readSurahNames(db, [...due.map((item) => item.surah), ...[...duePages.values()].map((item) => item.surah)]),
     readBackoffRows(db, tallyFrom),
     readLineMemory(db, now, today, lang),
     // 3.8: the learned anchor shift, V, F and the night plan's R, as Home and the widget read them.
@@ -448,6 +452,9 @@ export async function loadReminderContext(
     }).catch(() => NO_LINKS),
   ]);
   const facts = (date: LocalDate): ReminderFactValues => {
+    // A page plan names the page its review starts on, with that page's surah and the day's count.
+    const page = duePages.get(date);
+    if (page && surahNames(page.surah, "en") !== null) return { surah: page.surah, page: page.page, pages: page.pages };
     const endOfDate = clock.at(addDays(date, 1), 0).toISOString();
     const first = due.find((item) => item.due <= endOfDate && surahNames(item.surah, "en") !== null);
     return first ? { surah: first.surah } : {};

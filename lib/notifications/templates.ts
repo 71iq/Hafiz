@@ -111,7 +111,9 @@ export type TemplateVar =
   | "month"
   | "weekday"
   | "buddy"
-  | "togetherDays";
+  | "togetherDays"
+  | "page"
+  | "pageCount";
 
 /** The pool a slot draws from. */
 export type TemplateFamily =
@@ -850,6 +852,35 @@ function cheerBody(
   return prefix !== null && clause !== null ? `${prefix} ${clause}` : null;
 }
 
+/** GR1-05: the reminders whose surah line also names the page it starts on and the day's amount. */
+const DUE_PAGE_TYPES: ReadonlySet<NotificationType> = new Set<NotificationType>([
+  "wird_reminder",
+  "makeup_window",
+  "streak_at_risk",
+]);
+
+/**
+ * GR1-05 (the LR-2 and LR-5 fallback): a wird, make-up or evening line that names the surah gets the
+ * page that review starts on and the day's page count after it, from lib/engagement/due-page.ts.
+ * The planner sets `page` and `pageCount` only together with the surah of that same page.
+ */
+function withDuePage(
+  body: string,
+  slot: Pick<PlannedSlot, "type" | "vars">,
+  template: NotificationTemplate,
+  language: Language,
+): string {
+  if (!template.needs.includes("surah") || !DUE_PAGE_TYPES.has(slot.type)) return body;
+  const page = Number(slot.vars.page);
+  const count = Number(slot.vars.pageCount);
+  if (!Number.isInteger(page) || page < 1 || !Number.isInteger(count) || count < 1) return body;
+  const clause =
+    count === 1
+      ? renderCopy("notifDuePageOne", { page }, { language })
+      : renderCopy("notifDuePage", { page, pages: count }, { language });
+  return clause ? `${body} ${clause}` : body;
+}
+
 /**
  * The title and body for a planned slot in `language`. A slot whose template is gone (an older plan)
  * or whose values no longer fill it falls back to its family's always-true line.
@@ -873,7 +904,7 @@ export function renderNotification(
       .find((text) => text !== null) ?? notificationsStrings[language].notifTitleWird;
   if (cheered !== null) return { title, body: cheered };
   const body = template ? renderCopy(template.key, values, options) : null;
-  if (body !== null) return { title, body };
+  if (body !== null && template) return { title, body: withDuePage(body, slot, template, language) };
   const fallback = NOTIFICATION_TEMPLATES.find(
     (item) => item.family === family && !item.zayt && eligible(item, slot.vars),
   );

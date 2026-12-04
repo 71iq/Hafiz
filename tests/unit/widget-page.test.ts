@@ -110,6 +110,35 @@ describe("Today's page widget content (engagement 4.10)", () => {
     expect(open.contentDescription.endsWith(`${strings.ar["w.a11y.open"]}.`)).toBe(true);
   });
 
+  it("names a later date's own first due page and count, and tomorrow's page once today is done (GR1-05)", () => {
+    const later = new Map([
+      [addDays(D, 1), { page: 3, surah: "Surah Al-Baqarah", pages: 4 }],
+      [addDays(D, 2), { page: 40, surah: "Surah Al-Baqarah", pages: 1 }],
+    ]);
+    const { page } = build({
+      days: done("2026-11-11", D),
+      plan: { ...pagePlan(D, 0), reviewLeft: false },
+      page: { ...PAGE, later },
+    });
+    // Today is done: the 4x2 line says where tomorrow starts, and the tap still opens Home.
+    expect(pageAt(page!, at(D, 20))).toMatchObject({
+      title: "Done today",
+      detail: "Tomorrow: Surah Al-Baqarah, page 3",
+      tap: "home",
+    });
+    expect(pageAt(page!, at(addDays(D, 1), 9))).toMatchObject({
+      title: "Surah Al-Baqarah, page 3",
+      detail: "Today: 4 pages, minimum 1 page",
+      tap: "wird",
+    });
+    expect(pageAt(page!, at(addDays(D, 2), 9))).toMatchObject({ title: "Surah Al-Baqarah, page 40" });
+    // A date with no known page keeps "Your review is ready".
+    expect(pageAt(page!, at(addDays(D, 3), 9))).toMatchObject({ title: "Your review is ready" });
+    // An ayah plan never names a page, even with later facts.
+    const ayah = build({ days: done("2026-11-11", D), plan: { ...pagePlan(D, 0), plan: "ayah", reviewLeft: false }, page: { ...PAGE, later } });
+    expect(pageAt(ayah.page!, at(addDays(D, 1), 9)).title).toBe("Your review is ready");
+  });
+
   it("says the review is ready for later dates until LR-5, with the full minimum", () => {
     // Today is done, so tomorrow opens as an ordinary day.
     const { page } = build({ days: done("2026-11-11", D), plan: { ...pagePlan(D, 0), reviewLeft: false } });

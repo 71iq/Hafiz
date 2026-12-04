@@ -26,8 +26,9 @@ import {
 /**
  * Engagement 4.10 and D-24: the "Today's page" content widget, a second Android provider beside the
  * Zayt widget. It shows what today's review starts with: today's first due page from loadTodayWird,
- * "Your review is ready" for an ayah plan and for every later date (LR-5 has not landed), "Done today"
- * once the wird is done, and a beginner's first lines. No count, no urgency, no Zayt.
+ * a later date's first due page from lib/engagement/due-page.ts (GR1-05, the LR-5 fallback), "Your
+ * review is ready" for an ayah plan or a date with no known page, "Done today" once the wird is done
+ * (with tomorrow's page when known), and a beginner's first lines. No urgency, no Zayt.
  *
  * Its entries follow the Zayt widget's timeline, which already holds every instant the day's state
  * can change, so both widgets agree on the state at each minute (2.9.1). It is a separate, smaller
@@ -48,6 +49,11 @@ export type PageWidgetFacts = Readonly<{
    * from and the day's new lines (0 on a day without them), or null.
    */
   start: Readonly<{ surah: string; newLines: number }> | null;
+  /**
+   * GR1-05: each later date's first due page, its surah and the date's page count, as the review
+   * schedule holds them now. Absent dates show "Your review is ready".
+   */
+  later?: ReadonlyMap<LocalDate, Readonly<{ page: number; surah: string; pages: number }>>;
 }>;
 
 export type PageWidgetEntry = Readonly<{
@@ -141,6 +147,10 @@ function pageContent(
   // once more comes due.
   const kept = entry.state === "safe" || (DONE.has(entry.state) && planAt(plan, clock, new Date(at)).reviewLeft);
   if (DONE.has(entry.state) && !kept) {
+    // Tomorrow's page once it is known (4.10 kept or done row), else the next sitting.
+    const tomorrow = plan.plan === "pages" ? input.page?.later?.get(addDays(date, 1)) : undefined;
+    const tomorrowLine = tomorrow ? render("wp.tomorrow", { surah: tomorrow.surah, page: tomorrow.page }) : null;
+    if (tomorrowLine && tomorrowLine.length <= PAGE_WIDGET_DETAIL_MAX) return label(s["wp.done"], tomorrowLine, "home");
     const prayer = input.sittingPrayer(addDays(date, 1));
     const next = prayer ? render("w.nextSitting.after", { prayer: prayerLabel(prayer, language) }) : null;
     return label(s["wp.done"], next ? render("wp.next.sitting", { nextSitting: next }) : null, "home");
@@ -149,7 +159,9 @@ function pageContent(
   // Today's facts hold until more review comes due later today; later dates have none (LR-5).
   const today = date === plan.date && (plan.moreDueAt === null || at < plan.moreDueAt.getTime());
   const makeUp = entry.state === "make_up";
-  const first = today && plan.plan === "pages" ? (input.page?.first ?? null) : null;
+  // A later date names its own first due page (GR1-05); today's after more review came due does not.
+  const laterPage = !today && date > plan.date && plan.plan === "pages" ? (input.page?.later?.get(date) ?? null) : null;
+  const first = today && plan.plan === "pages" ? (input.page?.first ?? null) : laterPage;
 
   // A beginner has no page card, so no page is due on any day until the first page is memorized: the
   // widget names the first lines whatever the day's state, not a review that does not exist. The
@@ -177,6 +189,7 @@ function pageContent(
   if (kept) detail = s["w.safe"];
   else if (makeUp) detail = s["w.makeup.plain"];
   else if (entry.state === "day_off") detail = null;
+  else if (showNumbers && first && laterPage) detail = render("wp.today", { pages: laterPage.pages, step });
   else if (showNumbers && first && plan.pagesLeft > 0) detail = render("wp.today", { pages: plan.pagesLeft, step });
   else if (showNumbers) detail = render("w.steady2", { step });
   return label(title, detail, entry.tap, makeUp);

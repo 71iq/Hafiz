@@ -160,6 +160,8 @@ export type HabitInput = HabitProjectionInput["habit"];
 /** Values the copy can mention for a date. The hifz plan can fill pages, minutes, range and long-term later. */
 export type ReminderFactValues = Readonly<{
   surah?: number;
+  /** GR1-05: the page the date's review starts on, in `surah`; `pages` is the date's page count. */
+  page?: number;
   pages?: number;
   minutes?: number;
   range?: string;
@@ -531,6 +533,13 @@ function isEveningSpaced(type: string): boolean {
   return type === "streak_at_risk";
 }
 
+/** The surah a date's lines may name, with its first due page and page count when known (GR1-05). */
+function dueVars(facts: ReminderFactValues): TemplateVars {
+  if (facts.surah === undefined) return {};
+  if (facts.page === undefined || facts.pages === undefined) return { surah: facts.surah };
+  return { surah: facts.surah, page: facts.page, pageCount: facts.pages };
+}
+
 /**
  * Spec 3. Plans every reminder for the next 14 local days from habit state, preferences and what
  * already fired. Pure: the platform adapter schedules the result.
@@ -585,7 +594,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
     step: encodeStep(fullMinimum(minimumAt(date), unit)),
     makeUpStep: encodeStep(makeUpStep(minimumAt(date), minimumAt(addDays(date, 1)), unit)),
     ...(date === today && input.revisionToday ? { hz: 1, fullStep: encodeStep(input.revisionToday) } : {}),
-    surah: input.facts(date).surah,
+    ...dueVars(input.facts(date)),
     lifetimeTier: lifetimeTier(lifetimeWirdDays(storedDays, addDays(date, -1))),
     ramadan: input.isRamadan(date) ? 1 : undefined,
   });

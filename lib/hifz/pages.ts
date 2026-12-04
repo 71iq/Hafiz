@@ -247,7 +247,8 @@ export function toPlanPage(card: PageCard, today: LocalDate, now: Date): PlanPag
   };
 }
 
-async function readMinutesPerPage(db: DatabaseExecutor): Promise<{ newPage: number; reviewPage: number }> {
+/** PLN-05: minutes per new and per review page, learned per user, else the seeds. */
+export async function readMinutesPerPage(db: DatabaseExecutor): Promise<{ newPage: number; reviewPage: number }> {
   const rows = await db.getAllAsync<{ key: string; value: string }>(
     "SELECT key, value FROM user_settings WHERE key IN (?, ?)",
     [T_NEW_KEY, T_REV_KEY],

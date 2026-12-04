@@ -187,6 +187,8 @@ describe("loadWidgetInput for the Today's page widget (engagement 4.10)", () => 
     expect((await load(pageDatabase(asked))).page).toEqual({
       first: { page: 562, surah: "Surah Al-Mulk" },
       start: null,
+      // No plan in this fixture's database, so no later date has a known page (GR1-05).
+      later: new Map(),
     });
     expect(asked).toEqual([562]);
     jest.mocked(loadTodayWird).mockResolvedValueOnce(wird([562], 40));
@@ -200,11 +202,12 @@ describe("loadWidgetInput for the Today's page widget (engagement 4.10)", () => 
     expect((await load(pageDatabase(asked), "ar")).page).toEqual({
       first: null,
       start: { surah: "سورة الإخلاص", newLines: 3 },
+      later: new Map(),
     });
     expect(asked).toEqual([604]);
     // Review only, or a page already memorized, is not a first-lines day.
     jest.mocked(loadTodayWird).mockResolvedValueOnce(wird([], 0, { method: "review_only" }));
-    expect((await load(pageDatabase())).page).toEqual({ first: null, start: null });
+    expect((await load(pageDatabase())).page).toEqual({ first: null, start: null, later: new Map() });
   });
 
   it("reads no page for an ayah plan or without a plan, and survives a failed read", async () => {
