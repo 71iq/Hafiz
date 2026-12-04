@@ -19,7 +19,7 @@ Stepped wedge over 12 weeks from each participant's enrollment date, on particip
 | `expressive` | day    | expressive evening on, off         | the switch | M-01, M-01b            | lower bound above −2 points on M-01; M-01b not worse by more than 3 points |
 | `sounds`     | day    | Zayt's sounds on, off              | the switch | M-01                   | day-level difference of 5 percentage points (power target)                 |
 
-Assignment: person-level arms by hash(participant ID, experiment ID), day-level arms by hash(participant ID, local date, experiment ID). The participant ID is the random 32-byte token made at enrollment. Assignment never changes for a participant and needs no network.
+Assignment: person-level arms by hash(participant ID, experiment ID), day-level arms by hash(participant ID, local date, experiment ID). The participant ID is the random 32-byte token the device makes at enrollment from the platform's secure generator. The device keeps it until the server confirms, so a retry after a lost reply enrolls the same participant and does not use the code again. Assignment never changes for a participant and needs no network.
 
 Baseline weeks: the app is the v4 release, so the earlier app cannot be restored. Before the switch every randomized factor sits at its control level: calm evenings on every surface, the plain pool instead of Zayt's voice, and no sounds.
 

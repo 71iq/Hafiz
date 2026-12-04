@@ -69,6 +69,12 @@ export function assignArm(entry: Experiment, seed: string, date?: LocalDate): st
 /** Device-only: the study membership. "Clear my engagement data" keeps it; leaving is how it ends. */
 export const STUDY_KEY = "device_engagement_study";
 /**
+ * Device-only: the participant token this device made for an enrollment that has not yet been
+ * confirmed. Every retry sends the same one, so a reply lost after the server enrolled it never
+ * costs the code a second use. Removed once enrollment succeeds.
+ */
+export const STUDY_PENDING_KEY = "device_engagement_study_pending";
+/**
  * Device-only: the participant's own choices and Show my streak as last seen on each date, so a
  * record sent days later reports that date's values (9.4). Kept by "Clear my engagement data" with
  * the membership, and forgotten with it.

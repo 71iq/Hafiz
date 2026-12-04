@@ -1,9 +1,10 @@
 // WP-23 (engagement spec v4, 9.4): the study's data path, separate from the opt-in summary.
 //
-// - enroll: the participant typed an enrollment code and agreed to the consent screen. This makes a
-//   random 32-byte participant token, stores only its SHA-256 with the code's stratum, and returns
-//   the token once with a study number (the hash's first 8 hex digits). The device keeps both;
-//   nothing ties them to an account or a device.
+// - enroll: the participant typed an enrollment code and agreed to the consent screen. The device
+//   sends a random 32-byte participant token it made and keeps until this succeeds; only its SHA-256
+//   is stored, with the code's stratum, and the reply is a study number (the hash's first 8 hex
+//   digits). A retry with the same token after a lost reply answers ok without using the code again.
+//   Nothing ties the token to an account or a device.
 // - post: one day's record for that participant: the day's figures and arm assignments, checked
 //   against a fixed shape. Free text, names, reasons, accounts, devices and time zones are refused.
 // - leave: deletes the participant and, by cascade, every daily row.
@@ -105,16 +106,17 @@ Deno.serve(async (req) => {
   const action = input.action as Action;
   let rpc: string;
   let args: Record<string, unknown>;
-  let token: string | null = null;
+  let enrolling = false;
   let participantHash = "";
   switch (action) {
     case "enroll": {
-      if (Object.keys(input).some((key) => !["action", "code", "consent"].includes(key)))
+      if (Object.keys(input).some((key) => !["action", "code", "consent", "token"].includes(key)))
         return fail("bad_request", 400);
       const code = typeof input.code === "string" ? input.code.toUpperCase().replace(/[\s-]/g, "") : "";
       if (!CODE_PATTERN.test(code) || !CONSENT_VERSIONS.has(input.consent as number)) return fail("bad_request", 400);
-      token = newToken();
-      participantHash = await sha256Hex(token);
+      if (typeof input.token !== "string" || !TOKEN_PATTERN.test(input.token)) return fail("bad_request", 400);
+      enrolling = true;
+      participantHash = await sha256Hex(input.token);
       rpc = "study_enroll";
       args = { code_hash: await sha256Hex(code), participant_hash: participantHash, consent_version: input.consent };
       break;
@@ -161,10 +163,7 @@ Deno.serve(async (req) => {
   }
   // The study number is the start of the stored hash, so the researcher can match a participant's
   // questionnaires to their rows without the token ever leaving the device again.
-  return json(
-    token === null ? { ok: true } : { ok: true, token, number: participantHash.slice(0, 8).toUpperCase() },
-    200,
-  );
+  return json(enrolling ? { ok: true, number: participantHash.slice(0, 8).toUpperCase() } : { ok: true }, 200);
 });
 
 /** One day's record rebuilt from its checked fields, or null when anything is missing, extra or wrong. */
@@ -243,15 +242,6 @@ function parseTree(value: unknown, depth: number, count: { nodes: number }): Tre
     }
   }
   return out;
-}
-
-function newToken(): string {
-  const bytes = new Uint8Array(32);
-  crypto.getRandomValues(bytes);
-  return btoa(String.fromCharCode(...bytes))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
 }
 
 async function sha256Hex(value: string): Promise<string> {

@@ -5,7 +5,8 @@
 -- - anon and authenticated cannot read or write the tables or call the four functions.
 -- - summary_submit stores the report with its arrival date and nothing else.
 -- - study_enroll takes a known, open code once per use and stores the code's stratum; an unknown,
---   closed or used-up code enrolls no one.
+--   closed or used-up code enrolls no one; a retry for the same participant answers ok and uses
+--   nothing.
 -- - study_post_day writes one row per participant and date, replaces it on a resend, and refuses a
 --   participant that is not enrolled or a date outside the study.
 -- - study_leave deletes the participant and every daily row, and a second leave still answers ok.
@@ -80,12 +81,16 @@ SET ROLE service_role;
 SELECT hz_study.eq('unknown code', public.study_enroll(hz_study.h('NOPE000000'), hz_study.h('p1'), 1)->>'error', 'unknown_code');
 SELECT hz_study.eq('closed code', public.study_enroll(hz_study.h('CLOSED0001'), hz_study.h('p1'), 1)->>'error', 'unknown_code');
 SELECT hz_study.eq('enroll p1', public.study_enroll(hz_study.h('OPENCODE10'), hz_study.h('p1'), 1), '{"ok": true}'::JSONB);
+-- A retry after a lost reply carries the same participant and does not use the code again.
+SELECT hz_study.eq('retry p1', public.study_enroll(hz_study.h('OPENCODE10'), hz_study.h('p1'), 1), '{"ok": true}'::JSONB);
 SELECT hz_study.eq('enroll p2', public.study_enroll(hz_study.h('OPENCODE10'), hz_study.h('p2'), 1), '{"ok": true}'::JSONB);
 SELECT hz_study.eq('code used up', public.study_enroll(hz_study.h('OPENCODE10'), hz_study.h('p3'), 1)->>'error', 'unknown_code');
+SELECT hz_study.eq('retry p2 after the last use', public.study_enroll(hz_study.h('OPENCODE10'), hz_study.h('p2'), 1), '{"ok": true}'::JSONB);
 SELECT hz_study.eq('bad hash', public.study_enroll('xyz', hz_study.h('p4'), 1)->>'error', 'bad_request');
 RESET ROLE;
 SELECT hz_study.eq('stratum from the code', (SELECT stratum FROM private.study_participants WHERE participant_hash = hz_study.h('p1')), 'parent');
 SELECT hz_study.eq('no p3', (SELECT count(*) FROM private.study_participants WHERE participant_hash = hz_study.h('p3')), 0::BIGINT);
+SELECT hz_study.eq('two uses for two participants', (SELECT uses FROM private.study_codes WHERE code_hash = hz_study.h('OPENCODE10')), 2);
 
 -- ─── Daily rows ─────────────────────────────────────────────────────────────
 SET ROLE service_role;

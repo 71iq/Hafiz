@@ -16,6 +16,7 @@ import {
   STUDY_CHOICES_KEY,
   STUDY_CONSENT_VERSION,
   STUDY_KEY,
+  STUDY_PENDING_KEY,
   SUMMARY_SENT_KEY,
   type StudyState,
 } from "@/lib/engagement/experiments";
@@ -218,11 +219,56 @@ async function forgetStudy(db: DatabaseExecutor): Promise<void> {
   await db.runAsync("DELETE FROM user_settings WHERE key IN (?, ?)", [STUDY_KEY, STUDY_CHOICES_KEY]);
 }
 
+const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+const BASE64URL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+/** 32 bytes as unpadded base64url: 43 characters. */
+function base64Url(bytes: Uint8Array): string {
+  let out = "";
+  for (let index = 0; index < bytes.length; index += 3) {
+    const chunk = (bytes[index]! << 16) | ((bytes[index + 1] ?? 0) << 8) | (bytes[index + 2] ?? 0);
+    const chars = Math.ceil((Math.min(3, bytes.length - index) * 8) / 6);
+    for (let shift = 0; shift < chars; shift += 1) out += BASE64URL[(chunk >> (18 - shift * 6)) & 63];
+  }
+  return out;
+}
+
+type RandomSource = {
+  crypto?: { getRandomValues?: (bytes: Uint8Array) => Uint8Array };
+  expo?: { uuidv4?: () => string };
+};
+
+/**
+ * A new participant token: 32 bytes from a cryptographic source, as 43 base64url characters. Web has
+ * crypto.getRandomValues; Hermes does not, so native builds use Expo's UUID v4, which comes from the
+ * platform's secure generator (SecureRandom on Android), taking the 30 random hex digits of each of
+ * three UUIDs. Null when neither exists: enrollment then fails rather than use a weak token.
+ */
+export function newStudyToken(source: RandomSource = globalThis as RandomSource): string | null {
+  const bytes = new Uint8Array(32);
+  if (typeof source.crypto?.getRandomValues === "function") {
+    source.crypto.getRandomValues(bytes);
+    return base64Url(bytes);
+  }
+  if (typeof source.expo?.uuidv4 === "function") {
+    let hex = "";
+    for (let count = 0; count < 3; count += 1) {
+      const uuid = source.expo.uuidv4().replace(/-/g, "").toLowerCase();
+      if (!/^[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}$/.test(uuid)) return null;
+      // Leave out the version digit and the variant digit, which are fixed or nearly so.
+      hex += uuid.slice(0, 12) + uuid.slice(13, 16) + uuid.slice(17);
+    }
+    for (let index = 0; index < 32; index += 1) bytes[index] = parseInt(hex.slice(index * 2, index * 2 + 2), 16);
+    return base64Url(bytes);
+  }
+  return null;
+}
+
 export type EnrollResult = Readonly<
   { ok: true; state: StudyState } | { ok: false; error: "bad_code" | "offline" | "failed" }
 >;
 
-/** After the consent screen: asks the server for a participant token and keeps it on this device. */
+/** After the consent screen: enrolls a new participant token with the code and keeps it on this device. */
 export async function enrollInStudy(
   db: DatabaseExecutor,
   code: string,
@@ -230,18 +276,23 @@ export async function enrollInStudy(
 ): Promise<EnrollResult> {
   const typed = code.toUpperCase().replace(/[\s-]/g, "");
   if (!/^[A-Z2-9]{8,12}$/.test(typed)) return { ok: false, error: "bad_code" };
+  // The token is kept before the request, so a retry after a lost reply, or after the app was
+  // closed, sends the same one and the server answers ok without using the code again.
+  const pending = await readValue(db, STUDY_PENDING_KEY);
+  const token = pending && TOKEN_PATTERN.test(pending) ? pending : newStudyToken();
+  if (!token) return { ok: false, error: "failed" };
+  if (token !== pending) await putUserSetting(db, STUDY_PENDING_KEY, token);
   const result = await callReportFunction("study-daily", {
     action: "enroll",
     code: typed,
     consent: STUDY_CONSENT_VERSION,
+    token,
   });
   if (!result.ok) {
     if (result.error === "unknown_code" || result.error === "bad_request") return { ok: false, error: "bad_code" };
     return { ok: false, error: result.error === "offline" ? "offline" : "failed" };
   }
-  const token = result.body.token;
   const number = result.body.number;
-  if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token)) return { ok: false, error: "failed" };
   const state: StudyState = {
     token,
     enrolledOn: clock.dateOf(now),
@@ -250,6 +301,7 @@ export async function enrollInStudy(
     ...(typeof number === "string" && /^[0-9A-F]{8}$/.test(number) ? { number } : {}),
   };
   await writeStudyState(db, state);
+  await db.runAsync("DELETE FROM user_settings WHERE key = ?", [STUDY_PENDING_KEY]);
   await noteStudyChoices(db, state, state.enrolledOn, await readHabitSettings(db));
   return { ok: true, state };
 }

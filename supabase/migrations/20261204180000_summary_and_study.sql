@@ -8,8 +8,9 @@
 -- - study_codes: enrollment codes an administrator makes for recruited participants. Only the
 --   SHA-256 of a code is stored; its stratum label is what the study needs from recruitment.
 -- - study_participants and study_daily: a participant is the SHA-256 of a random 32-byte token the
---   study-daily function made at enrollment and returned once. Daily rows hang off it and go with
---   it: leaving the study deletes the participant and, by cascade, every daily row.
+--   device made and sent at enrollment. Daily rows hang off it and go with it: leaving the study
+--   deletes the participant and, by cascade, every daily row. Enrolling again with the same token
+--   answers ok without using the code again, so a reply lost after the commit costs nothing.
 --
 -- Nothing here is linked to auth.users. Safe to run twice.
 
@@ -86,6 +87,7 @@ SET search_path = ''
 AS $$
 DECLARE
   code private.study_codes;
+  known BOOLEAN;
 BEGIN
   IF study_enroll.code_hash IS NULL OR study_enroll.code_hash !~ '^[0-9a-f]{64}$'
      OR study_enroll.participant_hash IS NULL OR study_enroll.participant_hash !~ '^[0-9a-f]{64}$'
@@ -93,7 +95,15 @@ BEGIN
     RETURN jsonb_build_object('ok', false, 'error', 'bad_request');
   END IF;
   SELECT * INTO code FROM private.study_codes AS c WHERE c.code_hash = study_enroll.code_hash FOR UPDATE;
-  IF NOT FOUND OR code.closes_on < (now() AT TIME ZONE 'UTC')::DATE OR code.uses >= code.max_uses THEN
+  known := FOUND;
+  -- The device makes the participant token and keeps it until enrollment succeeds, so a retry after
+  -- a lost reply carries the same participant. It is already enrolled: answer ok and leave the code
+  -- alone, even when that retry used up its last use. Checked after the code's lock, so a retry
+  -- running beside the first request sees its row.
+  IF EXISTS (SELECT 1 FROM private.study_participants AS p WHERE p.participant_hash = study_enroll.participant_hash) THEN
+    RETURN jsonb_build_object('ok', true);
+  END IF;
+  IF NOT known OR code.closes_on < (now() AT TIME ZONE 'UTC')::DATE OR code.uses >= code.max_uses THEN
     RETURN jsonb_build_object('ok', false, 'error', 'unknown_code');
   END IF;
   INSERT INTO private.study_participants (participant_hash, stratum, consent_version)
@@ -101,7 +111,8 @@ BEGIN
   UPDATE private.study_codes AS c SET uses = c.uses + 1 WHERE c.code_hash = study_enroll.code_hash;
   RETURN jsonb_build_object('ok', true);
 EXCEPTION WHEN unique_violation THEN
-  RETURN jsonb_build_object('ok', false, 'error', 'busy');
+  -- The same participant enrolled at the same moment through another code: it is enrolled.
+  RETURN jsonb_build_object('ok', true);
 END;
 $$;
 

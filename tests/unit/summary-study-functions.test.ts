@@ -177,35 +177,50 @@ describe("summary function (9.5)", () => {
 });
 
 describe("study-daily function (9.4)", () => {
-  it("enrolls with a code's hash, returns a new 32-byte token once, and stores only its hash", async () => {
+  it("enrolls the device's token under its hash with the code's hash, and returns only the study number", async () => {
     const fn = startFunction("study-daily", () => ({ ok: true }));
 
-    const reply = await fn.call({ action: "enroll", code: "ab3k-7mqx-p2", consent: STUDY_CONSENT_VERSION });
+    const reply = await fn.call({
+      action: "enroll",
+      code: "ab3k-7mqx-p2",
+      consent: STUDY_CONSENT_VERSION,
+      token: TOKEN,
+    });
 
-    expect(reply.status).toBe(200);
-    expect(reply.body.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    expect(Buffer.from(reply.body.token, "base64url")).toHaveLength(32);
-    expect(reply.body.number).toBe(sha256(reply.body.token).slice(0, 8).toUpperCase());
+    expect(reply).toEqual({ status: 200, body: { ok: true, number: sha256(TOKEN).slice(0, 8).toUpperCase() } });
     expect(fn.sent[0].url).toBe("https://api.example.invalid/rest/v1/rpc/study_enroll");
     expect(fn.sent[0].body).toEqual({
       code_hash: sha256("AB3K7MQXP2"),
-      participant_hash: sha256(reply.body.token),
+      participant_hash: sha256(TOKEN),
       consent_version: 1,
     });
-    expect(JSON.stringify(fn.sent)).not.toContain(reply.body.token);
+    expect(JSON.stringify(fn.sent)).not.toContain(TOKEN);
   });
 
-  it("refuses an enrollment without a known consent version or with extra fields", async () => {
+  it("sends a retry with the same token as the same participant, so the server can answer it without a second use", async () => {
     const fn = startFunction("study-daily", () => ({ ok: true }));
-    expect((await fn.call({ action: "enroll", code: "AB3K7MQX", consent: 2 })).status).toBe(400);
-    expect((await fn.call({ action: "enroll", code: "AB3K7MQX", consent: 1, email: "a@b.c" })).status).toBe(400);
-    expect((await fn.call({ action: "enroll", code: "short", consent: 1 })).status).toBe(400);
+    const enroll = { action: "enroll", code: "AB3K7MQX", consent: 1, token: TOKEN };
+    const first = await fn.call(enroll);
+    const retry = await fn.call(enroll);
+    expect(retry).toEqual(first);
+    expect(fn.sent[1].body).toEqual(fn.sent[0].body);
+  });
+
+  it("refuses an enrollment without a known consent version, without a valid token, or with extra fields", async () => {
+    const fn = startFunction("study-daily", () => ({ ok: true }));
+    expect((await fn.call({ action: "enroll", code: "AB3K7MQX", consent: 2, token: TOKEN })).status).toBe(400);
+    expect(
+      (await fn.call({ action: "enroll", code: "AB3K7MQX", consent: 1, token: TOKEN, email: "a@b.c" })).status,
+    ).toBe(400);
+    expect((await fn.call({ action: "enroll", code: "short", consent: 1, token: TOKEN })).status).toBe(400);
+    expect((await fn.call({ action: "enroll", code: "AB3K7MQX", consent: 1 })).status).toBe(400);
+    expect((await fn.call({ action: "enroll", code: "AB3K7MQX", consent: 1, token: "short" })).status).toBe(400);
     expect(fn.sent).toEqual([]);
   });
 
   it("maps an unknown code to unknown_code", async () => {
     const fn = startFunction("study-daily", () => ({ ok: false, error: "unknown_code" }));
-    expect(await fn.call({ action: "enroll", code: "AB3K7MQX", consent: 1 })).toEqual({
+    expect(await fn.call({ action: "enroll", code: "AB3K7MQX", consent: 1, token: TOKEN })).toEqual({
       status: 404,
       body: { ok: false, error: "unknown_code" },
     });

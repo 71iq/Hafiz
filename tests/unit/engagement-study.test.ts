@@ -8,6 +8,7 @@ import {
   STUDY_DAYS,
   STUDY_EXPERIMENTS,
   STUDY_KEY,
+  STUDY_PENDING_KEY,
   studyArmsOn,
   SUMMARY_SENT_KEY,
   type StudyState,
@@ -18,6 +19,7 @@ import {
   enrollInStudy,
   leaveStudy,
   loadSummaryPreview,
+  newStudyToken,
   readStudyState,
   sendSummary,
   uploadStudyDays,
@@ -290,11 +292,13 @@ describe("summary and study on the device", () => {
   it("enrolls, sends one record per finished day without identifiers, and resumes after a failure", async () => {
     reply = (call) =>
       call.body.action === "enroll"
-        ? { status: 200, body: { ok: true, token: TOKEN_A, number: "0A1B2C3D" } }
+        ? { status: 200, body: { ok: true, number: "0A1B2C3D" } }
         : { status: 200, body: { ok: true } };
     const enrolled = await enrollInStudy(store.db, "ab3k-7mqx", { now: new Date(2026, 11, 1, 9) });
-    expect(enrolled).toEqual({ ok: true, state: { ...state(TOKEN_A), number: "0A1B2C3D" } });
-    expect(calls[0].body).toEqual({ action: "enroll", code: "AB3K7MQX", consent: 1 });
+    const token = calls[0].body.token as string;
+    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(enrolled).toEqual({ ok: true, state: { ...state(token), number: "0A1B2C3D" } });
+    expect(calls[0].body).toEqual({ action: "enroll", code: "AB3K7MQX", consent: 1, token });
 
     calls.length = 0;
     let failOn: string | null = "2026-12-02";
@@ -407,6 +411,49 @@ describe("summary and study on the device", () => {
       STUDY_CHOICES_KEY,
     ]);
     expect(rows).toEqual([]);
+  });
+
+  it("retries an enrollment whose reply was lost with the same token, and makes a new one only after it succeeds", async () => {
+    // The server enrolls the participant, but the reply never arrives.
+    reply = () => "offline";
+    expect(await enrollInStudy(store.db, "AB3K7MQX", { now: new Date(2026, 11, 1, 9) })).toEqual({
+      ok: false,
+      error: "offline",
+    });
+    expect(await readStudyState(store.db)).toBeNull();
+    reply = () => ({ status: 200, body: { ok: true, number: "0A1B2C3D" } });
+    const retried = await enrollInStudy(store.db, "AB3K7MQX", { now: new Date(2026, 11, 1, 9, 5) });
+    expect(calls).toHaveLength(2);
+    expect(calls[1].body).toEqual(calls[0].body);
+    expect(retried).toEqual({ ok: true, state: { ...state(calls[0].body.token as string), number: "0A1B2C3D" } });
+    const pending = await store.db.getFirstAsync("SELECT value FROM user_settings WHERE key = ?", [STUDY_PENDING_KEY]);
+    expect(pending).toBeNull();
+    // Leaving and joining again is a new participant.
+    expect(await leaveStudy(store.db)).toBe("left");
+    await enrollInStudy(store.db, "XY3K7MQX", { now: new Date(2026, 11, 2, 9) });
+    expect(calls[3].body.token).not.toBe(calls[0].body.token);
+  });
+
+  it("makes a 32-byte token from a secure source only", () => {
+    const fromBytes = newStudyToken({ crypto: { getRandomValues: (bytes) => bytes.fill(0xfb) } })!;
+    expect(fromBytes).toBe(Buffer.alloc(32, 0xfb).toString("base64url"));
+    expect(Buffer.from(fromBytes, "base64url")).toEqual(Buffer.alloc(32, 0xfb));
+    let next = 0;
+    const uuids = [
+      "0123abcd-ef01-4234-9567-89abcdef0123",
+      "456789ab-cdef-4012-a345-6789abcdef01",
+      "fedcba98-7654-4321-bfed-cba987654321",
+    ];
+    const fromUuids = newStudyToken({ expo: { uuidv4: () => uuids[next++]! } })!;
+    expect(Buffer.from(fromUuids, "base64url").toString("hex")).toBe(
+      ("0123abcdef01" + "234" + "56789abcdef0123" + "456789abcdef" + "012" + "3456789abcdef01" + "fedcba987654").slice(
+        0,
+        64,
+      ),
+    );
+    expect(fromUuids).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(newStudyToken({ expo: { uuidv4: () => "not-a-uuid" } })).toBeNull();
+    expect(newStudyToken({})).toBeNull();
   });
 
   it("refuses a malformed code without asking the server, and reports an unknown one", async () => {
