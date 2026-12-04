@@ -8385,7 +8385,7 @@
  },
  "home.reliable.stopped": {
   "en": "Something on this phone has stopped Hafiz more than once, which clears its reminders until Hafiz runs again. Allowing background use helps keep them set.",
-  "ar": "أوقف شيءٌ على هذا الهاتف حافظًا أكثر من مرة، فتُمحى تذكيراته حتى يعمل من جديد. وبالسماح له بالعمل في الخلفية تبقى مضبوطة في الغالب."
+  "ar": "أوقف شيءٌ على هذا الهاتف تطبيقَ حافظ أكثر من مرة، فتُمحى تذكيراته حتى يعمل من جديد. وبالسماح له بالعمل في الخلفية تبقى مضبوطة في الغالب."
  },
  "home.reliable.late": {
   "en": "Your last reminders arrived late. Allowing background use helps them arrive on time.",
