@@ -687,6 +687,15 @@ describe("planNotifications", () => {
     expect(renderNotification(evening, "en", () => null).title).toBe("This evening");
   });
 
+  it("plans a calm evening only on the dates calmEveningsOn names (WP-23)", () => {
+    const habit = { days: days(atStake()), pause: null };
+    const kindOn = (result: ReturnType<typeof planNotifications>) =>
+      templateById(result.slots.find((slot) => slot.localDate === TODAY && slot.type === "streak_at_risk")!.templateId)
+        ?.family;
+    expect(kindOn(planNotifications(input({ habit, calmEveningsOn: (date) => date === TODAY })))).toBe("calm");
+    expect(kindOn(planNotifications(input({ habit, calmEveningsOn: (date) => date !== TODAY })))).not.toBe("calm");
+  });
+
   it("caps the grace-stake evening at 2 in 7 and gives the streak growing instead (2.5.1, D-33)", () => {
     // 16 wird days with one grace day spent: one grace day held, a 17-day streak, no milestone near.
     const habit = { days: days({ ...streak(12, -6), [addDays(TODAY, -5)]: "grace", ...streak(4) }), pause: null };

@@ -88,3 +88,21 @@ it("offers New Zayt lines while Zayt talks, and turning it off removes downloade
     await store.close();
   }
 });
+
+it("shows the person's own Zayt talks and sounds choices on a study day that quiets them (WP-23)", async () => {
+  // A baseline study day narrows Zayt to plain and silent; the switches still show what the person chose.
+  const today = new Date();
+  const enrolledOn = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  mockPrefs = parseHabitSettings(
+    new Map([["device_engagement_study", JSON.stringify({ token: "A".repeat(43), enrolledOn, consent: 1, uploadedThrough: null })]]),
+  );
+  expect(mockPrefs).toMatchObject({ zaytTalks: false, zaytSounds: false });
+  const store = await openOutboxDatabase();
+  try {
+    const view = render(<ZaytSettingsSection db={store.db} language="en" s={strings.en} />);
+    expect(view.getByRole("switch", { name: strings.en["set.zayt.talks"] })).toBeChecked();
+    expect(view.getByRole("switch", { name: strings.en["set.zayt.sounds"] })).toBeChecked();
+  } finally {
+    await store.close();
+  }
+});

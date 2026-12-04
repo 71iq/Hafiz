@@ -196,6 +196,11 @@ export type PlannerInput = Readonly<{
   profile?: EngagementProfile;
   /** D-53: the user chose calm evenings (habit_calm_evenings). */
   calmEvenings?: boolean;
+  /**
+   * WP-23: calm evenings by date, when a study arm makes some dates calm (9.4). Overrides
+   * `calmEvenings` for each planned date.
+   */
+  calmEveningsOn?: (date: LocalDate) => boolean;
   /** When the plan was saved, for the first week (2.4); the first habit day stands in when unknown. */
   setupDate?: LocalDate | null;
   /** LS-E: the date the user chose "I keep my wird elsewhere now" (habit_elsewhere), or null. */
@@ -1047,7 +1052,10 @@ export function planNotifications(input: PlannerInput): PlanResult {
         if (eveningDue && morningNear) {
           skipped.push({ type: "streak_at_risk", localDate: date, at: V, reason: "merged" });
         } else if (eveningDue) {
-          const kind = eveningKind({ ...facts, calmEvenings: input.calmEvenings ?? false }, historyFor(date));
+          const kind = eveningKind(
+            { ...facts, calmEvenings: input.calmEveningsOn?.(date) ?? input.calmEvenings ?? false },
+            historyFor(date),
+          );
           if (kind) {
             eveningKinds.set(date, kind);
             evenings.push({ localDate: date, kind, stake: facts.stake });

@@ -1,0 +1,295 @@
+import type { DatabaseExecutor } from "@/lib/database/types";
+import { putUserSetting } from "@/lib/database/user-settings";
+import { installedAppVersion } from "@/lib/app-update/build-info";
+import { addDays, isLocalDate, type LocalDate } from "@/lib/habit/dates";
+import { loadHabitOverview } from "@/lib/habit/queries";
+import { isRestDay } from "@/lib/habit/rest-days";
+import { ownChoicesOf, type HabitSettings } from "@/lib/habit/settings";
+import type { HabitDay } from "@/lib/habit/types";
+import { sleepMinutesFor } from "@/lib/engagement/clock";
+import { lifecycleFactsOn } from "@/lib/engagement/facts";
+import { lifecycleOf, type LifecycleState } from "@/lib/engagement/lifecycle";
+import { computeMetrics, loadMetricInputs, type MetricInputs } from "@/lib/engagement/metrics";
+import {
+  parseStudyState,
+  STUDY_CONSENT_VERSION,
+  STUDY_KEY,
+  SUMMARY_SENT_KEY,
+  type StudyState,
+} from "@/lib/engagement/experiments";
+import {
+  datesToUpload,
+  dayOutcome,
+  studyRecord,
+  summaryArms,
+  summaryNextDate,
+  summaryPayload,
+  type ReportProfile,
+  type SummaryPayload,
+} from "@/lib/engagement/report";
+import { deviceClock, type DayClock } from "@/lib/notifications/clock";
+import { isSupabaseConfigured, supabaseAnonKey, supabaseUrl } from "@/lib/supabase";
+
+/**
+ * Engagement spec v4, 9.4 and 9.5: the device side of the opt-in summary and the study. Both call
+ * their Edge Function with the public key only, never the signed-in session, so the server cannot
+ * tie a summary or a study record to an account. Offline, nothing waits on them (P-01): the summary
+ * says it was not sent and the study tries again at the next start, return or background run.
+ */
+
+const REQUEST_TIMEOUT_MS = 15_000;
+
+type Language = "en" | "ar";
+export type ReportCallResult = Readonly<{ ok: true; body: Record<string, unknown> } | { ok: false; error: string }>;
+
+/** POST to a report function as anon. No Authorization but the public key, no cookies, no session. */
+export async function callReportFunction(
+  name: "summary" | "study-daily",
+  body: Readonly<Record<string, unknown>>,
+): Promise<ReportCallResult> {
+  if (!isSupabaseConfigured()) return { ok: false, error: "offline" };
+  const anon = supabaseAnonKey();
+  let response: Response;
+  // Hermes has no AbortSignal.timeout.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    response = await fetch(`${supabaseUrl()}/functions/v1/${name}`, {
+      method: "POST",
+      headers: { apikey: anon, Authorization: `Bearer ${anon}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      credentials: "omit",
+      signal: controller.signal,
+    });
+  } catch {
+    return { ok: false, error: "offline" };
+  } finally {
+    clearTimeout(timer);
+  }
+  let parsed: unknown = null;
+  try {
+    parsed = await response.json();
+  } catch {
+    parsed = null;
+  }
+  const result = (parsed && typeof parsed === "object" ? parsed : {}) as Record<string, unknown>;
+  if (response.ok && result.ok === true) return { ok: true, body: result };
+  return { ok: false, error: typeof result.error === "string" ? result.error : "failed" };
+}
+
+// ─── Shared inputs ─────────────────────────────────────────────
+
+type ReportBase = Readonly<{
+  settings: HabitSettings;
+  days: readonly HabitDay[];
+  inputs: MetricInputs;
+  profile: ReportProfile;
+}>;
+
+async function loadReportBase(db: DatabaseExecutor, now: Date, clock: DayClock): Promise<ReportBase> {
+  const overview = await loadHabitOverview(db, { now });
+  const settings = overview.settings;
+  const inputs = await loadMetricInputs(db, {
+    now,
+    clock,
+    sleepMinutes: sleepMinutesFor(settings.profile, settings.sleepTime),
+    setupDate: settings.setupDate,
+  });
+  const profile: ReportProfile = settings.profile === "child" ? "child" : settings.hafiz ? "hafiz" : "self";
+  return { settings, days: overview.days, inputs, profile };
+}
+
+/** 2.6: the lifecycle state on a date, from the settled days through it. */
+function lifecycleOnDate(base: ReportBase, date: LocalDate): LifecycleState {
+  const restDays = (day: LocalDate) => isRestDay(base.settings.restWeekdays, day);
+  const facts = lifecycleFactsOn(base.days, date, base.settings.setupDate, restDays);
+  const through = new Map(base.days.filter((day) => day.localDate <= date).map((day) => [day.localDate, day]));
+  return lifecycleOf({ facts, days: through, hasPlan: base.settings.hasPlan, restDays }).state;
+}
+
+// ─── Opt-in summary (9.5) ──────────────────────────────────────
+
+async function readValue(db: DatabaseExecutor, key: string): Promise<string | null> {
+  const row = await db.getFirstAsync<{ value: string }>(
+    "SELECT value FROM user_settings WHERE key = ? AND deleted_at IS NULL",
+    [key],
+  );
+  return row?.value ?? null;
+}
+
+export async function readSummarySent(db: DatabaseExecutor): Promise<LocalDate | null> {
+  const value = await readValue(db, SUMMARY_SENT_KEY);
+  return value && isLocalDate(value) ? value : null;
+}
+
+export type SummaryPreview = Readonly<{ payload: SummaryPayload; nextDate: LocalDate | null }>;
+
+/** The summary as it would be sent now, and the date the next one may go (null: it may go now). */
+export async function loadSummaryPreview(
+  db: DatabaseExecutor,
+  { now = new Date(), clock = deviceClock, language }: { now?: Date; clock?: DayClock; language: Language },
+): Promise<SummaryPreview> {
+  const base = await loadReportBase(db, now, clock);
+  const today = clock.dateOf(now);
+  const state = await readStudyState(db);
+  const payload = summaryPayload({
+    version: installedAppVersion(),
+    locale: language,
+    profile: base.profile,
+    lifecycle: lifecycleOnDate(base, today),
+    metrics: computeMetrics(base.inputs),
+    arms: summaryArms(state, base.days, today),
+  });
+  return { payload, nextDate: summaryNextDate(await readSummarySent(db), today) };
+}
+
+export type SummarySendResult = "sent" | "too_soon" | "offline" | "failed";
+
+/** Sends the shown summary once, and only when 30 days have passed since the last one. */
+export async function sendSummary(
+  db: DatabaseExecutor,
+  payload: SummaryPayload,
+  { now = new Date(), clock = deviceClock }: { now?: Date; clock?: DayClock } = {},
+): Promise<SummarySendResult> {
+  const today = clock.dateOf(now);
+  if (summaryNextDate(await readSummarySent(db), today) !== null) return "too_soon";
+  const result = await callReportFunction("summary", payload);
+  if (!result.ok) return result.error === "offline" ? "offline" : "failed";
+  await putUserSetting(db, SUMMARY_SENT_KEY, today);
+  return "sent";
+}
+
+// ─── Study (9.4) ───────────────────────────────────────────────
+
+export async function readStudyState(db: DatabaseExecutor): Promise<StudyState | null> {
+  return parseStudyState(await readValue(db, STUDY_KEY));
+}
+
+async function writeStudyState(db: DatabaseExecutor, state: StudyState): Promise<void> {
+  await putUserSetting(db, STUDY_KEY, JSON.stringify(state));
+}
+
+export type EnrollResult = Readonly<
+  { ok: true; state: StudyState } | { ok: false; error: "bad_code" | "offline" | "failed" }
+>;
+
+/** After the consent screen: asks the server for a participant token and keeps it on this device. */
+export async function enrollInStudy(
+  db: DatabaseExecutor,
+  code: string,
+  { now = new Date(), clock = deviceClock }: { now?: Date; clock?: DayClock } = {},
+): Promise<EnrollResult> {
+  const typed = code.toUpperCase().replace(/[\s-]/g, "");
+  if (!/^[A-Z2-9]{8,12}$/.test(typed)) return { ok: false, error: "bad_code" };
+  const result = await callReportFunction("study-daily", {
+    action: "enroll",
+    code: typed,
+    consent: STUDY_CONSENT_VERSION,
+  });
+  if (!result.ok) {
+    if (result.error === "unknown_code" || result.error === "bad_request") return { ok: false, error: "bad_code" };
+    return { ok: false, error: result.error === "offline" ? "offline" : "failed" };
+  }
+  const token = result.body.token;
+  const number = result.body.number;
+  if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token)) return { ok: false, error: "failed" };
+  const state: StudyState = {
+    token,
+    enrolledOn: clock.dateOf(now),
+    consent: STUDY_CONSENT_VERSION,
+    uploadedThrough: null,
+    ...(typeof number === "string" && /^[0-9A-F]{8}$/.test(number) ? { number } : {}),
+  };
+  await writeStudyState(db, state);
+  return { ok: true, state };
+}
+
+/**
+ * 9.4: leaving deletes the participant's rows. Arms and uploads stop at once; the membership is
+ * forgotten only after the server confirms the deletion, so a leave asked offline is finished on a
+ * later run rather than lost with the token.
+ */
+export async function leaveStudy(db: DatabaseExecutor): Promise<"left" | "pending"> {
+  const state = await readStudyState(db);
+  if (!state) return "left";
+  if (!state.leaving) await writeStudyState(db, { ...state, leaving: true });
+  const result = await callReportFunction("study-daily", { action: "leave", token: state.token });
+  if (!result.ok) return "pending";
+  await db.runAsync("DELETE FROM user_settings WHERE key = ?", [STUDY_KEY]);
+  return "left";
+}
+
+/** The day's own figures from the date's notifications and log rows. */
+function dayFigures(inputs: MetricInputs, date: LocalDate, clock: DayClock) {
+  const metrics = computeMetrics({
+    ...inputs,
+    now: clock.at(addDays(date, 1), 0),
+    notifications: inputs.notifications.filter((row) => row.local_date === date),
+    events: inputs.events.filter((event) => event.localDate === date),
+  });
+  return { m05: metrics.m05, m09: metrics.m09, m10: metrics.m10 };
+}
+
+/** The metrics as they stood at the end of `date`: only rows through that date. */
+function metricsAtEndOf(inputs: MetricInputs, date: LocalDate, clock: DayClock) {
+  return computeMetrics({
+    ...inputs,
+    now: clock.at(addDays(date, 1), 0),
+    days: inputs.days.filter((day) => day.localDate <= date),
+    sessions: inputs.sessions.filter((session) => session.localDate <= date),
+    notifications: inputs.notifications.filter((row) => row.local_date <= date),
+    events: inputs.events.filter((event) => event.localDate <= date),
+  });
+}
+
+/**
+ * 9.4: one record for each finished study date not yet accepted, oldest first, at most 14 a run.
+ * Stops at the first failure and tries again next time; finishes a pending leave first.
+ */
+export async function uploadStudyDays(
+  db: DatabaseExecutor,
+  { now = new Date(), clock = deviceClock, language }: { now?: Date; clock?: DayClock; language: Language },
+): Promise<number> {
+  let state = await readStudyState(db);
+  if (!state) return 0;
+  if (state.leaving) {
+    await leaveStudy(db);
+    return 0;
+  }
+  const today = clock.dateOf(now);
+  const dates = datesToUpload(state, today);
+  if (dates.length === 0) return 0;
+  const base = await loadReportBase(db, now, clock);
+  const byDate = new Map(base.days.map((day) => [day.localDate, day]));
+  let sent = 0;
+  for (const date of dates) {
+    const record = studyRecord({
+      state,
+      date,
+      version: installedAppVersion(),
+      locale: language,
+      profile: base.profile,
+      lifecycle: lifecycleOnDate(base, date),
+      own: ownChoicesOf(base.settings),
+      showStreak: base.settings.showStreak,
+      status: dayOutcome(byDate.get(date), date, today, isRestDay(base.settings.restWeekdays, date)),
+      evening: base.inputs.events.find((event) => event.kind === "evening" && event.localDate === date)?.key ?? null,
+      day: dayFigures(base.inputs, date, clock),
+      metrics: metricsAtEndOf(base.inputs, date, clock),
+    });
+    if (!record) break;
+    const result = await callReportFunction("study-daily", { action: "post", token: state.token, day: date, record });
+    if (!result.ok) {
+      // The server no longer knows this participant (deleted by the researcher): stop the study here.
+      if (result.error === "not_enrolled") await db.runAsync("DELETE FROM user_settings WHERE key = ?", [STUDY_KEY]);
+      break;
+    }
+    // Re-read, so a leave asked while this ran is never overwritten.
+    const current = await readStudyState(db);
+    if (!current || current.leaving || current.token !== state.token) break;
+    state = { ...current, uploadedThrough: date };
+    await writeStudyState(db, state);
+    sent += 1;
+  }
+  return sent;
+}

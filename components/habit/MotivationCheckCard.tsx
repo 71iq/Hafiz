@@ -23,7 +23,7 @@ import {
 import type { HabitOverview } from "@/lib/habit/queries";
 import { renderCopy } from "@/lib/engagement/copy";
 import { readLongTermState, saveReasonEcho } from "@/lib/engagement/long-term-load";
-import { accountHonorsEngagementSettings } from "@/lib/habit/settings";
+import { accountHonorsEngagementSettings, ownChoicesOf } from "@/lib/habit/settings";
 import { toDayMap } from "@/lib/habit/streak";
 import { emitHabitChanged } from "@/lib/habit/use-habit-overview";
 import { formatNumber } from "@/lib/i18n/count";
@@ -106,7 +106,13 @@ export function MotivationCheckCard({ db, overview, language, s }: Props) {
       const longTerm = answer === "a4" ? await readLongTermState(db).catch(() => null) : null;
       const reason =
         longTerm && !longTerm.reasonEcho.hidden && longTerm.reasonEcho.shownOn !== today ? longTerm.reason : null;
-      const offer = motivationOffer(answer, settings, calmAvailable, reason);
+      // WP-23: the person's own calm evenings choice, not a study arm's calm day.
+      const offer = motivationOffer(
+        answer,
+        { ...settings, calmEvenings: ownChoicesOf(settings).calmEvenings },
+        calmAvailable,
+        reason,
+      );
       if (offer?.key === "reason") await saveReasonEcho(db, { hidden: false, shownOn: today });
       if (!offer) return { kind: "closed" };
       await recordOffer(db, { key: offer.key, choice: null, source: "motivation" });

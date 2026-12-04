@@ -18,7 +18,7 @@ import {
 import { SUCCESS_WINDOW_DAYS } from "@/lib/engagement/select";
 import { readHabitDays } from "@/lib/habit/queries";
 import type { HabitSnapshot } from "@/lib/habit/snapshot";
-import { DEVICE_KEY_ID_KEY, effectiveWeekStart, habitDayRulesOf, readHabitSettings } from "@/lib/habit/settings";
+import { calmEveningsOn, DEVICE_KEY_ID_KEY, effectiveWeekStart, habitDayRulesOf, readHabitSettings } from "@/lib/habit/settings";
 import { isMultiDevice, isReminderDeviceOf, readHeartbeats } from "@/lib/engagement/devices";
 import { noteBackgroundStandby } from "@/lib/engagement/standby-store";
 import { lockOwner, withEngagementLockWaiting } from "@/lib/engagement/lock";
@@ -512,6 +512,7 @@ export async function loadReminderContext(
     sleepMinutes: sleepMinutesFor(habitSettings.profile, habitSettings.sleepTime),
     profile: habitSettings.profile,
     calmEvenings: habitSettings.calmEvenings,
+    calmEveningsOn: calmEveningsOn(habitSettings),
     elsewhere: habitSettings.elsewhere,
     startSince,
     // D-59, 2.9.3: one install plans the wird reminders; another active one makes the lines conditional.

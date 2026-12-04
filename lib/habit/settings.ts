@@ -1,5 +1,6 @@
 import { isFullHafiz } from "@/lib/hifz/memorized-ayahs";
 import { SETTINGS_LOCK_KEY } from "@/lib/engagement/settings-lock";
+import { choicesOn, parseStudyState, STUDY_KEY, type OwnChoices, type StudyState } from "@/lib/engagement/experiments";
 import { z } from "zod";
 import type { DatabaseExecutor } from "@/lib/database/types";
 import { isLocalDate, localDateOf, type LocalDate } from "@/lib/habit/dates";
@@ -172,9 +173,30 @@ export type HabitSettings = Readonly<{
   lighter: LighterStart | null;
   clientMin: string | null;
   reminderDevice: string | null;
-  /** D-53: the user chose calm evenings, so no evening names a stake. */
+  /** D-53: calm evenings are in force today, so no evening names a stake. */
   calmEvenings: boolean;
+  /**
+   * WP-23: the person's own calm evenings, Zayt talks and sounds choices. zaytTalks, zaytSounds and
+   * calmEvenings above are these narrowed by today's study arms (9.4); Settings shows these.
+   * Left out (fixtures), the fields above are the person's own.
+   */
+  ownChoices?: OwnChoices;
+  /** WP-23: the study membership on this device, or null. */
+  study?: StudyState | null;
 }>;
+
+/** The person's own choices, before any study arm (WP-23). */
+export function ownChoicesOf(settings: Pick<HabitSettings, "calmEvenings" | "zaytTalks" | "zaytSounds" | "ownChoices">): OwnChoices {
+  return settings.ownChoices ?? { calmEvenings: settings.calmEvenings, zaytTalks: settings.zaytTalks, zaytSounds: settings.zaytSounds };
+}
+
+/** Calm evenings in force on `date`: the person's choice or that date's study arm (9.4). */
+export function calmEveningsOn(
+  settings: Pick<HabitSettings, "calmEvenings" | "zaytTalks" | "zaytSounds" | "ownChoices" | "study">,
+): (date: LocalDate) => boolean {
+  const own = ownChoicesOf(settings);
+  return (date) => choicesOn(own, settings.study ?? null, date).calmEvenings;
+}
 
 function parseJson<T>(value: string | undefined, schema: z.ZodType<T>): T | null {
   if (!value) return null;
@@ -228,7 +250,18 @@ export function compareAppVersions(a: string, b: string): number | null {
   return 0;
 }
 
-export function parseHabitSettings(values: ReadonlyMap<string, string>, setupDate: LocalDate | null = null): HabitSettings {
+export function parseHabitSettings(
+  values: ReadonlyMap<string, string>,
+  setupDate: LocalDate | null = null,
+  now: Date = new Date(),
+): HabitSettings {
+  const study = parseStudyState(values.get(STUDY_KEY));
+  const ownChoices: OwnChoices = {
+    calmEvenings: values.get(HABIT_SETTING_KEYS.calmEvenings) === "true",
+    zaytTalks: values.get(ZAYT_TALKS_KEY) !== "false",
+    zaytSounds: values.get(ZAYT_SOUNDS_KEY) !== "false",
+  };
+  const today = choicesOn(ownChoices, study, localDateOf(now));
   const weekStart = Number(values.get(HABIT_SETTING_KEYS.weekStart));
   const calendar = values.get(HABIT_SETTING_KEYS.monthCalendar);
   const clientMin = values.get(HABIT_SETTING_KEYS.clientMin);
@@ -245,8 +278,8 @@ export function parseHabitSettings(values: ReadonlyMap<string, string>, setupDat
     setupDate,
     settingsLocked: values.get(SETTINGS_LOCK_KEY) === "true",
     hafiz: false,
-    zaytSounds: values.get(ZAYT_SOUNDS_KEY) !== "false",
-    zaytTalks: values.get(ZAYT_TALKS_KEY) !== "false",
+    zaytSounds: today.zaytSounds,
+    zaytTalks: today.zaytTalks,
     copyPacks: values.get(COPY_PACKS_KEY) !== "false",
     showZayt: values.get(HABIT_SETTING_KEYS.hideZayt) !== "true",
     showWeakSpots: values.get(HABIT_SETTING_KEYS.hideWeakSpots) !== "true",
@@ -263,7 +296,9 @@ export function parseHabitSettings(values: ReadonlyMap<string, string>, setupDat
     lighter: parseJson(values.get(HABIT_SETTING_KEYS.lighter), lighterSchema),
     clientMin: clientMin !== undefined && VERSION.test(clientMin) ? clientMin : null,
     reminderDevice: reminderDevice && reminderDevice.length <= 64 ? reminderDevice : null,
-    calmEvenings: values.get(HABIT_SETTING_KEYS.calmEvenings) === "true",
+    calmEvenings: today.calmEvenings,
+    ownChoices,
+    study,
     rules: {
       from: HABIT_RULES_FROM,
       oldRulesThrough: oldRulesThroughOf([...values].filter(([key]) => isOldRulesMarkerKey(key)).map(([, value]) => value)),
@@ -272,7 +307,7 @@ export function parseHabitSettings(values: ReadonlyMap<string, string>, setupDat
 }
 
 export async function readHabitSettings(db: DatabaseExecutor): Promise<HabitSettings> {
-  const keys = [...Object.values(HABIT_SETTING_KEYS), PROFILE_KEY, ZAYT_TALKS_KEY, ZAYT_SOUNDS_KEY, COPY_PACKS_KEY, SETTINGS_LOCK_KEY, PLAN_KEY, ENGAGEMENT_ONBOARDING_KEY];
+  const keys = [...Object.values(HABIT_SETTING_KEYS), PROFILE_KEY, ZAYT_TALKS_KEY, ZAYT_SOUNDS_KEY, COPY_PACKS_KEY, SETTINGS_LOCK_KEY, PLAN_KEY, ENGAGEMENT_ONBOARDING_KEY, STUDY_KEY];
   const rows = await db.getAllAsync<{ key: string; value: string; updated_at: string | null }>(
     `SELECT key, value, updated_at FROM user_settings
      WHERE (key IN (${keys.map(() => "?").join(", ")}) OR key LIKE ? ESCAPE '\\') AND deleted_at IS NULL`,

@@ -23,6 +23,7 @@ export function backgroundIntervalMinutes(linkCount: number): number {
  * - pull: habit days when signed in and online;
  * - settle: the idempotent settle pass, which writes grace, rest-day and earn-back rows, never a wird day;
  * - links: posts the settled days to each link and pulls cheers and "Kept today" (6.9, 3.17);
+ * - study: a participant's records for finished study days, after the settle pass (9.4, WP-23);
  * - copyPacks: at most a weekly check for new copy packs (D-38), before the replan that uses them;
  * - replan: the 14-day reminder plan;
  * - publishWidget: the 7-day widget timeline;
@@ -32,6 +33,7 @@ export type BackgroundSteps = Readonly<{
   pull: () => Promise<unknown>;
   settle: () => Promise<unknown>;
   links: () => Promise<unknown>;
+  study: () => Promise<unknown>;
   copyPacks: () => Promise<unknown>;
   replan: () => Promise<unknown>;
   publishWidget: () => Promise<unknown>;
@@ -39,7 +41,16 @@ export type BackgroundSteps = Readonly<{
 }>;
 
 export type BackgroundStep = keyof BackgroundSteps;
-const ORDER: readonly BackgroundStep[] = ["pull", "settle", "links", "copyPacks", "replan", "publishWidget", "prune"];
+const ORDER: readonly BackgroundStep[] = [
+  "pull",
+  "settle",
+  "links",
+  "study",
+  "copyPacks",
+  "replan",
+  "publishWidget",
+  "prune",
+];
 
 export type BackgroundRun = Readonly<
   | { outcome: "busy" }

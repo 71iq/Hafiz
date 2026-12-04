@@ -11,6 +11,7 @@ import { refreshCopyPacks } from "@/lib/engagement/copy-packs-load";
 import { refreshLinks } from "@/lib/engagement/links-load";
 import { lockOwner } from "@/lib/engagement/lock";
 import { pruneEngagementLog } from "@/lib/engagement/log";
+import { uploadStudyDays } from "@/lib/engagement/report-load";
 import { settleHabitDays } from "@/lib/habit/queries";
 import { engagementStrings } from "@/lib/i18n/features/engagement";
 import { notificationsStrings } from "@/lib/i18n/features/notifications";
@@ -44,6 +45,8 @@ async function runPeriodicWork(): Promise<void> {
           const cache = await refreshLinks(db, { force: true });
           await ensureEngagementBackgroundTask(cache?.links.length ?? 0);
         },
+        // 9.4: only for a study participant; a finished day's record after the settle pass.
+        study: () => uploadStudyDays(db, { language }),
         copyPacks: () => refreshCopyPacks(db),
         replan: async () => {
           // The channels first: after an update the app may never have opened to create Extras, and

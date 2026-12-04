@@ -9,14 +9,16 @@ import type { AppDatabase } from "@/lib/database/types";
 import { deleteUserSetting, writeUserSetting } from "@/lib/database/user-settings";
 import { logEngagement } from "@/lib/engagement/log";
 import { clearCopyPacks, refreshCopyPacks } from "@/lib/engagement/copy-packs-load";
-import { COPY_PACKS_KEY, HABIT_SETTING_KEYS, ZAYT_SOUNDS_KEY, ZAYT_TALKS_KEY } from "@/lib/habit/settings";
+import { COPY_PACKS_KEY, HABIT_SETTING_KEYS, ownChoicesOf, ZAYT_SOUNDS_KEY, ZAYT_TALKS_KEY } from "@/lib/habit/settings";
 import { emitHabitChanged } from "@/lib/habit/use-habit-overview";
 import type { UIStrings } from "@/lib/i18n/strings";
 import { useZaytSettings } from "@/lib/zayt/presentation";
 import { zaytSoundSupported } from "@/lib/zayt/reward-sound";
 
 export function ZaytSettingsSection({ db, language, s }: { db: AppDatabase; language: "en" | "ar"; s: UIStrings }) {
-  const saved = useZaytSettings(db);
+  const effective = useZaytSettings(db);
+  // WP-23: the switches show the person's own choices, not what a study arm narrows today.
+  const saved = effective ? { ...effective, ...ownChoicesOf(effective) } : effective;
   const [pending, setPending] = useState<{ key: string; value: boolean } | null>(null);
   const [failed, setFailed] = useState(false);
   const [writing, setWriting] = useState(false);

@@ -240,11 +240,24 @@ describe("MotivationCheckCard (WIRD-14)", () => {
 
     await store.db.runAsync("DELETE FROM engagement_log");
     const calm = overview(30);
-    const again = renderCard({ ...calm, settings: { ...calm.settings, calmEvenings: true } });
+    const own = { calmEvenings: true, zaytTalks: true, zaytSounds: true };
+    const again = renderCard({ ...calm, settings: { ...calm.settings, calmEvenings: true, ownChoices: own } });
     fireEvent.press(await again.findByRole("radio", { name: s["home.motivation.a2"] }));
     await pressAndSettle(again.getByText(s["home.motivation.done"]));
     expect(again.getByText(s["home.motivation.hideOffer"])).toBeTruthy();
     expect(again.queryByText(s["home.motivation.calmYes"])).toBeNull();
+    again.unmount();
+
+    // WP-23: a study day that is calm by its arm is not the person's choice, so calm is still offered.
+    await store.db.runAsync("DELETE FROM engagement_log");
+    const studyDay = overview(30);
+    const arm = renderCard({
+      ...studyDay,
+      settings: { ...studyDay.settings, calmEvenings: true, ownChoices: { ...own, calmEvenings: false } },
+    });
+    fireEvent.press(await arm.findByRole("radio", { name: s["home.motivation.a2"] }));
+    await pressAndSettle(arm.getByText(s["home.motivation.done"]));
+    expect(arm.getByText(s["home.motivation.calmYes"])).toBeTruthy();
   });
 
   it("hides the streak number from the offer without turning on calm evenings", async () => {

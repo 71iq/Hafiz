@@ -34,6 +34,7 @@ import {
   LISTENER_MAX_LENGTH,
   MAX_HIJRI_OFFSET,
   MONTH_GOAL_OPTIONS,
+  ownChoicesOf,
   PROFILE_KEY,
   readHabitSettings,
   type HabitSettings,
@@ -299,7 +300,7 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
             </View>
             <Switch
               accessibilityLabel={s["set.calmEvenings"]}
-              value={settings.calmEvenings}
+              value={ownChoicesOf(settings).calmEvenings}
               onValueChange={(value) =>
                 save(() =>
                   value

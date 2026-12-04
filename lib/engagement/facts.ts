@@ -279,6 +279,30 @@ export function graceStakeReal(graceHeld: number, nextGraceIn: number): boolean 
  * The month goal (lib/engagement/month.ts): what the evening kind reads, and `filledNow` when the
  * latest wird day filled the ring (count reached the target), for the widget's w.monthMet.
  */
+/**
+ * The facts lifecycleOf reads, for a date in the past without a snapshot (the study's daily record,
+ * WP-23): lifetime, the gap, the return week and the first week, as deriveFacts states them.
+ */
+export function lifecycleFactsOn(
+  days: readonly HabitDay[],
+  date: LocalDate,
+  setupDate: LocalDate | null,
+  restDays?: (date: LocalDate) => boolean,
+): Pick<EngagementFacts, "today" | "lifetime" | "firstWeekDay" | "gap" | "returnWeekDay"> {
+  const through = days.filter((day) => day.localDate <= date);
+  const map: DayMap = new Map(through.map((day) => [day.localDate, day]));
+  const lifetime = lifetimeThrough(map, date);
+  const setup = planStartOf(setupDate, through) ?? date;
+  const withinSetup = diffDays(setup, date) <= FIRST_WEEK_SETUP_DAYS;
+  return {
+    today: date,
+    lifetime,
+    firstWeekDay: withinSetup && lifetime >= 1 && lifetime <= FIRST_WEEK_DAYS ? lifetime : null,
+    gap: gapOn(map, date, restDays),
+    returnWeekDay: returnWeekDay(map, date, restDays),
+  };
+}
+
 export type MonthGoalFact = Readonly<{ on: boolean; stillPossible: boolean; need: number; filledNow?: boolean }>;
 
 export type FactsInput = Readonly<{

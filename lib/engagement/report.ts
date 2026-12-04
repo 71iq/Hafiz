@@ -1,0 +1,252 @@
+import { addDays, type LocalDate } from "@/lib/habit/dates";
+import type { HabitDay } from "@/lib/habit/types";
+import type { LifecycleState } from "@/lib/engagement/lifecycle";
+import type { EngagementMetrics } from "@/lib/engagement/metrics";
+import { isWirdDay } from "@/lib/engagement/facts";
+import {
+  STUDY_EXPERIMENTS,
+  studyArmsOn,
+  studyDayOf,
+  type OwnChoices,
+  type StudyArms,
+  type StudyState,
+} from "@/lib/engagement/experiments";
+
+/**
+ * Engagement spec v4, 9.4 and 9.5: what leaves the device when someone sends the opt-in summary or
+ * takes part in the study. Pure, so tests can show that a payload holds only these fields. Neither
+ * payload carries an account ID, device ID, install salt, time zone, location, reason, listener or
+ * any text the person typed: the metric figures are numbers, booleans and nulls under fixed keys,
+ * and every other field is one of a few fixed values. The Edge Functions refuse anything else.
+ */
+
+export type ReportProfile = "self" | "child" | "hafiz";
+
+/** Figures only: nested objects of numbers, booleans and nulls under short keys. */
+export type FigureTree = { [key: string]: number | boolean | null | FigureTree };
+
+const KEY_PATTERN = /^[A-Za-z0-9_.:-]{1,64}$/;
+const VERSION_PATTERN = /^\d{1,3}\.\d{1,3}\.\d{1,4}$/;
+const MAX_DEPTH = 5;
+
+/**
+ * 9.5 "rounded counts": a whole number up to 20 as it is, a larger one to the nearest 5, and a
+ * fraction to two places. The study keeps whole numbers exact and fractions to three places, since
+ * its day-level models need them.
+ */
+export function roundFigure(value: number, mode: "summary" | "study"): number {
+  if (!Number.isFinite(value)) return 0;
+  if (Number.isInteger(value)) return mode === "summary" && Math.abs(value) > 20 ? Math.round(value / 5) * 5 : value;
+  const places = mode === "summary" ? 100 : 1000;
+  return Math.round(value * places) / places;
+}
+
+/** The metric tree with rounded numbers. Text, arrays and keys outside the pattern are left out. */
+export function figuresOf(value: unknown, mode: "summary" | "study", depth = 1): FigureTree {
+  const out: FigureTree = {};
+  if (typeof value !== "object" || value === null || Array.isArray(value) || depth > MAX_DEPTH) return out;
+  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+    if (!KEY_PATTERN.test(key)) continue;
+    if (item === null || typeof item === "boolean") out[key] = item;
+    else if (typeof item === "number") out[key] = roundFigure(item, mode);
+    else if (typeof item === "object" && !Array.isArray(item)) out[key] = figuresOf(item, mode, depth + 1);
+  }
+  return out;
+}
+
+/** The app version in the form the functions accept, or 0.0.0 when it is unknown. */
+export function reportVersion(version: string | null): string {
+  return version && VERSION_PATTERN.test(version) ? version : "0.0.0";
+}
+
+export type SummaryArm = Readonly<{ experiment: string; arm: string; days: number; kept: number }>;
+
+export type SummaryPayload = Readonly<{
+  v: 1;
+  app: string;
+  locale: "en" | "ar";
+  profile: ReportProfile;
+  lifecycle: LifecycleState;
+  metrics: FigureTree;
+  arms: readonly SummaryArm[];
+}>;
+
+/** 9.5: the summary, exactly as it is shown and sent. */
+export function summaryPayload(
+  input: Readonly<{
+    version: string | null;
+    locale: "en" | "ar";
+    profile: ReportProfile;
+    lifecycle: LifecycleState;
+    metrics: EngagementMetrics;
+    arms: readonly SummaryArm[];
+  }>,
+): SummaryPayload {
+  return {
+    v: 1,
+    app: reportVersion(input.version),
+    locale: input.locale,
+    profile: input.profile,
+    lifecycle: input.lifecycle,
+    metrics: figuresOf(input.metrics, "summary"),
+    arms: input.arms.map(({ experiment, arm, days, kept }) => ({ experiment, arm, days, kept })),
+  };
+}
+
+/**
+ * 9.5 "experiment arms with per-arm day counts and outcomes": for a participant, the study days
+ * before today in each arm and how many of them were wird days. Empty outside the study.
+ */
+export function summaryArms(state: StudyState | null, days: readonly HabitDay[], today: LocalDate): SummaryArm[] {
+  if (!state || state.leaving) return [];
+  const byDate = new Map(days.map((day) => [day.localDate, day]));
+  const counts = new Map<string, { experiment: string; arm: string; days: number; kept: number }>();
+  const add = (experiment: string, arm: string | null, kept: boolean) => {
+    if (arm === null) return;
+    const key = `${experiment}:${arm}`;
+    const entry = counts.get(key) ?? { experiment, arm, days: 0, kept: 0 };
+    entry.days += 1;
+    if (kept) entry.kept += 1;
+    counts.set(key, entry);
+  };
+  for (let date = state.enrolledOn; date < today; date = addDays(date, 1)) {
+    const arms = studyArmsOn(state, date);
+    if (!arms) continue;
+    const kept = isWirdDay(byDate.get(date));
+    add("phase", arms.phase, kept);
+    add("voice", arms.voice, kept);
+    add("expressive", arms.expressive, kept);
+    add("sounds", arms.sounds, kept);
+  }
+  const order = ["phase", ...STUDY_EXPERIMENTS.map((entry) => entry.id)];
+  return [...counts.values()].sort(
+    (a, b) => order.indexOf(a.experiment) - order.indexOf(b.experiment) || a.arm.localeCompare(b.arm),
+  );
+}
+
+export type DayOutcome =
+  | "same_day"
+  | "made_up"
+  | "earned_back"
+  | "grace"
+  | "excused"
+  | "paused"
+  | "rest"
+  | "missed"
+  | "open";
+
+/** How a date counted, in the study's fixed words. A covered rest weekday reads as rest. */
+export function dayOutcome(day: HabitDay | undefined, date: LocalDate, today: LocalDate, restDay: boolean): DayOutcome {
+  switch (day?.status) {
+    case "done":
+      return "same_day";
+    case "made_up":
+      return "made_up";
+    case "earned_back":
+      return "earned_back";
+    case "grace":
+      return "grace";
+    case "excused":
+      return "excused";
+    case "paused":
+      return restDay ? "rest" : "paused";
+    default:
+      return date < today ? "missed" : "open";
+  }
+}
+
+export type StudyRecord = Readonly<{
+  v: 1;
+  app: string;
+  locale: "en" | "ar";
+  profile: ReportProfile;
+  lifecycle: LifecycleState;
+  study_day: number;
+  arms: Readonly<{
+    phase: StudyArms["phase"];
+    switch_week: StudyArms["switchWeek"];
+    voice: StudyArms["voice"];
+    expressive: StudyArms["expressive"];
+    sounds: StudyArms["sounds"];
+  }>;
+  own: Readonly<{ calm_evenings: boolean; zayt_talks: boolean; zayt_sounds: boolean; show_streak: boolean }>;
+  status: DayOutcome;
+  evening: string | null;
+  day: FigureTree;
+  metrics: FigureTree;
+}>;
+
+const EVENING_PATTERN = /^[a-z_]{1,24}$/;
+
+/** 9.4: one day's record, or null when the date is outside the study or the person has left. */
+export function studyRecord(
+  input: Readonly<{
+    state: StudyState;
+    date: LocalDate;
+    version: string | null;
+    locale: "en" | "ar";
+    profile: ReportProfile;
+    lifecycle: LifecycleState;
+    own: OwnChoices;
+    showStreak: boolean;
+    status: DayOutcome;
+    evening: string | null;
+    /** The day's own figures (reminders, late-night opens, settings turned off on that date). */
+    day: unknown;
+    /** The metrics as they stood at the end of the date. */
+    metrics: EngagementMetrics;
+  }>,
+): StudyRecord | null {
+  const arms = studyArmsOn(input.state, input.date);
+  const studyDay = studyDayOf(input.state, input.date);
+  if (!arms || studyDay === null) return null;
+  return {
+    v: 1,
+    app: reportVersion(input.version),
+    locale: input.locale,
+    profile: input.profile,
+    lifecycle: input.lifecycle,
+    study_day: studyDay,
+    arms: {
+      phase: arms.phase,
+      switch_week: arms.switchWeek,
+      voice: arms.voice,
+      expressive: arms.expressive,
+      sounds: arms.sounds,
+    },
+    own: {
+      calm_evenings: input.own.calmEvenings,
+      zayt_talks: input.own.zaytTalks,
+      zayt_sounds: input.own.zaytSounds,
+      show_streak: input.showStreak,
+    },
+    status: input.status,
+    evening: input.evening && EVENING_PATTERN.test(input.evening) ? input.evening : null,
+    day: figuresOf(input.day, "study"),
+    metrics: figuresOf(input.metrics, "study"),
+  };
+}
+
+/**
+ * The dates still to send: from the day after the last accepted one (or the enrollment date)
+ * through yesterday, at most 14 at a time, and none past the study's last day. Today is still open.
+ */
+export function datesToUpload(state: StudyState, today: LocalDate, limit = 14): LocalDate[] {
+  if (state.leaving) return [];
+  const out: LocalDate[] = [];
+  let date = state.uploadedThrough ? addDays(state.uploadedThrough, 1) : state.enrolledOn;
+  while (date < today && studyDayOf(state, date) !== null && out.length < limit) {
+    out.push(date);
+    date = addDays(date, 1);
+  }
+  return out;
+}
+
+/** 9.5: once per 30 days. The next date a summary may be sent, or null when one may be sent now. */
+export const SUMMARY_SPACING_DAYS = 30;
+
+export function summaryNextDate(lastSent: LocalDate | null, today: LocalDate): LocalDate | null {
+  if (!lastSent) return null;
+  const next = addDays(lastSent, SUMMARY_SPACING_DAYS);
+  return next > today ? next : null;
+}

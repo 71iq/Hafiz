@@ -2,6 +2,7 @@ import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { addDays, localDateOf, type LocalDate } from "@/lib/habit/dates";
 import { createId } from "@/lib/id";
 import { ENGAGEMENT_ADDRESS_KEY } from "@/lib/habit/settings";
+import { STUDY_KEY, SUMMARY_SENT_KEY } from "@/lib/engagement/experiments";
 
 /**
  * The device-only engagement log (2.2, P-02). Rows never sync, restore or leave the device. The
@@ -299,7 +300,9 @@ export async function pruneEngagementLog(db: DatabaseExecutor, now: Date = new D
  * Device-only engagement keys that "Clear my engagement data" keeps: the address form is how the app
  * speaks, not something the app learned about the user, and set.clearHint does not list it.
  */
-const KEPT_DEVICE_ENGAGEMENT_KEYS: ReadonlySet<string> = new Set([ENGAGEMENT_ADDRESS_KEY]);
+// WP-23: the study membership stays until the person leaves the study, which also deletes the
+// server's rows; clearing it here would orphan them. The summary date keeps the 30-day spacing.
+const KEPT_DEVICE_ENGAGEMENT_KEYS: ReadonlySet<string> = new Set([ENGAGEMENT_ADDRESS_KEY, STUDY_KEY, SUMMARY_SENT_KEY]);
 export const DEVICE_ENGAGEMENT_PREFIX = "device_engagement_";
 
 /**
