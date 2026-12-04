@@ -163,12 +163,21 @@ function browserLive(beats: readonly Heartbeat[], today: LocalDate): boolean {
 
 /**
  * D-41, D-59 (WP-29): whether this browser may send the wird reminders by web push. It may when the
- * account named the browser, or when no phone or tablet has opened Hafiz in the last 7 days. While a
+ * account named the browser, or when no phone or tablet would plan them under isReminderDeviceOf: no
+ * named phone or tablet still live and none with a heartbeat in 30 days. A phone keeps planning from
+ * background work long after it was last opened, so a 7-day test here would let both remind. While a
  * phone or tablet holds the reminders, the browser uploads no plan, so no cue comes twice.
  */
 export function browserMayRemind({ setting, beats, today }: Omit<ReminderDeviceInput, "ownKeyId" | "browser">): boolean {
   if (setting === BROWSER_REMINDER_DEVICE) return true;
-  return !beats.some((beat) => isNative(beat) && within(beat.date, today, MULTI_DEVICE_DAYS));
+  const named = setting === null ? undefined : beats.find((beat) => beat.keyId === setting);
+  if (named && isNative(named) && namedDeviceLive(named, beats, today)) return false;
+  return defaultReminderDevice(beats.filter((beat) => within(beat.date, today, HEARTBEAT_PRUNE_DAYS))) === null;
+}
+
+/** D-41: a phone or tablet opened Hafiz in the last 7 days, for the web switch's label. */
+export function phoneOrTabletActive(beats: readonly Heartbeat[], today: LocalDate): boolean {
+  return beats.some((beat) => isNative(beat) && within(beat.date, today, MULTI_DEVICE_DAYS));
 }
 
 /** The other installs that could take the reminders, most recent first, for the Settings switch. */

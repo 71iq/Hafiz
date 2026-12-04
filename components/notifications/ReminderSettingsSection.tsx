@@ -22,6 +22,7 @@ import {
   browserMayRemind,
   isReminderDeviceOf,
   otherReminderDevices,
+  phoneOrTabletActive,
   readDeviceKeyId,
   readHeartbeats,
   setRemindOnThisDevice,
@@ -389,7 +390,7 @@ export function ReminderSettingsSection() {
   // build. With no phone or tablet open in the last 7 days it is "Get reminders in this browser";
   // with one, it is "Remind me on this device", which takes the reminders from the phone.
   const showWebPush = isWeb && userId !== null && devices !== null && habitSettings !== null && webPushAvailable();
-  const phoneActive = devices !== null && !browserMayRemind({ setting: null, beats: devices.beats, today });
+  const phoneActive = devices !== null && phoneOrTabletActive(devices.beats, today);
   const webPushOn =
     webPush !== null &&
     webPush.userId === userId &&

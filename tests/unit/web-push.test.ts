@@ -9,6 +9,7 @@ import {
   heartbeatKey,
   heartbeatValue,
   isReminderDeviceOf,
+  phoneOrTabletActive,
   type Heartbeat,
 } from "@/lib/engagement/devices";
 import { DEVICE_KEY_ID_KEY, HABIT_SETTING_KEYS } from "@/lib/habit/settings";
@@ -256,10 +257,11 @@ describe("the browser as the reminder device (D-59)", () => {
     platform,
   });
 
-  it("may remind with no phone or tablet open in the last 7 days, or when named", () => {
+  it("may remind only while no phone or tablet would plan the reminders, or when named", () => {
     expect(browserMayRemind({ setting: null, beats: [], today: TODAY })).toBe(true);
+    // A phone last seen 30 days ago is pruned; the browser may remind.
     expect(
-      browserMayRemind({ setting: null, beats: [beat("phone-0001", addDays(TODAY, -7), "android")], today: TODAY }),
+      browserMayRemind({ setting: null, beats: [beat("phone-0001", addDays(TODAY, -30), "android")], today: TODAY }),
     ).toBe(true);
     const phone = [beat("phone-0001", addDays(TODAY, -2), "android"), beat("browser-01", TODAY, "web")];
     expect(browserMayRemind({ setting: null, beats: phone, today: TODAY })).toBe(false);
@@ -287,6 +289,18 @@ describe("the browser as the reminder device (D-59)", () => {
         browser: true,
       }),
     ).toBe(true);
+  });
+
+  it("agrees with the phone for a phone not opened for 8 days, which still plans from background work", () => {
+    const idle = [beat("phone-0001", addDays(TODAY, -8), "android"), beat("browser-01", TODAY, "web")];
+    for (const setting of ["phone-0001", null]) {
+      // The phone is still the reminder device, so the browser must not upload a plan.
+      expect(isReminderDeviceOf({ setting, beats: idle, ownKeyId: "phone-0001", today: TODAY })).toBe(true);
+      expect(browserMayRemind({ setting, beats: idle, today: TODAY })).toBe(false);
+    }
+    // The label still follows D-41's 7 days: no phone opened this week.
+    expect(phoneOrTabletActive(idle, TODAY)).toBe(false);
+    expect(phoneOrTabletActive([beat("phone-0001", addDays(TODAY, -6), "android")], TODAY)).toBe(true);
   });
 });
 
