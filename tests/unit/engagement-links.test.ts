@@ -150,6 +150,31 @@ describe("what the server sends is checked", () => {
     expect(parseAccountLinks({ ok: false, error: "disabled" })).toBeNull();
   });
 
+  it("never tells a learner whether the teacher kept their own day, whatever the server sends", () => {
+    const parsed = parseAccountLinks({
+      ok: true,
+      links: [
+        {
+          id: ID(3),
+          kind: "teacher",
+          role: "learner",
+          name: "Ustadha Huda",
+          child: false,
+          other_kept_today: true,
+          recited_today: null,
+          together: null,
+          other_streak: null,
+          share_kept: true,
+          share_together: true,
+          cheers_in: [],
+          cheers_sent: [],
+          created_at: "2026-11-01T10:00:00Z",
+        },
+      ],
+    });
+    expect(parsed?.[0].otherKeptToday).toBeNull();
+  });
+
   it("parses a child device's pull, which carries only names and cheers", () => {
     const parsed = parseDeviceLinks({
       ok: true,

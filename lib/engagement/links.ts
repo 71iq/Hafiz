@@ -111,7 +111,8 @@ export function parseAccountLinks(payload: unknown): LinkView[] | null {
     role: row.role,
     name: row.name,
     child: row.child,
-    otherKeptToday: row.other_kept_today,
+    // 6.9: a learner sees only its teacher's cheers, never whether the teacher kept their own day.
+    otherKeptToday: row.role === "learner" ? null : row.other_kept_today,
     recitedToday: row.recited_today,
     together: row.together
       ? { days: row.together.days, through: row.together.through, onHold: row.together.on_hold }
