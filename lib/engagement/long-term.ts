@@ -13,6 +13,7 @@
  *   the evening of the 20th, the Eid line on Eid days and the Shawwal step-down from 2 Shawwal.
  * - Share card (6.9): text from the user's tap only, never offered by Hafiz.
  */
+import { renderCopy, type CopyValues } from "@/lib/engagement/copy";
 import { isFullWeek, isWirdDay, latestReturn } from "@/lib/engagement/facts";
 import type { LifecycleState } from "@/lib/engagement/lifecycle";
 import { addDays, diffDays, startOfWeek, weekdayOf, type LocalDate } from "@/lib/habit/dates";
@@ -191,6 +192,49 @@ export function recapFiguresOf(
     pagesReviewed: input.pagesReviewed,
     juzCompleted: input.juzCompleted,
   };
+}
+
+/** One recap card: its line and, for the longest streak, the rule that sets it beside the wird days. */
+export type RecapLine = Readonly<{ key: string; text: string; note: string | null }>;
+
+/**
+ * The recap's cards, or none for a zero count or a hidden streak. Every figure counts the same year
+ * (from, through), and the longest streak says so; its note says streak days include grace and rest
+ * days, which is why it can be larger than the wird days.
+ */
+export function recapLines(
+  figures: RecapFigures,
+  options: Readonly<{ showStreak: boolean; language: "en" | "ar" }>,
+): RecapLine[] {
+  const render = (key: string, values: CopyValues = {}) => renderCopy(key, values, { language: options.language });
+  const line = (key: string, values: CopyValues, note: string | null = null): RecapLine[] => {
+    const text = render(key, values);
+    return text ? [{ key, text, note }] : [];
+  };
+  return [
+    ...line("recap.days", { lifetimeN: figures.wirdDays }),
+    ...(options.showStreak && figures.longest > 0
+      ? line("recap.longest", { longestDays: figures.longest }, render("recap.streakNote"))
+      : []),
+    ...(figures.bestMonth
+      ? line("recap.bestMonth", { month: figures.bestMonth.month, count: figures.bestMonth.count })
+      : []),
+    ...(figures.pagesReviewed > 0 ? line("recap.pages", { n: figures.pagesReviewed }) : []),
+    ...(figures.juzCompleted > 0 ? line("recap.juz", { n: figures.juzCompleted }) : []),
+  ];
+}
+
+/**
+ * The headline and streak a recap card shares. The streak is the recap's own longest-streak line, the
+ * same year and label as the recap, not today's streak, so the card never shows a second number
+ * for one run; sharing the longest-streak card itself shows it once.
+ */
+export function recapShareParts(
+  lines: readonly RecapLine[],
+  shared: RecapLine,
+): Readonly<{ headline: string; streak: string | null }> {
+  const longest = lines.find((item) => item.key === "recap.longest") ?? null;
+  return { headline: shared.text, streak: longest && longest.key !== shared.key ? longest.text : null };
 }
 
 /** A private Ramadan plan (6.8), synced as habit_ramadan_plan. */

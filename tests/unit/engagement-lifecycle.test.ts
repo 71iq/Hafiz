@@ -21,6 +21,7 @@ import fs from "node:fs";
 import { addDays, diffDays, weekdayOf, type LocalDate } from "@/lib/habit/dates";
 import { graceBalance } from "@/lib/habit/grace";
 import { DEFAULT_HABIT_RULES, planOldRulesThrough, type HabitRules } from "@/lib/habit/rules-date";
+import { recapFiguresOf, recapLines, recapShareParts } from "@/lib/engagement/long-term";
 import { planSettlement } from "@/lib/habit/settle";
 import { toDayMap } from "@/lib/habit/streak";
 import type { HabitDay } from "@/lib/habit/types";
@@ -2093,5 +2094,39 @@ describe("GR1-01 honesty and coherence", () => {
       }
     }
     expect(checked).toBeGreaterThanOrEqual(4);
+  });
+
+  it("the recap labels its year and its streak rule, and a recap share counts the same year", () => {
+    const anniversary = "2026-11-12";
+    // 400 days with no gap: every fifth day a grace day, so wird days are fewer than streak days.
+    const days: HabitDay[] = Array.from({ length: 400 }, (_, index) => ({
+      localDate: addDays(anniversary, index - 400),
+      status: index % 5 === 0 ? ("grace" as const) : ("done" as const),
+      fullMet: false,
+    }));
+    const figures = recapFiguresOf({
+      days,
+      anniversary,
+      rules: DEFAULT_HABIT_RULES,
+      monthOf: (date) => ({ id: date.slice(0, 7), value: date.slice(0, 7) }),
+      pagesReviewed: 0,
+      juzCompleted: 0,
+    });
+    expect(figures.wirdDays).toBeLessThan(figures.longest);
+    for (const language of LANGUAGES) {
+      const lines = recapLines(figures, { showStreak: true, language });
+      const longest = lines.find((item) => item.key === "recap.longest")!;
+      expect(longest.text.startsWith(language === "en" ? "Longest streak in your year: " : "أطول سلسلة في عامك: ")).toBe(true);
+      expect(longest.text).toContain(formatNumber(figures.longest, language));
+      expect(longest.note).toBe(strings[language]["recap.streakNote"]);
+      // Sharing the wird-day card carries the recap's own longest line, never today's streak.
+      const days = lines.find((item) => item.key === "recap.days")!;
+      expect(recapShareParts(lines, days)).toEqual({ headline: days.text, streak: longest.text });
+      expect(recapShareParts(lines, longest)).toEqual({ headline: longest.text, streak: null });
+      // Streak hidden: no streak card, note or shared streak.
+      const hidden = recapLines(figures, { showStreak: false, language });
+      expect(hidden.map((item) => item.key)).not.toContain("recap.longest");
+      expect(recapShareParts(hidden, hidden[0]).streak).toBeNull();
+    }
   });
 });

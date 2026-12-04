@@ -694,6 +694,7 @@ export const COPY_META = {
   "recap.open": { surface: "home", family: "home", voice: "plain" },
   "recap.days": { surface: "home", family: "home", voice: "plain" },
   "recap.longest": { surface: "home", family: "home", voice: "plain", preds: ["streak"] },
+  "recap.streakNote": { surface: "home", family: "home", voice: "plain", preds: ["streak"] },
   "recap.bestMonth": { surface: "home", family: "home", voice: "plain" },
   "recap.pages": { surface: "home", family: "home", voice: "plain" },
   "recap.juz": { surface: "home", family: "home", voice: "plain" },

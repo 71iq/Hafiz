@@ -5460,20 +5460,24 @@
   "ar 101": "أيام الوِرد في عامك: ١٠١"
  },
  "recap.longest": {
-  "en 0": "Longest streak: 0 days",
-  "ar 0": "أطول سلسلة: ٠ يوم",
-  "en 1": "Longest streak: 1 day",
-  "ar 1": "أطول سلسلة: يوم واحد",
-  "en 2": "Longest streak: 2 days",
-  "ar 2": "أطول سلسلة: يومان",
-  "en 3": "Longest streak: 3 days",
-  "ar 3": "أطول سلسلة: ٣ أيام",
-  "en 11": "Longest streak: 11 days",
-  "ar 11": "أطول سلسلة: ١١ يومًا",
-  "en 100": "Longest streak: 100 days",
-  "ar 100": "أطول سلسلة: ١٠٠ يوم",
-  "en 101": "Longest streak: 101 days",
-  "ar 101": "أطول سلسلة: ١٠١ يوم"
+  "en 0": "Longest streak in your year: 0 days",
+  "ar 0": "أطول سلسلة في عامك: ٠ يوم",
+  "en 1": "Longest streak in your year: 1 day",
+  "ar 1": "أطول سلسلة في عامك: يوم واحد",
+  "en 2": "Longest streak in your year: 2 days",
+  "ar 2": "أطول سلسلة في عامك: يومان",
+  "en 3": "Longest streak in your year: 3 days",
+  "ar 3": "أطول سلسلة في عامك: ٣ أيام",
+  "en 11": "Longest streak in your year: 11 days",
+  "ar 11": "أطول سلسلة في عامك: ١١ يومًا",
+  "en 100": "Longest streak in your year: 100 days",
+  "ar 100": "أطول سلسلة في عامك: ١٠٠ يوم",
+  "en 101": "Longest streak in your year: 101 days",
+  "ar 101": "أطول سلسلة في عامك: ١٠١ يوم"
+ },
+ "recap.streakNote": {
+  "en": "A streak can count grace, excused and earned-back days, so it can be more than your wird days.",
+  "ar": "قد تحتسب السلسلة أيام السماح والعذر والاستعادة، فتزيد على أيام الوِرد."
  },
  "recap.bestMonth": {
   "en 0": "Best month: Ramadan, 0 wird days",

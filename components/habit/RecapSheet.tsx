@@ -6,8 +6,8 @@ import { OverlayBody, OverlayHeader, ResponsiveModal } from "@/components/ui/Res
 import { Text } from "@/components/ui/Text";
 import { ZaytStill } from "@/components/habit/ZaytAnimation";
 import type { AppDatabase } from "@/lib/database/types";
-import { renderCopy, type CopyValues } from "@/lib/engagement/copy";
-import type { RecapFigures } from "@/lib/engagement/long-term";
+import { renderCopy } from "@/lib/engagement/copy";
+import { recapLines, recapShareParts, type RecapFigures } from "@/lib/engagement/long-term";
 import { loadRecap } from "@/lib/engagement/long-term-load";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
 import type { HabitOverview } from "@/lib/habit/queries";
@@ -27,28 +27,9 @@ type Props = {
   canShare: boolean;
   language: "en" | "ar";
   s: UIStrings;
-  onShare: (headline: string) => void;
+  /** The card's line and the recap's own longest-streak line, so the share card counts the same year. */
+  onShare: (parts: Readonly<{ headline: string; streak: string | null }>) => void;
 };
-
-/** One recap card's line, or null when it has nothing to say (a zero count, or the streak hidden). */
-export function recapLines(
-  figures: RecapFigures,
-  options: Readonly<{ showStreak: boolean; language: "en" | "ar" }>,
-): { key: string; text: string }[] {
-  const line = (key: string, values: CopyValues) => {
-    const text = renderCopy(key, values, { language: options.language });
-    return text ? [{ key, text }] : [];
-  };
-  return [
-    ...line("recap.days", { lifetimeN: figures.wirdDays }),
-    ...(options.showStreak && figures.longest > 0 ? line("recap.longest", { longestDays: figures.longest }) : []),
-    ...(figures.bestMonth
-      ? line("recap.bestMonth", { month: figures.bestMonth.month, count: figures.bestMonth.count })
-      : []),
-    ...(figures.pagesReviewed > 0 ? line("recap.pages", { n: figures.pagesReviewed }) : []),
-    ...(figures.juzCompleted > 0 ? line("recap.juz", { n: figures.juzCompleted }) : []),
-  ];
-}
 
 /**
  * Engagement 6.6 yearly recap: the 12 months before the setup anniversary, full screen with Zayt
@@ -137,12 +118,17 @@ export function RecapSheet({
                 >
                   {item.text}
                 </Text>
+                {item.note ? (
+                  <Text dir={dir} variant="caption">
+                    {item.note}
+                  </Text>
+                ) : null}
                 {canShare ? (
                   <Button
                     dir={dir}
                     variant="outline"
                     className="border border-warm-300 dark:border-neutral-700"
-                    onPress={() => onShare(item.text)}
+                    onPress={() => onShare(recapShareParts(lines, item))}
                     label={renderCopy("recap.share", {}, { language }) ?? s.readerShare}
                   />
                 ) : null}

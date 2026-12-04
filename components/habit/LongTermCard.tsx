@@ -404,11 +404,12 @@ export function LongTermCard({
           canShare={!child}
           language={language}
           s={s}
-          onShare={(headline) => {
+          onShare={({ headline, streak }) => {
             setRecapOpen(false);
             setShare({
               headline,
-              streak: streakLine(),
+              // The recap's own "Longest streak in your year", not today's streak (one year, one count).
+              streak: child ? null : streak,
               weekLabel: line("share.card.week"),
               row: weekRowOf(overview.days, shareWeekStart(today, weekStart)),
             });
