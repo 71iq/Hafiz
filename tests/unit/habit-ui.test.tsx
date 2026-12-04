@@ -1460,7 +1460,7 @@ describe("welcome back on Home for every plan (engagement 7.4, WP-05)", () => {
     });
     expect(lighterWeek({ pages: 0.5, minutes: 3 }, TODAY)).toBeNull();
     const choice = (stored: WirdMinimum, unit: "page" | "ayah", lighterStart: LighterStart | null = null) =>
-      lighterChoice({ stored, lighter: lighterStart, today: TODAY, unit });
+      lighterChoice({ stored, lighter: lighterStart, today: TODAY, unit, stepKind: "review" });
     expect(choice({ pages: 1, minutes: 5 }, "page")).toBe("offer");
     // Half a page is already the smallest page option; an ayah plan counts minutes, which can still drop.
     expect(choice({ pages: 0.5, minutes: 5 }, "page")).toBe("none");
@@ -1471,6 +1471,11 @@ describe("welcome back on Home for every plan (engagement 7.4, WP-05)", () => {
     // A week that ended, or a minimum changed in Settings since, no longer holds.
     expect(choice({ pages: 1, minutes: 5 }, "page", lighterWeek({ pages: 1, minutes: 5 }, addDays(TODAY, -7)))).toBe("offer");
     expect(choice({ pages: 2, minutes: 5 }, "page", week)).toBe("offer");
+    // New lines to memorize keep the day at any size, so the start names them and no lighter size is offered.
+    const memorize = { stored: { pages: 1, minutes: 5 }, today: TODAY, unit: "page" as const, stepKind: "memorize" as const };
+    expect(lighterChoice({ ...memorize, lighter: null })).toBe("none");
+    expect(lighterChoice({ ...memorize, lighter: week })).toBe("on");
+    expect(lighterChoice({ ...memorize, stepKind: "welcome_back", lighter: null })).toBe("offer");
   });
 
   it("asks what got in the way until answered, speaks as Zayt only with Show Zayt, and has no adult line for a child", () => {

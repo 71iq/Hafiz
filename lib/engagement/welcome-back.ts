@@ -115,9 +115,17 @@ export function lighterWeek(stored: WirdMinimum, today: LocalDate): LighterStart
 
 /** What the welcome back can say about a lighter week today (WelcomeBackInput.lighter). */
 export function lighterChoice(
-  input: Readonly<{ stored: WirdMinimum; lighter: LighterStart | null; today: LocalDate; unit: PlanUnit }>,
+  input: Readonly<{
+    stored: WirdMinimum;
+    lighter: LighterStart | null;
+    today: LocalDate;
+    unit: PlanUnit;
+    /** The step the start opens. New lines to memorize count as a wird day at any size, so no lighter offer. */
+    stepKind: StudyStep["kind"];
+  }>,
 ): WelcomeBackInput["lighter"] {
   if (lighterOn(input.stored, input.lighter, input.today)) return "on";
+  if (input.stepKind === "memorize" || input.stepKind === "home") return "none";
   const week = lighterWeek(input.stored, input.today);
   if (!week) return "none";
   // The size the option names is in the plan's unit (an ayah plan's is minutes), so it must be smaller there.

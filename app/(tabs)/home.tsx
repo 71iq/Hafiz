@@ -1075,6 +1075,7 @@ export default function HomeScreen() {
               lighter: habit.settings.lighter,
               today: habit.today,
               unit: wird.plan.unit,
+              stepKind: step.kind,
             })}
             lighterWeek={lighterWeek(habit.settings.storedMinimum, habit.today)}
             showZayt={showZayt}
