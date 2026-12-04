@@ -20,6 +20,7 @@ const OUTLINE_BORDER = "border border-warm-300 dark:border-neutral-700";
 const BODY: Readonly<Record<ReliabilityIssue, UIStringKey>> = {
   blocked: "home.reliable.blocked",
   battery: "home.reliable.battery",
+  stopped: "home.reliable.stopped",
   late: "home.reliable.late",
   exact: "home.reliable.exact",
 };
@@ -73,8 +74,8 @@ export function useReliabilityIssue(
 
 /**
  * Engagement 3.13 (REMIND-09): when reminders are on but may not arrive, because notifications are
- * off, Android limits Hafiz in the background, or recent reminders came late, Home says so once in
- * the plain voice with a way to fix it.
+ * off, Android limits Hafiz in the background, something keeps stopping Hafiz, or recent reminders
+ * came late, Home says so once in the plain voice with a way to fix it.
  */
 export function ReliabilityCard({ issue, onDismiss, language, s }: Props) {
   const dir = language === "ar" ? "rtl" : "ltr";

@@ -456,6 +456,41 @@ describe("rescheduleReminders", () => {
     expect(fake.scheduled.map((item) => item.osId).sort()).toEqual(ids);
   });
 
+  it("schedules again the reminders a force-stop cleared, and logs that it restored them (GR1-02)", async () => {
+    await seed(lastDays(5));
+    const first = await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    // The patched listing drops requests whose alarm is gone; a force-stop takes them all.
+    const planned = first.created;
+    fake.scheduled = [];
+    const second = await rescheduleReminders(store.db, { now: at(TODAY, 3, 5), language: "en" });
+    expect(second.kept).toBe(0);
+    expect(second.created).toBe(planned);
+    expect(fake.scheduled).toHaveLength(planned);
+    expect(logCount()).toBe(planned);
+    const restored = store.sql.prepare("SELECT data FROM engagement_log WHERE kind = 'reminders_restored'").all();
+    expect(restored.map((row) => JSON.parse(String(row.data)))).toEqual([{ count: planned }]);
+    // Nothing lost, nothing logged.
+    await rescheduleReminders(store.db, { now: at(TODAY, 3, 10), language: "en" });
+    expect(
+      store.sql.prepare("SELECT COUNT(*) AS count FROM engagement_log WHERE kind = 'reminders_restored'").get()?.count,
+    ).toBe(1);
+  });
+
+  it("does not count a reminder it cancelled itself as restored (GR1-02)", async () => {
+    await seed(lastDays(5));
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    // Reminders off: every reminder is cancelled on purpose, then on again.
+    await writeReminderPref(store.db, { kind: "enabled", value: false });
+    await rescheduleReminders(store.db, { now: at(TODAY, 3, 5), language: "en" });
+    expect(fake.scheduled).toHaveLength(0);
+    await writeReminderPref(store.db, { kind: "enabled", value: true });
+    const again = await rescheduleReminders(store.db, { now: at(TODAY, 3, 10), language: "en" });
+    expect(again.created).toBeGreaterThan(0);
+    expect(
+      store.sql.prepare("SELECT COUNT(*) AS count FROM engagement_log WHERE kind = 'reminders_restored'").get()?.count,
+    ).toBe(0);
+  });
+
   it("keeps tonight's bedtime reminder when it replans within 15 minutes of L with the wird still open", async () => {
     // Ten days past the first week with both grace days spent: the streak itself is at stake (D-33).
     await seed([...lastDays(5, -6), ...lastDays(3)]);

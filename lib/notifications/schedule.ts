@@ -1171,6 +1171,14 @@ async function runReschedule(db: AppDatabase, now: Date, language?: Language, ba
     db,
     lost.map((row) => row.id),
   );
+  // 3.13 (GR1-02): reminders still planned that the OS dropped, such as after a force-stop, are
+  // scheduled again below. A reminder Hafiz cancelled has no log row left (recordCancelled), so only
+  // these count.
+  if (lost.length > 0) {
+    await logEngagement(db, { kind: "reminders_restored", data: { count: lost.length }, now }).catch((error: unknown) =>
+      console.warn("[Reminders] Could not log the restored reminders:", error),
+    );
+  }
 
   let created = 0;
   let failed = 0;

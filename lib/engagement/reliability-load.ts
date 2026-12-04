@@ -1,9 +1,9 @@
 import type { DatabaseExecutor } from "@/lib/database/types";
 import { putUserSetting } from "@/lib/database/user-settings";
-import { DEVICE_ENGAGEMENT_PREFIX } from "@/lib/engagement/log";
+import { DEVICE_ENGAGEMENT_PREFIX, readEngagementLog } from "@/lib/engagement/log";
 import { reliabilityIssue, worseBucket, type ReliabilityIssue } from "@/lib/engagement/reliability";
 import { readBackgroundStandby } from "@/lib/engagement/standby-store";
-import { isLocalDate, type LocalDate } from "@/lib/habit/dates";
+import { addDays, isLocalDate, type LocalDate } from "@/lib/habit/dates";
 import { readPostedReminders } from "@/lib/notifications/log";
 import { getNotificationPermission, openNotificationSystemSettings } from "@/lib/notifications/permission";
 import { reminderPlatform } from "@/lib/notifications/platform";
@@ -29,19 +29,21 @@ async function readDismissedOn(db: DatabaseExecutor): Promise<LocalDate | null> 
  */
 export async function loadReliabilityIssue(db: DatabaseExecutor, today: LocalDate): Promise<ReliabilityIssue | null> {
   if (!reminderPlatform.supportsScheduling) return null;
-  const [prefs, permission, signals, posted, dismissedOn, background] = await Promise.all([
+  const [prefs, permission, signals, posted, dismissedOn, background, restores] = await Promise.all([
     readReminderPrefs(db),
     getNotificationPermission().catch(() => null),
     readReliability().catch(() => null),
     readPostedReminders(db, new Date()).catch(() => []),
     readDismissedOn(db).catch(() => null),
     readBackgroundStandby(db, today).catch(() => null),
+    readEngagementLog(db, { kinds: ["reminders_restored"], since: addDays(today, -13) }).catch(() => []),
   ]);
   return reliabilityIssue({
     remindersOn: prefs.enabled,
     permission: permission?.status ?? "undetermined",
     signals: signals ? { ...signals, standbyBucket: worseBucket(signals.standbyBucket, background) } : null,
     posted,
+    restoredOn: restores.map((event) => event.localDate),
     dismissedOn,
     today,
   });

@@ -557,6 +557,8 @@ export const engagementStrings = {
     "home.reliable.blocked": "Notifications are off for Hafiz on this phone. Turn them on to get your wird reminder.",
     "home.reliable.battery":
       "Android is limiting Hafiz in the background, so reminders can be late. Allowing background use fixes it.",
+    "home.reliable.stopped":
+      "Something on this phone has stopped Hafiz more than once, which clears its reminders until Hafiz runs again. Allowing background use helps keep them set.",
     "home.reliable.late": "Your last reminders arrived late. Allowing background use helps them arrive on time.",
     "home.reliable.exact": "Your last reminders arrived late. Allowing exact times lets each one arrive at its time.",
     "home.reliable.open": "Open settings",
@@ -1213,6 +1215,8 @@ export const engagementStrings = {
     "home.reliable.title": "قد لا تصل التذكيرات",
     "home.reliable.blocked": "الإشعارات متوقفة لحافظ على هذا الهاتف، وبتفعيلها يصلك تذكير الوِرد.",
     "home.reliable.battery": "يقيّد أندرويد عمل حافظ في الخلفية، فقد تتأخر التذكيرات. وبالسماح له بالعمل في الخلفية تصل في وقتها.",
+    "home.reliable.stopped":
+      "أوقف شيءٌ على هذا الهاتف حافظًا أكثر من مرة، فتُمحى تذكيراته حتى يعمل من جديد. وبالسماح له بالعمل في الخلفية تبقى مضبوطة في الغالب.",
     "home.reliable.late": "وصلت تذكيراتك الأخيرة متأخرة، وبالسماح لحافظ بالعمل في الخلفية تصل في وقتها.",
     "home.reliable.exact": "وصلت تذكيراتك الأخيرة متأخرة، وبالسماح بالأوقات الدقيقة يصل كل تذكير في وقته.",
     "home.reliable.open": "فتح الإعدادات",

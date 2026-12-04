@@ -22,6 +22,8 @@ import { STUDY_CHOICES_KEY, STUDY_KEY, STUDY_PENDING_KEY, SUMMARY_SENT_KEY } fro
  * - `intent`: the tomorrow intention chosen at a session end (STR-20, 7.2), with the date it is for.
  * - `copy_pack_drop`: a downloaded copy pack, or lines of one, that failed the checks (P-16), keyed
  *   by the pack id, with the reason or each dropped line and its rules.
+ * - `reminders_restored`: a replan found reminders the OS no longer held (a force-stop clears an
+ *   app's alarms) and scheduled them again, with how many (3.13, GR1-02).
  * Later packages add their own kinds (widget events, return answers, evening kinds, off-app entries);
  * the metrics read them by name and report nothing while none exist.
  */
@@ -41,7 +43,8 @@ export type EngagementLogKind =
   | "month"
   | "return_answer"
   | "intent"
-  | "copy_pack_drop";
+  | "copy_pack_drop"
+  | "reminders_restored";
 
 export type EngagementLogRow = Readonly<{
   id: string;

@@ -1,6 +1,7 @@
 import {
   bucketOf,
   canAskExact,
+  keepsStopping,
   lateDeliveries,
   reliabilityIssue,
   type ReliabilityCardInput,
@@ -23,6 +24,7 @@ import {
 import { putUserSetting } from "@/lib/database/user-settings";
 import { DEVICE_KEY_ID_KEY, HABIT_SETTING_KEYS } from "@/lib/habit/settings";
 import { markPosted, readPostedReminders } from "@/lib/notifications/log";
+import { logEngagement } from "@/lib/engagement/log";
 import { loadReliabilityIssue } from "@/lib/engagement/reliability-load";
 import { BACKGROUND_STANDBY_KEY, noteBackgroundStandby, readBackgroundStandby } from "@/lib/engagement/standby-store";
 import { writeReminderPref } from "@/lib/notifications/settings";
@@ -121,6 +123,21 @@ describe("the Home reliability card (3.13)", () => {
     expect(reliabilityIssue(card({ posted: late, signals: { ...SIGNALS, standbyBucket: "rare" } }))).toBe("battery");
   });
 
+  // GR1-02: a force-stop clears Hafiz's alarms, and the next replan schedules them again.
+  it("says something keeps stopping Hafiz once reminders were restored on 2 dates in 14 days", () => {
+    expect(keepsStopping(["2026-11-29"], TODAY)).toBe(false);
+    expect(keepsStopping(["2026-11-29", "2026-11-29"], TODAY)).toBe(false);
+    expect(keepsStopping(["2026-11-16", "2026-11-29"], TODAY)).toBe(true);
+    expect(keepsStopping(["2026-11-15", "2026-11-29"], TODAY)).toBe(false);
+    expect(reliabilityIssue(card({ restoredOn: ["2026-11-20"] }))).toBeNull();
+    expect(reliabilityIssue(card({ restoredOn: ["2026-11-20", "2026-11-27"] }))).toBe("stopped");
+    // Notifications off and background limits say more, and come first; lateness comes after.
+    const restoredOn = ["2026-11-20", "2026-11-27"];
+    expect(reliabilityIssue(card({ restoredOn, permission: "denied" }))).toBe("blocked");
+    expect(reliabilityIssue(card({ restoredOn, signals: { ...SIGNALS, backgroundRestricted: true } }))).toBe("battery");
+    expect(reliabilityIssue(card({ restoredOn, posted: [posted(25, 60), posted(26, 60)] }))).toBe("stopped");
+  });
+
   it("stays away for 30 days after a dismissal, and shows nothing with reminders off", () => {
     expect(reliabilityIssue(card({ permission: "denied", dismissedOn: "2026-10-31" }))).toBeNull();
     expect(reliabilityIssue(card({ permission: "denied", dismissedOn: "2026-10-30" }))).toBe("blocked");
@@ -183,6 +200,22 @@ describe("the background standby bucket on Home (3.13)", () => {
     // Back in Working set in the background: Home's Active read does not keep the card.
     await noteBackgroundStandby(store.db, { bucket: "working_set", date: TODAY });
     expect(await loadReliabilityIssue(store.db, TODAY)).toBeNull();
+  });
+
+  it("shows the stopped reason from the restores the replans logged (GR1-02)", async () => {
+    await logEngagement(store.db, {
+      kind: "reminders_restored",
+      data: { count: 3 },
+      now: new Date("2026-11-20T10:00:00"),
+    });
+    expect(await loadReliabilityIssue(store.db, TODAY)).toBeNull();
+    await logEngagement(store.db, {
+      kind: "reminders_restored",
+      data: { count: 2 },
+      now: new Date("2026-11-28T10:00:00"),
+    });
+    expect(await loadReliabilityIssue(store.db, TODAY)).toBe("stopped");
+    expect(await loadReliabilityIssue(store.db, "2026-12-04")).toBeNull();
   });
 
   it("drops a reading 3 or more days old, and keeps it on the device", async () => {

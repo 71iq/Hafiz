@@ -1156,6 +1156,7 @@ export const COPY_META = {
   "home.reliable.title": { surface: "home", family: "reliable", voice: "plain" },
   "home.reliable.blocked": { surface: "home", family: "reliable", voice: "plain" },
   "home.reliable.battery": { surface: "home", family: "reliable", voice: "plain" },
+  "home.reliable.stopped": { surface: "home", family: "reliable", voice: "plain" },
   "home.reliable.late": { surface: "home", family: "reliable", voice: "plain" },
   "home.reliable.exact": { surface: "home", family: "reliable", voice: "plain" },
   "home.reliable.open": { surface: "home", family: "reliable", voice: "plain" },

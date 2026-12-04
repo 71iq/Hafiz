@@ -69,13 +69,28 @@ export function lateDeliveries(rows: readonly PostedReminder[]): number {
     .filter((row) => Date.parse(row.postedAt) - Date.parse(row.scheduledFor) > LATE_DELIVERY_MS).length;
 }
 
+/** GR1-02: reminders restored after the OS dropped them, on this many different dates... */
+const STOPPED_TO_SHOW = 2;
+/** ...within this many days, today included. */
+const STOPPED_WINDOW_DAYS = 14;
+
+/**
+ * GR1-02: whether something keeps stopping Hafiz (a force-stop clears its alarms): a replan restored
+ * dropped reminders on 2 different dates in the last 14 days. One restore can be a person's own
+ * force-stop or an update, so it alone says nothing about the phone.
+ */
+export function keepsStopping(restoredOn: readonly LocalDate[], today: LocalDate): boolean {
+  const from = addDays(today, -(STOPPED_WINDOW_DAYS - 1));
+  return new Set(restoredOn.filter((date) => date >= from && date <= today)).size >= STOPPED_TO_SHOW;
+}
+
 /**
  * The Home card's message (home.reliable.*): `blocked` when notifications are off for Hafiz, `battery`
- * when Android restricts it in the background or keeps it in the Rare or Restricted bucket, `late`
- * when 2 of the last 7 reminders came more than 15 minutes late. `exact` is `late` where allowing
- * exact times is the fix.
+ * when Android restricts it in the background or keeps it in the Rare or Restricted bucket, `stopped`
+ * when something on the phone keeps stopping Hafiz and clearing its reminders, `late` when 2 of the
+ * last 7 reminders came more than 15 minutes late. `exact` is `late` where allowing exact times is the fix.
  */
-export type ReliabilityIssue = "blocked" | "battery" | "late" | "exact";
+export type ReliabilityIssue = "blocked" | "battery" | "stopped" | "late" | "exact";
 
 export type ReliabilityCardInput = Readonly<{
   /** The master switch is on. With reminders off nothing can be late. */
@@ -84,6 +99,8 @@ export type ReliabilityCardInput = Readonly<{
   permission: "granted" | "denied" | "undetermined" | "unsupported";
   signals: ReliabilitySignals | null;
   posted: readonly PostedReminder[];
+  /** The local dates a replan restored reminders the OS had dropped (engagement_log reminders_restored). */
+  restoredOn?: readonly LocalDate[];
   /** The local date the card was last dismissed, if any. */
   dismissedOn: LocalDate | null;
   today: LocalDate;
@@ -92,7 +109,7 @@ export type ReliabilityCardInput = Readonly<{
 /**
  * 3.13: the one reason the card shows, or null. It shows while a cause holds and reminders are on,
  * and after a dismissal stays away for 30 days. Notifications off comes first, since nothing arrives;
- * then background limits; then measured lateness.
+ * then background limits; then repeated stops (GR1-02); then measured lateness.
  */
 export function reliabilityIssue(input: ReliabilityCardInput): ReliabilityIssue | null {
   if (!input.remindersOn) return null;
@@ -104,6 +121,7 @@ export function reliabilityIssue(input: ReliabilityCardInput): ReliabilityIssue 
   if (signals?.backgroundRestricted || signals?.standbyBucket === "rare" || signals?.standbyBucket === "restricted") {
     return "battery";
   }
+  if (keepsStopping(input.restoredOn ?? [], input.today)) return "stopped";
   if (lateDeliveries(input.posted) >= LATE_TO_SHOW) return canAskExact(signals) ? "exact" : "late";
   return null;
 }
