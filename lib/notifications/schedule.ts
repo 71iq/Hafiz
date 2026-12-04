@@ -9,6 +9,7 @@ import { noteTimingAnchor, readLearnedTiming } from "@/lib/engagement/timing-loa
 import {
   ensureLineSalt,
   logEngagement,
+  recordForceStops,
   pickShownAt,
   readLineSalt,
   readPicks,
@@ -1104,6 +1105,12 @@ async function runReschedule(db: AppDatabase, now: Date, language?: Language, ba
     presented.flatMap((item) => (item.postedAt === undefined ? [] : [{ id: item.data.logId, at: new Date(item.postedAt) }])),
   ).catch((error: unknown) => console.warn("[Reminders] Could not record when reminders were posted:", error));
   const signals = await readSignals();
+  // GR1-02: a force-stop Android reported cleared the alarms; the listing above set them again.
+  if (signals?.stoppedAt?.length) {
+    await recordForceStops(db, signals.stoppedAt).catch((error: unknown) =>
+      console.warn("[Reminders] Could not log the force-stops:", error),
+    );
+  }
   const context = await holdNativeLater(
     db,
     await loadReminderContext(db, { now, language, stillScheduled, standby: signals?.standbyBucket ?? null }),
@@ -1171,8 +1178,7 @@ async function runReschedule(db: AppDatabase, now: Date, language?: Language, ba
     db,
     lost.map((row) => row.id),
   );
-  // 3.13 (GR1-02): reminders still planned that the OS dropped, such as after a force-stop, are
-  // scheduled again below. A reminder Hafiz cancelled has no log row left (recordCancelled), so only
+  // 3.13 (GR1-02): reminders still planned that the OS no longer holds are scheduled again below. A reminder Hafiz cancelled has no log row left (recordCancelled), so only
   // these count.
   if (lost.length > 0) {
     await logEngagement(db, { kind: "reminders_restored", data: { count: lost.length }, now }).catch((error: unknown) =>

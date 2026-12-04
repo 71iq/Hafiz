@@ -22,8 +22,9 @@ import { STUDY_CHOICES_KEY, STUDY_KEY, STUDY_PENDING_KEY, SUMMARY_SENT_KEY } fro
  * - `intent`: the tomorrow intention chosen at a session end (STR-20, 7.2), with the date it is for.
  * - `copy_pack_drop`: a downloaded copy pack, or lines of one, that failed the checks (P-16), keyed
  *   by the pack id, with the reason or each dropped line and its rules.
- * - `reminders_restored`: a replan found reminders the OS no longer held (a force-stop clears an
- *   app's alarms) and scheduled them again, with how many (3.13, GR1-02).
+ * - `reminders_restored`: reminders the OS had dropped were set again (3.13, GR1-02): a force-stop
+ *   Android reported, keyed `stop:<ms>` and dated by the stop, after which the next listing set every
+ *   stored alarm again; or a replan that found planned reminders missing, with how many.
  * Later packages add their own kinds (widget events, return answers, evening kinds, off-app entries);
  * the metrics read them by name and report nothing while none exist.
  */
@@ -142,6 +143,26 @@ export async function readEngagementLog(
     args,
   );
   return rows.map(toEngagementEvent);
+}
+
+/**
+ * GR1-02: one `reminders_restored` row per force-stop Android reported, dated by the stop. The first
+ * listing in the next process set the cleared alarms again, so each stop is a restore. Returns how
+ * many were new.
+ */
+export async function recordForceStops(db: DatabaseExecutor, stoppedAt: readonly number[]): Promise<number> {
+  let added = 0;
+  for (const at of stoppedAt) {
+    const key = `stop:${at}`;
+    const seen = await db.getFirstAsync<{ id: string }>(
+      "SELECT id FROM engagement_log WHERE kind = 'reminders_restored' AND key = ?",
+      [key],
+    );
+    if (seen) continue;
+    await logEngagement(db, { kind: "reminders_restored", key, data: { stop: true }, now: new Date(at) });
+    added += 1;
+  }
+  return added;
 }
 
 function dayDoneId(date: LocalDate): string {

@@ -2,6 +2,7 @@ package com.anonymous.hafiz.widget
 
 import android.app.ActivityManager
 import android.app.AlarmManager
+import android.app.ApplicationExitInfo
 import android.app.PendingIntent
 import android.app.usage.UsageStatsManager
 import android.appwidget.AppWidgetManager
@@ -262,8 +263,9 @@ class HafizWidgetModule(reactContext: ReactApplicationContext) : ReactContextBas
 
   /**
    * Engagement 3.13: what can keep a reminder from arriving on time. Notifications allowed, the exact
-   * alarm grant (API 31+, always true before), background restriction (API 28+) and the standby
-   * bucket (API 28+, null before). Read on the calling thread: each is one system call.
+   * alarm grant (API 31+, always true before), background restriction (API 28+), the standby
+   * bucket (API 28+, null before) and, from API 30, when Hafiz was force-stopped in the last 14 days
+   * (GR1-02). Read on the calling thread: each is one system call.
    */
   @ReactMethod
   fun reliability(promise: Promise) {
@@ -283,11 +285,32 @@ class HafizWidgetModule(reactContext: ReactApplicationContext) : ReactContextBas
             putNull("standbyBucket")
           }
           putInt("sdk", Build.VERSION.SDK_INT)
+          putArray("stoppedAt", forceStops(context))
         },
       )
     } catch (error: Exception) {
       promise.reject(E_FAILED, error.javaClass.simpleName)
     }
+  }
+
+  /**
+   * GR1-02: the times, in milliseconds, Hafiz's process ended at the user's or a battery manager's
+   * force-stop in the last 14 days (ApplicationExitInfo REASON_USER_REQUESTED, API 30+), which also
+   * cleared its alarms. Exits for an app update are left out. Empty before API 30.
+   */
+  private fun forceStops(context: Context): com.facebook.react.bridge.WritableArray {
+    val stops = Arguments.createArray()
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return stops
+    val since = System.currentTimeMillis() - FORCE_STOP_WINDOW_MS
+    val activity = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+    activity.getHistoricalProcessExitReasons(context.packageName, 0, 16)
+      .filter { exit ->
+        val description = exit.description?.lowercase() ?: ""
+        exit.reason == ApplicationExitInfo.REASON_USER_REQUESTED && exit.timestamp >= since &&
+          UPDATE_WORDS.none { description.contains(it) }
+      }
+      .forEach { stops.pushDouble(it.timestamp.toDouble()) }
+    return stops
   }
 
   /**
@@ -337,5 +360,8 @@ class HafizWidgetModule(reactContext: ReactApplicationContext) : ReactContextBas
     private const val E_FAILED = "E_WIDGET_FAILED"
     private const val REQUEST_PIN_SMALL = 1002
     private const val REQUEST_PIN_MEDIUM = 1003
+    private const val FORCE_STOP_WINDOW_MS = 14L * 24 * 60 * 60 * 1000
+    /** Words in an exit description that mean an install or update ended the process, not a stop. */
+    private val UPDATE_WORDS = listOf("install", "replace", "update", "upgrade")
   }
 }

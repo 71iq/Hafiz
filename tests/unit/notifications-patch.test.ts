@@ -38,7 +38,9 @@ describe("the expo-notifications patch (D-40)", () => {
     expect(builder).toContain('optString("publicTitle", "")');
     // 3.18 set.lockText: Android shows a private notification's text on a default lock screen, so the
     // switch posts reminders as secret.
-    expect(builder).toMatch(/optBoolean\("lockHidden", false\)\) \{\s*builder\.setVisibility\(NotificationCompat\.VISIBILITY_SECRET\)/);
+    expect(builder).toMatch(
+      /optBoolean\("lockHidden", false\)\) \{\s*builder\.setVisibility\(NotificationCompat\.VISIBILITY_SECRET\)/,
+    );
   });
 
   it("names what the app declares: the receiver, its action, the gate file and the presented broadcast", () => {
@@ -66,7 +68,7 @@ describe("the expo-notifications patch (D-40)", () => {
     expect(store).toContain('editor.putLong("coveredMakeUp:$date", until)');
     expect(store).toContain('editor.remove("coveredMakeUp:$date")');
     // The Later gate: the key the planner puts in data.gate is the one a tap raises and a replan settles.
-    expect(presentation).toContain('prefs.getLong(gate, 0L) > now');
+    expect(presentation).toContain("prefs.getLong(gate, 0L) > now");
     expect(read("lib/notifications/planner.ts")).toContain("gate: `wird:${candidate.localDate}`");
     expect(store).toContain('raiseGate(context, "wird:$date"');
     expect(store).toContain('val key = "wird:$date"');
@@ -131,11 +133,17 @@ describe("the expo-notifications patch (D-40)", () => {
     // queued widget render and NotificationsService.schedule sent a second broadcast, so Android
     // stopped the process before the alarm was set.
     const receiver = read(`${app}/HafizLaterReceiver.kt`);
-    const handle = receiver.slice(receiver.indexOf("private fun handle("), receiver.indexOf("private fun dropLaterAction("));
+    const handle = receiver.slice(
+      receiver.indexOf("private fun handle("),
+      receiver.indexOf("private fun dropLaterAction("),
+    );
     expect(handle).toContain("ExpoSchedulingDelegate(context)");
     expect(handle).toContain(".scheduleNotification(NotificationRequest(");
     expect(handle).not.toMatch(/NotificationsService\.|WidgetWork\./);
-    const onReceive = receiver.slice(receiver.indexOf("override fun onReceive("), receiver.indexOf("private fun handle("));
+    const onReceive = receiver.slice(
+      receiver.indexOf("override fun onReceive("),
+      receiver.indexOf("private fun handle("),
+    );
     expect(onReceive.indexOf("handle(app, intent)")).toBeLessThan(onReceive.indexOf("WidgetWork.refresh(app)"));
     expect(onReceive).toMatch(/work\.execute \{\s*try \{\s*handle\(app, intent\)/);
     expect(read(`${app}/LaterStore.kt`)).toMatch(/@Synchronized\s*fun take\(/);
@@ -143,41 +151,44 @@ describe("the expo-notifications patch (D-40)", () => {
 });
 
 describe("reminder reliability patches (GR1-02)", () => {
-  it("drops a stored request whose alarm is gone, so the next replan schedules it again", () => {
-    // A force-stop clears the app's alarms and PendingIntents but not expo-notifications' request store,
-    // which kept listing reminders that would never fire.
-    const service = read(`${expo}/service/NotificationsService.kt`);
-    const check = service.slice(
-      service.indexOf("fun hasNotificationTrigger("),
-      service.indexOf("fun createNotificationResponseIntent("),
-    );
-    const create = service.slice(
-      service.indexOf("fun createNotificationTrigger("),
-      service.indexOf("fun hasNotificationTrigger("),
-    );
-    // The same intent, request code and mutability as the alarm's PendingIntent: matching compares them.
-    for (const part of [
-      '.appendPath("scheduled")',
-      ".appendPath(identifier)",
-      '.appendPath("trigger")',
-      "intent.component = ComponentName(it.packageName, it.name)",
-      "val mutableFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0",
-      "intent.component?.className?.hashCode() ?: NotificationsService::class.java.hashCode()",
-    ]) {
-      expect([part, create.includes(part), check.includes(part)]).toEqual([part, true, true]);
-    }
-    expect(check).toContain("PendingIntent.FLAG_NO_CREATE or mutableFlag");
-    expect(check).not.toContain("FLAG_IMMUTABLE");
+  it("sets the stored alarms again at the first listing in each process, so a force-stop loses none", () => {
+    // A force-stop clears the app's alarms but not expo-notifications' request store, which kept
+    // listing reminders that would never fire. On the API 29 emulator the PendingIntent records
+    // outlived the force-stop, so a FLAG_NO_CREATE check could not tell (build note GR1-02).
     const delegate = read(`${expo}/service/delegates/ExpoSchedulingDelegate.kt`);
     const listing = delegate.slice(
       delegate.indexOf("override fun getAllScheduledNotifications()"),
       delegate.indexOf("override fun getScheduledNotification("),
     );
-    expect(listing).toContain("NotificationsService.hasNotificationTrigger(context, it.identifier)");
-    expect(listing).toContain("store.removeNotificationRequest(it.identifier)");
-    expect(listing).toContain("return held");
-    // The JavaScript listing is this one.
+    expect(listing).toMatch(/if \(!rearmed\) \{\s*rearmed = true\s*rearm\(requests\)/);
+    expect(listing).toContain("return requests");
+    // The same PendingIntent the alarm was set with, so AlarmManager replaces a live alarm.
+    expect(listing).toContain(
+      "setupAlarm(next.time, NotificationsService.createNotificationTrigger(context, request.identifier))",
+    );
+    // A reminder due within 2 minutes may be firing now and is left alone.
+    expect(listing).toContain("if (next.time <= after) return@forEach");
+    expect(delegate).toContain("private const val REARM_AFTER_MS = 2 * 60 * 1000L");
+    expect(delegate).toMatch(/@Volatile\s*private var rearmed = false/);
+    expect(read(`${expo}/service/NotificationsService.kt`)).not.toContain("FLAG_NO_CREATE");
+    // The JavaScript listing is this one, and the replan lists before it reads the force-stops.
     expect(read("lib/notifications/platform.native.ts")).toContain("getAllScheduledNotificationsAsync");
+    const schedule = read("lib/notifications/schedule.ts");
+    expect(schedule.indexOf("await reminderPlatform.listScheduled();")).toBeLessThan(
+      schedule.indexOf("recordForceStops(db, signals.stoppedAt)"),
+    );
+  });
+
+  it("reports force-stops from Android's exit history, leaving out updates (API 30+)", () => {
+    const module = read(`${app}/HafizWidgetModule.kt`);
+    expect(module).toContain('putArray("stoppedAt", forceStops(context))');
+    const stops = module.slice(
+      module.indexOf("private fun forceStops("),
+      module.indexOf("fun openExactAlarmSettings("),
+    );
+    expect(stops).toContain("Build.VERSION.SDK_INT < Build.VERSION_CODES.R");
+    expect(stops).toContain("exit.reason == ApplicationExitInfo.REASON_USER_REQUESTED");
+    expect(stops).toContain("UPDATE_WORDS.none { description.contains(it) }");
   });
 
   it("lets the periodic replan run offline, and builds that change from source", () => {

@@ -28,6 +28,11 @@ export type ReliabilitySignals = Readonly<{
   standbyBucket: StandbyBucket | null;
   /** Build.VERSION.SDK_INT, so the exact-alarm page is offered only where it exists (31+). */
   sdk: number;
+  /**
+   * GR1-02: when Hafiz was force-stopped in the last 14 days, in milliseconds (ApplicationExitInfo,
+   * API 30+; empty before, and missing on an older native build). A force-stop clears its alarms.
+   */
+  stoppedAt?: readonly number[];
 }>;
 
 /** UsageStatsManager bucket constants to names; anything past RESTRICTED (NEVER) is restricted. */

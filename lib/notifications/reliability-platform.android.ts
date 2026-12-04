@@ -9,6 +9,7 @@ type ReliabilityModule = {
     backgroundRestricted: boolean;
     standbyBucket: number | null;
     sdk: number;
+    stoppedAt?: unknown;
   }>;
   openExactAlarmSettings?: () => Promise<boolean>;
 };
@@ -25,6 +26,9 @@ export async function readReliability(): Promise<ReliabilitySignals | null> {
     backgroundRestricted: raw.backgroundRestricted === true,
     standbyBucket: bucketOf(raw.standbyBucket),
     sdk: typeof raw.sdk === "number" ? raw.sdk : 0,
+    stoppedAt: Array.isArray(raw.stoppedAt)
+      ? raw.stoppedAt.filter((at): at is number => typeof at === "number" && Number.isFinite(at))
+      : [],
   };
 }
 

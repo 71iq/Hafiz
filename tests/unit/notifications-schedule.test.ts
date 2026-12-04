@@ -456,10 +456,10 @@ describe("rescheduleReminders", () => {
     expect(fake.scheduled.map((item) => item.osId).sort()).toEqual(ids);
   });
 
-  it("schedules again the reminders a force-stop cleared, and logs that it restored them (GR1-02)", async () => {
+  it("schedules again the planned reminders the OS no longer holds, and logs that it restored them (GR1-02)", async () => {
     await seed(lastDays(5));
     const first = await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
-    // The patched listing drops requests whose alarm is gone; a force-stop takes them all.
+    // The OS no longer holds any of them.
     const planned = first.created;
     fake.scheduled = [];
     const second = await rescheduleReminders(store.db, { now: at(TODAY, 3, 5), language: "en" });
@@ -474,6 +474,28 @@ describe("rescheduleReminders", () => {
     expect(
       store.sql.prepare("SELECT COUNT(*) AS count FROM engagement_log WHERE kind = 'reminders_restored'").get()?.count,
     ).toBe(1);
+  });
+
+  it("logs each force-stop Android reports once, dated by the stop, as a restore (GR1-02)", async () => {
+    await seed(lastDays(5));
+    const stops = [at(addDays(TODAY, -3), 9).getTime(), at(addDays(TODAY, -1), 22).getTime()];
+    mockSignals.current = {
+      notificationsEnabled: true,
+      exactAlarms: true,
+      backgroundRestricted: false,
+      standbyBucket: "active",
+      sdk: 31,
+      stoppedAt: stops,
+    };
+    await rescheduleReminders(store.db, { now: at(TODAY, 3), language: "en" });
+    await rescheduleReminders(store.db, { now: at(TODAY, 3, 5), language: "en" });
+    const rows = store.sql
+      .prepare("SELECT key, local_date, at FROM engagement_log WHERE kind = 'reminders_restored' ORDER BY at")
+      .all();
+    expect(rows).toEqual(
+      stops.map((stop) => ({ key: `stop:${stop}`, local_date: localDateOf(new Date(stop)), at: new Date(stop).toISOString() })),
+    );
+    mockSignals.current = null;
   });
 
   it("does not count a reminder it cancelled itself as restored (GR1-02)", async () => {
