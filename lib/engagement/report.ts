@@ -230,14 +230,28 @@ export function studyRecord(
 }
 
 /**
+ * How many days after a date its status can still change, so its record waits until then. The
+ * server keeps the first record it accepts for a date, since the device never sends it again.
+ * - A missed day can be made up, or entered off-app, until Dhuhr the next day (STR-07, D-16), and
+ *   settle covers it with grace only after that cutoff (STR-14).
+ * - An excuse can be marked up to 3 days back (STR-11, EXCUSE_DAYS_BACK).
+ * - An earn-back that succeeds on the last day of its window restores missed days from 3 days
+ *   earlier (STR-17).
+ * So a date is final on the fourth day after it. A day kept on another device that syncs later
+ * than that still reaches the server as it stood.
+ */
+export const STUDY_SETTLED_AFTER_DAYS = 4;
+
+/**
  * The dates still to send: from the day after the last accepted one (or the enrollment date)
- * through yesterday, at most 14 at a time, and none past the study's last day. Today is still open.
+ * through the last settled date, at most 14 at a time, and none past the study's last day.
  */
 export function datesToUpload(state: StudyState, today: LocalDate, limit = 14): LocalDate[] {
   if (state.leaving) return [];
   const out: LocalDate[] = [];
+  const lastSettled = addDays(today, -STUDY_SETTLED_AFTER_DAYS);
   let date = state.uploadedThrough ? addDays(state.uploadedThrough, 1) : state.enrolledOn;
-  while (date < today && studyDayOf(state, date) !== null && out.length < limit) {
+  while (date <= lastSettled && studyDayOf(state, date) !== null && out.length < limit) {
     out.push(date);
     date = addDays(date, 1);
   }

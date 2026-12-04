@@ -35,7 +35,7 @@ Not randomized in this protocol version: the fade factor (lead against fallback,
 
 ## Measures
 
-From the device, one record per finished study day (consent version 1). The consent screen lists these fields in plain words:
+From the device, one record per study day (consent version 1), sent on the fourth day after it, once the day can no longer be made up, excused, covered by grace or earned back, so the record carries the day's final status. A day that another device's sync brings later than that is recorded as it stood. The consent screen lists these fields in plain words:
 
 - `study.field.date`: the date the record is for and the study day (0 to 83).
 - `study.field.app`: app version, app language and profile (self, child or hafiz).

@@ -165,9 +165,12 @@ describe("payload helpers", () => {
     });
   });
 
-  it("lists the dates still to send, 14 at most, never today and never past the study", () => {
-    expect(datesToUpload(state(TOKEN_A), "2026-12-04")).toEqual(["2026-12-01", "2026-12-02", "2026-12-03"]);
-    expect(datesToUpload(state(TOKEN_A, { uploadedThrough: "2026-12-03" }), "2026-12-04")).toEqual([]);
+  it("lists the settled dates still to send, 14 at most, never a date that can still change and never past the study", () => {
+    // A date can still be made up, excused or earned back for 3 days after it.
+    expect(datesToUpload(state(TOKEN_A), "2026-12-04")).toEqual([]);
+    expect(datesToUpload(state(TOKEN_A), "2026-12-05")).toEqual(["2026-12-01"]);
+    expect(datesToUpload(state(TOKEN_A), "2026-12-07")).toEqual(["2026-12-01", "2026-12-02", "2026-12-03"]);
+    expect(datesToUpload(state(TOKEN_A, { uploadedThrough: "2026-12-03" }), "2026-12-07")).toEqual([]);
     expect(datesToUpload(state(TOKEN_A), "2027-01-30")).toHaveLength(14);
     const last = addDays("2026-12-01", STUDY_DAYS - 1);
     expect(datesToUpload(state(TOKEN_A, { uploadedThrough: addDays(last, -1) }), "2027-06-01")).toEqual([last]);
@@ -295,16 +298,18 @@ describe("summary and study on the device", () => {
     calls.length = 0;
     let failOn: string | null = "2026-12-02";
     reply = (call) => (call.body.day === failOn ? "offline" : { status: 200, body: { ok: true } });
-    expect(await uploadStudyDays(store.db, { now: NOW, language: "ar" })).toBe(1);
+    const UPLOAD_NOW = new Date(2026, 11, 7, 12, 0, 0);
+    expect(await uploadStudyDays(store.db, { now: UPLOAD_NOW, language: "ar" })).toBe(1);
     expect(calls.map((call) => call.body.day)).toEqual(["2026-12-01", "2026-12-02"]);
     expect((await readStudyState(store.db))!.uploadedThrough).toBe("2026-12-01");
 
     failOn = null;
     calls.length = 0;
-    expect(await uploadStudyDays(store.db, { now: NOW, language: "ar" })).toBe(2);
+    expect(await uploadStudyDays(store.db, { now: UPLOAD_NOW, language: "ar" })).toBe(2);
     expect(calls.map((call) => call.body.day)).toEqual(["2026-12-02", "2026-12-03"]);
     const records = calls.map((call) => call.body.record as Record<string, unknown>);
-    expect(records.map((record) => record.status)).toEqual(["made_up", "missed"]);
+    // 3 December was missed with grace held, so by the time it goes, settle has covered it.
+    expect(records.map((record) => record.status)).toEqual(["made_up", "grace"]);
     expect(records[0]).toMatchObject({
       v: 1,
       locale: "ar",
@@ -320,7 +325,43 @@ describe("summary and study on the device", () => {
       expect(leaks(JSON.stringify(call.body))).toEqual([]);
       expect(call.headers.Authorization).toBe("Bearer public-anon-key");
     }
-    expect(await uploadStudyDays(store.db, { now: NOW, language: "ar" })).toBe(0);
+    expect(await uploadStudyDays(store.db, { now: UPLOAD_NOW, language: "ar" })).toBe(0);
+  });
+
+  it("sends a date only once it can no longer be made up, excused or covered, so its final status reaches the server", async () => {
+    await putUserSetting(store.db, STUDY_KEY, JSON.stringify(state(TOKEN_A)));
+    const at = (day: number, hour: number) => new Date(2026, 11, day, hour, 0, 0);
+    const putDay = (date: string, status: "made_up" | "excused", now: Date) =>
+      store.db.runAsync(
+        `INSERT INTO habit_days (local_date, status, earned_status, reason, excuse_updated_at, minimum_met, tz, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          date,
+          status,
+          status === "excused" ? null : status,
+          status === "excused" ? "other" : null,
+          status === "excused" ? now.toISOString() : null,
+          status === "excused" ? 0 : 1,
+          SECRETS.zone,
+          now.toISOString(),
+          now.toISOString(),
+        ],
+      );
+    // 3 December is missed. On the 4th at 07:00, before the make-up cutoff, nothing about it goes.
+    expect(await uploadStudyDays(store.db, { now: at(4, 7), language: "en" })).toBe(0);
+    expect(calls).toEqual([]);
+    // It is made up at 09:00, and on the 7th 4 December is excused, 3 days back.
+    await putDay("2026-12-03", "made_up", at(4, 9));
+    expect(await uploadStudyDays(store.db, { now: at(7, 8), language: "en" })).toBe(3);
+    await putDay("2026-12-04", "excused", at(7, 9));
+    expect(await uploadStudyDays(store.db, { now: at(8, 8), language: "en" })).toBe(1);
+    const statuses = calls.map((call) => [call.body.day, (call.body.record as { status: string }).status]);
+    expect(statuses).toEqual([
+      ["2026-12-01", "same_day"],
+      ["2026-12-02", "made_up"],
+      ["2026-12-03", "made_up"],
+      ["2026-12-04", "excused"],
+    ]);
   });
 
   it("refuses a malformed code without asking the server, and reports an unknown one", async () => {
