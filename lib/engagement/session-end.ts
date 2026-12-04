@@ -23,6 +23,7 @@ import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import {
   isFullDay,
   isFullDaysMilestone,
+  isFullWeek,
   deriveFacts,
   graceEarnedOn,
   isLifetimeMilestone,
@@ -34,12 +35,12 @@ import { doneAmount, weekdayName } from "@/lib/engagement/home-card";
 import type { MonthGoal } from "@/lib/engagement/month";
 import { datedHistory, selectDatedLine, type DatedUse } from "@/lib/engagement/select";
 import { minimumLeft, type PlanUnit } from "@/lib/engagement/step";
-import { addDays, type LocalDate } from "@/lib/habit/dates";
+import { addDays, diffDays, startOfWeek, type LocalDate } from "@/lib/habit/dates";
 import { isRestDay } from "@/lib/habit/rest-days";
 import { isStreakMilestone, nextStreakMilestone, STREAK_GOAL_OPTIONS } from "@/lib/habit/milestones";
 import type { WirdTally } from "@/lib/habit/minimum";
 import type { HabitOverview, WirdProgressEvent } from "@/lib/habit/queries";
-import { celebratedKey, minimumFor } from "@/lib/habit/settings";
+import { celebratedKey, effectiveWeekStart, minimumFor } from "@/lib/habit/settings";
 import { runLengthEndingOn, runStartOn } from "@/lib/habit/streak";
 import { deviceClock, formatClockMinutesForDisplay, type DayClock } from "@/lib/notifications/clock";
 import { prayerLabel } from "@/lib/notifications/templates";
@@ -70,6 +71,10 @@ const EXPECT_TO = 40;
 const EARN_BACK_NEED = 3;
 /** 5.9: a tier above 8 has the `more` story line. */
 const NAMED_TIERS = 8;
+/** 6.5 khatm: the synced key that marks the whole Quran memorized as celebrated (or already held). */
+export const KHATM_KEY = celebratedKey("khatm", "memorized");
+/** GR1-06: the first grace day earned gets its own moment once per account, then the line alone. */
+export const GRACE_MOMENT_KEY = celebratedKey("grace", "first");
 
 export type SessionWirdEvent = Exclude<WirdProgressEvent, { kind: "none" }>;
 
@@ -153,6 +158,12 @@ export type SessionEndContext = Readonly<{
   /** The day of Ramadan today (1 to 30), or null outside it. */
   ramadanDay: number | null;
   setupDate?: LocalDate | null;
+  /**
+   * 6.5 khatm (GR1-06): isFullHafiz holds and KHATM_KEY is not recorded. "first" when this session
+   * made it hold (it added memorized lines to an undeclared plan), "held" when it already held, which
+   * records the key without a moment. Absent or null otherwise.
+   */
+  khatm?: "first" | "held" | null;
 }>;
 
 export const NO_OFFERS: SessionOfferState = {
@@ -194,19 +205,24 @@ export type SessionLine = Readonly<{ key: string; text: string }>;
 /** 5.4: the moment that picks the clip, first match wins. */
 export type SessionMoment =
   | "rest"
+  | "khatm"
   | "return"
   | "milestone"
   | "earnBack"
   | "first"
   | "tier"
+  | "week"
   | "madeUp"
   | "earnDay"
   | "full"
+  | "grace"
   | "done"
   | "partial";
 
 /** 5.4 and 5.6 clip names. */
-export type SessionClip = "A11" | "A21" | "A07" | "A08s" | "A20" | "A08" | "A06c" | "A06" | "A06b";
+export type SessionClip = "A11" | "A21" | "A07" | "A08s" | "A20" | "A08" | "A06c" | "A06" | "A06b" | "A10";
+/** 5.5: the reward sound after practice: the drop, or the glint for the rarer rungs. */
+export type SessionSound = "drop" | "glint";
 export type SessionPoolClip = "A06" | "A06b";
 
 /** The engagement-log slot on the session surface that remembers the A06 pool clip (5.4 row 9). */
@@ -277,6 +293,8 @@ export type SessionEndModel = Readonly<{
     lifetimeTier: number;
     /** The card Zayt sits in: the result card, or the rest suggestion. */
     card: "result" | "rest";
+    /** 5.5: the sound the result card plays with Zayt sounds on; null for the rest card. */
+    sound: SessionSound | null;
     speech: SessionLine | null;
     /** D-10 slot for the stored line. */
     slot: string;
@@ -284,6 +302,8 @@ export type SessionEndModel = Readonly<{
   rest: boolean;
   /** A hard session: the deployed encouragement with its Muslim 798 note, never with Zayt (D-23, D-30). */
   struggle: boolean;
+  /** 6.5 khatm: se.khatm.dua in its own card, never beside Zayt (D-23). */
+  khatmDua: SessionLine | null;
   offer: SessionOfferKind | null;
   intention: SessionIntention | null;
   goal: Readonly<{
@@ -322,6 +342,7 @@ const EMPTY_MODEL: SessionEndModel = {
   zayt: null,
   rest: false,
   struggle: false,
+  khatmDua: null,
   offer: null,
   intention: null,
   goal: null,
@@ -362,6 +383,22 @@ const SPEECH: ReadonlyMap<string, readonly string[]> = (() => {
   }
   return families;
 })();
+
+/**
+ * 6.5 khatm (GR1-06): whether this session end celebrates the whole Quran memorized. isFullHafiz
+ * (`hafiz`) first holds in the session that added the last memorized lines to a plan that never
+ * declared the whole Quran: "first". A declaration, or a Quran already complete before this session
+ * added anything, is "held": recorded once so it never celebrates later. Null once recorded.
+ */
+export function khatmStateOf(
+  input: Readonly<{ hafiz: boolean; celebrated: ReadonlySet<string>; declaredWhole: boolean; newLines: number }>,
+): "first" | "held" | null {
+  if (!input.hafiz || input.celebrated.has(KHATM_KEY)) return null;
+  return !input.declaredWhole && input.newLines > 0 ? "first" : "held";
+}
+
+/** 6.5 khatm: the milestone lines that name no number or streak ("Big number" would read oddly here). */
+const KHATM_SPEECH: readonly string[] = ["se.z.milestone1", "se.z.milestone3"];
 
 type Milestones = Readonly<{
   /** A streak milestone this session reached, with its celebration key. */
@@ -683,6 +720,9 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
   let speechValues: CopyValues = {};
   let partialSpeech: SessionLine | null = null;
   let grace: SessionLine | null = null;
+  // 6.5 khatm (GR1-06): the session that made the whole Quran memorized holds the highest rung.
+  const khatmFirst = context.khatm === "first";
+  let graceMoment = false;
 
   if (event) {
     const result2 = { ...result, overview, event };
@@ -696,9 +736,13 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
     const earnBack = overview.headline.kind === "earn_back" ? overview.headline.earnBack : null;
     const madeUp = event.kind === "made_up";
 
-    // The title: the rarest moment first (5.4's return over a milestone), first-week lines over the
-    // milestone they carry (7.2 day 3 and 7).
-    if (facts.returnDay) {
+    // The title: the rarest moment first (5.4's khatm, then a return over a milestone), first-week
+    // lines over the milestone they carry (7.2 day 3 and 7).
+    if (khatmFirst) {
+      title = line("se.khatm.memorized");
+      celebration = true;
+      if (facts.returnDay) push(line("se.return", { lifetime: facts.lifetime }));
+    } else if (facts.returnDay) {
       title = line("se.return", { lifetime: facts.lifetime });
       if (showStreak && facts.graceHeld >= 1) push(line("se.return.grace"));
     } else if (first !== null && !madeUp) {
@@ -769,19 +813,32 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
     }
     celebration ||= anyMilestone;
 
+    // GR1-06: today's wird closed a full week (2.4 fullWeeks), counted from the user's week start.
+    const weekFirst = startOfWeek(today, effectiveWeekStart(settings, language));
+    const fullWeek =
+      doneToday &&
+      diffDays(weekFirst, today) === 6 &&
+      isFullWeek(new Map(overview.days.map((day) => [day.localDate, day])), weekFirst);
+    if (fullWeek && first === null) push(line("se.week"));
+
     // 5.4: the moment that picks Zayt's clip.
     const firstMilestone = first === 3 || first === 7;
-    if (facts.returnDay) moment = "return";
+    if (khatmFirst) moment = "khatm";
+    else if (facts.returnDay) moment = "return";
     else if (anyMilestone || firstMilestone) moment = "milestone";
     else if (event.kind === "earned_back") moment = "earnBack";
     else if (first !== null && first <= 6) moment = "first";
     else if (milestones.tier !== null) moment = "tier";
+    else if (fullWeek && first === null) moment = "week";
     else if (madeUp || (earnBack && !earnBack.succeeded)) moment = madeUp ? "madeUp" : "earnDay";
     else if (full) moment = "full";
     else moment = "done";
 
     // Zayt's line for the moment (8.6), one per screen.
     switch (moment) {
+      case "khatm":
+        speechFamily = KHATM_SPEECH;
+        break;
       case "return":
         speechFamily = SPEECH.get("return") ?? [];
         break;
@@ -807,6 +864,9 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
       case "full":
         speechFamily = SPEECH.get("full") ?? [];
         break;
+      case "week":
+        speechFamily = SPEECH.get(full ? "full" : "done") ?? [];
+        break;
       default:
         // D-38: downloaded copy-pack lines join the done pool.
         speechFamily = [...(SPEECH.get("done") ?? []), ...copyPackKeys("session", "done")];
@@ -827,6 +887,11 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
       if (grace && (moment === "done" || moment === "full")) {
         speechFamily = SPEECH.get("graceEarned") ?? speechFamily;
         speechSlot = "graceEarned";
+        // GR1-06: the first grace day earned on the account plays A08s with the glint, once.
+        if (!context.celebrated.has(GRACE_MOMENT_KEY)) {
+          moment = "grace";
+          graceMoment = true;
+        }
       }
     }
 
@@ -834,7 +899,12 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
     if (
       showStreak &&
       overview.streak.length >= 2 &&
-      (moment === "done" || moment === "full" || moment === "madeUp" || moment === "earnDay") &&
+      (moment === "done" ||
+        moment === "full" ||
+        moment === "grace" ||
+        moment === "week" ||
+        moment === "madeUp" ||
+        moment === "earnDay") &&
       title?.key !== "se.return"
     ) {
       eyebrow = deployedLine("habitStreakDay", { n: overview.streak.length }, language);
@@ -846,7 +916,14 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
     const targetMinimum = makeUp ? minimumFor(settings, addDays(today, -1)) : settings.minimum;
     const left = tally ? minimumLeft(targetMinimum, tally, context.planUnit) : null;
     const done = tally ? doneAmount(tally, context.planUnit, targetMinimum) : null;
-    if (doneToday && !makeUp) {
+    if (khatmFirst) {
+      // 6.5 khatm: the session that memorized the last lines on a day already counted.
+      title = line("se.khatm.memorized");
+      celebration = true;
+      moment = "khatm";
+      speechFamily = KHATM_SPEECH;
+      speechSlot = "khatm";
+    } else if (doneToday && !makeUp) {
       // P-08: after a done day nothing asks for more; the extra review is counted.
       title = line("se.extraDone");
     } else if (tally && left && done) {
@@ -865,7 +942,7 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
     // No result to show: the rest suggestion still holds Zayt (WIRD-08); the struggle card never does.
     const restZayt =
       showZayt && effort.rest
-        ? ({ clip: "A11", animation: "A11", firstWeekDay: null, lifetimeTier: 0, card: "rest", speech: null, slot: "rest" } as const)
+        ? ({ clip: "A11", animation: "A11", firstWeekDay: null, lifetimeTier: 0, card: "rest", sound: null, speech: null, slot: "rest" } as const)
         : null;
     return {
       ...EMPTY_MODEL,
@@ -942,31 +1019,40 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
   let zayt: SessionEndModel["zayt"] = null;
   if (showZayt) {
     if (effort.rest) {
-      zayt = { clip: "A11", animation: "A11", firstWeekDay: null, lifetimeTier: 0, card: "rest", speech: null, slot: "rest" };
+      zayt = { clip: "A11", animation: "A11", firstWeekDay: null, lifetimeTier: 0, card: "rest", sound: null, speech: null, slot: "rest" };
     } else if (moment && moment !== "partial") {
+      // GR1-06, 5.3: a hard session's ordinary moment gets A10's calm warm smile instead of a hop;
+      // every celebration keeps its own clip. The struggle card itself never holds Zayt (D-23).
+      const ordinary = moment === "done" || moment === "full" || moment === "madeUp" || moment === "earnDay";
       const clip: SessionClip =
-        moment === "return"
-          ? "A21"
-          : moment === "milestone" || moment === "tier"
-            ? "A07"
-            : moment === "earnBack"
-              ? "A08s"
-              : moment === "first"
-                ? "A20"
-                : moment === "madeUp" || moment === "earnDay"
-                  ? "A08"
-                  : moment === "full"
-                    ? "A06c"
-                    : sessionPoolClip(context.poolClip, facts.lifetime);
+        effort.struggle && ordinary
+          ? "A10"
+          : moment === "return"
+            ? "A21"
+            : moment === "milestone" || moment === "tier" || moment === "khatm"
+              ? "A07"
+              : moment === "earnBack" || moment === "grace"
+                ? "A08s"
+                : moment === "first" || moment === "week"
+                  ? "A20"
+                  : moment === "madeUp" || moment === "earnDay"
+                    ? "A08"
+                    : moment === "full"
+                      ? "A06c"
+                      : sessionPoolClip(context.poolClip, facts.lifetime);
+      // 5.5: the glint for rung 7 and above and for the first grace day; the drop otherwise.
+      const sound: SessionSound = clip === "A07" || graceMoment ? "glint" : "drop";
       speechValues = { days: facts.streak };
       const speech = settings.zaytTalks === false ? null : pickSpeech(speechFamily, speechSlot, speechValues, facts, context, today);
       if (speech) keys.push(speech.key);
       zayt = {
         clip,
         animation: clip,
-        firstWeekDay: clip === "A20" ? facts.firstWeekDay : null,
+        // A full week plays A20 at its last level, the one with the sparkle (5.3).
+        firstWeekDay: clip === "A20" ? (moment === "week" ? 6 : facts.firstWeekDay) : null,
         lifetimeTier: lifetimeTier(facts.lifetime),
         card: "result",
+        sound,
         speech,
         slot: speechSlot,
       };
@@ -980,7 +1066,7 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
   const madeUpTodayOpen = event?.kind === "made_up" && !doneToday;
   if (!effort.rest && !effort.struggle && !offers.shownToday) {
     const first = facts.firstWeekDay;
-    const milestoneDay = moment === "milestone" || moment === "tier";
+    const milestoneDay = moment === "milestone" || moment === "tier" || moment === "khatm";
     const due = (kind: SessionOfferKind): boolean => {
       switch (kind) {
         case "pace":
@@ -1080,6 +1166,10 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
         hit ? [hit.key] : [],
       )
     : [];
+  // A khatm that already held is recorded without a moment, so it never celebrates later (6.5).
+  if (context.khatm === "first" || context.khatm === "held") celebrations.push(KHATM_KEY);
+  if (graceMoment) celebrations.push(GRACE_MOMENT_KEY);
+  const khatmDua = moment === "khatm" ? line("se.khatm.dua") : null;
 
   return {
     card: { eyebrow, title, celebration, grace, lines, month },
@@ -1087,6 +1177,7 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
     zayt,
     rest: effort.rest,
     struggle: effort.struggle,
+    khatmDua,
     offer: offer === "goal" && !goalOffer ? null : offer,
     intention,
     goal: goalOffer,

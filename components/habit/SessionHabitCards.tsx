@@ -395,8 +395,8 @@ export function SessionHabitCards({
           lifetimeTier={zayt.lifetimeTier}
           height={64}
           presentationId={zaytResultEventId(input)}
-          reward={place === "result" && (input.event || zayt.clip === "A07") ? {
-            kind: zayt.clip === "A07" ? "glint" : "drop",
+          reward={place === "result" && zayt.sound && (input.event || zayt.clip === "A07") ? {
+            kind: zayt.sound,
             enabled: input.overview?.settings.zaytSounds === true,
           } : undefined}
         />
@@ -493,6 +493,15 @@ export function SessionHabitCards({
               </Text>
             </MirroredRow>
           ) : null}
+        </Card>
+      ) : null}
+
+      {model.khatmDua ? (
+        // 6.5, D-23: the khatm du'a in its own block, never beside Zayt.
+        <Card elevation="low" className="px-5 py-4" testID="session-khatm-dua">
+          <Text dir={dir} className="text-charcoal dark:text-neutral-200" style={BODY_STYLE}>
+            {model.khatmDua.text}
+          </Text>
         </Card>
       ) : null}
 

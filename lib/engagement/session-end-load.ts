@@ -19,6 +19,7 @@ import { logEngagement, readEngagementLog, readLastPickBefore, readPicks, storeP
 import { wholeMinutes } from "@/lib/engagement/step";
 import {
   GOAL_LATER_DAYS,
+  khatmStateOf,
   SESSION_POOL_SLOT,
   SESSION_SPEECH_MEMORY_DAYS,
   SESSION_SURFACE,
@@ -32,6 +33,7 @@ import { addDays, localDateOf, type LocalDate } from "@/lib/habit/dates";
 import { readWirdTally } from "@/lib/habit/queries";
 import { ENGAGEMENT_LISTENER_KEY, markCelebrated, readCelebrated } from "@/lib/habit/settings";
 import { OFF_APP_PREFIX } from "@/lib/habit/off-app";
+import { DECLARED_WHOLE_QURAN_KEY } from "@/lib/hifz/memorized-ayahs";
 import { loadTodayWird } from "@/lib/hifz/pages";
 import { rescheduleReminders } from "@/lib/notifications/schedule";
 import { readOptInPrompts, readPermissionPrompt } from "@/lib/notifications/permission";
@@ -185,6 +187,7 @@ export async function loadSessionEndContext(
     declined,
     reason,
     location,
+    declaredWhole,
   ] = await Promise.all([
     quiet(readSessionRow(db, result, today), null),
     quiet(loadStudyState(db, now), null),
@@ -206,6 +209,7 @@ export async function loadSessionEndContext(
     quiet(notificationsDeclined(db), false),
     quiet(readSetting(db, REASON_KEY), "unknown"),
     quiet(readPrayerLocation(db), null),
+    quiet(readSetting(db, DECLARED_WHOLE_QURAN_KEY), null),
   ]);
   const settings = overview?.settings ?? null;
   const surahNowSteady = row ? await quiet(readSteadySurahName(db, row.id, language), null) : null;
@@ -254,6 +258,13 @@ export async function loadSessionEndContext(
   const todaySpeech: Record<string, string> = {};
   for (const pick of picks) if (pick.localDate === today && pick.slot && pick.key) todaySpeech[pick.slot] = pick.key;
   const listenerName = settings?.profile === "child" ? null : listener?.trim() ? listener.trim() : null;
+  // 6.5 khatm (GR1-06): see khatmStateOf.
+  const khatm = khatmStateOf({
+    hafiz: settings?.hafiz === true,
+    celebrated,
+    declaredWhole: declaredWhole === "true",
+    newLines: row?.new_lines ?? 0,
+  });
   return {
     widgetRung,
     context: {
@@ -297,6 +308,7 @@ export async function loadSessionEndContext(
         reasonDone: reason !== null,
       },
       ramadanDay: hijri?.month === RAMADAN_MONTH ? hijri.day : null,
+      khatm,
     },
   };
 }

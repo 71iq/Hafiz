@@ -119,8 +119,8 @@ describe("the session-end Zayt (5.4 order)", () => {
     expect(sessionZayt(seResult(ordinary, { event: null, durationMs: 50 * 60_000 }))).toEqual({ animation: "A11", card: "rest" });
   });
 
-  it("never puts Zayt in the struggle card: a hard session keeps the moment's clip on the result (m8, D-30)", () => {
-    expect(sessionZayt(seResult(ordinary, { againCount: 4, total: 10 }))).toEqual({ animation: "A06b", card: "result" });
+  it("never puts Zayt in the struggle card: a hard session's result card holds A10's calm smile (m8, D-30, GR1-06)", () => {
+    expect(sessionZayt(seResult(ordinary, { againCount: 4, total: 10 }))).toEqual({ animation: "A10", card: "result" });
     expect(sessionZayt(seResult(ordinary, { event: null, againCount: 4, total: 10 }))).toBeNull();
   });
 
