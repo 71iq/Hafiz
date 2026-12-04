@@ -355,7 +355,17 @@ RESET ROLE;
 SELECT hz_links.login(hz_links.uid(2));
 SET ROLE authenticated;
 SELECT public.link_post_days(jsonb_build_array(hz_links.row(0, 'kept', false)), 'UTC');
+-- A device of user 2's whose copy is behind (a new phone before its restore, a stale web tab) posts
+-- today open, day -8 open and not final, and day -7 open and final. None of them lowers a kept date.
+SELECT public.link_post_days(jsonb_build_array(
+  hz_links.row(0, 'open', false), hz_links.row(-8, 'open', false), hz_links.row(-7, 'open', true)), 'UTC');
 RESET ROLE;
+DO $$ BEGIN
+  PERFORM hz_links.eq('a stale post keeps the final kept dates', (
+    SELECT count(*) FROM public.link_days AS d
+    WHERE d.link_id = hz_links.get('link12')::UUID AND d.owner = hz_links.uid(2)
+      AND d.local_date IN (hz_links.day(-8), hz_links.day(-7)) AND d.state = 'kept' AND d.final), 2::BIGINT);
+END $$;
 SELECT hz_links.login(hz_links.uid(1));
 SET ROLE authenticated;
 SELECT public.link_post_days(jsonb_build_array(hz_links.row(0, 'kept', false)), 'UTC');
@@ -363,6 +373,8 @@ DO $$
 DECLARE
   seen JSONB := hz_links.view_of(hz_links.get('link12'));
 BEGIN
+  PERFORM hz_links.eq('a stale post keeps the figure', (seen -> 'together' ->> 'days')::INTEGER, 13);
+  PERFORM hz_links.eq('a stale post keeps kept today', seen ->> 'other_kept_today', 'true');
   PERFORM hz_links.eq('three links listed', jsonb_array_length(public.link_view() -> 'links'), 3);
   PERFORM hz_links.eq('the buddy kept today', seen ->> 'other_kept_today', 'true');
   PERFORM hz_links.eq('the buddy name', seen ->> 'name', 'Linked 2');
@@ -461,8 +473,27 @@ BEGIN
   PERFORM hz_links.eq('kept today', seen ->> 'other_kept_today', 'true');
   PERFORM hz_links.eq('no days together for a teacher', seen -> 'together', 'null'::JSONB);
   PERFORM hz_links.eq('heard you today', public.link_send_cheer(hz_links.get('link_t')::UUID, 'heard', hz_links.day(0)) ->> 'ok', 'true');
+  -- The teacher keeps their own day; nothing of it goes on the teacher link.
+  PERFORM public.link_post_days(jsonb_build_array(hz_links.row(0, 'kept', false)), 'UTC');
 END $$;
 RESET ROLE;
+DO $$ BEGIN
+  PERFORM hz_links.eq('a teacher writes no day row to the teacher link',
+    (SELECT count(*) FROM public.link_days WHERE link_id = hz_links.get('link_t')::UUID AND side = 'a'), 0::BIGINT);
+END $$;
+-- Even with a teacher row in place, the learner never sees whether the teacher kept their day (6.9).
+INSERT INTO public.link_days (link_id, side, owner, local_date, state, final, recited, tz, updated_at)
+VALUES (hz_links.get('link_t')::UUID, 'a', hz_links.uid(7), hz_links.day(0), 'kept', false, false, 'UTC', now());
+SELECT hz_links.login(hz_links.uid(2));
+SET ROLE authenticated;
+DO $$ BEGIN
+  PERFORM hz_links.eq('the learner sees no kept today for the teacher',
+    hz_links.view_of(hz_links.get('link_t')) -> 'other_kept_today', 'null'::JSONB);
+  PERFORM hz_links.eq('the learner sees the teacher''s cheer',
+    hz_links.view_of(hz_links.get('link_t')) -> 'cheers_in' -> 0 ->> 'kind', 'heard');
+END $$;
+RESET ROLE;
+DELETE FROM public.link_days WHERE link_id = hz_links.get('link_t')::UUID AND side = 'a';
 DO $$ BEGIN
   PERFORM hz_links.eq('a buddy link never stores recited',
     (SELECT count(*) FROM public.link_days WHERE recited AND link_id <> hz_links.get('link_t')::UUID), 0::BIGINT);

@@ -391,7 +391,10 @@ $$;
 
 -- Writes one side's rows for one link: dates from the day the link was made (in the poster's time
 -- zone) to the poster's today, at most 62 days back. A final row stays final and a recited mark
--- stays set; the state follows the latest post, so an earn-back or a later excuse can raise a date.
+-- stays set. The state only rises (open, then held, then kept), so an earn-back or a later excuse
+-- raises a date, while a post from a device whose copy is behind (a new phone before its restore, a
+-- stale web tab, a second device that has not synced yesterday) never lowers a date or today's
+-- "Kept today" (D-52: a date that is not final never lowers the figure).
 CREATE OR REPLACE FUNCTION private.link_write_days(link public.links, which TEXT, writer UUID, day_rows JSONB, tz TEXT)
 RETURNS INTEGER
 LANGUAGE plpgsql
@@ -408,7 +411,9 @@ BEGIN
   FROM jsonb_to_recordset(day_rows) AS r(local_date TEXT, state TEXT, final BOOLEAN, recited BOOLEAN)
   WHERE r.local_date::DATE BETWEEN since AND today
   ON CONFLICT (link_id, side, local_date) DO UPDATE SET
-    state = EXCLUDED.state,
+    state = CASE
+      WHEN array_position(ARRAY['open', 'held', 'kept'], EXCLUDED.state) > array_position(ARRAY['open', 'held', 'kept'], d.state)
+      THEN EXCLUDED.state ELSE d.state END,
     final = d.final OR EXCLUDED.final,
     recited = d.recited OR EXCLUDED.recited,
     tz = EXCLUDED.tz,
@@ -437,8 +442,11 @@ AS $$
       THEN CASE WHEN link.b_user IS NULL THEN NULL ELSE private.member_name(link.b_user) END
       ELSE private.member_name(link.a_user) END,
     'child', link.b_user IS NULL,
+    -- A buddy sees the other buddy's; a teacher or parent (side a) sees the learner's or child's. The
+    -- learner side never learns whether its teacher or parent kept their own day (6.9).
     'other_kept_today', CASE
-      WHEN (CASE WHEN which = 'a' THEN link.b_share_kept ELSE link.a_share_kept END)
+      WHEN (link.kind = 'buddy' OR which = 'a')
+        AND (CASE WHEN which = 'a' THEN link.b_share_kept ELSE link.a_share_kept END)
       THEN private.link_today(link.id, CASE WHEN which = 'a' THEN 'b' ELSE 'a' END, false) END,
     'recited_today', CASE WHEN link.kind = 'teacher' AND which = 'a' THEN private.link_today(link.id, 'b', true) END,
     'together', CASE WHEN link.kind = 'buddy' AND link.a_share_together AND link.b_share_together
@@ -603,7 +611,8 @@ BEGIN
 END;
 $$;
 
--- The caller's settled days, written to every active link the caller is on (D-52).
+-- The caller's settled days, written to every active link the caller is on (D-52). A teacher's or
+-- parent's own days are not written to that link, since nothing on it may read them (6.9).
 CREATE OR REPLACE FUNCTION public.link_post_days(day_rows JSONB, tz TEXT)
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -621,7 +630,8 @@ BEGIN
   IF NOT private.link_tz_ok(tz) OR NOT private.link_days_ok(day_rows) THEN
     RETURN jsonb_build_object('ok', false, 'error', 'bad_request');
   END IF;
-  FOR link IN SELECT * FROM public.links AS l WHERE l.ended_at IS NULL AND me IN (l.a_user, l.b_user) LOOP
+  FOR link IN SELECT * FROM public.links AS l
+      WHERE l.ended_at IS NULL AND (l.b_user = me OR (l.a_user = me AND l.kind = 'buddy')) LOOP
     written := written + private.link_write_days(link, CASE WHEN link.a_user = me THEN 'a' ELSE 'b' END, me, day_rows, tz);
   END LOOP;
   RETURN jsonb_build_object('ok', true, 'written', written);
