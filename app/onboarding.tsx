@@ -54,12 +54,15 @@ function OnboardingInner() {
   }, [db, uiLanguage]);
   const [completing, setCompleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Set once the plan is saved: a failed completion then retries only the completion, never the plan.
-  const [savedNext, setSavedNext] = useState<Href | null>(null);
-  /** The plan is saved and the resolver is choosing the first session. */
+  /** Start was pressed on the setup step, and the resolver is choosing the first session. */
   const [resolving, setResolving] = useState(false);
-  /** GR1-05 (LR-7 fallback): the plan HifzSetupFlow saved, while the engagement setup step shows. */
+  /**
+   * GR1-05 (LR-7 fallback): the plan HifzSetupFlow saved. Onboarding is completed as soon as it
+   * saves, so a reload or a killed app on the optional setup step reopens on Home rather than on
+   * Welcome over the saved plan; a failed completion retries only the completion, never the plan.
+   */
   const [setupPlan, setSetupPlan] = useState<HifzPlan | null>(null);
+  const [setupCompleted, setSetupCompleted] = useState(false);
 
   const isWide = width >= SIDEBAR_BREAKPOINT;
   const dir = isRTL ? "rtl" : "ltr";
@@ -74,39 +77,46 @@ function OnboardingInner() {
   const ForwardIcon = isRTL ? ArrowLeft : ArrowRight;
 
   /** ONB-05: completion is a synced setting, so a restored account skips onboarding. */
-  const complete = useCallback(
-    async (next: Href) => {
-      if (completing) return;
-      setCompleting(true);
-      setError(null);
-      try {
-        await completeOnboarding(db, profile, address);
-        emitHabitChanged();
-        router.replace(next);
-      } catch (e) {
-        console.warn("[Onboarding] Failed to complete onboarding:", e);
-        setError(s.onboardingSaveFailed);
-      } finally {
-        setCompleting(false);
-      }
-    },
-    [address, completing, db, profile, router, s.onboardingSaveFailed],
-  );
+  const saveCompletion = useCallback(async (): Promise<boolean> => {
+    if (completing) return false;
+    setCompleting(true);
+    setError(null);
+    try {
+      await completeOnboarding(db, profile, address);
+      emitHabitChanged();
+      return true;
+    } catch (e) {
+      console.warn("[Onboarding] Failed to complete onboarding:", e);
+      setError(s.onboardingSaveFailed);
+      return false;
+    } finally {
+      setCompleting(false);
+    }
+  }, [address, completing, db, profile, s.onboardingSaveFailed]);
+
+  const complete = async (next: Href) => {
+    if (await saveCompletion()) router.replace(next);
+  };
+
+  /** The plan saved (or Retry after a failed completion): complete onboarding, then show the setup step. */
+  const completeSetup = async () => {
+    if (await saveCompletion()) setSetupCompleted(true);
+  };
 
   /**
    * ONB-01, 5.1 step 8: the first session starts right away, on the resolver's first step. It resolves
-   * once; a failed read opens Home, and Retry reuses the result.
+   * once; a failed read opens Home.
    */
   const finishSetup = () => {
-    // A failed Skip earlier on the welcome step must not keep the saved setup on screen while it resolves.
-    setError(null);
+    if (resolving) return;
     setResolving(true);
-    void resolveStudy(db).then((step) => {
-      const next = studyStepHref(step);
-      setSavedNext(next);
-      setResolving(false);
-      return complete(next);
-    });
+    void resolveStudy(db)
+      .then(studyStepHref)
+      .catch((cause: unknown): Href => {
+        console.warn("[Onboarding] Could not resolve the first session:", cause);
+        return "/(tabs)/home";
+      })
+      .then((next) => router.replace(next));
   };
 
   const otherLanguage = uiLanguage === "ar" ? "en" : "ar";
@@ -195,9 +205,8 @@ function OnboardingInner() {
     </Text>
   );
 
-  // The plan is saved but finishing setup failed: retry the completion alone, so the plan is not
-  // written twice and the first session still opens once.
-  if ((savedNext || resolving) && !error) {
+  // The plan is saved and onboarding is being completed, or Start is choosing the first session.
+  if (resolving || (setupPlan !== null && !setupCompleted && !error)) {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: themeColors.surface }}>
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
@@ -206,7 +215,9 @@ function OnboardingInner() {
       </SafeAreaView>
     );
   }
-  if (savedNext) {
+  // The plan is saved but completing onboarding failed: retry the completion alone, so the plan is
+  // not written twice.
+  if (setupPlan !== null && !setupCompleted) {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: themeColors.surface }}>
         <StatusBar style={isDark ? "light" : "dark"} backgroundColor={themeColors.surface} />
@@ -216,7 +227,7 @@ function OnboardingInner() {
             accessibilityRole="button"
             accessibilityState={{ busy: completing, disabled: completing }}
             disabled={completing}
-            onPress={() => complete(savedNext)}
+            onPress={() => void completeSetup()}
             style={({ pressed }) => ({
               minHeight: 44,
               borderRadius: 22,
@@ -270,7 +281,10 @@ function OnboardingInner() {
           s={s}
           initialPlan={null}
           onCancel={() => setProfile(null)}
-          onDone={(result) => setSetupPlan(result.plan)}
+          onDone={(result) => {
+            setSetupPlan(result.plan);
+            void completeSetup();
+          }}
         />
       </SafeAreaView>
     );

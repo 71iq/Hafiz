@@ -131,22 +131,43 @@ describe("onboarding completion", () => {
     expect(view.queryByLabelText(s.onboardingGetStarted)).toBeNull();
   });
 
-  it("retries only the completion after the plan saved, then opens the resolver's first step once", async () => {
+  it("retries only the completion after the plan saved, then shows the setup step and opens the first step once", async () => {
     jest.mocked(completeOnboarding).mockRejectedValueOnce(new Error("synthetic write failure")).mockResolvedValue();
     const view = render(<OnboardingScreen />);
     fireEvent.press(await view.findByLabelText(s.onboardingGetStarted));
     await act(async () => fireEvent.press(view.getByText("save plan")));
-    await act(async () => fireEvent.press(view.getByText("start session")));
     expect(view.getByText(s.onboardingSaveFailed)).toBeTruthy();
     expect(view.queryByText("save plan")).toBeNull();
-    expect(mockReplace).not.toHaveBeenCalled();
+    expect(view.queryByText("start session")).toBeNull();
     await act(async () => fireEvent.press(view.getByText(s.setupRetry)));
     expect(mockSetupDone).toHaveBeenCalledTimes(1);
     expect(completeOnboarding).toHaveBeenCalledTimes(2);
+    expect(mockReplace).not.toHaveBeenCalled();
+    await act(async () => fireEvent.press(view.getByText("start session")));
+    expect(completeOnboarding).toHaveBeenCalledTimes(2);
     expect(mockReplace).toHaveBeenCalledTimes(1);
     expect(mockReplace).toHaveBeenCalledWith("/hifz/review");
-    // Resolved once after the plan saved; Retry reuses the answer.
     expect(resolveStudy).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the saved plan when the app reopens on the setup step, by opening Home (GR1-05)", async () => {
+    let completed = false;
+    jest.mocked(completeOnboarding).mockImplementation(async () => {
+      completed = true;
+    });
+    mockDb.getFirstAsync.mockImplementation(async () => (completed ? { value: "true" } : null));
+    const first = render(<OnboardingScreen />);
+    fireEvent.press(await first.findByLabelText(s.onboardingGetStarted));
+    await act(async () => fireEvent.press(first.getByText("save plan")));
+    expect(first.getByText("start session")).toBeTruthy();
+    // A web reload or a killed process before Start: the remounted route reads the stored flag.
+    first.unmount();
+    const reopened = render(<OnboardingScreen />);
+    await act(async () => {});
+    expect(mockReplace).toHaveBeenCalledWith("/(tabs)/home");
+    expect(reopened.queryByLabelText(s.onboardingGetStarted)).toBeNull();
+    expect(reopened.queryByText("save plan")).toBeNull();
+    expect(mockSetupDone).toHaveBeenCalledTimes(1);
   });
 
   it("hides the saved setup while the first step resolves, even after an earlier failed Skip", async () => {
@@ -167,7 +188,7 @@ describe("onboarding completion", () => {
     expect(mockReplace).toHaveBeenCalledWith("/hifz/review");
   });
 
-  it("shows the setup step after the plan saves and starts the first session only from it (GR1-05)", async () => {
+  it("completes onboarding when the plan saves, then starts the first session only from the setup step (GR1-05)", async () => {
     jest.mocked(completeOnboarding).mockResolvedValue();
     const view = render(<OnboardingScreen />);
     fireEvent.press(await view.findByLabelText(s["ob.child"]));
@@ -175,7 +196,8 @@ describe("onboarding completion", () => {
     expect(view.getByText("start session")).toBeTruthy();
     expect(mockSetupStep).toHaveBeenLastCalledWith(expect.objectContaining({ profile: "child", plan: expect.objectContaining({ unit: "page" }) }));
     expect(resolveStudy).not.toHaveBeenCalled();
-    expect(completeOnboarding).not.toHaveBeenCalled();
+    expect(completeOnboarding).toHaveBeenCalledTimes(1);
+    expect(mockReplace).not.toHaveBeenCalled();
     await act(async () => fireEvent.press(view.getByText("start session")));
     expect(resolveStudy).toHaveBeenCalledTimes(1);
     expect(mockReplace).toHaveBeenCalledWith("/hifz/review");
@@ -199,7 +221,6 @@ describe("onboarding completion", () => {
     fireEvent.press(await view.findByLabelText(label));
     expect(completeOnboarding).not.toHaveBeenCalled();
     await act(async () => fireEvent.press(view.getByText("save plan")));
-    await act(async () => fireEvent.press(view.getByText("start session")));
     expect(completeOnboarding).toHaveBeenCalledWith(mockDb, profile, null);
   });
 
