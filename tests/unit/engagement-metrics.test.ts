@@ -194,7 +194,7 @@ describe("Your rhythm (9.2)", () => {
       const zero = rhythmLines({ kept: 3, usualStart: null, reminders: { followed: 0, total: 0 }, returns: 0, monthsMet: 0, monthsPercent: 80 }, "en");
       expect(zero.slice(-2)).toEqual([
         "Months with the goal met: 0",
-        "Each month since you started counts when 80% of its planned days were wird days. Rest, excused and paused days are not planned.",
+        "Each month since you started counts when 80% of its planned days were wird days, or when it met the month goal you had then. Rest, excused and paused days are not planned.",
       ]);
     } finally {
       await store.close();

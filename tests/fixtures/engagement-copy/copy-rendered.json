@@ -7978,8 +7978,8 @@
   "ar": "أشهر تحقّق فيها الهدف"
  },
  "pr.monthsHelp": {
-  "en": "Each month since you started in which your wird days reached the month goal's share of planned days.",
-  "ar": "كل شهر منذ بدايتك بلغت فيه أيام وِردك نسبة هدف الشهر من الأيام المخطط لها."
+  "en": "Each month since you started in which your wird days reached the month goal's share of planned days, at today's share or the one you had then.",
+  "ar": "كل شهر منذ بدايتك بلغت فيه أيام وِردك نسبة هدف الشهر من الأيام المخطط لها، بالنسبة الحالية أو بالتي كانت لديك حينها."
  },
  "pr.hijri": {
   "en": "Wird days in 1448 AH",
@@ -8736,8 +8736,8 @@
   "ar 101": "أشهر تحقّق فيها هدف الشهر: ١٠١"
  },
  "rh.months.rule": {
-  "en": "Each month since you started counts when 80% of its planned days were wird days. Rest, excused and paused days are not planned.",
-  "ar": "يُحتسب كل شهر منذ بدايتك إذا كانت ٨٠٪ من أيامه المخطط لها أيام وِرد. أيام الراحة والعذر والتوقف ليست مخططًا لها."
+  "en": "Each month since you started counts when 80% of its planned days were wird days, or when it met the month goal you had then. Rest, excused and paused days are not planned.",
+  "ar": "يُحتسب كل شهر منذ بدايتك إذا كانت ٨٠٪ من أيامه المخطط لها أيام وِرد، أو إذا بلغ هدف الشهر الذي كان لديك حينها. أيام الراحة والعذر والتوقف ليست مخططًا لها."
  },
  "set.summary": {
   "en": "Send an anonymous summary",
