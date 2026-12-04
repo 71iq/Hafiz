@@ -28,7 +28,17 @@ const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const VERSION_PATTERN = /^\d{1,3}\.\d{1,3}\.\d{1,4}$/;
 const LIFECYCLE_PATTERN = /^LS-(?:[0-9]|10)$/;
-const EVENING_PATTERN = /^[a-z_]{1,24}$/;
+/** lib/engagement/evening.ts EVENING_KINDS, the keys the app logs; a test keeps the two equal. */
+const EVENING_KINDS = new Set([
+  "firstWeek",
+  "calm",
+  "streakStake",
+  "buddy",
+  "milestone",
+  "month",
+  "graceStake",
+  "gain",
+]);
 const KEY_PATTERN = /^[A-Za-z0-9_.:-]{1,64}$/;
 const STATUSES = new Set([
   "same_day",
@@ -169,8 +179,7 @@ function parseRecord(value: unknown): Record<string, unknown> | null {
   if (!Number.isInteger(value.study_day) || (value.study_day as number) < 0 || (value.study_day as number) > 90)
     return null;
   if (typeof value.status !== "string" || !STATUSES.has(value.status)) return null;
-  if (value.evening !== null && (typeof value.evening !== "string" || !EVENING_PATTERN.test(value.evening)))
-    return null;
+  if (value.evening !== null && (typeof value.evening !== "string" || !EVENING_KINDS.has(value.evening))) return null;
   const arms = parseArms(value.arms);
   const own = parseOwn(value.own);
   const day = parseTree(value.day, 1, { nodes: 0 });

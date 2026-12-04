@@ -3,6 +3,7 @@ import type { HabitDay } from "@/lib/habit/types";
 import type { LifecycleState } from "@/lib/engagement/lifecycle";
 import type { EngagementMetrics } from "@/lib/engagement/metrics";
 import { isWirdDay } from "@/lib/engagement/facts";
+import { EVENING_KINDS } from "@/lib/engagement/evening";
 import {
   STUDY_EXPERIMENTS,
   studyArmsOn,
@@ -176,7 +177,8 @@ export type StudyRecord = Readonly<{
   metrics: FigureTree;
 }>;
 
-const EVENING_PATTERN = /^[a-z_]{1,24}$/;
+/** The evening kinds the planner logs (2.5.1). Anything else, or a date without one, is null. */
+const EVENING_KEYS: ReadonlySet<string> = new Set(EVENING_KINDS);
 
 /** 9.4: one day's record, or null when the date is outside the study or the person has left. */
 export function studyRecord(
@@ -221,7 +223,7 @@ export function studyRecord(
       show_streak: input.showStreak,
     },
     status: input.status,
-    evening: input.evening && EVENING_PATTERN.test(input.evening) ? input.evening : null,
+    evening: input.evening && EVENING_KEYS.has(input.evening) ? input.evening : null,
     day: figuresOf(input.day, "study"),
     metrics: figuresOf(input.metrics, "study"),
   };

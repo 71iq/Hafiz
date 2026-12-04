@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import ts from "typescript";
+import { EVENING_KINDS } from "@/lib/engagement/evening";
 import { STUDY_CONSENT_VERSION, type StudyState } from "@/lib/engagement/experiments";
 import { computeMetrics } from "@/lib/engagement/metrics";
 import { studyRecord, summaryPayload } from "@/lib/engagement/report";
@@ -104,7 +105,7 @@ function summary() {
   });
 }
 
-function record(date = "2026-12-19") {
+function record(date = "2026-12-19", evening = "gain") {
   return studyRecord({
     state: STATE,
     date,
@@ -115,7 +116,7 @@ function record(date = "2026-12-19") {
     own: { calmEvenings: false, zaytTalks: true, zaytSounds: true },
     showStreak: true,
     status: "made_up",
-    evening: "gain",
+    evening,
     day: { m05: { delivered: 1, started: 1, minimum: 0 } },
     metrics: metrics(),
   })!;
@@ -226,6 +227,22 @@ describe("study-daily function (9.4)", () => {
     expect(JSON.stringify(fn.sent)).not.toContain(TOKEN);
   });
 
+  it("keeps every evening kind the planner logs, camelCase ones included, and the function accepts each", async () => {
+    const fn = startFunction("study-daily", () => ({ ok: true }));
+    for (const kind of EVENING_KINDS) {
+      const day = record("2026-12-19", kind);
+      expect(day.evening).toBe(kind);
+      expect((await fn.call({ action: "post", token: TOKEN, day: "2026-12-19", record: day })).status).toBe(200);
+    }
+    expect(fn.sent.map((sent) => (sent.body.record as { evening: string }).evening)).toEqual([...EVENING_KINDS]);
+    expect(record("2026-12-19", "Gain Evening").evening).toBeNull();
+    expect(record("2026-12-19", "unknown_kind").evening).toBeNull();
+    // The function keeps its own copy of the list; it must name the same kinds.
+    const source = fs.readFileSync(path.join(process.cwd(), "supabase/functions/study-daily/index.ts"), "utf8");
+    const listed = /const EVENING_KINDS = new Set\(\[([^\]]*)\]\)/.exec(source)![1].match(/"[^"]+"/g)!;
+    expect(listed.map((entry) => JSON.parse(entry))).toEqual([...EVENING_KINDS]);
+  });
+
   it("refuses a record with an identifier, text, or v4 arms before the switch", async () => {
     const fn = startFunction("study-daily", () => ({ ok: true }));
     const day = record();
@@ -233,6 +250,7 @@ describe("study-daily function (9.4)", () => {
       { ...day, user_id: "u1" },
       { ...day, tz: "Europe/London" },
       { ...day, evening: "Gain Evening" },
+      { ...day, evening: "streak_stake" },
       { ...day, status: "felt bad" },
       { ...day, own: { ...day.own, listener: true } },
       { ...day, arms: { ...day.arms, phase: "baseline", voice: "zayt" } },
