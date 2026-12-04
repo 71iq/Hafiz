@@ -32,6 +32,8 @@ Use existing components/ui/ controls and ResponsiveOverlay. Preserve dismissal, 
 
 Arabic RTL and English LTR are first-class. Put changed user-facing strings in both locales. Use lib/ui/viewport.ts for responsive checks. Expand themes, locales and input checks when the change affects them. Theme-sensitive work covers light/white, beige, dark, AMOLED and system behavior.
 
+Engagement surfaces (Home, notifications, widgets, session end, Progress, recap, share card, Settings) follow an honesty contract. Every figure says its window and its rule, such as "in your year" or which days a streak counts, so two true numbers never look like a contradiction. No surface contradicts another at the same minute: Home, the widget, the banner and a notification read the same day count, stake and person. No claim outlives its condition: a line about a server, a streak, a person or a deadline goes when that stops being true. Deadlines are clock times, not countdowns, and counts are never inflated. tests/unit/engagement-lifecycle.test.ts holds the honesty fixtures; extend it when a surface adds a figure or a claim.
+
 ## Trace the whole affected flow
 
 Before finishing behavior changes, identify which of these paths apply:
