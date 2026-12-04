@@ -67,6 +67,18 @@ export function webPushUrl(route: ReminderRoute): string {
   return route === "kahf" ? "/open?surah=18&ayah=1" : "/home";
 }
 
+/** The message public/web-push-sw.js posts to an open tab when a push with another link is tapped. */
+export const WEB_PUSH_OPEN_MESSAGE = "hafiz-web-push-open";
+const OPEN_PATH = /^\/[A-Za-z0-9/?=&._-]{0,99}$/;
+
+/** The path such a message asks the tab to open: a path on this site in the plan's own shape, or null. */
+export function webPushOpenPath(data: unknown): string | null {
+  if (!data || typeof data !== "object") return null;
+  const { type, url } = data as { type?: unknown; url?: unknown };
+  if (type !== WEB_PUSH_OPEN_MESSAGE || typeof url !== "string") return null;
+  return OPEN_PATH.test(url) && !url.startsWith("//") ? url : null;
+}
+
 /** A `stake.streak` line or a stake family: never in a web push plan. */
 export function isStakeLine(templateId: string): boolean {
   const template = templateById(templateId);

@@ -1,4 +1,4 @@
-import { base64UrlToBytes, type WebPushSubscription } from "@/lib/notifications/web-push";
+import { base64UrlToBytes, webPushOpenPath, type WebPushSubscription } from "@/lib/notifications/web-push";
 import type { WebPushPermission, WebPushPlatform } from "@/lib/notifications/web-push-platform";
 
 export type { WebPushPermission, WebPushPlatform } from "@/lib/notifications/web-push-platform";
@@ -72,5 +72,15 @@ export const webPushPlatform: WebPushPlatform = {
     const found = await registration();
     const subscription = await found?.pushManager.getSubscription();
     await subscription?.unsubscribe();
+  },
+  onOpenRequest: (open) => {
+    if (!pushSupported()) return () => {};
+    const container = navigator.serviceWorker;
+    const handle = (event: MessageEvent) => {
+      const path = webPushOpenPath(event.data);
+      if (path) open(path);
+    };
+    container.addEventListener("message", handle);
+    return () => container.removeEventListener("message", handle);
   },
 };

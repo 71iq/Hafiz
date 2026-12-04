@@ -22,7 +22,7 @@ import { loadUiBootstrap } from "@/lib/settings/ui-bootstrap";
 import { useReminderResponses, useReminderScheduling } from "@/lib/notifications/use-reminder-scheduling";
 import { useLinkPulls } from "@/lib/engagement/use-link-pulls";
 import { useStudyUploads } from "@/lib/engagement/use-study-uploads";
-import { useWebPushAccount } from "@/lib/notifications/use-web-push";
+import { useWebPushAccount, useWebPushOpenRequests } from "@/lib/notifications/use-web-push";
 import { useWidgetPublishing } from "@/lib/widget/use-widget-publishing";
 import { useWidgetTaps } from "@/lib/widget/tap";
 import { useBoardBandRefresh } from "@/lib/board/refresh";
@@ -124,6 +124,7 @@ function EngagementLifecycle() {
   useLinkPulls();
   useStudyUploads();
   useWebPushAccount();
+  useWebPushOpenRequests();
   return null;
 }
 

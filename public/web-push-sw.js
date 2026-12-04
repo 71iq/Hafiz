@@ -46,9 +46,13 @@ self.addEventListener("notificationclick", (event) => {
   const target = new URL(path, self.location.origin).href;
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
-      // An open Hafiz tab is brought forward as it is, so a session under way is never reloaded.
+      // An open Hafiz tab is brought forward and never reloaded. A wird reminder leaves it where it
+      // is, so a session under way stays; any other link (al-Kahf) is posted to the tab, which opens
+      // it with the app's own navigation (lib/notifications/use-web-push.ts).
       for (const client of windows) {
-        if (new URL(client.url).origin === self.location.origin && "focus" in client) return client.focus();
+        if (new URL(client.url).origin !== self.location.origin || !("focus" in client)) continue;
+        if (path !== "/home") client.postMessage({ type: "hafiz-web-push-open", url: path });
+        return client.focus();
       }
       return self.clients.openWindow(target);
     }),

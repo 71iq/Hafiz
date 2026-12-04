@@ -16,6 +16,8 @@ export type WebPushPlatform = Readonly<{
   /** The browser's current subscription, or null when there is none. */
   current: () => Promise<WebPushSubscription | null>;
   unsubscribe: () => Promise<void>;
+  /** Calls `open` with the path a tapped push asks an open tab to show. Returns the unsubscribe. */
+  onOpenRequest: (open: (path: string) => void) => () => void;
 }>;
 
 export const webPushPlatform: WebPushPlatform = {
@@ -24,4 +26,5 @@ export const webPushPlatform: WebPushPlatform = {
   subscribe: async () => ({ ok: false, reason: "failed" }),
   current: async () => null,
   unsubscribe: async () => {},
+  onOpenRequest: () => () => {},
 };
