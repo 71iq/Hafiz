@@ -1,8 +1,9 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
 import { Platform } from "react-native";
-import { router, usePathname, type Href } from "expo-router";
+import { router, useNavigationContainerRef, usePathname, useRootNavigationState, type Href } from "expo-router";
 import { useAuthStore } from "@/lib/auth/store";
 import { useDatabaseStatus } from "@/lib/database/provider";
+import { openEntryRoute } from "@/lib/navigation/entry-route";
 import { releaseStaleWebPush, releaseWebPushFor } from "@/lib/notifications/web-push-load";
 import { webPushPlatform } from "@/lib/notifications/web-push-platform";
 import { WEB_PUSH_REMINDER_PATH } from "@/lib/notifications/web-push";
@@ -35,31 +36,35 @@ export function useWebPushAccount(): void {
   }, [db, isReady]);
 }
 
-/** Screens where a recitation may be under way; a tapped wird reminder leaves them where they are. */
-const SESSION_PATHS = ["/hifz/review", "/hifz/memorize", "/flashcards/session"];
-
-/** Whether a tapped push's link should move an open tab now showing `pathname`. */
-export function webPushOpensOver(pathname: string, path: string): boolean {
-  if (path !== WEB_PUSH_REMINDER_PATH) return true;
-  return !SESSION_PATHS.some((session) => pathname === session || pathname.startsWith(`${session}/`));
-}
-
 /**
  * WP-29 (REMIND-11): a tapped push whose link is not Home (al-Kahf, or a wird reminder's /reminder,
  * GR1-05) brings an open Hafiz tab forward and asks it, through public/web-push-sw.js, to open that
- * link. The app's own navigation opens it, so the tab is not reloaded, and a session under way stays
- * where it is. Web only; mount once.
+ * link. The app's own navigation opens it, so the tab is not reloaded. A wird reminder follows the
+ * same tap rules as a phone's notification or widget tap (openEntryRoute, REMIND-05): onboarding,
+ * plan setup and a session with work under way keep their screen, and from another pushed screen
+ * the step opens over the tabs so Back lands on Home. Web only; mount once.
  */
 export function useWebPushOpenRequests(): void {
+  const { db, isReady } = useDatabaseStatus();
   const pathname = usePathname();
-  const current = useRef(pathname);
-  current.current = pathname;
+  const navigationKey = useRootNavigationState()?.key;
+  const container = useNavigationContainerRef();
+  const [reminderPending, setReminderPending] = useState(false);
+
   useEffect(() => {
     if (Platform.OS !== "web") return;
     return webPushPlatform.onOpenRequest((path) => {
-      if (!webPushOpensOver(current.current, path)) return;
-      if (path === "/home") router.navigate("/(tabs)/home");
+      if (path === WEB_PUSH_REMINDER_PATH) setReminderPending(true);
+      else if (path === "/home") router.navigate("/(tabs)/home");
       else router.push(path as Href);
     });
   }, []);
+
+  useEffect(() => {
+    if (!reminderPending || !db || !isReady || !navigationKey || pathname === "/") return;
+    setReminderPending(false);
+    openEntryRoute(db, "wird", { pathname, getRootState: () => container.getRootState() }).catch((error: unknown) =>
+      console.warn("[Web push] Could not open the tapped reminder:", error),
+    );
+  }, [reminderPending, db, isReady, navigationKey, pathname, container]);
 }
