@@ -314,7 +314,7 @@ export const notificationsStrings = {
     notifTRetZ3: "Comeback hop: unlocked. Next up: {{step}}.",
     notifTRetZ4: "{{surah}} today, at your own pace.",
     notifTRetZ5: "The streak's growing again, and my leaf noticed first. The step: {{step}}.",
-    notifTRetZ6: "Day {{dayOrd}} of the new run. Fresh oil, first press.",
+    notifTRetZ6: "Day {{dayOrd}} since you came back. Fresh oil, first press.",
     notifTRetP1: "Day {{dayOrd}} since you returned. Minimum: {{step}}.",
     notifTRetP2: "Your wird is ready today too: {{step}}.",
     // 8.2.17 cheers: a prefix, then the slot's own clause (3.17)
@@ -773,7 +773,7 @@ export const notificationsStrings = {
     notifTRetZ3: "قفزة العودة جاهزة، والتالي: {{step}}.",
     notifTRetZ4: "{{surah}} اليوم، على مهلك.",
     notifTRetZ5: "السلسلة تكبر من جديد، وورقتي أول من لاحظ. الخطوة: {{step}}.",
-    notifTRetZ6: "اليوم {{dayOrd}} من السلسلة الجديدة، زيت طازج من أول عصرة.",
+    notifTRetZ6: "اليوم {{dayOrd}} منذ عودتك، زيت طازج من أول عصرة.",
     notifTRetP1: "اليوم {{dayOrd}} منذ عودتك. الحد الأدنى: {{step}}.",
     notifTRetP2: "وِردك جاهز اليوم أيضًا: {{step}}.",
     "cheer.wave.prefix": "تلويحة من {{buddy}}.",

@@ -59,7 +59,7 @@ import {
 } from "@/tests/jest/engagement-lifecycle";
 import { BANNED_AR, BANNED_EN, lintCopy, type LintLine } from "@/lib/engagement/copy-lint";
 import { COPY_META, type CopyMeta } from "@/lib/engagement/copy-meta";
-import { decodeStep, templateById } from "@/lib/notifications/templates";
+import { decodeStep, renderNotification, templateById } from "@/lib/notifications/templates";
 import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import { isSetAsideToday } from "@/lib/notifications/planner";
 import { strings } from "@/lib/i18n/strings";
@@ -2067,5 +2067,31 @@ describe("WP-09 the full planner", () => {
     const evenings = c.slots.filter(({ slot }) => slot.type === "streak_at_risk");
     expect(evenings.length).toBeGreaterThan(0);
     for (const { slot } of evenings) expect([slot.templateId, templateById(slot.templateId)?.cond]).toEqual([slot.templateId, true]);
+  });
+});
+
+describe("GR1-01 honesty and coherence", () => {
+  it("notifTRetZ6 counts the days since the return, the same day Home's return strip shows", () => {
+    const ids = ["probe-returning", "ls9-returning-self", "ls9-returning-child", "v2-hard-return"];
+    let checked = 0;
+    for (const fixture of fixtures.filter((item) => ids.includes(item.id))) {
+      for (const now of [fixture.now, "05:00"]) {
+        const c = buildCase({ ...fixture, now });
+        for (const { slot } of c.slots.filter(({ slot }) => templateById(slot.templateId)?.family === "returning")) {
+          const home = { en: c.homeCard(slot.at, "en").model.week, ar: c.homeCard(slot.at, "ar").model.week };
+          const zayt = {
+            en: renderNotification({ ...slot, templateId: "notifTRetZ6" }, "en", () => null).body,
+            ar: renderNotification({ ...slot, templateId: "notifTRetZ6" }, "ar", () => null).body,
+          };
+          expect(home.en?.label.text).toMatch(/^Day \d+ back$/);
+          // The same number in English, and Home's own Arabic words ("اليوم الثاني منذ عودتك").
+          expect(/^Day (\d+) /.exec(zayt.en)?.[1]).toBe(/^Day (\d+) /.exec(home.en!.label.text)?.[1]);
+          expect(zayt.ar.startsWith(home.ar!.label.text)).toBe(true);
+          expect(`${zayt.en} ${zayt.ar}`).not.toMatch(/new run|السلسلة الجديدة/);
+          checked += 1;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThanOrEqual(4);
   });
 });
