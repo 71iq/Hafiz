@@ -95,17 +95,51 @@ export function openWave(
 
 const ARABIC_MARKS = /[ً-ٰٟـ]/g;
 
+/** Anything that is not an Arabic letter separates words. */
+const NOT_ARABIC_LETTER = /[^\u0621-\u064A\u0671-\u06D3]+/;
+/** Words before زيت that make it a description of oil, not the name: "a drop of oil", "a jar of oil". */
+const OIL_BEFORE: ReadonlySet<string> = new Set([
+  "قطرة",
+  "قطره",
+  "نقطة",
+  "نقطه",
+  "حبة",
+  "حبه",
+  "زجاجة",
+  "زجاجه",
+  "قارورة",
+  "قاروره",
+  "جرة",
+  "جره",
+]);
+/** Words after زيت that make it "olive oil". */
+const OIL_AFTER: ReadonlySet<string> = new Set(["زيتون", "الزيتون", "زيتونة", "زيتونه", "زيتوني"]);
+
 /**
  * Unprompted recall, coded on the device: true when the answer names the mascot, as "Zayt" (with
  * the spellings people use for it: zait, zeyt, zayit) or "زيت". Only this boolean leaves the device.
+ *
+ * زيت is also the Arabic word for oil and the stem of زيتون (olive), and the question invites a
+ * description. So it counts only as a whole word, without ال, and not in "a drop of oil" or "olive
+ * oil". That codes an Arabic description of the character the same as an English one: false.
  */
 export function codeRecall(text: string): boolean | null {
   const trimmed = text.trim();
   if (trimmed === "") return null;
-  const latin = trimmed.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "");
+  const latin = trimmed
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "");
   if (/(^|[^a-z])(zayt|zait|zeyt|zayit|zeit)([^a-z]|$)/.test(latin)) return true;
-  const arabic = trimmed.replace(ARABIC_MARKS, "");
-  return /زيت/.test(arabic);
+  const words = trimmed
+    .replace(ARABIC_MARKS, "")
+    .replace(/\u06CC/g, "\u064A")
+    .split(NOT_ARABIC_LETTER)
+    .filter((word) => word !== "");
+  return words.some(
+    (word, index) =>
+      word === "زيت" && !OIL_BEFORE.has(words[index - 1] ?? "") && !OIL_AFTER.has(words[index + 1] ?? ""),
+  );
 }
 
 function mean(values: readonly (number | null)[]): number | null {

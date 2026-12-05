@@ -175,6 +175,25 @@ describe("questionnaire waves (9.4)", () => {
     expect(codeRecall("   ")).toBeNull();
   });
 
+  it("codes an Arabic description of oil or olives as false, as it does in English", () => {
+    for (const text of ["زيت.", "أظنه زيت", "زيت، قطرة صغيرة", "كان اسمه زيت؟"]) expect(codeRecall(text)).toBe(true);
+    for (const text of [
+      "زيتونة",
+      "زيتونة صغيرة",
+      "زيتون",
+      "حبة زيتون",
+      "قطرة زيت",
+      "قطرة زَيت خضراء",
+      "زيت زيتون",
+      "زيت الزيتون",
+      "الزيت",
+      "زيتي",
+      "شخصية زيتية",
+    ]) {
+      expect({ text, coded: codeRecall(text) }).toEqual({ text, coded: false });
+    }
+  });
+
   it("scores SRBAI, relative autonomy, guilt and rule answers from the items answered", () => {
     const scores = scoreAnswers({
       srbai: [6, 7, null, 5],
