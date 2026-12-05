@@ -1,6 +1,6 @@
 import { Platform } from "react-native";
 import type { AppDatabase } from "@/lib/database/types";
-import { getNextEligibleReviewDate } from "@/lib/fsrs/queries";
+import { getMemorizedAyahCardCount, getNextEligibleReviewDate } from "@/lib/fsrs/queries";
 import { SMART_DECK_IDS } from "@/lib/fsrs/smart-decks";
 import { REVIEW_LEARN_AHEAD_MS } from "@/lib/fsrs/review-transition";
 import { sleepMinutesFor } from "@/lib/engagement/clock";
@@ -31,7 +31,9 @@ import { countAyahReviewsDue } from "@/lib/study/daily-queue";
 import type { WidgetBuildInput } from "@/lib/widget/timeline";
 import { loadCopyPacks } from "@/lib/engagement/copy-packs-load";
 import { readDuePages, type DuePage } from "@/lib/engagement/due-page";
-import { readTodayStep } from "@/lib/engagement/today-step";
+import { describeTodayStep, NO_TALLY } from "@/lib/engagement/today-step";
+import type { StudyStep } from "@/lib/study/resolve";
+import { knownStudyStep } from "@/lib/widget/study-step";
 
 export type { WidgetBuildInput } from "@/lib/widget/timeline";
 
@@ -41,6 +43,12 @@ export type WidgetLoadOptions = Readonly<{
   themeMode: ThemeMode;
   effectiveTheme: ThemePalette;
   clock?: DayClock;
+  /**
+   * GR3 review: the resolver's step, worded here with today's own tally and wird; null names the
+   * minimum. Left out, it is the step last read today (lib/widget/study-step.ts), so the publish
+   * never waits for the resolver.
+   */
+  studyStep?: StudyStep | null;
 }>;
 
 function earliest(dates: readonly (Date | null)[]): Date | null {
@@ -235,7 +243,7 @@ export async function loadWidgetInput(db: AppDatabase, options: WidgetLoadOption
   const today = clock.dateOf(now);
   // D-38: the cached copy packs join the pools before a line is picked.
   await loadCopyPacks(db);
-  const [days, habitSettings, location, prefs, showNumbers, showDeadline, wird, remediationDue, nextRemediation] =
+  const [days, habitSettings, location, prefs, showNumbers, showDeadline, wird, remediationDue, nextRemediation, keptStep] =
     await Promise.all([
       readHabitDays(db),
       readHabitSettings(db),
@@ -246,6 +254,7 @@ export async function loadWidgetInput(db: AppDatabase, options: WidgetLoadOption
       loadTodayWird(db, now),
       countDueRemediation(db, now),
       nextRemediationAt(db, now),
+      options.studyStep !== undefined ? options.studyStep : knownStudyStep(db, today),
     ]);
   const [kinds, { picks, shown }, notificationTimes, later] = await Promise.all([
     readEveningKinds(db, today),
@@ -254,7 +263,8 @@ export async function loadWidgetInput(db: AppDatabase, options: WidgetLoadOption
     readLater(db),
   ]);
   const prayers = createPrayerTimesLookup(location);
-  const [facts, tally, learned, page, todayStep] = await Promise.all([
+  const studyStep = keptStep ?? null;
+  const [facts, tally, learned, page, memorizedCards] = await Promise.all([
     planFacts(db, { now, clock, wird, remediationDue, nextRemediation }),
     // Today's own progress toward the minimum, so the line says what is left (8.7 w.left).
     readWirdTally(db, { day: today, makeUp: false, settings: habitSettings }).catch((error: unknown) => {
@@ -264,9 +274,15 @@ export async function loadWidgetInput(db: AppDatabase, options: WidgetLoadOption
     // 3.8: the learned reminder time, V, F and the night plan's R, as the reminder plan reads them.
     readLearnedTiming(db, { now, clock, prefs, prayers, profile: habitSettings.profile, hijriOffset: habitSettings.hijriOffset }),
     readPageFacts(db, wird, language, { now, today }),
-    // GR3: the step Home and the reminders name, so a memorize day says its new lines here too.
-    readTodayStep(db, now),
+    // Only with a step to word: whether review exists for later dates (forecastStep).
+    studyStep ? getMemorizedAyahCardCount(db).catch(() => 0) : 0,
   ]);
+  // GR3: the step Home and the reminders name, so a memorize day says its new lines here too. The
+  // widget's {{step}} is always today's, never yesterday's make-up (its make-up lines name no step),
+  // so it is worded from today's own tally, not Home's make-up tally (GR3 review).
+  const todayStep = studyStep
+    ? describeTodayStep({ study: studyStep, minimum: habitSettings.minimum, tally: tally ?? NO_TALLY, wird, memorizedCards })
+    : null;
   const plan: WidgetPlanFacts = { ...facts, tally };
   const pastEvenings = new Map([...kinds].filter(([date]) => date < today));
   return {

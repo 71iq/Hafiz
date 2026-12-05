@@ -1,13 +1,18 @@
 import type { AppDatabase } from "@/lib/database/types";
 import { readEngagementLog, readPicks } from "@/lib/engagement/log";
+import { readHabitDays, readWirdTally } from "@/lib/habit/queries";
+import { PAGE_UNITS } from "@/lib/habit/minimum";
 import { readHabitSettings } from "@/lib/habit/settings";
 import { loadTodayWird, type TodayWird } from "@/lib/hifz/pages";
 import { DEFAULT_HIFZ_PLAN } from "@/lib/hifz/plan";
 import { readLocalSetting, readReminderPrefs } from "@/lib/notifications/settings";
 import { DEFAULT_REMINDER_PREFS } from "@/lib/notifications/types";
+import { readTodayStep } from "@/lib/engagement/today-step";
 import { loadWidgetInput } from "@/lib/widget/load";
 import { readWidgetShowDeadline } from "@/lib/widget/settings";
-import { CLOCK, D } from "../jest/widget-input";
+import { buildWidgetTimeline } from "@/lib/widget/timeline";
+import { addDays } from "@/lib/habit/dates";
+import { CLOCK, D, days, entryAt } from "../jest/widget-input";
 
 jest.mock("@/lib/habit/queries", () => ({
   readHabitDays: jest.fn(async () => []),
@@ -33,9 +38,21 @@ jest.mock("@/lib/widget/settings", () => ({
   readWidgetShowDeadline: jest.fn(async () => false),
 }));
 jest.mock("@/lib/engagement/log", () => ({ readEngagementLog: jest.fn(), readPicks: jest.fn() }));
+// Home's step on a make-up morning comes from yesterday's make-up tally: here half a page is left of
+// it. The widget must not take that as today's step (GR3 review).
+jest.mock("@/lib/engagement/today-step", () => ({
+  ...jest.requireActual<object>("@/lib/engagement/today-step"),
+  readTodayStep: jest.fn(async () => ({
+    step: { key: "review", step: { unit: "pages", pages: 0.5 }, fullStep: null, lighterStep: null, surah: null },
+    hasMemorized: true,
+  })),
+}));
 // An ayah plan's facts count the Retention cards due, which these tests do not hold.
 jest.mock("@/lib/study/daily-queue", () => ({ countAyahReviewsDue: jest.fn(async () => 0) }));
-jest.mock("@/lib/fsrs/queries", () => ({ getNextEligibleReviewDate: jest.fn(async () => null) }));
+jest.mock("@/lib/fsrs/queries", () => ({
+  getNextEligibleReviewDate: jest.fn(async () => null),
+  getMemorizedAyahCardCount: jest.fn(async () => 3),
+}));
 
 const NOW = CLOCK.at(D, 9 * 60);
 
@@ -144,6 +161,49 @@ describe("loadWidgetInput (engagement 4)", () => {
     expect(input.pastEvenings!.size).toBe(0);
     expect(input.picks!.size).toBe(0);
     warn.mockRestore();
+  });
+});
+
+describe("loadWidgetInput's step (GR3 review)", () => {
+  it("words the step it is given from today's own tally, never yesterday's make-up tally", async () => {
+    // A 1-page minimum; yesterday was missed and half a page went to its make-up this morning.
+    jest.mocked(readHabitDays).mockResolvedValueOnce(days("done", addDays(D, -6), addDays(D, -2)));
+    jest.mocked(readWirdTally).mockImplementation(async (_db, { makeUp }) => ({
+      pageUnits: makeUp ? PAGE_UNITS / 2 : 0,
+      countedMs: 0,
+      memorizeStep: false,
+    }));
+    const input = await loadWidgetInput(database(), {
+      now: NOW,
+      language: "en",
+      themeMode: "white",
+      effectiveTheme: "white",
+      clock: CLOCK,
+      studyStep: { kind: "review", href: "/flashcards/session" },
+    });
+    expect(jest.mocked(readWirdTally).mock.calls.every(([, tallyOptions]) => !tallyOptions.makeUp)).toBe(true);
+    expect(input.stepSource?.todayStep?.step).toEqual({ unit: "pages", pages: 1 });
+    expect(input.stepSource?.hasMemorized).toBe(true);
+    // Nor does the publish wait for the resolver: the load never runs it.
+    expect(readTodayStep).not.toHaveBeenCalled();
+    // After the make-up cutoff, the entries name today's whole page.
+    const timeline = buildWidgetTimeline(input);
+    const lines = [14, 19].map((hour) => entryAt(timeline, CLOCK.at(D, hour * 60)).line);
+    expect(lines.join(" | ")).not.toMatch(/half|½|less than/);
+    expect(lines.every((line) => /1\u00a0page|1 page/.test(line ?? ""))).toBe(true);
+  });
+
+  it("names the minimum without a known step, and reads no memorized count", async () => {
+    const input = await loadWidgetInput(database(), {
+      now: NOW,
+      language: "en",
+      themeMode: "white",
+      effectiveTheme: "white",
+      clock: CLOCK,
+      studyStep: null,
+    });
+    expect(input.stepSource?.todayStep).toBeNull();
+    expect(input.stepSource?.hasMemorized).toBe(true);
   });
 });
 

@@ -6,6 +6,7 @@ import type { ThemeMode, ThemePalette } from "@/lib/settings/context";
 import { WIDGET_PICK_SURFACE, widgetPickId } from "@/lib/widget/copy";
 import { loadWidgetInput } from "@/lib/widget/load";
 import { widgetPlatform } from "@/lib/widget/platform";
+import { refreshStudyStep } from "@/lib/widget/study-step";
 import type { WidgetPlacement } from "@/lib/widget/platform-types";
 import { serializeWidgetTimeline } from "@/lib/widget/schema";
 import { buildPageWidgetTimeline, serializePageWidgetTimeline } from "@/lib/widget/page";
@@ -122,6 +123,8 @@ async function runPublish(db: AppDatabase, celebration?: AbortSignal): Promise<W
     const placement = await widgetPlatform.publish(json, Boolean(celebration), pageJson);
     await storeWidgetPicks(db, newPicks, now);
     await rememberOptions(db, options);
+    // GR3 review: the load worded the step last read today; the resolver's fresh answer follows.
+    refreshStudyStep(db, () => void publishWidget(db));
     return { status: "published", placement };
   } catch (error) {
     // Native rejected it (E_WIDGET_INVALID) and has already cleared its stored timeline.

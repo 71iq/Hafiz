@@ -9,10 +9,10 @@ import type { AppDatabase } from "@/lib/database/types";
 import { describeStep, type StepText } from "@/lib/engagement/step";
 import { getMemorizedAyahCardCount } from "@/lib/fsrs/queries";
 import { addDays } from "@/lib/habit/dates";
-import type { WirdTally } from "@/lib/habit/minimum";
+import type { WirdMinimum, WirdTally } from "@/lib/habit/minimum";
 import { loadHabitOverview, readWirdTally } from "@/lib/habit/queries";
-import { loadTodayWird } from "@/lib/hifz/pages";
-import { loadStudyState } from "@/lib/study/resolve";
+import { loadTodayWird, type TodayWird } from "@/lib/hifz/pages";
+import { loadStudyState, type StudyStep } from "@/lib/study/resolve";
 
 export type TodayStep = Readonly<{
   step: StepText;
@@ -20,11 +20,47 @@ export type TodayStep = Readonly<{
   hasMemorized: boolean;
 }>;
 
-const NO_TALLY: WirdTally = { pageUnits: 0, countedMs: 0, memorizeStep: false };
+export const NO_TALLY: WirdTally = { pageUnits: 0, countedMs: 0, memorizeStep: false };
+
+/**
+ * Today's step from the resolver's step and the reads around it, as Home's card builds it. The tally
+ * decides the target: today's own, or yesterday's make-up tally while it is open (Home's card).
+ */
+export function describeTodayStep(input: {
+  study: StudyStep;
+  minimum: WirdMinimum;
+  tally: WirdTally;
+  wird: TodayWird | null;
+  memorizedCards: number;
+}): TodayStep {
+  const { wird } = input;
+  const step = describeStep({
+    study: { step: input.study },
+    minimum: input.minimum,
+    tally: input.tally,
+    planUnit: wird?.plan.unit ?? null,
+    newLines: wird ? Math.max(0, wird.newLines - wird.memorizeLinesToday) : 0,
+  });
+  return { step, hasMemorized: input.memorizedCards > 0 || (wird?.memorizedPages ?? 0) > 0 };
+}
+
+/**
+ * GR3 review: only the resolver's step, for the widget, which keeps the last one and words it with
+ * its own reads, so a publish never waits for the resolver. Null when the read failed.
+ */
+export async function readStudyStep(db: AppDatabase, now: Date): Promise<StudyStep | null> {
+  try {
+    const { step } = await loadStudyState(db, now);
+    return step.kind === "home" && step.reason === "failed" ? null : step;
+  } catch (error) {
+    console.warn("[Widget] Could not read today's step:", error);
+    return null;
+  }
+}
 
 /**
  * Today's step, or null when a read fails; the planner then names the full minimum, as before. The
- * reminder planner and the widget both read it (GR3), so they name the step Home names.
+ * widget words the same step from readStudyStep and today's own tally (GR3 review).
  */
 export async function readTodayStep(db: AppDatabase, now: Date): Promise<TodayStep | null> {
   try {
@@ -43,14 +79,7 @@ export async function readTodayStep(db: AppDatabase, now: Date): Promise<TodaySt
             makeUp,
             settings: overview.settings,
           }).catch(() => NO_TALLY);
-    const step = describeStep({
-      study: { step: study.step },
-      minimum: overview.settings.minimum,
-      tally,
-      planUnit: wird?.plan.unit ?? null,
-      newLines: wird ? Math.max(0, wird.newLines - wird.memorizeLinesToday) : 0,
-    });
-    return { step, hasMemorized: memorizedCards > 0 || (wird?.memorizedPages ?? 0) > 0 };
+    return describeTodayStep({ study: study.step, minimum: overview.settings.minimum, tally, wird, memorizedCards });
   } catch (error) {
     console.warn("[Reminders] Could not read today's step:", error);
     return null;

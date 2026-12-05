@@ -1644,12 +1644,14 @@ it("reports a finished restore when the account has no remote data yet", async (
 it("drops device state built from the replaced account when restoring another", async () => {
   putSetting("device_hifz_today_plan", JSON.stringify({ date: "2026-11-13", ids: ["page:madani15:5"], newLines: 0 }));
   putSetting("device_wird_extras", "{}");
+  putSetting("device_widget_study_step", JSON.stringify({ date: "2026-11-13", kind: "memorize" }));
   putSetting("hifz_auto_delay_ms", "900");
   mockTableRows.set("user_settings:restore", [boundaryRows.user_settings]);
   await expect(syncAccepting(db)).resolves.toMatchObject({ accountRestored: true });
   const keys = sql.prepare("SELECT key FROM user_settings").all().map((row) => row.key);
   expect(keys).not.toContain("device_hifz_today_plan");
   expect(keys).not.toContain("device_wird_extras");
+  expect(keys).not.toContain("device_widget_study_step");
   expect(keys).toContain("hifz_auto_delay_ms");
 });
 

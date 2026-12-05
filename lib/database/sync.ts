@@ -822,6 +822,8 @@ const ACCOUNT_DERIVED_DEVICE_KEYS = new Set([
   "device_daily_study_extra",
   "device_meanings_offer",
   "device_meanings_first_reviews",
+  // GR3 review: the widget's last resolver step (lib/widget/study-step.ts).
+  "device_widget_study_step",
   "notif_remind_later",
   "notif_banner_dismissed",
 ]);
