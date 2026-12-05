@@ -5,9 +5,12 @@ import { sha256Hex } from "@/lib/sha256";
 import { router } from "expo-router";
 import { putUserSetting } from "@/lib/database/user-settings";
 import { addDays, atLocalTime, localDateOf } from "@/lib/habit/dates";
-import { putHabitDay } from "@/lib/habit/queries";
 import type { HabitDayRow } from "@/lib/habit/types";
 import { DEFAULT_HIFZ_PLAN, writeHifzPlan } from "@/lib/hifz/plan";
+import { declareMemorizedPages, loadTodayWird } from "@/lib/hifz/pages";
+import { loadHabitOverview, putHabitDay } from "@/lib/habit/queries";
+import { buildHomeCard, loadHomeCardContext } from "@/lib/engagement/home-load";
+import { loadStudyState } from "@/lib/study/resolve";
 import { dismissReminderBanner, loadReminderBanner } from "@/lib/notifications/banner";
 import { projectHabit } from "@/lib/notifications/habit-projection";
 import type {
@@ -330,6 +333,105 @@ describe("rescheduleReminders", () => {
     const context = await loadReminderContext(store.db, { now: at(TODAY, 3), language: "en" });
     expect(context.input.reminderDevice).toBe(true);
     expect(context.input.multiDevice).toBe(true);
+  });
+
+  it("gives the planner the step Home's streak card words, read from the same database at the same minute (GR2-01)", async () => {
+    // A make-up day: yesterday is open until the cutoff. Today's portion is 7 new lines, 3 of them
+    // memorized already, so both surfaces must name 4.
+    await seed(lastDays(4, -2));
+    await writeHifzPlan(store.db, DEFAULT_HIFZ_PLAN);
+    const now = at(TODAY, 9);
+    for (const [index, id] of ["chunk:madani15:582:1-2", "chunk:madani15:582:3-3"].entries()) {
+      const stamp = new Date(now.getTime() - (index + 1) * 60_000).toISOString();
+      await store.db.runAsync(
+        `INSERT INTO study_log (card_id, rating, state, due, stability, difficulty, elapsed_days, scheduled_days, reviewed_at, local_date, tz)
+         VALUES (?, 3, 1, ?, 1, 5, 0, 1, ?, ?, 'UTC')`,
+        [id, stamp, stamp, TODAY],
+      );
+    }
+
+    const context = await loadReminderContext(store.db, { now, language: "en" });
+
+    const overview = await loadHabitOverview(store.db, { now });
+    expect(overview.streak.makeUpPending).toBe(true);
+    const [study, wird, homeContext] = await Promise.all([
+      loadStudyState(store.db, now),
+      loadTodayWird(store.db, now),
+      loadHomeCardContext(store.db, overview),
+    ]);
+    // Home's inputs, as app/(tabs)/home.tsx passes them to useHomeCard.
+    const card = buildHomeCard({
+      snapshot: overview,
+      days: overview.days,
+      settings: overview.settings,
+      context: homeContext,
+      now,
+      language: "en",
+      step: study.step,
+      planUnit: wird!.plan.unit,
+      wirdLeft: true,
+      planLeft: null,
+      newLinesLeft: Math.max(0, wird!.newLines - wird!.memorizeLinesToday),
+      hasMemorized: (wird?.memorizedPages ?? 0) > 0,
+      showZayt: false,
+      hijri: () => null,
+    });
+    expect(card.view.step.key).toBe("memorize");
+    expect(card.view.step.step).toEqual({ unit: "newLines", lines: 4 });
+    expect(context.input.todayStep).toEqual(card.view.step);
+    // Later dates forecast from the stored plan, with nothing memorized yet.
+    expect(context.input.forecastPlan).toEqual({
+      method: DEFAULT_HIFZ_PLAN.method,
+      unit: DEFAULT_HIFZ_PLAN.unit,
+      newPerDay: DEFAULT_HIFZ_PLAN.newPerDay,
+      studyDays: DEFAULT_HIFZ_PLAN.studyDays,
+    });
+    expect(context.input.hasMemorized).toBe(false);
+  });
+
+  it("on a make-up day the planner's review step counts the make-up's reviews, as Home's card does (GR2-01)", async () => {
+    await seed(lastDays(4, -2));
+    await writeHifzPlan(store.db, { ...DEFAULT_HIFZ_PLAN, newPerDay: 0, method: "review_only", cycleDays: 10 });
+    const now = at(TODAY, 9);
+    await declareMemorizedPages(store.db, { pages: [1, 2, 3], cycleDays: 10, now: at(addDays(TODAY, -20), 10) });
+    // Half a page reviewed this morning went to yesterday's make-up, so half a page is left for it.
+    const stamp = new Date(now.getTime() - 60_000).toISOString();
+    await store.db.runAsync(
+      `INSERT INTO study_log (card_id, rating, state, due, stability, difficulty, elapsed_days, scheduled_days, reviewed_at, local_date, tz, makeup_for)
+       VALUES ('half:madani15:1:a', 3, 2, ?, 10, 5, 20, 10, ?, ?, 'UTC', ?)`,
+      [stamp, stamp, TODAY, addDays(TODAY, -1)],
+    );
+
+    const context = await loadReminderContext(store.db, { now, language: "en" });
+
+    const overview = await loadHabitOverview(store.db, { now });
+    expect(overview.streak.makeUpPending).toBe(true);
+    const [study, wird, homeContext] = await Promise.all([
+      loadStudyState(store.db, now),
+      loadTodayWird(store.db, now),
+      loadHomeCardContext(store.db, overview),
+    ]);
+    const card = buildHomeCard({
+      snapshot: overview,
+      days: overview.days,
+      settings: overview.settings,
+      context: homeContext,
+      now,
+      language: "en",
+      step: study.step,
+      planUnit: wird!.plan.unit,
+      wirdLeft: true,
+      planLeft: null,
+      newLinesLeft: Math.max(0, wird!.newLines - wird!.memorizeLinesToday),
+      hasMemorized: (wird?.memorizedPages ?? 0) > 0,
+      showZayt: false,
+      hijri: () => null,
+    });
+    expect(card.view.step.key).toBe("review");
+    expect(card.view.step.step).toEqual({ unit: "pages", pages: 0.5 });
+    expect(context.input.todayStep).toEqual(card.view.step);
+    // Home's rule: memorized ayah cards (none here) or memorized pages.
+    expect(context.input.hasMemorized).toBe((wird?.memorizedPages ?? 0) > 0);
   });
 
   it("schedules wird reminders on their channel and extras on Extras, and replaces them when exact times change (3.1, 3.13)", async () => {
