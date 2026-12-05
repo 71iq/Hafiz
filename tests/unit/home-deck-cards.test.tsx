@@ -151,8 +151,11 @@ jest.mock("@/components/SearchCommand", () => ({ SearchCommand: () => null }));
 let mockHabit: HabitOverview | null = null;
 jest.mock("@/lib/habit/use-habit-overview", () => ({
   useHabitOverview: () => ({ overview: mockHabit, failed: false, refresh: async () => {} }),
+  subscribeHabitChanged: () => () => {},
 }));
 jest.mock("@/components/habit/HabitBreakSheet", () => ({ HabitBreakSheet: () => null }));
+// The first-week invite's link sheet (GR1-03) is covered by links-sheet.test.tsx.
+jest.mock("@/components/habit/LinksSheet", () => ({ LinksSheet: () => null }));
 jest.mock("@/components/habit/WirdStreakCard", () => ({ WirdStreakCard: () => null }));
 let mockWird: TodayWird | null | undefined = undefined;
 let mockInbox = 0;
