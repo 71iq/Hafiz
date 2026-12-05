@@ -25,6 +25,7 @@ import { KhatmMoment } from "@/components/habit/KhatmMoment";
 import { ReminderPromptCard } from "@/components/notifications/ReminderPromptCard";
 import type { AppDatabase } from "@/lib/database/types";
 import {
+  cardSettledWithoutRemaining,
   emptySessionContext,
   sessionEndModel,
   type SessionEndContext,
@@ -46,6 +47,7 @@ import {
   type SessionEndLoad,
 } from "@/lib/engagement/session-end-load";
 import { setStreakGoal, type WirdProgressEvent } from "@/lib/habit/queries";
+import { holdBackgroundWork } from "@/lib/engagement/session-end-hold";
 import { emitHabitChanged } from "@/lib/habit/use-habit-overview";
 import { formatDays } from "@/lib/i18n/count";
 import type { UIStrings } from "@/lib/i18n/strings";
@@ -294,36 +296,75 @@ export function ReasonCard({
   );
 }
 
-/** The device context for `input`, read once per result. Null while it loads. */
+type LoadState = Readonly<{
+  for: SessionHabitInput;
+  value: SessionEndLoad | null;
+  /** The offers are read too; false while only the card's stage has arrived (GR2-03). */
+  final: boolean;
+}>;
+
+/**
+ * The device context for `input`, read once per result, in two stages (GR2-03): the card's reads,
+ * then what is left today (the resolver) and the offer's. A card that does not depend on what is
+ * left, a celebration among them, shows at the first stage. The reminder replan and the widget
+ * publish a grade sets off wait until the card has rendered (lib/engagement/session-end-hold.ts).
+ */
 function useSessionEndLoad(
   db: AppDatabase,
   input: SessionHabitInput,
   language: "en" | "ar",
-): SessionEndLoad | null | undefined {
-  const [load, setLoad] = useState<Readonly<{ for: SessionHabitInput; value: SessionEndLoad | null }> | null>(null);
+): Readonly<{ load: SessionEndLoad | null | undefined; final: boolean }> {
+  const [state, setState] = useState<LoadState | null>(null);
+  const release = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    const done = holdBackgroundWork();
+    release.current = done;
+    return done;
+  }, [input]);
   useEffect(() => {
     let live = true;
-    loadSessionEndContext(db, input, { language })
+    let card: SessionEndLoad | null = null;
+    loadSessionEndContext(db, input, {
+      language,
+      onCard: (value) => {
+        card = value;
+        // The card shows now when it does not depend on what is left today; else with the rest.
+        let settled = false;
+        try {
+          settled = cardSettledWithoutRemaining(input, value.context);
+        } catch {
+          settled = false;
+        }
+        if (live && settled) setState({ for: input, value, final: false });
+      },
+    })
       .then((value) => {
-        if (live) setLoad({ for: input, value });
+        if (live) setState({ for: input, value, final: true });
       })
       .catch((error: unknown) => {
         console.warn("[Habit] The session end could not read its context:", error);
-        if (live) setLoad({ for: input, value: null });
+        // A failed second stage leaves the card as the first stage read it, with no offer.
+        if (live) setState({ for: input, value: card, final: true });
       });
     return () => {
       live = false;
     };
   }, [db, input, language]);
+  const current = state?.for === input ? state : null;
+  // Released after the commit that rendered the card (or the plain result after a failed read).
+  useEffect(() => {
+    if (current) release.current?.();
+  }, [current]);
   // undefined while loading; null when the read failed, so the result still shows.
-  return load?.for === input ? load.value : undefined;
+  return { load: current ? current.value : undefined, final: current?.final === true };
 }
 
 /**
  * The session end (8.6, 5.4, D-55): the result card with what the session did, the celebration it
  * earned, wird days, the month ring and the next milestone, Zayt's clip and line beside that text,
  * then the rest suggestion or the encouragement after a hard session, or at most one offer. Quiet,
- * with no points (STR-23, ETH-05, FB-04). It waits for its context so nothing on it moves.
+ * with no points (STR-23, ETH-05, FB-04). It waits for the card's context so nothing on it moves; the
+ * offer, read second, only ever appears below it (GR2-03).
  */
 export function SessionHabitCards({
   input,
@@ -341,7 +382,7 @@ export function SessionHabitCards({
   const dir = language === "ar" ? "rtl" : "ltr";
   const accent = isDark ? "#2dd4bf" : "#0d9488";
   const track = isDark ? "#3f3f46" : "#e7e1d8";
-  const load = useSessionEndLoad(db, input, language);
+  const { load, final } = useSessionEndLoad(db, input, language);
   const context = useMemo(
     () => (load === undefined ? null : (load?.context ?? emptySessionContext({ now: new Date(), language }))),
     [load, language],
@@ -370,24 +411,31 @@ export function SessionHabitCards({
   // model's cards, so a celebration key is written only once its card (or the khatm's screen) is on
   // screen. A session end closed before its context loaded records nothing, and the moment stays
   // owed for the next session end or Home (GR2-02, lib/engagement/missed-moments.ts).
+  // GR2-03: the card's records are written once the card shows; the offer's once the second stage
+  // has chosen it (the first stage holds every offer back).
   const recorded = useRef<SessionHabitInput | null>(null);
+  const offerRecorded = useRef<SessionHabitInput | null>(null);
   useEffect(() => {
-    if (!model || !context || !today || recorded.current === input) return;
-    recorded.current = input;
-    const speech = model.speech;
-    if (speech && context.speech.today[speech.slot] !== speech.line.key) {
-      rememberSessionSpeech(db, { date: today, slot: speech.slot, key: speech.line.key }).catch(console.warn);
+    if (!model || !context || !today) return;
+    if (recorded.current !== input) {
+      recorded.current = input;
+      const speech = model.speech;
+      if (speech && context.speech.today[speech.slot] !== speech.line.key) {
+        rememberSessionSpeech(db, { date: today, slot: speech.slot, key: speech.line.key }).catch(console.warn);
+      }
+      if (model.poolClip && context.poolClip?.today !== model.poolClip) {
+        rememberSessionPoolClip(db, { date: today, clip: model.poolClip }).catch(console.warn);
+      }
+      if (model.celebrations.length > 0) {
+        recordCelebrations(db, model.celebrations).catch(console.warn);
+      }
+      if (model.firstShown.length > 0) rememberSessionNotes(db, model.firstShown, today).catch(console.warn);
     }
-    if (model.poolClip && context.poolClip?.today !== model.poolClip) {
-      rememberSessionPoolClip(db, { date: today, clip: model.poolClip }).catch(console.warn);
-    }
-    if (model.celebrations.length > 0) {
-      recordCelebrations(db, model.celebrations).catch(console.warn);
-    }
-    if (model.firstShown.length > 0) rememberSessionNotes(db, model.firstShown, today).catch(console.warn);
+    if (!final || offerRecorded.current === input) return;
+    offerRecorded.current = input;
     if (model.offer === "pace" && context.offers.pace) void confirmPace(db, context.offers.pace, false).catch(console.warn);
     if (model.offer) recordSessionOffer(db, model.offer, "shown", today).catch(console.warn);
-  }, [db, input, model, context, today]);
+  }, [db, input, model, context, today, final]);
 
   if (!model) return null;
   const card = model.card;

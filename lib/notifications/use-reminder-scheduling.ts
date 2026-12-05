@@ -14,6 +14,7 @@ import { useSettings } from "@/lib/settings/context";
 import { subscribeSyncCompleted } from "@/lib/sync/events";
 import { subscribeHabitChanged } from "@/lib/habit/use-habit-overview";
 import { subscribeLinksChanged } from "@/lib/engagement/links-read";
+import { runAfterHeldWork } from "@/lib/engagement/session-end-hold";
 import { reminderPlatform } from "@/lib/notifications/platform";
 import type { ReminderResponse } from "@/lib/notifications/platform-types";
 import { openEntryRoute } from "@/lib/navigation/entry-route";
@@ -60,8 +61,11 @@ export function useReminderScheduling(): void {
   useEffect(() => {
     if (!db || !isReady || !isLoaded) return;
     let active = true;
+    // GR2-03: a replan set off while the session end's card loads waits until it has filled.
     const run = () => {
-      if (active) rescheduleReminders(db, { language: uiLanguage }).catch(warn);
+      runAfterHeldWork(() => {
+        if (active) rescheduleReminders(db, { language: uiLanguage }).catch(warn);
+      });
     };
     // D-38: at most a weekly check for new copy packs; the next replan or Home load uses them.
     const checkCopyPacks = () => {

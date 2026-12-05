@@ -13,11 +13,13 @@ import {
   GRACE_MOMENT_KEY,
   KHATM_KEY,
   NO_OFFERS,
+  cardSettledWithoutRemaining,
   khatmStateOf,
   sessionEndModel,
   type SessionEndContext,
 } from "@/lib/engagement/session-end";
 import { readSessionRow, totalsOf } from "@/lib/engagement/session-end-load";
+import { afterHeldWork } from "@/lib/engagement/session-end-hold";
 import { addDays, atLocalTime } from "@/lib/habit/dates";
 import { celebratedKey } from "@/lib/habit/settings";
 import { pageCardId } from "@/lib/hifz/units";
@@ -972,6 +974,72 @@ describe("SessionHabitCards", () => {
     expect(screen.queryByText("Another time")).toBeNull();
     view.rerender(<SessionHabitCards input={input} db={db} language="en" isDark={false} s={strings.en} />);
     expect(mockRecordOffer).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows the card at the first stage with no offer, records it, then adds the offer below (GR2-03)", async () => {
+    let resolve: (value: unknown) => void = () => undefined;
+    let onCard: ((value: unknown) => void) | undefined;
+    mockLoad.mockImplementation((_db: unknown, _input: unknown, options: { onCard?: (value: unknown) => void }) => {
+      onCard = options.onCard;
+      return new Promise((done) => (resolve = done));
+    });
+    const input = seResult(seOverview(seRun(SE_TODAY, 2)));
+    let held = true;
+    render(<SessionHabitCards input={input} db={db} language="en" isDark={false} s={strings.en} />);
+    void afterHeldWork().then(() => (held = false));
+    await act(async () => undefined);
+    // The card's reads hold the reminder replan and the widget publish.
+    expect(held).toBe(true);
+    const card = seContext({ offers: { ...NO_OFFERS, shownToday: true } });
+    await act(async () => onCard?.({ widgetRung: null, context: card }));
+    expect(screen.getByText(EN["se.first2"])).toBeTruthy();
+    expect(screen.queryByText("Tomorrow")).toBeNull();
+    expect(mockSpeech).toHaveBeenCalledTimes(1);
+    expect(mockRecordOffer).not.toHaveBeenCalled();
+    // Released once the card rendered, before the offers are read.
+    expect(held).toBe(false);
+    await act(async () =>
+      resolve({ widgetRung: null, context: { ...card, offers: { ...NO_OFFERS, anchor: DEFAULT_ANCHOR } } }),
+    );
+    expect(screen.getByText(EN["se.first2"])).toBeTruthy();
+    expect(screen.getByText("Tomorrow")).toBeTruthy();
+    expect(mockRecordOffer).toHaveBeenCalledWith(db, "intention", "shown", SE_TODAY);
+    expect(mockSpeech).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for what is left today when the card's title depends on it (GR2-03)", async () => {
+    let resolve: (value: unknown) => void = () => undefined;
+    let onCard: ((value: unknown) => void) | undefined;
+    mockLoad.mockImplementation((_db: unknown, _input: unknown, options: { onCard?: (value: unknown) => void }) => {
+      onCard = options.onCard;
+      return new Promise((done) => (resolve = done));
+    });
+    // An ordinary kept day: the title is "kept" with pages left, or "full" with nothing left.
+    const input = seResult(seOverview(steady(20)));
+    const pages = { done: 2, total: 5 };
+    const card = seContext({ pages, celebrated: seShownBefore(input.overview!), celebratedRead: true, offers: { ...NO_OFFERS, shownToday: true } });
+    expect(cardSettledWithoutRemaining(input, card)).toBe(false);
+    render(<SessionHabitCards input={input} db={db} language="en" isDark={false} s={strings.en} />);
+    await act(async () => onCard?.({ widgetRung: null, context: card }));
+    expect(screen.queryByText(/2 of 5/)).toBeNull();
+    expect(mockSpeech).not.toHaveBeenCalled();
+    await act(async () => resolve({ widgetRung: null, context: { ...card, remaining: 3, offers: NO_OFFERS } }));
+    expect(sessionEndModel(input, { ...card, remaining: 3 }).card?.title.key).toBe("se.kept");
+    expect(screen.getByText(sessionEndModel(input, { ...card, remaining: 3 }).card!.title.text)).toBeTruthy();
+  });
+
+  it("releases the hold when the session end closes before its card loads (GR2-03)", async () => {
+    mockLoad.mockReturnValue(new Promise(() => undefined));
+    let held = true;
+    const view = render(
+      <SessionHabitCards input={seResult(seOverview(steady(20)))} db={db} language="en" isDark={false} s={strings.en} />,
+    );
+    void afterHeldWork().then(() => (held = false));
+    await act(async () => undefined);
+    expect(held).toBe(true);
+    view.unmount();
+    await act(async () => undefined);
+    expect(held).toBe(false);
   });
 
   it("offers the goal as the user's intention with Not now holding it, in Arabic", async () => {

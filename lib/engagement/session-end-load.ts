@@ -23,12 +23,14 @@ import {
   GOAL_LATER_DAYS,
   KHATM_KEY,
   khatmStateOf,
+  NO_OFFERS,
   SESSION_POOL_SLOT,
   SESSION_SPEECH_MEMORY_DAYS,
   SESSION_SURFACE,
   type SessionEndContext,
   type SessionPoolClip,
   type SessionOfferKind,
+  type SessionOfferState,
   type SessionResult,
   type SessionTotals,
 } from "@/lib/engagement/session-end";
@@ -38,6 +40,7 @@ import { ENGAGEMENT_LISTENER_KEY, markCelebrated, readCelebrated } from "@/lib/h
 import { OFF_APP_PREFIX } from "@/lib/habit/off-app";
 import { DECLARED_WHOLE_QURAN_KEY, isFullHafiz } from "@/lib/hifz/memorized-ayahs";
 import { loadTodayWird } from "@/lib/hifz/pages";
+import type { HifzPlan } from "@/lib/hifz/plan";
 import { rescheduleReminders } from "@/lib/notifications/schedule";
 import { readOptInPrompts, readPermissionPrompt } from "@/lib/notifications/permission";
 import { reminderPlatform } from "@/lib/notifications/platform";
@@ -164,42 +167,62 @@ export type SessionEndLoad = Readonly<{
   widgetRung: WidgetOfferRung | null;
 }>;
 
-/** Everything the session end reads, once per result. A part that fails reads as not there. */
+/**
+ * GR2-03: the first stage, everything the result card reads but what is left in today's plan
+ * (`remaining`, null here): the title, Zayt, the milestones, the totals and the month. That count
+ * needs the resolver (lib/study/resolve.ts), the slowest read at the session end, which the session's
+ * own next-step buttons run at the same moment; it is read next, with the offers. The card shows at
+ * this stage when it does not depend on the count (cardSettledWithoutRemaining), so a celebration
+ * shows first. Its offers are held back (shownToday) until the second stage has read them; an offer
+ * only ever sits below the card, so nothing on the card moves.
+ */
+export type SessionEndCardLoad = Readonly<{
+  context: SessionEndContext;
+  /** Today's plan, which the pace check in the second stage compares. */
+  plan: HifzPlan | null;
+}>;
+
+const HELD_OFFERS: SessionOfferState = { ...NO_OFFERS, shownToday: true };
+
+/** Everything the session end reads, once per result: the card, then the count left and its offers. A part that fails reads as not there. */
 export async function loadSessionEndContext(
   db: AppDatabase,
   result: SessionResult,
-  { language, now = new Date() }: { language: "en" | "ar"; now?: Date },
+  {
+    onCard,
+    ...options
+  }: {
+    language: "en" | "ar";
+    now?: Date;
+    /** GR2-03: called with the first stage, so the card can show before the rest is read. */
+    onCard?: (load: SessionEndLoad) => void;
+  },
 ): Promise<SessionEndLoad> {
+  const card = await loadSessionEndCard(db, result, options);
+  onCard?.({ context: card.context, widgetRung: null });
+  return loadSessionEndOffers(db, result, card, options);
+}
+
+/** What is left in today's plan, as Home's resolver counts it; null when the resolver failed. */
+async function readRemaining(db: AppDatabase, now: Date): Promise<number | null> {
+  const study = await loadStudyState(db, now);
+  if (study.step.kind === "home" && study.step.reason === "failed") return null;
+  return study.planLeft + (study.queue?.leftAtBase ?? 0);
+}
+
+/** The first stage (GR2-03): the reads behind the result card, in two parallel rounds. */
+export async function loadSessionEndCard(
+  db: AppDatabase,
+  result: SessionResult,
+  { language, now = new Date() }: { language: "en" | "ar"; now?: Date },
+): Promise<SessionEndCardLoad> {
   const overview = result.overview;
   const today = overview?.today ?? localDateOf(now);
+  const settings = overview?.settings ?? null;
   // D-38: the cached copy packs join the pools before a line is picked.
   await loadCopyPacks(db);
-  const [
-    row,
-    study,
-    wird,
-    celebratedRead,
-    allPicks,
-    poolBefore,
-    offersToday,
-    notes,
-    address,
-    prefs,
-    permission,
-    goalLater,
-    calendar,
-    listener,
-    listenerShown,
-    widgetRecord,
-    pinAvailable,
-    declined,
-    reason,
-    location,
-    declaredWhole,
-    fullQuran,
-  ] = await Promise.all([
+  const [row, wird, celebratedRead, allPicks, poolBefore, notes, address, declaredWhole] = await Promise.all([
     quiet(readSessionRow(db, result, today), null),
-    quiet(loadStudyState(db, now), null),
     quiet(loadTodayWird(db, now), null),
     readCelebrated(db).then(
       (keys) => ({ keys, read: true }),
@@ -210,39 +233,28 @@ export async function loadSessionEndContext(
     ),
     quiet(readPicks(db, SESSION_SURFACE, addDays(today, -SESSION_SPEECH_MEMORY_DAYS)), []),
     quiet(readLastPickBefore(db, { surface: SESSION_SURFACE, slot: SESSION_POOL_SLOT, before: today }), null),
-    quiet(readEngagementLog(db, { kinds: ["offer"], since: today }), []),
     quiet(readSetting(db, SESSION_NOTES_KEY), null),
     quiet(readAddressForm(db), { form: "m" as const, chosen: false }),
-    quiet(readReminderPrefs(db), null),
-    quiet(readPermissionPrompt(db, { now }), null),
-    quiet(readSetting(db, GOAL_LATER_KEY), null),
-    quiet(readSetting(db, CALENDAR_OFFER_KEY), "unknown"),
-    quiet(readSetting(db, ENGAGEMENT_LISTENER_KEY), null),
-    quiet(readSetting(db, LISTENER_PROMPT_KEY), null),
-    quiet(readWidgetOffer(db), { shown: [], ended: true }),
-    quiet(widgetPinAvailable(), false),
-    quiet(notificationsDeclined(db), false),
-    quiet(readSetting(db, REASON_KEY), "unknown"),
-    quiet(readPrayerLocation(db), null),
     quiet(readSetting(db, DECLARED_WHOLE_QURAN_KEY), null),
-    // 6.5 khatm: read on every plan, since settings.hafiz is set only for a review-only plan.
-    quiet(isFullHafiz(db), false),
   ]);
-  const settings = overview?.settings ?? null;
   const celebrated = celebratedRead.keys;
-  const surahNowSteady = row ? await quiet(readSteadySurahName(db, row.id, language), null) : null;
   // GR2-02: a khatm whose session end closed before its card filled is still owed for 7 days, so the
   // window starts a week back (the session's own start is always inside it).
   const khatmSince = new Date(now.getTime() - MISSED_MOMENT_DAYS * DAY_MS).toISOString();
-  const completedHere =
-    celebratedRead.read && fullQuran && !celebrated.has(KHATM_KEY)
-      ? await quiet(completedQuranDuring(db, row && row.started_at < khatmSince ? row.started_at : khatmSince), false)
-      : false;
-  const pace =
-    wird && settings && !settings.settingsLocked ? await quiet(observePace(db, wird.plan, settings.hafiz), null) : null;
-  const tally =
+  // 6.5 khatm: once it is recorded, or the keys could not be read, khatmStateOf says nothing, so the
+  // whole-Quran reads are skipped (GR2-03). isFullHafiz is read on every plan otherwise, since
+  // settings.hafiz is set only for a review-only plan.
+  const khatmOpen = celebratedRead.read && !celebrated.has(KHATM_KEY);
+  const khatmRead = async (): Promise<{ fullQuran: boolean; completedHere: boolean }> => {
+    if (!khatmOpen || !(await quiet(isFullHafiz(db), false))) return { fullQuran: false, completedHere: false };
+    const since = row && row.started_at < khatmSince ? row.started_at : khatmSince;
+    return { fullQuran: true, completedHere: await quiet(completedQuranDuring(db, since), false) };
+  };
+  const [surahNowSteady, { fullQuran, completedHere }, tally] = await Promise.all([
+    row ? quiet(readSteadySurahName(db, row.id, language), null) : null,
+    khatmRead(),
     overview && settings && !result.event
-      ? await quiet(
+      ? quiet(
           readWirdTally(db, {
             day: overview.streak.makeUpPending ? addDays(today, -1) : today,
             makeUp: overview.streak.makeUpPending,
@@ -250,7 +262,8 @@ export async function loadSessionEndContext(
           }),
           null,
         )
-      : null;
+      : null,
+  ]);
   const days = overview?.days ?? [];
   const month =
     overview && settings
@@ -262,15 +275,7 @@ export async function loadSessionEndContext(
           makeUpDate: overview.streak.makeUpPending ? addDays(today, -1) : null,
         })
       : null;
-  const lifetime = lifetimeThrough(new Map(days.map((day) => [day.localDate, day])), today);
-  const widgetRung = pinAvailable
-    ? widgetOfferRung({ record: widgetRecord, lifetime, today, notificationsDeclined: declined })
-    : null;
   const hijri = settings ? hijriDateOf(addDays(today, settings.hijriOffset)) : null;
-  const remaining =
-    study && !(study.step.kind === "home" && study.step.reason === "failed")
-      ? study.planLeft + (study.queue?.leftAtBase ?? 0)
-      : null;
   const pages = wird && wird.plan.unit !== "ayah" ? { done: wird.done.length, total: wird.total } : null;
   let notesSeen: Record<string, LocalDate> = {};
   try {
@@ -283,7 +288,6 @@ export async function loadSessionEndContext(
   const poolToday = allPicks.find((pick) => pick.slot === SESSION_POOL_SLOT && pick.localDate === today)?.key ?? null;
   const todaySpeech: Record<string, string> = {};
   for (const pick of picks) if (pick.localDate === today && pick.slot && pick.key) todaySpeech[pick.slot] = pick.key;
-  const listenerName = settings?.profile === "child" ? null : listener?.trim() ? listener.trim() : null;
   // 6.5 khatm (GR1-06): see khatmStateOf.
   const khatm = !celebratedRead.read ? null : khatmStateOf({
     hafiz: fullQuran,
@@ -292,14 +296,14 @@ export async function loadSessionEndContext(
     completedHere,
   });
   return {
-    widgetRung,
+    plan: wird?.plan ?? null,
     context: {
       now,
       language,
       address: address.form,
       totals: totalsOf(row, result.durationMs),
       surahNowSteady,
-      remaining,
+      remaining: null,
       pages,
       planUnit: wird?.plan.unit ?? null,
       tally,
@@ -315,6 +319,67 @@ export async function loadSessionEndContext(
       },
       poolClip: { today: poolToday, before: poolBefore },
       notesSeen,
+      offers: HELD_OFFERS,
+      ramadanDay: hijri?.month === RAMADAN_MONTH ? hijri.day : null,
+      khatm,
+    },
+  };
+}
+
+/** The second stage (GR2-03): what is left today and the reads behind the one offer, merged into the card's context. */
+export async function loadSessionEndOffers(
+  db: AppDatabase,
+  result: SessionResult,
+  card: SessionEndCardLoad,
+  { now = card.context.now }: { now?: Date } = {},
+): Promise<SessionEndLoad> {
+  const overview = result.overview;
+  const today = overview?.today ?? localDateOf(now);
+  const settings = overview?.settings ?? null;
+  const [
+    offersToday,
+    prefs,
+    permission,
+    goalLater,
+    calendar,
+    listener,
+    listenerShown,
+    widgetRecord,
+    pinAvailable,
+    declined,
+    reason,
+    location,
+    pace,
+    remaining,
+  ] = await Promise.all([
+    quiet(readEngagementLog(db, { kinds: ["offer"], since: today }), []),
+    quiet(readReminderPrefs(db), null),
+    quiet(readPermissionPrompt(db, { now }), null),
+    quiet(readSetting(db, GOAL_LATER_KEY), null),
+    quiet(readSetting(db, CALENDAR_OFFER_KEY), "unknown"),
+    quiet(readSetting(db, ENGAGEMENT_LISTENER_KEY), null),
+    quiet(readSetting(db, LISTENER_PROMPT_KEY), null),
+    quiet(readWidgetOffer(db), { shown: [], ended: true }),
+    quiet(widgetPinAvailable(), false),
+    quiet(notificationsDeclined(db), false),
+    quiet(readSetting(db, REASON_KEY), "unknown"),
+    quiet(readPrayerLocation(db), null),
+    card.plan && settings && !settings.settingsLocked
+      ? quiet(observePace(db, card.plan, settings.hafiz), null)
+      : null,
+    quiet(readRemaining(db, now), null),
+  ]);
+  const days = overview?.days ?? [];
+  const lifetime = lifetimeThrough(new Map(days.map((day) => [day.localDate, day])), today);
+  const widgetRung = pinAvailable
+    ? widgetOfferRung({ record: widgetRecord, lifetime, today, notificationsDeclined: declined })
+    : null;
+  const listenerName = settings?.profile === "child" ? null : listener?.trim() ? listener.trim() : null;
+  return {
+    widgetRung,
+    context: {
+      ...card.context,
+      remaining,
       offers: {
         pace,
         // D-55: Home's first-week invite (GR1-03) is that day's one offer too.
@@ -336,8 +401,6 @@ export async function loadSessionEndContext(
         listenerShownOn: listenerShown,
         reasonDone: reason !== null,
       },
-      ramadanDay: hijri?.month === RAMADAN_MONTH ? hijri.day : null,
-      khatm,
     },
   };
 }

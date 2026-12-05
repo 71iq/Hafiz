@@ -687,6 +687,32 @@ function intentionDue(facts: EngagementFacts, context: SessionEndContext): boole
  * The session end for `result`. With no overview (a failed read) only the rest suggestion and the
  * struggle card can show, as before.
  */
+/**
+ * GR2-03: whether the result card, Zayt and the khatm are the same whatever is left in today's plan
+ * (`remaining`, which needs the resolver: the slowest read at the session end). When they are, the
+ * card shows before that read returns; when the title or Zayt depend on it (a full day, a kept day),
+ * the card waits for it. Offers are left out: they come with the second stage.
+ */
+export function cardSettledWithoutRemaining(result: SessionResult, context: SessionEndContext): boolean {
+  const view = (remaining: number | null) => {
+    const model = sessionEndModel(result, { ...context, remaining });
+    return JSON.stringify([
+      model.card,
+      model.moment,
+      model.zayt,
+      model.khatm,
+      model.rest,
+      model.struggle,
+      model.speech,
+      model.poolClip,
+      model.celebrations,
+      model.firstShown,
+    ]);
+  };
+  const none = view(null);
+  return none === view(0) && none === view(1);
+}
+
 export function sessionEndModel(result: SessionResult, context: SessionEndContext): SessionEndModel {
   const effort = sessionEffort(result);
   const overview = result.overview;

@@ -6,6 +6,7 @@ import { subscribeReviewActivity } from "@/lib/fsrs/review-events";
 import { deviceZoneKey, localDateOf } from "@/lib/habit/dates";
 import { useLocalToday } from "@/lib/habit/use-day-boundary";
 import { subscribeHabitChanged } from "@/lib/habit/use-habit-overview";
+import { runAfterHeldWork } from "@/lib/engagement/session-end-hold";
 import { subscribeRemindersRescheduled } from "@/lib/notifications/events";
 import { useSettings } from "@/lib/settings/context";
 import { subscribeSyncCompleted } from "@/lib/sync/events";
@@ -52,9 +53,16 @@ export function useWidgetPublishing(): void {
       cancelSettle();
       void publishWidget(db);
     };
+    let stopped = false;
+    // GR2-03: a settled republish waits while the session end's card loads (session-end-hold).
     const settleThenPublish = () => {
       cancelSettle();
-      settleTimer = setTimeout(publish, SETTLE_MS);
+      settleTimer = setTimeout(() => {
+        settleTimer = null;
+        runAfterHeldWork(() => {
+          if (!stopped) void publishWidget(db);
+        });
+      }, SETTLE_MS);
     };
 
     let zone = deviceZoneKey();
@@ -97,6 +105,7 @@ export function useWidgetPublishing(): void {
     const unsubscribeReminders = subscribeRemindersRescheduled(settleThenPublish);
     const unsubscribePlacement = widgetPlatform.subscribePlacement(publish);
     return () => {
+      stopped = true;
       owner.abort();
       cancelSettle();
       appState.remove();
