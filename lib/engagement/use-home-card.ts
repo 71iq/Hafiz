@@ -54,6 +54,10 @@ export function useHomeCard(
   db: AppDatabase,
   overview: HabitOverview | null,
   inputs: HomeCardInputs,
+  options: Readonly<{
+    /** Whether Home is the screen in front. Left out, it always is. */
+    focused?: Readonly<{ current: boolean }>;
+  }> = {},
 ): { card: HomeCard | null; failed: boolean; pending: boolean; actions: HomeCardActions } {
   const [context, setContext] = useState<Readonly<{ for: HabitOverview; value: HomeCardContext }> | null>(null);
   // The overview whose context failed to load, so the held card does not stand in for it.
@@ -88,8 +92,17 @@ export function useHomeCard(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [db, overview, reload]);
 
-  // 6.9, 3.17: a link pull that changed the buddy row or brought a cheer reloads the card.
-  useEffect(() => subscribeLinksChanged(() => setReload((value) => value + 1)), []);
+  // 6.9, 3.17: a link pull that changed the buddy row or brought a cheer reloads the card. Behind
+  // another screen it waits: a reload would read moments owed now (a khatm a running session is about
+  // to show) and record them unseen. Focus brings a new overview, which reloads the card anyway.
+  const focusRef = options.focused;
+  useEffect(
+    () =>
+      subscribeLinksChanged(() => {
+        if (!focusRef || focusRef.current) setReload((value) => value + 1);
+      }),
+    [focusRef],
+  );
 
   const ready = overview && context?.for === overview ? context.value : null;
   // A model that cannot be built leaves Home without the card rather than without Home.

@@ -6,6 +6,7 @@ import { act, renderHook } from "@testing-library/react-native";
 import type { AppDatabase } from "@/lib/database/types";
 import type { HabitOverview } from "@/lib/habit/queries";
 import { buildHomeCard, loadHomeCardContext } from "@/lib/engagement/home-load";
+import { emitLinksChanged } from "@/lib/engagement/links-read";
 import { useHomeCard, type HomeCardInputs } from "@/lib/engagement/use-home-card";
 
 jest.mock("@/lib/engagement/home-load", () => ({
@@ -173,4 +174,23 @@ test("a card that failed is not pending, so the banner may stand in for it", asy
   expect(result.current.failed).toBe(true);
   expect(result.current.pending).toBe(false);
   warn.mockRestore();
+});
+
+test("a links change while Home is behind another screen waits for focus to reload the card (GR2-02 review)", async () => {
+  // A reload behind a session would read an owed khatm that session is about to show and record it.
+  jest.mocked(loadHomeCardContext).mockReset().mockResolvedValue({ todaySpeech: {} } as never);
+  const today = overviewOn("2026-12-05", "today");
+  const focused = { current: true };
+  renderHook(() => useHomeCard(db, today, inputs, { focused }));
+  await act(async () => {});
+  expect(loadHomeCardContext).toHaveBeenCalledTimes(1);
+
+  focused.current = false;
+  await act(async () => emitLinksChanged());
+  expect(loadHomeCardContext).toHaveBeenCalledTimes(1);
+
+  // Focused, a links change reloads as before.
+  focused.current = true;
+  await act(async () => emitLinksChanged());
+  expect(loadHomeCardContext).toHaveBeenCalledTimes(2);
 });

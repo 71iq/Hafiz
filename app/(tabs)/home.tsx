@@ -710,19 +710,24 @@ export default function HomeScreen() {
     failed: homeCardFailed,
     pending: homeCardPending,
     actions: homeCardActions,
-  } = useHomeCard(db, habit, {
-    language: uiLanguage,
-    step,
-    planUnit,
-    // Unknown while the wird loads; without a plan there is no wird review to wait for.
-    wirdLeft: wird === undefined || (wird !== null && reviewLeftToday(wird, { remediationDue, ayahReviewsDue })),
-    planLeft: homeCardPlanLeft,
-    newLinesLeft: wird ? Math.max(0, wird.newLines - wird.memorizeLinesToday) : 0,
-    hasMemorized: memorizedCards > 0 || (wird?.memorizedPages ?? 0) > 0,
-    showZayt,
-    graceNoteDismissed: !!habit && habit.recentGraceDay !== null && graceNoteSeen === habit.recentGraceDay,
-    welcomeBack: welcomeBack === "engagement",
-  });
+  } = useHomeCard(
+    db,
+    habit,
+    {
+      language: uiLanguage,
+      step,
+      planUnit,
+      // Unknown while the wird loads; without a plan there is no wird review to wait for.
+      wirdLeft: wird === undefined || (wird !== null && reviewLeftToday(wird, { remediationDue, ayahReviewsDue })),
+      planLeft: homeCardPlanLeft,
+      newLinesLeft: wird ? Math.max(0, wird.newLines - wird.memorizeLinesToday) : 0,
+      hasMemorized: memorizedCards > 0 || (wird?.memorizedPages ?? 0) > 0,
+      showZayt,
+      graceNoteDismissed: !!habit && habit.recentGraceDay !== null && graceNoteSeen === habit.recentGraceDay,
+      welcomeBack: welcomeBack === "engagement",
+    },
+    { focused },
+  );
 
   const dismissGraceNote = useCallback(() => {
     const seen = habit?.recentGraceDay;
