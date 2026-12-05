@@ -150,10 +150,12 @@ export function WirdStreakCard({
   const track = isDark ? "#3f3f46" : "#e7e1d8";
   const [rulesOpen, setRulesOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  // GR2-02: an owed khatm opens its own screen on Home until Done.
-  const [khatmClosed, setKhatmClosed] = useState<object | null>(null);
+  // GR2-02: an owed khatm opens its own screen on Home until Done. Done is kept by the moment's keys,
+  // since each rebuild of the card (a phase, noon, the cutoff) makes a new moment for the same khatm.
+  const [khatmClosed, setKhatmClosed] = useState<string | null>(null);
   const moment = model.moment;
-  const khatmOpen = !!moment?.khatm && khatmClosed !== moment;
+  const momentId = moment ? moment.keys.join("|") : null;
+  const khatmOpen = !!moment?.khatm && khatmClosed !== momentId;
   const { goal, graceHeld } = overview;
   const zayt = zaytHere ? model.zayt : null;
 
@@ -335,14 +337,14 @@ export function WirdStreakCard({
       {moment?.khatm ? (
         <KhatmMoment
           open={khatmOpen}
-          onClose={() => setKhatmClosed(moment)}
+          onClose={() => setKhatmClosed(momentId)}
           title={moment.khatm.title.text}
           dua={moment.khatm.dua?.text ?? null}
           language={language}
           showZayt={overview.settings.showZayt === true}
           zaytSounds={overview.settings.zaytSounds === true}
           lifetimeTier={model.zayt?.growth ?? 0}
-          presentationId={`home:${moment.keys.join("|")}`}
+          presentationId={`home:${momentId}`}
           canShare={overview.settings.profile !== "child"}
           onCopied={onToast ? () => onToast(s.copied) : undefined}
         />

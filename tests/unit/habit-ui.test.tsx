@@ -201,12 +201,21 @@ function renderCard(
   build: Parameters<typeof homeCard>[2] = {},
   now = afternoon,
 ) {
-  const card = homeCard(value, language, { now, ...build });
-  return render(
+  return render(cardTree(value, language, homeCard(value, language, { now, ...build }).model, handlers));
+}
+
+/** The streak card for a built model, so a test can rerender it with a rebuilt one. */
+function cardTree(
+  value: HabitOverview,
+  language: "en" | "ar",
+  model: ReturnType<typeof homeCard>["model"],
+  handlers: Partial<React.ComponentProps<typeof WirdStreakCard>> = {},
+) {
+  return (
     <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
     <DirectionProvider dir={language === "ar" ? "rtl" : "ltr"}>
       <WirdStreakCard
-        model={card.model}
+        model={model}
         overview={value}
         language={language}
         isDark={false}
@@ -221,7 +230,7 @@ function renderCard(
         {...handlers}
       />
     </DirectionProvider>
-    </SafeAreaProvider>,
+    </SafeAreaProvider>
   );
 }
 
@@ -387,6 +396,12 @@ describe("an owed moment on Home (GR2-02)", () => {
     expect(view.getByTestId("session-khatm-dua")).toBeTruthy();
     expect(view.queryByTestId("home-moment")).toBeNull();
     fireEvent.press(view.getByText(strings[language]["se.khatm.done"]));
+    expect(view.queryByTestId("khatm-moment")).toBeNull();
+    // The phase timer rebuilds the card from the same context, which still owes the khatm: a new
+    // moment object with the same keys. Done keeps it closed (GR2-02 review).
+    const evening = homeCard(value, language, { now: atLocalTime(TODAY, 19 * 60), context: owedRead(all, true) });
+    expect(evening.model.moment?.khatm).toBeTruthy();
+    view.rerender(cardTree(value, language, evening.model));
     expect(view.queryByTestId("khatm-moment")).toBeNull();
   });
 });
