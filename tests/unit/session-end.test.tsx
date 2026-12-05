@@ -590,6 +590,7 @@ describe("one mention and owed moments at the session end (GR2-02)", () => {
       .filter((text): text is string => !!text)
       .join(" | ");
   const count = (text: string, figure: string) => text.split(figure).length - 1;
+  const lineKeys = (m: ReturnType<typeof model>) => m.card?.lines.map((line) => line.key) ?? [];
 
   it.each([
     [100, "en", "100", "100 days in a row!"],
@@ -597,10 +598,13 @@ describe("one mention and owed moments at the session end (GR2-02)", () => {
     [365, "en", "365", "365 days in a row!"],
     [365, "ar", "٣٦٥", "٣٦٥ يومًا على التوالي!"],
   ] as const)("names day %i once, in the title, with no next stop (%s)", (days, language, figure, title) => {
-    // The whole history is this run, so the streak and the wird days reach the same number.
-    const m = model(seRun(SE_TODAY, days), { language });
+    // The whole history is this run, so the streak and the wird days reach the same number. A goal
+    // set before the run counts from the run's first day, so its progress is the same number too.
+    const goal = { target: 500, start: addDays(SE_TODAY, -(days + 30)) };
+    const m = model(seRun(SE_TODAY, days), { language }, {}, { goal });
     expect(m.card?.title.text).toBe(title);
     expect(count(said(m), figure)).toBe(1);
+    expect(lineKeys(m)).not.toContain("habitGoalProgress");
     expect(m.keys).not.toContain("se.milestone.next");
     expect(m.keys).not.toContain("se.lifetimeMilestone");
     expect(m.keys).not.toContain("se.lifetime");
@@ -612,6 +616,18 @@ describe("one mention and owed moments at the session end (GR2-02)", () => {
     expect(m.celebrations).toEqual(
       expect.arrayContaining([celebratedKey(addDays(SE_TODAY, -(days - 1)), days), celebratedKey("life", days)]),
     );
+  });
+
+  it("says a running goal's progress only when it is not the title's number", () => {
+    // A 50-day goal set before this run: day 30's title names 30, so "Goal: day 30 of 50" would repeat it.
+    const before = model(steady(30), {}, {}, { goal: { target: 50, start: addDays(SE_TODAY, -60) } });
+    expect(before.card?.title.text).toBe("30 days in a row!");
+    expect(lineKeys(before)).not.toContain("habitGoalProgress");
+    expect(count(said(before), "30")).toBe(1);
+    // A goal set during the run counts from its own start, a different number, so it is said.
+    const later = model(steady(30), {}, {}, { goal: { target: 50, start: addDays(SE_TODAY, -9) } });
+    expect(lineKeys(later)).toContain("habitGoalProgress");
+    expect(said(later)).toContain("Goal: day 10 of 50");
   });
 
   it("brings back a milestone whose session end closed before its card filled, once, with its weekday", () => {

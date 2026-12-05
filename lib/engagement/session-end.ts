@@ -1114,9 +1114,10 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
         push(line("se.near", { kDays: facts.streakMilestoneIn, milestone: facts.nextMilestone }));
       }
     }
-    // The goal's progress (STR-19), while it runs.
+    // The goal's progress (STR-19), while it runs, unless it is a count the card already names: a
+    // goal set before the run counts from the run's first day, so its day is the streak's.
     const goal = overview.goal;
-    if (showStreak && goal && !goal.reached)
+    if (showStreak && goal && !goal.reached && !named.has(goal.done))
       push(deployedLine("habitGoalProgress", { done: goal.done, target: goal.target }, language));
     // 6.6: the expectation line, once, between lifetime 30 and 40.
     const seenExpect = context.notesSeen.expect;
