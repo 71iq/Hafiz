@@ -53,6 +53,8 @@ The line is short and follows the same urgency. A done day gets a short line of 
 
 The 4×2 widget from 130 dp tall adds a week row: the last seven days with today last, each under its weekday letter. A recited day is a small lit flame, a day kept by grace, an excuse or a pause is a soft dot, today's open day is the ember, and any other day is an empty ring. Nothing marks a day as missed.
 
+While the month goal is on and can still fill, or has filled, the 4×2 widget also shows the month ring (timeline version 5, `month`): a ring filled to the month's share beside "This month: 18 of 24", or "18 of 24" where that does not fit on one line at the system font scale. A met month shows the month-ring mark. The 210 dp tall sizes show the ring above the week row; the 170 dp and 130 dp sizes show it in the week row's place, so the column never grows. With Show numbers off there is no ring. The spoken label names the month either way.
+
 ## State, sky and Zayt
 
 Each entry uses the same habit projection and review-left rules as Home. **Wird** means the page review for a page plan and the ayah review otherwise. An onboarding or review session already in progress keeps its place.
