@@ -9,7 +9,15 @@ import type { MonthGoal } from "@/lib/engagement/month";
 import { isLifetimeMilestone, type EngagementFacts } from "@/lib/engagement/facts";
 import { dayInstant, selectDatedLine, type LineUse } from "@/lib/engagement/select";
 import { welcomeBackTier } from "@/lib/engagement/welcome-back";
-import { fullMinimum, makeUpStep, minimumLeft } from "@/lib/engagement/step";
+import {
+  type ForecastPlan,
+  fullMinimum,
+  makeUpStep,
+  minimumLeft,
+  stepAmountOn,
+  stepIsOtherPath,
+  type StepText,
+} from "@/lib/engagement/step";
 import { minimumOn, type LighterStart, type WirdTally } from "@/lib/habit/minimum";
 import { addDays, weekdayOf, type LocalDate } from "@/lib/habit/dates";
 import { isStreakMilestone } from "@/lib/habit/milestones";
@@ -69,6 +77,13 @@ export type WidgetMoment = Readonly<{
   month?: MonthGoal | null;
 }>;
 
+/** GR3: what stepAmountOn reads besides the date and its minimum (readTodayStep and the hifz plan). */
+export type WidgetStepSource = Readonly<{
+  todayStep: StepText | null;
+  plan: ForecastPlan | null;
+  hasMemorized: boolean;
+}>;
+
 /** A Later reminder waiting on this device (notif_remind_later). */
 export type WidgetLater = Readonly<{ at: Date; localDate: LocalDate }>;
 
@@ -83,6 +98,11 @@ export type WidgetCopyInput = Readonly<{
   minimum?: Readonly<{ pages: number; minutes: number }>;
   /** LR-6: a lighter week; each entry date weighs its own minimum (minimumOn). */
   lighter?: LighterStart | null;
+  /**
+   * GR3: today's step as Home words it and the plan later dates forecast from, so the widget names
+   * the step Home and the reminders name (stepAmountOn). Left out, the step is the minimum.
+   */
+  stepSource?: WidgetStepSource | null;
   /** Show streak (6.10): the count becomes wird days and no stake line shows. Shown when left out. */
   showStreak?: boolean;
   /** D-53 calm evenings: no stake line and no escalation past steady. Off when left out. */
@@ -692,9 +712,22 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
   // Today the step is what is left of the minimum after today's own progress; later dates need all of it.
   const tally = date === input.plan.date ? (input.plan.tally ?? null) : null;
   const progress = tally !== null && !tally.memorizeStep && (tally.pageUnits > 0 || tally.countedMs > 0);
-  const stepLeft = progress ? minimumLeft(minimum, tally, unit) : null;
+  // GR3: the step Home and the reminders name for this date (new lines on a memorize day). A step on
+  // another path than the minimum keeps its words through partial review, as Home's does.
+  const source = input.stepSource ?? null;
+  const shared = stepAmountOn({
+    date,
+    today: input.plan.date,
+    todayStep: source?.todayStep ?? null,
+    plan: source?.plan ?? null,
+    minimum,
+    unit,
+    facts: {},
+    hasMemorized: source?.hasMemorized ?? true,
+  });
+  const stepLeft = progress && !stepIsOtherPath(shared) ? minimumLeft(minimum, tally, unit) : null;
   const values: CopyValues = {
-    step: showNumbers ? (stepLeft ?? fullMinimum(minimum, unit)) : null,
+    step: showNumbers ? (stepLeft ?? shared) : null,
     makeUpStep: showNumbers ? makeUpStep(minimum, minimumOn(saved, input.lighter, addDays(date, 1)), unit) : null,
     time: !showNumbers
       ? null

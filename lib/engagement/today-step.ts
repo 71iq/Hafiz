@@ -22,7 +22,10 @@ export type TodayStep = Readonly<{
 
 const NO_TALLY: WirdTally = { pageUnits: 0, countedMs: 0, memorizeStep: false };
 
-/** Today's step, or null when a read fails; the planner then names the full minimum, as before. */
+/**
+ * Today's step, or null when a read fails; the planner then names the full minimum, as before. The
+ * reminder planner and the widget both read it (GR3), so they name the step Home names.
+ */
 export async function readTodayStep(db: AppDatabase, now: Date): Promise<TodayStep | null> {
   try {
     const [study, wird, overview, memorizedCards] = await Promise.all([

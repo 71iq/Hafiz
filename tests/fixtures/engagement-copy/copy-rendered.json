@@ -7356,20 +7356,20 @@
   "ar {\"unit\":\"fewCards\"}": "اليوم: بطاقات قليلة"
  },
  "w.steady2": {
-  "en {\"unit\":\"pages\",\"pages\":1}": "Minimum: 1 page",
-  "ar {\"unit\":\"pages\",\"pages\":1}": "الحد الأدنى: صفحة واحدة",
-  "en {\"unit\":\"pages\",\"pages\":2}": "Minimum: 2 pages",
-  "ar {\"unit\":\"pages\",\"pages\":2}": "الحد الأدنى: صفحتان",
-  "en {\"unit\":\"pages\",\"pages\":0.5}": "Minimum: half a page",
-  "ar {\"unit\":\"pages\",\"pages\":0.5}": "الحد الأدنى: نصف صفحة",
-  "en {\"unit\":\"lessThanPage\"}": "Minimum: less than a page",
-  "ar {\"unit\":\"lessThanPage\"}": "الحد الأدنى: أقل من صفحة",
-  "en {\"unit\":\"minutes\",\"minutes\":10}": "Minimum: 10 minutes",
-  "ar {\"unit\":\"minutes\",\"minutes\":10}": "الحد الأدنى: ١٠ دقائق",
-  "en {\"unit\":\"newLines\",\"lines\":3}": "Minimum: 3 new lines",
-  "ar {\"unit\":\"newLines\",\"lines\":3}": "الحد الأدنى: ٣ أسطر جديدة",
-  "en {\"unit\":\"fewCards\"}": "Minimum: a few cards",
-  "ar {\"unit\":\"fewCards\"}": "الحد الأدنى: بطاقات قليلة"
+  "en {\"unit\":\"pages\",\"pages\":1}": "Today's step: 1 page",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "خطوة اليوم: صفحة واحدة",
+  "en {\"unit\":\"pages\",\"pages\":2}": "Today's step: 2 pages",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "خطوة اليوم: صفحتان",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "Today's step: half a page",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "خطوة اليوم: نصف صفحة",
+  "en {\"unit\":\"lessThanPage\"}": "Today's step: less than a page",
+  "ar {\"unit\":\"lessThanPage\"}": "خطوة اليوم: أقل من صفحة",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "Today's step: 10 minutes",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "خطوة اليوم: ١٠ دقائق",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "Today's step: 3 new lines",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "خطوة اليوم: ٣ أسطر جديدة",
+  "en {\"unit\":\"fewCards\"}": "Today's step: a few cards",
+  "ar {\"unit\":\"fewCards\"}": "خطوة اليوم: بطاقات قليلة"
  },
  "w.graceStake": {
   "en {\"unit\":\"pages\",\"pages\":1}": "Keep grace: 1 page",
@@ -8306,6 +8306,22 @@
   "ar {\"unit\":\"newLines\",\"lines\":3}": "اليوم ٣ أسطر جديدة، والحد الأدنى ٣ أسطر جديدة",
   "en {\"unit\":\"fewCards\"}": "Today: a few cards, minimum a few cards",
   "ar {\"unit\":\"fewCards\"}": "اليوم بطاقات قليلة، والحد الأدنى بطاقات قليلة"
+ },
+ "wp.minimum": {
+  "en {\"unit\":\"pages\",\"pages\":1}": "Minimum: 1 page",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "الحد الأدنى: صفحة واحدة",
+  "en {\"unit\":\"pages\",\"pages\":2}": "Minimum: 2 pages",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "الحد الأدنى: صفحتان",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "Minimum: half a page",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "الحد الأدنى: نصف صفحة",
+  "en {\"unit\":\"lessThanPage\"}": "Minimum: less than a page",
+  "ar {\"unit\":\"lessThanPage\"}": "الحد الأدنى: أقل من صفحة",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "Minimum: 10 minutes",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "الحد الأدنى: ١٠ دقائق",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "Minimum: 3 new lines",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "الحد الأدنى: ٣ أسطر جديدة",
+  "en {\"unit\":\"fewCards\"}": "Minimum: a few cards",
+  "ar {\"unit\":\"fewCards\"}": "الحد الأدنى: بطاقات قليلة"
  },
  "wp.ayah": {
   "en": "Your review is ready",

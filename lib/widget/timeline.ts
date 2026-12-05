@@ -20,6 +20,7 @@ import {
   describeWidgetEntry,
   widgetPickId,
   type WidgetCopyInput,
+  type WidgetStepSource,
   type WidgetLater,
   type WidgetMoment,
   type WidgetPlanFacts,
@@ -61,6 +62,8 @@ export type WidgetBuildInput = Readonly<{
   minimum?: Readonly<{ pages: number; minutes: number }>;
   /** LR-6: a lighter week; each entry date weighs its own minimum (minimumOn). */
   lighter?: LighterStart | null;
+  /** GR3: Home's step for today and the plan later dates forecast from, as the reminders read them. */
+  stepSource?: WidgetStepSource | null;
   showStreak?: boolean;
   /** D-53 calm evenings: no stake lines. */
   calmEvenings?: boolean;
@@ -337,6 +340,7 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
     showNumbers: input.showNumbers,
     minimum: input.minimum,
     lighter: input.lighter,
+    stepSource: input.stepSource ?? null,
     showStreak: input.showStreak,
     calmEvenings: input.calmEvenings,
     calmEveningsOn: input.calmEveningsOn,

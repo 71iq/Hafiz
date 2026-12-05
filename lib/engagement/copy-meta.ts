@@ -1119,6 +1119,7 @@ export const COPY_META = {
   "w.offer.no": { surface: "widgetOther", family: "offer", voice: "plain" },
   "wp.next": { surface: "widgetOther", family: "page", voice: "plain" },
   "wp.today": { surface: "widgetOther", family: "page", voice: "plain" },
+  "wp.minimum": { surface: "widgetOther", family: "page", voice: "plain" },
   "wp.ayah": { surface: "widgetOther", family: "page", voice: "plain" },
   "wp.done": { surface: "widgetOther", family: "page", voice: "plain" },
   "wp.next.sitting": { surface: "widgetOther", family: "page", voice: "plain" },

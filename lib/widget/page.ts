@@ -191,7 +191,8 @@ function pageContent(
   else if (entry.state === "day_off") detail = null;
   else if (showNumbers && first && laterPage) detail = render("wp.today", { pages: laterPage.pages, step });
   else if (showNumbers && first && plan.pagesLeft > 0) detail = render("wp.today", { pages: plan.pagesLeft, step });
-  else if (showNumbers) detail = render("w.steady2", { step });
+  // GR3: this widget names the minimum itself; the Zayt widget's w.steady2 names Home's step.
+  else if (showNumbers) detail = render("wp.minimum", { step });
   return label(title, detail, entry.tap, makeUp);
 }
 

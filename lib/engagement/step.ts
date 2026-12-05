@@ -249,6 +249,35 @@ export type ForecastInput = Readonly<{
  * GR2-01: a memorize date names the plan's new lines, as describeStep names them on Home that day
  * (plannedNewLines, the portion buildDailyPlan gives a study day with room in the budget).
  */
+export type StepOnInput = Omit<ForecastInput, "todayStep" | "plan"> &
+  Readonly<{
+    /** describeStep's answer for today, or null when it could not be read. */
+    todayStep: StepText | null;
+    plan: ForecastPlan | null;
+    /** The plan's unit, for the minimum a step with no amount falls back to. */
+    unit: PlanUnit;
+  }>;
+
+/**
+ * GR2-01, GR3: the one {{step}} amount for a date, which the reminders and the widget both fill in.
+ * Today's is describeStep's (Home's), later dates' forecastStep's; a step with no amount (nothing
+ * due, a failed read) falls back to the minimum, as Home's card does.
+ */
+export function stepAmountOn(input: StepOnInput): StepAmount {
+  const { todayStep, minimum, unit } = input;
+  if (!todayStep) return fullMinimum(minimum, unit);
+  return forecastStep({ ...input, todayStep }).step ?? fullMinimum(minimum, unit);
+}
+
+/**
+ * GR3: a step that is not an amount of the minimum itself (new lines, a few cards). Home then words
+ * the minimum as the other way to keep the day ("Or any 1 page or 5 minutes"), so the card names
+ * one minimum, not two.
+ */
+export function stepIsOtherPath(step: StepAmount | null): boolean {
+  return step?.unit === "newLines" || step?.unit === "fewCards";
+}
+
 export function forecastStep(input: ForecastInput): StepText {
   const { date, plan, minimum } = input;
   if (date <= input.today) return input.todayStep;

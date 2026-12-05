@@ -346,6 +346,41 @@ describe("engagement 8.7 lines", () => {
     expect(stale.line).toMatch(/2\u00a0pages/);
   });
 
+  it("names Home's step on a memorize day, today and on later study days, instead of the minimum (GR3)", () => {
+    // A new user: nothing memorized, today's step is 7 new lines, the plan memorizes every weekday.
+    const stepSource = {
+      todayStep: {
+        key: "memorize" as const,
+        step: { unit: "newLines" as const, lines: 7 },
+        fullStep: null,
+        lighterStep: { unit: "pages" as const, pages: 0.5 },
+        surah: null,
+      },
+      plan: { method: "standard", unit: "page", newPerDay: 0.5, studyDays: [0, 1, 2, 3, 4, 5, 6] },
+      hasMemorized: false,
+    } as const;
+    for (const language of ["en", "ar"] as const) {
+      const options: WidgetOptions = { days: [], plan: pagePlan(D, 0), showZayt: false, language, stepSource };
+      const timeline = buildWidgetTimeline(widgetInput(options));
+      const today = entryAt(timeline, at(D, 9));
+      expect(today.line).toMatch(language === "en" ? /7\u00a0new lines/ : /٧\u00a0أسطر جديدة/);
+      expect(today.line).not.toMatch(/page|صفح/);
+      // Partial review on a memorize day keeps the step Home names, as Home's card does.
+      const partial = entryAt(
+        buildWidgetTimeline(
+          widgetInput({ ...options, plan: { ...pagePlan(D, 0), tally: { pageUnits: PAGE_UNITS / 2, countedMs: 0, memorizeStep: false } } }),
+        ),
+        at(D, 9),
+      );
+      expect(partial.line).toMatch(language === "en" ? /7\u00a0new lines/ : /٧\u00a0أسطر جديدة/);
+      const tomorrow = timeline.entries.find((entry) => entry.startsAt >= at(addDays(D, 1), 9).getTime());
+      expect(tomorrow?.line ?? "").not.toMatch(/page|صفح/);
+    }
+    // Without a step source (a failed read) the widget names the minimum, as before.
+    const fallback = entryFor("begin", { showZayt: false });
+    expect(fallback.line).toMatch(/1 page/);
+  });
+
   it("shows the full-day line on a full day and the eve line before a milestone", () => {
     expect(
       entryFor("done", { days: [...done("2026-11-12", "2026-11-22"), { localDate: D, status: "done", fullMet: true }] })

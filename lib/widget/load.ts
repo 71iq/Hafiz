@@ -31,6 +31,7 @@ import { countAyahReviewsDue } from "@/lib/study/daily-queue";
 import type { WidgetBuildInput } from "@/lib/widget/timeline";
 import { loadCopyPacks } from "@/lib/engagement/copy-packs-load";
 import { readDuePages, type DuePage } from "@/lib/engagement/due-page";
+import { readTodayStep } from "@/lib/engagement/today-step";
 
 export type { WidgetBuildInput } from "@/lib/widget/timeline";
 
@@ -253,7 +254,7 @@ export async function loadWidgetInput(db: AppDatabase, options: WidgetLoadOption
     readLater(db),
   ]);
   const prayers = createPrayerTimesLookup(location);
-  const [facts, tally, learned, page] = await Promise.all([
+  const [facts, tally, learned, page, todayStep] = await Promise.all([
     planFacts(db, { now, clock, wird, remediationDue, nextRemediation }),
     // Today's own progress toward the minimum, so the line says what is left (8.7 w.left).
     readWirdTally(db, { day: today, makeUp: false, settings: habitSettings }).catch((error: unknown) => {
@@ -263,6 +264,8 @@ export async function loadWidgetInput(db: AppDatabase, options: WidgetLoadOption
     // 3.8: the learned reminder time, V, F and the night plan's R, as the reminder plan reads them.
     readLearnedTiming(db, { now, clock, prefs, prayers, profile: habitSettings.profile, hijriOffset: habitSettings.hijriOffset }),
     readPageFacts(db, wird, language, { now, today }),
+    // GR3: the step Home and the reminders name, so a memorize day says its new lines here too.
+    readTodayStep(db, now),
   ]);
   const plan: WidgetPlanFacts = { ...facts, tally };
   const pastEvenings = new Map([...kinds].filter(([date]) => date < today));
@@ -294,6 +297,13 @@ export async function loadWidgetInput(db: AppDatabase, options: WidgetLoadOption
     elsewhere: habitSettings.elsewhere !== null,
     minimum: habitSettings.storedMinimum,
     lighter: habitSettings.lighter,
+    stepSource: {
+      todayStep: todayStep?.step ?? null,
+      plan: wird
+        ? { method: wird.plan.method, unit: wird.plan.unit, newPerDay: wird.plan.newPerDay, studyDays: wird.plan.studyDays }
+        : null,
+      hasMemorized: todayStep?.hasMemorized ?? true,
+    },
     showStreak: habitSettings.showStreak,
     calmEvenings: habitSettings.calmEvenings,
     calmEveningsOn: calmEveningsOn(habitSettings),

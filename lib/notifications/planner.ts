@@ -15,10 +15,9 @@ import { monthGoalFact, type MonthGoal, type MonthGoalLookup } from "@/lib/engag
 import { lineSeed, seededRandom } from "@/lib/engagement/select";
 import {
   type ForecastPlan,
-  forecastStep,
   type StepAmount,
+  stepAmountOn,
   type StepText,
-  fullMinimum,
   makeUpStep,
   type PlanUnit,
 } from "@/lib/engagement/step";
@@ -613,20 +612,17 @@ export function planNotifications(input: PlannerInput): PlanResult {
   // forecastStep's; a step with no amount (nothing due, a failed read) falls back to the minimum,
   // as Home's card does.
   const todayStep = input.todayStep ?? null;
-  const stepOn = (date: LocalDate): StepAmount => {
-    const minimum = minimumAt(date);
-    if (!todayStep) return fullMinimum(minimum, unit);
-    const text = forecastStep({
+  const stepOn = (date: LocalDate): StepAmount =>
+    stepAmountOn({
       date,
       today,
       todayStep,
       plan: input.forecastPlan ?? null,
-      minimum,
+      minimum: minimumAt(date),
+      unit,
       facts: input.facts(date),
       hasMemorized: input.hasMemorized ?? true,
     });
-    return text.step ?? fullMinimum(minimum, unit);
-  };
   const sharedVars = (date: LocalDate): TemplateVars => ({
     ...stepVars,
     step: encodeStep(stepOn(date)),
