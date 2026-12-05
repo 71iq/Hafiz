@@ -82,12 +82,27 @@ export const WEB_PUSH_REMINDER_PATH = "/reminder";
 export const WEB_PUSH_OPEN_MESSAGE = "hafiz-web-push-open";
 const OPEN_PATH = /^\/[A-Za-z0-9/?=&._-]{0,99}$/;
 
+/**
+ * GR2-03: the tab posts this to the worker once its listener is mounted; the worker answers with the
+ * open request it still keeps (a tap made while the tab was starting), and the tab acknowledges each
+ * request it opens by id, so the worker drops it.
+ */
+export const WEB_PUSH_READY_MESSAGE = "hafiz-web-push-ready";
+export const WEB_PUSH_ACK_MESSAGE = "hafiz-web-push-ack";
+const REQUEST_ID = /^[A-Za-z0-9-]{1,40}$/;
+
 /** The path such a message asks the tab to open: a path on this site in the plan's own shape, or null. */
 export function webPushOpenPath(data: unknown): string | null {
+  return webPushOpenRequest(data)?.path ?? null;
+}
+
+/** The open request in a worker message: its path and, from a worker that keeps it, its id. */
+export function webPushOpenRequest(data: unknown): Readonly<{ path: string; id: string | null }> | null {
   if (!data || typeof data !== "object") return null;
-  const { type, url } = data as { type?: unknown; url?: unknown };
+  const { type, url, id } = data as { type?: unknown; url?: unknown; id?: unknown };
   if (type !== WEB_PUSH_OPEN_MESSAGE || typeof url !== "string") return null;
-  return OPEN_PATH.test(url) && !url.startsWith("//") ? url : null;
+  if (!OPEN_PATH.test(url) || url.startsWith("//")) return null;
+  return { path: url, id: typeof id === "string" && REQUEST_ID.test(id) ? id : null };
 }
 
 /** A `stake.streak` line or a stake family: never in a web push plan. */

@@ -37,34 +37,55 @@ export function useWebPushAccount(): void {
 }
 
 /**
+ * GR2-03: the open request waiting for the app to be ready, kept outside React. While local storage
+ * is prepared the app's providers remount this hook (AudioProviderBoundary wraps the tree once the
+ * database exists), and a request held in component state was lost with the first mount, so a tap
+ * during startup left the tab on Home. `done` acknowledges it to the service worker once it is acted
+ * on; until then the worker keeps it and answers the next "ready" with it.
+ */
+let pendingOpen: Readonly<{ path: string; done: () => void }> | null = null;
+
+/** Clears the waiting request between tests. */
+export function resetWebPushOpenForTests(): void {
+  pendingOpen = null;
+}
+
+/**
  * WP-29 (REMIND-11): a tapped push whose link is not Home (al-Kahf, or a wird reminder's /reminder,
  * GR1-05) brings an open Hafiz tab forward and asks it, through public/web-push-sw.js, to open that
  * link. The app's own navigation opens it, so the tab is not reloaded. A wird reminder follows the
  * same tap rules as a phone's notification or widget tap (openEntryRoute, REMIND-05): onboarding,
  * plan setup and a session with work under way keep their screen, and from another pushed screen
- * the step opens over the tabs so Back lands on Home. Web only; mount once.
+ * the step opens over the tabs so Back lands on Home. A request that arrives while the app is still
+ * starting waits until the database and the navigator are ready (GR2-03). Web only; mount once.
  */
 export function useWebPushOpenRequests(): void {
   const { db, isReady } = useDatabaseStatus();
   const pathname = usePathname();
   const navigationKey = useRootNavigationState()?.key;
   const container = useNavigationContainerRef();
-  const [reminderPending, setReminderPending] = useState(false);
+  const [arrived, setArrived] = useState(0);
 
   useEffect(() => {
     if (Platform.OS !== "web") return;
-    return webPushPlatform.onOpenRequest((path) => {
-      if (path === WEB_PUSH_REMINDER_PATH) setReminderPending(true);
-      else if (path === "/home") router.navigate("/(tabs)/home");
-      else router.push(path as Href);
+    return webPushPlatform.onOpenRequest((path, done) => {
+      pendingOpen = { path, done: done ?? (() => {}) };
+      setArrived((count) => count + 1);
     });
   }, []);
 
   useEffect(() => {
-    if (!reminderPending || !db || !isReady || !navigationKey || pathname === "/") return;
-    setReminderPending(false);
-    openEntryRoute(db, "wird", { pathname, getRootState: () => container.getRootState() }).catch((error: unknown) =>
-      console.warn("[Web push] Could not open the tapped reminder:", error),
-    );
-  }, [reminderPending, db, isReady, navigationKey, pathname, container]);
+    const request = pendingOpen;
+    if (!request || !db || !isReady || !navigationKey || pathname === "/") return;
+    pendingOpen = null;
+    if (request.path === WEB_PUSH_REMINDER_PATH) {
+      openEntryRoute(db, "wird", { pathname, getRootState: () => container.getRootState() })
+        .catch((error: unknown) => console.warn("[Web push] Could not open the tapped reminder:", error))
+        .finally(request.done);
+      return;
+    }
+    if (request.path === "/home") router.navigate("/(tabs)/home");
+    else router.push(request.path as Href);
+    request.done();
+  }, [arrived, db, isReady, navigationKey, pathname, container]);
 }

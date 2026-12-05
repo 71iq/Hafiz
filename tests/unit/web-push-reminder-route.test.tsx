@@ -12,7 +12,7 @@ import { router } from "expo-router";
 import ReminderRoute from "@/app/reminder";
 import { resetEntryRouteForTests } from "@/lib/navigation/entry-route";
 import { resolveReminderHref } from "@/lib/notifications/reminder-route";
-import { useWebPushOpenRequests } from "@/lib/notifications/use-web-push";
+import { resetWebPushOpenForTests, useWebPushOpenRequests } from "@/lib/notifications/use-web-push";
 import { webPushPlatform } from "@/lib/notifications/web-push-platform";
 
 const mockReplace = jest.fn();
@@ -26,8 +26,9 @@ jest.mock("expo-router", () => ({
   useNavigationContainerRef: () => ({ getRootState: () => mockRootState }),
 }));
 const mockDb = {};
+let mockReady = true;
 jest.mock("@/lib/database/provider", () => ({
-  useDatabaseStatus: () => ({ db: mockDb, isReady: true, progress: null, error: null }),
+  useDatabaseStatus: () => ({ db: mockDb, isReady: mockReady, progress: null, error: null }),
 }));
 jest.mock("@/components/LoadingScreen", () => ({ LoadingScreen: () => null }));
 jest.mock("@/lib/notifications/reminder-route", () => ({ resolveReminderHref: jest.fn() }));
@@ -46,6 +47,8 @@ const rootWith = (...routes: { key: string; name: string; params?: object }[]) =
 beforeEach(() => {
   jest.clearAllMocks();
   resetEntryRouteForTests();
+  resetWebPushOpenForTests();
+  mockReady = true;
   jest.spyOn(console, "warn").mockImplementation(() => {});
   jest.mocked(resolveReminderHref).mockResolvedValue(REVIEW as never);
 });
@@ -106,5 +109,32 @@ describe("a wird reminder tapped with a tab open (REMIND-05)", () => {
     await tap("/hifz/review", rootWith(tabs), "/open?surah=18&ayah=1");
     expect(router.push).toHaveBeenCalledWith("/open?surah=18&ayah=1");
     expect(resolveReminderHref).not.toHaveBeenCalled();
+  });
+
+  it("keeps a tap made while the app starts through a remount, opens it once ready, then acknowledges it (GR2-03)", async () => {
+    jest.replaceProperty(Platform, "OS", "web");
+    mockPathname = "/home";
+    mockRootState = rootWith(tabs);
+    mockReady = false;
+    let open: (path: string, done?: () => void) => void = () => {};
+    jest.mocked(webPushPlatform.onOpenRequest).mockImplementation((handler) => {
+      open = handler;
+      return () => {};
+    });
+    const done = jest.fn();
+    const first = renderHook(() => useWebPushOpenRequests());
+    await act(async () => open("/reminder", done));
+    expect(resolveReminderHref).not.toHaveBeenCalled();
+    // The providers remount the hook once the database exists; the request is not lost with it.
+    first.unmount();
+    const second = renderHook(() => useWebPushOpenRequests());
+    expect(done).not.toHaveBeenCalled();
+    mockReady = true;
+    second.rerender({});
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith(REVIEW));
+    await waitFor(() => expect(done).toHaveBeenCalledTimes(1));
+    second.rerender({});
+    await act(async () => {});
+    expect(router.push).toHaveBeenCalledTimes(1);
   });
 });

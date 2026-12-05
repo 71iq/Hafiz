@@ -57,6 +57,54 @@ self.addEventListener("push", (event) => {
   event.waitUntil(self.registration.showNotification(title, options));
 });
 
+/* GR2-03: a tap while the open tab is still starting (before the app mounts its listener) used to
+ * post the open request to nobody, and the tab stayed on Home. The worker now keeps the last open
+ * request for 2 minutes. The app posts "hafiz-web-push-ready" when its listener mounts and gets the
+ * pending request back; it acknowledges each request it opens by id, and the worker drops it. The
+ * click event is kept open until then (at most 2 minutes), so the worker is not stopped with it. */
+const OPEN_MESSAGE = "hafiz-web-push-open";
+const READY_MESSAGE = "hafiz-web-push-ready";
+const ACK_MESSAGE = "hafiz-web-push-ack";
+const PENDING_MS = 2 * 60 * 1000;
+let pending = null;
+
+function openRequest() {
+  return { type: OPEN_MESSAGE, url: pending.url, id: pending.id };
+}
+
+function settlePending() {
+  if (!pending) return;
+  clearTimeout(pending.timer);
+  const done = pending.done;
+  pending = null;
+  done();
+}
+
+function keepPending(url) {
+  settlePending();
+  const entry = { url: url, id: String(Date.now()) + "-" + Math.random().toString(36).slice(2, 10) };
+  const held = new Promise(function (resolve) {
+    entry.done = resolve;
+  });
+  entry.timer = setTimeout(function () {
+    if (pending === entry) settlePending();
+  }, PENDING_MS);
+  pending = entry;
+  return held;
+}
+
+self.addEventListener("message", (event) => {
+  const data = event.data;
+  if (!data || typeof data !== "object") return;
+  if (data.type === READY_MESSAGE) {
+    if (pending && event.source && typeof event.source.postMessage === "function") {
+      event.source.postMessage(openRequest());
+    }
+  } else if (data.type === ACK_MESSAGE) {
+    if (pending && data.id === pending.id) settlePending();
+  }
+});
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const path = splitIcon(sameOriginPath(event.notification.data && event.notification.data.url)).path;
@@ -68,7 +116,11 @@ self.addEventListener("notificationclick", (event) => {
       // navigation and leaves a session under way where it is (lib/notifications/use-web-push.ts).
       for (const client of windows) {
         if (new URL(client.url).origin !== self.location.origin || !("focus" in client)) continue;
-        if (path !== "/home") client.postMessage({ type: "hafiz-web-push-open", url: path });
+        if (path !== "/home") {
+          // Kept until the tab acknowledges it, for a tab whose app has not mounted yet.
+          event.waitUntil(keepPending(path));
+          client.postMessage(openRequest());
+        }
         return client.focus();
       }
       return self.clients.openWindow(target);

@@ -16,8 +16,11 @@ export type WebPushPlatform = Readonly<{
   /** The browser's current subscription, or null when there is none. */
   current: () => Promise<WebPushSubscription | null>;
   unsubscribe: () => Promise<void>;
-  /** Calls `open` with the path a tapped push asks an open tab to show. Returns the unsubscribe. */
-  onOpenRequest: (open: (path: string) => void) => () => void;
+  /**
+   * Calls `open` with the path a tapped push asks an open tab to show, and `done` to call once it is
+   * acted on, which tells the service worker to drop it (GR2-03). Returns the unsubscribe.
+   */
+  onOpenRequest: (open: (path: string, done?: () => void) => void) => () => void;
 }>;
 
 export const webPushPlatform: WebPushPlatform = {

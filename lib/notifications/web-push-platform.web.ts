@@ -1,4 +1,10 @@
-import { base64UrlToBytes, webPushOpenPath, type WebPushSubscription } from "@/lib/notifications/web-push";
+import {
+  base64UrlToBytes,
+  WEB_PUSH_ACK_MESSAGE,
+  WEB_PUSH_READY_MESSAGE,
+  webPushOpenRequest,
+  type WebPushSubscription,
+} from "@/lib/notifications/web-push";
 import type { WebPushPermission, WebPushPlatform } from "@/lib/notifications/web-push-platform";
 
 export type { WebPushPermission, WebPushPlatform } from "@/lib/notifications/web-push-platform";
@@ -10,6 +16,8 @@ export type { WebPushPermission, WebPushPlatform } from "@/lib/notifications/web
  * private windows) report unsupported, and Settings shows no switch.
  */
 const WORKER_URL = "/web-push-sw.js";
+/** Worker open requests this page already handed to the app, by id (GR2-03). */
+const deliveredRequests = new Set<string>();
 
 function pushSupported(): boolean {
   return (
@@ -76,11 +84,33 @@ export const webPushPlatform: WebPushPlatform = {
   onOpenRequest: (open) => {
     if (!pushSupported()) return () => {};
     const container = navigator.serviceWorker;
+    let live = true;
     const handle = (event: MessageEvent) => {
-      const path = webPushOpenPath(event.data);
-      if (path) open(path);
+      const request = webPushOpenRequest(event.data);
+      if (!request) return;
+      const id = request.id;
+      if (id === null) {
+        // An older worker keeps nothing and expects no answer.
+        open(request.path);
+        return;
+      }
+      // GR2-03: the same request can come again (live, then as the answer to each "ready" until it
+      // is acknowledged); it is handed to the app once, and acknowledged once the app acted on it.
+      if (deliveredRequests.has(id)) return;
+      deliveredRequests.add(id);
+      const source = event.source as ServiceWorker | null;
+      open(request.path, () => source?.postMessage?.({ type: WEB_PUSH_ACK_MESSAGE, id }));
     };
     container.addEventListener("message", handle);
-    return () => container.removeEventListener("message", handle);
+    // Messages posted before this listener existed were dropped; ask the worker for the one it keeps.
+    registration()
+      .then((found) => {
+        if (live) found?.active?.postMessage({ type: WEB_PUSH_READY_MESSAGE });
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+      container.removeEventListener("message", handle);
+    };
   },
 };
