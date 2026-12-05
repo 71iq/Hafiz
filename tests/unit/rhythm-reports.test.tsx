@@ -79,7 +79,18 @@ describe("Your rhythm reports (9.4, 9.5)", () => {
     expect(view.queryByText("Send this summary")).toBeNull();
     await act(async () => fireEvent.press(view.getByText("Send an anonymous summary")));
     const values = JSON.parse(String(view.getByTestId("rhythm-summary-values").props.children));
-    expect(Object.keys(values).sort()).toEqual(["app", "arms", "lifecycle", "locale", "metrics", "profile", "v"]);
+    expect(Object.keys(values).sort()).toEqual([
+      "app",
+      "arms",
+      "lifecycle",
+      "locale",
+      "metrics",
+      "profile",
+      "signals",
+      "v",
+    ]);
+    expect(values.v).toBe(2);
+    expect(Object.keys(values.signals).sort()).toEqual(["homeCards", "links", "templates"]);
     expect(mockCalls).toEqual([]);
     await act(async () => fireEvent.press(view.getByText("Send this summary")));
     expect(mockCalls).toEqual(["summary"]);
