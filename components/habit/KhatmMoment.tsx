@@ -1,4 +1,4 @@
-import { Platform, Share, View } from "react-native";
+import { Platform, Share, useWindowDimensions, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { Sparkles } from "lucide-react-native";
 import { Button } from "@/components/ui/Button";
@@ -10,6 +10,10 @@ import { SHARE_LINK } from "@/components/habit/ShareCardSheet";
 import { renderCopy } from "@/lib/engagement/copy";
 import { useSettings } from "@/lib/settings/context";
 import { accentIconColor } from "@/lib/ui/theme-icons";
+import { SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
+
+/** The header and footer heights the phone body leaves room for, so the moment fills the screen. */
+const PHONE_CHROME = 240;
 
 type Props = {
   open: boolean;
@@ -54,6 +58,13 @@ export function KhatmMoment({
   const { effectiveTheme } = useSettings();
   const accent = accentIconColor(effectiveTheme);
   const label = (key: string) => renderCopy(key, {}, { language }) ?? key;
+  const { width, height } = useWindowDimensions();
+  // ResponsiveOverlay's fullscreen sizes to its content; on a phone the body fills the screen and
+  // centers the moment, so it reads as a screen of its own rather than a dialog.
+  const phoneBody =
+    width < SIDEBAR_BREAKPOINT
+      ? { minHeight: Math.max(0, height - PHONE_CHROME), justifyContent: "center" as const }
+      : undefined;
 
   const share = async () => {
     const text = `${title}\n${SHARE_LINK}`;
@@ -82,7 +93,7 @@ export function KhatmMoment({
       dir={dir}
     >
       <OverlayHeader onClose={onClose} dir={dir} />
-      <OverlayBody contentContainerClassName="px-5 py-8">
+      <OverlayBody contentContainerClassName="px-5 py-8" contentContainerStyle={phoneBody}>
         <View style={{ alignItems: "center", gap: 20 }} testID="khatm-moment">
           {showZayt ? (
             <ZaytAnimation
@@ -118,16 +129,19 @@ export function KhatmMoment({
         </View>
       </OverlayBody>
       <OverlayFooter dir={dir}>
-        {canShare ? (
-          <Button
-            variant="outline"
-            dir={dir}
-            className="border border-warm-300 dark:border-neutral-700"
-            label={label("se.khatm.share")}
-            onPress={() => void share()}
-          />
-        ) : null}
-        <Button dir={dir} label={label("se.khatm.done")} onPress={onClose} />
+        {/* Two full-width actions, Done first: it is the way back to the session end. */}
+        <View style={{ flex: 1, gap: 10 }}>
+          <Button dir={dir} label={label("se.khatm.done")} onPress={onClose} />
+          {canShare ? (
+            <Button
+              variant="outline"
+              dir={dir}
+              className="border border-warm-300 dark:border-neutral-700"
+              label={label("se.khatm.share")}
+              onPress={() => void share()}
+            />
+          ) : null}
+        </View>
       </OverlayFooter>
     </ResponsiveOverlay>
   );
