@@ -504,11 +504,14 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
     notes.push({ ...message, id: "revision.context" });
     message = must("home.revision", { fullStep: input.planLeft, minimum: fullMinimum(input.minimum, input.planUnit) }, "home.open.plain", { step });
   }
-  // One new once-note per day keeps the card calm; another waits for a later open.
+  // One new once-note per day keeps the card calm; another waits for a later open. A slot held for
+  // a note that waits on the step (`reserved`) blocks new ones too, so a pending card cannot record a
+  // note that the filled-in card would then push off (GR3 review).
+  let reserved = false;
   const once = (id: string, key: string, values: CopyValues = {}) => {
     const shownOn = seen[id];
     if (shownOn !== undefined && shownOn !== today) return;
-    if (shownOn === undefined && firstShown.length > 0) return;
+    if (shownOn === undefined && (firstShown.length > 0 || reserved)) return;
     const rendered = line(key, values);
     if (!rendered) return;
     if (shownOn === undefined) firstShown.push(id);
@@ -527,8 +530,11 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
     const prior = addDays(today, -2);
     const missed = days.get(yesterday)?.status === "grace" || (!days.has(yesterday) && (facts.gap ?? 0) >= 2);
     // The two-week milestone must belong to the run immediately before this miss.
-    if (!pending && missed && runLengthEndingOn(days, prior, input.rules) >= 14) {
-      once(`firstMiss.${yesterday}`, "home.afterMiss", { step });
+    if (missed && runLengthEndingOn(days, prior, input.rules) >= 14) {
+      const id = `firstMiss.${yesterday}`;
+      // The note names the step, so it waits for the resolver; until then it holds the day's slot.
+      if (!pending) once(id, "home.afterMiss", { step });
+      else if (seen[id] === undefined && firstShown.length === 0) reserved = true;
     }
   }
   // LR-6: in a lighter week, say what counts and until when, while today is still open.

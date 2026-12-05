@@ -336,6 +336,32 @@ describe("Home's after-miss and after-first-week notes", () => {
     expect(keys(run(addDays(TODAY, -1), 15))).not.toContain("home.afterMiss");
   });
 
+  it("holds the day's once-note for the after-miss line while the resolver loads (GR3 review)", () => {
+    // A 40-day run, then a grace day yesterday: the first miss after two weeks, on lifetime tier 2's
+    // first day, with Zayt on. The after-miss line names the step, so it waits for the resolver.
+    const days = [...run(addDays(TODAY, -2), 40), ...run(addDays(TODAY, -1), 1, "grace")];
+    const value = overview(days);
+    const zayt = { ...value, settings: { ...value.settings, monthGoal: null, showZayt: true } };
+    const pending = homeCard(zayt, "en", { showZayt: true, step: null });
+    expect(pending.model.notes.map((note) => note.key)).not.toContain("home.grow.2");
+    expect(pending.model.firstShown).toEqual([]);
+    // The step arrives with the same notes read: the after-miss line takes the slot, and the tier
+    // story, never recorded, waits for a later day.
+    const filled = homeCard(zayt, "en", { showZayt: true });
+    expect(filled.model.notes.map((note) => note.key)).toContain("home.afterMiss");
+    expect(filled.model.firstShown).toEqual([`firstMiss.${addDays(TODAY, -1)}`]);
+    const tomorrow = homeCard(zayt, "en", {
+      showZayt: true,
+      step: null,
+      context: { notesSeen: { [`firstMiss.${addDays(TODAY, -1)}`]: addDays(TODAY, -1) } },
+    });
+    expect(tomorrow.model.firstShown).toEqual(["grow.2"]);
+    // Without a miss, the pending card shows the tier story at once.
+    const kept = overview(run(addDays(TODAY, -1), 40));
+    const keptZayt = { ...kept, settings: { ...kept.settings, monthGoal: null, showZayt: true } };
+    expect(homeCard(keptZayt, "en", { showZayt: true, step: null }).model.firstShown).toEqual(["grow.2"]);
+  });
+
   it("does not call a rest weekday a miss", () => {
     const value = overview(run(addDays(TODAY, -2), 14), {}, morning);
     const restYesterday = {
