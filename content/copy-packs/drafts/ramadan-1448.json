@@ -1,0 +1,247 @@
+{
+  "schema": 1,
+  "id": "ramadan-1448",
+  "title": "Ramadan 1448 seasonal lines (draft)",
+  "lines": [
+    {
+      "id": "wird-1",
+      "surface": "notification",
+      "family": "wird",
+      "preds": ["ramadan"],
+      "en": "Ramadan mornings are quiet. Today's step: {{step}}.",
+      "ar": "صباحات رمضان هادئة. خطوة اليوم: {{step}}."
+    },
+    {
+      "id": "wird-2",
+      "surface": "notification",
+      "family": "wird",
+      "preds": ["ramadan"],
+      "en": "Short sleep, long day. Today's part: {{step}}.",
+      "ar": "نوم قليل ونهار طويل. نصيب اليوم: {{step}}."
+    },
+    {
+      "id": "wird-3",
+      "surface": "notification",
+      "family": "wird",
+      "preds": ["ramadan", "am"],
+      "en": "Suhoor done? Then today's step: {{step}}.",
+      "ar": "انتهى السحور؟ إذن خطوة اليوم: {{step}}."
+    },
+    {
+      "id": "wird-4",
+      "surface": "notification",
+      "family": "wird",
+      "preds": ["ramadan"],
+      "en": "I'm saving myself for the iftar salad. You take {{step}}.",
+      "ar": "أنا محجوز لسلطة الإفطار، وأنت لك {{step}}."
+    },
+    {
+      "id": "wird-5",
+      "surface": "notification",
+      "family": "wird",
+      "preds": ["ramadan", "S"],
+      "en": "Ramadan's first stop for us: {{surah}}.",
+      "ar": "محطتنا الأولى في رمضان: {{surah}}."
+    },
+    {
+      "id": "wird-6",
+      "surface": "notification",
+      "family": "wird",
+      "preds": ["ramadan"],
+      "en": "Lantern on the window, plan on the table: {{step}}.",
+      "ar": "فانوس على النافذة وخطة على الطاولة: {{step}}."
+    },
+    {
+      "id": "gain-1",
+      "surface": "notification",
+      "family": "gain",
+      "preds": ["ramadan"],
+      "en": "After iftar, before the tea gets cold: {{step}}.",
+      "ar": "بعد الإفطار، وقبل أن يبرد الشاي: {{step}}."
+    },
+    {
+      "id": "gain-2",
+      "surface": "notification",
+      "family": "gain",
+      "preds": ["ramadan"],
+      "en": "Ramadan nights run long. Tonight: {{step}}.",
+      "ar": "ليالي رمضان طويلة. الليلة: {{step}}."
+    },
+    {
+      "id": "gain-3",
+      "surface": "notification",
+      "family": "gain",
+      "preds": ["ramadan"],
+      "en": "Dates eaten, lamp lit. Tonight: {{step}}.",
+      "ar": "أُكل التمر وأُشعل السراج. الليلة: {{step}}."
+    },
+    {
+      "id": "gain-4",
+      "surface": "notification",
+      "family": "gain",
+      "preds": ["ramadan"],
+      "en": "The street's awake and so am I. Tonight: {{step}}.",
+      "ar": "الشارع ساهر وأنا كذلك. الليلة: {{step}}."
+    },
+    {
+      "id": "gain-5",
+      "surface": "notification",
+      "family": "gain",
+      "preds": ["ramadan", "cond"],
+      "en": "If today isn't done yet, one evening sitting does it: {{step}}.",
+      "ar": "إن لم يتمّ وِرد اليوم بعد، فجلسة مسائية واحدة تكفي: {{step}}."
+    },
+    {
+      "id": "gain-6",
+      "surface": "notification",
+      "family": "gain",
+      "preds": ["ramadan"],
+      "en": "Grandma tree hosts iftar every night. You bring {{step}}.",
+      "ar": "جدّتي الزيتونة تقيم الإفطار كل ليلة، وأنت تحضر {{step}}."
+    },
+    {
+      "id": "open-1",
+      "surface": "home",
+      "family": "open",
+      "preds": ["ramadan"],
+      "en": "Ramadan pace: slow mornings, bright nights. Let's begin.",
+      "ar": "إيقاع رمضان: صباح هادئ وليل مضيء. لنبدأ."
+    },
+    {
+      "id": "open-2",
+      "surface": "home",
+      "family": "open",
+      "preds": ["ramadan"],
+      "en": "I hung a tiny lantern on my twig. Your move.",
+      "ar": "علّقتُ فانوسًا صغيرًا على غصني، وحان وقتك."
+    },
+    {
+      "id": "open-3",
+      "surface": "home",
+      "family": "open",
+      "preds": ["ramadan", "am"],
+      "en": "Post-suhoor, pre-nap. A good window.",
+      "ar": "بعد السحور وقبل القيلولة، نافذة مناسبة."
+    },
+    {
+      "id": "open-4",
+      "surface": "home",
+      "family": "open",
+      "preds": ["ramadan"],
+      "en": "Grandma tree says Ramadan suits us. She's not wrong.",
+      "ar": "جدّتي الزيتونة تقول إن رمضان يليق بنا، وهي محقّة."
+    },
+    {
+      "id": "open-5",
+      "surface": "home",
+      "family": "open",
+      "preds": ["ramadan", "pm"],
+      "en": "Long afternoon. A short sitting fits right in.",
+      "ar": "عصر طويل، وجلسة قصيرة تناسبه تمامًا."
+    },
+    {
+      "id": "open-6",
+      "surface": "home",
+      "family": "open",
+      "preds": ["ramadan"],
+      "en": "Ramadan table: dates, water, and one wird. Let's go.",
+      "ar": "مائدة رمضان: تمر وماء ووِرد واحد. هيّا."
+    },
+    {
+      "id": "done-1",
+      "surface": "home",
+      "family": "done",
+      "preds": ["ramadan"],
+      "en": "Done. Now I can think about iftar in peace.",
+      "ar": "تمّ. الآن أفكّر في الإفطار براحة بال."
+    },
+    {
+      "id": "done-2",
+      "surface": "home",
+      "family": "done",
+      "preds": ["ramadan"],
+      "en": "Today's part is in. The lantern approves.",
+      "ar": "نصيب اليوم تمّ، والفانوس راضٍ."
+    },
+    {
+      "id": "done-3",
+      "surface": "home",
+      "family": "done",
+      "preds": ["ramadan"],
+      "en": "A Ramadan day, logged. Grandma tree nods.",
+      "ar": "يوم من رمضان سُجّل، وجدّتي الزيتونة تومئ."
+    },
+    {
+      "id": "done-4",
+      "surface": "home",
+      "family": "done",
+      "preds": ["ramadan", "am"],
+      "en": "Done before the street even woke up.",
+      "ar": "تمّ قبل أن يستيقظ الشارع."
+    },
+    {
+      "id": "done-5",
+      "surface": "home",
+      "family": "done",
+      "preds": ["ramadan"],
+      "en": "Done. I'll be on the iftar table if you need me.",
+      "ar": "تمّ. تجدني على مائدة الإفطار إن احتجتني."
+    },
+    {
+      "id": "done-6",
+      "surface": "home",
+      "family": "done",
+      "preds": ["ramadan"],
+      "en": "Wird day in. The rest of the night is yours.",
+      "ar": "يوم الوِرد تمّ، وبقية الليلة لك."
+    },
+    {
+      "id": "session-1",
+      "surface": "session",
+      "family": "done",
+      "preds": ["ramadan"],
+      "en": "Done. One more Ramadan day on the jar label.",
+      "ar": "تمّ. يوم آخر من رمضان على ملصق الجرّة."
+    },
+    {
+      "id": "session-2",
+      "surface": "session",
+      "family": "done",
+      "preds": ["ramadan"],
+      "en": "Lantern bright, wird done.",
+      "ar": "الفانوس مضيء والوِرد تمّ."
+    },
+    {
+      "id": "session-3",
+      "surface": "session",
+      "family": "done",
+      "preds": ["ramadan"],
+      "en": "That deserves a date. Or three.",
+      "ar": "هذا يستحق تمرة، أو ثلاثًا."
+    },
+    {
+      "id": "session-4",
+      "surface": "session",
+      "family": "done",
+      "preds": ["ramadan"],
+      "en": "Grandma tree is telling the whole grove.",
+      "ar": "جدّتي الزيتونة تخبر البستان كله."
+    },
+    {
+      "id": "session-5",
+      "surface": "session",
+      "family": "done",
+      "preds": ["ramadan", "am"],
+      "en": "Done before the nap. Excellent planning.",
+      "ar": "تمّ قبل القيلولة. تخطيط ممتاز."
+    },
+    {
+      "id": "session-6",
+      "surface": "session",
+      "family": "done",
+      "preds": ["ramadan"],
+      "en": "A Ramadan day kept. Small drop, big day.",
+      "ar": "يوم من رمضان احتُسب. قطرة صغيرة ويوم كبير."
+    }
+  ]
+}

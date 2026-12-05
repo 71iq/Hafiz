@@ -98,6 +98,7 @@ import {
   hijriDateOf,
   MUHARRAM_MONTH,
   ramadanOn,
+  DHUL_HIJJAH_MONTH,
   RAMADAN_MONTH,
   SHAWWAL_MONTH,
 } from "@/lib/notifications/ramadan";
@@ -267,6 +268,8 @@ export function seasonOnDate(
   }
   if (hijri.day !== 1) return null;
   if (hijri.month === RAMADAN_MONTH) return "ramadan";
+  // GR1-06: the first ten days of Dhul-Hijjah open with an invitation for someone away (LS-8).
+  if (hijri.month === DHUL_HIJJAH_MONTH) return "dhulHijjah";
   return hijri.month === MUHARRAM_MONTH ? "muharram" : null;
 }
 

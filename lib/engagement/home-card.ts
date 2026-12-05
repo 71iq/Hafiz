@@ -29,7 +29,7 @@ import type { HabitRules } from "@/lib/habit/rules-date";
 import type { HabitSnapshot } from "@/lib/habit/snapshot";
 import type { HabitDay } from "@/lib/habit/types";
 import { deviceClock, type DayClock } from "@/lib/notifications/clock";
-import { MUHARRAM_MONTH, type HijriDate } from "@/lib/notifications/ramadan";
+import { MUHARRAM_MONTH, RAMADAN_MONTH, type HijriDate } from "@/lib/notifications/ramadan";
 import type { LifecycleState } from "@/lib/engagement/lifecycle";
 import type { SeasonLine } from "@/lib/engagement/long-term";
 import { ZAYT_GROWTH_TIERS } from "@/lib/zayt/machine";
@@ -514,6 +514,9 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
       note("season.keep", season.key, { pages: { unit: "pages", pages: season.pages }, date: formatShortDate(season.until, language) });
     } else if (season.key === "home.season.lastTen") {
       note("season.lastTen", season.key);
+    } else if (season.key === "home.season.dhulHijjah") {
+      // GR1-06: plain and with no streak, on any day state.
+      note("season.dhulHijjah", season.key);
     } else if (dayState === "DAY-OPEN" || dayState === "DAY-FRESH") {
       // The Eid line leads with the day and offers the step, with no streak (GR1-01), while today is open.
       note("season.eid", season.key, { step });
@@ -835,6 +838,8 @@ function speechEligible(key: string, input: HomeCardInput, monthGoal: MonthGoal 
     if (pred === "streak" && !view.facts.showStreak) return false;
     if (pred === "rest" && view.deadline.phase !== "rest") return false;
     if (pred === "eve" && !view.facts.eve) return false;
+    // GR1-06: a seasonal copy-pack line shows only on dates in Ramadan (the adjusted Hijri date).
+    if (pred === "ramadan" && input.hijriToday?.month !== RAMADAN_MONTH) return false;
   }
   // "Grace day: safe in the drawer" is the grace-stake evening's own line.
   if (key === "home.z.eager7") return view.evening === "graceStake";

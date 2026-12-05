@@ -460,6 +460,22 @@ describe("Home streak card model (engagement 8.3, WP-06)", () => {
     expect(ar.model.notes.find((note) => note.key === "home.landmark.muharram")?.text).toBe("يبدأ اليوم عام هجري جديد.");
   });
 
+  it("invites to the first ten days of Dhul-Hijjah all day with no streak, and words the last ten nights each evening (GR1-06)", () => {
+    const hijri = (month: number, day: number) => () => ({ year: 1448, month, day });
+    const notes = (card: ReturnType<typeof homeCard>) => card.model.notes.map((note) => note.text);
+    for (const [days, minutes] of [[twelve, 9 * 60], [twelve, 15 * 60]] as const) {
+      const en = notes(homeCard(overview(days, {}, at(minutes)), "en", { now: at(minutes), hijri: hijri(12, 4) }));
+      expect(en).toContain("The first ten days of Dhul-Hijjah. A good stretch for your wird, as it is or a little more.");
+    }
+    expect(notes(homeCard(overview(twelve, {}, at(9 * 60)), "ar", { now: at(9 * 60), hijri: hijri(12, 4) }))).toContain(
+      "العشر الأوائل من ذي الحجة. أيام طيبة لوِردك، كما هو أو أكثر قليلًا.",
+    );
+    expect(notes(homeCard(overview(twelve, {}, at(9 * 60)), "en", { now: at(9 * 60), hijri: hijri(12, 11) })).join(" ")).not.toMatch(/Dhul-Hijjah/);
+    const lastTen = "The last ten nights. Your wird as it is, or a little more if you can.";
+    expect(notes(homeCard(overview(twelve, {}, at(22 * 60)), "en", { now: at(22 * 60), hijri: hijri(9, 25) }))).toContain(lastTen);
+    expect(notes(homeCard(overview(twelve, {}, at(10 * 60)), "en", { now: at(10 * 60), hijri: hijri(9, 25) }))).not.toContain(lastTen);
+  });
+
   it("adds the Ramadan plan line, the last ten nights on the evening of the 20th and Eid on an open day (6.8, WP-19)", () => {
     const ramadan = (day: number) => () => ({ year: 1448, month: 9, day });
     const plan = { year: 1448, pages: 5 };

@@ -514,6 +514,8 @@ function speechEligible(key: string, facts: EngagementFacts, context: SessionEnd
     if (pred === "pm" && (hour < 12 || hour >= 17)) return false;
     if (pred === "streak" && !(facts.showStreak && facts.streak >= 2)) return false;
     if (pred === "!ramadan" && context.ramadanDay !== null) return false;
+    // GR1-06: a seasonal copy-pack line shows only in Ramadan.
+    if (pred === "ramadan" && context.ramadanDay === null) return false;
   }
   // 8.6 se.z.done14: "after 17:00".
   if (key === "se.z.done14") return hour >= 17;

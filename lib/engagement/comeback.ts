@@ -76,7 +76,7 @@ export function isSetupAnniversary(date: LocalDate, setupDate: LocalDate | null)
 /**
  * The dated landmark a date is, before the weekly rule: 1 Muharram, the setup anniversary, the day
  * after the Eid days, then a Hijri month start. A date with two keeps the first, so it never gets two.
- * 1 Ramadan is not a landmark: the season invitation covers it.
+ * 1 Ramadan and 1 Dhul-Hijjah are not landmarks: their season invitations cover them.
  */
 export function datedLandmarkOn(
   date: LocalDate,

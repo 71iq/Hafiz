@@ -74,12 +74,14 @@ export function ramadanOn(hijriOffset: number): (date: LocalDate) => boolean {
 /**
  * 3.11 and 6.8: the fresh-start day a Hijri date is, for someone away 31 to 119 days.
  * - `ramadan`: 1 Ramadan, which brings the season invitation instead of a landmark line.
+ * - `dhulHijjah`: 1 Dhul-Hijjah, the first of its first ten days, likewise a season invitation (GR1-06).
  * - `muharram`: 1 Muharram, the new Hijri year, with its own line.
  * - `month`: the 1st of any other month except Shawwal, whose first day is Eid.
  * - `afterEid`: 4 Shawwal and 14 Dhul-Hijjah, the days after the Eid days.
  */
 export type HijriLandmark =
   | Readonly<{ kind: "ramadan" }>
+  | Readonly<{ kind: "dhulHijjah" }>
   | Readonly<{ kind: "muharram" }>
   | Readonly<{ kind: "month"; month: number }>
   | Readonly<{ kind: "afterEid" }>;
@@ -88,6 +90,7 @@ export function hijriLandmarkOf(hijri: HijriDate | null): HijriLandmark | null {
   if (hijri === null) return null;
   if (hijri.day === 1) {
     if (hijri.month === RAMADAN_MONTH) return { kind: "ramadan" };
+    if (hijri.month === DHUL_HIJJAH_MONTH) return { kind: "dhulHijjah" };
     if (hijri.month === MUHARRAM_MONTH) return { kind: "muharram" };
     // 1 Shawwal is Eid morning: a "new streak" invitation would compete with the holiday (3.11).
     if (hijri.month === SHAWWAL_MONTH) return null;

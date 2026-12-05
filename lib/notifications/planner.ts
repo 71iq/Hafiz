@@ -130,16 +130,18 @@ const EVENING_BEDTIME_MINUTES = 90;
 const SEASON_WITHIN_DAYS = 365;
 /**
  * 8.2.15: 1 Ramadan reaches LS-8 to LS-10; 1 Muharram only LS-10; the Shawwal step-down (6.8) anyone
- * with this year's Ramadan plan, whatever the state.
+ * with this year's Ramadan plan, whatever the state. 1 Dhul-Hijjah (GR1-06) reaches LS-8, the days
+ * it was a Hijri-month landmark, so LS-10 keeps its two invitations a year (3.11).
  */
 const SEASON_STATES: Readonly<Record<Season, readonly LifecycleState[]>> = {
   ramadan: ["LS-8", "LS-10"],
   muharram: ["LS-10"],
+  dhulHijjah: ["LS-8"],
   shawwal: ["LS-2", "LS-3", "LS-4", "LS-5", "LS-6", "LS-7", "LS-8", "LS-9", "LS-10"],
 };
 
 /** 3.1 season: the invitations a date can carry (8.2.15). */
-export type Season = "ramadan" | "muharram" | "shawwal";
+export type Season = "ramadan" | "muharram" | "shawwal" | "dhulHijjah";
 
 /**
  * 3.17: a cheer from a linked person, waiting for the receiver's next reminder on its date. A wave
@@ -690,7 +692,10 @@ export function planNotifications(input: PlannerInput): PlanResult {
     hijri: input.hijri ?? (() => null),
     setupDate: input.setupDate ? setupDateOf(input.setupDate, input.habit.days) : firstWirdDay,
     weekStart: input.weekStart,
-    seasonOn: (date: LocalDate) => planWird && prefs.types.comeback && seasonOf(date) === "ramadan",
+    seasonOn: (date: LocalDate) => {
+      const season = planWird && prefs.types.comeback ? seasonOf(date) : null;
+      return season === "ramadan" || season === "dhulHijjah";
+    },
   };
 
   const candidates: Candidate[] = [];
@@ -772,7 +777,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
       prefs.types.comeback &&
       season !== null &&
       SEASON_STATES[season].includes(lifecycle) &&
-      !(season === "ramadan" && lastWird === null) &&
+      !((season === "ramadan" || season === "dhulHijjah") && lastWird === null) &&
       awaySince !== null &&
       diffDays(awaySince, date) <= SEASON_WITHIN_DAYS &&
       !isCoveredToday(morning.snapshot) &&

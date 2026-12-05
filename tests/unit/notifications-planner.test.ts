@@ -939,6 +939,18 @@ describe("the full planner (WP-09)", () => {
       expect(ls8.lifecycle).toBe("LS-8");
       expect(ls8.slots.filter((slot) => slot.localDate === TODAY).map((slot) => slot.type)).toEqual(["season"]);
       expect(season(40, "muharram").slots.some((slot) => slot.type === "season")).toBe(false);
+      // GR1-06: 1 Dhul-Hijjah reaches LS-8 only, in the generic month landmark's place, plain.
+      const dhulHijjah = (gap: number) =>
+        planNotifications(input({ habit: away(gap), seasonOn: (date) => (date === TODAY ? "dhulHijjah" : null), setupDate: longAgo }));
+      const dh = dhulHijjah(40);
+      const dhToday = dh.slots.filter((slot) => slot.localDate === TODAY);
+      expect(dhToday.map((slot) => [slot.type, slot.templateId])).toEqual([["season", "notifTSeasonDhulHijjah"]]);
+      expect(renderNotification(dhToday[0], "en", () => null)).toEqual({
+        title: "Dhul-Hijjah",
+        body: "The first ten days of Dhul-Hijjah start today. An easy way back: 1 page a day.",
+      });
+      expect(renderNotification(dhToday[0], "ar", () => null).title).toBe("ذو الحجة");
+      expect(dhulHijjah(200).slots).toEqual([]);
       // After a year, nothing; with the comeback switch off, nothing.
       expect(season(400, "ramadan").slots).toEqual([]);
       expect(season(200, "ramadan", prefsWith({ types: { comeback: false } })).slots).toEqual([]);

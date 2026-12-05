@@ -276,6 +276,8 @@ const PREDICATE_NEEDS: Readonly<Record<string, readonly TemplateVar[]>> = {
   best: ["best"],
   "longest ≥ 7": ["longestDays"],
   "together shown": ["togetherDays"],
+  // GR1-06: a seasonal copy-pack line for dates in Ramadan only.
+  ramadan: ["ramadan"],
 };
 
 /** Predicates that fix a number: the first-week day and the milestone distance (8.2.4). */
@@ -313,6 +315,7 @@ const SEASON_OF_KEY: Readonly<Record<string, string>> = {
   notifTSeasonRamadan: "ramadan",
   notifTSeasonMuharram: "muharram",
   notifTSeasonShawwal: "shawwal",
+  notifTSeasonDhulHijjah: "dhulHijjah",
 };
 
 /** 8.2.12 and 8.2.16: each landmark and quiet-notice line and the occasion it is for. */
@@ -629,6 +632,7 @@ const SEASON_LABEL: Readonly<Record<string, NotificationStringKey>> = {
   ramadan: "notifSeasonRamadan",
   muharram: "notifSeasonMuharram",
   shawwal: "notifSeasonShawwal",
+  dhulHijjah: "notifSeasonDhulHijjah",
 };
 
 const PRAYER_KEYS: Readonly<Record<PrayerName, NotificationStringKey>> = {

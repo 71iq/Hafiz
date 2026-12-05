@@ -53,9 +53,10 @@ export const COPY_PACK_FAMILIES: Readonly<Partial<Record<CopySurface, readonly s
 
 /** The predicates each surface evaluates from a line's metadata alone, so a pack line may carry them. */
 const SURFACE_PREDICATES: Readonly<Partial<Record<CopySurface, readonly string[]>>> = {
-  notification: ["am", "pm", "streak", "S", "prayer", "L3+", "cond"],
-  home: ["am", "pm", "streak"],
-  session: ["am", "pm", "streak"],
+  // `ramadan` (GR1-06) keeps a seasonal pack's line to dates in Ramadan; the widget has no Hijri date.
+  notification: ["am", "pm", "streak", "S", "prayer", "L3+", "cond", "ramadan"],
+  home: ["am", "pm", "streak", "ramadan"],
+  session: ["am", "pm", "streak", "ramadan"],
   widget: ["am"],
 };
 

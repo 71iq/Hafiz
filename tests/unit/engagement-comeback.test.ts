@@ -130,6 +130,11 @@ describe("the adjusted Hijri date under a stubbed Intl (D-32)", () => {
     expect(seasonOnDate(second, 0, { ...plan, pages: 0 })).toBeNull();
     expect(seasonOnDate(second, 0, { ...plan, after: { choice: "usual" } })).toBeNull();
     expect(seasonOnDate(addDays(second, -1), 1, plan)).toBe("shawwal");
+    // GR1-06: 1 Dhul-Hijjah on the adjusted date carries its invitation.
+    const dhulHijjah = firstOf(12);
+    expect(seasonOnDate(dhulHijjah, 0, null)).toBe("dhulHijjah");
+    expect(seasonOnDate(addDays(dhulHijjah, 1), 0, null)).toBeNull();
+    expect(seasonOnDate(addDays(dhulHijjah, -1), 1, null)).toBe("dhulHijjah");
   });
 
   it("returns null where the runtime has no Hijri calendar, so landmarks are skipped", () => {
@@ -160,7 +165,7 @@ describe("the adjusted Hijri date under a stubbed Intl (D-32)", () => {
 });
 
 describe("Hijri landmarks (3.11, 6.8)", () => {
-  it("makes the 1st of every month a landmark except Ramadan, Shawwal and Muharram, which have their own", () => {
+  it("makes the 1st of every month a landmark except Ramadan, Shawwal, Dhul-Hijjah and Muharram, which have their own", () => {
     const kinds = Array.from({ length: 12 }, (_, index) => hijriLandmarkOf({ year: 1448, month: index + 1, day: 1 }));
     expect(kinds).toEqual([
       { kind: "muharram" },
@@ -174,7 +179,8 @@ describe("Hijri landmarks (3.11, 6.8)", () => {
       { kind: "ramadan" },
       null,
       { kind: "month", month: 11 },
-      { kind: "month", month: 12 },
+      // GR1-06: 1 Dhul-Hijjah opens the first ten days with its own season invitation.
+      { kind: "dhulHijjah" },
     ]);
     expect(hijriLandmarkOf({ year: 1448, month: 10, day: 4 })).toEqual({ kind: "afterEid" });
     expect(hijriLandmarkOf({ year: 1448, month: 12, day: 14 })).toEqual({ kind: "afterEid" });
@@ -325,8 +331,8 @@ function input(overrides: Partial<PlannerInput> = {}): PlannerInput {
 
 describe("the planner's ladder and landmarks (WP-12)", () => {
   it("words a Hijri month start with the month in both locales, and the genitive ذو months in Arabic", () => {
-    const month = firstOf(12);
-    // Away 40 days on the 1st of Dhul-Hijjah.
+    // Away 40 days on the 1st of Dhul-Qadah. 1 Dhul-Hijjah has its own season invitation (GR1-06).
+    const month = firstOf(11);
     const habit = { days: done(5, addDays(month, -40)), pause: null };
     const plan = planNotifications(input({ habit, now: RIYADH.at(month, 3 * 60), hijri: fakeHijri, horizonDays: 1 }));
     expect(plan.lifecycle).toBe("LS-8");
@@ -339,9 +345,9 @@ describe("the planner's ladder and landmarks (WP-12)", () => {
     ]);
     expect(renderNotification(slot, "en", () => null)).toEqual({
       title: "Your wird",
-      body: "Dhul-Hijjah starts today. A good day to begin again.",
+      body: "Dhul-Qadah starts today. A good day to begin again.",
     });
-    expect(renderNotification(slot, "ar", () => null).body).toBe("اليوم أول ذي الحجة، يوم طيّب لبداية جديدة.");
+    expect(renderNotification(slot, "ar", () => null).body).toBe("اليوم أول ذي القعدة، يوم طيّب لبداية جديدة.");
     // With Show Zayt on, Zayt's line and the wave.
     const zayt = planNotifications(
       input({ habit, now: RIYADH.at(month, 3 * 60), hijri: fakeHijri, horizonDays: 1, showZayt: true }),

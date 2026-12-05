@@ -440,7 +440,7 @@ describe("seasons (6.8)", () => {
     expect(seasonCardOf(shawwal(2), plan, "LS-8")).toEqual({ kind: "shawwalAsk", plan });
   });
 
-  it("words the plan, its 30-day continuation, the 20th's evening and Eid days", () => {
+  it("words the plan, its 30-day continuation, each evening of the last ten nights and Eid days", () => {
     const plan = { year: 1448, pages: 5 };
     expect(seasonLinesOf({ hijri: ramadan(7), plan, today: "2027-02-14", evening: false })).toEqual([
       { key: "home.season.ramadan", dayN: 7, pages: 5 },
@@ -449,6 +449,18 @@ describe("seasons (6.8)", () => {
     expect(seasonLinesOf({ hijri: ramadan(20), plan: null, today: "2027-02-27", evening: true })).toEqual([
       { key: "home.season.lastTen" },
     ]);
+    // GR1-06: every evening that begins one of the last ten nights, the 20th to the 29th, and no other.
+    const evenings = Array.from({ length: 30 }, (_, index) => index + 1).filter(
+      (day) => seasonLinesOf({ hijri: ramadan(day), plan: null, today: "2027-02-27", evening: true }).length > 0,
+    );
+    expect(evenings).toEqual([20, 21, 22, 23, 24, 25, 26, 27, 28, 29]);
+    // The first ten days of Dhul-Hijjah: one plain line on days 1 to 9; the 10th is Eid's own.
+    const dhulHijjah = (day: number) => ({ year: 1448, month: 12, day });
+    const dhKeys = (day: number) => seasonLinesOf({ hijri: dhulHijjah(day), plan: null, today: "2027-05-10", evening: false }).map((line) => line.key);
+    expect(dhKeys(1)).toEqual(["home.season.dhulHijjah"]);
+    expect(dhKeys(9)).toEqual(["home.season.dhulHijjah"]);
+    expect(dhKeys(10)).toEqual(["home.season.eidDay"]);
+    expect(dhKeys(15)).toEqual([]);
     const kept = answerShawwal(plan, "keep", "2027-03-11");
     expect(kept.after).toEqual({ choice: "keep", until: "2027-04-09" });
     expect(seasonLinesOf({ hijri: shawwal(3), plan: kept, today: "2027-03-12", evening: false })).toEqual([

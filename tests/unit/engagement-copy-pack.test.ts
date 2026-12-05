@@ -343,7 +343,10 @@ describe("the packs written for month 2 and month 3", () => {
     const { results, lines } = activateCopyPacks(packs);
     for (const { id, check: result } of results) expect({ id, result: result.ok ? result.dropped : result.reason }).toEqual({ id, result: [] });
     for (const pack of packs) {
+      // A seasonal pack (GR1-06) keeps every line to its season, and the widget has no Hijri date.
+      const seasonal = (JSON.parse(pack.text).lines as { preds?: string[] }[]).every((line) => line.preds?.includes("ramadan"));
       for (const [surface, families] of Object.entries(COPY_PACK_FAMILIES)) {
+        if (seasonal && surface === "widget") continue;
         for (const family of families ?? []) {
           const count = lines.filter(
             (line) => line.key.startsWith(`pack.${pack.id}.`) && line.meta.surface === surface && line.meta.family === family,
@@ -352,6 +355,45 @@ describe("the packs written for month 2 and month 3", () => {
         }
       }
     }
+  });
+});
+
+describe("the draft Ramadan pack (GR1-06, D-38 seasonal pack)", () => {
+  const file = path.resolve(__dirname, "../../content/copy-packs/drafts/ramadan-1448.json");
+  const pack = JSON.parse(fs.readFileSync(file, "utf8")) as { id: string; review?: unknown; lines: { id: string; surface: string; preds?: string[] }[] };
+
+  it("stays a draft with no review, and keeps every line to Ramadan, never on the widget", () => {
+    expect(pack.review).toBeUndefined();
+    expect(pack.lines.every((line) => line.preds?.includes("ramadan"))).toBe(true);
+    expect(pack.lines.some((line) => line.surface === "widget")).toBe(false);
+  });
+
+  it("shows its lines only on dates in Ramadan, on Home and at session end", () => {
+    const text = JSON.stringify({ ...pack, review: REVIEW });
+    const { results, lines } = activateCopyPacks([{ id: pack.id, sha256: sha256Hex(text), text }]);
+    expect(results[0].check.ok && results[0].check.dropped).toEqual([]);
+    const session = lines.find((line) => line.key === `pack.${pack.id}.session-2`)!;
+    expect(session.meta.preds).toEqual(["ramadan"]);
+
+    // Session end: a stored pick of the pack line holds only while the date is in Ramadan.
+    const key = session.key;
+    const overview = seOverview([{ localDate: "2026-01-01", status: "done", fullMet: false }, ...seRun(SE_TODAY, 16)]);
+    const speech = { today: { done: key }, recent: [] };
+    expect(sessionEndModel(seResult(overview), seContext({ speech, ramadanDay: 12 })).zayt?.speech?.key).toBe(key);
+    expect(sessionEndModel(seResult(overview), seContext({ speech, ramadanDay: null })).zayt?.speech?.key).not.toBe(key);
+
+    // Notifications: the pack's morning lines join the pool only on dates the planner marks as Ramadan.
+    const vars: TemplateVars = { step: "pages:1", zayt: 1, awake: 1, am: 1, hasPlan: 1, adult: 1 };
+    const pool = (extra: TemplateVars) => {
+      const ids = new Set<string>();
+      for (let roll = 0; roll < 1; roll += 0.02) {
+        const chosen = chooseTemplate({ type: "wird_reminder", at: new Date("2027-02-15T05:00:00Z"), vars: { ...vars, ...extra }, history: [], random: () => roll });
+        if (chosen) ids.add(chosen.id);
+      }
+      return [...ids];
+    };
+    expect(pool({}).some((id) => id.startsWith(`pack.${pack.id}.`))).toBe(false);
+    expect(pool({ ramadan: 1 }).some((id) => id.startsWith(`pack.${pack.id}.`))).toBe(true);
   });
 });
 

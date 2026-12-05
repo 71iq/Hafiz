@@ -299,7 +299,14 @@ export type SeasonLine =
   | Readonly<{ key: "home.season.ramadan"; dayN: number; pages: number }>
   | Readonly<{ key: "home.season.keep"; pages: number; until: LocalDate }>
   | Readonly<{ key: "home.season.lastTen" }>
+  | Readonly<{ key: "home.season.dhulHijjah" }>
   | Readonly<{ key: "home.season.eidDay" }>;
+
+/** 6.8 (GR1-06): the evenings that begin the last ten nights, 21 to 30: the 20th to the 29th from V. */
+export const LAST_TEN_FIRST_EVENING = 20;
+export const LAST_TEN_LAST_EVENING = 29;
+/** GR1-06: the first ten days of Dhul-Hijjah before Eid, 1 to 9; the 10th is Eid's own line. */
+export const DHUL_HIJJAH_LAST_DAY = 9;
 
 /** Eid days (2.4 season): 1 to 3 Shawwal and 10 to 13 Dhul-Hijjah. */
 export function isEidDay(hijri: HijriDate | null): boolean {
@@ -311,8 +318,10 @@ export function isEidDay(hijri: HijriDate | null): boolean {
 }
 
 /**
- * The season lines for the Home streak card today. `evening` is true from V (6.8 "the evening of the
- * 20th", when the last ten nights begin).
+ * The season lines for the Home streak card today. `evening` is true from V: the last-ten line shows
+ * on each evening that begins one of the last ten nights (GR1-06, the 20th to the 29th), a Home note
+ * that adds no notification, so the daily caps are untouched. The first ten days of Dhul-Hijjah get
+ * one plain line all day, with no streak.
  */
 export function seasonLinesOf(
   input: Readonly<{ hijri: HijriDate | null; plan: RamadanPlan | null; today: LocalDate; evening: boolean }>,
@@ -331,7 +340,15 @@ export function seasonLinesOf(
   ) {
     lines.push({ key: "home.season.keep", pages: plan.pages, until: plan.after.until });
   }
-  if (hijri.month === RAMADAN_MONTH && hijri.day === 20 && input.evening) lines.push({ key: "home.season.lastTen" });
+  if (
+    hijri.month === RAMADAN_MONTH &&
+    hijri.day >= LAST_TEN_FIRST_EVENING &&
+    hijri.day <= LAST_TEN_LAST_EVENING &&
+    input.evening
+  ) {
+    lines.push({ key: "home.season.lastTen" });
+  }
+  if (hijri.month === DHUL_HIJJAH_MONTH && hijri.day <= DHUL_HIJJAH_LAST_DAY) lines.push({ key: "home.season.dhulHijjah" });
   if (isEidDay(hijri)) lines.push({ key: "home.season.eidDay" });
   return lines;
 }
