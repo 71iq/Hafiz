@@ -1,5 +1,5 @@
 import type { DatabaseExecutor } from "@/lib/database/types";
-import { atLocalTime, localDateOf, weekdayOf, type LocalDate } from "@/lib/habit/dates";
+import { atLocalTime, deviceZoneKey, localDateOf, weekdayOf, type LocalDate } from "@/lib/habit/dates";
 import { buildDailyPlan } from "@/lib/hifz/daily-plan";
 import { loadPageCards, readMinutesPerPage, readTodayPlanPageNumbers, toPlanPage } from "@/lib/hifz/pages";
 import { isStudyDay, readHifzPlan } from "@/lib/hifz/plan";
@@ -18,6 +18,12 @@ import { tierFor } from "@/lib/hifz/tiers";
  *   history, as if nothing more is reviewed before it. A review in between changes the answer; the
  *   reminders and the widget are planned again after every session, so they read it again then.
  * - An ayah plan has no page list, so it has no due page (null), as do dates before today.
+ *
+ * GR2-03: a later date's list is a pure function of the page cards, the plan, the page minutes and
+ * the date, and building it is the costly part (a daily plan over every page for each date). The
+ * last answer is kept with a key made of exactly those inputs, so the widget timeline that follows a
+ * replan, and every replan before the next grade, sync or plan change, reuse it instead of building
+ * the same plans again. Today is always built fresh, since it depends on the clock and today's list.
  */
 export type DuePage = Readonly<{
   /** The surah of the page's first ayah, the one its top line belongs to. */
@@ -26,6 +32,9 @@ export type DuePage = Readonly<{
   /** The pages in that date's review, this page included. */
   pages: number;
 }>;
+
+/** GR2-03: the later dates' lists from the last read, under the key of the inputs that made them. */
+let laterLists: { key: string; lists: Map<LocalDate, number[]> } | null = null;
 
 export async function readDuePages(
   db: DatabaseExecutor,
@@ -44,7 +53,16 @@ export async function readDuePages(
   ]);
   if (cards.length === 0) return result;
   const lists = new Map<LocalDate, number[]>();
+  // The time zone sets each date's midnight, the instant its recall is read at.
+  const key = JSON.stringify([deviceZoneKey(), plan, minutes, today, cards.map((card) => [card.row, card.history])]);
+  if (laterLists?.key !== key) laterLists = { key, lists: new Map() };
+  const kept = laterLists.lists;
   for (const date of wanted) {
+    const known = date === today ? undefined : kept.get(date);
+    if (known) {
+      if (known.length > 0) lists.set(date, known);
+      continue;
+    }
     // The tier and the recall belong to the date: a recent page can turn long-term by then.
     const at = date === today ? now : atLocalTime(date, 0);
     const pages = cards.map((card) =>
@@ -67,6 +85,7 @@ export async function readDuePages(
       });
       list = daily.review.filter((page) => !page.reviewedToday).map((page) => page.page);
     }
+    if (date !== today) kept.set(date, list);
     if (list.length > 0) lists.set(date, list);
   }
   const firstPages = [...new Set([...lists.values()].map((list) => list[0]))];
