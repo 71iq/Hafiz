@@ -41,9 +41,9 @@ import {
   readLinkCheersOff,
   readLinkCuesOff,
   readLinkNotesSeen,
+  markTogetherMilestone,
   readTogetherShown,
 } from "@/lib/engagement/links-read";
-import { markCelebrated } from "@/lib/habit/settings";
 import { readBackgroundStandby } from "@/lib/engagement/standby-store";
 import { localDateOf, type LocalDate } from "@/lib/habit/dates";
 import { loadHabitOverview } from "@/lib/habit/queries";
@@ -153,7 +153,7 @@ export function LinksSheet({ open, onClose, db, language, onSignIn, start = null
     }
     // GR1-06: a shared milestone shown here is recorded on the account, so Home and the other device agree.
     for (const milestone of togetherMilestones(loaded.links, loaded.togetherShownOn, loaded.today))
-      void markCelebrated(db, milestone.key).catch(() => undefined);
+      void markTogetherMilestone(db, milestone.key).catch(() => undefined);
   }, [db, loaded]);
 
   const close = () => {

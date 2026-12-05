@@ -21,11 +21,11 @@ import {
   type HomeCardContext,
 } from "@/lib/engagement/home-load";
 import type { OffAppTarget } from "@/lib/habit/off-app";
-import { subscribeLinksChanged } from "@/lib/engagement/links-read";
+import { markTogetherMilestone, subscribeLinksChanged } from "@/lib/engagement/links-read";
 import { offAppQueue } from "@/lib/habit/off-app-queue";
 import { recordOffAppDay, type HabitOverview } from "@/lib/habit/queries";
 import { createId } from "@/lib/id";
-import { HABIT_SETTING_KEYS, markCelebrated } from "@/lib/habit/settings";
+import { HABIT_SETTING_KEYS } from "@/lib/habit/settings";
 import { emitHabitChanged } from "@/lib/habit/use-habit-overview";
 import { addDays } from "@/lib/habit/dates";
 import { requestHomeLater } from "@/lib/notifications/schedule";
@@ -164,7 +164,7 @@ export function useHomeCard(
   const togetherKeys = fresh?.model.togetherKeys.join("|") ?? "";
   useEffect(() => {
     if (!togetherKeys) return;
-    for (const key of togetherKeys.split("|")) void markCelebrated(db, key).catch(console.warn);
+    for (const key of togetherKeys.split("|")) void markTogetherMilestone(db, key).catch(console.warn);
   }, [db, togetherKeys]);
   const firstShown = fresh?.model.firstShown.join("|") ?? "";
   useEffect(() => {

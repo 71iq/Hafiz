@@ -18,6 +18,7 @@ import {
   type ReceivedCheer,
 } from "@/lib/engagement/links";
 import { localDateOf, type LocalDate } from "@/lib/habit/dates";
+import { markCelebrated } from "@/lib/habit/settings";
 
 /**
  * Engagement spec v4, 6.9: what this device stored about its links, read without a network call by
@@ -32,6 +33,9 @@ import { localDateOf, type LocalDate } from "@/lib/habit/dates";
  *   cheer whose reminder time has passed is not announced again by a later replan (3.17).
  * - device_engagement_link_cheers_off: links whose "Show cheers from {{buddy}}" is off (GR1-03): their
  *   cheers show neither on Home nor in a reminder.
+ * - device_engagement_link_milestones: the local date this device first showed each together
+ *   milestone (GR1-06). Sync keeps the newer habit_celebrated_link* value, so a second device that
+ *   records the same milestone a day later would otherwise move this device's date to that day.
  * - device_link_token: a child device's link token. It is a credential for the parent's link, not
  *   something Hafiz learned, so it is outside the device_engagement_ prefix that "Clear my engagement
  *   data" removes. None of these keys sync.
@@ -42,6 +46,7 @@ export const LINK_NOTES_KEY = "device_engagement_link_notes";
 export const LINK_CHEER_SLOTS_KEY = "device_engagement_link_cheer_slots";
 export const LINK_CHEERS_OFF_KEY = "device_engagement_link_cheers_off";
 export const LINK_TOKEN_KEY = "device_link_token";
+export const LINK_MILESTONES_SEEN_KEY = "device_engagement_link_milestones";
 
 export const linkIdList = z.array(z.string()).max(64);
 
@@ -75,24 +80,50 @@ export async function readLinkCheersOff(db: DatabaseExecutor): Promise<Set<strin
   return new Set(parseLinkJson(await readLinkValue(db, LINK_CHEERS_OFF_KEY), linkIdList) ?? []);
 }
 
+const milestonesSeen = z.record(z.string(), z.string());
+
 /**
  * GR1-06: the together milestones recorded on this account, by key, with the local date each was
- * first shown (the synced habit_celebrated_link* keys, valued with the instant they were recorded).
+ * first shown: the synced habit_celebrated_link* keys, valued with the instant they were recorded,
+ * or this device's own first date (LINK_MILESTONES_SEEN_KEY) when that is earlier.
  */
 export async function readTogetherShown(
   db: DatabaseExecutor,
   dateOf: (at: Date) => LocalDate = localDateOf,
 ): Promise<Map<string, LocalDate>> {
-  const rows = await db.getAllAsync<{ key: string; value: string }>(
-    "SELECT key, value FROM user_settings WHERE key LIKE ? ESCAPE '\\' AND deleted_at IS NULL",
-    [`${TOGETHER_MILESTONE_PREFIX.replace(/_/g, "\\_")}%`],
-  );
+  const [rows, seenValue] = await Promise.all([
+    db.getAllAsync<{ key: string; value: string }>(
+      "SELECT key, value FROM user_settings WHERE key LIKE ? ESCAPE '\\' AND deleted_at IS NULL",
+      [`${TOGETHER_MILESTONE_PREFIX.replace(/_/g, "\\_")}%`],
+    ),
+    readLinkValue(db, LINK_MILESTONES_SEEN_KEY),
+  ]);
+  const seen = parseLinkJson(seenValue, milestonesSeen) ?? {};
   const shown = new Map<string, LocalDate>();
   for (const row of rows) {
     const at = Date.parse(row.value);
-    shown.set(row.key, Number.isFinite(at) ? dateOf(new Date(at)) : "0000-01-01");
+    const synced = Number.isFinite(at) ? dateOf(new Date(at)) : "0000-01-01";
+    const local = seen[row.key];
+    shown.set(row.key, local !== undefined && local < synced ? local : synced);
   }
   return shown;
+}
+
+/**
+ * GR1-06: a together milestone showed. Records it on the account once (markCelebrated) and keeps
+ * this device's first date, so a later value from another device cannot show it here again.
+ */
+export async function markTogetherMilestone(
+  db: DatabaseExecutor,
+  key: string,
+  { now = new Date(), dateOf = localDateOf }: Readonly<{ now?: Date; dateOf?: (at: Date) => LocalDate }> = {},
+): Promise<void> {
+  const seen = parseLinkJson(await readLinkValue(db, LINK_MILESTONES_SEEN_KEY), milestonesSeen) ?? {};
+  if (seen[key] === undefined) {
+    seen[key] = dateOf(now);
+    await putUserSetting(db, LINK_MILESTONES_SEEN_KEY, JSON.stringify(seen));
+  }
+  await markCelebrated(db, key, now);
 }
 
 export async function readLinkNotesSeen(db: DatabaseExecutor): Promise<Set<string>> {

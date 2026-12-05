@@ -19,7 +19,16 @@ import {
   type LinkCache,
   type LinkView,
 } from "@/lib/engagement/links";
-import { LINK_CACHE_KEY, LINK_CHEERS_OFF_KEY, LINK_CUES_KEY, readLinkSurfaces, recordCheerSlot } from "@/lib/engagement/links-read";
+import {
+  LINK_CACHE_KEY,
+  LINK_CHEERS_OFF_KEY,
+  LINK_CUES_KEY,
+  LINK_MILESTONES_SEEN_KEY,
+  markTogetherMilestone,
+  readLinkSurfaces,
+  recordCheerSlot,
+} from "@/lib/engagement/links-read";
+import { isSyncableUserSetting } from "@/lib/database/user-settings";
 import { linkReadFacts } from "@/lib/engagement/lifecycle";
 import { openOutboxDatabase, type OutboxDatabase } from "@/tests/jest/outbox-sqlite";
 
@@ -393,6 +402,31 @@ describe("the stored pull, read offline (P-01)", () => {
     expect((await read()).togetherMilestones).toHaveLength(1);
     record(`${addDays(TODAY, -1)}T17:00:00.000Z`);
     expect((await read()).togetherMilestones).toEqual([]);
+  });
+
+  it("keeps this device's first date when another device records the same milestone a day later (GR1-06)", async () => {
+    const links = [link({ together: { days: 7, through: TODAY, onHold: false } })];
+    const key = togetherMilestoneKey(ID(1), 7);
+    // Day 1: this device shows the milestone and records it.
+    save(LINK_CACHE_KEY, cache(`${TODAY}T16:00:00.000Z`, links));
+    expect((await readLinkSurfaces(store.db, { child: false, keptToday: false, now, dateOf, userId: "user-a" })).togetherMilestones).toHaveLength(1);
+    await markTogetherMilestone(store.db, key, { now, dateOf });
+    // Day 2: a tablet that had not pulled the key records it then, and keep-newer sync brings its value here.
+    const tomorrow = addDays(TODAY, 1);
+    const later = `${tomorrow}T09:00:00.000Z`;
+    store.sql
+      .prepare("INSERT OR REPLACE INTO user_settings (key, value, updated_at, deleted_at) VALUES (?, ?, ?, NULL)")
+      .run(key, later, later);
+    save(LINK_CACHE_KEY, cache(`${tomorrow}T16:00:00.000Z`, [link({ together: { days: 8, through: tomorrow, onHold: false } })]));
+    const next = await readLinkSurfaces(store.db, {
+      child: false,
+      keptToday: false,
+      now: new Date(`${tomorrow}T18:00:00.000Z`),
+      dateOf,
+      userId: "user-a",
+    });
+    expect(next.togetherMilestones).toEqual([]);
+    expect(isSyncableUserSetting(LINK_MILESTONES_SEEN_KEY)).toBe(false);
   });
 
   it("drops the evening cue once this day is kept, and honors the per-link switch", async () => {
