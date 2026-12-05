@@ -346,9 +346,14 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  // Home writes nothing but its device-only visit log (engagement M-10).
+  // Home writes nothing but its device-only visit log (engagement M-10) and, with no calendar stored,
+  // the settled month calendar (GR2-01), whose epoch time any real choice beats.
   expect(
-    mockDatabase.runAsync.mock.calls.filter(([sql]: unknown[]) => !String(sql).startsWith("INSERT INTO engagement_log")),
+    mockDatabase.runAsync.mock.calls.filter(
+      ([sql, params]: unknown[]) =>
+        !String(sql).startsWith("INSERT INTO engagement_log") &&
+        !(Array.isArray(params) && params[0] === "habit_month_calendar" && params[2] === "1970-01-01T00:00:00.000Z"),
+    ),
   ).toEqual([]);
   jest.restoreAllMocks();
 });

@@ -16,7 +16,7 @@ import {
   planOldRulesThrough,
   type HabitRules,
 } from "@/lib/habit/rules-date";
-import { putUserSetting } from "@/lib/database/user-settings";
+import { putUserSetting, SETTLED_DEFAULT_AT } from "@/lib/database/user-settings";
 import { enqueueSync } from "@/lib/database/sync-queue";
 import type { HabitPause, StreakGoal } from "@/lib/habit/types";
 
@@ -399,8 +399,9 @@ export function isReminderDevice(settings: Pick<HabitSettings, "reminderDevice">
 /**
  * GR2-01: the language's calendar becomes the stored one at the first month ring or recap read,
  * so switching the language later never moves the ring or the recap to another calendar. A stored
- * choice is never changed. Sync keeps the newer write if two devices settle at once; both then read
- * the stored value. Releases before this branch do not read the key.
+ * choice is never changed. The settled value carries SETTLED_DEFAULT_AT, so any real choice wins
+ * under keep-newer sync, even one made earlier on a device this one has not pulled from yet; two
+ * settled defaults tie and either is a default. Releases before this branch do not read the key.
  */
 export async function settleMonthCalendar(
   db: DatabaseExecutor,
@@ -414,7 +415,7 @@ export async function settleMonthCalendar(
   );
   if (row?.value === "hijri" || row?.value === "gregorian") return row.value;
   const calendar: MonthCalendar = language === "ar" ? "hijri" : "gregorian";
-  await putUserSetting(db, HABIT_SETTING_KEYS.monthCalendar, calendar);
+  await putUserSetting(db, HABIT_SETTING_KEYS.monthCalendar, calendar, SETTLED_DEFAULT_AT);
   return calendar;
 }
 
