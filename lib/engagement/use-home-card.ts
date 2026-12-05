@@ -105,6 +105,9 @@ export function useHomeCard(
   );
 
   const ready = overview && context?.for === overview ? context.value : null;
+  // GR2-02: an owed moment shows once (see below); while one is held today the counts stay quiet.
+  const [momentHeld, setMomentHeld] = useState<Readonly<{ today: string; moment: HomeMoment }> | null>(null);
+  const momentOnScreen = !!overview && momentHeld?.today === overview.today && momentHeld.moment.card !== null;
   // A model that cannot be built leaves Home without the card rather than without Home.
   const built = useMemo((): Readonly<{ card: HomeCard | null; failed: boolean }> => {
     // GR3: the card does not wait for the resolver's step. Until it comes (a null step) its lines name
@@ -121,6 +124,7 @@ export function useHomeCard(
           now,
           laterAvailable: HOME_LATER_AVAILABLE,
           offAppStaged,
+          momentOnScreen,
         }),
         failed: false,
       };
@@ -136,6 +140,7 @@ export function useHomeCard(
       ready,
       now,
       offAppStaged,
+      momentOnScreen,
       inputs.language,
       inputs.step,
       inputs.planUnit,
@@ -165,7 +170,6 @@ export function useHomeCard(
   // GR2-02: an owed moment shows once. Its keys are recorded once it has rendered, and a later read
   // (a sync, a review) no longer owes it, so this mount keeps showing it for the rest of the day
   // instead of taking it away mid-view. The next open does not show it.
-  const [momentHeld, setMomentHeld] = useState<Readonly<{ today: string; moment: HomeMoment }> | null>(null);
   const freshMoment = fresh?.model.moment ?? null;
   if (freshMoment && overview && (momentHeld?.moment !== freshMoment || momentHeld.today !== overview.today)) {
     setMomentHeld({ today: overview.today, moment: freshMoment });

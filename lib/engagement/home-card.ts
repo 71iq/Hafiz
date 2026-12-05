@@ -137,6 +137,11 @@ export type HomeCardInput = Readonly<{
    * it does ("Today's wird is open."), and the card fills the step in place.
    */
   stepPending?: boolean;
+  /**
+   * GR3: a moment card shows on Home, and it names the count. The lifetime count and Zayt's tier
+   * line wait, so the card names the count once in the moment and once in the streak line.
+   */
+  quietCounts?: boolean;
 }>;
 
 /** D-16 and 6.9: the card menu's off-app entries, with the toast that follows a tap. */
@@ -185,6 +190,8 @@ export type HomeCardModel = Readonly<{
    * the minimum line words the minimum as the alternative ("Or any 1 page or 5 minutes").
    */
   minimumOther: boolean;
+  /** GR3: a moment names the count on this card, so the footer leaves the counts out today. */
+  quietCounts: boolean;
   minimumProgress: number;
   earnBack: Readonly<{
     done: number;
@@ -569,7 +576,8 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
   // 5.9: Zayt's story line, once per lifetime tier: the tier the real lifetime is in. Its named line
   // ("Ten wird days") shows only while the lifetime is that count; any other day, as for someone who
   // updates with a long history or skips Home for a while, the line says the real count instead.
-  if (input.showZayt && facts.lifetimeTier >= 1) {
+  const quietCounts = input.quietCounts === true;
+  if (input.showZayt && facts.lifetimeTier >= 1 && !quietCounts) {
     const tier = facts.lifetimeTier;
     const fresh = facts.lifetime === lifetimeTierStart(tier);
     const key = tier > 8 ? "home.grow.more" : fresh ? `home.grow.${tier}` : `home.grow.${tier}.since`;
@@ -812,9 +820,10 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
     notes,
     showMinimum,
     minimumOther: !pending && stepIsOtherPath(view.step.step),
+    quietCounts,
     minimumProgress: input.minimumProgress,
     earnBack,
-    lifetime: showStreak && facts.lifetime >= 1 ? line("home.lifetime", { lifetime: facts.lifetime }) : null,
+    lifetime: showStreak && facts.lifetime >= 1 && !quietCounts ? line("home.lifetime", { lifetime: facts.lifetime }) : null,
     month,
     buddies: buddyLines,
     cheers: cheerLines,

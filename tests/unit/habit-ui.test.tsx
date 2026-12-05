@@ -388,6 +388,27 @@ describe("an owed moment on Home (GR2-02)", () => {
     expect(homeCard(value, language, { context: { owed: { celebrated: new Set(), read: false, khatm: false } } }).model.moment).toBeNull();
   });
 
+  it.each(["en", "ar"] as const)("names the count once in the moment and once in the streak line (GR3, %s)", (language) => {
+    // Zayt on, so the lifetime tier's line would be due today.
+    const zayt = { ...value, settings: { ...value.settings, showZayt: true } };
+    const quiet = homeCard(zayt, language, { context: owedRead(weeks), showZayt: true });
+    expect(quiet.model.moment?.card).toBeTruthy();
+    expect(quiet.model.quietCounts).toBe(true);
+    expect(quiet.model.lifetime).toBeNull();
+    expect(quiet.model.notes.filter((note) => note.key.startsWith("home.grow."))).toEqual([]);
+    // Once recorded, the counts come back.
+    const plain = homeCard(zayt, language, { context: owedRead([...weeks, celebratedKey(start, 30)]), showZayt: true });
+    expect(plain.model.quietCounts).toBe(false);
+    expect(plain.model.lifetime).not.toBeNull();
+    const view = renderCard(zayt, language, {}, { context: owedRead(weeks), showZayt: true });
+    expect(view.getByTestId("home-moment")).toBeTruthy();
+    expect(view.queryByText(plain.model.lifetime!.text)).toBeNull();
+    view.unmount();
+    // A moment Home still holds from an earlier build keeps them quiet for the day.
+    const held = homeCard(zayt, language, { context: owedRead([...weeks, celebratedKey(start, 30)]), showZayt: true, momentOnScreen: true });
+    expect(held.model.lifetime).toBeNull();
+  });
+
   it.each(["en", "ar"] as const)("opens an owed khatm on its own screen, with the du'a apart (%s)", (language) => {
     const all = [...weeks, celebratedKey(start, 30)];
     const view = renderCard(value, language, {}, { context: owedRead(all, true) });

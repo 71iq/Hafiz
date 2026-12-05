@@ -241,3 +241,9 @@ const ACHIEVEMENT_BY_ID = new Map(ACHIEVEMENTS.map((achievement) => [achievement
 export function getAchievementDefinition(id: string): AchievementDefinition | undefined {
   return ACHIEVEMENT_BY_ID.get(id);
 }
+
+/** The streak length a streak badge (streak_3 to streak_100) stands for, or null for any other badge. */
+export function streakAchievementTarget(achievementId: string): number | null {
+  const match = /^streak_(\d+)$/.exec(achievementId);
+  return match ? Number(match[1]) : null;
+}

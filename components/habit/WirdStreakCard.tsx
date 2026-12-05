@@ -268,7 +268,8 @@ export function WirdStreakCard({
   // 6.10: the streak goal counts streak days, so it leaves with the streak.
   const footer = [
     model.lifetime ? caption("lifetime", model.lifetime.text) : null,
-    goal && overview.settings.showStreak
+    // GR3: a moment on the card names the count today; the goal's count waits.
+    goal && overview.settings.showStreak && !model.quietCounts
       ? caption(
           "goal",
           goal.reached

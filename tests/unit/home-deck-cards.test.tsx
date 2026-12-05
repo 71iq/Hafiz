@@ -3,7 +3,7 @@ import React from "react";
 import { I18nManager, StyleSheet, useWindowDimensions } from "react-native";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react-native";
 import { Languages, Layers } from "lucide-react-native";
-import HomeScreen, { mergeUnlockQueue } from "@/app/(tabs)/home";
+import HomeScreen, { mergeUnlockQueue, unlocksBesideMoment } from "@/app/(tabs)/home";
 import { Card } from "@/components/ui/Card";
 import { strings, type UIStrings } from "@/lib/i18n/strings";
 import { interpolate } from "@/lib/i18n/useStrings";
@@ -995,5 +995,14 @@ describe("achievement notice queue", () => {
 
   it("shows the newest unseen unlock once the visible one is gone", () => {
     expect(mergeUnlockQueue([], [unlock("b"), unlock("a")]).map((entry) => entry.achievementId)).toEqual(["b", "a"]);
+  });
+
+  it("leaves the streak badges of a run to the moment that celebrates its milestone (GR3)", () => {
+    const queue = [unlock("streak_30"), unlock("streak_7"), unlock("first_review"), unlock("streak_100")];
+    const beside = unlocksBesideMoment(queue, 30);
+    expect(beside.shown.map((entry) => entry.achievementId)).toEqual(["first_review", "streak_100"]);
+    expect(beside.covered).toEqual(["streak_30", "streak_7"]);
+    // No moment, or a moment with no streak milestone: every notice shows.
+    expect(unlocksBesideMoment(queue, null)).toEqual({ shown: queue, covered: [] });
   });
 });

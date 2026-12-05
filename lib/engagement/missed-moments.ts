@@ -119,6 +119,11 @@ export type HomeMoment = Readonly<{
   /** 6.5 khatm: its own screen, with the du'a apart (D-23). */
   khatm: Readonly<{ title: MomentLine; dua: MomentLine | null }> | null;
   keys: readonly string[];
+  /**
+   * GR3: the streak milestone the card celebrates, or null. Home's old achievement notice for the same
+   * run (streak_3 to streak_N) gives way to it, so the milestone is celebrated once.
+   */
+  streakDays: number | null;
 }>;
 
 /**
@@ -171,5 +176,11 @@ export function homeMomentOf(
     if (entry && !lines.some((shown) => shown.text === entry.text)) lines.push(entry);
   }
   const [title, ...rest] = lines;
-  return { card: title ? { title, lines: rest } : null, khatm, keys: moments.map((moment) => moment.key) };
+  const streak = moments.find((moment) => moment.kind === "streak");
+  return {
+    card: title ? { title, lines: rest } : null,
+    khatm,
+    keys: moments.map((moment) => moment.key),
+    streakDays: title && streak?.kind === "streak" ? streak.days : null,
+  };
 }

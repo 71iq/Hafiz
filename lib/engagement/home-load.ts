@@ -384,6 +384,8 @@ export type HomeCardBuild = Readonly<{
   setupDate?: LocalDate | null;
   /** D-16: the date of an off-app entry waiting for its undo to expire, which the menu leaves out. */
   offAppStaged?: LocalDate | null;
+  /** GR3: Home still shows a moment an earlier build owed today, so the counts stay quiet. */
+  momentOnScreen?: boolean;
 }>;
 
 export type HomeCard = Readonly<{
@@ -472,6 +474,31 @@ export function buildHomeCard(input: HomeCardBuild): HomeCard {
   }).state;
   // 6.8 "the evening of the 20th": from V, as Home's evening lines start (R_day − 2 h without V).
   const evening = now.getTime() >= (times.eveningAt ?? new Date(times.sleepDayAt.getTime() - 2 * 3_600_000)).getTime();
+  // GR2-02: a moment of the past week that no surface showed. Home leaves off-app days to the next
+  // session end (2.9 DAY-DONE offApp), and shows the rest once.
+  const owed = context.owed;
+  const moment =
+    owed && owed.read
+      ? homeMomentOf(
+          missedMoments({
+            days,
+            today,
+            rules: settings.rules,
+            showStreak: view.facts.showStreak,
+            celebrated: owed.celebrated,
+            runStart: snapshot.streak.startDay,
+            weekStart: effectiveWeekStart(settings, language),
+            khatm: owed.khatm,
+            offApp: false,
+          }),
+          {
+            today,
+            graceHeld: view.facts.graceHeld,
+            render: (key, values) => renderCopy(key, values ?? {}, { language, address: context.address }),
+            weekdayOf: (date) => weekdayName(date, language),
+          },
+        )
+      : null;
   const model = homeCardModel({
     view,
     snapshot,
@@ -516,32 +543,8 @@ export function buildHomeCard(input: HomeCardBuild): HomeCard {
     seasonLines: seasonLinesOf({ hijri: hijriToday, plan: context.ramadanPlan ?? null, today, evening }),
     lighterUntil: settings.lighter && lighterOn(settings.storedMinimum, settings.lighter, today) ? settings.lighter.until : null,
     stepPending: input.step === null,
+    quietCounts: !!moment?.card || input.momentOnScreen === true,
   });
-  // GR2-02: a moment of the past week that no surface showed. Home leaves off-app days to the next
-  // session end (2.9 DAY-DONE offApp), and shows the rest once.
-  const owed = context.owed;
-  const moment =
-    owed && owed.read
-      ? homeMomentOf(
-          missedMoments({
-            days,
-            today,
-            rules: settings.rules,
-            showStreak: view.facts.showStreak,
-            celebrated: owed.celebrated,
-            runStart: snapshot.streak.startDay,
-            weekStart: effectiveWeekStart(settings, language),
-            khatm: owed.khatm,
-            offApp: false,
-          }),
-          {
-            today,
-            graceHeld: view.facts.graceHeld,
-            render: (key, values) => renderCopy(key, values ?? {}, { language, address: context.address }),
-            weekdayOf: (date) => weekdayName(date, language),
-          },
-        )
-      : null;
   return { view, model: { ...model, moment }, times, lifecycle };
 }
 

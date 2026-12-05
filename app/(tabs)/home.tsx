@@ -114,6 +114,7 @@ import { getUnseenUnlocks, markAchievementSeen, subscribeAchievementUnlocks } fr
 import { ZaytAnimation } from "@/components/habit/ZaytAnimation";
 import { homeZaytHolder, isZaytLiveEvent, markZaytLiveEvent, markZaytPresented } from "@/lib/zayt/presentation";
 import type { AchievementUnlock } from "@/lib/achievements/types";
+import { streakAchievementTarget } from "@/lib/achievements/catalog";
 import { getReflectionJourneySummary } from "@/lib/reflection-journey/queries";
 import { localizeReflectionJourneyText } from "@/lib/reflection-journey/schema";
 import { DESKTOP_CONTENT_MAX_WIDTH, VIEWPORT_BREAKPOINTS } from "@/lib/ui/viewport";
@@ -168,6 +169,22 @@ export function mergeUnlockQueue(current: readonly AchievementUnlock[], unseen: 
   const visible = current[0];
   const keepVisible = visible && unseen.some((unlock) => unlock.achievementId === visible.achievementId);
   return keepVisible ? [visible, ...unseen.filter((unlock) => unlock.achievementId !== visible.achievementId)] : [...unseen];
+}
+
+/**
+ * GR3: the notices Home shows beside a moment that celebrates a streak milestone of `streakDays`
+ * days, and the streak badges of that run up to it, which the moment covers.
+ */
+export function unlocksBesideMoment(
+  queue: readonly AchievementUnlock[],
+  streakDays: number | null,
+): Readonly<{ shown: readonly AchievementUnlock[]; covered: readonly string[] }> {
+  if (streakDays === null) return { shown: queue, covered: [] };
+  const covers = (unlock: AchievementUnlock) => {
+    const target = streakAchievementTarget(unlock.achievementId);
+    return target !== null && target <= streakDays;
+  };
+  return { shown: queue.filter((unlock) => !covers(unlock)), covered: queue.filter(covers).map((unlock) => unlock.achievementId) };
 }
 
 function formatArabicDate(date: Date): string {
@@ -291,7 +308,6 @@ export default function HomeScreen() {
   // undefined while loading; null when no reading position is saved yet.
   const [resume, setResume] = useState<{ surah: number; ayah: number; page: number } | null | undefined>(undefined);
   const [unlockQueue, setUnlockQueue] = useState<AchievementUnlock[]>([]);
-  const latestUnlock = unlockQueue[0] ?? null;
   const [dismissingUnlockId, setDismissingUnlockId] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
   // The local day the dashboard was loaded for, and when the next one starts.
@@ -553,26 +569,6 @@ export default function HomeScreen() {
     [],
   );
 
-  const dismissLatestUnlock = useCallback(() => {
-    if (!latestUnlock || dismissingUnlockId === latestUnlock.achievementId) return;
-    const achievementId = latestUnlock.achievementId;
-    setDismissingUnlockId(achievementId);
-    markAchievementSeen(db, achievementId)
-      .then(() => getUnseenUnlocks(db))
-      .then((unseen) => {
-        setUnlockQueue((current) =>
-          mergeUnlockQueue(
-            current.filter((entry) => entry.achievementId !== achievementId),
-            unseen.filter((entry) => entry.achievementId !== achievementId),
-          ),
-        );
-      })
-      .catch(console.warn)
-      .finally(() => {
-        setDismissingUnlockId((current) => (current === achievementId ? null : current));
-      });
-  }, [db, dismissingUnlockId, latestUnlock]);
-
   /** One deck from All decks: a single-deck session, which never spends the daily budget. */
   const handleStartReview = (deckId: string) => {
     router.push({ pathname: "/flashcards/session", params: { deckId } });
@@ -663,16 +659,6 @@ export default function HomeScreen() {
   const rememberZaytReturn = useCallback(() => {
     if (lastWirdDay) putUserSetting(db, ZAYT_RETURN_SEEN_KEY, lastWirdDay).catch(console.warn);
   }, [db, lastWirdDay]);
-  // 3.13: the reliability card's reason, owned here so Zayt stays away while it shows (5.7).
-  const reliability = useReliabilityIssue(db, habit?.today ?? null);
-  // 5.2, one Zayt per screen: the welcome-back card, then a juz notice, then the streak card's still.
-  const zaytHolder = homeZaytHolder({
-    showZayt,
-    welcomeBack: welcomeBack !== null,
-    juzNotice: !!latestUnlock && JUZ_UNLOCK.test(latestUnlock.achievementId),
-    reliabilityCard: reliability.issue !== null,
-  });
-  const juzZaytId = latestUnlock && zaytHolder === "juz" ? juzZaytEventId(latestUnlock) : null;
   // 2.6 LS-E exit: a wird day in Hafiz after choosing to keep the wird elsewhere.
   const elsewhereBack =
     !!habit &&
@@ -730,6 +716,53 @@ export default function HomeScreen() {
     },
     { focused },
   );
+
+  // GR3: a moment on the streak card that celebrates a streak milestone stands for the old notice of
+  // the same run (streak_3 to streak_N): Home shows it once, the notice is kept as seen and stays on
+  // the achievements screen.
+  const momentStreakDays = homeCard?.model.moment?.streakDays ?? null;
+  const { shown: shownUnlocks, covered: coveredUnlocks } = useMemo(
+    () => unlocksBesideMoment(unlockQueue, momentStreakDays),
+    [unlockQueue, momentStreakDays],
+  );
+  const latestUnlock = shownUnlocks[0] ?? null;
+  const coveredUnlockIds = coveredUnlocks.join("|");
+  useEffect(() => {
+    if (!coveredUnlockIds) return;
+    const ids = coveredUnlockIds.split("|");
+    void Promise.all(ids.map((id) => markAchievementSeen(db, id)))
+      .then(() => setUnlockQueue((current) => current.filter((entry) => !ids.includes(entry.achievementId))))
+      .catch(console.warn);
+  }, [db, coveredUnlockIds]);
+  const dismissLatestUnlock = useCallback(() => {
+    if (!latestUnlock || dismissingUnlockId === latestUnlock.achievementId) return;
+    const achievementId = latestUnlock.achievementId;
+    setDismissingUnlockId(achievementId);
+    markAchievementSeen(db, achievementId)
+      .then(() => getUnseenUnlocks(db))
+      .then((unseen) => {
+        setUnlockQueue((current) =>
+          mergeUnlockQueue(
+            current.filter((entry) => entry.achievementId !== achievementId),
+            unseen.filter((entry) => entry.achievementId !== achievementId),
+          ),
+        );
+      })
+      .catch(console.warn)
+      .finally(() => {
+        setDismissingUnlockId((current) => (current === achievementId ? null : current));
+      });
+  }, [db, dismissingUnlockId, latestUnlock]);
+  // 3.13: the reliability card's reason, owned here so Zayt stays away while it shows (5.7).
+  const reliability = useReliabilityIssue(db, habit?.today ?? null);
+  // 5.2, one Zayt per screen: the welcome-back card, then a juz notice, then the streak card's still.
+  const zaytHolder = homeZaytHolder({
+    showZayt,
+    welcomeBack: welcomeBack !== null,
+    juzNotice: !!latestUnlock && JUZ_UNLOCK.test(latestUnlock.achievementId),
+    reliabilityCard: reliability.issue !== null,
+  });
+  const juzZaytId = latestUnlock && zaytHolder === "juz" ? juzZaytEventId(latestUnlock) : null;
 
   const dismissGraceNote = useCallback(() => {
     const seen = habit?.recentGraceDay;
@@ -868,7 +901,7 @@ export default function HomeScreen() {
                 />
               ) : null
             }
-            moreCount={unlockQueue.length - 1}
+            moreCount={shownUnlocks.length - 1}
             onDismiss={dismissLatestUnlock}
             onOpen={() => router.navigate({ pathname: "/(tabs)/progress", params: { achievements: "1" } } as Href)}
           />
