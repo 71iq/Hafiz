@@ -5,7 +5,7 @@ import {
   type EngagementProfile,
   type EngagementTimes,
 } from "@/lib/engagement/clock";
-import { realDeadline, type RealDeadline } from "@/lib/engagement/deadline";
+import { realDeadline, stakeLine, type RealDeadline } from "@/lib/engagement/deadline";
 import { comebackStep, weeklyFallbackOn, type Landmark } from "@/lib/engagement/comeback";
 import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import { eveningKind, type EveningHistory, type EveningKind } from "@/lib/engagement/evening";
@@ -1349,6 +1349,18 @@ export function planNotifications(input: PlannerInput): PlanResult {
     const evening = facts.dayOpen ? (eveningKinds.get(candidate.localDate) ?? null) : null;
     return deadlineAt(candidate.localDate, facts, evening, candidate.at).escalation;
   };
+  // GR2-01: with nothing due in the plan (describeStep's done), Home's card names no amount unless
+  // a stake line shows at that minute, and then the minimum. Today's lines follow it: no {{step}}
+  // without the stake, so only lines that name no amount stay eligible (or the slot has none).
+  const nothingDueToday = todayStep?.key === "done" && todayStep.step === null;
+  const stepVarsAt = (candidate: Candidate): TemplateVars => {
+    if (!nothingDueToday || candidate.localDate !== today || candidate.vars.step === undefined) return candidate.vars;
+    const facts = factsAt(candidate.localDate, candidate.at);
+    if (facts.target !== "today") return candidate.vars;
+    const evening = facts.dayOpen ? (eveningKinds.get(candidate.localDate) ?? null) : null;
+    if (stakeLine(deadlineAt(candidate.localDate, facts, evening, candidate.at), evening, candidate.at)) return candidate.vars;
+    return { ...candidate.vars, step: undefined };
+  };
 
   // Templates, in time order so earlier slots count toward later no-repeat checks (3.9). Each pick is
   // seeded by the install salt, the date and the slot, so a replan draws the same line.
@@ -1359,11 +1371,12 @@ export function planNotifications(input: PlannerInput): PlanResult {
   const surface = input.surface ?? "notification";
   const slots: PlannedSlot[] = [];
   for (const candidate of accepted.sort((a, b) => a.at.getTime() - b.at.getTime())) {
+    const vars = stepVarsAt(candidate);
     const template = chooseTemplate({
       type: candidate.type,
       family: candidate.family,
       at: candidate.at,
-      vars: candidate.vars,
+      vars,
       history,
       random:
         input.random ??
@@ -1376,8 +1389,8 @@ export function planNotifications(input: PlannerInput): PlanResult {
       continue;
     }
     history.push({ templateId: template.id, at: candidate.at });
-    const vars: Record<string, string | number> = {};
-    for (const [key, value] of Object.entries(candidate.vars)) if (value !== undefined) vars[key] = value;
+    const setVars: Record<string, string | number> = {};
+    for (const [key, value] of Object.entries(vars)) if (value !== undefined) setVars[key] = value;
     const wird = isWirdNotification(candidate.type, template.id);
     const icon = input.showZayt ? iconOf(candidate, template.family, moodAt(candidate)) : null;
     const intention = candidate.type === "wird_reminder" ? input.plannedCues?.get(candidate.localDate) : undefined;
@@ -1387,7 +1400,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
       localDate: candidate.localDate,
       at: candidate.at,
       templateId: template.id,
-      vars,
+      vars: setVars,
       route: candidate.route,
       ...(candidate.existingOnly ? { existingOnly: true } : {}),
       // 3.2 step 4: the gate on every wird-type notification but the user's own Later (2.8.1).

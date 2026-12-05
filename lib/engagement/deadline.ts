@@ -160,3 +160,17 @@ export function realDeadline(input: DeadlineInput): RealDeadline {
     bedtime: false,
   };
 }
+
+/**
+ * The stake today's main line names at `now` (2.9 DAY-OPEN): the grace day a miss would spend, the
+ * streak on a stake evening or in `last`, or none. Only while today can still be made up tomorrow
+ * (recoverableUntil), since both lines name that cost and its cutoff. Home's streak card and the
+ * reminders read this one rule, so a deadline one shows is never hidden by the other (GR2-01).
+ */
+export function stakeLine(deadline: RealDeadline, evening: EveningKind | null, now: Date): "grace" | "streak" | null {
+  if (deadline.target !== "today" || deadline.phase === "rest" || !deadline.recoverableUntil) return null;
+  if (deadline.graceStakeWords) return "grace";
+  const stakeEvening = evening === "streakStake" && ms(now) >= ms(deadline.eagerStartsAt);
+  if (deadline.stake === "streak" && (stakeEvening || deadline.phase === "last")) return "streak";
+  return null;
+}

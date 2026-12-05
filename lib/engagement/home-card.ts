@@ -15,6 +15,7 @@ import { COPY_META, copyMetaOf, type CopyMeta } from "@/lib/engagement/copy-meta
 import { copyPackKeys } from "@/lib/engagement/copy-pack-registry";
 import type { EngagementTimes } from "@/lib/engagement/clock";
 import type { EngagementView } from "@/lib/engagement/describe";
+import { stakeLine } from "@/lib/engagement/deadline";
 import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import { isStakeKind } from "@/lib/engagement/evening";
 import { runLengthEndingOn, toDayMap } from "@/lib/habit/streak";
@@ -335,21 +336,19 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
       break;
     case "DAY-OPEN": {
       const progress = input.tally ? doneAmount(input.tally, input.planUnit, input.minimum) : null;
-      const stakeEvening = isStakeKind(view.evening) && now.getTime() >= deadline.eagerStartsAt.getTime();
+      // The deadline and its cost come first, nothing due or not: the reminders at this minute name
+      // the same stake (stakeLine), with the minimum as the step when the plan has nothing due.
+      const stake = tomorrowCutoff ? stakeLine(deadline, view.evening, now) : null;
       if (deadline.phase === "rest") {
         message = must("home.open.rest", { cutoff: tomorrowCutoff }, "home.open.plain", { step });
-      } else if (nothingDue) {
-        message = must("home.open.nothingDue", {}, "home.open.nothingDue");
-      } else if (deadline.graceStakeWords && tomorrowCutoff) {
+      } else if (stake === "grace") {
         message = must("home.open.graceStake", { step, makeUpStep: cost, cutoff: tomorrowCutoff }, "home.open", {
           step,
         });
-      } else if (
-        tomorrowCutoff &&
-        facts.stake === "streak" &&
-        ((view.evening === "streakStake" && stakeEvening) || deadline.phase === "last")
-      ) {
+      } else if (stake === "streak") {
         message = must("home.open.evening", { step, makeUpStep: cost, cutoff: tomorrowCutoff }, "home.open", { step });
+      } else if (nothingDue) {
+        message = must("home.open.nothingDue", {}, "home.open.nothingDue");
       } else if (flags.madeUpToday) {
         message =
           hourOf(input) < 4

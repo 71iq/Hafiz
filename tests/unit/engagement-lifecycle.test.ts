@@ -32,7 +32,7 @@ import { seasonOnDate } from "@/lib/notifications/schedule";
 import { planNotifications, type DeliveredReminder } from "@/lib/notifications/planner";
 import { replayHabit } from "@/lib/notifications/habit-projection";
 import { engagementTimes } from "@/lib/engagement/clock";
-import { realDeadline } from "@/lib/engagement/deadline";
+import { realDeadline, stakeLine } from "@/lib/engagement/deadline";
 import { countFullWeeks, deriveFacts, isFullWeek } from "@/lib/engagement/facts";
 import { monthGoalForSettings } from "@/lib/engagement/month";
 import {
@@ -2277,6 +2277,7 @@ describe("GR2-01 one step, one month, one season", () => {
       for (const language of LANGUAGES) {
         const card = c.homeCard(at, language);
         if (card.view.dayState !== "DAY-OPEN" || card.model.message.key === "home.open.rest") continue;
+        if (stakeLine(card.view.deadline, card.view.evening, at)) continue;
         expect(card.model.message).toEqual({ key: "home.open.nothingDue", text: strings[language]["home.open.nothingDue"] });
         checked += 1;
       }
@@ -2286,6 +2287,61 @@ describe("GR2-01 one step, one month, one season", () => {
     const due = buildCase(fixture, { study: { step: MEMORIZE, newLinesLeft: 7, plan: PLAN, hasMemorized: true } });
     expect(due.homeCard(due.now, "en").model.message.text).toContain("7 new lines");
   });
+
+  it.each(["cp3-london-winter-stake", "times-stake-none-1221-r2300", "cp2-steady-2-grace-open-evening"])(
+    "%s with nothing due: the deadline stays on Home, and a reminder names a step exactly where Home names the stake",
+    (id) => {
+      const fixture: Fixture = { ...base(id), id: `gr2-done-${id}`, now: "03:00", plan: pages };
+      const c = buildCase(fixture, {
+        study: { step: { kind: "home", reason: "done" }, newLinesLeft: 0, plan: PLAN, hasMemorized: true },
+      });
+      const minimum = fullMinimum(c.fixture.minimum, "page");
+      const STAKE_KEY = { grace: "home.open.graceStake", streak: "home.open.evening" } as const;
+      const homeKey = (at: Date) => {
+        const card = c.homeCard(at, "en");
+        const stake = card.view.dayState === "DAY-OPEN" ? stakeLine(card.view.deadline, card.view.evening, at) : null;
+        return { card, stake };
+      };
+      let stakes = 0;
+      for (const at of c.homeInstants) {
+        const { card, stake } = homeKey(at);
+        if (card.view.dayState !== "DAY-OPEN" || card.model.message.key === "home.open.rest") continue;
+        expect({ at: at.toISOString(), key: card.model.message.key }).toEqual({
+          at: at.toISOString(),
+          key: stake ? STAKE_KEY[stake] : "home.open.nothingDue",
+        });
+        if (stake) {
+          stakes += 1;
+          expect(card.model.message.text).toContain(formatStep(minimum, "en"));
+        }
+      }
+      expect(stakes).toBeGreaterThan(0);
+      // Every wird-type reminder today: a step only at a minute Home names the stake, and then the same.
+      let named = 0;
+      let plain = 0;
+      for (const slot of c.plan.slots.filter((item) => WIRD_TYPES.has(item.type) && item.localDate === c.today)) {
+        const { card, stake } = homeKey(slot.at);
+        const step = slot.vars.step === undefined ? null : decodeStep(slot.vars.step);
+        expect({ type: slot.type, at: slot.at.toISOString(), step }).toEqual({
+          type: slot.type,
+          at: slot.at.toISOString(),
+          step: stake ? minimum : null,
+        });
+        if (stake) {
+          named += 1;
+          expect(card.model.message.key).toBe(STAKE_KEY[stake]);
+        }
+        const key = templateById(slot.templateId)?.key;
+        const source = key ? (strings.en as Readonly<Record<string, string>>)[key] : "";
+        if (!stake) {
+          plain += 1;
+          expect(source).not.toContain("{{step}}");
+        }
+      }
+      expect(named).toBeGreaterThan(0);
+      expect(plain).toBeGreaterThan(0);
+    },
+  );
 
   it("settles the month calendar once from the first language, so both locales' recaps name the same month", async () => {
     const store = await openOutboxDatabase();
