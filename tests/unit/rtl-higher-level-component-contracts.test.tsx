@@ -13,6 +13,7 @@ import { FontSizeControl } from "@/components/mushaf/FontSizeControl";
 import { JuzNameText } from "@/components/mushaf/JuzNameText";
 import { MushafIndicator } from "@/components/mushaf/MushafIndicator";
 import { DefaultDeckProgressChart } from "@/components/progress/DefaultDeckProgressChart";
+import { ProfileIdentity } from "@/components/profile/ProfileIdentity";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { OverlayFooter, OverlayHeader } from "@/components/ui/ResponsiveOverlay";
 import { Progress } from "@/components/ui/Progress";
@@ -421,5 +422,14 @@ describe("RTL higher-level component contracts", () => {
     // Digits follow the interface language, not the device locale.
     expect(getByText(`Total Cards: ${toArabicNumber(7)}`)).toBeTruthy();
     expect(getByText(`\u2066${toArabicNumber(7)} / ${toArabicNumber(7)}\u2069`)).toBeTruthy();
+  });
+
+  it("ProfileIdentity keeps the account handle in an LTR isolate in an Arabic row (GR2-01)", () => {
+    const { getByText } = render(
+      <ProfileIdentity displayName="مستخدم" username="qa_user" isDark={false} isRTL />,
+    );
+    const handle = getByText("\u2066@qa_user\u2069");
+    // The row still aligns to the Arabic start; only the handle's own order is left to right.
+    expect(getStyleValue(handle, "textAlign")).toBe("right");
   });
 });
