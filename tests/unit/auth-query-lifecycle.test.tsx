@@ -41,7 +41,13 @@ jest.mock("expo-router", () => {
     );
   };
   Stack.Screen = () => null;
-  return { Stack, usePathname: () => "/profile" };
+  // The root layout's web push tap hook (GR1-05) reads the root navigator; this suite never taps one.
+  return {
+    Stack,
+    usePathname: () => "/profile",
+    useRootNavigationState: () => undefined,
+    useNavigationContainerRef: () => ({ current: null }),
+  };
 });
 jest.mock("@rn-primitives/portal", () => ({ PortalHost: () => null }));
 jest.mock("@/lib/auth/password-recovery", () => ({
