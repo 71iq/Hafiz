@@ -912,7 +912,15 @@ describe("2.8 describeStep and forecastStep", () => {
 
     it("is a memorize step on a study day with nothing memorized yet, else review", () => {
       const date = addDays(TODAY, 1);
-      expect(forecast({ hasMemorized: false })).toMatchObject({ key: "memorize", surah: null });
+      // GR2-01: a memorize date names the plan's new lines, as Home's describeStep does that day.
+      expect(forecast({ hasMemorized: false })).toMatchObject({
+        key: "memorize",
+        surah: null,
+        step: { unit: "newLines", lines: 7 },
+      });
+      expect(forecast({ hasMemorized: false, plan: { ...plan, newPerDay: 1 } }).step).toEqual({ unit: "newLines", lines: 15 });
+      // Below three lines a study day has no new lines (PLN-03), so the date names the minimum.
+      expect(forecast({ hasMemorized: false, plan: { ...plan, newPerDay: 0.1 } }).step).toEqual({ unit: "pages", pages: 1 });
       const offDays = [0, 1, 2, 3, 4, 5, 6].filter((weekday) => weekday !== new Date(`${date}T12:00:00Z`).getUTCDay());
       expect(forecast({ hasMemorized: false, plan: { ...plan, studyDays: offDays } }).key).toBe("review");
       expect(forecast({ plan: null })).toMatchObject({ key: "no_plan", step: null });

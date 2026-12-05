@@ -1,3 +1,4 @@
+import { readTodayStep } from "@/lib/engagement/today-step";
 import { Platform } from "react-native";
 import { readTodayPlanPageNumbers } from "@/lib/hifz/pages";
 import { countAyahReviewsDue } from "@/lib/study/daily-queue";
@@ -512,6 +513,8 @@ export async function loadReminderContext(
       if (pages > 0) revisionToday = { unit: "pages", pages };
     }
   }
+  // GR2-01: today's step as Home words it, and the plan later dates forecast from (D-43).
+  const todayStep = prefs.enabled ? await readTodayStep(db, now) : null;
   const input: PlannerInput = {
     now,
     clock,
@@ -528,6 +531,9 @@ export async function loadReminderContext(
     showZayt: habitSettings.showZayt,
     zaytTalks: habitSettings.zaytTalks,
     revisionToday,
+    todayStep: todayStep?.step ?? null,
+    forecastPlan: plan ? { method: plan.method, unit: plan.unit, newPerDay: plan.newPerDay, studyDays: plan.studyDays } : null,
+    hasMemorized: todayStep?.hasMemorized ?? true,
     plannedCues,
     setupDate: habitSettings.setupDate,
     showStreak: habitSettings.showStreak,

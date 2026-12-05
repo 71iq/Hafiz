@@ -13,7 +13,15 @@ import { deriveFacts, gapBefore, setupDateOf, isWirdDay, lastWirdDay, lifetimeTi
 import { hasBuildingHistory, lifecycleOf, type LifecycleState } from "@/lib/engagement/lifecycle";
 import { monthGoalFact, type MonthGoal, type MonthGoalLookup } from "@/lib/engagement/month";
 import { lineSeed, seededRandom } from "@/lib/engagement/select";
-import { type StepAmount, fullMinimum, makeUpStep, type PlanUnit } from "@/lib/engagement/step";
+import {
+  type ForecastPlan,
+  forecastStep,
+  type StepAmount,
+  type StepText,
+  fullMinimum,
+  makeUpStep,
+  type PlanUnit,
+} from "@/lib/engagement/step";
 import { anchorShift } from "@/lib/engagement/timing";
 import type { StandbyBucket } from "@/lib/engagement/reliability";
 import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
@@ -201,6 +209,16 @@ export type PlannerInput = Readonly<{
   zaytTalks?: boolean;
   /** A known portion only for the local date on which it was read. */
   revisionToday?: StepAmount | null;
+  /**
+   * GR2-01, D-43: describeStep's answer for today, from the resolver's step and today's tally, the
+   * same value Home's streak card words. Today's {{step}} is its amount, later dates' forecastStep's.
+   * Left out, every date names the full minimum, as before.
+   */
+  todayStep?: StepText | null;
+  /** The plan forecastStep reads for later dates (method, unit, new lines and study days). */
+  forecastPlan?: ForecastPlan | null;
+  /** Pages or cards are memorized, so a later date has review (forecastStep). Left out, true. */
+  hasMemorized?: boolean;
   plannedCues?: ReadonlyMap<LocalDate, import("@/lib/engagement/intention").IntentionEvent>;
   /** Show streak (6.10): lines that print the streak need it. Left out, the streak is shown. */
   showStreak?: boolean;
@@ -591,9 +609,27 @@ export function planNotifications(input: PlannerInput): PlanResult {
   // Lifetime and gaps read the stored days: the projection summarizes older history and adds no wird days.
   const storedDays = toDayMap(input.habit.days);
   // 3.9: the premise arcs read the lifetime tier before the date (D-57); `!ramadan` lines read Ramadan.
+  // GR2-01: one step per date on every surface. Today's is describeStep's (Home's), later dates'
+  // forecastStep's; a step with no amount (nothing due, a failed read) falls back to the minimum,
+  // as Home's card does.
+  const todayStep = input.todayStep ?? null;
+  const stepOn = (date: LocalDate): StepAmount => {
+    const minimum = minimumAt(date);
+    if (!todayStep) return fullMinimum(minimum, unit);
+    const text = forecastStep({
+      date,
+      today,
+      todayStep,
+      plan: input.forecastPlan ?? null,
+      minimum,
+      facts: input.facts(date),
+      hasMemorized: input.hasMemorized ?? true,
+    });
+    return text.step ?? fullMinimum(minimum, unit);
+  };
   const sharedVars = (date: LocalDate): TemplateVars => ({
     ...stepVars,
-    step: encodeStep(fullMinimum(minimumAt(date), unit)),
+    step: encodeStep(stepOn(date)),
     makeUpStep: encodeStep(makeUpStep(minimumAt(date), minimumAt(addDays(date, 1)), unit)),
     ...(date === today && input.revisionToday ? { hz: 1, fullStep: encodeStep(input.revisionToday) } : {}),
     ...dueVars(input.facts(date)),

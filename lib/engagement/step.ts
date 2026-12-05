@@ -14,6 +14,7 @@ import {
   type WirdMinimum,
   type WirdTally,
 } from "@/lib/habit/minimum";
+import { plannedNewLines } from "@/lib/hifz/daily-plan";
 import type { HifzPlan } from "@/lib/hifz/plan";
 import { formatAyahs, formatMinutes, formatNewLines, formatPages, type GrammaticalCase } from "@/lib/i18n/count";
 import type { ReminderFactValues } from "@/lib/notifications/planner";
@@ -245,6 +246,8 @@ export type ForecastInput = Readonly<{
  * forecastStep (D-43): today's answer for today; for a later date the full minimum in the plan's
  * unit, review or memorize from the plan, and the first due surah from readDueSurahs, which drops
  * similar-verse cards whose pair is not memorized. Pages and new ranges (P and N) are today-only.
+ * GR2-01: a memorize date names the plan's new lines, as describeStep names them on Home that day
+ * (plannedNewLines, the portion buildDailyPlan gives a study day with room in the budget).
  */
 export function forecastStep(input: ForecastInput): StepText {
   const { date, plan, minimum } = input;
@@ -252,9 +255,10 @@ export function forecastStep(input: ForecastInput): StepText {
   if (!plan) return { key: "no_plan", step: null, fullStep: null, lighterStep: null, surah: null };
   const studyDay = plan.method !== "review_only" && plan.newPerDay > 0 && plan.studyDays.includes(weekdayOf(date));
   const key: StepKey = !input.hasMemorized && studyDay ? "memorize" : "review";
+  const lines = key === "memorize" ? plannedNewLines(plan.newPerDay) : 0;
   return {
     key,
-    step: fullMinimum(minimum, plan.unit),
+    step: lines > 0 ? { unit: "newLines", lines } : fullMinimum(minimum, plan.unit),
     fullStep: null,
     lighterStep: lighterStep(minimum, plan.unit),
     surah: key === "review" ? (input.facts.surah ?? null) : null,

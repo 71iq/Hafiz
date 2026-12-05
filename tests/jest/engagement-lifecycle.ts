@@ -53,6 +53,19 @@ import { DEFAULT_MONTH_GOAL, parseHabitSettings, type HabitSettings } from "@/li
 import { monthGoalForSettings, type MonthGoalLookup } from "@/lib/engagement/month";
 import type { HomeCardContext } from "@/lib/engagement/home-load";
 import { DAILY_SESSION_HREF, type StudyStep } from "@/lib/study/resolve";
+import { describeStep, type ForecastPlan } from "@/lib/engagement/step";
+
+/**
+ * GR2-01: what the resolver and today's wird say, for a case that checks the one-step rule. The
+ * planner gets describeStep's answer from these, as loadReminderContext reads it (readTodayStep),
+ * and Home's card gets the same inputs, as app/(tabs)/home.tsx passes them.
+ */
+export type CaseStudy = Readonly<{
+  step: StudyStep;
+  newLinesLeft: number;
+  plan: ForecastPlan;
+  hasMemorized: boolean;
+}>;
 import { restWeekdaysSchema, type RestWeekdays } from "@/lib/habit/rest-days";
 
 export const LANGUAGES = ["en", "ar"] as const;
@@ -474,7 +487,7 @@ export function wp03HabitInputs(fixture: Fixture): CaseHabitInputs {
  */
 export function buildCase(
   fixture: Fixture,
-  options: Readonly<{ rules?: HabitRules; habit?: CaseHabitInputs }> = {},
+  options: Readonly<{ rules?: HabitRules; habit?: CaseHabitInputs; study?: CaseStudy }> = {},
 ): Case {
   const rules = options.rules ?? DEFAULT_HABIT_RULES;
   const habitInputs = options.habit ?? {};
@@ -528,8 +541,24 @@ export function buildCase(
           })
       : undefined;
 
+  const caseUnit = fixture.plan.kind === "ayah" ? "ayah" : fixture.plan.kind === "pages" ? "page" : null;
+  const study = options.study;
   const planner: PlannerInput = {
     now,
+    ...(study
+      ? {
+          planUnit: caseUnit,
+          todayStep: describeStep({
+            study: { step: study.step },
+            minimum: fixture.minimum,
+            tally: { pageUnits: 0, countedMs: 0, memorizeStep: false },
+            planUnit: caseUnit,
+            newLines: study.newLinesLeft,
+          }),
+          forecastPlan: study.plan,
+          hasMemorized: study.hasMemorized,
+        }
+      : {}),
     monthGoal: monthLookup,
     clock,
     prefs,
@@ -648,7 +677,8 @@ export function buildCase(
     monthCalendar: fixture.future.monthCalendar === "hijri" ? "hijri" : "gregorian",
   };
   const homeStep: StudyStep =
-    fixture.plan.kind === "none" ? { kind: "home", reason: "no_plan" } : { kind: "review", href: DAILY_SESSION_HREF };
+    study?.step ??
+    (fixture.plan.kind === "none" ? { kind: "home", reason: "no_plan" } : { kind: "review", href: DAILY_SESSION_HREF });
   const homeCard = (at: Date, language: Language, todaySpeech: Readonly<Record<string, string>> = {}): HomeCard => {
     const date = clock.dateOf(at);
     const snapshot = project(date, at).snapshot;
@@ -681,11 +711,11 @@ export function buildCase(
       now: at,
       language,
       step: homeStep,
-      planUnit: fixture.plan.kind === "ayah" ? "ayah" : fixture.plan.kind === "pages" ? "page" : null,
+      planUnit: caseUnit,
       wirdLeft: false,
       planLeft: typeof fixture.future.portionPages === "number" ? {unit:"pages",pages:fixture.future.portionPages} : null,
-      newLinesLeft: 0,
-      hasMemorized: true,
+      newLinesLeft: study?.newLinesLeft ?? 0,
+      hasMemorized: study?.hasMemorized ?? true,
       showZayt: true,
       laterAvailable: false,
       // Gregorian unless a fixture asks otherwise, so the ring does not follow the machine's Intl.

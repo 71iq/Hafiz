@@ -36,7 +36,8 @@ import { realDeadline } from "@/lib/engagement/deadline";
 import { countFullWeeks, deriveFacts, isFullWeek } from "@/lib/engagement/facts";
 import { monthGoalForSettings } from "@/lib/engagement/month";
 import { parseHabitSettings, studyNarrowedToday } from "@/lib/habit/settings";
-import { describeStep, forecastStep, formatStep, makeUpStep } from "@/lib/engagement/step";
+import { describeStep, forecastStep, formatStep, fullMinimum, makeUpStep } from "@/lib/engagement/step";
+import { DAILY_SESSION_HREF, type StudyStep } from "@/lib/study/resolve";
 import { WIRD_TYPES } from "@/lib/notifications/types";
 import {
   buildCase,
@@ -2155,5 +2156,112 @@ describe("GR1-01 honesty and coherence", () => {
       zaytTalks: false,
       zaytSounds: false,
     });
+  });
+});
+
+describe("GR2-01 one step, one month, one season", () => {
+  const base = (id: string) => {
+    const found = fixtures.find((entry) => entry.id === id);
+    if (!found) throw new Error(`no fixture ${id}`);
+    return found;
+  };
+  const PLAN = { method: "standard", unit: "page", newPerDay: 0.5, studyDays: [0, 1, 2, 3, 4, 5, 6] } as const;
+  const MEMORIZE: StudyStep = { kind: "memorize", href: "/hifz/memorize" };
+  const pages = { kind: "pages" as const, pagesLeft: 0, minutesLeft: 0, reviewLeft: false };
+  /** Home's step at `at`: the amount the card words, describeStep's or the minimum (home-card.ts). */
+  const homeStepAt = (c: Case, at: Date) => {
+    const card = c.homeCard(at, "en");
+    return card.view.step.step ?? fullMinimum(c.fixture.minimum, "page");
+  };
+  const stepSlots = (c: Case) =>
+    c.plan.slots.filter((slot) => WIRD_TYPES.has(slot.type) && typeof slot.vars.step === "string");
+
+  it("at every planned instant of a new user's days 1 to 7, the reminder's step is Home's step at that minute", () => {
+    const start = "2026-11-12";
+    // Day d: d - 1 wird days kept since the plan was saved. Day 1 memorizes its first lines; from
+    // day 2 yesterday's page is due, so the resolver opens its review first.
+    const cases = new Map<LocalDate, Case>();
+    for (let d = 1; d <= 7; d += 1) {
+      const today = addDays(start, d - 1);
+      const fixture: Fixture = {
+        ...base("probe-day0"),
+        id: `gr2-new-user-day${d}`,
+        today,
+        now: "03:00",
+        setupDaysAgo: d - 1,
+        history: d > 1 ? [{ from: -(d - 1), to: -1, status: "done" }] : [],
+        plan: pages,
+      };
+      const step: StudyStep = d === 1 ? MEMORIZE : { kind: "review", href: "/hifz/review" };
+      cases.set(today, buildCase(fixture, { study: { step, newLinesLeft: 7, plan: PLAN, hasMemorized: d > 1 } }));
+    }
+    let checked = 0;
+    for (const c of cases.values()) {
+      for (const slot of stepSlots(c)) {
+        // Each date's Home is that date's own case: the plan's later dates against Home on that date.
+        const home = cases.get(slot.localDate);
+        if (!home) continue;
+        // A later date forecasts from today's state; day 1's forecast of new lines is replanned after
+        // its session (memorized pages from then), so only forecasts from the same state are compared.
+        const forecastHasMemorized = c.planner.hasMemorized ?? true;
+        if (slot.localDate !== c.today && forecastHasMemorized !== home.planner.hasMemorized) continue;
+        const want = homeStepAt(home, slot.at);
+        expect({ id: c.fixture.id, date: slot.localDate, type: slot.type, step: decodeStep(slot.vars.step) }).toEqual({
+          id: c.fixture.id,
+          date: slot.localDate,
+          type: slot.type,
+          step: want,
+        });
+        const text = renderSlot(slot);
+        for (const language of LANGUAGES) {
+          const key = templateById(slot.templateId)?.key;
+          const source = key ? (strings[language] as Readonly<Record<string, string>>)[key] : undefined;
+          if (source?.includes("{{step}}")) expect(text[language].replace(/[\u2066-\u2069]/g, "")).toContain(formatStep(want, language));
+        }
+        checked += 1;
+      }
+    }
+    expect(checked).toBeGreaterThanOrEqual(7);
+    // Day 1 names the new lines today and on later study dates; day 3 names the review minimum.
+    const day1 = cases.get(start)!;
+    expect(new Set(stepSlots(day1).map((slot) => slot.vars.step))).toEqual(new Set(["newLines:7"]));
+    const day3 = cases.get(addDays(start, 2))!;
+    expect(new Set(stepSlots(day3).map((slot) => slot.vars.step))).toEqual(new Set(["pages:1"]));
+  });
+
+  it.each([
+    ["a review day", { kind: "review", href: "/hifz/review" } as StudyStep, { unit: "pages", pages: 1 }],
+    ["a cards day", { kind: "cards", href: DAILY_SESSION_HREF } as StudyStep, { unit: "minutes", minutes: 5 }],
+  ])("on %s every reminder today names Home's step at its minute", (_label, step, expected) => {
+    const fixture: Fixture = { ...base("probe-streak2"), id: "gr2-step-day", plan: pages };
+    const c = buildCase(fixture, { study: { step, newLinesLeft: 0, plan: PLAN, hasMemorized: true } });
+    const today = stepSlots(c).filter((slot) => slot.localDate === c.today);
+    expect(today.length).toBeGreaterThan(0);
+    for (const slot of today) {
+      expect(decodeStep(slot.vars.step)).toEqual(homeStepAt(c, slot.at));
+      expect(decodeStep(slot.vars.step)).toEqual(expected);
+    }
+  });
+
+  it("a replan keeps today's stored line (D-10) and rewords it with the new step", () => {
+    const fixture: Fixture = { ...base("probe-streak2"), id: "gr2-replan", plan: pages };
+    const before = buildCase(fixture, { study: { step: { kind: "review", href: "/hifz/review" }, newLinesLeft: 0, plan: PLAN, hasMemorized: true } });
+    const first = stepSlots(before).find((slot) => slot.localDate === before.today)!;
+    expect(decodeStep(first.vars.step)).toEqual({ unit: "pages", pages: 1 });
+    // The review is done and the memorize step is next: the same template, the new amount.
+    const after = planNotifications({
+      ...before.planner,
+      todayStep: describeStep({
+        study: { step: MEMORIZE },
+        minimum: fixture.minimum,
+        tally: { pageUnits: 0, countedMs: 0, memorizeStep: false },
+        planUnit: "page",
+        newLines: 7,
+      }),
+      preferredTemplates: new Map([[`${first.type}|${first.localDate}`, first.templateId]]),
+    });
+    const again = after.slots.find((slot) => slot.type === first.type && slot.localDate === first.localDate)!;
+    expect(again.templateId).toBe(first.templateId);
+    expect(decodeStep(again.vars.step)).toEqual({ unit: "newLines", lines: 7 });
   });
 });
