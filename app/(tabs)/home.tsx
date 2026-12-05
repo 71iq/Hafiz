@@ -330,16 +330,21 @@ export default function HomeScreen() {
       // It never blocks the dashboard; the next load tries again.
       await settleAutomaticDecks(db).catch((error: unknown) => console.warn("[Home] Could not settle the study decks:", error));
 
+      // The resolver's answer is applied as soon as it is read, apart from the rest of the dashboard:
+      // the streak card waits for its step, so an unrelated read that fails must not hold it. It never
+      // throws (a failed read resolves to Home with no step). A plan-timer read started later is newer.
       const studyLoad = ++latestStudyLoad.current;
-      const [memorizedTotal, reflectionJourneySummary, graceSeen, zaytReturnSeen, elsewhereSeen, studyState, deckIds] = await Promise.all([
+      const studyRead = loadStudyState(db).then((studyState) => {
+        if (isCurrent() && studyLoad === latestStudyLoad.current) setStudy(studyState);
+      });
+      const [memorizedTotal, reflectionJourneySummary, graceSeen, zaytReturnSeen, elsewhereSeen, deckIds] = await Promise.all([
         getMemorizedAyahCardCount(db),
         getReflectionJourneySummary(db),
         db.getFirstAsync<{ value: string }>("SELECT value FROM user_settings WHERE key = ?", [GRACE_NOTE_SEEN_KEY]),
         db.getFirstAsync<{ value: string }>("SELECT value FROM user_settings WHERE key = ?", [ZAYT_RETURN_SEEN_KEY]),
         db.getFirstAsync<{ value: string }>("SELECT value FROM user_settings WHERE key = ?", [ELSEWHERE_BACK_SEEN_KEY]),
-        // Never throws: a failed read resolves to Home with no step.
-        loadStudyState(db),
         readDailyDeckIds(db),
+        studyRead,
       ]);
       const currentLevelTitle = reflectionJourneySummary.currentLevelTitle
         ? localizeReflectionJourneyText(reflectionJourneySummary.currentLevelTitle, uiLanguage)
@@ -356,8 +361,6 @@ export default function HomeScreen() {
       setElsewhereClosed(elsewhereSeen?.value ?? null);
       if (zaytReturnSeen?.value) markZaytPresented(`return:${zaytReturnSeen.value}`);
       setZaytReturnLoaded(true);
-      // A plan-timer read that started after this one is newer.
-      if (studyLoad === latestStudyLoad.current) setStudy(studyState);
       setDailyDeckIds(deckIds);
       setDueLoaded(true);
       setLoadVersion((version) => version + 1);
@@ -470,9 +473,13 @@ export default function HomeScreen() {
       if (isCurrent()) setLoadFailed(false);
     } catch (e) {
       console.warn(e);
-      if (isCurrent()) setLoadFailed(true);
+      if (!isCurrent()) return;
+      setLoadFailed(true);
+      // A read before the resolver's (the surah names, the deck migration) failed: read the step on
+      // its own, so the streak card and the Study button are not held by it.
+      refreshStudy();
     }
-  }, [loadDashboard, refreshDecks]);
+  }, [loadDashboard, refreshDecks, refreshStudy]);
 
   // Opening All decks reads the decks; the dashboard's own reloads keep them current while open.
   useEffect(() => {
@@ -698,7 +705,12 @@ export default function HomeScreen() {
     },
     [pagesLeftToday, habit?.settings.hafiz, planUnit, ayahReviewsDue],
   );
-  const { card: homeCard, failed: homeCardFailed, actions: homeCardActions } = useHomeCard(db, habit, {
+  const {
+    card: homeCard,
+    failed: homeCardFailed,
+    pending: homeCardPending,
+    actions: homeCardActions,
+  } = useHomeCard(db, habit, {
     language: uiLanguage,
     step,
     planUnit,
@@ -978,7 +990,8 @@ export default function HomeScreen() {
               the same plan-aware route as a notification tap (lib/notifications/reminder-route). */}
           <WirdReminderBanner
             wirdStartable={!step || step.kind !== "home"}
-            streakCardShown={!!habit && !!homeCard}
+            // A card still loading counts as shown: its line would replace the banner's wird line.
+            streakCardShown={!!habit && (!!homeCard || homeCardPending)}
             // A wird reminder opens the same step as the Study button, at once and under its guard, so
             // the two can never stack two sessions. Other reminders open their own route.
             onStart={(route) => {

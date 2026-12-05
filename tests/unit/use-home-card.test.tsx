@@ -148,3 +148,29 @@ test("the card waits for the resolver's step instead of naming the minimum while
   rerender({ step: { language: "en", step: { kind: "memorize", href: "/hifz/memorize" } } as unknown as HomeCardInputs });
   expect(shownFrom(result.current.card)).toBe("today");
 });
+
+test("while the card waits for its step it is pending, so the banner keeps deferring to it (GR2-01 review)", async () => {
+  jest.mocked(loadHomeCardContext).mockResolvedValue({ todaySpeech: {} } as never);
+  const today = overviewOn("2026-12-05", "today");
+  const loading = { language: "en", step: null } as unknown as HomeCardInputs;
+  const { result, rerender } = renderHook(({ step }: { step: HomeCardInputs }) => useHomeCard(db, today, step), {
+    initialProps: { step: loading },
+  });
+  await act(async () => {});
+  expect(result.current.card).toBeNull();
+  expect(result.current.pending).toBe(true);
+  rerender({ step: { language: "en", step: { kind: "home", reason: "done" } } as unknown as HomeCardInputs });
+  expect(shownFrom(result.current.card)).toBe("today");
+  expect(result.current.pending).toBe(false);
+});
+
+test("a card that failed is not pending, so the banner may stand in for it", async () => {
+  const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+  jest.mocked(loadHomeCardContext).mockRejectedValueOnce(new Error("database is locked") as never);
+  const today = overviewOn("2026-12-05", "today");
+  const { result } = renderHook(() => useHomeCard(db, today, inputs));
+  await act(async () => {});
+  expect(result.current.failed).toBe(true);
+  expect(result.current.pending).toBe(false);
+  warn.mockRestore();
+});

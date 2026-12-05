@@ -53,7 +53,7 @@ export function useHomeCard(
   db: AppDatabase,
   overview: HabitOverview | null,
   inputs: HomeCardInputs,
-): { card: HomeCard | null; failed: boolean; actions: HomeCardActions } {
+): { card: HomeCard | null; failed: boolean; pending: boolean; actions: HomeCardActions } {
   const [context, setContext] = useState<Readonly<{ for: HabitOverview; value: HomeCardContext }> | null>(null);
   // The overview whose context failed to load, so the held card does not stand in for it.
   const [loadFailedFor, setLoadFailedFor] = useState<HabitOverview | null>(null);
@@ -148,6 +148,9 @@ export function useHomeCard(
     setHeld({ today: overview.today, card: fresh });
   }
   const card = fresh ?? (overview && !ready && !loadFailed && held?.today === overview.today ? held.card : null);
+  // The card is on its way: the skeleton holds its place, so a surface that defers to the card (the
+  // wird reminder banner) does not show a line the card then replaces.
+  const pending = !!overview && !card && !failed;
 
   // Rebuild at the next instant the card can change without new data.
   const nextChange = fresh
@@ -239,5 +242,5 @@ export function useHomeCard(
     [db, offAppCard, overview],
   );
 
-  return { card, failed, actions: { later, declineEarnBack, finishStrong, offApp } };
+  return { card, failed, pending, actions: { later, declineEarnBack, finishStrong, offApp } };
 }

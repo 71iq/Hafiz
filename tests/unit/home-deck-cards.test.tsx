@@ -28,6 +28,8 @@ import { HijriCheckCard } from "@/components/habit/HijriCheckCard";
 import { ElsewhereBackCard, WelcomeBackHomeCard } from "@/components/habit/WelcomeBackHomeCard";
 import { welcomeBackPlacement } from "@/lib/engagement/welcome-back";
 import { parseHabitSettings } from "@/lib/habit/settings";
+import { getReflectionJourneySummary } from "@/lib/reflection-journey/queries";
+import { useHomeCard } from "@/lib/engagement/use-home-card";
 
 type CardsProps = React.ComponentProps<typeof DeckCardsSheet>;
 type ReviewProps = React.ComponentProps<typeof DeckReviewSettingsSheet>;
@@ -157,6 +159,11 @@ jest.mock("@/components/habit/HabitBreakSheet", () => ({ HabitBreakSheet: () => 
 // The first-week invite's link sheet (GR1-03) is covered by links-sheet.test.tsx.
 jest.mock("@/components/habit/LinksSheet", () => ({ LinksSheet: () => null }));
 jest.mock("@/components/habit/WirdStreakCard", () => ({ WirdStreakCard: () => null }));
+// Recorded, not replaced: what Home hands the streak card (GR2-01 review).
+jest.mock("@/lib/engagement/use-home-card", () => {
+  const actual = jest.requireActual<typeof import("@/lib/engagement/use-home-card")>("@/lib/engagement/use-home-card");
+  return { ...actual, useHomeCard: jest.fn(actual.useHomeCard) };
+});
 let mockWird: TodayWird | null | undefined = undefined;
 let mockInbox = 0;
 let mockLooksDue = 0;
@@ -641,6 +648,20 @@ describe.each(["en", "ar"] satisfies ("en" | "ar")[])("the daily study header in
     // The step Home resolved, without another read, and a second tap opens nothing more.
     expect(resolveStudy).not.toHaveBeenCalled();
     expect(mockRouterPush.mock.calls).toEqual([[DAILY_SESSION_HREF]]);
+  });
+
+  it("applies the resolver's step even when an unrelated dashboard read fails (GR2-01 review)", async () => {
+    const cards = Array.from({ length: 12 }, () => ({ state: 2 }));
+    jest.mocked(loadStudyState).mockResolvedValue(state({ kind: "cards", href: DAILY_SESSION_HREF }, queueOf(cards)));
+    jest.mocked(getReflectionJourneySummary).mockRejectedValueOnce(new Error("corrupt journey row"));
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const view = await home({ openDecks: false });
+    expect(view.getByText(s.homeLoadFailed)).toBeTruthy();
+    // The streak card waits for the step; it still gets it, so it does not hold its skeleton.
+    await waitFor(() =>
+      expect(jest.mocked(useHomeCard).mock.calls.at(-1)?.[2].step).toEqual({ kind: "cards", href: DAILY_SESSION_HREF }),
+    );
+    warn.mockRestore();
   });
 
   it("reads Continue once anything was graded today", async () => {
