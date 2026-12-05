@@ -433,11 +433,14 @@ describe("switch row ownership", () => {
   }
 
   // A hand-built switch row loses aria-checked, Space and the single tab stop on web.
+  // A CSS attribute selector such as [role="switch"] only reads roles, so it is not a switch row.
   it("builds every switch row with the shared SwitchRow", () => {
     const owners = ["app", "components"]
       .flatMap((directory) => sourceFiles(path.join(root, directory)))
       .filter((file) =>
-        /(?:accessibilityRole|role)\s*[=:]\s*\{?\s*["']switch["']/.test(fs.readFileSync(path.join(root, file), "utf8")),
+        /(?<!\[)(?:accessibilityRole|role)\s*[=:]\s*\{?\s*["']switch["']/.test(
+          fs.readFileSync(path.join(root, file), "utf8"),
+        ),
       );
     expect(owners).toEqual(["components/ui/Switch.tsx"]);
   });
