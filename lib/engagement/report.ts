@@ -4,6 +4,7 @@ import type { LifecycleState } from "@/lib/engagement/lifecycle";
 import type { EngagementMetrics } from "@/lib/engagement/metrics";
 import { isWirdDay } from "@/lib/engagement/facts";
 import { EVENING_KINDS } from "@/lib/engagement/evening";
+import type { SummarySignals } from "@/lib/engagement/summary-signals";
 import {
   STUDY_EXPERIMENTS,
   studyArmsOn,
@@ -62,14 +63,22 @@ export function reportVersion(version: string | null): string {
 
 export type SummaryArm = Readonly<{ experiment: string; arm: string; days: number; kept: number }>;
 
+/**
+ * The summary's schema version. 2 adds `signals` (GR2-04): per-template picks and opens by week,
+ * Home-card showings and taps, and link outcomes. The summary function and summary_submit still
+ * accept version 1, which apps from 1.0.22 send.
+ */
+export const SUMMARY_VERSION = 2;
+
 export type SummaryPayload = Readonly<{
-  v: 1;
+  v: typeof SUMMARY_VERSION;
   app: string;
   locale: "en" | "ar";
   profile: ReportProfile;
   lifecycle: LifecycleState;
   metrics: FigureTree;
   arms: readonly SummaryArm[];
+  signals: FigureTree;
 }>;
 
 /** 9.5: the summary, exactly as it is shown and sent. */
@@ -81,16 +90,26 @@ export function summaryPayload(
     lifecycle: LifecycleState;
     metrics: EngagementMetrics;
     arms: readonly SummaryArm[];
+    signals: SummarySignals;
   }>,
 ): SummaryPayload {
   return {
-    v: 1,
+    v: SUMMARY_VERSION,
     app: reportVersion(input.version),
     locale: input.locale,
     profile: input.profile,
     lifecycle: input.lifecycle,
     metrics: figuresOf(input.metrics, "summary"),
     arms: input.arms.map(({ experiment, arm, days, kept }) => ({ experiment, arm, days, kept })),
+    // The band is a fixed bound (0, 1, 7, 30, 100), so it is not rounded like a count.
+    signals: {
+      templates: figuresOf(input.signals.templates, "summary"),
+      homeCards: figuresOf(input.signals.homeCards, "summary"),
+      links: {
+        ...figuresOf({ ...input.signals.links, together: null }, "summary"),
+        together: input.signals.links.together,
+      },
+    },
   };
 }
 
@@ -118,6 +137,7 @@ export function summaryArms(state: StudyState | null, days: readonly HabitDay[],
     add("voice", arms.voice, kept);
     add("expressive", arms.expressive, kept);
     add("sounds", arms.sounds, kept);
+    add("fade", arms.fade, kept);
   }
   const order = ["phase", ...STUDY_EXPERIMENTS.map((entry) => entry.id)];
   return [...counts.values()].sort(
@@ -185,8 +205,14 @@ export function noteChoices(log: ChoiceLog, today: LocalDate, now: DayChoices, k
   return next;
 }
 
+/**
+ * The daily record's schema version. 2 adds `arms.fade` (GR2-04); the study-daily function still
+ * accepts version 1 records, which have no fade key.
+ */
+export const STUDY_RECORD_VERSION = 2;
+
 export type StudyRecord = Readonly<{
-  v: 1;
+  v: typeof STUDY_RECORD_VERSION;
   app: string;
   locale: "en" | "ar";
   profile: ReportProfile;
@@ -198,6 +224,7 @@ export type StudyRecord = Readonly<{
     voice: StudyArms["voice"];
     expressive: StudyArms["expressive"];
     sounds: StudyArms["sounds"];
+    fade: StudyArms["fade"];
   }>;
   own: Readonly<{ calm_evenings: boolean; zayt_talks: boolean; zayt_sounds: boolean; show_streak: boolean }>;
   status: DayOutcome;
@@ -232,7 +259,7 @@ export function studyRecord(
   const studyDay = studyDayOf(input.state, input.date);
   if (!arms || studyDay === null) return null;
   return {
-    v: 1,
+    v: STUDY_RECORD_VERSION,
     app: reportVersion(input.version),
     locale: input.locale,
     profile: input.profile,
@@ -244,6 +271,7 @@ export function studyRecord(
       voice: arms.voice,
       expressive: arms.expressive,
       sounds: arms.sounds,
+      fade: arms.fade,
     },
     own: {
       calm_evenings: input.own.calmEvenings,

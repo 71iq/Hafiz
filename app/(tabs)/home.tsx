@@ -55,6 +55,8 @@ import {
   MEANINGS_DECK_ID,
 } from "@/lib/fsrs/queries";
 import { WirdStreakCard } from "@/components/habit/WirdStreakCard";
+import { HomeCardSignal } from "@/components/habit/HomeCardSignal";
+import { StudyFormCard } from "@/components/habit/StudyForm";
 import { useHomeCard } from "@/lib/engagement/use-home-card";
 import { formatClockTime } from "@/lib/engagement/home-card";
 import { MotivationCheckCard } from "@/components/habit/MotivationCheckCard";
@@ -1005,6 +1007,7 @@ export default function HomeScreen() {
             }}
           />
           {habit && homeCard ? (
+            <HomeCardSignal db={db} card="streak">
             <WirdStreakCard
               model={homeCard.model}
               overview={habit}
@@ -1025,17 +1028,21 @@ export default function HomeScreen() {
               rulesMinimum={fullMinimum(habit.settings.minimum, wird?.plan.unit ?? null)}
               rulesCutoff={formatClockTime(homeCard.times.cutoffTomorrow, uiLanguage)}
             />
+            </HomeCardSignal>
           ) : habitFailed || homeCardFailed ? null : (
             // Hold the card's place while it loads, so the content below does not jump down.
             <Skeleton isDark={isDark} height={64} borderRadius={24} className="mt-4" accessibilityElementsHidden />
           )}
           {habit && homeCard && step && welcomeBack === null && !elsewhereBack && (
+            <HomeCardSignal db={db} card="setup">
             <HomeSetupCard key={habit.today} db={db} overview={habit} language={uiLanguage} isDark={isDark} s={s}
               minimum={fullMinimum(habit.settings.minimum, wird?.plan.unit ?? null)} cutoff={formatClockTime(homeCard.times.cutoffTomorrow, uiLanguage)}
               onOfferShown={setSetupOfferShown} />
+            </HomeCardSignal>
           )}
           {/* GR1-03: the first-week invite, that day's one offer, never beside a welcome back. */}
           {habit && homeCard && welcomeBack === null && !elsewhereBack ? (
+            <HomeCardSignal db={db} card="invite">
             <FirstWeekInviteCard
               key={habit.today}
               db={db}
@@ -1046,10 +1053,12 @@ export default function HomeScreen() {
               otherOfferShown={setupOfferShown}
               onInvite={setLinksStart}
             />
+            </HomeCardSignal>
           ) : null}
           {/* 6.6, 6.8: the one long-term card due today: Shawwal, the Ramadan plan, the yearly recap,
               the weekly note or the reason echo (WIRD-21). */}
           {habit && homeCard ? (
+            <HomeCardSignal db={db} card="longTerm">
             <LongTermCard
               db={db}
               overview={habit}
@@ -1061,17 +1070,45 @@ export default function HomeScreen() {
               s={s}
               onToast={setToast}
             />
+            </HomeCardSignal>
           ) : null}
           {/* 9.3: the 90-day check, on a done day only (WIRD-14). */}
-          {habit ? <MotivationCheckCard db={db} overview={habit} language={uiLanguage} s={s} /> : null}
+          {habit ? (
+            <HomeCardSignal db={db} card="motivation">
+              <MotivationCheckCard db={db} overview={habit} language={uiLanguage} s={s} />
+            </HomeCardSignal>
+          ) : null}
           {/* 3.8: the one timing note or offer due (REMIND-08). */}
-          {habit && !practiceSettingsLocked ? <TimingOfferCard db={db} overview={habit} language={uiLanguage} s={s} /> : null}
+          {habit && !practiceSettingsLocked ? (
+            <HomeCardSignal db={db} card="timing">
+              <TimingOfferCard db={db} overview={habit} language={uiLanguage} s={s} />
+            </HomeCardSignal>
+          ) : null}
           {/* 6.8, D-32: has the month begun where you are? After Maghrib on the 29th (WIRD-20). */}
-          {habit && !practiceSettingsLocked ? <HijriCheckCard db={db} today={habit.today} language={uiLanguage} s={s} /> : null}
-          <ReliabilityCard issue={reliability.issue} onDismiss={reliability.dismiss} language={uiLanguage} s={s} />
+          {habit && !practiceSettingsLocked ? (
+            <HomeCardSignal db={db} card="hijri">
+              <HijriCheckCard db={db} today={habit.today} language={uiLanguage} s={s} />
+            </HomeCardSignal>
+          ) : null}
+          <HomeCardSignal db={db} card="reliability">
+            <ReliabilityCard issue={reliability.issue} onDismiss={reliability.dismiss} language={uiLanguage} s={s} />
+          </HomeCardSignal>
+          {/* 9.4 (GR2-04): a study participant's questionnaire on study days 0, 42 and 84 (WIRD-31). */}
+          {habit && homeCard ? (
+            <HomeCardSignal db={db} card="studyForm">
+              <StudyFormCard
+                db={db}
+                language={uiLanguage}
+                s={s}
+                today={habit.today}
+                cutoff={formatClockTime(homeCard.times.cutoffTomorrow, uiLanguage)}
+              />
+            </HomeCardSignal>
+          ) : null}
         </View>
 
         {welcomeBack === "engagement" && habit && wird && step && returnFacts?.lastWirdDay && returnFacts.gap !== null ? (
+          <HomeCardSignal db={db} card="welcomeBack">
           <WelcomeBackHomeCard
             db={db}
             language={uiLanguage}
@@ -1112,9 +1149,11 @@ export default function HomeScreen() {
             onToast={setToast}
             refreshKey={loadVersion}
           />
+          </HomeCardSignal>
         ) : null}
 
         {elsewhereBack && !practiceSettingsLocked ? (
+          <HomeCardSignal db={db} card="elsewhere">
           <ElsewhereBackCard
             db={db}
             language={uiLanguage}
@@ -1122,6 +1161,7 @@ export default function HomeScreen() {
             onClose={closeElsewhereBack}
             onOpenReminderSettings={openReminderSettings}
           />
+          </HomeCardSignal>
         ) : null}
 
 

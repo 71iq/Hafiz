@@ -2,7 +2,13 @@ import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { addDays, localDateOf, type LocalDate } from "@/lib/habit/dates";
 import { createId } from "@/lib/id";
 import { ENGAGEMENT_ADDRESS_KEY } from "@/lib/habit/settings";
-import { STUDY_CHOICES_KEY, STUDY_KEY, STUDY_PENDING_KEY, SUMMARY_SENT_KEY } from "@/lib/engagement/experiments";
+import {
+  STUDY_CHOICES_KEY,
+  STUDY_FORMS_KEY,
+  STUDY_KEY,
+  STUDY_PENDING_KEY,
+  SUMMARY_SENT_KEY,
+} from "@/lib/engagement/experiments";
 
 /**
  * The device-only engagement log (2.2, P-02). Rows never sync, restore or leave the device. The
@@ -25,6 +31,9 @@ import { STUDY_CHOICES_KEY, STUDY_KEY, STUDY_PENDING_KEY, SUMMARY_SENT_KEY } fro
  * - `reminders_restored`: reminders the OS had dropped were set again (3.13, GR1-02): a force-stop
  *   Android reported, keyed `stop:<ms>` and dated by the stop, after which the next listing set every
  *   stored alarm again; or a replan that found planned reminders missing, with how many.
+ * - `home_card`: a Home card showed on a date (one row per card and date) or a control in it was
+ *   tapped, keyed by the card, for the opt-in summary (9.5, GR2-04).
+ * - `link`: a preset cheer sent (one a link and date) or received (one per cheer), with its kind.
  * Later packages add their own kinds (widget events, return answers, evening kinds, off-app entries);
  * the metrics read them by name and report nothing while none exist.
  */
@@ -45,7 +54,9 @@ export type EngagementLogKind =
   | "return_answer"
   | "intent"
   | "copy_pack_drop"
-  | "reminders_restored";
+  | "reminders_restored"
+  | "home_card"
+  | "link";
 
 export type EngagementLogRow = Readonly<{
   id: string;
@@ -331,6 +342,7 @@ const KEPT_DEVICE_ENGAGEMENT_KEYS: ReadonlySet<string> = new Set([
   STUDY_KEY,
   STUDY_CHOICES_KEY,
   STUDY_PENDING_KEY,
+  STUDY_FORMS_KEY,
   SUMMARY_SENT_KEY,
 ]);
 export const DEVICE_ENGAGEMENT_PREFIX = "device_engagement_";

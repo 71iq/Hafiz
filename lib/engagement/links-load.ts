@@ -3,6 +3,7 @@ import { useAuthStore } from "@/lib/auth/store";
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { hasCompletedAccountRestore, readRestorePause } from "@/lib/database/sync";
 import { putUserSetting, removeUserSetting } from "@/lib/database/user-settings";
+import { recordCheerSent, recordCheersReceived } from "@/lib/engagement/summary-signals";
 import { readEngagementLog } from "@/lib/engagement/log";
 import {
   linkCacheSchema,
@@ -236,6 +237,10 @@ export async function sendLinkCheer(
   // The "together" preset needs today's kept row on the server first.
   if (kind === "together") await refreshLinks(db, { force: true });
   const result = await accountCall("link_send_cheer", { target_link: linkId, cheer_kind: kind, cheer_date: today });
+  if (result.ok)
+    await recordCheerSent(db, linkId, kind, today).catch((error: unknown) =>
+      console.warn("[Links] Cheer log failed:", error),
+    );
   if (result.ok || (!result.ok && result.error === "already_sent")) await refreshLinks(db, { force: true });
   return result.ok ? { ok: true } : result;
 }
@@ -439,6 +444,8 @@ async function store(db: AppDatabase, cache: LinkCache): Promise<LinkCache> {
   const before = await readLinkValue(db, LINK_CACHE_KEY);
   const next = JSON.stringify(cache);
   await putUserSetting(db, LINK_CACHE_KEY, next);
+  // 9.5: each received cheer is counted once on this device for the opt-in summary.
+  await recordCheersReceived(db, cache).catch((error: unknown) => console.warn("[Links] Cheer log failed:", error));
   if (before !== null && sameLinks(before, cache)) return cache;
   emitLinksChanged();
   return cache;

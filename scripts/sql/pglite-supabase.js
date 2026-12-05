@@ -528,6 +528,8 @@ async function migrate(db, { baseRef = DEFAULT_BASE_REF, runTests = false, step 
 
   await twice("20261204200000_web_push.sql");
   await test("web_push.test.sql");
+  await twice("20261205120000_study_surveys_summary_v2.sql");
+  await test("study_surveys_summary_v2.test.sql");
 
   await test("learning_consistency.test.sql");
 }

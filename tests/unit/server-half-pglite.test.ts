@@ -4,6 +4,7 @@
 import crypto from "node:crypto";
 import { computeMetrics } from "@/lib/engagement/metrics";
 import { studyRecord, summaryPayload } from "@/lib/engagement/report";
+import { emptyAnswers, questionnaireRecord } from "@/lib/engagement/questionnaire";
 import { deviceClock } from "@/lib/notifications/clock";
 
 /**
@@ -363,12 +364,23 @@ describe("summary and study-daily", () => {
       lifecycle: "LS-3",
       metrics: metrics(),
       arms: [{ experiment: "phase", arm: "v4", days: 10, kept: 8 }],
+      signals: {
+        templates: { notifTWirdZ1: { w1: { pick: 5, open: 2 } } },
+        homeCards: { streak: { shown: 9, tapped: 2 } },
+        links: { cheersSent: 1, cheersReceived: 3, wavesSent: 0, wavesReceived: 1, together: 30 },
+      },
     });
     expect(await callFunction("summary", payload)).toEqual({ status: 200, body: { ok: true } });
     const rows = (await db.query("SELECT payload, received_on::text AS on_date FROM private.summary_reports")).rows;
     expect(rows).toHaveLength(1);
     expect(rows[0]!.on_date).toBe(today());
     expect(rows[0]!.payload).toEqual(JSON.parse(JSON.stringify(payload)));
+
+    // GR2-04: a version 1 summary from an app built before the signals still goes through to SQL.
+    const { signals: _signals, ...rest } = payload;
+    expect(await callFunction("summary", { ...rest, v: 1 })).toEqual({ status: 200, body: { ok: true } });
+    const versions = (await db.query("SELECT payload->>'v' AS v FROM private.summary_reports ORDER BY v")).rows;
+    expect(versions.map((row) => row.v)).toEqual(["1", "2"]);
   });
 
   it("enrolls with a code, posts a day, refuses an unknown code, and leaving deletes the rows", async () => {
@@ -417,8 +429,43 @@ describe("summary and study-daily", () => {
         ])
       ).rows[0]!.n;
     expect(await count()).toBe(1);
+
+    // GR2-04: the day-0 questionnaire through the survey action, and a version 1 record (no fade arm).
+    const form = questionnaireRecord({
+      wave: 0,
+      studyDay: 0,
+      version: "1.0.25",
+      locale: "ar",
+      profile: "self",
+      answers: { ...emptyAnswers(), srbai: [3, 4, 4, null], rules: [true, true, false] },
+    });
+    expect(await callFunction("study-daily", { action: "survey", token, record: form })).toEqual({
+      status: 200,
+      body: { ok: true },
+    });
+    // Wave 42 cannot arrive on the enrollment day.
+    const early = { ...form, wave: 42, study_day: 42 };
+    expect((await callFunction("study-daily", { action: "survey", token, record: early })).body).toEqual({
+      ok: false,
+      error: "bad_request",
+    });
+    const surveys = async () =>
+      (
+        await db.query("SELECT count(*)::int AS n FROM private.study_surveys WHERE participant_hash = $1", [
+          sha256(token),
+        ])
+      ).rows[0]!.n;
+    expect(await surveys()).toBe(1);
+    const { fade: _fade, ...oldArms } = record.arms;
+    const yesterday = { ...record, v: 1, arms: oldArms };
+    expect(
+      (await callFunction("study-daily", { action: "post", token, day: dayOffset(-1), record: yesterday })).body,
+    ).toEqual({ ok: true });
+    expect(await count()).toBe(2);
+
     expect((await callFunction("study-daily", { action: "leave", token })).body).toEqual({ ok: true });
     expect(await count()).toBe(0);
+    expect(await surveys()).toBe(0);
     expect(
       (
         await db.query("SELECT count(*)::int AS n FROM private.study_participants WHERE participant_hash = $1", [

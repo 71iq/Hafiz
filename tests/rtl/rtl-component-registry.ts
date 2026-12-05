@@ -173,6 +173,12 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "The question and its three stacked answers follow the interface direction; the month is named in the interface language (WIRD-20).",
   ),
   entry(
+    "components/habit/HomeCardSignal.tsx",
+    "direction-neutral",
+    "source",
+    "A plain wrapper with no text or layout of its own; it only counts a Home card's showing and taps on this device (GR2-04).",
+  ),
+  entry(
     "components/habit/HomeSetupCard.tsx",
     "card",
     "playwright",
@@ -267,6 +273,12 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "overlay",
     "rntl",
     "Rule lines and More follow the interface direction; the minimum and cutoff use the interface digits.",
+  ),
+  entry(
+    "components/habit/StudyForm.tsx",
+    "overlay",
+    "rntl",
+    "The questionnaire card and sheet follow the interface direction; scale chips wrap through MirroredRow with interface digits and named ends; Arabic is checked in study-form.test.tsx (GR2-04).",
   ),
   entry(
     "components/habit/TimingOfferCard.tsx",

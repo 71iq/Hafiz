@@ -7,6 +7,8 @@ import { EVENING_KINDS } from "@/lib/engagement/evening";
 import { STUDY_CONSENT_VERSION, type StudyState } from "@/lib/engagement/experiments";
 import { computeMetrics } from "@/lib/engagement/metrics";
 import { studyRecord, summaryPayload } from "@/lib/engagement/report";
+import { emptyAnswers, questionnaireRecord } from "@/lib/engagement/questionnaire";
+import { HOME_CARD_IDS, type SummarySignals } from "@/lib/engagement/summary-signals";
 import { deviceClock } from "@/lib/notifications/clock";
 
 const yaml = require("js-yaml") as { load: (text: string) => unknown };
@@ -94,6 +96,15 @@ function metrics() {
   });
 }
 
+const SIGNALS: SummarySignals = {
+  templates: {
+    notifTWirdZ1: { w1: { pick: 6, open: 2 }, w3: { pick: 23, open: 0 } },
+    "se.done": { w2: { pick: 3, open: 0 } },
+  },
+  homeCards: { streak: { shown: 26, tapped: 4 }, timing: { shown: 1, tapped: 1 } },
+  links: { cheersSent: 2, cheersReceived: 5, wavesSent: 1, wavesReceived: 0, together: 7 },
+};
+
 function summary() {
   return summaryPayload({
     version: "1.0.25",
@@ -102,7 +113,14 @@ function summary() {
     lifecycle: "LS-3",
     metrics: metrics(),
     arms: [{ experiment: "phase", arm: "baseline", days: 14, kept: 9 }],
+    signals: SIGNALS,
   });
+}
+
+/** What an app from 1.0.22 sends: version 1, no signals, no fade arm. */
+function summaryV1() {
+  const { signals: _signals, ...rest } = summary();
+  return { ...rest, v: 1 };
 }
 
 function record(date = "2026-12-19", evening = "gain") {
@@ -163,6 +181,57 @@ describe("summary function (9.5)", () => {
     }
     expect((await fn.call("not json")).status).toBe(400);
     expect((await fn.call({ big: "x".repeat(70_000) })).status).toBe(413);
+    expect(fn.sent).toEqual([]);
+  });
+
+  it("keeps accepting a version 1 summary from 1.0.22 and later, unchanged", async () => {
+    const fn = startFunction("summary", () => ({ ok: true }));
+    const old = summaryV1();
+    expect(await fn.call(old)).toEqual({ status: 200, body: { ok: true } });
+    expect(fn.sent[0].body).toEqual({ report: JSON.parse(JSON.stringify(old)) });
+    // Version 1 never carries signals, and version 2 always does.
+    expect((await fn.call({ ...old, signals: summary().signals })).status).toBe(400);
+    const { signals: _signals, ...noSignals } = summary();
+    expect((await fn.call(noSignals)).status).toBe(400);
+    expect((await fn.call({ ...summary(), v: 3 })).status).toBe(400);
+  });
+
+  it("stores version 2's signals: template counts by week, Home cards, link outcomes and the together band", async () => {
+    const fn = startFunction("summary", () => ({ ok: true }));
+    const payload = summary();
+    // Counts above 20 are rounded to the nearest 5, as every summary count is; the band is not.
+    expect(payload.signals).toEqual({
+      templates: {
+        notifTWirdZ1: { w1: { pick: 6, open: 2 }, w3: { pick: 25, open: 0 } },
+        "se.done": { w2: { pick: 3, open: 0 } },
+      },
+      homeCards: { streak: { shown: 25, tapped: 4 }, timing: { shown: 1, tapped: 1 } },
+      links: { cheersSent: 2, cheersReceived: 5, wavesSent: 1, wavesReceived: 0, together: 7 },
+    });
+    expect(await fn.call(payload)).toEqual({ status: 200, body: { ok: true } });
+    expect(fn.sent[0].body).toEqual({ report: JSON.parse(JSON.stringify(payload)) });
+    // The function keeps its own copy of the Home card list; it must name the same cards.
+    const source = fs.readFileSync(path.join(process.cwd(), "supabase/functions/summary/index.ts"), "utf8");
+    const listed = /const HOME_CARDS = new Set\(\[([^\]]*)\]\)/.exec(source)![1].match(/"[^"]+"/g)!;
+    expect(listed.map((entry) => JSON.parse(entry))).toEqual([...HOME_CARD_IDS]);
+  });
+
+  it("refuses signals with a date, text, an unknown card, an extra field or a band that is not one of the five", async () => {
+    const fn = startFunction("summary", () => ({ ok: true }));
+    const base = summary();
+    const signals = base.signals as unknown as SummarySignals;
+    const bad = [
+      { ...signals, templates: { notifTWirdZ1: { "2026-12-14": { pick: 1, open: 0 } } } },
+      { ...signals, templates: { notifTWirdZ1: { w5: { pick: 1, open: 0 } } } },
+      { ...signals, templates: { "Assalamu alaikum, Amina": { w1: { pick: 1, open: 0 } } } },
+      { ...signals, templates: { notifTWirdZ1: { w1: { pick: 1, open: 0, text: 1 } } } },
+      { ...signals, templates: { notifTWirdZ1: { w1: { pick: 1.5, open: 0 } } } },
+      { ...signals, homeCards: { promo: { shown: 1, tapped: 0 } } },
+      { ...signals, links: { ...signals.links, together: 12 } },
+      { ...signals, links: { ...signals.links, buddy: 1 } },
+      { ...signals, extra: {} },
+    ];
+    for (const next of bad) expect((await fn.call({ ...base, signals: next })).status).toBe(400);
     expect(fn.sent).toEqual([]);
   });
 
@@ -275,6 +344,96 @@ describe("study-daily function (9.4)", () => {
       expect((await fn.call({ action: "post", token: TOKEN, day: "2026-12-19", record: body })).status).toBe(400);
     }
     expect((await fn.call({ action: "post", token: "short", day: "2026-12-19", record: day })).status).toBe(400);
+    expect(fn.sent).toEqual([]);
+  });
+
+  it("keeps accepting a version 1 record without the fade arm, and needs the fade arm in version 2", async () => {
+    const fn = startFunction("study-daily", () => ({ ok: true }));
+    const day = record();
+    expect(day.v).toBe(2);
+    expect(day.arms).toHaveProperty("fade");
+    const { fade: _fade, ...oldArms } = day.arms;
+    const old = { ...day, v: 1, arms: oldArms };
+    expect((await fn.call({ action: "post", token: TOKEN, day: "2026-12-19", record: old })).status).toBe(200);
+    expect(fn.sent[0].body.record).toEqual(JSON.parse(JSON.stringify(old)));
+    // Version 1 with a fade key, version 2 without one, and a v4 fade before the switch are refused.
+    const bad = [
+      { ...old, arms: day.arms },
+      { ...day, arms: oldArms },
+      { ...day, arms: { ...day.arms, phase: "baseline", voice: null, expressive: null, sounds: null, fade: "lead" } },
+      { ...day, arms: { ...day.arms, fade: "sometimes" } },
+    ];
+    for (const body of bad) {
+      expect((await fn.call({ action: "post", token: TOKEN, day: "2026-12-19", record: body })).status).toBe(400);
+    }
+    expect(fn.sent).toHaveLength(1);
+  });
+
+  it("posts a questionnaire wave under the token's hash, with recall only as a boolean at day 84", async () => {
+    const fn = startFunction("study-daily", () => ({ ok: true }));
+    const answers = {
+      ...emptyAnswers(),
+      srbai: [5, 6, null, 4],
+      guilt: [1, 2, 1],
+      rules: [true, false, null],
+      recall: true,
+    };
+    const form = questionnaireRecord({
+      wave: 84,
+      studyDay: 86,
+      version: "1.0.25",
+      locale: "ar",
+      profile: "self",
+      answers,
+    });
+
+    expect(await fn.call({ action: "survey", token: TOKEN, record: form })).toEqual({
+      status: 200,
+      body: { ok: true },
+    });
+    expect(fn.sent[0].url).toBe("https://api.example.invalid/rest/v1/rpc/study_post_survey");
+    expect(fn.sent[0].body).toEqual({
+      participant_hash: sha256(TOKEN),
+      wave: 84,
+      answers: JSON.parse(JSON.stringify(form)),
+    });
+    expect(JSON.stringify(fn.sent)).not.toContain(TOKEN);
+
+    const skipped = questionnaireRecord({
+      wave: 0,
+      studyDay: 0,
+      version: "1.0.25",
+      locale: "en",
+      profile: "child",
+      answers: null,
+    });
+    expect((await fn.call({ action: "survey", token: TOKEN, record: skipped })).status).toBe(200);
+  });
+
+  it("refuses a questionnaire with text, an answer off its scale, recall before day 84 or a late study day", async () => {
+    const fn = startFunction("study-daily", () => ({ ok: true }));
+    const form = questionnaireRecord({
+      wave: 42,
+      studyDay: 43,
+      version: "1.0.25",
+      locale: "en",
+      profile: "self",
+      answers: emptyAnswers(),
+    });
+    const bad = [
+      { ...form, recall: "Zayt" },
+      { ...form, recall: true },
+      { ...form, srbai: [8, null, null, null] },
+      { ...form, guilt: [6, null, null] },
+      { ...form, autonomy: [1, 2, 3] },
+      { ...form, rules: ["a", null, null] },
+      { ...form, wave: 7 },
+      { ...form, study_day: 60 },
+      { ...form, note: "felt tired" },
+      { ...form, skipped: true, srbai: [3, null, null, null] },
+    ];
+    for (const body of bad) expect((await fn.call({ action: "survey", token: TOKEN, record: body })).status).toBe(400);
+    expect((await fn.call({ action: "survey", token: TOKEN, record: form, extra: 1 })).status).toBe(400);
     expect(fn.sent).toEqual([]);
   });
 

@@ -25,6 +25,7 @@ import {
   TIMING_OFFER_KEYS,
   usualEveningStart,
   withLearnedTiming,
+  type FadeReason,
   type LearnedTiming,
   type MorningCue,
   type TimingOffer,
@@ -40,6 +41,7 @@ import { isRestDay } from "@/lib/habit/rest-days";
 import { toDayMap } from "@/lib/habit/streak";
 import { deviceClock, formatClockMinutes, type DayClock } from "@/lib/notifications/clock";
 import { eveningSlotAt, fallbackSlotAt } from "@/lib/notifications/day-times";
+import { studyArmsOn, studyLimitsOf, type StudyState } from "@/lib/engagement/experiments";
 import { isFired, readLogSince, readSessionStartsSince, responseWindowOf } from "@/lib/notifications/log";
 import { ramadanOn } from "@/lib/notifications/ramadan";
 import {
@@ -266,8 +268,12 @@ export async function loadTimingOffer(
         learnedStart: learned.eveningStart !== null ? clock.at(date, learned.eveningStart) : null,
       }),
   });
-  // Only the user's own starts let Home say they start on their own; the 90-day answer alone does not.
-  const fadeDue = selfStarted ? "starts" : motivationAsksFade(events) ? "answer" : null;
+  const fadeDue = fadeDueFor({
+    study: overview.settings.study ?? null,
+    today,
+    selfStarted,
+    answerAsks: motivationAsksFade(events),
+  });
   const offer = timingOffer({
     today,
     child: profile === "child",
@@ -367,6 +373,26 @@ export async function answerTimingOffer(
 /** set.learned.off: "Use the exact time I chose". */
 export async function setExactReminderTime(db: DatabaseExecutor, exact: boolean): Promise<void> {
   await updateTimingState(db, (state) => ({ ...state, exact }));
+}
+
+/**
+ * Why the fade offer is due, or null. Only the user's own starts let Home say they start on their
+ * own; the 90-day answer alone does not. A study participant in the "lead" arm (D-49), or in the
+ * baseline weeks, is never offered the slot, so the arm decides who gets the offer, not behavior.
+ */
+export function fadeDueFor({
+  study,
+  today,
+  selfStarted,
+  answerAsks,
+}: {
+  study: StudyState | null;
+  today: LocalDate;
+  selfStarted: boolean;
+  answerAsks: boolean;
+}): FadeReason | null {
+  if (studyLimitsOf(studyArmsOn(study, today)).noFadeOffer) return null;
+  return selfStarted ? "starts" : answerAsks ? "answer" : null;
 }
 
 /** set.fade off: the evening reminder goes back to V. */

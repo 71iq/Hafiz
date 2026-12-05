@@ -34,7 +34,18 @@ import {
   type ReportProfile,
   type SummaryPayload,
 } from "@/lib/engagement/report";
+import {
+  parseStoredForms,
+  questionnaireRecord,
+  STUDY_FORMS_KEY,
+  type QuestionnaireAnswers,
+  type QuestionnaireWave,
+  type StoredForms,
+} from "@/lib/engagement/questionnaire";
+import { diffDays } from "@/lib/habit/dates";
 import { deviceClock, type DayClock } from "@/lib/notifications/clock";
+import { readLinkCache } from "@/lib/engagement/links-read";
+import { SIGNAL_WEEKS, summarySignals, type SignalOpen } from "@/lib/engagement/summary-signals";
 import { isSupabaseConfigured, supabaseAnonKey, supabaseUrl } from "@/lib/supabase";
 
 /**
@@ -139,6 +150,13 @@ export async function loadSummaryPreview(
   const base = await loadReportBase(db, now, clock);
   const today = clock.dateOf(now);
   const state = await readStudyState(db);
+  const [opens, links] = await Promise.all([
+    db.getAllAsync<SignalOpen>(
+      "SELECT template_id, local_date, opened_at FROM notification_log WHERE opened_at IS NOT NULL AND local_date >= ?",
+      [addDays(today, -SIGNAL_WEEKS * 7)],
+    ),
+    readLinkCache(db).catch(() => null),
+  ]);
   const payload = summaryPayload({
     version: installedAppVersion(),
     locale: language,
@@ -146,6 +164,7 @@ export async function loadSummaryPreview(
     lifecycle: lifecycleOnDate(base, today),
     metrics: computeMetrics(base.inputs),
     arms: summaryArms(state, base.days, today),
+    signals: summarySignals({ today, events: base.inputs.events, opens, links }),
   });
   return { payload, nextDate: summaryNextDate(await readSummarySent(db), today) };
 }
@@ -216,7 +235,74 @@ async function noteStudyChoices(
 }
 
 async function forgetStudy(db: DatabaseExecutor): Promise<void> {
-  await db.runAsync("DELETE FROM user_settings WHERE key IN (?, ?)", [STUDY_KEY, STUDY_CHOICES_KEY]);
+  await db.runAsync("DELETE FROM user_settings WHERE key IN (?, ?, ?)", [
+    STUDY_KEY,
+    STUDY_CHOICES_KEY,
+    STUDY_FORMS_KEY,
+  ]);
+}
+
+// ─── Questionnaires (9.4, GR2-04) ──────────────────────────────
+
+export async function readStoredForms(db: DatabaseExecutor): Promise<StoredForms> {
+  return parseStoredForms(await readValue(db, STUDY_FORMS_KEY));
+}
+
+/**
+ * Sends each wave's record the server has not yet accepted. Stops at the first failure and tries
+ * again at the next upload run. Returns how many went.
+ */
+async function uploadStudyForms(db: DatabaseExecutor, state: StudyState): Promise<number> {
+  const forms = await readStoredForms(db);
+  let sent = 0;
+  for (const wave of ["0", "42", "84"] as const) {
+    const entry = forms[wave];
+    if (!entry || entry.sent) continue;
+    const result = await callReportFunction("study-daily", {
+      action: "survey",
+      token: state.token,
+      record: entry.record,
+    });
+    if (!result.ok) {
+      if (result.error === "not_enrolled") await forgetStudy(db);
+      break;
+    }
+    const current = await readStudyState(db);
+    if (!current || current.leaving || current.token !== state.token) break;
+    const latest = await readStoredForms(db);
+    await putUserSetting(db, STUDY_FORMS_KEY, JSON.stringify({ ...latest, [wave]: { sent: true } }));
+    sent += 1;
+  }
+  return sent;
+}
+
+/**
+ * A wave's form was answered (`answers`) or skipped (null). The record is kept on this device first,
+ * so an answer given offline goes with a later upload run, and then sent at once when it can be.
+ */
+export async function saveQuestionnaire(
+  db: DatabaseExecutor,
+  wave: QuestionnaireWave,
+  answers: QuestionnaireAnswers | null,
+  { now = new Date(), clock = deviceClock, language }: { now?: Date; clock?: DayClock; language: Language },
+): Promise<"sent" | "saved"> {
+  const state = await readStudyState(db);
+  if (!state || state.leaving) return "saved";
+  const settings = await readHabitSettings(db);
+  const profile: ReportProfile = settings.profile === "child" ? "child" : settings.hafiz ? "hafiz" : "self";
+  const record = questionnaireRecord({
+    wave,
+    studyDay: diffDays(state.enrolledOn, clock.dateOf(now)),
+    version: installedAppVersion(),
+    locale: language,
+    profile,
+    answers,
+  });
+  const forms = await readStoredForms(db);
+  if (forms[String(wave) as "0"]) return forms[String(wave) as "0"]!.sent ? "sent" : "saved";
+  await putUserSetting(db, STUDY_FORMS_KEY, JSON.stringify({ ...forms, [String(wave)]: { sent: false, record } }));
+  const sent = await uploadStudyForms(db, state).catch(() => 0);
+  return sent > 0 ? "sent" : "saved";
 }
 
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
@@ -360,6 +446,9 @@ export async function uploadStudyDays(
   }
   const today = clock.dateOf(now);
   const choices = await noteStudyChoices(db, state, today, await readHabitSettings(db));
+  await uploadStudyForms(db, state);
+  const refreshed = await readStudyState(db);
+  if (!refreshed || refreshed.leaving) return 0;
   const dates = datesToUpload(state, today);
   if (dates.length === 0) return 0;
   const base = await loadReportBase(db, now, clock);

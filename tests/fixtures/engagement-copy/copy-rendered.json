@@ -9174,8 +9174,8 @@
   "ar": "لمدة ١٢ أسبوعًا يرسل حافظ سجلًّا واحدًا عن كل يوم عبر اتصال آمن، باسم معرّف عشوائي للدراسة يُنشأ عند الانضمام. ويُرسَل كل سجلّ بعد يومه بأربعة أيام، حين لا يعود اليوم قابلًا للتغيّر. ويعمل حافظ كما هو دون انضمام."
  },
  "study.consent.arms": {
-  "en": "For the first 2 to 6 weeks, evenings are calmer, Zayt uses plain wording and sounds are off. After that, Zayt's voice or plain wording is chosen once for the rest of the study, and calmer evenings and sounds off may change from day to day. The study never turns on something you turned off.",
-  "ar": "في الأسابيع الأولى، من أسبوعين إلى ستة أسابيع، تكون الأمسيات أهدأ ويستعمل زيت صياغة عادية وتتوقف الأصوات. بعد ذلك يُختار مرة واحدة لبقية الدراسة صوت زيت أو الصياغة العادية، وقد تتغيّر الأمسيات الأهدأ وإيقاف الأصوات من يوم إلى آخر. ولا تشغّل الدراسة أبدًا شيئًا أُوقف."
+  "en": "For the first 2 to 6 weeks, evenings are calmer, Zayt uses plain wording and sounds are off. After that, Zayt's voice or plain wording is chosen once for the rest of the study, and calmer evenings and sounds off may change from day to day. Whether Home offers to remind you only if you have not started yet is also chosen once. The study never turns on something you turned off.",
+  "ar": "في الأسابيع الأولى، من أسبوعين إلى ستة أسابيع، تكون الأمسيات أهدأ ويستعمل زيت صياغة عادية وتتوقف الأصوات. بعد ذلك يُختار مرة واحدة لبقية الدراسة صوت زيت أو الصياغة العادية، وقد تتغيّر الأمسيات الأهدأ وإيقاف الأصوات من يوم إلى آخر. ويُختار مرة واحدة كذلك هل يعرض حافظ التذكير عند عدم البدء فقط. ولا تشغّل الدراسة أبدًا شيئًا أُوقف."
  },
  "study.consent.fields": {
   "en": "Each record holds:",
@@ -9264,6 +9264,150 @@
  "study.leaving": {
   "en": "Leaving. Your records will be deleted as soon as Hafiz can reach its server.",
   "ar": "جارٍ الخروج. ستُحذف السجلات حين يصل حافظ إلى الخادم."
+ },
+ "study.field.forms": {
+  "en": "your answers to three short questionnaires, if you choose to answer: on the first day, after 6 weeks and after 12 weeks",
+  "ar": "إجابات ثلاثة استبيانات قصيرة لمن يختار الإجابة: في اليوم الأول، وبعد ٦ أسابيع، وبعد ١٢ أسبوعًا"
+ },
+ "study.form.card.title": {
+  "en": "Your study questionnaire",
+  "ar": "استبيان الدراسة"
+ },
+ "study.form.card.body": {
+  "en": "A few questions, about 3 minutes. Open until Dec 28.",
+  "ar": "أسئلة قليلة تستغرق نحو ثلاث دقائق، ومتاحة حتى ٢٨ ديسمبر."
+ },
+ "study.form.answer": {
+  "en": "Answer now",
+  "ar": "الإجابة الآن"
+ },
+ "study.form.skip": {
+  "en": "Skip this questionnaire",
+  "ar": "تخطّي هذا الاستبيان"
+ },
+ "study.form.notNow": {
+  "en": "Not now",
+  "ar": "ليس الآن"
+ },
+ "study.form.title": {
+  "en": "Study questionnaire",
+  "ar": "استبيان الدراسة"
+ },
+ "study.form.intro": {
+  "en": "Your answers go with your study records, under your random study ID. Leave out any question you prefer not to answer.",
+  "ar": "تُرسَل الإجابات مع سجلات الدراسة باسم معرّف الدراسة العشوائي، ويمكن ترك أي سؤال دون إجابة."
+ },
+ "study.form.srbai.lead": {
+  "en": "Doing my daily wird is something...",
+  "ar": "أداء وِردي اليومي شيءٌ..."
+ },
+ "study.q.srbai1": {
+  "en": "I do automatically",
+  "ar": "أفعله تلقائيًا"
+ },
+ "study.q.srbai2": {
+  "en": "I do without having to consciously remember",
+  "ar": "أفعله دون أن أحتاج إلى تذكّره عن قصد"
+ },
+ "study.q.srbai3": {
+  "en": "I do without thinking",
+  "ar": "أفعله دون تفكير"
+ },
+ "study.q.srbai4": {
+  "en": "I start doing before I realize I'm doing it",
+  "ar": "أبدأ فيه قبل أن أنتبه أنني بدأت"
+ },
+ "study.form.autonomy.lead": {
+  "en": "I keep my daily wird because...",
+  "ar": "أحافظ على وِردي اليومي لأنّ..."
+ },
+ "study.q.auto1": {
+  "en": "it matters to me",
+  "ar": "ذلك مهمّ عندي"
+ },
+ "study.q.auto2": {
+  "en": "I value what it brings me",
+  "ar": "أقدّر ما يعود به عليّ"
+ },
+ "study.q.auto3": {
+  "en": "it is part of who I am",
+  "ar": "ذلك جزء مما أنا عليه"
+ },
+ "study.q.ctrl1": {
+  "en": "I would feel guilty if I didn't",
+  "ar": "تركه يُشعرني بالذنب"
+ },
+ "study.q.ctrl2": {
+  "en": "others expect it of me",
+  "ar": "غيري يتوقّع ذلك مني"
+ },
+ "study.q.ctrl3": {
+  "en": "I would feel ashamed of myself if I didn't",
+  "ar": "تركه يُخجلني من نفسي"
+ },
+ "study.form.guilt.lead": {
+  "en": "Right now, how much do you feel this?",
+  "ar": "الآن، إلى أي حدّ ينطبق ما يلي؟"
+ },
+ "study.q.guilt1": {
+  "en": "I feel bad about days I missed",
+  "ar": "أشعر بالضيق من أيام فاتتني"
+ },
+ "study.q.guilt2": {
+  "en": "I feel I should have done more",
+  "ar": "أشعر أنه كان ينبغي أن أفعل أكثر"
+ },
+ "study.q.guilt3": {
+  "en": "I feel tense about my wird",
+  "ar": "أشعر بتوتر بشأن وِردي"
+ },
+ "study.form.rules.lead": {
+  "en": "Which answer is right?",
+  "ar": "أيّ الإجابتين صحيحة؟"
+ },
+ "study.form.recall.q": {
+  "en": "Is there a character in Hafiz you remember? Write its name, or anything you remember about it.",
+  "ar": "هل في حافظ شخصية عالقة في الذاكرة؟ يُرجى كتابة اسمها أو أي شيء عنها."
+ },
+ "study.form.recall.note": {
+  "en": "What you type stays on this device. Only whether it names the character is sent.",
+  "ar": "يبقى ما يُكتب هنا على هذا الجهاز، ولا يُرسَل منه إلا: هل ذُكر اسم الشخصية أم لا."
+ },
+ "study.form.submit": {
+  "en": "Send answers",
+  "ar": "إرسال الإجابات"
+ },
+ "study.form.sent": {
+  "en": "Thank you. Your answers were sent.",
+  "ar": "شكرًا، أُرسلت الإجابات."
+ },
+ "study.form.saved": {
+  "en": "Thank you. Your answers will be sent when Hafiz can reach its server.",
+  "ar": "شكرًا، ستُرسَل الإجابات حين يصل حافظ إلى الخادم."
+ },
+ "study.form.agreeLow": {
+  "en": "Strongly disagree",
+  "ar": "لا أوافق إطلاقًا"
+ },
+ "study.form.agreeHigh": {
+  "en": "Strongly agree",
+  "ar": "أوافق تمامًا"
+ },
+ "study.form.trueLow": {
+  "en": "Not true at all",
+  "ar": "لا ينطبق إطلاقًا"
+ },
+ "study.form.trueHigh": {
+  "en": "Very true",
+  "ar": "ينطبق تمامًا"
+ },
+ "study.form.muchLow": {
+  "en": "Not at all",
+  "ar": "لا إطلاقًا"
+ },
+ "study.form.muchHigh": {
+  "en": "Very much",
+  "ar": "كثيرًا جدًا"
  },
  "w.shortSitting": {
   "en": "A short sitting today",

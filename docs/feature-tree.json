@@ -508,6 +508,15 @@
           "children": []
         },
         {
+          "id": "home.studyForm",
+          "title": "Study questionnaire on study days 0, 42 and 84 with recall coded on the device",
+          "kind": "widget",
+          "cases": ["WIRD-31"],
+          "uses": ["settings.wird.rhythm.study", "shared.overlay"],
+          "native": false,
+          "children": []
+        },
+        {
           "id": "home.hijri",
           "title": "Hijri check after Maghrib on the 29th, the date adjustment and the 1 Muharram line",
           "kind": "widget",

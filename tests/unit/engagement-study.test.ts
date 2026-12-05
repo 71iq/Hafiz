@@ -257,9 +257,10 @@ describe("summary and study on the device", () => {
       "locale",
       "metrics",
       "profile",
+      "signals",
       "v",
     ]);
-    expect(preview.payload).toMatchObject({ v: 1, app: "1.0.25", locale: "en", profile: "self", arms: [] });
+    expect(preview.payload).toMatchObject({ v: 2, app: "1.0.25", locale: "en", profile: "self", arms: [] });
     expect(preview.nextDate).toBeNull();
     // M-01 over the 28 days before today: 4 counted days (the excused one is left out), 3 kept.
     expect(preview.payload.metrics.m01).toEqual({ count: 3, of: 4, share: 0.75 });
@@ -316,7 +317,7 @@ describe("summary and study on the device", () => {
     // 3 December was missed with grace held, so by the time it goes, settle has covered it.
     expect(records.map((record) => record.status)).toEqual(["made_up", "grace"]);
     expect(records[0]).toMatchObject({
-      v: 1,
+      v: 2,
       locale: "ar",
       profile: "self",
       study_day: 1,

@@ -37,6 +37,7 @@ export const STUDY_CONSENT_FIELDS = [
   "study.field.evening",
   "study.field.counts",
   "study.field.metrics",
+  "study.field.forms",
 ] as const;
 
 function useCopy(language: "en" | "ar") {
