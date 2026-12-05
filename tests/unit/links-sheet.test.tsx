@@ -3,7 +3,7 @@ import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { LinksSheet } from "@/components/habit/LinksSheet";
-import type { LinkView } from "@/lib/engagement/links";
+import { togetherMilestoneKey, type LinkView } from "@/lib/engagement/links";
 import { LINK_CACHE_KEY, LINK_CHEERS_OFF_KEY, readLinkCheersOff } from "@/lib/engagement/links-read";
 import { isSyncableUserSetting } from "@/lib/database/user-settings";
 import { BACKGROUND_STANDBY_KEY } from "@/lib/engagement/standby-store";
@@ -119,6 +119,20 @@ describe("LinksSheet (6.9)", () => {
         view.getByText("Sent. It shows with their next reminder or when they open Hafiz. One a day."),
       ).toBeTruthy(),
     );
+  });
+
+  it("names a days-kept-together milestone on the link card once and records it on the account (GR1-06)", async () => {
+    savePull([{ ...buddy, together: { days: 7, through: today, onHold: false } }]);
+    const view = renderSheet();
+    await waitFor(() => expect(view.getByText("You and \u2068Maryam\u2069: 7 days kept together.")).toBeTruthy());
+    const key = togetherMilestoneKey(buddy.id, 7);
+    await waitFor(() =>
+      expect(store.sql.prepare("SELECT key FROM user_settings WHERE key = ?").get(key)).toEqual({ key }),
+    );
+    expect(isSyncableUserSetting(key)).toBe(true);
+    view.unmount();
+    const ar = renderSheet("ar");
+    await waitFor(() => expect(ar.getByText(/^أنت و\u2068Maryam\u2069: ٧ أيام معًا\.$/)).toBeTruthy());
   });
 
   it("turns one person's cheers off on this device with Show cheers from, in both languages (GR1-03)", async () => {
