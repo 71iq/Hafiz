@@ -409,6 +409,45 @@ describe("an owed moment on Home (GR2-02)", () => {
 describe("WirdStreakCard", () => {
   const s = strings.en;
 
+  it.each([
+    ["en", "Today's wird is open.", "Today's step: 7 new lines.", "Or any 1 page or 5 minutes", "Minimum: 1 page or 5 minutes"],
+    ["ar", "وِرد اليوم مفتوح.", "خطوة اليوم: ٧ أسطر جديدة.", "ويكفي كذلك صفحة واحدة أو ٥ دقائق", "الحد الأدنى: صفحة واحدة أو ٥ دقائق"],
+  ] as const)("names no amount while the resolver loads, then one step and its alternative (GR3, %s)", (language, open, step, other, minimum) => {
+    // A new user: nothing memorized, today's portion has 7 new lines.
+    const empty = overview([]);
+    const value = { ...empty, settings: { ...empty.settings, hasPlan: true } };
+    const newUser = { newLinesLeft: 7, hasMemorized: false } as const;
+    const loading = homeCard(value, language, { ...newUser, step: null });
+    expect(loading.model.message.text).toBe(open);
+    expect(loading.model.message.text).not.toMatch(/[0-9٠-٩]/);
+    const view = render(cardTree(value, language, loading.model));
+    expect(view.getByText(open)).toBeTruthy();
+    expect(view.getByText(minimum)).toBeTruthy();
+    // The resolver answers: the same card fills the step in, and words the minimum as the other way.
+    const ready = homeCard(value, language, { ...newUser, step: { kind: "memorize", href: "/hifz/memorize" } });
+    expect(ready.model.minimumOther).toBe(true);
+    view.rerender(cardTree(value, language, ready.model));
+    expect(view.getByText(step)).toBeTruthy();
+    expect(view.getByText(other)).toBeTruthy();
+    expect(view.queryByText(minimum)).toBeNull();
+    // A review day names the minimum as its step, so the line still says Minimum.
+    const review = homeCard(overview(run(addDays(TODAY, -1), 12)), language);
+    expect(review.model.minimumOther).toBe(false);
+  });
+
+  it("names no amount in the stake and make-up lines while the resolver loads (GR3)", () => {
+    const evening = atLocalTime(TODAY, 21 * 60 + 30);
+    const open = overview(run(addDays(TODAY, -1), 40), {}, evening);
+    const card = homeCard(open, "en", { now: evening, step: null });
+    expect(card.model.message.key).toBe("home.open.pending");
+    // With the step known the same evening names the stake and its amount.
+    expect(homeCard(open, "en", { now: evening }).model.message.key).toMatch(/^home\.open\.(graceStake|evening)$/);
+    const morning = atLocalTime(TODAY, 9 * 60);
+    const makeUp = homeCard(overview(run(addDays(TODAY, -2), 40), {}, morning), "en", { now: morning, step: null });
+    expect(makeUp.model.message.text).not.toMatch(/page|minute/);
+    expect(homeCard(overview(run(addDays(TODAY, -2), 40), {}, morning), "en", { now: morning }).model.message.key).toMatch(/^home\.makeup/);
+  });
+
   it("shows the alive streak on the at-risk day with progress toward the minimum (STR-03)", () => {
     const view = renderCard(overview(run(addDays(TODAY, -1), 12)));
     expect(view.getByText("Streak: 12 days")).toBeTruthy();

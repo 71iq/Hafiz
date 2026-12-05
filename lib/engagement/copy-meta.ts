@@ -497,6 +497,7 @@ export const COPY_META = {
   "home.open": { surface: "home", family: "home", voice: "plain" },
   "home.open.plain": { surface: "home", family: "home", voice: "plain" },
   "home.open.nothingDue": { surface: "home", family: "home", voice: "plain" },
+  "home.open.pending": { surface: "home", family: "home", voice: "plain" },
   "home.open.progress": { surface: "home", family: "home", voice: "plain" },
   "home.open.graceStake": { surface: "home", family: "home", voice: "plain", preds: ["stake.grace"], adult: true },
   "home.open.evening": { surface: "home", family: "home", voice: "plain", preds: ["last"] },

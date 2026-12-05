@@ -360,7 +360,10 @@ export type HomeCardBuild = Readonly<{
   context: HomeCardContext;
   now: Date;
   language: "en" | "ar";
-  /** The resolver's step, or null while it loads. */
+  /**
+   * The resolver's step, or null while it loads. GR3: the card is built without it, with lines that
+   * name no amount, and fills the step in when it comes.
+   */
   step: StudyStep | null;
   planUnit: PlanUnit;
   /** Today's plan still has work after the minimum (DAY-KEPT), unknown counting as left. */
@@ -512,6 +515,7 @@ export function buildHomeCard(input: HomeCardBuild): HomeCard {
     togetherMilestones: context.links?.togetherMilestones ?? [],
     seasonLines: seasonLinesOf({ hijri: hijriToday, plan: context.ramadanPlan ?? null, today, evening }),
     lighterUntil: settings.lighter && lighterOn(settings.storedMinimum, settings.lighter, today) ? settings.lighter.until : null,
+    stepPending: input.step === null,
   });
   // GR2-02: a moment of the past week that no surface showed. Home leaves off-app days to the next
   // session end (2.9 DAY-DONE offApp), and shows the rest once.

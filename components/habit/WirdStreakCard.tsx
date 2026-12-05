@@ -410,7 +410,9 @@ export function WirdStreakCard({
           <Progress value={model.minimumProgress * 100} dir={dir} className="h-1" />
           {caption(
             "minimum",
-            interpolate(s.habitMinimumHint, {
+            // GR3: when today's step is another path (new lines), the minimum is its alternative,
+            // so the card names one minimum.
+            interpolate(model.minimumOther ? s.habitMinimumOr : s.habitMinimumHint, {
               pages: formatPages(overview.settings.minimum.pages, language),
               minutes: formatMinutes(overview.settings.minimum.minutes, language),
             }),

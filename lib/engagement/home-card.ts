@@ -23,7 +23,7 @@ import { runLengthEndingOn, toDayMap } from "@/lib/habit/streak";
 import { graceEarnedOn, isWirdDay, lifetimeTierStart } from "@/lib/engagement/facts";
 import { datedHistory, selectDatedLine, type DatedUse } from "@/lib/engagement/select";
 import { MONTH_CLOSE_NEED, type FinishStrongChoice, type MonthGoal } from "@/lib/engagement/month";
-import { fullMinimum, makeUpStep, minuteSplit, type PlanUnit, type StepAmount } from "@/lib/engagement/step";
+import { fullMinimum, makeUpStep, minuteSplit, stepIsOtherPath, type PlanUnit, type StepAmount } from "@/lib/engagement/step";
 import { addDays, weekdayOf, type LocalDate } from "@/lib/habit/dates";
 import type { OffAppTargets } from "@/lib/habit/off-app";
 import { PAGE_UNITS, type WirdMinimum, type WirdTally } from "@/lib/habit/minimum";
@@ -132,6 +132,11 @@ export type HomeCardInput = Readonly<{
   seasonLines?: readonly SeasonLine[];
   /** LR-6: the last date of a lighter week in force today, whose minimum is `minimum`; null otherwise. */
   lighterUntil?: LocalDate | null;
+  /**
+   * GR3: the resolver has not answered yet. Lines that would name today's step name no amount until
+   * it does ("Today's wird is open."), and the card fills the step in place.
+   */
+  stepPending?: boolean;
 }>;
 
 /** D-16 and 6.9: the card menu's off-app entries, with the toast that follows a tap. */
@@ -175,6 +180,11 @@ export type HomeCardModel = Readonly<{
   notes: readonly HomeNote[];
   /** Progress toward the minimum shows while a minimum is still needed today or for yesterday. */
   showMinimum: boolean;
+  /**
+   * GR3: today's step is another way to keep the day than the minimum (new lines, a few cards), so
+   * the minimum line words the minimum as the alternative ("Or any 1 page or 5 minutes").
+   */
+  minimumOther: boolean;
   minimumProgress: number;
   earnBack: Readonly<{
     done: number;
@@ -319,6 +329,9 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
   // GR2-01: the resolver found nothing left in the plan while the minimum is not met. Today's wird
   // says no pages are due, so the card asks for no amount either; the Minimum line still names it.
   const nothingDue = view.step.key === "done";
+  // GR3: until the resolver answers, a line that would name the step names no amount.
+  const pending = input.stepPending === true;
+  const pendingLine = () => must("home.open.pending", {}, "home.open.pending");
 
   // The one main line (8.3, 2.9).
   let message: HomeLine;
@@ -336,6 +349,10 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
         message = must("home.revision", { fullStep: input.planLeft, minimum: fullMinimum(input.minimum, input.planUnit) }, "home.open.plain", { step });
         break;
       }
+      if (pending) {
+        message = pendingLine();
+        break;
+      }
       message = flags.hasMemorized
         ? must("home.start.review", { step }, "home.open.plain", { step })
         : must("home.open.plain", { step }, "home.open.plain");
@@ -347,6 +364,8 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
       const stake = tomorrowCutoff ? stakeLine(deadline, view.evening, now) : null;
       if (deadline.phase === "rest") {
         message = must("home.open.rest", { cutoff: tomorrowCutoff }, "home.open.plain", { step });
+      } else if (pending && !flags.madeUpToday && !(input.hafiz && input.planLeft)) {
+        message = pendingLine();
       } else if (stake === "grace") {
         message = must("home.open.graceStake", { step, makeUpStep: cost, cutoff: tomorrowCutoff }, "home.open", {
           step,
@@ -375,6 +394,8 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
       const cutoff = time(times.cutoffToday);
       if (facts.stake === "grace") {
         message = must("home.makeup.grace", { time: cutoff }, "home.makeup", { time: cutoff });
+      } else if (pending) {
+        message = must("home.makeup", { time: cutoff }, "home.makeup", { time: cutoff });
       } else if (deadline.lossWords && facts.afterDeadline === "hold") {
         message = must("home.makeup.stakeHold", { step, time: cutoff }, "home.makeup", { time: cutoff });
       } else if (deadline.lossWords && facts.afterDeadline === "restart") {
@@ -452,7 +473,7 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
     case "DAY-FRESH":
       // GR2-01: under the welcome back's own amounts, or with nothing due, the line names none.
       message =
-        input.welcomeBack || nothingDue
+        input.welcomeBack || nothingDue || pending
           ? must("home.fresh.plain", {}, "home.fresh.plain")
           : must("home.fresh", { step }, "home.open.plain", { step });
       break;
@@ -488,7 +509,7 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
     const prior = addDays(today, -2);
     const missed = days.get(yesterday)?.status === "grace" || (!days.has(yesterday) && (facts.gap ?? 0) >= 2);
     // The two-week milestone must belong to the run immediately before this miss.
-    if (missed && runLengthEndingOn(days, prior, input.rules) >= 14) {
+    if (!pending && missed && runLengthEndingOn(days, prior, input.rules) >= 14) {
       once(`firstMiss.${yesterday}`, "home.afterMiss", { step });
     }
   }
@@ -540,7 +561,7 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
     } else if (season.key === "home.season.dhulHijjah") {
       // GR1-06: plain and with no streak, on any day state.
       note("season.dhulHijjah", season.key);
-    } else if (dayState === "DAY-OPEN" || dayState === "DAY-FRESH") {
+    } else if (!pending && (dayState === "DAY-OPEN" || dayState === "DAY-FRESH")) {
       // The Eid line leads with the day and offers the step, with no streak (GR1-01), while today is open.
       note("season.eid", season.key, { step });
     }
@@ -790,6 +811,7 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
     message,
     notes,
     showMinimum,
+    minimumOther: !pending && stepIsOtherPath(view.step.step),
     minimumProgress: input.minimumProgress,
     earnBack,
     lifetime: showStreak && facts.lifetime >= 1 ? line("home.lifetime", { lifetime: facts.lifetime }) : null,

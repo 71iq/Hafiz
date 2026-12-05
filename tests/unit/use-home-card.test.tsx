@@ -137,7 +137,7 @@ test("a card that cannot be built is not covered by the last one", async () => {
   warn.mockRestore();
 });
 
-test("the card waits for the resolver's step instead of naming the minimum while it loads (GR2-01)", async () => {
+test("the card shows from the habit data while the resolver loads, and fills the step in on the same card (GR3)", async () => {
   jest.mocked(loadHomeCardContext).mockResolvedValue({ todaySpeech: {} } as never);
   const today = overviewOn("2026-12-04", "today");
   const loading = { language: "en", step: null } as unknown as HomeCardInputs;
@@ -145,24 +145,15 @@ test("the card waits for the resolver's step instead of naming the minimum while
     initialProps: { step: loading },
   });
   await act(async () => {});
-  expect(result.current.card).toBeNull();
-  rerender({ step: { language: "en", step: { kind: "memorize", href: "/hifz/memorize" } } as unknown as HomeCardInputs });
-  expect(shownFrom(result.current.card)).toBe("today");
-});
-
-test("while the card waits for its step it is pending, so the banner keeps deferring to it (GR2-01 review)", async () => {
-  jest.mocked(loadHomeCardContext).mockResolvedValue({ todaySpeech: {} } as never);
-  const today = overviewOn("2026-12-05", "today");
-  const loading = { language: "en", step: null } as unknown as HomeCardInputs;
-  const { result, rerender } = renderHook(({ step }: { step: HomeCardInputs }) => useHomeCard(db, today, step), {
-    initialProps: { step: loading },
-  });
-  await act(async () => {});
-  expect(result.current.card).toBeNull();
-  expect(result.current.pending).toBe(true);
-  rerender({ step: { language: "en", step: { kind: "home", reason: "done" } } as unknown as HomeCardInputs });
-  expect(shownFrom(result.current.card)).toBe("today");
+  // No skeleton while the resolver works: the card is built with no step (its lines name no amount).
+  const first = result.current.card;
+  expect(shownFrom(first)).toBe("today");
   expect(result.current.pending).toBe(false);
+  expect(jest.mocked(buildHomeCard).mock.calls.at(-1)?.[0]).toMatchObject({ step: null });
+  const memorize = { kind: "memorize", href: "/hifz/memorize" };
+  rerender({ step: { language: "en", step: memorize } as unknown as HomeCardInputs });
+  expect(jest.mocked(buildHomeCard).mock.calls.at(-1)?.[0]).toMatchObject({ step: memorize });
+  expect(shownFrom(result.current.card)).toBe("today");
 });
 
 test("a card that failed is not pending, so the banner may stand in for it", async () => {

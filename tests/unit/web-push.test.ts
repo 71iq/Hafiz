@@ -203,11 +203,11 @@ describe("the web push plan", () => {
         expect(`${item.title} ${item.body}`).not.toMatch(
           /\d+-day streak|starts over|goes on hold|تبدأ من جديد|تُعلَّق/i,
         );
-        // The steady text names today's minimum, or keeps al-Kahf's own; a season line has none.
+        // The steady text names today's step, or keeps al-Kahf's own; a season line has none.
         if (item.tag.startsWith("hafiz-friday_kahf"))
           expect([item.alt_title, item.alt_body]).toEqual([item.title, item.body]);
         else if (item.alt_title)
-          expect(item.alt_body).toMatch(language === "en" ? /^Today's minimum: / : /^الحد الأدنى اليوم: /);
+          expect(item.alt_body).toMatch(language === "en" ? /^Today's step: / : /^خطوة اليوم: /);
         expect(item.lang).toBe(language);
         // GR1-05: a wird reminder opens /reminder, which resolves the step on the device, with Zayt's
         // still for the slot named on the link; al-Kahf opens 18:1 with no Zayt.
