@@ -179,6 +179,12 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "The bilingual upgrade card mirrors its choices. Clock steppers keep their numerical order.",
   ),
   entry(
+    "components/habit/KhatmMoment.tsx",
+    "overlay",
+    "rntl",
+    "The khatm's title and the du'a card follow the interface direction; Share and Done sit in the overlay footer, which mirrors with it (session-end, habit-ui GR2-02).",
+  ),
+  entry(
     "components/habit/LinksSheet.tsx",
     "overlay",
     "rntl",

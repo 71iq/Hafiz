@@ -6794,6 +6794,82 @@
   "en 101": "Your practice away from Hafiz brought your streak to 101 days!",
   "ar 101": "بوِردك خارج حافظ بلغت السلسلة ١٠١ يوم!"
  },
+ "se.late.streak": {
+  "en 0": "On Wednesday, your streak reached 0 days!",
+  "ar 0": "يوم الأربعاء بلغت سلسلتك ٠ يوم!",
+  "en 1": "On Wednesday, your streak reached 1 day!",
+  "ar 1": "يوم الأربعاء بلغت سلسلتك يومًا واحدًا!",
+  "en 2": "On Wednesday, your streak reached 2 days!",
+  "ar 2": "يوم الأربعاء بلغت سلسلتك يومين!",
+  "en 3": "On Wednesday, your streak reached 3 days!",
+  "ar 3": "يوم الأربعاء بلغت سلسلتك ٣ أيام!",
+  "en 11": "On Wednesday, your streak reached 11 days!",
+  "ar 11": "يوم الأربعاء بلغت سلسلتك ١١ يومًا!",
+  "en 100": "On Wednesday, your streak reached 100 days!",
+  "ar 100": "يوم الأربعاء بلغت سلسلتك ١٠٠ يوم!",
+  "en 101": "On Wednesday, your streak reached 101 days!",
+  "ar 101": "يوم الأربعاء بلغت سلسلتك ١٠١ يوم!"
+ },
+ "se.late.lifetime": {
+  "en 0": "On Wednesday, you reached 0 wird days!",
+  "ar 0": "يوم الأربعاء بلغت أيام وِردك ٠!",
+  "en 1": "On Wednesday, you reached 1 wird day!",
+  "ar 1": "يوم الأربعاء بلغت أيام وِردك ١!",
+  "en 2": "On Wednesday, you reached 2 wird days!",
+  "ar 2": "يوم الأربعاء بلغت أيام وِردك ٢!",
+  "en 3": "On Wednesday, you reached 3 wird days!",
+  "ar 3": "يوم الأربعاء بلغت أيام وِردك ٣!",
+  "en 11": "On Wednesday, you reached 11 wird days!",
+  "ar 11": "يوم الأربعاء بلغت أيام وِردك ١١!",
+  "en 100": "On Wednesday, you reached 100 wird days!",
+  "ar 100": "يوم الأربعاء بلغت أيام وِردك ١٠٠!",
+  "en 101": "On Wednesday, you reached 101 wird days!",
+  "ar 101": "يوم الأربعاء بلغت أيام وِردك ١٠١!"
+ },
+ "se.grow.1": {
+  "en": "I've put up a little shelf.",
+  "ar": "ثبّتُّ رفًّا صغيرًا."
+ },
+ "se.grow.2": {
+  "en": "I learned to spin. Watch for it.",
+  "ar": "تعلّمتُ الدوران. ترقّب ذلك."
+ },
+ "se.grow.3": {
+  "en": "Double leaf flick unlocked, and I can read the stopwatch now.",
+  "ar": "صرتُ أرفّ بورقتيّ معًا، وأقرأ ساعة التوقيت أيضًا."
+ },
+ "se.grow.4": {
+  "en": "New window, and a twig twirl to go with it.",
+  "ar": "نافذة جديدة، ولفّة غصن تليق بها."
+ },
+ "se.grow.5": {
+  "en": "I can do a cartwheel. I'm as surprised as you.",
+  "ar": "صرتُ أتشقلب، وأنا مندهش مثلك."
+ },
+ "se.grow.6": {
+  "en": "A star in the window, and I can float.",
+  "ar": "نجمة في النافذة، وصرتُ أطفو."
+ },
+ "se.grow.7": {
+  "en": "A lantern ring for the lamp.",
+  "ar": "حلية جديدة للسراج."
+ },
+ "se.grow.8": {
+  "en": "The whole grove is in bloom.",
+  "ar": "البستان كله مزهر."
+ },
+ "se.grow.more": {
+  "en": "A new sparkle color from now on.",
+  "ar": "لون بريق جديد من الآن."
+ },
+ "se.khatm.share": {
+  "en": "Share",
+  "ar": "مشاركة"
+ },
+ "se.khatm.done": {
+  "en": "Done",
+  "ar": "تمّ"
+ },
  "se.expect": {
   "en": "For many people a daily habit takes two months or more to feel automatic. You're on your way.",
   "ar": "تحتاج العادة اليومية عند كثير من الناس شهرين أو أكثر حتى تصير تلقائية، وأنت في الطريق."

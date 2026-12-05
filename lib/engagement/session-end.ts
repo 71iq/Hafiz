@@ -1,9 +1,9 @@
 /**
  * Engagement spec v4, 8.6, 5.4, 5.5, 6.5, 7.2 and D-55: the session end as a model. The result line
  * for what the session did, the celebration it earned (a streak, wird-days or month milestone, one
- * an off-app entry reached in the past week, a first-week day, a return, an earn-back), the
- * lines that go with it (totals, wird days, the month ring, the next milestone), Zayt's clip and
- * line, and at most one offer from the D-55 queue.
+ * of the past week that no surface showed, a first-week day, a return, an earn-back), the lines
+ * that go with it (totals, wird days, the month ring), Zayt's clip and line, the khatm's own
+ * screen, and at most one offer from the D-55 queue.
  *
  * Pure over the session's result (the strongest wird event and the habit overview read after it)
  * and the device context lib/engagement/session-end-load.ts reads, so the lifecycle suite builds the
@@ -27,7 +27,6 @@ import {
   deriveFacts,
   graceEarnedOn,
   isLifetimeMilestone,
-  lifetimeThrough,
   lifetimeTier,
   type EngagementFacts,
 } from "@/lib/engagement/facts";
@@ -37,11 +36,17 @@ import { datedHistory, selectDatedLine, type DatedUse } from "@/lib/engagement/s
 import { minimumLeft, type PlanUnit } from "@/lib/engagement/step";
 import { addDays, diffDays, startOfWeek, type LocalDate } from "@/lib/habit/dates";
 import { isRestDay } from "@/lib/habit/rest-days";
-import { isStreakMilestone, nextStreakMilestone, STREAK_GOAL_OPTIONS } from "@/lib/habit/milestones";
+import { isStreakMilestone, STREAK_GOAL_OPTIONS } from "@/lib/habit/milestones";
+import {
+  fullWeekKey,
+  GRACE_MOMENT_KEY,
+  KHATM_KEY,
+  missedMoments,
+  type MissedMoment,
+} from "@/lib/engagement/missed-moments";
 import type { WirdTally } from "@/lib/habit/minimum";
 import type { HabitOverview, WirdProgressEvent } from "@/lib/habit/queries";
 import { celebratedKey, effectiveWeekStart, minimumFor } from "@/lib/habit/settings";
-import { runLengthEndingOn, runStartOn } from "@/lib/habit/streak";
 import { deviceClock, formatClockMinutesForDisplay, type DayClock } from "@/lib/notifications/clock";
 import { prayerLabel } from "@/lib/notifications/templates";
 import { FALLBACK_PRAYER_MINUTES } from "@/lib/prayer/times";
@@ -62,8 +67,6 @@ export const GOAL_LATER_DAYS = 14;
 export const LISTENER_EVERY_DAYS = 7;
 /** 8.6 se.prompt.calendar: from lifetime day 8, once. */
 export const CALENDAR_FROM_LIFETIME = 8;
-/** 5.5: an off-app entry's milestone is celebrated at a session end within this many days of it. */
-export const OFF_APP_MILESTONE_DAYS = 7;
 /** 6.6 se.expect: once, between lifetime 30 and 40. */
 const EXPECT_FROM = 30;
 const EXPECT_TO = 40;
@@ -71,10 +74,7 @@ const EXPECT_TO = 40;
 const EARN_BACK_NEED = 3;
 /** 5.9: a tier above 8 has the `more` story line. */
 const NAMED_TIERS = 8;
-/** 6.5 khatm: the synced key that marks the whole Quran memorized as celebrated (or already held). */
-export const KHATM_KEY = celebratedKey("khatm", "memorized");
-/** GR1-06: the first grace day earned gets its own moment once per account, then the line alone. */
-export const GRACE_MOMENT_KEY = celebratedKey("grace", "first");
+export { GRACE_MOMENT_KEY, KHATM_KEY } from "@/lib/engagement/missed-moments";
 
 export type SessionWirdEvent = Exclude<WirdProgressEvent, { kind: "none" }>;
 
@@ -138,6 +138,11 @@ export type SessionEndContext = Readonly<{
   month: MonthGoal | null;
   /** 6.5: every habit_celebrated_* key on the account. */
   celebrated: ReadonlySet<string>;
+  /**
+   * GR2-02: `celebrated` was read, so a moment of the past week missing from it is owed. False or
+   * absent when the read failed: nothing late is claimed from an empty set.
+   */
+  celebratedRead?: boolean;
   /**
    * D-10, 3.9: today's stored Zayt lines by slot, and what the session end showed before today:
    * `shown` with dates (the loader reads 60 days), or only the keys of the last 10 days as `recent`.
@@ -205,7 +210,6 @@ export type SessionLine = Readonly<{ key: string; text: string }>;
 /** 5.4: the moment that picks the clip, first match wins. */
 export type SessionMoment =
   | "rest"
-  | "khatm"
   | "return"
   | "milestone"
   | "earnBack"
@@ -240,7 +244,16 @@ export function sessionPoolClip(memory: SessionEndContext["poolClip"], lifetime:
 }
 
 /** D-55 queue order. The fade offer (D-49) is Home's (3.8 step 6, TimingOfferCard), not a session-end offer. */
-export const SESSION_OFFERS = ["permission", "pace", "intention", "reason", "widget", "calendar", "goal", "listener"] as const;
+export const SESSION_OFFERS = [
+  "permission",
+  "pace",
+  "intention",
+  "reason",
+  "widget",
+  "calendar",
+  "goal",
+  "listener",
+] as const;
 /**
  * 7.2 day 2: the reason card, else the tomorrow intention. The reason card is offered only on this
  * day, so it goes ahead of a permission ask, which can wait for the next day with an offer (a first
@@ -302,8 +315,11 @@ export type SessionEndModel = Readonly<{
   rest: boolean;
   /** A hard session: the deployed encouragement with its Muslim 798 note, never with Zayt (D-23, D-30). */
   struggle: boolean;
-  /** 6.5 khatm: se.khatm.dua in its own card, never beside Zayt (D-23). */
-  khatmDua: SessionLine | null;
+  /**
+   * 6.5 khatm (GR2-02): the full-screen moment over the session end, with its title and se.khatm.dua
+   * in a card of its own, never beside Zayt (D-23). The result card under it says the day only.
+   */
+  khatm: Readonly<{ title: SessionLine; dua: SessionLine | null }> | null;
   offer: SessionOfferKind | null;
   intention: SessionIntention | null;
   goal: Readonly<{
@@ -342,7 +358,7 @@ const EMPTY_MODEL: SessionEndModel = {
   zayt: null,
   rest: false,
   struggle: false,
-  khatmDua: null,
+  khatm: null,
   offer: null,
   intention: null,
   goal: null,
@@ -398,15 +414,25 @@ export function khatmStateOf(
   return !input.declaredWhole && input.completedHere ? "first" : "held";
 }
 
-/** 6.5 khatm: the milestone lines that name no number or streak ("Big number" would read oddly here). */
-const KHATM_SPEECH: readonly string[] = ["se.z.milestone1", "se.z.milestone3"];
+/** se.z.milestone4 ("Big number.") points at the count, which the title already says (GR1-01, GR2-02). */
+const NUMBER_SPEECH = "se.z.milestone4";
+
+/** Zayt's milestone lines; when the title names the count, the one that points at it is left out. */
+function milestoneSpeech(titleCount: boolean): readonly string[] {
+  const family = SPEECH.get("milestone") ?? [];
+  return titleCount ? family.filter((key) => key !== NUMBER_SPEECH) : family;
+}
 
 type Milestones = Readonly<{
   /** A streak milestone this session reached, with its celebration key. */
   streak: Readonly<{ days: number; key: string }> | null;
-  /** One an off-app entry reached in the past week and no session end celebrated yet (6.5). */
-  offApp: Readonly<{ days: number; key: string }> | null;
-  lifetime: Readonly<{ value: number; key: string }> | null;
+  /**
+   * GR2-02: one reached in the past week that no surface showed: an off-app entry's (6.5) or one
+   * whose session end closed before its card filled (lib/engagement/missed-moments.ts).
+   */
+  late: Readonly<{ days: number; key: string; date: LocalDate; offApp: boolean }> | null;
+  /** `date` is set when the milestone was reached on an earlier day and is shown late. */
+  lifetime: Readonly<{ value: number; key: string; date: LocalDate | null }> | null;
   month: Readonly<{ key: string }> | null;
   /** A new lifetime tier (5.9): its number. */
   tier: number | null;
@@ -419,14 +445,15 @@ function daysAdded(event: SessionWirdEvent, overview: HabitOverview): number {
 }
 
 /**
- * 6.5: the milestones this session end celebrates, each once per account by its synced key. An
- * off-app entry's milestone (D-16) waits for the next session end with a wird event: the recent
- * '!offapp:' days whose run lengths and wird days no session end has celebrated yet.
+ * 6.5: the milestones this session end celebrates, each once per account by its synced key. One
+ * reached in the past week that no surface showed (an off-app entry's, D-16, or one whose session end
+ * closed before its card filled, GR2-02) comes with the next session end with a wird event.
  */
 function milestonesOf(
   result: SessionResult & { overview: HabitOverview; event: SessionWirdEvent },
   facts: EngagementFacts,
   context: SessionEndContext,
+  owedOf: (skip: ReadonlySet<string>) => readonly MissedMoment[],
 ): Milestones {
   const { overview, event } = result;
   const { celebrated } = context;
@@ -449,14 +476,13 @@ function milestonesOf(
       }
     }
   }
-  const streakKey = streak?.key ?? null;
 
   const lifetime = facts.lifetime;
   let lifetimeHit: Milestones["lifetime"] = null;
   for (let value = lifetime; value > lifetime - added && value > 0; value -= 1) {
     const key = celebratedKey("life", value);
     if (isLifetimeMilestone(value) && fresh(key)) {
-      lifetimeHit = { value, key };
+      lifetimeHit = { value, key, date: null };
       break;
     }
   }
@@ -474,30 +500,21 @@ function milestonesOf(
       ? { days: goal.target, key: goalKey }
       : null;
 
-  // Off-app entries not yet celebrated (5.4 row 4, 5.5): the largest streak milestone among the
-  // recent '!offapp:' days of the run this session continues, and a lifetime milestone among them.
-  // The synced keys stop a repeat, so no session date bounds them; the window keeps a stale one out.
-  let offApp: Milestones["offApp"] = null;
-  const map = new Map(overview.days.map((day) => [day.localDate, day]));
-  const oldest = addDays(overview.today, -OFF_APP_MILESTONE_DAYS);
-  for (const day of overview.days) {
-    if (!day.offApp || day.localDate <= oldest || day.localDate > overview.today) continue;
-    const length = runLengthEndingOn(map, day.localDate, overview.settings.rules);
-    const start = runStartOn(map, day.localDate);
-    if (showStreak && start && start === runStart && isStreakMilestone(length)) {
-      const key = celebratedKey(start, length);
-      if (fresh(key) && key !== streakKey && (offApp === null || length > offApp.days)) offApp = { days: length, key };
+  // Owed milestones of the past week (5.4 row 4, 5.5): the largest streak milestone of the run this
+  // session continues, and a lifetime milestone, that no surface recorded yet.
+  const skip = new Set([streak?.key, lifetimeHit?.key].filter((key): key is string => !!key));
+  let late: Milestones["late"] = null;
+  for (const owed of owedOf(skip)) {
+    if (owed.kind === "streak") late = { days: owed.days, key: owed.key, date: owed.date, offApp: owed.offApp };
+    if (owed.kind === "lifetime" && lifetimeHit === null) {
+      lifetimeHit = { value: owed.value, key: owed.key, date: owed.date };
     }
-    const through = lifetimeThrough(map, day.localDate);
-    const lifeKey = celebratedKey("life", through);
-    if (lifetimeHit === null && isLifetimeMilestone(through) && fresh(lifeKey))
-      lifetimeHit = { value: through, key: lifeKey };
   }
   // 5.9: every tier threshold is a lifetime milestone, so a tier is new exactly when its milestone is
   // celebrated here, once per account.
   const hit = lifetimeHit;
   const tier = hit && lifetimeTier(hit.value) > lifetimeTier(hit.value - 1) ? lifetimeTier(hit.value) : null;
-  return { streak, offApp, lifetime: hit, month: monthHit, tier, goal: goalHit };
+  return { streak, late, lifetime: hit, month: monthHit, tier, goal: goalHit };
 }
 
 function hourOf(context: SessionEndContext): number {
@@ -723,17 +740,64 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
   let speechValues: CopyValues = {};
   let partialSpeech: SessionLine | null = null;
   let grace: SessionLine | null = null;
-  // 6.5 khatm (GR1-06): the session that made the whole Quran memorized holds the highest rung.
+  // 6.5 khatm (GR2-02): the session that made the whole Quran memorized opens its own full-screen
+  // moment over the session end; the result card under it says the day as it would anyway.
   const khatmFirst = context.khatm === "first";
   let graceMoment = false;
+  // The first grace line on the account records GRACE_MOMENT_KEY, whatever clip played with it.
+  let celebrateGrace = false;
+  // GR2-02: the moments of the past week that no surface showed (lib/engagement/missed-moments.ts).
+  const owedOf = (skip: ReadonlySet<string>): readonly MissedMoment[] =>
+    context.celebratedRead !== true
+      ? []
+      : missedMoments({
+          days: overview.days,
+          today,
+          rules: settings.rules,
+          showStreak,
+          celebrated: context.celebrated,
+          runStart: overview.streak.startDay,
+          weekStart: effectiveWeekStart(settings, language),
+          khatm: false,
+          offApp: true,
+          skip,
+        });
+  /** Keys of owed moments shown here without a wird event, and the full weeks said. */
+  const lateKeys: string[] = [];
+  // GR1-01, GR2-02: the card says each count once. The title names it; no other line repeats it.
+  const named = new Set<number>();
+  let titleCount = false;
+  const streakLine = (days: number) => {
+    named.add(days);
+    return line(streakTitle, { days });
+  };
+  const lateLine = (late: NonNullable<Milestones["late"]>) => {
+    named.add(late.days);
+    if (late.offApp) return line("se.offappMilestone", { days: late.days });
+    if (late.date === today) return line(streakTitle, { days: late.days });
+    return line("se.late.streak", { days: late.days, weekday: weekdayName(late.date, language) });
+  };
+  const lifetimeLine = (hit: NonNullable<Milestones["lifetime"]>) => {
+    named.add(hit.value);
+    if (hit.date !== null && hit.date !== today) {
+      return line("se.late.lifetime", { lifetime: hit.value, weekday: weekdayName(hit.date, language) });
+    }
+    return line("se.lifetimeMilestone", { lifetime: hit.value });
+  };
+  // 5.9: the new tier's trick, without the count the milestone line already says.
+  const tierLine = (tier: number) => (tier <= NAMED_TIERS ? line(`se.grow.${tier}`) : line("se.grow.more"));
 
   if (event) {
     const result2 = { ...result, overview, event };
-    milestones = milestonesOf(result2, facts, context);
+    milestones = milestonesOf(result2, facts, context, owedOf);
+    // A first grace day or a full week from an earlier day is owed too; today's are this session's own.
+    const earlier = owedOf(new Set());
+    const owedGrace = earlier.some((owed) => owed.kind === "grace" && owed.date < today);
+    const owedWeek = earlier.find((owed) => owed.kind === "week" && owed.date < today) ?? null;
     const first = facts.firstWeekDay;
     const anyMilestone =
       milestones.streak !== null ||
-      milestones.offApp !== null ||
+      milestones.late !== null ||
       milestones.lifetime !== null ||
       milestones.month !== null;
     const earnBack = overview.headline.kind === "earn_back" ? overview.headline.earnBack : null;
@@ -741,12 +805,10 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
 
     // The title: the rarest moment first (5.4's khatm, then a return over a milestone), first-week
     // lines over the milestone they carry (7.2 day 3 and 7).
-    if (khatmFirst) {
-      title = line("se.khatm.memorized");
-      celebration = true;
-      if (facts.returnDay) push(line("se.return", { lifetime: facts.lifetime }));
-    } else if (facts.returnDay) {
+    let titleFrom: "streak" | "late" | "lifetime" | "month" | null = null;
+    if (facts.returnDay) {
       title = line("se.return", { lifetime: facts.lifetime });
+      named.add(facts.lifetime);
       if (showStreak && facts.graceHeld >= 1) push(line("se.return.grace"));
     } else if (first !== null && !madeUp) {
       const yesterdayGrace = overview.days.find((day) => day.localDate === addDays(today, -1))?.status === "grace";
@@ -755,16 +817,20 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
       else title = line(`se.first${first}`);
       if (first === 1) push(line("se.first1.rules"));
     } else if (milestones.streak) {
-      title = line(streakTitle, { days: milestones.streak.days });
+      title = streakLine(milestones.streak.days);
+      titleFrom = "streak";
       celebration = true;
-    } else if (milestones.offApp) {
-      title = line("se.offappMilestone", { days: milestones.offApp.days });
+    } else if (milestones.late) {
+      title = lateLine(milestones.late);
+      titleFrom = "late";
       celebration = true;
     } else if (milestones.lifetime) {
-      title = line("se.lifetimeMilestone", { lifetime: milestones.lifetime.value });
+      title = lifetimeLine(milestones.lifetime);
+      titleFrom = "lifetime";
       celebration = true;
     } else if (milestones.month) {
       title = line("se.month.met");
+      titleFrom = "month";
       celebration = true;
     } else if (event.kind === "earned_back") {
       title = showStreak ? line("se.earn.back", { days: event.length }) : line("se.earn.back.plain");
@@ -798,59 +864,59 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
     }
     title ??= line("se.done");
 
-    // A milestone the title does not carry is said in text (5.5: the higher rung plays).
-    const titleKey = title?.key ?? "";
-    if (milestones.streak && titleKey !== streakTitle) push(line(streakTitle, { days: milestones.streak.days }));
-    if (milestones.offApp && titleKey !== "se.offappMilestone")
-      push(line("se.offappMilestone", { days: milestones.offApp.days }));
-    if (milestones.lifetime && titleKey !== "se.lifetimeMilestone") {
-      push(line("se.lifetimeMilestone", { lifetime: milestones.lifetime.value }));
+    titleCount = titleFrom === "streak" || titleFrom === "late" || titleFrom === "lifetime";
+
+    // A milestone the title does not carry is said in text (5.5: the higher rung plays), each count
+    // once: a lifetime milestone of the same number as the streak's is already said (GR2-02). The
+    // next stop is not named on a milestone card; Home's near and eve notes name it closer to it.
+    if (milestones.streak && titleFrom !== "streak") push(streakLine(milestones.streak.days));
+    if (milestones.late && titleFrom !== "late") push(lateLine(milestones.late));
+    if (milestones.lifetime && titleFrom !== "lifetime" && !named.has(milestones.lifetime.value)) {
+      push(lifetimeLine(milestones.lifetime));
     }
-    if (milestones.month && titleKey !== "se.month.met") push(line("se.month.met"));
-    if (milestones.streak)
-      push(line("se.milestone.next", { nextMilestoneDays: nextStreakMilestone(milestones.streak.days) }));
+    if (milestones.month && titleFrom !== "month") push(line("se.month.met"));
     if (milestones.goal) push(line("se.goal.reached", { days: milestones.goal.days }));
-    if (milestones.tier !== null && milestones.lifetime) {
-      const tier = milestones.tier;
-      push(tier <= NAMED_TIERS ? line(`home.grow.${tier}`) : line("home.grow.more", { lifetime: facts.lifetime }));
-    }
+    if (milestones.tier !== null && milestones.lifetime) push(tierLine(milestones.tier));
     celebration ||= anyMilestone;
 
     // GR1-06: today's wird closed a full week (2.4 fullWeeks), counted from the user's week start.
+    // GR2-02: a full week no session end showed is said at the next one, and each is recorded once.
     const weekFirst = startOfWeek(today, effectiveWeekStart(settings, language));
+    const weekKey = fullWeekKey(weekFirst);
     const fullWeek =
       doneToday &&
+      first === null &&
+      !context.celebrated.has(weekKey) &&
       diffDays(weekFirst, today) === 6 &&
       isFullWeek(new Map(overview.days.map((day) => [day.localDate, day])), weekFirst);
-    if (fullWeek && first === null) push(line("se.week"));
+    if (fullWeek) lateKeys.push(weekKey);
+    if (owedWeek) lateKeys.push(owedWeek.key);
+    const weekSaid = fullWeek || owedWeek !== null;
+    if (weekSaid) push(line("se.week"));
 
     // 5.4: the moment that picks Zayt's clip.
     const firstMilestone = first === 3 || first === 7;
-    if (khatmFirst) moment = "khatm";
-    else if (facts.returnDay) moment = "return";
+    if (facts.returnDay) moment = "return";
     else if (anyMilestone || firstMilestone) moment = "milestone";
     else if (event.kind === "earned_back") moment = "earnBack";
     else if (first !== null && first <= 6) moment = "first";
     else if (milestones.tier !== null) moment = "tier";
-    else if (fullWeek && first === null) moment = "week";
+    else if (weekSaid) moment = "week";
     else if (madeUp || (earnBack && !earnBack.succeeded)) moment = madeUp ? "madeUp" : "earnDay";
     else if (full) moment = "full";
     else moment = "done";
 
     // Zayt's line for the moment (8.6), one per screen.
     switch (moment) {
-      case "khatm":
-        speechFamily = KHATM_SPEECH;
-        break;
       case "return":
         speechFamily = SPEECH.get("return") ?? [];
         break;
       case "milestone":
         if (milestones.tier !== null && milestones.lifetime) speechFamily = ["se.z.tier"];
         else if (first === 3) speechFamily = ["se.z.first3"];
-        else if (milestones.month && !milestones.streak && !milestones.lifetime && !milestones.offApp) {
+        else if (milestones.month && !milestones.streak && !milestones.lifetime && !milestones.late) {
           speechFamily = SPEECH.get("month") ?? [];
-        } else speechFamily = SPEECH.get("milestone") ?? [];
+        } else speechFamily = milestoneSpeech(titleCount);
         break;
       case "earnBack":
         speechFamily = SPEECH.get("earnBack") ?? [];
@@ -883,10 +949,10 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
       showStreak &&
       doneToday &&
       !facts.returnDay &&
-      overview.streak.startDay !== today &&
-      graceEarnedOn(overview.days, today, settings.rules)
+      ((overview.streak.startDay !== today && graceEarnedOn(overview.days, today, settings.rules)) || owedGrace)
     ) {
       grace = line("se.graceEarned", { g: facts.graceHeld });
+      if (grace && !context.celebrated.has(GRACE_MOMENT_KEY)) celebrateGrace = true;
       if (grace && (moment === "done" || moment === "full")) {
         speechFamily = SPEECH.get("graceEarned") ?? speechFamily;
         speechSlot = "graceEarned";
@@ -919,33 +985,93 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
     const targetMinimum = makeUp ? minimumFor(settings, addDays(today, -1)) : settings.minimum;
     const left = tally ? minimumLeft(targetMinimum, tally, context.planUnit) : null;
     const done = tally ? doneAmount(tally, context.planUnit, targetMinimum) : null;
-    if (khatmFirst) {
-      // 6.5 khatm: the session that memorized the last lines on a day already counted.
-      title = line("se.khatm.memorized");
-      celebration = true;
-      moment = "khatm";
-      speechFamily = KHATM_SPEECH;
-      speechSlot = "khatm";
-    } else if (doneToday && !makeUp) {
-      // P-08: after a done day nothing asks for more; the extra review is counted.
-      title = line("se.extraDone");
+    if (doneToday && !makeUp) {
+      // P-08: after a done day nothing asks for more; the extra review is counted. GR2-02: a moment
+      // of the past week that no surface showed (an earlier session end today closed before its card
+      // filled) takes the title here, once.
+      const owed = owedOf(new Set());
+      const lateStreak = owed.find((item) => item.kind === "streak");
+      const lateLife = owed.find((item) => item.kind === "lifetime");
+      const owedGrace = owed.find((item) => item.kind === "grace");
+      const owedWeek = owed.find((item) => item.kind === "week");
+      if (lateStreak) {
+        title = lateLine({
+          days: lateStreak.days,
+          key: lateStreak.key,
+          date: lateStreak.date,
+          offApp: lateStreak.offApp,
+        });
+        lateKeys.push(lateStreak.key);
+      }
+      if (lateLife) {
+        const hit = { value: lateLife.value, key: lateLife.key, date: lateLife.date };
+        if (!title) title = lifetimeLine(hit);
+        else if (!named.has(lateLife.value)) push(lifetimeLine(hit));
+        lateKeys.push(lateLife.key);
+        const tier = lifetimeTier(lateLife.value);
+        if (tier > lifetimeTier(lateLife.value - 1)) push(tierLine(tier));
+      }
+      if (title) {
+        celebration = true;
+        titleCount = true;
+        moment = "milestone";
+        speechFamily = milestoneSpeech(true);
+        speechSlot = "milestone";
+      } else title = line("se.extraDone");
+      if (owedGrace && showStreak) {
+        grace = line("se.graceEarned", { g: facts.graceHeld });
+        if (grace) {
+          celebrateGrace = true;
+          if (moment === null) {
+            moment = "grace";
+            graceMoment = true;
+            speechFamily = SPEECH.get("graceEarned") ?? [];
+            speechSlot = "graceEarned";
+          }
+        }
+      }
+      if (owedWeek) {
+        push(line("se.week"));
+        lateKeys.push(owedWeek.key);
+        if (moment === null) {
+          moment = "week";
+          speechFamily = SPEECH.get("done") ?? [];
+          speechSlot = "week";
+        }
+      }
     } else if (tally && left && done) {
       moment = "partial";
       // 5.4 row 10: no clip; Zayt's partial line carries it with Show Zayt on.
-      const zaytLine = showZayt && settings.zaytTalks !== false
-        ? pickSpeech(SPEECH.get("partial") ?? [], "partial", { left }, facts, context, today)
-        : null;
+      const zaytLine =
+        showZayt && settings.zaytTalks !== false
+          ? pickSpeech(SPEECH.get("partial") ?? [], "partial", { left }, facts, context, today)
+          : null;
       if (zaytLine) keys.push(zaytLine.key);
       partialSpeech = zaytLine;
       title = zaytLine ?? line("se.partial", { done, left });
     }
   }
 
+  // 6.5 khatm: its own screen, with the du'a apart (D-23). A Quran that already held is recorded
+  // without a moment, so it never celebrates later.
+  const khatmTitle = khatmFirst ? line("se.khatm.memorized") : null;
+  const khatm = khatmTitle ? { title: khatmTitle, dua: line("se.khatm.dua") } : null;
+  const khatmKeys = context.khatm === "first" || context.khatm === "held" ? [KHATM_KEY] : [];
+
   if (!title) {
     // No result to show: the rest suggestion still holds Zayt (WIRD-08); the struggle card never does.
     const restZayt =
       showZayt && effort.rest
-        ? ({ clip: "A11", animation: "A11", firstWeekDay: null, lifetimeTier: 0, card: "rest", sound: null, speech: null, slot: "rest" } as const)
+        ? ({
+            clip: "A11",
+            animation: "A11",
+            firstWeekDay: null,
+            lifetimeTier: 0,
+            card: "rest",
+            sound: null,
+            speech: null,
+            slot: "rest",
+          } as const)
         : null;
     return {
       ...EMPTY_MODEL,
@@ -953,6 +1079,8 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
       zayt: restZayt,
       rest: effort.rest,
       struggle: effort.struggle,
+      khatm,
+      celebrations: khatmKeys,
       keys,
     };
   }
@@ -960,7 +1088,7 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
   // Days record no plan, so the count includes full days under earlier plans and is named full wird
   // days rather than revision days (WP-25 review).
   if (settings.hafiz && event && full && todayDay?.fullMet) {
-    const count = overview.days.filter(day => day.localDate <= today && isFullDay(day)).length;
+    const count = overview.days.filter((day) => day.localDate <= today && isFullDay(day)).length;
     const marker = `fullRevision.${count}`;
     if (isFullDaysMilestone(count) && context.notesSeen[marker] === undefined) {
       push(line("se.fullMilestone", { n: count }));
@@ -976,8 +1104,7 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
 
   if (event) {
     // Wird days (6.6), unless the title already names them.
-    const titleKey = title.key;
-    if (facts.lifetime >= 2 && titleKey !== "se.return" && titleKey !== "se.lifetimeMilestone") {
+    if (facts.lifetime >= 2 && !named.has(facts.lifetime) && !titleCount) {
       push(line("se.lifetime", { lifetime: facts.lifetime }));
     }
     // Near target (6.5): tomorrow's milestone, or one 2 to 3 days away, while the streak shows.
@@ -1022,7 +1149,16 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
   let zayt: SessionEndModel["zayt"] = null;
   if (showZayt) {
     if (effort.rest) {
-      zayt = { clip: "A11", animation: "A11", firstWeekDay: null, lifetimeTier: 0, card: "rest", sound: null, speech: null, slot: "rest" };
+      zayt = {
+        clip: "A11",
+        animation: "A11",
+        firstWeekDay: null,
+        lifetimeTier: 0,
+        card: "rest",
+        sound: null,
+        speech: null,
+        slot: "rest",
+      };
     } else if (moment && moment !== "partial") {
       // GR1-06, 5.3: a hard session's ordinary moment gets A10's calm warm smile instead of a hop;
       // every celebration keeps its own clip. The struggle card itself never holds Zayt (D-23).
@@ -1032,7 +1168,7 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
           ? "A10"
           : moment === "return"
             ? "A21"
-            : moment === "milestone" || moment === "tier" || moment === "khatm"
+            : moment === "milestone" || moment === "tier"
               ? "A07"
               : moment === "earnBack" || moment === "grace"
                 ? "A08s"
@@ -1046,7 +1182,8 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
       // 5.5: the glint for rung 7 and above and for the first grace day; the drop otherwise.
       const sound: SessionSound = clip === "A07" || graceMoment ? "glint" : "drop";
       speechValues = { days: facts.streak };
-      const speech = settings.zaytTalks === false ? null : pickSpeech(speechFamily, speechSlot, speechValues, facts, context, today);
+      const speech =
+        settings.zaytTalks === false ? null : pickSpeech(speechFamily, speechSlot, speechValues, facts, context, today);
       if (speech) keys.push(speech.key);
       zayt = {
         clip,
@@ -1069,14 +1206,18 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
   const madeUpTodayOpen = event?.kind === "made_up" && !doneToday;
   if (!effort.rest && !effort.struggle && !offers.shownToday) {
     const first = facts.firstWeekDay;
-    const milestoneDay = moment === "milestone" || moment === "tier" || moment === "khatm";
+    const milestoneDay = moment === "milestone" || moment === "tier" || khatmFirst;
     const due = (kind: SessionOfferKind): boolean => {
       switch (kind) {
         case "pace":
           return !!event && !settings.settingsLocked && offers.pace !== null;
         case "permission":
-          return event !== null && doneToday && offers.permission !== null &&
-            (offers.permission.number <= 2 || (offers.permission.number === 4 && facts.returnDay));
+          return (
+            event !== null &&
+            doneToday &&
+            offers.permission !== null &&
+            (offers.permission.number <= 2 || (offers.permission.number === 4 && facts.returnDay))
+          );
         case "intention":
           // After a make-up with today open it is for today, so it needs today's anchor still ahead.
           return (
@@ -1092,7 +1233,8 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
         case "calendar":
           return event !== null && facts.lifetime >= CALENDAR_FROM_LIFETIME && !offers.calendarShown;
         case "goal":
-          return !settings.settingsLocked && (
+          return (
+            !settings.settingsLocked &&
             event !== null &&
             showStreak &&
             !overview.goal &&
@@ -1165,14 +1307,12 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
       : null;
 
   const celebrations = milestones
-    ? [milestones.streak, milestones.offApp, milestones.lifetime, milestones.month, milestones.goal].flatMap((hit) =>
+    ? [milestones.streak, milestones.late, milestones.lifetime, milestones.month, milestones.goal].flatMap((hit) =>
         hit ? [hit.key] : [],
       )
     : [];
-  // A khatm that already held is recorded without a moment, so it never celebrates later (6.5).
-  if (context.khatm === "first" || context.khatm === "held") celebrations.push(KHATM_KEY);
-  if (graceMoment) celebrations.push(GRACE_MOMENT_KEY);
-  const khatmDua = moment === "khatm" ? line("se.khatm.dua") : null;
+  celebrations.push(...lateKeys, ...khatmKeys);
+  if (celebrateGrace || graceMoment) celebrations.push(GRACE_MOMENT_KEY);
 
   return {
     card: { eyebrow, title, celebration, grace, lines, month },
@@ -1180,7 +1320,7 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
     zayt,
     rest: effort.rest,
     struggle: effort.struggle,
-    khatmDua,
+    khatm,
     offer: offer === "goal" && !goalOffer ? null : offer,
     intention,
     goal: goalOffer,

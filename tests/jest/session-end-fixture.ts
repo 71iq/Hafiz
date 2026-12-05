@@ -8,7 +8,9 @@ import { addDays, atLocalTime, type LocalDate } from "@/lib/habit/dates";
 import { DEFAULT_WIRD_MINIMUM } from "@/lib/habit/minimum";
 import type { HabitOverview } from "@/lib/habit/queries";
 import { DEFAULT_HABIT_RULES } from "@/lib/habit/rules-date";
-import { parseHabitSettings, type HabitSettings } from "@/lib/habit/settings";
+import { effectiveWeekStart, parseHabitSettings, type HabitSettings } from "@/lib/habit/settings";
+import { missedMoments } from "@/lib/engagement/missed-moments";
+import { runStartOn } from "@/lib/habit/streak";
 import { buildHabitSnapshot } from "@/lib/habit/snapshot";
 import type { DayStatus, HabitDay } from "@/lib/habit/types";
 
@@ -72,4 +74,32 @@ export function seResult(overview: HabitOverview | null, extra: Partial<SessionR
 
 export function seContext(extra: Partial<SessionEndContext> = {}): SessionEndContext {
   return emptySessionContext({ now: SE_NOW, language: "en", ...extra });
+}
+
+/**
+ * GR2-02: the celebration keys earlier session ends recorded, so a fixture's past milestones, first
+ * grace day and full weeks read as already shown and only today's moment is new. A test of a missed
+ * moment passes its own `celebrated` instead.
+ */
+export function seShownBefore(overview: HabitOverview, language: "en" | "ar" = "en"): ReadonlySet<string> {
+  const yesterday = addDays(overview.today, -1);
+  const days = overview.days.filter((day) => day.localDate <= yesterday);
+  const map = new Map(days.map((day) => [day.localDate, day]));
+  const shown = new Set<string>();
+  for (let round = 0; round < 50; round += 1) {
+    const owed = missedMoments({
+      days,
+      today: yesterday,
+      rules: overview.settings.rules,
+      showStreak: overview.settings.showStreak !== false,
+      celebrated: shown,
+      runStart: runStartOn(map, yesterday),
+      weekStart: effectiveWeekStart(overview.settings, language),
+      khatm: false,
+      offApp: false,
+    });
+    if (owed.length === 0) break;
+    for (const moment of owed) shown.add(moment.key);
+  }
+  return shown;
 }

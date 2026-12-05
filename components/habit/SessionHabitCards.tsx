@@ -21,6 +21,7 @@ import { Text } from "@/components/ui/Text";
 import { MonthRing } from "@/components/habit/WirdStreakCard";
 import { WidgetOfferCard } from "@/components/habit/WidgetOfferCard";
 import { ZaytAnimation } from "@/components/habit/ZaytAnimation";
+import { KhatmMoment } from "@/components/habit/KhatmMoment";
 import { ReminderPromptCard } from "@/components/notifications/ReminderPromptCard";
 import type { AppDatabase } from "@/lib/database/types";
 import {
@@ -360,9 +361,15 @@ export function SessionHabitCards({
   const [goalChoice, setGoalChoice] = useState<number | null>(null);
   const [answered, setAnswered] = useState<SessionOfferKind | null>(null);
   const [calendarFailed, setCalendarFailed] = useState(false);
+  // GR2-02: the khatm opens on its own screen over the session end until Done.
+  const [khatmClosedFor, setKhatmClosedFor] = useState<SessionHabitInput | null>(null);
+  const khatmOpen = !!model?.khatm && khatmClosedFor !== input;
 
   // What this session end showed: its Zayt line (D-10), its celebrations (6.5), its once-lines and
-  // its offer (D-55), each recorded once per result.
+  // its offer (D-55), each recorded once per result. This runs after the commit that rendered the
+  // model's cards, so a celebration key is written only once its card (or the khatm's screen) is on
+  // screen. A session end closed before its context loaded records nothing, and the moment stays
+  // owed for the next session end or Home (GR2-02, lib/engagement/missed-moments.ts).
   const recorded = useRef<SessionHabitInput | null>(null);
   useEffect(() => {
     if (!model || !context || !today || recorded.current === input) return;
@@ -385,8 +392,9 @@ export function SessionHabitCards({
   if (!model) return null;
   const card = model.card;
   const zayt = model.zayt;
+  // One Zayt at a time: the card's waits under the khatm's screen, so its clip and sound play after Done.
   const zaytView = (place: "result" | "rest") =>
-    zayt && zayt.card === place ? (
+    zayt && zayt.card === place && !khatmOpen ? (
       <View className="flex-shrink-0">
         <ZaytAnimation
           tier="S"
@@ -496,13 +504,20 @@ export function SessionHabitCards({
         </Card>
       ) : null}
 
-      {model.khatmDua ? (
-        // 6.5, D-23: the khatm du'a in its own block, never beside Zayt.
-        <Card elevation="low" className="px-5 py-4" testID="session-khatm-dua">
-          <Text dir={dir} className="text-charcoal dark:text-neutral-200" style={BODY_STYLE}>
-            {model.khatmDua.text}
-          </Text>
-        </Card>
+      {model.khatm ? (
+        // 6.5, D-23: the khatm on its own screen, with the du'a in a card of its own.
+        <KhatmMoment
+          open={khatmOpen}
+          onClose={() => setKhatmClosedFor(input)}
+          title={model.khatm.title.text}
+          dua={model.khatm.dua?.text ?? null}
+          language={language}
+          showZayt={input.overview?.settings.showZayt === true}
+          zaytSounds={input.overview?.settings.zaytSounds === true}
+          lifetimeTier={zayt?.lifetimeTier ?? 0}
+          presentationId={`${zaytResultEventId(input)}:khatm`}
+          canShare={input.overview?.settings.profile !== "child"}
+        />
       ) : null}
 
       {model.rest ? (

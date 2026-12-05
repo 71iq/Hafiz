@@ -13,6 +13,8 @@ import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { putUserSetting } from "@/lib/database/user-settings";
 import { readAddressForm } from "@/lib/engagement/address";
 import { lifetimeThrough } from "@/lib/engagement/facts";
+import { MISSED_MOMENT_DAYS } from "@/lib/engagement/missed-moments";
+import { completedQuranDuring } from "@/lib/engagement/missed-moments-load";
 import { homeMonthGoal } from "@/lib/engagement/home-load";
 import { isInviteOffer } from "@/lib/engagement/invite";
 import { logEngagement, readEngagementLog, readLastPickBefore, readPicks, storePick } from "@/lib/engagement/log";
@@ -35,7 +37,6 @@ import { readWirdTally } from "@/lib/habit/queries";
 import { ENGAGEMENT_LISTENER_KEY, markCelebrated, readCelebrated } from "@/lib/habit/settings";
 import { OFF_APP_PREFIX } from "@/lib/habit/off-app";
 import { DECLARED_WHOLE_QURAN_KEY, isFullHafiz } from "@/lib/hifz/memorized-ayahs";
-import { HIFZ_PAGES_DECK_ID, pageCardId } from "@/lib/hifz/units";
 import { loadTodayWird } from "@/lib/hifz/pages";
 import { rescheduleReminders } from "@/lib/notifications/schedule";
 import { readOptInPrompts, readPermissionPrompt } from "@/lib/notifications/permission";
@@ -64,6 +65,7 @@ export const LISTENER_PROMPT_KEY = "device_engagement_listener_prompt";
 export const REASON_KEY = "device_engagement_reason";
 
 const RAMADAN_MONTH = 9;
+const DAY_MS = 24 * 60 * 60_000;
 const notesSchema = z.record(z.string(), z.string());
 
 async function readSetting(db: DatabaseExecutor, key: string): Promise<string | null> {
@@ -117,32 +119,6 @@ export async function readSessionRow(
   );
 }
 
-/**
- * 6.5 khatm (GR1-06): whether the session that started at `startedAt` completed the whole Quran. The
- * memorize grade adds a hifz-pages page card when a page's last lines are memorized (lib/hifz/memorize.ts
- * addPageIfComplete), so a live page card created since the session started is the page that made
- * isFullHafiz hold, unless quran_complete was already unlocked before. quran_complete unlocked since
- * the start counts too. review_sessions.new_lines is not read: no grade writes it (LR-3).
- */
-const PAGE_CARD_PATTERN = `${pageCardId(1).slice(0, -1)}%`;
-
-export async function completedQuranDuring(db: DatabaseExecutor, startedAt: string): Promise<boolean> {
-  const row = await db.getFirstAsync<{ page_added: number; awarded_now: number; awarded_before: number }>(
-    `SELECT
-       EXISTS(SELECT 1 FROM study_cards
-               WHERE deck_id = ? AND id LIKE ? AND deleted_at IS NULL
-                 AND (suspended_at IS NULL OR suspended_at = '' OR julianday(suspended_at) = julianday('1970-01-01T00:00:00.000Z'))
-                 AND julianday(created_at) >= julianday(?)) AS page_added,
-       EXISTS(SELECT 1 FROM achievement_unlocks
-               WHERE achievement_id = 'quran_complete' AND julianday(unlocked_at) >= julianday(?)) AS awarded_now,
-       EXISTS(SELECT 1 FROM achievement_unlocks
-               WHERE achievement_id = 'quran_complete' AND julianday(unlocked_at) < julianday(?)) AS awarded_before`,
-    [HIFZ_PAGES_DECK_ID, PAGE_CARD_PATTERN, startedAt, startedAt, startedAt],
-  );
-  if (!row) return false;
-  return row.awarded_now === 1 || (row.page_added === 1 && row.awarded_before !== 1);
-}
-
 /** 8.6 se.result.totals: pages and minutes from the row; minutes from the screen's clock without one. */
 export function totalsOf(row: SessionRow | null, durationMs: number): SessionTotals | null {
   if (!row) return null;
@@ -151,7 +127,11 @@ export function totalsOf(row: SessionRow | null, durationMs: number): SessionTot
 }
 
 /** GR1-05 (LR-3 fallback): the surah the session lifted from weak to steady, named as the reminders name it. */
-async function readSteadySurahName(db: DatabaseExecutor, sessionId: string, language: "en" | "ar"): Promise<string | null> {
+async function readSteadySurahName(
+  db: DatabaseExecutor,
+  sessionId: string,
+  language: "en" | "ar",
+): Promise<string | null> {
   const surah = await readSurahNowSteady(db, sessionId);
   if (surah === null) return null;
   const row = await db.getFirstAsync<{ name_arabic: string; name_english: string }>(
@@ -198,7 +178,7 @@ export async function loadSessionEndContext(
     row,
     study,
     wird,
-    celebrated,
+    celebratedRead,
     allPicks,
     poolBefore,
     offersToday,
@@ -221,7 +201,13 @@ export async function loadSessionEndContext(
     quiet(readSessionRow(db, result, today), null),
     quiet(loadStudyState(db, now), null),
     quiet(loadTodayWird(db, now), null),
-    quiet(readCelebrated(db), new Set<string>()),
+    readCelebrated(db).then(
+      (keys) => ({ keys, read: true }),
+      (error: unknown) => {
+        console.warn("[Habit] The session end could not read a part of its context:", error);
+        return { keys: new Set<string>() as ReadonlySet<string>, read: false };
+      },
+    ),
     quiet(readPicks(db, SESSION_SURFACE, addDays(today, -SESSION_SPEECH_MEMORY_DAYS)), []),
     quiet(readLastPickBefore(db, { surface: SESSION_SURFACE, slot: SESSION_POOL_SLOT, before: today }), null),
     quiet(readEngagementLog(db, { kinds: ["offer"], since: today }), []),
@@ -243,10 +229,17 @@ export async function loadSessionEndContext(
     quiet(isFullHafiz(db), false),
   ]);
   const settings = overview?.settings ?? null;
+  const celebrated = celebratedRead.keys;
   const surahNowSteady = row ? await quiet(readSteadySurahName(db, row.id, language), null) : null;
+  // GR2-02: a khatm whose session end closed before its card filled is still owed for 7 days, so the
+  // window starts a week back (the session's own start is always inside it).
+  const khatmSince = new Date(now.getTime() - MISSED_MOMENT_DAYS * DAY_MS).toISOString();
   const completedHere =
-    row && fullQuran && !celebrated.has(KHATM_KEY) ? await quiet(completedQuranDuring(db, row.started_at), false) : false;
-  const pace = wird && settings && !settings.settingsLocked ? await quiet(observePace(db, wird.plan, settings.hafiz), null) : null;
+    celebratedRead.read && fullQuran && !celebrated.has(KHATM_KEY)
+      ? await quiet(completedQuranDuring(db, row && row.started_at < khatmSince ? row.started_at : khatmSince), false)
+      : false;
+  const pace =
+    wird && settings && !settings.settingsLocked ? await quiet(observePace(db, wird.plan, settings.hafiz), null) : null;
   const tally =
     overview && settings && !result.event
       ? await quiet(
@@ -292,7 +285,7 @@ export async function loadSessionEndContext(
   for (const pick of picks) if (pick.localDate === today && pick.slot && pick.key) todaySpeech[pick.slot] = pick.key;
   const listenerName = settings?.profile === "child" ? null : listener?.trim() ? listener.trim() : null;
   // 6.5 khatm (GR1-06): see khatmStateOf.
-  const khatm = khatmStateOf({
+  const khatm = !celebratedRead.read ? null : khatmStateOf({
     hafiz: fullQuran,
     celebrated,
     declaredWhole: declaredWhole === "true",
@@ -312,6 +305,7 @@ export async function loadSessionEndContext(
       tally,
       month,
       celebrated,
+      celebratedRead: celebratedRead.read,
       speech: {
         today: todaySpeech,
         recent: [],
@@ -327,7 +321,9 @@ export async function loadSessionEndContext(
         shownToday: offersToday.some((entry) => entry.surface === SESSION_SURFACE || isInviteOffer(entry)),
         // GR1-05: the setup step asked today, so the first session end does not ask again.
         permission:
-          permission && prefs?.enabled && !setupAskedPermission(offersToday) ? { ...permission, anchor: prefs.anchor } : null,
+          permission && prefs?.enabled && !setupAskedPermission(offersToday)
+            ? { ...permission, anchor: prefs.anchor }
+            : null,
         anchor: prefs?.anchor ?? null,
         // Today's time for the anchor, from saved prayer times or the fallback clock times.
         anchorTodayAt: prefs

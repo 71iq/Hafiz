@@ -2830,7 +2830,8 @@ describe("Flashcard session due-date editor characterization", () => {
       fireEvent.press(getTextButton(view, s.flashcardsEasy));
       await waitFor(() => expect(view.getByText(s.flashcardsSummaryTitle)).toBeTruthy());
       await waitFor(() => expect(view.getByText("Your streak reached 7 days!")).toBeTruthy());
-      expect(view.getByText("7 wird days")).toBeTruthy();
+      // GR2-02: the title names the 7 once; the wird days line does not repeat it.
+      expect(view.queryByText("7 wird days")).toBeNull();
       // Quiet: no points on the session end (STR-23, FB-04).
       expect(view.queryByText(/points?/i)).toBeNull();
     });

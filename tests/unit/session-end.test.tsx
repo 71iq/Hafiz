@@ -3,9 +3,12 @@
  * the totals read from the session's own review_sessions row (B5), and the rendered cards.
  */
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import type { ReactElement } from "react";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import { SessionHabitCards } from "@/components/habit/SessionHabitCards";
 import type { AppDatabase } from "@/lib/database/types";
 import type { MonthGoal } from "@/lib/engagement/month";
+import { fullWeekKey } from "@/lib/engagement/missed-moments";
 import {
   GRACE_MOMENT_KEY,
   KHATM_KEY,
@@ -25,7 +28,15 @@ import type { HabitDay } from "@/lib/habit/types";
 import { strings } from "@/lib/i18n/strings";
 import { DEFAULT_ANCHOR } from "@/lib/notifications/types";
 import { openOutboxDatabase } from "@/tests/jest/outbox-sqlite";
-import { SE_NOW, SE_TODAY, seContext, seOverview, seResult, seRun } from "@/tests/jest/session-end-fixture";
+import {
+  SE_NOW,
+  SE_TODAY,
+  seContext,
+  seOverview,
+  seResult,
+  seRun,
+  seShownBefore,
+} from "@/tests/jest/session-end-fixture";
 
 jest.mock("@/lib/settings/context", () => ({ useSettings: () => ({ isDark: false }) }));
 jest.mock("@/components/notifications/ReminderPromptCard", () => ({
@@ -62,13 +73,24 @@ jest.mock("@/lib/habit/queries", () => ({
 
 const EN = strings.en as Readonly<Record<string, string>>;
 
+/** The khatm's screen is a ResponsiveOverlay, which reads the safe area. */
+const METRICS = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
+const withSafeArea = (node: ReactElement) => <SafeAreaProvider initialMetrics={METRICS}>{node}</SafeAreaProvider>;
+
 /** A first day long ago, so the run below is not a first week. */
 const OLD: HabitDay = { localDate: "2026-01-01", status: "done", fullMet: false };
 const steady = (length: number, extra: HabitDay[] = []) => [OLD, ...seRun(SE_TODAY, length), ...extra];
 
+/** The session end for `days`, with every earlier moment already shown unless `celebrated` is passed. */
 function model(days: HabitDay[], context: Partial<SessionEndContext> = {}, result = {}, settings = {}) {
   const overview = seOverview(days, { settings });
-  return sessionEndModel(seResult(overview, result), seContext(context));
+  const celebrated = context.celebrated ?? seShownBefore(overview, context.language ?? "en");
+  return sessionEndModel(seResult(overview, result), seContext({ celebratedRead: true, ...context, celebrated }));
+}
+
+/** The keys earlier session ends recorded for `days`, plus `extra`. */
+function shownPlus(days: HabitDay[], extra: readonly string[], settings = {}): ReadonlySet<string> {
+  return new Set([...seShownBefore(seOverview(days, { settings })), ...extra]);
 }
 
 describe("the session-end result per moment (8.6, 5.4)", () => {
@@ -83,12 +105,22 @@ describe("the session-end result per moment (8.6, 5.4)", () => {
   });
 
   it("celebrates the tenth full wird day of a hafiz once, counting full days under earlier plans", () => {
-    const earlier = Array.from({ length: 9 }, (_, i) => ({ localDate: addDays("2026-01-01", i), status: "done" as const, fullMet: true }));
-    const days = [...earlier, ...steady(16).slice(1, -1), { localDate: SE_TODAY, status: "done" as const, fullMet: true }];
+    const earlier = Array.from({ length: 9 }, (_, i) => ({
+      localDate: addDays("2026-01-01", i),
+      status: "done" as const,
+      fullMet: true,
+    }));
+    const days = [
+      ...earlier,
+      ...steady(16).slice(1, -1),
+      { localDate: SE_TODAY, status: "done" as const, fullMet: true },
+    ];
     const tenth = model(days, { remaining: 0 }, {}, { hafiz: true });
-    expect(tenth.keys.filter(key => key === "se.fullMilestone")).toHaveLength(1);
-    expect(tenth.card?.lines.map(line => line.text)).toContain("Full wird days: 10!");
-    expect(model(days, { remaining: 0, notesSeen: { "fullRevision.10": SE_TODAY } }, {}, { hafiz: true }).keys).not.toContain("se.fullMilestone");
+    expect(tenth.keys.filter((key) => key === "se.fullMilestone")).toHaveLength(1);
+    expect(tenth.card?.lines.map((line) => line.text)).toContain("Full wird days: 10!");
+    expect(
+      model(days, { remaining: 0, notesSeen: { "fullRevision.10": SE_TODAY } }, {}, { hafiz: true }).keys,
+    ).not.toContain("se.fullMilestone");
     expect(model(days, { remaining: 0 }).keys).not.toContain("se.fullMilestone");
   });
 
@@ -157,7 +189,9 @@ describe("the session-end result per moment (8.6, 5.4)", () => {
     expect(model(steady(length - 1)).card?.grace).toBeNull();
     expect(model(steady(length), {}, {}, { showStreak: false }).card?.grace ?? null).toBeNull();
     // Arabic has its own line.
-    expect(model(steady(length), { language: "ar" }).card?.grace?.text).toMatch(/^يوم سماح جديد لك! أيام السماح لديك: [٠-٩]+\.$/);
+    expect(model(steady(length), { language: "ar" }).card?.grace?.text).toMatch(
+      /^يوم سماح جديد لك! أيام السماح لديك: [٠-٩]+\.$/,
+    );
   });
 
   it("reads totals from the session's own row (se.result.totals) and new lines", () => {
@@ -170,23 +204,27 @@ describe("the session-end result per moment (8.6, 5.4)", () => {
   it("names a surah this session lifted from weak to steady (se.result.surah, GR1-05), else nothing", () => {
     const m = model(steady(20), { totals: { pages: 3, minutes: 12, newLines: 0 }, surahNowSteady: "Surah al-Mulk" });
     expect(m.card?.lines.map((line) => line.text)).toContain("Surah al-Mulk is steady again.");
-    const ar = model(steady(20), { language: "ar", totals: { pages: 3, minutes: 12, newLines: 0 }, surahNowSteady: "سورة الملك" });
+    const ar = model(steady(20), {
+      language: "ar",
+      totals: { pages: 3, minutes: 12, newLines: 0 },
+      surahNowSteady: "سورة الملك",
+    });
     expect(ar.card?.lines.map((line) => line.text)).toContain("عادت سورة الملك ثابتة في الحفظ.");
     const none = model(steady(20), { totals: { pages: 3, minutes: 12, newLines: 0 }, surahNowSteady: null });
     expect(none.keys).not.toContain("se.result.surah");
   });
 
-  it("celebrates a streak milestone once with A07, the next stop and its synced key", () => {
+  it("celebrates a streak milestone once with A07 and its synced key, and names no next stop", () => {
     const days = steady(30);
     const m = model(days);
     expect(m.card?.title.text).toBe("30 days in a row!");
     expect(m.card?.celebration).toBe(true);
-    expect(m.card?.lines.map((line) => line.text)).toContain("Next stop: 40 days.");
+    expect(m.keys).not.toContain("se.milestone.next");
     expect(m.zayt?.clip).toBe("A07");
     const key = celebratedKey(addDays(SE_TODAY, -29), 30);
     expect(m.celebrations).toContain(key);
     // Already celebrated on another device: no second celebration.
-    const again = model(days, { celebrated: new Set([key]) });
+    const again = model(days, { celebrated: shownPlus(days, [key]) });
     expect(again.card?.celebration).toBe(false);
     expect(again.zayt?.clip).toBe("A06");
   });
@@ -226,7 +264,7 @@ describe("the session-end result per moment (8.6, 5.4)", () => {
     const days = [...seRun(addDays(SE_TODAY, -40), 3), ...seRun(SE_TODAY, 7)];
     const m = model(days);
     expect(m.card?.lines.map((line) => line.key)).toEqual(
-      expect.arrayContaining(["se.lifetimeMilestone", "home.grow.1"]),
+      expect.arrayContaining(["se.lifetimeMilestone", "se.grow.1"]),
     );
     // The rig plays A07 with the new tier's trick, the hop at tier 1.
     expect(m.zayt).toMatchObject({ clip: "A07", animation: "A07", lifetimeTier: 1 });
@@ -277,7 +315,7 @@ describe("the session-end result per moment (8.6, 5.4)", () => {
     const key = celebratedKey(addDays(SE_TODAY, -7), 7);
     expect(m.celebrations).toContain(key);
     // Once a session end celebrated it, on any device, it is not celebrated again.
-    expect(model(days, { celebrated: new Set([key]) }).card?.title.key).toBe("se.done");
+    expect(model(days, { celebrated: shownPlus(days, [key]) }).card?.title.key).toBe("se.done");
     // An entry older than the window is not claimed weeks later.
     const old = [
       OLD,
@@ -383,8 +421,10 @@ describe("the session-end result per moment (8.6, 5.4)", () => {
     expect(m.card?.title.text).toBe("Welcome back! You have 10 wird days, and today is one of them.");
     expect(m.zayt).toMatchObject({ clip: "A21", animation: "A21" });
     expect(m.zayt?.speech?.key).toMatch(/^se\.z\.return\d$/);
-    // The lifetime milestone is said in text (5.5).
-    expect(m.card?.lines.map((line) => line.key)).toContain("se.lifetimeMilestone");
+    // The title already names the 10 wird days, so no line says it again; the milestone is recorded.
+    expect(m.card?.lines.map((line) => line.key)).not.toContain("se.lifetimeMilestone");
+    expect(m.card?.lines.map((line) => line.key)).not.toContain("se.lifetime");
+    expect(m.celebrations).toContain(celebratedKey("life", 10));
   });
 
   it("says what was done and what is left for a wird day after a session below the minimum, with no clip", () => {
@@ -436,33 +476,32 @@ describe("celebrations and Zayt's range (GR1-06, 5.3, 5.5, 6.5)", () => {
       (n) => !isStreakMilestone(n) && graceEarnedOn(steady(n), SE_TODAY, seOverview(steady(n)).settings.rules),
     )!;
 
-  it("celebrates the whole Quran memorized once with its own milestone, A07, the glint and the du'a apart", () => {
+  it("opens the whole Quran memorized on its own screen once, with the du'a apart and the day's card under it (GR2-02)", () => {
     const m = model(steady(20), { khatm: "first" }, {}, { hafiz: true });
-    expect(m.moment).toBe("khatm");
-    expect(m.card?.title).toEqual({ key: "se.khatm.memorized", text: "You finished memorizing the Quran." });
-    expect(m.card?.celebration).toBe(true);
-    expect(m.zayt).toMatchObject({ clip: "A07", sound: "glint", card: "result" });
-    expect(["se.z.milestone1", "se.z.milestone3"]).toContain(m.zayt?.speech?.key);
-    // D-23: the du'a sits in its own block, never as a line on Zayt's card.
-    expect(m.khatmDua?.key).toBe("se.khatm.dua");
-    expect(m.card?.lines.map((line) => line.key)).not.toContain("se.khatm.dua");
+    expect(m.khatm?.title).toEqual({ key: "se.khatm.memorized", text: "You finished memorizing the Quran." });
+    // D-23: the du'a sits in its own card, never as a line beside Zayt.
+    expect(m.khatm?.dua?.key).toBe("se.khatm.dua");
+    // The everyday card under it says the day and does not repeat the khatm.
+    expect(m.card?.title.key).toBe("se.done");
+    expect(JSON.stringify(m.card)).not.toMatch(/se\.khatm/);
     expect(m.celebrations).toContain(KHATM_KEY);
     expect(m.offer).toBeNull();
     // Arabic has its own title.
-    expect(model(steady(20), { khatm: "first", language: "ar" }, {}, { hafiz: true }).card?.title.text).toBe("أتممت حفظ القرآن.");
+    expect(model(steady(20), { khatm: "first", language: "ar" }, {}, { hafiz: true }).khatm?.title.text).toBe(
+      "أتممت حفظ القرآن.",
+    );
     // A Quran that already held is recorded with no moment, and nothing shows once recorded.
     const held = model(steady(20), { khatm: "held" }, {}, { hafiz: true });
-    expect(held.moment).toBe("done");
-    expect(held.khatmDua).toBeNull();
+    expect(held.khatm).toBeNull();
     expect(held.celebrations).toContain(KHATM_KEY);
     expect(model(steady(20), {}, {}, { hafiz: true }).celebrations).not.toContain(KHATM_KEY);
   });
 
-  it("names the khatm on a day already counted, when the last lines came in a later session", () => {
+  it("opens the khatm on a day already counted, when the last lines came in a later session", () => {
     const m = model(steady(20), { khatm: "first" }, { event: null }, { hafiz: true });
-    expect(m.card?.title.key).toBe("se.khatm.memorized");
-    expect(m.zayt?.clip).toBe("A07");
-    expect(m.khatmDua?.key).toBe("se.khatm.dua");
+    expect(m.khatm?.title.key).toBe("se.khatm.memorized");
+    expect(m.khatm?.dua?.key).toBe("se.khatm.dua");
+    expect(m.card?.title.key).toBe("se.extraDone");
   });
 
   it("decides the khatm from isFullHafiz, the declaration, whether this session completed it and the synced key", () => {
@@ -471,7 +510,9 @@ describe("celebrations and Zayt's range (GR1-06, 5.3, 5.5, 6.5)", () => {
     expect(khatmStateOf({ hafiz: true, celebrated: none, declaredWhole: false, completedHere: false })).toBe("held");
     expect(khatmStateOf({ hafiz: true, celebrated: none, declaredWhole: true, completedHere: true })).toBe("held");
     expect(khatmStateOf({ hafiz: false, celebrated: none, declaredWhole: false, completedHere: true })).toBeNull();
-    expect(khatmStateOf({ hafiz: true, celebrated: new Set([KHATM_KEY]), declaredWhole: false, completedHere: true })).toBeNull();
+    expect(
+      khatmStateOf({ hafiz: true, celebrated: new Set([KHATM_KEY]), declaredWhole: false, completedHere: true }),
+    ).toBeNull();
   });
 
   it("plays A08s with the glint for the first grace day earned, once per account, then the ordinary pool", () => {
@@ -481,7 +522,7 @@ describe("celebrations and Zayt's range (GR1-06, 5.3, 5.5, 6.5)", () => {
     expect(first.zayt).toMatchObject({ clip: "A08s", sound: "glint", slot: "graceEarned" });
     expect(first.celebrations).toContain(GRACE_MOMENT_KEY);
     expect(first.card?.eyebrow?.text).toBe(`Day ${length}`);
-    const later = model(steady(length), { celebrated: new Set([GRACE_MOMENT_KEY]) });
+    const later = model(steady(length), { celebrated: shownPlus(steady(length), [GRACE_MOMENT_KEY]) });
     expect(later.moment).toBe("done");
     expect(later.card?.grace?.key).toBe("se.graceEarned");
     expect(["A06", "A06b"]).toContain(later.zayt?.clip);
@@ -542,13 +583,93 @@ describe("celebrations and Zayt's range (GR1-06, 5.3, 5.5, 6.5)", () => {
   });
 });
 
+describe("one mention and owed moments at the session end (GR2-02)", () => {
+  /** Every text the result card and Zayt say. */
+  const said = (m: ReturnType<typeof model>) =>
+    [m.card?.eyebrow?.text, m.card?.title.text, m.card?.grace?.text, ...(m.card?.lines.map((line) => line.text) ?? []), m.zayt?.speech?.text, m.card?.month?.line.text]
+      .filter((text): text is string => !!text)
+      .join(" | ");
+  const count = (text: string, figure: string) => text.split(figure).length - 1;
+
+  it.each([
+    [100, "en", "100", "100 days in a row!"],
+    [100, "ar", "١٠٠", "١٠٠ يوم على التوالي!"],
+    [365, "en", "365", "365 days in a row!"],
+    [365, "ar", "٣٦٥", "٣٦٥ يومًا على التوالي!"],
+  ] as const)("names day %i once, in the title, with no next stop (%s)", (days, language, figure, title) => {
+    // The whole history is this run, so the streak and the wird days reach the same number.
+    const m = model(seRun(SE_TODAY, days), { language });
+    expect(m.card?.title.text).toBe(title);
+    expect(count(said(m), figure)).toBe(1);
+    expect(m.keys).not.toContain("se.milestone.next");
+    expect(m.keys).not.toContain("se.lifetimeMilestone");
+    expect(m.keys).not.toContain("se.lifetime");
+    expect(m.keys).not.toContain("se.z.milestone4");
+    // The new tier's trick is still said, without the count (5.9).
+    expect(m.keys.some((key) => key.startsWith("se.grow."))).toBe(true);
+    expect(said(m)).not.toMatch(/hundred|مئة/i);
+    // Both milestones are recorded, though only one is named.
+    expect(m.celebrations).toEqual(
+      expect.arrayContaining([celebratedKey(addDays(SE_TODAY, -(days - 1)), days), celebratedKey("life", days)]),
+    );
+  });
+
+  it("brings back a milestone whose session end closed before its card filled, once, with its weekday", () => {
+    const days = steady(32);
+    const key = celebratedKey(addDays(SE_TODAY, -31), 30);
+    const celebrated = new Set([...seShownBefore(seOverview(days))].filter((item) => item !== key));
+    const m = model(days, { celebrated });
+    expect(m.card?.title.text).toBe("On Tuesday, your streak reached 30 days!");
+    expect(m.zayt?.clip).toBe("A07");
+    expect(m.celebrations).toContain(key);
+    expect(model(days, { celebrated, language: "ar" }).card?.title.text).toBe("يوم الثلاثاء بلغت سلسلتك ٣٠ يومًا!");
+    // Recorded, it is not shown again.
+    expect(model(days, { celebrated: new Set([...celebrated, key]) }).card?.title.key).toBe("se.done");
+    // Nothing is owed when the celebrations could not be read.
+    expect(model(days, { celebrated, celebratedRead: false }).card?.title.key).toBe("se.done");
+  });
+
+  it("shows an owed milestone at the next session end of the same day, after extra review", () => {
+    const days = steady(30);
+    const key = celebratedKey(addDays(SE_TODAY, -29), 30);
+    const m = model(days, { celebrated: seShownBefore(seOverview(days)) }, { event: null });
+    expect(m.card?.title.text).toBe("30 days in a row!");
+    expect(m.moment).toBe("milestone");
+    expect(m.zayt?.clip).toBe("A07");
+    expect(m.celebrations).toContain(key);
+    expect(model(days, { celebrated: new Set([...seShownBefore(seOverview(days)), key]) }, { event: null }).card?.title.key).toBe(
+      "se.extraDone",
+    );
+  });
+
+  it("brings back an earlier full week and records today's own full week by its key", () => {
+    // SE_TODAY is a Thursday; a Thursday week start closed a full week yesterday.
+    const settings = { weekStart: 4 };
+    const days = steady(20);
+    const weekKey = fullWeekKey(addDays(SE_TODAY, -7));
+    const celebrated = new Set([...seShownBefore(seOverview(days, { settings }))].filter((item) => item !== weekKey));
+    const m = model(days, { celebrated }, {}, settings);
+    expect(m.moment).toBe("week");
+    expect(m.card?.lines.map((line) => line.key)).toContain("se.week");
+    expect(m.celebrations).toContain(weekKey);
+    // A Friday start makes today the seventh day: today's week is recorded once it shows.
+    const today = model(days, {}, {}, { weekStart: 5 });
+    expect(today.celebrations).toContain(fullWeekKey(addDays(SE_TODAY, -6)));
+  });
+});
+
 describe("the D-55 offer queue", () => {
   const offers = (extra: Partial<SessionEndContext["offers"]>) => ({
     offers: { ...NO_OFFERS, anchor: DEFAULT_ANCHOR, ...extra },
   });
 
   it("follows the queue: permission, intention, widget, calendar, goal, listener", () => {
-    const all = { permission: { number: 1, action: "request" as const, anchor: DEFAULT_ANCHOR }, widget: true, calendarShown: false, listener: "Sara" };
+    const all = {
+      permission: { number: 1, action: "request" as const, anchor: DEFAULT_ANCHOR },
+      widget: true,
+      calendarShown: false,
+      listener: "Sara",
+    };
     // Day 1: permission when not yet asked, else the intention.
     expect(model(seRun(SE_TODAY, 1), offers(all)).offer).toBe("permission");
     expect(model(seRun(SE_TODAY, 1), offers({ ...all, permission: null })).offer).toBe("intention");
@@ -612,12 +733,14 @@ describe("the D-55 offer queue", () => {
     expect(model(seRun(SE_TODAY, 2), offers({ reasonDone: false, permission: askTwo })).offer).toBe("reason");
     // Answered, or a child who never sees it: ask 2 takes day 2.
     expect(model(seRun(SE_TODAY, 2), offers({ reasonDone: true, permission: askTwo })).offer).toBe("permission");
-    expect(model(seRun(SE_TODAY, 2), offers({ reasonDone: false, permission: askTwo }), {}, { profile: "child" }).offer).toBe(
-      "permission",
-    );
+    expect(
+      model(seRun(SE_TODAY, 2), offers({ reasonDone: false, permission: askTwo }), {}, { profile: "child" }).offer,
+    ).toBe("permission");
     // Day 3's milestone keeps the intention; day 4 asks again ahead of the widget.
     expect(model(seRun(SE_TODAY, 3), offers({ reasonDone: true, permission: askTwo })).offer).toBe("intention");
-    expect(model(seRun(SE_TODAY, 4), offers({ reasonDone: true, permission: askTwo, widget: true })).offer).toBe("permission");
+    expect(model(seRun(SE_TODAY, 4), offers({ reasonDone: true, permission: askTwo, widget: true })).offer).toBe(
+      "permission",
+    );
   });
 
   it("words the intention for tomorrow, and for today after a make-up while today's anchor is ahead", () => {
@@ -760,11 +883,11 @@ describe("the session end's khatm read from SQLite (6.5, GR1-06)", () => {
     const loaded = (await loadSessionEndContext(store.db, input, { language: "en", now: SE_NOW })).context;
     expect(loaded.totals?.newLines).toBe(0);
     expect(loaded.khatm).toBe("first");
-    expect(sessionEndModel(input, loaded).moment).toBe("khatm");
+    expect(sessionEndModel(input, loaded).khatm?.title.key).toBe("se.khatm.memorized");
     await store.close();
   });
 
-  it("is held when the last page came before this session, or the whole Quran was declared", async () => {
+  it("is held when the last page came more than 7 days ago, or the whole Quran was declared", async () => {
     const before = await seeded("2026-12-01T08:00:00.000Z");
     const input = seResult(seOverview(steady(22)));
     expect((await loadSessionEndContext(before.db, input, { language: "en", now: SE_NOW })).context.khatm).toBe("held");
@@ -774,13 +897,28 @@ describe("the session end's khatm read from SQLite (6.5, GR1-06)", () => {
     declared.sql.exec(
       `INSERT INTO user_settings (key, value, updated_at) VALUES ('habit_declared_whole_quran', 'true', '${earlier}')`,
     );
-    expect((await loadSessionEndContext(declared.db, input, { language: "en", now: SE_NOW })).context.khatm).toBe("held");
+    expect((await loadSessionEndContext(declared.db, input, { language: "en", now: SE_NOW })).context.khatm).toBe(
+      "held",
+    );
     await declared.close();
+  });
+
+  it("is still the first khatm 3 days later when no session end showed it (GR2-02)", async () => {
+    const store = await seeded(new Date(SE_NOW.getTime() - 3 * 86_400_000).toISOString());
+    const input = seResult(seOverview(steady(22)));
+    expect((await loadSessionEndContext(store.db, input, { language: "en", now: SE_NOW })).context.khatm).toBe("first");
+    store.sql.exec(
+      `INSERT INTO user_settings (key, value, updated_at) VALUES ('${KHATM_KEY}', '${earlier}', '${earlier}')`,
+    );
+    expect((await loadSessionEndContext(store.db, input, { language: "en", now: SE_NOW })).context.khatm).toBeNull();
+    await store.close();
   });
 
   it("is the first khatm when quran_complete unlocked during this session", async () => {
     const store = await seeded("2026-12-01T08:00:00.000Z");
-    store.sql.prepare("INSERT INTO achievement_unlocks (achievement_id, unlocked_at) VALUES ('quran_complete', ?)").run(endedAt);
+    store.sql
+      .prepare("INSERT INTO achievement_unlocks (achievement_id, unlocked_at) VALUES ('quran_complete', ?)")
+      .run(endedAt);
     const input = seResult(seOverview(steady(22)));
     expect((await loadSessionEndContext(store.db, input, { language: "en", now: SE_NOW })).context.khatm).toBe("first");
     await store.close();
@@ -842,7 +980,13 @@ describe("SessionHabitCards", () => {
   it("records a milestone's celebration and shows the session end's own permission ask", async () => {
     mockLoad.mockResolvedValue({
       widgetRung: null,
-      context: seContext({ offers: { ...NO_OFFERS, permission: { number: 1, action: "request" as const, anchor: DEFAULT_ANCHOR }, anchor: DEFAULT_ANCHOR } }),
+      context: seContext({
+        offers: {
+          ...NO_OFFERS,
+          permission: { number: 1, action: "request" as const, anchor: DEFAULT_ANCHOR },
+          anchor: DEFAULT_ANCHOR,
+        },
+      }),
     });
     render(
       <SessionHabitCards
@@ -878,17 +1022,8 @@ describe("SessionHabitCards", () => {
     )!;
     mockLoad.mockResolvedValue({ widgetRung: null, context: seContext() });
     render(
-      <SessionHabitCards input={seResult(seOverview(steady(length)))} db={db} language="en" isDark={false} s={strings.en} />,
-    );
-    await act(async () => undefined);
-    expect(screen.getByText(/^Grace day earned! You hold \d now\.$/)).toBeTruthy();
-  });
-
-  it("shows the khatm with its du'a in a card of its own, and records the khatm once (GR1-06)", async () => {
-    mockLoad.mockResolvedValue({ widgetRung: null, context: seContext({ khatm: "first" }) });
-    render(
       <SessionHabitCards
-        input={seResult(seOverview(steady(20), { settings: { hafiz: true } }))}
+        input={seResult(seOverview(steady(length)))}
         db={db}
         language="en"
         isDark={false}
@@ -896,10 +1031,54 @@ describe("SessionHabitCards", () => {
       />,
     );
     await act(async () => undefined);
-    expect(screen.getByText("You finished memorizing the Quran.")).toBeTruthy();
+    expect(screen.getByText(/^Grace day earned! You hold \d now\.$/)).toBeTruthy();
+  });
+
+  it("opens the khatm on its own screen over the day's card, with the du'a apart, Share and Done (GR2-02)", async () => {
+    mockLoad.mockResolvedValue({ widgetRung: null, context: seContext({ khatm: "first" }) });
+    render(
+      withSafeArea(
+        <SessionHabitCards
+          input={seResult(seOverview(steady(20), { settings: { hafiz: true, showZayt: true } }))}
+          db={db}
+          language="en"
+          isDark={false}
+          s={strings.en}
+        />,
+      ),
+    );
+    await act(async () => undefined);
+    const moment = screen.getByTestId("khatm-moment");
+    expect(moment).toBeTruthy();
+    // The title is said once, on the khatm's screen, and the card under it says the day.
+    expect(screen.getAllByText("You finished memorizing the Quran.")).toHaveLength(1);
+    expect(screen.getByText(EN["se.done"])).toBeTruthy();
     expect(screen.getByTestId("session-khatm-dua")).toBeTruthy();
     expect(screen.getByText(EN["se.khatm.dua"])).toBeTruthy();
+    expect(screen.getByText(EN["se.khatm.share"])).toBeTruthy();
     expect(mockCelebrations).toHaveBeenCalledWith(db, expect.arrayContaining([KHATM_KEY]));
+    fireEvent.press(screen.getByText(EN["se.khatm.done"]));
+    expect(screen.queryByTestId("khatm-moment")).toBeNull();
+    expect(screen.getByText(EN["se.done"])).toBeTruthy();
+  });
+
+  it("opens the khatm's screen in Arabic", async () => {
+    mockLoad.mockResolvedValue({ widgetRung: null, context: seContext({ khatm: "first", language: "ar" }) });
+    render(
+      withSafeArea(
+        <SessionHabitCards
+          input={seResult(seOverview(steady(20), { settings: { hafiz: true } }))}
+          db={db}
+          language="ar"
+          isDark={false}
+          s={strings.ar}
+        />,
+      ),
+    );
+    await act(async () => undefined);
+    expect(screen.getByText("أتممت حفظ القرآن.")).toBeTruthy();
+    expect(screen.getByText(strings.ar["se.khatm.dua"])).toBeTruthy();
+    expect(screen.getByText(strings.ar["se.khatm.done"])).toBeTruthy();
   });
 
   it("keeps the reason the user writes or picks on this device", async () => {
