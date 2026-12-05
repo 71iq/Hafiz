@@ -456,6 +456,29 @@ describe("WirdStreakCard", () => {
     expect(review.model.minimumOther).toBe(false);
   });
 
+  it.each([
+    ["en", "Minimum: 1 page or 5 minutes"],
+    ["ar", "الحد الأدنى: صفحة واحدة أو ٥ دقائق"],
+  ] as const)("offers no alternative under a line that names no step (GR3 review, %s)", (language, minimum) => {
+    // A memorize plan with 7 new lines left and nothing memorized; yesterday missed after 5 days.
+    const memorize = { step: { kind: "memorize", href: "/hifz/memorize" }, newLinesLeft: 7, hasMemorized: false } as const;
+    const morning = atLocalTime(TODAY, 9 * 60);
+    const makeUp = overview(run(addDays(TODAY, -2), 5), {}, morning);
+    const card = homeCard(makeUp, language, { ...memorize, now: morning });
+    expect(card.model.dayState).toBe("DAY-MAKEUP");
+    expect(card.model.showMinimum).toBe(true);
+    expect(card.model.minimumOther).toBe(false);
+    const view = render(cardTree(makeUp, language, card.model));
+    expect(view.getByText(minimum)).toBeTruthy();
+    expect(view.queryByText(strings[language].habitMinimumOr.replace(/\{\{.*/, ""), { exact: false })).toBeNull();
+    view.unmount();
+    // An earn-back day names its path, not the step.
+    const earnBack = homeCard(overview(run(addDays(TODAY, -3), 9)), language, memorize);
+    expect(earnBack.model.dayState).toBe("DAY-EARNBACK");
+    expect(earnBack.model.showMinimum).toBe(true);
+    expect(earnBack.model.minimumOther).toBe(false);
+  });
+
   it("names no amount in the stake and make-up lines while the resolver loads (GR3)", () => {
     const evening = atLocalTime(TODAY, 21 * 60 + 30);
     const open = overview(run(addDays(TODAY, -1), 40), {}, evening);

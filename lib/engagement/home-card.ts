@@ -303,6 +303,17 @@ function hourOf(input: Pick<HomeCardInput, "now" | "clock">): number {
 }
 
 
+/** The main lines that name today's {{step}} (or what is left of it, home.open.progress). */
+const STEP_LINES: ReadonlySet<string> = new Set([
+  "home.open.plain",
+  "home.open",
+  "home.open.progress",
+  "home.open.graceStake",
+  "home.open.evening",
+  "home.start.review",
+  "home.fresh",
+]);
+
 export function homeCardModel(input: HomeCardInput): HomeCardModel {
   const { view, snapshot, times, now, language } = input;
   const { facts, flags, deadline, dayState } = view;
@@ -819,7 +830,8 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
     message,
     notes,
     showMinimum,
-    minimumOther: !pending && stepIsOtherPath(view.step.step),
+    // GR3 review: "Or any 1 page" only beside a line that names the step, never an alternative to nothing.
+    minimumOther: !pending && STEP_LINES.has(message.key) && stepIsOtherPath(view.step.step),
     quietCounts,
     minimumProgress: input.minimumProgress,
     earnBack,
