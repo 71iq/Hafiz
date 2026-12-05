@@ -431,7 +431,7 @@ describe("lines by CP3 state (WP-09)", () => {
     const nameless = renderNotification({ ...slot, cheer: { kind: "cheer", buddy: " ", clause: "clause.grace" } }, "en", () => null);
     expect(nameless.body).toBe(renderNotification(slot, "en", () => null).body);
     const together = renderNotification({ ...slot, cheer: { kind: "together", buddy: "Ahmad", clause: "clause.grace" } }, "ar", () => null);
-    expect(together.body).toBe("من ⁨Ahmad⁩: «يومي احتُسب، فماذا عن يومك؟» يكفي صفحة واحدة الليلة ليبقى يوم السماح.");
+    expect(together.body).toBe("من ⁨Ahmad⁩: «أنهيتُ وِردي اليوم، وأنا معك.» يكفي صفحة واحدة الليلة ليبقى يوم السماح.");
   });
 
   it("carries the patch's fields through the reminder data check (3.1, 3.18)", () => {
