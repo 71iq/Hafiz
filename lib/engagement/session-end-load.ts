@@ -19,6 +19,7 @@ import { logEngagement, readEngagementLog, readLastPickBefore, readPicks, storeP
 import { wholeMinutes } from "@/lib/engagement/step";
 import {
   GOAL_LATER_DAYS,
+  KHATM_KEY,
   khatmStateOf,
   SESSION_POOL_SLOT,
   SESSION_SPEECH_MEMORY_DAYS,
@@ -34,6 +35,7 @@ import { readWirdTally } from "@/lib/habit/queries";
 import { ENGAGEMENT_LISTENER_KEY, markCelebrated, readCelebrated } from "@/lib/habit/settings";
 import { OFF_APP_PREFIX } from "@/lib/habit/off-app";
 import { DECLARED_WHOLE_QURAN_KEY, isFullHafiz } from "@/lib/hifz/memorized-ayahs";
+import { HIFZ_PAGES_DECK_ID, pageCardId } from "@/lib/hifz/units";
 import { loadTodayWird } from "@/lib/hifz/pages";
 import { rescheduleReminders } from "@/lib/notifications/schedule";
 import { readOptInPrompts, readPermissionPrompt } from "@/lib/notifications/permission";
@@ -113,6 +115,32 @@ export async function readSessionRow(
      WHERE local_date = ? AND ended_at IS NOT NULL AND deleted_at IS NULL ORDER BY ended_at DESC LIMIT 1`,
     [today],
   );
+}
+
+/**
+ * 6.5 khatm (GR1-06): whether the session that started at `startedAt` completed the whole Quran. The
+ * memorize grade adds a hifz-pages page card when a page's last lines are memorized (lib/hifz/memorize.ts
+ * addPageIfComplete), so a live page card created since the session started is the page that made
+ * isFullHafiz hold, unless quran_complete was already unlocked before. quran_complete unlocked since
+ * the start counts too. review_sessions.new_lines is not read: no grade writes it (LR-3).
+ */
+const PAGE_CARD_PATTERN = `${pageCardId(1).slice(0, -1)}%`;
+
+export async function completedQuranDuring(db: DatabaseExecutor, startedAt: string): Promise<boolean> {
+  const row = await db.getFirstAsync<{ page_added: number; awarded_now: number; awarded_before: number }>(
+    `SELECT
+       EXISTS(SELECT 1 FROM study_cards
+               WHERE deck_id = ? AND id LIKE ? AND deleted_at IS NULL
+                 AND (suspended_at IS NULL OR suspended_at = '' OR julianday(suspended_at) = julianday('1970-01-01T00:00:00.000Z'))
+                 AND julianday(created_at) >= julianday(?)) AS page_added,
+       EXISTS(SELECT 1 FROM achievement_unlocks
+               WHERE achievement_id = 'quran_complete' AND julianday(unlocked_at) >= julianday(?)) AS awarded_now,
+       EXISTS(SELECT 1 FROM achievement_unlocks
+               WHERE achievement_id = 'quran_complete' AND julianday(unlocked_at) < julianday(?)) AS awarded_before`,
+    [HIFZ_PAGES_DECK_ID, PAGE_CARD_PATTERN, startedAt, startedAt, startedAt],
+  );
+  if (!row) return false;
+  return row.awarded_now === 1 || (row.page_added === 1 && row.awarded_before !== 1);
 }
 
 /** 8.6 se.result.totals: pages and minutes from the row; minutes from the screen's clock without one. */
@@ -216,6 +244,8 @@ export async function loadSessionEndContext(
   ]);
   const settings = overview?.settings ?? null;
   const surahNowSteady = row ? await quiet(readSteadySurahName(db, row.id, language), null) : null;
+  const completedHere =
+    row && fullQuran && !celebrated.has(KHATM_KEY) ? await quiet(completedQuranDuring(db, row.started_at), false) : false;
   const pace = wird && settings && !settings.settingsLocked ? await quiet(observePace(db, wird.plan, settings.hafiz), null) : null;
   const tally =
     overview && settings && !result.event
@@ -266,7 +296,7 @@ export async function loadSessionEndContext(
     hafiz: fullQuran,
     celebrated,
     declaredWhole: declaredWhole === "true",
-    newLines: row?.new_lines ?? 0,
+    completedHere,
   });
   return {
     widgetRung,

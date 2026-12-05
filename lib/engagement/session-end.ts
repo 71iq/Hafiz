@@ -160,8 +160,8 @@ export type SessionEndContext = Readonly<{
   setupDate?: LocalDate | null;
   /**
    * 6.5 khatm (GR1-06): isFullHafiz (lib/hifz/memorized-ayahs.ts, on any plan) holds and KHATM_KEY is not recorded. "first" when this session
-   * made it hold (it added memorized lines to an undeclared plan), "held" when it already held, which
-   * records the key without a moment. Absent or null otherwise.
+   * made it hold (it added a memorized page or unlocked quran_complete on an undeclared plan), "held"
+   * when it already held, which records the key without a moment. Absent or null otherwise.
    */
   khatm?: "first" | "held" | null;
 }>;
@@ -386,15 +386,16 @@ const SPEECH: ReadonlyMap<string, readonly string[]> = (() => {
 
 /**
  * 6.5 khatm (GR1-06): whether this session end celebrates the whole Quran memorized. isFullHafiz
- * (`hafiz`) first holds in the session that added the last memorized lines to a plan that never
- * declared the whole Quran: "first". A declaration, or a Quran already complete before this session
- * added anything, is "held": recorded once so it never celebrates later. Null once recorded.
+ * (`hafiz`) first holds in the session that completed it (`completedHere`, read by
+ * session-end-load's completedQuranDuring) on a plan that never declared the whole Quran: "first".
+ * A declaration, or a Quran already complete before this session, is "held": recorded once so it
+ * never celebrates later. Null once recorded.
  */
 export function khatmStateOf(
-  input: Readonly<{ hafiz: boolean; celebrated: ReadonlySet<string>; declaredWhole: boolean; newLines: number }>,
+  input: Readonly<{ hafiz: boolean; celebrated: ReadonlySet<string>; declaredWhole: boolean; completedHere: boolean }>,
 ): "first" | "held" | null {
   if (!input.hafiz || input.celebrated.has(KHATM_KEY)) return null;
-  return !input.declaredWhole && input.newLines > 0 ? "first" : "held";
+  return !input.declaredWhole && input.completedHere ? "first" : "held";
 }
 
 /** 6.5 khatm: the milestone lines that name no number or streak ("Big number" would read oddly here). */

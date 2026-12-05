@@ -17,6 +17,7 @@ import {
 import { readSessionRow, totalsOf } from "@/lib/engagement/session-end-load";
 import { addDays, atLocalTime } from "@/lib/habit/dates";
 import { celebratedKey } from "@/lib/habit/settings";
+import { pageCardId } from "@/lib/hifz/units";
 import { graceEarnedOn } from "@/lib/engagement/facts";
 import { isStreakMilestone } from "@/lib/habit/milestones";
 import { DEFAULT_WIRD_MINIMUM } from "@/lib/habit/minimum";
@@ -464,13 +465,13 @@ describe("celebrations and Zayt's range (GR1-06, 5.3, 5.5, 6.5)", () => {
     expect(m.khatmDua?.key).toBe("se.khatm.dua");
   });
 
-  it("decides the khatm from isFullHafiz, the declaration, the session's new lines and the synced key", () => {
+  it("decides the khatm from isFullHafiz, the declaration, whether this session completed it and the synced key", () => {
     const none = new Set<string>();
-    expect(khatmStateOf({ hafiz: true, celebrated: none, declaredWhole: false, newLines: 3 })).toBe("first");
-    expect(khatmStateOf({ hafiz: true, celebrated: none, declaredWhole: false, newLines: 0 })).toBe("held");
-    expect(khatmStateOf({ hafiz: true, celebrated: none, declaredWhole: true, newLines: 3 })).toBe("held");
-    expect(khatmStateOf({ hafiz: false, celebrated: none, declaredWhole: false, newLines: 3 })).toBeNull();
-    expect(khatmStateOf({ hafiz: true, celebrated: new Set([KHATM_KEY]), declaredWhole: false, newLines: 3 })).toBeNull();
+    expect(khatmStateOf({ hafiz: true, celebrated: none, declaredWhole: false, completedHere: true })).toBe("first");
+    expect(khatmStateOf({ hafiz: true, celebrated: none, declaredWhole: false, completedHere: false })).toBe("held");
+    expect(khatmStateOf({ hafiz: true, celebrated: none, declaredWhole: true, completedHere: true })).toBe("held");
+    expect(khatmStateOf({ hafiz: false, celebrated: none, declaredWhole: false, completedHere: true })).toBeNull();
+    expect(khatmStateOf({ hafiz: true, celebrated: new Set([KHATM_KEY]), declaredWhole: false, completedHere: true })).toBeNull();
   });
 
   it("plays A08s with the glint for the first grace day earned, once per account, then the ordinary pool", () => {
@@ -725,6 +726,63 @@ describe("the session end's device record of the A06 pool clip (5.4 row 9)", () 
     const after = (await loadSessionEndContext(store.db, input, { language: "en", now: SE_NOW })).context;
     expect(after.poolClip).toEqual({ today: "A06b", before: "A06" });
     expect(after.speech.today).toEqual({});
+    await store.close();
+  });
+});
+
+describe("the session end's khatm read from SQLite (6.5, GR1-06)", () => {
+  const { loadSessionEndContext } = jest.requireActual<typeof import("@/lib/engagement/session-end-load")>(
+    "@/lib/engagement/session-end-load",
+  );
+  const startedAt = new Date(SE_NOW.getTime() - 20 * 60_000).toISOString();
+  const endedAt = new Date(SE_NOW.getTime() - 60_000).toISOString();
+  const earlier = "2026-01-01T08:00:00.000Z";
+
+  /** 603 page cards memorized long ago, the session's row with new_lines 0 as every grade leaves it, and page 604 at `lastAt`. */
+  async function seeded(lastAt: string) {
+    const store = await openOutboxDatabase();
+    store.sql.exec(`WITH RECURSIVE n(page) AS (SELECT 1 UNION ALL SELECT page + 1 FROM n WHERE page < 604)
+      INSERT INTO study_cards (id, deck_id, due, stability, difficulty, elapsed_days, scheduled_days, learning_steps, created_at, updated_at)
+      SELECT '${pageCardId(1).slice(0, -1)}' || page, 'hifz-pages', '${earlier}', 1, 5, 0, 1, 0,
+             CASE WHEN page = 604 THEN '${lastAt}' ELSE '${earlier}' END, '${earlier}' FROM n`);
+    store.sql
+      .prepare(
+        `INSERT INTO review_sessions (id, kind, started_at, ended_at, duration_ms, local_date, tz, new_lines, created_at, updated_at)
+         VALUES ('s1', 'memorize', ?, ?, 1140000, ?, 'UTC', 0, ?, ?)`,
+      )
+      .run(startedAt, endedAt, SE_TODAY, startedAt, endedAt);
+    return store;
+  }
+
+  it("is the first khatm when this session memorized the last page, though new_lines stays 0", async () => {
+    const store = await seeded(new Date(SE_NOW.getTime() - 5 * 60_000).toISOString());
+    const input = seResult(seOverview(steady(22)));
+    const loaded = (await loadSessionEndContext(store.db, input, { language: "en", now: SE_NOW })).context;
+    expect(loaded.totals?.newLines).toBe(0);
+    expect(loaded.khatm).toBe("first");
+    expect(sessionEndModel(input, loaded).moment).toBe("khatm");
+    await store.close();
+  });
+
+  it("is held when the last page came before this session, or the whole Quran was declared", async () => {
+    const before = await seeded("2026-12-01T08:00:00.000Z");
+    const input = seResult(seOverview(steady(22)));
+    expect((await loadSessionEndContext(before.db, input, { language: "en", now: SE_NOW })).context.khatm).toBe("held");
+    await before.close();
+
+    const declared = await seeded(new Date(SE_NOW.getTime() - 5 * 60_000).toISOString());
+    declared.sql.exec(
+      `INSERT INTO user_settings (key, value, updated_at) VALUES ('habit_declared_whole_quran', 'true', '${earlier}')`,
+    );
+    expect((await loadSessionEndContext(declared.db, input, { language: "en", now: SE_NOW })).context.khatm).toBe("held");
+    await declared.close();
+  });
+
+  it("is the first khatm when quran_complete unlocked during this session", async () => {
+    const store = await seeded("2026-12-01T08:00:00.000Z");
+    store.sql.prepare("INSERT INTO achievement_unlocks (achievement_id, unlocked_at) VALUES ('quran_complete', ?)").run(endedAt);
+    const input = seResult(seOverview(steady(22)));
+    expect((await loadSessionEndContext(store.db, input, { language: "en", now: SE_NOW })).context.khatm).toBe("first");
     await store.close();
   });
 });
