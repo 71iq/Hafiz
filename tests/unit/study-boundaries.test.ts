@@ -53,6 +53,28 @@ describe("study boundaries (9.4)", () => {
     for (const line of output.trim().split("\n")) expect(doc).toContain(`| ${line.split("\t").join(" | ")} |`);
   });
 
+  it("gives the analysis the same registry the app assigns arms from", () => {
+    const registry = JSON.parse(fs.readFileSync(path.join(process.cwd(), "scripts/study/registry.json"), "utf8"));
+    expect(registry).toEqual({
+      weeks: STUDY_WEEKS,
+      alpha: 0.05,
+      experiments: JSON.parse(JSON.stringify(STUDY_EXPERIMENTS)),
+    });
+  });
+
+  it("names the questionnaires, the fade factor, the analysis and the filing steps", () => {
+    for (const text of [
+      "scripts/study/analysis.py",
+      "scripts/study/synthetic.py",
+      "scripts/study/requirements.txt",
+      "components/habit/StudyForm.tsx",
+      "lib/engagement/questionnaire.ts",
+      "Status: ready to file",
+      "## Filing steps",
+    ])
+      expect(doc).toContain(text);
+  });
+
   it("names every randomized experiment with its margin and every consent field", () => {
     for (const entry of STUDY_EXPERIMENTS) expect(doc).toContain(`\`${entry.id}\``);
     expect(doc).toContain("3 percentage points");
