@@ -93,7 +93,9 @@ export function useHomeCard(
   const ready = overview && context?.for === overview ? context.value : null;
   // A model that cannot be built leaves Home without the card rather than without Home.
   const built = useMemo((): Readonly<{ card: HomeCard | null; failed: boolean }> => {
-    if (!overview || !ready) return { card: null, failed: false };
+    // GR2-01: the card waits for the resolver's step, so it never names the minimum as today's step
+    // while Today's wird, loaded first, already says what is due (or that nothing is).
+    if (!overview || !ready || inputs.step === null) return { card: null, failed: false };
     try {
       return {
         card: buildHomeCard({

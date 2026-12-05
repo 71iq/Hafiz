@@ -135,3 +135,16 @@ test("a card that cannot be built is not covered by the last one", async () => {
   expect(result.current.failed).toBe(true);
   warn.mockRestore();
 });
+
+test("the card waits for the resolver's step instead of naming the minimum while it loads (GR2-01)", async () => {
+  jest.mocked(loadHomeCardContext).mockResolvedValue({ todaySpeech: {} } as never);
+  const today = overviewOn("2026-12-04", "today");
+  const loading = { language: "en", step: null } as unknown as HomeCardInputs;
+  const { result, rerender } = renderHook(({ step }: { step: HomeCardInputs }) => useHomeCard(db, today, step), {
+    initialProps: { step: loading },
+  });
+  await act(async () => {});
+  expect(result.current.card).toBeNull();
+  rerender({ step: { language: "en", step: { kind: "memorize", href: "/hifz/memorize" } } as unknown as HomeCardInputs });
+  expect(shownFrom(result.current.card)).toBe("today");
+});
