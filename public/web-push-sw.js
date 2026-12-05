@@ -111,6 +111,9 @@ self.addEventListener("notificationclick", (event) => {
   const target = new URL(path, self.location.origin).href;
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
+      // The latest tap wins: a Home link or a new tab drops a request kept for an earlier tap, so a
+      // tab that finishes starting does not open the older link.
+      settlePending();
       // An open Hafiz tab is brought forward and never reloaded. A link other than Home (al-Kahf, or
       // a wird reminder's /reminder) is posted to the tab, which opens it with the app's own
       // navigation and leaves a session under way where it is (lib/notifications/use-web-push.ts).

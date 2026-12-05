@@ -208,6 +208,28 @@ describe("a tap on a pushed reminder", () => {
     }
   });
 
+  it("drops a kept request when a later tap's link is Home (GR2-03)", async () => {
+    jest.useFakeTimers();
+    try {
+      const starting = tab(`${ORIGIN}/home`);
+      const worker = loadWorker([starting]);
+      await worker.tap("/reminder");
+      await worker.tap("/home");
+      // The first tap's hold ended with the Home tap.
+      let firstReleased = false;
+      void Promise.all(worker.held[0]).then(() => (firstReleased = true));
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(firstReleased).toBe(true);
+      starting.postMessage.mockClear();
+      worker.message({ type: WEB_PUSH_READY_MESSAGE }, starting);
+      expect(starting.postMessage).not.toHaveBeenCalled();
+      expect(starting.focus).toHaveBeenCalledTimes(2);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("reads an open request's id only in the worker's own shape", () => {
     expect(webPushOpenRequest({ type: WEB_PUSH_OPEN_MESSAGE, url: "/reminder" })).toEqual({
       path: "/reminder",
