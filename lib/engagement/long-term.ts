@@ -374,6 +374,8 @@ export type ShareCard = Readonly<{
   headline: string;
   /** share.card.streak, or null when the streak is hidden in Settings. */
   streak: string | null;
+  /** GR2-01: the sheet opens with the streak hidden (the weekly note's share); the user can add it. */
+  streakHiddenAtStart?: boolean;
   weekLabel: string;
   row: WeekRow;
 }>;

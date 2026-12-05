@@ -701,6 +701,7 @@ export const COPY_META = {
   "home.recap": { surface: "home", family: "home", voice: "plain" },
   "home.recap.more": { surface: "home", family: "home", voice: "plain" },
   "home.season.ramadanOffer": { surface: "home", family: "home", voice: "plain" },
+  "home.season.ramadanCapacity": { surface: "home", family: "home", voice: "plain" },
   // NOT-10: the Ramadan reminder-time offer on Home, "has begun" on 1 to 7 Ramadan, then "the rest" (GR2-01).
   notifRamadanOffer: { surface: "home", family: "home", voice: "plain" },
   notifRamadanOfferRest: { surface: "home", family: "home", voice: "plain" },

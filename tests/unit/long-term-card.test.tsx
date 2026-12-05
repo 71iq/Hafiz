@@ -128,6 +128,9 @@ describe("Home long-term card (WP-19)", () => {
 
     fireEvent.press(view.getByTestId("weekly-share"));
     await waitFor(() => expect(view.getByTestId("share-card-preview")).toBeTruthy());
+    // GR2-01: the week's share opens with the streak hidden; the user can add it.
+    expect(view.queryByText("71-day streak with Hafiz")).toBeNull();
+    fireEvent.press(view.getByLabelText("Hide the streak"));
     expect(view.getByText("71-day streak with Hafiz")).toBeTruthy();
     fireEvent.press(view.getByLabelText("Hide the streak"));
     expect(view.queryByText("71-day streak with Hafiz")).toBeNull();
@@ -171,6 +174,8 @@ describe("Home long-term card (WP-19)", () => {
     const tuesday = addDays(MONDAY, 1);
     const view = show(overview(run(tuesday, 20), tuesday), { lifecycle: "LS-3", dayState: "DAY-OPEN" });
     await waitFor(() => expect(view.getByText(strings.en["home.season.ramadanOffer"])).toBeTruthy());
+    // GR2-01: the offer says what its largest choice means.
+    expect(view.getByText(strings.en["home.season.ramadanCapacity"])).toBeTruthy();
     fireEvent.press(view.getByText("5 pages"));
     await waitFor(async () =>
       expect((await readLongTermState(store.db)).ramadanPlan).toEqual({ year: 1448, pages: 5 }),

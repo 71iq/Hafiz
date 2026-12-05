@@ -5557,6 +5557,10 @@
   "en": "Set a Ramadan plan? Choose pages a day for this month. Change it any day.",
   "ar": "خطة لرمضان؟ عدد الصفحات اليومية لهذا الشهر، ويمكن تغييره في أي يوم."
  },
+ "home.season.ramadanCapacity": {
+  "en": "20 pages a day is about one khatm in Ramadan. Pick what you can keep on your busiest day.",
+  "ar": "عشرون صفحة في اليوم تقارب ختمة في رمضان. اختر ما تقدر عليه في أكثر أيامك انشغالًا."
+ },
  "notifRamadanOffer": {
   "en": "Ramadan has begun. Would you like your wird reminder after Taraweeh or before Suhoor?",
   "ar": "أقبل رمضان. هل تريد تذكير وِردك بعد التراويح أو قبل السحور؟"

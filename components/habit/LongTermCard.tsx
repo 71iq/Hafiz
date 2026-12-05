@@ -294,6 +294,8 @@ export function LongTermCard({
             />
           ))}
         </MirroredRow>
+        {/* GR2-01: what the largest choice means, so it is picked for the busiest day, not the best. */}
+        {body(line("home.season.ramadanCapacity"))}
         <Button
           dir={dir}
           variant="outline"
@@ -371,7 +373,14 @@ export function LongTermCard({
             variant="outline"
             className={OUTLINE_BORDER}
             onPress={() =>
-              setShare({ headline, streak: streakLine(), weekLabel: line("share.card.week"), row: weekly.row })
+              // GR2-01: a week's note is shared without the streak unless the user adds it.
+              setShare({
+                headline,
+                streak: streakLine(),
+                streakHiddenAtStart: true,
+                weekLabel: line("share.card.week"),
+                row: weekly.row,
+              })
             }
             label={line("home.weekly.share")}
             testID="weekly-share"

@@ -43,14 +43,16 @@ export function ShareCardSheet({ card, onClose, showZayt, language, s, onToast }
   const { effectiveTheme, isDark } = useSettings();
   const accent = accentIconColor(effectiveTheme);
   const preview = useRef<View>(null);
-  const [hideStreak, setHideStreak] = useState(false);
+  // The user's choice in this sheet; until they choose, the card's own start (GR2-01).
+  const [hideChoice, setHideStreak] = useState<boolean | null>(null);
+  const hideStreak = hideChoice ?? card?.streakHiddenAtStart ?? false;
   const [line, setLine] = useState("");
   const [busy, setBusy] = useState(false);
   const label = (key: string) => renderCopy(key, {}, { language }) ?? key;
   const webCanShare =
     Platform.OS === "web" && typeof navigator !== "undefined" && typeof navigator.share === "function";
   const close = () => {
-    setHideStreak(false);
+    setHideStreak(null);
     setLine("");
     onClose();
   };
