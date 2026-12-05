@@ -35,7 +35,16 @@ import { engagementTimes } from "@/lib/engagement/clock";
 import { realDeadline } from "@/lib/engagement/deadline";
 import { countFullWeeks, deriveFacts, isFullWeek } from "@/lib/engagement/facts";
 import { monthGoalForSettings } from "@/lib/engagement/month";
-import { parseHabitSettings, studyNarrowedToday } from "@/lib/habit/settings";
+import {
+  effectiveMonthCalendar,
+  parseHabitSettings,
+  readHabitSettings,
+  settleMonthCalendar,
+  studyNarrowedToday,
+} from "@/lib/habit/settings";
+import { openOutboxDatabase } from "@/tests/jest/outbox-sqlite";
+import { ramadanOfferKey } from "@/lib/notifications/banner";
+import { writeUserSetting } from "@/lib/database/user-settings";
 import { describeStep, forecastStep, formatStep, fullMinimum, makeUpStep } from "@/lib/engagement/step";
 import { DAILY_SESSION_HREF, type StudyStep } from "@/lib/study/resolve";
 import { WIRD_TYPES } from "@/lib/notifications/types";
@@ -2241,6 +2250,112 @@ describe("GR2-01 one step, one month, one season", () => {
       expect(decodeStep(slot.vars.step)).toEqual(homeStepAt(c, slot.at));
       expect(decodeStep(slot.vars.step)).toEqual(expected);
     }
+  });
+
+  it("the return day's streak card names no amount above the welcome back's half-page offer", () => {
+    const away = fixtures.find((entry) => entry.id.startsWith("ls7-away-20") && entry.profile === "self")!;
+    const fixture: Fixture = { ...away, plan: pages };
+    const study = { step: { kind: "review", href: "/hifz/review" } as StudyStep, newLinesLeft: 0, plan: PLAN, hasMemorized: true };
+    const without = buildCase(fixture, { study });
+    expect(without.homeCard(without.now, "en").model.message.text).toBe("A new streak starts today. All it takes: 1 page.");
+    const c = buildCase(fixture, { study, welcomeBack: true });
+    for (const language of LANGUAGES) {
+      const message = c.homeCard(c.now, language).model.message;
+      expect(message.key).toBe("home.fresh.plain");
+      expect(message.text).toBe(strings[language]["home.fresh.plain"]);
+      expect(message.text).not.toMatch(/page|minute|صفح|دقائق|دقيقة/);
+    }
+  });
+
+  it("with nothing due in the plan, the streak card asks for no amount, as Today's wird says no pages are due", () => {
+    const fixture: Fixture = { ...base("probe-streak2"), id: "gr2-nothing-due", now: "10:00", plan: pages };
+    const c = buildCase(fixture, {
+      study: { step: { kind: "home", reason: "done" }, newLinesLeft: 0, plan: PLAN, hasMemorized: true },
+    });
+    let checked = 0;
+    for (const at of c.homeInstants) {
+      for (const language of LANGUAGES) {
+        const card = c.homeCard(at, language);
+        if (card.view.dayState !== "DAY-OPEN" || card.model.message.key === "home.open.rest") continue;
+        expect(card.model.message).toEqual({ key: "home.open.nothingDue", text: strings[language]["home.open.nothingDue"] });
+        checked += 1;
+      }
+    }
+    expect(checked).toBeGreaterThan(4);
+    // A step that is due still names its amount.
+    const due = buildCase(fixture, { study: { step: MEMORIZE, newLinesLeft: 7, plan: PLAN, hasMemorized: true } });
+    expect(due.homeCard(due.now, "en").model.message.text).toContain("7 new lines");
+  });
+
+  it("settles the month calendar once from the first language, so both locales' recaps name the same month", async () => {
+    const store = await openOutboxDatabase();
+    try {
+      const unset = parseHabitSettings(new Map());
+      expect(unset.monthCalendar).toBeNull();
+      // The first read is in Arabic: Hijri is stored, and a later English read keeps it.
+      expect(await settleMonthCalendar(store.db, unset, "ar")).toBe("hijri");
+      expect(await settleMonthCalendar(store.db, unset, "en")).toBe("hijri");
+      const settled = await readHabitSettings(store.db);
+      expect(settled.monthCalendar).toBe("hijri");
+      // A user's own choice is never replaced.
+      await writeUserSetting(store.db, "habit_month_calendar", "gregorian");
+      expect(await settleMonthCalendar(store.db, await readHabitSettings(store.db), "ar")).toBe("gregorian");
+
+      // One history, read the way RecapSheet reads it in each language, names one month.
+      const anniversary = "2026-11-12";
+      const days: HabitDay[] = Array.from({ length: 360 }, (_, index) => ({
+        localDate: addDays(anniversary, index - 360),
+        status: index % 3 === 0 || (index > 100 && index < 130) ? ("done" as const) : ("grace" as const),
+        fullMet: false,
+      }));
+      const lines = LANGUAGES.map((language) => {
+        const calendar = effectiveMonthCalendar(settled, language, true);
+        const figures = recapFiguresOf({
+          days,
+          anniversary,
+          rules: DEFAULT_HABIT_RULES,
+          monthOf: (date) => {
+            const h = calendar === "hijri" ? hijriDateOf(date) : null;
+            return h
+              ? { id: `h:${h.year}-${h.month}`, value: h.month, calendar: "hijri" as const }
+              : { id: `g:${date.slice(0, 7)}`, value: date.slice(0, 7), calendar: "gregorian" as const };
+          },
+          pagesReviewed: 0,
+          juzCompleted: 0,
+        });
+        return { figures, line: recapLines(figures, { showStreak: true, language }).find((item) => item.key.startsWith("recap.bestMonth"))! };
+      });
+      expect(lines[0].figures.bestMonth).toEqual(lines[1].figures.bestMonth);
+      expect(lines[0].figures.bestMonth?.calendar).toBe("hijri");
+      expect(lines[0].line.text.startsWith("Best Hijri month: ")).toBe(true);
+      expect(lines[1].line.text.startsWith("أفضل شهر هجري: ")).toBe(true);
+      // A Gregorian best month says so in Arabic, and stays "Best month" in English.
+      const gregorian = { ...lines[0].figures, bestMonth: { month: "May", count: 20, calendar: "gregorian" as const } };
+      expect(recapLines(gregorian, { showStreak: true, language: "en" }).find((item) => item.key === "recap.bestMonth")?.text).toBe(
+        "Best month: May, 20 wird days",
+      );
+      expect(
+        recapLines({ ...gregorian, bestMonth: { ...gregorian.bestMonth, month: "مايو" } }, { showStreak: true, language: "ar" }).find(
+          (item) => item.key === "recap.bestMonth",
+        )?.text,
+      ).toBe("أفضل شهر ميلادي: مايو (٢٠ من أيام الوِرد)");
+    } finally {
+      await store.close();
+    }
+  });
+
+  it("says Ramadan has begun only on 1 to 7 Ramadan, then offers the time for the rest of it", () => {
+    const day = (n: number) => ramadanOfferKey(n);
+    expect([1, 2, 7].map(day)).toEqual(["notifRamadanOffer", "notifRamadanOffer", "notifRamadanOffer"]);
+    expect([8, 25, 30].map(day)).toEqual(["notifRamadanOfferRest", "notifRamadanOfferRest", "notifRamadanOfferRest"]);
+    for (const language of LANGUAGES) {
+      const rest = strings[language].notifRamadanOfferRest;
+      expect(rest).not.toMatch(/has begun|أقبل/);
+      expect(COPY_META.notifRamadanOfferRest).toBeDefined();
+    }
+    expect(strings.en.notifRamadanOfferRest).toBe(
+      "For the rest of Ramadan, would you like your wird reminder after Taraweeh or before Suhoor?",
+    );
   });
 
   it("a replan keeps today's stored line (D-10) and rewords it with the new step", () => {

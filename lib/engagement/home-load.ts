@@ -364,6 +364,8 @@ export type HomeCardBuild = Readonly<{
   showZayt: boolean;
   /** The user closed today's grace note. */
   graceNoteDismissed?: boolean;
+  /** GR2-01: the welcome back shows on Home today, with its own amounts. */
+  welcomeBack?: boolean;
   /** Home's Later is offered on this platform (2.8.1: web hides it). */
   laterAvailable?: boolean;
   hijri?: (date: LocalDate) => HijriDate | null;
@@ -478,6 +480,7 @@ export function buildHomeCard(input: HomeCardBuild): HomeCard {
     planUnit: input.planUnit,
     planLeft: input.planLeft,
     graceNoteDismissed: input.graceNoteDismissed ?? false,
+    welcomeBack: input.welcomeBack ?? false,
     month,
     // GR1-03: no finish-strong push while away 7 days or more, or in the week after a return.
     finishOffer: !FINISH_STRONG_HELD.has(lifecycle) && finishStrongOffered(month, yesterdayMonth, finishChoice),

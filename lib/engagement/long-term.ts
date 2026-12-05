@@ -146,7 +146,8 @@ export type RecapFigures = Readonly<{
   through: LocalDate;
   wirdDays: number;
   longest: number;
-  bestMonth: Readonly<{ month: number | string; count: number }> | null;
+  /** GR2-01: with the calendar it counts in, which the recap names. */
+  bestMonth: Readonly<{ month: number | string; count: number; calendar: "hijri" | "gregorian" }> | null;
   pagesReviewed: number;
   juzCompleted: number;
 }>;
@@ -160,8 +161,11 @@ export function recapFiguresOf(
     days: readonly HabitDay[];
     anniversary: LocalDate;
     rules: HabitRules;
-    /** The month a date belongs to: an id to group by and the {{month}} value. */
-    monthOf: (date: LocalDate) => Readonly<{ id: string; value: number | string }>;
+    /**
+     * The month a date belongs to: an id to group by, the {{month}} value and its calendar
+     * (Gregorian when left out).
+     */
+    monthOf: (date: LocalDate) => Readonly<{ id: string; value: number | string; calendar?: "hijri" | "gregorian" }>;
     pagesReviewed: number;
     juzCompleted: number;
   }>,
@@ -171,13 +175,14 @@ export function recapFiguresOf(
   const from = `${year - 1}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
   const inYear = input.days.filter((entry) => entry.localDate >= from && entry.localDate <= through);
   const wird = inYear.filter(isWirdDay);
-  const byMonth = new Map<string, { value: number | string; count: number; last: LocalDate }>();
+  type MonthCount = { value: number | string; calendar: "hijri" | "gregorian"; count: number; last: LocalDate };
+  const byMonth = new Map<string, MonthCount>();
   for (const entry of wird) {
-    const { id, value } = input.monthOf(entry.localDate);
-    const current = byMonth.get(id) ?? { value, count: 0, last: entry.localDate };
-    byMonth.set(id, { value, count: current.count + 1, last: entry.localDate });
+    const { id, value, calendar = "gregorian" } = input.monthOf(entry.localDate);
+    const current = byMonth.get(id) ?? { value, calendar, count: 0, last: entry.localDate };
+    byMonth.set(id, { value, calendar, count: current.count + 1, last: entry.localDate });
   }
-  let best: { value: number | string; count: number; last: LocalDate } | null = null;
+  let best: MonthCount | null = null;
   for (const candidate of byMonth.values()) {
     if (!best || candidate.count > best.count || (candidate.count === best.count && candidate.last > best.last)) {
       best = candidate;
@@ -188,7 +193,7 @@ export function recapFiguresOf(
     through,
     wirdDays: wird.length,
     longest: longestStreak(new Map(inYear.map((entry) => [entry.localDate, entry])), through, input.rules),
-    bestMonth: best ? { month: best.value, count: best.count } : null,
+    bestMonth: best ? { month: best.value, count: best.count, calendar: best.calendar } : null,
     pagesReviewed: input.pagesReviewed,
     juzCompleted: input.juzCompleted,
   };
@@ -217,7 +222,10 @@ export function recapLines(
       ? line("recap.longest", { longestDays: figures.longest }, render("recap.streakNote"))
       : []),
     ...(figures.bestMonth
-      ? line("recap.bestMonth", { month: figures.bestMonth.month, count: figures.bestMonth.count })
+      ? line(figures.bestMonth.calendar === "hijri" ? "recap.bestMonth.hijri" : "recap.bestMonth", {
+          month: figures.bestMonth.month,
+          count: figures.bestMonth.count,
+        })
       : []),
     ...(figures.pagesReviewed > 0 ? line("recap.pages", { n: figures.pagesReviewed }) : []),
     ...(figures.juzCompleted > 0 ? line("recap.juz", { n: figures.juzCompleted }) : []),

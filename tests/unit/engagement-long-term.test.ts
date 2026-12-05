@@ -406,7 +406,7 @@ describe("yearly recap (6.6)", () => {
     });
     // 2026-02-20 to 2026-02-28 are before the window; 1 March to 11 March are inside.
     expect(figures).toMatchObject({ from: "2026-03-01", through: "2027-02-28", wirdDays: 11 + 25, longest: 25 });
-    expect(figures.bestMonth).toEqual({ month: "2026-06", count: 25 });
+    expect(figures.bestMonth).toEqual({ month: "2026-06", count: 25, calendar: "gregorian" });
   });
 });
 

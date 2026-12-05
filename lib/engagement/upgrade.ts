@@ -111,7 +111,9 @@ export async function loadHomeSetupOffer(
               (upgraded || (id === "sleep" && firstDaySleep)) &&
               eligible[id] &&
               !values.has(answeredKey(id)) &&
-              (!SETTING[id] || !values.has(SETTING[id]!)),
+              // GR2-01: Home and the recap store the language's calendar at their first read, so a
+              // stored calendar alone is not an answer; the question and Settings write its key.
+              (!SETTING[id] || id === "monthCalendar" || !values.has(SETTING[id]!)),
           );
     if (!step) return;
     if (step === "permission" || step === "gracePermission") {

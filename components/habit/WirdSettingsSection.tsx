@@ -21,6 +21,7 @@ import { removeAccountExcuseReasons } from "@/lib/habit/excuse-account";
 import { mutedIconColor } from "@/lib/ui/theme-icons";
 import type { AppDatabase } from "@/lib/database/types";
 import { deleteUserSetting, writeUserSetting } from "@/lib/database/user-settings";
+import { dismissUpgrade } from "@/lib/engagement/upgrade";
 import { STREAK_GOAL_OPTIONS } from "@/lib/habit/milestones";
 import { WIRD_MINIMUM_MINUTE_OPTIONS, WIRD_MINIMUM_PAGE_OPTIONS } from "@/lib/habit/minimum";
 import { setRestWeekdays, setStreakGoal } from "@/lib/habit/queries";
@@ -444,7 +445,13 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
             <ToggleGroup<string>
               dir={dir}
               value={effectiveMonthCalendar(settings, language, true)}
-              onValueChange={(value) => save(() => writeUserSetting(db, HABIT_SETTING_KEYS.monthCalendar, value))}
+              onValueChange={(value) =>
+                save(async () => {
+                  await writeUserSetting(db, HABIT_SETTING_KEYS.monthCalendar, value);
+                  // A choice made here answers the upgrade's calendar question too (GR2-01).
+                  await dismissUpgrade(db, "monthCalendar");
+                })
+              }
               items={[
                 { value: "hijri", label: s["set.monthCalendar.hijri"] },
                 { value: "gregorian", label: s["set.monthCalendar.gregorian"] },

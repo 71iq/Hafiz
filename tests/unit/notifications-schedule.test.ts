@@ -1106,11 +1106,22 @@ describe("in-app banner (NOT-03)", () => {
       kind: "ramadan_offer",
       hijriYear: 1448,
       localDate: first,
+      textKey: "notifRamadanOffer",
     });
     // On 4 Ramadan the plan offer is over, so the question shows without an answer.
     await putUserSetting(store.db, "habit_ramadan_plan", JSON.stringify({ year: 1447, pages: 2 }));
     expect(await loadReminderBanner(store.db, { now: at(addDays(first, 3), 12), language: "en" })).toEqual(
-      expect.objectContaining({ kind: "ramadan_offer", hijriYear: 1448 }),
+      expect.objectContaining({ kind: "ramadan_offer", hijriYear: 1448, textKey: "notifRamadanOffer" }),
+    );
+    // GR2-01: "has begun" is for 1 to 7 Ramadan; from the 8th the offer is for the rest of the month.
+    expect(await loadReminderBanner(store.db, { now: at(addDays(first, 6), 12), language: "en" })).toEqual(
+      expect.objectContaining({ kind: "ramadan_offer", textKey: "notifRamadanOffer" }),
+    );
+    expect(await loadReminderBanner(store.db, { now: at(addDays(first, 7), 12), language: "en" })).toEqual(
+      expect.objectContaining({ kind: "ramadan_offer", textKey: "notifRamadanOfferRest" }),
+    );
+    expect(await loadReminderBanner(store.db, { now: at(addDays(first, 24), 12), language: "en" })).toEqual(
+      expect.objectContaining({ kind: "ramadan_offer", textKey: "notifRamadanOfferRest" }),
     );
     // D-32: with the month begun a day earlier where the user lives, 7 Feb is already 1 Ramadan.
     await putUserSetting(store.db, "habit_hijri_offset", "1");

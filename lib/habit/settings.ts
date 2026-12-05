@@ -396,6 +396,28 @@ export function isReminderDevice(settings: Pick<HabitSettings, "reminderDevice">
   return ownKeyId !== null && settings.reminderDevice === ownKeyId;
 }
 
+/**
+ * GR2-01: the language's calendar becomes the stored one at the first month ring or recap read,
+ * so switching the language later never moves the ring or the recap to another calendar. A stored
+ * choice is never changed. Sync keeps the newer write if two devices settle at once; both then read
+ * the stored value. Releases before this branch do not read the key.
+ */
+export async function settleMonthCalendar(
+  db: DatabaseExecutor,
+  settings: Pick<HabitSettings, "monthCalendar">,
+  language: "en" | "ar",
+): Promise<MonthCalendar> {
+  if (settings.monthCalendar !== null) return settings.monthCalendar;
+  const row = await db.getFirstAsync<{ value: string }>(
+    "SELECT value FROM user_settings WHERE key = ? AND deleted_at IS NULL",
+    [HABIT_SETTING_KEYS.monthCalendar],
+  );
+  if (row?.value === "hijri" || row?.value === "gregorian") return row.value;
+  const calendar: MonthCalendar = language === "ar" ? "hijri" : "gregorian";
+  await putUserSetting(db, HABIT_SETTING_KEYS.monthCalendar, calendar);
+  return calendar;
+}
+
 export function effectiveMonthCalendar(
   settings: Pick<HabitSettings, "monthCalendar">,
   language: "en" | "ar",

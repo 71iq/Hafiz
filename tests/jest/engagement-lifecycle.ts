@@ -487,7 +487,7 @@ export function wp03HabitInputs(fixture: Fixture): CaseHabitInputs {
  */
 export function buildCase(
   fixture: Fixture,
-  options: Readonly<{ rules?: HabitRules; habit?: CaseHabitInputs; study?: CaseStudy }> = {},
+  options: Readonly<{ rules?: HabitRules; habit?: CaseHabitInputs; study?: CaseStudy; welcomeBack?: boolean }> = {},
 ): Case {
   const rules = options.rules ?? DEFAULT_HABIT_RULES;
   const habitInputs = options.habit ?? {};
@@ -717,6 +717,7 @@ export function buildCase(
       newLinesLeft: study?.newLinesLeft ?? 0,
       hasMemorized: study?.hasMemorized ?? true,
       showZayt: true,
+      welcomeBack: options.welcomeBack,
       laterAvailable: false,
       // Gregorian unless a fixture asks otherwise, so the ring does not follow the machine's Intl.
       hijri: () => null,

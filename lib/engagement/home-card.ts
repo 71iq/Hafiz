@@ -85,6 +85,11 @@ export type HomeCardInput = Readonly<{
   /** Today's plan work left after the minimum (home.kept), or null when it is not counted in pages. */
   planLeft?: StepAmount | null;
   graceNoteDismissed: boolean;
+  /**
+   * GR2-01: the welcome back is on Home with its own start and lighter-week amounts, so a fresh
+   * start's line names none above them.
+   */
+  welcomeBack?: boolean;
   month?: MonthGoal | null;
   /** D-54: the finish-strong question shows today. */
   finishOffer?: boolean;
@@ -304,6 +309,9 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
     facts.lifetime >= 1 && facts.firstWeekDay === null && dayState !== "DAY-NOPLAN" && dayState !== "DAY-START";
   const monthGoal = ringShows ? (input.month ?? null) : null;
   const monthMetToday = !offAppDay && !!monthGoal && monthGoal.met && doneToday && monthGoal.count === monthGoal.target;
+  // GR2-01: the resolver found nothing left in the plan while the minimum is not met. Today's wird
+  // says no pages are due, so the card asks for no amount either; the Minimum line still names it.
+  const nothingDue = view.step.key === "done";
 
   // The one main line (8.3, 2.9).
   let message: HomeLine;
@@ -312,6 +320,10 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
       message = must("home.noplan", {}, "home.noplan");
       break;
     case "DAY-START":
+      if (nothingDue) {
+        message = must("home.open.nothingDue", {}, "home.open.nothingDue");
+        break;
+      }
       // home.start.memorize names the portion's first range, which Home does not read yet.
       if (input.hafiz && input.planLeft) {
         message = must("home.revision", { fullStep: input.planLeft, minimum: fullMinimum(input.minimum, input.planUnit) }, "home.open.plain", { step });
@@ -326,6 +338,8 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
       const stakeEvening = isStakeKind(view.evening) && now.getTime() >= deadline.eagerStartsAt.getTime();
       if (deadline.phase === "rest") {
         message = must("home.open.rest", { cutoff: tomorrowCutoff }, "home.open.plain", { step });
+      } else if (nothingDue) {
+        message = must("home.open.nothingDue", {}, "home.open.nothingDue");
       } else if (deadline.graceStakeWords && tomorrowCutoff) {
         message = must("home.open.graceStake", { step, makeUpStep: cost, cutoff: tomorrowCutoff }, "home.open", {
           step,
@@ -431,7 +445,11 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
       );
       break;
     case "DAY-FRESH":
-      message = must("home.fresh", { step }, "home.open.plain", { step });
+      // GR2-01: under the welcome back's own amounts, or with nothing due, the line names none.
+      message =
+        input.welcomeBack || nothingDue
+          ? must("home.fresh.plain", {}, "home.fresh.plain")
+          : must("home.fresh", { step }, "home.open.plain", { step });
       break;
   }
 

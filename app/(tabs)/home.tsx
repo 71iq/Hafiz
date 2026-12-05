@@ -709,6 +709,7 @@ export default function HomeScreen() {
     hasMemorized: memorizedCards > 0 || (wird?.memorizedPages ?? 0) > 0,
     showZayt,
     graceNoteDismissed: !!habit && habit.recentGraceDay !== null && graceNoteSeen === habit.recentGraceDay,
+    welcomeBack: welcomeBack === "engagement",
   });
 
   const dismissGraceNote = useCallback(() => {

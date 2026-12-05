@@ -88,7 +88,7 @@ export function WirdReminderBanner({ onStart, wirdStartable = true, streakCardSh
     return (
       // Its own top gap, since it renders nothing when there is no reminder (Home's header sits above).
       <Card elevation="mid" className="mt-4 p-4 gap-3" accessibilityRole="alert">
-        <Text variant="body">{s.notifRamadanOffer}</Text>
+        <Text variant="body">{s[banner.textKey]}</Text>
         <MirroredRow className="flex-wrap gap-2">
           <Button size="sm" className="h-11" onPress={() => choose("after_taraweeh")} label={s.notifRamadanAfterTaraweeh} />
           <Button size="sm" className="h-11" onPress={() => choose("before_suhoor")} label={s.notifRamadanBeforeSuhoor} />

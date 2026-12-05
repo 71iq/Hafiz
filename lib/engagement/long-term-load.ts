@@ -158,7 +158,7 @@ export async function loadRecap(
     today: LocalDate;
     rules: HabitRules;
     plan: HifzPlan | null;
-    monthOf: (date: LocalDate) => Readonly<{ id: string; value: number | string }>;
+    monthOf: Parameters<typeof recapFiguresOf>[0]["monthOf"];
   }>,
 ): Promise<RecapFigures> {
   const through = addDays(input.anniversary, -1);

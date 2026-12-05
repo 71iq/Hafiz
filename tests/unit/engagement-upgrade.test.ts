@@ -59,7 +59,11 @@ it("skips existing settings and respects mixed-client web and language limits", 
   expect(await offer(2, true, "ar")).toEqual({ step: "profile" });
   await dismissUpgrade(store.db, "profile");
   expect(await offer(2, true, "ar")).toBeNull();
+  // GR2-01: Home settles the calendar from the language at its first read; that is not an answer.
+  await writeUserSetting(store.db, "habit_month_calendar", "gregorian");
   expect(await offer(3, true, "en")).toEqual({ step: "monthCalendar" });
+  await dismissUpgrade(store.db, "monthCalendar");
+  expect(await offer(3, true, "en")).toBeNull();
   await writeUserSetting(store.db, "habit_client_min", "1.0.22");
   expect(await offer(4, true, "ar")).toEqual({ step: "sleep" });
 });

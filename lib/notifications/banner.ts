@@ -23,7 +23,7 @@ import { renderNotification, type Language, type TemplateUse } from "@/lib/notif
 import { WIRD_TYPES, type NotificationType, type RamadanAnchor, type ReminderRoute } from "@/lib/notifications/types";
 
 export type ReminderBanner =
-  | Readonly<{ kind: "ramadan_offer"; hijriYear: number; localDate: LocalDate }>
+  | Readonly<{ kind: "ramadan_offer"; hijriYear: number; localDate: LocalDate; textKey: RamadanOfferKey }>
   | Readonly<{
       kind: "reminder";
       type: NotificationType;
@@ -72,6 +72,13 @@ const STATE_FOR_TYPE: Partial<Record<NotificationType, readonly string[]>> = {
 /** Reminders that stay true once today's minimum is met: al-Kahf, and the second sitting while review is left. */
 const SHOWN_WHEN_DONE: ReadonlySet<NotificationType> = new Set<NotificationType>(["friday_kahf", "review_reminder"]);
 
+export type RamadanOfferKey = "notifRamadanOffer" | "notifRamadanOfferRest";
+
+/** GR2-01: "Ramadan has begun" holds for its first week (1 to 7 Ramadan); from the 8th the offer is for the rest of it. */
+export function ramadanOfferKey(hijriDay: number): RamadanOfferKey {
+  return hijriDay <= 7 ? "notifRamadanOffer" : "notifRamadanOfferRest";
+}
+
 /**
  * The in-app reminder for right now (NOT-03). Web always uses it because it cannot schedule; native
  * uses it only while notifications are not allowed. It is the latest reminder due today under the
@@ -108,7 +115,7 @@ export async function loadReminderBanner(
     // One Ramadan card at a time: on 1 to 3 Ramadan the plan offer comes first (GR1-01).
     const planFirst = offered?.hijri_year !== hijri.year && ramadanPlanOfferOpen(hijri, await readRamadanPlan(db).catch(() => null));
     if (offered?.hijri_year !== hijri.year && !planFirst) {
-      return { kind: "ramadan_offer", hijriYear: hijri.year, localDate: today };
+      return { kind: "ramadan_offer", hijriYear: hijri.year, localDate: today, textKey: ramadanOfferKey(hijri.day) };
     }
   }
 

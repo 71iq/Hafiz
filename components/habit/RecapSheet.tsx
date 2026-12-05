@@ -11,7 +11,7 @@ import { recapLines, recapShareParts, type RecapFigures } from "@/lib/engagement
 import { loadRecap } from "@/lib/engagement/long-term-load";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
 import type { HabitOverview } from "@/lib/habit/queries";
-import { effectiveMonthCalendar } from "@/lib/habit/settings";
+import { effectiveMonthCalendar, settleMonthCalendar, type MonthCalendar } from "@/lib/habit/settings";
 import { readHifzPlan } from "@/lib/hifz/plan";
 import type { UIStrings } from "@/lib/i18n/strings";
 import { hijriDateOf } from "@/lib/notifications/ramadan";
@@ -56,26 +56,26 @@ export function RecapSheet({
     if (!open) return;
     let live = true;
     const hijri = (date: LocalDate) => hijriDateOf(addDays(date, settings.hijriOffset));
-    const calendar = effectiveMonthCalendar(settings, language, hijri(anniversary) !== null);
-    const monthOf = (date: LocalDate) => {
+    const monthOf = (calendar: MonthCalendar) => (date: LocalDate) => {
       const h = calendar === "hijri" ? hijri(date) : null;
-      if (h) return { id: `h:${h.year}-${h.month}`, value: h.month };
+      if (h) return { id: `h:${h.year}-${h.month}`, value: h.month, calendar: "hijri" as const };
       const [year, month] = date.split("-").map(Number);
       const name = new Date(Date.UTC(year, month - 1, 15)).toLocaleDateString(language === "ar" ? "ar" : "en", {
         month: "long",
         timeZone: "UTC",
       });
-      return { id: `g:${date.slice(0, 7)}`, value: name };
+      return { id: `g:${date.slice(0, 7)}`, value: name, calendar: "gregorian" as const };
     };
-    readHifzPlan(db)
-      .then((plan) =>
+    // GR2-01: the recap counts in the settled calendar, so both languages name the same best month.
+    Promise.all([readHifzPlan(db), settleMonthCalendar(db, settings, language)])
+      .then(([plan, stored]) =>
         loadRecap(db, {
           days: overview.days,
           anniversary,
           today: overview.today,
           rules: settings.rules,
           plan,
-          monthOf,
+          monthOf: monthOf(effectiveMonthCalendar({ monthCalendar: stored }, language, hijri(anniversary) !== null)),
         }),
       )
       .then((next) => {

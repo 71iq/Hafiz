@@ -25,7 +25,7 @@ import { markTogetherMilestone, subscribeLinksChanged } from "@/lib/engagement/l
 import { offAppQueue } from "@/lib/habit/off-app-queue";
 import { recordOffAppDay, type HabitOverview } from "@/lib/habit/queries";
 import { createId } from "@/lib/id";
-import { HABIT_SETTING_KEYS } from "@/lib/habit/settings";
+import { HABIT_SETTING_KEYS, settleMonthCalendar } from "@/lib/habit/settings";
 import { emitHabitChanged } from "@/lib/habit/use-habit-overview";
 import { addDays } from "@/lib/habit/dates";
 import { requestHomeLater } from "@/lib/notifications/schedule";
@@ -66,6 +66,10 @@ export function useHomeCard(
   useEffect(() => {
     if (!overview) return;
     let live = true;
+    // GR2-01: the ring's calendar is settled from the language at the first read, then kept.
+    settleMonthCalendar(db, overview.settings, inputs.language).catch((error: unknown) =>
+      console.warn("[Habit] Could not settle the month calendar:", error),
+    );
     loadHomeCardContext(db, overview)
       .then((value) => {
         if (!live) return;
@@ -79,6 +83,8 @@ export function useHomeCard(
     return () => {
       live = false;
     };
+    // The language only seeds an unset calendar once; a language change alone need not reload.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [db, overview, reload]);
 
   // 6.9, 3.17: a link pull that changed the buddy row or brought a cheer reloads the card.
@@ -123,6 +129,7 @@ export function useHomeCard(
       inputs.hasMemorized,
       inputs.showZayt,
       inputs.graceNoteDismissed,
+      inputs.welcomeBack,
       inputs.hijri,
     ],
   );
