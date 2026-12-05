@@ -467,7 +467,33 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
     expect(set("TAPS")).toEqual([...WIDGET_TAPS].sort());
     expect(set("LINE_TAPS")).toEqual([...WIDGET_LINE_TAPS].sort());
     expect(kotlin).toContain(`const val MAX_TIER = ${WIDGET_MAX_TIER}`);
-    expect(kotlin).toContain("const val VERSION = 4");
+    expect(kotlin).toContain("const val VERSION = 5");
+  });
+
+  it("parses and draws the 4 by 2 month ring: above the week row when tall, in its place otherwise (GR1-06, 4.5)", () => {
+    const widget = (name: string) =>
+      fs.readFileSync(path.join(root, `android/app/src/main/java/com/anonymous/hafiz/widget/${name}`), "utf8");
+    const layout = (name: string) => fs.readFileSync(path.join(root, `android/app/src/main/res/layout/${name}.xml`), "utf8");
+    const parser = widget("WidgetTimeline.kt");
+    expect(parser).toContain('private val MONTH_KEYS = setOf("label", "short", "percent")');
+    expect(parser).toMatch(/"week",\s+"month", "contentDescription"/);
+    const renderer = widget("WidgetRenderer.kt");
+    for (const bucket of ["TALL_ROOMY", "TALL"]) {
+      expect(new RegExp(`${bucket}\\(R\\.layout[^\\n]*monthView = true, monthWithWeek = true`).test(renderer)).toBe(true);
+    }
+    for (const bucket of ["WIDE_ROOMY", "WIDE", "WIDE_LOW"]) {
+      const line = new RegExp(`\\n    ${bucket}\\(R\\.layout[^\\n]*`).exec(renderer)![0];
+      expect(line).toContain("monthView = true");
+      expect(line).not.toContain("monthWithWeek = true");
+    }
+    expect(renderer).toContain("R.drawable.hafiz_widget_month_ring_dark else R.drawable.hafiz_widget_month_ring");
+    for (const name of ["hafiz_widget_wide_tall", "hafiz_widget_wide", "hafiz_widget_wide_roomy", "hafiz_widget_wide_low"]) {
+      expect(layout(name)).toContain('layout="@layout/hafiz_widget_month"');
+    }
+    const month = layout("hafiz_widget_month");
+    expect(month).toContain('android:id="@+id/widget_month_label"');
+    expect(month).toContain('android:maxLines="1"');
+    expect(month).toContain('android:visibility="gone"');
   });
 
   it("declares the four receivers unexported, boot completed, and no exact alarms for the widget", () => {

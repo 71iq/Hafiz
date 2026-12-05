@@ -58,6 +58,7 @@
           "label": "M"
         }
       ],
+      "month": null,
       "contentDescription": "Your move: 1 page. Plan 3 pages; minimum 1 page. Streak: 12 days. Double tap to open today's wird.",
       "tap": "wird",
       "lineTap": null,
@@ -107,6 +108,7 @@
           "label": "M"
         }
       ],
+      "month": null,
       "contentDescription": "Your move: 1 page. Plan 3 pages; minimum 1 page. Streak: 12 days. Double tap to open today's wird.",
       "tap": "wird",
       "lineTap": null,
@@ -156,6 +158,7 @@
           "label": "M"
         }
       ],
+      "month": null,
       "contentDescription": "Your move: 1 page. Plan 3 pages; minimum 1 page. Streak: 12 days. Double tap to open today's wird.",
       "tap": "wird",
       "lineTap": null,
@@ -205,6 +208,7 @@
           "label": "M"
         }
       ],
+      "month": null,
       "contentDescription": "2 days to 14 days. Plan 3 pages; minimum 1 page. Streak: 12 days. Double tap to open today's wird.",
       "tap": "wird",
       "lineTap": null,
@@ -254,6 +258,7 @@
           "label": "M"
         }
       ],
+      "month": null,
       "contentDescription": "Night! Make up till 12:30 PM. 11 wird days so far. Streak: 12 days. Double tap to open today's wird.",
       "tap": "wird",
       "lineTap": null,
@@ -303,6 +308,7 @@
           "label": "T"
         }
       ],
+      "month": null,
       "contentDescription": "Yesterday counts till 12:30 PM. If not, a grace day covers it. Streak: 12 days. Double tap to open Hafiz.",
       "tap": "wird",
       "lineTap": null,
@@ -352,6 +358,7 @@
           "label": "T"
         }
       ],
+      "month": null,
       "contentDescription": "All it takes: 1 page. 11 wird days so far. Streak: 13 days. Double tap to open today's wird.",
       "tap": "wird",
       "lineTap": null,
@@ -401,6 +408,7 @@
           "label": "T"
         }
       ],
+      "month": null,
       "contentDescription": "All it takes: 1 page. 11 wird days so far. Streak: 13 days. Double tap to open today's wird.",
       "tap": "wird",
       "lineTap": null,
@@ -450,6 +458,7 @@
           "label": "T"
         }
       ],
+      "month": null,
       "contentDescription": "Tonight: 1 page. 11 wird days so far. Streak: 13 days. Double tap to open today's wird.",
       "tap": "wird",
       "lineTap": null,
@@ -499,6 +508,7 @@
           "label": "T"
         }
       ],
+      "month": null,
       "contentDescription": "Tonight or 2 pages tomorrow. 11 wird days so far. Streak: 13 days. Double tap to open today's wird.",
       "tap": "wird",
       "lineTap": null,
@@ -548,6 +558,7 @@
           "label": "T"
         }
       ],
+      "month": null,
       "contentDescription": "Night! Make up till 12:30 PM. 11 wird days so far. Streak: 13 days. Double tap to open today's wird.",
       "tap": "wird",
       "lineTap": null,
@@ -597,6 +608,7 @@
           "label": "W"
         }
       ],
+      "month": null,
       "contentDescription": "Yesterday counts till 12:30 PM. Streak: 13 days. Double tap to open Hafiz.",
       "tap": "wird",
       "lineTap": null,
@@ -646,6 +658,7 @@
           "label": "W"
         }
       ],
+      "month": null,
       "contentDescription": "Rescue window: till 12:30 PM. Streak: 13 days. Double tap to open Hafiz.",
       "tap": "wird",
       "lineTap": null,
@@ -695,6 +708,7 @@
           "label": "W"
         }
       ],
+      "month": null,
       "contentDescription": "Make up till 12:30 PM. Streak: 13 days. Double tap to open Hafiz.",
       "tap": "wird",
       "lineTap": null,
@@ -744,6 +758,7 @@
           "label": "W"
         }
       ],
+      "month": null,
       "contentDescription": "3 days bring it back. Double tap to open today's wird.",
       "tap": "wird",
       "lineTap": null,
@@ -793,6 +808,7 @@
           "label": "W"
         }
       ],
+      "month": null,
       "contentDescription": "3 days bring it back. Double tap to open today's wird.",
       "tap": "wird",
       "lineTap": null,
@@ -842,6 +858,7 @@
           "label": "W"
         }
       ],
+      "month": null,
       "contentDescription": "3 days bring it back. Double tap to open today's wird.",
       "tap": "wird",
       "lineTap": null,
@@ -891,6 +908,7 @@
           "label": "T"
         }
       ],
+      "month": null,
       "contentDescription": "Full wird, 2 days. Double tap to open today's wird.",
       "tap": "wird",
       "lineTap": null,
@@ -940,6 +958,7 @@
           "label": "T"
         }
       ],
+      "month": null,
       "contentDescription": "Full wird, 2 days. Double tap to open today's wird.",
       "tap": "wird",
       "lineTap": null,
@@ -989,6 +1008,7 @@
           "label": "T"
         }
       ],
+      "month": null,
       "contentDescription": "Full wird, 2 days. Double tap to open today's wird.",
       "tap": "wird",
       "lineTap": null,
@@ -1038,6 +1058,7 @@
           "label": "T"
         }
       ],
+      "month": null,
       "contentDescription": "Full wird, 2 days. Double tap to open today's wird.",
       "tap": "wird",
       "lineTap": null,
@@ -1087,6 +1108,7 @@
           "label": "T"
         }
       ],
+      "month": null,
       "contentDescription": "Full wird, 2 days. Double tap to open today's wird.",
       "tap": "wird",
       "lineTap": null,
@@ -1136,6 +1158,7 @@
           "label": "F"
         }
       ],
+      "month": null,
       "contentDescription": "Fresh start: 1 page. 11 wird days so far. Double tap to open today's wird.",
       "tap": "wird",
       "lineTap": null,
@@ -1185,6 +1208,7 @@
           "label": "F"
         }
       ],
+      "month": null,
       "contentDescription": "Fresh start: 1 page. 11 wird days so far. Double tap to open today's wird.",
       "tap": "wird",
       "lineTap": null,
@@ -1234,6 +1258,7 @@
           "label": "F"
         }
       ],
+      "month": null,
       "contentDescription": "Fresh start: 1 page. 11 wird days so far. Double tap to open today's wird.",
       "tap": "wird",
       "lineTap": null,
@@ -1283,6 +1308,7 @@
           "label": "F"
         }
       ],
+      "month": null,
       "contentDescription": "Fresh start: 1 page. 11 wird days so far. Double tap to open today's wird.",
       "tap": "wird",
       "lineTap": null,
@@ -1332,6 +1358,7 @@
           "label": "F"
         }
       ],
+      "month": null,
       "contentDescription": "Fresh start: 1 page. 11 wird days so far. Double tap to open today's wird.",
       "tap": "wird",
       "lineTap": null,
@@ -1381,6 +1408,7 @@
           "label": "S"
         }
       ],
+      "month": null,
       "contentDescription": "Fresh start: 1 page. 11 wird days so far. Double tap to open today's wird.",
       "tap": "wird",
       "lineTap": null,
@@ -1430,6 +1458,7 @@
           "label": "S"
         }
       ],
+      "month": null,
       "contentDescription": "Fresh start: 1 page. 11 wird days so far. Double tap to open today's wird.",
       "tap": "wird",
       "lineTap": null,
@@ -1479,6 +1508,7 @@
           "label": "S"
         }
       ],
+      "month": null,
       "contentDescription": "Fresh start: 1 page. 11 wird days so far. Double tap to open today's wird.",
       "tap": "wird",
       "lineTap": null,
@@ -1528,6 +1558,7 @@
           "label": "S"
         }
       ],
+      "month": null,
       "contentDescription": "Fresh start: 1 page. 11 wird days so far. Double tap to open today's wird.",
       "tap": "wird",
       "lineTap": null,
@@ -1577,6 +1608,7 @@
           "label": "S"
         }
       ],
+      "month": null,
       "contentDescription": "Fresh start: 1 page. 11 wird days so far. Double tap to open today's wird.",
       "tap": "wird",
       "lineTap": null,
@@ -1626,6 +1658,7 @@
           "label": "S"
         }
       ],
+      "month": null,
       "contentDescription": "Fresh start: 1 page. 11 wird days so far. Double tap to open Hafiz.",
       "tap": "home",
       "lineTap": null,
@@ -1675,6 +1708,7 @@
           "label": "S"
         }
       ],
+      "month": null,
       "contentDescription": "Fresh start: 1 page. 11 wird days so far. Double tap to open Hafiz.",
       "tap": "home",
       "lineTap": null,
@@ -1724,6 +1758,7 @@
           "label": "S"
         }
       ],
+      "month": null,
       "contentDescription": "Fresh start: 1 page. 11 wird days so far. Double tap to open Hafiz.",
       "tap": "home",
       "lineTap": null,
@@ -1773,6 +1808,7 @@
           "label": "S"
         }
       ],
+      "month": null,
       "contentDescription": "Fresh start: 1 page. 11 wird days so far. Double tap to open Hafiz.",
       "tap": "home",
       "lineTap": null,
@@ -1822,6 +1858,7 @@
           "label": "S"
         }
       ],
+      "month": null,
       "contentDescription": "Fresh start: 1 page. 11 wird days so far. Double tap to open Hafiz.",
       "tap": "home",
       "lineTap": null,

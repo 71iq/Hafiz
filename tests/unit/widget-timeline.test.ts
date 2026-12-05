@@ -81,20 +81,20 @@ describe("widget timeline example (spec 7.3, engagement 4)", () => {
     if (process.env.UPDATE_WIDGET_FIXTURE) {
       const write = (name: string, value: unknown) =>
         fs.writeFileSync(path.join(FIXTURES, name), `${JSON.stringify(value, null, 2)}\n`);
-      write("timeline-v4-valid.json", timeline);
+      write("timeline-v5-valid.json", timeline);
       const entries = timeline.entries.map((entry) => ({ ...entry }));
       [entries[1].startsAt, entries[2].startsAt] = [entries[2].startsAt, entries[1].startsAt];
-      write("timeline-v4-invalid-order.json", { ...timeline, entries });
-      write("timeline-v4-invalid-version.json", { ...timeline, version: 3 });
+      write("timeline-v5-invalid-order.json", { ...timeline, entries });
+      write("timeline-v5-invalid-version.json", { ...timeline, version: 4 });
     }
-    const fixture = fs.readFileSync(path.join(FIXTURES, "timeline-v4-valid.json"), "utf8");
+    const fixture = fs.readFileSync(path.join(FIXTURES, "timeline-v5-valid.json"), "utf8");
     expect(fixture).toBe(`${JSON.stringify(timeline, null, 2)}\n`);
     expect(serializeWidgetTimeline(timeline)).toBe(JSON.stringify(JSON.parse(fixture)));
   });
 
-  it("is a version 4 timeline whose open day climbs calm, steady, then rests at R_day", () => {
+  it("is a version 5 timeline whose open day climbs calm, steady, then rests at R_day", () => {
     const timeline = build(exampleInput());
-    expect(timeline).toMatchObject({ version: 4, timeZone: "Asia/Riyadh", language: "en", direction: "ltr" });
+    expect(timeline).toMatchObject({ version: 5, timeZone: "Asia/Riyadh", language: "en", direction: "ltr" });
     const today = entriesOn(timeline, D).map((entry) => [entry.state, entry.level]);
     expect(today[0]).toEqual(["open_day", "calm"]);
     expect(today).toContainEqual(["open_day", "steady"]);

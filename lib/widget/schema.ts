@@ -69,6 +69,9 @@ const entrySchema = z
     later: text(1, 48).nullable(),
     laterChip: text(1, 16).nullable(),
     week: z.array(z.strictObject({ mark: z.enum(WIDGET_DAY_MARKS), label: text(1, 3) })).length(WIDGET_WEEK_DAYS),
+    month: z
+      .strictObject({ label: text(1, 40), short: text(1, 16), percent: z.number().int().min(0).max(100) })
+      .nullable(),
     contentDescription: text(1, 400),
     tap: z.enum(WIDGET_TAPS),
     lineTap: z.enum(WIDGET_LINE_TAPS).nullable(),

@@ -76,16 +76,27 @@ object WidgetRenderer {
     /** The width widget_line can count on at the ideal size, in dp, with Zayt and without. */
     val lineDp: Float = 100f,
     val lineDpPlain: Float = 100f,
+    /**
+     * Engagement 4.5, 6.6: the layout has widget_month, the month ring. The tall sizes show it above
+     * the week row; the 170 dp and 130 dp sizes show it in the week row's place, so the column never
+     * grows past what the week row took (font scale 1.3 included).
+     */
+    val monthView: Boolean = false,
+    val monthWithWeek: Boolean = false,
+    /** The width the month label can count on beside the ring, in dp, with Zayt and without. */
+    val monthDp: Float = 0f,
+    val monthDpPlain: Float = 0f,
   ) {
     // Both width bands switch to the tall composition at the same height on a resizing launcher.
     // Engagement 4.5: the 4 by 2 sizes with room (TALL, WIDE_ROOMY and WIDE, which WIDE_ROOMY mirrors)
-    // keep the week row and show the Later time. The month ring waits for the month goal (WP-19).
-    TALL_ROOMY(R.layout.hafiz_widget_wide_tall, R.layout.hafiz_widget_wide_roomy_plain, R.layout.hafiz_widget_wide_roomy_plain_system, 320f, 210f, wideScene = true, weekView = true, art = true, lineWithCount = true, laterView = true, lineSp = 15f, lineMaxLines = 3, lineDp = 108f, lineDpPlain = 108f, propView = true),
-    TALL(R.layout.hafiz_widget_wide_tall, R.layout.hafiz_widget_wide_plain, R.layout.hafiz_widget_wide_plain_system, 250f, 210f, wideScene = true, weekView = true, art = true, lineWithCount = true, laterView = true, lineSp = 15f, lineMaxLines = 3, lineDp = 108f, lineDpPlain = 108f, propView = true),
-    WIDE_ROOMY(R.layout.hafiz_widget_wide_roomy, R.layout.hafiz_widget_wide_roomy_plain, R.layout.hafiz_widget_wide_roomy_plain_system, 320f, 170f, wideScene = true, weekView = true, art = true, lineWithCount = true, laterView = true, lineSp = 15f, lineDp = 127f, lineDpPlain = 300f),
-    WIDE(R.layout.hafiz_widget_wide, R.layout.hafiz_widget_wide_plain, R.layout.hafiz_widget_wide_plain_system, 250f, 170f, wideScene = true, weekView = true, art = true, lineWithCount = true, laterView = true, lineSp = 15f, lineDp = 110f, lineDpPlain = 230f),
+    // keep the week row and show the Later time. The month ring (GR1-06) sits above the week row on the
+    // tall sizes and takes its place on the others.
+    TALL_ROOMY(R.layout.hafiz_widget_wide_tall, R.layout.hafiz_widget_wide_roomy_plain, R.layout.hafiz_widget_wide_roomy_plain_system, 320f, 210f, wideScene = true, weekView = true, art = true, lineWithCount = true, laterView = true, lineSp = 15f, lineMaxLines = 3, lineDp = 108f, lineDpPlain = 108f, propView = true, monthView = true, monthWithWeek = true, monthDp = 266f, monthDpPlain = 266f),
+    TALL(R.layout.hafiz_widget_wide_tall, R.layout.hafiz_widget_wide_plain, R.layout.hafiz_widget_wide_plain_system, 250f, 210f, wideScene = true, weekView = true, art = true, lineWithCount = true, laterView = true, lineSp = 15f, lineMaxLines = 3, lineDp = 108f, lineDpPlain = 108f, propView = true, monthView = true, monthWithWeek = true, monthDp = 196f, monthDpPlain = 196f),
+    WIDE_ROOMY(R.layout.hafiz_widget_wide_roomy, R.layout.hafiz_widget_wide_roomy_plain, R.layout.hafiz_widget_wide_roomy_plain_system, 320f, 170f, wideScene = true, weekView = true, art = true, lineWithCount = true, laterView = true, lineSp = 15f, lineDp = 127f, lineDpPlain = 300f, monthView = true, monthDp = 101f, monthDpPlain = 274f),
+    WIDE(R.layout.hafiz_widget_wide, R.layout.hafiz_widget_wide_plain, R.layout.hafiz_widget_wide_plain_system, 250f, 170f, wideScene = true, weekView = true, art = true, lineWithCount = true, laterView = true, lineSp = 15f, lineDp = 110f, lineDpPlain = 230f, monthView = true, monthDp = 84f, monthDpPlain = 204f),
     // A 4 x 2 on a launcher with short rows keeps its week row (the provider's minimum is 130 dp).
-    WIDE_LOW(R.layout.hafiz_widget_wide_low, R.layout.hafiz_widget_wide_low_plain, R.layout.hafiz_widget_wide_low_plain_system, 250f, 130f, wideScene = true, weekView = true, art = true, lineWithCount = true, lineDp = 110f, lineDpPlain = 230f),
+    WIDE_LOW(R.layout.hafiz_widget_wide_low, R.layout.hafiz_widget_wide_low_plain, R.layout.hafiz_widget_wide_low_plain_system, 250f, 130f, wideScene = true, weekView = true, art = true, lineWithCount = true, lineDp = 110f, lineDpPlain = 230f, monthView = true, monthDp = 84f, monthDpPlain = 204f),
     TILE(R.layout.hafiz_widget_tile, R.layout.hafiz_widget_tile_plain, R.layout.hafiz_widget_tile_plain_system, 130f, 130f, wideScene = false, weekView = false, art = true, lineWithCount = true, lineDp = 110f, lineDpPlain = 110f, propView = true),
     // Below 130 dp a line would cut Zayt's face, so the smallest tile with Zayt keeps the flame, count
     // and Zayt; the plain tile keeps its line.
@@ -330,7 +341,13 @@ object WidgetRenderer {
         views.setOnClickPendingIntent(R.id.widget_later, laterIntent(context))
       }
     }
-    if (bucket.weekView) showWeek(views, entry.week, weekColors, night)
+    // Engagement 4.5: the month ring, or the week row, or both on the tall sizes; never both elsewhere.
+    val month = entry.month?.takeIf { bucket.monthView }
+    if (bucket.monthView) showMonth(context, views, bucket, month, sky, colors, zayt != null, night)
+    if (bucket.weekView) {
+      if (month != null && !bucket.monthWithWeek) views.setViewVisibility(R.id.widget_week, View.GONE)
+      else showWeek(views, entry.week, weekColors, night)
+    }
 
     views.setViewVisibility(R.id.widget_art, if (zayt == null) View.GONE else View.VISIBLE)
     if (zayt != null) WidgetZayt.forEntry(entry).bind(views, motion)
@@ -370,6 +387,99 @@ object WidgetRenderer {
       if (label.day != 0) setColor(views, WEEK_MARKS[index], "setColorFilter", tint, night)
     }
   }
+
+  /**
+   * Engagement 4.5, 6.6 (GR1-06): the month ring and its label. The ring is drawn here at the share
+   * filled, in the sky's or the theme's ink, and the month-ring mark stands for a met month. The label
+   * is w.note.month where it fits on one line at the system font scale, else the count alone, else
+   * none; the spoken label always carries w.note.month.
+   */
+  private fun showMonth(
+    context: Context,
+    views: RemoteViews,
+    bucket: Bucket,
+    month: WidgetMonth?,
+    sky: Sky?,
+    colors: WidgetColors?,
+    withZayt: Boolean,
+    night: Boolean,
+  ) {
+    views.setViewVisibility(R.id.widget_month, if (month == null) View.GONE else View.VISIBLE)
+    if (month == null) return
+    val width = if (withZayt) bucket.monthDp else bucket.monthDpPlain
+    val label = listOf(month.label, month.short).firstOrNull { textFits(context, it, MONTH_LABEL_SP, width) }
+    showText(views, R.id.widget_month_label, label)
+    // Ink: the sky's secondary and lit colors, the fixed theme's, or the launcher's day and night ones.
+    val ink: Tone<Int>
+    val fill: Tone<Int>
+    val darkMark: Tone<Boolean>
+    when {
+      sky != null -> {
+        ink = sky.ink { it.secondary }
+        fill = sky.ink { if (it.light) it.lit else it.primary }
+        darkMark = sky.ink { it.light }
+      }
+      colors != null -> {
+        ink = Tone.of(colors.textSecondary)
+        fill = Tone.of(colors.accent)
+        darkMark = Tone.of(Color.luminance(colors.surface) < 0.5f)
+      }
+      else -> {
+        ink = Tone(systemColor(context, R.color.hafiz_widget_text_secondary, false), systemColor(context, R.color.hafiz_widget_text_secondary, true))
+        fill = Tone(systemColor(context, R.color.hafiz_widget_accent, false), systemColor(context, R.color.hafiz_widget_accent, true))
+        darkMark = Tone(false, true)
+      }
+    }
+    if (label != null && (sky != null || colors != null)) setColor(views, R.id.widget_month_label, "setTextColor", ink, night)
+    if (month.percent >= 100) {
+      setImage(context, views, R.id.widget_month_ring, darkMark.map { if (it) R.drawable.hafiz_widget_month_ring_dark else R.drawable.hafiz_widget_month_ring }, night)
+      return
+    }
+    val day = ringBitmap(context, month.percent, fill.day, ink.day)
+    val nightRing = if (fill.night == fill.day && ink.night == ink.day) day else ringBitmap(context, month.percent, fill.night, ink.night)
+    if (nightRing === day || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+      views.setImageViewBitmap(R.id.widget_month_ring, if (night) nightRing else day)
+    } else {
+      views.setIcon(R.id.widget_month_ring, "setImageIcon", Icon.createWithBitmap(day), Icon.createWithBitmap(nightRing))
+    }
+  }
+
+  /** The ring at `percent`, 20 dp at 2 px per dp: a faint full track and the filled arc from the top. */
+  private fun ringBitmap(context: Context, percent: Int, fill: Int, track: Int): Bitmap {
+    val size = (MONTH_RING_DP * 2).toInt()
+    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val stroke = size * 0.16f
+    val bounds = RectF(stroke / 2, stroke / 2, size - stroke / 2, size - stroke / 2)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = stroke; strokeCap = Paint.Cap.ROUND }
+    paint.color = Color.argb(70, Color.red(track), Color.green(track), Color.blue(track))
+    canvas.drawOval(bounds, paint)
+    if (percent > 0) {
+      paint.color = fill
+      // RTL keeps the clockwise fill: a ring has no reading direction.
+      canvas.drawArc(bounds, -90f, 360f * percent / 100f, false, paint)
+    }
+    return bitmap
+  }
+
+  private fun systemColor(context: Context, id: Int, night: Boolean): Int {
+    val configuration = Configuration(context.resources.configuration)
+    configuration.uiMode = (configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
+      (if (night) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO)
+    return context.createConfigurationContext(configuration).getColor(id)
+  }
+
+  /** Whether `text` fits on one line of `sp` text at the system font scale within `width` dp. */
+  private fun textFits(context: Context, text: String, sp: Float, width: Float): Boolean {
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+      textSize = sp * context.resources.configuration.fontScale
+    }
+    return paint.measureText(text) <= width
+  }
+
+  private const val MONTH_LABEL_SP = 12f
+  private const val MONTH_RING_DP = 20f
 
   /** A value for a light phone and one for a phone in night mode. */
   private data class Tone<T>(val day: T, val night: T) {

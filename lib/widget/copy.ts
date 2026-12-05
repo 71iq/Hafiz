@@ -5,6 +5,7 @@ import type { EngagementTimes } from "@/lib/engagement/clock";
 import type { RealDeadline } from "@/lib/engagement/deadline";
 import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import type { EveningKind } from "@/lib/engagement/evening";
+import type { MonthGoal } from "@/lib/engagement/month";
 import { isLifetimeMilestone, type EngagementFacts } from "@/lib/engagement/facts";
 import { dayInstant, selectDatedLine, type LineUse } from "@/lib/engagement/select";
 import { welcomeBackTier } from "@/lib/engagement/welcome-back";
@@ -64,6 +65,8 @@ export type WidgetMoment = Readonly<{
   /** The date's evening kind, or null when the evening is not open. */
   evening: EveningKind | null;
   deadline: RealDeadline;
+  /** 6.6: the month goal on this date, for the 4 by 2 month ring; null or absent while it is off. */
+  month?: MonthGoal | null;
 }>;
 
 /** A Later reminder waiting on this device (notif_remind_later). */
@@ -657,6 +660,9 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
   const date = clock.dateOf(at);
   const stakeKind = moment.evening === "streakStake" || moment.evening === "graceStake" ? moment.evening : null;
   const [scene, poseSet] = widgetArt(state, entryLevel, at, clock, times, stakeKind);
+  // 5.3 (GR1-06): the day the month ring fills, the done widget holds the milestone still, as Home does.
+  const monthMetToday =
+    state === "done" && facts.monthGoal?.filledNow === true && snapshot.streak.doneToday && !facts.offAppToday;
 
   // The count: the streak, or wird days with Show streak off; begin and fresh starts never show 0.
   // While earning back it is the streak Home shows at that minute (P-05, 2.9.1), not the held run.
@@ -872,15 +878,30 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
         ? renderCopy("w.a11y.streak", { days: formatDays(length, language) }, { language })
         : renderCopy("w.note.lifetime", { lifetime }, { language });
 
-  // 8.7 w.a11y: the line, the Later time, the note, the count and what a double tap does.
-  const label = (action: string) => joinSentences([line, later, note, countLabel, action]);
+  // 4.5, 6.6 (GR1-06): the month ring while the goal can still fill or has filled, as Home and the
+  // session end show it. Show numbers off hides its count, so it hides the ring too (WIDGET-07).
+  const goal = moment.month ?? null;
+  const monthValues = goal ? { count: goal.count, target: goal.target } : null;
+  const monthLabel = monthValues ? renderCopy("w.note.month", monthValues, { language }) : null;
+  const monthShort = monthValues ? renderCopy("w.month.short", monthValues, { language }) : null;
+  const month =
+    showNumbers && goal && goal.planned > 0 && goal.target > 0 && (goal.met || goal.stillPossible) && monthLabel && monthShort
+      ? {
+          label: monthLabel,
+          short: monthShort,
+          percent: goal.met ? 100 : Math.max(0, Math.min(99, Math.floor((goal.count / goal.target) * 100))),
+        }
+      : null;
+
+  // 8.7 w.a11y: the line, the Later time, the note, the month, the count and what a double tap does.
+  const label = (action: string) => joinSentences([line, later, note, month?.label ?? null, countLabel, action]);
 
   return {
     content: {
       state,
       level: entryLevel,
       scene,
-      pose: input.showZayt ? widgetPose(poseSet, date, scene) : null,
+      pose: input.showZayt ? widgetPose(monthMetToday ? "milestone" : poseSet, date, scene) : null,
       flame,
       tier: Math.min(WIDGET_MAX_TIER, facts.lifetimeTier),
       count,
@@ -890,6 +911,7 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
       later,
       laterChip,
       week: widgetWeek(projection.days, date, todayLit, language),
+      month,
       // While yesterday is open the tap goes to its make-up, so the label does not say "today's wird".
       contentDescription: label(tap === "wird" && state !== "make_up" ? s["w.a11y.open"] : s["w.a11y.home"]),
       tap,

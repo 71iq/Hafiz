@@ -6,7 +6,7 @@
  * JS and native ship together in each APK, so a stored timeline of another version only shows the
  * neutral state until the app publishes again.
  */
-export const WIDGET_TIMELINE_VERSION = 4;
+export const WIDGET_TIMELINE_VERSION = 5;
 export const WIDGET_HORIZON_DAYS = 7;
 export const WIDGET_MAX_ENTRIES = 64;
 export const WIDGET_MAX_BYTES = 65_536;
@@ -118,6 +118,13 @@ export type WidgetDayMark = (typeof WIDGET_DAY_MARKS)[number];
 /** A day of the week row: its mark and its one-letter weekday in the interface language. */
 export type WidgetWeekDay = Readonly<{ mark: WidgetDayMark; label: string }>;
 
+/**
+ * Engagement 4.5, 6.6 (GR1-06): the month ring on the 4 by 2 sizes. `label` is w.note.month and
+ * `short` w.month.short, for a size where the label does not fit beside the ring; `percent` is the
+ * share of the target filled, 0 to 100, and 100 shows the month-ring mark.
+ */
+export type WidgetMonth = Readonly<{ label: string; short: string; percent: number }>;
+
 /** "#RRGGBB", upper case. */
 export type WidgetColors = Readonly<{
   surface: string;
@@ -161,6 +168,8 @@ export type WidgetEntry = Readonly<{
   laterChip: string | null;
   /** The last 7 local days, oldest first and today last, for the 4 by 2 widget. */
   week: readonly WidgetWeekDay[];
+  /** v5: the month ring while the month goal is on and can still fill or has filled, with numbers shown; else null. */
+  month: WidgetMonth | null;
   /** The spoken label, ending with what `tap` opens. */
   contentDescription: string;
   tap: WidgetEntryTap;

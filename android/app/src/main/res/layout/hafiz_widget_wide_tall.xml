@@ -108,6 +108,14 @@
                 </FrameLayout>
             </FrameLayout>
         </LinearLayout>
+        <!-- Engagement 4.5: the tall sizes show the month ring above the week row. -->
+        <include
+            layout="@layout/hafiz_widget_month"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="14dp"
+            android:layout_marginEnd="14dp"
+            android:layout_marginBottom="2dp"/>
         <include
             layout="@layout/hafiz_widget_week"
             android:layout_width="match_parent"

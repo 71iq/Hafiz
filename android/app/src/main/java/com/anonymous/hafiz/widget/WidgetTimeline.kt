@@ -24,6 +24,12 @@ data class WidgetColors(
 /** One day of the 4 by 2 widget's week row. */
 data class WidgetDay(val mark: String, val label: String)
 
+/**
+ * Engagement 4.5, 6.6 (v5): the 4 by 2 month ring. `label` is w.note.month, `short` its count alone
+ * for a size where the label does not fit, `percent` the share filled; 100 shows the month-ring mark.
+ */
+data class WidgetMonth(val label: String, val short: String, val percent: Int)
+
 data class WidgetEntry(
   val startsAt: Long,
   val state: String,
@@ -46,6 +52,8 @@ data class WidgetEntry(
   val laterChip: String?,
   /** Seven days, oldest first. */
   val week: List<WidgetDay>,
+  /** The month ring, or null on days it does not show. */
+  val month: WidgetMonth?,
   /** The spoken label, ending with what `tap` opens. */
   val contentDescription: String,
   val tap: String,
@@ -70,7 +78,7 @@ data class WidgetTimeline(
 class InvalidTimelineException(val reason: String) : Exception(reason)
 
 object WidgetLimits {
-  const val VERSION = 4
+  const val VERSION = 5
   /** The lamp's lifetime tier, capped: lit_t0 to lit_t8 (WidgetArt.flame). */
   const val MAX_TIER = 8
   const val MAX_ENTRIES = 64
@@ -102,9 +110,10 @@ object WidgetTimelineParser {
   private val TOP_KEYS = setOf("version", "generatedAt", "expiresAt", "timeZone", "language", "direction", "colorMode", "colors", "entries")
   private val ENTRY_KEYS = setOf(
     "startsAt", "state", "level", "scene", "pose", "flame", "tier", "count", "line", "lineKey", "note", "later", "laterChip", "week",
-    "contentDescription", "tap", "lineTap", "lineDescription",
+    "month", "contentDescription", "tap", "lineTap", "lineDescription",
   )
   private val DAY_KEYS = setOf("mark", "label")
+  private val MONTH_KEYS = setOf("label", "short", "percent")
   private val COLOR_KEYS = setOf("surface", "textPrimary", "textSecondary", "accent", "accentText")
   private val COLOR = Regex("^#[0-9A-F]{6}$")
   private val TIME_ZONE = Regex("^[A-Za-z0-9_+\\-/:]+$")
@@ -202,6 +211,7 @@ object WidgetTimelineParser {
       later = text(map["later"], 48, nullable = true, reason = "later"),
       laterChip = text(map["laterChip"], 16, nullable = true, reason = "laterChip"),
       week = parseWeek(map["week"]),
+      month = parseMonth(map["month"]),
       contentDescription = text(map["contentDescription"], 400, nullable = false, reason = "description")!!,
       tap = enumValue(map["tap"], WidgetLimits.TAPS, "tap"),
       lineTap = lineTap,
@@ -217,6 +227,19 @@ object WidgetTimelineParser {
       exactKeys(day, DAY_KEYS, "week")
       WidgetDay(enumValue(day["mark"], WidgetLimits.DAY_MARKS, "week"), text(day["label"], 3, nullable = false, reason = "week")!!)
     }
+  }
+
+  private fun parseMonth(value: Any?): WidgetMonth? {
+    if (value == null) return null
+    val month = value as? Map<*, *> ?: fail("month")
+    exactKeys(month, MONTH_KEYS, "month")
+    val percent = integer(month["percent"], "month")
+    if (percent < 0 || percent > 100) fail("month")
+    return WidgetMonth(
+      text(month["label"], 40, nullable = false, reason = "month")!!,
+      text(month["short"], 16, nullable = false, reason = "month")!!,
+      percent.toInt(),
+    )
   }
 
   internal fun exactKeys(map: Map<*, *>, keys: Set<String>, reason: String) {

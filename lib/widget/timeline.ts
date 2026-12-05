@@ -125,6 +125,9 @@ function sameContent(a: WidgetEntryContent, b: WidgetEntryContent): boolean {
     a.later === b.later &&
     a.laterChip === b.laterChip &&
     a.week.every((day, index) => day.mark === b.week[index].mark && day.label === b.week[index].label) &&
+    a.month?.label === b.month?.label &&
+    a.month?.short === b.month?.short &&
+    a.month?.percent === b.month?.percent &&
     a.contentDescription === b.contentDescription &&
     a.tap === b.tap &&
     a.lineTap === b.lineTap &&
@@ -144,6 +147,7 @@ function onlyCosmetic(a: WidgetEntryContent, b: WidgetEntryContent): boolean {
     a.lineKey === b.lineKey &&
     a.later === b.later &&
     a.laterChip === b.laterChip &&
+    a.month?.percent === b.month?.percent &&
     a.tap === b.tap &&
     a.lineTap === b.lineTap
   );
@@ -287,7 +291,7 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
       restDay: restOn(date),
       restDays: restOn,
     });
-    return { projection, facts };
+    return { projection, facts, month };
   };
 
   // 2.5.1: one evening kind per open evening, read at V (or R_day − 2 h without V), as the planner
@@ -312,10 +316,10 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
   const momentAt = (at: Date): WidgetMoment => {
     const date = clock.dateOf(at);
     const times = timesFor(date);
-    const { projection, facts } = factsAt(date, at);
+    const { projection, facts, month } = factsAt(date, at);
     const evening = facts.dayOpen ? kindOf(date) : null;
     const deadline = realDeadline({ facts, times, yesterday: timesFor(addDays(date, -1)), evening, now: at });
-    return { projection, facts, times, evening, deadline };
+    return { projection, facts, times, evening, deadline, month };
   };
 
   // Lifetime reads the stored days: the projection summarizes older history and adds no wird days.

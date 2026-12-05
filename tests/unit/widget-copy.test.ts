@@ -259,6 +259,32 @@ describe("engagement 8.7 lines", () => {
     );
   });
 
+  it("carries the 4 by 2 month ring with w.note.month while the goal can fill or has filled (GR1-06, 4.5)", () => {
+    const goal = (extra: Partial<MonthGoal>) =>
+      ({ planned: 30, stillPossible: true, met: false, need: 6, count: 18, target: 24, ...extra }) as unknown as MonthGoal;
+    const open = entryFor("open_day", { monthGoal: () => goal({}) });
+    expect(open.month).toEqual({ label: "This month: 18 of 24", short: "18 of 24", percent: 75 });
+    // The spoken label names the month too, since the ring's label may not fit (4.5).
+    expect(open.contentDescription).toContain("This month: 18 of 24.");
+    const ar = entryFor("open_day", { monthGoal: () => goal({}), language: "ar" });
+    expect(ar.month).toEqual({ label: "هذا الشهر: ١٨ من ٢٤", short: "١٨ من ٢٤", percent: 75 });
+    // Met shows a full ring; out of reach, Show numbers off or the goal off show none.
+    const doneDays = done("2026-11-03", D);
+    expect(entryFor("done", { days: doneDays, monthGoal: () => goal({ met: true, need: 0, count: 24 }) }).month?.percent).toBe(100);
+    expect(entryFor("open_day", { monthGoal: () => goal({ stillPossible: false }) }).month).toBeNull();
+    expect(entryFor("open_day", { monthGoal: () => goal({}), showNumbers: false }).month).toBeNull();
+    expect(entryFor("open_day").month).toBeNull();
+    // A share just under the target never rounds up to the full ring.
+    expect(entryFor("open_day", { monthGoal: () => goal({ count: 239, target: 240 }) }).month?.percent).toBe(99);
+  });
+
+  it("holds the milestone still on the done widget the day the month ring fills, as Home does (GR1-06, 5.3)", () => {
+    const filled = { planned: 30, stillPossible: true, met: true, need: 0, count: 24, target: 24 } as unknown as MonthGoal;
+    const doneDays = done("2026-11-03", D);
+    expect(entryFor("done", { days: doneDays, monthGoal: () => filled }).pose).toBe("milestone");
+    expect(entryFor("done", { days: doneDays, monthGoal: () => ({ ...filled, count: 25 }) as MonthGoal }).pose).not.toBe("milestone");
+  });
+
   it("answers when the next sitting is aloud on a done day with a prayer anchor, and names no clock time", () => {
     const options: WidgetOptions = {
       ...SCENARIOS.done,
