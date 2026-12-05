@@ -1201,6 +1201,24 @@
           "children": []
         },
         {
+          "id": "wird.khatm",
+          "title": "The whole Quran memorized on its own screen",
+          "kind": "widget",
+          "cases": ["WIRD-29"],
+          "uses": ["wird.zayt", "wird.sessioncards"],
+          "native": false,
+          "children": []
+        },
+        {
+          "id": "wird.missedmoments",
+          "title": "A moment no screen showed comes back once",
+          "kind": "transition",
+          "cases": ["WIRD-30"],
+          "uses": ["wird.sessioncards", "home.wird", "wird.khatm", "wird.sync"],
+          "native": false,
+          "children": []
+        },
+        {
           "id": "wird.zayt",
           "title": "Zayt poses, greetings and one celebration per new moment",
           "kind": "widget",
