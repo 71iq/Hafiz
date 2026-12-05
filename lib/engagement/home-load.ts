@@ -41,7 +41,10 @@ import { isRestDay } from "@/lib/habit/rest-days";
 import { toDayMap } from "@/lib/habit/streak";
 import { lighterOn, minimumProgress, type WirdTally } from "@/lib/habit/minimum";
 import { readWirdTally, type HabitOverview } from "@/lib/habit/queries";
-import { ENGAGEMENT_LISTENER_KEY, type HabitSettings, minimumFor } from "@/lib/habit/settings";
+import { effectiveWeekStart, ENGAGEMENT_LISTENER_KEY, type HabitSettings, minimumFor } from "@/lib/habit/settings";
+import { renderCopy } from "@/lib/engagement/copy";
+import { homeMomentOf, missedMoments } from "@/lib/engagement/missed-moments";
+import { readOwedMoments, type OwedMomentRead } from "@/lib/engagement/missed-moments-load";
 import { offAppTargets } from "@/lib/habit/off-app";
 import type { HabitDay } from "@/lib/habit/types";
 import { deviceClock, type DayClock } from "@/lib/notifications/clock";
@@ -57,6 +60,7 @@ import {
   HOME_SPEECH_MEMORY_DAYS,
   formatClockTime,
   homeCardModel,
+  weekdayName,
   type HomeCardModel,
   type HomeLater,
 } from "@/lib/engagement/home-card";
@@ -120,6 +124,8 @@ export type HomeCardContext = Readonly<{
   ramadanPlan?: RamadanPlan | null;
   /** 6.9, 3.17: the stored link pull: the buddy row and today's cheers. Left out, no links. */
   links?: Pick<LinkSurfaceState, "homeBuddies" | "cheers" | "links"> & Partial<Pick<LinkSurfaceState, "togetherMilestones">>;
+  /** GR2-02: the recorded celebrations and the owed khatm. Left out, nothing is owed. */
+  owed?: OwedMomentRead;
 }>;
 
 const KINDS: ReadonlySet<string> = new Set(EVENING_KINDS);
@@ -133,7 +139,7 @@ export async function loadHomeCardContext(db: AppDatabase, overview: HabitOvervi
   const today = overview.today;
   // D-38: the cached copy packs join the pools before a line is picked.
   await loadCopyPacks(db);
-  const [prefs, location, evenings, picks, notes, finish, pendingLater, laterUsedOn, address, listener, ramadanPlan, links] = await Promise.all([
+  const [prefs, location, evenings, picks, notes, finish, pendingLater, laterUsedOn, address, listener, ramadanPlan, links, owed] = await Promise.all([
     readReminderPrefs(db),
     readPrayerLocation(db),
     readEngagementLog(db, { kinds: ["evening"], since: addDays(today, -7) }).catch(() => []),
@@ -150,6 +156,7 @@ export async function loadHomeCardContext(db: AppDatabase, overview: HabitOvervi
       keptToday: overview.streak.doneToday,
       ...linkReadFacts(overview.days, today, (date) => isRestDay(overview.settings.restWeekdays, date)),
     }).catch(() => NO_LINKS),
+    readOwedMoments(db),
   ]);
   const prayers = createPrayerTimesLookup(location);
   // 3.8: the learned reminder time, V, F and the night plan's R, as the reminder plan reads them.
@@ -203,6 +210,7 @@ export async function loadHomeCardContext(db: AppDatabase, overview: HabitOvervi
     listener: listener?.trim() ? listener.trim() : null,
     ramadanPlan,
     links,
+    owed,
   };
 }
 
@@ -505,7 +513,32 @@ export function buildHomeCard(input: HomeCardBuild): HomeCard {
     seasonLines: seasonLinesOf({ hijri: hijriToday, plan: context.ramadanPlan ?? null, today, evening }),
     lighterUntil: settings.lighter && lighterOn(settings.storedMinimum, settings.lighter, today) ? settings.lighter.until : null,
   });
-  return { view, model, times, lifecycle };
+  // GR2-02: a moment of the past week that no surface showed. Home leaves off-app days to the next
+  // session end (2.9 DAY-DONE offApp), and shows the rest once.
+  const owed = context.owed;
+  const moment =
+    owed && owed.read
+      ? homeMomentOf(
+          missedMoments({
+            days,
+            today,
+            rules: settings.rules,
+            showStreak: view.facts.showStreak,
+            celebrated: owed.celebrated,
+            runStart: snapshot.streak.startDay,
+            weekStart: effectiveWeekStart(settings, language),
+            khatm: owed.khatm,
+            offApp: false,
+          }),
+          {
+            today,
+            graceHeld: view.facts.graceHeld,
+            render: (key, values) => renderCopy(key, values ?? {}, { language, address: context.address }),
+            weekdayOf: (date) => weekdayName(date, language),
+          },
+        )
+      : null;
+  return { view, model: { ...model, moment }, times, lifecycle };
 }
 
 /** 2.8.1: Home's Later runs in JS on the native apps; web hides it. */

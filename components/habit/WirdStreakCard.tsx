@@ -1,13 +1,14 @@
 import { useRef, useState } from "react";
 import { Platform, Pressable, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
-import { BellRing, CalendarCheck2, Info, UserRound, X as XIcon } from "lucide-react-native";
+import { BellRing, CalendarCheck2, Info, Sparkles, UserRound, X as XIcon } from "lucide-react-native";
 import { Button } from "@/components/ui/Button";
 import { DropdownMenu, type DropdownMenuItem } from "@/components/ui/DropdownMenu";
 import { MirroredRow } from "@/components/ui/MirroredRow";
 import { Progress } from "@/components/ui/Progress";
 import { Text } from "@/components/ui/Text";
 import { StreakRulesSheet } from "@/components/habit/StreakRulesSheet";
+import { KhatmMoment } from "@/components/habit/KhatmMoment";
 import { Image } from "expo-image";
 import { hidden, useZaytTheme, ZaytAnimation } from "@/components/habit/ZaytAnimation";
 import type { HomeCardModel, HomeNote, HomeZayt } from "@/lib/engagement/home-card";
@@ -149,6 +150,10 @@ export function WirdStreakCard({
   const track = isDark ? "#3f3f46" : "#e7e1d8";
   const [rulesOpen, setRulesOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  // GR2-02: an owed khatm opens its own screen on Home until Done.
+  const [khatmClosed, setKhatmClosed] = useState<object | null>(null);
+  const moment = model.moment;
+  const khatmOpen = !!moment?.khatm && khatmClosed !== moment;
   const { goal, graceHeld } = overview;
   const zayt = zaytHere ? model.zayt : null;
 
@@ -306,6 +311,42 @@ export function WirdStreakCard({
         </View>
         <DropdownMenu triggerLabel={model.info.text} items={menu} align="end" isRTL={dir === "rtl"} />
       </MirroredRow>
+
+      {moment?.card ? (
+        // GR2-02: a moment no surface showed yet, said once on Home.
+        <View
+          className="mt-3 rounded-2xl bg-surface-high dark:bg-surface-dark-high px-3 py-2.5"
+          style={{ gap: 4 }}
+          testID="home-moment"
+        >
+          <MirroredRow dir={dir} className="items-center gap-2">
+            <Sparkles size={16} color={accent} />
+            <Text
+              dir={dir}
+              className="flex-shrink text-charcoal dark:text-neutral-100"
+              style={{ fontFamily: "Manrope_700Bold", fontSize: 14, lineHeight: 20 }}
+            >
+              {moment.card.title.text}
+            </Text>
+          </MirroredRow>
+          {moment.card.lines.map((line) => caption(`moment:${line.key}`, line.text))}
+        </View>
+      ) : null}
+      {moment?.khatm ? (
+        <KhatmMoment
+          open={khatmOpen}
+          onClose={() => setKhatmClosed(moment)}
+          title={moment.khatm.title.text}
+          dua={moment.khatm.dua?.text ?? null}
+          language={language}
+          showZayt={overview.settings.showZayt === true}
+          zaytSounds={overview.settings.zaytSounds === true}
+          lifetimeTier={model.zayt?.growth ?? 0}
+          presentationId={`home:${moment.keys.join("|")}`}
+          canShare={overview.settings.profile !== "child"}
+          onCopied={onToast ? () => onToast(s.copied) : undefined}
+        />
+      ) : null}
 
       {zayt?.speech ? (
         <Text

@@ -8,6 +8,7 @@
  * kept while it is still eligible, otherwise a seeded pick that avoids the keys Home showed in the
  * last 10 days (3.9). The caller stores the pick it shows.
  */
+import type { HomeMoment } from "@/lib/engagement/missed-moments";
 import type { PrayerName } from "@/lib/prayer/times";
 import type { AddressForm } from "@/lib/engagement/address";
 import { copyTemplate, renderCopy, type CopyLanguage, type CopyValues } from "@/lib/engagement/copy";
@@ -201,6 +202,11 @@ export type HomeCardModel = Readonly<{
   info: HomeLine;
   /** Once-notes shown here for the first time, for the caller to remember. */
   firstShown: readonly string[];
+  /**
+   * GR2-02: a moment of the past week that no surface showed (a milestone, the khatm, the first
+   * grace day or a full week), with the keys to record once it has rendered. Set by buildHomeCard.
+   */
+  moment: HomeMoment | null;
   /** Every key the model renders, for the copy checks. */
   keys: readonly string[];
 }>;
@@ -792,6 +798,7 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
     cheers: cheerLines,
     together: togetherLines,
     togetherKeys,
+    moment: null,
     hasBuddyLink: input.hasBuddyLink === true,
     zayt,
     later,

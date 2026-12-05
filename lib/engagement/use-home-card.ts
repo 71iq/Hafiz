@@ -22,10 +22,11 @@ import {
 } from "@/lib/engagement/home-load";
 import type { OffAppTarget } from "@/lib/habit/off-app";
 import { markTogetherMilestone, subscribeLinksChanged } from "@/lib/engagement/links-read";
+import type { HomeMoment } from "@/lib/engagement/missed-moments";
 import { offAppQueue } from "@/lib/habit/off-app-queue";
 import { recordOffAppDay, type HabitOverview } from "@/lib/habit/queries";
 import { createId } from "@/lib/id";
-import { HABIT_SETTING_KEYS, settleMonthCalendar } from "@/lib/habit/settings";
+import { HABIT_SETTING_KEYS, markCelebrated, settleMonthCalendar } from "@/lib/habit/settings";
 import { emitHabitChanged } from "@/lib/habit/use-habit-overview";
 import { addDays } from "@/lib/habit/dates";
 import { requestHomeLater } from "@/lib/notifications/schedule";
@@ -147,7 +148,20 @@ export function useHomeCard(
   if (fresh && overview && (held?.card !== fresh || held.today !== overview.today)) {
     setHeld({ today: overview.today, card: fresh });
   }
-  const card = fresh ?? (overview && !ready && !loadFailed && held?.today === overview.today ? held.card : null);
+  const shown = fresh ?? (overview && !ready && !loadFailed && held?.today === overview.today ? held.card : null);
+  // GR2-02: an owed moment shows once. Its keys are recorded once it has rendered, and a later read
+  // (a sync, a review) no longer owes it, so this mount keeps showing it for the rest of the day
+  // instead of taking it away mid-view. The next open does not show it.
+  const [momentHeld, setMomentHeld] = useState<Readonly<{ today: string; moment: HomeMoment }> | null>(null);
+  const freshMoment = fresh?.model.moment ?? null;
+  if (freshMoment && overview && (momentHeld?.moment !== freshMoment || momentHeld.today !== overview.today)) {
+    setMomentHeld({ today: overview.today, moment: freshMoment });
+  }
+  const keptMoment = !freshMoment && momentHeld && overview && momentHeld.today === overview.today ? momentHeld.moment : null;
+  const card = useMemo(
+    () => (shown && keptMoment ? { ...shown, model: { ...shown.model, moment: keptMoment } } : shown),
+    [shown, keptMoment],
+  );
   // The card is on its way: the skeleton holds its place, so a surface that defers to the card (the
   // wird reminder banner) does not show a line the card then replaces.
   const pending = !!overview && !card && !failed;
@@ -178,6 +192,14 @@ export function useHomeCard(
     if (!togetherKeys) return;
     for (const key of togetherKeys.split("|")) void markTogetherMilestone(db, key).catch(console.warn);
   }, [db, togetherKeys]);
+  // GR2-02: record the owed moment's keys after the commit that rendered it.
+  const momentKeys = freshMoment?.keys.join("|") ?? "";
+  useEffect(() => {
+    if (!momentKeys) return;
+    void (async () => {
+      for (const key of momentKeys.split("|")) await markCelebrated(db, key);
+    })().catch(console.warn);
+  }, [db, momentKeys]);
   const firstShown = fresh?.model.firstShown.join("|") ?? "";
   useEffect(() => {
     if (!today || !firstShown) return;

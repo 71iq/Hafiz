@@ -19,7 +19,7 @@ import type { Weekday } from "@/lib/habit/rest-days";
 import { strings } from "@/lib/i18n/strings";
 import { DirectionProvider } from "@/lib/ui/direction";
 import { openOutboxDatabase, type OutboxDatabase } from "@/tests/jest/outbox-sqlite";
-import { minimumFor, parseHabitSettings, readHabitSettings } from "@/lib/habit/settings";
+import { celebratedKey, minimumFor, parseHabitSettings, readHabitSettings } from "@/lib/habit/settings";
 import { WirdSettingsSection } from "@/components/habit/WirdSettingsSection";
 import { streakRuleLines } from "@/components/habit/StreakRulesSheet";
 import { useAuthStore } from "@/lib/auth/store";
@@ -50,6 +50,7 @@ import { monthGoalForSettings } from "@/lib/engagement/month";
 import { useHomeCard, type HomeCardInputs } from "@/lib/engagement/use-home-card";
 import type { AppDatabase } from "@/lib/database/types";
 import { formatClockTime } from "@/lib/engagement/home-card";
+import { fullWeekKey, GRACE_MOMENT_KEY } from "@/lib/engagement/missed-moments";
 import { deviceClock } from "@/lib/notifications/clock";
 import { DEFAULT_REMINDER_PREFS } from "@/lib/notifications/types";
 import { createPrayerTimesLookup } from "@/lib/prayer/times";
@@ -344,6 +345,49 @@ describe("Home's after-miss and after-first-week notes", () => {
     expect(keys(run(addDays(TODAY, -1), 31))).not.toContain("home.afterFirstWeek");
     // Done today: the day is not open.
     expect(keys(run(TODAY, 10))).not.toContain("home.afterFirstWeek");
+  });
+});
+
+describe("an owed moment on Home (GR2-02)", () => {
+  // TODAY is a Friday: day 30 of this run was Wednesday, and no surface recorded it.
+  const days = [{ localDate: "2026-01-01", status: "done" as const, fullMet: false }, ...run(TODAY, 32)];
+  const value = overview(days);
+  const start = addDays(TODAY, -31);
+  const shown = [celebratedKey(start, 3), celebratedKey(start, 7), celebratedKey(start, 14), celebratedKey("life", 10), GRACE_MOMENT_KEY];
+  const owedRead = (extra: readonly string[] = [], khatm = false) => ({
+    owed: { celebrated: new Set([...shown, ...extra]), read: true, khatm },
+  });
+  // Every full week of the run is recorded, from Monday (English) and Saturday (Arabic) starts.
+  const weeks = Array.from({ length: 6 }, (_, i) => [
+    fullWeekKey(addDays("2026-10-12", 7 * i)),
+    fullWeekKey(addDays("2026-10-10", 7 * i)),
+  ]).flat();
+
+  it.each([
+    ["en", "On Wednesday, your streak reached 30 days!"],
+    ["ar", "يوم الأربعاء بلغت سلسلتك ٣٠ يومًا!"],
+  ] as const)("shows the milestone with its weekday once, and records its key (%s)", (language, title) => {
+    const card = homeCard(value, language, { context: owedRead(weeks) });
+    expect(card.model.moment?.card?.title.text).toBe(title);
+    expect(card.model.moment?.keys).toContain(celebratedKey(start, 30));
+    const view = renderCard(value, language, {}, { context: owedRead(weeks) });
+    expect(view.getByTestId("home-moment")).toBeTruthy();
+    expect(view.getByText(title)).toBeTruthy();
+    view.unmount();
+    // Recorded, or with the celebrations unread, nothing is owed.
+    expect(homeCard(value, language, { context: owedRead([...weeks, celebratedKey(start, 30)]) }).model.moment).toBeNull();
+    expect(homeCard(value, language, { context: { owed: { celebrated: new Set(), read: false, khatm: false } } }).model.moment).toBeNull();
+  });
+
+  it.each(["en", "ar"] as const)("opens an owed khatm on its own screen, with the du'a apart (%s)", (language) => {
+    const all = [...weeks, celebratedKey(start, 30)];
+    const view = renderCard(value, language, {}, { context: owedRead(all, true) });
+    expect(view.getByTestId("khatm-moment")).toBeTruthy();
+    expect(view.getByText(strings[language]["se.khatm.memorized"])).toBeTruthy();
+    expect(view.getByTestId("session-khatm-dua")).toBeTruthy();
+    expect(view.queryByTestId("home-moment")).toBeNull();
+    fireEvent.press(view.getByText(strings[language]["se.khatm.done"]));
+    expect(view.queryByTestId("khatm-moment")).toBeNull();
   });
 });
 
