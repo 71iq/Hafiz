@@ -219,6 +219,11 @@ describe("questionnaire waves (9.4)", () => {
     const base = { studyDay: 1, version: "1.0.25", locale: "en" as const, profile: "self" as const };
     expect(questionnaireRecord({ ...base, wave: 0, answers }).recall).toBeNull();
     expect(questionnaireRecord({ ...base, wave: 84, studyDay: 85, answers }).recall).toBe(true);
+    // The study function takes study days wave to wave + 13 only. An answer sent just after midnight
+    // on the last open day, or after a time zone change, stays inside its wave.
+    expect(questionnaireRecord({ ...base, wave: 0, studyDay: 14, answers }).study_day).toBe(13);
+    expect(questionnaireRecord({ ...base, wave: 42, studyDay: 41, answers }).study_day).toBe(42);
+    expect(questionnaireRecord({ ...base, wave: 42, studyDay: 50, answers }).study_day).toBe(50);
     expect(questionnaireRecord({ ...base, wave: 0, answers: null })).toMatchObject({
       skipped: true,
       srbai: [null, null, null, null],
@@ -236,6 +241,7 @@ describe("questionnaires on the device", () => {
     await putUserSetting(store.db, STUDY_KEY, JSON.stringify(state(TOKEN, { uploadedThrough: "2026-12-01" })));
   });
   afterEach(async () => {
+    jest.restoreAllMocks();
     await store.close();
   });
 
@@ -270,6 +276,64 @@ describe("questionnaires on the device", () => {
     expect(calls[0].body.action).toBe("survey");
     expect(calls.slice(1).every((call) => call.body.action === "post")).toBe(true);
     expect(await readStoredForms(store.db)).toEqual({ "0": { sent: true } });
+  });
+
+  it("sends a wave answered after midnight on its last open day inside the wave's window", async () => {
+    // Enrolled 2026-12-01, so study day 13 is 2026-12-14 and 00:01 on 2026-12-15 is study day 14.
+    expect(await saveQuestionnaire(store.db, 0, null, { now: new Date(2026, 11, 15, 0, 1), language: "en" })).toBe(
+      "sent",
+    );
+    expect(calls[0].body.record).toMatchObject({ wave: 0, study_day: 13 });
+  });
+
+  it("marks a refused wave as final and goes on to later waves instead of retrying it forever", async () => {
+    jest.spyOn(console, "warn").mockImplementation(() => {});
+    await putUserSetting(
+      store.db,
+      STUDY_FORMS_KEY,
+      JSON.stringify({
+        "0": {
+          sent: false,
+          record: questionnaireRecord({
+            wave: 0,
+            studyDay: 3,
+            version: "1.0.25",
+            locale: "en",
+            profile: "self",
+            answers: null,
+          }),
+        },
+      }),
+    );
+    reply = (call) =>
+      (call.body.record as { wave: number }).wave === 0
+        ? { status: 400, body: { ok: false, error: "bad_request" } }
+        : { status: 200, body: { ok: true } };
+    expect(await saveQuestionnaire(store.db, 42, null, { now: new Date(2027, 0, 13, 10), language: "en" })).toBe(
+      "sent",
+    );
+    expect(calls.map((call) => (call.body.record as { wave: number }).wave)).toEqual([0, 42]);
+    expect(await readStoredForms(store.db)).toEqual({ "0": { sent: false, refused: true }, "42": { sent: true } });
+
+    // The refused wave stays closed and is not sent again.
+    calls.length = 0;
+    await uploadStudyDays(store.db, { now: new Date(2026, 11, 7, 12), language: "en" });
+    expect(calls.some((call) => call.body.action === "survey")).toBe(false);
+    expect(openWave(state(TOKEN), "2026-12-05", await readStoredForms(store.db))).toBeNull();
+  });
+
+  it("reports a wave the function refuses as refused, and one held back by a failure as saved", async () => {
+    jest.spyOn(console, "warn").mockImplementation(() => {});
+    reply = () => ({ status: 400, body: { ok: false, error: "bad_request" } });
+    expect(await saveQuestionnaire(store.db, 0, null, { now: new Date(2026, 11, 3, 10), language: "en" })).toBe(
+      "refused",
+    );
+    reply = () => ({ status: 503, body: { ok: false, error: "busy" } });
+    await store.db.runAsync("DELETE FROM user_settings WHERE key = ?", [STUDY_FORMS_KEY]);
+    expect(await saveQuestionnaire(store.db, 0, null, { now: new Date(2026, 11, 3, 10), language: "en" })).toBe(
+      "saved",
+    );
+    expect((await readStoredForms(store.db))["0"]).toMatchObject({ sent: false, record: { wave: 0 } });
   });
 
   it("forgets the questionnaires with the membership, and keeps them when engagement data is cleared", async () => {

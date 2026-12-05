@@ -9385,6 +9385,10 @@
   "en": "Thank you. Your answers will be sent when Hafiz can reach its server.",
   "ar": "شكرًا، ستُرسَل الإجابات حين يصل حافظ إلى الخادم."
  },
+ "study.form.refused": {
+  "en": "Thank you. The study could not accept these answers, so it goes on without them.",
+  "ar": "شكرًا، لم تقبل الدراسة هذه الإجابات، فستمضي من دونها."
+ },
  "study.form.agreeLow": {
   "en": "Strongly disagree",
   "ar": "لا أوافق إطلاقًا"

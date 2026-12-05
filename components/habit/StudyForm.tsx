@@ -25,7 +25,12 @@ import {
   type QuestionnaireAnswers,
   type QuestionnaireWave,
 } from "@/lib/engagement/questionnaire";
-import { readStoredForms, readStudyState, saveQuestionnaire } from "@/lib/engagement/report-load";
+import {
+  readStoredForms,
+  readStudyState,
+  saveQuestionnaire,
+  type QuestionnaireSaveResult,
+} from "@/lib/engagement/report-load";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
 import { formatNumber } from "@/lib/i18n/count";
 import type { UIStrings } from "@/lib/i18n/strings";
@@ -289,7 +294,7 @@ export function StudyFormCard({
   const [due, setDue] = useState<{ wave: QuestionnaireWave; closes: LocalDate } | null>(null);
   const [sheet, setSheet] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<"sent" | "saved" | "skipped" | null>(null);
+  const [result, setResult] = useState<QuestionnaireSaveResult | "skipped" | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -324,7 +329,7 @@ export function StudyFormCard({
     return (
       <Card elevation="low" className="mt-4 p-5" accessibilityLiveRegion="polite" testID="study-form-done">
         <Text dir={dir} variant="body-sm">
-          {result === "sent" ? s["study.form.sent"] : s["study.form.saved"]}
+          {s[`study.form.${result}`]}
         </Text>
       </Card>
     );

@@ -40,6 +40,7 @@ import {
   STUDY_FORMS_KEY,
   type QuestionnaireAnswers,
   type QuestionnaireWave,
+  type StoredForm,
   type StoredForms,
 } from "@/lib/engagement/questionnaire";
 import { diffDays } from "@/lib/habit/dates";
@@ -249,31 +250,44 @@ export async function readStoredForms(db: DatabaseExecutor): Promise<StoredForms
 }
 
 /**
- * Sends each wave's record the server has not yet accepted. Stops at the first failure and tries
- * again at the next upload run. Returns how many went.
+ * Sends each wave's record the server has not yet accepted. A failure that may pass (offline, busy,
+ * the server down) stops the run, and the next upload run tries again. A refused record (bad_request)
+ * will be refused every time, so it is marked refused and the run goes on to the next wave. Returns
+ * how many went.
  */
 async function uploadStudyForms(db: DatabaseExecutor, state: StudyState): Promise<number> {
   const forms = await readStoredForms(db);
   let sent = 0;
   for (const wave of ["0", "42", "84"] as const) {
     const entry = forms[wave];
-    if (!entry || entry.sent) continue;
+    if (!entry || !("record" in entry)) continue;
     const result = await callReportFunction("study-daily", {
       action: "survey",
       token: state.token,
       record: entry.record,
     });
-    if (!result.ok) {
-      if (result.error === "not_enrolled") await forgetStudy(db);
+    if (!result.ok && result.error === "not_enrolled") {
+      await forgetStudy(db);
       break;
     }
+    if (!result.ok && result.error !== "bad_request") break;
     const current = await readStudyState(db);
     if (!current || current.leaving || current.token !== state.token) break;
     const latest = await readStoredForms(db);
-    await putUserSetting(db, STUDY_FORMS_KEY, JSON.stringify({ ...latest, [wave]: { sent: true } }));
-    sent += 1;
+    const outcome: StoredForm = result.ok ? { sent: true } : { sent: false, refused: true };
+    if (!result.ok) console.warn(`[Study] The study function refused questionnaire wave ${wave}.`);
+    await putUserSetting(db, STUDY_FORMS_KEY, JSON.stringify({ ...latest, [wave]: outcome }));
+    if (result.ok) sent += 1;
   }
   return sent;
+}
+
+/** What became of a wave's answers: sent now or before, kept to send later, or refused for good. */
+export type QuestionnaireSaveResult = "sent" | "saved" | "refused";
+
+function saveResultOf(entry: StoredForm | undefined): QuestionnaireSaveResult {
+  if (entry?.sent) return "sent";
+  return entry && "refused" in entry ? "refused" : "saved";
 }
 
 /**
@@ -285,9 +299,10 @@ export async function saveQuestionnaire(
   wave: QuestionnaireWave,
   answers: QuestionnaireAnswers | null,
   { now = new Date(), clock = deviceClock, language }: { now?: Date; clock?: DayClock; language: Language },
-): Promise<"sent" | "saved"> {
+): Promise<QuestionnaireSaveResult> {
   const state = await readStudyState(db);
   if (!state || state.leaving) return "saved";
+  const key = String(wave) as "0" | "42" | "84";
   const settings = await readHabitSettings(db);
   const profile: ReportProfile = settings.profile === "child" ? "child" : settings.hafiz ? "hafiz" : "self";
   const record = questionnaireRecord({
@@ -299,10 +314,11 @@ export async function saveQuestionnaire(
     answers,
   });
   const forms = await readStoredForms(db);
-  if (forms[String(wave) as "0"]) return forms[String(wave) as "0"]!.sent ? "sent" : "saved";
-  await putUserSetting(db, STUDY_FORMS_KEY, JSON.stringify({ ...forms, [String(wave)]: { sent: false, record } }));
-  const sent = await uploadStudyForms(db, state).catch(() => 0);
-  return sent > 0 ? "sent" : "saved";
+  if (forms[key]) return saveResultOf(forms[key]);
+  await putUserSetting(db, STUDY_FORMS_KEY, JSON.stringify({ ...forms, [key]: { sent: false, record } }));
+  await uploadStudyForms(db, state).catch(() => 0);
+  // This wave's own outcome: an earlier wave sent in the same run does not make this one sent.
+  return saveResultOf((await readStoredForms(db))[key]);
 }
 
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;

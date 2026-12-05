@@ -1349,6 +1349,7 @@ export const COPY_META = {
   "study.form.submit": { surface: "rhythm", family: "study", voice: "plain" },
   "study.form.sent": { surface: "rhythm", family: "study", voice: "plain" },
   "study.form.saved": { surface: "rhythm", family: "study", voice: "plain" },
+  "study.form.refused": { surface: "rhythm", family: "study", voice: "plain" },
   "study.form.agreeLow": { surface: "rhythm", family: "study", voice: "plain" },
   "study.form.agreeHigh": { surface: "rhythm", family: "study", voice: "plain" },
   "study.form.trueLow": { surface: "rhythm", family: "study", voice: "plain" },

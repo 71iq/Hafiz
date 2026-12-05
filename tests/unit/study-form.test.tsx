@@ -132,4 +132,23 @@ describe("Home's study questionnaire (WIRD-31)", () => {
     expect(bodies[0]!.record).toMatchObject({ wave: 0, skipped: true, locale: "ar" });
     expect(screen.queryByTestId("study-form-card")).toBeNull();
   });
+
+  it("says plainly when the study refuses the answers, instead of promising to send them later", async () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    global.fetch = jest.fn(
+      async () => new Response(JSON.stringify({ ok: false, error: "bad_request" }), { status: 400 }),
+    ) as unknown as typeof fetch;
+    await enroll(13);
+    renderCard("ar");
+    await settle();
+    fireEvent.press(screen.getByText(strings.ar["study.form.answer"]));
+    await settle();
+    fireEvent.press(screen.getByTestId("study-form-submit"));
+    await settle();
+    await settle();
+    expect(screen.getByText(strings.ar["study.form.refused"])).toBeTruthy();
+    expect(screen.queryByText(strings.ar["study.form.saved"])).toBeNull();
+    expect(await readStoredForms(store.db)).toEqual({ "0": { sent: false, refused: true } });
+    warn.mockRestore();
+  });
 });

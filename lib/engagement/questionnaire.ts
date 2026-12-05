@@ -179,7 +179,10 @@ export function scoreAnswers(answers: QuestionnaireAnswers): QuestionnaireScores
 export type QuestionnaireRecord = Readonly<{
   v: typeof QUESTIONNAIRE_VERSION;
   wave: QuestionnaireWave;
-  /** The study day the form was answered on, so a late answer can be told from an on-time one. */
+  /**
+   * The study day the form was answered on, so a late answer can be told from an on-time one. It is
+   * kept inside the wave's 14 days, which the study function requires.
+   */
   study_day: number;
   app: string;
   locale: "en" | "ar";
@@ -207,7 +210,10 @@ export function questionnaireRecord(
   return {
     v: QUESTIONNAIRE_VERSION,
     wave: input.wave,
-    study_day: input.studyDay,
+    // The card judged the wave open on the date it showed. An answer sent after midnight on the
+    // last open day, or after a time zone change, would otherwise fall outside the window, and the
+    // function would refuse it for good.
+    study_day: Math.min(Math.max(input.studyDay, input.wave), input.wave + QUESTIONNAIRE_OPEN_DAYS - 1),
     app: reportVersion(input.version),
     locale: input.locale,
     profile: input.profile,
@@ -241,12 +247,20 @@ const recordSchema = z.object({
 });
 const formsSchema = z.partialRecord(
   z.enum(["0", "42", "84"]),
-  z.union([z.object({ sent: z.literal(true) }), z.object({ sent: z.literal(false), record: recordSchema })]),
+  z.union([
+    z.object({ sent: z.literal(true) }),
+    z.object({ sent: z.literal(false), record: recordSchema }),
+    z.object({ sent: z.literal(false), refused: z.literal(true) }),
+  ]),
 );
 
-export type StoredForms = Readonly<
-  Partial<Record<"0" | "42" | "84", { sent: true } | { sent: false; record: QuestionnaireRecord }>>
->;
+/**
+ * Each wave's record on this device: sent, waiting to be sent, or refused by the study function (a
+ * final answer, so it is not sent again and does not hold back later waves). Every entry closes
+ * its wave.
+ */
+export type StoredForm = { sent: true } | { sent: false; record: QuestionnaireRecord } | { sent: false; refused: true };
+export type StoredForms = Readonly<Partial<Record<"0" | "42" | "84", StoredForm>>>;
 
 export function parseStoredForms(raw: string | null | undefined): StoredForms {
   if (!raw) return {};
