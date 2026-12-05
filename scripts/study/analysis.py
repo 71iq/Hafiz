@@ -23,7 +23,8 @@ tests/unit/study-boundaries.test.ts keeps equal to STUDY_EXPERIMENTS in lib/enga
 3. Questionnaires: linear mixed models of SRBAI (M-16), relative autonomy (M-11) and state guilt over
    the three waves, and an ANCOVA at day 84 for the person-level arms (voice, fade), adjusted for the
    day-0 score and stratum. Rule comprehension (M-15) at day 42 and mascot recall at day 84 as shares.
-4. Harm stops: at each of the 12 weekly looks, a one-sided z statistic per factor and harm metric,
+4. Harm stops: at each of the 12 weekly looks, a one-sided z statistic per factor and harm metric
+   (M-01, M-01b, M-07, M-09, M-10, M-22 and guilt),
    against the Lan-DeMets O'Brien-Fleming-type boundary from alpha-spending.cjs, plus the rule that a
    point estimate past its 9.7 threshold, with one-sided p < 0.05, in two consecutive looks from
    week 7 stops the arm, and the stricter
@@ -61,13 +62,21 @@ NOT_COUNTED = {"excused", "paused", "rest", "open"}
 # The factors coded as one indicator each, on v4 days only (0 on baseline days, where every factor is
 # held at its control level). The indicator is 1 for the arm that is not the control.
 FACTORS = {"voice": "zayt", "expressive": "on", "sounds": "on", "fade": "fallback"}
+# The factors drawn each day rather than once per person.
+DAY_LEVEL = ("expressive", "sounds")
 
 # Spec 9.7 harm thresholds, as the change against control that counts as harm, in the metric's own
 # unit: percentage points for shares, counts per day for M-10 and M-09, scale points for guilt.
 # M-01 and M-01b: "a decrease beyond 5 percent" is read as 5 points. M-10 and guilt: "any increase".
-HARM_THRESHOLDS = {"M-01": -5.0, "M-01b": -5.0, "M-09": 0.1, "M-10": 0.0, "guilt": 0.0}
+# M-07: "a decrease beyond 10 percent" in widgets kept 28 days, read as 10 points. M-22: "a rise of
+# more than 5 points" in the stake-day share of late off-app entries against other days, for every
+# factor that lists it (9.7 names expressive evenings; the switch and the voice are held to the same).
+HARM_THRESHOLDS = {"M-01": -5.0, "M-01b": -5.0, "M-07": -10.0, "M-09": 0.1, "M-10": 0.0, "M-22": 5.0, "guilt": 0.0}
 # Which direction is harm: a fall in a share, a rise in a count or in guilt.
-HARM_SIGN = {"M-01": -1, "M-01b": -1, "M-09": 1, "M-10": 1, "guilt": 1}
+HARM_SIGN = {"M-01": -1, "M-01b": -1, "M-07": -1, "M-09": 1, "M-10": 1, "M-22": 1, "guilt": 1}
+# M-07 counts a widget on the day its 28-day window closes, which is 27 days after it was placed
+# (computeMetrics in lib/engagement/metrics.ts: placed + 28 <= the day after the record's date).
+WIDGET_RESOLVES_AFTER = 27
 # The first weekly look at which every participant is in v4 (the latest switch is after 6 weeks).
 FULL_SWITCH_LOOK = 7
 
@@ -104,6 +113,9 @@ def load_daily(path: Path) -> pd.DataFrame:
         day = p.get("day") or {}
         m10 = (day.get("m10") or {}).get("opens")
         m09 = day.get("m09") or {}
+        metrics = p.get("metrics") or {}
+        m07 = metrics.get("m07") or {}
+        m22 = metrics.get("m22") or {}
         v4 = arms["phase"] == "v4"
         factors = {}
         for name, level in FACTORS.items():
@@ -127,10 +139,101 @@ def load_daily(path: Path) -> pd.DataFrame:
                 "same_day": float(status == "same_day") if status in KEPT else np.nan,
                 "m10": float(m10) if isinstance(m10, (int, float)) else np.nan,
                 "m09": float(sum(v for v in m09.values() if isinstance(v, (int, float)))),
+                # M-07 and M-22 as they stood at the end of the date (the record's metrics tree):
+                # running counts, turned into the date's own events by daily_increments().
+                "m07_kept": count_of(m07, "count"),
+                "m07_of": count_of(m07, "of"),
+                "m22_stake_late": count_of(m22.get("stakeDays"), "count"),
+                "m22_stake_of": count_of(m22.get("stakeDays"), "of"),
+                "m22_other_late": count_of(m22.get("otherDays"), "count"),
+                "m22_other_of": count_of(m22.get("otherDays"), "of"),
                 "version": p["v"],
             }
         )
     return pd.DataFrame(rows)
+
+
+def count_of(share, field: str) -> float:
+    """One count of a metric Share ({count, of, share}), 0 when the metric is null (nothing yet)."""
+    value = share.get(field) if isinstance(share, dict) else None
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0.0
+
+
+RUNNING = ["m07_kept", "m07_of", "m22_stake_late", "m22_stake_of", "m22_other_late", "m22_other_of"]
+
+
+def daily_increments(daily: pd.DataFrame) -> pd.DataFrame:
+    """
+    The date's own M-07 and M-22 events: each running count minus the person's previous record. A
+    count that falls (log rows older than 180 days pruned, or engagement data cleared) adds nothing
+    that day rather than a negative count. The first record keeps its running count as it is,
+    which holds the person's history before the study; the models below use only events dated
+    inside the study, so they drop it.
+    """
+    d = daily.sort_values(["pid", "study_day"]).copy()
+    for column in RUNNING:
+        step = d.groupby("pid")[column].diff()
+        d[f"{column}_new"] = step.clip(lower=0)
+    return d.dropna(subset=[f"{RUNNING[0]}_new"])
+
+
+def unique(columns: list[str]) -> list[str]:
+    """The columns once each: the switch's term is v4 itself."""
+    return list(dict.fromkeys(columns))
+
+
+def widget_rows(daily: pd.DataFrame, term: str) -> pd.DataFrame:
+    """M-07: one row per widget whose 28-day window closed, kept or removed, with the arm it was placed under."""
+    d = daily_increments(daily)
+    d = d[d.m07_of_new > 0]
+    placed = daily[unique(["pid", "study_day", "week", "v4", term])].rename(columns={"study_day": "placed_day"})
+    d = d.assign(placed_day=d.study_day - WIDGET_RESOLVES_AFTER)[
+        ["pid", "stratum", "placed_day", "m07_kept_new", "m07_of_new"]
+    ]
+    d = d.merge(placed, on=["pid", "placed_day"], how="inner")
+    rows = []
+    for row in d.itertuples(index=False):
+        of = int(row.m07_of_new)
+        kept = min(int(row.m07_kept_new), of)
+        for i in range(of):
+            rows.append(
+                {"pid": row.pid, "week": row.week, "v4": row.v4, term: getattr(row, term), "kept": float(i < kept)}
+            )
+    return pd.DataFrame(rows, columns=unique(["pid", "week", "v4", term, "kept"]))
+
+
+def offapp_rows(daily: pd.DataFrame, term: str) -> pd.DataFrame:
+    """M-22: one row per off-app entry, late or not, on a stake day or not, with the date's arm."""
+    d = daily_increments(daily)
+    rows = []
+    for row in d.itertuples(index=False):
+        for stake, late_col, of_col in (
+            (1.0, "m22_stake_late_new", "m22_stake_of_new"),
+            (0.0, "m22_other_late_new", "m22_other_of_new"),
+        ):
+            of = int(getattr(row, of_col))
+            late = min(int(getattr(row, late_col)), of)
+            for i in range(of):
+                rows.append(
+                    {
+                        "pid": row.pid,
+                        "week": row.week,
+                        "v4": row.v4,
+                        term: getattr(row, term),
+                        "stake": stake,
+                        "late": float(i < late),
+                    }
+                )
+    return pd.DataFrame(rows, columns=unique(["pid", "week", "v4", term, "stake", "late"]))
+
+
+def gee_fit(d: pd.DataFrame, formula: str):
+    """A linear model by GEE: exchangeable working correlation within a person, cluster-robust errors."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return smf.gee(
+            formula, groups="pid", data=d, family=sm.families.Gaussian(), cov_struct=sm.cov_struct.Exchangeable()
+        ).fit()
 
 
 def load_surveys(path: Path) -> pd.DataFrame:
@@ -204,12 +307,7 @@ def mixed_logit(daily: pd.DataFrame) -> dict:
 def gee(d: pd.DataFrame, outcome: str, terms: list[str], extra: str = " + C(week) + C(stratum)") -> dict:
     """A linear model by GEE: exchangeable working correlation within a person, cluster-robust errors."""
     d = d.dropna(subset=[outcome, *terms])
-    formula = f"{outcome} ~ {' + '.join(terms)}{extra}"
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        fit = smf.gee(
-            formula, groups="pid", data=d, family=sm.families.Gaussian(), cov_struct=sm.cov_struct.Exchangeable()
-        ).fit()
+    fit = gee_fit(d, f"{outcome} ~ {' + '.join(terms)}{extra}")
     return {term: (float(fit.params[term]), float(fit.bse[term])) for term in terms}
 
 
@@ -303,7 +401,7 @@ def harm_metric(daily: pd.DataFrame, surveys: pd.DataFrame, metric: str, factor:
     term = "v4" if factor == "switch" else f"{factor}_on"
     if metric == "guilt":
         # Guilt is judged in the scrupulosity stratum, and only for factors a person keeps across waves.
-        if factor in ("expressive", "sounds") or surveys.empty:
+        if factor in DAY_LEVEL or surveys.empty:
             return None
         s = surveys[surveys.stratum == "scrupulosity"].merge(person_arms(daily), on="pid", how="left")
         if factor == "switch":
@@ -315,6 +413,30 @@ def harm_metric(daily: pd.DataFrame, surveys: pd.DataFrame, metric: str, factor:
             return None
         fit = smf.ols(f"guilt ~ {term}", data=s).fit(cov_type="cluster", cov_kwds={"groups": pd.factorize(s.pid)[0]})
         return float(fit.params[term]), float(fit.bse[term])
+    if metric == "M-07":
+        # The arm the widget was placed under; for a factor, only widgets placed on v4 days.
+        w = widget_rows(daily, term)
+        if factor != "switch":
+            w = w[w.v4 == 1]
+        w = w.dropna(subset=[term])
+        if w.pid.nunique() < 6 or w[term].nunique() < 2 or w.kept.nunique() < 2:
+            return None
+        fit = gee_fit(w, f"kept ~ {term}")
+        return float(fit.params[term]) * 100, float(fit.bse[term]) * 100
+    if metric == "M-22":
+        # The arm's change in the stake-day share of late entries against the other-day share: the
+        # interaction of stake day and arm, in points.
+        o = offapp_rows(daily, term)
+        if factor != "switch":
+            o = o[o.v4 == 1]
+        o = o.dropna(subset=[term])
+        if o.pid.nunique() < 6 or o[term].nunique() < 2 or o.stake.nunique() < 2 or o.late.nunique() < 2:
+            return None
+        if o.groupby([term, "stake"]).ngroups < 4:
+            return None
+        fit = gee_fit(o, f"late ~ stake * {term}")
+        name = f"stake:{term}"
+        return float(fit.params[name]) * 100, float(fit.bse[name]) * 100
     outcome, scale = {"M-01": ("kept", 100), "M-01b": ("same_day", 100), "M-10": ("m10", 1), "M-09": ("m09", 1)}[
         metric
     ]
@@ -336,7 +458,11 @@ def harm_stops(daily: pd.DataFrame, surveys: pd.DataFrame, registry: dict) -> di
         result: dict = {}
         for metric in exp["harm"]:
             if metric not in HARM_SIGN:
-                result[metric] = {"status": "read from the metrics tree of the real export; not planted here"}
+                raise ValueError(f"harm metric {metric} of {factor} has no sign or threshold in analysis.py")
+            if metric == "guilt" and factor in DAY_LEVEL:
+                # Stated in the pre-registration: guilt is asked once per wave, so it cannot be set
+                # against an arm drawn each day. These arms answer to guilt through the switch's look.
+                result[metric] = {"not_judged": "guilt is asked per wave; a day-level arm cannot be compared"}
                 continue
             trail: list = []
             run = 0
@@ -349,7 +475,10 @@ def harm_stops(daily: pd.DataFrame, surveys: pd.DataFrame, registry: dict) -> di
                 if got is None:
                     continue
                 est, se = got
-                z = HARM_SIGN[metric] * est / se if se > 0 else 0.0
+                if not (math.isfinite(est) and math.isfinite(se)) or se <= 0:
+                    # Too few clusters in one arm for a robust error at this look: nothing to judge yet.
+                    continue
+                z = HARM_SIGN[metric] * est / se
                 past = HARM_SIGN[metric] * (est - HARM_THRESHOLDS[metric]) > 0
                 # The two-week confirmation counts a look only from week 7, when every participant has
                 # switched to v4, and only when the estimate is past the threshold and the harm is itself

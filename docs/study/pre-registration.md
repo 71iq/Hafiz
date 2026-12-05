@@ -81,7 +81,9 @@ Power, stated plainly: assuming an intraclass correlation near 0.3, 120 people o
 
 ## Harm stops
 
-Harm metrics: state guilt in the `scrupulosity` stratum; M-10 late-night opens; widget removal and notification opt-out (M-07, M-09); M-01; M-01b; M-22. Each factor's own list is its `harm` field in the registry.
+Harm metrics: state guilt in the `scrupulosity` stratum; M-10 late-night opens; widget removal and notification opt-out (M-07, M-09); M-01; M-01b; M-22. Each factor's own list is its `harm` field in the registry, and the analysis refuses to run if a listed metric has no rule.
+
+M-07 and M-22 are read from each daily record's metrics tree, which holds running counts as they stood at the end of the date; the analysis takes the difference from the person's previous record as the date's own events. M-07 compares the share of widgets kept 28 days by the arm each widget was placed under, and harm is a fall of more than 10 points. A widget is judged only once its 28 days have passed, so M-07 has its first looks about four weeks after the switch. M-22 compares, between arms, the share of off-app entries made late on stake days minus the same share on other days (the interaction of stake day and arm), and harm is a rise of more than 5 points. Spec 9.7 names that threshold for expressive evenings; the switch and the voice are held to the same. Guilt is asked once per wave, so it cannot be set against the arms drawn each day (expressive evenings, sounds); the report marks those pairs as not judged, and those arms answer to guilt through the switch's look.
 
 Each has a one-sided boundary from Lan-DeMets O'Brien-Fleming-type alpha spending over the 12 weekly looks at an overall one-sided 0.05 per metric. Looks use the mixed models above. The boundaries, from `node scripts/study/alpha-spending.cjs 12 0.05`:
 
@@ -127,7 +129,9 @@ All margins are fixed here.
 | person random intercept SD           | 0.9     | 0.823     |                     |
 | SRBAI at day 84, fallback minus lead | +0.60   | +0.649    | +0.462 to +0.837    |
 
-In percentage points the version difference was +13.9 (+9.5 to +18.2) and expressive on +3.8 (+2.0 to +5.7); the rules said Zayt's voice stays, expressive evenings ship on, sounds stay and lead stays. With `--harm sounds` (sounds on −0.70 log-odds) the estimate was −0.712 (−0.809 to −0.616) and the harm stop fired at week 4 on the alpha-spending boundary. Five more seeds recovered every planted value inside its interval. The run's output is kept with the build notes, not in the repository.
+In percentage points the version difference was +13.9 (+9.5 to +18.2) and expressive on +3.8 (+2.0 to +5.7); the rules said Zayt's voice stays, expressive evenings ship on, sounds stay and lead stays. With `--harm sounds` (sounds on −0.70 log-odds) the estimate was −0.712 (−0.809 to −0.616) and the harm stop fired at week 4 on the alpha-spending boundary. Five more seeds recovered every planted value inside its interval.
+
+The export also carries widgets, off-app entries and opt-outs (M-07, M-22, M-09), drawn from a second random stream so the figures above did not change, and `--check` fails if any factor's harm metric has no looks. With `--harm widget` (Zayt's voice keeps a widget 28 days at 45 percent instead of 85) the voice stopped on M-07 at week 9, and at weeks 8 and 9 on seeds 1 and 2. With `--harm offapp` (expressive evenings raise the late share on stake days from 25 to 60 percent) expressive evenings stopped on M-22 at week 9, and at week 6 on seeds 1 and 2. On four seeds with no harm planted, neither M-07 nor M-22 crossed a boundary. The run's output is kept with the build notes, not in the repository.
 
 ## Export
 

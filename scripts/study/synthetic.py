@@ -11,7 +11,13 @@ check that it recovers what was planted:
 Planted by default (log-odds for daily practice, scale points for the questionnaires):
   v4 phase +0.50, expressive evening on +0.20, voice 0, sounds 0, fade fallback 0 on M-01,
   SRBAI +0.40 for everyone from day 0 to day 84 and a further +0.60 at day 84 in the fallback arm.
+Widgets (M-07): placed at 3 percent of days, kept 28 days at 85 percent. Off-app entries (M-22): 15
+percent of days, 30 percent of them on stake days, 25 percent made late on either kind of day.
+Opt-outs (M-09): a setting turned off on 2 percent of days. These come from a second random stream. The
+metrics tree of each record carries both as running counts, as computeMetrics does on the device.
 With --harm sounds, sounds on also lowers daily practice by 0.70 log-odds, which the harm stop must catch.
+With --harm widget, Zayt's voice keeps a widget at 45 percent instead of 85 (M-07). With --harm offapp,
+expressive evenings on raise the late share on stake days to 60 percent (M-22).
 Ten participants send version 1 records (an app from before the fade arm), which the analysis must read.
 """
 
@@ -35,6 +41,20 @@ SRBAI_GROWTH = 0.40
 SRBAI_FADE = 0.60
 PERSON_SD = 0.9
 OLD_APP_PEOPLE = 10
+WIDGET_RATE = 0.03
+WIDGET_KEPT = 0.85
+WIDGET_KEPT_HARM = 0.45
+OFFAPP_RATE = 0.15
+STAKE_SHARE = 0.30
+LATE_SHARE = 0.25
+LATE_SHARE_HARM = 0.60
+OPT_OUT_RATE = 0.02
+# A widget is counted on the record of the 27th day after it was placed (see analysis.py).
+WIDGET_RESOLVES_AFTER = 27
+
+
+def share(count: int, of: int) -> dict | None:
+    return {"count": count, "of": of, "share": round(count / of, 3) if of else None}
 
 
 def clip(value: float, low: int, high: int) -> int:
@@ -43,6 +63,9 @@ def clip(value: float, low: int, high: int) -> int:
 
 def generate(seed: int, harm: str | None) -> tuple[list[dict], list[dict]]:
     rng = np.random.default_rng(seed)
+    # A second stream for the widget, off-app and opt-out events, so adding them left the first
+    # stream, and the planted figures the pre-registration reports, unchanged.
+    events = np.random.default_rng([seed, 1])
     daily: list[dict] = []
     surveys: list[dict] = []
     index = 0
@@ -55,6 +78,10 @@ def generate(seed: int, harm: str | None) -> tuple[list[dict], list[dict]]:
             switch_week = int(rng.choice([2, 4, 6]))
             voice = "zayt" if rng.random() < 0.5 else "plain"
             fade = "fallback" if rng.random() < 0.5 else "lead"
+            # Running counts for the metrics tree, and the widgets waiting for their 28 days.
+            widgets_due: dict[int, list[bool]] = {}
+            m07 = [0, 0]
+            m22 = {"stake": [0, 0], "other": [0, 0]}
             for day in range(DAYS):
                 v4 = day >= switch_week * 7
                 expressive = ("on" if rng.random() < 0.5 else "off") if v4 else None
@@ -77,6 +104,27 @@ def generate(seed: int, harm: str | None) -> tuple[list[dict], list[dict]]:
                     status = "same_day" if rng.random() < 0.85 else "made_up"
                 else:
                     status = "missed" if rng.random() < 0.7 else "grace"
+                if events.random() < WIDGET_RATE:
+                    harmed = harm == "widget" and v4 and voice == "zayt"
+                    kept = bool(events.random() < (WIDGET_KEPT_HARM if harmed else WIDGET_KEPT))
+                    widgets_due.setdefault(day + WIDGET_RESOLVES_AFTER, []).append(kept)
+                for kept in widgets_due.pop(day, []):
+                    m07[0] += int(kept)
+                    m07[1] += 1
+                if events.random() < OFFAPP_RATE:
+                    stake = events.random() < STAKE_SHARE
+                    harmed = harm == "offapp" and stake and expressive == "on"
+                    late = bool(events.random() < (LATE_SHARE_HARM if harmed else LATE_SHARE))
+                    bucket = m22["stake" if stake else "other"]
+                    bucket[0] += int(late)
+                    bucket[1] += 1
+                # M-09: a setting turned off on 2 percent of days.
+                opt_out = {"reminders": 1} if events.random() < OPT_OUT_RATE else {}
+                metrics = {}
+                if m07[1]:
+                    metrics["m07"] = share(*m07)
+                if m22["stake"][1] or m22["other"][1]:
+                    metrics["m22"] = {"stakeDays": share(*m22["stake"]), "otherDays": share(*m22["other"])}
                 arms = {
                     "phase": "v4" if v4 else "baseline",
                     "switch_week": switch_week,
@@ -97,8 +145,8 @@ def generate(seed: int, harm: str | None) -> tuple[list[dict], list[dict]]:
                     "own": {"calm_evenings": False, "zayt_talks": True, "zayt_sounds": True, "show_streak": True},
                     "status": status,
                     "evening": None,
-                    "day": {"m05": {"delivered": 1, "started": 0, "minimum": 0}, "m09": {}, "m10": {"opens": int(rng.poisson(0.2)), "nights": 0}},
-                    "metrics": {},
+                    "day": {"m05": {"delivered": 1, "started": 0, "minimum": 0}, "m09": opt_out, "m10": {"opens": int(rng.poisson(0.2)), "nights": 0}},
+                    "metrics": metrics,
                 }
                 daily.append({"participant": pid, "stratum": stratum, "local_date": f"day-{day}", "payload": payload})
             habit = rng.normal(0, 0.8)
@@ -222,7 +270,21 @@ def check(out: Path, harm: str | None) -> int:
     )
     stops = report["harm_stops"]["factors"]
     sounds_stop = stops["sounds"]["M-01"]["stopped"]
-    if harm == "sounds":
+    # Every factor's harm list is judged: no metric is left without looks.
+    unjudged = [
+        f"{factor}/{metric}"
+        for factor, metrics in stops.items()
+        for metric, value in metrics.items()
+        if "looks" not in value and "not_judged" not in value
+    ]
+    expect("every harm metric is judged at the weekly looks", not unjudged, json.dumps(unjudged))
+    widget_stop = stops["voice"]["M-07"].get("stopped")
+    offapp_stop = stops["expressive"]["M-22"].get("stopped")
+    if harm == "widget":
+        expect("harm stop fires for the voice on M-07", widget_stop is not None, json.dumps(widget_stop))
+    elif harm == "offapp":
+        expect("harm stop fires for expressive evenings on M-22", offapp_stop is not None, json.dumps(offapp_stop))
+    elif harm == "sounds":
         expect("harm stop fires for sounds on M-01", sounds_stop is not None, json.dumps(sounds_stop))
         expect("sounds decision", dec["sounds"]["decision"] == "sounds off by default", dec["sounds"]["decision"])
     else:
@@ -248,7 +310,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Synthetic Hafiz study export with planted effects")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--seed", type=int, default=20261205)
-    parser.add_argument("--harm", choices=["sounds"], default=None)
+    parser.add_argument("--harm", choices=["sounds", "widget", "offapp"], default=None)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     daily, surveys = generate(args.seed, args.harm)
