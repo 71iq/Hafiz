@@ -5,13 +5,33 @@
  * celebration waited for work nobody was looking at. SessionHabitCards holds that work while its
  * card loads; the replan and the widget publish wait here, then run as before.
  *
- * A hold is released once the card has rendered, when the session end unmounts, or after
- * MAX_HOLD_MS at the latest, so a stuck read can never stop the reminders.
+ * A hold is released once the card has rendered, when the session end unmounts, when the app leaves
+ * the foreground, or after MAX_HOLD_MS at the latest, so a stuck read can never stop the reminders.
+ * Leaving the foreground releases at once: the OS can freeze JS before the timer fires, and a replan
+ * that never ran would leave today's wird reminder in place after the wird was done.
  */
+import { AppState, type NativeEventSubscription } from "react-native";
+
 export const MAX_HOLD_MS = 20_000;
 
 let holds = 0;
 let waiters: (() => void)[] = [];
+const releases = new Set<() => void>();
+let appState: NativeEventSubscription | null = null;
+
+function watchAppState() {
+  if (appState) return;
+  appState = AppState.addEventListener("change", (state) => {
+    if (state !== "background" && state !== "inactive") return;
+    for (const release of [...releases]) release();
+  });
+}
+
+function unwatchAppState() {
+  if (releases.size > 0 || !appState) return;
+  appState.remove();
+  appState = null;
+}
 
 function wake() {
   if (holds > 0) return;
@@ -34,10 +54,14 @@ export function holdBackgroundWork(maxMs: number = MAX_HOLD_MS): () => void {
     if (released) return;
     released = true;
     clearTimeout(timer);
+    releases.delete(release);
+    unwatchAppState();
     holds -= 1;
     wake();
   };
   const timer = setTimeout(release, maxMs);
+  releases.add(release);
+  watchAppState();
   return release;
 }
 
