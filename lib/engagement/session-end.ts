@@ -159,7 +159,7 @@ export type SessionEndContext = Readonly<{
   ramadanDay: number | null;
   setupDate?: LocalDate | null;
   /**
-   * 6.5 khatm (GR1-06): isFullHafiz holds and KHATM_KEY is not recorded. "first" when this session
+   * 6.5 khatm (GR1-06): isFullHafiz (lib/hifz/memorized-ayahs.ts, on any plan) holds and KHATM_KEY is not recorded. "first" when this session
    * made it hold (it added memorized lines to an undeclared plan), "held" when it already held, which
    * records the key without a moment. Absent or null otherwise.
    */
