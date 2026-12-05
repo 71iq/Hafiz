@@ -108,6 +108,8 @@ export type HomeCardInput = Readonly<{
   hasBuddyLink?: boolean;
   /** 3.17: cheers that arrived today, oldest first; "heard" is a teacher's "Heard you today". */
   cheers?: readonly Readonly<{ kind: "wave" | "together" | "cheer" | "heard"; from: string }>[];
+  /** GR1-06: days kept together that just reached 7, 30 or 100, each with its synced key. */
+  togetherMilestones?: readonly Readonly<{ name: string; days: number; key: string }>[];
   later?: HomeLater | null;
   /** D-53: the user chose calm evenings, so Zayt never turns eager (the widget stops at steady). */
   calmEvenings?: boolean;
@@ -182,6 +184,9 @@ export type HomeCardModel = Readonly<{
   buddies: readonly HomeLine[];
   /** 3.17: cheer.home for each cheer that arrived today, and cheer.heard for a teacher's. */
   cheers: readonly HomeLine[];
+  /** GR1-06: link.together.milestone on the buddy row, and the synced keys to record once shown. */
+  together: readonly HomeLine[];
+  togetherKeys: readonly string[];
   /** 6.9: rules.together belongs in the rules sheet. */
   hasBuddyLink: boolean;
   zayt: HomeZayt | null;
@@ -539,6 +544,15 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
   // 3.17: one line per sender, the latest of theirs today, so a buddy and a teacher both show.
   const latestBySender = new Map<string, Readonly<{ kind: string; from: string }>>();
   for (const cheer of input.cheers ?? []) latestBySender.set(`${cheer.kind === "heard" ? "heard" : "cheer"}|${cheer.from}`, cheer);
+  // GR1-06: a shared milestone of days kept together, one line per link, the day it is first shown.
+  const togetherLines: HomeLine[] = [];
+  const togetherKeys: string[] = [];
+  for (const milestone of input.togetherMilestones ?? []) {
+    const rendered = line("link.together.milestone", { buddy: milestone.name, days: milestone.days });
+    if (!rendered) continue;
+    togetherLines.push(rendered);
+    togetherKeys.push(milestone.key);
+  }
   const cheerLines: HomeLine[] = [];
   for (const cheer of latestBySender.values()) {
     const rendered = line(cheer.kind === "heard" ? "cheer.heard" : "cheer.home", { buddy: cheer.from });
@@ -653,10 +667,13 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
       longGap: flags.gapTier !== null && flags.gapTier !== "short",
       doneToday,
       calmEvenings: input.calmEvenings,
+      cheer: (input.cheers?.length ?? 0) > 0,
     });
     const mood = homeZaytMood(pose);
     const family = speechFamily(input, pose, monthMetToday);
-    const slot = `${dayState}|${pose}|${family ?? "none"}`;
+    // A cheer's wave stands in for the warm still, so the day's stored line keeps its warm slot (D-10).
+    const cheerWave = pose === "wave" && (dayState === "DAY-OPEN" || dayState === "DAY-EARNBACK");
+    const slot = `${dayState}|${cheerWave ? "warm" : pose}|${family ?? "none"}`;
     const speech = input.zaytTalks === false || family === null ? null : pickSpeech(input, family, slot, monthGoal);
     if (speech) keys.push(speech.key);
     zayt = {
@@ -753,6 +770,8 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
     month,
     buddies: buddyLines,
     cheers: cheerLines,
+    together: togetherLines,
+    togetherKeys,
     hasBuddyLink: input.hasBuddyLink === true,
     zayt,
     later,

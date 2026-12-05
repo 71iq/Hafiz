@@ -14,6 +14,8 @@ import {
   parseDeviceLinks,
   plannerCheer,
   togetherForBuddy,
+  togetherMilestoneKey,
+  togetherMilestones,
   type LinkCache,
   type LinkView,
 } from "@/lib/engagement/links";
@@ -303,6 +305,33 @@ describe("the buddy evening input (D-51)", () => {
   });
 });
 
+describe("the shared milestone of days kept together (GR1-06)", () => {
+  const at = (days: number, extra: Partial<LinkView["together"] & object> = {}) =>
+    link({ together: { days, through: addDays(TODAY, -1), onHold: false, ...extra } });
+  const none = new Map<string, LocalDate>();
+
+  it("names 7, 30 and 100 within a week past each, never on hold, without a name or with the figure hidden", () => {
+    expect(togetherMilestones([at(6)], none, TODAY)).toEqual([]);
+    expect(togetherMilestones([at(7)], none, TODAY)).toEqual([
+      { linkId: ID(1), name: "Maryam", days: 7, key: togetherMilestoneKey(ID(1), 7) },
+    ]);
+    expect(togetherMilestones([at(13)], none, TODAY).map((m) => m.days)).toEqual([7]);
+    expect(togetherMilestones([at(14)], none, TODAY)).toEqual([]);
+    expect(togetherMilestones([at(31)], none, TODAY).map((m) => m.days)).toEqual([30]);
+    expect(togetherMilestones([at(100)], none, TODAY).map((m) => m.days)).toEqual([100]);
+    expect(togetherMilestones([at(7, { onHold: true })], none, TODAY)).toEqual([]);
+    expect(togetherMilestones([link({ together: null })], none, TODAY)).toEqual([]);
+    expect(togetherMilestones([link({ kind: "teacher", role: "learner", together: { days: 7, through: TODAY, onHold: false } })], none, TODAY)).toEqual([]);
+    expect(togetherMilestoneKey(ID(1), 7)).toBe(`habit_celebrated_link${ID(1)}_7`);
+  });
+
+  it("shows once: all day on the date it first showed, then never again on this account", () => {
+    const key = togetherMilestoneKey(ID(1), 30);
+    expect(togetherMilestones([at(30)], new Map([[key, TODAY]]), TODAY)).toHaveLength(1);
+    expect(togetherMilestones([at(31)], new Map([[key, addDays(TODAY, -1)]]), TODAY)).toEqual([]);
+  });
+});
+
 describe("the stored pull, read offline (P-01)", () => {
   let store: OutboxDatabase;
   beforeEach(async () => {
@@ -349,6 +378,21 @@ describe("the stored pull, read offline (P-01)", () => {
     expect(surfaces.homeBuddies).toEqual(["Maryam"]);
     expect(surfaces.buddy).toEqual({ name: "Maryam", togetherDays: 12 });
     expect(surfaces.stale).toBe(false);
+  });
+
+  it("passes a together milestone to Home until the account records it on an earlier date, and holds it while away", async () => {
+    save(LINK_CACHE_KEY, cache(`${TODAY}T16:00:00.000Z`, [link({ together: { days: 30, through: TODAY, onHold: false } })]));
+    const read = (hold = false) => readLinkSurfaces(store.db, { child: false, keptToday: false, now, dateOf, userId: "user-a", hold });
+    expect((await read()).togetherMilestones.map((m) => m.days)).toEqual([30]);
+    expect((await read(true)).togetherMilestones).toEqual([]);
+    const record = (iso: string) =>
+      store.sql
+        .prepare("INSERT OR REPLACE INTO user_settings (key, value, updated_at, deleted_at) VALUES (?, ?, ?, NULL)")
+        .run(togetherMilestoneKey(ID(1), 30), iso, iso);
+    record(`${TODAY}T17:00:00.000Z`);
+    expect((await read()).togetherMilestones).toHaveLength(1);
+    record(`${addDays(TODAY, -1)}T17:00:00.000Z`);
+    expect((await read()).togetherMilestones).toEqual([]);
   });
 
   it("drops the evening cue once this day is kept, and honors the per-link switch", async () => {

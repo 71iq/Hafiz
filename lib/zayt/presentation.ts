@@ -170,6 +170,11 @@ export type HomeZaytPoseInput = Readonly<{
   doneToday?: boolean;
   /** D-53 calm evenings: nothing escalates, as the widget stops at steady (4.3). */
   calmEvenings?: boolean;
+  /**
+   * GR1-06 (5.3): a linked person's cheer is on Home today. Zayt waves in place of its warm still,
+   * the same mood family, so Home keeps one Zayt and agrees with the widget, which never shows links.
+   */
+  cheer?: boolean;
 }>;
 
 /**
@@ -186,11 +191,11 @@ export function homeZaytPose(input: HomeZaytPoseInput): HomeZaytPose {
       return "wave";
     case "DAY-OPEN":
       if (input.phase === "rest") return "sit";
-      return steady ? "warm" : "eager";
+      return steady ? (input.cheer ? "wave" : "warm") : "eager";
     case "DAY-MAKEUP":
       return steady ? "warm" : "eager";
     case "DAY-EARNBACK":
-      return input.doneToday ? "done" : "warm";
+      return input.doneToday ? "done" : input.cheer ? "wave" : "warm";
     case "DAY-KEPT":
     case "DAY-DONE":
       if (input.returnDay) return "welcome";

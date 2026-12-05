@@ -10,7 +10,10 @@ import {
   linksFor,
   plannerCheer,
   togetherForBuddy,
+  togetherMilestones,
+  TOGETHER_MILESTONE_PREFIX,
   type LinkCache,
+  type TogetherMilestone,
   type LinkView,
   type ReceivedCheer,
 } from "@/lib/engagement/links";
@@ -72,6 +75,26 @@ export async function readLinkCheersOff(db: DatabaseExecutor): Promise<Set<strin
   return new Set(parseLinkJson(await readLinkValue(db, LINK_CHEERS_OFF_KEY), linkIdList) ?? []);
 }
 
+/**
+ * GR1-06: the together milestones recorded on this account, by key, with the local date each was
+ * first shown (the synced habit_celebrated_link* keys, valued with the instant they were recorded).
+ */
+export async function readTogetherShown(
+  db: DatabaseExecutor,
+  dateOf: (at: Date) => LocalDate = localDateOf,
+): Promise<Map<string, LocalDate>> {
+  const rows = await db.getAllAsync<{ key: string; value: string }>(
+    "SELECT key, value FROM user_settings WHERE key LIKE ? ESCAPE '\\' AND deleted_at IS NULL",
+    [`${TOGETHER_MILESTONE_PREFIX.replace(/_/g, "\\_")}%`],
+  );
+  const shown = new Map<string, LocalDate>();
+  for (const row of rows) {
+    const at = Date.parse(row.value);
+    shown.set(row.key, Number.isFinite(at) ? dateOf(new Date(at)) : "0000-01-01");
+  }
+  return shown;
+}
+
 export async function readLinkNotesSeen(db: DatabaseExecutor): Promise<Set<string>> {
   return new Set(parseLinkJson(await readLinkValue(db, LINK_NOTES_KEY), linkIdList) ?? []);
 }
@@ -131,6 +154,8 @@ export type LinkSurfaceState = Readonly<{
   buddy: Readonly<{ name: string; togetherDays: number | null }> | null;
   /** 3.17: cheers that arrived today, for Home. */
   cheers: readonly ReceivedCheer[];
+  /** GR1-06: days kept together that just reached 7, 30 or 100, for Home's buddy row; none on hold. */
+  togetherMilestones: readonly TogetherMilestone[];
   /**
    * The cheer for the next reminder, with its cheerKey; one a reminder already carried is left out. A
    * wave may ride a reminder until `until` (3 days after it was sent); any other cheer only today's.
@@ -147,6 +172,7 @@ export const NO_LINKS: LinkSurfaceState = {
   homeBuddies: [],
   buddy: null,
   cheers: [],
+  togetherMilestones: [],
   plannerCheer: null,
   stale: false,
   fetchedAt: null,
@@ -183,8 +209,13 @@ export async function readLinkSurfaces(
   const links = linksFor(cache, { userId, child: input.child });
   if (links.length === 0) return NO_LINKS;
   const now = input.now ?? new Date();
-  const [cuesOff, spent, cheersOff] = await Promise.all([readLinkCuesOff(db), readSpentCheers(db, now), readLinkCheersOff(db)]);
   const dateOf = input.dateOf ?? localDateOf;
+  const [cuesOff, spent, cheersOff, togetherShownOn] = await Promise.all([
+    readLinkCuesOff(db),
+    readSpentCheers(db, now),
+    readLinkCheersOff(db),
+    readTogetherShown(db, dateOf),
+  ]);
   const today = dateOf(now);
   const hold = input.hold === true;
   const cheers = cheersToday(links, { today, dateOf, now, lastKept: input.lastKept }).filter(
@@ -199,6 +230,8 @@ export async function readLinkSurfaces(
     homeBuddies: pulledToday && !hold ? homeBuddies(links) : [],
     buddy: name ? { name, togetherDays: togetherForBuddy(links, name) } : null,
     cheers,
+    // GR1-06: a shared milestone waits out a lapse or the return week, like the buddy row.
+    togetherMilestones: hold ? [] : togetherMilestones(links, togetherShownOn, today),
     // 3.17: a cheer to a receiver who already kept today adds nothing to a reminder, and a cheer a
     // reminder already carried is not announced again; Home still lists both.
     plannerCheer: input.keptToday ? null : plannerCheer(cheers, spent),

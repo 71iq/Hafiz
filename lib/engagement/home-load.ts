@@ -119,7 +119,7 @@ export type HomeCardContext = Readonly<{
   /** 6.8: the synced Ramadan plan, for its Home line. Left out, no plan. */
   ramadanPlan?: RamadanPlan | null;
   /** 6.9, 3.17: the stored link pull: the buddy row and today's cheers. Left out, no links. */
-  links?: Pick<LinkSurfaceState, "homeBuddies" | "cheers" | "links">;
+  links?: Pick<LinkSurfaceState, "homeBuddies" | "cheers" | "links"> & Partial<Pick<LinkSurfaceState, "togetherMilestones">>;
 }>;
 
 const KINDS: ReadonlySet<string> = new Set(EVENING_KINDS);
@@ -498,6 +498,7 @@ export function buildHomeCard(input: HomeCardBuild): HomeCard {
     buddies: context.links?.homeBuddies ?? [],
     hasBuddyLink: (context.links?.links ?? []).some((link) => link.kind === "buddy"),
     cheers: (context.links?.cheers ?? []).flatMap((cheer) => (cheer.from ? [{ kind: cheer.kind, from: cheer.from }] : [])),
+    togetherMilestones: context.links?.togetherMilestones ?? [],
     seasonLines: seasonLinesOf({ hijri: hijriToday, plan: context.ramadanPlan ?? null, today, evening }),
     lighterUntil: settings.lighter && lighterOn(settings.storedMinimum, settings.lighter, today) ? settings.lighter.until : null,
   });

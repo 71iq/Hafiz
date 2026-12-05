@@ -38,7 +38,7 @@ function cardFor(overview: HabitOverview) {
     from: (overview as unknown as { label: string }).label,
     times: {},
     view: { deadline: { eagerStartsAt: null } },
-    model: { zayt: null, firstShown: [], later: null, earnBack: null, month: null, offApp: null },
+    model: { zayt: null, firstShown: [], togetherKeys: [], later: null, earnBack: null, month: null, offApp: null },
   };
 }
 

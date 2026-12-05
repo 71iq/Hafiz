@@ -25,7 +25,7 @@ import { subscribeLinksChanged } from "@/lib/engagement/links-read";
 import { offAppQueue } from "@/lib/habit/off-app-queue";
 import { recordOffAppDay, type HabitOverview } from "@/lib/habit/queries";
 import { createId } from "@/lib/id";
-import { HABIT_SETTING_KEYS } from "@/lib/habit/settings";
+import { HABIT_SETTING_KEYS, markCelebrated } from "@/lib/habit/settings";
 import { emitHabitChanged } from "@/lib/habit/use-habit-overview";
 import { addDays } from "@/lib/habit/dates";
 import { requestHomeLater } from "@/lib/notifications/schedule";
@@ -160,6 +160,12 @@ export function useHomeCard(
     if (!today || !slot || !speechKey || speechKey === storedKey) return;
     rememberHomeSpeech(db, { date: today, slot, key: speechKey }).catch(console.warn);
   }, [db, today, slot, speechKey, storedKey]);
+  // GR1-06: a shared milestone of days kept together is recorded on the account the first time it shows.
+  const togetherKeys = fresh?.model.togetherKeys.join("|") ?? "";
+  useEffect(() => {
+    if (!togetherKeys) return;
+    for (const key of togetherKeys.split("|")) void markCelebrated(db, key).catch(console.warn);
+  }, [db, togetherKeys]);
   const firstShown = fresh?.model.firstShown.join("|") ?? "";
   useEffect(() => {
     if (!today || !firstShown) return;

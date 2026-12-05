@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { OverlayBody, OverlayHeader, ResponsiveModal } from "@/components/ui/ResponsiveOverlay";
 import { Text } from "@/components/ui/Text";
-import { ZaytStill } from "@/components/habit/ZaytAnimation";
+import { ZaytAnimation } from "@/components/habit/ZaytAnimation";
 import type { AppDatabase } from "@/lib/database/types";
 import { renderCopy } from "@/lib/engagement/copy";
 import { recapLines, recapShareParts, type RecapFigures } from "@/lib/engagement/long-term";
@@ -32,8 +32,9 @@ type Props = {
 };
 
 /**
- * Engagement 6.6 yearly recap: the 12 months before the setup anniversary, full screen with Zayt
- * still. Private: nothing leaves the device unless the user taps Share on a card.
+ * Engagement 6.6 yearly recap: the 12 months before the setup anniversary, full screen with Zayt.
+ * GR1-06 (5.3): Zayt plays A21's return joy once per anniversary, then holds its wave. Private:
+ * nothing leaves the device unless the user taps Share on a card.
  */
 export function RecapSheet({
   db,
@@ -96,7 +97,7 @@ export function RecapSheet({
         <View style={{ gap: 12 }} testID="recap-cards">
           {showZayt ? (
             <View style={{ alignItems: "center", gap: 8 }}>
-              <ZaytStill tier="M" height={120} pose="milestone" />
+              <ZaytAnimation tier="S" animation="A21" height={112} presentationId={`recap:${anniversary}`} />
               {zayt ? (
                 <Text
                   dir={dir}

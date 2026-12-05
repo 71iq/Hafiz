@@ -16,6 +16,7 @@ import {
   cheeredToday,
   linkOffers,
   linksFor,
+  togetherMilestones,
   togetherShown,
   type LinkCheerKind,
   type LinkView,
@@ -34,7 +35,15 @@ import {
   setLinkShare,
   type LinkError,
 } from "@/lib/engagement/links-load";
-import { LINK_STALE_MS, readLinkCache, readLinkCheersOff, readLinkCuesOff, readLinkNotesSeen } from "@/lib/engagement/links-read";
+import {
+  LINK_STALE_MS,
+  readLinkCache,
+  readLinkCheersOff,
+  readLinkCuesOff,
+  readLinkNotesSeen,
+  readTogetherShown,
+} from "@/lib/engagement/links-read";
+import { markCelebrated } from "@/lib/habit/settings";
 import { readBackgroundStandby } from "@/lib/engagement/standby-store";
 import { localDateOf, type LocalDate } from "@/lib/habit/dates";
 import { loadHabitOverview } from "@/lib/habit/queries";
@@ -63,6 +72,8 @@ type Loaded = Readonly<{
   /** GR1-03: links whose "Show cheers from" switch is off on this device. */
   cheersOff: ReadonlySet<string>;
   notesSeen: ReadonlySet<string>;
+  /** GR1-06: together milestones recorded on the account, with the date each first showed. */
+  togetherShownOn: ReadonlyMap<string, LocalDate>;
   /** "Kept today" comes from a pull made today. */
   pulledToday: boolean;
   stale: boolean;
@@ -98,11 +109,12 @@ export function LinksSheet({ open, onClose, db, language, onSignIn, start = null
       const request = ++live.current;
       const overview = await loadHabitOverview(db);
       if (pull) await refreshLinks(db, { force: true }).catch(() => null);
-      const [cache, cuesOff, cheersOff, notesSeen, standby] = await Promise.all([
+      const [cache, cuesOff, cheersOff, notesSeen, togetherShownOn, standby] = await Promise.all([
         readLinkCache(db),
         readLinkCuesOff(db),
         readLinkCheersOff(db),
         readLinkNotesSeen(db),
+        readTogetherShown(db).catch(() => new Map<string, LocalDate>()),
         readBackgroundStandby(db, overview.today).catch(() => null),
       ]);
       if (request !== live.current) return;
@@ -118,6 +130,7 @@ export function LinksSheet({ open, onClose, db, language, onSignIn, start = null
         cuesOff,
         cheersOff,
         notesSeen,
+        togetherShownOn,
         pulledToday: cache ? localDateOf(new Date(cache.fetchedAt)) === overview.today : false,
         stale: cache ? now - Date.parse(cache.fetchedAt) > LINK_STALE_MS : false,
         rare: Platform.OS === "android" && (standby === "rare" || standby === "restricted"),
@@ -138,6 +151,9 @@ export function LinksSheet({ open, onClose, db, language, onSignIn, start = null
       if (togetherShown(link) && !loaded.notesSeen.has(link.id))
         void markLinkNoteSeen(db, link.id).catch(() => undefined);
     }
+    // GR1-06: a shared milestone shown here is recorded on the account, so Home and the other device agree.
+    for (const milestone of togetherMilestones(loaded.links, loaded.togetherShownOn, loaded.today))
+      void markCelebrated(db, milestone.key).catch(() => undefined);
   }, [db, loaded]);
 
   const close = () => {
@@ -279,6 +295,7 @@ export function LinksSheet({ open, onClose, db, language, onSignIn, start = null
   const linkCard = (link: LinkView) => {
     if (!loaded) return null;
     const together = togetherShown(link);
+    const milestone = togetherMilestones([link], loaded.togetherShownOn, loaded.today)[0] ?? null;
     const choices = cheerChoices(link, loaded.keptToday);
     const cheered = cheeredToday(link, loaded.today) || sent === link.id;
     const role = roleOf(link);
@@ -295,6 +312,7 @@ export function LinksSheet({ open, onClose, db, language, onSignIn, start = null
               {label(
                 t("link.together", { togetherDays: together.days, date: formatShortDate(together.through!, language) }),
               )}
+              {milestone ? label(t("link.together.milestone", { buddy: milestone.name, days: milestone.days })) : null}
               {together.onHold ? caption(t("link.together.hold")) : null}
               {!loaded.notesSeen.has(link.id) ? caption(t("link.together.note")) : null}
             </View>

@@ -381,8 +381,9 @@ export function WirdStreakCard({
         </View>
       ) : null}
 
-      {model.buddies.length > 0 || model.cheers.length > 0 ? (
+      {model.buddies.length > 0 || model.cheers.length > 0 || model.together.length > 0 ? (
         <View className="mt-3" style={{ gap: 2 }}>
+          {model.together.map((line) => caption(`together:${line.text}`, line.text))}
           {model.buddies.map((buddy) => caption(`buddy:${buddy.text}`, buddy.text))}
           {model.cheers.map((cheer) => caption(`cheer:${cheer.text}`, cheer.text))}
         </View>

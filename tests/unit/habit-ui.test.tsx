@@ -925,6 +925,26 @@ describe("links on the Home card (6.9, 3.17, WP-21)", () => {
     expect(withBuddy.hasBuddyLink).toBe(true);
   });
 
+  it("has Zayt wave for today's cheer in place of its warm still, keeping the day's line slot (GR1-06, 5.3)", () => {
+    const open = run(addDays(TODAY, -1), 12);
+    const plain = homeCard(overview(open), "en", { showZayt: true }).model.zayt!;
+    expect(plain.pose).toBe("warm");
+    const cheered = homeCard(overview(open), "en", { showZayt: true, context: { links } }).model.zayt!;
+    expect(cheered).toMatchObject({ pose: "wave", art: "wave", mood: "warm", slot: plain.slot });
+    // A done day keeps its celebration still; the cheer is said on the row.
+    expect(homeCard(overview(run(TODAY, 12)), "en", { showZayt: true, context: { links } }).model.zayt!.pose).toBe("done");
+  });
+
+  it("says a shared milestone of days kept together once on the buddy row, in both languages (GR1-06)", () => {
+    const togetherMilestones = [{ linkId: "l1", name: "Sara", days: 30, key: "habit_celebrated_linkl1_30" }];
+    const model = homeCard(overview(run(addDays(TODAY, -1), 12)), "en", { context: { links: { ...links, togetherMilestones } } }).model;
+    expect(model.together.map((line) => line.text)).toEqual(["You and \u2068Sara\u2069: 30 days kept together."]);
+    expect(model.togetherKeys).toEqual(["habit_celebrated_linkl1_30"]);
+    const ar = homeCard(overview(run(addDays(TODAY, -1), 12)), "ar", { context: { links: { ...links, togetherMilestones } } }).model;
+    expect(ar.together[0].text).toMatch(/^أنت و\u2068Sara\u2069: ٣٠ يومًا معًا\.$/);
+    expect(homeCard(overview(run(addDays(TODAY, -1), 12))).model.together).toEqual([]);
+  });
+
   it("renders the rows on the card, and nothing without links", () => {
     const view = renderCard(overview(run(addDays(TODAY, -1), 12)), "en", {}, { context: { links } });
     expect(view.getByText("A cheer from \u2068Maryam\u2069.")).toBeTruthy();

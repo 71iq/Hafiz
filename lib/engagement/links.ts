@@ -363,6 +363,43 @@ export function togetherShown(link: LinkView): LinkTogether | null {
   return link.kind === "buddy" && link.together && link.together.through ? link.together : null;
 }
 
+/** GR1-06: the days-kept-together figures both sides celebrate once, with one plain line. */
+export const TOGETHER_MILESTONES = [7, 30, 100] as const;
+/** A milestone shows while the figure is within this many days past it, so a late pull never revives an old one. */
+export const TOGETHER_MILESTONE_DAYS = 7;
+/** The synced key that records a link's milestone as shown on this account: habit_celebrated_link<id>_<days>. */
+export const TOGETHER_MILESTONE_PREFIX = "habit_celebrated_link";
+
+export function togetherMilestoneKey(linkId: string, days: number): string {
+  return `${TOGETHER_MILESTONE_PREFIX}${linkId}_${days}`;
+}
+
+export type TogetherMilestone = Readonly<{ linkId: string; name: string; days: number; key: string }>;
+
+/**
+ * GR1-06 (6.9, D-52): a buddy link whose days kept together just reached 7, 30 or 100, not on hold.
+ * The server computes one figure for both sides, so each side reaches it from its own pull and sees
+ * the line once: `shownOn` maps each recorded key to the local date it was first shown, and a key
+ * first shown on an earlier date is done. The line names the figure only, never a stake.
+ */
+export function togetherMilestones(
+  links: readonly LinkView[],
+  shownOn: ReadonlyMap<string, LocalDate>,
+  today: LocalDate,
+): TogetherMilestone[] {
+  return links.flatMap((link) => {
+    const together = togetherShown(link);
+    if (!together || together.onHold || !link.name) return [];
+    const value = [...TOGETHER_MILESTONES]
+      .reverse()
+      .find((days) => together.days >= days && together.days < days + TOGETHER_MILESTONE_DAYS);
+    if (value === undefined) return [];
+    const key = togetherMilestoneKey(link.id, value);
+    const first = shownOn.get(key);
+    return first === undefined || first === today ? [{ linkId: link.id, name: link.name, days: value, key }] : [];
+  });
+}
+
 /** The first buddy figure for the buddy evening's "Days kept together" line (notifTBuddyZ4). */
 export function togetherForBuddy(links: readonly LinkView[], name: string): number | null {
   const link = links.find((item) => item.kind === "buddy" && item.name === name);
