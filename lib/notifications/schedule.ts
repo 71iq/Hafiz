@@ -647,14 +647,14 @@ export type DesiredReminder = Readonly<{
 }>;
 
 /** Match what is scheduled against what should be: unchanged reminders stay, the rest is replaced. */
-export function diffReminders(
+export function diffReminders<D extends Pick<DesiredReminder, "contentKey">>(
   scheduled: readonly ScheduledReminder[],
-  desired: readonly DesiredReminder[],
-): { keep: ScheduledReminder[]; cancel: ScheduledReminder[]; create: DesiredReminder[] } {
+  desired: readonly D[],
+): { keep: ScheduledReminder[]; cancel: ScheduledReminder[]; create: D[] } {
   const available = new Map<string, ScheduledReminder[]>();
   for (const item of scheduled) available.set(item.data.contentKey, [...(available.get(item.data.contentKey) ?? []), item]);
   const keep: ScheduledReminder[] = [];
-  const create: DesiredReminder[] = [];
+  const create: D[] = [];
   for (const item of desired) {
     const match = available.get(item.contentKey)?.shift();
     if (match) keep.push(match);
@@ -672,12 +672,12 @@ export function diffReminders(
  * slot that is otherwise still due, so a late alarm for a day since covered is cancelled, as is any
  * other. Everything later is matched by content.
  */
-export function reconcileReminders(
+export function reconcileReminders<D extends Pick<DesiredReminder, "slot" | "contentKey">>(
   scheduled: readonly ScheduledReminder[],
-  desired: readonly DesiredReminder[],
+  desired: readonly D[],
   now: Date,
   skipped: readonly SkippedSlot[] = [],
-): { keep: ScheduledReminder[]; cancel: ScheduledReminder[]; create: DesiredReminder[] } {
+): { keep: ScheduledReminder[]; cancel: ScheduledReminder[]; create: D[] } {
   const nearFireBy = now.getTime() + NEAR_FIRE_MS;
   const keep: ScheduledReminder[] = [];
   const cancel: ScheduledReminder[] = [];
@@ -718,22 +718,32 @@ export function reconcileReminders(
 }
 
 /**
- * B3-FIX H5: the reminder that will fire next, for Settings. A reminder already set and due within
- * NEAR_FIRE_MS stays in place of its planned slot (reconcileReminders), so after a time change it, not
- * the newly planned time, is the next one. Settings used to name the plan's time while the old alarm
- * was about to fire.
+ * B3-FIX H5: the reminder that will fire next, for Settings. It is the earliest of what the run's
+ * reconcile step would leave set: the reminders it keeps (one due within NEAR_FIRE_MS, or a late one
+ * the OS still holds, in place of its planned slot) and the slots it creates. Deriving it from
+ * reconcileReminders keeps the two from drifting. Text is not rendered here, so a later reminder is
+ * never matched by content; that only changes which of two equal times is named.
  */
 export function nextReminder(
   slots: readonly PlannedSlot[],
   scheduled: readonly ScheduledReminder[],
   now: Date,
+  skipped: readonly SkippedSlot[] = [],
 ): PlannedSlot | null {
-  const nearFireBy = now.getTime() + NEAR_FIRE_MS;
-  const held = scheduled.filter((item) => item.data.at >= now.getTime() && item.data.at <= nearFireBy);
+  const { keep, create } = reconcileReminders(
+    scheduled,
+    slots.map((slot) => ({ slot, contentKey: "" })),
+    now,
+    skipped,
+  );
+  const kept = keep.map((item): PlannedSlot => {
+    const planned = slots.find((slot) => slot.type === item.data.type && slot.localDate === item.data.localDate);
+    return planned
+      ? { ...planned, at: new Date(item.data.at) }
+      : { type: item.data.type, localDate: item.data.localDate, at: new Date(item.data.at), templateId: "", vars: {}, route: item.data.route };
+  });
   let next: PlannedSlot | null = null;
-  for (const planned of slots) {
-    const kept = held.find((item) => item.data.type === planned.type && item.data.localDate === planned.localDate);
-    const slot = kept ? { ...planned, at: new Date(kept.data.at) } : planned;
+  for (const slot of [...kept, ...create.map((item) => item.slot)]) {
     if (!next || slot.at.getTime() < next.at.getTime()) next = slot;
   }
   return next;
@@ -1408,7 +1418,7 @@ export async function previewReminders(
   // A failed listing falls back to the plan, as before.
   const scheduled = reminderPlatform.supportsScheduling ? await reminderPlatform.listScheduled().catch(() => []) : [];
   return {
-    next: nextReminder(plan.slots, scheduled, now),
+    next: nextReminder(plan.slots, scheduled, now, plan.skipped),
     prayerTimesSet: times.prayerTimesSet,
     bedtimeMinutes: input.clock.minutesOf(learnedTimes.bedtimeAt),
     sleepMinutes: input.clock.minutesOf(learnedTimes.sleepAt),

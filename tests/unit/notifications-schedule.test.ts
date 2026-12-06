@@ -1832,6 +1832,23 @@ describe("line memory and success counts (3.9, WP-10)", () => {
     expect((await previewReminders(store.db, { now, language: "en" })).next?.at.getTime()).toBe(planned.at.getTime());
   });
 
+  it("names a held reminder whose time has passed but has not posted, as the run keeps it (B3-FIX B)", async () => {
+    await seed(lastDays(5));
+    const planned = (await previewReminders(store.db, { now: at(TODAY, 3), language: "en" })).next!;
+    const now = new Date(planned.at.getTime() - 15 * 60_000);
+    // A late alarm the OS still holds, a minute past its time. reconcileReminders keeps it in place of
+    // the planned slot of its type and date, so it posts next, not the plan's time.
+    const late = now.getTime() - 60_000;
+    fake.scheduled.push({
+      osId: "late",
+      data: { source: "hafiz-reminder", logId: "late", type: planned.type, localDate: planned.localDate, route: planned.route, at: late, contentKey: "late" },
+      request: {} as ReminderRequest,
+    });
+    const preview = await previewReminders(store.db, { now, language: "en" });
+    expect(preview.next?.at.getTime()).toBe(late);
+    expect(preview.next?.localDate).toBe(planned.localDate);
+  });
+
   it("makes the install salt only in the reminder run, never while a screen reads the plan", async () => {
     await seed(lastDays(5));
     const salt = () =>
