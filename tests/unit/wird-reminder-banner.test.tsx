@@ -70,3 +70,22 @@ it("shows no Start for a wird reminder when Home already knows there is no step"
   const view = await renderBanner({ wirdStartable: false });
   expect(view.queryByText(s.notifBannerStart)).toBeNull();
 });
+
+it("leaves a wird reminder to Home's streak card when the card shows, and keeps the other banners", async () => {
+  const view = render(<WirdReminderBanner streakCardShown />);
+  await waitFor(() => expect(loadReminderBanner).toHaveBeenCalled());
+  await act(async () => {});
+  expect(view.queryByText(wirdBanner.title)).toBeNull();
+  // The loader is told, so it can pick the latest other reminder due instead.
+  expect(loadReminderBanner).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ streakCardShown: true }));
+
+  const review: ReminderBanner = { ...wirdBanner, type: "review_reminder", title: "Second sitting" };
+  jest.mocked(loadReminderBanner).mockResolvedValue(review);
+  const second = render(<WirdReminderBanner streakCardShown />);
+  await waitFor(() => expect(second.getByText("Second sitting")).toBeTruthy());
+
+  const kahf: ReminderBanner = { ...wirdBanner, type: "friday_kahf", title: "Friday al-Kahf", route: "kahf" };
+  jest.mocked(loadReminderBanner).mockResolvedValue(kahf);
+  const friday = render(<WirdReminderBanner streakCardShown />);
+  await waitFor(() => expect(friday.getByText("Friday al-Kahf")).toBeTruthy());
+});

@@ -46,7 +46,20 @@
                 android:ellipsize="end"
                 android:maxLines="2"
                 android:layout_marginTop="4dp"/>
+            <TextView
+                android:id="@+id/widget_later"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                android:textSize="12sp"
+                android:textColor="@color/hafiz_widget_text_secondary"
+                android:textAlignment="viewStart"
+                android:maxLines="1"
+                android:layout_marginTop="2dp"
+                android:visibility="gone"/>
             <include layout="@layout/hafiz_widget_week"/>
+            <!-- Engagement 4.5: the month ring takes the week row's place on days it shows. -->
+            <include layout="@layout/hafiz_widget_month"/>
         </LinearLayout>
         <FrameLayout
             android:id="@+id/widget_art"
@@ -54,11 +67,11 @@
             android:layout_height="match_parent"
             android:layout_marginTop="10dp"
             android:layout_marginEnd="8dp"
-            android:layout_marginBottom="-8dp"
+            android:layout_marginBottom="@dimen/hafiz_widget_zayt_ground"
             android:importantForAccessibility="noHideDescendants">
-            <!-- Wraps the still exactly, so a frame list in widget_motion gets the same box. FrameLayout
+            <!-- Wraps the still exactly, so the vector player gets the same box. FrameLayout
                  measures match_parent children again at its final size only when it has two or more, so the
-                 empty widget_motion_pair is what stretches the frame list to the still. -->
+                 empty widget_motion_pair is what stretches the player to the still. -->
             <FrameLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -71,11 +84,7 @@
                     android:maxWidth="165dp"
                     android:scaleType="fitCenter"
                     android:importantForAccessibility="no"/>
-                <FrameLayout
-                    android:id="@+id/widget_motion"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:visibility="gone"/>
+                <include layout="@layout/hafiz_zayt_player"/>
                 <FrameLayout
                     android:id="@+id/widget_motion_pair"
                     android:layout_width="match_parent"

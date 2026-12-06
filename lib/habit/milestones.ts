@@ -1,5 +1,5 @@
-/** STR-23: quiet milestones. Day 40 is included for its cultural weight. */
-const FIXED_MILESTONES = [3, 7, 14, 30, 40, 50, 100, 200, 365] as const;
+/** STR-23: quiet milestones. Day 40 is included for its cultural weight; 250 and 300 fill the long gap before 365 (engagement 2.4). */
+const FIXED_MILESTONES = [3, 7, 14, 30, 40, 50, 100, 200, 250, 300, 365] as const;
 
 export function isStreakMilestone(length: number): boolean {
   if ((FIXED_MILESTONES as readonly number[]).includes(length)) return true;

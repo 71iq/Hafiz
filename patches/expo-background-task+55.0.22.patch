@@ -1,0 +1,21 @@
+diff --git a/node_modules/expo-background-task/android/src/main/java/expo/modules/backgroundtask/BackgroundTaskScheduler.kt b/node_modules/expo-background-task/android/src/main/java/expo/modules/backgroundtask/BackgroundTaskScheduler.kt
+--- a/node_modules/expo-background-task/android/src/main/java/expo/modules/backgroundtask/BackgroundTaskScheduler.kt
++++ b/node_modules/expo-background-task/android/src/main/java/expo/modules/backgroundtask/BackgroundTaskScheduler.kt
+@@ -83,1 +83,5 @@
+-
++
++    // Hafiz GR1-02: a worker enqueued by an older build still waits for a network; replace it once.
++    val waitsForNetwork = existingWorkInfo != null && existingWorkInfo.state == WorkInfo.State.ENQUEUED &&
++      existingWorkInfo.constraints.requiredNetworkType != NetworkType.NOT_REQUIRED
++
+@@ -89,1 +93,1 @@
+-      cancelExisting &&
++      cancelExisting && !waitsForNetwork &&
+@@ -106,1 +110,3 @@
+-      .build()
++      .build()
++    // Hafiz GR1-02: the engagement replan is local, so an offline phone still runs it; the steps
++    // that need the network skip on their own.
+@@ -108,1 +114,1 @@
+-      .setRequiredNetworkType(NetworkType.CONNECTED)
++      .setRequiredNetworkType(NetworkType.NOT_REQUIRED)

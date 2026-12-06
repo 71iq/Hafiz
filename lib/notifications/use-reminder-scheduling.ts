@@ -1,6 +1,11 @@
 import { useNavigationContainerRef, usePathname, useRootNavigationState } from "expo-router";
 import { useEffect, useState } from "react";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
+import { installedAppVersion } from "@/lib/app-update/build-info";
+import { refreshCopyPacks } from "@/lib/engagement/copy-packs-load";
+import { noteDeviceActive, type DevicePlatform } from "@/lib/engagement/devices";
+import { deviceClock } from "@/lib/notifications/clock";
+import { engagementStrings } from "@/lib/i18n/features/engagement";
 import { useDatabaseStatus } from "@/lib/database/provider";
 import { subscribeReviewActivity } from "@/lib/fsrs/review-events";
 import { deviceZoneKey } from "@/lib/habit/dates";
@@ -8,6 +13,8 @@ import { notificationsStrings } from "@/lib/i18n/features/notifications";
 import { useSettings } from "@/lib/settings/context";
 import { subscribeSyncCompleted } from "@/lib/sync/events";
 import { subscribeHabitChanged } from "@/lib/habit/use-habit-overview";
+import { subscribeLinksChanged } from "@/lib/engagement/links-read";
+import { runAfterHeldWork } from "@/lib/engagement/session-end-hold";
 import { reminderPlatform } from "@/lib/notifications/platform";
 import type { ReminderResponse } from "@/lib/notifications/platform-types";
 import { openEntryRoute } from "@/lib/navigation/entry-route";
@@ -27,9 +34,25 @@ function warn(error: unknown) {
 }
 
 /**
- * NOT-04: replan the next 7 days on app start, on return to the foreground, when the time zone
+ * D-59, 2.9.3: the heartbeat that says this install was open today. Written before the replan, so the
+ * plan already knows which install is the reminder device. A failure never stops the replan.
+ */
+function noteActive(db: Parameters<typeof noteDeviceActive>[0]): Promise<void> {
+  return noteDeviceActive(db, {
+    today: deviceClock.dateOf(new Date()),
+    version: installedAppVersion(),
+    platform: Platform.OS as DevicePlatform,
+  })
+    .then(() => undefined)
+    .catch((error: unknown) => console.warn("[Reminders] Could not note this device as active:", error));
+}
+
+/**
+ * NOT-04: replan the next 14 days on app start, on return to the foreground, when the time zone
  * changes, after sync, after review activity (sessions and grades), and when the language changes.
- * Mount once, under the database and settings providers.
+ * Start and each return to the foreground also write this install's heartbeat (D-59). The periodic
+ * work registers itself when the entry module loads (lib/engagement/background-task). Mount once,
+ * under the database and settings providers.
  */
 export function useReminderScheduling(): void {
   const { db, isReady } = useDatabaseStatus();
@@ -38,19 +61,33 @@ export function useReminderScheduling(): void {
   useEffect(() => {
     if (!db || !isReady || !isLoaded) return;
     let active = true;
+    // GR2-03: a replan set off while the session end's card loads waits until it has filled.
     const run = () => {
-      if (active) rescheduleReminders(db, { language: uiLanguage }).catch(warn);
+      runAfterHeldWork(() => {
+        if (active) rescheduleReminders(db, { language: uiLanguage }).catch(warn);
+      });
     };
+    // D-38: at most a weekly check for new copy packs; the next replan or Home load uses them.
+    const checkCopyPacks = () => {
+      refreshCopyPacks(db).catch((error: unknown) => console.warn("[Engagement] Copy pack check failed:", error));
+    };
+    checkCopyPacks();
     const strings = notificationsStrings[uiLanguage];
-    configureReminderPlatform({ channelName: strings.notifChannelName, remindLaterAction: strings.notifActionRemindLater })
+    configureReminderPlatform({
+      channelName: strings.notifChannelName,
+      extrasChannelName: engagementStrings[uiLanguage]["set.channel.extras"],
+      remindLaterAction: strings.notifActionRemindLater,
+    })
       .catch(warn)
+      .then(() => noteActive(db))
       .finally(run);
 
     let zone = deviceZoneKey();
     const appState = AppState.addEventListener("change", (state) => {
       if (state !== "active") return;
       zone = deviceZoneKey();
-      run();
+      checkCopyPacks();
+      void noteActive(db).finally(run);
     });
     const zoneTimer = setInterval(() => {
       const next = deviceZoneKey();
@@ -67,6 +104,8 @@ export function useReminderScheduling(): void {
     const unsubscribeReview = subscribeReviewActivity(settleThenRun);
     // Excuses, pauses, onboarding and plan changes (including its reminder time) emit a habit change.
     const unsubscribeHabit = subscribeHabitChanged(settleThenRun);
+    // 3.17, D-51: a link pull that brought a cheer or a buddy's kept day replans today.
+    const unsubscribeLinks = subscribeLinksChanged(settleThenRun);
     return () => {
       active = false;
       appState.remove();
@@ -74,6 +113,7 @@ export function useReminderScheduling(): void {
       unsubscribeSync();
       unsubscribeReview();
       unsubscribeHabit();
+      unsubscribeLinks();
       if (reviewTimer) clearTimeout(reviewTimer);
     };
   }, [db, isReady, isLoaded, uiLanguage]);
@@ -115,7 +155,7 @@ export function useReminderResponses(): void {
         requestRemindLater(db, response).catch(warn);
         return;
       }
-      recordReminderOpened(db, response.data).catch(warn);
+      recordReminderOpened(db, response).catch(warn);
       setPendingRoute(response.data.route);
     };
     reminderPlatform

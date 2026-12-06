@@ -1,9 +1,13 @@
 import * as fc from "fast-check";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
+import { DEFAULT_HABIT_RULES, type HabitRules } from "@/lib/habit/rules-date";
+import { runStartsThrough, toDayMap } from "@/lib/habit/streak";
+import * as settleModule from "@/lib/habit/settle";
 import type { DayStatus, HabitDay, HabitPause } from "@/lib/habit/types";
 import type { DayClock } from "@/lib/notifications/clock";
 import { createHabitProjector, replayHabit, type HabitProjectionInput } from "@/lib/notifications/habit-projection";
-import { comebackCadence, planNotifications, type PlannerInput } from "@/lib/notifications/planner";
+import { graceFacts } from "@/lib/engagement/facts";
+import { planNotifications, type PlannerInput } from "@/lib/notifications/planner";
 import { DEFAULT_REMINDER_PREFS } from "@/lib/notifications/types";
 import type { DayPrayerTimes } from "@/lib/prayer/times";
 
@@ -28,8 +32,13 @@ function prayerTimes(date: LocalDate): DayPrayerTimes {
   return { fajr: at(290), sunrise: at(370), dhuhr: at(705), asr: at(890), maghrib: at(1020), isha: at(1110) };
 }
 
-function projectionInput(days: readonly HabitDay[], pause: HabitPause | null, withPrayers: boolean): HabitProjectionInput {
-  return { habit: { days, pause }, clock: CLOCK, prayers: withPrayers ? prayerTimes : () => null };
+function projectionInput(
+  days: readonly HabitDay[],
+  pause: HabitPause | null,
+  withPrayers: boolean,
+  rules?: HabitRules,
+): HabitProjectionInput {
+  return { habit: { days, pause, rules }, clock: CLOCK, prayers: withPrayers ? prayerTimes : () => null };
 }
 
 /** The last `count` days through yesterday, with an occasional excused day. */
@@ -74,27 +83,62 @@ function expectSameAsReplay(input: HabitProjectionInput, from: LocalDate, dates:
       const fast = project(date, at);
       const full = replayHabit(input, date, at);
       expect({ date, at, snapshot: fast.snapshot }).toEqual({ date, at, snapshot: full.snapshot });
-      for (const ramadanStart of [false, true]) {
-        expect(comebackCadence(fast.days, date, CLOCK.weekdayOf(date), ramadanStart)).toEqual(
-          comebackCadence(full.days, date, CLOCK.weekdayOf(date), ramadanStart),
-        );
+      // WP-09: the settled days the facts read are the replay's, through the date.
+      const byDate = (list: readonly HabitDay[]) => [...list].sort((x, y) => (x.localDate < y.localDate ? -1 : 1));
+      expect({ date, at, days: byDate(project.settledDays(date, at)) }).toEqual({
+        date,
+        at,
+        days: byDate(full.days.filter((day) => day.localDate <= date)),
+      });
+      // ...and its grace walk is the facts' own walk over those days (2.4 graceHeld, nextGraceIn).
+      if (fast.grace) {
+        expect({ date, at, grace: fast.grace }).toEqual({
+          date,
+          at,
+          grace: graceFacts(toDayMap(full.days), date, input.habit.rules ?? DEFAULT_HABIT_RULES),
+        });
       }
     }
   }
 }
 
 describe("incremental habit projection", () => {
-  it("plans over five years of history well under 100 ms", () => {
-    const input = plannerInput(longHistory(5 * 365));
-    for (let run = 0; run < 3; run += 1) planNotifications(input);
-    const times: number[] = [];
-    for (let run = 0; run < 5; run += 1) {
-      const start = performance.now();
-      planNotifications(input);
-      times.push(performance.now() - start);
+  // The cost is counted, not timed: a wall-clock budget failed on a loaded shared host while the code
+  // was unchanged (GR1-02). What keeps a plan fast is that the stored history is settled once and each
+  // instant projects only the recent window. A full replay per instant reads and settles the whole
+  // history hundreds of times, so these counts grow with every extra year, whatever the machine.
+  it("settles a long history once per plan, not once per instant", () => {
+    const settle = jest.spyOn(settleModule, "planSettlement");
+    const work = (years: number) => {
+      const days = longHistory(years * 365);
+      let reads = 0;
+      const counted = new Proxy(days, {
+        get(target, key, receiver) {
+          if (typeof key === "string" && /^\d+$/.test(key)) reads += 1;
+          return Reflect.get(target, key, receiver);
+        },
+      });
+      settle.mockClear();
+      planNotifications(plannerInput(counted));
+      return {
+        days: days.length,
+        reads,
+        settlePasses: settle.mock.calls.length,
+        settledDays: settle.mock.calls.reduce((sum, [input]) => sum + input.days.length, 0),
+      };
+    };
+    try {
+      const oneYear = work(1);
+      const fiveYears = work(5);
+      // A few passes over the stored days in all, never one per planned instant.
+      expect(fiveYears.reads).toBeLessThanOrEqual(4 * fiveYears.days);
+      // The number of settle passes does not depend on the history's length...
+      expect(fiveYears.settlePasses).toBe(oneYear.settlePasses);
+      // ...and four more years of history are settled at most once.
+      expect(fiveYears.settledDays - oneYear.settledDays).toBeLessThanOrEqual(fiveYears.days - oneYear.days);
+    } finally {
+      settle.mockRestore();
     }
-    times.sort((a, b) => a - b);
-    expect(times[2]).toBeLessThan(100);
   });
 
   it("matches the full replay for long streaks, a broken long streak, a pause and grace across the cut", () => {
@@ -118,8 +162,13 @@ describe("incremental habit projection", () => {
       { days: Array.from({ length: 60 }, (_, index) => ({ localDate: addDays(TODAY, index - 70), status: "paused" as const, fullMet: false })), pause: null },
     ];
     const dates = Array.from({ length: 8 }, (_, offset) => addDays(TODAY, offset));
+    // D-02: every run under the deployed rules, every run new-rule, and a rules date inside the window.
+    const rulesFroms = [undefined, addDays(TODAY, -800), addDays(TODAY, -3)];
     for (const { days, pause } of cases) {
-      for (const withPrayers of [false, true]) expectSameAsReplay(projectionInput(days, pause, withPrayers), TODAY, dates, instantsFor);
+      for (const from of rulesFroms) {
+        const rules = from ? { from, oldRulesThrough: null } : undefined;
+        for (const withPrayers of [false, true]) expectSameAsReplay(projectionInput(days, pause, withPrayers, rules), TODAY, dates, instantsFor);
+      }
     }
   });
 
@@ -136,6 +185,9 @@ describe("incremental habit projection", () => {
     endOffset: fc.integer({ min: -9, max: 2 }),
     pause: fc.option(fc.record({ start: fc.integer({ min: -60, max: 6 }), length: fc.integer({ min: -2, max: 20 }) }), { nil: null }),
     withPrayers: fc.boolean(),
+    /** D-02: the rules date relative to today, and the run whose start the old-rule marker reaches. */
+    rulesFrom: fc.option(fc.integer({ min: -400, max: 10 }), { nil: null }),
+    markOld: fc.option(fc.nat({ max: 8 }), { nil: null }),
     dateOffset: fc.integer({ min: 0, max: 7 }),
     minutes: fc.array(fc.integer({ min: 0, max: 24 * 60 - 1 }), { minLength: 1, maxLength: 3 }),
   });
@@ -166,7 +218,15 @@ describe("incremental habit projection", () => {
         const pause = scenario.pause
           ? { start: addDays(TODAY, scenario.pause.start), end: addDays(TODAY, scenario.pause.start + scenario.pause.length) }
           : null;
-        const input = projectionInput(days, pause, scenario.withPrayers);
+        const starts = runStartsThrough(toDayMap(days), addDays(TODAY, 30));
+        const rules: HabitRules | undefined =
+          scenario.rulesFrom === null
+            ? undefined
+            : {
+                from: addDays(TODAY, scenario.rulesFrom),
+                oldRulesThrough: scenario.markOld === null ? null : (starts[scenario.markOld] ?? null),
+              };
+        const input = projectionInput(days, pause, scenario.withPrayers, rules);
         const date = addDays(TODAY, scenario.dateOffset);
         expectSameAsReplay(input, TODAY, [TODAY, date], (day) => [
           ...scenario.minutes.map((minutes) => CLOCK.at(day, minutes)),

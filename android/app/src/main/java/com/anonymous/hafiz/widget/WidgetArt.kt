@@ -3,12 +3,7 @@ package com.anonymous.hafiz.widget
 import android.graphics.Color
 import com.anonymous.hafiz.R
 
-/**
- * The widget's art (spec 4.6): one sky per scene in a square and a wide crop, Zayt's stills, the
- * idle blink loops and the one-shot clips. Every resource is named here, not looked up by string, so
- * release resource shrinking keeps them. The names match WIDGET_SCENES and WIDGET_POSES in
- * lib/widget/types.ts; tests/unit/widget-resources.test.ts checks both lists against this file.
- */
+/** Resources and ink colors for the widget's scenes, flame and week row. */
 object WidgetArt {
   /**
    * Text colors per scene from the studio export's manifest, measured against the text areas of both
@@ -36,8 +31,19 @@ object WidgetArt {
       "milestone" -> Ink(color("#302317"), color("#44321F"), color("#9A3412"))
       "calm" -> Ink(color("#272D3A"), color("#373D49"), color("#9A3412"))
       "dawn_rose" -> Ink(color("#34232B"), color("#50313C"), color("#9A3412"))
-      "dawn_red" -> Ink(color("#FFF8E8"), color("#FAE6D9"), color("#FFC94D"))
       else -> Ink(color("#142D35"), color("#203E45"), color("#9A3412"))
+    }
+
+  /**
+   * PHONE-2 G3: the sky a phone in night mode shows for a scene. A done, safe or milestone day keeps
+   * its gold as the gold night; every other light sky, the make-up dawns included, turns to night,
+   * and the dark skies (dusk, night, midnight) stay. Zayt, the line and the lamp still carry the level.
+   */
+  fun nightScene(scene: String): String =
+    when (scene) {
+      "radiant", "radiant_night", "milestone" -> "radiant_night"
+      "dusk", "midnight" -> scene
+      else -> "night"
     }
 
   fun scene(scene: String, wide: Boolean): Int =
@@ -54,90 +60,8 @@ object WidgetArt {
       "milestone" -> if (wide) R.drawable.hafiz_widget_scene_milestone_wide else R.drawable.hafiz_widget_scene_milestone_sq
       "calm" -> if (wide) R.drawable.hafiz_widget_scene_calm_wide else R.drawable.hafiz_widget_scene_calm_sq
       "dawn_rose" -> if (wide) R.drawable.hafiz_widget_scene_dawn_rose_wide else R.drawable.hafiz_widget_scene_dawn_rose_sq
-      "dawn_red" -> if (wide) R.drawable.hafiz_widget_scene_dawn_red_wide else R.drawable.hafiz_widget_scene_dawn_red_sq
       else -> if (wide) R.drawable.hafiz_widget_scene_day_wide else R.drawable.hafiz_widget_scene_day_sq
     }
-
-  fun pose(pose: String): Int =
-    when (pose) {
-      "rest" -> R.drawable.hafiz_widget_zayt_rest
-      "warm" -> R.drawable.hafiz_widget_zayt_warm
-      "glow" -> R.drawable.hafiz_widget_zayt_glow
-      "open" -> R.drawable.hafiz_widget_zayt_open
-      "shimmer" -> R.drawable.hafiz_widget_zayt_shimmer
-      "milestone" -> R.drawable.hafiz_widget_zayt_milestone
-      "sit" -> R.drawable.hafiz_widget_zayt_sit
-      "glow_halo" -> R.drawable.hafiz_widget_zayt_glow_halo
-      "open_halo" -> R.drawable.hafiz_widget_zayt_open_halo
-      "warm_halo" -> R.drawable.hafiz_widget_zayt_warm_halo
-      "shimmer_halo" -> R.drawable.hafiz_widget_zayt_shimmer_halo
-      "eager" -> R.drawable.hafiz_widget_zayt_eager
-      "impatient" -> R.drawable.hafiz_widget_zayt_impatient
-      "worried" -> R.drawable.hafiz_widget_zayt_worried
-      "anxious" -> R.drawable.hafiz_widget_zayt_anxious
-      "panicked" -> R.drawable.hafiz_widget_zayt_panicked
-      "relieved" -> R.drawable.hafiz_widget_zayt_relieved
-      "lonely" -> R.drawable.hafiz_widget_zayt_lonely
-      "worried_halo" -> R.drawable.hafiz_widget_zayt_worried_halo
-      "anxious_halo" -> R.drawable.hafiz_widget_zayt_anxious_halo
-      "panicked_halo" -> R.drawable.hafiz_widget_zayt_panicked_halo
-      "relieved_halo" -> R.drawable.hafiz_widget_zayt_relieved_halo
-      "fretful" -> R.drawable.hafiz_widget_zayt_fretful
-      "nervous" -> R.drawable.hafiz_widget_zayt_nervous
-      "frantic" -> R.drawable.hafiz_widget_zayt_frantic
-      "nervous_halo" -> R.drawable.hafiz_widget_zayt_nervous_halo
-      "frantic_halo" -> R.drawable.hafiz_widget_zayt_frantic_halo
-      else -> R.drawable.hafiz_widget_zayt_wave
-    }
-
-  /**
-   * A pose's idle loop, as a layout whose ProgressBar runs the frame list: the urgency faces' own
-   * movement (a bounce, a foot tap, a drip, a tremble) or the slow blink of the calm poses. Seated
-   * and celebrating stills have none.
-   */
-  fun idle(pose: String): Int? =
-    when (pose) {
-      "rest" -> R.layout.hafiz_widget_motion_blink_rest
-      "warm" -> R.layout.hafiz_widget_motion_blink_warm
-      "wave" -> R.layout.hafiz_widget_motion_blink_wave
-      "glow" -> R.layout.hafiz_widget_motion_blink_glow
-      "open" -> R.layout.hafiz_widget_motion_blink_open
-      "glow_halo" -> R.layout.hafiz_widget_motion_blink_glow_halo
-      "open_halo" -> R.layout.hafiz_widget_motion_blink_open_halo
-      "warm_halo" -> R.layout.hafiz_widget_motion_blink_warm_halo
-      "eager" -> R.layout.hafiz_widget_motion_loop_eager
-      "impatient" -> R.layout.hafiz_widget_motion_loop_impatient
-      "worried" -> R.layout.hafiz_widget_motion_loop_worried
-      "anxious" -> R.layout.hafiz_widget_motion_loop_anxious
-      "panicked" -> R.layout.hafiz_widget_motion_loop_panicked
-      "lonely" -> R.layout.hafiz_widget_motion_loop_lonely
-      "worried_halo" -> R.layout.hafiz_widget_motion_loop_worried_halo
-      "anxious_halo" -> R.layout.hafiz_widget_motion_loop_anxious_halo
-      "panicked_halo" -> R.layout.hafiz_widget_motion_loop_panicked_halo
-      "fretful" -> R.layout.hafiz_widget_motion_loop_fretful
-      "nervous" -> R.layout.hafiz_widget_motion_loop_nervous
-      "frantic" -> R.layout.hafiz_widget_motion_loop_frantic
-      "nervous_halo" -> R.layout.hafiz_widget_motion_loop_nervous_halo
-      "frantic_halo" -> R.layout.hafiz_widget_motion_loop_frantic_halo
-      else -> null
-    }
-
-  /**
-   * The one-shot clip for an event earned in this app session, chosen by the entry now showing:
-   * the A07 turn on a milestone, the A06 hop on any other day that counts. Each ends on the entry's
-   * own still.
-   */
-  fun celebration(entry: WidgetEntry): Int? =
-    when (entry.pose) {
-      "milestone" -> R.layout.hafiz_widget_motion_milestone
-      "shimmer" -> R.layout.hafiz_widget_motion_done
-      "shimmer_halo" -> R.layout.hafiz_widget_motion_done_halo
-      "relieved_halo" -> R.layout.hafiz_widget_motion_done_relieved_halo
-      else -> null
-    }
-
-  /** The waiting flame: what to draw, whether to tint it like the text, and its loop if any. */
-  data class Waiting(val drawable: Int, val tinted: Boolean, val loop: Int?)
 
   /**
    * The ember frames' outline: white on dark skies and cards, dark on light ones, and the System
@@ -146,36 +70,32 @@ object WidgetArt {
   enum class Outline { LIGHT, DARK, SYSTEM }
 
   /**
-   * Spec 4.6: while today waits, the flame's ember grows with the urgency, with Zayt or without.
-   * Calm days show the outline with a small ember, tinted like the text; from the nudge the ember
-   * glows warm, from two to four hours left it pulses, and in the last hour it pulses red. The ember
-   * frames carry their own colors, since frame lists cannot be tinted on every Android version.
+   * Engagement 4.2: the evening glow of a stake evening (eager and last), still: no pulse, so the
+   * lamp never counts down (D-60). The drawables carry their own outline colors.
    */
-  fun waiting(urgency: String, outline: Outline): Waiting =
-    when (urgency) {
-      "nudge" ->
-        Waiting(
-          when (outline) {
-            Outline.LIGHT -> R.drawable.hafiz_widget_flame_ember_light_dim
-            Outline.DARK -> R.drawable.hafiz_widget_flame_ember_dark_dim
-            Outline.SYSTEM -> R.drawable.hafiz_widget_flame_ember_system_dim
-          },
-          false,
-          null,
-        )
-      "urgent", "critical" ->
-        when (outline) {
-          Outline.LIGHT -> Waiting(R.drawable.hafiz_widget_flame_ember_light_bright, false, R.layout.hafiz_widget_flame_ember_light)
-          Outline.DARK -> Waiting(R.drawable.hafiz_widget_flame_ember_dark_bright, false, R.layout.hafiz_widget_flame_ember_dark)
-          Outline.SYSTEM -> Waiting(R.drawable.hafiz_widget_flame_ember_system_bright, false, R.layout.hafiz_widget_flame_ember_system)
-        }
-      "last" ->
-        when (outline) {
-          Outline.LIGHT -> Waiting(R.drawable.hafiz_widget_flame_ember_red_light_bright, false, R.layout.hafiz_widget_flame_ember_red_light)
-          Outline.DARK -> Waiting(R.drawable.hafiz_widget_flame_ember_red_dark_bright, false, R.layout.hafiz_widget_flame_ember_red_dark)
-          Outline.SYSTEM -> Waiting(R.drawable.hafiz_widget_flame_ember_red_system_bright, false, R.layout.hafiz_widget_flame_ember_red_system)
-        }
-      else -> Waiting(R.drawable.hafiz_widget_flame_unlit, true, null)
+  fun glow(outline: Outline): Int =
+    when (outline) {
+      Outline.LIGHT -> R.drawable.hafiz_widget_flame_ember_light_bright
+      Outline.DARK -> R.drawable.hafiz_widget_flame_ember_dark_bright
+      Outline.SYSTEM -> R.drawable.hafiz_widget_flame_ember_system_bright
+    }
+
+  /**
+   * Engagement 5.9: the scene prop of the lifetime tier, one per tier in tier order, from 10 wird
+   * days; tiers past 8 keep the grove in bloom. Each is lit for the sky behind it. 0 when there is
+   * none yet.
+   */
+  fun prop(tier: Int, darkSky: Boolean): Int =
+    when (tier) {
+      0 -> 0
+      1 -> if (darkSky) R.drawable.hafiz_widget_prop_t1_shelf_dark else R.drawable.hafiz_widget_prop_t1_shelf
+      2 -> if (darkSky) R.drawable.hafiz_widget_prop_t2_sprig_cup_dark else R.drawable.hafiz_widget_prop_t2_sprig_cup
+      3 -> if (darkSky) R.drawable.hafiz_widget_prop_t3_second_olive_dark else R.drawable.hafiz_widget_prop_t3_second_olive
+      4 -> if (darkSky) R.drawable.hafiz_widget_prop_t4_grove_window_dark else R.drawable.hafiz_widget_prop_t4_grove_window
+      5 -> if (darkSky) R.drawable.hafiz_widget_prop_t5_woven_rug_dark else R.drawable.hafiz_widget_prop_t5_woven_rug
+      6 -> if (darkSky) R.drawable.hafiz_widget_prop_t6_window_star_dark else R.drawable.hafiz_widget_prop_t6_window_star
+      7 -> if (darkSky) R.drawable.hafiz_widget_prop_t7_lantern_ring_dark else R.drawable.hafiz_widget_prop_t7_lantern_ring
+      else -> if (darkSky) R.drawable.hafiz_widget_prop_t8_grove_in_bloom_dark else R.drawable.hafiz_widget_prop_t8_grove_in_bloom
     }
 
   fun day(mark: String): Int =
@@ -186,6 +106,11 @@ object WidgetArt {
       else -> R.drawable.hafiz_widget_day_empty
     }
 
+  /**
+   * The lamp for an entry. Lit, it shows the lifetime tier (D-35), which never falls: tier 7 adds the
+   * lantern ring and tier 8 its blossoms (engagement 5.9). Unlit and glowing lamps do not change
+   * with the tier. A day off shows the outline.
+   */
   fun flame(entry: WidgetEntry): Int =
     when (entry.flame) {
       "lit" ->
@@ -196,9 +121,11 @@ object WidgetArt {
           3 -> R.drawable.hafiz_widget_flame_lit_t3
           4 -> R.drawable.hafiz_widget_flame_lit_t4
           5 -> R.drawable.hafiz_widget_flame_lit_t5
-          else -> R.drawable.hafiz_widget_flame_lit_t6
+          6 -> R.drawable.hafiz_widget_flame_lit_t6
+          7 -> R.drawable.hafiz_widget_flame_lit_t7
+          else -> R.drawable.hafiz_widget_flame_lit_t8
         }
-      "out" -> R.drawable.hafiz_widget_flame_out
+      "outline" -> R.drawable.hafiz_widget_flame_out
       else -> R.drawable.hafiz_widget_flame_unlit
     }
 }

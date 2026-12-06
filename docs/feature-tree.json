@@ -401,12 +401,21 @@
     },
     {
       "id": "onboarding",
-      "title": "Onboarding",
+      "title": "Welcome with Zayt or a plain daily wird greeting",
       "kind": "screen",
       "cases": ["START-01"],
       "uses": [],
       "native": false,
       "children": [
+        {
+          "id": "onboarding.profile",
+          "title": "Learner profile, Arabic address and optional device lock for practice settings",
+          "kind": "transition",
+          "cases": ["START-08"],
+          "uses": ["onboarding.setup"],
+          "native": false,
+          "children": []
+        },
         {
           "id": "onboarding.setup",
           "title": "Hifz setup: goal, tracks, word meanings, pace, when",
@@ -417,11 +426,20 @@
           "children": []
         },
         {
+          "id": "onboarding.engagement",
+          "title": "Setup step: time read back, reminder ask, bedtime, pace note and reason",
+          "kind": "screen",
+          "cases": ["START-09"],
+          "uses": ["onboarding.setup", "reminders.permission", "home.upgrade", "wird.sessioncards"],
+          "native": false,
+          "children": []
+        },
+        {
           "id": "onboarding.finish",
           "title": "Save setup and open the first session, or skip",
           "kind": "transition",
           "cases": ["START-04", "START-05"],
-          "uses": ["shell.entry", "study.next", "home"],
+          "uses": ["onboarding.engagement", "shell.entry", "study.next", "home"],
           "native": false,
           "children": []
         }
@@ -446,10 +464,19 @@
         },
         {
           "id": "home.wird",
-          "title": "Wird streak card and minimum progress",
+          "title": "Wird streak card: day line, notes, Zayt, month ring and Later",
           "kind": "widget",
-          "cases": ["WIRD-01"],
-          "uses": ["wird.settle"],
+          "cases": ["WIRD-01", "WIRD-17"],
+          "uses": ["wird.settle", "wird.zayt", "home.wird.rules", "home.wird.offapp", "homewidget.states"],
+          "native": false,
+          "children": []
+        },
+        {
+          "id": "home.wird.rules",
+          "title": "How your streak works sheet",
+          "kind": "widget",
+          "cases": [],
+          "uses": ["shared.overlay"],
           "native": false,
           "children": []
         },
@@ -459,6 +486,78 @@
           "kind": "widget",
           "cases": ["WIRD-05", "WIRD-06"],
           "uses": ["shared.overlay"],
+          "native": false,
+          "children": []
+        },
+        {
+          "id": "home.wird.offapp",
+          "title": "Did my wird away from Hafiz: card menu, break sheet, undo toast",
+          "kind": "widget",
+          "cases": ["WIRD-18"],
+          "uses": ["home.wird.break", "wird.settle", "settings.wird"],
+          "native": false,
+          "children": []
+        },
+        {
+          "id": "home.motivation",
+          "title": "Motivation check every 90 days with one calm-evenings offer",
+          "kind": "widget",
+          "cases": ["WIRD-14"],
+          "uses": ["home.wird", "settings.wird", "homewidget.states"],
+          "native": false,
+          "children": []
+        },
+        {
+          "id": "home.studyForm",
+          "title": "Study questionnaire on study days 0, 42 and 84 with recall coded on the device",
+          "kind": "widget",
+          "cases": ["WIRD-31"],
+          "uses": ["settings.wird.rhythm.study", "shared.overlay"],
+          "native": false,
+          "children": []
+        },
+        {
+          "id": "home.hijri",
+          "title": "Hijri check after Maghrib on the 29th, the date adjustment and the 1 Muharram line",
+          "kind": "widget",
+          "cases": ["WIRD-20"],
+          "uses": ["home.wird", "settings.wird", "reminders.delivery", "reminders.prayer"],
+          "native": false,
+          "children": []
+        },
+        {
+          "id": "home.weekly",
+          "title": "Weekly note and reason echo",
+          "kind": "widget",
+          "cases": ["WIRD-21"],
+          "uses": ["home.wird", "home.share"],
+          "native": false,
+          "children": []
+        },
+        {
+          "id": "home.recap",
+          "title": "Yearly recap",
+          "kind": "widget",
+          "cases": ["WIRD-22"],
+          "uses": ["home.share"],
+          "native": false,
+          "children": []
+        },
+        {
+          "id": "home.ramadan",
+          "title": "Ramadan plan card and Shawwal step-down",
+          "kind": "widget",
+          "cases": ["WIRD-23"],
+          "uses": ["home.wird", "settings.wird", "reminders.delivery"],
+          "native": false,
+          "children": []
+        },
+        {
+          "id": "home.share",
+          "title": "Share card",
+          "kind": "widget",
+          "cases": ["WIRD-24"],
+          "uses": [],
           "native": false,
           "children": []
         },
@@ -481,11 +580,38 @@
           "children": []
         },
         {
-          "id": "home.welcomeback",
-          "title": "Welcome-back review offer",
+          "id": "home.practiceweek",
+          "title": "First seven wird days and the week back",
           "kind": "widget",
-          "cases": ["PLAN-09"],
-          "uses": ["hifz.review", "wird.zayt"],
+          "cases": ["HOME-09"],
+          "uses": [],
+          "native": false,
+          "children": []
+        },
+        {
+          "id": "home.upgrade",
+          "title": "Home setup offers after an upgrade or a first session",
+          "kind": "widget",
+          "cases": ["HOME-08"],
+          "uses": ["reminders.settings", "onboarding.profile"],
+          "native": false,
+          "children": []
+        },
+        {
+          "id": "home.invite",
+          "title": "First-week invite: a buddy or your teacher, once",
+          "kind": "widget",
+          "cases": ["WIRD-28"],
+          "uses": ["settings.wird.links", "study.endscreen"],
+          "native": false,
+          "children": []
+        },
+        {
+          "id": "home.welcomeback.plans",
+          "title": "One welcome back for every plan: tiers, lighter week, return question, elsewhere",
+          "kind": "widget",
+          "cases": ["WIRD-16", "PLAN-09"],
+          "uses": ["wird.zayt", "home.study", "hifz.review", "home.wird.break", "settings.wird"],
           "native": false,
           "children": []
         },
@@ -1058,7 +1184,7 @@
         },
         {
           "id": "wird.settle",
-          "title": "Settling grace, pause and earned-back days",
+          "title": "Settling rest, pause, grace and earned-back days",
           "kind": "transition",
           "cases": ["WIRD-04"],
           "uses": [],
@@ -1084,8 +1210,26 @@
           "children": []
         },
         {
+          "id": "wird.khatm",
+          "title": "The whole Quran memorized on its own screen",
+          "kind": "widget",
+          "cases": ["WIRD-29"],
+          "uses": ["wird.zayt", "wird.sessioncards"],
+          "native": false,
+          "children": []
+        },
+        {
+          "id": "wird.missedmoments",
+          "title": "A moment no screen showed comes back once",
+          "kind": "transition",
+          "cases": ["WIRD-30"],
+          "uses": ["wird.sessioncards", "home.wird", "wird.khatm", "wird.sync"],
+          "native": false,
+          "children": []
+        },
+        {
           "id": "wird.zayt",
-          "title": "Zayt animation playback, once per new moment",
+          "title": "Zayt poses, greetings and one celebration per new moment",
           "kind": "widget",
           "cases": ["WIRD-11"],
           "uses": [],
@@ -1112,6 +1256,15 @@
       "native": false,
       "children": [
         {
+          "id": "reminders.backup",
+          "title": "Set the backup time for Later",
+          "kind": "widget",
+          "cases": ["REMIND-10"],
+          "uses": ["home.upgrade", "reminders.settings"],
+          "native": true,
+          "children": []
+        },
+        {
           "id": "reminders.settings",
           "title": "Reminder settings",
           "kind": "widget",
@@ -1126,6 +1279,15 @@
           "kind": "widget",
           "cases": ["REMIND-02"],
           "uses": [],
+          "native": false,
+          "children": []
+        },
+        {
+          "id": "reminders.webpush",
+          "title": "Web push: the browser switch, plan upload and removal",
+          "kind": "transition",
+          "cases": ["REMIND-11"],
+          "uses": ["reminders.settings", "reminders.delivery", "settings.account"],
           "native": false,
           "children": []
         },
@@ -1166,6 +1328,24 @@
           "children": []
         },
         {
+          "id": "reminders.timing",
+          "title": "Learned reminder times and Home's timing offers",
+          "kind": "transition",
+          "cases": ["REMIND-08"],
+          "uses": ["reminders.settings", "reminders.delivery", "home.motivation", "settings.wird"],
+          "native": false,
+          "children": []
+        },
+        {
+          "id": "reminders.reliability",
+          "title": "Exact times, periodic work, one reminder device and Home's reliability card",
+          "kind": "transition",
+          "cases": ["REMIND-09"],
+          "uses": ["reminders.settings", "reminders.delivery", "reminders.permission", "home.wird", "shell.sync"],
+          "native": true,
+          "children": []
+        },
+        {
           "id": "reminders.review",
           "title": "Second sitting for review and its reminder",
           "kind": "transition",
@@ -1195,7 +1375,7 @@
         },
         {
           "id": "homewidget.states",
-          "title": "Widget states, sky bands, streak flame, Zayt stills, blink and earned-day clips, TalkBack label",
+          "title": "Widget states, levels by evening kind, sky, lifetime lamp, Zayt poses and animated state changes, al-Kahf and Later lines, clips, TalkBack label",
           "kind": "widget",
           "cases": ["WIDGET-02"],
           "uses": ["wird.settle", "wird.makeup", "wird.earnback", "home.hifzplan", "wird.zayt"],
@@ -1207,13 +1387,13 @@
           "title": "Timeline republish while Hafiz is open",
           "kind": "transition",
           "cases": ["WIDGET-03"],
-          "uses": ["wird.minimum", "home.wird.break", "shell.sync", "settings.general", "settings.wird"],
+          "uses": ["wird.minimum", "home.wird.break", "shell.sync", "settings.general", "settings.wird", "reminders.delivery"],
           "native": true,
           "children": []
         },
         {
           "id": "homewidget.background",
-          "title": "Boundary alarms, refresh broadcasts and neutral state",
+          "title": "Non-wakeup boundary alarms, refresh broadcasts and neutral state",
           "kind": "transition",
           "cases": ["WIDGET-04"],
           "uses": ["wird.settle"],
@@ -1226,6 +1406,15 @@
           "kind": "transition",
           "cases": ["WIDGET-05"],
           "uses": ["study.entry", "shell.entry"],
+          "native": true,
+          "children": []
+        },
+        {
+          "id": "homewidget.page",
+          "title": "Today's page content widget: first due page, review ready, first lines or done, 2 by 2 and 4 by 2",
+          "kind": "widget",
+          "cases": ["WIDGET-09"],
+          "uses": ["home.hifzplan", "study.entry", "homewidget.publish", "homewidget.background"],
           "native": true,
           "children": []
         },
@@ -1495,6 +1684,15 @@
           "uses": [],
           "native": false,
           "children": []
+        },
+        {
+          "id": "progress.longterm",
+          "title": "Roadmap, pace, revision cycle and prayer-ready surahs",
+          "kind": "widget",
+          "cases": ["PROGRESS-07"],
+          "uses": ["progress.hifz"],
+          "native": false,
+          "children": []
         }
       ]
     },
@@ -1729,6 +1927,15 @@
       "native": false,
       "children": [
         {
+          "id": "settings.zayt",
+          "title": "Zayt appearance, voice and reward sounds",
+          "kind": "widget",
+          "cases": ["SET-24"],
+          "uses": ["wird.sessioncards"],
+          "native": false,
+          "children": []
+        },
+        {
           "id": "settings.general",
           "title": "General: language, theme, font, marker, size, reading mode, vibration",
           "kind": "widget",
@@ -1741,10 +1948,66 @@
           "id": "settings.wird",
           "title": "Wird settings and hifz plan link",
           "kind": "widget",
-          "cases": ["SET-16"],
+          "cases": ["SET-16", "WIRD-19"],
           "uses": ["hifz.setup", "wird.zayt"],
           "native": false,
-          "children": []
+          "children": [
+            {
+              "id": "settings.wird.restdays",
+              "title": "Weekly rest days, applied from tomorrow",
+              "kind": "widget",
+              "cases": ["WIRD-12"],
+              "uses": ["wird.settle", "home.wird"],
+              "native": false,
+              "children": []
+            },
+            {
+              "id": "settings.wird.rhythm",
+              "title": "Your rhythm: this device's own wird figures",
+              "kind": "widget",
+              "cases": ["WIRD-13"],
+              "uses": ["shared.overlay", "wird.settle"],
+              "native": false,
+              "children": [
+                {
+                  "id": "settings.wird.rhythm.summary",
+                  "title": "Opt-in anonymous summary with every value shown first",
+                  "kind": "widget",
+                  "cases": ["WIRD-26"],
+                  "uses": ["shared.overlay"],
+                  "native": false,
+                  "children": []
+                },
+                {
+                  "id": "settings.wird.rhythm.study",
+                  "title": "Study code, consent, daily record and leaving",
+                  "kind": "widget",
+                  "cases": ["WIRD-27"],
+                  "uses": ["shared.overlay", "wird.settle"],
+                  "native": true,
+                  "children": []
+                }
+              ]
+            },
+            {
+              "id": "settings.wird.privacy",
+              "title": "Clear engagement data and remove excuse reasons from the account",
+              "kind": "widget",
+              "cases": ["WIRD-15"],
+              "uses": ["home.wird.break", "wird.sync"],
+              "native": false,
+              "children": []
+            },
+            {
+              "id": "settings.wird.links",
+              "title": "Buddies, teacher and parent links and cheers",
+              "kind": "widget",
+              "cases": ["WIRD-25"],
+              "uses": ["shared.overlay", "auth.login", "home.wird", "reminders.delivery", "wird.settle"],
+              "native": false,
+              "children": []
+            }
+          ]
         },
         {
           "id": "settings.dailystudy",
@@ -1766,7 +2029,7 @@
         },
         {
           "id": "settings.widget",
-          "title": "Home screen widget: add, placed status, Show numbers",
+          "title": "Home screen widget: add, placed status, Show numbers, Show today's deadline",
           "kind": "widget",
           "cases": ["WIDGET-06", "WIDGET-07"],
           "uses": ["homewidget.layouts"],

@@ -1,0 +1,1707 @@
+[
+  {
+    "name": "run before the date keeps the deployed weights",
+    "today": "2026-12-09",
+    "days": [
+      {
+        "local_date": "2026-12-03",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-04",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-05",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-06",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-07",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-08",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-09",
+        "status": "done"
+      }
+    ],
+    "markers": [],
+    "expected": 6
+  },
+  {
+    "name": "run starting on the date counts wird days only",
+    "today": "2026-12-12",
+    "days": [
+      {
+        "local_date": "2026-12-06",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-07",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-08",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-09",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-10",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-11",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-12",
+        "status": "done"
+      }
+    ],
+    "markers": [],
+    "expected": 3
+  },
+  {
+    "name": "run starting after the date counts wird days only",
+    "today": "2026-12-16",
+    "days": [
+      {
+        "local_date": "2026-12-10",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-11",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-12",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-13",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-14",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-15",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-16",
+        "status": "done"
+      }
+    ],
+    "markers": [],
+    "expected": 3
+  },
+  {
+    "name": "marked run keeps the deployed weights",
+    "today": "2026-12-16",
+    "days": [
+      {
+        "local_date": "2026-12-10",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-11",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-12",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-13",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-14",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-15",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-16",
+        "status": "done"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-10",
+        "value": "2026-12-10"
+      }
+    ],
+    "expected": 6
+  },
+  {
+    "name": "marker inside the run keeps the deployed weights",
+    "today": "2026-12-16",
+    "days": [
+      {
+        "local_date": "2026-12-10",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-11",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-12",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-13",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-14",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-15",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-16",
+        "status": "done"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-13",
+        "value": "2026-12-13"
+      }
+    ],
+    "expected": 6
+  },
+  {
+    "name": "a day synced before a marked start keeps the run old",
+    "today": "2026-12-16",
+    "days": [
+      {
+        "local_date": "2026-12-09",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-10",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-11",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-12",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-13",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-14",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-15",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-16",
+        "status": "done"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-10",
+        "value": "2026-12-10"
+      }
+    ],
+    "expected": 7
+  },
+  {
+    "name": "the latest of two device markers applies",
+    "today": "2026-12-16",
+    "days": [
+      {
+        "local_date": "2026-12-10",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-11",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-12",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-13",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-14",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-15",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-16",
+        "status": "done"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-07",
+        "value": "2026-12-07"
+      },
+      {
+        "key": "habit_old_rules_run_2026-12-12",
+        "value": "2026-12-12"
+      }
+    ],
+    "expected": 6
+  },
+  {
+    "name": "bare key with a JSON list",
+    "today": "2026-12-16",
+    "days": [
+      {
+        "local_date": "2026-12-10",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-11",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-12",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-13",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-14",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-15",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-16",
+        "status": "done"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run",
+        "value": "[\"2026-12-07\",\"2026-12-10\"]"
+      }
+    ],
+    "expected": 6
+  },
+  {
+    "name": "marker before the run does not apply",
+    "today": "2026-12-16",
+    "days": [
+      {
+        "local_date": "2026-12-10",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-11",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-12",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-13",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-14",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-15",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-16",
+        "status": "done"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-08",
+        "value": "2026-12-08"
+      }
+    ],
+    "expected": 3
+  },
+  {
+    "name": "malformed marker counts as absent",
+    "today": "2026-12-16",
+    "days": [
+      {
+        "local_date": "2026-12-10",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-11",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-12",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-13",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-14",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-15",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-16",
+        "status": "done"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_x",
+        "value": "{not json"
+      }
+    ],
+    "expected": 3
+  },
+  {
+    "name": "make-up day keeps the older run and today, by the older run's start",
+    "today": "2026-12-08",
+    "days": [
+      {
+        "local_date": "2026-12-03",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-04",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-05",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-06",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-08",
+        "status": "done"
+      }
+    ],
+    "markers": [],
+    "expected": 5
+  },
+  {
+    "name": "a run that ended before the date, then a new one",
+    "today": "2026-12-11",
+    "days": [
+      {
+        "local_date": "2026-11-30",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-01",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-02",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-08",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-09",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-10",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-11",
+        "status": "grace"
+      }
+    ],
+    "markers": [],
+    "expected": 2
+  },
+  {
+    "name": "generated 1",
+    "today": "2026-12-14",
+    "days": [
+      {
+        "local_date": "2026-12-10",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-11",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-12",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-13",
+        "status": "made_up"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-28",
+        "value": "2026-12-28"
+      }
+    ],
+    "expected": 4
+  },
+  {
+    "name": "generated 2",
+    "today": "2026-12-12",
+    "days": [
+      {
+        "local_date": "2026-12-05",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-06",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-07",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-08",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-09",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-10",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-11",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-12",
+        "status": "paused"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-07",
+        "value": "2026-12-07"
+      }
+    ],
+    "expected": 6
+  },
+  {
+    "name": "generated 3",
+    "today": "2026-12-09",
+    "days": [
+      {
+        "local_date": "2026-12-04",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-05",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-06",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-07",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-08",
+        "status": "excused"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-05",
+        "value": "2026-12-05"
+      }
+    ],
+    "expected": 5
+  },
+  {
+    "name": "generated 4",
+    "today": "2026-12-13",
+    "days": [
+      {
+        "local_date": "2026-12-10",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-12",
+        "status": "grace"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-26",
+        "value": "2026-12-26"
+      }
+    ],
+    "expected": 1
+  },
+  {
+    "name": "generated 5",
+    "today": "2026-12-13",
+    "days": [
+      {
+        "local_date": "2026-12-09",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-10",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-11",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-12",
+        "status": "done"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-09",
+        "value": "2026-12-09"
+      }
+    ],
+    "expected": 4
+  },
+  {
+    "name": "generated 6",
+    "today": "2026-12-02",
+    "days": [
+      {
+        "local_date": "2026-11-26",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-11-27",
+        "status": "done"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-13",
+        "value": "2026-12-13"
+      }
+    ],
+    "expected": 0
+  },
+  {
+    "name": "generated 7",
+    "today": "2026-12-14",
+    "days": [
+      {
+        "local_date": "2026-12-07",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-09",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-10",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-11",
+        "status": "grace"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-08",
+        "value": "2026-12-08"
+      }
+    ],
+    "expected": 0
+  },
+  {
+    "name": "generated 8",
+    "today": "2026-12-11",
+    "days": [
+      {
+        "local_date": "2026-12-03",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-04",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-06",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-07",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-09",
+        "status": "excused"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-03",
+        "value": "2026-12-03"
+      }
+    ],
+    "expected": 0
+  },
+  {
+    "name": "generated 9",
+    "today": "2026-11-28",
+    "days": [],
+    "markers": [],
+    "expected": 0
+  },
+  {
+    "name": "generated 10",
+    "today": "2026-12-20",
+    "days": [
+      {
+        "local_date": "2026-12-10",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-11",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-12",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-13",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-14",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-15",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-17",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-18",
+        "status": "done"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-13",
+        "value": "2026-12-13"
+      }
+    ],
+    "expected": 2
+  },
+  {
+    "name": "generated 11",
+    "today": "2026-12-05",
+    "days": [
+      {
+        "local_date": "2026-11-29",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-11-30",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-02",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-03",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-04",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-05",
+        "status": "done"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-05",
+        "value": "2026-12-05"
+      }
+    ],
+    "expected": 3
+  },
+  {
+    "name": "generated 12",
+    "today": "2026-12-13",
+    "days": [
+      {
+        "local_date": "2026-12-06",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-07",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-08",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-09",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-11",
+        "status": "done"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-06",
+        "value": "2026-12-06"
+      }
+    ],
+    "expected": 1
+  },
+  {
+    "name": "generated 13",
+    "today": "2026-12-11",
+    "days": [
+      {
+        "local_date": "2026-12-08",
+        "status": "done"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-25",
+        "value": "2026-12-25"
+      }
+    ],
+    "expected": 0
+  },
+  {
+    "name": "generated 14",
+    "today": "2026-12-15",
+    "days": [
+      {
+        "local_date": "2026-12-03",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-04",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-05",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-06",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-07",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-08",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-09",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-10",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-12",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-13",
+        "status": "made_up"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-10",
+        "value": "2026-12-10"
+      }
+    ],
+    "expected": 2
+  },
+  {
+    "name": "generated 15",
+    "today": "2026-12-18",
+    "days": [
+      {
+        "local_date": "2026-12-09",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-10",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-11",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-12",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-13",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-14",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-15",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-16",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-17",
+        "status": "excused"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-21",
+        "value": "2026-12-21"
+      }
+    ],
+    "expected": 8
+  },
+  {
+    "name": "generated 16",
+    "today": "2026-12-18",
+    "days": [
+      {
+        "local_date": "2026-12-15",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-16",
+        "status": "excused"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-23",
+        "value": "2026-12-23"
+      }
+    ],
+    "expected": 2
+  },
+  {
+    "name": "generated 17",
+    "today": "2026-12-19",
+    "days": [
+      {
+        "local_date": "2026-12-13",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-14",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-15",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-18",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-19",
+        "status": "done"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-13",
+        "value": "2026-12-13"
+      }
+    ],
+    "expected": 1
+  },
+  {
+    "name": "generated 18",
+    "today": "2026-12-17",
+    "days": [
+      {
+        "local_date": "2026-12-06",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-07",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-08",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-09",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-10",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-11",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-12",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-13",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-14",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-15",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-16",
+        "status": "excused"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-06",
+        "value": "2026-12-06"
+      }
+    ],
+    "expected": 9
+  },
+  {
+    "name": "generated 19",
+    "today": "2026-11-30",
+    "days": [
+      {
+        "local_date": "2026-11-27",
+        "status": "paused"
+      }
+    ],
+    "markers": [],
+    "expected": 0
+  },
+  {
+    "name": "generated 20",
+    "today": "2026-12-01",
+    "days": [
+      {
+        "local_date": "2026-11-25",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-11-26",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-11-27",
+        "status": "paused"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-13",
+        "value": "2026-12-13"
+      }
+    ],
+    "expected": 0
+  },
+  {
+    "name": "generated 21",
+    "today": "2026-12-10",
+    "days": [
+      {
+        "local_date": "2026-12-05",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-06",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-07",
+        "status": "done"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-18",
+        "value": "2026-12-18"
+      }
+    ],
+    "expected": 0
+  },
+  {
+    "name": "generated 22",
+    "today": "2026-11-30",
+    "days": [
+      {
+        "local_date": "2026-11-24",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-11-26",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-11-27",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-11-28",
+        "status": "done"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-11",
+        "value": "2026-12-11"
+      }
+    ],
+    "expected": 3
+  },
+  {
+    "name": "generated 23",
+    "today": "2026-12-14",
+    "days": [
+      {
+        "local_date": "2026-12-09",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-10",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-11",
+        "status": "paused"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-27",
+        "value": "2026-12-27"
+      }
+    ],
+    "expected": 0
+  },
+  {
+    "name": "generated 24",
+    "today": "2026-11-29",
+    "days": [
+      {
+        "local_date": "2026-11-26",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-11-27",
+        "status": "earned_back"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-13",
+        "value": "2026-12-13"
+      }
+    ],
+    "expected": 2
+  },
+  {
+    "name": "generated 25",
+    "today": "2026-12-14",
+    "days": [
+      {
+        "local_date": "2026-12-03",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-04",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-05",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-06",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-07",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-08",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-10",
+        "status": "earned_back"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-07",
+        "value": "2026-12-07"
+      }
+    ],
+    "expected": 0
+  },
+  {
+    "name": "generated 26",
+    "today": "2026-12-19",
+    "days": [
+      {
+        "local_date": "2026-12-14",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-15",
+        "status": "grace"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-29",
+        "value": "2026-12-29"
+      }
+    ],
+    "expected": 0
+  },
+  {
+    "name": "generated 27",
+    "today": "2026-12-15",
+    "days": [
+      {
+        "local_date": "2026-12-08",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-09",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-11",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-12",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-13",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-14",
+        "status": "done"
+      }
+    ],
+    "markers": [],
+    "expected": 3
+  },
+  {
+    "name": "generated 28",
+    "today": "2026-12-12",
+    "days": [
+      {
+        "local_date": "2026-12-06",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-07",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-08",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-09",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-10",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-12",
+        "status": "earned_back"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-21",
+        "value": "2026-12-21"
+      }
+    ],
+    "expected": 6
+  },
+  {
+    "name": "generated 29",
+    "today": "2026-12-06",
+    "days": [
+      {
+        "local_date": "2026-12-05",
+        "status": "paused"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-09",
+        "value": "2026-12-09"
+      }
+    ],
+    "expected": 0
+  },
+  {
+    "name": "generated 30",
+    "today": "2026-12-09",
+    "days": [
+      {
+        "local_date": "2026-12-04",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-05",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-06",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-07",
+        "status": "grace"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-20",
+        "value": "2026-12-20"
+      }
+    ],
+    "expected": 2
+  },
+  {
+    "name": "generated 31",
+    "today": "2026-12-06",
+    "days": [
+      {
+        "local_date": "2026-12-05",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-06",
+        "status": "grace"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-06",
+        "value": "2026-12-06"
+      }
+    ],
+    "expected": 2
+  },
+  {
+    "name": "generated 32",
+    "today": "2026-12-19",
+    "days": [
+      {
+        "local_date": "2026-12-09",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-10",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-11",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-12",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-14",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-15",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-16",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-17",
+        "status": "made_up"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-23",
+        "value": "2026-12-23"
+      }
+    ],
+    "expected": 4
+  },
+  {
+    "name": "generated 33",
+    "today": "2026-12-24",
+    "days": [
+      {
+        "local_date": "2026-12-11",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-13",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-15",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-16",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-17",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-19",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-20",
+        "status": "made_up"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-28",
+        "value": "2026-12-28"
+      }
+    ],
+    "expected": 0
+  },
+  {
+    "name": "generated 34",
+    "today": "2026-12-18",
+    "days": [
+      {
+        "local_date": "2026-12-09",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-10",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-11",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-12",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-13",
+        "status": "paused"
+      },
+      {
+        "local_date": "2026-12-14",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-15",
+        "status": "earned_back"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-26",
+        "value": "2026-12-26"
+      }
+    ],
+    "expected": 0
+  },
+  {
+    "name": "generated 35",
+    "today": "2026-12-17",
+    "days": [
+      {
+        "local_date": "2026-12-06",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-07",
+        "status": "excused"
+      },
+      {
+        "local_date": "2026-12-08",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-09",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-10",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-11",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-12",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-13",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-14",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-15",
+        "status": "done"
+      }
+    ],
+    "markers": [],
+    "expected": 7
+  },
+  {
+    "name": "generated 36",
+    "today": "2026-12-01",
+    "days": [
+      {
+        "local_date": "2026-11-24",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-11-26",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-11-27",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-11-28",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-11-29",
+        "status": "done"
+      }
+    ],
+    "markers": [],
+    "expected": 4
+  },
+  {
+    "name": "generated 37",
+    "today": "2026-12-01",
+    "days": [
+      {
+        "local_date": "2026-11-27",
+        "status": "grace"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-12",
+        "value": "2026-12-12"
+      }
+    ],
+    "expected": 0
+  },
+  {
+    "name": "generated 38",
+    "today": "2026-11-26",
+    "days": [
+      {
+        "local_date": "2026-11-25",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-11-26",
+        "status": "earned_back"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-08",
+        "value": "2026-12-08"
+      }
+    ],
+    "expected": 2
+  },
+  {
+    "name": "generated 39",
+    "today": "2026-12-24",
+    "days": [
+      {
+        "local_date": "2026-12-11",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-12",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-13",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-14",
+        "status": "made_up"
+      },
+      {
+        "local_date": "2026-12-15",
+        "status": "grace"
+      },
+      {
+        "local_date": "2026-12-16",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-17",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-18",
+        "status": "earned_back"
+      },
+      {
+        "local_date": "2026-12-19",
+        "status": "done"
+      },
+      {
+        "local_date": "2026-12-20",
+        "status": "made_up"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-13",
+        "value": "2026-12-13"
+      }
+    ],
+    "expected": 0
+  },
+  {
+    "name": "generated 40",
+    "today": "2026-12-06",
+    "days": [
+      {
+        "local_date": "2026-12-03",
+        "status": "excused"
+      }
+    ],
+    "markers": [
+      {
+        "key": "habit_old_rules_run_2026-12-05",
+        "value": "2026-12-05"
+      }
+    ],
+    "expected": 0
+  }
+]

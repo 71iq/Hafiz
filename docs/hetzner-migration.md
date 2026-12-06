@@ -121,7 +121,57 @@ Edge Function changes reach it only when copied to
 prelive OAuth client, the same client as the `custom:quran-foundation` Auth
 provider; Quran Foundation production does not know this client.
 `/etc/hafiz/functions.env` holds its credentials, `QF_CONTENT_ENV=prelive` and
-the `QF_USER_*` settings. Caddy exposes only `/functions/v1/qf-content`.
+the `QF_USER_*` settings. Caddy exposes only `/functions/v1/qf-content` on the
+VM today. The repository's Caddyfile also routes `link-redeem` and `link-days`
+(engagement links, WP-21). Those functions, the links migration and the
+`links_enabled` flag (off by default) are not deployed; turning links on needs
+an administrator to copy both functions, reload Caddy and set the flag.
+The Caddyfile also routes `summary` and `study-daily` (engagement WP-23: the
+opt-in summary and the study's daily upload). Their migration
+`20261204180000_summary_and_study.sql` keeps every row in the `private`
+schema, readable by no client role. Neither route may be access-logged: Caddy
+skips them with `log_skip`, and `deploy/hetzner/envoy-lds.template.yaml` is
+the upstream gateway template with an access log filter for both paths. Copy
+that template to `/etc/hafiz/envoy-lds.template.yaml` before installing the
+new `docker-compose.private.yml`, because the override mounts it over the
+upstream file and a missing source would be mounted as an empty directory.
+Then copy both functions, recreate `hafiz-gateway` and `hafiz-functions`, and
+check that a request to either route leaves no line in
+`docker logs hafiz-gateway`. Enrollment codes are rows in
+`private.study_codes` holding the SHA-256 of an upper-case code of 8 to 12
+characters from A-Z and 2-9, its stratum, a closing date and a use limit; the
+pre-registration in docs/study/ must be filed before any code is made.
+Web push (engagement WP-29, spec 3.15) is not deployed. Its migration
+`20261204200000_web_push.sql` adds `web_push_plan`, which a signed-in browser
+fills through the `web-push-subscribe` function (routed in the Caddyfile) with
+14 days of plain-worded reminders. The `web-push` function sends the due ones
+and has no public route: `hafiz-webpush.timer` runs `/usr/local/sbin/hafiz-webpush`
+every five minutes, which calls it over the loopback gateway with a server key.
+No VAPID key exists yet, and none may be committed. To turn web push on, an
+administrator on the VM:
+
+1. Makes one VAPID key pair, for example with
+   `openssl ecparam -name prime256v1 -genkey -noout -out /root/hafiz-migration/vapid.pem`,
+   and takes the 65-byte uncompressed public point and the 32-byte private
+   scalar from it as unpadded base64url. Back the key up with the other private
+   migration files: replacing it later ends every browser subscription.
+2. Adds to `/etc/hafiz/functions.env`: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`,
+   `VAPID_SUBJECT` (a `mailto:` address or `https://hafizquran.app`) and
+   `WEB_PUSH_SERVER_KEY` (at least 32 random characters, such as
+   `openssl rand -hex 32`).
+3. Copies `supabase/functions/web-push` and `supabase/functions/web-push-subscribe`
+   to `/opt/hafiz/supabase/volumes/functions/` and recreates `hafiz-functions`.
+4. Installs `deploy/hetzner/webpush.sh` as `/usr/local/sbin/hafiz-webpush`
+   (mode 0755) and the `hafiz-webpush.service` and `hafiz-webpush.timer` units in
+   `/etc/systemd/system/`, then runs `systemctl daemon-reload` and
+   `systemctl enable --now hafiz-webpush.timer`.
+5. Reloads Caddy with the repository's Caddyfile, and sets the public CI
+   variable `EXPO_PUBLIC_WEB_PUSH_VAPID_KEY` to the same public key, so the next
+   web build shows "Get reminders in this browser".
+
+Until all five are done the web app shows no web push switch and the timer
+sends nothing. `/usr/local/sbin/hafiz-webpush` prints "web push is not
+configured" while the server key is missing.
 Recitation does not depend on this: the built-in recitations play per-ayah
 files from the public verses.quran.foundation and quranicaudio CDNs
 (`lib/audio/public-ayah-audio.ts`), and the online list only adds reciters
@@ -252,7 +302,8 @@ Without the table, `hafiz-promote` stops rather than replaying everything.
 Public CI variables are `EXPO_PUBLIC_SUPABASE_URL`,
 `EXPO_PUBLIC_SUPABASE_ANON_KEY`, `EXPO_PUBLIC_QF_USER_AUTH_ENABLED`,
 `EXPO_PUBLIC_QF_CONTENT_ENABLED`, `EXPO_PUBLIC_EMAIL_AUTH_FLOWS_ENABLED`,
-`EXPO_PUBLIC_SOCIAL_AUTH_PROVIDERS`, `EXPO_PUBLIC_BOARD_ENABLED` and `HAFIZ_HETZNER_HOST`.
+`EXPO_PUBLIC_SOCIAL_AUTH_PROVIDERS`, `EXPO_PUBLIC_BOARD_ENABLED`,
+`EXPO_PUBLIC_WEB_PUSH_VAPID_KEY` and `HAFIZ_HETZNER_HOST`.
 The Board stays hidden while `EXPO_PUBLIC_BOARD_ENABLED` is unset: its
 standings need weekly groups of at least five, so it waits until enough people
 use Hafiz. Its server functions keep running, and setting the variable to

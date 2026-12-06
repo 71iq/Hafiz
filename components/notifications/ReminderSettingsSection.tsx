@@ -1,8 +1,9 @@
-import { Minus, Plus } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import { AppState, Platform, View } from "react-native";
+import { z } from "zod";
 import { PrayerTimesSetup, CALCULATION_METHOD_LABEL_KEYS } from "@/components/notifications/PrayerTimesSetup";
-import { SittingChips } from "@/components/notifications/SittingChips";
+import { BackupTimePicker } from "@/components/notifications/BackupTimePicker";
+import { ReminderTimeStepper, SittingChips } from "@/components/notifications/SittingChips";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { MirroredRow } from "@/components/ui/MirroredRow";
@@ -11,23 +12,57 @@ import { SwitchRow, SwitchTrack } from "@/components/ui/Switch";
 import { Text } from "@/components/ui/Text";
 import { ToggleGroup } from "@/components/ui/ToggleGroup";
 import { useDatabase } from "@/lib/database/provider";
+import { SLEEP_RANGE } from "@/lib/engagement/clock";
+import { readTimingState, setExactReminderTime, turnFadeOff, writeSleepTime } from "@/lib/engagement/timing-load";
+import type { TimingState } from "@/lib/engagement/timing";
+import { accountHonorsEngagementSettings, readHabitSettings, type HabitSettings } from "@/lib/habit/settings";
+import { useAuthStore } from "@/lib/auth/store";
+import {
+  BROWSER_REMINDER_DEVICE,
+  browserMayRemind,
+  isReminderDeviceOf,
+  otherReminderDevices,
+  phoneOrTabletActive,
+  readDeviceKeyId,
+  readHeartbeats,
+  setRemindOnThisDevice,
+  subscribeDeviceChanged,
+  type Heartbeat,
+} from "@/lib/engagement/devices";
+import { canAskExact, type ReliabilitySignals } from "@/lib/engagement/reliability";
+import { openExactAlarmSettings, readReliability } from "@/lib/notifications/reliability-platform";
 import { addDays } from "@/lib/habit/dates";
 import type { UIStringKey } from "@/lib/i18n/strings";
 import { interpolate, useStrings } from "@/lib/i18n/useStrings";
 import { exportWirdCalendar } from "@/lib/notifications/calendar";
 import { deviceClock, formatClockMinutesForDisplay } from "@/lib/notifications/clock";
-import { LATE_REMINDER_MINUTES } from "@/lib/notifications/day-times";
 import {
   getNotificationPermission,
   openNotificationSystemSettings,
   requestNotificationPermission,
 } from "@/lib/notifications/permission";
 import type { PermissionState } from "@/lib/notifications/platform-types";
-import { isRamadan } from "@/lib/notifications/ramadan";
+import { ramadanOn } from "@/lib/notifications/ramadan";
 import { previewReminders, rescheduleReminders, type ReminderPreview } from "@/lib/notifications/schedule";
 import { chipAnchor, chipOf, defaultReviewChip, reviewChipAllowed, type SittingDay } from "@/lib/notifications/review-sitting";
-import { readReminderPrefs, writeReminderPref, type ReminderPrefChange } from "@/lib/notifications/settings";
+import {
+  LOCAL_KEYS,
+  readLocalSetting,
+  readReminderPrefs,
+  writeLocalSetting,
+  writeReminderPref,
+  type ReminderPrefChange,
+} from "@/lib/notifications/settings";
 import { localizeDigits, prayerLabel } from "@/lib/notifications/templates";
+import type { WebPushState } from "@/lib/notifications/web-push";
+import {
+  disableWebPush,
+  enableWebPush,
+  readWebPushState,
+  subscribeWebPushChanged,
+  webPushAvailable,
+} from "@/lib/notifications/web-push-load";
+import { webPushPlatform } from "@/lib/notifications/web-push-platform";
 import {
   DEFAULT_ANCHOR,
   MAX_PRAYER_OFFSET_MINUTES,
@@ -40,6 +75,14 @@ import {
 import { readPrayerLocation } from "@/lib/prayer/settings";
 import { createPrayerTimesLookup, PRAYERS, type PrayerLocation, type PrayerName } from "@/lib/prayer/times";
 import { useSettings } from "@/lib/settings/context";
+
+/** How long after the named reminder is due the screen reads the next one again (B4R H5-a). */
+export const NEXT_REMINDER_RECHECK_MS = 30_000;
+/** setTimeout's largest delay; a reminder further away is read again on the next refresh. */
+const MAX_TIMER_MS = 2_147_483_647;
+
+/** L for the default sleep time, 23:00, until the preview has read the stored one. */
+const DEFAULT_BEDTIME_MINUTES = 22 * 60 + 30;
 
 /** The review reminder has no row here: the second sitting's own switch turns it on and off (REMIND-07). */
 const TYPE_LABELS: Readonly<Record<ToggleableNotificationType, readonly [UIStringKey, UIStringKey]>> = {
@@ -56,6 +99,8 @@ const TYPE_LABELS: Readonly<Record<ToggleableNotificationType, readonly [UIStrin
 
 const OFFSET_STEP = 5;
 const CLOCK_STEP = 15;
+/** set.sleep moves in quarter hours, like the clock anchor. */
+const SLEEP_STEP = 15;
 /** "Morning" in the plan anchor list (3.3). */
 const DEFAULT_CLOCK_MINUTES = 6 * 60;
 const KIND_DEFAULTS: Readonly<Record<ReminderAnchor["kind"], ReminderAnchor>> = {
@@ -96,48 +141,6 @@ function ReminderSwitchRow({ label, hint, value, onValueChange, disabled }: Remi
   );
 }
 
-type StepperProps = {
-  value: string;
-  decreaseLabel: string;
-  increaseLabel: string;
-  onDecrease: () => void;
-  onIncrease: () => void;
-  canDecrease: boolean;
-  canIncrease: boolean;
-  iconColor: string;
-};
-
-/** Minus stays on the left and plus on the right in both languages, like a number line. */
-function Stepper({ value, decreaseLabel, increaseLabel, onDecrease, onIncrease, canDecrease, canIncrease, iconColor }: StepperProps) {
-  return (
-    <View style={{ direction: "ltr", flexDirection: "row", alignItems: "center", gap: 12 }}>
-      <Button
-        variant="outline"
-        size="icon"
-        className={`h-11 w-11 ${OUTLINE_BORDER}`}
-        onPress={onDecrease}
-        disabled={!canDecrease}
-        accessibilityLabel={decreaseLabel}
-      >
-        <Minus size={18} color={iconColor} />
-      </Button>
-      <Text variant="title-md" style={{ flex: 1 }} align="center" accessibilityLiveRegion="polite">
-        {value}
-      </Text>
-      <Button
-        variant="outline"
-        size="icon"
-        className={`h-11 w-11 ${OUTLINE_BORDER}`}
-        onPress={onIncrease}
-        disabled={!canIncrease}
-        accessibilityLabel={increaseLabel}
-      >
-        <Plus size={18} color={iconColor} />
-      </Button>
-    </View>
-  );
-}
-
 /** The main sitting: a time after a prayer with its offset, or a clock time, each with the shared stepper. */
 function AnchorEditor({
   anchor,
@@ -171,7 +174,7 @@ function AnchorEditor({
             accessibilityLabel={s.notifAnchorPrayerLabel}
             items={PRAYERS.map((prayer) => ({ value: prayer, label: prayerLabel(prayer, uiLanguage) }))}
           />
-          <Stepper
+          <ReminderTimeStepper
             value={interpolate(s.notifAnchorOffset, {
               prayer: prayerLabel(anchor.prayer, uiLanguage),
               minutes: localizeDigits(anchor.offsetMinutes, uiLanguage),
@@ -186,7 +189,7 @@ function AnchorEditor({
           />
         </>
       ) : (
-        <Stepper
+        <ReminderTimeStepper
           value={interpolate(s.notifClockValue, { time: formatClockMinutesForDisplay(anchor.minutes, uiLanguage) })}
           decreaseLabel={s.notifClockEarlier}
           increaseLabel={s.notifClockLater}
@@ -215,22 +218,54 @@ export function ReminderSettingsSection() {
   const [permission, setPermission] = useState<PermissionState | null>(null);
   const [location, setLocation] = useState<PrayerLocation | null>(null);
   const [preview, setPreview] = useState<ReminderPreview | null>(null);
+  const [habitSettings, setHabitSettings] = useState<HabitSettings | null>(null);
+  const [timing, setTiming] = useState<TimingState | null>(null);
+  const [signals, setSignals] = useState<ReliabilitySignals | null>(null);
+  const [devices, setDevices] = useState<{ ownKeyId: string; beats: Heartbeat[] } | null>(null);
+  const [lockText, setLockText] = useState<boolean | null>(null);
+  const [webPush, setWebPush] = useState<WebPushState | null>(null);
+  const [webPushBlocked, setWebPushBlocked] = useState(false);
+  const userId = useAuthStore((state) => state.user?.id ?? null);
   const [prayerSheetOpen, setPrayerSheetOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isWeb = Platform.OS === "web";
   const iconColor = isDark ? "#E5E5E5" : "#3F3F46";
 
   const refresh = useCallback(async () => {
-    const [nextPrefs, nextPermission, nextLocation, nextPreview] = await Promise.all([
+    const [nextPrefs, nextPermission, nextLocation, nextPreview, nextHabit, nextTiming, nextSignals, nextDevices, nextLockText, nextWebPush] = await Promise.all([
       readReminderPrefs(db),
       getNotificationPermission(),
       readPrayerLocation(db),
       previewReminders(db, { language: uiLanguage }),
+      // The sleep, learned-time and fade rows are extra: a failed read hides them, never the section.
+      readHabitSettings(db).catch(() => null),
+      readTimingState(db).catch(() => null),
+      // 3.13: the exact-time and device rows are extra too, and Android only.
+      readReliability().catch(() => null),
+      // Reads only: the heartbeat on app start makes the key ID (D-59).
+      Promise.all([readDeviceKeyId(db), readHeartbeats(db)])
+        .then(([ownKeyId, beats]) => (ownKeyId ? { ownKeyId, beats } : null))
+        .catch(() => null),
+      // 3.18: this phone's lock screen, Android only; a failed read hides the row.
+      Platform.OS === "android"
+        ? readLocalSetting(db, LOCAL_KEYS.lockText, z.boolean())
+            .then((value) => value === true)
+            .catch(() => null)
+        : Promise.resolve(null),
+      // 3.15 (WP-29): this browser's web push state, web only.
+      Platform.OS === "web" ? readWebPushState(db) : Promise.resolve(null),
     ]);
     setPrefs(nextPrefs);
     setPermission(nextPermission);
     setLocation(nextLocation);
     setPreview(nextPreview);
+    setHabitSettings(nextHabit);
+    setTiming(nextTiming);
+    setSignals(nextSignals);
+    setDevices(nextDevices);
+    setLockText(nextLockText);
+    setWebPush(nextWebPush);
+    setWebPushBlocked(Platform.OS === "web" && webPushPlatform.permission() === "denied");
   }, [db, uiLanguage]);
 
   useEffect(() => {
@@ -239,18 +274,44 @@ export function ReminderSettingsSection() {
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active") refresh().catch(() => {});
     });
-    return () => subscription.remove();
+    // WP-29: an upload the server accepted, or a release on sign-out, changes the web push row.
+    const unsubscribeWebPush = subscribeWebPushChanged(() => void refresh().catch(() => {}));
+    // GR1-02: a browser's first start writes its key ID and heartbeat after this screen may have read
+    // them, so the web push switch shows once they exist.
+    const unsubscribeDevice = subscribeDeviceChanged(() => void refresh().catch(() => {}));
+    return () => {
+      subscription.remove();
+      unsubscribeWebPush();
+      unsubscribeDevice();
+    };
   }, [refresh, s.notifSaveFailed]);
 
-  const update = async (change: ReminderPrefChange) => {
+  // B4R H5-a: the screen can stay open while the reminder it names posts, so read again once that
+  // reminder is due. A due reminder Android still holds keeps its name (B3-FIX H5), so the read repeats
+  // every 30 s until it posts and the line moves to the following one.
+  const nextAt = preview?.next?.at.getTime() ?? null;
+  useEffect(() => {
+    if (nextAt === null) return;
+    const delay = Math.min(Math.max(nextAt - Date.now(), 0) + NEXT_REMINDER_RECHECK_MS, MAX_TIMER_MS);
+    const timer = setTimeout(() => void refresh().catch(() => {}), delay);
+    return () => clearTimeout(timer);
+  }, [nextAt, preview, refresh]);
+
+  /** Every change replans the reminders (NOT-04), then reads the settings back. */
+  const apply = async (write: () => Promise<void>) => {
     setError(null);
     try {
-      await writeReminderPref(db, change);
+      await write();
       await rescheduleReminders(db, { language: uiLanguage });
     } catch {
       setError(s.notifSaveFailed);
     }
     await refresh().catch(() => {});
+  };
+  const update = (change: ReminderPrefChange) => apply(() => writeReminderPref(db, change));
+  // 3.13: Android's "Alarms and reminders" page; the grant is read again on return (AppState above).
+  const allowExact = () => {
+    openExactAlarmSettings().catch(() => setError(s.notifSaveFailed));
   };
 
   const allowNotifications = async () => {
@@ -260,6 +321,21 @@ export function ReminderSettingsSection() {
     }
     setPermission(await requestNotificationPermission(db));
     await refresh().catch(() => {});
+  };
+
+  // 3.15 (WP-29): on asks the browser and names it the account's reminder device; the replan in
+  // apply() uploads the plan. Off deletes the plan and gives the reminders back to the phones.
+  const setWebPushOn = (on: boolean) => {
+    if (!userId) return;
+    void apply(async () => {
+      if (!on) {
+        await disableWebPush(db, userId);
+        return;
+      }
+      const result = await enableWebPush(db, userId);
+      setWebPushBlocked(result === "denied");
+      if (result === "failed") throw new Error("Web push could not start");
+    });
   };
 
   const addToCalendar = async () => {
@@ -283,8 +359,67 @@ export function ReminderSettingsSection() {
   const sittingDay: SittingDay = { clock: deviceClock, prayers: createPrayerTimesLookup(location), date: today };
   const reviewDefault = defaultReviewChip(sittingDay, prefs.anchor);
   const reviewSwitchDisabled = review === null && reviewDefault === null;
-  const showRamadan = prefs.ramadanAnchor !== null || isRamadan(today);
+  // D-32: Ramadan on the adjusted date, the day the Ramadan anchor and the plan start.
+  const showRamadan = prefs.ramadanAnchor !== null || ramadanOn(habitSettings?.hijriOffset ?? 0)(today);
   const nativeBlocked = !isWeb && permission !== null && permission.status !== "granted";
+
+  // 2.3 set.sleep: the stored sleep time in quarter hours within the profile's range, or the night
+  // plan's R while it is on (D-31); a change ends the night plan. Ramadan's later R after Taraweeh
+  // lasts one month, so it shows as a hint and never becomes the stored time. Web shows the row once
+  // an Android app that honors it has run on the account (P-13).
+  const showSleep = habitSettings !== null && (!isWeb || accountHonorsEngagementSettings(habitSettings));
+  const sleepRange = SLEEP_RANGE[habitSettings?.profile ?? "self"];
+  const sleepChosen = preview ? (preview.nightPlan ? preview.sleepMinutes : preview.chosenSleepMinutes) : null;
+  const sleepNow = sleepChosen !== null && Number.isFinite(sleepChosen) ? sleepChosen : null;
+  const sleepEvening = sleepNow === null ? null : sleepNow < 12 * 60 ? sleepNow + 1440 : sleepNow;
+  const sleepHint =
+    preview && !preview.nightPlan && sleepNow !== null && preview.sleepMinutes !== sleepNow
+      ? interpolate(s["set.sleep.ramadan"], { time: formatClockMinutesForDisplay(preview.sleepMinutes, uiLanguage) })
+      : null;
+  const sleepBase = sleepEvening === null ? null : Math.min(sleepRange.to, Math.max(sleepRange.from, sleepEvening));
+  const stepSleep = (by: number) => {
+    if (sleepBase === null) return;
+    const next = Math.min(sleepRange.to, Math.max(sleepRange.from, sleepBase + by));
+    void apply(() => writeSleepTime(db, next % 1440));
+  };
+  // 3.8 set.learned: the time the learned offset moves the reminder to, and "Use the exact time I chose".
+  const showLearned = timing !== null && preview !== null && (preview.learnedOffset > 0 || timing.exact);
+  const learnedTime =
+    preview?.learnedAnchorAt && !timing?.exact
+      ? formatClockMinutesForDisplay(deviceClock.minutesOf(preview.learnedAnchorAt), uiLanguage)
+      : null;
+  // D-49 set.fade: shown while the fallback slot is on; turning it off sends the evening reminder at V again.
+  const fadeTime =
+    timing?.fade && preview?.fadeAt ? formatClockMinutesForDisplay(deviceClock.minutesOf(preview.fadeAt), uiLanguage) : null;
+  // 3.13: exact times. Granted, all reminders are exact; not granted on Android 12+, a reminder can
+  // come up to about 10 minutes late, or later in deep Doze, and the row offers the system page.
+  const exactAsk = canAskExact(signals);
+  // D-59: "Remind me on this device", shown once another phone or tablet is on the account. On web
+  // there is nothing to schedule until web push (release D).
+  const otherDevices = devices ? otherReminderDevices(devices.beats, devices.ownKeyId, today) : [];
+  // WP-29: a phone also shows it while the browser holds the reminders, so the phone can take them back.
+  const showDevice =
+    !isWeb &&
+    devices !== null &&
+    habitSettings !== null &&
+    (otherDevices.length > 0 || habitSettings.reminderDevice === BROWSER_REMINDER_DEVICE);
+  const remindHere =
+    devices !== null && habitSettings !== null
+      ? isReminderDeviceOf({ setting: habitSettings.reminderDevice, beats: devices.beats, ownKeyId: devices.ownKeyId, today })
+      : true;
+
+  // 3.15, D-41 (WP-29): web push, signed in, in a browser with the Push API and a server key in the
+  // build. With no phone or tablet open in the last 7 days it is "Get reminders in this browser";
+  // with one, it is "Remind me on this device", which takes the reminders from the phone.
+  const showWebPush = isWeb && userId !== null && devices !== null && habitSettings !== null && webPushAvailable();
+  const phoneActive = devices !== null && phoneOrTabletActive(devices.beats, today);
+  const webPushOn =
+    webPush !== null &&
+    webPush.userId === userId &&
+    habitSettings !== null &&
+    devices !== null &&
+    browserMayRemind({ setting: habitSettings.reminderDevice, beats: devices.beats, today });
+  const webPushPending = webPushOn && (webPush?.sent ?? null) === null;
 
   const whenText = (() => {
     if (!preview?.next) return null;
@@ -300,7 +435,8 @@ export function ReminderSettingsSection() {
       <Card elevation="low" className="p-5 gap-3">
         <ReminderSwitchRow
           label={s.notifMasterLabel}
-          hint={s.notifMasterHint}
+          // "Nothing is sent from a server" stops being true once this browser gets web push (WP-29).
+          hint={webPushOn ? undefined : s.notifMasterHint}
           value={prefs.enabled}
           onValueChange={(value) => void update({ kind: "enabled", value })}
         />
@@ -315,8 +451,51 @@ export function ReminderSettingsSection() {
             />
           </View>
         )}
-        {isWeb && <Text variant="body-sm">{s.notifWebNote}</Text>}
+        {/* "Reminders show as a banner when you open Hafiz" stops being true once web push is on. */}
+        {isWeb && !webPushOn && <Text variant="body-sm">{s.notifWebNote}</Text>}
         <Text variant="caption">{s.notifLimitsNote}</Text>
+        {prefs.enabled && signals !== null && (
+          <View className="gap-2" testID="reminder-exact">
+            {signals.exactAlarms ? (
+              <Text variant="caption">{s["set.exact.note"]}</Text>
+            ) : exactAsk ? (
+              <>
+                <Text variant="body-sm">{s["set.exact.off"]}</Text>
+                <Button variant="outline" className={OUTLINE_BORDER} onPress={allowExact} label={s["set.exact.allow"]} />
+              </>
+            ) : null}
+            <Text variant="caption">{s["set.reminderSound"]}</Text>
+          </View>
+        )}
+        {/* 3.18: Android only. On, every reminder stays off a secure lock screen until unlock. */}
+        {prefs.enabled && Platform.OS === "android" && lockText !== null && (
+          <ReminderSwitchRow
+            label={s["set.lockText"]}
+            hint={s["set.lockTextHint"]}
+            value={lockText}
+            onValueChange={(on) => void apply(() => writeLocalSetting(db, LOCAL_KEYS.lockText, on ? true : null))}
+          />
+        )}
+        {prefs.enabled && showWebPush && (
+          <View className="gap-2" testID="reminder-web-push">
+            <ReminderSwitchRow
+              label={phoneActive ? s["set.reminderDevice"] : s["set.webPush"]}
+              hint={phoneActive ? `${s["set.webPushHint"]} ${s["set.multiDevice"]}` : s["set.webPushHint"]}
+              value={webPushOn}
+              onValueChange={setWebPushOn}
+            />
+            {webPushBlocked && !webPushOn ? <Text variant="caption">{s["set.webPush.blocked"]}</Text> : null}
+            {webPushPending ? <Text variant="caption">{s["set.webPush.pending"]}</Text> : null}
+          </View>
+        )}
+        {prefs.enabled && showDevice && (
+          <ReminderSwitchRow
+            label={s["set.reminderDevice"]}
+            hint={s["set.multiDevice"]}
+            value={remindHere}
+            onValueChange={(on) => void apply(() => setRemindOnThisDevice(db, on, today))}
+          />
+        )}
       </Card>
 
       {prefs.enabled && (
@@ -324,6 +503,14 @@ export function ReminderSettingsSection() {
           <Text variant="title-md">{s.notifAnchorTitle}</Text>
           <AnchorEditor anchor={prefs.anchor} onChange={setAnchor} iconColor={iconColor} />
           {whenText && <Text variant="body-sm">{interpolate(s.notifNextReminder, { when: whenText })}</Text>}
+          {showLearned && (
+            <ReminderSwitchRow
+              label={s["set.learned.off"]}
+              hint={learnedTime ? interpolate(s["set.learned"], { time: learnedTime }) : undefined}
+              value={timing?.exact ?? false}
+              onValueChange={(exact) => void apply(() => setExactReminderTime(db, exact))}
+            />
+          )}
 
           {showRamadan && (
             <View className="gap-2">
@@ -356,6 +543,23 @@ export function ReminderSettingsSection() {
               label={location ? s.notifPrayerTimesEdit : s.notifPrayerTimesSetup}
             />
           </MirroredRow>
+
+          {showSleep && sleepBase !== null && (
+            <View className="gap-2">
+              <Text variant="title-sm">{s["set.sleep"]}</Text>
+              <ReminderTimeStepper
+                value={formatClockMinutesForDisplay(sleepEvening ?? sleepBase, uiLanguage)}
+                decreaseLabel={s.notifClockEarlier}
+                increaseLabel={s.notifClockLater}
+                canDecrease={sleepBase > sleepRange.from}
+                canIncrease={sleepBase < sleepRange.to}
+                onDecrease={() => stepSleep(-SLEEP_STEP)}
+                onIncrease={() => stepSleep(SLEEP_STEP)}
+                iconColor={iconColor}
+              />
+              {sleepHint ? <Text variant="caption">{sleepHint}</Text> : null}
+            </View>
+          )}
         </Card>
       )}
 
@@ -401,19 +605,54 @@ export function ReminderSettingsSection() {
           </Text>
           {TOGGLEABLE_NOTIFICATION_TYPES.map((type) => {
             if (isWeb && type === "remind_later") return null;
+            if (habitSettings?.profile === "child" && type === "late_reminder") return null;
             const [labelKey, hintKey] = TYPE_LABELS[type];
-            const label =
+            // The bedtime reminder's hint names L, 30 minutes before the sleep time (2.3).
+            const hint =
               type === "late_reminder"
-                ? interpolate(s[labelKey], { time: formatClockMinutesForDisplay(LATE_REMINDER_MINUTES, uiLanguage) })
-                : s[labelKey];
+                ? interpolate(s[hintKey], {
+                    time: formatClockMinutesForDisplay(preview?.bedtimeMinutes ?? DEFAULT_BEDTIME_MINUTES, uiLanguage),
+                  })
+                : s[hintKey];
             return (
-              <ReminderSwitchRow
-                key={type}
-                label={label}
-                hint={s[hintKey]}
-                value={prefs.types[type]}
-                onValueChange={(value) => void update({ kind: "type", type, value })}
-              />
+              <View key={type}>
+                <ReminderSwitchRow
+                  label={s[labelKey]}
+                  hint={hint}
+                  value={prefs.types[type]}
+                  onValueChange={(value) => {
+                    void update({ kind: "type", type, value });
+                    // D-19: turning the bedtime reminder on asks for exact times where they are not allowed.
+                    if (type === "late_reminder" && value && exactAsk) allowExact();
+                  }}
+                />
+                {type === "remind_later" && prefs.types.remind_later && prefs.backup !== null && (
+                  <BackupTimePicker key={String(prefs.backup)} off={prefs.backup === "off"} s={s} language={uiLanguage} isDark={isDark}
+                    initialMinutes={typeof prefs.backup === "number" ? prefs.backup : 18 * 60}
+                    onSave={value => update({ kind: "backup", value })} />
+                )}
+                {type === "late_reminder" && prefs.types.late_reminder && exactAsk ? (
+                  <View className="gap-2" testID="bedtime-exact">
+                    <Text variant="caption">{`${s["set.exact.reason"]} ${s["set.exact.denied"]}`}</Text>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className={`h-11 ${OUTLINE_BORDER}`}
+                      onPress={allowExact}
+                      label={s["set.exact.allow"]}
+                    />
+                  </View>
+                ) : null}
+                {type === "streak_at_risk" && prefs.types.streak_at_risk && fadeTime ? (
+                  <ReminderSwitchRow
+                    label={interpolate(s["set.fade"], { time: fadeTime })}
+                    value
+                    onValueChange={(on) => {
+                      if (!on) void apply(() => turnFadeOff(db));
+                    }}
+                  />
+                ) : null}
+              </View>
             );
           })}
           {!isWeb && (

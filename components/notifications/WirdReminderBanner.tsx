@@ -8,6 +8,7 @@ import { MirroredRow } from "@/components/ui/MirroredRow";
 import { Text } from "@/components/ui/Text";
 import { useDatabase } from "@/lib/database/provider";
 import { subscribeReviewActivity } from "@/lib/fsrs/review-events";
+import { subscribeHabitChanged } from "@/lib/habit/use-habit-overview";
 import { useStrings } from "@/lib/i18n/useStrings";
 import {
   answerRamadanOffer,
@@ -16,7 +17,7 @@ import {
   type ReminderBanner,
 } from "@/lib/notifications/banner";
 import { resolveReminderHref } from "@/lib/notifications/reminder-route";
-import type { RamadanAnchor, ReminderRoute } from "@/lib/notifications/types";
+import { WIRD_TYPES, type RamadanAnchor, type ReminderRoute } from "@/lib/notifications/types";
 import { useSettings } from "@/lib/settings/context";
 
 export type WirdReminderBannerProps = {
@@ -27,6 +28,11 @@ export type WirdReminderBannerProps = {
    * shows no Start, since it would open nothing, and stays until the day is done (SPEC 3.3).
    */
   wirdStartable?: boolean;
+  /**
+   * Home's streak card is on screen and already says today's step and stake, so a wird reminder's
+   * banner would repeat it: only the al-Kahf, review and Ramadan banners show (REMIND-06).
+   */
+  streakCardShown?: boolean;
 };
 
 /**
@@ -34,7 +40,7 @@ export type WirdReminderBannerProps = {
  * while notifications are not allowed. It also carries the one-time Ramadan time offer (NOT-10).
  * Renders nothing when there is no reminder due. Refreshes on focus and after reviews.
  */
-export function WirdReminderBanner({ onStart, wirdStartable = true }: WirdReminderBannerProps) {
+export function WirdReminderBanner({ onStart, wirdStartable = true, streakCardShown = false }: WirdReminderBannerProps) {
   const db = useDatabase();
   const s = useStrings();
   const { isDark, uiLanguage } = useSettings();
@@ -45,10 +51,10 @@ export function WirdReminderBanner({ onStart, wirdStartable = true }: WirdRemind
   const [busy, setBusy] = useState(false);
 
   const refresh = useCallback(() => {
-    loadReminderBanner(db, { language: uiLanguage })
+    loadReminderBanner(db, { language: uiLanguage, streakCardShown })
       .then(setBanner)
       .catch(() => setBanner(null));
-  }, [db, uiLanguage]);
+  }, [db, uiLanguage, streakCardShown]);
 
   useEffect(() => {
     refresh();
@@ -56,13 +62,18 @@ export function WirdReminderBanner({ onStart, wirdStartable = true }: WirdRemind
       if (state === "active") refresh();
     });
     const unsubscribe = subscribeReviewActivity(refresh);
+    // An answered Ramadan plan offer lets the reminder time question show (GR1-01).
+    const unsubscribeHabit = subscribeHabitChanged(refresh);
     return () => {
       appState.remove();
       unsubscribe();
+      unsubscribeHabit();
     };
   }, [refresh]);
 
   if (!banner) return null;
+  // The loader already skips wird reminders under the card; this guards a result loaded just before it showed.
+  if (streakCardShown && banner.kind === "reminder" && WIRD_TYPES.has(banner.type)) return null;
 
   const dismiss = () => {
     setBanner(null);
@@ -77,7 +88,7 @@ export function WirdReminderBanner({ onStart, wirdStartable = true }: WirdRemind
     return (
       // Its own top gap, since it renders nothing when there is no reminder (Home's header sits above).
       <Card elevation="mid" className="mt-4 p-4 gap-3" accessibilityRole="alert">
-        <Text variant="body">{s.notifRamadanOffer}</Text>
+        <Text variant="body">{s[banner.textKey]}</Text>
         <MirroredRow className="flex-wrap gap-2">
           <Button size="sm" className="h-11" onPress={() => choose("after_taraweeh")} label={s.notifRamadanAfterTaraweeh} />
           <Button size="sm" className="h-11" onPress={() => choose("before_suhoor")} label={s.notifRamadanBeforeSuhoor} />

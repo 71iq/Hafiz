@@ -3,7 +3,7 @@ import { compareSyncTimestamps } from "@/lib/database/sync-timestamps";
 import { deviceTimeZone, localDateOf, type LocalDate } from "@/lib/habit/dates";
 import { meetsMinimum, memorizeStepFlags, tallyReviews } from "@/lib/habit/minimum";
 import { putHabitDay } from "@/lib/habit/queries";
-import { readHabitSettings, tallyOptionsOf } from "@/lib/habit/settings";
+import { minimumFor, readHabitSettings, tallyOptionsOf } from "@/lib/habit/settings";
 import type { HabitDayRow } from "@/lib/habit/types";
 
 type LoggedReview = {
@@ -124,7 +124,8 @@ export async function reconcileHabitDaysFromLogs(
     list.push(log);
     bucket.set(day, list);
   }
-  const meets = (reviews: LoggedReview[]) =>
+  // LR-6: each date is weighed against the minimum that kept it, lighter in a lighter week.
+  const meets = (reviews: LoggedReview[], date: LocalDate) =>
     meetsMinimum(
       tallyReviews(
         reviews.map((review) => ({
@@ -135,7 +136,7 @@ export async function reconcileHabitDaysFromLogs(
         })),
         tallyOptionsOf(settings),
       ),
-      settings.minimum,
+      minimumFor(settings, date),
     );
   const rank = (date: LocalDate) => EARNED_RANK[days.get(date)?.earned_status ?? ""] ?? 0;
 
@@ -145,14 +146,14 @@ export async function reconcileHabitDaysFromLogs(
   for (const date of allDates) {
     const ownReviews = own.get(date) ?? [];
     if (rank(date) < EARNED_RANK.done && ownReviews.length > 0) {
-      if (ownReviews.some((review) => review.grader === null) || meets(ownReviews)) {
+      if (ownReviews.some((review) => review.grader === null) || meets(ownReviews, date)) {
         days.set(date, await putHabitDay(db, rowFor(date, "done", at, null)));
         written += 1;
         continue;
       }
     }
     const makeUpReviews = makeUps.get(date) ?? [];
-    if (rank(date) < EARNED_RANK.made_up && makeUpReviews.length > 0 && meets(makeUpReviews)) {
+    if (rank(date) < EARNED_RANK.made_up && makeUpReviews.length > 0 && meets(makeUpReviews, date)) {
       const latest = makeUpReviews.reduce<string>(
         (max, review) => (compareSyncTimestamps(review.reviewed_at, max) > 0 ? review.reviewed_at : max),
         makeUpReviews[0].reviewed_at,

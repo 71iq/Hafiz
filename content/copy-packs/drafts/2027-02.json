@@ -1,0 +1,376 @@
+{
+  "schema": 1,
+  "id": "2027-02",
+  "title": "Month three variety",
+  "lines": [
+    {
+      "id": "wird-1",
+      "surface": "notification",
+      "family": "wird",
+      "en": "Tiny drop, mighty plan. Today: {{step}}.",
+      "ar": "قطرة صغيرة وخطة عظيمة. اليوم: {{step}}."
+    },
+    {
+      "id": "wird-2",
+      "surface": "notification",
+      "family": "wird",
+      "preds": [
+        "am"
+      ],
+      "en": "Morning profit, says my jar label. Today's step: {{step}}.",
+      "ar": "الصباح رباح، هكذا يقول ملصق جرّتي. خطوة اليوم: {{step}}."
+    },
+    {
+      "id": "wird-3",
+      "surface": "notification",
+      "family": "wird",
+      "en": "I've got a tiny sprint in me. Today's distance: {{step}}.",
+      "ar": "عندي ركضة صغيرة، ومسافة اليوم: {{step}}."
+    },
+    {
+      "id": "wird-4",
+      "surface": "notification",
+      "family": "wird",
+      "en": "Wick trimmed, lamp ready. Today: {{step}}.",
+      "ar": "قصصتُ الفتيل والسراج جاهز. اليوم: {{step}}."
+    },
+    {
+      "id": "wird-5",
+      "surface": "notification",
+      "family": "wird",
+      "preds": [
+        "S"
+      ],
+      "en": "First up: {{surah}}. I brushed my twig for it.",
+      "ar": "أولًا: {{surah}}، وقد سرّحتُ غصني لأجلها."
+    },
+    {
+      "id": "wird-6",
+      "surface": "notification",
+      "family": "wird",
+      "preds": [
+        "L3+"
+      ],
+      "en": "{{lifetime}} so far, and I remember every one. Today: {{step}}.",
+      "ar": "أيام الوِرد حتى الآن: {{lifetime}}، وأذكرها كلها. اليوم: {{step}}."
+    },
+    {
+      "id": "gain-1",
+      "surface": "notification",
+      "family": "gain",
+      "en": "Evening plan, oil-simple: {{step}}.",
+      "ar": "خطة المساء، بسيطة كالزيت: {{step}}."
+    },
+    {
+      "id": "gain-2",
+      "surface": "notification",
+      "family": "gain",
+      "en": "I'm small, but I sprint well at night. Tonight: {{step}}.",
+      "ar": "أنا صغير، لكن ركضي الليلي ممتاز. الليلة: {{step}}."
+    },
+    {
+      "id": "gain-3",
+      "surface": "notification",
+      "family": "gain",
+      "preds": [
+        "streak"
+      ],
+      "en": "Do {{step}} tonight and the count becomes {{nextDays}}.",
+      "ar": "يكفي {{step}} الليلة، فيصير العدد {{nextDays:acc}}."
+    },
+    {
+      "id": "gain-4",
+      "surface": "notification",
+      "family": "gain",
+      "en": "Lamp lit, cushion fluffed. Tonight: {{step}}.",
+      "ar": "أُشعل السراج ونُفشت الوسادة. الليلة: {{step}}."
+    },
+    {
+      "id": "gain-5",
+      "surface": "notification",
+      "family": "gain",
+      "en": "Grandma tree never skips sunset tea. Tonight: {{step}}.",
+      "ar": "جدّتي الزيتونة لا تفوّت شاي الغروب. الليلة: {{step}}."
+    },
+    {
+      "id": "gain-6",
+      "surface": "notification",
+      "family": "gain",
+      "preds": [
+        "cond"
+      ],
+      "en": "If today isn't done yet, one sitting does it: {{step}}.",
+      "ar": "إن لم يتمّ وِرد اليوم بعد، فجلسة واحدة تكفي: {{step}}."
+    },
+    {
+      "id": "open-1",
+      "surface": "home",
+      "family": "open",
+      "en": "Small drop, big plans. Mostly cheering.",
+      "ar": "قطرة صغيرة وخطط كبيرة، أغلبها تشجيع."
+    },
+    {
+      "id": "open-2",
+      "surface": "home",
+      "family": "open",
+      "en": "My twig has a new style. Let's start before it flops.",
+      "ar": "لغصني تسريحة جديدة، فلنبدأ قبل أن تنهار."
+    },
+    {
+      "id": "open-3",
+      "surface": "home",
+      "family": "open",
+      "preds": [
+        "am"
+      ],
+      "en": "Up early, mostly upright. Let's begin.",
+      "ar": "استيقظتُ باكرًا وأقف مستقيمًا تقريبًا. لنبدأ."
+    },
+    {
+      "id": "open-4",
+      "surface": "home",
+      "family": "open",
+      "en": "Lamp's lit. Wick's trimmed. You bring the step.",
+      "ar": "السراج مضاء والفتيل مقصوص، والخطوة عليك."
+    },
+    {
+      "id": "open-5",
+      "surface": "home",
+      "family": "open",
+      "en": "Grandma tree says hi. She says that a lot.",
+      "ar": "جدّتي الزيتونة تُلقي التحية، وهي تفعل ذلك كثيرًا."
+    },
+    {
+      "id": "open-6",
+      "surface": "home",
+      "family": "open",
+      "preds": [
+        "pm"
+      ],
+      "en": "Afternoon? I'm at peak runniness. Let's go.",
+      "ar": "بعد الظهر أكون في قمة سيولتي. هيّا بنا."
+    },
+    {
+      "id": "done-1",
+      "surface": "home",
+      "family": "done",
+      "en": "Done. Rising to the top, as oil does.",
+      "ar": "تمّ. وأنا أعلو إلى القمة كما يفعل الزيت."
+    },
+    {
+      "id": "done-2",
+      "surface": "home",
+      "family": "done",
+      "en": "Lamp's full. I'm off to fluff my twig.",
+      "ar": "السراج ممتلئ، وأنا ذاهب لأنفش غصني."
+    },
+    {
+      "id": "done-3",
+      "surface": "home",
+      "family": "done",
+      "en": "Today's drop landed perfectly.",
+      "ar": "قطرة اليوم وقعت في مكانها تمامًا."
+    },
+    {
+      "id": "done-4",
+      "surface": "home",
+      "family": "done",
+      "en": "Wird day logged. Cousins in the jar are impressed.",
+      "ar": "سُجّل يوم الوِرد، وأبناء عمّي في الجرّة معجبون."
+    },
+    {
+      "id": "done-5",
+      "surface": "home",
+      "family": "done",
+      "en": "Smooth as a pour. Done.",
+      "ar": "سلس كانسكاب الزيت. تمّ."
+    },
+    {
+      "id": "done-6",
+      "surface": "home",
+      "family": "done",
+      "preds": [
+        "am"
+      ],
+      "en": "Done this early? I've barely unscrewed my lid.",
+      "ar": "تمّ بهذا التبكير؟ بالكاد فتحتُ غطاء جرّتي."
+    },
+    {
+      "id": "session-1",
+      "surface": "session",
+      "family": "done",
+      "en": "Done. That one goes on the jar label.",
+      "ar": "تمّ. وهذا يستحق مكانًا على ملصق الجرّة."
+    },
+    {
+      "id": "session-2",
+      "surface": "session",
+      "family": "done",
+      "en": "Liquid gold move. Done.",
+      "ar": "حركة من ذهب سائل. تمّ."
+    },
+    {
+      "id": "session-3",
+      "surface": "session",
+      "family": "done",
+      "en": "I'd clap, but oil just sort of ripples.",
+      "ar": "كنت سأصفّق، لكن الزيت يتموّج فقط."
+    },
+    {
+      "id": "session-4",
+      "surface": "session",
+      "family": "done",
+      "preds": [
+        "streak"
+      ],
+      "en": "One more on the streak. My twig is standing tall.",
+      "ar": "يوم آخر في السلسلة، وغصني منتصب فخرًا."
+    },
+    {
+      "id": "session-5",
+      "surface": "session",
+      "family": "done",
+      "en": "Wick trimmed, lamp full, wird done.",
+      "ar": "قُصّ الفتيل وامتلأ السراج وتمّ الوِرد."
+    },
+    {
+      "id": "session-6",
+      "surface": "session",
+      "family": "done",
+      "en": "Small drop, real progress. Done.",
+      "ar": "قطرة صغيرة وتقدّم حقيقي. تمّ."
+    },
+    {
+      "id": "calm-1",
+      "surface": "widget",
+      "family": "calm",
+      "en": "Small but mighty. Go?",
+      "ar": "صغير لكن قوي. نبدأ؟"
+    },
+    {
+      "id": "calm-2",
+      "surface": "widget",
+      "family": "calm",
+      "en": "Lamp lit, wick ready",
+      "ar": "السراج مضاء والفتيل جاهز"
+    },
+    {
+      "id": "calm-3",
+      "surface": "widget",
+      "family": "calm",
+      "preds": [
+        "am"
+      ],
+      "en": "Morning profit. Let's go",
+      "ar": "الصباح رباح. هيّا"
+    },
+    {
+      "id": "calm-4",
+      "surface": "widget",
+      "family": "calm",
+      "en": "Twig styled, jar open",
+      "ar": "غصني مسرّح والجرّة مفتوحة"
+    },
+    {
+      "id": "calm-5",
+      "surface": "widget",
+      "family": "calm",
+      "en": "Oil up top. Let's begin",
+      "ar": "الزيت في الأعلى. لنبدأ"
+    },
+    {
+      "id": "calm-6",
+      "surface": "widget",
+      "family": "calm",
+      "en": "Grandma tree says go",
+      "ar": "جدّتي الزيتونة تقول: هيّا"
+    },
+    {
+      "id": "steady-1",
+      "surface": "widget",
+      "family": "steady",
+      "en": "Wick work: {{step}}",
+      "ar": "عمل الفتيل: {{step}}"
+    },
+    {
+      "id": "steady-2",
+      "surface": "widget",
+      "family": "steady",
+      "en": "Tiny sprint: {{step}}",
+      "ar": "ركضة قصيرة: {{step}}"
+    },
+    {
+      "id": "steady-3",
+      "surface": "widget",
+      "family": "steady",
+      "en": "Just a pour: {{step}}",
+      "ar": "سكبة واحدة: {{step}}"
+    },
+    {
+      "id": "steady-4",
+      "surface": "widget",
+      "family": "steady",
+      "en": "Liquid gold: {{step}}",
+      "ar": "ذهب سائل: {{step}}"
+    },
+    {
+      "id": "steady-5",
+      "surface": "widget",
+      "family": "steady",
+      "en": "Jar says: {{step}}",
+      "ar": "الجرّة تقول: {{step}}"
+    },
+    {
+      "id": "steady-6",
+      "surface": "widget",
+      "family": "steady",
+      "en": "Mighty drop: {{step}}",
+      "ar": "قطرة قوية: {{step}}"
+    },
+    {
+      "id": "wdone-1",
+      "surface": "widget",
+      "family": "done",
+      "en": "Done. Rising to the top",
+      "ar": "تمّ. أعلو إلى القمة"
+    },
+    {
+      "id": "wdone-2",
+      "surface": "widget",
+      "family": "done",
+      "en": "Lamp full. Twig proud",
+      "ar": "السراج ممتلئ وغصني فخور"
+    },
+    {
+      "id": "wdone-3",
+      "surface": "widget",
+      "family": "done",
+      "en": "Cousins cheering. Done",
+      "ar": "أبناء عمّي يهتفون. تمّ"
+    },
+    {
+      "id": "wdone-4",
+      "surface": "widget",
+      "family": "done",
+      "en": "Pour complete",
+      "ar": "اكتمل السكب"
+    },
+    {
+      "id": "wdone-5",
+      "surface": "widget",
+      "family": "done",
+      "en": "Ripple of applause",
+      "ar": "تموّج تصفيقًا"
+    },
+    {
+      "id": "wdone-6",
+      "surface": "widget",
+      "family": "done",
+      "preds": [
+        "am"
+      ],
+      "en": "Done before my lid opened",
+      "ar": "تمّ قبل أن أفتح غطائي"
+    }
+  ]
+}

@@ -865,6 +865,206 @@
     }
   },
   {
+    "name": "v4 'other' ties a legacy reason that sorts before it",
+    "rows": [
+      {
+        "local_date": "2026-11-13",
+        "status": "excused",
+        "earned_status": null,
+        "reason": "illness",
+        "excuse_updated_at": "2026-11-13T09:00:00.000Z",
+        "minimum_met": 0,
+        "full_met": 0,
+        "manzil_cycle_completed": 0,
+        "source_session_id": null,
+        "credited_through": null,
+        "tz": "Asia/Amman",
+        "created_at": "2026-11-13T09:00:00.000Z",
+        "updated_at": "2026-11-13T09:00:00.000Z"
+      },
+      {
+        "local_date": "2026-11-13",
+        "status": "excused",
+        "earned_status": null,
+        "reason": "other",
+        "excuse_updated_at": "2026-11-13T09:00:00.000Z",
+        "minimum_met": 0,
+        "full_met": 0,
+        "manzil_cycle_completed": 0,
+        "source_session_id": null,
+        "credited_through": null,
+        "tz": "Asia/Amman",
+        "created_at": "2026-11-13T09:00:00.000Z",
+        "updated_at": "2026-11-13T09:00:00.000Z"
+      }
+    ],
+    "expected": {
+      "local_date": "2026-11-13",
+      "status": "excused",
+      "earned_status": null,
+      "reason": "other",
+      "excuse_updated_at": "2026-11-13T09:00:00.000Z",
+      "minimum_met": 0,
+      "full_met": 0,
+      "manzil_cycle_completed": 0,
+      "source_session_id": null,
+      "credited_through": null,
+      "tz": "Asia/Amman",
+      "created_at": "2026-11-13T09:00:00.000Z",
+      "updated_at": "2026-11-13T09:00:00.000Z"
+    }
+  },
+  {
+    "name": "v4 'other' ties a legacy reason that sorts after it",
+    "rows": [
+      {
+        "local_date": "2026-11-13",
+        "status": "excused",
+        "earned_status": null,
+        "reason": "travel",
+        "excuse_updated_at": "2026-11-13T09:00:00.000Z",
+        "minimum_met": 0,
+        "full_met": 0,
+        "manzil_cycle_completed": 0,
+        "source_session_id": null,
+        "credited_through": null,
+        "tz": "Asia/Amman",
+        "created_at": "2026-11-13T09:00:00.000Z",
+        "updated_at": "2026-11-13T09:00:00.000Z"
+      },
+      {
+        "local_date": "2026-11-13",
+        "status": "excused",
+        "earned_status": null,
+        "reason": "other",
+        "excuse_updated_at": "2026-11-13T09:00:00.000Z",
+        "minimum_met": 0,
+        "full_met": 0,
+        "manzil_cycle_completed": 0,
+        "source_session_id": null,
+        "credited_through": null,
+        "tz": "Asia/Amman",
+        "created_at": "2026-11-13T09:00:00.000Z",
+        "updated_at": "2026-11-13T09:00:00.000Z"
+      }
+    ],
+    "expected": {
+      "local_date": "2026-11-13",
+      "status": "excused",
+      "earned_status": null,
+      "reason": "travel",
+      "excuse_updated_at": "2026-11-13T09:00:00.000Z",
+      "minimum_met": 0,
+      "full_met": 0,
+      "manzil_cycle_completed": 0,
+      "source_session_id": null,
+      "credited_through": null,
+      "tz": "Asia/Amman",
+      "created_at": "2026-11-13T09:00:00.000Z",
+      "updated_at": "2026-11-13T09:00:00.000Z"
+    }
+  },
+  {
+    "name": "a later v4 'other' replaces a legacy reason",
+    "rows": [
+      {
+        "local_date": "2026-11-13",
+        "status": "excused",
+        "earned_status": null,
+        "reason": "menstruation",
+        "excuse_updated_at": "2026-11-13T08:00:00.000Z",
+        "minimum_met": 0,
+        "full_met": 0,
+        "manzil_cycle_completed": 0,
+        "source_session_id": null,
+        "credited_through": null,
+        "tz": "Asia/Amman",
+        "created_at": "2026-11-13T08:00:00.000Z",
+        "updated_at": "2026-11-13T08:00:00.000Z"
+      },
+      {
+        "local_date": "2026-11-13",
+        "status": "excused",
+        "earned_status": null,
+        "reason": "other",
+        "excuse_updated_at": "2026-11-13T10:00:00.000Z",
+        "minimum_met": 0,
+        "full_met": 0,
+        "manzil_cycle_completed": 0,
+        "source_session_id": null,
+        "credited_through": null,
+        "tz": "Asia/Amman",
+        "created_at": "2026-11-13T10:00:00.000Z",
+        "updated_at": "2026-11-13T10:00:00.000Z"
+      }
+    ],
+    "expected": {
+      "local_date": "2026-11-13",
+      "status": "excused",
+      "earned_status": null,
+      "reason": "other",
+      "excuse_updated_at": "2026-11-13T10:00:00.000Z",
+      "minimum_met": 0,
+      "full_met": 0,
+      "manzil_cycle_completed": 0,
+      "source_session_id": null,
+      "credited_through": null,
+      "tz": "Asia/Amman",
+      "created_at": "2026-11-13T08:00:00.000Z",
+      "updated_at": "2026-11-13T10:00:00.000Z"
+    }
+  },
+  {
+    "name": "a legacy withdrawal after a v4 excuse removes it",
+    "rows": [
+      {
+        "local_date": "2026-11-13",
+        "status": "excused",
+        "earned_status": null,
+        "reason": "other",
+        "excuse_updated_at": "2026-11-13T08:00:00.000Z",
+        "minimum_met": 0,
+        "full_met": 0,
+        "manzil_cycle_completed": 0,
+        "source_session_id": null,
+        "credited_through": null,
+        "tz": "Asia/Amman",
+        "created_at": "2026-11-13T08:00:00.000Z",
+        "updated_at": "2026-11-13T08:00:00.000Z"
+      },
+      {
+        "local_date": "2026-11-13",
+        "status": null,
+        "earned_status": null,
+        "reason": null,
+        "excuse_updated_at": "2026-11-13T10:00:00.000Z",
+        "minimum_met": 0,
+        "full_met": 0,
+        "manzil_cycle_completed": 0,
+        "source_session_id": null,
+        "credited_through": null,
+        "tz": "Asia/Amman",
+        "created_at": "2026-11-13T10:00:00.000Z",
+        "updated_at": "2026-11-13T10:00:00.000Z"
+      }
+    ],
+    "expected": {
+      "local_date": "2026-11-13",
+      "status": null,
+      "earned_status": null,
+      "reason": null,
+      "excuse_updated_at": "2026-11-13T10:00:00.000Z",
+      "minimum_met": 0,
+      "full_met": 0,
+      "manzil_cycle_completed": 0,
+      "source_session_id": null,
+      "credited_through": null,
+      "tz": "Asia/Amman",
+      "created_at": "2026-11-13T08:00:00.000Z",
+      "updated_at": "2026-11-13T10:00:00.000Z"
+    }
+  },
+  {
     "name": "same instant spelled differently ties on reason",
     "rows": [
       {
@@ -1158,6 +1358,156 @@
       "full_met": 0,
       "manzil_cycle_completed": 0,
       "source_session_id": null,
+      "credited_through": null,
+      "tz": "Asia/Amman",
+      "created_at": "2026-11-13T08:00:00.000Z",
+      "updated_at": "2026-11-13T08:00:00.000Z"
+    }
+  },
+  {
+    "name": "a real session beats an off-app entry for the same day",
+    "rows": [
+      {
+        "local_date": "2026-11-13",
+        "status": "done",
+        "earned_status": "done",
+        "reason": null,
+        "excuse_updated_at": null,
+        "minimum_met": 1,
+        "full_met": 0,
+        "manzil_cycle_completed": 0,
+        "source_session_id": "!offapp:ffffffff-ffff-4fff-8fff-ffffffffffff",
+        "credited_through": null,
+        "tz": "Europe/Berlin",
+        "created_at": "2026-11-13T08:00:00.000Z",
+        "updated_at": "2026-11-13T08:00:00.000Z"
+      },
+      {
+        "local_date": "2026-11-13",
+        "status": "done",
+        "earned_status": "done",
+        "reason": null,
+        "excuse_updated_at": null,
+        "minimum_met": 1,
+        "full_met": 0,
+        "manzil_cycle_completed": 0,
+        "source_session_id": "0a9d7e21-5b3c-4f60-8e14-7c2a9b1d4f33",
+        "credited_through": null,
+        "tz": "Asia/Amman",
+        "created_at": "2026-11-13T08:00:00.000Z",
+        "updated_at": "2026-11-13T08:00:00.000Z"
+      }
+    ],
+    "expected": {
+      "local_date": "2026-11-13",
+      "status": "done",
+      "earned_status": "done",
+      "reason": null,
+      "excuse_updated_at": null,
+      "minimum_met": 1,
+      "full_met": 0,
+      "manzil_cycle_completed": 0,
+      "source_session_id": "0a9d7e21-5b3c-4f60-8e14-7c2a9b1d4f33",
+      "credited_through": null,
+      "tz": "Asia/Amman",
+      "created_at": "2026-11-13T08:00:00.000Z",
+      "updated_at": "2026-11-13T08:00:00.000Z"
+    }
+  },
+  {
+    "name": "an off-app make-up loses to a real done day",
+    "rows": [
+      {
+        "local_date": "2026-11-13",
+        "status": "made_up",
+        "earned_status": "made_up",
+        "reason": null,
+        "excuse_updated_at": null,
+        "minimum_met": 1,
+        "full_met": 0,
+        "manzil_cycle_completed": 0,
+        "source_session_id": "!offapp:6f1c2b9e-0d4a-4c1e-9a77-2f0b5d3c8e10",
+        "credited_through": null,
+        "tz": "Asia/Amman",
+        "created_at": "2026-11-13T08:00:00.000Z",
+        "updated_at": "2026-11-13T08:00:00.000Z"
+      },
+      {
+        "local_date": "2026-11-13",
+        "status": "done",
+        "earned_status": "done",
+        "reason": null,
+        "excuse_updated_at": null,
+        "minimum_met": 1,
+        "full_met": 0,
+        "manzil_cycle_completed": 0,
+        "source_session_id": null,
+        "credited_through": null,
+        "tz": "Asia/Amman",
+        "created_at": "2026-11-13T08:00:00.000Z",
+        "updated_at": "2026-11-13T08:00:00.000Z"
+      }
+    ],
+    "expected": {
+      "local_date": "2026-11-13",
+      "status": "done",
+      "earned_status": "done",
+      "reason": null,
+      "excuse_updated_at": null,
+      "minimum_met": 1,
+      "full_met": 0,
+      "manzil_cycle_completed": 0,
+      "source_session_id": null,
+      "credited_through": null,
+      "tz": "Asia/Amman",
+      "created_at": "2026-11-13T08:00:00.000Z",
+      "updated_at": "2026-11-13T08:00:00.000Z"
+    }
+  },
+  {
+    "name": "an off-app entry keeps its mark over a session-less reconcile row",
+    "rows": [
+      {
+        "local_date": "2026-11-13",
+        "status": "done",
+        "earned_status": "done",
+        "reason": null,
+        "excuse_updated_at": null,
+        "minimum_met": 1,
+        "full_met": 0,
+        "manzil_cycle_completed": 0,
+        "source_session_id": null,
+        "credited_through": null,
+        "tz": "Asia/Amman",
+        "created_at": "2026-11-13T08:00:00.000Z",
+        "updated_at": "2026-11-13T08:00:00.000Z"
+      },
+      {
+        "local_date": "2026-11-13",
+        "status": "done",
+        "earned_status": "done",
+        "reason": null,
+        "excuse_updated_at": null,
+        "minimum_met": 1,
+        "full_met": 0,
+        "manzil_cycle_completed": 0,
+        "source_session_id": "!offapp:6f1c2b9e-0d4a-4c1e-9a77-2f0b5d3c8e10",
+        "credited_through": null,
+        "tz": "Asia/Amman",
+        "created_at": "2026-11-13T08:00:00.000Z",
+        "updated_at": "2026-11-13T08:00:00.000Z"
+      }
+    ],
+    "expected": {
+      "local_date": "2026-11-13",
+      "status": "done",
+      "earned_status": "done",
+      "reason": null,
+      "excuse_updated_at": null,
+      "minimum_met": 1,
+      "full_met": 0,
+      "manzil_cycle_completed": 0,
+      "source_session_id": "!offapp:6f1c2b9e-0d4a-4c1e-9a77-2f0b5d3c8e10",
       "credited_through": null,
       "tz": "Asia/Amman",
       "created_at": "2026-11-13T08:00:00.000Z",

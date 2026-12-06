@@ -1,5 +1,8 @@
 import { parseJsonRecord } from "@/lib/serialization/json-record";
-import { buildLocalReviewCounts, calculateLongestStreak } from "@/lib/fsrs/review-activity";
+import { localDateOf } from "@/lib/habit/dates";
+import { readHabitDays } from "@/lib/habit/queries";
+import { readHabitSettings } from "@/lib/habit/settings";
+import { longestStreak, toDayMap } from "@/lib/habit/streak";
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { enqueueSync } from "@/lib/database/sync-queue";
 import { ACHIEVEMENTS, getAchievementDefinition, type AchievementDefinition } from "./catalog";
@@ -90,6 +93,7 @@ async function applyAchievementEvent(db: AchievementScope, event: AchievementEve
   switch (event.type) {
     case "review_logged":
       await backfillReviewAchievements(db, notify);
+      await backfillStreakAchievements(db, notify);
       await backfillCompletionAchievements(db, notify);
       break;
     case "deck_created":
@@ -136,6 +140,7 @@ export async function backfillAchievements(
 
 async function backfillAllAchievements(db: AchievementScope, notify: UnlockSink): Promise<void> {
   await backfillReviewAchievements(db, notify);
+  await backfillStreakAchievements(db, notify);
   await backfillDeckAchievements(db, notify);
   await backfillCompletionAchievements(db, notify);
   await backfillPrivateNoteAchievements(db, notify);
@@ -203,13 +208,21 @@ export async function isAchievementUnlocked(db: DatabaseExecutor, achievementId:
   return (row?.n ?? 0) > 0;
 }
 
-/** Unseen unlocks of active achievements, newest first (at most ten), for Home's notice queue. */
+/**
+ * Unseen unlocks of active achievements, newest first (at most ten), for Home's notice queue. With
+ * the streak hidden (D-17), streak badges leave the queue.
+ */
 export async function getUnseenUnlocks(db: DatabaseExecutor): Promise<AchievementUnlock[]> {
   const activeIds = new Set(ACHIEVEMENTS.filter((achievement) => achievement.active).map((achievement) => achievement.id));
-  const rows = await db.getAllAsync<UnlockRow>(
-    "SELECT * FROM achievement_unlocks WHERE seen_at IS NULL ORDER BY unlocked_at DESC LIMIT 10"
-  );
-  return rows.filter((candidate) => activeIds.has(candidate.achievement_id)).map(rowToUnlock);
+  const [rows, settings] = await Promise.all([
+    db.getAllAsync<UnlockRow>("SELECT * FROM achievement_unlocks WHERE seen_at IS NULL ORDER BY unlocked_at DESC"),
+    readHabitSettings(db),
+  ]);
+  return rows
+    .filter((candidate) => activeIds.has(candidate.achievement_id))
+    .filter((candidate) => settings.showStreak || !STREAK_ACHIEVEMENT.test(candidate.achievement_id))
+    .slice(0, 10)
+    .map(rowToUnlock);
 }
 
 export async function getLatestUnseenUnlock(db: DatabaseExecutor): Promise<AchievementUnlock | null> {
@@ -278,17 +291,6 @@ async function backfillReviewAchievements(db: AchievementScope, notify: UnlockSi
     await upsertProgress(db, "first_ayah_reviewed", 0, 1);
   }
 
-  const reviewRows = await db.getAllAsync<{ reviewed_at: string }>(
-    "SELECT reviewed_at FROM study_log ORDER BY reviewed_at ASC"
-  );
-  const longestStreak = calculateLongestStreak([...buildLocalReviewCounts(reviewRows).keys()].sort());
-  for (const target of [3, 7, 30, 100]) {
-    await upsertProgress(db, `streak_${target}`, longestStreak, target);
-    if (longestStreak >= target) {
-      await unlockAchievement(db, `streak_${target}`, new Date().toISOString(), { streak: longestStreak }, { streak: target }, notify);
-    }
-  }
-
   const longestAyah = await longestAyahInQuran(db);
   if (longestAyah) {
     const cardId = `${longestAyah.surah}:${longestAyah.ayah}`;
@@ -299,6 +301,31 @@ async function backfillReviewAchievements(db: AchievementScope, notify: UnlockSi
     await upsertProgress(db, "longest_ayah_reviewed", reviewed ? 1 : 0, 1, longestAyah);
     if (reviewed) {
       await unlockAchievement(db, "longest_ayah_reviewed", reviewed.reviewed_at, longestAyah, longestAyah, notify);
+    }
+  }
+}
+
+const STREAK_ACHIEVEMENT_TARGETS = [3, 7, 30, 100] as const;
+
+const STREAK_ACHIEVEMENT = /^streak_\d+$/;
+
+/**
+ * D-44: the streak badges count wird days in a row the way the streak does: the longest run in
+ * habit_days through today, with each run's D-02 rules (lib/habit `longestStreak`). Days with a review
+ * but no wird no longer count. A badge already unlocked, here or on another device, stays unlocked.
+ * With the streak hidden (D-17) a new streak badge is recorded as seen, so it never joins Home's
+ * notice queue, now or after the streak is shown again.
+ */
+async function backfillStreakAchievements(db: AchievementScope, notify: UnlockSink, now = new Date()): Promise<void> {
+  const [days, settings] = await Promise.all([readHabitDays(db), readHabitSettings(db)]);
+  const longest = longestStreak(toDayMap(days), localDateOf(now), settings.rules);
+  const at = now.toISOString();
+  for (const target of STREAK_ACHIEVEMENT_TARGETS) {
+    await upsertProgress(db, `streak_${target}`, longest, target);
+    if (longest >= target) {
+      await unlockAchievement(db, `streak_${target}`, at, { streak: longest }, { streak: target }, notify, {
+        announce: settings.showStreak,
+      });
     }
   }
 }
@@ -517,7 +544,8 @@ async function unlockAchievement(
   unlockedAt: string,
   localPayload: Record<string, unknown> = {},
   publicPayload: Record<string, unknown> = {},
-  notify: UnlockSink
+  notify: UnlockSink,
+  { announce = true }: { announce?: boolean } = {}
 ): Promise<void> {
   const definition = getAchievementDefinition(achievementId);
   if (!definition || db.unlocked.has(achievementId)) return;
@@ -526,8 +554,8 @@ async function unlockAchievement(
   const result = await db.runAsync(
     `INSERT OR IGNORE INTO achievement_unlocks
       (achievement_id, unlocked_at, seen_at, local_payload, public_payload, sync_status)
-     VALUES (?, ?, NULL, ?, ?, 'pending')`,
-    [achievementId, unlockedAt, JSON.stringify(localPayload), JSON.stringify(storedPublicPayload)]
+     VALUES (?, ?, ?, ?, ?, 'pending')`,
+    [achievementId, unlockedAt, announce ? null : unlockedAt, JSON.stringify(localPayload), JSON.stringify(storedPublicPayload)]
   );
   db.unlocked.add(achievementId);
   if ((result.changes ?? 0) <= 0) return;
@@ -538,6 +566,7 @@ async function unlockAchievement(
     public_payload: storedPublicPayload,
   });
 
+  if (!announce) return;
   notify?.push({
     achievementId,
     unlockedAt,

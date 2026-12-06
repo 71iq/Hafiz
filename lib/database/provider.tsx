@@ -553,3 +553,44 @@ export function useDatabase() {
 export function useDatabaseStatus() {
   return useContext(DatabaseContext);
 }
+
+/**
+ * Engagement 3.13: the database for work that runs without a screen (the periodic task), on the same
+ * native connection and startup path the app uses. Resolves once it is ready; call `release` when
+ * done, which closes the connection only when no screen holds it. Rejects on a startup error or
+ * after `timeoutMs`.
+ */
+export function openSharedDatabase(timeoutMs = 120_000): Promise<{ db: AppDatabase; release: () => void }> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let unsubscribe: () => void = () => {};
+    const finish = (outcome: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      outcome();
+    };
+    const check = () => {
+      const state = nativeDatabaseStore.getSnapshot();
+      if (state.db && state.isReady) {
+        const db = state.db;
+        finish(() => resolve({ db, release: () => unsubscribe() }));
+      } else if (state.error) {
+        finish(() => {
+          unsubscribe();
+          reject(new Error(state.error ?? "Database failed to start"));
+        });
+      }
+    };
+    const timer = setTimeout(
+      () =>
+        finish(() => {
+          unsubscribe();
+          reject(new Error("Database start timed out"));
+        }),
+      timeoutMs,
+    );
+    unsubscribe = nativeDatabaseStore.subscribe(check);
+    check();
+  });
+}

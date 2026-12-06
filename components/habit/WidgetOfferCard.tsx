@@ -7,45 +7,44 @@ import { MirroredRow } from "@/components/ui/MirroredRow";
 import { Text } from "@/components/ui/Text";
 import type { AppDatabase } from "@/lib/database/types";
 import type { UIStrings } from "@/lib/i18n/strings";
+import { widgetPinAvailable } from "@/lib/widget/offer";
 import { widgetPlatform } from "@/lib/widget/platform";
-import { markWidgetOfferShown, readWidgetOfferShown } from "@/lib/widget/settings";
+import type { LocalDate } from "@/lib/habit/dates";
+import { endWidgetOffers, markWidgetOfferShown, type WidgetOfferRung } from "@/lib/widget/settings";
 
-/**
- * Spec 8.2: whether the session end may offer the home-screen widget. True only on Android where the
- * launcher can show the add dialog, with no widget placed, when the offer was never shown on this
- * device. The session conditions (a wird event, a streak of 3 or more, no other prompt) are
- * SessionHabitCards' promptCard.
- */
-export function useWidgetOffer(db: AppDatabase): boolean {
+/** widgetPinAvailable as a hook, false until it answers. */
+export function useWidgetOffer(): boolean {
   const [offer, setOffer] = useState(false);
   useEffect(() => {
-    if (!widgetPlatform.supported) return;
     let active = true;
-    (async () => {
-      if (!(await widgetPlatform.canRequestPin())) return;
-      const placement = await widgetPlatform.getPlacement();
-      if (placement.small > 0 || placement.medium > 0) return;
-      if (await readWidgetOfferShown(db)) return;
-      if (active) setOffer(true);
-    })().catch((error: unknown) => console.warn("[Widget] Could not check the widget offer:", error));
+    widgetPinAvailable()
+      .then((available) => {
+        if (active && available) setOffer(true);
+      })
+      .catch((error: unknown) => console.warn("[Widget] Could not check the widget offer:", error));
     return () => {
       active = false;
     };
-  }, [db]);
+  }, []);
   return offer;
 }
 
 /**
- * The one-time widget offer at the session end, in the same slot and look as the reminder offer. It
- * counts as shown once it appears, whatever the person chooses.
+ * The session-end widget offer (4.9), in the same slot and look as the reminder offer. Its rung of
+ * the ladder counts as shown once it appears; Not now ends the ladder (No thanks), and Add widget
+ * leaves the later rungs to the placement check.
  */
 export function WidgetOfferCard({
   db,
+  rung,
+  today,
   language,
   isDark,
   s,
 }: {
   db: AppDatabase;
+  rung: WidgetOfferRung;
+  today: LocalDate;
   language: "en" | "ar";
   isDark: boolean;
   s: UIStrings;
@@ -55,10 +54,10 @@ export function WidgetOfferCard({
   const [answered, setAnswered] = useState(false);
 
   useEffect(() => {
-    markWidgetOfferShown(db, new Date()).catch((error: unknown) =>
+    markWidgetOfferShown(db, rung, today).catch((error: unknown) =>
       console.warn("[Widget] Could not record the widget offer:", error),
     );
-  }, [db]);
+  }, [db, rung, today]);
 
   if (answered) return null;
 
@@ -93,7 +92,12 @@ export function WidgetOfferCard({
         />
         <Pressable
           accessibilityRole="button"
-          onPress={() => setAnswered(true)}
+          onPress={() => {
+            setAnswered(true);
+            endWidgetOffers(db).catch((error: unknown) =>
+              console.warn("[Widget] Could not end the widget offer:", error),
+            );
+          }}
           className="min-h-[44px] items-center justify-center"
         >
           <Text

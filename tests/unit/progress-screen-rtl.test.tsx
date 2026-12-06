@@ -13,6 +13,33 @@ import { loadHifzProgress } from "@/lib/hifz/progress";
 import { getReflectionJourneySummary } from "@/lib/reflection-journey/queries";
 import { strings } from "@/lib/i18n/strings";
 import { findAncestorByClassName, flattenStyle, type RtlTestNode } from "../rtl/rtl-test-utils";
+import type { HabitOverview } from "@/lib/habit/queries";
+import { buildHabitSnapshot } from "@/lib/habit/snapshot";
+import { parseHabitSettings } from "@/lib/habit/settings";
+import { addDays } from "@/lib/habit/dates";
+import { makeUpCutoffFor } from "@/lib/habit/cutoff";
+import type { HabitDay } from "@/lib/habit/types";
+
+/** Days 1 to 5 done, a miss, then the last 3 done: streak 3, longest 5, 8 wird days. */
+function habitFixture(showStreak: boolean): HabitOverview {
+  const today = "2026-11-13";
+  const done = (back: number): HabitDay => ({ localDate: addDays(today, -back), status: "done", fullMet: false });
+  const days = [8, 7, 6, 5, 4, 2, 1, 0].map(done);
+  const snapshot = buildHabitSnapshot({
+    days,
+    today,
+    now: new Date(2026, 10, 13, 15),
+    makeUpCutoff: makeUpCutoffFor(addDays(today, -1)),
+    pause: null,
+    goal: null,
+  });
+  return {
+    ...snapshot,
+    settings: { ...parseHabitSettings(new Map()), showStreak },
+    days,
+    minimumProgressToday: 1,
+  };
+}
 
 const mockDatabase = { name: "isolated-progress-fixture" };
 const mockDismissAccountPromo = jest.fn();
@@ -109,8 +136,9 @@ jest.mock("@/lib/fsrs/queries", () => ({
 }));
 
 // The wird streak comes from the habit overview, tested in habit-ui and habit-core.
+let mockHabitOverview: HabitOverview | null = null;
 jest.mock("@/lib/habit/use-habit-overview", () => ({
-  useHabitOverview: () => ({ overview: null, failed: false, refresh: async () => {} }),
+  useHabitOverview: () => ({ overview: mockHabitOverview, failed: false, refresh: async () => {} }),
 }));
 
 jest.mock("@/lib/achievements/queries", () => ({
@@ -207,6 +235,7 @@ describe("ProgressScreen RTL behavior", () => {
   });
 
   afterEach(() => {
+    mockHabitOverview = null;
     mockSettings.isRTL = true;
     mockSettings.uiLanguage = "ar";
     mockSettings.isDark = false;
@@ -375,17 +404,55 @@ describe("ProgressScreen RTL behavior", () => {
 
     await waitFor(() => expect(english.getByText("40%")).toBeTruthy());
     expect(english.getByText("⁦2 / 2⁩")).toBeTruthy();
-    for (const label of ["Memorized share", "Total memorized", "Current consistency", "Total reviews"]) {
+    for (const label of ["Memorized share", "Total memorized", "Current streak", "Total reviews"]) {
       expect(english.getByText(label)).toBeTruthy();
     }
     expect(english.queryByText("Average reviews per active day")).toBeNull();
     fireEvent.press(english.getByText("More stats"));
-    for (const label of ["Longest consistency", "Average reviews per active day", "Steady weeks", "Active days"]) {
+    for (const label of ["Longest consistency", "Average reviews per active day", "Full weeks", "Active days"]) {
       expect(english.getByText(label)).toBeTruthy();
     }
     // Pressing a figure explains what it counts.
     fireEvent.press(english.getByLabelText("Memorized share: 40%"));
     expect(english.getByText(`Memorized share: ${strings.en.progressHelpMemorizedShare}`)).toBeTruthy();
+  });
+
+  it("with Show my streak off shows wird days and no streak figure, under More stats too (6.10)", async () => {
+    mockSettings.isRTL = false;
+    mockSettings.uiLanguage = "en";
+    mockHabitOverview = habitFixture(true);
+    const shown = renderProgress();
+    await waitFor(() => expect(shown.getByText("40%")).toBeTruthy());
+    fireEvent.press(shown.getByText("More stats"));
+    expect(shown.getByLabelText(`${strings.en.progressCurrentConsistency}: 3`)).toBeTruthy();
+    expect(shown.getByLabelText(`${strings.en.progressLongestStreak}: 5`)).toBeTruthy();
+    shown.unmount();
+
+    mockHabitOverview = habitFixture(false);
+    const hidden = renderProgress();
+    await waitFor(() => expect(hidden.getByText("40%")).toBeTruthy());
+    fireEvent.press(hidden.getByText("More stats"));
+    expect(hidden.getByLabelText(`${strings.en["pr.lifetime"]}: 8`)).toBeTruthy();
+    expect(hidden.queryByText(strings.en.progressCurrentConsistency)).toBeNull();
+    expect(hidden.queryByText(strings.en.progressLongestStreak)).toBeNull();
+    expect(hidden.getByText(strings.en["pr.fullWeeks"])).toBeTruthy();
+  });
+
+  it("counts full wird days, including earlier plans, only for a hafiz (WP-25)", async () => {
+    mockSettings.isRTL = false;
+    mockSettings.uiLanguage = "en";
+    const base = habitFixture(true);
+    const days = base.days.map((day, i) => ({ ...day, fullMet: i % 2 === 0 }));
+    mockHabitOverview = { ...base, days, settings: { ...base.settings, hafiz: true } };
+    const hafiz = renderProgress();
+    await waitFor(() => expect(hafiz.getByText("40%")).toBeTruthy());
+    expect(hafiz.getByLabelText(`${strings.en["pr.fullDays"]}: 4`)).toBeTruthy();
+    hafiz.unmount();
+
+    mockHabitOverview = { ...base, days };
+    const learner = renderProgress();
+    await waitFor(() => expect(learner.getByText("40%")).toBeTruthy());
+    expect(learner.queryByText(strings.en["pr.fullDays"])).toBeNull();
   });
 
   it("keeps the last figures with a refresh warning when a later load fails", async () => {

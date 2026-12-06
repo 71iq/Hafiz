@@ -8,7 +8,8 @@ import { Stack, usePathname, type ErrorBoundaryProps } from "expo-router";
 import Head from "expo-router/head";
 import * as SplashScreen from "expo-splash-screen";
 import * as Font from "expo-font";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
+import { firstVisitEndTracker, recordFirstVisit, recordFirstVisitEnd } from "@/lib/engagement/onboarding";
 import { useEffect, useState } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { PortalHost } from "@rn-primitives/portal";
@@ -19,6 +20,9 @@ import { AyahAudioProvider } from "@/lib/audio/ayah-audio";
 import { SettingsProvider } from "@/lib/settings/context";
 import { loadUiBootstrap } from "@/lib/settings/ui-bootstrap";
 import { useReminderResponses, useReminderScheduling } from "@/lib/notifications/use-reminder-scheduling";
+import { useLinkPulls } from "@/lib/engagement/use-link-pulls";
+import { useStudyUploads } from "@/lib/engagement/use-study-uploads";
+import { useWebPushAccount, useWebPushOpenRequests } from "@/lib/notifications/use-web-push";
 import { useWidgetPublishing } from "@/lib/widget/use-widget-publishing";
 import { useWidgetTaps } from "@/lib/widget/tap";
 import { useBoardBandRefresh } from "@/lib/board/refresh";
@@ -28,6 +32,7 @@ import { strings } from "@/lib/i18n/strings";
 import { documentTitleFor } from "@/lib/navigation/document-title";
 import { getStartupLanguage } from "@/lib/i18n/startup-language";
 import { NavigationBarTheme } from "@/components/settings/NavigationBarTheme";
+import { NavigationTheme } from "@/components/settings/NavigationTheme";
 import { AppUpdateHost } from "@/components/app-update/AppUpdateHost";
 
 const queryClient = createAppQueryClient();
@@ -93,10 +98,33 @@ function StableDocumentTitle() {
   return null;
 }
 
-/** Local reminders: replans on start, foreground, zone change, sync and reviews, and routes taps. */
-function ReminderLifecycle() {
+const appLaunchedAt = new Date();
+
+/** Track the first visit while the app is visible, and keep local reminders current. */
+function EngagementLifecycle() {
+  const { db, isReady } = useDatabaseStatus();
+  const [firstBackground, setFirstBackground] = useState<Date | null>(null);
+  useEffect(() => {
+    // A short pause (a permission dialog during setup) does not end the first visit.
+    const tracker = firstVisitEndTracker((at) => setFirstBackground((first) => first ?? at));
+    const sub = AppState.addEventListener("change", tracker.onChange);
+    return () => {
+      sub.remove();
+      tracker.stop();
+    };
+  }, []);
+  useEffect(() => {
+    if (!db || !isReady) return;
+    void recordFirstVisit(db, appLaunchedAt)
+      .then(() => firstBackground && recordFirstVisitEnd(db, firstBackground))
+      .catch((error: unknown) => console.warn("[Engagement] Could not record the first visit:", error));
+  }, [db, isReady, firstBackground]);
   useReminderScheduling();
   useReminderResponses();
+  useLinkPulls();
+  useStudyUploads();
+  useWebPushAccount();
+  useWebPushOpenRequests();
   return null;
 }
 
@@ -179,43 +207,47 @@ export default function RootLayout() {
                 {Platform.OS === "web" ? <StableDocumentTitle /> : null}
                 {/* Android system button contrast follows the resolved theme; web and iOS render nothing. */}
                 <NavigationBarTheme />
-                <ReminderLifecycle />
+                <EngagementLifecycle />
                 <WidgetLifecycle />
                 <BoardBandRefresh />
                 <AuthRedirectReturn />
                 <AppUpdateHost />
-                <Stack
-                  screenOptions={{ headerShown: false }}
-                  // Routes outside the tabs get the Hafiz fallback inside the providers; the tabs
-                  // have their own per-tab boundaries.
-                  screenLayout={({ children, route }) => (
-                    <ScopedErrorBoundary section={`route:${route.name}`}>{children}</ScopedErrorBoundary>
-                  )}
-                >
-                  <Stack.Screen name="(tabs)" />
-                  <Stack.Screen name="about" />
-                  <Stack.Screen name="credits" />
-                  <Stack.Screen name="privacy" />
-                  <Stack.Screen name="terms" />
-                  <Stack.Screen name="onboarding" options={{ animation: "fade" }} />
-                  <Stack.Screen name="open" />
-                  <Stack.Screen name="flashcards/session" options={{ animation: "slide_from_bottom" }} />
-                  <Stack.Screen name="hifz/review" options={{ animation: "slide_from_bottom" }} />
-                  <Stack.Screen name="hifz/memorize" options={{ animation: "slide_from_bottom" }} />
-                  <Stack.Screen name="hifz/setup" options={{ animation: "slide_from_bottom" }} />
-                  <Stack.Screen name="auth/login" options={{ animation: "slide_from_bottom" }} />
-                  <Stack.Screen name="auth/signup" options={{ animation: "slide_from_bottom" }} />
-                  <Stack.Screen name="auth/forgot-password" options={{ animation: "slide_from_bottom" }} />
-                  <Stack.Screen name="auth/reset-password" options={{ animation: "slide_from_bottom" }} />
-                  <Stack.Screen
-                    name="profile/index"
-                    options={{ animation: "fade", presentation: "transparentModal" }}
-                  />
-                  <Stack.Screen
-                    name="profile/[userId]"
-                    options={{ animation: "fade", presentation: "transparentModal" }}
-                  />
-                </Stack>
+                {/* Screen containers paint the theme's surface before a screen draws, not light gray. */}
+                <NavigationTheme>
+                  <Stack
+                    screenOptions={{ headerShown: false }}
+                    // Routes outside the tabs get the Hafiz fallback inside the providers; the tabs
+                    // have their own per-tab boundaries.
+                    screenLayout={({ children, route }) => (
+                      <ScopedErrorBoundary section={`route:${route.name}`}>{children}</ScopedErrorBoundary>
+                    )}
+                  >
+                    <Stack.Screen name="(tabs)" />
+                    <Stack.Screen name="about" />
+                    <Stack.Screen name="credits" />
+                    <Stack.Screen name="privacy" />
+                    <Stack.Screen name="terms" />
+                    <Stack.Screen name="onboarding" options={{ animation: "fade" }} />
+                    <Stack.Screen name="open" />
+                    <Stack.Screen name="reminder" options={{ animation: "none" }} />
+                    <Stack.Screen name="flashcards/session" options={{ animation: "slide_from_bottom" }} />
+                    <Stack.Screen name="hifz/review" options={{ animation: "slide_from_bottom" }} />
+                    <Stack.Screen name="hifz/memorize" options={{ animation: "slide_from_bottom" }} />
+                    <Stack.Screen name="hifz/setup" options={{ animation: "slide_from_bottom" }} />
+                    <Stack.Screen name="auth/login" options={{ animation: "slide_from_bottom" }} />
+                    <Stack.Screen name="auth/signup" options={{ animation: "slide_from_bottom" }} />
+                    <Stack.Screen name="auth/forgot-password" options={{ animation: "slide_from_bottom" }} />
+                    <Stack.Screen name="auth/reset-password" options={{ animation: "slide_from_bottom" }} />
+                    <Stack.Screen
+                      name="profile/index"
+                      options={{ animation: "fade", presentation: "transparentModal" }}
+                    />
+                    <Stack.Screen
+                      name="profile/[userId]"
+                      options={{ animation: "fade", presentation: "transparentModal" }}
+                    />
+                  </Stack>
+                </NavigationTheme>
                 <PortalHost />
               </AudioProviderBoundary>
             </DatabaseNoticeBoundary>

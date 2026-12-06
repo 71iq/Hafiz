@@ -1,0 +1,5 @@
+{
+  "description": "Fixtures the deployed code fails today, per honesty rule in tests/unit/engagement-lifecycle.test.ts. The owning package deletes entries as it fixes them; a fixed entry left here fails the suite.",
+  "owners": {},
+  "rules": {}
+}

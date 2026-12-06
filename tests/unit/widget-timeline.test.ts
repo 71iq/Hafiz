@@ -1,606 +1,562 @@
 import fs from "node:fs";
 import path from "node:path";
+import { engagementTimes } from "@/lib/engagement/clock";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
-import type { DayStatus, HabitDay, HabitPause } from "@/lib/habit/types";
-import type { DayClock } from "@/lib/notifications/clock";
-import { buildDayTimes } from "@/lib/notifications/day-times";
-import type { DayPrayerTimes } from "@/lib/prayer/times";
-import type { WidgetPlanFacts } from "@/lib/widget/copy";
-import { WIDGET_PALETTES } from "@/lib/widget/palette";
+import { engagementClockOf } from "@/lib/notifications/planner";
 import { serializeWidgetTimeline, utf8Length } from "@/lib/widget/schema";
-import { buildWidgetTimeline, selectWidgetEntry, type WidgetBuildInput } from "@/lib/widget/timeline";
+import {
+  buildWidgetTimeline,
+  buildWidgetTimelineWithPicks,
+  selectWidgetEntry,
+  WIDGET_NOTIFICATION_CLEARANCE_MS,
+} from "@/lib/widget/timeline";
+import { WIDGET_POSE_SETS } from "@/lib/widget/copy";
 import {
   WIDGET_MAX_BYTES,
+  WIDGET_MAX_DAY_ENTRIES,
   WIDGET_MAX_ENTRIES,
   WIDGET_MAX_SPAN_MS,
   type WidgetEntry,
   type WidgetTimeline,
 } from "@/lib/widget/types";
+import { buildCase, LANGUAGES, loadFixtures, type Case } from "../jest/engagement-lifecycle";
+import {
+  at,
+  CLOCK,
+  D,
+  days,
+  entryAt,
+  entryTexts,
+  FRIDAY,
+  pagePlan,
+  prayerTimes,
+  widgetInput,
+  type WidgetOptions,
+} from "../jest/widget-input";
 
-/** A fixed UTC+3 clock (Asia/Riyadh has no daylight saving), so results do not depend on the machine's zone. */
-const OFFSET_MS = 3 * 60 * 60_000;
-const CLOCK: DayClock = {
-  at: (date, minutes) => new Date(Date.parse(`${date}T00:00:00Z`) + minutes * 60_000 - OFFSET_MS),
-  dateOf: (at) => new Date(at.getTime() + OFFSET_MS).toISOString().slice(0, 10),
-  minutesOf: (at) => {
-    const local = new Date(at.getTime() + OFFSET_MS);
-    return local.getUTCHours() * 60 + local.getUTCMinutes();
-  },
-  weekdayOf: (date) => new Date(`${date}T00:00:00Z`).getUTCDay(),
-};
+const FIXTURES = path.resolve(__dirname, "../fixtures/widget");
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
 
-/** As in notifications-planner.test.ts: wall-clock conversions for a named zone. */
-function zonedClock(timeZone: string): DayClock {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  });
-  const wall = (at: Date) => {
-    const values = Object.fromEntries(parts.formatToParts(at).map((part) => [part.type, part.value]));
-    return {
-      date: `${values.year}-${values.month}-${values.day}`,
-      minutes: Number(values.hour) * 60 + Number(values.minute),
-      utcOfWall: Date.UTC(
-        Number(values.year),
-        Number(values.month) - 1,
-        Number(values.day),
-        Number(values.hour),
-        Number(values.minute),
-        Number(values.second),
-      ),
-    };
-  };
-  const offsetAt = (ms: number) => wall(new Date(ms)).utcOfWall - Math.floor(ms / 1000) * 1000;
-  return {
-    at: (date, minutes) => {
-      const [year, month, day] = date.split("-").map(Number);
-      const guess = Date.UTC(year, month - 1, day, 0, minutes);
-      let instant = guess - offsetAt(guess);
-      instant = guess - offsetAt(instant);
-      return new Date(instant);
-    },
-    dateOf: (at) => wall(at).date,
-    minutesOf: (at) => wall(at).minutes,
-    weekdayOf: (date) => {
-      const [year, month, day] = date.split("-").map(Number);
-      return new Date(Date.UTC(year, month - 1, day)).getUTCDay();
-    },
-  };
+const fixtures = loadFixtures();
+const cases = new Map<string, Case>();
+function caseOf(id: string): Case {
+  let c = cases.get(id);
+  if (!c) {
+    const fixture = fixtures.find((candidate) => candidate.id === id);
+    if (!fixture) throw new Error(`no fixture ${id}`);
+    c = buildCase(fixture);
+    cases.set(id, c);
+  }
+  return c;
 }
-
-/** Monday 2026-11-23. */
-const D: LocalDate = "2026-11-23";
-
-/** As in notifications-projection.test.ts: Dhuhr moves a little each day, so cutoffs differ from 12:30. */
-function prayerTimes(date: LocalDate): DayPrayerTimes {
-  const drift = Number(date.slice(8, 10)) % 7;
-  const at = (minutes: number) => CLOCK.at(date, minutes + drift);
-  return { fajr: at(290), sunrise: at(370), dhuhr: at(705), asr: at(890), maghrib: at(1020), isha: at(1110) };
-}
-
-function days(status: DayStatus, from: LocalDate, to: LocalDate): HabitDay[] {
-  const list: HabitDay[] = [];
-  for (let date = from; date <= to; date = addDays(date, 1)) list.push({ localDate: date, status, fullMet: false });
-  return list;
-}
-
-function noPlan(date: LocalDate = D): WidgetPlanFacts {
-  return { date, plan: "none", reviewLeft: false, pagesLeft: 0, minutesLeft: 0, moreDueAt: null };
-}
-
-type Options = Partial<Omit<WidgetBuildInput, "habit" | "eveningStartsAt">> & {
-  days?: readonly HabitDay[];
-  pause?: HabitPause | null;
-};
-
-function input(options: Options = {}): WidgetBuildInput {
-  const clock = options.clock ?? CLOCK;
-  const prayers = options.prayers ?? (() => null);
-  return {
-    now: options.now ?? clock.at(D, 9 * 60),
-    clock,
-    timeZone: options.timeZone ?? "Asia/Riyadh",
-    habit: { days: options.days ?? [], pause: options.pause ?? null },
-    prayers,
-    eveningStartsAt: (date) =>
-      buildDayTimes(
-        { clock, prayers, anchor: { kind: "clock", minutes: 6 * 60 }, ramadanAnchor: null, isRamadan: () => false },
-        date,
-      ).atRiskAt,
-    plan: options.plan ?? noPlan(clock.dateOf(options.now ?? clock.at(D, 9 * 60))),
-    language: options.language ?? "en",
-    appearance: options.appearance ?? { colorMode: "fixed", colors: WIDGET_PALETTES.white },
-    showZayt: options.showZayt ?? true,
-    showNumbers: options.showNumbers ?? true,
-    todayFinishedAt: options.todayFinishedAt ?? null,
-  };
-}
-
-function at(timeline: WidgetTimeline, instant: Date): WidgetEntry {
-  const selection = selectWidgetEntry(timeline, instant.getTime(), true);
-  if (selection.kind !== "entry") throw new Error(`No entry at ${instant.toISOString()}: ${selection.reason}`);
-  return selection.entry;
-}
-
-const entryTexts = (entry: WidgetEntry) =>
-  [entry.count, entry.line, entry.note, entry.contentDescription].filter((value): value is string => value !== null);
 
 /** Spec 7.3: Monday 09:00 in Asia/Riyadh, a 12-day streak, a page plan with 3 pages left, one grace day held. */
-function exampleInput(): WidgetBuildInput {
-  return input({
+function exampleInput(): WidgetOptions {
+  return {
     days: [
       ...days("done", "2026-11-11", "2026-11-14"),
       ...days("grace", "2026-11-15", "2026-11-15"),
       ...days("done", "2026-11-16", "2026-11-22"),
     ],
-    plan: { date: D, plan: "pages", reviewLeft: true, pagesLeft: 3, minutesLeft: 15, moreDueAt: null },
+    plan: pagePlan(),
+  };
+}
+
+const build = (options: WidgetOptions = {}) => buildWidgetTimeline(widgetInput(options));
+
+/** The entries that show on a date. */
+function entriesOn(timeline: WidgetTimeline, date: LocalDate): WidgetEntry[] {
+  return timeline.entries.filter((entry, index) => {
+    const next = timeline.entries[index + 1]?.startsAt ?? timeline.expiresAt;
+    return next > CLOCK.at(date, 0).getTime() && entry.startsAt < CLOCK.at(addDays(date, 1), 0).getTime();
   });
 }
 
-const FIXTURES = path.resolve(__dirname, "../fixtures/widget");
-
-describe("widget timeline example (spec 7.3)", () => {
+describe("widget timeline example (spec 7.3, engagement 4)", () => {
   it("matches the checked-in fixture byte for byte", () => {
-    const timeline = buildWidgetTimeline(exampleInput());
-    const fixture = fs.readFileSync(path.join(FIXTURES, "timeline-v2-valid.json"), "utf8");
+    const timeline = build(exampleInput());
+    // UPDATE_WIDGET_FIXTURE=1 rewrites the fixture after a deliberate copy or schema change, and the
+    // two invalid fixtures from it, each with only the fault it is named for.
+    if (process.env.UPDATE_WIDGET_FIXTURE) {
+      const write = (name: string, value: unknown) =>
+        fs.writeFileSync(path.join(FIXTURES, name), `${JSON.stringify(value, null, 2)}\n`);
+      write("timeline-v5-valid.json", timeline);
+      const entries = timeline.entries.map((entry) => ({ ...entry }));
+      [entries[1].startsAt, entries[2].startsAt] = [entries[2].startsAt, entries[1].startsAt];
+      write("timeline-v5-invalid-order.json", { ...timeline, entries });
+      write("timeline-v5-invalid-version.json", { ...timeline, version: 4 });
+    }
+    const fixture = fs.readFileSync(path.join(FIXTURES, "timeline-v5-valid.json"), "utf8");
     expect(fixture).toBe(`${JSON.stringify(timeline, null, 2)}\n`);
     expect(serializeWidgetTimeline(timeline)).toBe(JSON.stringify(JSON.parse(fixture)));
   });
 
-  it("starts with the calm, steady, nudge and urgent entries of an open day", () => {
-    const timeline = buildWidgetTimeline(exampleInput());
-    expect(timeline).toMatchObject({
-      version: 2,
-      generatedAt: 1795413600000,
-      expiresAt: 1795986000000,
-      timeZone: "Asia/Riyadh",
-      language: "en",
-      direction: "ltr",
-      colorMode: "fixed",
-      colors: {
-        surface: "#F8FAFC",
-        textPrimary: "#2D2D2D",
-        textSecondary: "#3F3F46",
-        accent: "#0D9488",
-        accentText: "#0F766E",
-      },
-    });
-    // Recited on each of the six days before today; today is still open.
-    expect(timeline.entries[0].week.map((day) => day.mark).join(" ")).toBe("lit lit lit lit lit lit open");
-    expect(timeline.entries[0].week.map((day) => day.label).join("")).toBe("TWTFSSM");
-    expect(timeline.entries.slice(0, 4).map(({ week: _week, ...entry }) => entry)).toEqual([
-      {
-        startsAt: 1795413600000,
-        state: "open_day",
-        urgency: "calm",
-        scene: "morning",
-        pose: "rest",
-        flame: "unlit",
-        tier: 1,
-        count: "12",
-        line: "Today's wird awaits",
-        note: "3 pages left, about 15 minutes",
-        contentDescription:
-          "Hafiz. Streak: 12 days. Today's wird awaits. A short review today keeps your streak. 3 pages left, about 15 minutes.",
-        tap: "wird",
-      },
-      {
-        startsAt: 1795424400000,
-        state: "open_day",
-        urgency: "steady",
-        scene: "day",
-        pose: "eager",
-        flame: "unlit",
-        tier: 1,
-        count: "12",
-        line: "Keep it going",
-        note: "3 pages left, about 15 minutes",
-        contentDescription:
-          "Hafiz. Streak: 12 days. Keep it going. A short review today keeps your streak. 3 pages left, about 15 minutes.",
-        tap: "wird",
-      },
-      {
-        startsAt: 1795438800000,
-        state: "open_day",
-        urgency: "nudge",
-        scene: "golden",
-        pose: "impatient",
-        flame: "unlit",
-        tier: 1,
-        count: "12",
-        line: "Keep your 12\u00A0days",
-        note: "3 pages left, about 15 minutes",
-        contentDescription:
-          "Hafiz. Streak: 12 days. Keep your 12\u00A0days. A short review today keeps your streak. 3 pages left, about 15 minutes.",
-        tap: "wird",
-      },
-      {
-        startsAt: 1795453200000,
-        state: "open_day",
-        urgency: "urgent",
-        scene: "dusk",
-        pose: "fretful",
-        flame: "unlit",
-        tier: 1,
-        count: "12",
-        line: "Save your 12\u00A0days",
-        note: "3 pages left, about 15 minutes",
-        contentDescription:
-          "Hafiz. Streak: 12 days. Save your 12\u00A0days. A short review today keeps your streak. 3 pages left, about 15 minutes.",
-        tap: "wird",
-      },
-    ]);
+  it("is a version 5 timeline whose open day climbs calm, steady, then rests at R_day", () => {
+    const timeline = build(exampleInput());
+    expect(timeline).toMatchObject({ version: 5, timeZone: "Asia/Riyadh", language: "en", direction: "ltr" });
+    const today = entriesOn(timeline, D).map((entry) => [entry.state, entry.level]);
+    expect(today[0]).toEqual(["open_day", "calm"]);
+    expect(today).toContainEqual(["open_day", "steady"]);
+    expect(today.at(-1)).toEqual(["rest", "rest"]);
+    // The midnight sky takes the seated pose that carries its own light (4.4 rest set).
+    expect(entryAt(timeline, at(D, 23, 30))).toMatchObject({ state: "rest", pose: "sit_halo", scene: "midnight" });
   });
 });
 
-describe("buildWidgetTimeline (spec 7.2)", () => {
-  it("1. rolls over: done, then open at midnight, the evening band, make-up, and a grace day at the cutoff", () => {
-    const timeline = buildWidgetTimeline(input({ days: days("done", "2026-11-19", D), now: CLOCK.at(D, 15 * 60) }));
-    const next = addDays(D, 1);
-    const after = addDays(D, 2);
-    expect(at(timeline, CLOCK.at(D, 15 * 60))).toMatchObject({
-      state: "done",
-      count: "5",
-      tap: "wird",
-      pose: "shimmer",
-    });
-    expect(at(timeline, CLOCK.at(next, 0))).toMatchObject({ state: "open_day", count: "5" });
-    expect(timeline.entries.some((entry) => entry.startsAt === CLOCK.at(next, 0).getTime())).toBe(true);
-    expect(at(timeline, CLOCK.at(next, 21 * 60))).toMatchObject({ state: "open_evening", count: "5" });
-    expect(at(timeline, CLOCK.at(after, 0))).toMatchObject({
-      state: "make_up",
-      count: "5",
-      line: "Make up by 12:30\u00A0PM",
-    });
-    expect(at(timeline, CLOCK.at(after, 12 * 60 + 30))).toMatchObject({
-      state: "open_day",
-      count: "6",
-      note: "A grace day kept your streak",
-    });
-  });
-
-  it("2. closes the make-up window at that day's Dhuhr with prayer times, in Arabic digits", () => {
-    const timeline = buildWidgetTimeline(
-      input({ days: days("done", "2026-11-19", "2026-11-22"), prayers: prayerTimes, language: "ar" }),
-    );
-    const next = addDays(D, 1);
-    const dhuhr = prayerTimes(next).dhuhr.getTime();
-    expect(dhuhr).not.toBe(CLOCK.at(next, 12 * 60 + 30).getTime());
-    const makeUp = at(timeline, CLOCK.at(next, 0));
-    expect(makeUp.state).toBe("make_up");
-    expect(makeUp.line).toMatch(/[٠-٩]/);
-    expect(makeUp.line).not.toMatch(/[0-9]/);
-    expect(timeline.entries.some((entry) => entry.startsAt === dhuhr && entry.state === "open_day")).toBe(true);
-    expect(at(timeline, new Date(dhuhr - 1)).state).toBe("make_up");
-    expect(at(timeline, new Date(dhuhr)).state).toBe("open_day");
-  });
-
-  it("3. settles the cutoff with a fresh start when no grace is held, and with a grace day when one is", () => {
-    const cutoff = CLOCK.at(addDays(D, 1), 12 * 60 + 30);
-    const without = buildWidgetTimeline(input({ days: days("done", "2026-11-21", "2026-11-22") }));
-    expect(at(without, cutoff)).toMatchObject({
-      state: "fresh_start",
-      count: "0",
-      flame: "out",
-      note: "Longest: 2 days",
-      tap: "wird",
-    });
-    const withGrace = buildWidgetTimeline(input({ days: days("done", "2026-11-19", "2026-11-22") }));
-    expect(at(withGrace, cutoff)).toMatchObject({
-      state: "open_day",
-      count: "5",
-      note: "A grace day kept your streak",
-    });
-  });
-
-  it("4. shows a pause until it ends, one entry a day as the week row moves, then the same count", () => {
-    const timeline = buildWidgetTimeline(
-      input({ days: days("done", "2026-11-20", "2026-11-22"), pause: { start: D, end: "2026-11-25" } }),
-    );
-    const thursday = CLOCK.at("2026-11-26", 0).getTime();
-    const paused = timeline.entries.filter((entry) => entry.startsAt < thursday);
-    // Monday to Wednesday: the line and count stay; only the week row gains a kept day.
-    expect(paused).toHaveLength(3);
-    expect(paused[2].week.slice(4).map((day) => day.mark)).toEqual(["kept", "kept", "kept"]);
-    expect(paused[0]).toMatchObject({
-      state: "paused",
-      scene: "calm",
-      count: "3",
-      line: "Paused until Nov 25",
-      pose: "sit",
-      tap: "home",
-    });
-    expect(timeline.entries.find((entry) => entry.startsAt === thursday)).toMatchObject({
-      state: "open_day",
-      count: "3",
-    });
-
-    const arabic = buildWidgetTimeline(
-      input({ days: days("done", "2026-11-20", "2026-11-22"), pause: { start: D, end: "2026-11-25" }, language: "ar" }),
-    );
-    expect(arabic.entries[0].line).toMatch(/^متوقفة حتى ٢٥ /);
-  });
-
-  it("5. shows an excuse stored for tomorrow as a kept day, never named", () => {
-    for (const language of ["en", "ar"] as const) {
-      const timeline = buildWidgetTimeline(
-        input({ days: [...days("done", "2026-11-20", D), ...days("excused", "2026-11-24", "2026-11-24")], language }),
-      );
-      expect(at(timeline, CLOCK.at("2026-11-24", 9 * 60))).toMatchObject({
-        state: "kept",
-        scene: "calm",
-        pose: "sit",
-        flame: "lit",
-        tap: "home",
-      });
-      for (const entry of timeline.entries) {
-        for (const text of entryTexts(entry)) expect(text).not.toMatch(/excus|عذر|معذور|travel|illness|menstruation/i);
+describe("engagement 4.3 levels by evening kind", () => {
+  it("is eager from min(V, R_day - 2 h) on stake evening kinds only, in every fixture", () => {
+    for (const fixture of fixtures) {
+      const c = caseOf(fixture.id);
+      const kind = c.oracle.eveningKind;
+      const stakeKind = kind === "streakStake" || kind === "graceStake";
+      const times = engagementTimes(engagementClockOf(c.planner), c.today);
+      const eagerStart = Math.min(times.eveningAt?.getTime() ?? Infinity, times.sleepDayAt.getTime() - 2 * HOUR);
+      for (const language of LANGUAGES) {
+        for (const entry of c.widgetToday[language]) {
+          if (entry.level !== "eager") continue;
+          const where = `${fixture.id} ${language} ${new Date(entry.startsAt).toISOString()}`;
+          expect([where, stakeKind || entry.state === "make_up"]).toEqual([where, true]);
+          if (entry.state !== "make_up")
+            expect([where, entry.startsAt >= Math.min(eagerStart, c.now.getTime())]).toEqual([where, true]);
+        }
+      }
+      // On a stake evening the widget is eager from the eager start until R_day - 1 h.
+      if (stakeKind && c.now.getTime() < eagerStart && eagerStart < times.sleepDayAt.getTime() - HOUR) {
+        const entry = c.widgetAt("en", new Date(eagerStart))!;
+        expect([fixture.id, entry.level, entry.state]).toEqual([fixture.id, "eager", "open_evening"]);
       }
     }
   });
 
-  it("6. follows an earn-back: days done, today counted, a window that can no longer succeed, and plain copy", () => {
-    const broken = [
-      ...days("done", "2026-11-11", "2026-11-18"),
-      ...days("grace", "2026-11-19", "2026-11-19"),
-      ...days("done", "2026-11-20", "2026-11-20"),
-    ];
-    const open = buildWidgetTimeline(input({ days: [...broken, ...days("done", "2026-11-22", "2026-11-22")] }));
-    expect(open.entries[0]).toMatchObject({
-      state: "earn_back_open",
-      flame: "unlit",
-      count: "1",
-      line: "Earning back: 1 of 3",
-      tap: "wird",
-    });
-    expect(open.entries[0].contentDescription).toContain("Recite today to keep earning back your 10-day streak.");
+  it("never passes steady for a child, with the streak hidden or with Show today's deadline off", () => {
+    for (const fixture of fixtures) {
+      const c = caseOf(fixture.id);
+      const capped = fixture.profile === "child" || fixture.showStreak === false;
+      if (!capped) continue;
+      for (const entry of c.widget.en.entries) {
+        expect([fixture.id, entry.level === "eager" || entry.level === "last"]).toEqual([fixture.id, false]);
+      }
+    }
+    const stake = { days: days("done", "2026-09-01", "2026-11-22"), now: at(D, 15) };
+    const escalated = (timeline: WidgetTimeline) =>
+      entriesOn(timeline, D).filter((entry) => entry.level === "eager" || entry.level === "last");
+    expect(escalated(build(stake)).length).toBeGreaterThan(0);
+    expect(escalated(build({ ...stake, profile: "child", sleepMinutes: 20 * 60 + 30 }))).toEqual([]);
+    expect(escalated(build({ ...stake, showDeadline: false }))).toEqual([]);
+    expect(escalated(build({ ...stake, calmEvenings: true }))).toEqual([]);
+    expect(escalated(build({ ...stake, showStreak: false }))).toEqual([]);
+    // WP-23: a study arm that calms this date keeps it steady; one that calms another date does not.
+    expect(escalated(build({ ...stake, calmEveningsOn: (date) => date === D }))).toEqual([]);
+    expect(escalated(build({ ...stake, calmEveningsOn: (date) => date !== D })).length).toBeGreaterThan(0);
+  });
 
-    const counted = buildWidgetTimeline(input({ days: [...broken, ...days("done", "2026-11-22", D)] }));
-    expect(counted.entries[0]).toMatchObject({
-      state: "earn_back_done",
-      scene: "sunrise",
-      pose: "open",
-      flame: "lit",
-      count: "2",
-      line: "Today counts: 2 of 3",
-      tap: "wird",
-    });
+  it("rests at R_day: Zayt sits, nothing escalates, and the line gives tomorrow's make-up time", () => {
+    const timeline = build({ days: days("done", "2026-09-01", "2026-11-22"), now: at(D, 15) });
+    const rest = entryAt(timeline, at(D, 23));
+    expect(rest).toMatchObject({ state: "rest", level: "rest", pose: "sit_halo", scene: "midnight", flame: "unlit" });
+    expect(entryAt(timeline, at(D, 23, 59))).toEqual(rest);
+    expect(timeline.entries.find((entry) => entry.startsAt === at(D, 23).getTime())).toBeDefined();
+  });
 
-    const lost = buildWidgetTimeline(input({ days: broken }));
-    expect(lost.entries[0].state).toBe("earn_back_open");
-    expect(at(lost, CLOCK.at("2026-11-24", 9 * 60)).state).toBe("fresh_start");
-
-    const plain = buildWidgetTimeline(
-      input({ days: [...broken, ...days("done", "2026-11-22", "2026-11-22")], showNumbers: false }),
+  it("keeps the last hour still: native plays no loop at level last", () => {
+    // Native draws `last` with ImageView layers only (widget-resources.test.ts checks the player).
+    const zayt = fs.readFileSync(
+      path.resolve(__dirname, "../../android/app/src/main/java/com/anonymous/hafiz/widget/WidgetZayt.kt"),
+      "utf8",
     );
-    expect(plain.entries[0]).toMatchObject({ state: "earn_back_open", count: null, line: "Bring your streak back" });
-    expect(plain.entries[0].contentDescription).toContain("Recite on 3 days to bring your streak back.");
+    expect(zayt).toContain('"last" -> when (pose) {');
+    const timeline = build({ days: days("done", "2026-09-01", "2026-11-22"), now: at(D, 15) });
+    const last = entriesOn(timeline, D).filter((entry) => entry.level === "last");
+    expect(last.length).toBeGreaterThan(0);
+    for (const entry of last) expect(entry.state).toBe("open_evening");
   });
 
-  it("7. marks a milestone with its own scene and stage, and keeps a line without numbers", () => {
-    const streak = days("done", "2026-11-17", D);
-    const milestone = buildWidgetTimeline(input({ days: streak })).entries[0];
-    expect(milestone).toMatchObject({
-      state: "milestone",
-      scene: "milestone",
-      pose: "milestone",
-      flame: "lit",
-      tier: 1,
-      count: "7",
-      line: null,
-      tap: "wird",
-    });
-    expect(milestone.contentDescription).toBe(
-      "Hafiz. Streak: 7 days. 7 days of wird. Wird done for today. Grace days: 1.",
+  it("gives a grace-stake evening the grace lines, eager and still in its last hour (4.3, D-33)", () => {
+    const c = caseOf("probe-at-risk-1900");
+    expect(c.oracle.eveningKind).toBe("graceStake");
+    const last = c.widgetAt("en", new Date(c.oracle.Rday.getTime() - 30 * MINUTE))!;
+    expect(last).toMatchObject({ state: "open_evening", level: "last", flame: "glow", lineKey: true });
+    expect(WIDGET_POSE_SETS.eager).toContain(last.pose);
+  });
+
+  it("never lowers the lamp tier in any fixture or language", () => {
+    for (const fixture of fixtures) {
+      for (const language of LANGUAGES) {
+        const tiers = caseOf(fixture.id).widget[language].entries.map((entry) => entry.tier);
+        expect([fixture.id, tiers.every((tier, index) => index === 0 || tier >= tiers[index - 1])]).toEqual([
+          fixture.id,
+          true,
+        ]);
+      }
+    }
+  });
+});
+
+describe("engagement 4.3 change points", () => {
+  it("has no hourly points: an open day changes only at its named instants", () => {
+    const timeline = build({ days: days("done", "2026-11-11", "2026-11-22"), now: at(D, 0, 5) });
+    const allowed = new Set(
+      [
+        at(D, 0, 5), // now
+        at(D, 6), // A and W
+        at(D, 12), // noon
+        at(D, 12, 30), // C
+        at(D, 18), // R_day - 5 h
+        at(D, 21), // V and the eager start
+        at(D, 22), // R_day - 1 h
+        at(D, 23), // R_day
+        at(D, 9, 30), // C - 3 h
+        at(D, 11, 30), // C - 1 h
+      ].map((instant) => instant.getTime()),
     );
-    const plain = buildWidgetTimeline(input({ days: streak, showNumbers: false })).entries[0];
-    expect(plain).toMatchObject({ state: "milestone", pose: "milestone", count: null, line: "Done today" });
-    expect(plain.contentDescription).toBe("Hafiz. Done today. See you tomorrow, in sha' Allah.");
-  });
-
-  it("8. starts the evening band at the streak-at-risk time", () => {
-    const streak = days("done", "2026-11-19", "2026-11-22");
-    const plain = buildWidgetTimeline(input({ days: streak }));
-    expect(at(plain, CLOCK.at(D, 20 * 60 + 59)).state).toBe("open_day");
-    expect(at(plain, CLOCK.at(D, 21 * 60)).state).toBe("open_evening");
-
-    const withPrayers = buildWidgetTimeline(input({ days: streak, prayers: prayerTimes }));
-    const evening = prayerTimes(D).isha.getTime() + 20 * 60_000;
-    expect(at(withPrayers, new Date(evening - 1)).state).toBe("open_day");
-    expect(at(withPrayers, new Date(evening)).state).toBe("open_evening");
-
-    const lateIsha = (date: LocalDate): DayPrayerTimes => ({ ...prayerTimes(date), isha: CLOCK.at(date, 23 * 60) });
-    const late = buildWidgetTimeline(input({ days: streak, prayers: lateIsha }));
-    expect(at(late, CLOCK.at(D, 22 * 60 + 44)).state).toBe("open_day");
-    expect(at(late, CLOCK.at(D, 22 * 60 + 45)).state).toBe("open_evening");
-  });
-
-  it("9. uses today's plan facts until more review comes due, and only for page plans", () => {
-    const streak = days("done", "2026-11-19", "2026-11-22");
-    const moreDueAt = CLOCK.at(D, 16 * 60);
-    const pages: WidgetPlanFacts = {
-      date: D,
-      plan: "pages",
-      reviewLeft: true,
-      pagesLeft: 3,
-      minutesLeft: 15,
-      moreDueAt,
-    };
-    const open = buildWidgetTimeline(input({ days: streak, plan: pages }));
-    expect(at(open, CLOCK.at(D, 15 * 60 + 59)).note).toBe("3 pages left, about 15 minutes");
-    expect(at(open, moreDueAt).note).toBe("Grace days: 1");
-    expect(open.entries.some((entry) => entry.startsAt === moreDueAt.getTime())).toBe(true);
-    expect(at(open, CLOCK.at(addDays(D, 1), 12 * 60 + 31)).note).not.toBe("3 pages left, about 15 minutes");
-
-    const finished: WidgetPlanFacts = {
-      date: D,
-      plan: "pages",
-      reviewLeft: false,
-      pagesLeft: 0,
-      minutesLeft: 0,
-      moreDueAt,
-    };
-    const done = buildWidgetTimeline(input({ days: days("done", "2026-11-19", D), plan: finished }));
-    expect(at(done, CLOCK.at(D, 9 * 60))).toMatchObject({ state: "done", tap: "wird" });
-    expect(at(done, moreDueAt)).toMatchObject({
-      state: "safe",
-      line: "Review left today",
-      tap: "wird",
-      note: "Grace days: 1",
-    });
-
-    const left: WidgetPlanFacts = {
-      date: D,
-      plan: "pages",
-      reviewLeft: true,
-      pagesLeft: 2,
-      minutesLeft: 10,
-      moreDueAt: null,
-    };
-    expect(buildWidgetTimeline(input({ days: days("done", "2026-11-19", D), plan: left })).entries[0]).toMatchObject({
-      state: "safe",
-      note: "2 pages left, about 10 minutes",
-    });
-
-    const ayah: WidgetPlanFacts = {
-      date: D,
-      plan: "ayah",
-      reviewLeft: true,
-      pagesLeft: 0,
-      minutesLeft: 0,
-      moreDueAt: null,
-    };
-    const ayahTimeline = buildWidgetTimeline(input({ days: streak, plan: ayah }));
-    for (const entry of ayahTimeline.entries) expect(entry.note ?? "").not.toMatch(/left, about/);
-  });
-
-  it("10. leaves out Zayt and every figure when those settings are off", () => {
-    const history = [...days("done", "2026-11-10", "2026-11-14"), ...days("done", "2026-11-19", "2026-11-22")];
-    const plan: WidgetPlanFacts = {
-      date: D,
-      plan: "pages",
-      reviewLeft: true,
-      pagesLeft: 3,
-      minutesLeft: 15,
-      moreDueAt: null,
-    };
-    const noZayt = buildWidgetTimeline(input({ days: history, plan, showZayt: false }));
-    for (const entry of noZayt.entries) expect(entry.pose).toBeNull();
-
-    const hidden = buildWidgetTimeline(input({ days: history, plan, showNumbers: false }));
-    for (const entry of hidden.entries) {
-      expect(entry.count).toBeNull();
-      expect(entry.note ?? "").not.toMatch(/left, about|Grace days|Longest/);
-      expect(entry.contentDescription).not.toMatch(/Streak: |\d+ days?/);
+    for (const entry of entriesOn(timeline, D)) {
+      if (entry.startsAt < at(D, 0, 5).getTime()) continue;
+      expect([new Date(entry.startsAt).toISOString(), allowed.has(entry.startsAt)]).toEqual([
+        new Date(entry.startsAt).toISOString(),
+        true,
+      ]);
     }
   });
 
-  it("11. runs out at local midnight 7 days ahead", () => {
-    const timeline = buildWidgetTimeline(input({ days: days("done", "2026-11-19", "2026-11-22") }));
-    expect(timeline.expiresAt).toBe(CLOCK.at("2026-11-30", 0).getTime());
-    expect(selectWidgetEntry(timeline, timeline.expiresAt - 1, true)).toMatchObject({
-      kind: "entry",
-      entry: timeline.entries[timeline.entries.length - 1],
-      nextBoundary: timeline.expiresAt,
+  it("moves a soft change point onto a notification within 10 minutes, never a midnight or a cutoff", () => {
+    const options: WidgetOptions = { days: days("done", "2026-09-01", "2026-11-22"), now: at(D, 15) };
+    const plain = build(options);
+    const notifications = [at(D, 17, 55), at(D, 21, 4), at(D, 21, 56), at(D, 23, 55), at(addDays(D, 1), 12, 35)].map(
+      (instant) => instant.getTime(),
+    );
+    const moved = build({ ...options, notificationTimes: notifications });
+    const starts = moved.entries.map((entry) => entry.startsAt);
+    // R_day - 5 h, V and R_day - 1 h move onto the reminders; their states are the ones due then.
+    expect(starts).toEqual(expect.arrayContaining(notifications.slice(0, 3)));
+    expect(starts).not.toContain(at(D, 18).getTime());
+    expect(entryAt(moved, at(D, 21, 56))).toMatchObject({ level: "last" });
+    expect(entryAt(plain, at(D, 22))).toMatchObject({ level: "last" });
+    // Midnight and the make-up cutoff keep their time.
+    expect(starts).toContain(at(addDays(D, 1), 0).getTime());
+    for (const entry of moved.entries) {
+      const near = notifications.filter(
+        (instant) =>
+          instant !== entry.startsAt && Math.abs(instant - entry.startsAt) <= WIDGET_NOTIFICATION_CLEARANCE_MS,
+      );
+      const hard =
+        entry.startsAt === moved.generatedAt ||
+        CLOCK.minutesOf(new Date(entry.startsAt)) === 0 ||
+        (entry.state === "open_day" && CLOCK.minutesOf(new Date(entry.startsAt)) === 12 * 60 + 30);
+      expect([new Date(entry.startsAt).toISOString(), near.length === 0 || hard]).toEqual([
+        new Date(entry.startsAt).toISOString(),
+        true,
+      ]);
+    }
+  });
+
+  it("ends al-Kahf at Maghrib on Fridays, opening the Mushaf at 18:1", () => {
+    const options: WidgetOptions = {
+      days: days("done", "2026-11-11", addDays(FRIDAY, -1)),
+      now: at(FRIDAY, 7),
+      prayers: prayerTimes,
+      kahf: true,
+    };
+    const timeline = build(options);
+    const maghrib = prayerTimes(FRIDAY).maghrib;
+    const morning = entryAt(timeline, at(FRIDAY, 8));
+    // The Mushaf tap and its label apply only where the line shows (4.6); a size that hides the line
+    // keeps today's wird tap and label.
+    expect(morning).toMatchObject({ line: "Friday: al-Kahf", tap: "wird", lineTap: "kahf", lineKey: true });
+    expect(morning.contentDescription).toMatch(/Double tap to open today's wird\.$/);
+    expect(morning.lineDescription).toMatch(/^Friday: al-Kahf\. .*Double tap to open Surah al-Kahf\.$/);
+    expect(entryAt(timeline, new Date(maghrib.getTime() - MINUTE)).lineTap).toBe("kahf");
+    expect(entryAt(timeline, maghrib)).toMatchObject({ tap: "wird", lineTap: null, lineDescription: null });
+    expect(entryAt(timeline, maghrib).line).not.toBe("Friday: al-Kahf");
+    // Not opted in, or not a Friday: no al-Kahf line.
+    expect(entryAt(build({ ...options, kahf: false }), at(FRIDAY, 8)).line).not.toBe("Friday: al-Kahf");
+    expect(entryAt(timeline, at(addDays(FRIDAY, 1), 8)).line).not.toBe("Friday: al-Kahf");
+  });
+
+  it("shows a waiting Later reminder's time on today's open entries until it comes", () => {
+    const timeline = build({
+      days: days("done", "2026-11-11", "2026-11-22"),
+      now: at(D, 15),
+      later: { at: at(D, 16, 30), localDate: D },
     });
+    const before = entryAt(timeline, at(D, 15));
+    expect(before.later).toBe("Later: 4:30\u00a0PM");
+    expect(before.contentDescription).toContain("Later: 4:30\u00a0PM");
+    expect(timeline.entries.map((entry) => entry.startsAt)).toContain(at(D, 16, 30).getTime());
+    expect(entryAt(timeline, at(D, 16, 30)).later).toBeNull();
+    // A done day has no Later.
+    const done = build({
+      days: days("done", "2026-11-11", D),
+      now: at(D, 15),
+      later: { at: at(D, 16, 30), localDate: D },
+    });
+    expect(entryAt(done, at(D, 15)).later).toBeNull();
+  });
+
+  it("offers the Later chip in the steady and eager levels of an open day, and never while a Later waits (2.8.1, 4.5)", () => {
+    const open = { days: days("done", "2026-11-11", "2026-11-22"), laterChip: true };
+    const timeline = build({ ...open, now: at(D, 7) });
+    const today = entriesOn(timeline, D);
+    for (const entry of today) {
+      const offered = (entry.level === "steady" || entry.level === "eager") && entry.state === "open_day";
+      expect([entry.level, entry.state, entry.laterChip]).toEqual([entry.level, entry.state, offered ? "Later" : null]);
+    }
+    expect(today.some((entry) => entry.laterChip === "Later")).toBe(true);
+    // Calm mornings, the rest phase and a done day have none.
+    expect(today.filter((entry) => entry.level === "calm" || entry.level === "rest").every((entry) => entry.laterChip === null)).toBe(true);
+    const done = build({ days: days("done", "2026-11-11", D), laterChip: true, now: at(D, 15) });
+    expect(entriesOn(done, D).every((entry) => entry.laterChip === null)).toBe(true);
+    // A Later already waiting today takes the chip's place with its time.
+    const waiting = build({ ...open, now: at(D, 15), later: { at: at(D, 18), localDate: D } });
+    expect(entriesOn(waiting, D).every((entry) => entry.laterChip === null)).toBe(true);
+    // Its visible result is a clock time, so Show numbers off has no chip; nor does a build without the input.
+    expect(entriesOn(build({ ...open, now: at(D, 15), showNumbers: false }), D).every((entry) => entry.laterChip === null)).toBe(true);
+    expect(entriesOn(build({ days: open.days, now: at(D, 15) }), D).every((entry) => entry.laterChip === null)).toBe(true);
+    // Arabic labels it in Arabic.
+    const arabic = entriesOn(build({ ...open, now: at(D, 15), language: "ar" }), D);
+    expect(arabic.some((entry) => entry.laterChip === "لاحقًا")).toBe(true);
+  });
+
+  it("uses today's plan facts until more review comes due, and only for page plans", () => {
+    const base = { days: days("done", "2026-11-11", "2026-11-22"), now: at(D, 9) };
+    const timeline = build({ ...base, plan: { ...pagePlan(), moreDueAt: at(D, 14) } });
+    expect(entryAt(timeline, at(D, 9)).note).toBe("Plan 3 pages; minimum 1 page");
+    expect(entryAt(timeline, at(D, 14)).note).not.toBe("Plan 3 pages; minimum 1 page");
+    const ayah = build({ ...base, plan: { ...pagePlan(), plan: "ayah" } });
+    expect(entryAt(ayah, at(D, 9)).note).not.toMatch(/Plan/);
+  });
+});
+
+describe("engagement 4.3 budget", () => {
+  /** 4.3's worst week: Arabic, Friday al-Kahf, a 9,999-day history, a reminder by every point, a Later and more review today. */
+  function worstWeek(language: "en" | "ar") {
+    const notifications: number[] = [];
+    for (let offset = 0; offset < 7; offset += 1) {
+      const date = addDays(D, offset);
+      for (const minutes of [
+        5 * 60 + 35,
+        9 * 60 + 25,
+        11 * 60 + 25,
+        12 * 60 + 5,
+        17 * 60 + 55,
+        20 * 60 + 55,
+        21 * 60 + 55,
+        22 * 60 + 30,
+      ]) {
+        notifications.push(CLOCK.at(date, minutes).getTime());
+      }
+    }
+    return buildWidgetTimelineWithPicks(
+      widgetInput({
+        days: days("done", "1999-03-01", "2026-11-21"),
+        now: at(D, 0, 30),
+        language,
+        kahf: true,
+        prayers: prayerTimes,
+        anchor: { kind: "prayer", prayer: "fajr", offsetMinutes: 20 },
+        notificationTimes: notifications,
+        later: { at: at(D, 16), localDate: D },
+        plan: { ...pagePlan(D, 604), moreDueAt: at(D, 14) },
+        minimum: { pages: 0.25, minutes: 5 },
+      }),
+    ).timeline;
+  }
+
+  it("keeps the worst week within 8 entries a day, 64 in all and 65,536 bytes, valid on both sides", () => {
+    for (const language of LANGUAGES) {
+      const timeline = worstWeek(language);
+      expect(timeline.entries.length).toBeLessThanOrEqual(WIDGET_MAX_ENTRIES);
+      expect(utf8Length(JSON.stringify(timeline))).toBeLessThanOrEqual(WIDGET_MAX_BYTES);
+      expect(timeline.expiresAt - timeline.generatedAt).toBeLessThanOrEqual(WIDGET_MAX_SPAN_MS);
+      for (let offset = 0; offset < 7; offset += 1) {
+        const date = addDays(D, offset);
+        const starting = timeline.entries.filter((entry) => CLOCK.dateOf(new Date(entry.startsAt)) === date);
+        expect([language, date, starting.length <= WIDGET_MAX_DAY_ENTRIES]).toEqual([language, date, true]);
+      }
+      // The week still reaches its seventh day: the budget dropped cosmetic changes, not days.
+      expect(timeline.expiresAt).toBe(CLOCK.at(addDays(D, 7), 0).getTime());
+      expect(() => serializeWidgetTimeline(timeline)).not.toThrow();
+    }
+  });
+
+  it("stays within the limits for every lifecycle fixture in both languages", () => {
+    for (const fixture of fixtures) {
+      for (const language of LANGUAGES) {
+        const timeline = caseOf(fixture.id).widget[language];
+        expect(() => serializeWidgetTimeline(timeline)).not.toThrow();
+        const perDay = new Map<string, number>();
+        for (const entry of timeline.entries) {
+          const date = caseOf(fixture.id).clock.dateOf(new Date(entry.startsAt));
+          perDay.set(date, (perDay.get(date) ?? 0) + 1);
+        }
+        expect([fixture.id, Math.max(...perDay.values()) <= WIDGET_MAX_DAY_ENTRIES]).toEqual([fixture.id, true]);
+      }
+    }
+  });
+});
+
+describe("engagement 3.9 and D-10 stored picks", () => {
+  it("keeps a stored line while it is still eligible, and returns the lines it chose", () => {
+    const input = widgetInput({ days: days("done", "2026-11-11", "2026-11-22"), now: at(D, 9) });
+    const first = buildWidgetTimelineWithPicks(input);
+    expect(first.picks.length).toBeGreaterThan(0);
+    const calm = first.picks.find((pick) => pick.date === D && pick.slot === "steady")!;
+    // A replan with the same picks keeps every word.
+    const picks = new Map(first.picks.map((pick) => [`${pick.date}|${pick.slot}`, pick.key]));
+    expect(buildWidgetTimeline({ ...input, picks })).toEqual(first.timeline);
+    // A stored pick wins over the day's variant.
+    const other = calm.key === "w.steady.z3" ? "w.steady.z5" : "w.steady.z3";
+    const stored = buildWidgetTimeline({ ...input, picks: new Map([[`${D}|steady`, other]]) });
+    expect(entryAt(stored, at(D, 9)).line).toBe(
+      other === "w.steady.z3" ? "Today's drop: 1\u00a0page" : "Slick: 1\u00a0page",
+    );
+    // A stored key that is not in the family's pool is ignored.
+    const foreign = buildWidgetTimeline({ ...input, picks: new Map([[`${D}|steady`, "w.done.z1"]]) });
+    expect(entryAt(foreign, at(D, 9)).line).toBe(entryAt(first.timeline, at(D, 9)).line);
+  });
+
+  it("keeps one step line from the calm morning into the steady afternoon, and through a replan", () => {
+    const date: LocalDate = "2026-11-29";
+    const input = widgetInput({ days: days("done", "2026-11-17", "2026-11-28"), now: at(date, 8) });
+    const first = buildWidgetTimelineWithPicks(input);
+    const morning = entryAt(first.timeline, at(date, 9));
+    const afternoon = entryAt(first.timeline, at(date, 19));
+    expect([morning.level, afternoon.level]).toEqual(["calm", "steady"]);
+    expect(morning.line).toMatch(/1\u00a0page/);
+    expect(afternoon.line).toBe(morning.line);
+    const picks = new Map(first.picks.map((pick) => [`${pick.date}|${pick.slot}`, pick.key]));
+    const replan = buildWidgetTimeline({ ...input, now: at(date, 9), picks });
+    expect(entryAt(replan, at(date, 19)).line).toBe(morning.line);
+  });
+});
+
+describe("engagement 3.9 line variety on the widget (WP-10)", () => {
+  it("never shows a family's line on two dates within 10 days while another fits, in one build and across builds", () => {
+    const input = widgetInput({ days: days("done", "2026-11-11", "2026-11-22"), now: at(D, 9) });
+    const first = buildWidgetTimelineWithPicks(input);
+    const keysBySlot = new Map<string, string[]>();
+    for (const pick of first.picks) keysBySlot.set(pick.slot, [...(keysBySlot.get(pick.slot) ?? []), pick.key]);
+    // A family with one fitting line (w.near, w.makeup, the rest line with tomorrow's cutoff) keeps it;
+    // any family that offered a second line never repeats one within the build's 7 days.
+    for (const [slot, keys] of keysBySlot) {
+      if (new Set(keys).size === 1) continue;
+      expect({ slot, repeats: keys.length - new Set(keys).size }).toEqual({ slot, repeats: 0 });
+    }
+    expect(new Set(keysBySlot.get("steady")).size).toBe(keysBySlot.get("steady")!.length);
+    expect(keysBySlot.get("steady")!.length).toBeGreaterThan(2);
+    // The next build, with every line of this one published on the dates before, picks around them.
+    const shown = first.picks.map((pick) => ({ key: pick.key, date: addDays(pick.date, -7) }));
+    const next = buildWidgetTimelineWithPicks({ ...input, shown });
+    const published = new Set(first.picks.filter((pick) => pick.slot === "steady").map((pick) => pick.key));
+    const steady = next.picks.find((pick) => pick.date === D && pick.slot === "steady")!;
+    expect(published.has(steady.key)).toBe(false);
+    expect(entryAt(next.timeline, at(D, 9)).line).not.toBe(entryAt(first.timeline, at(D, 9)).line);
+  });
+});
+
+describe("engagement 3.9 afternoon lines after an `am` morning line (WP-10)", () => {
+  // An 8-day streak done by 07:00 on D: the done family all day, with no milestone eve.
+  const doneInput = (now: Date, through: LocalDate = D) =>
+    widgetInput({ days: days("done", "2026-11-16", through), now, showZayt: true });
+  const AM_LINE = "w.done.z12";
+
+  it("stores the afternoon line in its own slot beside the morning one, from a morning or an afternoon build", () => {
+    const morning = buildWidgetTimelineWithPicks({ ...doneInput(at(D, 7)), picks: new Map([[`${D}|done`, AM_LINE]]) });
+    const before = entryAt(morning.timeline, at(D, 9)).line;
+    const after = entryAt(morning.timeline, at(D, 15)).line;
+    expect(after).not.toBe(before);
+    const today = morning.picks.filter((pick) => pick.date === D);
+    expect(today.find((pick) => pick.slot === "done")?.key).toBe(AM_LINE);
+    const pm = today.find((pick) => pick.slot === "done:pm")!;
+    expect(pm.key).not.toBe(AM_LINE);
+
+    // An afternoon build finds the same line and never stores it over the morning's.
+    const noon = buildWidgetTimelineWithPicks({ ...doneInput(at(D, 14)), picks: new Map([[`${D}|done`, AM_LINE]]) });
+    const noonToday = noon.picks.filter((pick) => pick.date === D);
+    expect(noonToday.filter((pick) => pick.slot === "done")).toEqual([]);
+    expect(noonToday.find((pick) => pick.slot === "done:pm")?.key).toBe(pm.key);
+    expect(entryAt(noon.timeline, at(D, 15)).line).toBe(after);
+  });
+
+  it("keeps a stored afternoon line on a replan, and counts it as shown on the next day", () => {
+    const morning = buildWidgetTimelineWithPicks({ ...doneInput(at(D, 7)), picks: new Map([[`${D}|done`, AM_LINE]]) });
+    const pm = morning.picks.find((pick) => pick.date === D && pick.slot === "done:pm")!;
+    const other = pm.key === "w.done.z5" ? "w.done.z6" : "w.done.z5";
+    const replan = buildWidgetTimelineWithPicks({
+      ...doneInput(at(D, 14)),
+      picks: new Map([
+        [`${D}|done`, AM_LINE],
+        [`${D}|done:pm`, other],
+      ]),
+    });
+    expect(replan.picks.filter((pick) => pick.date === D && pick.slot.startsWith("done"))).toEqual([
+      { date: D, slot: "done:pm", key: other },
+    ]);
+
+    // The next day, with both of D's lines published, picks neither of them.
+    const next = addDays(D, 1);
+    const shown = morning.picks.map((pick) => ({ key: pick.key, date: pick.date }));
+    const nextDay = buildWidgetTimelineWithPicks({ ...doneInput(at(next, 7), next), shown });
+    const nextDone = nextDay.picks.filter((pick) => pick.date === next && pick.slot.startsWith("done"));
+    expect(nextDone.length).toBeGreaterThan(0);
+    for (const pick of nextDone) expect([AM_LINE, pm.key]).not.toContain(pick.key);
+  });
+});
+
+describe("buildWidgetTimeline basics", () => {
+  it("runs out at local midnight 7 days ahead, and goes neutral in another zone or before its first entry", () => {
+    const timeline = build({ days: days("done", "2026-11-11", "2026-11-22") });
+    expect(timeline.expiresAt).toBe(CLOCK.at(addDays(D, 7), 0).getTime());
+    expect(selectWidgetEntry(timeline, at(D, 10).getTime(), false)).toEqual({ kind: "neutral", reason: "zone" });
+    expect(selectWidgetEntry(timeline, at(D, 8).getTime(), true)).toEqual({ kind: "neutral", reason: "early" });
     expect(selectWidgetEntry(timeline, timeline.expiresAt, true)).toEqual({ kind: "neutral", reason: "expired" });
   });
 
-  it("12. keeps the build zone and goes neutral in another zone or before its first entry", () => {
-    const timeline = buildWidgetTimeline(input({ timeZone: "Asia/Riyadh" }));
-    expect(timeline.timeZone).toBe("Asia/Riyadh");
-    expect(selectWidgetEntry(timeline, timeline.generatedAt, false)).toEqual({ kind: "neutral", reason: "zone" });
-    expect(selectWidgetEntry(timeline, timeline.generatedAt - 1, true)).toEqual({ kind: "neutral", reason: "early" });
-  });
-
-  it("13. puts midnight entries on local midnights across a daylight-saving change", () => {
-    const berlin = zonedClock("Europe/Berlin");
-    const today = "2026-10-22";
-    const timeline = buildWidgetTimeline(
-      input({
-        clock: berlin,
-        now: berlin.at(today, 9 * 60),
-        timeZone: "Europe/Berlin",
-        days: [...days("done", "2026-10-19", today), ...days("excused", "2026-10-23", "2026-10-28")],
-      }),
-    );
-    const midnights = timeline.entries.filter((entry) => berlin.minutesOf(new Date(entry.startsAt)) === 0);
-    expect(midnights.map((entry) => berlin.dateOf(new Date(entry.startsAt)))).toEqual([
-      "2026-10-23",
-      "2026-10-24",
-      "2026-10-25",
-      "2026-10-26",
-      "2026-10-27",
-      "2026-10-28",
-    ]);
-    expect(midnights.map((entry) => entry.count)).toEqual(["5", "6", "7", "8", "9", "10"]);
-    expect(timeline.expiresAt).toBe(berlin.at("2026-10-29", 0).getTime());
-    expect(timeline.expiresAt - timeline.generatedAt).toBeLessThanOrEqual(WIDGET_MAX_SPAN_MS);
-    expect(() => serializeWidgetTimeline(timeline)).not.toThrow();
-  });
-
-  it("14. stays within 64 entries and 65,536 bytes in the worst case", () => {
-    const today = D;
-    const timeline = buildWidgetTimeline(
-      input({
-        language: "ar",
-        prayers: prayerTimes,
-        days: [
-          ...days("done", addDays(today, -9998), addDays(today, -1)),
-          ...days("excused", addDays(today, 1), addDays(today, 6)),
-        ],
-        plan: {
-          date: today,
-          plan: "pages",
-          reviewLeft: true,
-          pagesLeft: 604,
-          minutesLeft: 9999,
-          moreDueAt: CLOCK.at(today, 16 * 60),
-        },
-      }),
-    );
-    // Six sky bands a day, the make-up cutoff and the review coming due.
-    expect(timeline.entries.length).toBeLessThanOrEqual(52);
-    expect(timeline.entries.length).toBeLessThanOrEqual(WIDGET_MAX_ENTRIES);
-    expect(timeline.entries.some((entry) => entry.count === "٩٩٩٩")).toBe(true);
-    expect(utf8Length(serializeWidgetTimeline(timeline))).toBeLessThanOrEqual(WIDGET_MAX_BYTES);
-  });
-
-  it("15. shows a new person 0 with an unlit flame, by dawn and after dusk, opening the study step", () => {
-    const timeline = buildWidgetTimeline(input({ days: [] }));
-    expect(new Set(timeline.entries.map((entry) => entry.state))).toEqual(new Set(["begin"]));
-    expect(timeline.entries[0]).toMatchObject({
-      scene: "dawn",
-      pose: "wave",
-      flame: "out",
-      count: "0",
-      line: "Start your streak",
-      tap: "wird",
-    });
-    expect(at(timeline, CLOCK.at(D, 21 * 60))).toMatchObject({ scene: "night", pose: "glow_halo", count: "0" });
-    expect(at(timeline, CLOCK.at(addDays(D, 1), 9 * 60))).toMatchObject({ scene: "dawn", count: "0" });
-  });
-
-  it("16. writes Arabic right to left with Arabic-Indic digits only", () => {
-    const timeline = buildWidgetTimeline(
-      input({
-        language: "ar",
-        days: days("done", "2026-11-11", "2026-11-22"),
-        plan: { date: D, plan: "pages", reviewLeft: true, pagesLeft: 3, minutesLeft: 15, moreDueAt: null },
-      }),
-    );
+  it("writes Arabic right to left with Arabic-Indic digits only", () => {
+    const timeline = build({ days: days("done", "2026-11-11", "2026-11-22"), language: "ar", plan: pagePlan() });
     expect(timeline.direction).toBe("rtl");
     for (const entry of timeline.entries) {
-      for (const text of entryTexts(entry)) expect(text).not.toMatch(/[0-9]/);
+      for (const text of entryTexts(entry)) expect([text, /[0-9]/.test(text)]).toEqual([text, false]);
     }
-    expect(timeline.entries[0].contentDescription).toBe(
-      "حافظ. السلسلة: ١٢ يومًا. وِرد اليوم بانتظارك. مراجعة قصيرة اليوم تحفظ سلسلتك. بقي ٣ صفحات، نحو ١٥ دقيقة.",
-    );
+  });
+
+  it("leaves out Zayt and every figure when those settings are off", () => {
+    const timeline = build({
+      days: days("done", "2026-11-11", "2026-11-22"),
+      showZayt: false,
+      showNumbers: false,
+      plan: pagePlan(),
+      later: { at: at(D, 16), localDate: D },
+    });
+    // The Later reminder's clock time is a figure too, so it stays off the widget (8.7).
+    expect(entryAt(timeline, at(D, 10)).later).toBeNull();
+    for (const entry of timeline.entries) {
+      expect(entry.pose).toBeNull();
+      expect(entry.count).toBeNull();
+      // The earn-back path names the way back (8.2.9), a rule's figure, not the user's.
+      if (entry.state.startsWith("earn_back")) continue;
+      for (const text of entryTexts(entry)) expect([text, /\d/.test(text)]).toEqual([text, false]);
+    }
+  });
+
+  it("names each entry date's own minimum, so the dates after a lighter week name the saved one (LR-6)", () => {
+    const lighter = { minimum: { pages: 0.5, minutes: 3 }, until: addDays(D, 1), previous: { pages: 1, minutes: 5 } };
+    const timeline = build({
+      days: days("done", "2026-11-11", "2026-11-22"),
+      plan: pagePlan(),
+      minimum: { pages: 1, minutes: 5 },
+      lighter,
+    });
+    // Numbers keep their word with a no-break space, so the texts are read with plain spaces.
+    const textsOn = (date: LocalDate) => entriesOn(timeline, date).flatMap(entryTexts).join(" | ").replace(/\u00a0/g, " ");
+    expect(textsOn(D)).toContain("half a page");
+    expect(textsOn(addDays(D, 1))).toContain("half a page");
+    for (let offset = 2; offset < 7; offset += 1) expect(textsOn(addDays(D, offset))).not.toContain("half a page");
+    expect(textsOn(addDays(D, 2))).toContain(": 1 page");
+  });
+
+  it("counts the lifetime note from every stored day, past the projection's 30-day summary", () => {
+    const timeline = build({ days: days("done", "2026-05-08", "2026-11-22") });
+    expect(entryAt(timeline, at(D, 9)).note).toBe("199 wird days so far");
   });
 });

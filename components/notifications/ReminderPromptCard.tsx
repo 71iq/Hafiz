@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { BellRing } from "lucide-react-native";
 import { Button } from "@/components/ui/Button";
@@ -9,27 +9,9 @@ import type { AppDatabase } from "@/lib/database/types";
 import type { UIStrings } from "@/lib/i18n/strings";
 import { interpolate } from "@/lib/i18n/useStrings";
 import { formatClockMinutesForDisplay } from "@/lib/notifications/clock";
-import { declineNotificationPrompt, requestNotificationPermission, shouldOfferNotificationPrompt } from "@/lib/notifications/permission";
-import { readReminderPrefs } from "@/lib/notifications/settings";
+import { answerPermissionPrompt, type PermissionPrompt } from "@/lib/notifications/permission";
 import { prayerLabel } from "@/lib/notifications/templates";
 import type { ReminderAnchor } from "@/lib/notifications/types";
-
-/** Whether the session end may ask for notification permission now (ONB-02, ONB-03), with the reminder time. */
-export function useReminderOffer(db: AppDatabase): ReminderAnchor | null {
-  const [anchor, setAnchor] = useState<ReminderAnchor | null>(null);
-  useEffect(() => {
-    let active = true;
-    (async () => {
-      if (!(await shouldOfferNotificationPrompt(db))) return;
-      const prefs = await readReminderPrefs(db);
-      if (active) setAnchor(prefs.anchor);
-    })().catch((error) => console.warn("[Reminders] Could not check the permission offer:", error));
-    return () => {
-      active = false;
-    };
-  }, [db]);
-  return anchor;
-}
 
 /**
  * The contextual permission card (5.8.2, ONB-02): says when the reminder comes before the system
@@ -38,12 +20,19 @@ export function useReminderOffer(db: AppDatabase): ReminderAnchor | null {
 export function ReminderPromptCard({
   db,
   anchor,
+  body,
+  prompt,
+  onAnswered,
   language,
   isDark,
   s,
 }: {
   db: AppDatabase;
+  prompt: PermissionPrompt;
+  onAnswered?: () => void | Promise<void>;
   anchor: ReminderAnchor;
+  /** The session end's own ask (8.6 se.prompt.permission), in place of the reason line. */
+  body?: string | null;
   language: "en" | "ar";
   isDark: boolean;
   s: UIStrings;
@@ -51,20 +40,26 @@ export function ReminderPromptCard({
   const dir = language === "ar" ? "rtl" : "ltr";
   const accent = isDark ? "#2dd4bf" : "#0d9488";
   const [answered, setAnswered] = useState(false);
+  const [failed, setFailed] = useState(false);
   const reason =
-    anchor.kind === "prayer"
+    body ??
+    (anchor.kind === "prayer"
       ? interpolate(s.notifPermissionReasonPrayer, { prayer: prayerLabel(anchor.prayer, language) })
-      : interpolate(s.notifPermissionReasonClock, { time: formatClockMinutesForDisplay(anchor.minutes, language) });
+      : interpolate(s.notifPermissionReasonClock, { time: formatClockMinutesForDisplay(anchor.minutes, language) }));
 
   if (answered) return null;
 
-  const allow = () => {
+  const answer = async (allow: boolean) => {
     setAnswered(true);
-    requestNotificationPermission(db).catch((error) => console.warn("[Reminders] Permission request failed:", error));
-  };
-  const decline = () => {
-    setAnswered(true);
-    declineNotificationPrompt(db).catch((error) => console.warn("[Reminders] Could not record the answer:", error));
+    setFailed(false);
+    try {
+      await answerPermissionPrompt(db, prompt, allow);
+      await onAnswered?.();
+    } catch (error) {
+      setAnswered(false);
+      setFailed(true);
+      console.warn("[Reminders] Could not finish the permission request:", error);
+    }
   };
 
   return (
@@ -78,16 +73,17 @@ export function ReminderPromptCard({
       <Text dir={dir} variant="body-sm" className="mt-1.5 text-warm-700 dark:text-neutral-300">
         {reason}
       </Text>
+      {failed && <Text dir={dir} accessibilityRole="alert">{s.onboardingSaveFailed}</Text>}
       {/* Outline, so the session's own filled commit button stays the one primary action on screen. */}
       <View className="mt-3" style={{ gap: 6 }}>
         <Button
           variant="outline"
           dir={dir}
           className="border border-warm-300 dark:border-neutral-700"
-          label={s.notifAllowButton}
-          onPress={allow}
+          label={prompt.action === "settings" ? s.notifOpenSystemSettings : s.notifAllowButton}
+          onPress={() => void answer(true)}
         />
-        <Pressable accessibilityRole="button" onPress={decline} className="min-h-[44px] items-center justify-center">
+        <Pressable accessibilityRole="button" onPress={() => void answer(false)} className="min-h-[44px] items-center justify-center">
           <Text className="text-warm-500 dark:text-neutral-400" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>
             {s.notifSkip}
           </Text>

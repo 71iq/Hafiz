@@ -20,6 +20,9 @@ object WidgetStore {
 
   private fun appearanceFile(context: Context) = AtomicFile(File(directory(context), "appearance.json"))
 
+  /** Engagement 4.10: the "Today's page" widget's timeline, kept apart from the Zayt widget's. */
+  private fun pageFile(context: Context) = AtomicFile(File(directory(context), "page.json"))
+
   private fun write(file: AtomicFile, text: String) {
     val stream = file.startWrite()
     try {
@@ -63,6 +66,26 @@ object WidgetStore {
   /** Removes the timeline and keeps the appearance, so the neutral state keeps the app's language and theme. */
   fun deleteTimeline(context: Context) {
     timelineFile(context).delete()
+  }
+
+  /** Stores an accepted page timeline's JSON, or removes it for null (no hifz plan). */
+  fun savePage(context: Context, json: String?) {
+    if (json == null) pageFile(context).delete() else write(pageFile(context), json)
+  }
+
+  fun deletePage(context: Context) {
+    pageFile(context).delete()
+  }
+
+  /** The stored page timeline, re-validated, or null when there is none or it does not pass. */
+  fun readPage(context: Context): PageWidgetTimeline? {
+    val json = read(pageFile(context)) ?: return null
+    return try {
+      PageWidgetTimelineParser.parse(json)
+    } catch (error: InvalidTimelineException) {
+      WidgetLog.reason("storedPage", error.reason)
+      null
+    }
   }
 
   /** The stored timeline, re-validated, or null when there is none or it does not pass. */

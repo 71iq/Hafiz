@@ -2,6 +2,8 @@ import { act, renderHook } from "@testing-library/react-native";
 import { AppState, type AppStateStatus } from "react-native";
 import type { AppDatabase } from "@/lib/database/types";
 import type { DhuhrResolver } from "@/lib/habit/cutoff";
+import { holdBackgroundWork, noteSessionEnded } from "@/lib/engagement/session-end-hold";
+import { emitReviewActivity } from "@/lib/fsrs/review-events";
 import { atLocalTime, localDateOf } from "@/lib/habit/dates";
 import { loadHabitOverview, settleHabitDays } from "@/lib/habit/queries";
 import { useLocalToday } from "@/lib/habit/use-day-boundary";
@@ -338,5 +340,75 @@ describe("useLocalToday across a day boundary (Board)", () => {
     unmount();
     expect(appStateListeners.size).toBe(0);
     expectNoBoundaryTimer();
+  });
+});
+
+/**
+ * B3-FIX H1 (A54 b3): after "Done for now", Home showed the card and counts from before the session
+ * for about 0.33 s, because Home stays mounted behind a session and only reloaded on focus. The
+ * session end now reloads it once while it is still behind, after the end screen's held work.
+ */
+describe("a screen behind a session at the session end", () => {
+  it("reloads the overview and today's wird once at the session end, not once per grade", async () => {
+    renderHook(() => useHabitOverview(db));
+    renderHook(() => useTodayWird(db));
+    await flush();
+    expect(overviewLoads()).toBe(1);
+    expect(wirdLoads()).toBe(1);
+    // A session is pushed over Home. Each grade is skipped while Home is behind it.
+    await act(async () => setFocused(false));
+    await act(async () => {
+      emitReviewActivity();
+      emitReviewActivity();
+    });
+    await flush();
+    expect(overviewLoads()).toBe(1);
+    expect(wirdLoads()).toBe(1);
+    // The end screen shows. Its card holds background work; two end states coalesce into one reload.
+    const releaseCard = holdBackgroundWork();
+    await act(async () => {
+      noteSessionEnded();
+      noteSessionEnded();
+    });
+    await flush();
+    expect(overviewLoads()).toBe(1);
+    await act(async () => releaseCard());
+    await flush();
+    expect(overviewLoads()).toBe(2);
+    expect(wirdLoads()).toBe(2);
+    // B3-FIX D: Done brings Home back right after that reload, so its focus does not read again.
+    await act(async () => setFocused(true));
+    await flush();
+    expect(overviewLoads()).toBe(2);
+    expect(wirdLoads()).toBe(2);
+  });
+
+  it("reloads on focus after the session end when a change arrived behind it, or a minute passed (B3-FIX D)", async () => {
+    renderHook(() => useHabitOverview(db));
+    renderHook(() => useTodayWird(db));
+    await flush();
+    const behindSessionEnd = async () => {
+      await act(async () => setFocused(false));
+      await act(async () => noteSessionEnded());
+      await flush();
+    };
+    // A grade after the session end's reload (Study more on the end screen) is a change it missed.
+    await behindSessionEnd();
+    expect(overviewLoads()).toBe(2);
+    await act(async () => emitReviewActivity());
+    await act(async () => setFocused(true));
+    await flush();
+    expect(overviewLoads()).toBe(3);
+    expect(wirdLoads()).toBe(3);
+    // Back more than a minute later: the user may have changed something elsewhere meanwhile.
+    await behindSessionEnd();
+    expect(overviewLoads()).toBe(4);
+    await act(async () => {
+      jest.advanceTimersByTime(61_000);
+    });
+    await act(async () => setFocused(true));
+    await flush();
+    expect(overviewLoads()).toBe(5);
+    expect(wirdLoads()).toBe(5);
   });
 });

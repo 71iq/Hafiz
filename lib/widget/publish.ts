@@ -1,10 +1,21 @@
+import { z } from "zod";
 import type { AppDatabase } from "@/lib/database/types";
+import { readLocalSetting, writeLocalSetting } from "@/lib/notifications/settings";
+import { storePick } from "@/lib/engagement/log";
 import type { ThemeMode, ThemePalette } from "@/lib/settings/context";
+import { WIDGET_PICK_SURFACE, widgetPickId } from "@/lib/widget/copy";
 import { loadWidgetInput } from "@/lib/widget/load";
 import { widgetPlatform } from "@/lib/widget/platform";
+import { refreshStudyStep } from "@/lib/widget/study-step";
 import type { WidgetPlacement } from "@/lib/widget/platform-types";
 import { serializeWidgetTimeline } from "@/lib/widget/schema";
-import { buildWidgetTimeline, selectWidgetEntry } from "@/lib/widget/timeline";
+import { buildPageWidgetTimeline, serializePageWidgetTimeline } from "@/lib/widget/page";
+import {
+  buildWidgetTimelineWithPicks,
+  selectWidgetEntry,
+  widgetSittingPrayer,
+  type WidgetPick,
+} from "@/lib/widget/timeline";
 
 export type WidgetPublishOptions = Readonly<{
   language: "en" | "ar";
@@ -19,6 +30,44 @@ export type WidgetPublishResult =
   | Readonly<{ status: "failed" }>;
 
 let latestOptions: WidgetPublishOptions | null = null;
+
+/**
+ * 3.13: the language and theme of the last publish from the app, kept on the device so the periodic
+ * work, which has no screen, words and colors the widget the same way.
+ */
+export const WIDGET_OPTIONS_KEY = "device_widget_publish_options";
+const PALETTES = ["beige", "dark", "white", "amoled"] as const;
+const optionsSchema = z.object({
+  language: z.enum(["en", "ar"]),
+  themeMode: z.enum([...PALETTES, "system"]),
+  effectiveTheme: z.enum(PALETTES),
+});
+let storedOptions: string | null = null;
+
+async function rememberOptions(db: AppDatabase, options: WidgetPublishOptions): Promise<void> {
+  const value = JSON.stringify(options);
+  if (value === storedOptions) return;
+  try {
+    await writeLocalSetting(db, WIDGET_OPTIONS_KEY, options);
+    storedOptions = value;
+  } catch (error) {
+    console.warn("[Widget] Could not remember the widget's language and theme:", error);
+  }
+}
+
+/**
+ * 3.13: publishes from background work. With no screen having set the options in this runtime, it
+ * uses the ones the app last published with; with none stored, it publishes nothing.
+ */
+export async function publishWidgetInBackground(db: AppDatabase): Promise<WidgetPublishResult> {
+  if (!latestOptions) {
+    const stored = await readLocalSetting(db, WIDGET_OPTIONS_KEY, optionsSchema).catch(() => null);
+    if (!stored) return { status: "waiting" };
+    latestOptions = stored;
+    storedOptions = JSON.stringify(stored);
+  }
+  return publishWidget(db);
+}
 let queued: Promise<WidgetPublishResult> | null = null;
 let chain: Promise<unknown> = Promise.resolve();
 
@@ -40,13 +89,28 @@ async function runPublish(db: AppDatabase, celebration?: AbortSignal): Promise<W
   const options = latestOptions;
   if (!options || celebration?.aborted) return { status: "waiting" };
   let json: string;
+  let pageJson: string | null;
+  let newPicks: WidgetPick[] = [];
   try {
     const input = await loadWidgetInput(db, { now, ...options });
-    const timeline = buildWidgetTimeline(input);
+    const { timeline, picks } = buildWidgetTimelineWithPicks(input);
+    newPicks = picks.filter((pick) => input.picks?.get(widgetPickId(pick.date, pick.slot)) !== pick.key);
     if (selectWidgetEntry(timeline, now.getTime(), true).kind !== "entry") {
       throw new Error("The new timeline has no entry for now");
     }
     json = serializeWidgetTimeline(timeline);
+    // Engagement 4.10: the "Today's page" widget follows the same entries; null without a plan.
+    const page = buildPageWidgetTimeline(timeline, {
+      clock: input.clockInput.clock,
+      plan: input.plan,
+      page: input.page ?? null,
+      language: input.language,
+      showNumbers: input.showNumbers,
+      minimum: input.minimum,
+      lighter: input.lighter,
+      sittingPrayer: (date) => widgetSittingPrayer(input.clockInput, date),
+    });
+    pageJson = page ? serializePageWidgetTimeline(page) : null;
   } catch (error) {
     if (celebration?.aborted) return { status: "waiting" };
     // Never log the timeline itself: it holds the person's streak and plan.
@@ -56,11 +120,30 @@ async function runPublish(db: AppDatabase, celebration?: AbortSignal): Promise<W
   }
   try {
     if (celebration?.aborted) return { status: "waiting" };
-    return { status: "published", placement: await widgetPlatform.publish(json, Boolean(celebration)) };
+    const placement = await widgetPlatform.publish(json, Boolean(celebration), pageJson);
+    await storeWidgetPicks(db, newPicks, now);
+    await rememberOptions(db, options);
+    // GR3 review: the load worded the step last read today; the resolver's fresh answer follows.
+    refreshStudyStep(db, () => void publishWidget(db));
+    return { status: "published", placement };
   } catch (error) {
     // Native rejected it (E_WIDGET_INVALID) and has already cleared its stored timeline.
     console.warn("[Widget] Could not publish:", error);
     return { status: "failed" };
+  }
+}
+
+/**
+ * D-10: the lines this publish chose that differ from the stored ones, so the next replan keeps
+ * them. A failed write only loses the memory, never the widget.
+ */
+async function storeWidgetPicks(db: AppDatabase, picks: readonly WidgetPick[], now: Date): Promise<void> {
+  try {
+    for (const pick of picks) {
+      await storePick(db, { surface: WIDGET_PICK_SURFACE, date: pick.date, slot: pick.slot, key: pick.key, now });
+    }
+  } catch (error) {
+    console.warn("[Widget] Could not store the widget lines:", error);
   }
 }
 

@@ -20,6 +20,7 @@ import { detailStrings } from "@/lib/i18n/features/detail";
 import { appUpdateStrings } from "@/lib/i18n/features/app-update";
 import { widgetStrings } from "@/lib/i18n/features/widget";
 import { meaningsStrings } from "@/lib/i18n/features/meanings";
+import { engagementStrings } from "@/lib/i18n/features/engagement";
 
 export const strings = {
   en: {
@@ -391,14 +392,14 @@ export const strings = {
     "achievement.reviews_1000.description": "Complete 1,000 reviews.",
     "achievement.reviews_5000.title": "5,000 Reviews",
     "achievement.reviews_5000.description": "Complete 5,000 reviews.",
-    "achievement.streak_3.title": "3-Day Wird",
-    "achievement.streak_3.description": "Complete your wird across 3 consistent days.",
-    "achievement.streak_7.title": "7-Day Wird",
-    "achievement.streak_7.description": "Complete your wird across 7 consistent days.",
-    "achievement.streak_30.title": "30-Day Wird",
-    "achievement.streak_30.description": "Complete your wird across 30 consistent days.",
-    "achievement.streak_100.title": "100-Day Wird",
-    "achievement.streak_100.description": "Complete your wird across 100 consistent days.",
+    "achievement.streak_3.title": "3 days in a row",
+    "achievement.streak_3.description": "Keep your wird 3 days in a row.",
+    "achievement.streak_7.title": "7 days in a row",
+    "achievement.streak_7.description": "Keep your wird 7 days in a row.",
+    "achievement.streak_30.title": "30 days in a row",
+    "achievement.streak_30.description": "Keep your wird 30 days in a row.",
+    "achievement.streak_100.title": "100 days in a row",
+    "achievement.streak_100.description": "Keep your wird 100 days in a row.",
     "achievement.first_surah_completed.title": "First Surah Mastered",
     "achievement.first_surah_completed.description": "Master every tracked card in a surah.",
     "achievement.first_juz_completed.title": "First Juz Mastered",
@@ -940,6 +941,7 @@ export const strings = {
     ...detailStrings.en,
     ...appUpdateStrings.en,
     ...meaningsStrings.en,
+    ...engagementStrings.en,
   },
   ar: {
     appName: "حافظ",
@@ -1265,14 +1267,14 @@ export const strings = {
     "achievement.reviews_1000.description": "أكمل 1,000 مراجعة.",
     "achievement.reviews_5000.title": "5,000 مراجعة",
     "achievement.reviews_5000.description": "أكمل 5,000 مراجعة.",
-    "achievement.streak_3.title": "ورد 3 أيام",
-    "achievement.streak_3.description": "أكمل وردك عبر 3 أيام مواظبة.",
-    "achievement.streak_7.title": "ورد 7 أيام",
-    "achievement.streak_7.description": "أكمل وردك عبر 7 أيام مواظبة.",
-    "achievement.streak_30.title": "ورد 30 يومًا",
-    "achievement.streak_30.description": "أكمل وردك عبر 30 يومًا من المواظبة.",
-    "achievement.streak_100.title": "ورد 100 يوم",
-    "achievement.streak_100.description": "أكمل وردك عبر 100 يوم من المواظبة.",
+    "achievement.streak_3.title": "٣ أيام على التوالي",
+    "achievement.streak_3.description": "أداء الوِرد ٣ أيام على التوالي.",
+    "achievement.streak_7.title": "٧ أيام على التوالي",
+    "achievement.streak_7.description": "أداء الوِرد ٧ أيام على التوالي.",
+    "achievement.streak_30.title": "٣٠ يومًا على التوالي",
+    "achievement.streak_30.description": "أداء الوِرد ٣٠ يومًا على التوالي.",
+    "achievement.streak_100.title": "١٠٠ يوم على التوالي",
+    "achievement.streak_100.description": "أداء الوِرد ١٠٠ يوم على التوالي.",
     "achievement.first_surah_completed.title": "أول سورة متقنة",
     "achievement.first_surah_completed.description": "أتقن كل بطاقات سورة واحدة.",
     "achievement.first_juz_completed.title": "أول جزء متقن",
@@ -1523,7 +1525,7 @@ export const strings = {
     flashcardsSummaryDuration: "المدة",
     flashcardsSummaryNextReview: "المراجعة القادمة",
     flashcardsSummaryDone: "تم",
-    flashcardsSummaryMinutes: "{{n}} دقيقة",
+    flashcardsSummaryMinutes: "{{n|minutes}}",
     // Settings
     deckReviewSettingsTitle: "إعدادات المراجعة",
     deckReviewSettingsSave: "حفظ الإعدادات",
@@ -1708,7 +1710,7 @@ export const strings = {
     reflectionJourneyLevels: "المستويات",
     reflectionJourneyProgress: "{{completed}} / {{total}} مكتملة",
     reflectionJourneyCurrentLevel: "المستوى الحالي: {{title}}",
-    reflectionJourneyMinutes: "نحو {{n}} دقيقة",
+    reflectionJourneyMinutes: "نحو {{n|minutes:gen}}",
     reflectionJourneyAyahBlock: "آيات للتأمل",
     reflectionJourneyTranslationBlock: "الترجمات",
     reflectionJourneyTafseerBlock: "التفسير",
@@ -1832,6 +1834,7 @@ export const strings = {
     ...detailStrings.ar,
     ...appUpdateStrings.ar,
     ...meaningsStrings.ar,
+    ...engagementStrings.ar,
   },
 } as const;
 

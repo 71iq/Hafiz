@@ -1,0 +1,8 @@
+[Unit]
+Description=Send due Hafiz web push reminders (engagement WP-29)
+After=hafiz-backend.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/hafiz-webpush
+TimeoutStartSec=150

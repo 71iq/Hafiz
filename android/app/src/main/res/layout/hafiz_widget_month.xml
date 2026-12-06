@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Engagement 4.5, 6.6: the month ring of the 4 by 2 sizes. The renderer draws the ring's share
+     (or shows the month-ring mark once the month is met) and sets the label, choosing the short one
+     where w.note.month does not fit at the system font scale. Hidden until a day shows the ring. -->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_month"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="6dp"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:visibility="gone">
+    <ImageView
+        android:id="@+id/widget_month_ring"
+        android:layout_width="20dp"
+        android:layout_height="20dp"
+        android:scaleType="fitCenter"
+        android:importantForAccessibility="no"/>
+    <TextView
+        android:id="@+id/widget_month_label"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
+        android:fontFamily="sans-serif-medium"
+        android:textSize="12sp"
+        android:textColor="@color/hafiz_widget_text_secondary"
+        android:textAlignment="viewStart"
+        android:maxLines="1"
+        android:includeFontPadding="false"/>
+</LinearLayout>

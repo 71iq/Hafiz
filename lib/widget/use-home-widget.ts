@@ -4,7 +4,12 @@ import type { AppDatabase } from "@/lib/database/types";
 import { widgetPlatform } from "@/lib/widget/platform";
 import type { WidgetKind, WidgetPlacement } from "@/lib/widget/platform-types";
 import { requestWidgetRefresh } from "@/lib/widget/publish";
-import { readWidgetShowNumbers, writeWidgetShowNumbers } from "@/lib/widget/settings";
+import {
+  readWidgetShowDeadline,
+  readWidgetShowNumbers,
+  writeWidgetShowDeadline,
+  writeWidgetShowNumbers,
+} from "@/lib/widget/settings";
 
 export type HomeWidgetState = Readonly<{
   supported: boolean;
@@ -14,8 +19,11 @@ export type HomeWidgetState = Readonly<{
   placement: WidgetPlacement | null;
   /** "Show numbers on the widget"; null while loading. */
   showNumbers: boolean | null;
+  /** Engagement 4.8 "Show today's deadline on the widget"; null while loading. */
+  showDeadline: boolean | null;
   requestPin: (kind: WidgetKind) => void;
   setShowNumbers: (show: boolean) => void;
+  setShowDeadline: (show: boolean) => void;
 }>;
 
 function warn(error: unknown) {
@@ -33,6 +41,7 @@ export function useHomeWidget(db: AppDatabase): HomeWidgetState {
   const [pinRefused, setPinRefused] = useState(false);
   const [placement, setPlacement] = useState<WidgetPlacement | null>(null);
   const [showNumbers, setShowNumbersState] = useState<boolean | null>(null);
+  const [showDeadline, setShowDeadlineState] = useState<boolean | null>(null);
   const latestPlacement = useRef(0);
 
   useEffect(() => {
@@ -58,6 +67,9 @@ export function useHomeWidget(db: AppDatabase): HomeWidgetState {
       });
     readWidgetShowNumbers(db).then((value) => {
       if (active) setShowNumbersState(value);
+    });
+    readWidgetShowDeadline(db).then((value) => {
+      if (active) setShowDeadlineState(value);
     });
     readPlacement();
     const appState = AppState.addEventListener("change", (state) => {
@@ -96,12 +108,27 @@ export function useHomeWidget(db: AppDatabase): HomeWidgetState {
     [db],
   );
 
+  const setShowDeadline = useCallback(
+    (show: boolean) => {
+      setShowDeadlineState(show);
+      writeWidgetShowDeadline(db, show)
+        .then(requestWidgetRefresh)
+        .catch((error: unknown) => {
+          warn(error);
+          readWidgetShowDeadline(db).then(setShowDeadlineState);
+        });
+    },
+    [db],
+  );
+
   return {
     supported,
     canPin: canPin === null ? null : canPin && !pinRefused,
     placement,
     showNumbers,
+    showDeadline,
     requestPin,
     setShowNumbers,
+    setShowDeadline,
   };
 }

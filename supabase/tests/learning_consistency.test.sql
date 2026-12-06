@@ -258,7 +258,11 @@ BEGIN
           synced_at = EXCLUDED.synced_at;
       END LOOP;
       SELECT * INTO stored FROM public.habit_days WHERE user_id = uid;
-      PERFORM hz_test.check_row(format('%s %s (upsert trigger)', entry.c->>'name', ord.ord), stored, entry.c->'expected');
+      -- D-29: the trigger stores 'other' for any reason (migration 20261128140000); the excuse it picks
+      -- is the TypeScript merge's, because 'other' replaces every reason the same way.
+      PERFORM hz_test.check_row(format('%s %s (upsert trigger)', entry.c->>'name', ord.ord), stored,
+        CASE WHEN entry.c->'expected'->>'reason' IS NULL THEN entry.c->'expected'
+          ELSE jsonb_set(entry.c->'expected', '{reason}', '"other"') END);
       checked := checked + 1;
     END LOOP;
   END LOOP;
@@ -275,6 +279,8 @@ BEGIN
   VALUES ('00000000-0000-4000-8000-0000000000aa', '2026-11-10', 'done', 'grace', 'travel', now(), now(), now());
   SELECT status INTO stored FROM public.habit_days WHERE local_date = '2026-11-10';
   PERFORM hz_test.eq('insert derives status', stored, 'excused');
+  SELECT reason INTO stored FROM public.habit_days WHERE local_date = '2026-11-10';
+  PERFORM hz_test.eq('insert stores the reason as other (D-29)', stored, 'other');
   PERFORM hz_test.expect_error(
     $q$INSERT INTO public.habit_days (user_id, local_date, created_at, updated_at)
        VALUES ('00000000-0000-4000-8000-0000000000aa', '2026-02-30', now(), now())$q$, 'out of range');
@@ -427,6 +433,11 @@ SELECT hz_test.day('00000000-0000-4000-8003-000000000004', hz_test.utc_today() -
 SELECT hz_test.day('00000000-0000-4000-8003-000000000004', hz_test.utc_today() - 3, NULL, 'illness');
 SELECT hz_test.day('00000000-0000-4000-8003-000000000004', hz_test.utc_today() - 4, 'grace');
 SELECT hz_test.day('00000000-0000-4000-8003-000000000004', hz_test.utc_today() - 6, 'done');
+-- Its run (from today - 4) holds grace and excused days. It is marked as counted by an older client,
+-- so it keeps the deployed weights whatever the run date (D-02); the gate itself is checked in the
+-- streak cases below.
+INSERT INTO public.user_settings (user_id, key, value)
+VALUES ('00000000-0000-4000-8003-000000000004', 'habit_old_rules_run', jsonb_build_array(hz_test.d(hz_test.utc_today() - 4))::TEXT);
 
 DO $$
 BEGIN
@@ -478,6 +489,40 @@ DO $$
 BEGIN
   PERFORM hz_test.eq('paused today keeps the older run', private.habit_streak('00000000-0000-4000-8019-000000000003', hz_test.utc_today()), 2);
   PERFORM hz_test.eq('run gone the day after a missed make-up', private.habit_streak('00000000-0000-4000-8019-000000000003', hz_test.utc_today() + 1), 0);
+END $$;
+
+-- D-02: the run-start gate equals lib/habit/streak.ts on every case of the shared fixture
+-- (tests/unit/habit-merge-server-parity.test.ts builds it), each as its own user.
+\set streak_cases `cat /tmp/habit-streak-cases.json`
+CREATE TABLE hz_test.streak_cases AS
+  SELECT ordinality AS n, value AS c FROM jsonb_array_elements(:'streak_cases'::JSONB) WITH ORDINALITY;
+DO $$
+DECLARE
+  entry RECORD;
+  d JSONB;
+  uid UUID;
+  checked INTEGER := 0;
+BEGIN
+  FOR entry IN SELECT * FROM hz_test.streak_cases ORDER BY n LOOP
+    uid := ('00000000-0000-4000-8028-' || lpad(entry.n::TEXT, 12, '0'))::UUID;
+    PERFORM hz_test.make_user(uid, 'streak_case_' || entry.n, NULL, NULL);
+    FOR d IN SELECT value FROM jsonb_array_elements(entry.c->'days') LOOP
+      PERFORM hz_test.day(uid, (d->>'local_date')::DATE,
+        CASE WHEN d->>'status' = 'excused' THEN NULL ELSE d->>'status' END,
+        CASE WHEN d->>'status' = 'excused' THEN 'other' END);
+    END LOOP;
+    FOR d IN SELECT value FROM jsonb_array_elements(entry.c->'markers') LOOP
+      INSERT INTO public.user_settings (user_id, key, value) VALUES (uid, d->>'key', d->>'value');
+    END LOOP;
+    PERFORM hz_test.eq(entry.c->>'name', private.habit_streak(uid, (entry.c->>'today')::DATE), (entry.c->>'expected')::INTEGER);
+    checked := checked + 1;
+  END LOOP;
+  -- A deleted marker no longer applies.
+  uid := '00000000-0000-4000-8028-000000000004';
+  UPDATE public.user_settings SET deleted_at = now(), updated_at = now() + interval '1 second' WHERE user_id = uid AND key LIKE 'habit\_old\_rules\_run%';
+  PERFORM hz_test.eq('deleted marker counts as absent', private.habit_streak(uid,
+    (SELECT (c->>'today')::DATE FROM hz_test.streak_cases WHERE n = 4)), 3);
+  RAISE NOTICE 'streak gate: % cases match lib/habit/streak.ts', checked;
 END $$;
 
 SET ROLE authenticated;

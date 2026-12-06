@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
 import type { AppDatabase } from "@/lib/database/types";
+import { settledFreshness, subscribeSessionSettled } from "@/lib/engagement/session-end-hold";
 import { subscribeReviewActivity } from "@/lib/fsrs/review-events";
 import { makeUpCutoffFor, type DhuhrResolver } from "@/lib/habit/cutoff";
 import { addDays, localDateOf } from "@/lib/habit/dates";
@@ -46,7 +47,8 @@ export function useHabitOverview(db: AppDatabase, dhuhr?: DhuhrResolver) {
   const [boundary, setBoundary] = useState<number | null>(null);
   const latest = useRef(0);
 
-  const refresh = useCallback(async () => {
+  /** Resolves true when this load applied and no newer one started. */
+  const reload = useCallback(async (): Promise<boolean> => {
     const load = ++latest.current;
     const now = new Date();
     let resolver = dhuhr;
@@ -54,33 +56,50 @@ export function useHabitOverview(db: AppDatabase, dhuhr?: DhuhrResolver) {
       resolver ??= await readDhuhrResolver(db);
       await settleHabitDays(db, { now, dhuhr: resolver });
       const next = await loadHabitOverview(db, { now, dhuhr: resolver });
-      if (load !== latest.current) return;
+      if (load !== latest.current) return false;
       setOverview(next);
       setFailed(false);
+      return true;
     } catch (error) {
       console.warn("[Habit] Overview failed to load:", error);
       if (load === latest.current) setFailed(true);
+      return false;
     } finally {
       if (load === latest.current) setBoundary(nextHabitBoundary(now, resolver).getTime());
     }
   }, [db, dhuhr]);
+  const refresh = useCallback(async () => {
+    await reload();
+  }, [reload]);
 
   // A screen behind another (Home behind a review) skips events: each grade would otherwise reload
-  // history it cannot show. Focus always refreshes, so nothing is missed.
+  // history it cannot show. Focus always refreshes, so nothing is missed. The session's end refreshes
+  // it once even behind (B3-FIX H1), so Home is current before Done or Back shows it again.
+  // B3-FIX D: a refresh at the session end that finished behind it stands in for the focus reload.
   const focused = useRef(false);
+  const [fresh] = useState(settledFreshness);
   useFocusEffect(
     useCallback(() => {
       focused.current = true;
-      refresh();
+      if (!fresh.take()) refresh();
       return () => {
         focused.current = false;
+        fresh.clear();
       };
-    }, [refresh]),
+    }, [fresh, refresh]),
   );
   const refreshIfFocused = useCallback(() => {
     if (focused.current) refresh();
-  }, [refresh]);
+    else fresh.clear();
+  }, [fresh, refresh]);
+  const refreshAtSessionEnd = useCallback(() => {
+    fresh.clear();
+    void reload().then((applied) => {
+      if (applied && !focused.current) fresh.mark();
+    });
+  }, [fresh, reload]);
   useEffect(() => subscribeReviewActivity(refreshIfFocused), [refreshIfFocused]);
+  useEffect(() => subscribeSessionSettled(refreshAtSessionEnd), [refreshAtSessionEnd]);
   useEffect(() => subscribeHabitChanged(refreshIfFocused), [refreshIfFocused]);
   useEffect(
     () =>

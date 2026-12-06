@@ -64,7 +64,7 @@ describe("a reminder action that opened the app (NOT-05b)", () => {
   it("records a plain tap as opened instead", async () => {
     mockLaunch = { data, action: "open" } as ReminderResponse;
     renderHook(() => useReminderResponses());
-    await waitFor(() => expect(recordReminderOpened).toHaveBeenCalledWith(mockDb, data));
+    await waitFor(() => expect(recordReminderOpened).toHaveBeenCalledWith(mockDb, mockLaunch));
     expect(requestRemindLater).not.toHaveBeenCalled();
   });
 
@@ -101,5 +101,25 @@ describe("a reminder action that opened the app (NOT-05b)", () => {
       pathname: "/(tabs)/home",
       getRootState: expect.any(Function),
     });
+  });
+});
+
+describe("a comeback tap after 7 or more days away (engagement 7.4)", () => {
+  const comeback: ReminderResponse["data"] = { ...data, logId: "notif-back", type: "comeback", route: "home" };
+
+  it("opens Home, where the welcome back waits, from a cold start", async () => {
+    mockLaunch = { data: comeback, action: "open" } as ReminderResponse;
+    renderHook(() => useReminderResponses());
+    await waitFor(() => expect(openEntryRoute).toHaveBeenCalledTimes(1));
+    expect(openEntryRoute).toHaveBeenCalledWith(mockDb, "home", { pathname: "/(tabs)/home", getRootState: expect.any(Function) });
+  });
+
+  it("opens Home from a warm start too", async () => {
+    mockLaunch = null;
+    renderHook(() => useReminderResponses());
+    await waitFor(() => expect(mockLive).not.toBeNull());
+    act(() => mockLive!({ data: { ...comeback, logId: "notif-back-warm" }, action: "open" } as ReminderResponse));
+    await waitFor(() => expect(openEntryRoute).toHaveBeenCalledTimes(1));
+    expect(jest.mocked(openEntryRoute).mock.calls[0][1]).toBe("home");
   });
 });

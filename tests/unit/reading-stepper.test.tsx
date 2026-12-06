@@ -33,6 +33,10 @@ const labels = {
   en: { decrease: "Decrease Arabic font size", increase: "Increase Arabic font size" },
   ar: { decrease: "تصغير الخط العربي", increase: "تكبير الخط العربي" },
 };
+// These controls are outside the protected practice panels. The native authentication flow has its own tests.
+jest.mock("@/components/habit/PracticeSettingsGate", () => ({
+  PracticeSettingsGate: ({ children }: React.PropsWithChildren) => children,
+}));
 jest.mock("@/lib/database/provider", () => ({ useDatabase: () => mockDatabase }));
 jest.mock("@/lib/database/init", () => ({
   ensureTafsirSourceImported: (...args: unknown[]) => mockRemoteAccess(...args),

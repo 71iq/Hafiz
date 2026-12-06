@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 110 x 100 dp and up: the tile. Flame and count over the scene, one line, and Zayt filling the rest
-     with only its feet cut, since its face sits low on the drop.
+<!-- 110 x 100 dp and up: the tile. Flame and count over the scene, one line, and Zayt filling the rest,
+     whole down to its shadow and standing on the bottom of its slot.
      Shared by both modes. With Show Zayt on, widget_scene shows the sky and widget_art holds Zayt; the
      renderer sets every color. With it off, widget_scene is the theme card and widget_art is gone. -->
 <FrameLayout
@@ -15,6 +15,17 @@
         android:layout_height="match_parent"
         android:src="@drawable/hafiz_widget_card"
         android:scaleType="centerCrop"
+        android:importantForAccessibility="no"/>
+    <!-- Engagement 5.9: the lifetime tier's scene prop, in the corner on Zayt's side, behind Zayt. -->
+    <ImageView
+        android:id="@+id/widget_prop"
+        android:layout_width="40dp"
+        android:layout_height="34dp"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="4dp"
+        android:layout_marginBottom="@dimen/hafiz_widget_zayt_ground"
+        android:scaleType="fitCenter"
+        android:visibility="gone"
         android:importantForAccessibility="no"/>
     <LinearLayout
         android:id="@+id/widget_content"
@@ -40,11 +51,6 @@
                     android:layout_height="match_parent"
                     android:src="@drawable/hafiz_widget_flame_unlit"
                     android:importantForAccessibility="no"/>
-                <FrameLayout
-                    android:id="@+id/widget_flame_motion"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:visibility="gone"/>
             </FrameLayout>
             <TextView
                 android:id="@+id/widget_count"
@@ -82,11 +88,11 @@
             android:layout_height="0dp"
             android:layout_weight="1"
             android:layout_marginTop="2dp"
-            android:layout_marginBottom="-8dp"
+            android:layout_marginBottom="@dimen/hafiz_widget_zayt_ground"
             android:importantForAccessibility="noHideDescendants">
-            <!-- Wraps the still exactly, so a frame list in widget_motion gets the same box. FrameLayout
+            <!-- Wraps the still exactly, so the vector player gets the same box. FrameLayout
                  measures match_parent children again at its final size only when it has two or more, so the
-                 empty widget_motion_pair is what stretches the frame list to the still. -->
+                 empty widget_motion_pair is what stretches the player to the still. -->
             <FrameLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -99,11 +105,7 @@
                     android:maxWidth="240dp"
                     android:scaleType="fitCenter"
                     android:importantForAccessibility="no"/>
-                <FrameLayout
-                    android:id="@+id/widget_motion"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:visibility="gone"/>
+                <include layout="@layout/hafiz_zayt_player"/>
                 <FrameLayout
                     android:id="@+id/widget_motion_pair"
                     android:layout_width="match_parent"

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Hafiz",
     "slug": "hafiz",
-    "version": "1.0.24",
+    "version": "1.0.25",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "hafiz",
@@ -10,7 +10,11 @@
     "splash": {
       "image": "./assets/images/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#FFFFFF"
+      "backgroundColor": "#FFFFFF",
+      "dark": {
+        "image": "./assets/images/splash-icon-dark.png",
+        "backgroundColor": "#0A0A0A"
+      }
     },
     "ios": {
       "supportsTablet": true,
@@ -24,8 +28,8 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.anonymous.hafiz",
-      "versionCode": 25,
-      "permissions": ["android.permission.REQUEST_INSTALL_PACKAGES"],
+      "versionCode": 26,
+      "permissions": ["android.permission.REQUEST_INSTALL_PACKAGES", "android.permission.SCHEDULE_EXACT_ALARM"],
       "blockedPermissions": ["android.permission.CAMERA", "android.permission.RECORD_AUDIO"],
       "intentFilters": [
         {
@@ -43,6 +47,7 @@
     },
     "plugins": [
       "expo-router",
+      ["expo-local-authentication", { "faceIDPermission": "Allow Hafiz to unlock practice settings with Face ID." }],
       "expo-sharing",
       "expo-asset",
       [
@@ -69,7 +74,8 @@
           "isAndroidForegroundServiceEnabled": false
         }
       ],
-      "expo-image"
+      "expo-image",
+      "expo-background-task"
     ],
     "experiments": {
       "typedRoutes": true

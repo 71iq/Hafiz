@@ -31,7 +31,8 @@ export function ProfileIdentity({
   centered = false,
   detail,
 }: ProfileIdentityProps) {
-  const handle = username ? `@${username}` : "";
+  // An LTR isolate keeps "@name" in its own order inside an Arabic line (GR2-01: the 1280 px sidebar).
+  const handle = username ? `\u2066@${username}\u2069` : "";
   const textAlign = centered ? "center" : isRTL ? "right" : "left";
   const rowDirection = isRTL ? "row-reverse" : "row";
   const resolvedNameColor = nameColor ?? (isDark ? "#f5f5f4" : "#2D2D2D");

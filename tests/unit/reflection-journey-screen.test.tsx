@@ -56,7 +56,7 @@ jest.mock("react-native-safe-area-context", () => {
   return { SafeAreaView: View, useSafeAreaInsets: () => insets };
 });
 jest.mock("@/components/reflection-journey/JourneyAyahCard", () => ({ JourneyAyahCard: () => null }));
-jest.mock("@/lib/zayt/presentation", () => ({ useShowZayt: () => true }));
+jest.mock("@/lib/zayt/presentation", () => ({ useZaytSettings: () => ({ showZayt: true, zaytSounds: true }), useZaytLifetimeTier: () => 3 }));
 jest.mock("@/components/habit/ZaytAnimation", () => ({ ZaytAnimation: jest.fn(() => null) }));
 jest.mock("@/lib/reflection-journey/queries", () => ({
   listReflectionJourneyLevels: jest.fn(),
@@ -277,6 +277,8 @@ describe.each(["en", "ar"] as const)("reflection journey loading in %s", (langua
     expect(view.queryByText(s.reflectionJourneyOpenNext)).toBeNull();
     expect(jest.mocked(ZaytAnimation).mock.lastCall?.[0]).toMatchObject({
       animation: "A15",
+      // 5.5: the Journey's juz-level moment plays the trick of the lifetime tier reached so far.
+      lifetimeTier: 3,
       presentationId: `journey:third:${items[2].entry!.updatedAt}`,
     });
     fireEvent.press(button(view, s.journeyNextLevel));

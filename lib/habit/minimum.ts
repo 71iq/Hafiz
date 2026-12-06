@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { addDays } from "@/lib/habit/dates";
 
 /**
  * STR-01, PLN-06: the minimum wird is the smallest action that keeps the streak. By default, one
@@ -10,7 +11,7 @@ export const DEFAULT_WIRD_MINIMUM: WirdMinimum = { pages: 1, minutes: 5 };
 export const WIRD_MINIMUM_PAGE_OPTIONS = [0.5, 1, 2, 3] as const;
 export const WIRD_MINIMUM_MINUTE_OPTIONS = [3, 5, 10, 15] as const;
 
-const wirdMinimumSchema = z.object({
+export const wirdMinimumSchema = z.object({
   pages: z.number().min(0.25).max(20),
   minutes: z.number().int().min(1).max(120),
 });
@@ -23,6 +24,40 @@ export function parseWirdMinimum(value: string | null | undefined): WirdMinimum 
   } catch {
     return DEFAULT_WIRD_MINIMUM;
   }
+}
+
+/**
+ * Engagement LR-6: a lighter minimum for the 7 days after a welcome back, chosen on its 14 or 30 tier
+ * and synced as `habit_lighter`. `previous` is the minimum it stood in for; the stored minimum
+ * (`hifz_minimum_wird`) is never written, so the lighter week ends by date alone.
+ */
+export type LighterStart = Readonly<{ minimum: WirdMinimum; until: string; previous: WirdMinimum }>;
+
+export const LIGHTER_START_DAYS = 7;
+
+/** The first date a lighter start covers: the day it was chosen, LIGHTER_START_DAYS before `until`'s end. */
+export function lighterStartsOn(lighter: Pick<LighterStart, "until">): string {
+  return addDays(lighter.until, -(LIGHTER_START_DAYS - 1));
+}
+
+/**
+ * The minimum that keeps `date`: the lighter one on the 7 dates a lighter start covers, else the
+ * stored one. A minimum changed in Settings since the choice wins, and the lighter minimum never
+ * asks more than the stored one on either path.
+ */
+export function minimumOn(minimum: WirdMinimum, lighter: LighterStart | null | undefined, date: string): WirdMinimum {
+  if (!lighter || date > lighter.until || date < lighterStartsOn(lighter)) return minimum;
+  if (lighter.previous.pages !== minimum.pages || lighter.previous.minutes !== minimum.minutes) return minimum;
+  return {
+    pages: Math.min(lighter.minimum.pages, minimum.pages),
+    minutes: Math.min(lighter.minimum.minutes, minimum.minutes),
+  };
+}
+
+/** A lighter start is in force on `date`: minimumOn gives less than the stored minimum. */
+export function lighterOn(minimum: WirdMinimum, lighter: LighterStart | null | undefined, date: string): boolean {
+  const on = minimumOn(minimum, lighter, date);
+  return on.pages !== minimum.pages || on.minutes !== minimum.minutes;
 }
 
 /**

@@ -2,6 +2,8 @@ import { z } from "zod";
 import {
   WIDGET_DAY_MARKS,
   WIDGET_FLAMES,
+  WIDGET_LEVELS,
+  WIDGET_LINE_TAPS,
   WIDGET_MAX_BYTES,
   WIDGET_MAX_ENTRIES,
   WIDGET_MAX_INSTANT,
@@ -12,7 +14,6 @@ import {
   WIDGET_SCENES,
   WIDGET_STATES,
   WIDGET_TAPS,
-  WIDGET_URGENCIES,
   WIDGET_TIMELINE_VERSION,
   WIDGET_WEEK_DAYS,
   type WidgetTimeline,
@@ -56,19 +57,32 @@ const entrySchema = z
   .strictObject({
     startsAt: instant,
     state: z.enum(WIDGET_STATES),
-    urgency: z.enum(WIDGET_URGENCIES),
+    level: z.enum(WIDGET_LEVELS),
     scene: z.enum(WIDGET_SCENES),
     pose: z.enum(WIDGET_POSES).nullable(),
     flame: z.enum(WIDGET_FLAMES),
     tier: z.number().int().min(0).max(WIDGET_MAX_TIER),
     count: text(1, 12).nullable(),
     line: text(1, 48).nullable(),
+    lineKey: z.boolean(),
     note: text(1, 80).nullable(),
+    later: text(1, 48).nullable(),
+    laterChip: text(1, 16).nullable(),
     week: z.array(z.strictObject({ mark: z.enum(WIDGET_DAY_MARKS), label: text(1, 3) })).length(WIDGET_WEEK_DAYS),
+    month: z
+      .strictObject({ label: text(1, 40), short: text(1, 16), percent: z.number().int().min(0).max(100) })
+      .nullable(),
     contentDescription: text(1, 400),
     tap: z.enum(WIDGET_TAPS),
+    lineTap: z.enum(WIDGET_LINE_TAPS).nullable(),
+    lineDescription: text(1, 400).nullable(),
   })
-  .refine((entry) => entry.count !== null || entry.line !== null, "count or line");
+  .refine((entry) => entry.count !== null || entry.line !== null, "count or line")
+  .refine(
+    (entry) =>
+      (entry.lineTap === null) === (entry.lineDescription === null) && (entry.lineTap === null || entry.line !== null),
+    "line tap",
+  );
 
 export const widgetTimelineSchema = z
   .strictObject({

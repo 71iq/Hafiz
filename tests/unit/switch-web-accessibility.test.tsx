@@ -11,6 +11,16 @@ jest.mock("react-native", () => jest.requireActual("react-native-web"));
 // jsdom resolves the icon package's browser build, which is ESM; none of these rows draw icons.
 jest.mock("lucide-react-native", () => new Proxy({}, { get: () => () => null }));
 jest.mock("@/lib/ui/reduced-motion", () => ({ useReducedMotionPreference: () => true }));
+// The reminder section reads the signed-in account for web push (WP-29). Signed out here, so no
+// web push row; web-push-settings.test.tsx covers it.
+jest.mock("@/lib/auth/store", () => ({ useAuthStore: (select: (state: { user: null }) => unknown) => select({ user: null }) }));
+jest.mock("@/lib/notifications/web-push-load", () => ({
+  webPushAvailable: () => false,
+  readWebPushState: async () => null,
+  enableWebPush: jest.fn(),
+  disableWebPush: jest.fn(),
+  subscribeWebPushChanged: () => () => {},
+}));
 
 const mockSettings = {
   uiLanguage: "en" as const,
@@ -53,6 +63,17 @@ jest.mock("@/lib/notifications/schedule", () => ({
   rescheduleReminders: jest.fn(async () => {}),
 }));
 jest.mock("@/lib/notifications/calendar", () => ({ exportWirdCalendar: jest.fn() }));
+jest.mock("@/lib/engagement/timing-load", () => ({
+  readTimingState: jest.fn(async () => ({ exact: false, moved: null, fade: null, night: null })),
+  setExactReminderTime: jest.fn(async () => {}),
+  turnFadeOff: jest.fn(async () => {}),
+  writeSleepTime: jest.fn(async () => {}),
+}));
+jest.mock("@/lib/habit/settings", () => {
+  const actual = jest.requireActual("@/lib/habit/settings");
+  // An account where a 1.0.22 Android app has run, so web shows the sleep row (P-13).
+  return { ...actual, readHabitSettings: jest.fn(async () => actual.parseHabitSettings(new Map([["habit_client_min", "1.0.22"]]))) };
+});
 jest.mock("@/lib/prayer/settings", () => ({ readPrayerLocation: jest.fn(async () => null) }));
 jest.mock("@/components/notifications/PrayerTimesSetup", () => ({
   PrayerTimesSetup: () => null,
@@ -88,6 +109,7 @@ const { writeReminderPref, readReminderPrefs } = jest.requireMock<{ writeReminde
 );
 const { strings } = jest.requireActual<typeof import("@/lib/i18n/strings")>("@/lib/i18n/strings");
 const en = strings.en;
+const { interpolate } = jest.requireActual<typeof import("@/lib/i18n/useStrings")>("@/lib/i18n/useStrings");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -157,6 +179,102 @@ describe("switch rows on web", () => {
     ]);
     expect(values).toContain("false");
     rows.forEach(expectOneTabStop);
+  });
+
+  it("shows the sleep time, the learned time with its exact-time switch, and the fallback slot (3.8, WP-11)", async () => {
+    const { previewReminders, rescheduleReminders } = jest.requireMock<{ previewReminders: jest.Mock; rescheduleReminders: jest.Mock }>(
+      "@/lib/notifications/schedule",
+    );
+    const timing = jest.requireMock<{ readTimingState: jest.Mock; setExactReminderTime: jest.Mock; turnFadeOff: jest.Mock; writeSleepTime: jest.Mock }>(
+      "@/lib/engagement/timing-load",
+    );
+    const at = (minutes: number) => new Date(2026, 10, 12, Math.floor(minutes / 60), minutes % 60);
+    previewReminders.mockResolvedValue({
+      next: null,
+      prayerTimesSet: false,
+      bedtimeMinutes: 22 * 60 + 30,
+      sleepMinutes: 23 * 60,
+      chosenSleepMinutes: 23 * 60,
+      nightPlan: false,
+      learnedOffset: 45,
+      learnedAnchorAt: at(6 * 60 + 5),
+      fadeAt: at(21 * 60),
+    });
+    timing.readTimingState.mockResolvedValue({ exact: false, moved: null, fade: { usual: 20 * 60 }, night: null });
+    await show(<ReminderSettingsSection />);
+    const exact = switchNamed(en["set.learned.off"]);
+    expect(exact.getAttribute("aria-checked")).toBe("false");
+    expect(host.textContent).toContain("Around 6:05 AM, from when you usually begin");
+    const fade = switchNamed("Only if I haven't started before 9:00 PM");
+    expect(fade.getAttribute("aria-checked")).toBe("true");
+    expect(host.textContent).toContain(en["set.sleep"]);
+    expect(host.textContent).toContain("11:00 PM");
+
+    press(exact, " ");
+    await act(async () => {});
+    expect(timing.setExactReminderTime).toHaveBeenCalledWith(mockDb, true);
+    press(fade, " ");
+    await act(async () => {});
+    expect(timing.turnFadeOff).toHaveBeenCalledWith(mockDb);
+    const later = [...host.querySelectorAll<HTMLElement>('[aria-label="15 minutes later"]')].at(-1)!;
+    await act(async () => {
+      later.click();
+    });
+    expect(timing.writeSleepTime).toHaveBeenCalledWith(mockDb, 23 * 60 + 15);
+    expect(rescheduleReminders).toHaveBeenCalledTimes(3);
+    previewReminders.mockResolvedValue({ next: null });
+    timing.readTimingState.mockResolvedValue({ exact: false, moved: null, fade: null, night: null });
+  });
+
+  it("steps the stored sleep time, not Ramadan's later R after Taraweeh, which shows as a hint (2.3)", async () => {
+    const { previewReminders } = jest.requireMock<{ previewReminders: jest.Mock }>("@/lib/notifications/schedule");
+    const timing = jest.requireMock<{ writeSleepTime: jest.Mock }>("@/lib/engagement/timing-load");
+    // Stored 22:00; in Ramadan R is Taraweeh + 60 = 23:30.
+    previewReminders.mockResolvedValue({
+      next: null,
+      prayerTimesSet: true,
+      bedtimeMinutes: 23 * 60,
+      sleepMinutes: 23 * 60 + 30,
+      chosenSleepMinutes: 22 * 60,
+      nightPlan: false,
+      learnedOffset: 0,
+      learnedAnchorAt: null,
+      fadeAt: null,
+    });
+    await show(<ReminderSettingsSection />);
+    expect(host.textContent).toContain("10:00 PM");
+    expect(host.textContent).toContain(interpolate(en["set.sleep.ramadan"], { time: "11:30 PM" }));
+    const earlier = [...host.querySelectorAll<HTMLElement>('[aria-label="15 minutes earlier"]')].at(-1)!;
+    await act(async () => {
+      earlier.click();
+    });
+    expect(timing.writeSleepTime).toHaveBeenLastCalledWith(mockDb, 21 * 60 + 45);
+    previewReminders.mockResolvedValue({ next: null });
+  });
+
+  it("steps the night plan's R while the plan is on (D-31)", async () => {
+    const { previewReminders } = jest.requireMock<{ previewReminders: jest.Mock }>("@/lib/notifications/schedule");
+    const timing = jest.requireMock<{ writeSleepTime: jest.Mock }>("@/lib/engagement/timing-load");
+    previewReminders.mockResolvedValue({
+      next: null,
+      prayerTimesSet: true,
+      bedtimeMinutes: 30,
+      sleepMinutes: 60,
+      chosenSleepMinutes: 22 * 60,
+      nightPlan: true,
+      learnedOffset: 0,
+      learnedAnchorAt: null,
+      fadeAt: null,
+    });
+    await show(<ReminderSettingsSection />);
+    expect(host.textContent).toContain("1:00 AM");
+    expect(host.textContent).not.toContain("after Taraweeh");
+    const later = [...host.querySelectorAll<HTMLElement>('[aria-label="15 minutes later"]')].at(-1)!;
+    await act(async () => {
+      later.click();
+    });
+    expect(timing.writeSleepTime).toHaveBeenLastCalledWith(mockDb, 75);
+    previewReminders.mockResolvedValue({ next: null });
   });
 
   it("edits the second sitting with its own switch and no separate review-reminder type row (REMIND-07)", async () => {
@@ -315,11 +433,14 @@ describe("switch row ownership", () => {
   }
 
   // A hand-built switch row loses aria-checked, Space and the single tab stop on web.
+  // A CSS attribute selector such as [role="switch"] only reads roles, so it is not a switch row.
   it("builds every switch row with the shared SwitchRow", () => {
     const owners = ["app", "components"]
       .flatMap((directory) => sourceFiles(path.join(root, directory)))
       .filter((file) =>
-        /(?:accessibilityRole|role)\s*[=:]\s*\{?\s*["']switch["']/.test(fs.readFileSync(path.join(root, file), "utf8")),
+        /(?<!\[)(?:accessibilityRole|role)\s*[=:]\s*\{?\s*["']switch["']/.test(
+          fs.readFileSync(path.join(root, file), "utf8"),
+        ),
       );
     expect(owners).toEqual(["components/ui/Switch.tsx"]);
   });

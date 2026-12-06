@@ -53,6 +53,6 @@ describe("shared study metric definitions", () => {
       days: [],
       today: "2026-11-14",
     } as unknown as HabitOverview;
-    expect(consistencyFromHabit(habit, 6)).toEqual({ current: 5, longest: 12, steadyWeeks: 0 });
+    expect(consistencyFromHabit(habit, 6)).toEqual({ current: 5, longest: 12, fullWeeks: 0 });
   });
 });

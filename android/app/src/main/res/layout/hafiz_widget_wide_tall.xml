@@ -25,12 +25,14 @@
             android:layout_weight="1"
             android:orientation="horizontal"
             android:baselineAligned="false">
-            <!-- Only the reminder has a width limit. The flame and count claim their intrinsic
-                 width, including separators and the user's font scale. -->
+            <!-- The line and the Later time wrap at 108 dp, and the column is never narrower than the
+                 start padding plus that, so Zayt's slot does not move when the line rewraps. Only the
+                 flame and count can widen it: they claim their intrinsic width, including separators
+                 and the user's font scale. -->
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="match_parent"
-                android:minWidth="110dp"
+                android:minWidth="122dp"
                 android:orientation="vertical"
                 android:gravity="center_vertical"
                 android:paddingStart="14dp">
@@ -49,6 +51,18 @@
                     android:ellipsize="end"
                     android:maxLines="3"
                     android:layout_marginTop="4dp"/>
+                <TextView
+                    android:id="@+id/widget_later"
+                    android:layout_width="wrap_content"
+                    android:maxWidth="108dp"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:textSize="12sp"
+                    android:textColor="@color/hafiz_widget_text_secondary"
+                    android:textAlignment="viewStart"
+                    android:maxLines="1"
+                    android:layout_marginTop="2dp"
+                    android:visibility="gone"/>
             </LinearLayout>
             <!-- Zayt fills the remaining width. The inset on its inner frame uses the transparent
                  sides of the art without narrowing the count or stretching the animation. -->
@@ -58,9 +72,20 @@
                 android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:importantForAccessibility="noHideDescendants">
-                <!-- Wraps the still exactly, so a frame list in widget_motion gets the same box. FrameLayout
+                <!-- Engagement 5.9: the lifetime tier's scene prop, above the week row, beside and behind Zayt. -->
+                <ImageView
+                    android:id="@+id/widget_prop"
+                    android:layout_width="48dp"
+                    android:layout_height="41dp"
+                    android:layout_gravity="bottom|end"
+                    android:layout_marginEnd="4dp"
+                    android:layout_marginBottom="4dp"
+                    android:scaleType="fitCenter"
+                    android:visibility="gone"
+                    android:importantForAccessibility="no"/>
+                <!-- Wraps the still exactly, so the vector player gets the same box. FrameLayout
                      measures match_parent children again at its final size only when it has two or more, so the
-                     empty widget_motion_pair is what stretches the frame list to the still. -->
+                     empty widget_motion_pair is what stretches the player to the still. -->
                 <FrameLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -74,11 +99,7 @@
                         android:adjustViewBounds="true"
                         android:scaleType="fitCenter"
                         android:importantForAccessibility="no"/>
-                    <FrameLayout
-                        android:id="@+id/widget_motion"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:visibility="gone"/>
+                    <include layout="@layout/hafiz_zayt_player"/>
                     <FrameLayout
                         android:id="@+id/widget_motion_pair"
                         android:layout_width="match_parent"
@@ -87,6 +108,14 @@
                 </FrameLayout>
             </FrameLayout>
         </LinearLayout>
+        <!-- Engagement 4.5: the tall sizes show the month ring above the week row. -->
+        <include
+            layout="@layout/hafiz_widget_month"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="14dp"
+            android:layout_marginEnd="14dp"
+            android:layout_marginBottom="2dp"/>
         <include
             layout="@layout/hafiz_widget_week"
             android:layout_width="match_parent"

@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Disposable check of supabase/migrations/20261113120000_learning_consistency.sql,
-# 20261120120000_drop_halaqa.sql and 20261120200000_remove_minor_setting.sql. Starts its own
+# 20261120120000_drop_halaqa.sql, 20261120200000_remove_minor_setting.sql,
+# 20261128120000_habit_rules_from.sql, 20261128140000_excuse_reason_backstop.sql,
+# 20261129120000_board_excludes_offapp.sql, 20261204120000_links.sql,
+# 20261204180000_summary_and_study.sql, 20261204200000_web_push.sql and
+# 20261205120000_study_surveys_summary_v2.sql. Starts its own
 # network-less Supabase Postgres containers with synthetic users, never touches production or any other
 # container, and removes each container when it is done.
 #
@@ -9,7 +13,17 @@
 #    transactions, and drop_halaqa.test.sql checks the result. remove_minor_setting.test.sql then writes
 #    a former minor's hidden rows, a minor on the Board and an adult's photo with the old functions; the
 #    under-18 removal must refuse to run over a row written privately and leave the database as it was,
-#    then runs twice in single transactions, and remove_minor_setting.test.sql checks the result. Then
+#    then runs twice in single transactions, and remove_minor_setting.test.sql checks the result.
+#    20261128120000 runs twice in single transactions. excuse_reason_backstop.test.sql writes reasons as
+#    a 1.0.21 client would, 20261128140000 runs twice in single transactions, and the test checks that
+#    no stored row changed and that new writes store 'other'. 20261129120000 runs twice, and
+#    board_offapp.test.sql checks that off-app days add no Board points but keep the streak.
+#    20261204120000 runs twice, and links.test.sql checks the link RPCs, the child token's reach and
+#    days kept together. 20261204180000 runs twice, and summary_study.test.sql checks that no client
+#    role reaches the summary or study tables and that leaving the study deletes its rows.
+#    20261204200000 runs twice, and web_push.test.sql checks plan ownership, one send per due item,
+#    the kept-day skip and the release of a browser reminder device. 20261205120000 runs twice, and
+#    study_surveys_summary_v2.test.sql checks the questionnaire rows and both summary versions. Then
 #    learning_consistency.test.sql (merge parity, RLS as several users, every RPC) and
 #    learning_consistency_races.sh (two-session races on the board, reflection counts and account
 #    deletion). 20261117213000 is not applied: it replaces public.handle_new_user, an auth trigger
@@ -132,10 +146,55 @@ for run in first second; do
   echo "applied 20261120200000_remove_minor_setting.sql ($run run)"
 done
 pg "$MIGRATED" -v phase=after <"$ROOT/supabase/tests/remove_minor_setting.test.sql" >/dev/null
+# D-02: the profile streak's run-start gate. It only replaces a function, so a second run changes nothing.
+for run in first second; do
+  apply "$MIGRATED" --single-transaction <"$ROOT/supabase/migrations/20261128120000_habit_rules_from.sql"
+  echo "applied 20261128120000_habit_rules_from.sql ($run run)"
+done
+# D-29: the excuse reason backstop over reasons a 1.0.21 client uploaded. It only replaces a trigger
+# function and rewrites no stored row, so a second run changes nothing.
+pg "$MIGRATED" -v phase=before <"$ROOT/supabase/tests/excuse_reason_backstop.test.sql" >/dev/null
+for run in first second; do
+  apply "$MIGRATED" --single-transaction <"$ROOT/supabase/migrations/20261128140000_excuse_reason_backstop.sql"
+  echo "applied 20261128140000_excuse_reason_backstop.sql ($run run)"
+done
+pg "$MIGRATED" -v phase=after <"$ROOT/supabase/tests/excuse_reason_backstop.test.sql" >/dev/null
+# D-62: the Board leaves out days entered as done away from Hafiz. The migration replaces two
+# functions, so a second run changes nothing.
+for run in first second; do
+  apply "$MIGRATED" --single-transaction <"$ROOT/supabase/migrations/20261129120000_board_excludes_offapp.sql"
+  echo "applied 20261129120000_board_excludes_offapp.sql ($run run)"
+done
+pg "$MIGRATED" <"$ROOT/supabase/tests/board_offapp.test.sql" >/dev/null
+# WP-21: links behind links_enabled. The test turns the flag on for its synthetic users and off again.
+for run in first second; do
+  apply "$MIGRATED" --single-transaction <"$ROOT/supabase/migrations/20261204120000_links.sql"
+  echo "applied 20261204120000_links.sql ($run run)"
+done
+pg "$MIGRATED" <"$ROOT/supabase/tests/links.test.sql" >/dev/null
+# WP-23: the opt-in summary and the study's daily rows, readable by no client role.
+for run in first second; do
+  apply "$MIGRATED" --single-transaction <"$ROOT/supabase/migrations/20261204180000_summary_and_study.sql"
+  echo "applied 20261204180000_summary_and_study.sql ($run run)"
+done
+pg "$MIGRATED" <"$ROOT/supabase/tests/summary_study.test.sql" >/dev/null
+# WP-29: web push plans, readable only by their owner, sent once, skipped on a kept day.
+for run in first second; do
+  apply "$MIGRATED" --single-transaction <"$ROOT/supabase/migrations/20261204200000_web_push.sql"
+  echo "applied 20261204200000_web_push.sql ($run run)"
+done
+pg "$MIGRATED" <"$ROOT/supabase/tests/web_push.test.sql" >/dev/null
+# GR2-04: the study's questionnaires and the summary's version 2, beside version 1.
+for run in first second; do
+  apply "$MIGRATED" --single-transaction <"$ROOT/supabase/migrations/20261205120000_study_surveys_summary_v2.sql"
+  echo "applied 20261205120000_study_surveys_summary_v2.sql ($run run)"
+done
+pg "$MIGRATED" <"$ROOT/supabase/tests/study_surveys_summary_v2.test.sql" >/dev/null
 dump "$MIGRATED" >"$WORK/migrated.sql"
 
 echo "== SQL tests"
 docker cp "$ROOT/supabase/tests/habit-merge-cases.json" "$MIGRATED:/tmp/habit-merge-cases.json" >/dev/null
+docker cp "$ROOT/supabase/tests/habit-streak-cases.json" "$MIGRATED:/tmp/habit-streak-cases.json" >/dev/null
 # Query results go to /dev/null; assertion notices and failures arrive on stderr.
 pg "$MIGRATED" <"$ROOT/supabase/tests/learning_consistency.test.sql" >/dev/null
 echo "== race tests"

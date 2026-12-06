@@ -1,3 +1,6 @@
 <resources>
   <dimen name="hafiz_widget_radius">16dp</dimen>
+  <!-- The gap under Zayt's shadow in every widget layout, so the whole figure shows, clear of the
+       rounded corners Android 12 and later draw (PHONE-2 G2). -->
+  <dimen name="hafiz_widget_zayt_ground">6dp</dimen>
 </resources>

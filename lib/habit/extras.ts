@@ -7,8 +7,14 @@ import { addDays, diffDays, isLocalDate, type LocalDate } from "@/lib/habit/date
  * behavior and hidden with one tap. No points, gems or chests (QST-04): completing one only marks it
  * done with a line of encouragement.
  */
-const EXTRA_KINDS = ["strengthen", "connect", "salah", "deepen"] as const;
+const EXTRA_KINDS = ["strengthen", "salah", "deepen"] as const;
 export type ExtraKind = (typeof EXTRA_KINDS)[number];
+/**
+ * Kinds an older version may have stored. "connect" (recite to someone) left the extras in
+ * engagement spec v4 8.12; a stored state that names it still parses, without it.
+ */
+const STORED_KINDS = [...EXTRA_KINDS, "connect"] as const;
+const isOffered = (kind: (typeof STORED_KINDS)[number]): kind is ExtraKind => kind !== "connect";
 
 export const EXTRAS_PER_DAY = 2;
 /** QST-03: a kind hidden 3 times in a row is not offered for 2 weeks. */
@@ -18,12 +24,23 @@ const SNOOZE_DAYS = 14;
 const localDate = z.string().refine(isLocalDate);
 const stateSchema = z.object({
   date: localDate,
-  hidden: z.array(z.enum(EXTRA_KINDS)),
-  done: z.array(z.enum(EXTRA_KINDS)),
-  skips: z.partialRecord(z.enum(EXTRA_KINDS), z.number().int().min(0)),
-  snoozedUntil: z.partialRecord(z.enum(EXTRA_KINDS), localDate),
+  hidden: z.array(z.enum(STORED_KINDS)),
+  done: z.array(z.enum(STORED_KINDS)),
+  skips: z.partialRecord(z.enum(STORED_KINDS), z.number().int().min(0)),
+  snoozedUntil: z.partialRecord(z.enum(STORED_KINDS), localDate),
 });
-export type ExtrasState = z.infer<typeof stateSchema>;
+export type ExtrasState = Readonly<{
+  date: LocalDate;
+  hidden: ExtraKind[];
+  done: ExtraKind[];
+  skips: Partial<Record<ExtraKind, number>>;
+  snoozedUntil: Partial<Record<ExtraKind, LocalDate>>;
+}>;
+
+function offeredOnly<T>(record: Partial<Record<(typeof STORED_KINDS)[number], T>>): Partial<Record<ExtraKind, T>> {
+  const { connect: _dropped, ...rest } = record;
+  return rest;
+}
 
 export const EXTRAS_STATE_KEY = "device_wird_extras";
 
@@ -37,8 +54,15 @@ export function parseExtrasState(value: string | null | undefined, today: LocalD
   try {
     const parsed = stateSchema.safeParse(JSON.parse(value));
     if (!parsed.success) return emptyExtrasState(today);
-    if (parsed.data.date === today) return parsed.data;
-    return { ...parsed.data, date: today, hidden: [], done: [] };
+    const data: ExtrasState = {
+      date: parsed.data.date,
+      hidden: parsed.data.hidden.filter(isOffered),
+      done: parsed.data.done.filter(isOffered),
+      skips: offeredOnly(parsed.data.skips),
+      snoozedUntil: offeredOnly(parsed.data.snoozedUntil),
+    };
+    if (data.date === today) return data;
+    return { ...data, date: today, hidden: [], done: [] };
   } catch {
     return emptyExtrasState(today);
   }
@@ -48,7 +72,7 @@ export type ExtrasContext = Readonly<{
   today: LocalDate;
   /** Open mistake-inbox items (strengthen needs some). */
   inboxCount: number;
-  /** Memorized pages exist (connect and salah need something to recite). */
+  /** Memorized pages exist (salah needs something to recite). */
   hasMemorizedPages: boolean;
   /** New lines were memorized today (deepen points at their tafsir). */
   memorizeToday: boolean;
@@ -60,7 +84,6 @@ function eligible(kind: ExtraKind, context: ExtrasContext): boolean {
   switch (kind) {
     case "strengthen":
       return context.inboxCount > 0;
-    case "connect":
     case "salah":
       return context.hasMemorizedPages;
     case "deepen":
@@ -102,7 +125,7 @@ export function completeExtra(state: ExtrasState, kind: ExtraKind): ExtrasState 
   return { ...state, done: [...new Set([...state.done, kind])], skips: { ...state.skips, [kind]: 0 } };
 }
 
-/** What today's log already shows: a listener's grade, a page recited in salah, 3 inbox items cleaned. */
+/** What today's log already shows: a page recited in salah, 3 inbox items cleaned. */
 export async function readExtrasDoneToday(db: DatabaseExecutor, today: LocalDate): Promise<Set<ExtraKind>> {
   const [graders, cleaned] = await Promise.all([
     db.getAllAsync<{ grader: string }>("SELECT DISTINCT grader FROM study_log WHERE local_date = ? AND grader IS NOT NULL", [today]),
@@ -112,7 +135,6 @@ export async function readExtrasDoneToday(db: DatabaseExecutor, today: LocalDate
     ),
   ]);
   const done = new Set<ExtraKind>();
-  if (graders.some((row) => row.grader === "teacher")) done.add("connect");
   if (graders.some((row) => row.grader === "salah")) done.add("salah");
   if ((cleaned?.count ?? 0) >= 3) done.add("strengthen");
   return done;

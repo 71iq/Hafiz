@@ -3,7 +3,7 @@
  */
 export const profileNotesStrings = {
   en: {
-    profileCurrentConsistency: "Current consistency",
+    profileCurrentConsistency: "Current streak",
     profileStatsAwaitingSync: "Local figures, awaiting sync",
     profileStatsAwaitingSyncBody:
       "Sync is paused, so these figures come from this device only. They are not your account's synced progress.",
@@ -24,7 +24,7 @@ export const profileNotesStrings = {
     notesSortSurah: "Surah order",
   },
   ar: {
-    profileCurrentConsistency: "المواظبة الحالية",
+    profileCurrentConsistency: "السلسلة الحالية",
     profileStatsAwaitingSync: "أرقام محلية بانتظار المزامنة",
     profileStatsAwaitingSyncBody:
       "المزامنة متوقفة مؤقتًا، فهذه الأرقام من هذا الجهاز فقط، وليست تقدم حسابك بعد المزامنة.",

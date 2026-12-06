@@ -53,7 +53,13 @@ const mockSettings: Partial<ReturnType<typeof useSettings>> = {};
 const originalWindow = Dimensions.get("window");
 const originalScreen = Dimensions.get("screen");
 
+// These controls are outside the protected practice panels. The native authentication flow has its own tests.
+jest.mock("@/components/habit/PracticeSettingsGate", () => ({
+  PracticeSettingsGate: ({ children }: React.PropsWithChildren) => children,
+}));
 jest.mock("@/lib/database/provider", () => ({ useDatabase: () => mockDatabase }));
+// Settings asks the server's links_enabled flag once per run; links-sheet and engagement-links-load cover it.
+jest.mock("@/lib/engagement/links-load", () => ({ linksEnabled: async () => false }));
 jest.mock("@/lib/settings/context", () => {
   const actual = jest.requireActual<typeof import("@/lib/settings/context")>("@/lib/settings/context");
   return { ...actual, useSettings: () => ({ ...actual.useSettings(), ...mockSettings }) };

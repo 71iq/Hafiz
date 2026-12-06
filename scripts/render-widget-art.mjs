@@ -1,13 +1,14 @@
-// Packages the Zayt widget art into Android resources.
+// Packages studio scenes, flame art and the legacy bitmap widget export.
+// The live character is generated separately by scripts/widget-zayt/render.mjs.
 // Usage: node scripts/render-widget-art.mjs /path/to/studio/zayt/widget/out
 // The source is the studio's widget export (branch feat/zayt-widget-art, zayt/widget/README.md). It
 // holds res/drawable-nodpi/*.webp with the final names, clips.json with each one-shot's frames as
 // { "done": [{ "file": "hafiz_widget_zayt_done_00.webp", "durationMs": 110 }, ...], ... }, and
-// loops.json with each urgency pose's idle loop in the same format.
+// loops.json with each idle loop in the same format.
 import { copyFile, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import sharp from "sharp";
+import { writeLampTiers } from "./widget-lamp-tiers.mjs";
 
 const source = process.argv[2];
 if (!source) throw new Error("Pass the studio's zayt/widget/out directory.");
@@ -16,16 +17,12 @@ const art = path.join(res, "drawable-nodpi");
 const drawable = path.join(res, "drawable");
 const layout = path.join(res, "layout");
 
-/** Calm poses with a slow-blink frame (WidgetArt.idle). The urgency poses bring their own loops. */
+/** Calm poses with a slow-blink frame. The urgency poses bring their own loops. */
 const BLINKING = ["rest", "warm", "wave", "glow", "open", "glow_halo", "open_halo", "warm_halo"];
-/** One-shot clips by resource name: the export's clip and the still it ends on (WidgetArt.celebration). */
-const CLIPS = {
-  done: ["done", "shimmer"],
-  done_halo: ["done_halo", "shimmer_halo"],
-  // A late finish: the same hop, landing on the relieved brow wipe.
-  done_relieved_halo: ["done_halo", "relieved_halo"],
-  milestone: ["turn", "milestone"],
-};
+/** The exported frame lists for the older bitmap clips; the live widget plays the vector player. */
+const CLIPS = { done: "done", done_halo: "done_halo", milestone: "turn" };
+/** Faces retired in WP-22 (engagement 4.4, P-03). An older export may still hold their loops. */
+const RETIRED = /^(worried|anxious|panicked|relieved|lonely|fretful|nervous|frantic|impatient)(_halo)?$/;
 /**
  * Open eyes, then the studio's slow blink of a quarter second (Zayt spec 5.6). Two unequal gaps keep
  * the loop from reading as a metronome.
@@ -63,32 +60,16 @@ const motion = (comment, drawableName) =>
     android:importantForAccessibility="no"/>
 `;
 
-// Replace the previous export entirely, so renamed or dropped frames do not linger.
+// The v5 studio owns the mascot rasters. This import supplies the skies, flame
+// vectors and the original RemoteViews timing. Keep newer art and layouts.
 await mkdir(art, { recursive: true });
-for (const file of await readdir(art)) {
-  if (/^hafiz_widget_(zayt|scene)_/.test(file)) await rm(path.join(art, file));
-}
-for (const dir of [drawable, layout]) {
-  for (const file of await readdir(dir)) {
-    if (/^hafiz_widget_(anim|motion)_/.test(file) || file === "hafiz_widget_milestone_motion.xml")
-      await rm(path.join(dir, file));
-  }
-}
 const exported = path.join(source, "res", "drawable-nodpi");
 const files = (await readdir(exported)).filter((file) => /^hafiz_widget_(zayt|scene)_[a-z0-9_]+\.webp$/.test(file));
-// A launcher decodes every frame of a one-shot before it plays, and holds them all while it does.
-// Clip frames are packed at two thirds of the still's size; each clip still ends on the full still.
-const CLIP_FRAME = /^hafiz_widget_zayt_(done|done_halo|turn)_\d{2}\.webp$/;
-for (const file of files) {
-  if (CLIP_FRAME.test(file)) {
-    await sharp(path.join(exported, file))
-      .resize({ width: 400, height: 480 })
-      .webp({ quality: 86, alphaQuality: 100, effort: 6 })
-      .toFile(path.join(art, file));
-  } else {
-    await copyFile(path.join(exported, file), path.join(art, file));
-  }
+const skies = files.filter((file) => file.startsWith("hafiz_widget_scene_") && !file.startsWith("hafiz_widget_scene_dawn_red_"));
+for (const file of await readdir(art)) {
+  if (file.startsWith("hafiz_widget_scene_") && !skies.includes(file)) await rm(path.join(art, file));
 }
+for (const file of skies) await copyFile(path.join(exported, file), path.join(art, file));
 const names = new Set(files.map((file) => file.replace(/\.webp$/, "")));
 const need = (name) => {
   if (!names.has(name)) throw new Error(`The export has no ${name}.webp`);
@@ -107,8 +88,10 @@ for (const pose of BLINKING) {
   );
 }
 
-// The urgency faces' idle loops: a bounce, a foot tap, a drip, a tremble (WidgetArt.idle).
-const loops = JSON.parse(await readFile(path.join(source, "loops.json"), "utf8"));
+// The eager idle loop. The retired faces' loops are skipped.
+const loops = Object.fromEntries(
+  Object.entries(JSON.parse(await readFile(path.join(source, "loops.json"), "utf8"))).filter(([pose]) => !RETIRED.test(pose)),
+);
 for (const [pose, frames] of Object.entries(loops)) {
   if (!Array.isArray(frames) || frames.length < 2) throw new Error(`loops.json has no frames for ${pose}`);
   const items = frames.map(({ file, durationMs }) => [need(file.replace(/\.webp$/, "")), durationMs]);
@@ -123,12 +106,12 @@ for (const [pose, frames] of Object.entries(loops)) {
 }
 
 const clips = JSON.parse(await readFile(path.join(source, "clips.json"), "utf8"));
-for (const [clip, [exported, still]] of Object.entries(CLIPS)) {
+for (const [clip, exported] of Object.entries(CLIPS)) {
   const frames = clips[exported];
   if (!Array.isArray(frames) || frames.length < 2) throw new Error(`clips.json has no frames for ${exported}`);
   const items = frames.map(({ file, durationMs }) => [need(file.replace(/\.webp$/, "")), durationMs]);
-  // The last drawing is the entry's own still, so the hand-over to the blink cannot jump.
-  items[items.length - 1][0] = need(`hafiz_widget_zayt_${still}`);
+  // All one-shots return to the registered base pose before the next event.
+  items[0][0] = items[items.length - 1][0] = need("hafiz_widget_zayt_rest");
   await writeFile(path.join(drawable, `hafiz_widget_anim_${clip}.xml`), list(`One-shot ${clip} clip.`, true, items));
   await writeFile(
     path.join(layout, `hafiz_widget_motion_${clip}.xml`),
@@ -136,7 +119,7 @@ for (const [clip, [exported, still]] of Object.entries(CLIPS)) {
   );
 }
 console.log(
-  `Copied ${files.length} files; wrote ${BLINKING.length} blinks, ${Object.keys(loops).length} loops and ${Object.keys(CLIPS).length} clips.`,
+  `Copied ${skies.length} skies; wrote ${BLINKING.length} blinks, ${Object.keys(loops).length} loops and ${Object.keys(CLIPS).length} clips.`,
 );
 
 // Streak flames: the export's SVGs become VectorDrawables. They use only filled paths, an evenodd
@@ -215,6 +198,8 @@ for (const [tier, stage] of STAGES.entries()) {
     vector(`Lit streak flame, stage ${tier} (${stage}).`, halo + body, true),
   );
 }
+// Lifetime tiers 7 and 8 build on stage 6.
+await writeLampTiers();
 // The outline comes from the export's empty flame. The waiting flame adds the white-hot core of the
 // last stage as its ember. The System theme's default colors follow the launcher's day or night.
 const outline = convert(await svg("flame_out"), "@color/hafiz_widget_text_secondary").body;
@@ -232,46 +217,22 @@ await writeFile(
       `  <path android:fillColor="@color/hafiz_widget_accent" android:pathData="${emberData}"/>\n`,
   ),
 );
-// The waiting flame's ember as the day runs out (WidgetArt.waiting): warm from the nudge, pulsing
-// from two hours before, red in the last hour. Each is drawn with a white outline for dark skies and
-// dark cards, a dark one for light skies and light cards, and the System theme's text color for its
-// plain card, since frame lists cannot be tinted on every Android version.
+// A stake evening's lamp glows, still (engagement 4.2, D-60): the waiting flame with its ember
+// bright. Each is drawn with a white outline for dark skies and dark cards, a dark one for light
+// skies and light cards, and the System theme's text color for its plain card.
 for (const [outlineName, outlineColor] of [
   ["light", "#FFFFFFFF"],
   ["dark", "#FF1D2430"],
   ["system", "@color/hafiz_widget_text_primary"],
 ]) {
   const outlined = outline.replace("@color/hafiz_widget_text_secondary", outlineColor);
-  for (const [kind, low, high, glowColor, dimMs, brightMs] of [
-    ["", "#CCF59E2B", "#FFFFC45C", "#80FFB547", 1100, 900],
-    ["red_", "#CCE5482A", "#FFFF5A36", "#99FF4D2E", 600, 500],
-  ]) {
-    const name = `hafiz_widget_flame_ember_${kind}${outlineName}`;
-    await writeFile(
-      path.join(drawable, `${name}_dim.xml`),
-      vector(
-        "The waiting flame, ember low.",
-        outlined + `  <path android:fillColor="${low}" android:pathData="${emberData}"/>\n`,
-      ),
-    );
-    await writeFile(
-      path.join(drawable, `${name}_bright.xml`),
-      vector(
-        "The waiting flame, ember glowing.",
-        glow(12.2, 17.6, 6.5, glowColor) +
-          outlined +
-          `  <path android:fillColor="${high}" android:pathData="${emberData}"/>\n`,
-        true,
-      ),
-    );
-    await writeFile(
-      path.join(drawable, `${name}_loop.xml`),
-      list(`The waiting flame's ember pulsing${kind ? " red" : ""}.`, false, [
-        [`${name}_dim`, dimMs],
-        [`${name}_bright`, brightMs],
-      ]),
-    );
-    await writeFile(path.join(layout, `${name}.xml`), motion(`Runs ${name}_loop on the launcher.`, `${name}_loop`));
-  }
+  await writeFile(
+    path.join(drawable, `hafiz_widget_flame_ember_${outlineName}_bright.xml`),
+    vector(
+      "The waiting flame, ember glowing.",
+      glow(12.2, 17.6, 6.5, "#80FFB547") + outlined + `  <path android:fillColor="#FFFFC45C" android:pathData="${emberData}"/>\n`,
+      true,
+    ),
+  );
 }
 console.log("Wrote the streak flames.");

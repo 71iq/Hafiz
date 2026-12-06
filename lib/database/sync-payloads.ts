@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isSyncableUserSetting } from "@/lib/database/user-settings";
+import { isRetiredSyncedSetting, isSyncableUserSetting } from "@/lib/database/user-settings";
 import { syncTimestampSchema } from "@/lib/database/sync-timestamps";
 import { STORED_TIERS } from "@/lib/hifz/tiers";
 
@@ -491,7 +491,12 @@ export function decodeSyncQueueEntry(input: unknown, ownerId: string): DecodedSy
   const parsed = (deletion ? deleteSchemas[table] : outgoingSchemas[table]).safeParse(raw);
   if (!parsed.success) fail(table);
   const data: Record<string, unknown> = parsed.data;
-  if (table === "user_settings" && !isSyncableUserSetting(String(data.key ?? entry.row_id))) fail(table);
+  if (table === "user_settings") {
+    const key = String(data.key ?? entry.row_id);
+    // A retired key (D-27) may only clear its server copy; a queued value from an earlier build never uploads.
+    const tombstone = deletion && isRetiredSyncedSetting(key) && (data.value ?? "") === "";
+    if (!isSyncableUserSetting(key) && !tombstone) fail(table);
+  }
   requireIdentity(table, entry.row_id, data, deletion);
   if (deletion) {
     // These existing DELETE branches dispatch tombstone upserts, so they need complete rows.

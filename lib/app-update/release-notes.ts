@@ -8,6 +8,18 @@ type ReleaseNotes = Readonly<{ en: readonly string[]; ar: readonly string[] }>;
 export const MAX_RELEASE_NOTE_BULLETS = 3;
 
 export const BUNDLED_RELEASE_NOTES: Readonly<Record<string, ReleaseNotes>> = {
+  "1.0.25": {
+    en: [
+      "Zayt keeps you company on Home, after each session and on the home screen widgets, which now name today's step.",
+      "Your streak counts wird days. A grace day or making up yesterday's wird covers a missed day, and a welcome back waits after a longer break.",
+      "Reminders come at the time you choose, with a Later button, and usually arrive within 10 minutes.",
+    ],
+    ar: [
+      "يرافقك زيت في الصفحة الرئيسية وبعد كل جلسة وعلى أدوات الشاشة الرئيسية، التي تعرض الآن خطوة اليوم.",
+      "تُحتسب السلسلة بأيام الوِرد، ويسدّ يوم السماح أو قضاء وِرد الأمس اليوم الفائت، ويستقبلك ترحيب بالعودة بعد انقطاع أطول.",
+      "تصلك التذكيرات في الوقت الذي تختاره مع زر «لاحقًا»، وتصل عادةً في غضون ١٠ دقائق.",
+    ],
+  },
   "1.0.24": {
     en: ["Mutashabihat now offers 1,709 cards. Each of the 23 matching recall pairs is studied once, with the related ayahs from both groups."],
     ar: ["تضم المتشابهات الآن ١٬٧٠٩ بطاقات للمذاكرة. جُمِع ٢٣ زوجًا من البطاقات المتطابقة في المطلوب تذكّره، مع الاحتفاظ بالآيات المرتبطة من كلتا المجموعتين."],

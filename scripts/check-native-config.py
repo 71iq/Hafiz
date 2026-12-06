@@ -83,6 +83,15 @@ def check(root):
     splash = {item.get("name"): item.text for item in styles["Theme.App.SplashScreen"]}
     require(color(splash["windowSplashScreenBackground"]).lower() == expo["splash"]["backgroundColor"].lower(), "Android splash background differs from app.json")
     require(strings.get("expo_splash_screen_resize_mode") == expo["splash"]["resizeMode"], "Android splash resize mode differs from app.json")
+    # Dark mode: the night splash background and logo mirror app.json's splash.dark.
+    night_path = resources / "values-night/colors.xml"
+    night = {item.get("name"): item.text for item in ET.parse(night_path).getroot()} if night_path.is_file() else {}
+    dark = expo["splash"].get("dark") or {}
+    background = splash.get("windowSplashScreenBackground", "")
+    night_background = night.get(background.removeprefix("@color/")) if background.startswith("@color/") else None
+    require((night_background or "").lower() == (dark.get("backgroundColor") or "").lower(), "Android night splash background differs from app.json splash.dark")
+    require(not dark.get("image") or (root / dark["image"]).is_file(), "Missing declared source asset: " + str(dark.get("image")))
+    require(not dark.get("image") or bool(list(resources.glob("drawable-night*/splashscreen_logo.*"))), "Missing native night splash resource")
     require(application.get(ANDROID + "theme") == "@style/AppTheme" and activity.get(ANDROID + "theme") == "@style/Theme.App.SplashScreen", "Review native theme references")
     require(resource_exists(splash.get("windowSplashScreenAnimatedIcon")), "Missing referenced native splash icon")
     require(splash.get("postSplashScreenTheme") == "@style/AppTheme" and "AppTheme" in styles, "Review post-splash theme reference")

@@ -7,7 +7,8 @@ import { widgetPlatform } from "@/lib/widget/platform";
 import type { WidgetTap } from "@/lib/widget/types";
 
 /**
- * Spec 6.7: a widget tap opens MainActivity with hafiz://widget?to=wird or ?to=home. Expo Router hands
+ * Spec 6.7: a widget tap opens MainActivity with hafiz://widget?to=wird, ?to=home or, on the Friday
+ * al-Kahf line, ?to=kahf (engagement 4.6), which opens the Mushaf at 18:1. Expo Router hands
  * cold and warm links to +native-intent, which keeps the target here, and useWidgetTaps opens it once
  * the root route has redirected, through the same entry helper notification taps use (SPEC 3.9).
  *
@@ -26,7 +27,7 @@ export function parseWidgetTapPath(path: string): WidgetTap | null {
   if (!match) return null;
   const query = match[1] ?? "";
   const to = /(?:^|&)to=([^&]*)/.exec(query)?.[1];
-  return to === "wird" ? "wird" : "home";
+  return to === "wird" || to === "kahf" ? to : "home";
 }
 
 let pendingTap: WidgetTap | null = null;

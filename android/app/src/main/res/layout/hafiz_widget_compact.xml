@@ -37,11 +37,6 @@
                     android:layout_height="match_parent"
                     android:src="@drawable/hafiz_widget_flame_unlit"
                     android:importantForAccessibility="no"/>
-                <FrameLayout
-                    android:id="@+id/widget_flame_motion"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:visibility="gone"/>
             </FrameLayout>
             <TextView
                 android:id="@+id/widget_count"
@@ -71,16 +66,15 @@
             android:layout_height="0dp"
             android:layout_weight="1"
             android:importantForAccessibility="no"/>
-        <!-- Zayt follows the widget's height with only the twig tip and the feet cut, so the face, low on
-             the drop, always shows. The inner frame wraps the still, and the empty pair makes FrameLayout
-             measure the frame list at the still's own size. -->
+        <!-- Zayt follows the widget's height, whole from the twig tip to its shadow. The inner frame wraps
+             the still, and the empty pair makes FrameLayout measure the player at the still's own size. -->
         <FrameLayout
             android:id="@+id/widget_art"
             android:layout_width="wrap_content"
             android:layout_height="match_parent"
-            android:layout_marginTop="-10dp"
-            android:layout_marginBottom="-6dp"
-            android:layout_marginEnd="4dp"
+            android:layout_marginTop="0dp"
+            android:layout_marginBottom="@dimen/hafiz_widget_zayt_ground"
+            android:layout_marginEnd="8dp"
             android:importantForAccessibility="noHideDescendants">
             <FrameLayout
                 android:layout_width="wrap_content"
@@ -94,11 +88,7 @@
                     android:maxWidth="72dp"
                     android:scaleType="fitCenter"
                     android:importantForAccessibility="no"/>
-                <FrameLayout
-                    android:id="@+id/widget_motion"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:visibility="gone"/>
+                <include layout="@layout/hafiz_zayt_player"/>
                 <FrameLayout
                     android:id="@+id/widget_motion_pair"
                     android:layout_width="match_parent"

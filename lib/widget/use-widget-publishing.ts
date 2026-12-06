@@ -6,6 +6,8 @@ import { subscribeReviewActivity } from "@/lib/fsrs/review-events";
 import { deviceZoneKey, localDateOf } from "@/lib/habit/dates";
 import { useLocalToday } from "@/lib/habit/use-day-boundary";
 import { subscribeHabitChanged } from "@/lib/habit/use-habit-overview";
+import { runAfterHeldWork } from "@/lib/engagement/session-end-hold";
+import { subscribeRemindersRescheduled } from "@/lib/notifications/events";
 import { useSettings } from "@/lib/settings/context";
 import { subscribeSyncCompleted } from "@/lib/sync/events";
 import { widgetPlatform } from "@/lib/widget/platform";
@@ -18,7 +20,8 @@ const ZONE_CHECK_MS = 60_000;
 /**
  * Spec 6.5: republishes the widget timeline on start, on language, theme, account and day changes,
  * on return to the foreground and on going to the background, after a time zone change, reviews,
- * habit changes, sync with new data, a Show numbers change and a widget placed or removed. Mount
+ * habit changes, sync with new data, a Show numbers change, a reminder plan that changed and a widget
+ * placed or removed. Mount
  * once, beside the reminder lifecycle. Does nothing where the widget is unsupported.
  */
 export function useWidgetPublishing(): void {
@@ -50,9 +53,16 @@ export function useWidgetPublishing(): void {
       cancelSettle();
       void publishWidget(db);
     };
+    let stopped = false;
+    // GR2-03: a settled republish waits while the session end's card loads (session-end-hold).
     const settleThenPublish = () => {
       cancelSettle();
-      settleTimer = setTimeout(publish, SETTLE_MS);
+      settleTimer = setTimeout(() => {
+        settleTimer = null;
+        runAfterHeldWork(() => {
+          if (!stopped) void publishWidget(db);
+        });
+      }, SETTLE_MS);
     };
 
     let zone = deviceZoneKey();
@@ -91,8 +101,11 @@ export function useWidgetPublishing(): void {
       }
     });
     const unsubscribeRefresh = subscribeWidgetRefresh(publish);
+    // New reminder times, a Later included, move the widget's change points (engagement 4.3, 4.7).
+    const unsubscribeReminders = subscribeRemindersRescheduled(settleThenPublish);
     const unsubscribePlacement = widgetPlatform.subscribePlacement(publish);
     return () => {
+      stopped = true;
       owner.abort();
       cancelSettle();
       appState.remove();
@@ -101,6 +114,7 @@ export function useWidgetPublishing(): void {
       unsubscribeHabit();
       unsubscribeSync();
       unsubscribeRefresh();
+      unsubscribeReminders();
       unsubscribePlacement();
     };
   }, [active, db, userId, today]);

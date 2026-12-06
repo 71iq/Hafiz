@@ -56,6 +56,16 @@ const NEVER_DEFER_AFTER_DAYS = 3;
 /** PLN-03: new memorization below this many lines is skipped for the day. */
 const MIN_NEW_LINES = 3;
 
+/**
+ * The new lines a study day holds when the review leaves the budget room for the whole portion, as
+ * buildDailyPlan words it: whole lines of newPerDay pages, none below MIN_NEW_LINES. A later date's
+ * reminder names this (engagement D-43 forecastStep), since its review is not known yet.
+ */
+export function plannedNewLines(newPerDay: number): number {
+  const lines = Math.floor(newPerDay * LINES_PER_PAGE);
+  return lines >= MIN_NEW_LINES ? Math.min(lines, Math.round(newPerDay * LINES_PER_PAGE)) : 0;
+}
+
 /** The day a long-term page must be reviewed by (SCH-03): its last review + the cycle, or its due date if never reviewed. */
 function floorDate(page: PlanPage, cycleDays: number): LocalDate {
   return page.lastReviewDate ? addDays(page.lastReviewDate, cycleDays) : page.dueDate;

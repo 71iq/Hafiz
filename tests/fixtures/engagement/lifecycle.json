@@ -1,0 +1,207 @@
+{
+  "description": "One fixture per 2.6 lifecycle state and day state, for an adult and for a child profile (P-14, 2.9.5). Each has a session that meets the minimum an hour after `now`, so session end is modeled too. Today is Thursday 2026-11-12 in Asia/Riyadh with no prayer times.",
+  "fixtures": [
+    {
+      "id": "ls1-start",
+      "title": "LS-1: plan saved, no wird day yet",
+      "covers": ["ls:LS-1"],
+      "now": "08:00",
+      "setupDaysAgo": 3,
+      "session": { "at": "09:00" },
+      "expect": { "headline": "empty", "streak": 0 },
+      "matrix": { "profile": ["self", "child"] }
+    },
+    {
+      "id": "ls2-first-week",
+      "title": "LS-2: lifetime day 4, today open",
+      "covers": ["ls:LS-2"],
+      "now": "15:00",
+      "setupDaysAgo": 3,
+      "history": [{ "from": -3, "to": -1, "status": "done" }],
+      "session": { "at": "16:00" },
+      "expect": { "headline": "at_risk", "streak": 3, "eveningKind": "firstWeek" },
+      "matrix": { "profile": ["self", "child"] },
+      "pending": [
+        { "wp": "WP-17", "rule": "the first-week strip and day-keyed lines on Home, session end and the evening cue" }
+      ]
+    },
+    {
+      "id": "ls3-building",
+      "title": "LS-3: 20 wird days, open afternoon",
+      "covers": ["ls:LS-3"],
+      "now": "15:00",
+      "setupDaysAgo": 25,
+      "history": [{ "from": -20, "to": -1, "status": "done" }],
+      "session": { "at": "16:00" },
+      "expect": { "headline": "at_risk", "streak": 20 },
+      "matrix": { "profile": ["self", "child"] },
+      "pending": []
+    },
+    {
+      "id": "ls4-steady",
+      "title": "LS-4: 80 wird days, open afternoon",
+      "covers": ["ls:LS-4"],
+      "now": "15:00",
+      "setupDaysAgo": 90,
+      "history": [{ "from": -80, "to": -1, "status": "done" }],
+      "session": { "at": "16:00" },
+      "expect": { "headline": "at_risk", "streak": 80 },
+      "matrix": { "profile": ["self", "child"] },
+      "pending": [
+        { "wp": "WP-11", "rule": "the fade offer (D-49) and one taper offer (3.10) for an adult; none for a child" }
+      ]
+    },
+    {
+      "id": "ls5-make-up",
+      "title": "LS-5: yesterday missed, make-up open at 08:00",
+      "covers": ["ls:LS-5"],
+      "now": "08:00",
+      "setupDaysAgo": 30,
+      "history": [{ "from": -12, "to": -2, "status": "done" }],
+      "session": { "at": "09:00" },
+      "expect": { "headline": "make_up_open", "streak": 11 },
+      "matrix": { "profile": ["self", "child"] }
+    },
+    {
+      "id": "ls5-make-up-short",
+      "title": "LS-5: streak 3 with yesterday missed, the 09:00 session makes it up and today stays open",
+      "covers": ["ls:LS-5", "baseline:D11"],
+      "now": "08:00",
+      "setupDaysAgo": 10,
+      "history": [{ "from": -4, "to": -2, "status": "done" }],
+      "session": { "at": "09:00" },
+      "expect": { "headline": "make_up_open", "streak": 3 },
+      "matrix": { "profile": ["self", "child"] }
+    },
+    {
+      "id": "ls5-earn-back",
+      "title": "LS-5: earn-back window day 2, day 1 recited",
+      "covers": ["ls:LS-5"],
+      "now": "15:00",
+      "setupDaysAgo": 30,
+      "history": [
+        { "from": -12, "to": -3, "status": "done" },
+        { "on": -9, "status": "grace" },
+        { "on": -1, "status": "done" }
+      ],
+      "session": { "at": "16:00" },
+      "expect": { "headline": "earn_back" },
+      "matrix": { "profile": ["self", "child"] }
+    },
+    {
+      "id": "ls6-away-10",
+      "title": "LS-6: 10 days since the last wird day",
+      "covers": ["ls:LS-6"],
+      "now": "08:00",
+      "setupDaysAgo": 40,
+      "history": [{ "from": -19, "to": -10, "status": "done" }],
+      "session": { "at": "09:00" },
+      "expect": { "headline": "fresh_start" },
+      "matrix": { "profile": ["self", "child"] }
+    },
+    {
+      "id": "ls7-away-20",
+      "title": "LS-7: 20 days since the last wird day",
+      "covers": ["ls:LS-7"],
+      "now": "08:00",
+      "setupDaysAgo": 60,
+      "history": [{ "from": -40, "to": -20, "status": "done" }],
+      "session": { "at": "09:00" },
+      "expect": { "headline": "fresh_start" },
+      "matrix": { "profile": ["self", "child"] }
+    },
+    {
+      "id": "ls8-away-40",
+      "title": "LS-8: 40 days since the last wird day",
+      "covers": ["ls:LS-8"],
+      "now": "08:00",
+      "setupDaysAgo": 90,
+      "history": [{ "from": -60, "to": -40, "status": "done" }],
+      "session": { "at": "09:00" },
+      "expect": { "headline": "fresh_start" },
+      "matrix": { "profile": ["self", "child"] }
+    },
+    {
+      "id": "ls9-returning",
+      "title": "LS-9: return day 3 after a 28-day gap",
+      "covers": ["ls:LS-9"],
+      "now": "15:00",
+      "setupDaysAgo": 90,
+      "history": [
+        { "from": -60, "to": -30, "status": "done" },
+        { "from": -2, "to": -1, "status": "done" }
+      ],
+      "session": { "at": "16:00" },
+      "expect": { "headline": "at_risk", "streak": 2 },
+      "matrix": { "profile": ["self", "child"] },
+      "pending": [{ "wp": "WP-17", "rule": "the return strip shows day 3 of 7 and the tomorrow intention" }]
+    },
+    {
+      "id": "ls10-quiet",
+      "title": "LS-10: 150 days since the last wird day",
+      "covers": ["ls:LS-10"],
+      "now": "08:00",
+      "setupDaysAgo": 200,
+      "history": [{ "from": -170, "to": -150, "status": "done" }],
+      "session": { "at": "09:00" },
+      "expect": { "headline": "fresh_start" },
+      "matrix": { "profile": ["self", "child"] }
+    },
+    {
+      "id": "ls-p-paused",
+      "title": "LS-P: inside a pause",
+      "covers": ["ls:LS-P"],
+      "now": "10:00",
+      "setupDaysAgo": 30,
+      "history": [{ "from": -20, "to": -3, "status": "done" }],
+      "pause": { "start": -2, "end": 3 },
+      "session": { "at": "11:00" },
+      "expect": { "headline": "paused" },
+      "matrix": { "profile": ["self", "child"] }
+    },
+    {
+      "id": "ls-e-elsewhere",
+      "title": "LS-E: keeps the wird elsewhere now",
+      "covers": ["ls:LS-E"],
+      "now": "15:00",
+      "setupDaysAgo": 60,
+      "history": [{ "from": -20, "to": -1, "status": "done" }],
+      "session": { "at": "16:00" },
+      "expect": { "headline": "at_risk", "streak": 20 },
+      "future": { "elsewhere": true },
+      "matrix": { "profile": ["self", "child"] }
+    },
+    {
+      "id": "ls-done",
+      "title": "DAY-DONE in the evening",
+      "now": "20:00",
+      "setupDaysAgo": 30,
+      "history": [{ "from": -10, "to": 0, "status": "done" }],
+      "session": { "at": "20:30" },
+      "expect": { "headline": "done_today", "todayStatus": "done" },
+      "matrix": { "profile": ["self", "child"] }
+    },
+    {
+      "id": "ls-done-late",
+      "title": "DAY-DONE after a late finish at 22:30",
+      "now": "23:00",
+      "setupDaysAgo": 30,
+      "history": [{ "from": -10, "to": 0, "status": "done" }],
+      "finishedAt": "22:30",
+      "expect": { "headline": "done_today", "todayStatus": "done" },
+      "matrix": { "profile": ["self", "child"] }
+    },
+    {
+      "id": "ls-excused",
+      "title": "DAY-OFF: today excused",
+      "now": "10:00",
+      "setupDaysAgo": 30,
+      "history": [
+        { "from": -10, "to": -1, "status": "done" },
+        { "on": 0, "status": "excused" }
+      ],
+      "expect": { "headline": "excused_today", "todayStatus": "excused" },
+      "matrix": { "profile": ["self", "child"] }
+    }
+  ]
+}

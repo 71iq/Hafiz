@@ -6,24 +6,40 @@ import { readDhuhrResolver } from "@/lib/prayer/settings";
 import { addDays, datesBetween, deviceTimeZone, diffDays, localDateOf, type LocalDate } from "@/lib/habit/dates";
 import { findEarnBack } from "@/lib/habit/earn-back";
 import { mergeHabitDays } from "@/lib/habit/merge";
+import { isOffAppSessionId, offAppSessionId, type OffAppTarget } from "@/lib/habit/off-app";
+import { logEngagement } from "@/lib/engagement/log";
 import { dayTallySql, makeUpTallySql, meetsMinimum, minimumProgress, type WirdTally } from "@/lib/habit/minimum";
-import { readHabitSettings, MAX_PAUSE_DAYS, HABIT_SETTING_KEYS, tallyOptionsOf, type HabitSettings } from "@/lib/habit/settings";
+import type { HabitRules } from "@/lib/habit/rules-date";
+import { changeRestWeekdays, type Weekday } from "@/lib/habit/rest-days";
+import { readExcuseDetails, recordExcuseDetail, sharedReason, shownReason, storedHabitRow } from "@/lib/habit/excuse-privacy";
+import {
+  habitDayRulesOf,
+  minimumFor,
+  readHabitSettings,
+  MAX_PAUSE_DAYS,
+  HABIT_SETTING_KEYS,
+  tallyOptionsOf,
+  type HabitSettings,
+} from "@/lib/habit/settings";
 import { planSettlement, type SettlementWrite } from "@/lib/habit/settle";
 import { buildHabitSnapshot, type HabitSnapshot } from "@/lib/habit/snapshot";
 import { canStillMakeUp, computeStreak, toDayMap } from "@/lib/habit/streak";
-import { toHabitDay, type EarnedStatus, type ExcuseReason, type HabitDay, type HabitDayRow } from "@/lib/habit/types";
+import { OFF_APP_PREFIX, toHabitDay, type EarnedStatus, type ExcuseReason, type HabitDay, type HabitDayRow } from "@/lib/habit/types";
 import { putUserSetting, removeUserSetting } from "@/lib/database/user-settings";
 
 const HABIT_DAY_COLUMNS =
   "local_date, status, earned_status, reason, excuse_updated_at, minimum_met, full_met, manzil_cycle_completed, source_session_id, credited_through, tz, created_at, updated_at";
 
-/** The upload payload. Flags go up as booleans, which is what the server columns hold. */
+/**
+ * The upload payload. Flags go up as booleans, which is what the server columns hold. An excuse goes
+ * up as 'other' whatever its reason (D-29): the true reason stays in excuse_detail on this device.
+ */
 export function habitDaySyncData(row: HabitDayRow): Record<string, unknown> {
   return {
     local_date: row.local_date,
     status: row.status,
     earned_status: row.earned_status,
-    reason: row.reason,
+    reason: sharedReason(row.reason),
     excuse_updated_at: row.excuse_updated_at,
     minimum_met: row.minimum_met === 1,
     full_met: row.full_met === 1,
@@ -48,7 +64,10 @@ export async function readHabitDays(db: DatabaseExecutor): Promise<HabitDay[]> {
   return rows.flatMap((row) => toHabitDay(row) ?? []);
 }
 
-async function writeHabitDayRow(db: DatabaseExecutor, row: HabitDayRow): Promise<void> {
+/** Write a merged row. habit_days keeps 'other' for an excuse; its true reason goes to excuse_detail (D-29). */
+async function writeHabitDayRow(db: DatabaseExecutor, merged: HabitDayRow): Promise<void> {
+  await recordExcuseDetail(db, merged);
+  const row = storedHabitRow(merged);
   await db.runAsync(
     `INSERT OR REPLACE INTO habit_days (${HABIT_DAY_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
@@ -80,17 +99,20 @@ function sameRow(a: HabitDayRow, b: HabitDayRow): boolean {
 export async function putHabitDay(db: DatabaseExecutor, incoming: HabitDayRow): Promise<HabitDayRow> {
   const existing = await readHabitDayRow(db, incoming.local_date);
   const merged = existing ? mergeHabitDays(existing, incoming) : incoming;
-  if (existing && sameRow(existing, merged)) return merged;
+  const stored = storedHabitRow(merged);
+  if (existing && sameRow(existing, stored)) return stored;
   await writeHabitDayRow(db, merged);
   await enqueueSync(db, "habit_days", "UPDATE", merged.local_date, habitDaySyncData(merged));
-  return merged;
+  return stored;
 }
 
 /** Apply a pulled or restored row. It merges like a local change but is not uploaded again. */
 export async function applyRemoteHabitDay(db: DatabaseExecutor, remote: HabitDayRow): Promise<void> {
   const existing = await readHabitDayRow(db, remote.local_date);
   const merged = existing ? mergeHabitDays(existing, remote) : remote;
-  if (existing && sameRow(existing, merged)) return;
+  // A pulled 'travel' that ties this device's stored 'other' for the same excuse changes nothing here,
+  // so a reason cleared from this device is not copied back from an older server row.
+  if (existing && sameRow(existing, storedHabitRow(merged))) return;
   await writeHabitDayRow(db, merged);
 }
 
@@ -197,28 +219,66 @@ export async function makeUpTarget(
   }
   const dhuhr = given ?? (await readDhuhrResolver(db));
   if (now.getTime() >= makeUpCutoffFor(yesterday, dhuhr).getTime()) return null;
-  const rows = await db.getAllAsync<{ local_date: LocalDate; status: string | null }>(
-    "SELECT local_date, status FROM habit_days WHERE local_date IN (?, ?)",
-    [yesterday, dayBefore],
-  );
-  const statusOf = (date: LocalDate) => rows.find((row) => row.local_date === date)?.status ?? null;
-  return canStillMakeUp(statusOf(yesterday)) && statusOf(dayBefore) !== null ? yesterday : null;
+  // The settle pass may not have run since yesterday (a review opened from a reminder, or a session
+  // left open overnight), so the days are read as settle would leave them now. A rest day after a
+  // kept day is then its paused row, with nothing to make up, and an unsettled grace day before
+  // yesterday keeps the run, the same as the overview the session screens show (D-28, STR-14).
+  const settings = await readHabitSettings(db);
+  const days = toDayMap(settledInMemory(await readHabitDays(db), { now, dhuhr, settings }));
+  return canStillMakeUp(days.get(yesterday)?.status ?? null) && days.has(dayBefore) ? yesterday : null;
+}
+
+/**
+ * The days as the settle pass would leave them at `now`, without writing anything. Screens that load
+ * the overview without settling first (the session screens, a review opened from a reminder) then see
+ * the rest, pause, grace and earn-back days Home would show, and a rest day never reads as a make-up.
+ */
+function settledInMemory(
+  days: readonly HabitDay[],
+  { now, dhuhr, settings }: { now: Date; dhuhr: DhuhrResolver; settings: HabitSettings },
+): HabitDay[] {
+  const { pause, rules, rest, earnBackDeclined } = habitDayRulesOf(settings);
+  const writes = planSettlement({
+    days,
+    today: localDateOf(now),
+    now,
+    makeUpCutoffFor: (missed) => makeUpCutoffFor(missed, dhuhr),
+    pause,
+    rules,
+    rest,
+    earnBackDeclined,
+  });
+  if (writes.length === 0) return [...days];
+  const map = toDayMap(days);
+  for (const write of writes) map.set(write.localDate, { localDate: write.localDate, status: write.status, fullMet: false });
+  return [...map.values()].sort((a, b) => (a.localDate < b.localDate ? -1 : a.localDate > b.localDate ? 1 : 0));
 }
 
 /** Write earned_back for the missed days of a successful earn-back. Returns how many were restored. */
-async function restoreEarnBack(db: DatabaseExecutor, today: LocalDate, at: string): Promise<{ restored: number; length: number } | null> {
+async function restoreEarnBack(
+  db: DatabaseExecutor,
+  today: LocalDate,
+  at: string,
+  settings: Pick<HabitSettings, "rules" | "earnBackDeclined">,
+): Promise<{ restored: number; length: number } | null> {
+  const { rules } = settings;
   const dayMap = toDayMap(await readHabitDays(db));
-  const earnBack = findEarnBack(dayMap, today, { makeUpOpen: false });
+  const earnBack = findEarnBack(dayMap, today, { makeUpOpen: false, rules, declined: settings.earnBackDeclined });
   if (!earnBack?.succeeded || earnBack.restoreDays.length === 0) return null;
   for (const date of earnBack.restoreDays) {
     await putHabitDay(db, earnedDay(date, "earned_back", at));
     dayMap.set(date, { localDate: date, status: "earned_back", fullMet: false });
   }
-  return { restored: earnBack.restoreDays.length, length: computeStreak(dayMap, today, { makeUpOpen: false }).length };
+  return { restored: earnBack.restoreDays.length, length: computeStreak(dayMap, today, { makeUpOpen: false, rules }).length };
 }
 
-async function streakLength(db: DatabaseExecutor, today: LocalDate): Promise<number> {
-  return computeStreak(toDayMap(await readHabitDays(db)), today, { makeUpOpen: false }).length;
+/** The streak length after a grade, counting rest days settle has not written yet (D-28). */
+async function streakLength(
+  db: DatabaseExecutor,
+  { now, dhuhr, settings }: { now: Date; dhuhr: DhuhrResolver | undefined; settings: HabitSettings },
+): Promise<number> {
+  const days = settledInMemory(await readHabitDays(db), { now, dhuhr: dhuhr ?? (await readDhuhrResolver(db)), settings });
+  return computeStreak(toDayMap(days), localDateOf(now), { makeUpOpen: false, rules: settings.rules }).length;
 }
 
 /**
@@ -241,7 +301,7 @@ export async function recordWirdProgress(db: DatabaseExecutor, context: WirdProg
   if (makeupFor) {
     const madeUp = await readHabitDayRow(db, makeupFor);
     if (!canStillMakeUp(madeUp?.status ?? null)) return { kind: "none" };
-    if (!meetsMinimum(await readWirdTally(db, { day: makeupFor, makeUp: true, settings }), settings.minimum)) {
+    if (!meetsMinimum(await readWirdTally(db, { day: makeupFor, makeUp: true, settings }), minimumFor(settings, makeupFor))) {
       return { kind: "none" };
     }
     await putHabitDay(
@@ -252,17 +312,23 @@ export async function recordWirdProgress(db: DatabaseExecutor, context: WirdProg
         credited_through: await latestMakeUpReview(db, makeupFor),
       }),
     );
-    return { kind: "made_up", madeUpDay: makeupFor, length: await streakLength(db, today) };
+    return { kind: "made_up", madeUpDay: makeupFor, length: await streakLength(db, { now, dhuhr: context.dhuhr, settings }) };
   }
 
-  if ((await readHabitDayRow(db, today))?.status === "done") return { kind: "none" };
-  if (!meetsMinimum(await readWirdTally(db, { day: today, makeUp: false, settings }), settings.minimum)) {
+  const todayRow = await readHabitDayRow(db, today);
+  // D-16: a day entered as done away from Hafiz becomes this session's once a session here meets the
+  // minimum, so the Board counts it and its milestone is celebrated now. A real session id wins the
+  // tie in the merge; with none there is nothing to change.
+  const offAppToday = todayRow?.status === "done" && isOffAppSessionId(todayRow.source_session_id);
+  if (todayRow?.status === "done" && (!offAppToday || !sessionId)) return { kind: "none" };
+  if (!meetsMinimum(await readWirdTally(db, { day: today, makeUp: false, settings }), minimumFor(settings, today))) {
     return { kind: "none" };
   }
   await putHabitDay(db, earnedDay(today, "done", at, { minimum_met: 1, source_session_id: sessionId }));
-  const restored = await restoreEarnBack(db, today, at);
+  if (offAppToday) return { kind: "minimum_met", length: await streakLength(db, { now, dhuhr: context.dhuhr, settings }) };
+  const restored = await restoreEarnBack(db, today, at, settings);
   if (restored) return { kind: "earned_back", length: restored.length, restoredDays: restored.restored };
-  return { kind: "minimum_met", length: await streakLength(db, today) };
+  return { kind: "minimum_met", length: await streakLength(db, { now, dhuhr: context.dhuhr, settings }) };
 }
 
 /** The latest review graded toward a make-up, compared as instants (spellings can differ after sync). */
@@ -291,10 +357,94 @@ export async function markFullWirdIfComplete(
     const row = await readHabitDayRow(db, today);
     if (!row || row.status !== "done" || row.full_met === 1) return;
     await putHabitDay(db, { ...row, full_met: 1, updated_at: at });
-    await restoreEarnBack(db, today, at);
+    await restoreEarnBack(db, today, at, await readHabitSettings(db));
     marked = true;
   });
   return marked;
+}
+
+/** What M-22 reads about an off-app entry: whether a loss was at stake, and the deadline phase. */
+export type OffAppContext = Readonly<{
+  stakeDay: boolean;
+  phase: string | null;
+  surface: "home" | "break";
+  /** The entry came from "I recited to {{listener}}" (6.9). The name stays out of the log. */
+  listener?: boolean;
+}>;
+
+/**
+ * D-16: write a staged off-app entry. Today becomes `done` and yesterday `made_up`, each with
+ * minimum_met and an `!offapp:` session id. The tap decides: `enteredAt` is when the user tapped, so
+ * an entry for yesterday tapped before the make-up cutoff counts though it commits 8 seconds later.
+ * The merge only raises a day, so a date done in the meantime is left as it is, and a real session
+ * wins the tie. A done today can complete an earn-back, as any wird day does. Returns whether the
+ * day changed.
+ */
+export async function recordOffAppDay(
+  database: AppDatabase,
+  {
+    id,
+    date,
+    target,
+    enteredAt,
+    now = new Date(),
+    dhuhr: given,
+    context,
+  }: {
+    id: string;
+    date: LocalDate;
+    target: OffAppTarget;
+    enteredAt: Date;
+    now?: Date;
+    dhuhr?: DhuhrResolver;
+    context: OffAppContext;
+  },
+): Promise<boolean> {
+  const at = now.toISOString();
+  let changed = false;
+  await database.withTransactionAsync(async (db) => {
+    const entered = localDateOf(enteredAt);
+    if (target === "today" && date !== entered) return;
+    if (target === "yesterday") {
+      const dhuhr = given ?? (await readDhuhrResolver(db));
+      if (date !== addDays(entered, -1) || enteredAt.getTime() >= makeUpCutoffFor(date, dhuhr).getTime()) return;
+    }
+    const before = await readHabitDayRow(db, date);
+    if (target === "today" && before?.status === "done") return;
+    if (target === "yesterday" && !canStillMakeUp(before?.status ?? null)) return;
+    const status: EarnedStatus = target === "today" ? "done" : "made_up";
+    const stored = await putHabitDay(
+      db,
+      earnedDay(date, status, at, { minimum_met: 1, source_session_id: offAppSessionId(id) }),
+    );
+    changed = stored.status !== (before?.status ?? null);
+    if (!changed) return;
+    if (target === "today") await restoreEarnBack(db, date, at, await readHabitSettings(db));
+    await logEngagement(db, {
+      kind: "offapp",
+      surface: context.surface,
+      now: enteredAt,
+      data: { target, date, stakeDay: context.stakeDay, phase: context.phase, listener: context.listener === true },
+    });
+  });
+  return changed;
+}
+
+/**
+ * 6.2 and 8.8 pr.selfReported: the wird days entered away from Hafiz that no review in Hafiz backs.
+ * A date with any review_sessions or study_log row (its own, or graded toward making it up) is not
+ * listed, so a day the review log proves, such as one reconcile recorded, never shows as off-app.
+ */
+export async function readSelfReportedDates(db: DatabaseExecutor): Promise<Set<LocalDate>> {
+  const rows = await db.getAllAsync<{ local_date: LocalDate }>(
+    `SELECT h.local_date FROM habit_days AS h
+     WHERE h.status IN ('done', 'made_up')
+       AND substr(h.source_session_id, 1, ${OFF_APP_PREFIX.length}) = ?
+       AND NOT EXISTS (SELECT 1 FROM study_log AS l WHERE l.local_date = h.local_date OR l.makeup_for = h.local_date)
+       AND NOT EXISTS (SELECT 1 FROM review_sessions AS r WHERE r.local_date = h.local_date AND r.deleted_at IS NULL)`,
+    [OFF_APP_PREFIX],
+  );
+  return new Set(rows.map((row) => row.local_date));
 }
 
 /** Run the idempotent settle pass (8.4) and return what it recorded. */
@@ -306,13 +456,10 @@ export async function settleHabitDays(
   await database.withTransactionAsync(async (db) => {
     const dhuhr = given ?? (await readDhuhrResolver(db));
     const [settings, days] = await Promise.all([readHabitSettings(db), readHabitDays(db)]);
-    writes = planSettlement({
-      days,
-      today: localDateOf(now),
-      now,
-      makeUpCutoffFor: (missed) => makeUpCutoffFor(missed, dhuhr),
-      pause: settings.pause,
-    });
+    const today = localDateOf(now);
+    const makeUpCutoffForDay = (missed: LocalDate) => makeUpCutoffFor(missed, dhuhr);
+    const { pause, rules, rest, earnBackDeclined } = habitDayRulesOf(settings);
+    writes = planSettlement({ days, today, now, makeUpCutoffFor: makeUpCutoffForDay, pause, rules, rest, earnBackDeclined });
     const at = now.toISOString();
     for (const write of writes) await putHabitDay(db, earnedDay(write.localDate, write.status, at));
   });
@@ -336,14 +483,15 @@ export async function loadHabitOverview(
 ): Promise<HabitOverview> {
   const today = localDateOf(now);
   const yesterday = addDays(today, -1);
-  const [dhuhr, settings, days] = await Promise.all([given ?? readDhuhrResolver(db), readHabitSettings(db), readHabitDays(db)]);
+  const [dhuhr, settings, stored] = await Promise.all([given ?? readDhuhrResolver(db), readHabitSettings(db), readHabitDays(db)]);
+  const days = settledInMemory(stored, { now, dhuhr, settings });
   const snapshot = buildHabitSnapshot({
     days,
     today,
     now,
     makeUpCutoff: makeUpCutoffFor(yesterday, dhuhr),
-    pause: settings.pause,
     goal: settings.goal,
+    ...habitDayRulesOf(settings),
   });
   const pendingMakeUp = snapshot.streak.makeUpPending;
   const progressTally =
@@ -409,6 +557,30 @@ export async function setHabitPause(
   await settleHabitDays(database, { now });
 }
 
+/**
+ * D-28: set the weekly rest days (at most 2). Today is settled by the weekdays in force first, so its
+ * rest row and every earlier one stay written, then the change is stored to apply from tomorrow.
+ */
+export async function setRestWeekdays(
+  database: AppDatabase,
+  { weekdays, now = new Date() }: { weekdays: readonly Weekday[]; now?: Date },
+): Promise<void> {
+  await settleHabitDays(database, { now });
+  await database.withTransactionAsync(async (db) => {
+    const settings = await readHabitSettings(db);
+    const next = changeRestWeekdays(settings.restWeekdays, weekdays, localDateOf(now));
+    await putUserSetting(db, HABIT_SETTING_KEYS.restWeekdays, JSON.stringify(next));
+  });
+}
+
+/**
+ * 6.2: "Start a new streak instead". The open earn-back window ends on every device and in every
+ * surface, and today starts a new streak.
+ */
+export async function declineEarnBack(database: AppDatabase, { windowStart }: { windowStart: LocalDate }): Promise<void> {
+  await database.withTransactionAsync((db) => putUserSetting(db, HABIT_SETTING_KEYS.earnBackDeclined, windowStart));
+}
+
 /** End a pause now. Days already paused stay in the history. */
 export async function endHabitPause(database: AppDatabase): Promise<void> {
   await database.withTransactionAsync((db) => removeUserSetting(db, HABIT_SETTING_KEYS.pause));
@@ -426,11 +598,22 @@ export async function setStreakGoal(
 
 export type ExcusedDay = Readonly<{ localDate: LocalDate; reason: ExcuseReason; covered: boolean }>;
 
-/** Excused days in a range, for the break sheet. `covered` is false when another status shows instead. */
+/**
+ * Excused days in a range, for the break sheet. `covered` is false when another status shows instead.
+ * The reason is this device's true reason for that excuse (excuse_detail, D-29), else the stored one,
+ * which is 'other' for an excuse written on another device or by another account.
+ */
 export async function readExcusedDays(db: DatabaseExecutor, from: LocalDate, to: LocalDate): Promise<ExcusedDay[]> {
-  const rows = await db.getAllAsync<{ local_date: LocalDate; reason: ExcuseReason; status: string | null }>(
-    "SELECT local_date, reason, status FROM habit_days WHERE reason IS NOT NULL AND local_date >= ? AND local_date <= ? ORDER BY local_date",
-    [from, to],
-  );
-  return rows.map((row) => ({ localDate: row.local_date, reason: row.reason, covered: row.status === "excused" }));
+  const [rows, details] = await Promise.all([
+    db.getAllAsync<{ local_date: LocalDate; reason: ExcuseReason; excuse_updated_at: string | null; updated_at: string; status: string | null }>(
+      "SELECT local_date, reason, excuse_updated_at, updated_at, status FROM habit_days WHERE reason IS NOT NULL AND local_date >= ? AND local_date <= ? ORDER BY local_date",
+      [from, to],
+    ),
+    readExcuseDetails(db, from, to),
+  ]);
+  return rows.map((row) => ({
+    localDate: row.local_date,
+    reason: shownReason(row, details.get(row.local_date) ?? null) ?? row.reason,
+    covered: row.status === "excused",
+  }));
 }

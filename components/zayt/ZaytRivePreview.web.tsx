@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
-import { Asset } from "expo-asset";
+import { ZAYT_MACHINE } from "@/lib/zayt/machine";
+import { zaytRiveUri } from "./rive-web-assets";
 import { Alignment, Fit, Layout, useRive } from "@rive-app/react-webgl2";
 import type { ZaytRivePreviewProps } from "./types";
 import { ZaytPreviewError, ZaytPreviewLoading } from "./ZaytPreviewStates";
 
-const zaytRiveAsset = require("@/zayt/idle_calm.riv");
 const riveLayout = new Layout({ fit: Fit.Contain, alignment: Alignment.Center });
 
 export function ZaytRivePreview({
@@ -18,7 +18,6 @@ export function ZaytRivePreview({
   onError,
   onRetry,
 }: ZaytRivePreviewProps) {
-  const [uri, setUri] = useState<string | null>(null);
   const [isReady, setIsReady] = useState(false);
   const [hasError, setHasError] = useState(false);
   // Reduced motion starts on the first frame instead of autoplaying.
@@ -29,26 +28,13 @@ export function ZaytRivePreview({
     onError?.();
   }, [onError]);
 
-  useEffect(() => {
-    let isMounted = true;
-    Asset.fromModule(zaytRiveAsset)
-      .downloadAsync()
-      .then((asset) => {
-        if (isMounted) setUri(asset.localUri ?? asset.uri);
-      })
-      .catch(() => {
-        if (isMounted) handleError();
-      });
-    return () => {
-      isMounted = false;
-    };
-  }, [handleError]);
-
   const riveParams = useMemo(
     () =>
-      uri && !hasError
+      !hasError
         ? {
-            src: uri,
+            src: zaytRiveUri,
+            useOffscreenRenderer: true,
+            stateMachines: ZAYT_MACHINE,
             autoplay,
             layout: riveLayout,
             onLoad: () => {
@@ -58,7 +44,7 @@ export function ZaytRivePreview({
             onLoadError: handleError,
           }
         : null,
-    [autoplay, handleError, hasError, onReady, uri],
+    [autoplay, handleError, hasError, onReady],
   );
 
   const { rive, RiveComponent } = useRive(riveParams, { shouldResizeCanvasToContainer: true });

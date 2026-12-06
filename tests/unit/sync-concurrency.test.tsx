@@ -3,7 +3,7 @@ import { act, fireEvent, render, renderHook, waitFor } from "@testing-library/re
 import NetInfo from "@react-native-community/netinfo";
 import type { Session } from "@supabase/supabase-js";
 import { observeAuthSession } from "@/lib/auth/commands";
-import { emitSyncCompleted } from "@/lib/sync/events";
+import { emitSyncCompleted, emitSyncPulled } from "@/lib/sync/events";
 import { RECONNECT_SYNC_DEBOUNCE_MS, useSync } from "@/lib/sync/useSync";
 import { getRestoreConsentView, useRestoreConsent, useSyncRestorePause } from "@/lib/sync/restore-consent";
 import { RestoreConsentDialog } from "@/components/sync/RestoreConsent";
@@ -63,6 +63,7 @@ jest.mock("@/lib/quran-foundation/user-sync", () => ({
 const mockQueuedListeners = new Set<() => void>();
 jest.mock("@/lib/sync/events", () => ({
   emitSyncCompleted: jest.fn(),
+  emitSyncPulled: jest.fn(),
   subscribeSyncQueued: (listener: () => void) => {
     mockQueuedListeners.add(listener);
     return () => mockQueuedListeners.delete(listener);
@@ -357,6 +358,13 @@ it("announces a finished account restore even when it moved no rows", async () =
   await waitFor(() => expect(emitSyncCompleted).toHaveBeenCalledWith(expect.objectContaining({ accountRestored: true, pulled: 0 })));
 });
 
+it("tells the link pull a run finished even when it moved nothing (GR1-04)", async () => {
+  mockFullSync.mockResolvedValueOnce({ status: "synced", pushed: 0, pulled: 0, accountRestored: false, localDataReplaced: false });
+  renderHook(() => useSync());
+  await waitFor(() => expect(emitSyncPulled).toHaveBeenCalledTimes(1));
+  expect(emitSyncCompleted).not.toHaveBeenCalled();
+});
+
 it("does not publish or start follow-up work after unmount", async () => {
   const response = deferred<Summary>();
   mockFullSync.mockReturnValueOnce(response.promise);
@@ -369,6 +377,7 @@ it("does not publish or start follow-up work after unmount", async () => {
   expect(mockStats).not.toHaveBeenCalled();
   expect(mockQfSync).not.toHaveBeenCalled();
   expect(emitSyncCompleted).not.toHaveBeenCalled();
+  expect(emitSyncPulled).not.toHaveBeenCalled();
 });
 
 it("does no account work for an unidentified session", () => {

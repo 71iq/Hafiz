@@ -77,7 +77,7 @@ function badge(
 }
 
 describe("all achievements dialog", () => {
-  it("collapses the juz completion badges into one expandable row and names rarity in text", () => {
+  it("collapses the juz completion badges into one expandable row, with no rarity chip (GR1-01)", () => {
     const items = [
       badge("first_review", true, { category: "reviews", titleKey: "achievement.firstReview.title" }),
       ...Array.from({ length: 30 }, (_, index) =>
@@ -87,9 +87,42 @@ describe("all achievements dialog", () => {
     const view = render(<AchievementGrid items={items} />);
     const group = view.getByRole("button", { name: "Juz completions ⁦3/30⁩" });
     expect(group.props.accessibilityState?.expanded).toBe(false);
-    expect(view.getAllByText(strings.en["achievementRarity.rare"])).toHaveLength(1);
+    expect(view.queryByText(/^(Common|Uncommon|Rare|Epic|Legendary)$/)).toBeNull();
 
     fireEvent.press(group);
-    expect(view.getAllByText(strings.en["achievementRarity.rare"])).toHaveLength(31);
+    expect(group.props.accessibilityState?.expanded).toBe(true);
+    expect(view.queryByText(/^(Common|Uncommon|Rare|Epic|Legendary)$/)).toBeNull();
+  });
+});
+
+describe("long-term rows (engagement 6.6)", () => {
+  // Required lazily so the settings mock above applies.
+  const { LongTermRows } = jest.requireActual<typeof import("@/components/progress/LongTermRows")>(
+    "@/components/progress/LongTermRows",
+  );
+  const pages = Array.from({ length: 23 }, (_, index) => ({
+    page: 582 + index,
+    state: index >= 18 ? ("done" as const) : index === 17 ? ("now" as const) : ("ahead" as const),
+  }));
+  const progress = {
+    roadmap: { juz: 30, pages, done: 5, total: 23, weeks: 19 },
+    cycle: null,
+    prayerReady: ["Al-Ikhlas", "Al-Falaq"],
+  };
+
+  it("shows the juz row, its legend, the pace and the surahs ready for prayer in English", () => {
+    const view = render(<LongTermRows progress={progress} language="en" />);
+    expect(view.getByText("Juz 30: 5 of 23 pages")).toBeTruthy();
+    expect(view.getByText(strings.en["pr.roadmap.now"])).toBeTruthy();
+    expect(view.getByText("At this pace, Juz 30 in about 19 weeks.")).toBeTruthy();
+    expect(view.getByText("Ready to recite in prayer: Al-Ikhlas and Al-Falaq")).toBeTruthy();
+    expect(view.queryByText(/Revision cycle/)).toBeNull();
+  });
+
+  it("words the revision cycle in Arabic with the genitive after من, and hides when nothing applies", () => {
+    const hafiz = { roadmap: null, cycle: { kind: "cycle" as const, n: 3, covered: 120, total: 604 }, prayerReady: [] };
+    const view = render(<LongTermRows progress={hafiz} language="ar" />);
+    expect(view.getByText("دورة المراجعة ٣: ١٢٠ من ٦٠٤ صفحات")).toBeTruthy();
+    expect(render(<LongTermRows progress={{ roadmap: null, cycle: null, prayerReady: [] }} language="en" />).toJSON()).toBeNull();
   });
 });

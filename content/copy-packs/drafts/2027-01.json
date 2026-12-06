@@ -1,0 +1,370 @@
+{
+  "schema": 1,
+  "id": "2027-01",
+  "title": "Month two variety",
+  "lines": [
+    {
+      "id": "wird-1",
+      "surface": "notification",
+      "family": "wird",
+      "en": "Fresh drop, fresh day. Today's share: {{step}}.",
+      "ar": "قطرة جديدة ليوم جديد. نصيب اليوم: {{step}}."
+    },
+    {
+      "id": "wird-2",
+      "surface": "notification",
+      "family": "wird",
+      "preds": [
+        "am"
+      ],
+      "en": "Morning report from the jar: all calm, one step planned: {{step}}.",
+      "ar": "تقرير الصباح من الجرّة: هدوء تام، وخطوة واحدة في الخطة: {{step}}."
+    },
+    {
+      "id": "wird-3",
+      "surface": "notification",
+      "family": "wird",
+      "en": "I did the math so you don't have to. Today: {{step}}.",
+      "ar": "حسبتُها عنك، فلا داعي للحساب. اليوم: {{step}}."
+    },
+    {
+      "id": "wird-4",
+      "surface": "notification",
+      "family": "wird",
+      "en": "Cousins in the jar say hi. Today's plan: {{step}}.",
+      "ar": "أبناء عمّي في الجرّة يُلقون التحية. خطة اليوم: {{step}}."
+    },
+    {
+      "id": "wird-5",
+      "surface": "notification",
+      "family": "wird",
+      "en": "First rain is a drop. First thing today: {{step}}.",
+      "ar": "أول الغيث قطرة، وأول ما في يومنا: {{step}}."
+    },
+    {
+      "id": "wird-6",
+      "surface": "notification",
+      "family": "wird",
+      "preds": [
+        "streak"
+      ],
+      "en": "Streak so far: {{days}}. One more day takes {{step}}.",
+      "ar": "السلسلة الآن: {{days}}. ولزيادتها يومًا يكفي {{step}}."
+    },
+    {
+      "id": "gain-1",
+      "surface": "notification",
+      "family": "gain",
+      "en": "Evening oil is calm oil. One calm sitting: {{step}}.",
+      "ar": "زيت المساء زيت هادئ. جلسة هادئة واحدة: {{step}}."
+    },
+    {
+      "id": "gain-2",
+      "surface": "notification",
+      "family": "gain",
+      "en": "My twig droops after sunset. A sitting perks it up: {{step}}.",
+      "ar": "يتدلّى غصني بعد الغروب، وجلسة واحدة تنعشه: {{step}}."
+    },
+    {
+      "id": "gain-3",
+      "surface": "notification",
+      "family": "gain",
+      "preds": [
+        "streak"
+      ],
+      "en": "Tonight's sitting: {{step}}. Then the streak reaches {{nextDays}}.",
+      "ar": "جلسة الليلة: {{step}}، لتبلغ السلسلة {{nextDays:acc}}."
+    },
+    {
+      "id": "gain-4",
+      "surface": "notification",
+      "family": "gain",
+      "en": "Sun's down, lamp's on. Tonight: {{step}}.",
+      "ar": "غابت الشمس وأُضيء السراج. الليلة: {{step}}."
+    },
+    {
+      "id": "gain-5",
+      "surface": "notification",
+      "family": "gain",
+      "en": "Jar label says evenings count too. Tonight: {{step}}.",
+      "ar": "ملصق جرّتي يقول: المساء يُحتسب أيضًا. الليلة: {{step}}."
+    },
+    {
+      "id": "gain-6",
+      "surface": "notification",
+      "family": "gain",
+      "preds": [
+        "cond"
+      ],
+      "en": "If today is still open, a short sitting closes it: {{step}}.",
+      "ar": "إن بقي وِرد اليوم مفتوحًا، فجلسة قصيرة تُتمّه: {{step}}."
+    },
+    {
+      "id": "open-1",
+      "surface": "home",
+      "family": "open",
+      "en": "Cousins in the jar are cheering. Loudly, for oil.",
+      "ar": "أبناء عمّي في الجرّة يهتفون، بصوت عالٍ بالنسبة إلى زيت."
+    },
+    {
+      "id": "open-2",
+      "surface": "home",
+      "family": "open",
+      "preds": [
+        "am"
+      ],
+      "en": "Morning oil, slightly sticky. Let's get moving.",
+      "ar": "زيت الصباح لزج قليلًا. هيّا بنا."
+    },
+    {
+      "id": "open-3",
+      "surface": "home",
+      "family": "open",
+      "en": "I took a lap around the jar. Your turn.",
+      "ar": "تجوّلتُ في الجرّة جولة، والآن دورك."
+    },
+    {
+      "id": "open-4",
+      "surface": "home",
+      "family": "open",
+      "en": "One drop now beats a puddle of plans.",
+      "ar": "قطرة الآن خير من بركة من الخطط."
+    },
+    {
+      "id": "open-5",
+      "surface": "home",
+      "family": "open",
+      "preds": [
+        "pm"
+      ],
+      "en": "Afternoon oil runs smooth. Good time to begin.",
+      "ar": "بعد الظهر يصير الزيت سلسًا، والوقت مناسب للبدء."
+    },
+    {
+      "id": "open-6",
+      "surface": "home",
+      "family": "open",
+      "en": "Terrible poker face today. Too excited to hide it.",
+      "ar": "وجهي لا يُخفي شيئًا اليوم، فحماسي واضح."
+    },
+    {
+      "id": "done-1",
+      "surface": "home",
+      "family": "done",
+      "en": "Done. I'm floating at the top of the jar.",
+      "ar": "تمّ. وأنا أطفو في أعلى الجرّة."
+    },
+    {
+      "id": "done-2",
+      "surface": "home",
+      "family": "done",
+      "en": "That's today. I'm telling the whole jar.",
+      "ar": "هذا وِرد اليوم، وسأخبر الجرّة كلها."
+    },
+    {
+      "id": "done-3",
+      "surface": "home",
+      "family": "done",
+      "en": "Wird day in the books. Twig fluffed in celebration.",
+      "ar": "يوم وِرد في السجلّ، وغصني منفوش احتفالًا."
+    },
+    {
+      "id": "done-4",
+      "surface": "home",
+      "family": "done",
+      "en": "Today: complete. Me: slightly splashy.",
+      "ar": "اليوم: تمّ. وأنا: أتناثر فرحًا قليلًا."
+    },
+    {
+      "id": "done-5",
+      "surface": "home",
+      "family": "done",
+      "en": "Small drop, full lamp. Nice work today.",
+      "ar": "قطرة صغيرة وسراج ممتلئ. عمل جميل اليوم."
+    },
+    {
+      "id": "done-6",
+      "surface": "home",
+      "family": "done",
+      "en": "Grandma tree would call that a good harvest.",
+      "ar": "جدّتي الزيتونة ستسمّي هذا حصادًا طيبًا."
+    },
+    {
+      "id": "session-1",
+      "surface": "session",
+      "family": "done",
+      "en": "Done. I'm dancing around the lamp.",
+      "ar": "تمّ، وأنا أرقص حول السراج فرحًا."
+    },
+    {
+      "id": "session-2",
+      "surface": "session",
+      "family": "done",
+      "en": "Pressed and poured. That's a wird day.",
+      "ar": "عُصر الزيت وانسكب. هذا يوم وِرد."
+    },
+    {
+      "id": "session-3",
+      "surface": "session",
+      "family": "done",
+      "en": "The jar label says: well done. I agree.",
+      "ar": "ملصق الجرّة يقول: أحسنت. وأنا أوافق."
+    },
+    {
+      "id": "session-4",
+      "surface": "session",
+      "family": "done",
+      "preds": [
+        "streak"
+      ],
+      "en": "The streak just grew. My twig stood up for it.",
+      "ar": "كبرت السلسلة للتوّ، ووقف غصني تحية لها."
+    },
+    {
+      "id": "session-5",
+      "surface": "session",
+      "family": "done",
+      "en": "Today's drop is in. The jar feels fuller.",
+      "ar": "قطرة اليوم في مكانها، والجرّة أملأ."
+    },
+    {
+      "id": "session-6",
+      "surface": "session",
+      "family": "done",
+      "en": "I splashed a little. That's how oil claps.",
+      "ar": "تناثرتُ قليلًا، فهكذا يصفّق الزيت."
+    },
+    {
+      "id": "calm-1",
+      "surface": "widget",
+      "family": "calm",
+      "en": "Jar's calm. Let's begin",
+      "ar": "الجرّة هادئة. لنبدأ"
+    },
+    {
+      "id": "calm-2",
+      "surface": "widget",
+      "family": "calm",
+      "en": "Cousins say: go",
+      "ar": "أبناء عمّي يقولون: هيّا"
+    },
+    {
+      "id": "calm-3",
+      "surface": "widget",
+      "family": "calm",
+      "en": "Floating up, like always",
+      "ar": "أطفو للأعلى كالعادة"
+    },
+    {
+      "id": "calm-4",
+      "surface": "widget",
+      "family": "calm",
+      "preds": [
+        "am"
+      ],
+      "en": "Sticky morning. Let's move",
+      "ar": "صباح لزج. هيّا بنا"
+    },
+    {
+      "id": "calm-5",
+      "surface": "widget",
+      "family": "calm",
+      "en": "Poker face: not working",
+      "ar": "وجهي يفضح حماسي"
+    },
+    {
+      "id": "calm-6",
+      "surface": "widget",
+      "family": "calm",
+      "en": "First rain is a drop",
+      "ar": "أول الغيث قطرة"
+    },
+    {
+      "id": "steady-1",
+      "surface": "widget",
+      "family": "steady",
+      "en": "Light load: {{step}}",
+      "ar": "حمل خفيف: {{step}}"
+    },
+    {
+      "id": "steady-2",
+      "surface": "widget",
+      "family": "steady",
+      "en": "Lamp fuel: {{step}}",
+      "ar": "وقود السراج: {{step}}"
+    },
+    {
+      "id": "steady-3",
+      "surface": "widget",
+      "family": "steady",
+      "en": "Jar note: {{step}}",
+      "ar": "ملاحظة الجرّة: {{step}}"
+    },
+    {
+      "id": "steady-4",
+      "surface": "widget",
+      "family": "steady",
+      "en": "Today's bit: {{step}}",
+      "ar": "نصيب اليوم: {{step}}"
+    },
+    {
+      "id": "steady-5",
+      "surface": "widget",
+      "family": "steady",
+      "en": "Easy pour: {{step}}",
+      "ar": "على مهل: {{step}}"
+    },
+    {
+      "id": "steady-6",
+      "surface": "widget",
+      "family": "steady",
+      "en": "First press: {{step}}",
+      "ar": "أول عصرة: {{step}}"
+    },
+    {
+      "id": "wdone-1",
+      "surface": "widget",
+      "family": "done",
+      "en": "Done. Floating happily",
+      "ar": "تمّ. أطفو سعيدًا"
+    },
+    {
+      "id": "wdone-2",
+      "surface": "widget",
+      "family": "done",
+      "en": "Jar informed: done",
+      "ar": "أُبلغت الجرّة: تمّ"
+    },
+    {
+      "id": "wdone-3",
+      "surface": "widget",
+      "family": "done",
+      "en": "Twig fluffed. Done",
+      "ar": "غصني منفوش. تمّ"
+    },
+    {
+      "id": "wdone-4",
+      "surface": "widget",
+      "family": "done",
+      "en": "Splashy kind of done",
+      "ar": "تمّ، والرذاذ في كل مكان"
+    },
+    {
+      "id": "wdone-5",
+      "surface": "widget",
+      "family": "done",
+      "en": "Lamp topped up",
+      "ar": "امتلأ السراج"
+    },
+    {
+      "id": "wdone-6",
+      "surface": "widget",
+      "family": "done",
+      "preds": [
+        "am"
+      ],
+      "en": "Done early. Nice",
+      "ar": "تمّ باكرًا. جميل"
+    }
+  ]
+}

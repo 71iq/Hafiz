@@ -6,6 +6,9 @@
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
   <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" tools:replace="android:maxSdkVersion"/>
   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+  <!-- Engagement 3.13, D-19: reminders at the minute the user chose. Android 14 denies it to new
+       installs until the user allows it in Settings; USE_EXACT_ALARM is not used. -->
+  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
   <uses-permission android:name="android.permission.VIBRATE"/>
   <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="32" tools:replace="android:maxSdkVersion"/>
   <!-- Hafiz picks a profile photo from the library and only plays audio. The image picker and audio
@@ -56,6 +59,12 @@
       </intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/hafiz_widget_medium_info"/>
     </receiver>
+    <receiver android:name=".widget.HafizPageWidgetProvider" android:exported="false" android:label="@string/hafiz_widget_page_label">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/hafiz_widget_page_info"/>
+    </receiver>
     <receiver android:name=".widget.HafizWidgetSystemReceiver" android:exported="false">
       <intent-filter>
         <action android:name="android.intent.action.BOOT_COMPLETED"/>
@@ -63,6 +72,13 @@
         <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
         <action android:name="android.intent.action.TIME_SET"/>
         <action android:name="android.intent.action.LOCALE_CHANGED"/>
+        <action android:name="com.anonymous.hafiz.action.NOTIFICATION_PRESENTED"/>
+      </intent-filter>
+    </receiver>
+    <!-- Engagement 2.8.1, D-40: Later from a reminder's action (the expo-notifications patch) and the widget chip. -->
+    <receiver android:name=".widget.HafizLaterReceiver" android:exported="false">
+      <intent-filter>
+        <action android:name="com.anonymous.hafiz.action.LATER"/>
       </intent-filter>
     </receiver>
     <service android:name="expo.modules.audio.service.AudioControlsService" android:exported="false" android:foregroundServiceType="mediaPlayback">

@@ -1,0 +1,176 @@
+{
+  "description": "The twenty scenarios of ~/re-work/hafiz-baseline-probe/zz-lifecycle-probe.test.ts (01-hafiz-baseline.md appendix E), ported. Today is Thursday 2026-11-12 in Asia/Riyadh with no prayer times. Offsets are days from today.",
+  "fixtures": [
+    {
+      "id": "probe-day0",
+      "title": "Day 0, no history, 03:00",
+      "covers": ["probe:1", "ls:LS-1"],
+      "now": "03:00",
+      "expect": { "headline": "empty", "streak": 0 }
+    },
+    {
+      "id": "probe-day1",
+      "title": "Day 1, yesterday done (streak 1)",
+      "covers": ["probe:2"],
+      "now": "03:00",
+      "history": [{ "on": -1, "status": "done" }],
+      "expect": { "headline": "at_risk", "streak": 1, "graceHeld": 0, "eveningKind": "firstWeek" }
+    },
+    {
+      "id": "probe-streak2",
+      "title": "Days 2 to 3, streak 2",
+      "covers": ["probe:3"],
+      "now": "03:00",
+      "history": [{ "from": -2, "to": -1, "status": "done" }],
+      "expect": { "headline": "at_risk", "streak": 2, "graceHeld": 0, "eveningKind": "firstWeek" }
+    },
+    {
+      "id": "probe-streak3-first-grace",
+      "title": "Streak 3 reached yesterday, first grace",
+      "covers": ["probe:4"],
+      "now": "03:00",
+      "history": [{ "from": -3, "to": -1, "status": "done" }],
+      "expect": { "headline": "at_risk", "streak": 3, "graceHeld": 1, "eveningKind": "firstWeek" }
+    },
+    {
+      "id": "probe-day10",
+      "title": "Day 10 established, open at 03:00",
+      "covers": ["probe:5"],
+      "now": "03:00",
+      "history": [{ "from": -10, "to": -1, "status": "done" }],
+      "expect": { "headline": "at_risk", "streak": 10, "graceHeld": 2, "eveningKind": "graceStake" }
+    },
+    {
+      "id": "probe-at-risk-1900",
+      "title": "At risk tonight, streak 10, 19:00, grace 2",
+      "covers": ["probe:6"],
+      "now": "19:00",
+      "history": [{ "from": -10, "to": -1, "status": "done" }],
+      "expect": { "headline": "at_risk", "streak": 10, "graceHeld": 2, "eveningKind": "graceStake" },
+      "pending": [{ "wp": "WP-10", "rule": "the evening notification draws from the grace-stake family" }]
+    },
+    {
+      "id": "probe-done-today",
+      "title": "Done today, streak 11, 10:00",
+      "covers": ["probe:7"],
+      "now": "10:00",
+      "history": [{ "from": -10, "to": 0, "status": "done" }],
+      "expect": { "headline": "done_today", "streak": 11, "todayStatus": "done" }
+    },
+    {
+      "id": "probe-missed1-short",
+      "title": "Missed yesterday after a streak of 2, no grace, 03:00",
+      "covers": ["probe:8"],
+      "now": "03:00",
+      "history": [{ "from": -3, "to": -2, "status": "done" }],
+      "expect": { "headline": "make_up_open", "streak": 2, "graceHeld": 0 }
+    },
+    {
+      "id": "probe-missed1-grace",
+      "title": "Missed yesterday after a streak of 10, grace held, 03:00",
+      "covers": ["probe:9", "ls:LS-5"],
+      "now": "03:00",
+      "history": [{ "from": -11, "to": -2, "status": "done" }],
+      "expect": { "headline": "make_up_open", "streak": 10, "graceHeld": 2 }
+    },
+    {
+      "id": "probe-missed1-after-cutoff",
+      "title": "Missed yesterday, streak 10, grace held, 13:00 after the cutoff",
+      "covers": ["probe:10"],
+      "now": "13:00",
+      "history": [{ "from": -11, "to": -2, "status": "done" }],
+      "expect": { "headline": "at_risk", "graceHeld": 1, "eveningKind": "milestone" }
+    },
+    {
+      "id": "probe-missed1-after-cutoff-8",
+      "title": "Missed yesterday, streak 8, one grace held, 13:00",
+      "covers": ["probe:11"],
+      "now": "13:00",
+      "history": [{ "from": -9, "to": -2, "status": "done" }],
+      "expect": { "headline": "at_risk", "graceHeld": 0, "eveningKind": "streakStake" }
+    },
+    {
+      "id": "probe-missed3-long",
+      "title": "Missed 3, streak 10 ended 4 days ago",
+      "covers": ["probe:12"],
+      "now": "03:00",
+      "history": [{ "from": -13, "to": -4, "status": "done" }],
+      "expect": { "headline": "make_up_open" }
+    },
+    {
+      "id": "probe-missed3-short",
+      "title": "Missed 3, streak 4 ended 4 days ago",
+      "covers": ["probe:13"],
+      "now": "03:00",
+      "history": [{ "from": -7, "to": -4, "status": "done" }],
+      "expect": { "headline": "fresh_start" }
+    },
+    {
+      "id": "probe-missed7",
+      "title": "Missed 7, streak 10 ended 8 days ago",
+      "covers": ["probe:14"],
+      "now": "03:00",
+      "history": [{ "from": -17, "to": -8, "status": "done" }],
+      "expect": { "headline": "fresh_start" }
+    },
+    {
+      "id": "probe-missed30",
+      "title": "Missed 30, streak 10 ended 31 days ago",
+      "covers": ["probe:15"],
+      "now": "03:00",
+      "history": [{ "from": -40, "to": -31, "status": "done" }],
+      "expect": { "headline": "fresh_start" }
+    },
+    {
+      "id": "probe-returning",
+      "title": "Returning after 10 days, done today",
+      "covers": ["probe:16"],
+      "now": "10:00",
+      "history": [
+        { "from": -20, "to": -11, "status": "done" },
+        { "on": 0, "status": "done" }
+      ],
+      "expect": { "headline": "done_today", "todayStatus": "done" },
+      "pending": [{ "wp": "WP-17", "rule": "the return day shows the return card and A21 at session end" }]
+    },
+    {
+      "id": "probe-earnback-day2",
+      "title": "Earn-back window day 2, recited on day 1, 03:00",
+      "covers": ["probe:17"],
+      "now": "03:00",
+      "history": [
+        { "from": -12, "to": -3, "status": "done" },
+        { "on": -1, "status": "done" }
+      ],
+      "expect": { "headline": "at_risk" }
+    },
+    {
+      "id": "probe-never-active-backoff",
+      "title": "Never active but set up, back-off level 2 after 20 ignored",
+      "covers": ["probe:18"],
+      "now": "03:00",
+      "backoff": { "level": 2, "ignored": 20 },
+      "setupDaysAgo": 60,
+      "expect": { "headline": "empty" }
+    },
+    {
+      "id": "probe-kahf-late",
+      "title": "Opt-in Kahf and bedtime, streak 10, planned Thursday 03:00",
+      "covers": ["probe:19"],
+      "now": "03:00",
+      "history": [{ "from": -10, "to": -1, "status": "done" }],
+      "prefs": { "late_reminder": true, "friday_kahf": true },
+      "expect": { "headline": "at_risk", "streak": 10, "graceHeld": 2 }
+    },
+    {
+      "id": "probe-second-sitting",
+      "title": "Second sitting at 20:45, streak 10, review left",
+      "covers": ["probe:20"],
+      "now": "03:00",
+      "history": [{ "from": -10, "to": -1, "status": "done" }],
+      "prefs": { "reviewAt": "20:45" },
+      "plan": { "kind": "pages", "pagesLeft": 2, "minutesLeft": 10, "reviewLeft": true },
+      "expect": { "headline": "at_risk", "streak": 10 }
+    }
+  ]
+}

@@ -1,285 +1,103 @@
 import { addDays, type LocalDate } from "@/lib/habit/dates";
-import type { EarnBack } from "@/lib/habit/earn-back";
-import type { HabitHeadline, HabitSnapshot } from "@/lib/habit/snapshot";
+import type { HabitDay } from "@/lib/habit/types";
+import { PAGE_UNITS } from "@/lib/habit/minimum";
 import { strings } from "@/lib/i18n/strings";
-import { formatMinutes, formatNumber, formatPages } from "@/lib/i18n/count";
-import type { DayClock } from "@/lib/notifications/clock";
-import type { HabitProjection } from "@/lib/notifications/habit-projection";
+import type { RealDeadline } from "@/lib/engagement/deadline";
 import {
-  describeWidgetEntry,
   formatWidgetDate,
   joinSentences,
-  widgetArt,
-  widgetUrgencyAt,
+  WIDGET_LINE_MAX,
+  WIDGET_NOTE_MAX,
+  WIDGET_POSE_SETS,
+  widgetLevel,
+  widgetPose,
   widgetVariant,
   widgetWeek,
-  type WidgetPlanFacts,
 } from "@/lib/widget/copy";
-import { WIDGET_STATES, type WidgetEntryContent, type WidgetState } from "@/lib/widget/types";
+import { buildWidgetTimeline } from "@/lib/widget/timeline";
+import type { MonthGoal } from "@/lib/engagement/month";
+import { WIDGET_STATES, type WidgetEntry, type WidgetState } from "@/lib/widget/types";
+import {
+  at,
+  CLOCK,
+  D,
+  days,
+  entryAt,
+  entryTexts,
+  pagePlan,
+  prayerTimes,
+  widgetInput,
+  type WidgetOptions,
+} from "../jest/widget-input";
 
-const OFFSET_MS = 3 * 60 * 60_000;
-const CLOCK: DayClock = {
-  at: (date, minutes) => new Date(Date.parse(`${date}T00:00:00Z`) + minutes * 60_000 - OFFSET_MS),
-  dateOf: (at) => new Date(at.getTime() + OFFSET_MS).toISOString().slice(0, 10),
-  minutesOf: (at) => {
-    const local = new Date(at.getTime() + OFFSET_MS);
-    return local.getUTCHours() * 60 + local.getUTCMinutes();
-  },
-  weekdayOf: (date) => new Date(`${date}T00:00:00Z`).getUTCDay(),
-};
-const D: LocalDate = "2026-11-23";
-const EVENING_STARTS = (date: LocalDate) => CLOCK.at(date, 21 * 60);
-const MORNING = CLOCK.at(D, 9 * 60);
-const EVENING = CLOCK.at(D, 21 * 60);
+const done = (from: LocalDate, to: LocalDate) => days("done", from, to);
+const day = (localDate: LocalDate, status: HabitDay["status"]): HabitDay => ({ localDate, status, fullMet: false });
 
-type Values = Readonly<{
-  length: number;
-  longest: number;
-  graceHeld: number;
-  graceUsed: boolean;
-  brokenLength: number;
-  daysDone: number;
-  cutoffMinutes: number;
-  until: LocalDate;
-  pagesLeft: number;
-  minutesLeft: number;
-}>;
-
-/** The longest realistic values: a streak of 9999 days, the whole mushaf left, a late cutoff, December. */
-const EXTREME: Values = {
-  length: 9999,
-  longest: 9999,
-  graceHeld: 2,
-  graceUsed: true,
-  brokenLength: 9999,
-  daysDone: 2,
-  cutoffMinutes: 12 * 60 + 59,
-  until: "2026-12-28",
-  pagesLeft: 604,
-  minutesLeft: 3020,
+/** A history and instant that lead to each state on Monday D, with a page plan where it matters. */
+const SCENARIOS: Record<WidgetState, WidgetOptions> = {
+  begin: { days: [], plan: pagePlan(D, 3) },
+  fresh_start: { days: done("2026-11-01", "2026-11-15") },
+  open_day: { days: done("2026-11-11", "2026-11-22") },
+  open_evening: { days: done("2026-09-01", "2026-11-22"), now: at(D, 21, 30) },
+  rest: { days: done("2026-09-01", "2026-11-22"), now: at(D, 23, 30) },
+  make_up: { days: done("2026-11-11", "2026-11-21") },
+  earn_back_open: { days: done("2026-11-08", "2026-11-19"), now: at(D, 13) },
+  earn_back_done: { days: [...done("2026-11-08", "2026-11-19"), day(D, "done")], now: at(D, 13) },
+  done: { days: done("2026-11-11", D) },
+  welcome: { days: [...done("2026-11-01", "2026-11-10"), day(D, "done")] },
+  safe: { days: done("2026-11-11", D), plan: pagePlan(D, 3) },
+  milestone: { days: done("2026-11-17", D) },
+  day_off: { days: [...done("2026-11-11", "2026-11-22"), day(D, "excused")] },
 };
 
-/** Values that cannot appear by accident, for the Show numbers check. */
-const DISTINCT: Values = {
-  length: 4321,
-  longest: 8765,
-  graceHeld: 2,
-  graceUsed: true,
-  brokenLength: 5432,
-  daysDone: 2,
-  cutoffMinutes: 12 * 60 + 30,
-  until: "2026-11-25",
-  pagesLeft: 37,
-  minutesLeft: 185,
-};
-
-function earnBack(values: Values): EarnBack {
-  return {
-    brokenLength: values.brokenLength,
-    lastDay: "2026-11-20",
-    windowStart: "2026-11-22",
-    windowEnd: "2026-11-24",
-    daysDone: values.daysDone,
-    fullDone: 0,
-    succeeded: false,
-    restoreDays: [],
-  };
+function entryFor(state: WidgetState, options: WidgetOptions = {}): WidgetEntry {
+  const scenario = { ...SCENARIOS[state], ...options };
+  const timeline = buildWidgetTimeline(widgetInput(scenario));
+  return entryAt(timeline, scenario.now ?? at(D, 9));
 }
 
-/** A projection whose snapshot leads to `state` at `at`, with `values` in every field the copy reads. */
-function projectionFor(
-  state: WidgetState,
-  values: Values,
-): { projection: HabitProjection; at: Date; reviewLeft: boolean } {
-  const milestoneLength = values.length >= 400 ? Math.floor(values.length / 100) * 100 : 7;
-  const headlines: Record<WidgetState, HabitHeadline> = {
-    begin: { kind: "empty" },
-    fresh_start: { kind: "fresh_start", longest: values.longest },
-    open_day: { kind: "at_risk", length: values.length },
-    open_evening: { kind: "at_risk", length: values.length },
-    make_up: { kind: "make_up_open", length: values.length, cutoff: CLOCK.at(D, values.cutoffMinutes) },
-    earn_back_open: { kind: "earn_back", earnBack: earnBack(values) },
-    earn_back_done: { kind: "earn_back", earnBack: earnBack(values) },
-    done: { kind: "done_today", length: values.length === 7 ? 8 : values.length },
-    safe: { kind: "done_today", length: values.length === 7 ? 8 : values.length },
-    milestone: { kind: "done_today", length: milestoneLength },
-    kept: { kind: "excused_today", length: values.length },
-    paused: { kind: "paused", length: values.length, until: values.until },
-  };
-  const headline = headlines[state];
-  // While earning back, the new run counts the days recited since the break; today is one of them once done.
-  const length = "length" in headline ? headline.length : state === "earn_back_done" ? values.daysDone : 0;
-  const snapshot: HabitSnapshot = {
-    today: D,
-    streak: {
-      length,
-      startDay: length > 0 ? "2000-01-01" : null,
-      lastCoveredDay: length > 0 ? D : null,
-      todayStatus: state === "earn_back_done" || headline.kind === "done_today" ? "done" : null,
-      doneToday: state === "earn_back_done" || headline.kind === "done_today",
-      atRisk: headline.kind === "at_risk",
-      makeUpPending: headline.kind === "make_up_open",
-    },
-    headline,
-    longest: values.longest,
-    graceHeld: values.graceHeld,
-    recentGraceDay: values.graceUsed ? "2026-11-22" : null,
-    goal: null,
-    nextMilestone: 10_000,
-    tier: 6,
-  };
-  return {
-    projection: { snapshot, days: [] },
-    at: state === "open_evening" ? EVENING : MORNING,
-    reviewLeft: state === "safe",
-  };
-}
-
-function describe1(
-  state: WidgetState,
-  values: Values,
-  language: "en" | "ar",
-  showNumbers: boolean,
-  reviewLeft?: boolean,
-  atMinutes?: number,
-  finishedAtMinutes?: number,
-): WidgetEntryContent {
-  const { projection, at: stateAt, reviewLeft: stateReviewLeft } = projectionFor(state, values);
-  const at = atMinutes === undefined ? stateAt : CLOCK.at(D, atMinutes);
-  const plan: WidgetPlanFacts = {
-    date: D,
-    plan: "pages",
-    reviewLeft: reviewLeft ?? stateReviewLeft,
-    pagesLeft: values.pagesLeft,
-    minutesLeft: values.minutesLeft,
-    moreDueAt: null,
-  };
-  const entry = describeWidgetEntry(projection, at, {
-    clock: CLOCK,
-    eveningStartsAt: EVENING_STARTS,
-    plan,
-    language,
-    showZayt: true,
-    showNumbers,
-    todayFinishedAt: finishedAtMinutes === undefined ? null : CLOCK.at(D, finishedAtMinutes),
-  });
-  expect(entry.state).toBe(state);
-  return entry;
-}
-
-const texts = (entry: WidgetEntryContent) =>
-  [entry.count, entry.line, entry.note, entry.contentDescription].filter((value): value is string => value !== null);
-
-/** Every state, both languages, Show numbers on and off, and for milestones both review-left cases. */
-function* everyEntry(values: Values) {
+/** Every state, both languages, Show numbers and Show streak on and off. */
+function* everyEntry(extra: WidgetOptions = {}) {
   for (const language of ["en", "ar"] as const) {
     for (const showNumbers of [true, false]) {
-      for (const state of WIDGET_STATES) {
-        const reviewCases = state === "milestone" ? [false, true] : [undefined];
-        for (const reviewLeft of reviewCases) {
-          yield { language, showNumbers, state, entry: describe1(state, values, language, showNumbers, reviewLeft) };
+      for (const showStreak of [true, false]) {
+        for (const state of WIDGET_STATES) {
+          const timeline = buildWidgetTimeline(
+            widgetInput({ ...SCENARIOS[state], language, showNumbers, showStreak, ...extra }),
+          );
+          for (const entry of timeline.entries) yield { language, showNumbers, showStreak, state, entry };
         }
       }
     }
   }
 }
 
-describe("widget copy rules (spec 4.3)", () => {
-  it("keeps lines to 30 and notes to 40 characters with realistic extremes", () => {
-    for (const cutoffMinutes of [0, 11 * 60 + 11, 12 * 60 + 59, 23 * 60 + 59]) {
-      for (const until of ["2026-01-01", "2026-09-28", "2026-12-28"]) {
-        for (const { language, state, entry } of everyEntry({ ...EXTREME, cutoffMinutes, until })) {
-          const where = `${language} ${state}`;
-          expect({ where, line: (entry.line ?? "").length <= 30 }).toEqual({ where, line: true });
-          expect({ where, note: (entry.note ?? "").length <= 40 }).toEqual({ where, note: true });
-          expect(entry.count === null || entry.count.length <= 12).toBe(true);
-          expect(entry.contentDescription.length).toBeLessThanOrEqual(400);
-        }
-      }
-    }
+describe("engagement 4.2 states", () => {
+  it("reaches every state from its scenario", () => {
+    for (const state of WIDGET_STATES) expect([state, entryFor(state).state]).toEqual([state, state]);
   });
 
-  it("never names an excuse, leaves no placeholder and uses each language's digits", () => {
-    for (const values of [EXTREME, DISTINCT]) {
-      for (const { language, state, entry } of everyEntry(values)) {
-        for (const text of texts(entry)) {
-          const where = `${language} ${state}: ${text}`;
-          expect({ where, excuse: /excus|عذر|معذور|illness|travel|menstruation|مرض|سفر|حيض/i.test(text) }).toEqual({
-            where,
-            excuse: false,
-          });
-          expect({ where, placeholder: text.includes("{{") }).toEqual({ where, placeholder: false });
-          const wrongDigits = language === "ar" ? /[0-9]/ : /[٠-٩]/;
-          expect({ where, wrongDigits: wrongDigits.test(text) }).toEqual({ where, wrongDigits: false });
-        }
-      }
-    }
-  });
-
-  it("keeps every figure out of the text and label when Show numbers is off", () => {
-    for (const { language, showNumbers, state, entry } of everyEntry(DISTINCT)) {
-      if (showNumbers) continue;
-      const s = strings[language];
-      const where = `${language} ${state}: ${texts(entry).join(" | ")}`;
-      expect({ where, count: entry.count }).toEqual({ where, count: null });
-      expect({ where, line: entry.line !== null }).toEqual({ where, line: true });
-      for (const text of texts(entry)) {
-        expect({ where, length: text.includes(formatNumber(DISTINCT.length, language)) }).toEqual({
-          where,
-          length: false,
-        });
-        expect({ where, longest: text.includes(formatNumber(DISTINCT.longest, language)) }).toEqual({
-          where,
-          longest: false,
-        });
-        expect({ where, broken: text.includes(formatNumber(DISTINCT.brokenLength, language)) }).toEqual({
-          where,
-          broken: false,
-        });
-        expect({ where, pages: text.includes(formatPages(DISTINCT.pagesLeft, language)) }).toEqual({
-          where,
-          pages: false,
-        });
-        expect({ where, minutes: text.includes(formatMinutes(DISTINCT.minutesLeft, language)) }).toEqual({
-          where,
-          minutes: false,
-        });
-      }
-      expect(
-        entry.note === null ||
-          ![s.habitGraceHeld.split("{{")[0], s.habitLongest.split("{{")[0]].some((prefix) =>
-            entry.note!.startsWith(prefix),
-          ),
-      ).toBe(true);
-      if (state === "earn_back_open") {
-        expect(entry.line).toBe(s.widgetEarnBackHeadlinePlain);
-        expect(entry.contentDescription).toContain(s.widgetEarnBackDetailPlain);
-      }
-      if (state === "earn_back_done") {
-        expect(entry.line).toBe(s.widgetEarnBackDoneHeadlinePlain);
-        expect(entry.contentDescription).toContain(s.widgetEarnBackDoneDetailPlain);
-      }
-    }
-  });
-
-  it("chooses the scene, Zayt, flame and tap of each state (spec 4.2, 4.6)", () => {
-    const expected: Record<WidgetState, [string, readonly string[], string, string]> = {
-      begin: ["dawn", ["wave"], "out", "wird"],
-      fresh_start: ["dawn", ["lonely"], "out", "wird"],
-      open_day: ["morning", ["rest", "wave"], "unlit", "wird"],
-      open_evening: ["dusk", ["worried", "fretful"], "unlit", "wird"],
-      make_up: ["dawn_rose", ["worried", "fretful"], "unlit", "wird"],
-      earn_back_open: ["morning", ["rest", "wave"], "out", "wird"],
-      earn_back_done: ["sunrise", ["open"], "lit", "wird"],
-      done: ["radiant", ["shimmer"], "lit", "wird"],
-      safe: ["radiant", ["warm"], "lit", "wird"],
-      milestone: ["milestone", ["milestone"], "lit", "wird"],
-      kept: ["calm", ["sit"], "lit", "home"],
-      paused: ["calm", ["sit"], "unlit", "home"],
+  it("chooses the sky, Zayt's set, the lamp and the tap of each state (4.2 to 4.4)", () => {
+    const expected: Record<WidgetState, [string, string, string, string]> = {
+      begin: ["morning", "calm", "unlit", "wird"],
+      // A fresh start after 7 or more days away opens Home, whose welcome back opens the step (7.4).
+      fresh_start: ["morning", "welcome", "unlit", "home"],
+      open_day: ["morning", "calm", "unlit", "wird"],
+      open_evening: ["dusk", "eager", "glow", "wird"],
+      rest: ["midnight", "rest", "unlit", "wird"],
+      make_up: ["dawn", "calm", "unlit", "wird"],
+      earn_back_open: ["day", "calm", "unlit", "wird"],
+      earn_back_done: ["radiant", "done", "lit", "wird"],
+      done: ["radiant", "done", "lit", "wird"],
+      welcome: ["sunrise", "welcome", "lit", "wird"],
+      safe: ["radiant", "done", "lit", "wird"],
+      milestone: ["milestone", "milestone", "lit", "wird"],
+      day_off: ["calm", "dayOff", "outline", "home"],
     };
     for (const state of WIDGET_STATES) {
-      const entry = describe1(state, DISTINCT, "en", true);
-      const [scene, poses, flame, tap] = expected[state];
+      const entry = entryFor(state);
+      const [scene, set, flame, tap] = expected[state];
+      const poses: readonly string[] = WIDGET_POSE_SETS[set as keyof typeof WIDGET_POSE_SETS];
       expect([state, entry.scene, poses.includes(entry.pose!), entry.flame, entry.tap]).toEqual([
         state,
         scene,
@@ -288,226 +106,340 @@ describe("widget copy rules (spec 4.3)", () => {
         tap,
       ]);
     }
-    expect(describe1("milestone", DISTINCT, "en", true, true).tap).toBe("wird");
   });
 
-  it("escalates an open day's sky, Zayt and line as midnight nears, and turns a done night gold", () => {
-    const at = (minutes: number) =>
-      describe1(minutes >= 21 * 60 ? "open_evening" : "open_day", DISTINCT, "en", true, undefined, minutes);
-    const days = "4,321\u00A0days";
-    const rows = [
-      [9 * 60, "calm", "morning", ["rest", "wave"], [strings.en.widgetLineCalm, strings.en.widgetOpenHeadline]],
-      [12 * 60 + 30, "steady", "day", ["eager", "wave"], [strings.en.widgetLineDay, strings.en.widgetLineSteady]],
-      [16 * 60 + 30, "nudge", "golden", ["impatient", "warm"], [`Keep your ${days}`, `Don't break ${days}`]],
-      [21 * 60, "urgent", "dusk", ["worried", "fretful"], [`Save your ${days}`, strings.en.widgetLineUrgent2]],
-      [
-        22 * 60 + 30,
-        "critical",
-        "night",
-        ["anxious_halo", "nervous_halo"],
-        [strings.en.widgetLineCritical, `${days} at stake!`],
-      ],
-      [
-        23 * 60 + 30,
-        "last",
-        "midnight",
-        ["panicked_halo", "frantic_halo"],
-        [strings.en.widgetLineLast, `Now, or lose ${days}`],
-      ],
-    ] as const;
-    for (const [minutes, urgency, scene, poses, lines] of rows) {
-      const entry = at(minutes);
-      expect([minutes, entry.urgency, entry.scene, (poses as readonly string[]).includes(entry.pose!)]).toEqual([
-        minutes,
-        urgency,
-        scene,
-        true,
-      ]);
-      expect([minutes, (lines as readonly string[]).includes(entry.line!)]).toEqual([minutes, true]);
+  it("opens Home from a fresh start only after 7 or more days away, and the step after a shorter gap (7.4)", () => {
+    const away = entryFor("fresh_start");
+    expect(away).toMatchObject({ state: "fresh_start", tap: "home" });
+    expect(away.contentDescription.endsWith(`${strings.en["w.a11y.home"]}.`)).toBe(true);
+    const short = entryFor("fresh_start", { days: done(addDays(D, -6), addDays(D, -5)), now: at(D, 14) });
+    expect(short).toMatchObject({ state: "fresh_start", tap: "wird" });
+    // LS-E (2.6): Home shows no welcome back while the wird is kept elsewhere, so the tap opens the step.
+    expect(entryFor("fresh_start", { elsewhere: true })).toMatchObject({ state: "fresh_start", tap: "wird" });
+  });
+
+  it("gives begin and fresh starts no count, never 0, and earn-back the streak Home shows (P-05)", () => {
+    expect(entryFor("begin").count).toBeNull();
+    expect(entryFor("fresh_start").count).toBeNull();
+    // The broken run is not the streak: a window with nothing recited yet shows no count.
+    expect(entryFor("earn_back_open").count).toBeNull();
+    expect(entryFor("earn_back_done").count).toBe("1");
+    expect(entryFor("earn_back_done", { language: "ar" }).count).toBe("١");
+  });
+
+  it("gives day_off one line for excused days, rest days, pauses and kept_today, never naming a reason", () => {
+    const excused = entryFor("day_off");
+    const paused = entryFor("day_off", {
+      days: [...done("2026-11-11", "2026-11-22"), day(D, "paused")],
+      pause: { start: D, end: addDays(D, 2) },
+    });
+    for (const entry of [excused, paused]) {
+      expect(entry).toMatchObject({ state: "day_off", line: strings.en["w.dayoff"], scene: "calm", flame: "outline" });
     }
-    const doneLate = describe1("done", DISTINCT, "en", true, undefined, 22 * 60 + 30, 21 * 60);
-    expect([doneLate.urgency, doneLate.scene, doneLate.pose]).toEqual(["none", "radiant_night", "relieved_halo"]);
-    const beginLate = describe1("begin", DISTINCT, "en", true, undefined, 21 * 60 + 30);
-    expect([beginLate.scene, beginLate.pose]).toEqual(["night", "glow_halo"]);
   });
 
-  it("counts the make-up window down to its cutoff on a reddening dawn, with a last chance from four hours before", () => {
-    const at = (minutes: number) => describe1("make_up", DISTINCT, "en", true, undefined, minutes);
-    expect([at(8 * 60).urgency, at(8 * 60).scene, at(8 * 60).line]).toEqual([
-      "nudge",
-      "dawn",
-      "Make up by 12:30\u00A0PM",
-    ]);
-    expect([at(10 * 60).urgency, at(10 * 60).scene, at(10 * 60).line]).toEqual([
-      "urgent",
-      "dawn_rose",
-      "Last chance: 12:30\u00A0PM",
-    ]);
-    expect(["worried", "fretful"]).toContain(at(10 * 60).pose);
-    // The dawn turns red in the last two hours before the cutoff.
-    expect([at(11 * 60).urgency, at(11 * 60).scene, at(12 * 60).urgency, at(12 * 60).scene]).toEqual([
-      "critical",
-      "dawn_red",
-      "last",
-      "dawn_red",
-    ]);
-    expect(["anxious", "nervous"]).toContain(at(11 * 60).pose);
-    expect(["panicked", "frantic"]).toContain(at(12 * 60).pose);
+  it("lights the lamp and today's mark when today was recited while yesterday awaits a make-up", () => {
+    const entry = entryFor("make_up", { days: [...done("2026-11-11", "2026-11-21"), day(D, "done")] });
+    expect([entry.state, entry.flame, entry.week[6].mark]).toEqual(["make_up", "lit", "lit"]);
   });
+});
 
-  it("shows the relieved face only after a late finish, by night", () => {
-    const evening = (finishedAt?: number) =>
-      describe1("done", DISTINCT, "en", true, undefined, 23 * 60, finishedAt).pose;
-    // Under four hours left at the finish is late; 20:00 is exactly four hours before midnight.
-    expect([evening(7 * 60), evening(19 * 60 + 59), evening(20 * 60), evening(22 * 60 + 50)]).toEqual([
-      "shimmer_halo",
-      "shimmer_halo",
-      "relieved_halo",
-      "relieved_halo",
+describe("engagement 8.7 lines", () => {
+  it("keeps lines to 30 and notes to 40 at the worst-case values, in every state and language", () => {
+    const extreme: WidgetOptions = {
+      prayers: (date) => {
+        // Dhuhr at 12:59 makes the longest cutoff, "12:59 PM" / "١٢:٥٩ م".
+        const times = prayerTimes(date);
+        return { ...times, dhuhr: CLOCK.at(date, 12 * 60 + 59) };
+      },
+      minimum: { pages: 0.25, minutes: 5 },
+    };
+    // A 9,999-day history for the states that print the count; the rest at their own history.
+    const counted: ReadonlySet<WidgetState> = new Set<WidgetState>([
+      "open_evening",
+      "make_up",
+      "done",
+      "earn_back_open",
     ]);
-    // An unknown finish, or a time from another day, is not late.
-    expect(evening()).toBe("shimmer_halo");
-    expect(evening(-60)).toBe("shimmer_halo");
-    // By day the done scene stays radiant; a milestone keeps its own still.
-    expect(describe1("done", DISTINCT, "en", true, undefined, 15 * 60, 9 * 60).pose).toBe("shimmer");
-    expect(describe1("milestone", DISTINCT, "en", true, undefined, 23 * 60, 22 * 60).pose).toBe("milestone");
-  });
-
-  it("never shows the face of the level before on the same day", () => {
-    const levels = ["calm", "steady", "nudge", "urgent", "critical", "last"] as const;
-    for (let offset = 0; offset < 60; offset += 1) {
-      const date = addDays(D, offset);
-      for (const state of ["open_day", "make_up"] as const) {
-        const poses = levels.map((level) => widgetArt(state, level, false, date)[1]);
-        for (let index = 1; index < poses.length; index += 1) {
-          expect([date, state, index, poses[index] === poses[index - 1]]).toEqual([date, state, index, false]);
+    for (const state of WIDGET_STATES) {
+      const scenario = SCENARIOS[state];
+      const first = scenario.days?.[0]?.localDate;
+      const long =
+        first && counted.has(state)
+          ? [...done(addDays(first, -9_999), addDays(first, -1)), ...scenario.days!]
+          : scenario.days;
+      for (const language of ["en", "ar"] as const) {
+        const timeline = buildWidgetTimeline(widgetInput({ ...scenario, ...extreme, days: long, language }));
+        for (const entry of timeline.entries) {
+          const where = `${language} ${entry.state} ${entry.line}`;
+          expect([where, (entry.line ?? "").length <= WIDGET_LINE_MAX]).toEqual([where, true]);
+          expect([where, (entry.note ?? "").length <= WIDGET_NOTE_MAX]).toEqual([where, true]);
+          expect([where, entry.contentDescription.length <= 400, (entry.count ?? "").length <= 12]).toEqual([
+            where,
+            true,
+            true,
+          ]);
         }
       }
     }
   });
 
-  it("names no figure in an urgent line when Show numbers is off", () => {
-    const entry = describe1("open_evening", DISTINCT, "en", false, undefined, 23 * 60 + 30);
-    expect([strings.en.widgetLineLast, strings.en.widgetLineLast2Plain]).toContain(entry.line);
-  });
-
-  it("shows a zero streak as 0 with an unlit flame, in each language's digits", () => {
-    for (const state of ["begin", "fresh_start"] as const) {
-      const english = describe1(state, DISTINCT, "en", true);
-      const arabic = describe1(state, DISTINCT, "ar", true);
-      expect([state, english.count, arabic.count, english.flame, english.tier]).toEqual([state, "0", "٠", "out", 0]);
-      expect(english.line).not.toBeNull();
+  it("never names an excuse, leaves no placeholder and uses each language's digits", () => {
+    for (const { language, state, entry } of everyEntry()) {
+      for (const text of entryTexts(entry)) {
+        const where = `${language} ${state}: ${text}`;
+        expect([where, /excus|عذر|معذور|illness|travel|menstruation|مرض|سفر|حيض/i.test(text)]).toEqual([where, false]);
+        expect([where, text.includes("{{")]).toEqual([where, false]);
+        expect([where, (language === "ar" ? /[0-9]/ : /[٠-٩]/).test(text)]).toEqual([where, false]);
+      }
     }
-    expect(describe1("begin", DISTINCT, "en", true).line).toBe(strings.en.widgetLineBegin);
   });
 
-  it("drops the words a lit flame already says, and keeps a line when numbers are hidden", () => {
-    expect(describe1("done", DISTINCT, "en", true).line).toBeNull();
-    expect(describe1("milestone", DISTINCT, "en", true).line).toBeNull();
-    expect(describe1("milestone", DISTINCT, "en", true, true).line).toBe(strings.en.widgetLineSafe);
-    expect(describe1("done", DISTINCT, "en", false).line).toBe(strings.en.widgetLineDone);
-    expect(describe1("done", DISTINCT, "en", true).contentDescription).toContain(strings.en.habitDoneToday);
+  it("keeps every figure of the user's out of the text and label when Show numbers is off", () => {
+    for (const { language, showNumbers, state, entry } of everyEntry({ plan: pagePlan(D, 37) })) {
+      if (showNumbers) continue;
+      const where = `${language} ${state}: ${entryTexts(entry).join(" | ")}`;
+      expect([where, entry.count]).toEqual([where, null]);
+      // The earn-back path names the way back (8.2.9), a rule's figure, not the user's.
+      if (entry.state.startsWith("earn_back")) continue;
+      for (const text of entryTexts(entry)) expect([where, /[0-9٠-٩]/.test(text)]).toEqual([where, false]);
+    }
   });
 
-  it("gives the lit flame the streak's stage and leaves Zayt out when Show Zayt is off", () => {
-    expect(describe1("done", { ...DISTINCT, length: 6 }, "en", true).tier).toBe(0);
-    expect(describe1("done", { ...DISTINCT, length: 31 }, "en", true).tier).toBe(3);
-    expect(describe1("done", { ...DISTINCT, length: 401 }, "en", true).tier).toBe(6);
-    const { projection, at } = projectionFor("done", DISTINCT);
-    const plain = describeWidgetEntry(projection, at, {
-      clock: CLOCK,
-      eveningStartsAt: EVENING_STARTS,
-      plan: { date: D, plan: "none", reviewLeft: false, pagesLeft: 0, minutesLeft: 0, moreDueAt: null },
-      language: "en",
-      showZayt: false,
-      showNumbers: true,
-      todayFinishedAt: null,
-    });
-    expect([plain.pose, plain.scene]).toEqual([null, "radiant"]);
-  });
-});
-
-describe("the widget's urgency levels (spec 4.6)", () => {
-  const deadline = CLOCK.at("2026-11-24", 0);
-  const level = (hoursLeft: number) => widgetUrgencyAt(new Date(deadline.getTime() - hoursLeft * 3_600_000), deadline);
-
-  it("steps up at 12, 8, 4, 2 and 1 hours left", () => {
-    expect([13, 12, 9, 8, 5, 4, 3, 2, 1.5, 1, 0.25].map(level)).toEqual([
-      "calm",
-      "steady",
-      "steady",
-      "nudge",
-      "nudge",
-      "urgent",
-      "urgent",
-      "critical",
-      "critical",
-      "last",
-      "last",
-    ]);
-  });
-
-  it("picks the same variant for a date and level every time, and spreads variants over days", () => {
-    expect(widgetVariant(D, "calm", 2)).toBe(widgetVariant(D, "calm", 2));
-    const picks = new Set(Array.from({ length: 14 }, (_, day) => widgetVariant(addDays(D, day), "calm", 2)));
-    expect(picks).toEqual(new Set([0, 1]));
-    // Two levels with two options each do not flip together from day to day.
-    const together = Array.from({ length: 60 }, (_, day) => addDays(D, day)).filter(
-      (date) => widgetVariant(date, "open:urgent", 2) === widgetVariant(date, "open:critical", 2),
-    ).length;
-    expect(together).toBeGreaterThan(15);
-    expect(together).toBeLessThan(45);
-  });
-});
-
-describe("review findings: today's recitation, restored days and the spoken line", () => {
-  it("lights the flame and today's mark when today was recited while yesterday awaits a make-up", () => {
-    const { projection, at } = projectionFor("make_up", DISTINCT);
-    const recited: HabitProjection = {
-      snapshot: {
-        ...projection.snapshot,
-        streak: { ...projection.snapshot.streak, doneToday: true, todayStatus: "done" },
-      },
-      days: [{ localDate: D, status: "done", fullMet: false }],
-    };
-    const entry = describeWidgetEntry(recited, at, {
-      clock: CLOCK,
-      eveningStartsAt: EVENING_STARTS,
-      plan: { date: D, plan: "none", reviewLeft: false, pagesLeft: 0, minutesLeft: 0, moreDueAt: null },
-      language: "en",
-      showZayt: true,
-      showNumbers: true,
-      todayFinishedAt: null,
-    });
-    expect([entry.state, entry.flame, entry.week[6].mark]).toEqual(["make_up", "lit", "lit"]);
-  });
-
-  it("speaks the line the screen shows in every state, once, in both languages", () => {
-    for (const { language, state, entry } of everyEntry(DISTINCT)) {
+  it("speaks the line the screen shows, once, in every state and language", () => {
+    for (const { language, state, entry } of everyEntry()) {
       if (entry.line === null) continue;
       const where = `${language} ${state}`;
-      expect({ where, spoken: entry.contentDescription.includes(entry.line) }).toEqual({ where, spoken: true });
-      expect({ where, once: entry.contentDescription.split(entry.line).length - 1 }).toEqual({ where, once: 1 });
+      expect([where, entry.contentDescription.split(entry.line).length - 1]).toEqual([where, 1]);
     }
   });
 
-  it("speaks the line the screen shows in the last hour, in both languages", () => {
-    for (const language of ["en", "ar"] as const) {
-      const entry = describe1("open_evening", DISTINCT, language, true, undefined, 23 * 60 + 20);
-      expect(entry.urgency).toBe("last");
-      expect(entry.contentDescription).toContain(entry.line!);
-      expect(entry.contentDescription).not.toContain(strings[language].notifTitleLate);
+  it("with Show streak off counts wird days, says so aloud and shows no stake line (6.10, D-17)", () => {
+    const entry = entryFor("open_evening", { showStreak: false });
+    // 83 wird days from September 1 to November 22.
+    expect(entry.count).toBe("83");
+    expect(entry.contentDescription).toContain("83 wird days so far");
+    expect(entry.contentDescription).not.toMatch(/Streak/);
+    expect(["calm", "steady"]).toContain(entry.level);
+    const graceOrEager = Object.keys(strings.en).filter((key) => /^w\.(graceStake|eager|antsy)/.test(key));
+    for (const key of graceOrEager) expect(entry.line).not.toBe(strings.en[key as keyof typeof strings.en]);
+  });
+
+  it("names how near a milestone is on a milestone evening from V, and the step before it", () => {
+    // 12 days: two to the 14-day milestone.
+    const options: WidgetOptions = { days: done("2026-11-11", "2026-11-22"), now: at(D, 15) };
+    const timeline = buildWidgetTimeline(widgetInput(options));
+    expect(entryAt(timeline, at(D, 21)).line).toBe("2 days to 14 days");
+    expect(entryAt(timeline, at(D, 21)).lineKey).toBe(true);
+    expect(entryAt(timeline, at(D, 19)).line).not.toMatch(/to 14/);
+  });
+
+  it("names the wird days the month ring needs on a month evening from V, and the day it fills (WP-19)", () => {
+    // 20 days: no streak or lifetime milestone within 3 days, grace held, so the month kind leads.
+    const close = { stillPossible: true, met: false, need: 3, count: 21, target: 24 } as unknown as MonthGoal;
+    const options: WidgetOptions = { days: done("2026-11-03", "2026-11-22"), now: at(D, 15), monthGoal: () => close };
+    const timeline = buildWidgetTimeline(widgetInput(options));
+    // A number keeps its noun on the same line (a no-break space after it).
+    expect(entryAt(timeline, at(D, 21)).line).toBe("3\u00a0wird days to fill the ring");
+    expect(entryAt(timeline, at(D, 21)).lineKey).toBe(true);
+    expect(entryAt(timeline, at(D, 19)).line).not.toMatch(/ring/);
+    const ar = buildWidgetTimeline(widgetInput({ ...options, language: "ar" }));
+    expect(entryAt(ar, at(D, 21)).line).toBe("يبقى ٣\u00a0أيام للدائرة");
+    // Show numbers off hides the count, so the line falls back to the step.
+    expect(entryAt(buildWidgetTimeline(widgetInput({ ...options, showNumbers: false })), at(D, 21)).line).not.toMatch(/ring/);
+
+    const filled = { stillPossible: true, met: true, need: 0, count: 24, target: 24 } as unknown as MonthGoal;
+    // 21 days, not the eve of a milestone, which would come first.
+    const doneDays = done("2026-11-03", D);
+    expect(entryFor("done", { days: doneDays, monthGoal: () => filled }).line).toBe("Month goal met!");
+    expect(entryFor("done", { days: doneDays, monthGoal: () => filled, language: "ar" }).line).toBe("تحقّق هدف الشهر!");
+    // A later wird day in a month already met says the usual done line.
+    expect(entryFor("done", { days: doneDays, monthGoal: () => ({ ...filled, count: 25 }) as MonthGoal }).line).not.toBe(
+      "Month goal met!",
+    );
+  });
+
+  it("carries the 4 by 2 month ring with w.note.month while the goal can fill or has filled (GR1-06, 4.5)", () => {
+    const goal = (extra: Partial<MonthGoal>) =>
+      ({ planned: 30, stillPossible: true, met: false, need: 6, count: 18, target: 24, ...extra }) as unknown as MonthGoal;
+    const open = entryFor("open_day", { monthGoal: () => goal({}) });
+    expect(open.month).toEqual({ label: "This month: 18 of 24", short: "18 of 24", percent: 75 });
+    // The spoken label names the month too, since the ring's label may not fit (4.5).
+    expect(open.contentDescription).toContain("This month: 18 of 24.");
+    const ar = entryFor("open_day", { monthGoal: () => goal({}), language: "ar" });
+    expect(ar.month).toEqual({ label: "هذا الشهر: ١٨ من ٢٤", short: "١٨ من ٢٤", percent: 75 });
+    // Met shows a full ring; out of reach, Show numbers off or the goal off show none.
+    const doneDays = done("2026-11-03", D);
+    expect(entryFor("done", { days: doneDays, monthGoal: () => goal({ met: true, need: 0, count: 24 }) }).month?.percent).toBe(100);
+    expect(entryFor("open_day", { monthGoal: () => goal({ stillPossible: false }) }).month).toBeNull();
+    expect(entryFor("open_day", { monthGoal: () => goal({}), showNumbers: false }).month).toBeNull();
+    expect(entryFor("open_day").month).toBeNull();
+    // A share just under the target never rounds up to the full ring.
+    expect(entryFor("open_day", { monthGoal: () => goal({ count: 239, target: 240 }) }).month?.percent).toBe(99);
+  });
+
+  it("holds the milestone still on the done widget the day the month ring fills, as Home does (GR1-06, 5.3)", () => {
+    const filled = { planned: 30, stillPossible: true, met: true, need: 0, count: 24, target: 24 } as unknown as MonthGoal;
+    const doneDays = done("2026-11-03", D);
+    expect(entryFor("done", { days: doneDays, monthGoal: () => filled }).pose).toBe("milestone");
+    expect(entryFor("done", { days: doneDays, monthGoal: () => ({ ...filled, count: 25 }) as MonthGoal }).pose).not.toBe("milestone");
+  });
+
+  it("answers when the next sitting is aloud on a done day with a prayer anchor, and names no clock time", () => {
+    const options: WidgetOptions = {
+      ...SCENARIOS.done,
+      prayers: prayerTimes,
+      anchor: { kind: "prayer", prayer: "fajr", offsetMinutes: 20 },
+    };
+    expect(entryFor("done", options).note).toBe("Next: tomorrow after Fajr");
+    expect(entryFor("done", { ...options, language: "ar" }).note).toBe("التالي: غدًا بعد الفجر");
+    expect(entryFor("done").note).not.toMatch(/Next/);
+  });
+
+  it("puts the step, what is left of it or the honest deadline on every open state's line, Zayt on or off", () => {
+    const informative = /[0-9٠-٩]|page|minute|midnight|صفح|دقي|منتصف/;
+    const open: ReadonlySet<WidgetState> = new Set<WidgetState>([
+      "begin",
+      "fresh_start",
+      "open_day",
+      "open_evening",
+      "rest",
+      "make_up",
+    ]);
+    for (const showZayt of [true, false]) {
+      for (const { language, showNumbers, state, entry } of everyEntry({ showZayt })) {
+        if (!showNumbers || !open.has(entry.state) || entry.line === null) continue;
+        const where = `${language} ${state} ${entry.level} zayt=${showZayt}: ${entry.line}`;
+        expect([where, informative.test(entry.line)]).toEqual([where, true]);
+      }
     }
+    // A stake evening names the step with Zayt on, where it used to be a joke.
+    const stake = entryFor("open_evening");
+    expect(stake.level).toBe("eager");
+    expect(["Keep grace: 1\u00a0page", "Tonight or 2\u00a0pages tomorrow"]).toContain(stake.line);
+  });
+
+  it("says what is left of the minimum after partial progress, so it never looks like a fresh day", () => {
+    const options: WidgetOptions = { ...SCENARIOS.open_day, minimum: { pages: 2, minutes: 10 } };
+    const fresh = entryFor("open_day", { ...options, plan: { ...pagePlan(D, 5), tally: null } });
+    const partial = entryFor("open_day", {
+      ...options,
+      plan: { ...pagePlan(D, 5), tally: { pageUnits: PAGE_UNITS, countedMs: 0, memorizeStep: false } },
+    });
+    // Numbers keep their unit on the same line with a no-break space.
+    expect(fresh.line).toMatch(/2\u00a0pages/);
+    expect(partial.line).toBe("Left today: 1\u00a0page");
+    expect(partial.lineKey).toBe(true);
+    expect(partial.contentDescription).toContain("Left today: 1\u00a0page");
+    const arabic = entryFor("open_day", {
+      ...options,
+      language: "ar",
+      showZayt: false,
+      plan: { ...pagePlan(D, 5), tally: { pageUnits: PAGE_UNITS, countedMs: 0, memorizeStep: false } },
+    });
+    expect(arabic.line).toBe("بقي اليوم: صفحة واحدة");
+    // Progress read on another date does not carry over: that date needs the whole minimum.
+    const stale = entryFor("open_day", {
+      ...options,
+      plan: { ...pagePlan(addDays(D, -1), 5), tally: { pageUnits: PAGE_UNITS, countedMs: 0, memorizeStep: false } },
+    });
+    expect(stale.line).toMatch(/2\u00a0pages/);
+  });
+
+  it("names Home's step on a memorize day, today and on later study days, instead of the minimum (GR3)", () => {
+    // A new user: nothing memorized, today's step is 7 new lines, the plan memorizes every weekday.
+    const stepSource = {
+      todayStep: {
+        key: "memorize" as const,
+        step: { unit: "newLines" as const, lines: 7 },
+        fullStep: null,
+        lighterStep: { unit: "pages" as const, pages: 0.5 },
+        surah: null,
+      },
+      plan: { method: "standard", unit: "page", newPerDay: 0.5, studyDays: [0, 1, 2, 3, 4, 5, 6] },
+      hasMemorized: false,
+    } as const;
+    for (const language of ["en", "ar"] as const) {
+      const options: WidgetOptions = { days: [], plan: pagePlan(D, 0), showZayt: false, language, stepSource };
+      const timeline = buildWidgetTimeline(widgetInput(options));
+      const today = entryAt(timeline, at(D, 9));
+      expect(today.line).toMatch(language === "en" ? /7\u00a0new lines/ : /٧\u00a0أسطر جديدة/);
+      expect(today.line).not.toMatch(/page|صفح/);
+      // Partial review on a memorize day keeps the step Home names, as Home's card does.
+      const partial = entryAt(
+        buildWidgetTimeline(
+          widgetInput({ ...options, plan: { ...pagePlan(D, 0), tally: { pageUnits: PAGE_UNITS / 2, countedMs: 0, memorizeStep: false } } }),
+        ),
+        at(D, 9),
+      );
+      expect(partial.line).toMatch(language === "en" ? /7\u00a0new lines/ : /٧\u00a0أسطر جديدة/);
+      const tomorrow = timeline.entries.find((entry) => entry.startsAt >= at(addDays(D, 1), 9).getTime());
+      expect(tomorrow?.line ?? "").not.toMatch(/page|صفح/);
+    }
+    // Without a step source (a failed read) the widget names the minimum, as before.
+    const fallback = entryFor("begin", { showZayt: false });
+    expect(fallback.line).toMatch(/1 page/);
+  });
+
+  it("shows the full-day line on a full day and the eve line before a milestone", () => {
+    expect(
+      entryFor("done", { days: [...done("2026-11-12", "2026-11-22"), { localDate: D, status: "done", fullMet: true }] })
+        .line,
+    ).toBe("Full wird done!");
+    expect(entryFor("done", { days: done("2026-11-18", D) }).line).toBe("Tomorrow could be 7 days");
+  });
+});
+
+describe("engagement 4.3 levels and 4.4 poses", () => {
+  const deadline = (overrides: Partial<RealDeadline>): RealDeadline =>
+    ({
+      target: "today",
+      endsAt: null,
+      recoverableUntil: null,
+      stake: "streak",
+      afterDeadline: "restart",
+      phase: "day",
+      eagerStartsAt: new Date(0),
+      escalation: "steady",
+      lossWords: false,
+      graceStakeWords: false,
+      bedtime: false,
+      nightOf: null,
+      namesToday: true,
+      ...overrides,
+    }) as RealDeadline;
+
+  it("maps the deadline's phase and escalation to levels, and caps them at steady", () => {
+    expect(widgetLevel("open_day", deadline({ phase: "morning" }), false)).toBe("calm");
+    expect(widgetLevel("open_day", deadline({ phase: "evening" }), false)).toBe("steady");
+    expect(widgetLevel("open_day", deadline({ phase: "eager", escalation: "eager" }), false)).toBe("eager");
+    expect(widgetLevel("open_day", deadline({ phase: "last", escalation: "eager" }), false)).toBe("last");
+    expect(widgetLevel("open_day", deadline({ phase: "last", escalation: "ready" }), false)).toBe("last");
+    expect(widgetLevel("open_day", deadline({ phase: "last", escalation: "ready" }), true)).toBe("steady");
+    expect(widgetLevel("open_day", deadline({ phase: "rest", escalation: "steady" }), false)).toBe("rest");
+    expect(widgetLevel("make_up", deadline({ phase: "makeupEager", escalation: "eager" }), false)).toBe("eager");
+    expect(widgetLevel("make_up", deadline({ phase: "makeupEager", escalation: "eager" }), true)).toBe("calm");
+    expect(widgetLevel("done", deadline({}), false)).toBe("none");
+  });
+
+  it("never repeats the pose the set before showed that day, and lights night skies with halos", () => {
+    for (let offset = 0; offset < 60; offset += 1) {
+      const date = addDays(D, offset);
+      expect(widgetPose("warm", date, "day")).not.toBe(widgetPose("calm", date, "morning"));
+      expect(widgetPose("done", date, "radiant_night")).toBe("shimmer_halo");
+      expect(["warm_halo", "open_halo", "glow_halo"]).toContain(widgetPose("warm", date, "night"));
+    }
+  });
+
+  it("picks the same variant for a date and key every time, and spreads variants over days", () => {
+    expect(widgetVariant(D, "calm", 2)).toBe(widgetVariant(D, "calm", 2));
+    expect(new Set(Array.from({ length: 14 }, (_, index) => widgetVariant(addDays(D, index), "calm", 2)))).toEqual(
+      new Set([0, 1]),
+    );
   });
 });
 
 describe("the 4 by 2 widget's week row (spec 4.7)", () => {
-  const day = (localDate: LocalDate, status: "done" | "made_up" | "earned_back" | "excused" | "paused" | "grace") => ({
-    localDate,
-    status,
-    fullMet: false,
-  });
-
   it("marks recited days lit, grace, excuses and pauses kept, and nothing as an empty ring", () => {
     const week = widgetWeek(
       [
@@ -524,11 +456,8 @@ describe("the 4 by 2 widget's week row (spec 4.7)", () => {
     expect(week.map((entry) => entry.label).join("")).toBe("TWTFSSM");
   });
 
-  it("shows a day restored by earn-back as kept, not recited", () => {
+  it("shows a day restored by earn-back as kept, lights today once it counts, and writes Arabic letters", () => {
     expect(widgetWeek([day("2026-11-21", "earned_back")], D, false, "en")[4].mark).toBe("kept");
-  });
-
-  it("lights today once it counts, keeps an excused today, and writes Arabic weekday letters", () => {
     expect(widgetWeek([], D, true, "en")[6].mark).toBe("lit");
     expect(widgetWeek([day(D, "excused")], D, true, "en")[6].mark).toBe("kept");
     expect(
@@ -540,19 +469,16 @@ describe("the 4 by 2 widget's week row (spec 4.7)", () => {
 });
 
 describe("widget copy helpers", () => {
-  it("formats the pause date in the interface language, on the stored local date", () => {
+  it("formats a date in the interface language, on the stored local date", () => {
     expect(formatWidgetDate("2026-11-25", "en")).toBe("Nov 25");
     expect(formatWidgetDate("2026-11-25", "ar")).toMatch(/^٢٥ /);
-    expect(formatWidgetDate("2026-01-01", "en")).toBe("Jan 1");
   });
 
   it("joins sentences with one period each", () => {
     expect(joinSentences(["Hafiz", " Streak: 12 days ", "Done.", null, "", "Note"])).toBe(
       "Hafiz. Streak: 12 days. Done. Note.",
     );
-    expect(joinSentences([])).toBe("");
-    expect(joinSentences(["Hafiz", "Wird time?", "Last hour!", "وقت الوِرد؟"])).toBe(
-      "Hafiz. Wird time? Last hour! وقت الوِرد؟",
-    );
+    expect(joinSentences(["Wird time?", "Last hour!", "وقت الوِرد؟"])).toBe("Wird time? Last hour! وقت الوِرد؟");
+    expect(joinSentences(["Ready, set...", "Note."])).toBe("Ready, set... Note.");
   });
 });

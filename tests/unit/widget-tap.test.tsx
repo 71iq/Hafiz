@@ -44,6 +44,8 @@ beforeEach(() => {
 describe("parseWidgetTapPath", () => {
   it.each([
     ["hafiz://widget?to=wird", "wird"],
+    ["hafiz://widget?to=kahf", "kahf"],
+    ["hafiz://widget?to=kahf&launch=7", "kahf"],
     ["hafiz://widget?to=home", "home"],
     ["hafiz://widget/?to=wird", "wird"],
     ["/widget?to=wird", "wird"],

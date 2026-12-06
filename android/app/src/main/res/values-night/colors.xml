@@ -1,4 +1,6 @@
 <resources>
+  <!-- The launch splash follows the system's dark mode: the Dark theme's surface (THEME_COLORS.dark). -->
+  <color name="splashscreen_background">#0A0A0A</color>
   <!-- Home-screen widget, Dark palette (lib/widget/palette.ts). Used for the app's System theme. -->
   <color name="hafiz_widget_surface">#141414</color>
   <color name="hafiz_widget_text_primary">#F5F5F5</color>

@@ -12,6 +12,10 @@ import {
   type TableColumns,
 } from "./schema";
 import { reconcileLegacyHabitDaysOnce } from "@/lib/habit/reconcile";
+import { keepProfileOnDevice, markOldRulesRunsOnce, noteAndroidClientVersion, noteHabitRulesClientOnce } from "@/lib/habit/settings";
+import { protectExcuseReasons } from "@/lib/habit/excuse-privacy";
+import { pruneEngagementLog } from "@/lib/engagement/log";
+import { installedAppVersion } from "@/lib/app-update/build-info";
 import { normalizeArabicCore, normalizeArabicWord } from "@/lib/arabic";
 import { mapRowsToCanonicalWords, type CanonicalWord } from "@/lib/database/word-mapping";
 import {
@@ -1043,7 +1047,20 @@ export async function initializeDatabase(db: AppDatabase, onProgress: ProgressCa
   const columns = await readTableColumns(db);
   await migrateUserSchema(db, columns);
   await ensureQfUserSyncSchema(db, columns);
-  await db.withTransactionAsync((tx) => reconcileLegacyHabitDaysOnce(tx));
+  await db.withTransactionAsync(async (tx) => {
+    // Before reconcile writes days from logs, so a fresh install is not taken for an upgrade.
+    await noteHabitRulesClientOnce(tx);
+    await reconcileLegacyHabitDaysOnce(tx);
+    // Before any reader or sync, so no streak is counted by the new rule on an upgraded device.
+    await markOldRulesRunsOnce(tx);
+    // P-13: web shows the settings older APKs ignore once this Android version has run on the account.
+    if (Platform.OS === "android") await noteAndroidClientVersion(tx, installedAppVersion());
+    // D-29: before any pull, true excuse reasons move to the device-only excuse_detail table.
+    await protectExcuseReasons(tx);
+    // D-27: before any pull or reader, the child choice moves off the synced settings.
+    await keepProfileOnDevice(tx);
+    await pruneEngagementLog(tx);
+  });
 
   const importState = await resolveContentImportState(db);
   if (importState === "resume") {

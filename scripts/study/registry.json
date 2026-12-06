@@ -1,0 +1,56 @@
+{
+  "weeks": 12,
+  "alpha": 0.05,
+  "experiments": [
+    {
+      "id": "switch",
+      "arms": ["2", "4", "6"],
+      "unit": "person",
+      "from": "study",
+      "outcome": "M-01",
+      "margin": 10,
+      "harm": ["M-01", "M-01b", "M-07", "M-09", "M-10", "M-22", "guilt"],
+      "control": null
+    },
+    {
+      "id": "voice",
+      "arms": ["zayt", "plain"],
+      "unit": "person",
+      "from": "v4",
+      "outcome": "M-01",
+      "margin": 3,
+      "harm": ["M-01", "M-01b", "M-07", "M-09", "M-10", "M-22", "guilt"],
+      "control": "plain"
+    },
+    {
+      "id": "expressive",
+      "arms": ["on", "off"],
+      "unit": "day",
+      "from": "v4",
+      "outcome": "M-01",
+      "margin": 2,
+      "harm": ["M-01", "M-01b", "M-10", "M-22", "guilt"],
+      "control": "off"
+    },
+    {
+      "id": "sounds",
+      "arms": ["on", "off"],
+      "unit": "day",
+      "from": "v4",
+      "outcome": "M-01",
+      "margin": 5,
+      "harm": ["M-01", "M-10", "M-09"],
+      "control": "off"
+    },
+    {
+      "id": "fade",
+      "arms": ["lead", "fallback"],
+      "unit": "person",
+      "from": "v4",
+      "outcome": "M-23",
+      "margin": 3,
+      "harm": ["M-01", "M-01b", "M-09"],
+      "control": "lead"
+    }
+  ]
+}

@@ -34,7 +34,7 @@ data class WidgetPlacementCounts(val small: Int, val medium: Int) {
  * never race, so a render always reads a whole stored timeline.
  */
 object WidgetWork {
-  /** How long a one-shot stays in place before the resting blink returns. */
+  /** How long an earned clip stays in place before the widget returns to the ordinary day pose. */
   private const val CELEBRATION_HOLD_SECONDS = 12L
 
   val executor: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { runnable ->
@@ -47,6 +47,9 @@ object WidgetWork {
   fun mediumIds(context: Context, manager: AppWidgetManager): IntArray =
     manager.getAppWidgetIds(ComponentName(context, HafizWidgetMediumProvider::class.java))
 
+  fun pageIds(context: Context, manager: AppWidgetManager): IntArray =
+    manager.getAppWidgetIds(ComponentName(context, HafizPageWidgetProvider::class.java))
+
   fun placement(context: Context): WidgetPlacementCounts {
     val manager = AppWidgetManager.getInstance(context)
     return WidgetPlacementCounts(smallIds(context, manager).size, mediumIds(context, manager).size)
@@ -56,36 +59,44 @@ object WidgetWork {
   fun refresh(context: Context, celebrate: Boolean = false) {
     val manager = AppWidgetManager.getInstance(context)
     val ids = smallIds(context, manager) + mediumIds(context, manager)
+    val now = System.currentTimeMillis()
     val timeline = WidgetStore.readTimeline(context)
     val appearance = WidgetStore.readAppearance(context)
     val selection = if (timeline == null) {
       WidgetSelection.Neutral("missing")
     } else {
-      WidgetSelector.select(timeline, System.currentTimeMillis(), TimeZone.getDefault())
+      WidgetSelector.select(timeline, now, TimeZone.getDefault())
     }
+    // Engagement 4.10: the page widget renders from its own timeline, read only while one is placed.
+    val pageIds = pageIds(context, manager)
+    val page = if (pageIds.isEmpty()) null else WidgetStore.readPage(context)
+    val pageSelection = page?.let { PageWidgetSelector.select(it, now, TimeZone.getDefault()) }
+    PageWidgetRenderer.renderAll(context, manager, pageIds, page, pageSelection, appearance)
     if (selection is WidgetSelection.Neutral && selection.reason != "missing") WidgetLog.reason("select", selection.reason)
     // Turning off system animations leaves every widget still (spec 8.3).
     val animations = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
     val entry = (selection as? WidgetSelection.Entry)?.entry
-    val celebrating = celebrate && animations && ids.isNotEmpty() && entry?.pose != null && WidgetArt.celebration(entry) != null
+    val celebrating = celebrate && animations && ids.isNotEmpty() && entry?.pose != null && WidgetZayt.forEntry(entry).celebration != null
     val motion = when {
       celebrating -> WidgetRenderer.Motion.CELEBRATE
       animations -> WidgetRenderer.Motion.IDLE
       else -> WidgetRenderer.Motion.NONE
     }
-    WidgetRenderer.renderAll(context, manager, ids, timeline, selection, appearance, motion)
+    // Engagement 2.8.1: the Later chip or the note of a Later set, and when that changes.
+    val later = LaterStore.widgetLater(context, System.currentTimeMillis())
+    WidgetRenderer.renderAll(context, manager, ids, timeline, selection, appearance, motion, later)
     if (celebrating) {
-      // Replace the one-shot with the resting blink, which starts from the clip's last drawing. Read
-      // the current timeline again in case settings, account or today's state changed. A launcher
-      // decodes every frame before the clip starts; on a slow one that took 7 s, so the clip keeps
-      // its final drawing, the entry's still, until well after it can have played.
+      // Retire the event so a later host reattachment cannot replay a finished celebration.
       executor.schedule({ refresh(context) }, CELEBRATION_HOLD_SECONDS, TimeUnit.SECONDS)
     }
-    if (ids.isNotEmpty() && selection is WidgetSelection.Entry) {
-      WidgetScheduler.schedule(context, selection.nextBoundary)
-    } else {
-      WidgetScheduler.cancel(context)
-    }
+    // One alarm for the soonest change of any placed widget.
+    val boundaries = listOfNotNull(
+      if (ids.isNotEmpty() && selection is WidgetSelection.Entry) selection.nextBoundary else null,
+      if (ids.isNotEmpty() && selection is WidgetSelection.Entry) later.boundary else null,
+      pageSelection?.nextBoundary,
+    )
+    val boundary = boundaries.minOrNull()
+    if (boundary != null) WidgetScheduler.schedule(context, boundary) else WidgetScheduler.cancel(context)
   }
 
   /** Runs a refresh for a broadcast on the executor and keeps the receiver alive until it ends. */

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The new pose is visible throughout the previous pose's exit. ViewFlipper only starts its
+     out animation when the selected child changes. Repeated publications keep the same drawing. -->
+<ViewFlipper xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_motion"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:visibility="gone" android:importantForAccessibility="noHideDescendants"
+    android:measureAllChildren="false" android:autoStart="false" android:animateFirstView="false"
+    android:outAnimation="@anim/hafiz_zayt_leave">
+    <ProgressBar android:id="@+id/zayt_layer_idle" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_idle_loop"/>
+    <ProgressBar android:id="@+id/zayt_layer_idle_wave" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_idle_wave_loop"/>
+    <ProgressBar android:id="@+id/zayt_layer_warm" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_warm_loop"/>
+    <ProgressBar android:id="@+id/zayt_layer_warm_wave" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_warm_wave_loop"/>
+    <ProgressBar android:id="@+id/zayt_layer_eager" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_eager_loop"/>
+    <ProgressBar android:id="@+id/zayt_layer_lean_in" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_lean_in_loop"/>
+    <ImageView android:id="@+id/zayt_layer_ready" style="@style/HafizZaytStill" android:src="@drawable/hafiz_zayt_ready"/>
+    <ImageView android:id="@+id/zayt_layer_ready_set" style="@style/HafizZaytStill" android:src="@drawable/hafiz_zayt_ready_set"/>
+    <ProgressBar android:id="@+id/zayt_layer_welcome" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_wave"/>
+    <ProgressBar android:id="@+id/zayt_layer_rest" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_rest_loop"/>
+    <ImageView android:id="@+id/zayt_layer_day_off" style="@style/HafizZaytStill" android:src="@drawable/hafiz_zayt_rest"/>
+    <ProgressBar android:id="@+id/zayt_layer_done" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_done_loop"/>
+    <ProgressBar android:id="@+id/zayt_layer_hop" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_hop"/>
+    <ProgressBar android:id="@+id/zayt_layer_milestone" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_milestone_loop"/>
+    <ProgressBar android:id="@+id/zayt_layer_turn" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_turn"/>
+    <ImageView android:id="@+id/zayt_layer_eager_still" style="@style/HafizZaytStill" android:src="@drawable/hafiz_zayt_eager"/>
+</ViewFlipper>

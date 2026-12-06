@@ -7,7 +7,12 @@ import { useSettings } from "@/lib/settings/context";
 import { textStartStyle } from "@/lib/ui/direction";
 import { accentIconColor, mutedIconColor } from "@/lib/ui/theme-icons";
 
-export type ProgressStatItem = { key: StudyMetricKey; value: string; label: string; help: string };
+export type ProgressStatItem = {
+  key: StudyMetricKey | "fullDays" | "monthsMet" | "hijriYear";
+  value: string;
+  label: string;
+  help: string;
+};
 
 /**
  * Four primary figures, then More stats for the rest. Pressing a figure shows what it counts, in a
@@ -25,7 +30,7 @@ export function ProgressStats({
   const s = useStrings();
   const { isRTL, effectiveTheme } = useSettings();
   const [showMore, setShowMore] = useState(false);
-  const [helpKey, setHelpKey] = useState<StudyMetricKey | null>(null);
+  const [helpKey, setHelpKey] = useState<ProgressStatItem["key"] | null>(null);
   const items = showMore ? [...primary, ...more] : primary;
   const help = items.find((item) => item.key === helpKey) ?? null;
   const accent = accentIconColor(effectiveTheme);

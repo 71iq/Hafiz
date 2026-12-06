@@ -21,7 +21,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useEffect, useState, useCallback, useRef, type ReactNode } from "react";
 import { useReducedMotionPreference } from "@/lib/ui/reduced-motion";
-import { hiddenChromeProps, useChrome } from "@/lib/ui/chrome";
+import { hiddenChromeProps, setTabBarClearance, useChrome } from "@/lib/ui/chrome";
 import { useSettings, withThemeOpacity, type ThemePalette } from "@/lib/settings/context";
 import { useStrings } from "@/lib/i18n/useStrings";
 import { useAuthStore } from "@/lib/auth/store";
@@ -176,6 +176,13 @@ function BottomBar(props: BottomTabBarProps & { isRTL?: boolean }) {
   const chromeVisible = visible && !immersive;
   const barBackground = withThemeOpacity(themeSurface, 0.8);
   const nativeBarBackground = withThemeOpacity(themeSurface, 0.95);
+  const barBottom = Math.max(insets.bottom, 10);
+  // PHONE-2 G5: tab screens can end their content at the bar's top instead of under it.
+  const [barHeight, setBarHeight] = useState<number | null>(null);
+  useEffect(() => {
+    if (barHeight !== null) setTabBarClearance(Math.ceil(barHeight + barBottom));
+  }, [barBottom, barHeight]);
+  useEffect(() => () => setTabBarClearance(0), []);
 
   const reduceMotion = useReducedMotionPreference();
   const hidden = useSharedValue(0);
@@ -198,12 +205,13 @@ function BottomBar(props: BottomTabBarProps & { isRTL?: boolean }) {
     <Animated.View
       pointerEvents={chromeVisible ? "auto" : "none"}
       {...(!chromeVisible && hiddenChromeProps)}
+      onLayout={(event) => setBarHeight(event.nativeEvent.layout.height)}
       style={[
         styles.bottomContainer,
         compact && styles.bottomContainerCompact,
         {
           position: Platform.OS === "web" ? ("fixed" as any) : "absolute",
-          bottom: Math.max(insets.bottom, 10),
+          bottom: barBottom,
           paddingBottom: 6,
           zIndex: 80,
           backgroundColor: barBackground,

@@ -1,4 +1,8 @@
 import type { LocalDate } from "@/lib/habit/dates";
+import type { RunRules } from "@/lib/habit/rules-date";
+
+/** D-16: the session id prefix of a wird entered as done away from Hafiz (lib/habit/off-app.ts). */
+export const OFF_APP_PREFIX = "!offapp:";
 
 /**
  * How a local day counts toward the wird streak.
@@ -29,7 +33,10 @@ export const STATUS_PRECEDENCE: Readonly<Record<DayStatus, number>> = {
   grace: 1,
 };
 
-/** Statuses that add a day to the streak length. A paused day keeps the streak without growing it. */
+/**
+ * The deployed weights, which old-rule runs keep (D-02): every covered day but a paused one adds a
+ * day to the streak length. Released clients (1.0.21 and older) count every run this way.
+ */
 export const COUNTS_TOWARD_LENGTH: Readonly<Record<DayStatus, boolean>> = {
   done: true,
   made_up: true,
@@ -38,6 +45,21 @@ export const COUNTS_TOWARD_LENGTH: Readonly<Record<DayStatus, boolean>> = {
   paused: false,
   grace: true,
 };
+
+/** D-02: a new-rule run counts wird days only. Grace, excused, paused and earned-back days keep it. */
+const NEW_RULES_COUNT: Readonly<Record<DayStatus, boolean>> = {
+  done: true,
+  made_up: true,
+  earned_back: false,
+  excused: false,
+  paused: false,
+  grace: false,
+};
+
+/** Whether a day with this status adds to the length of a run counted by `rules`. */
+export function countsTowardLength(status: DayStatus, rules: RunRules): boolean {
+  return (rules === "old" ? COUNTS_TOWARD_LENGTH : NEW_RULES_COUNT)[status];
+}
 
 /** Days earned by recitation: they count for earn-back. */
 export const RECITED_STATUSES: ReadonlySet<DayStatus> = new Set<DayStatus>(["done", "made_up"]);
@@ -81,6 +103,11 @@ export type HabitDay = Readonly<{
   localDate: LocalDate;
   status: DayStatus;
   fullMet: boolean;
+  /**
+   * D-16: the day's wird was entered as done away from Hafiz (an `!offapp:` session id on a done or
+   * made-up day). Absent means false.
+   */
+  offApp?: boolean;
 }>;
 
 export type HabitPause = Readonly<{ start: LocalDate; end: LocalDate }>;
@@ -89,5 +116,8 @@ export type StreakGoal = Readonly<{ target: number; start: LocalDate }>;
 /** The day as streak logic sees it, or null when nothing covers it. */
 export function toHabitDay(row: HabitDayRow): HabitDay | null {
   if (row.status === null) return null;
-  return { localDate: row.local_date, status: row.status, fullMet: row.full_met === 1 };
+  const day = { localDate: row.local_date, status: row.status, fullMet: row.full_met === 1 };
+  return RECITED_STATUSES.has(row.status) && row.source_session_id?.startsWith(OFF_APP_PREFIX)
+    ? { ...day, offApp: true }
+    : day;
 }

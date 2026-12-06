@@ -2,15 +2,25 @@ import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
 import { findEarnBack, type EarnBack } from "@/lib/habit/earn-back";
 import { graceBalance } from "@/lib/habit/grace";
 import { nextStreakMilestone, streakTier } from "@/lib/habit/milestones";
+import { isRestDay, type RestWeekdays } from "@/lib/habit/rest-days";
+import { DEFAULT_HABIT_RULES, rulesOfRun, type HabitRules } from "@/lib/habit/rules-date";
 import { computeStreak, longestStreak, toDayMap, type StreakView } from "@/lib/habit/streak";
-import { COUNTS_TOWARD_LENGTH, type HabitDay, type HabitPause, type StreakGoal } from "@/lib/habit/types";
+import { countsTowardLength, type HabitDay, type HabitPause, type StreakGoal } from "@/lib/habit/types";
 
-/** What Home and the session end say about the streak today. One state per day. */
+/**
+ * What Home and the session end say about the streak today. One state per day, in the precedence
+ * order of engagement spec 2.7: earn_back, make_up_open, done_today, excused_today, paused,
+ * rest_day, kept_today, at_risk, fresh_start, start, empty.
+ */
 export type HabitHeadline =
   | { kind: "empty" }
+  /** A plan is saved and nothing has counted yet (2.7 order 11, split from empty). */
+  | { kind: "start" }
   | { kind: "done_today"; length: number }
   | { kind: "excused_today"; length: number }
   | { kind: "paused"; length: number; until: LocalDate }
+  /** Today is a weekly rest day (D-28). `length` is 0 when no run is going into it. */
+  | { kind: "rest_day"; length: number }
   | { kind: "kept_today"; length: number }
   | { kind: "at_risk"; length: number }
   | { kind: "make_up_open"; length: number; cutoff: Date }
@@ -21,6 +31,11 @@ export type GoalProgress = Readonly<{ target: number; done: number; reached: boo
 
 export type HabitSnapshot = Readonly<{
   today: LocalDate;
+  /**
+   * Today is a weekly rest day by the weekdays in force on it (D-28), whatever the headline: an open
+   * make-up or earn-back leads the headline on a rest day too.
+   */
+  restToday: boolean;
   streak: StreakView;
   headline: HabitHeadline;
   longest: number;
@@ -40,28 +55,44 @@ export type SnapshotInput = Readonly<{
   makeUpCutoff: Date;
   pause: HabitPause | null;
   goal: StreakGoal | null;
+  /** D-02 rules date and run markers. Defaults to the source date with no markers. */
+  rules?: HabitRules;
+  /** D-28: the weekly rest days in force on each date. */
+  rest?: RestWeekdays | null;
+  /** 6.2: the earn-back window the user declined, which is ended. */
+  earnBackDeclined?: LocalDate | null;
+  /** A plan is saved, so a day with nothing counted yet is `start`, not `empty`. */
+  hasPlan?: boolean;
 }>;
 
-function goalProgress(days: ReadonlyMap<LocalDate, HabitDay>, streak: StreakView, goal: StreakGoal | null): GoalProgress | null {
+function goalProgress(
+  days: ReadonlyMap<LocalDate, HabitDay>,
+  streak: StreakView,
+  goal: StreakGoal | null,
+  rules: HabitRules,
+): GoalProgress | null {
   if (!goal || !streak.startDay || !streak.lastCoveredDay) {
     return goal ? { target: goal.target, done: 0, reached: false } : null;
   }
+  const runRules = rulesOfRun(streak.startDay, rules);
   const from = streak.startDay > goal.start ? streak.startDay : goal.start;
   let done = 0;
   for (let date = from; date <= streak.lastCoveredDay; date = addDays(date, 1)) {
     const day = days.get(date);
-    if (day && COUNTS_TOWARD_LENGTH[day.status]) done += 1;
+    if (day && countsTowardLength(day.status, runRules)) done += 1;
   }
   return { target: goal.target, done: Math.min(done, goal.target), reached: done >= goal.target };
 }
 
 export function buildHabitSnapshot(input: SnapshotInput): HabitSnapshot {
   const { today, now, makeUpCutoff, pause } = input;
+  const rules = input.rules ?? DEFAULT_HABIT_RULES;
   const days = toDayMap(input.days);
   const makeUpOpen = now.getTime() < makeUpCutoff.getTime();
-  const streak = computeStreak(days, today, { makeUpOpen });
-  const longest = longestStreak(days, today);
-  const earnBack = findEarnBack(days, today, { makeUpOpen });
+  const streak = computeStreak(days, today, { makeUpOpen, rules });
+  const longest = longestStreak(days, today, rules);
+  const earnBack = findEarnBack(days, today, { makeUpOpen, rules, declined: input.earnBackDeclined });
+  const restToday = isRestDay(input.rest ?? null, today);
 
   // An open earn-back leads: it spans several days, and today's wird is one step of it.
   let headline: HabitHeadline;
@@ -75,11 +106,16 @@ export function buildHabitSnapshot(input: SnapshotInput): HabitSnapshot {
   else if (todayStatus === "excused") headline = { kind: "excused_today", length: streak.length };
   else if (pause && pause.start <= today && today <= pause.end) {
     headline = { kind: "paused", length: streak.length, until: pause.end };
+  } else if ((todayStatus === null || todayStatus === "paused") && restToday) {
+    // A rest weekday by the weekdays in force today, whether or not the settle pass has written its
+    // paused row yet (D-28). It comes before kept_today, which a rest day's paused row would show.
+    headline = { kind: "rest_day", length: streak.length };
   } else if (todayStatus === "paused") {
     // Ending a pause keeps days already covered, including today.
     headline = { kind: "kept_today", length: streak.length };
   } else if (streak.length > 0) headline = { kind: "at_risk", length: streak.length };
   else if (longest > 0) headline = { kind: "fresh_start", longest };
+  else if (input.hasPlan) headline = { kind: "start" };
   else headline = { kind: "empty" };
 
   let recentGraceDay: LocalDate | null = null;
@@ -93,12 +129,13 @@ export function buildHabitSnapshot(input: SnapshotInput): HabitSnapshot {
 
   return {
     today,
+    restToday,
     streak,
     headline,
     longest,
-    graceHeld: graceBalance(days, addDays(today, 1)),
+    graceHeld: graceBalance(days, addDays(today, 1), rules),
     recentGraceDay: recentGraceDay && diffDays(recentGraceDay, today) <= 2 ? recentGraceDay : null,
-    goal: goalProgress(days, streak, input.goal),
+    goal: goalProgress(days, streak, input.goal, rules),
     nextMilestone: nextStreakMilestone(streak.length),
     tier: streakTier(streak.length),
   };
