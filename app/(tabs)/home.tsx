@@ -961,27 +961,6 @@ export default function HomeScreen() {
           </Card>
         )}
 
-        {latestUnlock && (
-          <AchievementUnlockToast
-            unlock={latestUnlock}
-            zayt={
-              juzZaytId ? (
-                <ZaytAnimation
-                  tier="M"
-                  animation="A15"
-                  reward={{ kind: "glint", enabled: habit?.settings.zaytSounds === true }}
-                  height={112}
-                  presentationId={isZaytLiveEvent(juzZaytId) ? juzZaytId : null}
-                  lifetimeTier={returnFacts ? lifetimeTier(returnFacts.lifetime) : undefined}
-                />
-              ) : null
-            }
-            moreCount={shownUnlocks.length - 1}
-            onDismiss={dismissLatestUnlock}
-            onOpen={() => router.navigate({ pathname: "/(tabs)/progress", params: { achievements: "1" } } as Href)}
-          />
-        )}
-
         <View className="mb-6">
           {/* The counts and Start Review share a row when there is room (about 330 px, 370 px with a
               three-digit due count). Otherwise Start Review takes its own full-width line below the
@@ -1108,19 +1087,6 @@ export default function HomeScreen() {
               </View>
             ) : null}
           </View>
-          {/* NOT-03: the in-app reminder, on web and while native notifications are off. Its Start opens
-              the same plan-aware route as a notification tap (lib/notifications/reminder-route). */}
-          <WirdReminderBanner
-            wirdStartable={!step || step.kind !== "home"}
-            // A card still loading counts as shown: its line would replace the banner's wird line.
-            streakCardShown={!!habit && (!!homeCard || homeCardPending)}
-            // A wird reminder opens the same step as the Study button, at once and under its guard, so
-            // the two can never stack two sessions. Other reminders open their own route.
-            onStart={(route) => {
-              if (route === "wird" && step && step.kind !== "home") startStudy();
-              else openReminderRoute(db, route).catch(console.warn);
-            }}
-          />
           {habit && homeCard ? (
             <HomeCardSignal db={db} card="streak">
             <WirdStreakCard
@@ -1146,8 +1112,43 @@ export default function HomeScreen() {
             </HomeCardSignal>
           ) : habitFailed || homeCardFailed ? null : (
             // Hold the card's place while it loads, so the content below does not jump down.
-            <Skeleton isDark={isDark} height={64} borderRadius={24} className="mt-4" accessibilityElementsHidden />
+            <Skeleton testID="home-streak-card-pending" isDark={isDark} height={64} borderRadius={24} className="mt-4" accessibilityElementsHidden />
           )}
+          {/* H2: a notice read after the dashboard (an unlock, a reminder) comes below the streak card,
+              so its arrival never pushes the card down on a cold start. */}
+          {latestUnlock && (
+            <AchievementUnlockToast
+              unlock={latestUnlock}
+              zayt={
+                juzZaytId ? (
+                  <ZaytAnimation
+                    tier="M"
+                    animation="A15"
+                    reward={{ kind: "glint", enabled: habit?.settings.zaytSounds === true }}
+                    height={112}
+                    presentationId={isZaytLiveEvent(juzZaytId) ? juzZaytId : null}
+                    lifetimeTier={returnFacts ? lifetimeTier(returnFacts.lifetime) : undefined}
+                  />
+                ) : null
+              }
+              moreCount={shownUnlocks.length - 1}
+              onDismiss={dismissLatestUnlock}
+              onOpen={() => router.navigate({ pathname: "/(tabs)/progress", params: { achievements: "1" } } as Href)}
+            />
+          )}
+          {/* NOT-03: the in-app reminder, on web and while native notifications are off. Its Start opens
+              the same plan-aware route as a notification tap (lib/notifications/reminder-route). */}
+          <WirdReminderBanner
+            wirdStartable={!step || step.kind !== "home"}
+            // A card still loading counts as shown: its line would replace the banner's wird line.
+            streakCardShown={!!habit && (!!homeCard || homeCardPending)}
+            // A wird reminder opens the same step as the Study button, at once and under its guard, so
+            // the two can never stack two sessions. Other reminders open their own route.
+            onStart={(route) => {
+              if (route === "wird" && step && step.kind !== "home") startStudy();
+              else openReminderRoute(db, route).catch(console.warn);
+            }}
+          />
           {habit && homeCard && step && welcomeBack === null && !elsewhereBack && (
             <HomeCardSignal db={db} card="setup">
             <HomeSetupCard key={habit.today} db={db} overview={habit} language={uiLanguage} isDark={isDark} s={s}

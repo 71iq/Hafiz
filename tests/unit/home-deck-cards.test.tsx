@@ -30,6 +30,7 @@ import { welcomeBackPlacement } from "@/lib/engagement/welcome-back";
 import { parseHabitSettings } from "@/lib/habit/settings";
 import { getReflectionJourneySummary } from "@/lib/reflection-journey/queries";
 import { useHomeCard } from "@/lib/engagement/use-home-card";
+import { getUnseenUnlocks } from "@/lib/achievements/queries";
 
 type CardsProps = React.ComponentProps<typeof DeckCardsSheet>;
 type ReviewProps = React.ComponentProps<typeof DeckReviewSettingsSheet>;
@@ -158,7 +159,11 @@ jest.mock("@/lib/habit/use-habit-overview", () => ({
 jest.mock("@/components/habit/HabitBreakSheet", () => ({ HabitBreakSheet: () => null }));
 // The first-week invite's link sheet (GR1-03) is covered by links-sheet.test.tsx.
 jest.mock("@/components/habit/LinksSheet", () => ({ LinksSheet: () => null }));
-jest.mock("@/components/habit/WirdStreakCard", () => ({ WirdStreakCard: () => null }));
+// A marker only, so a test can find the streak card's place among Home's cards (H2).
+jest.mock("@/components/habit/WirdStreakCard", () => {
+  const { View } = jest.requireActual<typeof import("react-native")>("react-native");
+  return { WirdStreakCard: () => <View testID="home-streak-card" /> };
+});
 // Recorded, not replaced: what Home hands the streak card (GR2-01 review).
 jest.mock("@/lib/engagement/use-home-card", () => {
   const actual = jest.requireActual<typeof import("@/lib/engagement/use-home-card")>("@/lib/engagement/use-home-card");
@@ -214,7 +219,15 @@ jest.mock("@/lib/engagement/welcome-back", () => {
   const actual = jest.requireActual<typeof import("@/lib/engagement/welcome-back")>("@/lib/engagement/welcome-back");
   return { ...actual, welcomeBackPlacement: jest.fn(actual.welcomeBackPlacement) };
 });
-jest.mock("@/components/achievements/AchievementUnlockToast", () => ({ AchievementUnlockToast: () => null }));
+jest.mock("@/components/achievements/AchievementUnlockToast", () => {
+  const { View } = jest.requireActual<typeof import("react-native")>("react-native");
+  return { AchievementUnlockToast: () => <View testID="home-unlock-toast" /> };
+});
+// The banner has its own tests (wird-reminder-banner.test.tsx); here it marks its place (H2).
+jest.mock("@/components/notifications/WirdReminderBanner", () => {
+  const { View } = jest.requireActual<typeof import("react-native")>("react-native");
+  return { WirdReminderBanner: () => <View testID="home-reminder-banner" /> };
+});
 
 function cards() {
   if (!mockCards) throw new Error("Cards sheet not rendered");
@@ -685,6 +698,30 @@ describe.each(["en", "ar"] satisfies ("en" | "ar")[])("the daily study header in
     await act(async () => answer(state({ kind: "cards", href: DAILY_SESSION_HREF }, queueOf(cards))));
     expect(view.queryAllByTestId("home-header-reserved", { includeHiddenElements: true })).toHaveLength(0);
     expect(view.getByText(interpolate(s.homeDueNew, { due: num(4), new: num(0) }))).toBeTruthy();
+  });
+
+  it("puts a notice read after the dashboard below the streak card, so it never pushes the card down (H2)", async () => {
+    // Cold start: the habit is still loading, so the streak card's skeleton holds its place.
+    mockHabit = null;
+    jest.mocked(loadStudyState).mockResolvedValue(state({ kind: "home", reason: "done" }, queueOf([])));
+    const unlock = { achievementId: "first_session", unlockedAt: "2026-11-25T08:00:00.000Z" } as AchievementUnlock;
+    jest.mocked(getUnseenUnlocks).mockResolvedValue([unlock]);
+    const view = await home({ openDecks: false });
+    await waitFor(() => expect(view.getByTestId("home-unlock-toast")).toBeTruthy());
+    // The streak card's slot, loaded or still held by its skeleton, comes before every late notice.
+    const order: string[] = [];
+    const walk = (node: ReturnType<typeof view.toJSON>) => {
+      if (!node) return;
+      if (Array.isArray(node)) return node.forEach(walk);
+      if (typeof node.props.testID === "string") order.push(node.props.testID.replace(/-pending$/, ""));
+      (node.children ?? []).forEach((child) => typeof child !== "string" && walk(child));
+    };
+    walk(view.toJSON());
+    expect(order.filter((id) => ["home-streak-card", "home-unlock-toast", "home-reminder-banner"].includes(id))).toEqual([
+      "home-streak-card",
+      "home-unlock-toast",
+      "home-reminder-banner",
+    ]);
   });
 
   describe("keeps the streak card in place as the header settles (B3-FIX C)", () => {

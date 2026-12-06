@@ -39,7 +39,7 @@ export function AchievementUnlockToast({ unlock, moreCount = 0, onDismiss, onOpe
   const more = moreCount > 0 ? interpolate(s.homeAchievementMore, { n: formatNumber(moreCount, isRTL ? "ar" : "en") }) : null;
 
   return (
-    <Card elevation="low" className="mb-6 p-4">
+    <Card elevation="low" className="mt-4 p-4">
       {/* Hand-mirrored row pins LTR coordinates; under the RTL tab root row-reverse flipped twice. */}
       <View
         className={`mb-2 flex-row items-center justify-between gap-2 ${isRTL ? "flex-row-reverse" : ""}`}
