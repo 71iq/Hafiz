@@ -1725,7 +1725,7 @@ $$;
 -- meanwhile, with today's own run added when today is covered (lib/habit/streak.ts computeStreak).
 -- The cutoff comes from prayer times the server never sees (ETH-11), so on the make-up day the run
 -- through the day before yesterday stands all day; the next day it is gone unless made up.
--- D-02: a run that starts on or after 2026-11-28 (HABIT_RULES_FROM in lib/habit/rules-date.ts) counts
+-- D-02: a run that starts on or after 2026-12-06 (HABIT_RULES_FROM in lib/habit/rules-date.ts) counts
 -- wird days only (done, made_up). An earlier run, or one that starts on or before a date in a
 -- habit_old_rules_run_<date> marker, keeps the deployed weights: every covered day but a paused one (8.2).
 CREATE OR REPLACE FUNCTION private.habit_streak(member UUID, today DATE)
@@ -1768,7 +1768,7 @@ AS $$
   -- Old-rule when it started before the rules date, or on or before a day an older client counted:
   -- any date in a habit_old_rules_run_<date> key (one per upgraded device) or the bare key.
   run_rules AS (
-    SELECT r.started_on < DATE '2026-11-28' OR EXISTS (
+    SELECT r.started_on < DATE '2026-12-06' OR EXISTS (
       SELECT 1
       FROM public.user_settings AS s, regexp_matches(s.value, '\d{4}-\d{2}-\d{2}', 'g') AS m(found)
       WHERE s.user_id = member AND s.deleted_at IS NULL

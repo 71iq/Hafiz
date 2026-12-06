@@ -4,7 +4,7 @@
 -- habit_old_rules_run_<date> marker, one key per upgraded device so last-write-wins keeps them all),
 -- keeps the deployed weights (every covered day but a paused one) until it ends, so the profile
 -- streak matches the phone and never drops on an update. The date literal is HABIT_RULES_FROM in
--- lib/habit/rules-date.ts; both must be the day Android 1.0.22 is published, merged that day. A
+-- lib/habit/rules-date.ts; both must be the day Android 1.0.25 is published, merged that day. A
 -- marker holds a date, or a JSON list of dates (the bare key is read too); dates are matched as text,
 -- so a malformed value counts as absent. Grace stays on the clients: there is no server settle
 -- function.
@@ -48,7 +48,7 @@ AS $$
   -- Old-rule when it started before the rules date, or on or before a day an older client counted:
   -- any date in a habit_old_rules_run_<date> key (one per upgraded device) or the bare key.
   run_rules AS (
-    SELECT r.started_on < DATE '2026-11-28' OR EXISTS (
+    SELECT r.started_on < DATE '2026-12-06' OR EXISTS (
       SELECT 1
       FROM public.user_settings AS s, regexp_matches(s.value, '\d{4}-\d{2}-\d{2}', 'g') AS m(found)
       WHERE s.user_id = member AND s.deleted_at IS NULL

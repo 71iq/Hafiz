@@ -4,11 +4,11 @@ import { isLocalDate, type LocalDate } from "@/lib/habit/dates";
  * D-02: the local date from which a new run counts wird days only and takes grace by the per-run
  * rule (D-05). A run that started earlier keeps the deployed weights and grace until it ends, so an
  * update never lowers a streak. supabase/migrations/20261128120000_habit_rules_from.sql carries the
- * same literal for the server's profile streak. Both must be the day Android 1.0.22 is published,
+ * same literal for the server's profile streak. Both must be the day Android 1.0.25 is published,
  * merged that day, so the server, web and installed phones switch together and the date is in the
  * past for tests on the real clock.
  */
-export const HABIT_RULES_FROM: LocalDate = "2026-11-28";
+export const HABIT_RULES_FROM: LocalDate = "2026-12-06";
 
 /** How a run counts: the deployed weights (`old`) or wird days only (`new`). */
 export type RunRules = "old" | "new";
