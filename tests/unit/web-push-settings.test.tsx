@@ -283,3 +283,50 @@ describe("the Ramadan time row (GR1-01)", () => {
     expect(host.textContent).toContain(en.notifRamadanTitle);
   });
 });
+
+describe("the next reminder line while Settings stays open (B4R H5-a)", () => {
+  const { previewReminders } = jest.requireMock<{ previewReminders: jest.Mock }>("@/lib/notifications/schedule");
+  const { NEXT_REMINDER_RECHECK_MS } =
+    require("@/components/notifications/ReminderSettingsSection") as typeof import("@/components/notifications/ReminderSettingsSection");
+
+  afterEach(() => {
+    previewReminders.mockImplementation(async () => ({ next: null }));
+    jest.useRealTimers();
+  });
+
+  it("reads again once the named reminder is due, and keeps reading while Android still holds it", async () => {
+    jest.useFakeTimers({ doNotFake: ["queueMicrotask", "nextTick", "setImmediate"] });
+    const start = new Date();
+    start.setHours(10, 29, 0, 0);
+    jest.setSystemTime(start);
+    const date = new Intl.DateTimeFormat("en-CA").format(start);
+    const slot = (hour: number, minute: number) => {
+      const at = new Date(start);
+      at.setHours(hour, minute, 0, 0);
+      return { next: { at, localDate: date } };
+    };
+    // 10:30 is named until it posts; the read after it posts names 10:45.
+    let posted = false;
+    previewReminders.mockImplementation(async () => (posted ? slot(10, 45) : slot(10, 30)));
+    await show();
+    const reads = previewReminders.mock.calls.length;
+    expect(reads).toBeGreaterThan(0);
+
+    // Nothing is read again before the reminder is due.
+    await act(async () => jest.advanceTimersByTime(59_000));
+    expect(previewReminders.mock.calls.length).toBe(reads);
+
+    // Due and still held by Android: read again, 30 s after its time.
+    await act(async () => jest.advanceTimersByTime(1_000 + NEXT_REMINDER_RECHECK_MS));
+    expect(previewReminders.mock.calls.length).toBe(reads + 1);
+
+    // It posts: the next read, 30 s later, names the following reminder.
+    posted = true;
+    await act(async () => jest.advanceTimersByTime(NEXT_REMINDER_RECHECK_MS));
+    expect(previewReminders.mock.calls.length).toBe(reads + 2);
+    const before = previewReminders.mock.calls.length;
+    // 10:45 is 15 minutes away: no read until then.
+    await act(async () => jest.advanceTimersByTime(60_000));
+    expect(previewReminders.mock.calls.length).toBe(before);
+  });
+});

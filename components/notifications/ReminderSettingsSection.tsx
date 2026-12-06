@@ -76,6 +76,11 @@ import { readPrayerLocation } from "@/lib/prayer/settings";
 import { createPrayerTimesLookup, PRAYERS, type PrayerLocation, type PrayerName } from "@/lib/prayer/times";
 import { useSettings } from "@/lib/settings/context";
 
+/** How long after the named reminder is due the screen reads the next one again (B4R H5-a). */
+export const NEXT_REMINDER_RECHECK_MS = 30_000;
+/** setTimeout's largest delay; a reminder further away is read again on the next refresh. */
+const MAX_TIMER_MS = 2_147_483_647;
+
 /** L for the default sleep time, 23:00, until the preview has read the stored one. */
 const DEFAULT_BEDTIME_MINUTES = 22 * 60 + 30;
 
@@ -280,6 +285,17 @@ export function ReminderSettingsSection() {
       unsubscribeDevice();
     };
   }, [refresh, s.notifSaveFailed]);
+
+  // B4R H5-a: the screen can stay open while the reminder it names posts, so read again once that
+  // reminder is due. A due reminder Android still holds keeps its name (B3-FIX H5), so the read repeats
+  // every 30 s until it posts and the line moves to the following one.
+  const nextAt = preview?.next?.at.getTime() ?? null;
+  useEffect(() => {
+    if (nextAt === null) return;
+    const delay = Math.min(Math.max(nextAt - Date.now(), 0) + NEXT_REMINDER_RECHECK_MS, MAX_TIMER_MS);
+    const timer = setTimeout(() => void refresh().catch(() => {}), delay);
+    return () => clearTimeout(timer);
+  }, [nextAt, preview, refresh]);
 
   /** Every change replans the reminders (NOT-04), then reads the settings back. */
   const apply = async (write: () => Promise<void>) => {
