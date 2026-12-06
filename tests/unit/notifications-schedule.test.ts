@@ -1811,6 +1811,27 @@ describe("line memory and success counts (3.9, WP-10)", () => {
     }
   });
 
+  it("names the reminder about to fire, not the newly planned time, after a time change (B3-FIX H5)", async () => {
+    await seed(lastDays(5));
+    const planned = (await previewReminders(store.db, { now: at(TODAY, 3), language: "en" })).next!;
+    expect(planned).toBeTruthy();
+    // The old reminder of that type and date is due in a minute. The run keeps it in place of the
+    // planned slot (reconcileReminders), so it is the one that fires.
+    const now = new Date(planned.at.getTime() - 15 * 60_000);
+    const soon = now.getTime() + 60_000;
+    fake.scheduled.push({
+      osId: "old",
+      data: { source: "hafiz-reminder", logId: "old", type: planned.type, localDate: planned.localDate, route: planned.route, at: soon, contentKey: "old" },
+      request: {} as ReminderRequest,
+    });
+    const preview = await previewReminders(store.db, { now, language: "en" });
+    expect(preview.next?.at.getTime()).toBe(soon);
+    expect(preview.next?.type).toBe(planned.type);
+    // One due later than that is replaced by the run, so the plan's time stands.
+    fake.scheduled[0] = { ...fake.scheduled[0], data: { ...fake.scheduled[0].data, at: now.getTime() + 3 * 60_000 } };
+    expect((await previewReminders(store.db, { now, language: "en" })).next?.at.getTime()).toBe(planned.at.getTime());
+  });
+
   it("makes the install salt only in the reminder run, never while a screen reads the plan", async () => {
     await seed(lastDays(5));
     const salt = () =>

@@ -718,6 +718,28 @@ export function reconcileReminders(
 }
 
 /**
+ * B3-FIX H5: the reminder that will fire next, for Settings. A reminder already set and due within
+ * NEAR_FIRE_MS stays in place of its planned slot (reconcileReminders), so after a time change it, not
+ * the newly planned time, is the next one. Settings used to name the plan's time while the old alarm
+ * was about to fire.
+ */
+export function nextReminder(
+  slots: readonly PlannedSlot[],
+  scheduled: readonly ScheduledReminder[],
+  now: Date,
+): PlannedSlot | null {
+  const nearFireBy = now.getTime() + NEAR_FIRE_MS;
+  const held = scheduled.filter((item) => item.data.at >= now.getTime() && item.data.at <= nearFireBy);
+  let next: PlannedSlot | null = null;
+  for (const planned of slots) {
+    const kept = held.find((item) => item.data.type === planned.type && item.data.localDate === planned.localDate);
+    const slot = kept ? { ...planned, at: new Date(kept.data.at) } : planned;
+    if (!next || slot.at.getTime() < next.at.getTime()) next = slot;
+  }
+  return next;
+}
+
+/**
  * Log rows for cancelled reminders. A row for a reminder that was never close to firing goes, as it
  * carries no signal. One cancelled within NEAR_FIRE_MS of its time, or after its time while the OS
  * still held it, is kept as cancelled, so it never counts as delivered. A row the OS had already shown
@@ -1383,8 +1405,10 @@ export async function previewReminders(
   const today = input.clock.dateOf(now);
   const clockInput = engagementClockOf(input);
   const learnedTimes = engagementTimes(clockInput, today);
+  // A failed listing falls back to the plan, as before.
+  const scheduled = reminderPlatform.supportsScheduling ? await reminderPlatform.listScheduled().catch(() => []) : [];
   return {
-    next: plan.slots[0] ?? null,
+    next: nextReminder(plan.slots, scheduled, now),
     prayerTimesSet: times.prayerTimesSet,
     bedtimeMinutes: input.clock.minutesOf(learnedTimes.bedtimeAt),
     sleepMinutes: input.clock.minutesOf(learnedTimes.sleepAt),
