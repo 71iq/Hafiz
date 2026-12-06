@@ -302,10 +302,10 @@ describe("make-up window (STR-07, STR-08)", () => {
 
 describe("rules date on upgrade (D-02, P-13)", () => {
   // After HABIT_RULES_FROM: a 7-day run with a grace day counts 7 the deployed way, 6 the new way.
-  const days = ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-07"];
-  const today = "2026-12-08";
+  const days = ["2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-21"];
+  const today = "2026-12-22";
   const now = atLocalTime(today, 15 * 60);
-  const graceDay = (): HabitDayRow => ({ ...doneDay("2026-12-06"), status: "grace", earned_status: "grace", minimum_met: 0 });
+  const graceDay = (): HabitDayRow => ({ ...doneDay("2026-12-20"), status: "grace", earned_status: "grace", minimum_met: 0 });
   const setting = (key: string) => store.sql.prepare("SELECT value FROM user_settings WHERE key = ?").get(key)?.value;
   /** The database start's habit steps, in lib/database/init.ts order (reconcile has nothing to add here). */
   const databaseStart = () =>
@@ -324,11 +324,11 @@ describe("rules date on upgrade (D-02, P-13)", () => {
     await seedOlderClientDays();
     await databaseStart();
     expect(setting(HABIT_RULES_CLIENT_KEY)).toBe("done");
-    expect(setting("habit_old_rules_run_2026-12-07")).toBe("2026-12-07");
-    expect(count("sync_queue", "table_name = 'user_settings' AND row_id = 'habit_old_rules_run_2026-12-07'")).toBe(1);
+    expect(setting("habit_old_rules_run_2026-12-21")).toBe("2026-12-21");
+    expect(count("sync_queue", "table_name = 'user_settings' AND row_id = 'habit_old_rules_run_2026-12-21'")).toBe(1);
     expect(count("sync_queue", `table_name = 'user_settings' AND row_id = '${HABIT_RULES_CLIENT_KEY}'`)).toBe(0);
     // A reader that runs before any settle (widget, reminders, a session opened from a reminder).
-    expect((await readHabitSettings(store.db)).rules.oldRulesThrough).toBe("2026-12-07");
+    expect((await readHabitSettings(store.db)).rules.oldRulesThrough).toBe("2026-12-21");
     expect((await loadHabitOverview(store.db, { now })).streak.length).toBe(7);
     // Settling and starting again change nothing.
     await settleHabitDays(store.db, { now });
@@ -372,15 +372,15 @@ describe("rules date on upgrade (D-02, P-13)", () => {
           push(row.key, row.value, row.updated_at);
         }
       };
-      await startOn(phone, ["2026-12-01", "2026-12-02", "2026-12-10", "2026-12-11", "2026-12-12"], atLocalTime("2026-12-12", 9 * 60));
-      await startOn(tablet, ["2026-12-01", "2026-12-02", "2026-12-03"], atLocalTime("2026-12-20", 9 * 60));
+      await startOn(phone, ["2026-12-15", "2026-12-16", "2026-12-24", "2026-12-25", "2026-12-26"], atLocalTime("2026-12-26", 9 * 60));
+      await startOn(tablet, ["2026-12-15", "2026-12-16", "2026-12-17"], atLocalTime("2027-01-03", 9 * 60));
       for (const device of [phone, tablet]) {
         for (const [key, row] of rows) {
           device.sql
             .prepare("INSERT OR REPLACE INTO user_settings (key, value, updated_at, deleted_at) VALUES (?, ?, ?, NULL)")
             .run(key, row.value, row.updated_at);
         }
-        expect((await readHabitSettings(device.db)).rules.oldRulesThrough).toBe("2026-12-12");
+        expect((await readHabitSettings(device.db)).rules.oldRulesThrough).toBe("2026-12-26");
       }
     } finally {
       await phone.close();
