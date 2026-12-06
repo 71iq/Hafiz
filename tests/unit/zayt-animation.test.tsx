@@ -304,6 +304,19 @@ describe("ZaytAnimation (10.2 and 10.3)", () => {
     } finally { jest.useRealTimers(); }
   });
 
+  it("keeps the same poster through a change of held pose, so Zayt never leaves Home's card (B3-FIX H1)", async () => {
+    const view = render(<ZaytAnimation tier="S" animation="eager" height={64} presentationId={null} />);
+    await act(async () => undefined);
+    const poster = view.UNSAFE_getByType(Image);
+    expect(screen.getByTestId("zayt-eager-idle", HIDDEN)).toBeTruthy();
+    // The session end refreshes Home's card behind it: the open pose becomes the done pose. Until the
+    // new poster has drawn, the same poster image stays fully opaque in the same slot.
+    mockHoldPoster = true;
+    view.rerender(<ZaytAnimation tier="S" animation="warm" height={64} presentationId={null} />);
+    expect(view.UNSAFE_getByType(Image)).toBe(poster);
+    expect(StyleSheet.flatten(screen.getByTestId("zayt-poster-layer", HIDDEN).props.style).opacity).toBe(1);
+  });
+
   it("starts consecutive event IDs, including a repeated animation", async () => {
     const presented = jest.fn();
     const view = render(<ZaytAnimation tier="S" animation="A06" height={64} presentationId="one" onPresented={presented} />);

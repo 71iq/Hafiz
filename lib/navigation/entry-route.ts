@@ -2,6 +2,7 @@ import { NavigationRouteContext } from "@react-navigation/native";
 import { router, type Href } from "expo-router";
 import { useContext, useEffect } from "react";
 import type { AppDatabase } from "@/lib/database/types";
+import { noteSessionEnded } from "@/lib/engagement/session-end-hold";
 import { returnToTabs, type RootStackState } from "@/lib/navigation/return-to-tabs";
 import { resolveReminderHref } from "@/lib/notifications/reminder-route";
 import type { ReminderRoute } from "@/lib/notifications/types";
@@ -25,6 +26,8 @@ export function useSessionLeaveState(state: SessionLeaveState): void {
   const key = useContext(NavigationRouteContext)?.key;
   useEffect(() => {
     if (key) sessionStates.set(key, state);
+    // B3-FIX H1: Home refreshes behind the end screen, once its held work is done.
+    if (state === "ended") noteSessionEnded();
   }, [key, state]);
   useEffect(
     () => () => {

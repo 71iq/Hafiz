@@ -83,16 +83,22 @@ export function ZaytStill({ tier, height, pose = "rest" }: { tier: "S" | "M"; he
   );
 }
 
-/** The poster owns the slot until the matching first Rive frame is ready to composite. */
+/**
+ * The poster owns the slot until the matching first Rive frame is ready to composite. A new event or
+ * presentation starts a new slot. A change from one held pose to another (Home's open card becoming
+ * the done card) keeps the slot and its poster image, which shows the last pose until the new one has
+ * drawn, so Zayt never leaves the card for a frame (B3-FIX H1).
+ */
 export function ZaytAnimation(props: Props) {
   const focused = useScreenFocused();
   const taps = useRef({ count: 0, last: -Infinity });
   useEffect(() => {
     if (!focused) taps.current = { count: 0, last: -Infinity };
   }, [focused]);
+  const slot = isZaytPose(props.animation) ? "pose" : props.animation;
   return (
     <ZaytSlot
-      key={JSON.stringify([props.tier, props.animation, props.presentationId])}
+      key={JSON.stringify([props.tier, slot, props.presentationId])}
       {...props}
       focused={focused}
       taps={taps}

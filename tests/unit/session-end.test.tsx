@@ -19,7 +19,7 @@ import {
   type SessionEndContext,
 } from "@/lib/engagement/session-end";
 import { readSessionRow, totalsOf } from "@/lib/engagement/session-end-load";
-import { afterHeldWork } from "@/lib/engagement/session-end-hold";
+import { afterHeldWork, noteSessionEnded, subscribeSessionSettled } from "@/lib/engagement/session-end-hold";
 import { addDays, atLocalTime } from "@/lib/habit/dates";
 import { celebratedKey } from "@/lib/habit/settings";
 import { pageCardId } from "@/lib/hifz/units";
@@ -1098,6 +1098,23 @@ describe("SessionHabitCards", () => {
     await act(async () => undefined);
     expect(screen.getByText("30 days in a row!")).toBeTruthy();
     expect(mockCelebrations).toHaveBeenCalledWith(db, [celebratedKey(addDays(SE_TODAY, -29), 30)]);
+  });
+
+  it("holds Home's refresh behind the session end until its celebration is written (B3-FIX H1)", async () => {
+    let written: () => void = () => undefined;
+    mockCelebrations.mockImplementationOnce(() => new Promise<undefined>((resolve) => (written = () => resolve(undefined))));
+    mockLoad.mockResolvedValue({ widgetRung: null, context: seContext() });
+    const refreshHome = jest.fn();
+    const stop = subscribeSessionSettled(refreshHome);
+    render(<SessionHabitCards input={seResult(seOverview(steady(30)))} db={db} language="en" isDark={false} s={strings.en} />);
+    noteSessionEnded();
+    await act(async () => undefined);
+    expect(screen.getByText("30 days in a row!")).toBeTruthy();
+    // The card is on screen, but Home would read the milestone as still owed until its key is written.
+    expect(refreshHome).not.toHaveBeenCalled();
+    await act(async () => written());
+    expect(refreshHome).toHaveBeenCalledTimes(1);
+    stop();
   });
 
   it("shows an earned grace day under the title", async () => {

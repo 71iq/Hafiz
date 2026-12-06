@@ -76,3 +76,36 @@ export function runAfterHeldWork(work: () => void): void {
   if (holds === 0) work();
   else waiters.push(work);
 }
+
+const settledListeners = new Set<() => void>();
+let settlePending = false;
+
+/**
+ * B3-FIX H1: a session screen reached its end screen. Home stays mounted behind a session and skips
+ * each grade's reload, so it used to show the day before the session for a moment after Done or Back.
+ * Once the session end's held work is done (its card rendered and its celebrations written, so Home
+ * never reads a moment the session end is about to record), each subscriber refreshes once. Several
+ * ends before that coalesce into one refresh.
+ */
+export function noteSessionEnded(): void {
+  if (settlePending) return;
+  settlePending = true;
+  runAfterHeldWork(() => {
+    settlePending = false;
+    for (const listener of [...settledListeners]) {
+      try {
+        listener();
+      } catch (error) {
+        console.warn("[Engagement] A refresh after the session end failed to start:", error);
+      }
+    }
+  });
+}
+
+/** Called once per noteSessionEnded, after the held work, even while the subscriber is not in front. */
+export function subscribeSessionSettled(listener: () => void): () => void {
+  settledListeners.add(listener);
+  return () => {
+    settledListeners.delete(listener);
+  };
+}

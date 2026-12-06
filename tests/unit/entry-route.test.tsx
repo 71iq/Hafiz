@@ -12,6 +12,7 @@ import {
   type SessionLeaveState,
 } from "@/lib/navigation/entry-route";
 import { resolveReminderHref } from "@/lib/notifications/reminder-route";
+import { subscribeSessionSettled } from "@/lib/engagement/session-end-hold";
 
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), navigate: jest.fn(), dismissTo: jest.fn(), replace: jest.fn() },
@@ -160,4 +161,14 @@ describe("opensFocusedScreen", () => {
     expect(opensFocusedScreen({ pathname: "/hifz/review", params: { mode: "welcome_back" } }, review)).toBe(false);
     expect(opensFocusedScreen("/hifz/memorize", review)).toBe(false);
   });
+});
+
+it("refreshes the screens behind once a session screen reaches its end (B3-FIX H1)", () => {
+  const settled = jest.fn();
+  const stop = subscribeSessionSettled(settled);
+  const view = publish(review, "working");
+  expect(settled).not.toHaveBeenCalled();
+  view.rerender({ value: "ended" });
+  expect(settled).toHaveBeenCalledTimes(1);
+  stop();
 });

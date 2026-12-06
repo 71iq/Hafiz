@@ -927,6 +927,18 @@ describe("Home streak card model (engagement 8.3, WP-06)", () => {
     expect(prop(card(46, "ar"))).toEqual(["zayt-prop-2"]);
     expect(prop(card(1600))).toEqual(["zayt-prop-8"]);
     expect(prop(card(46, "en", false))).toEqual([]);
+    // B3-FIX H1: the session end that reaches tier 1 adds the prop without remounting Zayt.
+    const before = overview(run(addDays(TODAY, -1), 9), {}, at(15 * 60));
+    const after = overview(run(TODAY, 10), {}, at(15 * 60));
+    const build = { now: at(15 * 60), showZayt: true, context: { notesSeen: seen } };
+    const view = render(cardTree(before, "en", homeCard(before, "en", build).model));
+    const slot = () =>
+      view.UNSAFE_root.findAll((node) => node.props.testID === "zayt-poster-layer" && typeof node.type === "string")[0];
+    const first = slot();
+    view.rerender(cardTree(after, "en", homeCard(after, "en", build).model));
+    expect(prop(view)).toEqual(["zayt-prop-1"]);
+    expect(slot()).toBe(first);
+
     // The line about tiers past 8 names only what is drawn: a new sparkle color, no blossom. The color
     // changes once per tier (zaytMoment), so neither locale promises a new one for each celebration.
     expect(strings.en["home.grow.more"]).not.toMatch(/blossom/);

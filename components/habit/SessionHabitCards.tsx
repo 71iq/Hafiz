@@ -415,10 +415,25 @@ export function SessionHabitCards({
   // has chosen it (the first stage holds every offer back).
   const recorded = useRef<SessionHabitInput | null>(null);
   const offerRecorded = useRef<SessionHabitInput | null>(null);
+  // B3-FIX H1: a second hold, until this result's celebration keys are written. Home refreshes behind
+  // the session end once nothing holds (noteSessionEnded), so it reads them as shown and never brings
+  // the same milestone back as a moment of its own. A result that records nothing releases it as soon
+  // as its context is known.
+  const recordHold = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    const done = holdBackgroundWork();
+    recordHold.current = done;
+    return done;
+  }, [input]);
+  const records = !!model && !!context && !!today;
+  useEffect(() => {
+    if (load !== undefined && !records) recordHold.current?.();
+  }, [load, records]);
   useEffect(() => {
     if (!model || !context || !today) return;
     if (recorded.current !== input) {
       recorded.current = input;
+      const release = recordHold.current;
       const speech = model.speech;
       if (speech && context.speech.today[speech.slot] !== speech.line.key) {
         rememberSessionSpeech(db, { date: today, slot: speech.slot, key: speech.line.key }).catch(console.warn);
@@ -426,9 +441,8 @@ export function SessionHabitCards({
       if (model.poolClip && context.poolClip?.today !== model.poolClip) {
         rememberSessionPoolClip(db, { date: today, clip: model.poolClip }).catch(console.warn);
       }
-      if (model.celebrations.length > 0) {
-        recordCelebrations(db, model.celebrations).catch(console.warn);
-      }
+      const written = model.celebrations.length > 0 ? recordCelebrations(db, model.celebrations) : Promise.resolve();
+      written.catch(console.warn).finally(() => release?.());
       if (model.firstShown.length > 0) rememberSessionNotes(db, model.firstShown, today).catch(console.warn);
     }
     if (!final || offerRecorded.current === input) return;

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
 import type { AppDatabase } from "@/lib/database/types";
+import { subscribeSessionSettled } from "@/lib/engagement/session-end-hold";
 import { subscribeReviewActivity } from "@/lib/fsrs/review-events";
 import { makeUpCutoffFor, type DhuhrResolver } from "@/lib/habit/cutoff";
 import { addDays, localDateOf } from "@/lib/habit/dates";
@@ -66,7 +67,8 @@ export function useHabitOverview(db: AppDatabase, dhuhr?: DhuhrResolver) {
   }, [db, dhuhr]);
 
   // A screen behind another (Home behind a review) skips events: each grade would otherwise reload
-  // history it cannot show. Focus always refreshes, so nothing is missed.
+  // history it cannot show. Focus always refreshes, so nothing is missed. The session's end refreshes
+  // it once even behind (B3-FIX H1), so Home is current before Done or Back shows it again.
   const focused = useRef(false);
   useFocusEffect(
     useCallback(() => {
@@ -81,6 +83,7 @@ export function useHabitOverview(db: AppDatabase, dhuhr?: DhuhrResolver) {
     if (focused.current) refresh();
   }, [refresh]);
   useEffect(() => subscribeReviewActivity(refreshIfFocused), [refreshIfFocused]);
+  useEffect(() => subscribeSessionSettled(refresh), [refresh]);
   useEffect(() => subscribeHabitChanged(refreshIfFocused), [refreshIfFocused]);
   useEffect(
     () =>

@@ -110,6 +110,7 @@ import {
 } from "@/lib/fsrs/smart-decks";
 import { subscribeReviewActivity } from "@/lib/fsrs/review-events";
 import { subscribeSyncCompleted } from "@/lib/sync/events";
+import { subscribeSessionSettled } from "@/lib/engagement/session-end-hold";
 import { getUnseenUnlocks, markAchievementSeen, subscribeAchievementUnlocks } from "@/lib/achievements/queries";
 import { ZaytAnimation } from "@/components/habit/ZaytAnimation";
 import { homeZaytHolder, isZaytLiveEvent, markZaytLiveEvent, markZaytPresented } from "@/lib/zayt/presentation";
@@ -555,6 +556,9 @@ export default function HomeScreen() {
       }),
     [loadData],
   );
+  // B3-FIX H1: one reload when a session reaches its end, even behind it, so Done or Back shows
+  // today's counts at once instead of the counts from before the session.
+  useEffect(() => subscribeSessionSettled(() => void loadData()), [loadData]);
 
   // A live unlock waits behind the visible notice instead of replacing it.
   useEffect(

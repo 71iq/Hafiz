@@ -96,26 +96,33 @@ export function MonthRing({ progress, accent, track }: { progress: number | null
  */
 function ZaytArt({ zayt, dir }: { zayt: HomeZayt; dir: "ltr" | "rtl" }) {
   const theme = useZaytTheme();
-  const mascot = <ZaytAnimation tier="S" height={zayt.height} animation={zayt.art} presentationId={null} />;
-  if (zayt.growth < 1) return mascot;
-  const propHeight = Math.round(zayt.height * PROP_SHARE);
+  const prop = zayt.growth >= 1;
+  const propHeight = prop ? Math.round(zayt.height * PROP_SHARE) : 0;
   const propWidth = Math.round(propHeight * PROP_ASPECT);
   // MirroredRow pins LTR, so the text side is the right in English and the left in Arabic.
   const textSide = dir === "rtl" ? "left" : "right";
   const zaytSide = dir === "rtl" ? "right" : "left";
+  // B3-FIX H1: one tree with or without the prop, so a new tier never remounts Zayt mid-view.
   return (
     <View
-      testID={`zayt-prop-${zayt.growth}`}
-      style={{ width: zaytWidth("S", zayt.height) + Math.round(zayt.height * PROP_GAP) + propWidth, height: zayt.height }}
+      testID={prop ? `zayt-prop-${zayt.growth}` : undefined}
+      style={{
+        width: zaytWidth("S", zayt.height) + (prop ? Math.round(zayt.height * PROP_GAP) + propWidth : 0),
+        height: zayt.height,
+      }}
     >
-      <Image
-        {...hidden}
-        source={zaytGrowth(zayt.growth as ZaytGrowthTier, theme).prop}
-        contentFit="contain"
-        transition={null}
-        style={{ position: "absolute", bottom: 0, [textSide]: 0, width: propWidth, height: propHeight }}
-      />
-      <View style={{ position: "absolute", top: 0, [zaytSide]: 0 }}>{mascot}</View>
+      {prop ? (
+        <Image
+          {...hidden}
+          source={zaytGrowth(zayt.growth as ZaytGrowthTier, theme).prop}
+          contentFit="contain"
+          transition={null}
+          style={{ position: "absolute", bottom: 0, [textSide]: 0, width: propWidth, height: propHeight }}
+        />
+      ) : null}
+      <View style={{ position: "absolute", top: 0, [zaytSide]: 0 }}>
+        <ZaytAnimation tier="S" height={zayt.height} animation={zayt.art} presentationId={null} />
+      </View>
     </View>
   );
 }
