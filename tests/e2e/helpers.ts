@@ -10,13 +10,28 @@ const frameworkOverlayPatterns = [
 
 const knownStaticExportPageErrors = [/Minified React error #418/];
 
+/**
+ * A release adds its server functions in the deploy step, after this smoke runs against the deployed
+ * API, so a function that release adds answers 404 here. The app reads that as "off" (links-load.ts
+ * linksFlag). Only these RPCs may 404; any other missing resource still fails the page.
+ */
+const knownPreMigrationRpc404 = [/\/rest\/v1\/rpc\/links_enabled(?:\?|$)/];
+const resource404 = /^Failed to load resource: the server responded with a status of 404\b/;
+
 export type ConsoleCapture = {
   errors: string[];
   pageErrors: string[];
+  /** Known pre-migration RPC 404s seen on this page, and how many console errors they excused. Never reset. */
+  rpc404: { seen: number; excused: number };
 };
 
 export function captureConsole(page: Page): ConsoleCapture {
-  const capture: ConsoleCapture = { errors: [], pageErrors: [] };
+  const capture: ConsoleCapture = { errors: [], pageErrors: [], rpc404: { seen: 0, excused: 0 } };
+  page.on("response", (response) => {
+    if (response.status() === 404 && knownPreMigrationRpc404.some((pattern) => pattern.test(response.url()))) {
+      capture.rpc404.seen += 1;
+    }
+  });
   page.on("console", (message) => {
     if (message.type() === "error") {
       capture.errors.push(message.text());
@@ -52,9 +67,15 @@ export async function assertHealthyPage(page: Page, capture: ConsoleCapture) {
   const unexpectedPageErrors = capture.pageErrors.filter(
     (message) => !knownStaticExportPageErrors.some((pattern) => pattern.test(message)),
   );
-  const unexpectedConsoleErrors = capture.errors.filter(
-    (message) => !knownStaticExportPageErrors.some((pattern) => pattern.test(message)),
-  );
+  const unexpectedConsoleErrors = capture.errors.filter((message) => {
+    if (knownStaticExportPageErrors.some((pattern) => pattern.test(message))) return false;
+    // The browser's message has no URL: excuse one 404 per known RPC 404 response, no more.
+    if (resource404.test(message) && capture.rpc404.excused < capture.rpc404.seen) {
+      capture.rpc404.excused += 1;
+      return false;
+    }
+    return true;
+  });
 
   expect(unexpectedPageErrors, "unexpected page errors").toEqual([]);
   expect(unexpectedConsoleErrors, "unexpected console errors").toEqual([]);
