@@ -664,6 +664,24 @@ describe.each(["en", "ar"] satisfies ("en" | "ar")[])("the daily study header in
     warn.mockRestore();
   });
 
+  it("lays out every header line before the counts load, so the streak card below never moves (B3-FIX H2)", async () => {
+    let answer: (value: StudyState) => void = () => undefined;
+    jest.mocked(loadStudyState).mockImplementation(() => new Promise<StudyState>((resolve) => (answer = resolve)));
+    const view = render(<HomeScreen />);
+    await waitFor(() => expect(jest.mocked(loadStudyState)).toHaveBeenCalled());
+    await act(async () => {});
+    // The big count, the due line and the memorized count each hold their place, hidden.
+    const reserved = view.getAllByTestId("home-header-reserved", { includeHiddenElements: true });
+    expect(reserved).toHaveLength(3);
+    const hiddenDueLine = interpolate(s.homeDueNew, { due: num(0), new: num(0) });
+    expect(within(reserved[1]).getByText(hiddenDueLine, { includeHiddenElements: true })).toBeTruthy();
+    expect(view.queryByText(hiddenDueLine)).toBeNull();
+    const cards = Array.from({ length: 4 }, () => ({ state: 2 }));
+    await act(async () => answer(state({ kind: "cards", href: DAILY_SESSION_HREF }, queueOf(cards))));
+    expect(view.queryAllByTestId("home-header-reserved", { includeHiddenElements: true })).toHaveLength(0);
+    expect(view.getByText(interpolate(s.homeDueNew, { due: num(4), new: num(0) }))).toBeTruthy();
+  });
+
   it("reads Continue once anything was graded today", async () => {
     mockHabit = habitOverview(false, 0.4);
     jest.mocked(loadStudyState).mockResolvedValue(state({ kind: "review", href: "/hifz/review" }, queueOf([])));

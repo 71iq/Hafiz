@@ -928,37 +928,40 @@ export default function HomeScreen() {
               {/* SPEC 3.2: today's daily cards, cut at the budget. Hidden without a plan. */}
               {wird === null ? null : (
                 <View className={isRTL ? "items-end" : "items-start"}>
-                  {dueLoaded ? (
+                  {/* B3-FIX H2: before the counts load, each line is laid out with a stand-in number and
+                      hidden under its skeleton, so the header already has its final height and the
+                      streak card below it never moves when the counts arrive. */}
+                  <ReservedLine loaded={dueLoaded} isDark={isDark} radius={16}>
                     <Text
                       className="text-charcoal dark:text-neutral-100"
                       // Already display size; larger system text grows it only a little more.
                       maxFontSizeMultiplier={1.3}
                       style={{ fontFamily: "NotoSerif_700Bold", fontSize: 68, lineHeight: 68 }}
                     >
-                      {localNumber(cardCounts.total)}
+                      {localNumber(dueLoaded ? cardCounts.total : 0)}
                     </Text>
-                  ) : (
-                    <Skeleton isDark={isDark} width={96} height={64} borderRadius={16} accessibilityElementsHidden />
-                  )}
+                  </ReservedLine>
                   <Text
                     className="text-warm-400 dark:text-neutral-400"
                     style={{ fontFamily: "Manrope_500Medium", fontSize: 12, ...textStartStyle(isRTL)}}
                   >
                     {s.flashcardsDueToday}
                   </Text>
-                  {dueLoaded ? (
-                    // Cards only: the plan's pages are counted on the Today card, never added in here.
+                  {/* Cards only: the plan's pages are counted on the Today card, never added in here. */}
+                  <ReservedLine loaded={dueLoaded} isDark={isDark} radius={6} bare>
                     <Text
                       className="text-warm-600 dark:text-neutral-400"
                       style={{ fontFamily: "Manrope_600SemiBold", fontSize: 12, ...textStartStyle(isRTL) }}
                     >
-                      {interpolate(s.homeDueNew, { due: localNumber(cardCounts.due), new: localNumber(cardCounts.fresh) })}
+                      {dueLoaded
+                        ? interpolate(s.homeDueNew, { due: localNumber(cardCounts.due), new: localNumber(cardCounts.fresh) })
+                        : interpolate(s.homeDueNew, { due: localNumber(0), new: localNumber(0) })}
                     </Text>
-                  ) : null}
+                  </ReservedLine>
                 </View>
               )}
               <View className={`pb-1 ${isRTL ? "items-end" : "items-start"}`}>
-                {dueLoaded ? (
+                <ReservedLine loaded={dueLoaded} isDark={isDark} radius={10}>
                   <Text
                     className="text-warm-500 dark:text-neutral-400"
                     style={{
@@ -968,11 +971,9 @@ export default function HomeScreen() {
                       fontVariant: ["tabular-nums"],
                     }}
                   >
-                    {localNumber(pageMode ? wird!.memorizedPages : memorizedCards)}
+                    {localNumber(dueLoaded ? (pageMode ? wird!.memorizedPages : memorizedCards) : 0)}
                   </Text>
-                ) : (
-                  <Skeleton isDark={isDark} width={48} height={26} borderRadius={10} accessibilityElementsHidden />
-                )}
+                </ReservedLine>
                 <Text
                   className="text-warm-400 dark:text-neutral-400"
                   style={{ fontFamily: "Manrope_500Medium", fontSize: 11, ...textStartStyle(isRTL)}}
@@ -981,7 +982,12 @@ export default function HomeScreen() {
                 </Text>
               </View>
             </View>
-            {!dueLoaded || wird === undefined ? null : wird === null ? (
+            {!dueLoaded || wird === undefined ? (
+              // Stacked, the Study button takes its own row: hold that row too (B3-FIX H2).
+              headerStacked && wird !== null ? (
+                <Skeleton isDark={isDark} height={44} borderRadius={22} accessibilityElementsHidden />
+              ) : null
+            ) : wird === null ? (
               <HeaderAction label={s.studySetUpPlan} onPress={() => router.push("/hifz/setup" as Href)} stacked={headerStacked} isRTL={isRTL} />
             ) : step && (step.kind === "review" || step.kind === "memorize" || step.kind === "cards") && welcomeBack === null ? (
               // SPEC 3.1: one Study button. A welcome-back card below takes its place that day.
@@ -1681,6 +1687,42 @@ function DeckOffButton({ title, isRTL, s, onPress }: { title: string; isRTL: boo
 }
 
 /** The header's one action: Study, Set up your plan, Study more or All decks. */
+/**
+ * A header line that keeps its laid-out size while its value loads (B3-FIX H2): the line renders with
+ * a stand-in value, transparent and hidden from screen readers, under a skeleton of the same box, or
+ * under nothing when `bare`. Scaled system text scales the reserved line with it.
+ */
+function ReservedLine({
+  loaded,
+  isDark,
+  radius,
+  bare = false,
+  children,
+}: {
+  loaded: boolean;
+  isDark: boolean;
+  radius: number;
+  bare?: boolean;
+  children: React.ReactElement;
+}) {
+  if (loaded) return children;
+  return (
+    <View testID="home-header-reserved">
+      <View style={{ opacity: 0 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+        {children}
+      </View>
+      {bare ? null : (
+        <Skeleton
+          isDark={isDark}
+          borderRadius={radius}
+          accessibilityElementsHidden
+          style={{ position: "absolute", top: 2, bottom: 2, left: 0, right: 0 }}
+        />
+      )}
+    </View>
+  );
+}
+
 function HeaderAction({
   label,
   icon,
