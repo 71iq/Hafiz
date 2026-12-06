@@ -164,10 +164,8 @@ describe("reminder reliability patches (GR1-02)", () => {
     );
     expect(listing).toMatch(/if \(!rearmed\) \{\s*rearmed = true\s*rearm\(requests\)/);
     expect(listing).toContain("return requests");
-    // The same PendingIntent the alarm was set with, so AlarmManager replaces a live alarm.
-    expect(listing).toContain(
-      "setupAlarm(next.time, NotificationsService.createNotificationTrigger(context, request.identifier))",
-    );
+    // The same PendingIntents the alarms were set with, so AlarmManager replaces live alarms.
+    expect(listing).toContain("setupAlarm(next.time, request.identifier)");
     // A reminder due within 2 minutes may be firing now and is left alone.
     expect(listing).toContain("if (next.time <= after) return@forEach");
     expect(delegate).toContain("private const val REARM_AFTER_MS = 2 * 60 * 1000L");
@@ -188,16 +186,74 @@ describe("reminder reliability patches (GR1-02)", () => {
     const delegate = read(`${expo}/service/delegates/ExpoSchedulingDelegate.kt`);
     const setup = delegate.slice(delegate.indexOf("private fun setupAlarm("));
     expect(setup).toMatch(
-      /if \(Build\.VERSION\.SDK_INT < Build\.VERSION_CODES\.S \|\| alarmManager\.canScheduleExactAlarms\(\)\) \{\s*AlarmManagerCompat\.setExactAndAllowWhileIdle\(/,
+      /if \(Build\.VERSION\.SDK_INT < Build\.VERSION_CODES\.S \|\| alarmManager\.canScheduleExactAlarms\(\)\) \{\s*alarmManager\.cancel\(window\)\s*AlarmManagerCompat\.setExactAndAllowWhileIdle\(/,
     );
     // A near alarm keeps allow-while-idle, whose window is then under 10 minutes and fires in Doze.
     expect(setup).toMatch(
       /\} else if \(triggerAtMillis - System\.currentTimeMillis\(\) <= INEXACT_WINDOW_MS\) \{[^}]*AlarmManagerCompat\.setAndAllowWhileIdle\(/,
     );
-    // A far one gets a 10-minute window instead of up to an hour.
-    expect(setup).toMatch(
-      /\} else \{[^}]*alarmManager\.setWindow\(AlarmManager\.RTC_WAKEUP, triggerAtMillis, INEXACT_WINDOW_MS, operation\)\s*\}/,
+    // B3-FIX A: a far one gets both alarms. Allow-while-idle still fires in deep Doze (up to about an
+    // hour late) and the 10-minute window keeps it close while the phone is in use.
+    const far = setup.slice(setup.lastIndexOf("} else {"));
+    expect(far).toMatch(
+      /AlarmManagerCompat\.setAndAllowWhileIdle\(\s*alarmManager,\s*AlarmManager\.RTC_WAKEUP,\s*triggerAtMillis,\s*operation\s*\)/,
     );
+    expect(far).toContain(
+      "alarmManager.setWindow(AlarmManager.RTC_WAKEUP, triggerAtMillis, INEXACT_WINDOW_MS, window)",
+    );
+    // The window alarm is the same trigger under another request code, so AlarmManager keeps both.
+    expect(setup).toContain("private fun setupAlarm(triggerAtMillis: Long, identifier: String)");
+    expect(setup).toContain(
+      "val window = NotificationsService.createNotificationTrigger(context, identifier, WINDOW_REQUEST_OFFSET)",
+    );
+    expect(delegate).toContain("private const val WINDOW_REQUEST_OFFSET = 1");
+    const service = read(`${expo}/service/NotificationsService.kt`);
+    expect(service).toMatch(
+      /@JvmOverloads\s*fun createNotificationTrigger\(context: Context, identifier: String, requestCodeOffset: Int = 0\)/,
+    );
+    expect(service).toContain(
+      "(intent.component?.className?.hashCode() ?: NotificationsService::class.java.hashCode()) + requestCodeOffset,",
+    );
+    // The exact and near branches drop a window alarm an earlier schedule left.
+    expect(setup.slice(0, setup.lastIndexOf("} else {")).match(/alarmManager\.cancel\(window\)/g)).toHaveLength(2);
+    // Every caller passes the identifier, so no path sets only one of the two.
+    expect(delegate).toContain("setupAlarm(next.time, request.identifier)");
+    expect(delegate).toContain("setupAlarm(nextTriggerDate.time, request.identifier)");
+    expect(delegate).not.toMatch(/setupAlarm\([^)]*createNotificationTrigger/);
+  });
+
+  it("posts a reminder with two alarms once: the first claims it and cancels the other (B3-FIX A)", () => {
+    const delegate = read(`${expo}/service/delegates/ExpoSchedulingDelegate.kt`);
+    const trigger = delegate.slice(
+      delegate.indexOf("override fun triggerNotification("),
+      delegate.indexOf("override fun removeScheduledNotifications("),
+    );
+    // The claim reads and removes a one-time request under one process-wide lock, before it posts.
+    expect(trigger).toMatch(
+      /synchronized\(claimLock\) \{\s*val request = store\.getNotificationRequest\(identifier\) \?: return/,
+    );
+    expect(trigger).not.toContain("store.getNotificationRequest(identifier)!!");
+    expect(trigger).toMatch(
+      /if \(trigger is DateTrigger\) \{\s*if \(trigger\.timestamp - System\.currentTimeMillis\(\) > EARLY_SIBLING_MS\) return\s*store\.removeNotificationRequest\(identifier\)\s*\}\s*cancelAlarms\(identifier\)/,
+    );
+    expect(trigger.indexOf("cancelAlarms(identifier)")).toBeLessThan(
+      trigger.indexOf("NotificationsService.receive(context, Notification(notificationRequest))"),
+    );
+    expect(delegate).toContain("private const val EARLY_SIBLING_MS = 60 * 1000L");
+    expect(delegate).toMatch(/companion object \{[\s\S]*private val claimLock = Any\(\)/);
+    // Both PendingIntents go when a reminder is claimed or removed.
+    const cancel = delegate.slice(delegate.indexOf("private fun cancelAlarms("));
+    expect(cancel).toMatch(
+      /alarmManager\.cancel\(NotificationsService\.createNotificationTrigger\(context, identifier\)\)\s*alarmManager\.cancel\(NotificationsService\.createNotificationTrigger\(context, identifier, WINDOW_REQUEST_OFFSET\)\)/,
+    );
+    const removal = delegate.slice(
+      delegate.indexOf("override fun removeScheduledNotifications("),
+      delegate.indexOf("private fun cancelAlarms("),
+    );
+    expect(removal.match(/cancelAlarms\(it\)/g)).toHaveLength(2);
+    expect(removal).not.toContain("alarmManager.cancel(");
+    // The native Later reuses its reminder's id; the stale-sibling guard covers that.
+    expect(read(`${app}/HafizLaterReceiver.kt`)).toContain("NotificationRequest(taken.osId, content, DateTrigger(");
     expect(delegate).toContain("private const val INEXACT_WINDOW_MS = 10 * 60 * 1000L");
     expect(read(`${app}/HafizLaterReceiver.kt`)).toContain("ExpoSchedulingDelegate(context)");
     expect(read(`${app}/HafizLaterReceiver.kt`)).not.toMatch(/AlarmManager/);
@@ -209,7 +265,8 @@ describe("reminder reliability patches (GR1-02)", () => {
     const { strings } = require("@/lib/i18n/strings") as typeof import("@/lib/i18n/strings");
     expect(strings.en["set.exact.off"]).toContain("10 minutes");
     expect(strings.ar["set.exact.off"]).toContain("عشر دقائق");
-    expect(strings.en["set.exact.denied"]).not.toMatch(/hour/);
+    expect(strings.en["set.exact.off"]).toContain("up to about an hour while the phone sits unused");
+    expect(strings.ar["set.exact.off"]).toContain("ساعة");
   });
 
   it("reports force-stops from Android's exit history, leaving out updates (API 30+)", () => {

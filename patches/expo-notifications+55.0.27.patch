@@ -78,10 +78,30 @@ diff --git a/node_modules/expo-notifications/android/src/main/java/expo/modules/
 +      if (hafizBody?.optString("source") == "hafiz-reminder") {
 +        context.sendBroadcast(android.content.Intent("com.anonymous.hafiz.action.NOTIFICATION_PRESENTED").setPackage(context.packageName))
 +      }
+diff --git a/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/NotificationsService.kt b/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/NotificationsService.kt
+--- a/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/NotificationsService.kt
++++ b/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/NotificationsService.kt
+@@ -416 +416,2 @@
+-    fun createNotificationTrigger(context: Context, identifier: String): PendingIntent {
++    @JvmOverloads
++    fun createNotificationTrigger(context: Context, identifier: String, requestCodeOffset: Int = 0): PendingIntent {
+@@ -436 +437,3 @@
+-        intent.component?.className?.hashCode() ?: NotificationsService::class.java.hashCode(),
++        // Hafiz B3-FIX H4: an offset gives the same trigger a second PendingIntent, so AlarmManager
++        // keeps two alarms for one reminder.
++        (intent.component?.className?.hashCode() ?: NotificationsService::class.java.hashCode()) + requestCodeOffset,
 diff --git a/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoSchedulingDelegate.kt b/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoSchedulingDelegate.kt
 --- a/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoSchedulingDelegate.kt
 +++ b/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoSchedulingDelegate.kt
-@@ -33,2 +33,39 @@
+@@ -3,2 +3 @@
+-import android.app.AlarmManager
+-import android.app.PendingIntent
++import android.app.AlarmManager
+@@ -12 +11,2 @@
+-import expo.modules.notifications.notifications.triggers.ChannelAwareTrigger
++import expo.modules.notifications.notifications.triggers.ChannelAwareTrigger
++import expo.modules.notifications.notifications.triggers.DateTrigger
+@@ -33,2 +33,44 @@
 -  override fun getAllScheduledNotifications(): Collection<NotificationRequest> =
 -    store.allNotificationRequests
 +  override fun getAllScheduledNotifications(): Collection<NotificationRequest> {
@@ -107,7 +127,7 @@ diff --git a/node_modules/expo-notifications/android/src/main/java/expo/modules/
 +      try {
 +        val next = (request.trigger as? SchedulableNotificationTrigger)?.nextTriggerDate() ?: return@forEach
 +        if (next.time <= after) return@forEach
-+        setupAlarm(next.time, NotificationsService.createNotificationTrigger(context, request.identifier))
++        setupAlarm(next.time, request.identifier)
 +        count += 1
 +      } catch (e: Exception) {
 +        Log.w("expo-notifications", "Notification ${request.identifier} could not be set again: ${e.message}")
@@ -119,20 +139,79 @@ diff --git a/node_modules/expo-notifications/android/src/main/java/expo/modules/
 +  companion object {
 +    private const val REARM_AFTER_MS = 2 * 60 * 1000L
 +    private const val INEXACT_WINDOW_MS = 10 * 60 * 1000L
++    private const val WINDOW_REQUEST_OFFSET = 1
++    private const val EARLY_SIBLING_MS = 60 * 1000L
++
++    // One reminder can have two alarms (setupAlarm). The first to fire claims it under this lock.
++    private val claimLock = Any()
 +
 +    @Volatile
 +    private var rearmed = false
 +  }
-@@ -113 +150,3 @@
+@@ -67 +109 @@
+-        setupAlarm(nextTriggerDate.time, NotificationsService.createNotificationTrigger(context, request.identifier))
++        setupAlarm(nextTriggerDate.time, request.identifier)
+@@ -74 +116,13 @@
+-      val notificationRequest: NotificationRequest = store.getNotificationRequest(identifier)!!
++      // Hafiz B3-FIX H4: claim the request before it posts. A one-time request leaves the store here,
++      // so the sibling alarm finds nothing and returns. An alarm left from an earlier request under
++      // the same identifier (the native Later reuses its reminder's id) does not post the new one early.
++      val notificationRequest: NotificationRequest = synchronized(claimLock) {
++        val request = store.getNotificationRequest(identifier) ?: return
++        val trigger = request.trigger
++        if (trigger is DateTrigger) {
++          if (trigger.timestamp - System.currentTimeMillis() > EARLY_SIBLING_MS) return
++          store.removeNotificationRequest(identifier)
++        }
++        cancelAlarms(identifier)
++        request
++      }
+@@ -76 +130,5 @@
+-      NotificationsService.schedule(context, notificationRequest)
++      // A claimed one-time request is already out of the store. Scheduling it again would only send
++      // a removal that could arrive after the native Later has stored a new request under its id.
++      if (notificationRequest.trigger !is DateTrigger) {
++        NotificationsService.schedule(context, notificationRequest)
++      }
+@@ -94 +152 @@
+-      alarmManager.cancel(NotificationsService.createNotificationTrigger(context, it))
++      cancelAlarms(it)
+@@ -101 +159 @@
+-      alarmManager.cancel(NotificationsService.createNotificationTrigger(context, it))
++      cancelAlarms(it)
+@@ -105 +163,8 @@
+-  private fun setupAlarm(triggerAtMillis: Long, operation: PendingIntent) {
++  private fun cancelAlarms(identifier: String) {
++    alarmManager.cancel(NotificationsService.createNotificationTrigger(context, identifier))
++    alarmManager.cancel(NotificationsService.createNotificationTrigger(context, identifier, WINDOW_REQUEST_OFFSET))
++  }
++
++  private fun setupAlarm(triggerAtMillis: Long, identifier: String) {
++    val operation = NotificationsService.createNotificationTrigger(context, identifier)
++    val window = NotificationsService.createNotificationTrigger(context, identifier, WINDOW_REQUEST_OFFSET)
+@@ -106 +171,2 @@
+-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()) {
++    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()) {
++      alarmManager.cancel(window)
+@@ -113 +179,4 @@
 -    } else {
 +    } else if (triggerAtMillis - System.currentTimeMillis() <= INEXACT_WINDOW_MS) {
 +      // Hafiz B3-FIX H4: a near alarm keeps allow-while-idle, whose window is 3/4 of the lead, so
 +      // under 10 minutes here, and it still fires in Doze.
-@@ -119 +158,6 @@
++      alarmManager.cancel(window)
+@@ -119 +188,14 @@
 -      )
 +      )
 +    } else {
 +      // Without the exact-alarm grant, allow-while-idle stretches a far alarm's window to 3/4 of the
-+      // lead, capped at an hour, so a reminder came up to an hour late. A 10-minute window keeps it
-+      // close to its time; in deep Doze it waits for the next maintenance window or the next wake.
-+      alarmManager.setWindow(AlarmManager.RTC_WAKEUP, triggerAtMillis, INEXACT_WINDOW_MS, operation)
++      // lead, capped at an hour, but it fires in deep Doze. A setWindow alarm keeps a 10-minute window
++      // while the phone is in use but waits out deep Doze. Both are set and the first to fire posts
++      // (triggerNotification): about 10 minutes late at most, or up to about an hour while the phone
++      // sits unused.
++      AlarmManagerCompat.setAndAllowWhileIdle(
++        alarmManager,
++        AlarmManager.RTC_WAKEUP,
++        triggerAtMillis,
++        operation
++      )
++      alarmManager.setWindow(AlarmManager.RTC_WAKEUP, triggerAtMillis, INEXACT_WINDOW_MS, window)

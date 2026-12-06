@@ -9022,12 +9022,12 @@
   "ar": "عند السماح تصل كل التذكيرات في وقتها تمامًا، ثلاثة في اليوم على الأكثر."
  },
  "set.exact.denied": {
-  "en": "Not allowed: the bedtime reminder may arrive up to about 10 minutes late, or later while the phone sits unused.",
-  "ar": "دون السماح قد يتأخر التذكير قبل النوم نحو عشر دقائق، وأكثر إن بقي الهاتف دون استخدام."
+  "en": "Not allowed: the bedtime reminder may arrive up to about 10 minutes late, or up to about an hour while the phone sits unused.",
+  "ar": "دون السماح قد يتأخر التذكير قبل النوم نحو عشر دقائق، أو نحو ساعة إن بقي الهاتف دون استخدام."
  },
  "set.exact.off": {
-  "en": "Without exact times, Android can send a reminder up to about 10 minutes late, or later while the phone sits unused.",
-  "ar": "دون الأوقات الدقيقة قد يرسل أندرويد التذكير متأخرًا نحو عشر دقائق، وأكثر إن بقي الهاتف دون استخدام."
+  "en": "Without exact times, Android can send a reminder up to about 10 minutes late, or up to about an hour while the phone sits unused.",
+  "ar": "دون الأوقات الدقيقة قد يرسل أندرويد التذكير متأخرًا نحو عشر دقائق، أو نحو ساعة إن بقي الهاتف دون استخدام."
  },
  "set.exact.allow": {
   "en": "Allow exact times",
