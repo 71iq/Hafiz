@@ -770,6 +770,22 @@ describe.each(["en", "ar"] satisfies ("en" | "ar")[])("the daily study header in
       expect(minHeight(view)).toBe(200);
     });
 
+    it("holds the stacked Study row with the button itself, so scaled text sizes the hold (A54 b5)", async () => {
+      width(300);
+      mockHabit = habitOverview(false, 0);
+      const answer = pending();
+      const view = await home({ openDecks: false });
+      layout(view, { width: 300, height: 200 });
+      expect(header(view).props.className).toBe("gap-3");
+      // A fixed 44 px skeleton was shorter than the button at font scale 1.3, so the card moved 10 px.
+      const reserved = view.getAllByTestId("home-header-reserved", { includeHiddenElements: true });
+      const row = reserved.find((node) => within(node).queryByText(s.studyStart, { includeHiddenElements: true }));
+      expect(row).toBeDefined();
+      expect(view.queryByText(s.studyStart)).toBeNull();
+      await answer(state({ kind: "cards", href: DAILY_SESSION_HREF }, queueOf([{ state: 2 }])));
+      expect(view.getByText(s.studyStart)).toBeTruthy();
+    });
+
     it("lays out a narrow header from the last load's count width, then stores a new one", async () => {
       mockDatabase.getFirstAsync.mockImplementation(async (sql: string, params?: unknown) =>
         sql.includes("user_settings") && Array.isArray(params) && params[0] === "device_home_header_digits"

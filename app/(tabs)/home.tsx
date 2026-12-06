@@ -1036,7 +1036,10 @@ export default function HomeScreen() {
             {!headerSettled ? (
               // Stacked, the Study button (or Set up a plan) takes its own row: hold that row too (B3-FIX H2).
               headerStacked ? (
-                <Skeleton isDark={isDark} height={44} borderRadius={22} accessibilityElementsHidden />
+                // The row's own button as the stand-in, so scaled system text sizes the hold (A54 b5).
+                <ReservedLine loaded={false} isDark={isDark} radius={22}>
+                  <HeaderAction label={s.studyStart} icon={<Play size={15} color="#fff" />} onPress={noop} stacked isRTL={isRTL} />
+                </ReservedLine>
               ) : null
             ) : wird === null ? (
               <HeaderAction label={s.studySetUpPlan} onPress={() => router.push("/hifz/setup" as Href)} stacked={headerStacked} isRTL={isRTL} />
@@ -1765,6 +1768,8 @@ function DeckOffButton({ title, isRTL, s, onPress }: { title: string; isRTL: boo
  * a stand-in value, transparent and hidden from screen readers, under a skeleton of the same box, or
  * under nothing when `bare`. Scaled system text scales the reserved line with it.
  */
+const noop = () => {};
+
 function ReservedLine({
   loaded,
   isDark,
@@ -1780,7 +1785,7 @@ function ReservedLine({
 }) {
   if (loaded) return children;
   return (
-    <View testID="home-header-reserved">
+    <View testID="home-header-reserved" pointerEvents="none">
       <View style={{ opacity: 0 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
         {children}
       </View>
