@@ -15,7 +15,8 @@ import {
  * uses an exact alarm when the app may schedule exact alarms and an inexact one otherwise. The app
  * declares SCHEDULE_EXACT_ALARM: Android 12 and 13 grant it on install, Android 14 and later only
  * once the user allows it (Settings > Reminders, the bedtime reminder, the Home reliability card).
- * Without it a reminder can come about an hour late. The reminder run puts the grant in each
+ * Without it, the patched delegate gives a far alarm a 10-minute window (B3-FIX H4), which deep Doze
+ * can still defer to its next maintenance window. The reminder run puts the grant in each
  * reminder's content key, so allowing or revoking it replaces the scheduled alarms.
  *
  * Channels (3.1): "wird-reminders" keeps its deployed ID, so the user's system choices for it

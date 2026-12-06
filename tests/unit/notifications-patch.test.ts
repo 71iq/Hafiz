@@ -181,6 +181,37 @@ describe("reminder reliability patches (GR1-02)", () => {
     );
   });
 
+  it("keeps an alarm within 10 minutes of its time without the exact-alarm grant (B3-FIX H4)", () => {
+    // A54 b3: without the grant, allow-while-idle gave the Later follow-up and the daily reminders a
+    // window of 3/4 of the lead, capped at an hour. Every reminder and the native Later go through
+    // this one setupAlarm (HafizLaterReceiver schedules through ExpoSchedulingDelegate).
+    const delegate = read(`${expo}/service/delegates/ExpoSchedulingDelegate.kt`);
+    const setup = delegate.slice(delegate.indexOf("private fun setupAlarm("));
+    expect(setup).toMatch(
+      /if \(Build\.VERSION\.SDK_INT < Build\.VERSION_CODES\.S \|\| alarmManager\.canScheduleExactAlarms\(\)\) \{\s*AlarmManagerCompat\.setExactAndAllowWhileIdle\(/,
+    );
+    // A near alarm keeps allow-while-idle, whose window is then under 10 minutes and fires in Doze.
+    expect(setup).toMatch(
+      /\} else if \(triggerAtMillis - System\.currentTimeMillis\(\) <= INEXACT_WINDOW_MS\) \{[^}]*AlarmManagerCompat\.setAndAllowWhileIdle\(/,
+    );
+    // A far one gets a 10-minute window instead of up to an hour.
+    expect(setup).toMatch(
+      /\} else \{[^}]*alarmManager\.setWindow\(AlarmManager\.RTC_WAKEUP, triggerAtMillis, INEXACT_WINDOW_MS, operation\)\s*\}/,
+    );
+    expect(delegate).toContain("private const val INEXACT_WINDOW_MS = 10 * 60 * 1000L");
+    expect(read(`${app}/HafizLaterReceiver.kt`)).toContain("ExpoSchedulingDelegate(context)");
+    expect(read(`${app}/HafizLaterReceiver.kt`)).not.toMatch(/AlarmManager/);
+    // No Play-restricted permission and no prompt: only the user-granted SCHEDULE_EXACT_ALARM.
+    const manifest = read("android/app/src/main/AndroidManifest.xml");
+    expect(manifest).not.toContain('android:name="android.permission.USE_EXACT_ALARM"');
+    expect(JSON.stringify(JSON.parse(read("app.json")))).not.toContain("USE_EXACT_ALARM");
+    // The Settings copy says what the window now is, in both languages.
+    const { strings } = require("@/lib/i18n/strings") as typeof import("@/lib/i18n/strings");
+    expect(strings.en["set.exact.off"]).toContain("10 minutes");
+    expect(strings.ar["set.exact.off"]).toContain("عشر دقائق");
+    expect(strings.en["set.exact.denied"]).not.toMatch(/hour/);
+  });
+
   it("reports force-stops from Android's exit history, leaving out updates (API 30+)", () => {
     const module = read(`${app}/HafizWidgetModule.kt`);
     expect(module).toContain('putArray("stoppedAt", forceStops(context))');

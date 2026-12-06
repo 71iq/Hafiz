@@ -81,7 +81,7 @@ diff --git a/node_modules/expo-notifications/android/src/main/java/expo/modules/
 diff --git a/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoSchedulingDelegate.kt b/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoSchedulingDelegate.kt
 --- a/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoSchedulingDelegate.kt
 +++ b/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoSchedulingDelegate.kt
-@@ -33,2 +33,38 @@
+@@ -33,2 +33,39 @@
 -  override fun getAllScheduledNotifications(): Collection<NotificationRequest> =
 -    store.allNotificationRequests
 +  override fun getAllScheduledNotifications(): Collection<NotificationRequest> {
@@ -118,7 +118,21 @@ diff --git a/node_modules/expo-notifications/android/src/main/java/expo/modules/
 +
 +  companion object {
 +    private const val REARM_AFTER_MS = 2 * 60 * 1000L
++    private const val INEXACT_WINDOW_MS = 10 * 60 * 1000L
 +
 +    @Volatile
 +    private var rearmed = false
 +  }
+@@ -113 +150,3 @@
+-    } else {
++    } else if (triggerAtMillis - System.currentTimeMillis() <= INEXACT_WINDOW_MS) {
++      // Hafiz B3-FIX H4: a near alarm keeps allow-while-idle, whose window is 3/4 of the lead, so
++      // under 10 minutes here, and it still fires in Doze.
+@@ -119 +158,6 @@
+-      )
++      )
++    } else {
++      // Without the exact-alarm grant, allow-while-idle stretches a far alarm's window to 3/4 of the
++      // lead, capped at an hour, so a reminder came up to an hour late. A 10-minute window keeps it
++      // close to its time; in deep Doze it waits for the next maintenance window or the next wake.
++      alarmManager.setWindow(AlarmManager.RTC_WAKEUP, triggerAtMillis, INEXACT_WINDOW_MS, operation)

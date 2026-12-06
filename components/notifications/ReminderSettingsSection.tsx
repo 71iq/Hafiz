@@ -376,7 +376,7 @@ export function ReminderSettingsSection() {
   const fadeTime =
     timing?.fade && preview?.fadeAt ? formatClockMinutesForDisplay(deviceClock.minutesOf(preview.fadeAt), uiLanguage) : null;
   // 3.13: exact times. Granted, all reminders are exact; not granted on Android 12+, a reminder can
-  // come about an hour late, and the row offers the system page.
+  // come up to about 10 minutes late, or later in deep Doze, and the row offers the system page.
   const exactAsk = canAskExact(signals);
   // D-59: "Remind me on this device", shown once another phone or tablet is on the account. On web
   // there is nothing to schedule until web push (release D).
