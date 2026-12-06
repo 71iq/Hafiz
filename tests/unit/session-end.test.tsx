@@ -1117,6 +1117,28 @@ describe("SessionHabitCards", () => {
     stop();
   });
 
+  it("holds Home's refresh until the session end's final stage has rendered (B3-FIX D)", async () => {
+    const value = { widgetRung: null, context: seContext() };
+    let finish: () => void = () => undefined;
+    mockLoad.mockImplementationOnce((_db: unknown, _input: unknown, options: { onCard?: (card: typeof value) => void }) => {
+      options.onCard?.(value);
+      return new Promise((resolve) => (finish = () => resolve(value)));
+    });
+    const refreshHome = jest.fn();
+    const stop = subscribeSessionSettled(refreshHome);
+    render(<SessionHabitCards input={seResult(seOverview(steady(30)))} db={db} language="en" isDark={false} s={strings.en} />);
+    noteSessionEnded();
+    await act(async () => undefined);
+    // The celebration shows at the first stage and its key is written, but the end screen still reads
+    // what is left today and the offer. Home's refresh waits for those.
+    expect(screen.getByText("30 days in a row!")).toBeTruthy();
+    expect(mockCelebrations).toHaveBeenCalled();
+    expect(refreshHome).not.toHaveBeenCalled();
+    await act(async () => finish());
+    expect(refreshHome).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
   it("shows an earned grace day under the title", async () => {
     const length = Array.from({ length: 30 }, (_, i) => i + 8).find(
       (n) => !isStreakMilestone(n) && graceEarnedOn(steady(n), SE_TODAY, seOverview(steady(n)).settings.rules),

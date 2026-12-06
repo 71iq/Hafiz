@@ -111,7 +111,7 @@ import {
 } from "@/lib/fsrs/smart-decks";
 import { subscribeReviewActivity } from "@/lib/fsrs/review-events";
 import { subscribeSyncCompleted } from "@/lib/sync/events";
-import { subscribeSessionSettled } from "@/lib/engagement/session-end-hold";
+import { settledFreshness, subscribeSessionSettled } from "@/lib/engagement/session-end-hold";
 import { getUnseenUnlocks, markAchievementSeen, subscribeAchievementUnlocks } from "@/lib/achievements/queries";
 import { ZaytAnimation } from "@/components/habit/ZaytAnimation";
 import { homeZaytHolder, isZaytLiveEvent, markZaytLiveEvent, markZaytPresented } from "@/lib/zayt/presentation";
@@ -514,20 +514,23 @@ export default function HomeScreen() {
   decksOpenRef.current = decksOpen;
 
   const latestLoad = useRef(0);
-  const loadData = useCallback(async () => {
+  /** Resolves true when this load applied in full and no newer one started. */
+  const loadData = useCallback(async (): Promise<boolean> => {
     const load = ++latestLoad.current;
     const isCurrent = () => load === latestLoad.current;
     try {
       await loadDashboard(isCurrent);
       if (decksOpenRef.current) await refreshDecks();
       if (isCurrent()) setLoadFailed(false);
+      return isCurrent();
     } catch (e) {
       console.warn(e);
-      if (!isCurrent()) return;
+      if (!isCurrent()) return false;
       setLoadFailed(true);
       // A read before the resolver's (the surah names, the deck migration) failed: read the step on
       // its own, so the streak card and the Study button are not held by it.
       refreshStudy();
+      return false;
     }
   }, [loadDashboard, refreshDecks, refreshStudy]);
 
@@ -543,23 +546,27 @@ export default function HomeScreen() {
   const focused = useRef(false);
   /** The Study button or Study more already opened a step during this visit to Home. */
   const studyPending = useRef(false);
+  // B3-FIX D: Done after a session focuses Home just after its refresh behind the session end.
+  const [fresh] = useState(settledFreshness);
   useFocusEffect(
     useCallback(() => {
       focused.current = true;
       studyPending.current = false;
-      loadData();
+      if (!fresh.take()) loadData();
       pendingOpen.current = new Date();
       logOpen();
       return () => {
         focused.current = false;
+        fresh.clear();
       };
-    }, [loadData, logOpen]),
+    }, [fresh, loadData, logOpen]),
   );
   // Due counts roll over with the local day: reload at midnight, or on resume once the date changed.
   // The wird and habit cards follow their own day boundaries and make-up cutoff.
   const reloadForNewDay = useCallback(() => {
-    if (focused.current && loadedDay.current !== localDateOf(new Date())) loadData();
-  }, [loadData]);
+    if (!focused.current) fresh.clear();
+    else if (loadedDay.current !== localDateOf(new Date())) loadData();
+  }, [fresh, loadData]);
   useDayBoundaryRefresh(dayBoundary, reloadForNewDay);
 
   const retryLoad = useCallback(async () => {
@@ -577,19 +584,32 @@ export default function HomeScreen() {
     () =>
       subscribeReviewActivity(() => {
         if (focused.current) loadData();
+        else fresh.clear();
       }),
-    [loadData],
+    [fresh, loadData],
   );
   useEffect(
     () =>
       subscribeSyncCompleted(({ pulled }) => {
-        if (pulled > 0) loadData();
+        if (pulled === 0) return;
+        fresh.clear();
+        loadData();
       }),
-    [loadData],
+    [fresh, loadData],
   );
   // B3-FIX H1: one reload when a session reaches its end, even behind it, so Done or Back shows
-  // today's counts at once instead of the counts from before the session.
-  useEffect(() => subscribeSessionSettled(() => void loadData()), [loadData]);
+  // today's counts at once instead of the counts from before the session. B3-FIX D: one that
+  // finished behind it stands in for the focus reload that follows.
+  useEffect(
+    () =>
+      subscribeSessionSettled(() => {
+        fresh.clear();
+        void loadData().then((applied) => {
+          if (applied && !focused.current) fresh.mark();
+        });
+      }),
+    [fresh, loadData],
+  );
 
   // A live unlock waits behind the visible notice instead of replacing it.
   useEffect(

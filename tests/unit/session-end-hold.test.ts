@@ -1,5 +1,12 @@
 import { AppState, type AppStateStatus } from "react-native";
-import { holdBackgroundWork, runAfterHeldWork } from "@/lib/engagement/session-end-hold";
+import {
+  holdBackgroundWork,
+  holdSessionSettle,
+  noteSessionEnded,
+  runAfterHeldWork,
+  settledFreshness,
+  subscribeSessionSettled,
+} from "@/lib/engagement/session-end-hold";
 
 /**
  * GR2-03: the replan the last grade starts waits while the session end's card loads. Leaving the
@@ -60,5 +67,45 @@ describe("session end hold", () => {
     release();
     expect(rescheduleReminders).toHaveBeenCalledTimes(1);
     expect(listeners).toHaveLength(0);
+  });
+
+  it("holds only the post-session refresh for the end screen's later reads (B3-FIX D)", () => {
+    const replan = jest.fn();
+    const refreshHome = jest.fn();
+    const stop = subscribeSessionSettled(refreshHome);
+    const releaseCard = holdBackgroundWork();
+    const releaseReads = holdSessionSettle();
+    runAfterHeldWork(replan);
+    noteSessionEnded();
+    releaseCard();
+    // The card rendered: the replan starts, but Home's refresh waits for the end screen's reads.
+    expect(replan).toHaveBeenCalledTimes(1);
+    expect(refreshHome).not.toHaveBeenCalled();
+    releaseReads();
+    expect(refreshHome).toHaveBeenCalledTimes(1);
+    // A settle hold also lets go when the app leaves the foreground.
+    const releaseAgain = holdSessionSettle();
+    noteSessionEnded();
+    emit("background");
+    expect(refreshHome).toHaveBeenCalledTimes(2);
+    releaseAgain();
+    stop();
+  });
+
+  it("lets one focus skip its reload, on the same day and within a minute of the refresh (B3-FIX D)", () => {
+    jest.setSystemTime(new Date(2026, 11, 6, 23, 59, 0));
+    const fresh = settledFreshness();
+    expect(fresh.take()).toBe(false);
+    fresh.mark();
+    expect(fresh.take()).toBe(true);
+    // Once only.
+    expect(fresh.take()).toBe(false);
+    fresh.mark();
+    fresh.clear();
+    expect(fresh.take()).toBe(false);
+    // Past midnight the counts roll over, even within the minute.
+    fresh.mark();
+    jest.setSystemTime(new Date(2026, 11, 7, 0, 0, 10));
+    expect(fresh.take()).toBe(false);
   });
 });

@@ -1,5 +1,5 @@
 import { confirmPace } from "@/lib/engagement/pace";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import {
   CalendarCheck2,
@@ -47,7 +47,7 @@ import {
   type SessionEndLoad,
 } from "@/lib/engagement/session-end-load";
 import { setStreakGoal, type WirdProgressEvent } from "@/lib/habit/queries";
-import { holdBackgroundWork } from "@/lib/engagement/session-end-hold";
+import { holdBackgroundWork, holdSessionSettle } from "@/lib/engagement/session-end-hold";
 import { emitHabitChanged } from "@/lib/habit/use-habit-overview";
 import { formatDays } from "@/lib/i18n/count";
 import type { UIStrings } from "@/lib/i18n/strings";
@@ -417,23 +417,37 @@ export function SessionHabitCards({
   const offerRecorded = useRef<SessionHabitInput | null>(null);
   // B3-FIX H1: a second hold, until this result's celebration keys are written. Home refreshes behind
   // the session end once nothing holds (noteSessionEnded), so it reads them as shown and never brings
-  // the same milestone back as a moment of its own. A result that records nothing releases it as soon
-  // as its context is known.
-  const recordHold = useRef<(() => void) | null>(null);
+  // the same milestone back as a moment of its own. A result that records nothing counts as written
+  // once its context is known. B3-FIX D: the hold also lasts until the final stage (what is left
+  // today and the offer) has rendered, so Home's refresh does not queue ahead of those reads. It holds
+  // only that refresh (holdSessionSettle): the replan and the widget still start once the card shows.
+  const recordHold = useRef<{ for: SessionHabitInput; written: boolean; final: boolean; release: () => void } | null>(null);
+  const settleRecordHold = useCallback(
+    (part: "written" | "final") => {
+      const hold = recordHold.current;
+      if (!hold || hold.for !== input) return;
+      hold[part] = true;
+      if (hold.written && hold.final) hold.release();
+    },
+    [input],
+  );
   useEffect(() => {
-    const done = holdBackgroundWork();
-    recordHold.current = done;
-    return done;
+    const release = holdSessionSettle();
+    recordHold.current = { for: input, written: false, final: false, release };
+    return release;
   }, [input]);
   const records = !!model && !!context && !!today;
   useEffect(() => {
-    if (load !== undefined && !records) recordHold.current?.();
-  }, [load, records]);
+    if (load !== undefined && !records) settleRecordHold("written");
+  }, [load, records, settleRecordHold]);
+  // After the commit that rendered the final stage.
+  useEffect(() => {
+    if (final) settleRecordHold("final");
+  }, [final, settleRecordHold]);
   useEffect(() => {
     if (!model || !context || !today) return;
     if (recorded.current !== input) {
       recorded.current = input;
-      const release = recordHold.current;
       const speech = model.speech;
       if (speech && context.speech.today[speech.slot] !== speech.line.key) {
         rememberSessionSpeech(db, { date: today, slot: speech.slot, key: speech.line.key }).catch(console.warn);
@@ -442,14 +456,14 @@ export function SessionHabitCards({
         rememberSessionPoolClip(db, { date: today, clip: model.poolClip }).catch(console.warn);
       }
       const written = model.celebrations.length > 0 ? recordCelebrations(db, model.celebrations) : Promise.resolve();
-      written.catch(console.warn).finally(() => release?.());
+      written.catch(console.warn).finally(() => settleRecordHold("written"));
       if (model.firstShown.length > 0) rememberSessionNotes(db, model.firstShown, today).catch(console.warn);
     }
     if (!final || offerRecorded.current === input) return;
     offerRecorded.current = input;
     if (model.offer === "pace" && context.offers.pace) void confirmPace(db, context.offers.pace, false).catch(console.warn);
     if (model.offer) recordSessionOffer(db, model.offer, "shown", today).catch(console.warn);
-  }, [db, input, model, context, today, final]);
+  }, [db, input, model, context, today, final, settleRecordHold]);
 
   if (!model) return null;
   const card = model.card;

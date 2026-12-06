@@ -376,5 +376,39 @@ describe("a screen behind a session at the session end", () => {
     await flush();
     expect(overviewLoads()).toBe(2);
     expect(wirdLoads()).toBe(2);
+    // B3-FIX D: Done brings Home back right after that reload, so its focus does not read again.
+    await act(async () => setFocused(true));
+    await flush();
+    expect(overviewLoads()).toBe(2);
+    expect(wirdLoads()).toBe(2);
+  });
+
+  it("reloads on focus after the session end when a change arrived behind it, or a minute passed (B3-FIX D)", async () => {
+    renderHook(() => useHabitOverview(db));
+    renderHook(() => useTodayWird(db));
+    await flush();
+    const behindSessionEnd = async () => {
+      await act(async () => setFocused(false));
+      await act(async () => noteSessionEnded());
+      await flush();
+    };
+    // A grade after the session end's reload (Study more on the end screen) is a change it missed.
+    await behindSessionEnd();
+    expect(overviewLoads()).toBe(2);
+    await act(async () => emitReviewActivity());
+    await act(async () => setFocused(true));
+    await flush();
+    expect(overviewLoads()).toBe(3);
+    expect(wirdLoads()).toBe(3);
+    // Back more than a minute later: the user may have changed something elsewhere meanwhile.
+    await behindSessionEnd();
+    expect(overviewLoads()).toBe(4);
+    await act(async () => {
+      jest.advanceTimersByTime(61_000);
+    });
+    await act(async () => setFocused(true));
+    await flush();
+    expect(overviewLoads()).toBe(5);
+    expect(wirdLoads()).toBe(5);
   });
 });

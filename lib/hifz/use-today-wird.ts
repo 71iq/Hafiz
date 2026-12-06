@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
 import type { AppDatabase } from "@/lib/database/types";
-import { subscribeSessionSettled } from "@/lib/engagement/session-end-hold";
+import { settledFreshness, subscribeSessionSettled } from "@/lib/engagement/session-end-hold";
 import { subscribeReviewActivity } from "@/lib/fsrs/review-events";
 import { localDateOf } from "@/lib/habit/dates";
 import { nextLocalMidnight, useDayBoundaryRefresh } from "@/lib/habit/use-day-boundary";
@@ -43,7 +43,8 @@ export function useTodayWird(
   const [boundary, setBoundary] = useState<number | null>(null);
   const latest = useRef(0);
 
-  const refresh = useCallback(async () => {
+  /** Resolves true when this load applied and no newer one started. */
+  const reload = useCallback(async (): Promise<boolean> => {
     const load = ++latest.current;
     const now = new Date();
     let nextBoundary = nextLocalMidnight(now).getTime();
@@ -65,46 +66,64 @@ export function useTodayWird(
       if (nextRemediation) nextBoundary = Math.min(nextBoundary, nextRemediation.getTime());
       // A page's learning step comes back as a task once it is within the review learn-ahead window.
       if (next?.nextStepAt) nextBoundary = Math.min(nextBoundary, next.nextStepAt.getTime() - REVIEW_LEARN_AHEAD_MS);
-      if (load !== latest.current) return;
+      if (load !== latest.current) return false;
       setWird(next);
       setInboxCount(inbox + remediation);
       setRemediationDue(remediation);
       setMonthlyCheckDue(monthly);
       setSecondLooksDue(next ? looks.due : 0);
       setNextLookAt(next ? looks.nextAt : null);
+      return true;
     } catch (error) {
       console.warn("[Hifz] Today's wird failed to load:", error);
       if (load === latest.current) setWird((current) => current ?? null);
+      return false;
     } finally {
       if (load === latest.current) setBoundary(nextBoundary);
     }
   }, [db]);
+  const refresh = useCallback(async () => {
+    await reload();
+  }, [reload]);
 
   // A screen behind another (Home behind a review) skips events: each grade would otherwise reload
   // history it cannot show. Focus always refreshes, so nothing is missed. The session's end refreshes
   // it once even behind (B3-FIX H1), so Home is current before Done or Back shows it again.
+  // B3-FIX D: a refresh at the session end that finished behind it stands in for the focus reload.
   const focused = useRef(false);
+  const [fresh] = useState(settledFreshness);
   useFocusEffect(
     useCallback(() => {
       focused.current = true;
-      refresh();
+      if (!fresh.take()) refresh();
       return () => {
         focused.current = false;
+        fresh.clear();
       };
-    }, [refresh]),
+    }, [fresh, refresh]),
   );
   const refreshIfFocused = useCallback(() => {
     if (focused.current) refresh();
-  }, [refresh]);
+    else fresh.clear();
+  }, [fresh, refresh]);
+  const refreshAtSessionEnd = useCallback(() => {
+    fresh.clear();
+    void reload().then((applied) => {
+      if (applied && !focused.current) fresh.mark();
+    });
+  }, [fresh, reload]);
   const onBoundaryRef = useRef(onBoundary);
   onBoundaryRef.current = onBoundary;
   const boundaryReached = useCallback(() => {
-    if (!focused.current) return;
+    if (!focused.current) {
+      fresh.clear();
+      return;
+    }
     refresh();
     onBoundaryRef.current?.();
-  }, [refresh]);
+  }, [fresh, refresh]);
   useEffect(() => subscribeReviewActivity(refreshIfFocused), [refreshIfFocused]);
-  useEffect(() => subscribeSessionSettled(refresh), [refresh]);
+  useEffect(() => subscribeSessionSettled(refreshAtSessionEnd), [refreshAtSessionEnd]);
   useEffect(() => subscribeHabitChanged(refreshIfFocused), [refreshIfFocused]);
   useEffect(
     () =>
