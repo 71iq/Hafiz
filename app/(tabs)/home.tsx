@@ -8,6 +8,7 @@ import {
   Platform,
   StyleSheet,
   useWindowDimensions,
+  type LayoutChangeEvent,
   type ScrollView,
 } from "react-native";
 import { formatAyahRef, toArabicNumber } from "@/lib/arabic";
@@ -153,6 +154,9 @@ type DeckCardsTarget = {
 const GRACE_NOTE_SEEN_KEY = "device_habit_grace_note_seen";
 /** The last wird day of the return episode whose welcome wave already played on this device. */
 const ZAYT_RETURN_SEEN_KEY = "device_zayt_return_seen";
+/** B3-FIX C: the header's count width (0: under 100, 1: three digits, 2: four) at the last load. */
+const HEADER_DIGITS_KEY = "device_home_header_digits";
+const HEADER_NEEDS = [330, 370, 420] as const;
 /** A juz completed on this device; the duplicate first-juz badge and the aggregates get no Zayt. */
 const JUZ_UNLOCK = /^juz_\d{2}_completed$/;
 /** Decks a setting can leave out of daily study (SPEC 3.6, 3.7); the others are always in it or never. */
@@ -205,6 +209,8 @@ export default function HomeScreen() {
   const [smartDecks, setSmartDecks] = useState<SmartDeckDisplay[]>([]);
   /** The header row's width, measured, so Start Review can take its own full-width line when needed. */
   const [headerWidth, setHeaderWidth] = useState(0);
+  /** B3-FIX C: the header's height while its counts and Study row load, for its width and layout. */
+  const [headerHold, setHeaderHold] = useState<{ width: number; stacked: boolean; height: number } | null>(null);
   const [vocabStats, setVocabStats] = useState<DeckTodayCounts>({
     total: 0,
     dueCount: 0,
@@ -237,10 +243,36 @@ export default function HomeScreen() {
   // reminders and the widget read. Zero for other plans.
   const ayahReviewsDue = queue?.planCards.filter((item) => !item.virtual && item.card.state !== 0).length ?? 0;
   const cardCounts = queue ? queueCardCounts(queue) : { total: 0, due: 0, fresh: 0 };
+  const [dueLoaded, setDueLoaded] = useState(false);
   // The counts and the Study button need about 330 px at standard text size; each further digit of the
-  // counter widens the big number by about 38 px, and larger system text widens everything.
-  const headerNeeds = (cardCounts.total >= 1000 ? 420 : cardCounts.total >= 100 ? 370 : 330) * Math.max(1, fontScale);
-  const headerStacked = headerWidth > 0 && headerWidth < headerNeeds;
+  // counter widens the big number by about 38 px, and larger system text widens everything. Until the
+  // counts load, the width from the last load decides (B3-FIX C), so a narrow header with 100 or more
+  // cards does not switch to stacked when they arrive. undefined until read, null when none is stored.
+  const [storedHeaderDigits, setStoredHeaderDigits] = useState<number | null | undefined>(undefined);
+  const countDigits = cardCounts.total >= 1000 ? 2 : cardCounts.total >= 100 ? 1 : 0;
+  const headerDigits = dueLoaded ? countDigits : (storedHeaderDigits ?? 0);
+  const headerNeeds = HEADER_NEEDS[headerDigits] * Math.max(1, fontScale);
+  const stackedAt = (measured: number) => measured > 0 && measured < headerNeeds;
+  const headerStacked = stackedAt(headerWidth);
+  useEffect(() => {
+    let current = true;
+    db.getFirstAsync<{ value: string }>("SELECT value FROM user_settings WHERE key = ?", [HEADER_DIGITS_KEY])
+      .then((row) => {
+        const digits = Number(row?.value);
+        if (current) setStoredHeaderDigits(digits === 1 || digits === 2 ? digits : null);
+      })
+      .catch(() => {
+        if (current) setStoredHeaderDigits(null);
+      });
+    return () => {
+      current = false;
+    };
+  }, [db]);
+  useEffect(() => {
+    if (!dueLoaded || storedHeaderDigits === undefined || countDigits === (storedHeaderDigits ?? 0)) return;
+    setStoredHeaderDigits(countDigits);
+    putUserSetting(db, HEADER_DIGITS_KEY, String(countDigits)).catch(console.warn);
+  }, [db, dueLoaded, countDigits, storedHeaderDigits]);
   /** All decks starts collapsed; the legacy /flashcards link opens it. */
   const [decksOpen, setDecksOpen] = useState(false);
   // GR1-03: the first-week invite opens the link sheet with its choice; a setup offer on screen holds it.
@@ -277,7 +309,6 @@ export default function HomeScreen() {
   const [graceNoteSeen, setGraceNoteSeen] = useState<string | null>(null);
   /** Whether the played return episode was read, so the wave never starts before it is known. */
   const [zaytReturnLoaded, setZaytReturnLoaded] = useState(false);
-  const [dueLoaded, setDueLoaded] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   // Search opened from the sidebar, Ctrl/Cmd+K or the legacy /search?q= link (search-launcher).
@@ -779,6 +810,26 @@ export default function HomeScreen() {
   const startedToday =
     (habit?.minimumProgressToday ?? 0) > 0 || (wird?.done.length ?? 0) > 0 || (queue?.studiedToday ?? 0) > 0 || !!wird?.memorizeDoneToday;
   const nothingLeft = step?.kind === "home" && step.reason === "done";
+  // B3-FIX C: the header's lines and Study row are known once the counts, the wird and (with a plan)
+  // the habit are. Until then the header keeps the largest height it was laid out at for its width
+  // and layout, and holds it after, so neither a wird with no plan (no count block) nor a day with no
+  // Study button pulls the streak card up. Only a taller header than the reserved one still moves it.
+  const headerSettled = dueLoaded && wird !== undefined && (wird === null || !!habit || habitFailed);
+  const holdsHeader = !!headerHold && headerHold.width === headerWidth && headerHold.stacked === headerStacked;
+  const onHeaderLayout = (event: LayoutChangeEvent) => {
+    const measuredWidth = Math.round(event.nativeEvent.layout.width);
+    const measuredHeight = event.nativeEvent.layout.height;
+    setHeaderWidth(measuredWidth);
+    if (headerSettled) return;
+    const stacked = stackedAt(measuredWidth);
+    setHeaderHold((current) =>
+      current && current.width === measuredWidth && current.stacked === stacked
+        ? current.height >= measuredHeight
+          ? current
+          : { ...current, height: measuredHeight }
+        : { width: measuredWidth, stacked, height: measuredHeight },
+    );
+  };
   const heldBack = studyMoreCount(queue);
   const deckTitles: Record<string, string> = {
     [SMART_DECK_IDS.retention]: s.smartDeckRetentionTitle,
@@ -916,9 +967,10 @@ export default function HomeScreen() {
               three-digit due count). Otherwise Start Review takes its own full-width line below the
               counts, the same in both languages, instead of wrapping as a stray pill. */}
           <View
-            onLayout={(event) => setHeaderWidth(Math.round(event.nativeEvent.layout.width))}
+            testID="home-header"
+            onLayout={onHeaderLayout}
             className={headerStacked ? "gap-3" : `flex-row items-end justify-between gap-3 ${isRTL ? "flex-row-reverse" : ""}`}
-            style={headerStacked ? undefined : mirroredRowStyle}
+            style={[headerStacked ? undefined : mirroredRowStyle, holdsHeader ? { minHeight: headerHold.height } : undefined]}
           >
             {/* Stacked, the counts may still need more than one line at very large text sizes. */}
             <View
@@ -982,9 +1034,9 @@ export default function HomeScreen() {
                 </Text>
               </View>
             </View>
-            {!dueLoaded || wird === undefined ? (
-              // Stacked, the Study button takes its own row: hold that row too (B3-FIX H2).
-              headerStacked && wird !== null ? (
+            {!headerSettled ? (
+              // Stacked, the Study button (or Set up a plan) takes its own row: hold that row too (B3-FIX H2).
+              headerStacked ? (
                 <Skeleton isDark={isDark} height={44} borderRadius={22} accessibilityElementsHidden />
               ) : null
             ) : wird === null ? (

@@ -353,12 +353,15 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  // Home writes nothing but its device-only visit log (engagement M-10) and, with no calendar stored,
-  // the settled month calendar (GR2-01), whose epoch time any real choice beats.
+  // Home writes nothing but its device-only visit log (engagement M-10), the header's count width (B3-FIX
+  // C) and, with no calendar stored, the settled month calendar (GR2-01), whose epoch time any real
+  // choice beats.
   expect(
     mockDatabase.runAsync.mock.calls.filter(
       ([sql, params]: unknown[]) =>
         !String(sql).startsWith("INSERT INTO engagement_log") &&
+        // B3-FIX C: the header's count width at the last load, a device-only layout hint.
+        !(Array.isArray(params) && params[0] === "device_home_header_digits") &&
         !(Array.isArray(params) && params[0] === "habit_month_calendar" && params[2] === "1970-01-01T00:00:00.000Z"),
     ),
   ).toEqual([]);
@@ -638,6 +641,8 @@ describe.each(["en", "ar"] satisfies ("en" | "ar")[])("the daily study header in
   });
 
   it("counts the daily list cut at the budget, and Study opens the resolved step at once, once per visit", async () => {
+    // With a plan, the Study row waits for the habit, which can replace it with a welcome back (B3-FIX C).
+    mockHabit = habitOverview(false, 0);
     const cards = [...Array.from({ length: 7 }, () => ({ state: 2 })), ...Array.from({ length: 5 }, () => ({ state: 0, virtual: true }))];
     jest.mocked(loadStudyState).mockResolvedValue(state({ kind: "cards", href: DAILY_SESSION_HREF }, queueOf(cards)));
     const view = await home({ openDecks: false });
@@ -680,6 +685,83 @@ describe.each(["en", "ar"] satisfies ("en" | "ar")[])("the daily study header in
     await act(async () => answer(state({ kind: "cards", href: DAILY_SESSION_HREF }, queueOf(cards))));
     expect(view.queryAllByTestId("home-header-reserved", { includeHiddenElements: true })).toHaveLength(0);
     expect(view.getByText(interpolate(s.homeDueNew, { due: num(4), new: num(0) }))).toBeTruthy();
+  });
+
+  describe("keeps the streak card in place as the header settles (B3-FIX C)", () => {
+    const header = (view: ReturnType<typeof render>) => view.getByTestId("home-header");
+    const layout = (view: ReturnType<typeof render>, size: { width: number; height: number }) =>
+      fireEvent(header(view), "layout", { nativeEvent: { layout: { x: 0, y: 0, ...size } } });
+    const minHeight = (view: ReturnType<typeof render>) => StyleSheet.flatten(header(view).props.style)?.minHeight;
+    const pending = () => {
+      let answer: (value: StudyState) => void = () => undefined;
+      jest.mocked(loadStudyState).mockImplementation(() => new Promise<StudyState>((resolve) => (answer = resolve)));
+      return (value: StudyState) => act(async () => answer(value));
+    };
+    const headerWrites = () =>
+      (mockDatabase.runAsync.mock.calls as unknown[][])
+        .map((call) => call[1])
+        .filter((params): params is unknown[] => Array.isArray(params) && params[0] === "device_home_header_digits");
+
+    it("holds the count block's height when the wird resolves to no plan", async () => {
+      mockWird = undefined;
+      const answer = pending();
+      const view = await home({ openDecks: false });
+      layout(view, { width: 380, height: 120 });
+      expect(minHeight(view)).toBe(120);
+      mockWird = null;
+      view.rerender(<HomeScreen />);
+      await answer(state({ kind: "home", reason: "no_plan" }, null));
+      // The count block is gone and Set up a plan shows, but the header keeps its loading height.
+      expect(view.queryAllByTestId("home-header-reserved", { includeHiddenElements: true })).toHaveLength(0);
+      expect(view.getByText(s.studySetUpPlan)).toBeTruthy();
+      layout(view, { width: 380, height: 64 });
+      expect(minHeight(view)).toBe(120);
+    });
+
+    it("holds the stacked Study row on a welcome-back day, which has no Study button", async () => {
+      width(300);
+      mockHabit = habitOverview(false, 0);
+      jest.mocked(welcomeBackPlacement).mockReturnValue("engagement");
+      const answer = pending();
+      const view = await home({ openDecks: false });
+      layout(view, { width: 300, height: 200 });
+      // Stacked: the Study row is held by a skeleton until the action is known.
+      expect(header(view).props.className).toBe("gap-3");
+      await answer(state({ kind: "review", href: "/hifz/review" }, queueOf([])));
+      expect(view.queryByText(s.studyStart)).toBeNull();
+      layout(view, { width: 300, height: 144 });
+      expect(minHeight(view)).toBe(200);
+    });
+
+    it("lays out a narrow header from the last load's count width, then stores a new one", async () => {
+      mockDatabase.getFirstAsync.mockImplementation(async (sql: string, params?: unknown) =>
+        sql.includes("user_settings") && Array.isArray(params) && params[0] === "device_home_header_digits"
+          ? { value: "1" }
+          : null,
+      );
+      mockHabit = habitOverview(false, 0);
+      const answer = pending();
+      const view = await home({ openDecks: false });
+      // 350 px fits a two-digit count beside Start (330) but not a three-digit one (370).
+      layout(view, { width: 350, height: 160 });
+      expect(header(view).props.className).toBe("gap-3");
+      const cards = Array.from({ length: 150 }, () => ({ state: 2 }));
+      await answer(state({ kind: "cards", href: DAILY_SESSION_HREF }, queueOf(cards)));
+      expect(header(view).props.className).toBe("gap-3");
+      expect(view.getByText(s.studyStart)).toBeTruthy();
+      expect(headerWrites()).toEqual([]);
+      view.unmount();
+      // Nothing stored: a two-digit header first, and the three-digit width is kept for next time.
+      mockDatabase.getFirstAsync.mockResolvedValue(null);
+      const second = pending();
+      const again = await home({ openDecks: false });
+      layout(again, { width: 350, height: 100 });
+      expect(header(again).props.className).not.toBe("gap-3");
+      await second(state({ kind: "cards", href: DAILY_SESSION_HREF }, queueOf(cards)));
+      expect(headerWrites().map((params) => params.slice(0, 2))).toEqual([
+        ["device_home_header_digits", "1"],
+      ]);
+    });
   });
 
   it("reads Continue once anything was graded today", async () => {
