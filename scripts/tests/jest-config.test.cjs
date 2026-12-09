@@ -25,7 +25,7 @@ test("keeps source and similarly named directories available to Jest", () => {
     "xralph/package.json",
     ".refactor-baseline-source/example.js",
     ".ralph-tools/example.js",
-    "tests/unit/startup-language.test.ts",
+    "tests/unit/i18n-and-catalog.test.ts",
     "scripts/ralph/control.py",
     "app/_layout.tsx",
     "components/ui/Button.tsx",

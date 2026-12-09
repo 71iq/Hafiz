@@ -1,27 +1,29 @@
-import { authCommands } from "@/lib/auth/commands";
-import type { AuthOwner } from "@/lib/auth/coordinator";
-import React from "react";
-import type { ReactNode } from "react";
-import type { Session, User } from "@supabase/supabase-js";
+import React, { type ReactNode } from "react";
 import { Platform } from "react-native";
 import { act, fireEvent, render as renderTree, waitFor } from "@testing-library/react-native";
+import type { Session, User } from "@supabase/supabase-js";
 import type { Control } from "react-hook-form";
-import { useAuthStore } from "@/lib/auth/store";
-import { PasswordRecoveryProvider, usePasswordRecovery } from "@/lib/auth/password-recovery";
 import ResetPasswordScreen from "@/app/auth/reset-password";
+import { authCommands } from "@/lib/auth/commands";
+import type { AuthOwner } from "@/lib/auth/coordinator";
+import { PasswordRecoveryProvider, usePasswordRecovery } from "@/lib/auth/password-recovery";
+import { useAuthStore } from "@/lib/auth/store";
 import { strings } from "@/lib/i18n/strings";
+import { deferred } from "../jest/async";
+import { makeSession } from "../jest/auth";
 
 type Response = { data: { user: User }; error: Error | null };
+type SessionResponse = { data: { session: Session | null }; error: Error | null };
+
 const mockGetSession = jest.fn(async () => ({
   data: { session: useAuthStore.getState().session ?? session("a") },
   error: null,
 }));
-const mockSetSession = jest.fn<
-  Promise<{ data: { session: Session | null }; error: Error | null }>,
-  [{ access_token: string; refresh_token: string }]
->();
+const mockSetSession = jest.fn<Promise<SessionResponse>, [{ access_token: string; refresh_token: string }]>();
 const mockUpdateUser = jest.fn<Promise<Response>, [{ password: string }]>();
 const mockReplace = jest.fn();
+const mockSetParams = jest.fn();
+const mockRouter = { replace: mockReplace, setParams: mockSetParams, back: jest.fn() };
 let mockPathname = "/auth/reset-password";
 let mockParams: Record<string, string> = {};
 const mockBeforeRemove = new Set<() => void>();
@@ -29,15 +31,8 @@ const mockNavigation = {
   getState: () => ({ index: 0, routes: [{ name: "auth/reset-password" }] }),
   canGoBack: () => false,
   goBack: jest.fn(),
-  addListener: jest.fn((_name: string, callback: () => void) => {
-    mockBeforeRemove.add(callback);
-    return () => {
-      mockBeforeRemove.delete(callback);
-    };
-  }),
+  addListener: jest.fn((_name: string, cb: () => void) => (mockBeforeRemove.add(cb), () => void mockBeforeRemove.delete(cb))),
 };
-const mockSetParams = jest.fn();
-const mockRouter = { replace: mockReplace, setParams: mockSetParams, back: jest.fn() };
 let mockLocale: "en" | "ar" = "en";
 let mockSignOutPromise: Promise<{ error: Error | null }> | null = null;
 let mockSignOutChangesOwner = true;
@@ -45,12 +40,13 @@ const mockSignOut = jest.fn(async () => {
   if (mockSignOutChangesOwner) useAuthStore.setState({ user: null, session: null, profile: null });
   return mockSignOutPromise ?? { error: null };
 });
+
 jest.mock("@/lib/supabase", () => ({
   isSupabaseConfigured: () => true,
   readOwnedSession: () => mockGetSession(),
-  restoreOwnedSession: (_owner: unknown, _session: unknown, tokens: { access_token: string; refresh_token: string }) =>
+  restoreOwnedSession: (_o: unknown, _s: unknown, tokens: { access_token: string; refresh_token: string }) =>
     mockSetSession(tokens),
-  updateOwnedPassword: (_owner: unknown, _session: unknown, password: string) => mockUpdateUser({ password }),
+  updateOwnedPassword: (_o: unknown, _s: unknown, password: string) => mockUpdateUser({ password }),
   signOutOwnedSession: (owner: AuthOwner) => {
     if (mockSignOutChangesOwner) owner.adoptOwnSignOut?.();
     return mockSignOut();
@@ -113,58 +109,19 @@ jest.mock("@/components/ui/FormTextField", () => {
       <Controller
         control={control}
         name={name}
-        render={({ field }) => (
-          <TextInput accessibilityLabel={label} value={field.value} onChangeText={field.onChange} />
-        )}
+        render={({ field }) => <TextInput accessibilityLabel={label} value={field.value} onChangeText={field.onChange} />}
       />
     ),
   };
 });
-const userId = (id: string) =>
-  id === "a" ? "00000000-0000-4000-8000-000000000001" : "00000000-0000-4000-8000-000000000002";
-const user = (id: string): User => ({
-  id: userId(id),
-  aud: "authenticated",
-  app_metadata: {},
-  user_metadata: {},
-  created_at: "2026-01-01",
-});
-let sessionSequence = 0;
-const session = (id: string): Session => ({
-  user: user(id),
-  access_token: [
-    "e30",
-    Buffer.from(
-      JSON.stringify({
-        sub: userId(id),
-        session_id: `10000000-0000-4000-8000-${String(++sessionSequence).padStart(12, "0")}`,
-      }),
-    ).toString("base64url"),
-    "c2ln",
-  ].join("."),
-  refresh_token: `synthetic-refresh-${id}`,
-  token_type: "bearer",
-  expires_in: 3600,
-});
 
-function activate(value: Session | null) {
-  useAuthStore.setState({ user: value?.user ?? null, session: value, profile: null });
-}
-function deferred<T>() {
-  let resolve: (value: T) => void = () => {
-    throw new Error("Uninitialized response");
-  };
-  let reject: (error: Error) => void = () => {
-    throw new Error("Uninitialized rejection");
-  };
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-}
-const transitions = ["switch", "signout", "same-id-login", "away-and-back", "same-id-session"];
-function changeOwner(kind: string, original: Session) {
+let sessionSeq = 0;
+const session = (id: "a" | "b"): Session => makeSession(id === "a" ? 1 : 2, ++sessionSeq);
+const user = (id: "a" | "b"): User => makeSession(id === "a" ? 1 : 2).user;
+const userId = (id: "a" | "b") => user(id).id;
+const activate = (value: Session | null) => useAuthStore.setState({ user: value?.user ?? null, session: value, profile: null });
+const transitions = ["switch", "signout", "same-id-login", "away-and-back", "same-id-session"] as const;
+function changeOwner(kind: (typeof transitions)[number], original: Session) {
   if (kind === "switch") activate(session("b"));
   else if (kind === "signout") activate(null);
   else if (kind === "same-id-session") activate(session("a"));
@@ -173,13 +130,34 @@ function changeOwner(kind: string, original: Session) {
     activate(original);
   }
 }
-function finish(pending: ReturnType<typeof deferred<Response>>, outcome: string) {
-  if (outcome === "rejection") pending.reject(new Error("old-rejection"));
-  else pending.resolve({ data: { user: user("a") }, error: outcome === "error" ? new Error("old-error") : null });
+const render = (element: React.ReactElement) => renderTree(<PasswordRecoveryProvider>{element}</PasswordRecoveryProvider>);
+const submitDisabled = (screen: ReturnType<typeof render>) => screen.getByTestId("submit").props.accessibilityState.disabled;
+async function submit() {
+  const screen = render(<ResetPasswordScreen />);
+  fireEvent.changeText(screen.getByLabelText(strings.en.authNewPassword), "synthetic-password");
+  fireEvent.changeText(screen.getByLabelText(strings.en.authConfirmPassword), "synthetic-password");
+  await waitFor(() => expect(submitDisabled(screen)).toBe(false));
+  fireEvent.press(screen.getByTestId("submit"));
+  await waitFor(() => expect(mockUpdateUser).toHaveBeenCalledTimes(1));
+  return screen;
 }
-function render(element: React.ReactElement) {
-  return renderTree(<PasswordRecoveryProvider>{element}</PasswordRecoveryProvider>);
+function webHash(hash: string) {
+  mockParams = { "#": hash.slice(1) };
+  jest.replaceProperty(Platform, "OS", "web");
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    writable: true,
+    value: {
+      location: { hash, pathname: "/auth/reset-password", search: "?source=synthetic" },
+      history: {
+        state: { synthetic: "state" },
+        replaceState: jest.fn(() => void (window.location.hash = "")),
+      },
+    },
+  });
 }
+
+const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
 beforeEach(() => {
   mockPathname = "/auth/reset-password";
   mockBeforeRemove.clear();
@@ -197,7 +175,6 @@ beforeEach(() => {
   mockSignOutChangesOwner = true;
   jest.replaceProperty(Platform, "OS", "android");
 });
-const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
 afterEach(() => {
   if (originalWindow) Object.defineProperty(globalThis, "window", originalWindow);
   else Reflect.deleteProperty(globalThis, "window");
@@ -205,71 +182,84 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it.each(transitions.flatMap((kind) => ["success", "error", "rejection"].map((outcome) => ({ kind, outcome }))))(
-  "ignores obsolete password $outcome after $kind",
-  async ({ kind, outcome }) => {
-    const original = session("a");
+describe("low-level password update ownership", () => {
+  it.each(transitions.flatMap((kind) => (["success", "error", "rejection"] as const).map((outcome) => ({ kind, outcome }))))(
+    "ignores obsolete password $outcome after $kind",
+    async ({ kind, outcome }) => {
+      const original = session("a"),
+        pending = deferred<Response>();
+      activate(original);
+      mockUpdateUser.mockReturnValue(pending.promise);
+      const work = useAuthStore.getState().updatePassword("synthetic-password");
+      await waitFor(() => expect(mockUpdateUser).toHaveBeenCalledTimes(1));
+      changeOwner(kind, original);
+      const expectedUser = useAuthStore.getState().user;
+      useAuthStore.setState({ isLoading: true, error: "current-owner-status" });
+      if (outcome === "rejection") pending.reject(new Error("old-rejection"));
+      else pending.resolve({ data: { user: user("a") }, error: outcome === "error" ? new Error("old-error") : null });
+      expect(await work).toEqual({ status: "superseded" });
+      expect(useAuthStore.getState()).toMatchObject({ user: expectedUser, isLoading: true, error: "current-owner-status" });
+    },
+  );
+
+  it("handles current success, anonymous wait, active errors, and bootstrap command queue semantics", async () => {
+    expect(await useAuthStore.getState().updatePassword("synthetic-password")).toEqual({ status: "superseded" });
+    expect(mockUpdateUser).not.toHaveBeenCalled();
+
+    activate(session("a"));
+    mockUpdateUser.mockResolvedValue({ data: { user: user("a") }, error: null });
+    const res = await useAuthStore.getState().updatePassword("synthetic-password");
+    expect(res.status).toBe("completed");
+    if (res.status === "completed") {
+      expect(res.owner.isCurrent()).toBe(true);
+      activate(session("b"));
+      expect(res.owner.isCurrent()).toBe(false);
+    }
+    expect(mockUpdateUser).toHaveBeenCalledWith({ password: "synthetic-password" });
+
+    for (const outcome of ["error", "rejection"] as const) {
+      activate(session("a"));
+      const pending = deferred<Response>(),
+        err = new Error("active-error");
+      mockUpdateUser.mockReturnValue(pending.promise);
+      const work = useAuthStore.getState().updatePassword("synthetic-password");
+      if (outcome === "error") pending.resolve({ data: { user: user("a") }, error: err });
+      else pending.reject(err);
+      await expect(work).rejects.toBe(err);
+      expect(useAuthStore.getState()).toMatchObject({ user: user("a"), isLoading: false, error: "active-error" });
+    }
+
+    const currentIntent = authCommands.captureIntent(),
+      bootErr = new Error("original-bootstrap-error");
+    await expect(
+      authCommands.bootstrap(async () => {
+        throw bootErr;
+      }),
+    ).rejects.toBe(bootErr);
+    expect(currentIntent()).toBe(true);
+    await authCommands.transition(async () => undefined);
+    expect(currentIntent()).toBe(false);
+
+    activate(session("a"));
+    const owner = authCommands.captureOwner(),
+      gate = deferred<void>();
+    const startup = authCommands.bootstrap(() => gate.promise);
+    let ran = false;
+    const work = authCommands.owned(owner, async () => void (ran = true));
+    await Promise.resolve();
+    expect(ran).toBe(false);
+    gate.resolve();
+    await startup;
+    expect((await work).status).toBe("completed");
+    expect(ran).toBe(true);
+  });
+});
+
+describe("reset password route lifecycle", () => {
+  it.each(transitions)("does not sign out or navigate after %s during password update", async (kind) => {
+    const original = session("a"),
+      pending = deferred<Response>();
     activate(original);
-    const pending = deferred<Response>();
-    mockUpdateUser.mockReturnValue(pending.promise);
-    const work = useAuthStore.getState().updatePassword("synthetic-password");
-    await waitFor(() => expect(mockUpdateUser).toHaveBeenCalledTimes(1));
-    changeOwner(kind, original);
-    const expectedUser = useAuthStore.getState().user;
-    useAuthStore.setState({ isLoading: true, error: "current-owner-status" });
-    finish(pending, outcome);
-    const result = await work;
-    expect(useAuthStore.getState().user).toBe(expectedUser);
-    expect(useAuthStore.getState()).toMatchObject({ isLoading: true, error: "current-owner-status" });
-    expect(result).toEqual({ status: "superseded" });
-  },
-);
-
-it("preserves current identified password success", async () => {
-  activate(session("a"));
-  mockUpdateUser.mockResolvedValue({ data: { user: user("a") }, error: null });
-  const result = await useAuthStore.getState().updatePassword("synthetic-password");
-  expect(result.status).toBe("completed");
-  if (result.status === "completed") {
-    expect(result.owner.isCurrent()).toBe(true);
-    activate(session("b"));
-    expect(result.owner.isCurrent()).toBe(false);
-  }
-  expect(mockUpdateUser).toHaveBeenCalledWith({ password: "synthetic-password" });
-});
-it("anonymous low-level password calls wait for explicit recovery instead of issuing a write", async () => {
-  expect(await useAuthStore.getState().updatePassword("synthetic-password")).toEqual({ status: "superseded" });
-  expect(mockUpdateUser).not.toHaveBeenCalled();
-});
-
-it.each(["error", "rejection"])("preserves active password %s identity and status", async (outcome) => {
-  activate(session("a"));
-  const pending = deferred<Response>();
-  mockUpdateUser.mockReturnValue(pending.promise);
-  const work = useAuthStore.getState().updatePassword("synthetic-password");
-  const error = new Error("active-error");
-  if (outcome === "error") pending.resolve({ data: { user: user("a") }, error });
-  else pending.reject(error);
-  await expect(work).rejects.toBe(error);
-  expect(useAuthStore.getState()).toMatchObject({ user: user("a"), isLoading: false, error: "active-error" });
-});
-
-async function submit() {
-  const screen = render(<ResetPasswordScreen />);
-  fireEvent.changeText(screen.getByLabelText(strings.en.authNewPassword), "synthetic-password");
-  fireEvent.changeText(screen.getByLabelText(strings.en.authConfirmPassword), "synthetic-password");
-  await waitFor(() => expect(screen.getByTestId("submit").props.accessibilityState.disabled).toBe(false));
-  fireEvent.press(screen.getByTestId("submit"));
-  await waitFor(() => expect(mockUpdateUser).toHaveBeenCalledTimes(1));
-  return screen;
-}
-
-it.each(transitions)(
-  "actual reset route does not sign out or navigate after %s during password update",
-  async (kind) => {
-    const original = session("a");
-    activate(original);
-    const pending = deferred<Response>();
     mockUpdateUser.mockReturnValue(pending.promise);
     const screen = await submit();
     await act(async () => {
@@ -279,609 +269,470 @@ it.each(transitions)(
     expect(mockSignOut).not.toHaveBeenCalled();
     expect(mockReplace).not.toHaveBeenCalled();
     expect(screen.queryByText(strings.en.authPasswordUpdated)).toBeNull();
-  },
-);
-
-it("actual reset route suppresses old error notice after owner switch", async () => {
-  activate(session("a"));
-  const pending = deferred<Response>();
-  mockUpdateUser.mockReturnValue(pending.promise);
-  const screen = await submit();
-  await act(async () => {
-    activate(session("b"));
-    pending.reject(new Error("old-route-error"));
   });
-  expect(screen.queryByText("old-route-error")).toBeNull();
-  expect(screen.queryByText(strings.en.authErrorGeneric)).toBeNull();
-  expect(mockSignOut).not.toHaveBeenCalled();
-  expect(mockReplace).not.toHaveBeenCalled();
-});
 
-it.each([false, true])("actual reset route completes current recovery, anonymous=%s", async (anonymous) => {
-  if (!anonymous) activate(session("a"));
-  const pending = deferred<Response>();
-  mockUpdateUser.mockReturnValue(pending.promise);
-  const screen = await submit();
-  await act(async () => {
-    pending.resolve({ data: { user: user("a") }, error: null });
-  });
-  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/auth/login"));
-  expect(mockSignOut).toHaveBeenCalledTimes(1);
-  expect(screen.getByText(strings.en.authPasswordUpdated)).toBeTruthy();
-});
+  it.each([false, true])("completes current recovery (anonymous=%s) and handles signout-without-callback", async (anonymous) => {
+    if (!anonymous) activate(session("a"));
+    const pending = deferred<Response>();
+    mockUpdateUser.mockReturnValue(pending.promise);
+    const screen = await submit();
+    await act(async () => pending.resolve({ data: { user: user("a") }, error: null }));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/auth/login"));
+    expect(mockSignOut).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(strings.en.authPasswordUpdated)).toBeTruthy();
+    screen.unmount();
 
-it.each(["b", "a"])("does not navigate for newly signed-in %s after an already-issued signout", async (id) => {
-  activate(session("a"));
-  const password = deferred<Response>();
-  mockUpdateUser.mockReturnValue(password.promise);
-  const signout = deferred<{ error: null }>();
-  mockSignOutPromise = signout.promise;
-  await submit();
-  await act(async () => {
-    password.resolve({ data: { user: user("a") }, error: null });
-  });
-  await waitFor(() => expect(mockSignOut).toHaveBeenCalledTimes(1));
-  await act(async () => {
-    activate(session(id));
-    signout.resolve({ error: null });
-  });
-  expect(mockReplace).not.toHaveBeenCalled();
-  expect(useAuthStore.getState().user?.id).toBe(userId(id));
-});
-
-it("actual reset route retains active errors without signing out", async () => {
-  activate(session("a"));
-  const pending = deferred<Response>();
-  mockUpdateUser.mockReturnValue(pending.promise);
-  const screen = await submit();
-  await act(async () => {
-    pending.reject(new Error("active-route-error"));
-  });
-  // Provider details stay out of the notice; the localized generic error shows instead.
-  expect(screen.getByText(strings.en.authErrorGeneric)).toBeTruthy();
-  expect(mockSignOut).not.toHaveBeenCalled();
-  expect(mockReplace).not.toHaveBeenCalled();
-});
-
-it("checks ownership again between the store commit and route continuation", async () => {
-  activate(session("a"));
-  const pending = deferred<Response>();
-  mockUpdateUser.mockReturnValue(pending.promise);
-  await submit();
-  const returned = user("a");
-  let scheduled = false;
-  const unsubscribe = useAuthStore.subscribe((state) => {
-    if (state.user === returned && !scheduled) {
-      scheduled = true;
-      Promise.resolve().then(() => activate(session("b")));
+    if (!anonymous) {
+      mockReplace.mockClear();
+      mockSignOut.mockClear();
+      mockUpdateUser.mockReset();
+      activate(session("a"));
+      mockSignOutChangesOwner = false;
+      const p2 = deferred<Response>();
+      mockUpdateUser.mockReturnValue(p2.promise);
+      await submit();
+      await act(async () => p2.resolve({ data: { user: user("a") }, error: null }));
+      expect(mockReplace).toHaveBeenCalledWith("/auth/login");
+      expect(mockSignOut).toHaveBeenCalledTimes(1);
     }
   });
-  try {
+
+  it.each(["b", "a"] as const)("does not navigate for newly signed-in %s after issued signout", async (id) => {
+    activate(session("a"));
+    const password = deferred<Response>(),
+      signout = deferred<{ error: null }>();
+    mockUpdateUser.mockReturnValue(password.promise);
+    mockSignOutPromise = signout.promise;
+    await submit();
+    await act(async () => password.resolve({ data: { user: user("a") }, error: null }));
+    await waitFor(() => expect(mockSignOut).toHaveBeenCalledTimes(1));
     await act(async () => {
-      pending.resolve({ data: { user: returned }, error: null });
+      activate(session(id));
+      signout.resolve({ error: null });
     });
-    expect(scheduled).toBe(true);
-    expect(useAuthStore.getState().user?.id).toBe(userId("b"));
+    expect(mockReplace).not.toHaveBeenCalled();
+    expect(useAuthStore.getState().user?.id).toBe(userId(id));
+  });
+
+  it("handles active/obsolete errors, store-commit race, signout errors, unmount, beforeRemove, and duplicate submits", async () => {
+    activate(session("a"));
+    const p1 = deferred<Response>();
+    mockUpdateUser.mockReturnValue(p1.promise);
+    const s1 = await submit();
+    await act(async () => {
+      activate(session("b"));
+      p1.reject(new Error("old-route-error"));
+    });
+    expect(s1.queryByText("old-route-error")).toBeNull();
+    expect(s1.queryByText(strings.en.authErrorGeneric)).toBeNull();
     expect(mockSignOut).not.toHaveBeenCalled();
     expect(mockReplace).not.toHaveBeenCalled();
-  } finally {
-    unsubscribe();
-  }
-});
+    s1.unmount();
 
-it("retains successful navigation when signout emits no auth callback", async () => {
-  activate(session("a"));
-  mockSignOutChangesOwner = false;
-  const pending = deferred<Response>();
-  mockUpdateUser.mockReturnValue(pending.promise);
-  await submit();
-  await act(async () => {
-    pending.resolve({ data: { user: user("a") }, error: null });
-  });
-  expect(mockReplace).toHaveBeenCalledWith("/auth/login");
-  expect(mockSignOut).toHaveBeenCalledTimes(1);
-});
+    mockUpdateUser.mockReset();
+    activate(session("a"));
+    const p2 = deferred<Response>();
+    mockUpdateUser.mockReturnValue(p2.promise);
+    const s2 = await submit();
+    await act(async () => p2.reject(new Error("active-route-error")));
+    expect(s2.getByText(strings.en.authErrorGeneric)).toBeTruthy();
+    expect(mockSignOut).not.toHaveBeenCalled();
+    expect(mockReplace).not.toHaveBeenCalled();
+    s2.unmount();
 
-it("retains active signout error notice", async () => {
-  activate(session("a"));
-  mockSignOutChangesOwner = false;
-  const password = deferred<Response>();
-  mockUpdateUser.mockReturnValue(password.promise);
-  const signout = deferred<{ error: null }>();
-  mockSignOutPromise = signout.promise;
-  const screen = await submit();
-  await act(async () => {
-    password.resolve({ data: { user: user("a") }, error: null });
-  });
-  await waitFor(() => expect(mockSignOut).toHaveBeenCalledTimes(1));
-  await act(async () => {
-    signout.reject(new Error("active-signout-error"));
-  });
-  expect(screen.getByText(strings.en.authErrorGeneric)).toBeTruthy();
-  expect(mockReplace).not.toHaveBeenCalled();
-});
-
-it.each(["success", "rejection"])("unmounted recovery screen cannot finish old password %s", async (outcome) => {
-  const original = session("a");
-  activate(original);
-  const pending = deferred<Response>();
-  mockUpdateUser.mockReturnValue(pending.promise);
-  const screen = await submit();
-  screen.unmount();
-  await act(async () => {
-    if (outcome === "rejection") pending.reject(new Error("unmounted-password-error"));
-    else pending.resolve({ data: { user: user("a") }, error: null });
-  });
-  expect(mockSignOut).not.toHaveBeenCalled();
-  expect(mockReplace).not.toHaveBeenCalled();
-  expect(useAuthStore.getState().user).toBe(original.user);
-  expect(useAuthStore.getState().error).toBeNull();
-});
-it("overlapping valid form submissions dispatch exactly one password command", async () => {
-  activate(session("a"));
-  const pending = deferred<Response>();
-  mockUpdateUser.mockReturnValue(pending.promise);
-  const screen = render(<ResetPasswordScreen />);
-  fireEvent.changeText(screen.getByLabelText(strings.en.authNewPassword), "synthetic-password");
-  fireEvent.changeText(screen.getByLabelText(strings.en.authConfirmPassword), "synthetic-password");
-  await waitFor(() => expect(screen.getByTestId("submit").props.accessibilityState.disabled).toBe(false));
-  await act(async () => {
-    fireEvent.press(screen.getByTestId("submit"));
-    fireEvent.press(screen.getByTestId("submit"));
-  });
-  await waitFor(() => expect(mockUpdateUser).toHaveBeenCalledTimes(1));
-  await act(async () => {
-    pending.resolve({ data: { user: user("a") }, error: null });
-  });
-  expect(mockUpdateUser).toHaveBeenCalledTimes(1);
-  expect(mockSignOut).toHaveBeenCalledTimes(1);
-  expect(mockReplace).toHaveBeenCalledTimes(1);
-});
-
-function webHash(hash: string) {
-  mockParams = { "#": hash.slice(1) };
-  jest.replaceProperty(Platform, "OS", "web");
-  Object.defineProperty(globalThis, "window", {
-    configurable: true,
-    writable: true,
-    value: {
-      location: { hash, pathname: "/auth/reset-password", search: "?source=synthetic" },
-      history: {
-        state: { synthetic: "state" },
-        replaceState: jest.fn(() => {
-          window.location.hash = "";
-        }),
-      },
-    },
-  });
-}
-it("web recovery missing tokens stays disabled without an SDK write", async () => {
-  webHash("");
-  const screen = render(<ResetPasswordScreen />);
-  expect(screen.getByText(strings.en.authResetLinkInvalid)).toBeTruthy();
-  expect(screen.getByTestId("submit").props.accessibilityState.disabled).toBe(true);
-  expect(mockSetSession).not.toHaveBeenCalled();
-  expect(mockUpdateUser).not.toHaveBeenCalled();
-});
-it.each([
-  "#access_token=synthetic-access",
-  "#refresh_token=synthetic-refresh",
-  "#access_token=synthetic-access&refresh_token=",
-  "#access_token=&refresh_token=synthetic-refresh",
-])("invalid partial web recovery clears both URL states without SDK calls: %s", async (hash) => {
-  webHash(hash);
-  const screen = render(<ResetPasswordScreen />);
-  expect(screen.getByText(strings.en.authResetLinkInvalid)).toBeTruthy();
-  expect(screen.getByTestId("submit").props.accessibilityState.disabled).toBe(true);
-  expect(window.history.replaceState).toHaveBeenCalledWith(
-    { synthetic: "state" },
-    "",
-    "/auth/reset-password?source=synthetic",
-  );
-  expect(window.location.hash).toBe("");
-  expect(mockSetParams).toHaveBeenCalledWith({ "#": "" });
-  expect(window.location.search).toBe("?source=synthetic");
-  expect(mockGetSession).not.toHaveBeenCalled();
-  expect(mockSetSession).not.toHaveBeenCalled();
-  expect(mockUpdateUser).not.toHaveBeenCalled();
-  expect(mockSignOut).not.toHaveBeenCalled();
-  expect(mockReplace).not.toHaveBeenCalled();
-});
-it.each(["packet", "rejection"])("web recovery displays current SDK %s failure", async (outcome) => {
-  webHash("#access_token=synthetic-access&refresh_token=synthetic-refresh");
-  const error = new Error("current-recovery-error");
-  if (outcome === "packet") mockSetSession.mockResolvedValue({ data: { session: null }, error });
-  else mockSetSession.mockRejectedValue(error);
-  const screen = render(<ResetPasswordScreen />);
-  await waitFor(() => expect(screen.getByText(strings.en.authErrorGeneric)).toBeTruthy());
-  expect(screen.getByTestId("submit").props.accessibilityState.disabled).toBe(true);
-  expect(mockUpdateUser).not.toHaveBeenCalled();
-});
-it("web recovery forwards URL tokens and completes a current reset", async () => {
-  const a = session("a");
-  webHash(`#access_token=${a.access_token}&refresh_token=${a.refresh_token}`);
-  mockSetSession.mockResolvedValue({ data: { session: a }, error: null });
-  mockUpdateUser.mockResolvedValue({ data: { user: user("a") }, error: null });
-  const screen = await submit();
-  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/auth/login"));
-  expect(mockSetSession).toHaveBeenCalledWith({ access_token: a.access_token, refresh_token: a.refresh_token });
-  expect(screen.getByText(strings.en.authPasswordUpdated)).toBeTruthy();
-});
-it.each(["success", "rejection"])("unmounted web recovery suppresses late %s route continuation", async (outcome) => {
-  const a = session("a");
-  webHash(`#access_token=${a.access_token}&refresh_token=${a.refresh_token}`);
-  const pending = deferred<{ data: { session: Session | null }; error: Error | null }>();
-  mockSetSession.mockReturnValue(pending.promise);
-  const screen = render(<ResetPasswordScreen />);
-  await waitFor(() => expect(mockSetSession).toHaveBeenCalledTimes(1));
-  screen.unmount();
-  await act(async () => {
-    if (outcome === "rejection") pending.reject(new Error("unmounted-recovery-error"));
-    else pending.resolve({ data: { session: a }, error: null });
-  });
-  expect(mockUpdateUser).not.toHaveBeenCalled();
-  expect(mockSignOut).not.toHaveBeenCalled();
-  expect(mockReplace).not.toHaveBeenCalled();
-});
-it("later explicit auth intent keeps pending web recovery unready", async () => {
-  const a = session("a");
-  webHash(`#access_token=${a.access_token}&refresh_token=${a.refresh_token}`);
-  const pending = deferred<{ data: { session: Session | null }; error: Error | null }>();
-  mockSetSession.mockReturnValue(pending.promise);
-  const screen = render(<ResetPasswordScreen />);
-  await waitFor(() => expect(mockSetSession).toHaveBeenCalledTimes(1));
-  const later = authCommands.transition(async () => undefined);
-  await act(async () => {
-    pending.resolve({ data: { session: a }, error: null });
-    await later;
-  });
-  expect(screen.getByTestId("submit").props.accessibilityState.disabled).toBe(true);
-  expect(mockUpdateUser).not.toHaveBeenCalled();
-});
-it("external replacement keeps pending web recovery from restoring the old owner", async () => {
-  const a = session("a");
-  activate(a);
-  webHash(`#access_token=${a.access_token}&refresh_token=${a.refresh_token}`);
-  const pending = deferred<{ data: { session: Session | null }; error: Error | null }>();
-  mockSetSession.mockReturnValue(pending.promise);
-  const screen = render(<ResetPasswordScreen />);
-  await waitFor(() => expect(mockSetSession).toHaveBeenCalledTimes(1));
-  const b = session("b");
-  await act(async () => {
-    activate(b);
-    pending.resolve({ data: { session: a }, error: null });
-  });
-  expect({
-    token: useAuthStore.getState().session?.access_token,
-    disabled: screen.getByTestId("submit").props.accessibilityState.disabled,
-  }).toEqual({ token: b.access_token, disabled: true });
-});
-
-it("SDK signout error packet keeps the current reset route on its error state", async () => {
-  activate(session("a"));
-  mockSignOutChangesOwner = false;
-  const error = new Error("current-signout-packet-error");
-  mockUpdateUser.mockResolvedValue({ data: { user: user("a") }, error: null });
-  mockSignOutPromise = Promise.resolve({ error });
-  const screen = await submit();
-  await waitFor(() => expect(screen.getByText(strings.en.authErrorGeneric)).toBeTruthy());
-  expect(mockReplace).not.toHaveBeenCalled();
-  expect(useAuthStore.getState().user?.id).toBe(userId("a"));
-});
-
-it("unmounted queued web recovery never dispatches its SDK command", async () => {
-  const held = deferred<void>();
-  const blocker = authCommands.transition(() => held.promise);
-  const a = session("a");
-  webHash(`#access_token=${a.access_token}&refresh_token=${a.refresh_token}`);
-  mockSetSession.mockResolvedValue({ data: { session: a }, error: null });
-  const screen = render(<ResetPasswordScreen />);
-  screen.unmount();
-  await act(async () => {
-    held.resolve();
-    await blocker;
-    for (let i = 0; i < 20; i++) await Promise.resolve();
-  });
-  expect(mockSetSession).not.toHaveBeenCalled();
-  expect(mockUpdateUser).not.toHaveBeenCalled();
-  expect(mockReplace).not.toHaveBeenCalled();
-});
-
-it.each(["en", "ar"] as const)("unsupported web recovery uses the %s message and stays disabled", async (locale) => {
-  mockLocale = locale;
-  webHash("#access_token=synthetic-access&refresh_token=synthetic-refresh");
-  const error = Object.assign(new Error("Auth storage ownership is unavailable"), {
-    code: "auth_storage_lock_unavailable",
-  });
-  mockSetSession.mockRejectedValue(error);
-  const screen = render(<ResetPasswordScreen />);
-  await waitFor(() => expect(screen.getByText(strings[locale].authResetBrowserUnsupported)).toBeTruthy());
-  expect(screen.getByTestId("submit").props.accessibilityState.disabled).toBe(true);
-  expect(mockReplace).not.toHaveBeenCalled();
-});
-
-it("web recovery removes URL tokens before the pending session command and preserves route history state", async () => {
-  const a = session("a");
-  webHash(`#access_token=${a.access_token}&refresh_token=${a.refresh_token}`);
-  const pending = deferred<{ data: { session: Session | null }; error: Error | null }>();
-  mockSetSession.mockReturnValue(pending.promise);
-  const screen = render(<ResetPasswordScreen />);
-  await waitFor(() => expect(mockSetSession).toHaveBeenCalledTimes(1));
-  expect(window.history.replaceState).toHaveBeenCalledWith(
-    { synthetic: "state" },
-    "",
-    "/auth/reset-password?source=synthetic",
-  );
-  expect(window.location.hash).toBe("");
-  expect(mockSetParams).toHaveBeenCalledWith({ "#": "" });
-  screen.unmount();
-  await act(async () => {
-    pending.resolve({ data: { session: a }, error: null });
-  });
-});
-
-it("internal child replacement retains pending web recovery after URL cleanup", async () => {
-  const a = session("a");
-  webHash(`#access_token=${a.access_token}&refresh_token=${a.refresh_token}`);
-  const pending = deferred<{ data: { session: Session | null }; error: Error | null }>();
-  mockSetSession.mockReturnValue(pending.promise);
-  const screen = renderTree(
-    <PasswordRecoveryProvider>
-      <ResetPasswordScreen key="before" />
-    </PasswordRecoveryProvider>,
-  );
-  await waitFor(() => expect(mockSetSession).toHaveBeenCalledTimes(1));
-  expect(window.location.hash).toBe("");
-  screen.rerender(
-    <PasswordRecoveryProvider>
-      <ResetPasswordScreen key="after" />
-    </PasswordRecoveryProvider>,
-  );
-  await act(async () => {
-    pending.resolve({ data: { session: a }, error: null });
-  });
-  await waitFor(() => expect(screen.getByTestId("submit").props.accessibilityState.disabled).toBe(false));
-  expect(mockSetSession).toHaveBeenCalledTimes(1);
-});
-it("internal child replacement keeps one issued password request busy", async () => {
-  activate(session("a"));
-  const pending = deferred<Response>();
-  mockUpdateUser.mockReturnValue(pending.promise);
-  const screen = renderTree(
-    <PasswordRecoveryProvider>
-      <ResetPasswordScreen key="before" />
-    </PasswordRecoveryProvider>,
-  );
-  await waitFor(() => expect(screen.getByTestId("submit").props.accessibilityState.disabled).toBe(false));
-  fireEvent.changeText(screen.getByLabelText(strings.en.authNewPassword), "synthetic-password");
-  fireEvent.changeText(screen.getByLabelText(strings.en.authConfirmPassword), "synthetic-password");
-  fireEvent.press(screen.getByTestId("submit"));
-  await waitFor(() => expect(mockUpdateUser).toHaveBeenCalledTimes(1));
-  screen.rerender(
-    <PasswordRecoveryProvider>
-      <ResetPasswordScreen key="after" />
-    </PasswordRecoveryProvider>,
-  );
-  expect(screen.getByTestId("submit").props.accessibilityState.disabled).toBe(true);
-  fireEvent.press(screen.getByTestId("submit"));
-  expect(mockUpdateUser).toHaveBeenCalledTimes(1);
-  await act(async () => {
-    pending.resolve({ data: { user: user("a") }, error: null });
-  });
-  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/auth/login"));
-  expect(mockSignOut).toHaveBeenCalledTimes(1);
-});
-it("genuine navigation beforeRemove revokes an issued password operation on the same pathname", async () => {
-  activate(session("a"));
-  const pending = deferred<Response>();
-  mockUpdateUser.mockReturnValue(pending.promise);
-  await submit();
-  act(() => {
-    for (const callback of mockBeforeRemove) callback();
-  });
-  await act(async () => {
-    pending.resolve({ data: { user: user("a") }, error: null });
-  });
-  expect(mockSignOut).not.toHaveBeenCalled();
-  expect(mockReplace).not.toHaveBeenCalled();
-});
-it("pathname exit with provider mounted suppresses pending recovery completion", async () => {
-  const a = session("a");
-  webHash(`#access_token=${a.access_token}&refresh_token=${a.refresh_token}`);
-  const pending = deferred<{ data: { session: Session | null }; error: Error | null }>();
-  mockSetSession.mockReturnValue(pending.promise);
-  const screen = render(<ResetPasswordScreen />);
-  await waitFor(() => expect(mockSetSession).toHaveBeenCalledTimes(1));
-  mockPathname = "/auth/login";
-  screen.rerender(
-    <PasswordRecoveryProvider>
-      <ResetPasswordScreen />
-    </PasswordRecoveryProvider>,
-  );
-  await act(async () => {
-    pending.resolve({ data: { session: a }, error: null });
-  });
-  expect(screen.getByTestId("submit").props.accessibilityState.disabled).toBe(true);
-  expect(mockUpdateUser).not.toHaveBeenCalled();
-});
-it("captured web tokens wait for auth initialization despite URL cleanup", async () => {
-  const a = session("a");
-  webHash(`#access_token=${a.access_token}&refresh_token=${a.refresh_token}`);
-  useAuthStore.setState({ isInitialized: false });
-  mockSetSession.mockResolvedValue({ data: { session: a }, error: null });
-  const screen = render(<ResetPasswordScreen />);
-  expect(window.location.hash).toBe("");
-  expect(mockSetSession).not.toHaveBeenCalled();
-  await act(async () => {
-    useAuthStore.setState({ isInitialized: true });
-  });
-  await waitFor(() => expect(screen.getByTestId("submit").props.accessibilityState.disabled).toBe(false));
-  expect(mockSetSession).toHaveBeenCalledWith({ access_token: a.access_token, refresh_token: a.refresh_token });
-});
-
-async function prepareTwoRecoveryOwners() {
-  type Captured = {
-    user: string | undefined;
-    submit: ReturnType<typeof usePasswordRecovery>["submit"];
-    leave: ReturnType<typeof usePasswordRecovery>["leave"];
-  };
-  const captures: Captured[] = [];
-  function Capture() {
-    const recovery = usePasswordRecovery();
-    if (recovery.state.kind === "ready")
-      captures.push({ user: useAuthStore.getState().user?.id, submit: recovery.submit, leave: recovery.leave });
-    return null;
-  }
-  activate(session("a"));
-  const screen = renderTree(
-    <PasswordRecoveryProvider>
-      <Capture />
-    </PasswordRecoveryProvider>,
-  );
-  await waitFor(() => expect(captures.some((value) => value.user === user("a").id)).toBe(true));
-  const old = captures.find((value) => value.user === user("a").id);
-  if (!old) throw new Error("Missing first recovery");
-  mockPathname = "/auth/login";
-  screen.rerender(
-    <PasswordRecoveryProvider>
-      <Capture />
-    </PasswordRecoveryProvider>,
-  );
-  activate(session("b"));
-  mockPathname = "/auth/reset-password";
-  screen.rerender(
-    <PasswordRecoveryProvider>
-      <Capture />
-    </PasswordRecoveryProvider>,
-  );
-  await waitFor(() => expect(captures.some((value) => value.user === user("b").id)).toBe(true));
-  const current = captures.find((value) => value.user === user("b").id);
-  if (!current) throw new Error("Missing second recovery");
-  return { old, current };
-}
-it("captured old recovery submission cannot target a later recovery", async () => {
-  const { old } = await prepareTwoRecoveryOwners();
-  await act(async () => {
-    await old.submit("old-form-password");
-  });
-  expect(mockUpdateUser).not.toHaveBeenCalled();
-  expect(mockSignOut).not.toHaveBeenCalled();
-  expect(mockReplace).not.toHaveBeenCalled();
-  expect(useAuthStore.getState().user?.id).toBe(user("b").id);
-});
-it("captured old recovery leave cannot cancel a later recovery", async () => {
-  const { old, current } = await prepareTwoRecoveryOwners();
-  act(() => old.leave());
-  mockUpdateUser.mockResolvedValue({ data: { user: user("b") }, error: null });
-  await act(async () => {
-    await current.submit("current-password");
-  });
-  expect(mockUpdateUser).toHaveBeenCalledTimes(1);
-  expect(mockUpdateUser).toHaveBeenCalledWith({ password: "current-password" });
-  expect(mockReplace).toHaveBeenCalledWith("/auth/login");
-});
-
-it("waiting recovery yields to a newer explicit auth intent before initialization", async () => {
-  const a = session("a");
-  webHash(`#access_token=${a.access_token}&refresh_token=${a.refresh_token}`);
-  useAuthStore.setState({ isInitialized: false });
-  mockSetSession.mockResolvedValue({ data: { session: a }, error: null });
-  const screen = render(<ResetPasswordScreen />);
-  expect(window.location.hash).toBe("");
-  expect(mockSetSession).not.toHaveBeenCalled();
-  await act(async () => {
-    await authCommands.transition(async () => {
-      activate(session("b"));
+    mockUpdateUser.mockReset();
+    activate(session("a"));
+    const p3 = deferred<Response>(),
+      returned = user("a");
+    mockUpdateUser.mockReturnValue(p3.promise);
+    const s3 = await submit();
+    let scheduled = false;
+    const unsub = useAuthStore.subscribe((st) => {
+      if (st.user === returned && !scheduled) {
+        scheduled = true;
+        Promise.resolve().then(() => activate(session("b")));
+      }
     });
-  });
-  await act(async () => {
-    useAuthStore.setState({ isInitialized: true });
-  });
-  expect(mockSetSession).not.toHaveBeenCalled();
-  expect(useAuthStore.getState().user?.id).toBe(user("b").id);
-  expect(screen.getByTestId("submit").props.accessibilityState.disabled).toBe(true);
-});
+    try {
+      await act(async () => p3.resolve({ data: { user: returned }, error: null }));
+      expect(scheduled).toBe(true);
+      expect(useAuthStore.getState().user?.id).toBe(userId("b"));
+      expect(mockSignOut).not.toHaveBeenCalled();
+      expect(mockReplace).not.toHaveBeenCalled();
+    } finally {
+      unsub();
+    }
+    s3.unmount();
 
-it("bootstrap restoration preserves the waiting recovery intent", async () => {
-  const a = session("a");
-  webHash(`#access_token=${a.access_token}&refresh_token=${a.refresh_token}`);
-  useAuthStore.setState({ isInitialized: false });
-  mockSetSession.mockResolvedValue({ data: { session: a }, error: null });
-  const screen = render(<ResetPasswordScreen />);
-  expect(mockSetSession).not.toHaveBeenCalled();
-  await act(async () => {
-    await authCommands.bootstrap(async () => {
-      activate(session("b"));
-      useAuthStore.setState({ isInitialized: true });
+    for (const signOutMode of ["reject", "packet"] as const) {
+      mockUpdateUser.mockReset();
+      mockSignOut.mockClear();
+      mockReplace.mockClear();
+      activate(session("a"));
+      mockSignOutChangesOwner = false;
+      const pw = deferred<Response>(),
+        so = deferred<{ error: Error | null }>();
+      mockUpdateUser.mockReturnValue(pw.promise);
+      mockSignOutPromise = so.promise;
+      const sc = await submit();
+      await act(async () => pw.resolve({ data: { user: user("a") }, error: null }));
+      await waitFor(() => expect(mockSignOut).toHaveBeenCalledTimes(1));
+      await act(async () => {
+        if (signOutMode === "reject") so.reject(new Error("active-signout-error"));
+        else so.resolve({ error: new Error("current-signout-packet-error") });
+      });
+      await waitFor(() => expect(sc.getByText(strings.en.authErrorGeneric)).toBeTruthy());
+      expect(mockReplace).not.toHaveBeenCalled();
+      expect(useAuthStore.getState().user?.id).toBe(userId("a"));
+      sc.unmount();
+    }
+
+    mockSignOutChangesOwner = true;
+    mockSignOutPromise = null;
+    for (const trigger of ["unmount-success", "unmount-reject", "beforeRemove"] as const) {
+      mockUpdateUser.mockReset();
+      mockSignOut.mockClear();
+      mockReplace.mockClear();
+      const original = session("a"),
+        pending = deferred<Response>();
+      activate(original);
+      mockUpdateUser.mockReturnValue(pending.promise);
+      const sc = await submit();
+      if (trigger === "beforeRemove") act(() => mockBeforeRemove.forEach((cb) => cb()));
+      else sc.unmount();
+      await act(async () => {
+        if (trigger === "unmount-reject") pending.reject(new Error("unmounted-password-error"));
+        else pending.resolve({ data: { user: user("a") }, error: null });
+      });
+      expect(mockSignOut).not.toHaveBeenCalled();
+      expect(mockReplace).not.toHaveBeenCalled();
+      if (trigger !== "beforeRemove") {
+        expect(useAuthStore.getState().user).toBe(original.user);
+        expect(useAuthStore.getState().error).toBeNull();
+      } else sc.unmount();
+    }
+
+    mockUpdateUser.mockReset();
+    mockSignOut.mockClear();
+    mockReplace.mockClear();
+    activate(session("a"));
+    const dup = deferred<Response>();
+    mockUpdateUser.mockReturnValue(dup.promise);
+    const scDup = render(<ResetPasswordScreen />);
+    fireEvent.changeText(scDup.getByLabelText(strings.en.authNewPassword), "synthetic-password");
+    fireEvent.changeText(scDup.getByLabelText(strings.en.authConfirmPassword), "synthetic-password");
+    await waitFor(() => expect(submitDisabled(scDup)).toBe(false));
+    await act(async () => {
+      fireEvent.press(scDup.getByTestId("submit"));
+      fireEvent.press(scDup.getByTestId("submit"));
     });
+    await waitFor(() => expect(mockUpdateUser).toHaveBeenCalledTimes(1));
+    await act(async () => dup.resolve({ data: { user: user("a") }, error: null }));
+    expect(mockUpdateUser).toHaveBeenCalledTimes(1);
+    expect(mockSignOut).toHaveBeenCalledTimes(1);
+    expect(mockReplace).toHaveBeenCalledTimes(1);
   });
-  await waitFor(() => expect(screen.getByTestId("submit").props.accessibilityState.disabled).toBe(false));
-  expect(mockSetSession).toHaveBeenCalledTimes(1);
-  expect(useAuthStore.getState().user?.id).toBe(user("a").id);
-});
-it("bootstrap retains original rejection and does not create an explicit intent", async () => {
-  const current = authCommands.captureIntent();
-  const error = new Error("original-bootstrap-error");
-  await expect(
-    authCommands.bootstrap(async () => {
-      throw error;
-    }),
-  ).rejects.toBe(error);
-  expect(current()).toBe(true);
-  await authCommands.transition(async () => undefined);
-  expect(current()).toBe(false);
-});
 
-it("a queued bootstrap read does not silently cancel a current owned command", async () => {
-  activate(session("a"));
-  const owner = authCommands.captureOwner();
-  const pending = deferred<void>();
-  const startup = authCommands.bootstrap(() => pending.promise);
-  let ran = false;
-  const work = authCommands.owned(owner, async () => {
-    ran = true;
-  });
-  await Promise.resolve();
-  expect(ran).toBe(false);
-  pending.resolve();
-  await startup;
-  expect((await work).status).toBe("completed");
-  expect(ran).toBe(true);
-});
+  it("handles internal child replacement, captured old submit/leave callbacks, and obsolete draft clearing", async () => {
+    activate(session("a"));
+    const pending = deferred<Response>();
+    mockUpdateUser.mockReturnValue(pending.promise);
+    const s1 = renderTree(
+      <PasswordRecoveryProvider>
+        <ResetPasswordScreen key="before" />
+      </PasswordRecoveryProvider>,
+    );
+    await waitFor(() => expect(submitDisabled(s1)).toBe(false));
+    fireEvent.changeText(s1.getByLabelText(strings.en.authNewPassword), "synthetic-password");
+    fireEvent.changeText(s1.getByLabelText(strings.en.authConfirmPassword), "synthetic-password");
+    fireEvent.press(s1.getByTestId("submit"));
+    await waitFor(() => expect(mockUpdateUser).toHaveBeenCalledTimes(1));
+    s1.rerender(
+      <PasswordRecoveryProvider>
+        <ResetPasswordScreen key="after" />
+      </PasswordRecoveryProvider>,
+    );
+    expect(submitDisabled(s1)).toBe(true);
+    fireEvent.press(s1.getByTestId("submit"));
+    expect(mockUpdateUser).toHaveBeenCalledTimes(1);
+    await act(async () => pending.resolve({ data: { user: user("a") }, error: null }));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/auth/login"));
+    expect(mockSignOut).toHaveBeenCalledTimes(1);
+    s1.unmount();
 
-it("a different recovery link clears the previous form password draft", async () => {
-  const a = session("a");
-  webHash(`#access_token=${a.access_token}&refresh_token=${a.refresh_token}`);
-  mockSetSession.mockResolvedValue({ data: { session: a }, error: null });
-  const screen = render(<ResetPasswordScreen />);
-  await waitFor(() => expect(screen.getByTestId("submit").props.accessibilityState.disabled).toBe(false));
-  fireEvent.changeText(screen.getByLabelText(strings.en.authNewPassword), "previous-owner-password");
-  fireEvent.changeText(screen.getByLabelText(strings.en.authConfirmPassword), "previous-owner-password");
-  const b = session("b");
-  webHash(`#access_token=${b.access_token}&refresh_token=${b.refresh_token}`);
-  mockSetSession.mockResolvedValue({ data: { session: b }, error: null });
-  screen.rerender(
-    <PasswordRecoveryProvider>
-      <ResetPasswordScreen />
-    </PasswordRecoveryProvider>,
-  );
-  await waitFor(() => expect(mockSetSession).toHaveBeenCalledTimes(2));
-  await waitFor(() => expect(screen.getByTestId("submit").props.accessibilityState.disabled).toBe(false));
-  expect(screen.getByLabelText(strings.en.authNewPassword).props.value).toBe("");
-  expect(screen.getByLabelText(strings.en.authConfirmPassword).props.value).toBe("");
-  expect(mockUpdateUser).not.toHaveBeenCalled();
-});
-it("an obsolete recovery form hides another owner's error and clears its draft without clearing global status", async () => {
-  activate(session("a"));
-  const screen = render(<ResetPasswordScreen />);
-  await waitFor(() => expect(screen.getByTestId("submit").props.accessibilityState.disabled).toBe(false));
-  fireEvent.changeText(screen.getByLabelText(strings.en.authNewPassword), "previous-owner-password");
-  act(() => {
+    mockUpdateUser.mockReset();
+    mockSignOut.mockClear();
+    mockReplace.mockClear();
+    type Captured = {
+      user: string | undefined;
+      submit: ReturnType<typeof usePasswordRecovery>["submit"];
+      leave: ReturnType<typeof usePasswordRecovery>["leave"];
+    };
+    const captures: Captured[] = [];
+    function Capture() {
+      const recovery = usePasswordRecovery();
+      if (recovery.state.kind === "ready")
+        captures.push({ user: useAuthStore.getState().user?.id, submit: recovery.submit, leave: recovery.leave });
+      return null;
+    }
+    activate(session("a"));
+    const s2 = renderTree(
+      <PasswordRecoveryProvider>
+        <Capture />
+      </PasswordRecoveryProvider>,
+    );
+    await waitFor(() => expect(captures.some((v) => v.user === userId("a"))).toBe(true));
+    const old = captures.find((v) => v.user === userId("a"))!;
+    mockPathname = "/auth/login";
+    s2.rerender(
+      <PasswordRecoveryProvider>
+        <Capture />
+      </PasswordRecoveryProvider>,
+    );
     activate(session("b"));
-    useAuthStore.setState({ error: "later-owner-status" });
+    mockPathname = "/auth/reset-password";
+    s2.rerender(
+      <PasswordRecoveryProvider>
+        <Capture />
+      </PasswordRecoveryProvider>,
+    );
+    await waitFor(() => expect(captures.some((v) => v.user === userId("b"))).toBe(true));
+    const current = captures.find((v) => v.user === userId("b"))!;
+    await act(async () => void (await old.submit("old-form-password")));
+    expect(mockUpdateUser).not.toHaveBeenCalled();
+    expect(useAuthStore.getState().user?.id).toBe(userId("b"));
+    act(() => old.leave());
+    mockUpdateUser.mockResolvedValue({ data: { user: user("b") }, error: null });
+    await act(async () => void (await current.submit("current-password")));
+    expect(mockUpdateUser).toHaveBeenCalledTimes(1);
+    expect(mockUpdateUser).toHaveBeenCalledWith({ password: "current-password" });
+    expect(mockReplace).toHaveBeenCalledWith("/auth/login");
+    s2.unmount();
+
+    mockUpdateUser.mockReset();
+    activate(session("a"));
+    const s3 = render(<ResetPasswordScreen />);
+    await waitFor(() => expect(submitDisabled(s3)).toBe(false));
+    fireEvent.changeText(s3.getByLabelText(strings.en.authNewPassword), "previous-owner-password");
+    act(() => {
+      activate(session("b"));
+      useAuthStore.setState({ error: "later-owner-status" });
+    });
+    expect(s3.queryByText("later-owner-status")).toBeNull();
+    expect(s3.getByLabelText(strings.en.authNewPassword).props.value).toBe("");
+    expect(useAuthStore.getState().error).toBe("later-owner-status");
+    expect(mockUpdateUser).not.toHaveBeenCalled();
   });
-  expect(screen.queryByText("later-owner-status")).toBeNull();
-  expect(screen.getByLabelText(strings.en.authNewPassword).props.value).toBe("");
-  expect(useAuthStore.getState().error).toBe("later-owner-status");
-  expect(mockUpdateUser).not.toHaveBeenCalled();
+});
+
+describe("web recovery hash lifecycle", () => {
+  it.each([
+    "",
+    "#access_token=synthetic-access",
+    "#refresh_token=synthetic-refresh",
+    "#access_token=synthetic-access&refresh_token=",
+    "#access_token=&refresh_token=synthetic-refresh",
+  ])("invalid/missing web recovery hash %j stays disabled and clears URL state without SDK calls", (hash) => {
+    webHash(hash);
+    const screen = render(<ResetPasswordScreen />);
+    expect(screen.getByText(strings.en.authResetLinkInvalid)).toBeTruthy();
+    expect(submitDisabled(screen)).toBe(true);
+    if (hash) {
+      expect(window.history.replaceState).toHaveBeenCalledWith(
+        { synthetic: "state" },
+        "",
+        "/auth/reset-password?source=synthetic",
+      );
+      expect(window.location.hash).toBe("");
+      expect(mockSetParams).toHaveBeenCalledWith({ "#": "" });
+      expect(window.location.search).toBe("?source=synthetic");
+    }
+    expect(mockGetSession).not.toHaveBeenCalled();
+    expect(mockSetSession).not.toHaveBeenCalled();
+    expect(mockUpdateUser).not.toHaveBeenCalled();
+    expect(mockSignOut).not.toHaveBeenCalled();
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  it.each(["en", "ar"] as const)("unsupported web recovery uses the %s message and stays disabled", async (locale) => {
+    mockLocale = locale;
+    webHash("#access_token=synthetic-access&refresh_token=synthetic-refresh");
+    mockSetSession.mockRejectedValue(
+      Object.assign(new Error("Auth storage ownership is unavailable"), { code: "auth_storage_lock_unavailable" }),
+    );
+    const screen = render(<ResetPasswordScreen />);
+    await waitFor(() => expect(screen.getByText(strings[locale].authResetBrowserUnsupported)).toBeTruthy());
+    expect(submitDisabled(screen)).toBe(true);
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  it("handles web SDK failures, full reset, URL cleanup before command, child remount, and switching recovery links", async () => {
+    for (const outcome of ["packet", "rejection"] as const) {
+      mockSetSession.mockReset();
+      webHash("#access_token=synthetic-access&refresh_token=synthetic-refresh");
+      const err = new Error("current-recovery-error");
+      if (outcome === "packet") mockSetSession.mockResolvedValue({ data: { session: null }, error: err });
+      else mockSetSession.mockRejectedValue(err);
+      const sc = render(<ResetPasswordScreen />);
+      await waitFor(() => expect(sc.getByText(strings.en.authErrorGeneric)).toBeTruthy());
+      expect(submitDisabled(sc)).toBe(true);
+      expect(mockUpdateUser).not.toHaveBeenCalled();
+      sc.unmount();
+    }
+
+    const a = session("a");
+    webHash(`#access_token=${a.access_token}&refresh_token=${a.refresh_token}`);
+    mockSetSession.mockResolvedValue({ data: { session: a }, error: null });
+    mockUpdateUser.mockResolvedValue({ data: { user: user("a") }, error: null });
+    const scOk = await submit();
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/auth/login"));
+    expect(mockSetSession).toHaveBeenCalledWith({ access_token: a.access_token, refresh_token: a.refresh_token });
+    expect(scOk.getByText(strings.en.authPasswordUpdated)).toBeTruthy();
+    scOk.unmount();
+
+    mockSetSession.mockReset();
+    mockUpdateUser.mockReset();
+    mockSetParams.mockClear();
+    const pClean = deferred<SessionResponse>();
+    webHash(`#access_token=${a.access_token}&refresh_token=${a.refresh_token}`);
+    mockSetSession.mockReturnValue(pClean.promise);
+    const scChild = renderTree(
+      <PasswordRecoveryProvider>
+        <ResetPasswordScreen key="before" />
+      </PasswordRecoveryProvider>,
+    );
+    await waitFor(() => expect(mockSetSession).toHaveBeenCalledTimes(1));
+    expect(window.history.replaceState).toHaveBeenCalledWith(
+      { synthetic: "state" },
+      "",
+      "/auth/reset-password?source=synthetic",
+    );
+    expect(window.location.hash).toBe("");
+    expect(mockSetParams).toHaveBeenCalledWith({ "#": "" });
+    scChild.rerender(
+      <PasswordRecoveryProvider>
+        <ResetPasswordScreen key="after" />
+      </PasswordRecoveryProvider>,
+    );
+    await act(async () => pClean.resolve({ data: { session: a }, error: null }));
+    await waitFor(() => expect(submitDisabled(scChild)).toBe(false));
+    expect(mockSetSession).toHaveBeenCalledTimes(1);
+    fireEvent.changeText(scChild.getByLabelText(strings.en.authNewPassword), "previous-owner-password");
+    fireEvent.changeText(scChild.getByLabelText(strings.en.authConfirmPassword), "previous-owner-password");
+    const b = session("b");
+    webHash(`#access_token=${b.access_token}&refresh_token=${b.refresh_token}`);
+    mockSetSession.mockResolvedValue({ data: { session: b }, error: null });
+    scChild.rerender(
+      <PasswordRecoveryProvider>
+        <ResetPasswordScreen key="after" />
+      </PasswordRecoveryProvider>,
+    );
+    await waitFor(() => expect(mockSetSession).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(submitDisabled(scChild)).toBe(false));
+    expect(scChild.getByLabelText(strings.en.authNewPassword).props.value).toBe("");
+    expect(scChild.getByLabelText(strings.en.authConfirmPassword).props.value).toBe("");
+    expect(mockUpdateUser).not.toHaveBeenCalled();
+  });
+
+  it("suppresses web recovery across unmount, queued unmount, pathname exit, external replacement, and newer intent, while preserving across init/bootstrap", async () => {
+    const a = session("a");
+    for (const outcome of ["success", "rejection"] as const) {
+      mockSetSession.mockReset();
+      const pending = deferred<SessionResponse>();
+      webHash(`#access_token=${a.access_token}&refresh_token=${a.refresh_token}`);
+      mockSetSession.mockReturnValue(pending.promise);
+      const sc = render(<ResetPasswordScreen />);
+      await waitFor(() => expect(mockSetSession).toHaveBeenCalledTimes(1));
+      sc.unmount();
+      await act(async () => {
+        if (outcome === "rejection") pending.reject(new Error("unmounted-recovery-error"));
+        else pending.resolve({ data: { session: a }, error: null });
+      });
+      expect(mockUpdateUser).not.toHaveBeenCalled();
+      expect(mockSignOut).not.toHaveBeenCalled();
+      expect(mockReplace).not.toHaveBeenCalled();
+    }
+
+    for (const interruption of ["intent", "external", "pathname"] as const) {
+      mockSetSession.mockReset();
+      mockPathname = "/auth/reset-password";
+      if (interruption === "external") activate(a);
+      else activate(null);
+      const pending = deferred<SessionResponse>();
+      webHash(`#access_token=${a.access_token}&refresh_token=${a.refresh_token}`);
+      mockSetSession.mockReturnValue(pending.promise);
+      const sc = render(<ResetPasswordScreen />);
+      await waitFor(() => expect(mockSetSession).toHaveBeenCalledTimes(1));
+      let later: Promise<unknown> | undefined;
+      if (interruption === "intent") later = authCommands.transition(async () => undefined);
+      else if (interruption === "pathname") {
+        mockPathname = "/auth/login";
+        sc.rerender(
+          <PasswordRecoveryProvider>
+            <ResetPasswordScreen />
+          </PasswordRecoveryProvider>,
+        );
+      }
+      const b = session("b");
+      await act(async () => {
+        if (interruption === "external") activate(b);
+        pending.resolve({ data: { session: a }, error: null });
+        await later;
+      });
+      expect(submitDisabled(sc)).toBe(true);
+      expect(mockUpdateUser).not.toHaveBeenCalled();
+      if (interruption === "external") expect(useAuthStore.getState().session?.access_token).toBe(b.access_token);
+      sc.unmount();
+    }
+
+    mockPathname = "/auth/reset-password";
+    mockSetSession.mockReset();
+    const held = deferred<void>(),
+      blocker = authCommands.transition(() => held.promise);
+    webHash(`#access_token=${a.access_token}&refresh_token=${a.refresh_token}`);
+    mockSetSession.mockResolvedValue({ data: { session: a }, error: null });
+    const scQ = render(<ResetPasswordScreen />);
+    scQ.unmount();
+    await act(async () => {
+      held.resolve();
+      await blocker;
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+    });
+    expect(mockSetSession).not.toHaveBeenCalled();
+
+    for (const initMode of ["plain", "bootstrap", "explicit-intent"] as const) {
+      mockSetSession.mockReset();
+      activate(null);
+      useAuthStore.setState({ isInitialized: false });
+      webHash(`#access_token=${a.access_token}&refresh_token=${a.refresh_token}`);
+      mockSetSession.mockResolvedValue({ data: { session: a }, error: null });
+      const sc = render(<ResetPasswordScreen />);
+      expect(window.location.hash).toBe("");
+      expect(mockSetSession).not.toHaveBeenCalled();
+      if (initMode === "plain") {
+        await act(async () => useAuthStore.setState({ isInitialized: true }));
+        await waitFor(() => expect(submitDisabled(sc)).toBe(false));
+        expect(mockSetSession).toHaveBeenCalledWith({ access_token: a.access_token, refresh_token: a.refresh_token });
+      } else if (initMode === "bootstrap") {
+        await act(async () => {
+          await authCommands.bootstrap(async () => {
+            activate(session("b"));
+            useAuthStore.setState({ isInitialized: true });
+          });
+        });
+        await waitFor(() => expect(submitDisabled(sc)).toBe(false));
+        expect(mockSetSession).toHaveBeenCalledTimes(1);
+        expect(useAuthStore.getState().user?.id).toBe(userId("a"));
+      } else {
+        await act(async () => {
+          await authCommands.transition(async () => activate(session("b")));
+        });
+        await act(async () => useAuthStore.setState({ isInitialized: true }));
+        expect(mockSetSession).not.toHaveBeenCalled();
+        expect(useAuthStore.getState().user?.id).toBe(userId("b"));
+        expect(submitDisabled(sc)).toBe(true);
+      }
+      sc.unmount();
+    }
+  });
 });

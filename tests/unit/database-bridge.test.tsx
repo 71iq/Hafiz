@@ -1,9 +1,10 @@
 import React, { useEffect } from "react";
 import { act, render, waitFor } from "@testing-library/react-native";
 import { Platform } from "react-native";
-import type { AppDatabase } from "@/lib/database/types";
 import { DB_BRIDGE_VERSION, decodeDbMessage } from "@/lib/database/bridge-messages";
 import { DatabaseProvider, useDatabaseStatus } from "@/lib/database/provider";
+import type { AppDatabase } from "@/lib/database/types";
+import { deferred, flushMicrotasks } from "@/tests/jest/async";
 
 const mockInitializeDatabase = jest.fn();
 const mockBackfillAchievements = jest.fn();
@@ -15,89 +16,44 @@ jest.mock("expo-sqlite", () => ({
   importDatabaseFromAssetAsync: (...args: unknown[]) => mockImportDatabaseFromAssetAsync(...args),
   openDatabaseAsync: (...args: unknown[]) => mockOpenDatabaseAsync(...args),
 }));
-jest.mock("@/lib/database/init", () => ({
-  __esModule: true,
-  initializeDatabase: (...args: unknown[]) => mockInitializeDatabase(...args),
-}));
-jest.mock("@/lib/achievements/queries", () => ({
-  __esModule: true,
-  backfillAchievements: (...args: unknown[]) => mockBackfillAchievements(...args),
-}));
+jest.mock("@/lib/database/init", () => ({ __esModule: true, initializeDatabase: (...args: unknown[]) => mockInitializeDatabase(...args) }));
+jest.mock("@/lib/achievements/queries", () => ({ __esModule: true, backfillAchievements: (...args: unknown[]) => mockBackfillAchievements(...args) }));
 
 type MessageListener = (event: MessageEvent<unknown>) => void;
+type Status = ReturnType<typeof useDatabaseStatus>;
 
 class FakeBroadcastChannel {
   static channels = new Set<FakeBroadcastChannel>();
   static messages: unknown[] = [];
-  readonly name: string;
   private readonly listeners = new Set<MessageListener>();
   private closed = false;
-
-  constructor(name: string) {
-    this.name = name;
-    FakeBroadcastChannel.channels.add(this);
-  }
-
+  constructor(readonly name: string) { FakeBroadcastChannel.channels.add(this); }
   postMessage(message: unknown) {
     if (this.closed) throw new Error("BroadcastChannel is closed");
     FakeBroadcastChannel.messages.push(message);
-    for (const channel of FakeBroadcastChannel.channels) {
-      if (channel === this || channel.name !== this.name) continue;
-      queueMicrotask(() => {
-        for (const listener of channel.listeners) {
-          listener({ data: message } as MessageEvent<unknown>);
-        }
-      });
+    for (const ch of FakeBroadcastChannel.channels) {
+      if (ch === this || ch.name !== this.name) continue;
+      queueMicrotask(() => { for (const l of ch.listeners) l({ data: message } as MessageEvent<unknown>); });
     }
   }
-
-  addEventListener(_type: "message", listener: MessageListener) {
-    this.listeners.add(listener);
-  }
-
-  removeEventListener(_type: "message", listener: MessageListener) {
-    this.listeners.delete(listener);
-  }
-
-  close() {
-    this.closed = true;
-    this.listeners.clear();
-    FakeBroadcastChannel.channels.delete(this);
-  }
-
-  static reset() {
-    for (const channel of FakeBroadcastChannel.channels) channel.close();
-    FakeBroadcastChannel.messages = [];
-  }
+  addEventListener(_type: "message", listener: MessageListener) { this.listeners.add(listener); }
+  removeEventListener(_type: "message", listener: MessageListener) { this.listeners.delete(listener); }
+  close() { this.closed = true; this.listeners.clear(); FakeBroadcastChannel.channels.delete(this); }
+  static reset() { for (const ch of FakeBroadcastChannel.channels) ch.close(); FakeBroadcastChannel.messages = []; }
 }
 
 class FakeLockManager {
   static held = false;
-
-  async request(
-    _name: string,
-    _options: { mode: "exclusive"; ifAvailable: true },
-    callback: (lock: unknown) => Promise<void> | void,
-  ) {
-    if (FakeLockManager.held) {
-      await callback(null);
-      return;
-    }
-
+  async request(_name: string, _opts: { mode: "exclusive"; ifAvailable: true }, cb: (lock: unknown) => Promise<void> | void) {
+    if (FakeLockManager.held) { await cb(null); return; }
     FakeLockManager.held = true;
-    try {
-      await callback({});
-    } finally {
-      FakeLockManager.held = false;
-    }
+    try { await cb({}); } finally { FakeLockManager.held = false; }
   }
 }
 
-function StatusProbe({ onStatus }: { onStatus: (status: ReturnType<typeof useDatabaseStatus>) => void }) {
+function StatusProbe({ onStatus }: { onStatus: (status: Status) => void }) {
   const status = useDatabaseStatus();
-  useEffect(() => {
-    onStatus(status);
-  }, [onStatus, status]);
+  useEffect(() => { onStatus(status); }, [onStatus, status]);
   return null;
 }
 
@@ -109,45 +65,44 @@ function makeDatabase() {
   return {
     closeAsync: jest.fn().mockResolvedValue(undefined),
     execAsync: jest.fn().mockResolvedValue(undefined),
-    runAsync,
-    getFirstAsync,
-    getAllAsync,
-    finalizeAsync,
+    runAsync, getFirstAsync, getAllAsync, finalizeAsync,
     prepareAsync: jest.fn(async (source: string) => ({
       executeAsync: jest.fn(async (...params: unknown[]) => {
-        const result = /^\s*(SELECT|PRAGMA)\b/i.test(source)
-          ? { lastInsertRowId: 0, changes: 0 }
-          : await runAsync(source, ...params);
-        return {
-          ...(result ?? { lastInsertRowId: 0, changes: 0 }),
-          getFirstAsync: () => getFirstAsync(source, ...params),
-          getAllAsync: () => getAllAsync(source, ...params),
-        };
+        const result = /^\s*(SELECT|PRAGMA)\b/i.test(source) ? { lastInsertRowId: 0, changes: 0 } : await runAsync(source, ...params);
+        return { ...(result ?? { lastInsertRowId: 0, changes: 0 }), getFirstAsync: () => getFirstAsync(source, ...params), getAllAsync: () => getAllAsync(source, ...params) };
       }),
       finalizeAsync: () => finalizeAsync(source),
     })),
   };
 }
 
-function objectMessage(value: unknown): Record<string, unknown> | null {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
-}
-
-async function flushMessages() {
-  await act(async () => {
-    await Promise.resolve();
-    await Promise.resolve();
-  });
-}
+const objectMessage = (v: unknown): Record<string, unknown> | null =>
+  typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+const flushMessages = () => act(async () => { await flushMicrotasks(2); });
+const settleHost = () => new Promise((r) => setTimeout(r, 250));
+const dispatchWindow = (type: string) => act(async () => { window.dispatchEvent(new Event(type)); });
+const mountProvider = () => {
+  const statuses: Status[] = [];
+  const view = render(<DatabaseProvider><StatusProbe onStatus={(s) => statuses.push(s)} /></DatabaseProvider>);
+  return { view, statuses, latest: () => statuses.at(-1) };
+};
 
 describe("database bridge message boundary", () => {
   const originalBroadcastChannel = globalThis.BroadcastChannel;
   const originalLocks = Object.getOwnPropertyDescriptor(navigator, "locks");
   const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
-  let lifecycleTarget: EventTarget;
   let hostDb: ReturnType<typeof makeDatabase>;
+
+  const restoreGlobals = (includeWindow: boolean) => {
+    if (originalBroadcastChannel) Object.defineProperty(globalThis, "BroadcastChannel", { configurable: true, value: originalBroadcastChannel });
+    else delete (globalThis as { BroadcastChannel?: typeof BroadcastChannel }).BroadcastChannel;
+    if (originalLocks) Object.defineProperty(navigator, "locks", originalLocks);
+    else Reflect.deleteProperty(navigator, "locks");
+    if (includeWindow) {
+      if (originalWindow) Object.defineProperty(globalThis, "window", originalWindow);
+      else delete (globalThis as { window?: unknown }).window;
+    }
+  };
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -156,19 +111,9 @@ describe("database bridge message boundary", () => {
     mockBackfillAchievements.mockReset();
     mockImportDatabaseFromAssetAsync.mockReset();
     jest.replaceProperty(Platform, "OS", "web");
-    Object.defineProperty(globalThis, "BroadcastChannel", {
-      configurable: true,
-      value: FakeBroadcastChannel,
-    });
-    Object.defineProperty(navigator, "locks", {
-      configurable: true,
-      value: new FakeLockManager(),
-    });
-    lifecycleTarget = new EventTarget();
-    Object.defineProperty(globalThis, "window", {
-      configurable: true,
-      value: lifecycleTarget,
-    });
+    Object.defineProperty(globalThis, "BroadcastChannel", { configurable: true, value: FakeBroadcastChannel });
+    Object.defineProperty(navigator, "locks", { configurable: true, value: new FakeLockManager() });
+    Object.defineProperty(globalThis, "window", { configurable: true, value: new EventTarget() });
     FakeBroadcastChannel.reset();
     FakeLockManager.held = false;
     hostDb = makeDatabase();
@@ -178,1367 +123,613 @@ describe("database bridge message boundary", () => {
     mockOpenDatabaseAsync.mockResolvedValue(hostDb);
   });
 
-  it("shares preparation across overlapping Android roots and waits for the last close before reopening", async () => {
-    jest.replaceProperty(Platform, "OS", "android");
-    let finish!: () => void;
-    mockInitializeDatabase.mockReturnValueOnce(new Promise<void>((resolve) => { finish = resolve; }));
-    const first = render(<DatabaseProvider><StatusProbe onStatus={() => {}} /></DatabaseProvider>);
-    await waitFor(() => expect(mockInitializeDatabase).toHaveBeenCalledTimes(1));
-    const status = jest.fn();
-    const second = render(<DatabaseProvider><StatusProbe onStatus={status} /></DatabaseProvider>);
-    await first.unmountAsync();
-    await act(async () => finish());
-    await waitFor(() => expect(status).toHaveBeenLastCalledWith(expect.objectContaining({ isReady: true })));
-    expect(mockInitializeDatabase).toHaveBeenCalledTimes(1);
-    expect(hostDb.closeAsync).not.toHaveBeenCalled();
+  afterEach(() => { jest.useRealTimers(); FakeBroadcastChannel.reset(); jest.restoreAllMocks(); restoreGlobals(false); });
+  afterAll(() => restoreGlobals(true));
 
-    let finishClose!: () => void;
-    hostDb.closeAsync.mockReturnValueOnce(new Promise<void>((resolve) => { finishClose = resolve; }));
-    await second.unmountAsync();
-    await waitFor(() => expect(hostDb.closeAsync).toHaveBeenCalledTimes(1));
-    const third = render(<DatabaseProvider><StatusProbe onStatus={status} /></DatabaseProvider>);
-    await flushMessages();
-    expect(mockInitializeDatabase).toHaveBeenCalledTimes(1);
-    await act(async () => finishClose());
-    await waitFor(() => expect(mockInitializeDatabase).toHaveBeenCalledTimes(2));
-    await third.unmountAsync();
-  });
-
-  afterEach(() => {
-    jest.useRealTimers();
-    FakeBroadcastChannel.reset();
-    jest.restoreAllMocks();
-    if (originalBroadcastChannel) {
-      Object.defineProperty(globalThis, "BroadcastChannel", {
-        configurable: true,
-        value: originalBroadcastChannel,
-      });
-    } else {
-      delete (globalThis as { BroadcastChannel?: typeof BroadcastChannel }).BroadcastChannel;
-    }
-    if (originalLocks) {
-      Object.defineProperty(navigator, "locks", originalLocks);
-    } else {
-      Reflect.deleteProperty(navigator, "locks");
-    }
-  });
-
-  afterAll(() => {
-    if (originalBroadcastChannel) {
-      Object.defineProperty(globalThis, "BroadcastChannel", {
-        configurable: true,
-        value: originalBroadcastChannel,
-      });
-    } else {
-      delete (globalThis as { BroadcastChannel?: typeof BroadcastChannel }).BroadcastChannel;
-    }
-    if (originalLocks) {
-      Object.defineProperty(navigator, "locks", originalLocks);
-    } else {
-      Reflect.deleteProperty(navigator, "locks");
-    }
-    if (originalWindow) {
-      Object.defineProperty(globalThis, "window", originalWindow);
-    } else {
-      delete (globalThis as { window?: unknown }).window;
-    }
-  });
-
-  it.each([
-    null,
-    true,
-    3,
-    "response",
-    [],
-    {},
-    { type: "unknown" },
-    { type: "host-ready", version: DB_BRIDGE_VERSION, tabId: "" },
-    {
-      type: "request",
-      version: DB_BRIDGE_VERSION,
-      requestId: "r1",
-      fromTabId: "client",
-      targetTabId: "host",
-      operation: "unknown",
-      source: "SELECT 1",
-      params: [],
-    },
-    {
-      type: "request",
-      version: DB_BRIDGE_VERSION,
-      requestId: "r1",
-      fromTabId: "client",
-      targetTabId: "host",
-      operation: "run",
-      source: "SELECT 1",
-      params: [undefined],
-    },
-    {
-      type: "request",
-      version: DB_BRIDGE_VERSION,
-      requestId: "r1",
-      fromTabId: "client",
-      targetTabId: "host",
-      operation: "run",
-      source: "SELECT 1",
-      params: [[1, undefined]],
-    },
-    {
-      type: "response",
-      version: DB_BRIDGE_VERSION,
-      requestId: "r1",
-      fromTabId: "host",
-      targetTabId: "client",
-      ok: "true",
-    },
-  ])("rejects malformed value %j", (value) => {
-    expect(decodeDbMessage(value)).toBeNull();
-  });
-
-  it.each([
-    [undefined],
-    [1n],
-    [new Date()],
-    [[undefined]],
-    [new Array(1)],
-    [[1], [2]],
-    [{ $value: 1 }, 2],
-    [{ $value: { nested: true } }],
-  ])("rejects invalid binding arguments case %#", (...params) => {
-    expect(
-      decodeDbMessage({
-        type: "request",
-        version: DB_BRIDGE_VERSION,
-        requestId: "invalid",
-        fromTabId: "client",
-        targetTabId: "host",
-        operation: "run",
-        source: "SELECT ?",
-        params,
-      }),
-    ).toBeNull();
-  });
-
-  it("decodes valid wire binding forms without rewriting them", () => {
-    const blob = new Uint8Array([1, 2]);
-    const values = ["text", 1, Number.NaN, Number.POSITIVE_INFINITY, true, null, blob];
-    const message = decodeDbMessage({
-      type: "request",
-      version: DB_BRIDGE_VERSION,
-      requestId: "request-1",
-      fromTabId: "client",
-      targetTabId: "host",
-      operation: "run",
-      source: "INSERT INTO test VALUES (?, ?, ?, ?, ?, ?, ?)",
-      params: values,
-      extra: "ignored",
-    });
-
-    expect(message).toEqual({
-      type: "request",
-      version: DB_BRIDGE_VERSION,
-      requestId: "request-1",
-      fromTabId: "client",
-      targetTabId: "host",
-      operation: "run",
-      source: "INSERT INTO test VALUES (?, ?, ?, ?, ?, ?, ?)",
-      params: values,
-    });
-    expect(
-      decodeDbMessage({
-        type: "request",
-        version: DB_BRIDGE_VERSION,
-        requestId: "request-2",
-        fromTabId: "client",
-        targetTabId: "host",
-        operation: "run",
-        source: "INSERT INTO test VALUES (?, ?)",
-        params: [["array", 1]],
-      }),
-    ).not.toBeNull();
-    expect(
-      decodeDbMessage({
-        type: "request",
-        version: DB_BRIDGE_VERSION,
-        requestId: "request-3",
-        fromTabId: "client",
-        targetTabId: "host",
-        operation: "run",
-        source: "INSERT INTO test VALUES ($value, $blob)",
-        params: [{ $value: "named", $blob: blob }],
-      }),
-    ).not.toBeNull();
-  });
-
-  it("retries a failed preparation through the same idempotent path without resetting user data", async () => {
-    const statuses: ReturnType<typeof useDatabaseStatus>[] = [];
-    mockInitializeDatabase.mockRejectedValueOnce(new Error("isolated import failure"));
-    const view = render(
-      <DatabaseProvider>
-        <StatusProbe onStatus={(status) => statuses.push(status)} />
-      </DatabaseProvider>,
-    );
-    await waitFor(() => expect(statuses.at(-1)?.error).toBe("isolated import failure"));
-    expect(mockInitializeDatabase).toHaveBeenCalledTimes(1);
-    // Retry is a no-op while preparation is idle with a live connection, so only failures rerun.
-    await act(async () => statuses.at(-1)?.retry());
-    await waitFor(() => expect(statuses.at(-1)?.isReady).toBe(true));
-    expect(statuses.at(-1)?.error).toBeNull();
-    expect(mockInitializeDatabase).toHaveBeenCalledTimes(2);
-    const userTableResets = hostDb.execAsync.mock.calls.filter(([sql]: [string]) =>
-      /DROP|DELETE FROM user_/i.test(sql),
-    );
-    expect(userTableResets).toEqual([]);
-    await act(async () => statuses.at(-1)?.retry());
-    expect(mockInitializeDatabase).toHaveBeenCalledTimes(2);
-    view.unmount();
-  });
-
-  it("dispatches valid host operations and keeps a matching proxy reply owner", async () => {
-    const hostStatuses: ReturnType<typeof useDatabaseStatus>[] = [];
-    const proxyStatuses: ReturnType<typeof useDatabaseStatus>[] = [];
-    const host = render(
-      <DatabaseProvider>
-        <StatusProbe onStatus={(status) => hostStatuses.push(status)} />
-      </DatabaseProvider>,
-    );
-    await waitFor(() => expect(hostStatuses.at(-1)?.isReady).toBe(true));
-
-    const proxy = render(
-      <DatabaseProvider>
-        <StatusProbe onStatus={(status) => proxyStatuses.push(status)} />
-      </DatabaseProvider>,
-    );
-    await waitFor(() => expect(proxyStatuses.at(-1)?.isReady).toBe(true));
-    const database = proxyStatuses.at(-1)?.db;
-    if (!database) throw new Error("Expected remote database proxy");
-
-    const blob = new Uint8Array([7]);
-    await database.execAsync("SELECT 1");
-    await database.runAsync("INSERT binding VALUES (?)", "value", 2, true, null, blob);
-    await database.runAsync("INSERT binding VALUES (?)", ["array", 3]);
-    await database.runAsync("INSERT binding VALUES ($value)", { $value: "named" });
-    await expect(database.getFirstAsync("SELECT NULL")).resolves.toBeNull();
-    await expect(database.getAllAsync("SELECT 1")).resolves.toEqual([]);
-
-    expect(hostDb.execAsync).toHaveBeenCalledWith("SELECT 1");
-    expect(hostDb.runAsync).toHaveBeenNthCalledWith(1, "INSERT binding VALUES (?)", "value", 2, true, null, blob);
-    expect(hostDb.runAsync).toHaveBeenNthCalledWith(2, "INSERT binding VALUES (?)", ["array", 3]);
-    expect(hostDb.runAsync).toHaveBeenNthCalledWith(3, "INSERT binding VALUES ($value)", { $value: "named" });
-    expect(hostDb.getFirstAsync).toHaveBeenCalledWith("SELECT NULL");
-    expect(hostDb.getAllAsync).toHaveBeenCalledWith("SELECT 1");
-
-    const external = new FakeBroadcastChannel("hafiz-db-bridge");
-    const hostReady = FakeBroadcastChannel.messages
-      .map(objectMessage)
-      .find((message) => message?.type === "host-ready");
-    if (!hostReady || typeof hostReady.tabId !== "string") throw new Error("Expected host discovery message");
-    const runCallCount = hostDb.runAsync.mock.calls.length;
-    external.postMessage(42);
-    external.postMessage({
-      type: "request",
-      version: DB_BRIDGE_VERSION,
-      requestId: "invalid-request",
-      fromTabId: "external",
-      targetTabId: hostReady.tabId,
-      operation: "run",
-      source: "SELECT invalid",
-      params: [new Date()],
-    });
-    await flushMessages();
-    expect(hostDb.runAsync).toHaveBeenCalledTimes(runCallCount);
-
-    hostDb.runAsync.mockRejectedValueOnce(new Error("synthetic failure"));
-    await expect(database.runAsync("INSERT error")).rejects.toThrow("synthetic failure");
-
-    let releaseDelayed!: (value: { legitimate: boolean }) => void;
-    hostDb.getFirstAsync.mockReturnValueOnce(
-      new Promise((resolve) => {
-        releaseDelayed = resolve;
-      }),
-    );
-    let settled = false;
-    const requestPromise = database.getFirstAsync("SELECT delayed").finally(() => {
-      settled = true;
-    });
-    await waitFor(() => expect(hostDb.getFirstAsync).toHaveBeenLastCalledWith("SELECT delayed"));
-    const request = FakeBroadcastChannel.messages
-      .map(objectMessage)
-      .find((message) => message?.type === "request" && message.source === "SELECT delayed");
-    if (!request) throw new Error("Expected delayed request envelope");
-    const reply = {
-      type: "response",
-      version: DB_BRIDGE_VERSION,
-      requestId: request.requestId,
-      fromTabId: request.targetTabId,
-      targetTabId: request.fromTabId,
-      ok: true,
-      result: { wrong: true },
-    };
-    for (const invalid of [
-      { ...reply, fromTabId: "wrong-host" },
-      { ...reply, targetTabId: "wrong-client" },
-      { ...reply, requestId: "unknown-request" },
-      { ...reply, ok: "false" },
-      { ...reply, ok: false, error: 42 },
-    ]) {
-      external.postMessage(invalid);
-      await flushMessages();
-      expect(settled).toBe(false);
-    }
-    await act(async () => {
-      releaseDelayed({ legitimate: true });
-    });
-    await expect(requestPromise).resolves.toEqual({ legitimate: true });
-
-    let rejectDelayed!: (error: Error) => void;
-    hostDb.getFirstAsync.mockReturnValueOnce(
-      new Promise((_resolve, reject) => {
-        rejectDelayed = reject;
-      }),
-    );
-    let failureSettled = false;
-    const failedRequest = database.getFirstAsync("SELECT delayed failure").finally(() => {
-      failureSettled = true;
-    });
-    const failureExpectation = expect(failedRequest).rejects.toThrow("synthetic deferred SQL failure");
-    await waitFor(() => expect(hostDb.getFirstAsync).toHaveBeenLastCalledWith("SELECT delayed failure"));
-    const failureRequest = FakeBroadcastChannel.messages
-      .map(objectMessage)
-      .find((message) => message?.type === "request" && message.source === "SELECT delayed failure");
-    if (!failureRequest) throw new Error("Expected delayed failure request");
-    external.postMessage({
-      ...reply,
-      requestId: failureRequest.requestId,
-      fromTabId: "wrong-host",
-      targetTabId: failureRequest.fromTabId,
-    });
-    await flushMessages();
-    expect(failureSettled).toBe(false);
-    await act(async () => {
-      rejectDelayed(new Error("synthetic deferred SQL failure"));
-    });
-    await failureExpectation;
-
-    external.close();
-    await proxy.unmountAsync();
-    await host.unmountAsync();
-    await new Promise((resolve) => setTimeout(resolve, 250));
-  });
-  it("waits for a valid host-ready message before connecting", async () => {
-    FakeLockManager.held = true;
-    const external = new FakeBroadcastChannel("hafiz-db-bridge");
-    const statuses: ReturnType<typeof useDatabaseStatus>[] = [];
-    const view = render(
-      <DatabaseProvider>
-        <StatusProbe onStatus={(status) => statuses.push(status)} />
-      </DatabaseProvider>,
-    );
-    await waitFor(() =>
-      expect(FakeBroadcastChannel.messages.some((value) => objectMessage(value)?.type === "host-probe")).toBe(true),
-    );
-    for (const invalid of [
-      42,
-      { type: "host-ready", version: DB_BRIDGE_VERSION, tabId: 123 },
-      { type: "host-ready", version: DB_BRIDGE_VERSION, tabId: "" },
-    ]) {
-      external.postMessage(invalid);
-      await flushMessages();
-      expect(statuses.at(-1)?.isReady).toBe(false);
-      expect(mockOpenDatabaseAsync).not.toHaveBeenCalled();
-    }
-    external.postMessage({ type: "host-ready", version: DB_BRIDGE_VERSION, tabId: "synthetic-host" });
-    await waitFor(() => expect(statuses.at(-1)?.isReady).toBe(true));
-    expect(mockOpenDatabaseAsync).not.toHaveBeenCalled();
-    await view.unmountAsync();
-    external.close();
-  });
-  it("RF030 recovers a silently lost host after timeout without replaying its write", async () => {
-    FakeLockManager.held = true;
-    const external = new FakeBroadcastChannel("hafiz-db-bridge");
-    external.addEventListener("message", (event) => {
-      if (objectMessage(event.data)?.type === "host-probe")
-        external.postMessage({ type: "host-ready", version: DB_BRIDGE_VERSION, tabId: "lost-host" });
-    });
-    const statuses: ReturnType<typeof useDatabaseStatus>[] = [];
-    const view = render(
-      <DatabaseProvider>
-        <StatusProbe onStatus={(status) => statuses.push(status)} />
-      </DatabaseProvider>,
-    );
-    try {
-      await waitFor(() => expect(statuses.at(-1)?.isReady).toBe(true));
-      const old = statuses.at(-1)!.db!;
-      external.close();
-      FakeLockManager.held = false;
-      jest.useFakeTimers({ doNotFake: ["queueMicrotask"] });
-      const uncertain = old.runAsync("INSERT INTO synthetic_probe VALUES (1)");
-      const rejected = expect(uncertain).rejects.toThrow("Database request timed out");
-      await act(async () => {
-        await jest.advanceTimersByTimeAsync(60_000);
-      });
-      await rejected;
-      expect(statuses.at(-1)?.isReady).toBe(false);
-      expect(statuses.at(-1)?.db).toBeNull();
-      await act(async () => {
-        await jest.advanceTimersByTimeAsync(2_000);
-      });
-      expect(statuses.at(-1)?.isReady).toBe(true);
-      expect(statuses.at(-1)?.db).not.toBe(old);
-      expect(mockOpenDatabaseAsync).toHaveBeenCalledTimes(1);
-      expect(hostDb.runAsync).not.toHaveBeenCalled();
-      await expect(statuses.at(-1)!.db!.getAllAsync("SELECT fresh")).resolves.toEqual([]);
-    } finally {
-      jest.useRealTimers();
-      await view.unmountAsync();
-      external.close();
-      await new Promise((resolve) => setTimeout(resolve, 250));
-    }
-  });
-
-  it("RF030 refuses a retained proxy write while its page is hidden", async () => {
-    FakeLockManager.held = true;
-    const external = new FakeBroadcastChannel("hafiz-db-bridge");
-    external.addEventListener("message", (event) => {
-      if (objectMessage(event.data)?.type === "host-probe")
-        external.postMessage({ type: "host-ready", version: DB_BRIDGE_VERSION, tabId: "active-host" });
-    });
-    const statuses: ReturnType<typeof useDatabaseStatus>[] = [];
-    const view = render(
-      <DatabaseProvider>
-        <StatusProbe onStatus={(status) => statuses.push(status)} />
-      </DatabaseProvider>,
-    );
-    try {
-      await waitFor(() => expect(statuses.at(-1)?.isReady).toBe(true));
-      const old = statuses.at(-1)!.db!;
-      await act(async () => {
-        window.dispatchEvent(new Event("pagehide"));
-      });
-      let result = "pending";
-      void old.runAsync("INSERT hidden").then(
-        () => {
-          result = "completed";
-        },
-        () => {
-          result = "rejected";
-        },
-      );
-      await flushMessages();
-      expect(FakeBroadcastChannel.messages.some((value) => objectMessage(value)?.source === "INSERT hidden")).toBe(
-        false,
-      );
-      expect(result).toBe("rejected");
-    } finally {
-      await view.unmountAsync();
-      external.close();
-    }
-  });
-
-  it("RF030 uses a new host identity after the same tab reopens", async () => {
-    const statuses: ReturnType<typeof useDatabaseStatus>[] = [];
-    const view = render(
-      <DatabaseProvider>
-        <StatusProbe onStatus={(status) => statuses.push(status)} />
-      </DatabaseProvider>,
-    );
-    try {
-      await waitFor(() => expect(statuses.at(-1)?.isReady).toBe(true));
-      const old = FakeBroadcastChannel.messages.map(objectMessage).find((value) => value?.type === "host-ready")!.tabId;
-      await act(async () => {
-        window.dispatchEvent(new Event("pagehide"));
-      });
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 250));
-      });
-      await act(async () => {
-        window.dispatchEvent(new Event("pageshow"));
-      });
-      await waitFor(() => expect(statuses.at(-1)?.isReady).toBe(true));
-      const current = FakeBroadcastChannel.messages
-        .map(objectMessage)
-        .filter((value) => value?.type === "host-ready")
-        .at(-1)!.tabId;
-      expect(current).not.toBe(old);
-    } finally {
-      await view.unmountAsync();
-      await new Promise((resolve) => setTimeout(resolve, 250));
-    }
-  });
-
-  it("RF030 retires a pending open before foregrounding and acquires a fresh owned handle", async () => {
-    let resolveOpen!: (value: ReturnType<typeof makeDatabase>) => void;
-    const old = makeDatabase(),
-      current = makeDatabase();
-    mockOpenDatabaseAsync
-      .mockReturnValueOnce(
-        new Promise((resolve) => {
-          resolveOpen = resolve;
-        }),
-      )
-      .mockResolvedValueOnce(current);
-    const statuses: ReturnType<typeof useDatabaseStatus>[] = [];
-    const view = render(
-      <DatabaseProvider>
-        <StatusProbe onStatus={(status) => statuses.push(status)} />
-      </DatabaseProvider>,
-    );
-    try {
-      await waitFor(() => expect(mockOpenDatabaseAsync).toHaveBeenCalledTimes(1));
-      await act(async () => {
-        window.dispatchEvent(new Event("pagehide"));
-        window.dispatchEvent(new Event("pageshow"));
-      });
-      await act(async () => {
-        resolveOpen(old);
-      });
-      await waitFor(() => expect(mockOpenDatabaseAsync).toHaveBeenCalledTimes(2));
-      await waitFor(() => expect(statuses.at(-1)?.isReady).toBe(true));
-      expect(old.closeAsync).toHaveBeenCalledTimes(1);
-      expect(statuses.at(-1)?.db).toBe(mockInitializeDatabase.mock.calls.at(-1)![0]);
-      await statuses.at(-1)!.db!.execAsync("SELECT current handle");
-      expect(current.execAsync).toHaveBeenCalledWith("SELECT current handle");
-      expect(FakeLockManager.held).toBe(true);
-    } finally {
-      resolveOpen(old);
-      await view.unmountAsync();
-      await new Promise((resolve) => setTimeout(resolve, 250));
-    }
-  });
-
-  it("RF030 drains admitted host SQL before closing and releasing its lock", async () => {
-    let release!: () => void;
-    hostDb.runAsync.mockReturnValueOnce(
-      new Promise<void>((resolve) => {
-        release = resolve;
-      }),
-    );
-    const statuses: ReturnType<typeof useDatabaseStatus>[] = [];
-    const view = render(
-      <DatabaseProvider>
-        <StatusProbe onStatus={(status) => statuses.push(status)} />
-      </DatabaseProvider>,
-    );
-    const external = new FakeBroadcastChannel("hafiz-db-bridge");
-    try {
-      await waitFor(() => expect(statuses.at(-1)?.isReady).toBe(true));
-      const host = FakeBroadcastChannel.messages
-        .map(objectMessage)
-        .find((value) => value?.type === "host-ready")!.tabId;
-      external.postMessage({
-        type: "request",
-        version: DB_BRIDGE_VERSION,
-        requestId: "held-write",
-        fromTabId: "synthetic-client",
-        targetTabId: host,
-        operation: "run",
-        source: "INSERT held",
-        params: [],
-      });
-      await waitFor(() => expect(hostDb.runAsync).toHaveBeenCalledTimes(1));
-      await act(async () => {
-        window.dispatchEvent(new Event("pagehide"));
-      });
-      expect(hostDb.closeAsync).not.toHaveBeenCalled();
-      expect(FakeLockManager.held).toBe(true);
-      await act(async () => {
-        release();
-      });
-      await waitFor(() => expect(hostDb.closeAsync).toHaveBeenCalledTimes(1));
-      expect(
-        FakeBroadcastChannel.messages.some(
-          (value) => objectMessage(value)?.requestId === "held-write" && objectMessage(value)?.type === "response",
-        ),
-      ).toBe(false);
-    } finally {
-      release?.();
-      external.close();
-      await view.unmountAsync();
-      await new Promise((resolve) => setTimeout(resolve, 250));
-    }
-  });
   async function remoteFixture() {
     FakeLockManager.held = true;
     const external = new FakeBroadcastChannel("hafiz-db-bridge");
     const wire = { hostId: "first-host", requests: [] as Record<string, unknown>[] };
     external.addEventListener("message", (event) => {
-      const message = objectMessage(event.data);
-      if (message?.type === "host-probe")
-        external.postMessage({ type: "host-ready", version: DB_BRIDGE_VERSION, tabId: wire.hostId });
-      if (message?.type === "request") wire.requests.push(message);
+      const msg = objectMessage(event.data);
+      if (msg?.type === "host-probe") external.postMessage({ type: "host-ready", version: DB_BRIDGE_VERSION, tabId: wire.hostId });
+      if (msg?.type === "request") wire.requests.push(msg);
     });
-    const statuses: ReturnType<typeof useDatabaseStatus>[] = [];
-    const view = render(
-      <DatabaseProvider>
-        <StatusProbe onStatus={(status) => statuses.push(status)} />
-      </DatabaseProvider>,
-    );
-    await waitFor(() => expect(statuses.at(-1)?.isReady).toBe(true));
-    return { external, wire, statuses, view, db: statuses.at(-1)!.db! };
+    const m = mountProvider();
+    await waitFor(() => expect(m.latest()?.isReady).toBe(true));
+    return { external, wire, ...m, db: m.latest()!.db! };
   }
-  it.each(["unmount", "pagehide"] as const)(
-    "RF030 preserves pending %s rejection and rejects every stale proxy method",
-    async (mode) => {
-      const f = await remoteFixture();
-      try {
-        const pending = f.db.getFirstAsync("SELECT pending");
-        const expectation = expect(pending).rejects.toThrow(
-          mode === "unmount" ? "Database provider closed" : "Database page hidden",
-        );
-        await flushMessages();
-        if (mode === "unmount") await f.view.unmountAsync();
-        else
-          await act(async () => {
-            window.dispatchEvent(new Event("pagehide"));
-          });
-        await expectation;
-        const before = f.wire.requests.length;
-        for (const operation of [
-          () => f.db.execAsync("INSERT stale exec"),
-          () => f.db.runAsync("INSERT stale run"),
-          () => f.db.getFirstAsync("SELECT stale"),
-          () => f.db.getAllAsync("SELECT stale all"),
-          () => f.db.withTransactionAsync(async () => {}),
-        ]) {
-          await expect(operation()).rejects.toThrow(
-            mode === "unmount" ? "Database provider closed" : "Database page hidden",
-          );
-        }
-        await flushMessages();
-        expect(f.wire.requests).toHaveLength(before);
-      } finally {
-        await f.view.unmountAsync();
-        f.external.close();
-      }
-    },
-  );
-  it("RF030 keeps a new proxy current through delayed old closing and reply messages", async () => {
-    const f = await remoteFixture();
-    try {
-      const oldPending = f.db.getFirstAsync("SELECT old");
-      const oldRejected = expect(oldPending).rejects.toThrow("Database host closed");
-      await flushMessages();
-      const oldRequest = f.wire.requests.at(-1)!;
-      f.wire.hostId = "second-host";
-      await act(async () => {
-        f.external.postMessage({ type: "host-closing", version: DB_BRIDGE_VERSION, tabId: "first-host" });
-      });
-      await oldRejected;
-      await waitFor(() => expect(f.statuses.at(-1)?.db).not.toBe(f.db));
-      await waitFor(() => expect(f.statuses.at(-1)?.isReady).toBe(true));
-      const current = f.statuses.at(-1)!.db!;
-      let settled = false;
-      const result = current.getFirstAsync("SELECT current").finally(() => {
-        settled = true;
-      });
-      await flushMessages();
-      const request = f.wire.requests.at(-1)!;
-      f.external.postMessage({ type: "host-closing", version: DB_BRIDGE_VERSION, tabId: "first-host" });
-      f.external.postMessage({
-        type: "response",
-        version: DB_BRIDGE_VERSION,
-        requestId: oldRequest.requestId,
-        fromTabId: "first-host",
-        targetTabId: oldRequest.fromTabId,
-        ok: true,
-        result: "obsolete",
-      });
-      f.external.postMessage({
-        type: "response",
-        version: DB_BRIDGE_VERSION,
-        requestId: request.requestId,
-        fromTabId: "first-host",
-        targetTabId: request.fromTabId,
-        ok: true,
-        result: "wrong-tenure",
-      });
-      await flushMessages();
-      expect(settled).toBe(false);
-      expect(f.statuses.at(-1)?.isReady).toBe(true);
-      f.external.postMessage({
-        type: "response",
-        version: DB_BRIDGE_VERSION,
-        requestId: request.requestId,
-        fromTabId: "second-host",
-        targetTabId: request.fromTabId,
-        ok: true,
-        result: { current: true },
-      });
-      await expect(result).resolves.toEqual({ current: true });
-      await expect(f.db.runAsync("INSERT old callback")).rejects.toThrow("Database host closed");
-    } finally {
-      await f.view.unmountAsync();
-      f.external.close();
-    }
-  });
-  it.each(["import", "open", "initialize", "backfill"] as const)(
-    "RF030 retires a pending %s success or error before later initialization phases",
-    async (stage) => {
-      for (const fails of [false, true]) {
-        const old = makeDatabase(),
-          fresh = makeDatabase();
-        let entered!: () => void, resolve!: (value?: unknown) => void, reject!: (error: Error) => void;
-        const started = new Promise<void>((yes) => {
-          entered = yes;
-        });
-        const held = new Promise<unknown>((yes, no) => {
-          resolve = yes;
-          reject = no;
-        });
-        let obsoleteProgress: ((value: { phase: string; current: number; total: number }) => void) | undefined;
-        mockOpenDatabaseAsync.mockReset().mockResolvedValue(fresh);
-        mockImportDatabaseFromAssetAsync.mockReset().mockResolvedValue(undefined);
-        mockInitializeDatabase.mockReset().mockResolvedValue(undefined);
-        mockBackfillAchievements.mockReset().mockResolvedValue(undefined);
-        if (stage === "import")
-          mockImportDatabaseFromAssetAsync.mockImplementationOnce(() => {
-            entered();
-            return held;
-          });
-        if (stage === "open")
-          mockOpenDatabaseAsync.mockImplementationOnce(() => {
-            entered();
-            return held;
-          });
-        if (stage === "initialize" || stage === "backfill") mockOpenDatabaseAsync.mockResolvedValueOnce(old);
-        if (stage === "initialize")
-          mockInitializeDatabase.mockImplementationOnce((_db, progress) => {
-            obsoleteProgress = progress;
-            entered();
-            return held;
-          });
-        if (stage === "backfill")
-          mockBackfillAchievements.mockImplementationOnce(() => {
-            entered();
-            return held;
-          });
-        const statuses: ReturnType<typeof useDatabaseStatus>[] = [];
-        const view = render(
-          <DatabaseProvider>
-            <StatusProbe onStatus={(status) => statuses.push(status)} />
-          </DatabaseProvider>,
-        );
-        try {
-          await started;
-          await act(async () => {
-            window.dispatchEvent(new Event("pagehide"));
-            window.dispatchEvent(new Event("pageshow"));
-          });
-          expect(FakeLockManager.held).toBe(true);
-          await act(async () => {
-            obsoleteProgress?.({ phase: "obsolete", current: 99, total: 100 });
-          });
-          expect(statuses.at(-1)?.progress).toBeNull();
-          await act(async () => {
-            if (fails) reject(new Error("obsolete initialization failure"));
-            else resolve(stage === "open" ? old : undefined);
-          });
-          await waitFor(() => expect(statuses.at(-1)?.isReady).toBe(true));
-          expect(statuses.at(-1)?.db).toBe(mockInitializeDatabase.mock.calls.at(-1)![0]);
-          await statuses.at(-1)!.db!.execAsync("SELECT fresh handle");
-          expect(fresh.execAsync).toHaveBeenCalledWith("SELECT fresh handle");
-          expect(statuses.at(-1)?.error).toBeNull();
-          expect(mockOpenDatabaseAsync).toHaveBeenCalledTimes(stage === "import" ? 1 : 2);
-          expect(old.closeAsync).toHaveBeenCalledTimes(stage === "import" || (stage === "open" && fails) ? 0 : 1);
-          if (stage === "initialize") expect(mockBackfillAchievements).toHaveBeenCalledTimes(1);
-        } finally {
-          resolve(old);
-          await view.unmountAsync();
-          await new Promise((yes) => setTimeout(yes, 250));
-        }
-      }
-    },
-  );
-  it("RF030 coalesces repeated foregrounding while a prior handle is still closing", async () => {
-    let release!: () => void;
-    const held = new Promise<void>((yes) => {
-      release = yes;
-    });
-    const old = hostDb,
-      fresh = makeDatabase();
-    old.closeAsync.mockReturnValueOnce(held);
-    mockOpenDatabaseAsync.mockResolvedValueOnce(old).mockResolvedValue(fresh);
-    const statuses: ReturnType<typeof useDatabaseStatus>[] = [];
-    const view = render(
-      <DatabaseProvider>
-        <StatusProbe onStatus={(status) => statuses.push(status)} />
-      </DatabaseProvider>,
-    );
-    try {
-      await waitFor(() => expect(statuses.at(-1)?.isReady).toBe(true));
-      await act(async () => {
-        window.dispatchEvent(new Event("pagehide"));
-        window.dispatchEvent(new Event("pageshow"));
-      });
-      await waitFor(() => expect(old.closeAsync).toHaveBeenCalledTimes(1));
-      await act(async () => {
-        window.dispatchEvent(new Event("pagehide"));
-        window.dispatchEvent(new Event("pageshow"));
-        window.dispatchEvent(new Event("pageshow"));
-      });
-      expect(mockOpenDatabaseAsync).toHaveBeenCalledTimes(1);
-      await act(async () => {
-        release();
-      });
-      await waitFor(() => expect(statuses.at(-1)?.isReady).toBe(true));
-      expect(statuses.at(-1)?.db).toBe(mockInitializeDatabase.mock.calls.at(-1)![0]);
-      await statuses.at(-1)!.db!.execAsync("SELECT fresh handle");
-      expect(fresh.execAsync).toHaveBeenCalledWith("SELECT fresh handle");
-      expect(mockOpenDatabaseAsync).toHaveBeenCalledTimes(2);
-      expect(old.closeAsync).toHaveBeenCalledTimes(1);
-    } finally {
-      release();
-      await view.unmountAsync();
-      await new Promise((yes) => setTimeout(yes, 250));
-    }
-  });
-  it("RF030 releases a late obsolete lock grant without importing or opening under it", async () => {
-    let grant!: () => void;
-    const gate = new Promise<void>((yes) => {
-      grant = yes;
-    });
-    const manager = new FakeLockManager();
-    let calls = 0;
-    Object.defineProperty(navigator, "locks", {
-      configurable: true,
-      value: {
-        request: async (...args: Parameters<FakeLockManager["request"]>) => {
-          calls++;
-          if (calls === 1) await gate;
-          return manager.request(...args);
-        },
-      },
-    });
-    const statuses: ReturnType<typeof useDatabaseStatus>[] = [];
-    const view = render(
-      <DatabaseProvider>
-        <StatusProbe onStatus={(status) => statuses.push(status)} />
-      </DatabaseProvider>,
-    );
-    try {
-      await waitFor(() => expect(calls).toBe(1));
-      await act(async () => {
-        window.dispatchEvent(new Event("pagehide"));
-        window.dispatchEvent(new Event("pageshow"));
-        grant();
-      });
-      await waitFor(() => expect(statuses.at(-1)?.isReady).toBe(true));
-      expect(calls).toBe(2);
-      expect(mockImportDatabaseFromAssetAsync).toHaveBeenCalledTimes(1);
-      expect(mockOpenDatabaseAsync).toHaveBeenCalledTimes(1);
-    } finally {
-      grant();
-      await view.unmountAsync();
-      await new Promise((yes) => setTimeout(yes, 250));
-    }
-  });
-  it("RF030 seeds native from the bundled database and closes its handle on unmount", async () => {
-    jest.replaceProperty(Platform, "OS", "ios");
-    const statuses: ReturnType<typeof useDatabaseStatus>[] = [];
-    const view = render(
-      <DatabaseProvider>
-        <StatusProbe onStatus={(status) => statuses.push(status)} />
-      </DatabaseProvider>,
-    );
-    await waitFor(() => expect(statuses.at(-1)?.isReady).toBe(true));
-    expect(mockImportDatabaseFromAssetAsync).toHaveBeenCalledWith("hafiz.db", { assetId: expect.anything() });
-    expect(mockOpenDatabaseAsync).toHaveBeenCalledWith("hafiz.db", { useNewConnection: true });
-    expect(statuses.at(-1)?.db).not.toHaveProperty("closeAsync");
-    expect(statuses.at(-1)?.db).not.toHaveProperty("prepareAsync");
-    expect(mockInitializeDatabase).toHaveBeenCalledWith(statuses.at(-1)?.db, expect.any(Function));
-    expect(mockBackfillAchievements).toHaveBeenCalledWith(statuses.at(-1)?.db, { notify: false });
-    await view.unmountAsync();
-    await flushMessages();
-    expect(hostDb.closeAsync).toHaveBeenCalledTimes(1);
-  });
-  it("RF030 quarantines a failed close instead of releasing its lock or opening another handle", async () => {
-    hostDb.closeAsync.mockRejectedValueOnce(new Error("synthetic close failure"));
-    const statuses: ReturnType<typeof useDatabaseStatus>[] = [];
-    const view = render(
-      <DatabaseProvider>
-        <StatusProbe onStatus={(status) => statuses.push(status)} />
-      </DatabaseProvider>,
-    );
-    try {
-      await waitFor(() => expect(statuses.at(-1)?.isReady).toBe(true));
-      await act(async () => {
-        window.dispatchEvent(new Event("pagehide"));
-        window.dispatchEvent(new Event("pageshow"));
-      });
-      await waitFor(() => expect(statuses.at(-1)?.error).toBe("synthetic close failure"));
-      expect(statuses.at(-1)?.db).toBeNull();
-      expect(statuses.at(-1)?.isReady).toBe(false);
-      expect(FakeLockManager.held).toBe(true);
-      await act(async () => {
-        window.dispatchEvent(new Event("pageshow"));
-      });
-      expect(mockOpenDatabaseAsync).toHaveBeenCalledTimes(1);
-      expect(hostDb.closeAsync).toHaveBeenCalledTimes(1);
-    } finally {
-      await view.unmountAsync();
-    }
-  });
-  it.each(["import", "open"].flatMap((stage) => [false, true].map((retired) => ({ stage, retired }))))(
-    "RF030 retains the host lock after $stage worker cleanup fails, retired=$retired",
-    async ({ stage, retired }) => {
-      let release!: () => void;
-      const pending = new Promise<void>((yes) => {
-        release = yes;
-      });
-      const failure = new Error("SQLite worker cleanup failed: synthetic held OPFS handle");
-      const operation = stage === "import" ? mockImportDatabaseFromAssetAsync : mockOpenDatabaseAsync;
-      operation.mockImplementationOnce(async () => {
-        await pending;
-        throw failure;
-      });
-      const statuses: ReturnType<typeof useDatabaseStatus>[] = [];
-      const view = render(
-        <DatabaseProvider>
-          <StatusProbe onStatus={(status) => statuses.push(status)} />
-        </DatabaseProvider>,
-      );
-      try {
-        await waitFor(() => expect(operation).toHaveBeenCalledTimes(1));
-        await act(async () => {
-          if (retired) {
-            window.dispatchEvent(new Event("pagehide"));
-            window.dispatchEvent(new Event("pageshow"));
-          }
-          release();
-        });
-        await waitFor(() => expect(statuses.at(-1)?.error).toBe(failure.message));
-        expect(statuses.at(-1)?.db).toBeNull();
-        expect(statuses.at(-1)?.isReady).toBe(false);
-        expect(FakeLockManager.held).toBe(true);
-        await act(async () => {
-          window.dispatchEvent(new Event("pageshow"));
-        });
-        expect(operation).toHaveBeenCalledTimes(1);
-        expect(mockInitializeDatabase).not.toHaveBeenCalled();
-      } finally {
-        release();
-        await view.unmountAsync();
-      }
-    },
-  );
-  it("RF030 drains and rolls back timed-out transaction SQL without replay through a new proxy", async () => {
-    let release!: () => void,
-      writeCompletions = 0;
-    const held = new Promise<void>((yes) => {
-      release = yes;
-    });
-    hostDb.runAsync.mockImplementationOnce(async () => {
-      await held;
-      writeCompletions++;
-      return { lastInsertRowId: 1, changes: 1 };
-    });
-    const hostStatuses: ReturnType<typeof useDatabaseStatus>[] = [],
-      proxyStatuses: ReturnType<typeof useDatabaseStatus>[] = [];
-    const hostView = render(
-      <DatabaseProvider>
-        <StatusProbe onStatus={(status) => hostStatuses.push(status)} />
-      </DatabaseProvider>,
-    );
-    let proxyView: ReturnType<typeof render> | undefined;
-    try {
-      await waitFor(() => expect(hostStatuses.at(-1)?.isReady).toBe(true));
-      proxyView = render(
-        <DatabaseProvider>
-          <StatusProbe onStatus={(status) => proxyStatuses.push(status)} />
-        </DatabaseProvider>,
-      );
-      await waitFor(() => expect(proxyStatuses.at(-1)?.isReady).toBe(true));
-      const old = proxyStatuses.at(-1)!.db!;
-      jest.useFakeTimers({ doNotFake: ["queueMicrotask"] });
-      const transaction = old.withTransactionAsync(async (tx) => {
-        await tx.runAsync("INSERT uncertain");
-      });
-      const rejected = expect(transaction).rejects.toThrow("Database request timed out");
-      await act(async () => {
-        for (let i = 0; i < 100; i++) await Promise.resolve();
-      });
-      expect(hostDb.runAsync).toHaveBeenCalledTimes(1);
-      await act(async () => {
-        await jest.advanceTimersByTimeAsync(60_000);
-      });
-      await rejected;
-      await act(async () => {
-        await jest.advanceTimersByTimeAsync(2_000);
-      });
-      expect(proxyStatuses.at(-1)?.isReady).toBe(true);
-      expect(proxyStatuses.at(-1)?.db).not.toBe(old);
-      expect(hostDb.execAsync.mock.calls.map((args) => args[0])).toEqual(["BEGIN"]);
-      expect(writeCompletions).toBe(0);
-      await act(async () => {
-        release();
-      });
-      expect(writeCompletions).toBe(1);
-      expect(hostDb.runAsync).toHaveBeenCalledTimes(1);
-      hostDb.getFirstAsync.mockResolvedValueOnce({ value: "fresh" });
-      await expect(proxyStatuses.at(-1)!.db!.getFirstAsync("SELECT fresh")).resolves.toEqual({ value: "fresh" });
-      expect(hostDb.execAsync.mock.calls.map((args) => args[0])).toEqual(["BEGIN", "ROLLBACK"]);
-    } finally {
-      release();
-      jest.useRealTimers();
-      await proxyView?.unmountAsync();
-      await hostView.unmountAsync();
-      await new Promise((yes) => setTimeout(yes, 250));
-    }
-  });
-  it("RF030 drains a rejected host operation after unmount without replying on the closed channel", async () => {
-    let reject!: (error: Error) => void;
-    hostDb.getAllAsync.mockReturnValueOnce(
-      new Promise((_resolve, no) => {
-        reject = no;
-      }),
-    );
-    const statuses: ReturnType<typeof useDatabaseStatus>[] = [];
-    const view = render(
-      <DatabaseProvider>
-        <StatusProbe onStatus={(status) => statuses.push(status)} />
-      </DatabaseProvider>,
-    );
-    const external = new FakeBroadcastChannel("hafiz-db-bridge");
-    try {
-      await waitFor(() => expect(statuses.at(-1)?.isReady).toBe(true));
-      const hostId = FakeBroadcastChannel.messages
-        .map(objectMessage)
-        .find((value) => value?.type === "host-ready")!.tabId;
-      external.postMessage({
-        type: "request",
-        version: DB_BRIDGE_VERSION,
-        requestId: "rejected-drain",
-        fromTabId: "synthetic",
-        targetTabId: hostId,
-        operation: "getAll",
-        source: "SELECT drain",
-        params: [],
-      });
-      await waitFor(() => expect(hostDb.getAllAsync).toHaveBeenCalledTimes(1));
-      await view.unmountAsync();
-      expect(hostDb.closeAsync).not.toHaveBeenCalled();
-      await act(async () => {
-        reject(new Error("retired SQL failure"));
-      });
-      await waitFor(() => expect(hostDb.closeAsync).toHaveBeenCalledTimes(1));
-      expect(
-        FakeBroadcastChannel.messages.some(
-          (value) => objectMessage(value)?.requestId === "rejected-drain" && objectMessage(value)?.type === "response",
-        ),
-      ).toBe(false);
-    } finally {
-      reject?.(new Error("fixture cleanup"));
-      await view.unmountAsync();
-      external.close();
-      await new Promise((yes) => setTimeout(yes, 250));
-    }
-  });
-  it("RF030 closes an open completed after unmount without starting schema or achievement work", async () => {
-    let release!: (db: ReturnType<typeof makeDatabase>) => void;
-    mockOpenDatabaseAsync.mockReturnValueOnce(
-      new Promise((yes) => {
-        release = yes;
-      }),
-    );
-    const statuses: ReturnType<typeof useDatabaseStatus>[] = [];
-    const view = render(
-      <DatabaseProvider>
-        <StatusProbe onStatus={(status) => statuses.push(status)} />
-      </DatabaseProvider>,
-    );
-    try {
-      await waitFor(() => expect(mockOpenDatabaseAsync).toHaveBeenCalledTimes(1));
-      await view.unmountAsync();
-      expect(hostDb.closeAsync).not.toHaveBeenCalled();
-      await act(async () => {
-        release(hostDb);
-      });
-      await waitFor(() => expect(hostDb.closeAsync).toHaveBeenCalledTimes(1));
-      expect(mockInitializeDatabase).not.toHaveBeenCalled();
-      expect(mockBackfillAchievements).not.toHaveBeenCalled();
-      expect(FakeBroadcastChannel.messages.some((value) => objectMessage(value)?.type === "host-ready")).toBe(false);
-    } finally {
-      release(hostDb);
-      await view.unmountAsync();
-      await new Promise((yes) => setTimeout(yes, 250));
-    }
-  });
-  it("RF030 retires fallback discovery after an OPFS retry cannot reacquire its lock", async () => {
-    const manager = new FakeLockManager();
-    let acquisitions = 0;
-    Object.defineProperty(navigator, "locks", {
-      configurable: true,
-      value: {
-        request: async (...args: Parameters<FakeLockManager["request"]>) => {
-          acquisitions++;
-          if (acquisitions === 2) {
-            await args[2](null);
-            return;
-          }
-          await manager.request(...args);
-        },
-      },
-    });
-    mockImportDatabaseFromAssetAsync.mockRejectedValueOnce(
-      new Error("NoModificationAllowedError: synthetic OPFS busy"),
-    );
-    const statuses: ReturnType<typeof useDatabaseStatus>[] = [];
-    const view = render(
-      <DatabaseProvider>
-        <StatusProbe onStatus={(status) => statuses.push(status)} />
-      </DatabaseProvider>,
-    );
-    try {
-      await waitFor(
-        () =>
-          expect(FakeBroadcastChannel.messages.some((value) => objectMessage(value)?.type === "host-probe")).toBe(true),
-        { timeout: 2_000 },
-      );
-      await act(async () => {
-        window.dispatchEvent(new Event("pagehide"));
-        window.dispatchEvent(new Event("pageshow"));
-      });
-      await waitFor(() => expect(statuses.at(-1)?.isReady).toBe(true));
-      expect(statuses.at(-1)?.error).toBeNull();
-      expect(mockImportDatabaseFromAssetAsync).toHaveBeenCalledTimes(2);
-      expect(mockOpenDatabaseAsync).toHaveBeenCalledTimes(1);
-      expect(acquisitions).toBe(3);
-    } finally {
-      await view.unmountAsync();
-      await new Promise((yes) => setTimeout(yes, 250));
-    }
-  });
 
   async function hostedTransactionFixture() {
-    const statuses: ReturnType<typeof useDatabaseStatus>[] = [];
-    const view = render(
-      <DatabaseProvider>
-        <StatusProbe onStatus={(status) => statuses.push(status)} />
-      </DatabaseProvider>,
-    );
+    const m = mountProvider();
     const external = new FakeBroadcastChannel("hafiz-db-bridge");
-    await waitFor(() => expect(statuses.at(-1)?.isReady).toBe(true));
-    const host = FakeBroadcastChannel.messages
-      .map(objectMessage)
-      .find((message) => message?.type === "host-ready")!.tabId;
-    const nonce = "provider-transaction-" + Math.random();
+    await waitFor(() => expect(m.latest()?.isReady).toBe(true));
+    const host = FakeBroadcastChannel.messages.map(objectMessage).find((msg) => msg?.type === "host-ready")!.tabId;
+    const nonce = "provider-tx-" + Math.random();
     let serial = 0;
     const send = (operation: string, data: Record<string, unknown> = {}) => {
-      const requestId = nonce + "-" + ++serial;
-      external.postMessage({
-        type: "request",
-        version: DB_BRIDGE_VERSION,
-        requestId,
-        fromTabId: "provider-peer",
-        targetTabId: host,
-        operation,
-        ...data,
-      });
+      const requestId = `${nonce}-${++serial}`;
+      external.postMessage({ type: "request", version: DB_BRIDGE_VERSION, requestId, fromTabId: "provider-peer", targetTabId: host, operation, ...data });
       return requestId;
     };
     const response = (id: string) =>
-      FakeBroadcastChannel.messages
-        .map(objectMessage)
-        .find((message) => message?.type === "response" && message.requestId === id);
+      FakeBroadcastChannel.messages.map(objectMessage).find((msg) => msg?.type === "response" && msg.requestId === id);
     const begin = send("begin", { nonce });
     await waitFor(() => expect(response(begin)?.ok).toBe(true));
-    const receipt = response(begin)!.result as { token: string };
-    return { statuses, view, external, send, response, identity: { nonce, token: receipt.token } };
+    return { ...m, external, send, response, identity: { nonce, token: (response(begin)!.result as { token: string }).token } };
   }
 
-  it("recovers a fatal private-handle failure during bootstrap without self-waiting", async () => {
-    const old = hostDb,
-      fresh = makeDatabase();
-    old.finalizeAsync.mockRejectedValueOnce(new Error("bootstrap finalization failed"));
-    mockOpenDatabaseAsync.mockResolvedValueOnce(old).mockResolvedValue(fresh);
-    mockInitializeDatabase.mockImplementation(async (db: AppDatabase) => {
-      await db.runAsync("INSERT bootstrap");
-    });
-    const statuses: ReturnType<typeof useDatabaseStatus>[] = [];
-    const view = render(
-      <DatabaseProvider>
-        <StatusProbe onStatus={(status) => statuses.push(status)} />
-      </DatabaseProvider>,
-    );
-    try {
-      await waitFor(() => expect(statuses.at(-1)?.isReady).toBe(true));
-      expect(mockOpenDatabaseAsync).toHaveBeenCalledTimes(2);
-      expect(old.closeAsync).toHaveBeenCalledTimes(1);
-      expect(fresh.runAsync).toHaveBeenCalledWith("INSERT bootstrap");
-      expect(statuses.at(-1)?.error).toBeNull();
-      expect(FakeLockManager.held).toBe(true);
-      expect(statuses.at(-1)?.db).toBe(mockInitializeDatabase.mock.calls.at(-1)![0]);
-    } finally {
-      await view.unmountAsync();
-      await new Promise((resolve) => setTimeout(resolve, 250));
-    }
+  it("shares preparation across overlapping Android roots and waits for last close before reopening; seeds iOS from bundle", async () => {
+    jest.replaceProperty(Platform, "OS", "android");
+    const finish = deferred<void>(), finishClose = deferred<void>();
+    mockInitializeDatabase.mockReturnValueOnce(finish.promise);
+    const first = mountProvider();
+    await waitFor(() => expect(mockInitializeDatabase).toHaveBeenCalledTimes(1));
+    const second = mountProvider();
+    await first.view.unmountAsync();
+    await act(async () => finish.resolve());
+    await waitFor(() => expect(second.latest()?.isReady).toBe(true));
+    expect([mockInitializeDatabase.mock.calls.length, hostDb.closeAsync.mock.calls.length]).toEqual([1, 0]);
+
+    hostDb.closeAsync.mockReturnValueOnce(finishClose.promise);
+    await second.view.unmountAsync();
+    await waitFor(() => expect(hostDb.closeAsync).toHaveBeenCalledTimes(1));
+    const third = mountProvider();
+    await flushMessages();
+    expect(mockInitializeDatabase).toHaveBeenCalledTimes(1);
+    await act(async () => finishClose.resolve());
+    await waitFor(() => expect(mockInitializeDatabase).toHaveBeenCalledTimes(2));
+    await third.view.unmountAsync();
+
+    // iOS bundled seed + unmount close
+    jest.replaceProperty(Platform, "OS", "ios");
+    mockImportDatabaseFromAssetAsync.mockClear();
+    mockOpenDatabaseAsync.mockClear();
+    mockInitializeDatabase.mockClear();
+    mockBackfillAchievements.mockClear();
+    hostDb.closeAsync.mockClear();
+    const ios = mountProvider();
+    await waitFor(() => expect(ios.latest()?.isReady).toBe(true));
+    expect(mockImportDatabaseFromAssetAsync).toHaveBeenCalledWith("hafiz.db", { assetId: expect.anything() });
+    expect(mockOpenDatabaseAsync).toHaveBeenCalledWith("hafiz.db", { useNewConnection: true });
+    expect(ios.latest()?.db).not.toHaveProperty("closeAsync");
+    expect(ios.latest()?.db).not.toHaveProperty("prepareAsync");
+    expect(mockInitializeDatabase).toHaveBeenCalledWith(ios.latest()?.db, expect.any(Function));
+    expect(mockBackfillAchievements).toHaveBeenCalledWith(ios.latest()?.db, { notify: false });
+    await ios.view.unmountAsync();
+    await flushMessages();
+    expect(hostDb.closeAsync).toHaveBeenCalledTimes(1);
   });
 
-  it("retains the file lock when close after a bootstrap fatal error is rejected", async () => {
-    hostDb.finalizeAsync.mockRejectedValueOnce(new Error("bootstrap finalization failed"));
-    hostDb.closeAsync.mockRejectedValueOnce(new Error("bootstrap close failed"));
-    mockInitializeDatabase.mockImplementation(async (db: AppDatabase) => {
-      await db.runAsync("INSERT bootstrap");
-    });
-    const statuses: ReturnType<typeof useDatabaseStatus>[] = [];
-    const view = render(
-      <DatabaseProvider>
-        <StatusProbe onStatus={(status) => statuses.push(status)} />
-      </DatabaseProvider>,
-    );
-    try {
-      await waitFor(() => expect(statuses.at(-1)?.error).toBe("bootstrap close failed"));
-      expect(statuses.at(-1)?.isReady).toBe(false);
-      expect(FakeLockManager.held).toBe(true);
-      await act(async () => {
-        window.dispatchEvent(new Event("pageshow"));
-      });
-      expect(mockOpenDatabaseAsync).toHaveBeenCalledTimes(1);
-      expect(hostDb.closeAsync).toHaveBeenCalledTimes(1);
-    } finally {
-      await view.unmountAsync();
+  it("validates wire messages, rejects invalid bindings, and decodes valid binding forms verbatim", () => {
+    const reqBase = { type: "request", version: DB_BRIDGE_VERSION, requestId: "r1", fromTabId: "client", targetTabId: "host", operation: "run", source: "SELECT 1" };
+    for (const bad of [
+      null, true, 3, "response", [], {}, { type: "unknown" },
+      { type: "host-ready", version: DB_BRIDGE_VERSION, tabId: "" },
+      { ...reqBase, operation: "unknown", params: [] },
+      { ...reqBase, params: [undefined] },
+      { ...reqBase, params: [[1, undefined]] },
+      { type: "response", version: DB_BRIDGE_VERSION, requestId: "r1", fromTabId: "host", targetTabId: "client", ok: "true" },
+    ]) {
+      expect(decodeDbMessage(bad)).toBeNull();
     }
+    for (const params of [[undefined], [1n], [new Date()], [[undefined]], [new Array(1)], [[1], [2]], [{ $value: 1 }, 2], [{ $value: { nested: true } }]]) {
+      expect(decodeDbMessage({ ...reqBase, params })).toBeNull();
+    }
+    const blob = new Uint8Array([1, 2]);
+    const values = ["text", 1, Number.NaN, Number.POSITIVE_INFINITY, true, null, blob];
+    expect(decodeDbMessage({ ...reqBase, source: "INSERT VALUES (?)", params: values, extra: "ignored" })).toEqual({
+      ...reqBase, source: "INSERT VALUES (?)", params: values,
+    });
+    expect(decodeDbMessage({ ...reqBase, params: [["array", 1]] })).not.toBeNull();
+    expect(decodeDbMessage({ ...reqBase, params: [{ $value: "named", $blob: blob }] })).not.toBeNull();
   });
 
-  it("ignores a stale fatal notification while retiring an old generation", async () => {
-    let rejectFinalize!: (error: Error) => void;
-    const old = hostDb,
-      fresh = makeDatabase();
-    old.finalizeAsync.mockReturnValueOnce(
-      new Promise<void>((_resolve, reject) => {
-        rejectFinalize = reject;
-      }),
-    );
-    mockOpenDatabaseAsync.mockResolvedValueOnce(old).mockResolvedValue(fresh);
-    const statuses: ReturnType<typeof useDatabaseStatus>[] = [];
-    const view = render(
-      <DatabaseProvider>
-        <StatusProbe onStatus={(status) => statuses.push(status)} />
-      </DatabaseProvider>,
-    );
-    try {
-      await waitFor(() => expect(statuses.at(-1)?.isReady).toBe(true));
-      const write = statuses.at(-1)!.db!.runAsync("INSERT old-generation");
-      const rejected = expect(write).rejects.toThrow("obsolete finalization failed");
-      await waitFor(() => expect(old.finalizeAsync).toHaveBeenCalledTimes(1));
-      await act(async () => {
-        window.dispatchEvent(new Event("pagehide"));
-        window.dispatchEvent(new Event("pageshow"));
-      });
-      await act(async () => {
-        rejectFinalize(new Error("obsolete finalization failed"));
-      });
-      await rejected;
-      await waitFor(() => expect(statuses.at(-1)?.isReady).toBe(true));
-      expect(statuses.at(-1)?.error).toBeNull();
-      expect(mockOpenDatabaseAsync).toHaveBeenCalledTimes(2);
-      expect(old.closeAsync).toHaveBeenCalledTimes(1);
-      await statuses.at(-1)!.db!.runAsync("INSERT fresh-generation");
-      expect(fresh.runAsync).toHaveBeenCalledWith("INSERT fresh-generation");
-    } finally {
-      rejectFinalize?.(new Error("fixture cleanup"));
-      await view.unmountAsync();
-      await new Promise((resolve) => setTimeout(resolve, 250));
-    }
+  it("retries failed preparation without resetting user data and ignores retry while ready", async () => {
+    mockInitializeDatabase.mockRejectedValueOnce(new Error("isolated import failure"));
+    const m = mountProvider();
+    await waitFor(() => expect(m.latest()?.error).toBe("isolated import failure"));
+    expect(mockInitializeDatabase).toHaveBeenCalledTimes(1);
+    await act(async () => m.latest()?.retry());
+    await waitFor(() => expect(m.latest()?.isReady).toBe(true));
+    expect([m.latest()?.error, mockInitializeDatabase.mock.calls.length]).toEqual([null, 2]);
+    expect(hostDb.execAsync.mock.calls.filter(([s]: [string]) => /DROP|DELETE FROM user_/i.test(s))).toEqual([]);
+    await act(async () => m.latest()?.retry());
+    expect(mockInitializeDatabase).toHaveBeenCalledTimes(2);
+    await m.view.unmountAsync();
+    await settleHost();
   });
 
-  it("aborts a hosted transaction before teardown waits for its held protocol callback", async () => {
-    let release!: () => void;
-    const rollback = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    hostDb.execAsync.mockImplementation(async (source: string) => {
-      if (source === "ROLLBACK") await rollback;
-    });
-    const f = await hostedTransactionFixture();
-    try {
-      const write = f.send("run", { source: "INSERT peer", params: [], transaction: f.identity });
-      await waitFor(() => expect(f.response(write)?.ok).toBe(true));
-      await act(async () => {
-        window.dispatchEvent(new Event("pagehide"));
-      });
-      await waitFor(() => expect(hostDb.execAsync).toHaveBeenCalledWith("ROLLBACK"));
-      expect(hostDb.closeAsync).not.toHaveBeenCalled();
-      expect(FakeLockManager.held).toBe(true);
-      await act(async () => {
-        release();
-      });
-      await waitFor(() => expect(hostDb.closeAsync).toHaveBeenCalledTimes(1));
-      expect(hostDb.execAsync.mock.calls.map((args) => args[0])).toEqual(["BEGIN", "ROLLBACK"]);
-    } finally {
-      release();
-      f.external.close();
-      await f.view.unmountAsync();
-      await new Promise((resolve) => setTimeout(resolve, 250));
-    }
-  });
+  it("dispatches valid host operations, ignores spoofed replies, and waits for valid host-ready", async () => {
+    const host = mountProvider();
+    await waitFor(() => expect(host.latest()?.isReady).toBe(true));
+    const proxy = mountProvider();
+    await waitFor(() => expect(proxy.latest()?.isReady).toBe(true));
+    const db = proxy.latest()!.db!;
 
-  it("joins an admitted hosted commit before closing without issuing a concurrent rollback", async () => {
-    let release!: () => void;
-    const committing = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    hostDb.execAsync.mockImplementation(async (source: string) => {
-      if (source === "COMMIT") await committing;
-    });
-    const f = await hostedTransactionFixture();
-    try {
-      f.send("commit", f.identity);
-      await waitFor(() => expect(hostDb.execAsync).toHaveBeenCalledWith("COMMIT"));
-      await act(async () => {
-        window.dispatchEvent(new Event("pagehide"));
-      });
-      expect(hostDb.closeAsync).not.toHaveBeenCalled();
-      expect(hostDb.execAsync).not.toHaveBeenCalledWith("ROLLBACK");
-      await act(async () => {
-        release();
-      });
-      await waitFor(() => expect(hostDb.closeAsync).toHaveBeenCalledTimes(1));
-      expect(hostDb.execAsync.mock.calls.map((args) => args[0])).toEqual(["BEGIN", "COMMIT"]);
-    } finally {
-      release();
-      f.external.close();
-      await f.view.unmountAsync();
-      await new Promise((resolve) => setTimeout(resolve, 250));
-    }
-  });
+    const blob = new Uint8Array([7]);
+    await db.execAsync("SELECT 1");
+    await db.runAsync("INSERT binding VALUES (?)", "value", 2, true, null, blob);
+    await db.runAsync("INSERT binding VALUES (?)", ["array", 3]);
+    await db.runAsync("INSERT binding VALUES ($value)", { $value: "named" });
+    await expect(db.getFirstAsync("SELECT NULL")).resolves.toBeNull();
+    await expect(db.getAllAsync("SELECT 1")).resolves.toEqual([]);
+    expect(hostDb.execAsync).toHaveBeenCalledWith("SELECT 1");
+    expect(hostDb.runAsync).toHaveBeenNthCalledWith(1, "INSERT binding VALUES (?)", "value", 2, true, null, blob);
+    expect(hostDb.runAsync).toHaveBeenNthCalledWith(2, "INSERT binding VALUES (?)", ["array", 3]);
+    expect(hostDb.runAsync).toHaveBeenNthCalledWith(3, "INSERT binding VALUES ($value)", { $value: "named" });
 
-  it("cancels the proxy nonce before unmount closes its transport", async () => {
-    const f = await remoteFixture();
-    f.external.addEventListener("message", (event) => {
-      const message = objectMessage(event.data);
-      if (message?.type === "request" && message.operation === "begin")
-        f.external.postMessage({
-          type: "response",
-          version: DB_BRIDGE_VERSION,
-          requestId: message.requestId,
-          fromTabId: f.wire.hostId,
-          targetTabId: message.fromTabId,
-          ok: true,
-          result: { token: "unmount-token" },
-        });
-    });
-    let entered!: () => void;
-    const started = new Promise<void>((resolve) => {
-      entered = resolve;
-    });
-    const work = f.db.withTransactionAsync(async () => {
-      entered();
-      await new Promise(() => {});
-    });
-    const rejected = expect(work).rejects.toThrow("Database provider closed");
-    try {
-      await started;
-      await f.view.unmountAsync();
-      await rejected;
+    const external = new FakeBroadcastChannel("hafiz-db-bridge");
+    const hostId = FakeBroadcastChannel.messages.map(objectMessage).find((m) => m?.type === "host-ready")!.tabId;
+    const beforeCalls = hostDb.runAsync.mock.calls.length;
+    external.postMessage(42);
+    external.postMessage({ type: "request", version: DB_BRIDGE_VERSION, requestId: "bad", fromTabId: "ext", targetTabId: hostId, operation: "run", source: "SELECT invalid", params: [new Date()] });
+    await flushMessages();
+    expect(hostDb.runAsync).toHaveBeenCalledTimes(beforeCalls);
+
+    hostDb.runAsync.mockRejectedValueOnce(new Error("synthetic failure"));
+    await expect(db.runAsync("INSERT error")).rejects.toThrow("synthetic failure");
+
+    // Spoofed replies ignored on both success and failure paths
+    for (const fails of [false, true]) {
+      const def = deferred<{ legitimate: boolean }>();
+      hostDb.getFirstAsync.mockReturnValueOnce(def.promise);
+      let settled = false;
+      const sql = fails ? "SELECT delayed failure" : "SELECT delayed";
+      const reqP = db.getFirstAsync(sql).finally(() => { settled = true; });
+      const expectFail = fails ? expect(reqP).rejects.toThrow("deferred SQL failure") : null;
+      await waitFor(() => expect(hostDb.getFirstAsync).toHaveBeenLastCalledWith(sql));
+      const req = FakeBroadcastChannel.messages.map(objectMessage).find((m) => m?.type === "request" && m.source === sql)!;
+      const base = { type: "response", version: DB_BRIDGE_VERSION, requestId: req.requestId, fromTabId: req.targetTabId, targetTabId: req.fromTabId, ok: true, result: { wrong: true } };
+      for (const spoof of [{ ...base, fromTabId: "wrong-host" }, { ...base, targetTabId: "wrong-client" }, { ...base, requestId: "unknown" }, { ...base, ok: "false" }, { ...base, ok: false, error: 42 }]) {
+        external.postMessage(spoof);
+        await flushMessages();
+        expect(settled).toBe(false);
+      }
+      await act(async () => (fails ? def.reject(new Error("deferred SQL failure")) : def.resolve({ legitimate: true })));
+      if (expectFail) await expectFail;
+      else await expect(reqP).resolves.toEqual({ legitimate: true });
+    }
+
+    external.close();
+    await proxy.view.unmountAsync();
+    await host.view.unmountAsync();
+    await settleHost();
+
+    // Waits for valid host-ready before connecting
+    FakeBroadcastChannel.reset();
+    FakeLockManager.held = true;
+    mockOpenDatabaseAsync.mockClear();
+    const ext2 = new FakeBroadcastChannel("hafiz-db-bridge");
+    const waiting = mountProvider();
+    await waitFor(() => expect(FakeBroadcastChannel.messages.some((v) => objectMessage(v)?.type === "host-probe")).toBe(true));
+    for (const inv of [42, { type: "host-ready", version: DB_BRIDGE_VERSION, tabId: 123 }, { type: "host-ready", version: DB_BRIDGE_VERSION, tabId: "" }]) {
+      ext2.postMessage(inv);
       await flushMessages();
-      const begin = f.wire.requests.find((message) => message.operation === "begin");
-      const cancel = f.wire.requests.find((message) => message.operation === "cancel");
+      expect(waiting.latest()?.isReady).toBe(false);
+    }
+    ext2.postMessage({ type: "host-ready", version: DB_BRIDGE_VERSION, tabId: "synthetic-host" });
+    await waitFor(() => expect(waiting.latest()?.isReady).toBe(true));
+    expect(mockOpenDatabaseAsync).not.toHaveBeenCalled();
+    await waiting.view.unmountAsync();
+    ext2.close();
+  });
+
+  it("RF030 recovers silently lost host after timeout without replay, and drains/rolls back timed-out tx", async () => {
+    // 1. Lost host recovery
+    const f = await remoteFixture();
+    try {
+      f.external.close();
+      FakeLockManager.held = false;
+      jest.useFakeTimers({ doNotFake: ["queueMicrotask"] });
+      const rej = expect(f.db.runAsync("INSERT INTO synthetic_probe VALUES (1)")).rejects.toThrow("Database request timed out");
+      await act(async () => { await jest.advanceTimersByTimeAsync(60_000); });
+      await rej;
+      expect([f.latest()?.isReady, f.latest()?.db]).toEqual([false, null]);
+      await act(async () => { await jest.advanceTimersByTimeAsync(2_000); });
+      expect(f.latest()?.isReady).toBe(true);
+      expect(f.latest()?.db).not.toBe(f.db);
+      expect(mockOpenDatabaseAsync).toHaveBeenCalledTimes(1);
+      expect(hostDb.runAsync).not.toHaveBeenCalled();
+      await expect(f.latest()!.db!.getAllAsync("SELECT fresh")).resolves.toEqual([]);
+    } finally {
+      jest.useRealTimers();
+      await f.view.unmountAsync();
+      f.external.close();
+      await settleHost();
+    }
+
+    // 2. Timed-out transaction drains & rolls back without replay through new proxy
+    FakeBroadcastChannel.reset();
+    FakeLockManager.held = false;
+    hostDb = makeDatabase();
+    mockOpenDatabaseAsync.mockReset().mockResolvedValue(hostDb);
+    const held = deferred<void>();
+    let completions = 0;
+    hostDb.runAsync.mockImplementationOnce(async () => { await held.promise; completions++; return { lastInsertRowId: 1, changes: 1 }; });
+    const host = mountProvider();
+    let proxy: ReturnType<typeof mountProvider> | undefined;
+    try {
+      await waitFor(() => expect(host.latest()?.isReady).toBe(true));
+      const mountedProxy = mountProvider();
+      proxy = mountedProxy;
+      await waitFor(() => expect(mountedProxy.latest()?.isReady).toBe(true));
+      const old = mountedProxy.latest()!.db!;
+      jest.useFakeTimers({ doNotFake: ["queueMicrotask"] });
+      const txRej = expect(
+        old.withTransactionAsync(async (tx) => {
+          await tx.runAsync("INSERT uncertain");
+        }),
+      ).rejects.toThrow("Database request timed out");
+      await act(async () => { await flushMicrotasks(100); });
+      expect(hostDb.runAsync).toHaveBeenCalledTimes(1);
+      await act(async () => { await jest.advanceTimersByTimeAsync(60_000); });
+      await txRej;
+      await act(async () => { await jest.advanceTimersByTimeAsync(2_000); });
+      expect(proxy.latest()?.isReady).toBe(true);
+      expect(proxy.latest()?.db).not.toBe(old);
+      expect([hostDb.execAsync.mock.calls.map((a) => a[0]), completions]).toEqual([["BEGIN"], 0]);
+      await act(async () => held.resolve());
+      expect([completions, hostDb.runAsync.mock.calls.length]).toEqual([1, 1]);
+      hostDb.getFirstAsync.mockResolvedValueOnce({ value: "fresh" });
+      await expect(proxy.latest()!.db!.getFirstAsync("SELECT fresh")).resolves.toEqual({ value: "fresh" });
+      expect(hostDb.execAsync.mock.calls.map((a) => a[0])).toEqual(["BEGIN", "ROLLBACK"]);
+    } finally {
+      held.resolve();
+      jest.useRealTimers();
+      await proxy?.view.unmountAsync();
+      await host.view.unmountAsync();
+      await settleHost();
+    }
+  });
+
+  it.each(["unmount", "pagehide"] as const)("RF030 rejects pending & stale proxy calls on %s", async (mode) => {
+    const f = await remoteFixture();
+    try {
+      const msg = mode === "unmount" ? "Database provider closed" : "Database page hidden";
+      const pending = expect(f.db.getFirstAsync("SELECT pending")).rejects.toThrow(msg);
+      await flushMessages();
+      if (mode === "unmount") await f.view.unmountAsync();
+      else await dispatchWindow("pagehide");
+      await pending;
+      const before = f.wire.requests.length;
+      for (const op of [
+        () => f.db.execAsync("INSERT stale"), () => f.db.runAsync("INSERT stale"),
+        () => f.db.getFirstAsync("SELECT stale"), () => f.db.getAllAsync("SELECT stale"),
+        () => f.db.withTransactionAsync(async () => {}),
+      ]) {
+        await expect(op()).rejects.toThrow(msg);
+      }
+      await flushMessages();
+      expect(f.wire.requests).toHaveLength(before);
+    } finally {
+      await f.view.unmountAsync();
+      f.external.close();
+    }
+  });
+
+  it("RF030 keeps new proxy current through stale host-closing/replies and cancels nonce before unmount", async () => {
+    const f = await remoteFixture();
+    try {
+      const oldRej = expect(f.db.getFirstAsync("SELECT old")).rejects.toThrow("Database host closed");
+      await flushMessages();
+      const oldReq = f.wire.requests.at(-1)!;
+      f.wire.hostId = "second-host";
+      await act(async () => { f.external.postMessage({ type: "host-closing", version: DB_BRIDGE_VERSION, tabId: "first-host" }); });
+      await oldRej;
+      await waitFor(() => expect(f.latest()?.isReady && f.latest()?.db !== f.db).toBe(true));
+      const current = f.latest()!.db!;
+      let settled = false;
+      const curP = current.getFirstAsync("SELECT current").finally(() => { settled = true; });
+      await flushMessages();
+      const req = f.wire.requests.at(-1)!;
+      f.external.postMessage({ type: "host-closing", version: DB_BRIDGE_VERSION, tabId: "first-host" });
+      f.external.postMessage({ type: "response", version: DB_BRIDGE_VERSION, requestId: oldReq.requestId, fromTabId: "first-host", targetTabId: oldReq.fromTabId, ok: true, result: "obsolete" });
+      f.external.postMessage({ type: "response", version: DB_BRIDGE_VERSION, requestId: req.requestId, fromTabId: "first-host", targetTabId: req.fromTabId, ok: true, result: "wrong-tenure" });
+      await flushMessages();
+      expect([settled, f.latest()?.isReady]).toEqual([false, true]);
+      f.external.postMessage({ type: "response", version: DB_BRIDGE_VERSION, requestId: req.requestId, fromTabId: "second-host", targetTabId: req.fromTabId, ok: true, result: { current: true } });
+      await expect(curP).resolves.toEqual({ current: true });
+      await expect(f.db.runAsync("INSERT old")).rejects.toThrow("Database host closed");
+
+      // Cancel proxy nonce before unmount closes transport
+      f.external.addEventListener("message", (event) => {
+        const msg = objectMessage(event.data);
+        if (msg?.type === "request" && msg.operation === "begin") {
+          f.external.postMessage({ type: "response", version: DB_BRIDGE_VERSION, requestId: msg.requestId, fromTabId: f.wire.hostId, targetTabId: msg.fromTabId, ok: true, result: { token: "unmount-tok" } });
+        }
+      });
+      const started = deferred<void>();
+      const txRej = expect(current.withTransactionAsync(async () => { started.resolve(); await new Promise(() => {}); })).rejects.toThrow("Database provider closed");
+      await started.promise;
+      await f.view.unmountAsync();
+      await txRej;
+      await flushMessages();
+      const begin = f.wire.requests.find((m) => m.operation === "begin");
+      const cancel = f.wire.requests.find((m) => m.operation === "cancel");
       expect(cancel?.nonce).toBe(begin?.nonce);
       expect(typeof cancel?.nonce).toBe("string");
     } finally {
       await f.view.unmountAsync();
       f.external.close();
+    }
+  });
+
+  it.each(["import", "open", "initialize", "backfill"] as const)(
+    "RF030 retires pending %s success and error before later phases",
+    async (stage) => {
+      for (const fails of [false, true]) {
+        const old = makeDatabase(), fresh = makeDatabase();
+        const started = deferred<void>(), held = deferred<unknown>();
+        let obsoleteProgress: ((v: { phase: string; current: number; total: number }) => void) | undefined;
+        mockOpenDatabaseAsync.mockReset().mockResolvedValue(fresh);
+        mockImportDatabaseFromAssetAsync.mockReset().mockResolvedValue(undefined);
+        mockInitializeDatabase.mockReset().mockResolvedValue(undefined);
+        mockBackfillAchievements.mockReset().mockResolvedValue(undefined);
+        if (stage === "import") mockImportDatabaseFromAssetAsync.mockImplementationOnce(() => (started.resolve(), held.promise));
+        if (stage === "open") mockOpenDatabaseAsync.mockImplementationOnce(() => (started.resolve(), held.promise));
+        if (stage === "initialize" || stage === "backfill") mockOpenDatabaseAsync.mockResolvedValueOnce(old);
+        if (stage === "initialize") mockInitializeDatabase.mockImplementationOnce((_d, p) => { obsoleteProgress = p; started.resolve(); return held.promise; });
+        if (stage === "backfill") mockBackfillAchievements.mockImplementationOnce(() => (started.resolve(), held.promise));
+        const m = mountProvider();
+        try {
+          await started.promise;
+          await act(async () => { window.dispatchEvent(new Event("pagehide")); window.dispatchEvent(new Event("pageshow")); });
+          expect(FakeLockManager.held).toBe(true);
+          await act(async () => obsoleteProgress?.({ phase: "obsolete", current: 99, total: 100 }));
+          expect(m.latest()?.progress).toBeNull();
+          await act(async () => (fails ? held.reject(new Error("obsolete init failure")) : held.resolve(stage === "open" ? old : undefined)));
+          await waitFor(() => expect(m.latest()?.isReady).toBe(true));
+          expect(m.latest()?.db).toBe(mockInitializeDatabase.mock.calls.at(-1)![0]);
+          await m.latest()!.db!.execAsync("SELECT fresh");
+          expect(fresh.execAsync).toHaveBeenCalledWith("SELECT fresh");
+          expect(m.latest()?.error).toBeNull();
+          expect(mockOpenDatabaseAsync).toHaveBeenCalledTimes(stage === "import" ? 1 : 2);
+          expect(old.closeAsync).toHaveBeenCalledTimes(stage === "import" || (stage === "open" && fails) ? 0 : 1);
+          if (stage === "initialize") expect(mockBackfillAchievements).toHaveBeenCalledTimes(1);
+        } finally {
+          held.resolve(old);
+          await m.view.unmountAsync();
+          await settleHost();
+        }
+      }
+    },
+  );
+
+  it("RF030 rotates host ID on reopen, coalesces foregrounding while closing, releases late lock grants, and closes post-unmount open", async () => {
+    // 1. New host identity after pagehide -> pageshow
+    const m1 = mountProvider();
+    try {
+      await waitFor(() => expect(m1.latest()?.isReady).toBe(true));
+      const oldId = FakeBroadcastChannel.messages.map(objectMessage).find((v) => v?.type === "host-ready")!.tabId;
+      await dispatchWindow("pagehide");
+      await act(async () => { await settleHost(); });
+      await dispatchWindow("pageshow");
+      await waitFor(() => expect(m1.latest()?.isReady).toBe(true));
+      const curId = FakeBroadcastChannel.messages.map(objectMessage).filter((v) => v?.type === "host-ready").at(-1)!.tabId;
+      expect(curId).not.toBe(oldId);
+    } finally { await m1.view.unmountAsync(); await settleHost(); }
+
+    // 2. Coalesces repeated foregrounding while closing
+    const heldClose = deferred<void>(), fresh = makeDatabase();
+    const old2 = makeDatabase();
+    old2.closeAsync.mockReturnValueOnce(heldClose.promise);
+    mockOpenDatabaseAsync.mockReset().mockResolvedValueOnce(old2).mockResolvedValue(fresh);
+    const m2 = mountProvider();
+    try {
+      await waitFor(() => expect(m2.latest()?.isReady).toBe(true));
+      await act(async () => { window.dispatchEvent(new Event("pagehide")); window.dispatchEvent(new Event("pageshow")); });
+      await waitFor(() => expect(old2.closeAsync).toHaveBeenCalledTimes(1));
+      await act(async () => { window.dispatchEvent(new Event("pagehide")); window.dispatchEvent(new Event("pageshow")); window.dispatchEvent(new Event("pageshow")); });
+      expect(mockOpenDatabaseAsync).toHaveBeenCalledTimes(1);
+      await act(async () => heldClose.resolve());
+      await waitFor(() => expect(m2.latest()?.isReady).toBe(true));
+      await m2.latest()!.db!.execAsync("SELECT fresh");
+      expect([fresh.execAsync.mock.calls[0][0], mockOpenDatabaseAsync.mock.calls.length, old2.closeAsync.mock.calls.length]).toEqual(["SELECT fresh", 2, 1]);
+    } finally { heldClose.resolve(); await m2.view.unmountAsync(); await settleHost(); }
+
+    // 3. Releases late obsolete lock grant without importing/opening under it
+    const grant = deferred<void>(), mgr = new FakeLockManager();
+    let lockCalls = 0;
+    Object.defineProperty(navigator, "locks", {
+      configurable: true,
+      value: { request: async (...args: Parameters<FakeLockManager["request"]>) => { if (++lockCalls === 1) await grant.promise; return mgr.request(...args); } },
+    });
+    mockImportDatabaseFromAssetAsync.mockClear();
+    mockOpenDatabaseAsync.mockReset().mockResolvedValue(hostDb);
+    const m3 = mountProvider();
+    try {
+      await waitFor(() => expect(lockCalls).toBe(1));
+      await act(async () => { window.dispatchEvent(new Event("pagehide")); window.dispatchEvent(new Event("pageshow")); grant.resolve(); });
+      await waitFor(() => expect(m3.latest()?.isReady).toBe(true));
+      expect([lockCalls, mockImportDatabaseFromAssetAsync.mock.calls.length, mockOpenDatabaseAsync.mock.calls.length]).toEqual([2, 1, 1]);
+    } finally { grant.resolve(); await m3.view.unmountAsync(); await settleHost(); }
+
+    // 4. Closes open completed after unmount without init/backfill
+    Object.defineProperty(navigator, "locks", { configurable: true, value: new FakeLockManager() });
+    FakeBroadcastChannel.reset();
+    const openDef = deferred<ReturnType<typeof makeDatabase>>();
+    hostDb = makeDatabase();
+    mockOpenDatabaseAsync.mockReset().mockReturnValueOnce(openDef.promise);
+    mockInitializeDatabase.mockClear();
+    mockBackfillAchievements.mockClear();
+    const m4 = mountProvider();
+    try {
+      await waitFor(() => expect(mockOpenDatabaseAsync).toHaveBeenCalledTimes(1));
+      await m4.view.unmountAsync();
+      expect(hostDb.closeAsync).not.toHaveBeenCalled();
+      await act(async () => openDef.resolve(hostDb));
+      await waitFor(() => expect(hostDb.closeAsync).toHaveBeenCalledTimes(1));
+      expect([mockInitializeDatabase.mock.calls.length, mockBackfillAchievements.mock.calls.length]).toEqual([0, 0]);
+      expect(FakeBroadcastChannel.messages.some((v) => objectMessage(v)?.type === "host-ready")).toBe(false);
+    } finally { openDef.resolve(hostDb); await m4.view.unmountAsync(); await settleHost(); }
+  });
+
+  it("RF030 drains admitted host SQL and rejected ops on pagehide/unmount without replying on closed channel", async () => {
+    for (const mode of ["pagehide", "unmount"] as const) {
+      FakeBroadcastChannel.reset();
+      hostDb = makeDatabase();
+      mockOpenDatabaseAsync.mockReset().mockResolvedValue(hostDb);
+      const def = deferred<void>();
+      if (mode === "pagehide") hostDb.runAsync.mockReturnValueOnce(def.promise);
+      else hostDb.getAllAsync.mockReturnValueOnce(def.promise);
+      const m = mountProvider();
+      const ext = new FakeBroadcastChannel("hafiz-db-bridge");
+      try {
+        await waitFor(() => expect(m.latest()?.isReady).toBe(true));
+        const hostId = FakeBroadcastChannel.messages.map(objectMessage).find((v) => v?.type === "host-ready")!.tabId;
+        ext.postMessage({
+          type: "request", version: DB_BRIDGE_VERSION, requestId: "req-" + mode, fromTabId: "cli", targetTabId: hostId,
+          operation: mode === "pagehide" ? "run" : "getAll", source: mode === "pagehide" ? "INSERT INTO drain VALUES (1)" : "SELECT drain", params: [],
+        });
+        await waitFor(() => expect(mode === "pagehide" ? hostDb.runAsync : hostDb.getAllAsync).toHaveBeenCalledTimes(1));
+        if (mode === "pagehide") await dispatchWindow("pagehide");
+        else await m.view.unmountAsync();
+        expect(hostDb.closeAsync).not.toHaveBeenCalled();
+        if (mode === "pagehide") expect(FakeLockManager.held).toBe(true);
+        await act(async () => (mode === "pagehide" ? def.resolve() : def.reject(new Error("retired SQL failure"))));
+        await waitFor(() => expect(hostDb.closeAsync).toHaveBeenCalledTimes(1));
+        expect(FakeBroadcastChannel.messages.some((v) => objectMessage(v)?.requestId === "req-" + mode && objectMessage(v)?.type === "response")).toBe(false);
+      } finally {
+        def.resolve();
+        ext.close();
+        await m.view.unmountAsync();
+        await settleHost();
+      }
+    }
+  });
+
+  it("RF030 quarantines failed close and retains lock after worker cleanup failures", async () => {
+    hostDb.closeAsync.mockRejectedValueOnce(new Error("synthetic close failure"));
+    const m = mountProvider();
+    try {
+      await waitFor(() => expect(m.latest()?.isReady).toBe(true));
+      await act(async () => { window.dispatchEvent(new Event("pagehide")); window.dispatchEvent(new Event("pageshow")); });
+      await waitFor(() => expect(m.latest()?.error).toBe("synthetic close failure"));
+      expect([m.latest()?.db, m.latest()?.isReady, FakeLockManager.held]).toEqual([null, false, true]);
+      await dispatchWindow("pageshow");
+      expect([mockOpenDatabaseAsync.mock.calls.length, hostDb.closeAsync.mock.calls.length]).toEqual([1, 1]);
+    } finally { await m.view.unmountAsync(); }
+  });
+
+  it.each(["import", "open"].flatMap((stage) => [false, true].map((retired) => ({ stage, retired }))))(
+    "RF030 retains host lock after $stage worker cleanup fails, retired=$retired",
+    async ({ stage, retired }) => {
+      const pending = deferred<void>();
+      const failure = new Error("SQLite worker cleanup failed: synthetic held OPFS handle");
+      const op = stage === "import" ? mockImportDatabaseFromAssetAsync : mockOpenDatabaseAsync;
+      op.mockImplementationOnce(async () => { await pending.promise; throw failure; });
+      const m = mountProvider();
+      try {
+        await waitFor(() => expect(op).toHaveBeenCalledTimes(1));
+        await act(async () => {
+          if (retired) { window.dispatchEvent(new Event("pagehide")); window.dispatchEvent(new Event("pageshow")); }
+          pending.resolve();
+        });
+        await waitFor(() => expect(m.latest()?.error).toBe(failure.message));
+        expect([m.latest()?.db, m.latest()?.isReady, FakeLockManager.held]).toEqual([null, false, true]);
+        await dispatchWindow("pageshow");
+        expect([op.mock.calls.length, mockInitializeDatabase.mock.calls.length]).toEqual([1, 0]);
+      } finally { pending.resolve(); await m.view.unmountAsync(); }
+    },
+  );
+
+  it("RF030 retires fallback discovery after OPFS retry cannot reacquire lock", async () => {
+    const mgr = new FakeLockManager();
+    let acq = 0;
+    Object.defineProperty(navigator, "locks", {
+      configurable: true,
+      value: { request: async (...args: Parameters<FakeLockManager["request"]>) => { if (++acq === 2) { await args[2](null); return; } await mgr.request(...args); } },
+    });
+    mockImportDatabaseFromAssetAsync.mockRejectedValueOnce(new Error("NoModificationAllowedError: synthetic OPFS busy"));
+    const m = mountProvider();
+    try {
+      await waitFor(() => expect(FakeBroadcastChannel.messages.some((v) => objectMessage(v)?.type === "host-probe")).toBe(true), { timeout: 2_000 });
+      await act(async () => { window.dispatchEvent(new Event("pagehide")); window.dispatchEvent(new Event("pageshow")); });
+      await waitFor(() => expect(m.latest()?.isReady).toBe(true));
+      expect([m.latest()?.error, mockImportDatabaseFromAssetAsync.mock.calls.length, mockOpenDatabaseAsync.mock.calls.length, acq]).toEqual([null, 2, 1, 3]);
+    } finally { await m.view.unmountAsync(); await settleHost(); }
+  });
+
+  it("handles bootstrap fatal recovery, failed bootstrap close lock retention, and stale fatal notification", async () => {
+    // 1. Recovers fatal bootstrap error without self-waiting
+    const old1 = hostDb, fresh1 = makeDatabase();
+    old1.finalizeAsync.mockRejectedValueOnce(new Error("bootstrap finalization failed"));
+    mockOpenDatabaseAsync.mockResolvedValueOnce(old1).mockResolvedValue(fresh1);
+    mockInitializeDatabase.mockImplementation(async (db: AppDatabase) => { await db.runAsync("INSERT bootstrap"); });
+    const m1 = mountProvider();
+    try {
+      await waitFor(() => expect(m1.latest()?.isReady).toBe(true));
+      expect([mockOpenDatabaseAsync.mock.calls.length, old1.closeAsync.mock.calls.length, m1.latest()?.error, FakeLockManager.held]).toEqual([2, 1, null, true]);
+      expect(fresh1.runAsync).toHaveBeenCalledWith("INSERT bootstrap");
+    } finally { await m1.view.unmountAsync(); await settleHost(); }
+
+    // 2. Retains lock when close after bootstrap fatal error rejects
+    const old2 = makeDatabase();
+    old2.finalizeAsync.mockRejectedValueOnce(new Error("bootstrap fin failed"));
+    old2.closeAsync.mockRejectedValueOnce(new Error("bootstrap close failed"));
+    mockOpenDatabaseAsync.mockReset().mockResolvedValueOnce(old2);
+    const m2 = mountProvider();
+    try {
+      await waitFor(() => expect(m2.latest()?.error).toBe("bootstrap close failed"));
+      expect([m2.latest()?.isReady, FakeLockManager.held]).toEqual([false, true]);
+      await dispatchWindow("pageshow");
+      expect([mockOpenDatabaseAsync.mock.calls.length, old2.closeAsync.mock.calls.length]).toEqual([1, 1]);
+    } finally { await m2.view.unmountAsync(); }
+
+    // 3. Ignores stale fatal notification while retiring old generation
+    FakeLockManager.held = false;
+    const old3 = makeDatabase(), fresh3 = makeDatabase(), finDef = deferred<void>();
+    old3.finalizeAsync.mockReturnValueOnce(finDef.promise);
+    mockOpenDatabaseAsync.mockReset().mockResolvedValueOnce(old3).mockResolvedValue(fresh3);
+    mockInitializeDatabase.mockReset().mockResolvedValue(undefined);
+    const m3 = mountProvider();
+    try {
+      await waitFor(() => expect(m3.latest()?.isReady).toBe(true));
+      const writeRej = expect(m3.latest()!.db!.runAsync("INSERT old-gen")).rejects.toThrow("obsolete fin failed");
+      await waitFor(() => expect(old3.finalizeAsync).toHaveBeenCalledTimes(1));
+      await act(async () => { window.dispatchEvent(new Event("pagehide")); window.dispatchEvent(new Event("pageshow")); });
+      await act(async () => finDef.reject(new Error("obsolete fin failed")));
+      await writeRej;
+      await waitFor(() => expect(m3.latest()?.isReady).toBe(true));
+      expect([m3.latest()?.error, mockOpenDatabaseAsync.mock.calls.length, old3.closeAsync.mock.calls.length]).toEqual([null, 2, 1]);
+      await m3.latest()!.db!.runAsync("INSERT fresh-gen");
+      expect(fresh3.runAsync).toHaveBeenCalledWith("INSERT fresh-gen");
+    } finally { finDef.reject(new Error("cleanup")); await m3.view.unmountAsync(); await settleHost(); }
+  });
+
+  it("aborts hosted transaction on pagehide and joins admitted hosted commit without concurrent rollback", async () => {
+    for (const kind of ["abort", "commit"] as const) {
+      FakeBroadcastChannel.reset();
+      hostDb = makeDatabase();
+      mockOpenDatabaseAsync.mockReset().mockResolvedValue(hostDb);
+      const gate = deferred<void>();
+      const targetSql = kind === "abort" ? "ROLLBACK" : "COMMIT";
+      hostDb.execAsync.mockImplementation(async (s: string) => { if (s === targetSql) await gate.promise; });
+      const f = await hostedTransactionFixture();
+      try {
+        if (kind === "abort") {
+          const w = f.send("run", { source: "INSERT peer", params: [], transaction: f.identity });
+          await waitFor(() => expect(f.response(w)?.ok).toBe(true));
+          await dispatchWindow("pagehide");
+          await waitFor(() => expect(hostDb.execAsync).toHaveBeenCalledWith("ROLLBACK"));
+          expect([hostDb.closeAsync.mock.calls.length, FakeLockManager.held]).toEqual([0, true]);
+        } else {
+          f.send("commit", f.identity);
+          await waitFor(() => expect(hostDb.execAsync).toHaveBeenCalledWith("COMMIT"));
+          await dispatchWindow("pagehide");
+          expect(hostDb.closeAsync).not.toHaveBeenCalled();
+          expect(hostDb.execAsync).not.toHaveBeenCalledWith("ROLLBACK");
+        }
+        await act(async () => gate.resolve());
+        await waitFor(() => expect(hostDb.closeAsync).toHaveBeenCalledTimes(1));
+        expect(hostDb.execAsync.mock.calls.map((a) => a[0])).toEqual(["BEGIN", targetSql]);
+      } finally {
+        gate.resolve();
+        f.external.close();
+        await f.view.unmountAsync();
+        await settleHost();
+      }
     }
   });
 });

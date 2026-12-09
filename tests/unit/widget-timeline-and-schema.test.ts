@@ -1,0 +1,495 @@
+import fs from "node:fs";
+import path from "node:path";
+import { engagementTimes } from "@/lib/engagement/clock";
+import { addDays, type LocalDate } from "@/lib/habit/dates";
+import { engagementClockOf } from "@/lib/notifications/planner";
+import { WIDGET_POSE_SETS } from "@/lib/widget/copy";
+import { serializeWidgetTimeline, utf8Length, WidgetTimelineError, widgetTimelineSchema } from "@/lib/widget/schema";
+import {
+  buildWidgetTimeline,
+  buildWidgetTimelineWithPicks,
+  selectWidgetEntry,
+  WIDGET_NOTIFICATION_CLEARANCE_MS,
+} from "@/lib/widget/timeline";
+import {
+  WIDGET_MAX_BYTES,
+  WIDGET_MAX_DAY_ENTRIES,
+  WIDGET_MAX_ENTRIES,
+  WIDGET_MAX_SPAN_MS,
+  type WidgetEntry,
+  type WidgetTimeline,
+} from "@/lib/widget/types";
+import { buildCase, LANGUAGES, loadFixtures, type Case } from "../jest/engagement-lifecycle";
+import {
+  at,
+  CLOCK,
+  D,
+  days,
+  entryAt,
+  entryTexts,
+  FRIDAY,
+  pagePlan,
+  prayerTimes,
+  widgetInput,
+  type WidgetOptions,
+} from "../jest/widget-input";
+
+const FIXTURES = path.resolve(__dirname, "../fixtures/widget");
+const VALID_FIXTURE = path.join(FIXTURES, "timeline-v5-valid.json");
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+
+const fixtures = loadFixtures();
+const cases = new Map<string, Case>();
+function caseOf(id: string): Case {
+  let c = cases.get(id);
+  if (!c) {
+    const fixture = fixtures.find((candidate) => candidate.id === id);
+    if (!fixture) throw new Error(`no fixture ${id}`);
+    c = buildCase(fixture);
+    cases.set(id, c);
+  }
+  return c;
+}
+
+const exampleInput = (): WidgetOptions => ({
+  days: [
+    ...days("done", "2026-11-11", "2026-11-14"),
+    ...days("grace", "2026-11-15", "2026-11-15"),
+    ...days("done", "2026-11-16", "2026-11-22"),
+  ],
+  plan: pagePlan(),
+});
+const build = (options: WidgetOptions = {}) => buildWidgetTimeline(widgetInput(options));
+const entriesOn = (timeline: WidgetTimeline, date: LocalDate) =>
+  timeline.entries.filter((entry, index) => {
+    const next = timeline.entries[index + 1]?.startsAt ?? timeline.expiresAt;
+    return next > CLOCK.at(date, 0).getTime() && entry.startsAt < CLOCK.at(addDays(date, 1), 0).getTime();
+  });
+
+describe("widget timeline fixture & schema validation (spec 7.3, 7.4)", () => {
+  type Mutable<T> = { -readonly [K in keyof T]: T[K] };
+  type MutableTimeline = Mutable<Omit<WidgetTimeline, "entries">> & { entries: Mutable<WidgetEntry>[] };
+
+  const valid = () => JSON.parse(fs.readFileSync(VALID_FIXTURE, "utf8")) as WidgetTimeline;
+  const variant = (change: (timeline: MutableTimeline & Record<string, unknown>) => void): unknown => {
+    const copy = JSON.parse(JSON.stringify(valid())) as MutableTimeline & Record<string, unknown>;
+    change(copy);
+    return copy;
+  };
+  const accepts = (value: unknown) => widgetTimelineSchema.safeParse(value).success;
+
+  it("matches the valid fixture byte-for-byte, round-trips serialization, and climbs calm -> steady -> rest", () => {
+    const timeline = build(exampleInput());
+    if (process.env.UPDATE_WIDGET_FIXTURE) fs.writeFileSync(VALID_FIXTURE, `${JSON.stringify(timeline, null, 2)}\n`);
+    const fixture = fs.readFileSync(VALID_FIXTURE, "utf8");
+    expect(fixture).toBe(`${JSON.stringify(timeline, null, 2)}\n`);
+    expect(serializeWidgetTimeline(timeline)).toBe(JSON.stringify(JSON.parse(fixture)));
+    expect(accepts(valid())).toBe(true);
+    expect(JSON.parse(serializeWidgetTimeline(valid()))).toEqual(valid());
+
+    expect(timeline).toMatchObject({ version: 5, timeZone: "Asia/Riyadh", language: "en", direction: "ltr" });
+    const today = entriesOn(timeline, D).map((e) => [e.state, e.level]);
+    expect(today[0]).toEqual(["open_day", "calm"]);
+    expect(today).toContainEqual(["open_day", "steady"]);
+    expect(today.at(-1)).toEqual(["rest", "rest"]);
+    expect(entryAt(timeline, at(D, 23, 30))).toMatchObject({ state: "rest", pose: "sit_halo", scene: "midnight" });
+  });
+
+  const invalidCases: [string, (t: MutableTimeline & Record<string, unknown>) => void][] = [
+    ["version 1", (t) => Object.assign(t, { version: 1 })],
+    ["version 2", (t) => Object.assign(t, { version: 2 })],
+    ["version 3", (t) => Object.assign(t, { version: 3 })],
+    ["version 4", (t) => Object.assign(t, { version: 4 })],
+    ["version 6", (t) => Object.assign(t, { version: 6 })],
+    ["a month ring past 100", (t) => Object.assign(t.entries[0], { month: { label: "This month: 1 of 2", short: "1 of 2", percent: 101 } })],
+    ["a month ring with an unknown key", (t) => Object.assign(t.entries[0], { month: { label: "This month: 1 of 2", short: "1 of 2", percent: 50, extra: 1 } })],
+    ["an unknown top-level key", (t) => Object.assign(t, { extra: true })],
+    ["an unknown entry key", (t) => Object.assign(t.entries[0], { extra: true })],
+    ["no entries", (t) => (t.entries = [])],
+    ["65 entries", (t) => { const first = t.entries[0]; t.entries = Array.from({ length: 65 }, (_, i) => ({ ...first, startsAt: t.generatedAt + i * 60_000 })); }],
+    ["unsorted startsAt", (t) => ([t.entries[1].startsAt, t.entries[2].startsAt] = [t.entries[2].startsAt, t.entries[1].startsAt])],
+    ["a repeated startsAt", (t) => (t.entries[2].startsAt = t.entries[1].startsAt)],
+    ["a first entry not at generatedAt", (t) => (t.entries[0].startsAt = t.generatedAt + 1)],
+    ["expiresAt not after the last entry", (t) => (t.expiresAt = t.entries[t.entries.length - 1].startsAt)],
+    ["a span too long", (t) => (t.expiresAt = t.generatedAt + WIDGET_MAX_SPAN_MS + 1)],
+    ["an instant before 2020", (t) => (t.generatedAt = 1_500_000_000_000)],
+    ["a fractional instant", (t) => (t.expiresAt = t.expiresAt + 0.5)],
+    ["a lower-case color", (t) => (t.colors = { ...t.colors!, surface: "#f8fafc" })],
+    ["a short color", (t) => (t.colors = { ...t.colors!, accent: "#0D948" })],
+    ["colors with the System theme", (t) => (t.colorMode = "system")],
+    ["no colors with a fixed theme", (t) => (t.colors = null)],
+    ["a direction that does not match the language", (t) => (t.direction = "rtl")],
+    ["neither a count nor a line", (t) => Object.assign(t.entries[0], { count: null, line: null })],
+    ["a line of 49 characters", (t) => (t.entries[0].line = "x".repeat(49))],
+    ["a control character", (t) => (t.entries[0].line = "line\nbreak")],
+    ["a DEL character", (t) => (t.entries[0].note = "note\u007F")],
+    ["a time zone with a space", (t) => (t.timeZone = "Asia/Riyadh City")],
+    ["an unknown scene", (t) => Object.assign(t.entries[0], { scene: "noon" })],
+    ["an unknown pose", (t) => Object.assign(t.entries[0], { pose: "cheer" })],
+    ["an unknown flame", (t) => Object.assign(t.entries[0], { flame: "frozen" })],
+    ["a tier above 8", (t) => Object.assign(t.entries[0], { tier: 9 })],
+    ["an unknown level", (t) => Object.assign(t.entries[0], { level: "panic" })],
+    ["a version 2 urgency", (t) => Object.assign(t.entries[0], { urgency: "calm" })],
+    ["no level", (t) => delete (t.entries[0] as Record<string, unknown>).level],
+    ["a lineKey that is not a boolean", (t) => Object.assign(t.entries[0], { lineKey: "yes" })],
+    ["no lineKey", (t) => delete (t.entries[0] as Record<string, unknown>).lineKey],
+    ["no later", (t) => delete (t.entries[0] as Record<string, unknown>).later],
+    ["a Later of 49 characters", (t) => (t.entries[0].later = "x".repeat(49))],
+    ["no laterChip", (t) => delete (t.entries[0] as Record<string, unknown>).laterChip],
+    ["a Later chip of 17 characters", (t) => ((t.entries[0] as Record<string, unknown>).laterChip = "x".repeat(17))],
+    ["the retired kept state", (t) => Object.assign(t.entries[0], { state: "kept" })],
+    ["the retired out flame", (t) => Object.assign(t.entries[0], { flame: "out" })],
+    ["a fractional tier", (t) => Object.assign(t.entries[0], { tier: 1.5 })],
+    ["a version 1 field", (t) => Object.assign(t.entries[0], { headline: "Today's wird awaits" })],
+    ["a week of six days", (t) => (t.entries[0].week = t.entries[0].week.slice(1))],
+    ["an unknown day mark", (t) => Object.assign(t.entries[0], { week: t.entries[0].week.map((d) => ({ ...d, mark: "missed" })) })],
+    ["an unknown tap", (t) => Object.assign(t.entries[0], { tap: "settings" })],
+    ["the al-Kahf tap as the entry's tap", (t) => Object.assign(t.entries[0], { tap: "kahf" })],
+    ["an unknown line tap", (t) => Object.assign(t.entries[0], { lineTap: "home", lineDescription: "Open" })],
+    ["a line tap without its label", (t) => Object.assign(t.entries[0], { lineTap: "kahf", lineDescription: null })],
+    ["a line label without its tap", (t) => Object.assign(t.entries[0], { lineDescription: "Open" })],
+    ["a line tap without a line", (t) => Object.assign(t.entries[0], { count: "12", line: null, lineTap: "kahf", lineDescription: "Open" })],
+    ["no lineTap", (t) => delete (t.entries[0] as Record<string, unknown>).lineTap],
+    ["an unknown state", (t) => Object.assign(t.entries[0], { state: "frozen" })],
+  ];
+
+  it("rejects every invalid mutation, accepts valid v4/system variants, enforces 64KB byte cap, and counts UTF-8 bytes", () => {
+    for (const [name, change] of invalidCases) {
+      const tl = variant(change);
+      expect([name, accepts(tl)]).toEqual([name, false]);
+      expect(() => serializeWidgetTimeline(tl as WidgetTimeline)).toThrow(WidgetTimelineError);
+    }
+    for (const change of [
+      { state: "day_off", flame: "outline", tap: "home" },
+      { state: "rest", level: "rest" },
+      { state: "welcome", level: "none", flame: "lit" },
+      { state: "open_evening", level: "last", flame: "glow" },
+      { lineTap: "kahf", lineDescription: "Friday: al-Kahf. Double tap to open Surah al-Kahf.", lineKey: true },
+      { later: "Later: 4:30 PM", tier: 8 },
+    ]) {
+      expect([change, accepts(variant((t) => Object.assign(t.entries[0], change)))]).toEqual([change, true]);
+    }
+    expect(accepts(variant((t) => Object.assign(t, { colorMode: "system", colors: null })))).toBe(true);
+
+    const oversized = variant((t) => {
+      const first = t.entries[0];
+      t.entries = Array.from({ length: 64 }, (_, i) => ({
+        ...first,
+        startsAt: t.generatedAt + i * 60_000,
+        line: "ح".repeat(48),
+        note: "ح".repeat(80),
+        contentDescription: "ح".repeat(400),
+      }));
+    }) as WidgetTimeline;
+    expect(accepts(oversized)).toBe(true);
+    expect(utf8Length(JSON.stringify(oversized))).toBeGreaterThan(WIDGET_MAX_BYTES);
+    expect(() => serializeWidgetTimeline(oversized)).toThrow(/too large/);
+
+    expect([utf8Length("a"), utf8Length("ح"), utf8Length("٣"), utf8Length(" "), utf8Length("😀")]).toEqual([1, 2, 2, 3, 4]);
+  });
+});
+
+describe("engagement 4.3 levels, change points, budget, picks, and basics", () => {
+  it("enforces eager/last escalation rules, caps, rest at R_day, grace-stake last hour, and monotonic lamp tiers", () => {
+    for (const fixture of fixtures) {
+      const c = caseOf(fixture.id);
+      const kind = c.oracle.eveningKind;
+      const stakeKind = kind === "streakStake" || kind === "graceStake";
+      const times = engagementTimes(engagementClockOf(c.planner), c.today);
+      const eagerStart = Math.min(times.eveningAt?.getTime() ?? Infinity, times.sleepDayAt.getTime() - 2 * HOUR);
+      const capped = fixture.profile === "child" || fixture.showStreak === false;
+      for (const language of LANGUAGES) {
+        const tiers = c.widget[language].entries.map((e) => e.tier);
+        expect([fixture.id, tiers.every((t, i) => i === 0 || t >= tiers[i - 1])]).toEqual([fixture.id, true]);
+        for (const entry of c.widgetToday[language]) {
+          if (entry.level !== "eager") continue;
+          const where = `${fixture.id} ${language} ${new Date(entry.startsAt).toISOString()}`;
+          expect([where, stakeKind || entry.state === "make_up"]).toEqual([where, true]);
+          if (entry.state !== "make_up") expect([where, entry.startsAt >= Math.min(eagerStart, c.now.getTime())]).toEqual([where, true]);
+        }
+      }
+      if (stakeKind && c.now.getTime() < eagerStart && eagerStart < times.sleepDayAt.getTime() - HOUR) {
+        const entry = c.widgetAt("en", new Date(eagerStart))!;
+        expect([fixture.id, entry.level, entry.state]).toEqual([fixture.id, "eager", "open_evening"]);
+      }
+      if (capped) {
+        for (const entry of c.widget.en.entries) {
+          expect([fixture.id, entry.level === "eager" || entry.level === "last"]).toEqual([fixture.id, false]);
+        }
+      }
+    }
+
+    const stake = { days: days("done", "2026-09-01", "2026-11-22"), now: at(D, 15) };
+    const escalated = (tl: WidgetTimeline) => entriesOn(tl, D).filter((e) => e.level === "eager" || e.level === "last");
+    const stakeTl = build(stake);
+    expect(escalated(stakeTl).length).toBeGreaterThan(0);
+    expect(escalated(build({ ...stake, profile: "child", sleepMinutes: 20 * 60 + 30 }))).toEqual([]);
+    expect(escalated(build({ ...stake, showDeadline: false }))).toEqual([]);
+    expect(escalated(build({ ...stake, calmEvenings: true }))).toEqual([]);
+    expect(escalated(build({ ...stake, showStreak: false }))).toEqual([]);
+    expect(escalated(build({ ...stake, calmEveningsOn: (date) => date === D }))).toEqual([]);
+    expect(escalated(build({ ...stake, calmEveningsOn: (date) => date !== D })).length).toBeGreaterThan(0);
+
+    const rest = entryAt(stakeTl, at(D, 23));
+    expect(rest).toMatchObject({ state: "rest", level: "rest", pose: "sit_halo", scene: "midnight", flame: "unlit" });
+    expect(entryAt(stakeTl, at(D, 23, 59))).toEqual(rest);
+    expect(stakeTl.entries.find((e) => e.startsAt === at(D, 23).getTime())).toBeDefined();
+
+    const zaytKt = fs.readFileSync(
+      path.resolve(__dirname, "../../android/app/src/main/java/com/anonymous/hafiz/widget/WidgetZayt.kt"),
+      "utf8",
+    );
+    expect(zaytKt).toContain('"last" -> when (pose) {');
+    const lastEntries = entriesOn(stakeTl, D).filter((e) => e.level === "last");
+    expect(lastEntries.length).toBeGreaterThan(0);
+    for (const e of lastEntries) expect(e.state).toBe("open_evening");
+
+    const graceCase = caseOf("probe-at-risk-1900");
+    expect(graceCase.oracle.eveningKind).toBe("graceStake");
+    const graceLast = graceCase.widgetAt("en", new Date(graceCase.oracle.Rday.getTime() - 30 * MINUTE))!;
+    expect(graceLast).toMatchObject({ state: "open_evening", level: "last", flame: "glow", lineKey: true });
+    expect(WIDGET_POSE_SETS.eager).toContain(graceLast.pose);
+  });
+
+  it("places only named change points, snaps soft points onto reminders, handles al-Kahf, Later, Later chip, and plan notes", () => {
+    const namedTl = build({ days: days("done", "2026-11-11", "2026-11-22"), now: at(D, 0, 5) });
+    const allowed = new Set(
+      [at(D, 0, 5), at(D, 6), at(D, 12), at(D, 12, 30), at(D, 18), at(D, 21), at(D, 22), at(D, 23), at(D, 9, 30), at(D, 11, 30)].map(
+        (i) => i.getTime(),
+      ),
+    );
+    for (const entry of entriesOn(namedTl, D)) {
+      if (entry.startsAt >= at(D, 0, 5).getTime()) {
+        expect([new Date(entry.startsAt).toISOString(), allowed.has(entry.startsAt)]).toEqual([new Date(entry.startsAt).toISOString(), true]);
+      }
+    }
+
+    const snapOpts: WidgetOptions = { days: days("done", "2026-09-01", "2026-11-22"), now: at(D, 15) };
+    const plain = build(snapOpts);
+    const notifications = [at(D, 17, 55), at(D, 21, 4), at(D, 21, 56), at(D, 23, 55), at(addDays(D, 1), 12, 35)].map((i) => i.getTime());
+    const moved = build({ ...snapOpts, notificationTimes: notifications });
+    const starts = moved.entries.map((e) => e.startsAt);
+    expect(starts).toEqual(expect.arrayContaining(notifications.slice(0, 3)));
+    expect(starts).not.toContain(at(D, 18).getTime());
+    expect(entryAt(moved, at(D, 21, 56))).toMatchObject({ level: "last" });
+    expect(entryAt(plain, at(D, 22))).toMatchObject({ level: "last" });
+    expect(starts).toContain(at(addDays(D, 1), 0).getTime());
+    for (const entry of moved.entries) {
+      const near = notifications.filter((i) => i !== entry.startsAt && Math.abs(i - entry.startsAt) <= WIDGET_NOTIFICATION_CLEARANCE_MS);
+      const hard =
+        entry.startsAt === moved.generatedAt ||
+        CLOCK.minutesOf(new Date(entry.startsAt)) === 0 ||
+        (entry.state === "open_day" && CLOCK.minutesOf(new Date(entry.startsAt)) === 12 * 60 + 30);
+      expect([new Date(entry.startsAt).toISOString(), near.length === 0 || hard]).toEqual([new Date(entry.startsAt).toISOString(), true]);
+    }
+
+    const kahfOpts: WidgetOptions = { days: days("done", "2026-11-11", addDays(FRIDAY, -1)), now: at(FRIDAY, 7), prayers: prayerTimes, kahf: true };
+    const kahfTl = build(kahfOpts);
+    const maghrib = prayerTimes(FRIDAY).maghrib;
+    const morning = entryAt(kahfTl, at(FRIDAY, 8));
+    expect(morning).toMatchObject({ line: "Friday: al-Kahf", tap: "wird", lineTap: "kahf", lineKey: true });
+    expect(morning.contentDescription).toMatch(/Double tap to open today's wird\.$/);
+    expect(morning.lineDescription).toMatch(/^Friday: al-Kahf\. .*Double tap to open Surah al-Kahf\.$/);
+    expect(entryAt(kahfTl, new Date(maghrib.getTime() - MINUTE)).lineTap).toBe("kahf");
+    expect(entryAt(kahfTl, maghrib)).toMatchObject({ tap: "wird", lineTap: null, lineDescription: null });
+    expect(entryAt(kahfTl, maghrib).line).not.toBe("Friday: al-Kahf");
+    expect(entryAt(build({ ...kahfOpts, kahf: false }), at(FRIDAY, 8)).line).not.toBe("Friday: al-Kahf");
+    expect(entryAt(kahfTl, at(addDays(FRIDAY, 1), 8)).line).not.toBe("Friday: al-Kahf");
+
+    const laterTl = build({ days: days("done", "2026-11-11", "2026-11-22"), now: at(D, 15), later: { at: at(D, 16, 30), localDate: D } });
+    expect(entryAt(laterTl, at(D, 15)).later).toBe("Later: 4:30\u00a0PM");
+    expect(entryAt(laterTl, at(D, 15)).contentDescription).toContain("Later: 4:30\u00a0PM");
+    expect(laterTl.entries.map((e) => e.startsAt)).toContain(at(D, 16, 30).getTime());
+    expect(entryAt(laterTl, at(D, 16, 30)).later).toBeNull();
+    expect(entryAt(build({ days: days("done", "2026-11-11", D), now: at(D, 15), later: { at: at(D, 16, 30), localDate: D } }), at(D, 15)).later).toBeNull();
+
+    const chipOpen = { days: days("done", "2026-11-11", "2026-11-22"), laterChip: true };
+    const chipToday = entriesOn(build({ ...chipOpen, now: at(D, 7) }), D);
+    for (const e of chipToday) {
+      const offered = (e.level === "steady" || e.level === "eager") && e.state === "open_day";
+      expect([e.level, e.state, e.laterChip]).toEqual([e.level, e.state, offered ? "Later" : null]);
+    }
+    expect(chipToday.some((e) => e.laterChip === "Later")).toBe(true);
+    expect(chipToday.filter((e) => e.level === "calm" || e.level === "rest").every((e) => e.laterChip === null)).toBe(true);
+    expect(entriesOn(build({ days: days("done", "2026-11-11", D), laterChip: true, now: at(D, 15) }), D).every((e) => e.laterChip === null)).toBe(true);
+    expect(entriesOn(build({ ...chipOpen, now: at(D, 15), later: { at: at(D, 18), localDate: D } }), D).every((e) => e.laterChip === null)).toBe(true);
+    expect(entriesOn(build({ ...chipOpen, now: at(D, 15), showNumbers: false }), D).every((e) => e.laterChip === null)).toBe(true);
+    expect(entriesOn(build({ days: chipOpen.days, now: at(D, 15) }), D).every((e) => e.laterChip === null)).toBe(true);
+    expect(entriesOn(build({ ...chipOpen, now: at(D, 15), language: "ar" }), D).some((e) => e.laterChip === "لاحقًا")).toBe(true);
+
+    const planBase = { days: days("done", "2026-11-11", "2026-11-22"), now: at(D, 9) };
+    const planTl = build({ ...planBase, plan: { ...pagePlan(), moreDueAt: at(D, 14) } });
+    expect(entryAt(planTl, at(D, 9)).note).toBe("Plan 3 pages; minimum 1 page");
+    expect(entryAt(planTl, at(D, 14)).note).not.toBe("Plan 3 pages; minimum 1 page");
+    expect(entryAt(build({ ...planBase, plan: { ...pagePlan(), plan: "ayah" } }), at(D, 9)).note).not.toMatch(/Plan/);
+  });
+
+  it("stays within day/total/byte budgets for worst week and every lifecycle fixture", () => {
+    const notifications: number[] = [];
+    for (let offset = 0; offset < 7; offset += 1) {
+      const date = addDays(D, offset);
+      for (const m of [5 * 60 + 35, 9 * 60 + 25, 11 * 60 + 25, 12 * 60 + 5, 17 * 60 + 55, 20 * 60 + 55, 21 * 60 + 55, 22 * 60 + 30]) {
+        notifications.push(CLOCK.at(date, m).getTime());
+      }
+    }
+    for (const language of LANGUAGES) {
+      const timeline = buildWidgetTimelineWithPicks(
+        widgetInput({
+          days: days("done", "1999-03-01", "2026-11-21"),
+          now: at(D, 0, 30),
+          language,
+          kahf: true,
+          prayers: prayerTimes,
+          anchor: { kind: "prayer", prayer: "fajr", offsetMinutes: 20 },
+          notificationTimes: notifications,
+          later: { at: at(D, 16), localDate: D },
+          plan: { ...pagePlan(D, 604), moreDueAt: at(D, 14) },
+          minimum: { pages: 0.25, minutes: 5 },
+        }),
+      ).timeline;
+      expect(timeline.entries.length).toBeLessThanOrEqual(WIDGET_MAX_ENTRIES);
+      expect(utf8Length(JSON.stringify(timeline))).toBeLessThanOrEqual(WIDGET_MAX_BYTES);
+      expect(timeline.expiresAt - timeline.generatedAt).toBeLessThanOrEqual(WIDGET_MAX_SPAN_MS);
+      for (let offset = 0; offset < 7; offset += 1) {
+        const date = addDays(D, offset);
+        const starting = timeline.entries.filter((e) => CLOCK.dateOf(new Date(e.startsAt)) === date);
+        expect([language, date, starting.length <= WIDGET_MAX_DAY_ENTRIES]).toEqual([language, date, true]);
+      }
+      expect(timeline.expiresAt).toBe(CLOCK.at(addDays(D, 7), 0).getTime());
+      expect(() => serializeWidgetTimeline(timeline)).not.toThrow();
+    }
+
+    for (const fixture of fixtures) {
+      for (const language of LANGUAGES) {
+        const timeline = caseOf(fixture.id).widget[language];
+        expect(() => serializeWidgetTimeline(timeline)).not.toThrow();
+        const perDay = new Map<string, number>();
+        for (const e of timeline.entries) {
+          const date = caseOf(fixture.id).clock.dateOf(new Date(e.startsAt));
+          perDay.set(date, (perDay.get(date) ?? 0) + 1);
+        }
+        expect([fixture.id, Math.max(...perDay.values()) <= WIDGET_MAX_DAY_ENTRIES]).toEqual([fixture.id, true]);
+      }
+    }
+  });
+
+  it("preserves stored picks, calm-to-steady consistency, 10-day variety, and am/pm done slots (3.9, D-10, WP-10)", () => {
+    const input = widgetInput({ days: days("done", "2026-11-11", "2026-11-22"), now: at(D, 9) });
+    const first = buildWidgetTimelineWithPicks(input);
+    expect(first.picks.length).toBeGreaterThan(0);
+    const calm = first.picks.find((p) => p.date === D && p.slot === "steady")!;
+    const picks = new Map(first.picks.map((p) => [`${p.date}|${p.slot}`, p.key]));
+    expect(buildWidgetTimeline({ ...input, picks })).toEqual(first.timeline);
+    const other = calm.key === "w.steady.z3" ? "w.steady.z5" : "w.steady.z3";
+    expect(entryAt(buildWidgetTimeline({ ...input, picks: new Map([[`${D}|steady`, other]]) }), at(D, 9)).line).toBe(
+      other === "w.steady.z3" ? "Today's drop: 1\u00a0page" : "Slick: 1\u00a0page",
+    );
+    expect(entryAt(buildWidgetTimeline({ ...input, picks: new Map([[`${D}|steady`, "w.done.z1"]]) }), at(D, 9)).line).toBe(
+      entryAt(first.timeline, at(D, 9)).line,
+    );
+
+    const keysBySlot = new Map<string, string[]>();
+    for (const p of first.picks) keysBySlot.set(p.slot, [...(keysBySlot.get(p.slot) ?? []), p.key]);
+    for (const [slot, keys] of keysBySlot) {
+      if (new Set(keys).size > 1) expect({ slot, repeats: keys.length - new Set(keys).size }).toEqual({ slot, repeats: 0 });
+    }
+    expect(new Set(keysBySlot.get("steady")).size).toBe(keysBySlot.get("steady")!.length);
+    expect(keysBySlot.get("steady")!.length).toBeGreaterThan(2);
+    const next = buildWidgetTimelineWithPicks({ ...input, shown: first.picks.map((p) => ({ key: p.key, date: addDays(p.date, -7) })) });
+    const published = new Set(first.picks.filter((p) => p.slot === "steady").map((p) => p.key));
+    expect(published.has(next.picks.find((p) => p.date === D && p.slot === "steady")!.key)).toBe(false);
+    expect(entryAt(next.timeline, at(D, 9)).line).not.toBe(entryAt(first.timeline, at(D, 9)).line);
+
+    const nov29: LocalDate = "2026-11-29";
+    const nov29In = widgetInput({ days: days("done", "2026-11-17", "2026-11-28"), now: at(nov29, 8) });
+    const nov29First = buildWidgetTimelineWithPicks(nov29In);
+    const am = entryAt(nov29First.timeline, at(nov29, 9));
+    const pmEntry = entryAt(nov29First.timeline, at(nov29, 19));
+    expect([am.level, pmEntry.level]).toEqual(["calm", "steady"]);
+    expect(am.line).toMatch(/1\u00a0page/);
+    expect(pmEntry.line).toBe(am.line);
+    const nov29Replan = buildWidgetTimeline({
+      ...nov29In,
+      now: at(nov29, 9),
+      picks: new Map(nov29First.picks.map((p) => [`${p.date}|${p.slot}`, p.key])),
+    });
+    expect(entryAt(nov29Replan, at(nov29, 19)).line).toBe(am.line);
+
+    const doneIn = (now: Date, through: LocalDate = D) => widgetInput({ days: days("done", "2026-11-16", through), now, showZayt: true });
+    const AM_LINE = "w.done.z12";
+    const morningDone = buildWidgetTimelineWithPicks({ ...doneIn(at(D, 7)), picks: new Map([[`${D}|done`, AM_LINE]]) });
+    const beforeLine = entryAt(morningDone.timeline, at(D, 9)).line;
+    const afterLine = entryAt(morningDone.timeline, at(D, 15)).line;
+    expect(afterLine).not.toBe(beforeLine);
+    const todayPicks = morningDone.picks.filter((p) => p.date === D);
+    expect(todayPicks.find((p) => p.slot === "done")?.key).toBe(AM_LINE);
+    const pmPick = todayPicks.find((p) => p.slot === "done:pm")!;
+    expect(pmPick.key).not.toBe(AM_LINE);
+
+    const noonDone = buildWidgetTimelineWithPicks({ ...doneIn(at(D, 14)), picks: new Map([[`${D}|done`, AM_LINE]]) });
+    const noonToday = noonDone.picks.filter((p) => p.date === D);
+    expect(noonToday.filter((p) => p.slot === "done")).toEqual([]);
+    expect(noonToday.find((p) => p.slot === "done:pm")?.key).toBe(pmPick.key);
+    expect(entryAt(noonDone.timeline, at(D, 15)).line).toBe(afterLine);
+
+    const altPm = pmPick.key === "w.done.z5" ? "w.done.z6" : "w.done.z5";
+    const pmReplan = buildWidgetTimelineWithPicks({
+      ...doneIn(at(D, 14)),
+      picks: new Map([
+        [`${D}|done`, AM_LINE],
+        [`${D}|done:pm`, altPm],
+      ]),
+    });
+    expect(pmReplan.picks.filter((p) => p.date === D && p.slot.startsWith("done"))).toEqual([{ date: D, slot: "done:pm", key: altPm }]);
+
+    const tomorrow = addDays(D, 1);
+    const nextDay = buildWidgetTimelineWithPicks({
+      ...doneIn(at(tomorrow, 7), tomorrow),
+      shown: morningDone.picks.map((p) => ({ key: p.key, date: p.date })),
+    });
+    const nextDone = nextDay.picks.filter((p) => p.date === tomorrow && p.slot.startsWith("done"));
+    expect(nextDone.length).toBeGreaterThan(0);
+    for (const p of nextDone) expect([AM_LINE, pmPick.key]).not.toContain(p.key);
+  });
+
+  it("handles expiry/neutral selection, Arabic RTL digits, Zayt/numbers off, lighter-week rollover, and full lifetime count", () => {
+    const basic = build({ days: days("done", "2026-11-11", "2026-11-22") });
+    expect(basic.expiresAt).toBe(CLOCK.at(addDays(D, 7), 0).getTime());
+    expect(selectWidgetEntry(basic, at(D, 10).getTime(), false)).toEqual({ kind: "neutral", reason: "zone" });
+    expect(selectWidgetEntry(basic, at(D, 8).getTime(), true)).toEqual({ kind: "neutral", reason: "early" });
+    expect(selectWidgetEntry(basic, basic.expiresAt, true)).toEqual({ kind: "neutral", reason: "expired" });
+
+    const ar = build({ days: days("done", "2026-11-11", "2026-11-22"), language: "ar", plan: pagePlan() });
+    expect(ar.direction).toBe("rtl");
+    for (const e of ar.entries) for (const t of entryTexts(e)) expect([t, /[0-9]/.test(t)]).toEqual([t, false]);
+
+    const minimal = build({
+      days: days("done", "2026-11-11", "2026-11-22"),
+      showZayt: false,
+      showNumbers: false,
+      plan: pagePlan(),
+      later: { at: at(D, 16), localDate: D },
+    });
+    expect(entryAt(minimal, at(D, 10)).later).toBeNull();
+    for (const e of minimal.entries) {
+      expect(e.pose).toBeNull();
+      expect(e.count).toBeNull();
+      if (!e.state.startsWith("earn_back")) for (const t of entryTexts(e)) expect([t, /\d/.test(t)]).toEqual([t, false]);
+    }
+
+    const lighterTl = build({
+      days: days("done", "2026-11-11", "2026-11-22"),
+      plan: pagePlan(),
+      minimum: { pages: 1, minutes: 5 },
+      lighter: { minimum: { pages: 0.5, minutes: 3 }, until: addDays(D, 1), previous: { pages: 1, minutes: 5 } },
+    });
+    const textsOn = (date: LocalDate) => entriesOn(lighterTl, date).flatMap(entryTexts).join(" | ").replace(/\u00a0/g, " ");
+    expect(textsOn(D)).toContain("half a page");
+    expect(textsOn(addDays(D, 1))).toContain("half a page");
+    for (let o = 2; o < 7; o += 1) expect(textsOn(addDays(D, o))).not.toContain("half a page");
+    expect(textsOn(addDays(D, 2))).toContain(": 1 page");
+
+    expect(entryAt(build({ days: days("done", "2026-05-08", "2026-11-22") }), at(D, 9)).note).toBe("199 wird days so far");
+  });
+});

@@ -1,26 +1,30 @@
 import React from "react";
-import { act, fireEvent, render } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { Platform } from "react-native";
 import { GradingButtons } from "@/components/flashcards/GradingButtons";
 import { HifzSetupFlow, setupSavedNotice } from "@/components/hifz/HifzSetupFlow";
+import { HIDDEN, RecitationPage } from "@/components/hifz/RecitationPage";
 import type { AppDatabase } from "@/lib/database/types";
 import { Rating } from "@/lib/fsrs/scheduler";
+import { buildRecitationPage } from "@/lib/hifz/page-data";
 import { applyPreset, DEFAULT_HIFZ_PLAN, type HifzPlan } from "@/lib/hifz/plan";
 import { applyHifzSetup } from "@/lib/hifz/setup";
 import { strings } from "@/lib/i18n/strings";
 import { interpolate } from "@/lib/i18n/useStrings";
 import { formatClockMinutesForDisplay } from "@/lib/notifications/clock";
 import { DirectionProvider } from "@/lib/ui/direction";
+import { deferred } from "@/tests/jest/async";
+import { makeSettings } from "@/tests/jest/settings";
 
-const mockSettings = {
-  isDark: false,
-  isRTL: false,
-  uiLanguage: "en",
-  effectiveTheme: "white",
-  themeColors: { surface: "#ffffff", surfaceLow: "#f8fafc", surfaceMid: "#f4f4f5", surfaceHigh: "#e5e7eb", surfaceDim: "#d1d5db", surfaceBright: "#ffffff" },
-};
-// The prayer-times form needs the app database; the flow under test only needs it to render.
+const mockSettings = makeSettings({ effectiveTheme: "white" });
+
+jest.mock("@/lib/fonts/loader", () => ({
+  quranPageFontName: () => "test-page-font",
+  quranPageFontPaletteStyle: () => null,
+  quranPageMarkerFontPaletteStyle: () => null,
+}));
+jest.mock("@/lib/fonts/use-quran-page-font", () => ({ useQuranPageFontReady: () => true }));
 jest.mock("@/components/notifications/PrayerTimesSetup", () => ({ PrayerTimesSetup: () => null }));
-// Saving writes the plan and the memorized portion; these tests check the plan the flow hands over.
 jest.mock("@/lib/hifz/setup", () => ({ applyHifzSetup: jest.fn(async () => ({ declaredPages: 0 })) }));
 jest.mock("@/lib/settings/context", () => {
   const actual = jest.requireActual<typeof import("@/lib/settings/context")>("@/lib/settings/context");
@@ -28,107 +32,180 @@ jest.mock("@/lib/settings/context", () => {
 });
 
 const s = strings.en;
+const emptyDb = { getAllAsync: jest.fn(async () => []) } as unknown as AppDatabase;
 
-describe("GradingButtons rubric caption (GRD-02, GRD-03)", () => {
-  it("names the suggested grade and the support cap, and keeps the plain flashcard row without them", () => {
-    const view = render(
-      <GradingButtons onGrade={jest.fn()} previews={{}} isDark={false} s={s} proposed={Rating.Good} maxRating={Rating.Good} />,
-    );
+async function renderSetup(
+  opts: { db?: AppDatabase; initialPlan?: HifzPlan | null; language?: "en" | "ar"; onDone?: jest.Mock; steps?: number } = {},
+) {
+  const language = opts.language ?? "en";
+  const text = strings[language];
+  const view = render(
+    <DirectionProvider dir={language === "ar" ? "rtl" : "ltr"}>
+      <HifzSetupFlow
+        db={opts.db ?? emptyDb}
+        language={language}
+        isDark={false}
+        s={text}
+        initialPlan={opts.initialPlan ?? null}
+        onDone={opts.onDone ?? jest.fn()}
+        onCancel={jest.fn()}
+      />
+    </DirectionProvider>,
+  );
+  await act(async () => {});
+  for (let i = 0; i < (opts.steps ?? 0); i += 1) fireEvent.press(view.getByText(text.hifzContinue));
+  return view;
+}
+
+async function saveSetup(view: ReturnType<typeof render>, extraContinues = 0) {
+  for (let i = 0; i < extraContinues; i += 1) fireEvent.press(view.getByText(s.hifzContinue));
+  await act(async () => {
+    fireEvent.press(view.getByText(s.hifzSaveMemorized));
+  });
+  return jest.mocked(applyHifzSetup).mock.calls.at(-1)![1];
+}
+
+describe("RecitationPage accessibility, cloze and web layout", () => {
+  const glyphs = "\ue001 \ue002 \ue003";
+  const text = "بِسْمِ ٱللَّهِ";
+  const page = buildRecitationPage(1, [{ surah: 1, ayah: 1, text_qcf2: glyphs, text_uthmani: text }], [], { "1": glyphs });
+  const baseProps = { page, surahNames: new Map<number, string>(), width: 350, isDark: false, wordLabel: () => "1:1" };
+  const shown = { ...HIDDEN, all: true };
+
+  it("exposes Unicode for readable lines, respects cues/cloze/unaligned ayahs, and handles word marks", () => {
+    const { rerender } = render(<RecitationPage {...baseProps} level={0} reveal={shown} />);
+    expect(screen.getByLabelText(text)).toBeOnTheScreen();
+    expect(screen.queryByText(glyphs)).toBeNull();
+    expect(screen.getByText(glyphs, { includeHiddenElements: true })).toHaveStyle({ fontFamily: "test-page-font" });
+
+    // Cues and cloze privacy across levels.
+    rerender(<RecitationPage {...baseProps} level={1} reveal={HIDDEN} />);
+    expect(screen.getByLabelText("بِ ٱ")).toBeOnTheScreen();
+    const cloze = { surah: 1, ayah: 1, wordPos: 2 };
+    rerender(<RecitationPage {...baseProps} level={1} reveal={HIDDEN} cloze={cloze} />);
+    expect(screen.getByLabelText("بِ")).toBeOnTheScreen();
+    expect(screen.queryByLabelText(/ٱ/)).toBeNull();
+    rerender(<RecitationPage {...baseProps} level={0} reveal={HIDDEN} cloze={cloze} />);
+    expect(screen.getByLabelText("بِسْمِ")).toBeOnTheScreen();
+    expect(screen.queryByLabelText(/ٱ/)).toBeNull();
+    rerender(<RecitationPage {...baseProps} level={4} reveal={HIDDEN} />);
+    expect(screen.queryByLabelText(/ب|ٱ/)).toBeNull();
+
+    // Word marking via accessibilityTap and visible glyph press.
+    const onWordPress = jest.fn();
+    const key = "1:1:1:0";
+    rerender(<RecitationPage {...baseProps} level={4} reveal={shown} marked={new Set([key])} onWordPress={onWordPress} />);
+    const btn = screen.getByRole("button", { name: "بِسْمِ, 1:1", selected: true });
+    expect(screen.getAllByRole("button")).toHaveLength(2);
+    fireEvent(btn, "accessibilityTap");
+    fireEvent.press(screen.getByText("\ue001", { includeHiddenElements: true }));
+    expect(onWordPress).toHaveBeenCalledTimes(2);
+    expect(onWordPress).toHaveBeenNthCalledWith(1, page.lines[0].tokens[0], key);
+    expect(onWordPress).toHaveBeenNthCalledWith(2, page.lines[0].tokens[0], key);
+
+    // Unaligned ayah readable only when whole ayah is visible.
+    const unaligned = buildRecitationPage(1, [{ surah: 1, ayah: 1, text_qcf2: glyphs, text_uthmani: "بِسْمِ" }], [], { "1": "\ue001", "2": "\ue002 \ue003" });
+    rerender(<RecitationPage {...baseProps} page={unaligned} level={0} reveal={shown} />);
+    expect(screen.getByLabelText("بِسْمِ")).toBeOnTheScreen();
+    rerender(<RecitationPage {...baseProps} page={unaligned} level={0} reveal={shown} lineNumbers={new Set([1])} />);
+    expect(screen.queryByLabelText("بِسْمِ")).toBeNull();
+    rerender(<RecitationPage {...baseProps} page={unaligned} level={4} reveal={{ ...HIDDEN, count: 1 }} />);
+    expect(screen.queryByLabelText("بِسْمِ")).toBeNull();
+  });
+
+  it("keeps neighboring web glyphs in printed positions while revealing only the selected ayah", () => {
+    const platform = jest.replaceProperty(Platform, "OS", "web");
+    try {
+      const nextGlyphs = "\ue004 \ue005";
+      const line = `${glyphs} ${nextGlyphs}`;
+      const shared = buildRecitationPage(
+        1,
+        [
+          { surah: 1, ayah: 1, text_qcf2: glyphs, text_uthmani: text },
+          { surah: 2, ayah: 1, text_qcf2: nextGlyphs, text_uthmani: "الٓمٓ" },
+        ],
+        [],
+        { "1": line },
+      );
+      render(<RecitationPage {...baseProps} page={shared} level={4} reveal={shown} ayahs={[{ surah: 1, ayah: 1 }]} />);
+      const printed = { includeHiddenElements: true };
+      expect(screen.getByText(line, printed)).toHaveStyle({ fontFamily: "test-page-font" });
+      expect(screen.getByText("\ue001", printed)).not.toHaveStyle({ opacity: 0 });
+      for (const glyph of nextGlyphs.split(" ")) expect(screen.getByText(glyph, printed)).toHaveStyle({ opacity: 0 });
+      expect(screen.getByText(text)).toBeOnTheScreen();
+      expect(screen.queryByText("الٓمٓ")).toBeNull();
+    } finally {
+      platform.restore();
+    }
+  });
+});
+
+describe("GradingButtons rubric and setupSavedNotice (GRD-02/03, 7.6)", () => {
+  it("shows suggested grade and support cap when provided, and omits them for plain flashcards", () => {
+    const view = render(<GradingButtons onGrade={jest.fn()} previews={{}} isDark={false} s={s} proposed={Rating.Good} maxRating={Rating.Good} />);
     expect(view.getByText(`${s.hifzSuggestedGrade}: ${s.flashcardsGood}`)).toBeTruthy();
     expect(view.getByText(`With this support, the highest grade is ${s.flashcardsGood}.`)).toBeTruthy();
     expect(view.getByRole("button", { name: s.flashcardsEasy }).props.accessibilityState).toMatchObject({ disabled: true });
 
-    const plain = render(<GradingButtons onGrade={jest.fn()} previews={{}} isDark={false} s={s} />);
-    expect(plain.queryByText(new RegExp(s.hifzSuggestedGrade))).toBeNull();
-    expect(plain.queryByText(/highest grade/)).toBeNull();
+    view.rerender(<GradingButtons onGrade={jest.fn()} previews={{}} isDark={false} s={s} />);
+    expect(view.queryByText(new RegExp(s.hifzSuggestedGrade))).toBeNull();
+    expect(view.queryByText(/highest grade/)).toBeNull();
   });
-});
 
-describe("HifzSetupFlow Not now", () => {
-  const db = { getAllAsync: jest.fn(async () => []) } as unknown as AppDatabase;
-
-  async function renderFlow() {
-    const view = render(
-      <DirectionProvider dir="ltr">
-        <HifzSetupFlow db={db} language="en" isDark={false} s={s} initialPlan={null} onDone={jest.fn()} onCancel={jest.fn()} />
-      </DirectionProvider>,
+  it("reports only what a saved plan changes", () => {
+    const base = { plan: DEFAULT_HIFZ_PLAN, declaredPages: 0, migratedPages: 0, firstPlan: false, unitSwitched: false, unitChanged: false, repetitionsChanged: false };
+    expect(setupSavedNotice({ ...base, firstPlan: true }, s, "en")).toBe(s.hifzPlanSavedFirst);
+    expect(setupSavedNotice(base, s, "en")).toBe(s.hifzPlanSavedReview);
+    expect(setupSavedNotice({ ...base, repetitionsChanged: true }, s, "en")).toBe(s.hifzPlanSaved);
+    expect(setupSavedNotice({ ...base, repetitionsChanged: true, plan: { ...DEFAULT_HIFZ_PLAN, method: "review_only" } }, s, "en")).toBe(s.hifzPlanSavedReview);
+    expect(setupSavedNotice({ ...base, unitSwitched: true, migratedPages: 3 }, s, "en")).toBe(
+      "Plan saved. 3 pages you reviewed ayah by ayah now review as whole pages. Their schedule is kept.",
     );
-    // Let the surah list load settle before interacting.
-    await act(async () => {});
-    return view;
-  }
-
-  it("skips a step without keeping the change made on it", async () => {
-    const view = await renderFlow();
-    fireEvent.press(view.getByText(s.hifzContinue));
-
-    // Memorized portion: choose juz 30, then skip the step.
-    fireEvent.press(view.getByLabelText("Juz 30"));
-    expect(view.getByLabelText("Juz 30").props.accessibilityState).toMatchObject({ checked: true });
-    fireEvent.press(view.getByText(s.hifzNotNow));
-
-    // Review tracks: choose ayah cards, then skip the step.
-    fireEvent.press(view.getByText(s.hifzUnitAyah));
-    fireEvent.press(view.getByText(s.hifzNotNow));
-
-    // Going back shows both steps as they were before the skipped changes.
-    fireEvent.press(view.getByText(s.hifzBack));
-    expect(view.getByRole("radio", { name: new RegExp(s.hifzUnitPage) }).props.accessibilityState).toMatchObject({ checked: true });
-    expect(view.getByRole("radio", { name: new RegExp(s.hifzUnitAyah) }).props.accessibilityState).toMatchObject({ checked: false });
-    fireEvent.press(view.getByText(s.hifzBack));
-    expect(view.getByLabelText("Juz 30").props.accessibilityState).toMatchObject({ checked: false });
-  });
-
-  it("states the chosen time in the intention line", async () => {
-    const view = await renderFlow();
-    for (let step = 0; step < 5; step += 1) fireEvent.press(view.getByText(s.hifzContinue));
-    expect(view.getByText(/^I'll start my wird after Fajr\. A fixed time makes the habit easier/)).toBeTruthy();
-    fireEvent.press(view.getByText(interpolate(s.hifzWhenEvening, { time: formatClockMinutesForDisplay(20 * 60, "en") })));
-    expect(view.getByText(/^I'll start my wird in the evening\./)).toBeTruthy();
+    expect(setupSavedNotice({ ...base, unitSwitched: true, plan: { ...DEFAULT_HIFZ_PLAN, unit: "ayah" } }, s, "en")).toBe(s.hifzPlanSavedToAyat);
+    expect(setupSavedNotice({ ...base, unitChanged: true, plan: { ...DEFAULT_HIFZ_PLAN, unit: "half" } }, s, "en")).toBe(s.hifzPlanSavedUnitHalf);
   });
 });
 
-describe("HifzSetupFlow when step and the second sitting (START-02, REMIND-07)", () => {
+describe("HifzSetupFlow when step, second sitting, default pace and Not now (START-02, REMIND-07)", () => {
   const MAGHRIB = { kind: "prayer", prayer: "maghrib", offsetMinutes: 20 };
   const morning = interpolate(s.hifzWhenMorning, { time: formatClockMinutesForDisplay(8 * 60, "en") });
   const evening = interpolate(s.hifzWhenEvening, { time: formatClockMinutesForDisplay(20 * 60, "en") });
-  /** No saved prayer location, so prayer chips use the fallback clock times. */
   const dbWith = (saved: string | null = null) =>
     ({
       getAllAsync: jest.fn(async (sql: string) =>
         sql.includes("user_settings") && saved !== null ? [{ key: "notif_pref_review_anchor", value: saved }] : [],
       ),
     }) as unknown as AppDatabase;
-
-  beforeEach(() => jest.mocked(applyHifzSetup).mockClear());
-
-  async function openWhen(db: AppDatabase = dbWith()) {
-    const view = render(
-      <DirectionProvider dir="ltr">
-        <HifzSetupFlow db={db} language="en" isDark={false} s={s} initialPlan={null} onDone={jest.fn()} onCancel={jest.fn()} />
-      </DirectionProvider>,
-    );
-    await act(async () => {});
-    for (let step = 0; step < 5; step += 1) fireEvent.press(view.getByText(s.hifzContinue));
-    return view;
-  }
-  async function saved(view: ReturnType<typeof render>) {
-    await act(async () => {
-      fireEvent.press(view.getByText(s.hifzSaveMemorized));
-    });
-    return jest.mocked(applyHifzSetup).mock.calls.at(-1)![1];
-  }
-  const reviewSwitch = (view: ReturnType<typeof render>) => view.getByRole("switch", { name: s.notifReviewTitle });
-  // The main sitting's seven chips come first, then the second sitting's seven while it is on.
-  const mainChip = (view: ReturnType<typeof render>, name: string) => view.getAllByRole("radio", { name })[0];
-  const reviewChip = (view: ReturnType<typeof render>, name: string) => {
-    const chips = view.getAllByRole("radio", { name });
+  const reviewSwitch = (v: ReturnType<typeof render>) => v.getByRole("switch", { name: s.notifReviewTitle });
+  const mainChip = (v: ReturnType<typeof render>, name: string) => v.getAllByRole("radio", { name })[0];
+  const reviewChip = (v: ReturnType<typeof render>, name: string) => {
+    const chips = v.getAllByRole("radio", { name });
     expect(chips).toHaveLength(2);
     return chips[1];
   };
 
-  it("groups the main chips, names the clock times, and starts with the second sitting off", async () => {
-    const view = await openWhen();
+  beforeEach(() => jest.mocked(applyHifzSetup).mockClear());
+
+  it("drops skipped step edits on Not now and updates intention line with chosen time", async () => {
+    const view = await renderSetup({ steps: 1 });
+    fireEvent.press(view.getByLabelText("Juz 30"));
+    expect(view.getByLabelText("Juz 30").props.accessibilityState).toMatchObject({ checked: true });
+    fireEvent.press(view.getByText(s.hifzNotNow));
+    fireEvent.press(view.getByText(s.hifzUnitAyah));
+    fireEvent.press(view.getByText(s.hifzNotNow));
+    fireEvent.press(view.getByText(s.hifzBack));
+    expect(view.getByRole("radio", { name: new RegExp(s.hifzUnitPage) }).props.accessibilityState).toMatchObject({ checked: true });
+    expect(view.getByRole("radio", { name: new RegExp(s.hifzUnitAyah) }).props.accessibilityState).toMatchObject({ checked: false });
+    fireEvent.press(view.getByText(s.hifzBack));
+    expect(view.getByLabelText("Juz 30").props.accessibilityState).toMatchObject({ checked: false });
+    for (let i = 0; i < 4; i += 1) fireEvent.press(view.getByText(s.hifzContinue));
+    expect(view.getByText(/^I'll start my wird after Fajr\. A fixed time makes the habit easier/)).toBeTruthy();
+    fireEvent.press(view.getByText(evening));
+    expect(view.getByText(/^I'll start my wird in the evening\./)).toBeTruthy();
+  });
+
+  it("handles second sitting defaults, prayer/clock constraints, disabled states and prayer-times row", async () => {
+    const view = await renderSetup({ db: dbWith(), steps: 5 });
     expect(view.getByText(s.hifzWhenTitle)).toBeTruthy();
     expect(view.getByText(s.hifzWhenAfterPrayerGroup)).toBeTruthy();
     expect(view.getByText(s.hifzWhenSetTimeGroup)).toBeTruthy();
@@ -136,11 +213,9 @@ describe("HifzSetupFlow when step and the second sitting (START-02, REMIND-07)",
     expect(mainChip(view, "After Fajr").props.accessibilityState).toMatchObject({ checked: true });
     expect(reviewSwitch(view).props.accessibilityState).toMatchObject({ checked: false });
     expect(view.getByText(s.notifReviewHint)).toBeTruthy();
-    expect("reviewAnchor" in (await saved(view))).toBe(false);
-  });
+    expect("reviewAnchor" in (await saveSetup(view))).toBe(false);
 
-  it("turns on after Maghrib for a Fajr main, offers only later chips, and saves with the plan", async () => {
-    const view = await openWhen();
+    // Turning on after Fajr -> Maghrib checked, Fajr disabled, morning enabled, picking Isha saves it.
     fireEvent.press(reviewSwitch(view));
     expect(reviewSwitch(view).props.accessibilityState).toMatchObject({ checked: true });
     expect(reviewChip(view, "After Maghrib").props.accessibilityState).toMatchObject({ checked: true });
@@ -148,533 +223,339 @@ describe("HifzSetupFlow when step and the second sitting (START-02, REMIND-07)",
     expect(reviewChip(view, morning).props.accessibilityState).toMatchObject({ disabled: false });
     expect(view.getByText(s.notifReviewSkipNote)).toBeTruthy();
     fireEvent.press(reviewChip(view, "After Isha"));
-    expect((await saved(view)).reviewAnchor).toEqual({ kind: "prayer", prayer: "isha", offsetMinutes: 20 });
-  });
+    expect((await saveSetup(view)).reviewAnchor).toEqual({ kind: "prayer", prayer: "isha", offsetMinutes: 20 });
+    view.unmount();
 
-  it("offers only Isha after a Maghrib main, so 20:00 is disabled", async () => {
-    const view = await openWhen();
-    fireEvent.press(mainChip(view, "After Maghrib"));
-    fireEvent.press(reviewSwitch(view));
-    expect(reviewChip(view, "After Isha").props.accessibilityState).toMatchObject({ checked: true, disabled: false });
-    const reviewChips = view.getAllByRole("radio").slice(7);
-    expect(reviewChips).toHaveLength(7);
-    expect(reviewChips.filter((chip) => !chip.props.accessibilityState.disabled)).toHaveLength(1);
-    expect(reviewChip(view, evening).props.accessibilityState).toMatchObject({ disabled: true });
-  });
+    // Clock main hides prayer-times row; turning second sitting on brings it back.
+    const cView = await renderSetup({ db: dbWith(), steps: 5 });
+    fireEvent.press(mainChip(cView, morning));
+    expect(cView.queryByText(s.notifPrayerTimesOptional)).toBeNull();
+    fireEvent.press(reviewSwitch(cView));
+    expect(reviewChip(cView, "After Maghrib").props.accessibilityState).toMatchObject({ checked: true });
+    expect(cView.getByText(s.notifPrayerTimesOptional)).toBeTruthy();
+    cView.unmount();
 
-  it("keeps the switch off with a reason after Isha or 20:00", async () => {
-    for (const choose of [(view: ReturnType<typeof render>) => fireEvent.press(mainChip(view, "After Isha")), (view: ReturnType<typeof render>) => fireEvent.press(mainChip(view, evening))]) {
-      const view = await openWhen();
-      choose(view);
-      expect(reviewSwitch(view).props.accessibilityState).toMatchObject({ checked: false, disabled: true });
-      expect(view.getByText(s.notifReviewNeedsEarlier)).toBeTruthy();
-      view.unmount();
+    // Maghrib main allows only After Isha (evening disabled).
+    const mView = await renderSetup({ db: dbWith(), steps: 5 });
+    fireEvent.press(mainChip(mView, "After Maghrib"));
+    fireEvent.press(reviewSwitch(mView));
+    expect(reviewChip(mView, "After Isha").props.accessibilityState).toMatchObject({ checked: true, disabled: false });
+    const rChips = mView.getAllByRole("radio").slice(7);
+    expect(rChips).toHaveLength(7);
+    expect(rChips.filter((c) => !c.props.accessibilityState.disabled)).toHaveLength(1);
+    expect(reviewChip(mView, evening).props.accessibilityState).toMatchObject({ disabled: true });
+    mView.unmount();
+
+    // Isha or evening main disables switch with reason.
+    for (const label of ["After Isha", evening]) {
+      const v = await renderSetup({ db: dbWith(), steps: 5 });
+      fireEvent.press(mainChip(v, label));
+      expect(reviewSwitch(v).props.accessibilityState).toMatchObject({ checked: false, disabled: true });
+      expect(v.getByText(s.notifReviewNeedsEarlier)).toBeTruthy();
+      v.unmount();
     }
   });
 
-  it("loads a saved second sitting and writes it only when this setup changes it", async () => {
-    const view = await openWhen(dbWith(JSON.stringify(MAGHRIB)));
+  it("loads saved second sitting values, handles load failures, custom clock, main moving past it, and Arabic RTL", async () => {
+    const view = await renderSetup({ db: dbWith(JSON.stringify(MAGHRIB)), steps: 5 });
     expect(reviewSwitch(view).props.accessibilityState).toMatchObject({ checked: true });
     expect(reviewChip(view, "After Maghrib").props.accessibilityState).toMatchObject({ checked: true });
-    expect("reviewAnchor" in (await saved(view))).toBe(false);
-    fireEvent.press(reviewSwitch(view));
-    expect((await saved(view)).reviewAnchor).toBeNull();
-
-    const off = await openWhen(dbWith("off"));
-    expect(reviewSwitch(off).props.accessibilityState).toMatchObject({ checked: false });
-    expect("reviewAnchor" in (await saved(off))).toBe(false);
-  });
-
-  it("still saves a second sitting the user chose when the saved one failed to load", async () => {
-    const failing = () =>
-      ({
-        getAllAsync: jest.fn(async (sql: string) => {
-          if (sql.includes("user_settings")) throw new Error("locked");
-          return [];
-        }),
-      }) as unknown as AppDatabase;
-    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      const untouched = await openWhen(failing());
-      expect("reviewAnchor" in (await saved(untouched))).toBe(false);
-      untouched.unmount();
-
-      const view = await openWhen(failing());
-      fireEvent.press(reviewSwitch(view));
-      expect((await saved(view)).reviewAnchor).toEqual(MAGHRIB);
-    } finally {
-      warn.mockRestore();
-    }
-  });
-
-  it("shows a saved clock time that no chip names", async () => {
-    const view = await openWhen(dbWith(JSON.stringify({ kind: "clock", minutes: 21 * 60 + 15 })));
-    expect(reviewSwitch(view).props.accessibilityState).toMatchObject({ checked: true });
-    expect(view.getByText(interpolate(s.notifClockValue, { time: formatClockMinutesForDisplay(21 * 60 + 15, "en") }))).toBeTruthy();
-  });
-
-  it("keeps a saved second sitting when the main time moves past it, with the skip note, and can turn it off", async () => {
-    const view = await openWhen(dbWith(JSON.stringify(MAGHRIB)));
+    expect("reviewAnchor" in (await saveSetup(view))).toBe(false);
+    // Moving main past saved Maghrib keeps it with skip note, and turning off saves null.
     fireEvent.press(mainChip(view, "After Isha"));
     expect(reviewSwitch(view).props.accessibilityState).toMatchObject({ checked: true, disabled: false });
     expect(reviewChip(view, "After Maghrib").props.accessibilityState).toMatchObject({ checked: true, disabled: true });
     expect(view.getByText(s.notifReviewSkipNote)).toBeTruthy();
-    expect("reviewAnchor" in (await saved(view))).toBe(false);
+    expect("reviewAnchor" in (await saveSetup(view))).toBe(false);
     fireEvent.press(reviewSwitch(view));
-    expect((await saved(view)).reviewAnchor).toBeNull();
+    expect((await saveSetup(view)).reviewAnchor).toBeNull();
+    view.unmount();
+
+    const off = await renderSetup({ db: dbWith("off"), steps: 5 });
+    expect(reviewSwitch(off).props.accessibilityState).toMatchObject({ checked: false });
+    expect("reviewAnchor" in (await saveSetup(off))).toBe(false);
+    off.unmount();
+
+    const clock = await renderSetup({ db: dbWith(JSON.stringify({ kind: "clock", minutes: 21 * 60 + 15 })), steps: 5 });
+    expect(reviewSwitch(clock).props.accessibilityState).toMatchObject({ checked: true });
+    expect(clock.getByText(interpolate(s.notifClockValue, { time: formatClockMinutesForDisplay(21 * 60 + 15, "en") }))).toBeTruthy();
+    clock.unmount();
+
+    // Failed settings load: untouched omits reviewAnchor; toggled saves MAGHRIB.
+    const failing = () =>
+      ({ getAllAsync: jest.fn(async (sql: string) => { if (sql.includes("user_settings")) throw new Error("locked"); return []; }) }) as unknown as AppDatabase;
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const untouched = await renderSetup({ db: failing(), steps: 5 });
+      expect("reviewAnchor" in (await saveSetup(untouched))).toBe(false);
+      untouched.unmount();
+      const toggled = await renderSetup({ db: failing(), steps: 5 });
+      fireEvent.press(reviewSwitch(toggled));
+      expect((await saveSetup(toggled)).reviewAnchor).toEqual(MAGHRIB);
+      toggled.unmount();
+    } finally {
+      warn.mockRestore();
+    }
+
+    // Arabic RTL copy.
+    const arView = await renderSetup({ db: dbWith(), language: "ar", steps: 5 });
+    expect(arView.getByText("متى تجلس لوِردك؟")).toBeTruthy();
+    expect(arView.getByText(/^سأبدأ وِردي بعد الفجر\. الوقت الثابت يجعل العادة أيسر/)).toBeTruthy();
+    expect(arView.getByText("جلسة ثانية للمراجعة")).toBeTruthy();
+    expect(arView.getByText("بعد الصلاة")).toBeTruthy();
+    expect(arView.getByText("في وقت محدد")).toBeTruthy();
   });
 
-  it("shows the prayer-times row when only the second sitting follows a prayer", async () => {
-    const view = await openWhen();
-    fireEvent.press(mainChip(view, morning));
-    expect(view.queryByText(s.notifPrayerTimesOptional)).toBeNull();
-    fireEvent.press(reviewSwitch(view));
-    expect(reviewChip(view, "After Maghrib").props.accessibilityState).toMatchObject({ checked: true });
-    expect(view.getByText(s.notifPrayerTimesOptional)).toBeTruthy();
-  });
+  it("defaults new setups to beginner pace, restores it from Keep->Both, and preserves stored pace on edits", async () => {
+    const paceOf = (p: HifzPlan) => ({ newPerDay: p.newPerDay, recentEvery: p.recentEvery, dailyBudgetMin: p.dailyBudgetMin });
+    const beginner = { newPerDay: 0.25, recentEvery: 2, dailyBudgetMin: 20 };
 
-  it("writes the Arabic step in natural Arabic", async () => {
-    const ar = strings.ar;
-    const view = render(
-      <DirectionProvider dir="rtl">
-        <HifzSetupFlow db={dbWith()} language="ar" isDark={false} s={ar} initialPlan={null} onDone={jest.fn()} onCancel={jest.fn()} />
-      </DirectionProvider>,
-    );
-    await act(async () => {});
-    for (let step = 0; step < 5; step += 1) fireEvent.press(view.getByText(ar.hifzContinue));
-    expect(view.getByText("متى تجلس لوِردك؟")).toBeTruthy();
-    expect(view.getByText(/^سأبدأ وِردي بعد الفجر\. الوقت الثابت يجعل العادة أيسر/)).toBeTruthy();
-    expect(view.getByText("جلسة ثانية للمراجعة")).toBeTruthy();
-    expect(view.getByText("بعد الصلاة")).toBeTruthy();
-    expect(view.getByText("في وقت محدد")).toBeTruthy();
+    const v1 = await renderSetup({ steps: 5 });
+    expect(paceOf((await saveSetup(v1)).plan)).toEqual(beginner);
+    v1.unmount();
+
+    const v2 = await renderSetup();
+    fireEvent.press(v2.getByText(s.hifzGoalKeep));
+    fireEvent.press(v2.getByText(s.hifzGoalBoth));
+    const p2 = (await saveSetup(v2, 5)).plan;
+    expect(p2.method).toBe("standard");
+    expect(paceOf(p2)).toEqual(beginner);
+    v2.unmount();
+
+    const v3 = await renderSetup({ initialPlan: applyPreset(DEFAULT_HIFZ_PLAN, "part_time_adult"), steps: 5 });
+    expect(paceOf((await saveSetup(v3)).plan)).toEqual({ newPerDay: 0.5, recentEvery: 1, dailyBudgetMin: 30 });
   });
 });
 
-describe("HifzSetupFlow default pace", () => {
-  const db = { getAllAsync: jest.fn(async () => []) } as unknown as AppDatabase;
-  const pace = (plan: HifzPlan) => ({ newPerDay: plan.newPerDay, recentEvery: plan.recentEvery, dailyBudgetMin: plan.dailyBudgetMin });
-  const beginner = { newPerDay: 0.25, recentEvery: 2, dailyBudgetMin: 20 };
-
-  beforeEach(() => jest.mocked(applyHifzSetup).mockClear());
-
-  async function saveFrom(initialPlan: HifzPlan | null, beforeSaving: (view: ReturnType<typeof render>) => void = () => {}) {
-    const view = render(
-      <DirectionProvider dir="ltr">
-        <HifzSetupFlow db={db} language="en" isDark={false} s={s} initialPlan={initialPlan} onDone={jest.fn()} onCancel={jest.fn()} />
-      </DirectionProvider>,
-    );
-    await act(async () => {});
-    beforeSaving(view);
-    for (let step = 0; step < 5; step += 1) fireEvent.press(view.getByText(s.hifzContinue));
-    await act(async () => {
-      fireEvent.press(view.getByText(s.hifzSaveMemorized));
-    });
-    expect(applyHifzSetup).toHaveBeenCalledTimes(1);
-    return jest.mocked(applyHifzSetup).mock.calls[0][1].plan;
-  }
-
-  it("starts a new setup on the part-time beginner pace", async () => {
-    expect(pace(await saveFrom(null))).toEqual(beginner);
-  });
-
-  it("returns to the beginner pace when the goal moves away from keep", async () => {
-    const plan = await saveFrom(null, (view) => {
-      fireEvent.press(view.getByText(s.hifzGoalKeep));
-      fireEvent.press(view.getByText(s.hifzGoalBoth));
-    });
-    expect(plan.method).toBe("standard");
-    expect(pace(plan)).toEqual(beginner);
-  });
-
-  it("keeps the stored pace when a saved plan is edited", async () => {
-    const stored = applyPreset(DEFAULT_HIFZ_PLAN, "part_time_adult");
-    expect(pace(await saveFrom(stored))).toEqual({ newPerDay: 0.5, recentEvery: 1, dailyBudgetMin: 30 });
-  });
-});
-
-describe("HifzSetupFlow new memorization repetitions (SBQ-01)", () => {
-  const db = { getAllAsync: jest.fn(async () => []) } as unknown as AppDatabase;
+describe("HifzSetupFlow pace, repetitions, surah picker, save recovery and meanings (SBQ-01, SPEC 3.6)", () => {
   const savedPlan: HifzPlan = { ...DEFAULT_HIFZ_PLAN, newPerDay: 1 };
-
-  beforeEach(() => jest.mocked(applyHifzSetup).mockClear());
-
-  /** Open the flow on the pace step, where the counts are edited. */
-  async function openPace(initialPlan: HifzPlan | null, language: "en" | "ar" = "en") {
-    const text = strings[language];
-    const view = render(
-      <DirectionProvider dir={language === "ar" ? "rtl" : "ltr"}>
-        <HifzSetupFlow db={db} language={language} isDark={false} s={text} initialPlan={initialPlan} onDone={jest.fn()} onCancel={jest.fn()} />
-      </DirectionProvider>,
-    );
-    await act(async () => {});
-    for (let step = 0; step < 4; step += 1) fireEvent.press(view.getByText(text.hifzContinue));
-    expect(view.getByText(text.hifzPaceTitle)).toBeTruthy();
-    return view;
-  }
-
-  async function saveAndReadPlan(view: Awaited<ReturnType<typeof openPace>>): Promise<HifzPlan> {
-    fireEvent.press(view.getByText(s.hifzContinue));
-    await act(async () => {
-      fireEvent.press(view.getByText(s.hifzSaveMemorized));
-    });
-    expect(applyHifzSetup).toHaveBeenCalledTimes(1);
-    return jest.mocked(applyHifzSetup).mock.calls[0][1].plan;
-  }
-
-  const radio = (view: Awaited<ReturnType<typeof openPace>>, name: string) => view.getByRole("radio", { name: new RegExp(name) });
-  const checked = (view: Awaited<ReturnType<typeof openPace>>, name: string) => radio(view, name).props.accessibilityState?.checked;
-
-  it("opens on the saved plan's goal and pace, and a review-only plan without repetition counts", async () => {
-    const view = await openPace(applyPreset(savedPlan, "maintenance"));
-    expect(checked(view, s.hifzPresetMaintenance)).toBe(true);
-    expect(view.queryByText(s.hifzRepsTitle)).toBeNull();
-  });
-
-  it("does not bring back a unit chosen on a step that was skipped", async () => {
-    const view = render(
-      <DirectionProvider dir="ltr">
-        <HifzSetupFlow db={db} language="en" isDark={false} s={s} initialPlan={{ ...savedPlan, unit: "page" }} onDone={jest.fn()} onCancel={jest.fn()} />
-      </DirectionProvider>,
-    );
-    await act(async () => {});
-    for (let step = 0; step < 2; step += 1) fireEvent.press(view.getByText(s.hifzContinue));
-    // On the tracks step: choose ayah, then skip the step, which drops that choice.
-    fireEvent.press(radio(view, s.hifzUnitAyah));
-    fireEvent.press(view.getByText(s.hifzNotNow));
-    expect(view.getByText(s.meaningsStepTitle)).toBeTruthy();
-    fireEvent.press(view.getByText(s.hifzContinue));
-    expect(view.getByText(s.hifzPaceTitle)).toBeTruthy();
-    fireEvent.press(radio(view, s.hifzPresetFullTime));
-    expect((await saveAndReadPlan(view)).unit).toBe("page");
-  });
-
-  it("restores the unit chosen earlier when a pace other than short surahs is picked", async () => {
-    const view = await openPace({ ...savedPlan, unit: "page" });
-    fireEvent.press(radio(view, s.hifzPresetShort));
-    expect(view.getByText(new RegExp(s.hifzPresetAyahByAyah.replace(".", "\\.")))).toBeTruthy();
-    fireEvent.press(radio(view, s.hifzPresetFullTime));
-    expect((await saveAndReadPlan(view)).unit).toBe("page");
-  });
-
-  it("keeps onboarding on the default counts without asking", async () => {
-    const view = await openPace(null);
-    expect(view.queryByText(s.hifzRepsTitle)).toBeNull();
-  });
-
-  it("saves the 20-times preset with the edited plan", async () => {
-    const view = await openPace(savedPlan);
-    // Each set of choices is one labelled group for screen readers. The group is not itself an
-    // accessible element (that would hide its options on iOS), so it is found by its props.
-    const groups = view.UNSAFE_getAllByProps({ accessibilityRole: "radiogroup" }).map((node) => node.props.accessibilityLabel);
-    expect(groups).toEqual(expect.arrayContaining([s.hifzPaceTitle, s.hifzRepsTitle]));
-    expect(checked(view, s.hifzRepsLookingThenMemory)).toBe(true);
-    expect(view.getByText(/Attributed to Shaykh 'Abd al-Muhsin al-Qasim\. We have not verified its exact wording\./)).toBeTruthy();
-    fireEvent.press(radio(view, s.hifzRepsTwentyTimes));
-    expect(checked(view, s.hifzRepsTwentyTimes)).toBe(true);
-    expect(checked(view, s.hifzRepsLookingThenMemory)).toBe(false);
-    const plan = await saveAndReadPlan(view);
-    expect(plan.memorizeRepetitions).toEqual({ listen: 3, looking: 20, cleanInARow: 3 });
-    expect(plan.newPerDay).toBe(1);
-  });
-
-  it("saves custom counts and stops each at the end of its range", async () => {
-    const view = await openPace(savedPlan);
-    expect(view.queryByLabelText("More: Reads while looking")).toBeNull();
-    fireEvent.press(radio(view, s.hifzRepsCustom));
-    expect(checked(view, s.hifzRepsCustom)).toBe(true);
-    for (let tap = 0; tap < 5; tap += 1) fireEvent.press(view.getByLabelText("More: Reads while looking"));
-    expect(view.getByText("15")).toBeTruthy();
-    // Clean in a row stops at 1 and listening at 5.
-    for (let tap = 0; tap < 3; tap += 1) fireEvent.press(view.getByLabelText("Fewer: Clean recitations"));
-    expect(view.getByLabelText("Fewer: Clean recitations").props.accessibilityState).toMatchObject({ disabled: true });
-    for (let tap = 0; tap < 3; tap += 1) fireEvent.press(view.getByLabelText("More: Listens"));
-    expect(view.getByLabelText("More: Listens").props.accessibilityState).toMatchObject({ disabled: true });
-    const plan = await saveAndReadPlan(view);
-    expect(plan.memorizeRepetitions).toEqual({ listen: 5, looking: 15, cleanInARow: 1 });
-  });
-
-  it("opens a plan's custom counts as custom, and a preset replaces them", async () => {
-    const view = await openPace({ ...savedPlan, memorizeRepetitions: { listen: 2, looking: 12, cleanInARow: 4 } });
-    expect(checked(view, s.hifzRepsCustom)).toBe(true);
-    expect(view.getByText("12")).toBeTruthy();
-    fireEvent.press(radio(view, s.hifzRepsLookingThenMemory));
-    expect(view.queryByLabelText("More: Reads while looking")).toBeNull();
-    const plan = await saveAndReadPlan(view);
-    expect(plan.memorizeRepetitions).toEqual({ listen: 3, looking: 10, cleanInARow: 3 });
-  });
-
-  it("drops the counts when the goal is only to keep what is memorized", async () => {
-    const view = render(
-      <DirectionProvider dir="ltr">
-        <HifzSetupFlow db={db} language="en" isDark={false} s={s} initialPlan={savedPlan} onDone={jest.fn()} onCancel={jest.fn()} />
-      </DirectionProvider>,
-    );
-    await act(async () => {});
-    fireEvent.press(view.getByText(s.hifzGoalKeep));
-    for (let step = 0; step < 4; step += 1) fireEvent.press(view.getByText(s.hifzContinue));
-    expect(view.getByText(s.hifzPaceTitle)).toBeTruthy();
-    expect(view.queryByText(s.hifzRepsTitle)).toBeNull();
-  });
-
-  it("labels the counts in Arabic with Arabic digits", async () => {
-    const ar = strings.ar;
-    const view = await openPace({ ...savedPlan, memorizeRepetitions: { listen: 2, looking: 12, cleanInARow: 4 } }, "ar");
-    expect(view.getByText(ar.hifzRepsTitle)).toBeTruthy();
-    expect(view.getByText("١٢")).toBeTruthy();
-    expect(view.getByLabelText(`أكثر: ${ar.hifzRepsLooking}`)).toBeTruthy();
-  });
-});
-
-describe("the notice after saving a plan (7.6)", () => {
-  const base = {
-    plan: DEFAULT_HIFZ_PLAN,
-    declaredPages: 0,
-    migratedPages: 0,
-    firstPlan: false,
-    unitSwitched: false,
-    unitChanged: false,
-    repetitionsChanged: false,
-  };
-  it("says only what the save changes", () => {
-    expect(setupSavedNotice({ ...base, firstPlan: true }, strings.en, "en")).toBe(strings.en.hifzPlanSavedFirst);
-    expect(setupSavedNotice(base, strings.en, "en")).toBe(strings.en.hifzPlanSavedReview);
-    expect(setupSavedNotice({ ...base, repetitionsChanged: true }, strings.en, "en")).toBe(strings.en.hifzPlanSaved);
-    expect(
-      setupSavedNotice({ ...base, repetitionsChanged: true, plan: { ...DEFAULT_HIFZ_PLAN, method: "review_only" } }, strings.en, "en"),
-    ).toBe(strings.en.hifzPlanSavedReview);
-    expect(setupSavedNotice({ ...base, unitSwitched: true, migratedPages: 3 }, strings.en, "en")).toBe(
-      "Plan saved. 3 pages you reviewed ayah by ayah now review as whole pages. Their schedule is kept.",
-    );
-    expect(setupSavedNotice({ ...base, unitSwitched: true, plan: { ...DEFAULT_HIFZ_PLAN, unit: "ayah" } }, strings.en, "en")).toBe(
-      strings.en.hifzPlanSavedToAyat,
-    );
-    // Page to half page applies to the next review, not from tomorrow.
-    expect(setupSavedNotice({ ...base, unitChanged: true, plan: { ...DEFAULT_HIFZ_PLAN, unit: "half" } }, strings.en, "en")).toBe(
-      strings.en.hifzPlanSavedUnitHalf,
-    );
-  });
-});
-
-describe("HifzSetupFlow save and surah list recovery", () => {
   const surahRows = [
     { number: 1, name_arabic: "الفاتحة", name_english: "The Opening", ayah_count: 7 },
     { number: 67, name_arabic: "الملك", name_english: "The Sovereignty", ayah_count: 30 },
     { number: 68, name_arabic: "القلم", name_english: "The Pen", ayah_count: 52 },
   ];
+  const radio = (v: ReturnType<typeof render>, name: string) => v.getByRole("radio", { name: new RegExp(name) });
+  const checked = (v: ReturnType<typeof render>, name: string) => radio(v, name).props.accessibilityState?.checked;
+
   beforeEach(() => jest.mocked(applyHifzSetup).mockReset());
 
-  function renderFlow(db: AppDatabase, onDone = jest.fn()) {
-    return render(
-      <DirectionProvider dir="ltr">
-        <HifzSetupFlow db={db} language="en" isDark={false} s={s} initialPlan={null} onDone={onDone} onCancel={jest.fn()} />
-      </DirectionProvider>,
-    );
-  }
+  it("handles repetition visibility, presets, custom bounds, unit restoration, and Arabic digits (SBQ-01)", async () => {
+    // Onboarding & review-only hide repetitions.
+    const onb = await renderSetup({ initialPlan: null, steps: 4 });
+    expect(onb.queryByText(s.hifzRepsTitle)).toBeNull();
+    onb.unmount();
 
-  it("keeps the step and draft after a failed save, locks Back while saving and saves once on retry", async () => {
-    const db = { getAllAsync: jest.fn(async () => surahRows) } as unknown as AppDatabase;
-    const onDone = jest.fn();
-    let failSave: (error: Error) => void = () => {};
-    jest.mocked(applyHifzSetup).mockImplementationOnce(
-      () =>
-        new Promise((_resolve, reject) => {
-          failSave = reject;
-        }),
-    );
-    jest.spyOn(console, "warn").mockImplementation(() => {});
-    const view = renderFlow(db, onDone);
-    await act(async () => {});
-    fireEvent.press(view.getByText(s.hifzContinue));
-    fireEvent.press(view.getByLabelText("Juz 30"));
-    for (let step = 0; step < 4; step += 1) fireEvent.press(view.getByText(s.hifzContinue));
-    fireEvent.press(view.getByText(s.hifzSaveMemorized));
-    // Pending: both controls report busy and Back cannot leave the step.
-    expect(view.getByText(s.hifzSaving)).toBeTruthy();
-    const back = view.getByRole("button", { name: s.hifzBack });
-    expect(back.props.accessibilityState).toMatchObject({ busy: true, disabled: true });
-    await act(async () => failSave(new Error("synthetic save failure")));
-    expect(view.getByText(s.hifzSaveFailedGeneric)).toBeTruthy();
-    expect(view.getByText(s.hifzWhenTitle)).toBeTruthy();
-    expect(onDone).not.toHaveBeenCalled();
-    jest.mocked(applyHifzSetup).mockResolvedValueOnce({ declaredPages: 20, migratedPages: 0 } as never);
-    await act(async () => fireEvent.press(view.getByText(s.hifzSaveMemorized)));
-    expect(applyHifzSetup).toHaveBeenCalledTimes(2);
-    expect(jest.mocked(applyHifzSetup).mock.calls[1][1].memorizedJuz).toEqual([30]);
-    expect(onDone).toHaveBeenCalledTimes(1);
+    const maint = await renderSetup({ initialPlan: applyPreset(savedPlan, "maintenance"), steps: 4 });
+    expect(checked(maint, s.hifzPresetMaintenance)).toBe(true);
+    expect(maint.queryByText(s.hifzRepsTitle)).toBeNull();
+    maint.unmount();
+
+    const keepGoal = await renderSetup({ initialPlan: savedPlan });
+    fireEvent.press(keepGoal.getByText(s.hifzGoalKeep));
+    for (let i = 0; i < 4; i += 1) fireEvent.press(keepGoal.getByText(s.hifzContinue));
+    expect(keepGoal.getByText(s.hifzPaceTitle)).toBeTruthy();
+    expect(keepGoal.queryByText(s.hifzRepsTitle)).toBeNull();
+    keepGoal.unmount();
+
+    // Skipped tracks step drops chosen ayah; short_surahs -> full_time restores page unit.
+    const skipTracks = await renderSetup({ initialPlan: { ...savedPlan, unit: "page" }, steps: 2 });
+    fireEvent.press(radio(skipTracks, s.hifzUnitAyah));
+    fireEvent.press(skipTracks.getByText(s.hifzNotNow));
+    expect(skipTracks.getByText(s.meaningsStepTitle)).toBeTruthy();
+    fireEvent.press(skipTracks.getByText(s.hifzContinue));
+    fireEvent.press(radio(skipTracks, s.hifzPresetFullTime));
+    expect((await saveSetup(skipTracks, 1)).plan.unit).toBe("page");
+    skipTracks.unmount();
+
+    const restoreUnit = await renderSetup({ initialPlan: { ...savedPlan, unit: "page" }, steps: 4 });
+    fireEvent.press(radio(restoreUnit, s.hifzPresetShort));
+    expect(restoreUnit.getByText(new RegExp(s.hifzPresetAyahByAyah.replace(".", "\\.")))).toBeTruthy();
+    fireEvent.press(radio(restoreUnit, s.hifzPresetFullTime));
+    expect((await saveSetup(restoreUnit, 1)).plan.unit).toBe("page");
+    restoreUnit.unmount();
+
+    // 20-times preset + radiogroup labels + attribution.
+    const presetView = await renderSetup({ initialPlan: savedPlan, steps: 4 });
+    const groups = presetView.UNSAFE_getAllByProps({ accessibilityRole: "radiogroup" }).map((n) => n.props.accessibilityLabel);
+    expect(groups).toEqual(expect.arrayContaining([s.hifzPaceTitle, s.hifzRepsTitle]));
+    expect(checked(presetView, s.hifzRepsLookingThenMemory)).toBe(true);
+    expect(presetView.getByText(/Attributed to Shaykh 'Abd al-Muhsin al-Qasim\. We have not verified its exact wording\./)).toBeTruthy();
+    fireEvent.press(radio(presetView, s.hifzRepsTwentyTimes));
+    expect([checked(presetView, s.hifzRepsTwentyTimes), checked(presetView, s.hifzRepsLookingThenMemory)]).toEqual([true, false]);
+    const p20 = (await saveSetup(presetView, 1)).plan;
+    expect(p20.memorizeRepetitions).toEqual({ listen: 3, looking: 20, cleanInARow: 3 });
+    expect(p20.newPerDay).toBe(1);
+    presetView.unmount();
+
+    // Custom steppers and bounds.
+    const customView = await renderSetup({ initialPlan: savedPlan, steps: 4 });
+    expect(customView.queryByLabelText("More: Reads while looking")).toBeNull();
+    fireEvent.press(radio(customView, s.hifzRepsCustom));
+    expect(checked(customView, s.hifzRepsCustom)).toBe(true);
+    for (let i = 0; i < 5; i += 1) fireEvent.press(customView.getByLabelText("More: Reads while looking"));
+    expect(customView.getByText("15")).toBeTruthy();
+    for (let i = 0; i < 3; i += 1) fireEvent.press(customView.getByLabelText("Fewer: Clean recitations"));
+    expect(customView.getByLabelText("Fewer: Clean recitations").props.accessibilityState).toMatchObject({ disabled: true });
+    for (let i = 0; i < 3; i += 1) fireEvent.press(customView.getByLabelText("More: Listens"));
+    expect(customView.getByLabelText("More: Listens").props.accessibilityState).toMatchObject({ disabled: true });
+    expect((await saveSetup(customView, 1)).plan.memorizeRepetitions).toEqual({ listen: 5, looking: 15, cleanInARow: 1 });
+    customView.unmount();
+
+    // Existing custom counts replaced by preset; Arabic custom counts show Arabic digits.
+    const existing = await renderSetup({ initialPlan: { ...savedPlan, memorizeRepetitions: { listen: 2, looking: 12, cleanInARow: 4 } }, steps: 4 });
+    expect(checked(existing, s.hifzRepsCustom)).toBe(true);
+    expect(existing.getByText("12")).toBeTruthy();
+    fireEvent.press(radio(existing, s.hifzRepsLookingThenMemory));
+    expect(existing.queryByLabelText("More: Reads while looking")).toBeNull();
+    expect((await saveSetup(existing, 1)).plan.memorizeRepetitions).toEqual({ listen: 3, looking: 10, cleanInARow: 3 });
+    existing.unmount();
+
+    const ar = strings.ar;
+    const arView = await renderSetup({ initialPlan: { ...savedPlan, memorizeRepetitions: { listen: 2, looking: 12, cleanInARow: 4 } }, language: "ar", steps: 4 });
+    expect(arView.getByText(ar.hifzRepsTitle)).toBeTruthy();
+    expect(arView.getByText("١٢")).toBeTruthy();
+    expect(arView.getByLabelText(`أكثر: ${ar.hifzRepsLooking}`)).toBeTruthy();
   });
 
-  it("offers Retry when the surah list fails to load", async () => {
-    const getAllAsync = jest.fn().mockRejectedValueOnce(new Error("synthetic load failure")).mockResolvedValue(surahRows);
-    jest.spyOn(console, "warn").mockImplementation(() => {});
-    const view = renderFlow({ getAllAsync } as unknown as AppDatabase);
-    await act(async () => {});
-    fireEvent.press(view.getByText(s.hifzContinue));
-    fireEvent.press(view.getByText(s.hifzBySurah));
-    expect(view.getByText(s.setupSurahsLoadFailed)).toBeTruthy();
-    await act(async () => fireEvent.press(view.getByText(s.setupRetry)));
-    expect(view.queryByText(s.setupSurahsLoadFailed)).toBeNull();
-    expect(view.getByText("67. Al-Mulk")).toBeTruthy();
-    expect(view.getByText("30 ayahs")).toBeTruthy();
-  });
+  it("handles save failure/retry, surah list retry, search/chips, +N collapse and Juz inclusion", async () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      // Save lock, failure recovery, and single retry preserving Juz 30 draft.
+      const saveGate = deferred<never>();
+      const onDone = jest.fn();
+      jest.mocked(applyHifzSetup).mockReturnValueOnce(saveGate.promise);
+      const saveView = await renderSetup({ db: { getAllAsync: jest.fn(async () => surahRows) } as unknown as AppDatabase, onDone, steps: 1 });
+      fireEvent.press(saveView.getByLabelText("Juz 30"));
+      for (let i = 0; i < 4; i += 1) fireEvent.press(saveView.getByText(s.hifzContinue));
+      fireEvent.press(saveView.getByText(s.hifzSaveMemorized));
+      expect(saveView.getByText(s.hifzSaving)).toBeTruthy();
+      expect(saveView.getByRole("button", { name: s.hifzBack }).props.accessibilityState).toMatchObject({ busy: true, disabled: true });
+      await act(async () => saveGate.reject(new Error("synthetic save failure")));
+      expect(saveView.getByText(s.hifzSaveFailedGeneric)).toBeTruthy();
+      expect(saveView.getByText(s.hifzWhenTitle)).toBeTruthy();
+      expect(onDone).not.toHaveBeenCalled();
+      jest.mocked(applyHifzSetup).mockResolvedValueOnce({ declaredPages: 20, migratedPages: 0 } as never);
+      await act(async () => fireEvent.press(saveView.getByText(s.hifzSaveMemorized)));
+      expect(applyHifzSetup).toHaveBeenCalledTimes(2);
+      expect(jest.mocked(applyHifzSetup).mock.calls[1][1].memorizedJuz).toEqual([30]);
+      expect(onDone).toHaveBeenCalledTimes(1);
+      saveView.unmount();
 
-  it("selects only the filtered surahs and keeps earlier choices", async () => {
-    const view = renderFlow({ getAllAsync: jest.fn(async () => surahRows) } as unknown as AppDatabase);
-    await act(async () => {});
-    fireEvent.press(view.getByText(s.hifzContinue));
-    fireEvent.press(view.getByText(s.hifzBySurah));
-    fireEvent.press(view.getByText("1. Al-Fatiha"));
-    fireEvent.changeText(view.getByPlaceholderText(s.setupSurahSearchPlaceholder), "Mulk");
-    fireEvent.press(view.getByText(s.setupSelectResults));
-    fireEvent.changeText(view.getByPlaceholderText(s.setupSurahSearchPlaceholder), "zzz");
-    expect(view.getByText(s.setupNoSurahMatches.replace("{{query}}", "zzz"))).toBeTruthy();
-    fireEvent.press(view.getByText(s.homeSearchClear));
-    expect(view.getByText("2 surahs")).toBeTruthy();
-    expect(view.getByLabelText("Remove Al-Fatiha")).toBeTruthy();
-    expect(view.getByLabelText("Remove Al-Mulk")).toBeTruthy();
-  });
+      // Surah list retry, filter/select results, empty query, chips order/removal.
+      const getAllAsync = jest.fn().mockRejectedValueOnce(new Error("load failure")).mockResolvedValue(surahRows);
+      const surahView = await renderSetup({ db: { getAllAsync } as unknown as AppDatabase, steps: 1 });
+      fireEvent.press(surahView.getByText(s.hifzBySurah));
+      expect(surahView.getByText(s.setupSurahsLoadFailed)).toBeTruthy();
+      await act(async () => fireEvent.press(surahView.getByText(s.setupRetry)));
+      expect(surahView.queryByText(s.setupSurahsLoadFailed)).toBeNull();
+      expect(surahView.getByText("67. Al-Mulk")).toBeTruthy();
+      expect(surahView.getByText("30 ayahs")).toBeTruthy();
 
-  it("shows the selection above the surah list as removable chips in Quran order", async () => {
-    const view = renderFlow({ getAllAsync: jest.fn(async () => surahRows) } as unknown as AppDatabase);
-    await act(async () => {});
-    fireEvent.press(view.getByText(s.hifzContinue));
-    fireEvent.press(view.getByLabelText("Juz 30"));
-    fireEvent.press(view.getByText(s.hifzBySurah));
-    fireEvent.press(view.getByText("68. Al-Qalam"));
-    fireEvent.press(view.getByText("1. Al-Fatiha"));
+      fireEvent.press(surahView.getByText("1. Al-Fatiha"));
+      fireEvent.changeText(surahView.getByPlaceholderText(s.setupSurahSearchPlaceholder), "Mulk");
+      fireEvent.press(surahView.getByText(s.setupSelectResults));
+      fireEvent.changeText(surahView.getByPlaceholderText(s.setupSurahSearchPlaceholder), "zzz");
+      expect(surahView.getByText(s.setupNoSurahMatches.replace("{{query}}", "zzz"))).toBeTruthy();
+      fireEvent.press(surahView.getByText(s.homeSearchClear));
+      expect(surahView.getByText("2 surahs")).toBeTruthy();
+      expect(surahView.getByLabelText("Remove Al-Fatiha")).toBeTruthy();
+      expect(surahView.getByLabelText("Remove Al-Mulk")).toBeTruthy();
+      surahView.unmount();
+    } finally {
+      warn.mockRestore();
+    }
 
-    // The count comes before the first surah row, so it is seen without scrolling the list.
-    const tree = JSON.stringify(view.toJSON());
+    // Selection order, removal, +N chip collapse.
+    const chipView = await renderSetup({ db: { getAllAsync: jest.fn(async () => surahRows) } as unknown as AppDatabase, steps: 1 });
+    fireEvent.press(chipView.getByLabelText("Juz 30"));
+    fireEvent.press(chipView.getByText(s.hifzBySurah));
+    fireEvent.press(chipView.getByText("68. Al-Qalam"));
+    fireEvent.press(chipView.getByText("1. Al-Fatiha"));
+    const tree = JSON.stringify(chipView.toJSON());
     expect(tree.indexOf("1 juz · 2 surahs")).toBeGreaterThan(-1);
     expect(tree.indexOf("1 juz · 2 surahs")).toBeLessThan(tree.indexOf("1. Al-Fatiha"));
-    // Juz first, then surahs by number, whatever order they were chosen in.
-    const chips = view.getAllByLabelText(/^Remove /).map((chip) => chip.props.accessibilityLabel);
-    expect(chips).toEqual(["Remove Juz 30", "Remove Al-Fatiha", "Remove Al-Qalam"]);
+    expect(chipView.getAllByLabelText(/^Remove /).map((c) => c.props.accessibilityLabel)).toEqual(["Remove Juz 30", "Remove Al-Fatiha", "Remove Al-Qalam"]);
+    fireEvent.press(chipView.getByLabelText("Remove Al-Qalam"));
+    expect(chipView.queryByLabelText("Remove Al-Qalam")).toBeNull();
+    expect(chipView.getByRole("checkbox", { name: /68\. Al-Qalam/ }).props.accessibilityState).toMatchObject({ checked: false });
+    fireEvent.press(chipView.getByLabelText("Remove Juz 30"));
+    expect(chipView.getByText("1 surah")).toBeTruthy();
+    chipView.unmount();
 
-    fireEvent.press(view.getByLabelText("Remove Al-Qalam"));
-    expect(view.queryByLabelText("Remove Al-Qalam")).toBeNull();
-    expect(view.getByRole("checkbox", { name: /68\. Al-Qalam/ }).props.accessibilityState).toMatchObject({ checked: false });
-    fireEvent.press(view.getByLabelText("Remove Juz 30"));
-    expect(view.getByText("1 surah")).toBeTruthy();
-  });
+    const collapseView = await renderSetup({ db: { getAllAsync: jest.fn(async () => surahRows) } as unknown as AppDatabase, steps: 1 });
+    for (const juz of [1, 2, 3, 4, 5, 6, 7, 8]) fireEvent.press(collapseView.getByLabelText(`Juz ${juz}`));
+    expect(collapseView.getAllByLabelText(/^Remove /)).toHaveLength(6);
+    fireEvent.press(collapseView.getByText("+2"));
+    expect(collapseView.getAllByLabelText(/^Remove /)).toHaveLength(8);
+    expect(collapseView.getByLabelText(s.sharedShowLess)).toBeTruthy();
+    collapseView.unmount();
 
-  it("collapses a long selection behind a +N chip", async () => {
-    const view = renderFlow({ getAllAsync: jest.fn(async () => surahRows) } as unknown as AppDatabase);
-    await act(async () => {});
-    fireEvent.press(view.getByText(s.hifzContinue));
-    for (const juz of [1, 2, 3, 4, 5, 6, 7, 8]) fireEvent.press(view.getByLabelText(`Juz ${juz}`));
-    expect(view.getAllByLabelText(/^Remove /)).toHaveLength(6);
-    fireEvent.press(view.getByText("+2"));
-    expect(view.getAllByLabelText(/^Remove /)).toHaveLength(8);
-    expect(view.getByLabelText(s.sharedShowLess)).toBeTruthy();
-  });
-
-  it("marks surahs a chosen juz includes, and keeps the surah view across Back and Continue", async () => {
-    const rows = [
+    // Included in Juz 30 + preserving surah tab across Continue & Back.
+    const withPages = [
       { ...surahRows[0], first_page: 1, last_page: 1 },
       { ...surahRows[1], first_page: 562, last_page: 564 },
       { number: 78, name_arabic: "النبأ", name_english: "The Tidings", ayah_count: 40, first_page: 582, last_page: 583 },
     ];
-    const view = renderFlow({ getAllAsync: jest.fn(async () => rows) } as unknown as AppDatabase);
-    await act(async () => {});
-    fireEvent.press(view.getByText(s.hifzContinue));
-    fireEvent.press(view.getByLabelText("Juz 30"));
-    fireEvent.press(view.getByText(s.hifzBySurah));
-    expect(view.getByRole("checkbox", { name: /78\. An-Naba/ })).toBeTruthy();
-    expect(view.getAllByText("Included in Juz 30")).toHaveLength(1);
-
-    fireEvent.press(view.getByText(s.hifzContinue));
-    fireEvent.press(view.getByText(s.hifzBack));
-    expect(view.getByPlaceholderText(s.setupSurahSearchPlaceholder)).toBeTruthy();
-  });
-});
-
-describe("HifzSetupFlow word meanings step (SPEC 3.6)", () => {
-  beforeEach(() => jest.mocked(applyHifzSetup).mockReset());
-
-  async function openMeanings(db: AppDatabase) {
-    const view = render(
-      <DirectionProvider dir="ltr">
-        <HifzSetupFlow db={db} language="en" isDark={false} s={s} initialPlan={null} onDone={jest.fn()} onCancel={jest.fn()} />
-      </DirectionProvider>,
-    );
-    await act(async () => {});
-    for (let step = 0; step < 3; step += 1) fireEvent.press(view.getByText(s.hifzContinue));
-    expect(view.getByText(s.meaningsStepTitle)).toBeTruthy();
-    return view;
-  }
-  async function saveFrom(view: ReturnType<typeof render>) {
-    for (let step = 0; step < 2; step += 1) fireEvent.press(view.getByText(s.hifzContinue));
-    await act(async () => fireEvent.press(view.getByText(s.hifzSaveMemorized)));
-    return jest.mocked(applyHifzSetup).mock.calls.at(-1)![1];
-  }
-  const radio = (view: ReturnType<typeof render>, name: string) => view.getByRole("radio", { name: new RegExp(`^${name}`) });
-
-  it("saves the answers' level and language with the plan", async () => {
-    const view = await openMeanings({ getAllAsync: jest.fn(async () => []) } as unknown as AppDatabase);
-    fireEvent.press(radio(view, s.meaningsRateArabic2));
-    fireEvent.press(radio(view, s.meaningsRateRecited2));
-    fireEvent.press(radio(view, s.meaningsChooseForMe));
-    // Two and two of six is level 3; simple sentences suggest Arabic meanings.
-    expect(view.getByText("You know the commonest 700 words.")).toBeTruthy();
-    expect((await saveFrom(view)).meanings).toEqual({ inDailyStudy: true, language: "ar", languagePicked: false, level: 3 });
+    const juzView = await renderSetup({ db: { getAllAsync: jest.fn(async () => withPages) } as unknown as AppDatabase, steps: 1 });
+    fireEvent.press(juzView.getByLabelText("Juz 30"));
+    fireEvent.press(juzView.getByText(s.hifzBySurah));
+    expect(juzView.getByRole("checkbox", { name: /78\. An-Naba/ })).toBeTruthy();
+    expect(juzView.getAllByText("Included in Juz 30")).toHaveLength(1);
+    fireEvent.press(juzView.getByText(s.hifzContinue));
+    fireEvent.press(juzView.getByText(s.hifzBack));
+    expect(juzView.getByPlaceholderText(s.setupSurahSearchPlaceholder)).toBeTruthy();
   });
 
-  it("drops the step's changes on Not now and saves the defaults", async () => {
-    const view = await openMeanings({ getAllAsync: jest.fn(async () => []) } as unknown as AppDatabase);
-    fireEvent.press(view.getByRole("switch", { name: s.studyDecksMeaningsHint }));
-    fireEvent.press(view.getByText(s.hifzNotNow));
-    fireEvent.press(view.getByText(s.hifzContinue));
-    await act(async () => fireEvent.press(view.getByText(s.hifzSaveMemorized)));
-    expect(jest.mocked(applyHifzSetup).mock.calls.at(-1)![1].meanings).toEqual({ inDailyStudy: true, language: "en", languagePicked: false, level: null });
-  });
+  it("handles word meanings step rating, Not now, async stored load and load failure (SPEC 3.6)", async () => {
+    const mView = await renderSetup({ steps: 3 });
+    expect(mView.getByText(s.meaningsStepTitle)).toBeTruthy();
+    fireEvent.press(mView.getByRole("radio", { name: new RegExp(`^${s.meaningsRateArabic2}`) }));
+    fireEvent.press(mView.getByRole("radio", { name: new RegExp(`^${s.meaningsRateRecited2}`) }));
+    fireEvent.press(mView.getByRole("radio", { name: new RegExp(`^${s.meaningsChooseForMe}`) }));
+    expect(mView.getByText("You know the commonest 700 words.")).toBeTruthy();
+    expect((await saveSetup(mView, 2)).meanings).toEqual({ inDailyStudy: true, language: "ar", languagePicked: false, level: 3 });
+    mView.unmount();
 
-  it("keeps the stored choices that load after the first step when an earlier step is skipped", async () => {
-    let release: () => void = () => {};
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const dropView = await renderSetup({ steps: 3 });
+    fireEvent.press(dropView.getByRole("switch", { name: s.studyDecksMeaningsHint }));
+    fireEvent.press(dropView.getByText(s.hifzNotNow));
+    expect((await saveSetup(dropView, 1)).meanings).toEqual({ inDailyStudy: true, language: "en", languagePicked: false, level: null });
+    dropView.unmount();
+
+    // Async stored choices arriving after goal step survive an earlier skipped step.
+    const gate = deferred<void>();
     const stored = [
       { key: "habit_study_meanings", value: "false" },
       { key: "habit_meanings_language", value: "ar" },
       { key: "habit_meanings_level", value: "2" },
     ];
-    const db = {
+    const asyncDb = {
       getAllAsync: jest.fn(async (sql: string) => {
         if (!sql.includes("user_settings")) return [];
-        await gate;
+        await gate.promise;
         return stored;
       }),
     } as unknown as AppDatabase;
-    const view = render(
-      <DirectionProvider dir="ltr">
-        <HifzSetupFlow db={db} language="en" isDark={false} s={s} initialPlan={DEFAULT_HIFZ_PLAN} onDone={jest.fn()} onCancel={jest.fn()} />
-      </DirectionProvider>,
-    );
-    await act(async () => {});
-    // Continue on the goal step while the stored choices are still loading, then they arrive.
-    fireEvent.press(view.getByText(s.hifzContinue));
-    await act(async () => release());
-    fireEvent.press(view.getByText(s.hifzNotNow));
-    fireEvent.press(view.getByText(s.hifzContinue));
-    expect(view.getByText(s.meaningsStepTitle)).toBeTruthy();
-    expect(view.getByRole("switch", { name: s.studyDecksMeaningsHint }).props.accessibilityState).toMatchObject({ checked: false });
-    expect((await saveFrom(view)).meanings).toEqual({ inDailyStudy: false, language: "ar", languagePicked: false, level: null });
-  });
+    const asyncView = await renderSetup({ db: asyncDb, initialPlan: DEFAULT_HIFZ_PLAN });
+    fireEvent.press(asyncView.getByText(s.hifzContinue));
+    await act(async () => gate.resolve());
+    fireEvent.press(asyncView.getByText(s.hifzNotNow));
+    fireEvent.press(asyncView.getByText(s.hifzContinue));
+    expect(asyncView.getByText(s.meaningsStepTitle)).toBeTruthy();
+    expect(asyncView.getByRole("switch", { name: s.studyDecksMeaningsHint }).props.accessibilityState).toMatchObject({ checked: false });
+    expect((await saveSetup(asyncView, 2)).meanings).toEqual({ inDailyStudy: false, language: "ar", languagePicked: false, level: null });
+    asyncView.unmount();
 
-  it("leaves the stored choices alone when they did not load and the step was not changed", async () => {
-    jest.spyOn(console, "warn").mockImplementation(() => {});
-    const db = {
-      getAllAsync: jest.fn(async (sql: string) => {
-        if (sql.includes("user_settings")) throw new Error("synthetic settings failure");
-        return [];
-      }),
-    } as unknown as AppDatabase;
-    const view = await openMeanings(db);
-    // A change undone by Not now counts as no change.
-    fireEvent.press(view.getByRole("switch", { name: s.studyDecksMeaningsHint }));
-    fireEvent.press(view.getByText(s.hifzNotNow));
-    fireEvent.press(view.getByText(s.hifzContinue));
-    await act(async () => fireEvent.press(view.getByText(s.hifzSaveMemorized)));
-    expect(jest.mocked(applyHifzSetup).mock.calls.at(-1)![1].meanings).toBeUndefined();
+    // Failed settings load + Not now leaves meanings undefined.
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const failDb = { getAllAsync: jest.fn(async (sql: string) => { if (sql.includes("user_settings")) throw new Error("fail"); return []; }) } as unknown as AppDatabase;
+      const failView = await renderSetup({ db: failDb, steps: 3 });
+      fireEvent.press(failView.getByRole("switch", { name: s.studyDecksMeaningsHint }));
+      fireEvent.press(failView.getByText(s.hifzNotNow));
+      expect((await saveSetup(failView, 1)).meanings).toBeUndefined();
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

@@ -1,24 +1,27 @@
 import React, { StrictMode, useEffect } from "react";
 import { act, render, waitFor } from "@testing-library/react-native";
 import {
+  isCancelledError,
+  onlineManager,
   QueryClient,
   QueryClientProvider,
   QueryObserver,
-  onlineManager,
-  isCancelledError,
   useQueryClient,
 } from "@tanstack/react-query";
-import { bindAuthQueryCache } from "@/lib/query/auth-cache-lifecycle";
+import type { Session } from "@supabase/supabase-js";
+import RootLayout from "@/app/_layout";
 import { authCommands } from "@/lib/auth/commands";
 import { useAuthStore } from "@/lib/auth/store";
-import type { Session, User } from "@supabase/supabase-js";
-import RootLayout from "@/app/_layout";
+import { bindAuthQueryCache } from "@/lib/query/auth-cache-lifecycle";
+import { deferred } from "../jest/async";
+import { makeSession } from "../jest/auth";
 
 let mockRootClient: QueryClient | null = null;
 let mockObserveViewer = false;
 const mockViewerRead = jest.fn<Promise<string>, []>();
 const mockViewerKey = ["currentUserPublicAchievementUnlocks", "00000000-0000-4000-8000-000000000001"];
 const mockLoadFonts = jest.fn<Promise<void>, []>(async () => undefined);
+
 jest.mock("@/global.css", () => ({}));
 jest.mock("expo-font", () => ({ loadAsync: () => mockLoadFonts() }));
 jest.mock("expo-splash-screen", () => ({ preventAutoHideAsync: jest.fn(), hideAsync: jest.fn(async () => undefined) }));
@@ -33,15 +36,9 @@ jest.mock("expo-router", () => {
   const Stack = ({ children }: { children: React.ReactNode }) => {
     const { useQueryClient } = jest.requireActual<typeof import("@tanstack/react-query")>("@tanstack/react-query");
     mockRootClient = useQueryClient();
-    return React.createElement(
-      View,
-      { testID: "root-stack" },
-      children,
-      mockObserveViewer ? React.createElement(ViewerProbe) : null,
-    );
+    return React.createElement(View, { testID: "root-stack" }, children, mockObserveViewer ? React.createElement(ViewerProbe) : null);
   };
   Stack.Screen = () => null;
-  // The root layout's web push tap hook (GR1-05) reads the root navigator; this suite never taps one.
   return {
     Stack,
     usePathname: () => "/profile",
@@ -50,16 +47,12 @@ jest.mock("expo-router", () => {
   };
 });
 jest.mock("@rn-primitives/portal", () => ({ PortalHost: () => null }));
-jest.mock("@/lib/auth/password-recovery", () => ({
-  PasswordRecoveryProvider: ({ children }: { children: React.ReactNode }) => children,
-}));
+jest.mock("@/lib/auth/password-recovery", () => ({ PasswordRecoveryProvider: ({ children }: { children: React.ReactNode }) => children }));
 jest.mock("@/lib/database/provider", () => ({
   DatabaseProvider: ({ children }: { children: React.ReactNode }) => children,
   useDatabaseStatus: () => ({ db: null }),
 }));
-jest.mock("@/lib/audio/ayah-audio", () => ({
-  AyahAudioProvider: ({ children }: { children: React.ReactNode }) => children,
-}));
+jest.mock("@/lib/audio/ayah-audio", () => ({ AyahAudioProvider: ({ children }: { children: React.ReactNode }) => children }));
 jest.mock("@/lib/settings/context", () => ({
   SettingsProvider: ({ children }: { children: React.ReactNode }) => children,
   useSettings: () => ({ isDark: false, themeSurface: "#FFFFFF" }),
@@ -67,7 +60,6 @@ jest.mock("@/lib/settings/context", () => ({
 jest.mock("@/lib/fonts/ui-fonts", () => ({ UI_FONTS: {}, loadUiFontsWeb: async () => undefined }));
 jest.mock("@/lib/widget/use-widget-publishing", () => ({ useWidgetPublishing: () => undefined }));
 jest.mock("@/lib/widget/tap", () => ({ useWidgetTaps: () => undefined }));
-// Reminder scheduling needs the database and settings; this suite covers auth cache binding only.
 jest.mock("@/lib/notifications/use-reminder-scheduling", () => ({
   useReminderScheduling: () => undefined,
   useReminderResponses: () => undefined,
@@ -93,7 +85,6 @@ const scopedRoots = [
   "reflectionFeed",
   "reflections",
   "reflectionComments",
-  // Kept per viewer like the other reflection reads, so it goes with the account.
   "reflectionCount",
   "currentUserPublicAchievementUnlocks",
 ] as const;
@@ -105,282 +96,111 @@ const publicKeys = [
   ["publicSurahProgress", "synthetic-user"],
   ["reflectionFeedOptions", "en"],
 ] as const;
-const userA = "00000000-0000-4000-8000-000000000001";
-const userB = "00000000-0000-4000-8000-000000000002";
+const userA = makeSession(1).user.id;
+const userB = makeSession(2).user.id;
 let serial = 0;
-
-function sessionFor(id: string, sessionId = `10000000-0000-4000-8000-${String(++serial).padStart(12, "0")}`): Session {
-  const user: User = { id, aud: "authenticated", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01" };
-  const exp = Math.floor(Date.now() / 1000) + 3600;
-  return {
-    user,
-    access_token: [
-      { alg: "HS256", typ: "JWT" },
-      { sub: id, session_id: sessionId, exp, role: "authenticated" },
-      "synthetic-signature",
-    ]
-      .map((part) => Buffer.from(JSON.stringify(part)).toString("base64url"))
-      .join("."),
-    refresh_token: `refresh-${sessionId}`,
-    token_type: "bearer",
-    expires_in: 3600,
-    expires_at: exp,
-  };
-}
-function setIdentity(session: Session | null) {
-  act(() => useAuthStore.setState({ session, user: session?.user ?? null }));
-}
-function client() {
-  return new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
-}
-function seed(queryClient: QueryClient) {
-  scopedRoots.forEach((root) => queryClient.setQueryData([root, "seed"], root));
-  publicKeys.forEach((key) => queryClient.setQueryData([...key], key.join("/")));
-}
-function scopedData(queryClient: QueryClient) {
-  return scopedRoots.map((root) => queryClient.getQueryData([root, "seed"]));
-}
-function expectScopedCleared(queryClient: QueryClient) {
-  expect(scopedData(queryClient)).toEqual([undefined, undefined, undefined, undefined]);
-}
-function expectScopedPresent(queryClient: QueryClient) {
-  expect(scopedData(queryClient)).toEqual([...scopedRoots]);
-}
-function expectPublicPresent(queryClient: QueryClient) {
-  publicKeys.forEach((key) => expect(queryClient.getQueryData([...key])).toBe(key.join("/")));
-}
+const sessionFor = (index: 1 | 2 | 3): Session => makeSession(index, ++serial);
+const setIdentity = (session: Session | null) => act(() => useAuthStore.setState({ session, user: session?.user ?? null }));
+const client = () => new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+const seed = (qc: QueryClient) => {
+  scopedRoots.forEach((root) => qc.setQueryData([root, "seed"], root));
+  publicKeys.forEach((key) => qc.setQueryData([...key], key.join("/")));
+};
+const scopedData = (qc: QueryClient) => scopedRoots.map((root) => qc.getQueryData([root, "seed"]));
+const expectScopedCleared = (qc: QueryClient) => expect(scopedData(qc)).toEqual(scopedRoots.map(() => undefined));
+const expectScopedPresent = (qc: QueryClient) => expect(scopedData(qc)).toEqual([...scopedRoots]);
+const expectPublicPresent = (qc: QueryClient) =>
+  publicKeys.forEach((key) => expect(qc.getQueryData([...key])).toBe(key.join("/")));
 
 beforeEach(() => {
   mockRootClient = null;
   mockObserveViewer = false;
   mockViewerRead.mockReset().mockResolvedValue("current viewer result");
   mockLoadFonts.mockReset().mockResolvedValue(undefined);
-  useAuthStore.setState({
-    session: null,
-    user: null,
-    profile: null,
-    isLoading: false,
-    isInitialized: true,
-    error: null,
-  });
+  useAuthStore.setState({ session: null, user: null, profile: null, isLoading: false, isInitialized: true, error: null });
 });
 afterEach(() => {
   mockRootClient?.clear();
+  onlineManager.setOnline(true);
   jest.restoreAllMocks();
-  useAuthStore.setState({
-    session: null,
-    user: null,
-    profile: null,
-    isLoading: false,
-    isInitialized: true,
-    error: null,
-  });
+  useAuthStore.setState({ session: null, user: null, profile: null, isLoading: false, isInitialized: true, error: null });
 });
 
 describe("auth-scoped query cache lifecycle", () => {
-  it("evicts exactly the scoped roots on an unknown initial binding and keeps public roots", () => {
-    const queryClient = client();
-    seed(queryClient);
-    const stop = bindAuthQueryCache(queryClient);
-    expectScopedCleared(queryClient);
-    expectPublicPresent(queryClient);
-    stop();
-    queryClient.clear();
-  });
+  it("evicts scoped roots on initial bind, account switches, sign-out, same-user new session, A-B-A, and explicit intent while preserving public roots and empty cache", async () => {
+    const qc = client();
+    expect(qc.getQueryCache().getAll()).toHaveLength(0);
+    const stopEmpty = bindAuthQueryCache(qc);
+    expect(qc.getQueryCache().getAll()).toHaveLength(0);
+    expect(qc.getQueryData(["leaderboard", "daily", 0])).toBeUndefined();
+    stopEmpty();
 
-  it("keeps an empty initial cache empty without shifting public query offsets", () => {
-    const queryClient = client();
-    const before = queryClient.getQueryCache().getAll().length;
-    const stop = bindAuthQueryCache(queryClient);
-    expect(queryClient.getQueryCache().getAll()).toHaveLength(before);
-    expect(queryClient.getQueryData(["leaderboard", "daily", 0])).toBeUndefined();
-    stop();
-    queryClient.clear();
-  });
+    const qc1 = client();
+    seed(qc1);
+    const stop1 = bindAuthQueryCache(qc1);
+    expectScopedCleared(qc1);
+    expectPublicPresent(qc1);
+    stop1();
 
-  it("evicts the scoped cache when the actual auth store moves A to B, but preserves public data", () => {
-    const queryClient = client();
-    setIdentity(sessionFor(userA));
-    seed(queryClient);
-    const stop = bindAuthQueryCache(queryClient);
-    expectScopedCleared(queryClient);
-    seed(queryClient);
-    setIdentity(sessionFor(userB));
-    expectScopedCleared(queryClient);
-    expectPublicPresent(queryClient);
-    stop();
-    queryClient.clear();
-  });
+    const qc2 = client(),
+      origA = sessionFor(1);
+    setIdentity(origA);
+    seed(qc2);
+    const stop2 = bindAuthQueryCache(qc2);
+    expectScopedCleared(qc2);
 
-  it("evicts on sign-out and on a new session for the same user", () => {
-    const queryClient = client();
-    setIdentity(sessionFor(userA));
-    const stop = bindAuthQueryCache(queryClient);
-    seed(queryClient);
-    setIdentity(sessionFor(userA));
-    expectScopedCleared(queryClient);
-    seed(queryClient);
+    seed(qc2);
+    setIdentity(sessionFor(2));
+    expectScopedCleared(qc2);
+    expectPublicPresent(qc2);
+
+    seed(qc2);
+    setIdentity(sessionFor(2));
+    expectScopedCleared(qc2);
+
+    seed(qc2);
     setIdentity(null);
-    expectScopedCleared(queryClient);
-    stop();
-    queryClient.clear();
-  });
+    expectScopedCleared(qc2);
 
-  it("observes batched A to B to the original A session", () => {
-    const queryClient = client();
-    const original = sessionFor(userA);
-    setIdentity(original);
+    setIdentity(origA);
     const owner = authCommands.captureOwner();
-    const stop = bindAuthQueryCache(queryClient);
-    seed(queryClient);
+    seed(qc2);
     act(() => {
-      useAuthStore.setState({ session: sessionFor(userB), user: { ...original.user, id: userB } });
-      expectScopedCleared(queryClient);
-      seed(queryClient);
-      useAuthStore.setState({ session: original, user: original.user });
+      const b = sessionFor(2);
+      useAuthStore.setState({ session: b, user: b.user });
+      expectScopedCleared(qc2);
+      seed(qc2);
+      useAuthStore.setState({ session: origA, user: origA.user });
     });
     expect(owner.isCurrent()).toBe(false);
-    expectScopedCleared(queryClient);
-    expectPublicPresent(queryClient);
-    stop();
-    queryClient.clear();
-  });
+    expectScopedCleared(qc2);
+    expectPublicPresent(qc2);
 
-  it("clears on an actual explicit auth intent even before the next identity is published", async () => {
-    const queryClient = client();
-    setIdentity(sessionFor(userA));
-    const stop = bindAuthQueryCache(queryClient);
-    seed(queryClient);
-    await authCommands.transition(async () => {
-      useAuthStore.setState({ isLoading: true });
+    seed(qc2);
+    await authCommands.transition(async () => useAuthStore.setState({ isLoading: true }));
+    expectScopedCleared(qc2);
+    expectPublicPresent(qc2);
+
+    seed(qc2);
+    const cur = useAuthStore.getState().session!;
+    setIdentity({
+      ...cur,
+      access_token: cur.access_token.replace(/[^.]+$/, "cmVmcmVzaGVk"),
+      user: { ...cur.user, user_metadata: { name: "new metadata" } },
     });
-    expectScopedCleared(queryClient);
-    expectPublicPresent(queryClient);
-    stop();
-    queryClient.clear();
+    expectScopedPresent(qc2);
+    expectPublicPresent(qc2);
+
+    stop2();
+    qc.clear();
+    qc1.clear();
+    qc2.clear();
   });
 
-  it("aborts a scoped pending query and ignores its late successful result", async () => {
-    const queryClient = client();
-    setIdentity(sessionFor(userA));
-    const stop = bindAuthQueryCache(queryClient);
-    let resolve!: (value: string) => void;
-    let observedSignal: AbortSignal | undefined;
-    const observer = new QueryObserver(queryClient, {
-      queryKey: ["reflectionFeed", "pending"],
-      queryFn: ({ signal }) => {
-        observedSignal = signal;
-        return new Promise<string>((done) => {
-          resolve = done;
-        });
-      },
-    });
-    const unsubscribe = observer.subscribe(() => undefined);
-    await waitFor(() => expect(resolve).toBeDefined());
-    setIdentity(sessionFor(userB));
-    expect(observedSignal?.aborted).toBe(true);
-    await act(async () => {
-      resolve("late private result");
-      await Promise.resolve();
-    });
-    expect(queryClient.getQueryData(["reflectionFeed", "pending"])).toBeUndefined();
-    unsubscribe();
-    stop();
-    queryClient.clear();
-  });
-
-  it("does not cancel a live public pending query", async () => {
-    const queryClient = client();
-    setIdentity(sessionFor(userA));
-    const stop = bindAuthQueryCache(queryClient);
-    let resolve!: (value: string) => void;
-    let observedSignal: AbortSignal | undefined;
-    const observer = new QueryObserver(queryClient, {
-      queryKey: ["publicProfile", "pending"],
-      queryFn: ({ signal }) => {
-        observedSignal = signal;
-        return new Promise<string>((done) => {
-          resolve = done;
-        });
-      },
-    });
-    const unsubscribe = observer.subscribe(() => undefined);
-    await waitFor(() => expect(resolve).toBeDefined());
-    setIdentity(sessionFor(userB));
-    expect(observedSignal?.aborted).toBe(false);
-    await act(async () => {
-      resolve("public result");
-      await Promise.resolve();
-    });
-    await waitFor(() => expect(queryClient.getQueryData(["publicProfile", "pending"])).toBe("public result"));
-    unsubscribe();
-    stop();
-    queryClient.clear();
-  });
-
-  it("keeps scoped and public data through same-identity token and metadata refresh", () => {
-    const queryClient = client();
-    const first = sessionFor(userA);
-    setIdentity(first);
-    const stop = bindAuthQueryCache(queryClient);
-    seed(queryClient);
-    const refreshed = {
-      ...first,
-      access_token: first.access_token.replace(/[^.]+$/, "cmVmcmVzaGVk"),
-      user: { ...first.user, user_metadata: { name: "new metadata" } },
-    };
-    setIdentity(refreshed);
-    expectScopedPresent(queryClient);
-    expectPublicPresent(queryClient);
-    stop();
-    queryClient.clear();
-  });
-
-  it("stops reacting after unbind, then detects an identity change while detached on rebind", () => {
-    const queryClient = client();
-    setIdentity(sessionFor(userA));
-    const stop = bindAuthQueryCache(queryClient);
-    seed(queryClient);
-    stop();
-    setIdentity(sessionFor(userB));
-    expectScopedPresent(queryClient);
-    const rebind = bindAuthQueryCache(queryClient);
-    expectScopedCleared(queryClient);
-    rebind();
-    queryClient.clear();
-  });
-
-  it("retains the cache across same-owner unbind/rebind and StrictMode effect remount", () => {
-    const queryClient = client();
-    setIdentity(sessionFor(userA));
-    const first = bindAuthQueryCache(queryClient);
-    seed(queryClient);
-    first();
-    const second = bindAuthQueryCache(queryClient);
-    expectScopedPresent(queryClient);
-    second();
-    function Binding() {
-      const current = useQueryClient();
-      useEffect(() => bindAuthQueryCache(current), [current]);
-      return null;
-    }
-    const view = render(
-      <StrictMode>
-        <QueryClientProvider client={queryClient}>
-          <Binding />
-        </QueryClientProvider>
-      </StrictMode>,
-    );
-    expectScopedPresent(queryClient);
-    view.unmount();
-    expectScopedPresent(queryClient);
-    queryClient.clear();
-  });
-
-  it("tracks bindings and detached ownership independently for separate clients", () => {
-    const first = client();
-    const second = client();
-    setIdentity(sessionFor(userA));
+  it("handles unbind/rebind, StrictMode remount, detached intent detection, and independent clients", async () => {
+    const first = client(),
+      second = client();
+    setIdentity(sessionFor(1));
     seed(first);
     seed(second);
     const stopFirst = bindAuthQueryCache(first);
@@ -390,157 +210,597 @@ describe("auth-scoped query cache lifecycle", () => {
     expectScopedCleared(second);
     seed(first);
     seed(second);
+
     stopFirst();
-    setIdentity(sessionFor(userB));
+    const sameRebind = bindAuthQueryCache(first);
+    expectScopedPresent(first);
+    sameRebind();
+
+    function Binding() {
+      const current = useQueryClient();
+      useEffect(() => bindAuthQueryCache(current), [current]);
+      return null;
+    }
+    const view = render(
+      <StrictMode>
+        <QueryClientProvider client={first}>
+          <Binding />
+        </QueryClientProvider>
+      </StrictMode>,
+    );
+    expectScopedPresent(first);
+    view.unmount();
+    expectScopedPresent(first);
+
+    setIdentity(sessionFor(2));
     expectScopedPresent(first);
     expectScopedCleared(second);
     const rebindFirst = bindAuthQueryCache(first);
     expectScopedCleared(first);
+    seed(first);
     rebindFirst();
+
+    await authCommands.transition(async () => undefined);
+    expectScopedPresent(first);
+    const rebindAfterIntent = bindAuthQueryCache(first);
+    expectScopedCleared(first);
+    expectPublicPresent(first);
+    rebindAfterIntent();
     stopSecond();
     first.clear();
     second.clear();
   });
+
+  it("aborts scoped pending observer queries without cancelling public queries or invoking old-viewer queryFn", async () => {
+    const qc = client();
+    setIdentity(sessionFor(1));
+    const stop = bindAuthQueryCache(qc);
+    const priv = deferred<string>(),
+      pub = deferred<string>();
+    let privSig: AbortSignal | undefined,
+      pubSig: AbortSignal | undefined;
+    const privObs = new QueryObserver(qc, {
+      queryKey: ["reflectionFeed", "pending"],
+      queryFn: ({ signal }) => ((privSig = signal), priv.promise),
+    });
+    const pubObs = new QueryObserver(qc, {
+      queryKey: ["publicProfile", "pending"],
+      queryFn: ({ signal }) => ((pubSig = signal), pub.promise),
+    });
+    const resolvedKey = ["reflectionComments", "resolved-observer"];
+    qc.setQueryData(resolvedKey, "A result");
+    const oldRead = jest.fn(async () => "old-viewer transport");
+    const resObs = new QueryObserver(qc, { queryKey: resolvedKey, queryFn: oldRead, staleTime: Infinity });
+    const u1 = privObs.subscribe(() => undefined),
+      u2 = pubObs.subscribe(() => undefined),
+      u3 = resObs.subscribe(() => undefined);
+    try {
+      await waitFor(() => expect(privSig && pubSig).toBeTruthy());
+      expect(resObs.getCurrentResult().data).toBe("A result");
+      setIdentity(sessionFor(2));
+      expect(privSig?.aborted).toBe(true);
+      expect(pubSig?.aborted).toBe(false);
+      expect(resObs.getCurrentResult().data).toBeUndefined();
+      expect(qc.getQueryData(resolvedKey)).toBeUndefined();
+      expect(oldRead).not.toHaveBeenCalled();
+      await act(async () => {
+        priv.resolve("late private");
+        pub.resolve("public result");
+        await Promise.resolve();
+      });
+      expect(qc.getQueryData(["reflectionFeed", "pending"])).toBeUndefined();
+      await waitFor(() => expect(qc.getQueryData(["publicProfile", "pending"])).toBe("public result"));
+    } finally {
+      u1();
+      u2();
+      u3();
+      privObs.destroy();
+      pubObs.destroy();
+      resObs.destroy();
+      stop();
+      qc.clear();
+    }
+  });
 });
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason: Error) => void;
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-}
-
-describe("query cancellation boundaries", () => {
-  it.each(scopedRoots)("ignores a late rejected %s transport after cancellation", async (root) => {
-    const queryClient = client();
-    setIdentity(sessionFor(userA));
-    const stop = bindAuthQueryCache(queryClient);
-    const transport = deferred<string>();
+describe("query cancellation boundaries and reentrant races", () => {
+  it.each(scopedRoots)("ignores late rejected %s transport after cancellation", async (root) => {
+    const qc = client();
+    setIdentity(sessionFor(1));
+    const stop = bindAuthQueryCache(qc),
+      transport = deferred<string>(),
+      key = [root, "held-rejection"];
     let signal: AbortSignal | undefined;
-    const key = [root, "held-rejection"];
-    const result = queryClient
-      .fetchQuery({
-        queryKey: key,
-        queryFn: (context) => {
-          signal = context.signal;
-          return transport.promise;
-        },
-      })
-      .catch((error: unknown) => error);
+    const result = qc
+      .fetchQuery({ queryKey: key, queryFn: (ctx) => ((signal = ctx.signal), transport.promise) })
+      .catch((e: unknown) => e);
     expect(signal?.aborted).toBe(false);
-    setIdentity(sessionFor(userB));
+    setIdentity(sessionFor(2));
     expect(signal?.aborted).toBe(true);
     expect(isCancelledError(await result)).toBe(true);
     await act(async () => {
       transport.reject(new Error("late transport failure"));
       await Promise.resolve();
     });
-    expect(queryClient.getQueryState(key)).toBeUndefined();
+    expect(qc.getQueryState(key)).toBeUndefined();
     stop();
-    queryClient.clear();
+    qc.clear();
   });
 
-  it("a non-cooperative old transport cannot replace a fresh same-key result after A-B-A", async () => {
-    const queryClient = client();
-    const original = sessionFor(userA);
+  it("isolates non-cooperative A-B-A transports and preserves pending public errors", async () => {
+    const qc = client(),
+      original = sessionFor(1);
     setIdentity(original);
-    const stop = bindAuthQueryCache(queryClient);
-    const transport = deferred<string>();
-    const key = ["currentUserPublicAchievementUnlocks", userA];
-    const old = queryClient
-      .fetchQuery({ queryKey: key, queryFn: () => transport.promise })
-      .catch((error: unknown) => error);
-    setIdentity(sessionFor(userB));
+    const stop = bindAuthQueryCache(qc),
+      tPriv = deferred<string>(),
+      tPub = deferred<string>();
+    const privKey = ["currentUserPublicAchievementUnlocks", userA],
+      pubKey = ["publicSurahProgress", "public-target"];
+    const old = qc.fetchQuery({ queryKey: privKey, queryFn: () => tPriv.promise }).catch((e: unknown) => e);
+    const pub = qc.fetchQuery({ queryKey: pubKey, queryFn: () => tPub.promise }).catch((e: unknown) => e);
+    const pubErr = new Error("public request failed");
+    setIdentity(sessionFor(2));
     setIdentity(original);
     expect(isCancelledError(await old)).toBe(true);
-    queryClient.setQueryData(key, "fresh A result");
+    qc.setQueryData(privKey, "fresh A result");
+    tPub.reject(pubErr);
+    expect(await pub).toBe(pubErr);
+    expect(qc.getQueryState(pubKey)?.error).toBe(pubErr);
     await act(async () => {
-      transport.resolve("obsolete A result");
+      tPriv.resolve("obsolete A result");
       await Promise.resolve();
     });
-    expect(queryClient.getQueryData(key)).toBe("fresh A result");
+    expect(qc.getQueryData(privKey)).toBe("fresh A result");
     stop();
-    queryClient.clear();
+    qc.clear();
   });
 
-  it("does not hide a pending public query error across an account replacement", async () => {
-    const queryClient = client();
-    setIdentity(sessionFor(userA));
-    const stop = bindAuthQueryCache(queryClient);
-    const transport = deferred<string>();
-    const failure = new Error("public request failed");
-    const key = ["publicSurahProgress", "public-target"];
-    const result = queryClient
-      .fetchQuery({ queryKey: key, queryFn: () => transport.promise })
-      .catch((error: unknown) => error);
-    setIdentity(sessionFor(userB));
-    transport.reject(failure);
-    expect(await result).toBe(failure);
-    expect(queryClient.getQueryState(key)?.error).toBe(failure);
-    stop();
-    queryClient.clear();
-  });
+  it("handles reentrant replacement owner, detach-during-cancel, snapshot retirement on unbind, and same-owner notification non-restart", async () => {
+    const qc1 = client();
+    setIdentity(sessionFor(1));
+    const stop1 = bindAuthQueryCache(qc1),
+      k1 = ["reflectionFeed", "reentrant"],
+      t1 = deferred<string>(),
+      c = sessionFor(3);
+    qc1.setQueryData(k1, "A data");
+    const p1 = qc1.fetchQuery({ queryKey: k1, queryFn: () => t1.promise }).catch((e: unknown) => e);
+    let replaced = false;
+    const u1 = qc1.getQueryCache().subscribe((e) => {
+      if (!replaced && e.type === "updated" && e.query.queryKey[0] === "reflectionFeed" && useAuthStore.getState().user?.id === userB) {
+        replaced = true;
+        useAuthStore.setState({ session: c, user: c.user });
+        qc1.setQueryData(k1, "fresh C data");
+      }
+    });
+    setIdentity(sessionFor(2));
+    expect(replaced).toBe(true);
+    await p1;
+    expect(useAuthStore.getState().user?.id).toBe(c.user.id);
+    expect(qc1.getQueryData(k1)).toBe("fresh C data");
+    await act(async () => {
+      t1.resolve("late A");
+      await Promise.resolve();
+    });
+    expect(qc1.getQueryData(k1)).toBe("fresh C data");
+    u1();
+    stop1();
+    qc1.clear();
 
-  it("detects a coordinator-only intent when a detached client is rebound", async () => {
-    const queryClient = client();
-    setIdentity(sessionFor(userA));
-    const stop = bindAuthQueryCache(queryClient);
-    seed(queryClient);
-    stop();
-    await authCommands.transition(async () => undefined);
-    expectScopedPresent(queryClient);
-    const rebound = bindAuthQueryCache(queryClient);
-    expectScopedCleared(queryClient);
-    expectPublicPresent(queryClient);
+    const qc2 = client();
+    setIdentity(sessionFor(1));
+    const stop2 = bindAuthQueryCache(qc2),
+      k2 = ["reflections", "stop-first"],
+      k2b = ["reflectionComments", "untouched"],
+      t2 = deferred<string>();
+    qc2.setQueryData(k2, "A first");
+    qc2.setQueryData(k2b, "A remaining");
+    const p2 = qc2.fetchQuery({ queryKey: k2, queryFn: () => t2.promise }).catch((e: unknown) => e);
+    let detached = false;
+    const u2 = qc2.getQueryCache().subscribe((e) => {
+      if (!detached && e.type === "updated" && e.query.queryKey[0] === "reflections" && useAuthStore.getState().user?.id === userB) {
+        detached = true;
+        stop2();
+        qc2.setQueryData(k2, "fresh B after detached");
+        qc2.setQueryData(k2b, "fresh B");
+      }
+    });
+    setIdentity(sessionFor(2));
+    expect(detached).toBe(true);
+    await p2;
+    expect(qc2.getQueryData(k2)).toBe("fresh B after detached");
+    expect(qc2.getQueryData(k2b)).toBe("fresh B");
+    t2.resolve("late A");
+    await Promise.resolve();
+    expect(qc2.getQueryData(k2)).toBe("fresh B after detached");
+    const rebound = bindAuthQueryCache(qc2);
+    expect(qc2.getQueryData(k2b)).toBe("fresh B");
+    u2();
     rebound();
-    queryClient.clear();
+    qc2.clear();
+
+    const qc3 = client();
+    setIdentity(sessionFor(1));
+    const stop3 = bindAuthQueryCache(qc3),
+      k3 = ["reflections", "same-owner-notification"];
+    qc3.setQueryData(k3, "A data");
+    let resets = 0;
+    const u3 = qc3.getQueryCache().subscribe((e) => {
+      if (e.type === "updated" && e.query.queryKey[1] === "same-owner-notification" && e.query.state.data === undefined && useAuthStore.getState().user?.id === userB) {
+        resets += 1;
+        if (resets < 3) useAuthStore.setState({ isLoading: !useAuthStore.getState().isLoading });
+      }
+    });
+    setIdentity(sessionFor(2));
+    expect(resets).toBe(1);
+    expect(qc3.getQueryData(k3)).toBeUndefined();
+    u3();
+    stop3();
+    qc3.clear();
+  });
+
+  it.each(["fresh B data", null, [], "with-store-notify"] as const)(
+    "retains fresh same-owner data published synchronously during reset (%p)",
+    (variant) => {
+      const qc = client(),
+        key = ["reflections", "reset-pub"],
+        fresh = variant === "with-store-notify" ? "fresh B data" : variant;
+      setIdentity(sessionFor(1));
+      const stop = bindAuthQueryCache(qc);
+      qc.setQueryData(key, "A data");
+      let replaced = false;
+      const unsub = qc.getQueryCache().subscribe((e) => {
+        if (!replaced && e.type === "updated" && e.query.queryKey[1] === "reset-pub" && e.query.state.data === undefined && useAuthStore.getState().user?.id === userB) {
+          replaced = true;
+          qc.setQueryData(key, fresh);
+          if (variant === "with-store-notify") useAuthStore.setState({ isLoading: true });
+        }
+      });
+      setIdentity(sessionFor(2));
+      expect(replaced).toBe(true);
+      expect(qc.getQueryData(key)).toBe(fresh);
+      unsub();
+      stop();
+      qc.clear();
+    },
+  );
+
+  it.each(["resolve", "reject", "paused"] as const)(
+    "preserves fresh work admitted by reset (%s) without aborting it",
+    async (kind) => {
+      const qc = client();
+      if (kind === "paused") qc.mount();
+      setIdentity(sessionFor(1));
+      const stop = bindAuthQueryCache(qc),
+        key = ["reflectionFeed", "reset-admitted"],
+        transport = deferred<string>(),
+        read = jest.fn(async () => "fresh B data"),
+        c = sessionFor(3);
+      qc.setQueryData(key, "A data");
+      let pending: Promise<unknown> | undefined,
+        started = false,
+        aborted = false;
+      const unsub = qc.getQueryCache().subscribe((e) => {
+        if (!started && e.type === "updated" && e.query.queryKey[1] === "reset-admitted" && e.query.state.data === undefined && useAuthStore.getState().user?.id === userB) {
+          started = true;
+          pending = qc
+            .fetchQuery({
+              queryKey: key,
+              networkMode: kind === "paused" ? "online" : "always",
+              queryFn:
+                kind === "paused"
+                  ? read
+                  : ({ signal }) => {
+                      signal.addEventListener("abort", () => {
+                        aborted = true;
+                        useAuthStore.setState({ session: c, user: c.user });
+                        qc.setQueryData(key, "fresh C data");
+                      });
+                      return transport.promise;
+                    },
+            })
+            .catch((err: unknown) => err);
+        }
+      });
+      try {
+        if (kind === "paused") onlineManager.setOnline(false);
+        setIdentity(sessionFor(2));
+        expect(started).toBe(true);
+        if (kind === "paused") {
+          expect(qc.getQueryState(key)?.fetchStatus).toBe("paused");
+          expect(read).not.toHaveBeenCalled();
+          onlineManager.setOnline(true);
+          expect(await pending).toBe("fresh B data");
+          expect(qc.getQueryData(key)).toBe("fresh B data");
+        } else {
+          expect(aborted).toBe(false);
+          if (kind === "resolve") {
+            transport.resolve("fresh B data");
+            await pending;
+            expect(qc.getQueryData(key)).toBe("fresh B data");
+          } else {
+            const err = new Error("current B failure");
+            transport.reject(err);
+            expect(await pending).toBe(err);
+            expect(qc.getQueryState(key)?.error).toBe(err);
+          }
+        }
+      } finally {
+        unsub();
+        stop();
+        onlineManager.setOnline(true);
+        transport.resolve("cleanup");
+        await pending;
+        if (kind === "paused") qc.unmount();
+        qc.clear();
+      }
+    },
+  );
+
+  it.each(
+    ([false, true] as const).flatMap((crossKey) =>
+      (["fresh B data", null, []] as const).map((fresh) => ({ crossKey, fresh })),
+    ),
+  )("retains cancellation publication crossKey=$crossKey value=$fresh", async ({ crossKey, fresh }) => {
+    const qc = client(),
+      first = ["reflectionFeed", "cancel-pub-1"],
+      target = crossKey ? ["reflections", "cancel-pub-2"] : first,
+      a = deferred<string>();
+    setIdentity(sessionFor(1));
+    const stop = bindAuthQueryCache(qc);
+    qc.setQueryData(first, "old A 1");
+    if (crossKey) qc.setQueryData(target, "old A 2");
+    const prevTarget = qc.getQueryCache().find({ queryKey: target, exact: true });
+    let published = false;
+    const pending = qc
+      .fetchQuery({
+        queryKey: first,
+        queryFn: ({ signal }) => {
+          signal.addEventListener("abort", () => {
+            if (useAuthStore.getState().user?.id === userB) {
+              published = true;
+              qc.setQueryData(target, fresh);
+            }
+          });
+          return a.promise;
+        },
+      })
+      .catch((e: unknown) => e);
+    try {
+      setIdentity(sessionFor(2));
+      expect(published).toBe(true);
+      expect(qc.getQueryData(target)).toBe(fresh);
+      if (crossKey) expect(qc.getQueryCache().find({ queryKey: target, exact: true })).not.toBe(prevTarget);
+      a.resolve("late A");
+      await pending;
+      expect(qc.getQueryData(target)).toBe(fresh);
+    } finally {
+      stop();
+      a.resolve("cleanup");
+      await pending;
+      qc.clear();
+    }
+  });
+
+  it.each(
+    ([false, true] as const).flatMap((crossKey) =>
+      (["resolve", "reject", "cancel"] as const).flatMap((outcome) =>
+        ([false, true] as const).map((paused) => ({ crossKey, outcome, paused })),
+      ),
+    ),
+  )("isolates abort-admitted replacement work crossKey=$crossKey outcome=$outcome paused=$paused", async ({ crossKey, outcome, paused }) => {
+    const qc = client();
+    qc.mount();
+    setIdentity(sessionFor(1));
+    const stop = bindAuthQueryCache(qc),
+      first = ["reflectionFeed", "abort-1"],
+      target = crossKey ? ["reflectionComments", "abort-2"] : first,
+      a = deferred<string>(),
+      b = deferred<string>();
+    qc.setQueryData(first, "private A 1");
+    if (crossKey) qc.setQueryData(target, "private A 2");
+    const prevTarget = qc.getQueryCache().find({ queryKey: target, exact: true });
+    let current: Promise<unknown> | undefined,
+      signal: AbortSignal | undefined,
+      started = false;
+    const old = qc
+      .fetchQuery({
+        queryKey: first,
+        queryFn: ({ signal: oldSignal }) => {
+          oldSignal.addEventListener("abort", () => {
+            if (started) return;
+            started = true;
+            current = qc
+              .fetchQuery({ queryKey: target, queryFn: (ctx) => ((signal = ctx.signal), b.promise) })
+              .catch((e: unknown) => e);
+          });
+          return a.promise;
+        },
+      })
+      .catch((e: unknown) => e);
+    try {
+      if (paused) onlineManager.setOnline(false);
+      setIdentity(sessionFor(2));
+      expect(started).toBe(true);
+      expect(qc.getQueryCache().find({ queryKey: target, exact: true })).not.toBe(prevTarget);
+      expect(qc.getQueryData(target)).toBeUndefined();
+      expect(qc.getQueryState(target)?.fetchStatus).toBe(paused ? "paused" : "fetching");
+      if (outcome === "cancel") {
+        await qc.cancelQueries({ queryKey: target, exact: true });
+        expect(isCancelledError(await current)).toBe(true);
+        expect(qc.getQueryData(target)).toBeUndefined();
+        expect(qc.getQueryState(target)?.error).toBeNull();
+      } else {
+        onlineManager.setOnline(true);
+        await waitFor(() => expect(signal).toBeDefined());
+        expect(signal?.aborted).toBe(false);
+        if (outcome === "resolve") {
+          b.resolve("fresh B");
+          expect(await current).toBe("fresh B");
+          expect(qc.getQueryData(target)).toBe("fresh B");
+        } else {
+          const err = new Error("current B failure");
+          b.reject(err);
+          expect(await current).toBe(err);
+          expect(qc.getQueryState(target)?.error).toBe(err);
+        }
+      }
+      a.resolve("late A");
+      await old;
+      expect(qc.getQueryData(target)).not.toBe("private A 1");
+      expect(qc.getQueryData(target)).not.toBe("private A 2");
+      expect(qc.getQueryData(target)).not.toBe("late A");
+    } finally {
+      stop();
+      onlineManager.setOnline(true);
+      await qc.cancelQueries({ queryKey: target, exact: true });
+      a.resolve("cleanup");
+      b.resolve("cleanup");
+      await Promise.all([old, current]);
+      qc.unmount();
+      qc.clear();
+    }
+  });
+
+  it("handles bulk-cancellation replacement isolation, listener/reset error propagation, and in-progress same-owner rebind", async () => {
+    const qc1 = client();
+    setIdentity(sessionFor(1));
+    const stop1 = bindAuthQueryCache(qc1),
+      k1 = ["reflectionFeed", "cancel-first"],
+      k2 = ["reflections", "cancel-second"],
+      a1 = deferred<string>(),
+      a2 = deferred<string>(),
+      fresh = deferred<string>(),
+      c = sessionFor(3);
+    qc1.setQueryData(k1, "A1");
+    qc1.setQueryData(k2, "A2");
+    const p1 = qc1.fetchQuery({ queryKey: k1, queryFn: () => a1.promise }).catch((e: unknown) => e);
+    const p2 = qc1.fetchQuery({ queryKey: k2, queryFn: () => a2.promise }).catch((e: unknown) => e);
+    let replaced = false,
+      started = false,
+      sig: AbortSignal | undefined,
+      curPending: Promise<unknown> | undefined;
+    const u1 = qc1.getQueryCache().subscribe((e) => {
+      if (e.type !== "updated") return;
+      if (!replaced && e.query.queryKey[1] === "cancel-first" && useAuthStore.getState().user?.id === userB) {
+        replaced = true;
+        useAuthStore.setState({ session: c, user: c.user });
+      }
+      if (!started && e.query.queryKey[1] === "cancel-second" && e.query.state.data === undefined && useAuthStore.getState().user?.id === c.user.id) {
+        started = true;
+        curPending = qc1.fetchQuery({ queryKey: k2, queryFn: (ctx) => ((sig = ctx.signal), fresh.promise) }).catch((er: unknown) => er);
+      }
+    });
+    setIdentity(sessionFor(2));
+    expect([replaced, started, sig?.aborted]).toEqual([true, true, false]);
+    fresh.resolve("fresh C");
+    expect(await curPending).toBe("fresh C");
+    a1.resolve("old");
+    a2.resolve("old");
+    await Promise.all([p1, p2]);
+    expect(qc1.getQueryData(k2)).toBe("fresh C");
+    u1();
+    stop1();
+    qc1.clear();
+
+    const qc2 = client(),
+      cache2 = qc2.getQueryCache();
+    setIdentity(sessionFor(1));
+    const stop2 = bindAuthQueryCache(qc2);
+    qc2.setQueryData(["reflections", "err-1"], "A1");
+    qc2.setQueryData(["reflectionComments", "err-2"], "A2");
+    const old2 = [cache2.find({ queryKey: ["reflections", "err-1"], exact: true })!, cache2.find({ queryKey: ["reflectionComments", "err-2"], exact: true })!];
+    const lErr = new Error("sentinel removed listener");
+    let thrown = false;
+    const u2 = cache2.subscribe((e) => {
+      if (e.type === "removed" && e.query === old2[0] && !thrown) {
+        thrown = true;
+        qc2.setQueryData(["reflectionComments", "err-2"], "fresh B");
+        throw lErr;
+      }
+    });
+    expect(() => setIdentity(sessionFor(2))).toThrow(lErr);
+    expect(old2.map((q) => q.state.data)).toEqual([undefined, undefined]);
+    expect(qc2.getQueryData(["reflectionComments", "err-2"])).toBe("fresh B");
+    useAuthStore.setState({ isLoading: true });
+    expect(qc2.getQueryData(["reflectionComments", "err-2"])).toBeUndefined();
+    u2();
+    stop2();
+    qc2.clear();
+
+    const qc3 = client(),
+      cache3 = qc3.getQueryCache();
+    setIdentity(sessionFor(1));
+    const stop3 = bindAuthQueryCache(qc3);
+    qc3.setQueryData(["reflections", "r1"], "A1");
+    qc3.setQueryData(["reflectionComments", "r2"], "A2");
+    const q3 = cache3.getAll(),
+      rErr = new Error("sentinel reset"),
+      spy = jest.spyOn(q3[0], "reset").mockImplementation(() => {
+        throw rErr;
+      });
+    expect(() => setIdentity(sessionFor(2))).toThrow(rErr);
+    expect(q3[1].state.data).toBeUndefined();
+    expect(cache3.getAll()).toEqual([]);
+    spy.mockRestore();
+    stop3();
+    qc3.clear();
+
+    const qc4 = client(),
+      cache4 = qc4.getQueryCache();
+    setIdentity(sessionFor(1));
+    const stop4 = bindAuthQueryCache(qc4);
+    qc4.setQueryData(["reflections", "rb1"], "A1");
+    qc4.setQueryData(["reflectionComments", "rb2"], "A2");
+    const old4 = cache4.find({ queryKey: ["reflections", "rb1"], exact: true })!;
+    let rebound4: (() => void) | undefined;
+    const u4 = cache4.subscribe((e) => {
+      if (e.type === "removed" && e.query === old4) {
+        stop4();
+        qc4.setQueryData(["reflectionComments", "rb2"], "fresh B");
+        rebound4 = bindAuthQueryCache(qc4);
+        useAuthStore.setState({ isLoading: true });
+      }
+    });
+    setIdentity(sessionFor(2));
+    expect(rebound4).toBeDefined();
+    expect(qc4.getQueryData(["reflectionComments", "rb2"])).toBe("fresh B");
+    useAuthStore.setState({ isLoading: false });
+    expect(qc4.getQueryData(["reflectionComments", "rb2"])).toBe("fresh B");
+    u4();
+    rebound4?.();
+    stop4();
+    qc4.clear();
   });
 });
 
 describe("actual root cache binding", () => {
-  it.each([false, true])(
-    "removes viewer/local cache on account switch through the actual root, strict=%s",
-    async (strict) => {
-      setIdentity(sessionFor(userA));
-      const screen = render(
-        strict ? (
-          <StrictMode>
-            <RootLayout />
-          </StrictMode>
-        ) : (
-          <RootLayout />
-        ),
-      );
-      await waitFor(() => expect(screen.getByTestId("root-stack")).toBeTruthy());
-      const current = mockRootClient;
-      if (!current) throw Error("Root QueryClient was not exposed by provider probe");
-      seed(current);
-      setIdentity(sessionFor(userB));
-      expectScopedCleared(current);
-      expectPublicPresent(current);
-      screen.unmount();
-      seed(current);
-      setIdentity(null);
-      expectScopedPresent(current);
-      current.clear();
-    },
-  );
+  it.each([false, true])("removes viewer cache on account switch through RootLayout, strict=%s", async (strict) => {
+    setIdentity(sessionFor(1));
+    const screen = render(strict ? <StrictMode><RootLayout /></StrictMode> : <RootLayout />);
+    await waitFor(() => expect(screen.getByTestId("root-stack")).toBeTruthy());
+    const current = mockRootClient!;
+    seed(current);
+    setIdentity(sessionFor(2));
+    expectScopedCleared(current);
+    expectPublicPresent(current);
+    screen.unmount();
+    seed(current);
+    setIdentity(null);
+    expectScopedPresent(current);
+    current.clear();
+  });
 
-  it("binds while the native font gate is pending", async () => {
-    setIdentity(sessionFor(userA));
-    const fonts = deferred<void>();
+  it("binds while native font gate is pending", async () => {
+    setIdentity(sessionFor(1));
+    const fonts = deferred<void>(),
+      spy = jest.spyOn(QueryClient.prototype, "getQueryCache");
     mockLoadFonts.mockReturnValue(fonts.promise);
-    const cancellation = jest.spyOn(QueryClient.prototype, "getQueryCache");
     const screen = render(<RootLayout />);
     await waitFor(() => expect(mockLoadFonts).toHaveBeenCalledTimes(1));
     expect(screen.queryByTestId("root-stack")).toBeNull();
-    const current = cancellation.mock.contexts.find((value) => value instanceof QueryClient);
-    if (!current) throw Error("No actual root cache binding before fonts resolved");
+    const current = spy.mock.contexts.find((v) => v instanceof QueryClient)!;
     seed(current);
-    setIdentity(sessionFor(userB));
+    setIdentity(sessionFor(2));
     expectScopedCleared(current);
     expectPublicPresent(current);
     await act(async () => {
@@ -552,836 +812,47 @@ describe("actual root cache binding", () => {
     screen.unmount();
     current.clear();
   });
-});
 
-it("an obsolete cleanup cannot remove data created by a reentrant replacement owner", async () => {
-  const queryClient = client();
-  setIdentity(sessionFor(userA));
-  const stop = bindAuthQueryCache(queryClient);
-  const key = ["reflectionFeed", "reentrant"];
-  queryClient.setQueryData(key, "A data");
-  const transport = deferred<string>();
-  const pending = queryClient
-    .fetchQuery({ queryKey: key, queryFn: () => transport.promise })
-    .catch((error: unknown) => error);
-  let replaced = false;
-  const c = sessionFor("00000000-0000-4000-8000-000000000003");
-  const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
-    if (
-      !replaced &&
-      event.type === "updated" &&
-      event.query.queryKey[0] === "reflectionFeed" &&
-      useAuthStore.getState().user?.id === userB
-    ) {
-      replaced = true;
-      useAuthStore.setState({ session: c, user: c.user });
-      queryClient.setQueryData(key, "fresh C data");
-    }
-  });
-  try {
-    setIdentity(sessionFor(userB));
-    expect(replaced).toBe(true);
-    await pending;
-    expect(useAuthStore.getState().user?.id).toBe(c.user.id);
-    expect(queryClient.getQueryData(key)).toBe("fresh C data");
-    await act(async () => {
-      transport.resolve("late A result");
-      await Promise.resolve();
-    });
-    expect(queryClient.getQueryData(key)).toBe("fresh C data");
-  } finally {
-    unsubscribe();
-    stop();
-    transport.resolve("late A result");
-    await pending;
-    queryClient.clear();
-  }
-});
-
-it.each(["same-user-new-session", "batched-original-session-a-b-a"])(
-  "clears a mounted resolved viewer result and permits a fresh read after %s",
-  async (kind) => {
-    const original = sessionFor(userA);
-    setIdentity(original);
-    const screen = render(<RootLayout />);
-    await waitFor(() => expect(screen.getByTestId("root-stack")).toBeTruthy());
-    const current = mockRootClient;
-    if (!current) throw Error("Missing root client");
-    current.setQueryData(mockViewerKey, "old owner local result");
-    const originalQuery = current.getQueryCache().find({ queryKey: mockViewerKey, exact: true });
-    const transport = deferred<string>();
-    mockViewerRead.mockReturnValue(transport.promise);
-    try {
-      mockObserveViewer = true;
-      screen.rerender(<RootLayout />);
-      expect(screen.getByTestId("viewer-result").props.children).toBe("old owner local result");
-      expect(mockViewerRead).not.toHaveBeenCalled();
-      act(() => {
-        if (kind === "batched-original-session-a-b-a") {
-          const b = sessionFor(userB);
-          useAuthStore.setState({ session: b, user: b.user });
-          useAuthStore.setState({ session: original, user: original.user });
-        } else {
-          const next = { ...sessionFor(userA), user: original.user };
-          useAuthStore.setState({ session: next, user: original.user });
-        }
-      });
-      await waitFor(() =>
-        expect(screen.getByTestId("viewer-result").props.children).not.toBe("old owner local result"),
-      );
-      await waitFor(() => expect(mockViewerRead).toHaveBeenCalled());
-      expect(screen.getByTestId("viewer-result").props.children).toBe("empty viewer result");
-      await act(async () => {
-        transport.resolve("fresh owner local result");
-        await Promise.resolve();
-      });
-      await waitFor(() => expect(screen.getByTestId("viewer-result").props.children).toBe("fresh owner local result"));
-      expect(current.getQueryData(mockViewerKey)).toBe("fresh owner local result");
-    } finally {
-      transport.resolve("fixture cleanup");
-      screen.unmount();
-      originalQuery?.destroy();
-      current.clear();
-    }
-  },
-);
-
-it("clears a mounted observer without automatically invoking its old-viewer query function", () => {
-  const queryClient = client();
-  setIdentity(sessionFor(userA));
-  const stop = bindAuthQueryCache(queryClient);
-  const key = ["reflectionComments", "resolved-observer"];
-  queryClient.setQueryData(key, "A result");
-  const oldRead = jest.fn(async () => "old-viewer transport");
-  const observer = new QueryObserver(queryClient, {
-    queryKey: key,
-    queryFn: oldRead,
-    staleTime: Infinity,
-  });
-  const unsubscribe = observer.subscribe(() => undefined);
-  try {
-    expect(observer.getCurrentResult().data).toBe("A result");
-    setIdentity(sessionFor(userB));
-    expect(observer.getCurrentResult().data).toBeUndefined();
-    expect(queryClient.getQueryData(key)).toBeUndefined();
-    expect(oldRead).not.toHaveBeenCalled();
-  } finally {
-    unsubscribe();
-    observer.destroy();
-    stop();
-    queryClient.clear();
-  }
-});
-
-it("preserves fresh data after a callback synchronously unbinds the lifecycle", async () => {
-  const queryClient = client();
-  setIdentity(sessionFor(userA));
-  const stop = bindAuthQueryCache(queryClient);
-  const key = ["reflections", "detach-during-cancel"];
-  queryClient.setQueryData(key, "A result");
-  const transport = deferred<string>();
-  const pending = queryClient
-    .fetchQuery({ queryKey: key, queryFn: () => transport.promise })
-    .catch((error: unknown) => error);
-  let detached = false;
-  const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
-    if (
-      !detached &&
-      event.type === "updated" &&
-      event.query.queryKey[0] === "reflections" &&
-      useAuthStore.getState().user?.id === userB
-    ) {
-      detached = true;
-      stop();
-      queryClient.setQueryData(key, "fresh B after detached");
-    }
-  });
-  try {
-    setIdentity(sessionFor(userB));
-    expect(detached).toBe(true);
-    await pending;
-    expect(queryClient.getQueryData(key)).toBe("fresh B after detached");
-    transport.resolve("late A result");
-    await Promise.resolve();
-    expect(queryClient.getQueryData(key)).toBe("fresh B after detached");
-  } finally {
-    unsubscribe();
-    stop();
-    transport.resolve("fixture cleanup");
-    await pending;
-    queryClient.clear();
-  }
-});
-
-it("retains fresh same-owner data published synchronously during reset", () => {
-  const queryClient = client();
-  setIdentity(sessionFor(userA));
-  const stop = bindAuthQueryCache(queryClient);
-  const key = ["reflections", "reset-publication"];
-  queryClient.setQueryData(key, "A data");
-  let replaced = false;
-  const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
-    if (
-      !replaced &&
-      event.type === "updated" &&
-      event.query.queryKey[0] === "reflections" &&
-      event.query.state.data === undefined &&
-      useAuthStore.getState().user?.id === userB
-    ) {
-      replaced = true;
-      queryClient.setQueryData(key, "fresh B data");
-    }
-  });
-  try {
-    setIdentity(sessionFor(userB));
-    expect(replaced).toBe(true);
-    expect(queryClient.getQueryData(key)).toBe("fresh B data");
-  } finally {
-    unsubscribe();
-    stop();
-    queryClient.clear();
-  }
-});
-
-it.each(["resolve", "reject"])(
-  "does not abort fresh work admitted by reset or erase its replacement owner, %s",
-  async (kind) => {
-    const queryClient = client();
-    setIdentity(sessionFor(userA));
-    const stop = bindAuthQueryCache(queryClient);
-    const key = ["reflectionFeed", "reset-abort-replacement"];
-    queryClient.setQueryData(key, "A data");
-    const transport = deferred<string>();
-    let pending: Promise<unknown> | undefined;
-    let started = false;
-    let aborted = false;
-    const c = sessionFor("00000000-0000-4000-8000-000000000003");
-    const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
-      if (
-        !started &&
-        event.type === "updated" &&
-        event.query.queryKey[0] === "reflectionFeed" &&
-        event.query.state.data === undefined &&
-        useAuthStore.getState().user?.id === userB
-      ) {
-        started = true;
-        pending = queryClient
-          .fetchQuery({
-            queryKey: key,
-            queryFn: ({ signal }) => {
-              signal.addEventListener("abort", () => {
-                aborted = true;
-                useAuthStore.setState({ session: c, user: c.user });
-                queryClient.setQueryData(key, "fresh C data");
-              });
-              return transport.promise;
-            },
-          })
-          .catch((error: unknown) => error);
-      }
-    });
-    try {
-      setIdentity(sessionFor(userB));
-      expect(started).toBe(true);
-      if (aborted) expect(queryClient.getQueryData(key)).toBe("fresh C data");
-      expect(aborted).toBe(false);
-      if (kind === "resolve") {
-        transport.resolve("fresh B data");
-        await pending;
-        expect(queryClient.getQueryData(key)).toBe("fresh B data");
-      } else {
-        const failure = new Error("current B transport failure");
-        transport.reject(failure);
-        expect(await pending).toBe(failure);
-        expect(queryClient.getQueryState(key)?.error).toBe(failure);
-      }
-    } finally {
-      unsubscribe();
-      stop();
-      transport.resolve("fixture cleanup");
-      await pending;
-      queryClient.clear();
-    }
-  },
-);
-
-it("retires the entire captured snapshot despite unbind and preserves fresh same-owner data on rebind", async () => {
-  const queryClient = client();
-  setIdentity(sessionFor(userA));
-  const stop = bindAuthQueryCache(queryClient);
-  const key = ["reflections", "stop-first"];
-  queryClient.setQueryData(key, "A first");
-  queryClient.setQueryData(["reflectionComments", "untouched"], "A remaining");
-  const transport = deferred<string>();
-  const pending = queryClient
-    .fetchQuery({ queryKey: key, queryFn: () => transport.promise })
-    .catch((error: unknown) => error);
-  let detached = false;
-  let rebound: (() => void) | undefined;
-  const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
-    if (
-      !detached &&
-      event.type === "updated" &&
-      event.query.queryKey[0] === "reflections" &&
-      useAuthStore.getState().user?.id === userB
-    ) {
-      detached = true;
-      stop();
-      queryClient.setQueryData(["reflectionComments", "untouched"], "fresh B");
-    }
-  });
-  try {
-    setIdentity(sessionFor(userB));
-    expect(detached).toBe(true);
-    expect(queryClient.getQueryData(["reflectionComments", "untouched"])).toBe("fresh B");
-    rebound = bindAuthQueryCache(queryClient);
-    expect(queryClient.getQueryData(["reflectionComments", "untouched"])).toBe("fresh B");
-  } finally {
-    unsubscribe();
-    rebound?.();
-    stop();
-    transport.resolve("fixture cleanup");
-    await pending;
-    queryClient.clear();
-  }
-});
-
-it("does not restart its own active eviction for a same-owner store notification", () => {
-  const queryClient = client();
-  setIdentity(sessionFor(userA));
-  const stop = bindAuthQueryCache(queryClient);
-  const key = ["reflections", "same-owner-notification"];
-  queryClient.setQueryData(key, "A data");
-  let resets = 0;
-  const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
-    if (
-      event.type === "updated" &&
-      event.query.queryKey[1] === "same-owner-notification" &&
-      event.query.state.data === undefined &&
-      useAuthStore.getState().user?.id === userB
-    ) {
-      resets += 1;
-      if (resets < 3) useAuthStore.setState({ isLoading: !useAuthStore.getState().isLoading });
-    }
-  });
-  try {
-    setIdentity(sessionFor(userB));
-    expect(resets).toBe(1);
-    expect(queryClient.getQueryData(key)).toBeUndefined();
-  } finally {
-    unsubscribe();
-    stop();
-    queryClient.clear();
-  }
-});
-
-it.each([{ fresh: null }, { fresh: [] }])("retains fresh defined empty data during reset: %p", ({ fresh }) => {
-  const queryClient = client();
-  setIdentity(sessionFor(userA));
-  const stop = bindAuthQueryCache(queryClient);
-  const key = ["reflections", "empty-current-result"];
-  queryClient.setQueryData(key, "A data");
-  let replaced = false;
-  const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
-    if (
-      !replaced &&
-      event.type === "updated" &&
-      event.query.queryKey[1] === "empty-current-result" &&
-      event.query.state.data === undefined &&
-      useAuthStore.getState().user?.id === userB
-    ) {
-      replaced = true;
-      queryClient.setQueryData(key, fresh);
-    }
-  });
-  try {
-    setIdentity(sessionFor(userB));
-    expect(replaced).toBe(true);
-    expect(queryClient.getQueryData(key)).toBe(fresh);
-  } finally {
-    unsubscribe();
-    stop();
-    queryClient.clear();
-  }
-});
-
-it("retains newly paused current-owner work and lets it finish after connectivity returns", async () => {
-  const queryClient = client();
-  queryClient.mount();
-  setIdentity(sessionFor(userA));
-  const stop = bindAuthQueryCache(queryClient);
-  const key = ["reflections", "paused-current-read"];
-  queryClient.setQueryData(key, "A data");
-  const read = jest.fn(async () => "fresh B data");
-  let pending: Promise<unknown> | undefined;
-  let started = false;
-  const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
-    if (
-      !started &&
-      event.type === "updated" &&
-      event.query.queryKey[1] === "paused-current-read" &&
-      event.query.state.data === undefined &&
-      useAuthStore.getState().user?.id === userB
-    ) {
-      started = true;
-      pending = queryClient
-        .fetchQuery({ queryKey: key, queryFn: read, networkMode: "online" })
-        .catch((error: unknown) => error);
-    }
-  });
-  try {
-    onlineManager.setOnline(false);
-    setIdentity(sessionFor(userB));
-    expect(started).toBe(true);
-    expect(queryClient.getQueryState(key)?.fetchStatus).toBe("paused");
-    expect(read).not.toHaveBeenCalled();
-    onlineManager.setOnline(true);
-    expect(await pending).toBe("fresh B data");
-    expect(queryClient.getQueryData(key)).toBe("fresh B data");
-  } finally {
-    unsubscribe();
-    stop();
-    onlineManager.setOnline(true);
-    await pending;
-    queryClient.unmount();
-    queryClient.clear();
-  }
-});
-
-it.each([{ fresh: "fresh B data" }, { fresh: null }, { fresh: [] }])(
-  "retains a fresh current-owner publication made by cancellation: %p",
-  async ({ fresh }) => {
-    const queryClient = client();
-    setIdentity(sessionFor(userA));
-    const stop = bindAuthQueryCache(queryClient);
-    const key = ["reflections", "cancellation-publication"];
-    queryClient.setQueryData(key, "old A data");
-    const transport = deferred<string>();
-    let published = false;
-    const pending = queryClient
-      .fetchQuery({
-        queryKey: key,
-        queryFn: ({ signal }) => {
-          signal.addEventListener("abort", () => {
-            if (useAuthStore.getState().user?.id === userB) {
-              published = true;
-              queryClient.setQueryData(key, fresh);
-            }
-          });
-          return transport.promise;
-        },
-      })
-      .catch((error: unknown) => error);
-    try {
-      setIdentity(sessionFor(userB));
-      expect(published).toBe(true);
-      await pending;
-      expect(queryClient.getQueryData(key)).toBe(fresh);
-      transport.resolve("obsolete A result");
-      await Promise.resolve();
-      expect(queryClient.getQueryData(key)).toBe(fresh);
-    } finally {
-      stop();
-      transport.resolve("fixture cleanup");
-      await pending;
-      queryClient.clear();
-    }
-  },
-);
-
-it("does not let an obsolete bulk cancellation abort replacement work on its second captured query", async () => {
-  const queryClient = client();
-  setIdentity(sessionFor(userA));
-  const stop = bindAuthQueryCache(queryClient);
-  const first = ["reflectionFeed", "cancel-first"];
-  const second = ["reflections", "cancel-second"];
-  const a1 = deferred<string>();
-  const a2 = deferred<string>();
-  const fresh = deferred<string>();
-  queryClient.setQueryData(first, "A first");
-  queryClient.setQueryData(second, "A second");
-  const firstPending = queryClient
-    .fetchQuery({ queryKey: first, queryFn: () => a1.promise })
-    .catch((error: unknown) => error);
-  const secondPending = queryClient
-    .fetchQuery({ queryKey: second, queryFn: () => a2.promise })
-    .catch((error: unknown) => error);
-  const c = sessionFor("00000000-0000-4000-8000-000000000003");
-  let replaced = false;
-  let started = false;
-  let signal: AbortSignal | undefined;
-  let currentPending: Promise<unknown> | undefined;
-  const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
-    if (event.type !== "updated") return;
-    if (!replaced && event.query.queryKey[1] === "cancel-first" && useAuthStore.getState().user?.id === userB) {
-      replaced = true;
-      useAuthStore.setState({ session: c, user: c.user });
-    }
-    if (
-      !started &&
-      event.query.queryKey[1] === "cancel-second" &&
-      event.query.state.data === undefined &&
-      useAuthStore.getState().user?.id === c.user.id
-    ) {
-      started = true;
-      currentPending = queryClient
-        .fetchQuery({
-          queryKey: second,
-          queryFn: (context) => {
-            signal = context.signal;
-            return fresh.promise;
-          },
-        })
-        .catch((error: unknown) => error);
-    }
-  });
-  try {
-    setIdentity(sessionFor(userB));
-    expect(replaced).toBe(true);
-    expect(started).toBe(true);
-    expect(signal?.aborted).toBe(false);
-    fresh.resolve("fresh C result");
-    expect(await currentPending).toBe("fresh C result");
-    expect(queryClient.getQueryData(second)).toBe("fresh C result");
-    a1.resolve("obsolete A first");
-    a2.resolve("obsolete A second");
-    await Promise.all([firstPending, secondPending]);
-    expect(queryClient.getQueryData(second)).toBe("fresh C result");
-  } finally {
-    unsubscribe();
-    stop();
-    a1.resolve("cleanup");
-    a2.resolve("cleanup");
-    fresh.resolve("cleanup");
-    await Promise.all([firstPending, secondPending, currentPending]);
-    queryClient.clear();
-  }
-});
-
-it.each([
-  { outcome: "resolve", paused: false },
-  { outcome: "reject", paused: false },
-  { outcome: "cancel", paused: false },
-  { outcome: "resolve", paused: true },
-  { outcome: "reject", paused: true },
-  { outcome: "cancel", paused: true },
-])("isolates replacement work and rollback admitted by abort: %p", async ({ outcome, paused }) => {
-  const queryClient = client();
-  queryClient.mount();
-  setIdentity(sessionFor(userA));
-  const stop = bindAuthQueryCache(queryClient);
-  const key = ["reflectionComments", "abort-admitted"];
-  queryClient.setQueryData(key, "private A data");
-  const a = deferred<string>();
-  const b = deferred<string>();
-  let started = false;
-  let signal: AbortSignal | undefined;
-  let current: Promise<unknown> | undefined;
-  const original = queryClient.getQueryCache().find({ queryKey: key, exact: true });
-  const old = queryClient
-    .fetchQuery({
-      queryKey: key,
-      queryFn: ({ signal: oldSignal }) => {
-        oldSignal.addEventListener("abort", () => {
-          if (started) return;
-          started = true;
-          current = queryClient
-            .fetchQuery({
-              queryKey: key,
-              queryFn: (context) => {
-                signal = context.signal;
-                return b.promise;
-              },
-            })
-            .catch((error: unknown) => error);
+  it.each(["same-user-new-session", "batched-original-session-a-b-a"] as const)(
+    "clears mounted resolved viewer result and permits fresh read after %s",
+    async (kind) => {
+      const original = sessionFor(1);
+      setIdentity(original);
+      const screen = render(<RootLayout />);
+      await waitFor(() => expect(screen.getByTestId("root-stack")).toBeTruthy());
+      const current = mockRootClient!;
+      current.setQueryData(mockViewerKey, "old owner local result");
+      const originalQuery = current.getQueryCache().find({ queryKey: mockViewerKey, exact: true });
+      const transport = deferred<string>();
+      mockViewerRead.mockReturnValue(transport.promise);
+      try {
+        mockObserveViewer = true;
+        screen.rerender(<RootLayout />);
+        expect(screen.getByTestId("viewer-result").props.children).toBe("old owner local result");
+        expect(mockViewerRead).not.toHaveBeenCalled();
+        act(() => {
+          if (kind === "batched-original-session-a-b-a") {
+            const b = sessionFor(2);
+            useAuthStore.setState({ session: b, user: b.user });
+            useAuthStore.setState({ session: original, user: original.user });
+          } else {
+            useAuthStore.setState({ session: { ...sessionFor(1), user: original.user }, user: original.user });
+          }
         });
-        return a.promise;
-      },
-    })
-    .catch((error: unknown) => error);
-  try {
-    if (paused) onlineManager.setOnline(false);
-    setIdentity(sessionFor(userB));
-    expect(started).toBe(true);
-    expect(queryClient.getQueryCache().find({ queryKey: key, exact: true })).not.toBe(original);
-    expect(queryClient.getQueryData(key)).toBeUndefined();
-    expect(queryClient.getQueryState(key)?.fetchStatus).toBe(paused ? "paused" : "fetching");
-    if (outcome === "cancel") {
-      await queryClient.cancelQueries({ queryKey: key, exact: true });
-      expect(isCancelledError(await current)).toBe(true);
-      expect(queryClient.getQueryData(key)).toBeUndefined();
-      expect(queryClient.getQueryState(key)?.error).toBeNull();
-    } else {
-      onlineManager.setOnline(true);
-      await waitFor(() => expect(signal).toBeDefined());
-      expect(signal?.aborted).toBe(false);
-      if (outcome === "resolve") {
-        b.resolve("fresh B");
-        expect(await current).toBe("fresh B");
-        expect(queryClient.getQueryData(key)).toBe("fresh B");
-      } else {
-        const error = new Error("current B failure");
-        b.reject(error);
-        expect(await current).toBe(error);
-        expect(queryClient.getQueryState(key)?.error).toBe(error);
-      }
-    }
-    a.resolve("late A");
-    await old;
-    expect(queryClient.getQueryData(key)).not.toBe("private A data");
-    expect(queryClient.getQueryData(key)).not.toBe("late A");
-  } finally {
-    stop();
-    onlineManager.setOnline(true);
-    await queryClient.cancelQueries({ queryKey: key, exact: true });
-    a.resolve("cleanup");
-    b.resolve("cleanup");
-    await Promise.all([old, current]);
-    queryClient.unmount();
-    queryClient.clear();
-  }
-});
-
-it("retains reset-time current data across a synchronous same-owner store notification", () => {
-  const queryClient = client();
-  setIdentity(sessionFor(userA));
-  const stop = bindAuthQueryCache(queryClient);
-  const key = ["reflections", "publication-and-metadata"];
-  queryClient.setQueryData(key, "A data");
-  let replaced = false;
-  const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
-    if (
-      !replaced &&
-      event.type === "updated" &&
-      event.query.queryKey[1] === "publication-and-metadata" &&
-      event.query.state.data === undefined &&
-      useAuthStore.getState().user?.id === userB
-    ) {
-      replaced = true;
-      queryClient.setQueryData(key, "fresh B data");
-      useAuthStore.setState({ isLoading: true });
-    }
-  });
-  try {
-    setIdentity(sessionFor(userB));
-    expect(replaced).toBe(true);
-    expect(queryClient.getQueryData(key)).toBe("fresh B data");
-  } finally {
-    unsubscribe();
-    stop();
-    queryClient.clear();
-  }
-});
-
-it.each([{ fresh: "fresh B" }, { fresh: null }, { fresh: [] }])(
-  "preserves current-owner publication on another captured key during abort: %p",
-  async ({ fresh }) => {
-    const c = client();
-    setIdentity(sessionFor(userA));
-    const stop = bindAuthQueryCache(c);
-    const first = ["reflectionFeed", "cross-key-first"];
-    const second = ["reflections", "cross-key-second"];
-    const a = deferred<string>();
-    c.setQueryData(first, "A first");
-    c.setQueryData(second, "A second");
-    const previousSecond = c.getQueryCache().find({ queryKey: second, exact: true });
-    let published = false;
-    const pending = c
-      .fetchQuery({
-        queryKey: first,
-        queryFn: ({ signal }) => {
-          signal.addEventListener("abort", () => {
-            published = true;
-            c.setQueryData(second, fresh);
-          });
-          return a.promise;
-        },
-      })
-      .catch((error: unknown) => error);
-    try {
-      setIdentity(sessionFor(userB));
-      expect(published).toBe(true);
-      expect(c.getQueryData(second)).toBe(fresh);
-      expect(c.getQueryCache().find({ queryKey: second, exact: true })).not.toBe(previousSecond);
-      a.resolve("late A");
-      await pending;
-      expect(c.getQueryData(second)).toBe(fresh);
-    } finally {
-      stop();
-      a.resolve("cleanup");
-      await pending;
-      c.clear();
-    }
-  },
-);
-
-it.each([
-  { outcome: "resolve", paused: false },
-  { outcome: "reject", paused: false },
-  { outcome: "cancel", paused: false },
-  { outcome: "resolve", paused: true },
-  { outcome: "reject", paused: true },
-  { outcome: "cancel", paused: true },
-])("isolates work on another captured key admitted by abort: %p", async ({ outcome, paused }) => {
-  const c = client();
-  c.mount();
-  setIdentity(sessionFor(userA));
-  const stop = bindAuthQueryCache(c);
-  const first = ["reflectionFeed", "cross-work-first"];
-  const second = ["reflectionComments", "cross-work-second"];
-  c.setQueryData(first, "A first");
-  c.setQueryData(second, "A second");
-  const previousSecond = c.getQueryCache().find({ queryKey: second, exact: true });
-  const a = deferred<string>(),
-    b = deferred<string>();
-  let current: Promise<unknown> | undefined;
-  let signal: AbortSignal | undefined;
-  const previous = c
-    .fetchQuery({
-      queryKey: first,
-      queryFn: ({ signal: oldSignal }) => {
-        oldSignal.addEventListener("abort", () => {
-          current = c
-            .fetchQuery({
-              queryKey: second,
-              queryFn: (context) => {
-                signal = context.signal;
-                return b.promise;
-              },
-            })
-            .catch((error: unknown) => error);
+        await waitFor(() => expect(screen.getByTestId("viewer-result").props.children).toBe("empty viewer result"));
+        await waitFor(() => expect(mockViewerRead).toHaveBeenCalled());
+        await act(async () => {
+          transport.resolve("fresh owner local result");
+          await Promise.resolve();
         });
-        return a.promise;
-      },
-    })
-    .catch((error: unknown) => error);
-  try {
-    if (paused) onlineManager.setOnline(false);
-    setIdentity(sessionFor(userB));
-    expect(current).toBeDefined();
-    expect(c.getQueryCache().find({ queryKey: second, exact: true })).not.toBe(previousSecond);
-    expect(c.getQueryData(second)).toBeUndefined();
-    expect(c.getQueryState(second)?.fetchStatus).toBe(paused ? "paused" : "fetching");
-    if (outcome === "cancel") {
-      await c.cancelQueries({ queryKey: second, exact: true });
-      expect(isCancelledError(await current)).toBe(true);
-      expect(c.getQueryData(second)).toBeUndefined();
-      expect(c.getQueryState(second)?.error).toBeNull();
-    } else {
-      onlineManager.setOnline(true);
-      await waitFor(() => expect(signal).toBeDefined());
-      expect(signal?.aborted).toBe(false);
-      if (outcome === "resolve") {
-        b.resolve("fresh B");
-        expect(await current).toBe("fresh B");
-        expect(c.getQueryData(second)).toBe("fresh B");
-      } else {
-        const error = new Error("current B failure");
-        b.reject(error);
-        expect(await current).toBe(error);
-        expect(c.getQueryState(second)?.error).toBe(error);
+        await waitFor(() => expect(screen.getByTestId("viewer-result").props.children).toBe("fresh owner local result"));
+        expect(current.getQueryData(mockViewerKey)).toBe("fresh owner local result");
+      } finally {
+        transport.resolve("cleanup");
+        screen.unmount();
+        originalQuery?.destroy();
+        current.clear();
       }
-    }
-    a.resolve("late A");
-    await previous;
-    expect(c.getQueryData(second)).not.toBe("A second");
-  } finally {
-    stop();
-    onlineManager.setOnline(true);
-    await c.cancelQueries({ queryKey: second, exact: true });
-    a.resolve("cleanup");
-    b.resolve("cleanup");
-    await Promise.all([previous, current]);
-    c.unmount();
-    c.clear();
-  }
-});
-
-it("clears all detached results and propagates a listener error before a conservative retry", () => {
-  const c = client(),
-    cache = c.getQueryCache();
-  setIdentity(sessionFor(userA));
-  const stop = bindAuthQueryCache(c);
-  const first = ["reflections", "listener-error-first"],
-    second = ["reflectionComments", "listener-error-second"];
-  c.setQueryData(first, "A1");
-  c.setQueryData(second, "A2");
-  const old = [cache.find({ queryKey: first, exact: true })!, cache.find({ queryKey: second, exact: true })!];
-  const error = new Error("sentinel removed listener");
-  let thrown = false;
-  const unsubscribe = cache.subscribe((event) => {
-    if (event.type === "removed" && event.query === old[0] && !thrown) {
-      thrown = true;
-      c.setQueryData(second, "fresh B");
-      throw error;
-    }
-  });
-  try {
-    expect(() => setIdentity(sessionFor(userB))).toThrow(error);
-    expect(old.map((query) => query.state.data)).toEqual([undefined, undefined]);
-    expect(c.getQueryData(second)).toBe("fresh B");
-    // A failed pass remains incomplete; a later store notification retries conservatively.
-    useAuthStore.setState({ isLoading: true });
-    expect(c.getQueryData(second)).toBeUndefined();
-  } finally {
-    unsubscribe();
-    stop();
-    c.clear();
-  }
-});
-
-it("attempts later detached resets after an earlier reset throws", () => {
-  const c = client(),
-    cache = c.getQueryCache();
-  setIdentity(sessionFor(userA));
-  const stop = bindAuthQueryCache(c);
-  c.setQueryData(["reflections", "reset-error-first"], "A1");
-  c.setQueryData(["reflectionComments", "reset-error-second"], "A2");
-  const queries = cache.getAll();
-  const error = new Error("sentinel reset");
-  const reset = jest.spyOn(queries[0], "reset").mockImplementation(() => {
-    throw error;
-  });
-  try {
-    expect(() => setIdentity(sessionFor(userB))).toThrow(error);
-    expect(queries[1].state.data).toBeUndefined();
-    expect(cache.getAll()).toEqual([]);
-  } finally {
-    reset.mockRestore();
-    stop();
-    c.clear();
-  }
-});
-
-it("shares an in-progress boundary with a same-owner binding recreated inside a removal callback", () => {
-  const c = client(),
-    cache = c.getQueryCache();
-  setIdentity(sessionFor(userA));
-  const stop = bindAuthQueryCache(c);
-  const first = ["reflections", "rebind-during-first"],
-    second = ["reflectionComments", "rebind-during-second"];
-  c.setQueryData(first, "A1");
-  c.setQueryData(second, "A2");
-  const old = cache.find({ queryKey: first, exact: true })!;
-  let rebound: (() => void) | undefined;
-  const unsubscribe = cache.subscribe((event) => {
-    if (event.type === "removed" && event.query === old) {
-      stop();
-      c.setQueryData(second, "fresh B");
-      rebound = bindAuthQueryCache(c);
-      useAuthStore.setState({ isLoading: true });
-    }
-  });
-  try {
-    setIdentity(sessionFor(userB));
-    expect(rebound).toBeDefined();
-    expect(c.getQueryData(second)).toBe("fresh B");
-    useAuthStore.setState({ isLoading: false });
-    expect(c.getQueryData(second)).toBe("fresh B");
-  } finally {
-    unsubscribe();
-    rebound?.();
-    stop();
-    c.clear();
-  }
+    },
+  );
 });

@@ -1,5 +1,5 @@
 import React from "react";
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -8,6 +8,8 @@ import BoardScreen from "@/app/(tabs)/leaderboard";
 import { strings } from "@/lib/i18n/strings";
 import { interpolate } from "@/lib/i18n/useStrings";
 import { profilePrivacyKeys } from "@/lib/profile/privacy";
+import { deferred } from "@/tests/jest/async";
+import { makeSettings } from "@/tests/jest/settings";
 import { flattenStyle } from "../rtl/rtl-test-utils";
 import { bearerSubject, signedIn, signedOut, type FakeAuthState } from "./social-test-auth";
 
@@ -15,26 +17,11 @@ jest.mock("@react-native-async-storage/async-storage", () =>
   require("@react-native-async-storage/async-storage/jest/async-storage-mock"),
 );
 
-const mockSettings = {
-  isDark: false,
-  isRTL: false,
-  isLoaded: true,
-  uiLanguage: "en" as "en" | "ar",
-  themeColors: {
-    surface: "#FFF8F1",
-    surfaceLow: "#F9F3EB",
-    surfaceMid: "#F0EBE3",
-    surfaceHigh: "#E8E1DA",
-    surfaceDim: "#DFD9D1",
-    surfaceBright: "#FFFFFF",
-  },
-};
+let mockSettings = makeSettings();
 const mockAuth: FakeAuthState = signedOut();
 const mockHeaders: Record<string, string> = {};
-function signIn(userId: string) {
-  Object.assign(mockAuth, signedIn(userId));
-}
 const mockRpc = jest.fn<Promise<{ data: unknown; error: unknown }>, [string, Record<string, unknown>]>();
+let mockBoardEnabled = true;
 
 jest.mock("expo-router", () => {
   const React = jest.requireActual<typeof import("react")>("react");
@@ -45,8 +32,6 @@ jest.mock("expo-router", () => {
     Redirect: ({ href }: { href: string }) => <Text>{`redirect:${href}`}</Text>,
   };
 });
-// The Board is hidden until enough people use Hafiz; these cases exercise it as when it is on.
-let mockBoardEnabled = true;
 jest.mock("@/lib/board/config", () => ({ isBoardEnabled: () => mockBoardEnabled }));
 jest.mock("@/lib/database/provider", () => ({ useDatabase: () => ({ name: "synthetic" }) }));
 jest.mock("@/lib/settings/context", () => {
@@ -68,7 +53,6 @@ jest.mock("@/lib/supabase", () => ({
   },
 }));
 jest.mock("@/lib/social/queries", () => ({
-  // The real reader takes the week start from the wird settings (tested in social-bands.test.ts).
   readLocalBoardInputs: async (_db: unknown, language: "en" | "ar") => ({
     bands: { levelBand: "juz_4_15", paceBand: "half_page", utcOffsetMinutes: 120 },
     weekStart: language === "ar" ? 6 : 1,
@@ -76,12 +60,12 @@ jest.mock("@/lib/social/queries", () => ({
 }));
 
 const USER = "00000000-0000-4000-8000-00000000000a";
+const signIn = (userId = USER) => Object.assign(mockAuth, signedIn(userId));
 const privacy = {
   board_joined: false,
   board_nickname: null,
   show_streak: false,
   show_juz_completions: false,
-  // Still sent for released apps; this app does not read it.
   is_minor: false,
 };
 const ready = {
@@ -94,37 +78,33 @@ const ready = {
     { rank: 2, name: "Amina", uses_nickname: false, avatar_url: null, points: 6, streak: 4, is_me: true },
   ],
 };
-
-// The account's privacy as an earlier read on this device left it in the cache.
-const cachedPrivacy = {
-  boardJoined: false,
-  boardNickname: null,
-  showStreak: false,
-  showJuzCompletions: false,
-};
+const cachedPrivacy = { boardJoined: false, boardNickname: null, showStreak: false, showJuzCompletions: false };
 
 const queryClients: QueryClient[] = [];
-/** `staleTime` as the app sets it, so a cached copy counts as fresh; `seed` fills the cache first. */
 function renderScreen(options: { staleTime?: number; seed?: (client: QueryClient) => void } = {}) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity, staleTime: options.staleTime ?? 0 } },
   });
   queryClients.push(client);
   options.seed?.(client);
-  return render(
-    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
-      <QueryClientProvider client={client}>
-        <BoardScreen />
-      </QueryClientProvider>
-    </SafeAreaProvider>,
-  );
+  return {
+    client,
+    ...render(
+      <SafeAreaProvider
+        initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}
+      >
+        <QueryClientProvider client={client}>
+          <BoardScreen />
+        </QueryClientProvider>
+      </SafeAreaProvider>,
+    ),
+  };
 }
 
 let boardState: unknown;
 beforeEach(async () => {
   mockBoardEnabled = true;
-  mockSettings.isRTL = false;
-  mockSettings.uiLanguage = "en";
+  mockSettings = makeSettings();
   Object.assign(mockAuth, signedOut());
   for (const key of Object.keys(mockHeaders)) delete mockHeaders[key];
   boardState = { status: "not_joined", week_start: "2026-11-09" };
@@ -149,21 +129,20 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  cleanup();
   for (const client of queryClients.splice(0)) client.clear();
 });
 
 describe("Board tab", () => {
-  it("opens Home and calls nothing while the Board is hidden", () => {
+  it("redirects Home while hidden and calls nothing", () => {
     mockBoardEnabled = false;
-    signIn(USER);
+    signIn();
     const screen = renderScreen();
     expect(screen.getByText("redirect:/(tabs)/home")).toBeTruthy();
     expect(screen.queryByText(strings.en.boardTitle)).toBeNull();
     expect(mockRpc).not.toHaveBeenCalled();
   });
 
-  it("asks a signed-out reader to sign in and calls nothing", () => {
+  it("prompts signed-out readers to sign in without RPCs", () => {
     const screen = renderScreen();
     expect(screen.getByText(strings.en.boardSignInTitle)).toBeTruthy();
     fireEvent.press(screen.getByRole("button", { name: strings.en.socialSignIn }));
@@ -174,14 +153,14 @@ describe("Board tab", () => {
   it("asks for the new day when left open past midnight, so the week resets (BRD-01)", async () => {
     jest.useFakeTimers({ now: new Date(2026, 10, 15, 23, 59, 50) });
     try {
-      signIn(USER);
+      signIn();
       renderScreen();
-      const days = () => mockRpc.mock.calls.filter(([fn]) => fn === "get_board").map(([, args]) => (args as { p_today: string }).p_today);
+      const days = () =>
+        mockRpc.mock.calls.filter(([fn]) => fn === "get_board").map(([, args]) => (args as { p_today: string }).p_today);
       await act(async () => {
         await jest.advanceTimersByTimeAsync(1_000);
       });
       expect(days()).toEqual(["2026-11-15"]);
-      // Past midnight: the new day's inputs load, then its board.
       for (let tick = 0; tick < 3; tick += 1) {
         await act(async () => {
           await jest.advanceTimersByTimeAsync(10_000);
@@ -193,10 +172,9 @@ describe("Board tab", () => {
     }
   });
 
-  it("is opt-in, with the intention note before joining (BRD-04)", async () => {
-    signIn(USER);
+  it("is opt-in with intention note, validates nickname trimming, and joins (BRD-04)", async () => {
+    signIn();
     const screen = renderScreen();
-
     expect(await screen.findByText(strings.en.boardIntentionTitle)).toBeTruthy();
     expect(screen.getByText(/Bukhari 1/)).toBeTruthy();
     expect(mockRpc).toHaveBeenCalledWith("get_board", {
@@ -207,8 +185,6 @@ describe("Board tab", () => {
       p_week_start: 1,
     });
     expect(bearerSubject(mockHeaders.Authorization)).toBe(USER);
-
-    // No age question: anyone joins the same way.
     expect(screen.getAllByRole("switch")).toHaveLength(1);
     expect(screen.getByRole("switch", { name: strings.en.boardNicknameToggle })).toBeTruthy();
     fireEvent.press(screen.getByRole("button", { name: strings.en.boardJoin }));
@@ -225,137 +201,10 @@ describe("Board tab", () => {
     expect(await screen.findByText(strings.en.boardGatheringTitle)).toBeTruthy();
   });
 
-  it("waits for the stored nickname before offering Join, then starts the form from it", async () => {
-    signIn(USER);
-    const base = mockRpc.getMockImplementation()!;
-    let releasePrivacy: (() => void) | undefined;
-    mockRpc.mockImplementation(async (fn, args) => {
-      if (fn !== "get_profile_privacy") return base(fn, args);
-      await new Promise<void>((resolve) => (releasePrivacy = resolve));
-      return { data: { ...privacy, board_nickname: "Little Star" }, error: null };
-    });
-    const screen = renderScreen();
-    await waitFor(() => expect(releasePrivacy).toBeDefined());
-    expect(screen.queryByRole("button", { name: strings.en.boardJoin })).toBeNull();
-    expect(screen.getByLabelText(strings.en.loading)).toBeTruthy();
-
-    releasePrivacy!();
-    expect(await screen.findByText(strings.en.boardIntentionTitle)).toBeTruthy();
-    expect(screen.getByLabelText(strings.en.boardNicknameLabel).props.value).toBe("Little Star");
-    fireEvent.press(screen.getByRole("button", { name: strings.en.boardJoin }));
-    await waitFor(() =>
-      expect(mockRpc).toHaveBeenCalledWith("join_board", expect.objectContaining({ p_nickname: "Little Star" })),
-    );
-  });
-
-  it("offers a retry instead of Join when the stored choices cannot be read", async () => {
-    signIn(USER);
-    const base = mockRpc.getMockImplementation()!;
-    let privacyFails = true;
-    let releaseRetry: (() => void) | undefined;
-    mockRpc.mockImplementation(async (fn, args) => {
-      if (fn !== "get_profile_privacy") return base(fn, args);
-      if (privacyFails) return { data: null, error: { message: "synthetic privacy failure" } };
-      await new Promise<void>((resolve) => (releaseRetry = resolve));
-      return { data: { ...privacy, board_nickname: "Little Star" }, error: null };
-    });
-    const screen = renderScreen();
-    const retry = await screen.findByRole("button", { name: strings.en.socialTryAgain });
-    expect(screen.queryByRole("button", { name: strings.en.boardJoin })).toBeNull();
-    expect(mockRpc.mock.calls.map(([fn]) => fn)).not.toContain("join_board");
-
-    privacyFails = false;
-    fireEvent.press(retry);
-    // The retry shows that it is working instead of leaving the same notice up.
-    await waitFor(() => expect(releaseRetry).toBeDefined());
-    expect(screen.queryByRole("button", { name: strings.en.socialTryAgain })).toBeNull();
-    expect(screen.getByLabelText(strings.en.loading)).toBeTruthy();
-    releaseRetry!();
-    expect(await screen.findByText(strings.en.boardIntentionTitle)).toBeTruthy();
-    expect(screen.getByLabelText(strings.en.boardNicknameLabel).props.value).toBe("Little Star");
-  });
-
-  it("shows the form from a cached copy at once and reads the stored nickname again", async () => {
-    signIn(USER);
-    const base = mockRpc.getMockImplementation()!;
-    let releasePrivacy: (() => void) | undefined;
-    mockRpc.mockImplementation(async (fn, args) => {
-      if (fn !== "get_profile_privacy") return base(fn, args);
-      await new Promise<void>((resolve) => (releasePrivacy = resolve));
-      // Another device joined under a nickname after this device cached its copy.
-      return { data: { ...privacy, board_nickname: "Little Star" }, error: null };
-    });
-    const screen = renderScreen({
-      staleTime: Infinity,
-      seed: (client) => client.setQueryData(profilePrivacyKeys.mine(USER), cachedPrivacy),
-    });
-    expect(await screen.findByRole("button", { name: strings.en.boardJoin })).toBeTruthy();
-    await waitFor(() => expect(releasePrivacy).toBeDefined());
-
-    releasePrivacy!();
-    await waitFor(() => expect(screen.getByLabelText(strings.en.boardNicknameLabel).props.value).toBe("Little Star"));
-  });
-
-  it("keeps the cached form when reading the stored choices again fails", async () => {
-    signIn(USER);
-    const base = mockRpc.getMockImplementation()!;
-    mockRpc.mockImplementation(async (fn, args) =>
-      fn === "get_profile_privacy" ? { data: null, error: { message: "synthetic privacy failure" } } : base(fn, args),
-    );
-    const screen = renderScreen({ seed: (client) => client.setQueryData(profilePrivacyKeys.mine(USER), cachedPrivacy) });
-    expect(await screen.findByRole("button", { name: strings.en.boardJoin })).toBeTruthy();
-    await waitFor(() => expect(mockRpc.mock.calls.map(([fn]) => fn)).toContain("get_profile_privacy"));
-    expect(screen.queryByRole("button", { name: strings.en.socialTryAgain })).toBeNull();
-  });
-
-  it("keeps the form and a typed nickname while the stored choices are read again unchanged", async () => {
-    signIn(USER);
+  it("joins under a trimmed nickname only once it is long enough", async () => {
+    signIn();
     const screen = renderScreen();
     await screen.findByText(strings.en.boardIntentionTitle);
-    fireEvent.press(screen.getByRole("switch", { name: strings.en.boardNicknameToggle }));
-    fireEvent.changeText(screen.getByLabelText(strings.en.boardNicknameLabel), "Little Star");
-    const base = mockRpc.getMockImplementation()!;
-    let releasePrivacy: (() => void) | undefined;
-    mockRpc.mockImplementation(async (fn, args) => {
-      if (fn !== "get_profile_privacy") return base(fn, args);
-      await new Promise<void>((resolve) => (releasePrivacy = resolve));
-      return base(fn, args);
-    });
-    const client = queryClients[queryClients.length - 1];
-    act(() => {
-      void client.invalidateQueries({ queryKey: profilePrivacyKeys.mine(USER) });
-    });
-    await waitFor(() => expect(releasePrivacy).toBeDefined());
-    // The form stays while the read runs.
-    expect(screen.getByLabelText(strings.en.boardNicknameLabel).props.value).toBe("Little Star");
-    await act(async () => {
-      releasePrivacy!();
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    expect(screen.getByLabelText(strings.en.boardNicknameLabel).props.value).toBe("Little Star");
-  });
-
-  it("starts the form again from stored choices that changed on another device", async () => {
-    signIn(USER);
-    const screen = renderScreen();
-    await screen.findByText(strings.en.boardIntentionTitle);
-    const base = mockRpc.getMockImplementation()!;
-    mockRpc.mockImplementation(async (fn, args) =>
-      fn === "get_profile_privacy" ? { data: { ...privacy, board_nickname: "Little Star" }, error: null } : base(fn, args),
-    );
-    const client = queryClients[queryClients.length - 1];
-    await act(async () => {
-      await client.invalidateQueries({ queryKey: profilePrivacyKeys.mine(USER) });
-    });
-    // Query notifies on its own tick, so wait for the restart rather than asserting at once.
-    await waitFor(() => expect(screen.getByLabelText(strings.en.boardNicknameLabel).props.value).toBe("Little Star"));
-  });
-
-  it("joins under a trimmed nickname, and only once it is long enough", async () => {
-    signIn(USER);
-    const screen = renderScreen();
-    await screen.findByText(strings.en.boardIntentionTitle);
-
     fireEvent.press(screen.getByRole("switch", { name: strings.en.boardNicknameToggle }));
     expect(screen.getByRole("button", { name: strings.en.boardJoin }).props.accessibilityState).toMatchObject({ disabled: true });
     fireEvent.changeText(screen.getByLabelText(strings.en.boardNicknameLabel), "Li");
@@ -367,22 +216,143 @@ describe("Board tab", () => {
     );
   });
 
-  it("shows standings with name, points and streak, and leaves in one tap (BRD-05, BRD-04)", async () => {
-    signIn(USER);
+  it("waits for stored nickname before offering Join, and offers retry when privacy read fails", async () => {
+    signIn();
+    const base = mockRpc.getMockImplementation()!;
+    const gate = deferred<void>();
+    mockRpc.mockImplementation(async (fn, args) => {
+      if (fn !== "get_profile_privacy") return base(fn, args);
+      await gate.promise;
+      return { data: { ...privacy, board_nickname: "Little Star" }, error: null };
+    });
+    const screen = renderScreen();
+    await waitFor(() => expect(mockRpc.mock.calls.map(([fn]) => fn)).toContain("get_profile_privacy"));
+    expect(screen.queryByRole("button", { name: strings.en.boardJoin })).toBeNull();
+    expect(screen.getByLabelText(strings.en.loading)).toBeTruthy();
+
+    gate.resolve();
+    expect(await screen.findByText(strings.en.boardIntentionTitle)).toBeTruthy();
+    expect(screen.getByLabelText(strings.en.boardNicknameLabel).props.value).toBe("Little Star");
+    fireEvent.press(screen.getByRole("button", { name: strings.en.boardJoin }));
+    await waitFor(() =>
+      expect(mockRpc).toHaveBeenCalledWith("join_board", expect.objectContaining({ p_nickname: "Little Star" })),
+    );
+  });
+
+  it("offers retry instead of Join on privacy failure and shows loading while retrying", async () => {
+    signIn();
+    const base = mockRpc.getMockImplementation()!;
+    let privacyFails = true;
+    const retryGate = deferred<void>();
+    let retryStarted = false;
+    mockRpc.mockImplementation(async (fn, args) => {
+      if (fn !== "get_profile_privacy") return base(fn, args);
+      if (privacyFails) return { data: null, error: { message: "synthetic privacy failure" } };
+      retryStarted = true;
+      await retryGate.promise;
+      return { data: { ...privacy, board_nickname: "Little Star" }, error: null };
+    });
+    const screen = renderScreen();
+    const retry = await screen.findByRole("button", { name: strings.en.socialTryAgain });
+    expect(screen.queryByRole("button", { name: strings.en.boardJoin })).toBeNull();
+    expect(mockRpc.mock.calls.map(([fn]) => fn)).not.toContain("join_board");
+
+    privacyFails = false;
+    fireEvent.press(retry);
+    await waitFor(() => expect(retryStarted).toBe(true));
+    expect(screen.queryByRole("button", { name: strings.en.socialTryAgain })).toBeNull();
+    expect(screen.getByLabelText(strings.en.loading)).toBeTruthy();
+    retryGate.resolve();
+    expect(await screen.findByText(strings.en.boardIntentionTitle)).toBeTruthy();
+    expect(screen.getByLabelText(strings.en.boardNicknameLabel).props.value).toBe("Little Star");
+  });
+
+  it("shows cached form immediately, refreshes nickname from server, and tolerates refresh failure", async () => {
+    signIn();
+    const base = mockRpc.getMockImplementation()!;
+    const gate = deferred<void>();
+    mockRpc.mockImplementation(async (fn, args) => {
+      if (fn !== "get_profile_privacy") return base(fn, args);
+      await gate.promise;
+      return { data: { ...privacy, board_nickname: "Little Star" }, error: null };
+    });
+    const screen = renderScreen({
+      staleTime: Infinity,
+      seed: (client) => client.setQueryData(profilePrivacyKeys.mine(USER), cachedPrivacy),
+    });
+    expect(await screen.findByRole("button", { name: strings.en.boardJoin })).toBeTruthy();
+    await waitFor(() => expect(mockRpc.mock.calls.map(([fn]) => fn)).toContain("get_profile_privacy"));
+    gate.resolve();
+    await waitFor(() => expect(screen.getByLabelText(strings.en.boardNicknameLabel).props.value).toBe("Little Star"));
+  });
+
+  it("keeps cached form when background privacy refresh fails", async () => {
+    signIn();
+    const base = mockRpc.getMockImplementation()!;
+    mockRpc.mockImplementation(async (fn, args) =>
+      fn === "get_profile_privacy" ? { data: null, error: { message: "synthetic privacy failure" } } : base(fn, args),
+    );
+    const screen = renderScreen({ seed: (client) => client.setQueryData(profilePrivacyKeys.mine(USER), cachedPrivacy) });
+    expect(await screen.findByRole("button", { name: strings.en.boardJoin })).toBeTruthy();
+    await waitFor(() => expect(mockRpc.mock.calls.map(([fn]) => fn)).toContain("get_profile_privacy"));
+    expect(screen.queryByRole("button", { name: strings.en.socialTryAgain })).toBeNull();
+  });
+
+  it("keeps typed nickname on unchanged refresh and resets form when another device changed choices", async () => {
+    signIn();
+    const screen = renderScreen();
+    await screen.findByText(strings.en.boardIntentionTitle);
+    fireEvent.press(screen.getByRole("switch", { name: strings.en.boardNicknameToggle }));
+    fireEvent.changeText(screen.getByLabelText(strings.en.boardNicknameLabel), "Little Star");
+    const base = mockRpc.getMockImplementation()!;
+    const gate = deferred<void>();
+    let started = false;
+    mockRpc.mockImplementation(async (fn, args) => {
+      if (fn !== "get_profile_privacy") return base(fn, args);
+      started = true;
+      await gate.promise;
+      return base(fn, args);
+    });
+    act(() => {
+      void screen.client.invalidateQueries({ queryKey: profilePrivacyKeys.mine(USER) });
+    });
+    await waitFor(() => expect(started).toBe(true));
+    expect(screen.getByLabelText(strings.en.boardNicknameLabel).props.value).toBe("Little Star");
+    await act(async () => {
+      gate.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(screen.getByLabelText(strings.en.boardNicknameLabel).props.value).toBe("Little Star");
+
+    mockRpc.mockImplementation(async (fn, args) =>
+      fn === "get_profile_privacy" ? { data: { ...privacy, board_nickname: "Other Device" }, error: null } : base(fn, args),
+    );
+    await act(async () => {
+      await screen.client.invalidateQueries({ queryKey: profilePrivacyKeys.mine(USER) });
+    });
+    await waitFor(() => expect(screen.getByLabelText(strings.en.boardNicknameLabel).props.value).toBe("Other Device"));
+  });
+
+  it("shows standings with name/points/streak and leaves in one tap (BRD-05, BRD-04)", async () => {
+    signIn();
     boardState = ready;
     const screen = renderScreen();
-
-    const mine = await screen.findByLabelText(
-      interpolate(strings.en.boardPointsA11y, { name: `Amina (${strings.en.boardYou})`, rank: "2", points: "6 points", streak: "4 days" }),
-    );
-    expect(mine).toBeTruthy();
+    expect(
+      await screen.findByLabelText(
+        interpolate(strings.en.boardPointsA11y, {
+          name: `Amina (${strings.en.boardYou})`,
+          rank: "2",
+          points: "6 points",
+          streak: "4 days",
+        }),
+      ),
+    ).toBeTruthy();
     expect(screen.getByText("Little Star")).toBeTruthy();
     expect(screen.queryByText(/pages|mistakes/i)).toBeNull();
 
     fireEvent.press(screen.getByRole("button", { name: strings.en.boardLeave }));
     await waitFor(() => expect(mockRpc).toHaveBeenCalledWith("leave_board", {}));
     expect(await screen.findByText(strings.en.boardIntentionTitle)).toBeTruthy();
-    // Once the leave settled, Join is available again.
     await waitFor(() =>
       expect(screen.getByRole("button", { name: strings.en.boardJoin }).props.accessibilityState).toMatchObject({
         disabled: false,
@@ -390,69 +360,61 @@ describe("Board tab", () => {
     );
   });
 
-  it("moves to the Board as soon as Join is pressed, and back to the form with its choices when the join fails", async () => {
-    signIn(USER);
-    const base = mockRpc.getMockImplementation()!;
-    let answerJoin: (result: { data: unknown; error: unknown }) => void = () => undefined;
-    mockRpc.mockImplementation((fn, args) =>
-      fn === "join_board"
-        ? new Promise((resolve) => {
-            answerJoin = resolve;
-          })
-        : base(fn, args),
-    );
-    const screen = renderScreen();
-    await screen.findByText(strings.en.boardIntentionTitle);
-    fireEvent.press(screen.getByRole("switch", { name: strings.en.boardNicknameToggle }));
-    fireEvent.changeText(screen.getByLabelText(strings.en.boardNicknameLabel), "Little Star");
-    fireEvent.press(screen.getByRole("button", { name: strings.en.boardJoin }));
-    // Query publishes the pending state on its next timer tick.
-    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
-    // The form is gone before the server answers.
-    expect(screen.queryByText(strings.en.boardIntentionTitle)).toBeNull();
-    expect(mockRpc).toHaveBeenCalledWith("join_board", expect.objectContaining({ p_nickname: "Little Star" }));
-    await act(async () => answerJoin({ data: null, error: { code: "XX000", message: "synthetic failure" } }));
-    expect(await screen.findByText(strings.en.socialErrorGeneric, {}, { timeout: 5000 })).toBeTruthy();
-    expect(screen.getByLabelText(strings.en.boardNicknameLabel).props.value).toBe("Little Star");
-  });
-
-  it("leaves at once and brings the standings back with the reason when leaving fails", async () => {
-    signIn(USER);
-    boardState = ready;
-    const base = mockRpc.getMockImplementation()!;
-    let answerLeave: (result: { data: unknown; error: unknown }) => void = () => undefined;
-    mockRpc.mockImplementation((fn, args) =>
-      fn === "leave_board"
-        ? new Promise((resolve) => {
-            answerLeave = resolve;
-          })
-        : base(fn, args),
-    );
-    const screen = renderScreen();
-    fireEvent.press(await screen.findByRole("button", { name: strings.en.boardLeave }));
-    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
-    // The standings are gone before the server answers, and Join waits for the leave to finish.
-    expect(screen.queryByText("Little Star")).toBeNull();
-    const join = await screen.findByRole("button", { name: strings.en.boardJoin }, { timeout: 5000 });
-    expect(join.props.accessibilityState).toMatchObject({ disabled: true });
-    await act(async () => answerLeave({ data: null, error: { code: "XX000", message: "synthetic failure" } }));
-    expect(await screen.findByText(`${strings.en.boardStillJoined} ${strings.en.socialErrorGeneric}`)).toBeTruthy();
-    expect(screen.getByText("Little Star")).toBeTruthy();
-  });
-
-  it("explains the weekly scoring in an info view without excuses or a global ranking", async () => {
-    signIn(USER);
+  it("explains weekly scoring without excuses or global ranking", async () => {
+    signIn();
     boardState = ready;
     const screen = renderScreen();
     fireEvent.press(await screen.findByRole("button", { name: strings.en.boardScoringOpen }));
     expect(await screen.findByText(strings.en.boardRules)).toBeTruthy();
     expect(screen.getByText(strings.en.boardScoringEligibility)).toBeTruthy();
-    // Reading the rules calls nothing new: no join, no other ranking.
     expect(mockRpc.mock.calls.map(([fn]) => fn).filter((fn) => fn !== "get_board")).toEqual([]);
   });
 
+  it("optimistically joins and rolls back with form choices on failure", async () => {
+    signIn();
+    const base = mockRpc.getMockImplementation()!;
+    const join = deferred<{ data: unknown; error: unknown }>();
+    mockRpc.mockImplementation((fn, args) => (fn === "join_board" ? join.promise : base(fn, args)));
+    const screen = renderScreen();
+    await screen.findByText(strings.en.boardIntentionTitle);
+    fireEvent.press(screen.getByRole("switch", { name: strings.en.boardNicknameToggle }));
+    fireEvent.changeText(screen.getByLabelText(strings.en.boardNicknameLabel), "Little Star");
+    fireEvent.press(screen.getByRole("button", { name: strings.en.boardJoin }));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    expect(screen.queryByText(strings.en.boardIntentionTitle)).toBeNull();
+    expect(mockRpc).toHaveBeenCalledWith("join_board", expect.objectContaining({ p_nickname: "Little Star" }));
+    await act(async () => {
+      join.resolve({ data: null, error: { code: "XX000", message: "synthetic failure" } });
+    });
+    expect(await screen.findByText(strings.en.socialErrorGeneric, {}, { timeout: 5000 })).toBeTruthy();
+    expect(screen.getByLabelText(strings.en.boardNicknameLabel).props.value).toBe("Little Star");
+  });
+
+  it("optimistically leaves and restores standings with reason on failure", async () => {
+    signIn();
+    boardState = ready;
+    const base = mockRpc.getMockImplementation()!;
+    const leave = deferred<{ data: unknown; error: unknown }>();
+    mockRpc.mockImplementation((fn, args) => (fn === "leave_board" ? leave.promise : base(fn, args)));
+    const screen = renderScreen();
+    fireEvent.press(await screen.findByRole("button", { name: strings.en.boardLeave }));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    expect(screen.queryByText("Little Star")).toBeNull();
+    const join = await screen.findByRole("button", { name: strings.en.boardJoin }, { timeout: 5000 });
+    expect(join.props.accessibilityState).toMatchObject({ disabled: true });
+    await act(async () => {
+      leave.resolve({ data: null, error: { code: "XX000", message: "synthetic failure" } });
+    });
+    expect(await screen.findByText(`${strings.en.boardStillJoined} ${strings.en.socialErrorGeneric}`)).toBeTruthy();
+    expect(screen.getByText("Little Star")).toBeTruthy();
+  });
+
   it("keeps local study reassurance beside a Board read failure and shows no standings", async () => {
-    signIn(USER);
+    signIn();
     mockRpc.mockImplementation(async (fn) => {
       if (fn === "get_board") return { data: null, error: { code: "XX000", message: "synthetic failure" } };
       throw new Error(`Unexpected RPC ${fn}`);
@@ -462,18 +424,15 @@ describe("Board tab", () => {
     expect(screen.queryByText("Little Star")).toBeNull();
   });
 
-  it("mirrors standing rows in Arabic and uses Arabic digits", async () => {
-    mockSettings.isRTL = true;
-    mockSettings.uiLanguage = "ar";
-    signIn(USER);
+  it("mirrors standing rows in Arabic and uses Arabic digits (STR-28)", async () => {
+    mockSettings = makeSettings({ uiLanguage: "ar" });
+    signIn();
     boardState = ready;
     const screen = renderScreen();
-
     const row = await screen.findByLabelText(
       interpolate(strings.ar.boardPointsA11y, { name: "Little Star", rank: "١", points: "٩ نقاط", streak: "١٢ يومًا" }),
     );
     expect(flattenStyle(row.props.style)).toMatchObject({ direction: "ltr", flexDirection: "row-reverse" });
-    // STR-28: an Arabic reader's week starts on Saturday unless they chose another day.
     expect(mockRpc).toHaveBeenCalledWith("get_board", expect.objectContaining({ p_week_start: 6 }));
   });
 });

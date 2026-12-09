@@ -3,6 +3,7 @@ import { act, render } from "@testing-library/react-native";
 import { AuthReopenSurfaces } from "@/components/auth/AuthReopenSurfaces";
 
 let mockUserId: string | null = "user-1";
+let mockPending: Record<string, unknown> | null = null;
 const mockConsume = jest.fn();
 const mockEditor = jest.fn((_props: Record<string, unknown>) => null);
 const mockComments = jest.fn((_props: Record<string, unknown>) => null);
@@ -11,7 +12,6 @@ jest.mock("@/lib/auth/store", () => ({
   useAuthStore: (select: (state: { user: { id: string } | null }) => unknown) =>
     select({ user: mockUserId ? { id: mockUserId } : null }),
 }));
-let mockPending: Record<string, unknown> | null = null;
 jest.mock("@/lib/auth/return-origin", () => ({
   consumeAuthReopen: (kind: string) => mockConsume(kind),
   peekAuthReopen: () => mockPending,
@@ -33,45 +33,41 @@ beforeEach(() => {
 });
 
 describe("reopening a surface after sign-in (W13)", () => {
-  it("reopens the reflection editor once for the safe range, with no guest text", () => {
+  it("reopens reflection editor once with safe range and no guest text, and does nothing for guests", () => {
     mockConsume.mockImplementation((kind: string) =>
       kind === "reflection-editor" ? { kind, surah: 2, ayahStart: 255, ayahEnd: 257 } : null,
     );
-    render(<AuthReopenSurfaces surface="mushaf" />);
-    expect(mockEditor).toHaveBeenCalled();
+    const v1 = render(<AuthReopenSurfaces surface="mushaf" />);
     const props = mockEditor.mock.calls.at(-1)?.[0] ?? {};
     expect(props).toMatchObject({ open: true, surah: 2, ayahStart: 255, ayahEnd: 257 });
     expect(props).not.toHaveProperty("initialContent");
-  });
+    v1.unmount();
 
-  it("does nothing for a guest", () => {
+    mockConsume.mockReset().mockReturnValue({ kind: "comments", reflectionId: "r" });
     mockUserId = null;
-    mockConsume.mockReturnValue({ kind: "comments", reflectionId: "r" });
     render(<AuthReopenSurfaces surface="feed" />);
     expect(mockConsume).not.toHaveBeenCalled();
     expect(mockComments).not.toHaveBeenCalled();
   });
 
-  it("reopens comments for the reflection only, and an account change closes it", () => {
-    const request = { kind: "comments", reflectionId: "11111111-1111-4111-8111-111111111111", surface: "feed" };
+  it("reopens comments only for the matching surface and closes on account change", () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    mockPending = { kind: "comments", reflectionId: id, surface: "mushaf" };
+    mockConsume.mockImplementation((kind: string) => (kind === "comments" ? mockPending : null));
+    const v1 = render(<AuthReopenSurfaces surface="feed" />);
+    expect(mockConsume).not.toHaveBeenCalledWith("comments");
+    expect(mockComments).not.toHaveBeenCalled();
+    v1.unmount();
+
+    const request = { kind: "comments", reflectionId: id, surface: "feed" };
     mockPending = request;
     mockConsume.mockImplementation((kind: string) => (kind === "comments" ? request : null));
-    const view = render(<AuthReopenSurfaces surface="feed" />);
-    expect(mockComments.mock.calls.at(-1)?.[0]).toMatchObject({
-      reflectionId: "11111111-1111-4111-8111-111111111111",
-    });
+    const v2 = render(<AuthReopenSurfaces surface="feed" />);
+    expect(mockComments.mock.calls.at(-1)?.[0]).toMatchObject({ reflectionId: id });
     mockComments.mockClear();
     mockConsume.mockReturnValue(null);
     mockUserId = "user-2";
-    act(() => view.rerender(<AuthReopenSurfaces surface="feed" />));
-    expect(mockComments).not.toHaveBeenCalled();
-  });
-
-  it("leaves a comments request for the surface the sign-in returned to", () => {
-    mockPending = { kind: "comments", reflectionId: "11111111-1111-4111-8111-111111111111", surface: "mushaf" };
-    mockConsume.mockImplementation((kind: string) => (kind === "comments" ? mockPending : null));
-    render(<AuthReopenSurfaces surface="feed" />);
-    expect(mockConsume).not.toHaveBeenCalledWith("comments");
+    act(() => v2.rerender(<AuthReopenSurfaces surface="feed" />));
     expect(mockComments).not.toHaveBeenCalled();
   });
 });

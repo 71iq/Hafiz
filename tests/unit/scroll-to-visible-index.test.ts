@@ -1,25 +1,16 @@
 import { scrollToVisibleIndex } from "@/lib/mushaf/scroll-to-visible-index";
+import { deferred } from "@/tests/jest/async";
 
 describe("variable-height verse navigation", () => {
   it("waits for FlashList's scroll promise before checking the measured viewport", async () => {
-    let complete!: () => void;
+    const pending = deferred<void>();
     const list = {
-      scrollToIndex: jest.fn(
-        () =>
-          new Promise<void>((resolve) => {
-            complete = resolve;
-          }),
-      ),
+      scrollToIndex: jest.fn(() => pending.promise),
       computeVisibleIndices: jest.fn(() => ({ startIndex: 255, endIndex: 256 })),
     };
-    const scrolling = scrollToVisibleIndex(
-      () => list,
-      255,
-      false,
-      () => true,
-    );
+    const scrolling = scrollToVisibleIndex(() => list, 255, false, () => true);
     expect(list.computeVisibleIndices).not.toHaveBeenCalled();
-    complete();
+    pending.resolve();
     await scrolling;
     expect(list.computeVisibleIndices).toHaveBeenCalledTimes(1);
   });
@@ -34,12 +25,7 @@ describe("variable-height verse navigation", () => {
           .mockReturnValueOnce({ startIndex: 149, endIndex: 151 })
           .mockReturnValue({ startIndex: 255, endIndex: 256 }),
       };
-      const scrolling = scrollToVisibleIndex(
-        () => list,
-        255,
-        true,
-        () => true,
-      );
+      const scrolling = scrollToVisibleIndex(() => list, 255, true, () => true);
       await jest.advanceTimersByTimeAsync(80);
       await scrolling;
       expect(list.scrollToIndex).toHaveBeenCalledTimes(2);
@@ -51,24 +37,11 @@ describe("variable-height verse navigation", () => {
 
   it("stops a canceled navigation after its outstanding scroll completes", async () => {
     let current = true;
-    let complete!: () => void;
-    const list = {
-      scrollToIndex: jest.fn(
-        () =>
-          new Promise<void>((resolve) => {
-            complete = resolve;
-          }),
-      ),
-      computeVisibleIndices: jest.fn(),
-    };
-    const scrolling = scrollToVisibleIndex(
-      () => list,
-      255,
-      false,
-      () => current,
-    );
+    const pending = deferred<void>();
+    const list = { scrollToIndex: jest.fn(() => pending.promise), computeVisibleIndices: jest.fn() };
+    const scrolling = scrollToVisibleIndex(() => list, 255, false, () => current);
     current = false;
-    complete();
+    pending.resolve();
     await scrolling;
     expect(list.scrollToIndex).toHaveBeenCalledTimes(1);
     expect(list.computeVisibleIndices).not.toHaveBeenCalled();
@@ -84,16 +57,9 @@ describe("variable-height verse navigation", () => {
         scrollToOffset: jest.fn((_params: { offset: number; animated?: boolean }) => {
           visible = { startIndex: 499, endIndex: 501 };
         }),
-        getLayout: jest.fn((index: number) =>
-          index <= 20 ? { x: 0, y: index * 100, width: 300, height: 100 } : undefined,
-        ),
+        getLayout: jest.fn((i: number) => (i <= 20 ? { x: 0, y: i * 100, width: 300, height: 100 } : undefined)),
       };
-      const scrolling = scrollToVisibleIndex(
-        () => list as never,
-        500,
-        false,
-        () => true,
-      );
+      const scrolling = scrollToVisibleIndex(() => list as never, 500, false, () => true);
       await jest.advanceTimersByTimeAsync(12 * 80);
       expect(list.scrollToIndex).toHaveBeenCalledTimes(12);
       expect(list.scrollToOffset).toHaveBeenCalledWith({ offset: 50000, animated: false });
@@ -114,12 +80,7 @@ describe("variable-height verse navigation", () => {
         scrollToOffset: jest.fn(),
         getLayout: jest.fn(() => ({ x: 0, y: 0, width: 300, height: 80 })),
       };
-      const scrolling = scrollToVisibleIndex(
-        () => list as never,
-        400,
-        false,
-        () => true,
-      );
+      const scrolling = scrollToVisibleIndex(() => list as never, 400, false, () => true);
       await jest.advanceTimersByTimeAsync(12 * 80 + 300);
       await expect(scrolling).resolves.toBe("failed");
     } finally {

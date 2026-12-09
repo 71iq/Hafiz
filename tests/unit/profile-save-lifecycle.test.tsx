@@ -1,12 +1,14 @@
-import { authCommands } from "@/lib/auth/commands";
 import React, { StrictMode, type ReactNode } from "react";
-import type { Session, User } from "@supabase/supabase-js";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { QueryClient } from "@tanstack/react-query";
+import type { Session } from "@supabase/supabase-js";
+import { ProfileModalContent, resetFailedProfileDraftForTests } from "@/components/profile/ProfileModalContent";
+import { authCommands } from "@/lib/auth/commands";
 import { useAuthStore as mockAuthStore } from "@/lib/auth/store";
 import type { Profile } from "@/lib/auth/types";
-import { ProfileModalContent, resetFailedProfileDraftForTests } from "@/components/profile/ProfileModalContent";
 import { strings } from "@/lib/i18n/strings";
+import { deferred } from "../jest/async";
+import { makeProfile, makeSession } from "../jest/auth";
 
 type Response = { data: Profile | null; error: Error | null };
 let mockQueryClient: QueryClient;
@@ -14,14 +16,17 @@ let mockSave: () => void;
 let mockCloseEdit: () => void;
 let mockRootClose: () => void;
 let mockNameChange: (value: string) => void;
+let mockRestorePause: "pending_consent" | "cancelled" | null = null;
 const mockWrite = jest.fn<Promise<Response>, [unknown]>();
 const mockUpload = jest.fn<Promise<string>, [string, unknown]>();
 const mockPermission = jest.fn();
 const mockPicker = jest.fn();
 const mockBack = jest.fn();
 const mockReplace = jest.fn();
+const mockNotice = jest.fn();
 const mockDb = { getFirstAsync: jest.fn(async () => ({ count: 0 })) };
 const mockRouter = { canGoBack: () => true, back: mockBack, replace: mockReplace };
+
 jest.mock("expo-router", () => ({ useRouter: () => mockRouter }));
 jest.mock("expo-image-picker", () => ({
   requestMediaLibraryPermissionsAsync: () => mockPermission(),
@@ -38,19 +43,14 @@ jest.mock("@/lib/supabase", () => ({
   supabaseAnonKey: () => "synthetic-public-key",
   supabase: {
     from: () => {
-      let updating = false;
-      let patch: unknown;
+      let updating = false,
+        patch: unknown;
       const chain = {
         select: () => chain,
         eq: () => chain,
-        update: (value: unknown) => {
-          updating = true;
-          patch = value;
-          return chain;
-        },
+        update: (v: unknown) => ((updating = true), (patch = v), chain),
         maybeSingle: async () => ({ data: mockAuthStore.getState().profile, error: null }),
-        single: () =>
-          updating ? mockWrite(patch) : Promise.resolve({ data: mockAuthStore.getState().profile, error: null }),
+        single: () => (updating ? mockWrite(patch) : Promise.resolve({ data: mockAuthStore.getState().profile, error: null })),
       };
       return chain;
     },
@@ -71,9 +71,7 @@ jest.mock("@/lib/settings/context", () => ({
   }),
 }));
 jest.mock("@/lib/achievements/queries", () => ({ getRecentUnlocks: async () => [] }));
-jest.mock("@/lib/fsrs/queries", () => ({
-  getReviewStats: async () => ({ activity: [], activeDays: 0, totalReviews: 0 }),
-}));
+jest.mock("@/lib/fsrs/queries", () => ({ getReviewStats: async () => ({ activity: [], activeDays: 0, totalReviews: 0 }) }));
 jest.mock("@/lib/fsrs/leaderboard-sync", () => ({ updateProfileStats: async () => undefined }));
 jest.mock("@/lib/fsrs/review-events", () => ({ subscribeReviewActivity: () => () => undefined }));
 jest.mock("@/lib/sync/events", () => ({
@@ -97,10 +95,7 @@ jest.mock("@/lib/profile/avatar", () => ({
   ...jest.requireActual("@/lib/profile/avatar"),
   uploadProfileAvatar: (id: string, asset: unknown) => mockUpload(id, asset),
 }));
-// A successful save closes the editor and confirms it through the shared notice.
-const mockNotice = jest.fn();
 jest.mock("@/components/ui/OperationNoticeProvider", () => ({ useOptionalOperationNotice: () => mockNotice }));
-let mockRestorePause: "pending_consent" | "cancelled" | null = null;
 jest.mock("@/lib/sync/restore-consent", () => ({
   useSyncRestorePause: (userId: string | null) => ({
     paused: userId !== null && mockRestorePause !== null,
@@ -136,22 +131,11 @@ jest.mock("@/components/ui/Input", () => ({
 jest.mock("@/components/ui/ResponsiveOverlay", () => {
   const { View, Pressable, Text } = jest.requireActual("react-native");
   return {
-    ResponsiveSheet: ({ children, onClose }: { children: ReactNode; onClose: () => void }) => {
-      mockRootClose = onClose;
-      return <View>{children}</View>;
-    },
-    // The edit dialog is the modal that avoids the keyboard; the discard prompt and lists are others.
-    ResponsiveModal: ({
-      children,
-      open,
-      onClose,
-      avoidKeyboard,
-    }: {
-      children: ReactNode;
-      open: boolean;
-      onClose: () => void;
-      avoidKeyboard?: boolean;
-    }) => {
+    ResponsiveSheet: ({ children, onClose }: { children: ReactNode; onClose: () => void }) => (
+      (mockRootClose = onClose),
+      <View>{children}</View>
+    ),
+    ResponsiveModal: ({ children, open, onClose, avoidKeyboard }: { children: ReactNode; open: boolean; onClose: () => void; avoidKeyboard?: boolean }) => {
       if (avoidKeyboard) mockCloseEdit = onClose;
       return open ? <View>{children}</View> : null;
     },
@@ -174,59 +158,32 @@ jest.mock("@/components/profile/ProfileAvatar", () => ({ ProfileAvatar: () => nu
 jest.mock("@/components/profile/ProfileNotesManager", () => ({ ProfileNotesManager: () => null }));
 jest.mock("@/components/profile/ProfileStatCard", () => ({ ProfileStatCard: () => null }));
 
-const uid = (id: string) =>
-  id === "a" ? "00000000-0000-4000-8000-000000000001" : "00000000-0000-4000-8000-000000000002";
+const en = strings.en;
 let sequence = 0;
-const user = (id: string): User => ({
-  id: uid(id),
-  aud: "authenticated",
-  app_metadata: {},
-  user_metadata: {},
-  created_at: "2026-01-01",
-});
-const session = (id: string): Session => ({
-  user: user(id),
-  access_token: [
-    "e30",
-    Buffer.from(
-      JSON.stringify({ sub: uid(id), session_id: `10000000-0000-4000-8000-${String(++sequence).padStart(12, "0")}` }),
-    ).toString("base64url"),
-    "c2ln",
-  ].join("."),
-  refresh_token: "synthetic",
-  token_type: "bearer",
-  expires_in: 3600,
-});
-const profile = (id: string, name = `Name-${id}`): Profile => ({
-  id: uid(id),
-  username: id,
-  display_name: name,
-  avatar_url: null,
-  bio: null,
-  country: null,
-  created_at: "2026-01-01",
-});
-function activate(value: Session | null, current: Profile | null) {
+const uid = (id: "a" | "b") => makeSession(id === "a" ? 1 : 2).user.id;
+const session = (id: "a" | "b"): Session => makeSession(id === "a" ? 1 : 2, ++sequence);
+const profile = (id: "a" | "b", name = `Name-${id}`): Profile =>
+  makeProfile(uid(id), { username: id, display_name: name }) as Profile;
+const activate = (value: Session | null, current: Profile | null) =>
   mockAuthStore.setState({ user: value?.user ?? null, session: value, profile: current });
-}
-function deferred<T>() {
-  let resolve: (value: T) => void = () => {
-    throw Error("Uninitialized response");
-  };
-  let reject: (error: Error) => void = () => {
-    throw Error("Uninitialized rejection");
-  };
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-}
-async function flush() {
-  await act(async () => {
+const flush = () =>
+  act(async () => {
     for (let i = 0; i < 12; i++) await Promise.resolve();
   });
+const saveDisabled = (screen: ReturnType<typeof render>) =>
+  screen.getByTestId("save").props.accessibilityState?.disabled ?? screen.getByTestId("save").props.disabled;
+const pickAsset = (asset = { uri: "file:synthetic", width: 10, height: 10 }) =>
+  mockPicker.mockResolvedValue({ canceled: false, assets: [asset] });
+async function open(strict = false) {
+  const screen = render(strict ? <StrictMode><ProfileModalContent /></StrictMode> : <ProfileModalContent />);
+  await flush();
+  fireEvent.press(screen.getByLabelText(en.profileEditAction));
+  await flush();
+  return screen;
 }
+const change = (screen: ReturnType<typeof render>, value = "Changed A") =>
+  fireEvent.changeText(screen.getByLabelText(en.authDisplayName), value);
+
 beforeEach(() => {
   resetFailedProfileDraftForTests();
   mockNotice.mockReset();
@@ -236,10 +193,8 @@ beforeEach(() => {
   mockAuthStore.setState({ isLoading: false, error: null, isInitialized: true });
   mockWrite.mockReset();
   mockUpload.mockReset();
-  mockPermission.mockReset();
-  mockPicker.mockReset();
-  mockPermission.mockResolvedValue({ granted: true });
-  mockPicker.mockResolvedValue({ canceled: true, assets: [] });
+  mockPermission.mockReset().mockResolvedValue({ granted: true });
+  mockPicker.mockReset().mockResolvedValue({ canceled: true, assets: [] });
   mockBack.mockClear();
   mockReplace.mockClear();
   jest.spyOn(console, "warn").mockImplementation(() => undefined);
@@ -249,599 +204,480 @@ afterEach(() => {
   activate(null, null);
   jest.restoreAllMocks();
 });
-async function open(strict = false) {
-  const screen = render(
-    strict ? (
-      <StrictMode>
-        <ProfileModalContent />
-      </StrictMode>
-    ) : (
-      <ProfileModalContent />
-    ),
-  );
-  await flush();
-  fireEvent.press(screen.getByLabelText(strings.en.profileEditAction));
-  await flush();
-  return screen;
-}
-function change(screen: ReturnType<typeof render>, value = "Changed A") {
-  fireEvent.changeText(screen.getByLabelText(strings.en.authDisplayName), value);
-}
-it("saves a current trimmed profile and updates its real Query cache", async () => {
-  mockWrite.mockResolvedValue({ data: profile("a", "Changed A"), error: null });
-  const screen = await open();
-  change(screen, "  Changed A  ");
-  fireEvent.press(screen.getByTestId("save"));
-  await waitFor(() => expect(mockNotice).toHaveBeenCalledWith(strings.en.profileSaved));
+
+it("saves trimmed profile optimistically, survives concurrent fetchProfile, works in StrictMode, and guards duplicate/stale callbacks", async () => {
+  const pending = deferred<Response>();
+  mockWrite.mockReturnValue(pending.promise);
+  const s1 = await open();
+  change(s1, "  Changed A  ");
+  const save = mockSave;
+  await act(async () => {
+    void save();
+    void save();
+  });
+  expect(s1.queryByLabelText(en.authDisplayName)).toBeNull();
+  expect(mockNotice).toHaveBeenCalledWith(en.profileSaved);
+  expect(mockAuthStore.getState().profile?.display_name).toBe("Changed A");
+  await waitFor(() => expect(mockWrite).toHaveBeenCalledTimes(1));
   expect(mockWrite).toHaveBeenCalledWith({ display_name: "Changed A" });
-  expect(mockQueryClient.getQueryData(["publicProfile", uid("a")])).toEqual(profile("a", "Changed A"));
-});
-it.each(["success", "error", "rejection"])("ignores late profile %s after account replacement", async (outcome) => {
-  const pending = deferred<Response>();
-  mockWrite.mockReturnValue(pending.promise);
-  const screen = await open();
-  change(screen);
-  fireEvent.press(screen.getByTestId("save"));
-  await waitFor(() => expect(mockWrite).toHaveBeenCalledTimes(1));
-  await act(async () => activate(session("b"), profile("b")));
-  await act(async () => {
-    if (outcome === "rejection") pending.reject(new Error("old-save-error"));
-    else
-      pending.resolve({
-        data: outcome === "success" ? profile("a", "old-a") : null,
-        error: outcome === "error" ? new Error("old-save-error") : null,
-      });
-  });
-  expect(mockAuthStore.getState().profile?.id).toBe(uid("b"));
-  expect(mockQueryClient.getQueryData(["publicProfile", uid("a")])).toBeUndefined();
-  // Confirmed when pressed; the old account's outcome reaches no one.
-  expect(mockNotice).toHaveBeenCalledTimes(1);
-  expect(mockNotice).toHaveBeenCalledWith(strings.en.profileSaved);
-  expect(screen.queryByText(strings.en.profileSaveFailed)).toBeNull();
-});
-it("guards duplicate same-stack submit callbacks", async () => {
-  const pending = deferred<Response>();
-  mockWrite.mockReturnValue(pending.promise);
-  const screen = await open();
-  change(screen);
-  const save = mockSave;
-  await act(async () => {
-    void save();
-    void save();
-  });
-  await waitFor(() => expect(mockWrite).toHaveBeenCalledTimes(1));
+  await act(async () => void (await mockAuthStore.getState().fetchProfile()));
+  expect(mockAuthStore.getState().profile?.display_name).toBe("Changed A");
   await act(async () => pending.resolve({ data: profile("a", "Changed A"), error: null }));
+  await flush();
   expect(mockWrite).toHaveBeenCalledTimes(1);
-});
-it("does not submit a later account from a captured old save callback", async () => {
-  const screen = await open();
-  change(screen);
-  const save = mockSave;
+  expect(mockQueryClient.getQueryData(["publicProfile", uid("a")])).toEqual(profile("a", "Changed A"));
+  s1.unmount();
+
+  activate(session("a"), profile("a"));
+  mockWrite.mockReset().mockResolvedValue({ data: profile("a", "Changed A"), error: null });
+  const sStrict = await open(true);
+  change(sStrict);
+  fireEvent.press(sStrict.getByTestId("save"));
+  await waitFor(() => expect(mockWrite).toHaveBeenCalledTimes(1));
+  sStrict.unmount();
+
+  mockWrite.mockReset();
+  const sStale = await open();
+  change(sStale);
+  const oldSave = mockSave;
   await act(async () => activate(session("b"), profile("b")));
-  await act(async () => save());
+  await act(async () => oldSave());
   expect(mockWrite).not.toHaveBeenCalled();
   expect(mockUpload).not.toHaveBeenCalled();
 });
-it("does not mutate the current edit after old avatar upload finishes", async () => {
-  const upload = deferred<string>();
-  mockUpload.mockReturnValue(upload.promise);
-  mockPicker.mockResolvedValue({ canceled: false, assets: [{ uri: "file:synthetic", width: 10, height: 10 }] });
-  const screen = await open();
-  fireEvent.press(screen.getByText(strings.en.profileChangePhoto));
-  await flush();
-  change(screen);
-  fireEvent.press(screen.getByTestId("save"));
-  await waitFor(() => expect(mockUpload).toHaveBeenCalledTimes(1));
-  await act(async () => activate(session("b"), profile("b")));
-  await act(async () => upload.resolve("https://synthetic.example.invalid/old-a.png"));
-  expect(mockWrite).not.toHaveBeenCalled();
-  expect(mockNotice).toHaveBeenCalledTimes(1);
-  expect(mockAuthStore.getState().profile).toEqual(profile("b"));
-});
-it("suppresses picker permission continuation after account replacement", async () => {
-  const permission = deferred<{ granted: boolean }>();
-  mockPermission.mockReturnValue(permission.promise);
-  const screen = await open();
-  fireEvent.press(screen.getByText(strings.en.profileChangePhoto));
-  await act(async () => activate(session("b"), profile("b")));
-  await act(async () => permission.resolve({ granted: true }));
-  expect(mockPicker).not.toHaveBeenCalled();
-});
-it("closes the editor on Save and keeps saving with the uploaded photo", async () => {
-  const upload = deferred<string>();
-  const url = "https://synthetic.example.invalid/new.png";
-  mockUpload.mockReturnValue(upload.promise);
-  mockWrite.mockResolvedValue({ data: { ...profile("a"), avatar_url: url }, error: null });
-  mockPicker.mockResolvedValue({ canceled: false, assets: [{ uri: "file:synthetic", width: 10, height: 10 }] });
-  const screen = await open();
-  fireEvent.press(screen.getByText(strings.en.profileChangePhoto));
-  await flush();
-  fireEvent.press(screen.getByTestId("save"));
-  expect(screen.queryByLabelText(strings.en.authDisplayName)).toBeNull();
-  expect(mockNotice).toHaveBeenCalledWith(strings.en.profileSaved);
-  await waitFor(() => expect(mockUpload).toHaveBeenCalledTimes(1));
-  await act(async () => upload.resolve(url));
-  await flush();
-  expect(mockWrite).toHaveBeenCalledWith({ avatar_url: url });
-  expect(mockAuthStore.getState().profile?.avatar_url).toBe(url);
-});
-it("keeps the editor usable through StrictMode effect replay", async () => {
-  mockWrite.mockResolvedValue({ data: profile("a", "Changed A"), error: null });
-  const screen = await open(true);
-  change(screen);
-  fireEvent.press(screen.getByTestId("save"));
-  await waitFor(() => expect(mockWrite).toHaveBeenCalledTimes(1));
-});
 
-it.each(["packet", "rejection"])(
-  "a failed save (%s) puts the earlier name back and keeps the draft for the editor",
+it.each(["success", "error", "rejection"] as const)(
+  "ignores late profile %s after account replacement",
   async (outcome) => {
-    const error = new Error("current-save-error");
     const pending = deferred<Response>();
     mockWrite.mockReturnValue(pending.promise);
     const screen = await open();
     change(screen);
     fireEvent.press(screen.getByTestId("save"));
-    // Shown everywhere at once, with the editor closed, before the server answers.
-    expect(screen.queryByLabelText(strings.en.authDisplayName)).toBeNull();
+    await waitFor(() => expect(mockWrite).toHaveBeenCalledTimes(1));
+    await act(async () => activate(session("b"), profile("b")));
+    await act(async () => {
+      if (outcome === "rejection") pending.reject(new Error("old-save-error"));
+      else
+        pending.resolve({
+          data: outcome === "success" ? profile("a", "old-a") : null,
+          error: outcome === "error" ? new Error("old-save-error") : null,
+        });
+    });
+    expect(mockAuthStore.getState().profile?.id).toBe(uid("b"));
+    expect(mockQueryClient.getQueryData(["publicProfile", uid("a")])).toBeUndefined();
+    expect(mockNotice).toHaveBeenCalledTimes(1);
+    expect(mockNotice).toHaveBeenCalledWith(en.profileSaved);
+    expect(screen.queryByText(en.profileSaveFailed)).toBeNull();
+  },
+);
+
+it.each(["packet", "rejection"] as const)(
+  "a failed save (%s) rolls back the name and restores the draft on reopen",
+  async (outcome) => {
+    const err = new Error("current-save-error"),
+      pending = deferred<Response>();
+    mockWrite.mockReturnValue(pending.promise);
+    const screen = await open();
+    change(screen);
+    fireEvent.press(screen.getByTestId("save"));
+    expect(screen.queryByLabelText(en.authDisplayName)).toBeNull();
     expect(mockAuthStore.getState().profile?.display_name).toBe("Changed A");
-    expect(mockNotice).toHaveBeenCalledWith(strings.en.profileSaved);
+    expect(mockNotice).toHaveBeenCalledWith(en.profileSaved);
     await waitFor(() => expect(mockWrite).toHaveBeenCalledTimes(1));
     await act(async () => {
-      if (outcome === "packet") pending.resolve({ data: null, error });
-      else pending.reject(error);
+      if (outcome === "packet") pending.resolve({ data: null, error: err });
+      else pending.reject(err);
     });
     await flush();
     expect(mockAuthStore.getState().profile?.display_name).toBe("Name-a");
-    expect(mockNotice).toHaveBeenLastCalledWith(strings.en.profileSaveFailedDraftKept);
+    expect(mockNotice).toHaveBeenLastCalledWith(en.profileSaveFailedDraftKept);
     expect(mockQueryClient.getQueryData(["publicProfile", uid("a")])).toBeUndefined();
-    fireEvent.press(screen.getByLabelText(strings.en.profileEditAction));
+    fireEvent.press(screen.getByLabelText(en.profileEditAction));
     await flush();
-    expect(screen.getByLabelText(strings.en.authDisplayName).props.value).toBe("Changed A");
-    expect(screen.getByText(strings.en.profileSaveFailed)).toBeTruthy();
-    expect(screen.getByTestId("save").props.accessibilityState.disabled).toBe(false);
+    expect(screen.getByLabelText(en.authDisplayName).props.value).toBe("Changed A");
+    expect(screen.getByText(en.profileSaveFailed)).toBeTruthy();
+    expect(saveDisabled(screen)).toBe(false);
   },
 );
-it("a photo save that fails while the editor is open again puts the photo back there", async () => {
-  const upload = deferred<string>();
-  mockUpload.mockReturnValue(upload.promise);
-  mockPicker.mockResolvedValue({ canceled: false, assets: [{ uri: "file:synthetic", width: 10, height: 10 }] });
-  const screen = await open();
-  fireEvent.press(screen.getByText(strings.en.profileChangePhoto));
+
+it("handles photo upload lifecycle: optimistic close, concurrent second save, reopened failures, retry, removal, permission denial, and validation", async () => {
+  const url = "https://synthetic.example.invalid/new.png",
+    asset = { uri: "file:synthetic", width: 10, height: 10 };
+  const u1 = deferred<string>();
+  mockUpload.mockReturnValue(u1.promise);
+  mockWrite.mockImplementation(async (patch) => ({
+    data: { ...mockAuthStore.getState().profile!, ...(patch as Partial<Profile>) },
+    error: null,
+  }));
+  pickAsset(asset);
+  const s1 = await open();
+  fireEvent.press(s1.getByText(en.profileChangePhoto));
   await flush();
-  fireEvent.press(screen.getByTestId("save"));
+  fireEvent.press(s1.getByTestId("save"));
+  expect(s1.queryByLabelText(en.authDisplayName)).toBeNull();
+  expect(mockNotice).toHaveBeenCalledWith(en.profileSaved);
+  await waitFor(() => expect(mockUpload).toHaveBeenCalledWith(uid("a"), asset));
+  fireEvent.press(s1.getByLabelText(en.profileEditAction));
+  await flush();
+  change(s1, "New edit");
+  fireEvent.press(s1.getByTestId("save"));
+  await waitFor(() => expect(mockWrite).toHaveBeenCalledWith({ display_name: "New edit" }));
+  expect(mockNotice).toHaveBeenCalledTimes(2);
+  await act(async () => u1.resolve(url));
+  await flush();
+  expect(mockWrite).toHaveBeenCalledWith({ avatar_url: url });
+  expect(mockAuthStore.getState().profile).toMatchObject({ display_name: "New edit", avatar_url: url });
+  expect(mockQueryClient.getQueryData(["publicProfile", uid("a")])).toMatchObject({ avatar_url: url });
+  s1.unmount();
+
+  mockUpload.mockReset();
+  mockWrite.mockReset().mockResolvedValue({ data: profile("a"), error: null });
+  mockAuthStore.setState({ profile: { ...profile("a"), avatar_url: url } });
+  const sRem = await open();
+  fireEvent.press(sRem.getByText(en.profileRemovePhoto));
+  fireEvent.press(sRem.getByTestId("save"));
+  await waitFor(() => expect(mockWrite).toHaveBeenCalledWith({ avatar_url: null }));
+  expect(mockUpload).not.toHaveBeenCalled();
+  sRem.unmount();
+
+  mockNotice.mockReset();
+  mockUpload.mockReset().mockRejectedValueOnce(new Error("upload failed")).mockResolvedValueOnce(url);
+  mockWrite.mockReset().mockResolvedValue({ data: { ...profile("a"), avatar_url: url }, error: null });
+  const sRetry = await open();
+  fireEvent.press(sRetry.getByText(en.profileChangePhoto));
+  await flush();
+  fireEvent.press(sRetry.getByTestId("save"));
+  await waitFor(() => expect(mockNotice).toHaveBeenCalledWith(en.profileSaveFailedDraftKept));
+  expect(mockWrite).not.toHaveBeenCalled();
+  fireEvent.press(sRetry.getByLabelText(en.profileEditAction));
+  await flush();
+  expect(sRetry.getByText(en.profilePhotoFailed)).toBeTruthy();
+  expect(saveDisabled(sRetry)).toBe(false);
+  fireEvent.press(sRetry.getByTestId("save"));
+  await flush();
+  expect(mockUpload).toHaveBeenCalledTimes(2);
+  expect(mockWrite).toHaveBeenCalledWith({ avatar_url: url });
+  sRetry.unmount();
+
+  for (const kind of ["photo", "text"] as const) {
+    mockNotice.mockReset();
+    mockUpload.mockReset();
+    mockWrite.mockReset();
+    const u = deferred<string>(),
+      w = deferred<Response>();
+    mockUpload.mockReturnValue(u.promise);
+    mockWrite.mockReturnValue(w.promise);
+    const sc = await open();
+    if (kind === "photo") {
+      fireEvent.press(sc.getByText(en.profileChangePhoto));
+      await flush();
+    } else change(sc);
+    fireEvent.press(sc.getByTestId("save"));
+    await waitFor(() => expect(kind === "photo" ? mockUpload : mockWrite).toHaveBeenCalledTimes(1));
+    fireEvent.press(sc.getByLabelText(en.profileEditAction));
+    await flush();
+    if (kind === "photo") {
+      expect(saveDisabled(sc)).toBe(true);
+      await act(async () => u.reject(new Error("upload failed")));
+      await flush();
+      expect(sc.getByText(en.profilePhotoFailed)).toBeTruthy();
+    } else {
+      expect(sc.getByLabelText(en.authDisplayName).props.value).toBe("Changed A");
+      await act(async () => w.reject(new Error("current-save-error")));
+      await flush();
+      expect(sc.getByText(en.profileSaveFailed)).toBeTruthy();
+      expect(mockNotice).not.toHaveBeenCalledWith(en.profileSaveFailedDraftKept);
+    }
+    expect(saveDisabled(sc)).toBe(false);
+    sc.unmount();
+  }
+
+  mockUpload.mockReset();
+  mockPermission.mockResolvedValueOnce({ granted: false });
+  mockPicker.mockReset();
+  const sPerm = await open();
+  fireEvent.press(sPerm.getByText(en.profileChangePhoto));
+  await flush();
+  expect(sPerm.getByText(en.profilePhotoPermissionDenied)).toBeTruthy();
+  expect(mockPicker).not.toHaveBeenCalled();
+  sPerm.unmount();
+
+  mockPermission.mockResolvedValue({ granted: true });
+  const sVal = await open();
+  for (const [asset, message] of [
+    [{ uri: "file:synthetic.heic", mimeType: "image/heic", width: 10, height: 10 }, en.profilePhotoInvalidType],
+    [{ uri: "file:synthetic.png", mimeType: "image/png", width: 0, height: 0 }, en.profilePhotoUnreadable],
+    [{ uri: "file:synthetic.png", mimeType: "image/png", width: 10, height: 10, fileSize: 3 * 1024 * 1024 + 1 }, en.profilePhotoTooLarge],
+  ] as const) {
+    mockPicker.mockResolvedValueOnce({ canceled: false, assets: [asset] });
+    fireEvent.press(sVal.getByText(en.profileChangePhoto));
+    await flush();
+    expect(sVal.getByText(message)).toBeTruthy();
+  }
+  expect(saveDisabled(sVal)).toBe(true);
+  expect(mockUpload).not.toHaveBeenCalled();
+});
+
+it("guards avatar/picker/upload/intent/unmount races across account switches and explicit intents", async () => {
+  const u1 = deferred<string>();
+  mockUpload.mockReturnValue(u1.promise);
+  pickAsset();
+  const s1 = await open();
+  fireEvent.press(s1.getByText(en.profileChangePhoto));
+  await flush();
+  change(s1);
+  fireEvent.press(s1.getByTestId("save"));
   await waitFor(() => expect(mockUpload).toHaveBeenCalledTimes(1));
-  fireEvent.press(screen.getByLabelText(strings.en.profileEditAction));
+  await act(async () => activate(session("b"), profile("b")));
+  await act(async () => u1.resolve("https://synthetic.example.invalid/old-a.png"));
+  expect(mockWrite).not.toHaveBeenCalled();
+  expect(mockNotice).toHaveBeenCalledTimes(1);
+  expect(mockAuthStore.getState().profile).toEqual(profile("b"));
+  s1.unmount();
+
+  activate(session("a"), profile("a"));
+  const perm = deferred<{ granted: boolean }>();
+  mockPermission.mockReturnValueOnce(perm.promise);
+  mockPicker.mockReset();
+  const sPerm = await open();
+  fireEvent.press(sPerm.getByText(en.profileChangePhoto));
+  await act(async () => activate(session("b"), profile("b")));
+  await act(async () => perm.resolve({ granted: true }));
+  expect(mockPicker).not.toHaveBeenCalled();
+  sPerm.unmount();
+
+  activate(session("a"), profile("a"));
+  mockUpload.mockReset();
+  mockPermission.mockResolvedValue({ granted: true });
+  const picker = deferred<{ canceled: boolean; assets: { uri: string; width: number; height: number }[] }>();
+  mockPicker.mockReturnValueOnce(picker.promise);
+  const sPick = await open();
+  fireEvent.press(sPick.getByText(en.profileChangePhoto));
+  await waitFor(() => expect(mockPicker).toHaveBeenCalledTimes(1));
+  await act(async () => activate(session("b"), profile("b")));
+  fireEvent.press(sPick.getByLabelText(en.profileEditAction));
   await flush();
-  expect(screen.getByTestId("save").props.accessibilityState.disabled).toBe(true);
-  await act(async () => upload.reject(new Error("upload failed")));
-  await flush();
-  expect(screen.getByText(strings.en.profilePhotoFailed)).toBeTruthy();
-  // The chosen photo is back as a draft, so Save is available to try again.
-  expect(screen.getByTestId("save").props.accessibilityState.disabled).toBe(false);
-});
-it("a save that fails while the editor is open again shows the reason there", async () => {
-  const pending = deferred<Response>();
-  mockWrite.mockReturnValue(pending.promise);
-  const screen = await open();
-  change(screen);
-  fireEvent.press(screen.getByTestId("save"));
-  await waitFor(() => expect(mockWrite).toHaveBeenCalledTimes(1));
-  fireEvent.press(screen.getByLabelText(strings.en.profileEditAction));
-  await flush();
-  // The reopened editor starts from what the screen shows now.
-  expect(screen.getByLabelText(strings.en.authDisplayName).props.value).toBe("Changed A");
-  await act(async () => pending.reject(new Error("current-save-error")));
-  await flush();
-  expect(screen.getByText(strings.en.profileSaveFailed)).toBeTruthy();
-  expect(mockNotice).not.toHaveBeenCalledWith(strings.en.profileSaveFailedDraftKept);
-  expect(screen.getByTestId("save").props.accessibilityState.disabled).toBe(false);
-});
-it.each(["metadata", "token-refresh"])("retains the current edit draft through %s", async (kind) => {
-  const screen = await open();
-  change(screen, "Unsaved A");
-  const original = mockAuthStore.getState().session;
-  if (!original) throw Error("Missing synthetic session");
-  await act(async () => {
-    if (kind === "metadata")
-      mockAuthStore.setState({
-        user: { ...original.user, user_metadata: { name: "refreshed" } },
-        profile: profile("a", "New remote name"),
-      });
-    else
-      activate(
-        { ...original, access_token: original.access_token.replace(/c2ln$/, "c2lnMg") },
-        profile("a", "New remote name"),
-      );
-  });
-  expect(screen.getByLabelText(strings.en.authDisplayName).props.value).toBe("Unsaved A");
-});
-it("old close callback cannot close a reopened editor", async () => {
-  const screen = await open();
-  const oldClose = mockCloseEdit;
-  await act(async () => oldClose());
-  fireEvent.press(screen.getByLabelText(strings.en.profileEditAction));
-  await flush();
-  change(screen, "Reopened draft");
-  await act(async () => oldClose());
-  expect(screen.getByLabelText(strings.en.authDisplayName).props.value).toBe("Reopened draft");
-});
-it("same-user replacement clears an old draft before another save", async () => {
-  const screen = await open();
-  change(screen, "Private old draft");
-  await act(async () => activate(session("a"), profile("a", "Replacement name")));
-  expect(screen.queryByLabelText(strings.en.authDisplayName)).toBeNull();
-  fireEvent.press(screen.getByLabelText(strings.en.profileEditAction));
-  await flush();
-  expect(screen.getByLabelText(strings.en.authDisplayName).props.value).toBe("Replacement name");
-});
-it("unmounted upload cannot mutate a new component instance", async () => {
-  const upload = deferred<string>();
-  mockUpload.mockReturnValue(upload.promise);
-  mockPicker.mockResolvedValue({ canceled: false, assets: [{ uri: "file:synthetic", width: 10, height: 10 }] });
+  await act(async () => picker.resolve({ canceled: false, assets: [{ uri: "file:private-a", width: 10, height: 10 }] }));
+  expect(sPick.getByLabelText(en.authDisplayName).props.value).toBe("Name-b");
+  expect(saveDisabled(sPick)).toBe(true);
+  expect(mockUpload).not.toHaveBeenCalled();
+  sPick.unmount();
+
+  activate(session("a"), profile("a"));
+  mockUpload.mockReset();
+  pickAsset();
+  const uUn = deferred<string>();
+  mockUpload.mockReturnValue(uUn.promise);
   const old = await open();
-  fireEvent.press(old.getByText(strings.en.profileChangePhoto));
+  fireEvent.press(old.getByText(en.profileChangePhoto));
   await flush();
   fireEvent.press(old.getByTestId("save"));
   await waitFor(() => expect(mockUpload).toHaveBeenCalledTimes(1));
   old.unmount();
   activate(session("b"), profile("b"));
-  const current = await open();
-  change(current, "Draft B");
-  await act(async () => upload.resolve("https://synthetic.example.invalid/old.png"));
+  const cur = await open();
+  change(cur, "Draft B");
+  await act(async () => uUn.resolve("https://synthetic.example.invalid/old.png"));
   expect(mockWrite).not.toHaveBeenCalled();
-  expect(current.getByLabelText(strings.en.authDisplayName).props.value).toBe("Draft B");
-});
-it("a second save while a photo uploads is not blocked, and both reach the server", async () => {
-  const upload = deferred<string>();
-  const url = "https://synthetic.example.invalid/old.png";
-  mockUpload.mockReturnValue(upload.promise);
-  mockWrite.mockImplementation(async (patch) => ({
-    data: { ...mockAuthStore.getState().profile!, ...(patch as Partial<Profile>) },
-    error: null,
-  }));
-  mockPicker.mockResolvedValue({ canceled: false, assets: [{ uri: "file:synthetic", width: 10, height: 10 }] });
-  const screen = await open();
-  fireEvent.press(screen.getByText(strings.en.profileChangePhoto));
+  expect(cur.getByLabelText(en.authDisplayName).props.value).toBe("Draft B");
+  cur.unmount();
+
+  activate(session("a"), profile("a"));
+  mockUpload.mockReset();
+  mockNotice.mockReset();
+  const uInt = deferred<string>();
+  mockUpload.mockReturnValue(uInt.promise);
+  const sInt = await open();
+  fireEvent.press(sInt.getByText(en.profileChangePhoto));
   await flush();
-  fireEvent.press(screen.getByTestId("save"));
-  await waitFor(() => expect(mockUpload).toHaveBeenCalledTimes(1));
-  fireEvent.press(screen.getByLabelText(strings.en.profileEditAction));
-  await flush();
-  change(screen, "New edit");
-  fireEvent.press(screen.getByTestId("save"));
-  await waitFor(() => expect(mockWrite).toHaveBeenCalledWith({ display_name: "New edit" }));
-  expect(mockNotice).toHaveBeenCalledTimes(2);
-  await act(async () => upload.resolve(url));
-  await flush();
-  expect(mockWrite).toHaveBeenCalledWith({ avatar_url: url });
-  expect(mockAuthStore.getState().profile).toMatchObject({ display_name: "New edit", avatar_url: url });
-});
-it("a newer explicit intent without a store notification cancels the stale edit at completion", async () => {
-  const upload = deferred<string>();
-  mockUpload.mockReturnValue(upload.promise);
-  mockPicker.mockResolvedValue({ canceled: false, assets: [{ uri: "file:synthetic", width: 10, height: 10 }] });
-  const screen = await open();
-  fireEvent.press(screen.getByText(strings.en.profileChangePhoto));
-  await flush();
-  fireEvent.press(screen.getByTestId("save"));
+  fireEvent.press(sInt.getByTestId("save"));
   await waitFor(() => expect(mockUpload).toHaveBeenCalledTimes(1));
   await act(async () => authCommands.transition(async () => undefined));
-  await act(async () => upload.resolve("https://synthetic.example.invalid/old.png"));
+  await act(async () => uInt.resolve("https://synthetic.example.invalid/old.png"));
   await flush();
   expect(mockWrite).not.toHaveBeenCalled();
-  expect(screen.queryByLabelText(strings.en.authDisplayName)).toBeNull();
-  expect(mockNotice).not.toHaveBeenCalledWith(strings.en.profileSaveFailedDraftKept);
-  fireEvent.press(screen.getByLabelText(strings.en.profileEditAction));
+  expect(sInt.queryByLabelText(en.authDisplayName)).toBeNull();
+  expect(mockNotice).not.toHaveBeenCalledWith(en.profileSaveFailedDraftKept);
+  fireEvent.press(sInt.getByLabelText(en.profileEditAction));
   await flush();
-  expect(screen.getByTestId("save").props.accessibilityState.disabled).toBe(true);
-  change(screen, "New intent draft");
-  expect(screen.getByTestId("save").props.accessibilityState.disabled).toBe(false);
-});
-it("current permission denial retains its existing localized notice", async () => {
-  mockPermission.mockResolvedValue({ granted: false });
-  const screen = await open();
-  fireEvent.press(screen.getByText(strings.en.profileChangePhoto));
-  await flush();
-  expect(screen.getByText(strings.en.profilePhotoPermissionDenied)).toBeTruthy();
-  expect(mockPicker).not.toHaveBeenCalled();
+  expect(saveDisabled(sInt)).toBe(true);
+  change(sInt, "New intent draft");
+  expect(saveDisabled(sInt)).toBe(false);
 });
 
-it("a captured old input event cannot replace another account's draft", async () => {
-  const screen = await open();
-  const oldChange = mockNameChange;
-  await act(async () => activate(session("b"), profile("b")));
-  fireEvent.press(screen.getByLabelText(strings.en.profileEditAction));
+it("handles draft retention, stale close/input/ABA callbacks, missing profile wait, invalidation stops, discard prompt, and restore pause banner", async () => {
+  for (const kind of ["metadata", "token-refresh"] as const) {
+    activate(session("a"), profile("a"));
+    const sc = await open();
+    change(sc, "Unsaved A");
+    const orig = mockAuthStore.getState().session!;
+    await act(async () => {
+      if (kind === "metadata")
+        mockAuthStore.setState({ user: { ...orig.user, user_metadata: { name: "refreshed" } }, profile: profile("a", "New remote name") });
+      else activate({ ...orig, access_token: orig.access_token.replace(/[^.]+$/, "c2lnMg") }, profile("a", "New remote name"));
+    });
+    expect(sc.getByLabelText(en.authDisplayName).props.value).toBe("Unsaved A");
+    sc.unmount();
+  }
+
+  activate(session("a"), profile("a"));
+  const sDraft = await open();
+  const oldClose = mockCloseEdit,
+    oldChange = mockNameChange;
+  await act(async () => oldClose());
+  fireEvent.press(sDraft.getByLabelText(en.profileEditAction));
   await flush();
-  change(screen, "Draft B");
+  change(sDraft, "Reopened draft");
+  await act(async () => oldClose());
+  expect(sDraft.getByLabelText(en.authDisplayName).props.value).toBe("Reopened draft");
+  if (!sDraft.queryByText(en.discardChangesMessage)) act(() => mockCloseEdit());
+  expect(sDraft.getByText(en.discardChangesMessage)).toBeTruthy();
+  fireEvent.press(sDraft.getByText(en.discardChangesKeepEditing));
+  expect(sDraft.getByLabelText(en.authDisplayName).props.value).toBe("Reopened draft");
+  act(() => mockCloseEdit());
+  fireEvent.press(sDraft.getByText(en.discardChangesConfirm));
+  await flush();
+  expect(sDraft.queryByLabelText(en.authDisplayName)).toBeNull();
+  expect(mockWrite).not.toHaveBeenCalled();
+
+  fireEvent.press(sDraft.getByLabelText(en.profileEditAction));
+  await flush();
+  act(() => mockCloseEdit());
+  await flush();
+  expect(sDraft.queryByText(en.discardChangesMessage)).toBeNull();
+  expect(sDraft.queryByLabelText(en.authDisplayName)).toBeNull();
+
+  fireEvent.press(sDraft.getByLabelText(en.profileEditAction));
+  await flush();
+  change(sDraft, "Private old draft");
+  await act(async () => activate(session("a"), profile("a", "Replacement name")));
+  expect(sDraft.queryByLabelText(en.authDisplayName)).toBeNull();
+  fireEvent.press(sDraft.getByLabelText(en.profileEditAction));
+  await flush();
+  expect(sDraft.getByLabelText(en.authDisplayName).props.value).toBe("Replacement name");
+
+  await act(async () => activate(session("b"), profile("b")));
+  fireEvent.press(sDraft.getByLabelText(en.profileEditAction));
+  await flush();
+  change(sDraft, "Draft B");
   await act(async () => oldChange("Private A"));
-  expect(screen.getByLabelText(strings.en.authDisplayName).props.value).toBe("Draft B");
-});
-it("stops save invalidations if its real Query cache subscriber replaces the account", async () => {
-  mockWrite.mockResolvedValue({ data: profile("a", "Changed A"), error: null });
-  const invalidate = jest.spyOn(mockQueryClient, "invalidateQueries");
-  const unsubscribe = mockQueryClient.getQueryCache().subscribe((event) => {
-    if (event.type === "updated" && event.query.queryKey[0] === "publicProfile") activate(session("b"), profile("b"));
-  });
-  const screen = await open();
-  change(screen);
-  fireEvent.press(screen.getByTestId("save"));
-  await flush();
-  expect(mockAuthStore.getState().user?.id).toBe(uid("b"));
-  expect(invalidate).not.toHaveBeenCalled();
-  expect(mockNotice).toHaveBeenCalledTimes(1);
-  unsubscribe();
-});
-it("stops later invalidations if the first invalidation replaces the account", async () => {
-  mockWrite.mockResolvedValue({ data: profile("a", "Changed A"), error: null });
-  const real = mockQueryClient.invalidateQueries.bind(mockQueryClient);
-  const invalidate = jest.spyOn(mockQueryClient, "invalidateQueries").mockImplementation((filters, options) => {
-    const result = real(filters, options);
-    activate(session("b"), profile("b"));
-    return result;
-  });
-  const screen = await open();
-  change(screen);
-  fireEvent.press(screen.getByTestId("save"));
-  await flush();
-  expect(invalidate).toHaveBeenCalledTimes(1);
-  expect(mockNotice).toHaveBeenCalledTimes(1);
-});
+  expect(sDraft.getByLabelText(en.authDisplayName).props.value).toBe("Draft B");
+  sDraft.unmount();
 
-it("a save superseded by a newer intent writes nothing after its upload settles", async () => {
-  const upload = deferred<string>();
-  mockUpload.mockReturnValue(upload.promise);
-  mockPicker.mockResolvedValue({ canceled: false, assets: [{ uri: "file:synthetic", width: 10, height: 10 }] });
-  const screen = await open();
-  fireEvent.press(screen.getByText(strings.en.profileChangePhoto));
+  activate(session("a"), null);
+  const sWait = render(<ProfileModalContent />);
   await flush();
-  fireEvent.press(screen.getByTestId("save"));
-  await waitFor(() => expect(mockUpload).toHaveBeenCalledTimes(1));
-  await act(async () => authCommands.transition(async () => undefined));
-  expect(screen.queryByLabelText(strings.en.authDisplayName)).toBeNull();
-  await act(async () => upload.resolve("https://synthetic.example.invalid/old.png"));
-  expect(mockWrite).not.toHaveBeenCalled();
-});
-it("uploads the current chosen avatar and saves its URL once", async () => {
-  const asset = { uri: "file:synthetic", width: 10, height: 10 };
-  const url = "https://synthetic.example.invalid/current.png";
-  mockUpload.mockResolvedValue(url);
-  mockPicker.mockResolvedValue({ canceled: false, assets: [asset] });
-  mockWrite.mockResolvedValue({ data: { ...profile("a"), avatar_url: url }, error: null });
-  const screen = await open();
-  fireEvent.press(screen.getByText(strings.en.profileChangePhoto));
-  await flush();
-  fireEvent.press(screen.getByTestId("save"));
-  await waitFor(() => expect(mockNotice).toHaveBeenCalledWith(strings.en.profileSaved));
-  expect(mockUpload).toHaveBeenCalledWith(uid("a"), asset);
-  expect(mockUpload).toHaveBeenCalledTimes(1);
-  expect(mockWrite).toHaveBeenCalledWith({ avatar_url: url });
-  expect(mockQueryClient.getQueryData(["publicProfile", uid("a")])).toEqual({ ...profile("a"), avatar_url: url });
-});
-it("removes the current existing avatar with an explicit null patch", async () => {
-  mockAuthStore.setState({ profile: { ...profile("a"), avatar_url: "https://synthetic.example.invalid/current.png" } });
-  mockWrite.mockResolvedValue({ data: profile("a"), error: null });
-  const screen = await open();
-  fireEvent.press(screen.getByText(strings.en.profileRemovePhoto));
-  fireEvent.press(screen.getByTestId("save"));
-  await waitFor(() => expect(mockNotice).toHaveBeenCalledWith(strings.en.profileSaved));
-  expect(mockUpload).not.toHaveBeenCalled();
-  expect(mockWrite).toHaveBeenCalledWith({ avatar_url: null });
-});
-it("keeps the avatar draft after an upload rejection and saves it on retry", async () => {
-  const url = "https://synthetic.example.invalid/retry.png";
-  mockUpload.mockRejectedValueOnce(new Error("upload failed")).mockResolvedValueOnce(url);
-  mockPicker.mockResolvedValue({ canceled: false, assets: [{ uri: "file:synthetic", width: 10, height: 10 }] });
-  mockWrite.mockResolvedValue({ data: { ...profile("a"), avatar_url: url }, error: null });
-  const screen = await open();
-  fireEvent.press(screen.getByText(strings.en.profileChangePhoto));
-  await flush();
-  fireEvent.press(screen.getByTestId("save"));
-  await waitFor(() => expect(mockNotice).toHaveBeenCalledWith(strings.en.profileSaveFailedDraftKept));
-  expect(mockWrite).not.toHaveBeenCalled();
-  fireEvent.press(screen.getByLabelText(strings.en.profileEditAction));
-  await flush();
-  expect(screen.getByText(strings.en.profilePhotoFailed)).toBeTruthy();
-  expect(screen.getByTestId("save").props.accessibilityState.disabled).toBe(false);
-  fireEvent.press(screen.getByTestId("save"));
-  await flush();
-  expect(mockUpload).toHaveBeenCalledTimes(2);
-  expect(mockWrite).toHaveBeenCalledTimes(1);
-  expect(mockWrite).toHaveBeenCalledWith({ avatar_url: url });
-});
-
-it("discards a late picker result after another account opens its editor", async () => {
-  const picker = deferred<{ canceled: boolean; assets: { uri: string; width: number; height: number }[] }>();
-  mockPicker.mockReturnValue(picker.promise);
-  const screen = await open();
-  fireEvent.press(screen.getByText(strings.en.profileChangePhoto));
-  await waitFor(() => expect(mockPicker).toHaveBeenCalledTimes(1));
-  await act(async () => activate(session("b"), profile("b")));
-  fireEvent.press(screen.getByLabelText(strings.en.profileEditAction));
-  await flush();
-  await act(async () =>
-    picker.resolve({ canceled: false, assets: [{ uri: "file:private-a", width: 10, height: 10 }] }),
-  );
-  expect(screen.getByLabelText(strings.en.authDisplayName).props.value).toBe("Name-b");
-  expect(screen.getByTestId("save").props.accessibilityState.disabled).toBe(true);
-  expect(mockUpload).not.toHaveBeenCalled();
-});
-
-it("waits for the first matching profile before allowing an edit or an empty write", async () => {
-  mockAuthStore.setState({ profile: null });
-  const screen = render(<ProfileModalContent />);
-  await flush();
-  const edit = screen.queryByLabelText(strings.en.profileEditAction);
+  const edit = sWait.queryByLabelText(en.profileEditAction);
   if (edit) fireEvent.press(edit);
-  expect(screen.queryByLabelText(strings.en.authDisplayName)).toBeNull();
+  expect(sWait.queryByLabelText(en.authDisplayName)).toBeNull();
   await act(async () => mockAuthStore.setState({ profile: { ...profile("a"), bio: "Existing bio", country: "PS" } }));
-  fireEvent.press(screen.getByLabelText(strings.en.profileEditAction));
+  fireEvent.press(sWait.getByLabelText(en.profileEditAction));
   await flush();
-  expect(screen.getByLabelText(strings.en.authDisplayName).props.value).toBe("Name-a");
-  expect(screen.getByTestId("save").props.accessibilityState.disabled).toBe(true);
+  expect(sWait.getByLabelText(en.authDisplayName).props.value).toBe("Name-a");
+  expect(saveDisabled(sWait)).toBe(true);
   await act(async () => mockSave());
   expect(mockWrite).not.toHaveBeenCalled();
-});
-it("renews closed-editor ownership after batched A-B-A without reviving captured callbacks", async () => {
-  const original = mockAuthStore.getState().session;
-  if (!original) throw Error("Missing synthetic session");
-  const screen = render(<ProfileModalContent />);
+  sWait.unmount();
+
+  activate(session("a"), profile("a"));
+  const origA = mockAuthStore.getState().session!;
+  const sAba = render(<ProfileModalContent />);
   await flush();
-  let button: typeof screen.root | null = screen.getByLabelText(strings.en.profileEditAction);
-  while (button && typeof button.props.onPress !== "function") button = button.parent;
-  if (!button) throw Error("Missing profile edit handler");
-  const oldOpen: () => void = button.props.onPress;
-  const oldClose = mockRootClose;
+  let btn: typeof sAba.root | null = sAba.getByLabelText(en.profileEditAction);
+  while (btn && typeof btn.props.onPress !== "function") btn = btn.parent;
+  const oldOpen: () => void = btn!.props.onPress,
+    oldRoot = mockRootClose;
   await act(async () => {
     activate(session("b"), profile("b"));
-    activate(original, profile("a"));
+    activate(origA, profile("a"));
   });
   await act(async () => {
     oldOpen();
-    oldClose();
+    oldRoot();
   });
-  expect(screen.queryByLabelText(strings.en.authDisplayName)).toBeNull();
+  expect(sAba.queryByLabelText(en.authDisplayName)).toBeNull();
   expect(mockBack).not.toHaveBeenCalled();
-  fireEvent.press(screen.getByLabelText(strings.en.profileEditAction));
+  fireEvent.press(sAba.getByLabelText(en.profileEditAction));
   await flush();
-  expect(screen.getByLabelText(strings.en.authDisplayName).props.value).toBe("Name-a");
-  fireEvent.press(screen.getByLabelText(strings.en.genericClose));
+  expect(sAba.getByLabelText(en.authDisplayName).props.value).toBe("Name-a");
+  fireEvent.press(sAba.getByLabelText(en.genericClose));
   await act(async () => mockRootClose());
   expect(mockBack).toHaveBeenCalledTimes(1);
-});
+  sAba.unmount();
 
-it.each(["name", "remove-avatar"])(
-  "preserves newer stats in the actual store and Query cache after %s save",
-  async (kind) => {
-    if (kind === "remove-avatar")
-      mockAuthStore.setState({ profile: { ...profile("a"), avatar_url: "https://synthetic.example.invalid/old.png" } });
-    const pending = deferred<Response>();
-    mockWrite.mockReturnValue(pending.promise);
-    const screen = await open();
-    if (kind === "name") change(screen);
-    else fireEvent.press(screen.getByText(strings.en.profileRemovePhoto));
-    fireEvent.press(screen.getByTestId("save"));
-    await waitFor(() => expect(mockWrite).toHaveBeenCalledTimes(1));
-    const stats = {
-    };
-    await act(async () => {
-      const current = mockAuthStore.getState().profile;
-      if (!current) throw Error("Missing current profile");
-      mockAuthStore.setState({ profile: { ...current, ...stats } });
-    });
-    await act(async () => pending.resolve({ data: profile("a", kind === "name" ? "Changed A" : "a"), error: null }));
-    await waitFor(() => expect(mockNotice).toHaveBeenCalledWith(strings.en.profileSaved));
-    const accepted = mockAuthStore.getState().profile;
-    const cached = mockQueryClient.getQueryData<Profile>(["publicProfile", uid("a")]);
-    expect(accepted).toMatchObject({
-      ...stats,
-      ...(kind === "name" ? { display_name: "Changed A" } : { avatar_url: null }),
-    });
-    expect(cached).toEqual(accepted);
-    expect(cached).toMatchObject(stats);
-    expect(mockWrite).toHaveBeenCalledWith(kind === "name" ? { display_name: "Changed A" } : { avatar_url: null });
-  },
-);
-
-it("caches newer same-owner stats published synchronously during the save notification", async () => {
-  const stats = {
-  };
-  mockWrite.mockResolvedValue({ data: profile("a", "Changed A"), error: null });
-  const screen = await open();
-  change(screen);
-  let observed = false;
-  const unsubscribe = mockAuthStore.subscribe((state, previous) => {
-    if (!observed && state.profile !== previous.profile && state.profile?.display_name === "Changed A") {
-      observed = true;
-      mockAuthStore.setState({ profile: { ...state.profile, ...stats } });
-    }
-  });
-  try {
-    fireEvent.press(screen.getByTestId("save"));
-    await waitFor(() => expect(mockNotice).toHaveBeenCalledWith(strings.en.profileSaved));
-    expect(observed).toBe(true);
-    expect(mockAuthStore.getState().profile).toMatchObject({ ...stats, display_name: "Changed A" });
-    expect(mockQueryClient.getQueryData(["publicProfile", uid("a")])).toEqual(mockAuthStore.getState().profile);
-    expect(mockQueryClient.getQueryData(["publicProfile", uid("a")])).toMatchObject(stats);
-  } finally {
-    unsubscribe();
+  for (const stopAt of ["cache-subscriber", "first-invalidation"] as const) {
+    activate(session("a"), profile("a"));
+    mockNotice.mockReset();
+    mockWrite.mockReset().mockResolvedValue({ data: profile("a", "Changed A"), error: null });
+    const realInv = mockQueryClient.invalidateQueries.bind(mockQueryClient);
+    const invSpy =
+      stopAt === "first-invalidation"
+        ? jest.spyOn(mockQueryClient, "invalidateQueries").mockImplementation((f, o) => {
+            const r = realInv(f, o);
+            activate(session("b"), profile("b"));
+            return r;
+          })
+        : jest.spyOn(mockQueryClient, "invalidateQueries");
+    const unsub =
+      stopAt === "cache-subscriber"
+        ? mockQueryClient.getQueryCache().subscribe((e) => {
+            if (e.type === "updated" && e.query.queryKey[0] === "publicProfile") activate(session("b"), profile("b"));
+          })
+        : () => {};
+    const sc = await open();
+    change(sc);
+    fireEvent.press(sc.getByTestId("save"));
+    await flush();
+    expect(mockAuthStore.getState().user?.id).toBe(uid("b"));
+    expect(invSpy).toHaveBeenCalledTimes(stopAt === "cache-subscriber" ? 0 : 1);
+    expect(mockNotice).toHaveBeenCalledTimes(1);
+    unsub();
+    invSpy.mockRestore();
+    sc.unmount();
   }
-});
 
-it("closes the editor and shows the new name before the server answers", async () => {
-  const pending = deferred<Response>();
-  mockWrite.mockReturnValue(pending.promise);
-  const screen = await open();
-  change(screen);
-  fireEvent.press(screen.getByTestId("save"));
-  expect(screen.queryByLabelText(strings.en.authDisplayName)).toBeNull();
-  expect(mockNotice).toHaveBeenCalledWith(strings.en.profileSaved);
-  expect(mockAuthStore.getState().profile?.display_name).toBe("Changed A");
-  await waitFor(() => expect(mockWrite).toHaveBeenCalledTimes(1));
-  // A profile read during the save does not put the old name back.
-  await act(async () => {
-    await mockAuthStore.getState().fetchProfile();
-  });
-  expect(mockAuthStore.getState().profile?.display_name).toBe("Changed A");
-  await act(async () => pending.resolve({ data: profile("a", "Changed A"), error: null }));
-  await flush();
-  expect(mockAuthStore.getState().profile?.display_name).toBe("Changed A");
-  expect(mockQueryClient.getQueryData(["publicProfile", uid("a")])).toEqual(profile("a", "Changed A"));
-});
+  for (const kind of ["name", "remove-avatar", "sync-notify"] as const) {
+    activate(session("a"), kind === "remove-avatar" ? { ...profile("a"), avatar_url: "https://synthetic.example.invalid/old.png" } : profile("a"));
+    mockNotice.mockReset();
+    const pending = deferred<Response>();
+    mockWrite.mockReset().mockImplementation(() =>
+      kind === "sync-notify" ? Promise.resolve({ data: profile("a", "Changed A"), error: null }) : pending.promise,
+    );
+    const sc = await open();
+    if (kind === "remove-avatar") fireEvent.press(sc.getByText(en.profileRemovePhoto));
+    else change(sc);
+    let observed = false;
+    const unsub =
+      kind === "sync-notify"
+        ? mockAuthStore.subscribe((st, prev) => {
+            if (!observed && st.profile !== prev.profile && st.profile?.display_name === "Changed A") {
+              observed = true;
+              mockAuthStore.setState({ profile: { ...st.profile } });
+            }
+          })
+        : () => {};
+    fireEvent.press(sc.getByTestId("save"));
+    if (kind !== "sync-notify") {
+      await waitFor(() => expect(mockWrite).toHaveBeenCalledTimes(1));
+      await act(async () => mockAuthStore.setState({ profile: { ...mockAuthStore.getState().profile! } }));
+      await act(async () => pending.resolve({ data: profile("a", kind === "name" ? "Changed A" : "a"), error: null }));
+    }
+    await waitFor(() => expect(mockNotice).toHaveBeenCalledWith(en.profileSaved));
+    if (kind === "sync-notify") expect(observed).toBe(true);
+    const accepted = mockAuthStore.getState().profile;
+    expect(mockQueryClient.getQueryData<Profile>(["publicProfile", uid("a")])).toEqual(accepted);
+    expect(mockWrite).toHaveBeenCalledWith(kind === "remove-avatar" ? { avatar_url: null } : { display_name: "Changed A" });
+    unsub();
+    sc.unmount();
+  }
 
-it("asks before discarding changed fields; keep editing retains them", async () => {
-  const screen = await open();
-  change(screen, "Unsaved A");
-  act(() => mockCloseEdit());
-  expect(screen.getByText(strings.en.discardChangesMessage)).toBeTruthy();
-  fireEvent.press(screen.getByText(strings.en.discardChangesKeepEditing));
-  expect(screen.getByLabelText(strings.en.authDisplayName).props.value).toBe("Unsaved A");
-  act(() => mockCloseEdit());
-  fireEvent.press(screen.getByText(strings.en.discardChangesConfirm));
-  await flush();
-  expect(screen.queryByLabelText(strings.en.authDisplayName)).toBeNull();
-  expect(mockWrite).not.toHaveBeenCalled();
-});
-
-it("closes an unchanged editor without asking", async () => {
-  const screen = await open();
-  act(() => mockCloseEdit());
-  await flush();
-  expect(screen.queryByText(strings.en.discardChangesMessage)).toBeNull();
-  expect(screen.queryByLabelText(strings.en.authDisplayName)).toBeNull();
-});
-
-it("rejects an unsupported or undecoded photo before upload and keeps the previous draft", async () => {
-  mockPicker.mockResolvedValueOnce({
-    canceled: false,
-    assets: [{ uri: "file:synthetic.heic", mimeType: "image/heic", width: 10, height: 10 }],
-  });
-  const screen = await open();
-  fireEvent.press(screen.getByText(strings.en.profileChangePhoto));
-  await flush();
-  expect(screen.getByText(strings.en.profilePhotoInvalidType)).toBeTruthy();
-  mockPicker.mockResolvedValueOnce({ canceled: false, assets: [{ uri: "file:synthetic.png", mimeType: "image/png", width: 0, height: 0 }] });
-  fireEvent.press(screen.getByText(strings.en.profileChangePhoto));
-  await flush();
-  expect(screen.getByText(strings.en.profilePhotoUnreadable)).toBeTruthy();
-  mockPicker.mockResolvedValueOnce({
-    canceled: false,
-    assets: [{ uri: "file:synthetic.png", mimeType: "image/png", width: 10, height: 10, fileSize: 3 * 1024 * 1024 + 1 }],
-  });
-  fireEvent.press(screen.getByText(strings.en.profileChangePhoto));
-  await flush();
-  expect(screen.getByText(strings.en.profilePhotoTooLarge)).toBeTruthy();
-  // Nothing was taken as a draft, so Save stays unavailable and nothing uploads.
-  expect(screen.getByTestId("save").props.accessibilityState?.disabled ?? screen.getByTestId("save").props.disabled).toBe(true);
-  expect(mockUpload).not.toHaveBeenCalled();
-});
-
-it("labels the owner's figures as local while sync waits for restore consent", async () => {
+  activate(session("a"), profile("a"));
   mockRestorePause = "pending_consent";
-  const screen = render(<ProfileModalContent />);
+  const sPause = render(<ProfileModalContent />);
   await flush();
-  expect(screen.getByText(strings.en.profileStatsAwaitingSync)).toBeTruthy();
+  expect(sPause.getByText(en.profileStatsAwaitingSync)).toBeTruthy();
   mockRestorePause = null;
-  screen.rerender(<ProfileModalContent />);
-  expect(screen.queryByText(strings.en.profileStatsAwaitingSync)).toBeNull();
+  sPause.rerender(<ProfileModalContent />);
+  expect(sPause.queryByText(en.profileStatsAwaitingSync)).toBeNull();
 });

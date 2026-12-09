@@ -1,6 +1,10 @@
+import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { DefaultDeckProgressChart } from "@/components/progress/DefaultDeckProgressChart";
 import { HomeWidgetSettings } from "@/components/settings/HomeWidgetSettings";
+import { SMART_DECK_IDS } from "@/lib/fsrs/smart-decks";
 import { strings } from "@/lib/i18n/strings";
+import type { DefaultDeckProgressItem } from "@/lib/profile/progress";
 import { requestWidgetRefresh } from "@/lib/widget/publish";
 import {
   readWidgetShowDeadline,
@@ -8,6 +12,7 @@ import {
   writeWidgetShowDeadline,
   writeWidgetShowNumbers,
 } from "@/lib/widget/settings";
+import { makeSettings } from "@/tests/jest/settings";
 
 const mockDb = { name: "synthetic" };
 let mockCanPin: Promise<boolean> = Promise.resolve(true);
@@ -15,14 +20,11 @@ let mockPlacement: Promise<{ small: number; medium: number }> = Promise.resolve(
 let mockPinAccepted = true;
 const mockRequestPin = jest.fn(async (_kind: string) => mockPinAccepted);
 
-jest.mock("@/lib/settings/context", () => ({
-  useSettings: () => ({
-    isDark: false,
-    isRTL: false,
-    uiLanguage: "en",
-    themeColors: { surfaceMid: "#F4F4F5", surfaceHigh: "#E5E7EB" },
-  }),
-}));
+const mockSettings = makeSettings({
+  effectiveTheme: "white",
+  themeColors: { surface: "#FFFFFF", surfaceLow: "#eee", surfaceMid: "#F4F4F5", surfaceHigh: "#ddd", surfaceDim: "#D1D5DB", surfaceBright: "#FFFFFF" },
+});
+jest.mock("@/lib/settings/context", () => ({ useSettings: () => mockSettings }));
 jest.mock("@/lib/ui/reduced-motion", () => ({ useReducedMotionPreference: () => true }));
 jest.mock("@/lib/database/provider", () => ({ useDatabase: () => mockDb }));
 jest.mock("@/lib/widget/platform", () => ({
@@ -56,83 +58,77 @@ beforeEach(() => {
   jest.mocked(requestWidgetRefresh).mockClear();
 });
 
-describe("Settings > Home screen widget (spec 8.1)", () => {
-  it("renders nothing while the placement and setting load", () => {
+describe("Settings > Home screen widget (spec 8.1) and default deck progress chart", () => {
+  it("renders nothing while loading, and falls back to manual instructions when pinning is unavailable or refused", async () => {
     mockCanPin = new Promise(() => {});
     mockPlacement = new Promise(() => {});
     jest.mocked(readWidgetShowNumbers).mockReturnValue(new Promise(() => {}));
     jest.mocked(readWidgetShowDeadline).mockReturnValue(new Promise(() => {}));
-    render(<HomeWidgetSettings />);
+    const vLoad = render(<HomeWidgetSettings />);
     expect(screen.queryByText(s.widgetAddTitle)).toBeNull();
     expect(screen.queryByText(s.widgetManualTitle)).toBeNull();
     expect(screen.queryByText(s.widgetShowNumbers)).toBeNull();
-  });
+    vLoad.unmount();
 
-  it("offers to add the small widget when none is placed", async () => {
-    render(<HomeWidgetSettings />);
-    fireEvent.press(await screen.findByText(s.widgetAddTitle));
-    expect(screen.getByText(s.widgetAddDesc)).toBeTruthy();
-    expect(mockRequestPin).toHaveBeenCalledWith("small");
-  });
-
-  it("offers the larger widget when only the small one is placed", async () => {
-    mockPlacement = Promise.resolve({ small: 1, medium: 0 });
-    render(<HomeWidgetSettings />);
-    expect(await screen.findByText(s.widgetPlacedTitle)).toBeTruthy();
-    fireEvent.press(screen.getByText(s.widgetAddLargerDesc));
-    expect(mockRequestPin).toHaveBeenCalledWith("medium");
-  });
-
-  it("offers the smaller widget when only the medium one is placed", async () => {
-    mockPlacement = Promise.resolve({ small: 0, medium: 2 });
-    render(<HomeWidgetSettings />);
-    fireEvent.press(await screen.findByText(s.widgetAddSmallerDesc));
-    expect(mockRequestPin).toHaveBeenCalledWith("small");
-  });
-
-  it("only reports both widgets when both are placed", async () => {
-    mockPlacement = Promise.resolve({ small: 1, medium: 1 });
-    render(<HomeWidgetSettings />);
-    fireEvent.press(await screen.findByText(s.widgetPlacedBothDesc));
-    expect(mockRequestPin).not.toHaveBeenCalled();
-  });
-
-  it("explains the manual way when the launcher cannot pin", async () => {
+    jest.mocked(readWidgetShowNumbers).mockResolvedValue(true);
+    jest.mocked(readWidgetShowDeadline).mockResolvedValue(true);
+    mockPlacement = Promise.resolve({ small: 0, medium: 0 });
     mockCanPin = Promise.resolve(false);
-    render(<HomeWidgetSettings />);
+    const vMan = render(<HomeWidgetSettings />);
     fireEvent.press(await screen.findByText(s.widgetManualTitle));
     expect(screen.getByText(s.widgetManualDesc)).toBeTruthy();
     expect(mockRequestPin).not.toHaveBeenCalled();
-  });
+    vMan.unmount();
 
-  it("switches to the manual way after the launcher refuses a pin request", async () => {
+    mockCanPin = Promise.resolve(true);
     mockPinAccepted = false;
     render(<HomeWidgetSettings />);
     fireEvent.press(await screen.findByText(s.widgetAddTitle));
     expect(await screen.findByText(s.widgetManualTitle)).toBeTruthy();
   });
 
-  it("turns Show numbers off, saves it and asks the widget to refresh", async () => {
+  it.each([
+    [{ small: 0, medium: 0 }, s.widgetAddTitle, s.widgetAddDesc, "small"],
+    [{ small: 1, medium: 0 }, s.widgetAddLargerDesc, s.widgetPlacedTitle, "medium"],
+    [{ small: 0, medium: 2 }, s.widgetAddSmallerDesc, null, "small"],
+    [{ small: 1, medium: 1 }, s.widgetPlacedBothDesc, null, null],
+  ] as const)("offers the right pin action for placement %j", async (placement, tapText, extraText, expectedPin) => {
+    mockPlacement = Promise.resolve(placement);
     render(<HomeWidgetSettings />);
-    const toggle = (await screen.findAllByRole("switch"))[0];
-    expect(toggle.props.accessibilityState).toMatchObject({ checked: true });
-    fireEvent.press(toggle);
+    if (extraText) expect(await screen.findByText(extraText)).toBeTruthy();
+    fireEvent.press(await screen.findByText(tapText));
+    if (expectedPin) expect(mockRequestPin).toHaveBeenCalledWith(expectedPin);
+    else expect(mockRequestPin).not.toHaveBeenCalled();
+  });
+
+  it("toggles Show numbers and Show today's deadline independently and refreshes the widget (engagement 4.8)", async () => {
+    render(<HomeWidgetSettings />);
+    expect(await screen.findByText(s["w.set.timeLeft"])).toBeTruthy();
+    expect(screen.getByText(s["w.set.timeLeftHint"])).toBeTruthy();
+
+    const switches = screen.getAllByRole("switch");
+    expect(switches[0].props.accessibilityState).toMatchObject({ checked: true });
+    expect(switches[1].props.accessibilityState).toMatchObject({ checked: true });
+
+    fireEvent.press(switches[0]);
     await waitFor(() => expect(requestWidgetRefresh).toHaveBeenCalledTimes(1));
     expect(writeWidgetShowNumbers).toHaveBeenCalledWith(mockDb, false);
     expect(writeWidgetShowDeadline).not.toHaveBeenCalled();
     expect(screen.getAllByRole("switch")[0].props.accessibilityState).toMatchObject({ checked: false });
+
+    fireEvent.press(screen.getAllByRole("switch")[1]);
+    await waitFor(() => expect(requestWidgetRefresh).toHaveBeenCalledTimes(2));
+    expect(writeWidgetShowDeadline).toHaveBeenCalledWith(mockDb, false);
+    expect(screen.getAllByRole("switch")[1].props.accessibilityState).toMatchObject({ checked: false });
   });
 
-  it("turns Show today's deadline off, saves it on this device and asks the widget to refresh (engagement 4.8)", async () => {
-    render(<HomeWidgetSettings />);
-    expect(await screen.findByText(s["w.set.timeLeft"])).toBeTruthy();
-    expect(screen.getByText(s["w.set.timeLeftHint"])).toBeTruthy();
-    const toggle = screen.getAllByRole("switch")[1];
-    expect(toggle.props.accessibilityState).toMatchObject({ checked: true });
-    fireEvent.press(toggle);
-    await waitFor(() => expect(requestWidgetRefresh).toHaveBeenCalledTimes(1));
-    expect(writeWidgetShowDeadline).toHaveBeenCalledWith(mockDb, false);
-    expect(writeWidgetShowNumbers).not.toHaveBeenCalled();
-    expect(screen.getAllByRole("switch")[1].props.accessibilityState).toMatchObject({ checked: false });
+  it("DefaultDeckProgressChart omits due count for a deck outside daily study (SPEC 3.3)", () => {
+    const item = (key: DefaultDeckProgressItem["key"], daily: boolean): DefaultDeckProgressItem => ({
+      key, deckId: key === "qiraat" ? SMART_DECK_IDS.qiraat : SMART_DECK_IDS.mutashabihat,
+      isSmartDeck: true, color: "#0d9488", total: 10, startedCount: 4, newCount: 6, dueCount: 3, daily,
+    });
+    const view = render(<DefaultDeckProgressChart items={[item("mutashabihat", true), item("qiraat", false)]} isDark={false} isRTL={false} s={s} />);
+    expect(view.getAllByText(s.deckCardsFilterDue)).toHaveLength(1);
+    expect(view.getByText(s.progressDeckNotDaily)).toBeTruthy();
   });
 });

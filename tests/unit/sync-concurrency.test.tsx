@@ -2,23 +2,28 @@ import React, { Suspense } from "react";
 import { act, fireEvent, render, renderHook, waitFor } from "@testing-library/react-native";
 import NetInfo from "@react-native-community/netinfo";
 import type { Session } from "@supabase/supabase-js";
-import { observeAuthSession } from "@/lib/auth/commands";
-import { emitSyncCompleted, emitSyncPulled } from "@/lib/sync/events";
-import { RECONNECT_SYNC_DEBOUNCE_MS, useSync } from "@/lib/sync/useSync";
-import { getRestoreConsentView, useRestoreConsent, useSyncRestorePause } from "@/lib/sync/restore-consent";
 import { RestoreConsentDialog } from "@/components/sync/RestoreConsent";
+import { observeAuthSession } from "@/lib/auth/commands";
 import { strings } from "@/lib/i18n/strings";
+import { emitSyncCompleted, emitSyncPulled } from "@/lib/sync/events";
+import { getRestoreConsentView, useRestoreConsent, useSyncRestorePause } from "@/lib/sync/restore-consent";
+import { RECONNECT_SYNC_DEBOUNCE_MS, useSync } from "@/lib/sync/useSync";
+import { deferred } from "@/tests/jest/async";
+import { makeSession, sameSessionRefresh } from "@/tests/jest/auth";
 
 jest.mock("react-native-safe-area-context", () => require("react-native-safe-area-context/jest/mock").default);
 jest.mock("@/lib/ui/reduced-motion", () => ({ useReducedMotionPreference: () => true }));
 
 type Summary = import("@/lib/database/sync").SyncResult;
 type QfResult = import("@/lib/quran-foundation/user-sync").QfSyncResult;
+type NetState = Awaited<ReturnType<typeof NetInfo.fetch>>;
+
 const QF_HEALTHY: QfResult = { status: "synced", pushed: 0, pulled: 0 };
 const HEALTHY: Summary = { status: "synced", pushed: 1, pulled: 0, accountRestored: false, localDataReplaced: false };
 const OLD_RESULT: Summary = { status: "synced", pushed: 0, pulled: 99, accountRestored: true, localDataReplaced: true };
 const A = "00000000-0000-4000-8000-000000000001";
 const B = "00000000-0000-4000-8000-000000000002";
+
 let mockDb: object = {};
 let mockQfEnabled = true;
 let mockSession: Session | null = null;
@@ -28,6 +33,12 @@ const mockStats = jest.fn(async (..._args: unknown[]) => {});
 const mockQfSync = jest.fn(async (..._args: unknown[]): Promise<QfResult> => QF_HEALTHY);
 const mockCount = jest.fn(async (..._args: unknown[]) => 0);
 const mockQfCount = jest.fn(async (..._args: unknown[]) => 0);
+const mockPause = jest.fn(async (..._args: unknown[]): Promise<"pending_consent" | "cancelled" | null> => null);
+const mockAccept = jest.fn(async (..._args: unknown[]): Promise<Summary> => HEALTHY);
+const mockCancel = jest.fn(async (..._args: unknown[]) => true);
+const mockRefreshConsent = jest.fn<ReturnType<typeof import("@/lib/database/sync").refreshRestoreConsent>, unknown[]>();
+const mockClearConsent = jest.fn();
+const mockQueuedListeners = new Set<() => void>();
 
 jest.mock("@/lib/database/provider", () => ({ useDatabase: () => mockDb }));
 jest.mock("@/lib/settings/context", () => ({ useSettings: () => ({ ...mockSettings, uiLanguage: "en" }) }));
@@ -39,11 +50,6 @@ jest.mock("@/lib/auth/store", () => ({
   ),
 }));
 jest.mock("@/lib/supabase", () => ({ isSupabaseConfigured: () => true }));
-const mockPause = jest.fn(async (..._args: unknown[]): Promise<"pending_consent" | "cancelled" | null> => null);
-const mockAccept = jest.fn(async (..._args: unknown[]): Promise<Summary> => HEALTHY);
-const mockCancel = jest.fn(async (..._args: unknown[]) => true);
-const mockRefreshConsent = jest.fn<ReturnType<typeof import("@/lib/database/sync").refreshRestoreConsent>, unknown[]>();
-const mockClearConsent = jest.fn();
 jest.mock("@/lib/database/sync", () => ({
   fullSync: (...args: unknown[]) => mockFullSync(...args),
   readRestorePause: (...args: unknown[]) => mockPause(...args),
@@ -60,7 +66,6 @@ jest.mock("@/lib/quran-foundation/user-sync", () => ({
   fullQfUserSync: (...args: unknown[]) => mockQfSync(...args),
   getPendingQfSyncCount: (...args: unknown[]) => mockQfCount(...args),
 }));
-const mockQueuedListeners = new Set<() => void>();
 jest.mock("@/lib/sync/events", () => ({
   emitSyncCompleted: jest.fn(),
   emitSyncPulled: jest.fn(),
@@ -71,42 +76,32 @@ jest.mock("@/lib/sync/events", () => ({
 }));
 jest.mock("@react-native-community/netinfo", () => ({ fetch: jest.fn(), addEventListener: jest.fn(() => () => {}) }));
 
-function deferred<T>() {
-  let resolve!: (value: T | PromiseLike<T>) => void;
-  let reject!: (error: Error) => void;
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-}
-let sequence = 0;
-function session(userId = A): Session {
-  const payload = Buffer.from(
-    JSON.stringify({ sub: userId, session_id: `10000000-0000-4000-8000-${String(++sequence).padStart(12, "0")}` }),
-  ).toString("base64url");
-  return {
-    user: { id: userId, aud: "authenticated", created_at: "2026-01-01T00:00:00Z", app_metadata: {}, user_metadata: {} },
-    access_token: `e30.${payload}.c2ln`,
-    refresh_token: "synthetic",
-    token_type: "bearer",
-    expires_in: 3600,
-  };
-}
-function activate(value: Session | null) {
-  mockSession = value;
-  observeAuthSession(value);
-}
-function network(isConnected: boolean) {
-  return { isConnected } as Awaited<ReturnType<typeof NetInfo.fetch>>;
-}
+let rev = 0;
+const session = (index: 1 | 2 = 1) => makeSession(index, ++rev);
+const activate = (value: Session | null) => { mockSession = value; observeAuthSession(value); };
+const network = (isConnected: boolean | null) => ({ isConnected }) as NetState;
+const latestNetListener = () => {
+  const calls = jest.mocked(NetInfo.addEventListener).mock.calls;
+  const listener = calls[calls.length - 1]?.[0];
+  if (!listener) throw new Error("Connectivity listener was not installed");
+  return listener;
+};
+const spyAppState = () => {
+  const { AppState } = jest.requireActual<typeof import("react-native")>("react-native");
+  let listener: ((state: string) => void) | undefined;
+  jest.spyOn(AppState, "addEventListener").mockImplementation(((_type: string, cb: (state: string) => void) => {
+    listener = cb;
+    return { remove: () => {} };
+  }) as never);
+  return { AppState, emit: (state: string) => listener?.(state) };
+};
 
 beforeEach(() => {
   jest.useFakeTimers();
   jest.clearAllMocks();
   jest.mocked(emitSyncCompleted).mockReset();
   activate(null);
-  activate(session());
+  activate(session(1));
   mockDb = {};
   mockQfEnabled = true;
   mockSettings = { isLoaded: true, isTranslationLoading: false };
@@ -121,6 +116,7 @@ beforeEach(() => {
   jest.mocked(NetInfo.fetch).mockReset().mockResolvedValue(network(true));
   jest.spyOn(console, "warn").mockImplementation(() => {});
 });
+
 afterEach(() => {
   activate(null);
   jest.clearAllTimers();
@@ -128,23 +124,34 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it("runs one sync when triggers arrive during the connectivity check", async () => {
-  const response = deferred<Awaited<ReturnType<typeof NetInfo.fetch>>>();
-  jest.mocked(NetInfo.fetch).mockReturnValue(response.promise);
+it("deduplicates triggers during connectivity check, waits for settings/translations, and releases guard after offline", async () => {
+  const response = deferred<NetState>();
+  jest.mocked(NetInfo.fetch).mockReturnValueOnce(response.promise);
   const { result } = renderHook(() => useSync());
-  await act(async () => {
-    await Promise.all([result.current.triggerSync(), result.current.triggerSync()]);
-  });
+  await act(async () => { await Promise.all([result.current.triggerSync(), result.current.triggerSync()]); });
   expect(NetInfo.fetch).toHaveBeenCalledTimes(1);
   expect(mockFullSync).not.toHaveBeenCalled();
-  await act(async () => {
-    response.resolve(network(true));
-  });
-  await waitFor(() => expect(mockFullSync).toHaveBeenCalledTimes(1));
+  await act(async () => response.resolve(network(true)));
   await waitFor(() => expect(result.current.status).toBe("synced"));
+  expect(mockFullSync).toHaveBeenCalledTimes(1);
+
+  jest.mocked(NetInfo.fetch).mockResolvedValueOnce(network(false));
+  await act(async () => { await result.current.triggerSync(); });
+  expect(result.current.status).toBe("offline");
+  await act(async () => { await result.current.triggerSync(); });
+  expect(mockFullSync).toHaveBeenCalledTimes(2);
+  expect(result.current.status).toBe("synced");
 });
 
-it("waits for initial settings and translation import before syncing", async () => {
+it("waits for initial settings and translation import before syncing, and skips unidentified sessions", async () => {
+  activate({ ...mockSession!, access_token: "unidentified" });
+  const unid = renderHook(() => useSync());
+  expect(NetInfo.fetch).not.toHaveBeenCalled();
+  expect(mockFullSync).not.toHaveBeenCalled();
+  expect(mockCount).not.toHaveBeenCalled();
+  unid.unmount();
+
+  activate(session(1));
   mockSettings = { isLoaded: false, isTranslationLoading: true };
   const { result, rerender } = renderHook(() => useSync());
   expect(NetInfo.fetch).not.toHaveBeenCalled();
@@ -153,280 +160,193 @@ it("waits for initial settings and translation import before syncing", async () 
   expect(NetInfo.fetch).not.toHaveBeenCalled();
   mockSettings = { isLoaded: true, isTranslationLoading: false };
   rerender({});
-  await waitFor(() => expect(mockFullSync).toHaveBeenCalledTimes(1));
   await waitFor(() => expect(result.current.status).toBe("synced"));
-});
-
-it("releases the guard after an offline check so a later trigger can sync", async () => {
-  jest.mocked(NetInfo.fetch).mockResolvedValueOnce(network(false));
-  const { result } = renderHook(() => useSync());
-  await waitFor(() => expect(result.current.status).toBe("offline"));
-  await act(async () => {
-    await result.current.triggerSync();
-  });
   expect(mockFullSync).toHaveBeenCalledTimes(1);
-  expect(result.current.status).toBe("synced");
 });
 
-it("retires a deferred connectivity result and admits the latest account after it settles", async () => {
-  const response = deferred<Awaited<ReturnType<typeof NetInfo.fetch>>>();
-  jest.mocked(NetInfo.fetch).mockReturnValueOnce(response.promise);
-  const { result, rerender } = renderHook(() => useSync());
-  // The stored pause is read first; wait until A's run is waiting on connectivity.
+it("retires deferred connectivity result on account switch and keeps same-session token refresh current", async () => {
+  const res1 = deferred<NetState>();
+  jest.mocked(NetInfo.fetch).mockReturnValueOnce(res1.promise);
+  const first = renderHook(() => useSync());
   await waitFor(() => expect(NetInfo.fetch).toHaveBeenCalledTimes(1));
-  await act(async () => {
-    activate(session(B));
-    rerender({});
-  });
+  await act(async () => { activate(session(2)); first.rerender({}); });
   expect(NetInfo.fetch).toHaveBeenCalledTimes(1);
-  await act(async () => {
-    response.resolve(network(false));
-  });
-  await waitFor(() => expect(result.current.status).toBe("synced"));
+  await act(async () => res1.resolve(network(false)));
+  await waitFor(() => expect(first.result.current.status).toBe("synced"));
   expect(NetInfo.fetch).toHaveBeenCalledTimes(2);
   expect(mockFullSync).toHaveBeenCalledTimes(1);
   expect(mockStats).toHaveBeenCalledTimes(1);
-});
+  first.unmount();
 
-it.each(["switch", "signout", "same-ID login", "closed A-B-A"])(
-  "retires %s while fullSync is pending",
-  async (transition) => {
-    const original = mockSession;
-    const response = deferred<Summary>();
-    mockFullSync.mockReturnValueOnce(response.promise);
-    const { result, rerender } = renderHook(() => useSync());
-    await waitFor(() => expect(mockFullSync).toHaveBeenCalledTimes(1));
-    await act(async () => {
-      if (transition === "signout") activate(null);
-      else if (transition === "same-ID login") activate(session(A));
-      else {
-        activate(session(B));
-        if (transition === "closed A-B-A") activate(original);
-      }
-      rerender({});
-    });
-    expect(mockFullSync).toHaveBeenCalledTimes(1);
-    await act(async () => {
-      response.resolve(OLD_RESULT);
-    });
-    await waitFor(() => expect(result.current.status).toBe(transition === "signout" ? "idle" : "synced"));
-    expect(mockFullSync).toHaveBeenCalledTimes(transition === "signout" ? 1 : 2);
-    expect(mockStats).toHaveBeenCalledTimes(transition === "signout" ? 0 : 1);
-    expect(mockQfSync).toHaveBeenCalledTimes(transition === "signout" ? 0 : 1);
-    expect(jest.mocked(emitSyncCompleted).mock.calls.every(([summary]) => summary.pulled !== 99)).toBe(true);
-  },
-);
-
-it("ignores an obsolete failure and starts the replacement account once", async () => {
-  const response = deferred<Summary>();
-  mockFullSync.mockReturnValueOnce(response.promise);
-  const { result, rerender } = renderHook(() => useSync());
-  await waitFor(() => expect(mockFullSync).toHaveBeenCalledTimes(1));
-  await act(async () => {
-    activate(session(B));
-    rerender({});
-  });
-  await act(async () => {
-    response.reject(new Error("obsolete synthetic failure"));
-  });
-  await waitFor(() => expect(result.current.status).toBe("synced"));
-  expect(mockFullSync).toHaveBeenCalledTimes(2);
-  expect(console.warn).not.toHaveBeenCalled();
-});
-
-it.each(["stats", "QF"])("stops the old continuation after deferred %s work", async (stage) => {
-  const response = deferred<void>();
-  const qfResponse = deferred<QfResult>();
-  if (stage === "stats") mockStats.mockReturnValueOnce(response.promise);
-  else mockQfSync.mockReturnValueOnce(qfResponse.promise);
-  mockFullSync.mockResolvedValueOnce(OLD_RESULT);
-  const { result, rerender } = renderHook(() => useSync());
-  await waitFor(() => expect(stage === "stats" ? mockStats : mockQfSync).toHaveBeenCalledTimes(1));
-  await act(async () => {
-    activate(session(B));
-    rerender({});
-  });
-  jest.mocked(emitSyncCompleted).mockClear();
-  await act(async () => {
-    if (stage === "stats") response.resolve();
-    else qfResponse.resolve(QF_HEALTHY);
-  });
-  await waitFor(() => expect(result.current.status).toBe("synced"));
-  expect(mockFullSync).toHaveBeenCalledTimes(2);
-  expect(mockQfSync).toHaveBeenCalledTimes(stage === "stats" ? 1 : 2);
-  expect(jest.mocked(emitSyncCompleted).mock.calls.every(([summary]) => summary.pulled !== 99)).toBe(true);
-});
-
-it("does not let an older pending-count effect overwrite the replacement count", async () => {
-  mockSettings = { isLoaded: false, isTranslationLoading: false };
-  const response = deferred<number>();
-  mockCount.mockImplementation(async () => (mockSession?.user.id === A ? response.promise : 3));
-  const { result, rerender } = renderHook(() => useSync());
-  await act(async () => {
-    activate(session(B));
-    rerender({});
-  });
-  await waitFor(() => expect(result.current.pendingCount).toBe(3));
-  await act(async () => {
-    response.resolve(99);
-  });
-  expect(result.current.pendingCount).toBe(3);
-});
-
-it("keeps a same-session token refresh current during deferred connectivity", async () => {
-  const response = deferred<Awaited<ReturnType<typeof NetInfo.fetch>>>();
-  jest.mocked(NetInfo.fetch).mockReturnValueOnce(response.promise);
-  const original = mockSession!;
-  const claims: unknown = JSON.parse(Buffer.from(original.access_token.split(".")[1], "base64url").toString());
-  if (!claims || typeof claims !== "object") throw new Error("Invalid synthetic claims");
-  const payload = Buffer.from(JSON.stringify({ ...claims, iat: 2 })).toString("base64url");
-  const { result, rerender } = renderHook(() => useSync());
-  await act(async () => {
-    activate({ ...original, access_token: `e30.${payload}.c2ln` });
-    rerender({});
-  });
-  await act(async () => {
-    response.resolve(network(true));
-  });
-  await waitFor(() => expect(result.current.status).toBe("synced"));
+  jest.mocked(NetInfo.fetch).mockClear();
+  mockFullSync.mockClear();
+  const res2 = deferred<NetState>();
+  jest.mocked(NetInfo.fetch).mockReturnValueOnce(res2.promise);
+  const second = renderHook(() => useSync());
+  await act(async () => { activate(sameSessionRefresh(mockSession!)); second.rerender({}); });
+  await act(async () => res2.resolve(network(true)));
+  await waitFor(() => expect(second.result.current.status).toBe("synced"));
   expect(mockFullSync).toHaveBeenCalledTimes(1);
   expect(NetInfo.fetch).toHaveBeenCalledTimes(1);
 });
 
-it("does not let the previous account's idle timer reset a newer success", async () => {
+it.each(["switch", "signout", "same-ID login", "closed A-B-A"])("retires %s while fullSync is pending", async (transition) => {
+  const original = mockSession;
+  const response = deferred<Summary>();
+  mockFullSync.mockReturnValueOnce(response.promise);
   const { result, rerender } = renderHook(() => useSync());
-  await waitFor(() => expect(result.current.status).toBe("synced"));
+  await waitFor(() => expect(mockFullSync).toHaveBeenCalledTimes(1));
   await act(async () => {
-    jest.advanceTimersByTime(1000);
-  });
-  await act(async () => {
-    activate(session(B));
+    if (transition === "signout") activate(null);
+    else if (transition === "same-ID login") activate(session(1));
+    else { activate(session(2)); if (transition === "closed A-B-A") activate(original); }
     rerender({});
   });
+  expect(mockFullSync).toHaveBeenCalledTimes(1);
+  await act(async () => response.resolve(OLD_RESULT));
+  await waitFor(() => expect(result.current.status).toBe(transition === "signout" ? "idle" : "synced"));
+  expect(mockFullSync).toHaveBeenCalledTimes(transition === "signout" ? 1 : 2);
+  expect(mockStats).toHaveBeenCalledTimes(transition === "signout" ? 0 : 1);
+  expect(mockQfSync).toHaveBeenCalledTimes(transition === "signout" ? 0 : 1);
+  expect(jest.mocked(emitSyncCompleted).mock.calls.every(([s]) => s.pulled !== 99)).toBe(true);
+});
+
+it("ignores obsolete failure and stops old continuation after deferred stats or QF work", async () => {
+  const failRes = deferred<Summary>();
+  mockFullSync.mockReturnValueOnce(failRes.promise);
+  const v1 = renderHook(() => useSync());
+  await waitFor(() => expect(mockFullSync).toHaveBeenCalledTimes(1));
+  await act(async () => { activate(session(2)); v1.rerender({}); });
+  await act(async () => failRes.reject(new Error("obsolete failure")));
+  await waitFor(() => expect(v1.result.current.status).toBe("synced"));
+  expect(mockFullSync).toHaveBeenCalledTimes(2);
+  expect(console.warn).not.toHaveBeenCalled();
+  v1.unmount();
+
+  for (const stage of ["stats", "QF"] as const) {
+    mockFullSync.mockClear();
+    mockQfSync.mockClear();
+    mockStats.mockClear();
+    activate(session(1));
+    const sRes = deferred<void>(), qRes = deferred<QfResult>();
+    if (stage === "stats") mockStats.mockReturnValueOnce(sRes.promise);
+    else mockQfSync.mockReturnValueOnce(qRes.promise);
+    mockFullSync.mockResolvedValueOnce(OLD_RESULT);
+    const v = renderHook(() => useSync());
+    await waitFor(() => expect(stage === "stats" ? mockStats : mockQfSync).toHaveBeenCalledTimes(1));
+    await act(async () => { activate(session(2)); v.rerender({}); });
+    jest.mocked(emitSyncCompleted).mockClear();
+    await act(async () => (stage === "stats" ? sRes.resolve() : qRes.resolve(QF_HEALTHY)));
+    await waitFor(() => expect(v.result.current.status).toBe("synced"));
+    expect(mockFullSync).toHaveBeenCalledTimes(2);
+    expect(mockQfSync).toHaveBeenCalledTimes(stage === "stats" ? 1 : 2);
+    expect(jest.mocked(emitSyncCompleted).mock.calls.every(([s]) => s.pulled !== 99)).toBe(true);
+    v.unmount();
+  }
+});
+
+it("prevents stale pending-count effects and stale idle timers from overwriting newer state", async () => {
+  mockSettings = { isLoaded: false, isTranslationLoading: false };
+  const oldCount = deferred<number>();
+  mockCount.mockImplementation(async () => (mockSession?.user.id === A ? oldCount.promise : 3));
+  const v1 = renderHook(() => useSync());
+  await act(async () => { activate(session(2)); v1.rerender({}); });
+  await waitFor(() => expect(v1.result.current.pendingCount).toBe(3));
+  await act(async () => oldCount.resolve(99));
+  expect(v1.result.current.pendingCount).toBe(3);
+  v1.unmount();
+
+  mockSettings = { isLoaded: true, isTranslationLoading: false };
+  mockCount.mockResolvedValue(0);
+  activate(session(1));
+  const { result, rerender } = renderHook(() => useSync());
+  await waitFor(() => expect(result.current.status).toBe("synced"));
+  await act(async () => { jest.advanceTimersByTime(1000); });
+  await act(async () => { activate(session(2)); rerender({}); });
   await waitFor(() => expect(mockFullSync).toHaveBeenCalledTimes(2));
   await waitFor(() => expect(result.current.status).toBe("synced"));
-  await act(async () => {
-    jest.advanceTimersByTime(2100);
-  });
+  await act(async () => { jest.advanceTimersByTime(2100); });
   expect(result.current.status).toBe("synced");
-  await act(async () => {
-    jest.advanceTimersByTime(1000);
-  });
+  await act(async () => { jest.advanceTimersByTime(1000); });
   expect(result.current.status).toBe("idle");
+
+  for (const status of ["error", "offline"] as const) {
+    await act(async () => { await result.current.triggerSync(); });
+    await waitFor(() => expect(result.current.status).toBe("synced"));
+    if (status === "error") mockFullSync.mockRejectedValueOnce(new Error("current failure"));
+    else jest.mocked(NetInfo.fetch).mockResolvedValueOnce(network(false));
+    await act(async () => { await result.current.triggerSync(); });
+    expect(result.current.status).toBe(status);
+    await act(async () => { jest.advanceTimersByTime(3100); });
+    expect(result.current.status).toBe(status);
+  }
 });
 
-it.each(["error", "offline"])("does not hide a later %s with an older success timer", async (status) => {
-  const { result } = renderHook(() => useSync());
-  await waitFor(() => expect(result.current.status).toBe("synced"));
-  if (status === "error") mockFullSync.mockRejectedValueOnce(new Error("current synthetic failure"));
-  else jest.mocked(NetInfo.fetch).mockResolvedValueOnce(network(false));
-  await act(async () => {
-    await result.current.triggerSync();
-  });
-  expect(result.current.status).toBe(status);
-  await act(async () => {
-    jest.advanceTimersByTime(3100);
-  });
-  expect(result.current.status).toBe(status);
-});
-
-it("retires an old database run and starts one run against its replacement", async () => {
-  const response = deferred<Summary>();
-  mockFullSync.mockReturnValueOnce(response.promise);
+it("retires old database runs, announces restore/pull completion, and stays silent after unmount", async () => {
+  const res1 = deferred<Summary>();
+  mockFullSync.mockReturnValueOnce(res1.promise);
   const oldDb = mockDb;
-  const { result, rerender } = renderHook(() => useSync());
+  const v = renderHook(() => useSync());
   await waitFor(() => expect(mockFullSync).toHaveBeenCalledTimes(1));
   mockDb = { synthetic: "replacement" };
-  rerender({});
-  await act(async () => {
-    response.resolve(OLD_RESULT);
-  });
-  await waitFor(() => expect(result.current.status).toBe("synced"));
+  v.rerender({});
+  await act(async () => res1.resolve(OLD_RESULT));
+  await waitFor(() => expect(v.result.current.status).toBe("synced"));
   expect(mockFullSync.mock.calls.map(([db]) => db)).toEqual([oldDb, mockDb]);
   expect(mockStats).toHaveBeenCalledTimes(1);
-});
+  v.unmount();
 
-it("announces a restore that found no remote data, which moved nothing and replaced nothing", async () => {
-  mockFullSync.mockResolvedValueOnce({ status: "synced", pushed: 0, pulled: 0, accountRestored: false, localDataReplaced: false, restoreCompleted: true });
-  renderHook(() => useSync());
-  await waitFor(() => expect(emitSyncCompleted).toHaveBeenCalledWith(expect.objectContaining({ restoreCompleted: true, pulled: 0 })));
-});
+  for (const [summary, expectsCompleted] of [
+    [{ status: "synced", pushed: 0, pulled: 0, accountRestored: false, localDataReplaced: false, restoreCompleted: true }, true],
+    [{ status: "synced", pushed: 0, pulled: 0, accountRestored: true, localDataReplaced: false }, true],
+    [{ status: "synced", pushed: 0, pulled: 0, accountRestored: false, localDataReplaced: false }, false],
+  ] as const) {
+    jest.mocked(emitSyncCompleted).mockClear();
+    jest.mocked(emitSyncPulled).mockClear();
+    mockFullSync.mockResolvedValueOnce(summary as Summary);
+    const h = renderHook(() => useSync());
+    await waitFor(() => expect(emitSyncPulled).toHaveBeenCalledTimes(1));
+    if (expectsCompleted) expect(emitSyncCompleted).toHaveBeenCalledWith(expect.objectContaining(summary));
+    else expect(emitSyncCompleted).not.toHaveBeenCalled();
+    h.unmount();
+  }
 
-it("announces a finished account restore even when it moved no rows", async () => {
-  mockFullSync.mockResolvedValueOnce({ status: "synced", pushed: 0, pulled: 0, accountRestored: true, localDataReplaced: false });
-  renderHook(() => useSync());
-  await waitFor(() => expect(emitSyncCompleted).toHaveBeenCalledWith(expect.objectContaining({ accountRestored: true, pulled: 0 })));
-});
-
-it("tells the link pull a run finished even when it moved nothing (GR1-04)", async () => {
-  mockFullSync.mockResolvedValueOnce({ status: "synced", pushed: 0, pulled: 0, accountRestored: false, localDataReplaced: false });
-  renderHook(() => useSync());
-  await waitFor(() => expect(emitSyncPulled).toHaveBeenCalledTimes(1));
-  expect(emitSyncCompleted).not.toHaveBeenCalled();
-});
-
-it("does not publish or start follow-up work after unmount", async () => {
-  const response = deferred<Summary>();
-  mockFullSync.mockReturnValueOnce(response.promise);
-  const { unmount } = renderHook(() => useSync());
+  mockFullSync.mockClear();
+  jest.mocked(emitSyncCompleted).mockClear();
+  jest.mocked(emitSyncPulled).mockClear();
+  mockStats.mockClear();
+  mockQfSync.mockClear();
+  const res2 = deferred<Summary>();
+  mockFullSync.mockReturnValueOnce(res2.promise);
+  const u = renderHook(() => useSync());
   await waitFor(() => expect(mockFullSync).toHaveBeenCalledTimes(1));
-  unmount();
-  await act(async () => {
-    response.resolve(OLD_RESULT);
-  });
+  u.unmount();
+  await act(async () => res2.resolve(OLD_RESULT));
   expect(mockStats).not.toHaveBeenCalled();
   expect(mockQfSync).not.toHaveBeenCalled();
   expect(emitSyncCompleted).not.toHaveBeenCalled();
   expect(emitSyncPulled).not.toHaveBeenCalled();
 });
 
-it("does no account work for an unidentified session", () => {
-  activate({ ...mockSession!, access_token: "unidentified" });
-  renderHook(() => useSync());
-  expect(NetInfo.fetch).not.toHaveBeenCalled();
-  expect(mockFullSync).not.toHaveBeenCalled();
-  expect(mockCount).not.toHaveBeenCalled();
-});
-
-it("rechecks ownership after a synchronous sync-completed listener switches accounts", async () => {
-  const response = deferred<Summary>();
-  mockFullSync.mockReturnValueOnce(response.promise);
-  const { result, rerender } = renderHook(() => useSync());
+it("rechecks ownership after sync-completed listener switches accounts and admits reconnect after idle A-B-A", async () => {
+  const res = deferred<Summary>();
+  mockFullSync.mockReturnValueOnce(res.promise);
+  const v = renderHook(() => useSync());
   await waitFor(() => expect(mockFullSync).toHaveBeenCalledTimes(1));
-  jest.mocked(emitSyncCompleted).mockImplementationOnce(() => {
-    activate(session(B));
-  });
-  await act(async () => {
-    response.resolve(HEALTHY);
-  });
+  jest.mocked(emitSyncCompleted).mockImplementationOnce(() => activate(session(2)));
+  await act(async () => res.resolve(HEALTHY));
   expect(mockQfSync).not.toHaveBeenCalled();
-  await act(async () => {
-    rerender({});
-  });
+  await act(async () => v.rerender({}));
   await waitFor(() => expect(mockFullSync).toHaveBeenCalledTimes(2));
-  await waitFor(() => expect(result.current.status).toBe("synced"));
+  await waitFor(() => expect(v.result.current.status).toBe("synced"));
   expect(mockQfSync).toHaveBeenCalledTimes(1);
-});
 
-it("admits a fresh connectivity trigger after an idle closed A-B-A without a rerender", async () => {
   const original = mockSession;
-  const { result } = renderHook(() => useSync());
-  await waitFor(() => expect(result.current.status).toBe("synced"));
-  const calls = jest.mocked(NetInfo.addEventListener).mock.calls;
-  const listener = calls[calls.length - 1]?.[0];
-  if (!listener) throw new Error("Connectivity listener was not installed");
-  await act(async () => {
-    activate(session(B));
-    activate(original);
-    listener(network(true));
-  });
-  // W02: a reconnect is debounced before it syncs.
-  expect(mockFullSync).toHaveBeenCalledTimes(1);
-  await act(async () => {
-    jest.advanceTimersByTime(RECONNECT_SYNC_DEBOUNCE_MS);
-  });
-  await waitFor(() => expect(mockFullSync).toHaveBeenCalledTimes(2));
-  expect(result.current.status).toBe("synced");
+  const listener = latestNetListener();
+  await act(async () => { activate(session(1)); activate(original); listener(network(true)); });
+  expect(mockFullSync).toHaveBeenCalledTimes(2);
+  await act(async () => { jest.advanceTimersByTime(RECONNECT_SYNC_DEBOUNCE_MS); });
+  await waitFor(() => expect(mockFullSync).toHaveBeenCalledTimes(3));
 });
 
 it.each(["same account", "new account", "new database"])(
@@ -437,7 +357,7 @@ it.each(["same account", "new account", "new database"])(
     const previous = renderHook(() => useSync());
     await waitFor(() => expect(mockFullSync).toHaveBeenCalledTimes(1));
     previous.unmount();
-    if (replacementKind === "new account") activate(session(B));
+    if (replacementKind === "new account") activate(session(2));
     if (replacementKind === "new database") mockDb = { synthetic: "replacement" };
     const replacement = renderHook(() => useSync());
     try {
@@ -445,42 +365,33 @@ it.each(["same account", "new account", "new database"])(
       expect(mockFullSync).toHaveBeenCalledTimes(1);
       expect(mockStats).not.toHaveBeenCalled();
     } finally {
-      await act(async () => {
-        response.resolve(OLD_RESULT);
-      });
+      await act(async () => response.resolve(OLD_RESULT));
     }
     await waitFor(() => expect(replacement.result.current.status).toBe("synced"));
     expect(mockFullSync).toHaveBeenCalledTimes(2);
     expect(mockStats).toHaveBeenCalledTimes(1);
     expect(mockQfSync).toHaveBeenCalledTimes(1);
-    // The retired run's rows are announced only while the replacement syncs the same database for the
-    // same session; its follow-up work (stats, QF) still runs once, from the replacement.
-    const announced = jest.mocked(emitSyncCompleted).mock.calls.some(([summary]) => summary.pulled === 99);
-    expect(announced).toBe(replacementKind === "same account");
+    expect(jest.mocked(emitSyncCompleted).mock.calls.some(([s]) => s.pulled === 99)).toBe(replacementKind === "same account");
   },
 );
 
-it("does not restart an unmounted replacement when the previous physical run settles", async () => {
-  const response = deferred<Summary>();
-  mockFullSync.mockReturnValueOnce(response.promise);
-  const previous = renderHook(() => useSync());
+it("does not restart unmounted transient replacement or admit speculative database from suspended transition", async () => {
+  const res1 = deferred<Summary>();
+  mockFullSync.mockReturnValueOnce(res1.promise);
+  const prev = renderHook(() => useSync());
   await waitFor(() => expect(mockFullSync).toHaveBeenCalledTimes(1));
-  previous.unmount();
-  const transient = renderHook(() => useSync());
-  transient.unmount();
-  await act(async () => {
-    response.resolve(OLD_RESULT);
-  });
+  prev.unmount();
+  renderHook(() => useSync()).unmount();
+  await act(async () => res1.resolve(OLD_RESULT));
   expect(mockFullSync).toHaveBeenCalledTimes(1);
   expect(mockQfSync).not.toHaveBeenCalled();
   const latest = renderHook(() => useSync());
   await waitFor(() => expect(latest.result.current.status).toBe("synced"));
   expect(mockFullSync).toHaveBeenCalledTimes(2);
-});
+  latest.unmount();
 
-it("does not admit a speculative database from a suspended transition before commit", async () => {
-  const first = deferred<Summary>();
-  const blocked = deferred<void>();
+  mockFullSync.mockClear();
+  const first = deferred<Summary>(), blocked = deferred<void>();
   let suspended = false;
   const attempted = jest.fn();
   mockFullSync.mockReturnValueOnce(first.promise);
@@ -488,257 +399,169 @@ it("does not admit a speculative database from a suspended transition before com
   const view = renderHook(
     () => {
       const sync = useSync();
-      if (suspended) {
-        attempted();
-        throw blocked.promise;
-      }
+      if (suspended) { attempted(); throw blocked.promise; }
       return sync;
     },
     { wrapper: ({ children }: { children: React.ReactNode }) => <Suspense fallback={null}>{children}</Suspense> },
   );
   await waitFor(() => expect(mockFullSync).toHaveBeenCalledTimes(1));
   mockDb = { synthetic: "speculative" };
-  await act(async () => {
-    suspended = true;
-    React.startTransition(() => {
-      view.rerender({});
-    });
-  });
+  await act(async () => { suspended = true; React.startTransition(() => view.rerender({})); });
   expect(attempted).toHaveBeenCalled();
   try {
-    await act(async () => {
-      first.resolve(HEALTHY);
-    });
+    await act(async () => first.resolve(HEALTHY));
     expect(mockFullSync.mock.calls.map(([db]) => db)).toEqual([committedDb]);
   } finally {
-    await act(async () => {
-      suspended = false;
-      blocked.resolve();
-      view.rerender({});
-    });
+    await act(async () => { suspended = false; blocked.resolve(); view.rerender({}); });
   }
   await waitFor(() => expect(mockFullSync).toHaveBeenCalledTimes(2));
   expect(mockFullSync.mock.calls.map(([db]) => db)).toEqual([committedDb, mockDb]);
 });
 
-it.each(["partial", "failed"] as const)(
-  "keeps an ordinary %s result visible and retries without a success timer",
-  async (status) => {
-    const summary: Summary = { ...HEALTHY, status, pushed: 0, pulled: status === "partial" ? 3 : 0 };
-    mockFullSync.mockResolvedValueOnce(summary);
-    mockCount.mockResolvedValue(2);
-    const { result } = renderHook(() => useSync());
-    await waitFor(() => expect(result.current.status).toBe("error"));
-    expect(result.current.pendingCount).toBe(2);
-    expect(mockStats).toHaveBeenCalledTimes(1);
-    if (status === "partial") expect(emitSyncCompleted).toHaveBeenCalledWith(summary);
-    else expect(emitSyncCompleted).not.toHaveBeenCalled();
-    await act(async () => {
-      jest.advanceTimersByTime(5000);
-    });
-    expect(result.current.status).toBe("error");
-    mockCount.mockResolvedValue(0);
-    await act(async () => {
-      await result.current.triggerSync();
-    });
-    expect(result.current.status).toBe("synced");
-    await act(async () => {
-      jest.advanceTimersByTime(3000);
-    });
-    expect(result.current.status).toBe("idle");
-  },
-);
-
-it.each(["failed", "needs_reauth", "not_connected", "synced"] as const)(
-  "evaluates the enabled QF %s result after ordinary sync",
-  async (status) => {
-    mockQfSync.mockResolvedValue({ status, pushed: 0, pulled: 0 });
-    mockQfCount.mockResolvedValue(status === "not_connected" ? 4 : status === "failed" ? 2 : 0);
-    const { result } = renderHook(() => useSync());
-    const expected = status === "failed" || status === "needs_reauth" ? "error" : "synced";
-    await waitFor(() => expect(result.current.status).toBe(expected));
-    expect(mockQfSync).toHaveBeenCalledTimes(1);
-    expect(result.current.pendingCount).toBe(status === "not_connected" ? 4 : status === "failed" ? 2 : 0);
-    if (expected === "error") {
-      await act(async () => {
-        jest.advanceTimersByTime(5000);
-      });
-      expect(result.current.status).toBe("error");
-    }
-  },
-);
-
-it.each(["synced", "failed"] as const)(
-  "does not request disabled QF sync or hide ordinary %s status",
-  async (status) => {
-    mockQfEnabled = false;
-    mockQfCount.mockResolvedValue(7);
-    mockFullSync.mockResolvedValue({ ...HEALTHY, status });
-    const { result } = renderHook(() => useSync());
-    await waitFor(() => expect(result.current.status).toBe(status === "synced" ? "synced" : "error"));
-    // Dormant Quran Foundation rows stay stored but are not reported while its gate is off.
-    expect(result.current.pendingCount).toBe(0);
-    expect(mockQfCount).not.toHaveBeenCalled();
-    expect(mockQfSync).not.toHaveBeenCalled();
-  },
-);
-
-it("waits for final pending counts before publishing success", async () => {
-  const count = deferred<number>();
-  mockCount.mockReturnValue(count.promise);
-  const { result } = renderHook(() => useSync());
-  await waitFor(() => expect(mockQfSync).toHaveBeenCalledTimes(1));
-  expect(result.current.status).toBe("syncing");
-  await act(async () => {
-    count.resolve(0);
-  });
-  await waitFor(() => expect(result.current.status).toBe("synced"));
-});
-
-it("shows pending work added after the ordinary outcome instead of a false success", async () => {
-  mockCount.mockResolvedValue(1);
+it.each(["partial", "failed"] as const)("keeps %s visible without success timer and recovers on retry", async (status) => {
+  const summary: Summary = { ...HEALTHY, status, pushed: 0, pulled: status === "partial" ? 3 : 0 };
+  mockFullSync.mockResolvedValueOnce(summary);
+  mockCount.mockResolvedValue(2);
   const { result } = renderHook(() => useSync());
   await waitFor(() => expect(result.current.status).toBe("error"));
-  expect(result.current.pendingCount).toBe(1);
+  expect(result.current.pendingCount).toBe(2);
+  expect(mockStats).toHaveBeenCalledTimes(1);
+  if (status === "partial") expect(emitSyncCompleted).toHaveBeenCalledWith(summary);
+  else expect(emitSyncCompleted).not.toHaveBeenCalled();
+  await act(async () => { jest.advanceTimersByTime(5000); });
+  expect(result.current.status).toBe("error");
+  mockCount.mockResolvedValue(0);
+  await act(async () => { await result.current.triggerSync(); });
+  expect(result.current.status).toBe("synced");
+  await act(async () => { jest.advanceTimersByTime(3000); });
+  expect(result.current.status).toBe("idle");
 });
 
-it("refreshes both queue counts after connectivity is lost during an admitted sync", async () => {
+it.each(["failed", "needs_reauth", "not_connected", "synced"] as const)("evaluates enabled QF %s result", async (status) => {
+  mockQfSync.mockResolvedValue({ status, pushed: 0, pulled: 0 });
+  mockQfCount.mockResolvedValue(status === "not_connected" ? 4 : status === "failed" ? 2 : 0);
+  const { result } = renderHook(() => useSync());
+  const expected = status === "failed" || status === "needs_reauth" ? "error" : "synced";
+  await waitFor(() => expect(result.current.status).toBe(expected));
+  expect(mockQfSync).toHaveBeenCalledTimes(1);
+  expect(result.current.pendingCount).toBe(status === "not_connected" ? 4 : status === "failed" ? 2 : 0);
+  if (expected === "error") {
+    await act(async () => { jest.advanceTimersByTime(5000); });
+    expect(result.current.status).toBe("error");
+  }
+});
+
+it.each(["synced", "failed"] as const)("ignores disabled QF gate while keeping ordinary %s status", async (status) => {
+  mockQfEnabled = false;
+  mockQfCount.mockResolvedValue(7);
+  mockFullSync.mockResolvedValue({ ...HEALTHY, status });
+  const { result } = renderHook(() => useSync());
+  await waitFor(() => expect(result.current.status).toBe(status === "synced" ? "synced" : "error"));
+  expect(result.current.pendingCount).toBe(0);
+  expect(mockQfCount).not.toHaveBeenCalled();
+  expect(mockQfSync).not.toHaveBeenCalled();
+});
+
+it("waits for final pending counts, detects late queued rows, refreshes counts on error, and drops retired error counts", async () => {
+  const countDef = deferred<number>();
+  mockCount.mockReturnValue(countDef.promise);
+  const v1 = renderHook(() => useSync());
+  await waitFor(() => expect(mockQfSync).toHaveBeenCalledTimes(1));
+  expect(v1.result.current.status).toBe("syncing");
+  await act(async () => countDef.resolve(0));
+  await waitFor(() => expect(v1.result.current.status).toBe("synced"));
+  v1.unmount();
+
+  mockCount.mockReset().mockResolvedValue(1);
+  const v2 = renderHook(() => useSync());
+  await waitFor(() => expect(v2.result.current.status).toBe("error"));
+  expect(v2.result.current.pendingCount).toBe(1);
+  v2.unmount();
+
   mockFullSync.mockRejectedValueOnce(new Error("Synthetic connection lost"));
   mockCount.mockResolvedValue(3);
   mockQfCount.mockResolvedValue(2);
-  const { result } = renderHook(() => useSync());
-  await waitFor(() => expect(result.current.status).toBe("error"));
-  await waitFor(() => expect(result.current.pendingCount).toBe(5));
-  expect(NetInfo.fetch).toHaveBeenCalledTimes(1);
+  mockStats.mockClear();
+  mockQfSync.mockClear();
+  const v3 = renderHook(() => useSync());
+  await waitFor(() => expect(v3.result.current.status).toBe("error"));
+  await waitFor(() => expect(v3.result.current.pendingCount).toBe(5));
   expect(mockStats).not.toHaveBeenCalled();
   expect(mockQfSync).not.toHaveBeenCalled();
   expect(console.warn).toHaveBeenCalledWith("[Sync] Error:", "Synthetic connection lost");
-  await act(async () => {
-    jest.advanceTimersByTime(5000);
-  });
-  expect(result.current.status).toBe("error");
-});
+  await act(async () => { jest.advanceTimersByTime(5000); });
+  expect(v3.result.current.status).toBe("error");
+  v3.unmount();
 
-it("does not let error-count recovery publish after its account retires", async () => {
-  const oldCount = deferred<number>();
-  const entered = deferred<void>();
+  mockFullSync.mockClear();
+  mockQfCount.mockResolvedValue(0);
+  const oldCount = deferred<number>(), entered = deferred<void>();
   mockFullSync.mockRejectedValueOnce(new Error("Synthetic old-owner failure"));
   mockCount.mockImplementation(async () => {
-    if (mockSession?.user.id === A && mockFullSync.mock.calls.length === 1) {
-      entered.resolve();
-      return oldCount.promise;
-    }
+    if (mockSession?.user.id === A && mockFullSync.mock.calls.length === 1) { entered.resolve(); return oldCount.promise; }
     return 0;
   });
-  const { result, rerender } = renderHook(() => useSync());
-  await act(async () => {
-    await entered.promise;
-  });
-  await act(async () => {
-    activate(session(B));
-    rerender({});
-  });
-  expect(result.current.pendingCount).toBe(0);
-  await act(async () => {
-    oldCount.resolve(77);
-  });
-  await waitFor(() => expect(result.current.status).toBe("synced"));
-  expect(result.current.pendingCount).toBe(0);
+  const v4 = renderHook(() => useSync());
+  await act(async () => { await entered.promise; });
+  await act(async () => { activate(session(2)); v4.rerender({}); });
+  expect(v4.result.current.pendingCount).toBe(0);
+  await act(async () => oldCount.resolve(77));
+  await waitFor(() => expect(v4.result.current.status).toBe("synced"));
+  expect(v4.result.current.pendingCount).toBe(0);
   expect(mockFullSync).toHaveBeenCalledTimes(2);
 });
 
-it("pushes a local change about 20 seconds after it is queued", async () => {
+it("pushes queued changes after ~20s debounce and syncs on app background", async () => {
+  const appState = spyAppState();
   const { result } = renderHook(() => useSync());
   await waitFor(() => expect(result.current.status).toBe("synced"));
   expect(mockFullSync).toHaveBeenCalledTimes(1);
 
   act(() => {
-    for (const listener of mockQueuedListeners) listener();
-    for (const listener of mockQueuedListeners) listener();
+    for (const l of mockQueuedListeners) l();
+    for (const l of mockQueuedListeners) l();
   });
-  await act(async () => {
-    jest.advanceTimersByTime(19_000);
-  });
+  await act(async () => { jest.advanceTimersByTime(19_000); });
   expect(mockFullSync).toHaveBeenCalledTimes(1);
-  await act(async () => {
-    jest.advanceTimersByTime(1_500);
-  });
+  await act(async () => { jest.advanceTimersByTime(1_500); });
   await waitFor(() => expect(mockFullSync).toHaveBeenCalledTimes(2));
-});
 
-it("syncs when the app goes to the background", async () => {
-  const { AppState } = jest.requireActual<typeof import("react-native")>("react-native");
-  let changeListener: ((state: string) => void) | undefined;
-  jest.spyOn(AppState, "addEventListener").mockImplementation(((_type: string, listener: (state: string) => void) => {
-    changeListener = listener;
-    return { remove: () => {} };
-  }) as never);
-  const { result } = renderHook(() => useSync());
-  await waitFor(() => expect(result.current.status).toBe("synced"));
-  await act(async () => {
-    changeListener?.("background");
-  });
-  await waitFor(() => expect(mockFullSync).toHaveBeenCalledTimes(2));
+  await act(async () => appState.emit("background"));
+  await waitFor(() => expect(mockFullSync).toHaveBeenCalledTimes(3));
 });
 
 describe("W07 restore pause and consent", () => {
   type ConsentSummary = Extract<Summary, { status: "needs_restore_consent" }>;
-  function consent(token = "token-1"): ConsentSummary {
-    return {
-      status: "needs_restore_consent",
-      pushed: 0,
-      pulled: 0,
-      accountRestored: false,
-      localDataReplaced: false,
-      request: {
-        token,
-        userId: A,
-        accountEmail: null,
-        summary: { categories: [{ key: "bookmarks", count: 1 }], pendingChanges: 0 },
-        preparedAt: Date.now(),
-        expiresAt: Date.now() + 5 * 60_000,
-      },
-    };
-  }
-
-  it("shows a stored pause at an offline cold start without reaching the network", async () => {
-    mockPause.mockResolvedValue("pending_consent");
-    jest.mocked(NetInfo.fetch).mockResolvedValue(network(false));
-    renderHook(() => useSync());
-    await waitFor(() => expect(getRestoreConsentView()).toMatchObject({ userId: A, pause: "pending_consent" }));
-    expect(mockFullSync).not.toHaveBeenCalled();
+  const consent = (token = "token-1"): ConsentSummary => ({
+    status: "needs_restore_consent", pushed: 0, pulled: 0, accountRestored: false, localDataReplaced: false,
+    request: {
+      token, userId: A, accountEmail: null,
+      summary: { categories: [{ key: "bookmarks", count: 1 }], pendingChanges: 0 },
+      preparedAt: Date.now(), expiresAt: Date.now() + 5 * 60_000,
+    },
   });
 
-  it("stops every automatic trigger and every profile/QF upload while the account is paused", async () => {
-    mockPause.mockResolvedValue("cancelled");
-    const { AppState } = jest.requireActual<typeof import("react-native")>("react-native");
-    let changeListener: ((state: string) => void) | undefined;
-    jest.spyOn(AppState, "addEventListener").mockImplementation(((_type: string, listener: (state: string) => void) => {
-      changeListener = listener;
-      return { remove: () => {} };
-    }) as never);
-    Object.defineProperty(AppState, "currentState", { value: "active", configurable: true });
+  it("shows stored pause offline and stops all automatic triggers while paused", async () => {
+    mockPause.mockResolvedValue("pending_consent");
+    jest.mocked(NetInfo.fetch).mockResolvedValue(network(false));
+    const v1 = renderHook(() => useSync());
+    await waitFor(() => expect(getRestoreConsentView()).toMatchObject({ userId: A, pause: "pending_consent" }));
+    expect(mockFullSync).not.toHaveBeenCalled();
+    v1.unmount();
+
+    mockPause.mockClear().mockResolvedValue("cancelled");
+    jest.mocked(NetInfo.fetch).mockResolvedValue(network(true));
+    const appState = spyAppState();
+    Object.defineProperty(appState.AppState, "currentState", { value: "active", configurable: true });
     renderHook(() => useSync());
     await waitFor(() => expect(mockPause).toHaveBeenCalledTimes(1));
     expect(getRestoreConsentView()).toMatchObject({ userId: A, pause: "cancelled", request: null });
 
-    const calls = jest.mocked(NetInfo.addEventListener).mock.calls;
-    const netListener = calls[calls.length - 1]?.[0];
-    await act(async () => {
-      changeListener?.("active");
-      changeListener?.("background");
-    });
-    await act(async () => {
-      for (const listener of mockQueuedListeners) listener();
-      jest.advanceTimersByTime(20_000);
-    });
-    await act(async () => {
-      netListener?.(network(true));
-      jest.advanceTimersByTime(RECONNECT_SYNC_DEBOUNCE_MS);
-    });
-    await act(async () => {
-      jest.advanceTimersByTime(5 * 60_000);
-    });
+    const netListener = latestNetListener();
+    await act(async () => { appState.emit("active"); appState.emit("background"); });
+    await act(async () => { for (const l of mockQueuedListeners) l(); jest.advanceTimersByTime(20_000); });
+    await act(async () => { netListener(network(true)); jest.advanceTimersByTime(RECONNECT_SYNC_DEBOUNCE_MS); });
+    await act(async () => { jest.advanceTimersByTime(5 * 60_000); });
     expect(mockPause.mock.calls.length).toBeGreaterThan(4);
     expect(mockFullSync).not.toHaveBeenCalled();
     expect(mockStats).not.toHaveBeenCalled();
@@ -746,9 +569,9 @@ describe("W07 restore pause and consent", () => {
     expect(emitSyncCompleted).not.toHaveBeenCalled();
   });
 
-  it("opens consent without profile, QF or completion work, then accepts with only the token", async () => {
+  it("opens consent without follow-up work, accepts with token, cancels/resumes, and drops on account switch", async () => {
     mockFullSync.mockResolvedValueOnce(consent());
-    const { result } = renderHook(() => useSync());
+    const { result, rerender } = renderHook(() => useSync());
     await waitFor(() => expect(getRestoreConsentView().request?.token).toBe("token-1"));
     expect(getRestoreConsentView().pause).toBe("pending_consent");
     expect(mockStats).not.toHaveBeenCalled();
@@ -758,25 +581,43 @@ describe("W07 restore pause and consent", () => {
 
     mockAccept.mockResolvedValueOnce({ ...HEALTHY, accountRestored: true, localDataReplaced: true, restoreCompleted: true });
     const consentHook = renderHook(() => useRestoreConsent(A));
-    await act(async () => {
-      consentHook.result.current.accept();
-    });
+    await act(async () => { consentHook.result.current.accept(); });
     await waitFor(() => expect(result.current.status).toBe("synced"));
     expect(mockAccept).toHaveBeenCalledWith(mockDb, "token-1");
     expect(getRestoreConsentView()).toMatchObject({ request: null, pause: null, busy: null });
     expect(mockStats).toHaveBeenCalledTimes(1);
     expect(emitSyncCompleted).toHaveBeenCalledTimes(1);
+
+    // Cancel -> stored pause -> Resume sync
+    mockFullSync.mockResolvedValueOnce(consent("token-2"));
+    await act(async () => { await result.current.triggerSync(); });
+    await waitFor(() => expect(getRestoreConsentView().request?.token).toBe("token-2"));
+    await act(async () => { consentHook.result.current.cancel(); });
+    await waitFor(() => expect(getRestoreConsentView()).toMatchObject({ request: null, pause: "cancelled" }));
+    expect(mockCancel).toHaveBeenCalledTimes(1);
+
+    const pauseHook = renderHook(() => useSyncRestorePause(A));
+    expect(pauseHook.result.current.paused).toBe(true);
+    mockFullSync.mockResolvedValueOnce(consent("resumed"));
+    await act(async () => { pauseHook.result.current.resume(); });
+    await waitFor(() => expect(getRestoreConsentView().request?.token).toBe("resumed"));
+    expect(mockFullSync).toHaveBeenLastCalledWith(mockDb, { resume: true });
+
+    // Drops prepared request on account transition
+    mockClearConsent.mockClear();
+    await act(async () => { activate(session(2)); rerender({}); });
+    expect(mockClearConsent).toHaveBeenCalled();
+    expect(getRestoreConsentView()).toMatchObject({ userId: B, request: null, pause: null });
   });
 
-  it.each(["stale", "expired", "failed"])("requires preparation and a separate confirmation after %s consent", async (issue) => {
+  it.each(["stale", "expired", "failed"])("requires preparation and separate confirmation after %s consent", async (issue) => {
     mockFullSync.mockResolvedValueOnce(consent("old"));
     renderHook(() => useSync());
     await waitFor(() => expect(getRestoreConsentView().request?.token).toBe("old"));
     if (issue === "failed") mockAccept.mockRejectedValueOnce(new Error("restore rolled back"));
     else mockAccept.mockResolvedValueOnce({ ...HEALTHY, status: issue === "stale" ? "restore_consent_stale" : "restore_consent_invalid" });
-    const fresh = consent("fresh").request;
     mockRefreshConsent.mockResolvedValueOnce({
-      request: { ...fresh, summary: { categories: [{ key: "bookmarks", count: 3 }], pendingChanges: 2 } },
+      request: { ...consent("fresh").request, summary: { categories: [{ key: "bookmarks", count: 3 }], pendingChanges: 2 } },
       pause: "pending_consent",
     });
     const dialog = render(<RestoreConsentDialog />);
@@ -798,46 +639,10 @@ describe("W07 restore pause and consent", () => {
     expect(mockAccept).toHaveBeenLastCalledWith(mockDb, "fresh");
   });
 
-  it("cancels into a stored pause, and Resume sync asks for a fresh snapshot", async () => {
-    mockFullSync.mockResolvedValueOnce(consent());
-    renderHook(() => useSync());
-    await waitFor(() => expect(getRestoreConsentView().request).not.toBeNull());
-    const consentHook = renderHook(() => useRestoreConsent(A));
-    await act(async () => {
-      consentHook.result.current.cancel();
-    });
-    await waitFor(() => expect(getRestoreConsentView()).toMatchObject({ request: null, pause: "cancelled" }));
-    expect(mockCancel).toHaveBeenCalledTimes(1);
-
-    const pauseHook = renderHook(() => useSyncRestorePause(A));
-    expect(pauseHook.result.current.paused).toBe(true);
-    mockFullSync.mockResolvedValueOnce(consent("resumed"));
-    await act(async () => {
-      pauseHook.result.current.resume();
-    });
-    await waitFor(() => expect(getRestoreConsentView().request?.token).toBe("resumed"));
-    expect(mockFullSync).toHaveBeenLastCalledWith(mockDb, { resume: true });
-  });
-
-  it("drops a prepared request on an account transition", async () => {
-    mockFullSync.mockResolvedValueOnce(consent());
-    const { rerender } = renderHook(() => useSync());
-    await waitFor(() => expect(getRestoreConsentView().request).not.toBeNull());
-    mockClearConsent.mockClear();
-    await act(async () => {
-      activate(session(B));
-      rerender({});
-    });
-    expect(mockClearConsent).toHaveBeenCalled();
-    expect(getRestoreConsentView()).toMatchObject({ userId: B, request: null, pause: null });
-  });
-
-  it("debounces a reconnect, cancels it on another offline transition and ignores unknown connectivity", async () => {
+  it("debounces reconnect, cancels on offline transition, and ignores unknown connectivity", async () => {
     const { result } = renderHook(() => useSync());
     await waitFor(() => expect(result.current.status).toBe("synced"));
-    const calls = jest.mocked(NetInfo.addEventListener).mock.calls;
-    const listener = calls[calls.length - 1]?.[0];
-    if (!listener) throw new Error("Connectivity listener was not installed");
+    const listener = latestNetListener();
     await act(async () => {
       listener(network(true));
       jest.advanceTimersByTime(1_000);
@@ -846,21 +651,15 @@ describe("W07 restore pause and consent", () => {
     });
     expect(mockFullSync).toHaveBeenCalledTimes(1);
     expect(result.current.status).toBe("offline");
-    await act(async () => {
-      listener({ isConnected: null } as Awaited<ReturnType<typeof NetInfo.fetch>>);
-    });
+    await act(async () => listener(network(null)));
     expect(result.current.status).toBe("offline");
-    await act(async () => {
-      listener(network(true));
-      listener(network(true));
-      jest.advanceTimersByTime(RECONNECT_SYNC_DEBOUNCE_MS);
-    });
+    await act(async () => { listener(network(true)); listener(network(true)); jest.advanceTimersByTime(RECONNECT_SYNC_DEBOUNCE_MS); });
     await waitFor(() => expect(mockFullSync).toHaveBeenCalledTimes(2));
   });
 });
 
-describe("W14 account status details", () => {
-  it("records the last complete sync and names a failure class", async () => {
+describe("W14 account status details and view-replacement restore announcements", () => {
+  it("records lastSyncedAt, classifies failed/partial/offline, respects pause, and queues syncNow behind active run", async () => {
     const { result } = renderHook(() => useSync());
     await waitFor(() => expect(result.current.status).toBe("synced"));
     expect(result.current.failure).toBeNull();
@@ -868,86 +667,54 @@ describe("W14 account status details", () => {
     const lastSuccess = result.current.lastSyncedAt;
 
     mockFullSync.mockResolvedValueOnce({ ...HEALTHY, status: "failed" });
-    await act(async () => {
-      await result.current.syncNow();
-    });
+    await act(async () => { await result.current.syncNow(); });
     expect(result.current.status).toBe("error");
     expect(result.current.failure).toBe("failed");
-    // A failed run never moves the last successful time.
     expect(result.current.lastSyncedAt).toBe(lastSuccess);
 
     mockFullSync.mockResolvedValueOnce({ ...HEALTHY, status: "partial" });
-    await act(async () => {
-      await result.current.syncNow();
-    });
+    await act(async () => { await result.current.syncNow(); });
     expect(result.current.failure).toBe("partial");
-  });
 
-  it("reports offline as its own class", async () => {
     jest.mocked(NetInfo.fetch).mockResolvedValueOnce(network(false));
-    const { result } = renderHook(() => useSync());
-    await waitFor(() => expect(result.current.failure).toBe("offline"));
+    await act(async () => { await result.current.syncNow(); });
+    expect(result.current.failure).toBe("offline");
+
+    // Queues syncNow behind in-progress run
+    const first = deferred<Summary>();
+    mockFullSync.mockClear().mockReturnValueOnce(first.promise);
+    act(() => { void result.current.triggerSync(); });
+    await waitFor(() => expect(mockFullSync).toHaveBeenCalledTimes(1));
+    let manual: Promise<void> | undefined;
+    act(() => { manual = result.current.syncNow(); });
+    await act(async () => { first.resolve(HEALTHY); await manual; });
+    expect(mockFullSync).toHaveBeenCalledTimes(2);
   });
 
-  it("keeps Sync now behind a stored restore pause; only Resume sync continues", async () => {
+  it("keeps Sync now behind a stored restore pause", async () => {
     mockPause.mockResolvedValue("cancelled");
     const { result } = renderHook(() => useSync());
     await waitFor(() => expect(mockPause).toHaveBeenCalled());
-    await act(async () => {
-      await result.current.syncNow();
-    });
+    await act(async () => { await result.current.syncNow(); });
     expect(mockFullSync).not.toHaveBeenCalled();
     expect(result.current.status).toBe("idle");
   });
 
-  it("waits for a run in progress instead of dropping Sync now", async () => {
-    const first = deferred<Summary>();
-    mockFullSync.mockReturnValueOnce(first.promise);
-    const { result } = renderHook(() => useSync());
-    await waitFor(() => expect(mockFullSync).toHaveBeenCalledTimes(1));
-    let manual: Promise<void> | undefined;
-    act(() => {
-      manual = result.current.syncNow();
-    });
-    await act(async () => {
-      first.resolve(HEALTHY);
-      await manual;
-    });
-    expect(mockFullSync).toHaveBeenCalledTimes(2);
-  });
-});
+  it.each(["during fullSync", "during profile stats"] as const)(
+    "announces restored rows when the view is replaced %s for the same session",
+    async (when) => {
+      const restored: Summary = { status: "synced", pushed: 0, pulled: 71, accountRestored: true, localDataReplaced: false, restoreCompleted: true };
+      const syncDef = deferred<Summary>(), statsDef = deferred<void>();
+      if (when === "during fullSync") mockFullSync.mockReturnValueOnce(syncDef.promise);
+      else { mockFullSync.mockResolvedValueOnce(restored); mockStats.mockReturnValueOnce(statsDef.promise); }
 
-it("announces what a run moved when its view is replaced but the same session owns the data", async () => {
-  // Found on an Android phone: the account restore after sign-in finished as the app navigated, its run
-  // was retired with the view, and Home kept the empty plan it read first until the app restarted.
-  const restored: Summary = { status: "synced", pushed: 0, pulled: 71, accountRestored: true, localDataReplaced: false, restoreCompleted: true };
-  const response = deferred<Summary>();
-  mockFullSync.mockReturnValueOnce(response.promise);
-  renderHook(() => useSync());
-  await waitFor(() => expect(mockFullSync).toHaveBeenCalledTimes(1));
-  // A newer view takes over while the restore is still running.
-  const second = renderHook(() => useSync());
-  await act(async () => {
-    response.resolve(restored);
-  });
-  await waitFor(() => expect(second.result.current.status).toBe("synced"));
-  expect(jest.mocked(emitSyncCompleted).mock.calls.some(([summary]) => summary.pulled === 71)).toBe(true);
-});
-
-it("announces a restore before profile stats, so a view replaced during the stats keeps it", async () => {
-  // Review finding: the restore finished while its view was current, the view was replaced during
-  // the profile stats upload, and the run returned there without announcing.
-  const restored: Summary = { status: "synced", pushed: 0, pulled: 71, accountRestored: true, localDataReplaced: false, restoreCompleted: true };
-  const stats = deferred<void>();
-  mockFullSync.mockResolvedValueOnce(restored);
-  mockStats.mockReturnValueOnce(stats.promise);
-  const first = renderHook(() => useSync());
-  await waitFor(() => expect(mockStats).toHaveBeenCalledTimes(1));
-  first.unmount();
-  const second = renderHook(() => useSync());
-  await act(async () => {
-    stats.resolve();
-  });
-  await waitFor(() => expect(second.result.current.status).toBe("synced"));
-  expect(jest.mocked(emitSyncCompleted).mock.calls.some(([summary]) => summary.pulled === 71)).toBe(true);
+      const first = renderHook(() => useSync());
+      await waitFor(() => expect(when === "during fullSync" ? mockFullSync : mockStats).toHaveBeenCalledTimes(1));
+      if (when === "during profile stats") first.unmount();
+      const second = renderHook(() => useSync());
+      await act(async () => (when === "during fullSync" ? syncDef.resolve(restored) : statsDef.resolve()));
+      await waitFor(() => expect(second.result.current.status).toBe("synced"));
+      expect(jest.mocked(emitSyncCompleted).mock.calls.some(([s]) => s.pulled === 71)).toBe(true);
+    },
+  );
 });

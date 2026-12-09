@@ -4,13 +4,13 @@ import { act, cleanup, fireEvent, render } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import MushafScreen from "@/app/(tabs)/mushaf";
 import type { PageMushaf } from "@/components/mushaf/PageMushaf";
-import type { useSettings } from "@/lib/settings/context";
 import { strings } from "@/lib/i18n/strings";
+import { makeSettings, type MockSettings } from "@/tests/jest/settings";
 
 type PageProps = ComponentProps<typeof PageMushaf>;
 let mockPageProps: PageProps | undefined;
 const mockVisibilityRenders: NonNullable<PageProps["hifzVisibility"]>[] = [];
-const mockSettings: Partial<ReturnType<typeof useSettings>> = {};
+let mockSettings: MockSettings = makeSettings();
 let mockWordCounts = [3, 2];
 const mockGoToPage = jest.fn<void, [number]>();
 const mockForbidden = jest.fn<never, unknown[]>(() => {
@@ -38,48 +38,31 @@ const mockDatabase = {
 const originalWindow = Dimensions.get("window");
 const originalScreen = Dimensions.get("screen");
 
-jest.mock("expo-router", () => ({
-  useFocusEffect: () => undefined,
-  router: { push: (...a: unknown[]) => mockForbidden(...a) },
-}));
-jest.mock("@react-navigation/native", () => ({
-  ...jest.requireActual("@react-navigation/native"),
-  useIsFocused: () => true,
-}));
+jest.mock("expo-router", () => ({ useFocusEffect: () => undefined, router: { push: (...a: unknown[]) => mockForbidden(...a) } }));
+jest.mock("@react-navigation/native", () => ({ ...jest.requireActual("@react-navigation/native"), useIsFocused: () => true }));
 jest.mock("react-native-reanimated", () => {
-  const React = jest.requireActual<typeof import("react")>("react");
+  const ReactMod = jest.requireActual<typeof import("react")>("react");
   const { View } = jest.requireActual<typeof import("react-native")>("react-native");
   return {
     __esModule: true,
     default: { View },
-    useSharedValue: (value: number) => React.useRef({ value }).current,
+    useSharedValue: (v: number) => ReactMod.useRef({ value: v }).current,
     useAnimatedStyle: (style: () => object) => style(),
-    withTiming: (value: number) => value,
+    withTiming: (v: number) => v,
   };
 });
 jest.mock("@shopify/flash-list", () => ({ FlashList: () => null }));
 jest.mock("@/lib/database/provider", () => ({ useDatabase: () => mockDatabase }));
 jest.mock("@/lib/database/user-settings", () => ({ writeUserSetting: jest.fn(async () => undefined) }));
-// Weak-spot markers (ERR-06) load from recitation errors; this suite covers the reveal owner only.
 jest.mock("@/lib/hifz/use-weak-spots", () => ({ useWeakSpotsLoader: () => undefined, useWeakSpotMarker: () => () => false }));
 jest.mock("@/lib/settings/context", () => {
   const actual = jest.requireActual<typeof import("@/lib/settings/context")>("@/lib/settings/context");
-  return { ...actual, useSettings: () => ({ ...actual.useSettings(), ...mockSettings }) };
+  return { ...actual, useSettings: () => mockSettings };
 });
-jest.mock("@/lib/word/context", () => ({
-  WordInteractionProvider: ({ children }: React.PropsWithChildren) => children,
-  useWordInteraction: () => mockWord,
-}));
-jest.mock("@/lib/selection/context", () => ({
-  SelectionProvider: ({ children }: React.PropsWithChildren) => children,
-  useSelection: () => mockSelection,
-}));
+jest.mock("@/lib/word/context", () => ({ WordInteractionProvider: ({ children }: React.PropsWithChildren) => children, useWordInteraction: () => mockWord }));
+jest.mock("@/lib/selection/context", () => ({ SelectionProvider: ({ children }: React.PropsWithChildren) => children, useSelection: () => mockSelection }));
 jest.mock("@/lib/ui/chrome", () => ({ useChrome: () => mockChrome, useChromeActions: () => mockChrome }));
-jest.mock("@/lib/deep-link", () => ({
-  consumePendingDeepLink: () => null,
-  peekPendingDeepLink: () => null,
-  subscribePendingDeepLink: () => () => undefined,
-}));
+jest.mock("@/lib/deep-link", () => ({ consumePendingDeepLink: () => null, peekPendingDeepLink: () => null, subscribePendingDeepLink: () => () => undefined }));
 jest.mock("@/lib/auth/store", () => ({ useAuthStore: (select: (state: { user: null }) => unknown) => select({ user: null }) }));
 jest.mock("@/lib/quran-foundation/config", () => ({ isQfContentEnabled: () => false, isRecitationEnabled: () => false }));
 jest.mock("@/lib/audio/ayah-audio", () => ({
@@ -93,21 +76,18 @@ jest.mock("@/lib/audio/ayah-audio", () => ({
   }),
 }));
 jest.mock("@/lib/fonts/loader", () => ({ loadQuranPageFont: (...a: unknown[]) => mockForbidden(...a) }));
-jest.mock("@/lib/mushaf/position", () => {
-  const actual = jest.requireActual<typeof import("@/lib/mushaf/position")>("@/lib/mushaf/position");
-  return {
-    ...actual,
-    loadMushafIndex: async () => ({ juzRows: [], hizbRows: [], surahByNumber: new Map(), pageByNumber: new Map() }),
-  };
-});
+jest.mock("@/lib/mushaf/position", () => ({
+  ...jest.requireActual<typeof import("@/lib/mushaf/position")>("@/lib/mushaf/position"),
+  loadMushafIndex: async () => ({ juzRows: [], hizbRows: [], surahByNumber: new Map(), pageByNumber: new Map() }),
+}));
 jest.mock("@/components/mushaf/PageMushaf", () => {
-  const React = jest.requireActual<typeof import("react")>("react");
+  const ReactMod = jest.requireActual<typeof import("react")>("react");
   return {
     PageMushaf: (props: PageProps) => {
       mockPageProps = props;
       if (props.hifzVisibility) mockVisibilityRenders.push(props.hifzVisibility);
       const { goToPageRef, onPageChange } = props;
-      React.useEffect(() => {
+      ReactMod.useEffect(() => {
         if (!goToPageRef || !onPageChange) throw new Error("Missing reader navigation contract");
         goToPageRef.current = (page: number) => {
           mockGoToPage(page);
@@ -138,50 +118,41 @@ jest.mock("@/components/mushaf/BookmarksSheet", () => ({ BookmarksSheet: () => n
 jest.mock("@/components/SearchCommand", () => ({ SearchCommand: () => null }));
 jest.mock("@/components/ui/Toast", () => ({ Toast: () => null }));
 
-function page() {
-  const props = mockPageProps;
-  if (!props || !props.goToPageRef || !props.onPageChange) throw new Error("Missing page fixture contract");
-  return { ...props, goToPageRef: props.goToPageRef, onPageChange: props.onPageChange };
-}
-function progress() {
-  const visibility = page().hifzVisibility;
-  if (!visibility) throw new Error("Hifz is not enabled");
-  return {
-    revealedAyahCount: visibility.revealedAyahCount,
-    activeAyahKey: visibility.activeAyahKey,
-    activeVisibleWordCount: visibility.activeVisibleWordCount,
-  };
-}
+const page = () => {
+  if (!mockPageProps?.goToPageRef || !mockPageProps.onPageChange) throw new Error("Missing page fixture contract");
+  return { ...mockPageProps, goToPageRef: mockPageProps.goToPageRef, onPageChange: mockPageProps.onPageChange };
+};
+const progress = () => {
+  const v = page().hifzVisibility;
+  if (!v) throw new Error("Hifz is not enabled");
+  return { revealedAyahCount: v.revealedAyahCount, activeAyahKey: v.activeAyahKey, activeVisibleWordCount: v.activeVisibleWordCount };
+};
 const hidden = { revealedAyahCount: 0, activeAyahKey: null, activeVisibleWordCount: 0 };
+
 function Wrapper({ children }: React.PropsWithChildren) {
   const w = Dimensions.get("window");
   return (
-    <SafeAreaProvider
-      initialMetrics={{
-        frame: { x: 0, y: 0, width: w.width, height: w.height },
-        insets: { top: 0, right: 0, bottom: 0, left: 0 },
-      }}
-    >
+    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: w.width, height: w.height }, insets: { top: 0, right: 0, bottom: 0, left: 0 } }}>
       {children}
     </SafeAreaProvider>
   );
 }
 
-const cases = [
-  { language: "ar", width: 390 },
-  { language: "en", width: 1280 },
-] satisfies { language: "ar" | "en"; width: number }[];
-describe.each(cases)("Hifz owner $language/$width", ({ language, width }) => {
+describe.each([
+  { language: "ar" as const, width: 390 },
+  { language: "en" as const, width: 1280 },
+])("Hifz owner $language/$width", ({ language, width }) => {
   let errors: jest.SpyInstance;
   let warnings: jest.SpyInstance;
   const s = strings[language];
+
   beforeEach(() => {
     jest.useFakeTimers();
     jest.clearAllMocks();
     mockPageProps = undefined;
     mockVisibilityRenders.length = 0;
     mockWordCounts = [3, 2];
-    Object.assign(mockSettings, {
+    mockSettings = makeSettings({
       uiLanguage: language,
       isRTL: language === "ar",
       isDark: false,
@@ -191,13 +162,11 @@ describe.each(cases)("Hifz owner $language/$width", ({ language, width }) => {
       hifzAutoDelayMs: 1000,
       hifzAutoAdvancePage: false,
     });
-    Dimensions.set({
-      window: { width, height: 850, scale: 1, fontScale: 1 },
-      screen: { width, height: 850, scale: 1, fontScale: 1 },
-    });
+    Dimensions.set({ window: { width, height: 850, scale: 1, fontScale: 1 }, screen: { width, height: 850, scale: 1, fontScale: 1 } });
     errors = jest.spyOn(console, "error").mockImplementation(() => undefined);
     warnings = jest.spyOn(console, "warn").mockImplementation(() => undefined);
   });
+
   afterEach(() => {
     cleanup();
     expect(mockForbidden).not.toHaveBeenCalled();
@@ -208,62 +177,49 @@ describe.each(cases)("Hifz owner $language/$width", ({ language, width }) => {
     jest.useRealTimers();
     Dimensions.set({ window: originalWindow, screen: originalScreen });
   });
+
+  const hideToggle = (view: ReturnType<typeof render>) =>
+    view.queryByLabelText(s.readerHideAyahText) ?? view.queryByLabelText(s.readerShowAyahText) ?? view.getByLabelText(s.revealPageMode);
+  const press = (view: ReturnType<typeof render>, name: string) => fireEvent.press(view.getByRole("button", { name }));
+  const tick = async (ms = 1000) => {
+    await act(async () => {
+      jest.advanceTimersByTime(ms);
+    });
+  };
   async function open(enable = true) {
     const view = render(<MushafScreen />, { wrapper: Wrapper });
     await act(async () => {});
     if (enable) fireEvent.press(hideToggle(view));
     return view;
   }
-  // The shared eye toolbar button: verse view names what it does next, page view is the reveal mode.
-  function hideToggle(view: ReturnType<typeof render>) {
-    return (
-      view.queryByLabelText(s.readerHideAyahText) ??
-      view.queryByLabelText(s.readerShowAyahText) ??
-      view.getByLabelText(s.revealPageMode)
-    );
-  }
-  function press(view: ReturnType<typeof render>, label: string) {
-    fireEvent.press(view.getByRole("button", { name: label }));
-  }
-  async function tick(ms = 1000) {
-    await act(async () => {
-      jest.advanceTimersByTime(ms);
-    });
-  }
 
-  it("starts disabled and enables with a blank page", async () => {
+  it("enables blank, steps manual next/previous, pauses on manual next, and retains partial progress on pause/resume", async () => {
     const view = await open(false);
     expect(page().hifzVisibility).toBeNull();
     fireEvent.press(hideToggle(view));
     expect(progress()).toEqual(hidden);
     expect(view.getByRole("button", { name: s.hifzHidePreviousAyah })).toBeDisabled();
     expect(view.getByRole("button", { name: s.hifzRevealNextAyah })).toBeEnabled();
-  });
-  it("manual next reveals whole ayahs and clamps at the final ayah", async () => {
-    const view = await open();
-    press(view, s.hifzRevealNextAyah);
-    expect(progress()).toEqual({ ...hidden, revealedAyahCount: 1 });
-    press(view, s.hifzRevealNextAyah);
-    expect(progress()).toEqual({ ...hidden, revealedAyahCount: 2 });
-    expect(view.getByRole("button", { name: s.hifzRevealNextAyah })).toBeDisabled();
-    press(view, s.hifzRevealNextAyah);
-    expect(progress().revealedAyahCount).toBe(2);
-  });
-  it("Play reveals the first word at once, then manual next completes that ayah and pauses", async () => {
-    const view = await open();
+
+    // Play reveals first word at once; pause/resume retains partial progress.
     press(view, s.hifzContinueAutoReveal);
     expect(progress()).toEqual({ ...hidden, activeAyahKey: "1:1", activeVisibleWordCount: 1 });
     await tick(999);
     expect(progress()).toEqual({ ...hidden, activeAyahKey: "1:1", activeVisibleWordCount: 1 });
+    press(view, s.hifzPauseAutoReveal);
+    await tick(2000);
+    expect(progress().activeVisibleWordCount).toBe(1);
+    press(view, s.hifzContinueAutoReveal);
+    expect(progress().activeVisibleWordCount).toBe(2);
+
+    // Manual next completes active ayah and pauses auto-reveal.
     press(view, s.hifzRevealNextAyah);
     expect(progress()).toEqual({ ...hidden, revealedAyahCount: 1 });
     await tick(4000);
     expect(progress().revealedAyahCount).toBe(1);
     expect(view.getByRole("button", { name: s.hifzContinueAutoReveal })).toBeOnTheScreen();
-  });
-  it("previous clears a partial ayah before decrementing fully revealed ayahs", async () => {
-    const view = await open();
-    press(view, s.hifzRevealNextAyah);
+
+    // Previous clears partial ayah before decrementing revealed count.
     press(view, s.hifzContinueAutoReveal);
     expect(progress()).toEqual({ ...hidden, revealedAyahCount: 1, activeAyahKey: "1:2", activeVisibleWordCount: 1 });
     press(view, s.hifzHidePreviousAyah);
@@ -271,107 +227,112 @@ describe.each(cases)("Hifz owner $language/$width", ({ language, width }) => {
     press(view, s.hifzHidePreviousAyah);
     expect(progress()).toEqual(hidden);
     expect(view.getByRole("button", { name: s.hifzHidePreviousAyah })).toBeDisabled();
+
+    // Manual next clamps at final ayah.
+    press(view, s.hifzRevealNextAyah);
+    press(view, s.hifzRevealNextAyah);
+    expect(progress()).toEqual({ ...hidden, revealedAyahCount: 2 });
+    expect(view.getByRole("button", { name: s.hifzRevealNextAyah })).toBeDisabled();
+    press(view, s.hifzRevealNextAyah);
+    expect(progress().revealedAyahCount).toBe(2);
   });
-  it("zero-word ayahs complete on one tick without inventing a visible word", async () => {
+
+  it("skips zero-word ayahs during auto-reveal", async () => {
     mockWordCounts = [0, 2];
-    const view = await open();
-    press(view, s.hifzContinueAutoReveal);
+    const v1 = await open();
+    press(v1, s.hifzContinueAutoReveal);
     expect(progress()).toEqual({ ...hidden, revealedAyahCount: 1 });
     await tick();
     expect(progress()).toEqual({ ...hidden, revealedAyahCount: 1, activeAyahKey: "1:2", activeVisibleWordCount: 1 });
     await tick();
     expect(progress()).toEqual({ ...hidden, revealedAyahCount: 2 });
-    expect(view.getByText(s.revealPageDone)).toBeOnTheScreen();
+    expect(v1.getByText(s.revealPageDone)).toBeOnTheScreen();
   });
-  it("empty pages keep auto running without progress or navigation", async () => {
+
+  it("stays idle on empty pages without advancing", async () => {
     mockWordCounts = [];
-    const view = await open();
-    press(view, s.hifzContinueAutoReveal);
+    const v2 = await open();
+    press(v2, s.hifzContinueAutoReveal);
     await tick(3000);
     expect(progress()).toEqual(hidden);
     expect(mockGoToPage).not.toHaveBeenCalled();
-    expect(view.getByRole("button", { name: s.hifzPauseAutoReveal })).toBeOnTheScreen();
+    expect(v2.getByRole("button", { name: s.hifzPauseAutoReveal })).toBeOnTheScreen();
   });
-  it("completion stops immediately when automatic page advance is disabled", async () => {
-    mockWordCounts = [1];
-    const view = await open();
-    press(view, s.hifzContinueAutoReveal);
+
+  it("does not auto-advance after manual next-word completion", async () => {
+    mockSettings.hifzAutoAdvancePage = true;
+    mockWordCounts = [2];
+    const v3 = await open();
+    press(v3, s.revealNextWord);
+    expect(progress()).toEqual({ ...hidden, activeAyahKey: "1:1", activeVisibleWordCount: 1 });
+    press(v3, s.revealNextWord);
     expect(progress()).toEqual({ ...hidden, revealedAyahCount: 1 });
-    // Page end: Play gives way to Page revealed, Repeat and Next page.
-    expect(view.queryByRole("button", { name: s.hifzContinueAutoReveal })).toBeNull();
-    expect(view.getByText(s.revealPageDone)).toBeOnTheScreen();
-    expect(view.getByRole("button", { name: s.revealNextPage })).toBeOnTheScreen();
     await tick(3000);
     expect(mockGoToPage).not.toHaveBeenCalled();
+    expect(v3.getByText(s.revealPageDone)).toBeOnTheScreen();
+  });
 
-    press(view, s.revealRepeatPage);
+  it("handles manual page completion repeat and next", async () => {
+    mockWordCounts = [1];
+    const v1 = await open();
+    press(v1, s.hifzContinueAutoReveal);
+    expect(progress()).toEqual({ ...hidden, revealedAyahCount: 1 });
+    expect(v1.queryByRole("button", { name: s.hifzContinueAutoReveal })).toBeNull();
+    expect(v1.getByText(s.revealPageDone)).toBeOnTheScreen();
+    expect(v1.getByRole("button", { name: s.revealNextPage })).toBeOnTheScreen();
+    await tick(3000);
+    expect(mockGoToPage).not.toHaveBeenCalled();
+    press(v1, s.revealRepeatPage);
     expect(progress()).toEqual(hidden);
-    expect(view.getByRole("button", { name: s.hifzContinueAutoReveal })).toBeOnTheScreen();
-
-    press(view, s.hifzRevealNextAyah);
-    press(view, s.revealNextPage);
+    expect(v1.getByRole("button", { name: s.hifzContinueAutoReveal })).toBeOnTheScreen();
+    press(v1, s.hifzRevealNextAyah);
+    press(v1, s.revealNextPage);
     await act(async () => {});
     expect(mockGoToPage).toHaveBeenCalledWith(2);
     expect(progress()).toEqual(hidden);
   });
-  it("automatic page advance preserves the final revealed tick then resets on the next tick", async () => {
-    mockSettings.hifzAutoAdvancePage = true;
+
+  it("handles auto-advance page completion and page 604 cap", async () => {
     mockWordCounts = [1];
-    const view = await open();
-    press(view, s.hifzContinueAutoReveal);
-    expect(page().currentPage).toBe(1);
-    expect(progress().revealedAyahCount).toBe(1);
+    mockSettings.hifzAutoAdvancePage = true;
+    const v2 = await open();
+    press(v2, s.hifzContinueAutoReveal);
+    expect([page().currentPage, progress().revealedAyahCount]).toEqual([1, 1]);
     expect(mockGoToPage).not.toHaveBeenCalled();
-    expect(view.getByRole("button", { name: s.hifzPauseAutoReveal })).toBeOnTheScreen();
+    expect(v2.getByRole("button", { name: s.hifzPauseAutoReveal })).toBeOnTheScreen();
     await tick();
     expect(mockGoToPage).toHaveBeenCalledTimes(1);
     expect(mockGoToPage).toHaveBeenCalledWith(2);
     expect(page().currentPage).toBe(2);
     expect(progress()).toEqual(hidden);
-    expect(view.getByRole("button", { name: s.hifzPauseAutoReveal })).toBeOnTheScreen();
-  });
-  it("page 604 stops on the final reveal instead of scheduling page 605", async () => {
-    mockSettings.hifzAutoAdvancePage = true;
-    mockWordCounts = [1];
-    const view = await open();
-    await act(async () => {
-      page().onPageChange(604);
-    });
-    press(view, s.hifzContinueAutoReveal);
-    expect(progress().revealedAyahCount).toBe(1);
-    expect(page().currentPage).toBe(604);
-    expect(view.getByRole("button", { name: s.revealRepeatPage })).toBeOnTheScreen();
-    expect(view.queryByRole("button", { name: s.revealNextPage })).toBeNull();
+    expect(v2.getByRole("button", { name: s.hifzPauseAutoReveal })).toBeOnTheScreen();
+
+    // Page 604 stops instead of advancing to 605.
+    mockGoToPage.mockClear();
+    await act(async () => page().onPageChange(604));
+    press(v2, s.hifzContinueAutoReveal);
+    expect([progress().revealedAyahCount, page().currentPage]).toEqual([1, 604]);
+    expect(v2.getByRole("button", { name: s.revealRepeatPage })).toBeOnTheScreen();
+    expect(v2.queryByRole("button", { name: s.revealNextPage })).toBeNull();
     await tick(3000);
     expect(mockGoToPage).not.toHaveBeenCalled();
   });
-  it("manual page changes reset progress and stop automatic reveal", async () => {
+
+  it("resets on manual page change, clears on disable, and clears pending timers on unmount", async () => {
     const view = await open();
     press(view, s.hifzRevealNextAyah);
     press(view, s.hifzContinueAutoReveal);
     expect(progress()).toEqual({ revealedAyahCount: 1, activeAyahKey: "1:2", activeVisibleWordCount: 1 });
-    await act(async () => {
-      page().onPageChange(3);
-    });
-    const nextPageRenders = mockVisibilityRenders.filter((visibility) => visibility.page === 3);
-    expect(nextPageRenders.length).toBeGreaterThan(0);
-    for (const visibility of nextPageRenders) expect(visibility).toMatchObject(hidden);
+    await act(async () => page().onPageChange(3));
+    const nextRenders = mockVisibilityRenders.filter((v) => v.page === 3);
+    expect(nextRenders.length).toBeGreaterThan(0);
+    for (const v of nextRenders) expect(v).toMatchObject(hidden);
     expect(progress()).toEqual(hidden);
     expect(view.getByRole("button", { name: s.hifzContinueAutoReveal })).toBeOnTheScreen();
     await tick(2000);
     expect(progress()).toEqual(hidden);
-  });
-  it("pause and resume retain partial progress", async () => {
-    const view = await open();
-    press(view, s.hifzContinueAutoReveal);
-    press(view, s.hifzPauseAutoReveal);
-    await tick(2000);
-    expect(progress().activeVisibleWordCount).toBe(1);
-    press(view, s.hifzContinueAutoReveal);
-    expect(progress().activeVisibleWordCount).toBe(2);
-  });
-  it("disabling Hifz clears progress and timers before re-enabling", async () => {
-    const view = await open();
+
+    // Disable clears progress & timers before re-enabling.
     press(view, s.hifzContinueAutoReveal);
     await tick();
     fireEvent.press(hideToggle(view));
@@ -380,26 +341,11 @@ describe.each(cases)("Hifz owner $language/$width", ({ language, width }) => {
     fireEvent.press(hideToggle(view));
     expect(progress()).toEqual(hidden);
     expect(view.getByRole("button", { name: s.hifzContinueAutoReveal })).toBeOnTheScreen();
-  });
-  it("next word steps one word by hand without completing or advancing the page", async () => {
-    mockSettings.hifzAutoAdvancePage = true;
-    mockWordCounts = [2];
-    const view = await open();
-    press(view, s.revealNextWord);
-    expect(progress()).toEqual({ ...hidden, activeAyahKey: "1:1", activeVisibleWordCount: 1 });
-    press(view, s.revealNextWord);
-    expect(progress()).toEqual({ ...hidden, revealedAyahCount: 1 });
-    await tick(3000);
-    expect(mockGoToPage).not.toHaveBeenCalled();
-    expect(view.getByText(s.revealPageDone)).toBeOnTheScreen();
-  });
-  it("unmount clears pending timers", async () => {
-    const view = await open();
+
+    // Unmount clears pending timers.
     press(view, s.hifzContinueAutoReveal);
     await tick();
     view.unmount();
-    // React act queues a microtask that Jest includes in its timer count.
-    // Drain jobs without advancing any timeout or interval before checking cleanup.
     jest.runAllTicks();
     expect(jest.getTimerCount()).toBe(0);
   });

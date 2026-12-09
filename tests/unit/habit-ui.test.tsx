@@ -1,33 +1,24 @@
 import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
-import { DropdownMenu, type DropdownMenuItem } from "@/components/ui/DropdownMenu";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StyleSheet, Text } from "react-native";
 import { HabitBreakSheet } from "@/components/habit/HabitBreakSheet";
 import { OffAppToast } from "@/components/habit/OffAppToast";
-import { offAppQueue } from "@/lib/habit/off-app-queue";
-import { WirdExtras } from "@/components/habit/WirdExtras";
-import { formatShortDate, WirdStreakCard } from "@/components/habit/WirdStreakCard";
-import { addDays, atLocalTime, localDateOf, weekdayOf } from "@/lib/habit/dates";
-import { makeUpCutoffFor } from "@/lib/habit/cutoff";
-import { DEFAULT_WIRD_MINIMUM } from "@/lib/habit/minimum";
-import { EXCUSE_DAYS_AHEAD, EXCUSE_DAYS_BACK, readHabitDayRow, type HabitOverview } from "@/lib/habit/queries";
-import { DEFAULT_HABIT_RULES } from "@/lib/habit/rules-date";
-import { buildHabitSnapshot } from "@/lib/habit/snapshot";
-import type { DayStatus, HabitDay } from "@/lib/habit/types";
-import type { Weekday } from "@/lib/habit/rest-days";
-import { strings } from "@/lib/i18n/strings";
-import { DirectionProvider } from "@/lib/ui/direction";
-import { openOutboxDatabase, type OutboxDatabase } from "@/tests/jest/outbox-sqlite";
-import { celebratedKey, minimumFor, parseHabitSettings, readHabitSettings } from "@/lib/habit/settings";
-import { WirdSettingsSection } from "@/components/habit/WirdSettingsSection";
 import { streakRuleLines } from "@/components/habit/StreakRulesSheet";
-import { useAuthStore } from "@/lib/auth/store";
-import { logEngagement, readEngagementLog } from "@/lib/engagement/log";
-import { markExcusedDays, readExcusedDays } from "@/lib/habit/queries";
-import { removeAccountExcuseReasons } from "@/lib/habit/excuse-account";
 import { WelcomeBackHomeCard } from "@/components/habit/WelcomeBackHomeCard";
+import { WirdExtras } from "@/components/habit/WirdExtras";
+import { WirdSettingsSection } from "@/components/habit/WirdSettingsSection";
+import { formatShortDate, WirdStreakCard } from "@/components/habit/WirdStreakCard";
+import { DropdownMenu, type DropdownMenuItem } from "@/components/ui/DropdownMenu";
+import { useAuthStore } from "@/lib/auth/store";
+import type { AppDatabase } from "@/lib/database/types";
 import { COPY_META, type CopyMeta } from "@/lib/engagement/copy-meta";
+import { formatClockTime } from "@/lib/engagement/home-card";
+import { buildHomeCard, type HomeCardBuild, type HomeCardContext } from "@/lib/engagement/home-load";
+import { logEngagement, readEngagementLog } from "@/lib/engagement/log";
+import { fullWeekKey, GRACE_MOMENT_KEY } from "@/lib/engagement/missed-moments";
+import { monthGoalForSettings } from "@/lib/engagement/month";
+import { useHomeCard, type HomeCardInputs } from "@/lib/engagement/use-home-card";
 import {
   elsewhereBackShows,
   lighterChoice,
@@ -41,22 +32,34 @@ import {
   welcomeBackTier,
   type WelcomeBackInput,
 } from "@/lib/engagement/welcome-back";
-import { readReminderPrefs, writeReminderPref } from "@/lib/notifications/settings";
-import type { LighterStart, WirdMinimum } from "@/lib/habit/minimum";
-import { zaytMoment } from "@/lib/zayt/machine";
-import { homeZaytHolder } from "@/lib/zayt/presentation";
-import { buildHomeCard, type HomeCardBuild, type HomeCardContext } from "@/lib/engagement/home-load";
-import { monthGoalForSettings } from "@/lib/engagement/month";
-import { useHomeCard, type HomeCardInputs } from "@/lib/engagement/use-home-card";
-import type { AppDatabase } from "@/lib/database/types";
-import { formatClockTime } from "@/lib/engagement/home-card";
-import { fullWeekKey, GRACE_MOMENT_KEY } from "@/lib/engagement/missed-moments";
+import { makeUpCutoffFor } from "@/lib/habit/cutoff";
+import { addDays, atLocalTime, localDateOf, weekdayOf } from "@/lib/habit/dates";
+import { removeAccountExcuseReasons } from "@/lib/habit/excuse-account";
+import { DEFAULT_WIRD_MINIMUM, type LighterStart, type WirdMinimum } from "@/lib/habit/minimum";
+import { offAppQueue } from "@/lib/habit/off-app-queue";
+import {
+  EXCUSE_DAYS_AHEAD,
+  EXCUSE_DAYS_BACK,
+  markExcusedDays,
+  readExcusedDays,
+  readHabitDayRow,
+  type HabitOverview,
+} from "@/lib/habit/queries";
+import type { Weekday } from "@/lib/habit/rest-days";
+import { DEFAULT_HABIT_RULES } from "@/lib/habit/rules-date";
+import { celebratedKey, minimumFor, parseHabitSettings, readHabitSettings } from "@/lib/habit/settings";
+import { buildHabitSnapshot } from "@/lib/habit/snapshot";
+import type { DayStatus, HabitDay } from "@/lib/habit/types";
+import { strings } from "@/lib/i18n/strings";
 import { deviceClock } from "@/lib/notifications/clock";
+import { readReminderPrefs, writeReminderPref } from "@/lib/notifications/settings";
 import { DEFAULT_REMINDER_PREFS } from "@/lib/notifications/types";
 import { createPrayerTimesLookup } from "@/lib/prayer/times";
+import { DirectionProvider } from "@/lib/ui/direction";
+import { zaytMoment } from "@/lib/zayt/machine";
+import { homeZaytHolder } from "@/lib/zayt/presentation";
+import { openOutboxDatabase, type OutboxDatabase } from "@/tests/jest/outbox-sqlite";
 
-// INT-02: the live Home Zayt cases swap in a counting rig and a poster that reports itself drawn.
-// Every other case keeps the real modules.
 let mockLiveZayt = false;
 const mockRig = { mounts: 0, unmounts: 0, scenes: [] as import("@/components/zayt/rig-types").ZaytScene[] };
 jest.mock("@/components/zayt/ZaytRig", () => {
@@ -97,7 +100,6 @@ jest.mock("expo-image", () => {
   }
   return { ...actual, Image: DrawnImage };
 });
-// Jest runs as iOS, which keeps posters; the live cases stand in for Android, which passes the gate.
 jest.mock("@/lib/zayt/animations", () => {
   const actual = jest.requireActual<typeof import("@/lib/zayt/animations")>("@/lib/zayt/animations");
   return { ...actual, zaytMotionAllowed: (os: import("react-native").PlatformOSType) => mockLiveZayt || actual.zaytMotionAllowed(os) };
@@ -106,7 +108,6 @@ jest.mock("@/lib/habit/excuse-account", () => ({ removeAccountExcuseReasons: jes
 jest.mock("@/lib/notifications/permission", () => ({
   getNotificationPermission: jest.fn(async () => ({ status: "denied", canAskAgain: true })),
 }));
-
 const mockSettings = {
   isDark: false,
   isRTL: false,
@@ -115,17 +116,28 @@ const mockSettings = {
   effectiveTheme: "white",
   themeColors: { surfaceHigh: "#eeeeee", surfaceMid: "#f4f4f4" },
 };
-jest.mock("@/lib/settings/context", () => {
-  const actual = jest.requireActual<typeof import("@/lib/settings/context")>("@/lib/settings/context");
-  return { ...actual, useSettings: () => mockSettings };
-});
+jest.mock("@/lib/settings/context", () => ({
+  ...jest.requireActual<typeof import("@/lib/settings/context")>("@/lib/settings/context"),
+  useSettings: () => mockSettings,
+}));
 
 const TODAY = "2026-11-13";
-const afternoon = atLocalTime(TODAY, 15 * 60);
+const at = (minutes: number) => atLocalTime(TODAY, minutes);
+const afternoon = at(15 * 60);
+const morning = at(9 * 60);
+const SAFE_METRICS = {
+  frame: { x: 0, y: 0, width: 390, height: 844 },
+  insets: { top: 0, left: 0, right: 0, bottom: 0 },
+};
 
-function run(last: string, length: number, status: DayStatus = "done"): HabitDay[] {
-  return Array.from({ length }, (_, i) => ({ localDate: addDays(last, -(length - 1 - i)), status, fullMet: false }));
-}
+const wrapUi = (node: React.ReactNode, language: "en" | "ar" = "en") => (
+  <SafeAreaProvider initialMetrics={SAFE_METRICS}>
+    <DirectionProvider dir={language === "ar" ? "rtl" : "ltr"}>{node}</DirectionProvider>
+  </SafeAreaProvider>
+);
+
+const run = (last: string, length: number, status: DayStatus = "done"): HabitDay[] =>
+  Array.from({ length }, (_, i) => ({ localDate: addDays(last, -(length - 1 - i)), status, fullMet: false }));
 
 function overview(days: HabitDay[], extra: Partial<HabitOverview> = {}, now = afternoon): HabitOverview {
   const snapshot = buildHabitSnapshot({
@@ -194,273 +206,206 @@ function homeCard(
   });
 }
 
-function renderCard(
-  value: HabitOverview,
-  language: "en" | "ar" = "en",
-  handlers: Partial<React.ComponentProps<typeof WirdStreakCard>> = {},
-  build: Parameters<typeof homeCard>[2] = {},
-  now = afternoon,
-) {
-  return render(cardTree(value, language, homeCard(value, language, { now, ...build }).model, handlers));
-}
-
-/** The streak card for a built model, so a test can rerender it with a rebuilt one. */
 function cardTree(
   value: HabitOverview,
   language: "en" | "ar",
   model: ReturnType<typeof homeCard>["model"],
   handlers: Partial<React.ComponentProps<typeof WirdStreakCard>> = {},
 ) {
-  return (
-    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
-    <DirectionProvider dir={language === "ar" ? "rtl" : "ltr"}>
-      <WirdStreakCard
-        model={model}
-        overview={value}
-        language={language}
-        isDark={false}
-        s={strings[language]}
-        zaytHere
-        onDismissGraceNote={jest.fn()}
-        onOpenBreak={jest.fn()}
-        onDeclineEarnBack={jest.fn(async () => {})}
-        onFinishStrong={jest.fn(async () => {})}
-        rulesMinimum={{ unit: "pages", pages: 1 }}
-        rulesCutoff="12:30 PM"
-        {...handlers}
-      />
-    </DirectionProvider>
-    </SafeAreaProvider>
+  return wrapUi(
+    <WirdStreakCard
+      model={model}
+      overview={value}
+      language={language}
+      isDark={false}
+      s={strings[language]}
+      zaytHere
+      onDismissGraceNote={jest.fn()}
+      onOpenBreak={jest.fn()}
+      onDeclineEarnBack={jest.fn(async () => {})}
+      onFinishStrong={jest.fn(async () => {})}
+      rulesMinimum={{ unit: "pages", pages: 1 }}
+      rulesCutoff="12:30 PM"
+      {...handlers}
+    />,
+    language,
   );
 }
 
-describe("Home's first and returning weeks", () => {
-  it("headlines the known revision portion and keeps the minimum distinct", () => {
-    const base = overview(run(addDays(TODAY, -1), 4));
-    const value = { ...base, settings: { ...base.settings, hafiz: true } };
-    expect(homeCard(value, "en", { planLeft: { unit: "pages", pages: 20 } }).model.message.text).toMatch(/20 pages.*minimum/i);
-    expect(homeCard(value, "ar", { planLeft: { unit: "ayahs", ayahs: 7 } }).model.message.text).toContain("٧ آيات");
-    expect(homeCard(value, "en", { planLeft: null }).model.message.key).not.toBe("home.revision");
-  });
+const renderCard = (
+  value: HabitOverview,
+  language: "en" | "ar" = "en",
+  handlers: Partial<React.ComponentProps<typeof WirdStreakCard>> = {},
+  build: Parameters<typeof homeCard>[2] = {},
+  now = afternoon,
+) => render(cardTree(value, language, homeCard(value, language, { now, ...build }).model, handlers));
 
-  it("uses lifetime practice days through a break, and expires the initial arc after setup", () => {
+const menuItems = (view: ReturnType<typeof renderCard>) => view.UNSAFE_getByType(DropdownMenu).props.items as DropdownMenuItem[];
+
+describe("Home weeks, setup date, notes, and owed moments", () => {
+  it("builds first/returning week strips, revision headlines, protected milestone, and month ring parity (2.4, D-36)", async () => {
+    const hafiz = { ...overview(run(addDays(TODAY, -1), 4)), settings: { ...overview([]).settings, hafiz: true } };
+    expect(homeCard(hafiz, "en", { planLeft: { unit: "pages", pages: 20 } }).model.message.text).toMatch(/20 pages.*minimum/i);
+    expect(homeCard(hafiz, "ar", { planLeft: { unit: "ayahs", ayahs: 7 } }).model.message.text).toContain("٧ آيات");
+    expect(homeCard(hafiz, "en", { planLeft: null }).model.message.key).not.toBe("home.revision");
+
     const history = [...run(addDays(TODAY, -4), 2), ...run(TODAY, 1)];
-    const { week } = homeCard(overview(history)).model;
-    expect(week?.label.key).toBe("home.firstweek.strip");
-    expect(week?.kept).toEqual([true, true, true, false, false, false, false]);
+    expect(homeCard(overview(history)).model.week).toMatchObject({
+      label: { key: "home.firstweek.strip" },
+      kept: [true, true, true, false, false, false, false],
+    });
     expect(homeCard(overview(history), "en", { setupDate: addDays(TODAY, -22) }).model.week).toBeNull();
-  });
-  it("celebrates a protected streak without saying each day was practised", () => {
-    const days = [...run(addDays(TODAY, -2), 1), ...run(addDays(TODAY, -1), 1, "grace"), ...run(TODAY, 1)];
-    const card = homeCard(overview(days), "en", { showZayt: true });
-    // GR1-01: the title names the streak once; the message and Zayt's line do not repeat it.
-    expect(card.model.title.text).toBe("Streak: 3 days");
-    expect(card.model.message.text).toBe("A new milestone today.");
-    expect(card.model.zayt?.speech?.text).not.toMatch(/in a row|3 days/);
-  });
-  it("marks actual practice on a returning week, including a miss between two kept days", () => {
-    const history = [...run(addDays(TODAY, -24), 10), ...run(addDays(TODAY, -2), 1), ...run(TODAY, 1)];
-    const { week } = homeCard(overview(history)).model;
-    expect(week?.label.key).toBe("home.return.strip");
-    expect(week?.kept).toEqual([true, false, true, false, false, false, false]);
-  });
-});
-describe("Home's setup date and month ring (2.4, D-36)", () => {
-  // Session end, the widget and the planner call monthGoalForSettings with the settings alone.
-  const otherSurfaces = (value: HabitOverview) =>
-    monthGoalForSettings({ days: value.days, date: TODAY, settings: value.settings, language: "en", hijri: () => null })!;
-  const withSetup = (days: HabitDay[], setupDate: string) => {
-    const value = overview(days);
-    return { ...value, settings: { ...value.settings, setupDate } };
-  };
 
-  it("counts the same month as the other surfaces for a learner who started mid-month", () => {
-    const value = withSetup(run(addDays(TODAY, -1), 8), "2026-11-01");
-    const goal = otherSurfaces(value);
-    expect([goal.count, goal.target]).toEqual([8, 24]);
-    expect(homeCard(value).model.month!.line.text).toBe(`This month: ${goal.count} of ${goal.target} wird days.`);
-  });
+    const prot = homeCard(overview([...run(addDays(TODAY, -2), 1), ...run(addDays(TODAY, -1), 1, "grace"), ...run(TODAY, 1)]), "en", { showZayt: true });
+    expect(prot.model.title.text).toBe("Streak: 3 days");
+    expect(prot.model.message.text).toBe("A new milestone today.");
+    expect(prot.model.zayt?.speech?.text).not.toMatch(/in a row|3 days/);
 
-  it("keeps practice before a restored onboarding date in the month on every surface", () => {
-    const value = withSetup(run(addDays(TODAY, -1), 12), TODAY);
-    const goal = otherSurfaces(value);
-    expect([goal.count, goal.target]).toEqual([12, 24]);
-    expect(homeCard(value).model.month!.line.text).toBe(`This month: ${goal.count} of ${goal.target} wird days.`);
-  });
-
-  describe("readHabitSettings", () => {
-    let store: OutboxDatabase;
-    beforeEach(async () => {
-      store = await openOutboxDatabase();
-    });
-    afterEach(async () => {
-      await store.close();
-    });
-    const put = (key: string, updatedAt: string) =>
-      store.sql
-        .prepare("INSERT OR REPLACE INTO user_settings (key, value, updated_at, deleted_at) VALUES (?, 'true', ?, NULL)")
-        .run(key, updatedAt);
-
-    it("dates setup from this onboarding, not from a restore that rewrote onboarding_completed", async () => {
-      put("habit_engagement_onboarded", "2026-10-02T12:00:00.000Z");
-      put("onboarding_completed", "2026-11-13T12:00:00.000Z");
-      expect((await readHabitSettings(store.db)).setupDate).toBe("2026-10-02");
+    const ret = [...run(addDays(TODAY, -24), 10), ...run(addDays(TODAY, -2), 1), ...run(TODAY, 1)];
+    expect(homeCard(overview(ret)).model.week).toMatchObject({
+      label: { key: "home.return.strip" },
+      kept: [true, false, true, false, false, false, false],
     });
 
-    it("leaves an older account without the engagement flag to the first habit day", async () => {
+    const other = (v: HabitOverview) => monthGoalForSettings({ days: v.days, date: TODAY, settings: v.settings, language: "en", hijri: () => null })!;
+    for (const [len, setupDate] of [[8, "2026-11-01"], [12, TODAY]] as const) {
+      const base = overview(run(addDays(TODAY, -1), len));
+      const v = { ...base, settings: { ...base.settings, setupDate } };
+      const goal = other(v);
+      expect([goal.count, goal.target]).toEqual([len, 24]);
+      expect(homeCard(v).model.month!.line.text).toBe(`This month: ${goal.count} of ${goal.target} wird days.`);
+    }
+
+    const store = await openOutboxDatabase();
+    try {
+      const put = (key: string, updatedAt: string) =>
+        store.sql.prepare("INSERT OR REPLACE INTO user_settings (key, value, updated_at, deleted_at) VALUES (?, 'true', ?, NULL)").run(key, updatedAt);
       put("onboarding_completed", "2026-11-13T12:00:00.000Z");
       expect((await readHabitSettings(store.db)).setupDate).toBeNull();
-    });
-  });
-});
-
-describe("Home's after-miss and after-first-week notes", () => {
-  // The month ring is off so its intro, another once-note, does not take the day's slot.
-  const keys = (days: HabitDay[], now = afternoon) => {
-    const value = overview(days, {}, now);
-    return homeCard({ ...value, settings: { ...value.settings, monthGoal: null } }, "en", { now }).model.notes.map(
-      (note) => note.key,
-    );
-  };
-  const morning = atLocalTime(TODAY, 9 * 60);
-
-  it("echoes the next step after the first miss that follows a run of 14 or more", () => {
-    // Yesterday covered by grace after a 14-day run.
-    expect(keys([...run(addDays(TODAY, -2), 14), ...run(addDays(TODAY, -1), 1, "grace")])).toContain("home.afterMiss");
-    // Yesterday missed outright after a 14-day run, while its make-up is open.
-    expect(keys(run(addDays(TODAY, -2), 14), morning)).toContain("home.afterMiss");
-    // A 13-day run is under the two-week milestone.
-    expect(keys([...run(addDays(TODAY, -2), 13), ...run(addDays(TODAY, -1), 1, "grace")])).not.toContain("home.afterMiss");
-    expect(keys(run(addDays(TODAY, -2), 13), morning)).not.toContain("home.afterMiss");
-    // Practised yesterday: no miss.
-    expect(keys(run(addDays(TODAY, -1), 15))).not.toContain("home.afterMiss");
+      put("habit_engagement_onboarded", "2026-10-02T12:00:00.000Z");
+      expect((await readHabitSettings(store.db)).setupDate).toBe("2026-10-02");
+    } finally {
+      await store.close();
+    }
   });
 
-  it("holds the day's once-note for the after-miss line while the resolver loads (GR3 review)", () => {
-    // A 40-day run, then a grace day yesterday: the first miss after two weeks, on lifetime tier 2's
-    // first day, with Zayt on. The after-miss line names the step, so it waits for the resolver.
-    const days = [...run(addDays(TODAY, -2), 40), ...run(addDays(TODAY, -1), 1, "grace")];
-    const value = overview(days);
-    const zayt = { ...value, settings: { ...value.settings, monthGoal: null, showZayt: true } };
-    const pending = homeCard(zayt, "en", { showZayt: true, step: null });
-    expect(pending.model.notes.map((note) => note.key)).not.toContain("home.grow.2");
-    expect(pending.model.firstShown).toEqual([]);
-    // The step arrives with the same notes read: the after-miss line takes the slot, and the tier
-    // story, never recorded, waits for a later day.
-    const filled = homeCard(zayt, "en", { showZayt: true });
-    expect(filled.model.notes.map((note) => note.key)).toContain("home.afterMiss");
-    expect(filled.model.firstShown).toEqual([`firstMiss.${addDays(TODAY, -1)}`]);
-    const tomorrow = homeCard(zayt, "en", {
-      showZayt: true,
-      step: null,
-      context: { notesSeen: { [`firstMiss.${addDays(TODAY, -1)}`]: addDays(TODAY, -1) } },
-    });
-    expect(tomorrow.model.firstShown).toEqual(["grow.2"]);
-    // Without a miss, the pending card shows the tier story at once.
-    const kept = overview(run(addDays(TODAY, -1), 40));
-    const keptZayt = { ...kept, settings: { ...kept.settings, monthGoal: null, showZayt: true } };
-    expect(homeCard(keptZayt, "en", { showZayt: true, step: null }).model.firstShown).toEqual(["grow.2"]);
-  });
-
-  it("does not call a rest weekday a miss", () => {
-    const value = overview(run(addDays(TODAY, -2), 14), {}, morning);
-    const restYesterday = {
-      ...value.settings,
-      monthGoal: null,
-      restWeekdays: { weekdays: [weekdayOf(addDays(TODAY, -1)) as Weekday], from: "2026-01-01", previous: null },
+  it("controls after-miss (GR3 pending hold, rest weekday) and after-first-week notes", () => {
+    const noteKeys = (days: HabitDay[], now = afternoon) => {
+      const v = overview(days, {}, now);
+      return homeCard({ ...v, settings: { ...v.settings, monthGoal: null } }, "en", { now }).model.notes.map((n) => n.key);
     };
-    const card = homeCard({ ...value, settings: restYesterday }, "en", { now: morning });
-    expect(card.model.notes.map((note) => note.key)).not.toContain("home.afterMiss");
-  });
+    expect(noteKeys([...run(addDays(TODAY, -2), 14), ...run(addDays(TODAY, -1), 1, "grace")])).toContain("home.afterMiss");
+    expect(noteKeys(run(addDays(TODAY, -2), 14), morning)).toContain("home.afterMiss");
+    expect(noteKeys([...run(addDays(TODAY, -2), 13), ...run(addDays(TODAY, -1), 1, "grace")])).not.toContain("home.afterMiss");
+    expect(noteKeys(run(addDays(TODAY, -2), 13), morning)).not.toContain("home.afterMiss");
+    expect(noteKeys(run(addDays(TODAY, -1), 15))).not.toContain("home.afterMiss");
 
-  it("suggests the minimum on an open day from the eighth to the thirtieth wird day", () => {
-    expect(keys(run(addDays(TODAY, -1), 7))).not.toContain("home.afterFirstWeek");
-    expect(keys(run(addDays(TODAY, -1), 8))).toContain("home.afterFirstWeek");
-    expect(keys(run(addDays(TODAY, -1), 30))).toContain("home.afterFirstWeek");
-    expect(keys(run(addDays(TODAY, -1), 31))).not.toContain("home.afterFirstWeek");
-    // Done today: the day is not open.
-    expect(keys(run(TODAY, 10))).not.toContain("home.afterFirstWeek");
-  });
-});
+    const zaytDays = [...run(addDays(TODAY, -2), 40), ...run(addDays(TODAY, -1), 1, "grace")];
+    const zayt = { ...overview(zaytDays), settings: { ...overview(zaytDays).settings, monthGoal: null, showZayt: true } };
+    const pending = homeCard(zayt, "en", { showZayt: true, step: null });
+    expect(pending.model.notes.map((n) => n.key)).not.toContain("home.grow.2");
+    expect(pending.model.firstShown).toEqual([]);
+    const filled = homeCard(zayt, "en", { showZayt: true });
+    expect(filled.model.notes.map((n) => n.key)).toContain("home.afterMiss");
+    expect(filled.model.firstShown).toEqual([`firstMiss.${addDays(TODAY, -1)}`]);
+    expect(
+      homeCard(zayt, "en", { showZayt: true, step: null, context: { notesSeen: { [`firstMiss.${addDays(TODAY, -1)}`]: addDays(TODAY, -1) } } }).model
+        .firstShown,
+    ).toEqual(["grow.2"]);
+    const keptZayt = { ...overview(run(addDays(TODAY, -1), 40)), settings: { ...overview([]).settings, monthGoal: null, showZayt: true } };
+    expect(homeCard(keptZayt, "en", { showZayt: true, step: null }).model.firstShown).toEqual(["grow.2"]);
 
-describe("an owed moment on Home (GR2-02)", () => {
-  // TODAY is a Friday: day 30 of this run was Wednesday, and no surface recorded it.
-  const days = [{ localDate: "2026-01-01", status: "done" as const, fullMet: false }, ...run(TODAY, 32)];
-  const value = overview(days);
-  const start = addDays(TODAY, -31);
-  const shown = [celebratedKey(start, 3), celebratedKey(start, 7), celebratedKey(start, 14), celebratedKey("life", 10), GRACE_MOMENT_KEY];
-  const owedRead = (extra: readonly string[] = [], khatm = false) => ({
-    owed: { celebrated: new Set([...shown, ...extra]), read: true, khatm },
+    const restVal = overview(run(addDays(TODAY, -2), 14), {}, morning);
+    const restCard = homeCard(
+      {
+        ...restVal,
+        settings: {
+          ...restVal.settings,
+          monthGoal: null,
+          restWeekdays: { weekdays: [weekdayOf(addDays(TODAY, -1)) as Weekday], from: "2026-01-01", previous: null },
+        },
+      },
+      "en",
+      { now: morning },
+    );
+    expect(restCard.model.notes.map((n) => n.key)).not.toContain("home.afterMiss");
+
+    expect(noteKeys(run(addDays(TODAY, -1), 7))).not.toContain("home.afterFirstWeek");
+    expect(noteKeys(run(addDays(TODAY, -1), 8))).toContain("home.afterFirstWeek");
+    expect(noteKeys(run(addDays(TODAY, -1), 30))).toContain("home.afterFirstWeek");
+    expect(noteKeys(run(addDays(TODAY, -1), 31))).not.toContain("home.afterFirstWeek");
+    expect(noteKeys(run(TODAY, 10))).not.toContain("home.afterFirstWeek");
   });
-  // Every full week of the run is recorded, from Monday (English) and Saturday (Arabic) starts.
-  const weeks = Array.from({ length: 6 }, (_, i) => [
-    fullWeekKey(addDays("2026-10-12", 7 * i)),
-    fullWeekKey(addDays("2026-10-10", 7 * i)),
-  ]).flat();
 
   it.each([
     ["en", "On Wednesday, your streak reached 30 days!"],
     ["ar", "يوم الأربعاء بلغت سلسلتك ٣٠ يومًا!"],
-  ] as const)("shows the milestone with its weekday once, and records its key (%s)", (language, title) => {
+  ] as const)("renders owed milestone, quietCounts (GR3), and owed khatm screen (GR2-02, %s)", (language, title) => {
+    const days = [{ localDate: "2026-01-01", status: "done" as const, fullMet: false }, ...run(TODAY, 32)];
+    const value = overview(days);
+    const start = addDays(TODAY, -31);
+    const shown = [celebratedKey(start, 3), celebratedKey(start, 7), celebratedKey(start, 14), celebratedKey("life", 10), GRACE_MOMENT_KEY];
+    const weeks = Array.from({ length: 6 }, (_, i) => [fullWeekKey(addDays("2026-10-12", 7 * i)), fullWeekKey(addDays("2026-10-10", 7 * i))]).flat();
+    const owedRead = (extra: readonly string[] = [], khatm = false) => ({ owed: { celebrated: new Set([...shown, ...extra]), read: true, khatm } });
+
     const card = homeCard(value, language, { context: owedRead(weeks) });
     expect(card.model.moment?.card?.title.text).toBe(title);
     expect(card.model.moment?.keys).toContain(celebratedKey(start, 30));
-    const view = renderCard(value, language, {}, { context: owedRead(weeks) });
-    expect(view.getByTestId("home-moment")).toBeTruthy();
-    expect(view.getByText(title)).toBeTruthy();
-    view.unmount();
-    // Recorded, or with the celebrations unread, nothing is owed.
+    const v1 = renderCard(value, language, {}, { context: owedRead(weeks) });
+    expect(v1.getByTestId("home-moment")).toBeTruthy();
+    expect(v1.getByText(title)).toBeTruthy();
+    v1.unmount();
     expect(homeCard(value, language, { context: owedRead([...weeks, celebratedKey(start, 30)]) }).model.moment).toBeNull();
     expect(homeCard(value, language, { context: { owed: { celebrated: new Set(), read: false, khatm: false } } }).model.moment).toBeNull();
-  });
 
-  it.each(["en", "ar"] as const)("names the count once in the moment and once in the streak line (GR3, %s)", (language) => {
-    // Zayt on, so the lifetime tier's line would be due today.
     const zayt = { ...value, settings: { ...value.settings, showZayt: true } };
     const quiet = homeCard(zayt, language, { context: owedRead(weeks), showZayt: true });
-    expect(quiet.model.moment?.card).toBeTruthy();
     expect(quiet.model.quietCounts).toBe(true);
     expect(quiet.model.lifetime).toBeNull();
-    expect(quiet.model.notes.filter((note) => note.key.startsWith("home.grow."))).toEqual([]);
-    // Once recorded, the counts come back.
+    expect(quiet.model.notes.filter((n) => n.key.startsWith("home.grow."))).toEqual([]);
     const plain = homeCard(zayt, language, { context: owedRead([...weeks, celebratedKey(start, 30)]), showZayt: true });
     expect(plain.model.quietCounts).toBe(false);
     expect(plain.model.lifetime).not.toBeNull();
-    const view = renderCard(zayt, language, {}, { context: owedRead(weeks), showZayt: true });
-    expect(view.getByTestId("home-moment")).toBeTruthy();
-    expect(view.queryByText(plain.model.lifetime!.text)).toBeNull();
-    view.unmount();
-    // A moment Home still holds from an earlier build keeps them quiet for the day.
-    const held = homeCard(zayt, language, { context: owedRead([...weeks, celebratedKey(start, 30)]), showZayt: true, momentOnScreen: true });
-    expect(held.model.lifetime).toBeNull();
-  });
+    const v2 = renderCard(zayt, language, {}, { context: owedRead(weeks), showZayt: true });
+    expect(v2.getByTestId("home-moment")).toBeTruthy();
+    expect(v2.queryByText(plain.model.lifetime!.text)).toBeNull();
+    v2.unmount();
+    expect(
+      homeCard(zayt, language, { context: owedRead([...weeks, celebratedKey(start, 30)]), showZayt: true, momentOnScreen: true }).model.lifetime,
+    ).toBeNull();
 
-  it.each(["en", "ar"] as const)("opens an owed khatm on its own screen, with the du'a apart (%s)", (language) => {
     const all = [...weeks, celebratedKey(start, 30)];
-    const view = renderCard(value, language, {}, { context: owedRead(all, true) });
-    expect(view.getByTestId("khatm-moment")).toBeTruthy();
-    expect(view.getByText(strings[language]["se.khatm.memorized"])).toBeTruthy();
-    expect(view.getByTestId("session-khatm-dua")).toBeTruthy();
-    expect(view.queryByTestId("home-moment")).toBeNull();
-    fireEvent.press(view.getByText(strings[language]["se.khatm.done"]));
-    expect(view.queryByTestId("khatm-moment")).toBeNull();
-    // The phase timer rebuilds the card from the same context, which still owes the khatm: a new
-    // moment object with the same keys. Done keeps it closed (GR2-02 review).
-    const evening = homeCard(value, language, { now: atLocalTime(TODAY, 19 * 60), context: owedRead(all, true) });
+    const v3 = renderCard(value, language, {}, { context: owedRead(all, true) });
+    expect(v3.getByTestId("khatm-moment")).toBeTruthy();
+    expect(v3.getByText(strings[language]["se.khatm.memorized"])).toBeTruthy();
+    expect(v3.getByTestId("session-khatm-dua")).toBeTruthy();
+    expect(v3.queryByTestId("home-moment")).toBeNull();
+    fireEvent.press(v3.getByText(strings[language]["se.khatm.done"]));
+    expect(v3.queryByTestId("khatm-moment")).toBeNull();
+    const evening = homeCard(value, language, { now: at(19 * 60), context: owedRead(all, true) });
     expect(evening.model.moment?.khatm).toBeTruthy();
-    view.rerender(cardTree(value, language, evening.model));
-    expect(view.queryByTestId("khatm-moment")).toBeNull();
+    v3.rerender(cardTree(value, language, evening.model));
+    expect(v3.queryByTestId("khatm-moment")).toBeNull();
+    v3.unmount();
   });
 });
 
-describe("WirdStreakCard", () => {
+describe("WirdStreakCard and Home streak card model (WP-06, WP-07, WP-21)", () => {
   const s = strings.en;
+  const twelve = run(addDays(TODAY, -1), 12);
+  const doneToday = (fullMet = false): HabitDay[] => [...twelve, { localDate: TODAY, status: "done", fullMet }];
+  const cardAt = (days: HabitDay[], minutes: number, extra: Parameters<typeof homeCard>[2] = {}) =>
+    homeCard(overview(days, {}, at(minutes)), "en", { now: at(minutes), showZayt: true, ...extra });
+  const preds = (key: string) => (COPY_META as Readonly<Record<string, CopyMeta>>)[key]?.preds ?? [];
+  const planned = (value: HabitOverview, extra: Partial<HabitOverview["settings"]> = {}): HabitOverview => ({
+    ...value,
+    settings: { ...value.settings, hasPlan: true, ...extra },
+  });
 
   it.each([
     ["en", "Today's wird is open.", "Today's step: 7 new lines.", "Or any 1 page or 5 minutes", "Minimum: 1 page or 5 minutes"],
     ["ar", "وِرد اليوم مفتوح.", "خطوة اليوم: ٧ أسطر جديدة.", "ويكفي كذلك صفحة واحدة أو ٥ دقائق", "الحد الأدنى: صفحة واحدة أو ٥ دقائق"],
-  ] as const)("names no amount while the resolver loads, then one step and its alternative (GR3, %s)", (language, open, step, other, minimum) => {
-    // A new user: nothing memorized, today's portion has 7 new lines.
+  ] as const)("handles resolver loading, step alternative, and make-up/earn-back minimum (GR3, %s)", (language, open, step, other, minimum) => {
     const empty = overview([]);
     const value = { ...empty, settings: { ...empty.settings, hasPlan: true } };
     const newUser = { newLinesLeft: 7, hasMemorized: false } as const;
@@ -470,226 +415,158 @@ describe("WirdStreakCard", () => {
     const view = render(cardTree(value, language, loading.model));
     expect(view.getByText(open)).toBeTruthy();
     expect(view.getByText(minimum)).toBeTruthy();
-    // The resolver answers: the same card fills the step in, and words the minimum as the other way.
     const ready = homeCard(value, language, { ...newUser, step: { kind: "memorize", href: "/hifz/memorize" } });
     expect(ready.model.minimumOther).toBe(true);
     view.rerender(cardTree(value, language, ready.model));
     expect(view.getByText(step)).toBeTruthy();
     expect(view.getByText(other)).toBeTruthy();
     expect(view.queryByText(minimum)).toBeNull();
-    // A review day names the minimum as its step, so the line still says Minimum.
-    const review = homeCard(overview(run(addDays(TODAY, -1), 12)), language);
-    expect(review.model.minimumOther).toBe(false);
-  });
-
-  it.each([
-    ["en", "Minimum: 1 page or 5 minutes"],
-    ["ar", "الحد الأدنى: صفحة واحدة أو ٥ دقائق"],
-  ] as const)("offers no alternative under a line that names no step (GR3 review, %s)", (language, minimum) => {
-    // A memorize plan with 7 new lines left and nothing memorized; yesterday missed after 5 days.
-    const memorize = { step: { kind: "memorize", href: "/hifz/memorize" }, newLinesLeft: 7, hasMemorized: false } as const;
-    const morning = atLocalTime(TODAY, 9 * 60);
-    const makeUp = overview(run(addDays(TODAY, -2), 5), {}, morning);
-    const card = homeCard(makeUp, language, { ...memorize, now: morning });
-    expect(card.model.dayState).toBe("DAY-MAKEUP");
-    expect(card.model.showMinimum).toBe(true);
-    expect(card.model.minimumOther).toBe(false);
-    const view = render(cardTree(makeUp, language, card.model));
-    expect(view.getByText(minimum)).toBeTruthy();
-    expect(view.queryByText(strings[language].habitMinimumOr.replace(/\{\{.*/, ""), { exact: false })).toBeNull();
     view.unmount();
-    // An earn-back day names its path, not the step.
-    const earnBack = homeCard(overview(run(addDays(TODAY, -3), 9)), language, memorize);
-    expect(earnBack.model.dayState).toBe("DAY-EARNBACK");
-    expect(earnBack.model.showMinimum).toBe(true);
-    expect(earnBack.model.minimumOther).toBe(false);
+    expect(homeCard(overview(twelve), language).model.minimumOther).toBe(false);
+
+    const memorize = { step: { kind: "memorize", href: "/hifz/memorize" }, ...newUser } as const;
+    const makeUp = overview(run(addDays(TODAY, -2), 5), {}, morning);
+    const mCard = homeCard(makeUp, language, { ...memorize, now: morning });
+    expect([mCard.model.dayState, mCard.model.showMinimum, mCard.model.minimumOther]).toEqual(["DAY-MAKEUP", true, false]);
+    const v2 = render(cardTree(makeUp, language, mCard.model));
+    expect(v2.getByText(minimum)).toBeTruthy();
+    expect(v2.queryByText(strings[language].habitMinimumOr.replace(/\{\{.*/, ""), { exact: false })).toBeNull();
+    v2.unmount();
+    const ebCard = homeCard(overview(run(addDays(TODAY, -3), 9)), language, memorize);
+    expect([ebCard.model.dayState, ebCard.model.showMinimum, ebCard.model.minimumOther]).toEqual(["DAY-EARNBACK", true, false]);
   });
 
-  it("names no amount in the stake and make-up lines while the resolver loads (GR3)", () => {
-    const evening = atLocalTime(TODAY, 21 * 60 + 30);
-    const open = overview(run(addDays(TODAY, -1), 40), {}, evening);
-    const card = homeCard(open, "en", { now: evening, step: null });
-    expect(card.model.message.key).toBe("home.open.pending");
-    // With the step known the same evening names the stake and its amount.
-    expect(homeCard(open, "en", { now: evening }).model.message.key).toMatch(/^home\.open\.(graceStake|evening)$/);
-    const morning = atLocalTime(TODAY, 9 * 60);
-    const makeUp = homeCard(overview(run(addDays(TODAY, -2), 40), {}, morning), "en", { now: morning, step: null });
-    expect(makeUp.model.message.text).not.toMatch(/page|minute/);
-    expect(homeCard(overview(run(addDays(TODAY, -2), 40), {}, morning), "en", { now: morning }).model.message.key).toMatch(/^home\.makeup/);
-  });
+  it("renders streak states, pending stake/make-up, rest day (WIRD-12), grace notes (GR1-03), and Arabic nouns", () => {
+    const evening = at(21 * 60 + 30);
+    const open40 = overview(run(addDays(TODAY, -1), 40), {}, evening);
+    expect(homeCard(open40, "en", { now: evening, step: null }).model.message.key).toBe("home.open.pending");
+    expect(homeCard(open40, "en", { now: evening }).model.message.key).toMatch(/^home\.open\.(graceStake|evening)$/);
+    const mu40 = overview(run(addDays(TODAY, -2), 40), {}, morning);
+    expect(homeCard(mu40, "en", { now: morning, step: null }).model.message.text).not.toMatch(/page|minute/);
+    expect(homeCard(mu40, "en", { now: morning }).model.message.key).toMatch(/^home\.makeup/);
 
-  it("shows the alive streak on the at-risk day with progress toward the minimum (STR-03)", () => {
-    const view = renderCard(overview(run(addDays(TODAY, -1), 12)));
-    expect(view.getByText("Streak: 12 days")).toBeTruthy();
-    expect(view.getByText("Keep your streak going today: 1 page.")).toBeTruthy();
-    expect(view.getByText("Minimum: 1 page or 5 minutes")).toBeTruthy();
-  });
+    const alive = renderCard(overview(twelve));
+    expect(alive.getByText("Streak: 12 days")).toBeTruthy();
+    expect(alive.getByText("Keep your streak going today: 1 page.")).toBeTruthy();
+    expect(alive.getByText("Minimum: 1 page or 5 minutes")).toBeTruthy();
+    alive.unmount();
 
-  it("names the make-up window with its cutoff time", () => {
-    const morning = atLocalTime(TODAY, 9 * 60);
-    const view = renderCard(overview(run(addDays(TODAY, -2), 5), {}, morning), "en", {}, {}, morning);
-    expect(view.getByText(/^Yesterday('s wird)? (still )?counts until/)).toBeTruthy();
-    expect(view.getByText("Streak: 5 days")).toBeTruthy();
-  });
+    const muView = renderCard(overview(run(addDays(TODAY, -2), 5), {}, morning), "en", {}, {}, morning);
+    expect(muView.getByText(/^Yesterday('s wird)? (still )?counts until/)).toBeTruthy();
+    expect(muView.getByText("Streak: 5 days")).toBeTruthy();
+    muView.unmount();
 
-  it("shows earn-back progress with three dots and frames a broken short streak as a fresh start", () => {
-    const earnBack = renderCard(overview([...run(addDays(TODAY, -3), 9), ...run(TODAY, 1)]));
-    // Yesterday, the window's first day, was missed, so only the full-wird path is left (8.2.9).
-    expect(earnBack.getByText("Your streak of 9 days is on hold. The full wird today and tomorrow.")).toBeTruthy();
-    expect(earnBack.getByText(strings.en["home.earnback.fresh"])).toBeTruthy();
+    const ebView = renderCard(overview([...run(addDays(TODAY, -3), 9), ...run(TODAY, 1)]));
+    expect(ebView.getByText("Your streak of 9 days is on hold. The full wird today and tomorrow.")).toBeTruthy();
+    expect(ebView.getByText(s["home.earnback.fresh"])).toBeTruthy();
+    ebView.unmount();
     const fresh = renderCard(overview(run(addDays(TODAY, -3), 4)));
     expect(fresh.getByText("A new streak starts today. All it takes: 1 page.")).toBeTruthy();
-    // The best streak is the one that just ended, so it is not named (2.4 bestNotJustEnded).
     expect(fresh.queryByText(/Best streak/)).toBeNull();
-  });
+    fresh.unmount();
 
-  it("says a rest day keeps the streak only when one goes into it (WIRD-12)", () => {
-    // TODAY is a Friday, the rest weekday.
     const rest = { weekdays: [5 as const], from: "2026-11-01", previous: null };
-    const restOverview = (days: HabitDay[]) => {
-      const snapshot = buildHabitSnapshot({
-        days,
-        today: TODAY,
-        now: afternoon,
-        makeUpCutoff: makeUpCutoffFor(addDays(TODAY, -1)),
-        pause: null,
-        goal: null,
-        rest,
-      });
-      const base = overview(days, { ...snapshot });
+    const restOv = (days: HabitDay[]) => {
+      const snap = buildHabitSnapshot({ days, today: TODAY, now: afternoon, makeUpCutoff: makeUpCutoffFor(addDays(TODAY, -1)), pause: null, goal: null, rest });
+      const base = overview(days, { ...snap });
       return { ...base, settings: { ...base.settings, restWeekdays: rest } };
     };
-    const kept = renderCard(restOverview([...run(addDays(TODAY, -1), 6), { localDate: TODAY, status: "paused", fullMet: false }]));
-    expect(kept.getByText(strings.en["home.restDay"])).toBeTruthy();
+    const kept = renderCard(restOv([...run(addDays(TODAY, -1), 6), { localDate: TODAY, status: "paused", fullMet: false }]));
+    expect(kept.getByText(s["home.restDay"])).toBeTruthy();
     expect(kept.queryByText(/Minimum:/)).toBeNull();
-    const after = renderCard(restOverview(run(addDays(TODAY, -3), 2)));
+    kept.unmount();
+    const after = renderCard(restOv(run(addDays(TODAY, -3), 2)));
     expect(after.getByText(s.habitRestDayPlain)).toBeTruthy();
-    const ar = renderCard(restOverview([...run(addDays(TODAY, -1), 6)]), "ar");
-    expect(ar.getByText(strings.ar["home.restDay"])).toBeTruthy();
-  });
+    after.unmount();
+    const arRest = renderCard(restOv([...run(addDays(TODAY, -1), 6)]), "ar");
+    expect(arRest.getByText(strings.ar["home.restDay"])).toBeTruthy();
+    arRest.unmount();
 
-  it("shows a grace note that can be dismissed, and opens the break sheet", () => {
     const onDismissGraceNote = jest.fn();
     const onOpenBreak = jest.fn();
-    const days = [...run(addDays(TODAY, -2), 9), { localDate: addDays(TODAY, -1), status: "grace" as const, fullMet: false }];
-    const view = renderCard(overview(days), "en", { onDismissGraceNote, onOpenBreak });
-    // The run's only grace day was spent, so no count of zero is announced (GR1-03).
-    expect(view.getByText("A grace day covered yesterday.")).toBeTruthy();
-    expect(view.queryByText(/Grace days left/)).toBeNull();
-    fireEvent.press(view.getByLabelText(s.habitDismiss));
+    const graceAfter = (len: number) => [...run(addDays(TODAY, -2), len), { localDate: addDays(TODAY, -1), status: "grace" as const, fullMet: false }];
+    const gView = renderCard(overview(graceAfter(9)), "en", { onDismissGraceNote, onOpenBreak });
+    expect(gView.getByText("A grace day covered yesterday.")).toBeTruthy();
+    expect(gView.queryByText(/Grace days left/)).toBeNull();
+    fireEvent.press(gView.getByLabelText(s.habitDismiss));
     expect(onDismissGraceNote).toHaveBeenCalledTimes(1);
-    fireEvent.press(view.getByText(s.habitTakeBreak));
+    fireEvent.press(gView.getByText(s.habitTakeBreak));
     expect(onOpenBreak).toHaveBeenCalledTimes(1);
-    const dismissed = renderCard(overview(days), "en", {}, { graceNoteDismissed: true });
+    gView.unmount();
+    const dismissed = renderCard(overview(graceAfter(9)), "en", {}, { graceNoteDismissed: true });
     expect(dismissed.queryByText(/A grace day covered yesterday/)).toBeNull();
+    dismissed.unmount();
+
+    const graceNotes = (len: number, lang: "en" | "ar" = "en") =>
+      homeCard(overview(graceAfter(len)), lang).model.notes.filter((n) => n.id === "grace.used").map((n) => n.text);
+    expect(graceNotes(9)).toEqual(["A grace day covered yesterday."]);
+    expect(graceNotes(9, "ar")).toEqual(["سدّ يوم سماح مكان الأمس."]);
+    expect(graceNotes(30)).toEqual([expect.stringMatching(/^A grace day covered yesterday\. Grace days left: [1-9]\d*\.$/)]);
+
+    const ar1 = renderCard(overview(twelve), "ar");
+    expect(ar1.getByText("السلسلة: ١٢ يومًا")).toBeTruthy();
+    ar1.unmount();
+    const ar2 = renderCard(overview(run(addDays(TODAY, -3), 12)), "ar");
+    expect(ar2.getByText(/سلسلتك التي بلغت ١٢ يومًا معلّقة\./)).toBeTruthy();
+    ar2.unmount();
+    const ar3 = renderCard(overview(run(addDays(TODAY, -3), 5)), "ar");
+    expect(ar3.getByText(/تبدأ اليوم سلسلة جديدة/)).toBeTruthy();
+    ar3.unmount();
   });
 
-  it("names the grace days left only while one is left (GR1-03)", () => {
-    const graceAfter = (length: number) => [
-      ...run(addDays(TODAY, -2), length),
-      { localDate: addDays(TODAY, -1), status: "grace" as const, fullMet: false },
-    ];
-    const notes = (length: number, language: "en" | "ar" = "en") =>
-      homeCard(overview(graceAfter(length)), language).model.notes.filter((note) => note.id === "grace.used").map((note) => note.text);
-    expect(notes(9)).toEqual(["A grace day covered yesterday."]);
-    expect(notes(9, "ar")).toEqual(["سدّ يوم سماح مكان الأمس."]);
-    const long = notes(30);
-    expect(long).toHaveLength(1);
-    expect(long[0]).toMatch(/^A grace day covered yesterday\. Grace days left: [1-9]\d*\.$/);
-  });
+  it("builds seasonal landmarks (Muharram, Dhul-Hijjah, Ramadan, Eid), identity (LS-4), deadlines, calm/child, covered days, Zayt speech, month ring, Later, and growth", () => {
+    const notesOf = (card: ReturnType<typeof homeCard>) => card.model.notes.map((n) => n.text);
+    const val15 = overview(twelve, {}, afternoon);
+    const newYear = (d: string) => (d === addDays(TODAY, 1) ? { year: 1449, month: 1, day: 1 } : { year: 1448, month: 12, day: 29 });
+    expect(homeCard(val15, "en", { now: afternoon, hijri: newYear }).model.notes.map((n) => n.key)).not.toContain("home.landmark.muharram");
+    const adj = { ...val15, settings: { ...val15.settings, hijriOffset: 1 } };
+    expect(homeCard(adj, "en", { now: afternoon, hijri: newYear }).model.notes.find((n) => n.key === "home.landmark.muharram")?.text).toBe("A new Hijri year starts today.");
+    expect(homeCard(adj, "ar", { now: morning, hijri: newYear }).model.notes.find((n) => n.key === "home.landmark.muharram")?.text).toBe("يبدأ اليوم عام هجري جديد.");
 
-  it("uses Arabic digits and counted nouns in Arabic", () => {
-    expect(renderCard(overview(run(addDays(TODAY, -1), 12)), "ar").getByText("السلسلة: ١٢ يومًا")).toBeTruthy();
-    const earnBack = renderCard(overview(run(addDays(TODAY, -3), 12)), "ar");
-    expect(earnBack.getByText(/سلسلتك التي بلغت ١٢ يومًا معلّقة\./)).toBeTruthy();
-    const fresh = renderCard(overview(run(addDays(TODAY, -3), 5)), "ar");
-    expect(fresh.getByText(/تبدأ اليوم سلسلة جديدة/)).toBeTruthy();
-  });
-});
-
-describe("Home streak card model (engagement 8.3, WP-06)", () => {
-  const twelve = run(addDays(TODAY, -1), 12);
-  const doneToday = (fullMet = false): HabitDay[] => [...twelve, { localDate: TODAY, status: "done", fullMet }];
-  const at = (minutes: number) => atLocalTime(TODAY, minutes);
-  const cardAt = (days: HabitDay[], minutes: number, extra: Parameters<typeof homeCard>[2] = {}) =>
-    homeCard(overview(days, {}, at(minutes)), "en", { now: at(minutes), showZayt: true, ...extra });
-  const preds = (key: string) => (COPY_META as Readonly<Record<string, CopyMeta>>)[key]?.preds ?? [];
-
-  it("notes the new Hijri year on 1 Muharram on the adjusted date, all day and in both locales (6.8)", () => {
-    const value = overview(twelve, {}, at(15 * 60));
-    const newYear = (date: string) => (date === addDays(TODAY, 1) ? { year: 1449, month: 1, day: 1 } : { year: 1448, month: 12, day: 29 });
-    const plain = homeCard(value, "en", { now: at(15 * 60), hijri: newYear });
-    expect(plain.model.notes.map((note) => note.key)).not.toContain("home.landmark.muharram");
-    // With +1, today reads as tomorrow's Hijri date.
-    const adjusted = { ...value, settings: { ...value.settings, hijriOffset: 1 } };
-    const en = homeCard(adjusted, "en", { now: at(15 * 60), hijri: newYear });
-    expect(en.model.notes.find((note) => note.key === "home.landmark.muharram")?.text).toBe("A new Hijri year starts today.");
-    const ar = homeCard(adjusted, "ar", { now: at(9 * 60), hijri: newYear });
-    expect(ar.model.notes.find((note) => note.key === "home.landmark.muharram")?.text).toBe("يبدأ اليوم عام هجري جديد.");
-  });
-
-  it("invites to the first ten days of Dhul-Hijjah all day with no streak, and words the last ten nights each evening (GR1-06)", () => {
     const hijri = (month: number, day: number) => () => ({ year: 1448, month, day });
-    const notes = (card: ReturnType<typeof homeCard>) => card.model.notes.map((note) => note.text);
-    for (const [days, minutes] of [[twelve, 9 * 60], [twelve, 15 * 60]] as const) {
-      const en = notes(homeCard(overview(days, {}, at(minutes)), "en", { now: at(minutes), hijri: hijri(12, 4) }));
-      expect(en).toContain("The first ten days of Dhul-Hijjah. A good stretch for your wird, as it is or a little more.");
+    for (const mins of [9 * 60, 15 * 60]) {
+      expect(notesOf(homeCard(overview(twelve, {}, at(mins)), "en", { now: at(mins), hijri: hijri(12, 4) }))).toContain(
+        "The first ten days of Dhul-Hijjah. A good stretch for your wird, as it is or a little more.",
+      );
     }
-    expect(notes(homeCard(overview(twelve, {}, at(9 * 60)), "ar", { now: at(9 * 60), hijri: hijri(12, 4) }))).toContain(
+    expect(notesOf(homeCard(overview(twelve, {}, morning), "ar", { now: morning, hijri: hijri(12, 4) }))).toContain(
       "العشر الأوائل من ذي الحجة. أيام طيبة لوِردك، كما هو أو أكثر قليلًا.",
     );
-    expect(notes(homeCard(overview(twelve, {}, at(9 * 60)), "en", { now: at(9 * 60), hijri: hijri(12, 11) })).join(" ")).not.toMatch(/Dhul-Hijjah/);
+    expect(notesOf(homeCard(overview(twelve, {}, morning), "en", { now: morning, hijri: hijri(12, 11) })).join(" ")).not.toMatch(/Dhul-Hijjah/);
     const lastTen = "The last ten nights. Your wird as it is, or a little more if you can.";
-    expect(notes(homeCard(overview(twelve, {}, at(22 * 60)), "en", { now: at(22 * 60), hijri: hijri(9, 25) }))).toContain(lastTen);
-    expect(notes(homeCard(overview(twelve, {}, at(10 * 60)), "en", { now: at(10 * 60), hijri: hijri(9, 25) }))).not.toContain(lastTen);
-  });
+    expect(notesOf(homeCard(overview(twelve, {}, at(22 * 60)), "en", { now: at(22 * 60), hijri: hijri(9, 25) }))).toContain(lastTen);
+    expect(notesOf(homeCard(overview(twelve, {}, at(10 * 60)), "en", { now: at(10 * 60), hijri: hijri(9, 25) }))).not.toContain(lastTen);
 
-  it("adds the Ramadan plan line, the last ten nights on the evening of the 20th and Eid on an open day (6.8, WP-19)", () => {
-    const ramadan = (day: number) => () => ({ year: 1448, month: 9, day });
     const plan = { year: 1448, pages: 5 };
-    const notes = (card: ReturnType<typeof homeCard>) => card.model.notes.map((note) => note.text);
-    expect(notes(homeCard(overview(twelve, {}, at(9 * 60)), "en", { now: at(9 * 60), hijri: ramadan(7), context: { ramadanPlan: plan } }))).toContain(
+    expect(notesOf(homeCard(overview(twelve, {}, morning), "en", { now: morning, hijri: hijri(9, 7), context: { ramadanPlan: plan } }))).toContain(
       "Ramadan plan, day 7 of the month: 5 pages a day.",
     );
-    expect(notes(homeCard(overview(twelve, {}, at(9 * 60)), "ar", { now: at(9 * 60), hijri: ramadan(7), context: { ramadanPlan: plan } }))).toContain(
+    expect(notesOf(homeCard(overview(twelve, {}, morning), "ar", { now: morning, hijri: hijri(9, 7), context: { ramadanPlan: plan } }))).toContain(
       "خطة رمضان، اليوم ٧ من الشهر، و٥ صفحات كل يوم.",
     );
-    // The last ten nights start at sunset on the 20th: the line waits for V.
-    expect(notes(homeCard(overview(twelve, {}, at(9 * 60)), "en", { now: at(9 * 60), hijri: ramadan(20) }))).not.toContain(
-      "The last ten nights. Your wird as it is, or a little more if you can.",
-    );
-    expect(notes(homeCard(overview(twelve, {}, at(22 * 60)), "en", { now: at(22 * 60), hijri: ramadan(20) }))).toContain(
-      "The last ten nights. Your wird as it is, or a little more if you can.",
-    );
-    const eid = () => ({ year: 1448, month: 10, day: 1 });
-    const open = homeCard(overview(twelve, {}, at(9 * 60)), "en", { now: at(9 * 60), hijri: eid });
-    // GR1-01: the Eid line leads with the day and names no streak; it offers the step while today is open.
+    expect(notesOf(homeCard(overview(twelve, {}, morning), "en", { now: morning, hijri: hijri(9, 20) }))).not.toContain(lastTen);
+    expect(notesOf(homeCard(overview(twelve, {}, at(22 * 60)), "en", { now: at(22 * 60), hijri: hijri(9, 20) }))).toContain(lastTen);
+
+    const eid = hijri(10, 1);
     const eidLine = "Eid mubarak, and enjoy the day. A wird today can be as small as 1 page, if you'd like.";
-    expect(notes(open)).toContain(eidLine);
-    expect(notes(homeCard(overview(twelve, {}, at(9 * 60)), "ar", { now: at(9 * 60), hijri: eid }))).toContain(
+    const eidOpen = homeCard(overview(twelve, {}, morning), "en", { now: morning, hijri: eid });
+    expect(notesOf(eidOpen)).toContain(eidLine);
+    expect(notesOf(eidOpen).join(" ")).not.toMatch(/streak/i);
+    expect(notesOf(homeCard(overview(twelve, {}, morning), "ar", { now: morning, hijri: eid }))).toContain(
       "عيد مبارك، وطاب يومك. وإن أردت وِردًا اليوم فيكفي صفحة واحدة.",
     );
-    expect(notes(open).join(" ")).not.toMatch(/streak/i);
-    // Done, it asks for nothing.
-    expect(notes(homeCard(overview(doneToday(), {}, at(9 * 60)), "en", { now: at(9 * 60), hijri: eid }))).not.toContain(eidLine);
-    // With the streak hidden, the same line, since it names no streak.
-    const hidden = overview(twelve, {}, at(9 * 60));
-    const plainCard = homeCard({ ...hidden, settings: { ...hidden.settings, showStreak: false } }, "en", { now: at(9 * 60), hijri: eid });
-    expect(notes(plainCard)).toContain(eidLine);
-  });
+    expect(notesOf(homeCard(overview(doneToday(), {}, morning), "en", { now: morning, hijri: eid }))).not.toContain(eidLine);
+    const hidEid = overview(twelve, {}, morning);
+    expect(notesOf(homeCard({ ...hidEid, settings: { ...hidEid.settings, showStreak: false } }, "en", { now: morning, hijri: eid }))).toContain(eidLine);
 
-  it("says the identity line once, at the first entry to steady (LS-4, 6.6)", () => {
     const steady = run(addDays(TODAY, -1), 70);
-    const first = homeCard(overview(steady, {}, at(9 * 60)), "en", { now: at(9 * 60) });
-    expect(first.lifecycle).toBe("LS-4");
-    expect(first.model.notes.find((note) => note.key === "home.identity")).toMatchObject({ once: true, text: "Your wird is part of your days now." });
-    expect(first.model.firstShown).toContain("identity");
-    const later = homeCard(overview(steady, {}, at(9 * 60)), "en", { now: at(9 * 60), context: { notesSeen: { identity: addDays(TODAY, -3) } } });
-    expect(later.model.notes.map((note) => note.key)).not.toContain("home.identity");
-    expect(homeCard(overview(twelve, {}, at(9 * 60)), "en", { now: at(9 * 60) }).lifecycle).toBe("LS-3");
-  });
+    const idFirst = homeCard(overview(steady, {}, morning), "en", { now: morning });
+    expect(idFirst.lifecycle).toBe("LS-4");
+    expect(idFirst.model.notes.find((n) => n.key === "home.identity")).toMatchObject({ once: true, text: "Your wird is part of your days now." });
+    expect(idFirst.model.firstShown).toContain("identity");
+    expect(homeCard(overview(steady, {}, morning), "en", { now: morning, context: { notesSeen: { identity: addDays(TODAY, -3) } } }).model.notes.map((n) => n.key)).not.toContain("home.identity");
+    expect(homeCard(overview(twelve, {}, morning), "en", { now: morning }).lifecycle).toBe("LS-3");
 
-  it("words an open day by the real deadline: steady, a grace-stake evening, another evening and bedtime", () => {
     const day = cardAt(twelve, 15 * 60);
     expect(day.model.message.text).toBe("Keep your streak going today: 1 page.");
     expect(day.model.zayt).toMatchObject({ pose: "warm", mood: "warm" });
@@ -698,102 +575,67 @@ describe("Home streak card model (engagement 8.3, WP-06)", () => {
     expect(stake.model.message.text).toBe("Do 1 page tonight to keep your grace day, or 2 pages before 12:30 PM tomorrow.");
     expect(stake.model.zayt).toMatchObject({ pose: "eager", mood: "eager" });
     expect(stake.model.zayt!.speech!.key).toMatch(/^home\.z\.eager/);
-    // Any other evening stays warm, and the eager lines stay with the stake evenings (D-48).
-    const other = cardAt(twelve, 21 * 60 + 30, { context: { storedEvening: "gain" } });
-    expect(other.model.message.text).toBe("Keep your streak going today: 1 page.");
-    expect(other.model.zayt).toMatchObject({ pose: "warm", mood: "warm" });
-    expect(other.model.zayt!.speech!.key).not.toMatch(/eager/);
-    const bedtime = cardAt(twelve, 23 * 60 + 30);
-    expect(bedtime.model.message.text).toBe(
-      "Bedtime. Today's wird can still be made up tomorrow until 12:30 PM, along with tomorrow's.",
-    );
-    expect(bedtime.model.zayt).toMatchObject({ pose: "sit", mood: "rest" });
-    expect(bedtime.model.zayt!.speech!.key).toMatch(/^home\.z\.rest/);
-  });
+    const otherEv = cardAt(twelve, 21 * 60 + 30, { context: { storedEvening: "gain" } });
+    expect(otherEv.model.message.text).toBe("Keep your streak going today: 1 page.");
+    expect(otherEv.model.zayt).toMatchObject({ pose: "warm", mood: "warm" });
+    expect(otherEv.model.zayt!.speech!.key).not.toMatch(/eager/);
+    const bed = cardAt(twelve, 23 * 60 + 30);
+    expect(bed.model.message.text).toBe("Bedtime. Today's wird can still be made up tomorrow until 12:30 PM, along with tomorrow's.");
+    expect(bed.model.zayt).toMatchObject({ pose: "sit", mood: "rest" });
+    expect(bed.model.zayt!.speech!.key).toMatch(/^home\.z\.rest/);
 
-  it("prices waiting on a lighter week's last day by the saved minimum for tomorrow (LR-6)", () => {
-    const base = overview(twelve, {}, at(21 * 60 + 30));
+    const lrBase = overview(twelve, {}, at(21 * 60 + 30));
     const lighter = { minimum: { pages: 0.5, minutes: 3 }, until: TODAY, previous: DEFAULT_WIRD_MINIMUM };
-    const value = { ...base, settings: { ...base.settings, minimum: lighter.minimum, storedMinimum: DEFAULT_WIRD_MINIMUM, lighter } };
-    const stake = homeCard(value, "en", { now: at(21 * 60 + 30), showZayt: true, context: { storedEvening: "graceStake" } });
-    // Half a page for today plus the saved page for tomorrow is 1.5 pages, named as 2, never 1.
-    expect(stake.model.message.text).toBe("Do half a page tonight to keep your grace day, or 2 pages before 12:30 PM tomorrow.");
-  });
+    expect(
+      homeCard({ ...lrBase, settings: { ...lrBase.settings, minimum: lighter.minimum, storedMinimum: DEFAULT_WIRD_MINIMUM, lighter } }, "en", {
+        now: at(21 * 60 + 30),
+        showZayt: true,
+        context: { storedEvening: "graceStake" },
+      }).model.message.text,
+    ).toBe("Do half a page tonight to keep your grace day, or 2 pages before 12:30 PM tomorrow.");
 
-  it("never turns eager for a child or with calm evenings", () => {
-    const child = cardAt(twelve, 21 * 60 + 30, {
-      context: { storedEvening: "graceStake" },
-      settings: { ...overview(twelve).settings, profile: "child" },
-    });
-    expect(child.view.evening).toBe("calm");
-    expect(child.model.zayt!.pose).toBe("warm");
-    const calm = cardAt(twelve, 22 * 60 + 30, {
-      context: { storedEvening: "calm" },
-      settings: { ...overview(twelve).settings, calmEvenings: true },
-    });
-    expect(calm.model.zayt!.pose).toBe("warm");
-  });
+    const childEv = cardAt(twelve, 21 * 60 + 30, { context: { storedEvening: "graceStake" }, settings: { ...overview(twelve).settings, profile: "child" } });
+    expect([childEv.view.evening, childEv.model.zayt!.pose]).toEqual(["calm", "warm"]);
+    expect(cardAt(twelve, 22 * 60 + 30, { context: { storedEvening: "calm" }, settings: { ...overview(twelve).settings, calmEvenings: true } }).model.zayt!.pose).toBe("warm");
 
-  it("words a covered day: kept with plan left, done, full and a milestone", () => {
-    expect(cardAt(doneToday(), 15 * 60, { wirdLeft: true, planLeft: { unit: "pages", pages: 3 } }).model.message.text).toBe(
-      "Today counts. Left in today's plan: 3 pages.",
-    );
+    expect(cardAt(doneToday(), 15 * 60, { wirdLeft: true, planLeft: { unit: "pages", pages: 3 } }).model.message.text).toBe("Today counts. Left in today's plan: 3 pages.");
     const done = cardAt(doneToday(), 15 * 60);
     expect(done.model.message.text).toBe("Today's wird is done.");
     expect(done.model.zayt).toMatchObject({ pose: "done", mood: "celebrate", height: 40 });
-    // The eve of 14: the next wird day reaches it.
-    expect(done.model.notes.map((note) => note.text)).toContain("Tomorrow your streak can reach 14 days.");
+    expect(done.model.notes.map((n) => n.text)).toContain("Tomorrow your streak can reach 14 days.");
     expect(cardAt(doneToday(true), 15 * 60).model.message.text).toBe("Today's full wird is done.");
-    const milestone = cardAt([...run(addDays(TODAY, -1), 13), { localDate: TODAY, status: "done", fullMet: false }], 15 * 60);
-    expect(milestone.model.title.text).toBe("Streak: 14 days");
-    expect(milestone.model.message.text).toBe("A new milestone today.");
-    expect(milestone.model.zayt).toMatchObject({ pose: "milestone", height: 56 });
-    // GR1-01: one card, one mention of the streak, in both languages and on every pick of Zayt's line.
+
     const fourteen = [...run(addDays(TODAY, -1), 13), { localDate: TODAY, status: "done" as const, fullMet: false }];
-    for (const language of ["en", "ar"] as const) {
-      // A stored pick of a line that names the number is dropped, not kept for the day.
+    const ms = cardAt(fourteen, 15 * 60);
+    expect([ms.model.title.text, ms.model.message.text]).toEqual(["Streak: 14 days", "A new milestone today."]);
+    expect(ms.model.zayt).toMatchObject({ pose: "milestone", height: 56 });
+    for (const lang of ["en", "ar"] as const) {
       for (const stored of [null, "home.z.milestone1", "home.z.milestone4"]) {
-        const card = homeCard(overview(fourteen, {}, at(15 * 60)), language, {
-          now: at(15 * 60),
+        const c = homeCard(overview(fourteen, {}, afternoon), lang, {
+          now: afternoon,
           showZayt: true,
           context: { todaySpeech: stored ? { "DAY-DONE|milestone|milestone": stored } : {} },
         });
-        expect(card.model.zayt?.speech).not.toBeNull();
-        const texts = [card.model.title.text, card.model.message.text, card.model.zayt?.speech?.text ?? ""];
-        expect(texts.filter((text) => text.includes(language === "en" ? "14" : "١٤"))).toHaveLength(1);
+        expect(c.model.zayt?.speech).not.toBeNull();
+        expect([c.model.title.text, c.model.message.text, c.model.zayt?.speech?.text ?? ""].filter((t) => t.includes(lang === "en" ? "14" : "١٤"))).toHaveLength(1);
       }
     }
-  });
 
-  it("shows Zayt done once today counts toward an earn-back, as the widget does", () => {
-    const card = cardAt([...run(addDays(TODAY, -3), 9), ...run(TODAY, 1)], 15 * 60);
-    expect(card.model.dayState).toBe("DAY-EARNBACK");
-    expect(card.model.zayt).toMatchObject({ pose: "done", mood: "celebrate" });
-    expect(card.model.earnBack).toMatchObject({ done: 1, need: 3 });
-    expect(card.model.earnBack!.freshDone.text).toBe("New streak started. Your wird days stay: 10.");
-  });
+    const ebZ = cardAt([...run(addDays(TODAY, -3), 9), ...run(TODAY, 1)], 15 * 60);
+    expect(ebZ.model.dayState).toBe("DAY-EARNBACK");
+    expect(ebZ.model.zayt).toMatchObject({ pose: "done", mood: "celebrate" });
+    expect(ebZ.model.earnBack).toMatchObject({ done: 1, need: 3 });
+    expect(ebZ.model.earnBack!.freshDone.text).toBe("New streak started. Your wird days stay: 10.");
 
-  it("keeps the stored Zayt line for its slot, and otherwise avoids the lines of the last 10 days (D-10, 3.9)", () => {
-    const first = cardAt(twelve, 15 * 60);
-    const { slot, speech } = first.model.zayt!;
+    const { slot, speech } = day.model.zayt!;
     const key = speech!.key;
-    const avoided = cardAt(twelve, 15 * 60, { context: { recentSpeech: [{ key, date: addDays(TODAY, -3) }] } });
-    expect(avoided.model.zayt!.speech!.key).not.toBe(key);
-    const kept = cardAt(twelve, 15 * 60, { context: { recentSpeech: [{ key, date: addDays(TODAY, -3) }], todaySpeech: { [slot]: key } } });
-    expect(kept.model.zayt!.speech!.key).toBe(key);
-    // A morning line stored for the slot gives way after noon to a line with no time of day.
-    const morning = cardAt(twelve, 15 * 60, { context: { todaySpeech: { [slot]: "home.z.open1" } } });
-    expect(preds(morning.model.zayt!.speech!.key).filter((pred) => pred === "am" || pred === "pm")).toEqual([]);
-  });
-
-  it("shows no Zayt and no line with Show Zayt off", () => {
+    expect(cardAt(twelve, 15 * 60, { context: { recentSpeech: [{ key, date: addDays(TODAY, -3) }] } }).model.zayt!.speech!.key).not.toBe(key);
+    expect(cardAt(twelve, 15 * 60, { context: { recentSpeech: [{ key, date: addDays(TODAY, -3) }], todaySpeech: { [slot]: key } } }).model.zayt!.speech!.key).toBe(key);
+    const amDrop = cardAt(twelve, 15 * 60, { context: { todaySpeech: { [slot]: "home.z.open1" } } });
+    expect(preds(amDrop.model.zayt!.speech!.key).filter((p) => p === "am" || p === "pm")).toEqual([]);
     expect(cardAt(twelve, 15 * 60, { showZayt: false }).model.zayt).toBeNull();
-  });
 
-  it("turns the month ring to a count once it cannot fill, then offers finish strong once (D-54)", () => {
-    // 4 wird days by 13 November: 24 of 30 is out of reach, as it was yesterday.
     const sparse = [...run(addDays(TODAY, -10), 2), ...run(addDays(TODAY, -2), 2)];
-    // Set up before November and started within 21 days of it, so the first week is over.
     const setupDate = addDays(TODAY, -25);
     const offered = cardAt(sparse, 15 * 60, { setupDate });
     const month = offered.model.month!;
@@ -801,390 +643,252 @@ describe("Home streak card model (engagement 8.3, WP-06)", () => {
     expect(month.line.text).toBe("This month: 4 wird days.");
     expect(month.finish).toMatchObject({ k: 15, m: 18 });
     expect(month.finish!.question.text).toBe("Finish strong: 15 of the last 18 days?");
-    const accepted = cardAt(sparse, 15 * 60, {
-      setupDate,
-      context: { finishChoice: { month: month.id, from: TODAY, k: 15, m: 18, accepted: true } },
-    });
-    expect(accepted.model.month!.finish).toBeNull();
-    expect(accepted.model.month!.caption!.text).toBe("Finish strong: 0 of 15.");
-    const declined = cardAt(sparse, 15 * 60, {
-      setupDate,
-      context: { finishChoice: { month: month.id, from: TODAY, k: 15, m: 18, accepted: false } },
-    });
-    expect(declined.model.month!.finish).toBeNull();
-    // Off hides the ring.
+    const finId = `month.finish:${month.id}`;
+    expect(offered.model.firstShown).toContain(finId);
+    const sameDay = cardAt(sparse, 15 * 60, { setupDate, context: { notesSeen: { [finId]: TODAY, "month.intro": TODAY } } });
+    expect(sameDay.model.month!.finish).not.toBeNull();
+    expect(sameDay.model.firstShown).not.toContain(finId);
+    const nextDay = cardAt(sparse, 15 * 60, { setupDate, context: { notesSeen: { [finId]: addDays(TODAY, -1) } } });
+    expect(nextDay.model.month!.finish).toBeNull();
+    expect(nextDay.model.month!.line.text).toBe("This month: 4 wird days.");
+
+    const acc = cardAt(sparse, 15 * 60, { setupDate, context: { finishChoice: { month: month.id, from: TODAY, k: 15, m: 18, accepted: true } } });
+    expect(acc.model.month!.finish).toBeNull();
+    expect(acc.model.month!.caption!.text).toBe("Finish strong: 0 of 15.");
+    expect(cardAt(sparse, 15 * 60, { setupDate, context: { finishChoice: { month: month.id, from: TODAY, k: 15, m: 18, accepted: false } } }).model.month!.finish).toBeNull();
     expect(cardAt(sparse, 15 * 60, { setupDate, settings: { ...overview(sparse).settings, monthGoal: null } }).model.month).toBeNull();
-    // In the first week the ring waits (2.6 LS-2).
     expect(cardAt(sparse, 15 * 60).model.month).toBeNull();
-  });
 
-  it("holds finish strong back after 7 days away and in the week after a return (GR1-03)", () => {
-    // Away 1 to 11 November, back on the 12th: the ring is out of reach, and this is the return week.
-    const back = [...run(addDays(TODAY, -12), 2), ...run(addDays(TODAY, -1), 1)];
-    const card = cardAt(back, 15 * 60, { setupDate: addDays(TODAY, -25) });
-    expect(card.lifecycle).toBe("LS-9");
-    expect(card.model.month!.progress).toBeNull();
-    expect(card.model.month!.finish).toBeNull();
-    expect(card.model.firstShown.some((id) => id.startsWith("month.finish"))).toBe(false);
-    // Nor on a welcome back day, still away: 1 to 11 November kept nothing after the 2nd.
-    const away = cardAt(run(addDays(TODAY, -11), 2), 15 * 60, { setupDate: addDays(TODAY, -25) });
-    expect(away.lifecycle).toBe("LS-6");
-    expect(away.model.month?.finish ?? null).toBeNull();
-  });
+    const back = cardAt([...run(addDays(TODAY, -12), 2), ...run(addDays(TODAY, -1), 1)], 15 * 60, { setupDate });
+    expect([back.lifecycle, back.model.month!.progress, back.model.month!.finish]).toEqual(["LS-9", null, null]);
+    expect(back.model.firstShown.some((id) => id.startsWith("month.finish"))).toBe(false);
+    const away = cardAt(run(addDays(TODAY, -11), 2), 15 * 60, { setupDate });
+    expect([away.lifecycle, away.model.month?.finish ?? null]).toEqual(["LS-6", null]);
 
-  it("asks finish strong on one date only, answered or not (D-54 offers once)", () => {
-    const sparse = [...run(addDays(TODAY, -10), 2), ...run(addDays(TODAY, -2), 2)];
-    const setupDate = addDays(TODAY, -25);
-    const first = cardAt(sparse, 15 * 60, { setupDate });
-    const id = `month.finish:${first.model.month!.id}`;
-    expect(first.model.firstShown).toContain(id);
-    // Later that day it still shows; from the next day it does not come back.
-    const again = cardAt(sparse, 15 * 60, { setupDate, context: { notesSeen: { [id]: TODAY, "month.intro": TODAY } } });
-    expect(again.model.month!.finish).not.toBeNull();
-    expect(again.model.firstShown).not.toContain(id);
-    const next = cardAt(sparse, 15 * 60, { setupDate, context: { notesSeen: { [id]: addDays(TODAY, -1) } } });
-    expect(next.model.month!.finish).toBeNull();
-    expect(next.model.month!.line.text).toBe("This month: 4 wird days.");
-  });
-
-  it("words one wird day in a count-only month in the singular", () => {
     const one = [{ localDate: "2026-11-01", status: "done" as const, fullMet: false }];
-    const setupDate = addDays(TODAY, -25);
     expect(cardAt(one, 15 * 60, { setupDate }).model.month!.line.text).toBe("This month: 1 wird day.");
-    const ar = homeCard(overview(one, {}, at(15 * 60)), "ar", { now: at(15 * 60), setupDate });
-    expect(ar.model.month!.line.text).toBe("أيام الوِرد هذا الشهر: ١.");
-  });
+    expect(homeCard(overview(one, {}, afternoon), "ar", { now: afternoon, setupDate }).model.month!.line.text).toBe("أيام الوِرد هذا الشهر: ١.");
 
-  it("keeps the month's target while yesterday can still be made up (D-54)", () => {
-    // 7 to 11 November kept, the 12th open for make-up at 10:00: 5 + 18 days left reach 24 only with it.
-    const five = run(addDays(TODAY, -2), 5);
-    const card = cardAt(five, 10 * 60, { setupDate: addDays(TODAY, -25) });
-    expect(card.model.dayState).toBe("DAY-MAKEUP");
-    const month = card.model.month!;
-    expect(month.line.text).toBe("This month: 5 of 24 wird days.");
-    expect(month.progress).not.toBeNull();
-    expect(card.view.facts.monthGoal).toMatchObject({ stillPossible: true });
-  });
+    const muMonth = cardAt(run(addDays(TODAY, -2), 5), 10 * 60, { setupDate });
+    expect(muMonth.model.dayState).toBe("DAY-MAKEUP");
+    expect(muMonth.model.month!.line.text).toBe("This month: 5 of 24 wird days.");
+    expect(muMonth.model.month!.progress).not.toBeNull();
+    expect(muMonth.view.facts.monthGoal).toMatchObject({ stillPossible: true });
 
-  it("offers Later once a day on an open day where it fits, and never on web (2.8.1)", () => {
-    const offered = cardAt(twelve, 15 * 60, { laterAvailable: true, context: { laterUsed: false } });
-    expect(offered.model.later!.label.text).toBe(`Later, at ${formatClockTime(at(17 * 60), "en")}`);
-    expect(offered.model.later!.done.text).toBe(`Reminder moved to ${formatClockTime(at(17 * 60), "en")}.`);
+    const later = cardAt(twelve, 15 * 60, { laterAvailable: true, context: { laterUsed: false } });
+    expect(later.model.later!.label.text).toBe(`Later, at ${formatClockTime(at(17 * 60), "en")}`);
+    expect(later.model.later!.done.text).toBe(`Reminder moved to ${formatClockTime(at(17 * 60), "en")}.`);
     expect(cardAt(twelve, 15 * 60, { laterAvailable: false, context: { laterUsed: false } }).model.later).toBeNull();
     expect(cardAt(twelve, 15 * 60, { laterAvailable: true, context: { laterUsed: true } }).model.later).toBeNull();
-    // Too close to bedtime: no point is left before R_day − 30 min.
     expect(cardAt(twelve, 21 * 60 + 30, { laterAvailable: true, context: { laterUsed: false } }).model.later).toBeNull();
     expect(cardAt(doneToday(), 15 * 60, { laterAvailable: true, context: { laterUsed: false } }).model.later).toBeNull();
-  });
 
-  it("shows a once-note on the first date only, one new one a day", () => {
-    const fresh = cardAt(run(addDays(TODAY, -1), 400), 15 * 60);
-    expect(fresh.model.firstShown).toEqual(["longStreak", "month.intro"]);
-    expect(fresh.model.notes.some((note) => note.key === "home.grow.5")).toBe(false);
-    const later = cardAt(run(addDays(TODAY, -1), 400), 15 * 60, {
-      context: { notesSeen: { longStreak: addDays(TODAY, -1), "month.intro": addDays(TODAY, -1) } },
-    });
-    // 400 wird days is 35 past the 365 tier, so the line names the real count, not 365.
-    expect(later.model.notes.map((note) => note.key)).toEqual(["home.grow.5.since"]);
-    expect(later.model.notes[0].text).toBe("400 wird days so far. I can do a cartwheel. I'm as surprised as you.");
-    expect(later.model.month!.caption).toBeNull();
-  });
-
-  it("picks the growth line from the real lifetime count, never a lower tier's number (5.9)", () => {
+    const fresh400 = cardAt(run(addDays(TODAY, -1), 400), 15 * 60);
+    expect(fresh400.model.firstShown).toEqual(["longStreak", "month.intro"]);
+    expect(fresh400.model.notes.some((n) => n.key === "home.grow.5")).toBe(false);
     const seen = { longStreak: addDays(TODAY, -1), "month.intro": addDays(TODAY, -1) };
-    const growth = (days: number, language: "en" | "ar" = "en") =>
-      homeCard(overview(run(addDays(TODAY, -1), days), {}, at(15 * 60)), language, {
-        now: at(15 * 60),
-        showZayt: true,
-        context: { notesSeen: seen },
-      }).model.notes.find((item) => item.key.startsWith("home.grow"));
-    // An upgrade with 34 wird days: tier 1, worded with 34, not "Ten wird days".
+    const later400 = cardAt(run(addDays(TODAY, -1), 400), 15 * 60, { context: { notesSeen: seen } });
+    expect(later400.model.notes.map((n) => n.key)).toEqual(["home.grow.5.since"]);
+    expect(later400.model.notes[0].text).toBe("400 wird days so far. I can do a cartwheel. I'm as surprised as you.");
+    expect(later400.model.month!.caption).toBeNull();
+
+    const growth = (d: number, lang: "en" | "ar" = "en") =>
+      homeCard(overview(run(addDays(TODAY, -1), d), {}, afternoon), lang, { now: afternoon, showZayt: true, context: { notesSeen: seen } })
+        .model.notes.find((i) => i.key.startsWith("home.grow"));
     expect(growth(34)).toMatchObject({ key: "home.grow.1.since", text: "34 wird days so far. I've put up a little shelf." });
     expect(growth(34, "ar")?.text).toBe("أيام الوِرد حتى الآن: ٣٤، وقد ثبّتُّ رفًّا صغيرًا.");
-    // The named line shows only on the count it names; a day past it, the real count.
-    expect(growth(10)).toMatchObject({ key: "home.grow.1" });
-    expect(growth(10)?.text).toMatch(/^Ten wird days/);
+    expect(growth(10)).toMatchObject({ key: "home.grow.1", text: expect.stringMatching(/^Ten wird days/) });
     expect(growth(40)?.key).toBe("home.grow.2");
-    expect(growth(11)?.key).toBe("home.grow.1.since");
-    expect(growth(12)?.key).toBe("home.grow.1.since");
+    expect([growth(11)?.key, growth(12)?.key]).toEqual(["home.grow.1.since", "home.grow.1.since"]);
     expect(growth(16)).toMatchObject({ key: "home.grow.1.since", text: "16 wird days so far. I've put up a little shelf." });
-    expect(growth(46)?.key).toBe("home.grow.2.since");
-    expect(growth(46)?.text).toMatch(/^46 wird days so far/);
+    expect(growth(46)).toMatchObject({ key: "home.grow.2.since", text: expect.stringMatching(/^46 wird days so far/) });
     expect(growth(150)?.key).toBe("home.grow.3.since");
+
+    const arOpen = homeCard(overview(twelve), "ar", { showZayt: true });
+    expect([arOpen.model.title.text, arOpen.model.message.text, arOpen.model.month!.line.text]).toEqual([
+      "السلسلة: ١٢ يومًا",
+      "اليوم يكفي صفحة واحدة لتستمر سلسلتك.",
+      "أيام الوِرد هذا الشهر: ١٢ من ٢٤.",
+    ]);
   });
 
-  it("stands the lifetime tier's scene prop beside Zayt's still, from 10 wird days and never past tier 8 (5.9)", () => {
+  it("renders Zayt scene props without remounting (5.9, H1) and handles interactive menus, rules, finish strong, off-app, and links", async () => {
     const seen = { longStreak: addDays(TODAY, -1), "month.intro": addDays(TODAY, -1) };
-    const card = (days: number, language: "en" | "ar" = "en", showZayt = true) =>
-      renderCard(overview(run(addDays(TODAY, -1), days), {}, at(15 * 60)), language, {}, {
-        showZayt,
-        context: { notesSeen: seen },
-      }, at(15 * 60));
-    const prop = (view: ReturnType<typeof card>) =>
-      view.UNSAFE_root.findAll((node) => typeof node.props.testID === "string" && node.props.testID.startsWith("zayt-prop-") && typeof node.type === "string").map((node) => node.props.testID);
-    expect(prop(card(9))).toEqual([]);
-    expect(prop(card(10))).toEqual(["zayt-prop-1"]);
-    expect(prop(card(46, "ar"))).toEqual(["zayt-prop-2"]);
-    expect(prop(card(1600))).toEqual(["zayt-prop-8"]);
-    expect(prop(card(46, "en", false))).toEqual([]);
-    // B3-FIX H1: the session end that reaches tier 1 adds the prop without remounting Zayt.
-    const before = overview(run(addDays(TODAY, -1), 9), {}, at(15 * 60));
-    const after = overview(run(TODAY, 10), {}, at(15 * 60));
-    const build = { now: at(15 * 60), showZayt: true, context: { notesSeen: seen } };
-    const view = render(cardTree(before, "en", homeCard(before, "en", build).model));
-    const slot = () =>
-      view.UNSAFE_root.findAll((node) => node.props.testID === "zayt-poster-layer" && typeof node.type === "string")[0];
-    const first = slot();
-    view.rerender(cardTree(after, "en", homeCard(after, "en", build).model));
-    expect(prop(view)).toEqual(["zayt-prop-1"]);
-    expect(slot()).toBe(first);
+    const propIds = (view: ReturnType<typeof renderCard>) =>
+      view.UNSAFE_root
+        .findAll((n) => typeof n.props.testID === "string" && n.props.testID.startsWith("zayt-prop-") && typeof n.type === "string")
+        .map((n) => n.props.testID);
+    for (const [days, lang, showZayt, expected] of [
+      [9, "en", true, []],
+      [10, "en", true, ["zayt-prop-1"]],
+      [46, "ar", true, ["zayt-prop-2"]],
+      [1600, "en", true, ["zayt-prop-8"]],
+      [46, "en", false, []],
+    ] as const) {
+      const v = renderCard(overview(run(addDays(TODAY, -1), days), {}, afternoon), lang, {}, { showZayt, context: { notesSeen: seen } }, afternoon);
+      expect(propIds(v)).toEqual(expected);
+      v.unmount();
+    }
 
-    // The line about tiers past 8 names only what is drawn: a new sparkle color, no blossom. The color
-    // changes once per tier (zaytMoment), so neither locale promises a new one for each celebration.
-    expect(strings.en["home.grow.more"]).not.toMatch(/blossom/);
-    expect(strings.en["home.grow.more"]).not.toMatch(/each|every/i);
+    const before = overview(run(addDays(TODAY, -1), 9), {}, afternoon);
+    const after = overview(run(TODAY, 10), {}, afternoon);
+    const build = { now: afternoon, showZayt: true, context: { notesSeen: seen } };
+    const propView = render(cardTree(before, "en", homeCard(before, "en", build).model));
+    const slot = () => propView.UNSAFE_root.findAll((n) => n.props.testID === "zayt-poster-layer" && typeof n.type === "string")[0];
+    const first = slot();
+    propView.rerender(cardTree(after, "en", homeCard(after, "en", build).model));
+    expect(propIds(propView)).toEqual(["zayt-prop-1"]);
+    expect(slot()).toBe(first);
+    propView.unmount();
+
+    expect(strings.en["home.grow.more"]).not.toMatch(/blossom|each|every/i);
     expect(strings.ar["home.grow.more"]).not.toMatch(/لكل|كل احتفال/);
     expect(zaytMoment("A07", undefined, 10).sparkle).toBe(zaytMoment("A15", undefined, 10).sparkle);
-  });
 
-  it("renders Later, Start a new streak, finish strong and the rules from the card", async () => {
     const onLater = jest.fn(async () => true);
     const onToast = jest.fn();
-    const view = renderCard(overview(twelve), "en", { onLater, onToast }, { laterAvailable: true, context: { laterUsed: false } });
-    // The overflow menu holds Later and the rules (8.3); its items are pressed as the menu would.
-    const items = () => view.UNSAFE_getByType(DropdownMenu).props.items as DropdownMenuItem[];
-    expect(items().map((item) => item.key)).toEqual(["later", "info"]);
-    expect(items()[0].label).toMatch(/^Later, at /);
-    await act(async () => items()[0].onPress());
+    const lv = renderCard(overview(twelve), "en", { onLater, onToast }, { laterAvailable: true, context: { laterUsed: false } });
+    expect(menuItems(lv).map((i) => i.key)).toEqual(["later", "info"]);
+    expect(menuItems(lv)[0].label).toMatch(/^Later, at /);
+    await act(async () => {
+      await menuItems(lv)[0].onPress();
+    });
     await waitFor(() => expect(onLater).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(onToast).toHaveBeenCalledWith(expect.stringMatching(/^Reminder moved to /)));
+    lv.unmount();
 
     const onDeclineEarnBack = jest.fn(async () => {});
-    const earn = renderCard(overview([...run(addDays(TODAY, -3), 9), ...run(TODAY, 1)]), "en", { onDeclineEarnBack, onToast });
-    fireEvent.press(earn.getByText(strings.en["home.earnback.fresh"]));
+    const eb = renderCard(overview([...run(addDays(TODAY, -3), 9), ...run(TODAY, 1)]), "en", { onDeclineEarnBack, onToast });
+    fireEvent.press(eb.getByText(s["home.earnback.fresh"]));
     await waitFor(() => expect(onDeclineEarnBack).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(onToast).toHaveBeenCalledWith("New streak started. Your wird days stay: 10."));
+    eb.unmount();
 
-    const rules = renderCard(overview(twelve));
-    expect(rules.UNSAFE_getByType(DropdownMenu).props.items.map((item: DropdownMenuItem) => item.key)).toEqual(["info"]);
-    await act(async () => rules.UNSAFE_getByType(DropdownMenu).props.items[0].onPress());
+    const rules = renderCard(planned(overview(twelve)));
+    expect(menuItems(rules).map((i) => i.key)).toEqual(["info"]);
+    await act(async () => {
+      await menuItems(rules)[0].onPress();
+    });
     expect(await rules.findByText("A day counts when you do 1 page. More is welcome, never needed.")).toBeTruthy();
     expect(rules.queryByText(/grace day and earn one every 7/)).toBeNull();
-    fireEvent.press(rules.getByText(strings.en["rules.more"]));
+    fireEvent.press(rules.getByText(s["rules.more"]));
     expect(rules.getByText(/grace day and earn one every 7/)).toBeTruthy();
-    // This streak began before the new rules, so the sheet says it keeps the earlier ones.
-    expect(rules.getByText(strings.en["up.rules"])).toBeTruthy();
-  });
+    expect(rules.getByText(s["up.rules"])).toBeTruthy();
+    expect(rules.getByText(s["rules.offapp"])).toBeTruthy();
+    expect(rules.getByText(s["rules.hide"])).toBeTruthy();
+    rules.unmount();
 
-  it("says a streak from before the new rules keeps them, and says nothing of it for a newer streak (WP-01)", async () => {
-    const lines = (oldRun: boolean) =>
-      streakRuleLines({ language: "en", minimum: { unit: "pages", pages: 1 }, cutoff: "12:30 PM", oldRun }, false).map(
-        (line) => line.key,
-      );
-    expect(lines(true)).toEqual(["rules.minimum", "rules.streak", "up.rules", "rules.makeup", "rules.lifetime", "rules.why"]);
-    expect(lines(false)).not.toContain("up.rules");
-    const newer = renderCard(
-      overview(twelve, { settings: { ...overview(twelve).settings, rules: { from: "2026-01-01", oldRulesThrough: null } } }),
-    );
-    await act(async () => newer.UNSAFE_getByType(DropdownMenu).props.items[0].onPress());
+    const ruleKeys = (oldRun: boolean) =>
+      streakRuleLines({ language: "en", minimum: { unit: "pages", pages: 1 }, cutoff: "12:30 PM", oldRun }, false).map((l) => l.key);
+    expect(ruleKeys(true)).toEqual(["rules.minimum", "rules.streak", "up.rules", "rules.makeup", "rules.lifetime", "rules.why"]);
+    expect(ruleKeys(false)).not.toContain("up.rules");
+    const newer = renderCard(overview(twelve, { settings: { ...overview(twelve).settings, rules: { from: "2026-01-01", oldRulesThrough: null } } }));
+    await act(async () => {
+      await menuItems(newer)[0].onPress();
+    });
     expect(await newer.findByText("A day counts when you do 1 page. More is welcome, never needed.")).toBeTruthy();
-    expect(newer.queryByText(strings.en["up.rules"])).toBeNull();
-  });
+    expect(newer.queryByText(s["up.rules"])).toBeNull();
+    newer.unmount();
 
-  it("answers finish strong from the card", async () => {
     const onFinishStrong = jest.fn(async () => {});
     const sparse = [...run(addDays(TODAY, -10), 2), ...run(addDays(TODAY, -2), 2)];
-    const month = renderCard(overview(sparse), "ar", { onFinishStrong }, { setupDate: addDays(TODAY, -25) });
-    fireEvent.press(month.getByText(strings.ar["home.month.finishNo"]));
+    const fin = renderCard(overview(sparse), "ar", { onFinishStrong }, { setupDate: addDays(TODAY, -25) });
+    fireEvent.press(fin.getByText(strings.ar["home.month.finishNo"]));
     await waitFor(() => expect(onFinishStrong).toHaveBeenCalledWith(false));
-  });
+    fin.unmount();
 
-  it("renders the open card in Arabic with Arabic digits", () => {
-    const ar = homeCard(overview(twelve), "ar", { showZayt: true });
-    expect(ar.model.title.text).toBe("السلسلة: ١٢ يومًا");
-    expect(ar.model.message.text).toBe("اليوم يكفي صفحة واحدة لتستمر سلسلتك.");
-    expect(ar.model.month!.line.text).toBe("أيام الوِرد هذا الشهر: ١٢ من ٢٤.");
-  });
-});
+    // Off-app entry & Show streak (WP-07)
+    const muPlan = planned(overview(run(addDays(TODAY, -2), 5), {}, morning));
+    const oaEn = homeCard(muPlan, "en", { now: morning, context: { listener: "Ustadh Ahmad" } }).model.offApp!;
+    expect([oaEn.today?.text, oaEn.listener?.text, oaEn.done.text, oaEn.undo.text]).toEqual([
+      "I did my wird away from Hafiz",
+      "I recited to \u2068Ustadh Ahmad\u2069",
+      "Added. It counts like any wird day.",
+      "Undo",
+    ]);
+    expect(oaEn.yesterday?.text).toMatch(/^For yesterday \(until .+\)$/);
+    const oaAr = homeCard(muPlan, "ar", { now: morning }).model.offApp!;
+    expect([oaAr.today?.text, oaAr.listener, oaAr.done.text]).toEqual(["أدّيت وِردي خارج حافظ", null, "أُضيف، ويُحتسب كأي يوم وِرد."]);
+    expect(oaAr.yesterday?.text).toMatch(/^عن يوم أمس \(حتى .+\)$/);
 
-describe("off-app entry and Show streak on the Home card (D-16, 6.10, WP-07)", () => {
-  const twelve = run(addDays(TODAY, -1), 12);
-  const planned = (value: HabitOverview, extra: Partial<HabitOverview["settings"]> = {}): HabitOverview => ({
-    ...value,
-    settings: { ...value.settings, hasPlan: true, ...extra },
-  });
-  const items = (view: ReturnType<typeof renderCard>) => view.UNSAFE_getByType(DropdownMenu).props.items as DropdownMenuItem[];
-
-  it("offers today, yesterday while it can be made up, and the listener, in both locales", () => {
-    const morning = atLocalTime(TODAY, 9 * 60);
-    const makeUp = planned(overview(run(addDays(TODAY, -2), 5), {}, morning));
-    const en = homeCard(makeUp, "en", { now: morning, context: { listener: "Ustadh Ahmad" } }).model.offApp!;
-    expect(en.today?.text).toBe("I did my wird away from Hafiz");
-    expect(en.yesterday?.text).toMatch(/^For yesterday \(until .+\)$/);
-    expect(en.listener?.text).toBe("I recited to \u2068Ustadh Ahmad\u2069");
-    expect(en.done.text).toBe("Added. It counts like any wird day.");
-    expect(en.undo.text).toBe("Undo");
-    const ar = homeCard(makeUp, "ar", { now: morning }).model.offApp!;
-    expect(ar.today?.text).toBe("أدّيت وِردي خارج حافظ");
-    expect(ar.yesterday?.text).toMatch(/^عن يوم أمس \(حتى .+\)$/);
-    expect(ar.listener).toBeNull();
-    expect(ar.done.text).toBe("أُضيف، ويُحتسب كأي يوم وِرد.");
-  });
-
-  it("names the entry on its own when only yesterday is open, and leaves out a staged date", () => {
-    const morning = atLocalTime(TODAY, 9 * 60);
-    const doneToday = planned(overview([...run(addDays(TODAY, -2), 5), ...run(TODAY, 1)], {}, morning));
-    // Today is done and yesterday can still be made up.
-    expect(doneToday.streak.makeUpPending).toBe(true);
-    const model = homeCard(doneToday, "en", { now: morning }).model;
-    expect(model.offApp!.today).toBeNull();
-    expect(model.offApp!.yesterday?.text).toMatch(/^I did my wird away from Hafiz: for yesterday \(until .+\)$/);
-    const open = planned(overview(twelve));
-    expect(homeCard(open, "en", { offAppStaged: TODAY }).model.offApp).toBeNull();
-    // No plan, nothing to enter.
+    const doneMu = planned(overview([...run(addDays(TODAY, -2), 5), ...run(TODAY, 1)], {}, morning));
+    expect(doneMu.streak.makeUpPending).toBe(true);
+    expect(homeCard(doneMu, "en", { now: morning }).model.offApp!.today).toBeNull();
+    expect(homeCard(doneMu, "en", { now: morning }).model.offApp!.yesterday?.text).toMatch(/^I did my wird away from Hafiz: for yesterday \(until .+\)$/);
+    expect(homeCard(planned(overview(twelve)), "en", { offAppStaged: TODAY }).model.offApp).toBeNull();
     expect(homeCard(overview(twelve), "en").model.offApp).toBeNull();
-    // A done day offers nothing.
     expect(homeCard(planned(overview(run(TODAY, 4))), "en").model.offApp).toBeNull();
-  });
 
-  it("puts the entries in the card menu, never Later's place, and passes the target", async () => {
     const onOffApp = jest.fn();
-    const view = renderCard(planned(overview(twelve)), "en", { onOffApp }, { context: { listener: "Mom" } });
-    expect(items(view).map((item) => item.key)).toEqual(["offapp", "listener", "info"]);
-    await act(async () => items(view)[0].onPress());
-    await act(async () => items(view)[1].onPress());
-    expect(onOffApp.mock.calls).toEqual([
-      ["today", false],
-      ["today", true],
-    ]);
-    // Without the handler (a screen that cannot stage) the menu has no entry.
-    expect(items(renderCard(planned(overview(twelve)))).map((item) => item.key)).toEqual(["info"]);
-  });
-
-  it("with Show streak off the card uses plain forms and drops the streak goal", () => {
-    const hidden = planned(overview(twelve, { goal: { target: 30, done: 12, reached: false } as HabitOverview["goal"] }), {
-      showStreak: false,
+    const oaMenu = renderCard(planned(overview(twelve)), "en", { onOffApp }, { context: { listener: "Mom" } });
+    expect(menuItems(oaMenu).map((i) => i.key)).toEqual(["offapp", "listener", "info"]);
+    await act(async () => {
+      await menuItems(oaMenu)[0].onPress();
     });
-    const view = renderCard(hidden);
-    expect(view.getByText("12 wird days")).toBeTruthy();
-    expect(view.queryByText(/Streak: /)).toBeNull();
-    expect(view.queryByText(/12 of 30/)).toBeNull();
-    const ar = renderCard(hidden, "ar");
-    expect(ar.getByText("أيام الوِرد: ١٢")).toBeTruthy();
-  });
+    await act(async () => {
+      await menuItems(oaMenu)[1].onPress();
+    });
+    expect(onOffApp.mock.calls).toEqual([["today", false], ["today", true]]);
+    oaMenu.unmount();
 
-  it("lists rules.offapp and rules.hide under More", async () => {
-    const view = renderCard(planned(overview(twelve)));
-    await act(async () => items(view).at(-1)!.onPress());
-    fireEvent.press(await view.findByText(strings.en["rules.more"]));
-    expect(view.getByText(strings.en["rules.offapp"])).toBeTruthy();
-    expect(view.getByText(strings.en["rules.hide"])).toBeTruthy();
-  });
-});
+    const hidden = planned(overview(twelve, { goal: { target: 30, done: 12, reached: false } as HabitOverview["goal"] }), { showStreak: false });
+    const hEn = renderCard(hidden);
+    expect(hEn.getByText("12 wird days")).toBeTruthy();
+    expect(hEn.queryByText(/Streak: /)).toBeNull();
+    expect(hEn.queryByText(/12 of 30/)).toBeNull();
+    hEn.unmount();
+    const hAr = renderCard(hidden, "ar");
+    expect(hAr.getByText("أيام الوِرد: ١٢")).toBeTruthy();
+    hAr.unmount();
 
-describe("links on the Home card (6.9, 3.17, WP-21)", () => {
-  const links = {
-    links: [],
-    homeBuddies: ["Maryam", "Ali", "Huda", "Omar"],
-    cheers: [
-      { linkId: "l1", kind: "wave" as const, from: "Maryam", at: "2026-11-12T09:00:00Z" },
-      { linkId: "l1", kind: "cheer" as const, from: "Maryam", at: "2026-11-12T10:00:00Z" },
-      { linkId: "l2", kind: "heard" as const, from: "Ustadha Huda", at: "2026-11-12T11:00:00Z" },
-    ],
-  };
-
-  it("shows up to 3 buddies who kept today, then 'and n more', and today's cheers", () => {
-    const model = homeCard(overview(run(addDays(TODAY, -1), 12)), "en", { context: { links } }).model;
-    expect(model.buddies.map((line) => line.text)).toEqual([
-      "\u2068Maryam\u2069: kept today",
-      "\u2068Ali\u2069: kept today",
-      "\u2068Huda\u2069: kept today",
-      "and 1 more",
+    // Links on Home card (WP-21)
+    const links = {
+      links: [],
+      homeBuddies: ["Maryam", "Ali", "Huda", "Omar"],
+      cheers: [
+        { linkId: "l1", kind: "wave" as const, from: "Maryam", at: "2026-11-12T09:00:00Z" },
+        { linkId: "l1", kind: "cheer" as const, from: "Maryam", at: "2026-11-12T10:00:00Z" },
+        { linkId: "l2", kind: "heard" as const, from: "Ustadha Huda", at: "2026-11-12T11:00:00Z" },
+      ],
+    };
+    const lModel = homeCard(overview(twelve), "en", { context: { links } }).model;
+    expect(lModel.buddies.map((l) => l.text)).toEqual(["\u2068Maryam\u2069: kept today", "\u2068Ali\u2069: kept today", "\u2068Huda\u2069: kept today", "and 1 more"]);
+    expect(lModel.cheers.map((l) => l.text)).toEqual(["A cheer from \u2068Maryam\u2069.", '\u2068Ustadha Huda\u2069: "Heard you today."']);
+    expect(homeCard(overview(twelve), "ar", { context: { links } }).model.cheers.map((l) => l.text)).toEqual([
+      "تحية من \u2068Maryam\u2069.",
+      "\u2068Ustadha Huda\u2069: «سمعتُ منك اليوم.»",
     ]);
-    // One line per sender: the latest cheer, and the teacher's "Heard you today".
-    expect(model.cheers.map((line) => line.text)).toEqual([
-      "A cheer from \u2068Maryam\u2069.",
-      "\u2068Ustadha Huda\u2069: \"Heard you today.\"",
-    ]);
-    const ar = homeCard(overview(run(addDays(TODAY, -1), 12)), "ar", { context: { links } }).model;
-    expect(ar.cheers.map((line) => line.text)).toEqual(["تحية من \u2068Maryam\u2069.", "\u2068Ustadha Huda\u2069: «سمعتُ منك اليوم.»"]);
-  });
+    const tRule = (together: boolean) =>
+      streakRuleLines({ language: "en", minimum: { unit: "pages", pages: 1 }, cutoff: "12:30 PM", together }, true).map((l) => l.key);
+    expect(tRule(false)).not.toContain("rules.together");
+    expect(tRule(true)).toContain("rules.together");
+    expect(homeCard(overview(twelve), "en", { context: { links: { ...links, links: [{ kind: "buddy" } as never] } } }).model.hasBuddyLink).toBe(true);
 
-  it("explains days kept together in the rules only while a buddy link exists", () => {
-    const keys = (together: boolean) =>
-      streakRuleLines({ language: "en", minimum: { unit: "pages", pages: 1 }, cutoff: "12:30 PM", together }, true).map((line) => line.key);
-    expect(keys(false)).not.toContain("rules.together");
-    expect(keys(true)).toContain("rules.together");
-    const withBuddy = homeCard(overview(run(addDays(TODAY, -1), 12)), "en", {
-      context: { links: { ...links, links: [{ kind: "buddy" } as never] } },
-    }).model;
-    expect(withBuddy.hasBuddyLink).toBe(true);
-  });
-
-  it("has Zayt wave for today's cheer in place of its warm still, keeping the day's line slot (GR1-06, 5.3)", () => {
-    const open = run(addDays(TODAY, -1), 12);
-    const plain = homeCard(overview(open), "en", { showZayt: true }).model.zayt!;
-    expect(plain.pose).toBe("warm");
-    const cheered = homeCard(overview(open), "en", { showZayt: true, context: { links } }).model.zayt!;
-    expect(cheered).toMatchObject({ pose: "wave", art: "wave", mood: "warm", slot: plain.slot });
-    // A done day keeps its celebration still; the cheer is said on the row.
+    const plainZ = homeCard(overview(twelve), "en", { showZayt: true }).model.zayt!;
+    expect(homeCard(overview(twelve), "en", { showZayt: true, context: { links } }).model.zayt!).toMatchObject({
+      pose: "wave",
+      art: "wave",
+      mood: "warm",
+      slot: plainZ.slot,
+    });
     expect(homeCard(overview(run(TODAY, 12)), "en", { showZayt: true, context: { links } }).model.zayt!.pose).toBe("done");
-  });
 
-  it("says a shared milestone of days kept together once on the buddy row, in both languages (GR1-06)", () => {
     const togetherMilestones = [{ linkId: "l1", name: "Sara", days: 30, key: "habit_celebrated_linkl1_30" }];
-    const model = homeCard(overview(run(addDays(TODAY, -1), 12)), "en", { context: { links: { ...links, togetherMilestones } } }).model;
-    expect(model.together.map((line) => line.text)).toEqual(["You and \u2068Sara\u2069: 30 days kept together."]);
-    expect(model.togetherKeys).toEqual(["habit_celebrated_linkl1_30"]);
-    const ar = homeCard(overview(run(addDays(TODAY, -1), 12)), "ar", { context: { links: { ...links, togetherMilestones } } }).model;
-    expect(ar.together[0].text).toMatch(/^أنت و\u2068Sara\u2069: ٣٠ يومًا معًا\.$/);
-    expect(homeCard(overview(run(addDays(TODAY, -1), 12))).model.together).toEqual([]);
-  });
+    const tm = homeCard(overview(twelve), "en", { context: { links: { ...links, togetherMilestones } } }).model;
+    expect(tm.together.map((l) => l.text)).toEqual(["You and \u2068Sara\u2069: 30 days kept together."]);
+    expect(tm.togetherKeys).toEqual(["habit_celebrated_linkl1_30"]);
+    expect(homeCard(overview(twelve), "ar", { context: { links: { ...links, togetherMilestones } } }).model.together[0].text).toMatch(/^أنت و\u2068Sara\u2069: ٣٠ يومًا معًا\.$/);
+    expect(homeCard(overview(twelve)).model.together).toEqual([]);
 
-  it("renders the rows on the card, and nothing without links", () => {
-    const view = renderCard(overview(run(addDays(TODAY, -1), 12)), "en", {}, { context: { links } });
-    expect(view.getByText("A cheer from \u2068Maryam\u2069.")).toBeTruthy();
-    const bare = homeCard(overview(run(addDays(TODAY, -1), 12))).model;
+    const lView = renderCard(overview(twelve), "en", {}, { context: { links } });
+    expect(lView.getByText("A cheer from \u2068Maryam\u2069.")).toBeTruthy();
+    lView.unmount();
+    const bare = homeCard(overview(twelve)).model;
     expect([bare.buddies, bare.cheers, bare.hasBuddyLink]).toEqual([[], [], false]);
   });
 });
 
-describe("OffAppToast (D-16)", () => {
-  afterEach(async () => {
-    await offAppQueue.flush();
-  });
-
-  it("shows Added with Undo while the entry waits, and Undo drops it before it is written", async () => {
-    const commit = jest.fn(async () => undefined);
-    const view = render(<OffAppToast language="en" />);
-    expect(view.queryByText(strings.en["home.offapp.done"])).toBeNull();
-    act(() => offAppQueue.stage({ id: "toast-a", date: TODAY, target: "today", commit }));
-    expect(view.getByText(strings.en["home.offapp.done"])).toBeTruthy();
-    fireEvent.press(view.getByLabelText(strings.en["home.offapp.undo"]));
-    expect(view.queryByText(strings.en["home.offapp.done"])).toBeNull();
-    await offAppQueue.flush();
-    expect(commit).not.toHaveBeenCalled();
-  });
-
-  it("writes the entry when the toast's time is up", async () => {
-    jest.useFakeTimers();
-    try {
-      const commit = jest.fn(async () => undefined);
-      const view = render(<OffAppToast language="ar" />);
-      act(() => offAppQueue.stage({ id: "toast-b", date: TODAY, target: "today", commit }));
-      expect(view.getByText(strings.ar["home.offapp.done"])).toBeTruthy();
-      await act(async () => {
-        jest.advanceTimersByTime(8_000);
-      });
-      expect(commit).toHaveBeenCalledTimes(1);
-      expect(view.queryByText(strings.ar["home.offapp.done"])).toBeNull();
-    } finally {
-      jest.useRealTimers();
-    }
-  });
-});
-
-describe("HabitBreakSheet", () => {
+describe("HabitBreakSheet, WirdExtras, and WirdSettingsSection", () => {
   let store: OutboxDatabase;
   const s = strings.en;
 
@@ -1192,230 +896,6 @@ describe("HabitBreakSheet", () => {
     store = await openOutboxDatabase();
     jest.spyOn(console, "warn").mockImplementation(() => {});
   });
-
-  afterEach(async () => {
-    await store.db.getFirstAsync("SELECT 1");
-    await store.close();
-    jest.restoreAllMocks();
-  });
-
-  function renderSheet(language: "en" | "ar" = "en") {
-    return render(
-      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
-        <DirectionProvider dir={language === "ar" ? "rtl" : "ltr"}>
-          <HabitBreakSheet open onClose={jest.fn()} db={store.db} pause={null} language={language} isDark={false} s={strings[language]} />
-        </DirectionProvider>
-      </SafeAreaProvider>,
-    );
-  }
-
-  it("offers the off-app entry for each open date and closes on a tap (D-16)", () => {
-    const onPress = jest.fn();
-    const onClose = jest.fn();
-    const view = render(
-      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
-        <DirectionProvider dir="ltr">
-          <HabitBreakSheet
-            open
-            onClose={onClose}
-            db={store.db}
-            pause={null}
-            language="en"
-            isDark={false}
-            s={s}
-            offApp={{ today: s["home.offapp"], yesterday: "For yesterday (until 12:30 PM)", onPress }}
-          />
-        </DirectionProvider>
-      </SafeAreaProvider>,
-    );
-    fireEvent.press(view.getByText("For yesterday (until 12:30 PM)"));
-    expect(onPress).toHaveBeenCalledWith("yesterday");
-    expect(onClose).toHaveBeenCalledTimes(1);
-    expect(renderSheet().queryByText(s["home.offapp"])).toBeNull();
-  });
-
-  it("marks excused days from today, lists them and withdraws one", async () => {
-    const today = localDateOf(new Date());
-    const view = renderSheet();
-    fireEvent.press(view.getByText(s.habitExcuseTravel));
-    fireEvent.changeText(view.getByLabelText(s.habitExcuseDays), "2");
-    fireEvent.press(view.getByText(s.habitExcuseSave));
-    await waitFor(() => expect(view.getByText(s.habitBreakSaved)).toBeTruthy());
-    // D-29: habit_days holds 'other'; the sheet still lists the true reason from excuse_detail.
-    expect(await readHabitDayRow(store.db, today)).toMatchObject({ status: "excused", reason: "other" });
-    expect(await readHabitDayRow(store.db, addDays(today, 1))).toMatchObject({ status: "excused", reason: "other" });
-    const removeButtons = await view.findAllByLabelText(/Remove the excuse for/);
-    expect(removeButtons).toHaveLength(2);
-    expect(view.getAllByText(new RegExp(`· ${s.habitExcuseTravel}$`))).toHaveLength(2);
-    fireEvent.press(removeButtons[0]);
-    await waitFor(async () => expect(await readHabitDayRow(store.db, today)).toMatchObject({ status: null }));
-    expect(await store.db.getFirstAsync("SELECT reason FROM excuse_detail WHERE local_date = ?", [today])).toBeNull();
-  });
-
-  it("schedules one day beyond tomorrow and leaves today and tomorrow alone", async () => {
-    const today = localDateOf(new Date());
-    const target = addDays(today, 2);
-    const view = renderSheet();
-    fireEvent.press(view.getByRole("button", { name: formatShortDate(target, "en") }));
-    fireEvent.press(view.getByText(s.habitExcuseSave));
-    await waitFor(() => expect(view.getByText(s.habitBreakSaved)).toBeTruthy());
-    expect(await readHabitDayRow(store.db, target)).toMatchObject({ status: "excused" });
-    expect(await readHabitDayRow(store.db, today)).toBeNull();
-    expect(await readHabitDayRow(store.db, addDays(today, 1))).toBeNull();
-  });
-
-  it("accepts the whole allowed window and rejects a length past its last day in Arabic", async () => {
-    const today = localDateOf(new Date());
-    const first = addDays(today, -EXCUSE_DAYS_BACK);
-    const last = addDays(today, EXCUSE_DAYS_AHEAD);
-    const view = renderSheet("ar");
-    const ar = strings.ar;
-    const save = view.getByRole("button", { name: ar.habitExcuseSave });
-    fireEvent.press(view.getByRole("button", { name: formatShortDate(first, "ar") }));
-    fireEvent.changeText(view.getByLabelText(ar.habitExcuseDays), "٣٤");
-    fireEvent.press(save);
-    await waitFor(() => expect(view.getByText(ar.habitBreakSaved)).toBeTruthy());
-    expect(await readHabitDayRow(store.db, first)).toMatchObject({ status: "excused" });
-    expect(await readHabitDayRow(store.db, last)).toMatchObject({ status: "excused" });
-    for (let page = 0; page < 4; page++) fireEvent.press(view.getByLabelText(ar.habitExcuseLaterDates));
-    expect(view.getByLabelText(ar.habitExcuseLaterDates)).toBeDisabled();
-    fireEvent.press(view.getByRole("button", { name: formatShortDate(last, "ar") }));
-    expect(save).toBeDisabled();
-    fireEvent.changeText(view.getByLabelText(ar.habitExcuseDays), "١");
-    expect(save).toBeEnabled();
-  });
-
-  it("shows the menstruation note without issuing a ruling", () => {
-    const view = renderSheet();
-    fireEvent.press(view.getByText(s.habitExcuseMenstruation));
-    expect(view.getByText(s.habitMenstruationNote)).toBeTruthy();
-  });
-
-  it("starts a pause for the chosen length", async () => {
-    const view = renderSheet();
-    fireEvent.press(view.getByText(s.habitBreakTabPause));
-    fireEvent.press(view.getByText("14 days"));
-    fireEvent.press(view.getByText(s.habitPauseStart));
-    await waitFor(() => expect(view.getByText(s.habitBreakSaved)).toBeTruthy());
-    const setting = store.sql.prepare("SELECT value FROM user_settings WHERE key = 'habit_pause'").get();
-    const today = localDateOf(new Date());
-    expect(JSON.parse(String(setting?.value))).toEqual({ start: today, end: addDays(today, 13) });
-    expect(await readHabitDayRow(store.db, today)).toMatchObject({ status: "paused" });
-  });
-});
-
-describe("WirdExtras", () => {
-  let store: OutboxDatabase;
-  const s = strings.en;
-
-  beforeEach(async () => {
-    store = await openOutboxDatabase();
-  });
-
-  afterEach(async () => {
-    await store.db.getFirstAsync("SELECT 1");
-    await store.close();
-  });
-
-  function renderExtras(props: Partial<React.ComponentProps<typeof WirdExtras>>) {
-    return render(
-      <DirectionProvider dir="ltr">
-        <WirdExtras
-          db={store.db}
-          inboxCount={0}
-          hasMemorizedPages={false}
-          memorizeToday={false}
-          language="en"
-          isDark={false}
-          s={s}
-          onStrengthen={jest.fn()}
-          {...props}
-        />
-      </DirectionProvider>,
-    );
-  }
-
-  it("opens the mistake drill from the strengthen extra (5.4)", async () => {
-    const onStrengthen = jest.fn();
-    const view = renderExtras({ inboxCount: 4, onStrengthen });
-    fireEvent.press(await view.findByText(s.habitExtraStrengthen));
-    expect(onStrengthen).toHaveBeenCalledTimes(1);
-  });
-
-  it("leaves salah as a note with only its hide button and offers no connect extra (8.12)", async () => {
-    const onStrengthen = jest.fn();
-    const view = renderExtras({ hasMemorizedPages: true, onStrengthen });
-    fireEvent.press(await view.findByText(s.habitExtraSalah));
-    expect(onStrengthen).not.toHaveBeenCalled();
-    expect(view.queryByText(/teacher|someone at home/i)).toBeNull();
-    // Salah and deepen are notes: one hide button each, no row button.
-    expect(view.getAllByRole("button").length).toBeLessThanOrEqual(2);
-  });
-});
-
-describe("WirdSettingsSection rest days (WIRD-12)", () => {
-  let store: OutboxDatabase;
-
-  beforeEach(async () => {
-    store = await openOutboxDatabase();
-    jest.spyOn(console, "warn").mockImplementation(() => {});
-  });
-
-  afterEach(async () => {
-    await store.db.getFirstAsync("SELECT 1");
-    await store.close();
-    jest.restoreAllMocks();
-  });
-
-  function renderSettings(language: "en" | "ar" = "en") {
-    return render(
-      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
-        <DirectionProvider dir={language === "ar" ? "rtl" : "ltr"}>
-          <WirdSettingsSection db={store.db} language={language} isDark={false} s={strings[language]} onOpenPlan={jest.fn()} />
-        </DirectionProvider>
-      </SafeAreaProvider>,
-    );
-  }
-
-  it("stores up to 2 weekdays from tomorrow, then holds the rest back", async () => {
-    const s = strings.en;
-    const view = renderSettings();
-    fireEvent.press(await view.findByRole("checkbox", { name: s.habitWeekdayFriday }));
-    await waitFor(async () => expect((await readHabitSettings(store.db)).restWeekdays?.weekdays).toEqual([5]));
-    const tomorrow = addDays(localDateOf(new Date()), 1);
-    expect((await readHabitSettings(store.db)).restWeekdays).toEqual({ weekdays: [5], from: tomorrow, previous: null });
-    await waitFor(() => expect(view.getByRole("checkbox", { name: s.habitWeekdayFriday }).props.accessibilityState).toMatchObject({ checked: true }));
-    fireEvent.press(view.getByRole("checkbox", { name: s.habitWeekdaySaturday }));
-    await waitFor(async () => expect((await readHabitSettings(store.db)).restWeekdays?.weekdays).toEqual([5, 6]));
-    await waitFor(() =>
-      expect(view.getByRole("checkbox", { name: s.habitWeekdayMonday }).props.accessibilityState).toMatchObject({ disabled: true }),
-    );
-    expect(view.getByText(s.habitSettingsRestDaysHint)).toBeTruthy();
-    // Unticking one frees the others again.
-    fireEvent.press(view.getByRole("checkbox", { name: s.habitWeekdayFriday }));
-    await waitFor(async () => expect((await readHabitSettings(store.db)).restWeekdays?.weekdays).toEqual([6]));
-  });
-
-  it("names the weekdays in Arabic, starting from the Arabic week start", async () => {
-    const ar = strings.ar;
-    const view = renderSettings("ar");
-    const chips = await view.findAllByRole("checkbox");
-    expect(view.getByText(ar.habitSettingsRestDays)).toBeTruthy();
-    expect(view.getByText(ar.habitSettingsRestDaysHint)).toBeTruthy();
-    expect(chips).toHaveLength(7);
-    expect(view.getByRole("checkbox", { name: ar.habitWeekdaySaturday })).toBe(chips[0]);
-    expect(view.getByRole("checkbox", { name: ar.habitWeekdayFriday })).toBe(chips[6]);
-  });
-});
-
-describe("WirdSettingsSection engagement rows (WIRD-13, WIRD-15, D-53)", () => {
-  let store: OutboxDatabase;
-
-  beforeEach(async () => {
-    store = await openOutboxDatabase();
-    jest.spyOn(console, "warn").mockImplementation(() => {});
-  });
-
   afterEach(async () => {
     await store.db.getFirstAsync("SELECT 1");
     await store.close();
@@ -1423,145 +903,235 @@ describe("WirdSettingsSection engagement rows (WIRD-13, WIRD-15, D-53)", () => {
     jest.restoreAllMocks();
   });
 
-  function renderSettings(language: "en" | "ar" = "en") {
-    return render(
-      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
-        <DirectionProvider dir={language === "ar" ? "rtl" : "ltr"}>
-          <WirdSettingsSection db={store.db} language={language} isDark={false} s={strings[language]} onOpenPlan={jest.fn()} />
-        </DirectionProvider>
-      </SafeAreaProvider>,
+  const renderBreak = (language: "en" | "ar" = "en", props: Partial<React.ComponentProps<typeof HabitBreakSheet>> = {}) =>
+    render(
+      wrapUi(
+        <HabitBreakSheet open onClose={jest.fn()} db={store.db} pause={null} language={language} isDark={false} s={strings[language]} {...props} />,
+        language,
+      ),
     );
-  }
 
-  it("turns calmer evenings on and off as a synced setting", async () => {
-    const s = strings.en;
-    const view = renderSettings();
-    expect(await view.findByText(s["set.calmEveningsHint"])).toBeTruthy();
-    fireEvent(view.getByLabelText(s["set.calmEvenings"]), "valueChange", true);
+  const renderSettings = (language: "en" | "ar" = "en") =>
+    render(
+      wrapUi(
+        <WirdSettingsSection db={store.db} language={language} isDark={false} s={strings[language]} onOpenPlan={jest.fn()} />,
+        language,
+      ),
+    );
+
+  it("HabitBreakSheet handles off-app, travel excuse CRUD (D-29), future scheduling, 34-day AR window, menstruation note, pause, and initialReason", async () => {
+    const today = localDateOf(new Date());
+    const onPress = jest.fn();
+    const onClose = jest.fn();
+    const oa = renderBreak("en", { onClose, offApp: { today: s["home.offapp"], yesterday: "For yesterday (until 12:30 PM)", onPress } });
+    fireEvent.press(oa.getByText("For yesterday (until 12:30 PM)"));
+    expect(onPress).toHaveBeenCalledWith("yesterday");
+    expect(onClose).toHaveBeenCalledTimes(1);
+    oa.unmount();
+
+    const v1 = renderBreak();
+    expect(v1.queryByText(s["home.offapp"])).toBeNull();
+    fireEvent.press(v1.getByText(s.habitExcuseMenstruation));
+    expect(v1.getByText(s.habitMenstruationNote)).toBeTruthy();
+    fireEvent.press(v1.getByText(s.habitExcuseTravel));
+    fireEvent.changeText(v1.getByLabelText(s.habitExcuseDays), "2");
+    fireEvent.press(v1.getByText(s.habitExcuseSave));
+    await waitFor(() => expect(v1.getByText(s.habitBreakSaved)).toBeTruthy());
+    expect(await readHabitDayRow(store.db, today)).toMatchObject({ status: "excused", reason: "other" });
+    expect(await readHabitDayRow(store.db, addDays(today, 1))).toMatchObject({ status: "excused", reason: "other" });
+    const removeButtons = await v1.findAllByLabelText(/Remove the excuse for/);
+    expect(removeButtons).toHaveLength(2);
+    expect(v1.getAllByText(new RegExp(`· ${s.habitExcuseTravel}$`))).toHaveLength(2);
+    fireEvent.press(removeButtons[0]);
+    await waitFor(async () => expect(await readHabitDayRow(store.db, today)).toMatchObject({ status: null }));
+    expect(await store.db.getFirstAsync("SELECT reason FROM excuse_detail WHERE local_date = ?", [today])).toBeNull();
+    v1.unmount();
+
+    await store.db.runAsync("DELETE FROM habit_days");
+    const target = addDays(today, 2);
+    const v2 = renderBreak();
+    fireEvent.press(v2.getByRole("button", { name: formatShortDate(target, "en") }));
+    fireEvent.press(v2.getByText(s.habitExcuseSave));
+    await waitFor(() => expect(v2.getByText(s.habitBreakSaved)).toBeTruthy());
+    expect(await readHabitDayRow(store.db, target)).toMatchObject({ status: "excused" });
+    expect(await readHabitDayRow(store.db, today)).toBeNull();
+    expect(await readHabitDayRow(store.db, addDays(today, 1))).toBeNull();
+    v2.unmount();
+
+    const ar = strings.ar;
+    const first = addDays(today, -EXCUSE_DAYS_BACK);
+    const last = addDays(today, EXCUSE_DAYS_AHEAD);
+    const v3 = renderBreak("ar");
+    const save = v3.getByRole("button", { name: ar.habitExcuseSave });
+    fireEvent.press(v3.getByRole("button", { name: formatShortDate(first, "ar") }));
+    fireEvent.changeText(v3.getByLabelText(ar.habitExcuseDays), "٣٤");
+    fireEvent.press(save);
+    await waitFor(() => expect(v3.getByText(ar.habitBreakSaved)).toBeTruthy());
+    expect(await readHabitDayRow(store.db, first)).toMatchObject({ status: "excused" });
+    expect(await readHabitDayRow(store.db, last)).toMatchObject({ status: "excused" });
+    for (let page = 0; page < 4; page++) fireEvent.press(v3.getByLabelText(ar.habitExcuseLaterDates));
+    expect(v3.getByLabelText(ar.habitExcuseLaterDates)).toBeDisabled();
+    fireEvent.press(v3.getByRole("button", { name: formatShortDate(last, "ar") }));
+    expect(save).toBeDisabled();
+    fireEvent.changeText(v3.getByLabelText(ar.habitExcuseDays), "١");
+    expect(save).toBeEnabled();
+    v3.unmount();
+
+    await store.db.runAsync("DELETE FROM habit_days");
+    const v4 = renderBreak("en", { initialReason: "travel" });
+    await waitFor(() =>
+      expect(v4.getByRole("button", { name: s.habitExcuseTravel }).props.accessibilityState).toMatchObject({ selected: true }),
+    );
+    fireEvent.press(v4.getByText(s.habitBreakTabPause));
+    fireEvent.press(v4.getByText("14 days"));
+    fireEvent.press(v4.getByText(s.habitPauseStart));
+    await waitFor(() => expect(v4.getByText(s.habitBreakSaved)).toBeTruthy());
+    const setting = store.sql.prepare("SELECT value FROM user_settings WHERE key = 'habit_pause'").get();
+    expect(JSON.parse(String(setting?.value))).toEqual({ start: today, end: addDays(today, 13) });
+    expect(await readHabitDayRow(store.db, today)).toMatchObject({ status: "paused" });
+    v4.unmount();
+  });
+
+  it("WirdExtras opens mistake drill (5.4) and leaves salah as a note with no connect extra (8.12)", async () => {
+    const onStrengthen = jest.fn();
+    const v1 = render(
+      <DirectionProvider dir="ltr">
+        <WirdExtras db={store.db} inboxCount={4} hasMemorizedPages={false} memorizeToday={false} language="en" isDark={false} s={s} onStrengthen={onStrengthen} />
+      </DirectionProvider>,
+    );
+    fireEvent.press(await v1.findByText(s.habitExtraStrengthen));
+    expect(onStrengthen).toHaveBeenCalledTimes(1);
+    v1.unmount();
+
+    onStrengthen.mockClear();
+    const v2 = render(
+      <DirectionProvider dir="ltr">
+        <WirdExtras db={store.db} inboxCount={0} hasMemorizedPages memorizeToday={false} language="en" isDark={false} s={s} onStrengthen={onStrengthen} />
+      </DirectionProvider>,
+    );
+    fireEvent.press(await v2.findByText(s.habitExtraSalah));
+    expect(onStrengthen).not.toHaveBeenCalled();
+    expect(v2.queryByText(/teacher|someone at home/i)).toBeNull();
+    expect(v2.getAllByRole("button").length).toBeLessThanOrEqual(2);
+    v2.unmount();
+  });
+
+  it("WirdSettingsSection manages rest days (WIRD-12), calm evenings, month goal, hijri offset, Show streak, listener, rhythm, Clear, and account reason removal", async () => {
+    const tomorrow = addDays(localDateOf(new Date()), 1);
+    const v1 = renderSettings();
+    fireEvent.press(await v1.findByRole("checkbox", { name: s.habitWeekdayFriday }));
+    await waitFor(async () => expect((await readHabitSettings(store.db)).restWeekdays).toEqual({ weekdays: [5], from: tomorrow, previous: null }));
+    await waitFor(() => expect(v1.getByRole("checkbox", { name: s.habitWeekdayFriday }).props.accessibilityState).toMatchObject({ checked: true }));
+    fireEvent.press(v1.getByRole("checkbox", { name: s.habitWeekdaySaturday }));
+    await waitFor(async () => expect((await readHabitSettings(store.db)).restWeekdays?.weekdays).toEqual([5, 6]));
+    await waitFor(() => expect(v1.getByRole("checkbox", { name: s.habitWeekdayMonday }).props.accessibilityState).toMatchObject({ disabled: true }));
+    expect(v1.getByText(s.habitSettingsRestDaysHint)).toBeTruthy();
+    fireEvent.press(v1.getByRole("checkbox", { name: s.habitWeekdayFriday }));
+    await waitFor(async () => expect((await readHabitSettings(store.db)).restWeekdays?.weekdays).toEqual([6]));
+
+    expect(v1.getByText(s["set.calmEveningsHint"])).toBeTruthy();
+    fireEvent(v1.getByLabelText(s["set.calmEvenings"]), "valueChange", true);
     await waitFor(async () => expect((await readHabitSettings(store.db)).calmEvenings).toBe(true));
-    const queued = await store.db.getFirstAsync<{ row_id: string }>("SELECT row_id FROM sync_queue WHERE table_name = 'user_settings'");
-    expect(queued).toEqual({ row_id: "habit_calm_evenings" });
-    fireEvent(view.getByLabelText(s["set.calmEvenings"]), "valueChange", false);
-    await waitFor(async () => expect((await readHabitSettings(store.db)).calmEvenings).toBe(false));
-  });
-
-  it("chooses the month goal and its months, and Off hides the ring (D-36, WIRD-17)", async () => {
-    const view = renderSettings("ar");
-    const ar = strings.ar;
-    expect(await view.findByText(ar["set.month"])).toBeTruthy();
-    fireEvent.press(view.getByText("٧٠٪"));
-    await waitFor(async () => expect((await readHabitSettings(store.db)).monthGoal).toBe(70));
-    fireEvent.press(await view.findByText(ar["set.monthCalendar.gregorian"]));
-    await waitFor(async () => expect((await readHabitSettings(store.db)).monthCalendar).toBe("gregorian"));
-    fireEvent.press(view.getByText(ar["set.monthOff"]));
-    await waitFor(async () => expect((await readHabitSettings(store.db)).monthGoal).toBeNull());
-    await waitFor(() => expect(view.queryByText(ar["set.monthCalendar"])).toBeNull());
-  });
-
-  it("sets the Hijri date adjustment from 2 days earlier to 2 days later as a synced setting (D-32, WIRD-20)", async () => {
-    const view = renderSettings("ar");
-    const ar = strings.ar;
-    expect(await view.findByText(ar["set.hijriOffset"])).toBeTruthy();
-    expect(view.getByText(ar["set.hijriOffsetHint"])).toBeTruthy();
-    for (const label of ["\u2212٢", "\u2212١", "٠", "+١", "+٢"]) expect(view.getByText(label)).toBeTruthy();
-    fireEvent.press(view.getByText("+١"));
-    await waitFor(async () => expect((await readHabitSettings(store.db)).hijriOffset).toBe(1));
-    const queued = await store.db.getAllAsync<{ row_id: string }>("SELECT row_id FROM sync_queue WHERE table_name = 'user_settings'");
-    expect(queued.map((row) => row.row_id)).toContain("habit_hijri_offset");
-    fireEvent.press(view.getByText("\u2212٢"));
-    await waitFor(async () => expect((await readHabitSettings(store.db)).hijriOffset).toBe(-2));
-  });
-
-  it("turns Show my streak off as a synced setting, logs the opt-out and turns it back on (6.10)", async () => {
-    const s = strings.en;
-    const view = renderSettings();
-    expect(await view.findByText(s["set.showStreakHint"])).toBeTruthy();
-    fireEvent(view.getByLabelText(s["set.showStreak"]), "valueChange", false);
-    await waitFor(async () => expect((await readHabitSettings(store.db)).showStreak).toBe(false));
-    const queued = await store.db.getFirstAsync<{ row_id: string }>(
-      "SELECT row_id FROM sync_queue WHERE table_name = 'user_settings' AND row_id = 'habit_show_streak'",
-    );
-    expect(queued).toEqual({ row_id: "habit_show_streak" });
-    expect((await readEngagementLog(store.db, { kinds: ["opt_out"] })).map((event) => event.key)).toEqual(["show_streak"]);
-    fireEvent(view.getByLabelText(s["set.showStreak"]), "valueChange", true);
-    await waitFor(async () => expect((await readHabitSettings(store.db)).showStreak).toBe(true));
-  });
-
-  it("keeps the listener's name on this device only, and Clear removes it (6.9, P-02)", async () => {
-    const ar = strings.ar;
-    const view = renderSettings("ar");
-    const field = await view.findByLabelText(ar["set.listener"]);
-    fireEvent.changeText(field, "  الأستاذ أحمد ");
-    fireEvent(field, "blur");
-    await waitFor(async () =>
-      expect(
-        await store.db.getFirstAsync("SELECT value FROM user_settings WHERE key = 'device_engagement_listener'"),
-      ).toEqual({ value: "الأستاذ أحمد" }),
-    );
     expect(
-      await store.db.getFirstAsync("SELECT row_id FROM sync_queue WHERE row_id = 'device_engagement_listener'"),
-    ).toBeNull();
-    fireEvent.press(view.getByLabelText(ar["set.clear"]));
-    await waitFor(() => expect(view.getAllByText(ar["set.clearHint"])).toHaveLength(2));
-    fireEvent.press(view.getAllByText(ar["set.clearConfirm"]).at(-1)!);
-    await waitFor(async () =>
-      expect(await store.db.getFirstAsync("SELECT value FROM user_settings WHERE key = 'device_engagement_listener'")).toBeNull(),
-    );
-  });
+      await store.db.getFirstAsync("SELECT row_id FROM sync_queue WHERE table_name = 'user_settings' AND row_id = 'habit_calm_evenings'"),
+    ).toEqual({ row_id: "habit_calm_evenings" });
+    fireEvent(v1.getByLabelText(s["set.calmEvenings"]), "valueChange", false);
+    await waitFor(async () => expect((await readHabitSettings(store.db)).calmEvenings).toBe(false));
 
-  it("opens Your rhythm with this device's figures", async () => {
-    const s = strings.en;
-    const view = renderSettings();
-    fireEvent.press(await view.findByText(s["set.rhythm"]));
-    expect(await view.findByText("Wird days in the last 30: 0")).toBeTruthy();
-    expect(view.getByText("Returns after a break: 0")).toBeTruthy();
-  });
+    expect(v1.getByText(s["set.showStreakHint"])).toBeTruthy();
+    fireEvent(v1.getByLabelText(s["set.showStreak"]), "valueChange", false);
+    await waitFor(async () => expect((await readHabitSettings(store.db)).showStreak).toBe(false));
+    expect(
+      await store.db.getFirstAsync("SELECT row_id FROM sync_queue WHERE table_name = 'user_settings' AND row_id = 'habit_show_streak'"),
+    ).toEqual({ row_id: "habit_show_streak" });
+    expect((await readEngagementLog(store.db, { kinds: ["opt_out"] })).map((e) => e.key)).toEqual(["show_streak"]);
+    fireEvent(v1.getByLabelText(s["set.showStreak"]), "valueChange", true);
+    await waitFor(async () => expect((await readHabitSettings(store.db)).showStreak).toBe(true));
 
-  it("clears engagement data from this device after the confirmation, keeping the excused day", async () => {
-    const s = strings.en;
+    expect(v1.queryByText(s["set.removeReasonsHint"])).toBeNull();
+    fireEvent.press(v1.getByText(s["set.rhythm"]));
+    expect(await v1.findByText("Wird days in the last 30: 0")).toBeTruthy();
+    expect(v1.getByText("Returns after a break: 0")).toBeTruthy();
+    v1.unmount();
+
     const today = localDateOf(new Date());
     await markExcusedDays(store.db, { from: today, to: today, reason: "illness" });
     await logEngagement(store.db, { kind: "motivation", data: { answer: "a1" } });
-    const view = renderSettings();
-    fireEvent.press(await view.findByLabelText(s["set.clear"]));
-    // The dialog repeats the hint; its Clear button is the last one.
-    await waitFor(() => expect(view.getAllByText(s["set.clearHint"])).toHaveLength(2));
-    fireEvent.press(view.getAllByText(s["set.clearConfirm"]).at(-1)!);
+    const vClear = renderSettings();
+    fireEvent.press(await vClear.findByLabelText(s["set.clear"]));
+    await waitFor(() => expect(vClear.getAllByText(s["set.clearHint"])).toHaveLength(2));
+    fireEvent.press(vClear.getAllByText(s["set.clearConfirm"]).at(-1)!);
     await waitFor(async () => expect(await readEngagementLog(store.db)).toEqual([]));
     expect((await readExcusedDays(store.db, today, today))[0]).toMatchObject({ reason: "other", covered: true });
-    expect(await view.findByText(s["set.clearDone"])).toBeTruthy();
-  });
+    expect(await vClear.findByText(s["set.clearDone"])).toBeTruthy();
+    vClear.unmount();
 
-  it("offers to remove excuse reasons from the account only while signed in, after a confirmation", async () => {
-    const s = strings.en;
+    const ar = strings.ar;
     const remove = removeAccountExcuseReasons as jest.Mock;
     remove.mockClear();
-    const signedOut = renderSettings();
-    await signedOut.findByText(s["set.rhythm"]);
-    expect(signedOut.queryByText(s["set.removeReasonsHint"])).toBeNull();
-    signedOut.unmount();
-
     useAuthStore.setState({ user: { id: "user-1" } as never });
-    const view = renderSettings("ar");
-    const ar = strings.ar;
-    expect(await view.findByText(ar["set.removeReasonsHint"])).toBeTruthy();
-    // The server rewrite cannot be undone: the first tap only opens the dialog, and Cancel sends nothing.
-    fireEvent.press(view.getAllByText(ar["set.removeReasons"]).at(-1)!);
-    await waitFor(() => expect(view.getAllByText(ar["set.removeReasonsHint"])).toHaveLength(2));
-    expect(remove).not.toHaveBeenCalled();
-    fireEvent.press(view.getByText(ar.flashcardsCancel));
-    await waitFor(() => expect(view.getAllByText(ar["set.removeReasonsHint"])).toHaveLength(1));
-    expect(remove).not.toHaveBeenCalled();
+    const vAr = renderSettings("ar");
+    const chips = await vAr.findAllByRole("checkbox");
+    expect(vAr.getByText(ar.habitSettingsRestDays)).toBeTruthy();
+    expect(vAr.getByText(ar.habitSettingsRestDaysHint)).toBeTruthy();
+    expect(chips).toHaveLength(7);
+    expect(vAr.getByRole("checkbox", { name: ar.habitWeekdaySaturday })).toBe(chips[0]);
+    expect(vAr.getByRole("checkbox", { name: ar.habitWeekdayFriday })).toBe(chips[6]);
 
-    fireEvent.press(view.getAllByText(ar["set.removeReasons"]).at(-1)!);
-    fireEvent.press(await view.findByText(ar["set.removeReasonsConfirm"]));
-    await waitFor(() => expect(view.getByText(ar["set.removeReasonsDone"])).toBeTruthy());
+    expect(vAr.getByText(ar["set.month"])).toBeTruthy();
+    fireEvent.press(vAr.getByText("٧٠٪"));
+    await waitFor(async () => expect((await readHabitSettings(store.db)).monthGoal).toBe(70));
+    fireEvent.press(await vAr.findByText(ar["set.monthCalendar.gregorian"]));
+    await waitFor(async () => expect((await readHabitSettings(store.db)).monthCalendar).toBe("gregorian"));
+    fireEvent.press(vAr.getByText(ar["set.monthOff"]));
+    await waitFor(async () => expect((await readHabitSettings(store.db)).monthGoal).toBeNull());
+    await waitFor(() => expect(vAr.queryByText(ar["set.monthCalendar"])).toBeNull());
+
+    expect(vAr.getByText(ar["set.hijriOffset"])).toBeTruthy();
+    expect(vAr.getByText(ar["set.hijriOffsetHint"])).toBeTruthy();
+    for (const label of ["\u2212٢", "\u2212١", "٠", "+١", "+٢"]) expect(vAr.getByText(label)).toBeTruthy();
+    fireEvent.press(vAr.getByText("+١"));
+    await waitFor(async () => expect((await readHabitSettings(store.db)).hijriOffset).toBe(1));
+    expect((await store.db.getAllAsync<{ row_id: string }>("SELECT row_id FROM sync_queue WHERE table_name = 'user_settings'")).map((r) => r.row_id)).toContain(
+      "habit_hijri_offset",
+    );
+    fireEvent.press(vAr.getByText("\u2212٢"));
+    await waitFor(async () => expect((await readHabitSettings(store.db)).hijriOffset).toBe(-2));
+
+    const field = await vAr.findByLabelText(ar["set.listener"]);
+    fireEvent.changeText(field, "  الأستاذ أحمد ");
+    fireEvent(field, "blur");
+    await waitFor(async () =>
+      expect(await store.db.getFirstAsync("SELECT value FROM user_settings WHERE key = 'device_engagement_listener'")).toEqual({
+        value: "الأستاذ أحمد",
+      }),
+    );
+    expect(await store.db.getFirstAsync("SELECT row_id FROM sync_queue WHERE row_id = 'device_engagement_listener'")).toBeNull();
+    fireEvent.press(vAr.getByLabelText(ar["set.clear"]));
+    await waitFor(() => expect(vAr.getAllByText(ar["set.clearHint"])).toHaveLength(2));
+    fireEvent.press(vAr.getAllByText(ar["set.clearConfirm"]).at(-1)!);
+    await waitFor(async () =>
+      expect(await store.db.getFirstAsync("SELECT value FROM user_settings WHERE key = 'device_engagement_listener'")).toBeNull(),
+    );
+
+    expect(vAr.getByText(ar["set.removeReasonsHint"])).toBeTruthy();
+    fireEvent.press(vAr.getAllByText(ar["set.removeReasons"]).at(-1)!);
+    await waitFor(() => expect(vAr.getAllByText(ar["set.removeReasonsHint"])).toHaveLength(2));
+    expect(remove).not.toHaveBeenCalled();
+    fireEvent.press(vAr.getByText(ar.flashcardsCancel));
+    await waitFor(() => expect(vAr.getAllByText(ar["set.removeReasonsHint"])).toHaveLength(1));
+    expect(remove).not.toHaveBeenCalled();
+    fireEvent.press(vAr.getAllByText(ar["set.removeReasons"]).at(-1)!);
+    fireEvent.press(await vAr.findByText(ar["set.removeReasonsConfirm"]));
+    await waitFor(() => expect(vAr.getByText(ar["set.removeReasonsDone"])).toBeTruthy());
     expect(remove).toHaveBeenCalledTimes(1);
     expect(remove).toHaveBeenCalledWith("user-1");
+    vAr.unmount();
   });
 });
 
-describe("welcome back on Home for every plan (engagement 7.4, WP-05)", () => {
+describe("welcome back model and WelcomeBackHomeCard (WP-05, LR-6)", () => {
+  const s = strings.en;
   const minutes = { unit: "minutes", minutes: 5 } as const;
   const lighter = { unit: "minutes", minutes: 3 } as const;
   const base: Omit<WelcomeBackInput, "gap"> = {
@@ -1576,112 +1146,82 @@ describe("welcome back on Home for every plan (engagement 7.4, WP-05)", () => {
     language: "en",
   };
 
-  it("tiers by the gap: 7 to 13, 14 to 29, then 30 and over", () => {
+  it("evaluates tiers, placement, steps, copy, lighter week/choice, answers, facts, Zayt holder, and elsewhereBackShows", () => {
     expect([6, 7, 13, 14, 29, 30, 120, null].map(welcomeBackTier)).toEqual([null, 7, 7, 14, 14, 30, 30, null]);
-  });
 
-  it("places one welcome back for every plan, a page plan's welcome-back review included (LR-8 fallback)", () => {
-    const review = { kind: "review", href: "/flashcards/session" } as const;
     const place = (extra: Partial<Parameters<typeof welcomeBackPlacement>[0]>) =>
-      welcomeBackPlacement({
-        headline: "fresh_start",
-        gap: 10,
-        hasPlan: true,
-        step: review,
-        elsewhere: false,
-        ...extra,
-      });
-    expect(place({})).toBe("engagement");
-    // A page plan with pages due: the card's start opens the welcome-back review.
-    expect(place({ step: { kind: "welcome_back", href: "/hifz/review" } })).toBe("engagement");
-    expect(place({ step: { kind: "memorize", href: "/hifz/memorize" } })).toBe("engagement");
-    expect(place({ gap: 6 })).toBeNull();
-    expect(place({ headline: "at_risk" })).toBeNull();
-    expect(place({ hasPlan: false })).toBeNull();
-    expect(place({ step: { kind: "home", reason: "failed" } })).toBeNull();
-    expect(place({ step: null })).toBeNull();
-    // LS-E (2.6): normal Home while the wird is kept elsewhere.
-    expect(place({ elsewhere: true })).toBeNull();
-    expect(place({ elsewhere: true, gap: 45 })).toBeNull();
-    expect(place({ elsewhere: true, step: { kind: "welcome_back", href: "/hifz/review" } })).toBeNull();
-  });
+      welcomeBackPlacement({ headline: "fresh_start", gap: 10, hasPlan: true, step: { kind: "review", href: "/flashcards/session" }, elsewhere: false, ...extra });
+    expect([place({}), place({ step: { kind: "welcome_back", href: "/hifz/review" } }), place({ step: { kind: "memorize", href: "/hifz/memorize" } })]).toEqual([
+      "engagement",
+      "engagement",
+      "engagement",
+    ]);
+    for (const ex of [
+      { gap: 6 },
+      { headline: "at_risk" as const },
+      { hasPlan: false },
+      { step: { kind: "home" as const, reason: "failed" as const } },
+      { step: null },
+      { elsewhere: true },
+      { elsewhere: true, gap: 45 },
+      { elsewhere: true, step: { kind: "welcome_back" as const, href: "/hifz/review" } },
+    ]) {
+      expect(place(ex)).toBeNull();
+    }
 
-  it("names the step the tap opens: new lines, the minimum's minutes for cards, or the minimum", () => {
     const amount = (kind: "welcome_back" | "review" | "memorize" | "cards", unit: "page" | "half" | "ayah", newLinesLeft = 0) =>
       welcomeBackStep({ step: { kind, href: "/" }, minimum: DEFAULT_WIRD_MINIMUM, unit, newLinesLeft });
     expect(amount("review", "page")).toEqual({ unit: "pages", pages: 1 });
     expect(amount("welcome_back", "page")).toEqual({ unit: "pages", pages: 1 });
     expect(amount("memorize", "page", 3)).toEqual({ unit: "newLines", lines: 3 });
     expect(amount("memorize", "page", 0)).toEqual({ unit: "pages", pages: 1 });
-    expect(amount("cards", "page")).toEqual({ unit: "minutes", minutes: 5 });
-    expect(amount("cards", "ayah")).toEqual({ unit: "minutes", minutes: 5 });
-    expect(amount("review", "ayah")).toEqual({ unit: "minutes", minutes: 5 });
-    const label = (step: ReturnType<typeof welcomeBackStep>, language: "en" | "ar") =>
-      welcomeBackModel({ ...base, gap: 9, step, language })!.options[0].label;
-    expect(label(amount("memorize", "page", 3), "en")).toBe("Start with 3 new lines");
-    expect(label(amount("memorize", "page", 3), "ar")).not.toMatch(/\{\{|صفح/);
-  });
+    expect([amount("cards", "page"), amount("cards", "ayah"), amount("review", "ayah")]).toEqual([minutes, minutes, minutes]);
+    expect(welcomeBackModel({ ...base, gap: 9, step: amount("memorize", "page", 3), language: "en" })!.options[0].label).toBe("Start with 3 new lines");
+    expect(welcomeBackModel({ ...base, gap: 9, step: amount("memorize", "page", 3), language: "ar" })!.options[0].label).not.toMatch(/\{\{|صفح/);
 
-  it("promises a strong page only with the `wb` predicate, and names the wird days", () => {
-    for (const language of ["en", "ar"] as const) {
-      const s = strings[language];
-      const wb = welcomeBackModel({ ...base, language, gap: 9, wbMode: true })!;
-      const plain = welcomeBackModel({ ...base, language, gap: 9 })!;
+    for (const lang of ["en", "ar"] as const) {
+      const wb = welcomeBackModel({ ...base, language: lang, gap: 9, wbMode: true })!;
+      const plain = welcomeBackModel({ ...base, language: lang, gap: 9 })!;
       expect(wb.keys).toContain("wb.body7");
       expect(plain.keys).toContain("wb.body7.plain");
       expect(plain.keys).not.toContain("wb.body7");
-      expect(plain.title).toBe(s["wb.title"]);
+      expect(plain.title).toBe(strings[lang]["wb.title"]);
       expect(plain.body).not.toMatch(/\{\{/);
     }
     expect(welcomeBackModel({ ...base, gap: 9 })!.body).toBe("Wird days so far: 40. A short review is a good start.");
     expect(welcomeBackModel({ ...base, gap: 6 })).toBeNull();
-  });
 
-  it("offers each tier's options, no lighter week where it would ask the same, and reminders only when stopped", () => {
-    const options = (gap: number, extra: Partial<typeof base> = {}) =>
-      welcomeBackModel({ ...base, gap, ...extra })!.options.map((option) => [option.kind, option.label]);
-    expect(options(8)).toEqual([["start", "Start with 5 minutes"]]);
-    expect(options(20)).toEqual([["start", "Start with 5 minutes"]]);
-    // wb.body14 promises a light start; with the smallest minimum there is none, so the plain body stands in.
+    const opts = (gap: number, extra: Partial<typeof base> = {}) =>
+      welcomeBackModel({ ...base, gap, ...extra })!.options.map((o) => [o.kind, o.label]);
+    expect(opts(8)).toEqual([["start", "Start with 5 minutes"]]);
+    expect(opts(20)).toEqual([["start", "Start with 5 minutes"]]);
     expect(welcomeBackModel({ ...base, gap: 20 })!.keys).not.toContain("wb.body14");
     expect(welcomeBackModel({ ...base, gap: 20 })!.body).toBe("Wird days so far: 40. A short review is a good start.");
-    expect(options(45)).toEqual([["usual", strings.en["wb.usual"]]]);
-    expect(options(45, { remindersStopped: true }).map(([kind]) => kind)).toEqual(["usual", "reminders"]);
-    // wb.body30 names a lighter week, which the smallest minimum cannot give.
+    expect(opts(45)).toEqual([["usual", s["wb.usual"]]]);
+    expect(opts(45, { remindersStopped: true }).map(([k]) => k)).toEqual(["usual", "reminders"]);
     expect(welcomeBackModel({ ...base, gap: 45 })!.keys).not.toContain("wb.body30");
     for (const gap of [8, 20, 45]) {
-      const model = welcomeBackModel({ ...base, gap })!;
-      expect(model.keys.some((key) => key === "wb.lighter" || key === "wb.lighterWeek")).toBe(false);
-      expect(model.skip).toBe(strings.en["wb.skip"]);
+      const m = welcomeBackModel({ ...base, gap })!;
+      expect(m.keys.some((k) => k === "wb.lighter" || k === "wb.lighterWeek")).toBe(false);
+      expect(m.skip).toBe(s["wb.skip"]);
     }
-  });
 
-  it("offers a lighter week on the 14 and 30 tiers that names what counts, and the start names it once it is on (LR-6)", () => {
-    const options = (gap: number, extra: Partial<typeof base> = {}) =>
-      welcomeBackModel({ ...base, gap, lighter: "offer", ...extra })!.options.map((option) => [option.kind, option.label]);
-    // A week away starts at the usual size.
-    expect(options(8)).toEqual([["start", "Start with 5 minutes"]]);
-    expect(options(20)).toEqual([
+    expect(opts(8, { lighter: "offer" })).toEqual([["start", "Start with 5 minutes"]]);
+    expect(opts(20, { lighter: "offer" })).toEqual([
       ["lighter", "Lighter start: a day counts with 3 minutes, for 7 days"],
       ["start", "Start with 5 minutes"],
     ]);
     expect(welcomeBackModel({ ...base, gap: 20, lighter: "offer" })!.keys).toContain("wb.body14");
-    expect(options(45)).toEqual([
+    expect(opts(45, { lighter: "offer" })).toEqual([
       ["lighterWeek", "Lighter week: each day counts with 3 minutes, for 7 days"],
-      ["usual", strings.en["wb.usual"]],
+      ["usual", s["wb.usual"]],
     ]);
-    // Chosen: the step is already the lighter minimum, so the start names it and nothing else is offered.
     const on = { step: lighter, lighter: "on" } as const;
-    expect(options(20, on)).toEqual([["start", "Start with 3 minutes"]]);
-    expect(options(45, on)).toEqual([["start", "Start with 3 minutes"]]);
+    expect(opts(20, on)).toEqual([["start", "Start with 3 minutes"]]);
+    expect(opts(45, on)).toEqual([["start", "Start with 3 minutes"]]);
     expect(welcomeBackModel({ ...base, gap: 45, ...on })!.keys).toContain("wb.body30");
-    for (const gap of [20, 45]) {
-      const ar = welcomeBackModel({ ...base, gap, lighter: "offer", language: "ar" })!;
-      expect(ar.options[0].label).toMatch(/٣ دقائق.*سبعة أيام/);
-    }
-  });
+    for (const gap of [20, 45]) expect(welcomeBackModel({ ...base, gap, lighter: "offer", language: "ar" })!.options[0].label).toMatch(/٣ دقائق.*سبعة أيام/);
 
-  it("builds the lighter week from the saved minimum, for 7 dates, and only where it asks less", () => {
     expect(lighterWeek({ pages: 1, minutes: 5 }, TODAY)).toEqual({
       minimum: { pages: 0.5, minutes: 3 },
       until: addDays(TODAY, 6),
@@ -1690,296 +1230,261 @@ describe("welcome back on Home for every plan (engagement 7.4, WP-05)", () => {
     expect(lighterWeek({ pages: 0.5, minutes: 3 }, TODAY)).toBeNull();
     const choice = (stored: WirdMinimum, unit: "page" | "ayah", lighterStart: LighterStart | null = null) =>
       lighterChoice({ stored, lighter: lighterStart, today: TODAY, unit, stepKind: "review" });
-    expect(choice({ pages: 1, minutes: 5 }, "page")).toBe("offer");
-    // Half a page is already the smallest page option; an ayah plan counts minutes, which can still drop.
-    expect(choice({ pages: 0.5, minutes: 5 }, "page")).toBe("none");
-    expect(choice({ pages: 0.5, minutes: 5 }, "ayah")).toBe("offer");
-    expect(choice({ pages: 1, minutes: 3 }, "ayah")).toBe("none");
+    expect([
+      choice({ pages: 1, minutes: 5 }, "page"),
+      choice({ pages: 0.5, minutes: 5 }, "page"),
+      choice({ pages: 0.5, minutes: 5 }, "ayah"),
+      choice({ pages: 1, minutes: 3 }, "ayah"),
+    ]).toEqual(["offer", "none", "offer", "none"]);
     const week = lighterWeek({ pages: 1, minutes: 5 }, addDays(TODAY, -2))!;
     expect(choice({ pages: 1, minutes: 5 }, "page", week)).toBe("on");
-    // A week that ended, or a minimum changed in Settings since, no longer holds.
     expect(choice({ pages: 1, minutes: 5 }, "page", lighterWeek({ pages: 1, minutes: 5 }, addDays(TODAY, -7)))).toBe("offer");
     expect(choice({ pages: 2, minutes: 5 }, "page", week)).toBe("offer");
-    // New lines to memorize keep the day at any size, so the start names them and no lighter size is offered.
-    const memorize = { stored: { pages: 1, minutes: 5 }, today: TODAY, unit: "page" as const, stepKind: "memorize" as const };
-    expect(lighterChoice({ ...memorize, lighter: null })).toBe("none");
-    expect(lighterChoice({ ...memorize, lighter: week })).toBe("on");
-    expect(lighterChoice({ ...memorize, stepKind: "welcome_back", lighter: null })).toBe("offer");
-  });
+    const mem = { stored: { pages: 1, minutes: 5 }, today: TODAY, unit: "page" as const, stepKind: "memorize" as const };
+    expect([lighterChoice({ ...mem, lighter: null }), lighterChoice({ ...mem, lighter: week }), lighterChoice({ ...mem, stepKind: "welcome_back", lighter: null })]).toEqual([
+      "none",
+      "on",
+      "offer",
+    ]);
 
-  it("asks what got in the way until answered, speaks as Zayt only with Show Zayt, and has no adult line for a child", () => {
     const asked = welcomeBackModel({ ...base, gap: 10 })!;
-    expect(asked.ask?.answers.map((item) => item.answer)).toEqual([...WB_ANSWERS]);
-    expect(asked.zaytLine).toBe(strings.en["wb.z"]);
+    expect(asked.ask?.answers.map((i) => i.answer)).toEqual([...WB_ANSWERS]);
+    expect(asked.zaytLine).toBe(s["wb.z"]);
     expect(welcomeBackModel({ ...base, gap: 10, answered: true })!.ask).toBeNull();
     expect(welcomeBackModel({ ...base, gap: 10, showZayt: false })!.zaytLine).toBeNull();
     for (const gap of [10, 20, 45]) {
-      for (const key of welcomeBackModel({ ...base, gap, remindersStopped: true })!.keys) {
-        expect([key, (COPY_META as Readonly<Record<string, CopyMeta>>)[key]?.adult === true]).toEqual([key, false]);
+      for (const k of welcomeBackModel({ ...base, gap, remindersStopped: true })!.keys) {
+        expect([k, (COPY_META as Readonly<Record<string, CopyMeta>>)[k]?.adult === true]).toEqual([k, false]);
       }
     }
     expect(WB_ANSWERS.map(wbFollowUp)).toEqual(["excuse", "excuse", null, "move", "elsewhere", null]);
-  });
 
-  it("reads the gap and wird days without excused, paused or rest days", () => {
-    const history: HabitDay[] = [...run("2026-11-01", 5), { localDate: "2026-11-05", status: "excused", fullMet: false }];
-    expect(welcomeBackFacts(history, TODAY)).toEqual({ gap: 11, lifetime: 5, lastWirdDay: "2026-11-01" });
-    expect(welcomeBackFacts(history, TODAY, (date) => date === "2026-11-10").gap).toBe(10);
-  });
+    const hist: HabitDay[] = [...run("2026-11-01", 5), { localDate: "2026-11-05", status: "excused", fullMet: false }];
+    expect(welcomeBackFacts(hist, TODAY)).toEqual({ gap: 11, lifetime: 5, lastWirdDay: "2026-11-01" });
+    expect(welcomeBackFacts(hist, TODAY, (d) => d === "2026-11-10").gap).toBe(10);
 
-  it("gives Home one Zayt: the welcome back, then a juz notice, then the streak card", () => {
     expect(homeZaytHolder({ showZayt: true, welcomeBack: true, juzNotice: true })).toBe("welcome");
     expect(homeZaytHolder({ showZayt: true, welcomeBack: false, juzNotice: true })).toBe("juz");
     expect(homeZaytHolder({ showZayt: true, welcomeBack: false, juzNotice: false })).toBe("streak");
     expect(homeZaytHolder({ showZayt: false, welcomeBack: true, juzNotice: true })).toBeNull();
-    // 5.7, D-56: never beside the reliability card.
     expect(homeZaytHolder({ showZayt: true, welcomeBack: false, juzNotice: false, reliabilityCard: true })).toBeNull();
     expect(homeZaytHolder({ showZayt: true, welcomeBack: true, juzNotice: false, reliabilityCard: true })).toBeNull();
-  });
 
-  it("shows home.elsewhere.back on a wird day after the elsewhere choice, until closed for it", () => {
-    const shows = (extra: Partial<Parameters<typeof elsewhereBackShows>[0]>) =>
+    const eb = (extra: Partial<Parameters<typeof elsewhereBackShows>[0]>) =>
       elsewhereBackShows({ elsewhere: "2026-11-01", today: TODAY, doneToday: true, closedFor: null, ...extra });
-    expect(shows({})).toBe(true);
-    expect(shows({ elsewhere: null })).toBe(false);
-    expect(shows({ elsewhere: TODAY })).toBe(false);
-    expect(shows({ doneToday: false })).toBe(false);
-    expect(shows({ closedFor: "2026-11-01" })).toBe(false);
-    expect(shows({ closedFor: "2026-10-01" })).toBe(true);
+    expect([eb({}), eb({ elsewhere: null }), eb({ elsewhere: TODAY }), eb({ doneToday: false }), eb({ closedFor: "2026-11-01" }), eb({ closedFor: "2026-10-01" })]).toEqual([
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+    ]);
   });
-});
 
-describe("WelcomeBackHomeCard (WP-05)", () => {
-  let store: OutboxDatabase;
-  const s = strings.en;
-  const EPISODE = "2026-11-01";
-
-  beforeEach(async () => {
-    store = await openOutboxDatabase();
+  it("WelcomeBackHomeCard writes lighter week, tracks answers/episodes, syncs elsewhere, restores reminders, and reloads on refreshKey", async () => {
+    const store = await openOutboxDatabase();
     jest.spyOn(console, "warn").mockImplementation(() => {});
-  });
-
-  afterEach(async () => {
-    await store.db.getFirstAsync("SELECT 1");
-    await store.close();
-    jest.restoreAllMocks();
-  });
-
-  function renderWelcome(props: Partial<React.ComponentProps<typeof WelcomeBackHomeCard>> = {}, language: "en" | "ar" = "en") {
-    const handlers = { onStart: jest.fn(), onOpenExcuse: jest.fn(), onOpenReminderSettings: jest.fn(), onToast: jest.fn() };
-    const view = render(
-      <DirectionProvider dir={language === "ar" ? "rtl" : "ltr"}>
-        <WelcomeBackHomeCard
-          db={store.db}
-          language={language}
-          s={strings[language]}
-          today={TODAY}
-          episode={EPISODE}
-          gap={12}
-          lifetime={30}
-          wbMode={false}
-          step={{ unit: "minutes", minutes: 5 }}
-          lighterStep={{ unit: "minutes", minutes: 3 }}
-          lighter="none"
-          lighterWeek={null}
-          showZayt={false}
-          elsewhereAvailable
-          zaytEventId={null}
-          {...handlers}
-          {...props}
-        />
-      </DirectionProvider>,
-    );
-    return { view, ...handlers };
-  }
-
-  it("writes the lighter week before it opens the step, and a locked child device is not offered it (LR-6)", async () => {
-    const week = { minimum: { pages: 0.5, minutes: 3 }, until: addDays(TODAY, 6), previous: { pages: 1, minutes: 5 } };
-    const { view, onStart } = renderWelcome({ gap: 20, lighter: "offer", lighterWeek: week });
-    fireEvent.press(await view.findByText("Lighter start: a day counts with 3 minutes, for 7 days"));
-    await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
-    const settings = await readHabitSettings(store.db);
-    expect(settings.lighter).toEqual(week);
-    expect(minimumFor(settings, TODAY)).toEqual({ pages: 0.5, minutes: 3 });
-    expect(settings.storedMinimum).toEqual({ pages: 1, minutes: 5 });
-    view.unmount();
-    const locked = renderWelcome({ gap: 20, lighter: "offer", lighterWeek: week, reminderChangesAllowed: false });
-    expect(await locked.view.findByText("Start with 5 minutes")).toBeTruthy();
-    expect(locked.view.queryByText(/Lighter start/)).toBeNull();
-  });
-
-  it("opens today's step from its start and from Skip to my wird, in both locales", async () => {
-    const { view, onStart } = renderWelcome();
-    fireEvent.press(await view.findByText("Start with 5 minutes"));
-    fireEvent.press(view.getByText(s["wb.skip"]));
-    expect(onStart).toHaveBeenCalledTimes(2);
-    view.unmount();
-    const ar = renderWelcome({}, "ar");
-    expect(await ar.view.findByText(strings.ar["wb.title"])).toBeTruthy();
-    expect(ar.view.getByText(strings.ar["wb.skip"])).toBeTruthy();
-  });
-
-  it("stores the answer on this device for the episode and offers the excuse sheet for travel", async () => {
-    const { view, onOpenExcuse } = renderWelcome();
-    fireEvent.press(await view.findByText(s["wb.ask.travel"]));
-    fireEvent.press(await view.findByText(s["wb.ask.excuse"]));
-    expect(onOpenExcuse).toHaveBeenCalledWith("travel");
-    await waitFor(async () =>
-      expect((await readEngagementLog(store.db, { kinds: ["return_answer"] })).map((event) => [event.key, event.data])).toEqual([
-        ["travel", { episode: EPISODE, tier: 7 }],
-      ]),
-    );
-    const queued = await store.db.getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM sync_queue");
-    expect(queued?.n).toBe(0);
-    view.unmount();
-    // Once per return episode: answered here, the question does not come back.
-    const again = renderWelcome();
-    await again.view.findByText(s["wb.title"]);
-    expect(again.view.queryByText(s["wb.ask"])).toBeNull();
-    // A new episode asks again.
-    again.view.unmount();
-    const next = renderWelcome({ episode: "2026-11-02" });
-    expect(await next.view.findByText(s["wb.ask"])).toBeTruthy();
-  });
-
-  it("opens the reminder time for work, and keeps the wird elsewhere on every device", async () => {
-    const { view, onOpenReminderSettings, onToast } = renderWelcome();
-    fireEvent.press(await view.findByText(s["wb.ask.work"]));
-    fireEvent.press(await view.findByText(s["wb.ask.move"]));
-    expect(onOpenReminderSettings).toHaveBeenCalledTimes(1);
-    view.unmount();
-
-    const elsewhere = renderWelcome({ episode: "2026-10-20" });
-    fireEvent.press(await elsewhere.view.findByText(s["wb.ask.elsewhere"]));
-    expect(await elsewhere.view.findByText(s["wb.elsewhere.body"])).toBeTruthy();
-    fireEvent.press(elsewhere.view.getByText(s["wb.elsewhere.keep"]));
-    await waitFor(() => expect(elsewhere.onToast).toHaveBeenCalledWith(s["toast.elsewhere"]));
-    expect((await readHabitSettings(store.db)).elsewhere).toBe(TODAY);
-    const queued = await store.db.getFirstAsync<{ row_id: string }>("SELECT row_id FROM sync_queue WHERE table_name = 'user_settings'");
-    expect(queued).toEqual({ row_id: "habit_elsewhere" });
-    expect(onToast).not.toHaveBeenCalled();
-  });
-
-  it("leaves the elsewhere choice out where an older app on the account would not honor it", async () => {
-    const { view } = renderWelcome({ elsewhereAvailable: false });
-    fireEvent.press(await view.findByText(s["wb.ask.elsewhere"]));
-    expect(await view.findByText(s["wb.elsewhere.back"])).toBeTruthy();
-    expect(view.queryByText(s["wb.elsewhere.keep"])).toBeNull();
-  });
-
-  it("turns reminders back on from the 30-day card, ending the elsewhere choice", async () => {
-    await store.db.runAsync("INSERT INTO user_settings (key, value, updated_at) VALUES ('notif_pref_enabled', 'off', '2026-11-01T00:00:00Z')");
-    await store.db.runAsync("INSERT INTO user_settings (key, value, updated_at) VALUES ('habit_elsewhere', '2026-10-01', '2026-11-01T00:00:00Z')");
-    const { view, onOpenReminderSettings } = renderWelcome({ gap: 40 });
-    expect(await view.findByText(s["wb.usual"])).toBeTruthy();
-    fireEvent.press(view.getByText(s["wb.reminders"]));
-    await waitFor(() => expect(view.queryByText(s["wb.reminders"])).toBeNull());
-    // Without permission on this device, the reminder settings open where it is asked.
-    expect(onOpenReminderSettings).toHaveBeenCalledTimes(1);
-    expect((await readReminderPrefs(store.db)).enabled).toBe(true);
-    expect((await readHabitSettings(store.db)).elsewhere).toBeNull();
-  });
-
-  it("reads the reminder prefs again when Home reloads, as after a change in Settings", async () => {
-    await writeReminderPref(store.db, { kind: "enabled", value: false });
-    const { view } = renderWelcome({ gap: 40, refreshKey: 0 });
-    expect(await view.findByText(s["wb.reminders"])).toBeTruthy();
-    // Reminders turned on in Settings > Reminders while Home stays mounted behind it.
-    await writeReminderPref(store.db, { kind: "enabled", value: true });
-    view.rerender(
-      <DirectionProvider dir="ltr">
-        <WelcomeBackHomeCard
-          db={store.db}
-          language="en"
-          s={s}
-          today={TODAY}
-          episode={EPISODE}
-          gap={40}
-          lifetime={30}
-          wbMode={false}
-          step={{ unit: "minutes", minutes: 5 }}
-          lighterStep={{ unit: "minutes", minutes: 3 }}
-          lighter="none"
-          lighterWeek={null}
-          showZayt={false}
-          elsewhereAvailable
-          zaytEventId={null}
-          onStart={jest.fn()}
-          onOpenExcuse={jest.fn()}
-          onOpenReminderSettings={jest.fn()}
-          onToast={jest.fn()}
-          refreshKey={1}
-        />
-      </DirectionProvider>,
-    );
-    await waitFor(() => expect(view.queryByText(s["wb.reminders"])).toBeNull(), { timeout: 5000 });
-    expect(view.getByText(s["wb.usual"])).toBeTruthy();
-  });
-});
-
-describe("HabitBreakSheet from the welcome back (WP-05)", () => {
-  let store: OutboxDatabase;
-
-  beforeEach(async () => {
-    store = await openOutboxDatabase();
-  });
-
-  afterEach(async () => {
-    await store.db.getFirstAsync("SELECT 1");
-    await store.close();
-  });
-
-  it("opens with the answer's reason chosen", async () => {
-    const s = strings.en;
-    const view = render(
-      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
-        <DirectionProvider dir="ltr">
-          <HabitBreakSheet open onClose={jest.fn()} db={store.db} pause={null} language="en" isDark={false} s={s} initialReason="travel" />
+    const EPISODE = "2026-11-01";
+    const wbTree = (props: Partial<React.ComponentProps<typeof WelcomeBackHomeCard>> = {}, language: "en" | "ar" = "en", handlers = {
+      onStart: jest.fn(),
+      onOpenExcuse: jest.fn(),
+      onOpenReminderSettings: jest.fn(),
+      onToast: jest.fn(),
+    }) => ({
+      handlers,
+      el: (
+        <DirectionProvider dir={language === "ar" ? "rtl" : "ltr"}>
+          <WelcomeBackHomeCard
+            db={store.db}
+            language={language}
+            s={strings[language]}
+            today={TODAY}
+            episode={EPISODE}
+            gap={12}
+            lifetime={30}
+            wbMode={false}
+            step={minutes}
+            lighterStep={lighter}
+            lighter="none"
+            lighterWeek={null}
+            showZayt={false}
+            elsewhereAvailable
+            zaytEventId={null}
+            {...handlers}
+            {...props}
+          />
         </DirectionProvider>
-      </SafeAreaProvider>,
-    );
-    await waitFor(() =>
-      expect(view.getByRole("button", { name: s.habitExcuseTravel }).props.accessibilityState).toMatchObject({ selected: true }),
-    );
-  });
+      ),
+    });
+    const renderWelcome = (props: Partial<React.ComponentProps<typeof WelcomeBackHomeCard>> = {}, language: "en" | "ar" = "en") => {
+      const { handlers, el } = wbTree(props, language);
+      return { view: render(el), ...handlers };
+    };
+
+    try {
+      const week = { minimum: { pages: 0.5, minutes: 3 }, until: addDays(TODAY, 6), previous: { pages: 1, minutes: 5 } };
+      const lw = renderWelcome({ gap: 20, lighter: "offer", lighterWeek: week });
+      fireEvent.press(await lw.view.findByText("Lighter start: a day counts with 3 minutes, for 7 days"));
+      await waitFor(() => expect(lw.onStart).toHaveBeenCalledTimes(1));
+      const st = await readHabitSettings(store.db);
+      expect(st.lighter).toEqual(week);
+      expect(minimumFor(st, TODAY)).toEqual({ pages: 0.5, minutes: 3 });
+      expect(st.storedMinimum).toEqual({ pages: 1, minutes: 5 });
+      lw.view.unmount();
+
+      const locked = renderWelcome({ gap: 20, lighter: "offer", lighterWeek: week, reminderChangesAllowed: false });
+      expect(await locked.view.findByText("Start with 5 minutes")).toBeTruthy();
+      expect(locked.view.queryByText(/Lighter start/)).toBeNull();
+      locked.view.unmount();
+
+      const basic = renderWelcome();
+      fireEvent.press(await basic.view.findByText("Start with 5 minutes"));
+      fireEvent.press(basic.view.getByText(s["wb.skip"]));
+      expect(basic.onStart).toHaveBeenCalledTimes(2);
+      basic.view.unmount();
+      const ar = renderWelcome({}, "ar");
+      expect(await ar.view.findByText(strings.ar["wb.title"])).toBeTruthy();
+      expect(ar.view.getByText(strings.ar["wb.skip"])).toBeTruthy();
+      ar.view.unmount();
+
+      await store.db.runAsync("DELETE FROM sync_queue");
+      const travel = renderWelcome();
+      fireEvent.press(await travel.view.findByText(s["wb.ask.travel"]));
+      fireEvent.press(await travel.view.findByText(s["wb.ask.excuse"]));
+      expect(travel.onOpenExcuse).toHaveBeenCalledWith("travel");
+      await waitFor(async () =>
+        expect((await readEngagementLog(store.db, { kinds: ["return_answer"] })).map((e) => [e.key, e.data])).toEqual([
+          ["travel", { episode: EPISODE, tier: 7 }],
+        ]),
+      );
+      expect((await store.db.getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM sync_queue"))?.n).toBe(0);
+      travel.view.unmount();
+
+      const sameEp = renderWelcome();
+      await sameEp.view.findByText(s["wb.title"]);
+      expect(sameEp.view.queryByText(s["wb.ask"])).toBeNull();
+      sameEp.view.unmount();
+      const nextEp = renderWelcome({ episode: "2026-11-02" });
+      expect(await nextEp.view.findByText(s["wb.ask"])).toBeTruthy();
+      nextEp.view.unmount();
+
+      const work = renderWelcome({ episode: "2026-10-21" });
+      fireEvent.press(await work.view.findByText(s["wb.ask.work"]));
+      fireEvent.press(await work.view.findByText(s["wb.ask.move"]));
+      expect(work.onOpenReminderSettings).toHaveBeenCalledTimes(1);
+      work.view.unmount();
+
+      const noEls = renderWelcome({ episode: "2026-10-22", elsewhereAvailable: false });
+      fireEvent.press(await noEls.view.findByText(s["wb.ask.elsewhere"]));
+      expect(await noEls.view.findByText(s["wb.elsewhere.back"])).toBeTruthy();
+      expect(noEls.view.queryByText(s["wb.elsewhere.keep"])).toBeNull();
+      noEls.view.unmount();
+
+      const els = renderWelcome({ episode: "2026-10-20" });
+      fireEvent.press(await els.view.findByText(s["wb.ask.elsewhere"]));
+      expect(await els.view.findByText(s["wb.elsewhere.body"])).toBeTruthy();
+      fireEvent.press(els.view.getByText(s["wb.elsewhere.keep"]));
+      await waitFor(() => expect(els.onToast).toHaveBeenCalledWith(s["toast.elsewhere"]));
+      expect((await readHabitSettings(store.db)).elsewhere).toBe(TODAY);
+      expect(await store.db.getFirstAsync("SELECT row_id FROM sync_queue WHERE table_name = 'user_settings'")).toEqual({
+        row_id: "habit_elsewhere",
+      });
+      expect(work.onToast).not.toHaveBeenCalled();
+      els.view.unmount();
+
+      await store.db.runAsync("INSERT OR REPLACE INTO user_settings (key, value, updated_at) VALUES ('notif_pref_enabled', 'off', '2026-11-01T00:00:00Z')");
+      await store.db.runAsync("INSERT OR REPLACE INTO user_settings (key, value, updated_at) VALUES ('habit_elsewhere', '2026-10-01', '2026-11-01T00:00:00Z')");
+      const rem = renderWelcome({ gap: 40 });
+      expect(await rem.view.findByText(s["wb.usual"])).toBeTruthy();
+      fireEvent.press(rem.view.getByText(s["wb.reminders"]));
+      await waitFor(() => expect(rem.view.queryByText(s["wb.reminders"])).toBeNull());
+      expect(rem.onOpenReminderSettings).toHaveBeenCalledTimes(1);
+      expect((await readReminderPrefs(store.db)).enabled).toBe(true);
+      expect((await readHabitSettings(store.db)).elsewhere).toBeNull();
+      rem.view.unmount();
+
+      await writeReminderPref(store.db, { kind: "enabled", value: false });
+      const ref = renderWelcome({ gap: 40, refreshKey: 0 });
+      expect(await ref.view.findByText(s["wb.reminders"])).toBeTruthy();
+      await writeReminderPref(store.db, { kind: "enabled", value: true });
+      ref.view.rerender(wbTree({ gap: 40, refreshKey: 1 }).el);
+      await waitFor(() => expect(ref.view.queryByText(s["wb.reminders"])).toBeNull(), { timeout: 5000 });
+      expect(ref.view.getByText(s["wb.usual"])).toBeTruthy();
+      ref.view.unmount();
+    } finally {
+      await store.db.getFirstAsync("SELECT 1");
+      await store.close();
+      jest.restoreAllMocks();
+    }
+  }, 15_000);
 });
 
-describe("Home's live Zayt (INT-02: v5 Rive playback, PHONE-1 held card)", () => {
+describe("OffAppToast (D-16) and Home's live Zayt (INT-02)", () => {
   const twelve = run(addDays(TODAY, -1), 12);
-  const at = (minutes: number) => atLocalTime(TODAY, minutes);
   const measureInWindow = jest.requireActual<{ default: { measureInWindow: jest.Mock } }>("react-native/jest/MockNativeMethods")
     .default.measureInWindow;
   const opacity = (view: ReturnType<typeof render>, layer: string) =>
     StyleSheet.flatten(view.getByTestId(layer, { includeHiddenElements: true }).props.style).opacity;
 
-  beforeEach(() => {
-    mockLiveZayt = true;
-    mockRig.mounts = 0;
-    mockRig.unmounts = 0;
-    mockRig.scenes = [];
-    measureInWindow.mockImplementation((callback: (x: number, y: number, w: number, h: number) => void) =>
-      callback(20, 100, 32, 40),
-    );
-  });
-  afterEach(() => {
+  afterEach(async () => {
+    await offAppQueue.flush();
     mockLiveZayt = false;
     measureInWindow.mockReset();
   });
 
-  it("idles in the pose each Home state selects, from that pose's own Rive file", async () => {
+  it("OffAppToast cancels on Undo and commits after 8s", async () => {
+    const commit1 = jest.fn(async () => undefined);
+    const v1 = render(<OffAppToast language="en" />);
+    expect(v1.queryByText(strings.en["home.offapp.done"])).toBeNull();
+    act(() => {
+      offAppQueue.stage({ id: "toast-a", date: TODAY, target: "today", commit: commit1 });
+    });
+    expect(v1.getByText(strings.en["home.offapp.done"])).toBeTruthy();
+    fireEvent.press(v1.getByLabelText(strings.en["home.offapp.undo"]));
+    expect(v1.queryByText(strings.en["home.offapp.done"])).toBeNull();
+    await offAppQueue.flush();
+    expect(commit1).not.toHaveBeenCalled();
+    v1.unmount();
+
+    jest.useFakeTimers();
+    try {
+      const commit2 = jest.fn(async () => undefined);
+      const v2 = render(<OffAppToast language="ar" />);
+      act(() => {
+        offAppQueue.stage({ id: "toast-b", date: TODAY, target: "today", commit: commit2 });
+      });
+      expect(v2.getByText(strings.ar["home.offapp.done"])).toBeTruthy();
+      await act(async () => {
+        jest.advanceTimersByTime(8_000);
+      });
+      expect(commit2).toHaveBeenCalledTimes(1);
+      expect(v2.queryByText(strings.ar["home.offapp.done"])).toBeNull();
+      v2.unmount();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("idles in each Home state's Rive pose and keeps the same Rive surface across a warm return reload", async () => {
+    mockLiveZayt = true;
+    mockRig.mounts = 0;
+    mockRig.unmounts = 0;
+    mockRig.scenes = [];
+    measureInWindow.mockImplementation((cb: (x: number, y: number, w: number, h: number) => void) => cb(20, 100, 32, 40));
+
     const { files, performances } = jest.requireActual<typeof import("@/lib/zayt/performances")>("@/lib/zayt/performances");
-    const states = [
-      { name: "an open day", days: twelve, minutes: 15 * 60, context: {}, art: "warm" },
-      { name: "a grace-stake evening", days: twelve, minutes: 21 * 60 + 30, context: { storedEvening: "graceStake" as const }, art: "eager" },
+    for (const state of [
+      { name: "open", days: twelve, minutes: 15 * 60, context: {}, art: "warm" },
+      { name: "graceStake", days: twelve, minutes: 21 * 60 + 30, context: { storedEvening: "graceStake" as const }, art: "eager" },
       { name: "bedtime", days: twelve, minutes: 23 * 60 + 30, context: {}, art: "sit" },
-      { name: "a done day", days: [...twelve, { localDate: TODAY, status: "done" as const, fullMet: false }], minutes: 15 * 60, context: {}, art: "shimmer" },
-      { name: "a milestone", days: [...run(addDays(TODAY, -1), 13), { localDate: TODAY, status: "done" as const, fullMet: false }], minutes: 15 * 60, context: {}, art: "milestone" },
-    ];
-    for (const state of states) {
+      { name: "done", days: [...twelve, { localDate: TODAY, status: "done" as const, fullMet: false }], minutes: 15 * 60, context: {}, art: "shimmer" },
+      { name: "milestone", days: [...run(addDays(TODAY, -1), 13), { localDate: TODAY, status: "done" as const, fullMet: false }], minutes: 15 * 60, context: {}, art: "milestone" },
+    ]) {
       mockRig.scenes = [];
       const now = at(state.minutes);
       const view = renderCard(overview(state.days, {}, now), "en", {}, { now, showZayt: true, context: state.context }, now);
-      await act(async () => undefined);
+      await act(async () => {});
       expect([state.name, mockRig.scenes.at(-1)]).toEqual([
         state.name,
         expect.objectContaining({ source: files[performances.S[state.art].light], idle: true, fps: 12, timeline: "Zayt" }),
@@ -1987,9 +1492,10 @@ describe("Home's live Zayt (INT-02: v5 Rive playback, PHONE-1 held card)", () =>
       expect([state.name, opacity(view, "zayt-poster-layer"), opacity(view, "zayt-surface-layer")]).toEqual([state.name, 0, 1]);
       view.unmount();
     }
-  });
 
-  it("keeps the same Rive surface through a warm return's reload and the rebuilt card", async () => {
+    mockRig.mounts = 0;
+    mockRig.unmounts = 0;
+    mockRig.scenes = [];
     jest.useFakeTimers({ now: afternoon, doNotFake: ["nextTick", "queueMicrotask", "setImmediate"] });
     const homeLoad = jest.requireActual<typeof import("@/lib/engagement/home-load")>("@/lib/engagement/home-load");
     const reloaded: { resolve?: (value: HomeCardContext) => void } = {};
@@ -2031,28 +1537,22 @@ describe("Home's live Zayt (INT-02: v5 Rive playback, PHONE-1 held card)", () =>
         />
       );
     }
-    const wrap = (snapshot: HabitOverview) => (
-      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
-        <DirectionProvider dir="ltr">
-          <Home snapshot={snapshot} />
-        </DirectionProvider>
-      </SafeAreaProvider>
-    );
+    const wrap = (snapshot: HabitOverview) => wrapUi(<Home snapshot={snapshot} />);
     try {
       const view = render(wrap(overview(twelve)));
-      await act(async () => undefined);
+      await act(async () => {});
       expect(mockRig.mounts).toBe(1);
       const idle = mockRig.scenes.at(-1);
       expect(idle).toMatchObject({ idle: true });
 
-      // A return to Home loads a new overview of the same day; its context is still loading.
       view.rerender(wrap(overview(twelve)));
-      await act(async () => undefined);
+      await act(async () => {});
       expect(view.queryByTestId("streak-skeleton")).toBeNull();
       expect([mockRig.mounts, mockRig.unmounts]).toEqual([1, 0]);
 
-      // The context lands and the card is rebuilt for the new overview, with the same pose.
-      await act(async () => reloaded.resolve?.(CONTEXT));
+      await act(async () => {
+        reloaded.resolve?.(CONTEXT);
+      });
       expect(load).toHaveBeenCalledTimes(2);
       expect([mockRig.mounts, mockRig.unmounts]).toEqual([1, 0]);
       expect(mockRig.scenes.at(-1)).toBe(idle);
