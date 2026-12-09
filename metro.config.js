@@ -1,3 +1,5 @@
+const crypto = require("node:crypto");
+const fs = require("node:fs");
 const path = require("node:path");
 const { getDefaultConfig } = require("expo/metro-config");
 const { withNativeWind } = require("nativewind/metro");
@@ -8,6 +10,28 @@ const { MIRROR_EXTENSION, mirrorNativeData } = require("./scripts/native-data-mi
 mirrorNativeData(__dirname);
 
 const config = getDefaultConfig(__dirname);
+
+// Include EXPO_PUBLIC_* values and custom Metro/Babel transform scripts in cacheVersion so builds
+// can reuse the Metro transform cache safely across QA, release, and web environments.
+const publicEnv = Object.keys(process.env)
+  .filter((key) => key.startsWith("EXPO_PUBLIC_"))
+  .sort()
+  .map((key) => [key, process.env[key]]);
+const cacheSalt = crypto
+  .createHash("sha256")
+  .update(
+    JSON.stringify({
+      base: config.cacheVersion ?? "",
+      nodeEnv: process.env.NODE_ENV ?? "",
+      publicEnv,
+      babelConfig: fs.readFileSync(path.join(__dirname, "babel.config.js"), "utf8"),
+      iconPlugin: fs.readFileSync(path.join(__dirname, "scripts/babel-plugin-direct-icon-imports.cjs"), "utf8"),
+      zodShim: fs.readFileSync(path.join(__dirname, "scripts/metro-zod-locales.mjs"), "utf8"),
+    }),
+  )
+  .digest("hex")
+  .slice(0, 16);
+config.cacheVersion = `${config.cacheVersion ?? "1"}-${cacheSalt}`;
 
 // Add app data, animation, and web font extensions for bundled assets.
 config.resolver.assetExts.push("db", "wasm", "riv", "woff", "woff2", MIRROR_EXTENSION);

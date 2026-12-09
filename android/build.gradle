@@ -1,5 +1,9 @@
 // Top-level build file where you can add configuration options common to all sub-projects/modules.
 
+import org.apache.tools.ant.taskdefs.condition.Os
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
+
 buildscript {
   repositories {
     google()
@@ -17,6 +21,84 @@ allprojects {
     google()
     mavenCentral()
     maven { url 'https://www.jitpack.io' }
+  }
+}
+
+abstract class HafizNativeBuildLimiter implements BuildService<BuildServiceParameters.None> {}
+
+// Register subproject hooks BEFORE expo-root-project / react.rootproject evaluate :app.
+// Limit concurrent Ninja C++ builds to one Gradle task at a time with bounded compiler/linker job
+// pools so release builds stay within a 6 GiB memory scope while Kotlin, Java, dex and packaging
+// tasks use available cores.
+def nativeBuildLimiter = gradle.sharedServices.registerIfAbsent("hafizNativeBuildLimiter", HafizNativeBuildLimiter) {
+  maxParallelUsages = 1
+}
+
+def hostCpus = Runtime.runtime.availableProcessors()
+def defaultNativeJobs = Math.max(2, Math.min(4, hostCpus.intdiv(2)))
+def nativeJobs = (findProperty('hafizNativeJobs') ?: providers.environmentVariable('HAFIZ_NATIVE_JOBS').orNull ?: defaultNativeJobs).toString().toInteger()
+def nativeLinkJobs = (findProperty('hafizNativeLinkJobs') ?: providers.environmentVariable('HAFIZ_NATIVE_LINK_JOBS').orNull ?: 1).toString().toInteger()
+
+def isWindows = Os.isFamily(Os.FAMILY_WINDOWS)
+def ccacheLauncher = null
+if (!isWindows && providers.environmentVariable('HAFIZ_CCACHE').orNull != '0') {
+  def pathDirs = (providers.environmentVariable('PATH').orNull ?: '').split(File.pathSeparator)
+  def hasCcache = pathDirs.any { dir -> dir && new File(dir, 'ccache').canExecute() }
+  def launcherFile = new File(rootDir.parentFile, 'scripts/ccache-launcher.sh')
+  if (hasCcache && launcherFile.canExecute()) {
+    ccacheLauncher = launcherFile.absolutePath
+  }
+}
+
+def xdgCache = providers.environmentVariable('XDG_CACHE_HOME').orNull ?: new File(System.getProperty('user.home'), '.cache').absolutePath
+def thinLtoCacheDir = new File(xdgCache, 'hafiz-android/thinlto')
+thinLtoCacheDir.mkdirs()
+
+subprojects { subproject ->
+  ["com.android.application", "com.android.library"].each { pluginId ->
+    subproject.plugins.withId(pluginId) {
+      subproject.androidComponents.finalizeDsl { androidExt ->
+        // Skip Android Lint during assembleRelease; lintVital loads full Kotlin/Java ASTs across
+        // every third-party library, adding gigabytes of JVM heap pressure and ~1 minute of CPU.
+        androidExt.lint.checkReleaseBuilds = false
+
+        def cmakeArgs = androidExt.defaultConfig?.externalNativeBuild?.cmake?.arguments
+        if (cmakeArgs != null) {
+          // Bound Ninja compile and link concurrency per subproject so clang++ stays under 6 GiB.
+          cmakeArgs.add("-DCMAKE_JOB_POOLS:STRING=compile=${nativeJobs};link=${nativeLinkJobs}".toString())
+          cmakeArgs.add("-DCMAKE_JOB_POOL_COMPILE:STRING=compile")
+          cmakeArgs.add("-DCMAKE_JOB_POOL_LINK:STRING=link")
+
+          // AGP strips debug symbols from release APKs (stripReleaseDebugSymbols); skipping DWARF
+          // generation in RelWithDebInfo cuts compile time, clang RAM, and ccache footprint.
+          cmakeArgs.add("-DCMAKE_C_FLAGS_RELWITHDEBINFO=-O2 -g0 -DNDEBUG")
+          cmakeArgs.add("-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=-O2 -g0 -DNDEBUG")
+
+          // Share ThinLTO codegen cache (reanimated / appmodules) across clean checkouts.
+          cmakeArgs.add("-DCMAKE_SHARED_LINKER_FLAGS_RELWITHDEBINFO=-Wl,--thinlto-cache-dir=${thinLtoCacheDir.absolutePath} -Wl,--thinlto-cache-policy=cache_size_bytes=512m".toString())
+
+          if (ccacheLauncher != null) {
+            // ReactNative-application.cmake (:app) enables RULE_LAUNCH_COMPILE/LINK ccache when
+            // CCACHE_FOUND is truthy; disable that duplicate path so every C++ subproject uses the
+            // same cross-worktree ccache launcher for compiles only.
+            if (subproject.path == ':app') {
+              cmakeArgs.add("-DCCACHE_FOUND=OFF")
+            }
+            // Clang PCH files embed absolute .cxx build paths that break when ccache serves them
+            // into another worktree or CMake hash directory; disabling PCH makes every unit cacheable.
+            cmakeArgs.add("-DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON")
+            cmakeArgs.add("-DCMAKE_C_COMPILER_LAUNCHER=${ccacheLauncher}".toString())
+            cmakeArgs.add("-DCMAKE_CXX_COMPILER_LAUNCHER=${ccacheLauncher}".toString())
+          }
+        }
+      }
+
+      subproject.tasks.configureEach { task ->
+        if (task.class.name.contains("ExternalNativeBuildTask")) {
+          task.usesService(nativeBuildLimiter)
+        }
+      }
+    }
   }
 }
 

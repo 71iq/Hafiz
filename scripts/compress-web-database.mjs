@@ -3,13 +3,60 @@
 // (patches/expo-sqlite) downloads that copy on a first visit and keeps the database itself as the
 // fallback, so the copy must decompress to exactly the exported file.
 
+import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
 
 const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
+const MIN_CACHE_BYTES = 1024 * 1024;
+
+function cacheDir() {
+  const base = process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache");
+  return path.join(base, "hafiz-web-db-gz");
+}
+
+function gzipFast(source) {
+  if (source.length >= MIN_CACHE_BYTES) {
+    try {
+      return execFileSync("pigz", ["-9", "-c"], {
+        input: source,
+        maxBuffer: source.length + 1024 * 1024,
+        stdio: ["pipe", "pipe", "ignore"],
+      });
+    } catch {
+      // Fall back to Node's built-in zlib when pigz is unavailable.
+    }
+  }
+  return zlib.gzipSync(source, { level: 9 });
+}
+
+function readCachedGzip(sourceHash) {
+  try {
+    const entry = path.join(cacheDir(), `${sourceHash}.gz`);
+    if (!fs.existsSync(entry)) return null;
+    const cached = fs.readFileSync(entry);
+    if (sha256(zlib.gunzipSync(cached)) === sourceHash) return cached;
+  } catch {
+    // Ignore unreadable or corrupted cache entries and recompute.
+  }
+  return null;
+}
+
+function writeCachedGzip(sourceHash, compressed) {
+  try {
+    const dir = cacheDir();
+    fs.mkdirSync(dir, { recursive: true });
+    const temp = path.join(dir, `${sourceHash}.gz.tmp.${process.pid}`);
+    fs.writeFileSync(temp, compressed);
+    fs.renameSync(temp, path.join(dir, `${sourceHash}.gz`));
+  } catch {
+    // Cache writes are best-effort.
+  }
+}
 
 function databasesUnder(directory) {
   if (!fs.existsSync(directory)) return [];
@@ -23,9 +70,16 @@ export function compressWebDatabases(dist) {
   const written = [];
   for (const database of databasesUnder(path.join(dist, "assets"))) {
     const source = fs.readFileSync(database);
-    const compressed = zlib.gzipSync(source, { level: 9 });
-    if (sha256(zlib.gunzipSync(compressed)) !== sha256(source)) {
-      throw new Error(`The gzip copy of ${database} does not match the database`);
+    const sourceHash = sha256(source);
+    let compressed = source.length >= MIN_CACHE_BYTES ? readCachedGzip(sourceHash) : null;
+    if (!compressed) {
+      compressed = gzipFast(source);
+      if (sha256(zlib.gunzipSync(compressed)) !== sourceHash) {
+        throw new Error(`The gzip copy of ${database} does not match the database`);
+      }
+      if (source.length >= MIN_CACHE_BYTES) {
+        writeCachedGzip(sourceHash, compressed);
+      }
     }
     const temporary = `${database}.gz.tmp`;
     fs.writeFileSync(temporary, compressed);

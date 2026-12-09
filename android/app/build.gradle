@@ -10,31 +10,49 @@ def hafizQa = findProperty('hafizQa') == 'true'
 // and Gradle never share one 6 GiB scope; the bundle is packaged from build/hafiz-prebuilt-bundle.
 def prebuiltBundle = hafizQa || findProperty('hafizPrebuiltBundle') == 'true'
 // app.json is the single source of the app version; the in-app updater compares version codes.
-def appJson = new groovy.json.JsonSlurper().parse(new File(projectRoot, "app.json"))
+def appJson = new groovy.json.JsonSlurper().parseText(
+    providers.fileContents(rootProject.layout.projectDirectory.file("../app.json")).asText.get()
+)
 // Sideloaded releases must always be signed with the same private key so updates install over
 // each other. scripts/release-android.sh points HAFIZ_RELEASE_SIGNING at a properties file kept
 // outside the repository; without it release builds keep the debug key (QA and CI builds).
-def releaseSigningPath = System.getenv('HAFIZ_RELEASE_SIGNING')
+def releaseSigningPath = providers.environmentVariable('HAFIZ_RELEASE_SIGNING').orNull
 def releaseSigning = null
 if (!hafizQa && releaseSigningPath) {
     releaseSigning = new Properties()
     new File(releaseSigningPath).withInputStream { releaseSigning.load(it) }
 }
 
+// Resolve React Native / Expo / Hermes paths via configuration-cache-safe providers.exec.
+def resolvedPaths = new groovy.json.JsonSlurper().parseText(
+    providers.exec {
+        workingDir(rootDir)
+        commandLine(
+            "node", "-e",
+            "const path=require('node:path'),rn=require.resolve('react-native/package.json'),expo=require.resolve('expo/package.json');" +
+            "console.log(JSON.stringify({reactNativeDir:path.dirname(rn),hermesDir:path.dirname(require.resolve('hermes-compiler/package.json',{paths:[rn]})),codegenDir:path.dirname(require.resolve('@react-native/codegen/package.json',{paths:[rn]})),cliFile:require.resolve('@expo/cli',{paths:[expo]})}))"
+        )
+    }.standardOutput.asText.get().trim()
+)
+def resolvedEntryFile = providers.exec {
+    workingDir(rootDir)
+    commandLine("node", "-e", "require('expo/scripts/resolveAppEntry')", projectRoot, "android", "absolute")
+}.standardOutput.asText.get().trim()
+
 /**
  * This is the configuration block to customize your React Native Android app.
  * By default you don't need to apply any configuration, just uncomment the lines you need.
  */
 react {
-    entryFile = file(["node", "-e", "require('expo/scripts/resolveAppEntry')", projectRoot, "android", "absolute"].execute(null, rootDir).text.trim())
-    reactNativeDir = new File(["node", "--print", "require.resolve('react-native/package.json')"].execute(null, rootDir).text.trim()).getParentFile().getAbsoluteFile()
-    hermesCommand = new File(["node", "--print", "require.resolve('hermes-compiler/package.json', { paths: [require.resolve('react-native/package.json')] })"].execute(null, rootDir).text.trim()).getParentFile().getAbsolutePath() + "/hermesc/%OS-BIN%/hermesc"
-    codegenDir = new File(["node", "--print", "require.resolve('@react-native/codegen/package.json', { paths: [require.resolve('react-native/package.json')] })"].execute(null, rootDir).text.trim()).getParentFile().getAbsoluteFile()
+    entryFile = file(resolvedEntryFile)
+    reactNativeDir = new File(resolvedPaths.reactNativeDir).getAbsoluteFile()
+    hermesCommand = new File(resolvedPaths.hermesDir).getAbsolutePath() + "/hermesc/%OS-BIN%/hermesc"
+    codegenDir = new File(resolvedPaths.codegenDir).getAbsoluteFile()
 
     enableBundleCompression = (findProperty('android.enableBundleCompression') ?: false).toBoolean()
     // Use Expo CLI to bundle the app, this ensures the Metro config
     // works correctly with Expo projects.
-    cliFile = new File(["node", "--print", "require.resolve('@expo/cli', { paths: [require.resolve('expo/package.json')] })"].execute(null, rootDir).text.trim())
+    cliFile = new File(resolvedPaths.cliFile)
     bundleCommand = "export:embed"
 
     /* Folders */
@@ -165,6 +183,9 @@ android {
     }
     androidResources {
         ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~'
+        // Packed reader datasets and V4 fonts are already Zstd-compressed; re-deflating 92 MB
+        // during APK packaging saves <0.1% while adding minutes to release builds.
+        noCompress += 'zst'
     }
 }
 

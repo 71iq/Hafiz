@@ -1,6 +1,5 @@
-import qcf2 from "@/assets/data/quran-qcf2.json";
-import quranData from "@/assets/data/quran-data.json";
-import wbw from "@/assets/data/wbw/wbw.json";
+import fs from "node:fs";
+import path from "node:path";
 import {
   ayahGlyphs,
   glyphsBeforeWord,
@@ -9,6 +8,15 @@ import {
   mushafWordOfGlyph,
   type AyahGlyphs,
 } from "@/lib/mushaf/glyph-words";
+
+const DATA_DIR = path.resolve(__dirname, "../../assets/data");
+const readJson = <T,>(relPath: string): T => JSON.parse(fs.readFileSync(path.join(DATA_DIR, relPath), "utf8")) as T;
+
+const qcf2 = readJson<Array<{ code_v2: string }>>("quran-qcf2.json");
+const quranData = readJson<{ tables: { quran_text: Array<{ surah: number; ayah: number; text_uthmani: string }> } }>(
+  "quran-data.json",
+);
+const wbw = readJson<Array<{ surah_number: number; ayah_number: number; word_number: number }>>("wbw/wbw.json");
 
 /** Word splitting as the smart-deck prompts split `text_uthmani`. */
 function unicodeWords(text: string): string[] {

@@ -120,3 +120,18 @@ diff --git a/node_modules/@react-native-community/netinfo/lib/commonjs/internal/
 +            window.removeEventListener('online', nativeHandler, false);
 +            window.removeEventListener('offline', nativeHandler, false);
            }
+diff --git a/node_modules/@react-native-community/netinfo/android/build.gradle b/node_modules/@react-native-community/netinfo/android/build.gradle
+--- a/node_modules/@react-native-community/netinfo/android/build.gradle
++++ b/node_modules/@react-native-community/netinfo/android/build.gradle
+@@ -120,5 +120,10 @@ repositories {
+     // Use node resolver to locate react-native package
+-    def reactNativePackage = file(["node", "--print", "require.resolve('react-native/package.json')"].execute(null, rootDir).text.trim())
++    def reactNativePackage = file(
++      providers.exec {
++        workingDir(rootDir)
++        commandLine("node", "--print", "require.resolve('react-native/package.json')")
++      }.standardOutput.asText.get().trim()
++    )
+     if (reactNativePackage.exists()) {
+       url "$reactNativePackage.parentFile/android"
+     }

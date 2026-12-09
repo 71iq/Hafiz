@@ -1,7 +1,21 @@
-import pageLines from "@/assets/data/layout/page-lines.json";
-import pageMap from "@/assets/data/page-map.json";
-import qcf2 from "@/assets/data/quran-qcf2.json";
-import quranData from "@/assets/data/quran-data.json";
+import fs from "node:fs";
+import path from "node:path";
+
+const DATA_DIR = path.resolve(__dirname, "../../assets/data");
+const readJson = <T,>(relPath: string): T => JSON.parse(fs.readFileSync(path.join(DATA_DIR, relPath), "utf8")) as T;
+
+const pageLines = readJson<Array<{ page_number: number }>>("layout/page-lines.json");
+const pageMap = readJson<Array<{ page: number; start: { surah_number: number; verse: number }; end: { surah_number: number; verse: number } }>>("page-map.json");
+const qcf2 = readJson<Array<{ verse_key: string; v2_page: number }>>("quran-qcf2.json");
+const quranData = readJson<{
+  tables: {
+    surahs: Array<{ ayah_count: number }>;
+    quran_text: Array<{ surah: number; ayah: number }>;
+    juz_map: unknown[];
+    hizb_map: unknown[];
+    word_roots: unknown[];
+  };
+}>("quran-data.json");
 
 const tables = quranData.tables;
 

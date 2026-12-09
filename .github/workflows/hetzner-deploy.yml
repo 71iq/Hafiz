@@ -39,6 +39,21 @@ jobs:
         with:
           node-version: "24"
           cache: npm
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/.cache/hafiz-web-db-gz
+          key: web-tools-${{ runner.os }}-${{ hashFiles('package-lock.json', 'assets/data/quran.db') }}
+          restore-keys: |
+            web-tools-${{ runner.os }}-
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/metro-cache
+          key: metro-${{ runner.os }}-${{ hashFiles('package-lock.json', 'metro.config.js', 'babel.config.js', 'scripts/babel-plugin-direct-icon-imports.cjs') }}-${{ github.sha }}
+          restore-keys: |
+            metro-${{ runner.os }}-${{ hashFiles('package-lock.json', 'metro.config.js', 'babel.config.js', 'scripts/babel-plugin-direct-icon-imports.cjs') }}-
+            metro-${{ runner.os }}-
       - name: Build and verify
         run: |
           set -euo pipefail

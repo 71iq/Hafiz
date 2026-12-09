@@ -205,3 +205,25 @@ test("Metro bundles the English-only module where zod re-exports all its locales
   assert.ok(fs.existsSync(path.join(zod, "locales/en.js")));
   assert.match(fs.readFileSync(shim, "utf8"), /export \{ default as en \} from "zod\/v4\/locales\/en";/);
 });
+
+test("Metro cacheVersion changes when an EXPO_PUBLIC_ variable changes", () => {
+  const metroPath = require.resolve(path.join(root, "metro.config.js"));
+  const previous = process.env.EXPO_PUBLIC_BOARD_ENABLED;
+  const loadVersion = (value) => {
+    if (value === undefined) delete process.env.EXPO_PUBLIC_BOARD_ENABLED;
+    else process.env.EXPO_PUBLIC_BOARD_ENABLED = value;
+    delete require.cache[metroPath];
+    return require(metroPath).cacheVersion;
+  };
+  try {
+    const first = loadVersion("false");
+    const repeat = loadVersion("false");
+    const changed = loadVersion("true");
+    assert.equal(first, repeat);
+    assert.notEqual(first, changed);
+  } finally {
+    if (previous === undefined) delete process.env.EXPO_PUBLIC_BOARD_ENABLED;
+    else process.env.EXPO_PUBLIC_BOARD_ENABLED = previous;
+    delete require.cache[metroPath];
+  }
+});

@@ -8,10 +8,20 @@ def contentDir = layout.buildDirectory.dir('generated/readerAssets')
 def packReaderContent = tasks.register('packReaderContent', Exec) {
   workingDir repository
   inputs.files(fileTree(new File(repository, 'assets/data')) { include '**/*.json', 'quran.db' })
+    .withPropertyName('dataAssets')
+    .withPathSensitivity(PathSensitivity.RELATIVE)
   inputs.files(fileTree(new File(repository, 'assets/fonts')) { include 'QPC_V2/*.ttf', 'QPC_V4_TAJWEED/*.ttf' })
+    .withPropertyName('fontAssets')
+    .withPathSensitivity(PathSensitivity.RELATIVE)
   inputs.file(new File(repository, 'scripts/pack-android-content.cjs'))
-  outputs.dir contentDir
-  commandLine 'node', 'scripts/pack-android-content.cjs', contentDir.get().asFile.absolutePath
+    .withPropertyName('packScript')
+    .withPathSensitivity(PathSensitivity.RELATIVE)
+  outputs.dir(contentDir).withPropertyName('readerAssets')
+  outputs.cacheIf { true }
+  // Use a repo-relative output path so Exec's commandLine input stays identical across worktrees
+  // and Gradle Build Cache hits FROM-CACHE on clean checkouts.
+  def relativeOut = repository.toPath().relativize(contentDir.get().asFile.toPath()).toString().replace('\\', '/')
+  commandLine 'node', 'scripts/pack-android-content.cjs', relativeOut
 }
 
 android {
