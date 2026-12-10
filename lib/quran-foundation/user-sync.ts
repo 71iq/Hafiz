@@ -1,6 +1,8 @@
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { compareSyncTimestamps, syncTimestampSchema } from "@/lib/database/sync-timestamps";
 import { enqueueSync } from "@/lib/database/sync-queue";
+import { readUserSetting } from "@/lib/database/setting-reads";
+import { errorMessage } from "@/lib/error-message";
 import { useAuthStore } from "@/lib/auth/store";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { getQfConnectionStatus, invokeQfUser } from "./user";
@@ -46,7 +48,7 @@ type QfSyncQueueEntry = {
   synced_at: string | null;
 };
 
-type LocalBookmarkRow = {
+export type LocalBookmarkRow = {
   surah: number;
   ayah: number;
   created_at: string;
@@ -59,7 +61,7 @@ type LocalBookmarkRow = {
   qf_collections_count: number | null;
 };
 
-type LocalPrivateNoteRow = {
+export type LocalPrivateNoteRow = {
   id: string;
   surah: number;
   ayah_start: number;
@@ -114,17 +116,7 @@ export async function getPendingQfSyncCount(db: DatabaseExecutor): Promise<numbe
   return row?.count ?? 0;
 }
 
-export async function runInitialQfUserSync(
-  db: AppDatabase,
-  initiatingOwner?: QfSessionOwner | null,
-): Promise<QfSyncResult> {
-  const owner = initiatingOwner === undefined ? captureQfSyncOwner() : initiatingOwner;
-  if (!owner) return { status: "not_connected", pushed: 0, pulled: 0 };
-  owner.requireCurrent();
-  const connection = await getQfSyncConnectionState(owner);
-  owner.requireCurrent();
-  if (connection !== "connected") return { status: connection, pushed: 0, pulled: 0 };
-
+async function runInitialSyncSequence(owner: QfSyncOwner, db: AppDatabase): Promise<QfSyncResult> {
   const firstPull = await pullQfRemoteChanges(owner, db);
   owner.requireCurrent();
   await enqueueAllActiveLocalRows(owner, db);
@@ -138,6 +130,19 @@ export async function runInitialQfUserSync(
   return readQfSyncResult(owner, db, pushed, firstPull + secondPull);
 }
 
+export async function runInitialQfUserSync(
+  db: AppDatabase,
+  initiatingOwner?: QfSessionOwner | null,
+): Promise<QfSyncResult> {
+  const owner = initiatingOwner === undefined ? captureQfSyncOwner() : initiatingOwner;
+  if (!owner) return { status: "not_connected", pushed: 0, pulled: 0 };
+  owner.requireCurrent();
+  const connection = await getQfSyncConnectionState(owner);
+  owner.requireCurrent();
+  if (connection !== "connected") return { status: connection, pushed: 0, pulled: 0 };
+  return runInitialSyncSequence(owner, db);
+}
+
 export async function fullQfUserSync(db: AppDatabase): Promise<QfSyncResult> {
   const owner = captureQfSyncOwner();
   if (!owner) return { status: "not_connected", pushed: 0, pulled: 0 };
@@ -146,32 +151,16 @@ export async function fullQfUserSync(db: AppDatabase): Promise<QfSyncResult> {
   if (connection !== "connected") return { status: connection, pushed: 0, pulled: 0 };
   const needsInitial = await needsInitialLocalEnqueue(owner, db);
   owner.requireCurrent();
+  let result: QfSyncResult;
   if (needsInitial) {
-    const firstPull = await pullQfRemoteChanges(owner, db);
-    owner.requireCurrent();
-    await enqueueAllActiveLocalRows(owner, db);
-    owner.requireCurrent();
-    await markInitialLocalEnqueueDone(owner, db);
-    owner.requireCurrent();
+    result = await runInitialSyncSequence(owner, db);
+  } else {
     const pushed = await pushQfSyncQueue(owner, db);
     owner.requireCurrent();
-    const secondPull = await pullQfRemoteChanges(owner, db);
+    const pulled = await pullQfRemoteChanges(owner, db);
     owner.requireCurrent();
-    const result = await readQfSyncResult(owner, db, pushed, firstPull + secondPull);
-    owner.requireCurrent();
-    if (result.status === "synced") {
-      await db.runAsync("INSERT OR REPLACE INTO user_settings (key, value) VALUES ('qf_last_sync_at', ?)", [
-        new Date().toISOString(),
-      ]);
-      owner.requireCurrent();
-    }
-    return result;
+    result = await readQfSyncResult(owner, db, pushed, pulled);
   }
-  const pushed = await pushQfSyncQueue(owner, db);
-  owner.requireCurrent();
-  const pulled = await pullQfRemoteChanges(owner, db);
-  owner.requireCurrent();
-  const result = await readQfSyncResult(owner, db, pushed, pulled);
   owner.requireCurrent();
   if (result.status === "synced") {
     await db.runAsync("INSERT OR REPLACE INTO user_settings (key, value) VALUES ('qf_last_sync_at', ?)", [
@@ -196,11 +185,9 @@ async function readQfSyncResult(
 
 async function needsInitialLocalEnqueue(owner: QfSyncOwner, db: DatabaseExecutor): Promise<boolean> {
   owner.requireCurrent();
-  const row = await db.getFirstAsync<{ value: string }>(
-    "SELECT value FROM user_settings WHERE key = 'qf_initial_local_enqueue_done'",
-  );
+  const value = await readUserSetting(db, "qf_initial_local_enqueue_done");
   owner.requireCurrent();
-  return row?.value !== "true";
+  return value !== "true";
 }
 
 async function markInitialLocalEnqueueDone(owner: QfSyncOwner, db: DatabaseExecutor): Promise<void> {
@@ -270,7 +257,7 @@ async function pushQfSyncQueue(owner: QfSyncOwner, db: DatabaseExecutor): Promis
       owner.requireCurrent();
       pushed += 1;
     } catch (error) {
-      await markQfFailed(owner, db, entry.id, errorMessage(error));
+      await markQfFailed(owner, db, entry.id, errorMessage(error) ?? String(error));
       owner.requireCurrent();
     }
   }
@@ -291,18 +278,7 @@ async function enqueueCurrentQfRow(owner: QfSyncOwner, db: DatabaseExecutor, ent
     ]);
     owner.requireCurrent();
     if (!row) return;
-    await enqueueSync(db, "bookmarks", "UPDATE", bookmarkLocalId(row.surah, row.ayah), {
-      surah: row.surah,
-      ayah: row.ayah,
-      created_at: row.created_at,
-      updated_at: row.updated_at,
-      deleted_at: row.deleted_at,
-      qf_bookmark_id: row.qf_bookmark_id,
-      qf_synced_at: row.qf_synced_at,
-      qf_sync_error: row.qf_sync_error,
-      qf_is_in_default_collection: Boolean(row.qf_is_in_default_collection),
-      qf_collections_count: row.qf_collections_count ?? 0,
-    });
+    await enqueueSync(db, "bookmarks", "UPDATE", bookmarkLocalId(row.surah, row.ayah), bookmarkToSyncPayload(row));
     owner.requireCurrent();
     return;
   }
@@ -467,57 +443,51 @@ async function pullQfRemoteChanges(owner: QfSyncOwner, db: AppDatabase): Promise
   return pulled;
 }
 
-async function listAllQfBookmarks(owner: QfSyncOwner): Promise<QfBookmark[]> {
+async function listAllQfPages<T>(
+  owner: QfSyncOwner,
+  field: "bookmarks" | "notes",
+  label: string,
+  fetchPage: (cursor: string | undefined) => Promise<Record<string, any>>,
+  decodeRow: (row: unknown) => T,
+): Promise<T[]> {
   owner.requireCurrent();
-  const bookmarks: QfBookmark[] = [];
-  let after: string | undefined;
-  for (let page = 0; page < 20; page += 1) {
-    const response = await invokeQfUser({ action: "list-bookmarks", after }, owner);
-    owner.requireCurrent();
-    if (!response.ok) throw new Error(response.message);
-    if (
-      !("bookmarks" in response) ||
-      !Array.isArray(response.bookmarks) ||
-      (response.nextCursor != null && typeof response.nextCursor !== "string")
-    ) {
-      throw new Error("Incomplete Quran Foundation bookmarks list.");
-    }
-    bookmarks.push(...Array.from(response.bookmarks, readQfBookmarkRow));
-    after = response.nextCursor ?? undefined;
-    if (!after) return bookmarks;
-  }
-  throw new Error("Incomplete Quran Foundation bookmarks list.");
-}
-
-async function listAllQfNotes(owner: QfSyncOwner): Promise<QfNote[]> {
-  owner.requireCurrent();
-  const notes: QfNote[] = [];
+  const items: T[] = [];
   let cursor: string | undefined;
   for (let page = 0; page < 20; page += 1) {
-    const response = await invokeQfUser(
-      {
-        action: "list-notes",
-        cursor,
-        limit: 50,
-        sortBy: "newest",
-      },
-      owner,
-    );
+    const response = await fetchPage(cursor);
     owner.requireCurrent();
     if (!response.ok) throw new Error(response.message);
     if (
-      !("notes" in response) ||
-      !Array.isArray(response.notes) ||
+      !(field in response) ||
+      !Array.isArray(response[field]) ||
       (response.nextCursor != null && typeof response.nextCursor !== "string")
     ) {
-      throw new Error("Incomplete Quran Foundation notes list.");
+      throw new Error(`Incomplete Quran Foundation ${label} list.`);
     }
-    notes.push(...Array.from(response.notes, readQfNoteRow));
+    items.push(...Array.from(response[field], decodeRow));
     cursor = response.nextCursor ?? undefined;
-    if (!cursor) return notes;
+    if (!cursor) return items;
   }
-  throw new Error("Incomplete Quran Foundation notes list.");
+  throw new Error(`Incomplete Quran Foundation ${label} list.`);
 }
+
+const listAllQfBookmarks = (owner: QfSyncOwner) =>
+  listAllQfPages(
+    owner,
+    "bookmarks",
+    "bookmarks",
+    (after) => invokeQfUser({ action: "list-bookmarks", after }, owner),
+    readQfBookmarkRow,
+  );
+
+const listAllQfNotes = (owner: QfSyncOwner) =>
+  listAllQfPages(
+    owner,
+    "notes",
+    "notes",
+    (cursor) => invokeQfUser({ action: "list-notes", cursor, limit: 50, sortBy: "newest" }, owner),
+    readQfNoteRow,
+  );
 
 async function mergeRemoteBookmark(db: DatabaseExecutor, remote: QfBookmark): Promise<boolean> {
   const local = await db.getFirstAsync<LocalBookmarkRow>("SELECT * FROM bookmarks WHERE surah = ? AND ayah = ?", [
@@ -535,6 +505,7 @@ async function mergeRemoteBookmark(db: DatabaseExecutor, remote: QfBookmark): Pr
     return true;
   }
 
+  const now = new Date().toISOString();
   await db.runAsync(
     `INSERT INTO bookmarks
       (surah, ayah, created_at, updated_at, deleted_at, qf_bookmark_id, qf_synced_at,
@@ -546,23 +517,29 @@ async function mergeRemoteBookmark(db: DatabaseExecutor, remote: QfBookmark): Pr
       remoteCreatedAt,
       remoteCreatedAt,
       remote.id,
-      new Date().toISOString(),
+      now,
       remote.isInDefaultCollection ? 1 : 0,
       remote.collectionsCount,
     ],
   );
-  await enqueueSync(db, "bookmarks", "INSERT", bookmarkLocalId(remote.surah, remote.ayah), {
-    surah: remote.surah,
-    ayah: remote.ayah,
-    created_at: remoteCreatedAt,
-    updated_at: remoteCreatedAt,
-    deleted_at: null,
-    qf_bookmark_id: remote.id,
-    qf_synced_at: new Date().toISOString(),
-    qf_sync_error: null,
-    qf_is_in_default_collection: remote.isInDefaultCollection,
-    qf_collections_count: remote.collectionsCount,
-  });
+  await enqueueSync(
+    db,
+    "bookmarks",
+    "INSERT",
+    bookmarkLocalId(remote.surah, remote.ayah),
+    bookmarkToSyncPayload({
+      surah: remote.surah,
+      ayah: remote.ayah,
+      created_at: remoteCreatedAt,
+      updated_at: remoteCreatedAt,
+      deleted_at: null,
+      qf_bookmark_id: remote.id,
+      qf_synced_at: now,
+      qf_sync_error: null,
+      qf_is_in_default_collection: remote.isInDefaultCollection ? 1 : 0,
+      qf_collections_count: remote.collectionsCount,
+    }),
+  );
   return true;
 }
 
@@ -614,18 +591,22 @@ async function attachQfBookmark(
       Boolean(local.qf_is_in_default_collection) !== remote.isInDefaultCollection ||
       (local.qf_collections_count ?? 0) !== remote.collectionsCount);
   if (shouldEnqueueSupabase) {
-    await enqueueSync(db, "bookmarks", "UPDATE", bookmarkLocalId(local.surah, local.ayah), {
-      surah: local.surah,
-      ayah: local.ayah,
-      created_at: local.created_at,
-      updated_at: updatedAt,
-      deleted_at: nextDeletedAt,
-      qf_bookmark_id: remote.id,
-      qf_synced_at: now,
-      qf_sync_error: null,
-      qf_is_in_default_collection: remote.isInDefaultCollection,
-      qf_collections_count: remote.collectionsCount,
-    });
+    await enqueueSync(
+      db,
+      "bookmarks",
+      "UPDATE",
+      bookmarkLocalId(local.surah, local.ayah),
+      bookmarkToSyncPayload({
+        ...local,
+        updated_at: updatedAt,
+        deleted_at: nextDeletedAt,
+        qf_bookmark_id: remote.id,
+        qf_synced_at: now,
+        qf_sync_error: null,
+        qf_is_in_default_collection: remote.isInDefaultCollection ? 1 : 0,
+        qf_collections_count: remote.collectionsCount,
+      }),
+    );
     options.requireCurrent?.();
   }
 }
@@ -649,18 +630,13 @@ async function tombstoneMissingRemoteBookmarks(
       "UPDATE bookmarks SET updated_at = ?, deleted_at = ?, qf_synced_at = ?, qf_sync_error = NULL WHERE surah = ? AND ayah = ?",
       [now, now, now, row.surah, row.ayah],
     );
-    await enqueueSync(db, "bookmarks", "UPDATE", localId, {
-      surah: row.surah,
-      ayah: row.ayah,
-      created_at: row.created_at,
-      updated_at: now,
-      deleted_at: now,
-      qf_bookmark_id: row.qf_bookmark_id,
-      qf_synced_at: now,
-      qf_sync_error: null,
-      qf_is_in_default_collection: Boolean(row.qf_is_in_default_collection),
-      qf_collections_count: row.qf_collections_count ?? 0,
-    });
+    await enqueueSync(
+      db,
+      "bookmarks",
+      "UPDATE",
+      localId,
+      bookmarkToSyncPayload({ ...row, updated_at: now, deleted_at: now, qf_synced_at: now, qf_sync_error: null }),
+    );
   }
 }
 
@@ -827,18 +803,26 @@ async function findExactLocalNote(
   );
 }
 
-async function tombstoneLocalQfDuplicate(db: DatabaseExecutor, row: LocalPrivateNoteRow): Promise<void> {
-  if (row.deleted_at) return;
-  const now = new Date().toISOString();
+async function tombstoneLocalNote(
+  db: DatabaseExecutor,
+  row: LocalPrivateNoteRow,
+  now = new Date().toISOString(),
+): Promise<void> {
   await db.runAsync(
     "UPDATE private_notes SET updated_at = ?, deleted_at = ?, qf_synced_at = ?, qf_sync_error = NULL WHERE id = ?",
     [now, now, now, row.id],
   );
-  await enqueueSync(db, "private_notes", "UPDATE", row.id, {
-    ...noteToPayload({ ...row, updated_at: now, deleted_at: now }),
-    qf_synced_at: now,
-    qf_sync_error: null,
-  });
+  await enqueueSync(
+    db,
+    "private_notes",
+    "UPDATE",
+    row.id,
+    noteToPayload({ ...row, updated_at: now, deleted_at: now, qf_synced_at: now, qf_sync_error: null }),
+  );
+}
+
+async function tombstoneLocalQfDuplicate(db: DatabaseExecutor, row: LocalPrivateNoteRow): Promise<void> {
+  if (!row.deleted_at) await tombstoneLocalNote(db, row);
 }
 
 async function tombstoneMissingRemoteNotes(
@@ -855,15 +839,7 @@ async function tombstoneMissingRemoteNotes(
   for (const row of rows) {
     if (!row.qf_note_id || remoteIds.has(row.qf_note_id)) continue;
     if (pending.has(row.id) || compareQfTimestamps(row.updated_at, startedAt) >= 0) continue;
-    await db.runAsync(
-      "UPDATE private_notes SET updated_at = ?, deleted_at = ?, qf_synced_at = ?, qf_sync_error = NULL WHERE id = ?",
-      [now, now, now, row.id],
-    );
-    await enqueueSync(db, "private_notes", "UPDATE", row.id, {
-      ...noteToPayload({ ...row, updated_at: now, deleted_at: now }),
-      qf_synced_at: now,
-      qf_sync_error: null,
-    });
+    await tombstoneLocalNote(db, row, now);
   }
 }
 
@@ -917,8 +893,34 @@ async function cleanSyncedQfEntries(owner: QfSyncOwner, db: DatabaseExecutor): P
   owner.requireCurrent();
 }
 
-function noteToPayload(row: LocalPrivateNoteRow): Record<string, unknown> {
-  const range = buildQfRange(row.surah, row.ayah_start, row.ayah_end);
+export function bookmarkToSyncPayload(row: LocalBookmarkRow): Record<string, unknown> {
+  return {
+    surah: row.surah,
+    ayah: row.ayah,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    deleted_at: row.deleted_at,
+    qf_bookmark_id: row.qf_bookmark_id,
+    qf_synced_at: row.qf_synced_at,
+    qf_sync_error: row.qf_sync_error,
+    qf_is_in_default_collection: Boolean(row.qf_is_in_default_collection),
+    qf_collections_count: row.qf_collections_count ?? 0,
+  };
+}
+
+export function noteToSyncPayload(
+  row: LocalPrivateNoteRow,
+  options?: { fallbackRange?: boolean },
+): Record<string, unknown> {
+  const fallback = options?.fallbackRange ? [buildQfRange(row.surah, row.ayah_start, row.ayah_end)] : null;
+  let parsedRanges: unknown = fallback;
+  if (row.qf_ranges_json) {
+    try {
+      parsedRanges = JSON.parse(row.qf_ranges_json);
+    } catch {
+      parsedRanges = options?.fallbackRange ? null : row.qf_ranges_json;
+    }
+  }
   return {
     id: row.id,
     surah: row.surah,
@@ -931,8 +933,12 @@ function noteToPayload(row: LocalPrivateNoteRow): Record<string, unknown> {
     qf_note_id: row.qf_note_id,
     qf_synced_at: row.qf_synced_at,
     qf_sync_error: row.qf_sync_error,
-    qf_ranges_json: row.qf_ranges_json ? safeJson(row.qf_ranges_json) : [range],
+    qf_ranges_json: parsedRanges,
   };
+}
+
+function noteToPayload(row: LocalPrivateNoteRow): Record<string, unknown> {
+  return noteToSyncPayload(row, { fallbackRange: true });
 }
 
 function bookmarkLocalId(surah: number, ayah: number): string {
@@ -951,10 +957,6 @@ function safeJson<T>(value: string): T | null {
   } catch {
     return null;
   }
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 function stringOrNull(value: unknown): string | null {

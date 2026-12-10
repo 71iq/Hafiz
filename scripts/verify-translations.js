@@ -8,14 +8,10 @@
 
 const fs = require("fs");
 const path = require("path");
-const https = require("https");
+const { TRANSLATIONS, OUT_DIR: TRANSLATIONS_DIR, fetch, stripHtml } = require("./download-translations");
 
 // Language code -> API resource_id mapping
-const LANGUAGES = {
-  en: 20, id: 33, bn: 213, ur: 54, fa: 29, hi: 122, tr: 77,
-  ha: 32, fr: 31, ps: 118, sd: 238, ru: 45, ku: 81, uz: 55,
-  sw: 231, om: 111, am: 87, so: 46, az: 75, kk: 222, ber: 236,
-};
+const LANGUAGES = { en: 20, ...Object.fromEntries(TRANSLATIONS.map((t) => [t.code, t.id])) };
 
 // 5 well-known verses to check (spread across the Quran)
 const TEST_VERSES = [
@@ -26,32 +22,7 @@ const TEST_VERSES = [
   { surah: 114, ayah: 6 },  // An-Nas last verse
 ];
 
-const TRANSLATIONS_DIR = path.join(__dirname, "..", "assets", "data", "translations");
 const EN_FILE = path.join(__dirname, "..", "assets", "data", "translation-sahih.json");
-
-function fetch(url) {
-  return new Promise((resolve, reject) => {
-    https.get(url, (res) => {
-      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-        return fetch(res.headers.location).then(resolve, reject);
-      }
-      if (res.statusCode !== 200) {
-        return reject(new Error(`HTTP ${res.statusCode} for ${url}`));
-      }
-      let data = "";
-      res.on("data", (chunk) => (data += chunk));
-      res.on("end", () => resolve(data));
-      res.on("error", reject);
-    }).on("error", reject);
-  });
-}
-
-function stripHtml(text) {
-  let clean = text.replace(/<sup[^>]*>.*?<\/sup>/gi, "").replace(/<[^>]*>/g, "");
-  clean = clean.replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">").replace(/&#39;/g, "'").replace(/&nbsp;/g, " ");
-  return clean.trim();
-}
 
 function getLocalVerse(code, surah, ayah) {
   if (code === "en") {

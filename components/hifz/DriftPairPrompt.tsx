@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Text } from "@/components/ui/Text";
 import { SimilarVerseLine } from "@/components/hifz/SimilarVerseLine";
+import { HifzAlertText } from "@/components/hifz/session-chrome";
 import { formatAyahRef } from "@/lib/arabic";
 import { meaningKey } from "@/lib/hifz/meanings";
 import type { SimilarPair, SimilarRef } from "@/lib/hifz/similar";
@@ -148,17 +149,7 @@ export function DriftPairPrompt({ pair, target, dir, s, accent, accentText, busy
               {right ? s.hifzPairRight : s.hifzPairOther}
             </Text>
           ) : null}
-          {error ? (
-            <Text
-              dir={dir}
-              align="center"
-              className="text-red-700 dark:text-red-400"
-              accessibilityRole="alert"
-              style={{ fontFamily: "Manrope_500Medium", fontSize: 13, lineHeight: 20 }}
-            >
-              {error}
-            </Text>
-          ) : null}
+          <HifzAlertText message={error} dir={dir} />
           <Button label={s.hifzMemorizeNext} onPress={onNext} disabled={busy || chosen === null} />
         </View>
       </View>

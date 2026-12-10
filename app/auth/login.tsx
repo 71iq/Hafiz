@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Platform, Pressable, TextInput, useWindowDimensions, View } from "react-native";
+import { Platform, TextInput, useWindowDimensions, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { z } from "zod";
 import { useZodForm } from "@/lib/ui/use-zod-form";
-import { Eye, EyeOff, Lock, Mail } from "lucide-react-native";
 import { useAuthStore } from "@/lib/auth/store";
 import { getEnabledSocialProviders, isEmailAuthFlowsEnabled } from "@/lib/auth/config";
 import {
@@ -19,18 +18,17 @@ import type { UIStrings } from "@/lib/i18n/strings";
 import { interpolate, useAppLanguage } from "@/lib/i18n/useStrings";
 import { PERSISTENT_SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
 import { Button } from "@/components/ui/Button";
-import { FormTextField } from "@/components/ui/FormTextField";
-import {
-  AuthFormNotice,
-  AuthRouteLink,
-  AuthScreenShell,
-  AuthTextLink,
-  AuthUnavailableState,
-  useAuthIconColors,
-  useRevealOnFocus,
-} from "@/components/auth/AuthScreenShell";
+import { AuthFormNotice, AuthRouteLink, AuthScreenShell, AuthTextLink } from "@/components/auth/AuthScreenShell";
 import { OAuthButtons } from "@/components/auth/OAuthButtons";
-import { PendingLabel, formatSeconds, useAuthFormError } from "@/components/auth/auth-messages";
+import {
+  AuthEmailField,
+  AuthPasswordField,
+  authShellDefaults,
+  authUnavailableNode,
+  PendingLabel,
+  formatSeconds,
+  useAuthFormError,
+} from "@/components/auth/auth-messages";
 import { EMAIL_RESEND_COOLDOWN_SECONDS, useCooldown } from "@/components/auth/use-cooldown";
 import { useAuthReturn } from "@/components/auth/use-auth-return";
 import { useEmailSubmission } from "@/components/auth/use-email-submission";
@@ -73,8 +71,6 @@ export default function LoginScreen() {
   // Matches OAuthButtons: the notice shows only when no provider button does.
   const oauthAvailable = getEnabledSocialProviders().length > 0 || isQfLoginEnabled();
   const { width } = useWindowDimensions();
-  const colors = useAuthIconColors();
-  const reveal = useRevealOnFocus();
   const passwordRef = useRef<TextInput>(null);
 
   const { field, handleSubmit, getValues } = useZodForm<LoginForm>({
@@ -153,59 +149,30 @@ export default function LoginScreen() {
       <AuthFormNotice message={serverNotice} dir={dir} action={resendAction} />
       {resendState === "sent" ? <AuthFormNotice message={s.authConfirmationResent} tone="success" dir={dir} /> : null}
 
-      <FormTextField
+      <AuthEmailField
         {...field("email")}
-        label={s.authEmail}
+        s={s}
         dir={dir}
-        inputProps={{
-          placeholder: s.authEmailPlaceholder,
-          keyboardType: "email-address",
-          autoCapitalize: "none",
-          autoCorrect: false,
-          autoComplete: "email",
-          textContentType: "emailAddress",
-          importantForAutofill: "yes",
-          // Desktop browsers start in Email; phones wait for a tap so the keyboard does not cover the form.
-          autoFocus: Platform.OS === "web" && width >= PERSISTENT_SIDEBAR_BREAKPOINT,
-          returnKeyType: "next",
-          onSubmitEditing: () => passwordRef.current?.focus(),
-          onFocus: reveal,
-          blurOnSubmit: false,
-          startIcon: <Mail size={18} color={colors.muted} />,
-        }}
+        // Desktop browsers start in Email; phones wait for a tap so the keyboard does not cover the form.
+        autoFocus={Platform.OS === "web" && width >= PERSISTENT_SIDEBAR_BREAKPOINT}
+        onSubmitEditing={() => passwordRef.current?.focus()}
+        blurOnSubmit={false}
       />
 
       <View className="h-4" />
 
-      <FormTextField
+      <AuthPasswordField
         {...field("password")}
+        s={s}
         label={s.authPassword}
         dir={dir}
         inputRef={passwordRef}
-        inputProps={{
-          placeholder: s.authPasswordPlaceholder,
-          secureTextEntry: !passwordVisible,
-          autoCapitalize: "none",
-          autoCorrect: false,
-          autoComplete: "current-password",
-          textContentType: "password",
-          importantForAutofill: "yes",
-          returnKeyType: "done",
-          onSubmitEditing: submit,
-          onFocus: reveal,
-          startIcon: <Lock size={18} color={colors.muted} />,
-          endIcon: (
-            <Pressable
-              onPress={() => setPasswordVisible((current) => !current)}
-              accessibilityRole="button"
-              accessibilityLabel={passwordVisible ? s.authHidePassword : s.authShowPassword}
-              // 20px icon plus 12px on each side reaches the 44px target.
-              hitSlop={12}
-            >
-              {passwordVisible ? <EyeOff size={20} color={colors.muted} /> : <Eye size={20} color={colors.muted} />}
-            </Pressable>
-          ),
-        }}
+        placeholder={s.authPasswordPlaceholder}
+        visible={passwordVisible}
+        onToggleVisible={() => setPasswordVisible((current) => !current)}
+        autoComplete="current-password"
+        textContentType="password"
+        onSubmitEditing={submit}
       />
 
       {emailFlowsEnabled ? (
@@ -229,16 +196,6 @@ export default function LoginScreen() {
     </View>
   ) : null;
 
-  const unavailableContent = !configured ? (
-    <AuthUnavailableState
-      title={s.authUnavailableTitle}
-      subtitle={s.authUnavailableSubtitle}
-      dir={dir}
-      continueLabel={s.authContinueOffline}
-      onContinue={continueOffline}
-    />
-  ) : undefined;
-
   const footer = configured ? (
     <>
       <OAuthButtons strings={s} onSignedIn={complete} />
@@ -261,13 +218,10 @@ export default function LoginScreen() {
       locale={locale}
       title={s.authLogin}
       subtitle={s.authLoginSubtitle}
-      appName={s.appName}
-      brandHeadline={s.authBrandHeadline}
-      backLabel={s.authBack}
-      languageLabel={s.authLanguage}
+      {...authShellDefaults(s)}
       onBack={back}
       footer={footer}
-      unavailableContent={unavailableContent}
+      unavailableContent={authUnavailableNode(configured, s, dir, continueOffline)}
     >
       {form}
     </AuthScreenShell>

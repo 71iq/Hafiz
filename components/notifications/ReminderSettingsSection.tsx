@@ -210,29 +210,33 @@ function AnchorEditor({
  * location, the second sitting for review (REMIND-07), the app-icon badge and the calendar file. Every change replans reminders (NOT-04).
  * The screen supplies the section heading (notifSettingsTitle).
  */
+type ReminderSectionState = {
+  prefs: ReminderPrefs;
+  permission: PermissionState | null;
+  location: PrayerLocation | null;
+  preview: ReminderPreview | null;
+  habitSettings: HabitSettings | null;
+  timing: TimingState | null;
+  signals: ReliabilitySignals | null;
+  devices: { ownKeyId: string; beats: Heartbeat[] } | null;
+  lockText: boolean | null;
+  webPush: WebPushState | null;
+};
+
 export function ReminderSettingsSection() {
   const db = useDatabase();
   const s = useStrings();
   const { isRTL, isDark, uiLanguage } = useSettings();
-  const [prefs, setPrefs] = useState<ReminderPrefs | null>(null);
-  const [permission, setPermission] = useState<PermissionState | null>(null);
-  const [location, setLocation] = useState<PrayerLocation | null>(null);
-  const [preview, setPreview] = useState<ReminderPreview | null>(null);
-  const [habitSettings, setHabitSettings] = useState<HabitSettings | null>(null);
-  const [timing, setTiming] = useState<TimingState | null>(null);
-  const [signals, setSignals] = useState<ReliabilitySignals | null>(null);
-  const [devices, setDevices] = useState<{ ownKeyId: string; beats: Heartbeat[] } | null>(null);
-  const [lockText, setLockText] = useState<boolean | null>(null);
-  const [webPush, setWebPush] = useState<WebPushState | null>(null);
+  const [state, setState] = useState<ReminderSectionState | null>(null);
   const [webPushBlocked, setWebPushBlocked] = useState(false);
-  const userId = useAuthStore((state) => state.user?.id ?? null);
+  const userId = useAuthStore((store) => store.user?.id ?? null);
   const [prayerSheetOpen, setPrayerSheetOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isWeb = Platform.OS === "web";
   const iconColor = isDark ? "#E5E5E5" : "#3F3F46";
 
   const refresh = useCallback(async () => {
-    const [nextPrefs, nextPermission, nextLocation, nextPreview, nextHabit, nextTiming, nextSignals, nextDevices, nextLockText, nextWebPush] = await Promise.all([
+    const [prefs, permission, location, preview, habitSettings, timing, signals, devices, lockText, webPush] = await Promise.all([
       readReminderPrefs(db),
       getNotificationPermission(),
       readPrayerLocation(db),
@@ -255,16 +259,7 @@ export function ReminderSettingsSection() {
       // 3.15 (WP-29): this browser's web push state, web only.
       Platform.OS === "web" ? readWebPushState(db) : Promise.resolve(null),
     ]);
-    setPrefs(nextPrefs);
-    setPermission(nextPermission);
-    setLocation(nextLocation);
-    setPreview(nextPreview);
-    setHabitSettings(nextHabit);
-    setTiming(nextTiming);
-    setSignals(nextSignals);
-    setDevices(nextDevices);
-    setLockText(nextLockText);
-    setWebPush(nextWebPush);
+    setState({ prefs, permission, location, preview, habitSettings, timing, signals, devices, lockText, webPush });
     setWebPushBlocked(Platform.OS === "web" && webPushPlatform.permission() === "denied");
   }, [db, uiLanguage]);
 
@@ -289,13 +284,13 @@ export function ReminderSettingsSection() {
   // B4R H5-a: the screen can stay open while the reminder it names posts, so read again once that
   // reminder is due. A due reminder Android still holds keeps its name (B3-FIX H5), so the read repeats
   // every 30 s until it posts and the line moves to the following one.
-  const nextAt = preview?.next?.at.getTime() ?? null;
+  const nextAt = state?.preview?.next?.at.getTime() ?? null;
   useEffect(() => {
     if (nextAt === null) return;
     const delay = Math.min(Math.max(nextAt - Date.now(), 0) + NEXT_REMINDER_RECHECK_MS, MAX_TIMER_MS);
     const timer = setTimeout(() => void refresh().catch(() => {}), delay);
     return () => clearTimeout(timer);
-  }, [nextAt, preview, refresh]);
+  }, [nextAt, state?.preview, refresh]);
 
   /** Every change replans the reminders (NOT-04), then reads the settings back. */
   const apply = async (write: () => Promise<void>) => {
@@ -315,11 +310,12 @@ export function ReminderSettingsSection() {
   };
 
   const allowNotifications = async () => {
-    if (permission && permission.status !== "granted" && !permission.canAskAgain) {
+    if (state?.permission && state.permission.status !== "granted" && !state.permission.canAskAgain) {
       await openNotificationSystemSettings();
       return;
     }
-    setPermission(await requestNotificationPermission(db));
+    const nextPermission = await requestNotificationPermission(db);
+    setState((prev) => (prev ? { ...prev, permission: nextPermission } : prev));
     await refresh().catch(() => {});
   };
 
@@ -347,7 +343,8 @@ export function ReminderSettingsSection() {
     }
   };
 
-  if (!prefs) return null;
+  if (!state) return null;
+  const { prefs, permission, location, preview, habitSettings, timing, signals, devices, lockText, webPush } = state;
 
   const setAnchor = (value: ReminderAnchor) => void update({ kind: "anchor", value });
   const review = prefs.reviewAnchor;
@@ -681,7 +678,7 @@ export function ReminderSettingsSection() {
         <OverlayBody contentContainerClassName="px-5 pb-8">
           <PrayerTimesSetup
             onChange={(next) => {
-              setLocation(next);
+              setState((prev) => (prev ? { ...prev, location: next } : prev));
               refresh().catch(() => {});
             }}
             onDone={() => setPrayerSheetOpen(false)}

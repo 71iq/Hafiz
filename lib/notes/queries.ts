@@ -2,7 +2,7 @@ import { createId } from "@/lib/id";
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { enqueueSync } from "@/lib/database/sync-queue";
 import { recordAchievementEvent } from "@/lib/achievements/queries";
-import { enqueueQfSync } from "@/lib/quran-foundation/user-sync";
+import { enqueueQfSync, noteToSyncPayload, type LocalPrivateNoteRow } from "@/lib/quran-foundation/user-sync";
 import {
   QF_NOTE_MAX_LENGTH,
   QF_NOTE_MIN_LENGTH,
@@ -44,22 +44,7 @@ class DuplicatePrivateNoteError extends Error {
   }
 }
 
-type PrivateNoteRow = {
-  id: string;
-  surah: number;
-  ayah_start: number;
-  ayah_end: number;
-  content: string;
-  created_at: string;
-  updated_at: string;
-  deleted_at: string | null;
-  qf_note_id: string | null;
-  qf_synced_at: string | null;
-  qf_sync_error: string | null;
-  qf_ranges_json: string | null;
-};
-
-type PrivateNoteSearchRow = PrivateNoteRow & {
+type PrivateNoteSearchRow = LocalPrivateNoteRow & {
   name_arabic: string;
   name_english: string;
 };
@@ -73,7 +58,7 @@ export async function createPrivateNote(
   const content = input.content.trim();
   assertQfNoteContent(content);
   const rangesJson = JSON.stringify([buildQfRange(input.surah, input.ayahStart, input.ayahEnd)]);
-  const data: PrivateNoteRow = {
+  const data: LocalPrivateNoteRow = {
     id,
     surah: input.surah,
     ayah_start: input.ayahStart,
@@ -99,8 +84,9 @@ export async function createPrivateNote(
        VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, ?)`,
       [id, input.surah, input.ayahStart, input.ayahEnd, content, now, now, rangesJson]
     );
-    await enqueueSync(tx, "private_notes", "INSERT", id, rowToSyncData(data));
-    await enqueueQfSync(tx, "private_note", "UPSERT", id, rowToSyncData(data));
+    const payload = noteToSyncPayload(data);
+    await enqueueSync(tx, "private_notes", "INSERT", id, payload);
+    await enqueueQfSync(tx, "private_note", "UPSERT", id, payload);
   });
   // The badge is a side effect of a saved note; its failure must not fail the save.
   recordAchievementEvent(db, {
@@ -126,7 +112,7 @@ export async function updatePrivateNote(
 }
 
 async function updatePrivateNoteRows(db: DatabaseExecutor, id: string, trimmed: string, now: string): Promise<void> {
-  const current = await db.getFirstAsync<PrivateNoteRow>(
+  const current = await db.getFirstAsync<LocalPrivateNoteRow>(
     "SELECT * FROM private_notes WHERE id = ? AND deleted_at IS NULL",
     [id]
   );
@@ -138,10 +124,11 @@ async function updatePrivateNoteRows(db: DatabaseExecutor, id: string, trimmed: 
     "UPDATE private_notes SET content = ?, updated_at = ?, qf_sync_error = NULL WHERE id = ? AND deleted_at IS NULL",
     [trimmed, now, id]
   );
-  const row = await db.getFirstAsync<PrivateNoteRow>("SELECT * FROM private_notes WHERE id = ?", [id]);
+  const row = await db.getFirstAsync<LocalPrivateNoteRow>("SELECT * FROM private_notes WHERE id = ?", [id]);
   if (row) {
-    await enqueueSync(db, "private_notes", "UPDATE", id, rowToSyncData(row));
-    await enqueueQfSync(db, "private_note", "UPSERT", id, rowToSyncData(row));
+    const payload = noteToSyncPayload(row);
+    await enqueueSync(db, "private_notes", "UPDATE", id, payload);
+    await enqueueQfSync(db, "private_note", "UPSERT", id, payload);
   }
 }
 
@@ -154,13 +141,11 @@ async function deletePrivateNoteRows(db: DatabaseExecutor, id: string, now: stri
     "UPDATE private_notes SET updated_at = ?, deleted_at = ? WHERE id = ? AND deleted_at IS NULL",
     [now, now, id]
   );
-  const row = await db.getFirstAsync<PrivateNoteRow>("SELECT * FROM private_notes WHERE id = ?", [id]);
+  const row = await db.getFirstAsync<LocalPrivateNoteRow>("SELECT * FROM private_notes WHERE id = ?", [id]);
   if (row) {
-    await enqueueSync(db, "private_notes", "UPDATE", id, rowToSyncData(row));
-    await enqueueQfSync(db, "private_note", "DELETE", id, {
-      ...rowToSyncData(row),
-      qfNoteId: row.qf_note_id,
-    });
+    const payload = noteToSyncPayload(row);
+    await enqueueSync(db, "private_notes", "UPDATE", id, payload);
+    await enqueueQfSync(db, "private_note", "DELETE", id, { ...payload, qfNoteId: row.qf_note_id });
   }
 }
 
@@ -169,7 +154,7 @@ export async function listPrivateNotesForAyah(
   surah: number,
   ayah: number
 ): Promise<PrivateNote[]> {
-  const rows = await db.getAllAsync<PrivateNoteRow>(
+  const rows = await db.getAllAsync<LocalPrivateNoteRow>(
     `SELECT * FROM private_notes
      WHERE surah = ? AND ayah_start <= ? AND ayah_end >= ? AND deleted_at IS NULL
      ORDER BY updated_at DESC`,
@@ -231,7 +216,7 @@ export async function searchPrivateNotes(
   }));
 }
 
-function rowToNote(row: PrivateNoteRow): PrivateNote {
+function rowToNote(row: LocalPrivateNoteRow): PrivateNote {
   return {
     id: row.id,
     surah: row.surah,
@@ -245,23 +230,6 @@ function rowToNote(row: PrivateNoteRow): PrivateNote {
     qfSyncedAt: row.qf_synced_at,
     qfSyncError: row.qf_sync_error,
     qfRangesJson: row.qf_ranges_json,
-  };
-}
-
-function rowToSyncData(row: PrivateNoteRow): Record<string, unknown> {
-  return {
-    id: row.id,
-    surah: row.surah,
-    ayah_start: row.ayah_start,
-    ayah_end: row.ayah_end,
-    content: row.content,
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-    deleted_at: row.deleted_at,
-    qf_note_id: row.qf_note_id,
-    qf_synced_at: row.qf_synced_at,
-    qf_sync_error: row.qf_sync_error,
-    qf_ranges_json: row.qf_ranges_json ? safeJson(row.qf_ranges_json) : null,
   };
 }
 
@@ -291,13 +259,5 @@ async function hasExactPrivateNote(
     [surah, ayahStart, ayahEnd, content, excludeId ?? null, excludeId ?? null]
   );
   return Boolean(row);
-}
-
-function safeJson(value: string): unknown {
-  try {
-    return JSON.parse(value);
-  } catch {
-    return value;
-  }
 }
 

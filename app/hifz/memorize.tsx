@@ -1,16 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, View, useWindowDimensions } from "react-native";
+import { ScrollView, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useNavigation } from "expo-router";
 import { usePreventRemove, type NavigationAction } from "@react-navigation/native";
-import { BookOpenCheck, Pause, Play, RotateCcw, X } from "lucide-react-native";
+import { BookOpenCheck, Pause, Play, RotateCcw } from "lucide-react-native";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { MirroredRow } from "@/components/ui/MirroredRow";
 import { Progress } from "@/components/ui/Progress";
-import { Skeleton } from "@/components/ui/Skeleton";
 import { Text } from "@/components/ui/Text";
 import { GradingButtons } from "@/components/flashcards/GradingButtons";
 import {
@@ -25,12 +24,19 @@ import { ZaytAnimation, ZaytStill } from "@/components/habit/ZaytAnimation";
 import { zaytResultEventId } from "@/lib/zayt/presentation";
 import { HIDDEN, RecitationPage } from "@/components/hifz/RecitationPage";
 import { MemorizeSecondLook } from "@/components/hifz/MemorizeSecondLook";
+import {
+  HIFZ_OUTLINE_BORDER,
+  HifzAlertText,
+  HifzDatabaseGate,
+  HifzLoadingSkeleton,
+  HifzRetryDoneActions,
+  HifzSessionHeaderRow,
+  useEndHifzSessionOnUnmount,
+} from "@/components/hifz/session-chrome";
 import { SimilarVerseComparison } from "@/components/hifz/SimilarVerseComparison";
 import { loadPageWordsData } from "@/components/mushaf/MushafPage";
 import { useAyahAudio } from "@/lib/audio/ayah-audio";
-import { useDatabase, useDatabaseStatus } from "@/lib/database/provider";
-import { DatabaseErrorState } from "@/components/ui/DatabaseErrorState";
-import { LoadingScreen } from "@/components/LoadingScreen";
+import { useDatabase } from "@/lib/database/provider";
 import { StudyCardDeletedError } from "@/lib/fsrs/card-errors";
 import { endReviewSession, startReviewSession, type ReviewSessionRef } from "@/lib/fsrs/review-sessions";
 import type { Grade } from "@/lib/fsrs/scheduler";
@@ -63,14 +69,14 @@ import { DAILY_SESSION_HREF, type StudyStep } from "@/lib/study/resolve";
 import { SessionNextStep, useNextStudyStep } from "@/components/habit/SessionNextStep";
 import { useSessionLeaveState } from "@/lib/navigation/entry-route";
 import { useSettings } from "@/lib/settings/context";
+import { manropeStyle } from "@/lib/ui/direction";
 import { mutedIconColor } from "@/lib/ui/theme-icons";
 
 /** 4.4.1 steps after the optional intention. "similar" appears only when MUT-01 applies. */
 type Step = "intention" | "listen" | "meaning" | "similar" | "looking" | "ayah" | "chunk" | "link" | "check" | "done";
 const BASE_STEPS: readonly Step[] = ["intention", "listen", "meaning", "looking", "ayah", "chunk", "link", "check"];
 
-/** The shared outline Button has no border; here an outline action needs one to read as a button. */
-const OUTLINE_BORDER = "border border-warm-300 dark:border-neutral-700";
+const OUTLINE_BORDER = HIFZ_OUTLINE_BORDER;
 
 const NO_SECOND_LOOKS: SecondLooks = { due: [], nextAt: null };
 
@@ -315,14 +321,7 @@ function MemorizeScreen({ onRestart }: { onRestart: () => void }) {
     else returnToTabs(navigation.getState(), "/(tabs)/home");
   };
 
-  // Leaving by any route that ends the screen without exit() still ends the session.
-  useEffect(
-    () => () => {
-      const session = sessionRef.current;
-      if (session) endReviewSession(db, { session }).catch(console.warn);
-    },
-    [db],
-  );
+  useEndHifzSessionOnUnmount(db, sessionRef);
 
   /**
    * The lesson is under way and nothing of it is saved yet: its lines are saved once step 6's clean
@@ -403,47 +402,26 @@ function MemorizeScreen({ onRestart }: { onRestart: () => void }) {
   };
 
   /**
-   * SBQ-03: save the current second look as a review of its chunk card. It shares the check's save
-   * lock and leave handling: a second tap is ignored, leaving waits for the save, and a failed save
-   * stays on the look to retry. The lock opens again afterwards, since the lesson's check is still ahead.
+   * Shared save lock for second-look grading, step 6's clean run, and the final check: ignores
+   * concurrent taps, holds leaving until the write settles, resets leave state on failure, and
+   * reopens the lock unless the caller transitioned it to "saved".
    */
-  const gradeLook = async (rating: Grade) => {
-    const look = looks[lookIndex];
-    if (!look || !plan || saveLock.current !== "open") return;
+  const runLockedSave = async (
+    work: () => Promise<void>,
+    onError: (saveError: unknown) => void,
+  ) => {
+    if (saveLock.current !== "open") return;
     saveLock.current = "saving";
     setSaving(true);
     setBusy(true);
     setError(null);
     try {
-      await saveSecondLook(db, {
-        cardId: look.cardId,
-        pageData: look.pageData,
-        plan,
-        rating,
-        session: sessionRef.current,
-        durationMs: lessonClock.elapsedMs(),
-      });
-      saveLock.current = "open";
-      setSaving(false);
-      emitHabitChanged();
-      if (leaveWhenSaved.current) {
-        exit();
-        return;
-      }
-      setLooksSaved((value) => value + 1);
-      const lesson = await chooseTargetAgain();
-      if (lookIndex + 1 >= looks.length && lesson) setLooksDoneStep(true);
-      nextLook();
+      await work();
     } catch (saveError) {
       leaveWhenSaved.current = false;
       pendingBack.current = null;
       setLeavePending(false);
-      // A chunk deleted since the screen loaded, such as by sync, has nothing left to review.
-      if (saveError instanceof StudyCardDeletedError) nextLook();
-      else {
-        console.warn("[Memorize] Second look save failed:", saveError);
-        setError(s.hifzSaveFailed);
-      }
+      onError(saveError);
     } finally {
       if (saveLock.current === "saving") {
         saveLock.current = "open";
@@ -453,107 +431,120 @@ function MemorizeScreen({ onRestart }: { onRestart: () => void }) {
     }
   };
 
-  /**
-   * SBQ-02: step 6's clean run is met, so the chunk is saved now, Good, with the lesson's time so far,
-   * and the check's time starts after it. It shares the check's save lock and leave handling: a second
-   * tap is ignored, leaving waits for the save, and a failed save stays on step 6 to retry.
-   */
-  const saveCleanRun = async () => {
-    if (!target || !plan || saveLock.current !== "open") return;
-    saveLock.current = "saving";
-    setSaving(true);
-    setBusy(true);
-    setError(null);
-    try {
-      const durationMs = lessonClock.elapsedMs();
-      const result = await saveMemorizeCleanRun(db, { target, plan, session: sessionRef.current, durationMs });
-      saveLock.current = "open";
-      setSaving(false);
-      setChunkSaved(true);
-      cleanRunEvent.current = strongerWirdEvent(null, result.wird);
-      cleanRunMs.current = durationMs;
-      cleanRunPageAdded.current = result.pageAdded;
-      emitHabitChanged();
-      if (leaveWhenSaved.current) {
-        exit();
-        return;
-      }
-      lessonClock.reset();
-      goNext();
-    } catch (saveError) {
-      console.warn("[Memorize] Clean run save failed:", saveError);
-      leaveWhenSaved.current = false;
-      pendingBack.current = null;
-      setLeavePending(false);
-      // No grade was given here: the lines were not saved, and Clean saves them again.
-      setError(s.hifzMemorizeCleanRunSaveFailed);
-    } finally {
-      if (saveLock.current === "saving") {
+  /** SBQ-03: save the current second look as a review of its chunk card. */
+  const gradeLook = async (rating: Grade) => {
+    const look = looks[lookIndex];
+    if (!look || !plan) return;
+    await runLockedSave(
+      async () => {
+        await saveSecondLook(db, {
+          cardId: look.cardId,
+          pageData: look.pageData,
+          plan,
+          rating,
+          session: sessionRef.current,
+          durationMs: lessonClock.elapsedMs(),
+        });
         saveLock.current = "open";
         setSaving(false);
-      }
-      setBusy(false);
-    }
+        emitHabitChanged();
+        if (leaveWhenSaved.current) {
+          exit();
+          return;
+        }
+        setLooksSaved((value) => value + 1);
+        const lesson = await chooseTargetAgain();
+        if (lookIndex + 1 >= looks.length && lesson) setLooksDoneStep(true);
+        nextLook();
+      },
+      (saveError) => {
+        // A chunk deleted since the screen loaded, such as by sync, has nothing left to review.
+        if (saveError instanceof StudyCardDeletedError) nextLook();
+        else {
+          console.warn("[Memorize] Second look save failed:", saveError);
+          setError(s.hifzSaveFailed);
+        }
+      },
+    );
+  };
+
+  /** SBQ-02: step 6's clean run is met, so the chunk is saved now, Good, with the lesson's time so far. */
+  const saveCleanRun = async () => {
+    if (!target || !plan) return;
+    await runLockedSave(
+      async () => {
+        const durationMs = lessonClock.elapsedMs();
+        const result = await saveMemorizeCleanRun(db, { target, plan, session: sessionRef.current, durationMs });
+        saveLock.current = "open";
+        setSaving(false);
+        setChunkSaved(true);
+        cleanRunEvent.current = strongerWirdEvent(null, result.wird);
+        cleanRunMs.current = durationMs;
+        cleanRunPageAdded.current = result.pageAdded;
+        emitHabitChanged();
+        if (leaveWhenSaved.current) {
+          exit();
+          return;
+        }
+        lessonClock.reset();
+        goNext();
+      },
+      (saveError) => {
+        console.warn("[Memorize] Clean run save failed:", saveError);
+        // No grade was given here: the lines were not saved, and Clean saves them again.
+        setError(s.hifzMemorizeCleanRunSaveFailed);
+      },
+    );
   };
 
   const finish = async (rating: Grade) => {
-    if (!target || !plan || saveLock.current !== "open") return;
-    saveLock.current = "saving";
-    setSaving(true);
-    setBusy(true);
-    setError(null);
-    try {
-      const result = await completeMemorizeChunk(db, {
-        target,
-        plan,
-        rating,
-        session: sessionRef.current,
-        durationMs: lessonClock.elapsedMs(),
-      });
-      saveLock.current = "saved";
-      setSaving(false);
-      setLessonSaved(true);
-      // SBQ-02: a lower grade than Good offers the lines again, unless step 6 completed their page.
-      const pageAdded = cleanRunPageAdded.current || result.pageAdded;
-      setOutcome({
-        passed: rating >= 3,
-        partial: rating >= 3 && !pageAdded,
-        pageAdded,
-        secondLookAt: result.secondLookAt ?? null,
-        secondLookNow: result.secondLookNow === true,
-      });
-      if (leaveWhenSaved.current) {
-        emitHabitChanged();
-        exit();
-        return;
-      }
-      const session = sessionRef.current;
-      const [overview] = await Promise.all([
-        loadHabitOverview(db).catch(() => null),
-        session ? endReviewSession(db, { session }).catch(console.warn) : null,
-      ]);
-      emitHabitChanged();
-      // The summary covers the whole lesson: step 6's save and the check after it.
-      setHabitResult({
-        event: strongerWirdEvent(cleanRunEvent.current, result.wird),
-        overview,
-        againCount: rating === 1 ? 1 : 0,
-        total: 1,
-        durationMs: cleanRunMs.current + lessonClock.elapsedMs(),
-      });
-    } catch (saveError) {
-      console.warn("[Memorize] Save failed:", saveError);
-      leaveWhenSaved.current = false;
-      pendingBack.current = null;
-      setLeavePending(false);
-      setError(s.hifzSaveFailed);
-    } finally {
-      if (saveLock.current === "saving") {
-        saveLock.current = "open";
+    if (!target || !plan) return;
+    await runLockedSave(
+      async () => {
+        const result = await completeMemorizeChunk(db, {
+          target,
+          plan,
+          rating,
+          session: sessionRef.current,
+          durationMs: lessonClock.elapsedMs(),
+        });
+        saveLock.current = "saved";
         setSaving(false);
-      }
-      setBusy(false);
-    }
+        setLessonSaved(true);
+        // SBQ-02: a lower grade than Good offers the lines again, unless step 6 completed their page.
+        const pageAdded = cleanRunPageAdded.current || result.pageAdded;
+        setOutcome({
+          passed: rating >= 3,
+          partial: rating >= 3 && !pageAdded,
+          pageAdded,
+          secondLookAt: result.secondLookAt ?? null,
+          secondLookNow: result.secondLookNow === true,
+        });
+        if (leaveWhenSaved.current) {
+          emitHabitChanged();
+          exit();
+          return;
+        }
+        const session = sessionRef.current;
+        const [overview] = await Promise.all([
+          loadHabitOverview(db).catch(() => null),
+          session ? endReviewSession(db, { session }).catch(console.warn) : null,
+        ]);
+        emitHabitChanged();
+        // The summary covers the whole lesson: step 6's save and the check after it.
+        setHabitResult({
+          event: strongerWirdEvent(cleanRunEvent.current, result.wird),
+          overview,
+          againCount: rating === 1 ? 1 : 0,
+          total: 1,
+          durationMs: cleanRunMs.current + lessonClock.elapsedMs(),
+        });
+      },
+      (saveError) => {
+        console.warn("[Memorize] Save failed:", saveError);
+        setError(s.hifzSaveFailed);
+      },
+    );
   };
 
   const ayahLabel = useCallback((token: PageToken) => formatAyahRef(isRTL, token.surah, token.ayah), [isRTL]);
@@ -587,16 +578,7 @@ function MemorizeScreen({ onRestart }: { onRestart: () => void }) {
     router.replace(DAILY_SESSION_HREF);
   };
 
-  if (loading) {
-    return (
-      <SafeAreaView className="flex-1 bg-surface dark:bg-surface-dark">
-        <View className="px-6 pt-6" style={{ gap: 16 }}>
-          <Skeleton isDark={isDark} width="50%" height={14} borderRadius={7} />
-          <Skeleton isDark={isDark} width="100%" height={320} borderRadius={24} />
-        </View>
-      </SafeAreaView>
-    );
-  }
+  if (loading) return <HifzLoadingSkeleton isDark={isDark} titleWidth="50%" bodyHeight={320} />;
 
   const look = looks[lookIndex];
   if (look && plan) {
@@ -667,10 +649,7 @@ function MemorizeScreen({ onRestart }: { onRestart: () => void }) {
             isDark={isDark}
           />
           {error ? (
-            <View className="w-full max-w-sm" style={{ gap: 10 }}>
-              <Button label={s.homeLoadRetry} onPress={load} />
-              <Button variant="outline" className={OUTLINE_BORDER} label={s.flashcardsSummaryDone} onPress={leave} />
-            </View>
+            <HifzRetryDoneActions onRetry={load} onDone={leave} s={s} />
           ) : (
             <SessionNextStep
               state={nextStep}
@@ -743,23 +722,15 @@ function MemorizeScreen({ onRestart }: { onRestart: () => void }) {
           width, so close, progress, text and buttons line up on phones and on wide windows. */}
       <View className={`items-center ${centered ? "px-5" : "px-2"}`}>
         <View style={{ width: "100%", maxWidth: pageWidth - 16 }}>
-          <MirroredRow dir={dir} className="items-center justify-between pt-3 pb-2">
-            {/* Dimmed while Close waits for the grade it was pressed during. */}
-            <Pressable
-              onPress={close}
-              disabled={leavePending}
-              accessibilityRole="button"
-              accessibilityLabel={s.genericClose}
-              accessibilityState={{ disabled: leavePending }}
-              className={`w-11 h-11 rounded-full bg-surface-low dark:bg-surface-dark-low items-center justify-center ${leavePending ? "opacity-50" : ""}`}
-            >
-              <X size={18} color={muted} />
-            </Pressable>
-            <Text dir={dir} style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }} className="text-warm-700 dark:text-neutral-400">
-              {portion}
-            </Text>
-            <View style={{ width: 44 }} />
-          </MirroredRow>
+          {/* Dimmed while Close waits for the grade it was pressed during. */}
+          <HifzSessionHeaderRow
+            dir={dir}
+            title={portion}
+            onClose={close}
+            closePending={leavePending}
+            closeLabel={s.genericClose}
+            iconColor={muted}
+          />
           {step !== "done" ? (
             <View>
               <Progress value={((stepIndex + 1) / STEPS.length) * 100} dir={dir} className="h-1" />
@@ -815,34 +786,24 @@ function MemorizeScreen({ onRestart }: { onRestart: () => void }) {
               className="text-warm-700 dark:text-neutral-400"
               style={{ lineHeight: 20 }}
             >
-              {step === "listen"
-                ? interpolate(s.hifzMemorizeListenHint, { n: formatNumber(plan.memorizeRepetitions.listen, uiLanguage) })
-                : step === "looking"
-                  ? s.hifzMemorizeLookingHint
-                  : step === "ayah"
-                    ? s.hifzMemorizeAyahHint
-                    : step === "chunk"
-                      ? s.hifzMemorizeChunkHint
-                      : step === "link"
-                        ? s.hifzMemorizeLinkHint
-                        : step === "check"
-                          ? s.hifzMemorizeCheckHint
-                          : step === "similar"
-                            ? s.hifzSimilarHint
-                            : step === "done"
-                              ? doneCaption
-                              : ""}
+              {(
+                {
+                  listen: interpolate(s.hifzMemorizeListenHint, { n: formatNumber(plan.memorizeRepetitions.listen, uiLanguage) }),
+                  looking: s.hifzMemorizeLookingHint,
+                  ayah: s.hifzMemorizeAyahHint,
+                  chunk: s.hifzMemorizeChunkHint,
+                  link: s.hifzMemorizeLinkHint,
+                  check: s.hifzMemorizeCheckHint,
+                  similar: s.hifzSimilarHint,
+                  done: doneCaption ?? "",
+                } as Partial<Record<Step, string>>
+              )[step] ?? ""}
             </Text>
           ) : null}
           {/* SBQ-03: only a second look that will be offered today is promised. */}
           {/* The one thing to act on later, so it reads at body size. */}
           {lookLine ? (
-            <Text
-              dir={dir}
-              align="center"
-              className="mt-2 text-charcoal dark:text-neutral-200"
-              style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14, lineHeight: 21 }}
-            >
+            <Text dir={dir} align="center" className="mt-2 text-charcoal dark:text-neutral-200" style={manropeStyle(14, "semibold", { lineHeight: 21 })}>
               {lookLine}
             </Text>
           ) : null}
@@ -902,17 +863,7 @@ function MemorizeScreen({ onRestart }: { onRestart: () => void }) {
       <View className={`${centered ? "px-5" : "px-2"} pt-3 pb-4 border-t border-surface-high dark:border-surface-dark-high items-center`}>
         <View style={{ width: "100%", maxWidth: step === "done" ? doneWidth : pageWidth - 16, gap: 10 }}>
           {/* Beside the buttons that retry, so a long chunk does not push it below the fold. */}
-          {error ? (
-            <Text
-              dir={dir}
-              align="center"
-              className="text-red-700 dark:text-red-400"
-              accessibilityRole="alert"
-              style={{ fontFamily: "Manrope_500Medium", fontSize: 13, lineHeight: 20 }}
-            >
-              {error}
-            </Text>
-          ) : null}
+          <HifzAlertText message={error} dir={dir} />
           {step === "intention" ? <Button label={s.hifzMemorizeNext} onPress={goNext} /> : null}
 
           {step === "listen" ? (
@@ -927,7 +878,7 @@ function MemorizeScreen({ onRestart }: { onRestart: () => void }) {
                 }
               >
                 {rangeState.active && !rangeState.paused ? <Pause size={16} color={muted} /> : <Play size={16} color={muted} />}
-                <Text style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }} className="text-charcoal dark:text-neutral-200">
+                <Text style={manropeStyle(14, "semibold")} className="text-charcoal dark:text-neutral-200">
                   {rangeState.active && !rangeState.paused ? s.hifzMemorizePause : s.hifzMemorizePlay}
                 </Text>
               </Button>
@@ -1070,13 +1021,12 @@ function MemorizeScreen({ onRestart }: { onRestart: () => void }) {
   );
 }
 
-/** Opened from a deep link or a reminder, the route waits for the database like the other routes. */
 export default function MemorizeScreenRoute() {
-  const { isReady, progress, error } = useDatabaseStatus();
-  const s = useStrings();
-  if (error) return <DatabaseErrorState title={s.databaseError} message={error} />;
-  if (!isReady) return <LoadingScreen progress={progress} />;
-  return <MemorizeVisit />;
+  return (
+    <HifzDatabaseGate>
+      <MemorizeVisit />
+    </HifzDatabaseGate>
+  );
 }
 
 /** One visit of the memorize screen; "Start second look" on the done step begins another. */

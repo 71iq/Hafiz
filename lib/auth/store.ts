@@ -350,6 +350,43 @@ export function finishPasswordRecovery(owner: AuthOwner) {
   );
 }
 
+async function runQuranFoundationOAuth(mode: "sign-in" | "link", get: () => AuthStore, set: StoreSetter<AuthStore>) {
+  if (!isQfLoginEnabled()) throw new Error("Quran Foundation sign-in is not enabled.");
+  const loading = beginAuthLoading();
+  const flow = startAppOAuth(QF_OAUTH_PROVIDER, mode, get);
+  try {
+    const result = await flow.result;
+    if (result.status === "completed" && result.owner.isCurrent() && result.value.session) {
+      publishOAuthSession(result.value.session);
+      await get().ensureProfile(result.owner);
+    }
+  } catch (error) {
+    if (!flow.isCurrent()) return;
+    if (loading.isCurrent()) set({ error: error instanceof Error ? error.message : String(error) });
+    throw error;
+  } finally {
+    loading.finish();
+  }
+}
+
+async function runEmailAuthRequest(
+  unavailableMessage: string,
+  set: StoreSetter<AuthStore>,
+  action: () => Promise<{ error: unknown }>,
+) {
+  if (!isEmailAuthFlowsEnabled()) throw new Error(unavailableMessage);
+  const loading = beginAuthLoading();
+  try {
+    const { error } = await action();
+    if (error) throw error;
+  } catch (err) {
+    set({ error: errorMessage(err) ?? null });
+    throw err;
+  } finally {
+    loading.finish();
+  }
+}
+
 export const useAuthStore = createStore<AuthStore>((set, get) => ({
   // ─── State ──────────────────────────────────────────────────
   session: null,
@@ -448,43 +485,9 @@ export const useAuthStore = createStore<AuthStore>((set, get) => ({
       return { session: data.session, value: undefined };
     }),
 
-  signInWithQuranFoundation: async () => {
-    if (!isQfLoginEnabled()) throw new Error("Quran Foundation sign-in is not enabled.");
-    const loading = beginAuthLoading();
-    const flow = startAppOAuth(QF_OAUTH_PROVIDER, "sign-in", get);
-    try {
-      const result = await flow.result;
-      if (result.status === "completed" && result.owner.isCurrent() && result.value.session) {
-        publishOAuthSession(result.value.session);
-        await get().ensureProfile(result.owner);
-      }
-    } catch (error) {
-      if (!flow.isCurrent()) return;
-      if (loading.isCurrent()) set({ error: error instanceof Error ? error.message : String(error) });
-      throw error;
-    } finally {
-      loading.finish();
-    }
-  },
+  signInWithQuranFoundation: () => runQuranFoundationOAuth("sign-in", get, set),
 
-  linkQuranFoundation: async () => {
-    if (!isQfLoginEnabled()) throw new Error("Quran Foundation sign-in is not enabled.");
-    const loading = beginAuthLoading();
-    const flow = startAppOAuth(QF_OAUTH_PROVIDER, "link", get);
-    try {
-      const result = await flow.result;
-      if (result.status === "completed" && result.owner.isCurrent() && result.value.session) {
-        publishOAuthSession(result.value.session);
-        await get().ensureProfile(result.owner);
-      }
-    } catch (error) {
-      if (!flow.isCurrent()) return;
-      if (loading.isCurrent()) set({ error: error instanceof Error ? error.message : String(error) });
-      throw error;
-    } finally {
-      loading.finish();
-    }
-  },
+  linkQuranFoundation: () => runQuranFoundationOAuth("link", get, set),
 
   signUp: (email: string, password: string, username: string, displayName: string) =>
     startEmailCommand<SignUpResult>(async (owner, session) => {
@@ -512,39 +515,21 @@ export const useAuthStore = createStore<AuthStore>((set, get) => ({
       };
     }),
 
-  resendSignupConfirmation: async (email: string) => {
-    if (!isEmailAuthFlowsEnabled()) throw new Error("Signup is temporarily unavailable.");
-    const loading = beginAuthLoading();
-    try {
-      const { error } = await supabase.auth.resend({
+  resendSignupConfirmation: (email: string) =>
+    runEmailAuthRequest("Signup is temporarily unavailable.", set, () =>
+      supabase.auth.resend({
         type: "signup",
         email: email.trim().toLowerCase(),
         options: { emailRedirectTo: getEmailRedirectTo() },
-      });
-      if (error) throw error;
-    } catch (err) {
-      set({ error: errorMessage(err) ?? null });
-      throw err;
-    } finally {
-      loading.finish();
-    }
-  },
+      }),
+    ),
 
-  sendPasswordReset: async (email: string) => {
-    if (!isEmailAuthFlowsEnabled()) throw new Error("Password reset is temporarily unavailable.");
-    const loading = beginAuthLoading();
-    try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+  sendPasswordReset: (email: string) =>
+    runEmailAuthRequest("Password reset is temporarily unavailable.", set, () =>
+      supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
         redirectTo: getPasswordResetRedirectTo(),
-      });
-      if (error) throw error;
-    } catch (err) {
-      set({ error: errorMessage(err) ?? null });
-      throw err;
-    } finally {
-      loading.finish();
-    }
-  },
+      }),
+    ),
 
   updatePassword: async (password, owner = authCommands.captureOwner()) => {
     return authCommands.owned(owner, async () => {

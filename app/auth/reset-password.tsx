@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, TextInput, View } from "react-native";
+import { TextInput, View } from "react-native";
 import { Redirect, useRouter, useNavigation } from "expo-router";
 import { z } from "zod";
 import { useZodForm } from "@/lib/ui/use-zod-form";
-import { Eye, EyeOff, Lock } from "lucide-react-native";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import { isEmailAuthFlowsEnabled } from "@/lib/auth/config";
 import { useAuthStore } from "@/lib/auth/store";
@@ -13,15 +12,8 @@ import type { UIStrings } from "@/lib/i18n/strings";
 import { useAppLanguage } from "@/lib/i18n/useStrings";
 import { classifyAuthError } from "@/lib/auth/errors";
 import { Button } from "@/components/ui/Button";
-import { FormTextField } from "@/components/ui/FormTextField";
-import {
-  AuthFormNotice,
-  AuthScreenShell,
-  AuthUnavailableState,
-  useAuthIconColors,
-  useRevealOnFocus,
-} from "@/components/auth/AuthScreenShell";
-import { PendingLabel } from "@/components/auth/auth-messages";
+import { AuthFormNotice, AuthScreenShell } from "@/components/auth/AuthScreenShell";
+import { AuthPasswordField, authShellDefaults, authUnavailableNode, PendingLabel } from "@/components/auth/auth-messages";
 import { useAuthReturn } from "@/components/auth/use-auth-return";
 import type { Direction } from "@/lib/ui/direction";
 
@@ -83,8 +75,6 @@ function ResetPasswordFormScreen() {
     return navigation.addListener("beforeRemove", leave);
   }, [navigation, attach, leave]);
   const { back, continueOffline } = useAuthReturn({ ownsReturn: false });
-  const colors = useAuthIconColors();
-  const reveal = useRevealOnFocus();
   const ready = recovery.state.kind === "ready";
   const checking = recovery.state.kind === "idle" || recovery.state.kind === "preparing";
   const passwordBusy = ["saving", "signing-out", "finished"].includes(recovery.state.kind);
@@ -124,95 +114,47 @@ function ResetPasswordFormScreen() {
     await recovery.submit(data.password);
   };
 
-  const unavailableContent = !configured ? (
-    <AuthUnavailableState
-      title={s.authUnavailableTitle}
-      subtitle={s.authUnavailableSubtitle}
-      dir={dir}
-      continueLabel={s.authContinueOffline}
-      onContinue={continueOffline}
-    />
-  ) : undefined;
-
   return (
     <AuthScreenShell
       locale={locale}
       title={s.authResetPasswordTitle}
       subtitle={configured ? s.authResetPasswordSubtitle : s.authUnavailableSubtitle}
-      appName={s.appName}
-      brandHeadline={s.authBrandHeadline}
-      backLabel={s.authBack}
-      languageLabel={s.authLanguage}
+      {...authShellDefaults(s)}
       onBack={back}
-      unavailableContent={unavailableContent}
+      unavailableContent={authUnavailableNode(configured, s, dir, continueOffline)}
     >
       <View className="w-full">
         <AuthFormNotice message={message} tone={messageType} dir={dir} action={requestNewLink} />
 
-        <FormTextField
+        <AuthPasswordField
           {...field("password")}
+          s={s}
           label={s.authNewPassword}
           hint={s.authPasswordMinHint}
           dir={dir}
-          inputProps={{
-            secureTextEntry: !passwordVisible,
-            autoCapitalize: "none",
-            autoCorrect: false,
-            autoComplete: "new-password",
-            textContentType: "newPassword",
-            passwordRules: "minlength: 6;",
-            importantForAutofill: "yes",
-            returnKeyType: "next",
-            onSubmitEditing: () => confirmPasswordRef.current?.focus(),
-            onFocus: reveal,
-            blurOnSubmit: false,
-            startIcon: <Lock size={18} color={colors.muted} />,
-            endIcon: (
-              <Pressable
-                onPress={() => setPasswordVisible((current) => !current)}
-                accessibilityRole="button"
-                accessibilityLabel={passwordVisible ? s.authHidePassword : s.authShowPassword}
-                hitSlop={12}
-              >
-                {passwordVisible ? <EyeOff size={20} color={colors.muted} /> : <Eye size={20} color={colors.muted} />}
-              </Pressable>
-            ),
-          }}
+          visible={passwordVisible}
+          onToggleVisible={() => setPasswordVisible((current) => !current)}
+          autoComplete="new-password"
+          textContentType="newPassword"
+          passwordRules="minlength: 6;"
+          returnKeyType="next"
+          onSubmitEditing={() => confirmPasswordRef.current?.focus()}
+          blurOnSubmit={false}
         />
 
         <View className="h-4" />
 
-        <FormTextField
+        <AuthPasswordField
           {...field("confirmPassword")}
+          s={s}
           label={s.authConfirmPassword}
           dir={dir}
           inputRef={confirmPasswordRef}
-          inputProps={{
-            secureTextEntry: !confirmPasswordVisible,
-            autoCapitalize: "none",
-            autoCorrect: false,
-            autoComplete: "new-password",
-            textContentType: "newPassword",
-            importantForAutofill: "yes",
-            returnKeyType: "done",
-            onSubmitEditing: handleSubmit(onSubmit),
-            onFocus: reveal,
-            startIcon: <Lock size={18} color={colors.muted} />,
-            endIcon: (
-              <Pressable
-                onPress={() => setConfirmPasswordVisible((current) => !current)}
-                accessibilityRole="button"
-                accessibilityLabel={confirmPasswordVisible ? s.authHidePassword : s.authShowPassword}
-                hitSlop={12}
-              >
-                {confirmPasswordVisible ? (
-                  <EyeOff size={20} color={colors.muted} />
-                ) : (
-                  <Eye size={20} color={colors.muted} />
-                )}
-              </Pressable>
-            ),
-          }}
+          visible={confirmPasswordVisible}
+          onToggleVisible={() => setConfirmPasswordVisible((current) => !current)}
+          autoComplete="new-password"
+          textContentType="newPassword"
+          onSubmitEditing={handleSubmit(onSubmit)}
         />
 
         <View className="h-7" />

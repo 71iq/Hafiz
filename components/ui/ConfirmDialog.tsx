@@ -11,7 +11,7 @@ import {
   ResponsiveModal,
 } from "@/components/ui/ResponsiveOverlay";
 import { useStrings } from "@/lib/i18n/useStrings";
-import { textStartStyle } from "@/lib/ui/direction";
+import { manropeStyle } from "@/lib/ui/direction";
 
 type Props = {
   visible: boolean;
@@ -93,26 +93,14 @@ export function ConfirmDialog({
           {itemName ? (
             <Text
               className="mb-2 w-full self-stretch text-charcoal dark:text-neutral-100"
-              style={{
-                fontFamily: "Manrope_700Bold",
-                fontSize: 15,
-                lineHeight: 22,
-                ...textStartStyle(isRTL),
-                writingDirection: isRTL ? "rtl" : "ltr",
-              }}
+              style={manropeStyle(15, "bold", { dir: isRTL, lineHeight: 22 })}
             >
               {itemName}
             </Text>
           ) : null}
           <Text
             className="text-warm-500 dark:text-neutral-400"
-            style={{
-              fontFamily: "Manrope_400Regular",
-              fontSize: 14,
-              lineHeight: 22,
-              ...textStartStyle(isRTL),
-              writingDirection: isRTL ? "rtl" : "ltr",
-            }}
+            style={manropeStyle(14, "regular", { dir: isRTL, lineHeight: 22 })}
           >
             {message}
           </Text>

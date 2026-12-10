@@ -17,6 +17,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { DropdownMenu, type DropdownMenuItem } from "@/components/ui/DropdownMenu";
 import { formatCommentDateTime, formatLocalRelativeTime, ReflectionTime } from "./ReflectionTime";
 import { useDeleteReflection, useReportReflection } from "./use-reflection-actions";
+import { manropeStyle, mirroredRowStyle } from "@/lib/ui/direction";
 
 /** Feed cards clamp long reflections to this many lines; Read more opens the full post. */
 const REFLECTION_CLAMP_LINES = 8;
@@ -116,23 +117,17 @@ export function ReflectionCard({
 
   const mutedColor = isDark ? "#737373" : "#A39B93";
   const heartColor = liked ? "#ef4444" : mutedColor;
-  const contentAlign = isRTL ? ("right" as const) : ("left" as const);
   const rowClassName = isRTL ? "flex-row-reverse" : "flex-row";
-  const rowFlexStyle = {
-    direction: "ltr" as const,
-    flexDirection: isRTL ? ("row-reverse" as const) : ("row" as const),
-  };
+  const rowFlexStyle = mirroredRowStyle(isRTL);
   const isFeed = variant === "feed";
   const openProfile = useCallback(() => {
     onNavigate?.();
     router.push(reflection.user_id === user?.id ? ("/profile" as any) : (`/profile/${reflection.user_id}` as any));
   }, [onNavigate, reflection.user_id, user?.id]);
+  const contentLineHeight = isFeed ? 25 : 23;
   const contentStyle = {
-    fontFamily: "Manrope_400Regular",
-    fontSize: isFeed ? 15 : 14,
-    lineHeight: isFeed ? 25 : 23,
-    textAlign: contentAlign,
-    writingDirection: isRTL ? ("rtl" as const) : ("ltr" as const),
+    ...manropeStyle(isFeed ? 15 : 14, "regular", { dir: isRTL, align: "none", lineHeight: contentLineHeight }),
+    textAlign: isRTL ? ("right" as const) : ("left" as const),
   };
   const canClamp = clamp && !!onPress && !sending;
   const contentText = (
@@ -145,10 +140,10 @@ export function ReflectionCard({
           importantForAccessibility="no-hide-descendants"
           pointerEvents="none"
           onLayout={(event) => {
-            const next = event.nativeEvent.layout.height > contentStyle.lineHeight * REFLECTION_CLAMP_LINES + 2;
+            const next = event.nativeEvent.layout.height > contentLineHeight * REFLECTION_CLAMP_LINES + 2;
             setClamped((current) => (current === next ? current : next));
           }}
-          style={{ ...contentStyle, position: "absolute", left: 0, right: 0, opacity: 0 }}
+          style={[contentStyle, { position: "absolute", left: 0, right: 0, opacity: 0 }]}
         >
           {reflection.content}
         </Text>
@@ -248,7 +243,7 @@ export function ReflectionCard({
             >
               <Text
                 className="text-primary-accent dark:text-primary-bright"
-                style={{ fontFamily: "Manrope_600SemiBold", fontSize: 11, textAlign: contentAlign }}
+                style={manropeStyle(11, "semibold", { dir: isRTL })}
               >
                 {referenceLabel}
               </Text>
@@ -274,10 +269,7 @@ export function ReflectionCard({
               onPress={() => onPress?.(reflection.id)}
               className="min-h-11 justify-center"
             >
-              <Text
-                className="text-primary-accent dark:text-primary-bright"
-                style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}
-              >
+              <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(13, "semibold")}>
                 {s.reflectionReadMore}
               </Text>
             </Pressable>
@@ -291,58 +283,50 @@ export function ReflectionCard({
             ...(isFeed ? { borderTopWidth: 1, borderTopColor: themeColors.surfaceHigh, paddingTop: 12 } : null),
           }}
         >
-          <Pressable
-            onPress={handleLike}
-            accessibilityRole="button"
-            accessibilityLabel={liked ? s.removeReflectionLike : s.likeReflection}
-            accessibilityValue={{ text: formatCompactCount(likesCount, uiLanguage) }}
-            disabled={sending}
-            className={`${rowClassName} items-center gap-1 rounded-full px-2.5 py-1.5`}
-            style={({ pressed }) => ({
-              ...rowFlexStyle,
-              opacity: pressed || sending ? 0.6 : 1,
-              backgroundColor: themeColors.surfaceMid,
-            })}
-          >
-            <Heart size={15} color={heartColor} fill={liked ? "#ef4444" : "none"} />
-            {(isFeed || likesCount > 0) && (
-              <Text style={{ fontFamily: "Manrope_500Medium", fontSize: 12, color: mutedColor }}>
-                {formatCompactCount(likesCount, uiLanguage)}
-              </Text>
-            )}
-          </Pressable>
-
-          <Pressable
-            onPress={() => onCommentsPress(reflection.id)}
-            accessibilityRole="button"
-            accessibilityLabel={s.reflectionComments}
-            accessibilityValue={{ text: formatCompactCount(reflection.comments_count, uiLanguage) }}
-            disabled={sending}
-            className={`${rowClassName} items-center gap-1 rounded-full px-2.5 py-1.5`}
-            style={({ pressed }) => ({
-              ...rowFlexStyle,
-              opacity: pressed || sending ? 0.6 : 1,
-              backgroundColor: themeColors.surfaceMid,
-            })}
-          >
-            <MessageCircle size={15} color={mutedColor} />
-            {(isFeed || reflection.comments_count > 0) && (
-              <Text style={{ fontFamily: "Manrope_500Medium", fontSize: 12, color: mutedColor }}>
-                {formatCompactCount(reflection.comments_count, uiLanguage)}
-              </Text>
-            )}
-          </Pressable>
+          {[
+            {
+              key: "like",
+              onPress: handleLike,
+              label: liked ? s.removeReflectionLike : s.likeReflection,
+              count: likesCount,
+              icon: <Heart size={15} color={heartColor} fill={liked ? "#ef4444" : "none"} />,
+            },
+            {
+              key: "comments",
+              onPress: () => onCommentsPress(reflection.id),
+              label: s.reflectionComments,
+              count: reflection.comments_count,
+              icon: <MessageCircle size={15} color={mutedColor} />,
+            },
+          ].map((action) => (
+            <Pressable
+              key={action.key}
+              onPress={action.onPress}
+              accessibilityRole="button"
+              accessibilityLabel={action.label}
+              accessibilityValue={{ text: formatCompactCount(action.count, uiLanguage) }}
+              disabled={sending}
+              className={`${rowClassName} items-center gap-1 rounded-full px-2.5 py-1.5`}
+              style={({ pressed }) => ({
+                ...rowFlexStyle,
+                opacity: pressed || sending ? 0.6 : 1,
+                backgroundColor: themeColors.surfaceMid,
+              })}
+            >
+              {action.icon}
+              {(isFeed || action.count > 0) && (
+                <Text style={manropeStyle(12, "medium", { color: mutedColor })}>
+                  {formatCompactCount(action.count, uiLanguage)}
+                </Text>
+              )}
+            </Pressable>
+          ))}
         </View>
 
         {error ? (
           <Text
             className="mt-2 text-red-600 dark:text-red-400"
-            style={{
-              fontFamily: "Manrope_500Medium",
-              fontSize: 12,
-              textAlign: contentAlign,
-              writingDirection: isRTL ? "rtl" : "ltr",
-            }}
+            style={manropeStyle(12, "medium", { dir: isRTL })}
           >
             {error}
           </Text>

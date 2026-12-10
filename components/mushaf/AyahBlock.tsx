@@ -41,7 +41,7 @@ import { useAyahAudio } from "@/lib/audio/ayah-audio";
 import { audioFailureMessage } from "@/lib/audio/labels";
 import { isRecitationEnabled } from "@/lib/quran-foundation/config";
 import { AyahDetailModal, type AyahDetailTabKey } from "./AyahDetailModal";
-import { textStartStyle } from "@/lib/ui/direction";
+import { manropeStyle, mirroredRowStyle } from "@/lib/ui/direction";
 
 function stopReaderChromeToggle(event: any) {
   event?.stopPropagation?.();
@@ -178,6 +178,9 @@ function AyahBlockInner({
   );
   const bookmarked = isBookmarked(surah, ayah);
   const highlightColor = getHighlightColor(surah, ayah);
+  const highlightBoxStyle = highlightColor
+    ? { backgroundColor: highlightColor + "20", borderRadius: 8, paddingHorizontal: 4, paddingVertical: 2 }
+    : undefined;
   const qcf2LineHeight = Math.ceil(lineHeight + Math.max(6, fontSize * 0.16));
   // The hidden placeholder takes about the height the ayah's words will need, so revealing it does
   // not shift the list. Words wrap like the rendered row: roughly 1.7em per page-font word.
@@ -349,10 +352,7 @@ function AyahBlockInner({
               transform: [{ scale: pressed ? 0.97 : 1 }],
             })}
           >
-            <Text
-              className="text-primary-accent dark:text-primary-bright"
-              style={{ fontFamily: "Manrope_600SemiBold", fontSize: 11 }}
-            >
+            <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(11, "semibold")}>
               {formatAyahRef(isRTL, surah, ayah)}
             </Text>
             {bookmarked && <View className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-gold" />}
@@ -419,10 +419,7 @@ function AyahBlockInner({
             className="rounded-2xl bg-surface-mid dark:bg-surface-dark-mid items-center justify-center"
             style={{ height: hiddenAyahHeight }}
           >
-            <Text
-              className="text-warm-400 dark:text-neutral-500"
-              style={{ fontFamily: "Manrope_500Medium", fontSize: 13 }}
-            >
+            <Text className="text-warm-400 dark:text-neutral-500" style={manropeStyle(13, "medium")}>
               {s.tapToReveal}
             </Text>
           </View>
@@ -480,12 +477,7 @@ function AyahBlockInner({
                 lineHeight: qcf2LineHeight,
                 textAlign: "right",
                 alignSelf: "stretch",
-                ...(highlightColor && {
-                  backgroundColor: highlightColor + "20",
-                  borderRadius: 8,
-                  paddingHorizontal: 4,
-                  paddingVertical: 2,
-                }),
+                ...highlightBoxStyle,
               }}
               wordHighlightColor={(wordPos) => getWordHighlightColor(surah, ayah, wordPos)}
               wordArrivalWash={(wordPos) => (highlightedWordPos === wordPos ? arrivalWashColor : undefined)}
@@ -504,12 +496,7 @@ function AyahBlockInner({
                 rowGap: Math.max(4, fontSize * 0.12),
                 width: "100%",
                 maxWidth: "100%",
-                ...(highlightColor && {
-                  backgroundColor: highlightColor + "20",
-                  borderRadius: 8,
-                  paddingHorizontal: 4,
-                  paddingVertical: 2,
-                }),
+                ...highlightBoxStyle,
               }}
             >
               {wordTokens.words.map((glyph, i) => {
@@ -587,13 +574,10 @@ function AyahBlockInner({
             accessibilityLabel={`${s.revealHideThisAyah}, ${formatAyahRef(isRTL, surah, ayah)}`}
             {...readerControlProps}
             className="min-h-[44px] items-center justify-center gap-1.5 rounded-full px-3"
-            style={{ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row" }}
+            style={mirroredRowStyle(isRTL)}
           >
             <EyeOff size={15} color={iconColor} />
-            <Text
-              className="text-warm-500 dark:text-neutral-400"
-              style={{ fontFamily: "Manrope_600SemiBold", fontSize: 12 }}
-            >
+            <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(12, "semibold")}>
               {s.revealHideThisAyah}
             </Text>
           </Pressable>
@@ -618,33 +602,33 @@ function AyahBlockInner({
             paddingHorizontal: 16,
           }}
         >
-          <ActionPill
-            label={s.wordTranslation}
-            icon={<BookOpenText size={14} color={iconColor} />}
-            onPress={() => openDetail("translation")}
-            isRTL={isRTL}
-          />
-          <ActionPill
-            label={s.tafseer}
-            icon={<BookOpenText size={14} color={iconColor} />}
-            onPress={() => openDetail("tafsir")}
-            isRTL={isRTL}
-          />
-          {/* Shown when the ayah has Qira'at data, or when that could not be read (the tab reports it). */}
-          {hasQiraat !== false ? (
-            <ActionPill
-              label={s.wordTabQiraat}
-              icon={<BookOpenText size={14} color={iconColor} />}
-              onPress={() => openDetail("qiraat")}
-              isRTL={isRTL}
-            />
-          ) : null}
-          <ActionPill
-            label={s.privateNotes}
-            icon={<NotebookPen size={14} color={iconColor} />}
-            onPress={() => openDetail("notes")}
-            isRTL={isRTL}
-          />
+          {([
+            ["translation", s.wordTranslation, BookOpenText],
+            ["tafsir", s.tafseer, BookOpenText],
+            // Shown when the ayah has Qira'at data, or when that could not be read (the tab reports it).
+            ...(hasQiraat !== false ? ([["qiraat", s.wordTabQiraat, BookOpenText]] as const) : []),
+            ["notes", s.privateNotes, NotebookPen],
+          ] as const).map(([tab, label, Icon]) => (
+            <Pressable
+              key={tab}
+              onPress={() => openDetail(tab)}
+              {...readerControlProps}
+              className="items-center gap-1.5 rounded-full bg-surface px-3 py-2 dark:bg-surface-dark"
+              style={{ direction: isRTL ? "rtl" : "ltr", flexDirection: "row", flexShrink: 0 }}
+            >
+              <Icon size={14} color={iconColor} />
+              <Text
+                numberOfLines={1}
+                className="text-warm-500 dark:text-neutral-400"
+                style={[
+                  manropeStyle(11, "semibold", { dir: isRTL }),
+                  Platform.OS === "web" ? ({ whiteSpace: "nowrap" } as any) : null,
+                ]}
+              >
+                {label}
+              </Text>
+            </Pressable>
+          ))}
         </ScrollView>
       </View>
       <AyahDetailModal
@@ -704,65 +688,5 @@ function ActionIcon({
         <TooltipBubble label={accessibilityLabel} colors={inverseSurfaceColors(isDark)} offset={36} />
       ) : null}
     </View>
-  );
-}
-
-function ActionPill({
-  label,
-  icon,
-  active,
-  badge,
-  onPress,
-  disabled = false,
-  isRTL = false,
-}: {
-  label: string;
-  icon: React.ReactNode;
-  active?: boolean;
-  badge?: number;
-  onPress: () => void;
-  disabled?: boolean;
-  isRTL?: boolean;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      {...readerControlProps}
-      className={`items-center gap-1.5 rounded-full px-3 py-2 ${
-        active ? "bg-primary-accent/10 dark:bg-primary-bright/10" : "bg-surface dark:bg-surface-dark"
-      }`}
-      style={{
-        direction: isRTL ? "rtl" : "ltr",
-        flexDirection: "row",
-        flexShrink: 0,
-        opacity: disabled && !active ? 0.55 : 1,
-      }}
-    >
-      {icon}
-      <Text
-        numberOfLines={1}
-        className={active ? "text-primary-accent dark:text-primary-bright" : "text-warm-500 dark:text-neutral-400"}
-        style={{
-          fontFamily: "Manrope_600SemiBold",
-          fontSize: 11,
-          ...textStartStyle(isRTL),
-          writingDirection: isRTL ? "rtl" : "ltr",
-          ...(Platform.OS === "web" ? ({ whiteSpace: "nowrap" } as any) : null),
-        }}
-      >
-        {label}
-      </Text>
-      {badge !== undefined && badge > 0 && (
-        <View className="rounded-full bg-primary-accent/10 dark:bg-primary-bright/10 px-1.5 py-0.5">
-          <Text
-            className="text-primary-accent dark:text-primary-bright"
-            style={{ fontFamily: "Manrope_600SemiBold", fontSize: 10 }}
-          >
-            {badge}
-          </Text>
-        </View>
-      )}
-    </Pressable>
   );
 }

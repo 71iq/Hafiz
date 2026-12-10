@@ -19,7 +19,7 @@ import { AlertCircle, CheckCircle2, ChevronLeft, ChevronRight, Info } from "luci
 import { useColorScheme } from "nativewind";
 import { getCachedAuthDarkMode } from "@/lib/settings/startup-theme";
 import { useSettings, type ThemePalette } from "@/lib/settings/context";
-import { DirectionProvider, type Direction, textStartStyle } from "@/lib/ui/direction";
+import { DirectionProvider, manropeStyle, mirroredRowStyle, rtlTextStyle, type Direction } from "@/lib/ui/direction";
 import { accentIconColor, errorIconColor, mutedIconColor } from "@/lib/ui/theme-icons";
 import { PERSISTENT_SIDEBAR_BREAKPOINT, SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
 
@@ -218,14 +218,7 @@ export function AuthScreenShell({
                         </Text>
                         <Text
                           className="text-center text-warm-600 dark:text-neutral-400"
-                          style={{
-                            fontFamily: "Manrope_400Regular",
-                            fontSize: 15,
-                            lineHeight: 22,
-                            marginTop: 8,
-                            marginBottom: isDesktop ? 34 : 24,
-                            writingDirection: dir,
-                          }}
+                          style={[manropeStyle(15, "regular", { dir, align: "center", lineHeight: 22 }), { marginTop: 8, marginBottom: isDesktop ? 34 : 24 }]}
                         >
                           {subtitle}
                         </Text>
@@ -247,6 +240,12 @@ export function AuthScreenShell({
 
 type NoticeTone = "error" | "success" | "info";
 
+const NOTICE_STYLES: Record<NoticeTone, { icon: typeof AlertCircle; colorKey: "error" | "accent" | "muted"; container: string; text: string }> = {
+  error: { icon: AlertCircle, colorKey: "error", container: "bg-red-50 dark:bg-red-900/20", text: "text-red-700 dark:text-red-300" },
+  success: { icon: CheckCircle2, colorKey: "accent", container: "bg-primary-accent/10 dark:bg-primary-bright/10", text: "text-primary-accent dark:text-primary-bright" },
+  info: { icon: Info, colorKey: "muted", container: "bg-surface-low dark:bg-surface-dark-high", text: "text-charcoal dark:text-neutral-200" },
+};
+
 /**
  * A form-level notice: server results, not field errors (those sit under their field). Starts with
  * an icon, start-aligns its text and is announced politely once by assistive technology.
@@ -265,40 +264,15 @@ export function AuthFormNotice({
   const colors = useAuthIconColors();
   if (!message) return null;
 
-  const Icon = tone === "success" ? CheckCircle2 : tone === "info" ? Info : AlertCircle;
-  const iconColor = tone === "error" ? colors.error : tone === "success" ? colors.accent : colors.muted;
-  const containerClass =
-    tone === "success"
-      ? "mb-4 rounded-2xl bg-primary-accent/10 p-3 dark:bg-primary-bright/10"
-      : tone === "info"
-        ? "mb-4 rounded-2xl bg-surface-low p-3 dark:bg-surface-dark-high"
-        : "mb-4 rounded-2xl bg-red-50 p-3 dark:bg-red-900/20";
-  const textClass =
-    tone === "success"
-      ? "text-primary-accent dark:text-primary-bright"
-      : tone === "info"
-        ? "text-charcoal dark:text-neutral-200"
-        : "text-red-700 dark:text-red-300";
+  const { icon: Icon, colorKey, container, text } = NOTICE_STYLES[tone];
 
   return (
-    <View className={containerClass} accessibilityLiveRegion="polite" accessibilityRole={tone === "error" ? "alert" : "text"}>
-      <View
-        className="items-start gap-2"
-        style={{ direction: "ltr", flexDirection: dir === "rtl" ? "row-reverse" : "row" }}
-      >
+    <View className={`mb-4 rounded-2xl p-3 ${container}`} accessibilityLiveRegion="polite" accessibilityRole={tone === "error" ? "alert" : "text"}>
+      <View className="items-start gap-2" style={mirroredRowStyle(dir)}>
         <View style={{ paddingTop: 1 }}>
-          <Icon size={18} color={iconColor} />
+          <Icon size={18} color={colors[colorKey]} />
         </View>
-        <Text
-          className={`min-w-0 flex-1 ${textClass}`}
-          style={{
-            fontFamily: "Manrope_500Medium",
-            fontSize: 14,
-            lineHeight: 20,
-            ...textStartStyle(dir === "rtl"),
-            writingDirection: dir,
-          }}
-        >
+        <Text className={`min-w-0 flex-1 ${text}`} style={manropeStyle(14, "medium", { dir, lineHeight: 20 })}>
           {message}
         </Text>
       </View>
@@ -310,17 +284,13 @@ export function AuthFormNotice({
           accessibilityState={{ disabled: !!(action.disabled || action.busy), busy: !!action.busy }}
           className="mt-1 min-h-11 items-center gap-2"
           style={({ pressed }) => ({
-            direction: "ltr",
+            ...mirroredRowStyle(dir),
             alignSelf: dir === "rtl" ? "flex-end" : "flex-start",
-            flexDirection: dir === "rtl" ? "row-reverse" : "row",
             opacity: action.disabled && !action.busy ? 0.55 : pressed ? 0.72 : 1,
           })}
         >
           {action.busy ? <ActivityIndicator size="small" color={colors.accent} /> : null}
-          <Text
-            className="text-primary-accent underline dark:text-primary-bright"
-            style={{ fontFamily: "Manrope_700Bold", fontSize: 14, writingDirection: dir }}
-          >
+          <Text className="text-primary-accent underline dark:text-primary-bright" style={manropeStyle(14, "bold", { dir, align: "none" })}>
             {action.label}
           </Text>
         </Pressable>
@@ -344,8 +314,7 @@ export function AuthTextLink({
   disabled?: boolean;
 }) {
   // Physical alignment under a pinned ltr row: the end side is right in English and left in Arabic.
-  const alignItems =
-    align === "center" ? "center" : (align === "end") === (dir === "rtl") ? "flex-start" : "flex-end";
+  const alignItems = align === "center" ? "center" : (align === "end") === (dir === "rtl") ? "flex-start" : "flex-end";
   return (
     <View style={{ direction: "ltr", alignItems }}>
       <Pressable
@@ -355,10 +324,7 @@ export function AuthTextLink({
         className="min-h-11 justify-center px-1"
         style={({ pressed }) => ({ opacity: disabled ? 0.55 : pressed ? 0.72 : 1 })}
       >
-      <Text
-        className="text-primary-accent dark:text-primary-bright"
-        style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14, writingDirection: dir }}
-      >
+        <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(14, "semibold", { dir, align: "none" })}>
           {label}
         </Text>
       </Pressable>
@@ -366,33 +332,14 @@ export function AuthTextLink({
   );
 }
 
-export function AuthRouteLink({
-  prompt,
-  action,
-  dir,
-  onPress,
-}: {
-  prompt: string;
-  action: string;
-  dir: Direction;
-  onPress: () => void;
-}) {
+export function AuthRouteLink({ prompt, action, dir, onPress }: { prompt: string; action: string; dir: Direction; onPress: () => void }) {
   return (
-    <View
-      className="mb-2 mt-6 flex-wrap items-center justify-center gap-x-1"
-      style={{ direction: "ltr", flexDirection: dir === "rtl" ? "row-reverse" : "row" }}
-    >
-      <Text
-        className="text-warm-600 dark:text-neutral-400"
-        style={{ fontFamily: "Manrope_400Regular", fontSize: 14, writingDirection: dir }}
-      >
+    <View className="mb-2 mt-6 flex-wrap items-center justify-center gap-x-1" style={mirroredRowStyle(dir)}>
+      <Text className="text-warm-600 dark:text-neutral-400" style={manropeStyle(14, "regular", { dir, align: "none" })}>
         {prompt}
       </Text>
       <Pressable onPress={onPress} accessibilityRole="link" className="min-h-11 justify-center px-1">
-        <Text
-          className="text-primary-accent dark:text-primary-bright"
-          style={{ fontFamily: "Manrope_700Bold", fontSize: 14, writingDirection: dir }}
-        >
+        <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(14, "bold", { dir, align: "none" })}>
           {action}
         </Text>
       </Pressable>
@@ -416,16 +363,10 @@ export function AuthUnavailableState({
   return (
     <View>
       <View className="rounded-3xl bg-surface-low p-5 dark:bg-surface-dark-high">
-        <Text
-          className="mb-2 text-center text-charcoal dark:text-neutral-100"
-          style={{ fontFamily: "Manrope_700Bold", fontSize: 16, writingDirection: dir }}
-        >
+        <Text className="mb-2 text-center text-charcoal dark:text-neutral-100" style={manropeStyle(16, "bold", { dir, align: "center" })}>
           {title}
         </Text>
-        <Text
-          className="text-center text-warm-600 dark:text-neutral-400"
-          style={{ fontFamily: "Manrope_400Regular", fontSize: 14, lineHeight: 22, writingDirection: dir }}
-        >
+        <Text className="text-center text-warm-600 dark:text-neutral-400" style={manropeStyle(14, "regular", { dir, align: "center", lineHeight: 22 })}>
           {subtitle}
         </Text>
       </View>
@@ -436,10 +377,7 @@ export function AuthUnavailableState({
           className="mt-4 min-h-12 items-center justify-center rounded-full bg-primary-muted px-5 dark:bg-primary-bright"
           style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}
         >
-          <Text
-            className="text-center text-white dark:text-neutral-950"
-            style={{ fontFamily: "Manrope_700Bold", fontSize: 15, writingDirection: dir }}
-          >
+          <Text className="text-center text-white dark:text-neutral-950" style={manropeStyle(15, "bold", { dir, align: "center" })}>
             {continueLabel}
           </Text>
         </Pressable>
@@ -513,11 +451,7 @@ function LanguageToggle({ label }: { label?: string }) {
             >
               <Text
                 className={selected ? "text-charcoal dark:text-neutral-100" : "text-warm-600 dark:text-neutral-400"}
-                style={{
-                  fontFamily: selected ? "Manrope_700Bold" : "Manrope_500Medium",
-                  fontSize: 13,
-                  writingDirection: option.value === "ar" ? "rtl" : "ltr",
-                }}
+                style={manropeStyle(13, selected ? "bold" : "medium", { dir: option.value === "ar", align: "none" })}
               >
                 {option.text}
               </Text>
@@ -601,15 +535,7 @@ function BrandPanel({ appName, headline, dir }: { appName: string; headline: str
       </View>
       <Text
         className="text-primary dark:text-primary-bright"
-        style={{
-          marginTop: 70,
-          fontFamily: "NotoSerif_700Bold",
-          fontSize: 34,
-          lineHeight: 42,
-          maxWidth: 330,
-          ...textStartStyle(dir === "rtl"),
-          writingDirection: dir,
-        }}
+        style={{ marginTop: 70, fontFamily: "NotoSerif_700Bold", fontSize: 34, lineHeight: 42, maxWidth: 330, ...rtlTextStyle(dir) }}
       >
         {headline}
       </Text>

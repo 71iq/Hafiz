@@ -3,6 +3,7 @@
  * khatm is still owed. Home and the session end both read the khatm through completedQuranDuring.
  */
 import type { DatabaseExecutor } from "@/lib/database/types";
+import { readUserSetting } from "@/lib/database/setting-reads";
 import { KHATM_KEY, MISSED_MOMENT_DAYS } from "@/lib/engagement/missed-moments";
 import { readCelebrated } from "@/lib/habit/settings";
 import { DECLARED_WHOLE_QURAN_KEY, isFullHafiz } from "@/lib/hifz/memorized-ayahs";
@@ -61,11 +62,7 @@ export async function readOwedMoments(db: DatabaseExecutor, now: Date = new Date
   const since = new Date(now.getTime() - MISSED_MOMENT_DAYS * DAY_MS).toISOString();
   const khatm = await (async () => {
     if (!(await completedQuranDuring(db, since))) return false;
-    const declared = await db.getFirstAsync<{ value: string }>(
-      "SELECT value FROM user_settings WHERE key = ? AND deleted_at IS NULL",
-      [DECLARED_WHOLE_QURAN_KEY],
-    );
-    if (declared?.value === "true") return false;
+    if ((await readUserSetting(db, DECLARED_WHOLE_QURAN_KEY)) === "true") return false;
     return isFullHafiz(db);
   })().catch((error: unknown) => {
     console.warn("[Habit] Home could not read the khatm:", error);

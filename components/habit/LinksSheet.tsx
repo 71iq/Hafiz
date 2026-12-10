@@ -48,6 +48,7 @@ import { readBackgroundStandby } from "@/lib/engagement/standby-store";
 import { localDateOf, type LocalDate } from "@/lib/habit/dates";
 import { loadHabitOverview } from "@/lib/habit/queries";
 import { useStrings } from "@/lib/i18n/useStrings";
+import { manropeStyle } from "@/lib/ui/direction";
 
 type Props = {
   open: boolean;
@@ -83,6 +84,17 @@ type Loaded = Readonly<{
 type Code = Readonly<{ code: string; body: "inviteBody" | "teacherBody" | "childCode" }>;
 
 const CODE_PATTERN = /^[A-Za-z2-9-\s]{6,10}$/;
+
+const LINK_ERROR_KEYS: Partial<Record<LinkError, string>> = {
+  invalid_code: "link.error.code",
+  own_code: "link.error.code",
+  unknown_device: "link.error.code",
+  link_limit: "link.error.limit",
+  link_exists: "link.error.exists",
+  too_many_attempts: "link.error.tries",
+  already_sent: "cheer.sentToday",
+  signed_out: "link.signIn",
+};
 
 /**
  * Engagement 6.9: buddies, a teacher and a parent. Opened from Settings, where a child profile's
@@ -226,28 +238,7 @@ export function LinksSheet({ open, onClose, db, language, onSignIn, start = null
     void run(() => leaveLink(db, link.id, { userId, child: loaded?.child ?? false }));
   };
 
-  const errorText = (value: LinkError | null): string | null => {
-    switch (value) {
-      case null:
-        return null;
-      case "invalid_code":
-      case "own_code":
-      case "unknown_device":
-        return t("link.error.code");
-      case "link_limit":
-        return t("link.error.limit");
-      case "link_exists":
-        return t("link.error.exists");
-      case "too_many_attempts":
-        return t("link.error.tries");
-      case "already_sent":
-        return t("cheer.sentToday");
-      case "signed_out":
-        return t("link.signIn");
-      default:
-        return t("link.error.failed");
-    }
-  };
+  const errorText = (value: LinkError | null) => (value ? t(LINK_ERROR_KEYS[value] ?? "link.error.failed") : null);
 
   const offers = loaded ? linkOffers({ links: loaded.links, child: loaded.child, signedIn: userId !== null }) : null;
   // The first-week invite's choice runs once per opening, after the links load, where it is offered.
@@ -264,15 +255,7 @@ export function LinksSheet({ open, onClose, db, language, onSignIn, start = null
   const canJoin = loaded ? (loaded.child ? offers?.parentCode : userId !== null) : false;
 
   const label = (text: string, strong = false) => (
-    <Text
-      dir={dir}
-      style={{
-        fontFamily: strong ? "Manrope_700Bold" : "Manrope_500Medium",
-        fontSize: strong ? 15 : 14,
-        lineHeight: 21,
-      }}
-      className="text-charcoal dark:text-neutral-100"
-    >
+    <Text dir={dir} style={manropeStyle(strong ? 15 : 14, strong ? "bold" : "medium", { lineHeight: 21 })} className="text-charcoal dark:text-neutral-100">
       {text}
     </Text>
   );
@@ -420,46 +403,24 @@ export function LinksSheet({ open, onClose, db, language, onSignIn, start = null
             ) : null}
             {offers ? (
               <View style={{ gap: 8 }}>
-                {offers.buddy ? (
-                  <Button
-                    dir={dir}
-                    variant="outline"
-                    className="border border-warm-300 dark:border-neutral-700"
-                    disabled={busy}
-                    onPress={() => void invite("buddy")}
-                    label={t("link.inviteBuddy")}
-                  />
-                ) : null}
-                {offers.teacher ? (
-                  <Button
-                    dir={dir}
-                    variant="outline"
-                    className="border border-warm-300 dark:border-neutral-700"
-                    disabled={busy}
-                    onPress={() => void invite("teacher")}
-                    label={t("link.inviteTeacher")}
-                  />
-                ) : null}
-                {offers.childDevice ? (
-                  <Button
-                    dir={dir}
-                    variant="outline"
-                    className="border border-warm-300 dark:border-neutral-700"
-                    disabled={busy}
-                    onPress={() => void invite("child_parent")}
-                    label={t("link.inviteChild")}
-                  />
-                ) : null}
-                {offers.childTeacher ? (
-                  <Button
-                    dir={dir}
-                    variant="outline"
-                    className="border border-warm-300 dark:border-neutral-700"
-                    disabled={busy}
-                    onPress={() => void childTeacher()}
-                    label={t("link.childTeacher")}
-                  />
-                ) : null}
+                {([
+                  [offers.buddy, "link.inviteBuddy", () => void invite("buddy")],
+                  [offers.teacher, "link.inviteTeacher", () => void invite("teacher")],
+                  [offers.childDevice, "link.inviteChild", () => void invite("child_parent")],
+                  [offers.childTeacher, "link.childTeacher", () => void childTeacher()],
+                ] as const).map(([show, copyKey, onPress]) =>
+                  show ? (
+                    <Button
+                      key={copyKey}
+                      dir={dir}
+                      variant="outline"
+                      className="border border-warm-300 dark:border-neutral-700"
+                      disabled={busy}
+                      onPress={onPress}
+                      label={t(copyKey)}
+                    />
+                  ) : null,
+                )}
               </View>
             ) : null}
             {canJoin ? (

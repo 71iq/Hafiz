@@ -3,7 +3,7 @@ import { AccessibilityInfo, Pressable, ScrollView, View, useWindowDimensions } f
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { usePreventRemove, type NavigationAction } from "@react-navigation/native";
-import { BookOpenCheck, Eye, Moon, PenLine, Plus, RotateCcw, ScanText, X } from "lucide-react-native";
+import { BookOpenCheck, Eye, Moon, PenLine, Plus, RotateCcw, ScanText } from "lucide-react-native";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -23,6 +23,15 @@ import {
   type SessionHabitInput,
 } from "@/components/habit/SessionHabitCards";
 import { DriftPairPrompt } from "@/components/hifz/DriftPairPrompt";
+import {
+  HIFZ_OUTLINE_BORDER,
+  HifzAlertText,
+  HifzDatabaseGate,
+  HifzLoadingSkeleton,
+  HifzRetryDoneActions,
+  HifzSessionHeaderRow,
+  useEndHifzSessionOnUnmount,
+} from "@/components/hifz/session-chrome";
 import { MistakeTypeSheet, errorTypeLabel } from "@/components/hifz/MistakeTypeSheet";
 import {
   HIDDEN,
@@ -32,9 +41,7 @@ import {
   type RevealState,
 } from "@/components/hifz/RecitationPage";
 import { loadPageWordsData } from "@/components/mushaf/MushafPage";
-import { useDatabase, useDatabaseStatus } from "@/lib/database/provider";
-import { DatabaseErrorState } from "@/components/ui/DatabaseErrorState";
-import { LoadingScreen } from "@/components/LoadingScreen";
+import { useDatabase } from "@/lib/database/provider";
 import { readDeckReviewSettings } from "@/lib/fsrs/queries";
 import { endReviewSession, startReviewSession, type ReviewSessionRef } from "@/lib/fsrs/review-sessions";
 import { Rating, type Grade } from "@/lib/fsrs/scheduler";
@@ -97,6 +104,7 @@ import { DAILY_SESSION_HREF, type StudyStep } from "@/lib/study/resolve";
 import { SessionNextStep, useNextStudyStep } from "@/components/habit/SessionNextStep";
 import { useSessionLeaveState } from "@/lib/navigation/entry-route";
 import { useSettings } from "@/lib/settings/context";
+import { manropeStyle } from "@/lib/ui/direction";
 import { hapticMedium } from "@/lib/haptics";
 
 type AyahText = { qcf2: string; uthmani: string; page: number; surah: number; ayah: number };
@@ -129,11 +137,7 @@ type QueueItem =
 
 type Phase = "loading" | "recite" | "check" | "summary" | "empty" | "error";
 
-/** The shared outline Button has no border; on this screen an outline action needs one to read as a button. */
-const OUTLINE_BORDER = "border border-warm-300 dark:border-neutral-700";
-
-/** Save and load errors, one style across the review's steps and the memorize screen. */
-const ERROR_TEXT_STYLE = { fontFamily: "Manrope_500Medium", fontSize: 13, lineHeight: 20 } as const;
+const OUTLINE_BORDER = HIFZ_OUTLINE_BORDER;
 /** Helper actions sit on a tinted fill so they read as buttons, at the full touch height. */
 const HELPER_BUTTON = "flex-1 h-11 px-2 bg-surface-low dark:bg-surface-dark-low";
 
@@ -203,19 +207,16 @@ async function ayahOnPage(
   return row ? { qcf2: row.text_qcf2, uthmani: row.text_uthmani, page: row.v2_page, surah: row.surah, ayah: row.ayah } : null;
 }
 
+const TIER_LABEL_KEYS: Record<Tier, keyof UIStrings> = {
+  new: "hifzTierNew",
+  recent: "hifzTierRecent",
+  long_term: "hifzTierLongTerm",
+  "long_term.needs_work": "hifzTierNeedsWork",
+  "long_term.unverified": "hifzTierUnverified",
+};
+
 function tierLabel(tier: Tier, s: UIStrings): string {
-  switch (tier) {
-    case "new":
-      return s.hifzTierNew;
-    case "recent":
-      return s.hifzTierRecent;
-    case "long_term":
-      return s.hifzTierLongTerm;
-    case "long_term.needs_work":
-      return s.hifzTierNeedsWork;
-    case "long_term.unverified":
-      return s.hifzTierUnverified;
-  }
+  return s[TIER_LABEL_KEYS[tier]];
 }
 
 function levelLabel(level: SupportLevel, s: UIStrings): string {
@@ -911,14 +912,7 @@ function HifzReviewScreen() {
     else returnToTabs(navigation.getState(), "/(tabs)/home");
   };
 
-  // Leaving by any route that ends the screen without exit() still ends the session.
-  useEffect(
-    () => () => {
-      const session = sessionRef.current;
-      if (session) endReviewSession(db, { session }).catch(console.warn);
-    },
-    [db],
-  );
+  useEndHifzSessionOnUnmount(db, sessionRef);
 
   /** Graded work would be left behind, so leaving asks first (the same check as Close). */
   const hasProgress = phase !== "summary" && totals.pages + totals.extra > 0;
@@ -1026,16 +1020,7 @@ function HifzReviewScreen() {
   );
   const meanings = useVerseMeanings(db, pairVerses, uiLanguage);
 
-  if (phase === "loading") {
-    return (
-      <SafeAreaView className="flex-1 bg-surface dark:bg-surface-dark">
-        <View className="px-6 pt-6" style={{ gap: 16 }}>
-          <Skeleton isDark={isDark} width="40%" height={14} borderRadius={7} />
-          <Skeleton isDark={isDark} width="100%" height={420} borderRadius={24} />
-        </View>
-      </SafeAreaView>
-    );
-  }
+  if (phase === "loading") return <HifzLoadingSkeleton isDark={isDark} titleWidth="40%" bodyHeight={420} />;
 
   if (phase === "empty" || phase === "error") {
     return (
@@ -1046,10 +1031,7 @@ function HifzReviewScreen() {
           isDark={isDark}
         />
         {phase === "error" ? (
-          <View className="w-full max-w-sm" style={{ gap: 10 }}>
-            <Button label={s.homeLoadRetry} onPress={load} />
-            <Button variant="outline" className={OUTLINE_BORDER} label={s.flashcardsSummaryDone} onPress={leave} />
-          </View>
+          <HifzRetryDoneActions onRetry={load} onDone={leave} s={s} />
         ) : (
           <SessionNextStep
             state={nextStep}
@@ -1174,31 +1156,16 @@ function HifzReviewScreen() {
     <SafeAreaView className="flex-1 bg-surface dark:bg-surface-dark">
       {/* The header shares the page column, so the close button sits beside the page on wide screens. */}
       <View className="items-center">
-        <MirroredRow
+        <HifzSessionHeaderRow
           dir={dir}
+          title={progressLabel}
+          onClose={close}
+          closePending={leavePending}
+          closeLabel={s.genericClose}
+          iconColor={muted}
           className="items-center justify-between px-2 pt-3 pb-2"
-          style={{ width: "100%", maxWidth: pageWidth }}
-        >
-          <Pressable
-            onPress={close}
-            disabled={leavePending}
-            accessibilityRole="button"
-            accessibilityLabel={s.genericClose}
-            accessibilityState={{ disabled: leavePending }}
-            // Dimmed while Close waits for the save it was pressed during.
-            className={`w-11 h-11 rounded-full bg-surface-low dark:bg-surface-dark-low items-center justify-center ${leavePending ? "opacity-50" : ""}`}
-          >
-            <X size={18} color={muted} />
-          </Pressable>
-          <Text
-            dir={dir}
-            style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}
-            className="text-warm-700 dark:text-neutral-400"
-          >
-            {progressLabel}
-          </Text>
-          <View style={{ width: 44 }} />
-        </MirroredRow>
+          maxWidth={pageWidth}
+        />
       </View>
 
       {current?.kind === "seam" ? (
@@ -1239,11 +1206,7 @@ function HifzReviewScreen() {
               />
             </Card>
           ) : null}
-          {error ? (
-            <Text dir={dir} align="center" className="text-red-700 dark:text-red-400" accessibilityRole="alert" style={ERROR_TEXT_STYLE}>
-              {error}
-            </Text>
-          ) : null}
+          <HifzAlertText message={error} dir={dir} />
           {!drillShown ? (
             <Button className="w-full max-w-sm" label={s.hifzSeamShow} onPress={() => setDrillShown(true)} />
           ) : (
@@ -1290,11 +1253,7 @@ function HifzReviewScreen() {
               />
             </Card>
           ) : null}
-          {error ? (
-            <Text dir={dir} align="center" className="text-red-700 dark:text-red-400" accessibilityRole="alert" style={ERROR_TEXT_STYLE}>
-              {error}
-            </Text>
-          ) : null}
+          <HifzAlertText message={error} dir={dir} />
           {!drillShown ? (
             <Button className="w-full max-w-sm" label={s.hifzDrillShow} onPress={() => setDrillShown(true)} />
           ) : (
@@ -1333,11 +1292,7 @@ function HifzReviewScreen() {
               <Skeleton isDark={isDark} width="100%" height={120} borderRadius={16} />
             )}
           </Card>
-          {error ? (
-            <Text dir={dir} align="center" className="text-red-700 dark:text-red-400" accessibilityRole="alert" style={ERROR_TEXT_STYLE}>
-              {error}
-            </Text>
-          ) : null}
+          <HifzAlertText message={error} dir={dir} />
           {!reveal.all ? (
             <Button className="w-full max-w-sm" label={s.hifzDrillShow} onPress={() => setReveal((value) => ({ ...value, all: true }))} disabled={!pageData} />
           ) : (
@@ -1561,65 +1516,41 @@ function HifzReviewScreen() {
             {/* The actions line up with the page on wide screens instead of spanning the window. */}
             {/* Header, title, page card and actions all start 8 px inside the page column. */}
             <View style={{ width: "100%", maxWidth: pageWidth - 16, gap: 10 }}>
-              {error ? (
-                <Text dir={dir} align="center" className="text-red-700 dark:text-red-400" accessibilityRole="alert" style={ERROR_TEXT_STYLE}>
-                  {error}
-                </Text>
-              ) : null}
+                <HifzAlertText message={error} dir={dir} />
               {phase === "recite" ? (
                 <>
                   {isGradable(attempt.level) ? (
                     <MirroredRow dir={dir} className="gap-2">
-                      <Button
-                        className={HELPER_BUTTON}
-                        variant="outline"
-                        size="sm"
-                        onPress={peek}
-                        accessibilityHint={s.hifzPeekHint}
-                      >
-                        <Eye size={15} color={muted} />
-                        <Text
-                          style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}
-                          className="flex-shrink text-charcoal dark:text-neutral-200"
-                          numberOfLines={1}
-                        >
-                          {s.hifzPeek}
-                        </Text>
-                      </Button>
-                      <Button
-                        className={HELPER_BUTTON}
-                        variant="outline"
-                        size="sm"
-                        onPress={showMe}
-                        accessibilityHint={s.hifzShowMeHint}
-                      >
-                        <ScanText size={15} color={muted} />
-                        <Text
-                          style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}
-                          className="flex-shrink text-charcoal dark:text-neutral-200"
-                          numberOfLines={1}
-                        >
-                          {s.hifzShowMe}
-                        </Text>
-                      </Button>
-                      <Button
-                        className={HELPER_BUTTON}
-                        variant="outline"
-                        size="sm"
-                        onPress={() => setAttempt((value) => ({ ...value, slips: value.slips + 1 }))}
-                        accessibilityLabel={`${s.hifzSlipHint}. ${interpolate(s.hifzSlipCount, { n: attempt.slips })}`}
-                      >
-                        <Plus size={15} color={muted} />
-                        <Text
-                          style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}
-                          className="flex-shrink text-charcoal dark:text-neutral-200"
-                          numberOfLines={1}
-                        >
-                          {attempt.slips > 0
-                            ? `${s.hifzSlip} (${formatNumber(attempt.slips, uiLanguage)})`
-                            : s.hifzSlip}
-                        </Text>
-                      </Button>
+                      {([
+                        {
+                          key: "peek",
+                          Icon: Eye,
+                          onPress: peek,
+                          label: s.hifzPeek,
+                          accessibilityHint: s.hifzPeekHint,
+                        },
+                        {
+                          key: "showMe",
+                          Icon: ScanText,
+                          onPress: showMe,
+                          label: s.hifzShowMe,
+                          accessibilityHint: s.hifzShowMeHint,
+                        },
+                        {
+                          key: "slip",
+                          Icon: Plus,
+                          onPress: () => setAttempt((value) => ({ ...value, slips: value.slips + 1 })),
+                          label: attempt.slips > 0 ? `${s.hifzSlip} (${formatNumber(attempt.slips, uiLanguage)})` : s.hifzSlip,
+                          accessibilityLabel: `${s.hifzSlipHint}. ${interpolate(s.hifzSlipCount, { n: attempt.slips })}`,
+                        },
+                      ] as const).map(({ key, Icon, onPress, label, ...a11y }) => (
+                        <Button key={key} className={HELPER_BUTTON} variant="outline" size="sm" onPress={onPress} {...a11y}>
+                          <Icon size={15} color={muted} />
+                          <Text style={manropeStyle(13, "semibold")} className="flex-shrink text-charcoal dark:text-neutral-200" numberOfLines={1}>
+                            {label}
+                          </Text>
+                        </Button>
+                      ))}
                     </MirroredRow>
                   ) : null}
                   {/* Line by line is driven by Next line, so it leads and Done steps back to outline. */}
@@ -1726,11 +1657,10 @@ function HifzReviewScreen() {
   );
 }
 
-/** Opened from a deep link or a reminder, the route waits for the database like the other routes. */
 export default function HifzReviewScreenRoute() {
-  const { isReady, progress, error } = useDatabaseStatus();
-  const s = useStrings();
-  if (error) return <DatabaseErrorState title={s.databaseError} message={error} />;
-  if (!isReady) return <LoadingScreen progress={progress} />;
-  return <HifzReviewScreen />;
+  return (
+    <HifzDatabaseGate>
+      <HifzReviewScreen />
+    </HifzDatabaseGate>
+  );
 }

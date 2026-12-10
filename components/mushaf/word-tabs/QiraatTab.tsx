@@ -1,13 +1,12 @@
-import { useEffect, useState } from "react";
-import { View, Text, Pressable } from "react-native";
+import { View, Text } from "react-native";
 import { useDatabase } from "@/lib/database/provider";
 import { fetchQiraat } from "@/lib/word/queries";
 import { interpolate, useStrings } from "@/lib/i18n/useStrings";
 import { useSettings } from "@/lib/settings/context";
 import { formatAyahRef } from "@/lib/arabic";
-import { parseQiraatText, type QiraatBlock } from "@/lib/qiraat/parse";
+import { parseQiraatText } from "@/lib/qiraat/parse";
 import { QiraatBlocks } from "@/components/mushaf/QiraatBlocks";
-import { useDelayedLoading } from "./use-delayed-loading";
+import { useWordTabLoad, WordTabEmpty, WordTabError, WordTabLoading } from "./word-tab-state";
 
 type Props = {
   surah: number;
@@ -15,10 +14,6 @@ type Props = {
   /** Shows the source as a heading. Without it the source appears as a footnote at the end. */
   showHeader?: boolean;
 };
-
-type Loaded =
-  | { key: string; blocks: QiraatBlock[]; group: { surah: number; ayah: number }[] }
-  | { key: string; failed: true };
 
 function parseGroup(raw: string | null | undefined): { surah: number; ayah: number }[] {
   if (!raw) return [];
@@ -56,74 +51,45 @@ export function QiraatTab({ surah, ayah, showHeader = true }: Props) {
   const s = useStrings();
   const { uiLanguage } = useSettings();
   const isArabic = uiLanguage === "ar";
-  const [attempt, setAttempt] = useState(0);
-  const key = `${surah}:${ayah}#${attempt}`;
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const current = loaded?.key === key ? loaded : null;
-  const showLoading = useDelayedLoading(current === null);
+  const load = useWordTabLoad(
+    `${surah}:${ayah}`,
+    async () => {
+      const row = await fetchQiraat(db, surah, ayah);
+      const text = row?.text?.trim() ?? "";
+      return { blocks: text ? parseQiraatText(text) : [], group: parseGroup(row?.ayah_group) };
+    },
+    "[QiraatTab] Failed to load qiraat:",
+  );
 
-  useEffect(() => {
-    let cancelled = false;
-    fetchQiraat(db, surah, ayah)
-      .then((row) => {
-        if (cancelled) return;
-        const text = row?.text?.trim() ?? "";
-        setLoaded({ key, blocks: text ? parseQiraatText(text) : [], group: parseGroup(row?.ayah_group) });
-      })
-      .catch((error) => {
-        console.warn("[QiraatTab] Failed to load qiraat:", error);
-        if (!cancelled) setLoaded({ key, failed: true });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [db, surah, ayah, key]);
-
-  if (!current) {
-    return (
-      <View className="py-6 items-center">
-        {showLoading ? <Text className="text-warm-500 dark:text-neutral-400 text-sm">{s.loading}</Text> : null}
-      </View>
-    );
-  }
+  if (load.status === "loading") return <WordTabLoading show={load.showLoading} label={s.loading} />;
 
   // A failed read is an error with Retry, never the "no data" message.
-  if ("failed" in current) {
+  if (load.status === "error") {
     return (
-      <View className="py-6 items-center gap-3 px-4">
-        <Text
-          className="text-base text-red-600 dark:text-red-400 text-center"
-          style={{ writingDirection: isArabic ? "rtl" : "ltr" }}
-        >
-          {s.qiraatLoadFailed}
-        </Text>
-        <Pressable
-          onPress={() => setAttempt((value) => value + 1)}
-          accessibilityRole="button"
-          className="min-h-[44px] justify-center rounded-full bg-surface px-4 dark:bg-surface-dark"
-        >
-          <Text className="text-primary-accent dark:text-primary-bright" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>
-            {s.detailRetry}
-          </Text>
-        </Pressable>
-      </View>
+      <WordTabError
+        message={s.qiraatLoadFailed}
+        retryLabel={s.detailRetry}
+        onRetry={load.retry}
+        isRTL={isArabic}
+        containerClassName="py-6 items-center gap-3 px-4"
+        textClassName="text-base text-red-600 dark:text-red-400 text-center"
+        buttonClassName="min-h-[44px] justify-center rounded-full bg-surface px-4 dark:bg-surface-dark"
+      />
     );
   }
 
-  if (current.blocks.length === 0) {
+  if (load.data.blocks.length === 0) {
     return (
-      <View className="py-10 items-center px-4">
-        <Text
-          className="text-base text-warm-500 dark:text-neutral-400 text-center"
-          style={{ writingDirection: isArabic ? "rtl" : "ltr" }}
-        >
-          {s.noQiraatData}
-        </Text>
-      </View>
+      <WordTabEmpty
+        label={s.noQiraatData}
+        rtl={isArabic}
+        className="py-10 items-center px-4"
+        textClassName="text-base text-warm-500 dark:text-neutral-400 text-center"
+      />
     );
   }
 
-  const coversLabel = formatQiraatCovers(current.group, isArabic, {
+  const coversLabel = formatQiraatCovers(load.data.group, isArabic, {
     list: s.qiraatCoversAyahs,
     range: s.qiraatCoversRange,
   });
@@ -150,7 +116,7 @@ export function QiraatTab({ surah, ayah, showHeader = true }: Props) {
         </View>
       )}
 
-      <QiraatBlocks blocks={current.blocks} />
+      <QiraatBlocks blocks={load.data.blocks} />
 
       {!showHeader && (
         <Text

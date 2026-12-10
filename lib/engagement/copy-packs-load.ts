@@ -11,6 +11,7 @@
 import { Platform } from "react-native";
 import { z } from "zod";
 import type { DatabaseExecutor } from "@/lib/database/types";
+import { parseSettingJson, readUserSetting } from "@/lib/database/setting-reads";
 import { putUserSetting, removeUserSetting } from "@/lib/database/user-settings";
 import { copyPackVersion, setCopyPackLines, type CopyPackLine } from "@/lib/engagement/copy-pack-registry";
 import {
@@ -66,17 +67,8 @@ async function copyPacksEnabled(db: DatabaseExecutor): Promise<boolean> {
 }
 
 async function readCache(db: DatabaseExecutor): Promise<{ raw: string | null; cache: CopyPackCache }> {
-  const row = await db.getFirstAsync<{ value: string }>(
-    "SELECT value FROM user_settings WHERE key = ? AND deleted_at IS NULL",
-    [COPY_PACKS_CACHE_KEY],
-  );
-  if (!row?.value) return { raw: null, cache: EMPTY_CACHE };
-  try {
-    const parsed = cacheSchema.safeParse(JSON.parse(row.value));
-    return { raw: row.value, cache: parsed.success ? parsed.data : EMPTY_CACHE };
-  } catch {
-    return { raw: row.value, cache: EMPTY_CACHE };
-  }
+  const raw = await readUserSetting(db, COPY_PACKS_CACHE_KEY);
+  return { raw, cache: parseSettingJson(raw, cacheSchema) ?? EMPTY_CACHE };
 }
 
 /**

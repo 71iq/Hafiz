@@ -21,6 +21,7 @@ import {
   type MeaningsSettings,
 } from "@/lib/meanings/settings";
 import { useSettings } from "@/lib/settings/context";
+import { manropeStyle } from "@/lib/ui/direction";
 import {
   readStudyDeckSettings,
   writeDeckSwitch,
@@ -114,15 +115,14 @@ export function StudyDecksSettings({ db, language, s }: Props) {
     { value: "on", label: s.studyDecksOn },
     { value: "off", label: s.studyDecksOff },
   ];
+  const sectionLabel = (title: string) => (
+    <Text dir={dir} style={manropeStyle(14, "semibold")} className="text-charcoal dark:text-neutral-200">
+      {title}
+    </Text>
+  );
   const deckRow = (deck: SwitchableDeck, title: string) => (
     <View style={{ gap: 8 }}>
-      <Text
-        dir={dir}
-        style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }}
-        className="text-charcoal dark:text-neutral-200"
-      >
-        {title}
-      </Text>
+      {sectionLabel(title)}
       <ToggleGroup<DeckSwitch>
         dir={dir}
         value={settings[deck]}
@@ -138,13 +138,7 @@ export function StudyDecksSettings({ db, language, s }: Props) {
       <View style={{ gap: 20 }}>
         <MirroredRow dir={dir} className="items-center justify-between gap-3">
           <View className="flex-1" style={{ gap: 4 }}>
-            <Text
-              dir={dir}
-              style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }}
-              className="text-charcoal dark:text-neutral-200"
-            >
-              {s.studyDecksMeanings}
-            </Text>
+            {sectionLabel(s.studyDecksMeanings)}
             <Text dir={dir} variant="caption" style={{ lineHeight: 18 }}>
               {s.studyDecksMeaningsHint}
             </Text>
@@ -157,13 +151,7 @@ export function StudyDecksSettings({ db, language, s }: Props) {
         </MirroredRow>
 
         <View style={{ gap: 8 }}>
-          <Text
-            dir={dir}
-            style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }}
-            className="text-charcoal dark:text-neutral-200"
-          >
-            {s.meaningsLanguageTitle}
-          </Text>
+          {sectionLabel(s.meaningsLanguageTitle)}
           <ToggleGroup<MeaningLanguage>
             dir={dir}
             value={meaningLanguage}
@@ -177,13 +165,7 @@ export function StudyDecksSettings({ db, language, s }: Props) {
         </View>
 
         <View style={{ gap: 8 }}>
-          <Text
-            dir={dir}
-            style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }}
-            className="text-charcoal dark:text-neutral-200"
-          >
-            {s.meaningsLevelSetting}
-          </Text>
+          {sectionLabel(s.meaningsLevelSetting)}
           <Text
             ref={levelTextRef}
             dir={dir}
@@ -215,37 +197,24 @@ export function StudyDecksSettings({ db, language, s }: Props) {
             </View>
           ) : (
             <MirroredRow dir={dir} className="flex-wrap gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                dir={dir}
-                className="h-11 border border-warm-300 dark:border-neutral-700"
-                label={s.meaningsLevelLower}
-                disabled={meaningLevel <= 0}
-                onPress={() => setLevel(meaningLevel - 1)}
-              />
-              <Button
-                variant="outline"
-                size="sm"
-                dir={dir}
-                className="h-11 border border-warm-300 dark:border-neutral-700"
-                label={s.meaningsLevelHigher}
-                disabled={meaningLevel >= MAX_LEVEL}
-                onPress={() => setLevel(meaningLevel + 1)}
-              />
-              {canCheck ? (
+              {[
+                { key: "lower", label: s.meaningsLevelLower, disabled: meaningLevel <= 0, onPress: () => setLevel(meaningLevel - 1) },
+                { key: "higher", label: s.meaningsLevelHigher, disabled: meaningLevel >= MAX_LEVEL, onPress: () => setLevel(meaningLevel + 1) },
+                ...(canCheck
+                  ? [{ key: "check", label: s.meaningsCheckMyLevel, disabled: false, onPress: () => { setCheckAttempt((attempt) => attempt + 1); setChecking(true); } }]
+                  : []),
+              ].map(({ key, label, disabled, onPress }) => (
                 <Button
+                  key={key}
                   variant="outline"
                   size="sm"
                   dir={dir}
                   className="h-11 border border-warm-300 dark:border-neutral-700"
-                  label={s.meaningsCheckMyLevel}
-                  onPress={() => {
-                    setCheckAttempt((attempt) => attempt + 1);
-                    setChecking(true);
-                  }}
+                  label={label}
+                  disabled={disabled}
+                  onPress={onPress}
                 />
-              ) : null}
+              ))}
             </MirroredRow>
           )}
         </View>

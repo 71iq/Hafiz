@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, Text, TextInput, View, useWindowDimensions } from "react-native";
-import { BookOpen, Edit3, NotebookPen, Search, Trash2, type LucideIcon } from "lucide-react-native";
+import { BookOpen, Edit3, NotebookPen, Search, Trash2 } from "lucide-react-native";
 import { Button } from "@/components/ui/Button";
 import { ToggleGroup } from "@/components/ui/ToggleGroup";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -11,7 +11,7 @@ import { useDatabase } from "@/lib/database/provider";
 import { useSettings } from "@/lib/settings/context";
 import { interpolate, useStrings } from "@/lib/i18n/useStrings";
 import { useOpenMushaf } from "@/lib/navigation/open-mushaf";
-import { toArabicNumber } from "@/lib/arabic";
+import { formatAyahRef as formatQuranAyahRef, toArabicNumber } from "@/lib/arabic";
 import { formatNotes } from "@/lib/i18n/count";
 import { SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
 import {
@@ -19,7 +19,7 @@ import {
   searchPrivateNotes,
   type PrivateNoteSearchResult,
 } from "@/lib/notes/queries";
-import { inputTextStartStyle, textStartStyle } from "@/lib/ui/direction";
+import { manropeStyle, mirroredRowStyle } from "@/lib/ui/direction";
 
 const PROFILE_NOTES_PREVIEW_LIMIT = 4;
 const NOTE_CLAMP_LINES = 4;
@@ -191,24 +191,13 @@ export function ProfileNotesManager() {
         <View className="min-w-0 flex-1">
           <Text
             className="text-charcoal dark:text-neutral-100"
-            style={{
-              fontFamily: "Manrope_700Bold",
-              fontSize: 18,
-              ...textStartStyle(isRTL),
-              writingDirection: isRTL ? "rtl" : "ltr",
-            }}
+            style={manropeStyle(18, "bold", { dir: isRTL })}
           >
             {s.profileNotesTitle}
           </Text>
           <Text
             className="mt-1 text-warm-400 dark:text-neutral-500"
-            style={{
-              fontFamily: "Manrope_400Regular",
-              fontSize: 13,
-              lineHeight: 19,
-              ...textStartStyle(isRTL),
-              writingDirection: isRTL ? "rtl" : "ltr",
-            }}
+            style={manropeStyle(13, "regular", { dir: isRTL, lineHeight: 19 })}
           >
             {s.profileNotesSubtitle}
           </Text>
@@ -241,18 +230,10 @@ export function ProfileNotesManager() {
         </View>
       ) : loadFailed && notes.length === 0 ? (
         <View className="items-center gap-3 py-6">
-          <Text
-            accessibilityRole="alert"
-            className="text-red-600 dark:text-red-400"
-            style={{ fontFamily: "Manrope_500Medium", fontSize: 14, textAlign: "center" }}
-          >
+          <Text accessibilityRole="alert" className="text-red-600 dark:text-red-400" style={manropeStyle(14, "medium", { align: "center" })}>
             {s.notesLoadFailed}
           </Text>
-          <Button variant="outline" onPress={refreshNotes}>
-            <Text className="text-charcoal dark:text-neutral-200" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }}>
-              {s.notesRetry}
-            </Text>
-          </Button>
+          <Button variant="outline" onPress={refreshNotes} label={s.notesRetry} />
         </View>
       ) : notes.length === 0 ? (
         <EmptyState icon={NotebookPen} title={title} subtitle={subtitle} isDark={isDark} />
@@ -262,9 +243,6 @@ export function ProfileNotesManager() {
             <NoteCard
               key={note.id}
               note={note}
-              isDark={isDark}
-              isRTL={isRTL}
-              uiLanguage={uiLanguage}
               onEdit={() => openEdit(note, "preview")}
               onDelete={() => openDelete(note, "preview")}
               onOpenAyah={() => openAyah(note)}
@@ -282,10 +260,7 @@ export function ProfileNotesManager() {
               style={({ pressed }) => ({ opacity: pressed ? 0.76 : 1 })}
             >
               <NotebookPen size={15} color={iconColor} />
-              <Text
-                className="text-charcoal dark:text-neutral-100"
-                style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}
-              >
+              <Text className="text-charcoal dark:text-neutral-100" style={manropeStyle(13, "semibold")}>
                 {s.profileNotesViewAll}
               </Text>
             </Pressable>
@@ -310,10 +285,7 @@ export function ProfileNotesManager() {
           isRTL={isRTL}
         />
         <View className="gap-3 px-5 pt-3">
-          <View
-            className="min-h-11 items-center gap-2 rounded-2xl bg-surface-low px-4 dark:bg-surface-dark-low"
-            style={{ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row" }}
-          >
+          <View className="min-h-11 items-center gap-2 rounded-2xl bg-surface-low px-4 dark:bg-surface-dark-low" style={mirroredRowStyle(isRTL)}>
             <Search size={16} color={mutedColor} />
             <TextInput
               ref={searchInputRef}
@@ -325,12 +297,7 @@ export function ProfileNotesManager() {
               autoCorrect={false}
               returnKeyType="search"
               className="min-h-11 flex-1 py-2 text-charcoal dark:text-neutral-100"
-              style={{
-                fontFamily: "Manrope_400Regular",
-                fontSize: 14,
-                ...inputTextStartStyle(isRTL),
-                writingDirection: isRTL ? "rtl" : "ltr",
-              }}
+              style={manropeStyle(14, "regular", { dir: isRTL, input: true })}
             />
           </View>
           <ToggleGroup<NotesSort>
@@ -346,11 +313,7 @@ export function ProfileNotesManager() {
         </View>
         <OverlayBody contentContainerClassName="gap-3 px-5 py-4">
           {searchFailed ? (
-            <Text
-              accessibilityRole="alert"
-              className="text-red-600 dark:text-red-400"
-              style={{ fontFamily: "Manrope_500Medium", fontSize: 13, ...textStartStyle(isRTL) }}
-            >
+            <Text accessibilityRole="alert" className="text-red-600 dark:text-red-400" style={manropeStyle(13, "medium", { dir: isRTL })}>
               {s.notesLoadFailed}
             </Text>
           ) : trimmedQuery && results !== null && listedNotes.length === 0 ? (
@@ -365,9 +328,6 @@ export function ProfileNotesManager() {
             <NoteCard
               key={note.id}
               note={note}
-              isDark={isDark}
-              isRTL={isRTL}
-              uiLanguage={uiLanguage}
               onEdit={() => openEdit(note, "all")}
               onDelete={() => openDelete(note, "all")}
               onOpenAyah={() => openAyah(note)}
@@ -420,23 +380,19 @@ export function ProfileNotesManager() {
 
 function NoteCard({
   note,
-  isDark,
-  isRTL,
-  uiLanguage,
   onEdit,
   onDelete,
   onOpenAyah,
 }: {
   note: PrivateNoteSearchResult;
-  isDark: boolean;
-  isRTL: boolean;
-  uiLanguage: "en" | "ar";
   onEdit: () => void;
   onDelete: () => void;
   onOpenAyah: () => void;
 }) {
+  const { isDark, isRTL, uiLanguage } = useSettings();
   const s = useStrings();
-  const refLabel = formatAyahRef(note, isRTL);
+  const startRef = formatQuranAyahRef(isRTL, note.surah, note.ayahStart);
+  const refLabel = note.ayahStart === note.ayahEnd ? startRef : `${startRef}-${isRTL ? toArabicNumber(note.ayahEnd) : note.ayahEnd}`;
   const surahName = uiLanguage === "ar" ? note.surahNameArabic : note.surahNameEnglish;
   const date = new Date(note.updatedAt).toLocaleDateString(uiLanguage === "ar" ? "ar" : "en", {
     month: "short",
@@ -448,13 +404,12 @@ function NoteCard({
   const iconColor = isDark ? "#2dd4bf" : "#0d9488";
   const [expanded, setExpanded] = useState(false);
   const [clamped, setClamped] = useState(false);
-  const contentStyle = {
-    fontFamily: "Manrope_400Regular",
-    fontSize: 14,
-    lineHeight: NOTE_LINE_HEIGHT,
-    ...textStartStyle(isRTL),
-    writingDirection: isRTL ? ("rtl" as const) : ("ltr" as const),
-  };
+  const contentStyle = manropeStyle(14, "regular", { dir: isRTL, lineHeight: NOTE_LINE_HEIGHT });
+  const actions = [
+    { key: "open", Icon: BookOpen, label: s.profileNotesOpenAyah, color: iconColor, onPress: onOpenAyah },
+    { key: "edit", Icon: Edit3, label: s.profileNotesEdit, color: mutedColor, onPress: onEdit },
+    { key: "delete", Icon: Trash2, label: s.profileNotesDelete, color: isDark ? "#ef4444" : "#dc2626", onPress: onDelete },
+  ];
 
   return (
     <View className="rounded-2xl bg-surface-low p-3 dark:bg-surface-dark-low">
@@ -466,35 +421,27 @@ function NoteCard({
           <View className={`items-start justify-between gap-3 ${isRTL ? "flex-row-reverse" : "flex-row"}`}>
             <View className="min-w-0 flex-1">
               <View className={`items-center gap-2 ${isRTL ? "flex-row-reverse" : "flex-row"}`}>
-                <Text
-                  className="text-primary-accent dark:text-primary-bright"
-                  style={{
-                    fontFamily: "Manrope_700Bold",
-                    fontSize: 13,
-                    ...textStartStyle(isRTL),
-                    writingDirection: isRTL ? "rtl" : "ltr",
-                  }}
-                >
+                <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(13, "bold", { dir: isRTL })}>
                   {refLabel}
                 </Text>
-                <Text
-                  className="min-w-0 flex-1 text-warm-500 dark:text-neutral-400"
-                  numberOfLines={1}
-                  style={{
-                    fontFamily: "Manrope_500Medium",
-                    fontSize: 12,
-                    ...textStartStyle(isRTL),
-                    writingDirection: isRTL ? "rtl" : "ltr",
-                  }}
-                >
+                <Text className="min-w-0 flex-1 text-warm-500 dark:text-neutral-400" numberOfLines={1} style={manropeStyle(12, "medium", { dir: isRTL })}>
                   {surahName}
                 </Text>
               </View>
             </View>
             <View className={`shrink-0 items-center gap-1.5 ${isRTL ? "flex-row-reverse" : "flex-row"}`}>
-              <NoteAction icon={BookOpen} label={s.profileNotesOpenAyah} color={iconColor} onPress={onOpenAyah} />
-              <NoteAction icon={Edit3} label={s.profileNotesEdit} color={mutedColor} onPress={onEdit} />
-              <NoteAction icon={Trash2} label={s.profileNotesDelete} color={isDark ? "#ef4444" : "#dc2626"} onPress={onDelete} />
+              {actions.map(({ key, Icon, label, color, onPress }) => (
+                <Pressable
+                  key={key}
+                  onPress={onPress}
+                  accessibilityRole="button"
+                  accessibilityLabel={label}
+                  className="h-11 w-11 items-center justify-center rounded-full bg-surface-high dark:bg-surface-dark-high"
+                  style={({ pressed }) => ({ opacity: pressed ? 0.72 : 1 })}
+                >
+                  <Icon size={14} color={color} />
+                </Pressable>
+              ))}
             </View>
           </View>
           <View className="mt-1.5">
@@ -512,12 +459,7 @@ function NoteCard({
             >
               {note.content}
             </Text>
-            <Text
-              selectable
-              className="text-charcoal dark:text-neutral-100"
-              numberOfLines={expanded ? undefined : NOTE_CLAMP_LINES}
-              style={contentStyle}
-            >
+            <Text selectable className="text-charcoal dark:text-neutral-100" numberOfLines={expanded ? undefined : NOTE_CLAMP_LINES} style={contentStyle}>
               {note.content}
             </Text>
           </View>
@@ -529,59 +471,16 @@ function NoteCard({
               className="min-h-11 justify-center"
               style={{ alignSelf: isRTL ? "flex-end" : "flex-start" }}
             >
-              <Text
-                className="text-primary-accent dark:text-primary-bright"
-                style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}
-              >
+              <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(13, "semibold")}>
                 {expanded ? s.sharedShowLess : s.sharedShowMore}
               </Text>
             </Pressable>
           ) : null}
-          <Text
-            className="mt-2 text-warm-400 dark:text-neutral-500"
-            style={{
-              fontFamily: "Manrope_500Medium",
-              fontSize: 11,
-              ...textStartStyle(isRTL),
-              writingDirection: isRTL ? "rtl" : "ltr",
-            }}
-          >
+          <Text className="mt-2 text-warm-400 dark:text-neutral-500" style={manropeStyle(11, "medium", { dir: isRTL })}>
             {updatedLabel}
           </Text>
         </View>
       </View>
     </View>
   );
-}
-
-function NoteAction({
-  icon: Icon,
-  label,
-  color,
-  onPress,
-}: {
-  icon: LucideIcon;
-  label: string;
-  color: string;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      className="h-11 w-11 items-center justify-center rounded-full bg-surface-high dark:bg-surface-dark-high"
-      style={({ pressed }) => ({ opacity: pressed ? 0.72 : 1 })}
-    >
-      <Icon size={14} color={color} />
-    </Pressable>
-  );
-}
-
-function formatAyahRef(note: PrivateNoteSearchResult, isRTL: boolean): string {
-  const surah = isRTL ? toArabicNumber(note.surah) : String(note.surah);
-  const start = isRTL ? toArabicNumber(note.ayahStart) : String(note.ayahStart);
-  if (note.ayahStart === note.ayahEnd) return `${surah}:${start}`;
-  const end = isRTL ? toArabicNumber(note.ayahEnd) : String(note.ayahEnd);
-  return `${surah}:${start}-${end}`;
 }

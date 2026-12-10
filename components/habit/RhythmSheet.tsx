@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { OverlayBody, OverlayHeader, ResponsiveSheet } from "@/components/ui/ResponsiveOverlay";
 import { Text } from "@/components/ui/Text";
@@ -9,6 +8,8 @@ import { loadRhythm, type Rhythm } from "@/lib/engagement/rhythm";
 import type { UIStrings } from "@/lib/i18n/strings";
 import { formatClockMinutesForDisplay } from "@/lib/notifications/clock";
 import { prayerLabel } from "@/lib/notifications/templates";
+import { manropeStyle } from "@/lib/ui/direction";
+import { useAsyncValue } from "@/lib/ui/use-async-load";
 
 type Props = {
   open: boolean;
@@ -53,20 +54,13 @@ export function rhythmLines(rhythm: Rhythm, language: "en" | "ar"): string[] {
  */
 export function RhythmSheet({ open, onClose, db, language, s }: Props) {
   const dir = language === "ar" ? "rtl" : "ltr";
-  const [rhythm, setRhythm] = useState<Rhythm | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    let live = true;
-    loadRhythm(db, { language })
-      .then((next) => {
-        if (live) setRhythm(next);
-      })
-      .catch((error) => console.warn("[Habit] Your rhythm failed to load:", error));
-    return () => {
-      live = false;
-    };
-  }, [db, open, language]);
+  const rhythm = useAsyncValue<Rhythm | null>(
+    open ? language : null,
+    () => loadRhythm(db, { language }),
+    null,
+    "[Habit] Your rhythm failed to load:",
+    db,
+  );
 
   return (
     <ResponsiveSheet open={open} onClose={onClose} maxWidth={480} maxHeight={720}>
@@ -75,11 +69,7 @@ export function RhythmSheet({ open, onClose, db, language, s }: Props) {
         {rhythm ? (
           rhythmLines(rhythm, language).map((line) => (
             <View key={line} className="rounded-2xl bg-surface-low dark:bg-surface-dark-low px-4 py-3">
-              <Text
-                dir={dir}
-                style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14, lineHeight: 20 }}
-                className="text-charcoal dark:text-neutral-200"
-              >
+              <Text dir={dir} style={manropeStyle(14, "semibold", { lineHeight: 20 })} className="text-charcoal dark:text-neutral-200">
                 {line}
               </Text>
             </View>

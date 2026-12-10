@@ -26,87 +26,35 @@ export const DEFAULT_TAFSIR_SOURCE: TafsirSourceId = "muyassar";
 
 export const BUNDLED_TAFSIR_SOURCE_IDS: readonly TafsirSourceId[] = ["muyassar", "zilal"];
 
+function tafsirSource(
+  id: TafsirSourceId,
+  labelKey: string,
+  progressDetail: string,
+  opts?: { importKind?: TafsirImportKind; expectedRows?: number },
+): TafsirSourceConfig {
+  const source: TafsirSourceConfig = {
+    id,
+    labelKey,
+    descriptionKey: `${labelKey}Desc`,
+    importKind: opts?.importKind ?? "surahRows",
+    progressDetail,
+  };
+  if (opts?.expectedRows !== undefined) source.expectedRows = opts.expectedRows;
+  return source;
+}
+
 export const TAFSIR_SOURCES: TafsirSourceConfig[] = [
-  {
-    id: "muyassar",
-    labelKey: "tafseerMuyassar",
-    descriptionKey: "tafseerMuyassarDesc",
-    importKind: "muyassar",
-    progressDetail: "Al-Muyassar (114 files)",
-  },
-  {
-    id: "zilal",
-    labelKey: "tafseerZilal",
-    descriptionKey: "tafseerZilalDesc",
-    importKind: "zilal",
-    progressDetail: "Fi Zilal al-Quran",
-  },
-  {
-    id: "tahrir-tanwir",
-    labelKey: "tafseerTahrirTanwir",
-    descriptionKey: "tafseerTahrirTanwirDesc",
-    importKind: "surahRows",
-    progressDetail: "Al-Tahrir wa al-Tanwir",
-  },
-  {
-    id: "qurtubi",
-    labelKey: "tafseerQurtubi",
-    descriptionKey: "tafseerQurtubiDesc",
-    importKind: "surahRows",
-    progressDetail: "Tafsir Al Qurtubi",
-    expectedRows: 6234,
-  },
-  {
-    id: "kashshaf",
-    labelKey: "tafseerKashshaf",
-    descriptionKey: "tafseerKashshafDesc",
-    importKind: "surahRows",
-    progressDetail: "Al-Kashshaf Al-Zamakhshari",
-  },
-  {
-    id: "alusi",
-    labelKey: "tafseerAlusi",
-    descriptionKey: "tafseerAlusiDesc",
-    importKind: "surahRows",
-    progressDetail: "Tafsir Al-Alusi",
-  },
-  {
-    id: "nazam-durar",
-    labelKey: "tafseerNazamDurar",
-    descriptionKey: "tafseerNazamDurarDesc",
-    importKind: "surahRows",
-    progressDetail: "Nazam Al-Durar Al-Biqa'i",
-  },
-  {
-    id: "razi",
-    labelKey: "tafseerRazi",
-    descriptionKey: "tafseerRaziDesc",
-    importKind: "surahRows",
-    progressDetail: "Tafsir Al-Razi",
-  },
-  {
-    id: "al-bahr-al-madid",
-    labelKey: "tafseerAlBahrAlMadid",
-    descriptionKey: "tafseerAlBahrAlMadidDesc",
-    importKind: "surahRows",
-    progressDetail: "Al-Bahr Al-Madid",
-    expectedRows: 5843,
-  },
-  {
-    id: "jalalayn",
-    labelKey: "tafseerJalalayn",
-    descriptionKey: "tafseerJalalaynDesc",
-    importKind: "surahRows",
-    progressDetail: "Tafsir Jalalayn",
-    expectedRows: 6010,
-  },
-  {
-    id: "jalalayn-en",
-    labelKey: "tafseerJalalaynEn",
-    descriptionKey: "tafseerJalalaynEnDesc",
-    importKind: "surahRows",
-    progressDetail: "Tafsir Al Jalalayn - English",
-  },
+  tafsirSource("muyassar", "tafseerMuyassar", "Al-Muyassar (114 files)", { importKind: "muyassar" }),
+  tafsirSource("zilal", "tafseerZilal", "Fi Zilal al-Quran", { importKind: "zilal" }),
+  tafsirSource("tahrir-tanwir", "tafseerTahrirTanwir", "Al-Tahrir wa al-Tanwir"),
+  tafsirSource("qurtubi", "tafseerQurtubi", "Tafsir Al Qurtubi", { expectedRows: 6234 }),
+  tafsirSource("kashshaf", "tafseerKashshaf", "Al-Kashshaf Al-Zamakhshari"),
+  tafsirSource("alusi", "tafseerAlusi", "Tafsir Al-Alusi"),
+  tafsirSource("nazam-durar", "tafseerNazamDurar", "Nazam Al-Durar Al-Biqa'i"),
+  tafsirSource("razi", "tafseerRazi", "Tafsir Al-Razi"),
+  tafsirSource("al-bahr-al-madid", "tafseerAlBahrAlMadid", "Al-Bahr Al-Madid", { expectedRows: 5843 }),
+  tafsirSource("jalalayn", "tafseerJalalayn", "Tafsir Jalalayn", { expectedRows: 6010 }),
+  tafsirSource("jalalayn-en", "tafseerJalalaynEn", "Tafsir Al Jalalayn - English"),
 ];
 
 export const AVAILABLE_TAFSIR_SOURCES = TAFSIR_SOURCES;

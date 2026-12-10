@@ -1,5 +1,5 @@
 import { resolvePageFontStyle } from "@/lib/fonts/page-style";
-import { useState, useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { View, Text, Pressable, ScrollView, Platform, useWindowDimensions } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { formatAyahRef } from "@/lib/arabic";
@@ -33,7 +33,8 @@ import {
   fetchWordText,
   fetchWordTranslation,
 } from "@/lib/word/queries";
-import { textStartStyle } from "@/lib/ui/direction";
+import { manropeStyle, textStartStyle } from "@/lib/ui/direction";
+import { useAsyncValue } from "@/lib/ui/use-async-load";
 
 type TabKey = "meaning" | "irab" | "tajweed" | "tasreef" | "occurrences";
 const WORD_HEADER_FONT_STYLE = "v4-tajweed";
@@ -71,15 +72,22 @@ export function WordDetailSheet() {
 
   const [activeTab, setActiveTab] = useState<TabKey>("meaning");
   const [ayahModalOpen, setAyahModalOpen] = useState(false);
-  const [neighbors, setNeighbors] = useState<{
-    word: WordRef;
-    previous: WordRef | null;
-    next: WordRef | null;
-  } | null>(null);
-  const adjacentWords = neighbors?.word === detailWord ? neighbors : null;
+  const wordKey = detailWord ? `${detailWord.surah}:${detailWord.ayah}:${detailWord.wordPos}` : null;
   // SPEC 3.10: the reader names a word by its glyph; the word tables and saved cards by the word's
   // table position, which differs in the ayat that carry a mark glyph. Lookups and saves wait for it.
-  const [tableWord, setTableWord] = useState<{ word: WordRef; pos: number; unicodePos: number } | null>(null);
+  const tableWord = useAsyncValue<{ word: WordRef; pos: number; unicodePos: number } | null>(
+    wordKey,
+    async () => {
+      const positions = await fetchReaderWordPositions(
+        db,
+        detailWord!.surah,
+        detailWord!.ayah,
+        detailWord!.wordPos,
+      ).catch(() => ({ table: detailWord!.wordPos, unicode: detailWord!.wordPos }));
+      return { word: detailWord!, pos: positions.table, unicodePos: positions.unicode };
+    },
+    null,
+  );
   const tablePos = tableWord && tableWord.word === detailWord ? tableWord.pos : null;
   const { meaning, updateMeaning } = useArabicWordMeaning(
     db,
@@ -89,7 +97,50 @@ export function WordDetailSheet() {
   );
   const headerFontStyle = resolvePageFontStyle(WORD_HEADER_FONT_STYLE, isDark);
   const wordHeaderFontReady = useQuranPageFontReady(headerFontStyle, detailWord?.v2Page);
-  const [headerMeta, setHeaderMeta] = useState<WordHeaderMeta>(EMPTY_META);
+  const headerMeta = useAsyncValue<WordHeaderMeta>(
+    detailWord && tablePos !== null ? `${wordKey}#${tablePos}` : null,
+    async () => {
+      const [wordText, qcf2Glyph, rootMeta, wordTranslation, surahRow] = await Promise.all([
+        fetchWordText(db, detailWord!.surah, detailWord!.ayah, tablePos!),
+        // The glyph keeps the reader's number: it draws what was tapped.
+        fetchWordQcf2Glyph(db, detailWord!.surah, detailWord!.ayah, detailWord!.wordPos),
+        fetchWordRoot(db, detailWord!.surah, detailWord!.ayah, tablePos!),
+        fetchWordTranslation(db, detailWord!.surah, detailWord!.ayah, tablePos!),
+        db.getFirstAsync<{ name_arabic: string; name_english: string }>(
+          "SELECT name_arabic, name_english FROM surahs WHERE number = ?",
+          [detailWord!.surah],
+        ),
+      ]);
+      const rootCount = rootMeta?.root
+        ? ((
+            await db.getFirstAsync<{ count: number }>(
+              "SELECT COUNT(*) as count FROM word_roots WHERE root = ?",
+              [rootMeta.root],
+            )
+          )?.count ?? 0)
+        : null;
+      return {
+        wordText,
+        qcf2Glyph,
+        root: rootMeta?.root ?? null,
+        lemma: rootMeta?.lemma ?? null,
+        rootCount,
+        translationEn: wordTranslation?.translation_en ?? null,
+        surahNameArabic: surahRow?.name_arabic ?? null,
+        surahNameEnglish: surahRow?.name_english ?? null,
+      };
+    },
+    EMPTY_META,
+  );
+  const neighbors = useAsyncValue<{ word: WordRef; previous: WordRef | null; next: WordRef | null } | null>(
+    wordKey,
+    async () => {
+      const { previous, next } = await fetchWordNeighbors(db, detailWord!);
+      return { word: detailWord!, previous, next };
+    },
+    null,
+  );
+  const adjacentWords = neighbors?.word === detailWord ? neighbors : null;
   const contentScrollRef = useRef<ScrollView>(null);
   const keyScopeRef = useRef<View>(null);
 
@@ -137,82 +188,6 @@ export function WordDetailSheet() {
     onPrevious: () => handleNavigateWord("previous"),
     onNext: () => handleNavigateWord("next"),
   });
-
-  useEffect(() => {
-    if (!detailWord) return;
-    let cancelled = false;
-    fetchReaderWordPositions(db, detailWord.surah, detailWord.ayah, detailWord.wordPos)
-      .catch(() => ({ table: detailWord.wordPos, unicode: detailWord.wordPos }))
-      .then((positions) => {
-        if (!cancelled) setTableWord({ word: detailWord, pos: positions.table, unicodePos: positions.unicode });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [db, detailWord]);
-
-  useEffect(() => {
-    if (!detailWord || tablePos === null) return;
-    let cancelled = false;
-    setHeaderMeta(EMPTY_META);
-    Promise.all([
-      fetchWordText(db, detailWord.surah, detailWord.ayah, tablePos),
-      // The glyph keeps the reader's number: it draws what was tapped.
-      fetchWordQcf2Glyph(db, detailWord.surah, detailWord.ayah, detailWord.wordPos),
-      fetchWordRoot(db, detailWord.surah, detailWord.ayah, tablePos),
-      fetchWordTranslation(db, detailWord.surah, detailWord.ayah, tablePos),
-      db.getFirstAsync<{ name_arabic: string; name_english: string }>(
-        "SELECT name_arabic, name_english FROM surahs WHERE number = ?",
-        [detailWord.surah]
-      ),
-    ])
-      .then(async ([wordText, qcf2Glyph, rootMeta, wordTranslation, surahRow]) => {
-        if (cancelled) return;
-        let rootCount: number | null = null;
-        if (rootMeta?.root) {
-          const row = await db.getFirstAsync<{ count: number }>(
-            "SELECT COUNT(*) as count FROM word_roots WHERE root = ?",
-            [rootMeta.root]
-          );
-          rootCount = row?.count ?? 0;
-        }
-        if (cancelled) return;
-        setHeaderMeta({
-          wordText,
-          qcf2Glyph,
-          root: rootMeta?.root ?? null,
-          lemma: rootMeta?.lemma ?? null,
-          rootCount,
-          translationEn: wordTranslation?.translation_en ?? null,
-          surahNameArabic: surahRow?.name_arabic ?? null,
-          surahNameEnglish: surahRow?.name_english ?? null,
-        });
-      })
-      .catch(() => {
-        if (!cancelled) setHeaderMeta(EMPTY_META);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [db, detailWord, tablePos]);
-
-  useEffect(() => {
-    if (!detailWord) {
-      setNeighbors(null);
-      return;
-    }
-    let cancelled = false;
-    fetchWordNeighbors(db, detailWord)
-      .then(({ previous, next }) => {
-        if (!cancelled) setNeighbors({ word: detailWord, previous, next });
-      })
-      .catch(() => {
-        if (!cancelled) setNeighbors(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [db, detailWord]);
 
   useEffect(() => {
     if (activeTab === "irab") return;
@@ -265,27 +240,29 @@ export function WordDetailSheet() {
             showHandle={isPhone}
             actions={
               <View className={isRTL ? "flex-row-reverse items-center gap-1" : "flex-row items-center gap-1"}>
-                <PanelNavIcon
-                  icon={isRTL ? <ChevronRight size={18} color={panelIconColor} /> : <ChevronLeft size={18} color={panelIconColor} />}
-                  onPress={() => handleNavigateWord("previous")}
-                  disabled={!adjacentWords?.previous}
-                  accessibilityLabel={s.previousWord}
-                />
-                <PanelNavIcon
-                  icon={isRTL ? <ChevronLeft size={18} color={panelIconColor} /> : <ChevronRight size={18} color={panelIconColor} />}
-                  onPress={() => handleNavigateWord("next")}
-                  disabled={!adjacentWords?.next}
-                  accessibilityLabel={s.nextWord}
-                />
+                {([
+                  ["previous", isRTL ? ChevronRight : ChevronLeft, !adjacentWords?.previous, s.previousWord],
+                  ["next", isRTL ? ChevronLeft : ChevronRight, !adjacentWords?.next, s.nextWord],
+                ] as const).map(([direction, Icon, disabled, a11y]) => (
+                  <Pressable
+                    key={direction}
+                    onPress={() => handleNavigateWord(direction)}
+                    disabled={disabled}
+                    accessibilityRole="button"
+                    accessibilityLabel={a11y}
+                    accessibilityState={{ disabled }}
+                    className="h-11 w-11 items-center justify-center rounded-full bg-surface-low dark:bg-surface-dark-low"
+                    style={{ opacity: disabled ? 0.45 : 1, cursor: Platform.OS === "web" ? (disabled ? "auto" : "pointer") : undefined }}
+                  >
+                    <Icon size={18} color={panelIconColor} />
+                  </Pressable>
+                ))}
               </View>
             }
             leading={
               <View className={`flex-wrap items-center gap-2 ${isRTL ? "flex-row-reverse" : "flex-row"}`}>
                 <View className="rounded-full bg-primary-accent/10 dark:bg-primary-bright/10 px-3 py-1.5">
-                  <Text
-                    className="text-primary-muted dark:text-primary-bright"
-                    style={{ fontFamily: "Manrope_600SemiBold", fontSize: 12, writingDirection: isRTL ? "rtl" : "ltr" }}
-                  >
+                  <Text className="text-primary-muted dark:text-primary-bright" style={manropeStyle(12, "semibold", { dir: isRTL, align: "none" })}>
                     {referenceLabel}
                   </Text>
                 </View>
@@ -302,7 +279,7 @@ export function WordDetailSheet() {
                   })}
                 >
                   <BookOpen size={14} color={accentColor} />
-                  <Text className="text-charcoal dark:text-neutral-200" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 12 }}>
+                  <Text className="text-charcoal dark:text-neutral-200" style={manropeStyle(12, "semibold")}>
                     {s.viewFullAyah}
                   </Text>
                 </Pressable>
@@ -341,9 +318,7 @@ export function WordDetailSheet() {
                 <Text
                   className="mt-1 text-warm-600 dark:text-neutral-300"
                   style={{
-                    fontFamily: "Manrope_500Medium",
-                    fontSize: 14,
-                    lineHeight: 22,
+                    ...manropeStyle(14, "medium", { lineHeight: 22 }),
                     // The gloss follows its own language, English in English and Arabic in Arabic.
                     writingDirection: isArabicMode ? "rtl" : "ltr",
                     ...textStartStyle(isRTL),
@@ -425,12 +400,12 @@ function MetaPill({
 }) {
   const content = (
     <View className="flex-row items-center gap-1 rounded-full bg-surface-low dark:bg-surface-dark px-3 py-1.5">
-      <Text className="text-warm-600 dark:text-neutral-400" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 12 }}>
+      <Text className="text-warm-600 dark:text-neutral-400" style={manropeStyle(12, "semibold")}>
         {label}
       </Text>
       <Text
         className={onPress ? "text-primary-muted dark:text-primary-bright" : "text-charcoal dark:text-neutral-200"}
-        style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}
+        style={manropeStyle(13, "semibold")}
       >
         {value}
       </Text>
@@ -446,32 +421,6 @@ function MetaPill({
       style={{ minHeight: 44, cursor: Platform.OS === "web" ? "pointer" : undefined }}
     >
       {content}
-    </Pressable>
-  );
-}
-
-function PanelNavIcon({
-  icon,
-  onPress,
-  disabled,
-  accessibilityLabel,
-}: {
-  icon: ReactNode;
-  onPress: () => void;
-  disabled: boolean;
-  accessibilityLabel: string;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled }}
-      className="h-11 w-11 items-center justify-center rounded-full bg-surface-low dark:bg-surface-dark-low"
-      style={{ opacity: disabled ? 0.45 : 1, cursor: Platform.OS === "web" ? (disabled ? "auto" : "pointer") : undefined }}
-    >
-      {icon}
     </Pressable>
   );
 }

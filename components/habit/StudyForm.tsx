@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { View } from "react-native";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -34,6 +34,8 @@ import {
 import { addDays, type LocalDate } from "@/lib/habit/dates";
 import { formatNumber } from "@/lib/i18n/count";
 import type { UIStrings } from "@/lib/i18n/strings";
+import { manropeStyle } from "@/lib/ui/direction";
+import { useAsyncValue } from "@/lib/ui/use-async-load";
 
 type Language = "en" | "ar";
 type Dir = "rtl" | "ltr";
@@ -43,14 +45,15 @@ const AGREE: Scale = { values: LIKERT_7, low: "study.form.agreeLow", high: "stud
 const TRUE: Scale = { values: LIKERT_7, low: "study.form.trueLow", high: "study.form.trueHigh" };
 const MUCH: Scale = { values: LIKERT_5, low: "study.form.muchLow", high: "study.form.muchHigh" };
 
+const SCALE_SECTIONS = [
+  { field: "srbai", lead: "study.form.srbai.lead", items: SRBAI_ITEMS, scale: AGREE },
+  { field: "autonomy", lead: "study.form.autonomy.lead", items: AUTONOMY_ITEMS, scale: TRUE },
+  { field: "guilt", lead: "study.form.guilt.lead", items: GUILT_ITEMS, scale: MUCH },
+] as const;
+
 function Heading({ dir, children }: { dir: Dir; children: string }) {
   return (
-    <Text
-      dir={dir}
-      accessibilityRole="header"
-      style={{ fontFamily: "Manrope_700Bold", fontSize: 15, lineHeight: 22 }}
-      className="text-charcoal dark:text-neutral-100"
-    >
+    <Text dir={dir} accessibilityRole="header" style={manropeStyle(15, "bold", { lineHeight: 22 })} className="text-charcoal dark:text-neutral-100">
       {children}
     </Text>
   );
@@ -58,11 +61,7 @@ function Heading({ dir, children }: { dir: Dir; children: string }) {
 
 function ItemText({ dir, children }: { dir: Dir; children: string }) {
   return (
-    <Text
-      dir={dir}
-      style={{ fontFamily: "Manrope_500Medium", fontSize: 14, lineHeight: 20 }}
-      className="text-charcoal dark:text-neutral-200"
-    >
+    <Text dir={dir} style={manropeStyle(14, "medium", { lineHeight: 20 })} className="text-charcoal dark:text-neutral-200">
       {children}
     </Text>
   );
@@ -185,51 +184,23 @@ function StudyFormSheet({
             </Text>
           </View>
         ) : null}
-        <View style={{ gap: 14 }}>
-          <Heading dir={dir}>{s["study.form.srbai.lead"]}</Heading>
-          {SRBAI_ITEMS.map((key, index) => (
-            <ScaleItem
-              key={key}
-              dir={dir}
-              language={language}
-              s={s}
-              label={s[key]}
-              scale={AGREE}
-              value={answers.srbai[index] ?? null}
-              onChange={(value) => setAnswers((prev) => ({ ...prev, srbai: setAt(prev.srbai, index, value) }))}
-            />
-          ))}
-        </View>
-        <View style={{ gap: 14 }}>
-          <Heading dir={dir}>{s["study.form.autonomy.lead"]}</Heading>
-          {AUTONOMY_ITEMS.map((key, index) => (
-            <ScaleItem
-              key={key}
-              dir={dir}
-              language={language}
-              s={s}
-              label={s[key]}
-              scale={TRUE}
-              value={answers.autonomy[index] ?? null}
-              onChange={(value) => setAnswers((prev) => ({ ...prev, autonomy: setAt(prev.autonomy, index, value) }))}
-            />
-          ))}
-        </View>
-        <View style={{ gap: 14 }}>
-          <Heading dir={dir}>{s["study.form.guilt.lead"]}</Heading>
-          {GUILT_ITEMS.map((key, index) => (
-            <ScaleItem
-              key={key}
-              dir={dir}
-              language={language}
-              s={s}
-              label={s[key]}
-              scale={MUCH}
-              value={answers.guilt[index] ?? null}
-              onChange={(value) => setAnswers((prev) => ({ ...prev, guilt: setAt(prev.guilt, index, value) }))}
-            />
-          ))}
-        </View>
+        {SCALE_SECTIONS.map(({ field, lead, items, scale }) => (
+          <View key={field} style={{ gap: 14 }}>
+            <Heading dir={dir}>{s[lead]}</Heading>
+            {items.map((key, index) => (
+              <ScaleItem
+                key={key}
+                dir={dir}
+                language={language}
+                s={s}
+                label={s[key]}
+                scale={scale}
+                value={answers[field][index] ?? null}
+                onChange={(value) => setAnswers((prev) => ({ ...prev, [field]: setAt(prev[field], index, value) }))}
+              />
+            ))}
+          </View>
+        ))}
         <View style={{ gap: 14 }}>
           <Heading dir={dir}>{s["study.form.rules.lead"]}</Heading>
           {RULE_ITEMS.map((item, index) => {
@@ -291,23 +262,20 @@ export function StudyFormCard({
   cutoff: string;
 }) {
   const dir: Dir = language === "ar" ? "rtl" : "ltr";
-  const [due, setDue] = useState<{ wave: QuestionnaireWave; closes: LocalDate } | null>(null);
   const [sheet, setSheet] = useState(false);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<QuestionnaireSaveResult | "skipped" | null>(null);
-
-  useEffect(() => {
-    let live = true;
-    Promise.all([readStudyState(db), readStoredForms(db)])
-      .then(([state, forms]) => {
-        const wave = openWave(state, today, forms);
-        if (live) setDue(state && wave !== null ? { wave, closes: waveClosesOn(state.enrolledOn, wave) } : null);
-      })
-      .catch((error: unknown) => console.warn("[Study] Questionnaire state failed to load:", error));
-    return () => {
-      live = false;
-    };
-  }, [db, today]);
+  const due = useAsyncValue<{ wave: QuestionnaireWave; closes: LocalDate } | null>(
+    today,
+    async () => {
+      const [state, forms] = await Promise.all([readStudyState(db), readStoredForms(db)]);
+      const wave = openWave(state, today, forms);
+      return state && wave !== null ? { wave, closes: waveClosesOn(state.enrolledOn, wave) } : null;
+    },
+    null,
+    "[Study] Questionnaire state failed to load:",
+    db,
+  );
 
   const save = async (answers: QuestionnaireAnswers | null) => {
     if (!due) return;

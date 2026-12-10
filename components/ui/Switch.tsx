@@ -1,6 +1,7 @@
-import { Pressable, Animated, Platform, View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, Animated, Platform, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useSettings } from "@/lib/settings/context";
+import { manropeStyle } from "@/lib/ui/direction";
 import { useReducedMotionPreference } from "@/lib/ui/reduced-motion";
 
 type SwitchControlProps = {
@@ -135,22 +136,70 @@ type SwitchRowProps = SwitchControlProps & {
   label: string;
   hint?: string;
   className?: string;
+  labelClassName?: string;
+  hintClassName?: string;
+  labelSize?: number;
+  labelWeight?: "semibold" | "bold";
+  hintWeight?: "regular" | "medium";
+  hintLineHeight?: number;
   style?: StyleProp<ViewStyle>;
-  /** The row's text and a SwitchTrack, laid out by the caller. */
-  children: ReactNode;
+  /** Optional custom row content; when omitted, renders the standard label/hint + SwitchTrack row. */
+  children?: ReactNode;
 };
 
 /** A labelled row that is the switch, so its whole area is the target rather than the 24 px track. */
-export function SwitchRow({ label, hint, value, onValueChange, disabled, className, style, children }: SwitchRowProps) {
+export function SwitchRow({
+  label,
+  hint,
+  value,
+  onValueChange,
+  disabled,
+  className,
+  labelClassName,
+  hintClassName,
+  labelSize = 14,
+  labelWeight = "semibold",
+  hintWeight = "medium",
+  hintLineHeight,
+  style,
+  children,
+}: SwitchRowProps) {
+  const { isRTL } = useSettings();
+  const dir = isRTL ? "rtl" : "ltr";
+  const content = children ?? (
+    <>
+      <View className="min-w-0 flex-1">
+        <Text
+          className={labelClassName ?? `${hint ? "mb-1 " : ""}text-charcoal dark:text-neutral-200`}
+          style={manropeStyle(labelSize, labelWeight, { dir: isRTL })}
+        >
+          {label}
+        </Text>
+        {hint ? (
+          <Text
+            className={hintClassName ?? "text-warm-400 dark:text-neutral-400"}
+            style={manropeStyle(12, hintWeight, { dir: isRTL, lineHeight: hintLineHeight })}
+          >
+            {hint}
+          </Text>
+        ) : null}
+      </View>
+      <SwitchTrack value={value} disabled={disabled} />
+    </>
+  );
   return (
     <Pressable
       {...switchControlProps({ value, onValueChange, disabled })}
       accessibilityLabel={label}
       accessibilityHint={hint}
-      className={className}
-      style={style}
+      className={children ? className : (className ?? "items-center justify-between gap-3")}
+      style={
+        children
+          ? style
+          : [{ direction: dir, flexDirection: "row", minHeight: 44 }, style]
+      }
     >
-      {children}
+      {content}
     </Pressable>
   );
 }

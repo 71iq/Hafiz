@@ -14,7 +14,7 @@ import {
   type PublicPageLink,
 } from "@/lib/public-pages/content";
 import { useSettings } from "@/lib/settings/context";
-import { textStartStyle } from "@/lib/ui/direction";
+import { manropeStyle, rtlTextStyle } from "@/lib/ui/direction";
 
 const PUBLIC_PAGE_TABS: PublicPageKey[] = ["about", "privacy", "terms", "credits"];
 /** Readable line length for paragraphs, even on wide screens. */
@@ -59,7 +59,7 @@ export function PublicPage({ page }: { page: PublicPageKey }) {
   const accent = isDark ? "#2dd4bf" : "#0d9488";
   const muted = isDark ? "#a3a3a3" : "#8B8178";
   const showContents = content.sections.length >= TABLE_OF_CONTENTS_MIN_SECTIONS;
-  const textDirection = { ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" } as const;
+  const textDirection = rtlTextStyle(isRTL);
   const webCursor = Platform.OS === "web" ? ({ cursor: "pointer" } as object) : null;
 
   useEffect(() => {
@@ -127,7 +127,7 @@ export function PublicPage({ page }: { page: PublicPageKey }) {
               style={({ pressed }) => ({ opacity: pressed ? 0.72 : 1, ...webCursor })}
             >
               <BackIcon size={17} color={muted} />
-              <Text className="text-warm-700 dark:text-neutral-300" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>
+              <Text className="text-warm-700 dark:text-neutral-300" style={manropeStyle(13, "semibold")}>
                 {canGoBack || fromSettings ? labels.back : labels.backToHafiz}
               </Text>
             </Pressable>
@@ -140,7 +140,7 @@ export function PublicPage({ page }: { page: PublicPageKey }) {
                   className="min-h-11 items-center justify-center rounded-full bg-primary-accent px-4"
                   style={({ pressed }) => ({ opacity: pressed ? 0.72 : 1, ...webCursor })}
                 >
-                  <Text className="text-white" style={{ fontFamily: "Manrope_700Bold", fontSize: 13 }}>
+                  <Text className="text-white" style={manropeStyle(13, "bold")}>
                     {labels.home}
                   </Text>
                 </Pressable>
@@ -153,21 +153,18 @@ export function PublicPage({ page }: { page: PublicPageKey }) {
                 style={({ pressed }) => ({ opacity: pressed ? 0.72 : 1, ...webCursor })}
               >
                 <Globe2 size={16} color={accent} />
-                <Text className="text-primary-accent dark:text-primary-bright" style={{ fontFamily: "Manrope_700Bold", fontSize: 13 }}>
+                <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(13, "bold")}>
                   {labels.language}
                 </Text>
               </Pressable>
             </View>
           </View>
 
-          <PublicPageTabs activePage={page} isDark={isDark} isRTL={isRTL} language={language} onChange={switchPage} width={width} />
+          <PublicPageTabs activePage={page} onChange={switchPage} width={width} />
 
           <View className="mb-10">
             {content.eyebrow ? (
-              <Text
-                className="mb-4 text-primary-accent dark:text-primary-bright"
-                style={{ fontFamily: "Manrope_700Bold", fontSize: 12, ...textDirection }}
-              >
+              <Text className="mb-4 text-primary-accent dark:text-primary-bright" style={manropeStyle(12, "bold", { dir: isRTL })}>
                 {content.eyebrow}
               </Text>
             ) : null}
@@ -180,12 +177,12 @@ export function PublicPage({ page }: { page: PublicPageKey }) {
             </Text>
             <Text
               className="mt-5 text-warm-600 dark:text-neutral-400"
-              style={{ fontFamily: "Manrope_400Regular", fontSize: 17, lineHeight: 28, maxWidth: PUBLIC_TEXT_MAX_WIDTH, ...textDirection }}
+              style={[manropeStyle(17, "regular", { dir: isRTL, lineHeight: 28 }), { maxWidth: PUBLIC_TEXT_MAX_WIDTH }]}
             >
               {content.description}
             </Text>
             {content.lastUpdated ? (
-              <Text className="mt-4 text-warm-500 dark:text-neutral-400" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13, ...textDirection }}>
+              <Text className="mt-4 text-warm-500 dark:text-neutral-400" style={manropeStyle(13, "semibold", { dir: isRTL })}>
                 {content.lastUpdated}
               </Text>
             ) : null}
@@ -193,7 +190,7 @@ export function PublicPage({ page }: { page: PublicPageKey }) {
 
           {showContents ? (
             <View className="mb-8 rounded-3xl bg-surface-low px-5 py-4 dark:bg-surface-dark-low" accessibilityRole="list">
-              <Text className="mb-2 text-charcoal dark:text-neutral-100" style={{ fontFamily: "Manrope_700Bold", fontSize: 15, ...textDirection }}>
+              <Text className="mb-2 text-charcoal dark:text-neutral-100" style={manropeStyle(15, "bold", { dir: isRTL })}>
                 {labels.contents}
               </Text>
               {content.sections.map((section) => (
@@ -204,7 +201,7 @@ export function PublicPage({ page }: { page: PublicPageKey }) {
                   className="min-h-11 justify-center"
                   style={({ pressed }) => ({ opacity: pressed ? 0.72 : 1, ...webCursor })}
                 >
-                  <Text className="text-primary-accent dark:text-primary-bright" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14, ...textDirection }}>
+                  <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(14, "semibold", { dir: isRTL })}>
                     {section.title}
                   </Text>
                 </Pressable>
@@ -227,18 +224,14 @@ export function PublicPage({ page }: { page: PublicPageKey }) {
                   sectionOffsets.current.set(section.id, event.nativeEvent.layout.y);
                 }}
               >
-                <Text
-                  accessibilityRole="header"
-                  className="text-charcoal dark:text-neutral-100"
-                  style={{ fontFamily: "Manrope_700Bold", fontSize: 20, lineHeight: 28, ...textDirection }}
-                >
+                <Text accessibilityRole="header" className="text-charcoal dark:text-neutral-100" style={manropeStyle(20, "bold", { dir: isRTL, lineHeight: 28 })}>
                   {section.title}
                 </Text>
                 {section.body?.map((paragraph) => (
                   <Text
                     key={paragraph}
                     className="mt-4 text-warm-700 dark:text-neutral-300"
-                    style={{ fontFamily: "Manrope_400Regular", fontSize: 15, lineHeight: 25, maxWidth: PUBLIC_TEXT_MAX_WIDTH, ...textDirection }}
+                    style={[manropeStyle(15, "regular", { dir: isRTL, lineHeight: 25 }), { maxWidth: PUBLIC_TEXT_MAX_WIDTH }]}
                   >
                     {paragraph}
                   </Text>
@@ -247,13 +240,10 @@ export function PublicPage({ page }: { page: PublicPageKey }) {
                   <View className="mt-4 gap-2" style={{ maxWidth: PUBLIC_TEXT_MAX_WIDTH }}>
                     {section.bullets.map((bullet) => (
                       <View key={bullet} className="gap-3" style={{ flexDirection: "row" }}>
-                        <Text className="text-primary-accent dark:text-primary-bright" style={{ fontFamily: "Manrope_700Bold", fontSize: 15, lineHeight: 24 }}>
+                        <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(15, "bold", { lineHeight: 24 })}>
                           •
                         </Text>
-                        <Text
-                          className="flex-1 text-warm-700 dark:text-neutral-300"
-                          style={{ fontFamily: "Manrope_400Regular", fontSize: 15, lineHeight: 24, ...textDirection }}
-                        >
+                        <Text className="flex-1 text-warm-700 dark:text-neutral-300" style={manropeStyle(15, "regular", { dir: isRTL, lineHeight: 24 })}>
                           {bullet}
                         </Text>
                       </View>
@@ -274,7 +264,7 @@ export function PublicPage({ page }: { page: PublicPageKey }) {
                           className="min-h-11 flex-row items-center gap-2 rounded-full bg-surface-high px-4 dark:bg-surface-dark-high"
                           style={({ pressed }) => ({ opacity: pressed ? 0.72 : 1, ...webCursor })}
                         >
-                          <Text className="text-primary-accent dark:text-primary-bright" style={{ fontFamily: "Manrope_700Bold", fontSize: 13 }}>
+                          <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(13, "bold")}>
                             {link.label}
                           </Text>
                           {link.external ? <ExternalLink size={14} color={accent} /> : null}
@@ -285,11 +275,11 @@ export function PublicPage({ page }: { page: PublicPageKey }) {
                 ) : null}
                 {emailFallback?.sectionId === section.id ? (
                   <View className="mt-4 gap-3 rounded-2xl bg-surface px-4 py-3 dark:bg-surface-dark" accessibilityLiveRegion="polite">
-                    <Text className="text-warm-700 dark:text-neutral-300" style={{ fontFamily: "Manrope_500Medium", fontSize: 13, lineHeight: 20, ...textDirection }}>
+                    <Text className="text-warm-700 dark:text-neutral-300" style={manropeStyle(13, "medium", { dir: isRTL, lineHeight: 20 })}>
                       {labels.emailFailed}
                     </Text>
                     <View className="items-center justify-between gap-3" style={{ flexDirection: "row", flexWrap: "wrap" }}>
-                      <Text selectable className="text-charcoal dark:text-neutral-100" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14, writingDirection: "ltr" }}>
+                      <Text selectable className="text-charcoal dark:text-neutral-100" style={manropeStyle(14, "semibold", { dir: false, align: "none" })}>
                         {emailFallback.address}
                       </Text>
                       <Pressable
@@ -300,7 +290,7 @@ export function PublicPage({ page }: { page: PublicPageKey }) {
                         style={({ pressed }) => ({ opacity: pressed ? 0.72 : 1, ...webCursor })}
                       >
                         <Copy size={14} color={accent} />
-                        <Text className="text-primary-accent dark:text-primary-bright" style={{ fontFamily: "Manrope_700Bold", fontSize: 13 }}>
+                        <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(13, "bold")}>
                           {labels.copyEmail}
                         </Text>
                       </Pressable>
@@ -319,19 +309,14 @@ export function PublicPage({ page }: { page: PublicPageKey }) {
 
 function PublicPageTabs({
   activePage,
-  isDark,
-  isRTL,
-  language,
   onChange,
   width,
 }: {
   activePage: PublicPageKey;
-  isDark: boolean;
-  isRTL: boolean;
-  language: "en" | "ar";
   onChange: (page: PublicPageKey) => void;
   width: number;
 }) {
+  const { isDark, isRTL, uiLanguage: language } = useSettings();
   const isCompact = width < 520;
   const inactiveTextColor = isDark ? "#d4d4d4" : "#4D4540";
   const activeTextColor = isDark ? "#f5f5f5" : "#1F2933";
@@ -364,12 +349,7 @@ function PublicPageTabs({
             <Text
               className="text-center"
               numberOfLines={isCompact ? 2 : 1}
-              style={{
-                color: selected ? activeTextColor : inactiveTextColor,
-                fontFamily: "Manrope_700Bold",
-                fontSize: isCompact ? 12 : 13,
-                writingDirection: isRTL ? "rtl" : "ltr",
-              }}
+              style={manropeStyle(isCompact ? 12 : 13, "bold", { dir: isRTL, align: "center", color: selected ? activeTextColor : inactiveTextColor })}
             >
               {PUBLIC_PAGE_CONTENT[tab][language].tabLabel}
             </Text>

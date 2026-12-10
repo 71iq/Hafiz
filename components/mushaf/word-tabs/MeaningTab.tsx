@@ -16,7 +16,9 @@ import { DiscardChangesDialog, isEditableTextDirty, useDiscardGuard } from "@/co
 import { addMeaningCard, fetchMeaningCardDue, isMeaningCardSaved } from "@/lib/fsrs/queries";
 import { isAchievementUnlocked } from "@/lib/achievements/queries";
 import { formatDays } from "@/lib/i18n/count";
+import { manropeStyle } from "@/lib/ui/direction";
 import { useDelayedLoading } from "./use-delayed-loading";
+import { WordTabEmpty, WordTabLoading } from "./word-tab-state";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -225,13 +227,7 @@ export function MeaningTab({ surah, ayah, wordPos, arMeaning, onMeaningChange }:
     }
   };
 
-  if (pending) {
-    return (
-      <View className="py-6 items-center">
-        {showLoading ? <Text className="text-warm-500 dark:text-neutral-400 text-sm">{s.loading}</Text> : null}
-      </View>
-    );
-  }
+  if (pending) return <WordTabLoading show={showLoading} label={s.loading} />;
 
   const reviewNote = (() => {
     if (!savedToVocab || !reviewDue) return null;
@@ -243,366 +239,246 @@ export function MeaningTab({ surah, ayah, wordPos, arMeaning, onMeaningChange }:
       : interpolate(s.wordMeaningNextReview, { duration: formatDays(days, isArabicMode ? "ar" : "en") });
   })();
 
-  if (isArabicMode) {
-    if (!arMeaning?.meaning) {
-      return (
-        <View className="py-4 px-1">
-          {wordArabic && (
-            <Text
-              className="text-2xl text-charcoal dark:text-neutral-100 mb-3"
-              style={{ writingDirection: "rtl", textAlign: "right", fontWeight: "600" }}
-            >
-              {wordArabic}
-            </Text>
-          )}
-          <Text
-            className="text-warm-500 dark:text-neutral-400 text-sm"
-            style={{ writingDirection: "rtl", textAlign: "right", fontFamily: "Manrope_500Medium", lineHeight: 22 }}
-          >
-            {s.noWordMeaningFallback}
-          </Text>
-          <TextInput
-            value={customMeaningDraft}
-            onChangeText={setCustomMeaningDraft}
-            placeholder={s.customWordMeaningPlaceholder}
-            placeholderTextColor={isDark ? "#737373" : themeColors.surfaceDim}
-            multiline
-            className="mt-4 min-h-[92px] rounded-2xl bg-surface dark:bg-surface-dark px-4 py-3 text-charcoal dark:text-neutral-100"
-            style={{
-              fontFamily: "Manrope_400Regular",
-              fontSize: 15,
-              lineHeight: 24,
-              textAlign: "right",
-              textAlignVertical: "top",
-              writingDirection: "rtl",
-            }}
-          />
-          <MutedLine isRTL label={s.wordMeaningPrivate} />
-          <CustomMeaningButton
-            saving={customMeaningSaving}
-            disabled={!customMeaningDraft.trim()}
-            onPress={saveCustomMeaning}
-            label={
-              customMeaningSaving
-                ? s.customWordMeaningSaving
-                : customMeaningError
-                  ? s.wordMeaningRetry
-                  : s.saveCustomWordMeaning
-            }
-            isRTL={isRTL}
-          />
-          {customMeaningError && <SaveErrorText isRTL={isRTL} label={s.customWordMeaningFailed} />}
-        </View>
-      );
-    }
+  const vocabFooter = (
+    <>
+      <MeaningPillButton
+        onPress={saveToVocab}
+        disabled={savedToVocab || savingToVocab}
+        busy={savingToVocab}
+        label={savedToVocab ? s.addedToVocab : savingToVocab ? s.addingToVocab : s.addToVocab}
+        alignSelf
+        className={`mt-4 px-4 py-2 ${savedToVocab ? "bg-primary-accent/10 dark:bg-primary-bright/10" : "bg-surface-high dark:bg-surface-dark-high"}`}
+        textClassName="text-primary-accent dark:text-primary-bright"
+        opacity={savedToVocab ? 0.8 : savingToVocab ? 0.7 : 1}
+        icon={
+          savingToVocab ? (
+            <ActivityIndicator size="small" color="#0d9488" />
+          ) : savedToVocab ? (
+            <Check size={14} color="#0d9488" />
+          ) : (
+            <BookmarkPlus size={14} color="#0d9488" />
+          )
+        }
+      />
+      {saveError && <StatusLine tone="error" label={s.addToVocabFailed} />}
+      {firstVocabWord ? <StatusLine label={s.homeVocabAdded} /> : null}
+      {reviewNote ? <StatusLine label={reviewNote} /> : null}
+    </>
+  );
 
+  const renderMeaningInput = (extraClassName: string, opts?: { accessibilityLabel?: string; autoFocus?: boolean }) => (
+    <TextInput
+      value={customMeaningDraft}
+      onChangeText={setCustomMeaningDraft}
+      placeholder={s.customWordMeaningPlaceholder}
+      placeholderTextColor={isDark ? "#737373" : themeColors.surfaceDim}
+      accessibilityLabel={opts?.accessibilityLabel}
+      multiline
+      autoFocus={opts?.autoFocus}
+      className={`${extraClassName} min-h-[92px] rounded-2xl bg-surface dark:bg-surface-dark px-4 py-3 text-charcoal dark:text-neutral-100`}
+      style={[manropeStyle(15, "regular", { dir: "rtl", lineHeight: 24 }), { textAlignVertical: "top" }]}
+    />
+  );
+
+  const renderSaveButton = (disabled: boolean, label: string) => (
+    <MeaningPillButton
+      busy={customMeaningSaving}
+      disabled={disabled || customMeaningSaving}
+      onPress={saveCustomMeaning}
+      label={customMeaningSaving ? s.customWordMeaningSaving : label}
+      alignSelf
+      className="mt-3 px-4 py-2 bg-primary-accent dark:bg-primary-bright"
+      textClassName="text-white"
+      opacity={disabled ? 0.45 : customMeaningSaving ? 0.7 : 1}
+      icon={customMeaningSaving ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Save size={14} color="#FFFFFF" />}
+    />
+  );
+
+  if (isArabicMode) {
+    const arWord = arMeaning?.meaning ? arMeaning.word : wordArabic;
     return (
       <View className="py-4 px-1">
-        {arMeaning.word && (
+        {arWord ? (
           <Text
             className="text-2xl text-charcoal dark:text-neutral-100 mb-3"
             style={{ writingDirection: "rtl", textAlign: "right", fontWeight: "600" }}
           >
-            {arMeaning.word}
-          </Text>
-        )}
-        {customShown ? (
-          <Text
-            className="mb-1 text-xs text-warm-500 dark:text-neutral-400"
-            style={{ writingDirection: "rtl", textAlign: "right", fontFamily: "Manrope_600SemiBold" }}
-          >
-            {s.customWordMeaningYours}
+            {arWord}
           </Text>
         ) : null}
-        {customShown && editingCustom ? (
+        {!arMeaning?.meaning ? (
           <>
-            <TextInput
-              value={customMeaningDraft}
-              onChangeText={setCustomMeaningDraft}
-              placeholder={s.customWordMeaningPlaceholder}
-              placeholderTextColor={isDark ? "#737373" : themeColors.surfaceDim}
-              accessibilityLabel={s.customWordMeaningEditLabel}
-              multiline
-              autoFocus
-              className="min-h-[92px] rounded-2xl bg-surface dark:bg-surface-dark px-4 py-3 text-charcoal dark:text-neutral-100"
-              style={{
-                fontFamily: "Manrope_400Regular",
-                fontSize: 15,
-                lineHeight: 24,
-                textAlign: "right",
-                textAlignVertical: "top",
-                writingDirection: "rtl",
-              }}
-            />
-            <View className={`mt-1 flex-wrap items-center gap-2 ${isRTL ? "self-end flex-row-reverse" : "self-start flex-row"}`}>
-              <CustomMeaningButton
-                saving={customMeaningSaving}
-                disabled={!customMeaningDraft.trim() || !editDirty}
-                onPress={saveCustomMeaning}
-                label={customMeaningSaving ? s.customWordMeaningSaving : s.saveCustomWordMeaning}
-                isRTL={isRTL}
-              />
-              <CustomMeaningAction
-                label={s.customWordMeaningCancelEdit}
-                onPress={cancelEditingCustom}
-                disabled={customMeaningSaving}
-                isRTL={isRTL}
-              />
-            </View>
-            {customMeaningError && <SaveErrorText isRTL={isRTL} label={s.customWordMeaningFailed} />}
-            <DiscardChangesDialog {...discardGuard.dialogProps} />
+            <Text
+              className="text-warm-500 dark:text-neutral-400 text-sm"
+              style={manropeStyle(14, "medium", { dir: "rtl", lineHeight: 22 })}
+            >
+              {s.noWordMeaningFallback}
+            </Text>
+            {renderMeaningInput("mt-4")}
+            <StatusLine dir="rtl" label={s.wordMeaningPrivate} />
+            {renderSaveButton(!customMeaningDraft.trim(), customMeaningError ? s.wordMeaningRetry : s.saveCustomWordMeaning)}
+            {customMeaningError && <StatusLine tone="error" label={s.customWordMeaningFailed} />}
           </>
         ) : (
-          <Text
-            className="text-base text-charcoal dark:text-neutral-200 leading-8"
-            style={{ writingDirection: "rtl", textAlign: "right" }}
-          >
-            {arMeaning.meaning}
-          </Text>
-        )}
-        {customShown && !editingCustom ? (
-          <View className={`mt-2 flex-wrap items-center gap-2 ${isRTL ? "self-end flex-row-reverse" : "self-start flex-row"}`}>
-            <CustomMeaningAction
-              label={s.customWordMeaningEdit}
-              accessibilityLabel={s.customWordMeaningEditLabel}
-              icon={<Pencil size={14} color={isDark ? "#d4d4d4" : "#5c4a3a"} />}
-              onPress={startEditingCustom}
-              isRTL={isRTL}
-            />
-            {customShown.custom_created_at ? (
-              <CustomMeaningAction
-                label={s.customWordMeaningDelete}
-                accessibilityLabel={s.customWordMeaningDeleteLabel}
-                icon={<Trash2 size={14} color={isDark ? "#f87171" : "#dc2626"} />}
-                onPress={() => {
-                  setDeleteError(false);
-                  setDeleteOpen(true);
-                }}
-                isRTL={isRTL}
-                destructive
-              />
+          <>
+            {customShown ? (
+              <Text className="mb-1 text-xs text-warm-500 dark:text-neutral-400" style={manropeStyle(12, "semibold", { dir: "rtl" })}>
+                {s.customWordMeaningYours}
+              </Text>
             ) : null}
-          </View>
-        ) : null}
-        <ConfirmDialog
-          visible={deleteOpen && !!customShown}
-          title={s.customWordMeaningDeleteTitle}
-          message={
-            arMeaning.word
-              ? interpolate(s.customWordMeaningDeleteMessage, { word: arMeaning.word })
-              : s.customWordMeaningDeleteMessageNoWord
-          }
-          cancelLabel={s.customWordMeaningCancelEdit}
-          confirmLabel={deleting ? s.customWordMeaningDeleting : s.customWordMeaningDelete}
-          destructive
-          confirmLoading={deleting}
-          error={deleteError ? s.customWordMeaningDeleteFailed : null}
-          isDark={isDark}
-          isRTL={isRTL}
-          onCancel={() => setDeleteOpen(false)}
-          onConfirm={confirmDeleteCustom}
-        />
-        {arMeaning.source === "bundled" ? <MutedLine isRTL label={s.wordMeaningSource} /> : null}
-        <SaveToVocabButton
-          saved={savedToVocab}
-          saving={savingToVocab}
-          onPress={saveToVocab}
-          label={savedToVocab ? s.addedToVocab : savingToVocab ? s.addingToVocab : s.addToVocab}
-          isRTL={isRTL}
-        />
-        {saveError && <SaveErrorText isRTL={isRTL} label={s.addToVocabFailed} />}
-        {firstVocabWord ? <MutedLine isRTL={isRTL} label={s.homeVocabAdded} /> : null}
-        {reviewNote ? <MutedLine isRTL={isRTL} label={reviewNote} /> : null}
+            {customShown && editingCustom ? (
+              <>
+                {renderMeaningInput("", { accessibilityLabel: s.customWordMeaningEditLabel, autoFocus: true })}
+                <View className={`mt-1 flex-wrap items-center gap-2 ${isRTL ? "self-end flex-row-reverse" : "self-start flex-row"}`}>
+                  {renderSaveButton(!customMeaningDraft.trim() || !editDirty, s.saveCustomWordMeaning)}
+                  <MeaningPillButton
+                    label={s.customWordMeaningCancelEdit}
+                    onPress={cancelEditingCustom}
+                    disabled={customMeaningSaving}
+                    className="mt-3 min-h-11 bg-surface-high px-4 dark:bg-surface-dark-high"
+                    textClassName="text-charcoal dark:text-neutral-200"
+                    opacity={customMeaningSaving ? 0.45 : 1}
+                  />
+                </View>
+                {customMeaningError && <StatusLine tone="error" label={s.customWordMeaningFailed} />}
+                <DiscardChangesDialog {...discardGuard.dialogProps} />
+              </>
+            ) : (
+              <Text className="text-base text-charcoal dark:text-neutral-200 leading-8" style={{ writingDirection: "rtl", textAlign: "right" }}>
+                {arMeaning.meaning}
+              </Text>
+            )}
+            {customShown && !editingCustom ? (
+              <View className={`mt-2 flex-wrap items-center gap-2 ${isRTL ? "self-end flex-row-reverse" : "self-start flex-row"}`}>
+                <MeaningPillButton
+                  label={s.customWordMeaningEdit}
+                  accessibilityLabel={s.customWordMeaningEditLabel}
+                  icon={<Pencil size={14} color={isDark ? "#d4d4d4" : "#5c4a3a"} />}
+                  onPress={startEditingCustom}
+                  className="mt-3 min-h-11 bg-surface-high px-4 dark:bg-surface-dark-high"
+                  textClassName="text-charcoal dark:text-neutral-200"
+                />
+                {customShown.custom_created_at ? (
+                  <MeaningPillButton
+                    label={s.customWordMeaningDelete}
+                    accessibilityLabel={s.customWordMeaningDeleteLabel}
+                    icon={<Trash2 size={14} color={isDark ? "#f87171" : "#dc2626"} />}
+                    onPress={() => {
+                      setDeleteError(false);
+                      setDeleteOpen(true);
+                    }}
+                    className="mt-3 min-h-11 bg-surface-high px-4 dark:bg-surface-dark-high"
+                    textClassName="text-red-600 dark:text-red-400"
+                  />
+                ) : null}
+              </View>
+            ) : null}
+            <ConfirmDialog
+              visible={deleteOpen && !!customShown}
+              title={s.customWordMeaningDeleteTitle}
+              message={
+                arMeaning.word
+                  ? interpolate(s.customWordMeaningDeleteMessage, { word: arMeaning.word })
+                  : s.customWordMeaningDeleteMessageNoWord
+              }
+              cancelLabel={s.customWordMeaningCancelEdit}
+              confirmLabel={deleting ? s.customWordMeaningDeleting : s.customWordMeaningDelete}
+              destructive
+              confirmLoading={deleting}
+              error={deleteError ? s.customWordMeaningDeleteFailed : null}
+              isDark={isDark}
+              isRTL={isRTL}
+              onCancel={() => setDeleteOpen(false)}
+              onConfirm={confirmDeleteCustom}
+            />
+            {arMeaning.source === "bundled" ? <StatusLine dir="rtl" label={s.wordMeaningSource} /> : null}
+            {vocabFooter}
+          </>
+        )}
       </View>
     );
   }
 
   if (!enData || (!enData.wordArabic && !enData.translationEn)) {
-    return (
-      <View className="py-6 items-center">
-        <Text className="text-warm-500 dark:text-neutral-400 text-sm">
-          {s.noMeaningData}
-        </Text>
-      </View>
-    );
+    return <WordTabEmpty label={s.noMeaningData} />;
   }
 
   return (
     <View className="py-4 px-1">
       {enData.wordArabic && (
         <View className="mb-4 items-center">
-          <Text
-            className="text-3xl text-charcoal dark:text-neutral-100 font-semibold"
-            style={{ writingDirection: "rtl" }}
-          >
+          <Text className="text-3xl text-charcoal dark:text-neutral-100 font-semibold" style={{ writingDirection: "rtl" }}>
             {enData.wordArabic}
           </Text>
           {enData.transliteration && (
-            <Text className="text-sm text-warm-400 dark:text-neutral-500 mt-1 italic">
-              {enData.transliteration}
-            </Text>
+            <Text className="text-sm text-warm-400 dark:text-neutral-500 mt-1 italic">{enData.transliteration}</Text>
           )}
         </View>
       )}
-
       {enData.translationEn && (
-        <Text
-          className="text-lg text-charcoal dark:text-neutral-100"
-          style={{ fontFamily: "Manrope_600SemiBold", lineHeight: 28 }}
-        >
+        <Text className="text-lg text-charcoal dark:text-neutral-100" style={manropeStyle(18, "semibold", { lineHeight: 28 })}>
           {enData.translationEn}
         </Text>
       )}
-      <SaveToVocabButton
-        saved={savedToVocab}
-        saving={savingToVocab}
-        onPress={saveToVocab}
-        label={savedToVocab ? s.addedToVocab : savingToVocab ? s.addingToVocab : s.addToVocab}
-        isRTL={isRTL}
-      />
-      {saveError && <SaveErrorText isRTL={isRTL} label={s.addToVocabFailed} />}
-      {firstVocabWord ? <MutedLine isRTL={isRTL} label={s.homeVocabAdded} /> : null}
-      {reviewNote ? <MutedLine isRTL={isRTL} label={reviewNote} /> : null}
+      {vocabFooter}
     </View>
   );
 }
 
-function CustomMeaningButton({
-  saving,
-  disabled,
-  onPress,
-  label,
-  isRTL,
-}: {
-  saving: boolean;
-  disabled: boolean;
-  onPress: () => void;
-  label: string;
-  isRTL: boolean;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled || saving}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      aria-busy={saving}
-      className={`mt-3 items-center gap-2 rounded-full px-4 py-2 ${isRTL ? "self-end flex-row-reverse" : "self-start flex-row"} bg-primary-accent dark:bg-primary-bright`}
-      style={({ pressed }) => ({
-        transform: [{ scale: pressed ? 0.98 : 1 }],
-        opacity: disabled ? 0.45 : saving ? 0.7 : 1,
-      })}
-    >
-      {saving ? (
-        <ActivityIndicator size="small" color="#FFFFFF" />
-      ) : (
-        <Save size={14} color="#FFFFFF" />
-      )}
-      <Text className="text-white" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
-
-function CustomMeaningAction({
+function MeaningPillButton({
   label,
   accessibilityLabel,
   icon,
   onPress,
   disabled = false,
-  destructive = false,
-  isRTL,
+  busy = false,
+  alignSelf = false,
+  className,
+  textClassName,
+  opacity = 1,
 }: {
   label: string;
   accessibilityLabel?: string;
   icon?: ReactNode;
   onPress: () => void;
   disabled?: boolean;
-  destructive?: boolean;
-  isRTL: boolean;
+  busy?: boolean;
+  alignSelf?: boolean;
+  className: string;
+  textClassName: string;
+  opacity?: number;
 }) {
+  const { isRTL } = useSettings();
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ disabled }}
-      className={`mt-3 min-h-11 items-center gap-2 rounded-full bg-surface-high px-4 dark:bg-surface-dark-high ${
+      accessibilityState={busy ? undefined : { disabled }}
+      aria-busy={busy || undefined}
+      className={`items-center gap-2 rounded-full ${alignSelf ? (isRTL ? "self-end " : "self-start ") : ""}${
         isRTL ? "flex-row-reverse" : "flex-row"
-      }`}
-      style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.98 : 1 }], opacity: disabled ? 0.45 : 1 })}
+      } ${className}`}
+      style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.98 : 1 }], opacity })}
     >
       {icon}
-      <Text
-        className={destructive ? "text-red-600 dark:text-red-400" : "text-charcoal dark:text-neutral-200"}
-        style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}
-      >
+      <Text className={textClassName} style={manropeStyle(13, "semibold")}>
         {label}
       </Text>
     </Pressable>
   );
 }
 
-function SaveToVocabButton({
-  saved,
-  saving,
-  onPress,
-  label,
-  isRTL,
-}: {
-  saved: boolean;
-  saving: boolean;
-  onPress: () => void;
-  label: string;
-  isRTL: boolean;
-}) {
+function StatusLine({ label, tone = "muted", dir }: { label: string; tone?: "muted" | "error"; dir?: "rtl" | "ltr" }) {
+  const { isRTL } = useSettings();
+  const rtl = dir ? dir === "rtl" : isRTL;
   return (
-    <Pressable
-      onPress={onPress}
-      disabled={saved || saving}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      aria-busy={saving}
-      className={`mt-4 items-center gap-2 rounded-full px-4 py-2 ${isRTL ? "self-end flex-row-reverse" : "self-start flex-row"} ${
-        saved ? "bg-primary-accent/10 dark:bg-primary-bright/10" : "bg-surface-high dark:bg-surface-dark-high"
+    <Text
+      className={`mt-2 ${tone === "error" ? "text-xs text-red-600 dark:text-red-400" : "text-warm-500 dark:text-neutral-400"} ${
+        rtl ? "self-end text-right" : "self-start text-left"
       }`}
-      style={({ pressed }) => ({
-        transform: [{ scale: pressed ? 0.98 : 1 }],
-        opacity: saved ? 0.8 : saving ? 0.7 : 1,
-      })}
-    >
-      {saving ? (
-        <ActivityIndicator size="small" color="#0d9488" />
-      ) : saved ? (
-        <Check size={14} color="#0d9488" />
-      ) : (
-        <BookmarkPlus size={14} color="#0d9488" />
-      )}
-      <Text className="text-primary-accent dark:text-primary-bright" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
-
-function MutedLine({ isRTL, label }: { isRTL: boolean; label: string }) {
-  return (
-    <Text
-      className={`mt-2 text-warm-500 dark:text-neutral-400 ${isRTL ? "self-end text-right" : "self-start text-left"}`}
-      style={{ fontFamily: "Manrope_500Medium", fontSize: 12, lineHeight: 18, writingDirection: isRTL ? "rtl" : "ltr" }}
-    >
-      {label}
-    </Text>
-  );
-}
-
-function SaveErrorText({ isRTL, label }: { isRTL: boolean; label: string }) {
-  return (
-    <Text
-      className={`mt-2 text-xs text-red-600 dark:text-red-400 ${isRTL ? "self-end text-right" : "self-start text-left"}`}
-      style={{ fontFamily: "Manrope_500Medium" }}
+      style={manropeStyle(12, "medium", tone === "muted" ? { dir: rtl, lineHeight: 18 } : undefined)}
     >
       {label}
     </Text>

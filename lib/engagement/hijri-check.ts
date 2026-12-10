@@ -7,6 +7,7 @@
  */
 import { z } from "zod";
 import { putUserSetting, writeUserSetting } from "@/lib/database/user-settings";
+import { readUserSettingJson } from "@/lib/database/setting-reads";
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import type { LocalDate } from "@/lib/habit/dates";
 import { HABIT_SETTING_KEYS, readHabitSettings } from "@/lib/habit/settings";
@@ -50,17 +51,7 @@ export function hijriCheckDue(
 }
 
 async function readAnswered(db: DatabaseExecutor): Promise<string[]> {
-  const row = await db.getFirstAsync<{ value: string }>(
-    "SELECT value FROM user_settings WHERE key = ? AND deleted_at IS NULL",
-    [HIJRI_CHECK_KEY],
-  );
-  if (!row?.value) return [];
-  try {
-    const parsed = answeredSchema.safeParse(JSON.parse(row.value));
-    return parsed.success ? parsed.data : [];
-  } catch {
-    return [];
-  }
+  return (await readUserSettingJson(db, HIJRI_CHECK_KEY, answeredSchema)) ?? [];
 }
 
 export async function loadHijriCheck(

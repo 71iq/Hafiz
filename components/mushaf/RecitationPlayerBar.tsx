@@ -6,7 +6,7 @@ import { audioFailureMessage, formatAudioReference } from "@/lib/audio/labels";
 import { useStrings } from "@/lib/i18n/useStrings";
 import { getReciterById } from "@/lib/quran-foundation/recitations";
 import { useSettings } from "@/lib/settings/context";
-import { textStartStyle } from "@/lib/ui/direction";
+import { manropeStyle } from "@/lib/ui/direction";
 
 type Props = {
   /** Distance from the bottom of the reader, above the page rail when it shows. */
@@ -160,24 +160,14 @@ export function RecitationPlayerBar({
           <Text
             className="text-charcoal dark:text-neutral-100"
             numberOfLines={1}
-            style={{
-              fontFamily: "Manrope_700Bold",
-              fontSize: 14,
-              ...textStartStyle(isRTL),
-              writingDirection: isRTL ? "rtl" : "ltr",
-            }}
+            style={manropeStyle(14, "bold", { dir: isRTL })}
           >
             {reference}
           </Text>
           <Text
             className={status === "error" ? "text-red-600 dark:text-red-400" : "text-warm-500 dark:text-neutral-400"}
             numberOfLines={status === "error" ? 2 : 1}
-            style={{
-              fontFamily: "Manrope_500Medium",
-              fontSize: 12,
-              ...textStartStyle(isRTL),
-              writingDirection: isRTL ? "rtl" : "ltr",
-            }}
+            style={manropeStyle(12, "medium", { dir: isRTL })}
           >
             {detail}
           </Text>

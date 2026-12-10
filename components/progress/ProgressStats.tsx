@@ -4,7 +4,7 @@ import { ChevronDown, ChevronUp, Info } from "lucide-react-native";
 import type { StudyMetricKey } from "@/lib/progress/metrics";
 import { useStrings } from "@/lib/i18n/useStrings";
 import { useSettings } from "@/lib/settings/context";
-import { textStartStyle } from "@/lib/ui/direction";
+import { textStartStyle, manropeStyle } from "@/lib/ui/direction";
 import { accentIconColor, mutedIconColor } from "@/lib/ui/theme-icons";
 
 export type ProgressStatItem = {
@@ -84,13 +84,7 @@ export function ProgressStats({
             </Text>
             <Text
               className="mt-1 text-warm-700 dark:text-neutral-400"
-              style={{
-                fontFamily: "Manrope_500Medium",
-                fontSize: 11,
-                lineHeight: 15,
-                ...textStartStyle(isRTL),
-                writingDirection: isRTL ? "rtl" : "ltr",
-              }}
+              style={manropeStyle(11, "medium", { dir: isRTL, lineHeight: 15 })}
             >
               {item.label}
             </Text>

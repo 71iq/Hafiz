@@ -14,7 +14,7 @@ import {
   type PrivateNote,
 } from "@/lib/notes/queries";
 import { PrivateNoteSheet } from "./PrivateNoteSheet";
-import { textStartStyle } from "@/lib/ui/direction";
+import { manropeStyle, mirroredRowStyle, textStartStyle } from "@/lib/ui/direction";
 
 type Props = {
   surah: number;
@@ -90,31 +90,23 @@ export function PrivateNotesSection({ surah, ayah }: Props) {
         className="mb-3 items-center justify-between"
         style={{ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row" }}
       >
-        <Text
-          className="text-charcoal dark:text-neutral-100"
-          style={{ fontFamily: "Manrope_700Bold", fontSize: 15, ...textStartStyle(isRTL)}}
-        >
+        <Text className="text-charcoal dark:text-neutral-100" style={manropeStyle(15, "bold", { dir: isRTL })}>
           {s.privateNotes}
         </Text>
         <Pressable
           onPress={openCreate}
           accessibilityRole="button"
           className="items-center gap-1 rounded-full bg-primary-accent px-3 py-1.5"
-          style={{ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row", minHeight: 44 }}
+          style={{ ...mirroredRowStyle(isRTL), minHeight: 44 }}
         >
           <Plus size={13} color="#FFFFFF" />
-          <Text style={{ fontFamily: "Manrope_600SemiBold", fontSize: 12, color: "#FFFFFF" }}>
-            {s.privateNoteAdd}
-          </Text>
+          <Text style={manropeStyle(12, "semibold", { color: "#FFFFFF" })}>{s.privateNoteAdd}</Text>
         </Pressable>
       </View>
 
       {loadFailed ? (
         <View className="gap-2">
-          <Text
-            className="text-red-600 dark:text-red-400"
-            style={{ fontFamily: "Manrope_500Medium", fontSize: 13, ...textStartStyle(isRTL)}}
-          >
+          <Text className="text-red-600 dark:text-red-400" style={manropeStyle(13, "medium", { dir: isRTL })}>
             {s.privateNotesLoadFailed}
           </Text>
           <Pressable
@@ -122,23 +114,17 @@ export function PrivateNotesSection({ surah, ayah }: Props) {
             accessibilityRole="button"
             className={`min-h-[44px] justify-center rounded-full bg-surface px-4 dark:bg-surface-dark ${isRTL ? "self-end" : "self-start"}`}
           >
-            <Text className="text-primary-accent dark:text-primary-bright" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>
+            <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(13, "semibold")}>
               {s.detailRetry}
             </Text>
           </Pressable>
         </View>
       ) : notes.length === 0 ? (
         <View>
-          <Text
-            className="text-warm-500 dark:text-neutral-400"
-            style={{ fontFamily: "Manrope_400Regular", fontSize: 13, lineHeight: 20, ...textStartStyle(isRTL)}}
-          >
+          <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(13, "regular", { dir: isRTL, lineHeight: 20 })}>
             {s.privateNotesEmpty}
           </Text>
-          <Text
-            className="mt-1 text-warm-500 dark:text-neutral-400"
-            style={{ fontFamily: "Manrope_400Regular", fontSize: 12, lineHeight: 18, ...textStartStyle(isRTL)}}
-          >
+          <Text className="mt-1 text-warm-500 dark:text-neutral-400" style={manropeStyle(12, "regular", { dir: isRTL, lineHeight: 18 })}>
             {isSupabaseConfigured() ? s.privateNotesSyncHint : s.privateNotesLocalOnly}
           </Text>
         </View>
@@ -151,38 +137,23 @@ export function PrivateNotesSection({ surah, ayah }: Props) {
               className="rounded-2xl bg-surface-low px-3.5 py-3 dark:bg-surface-dark-low"
               style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}
             >
-              <View
-                className="items-start gap-3"
-                style={{ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row" }}
-              >
+              <View className="items-start gap-3" style={mirroredRowStyle(isRTL)}>
                 <View className="min-w-0 flex-1">
                   <Text
                     className="text-charcoal dark:text-neutral-200"
-                    style={{
-                      fontFamily: "Manrope_400Regular",
-                      fontSize: 13,
-                      lineHeight: 20,
-                      ...textStartStyle(isRTL),
-                      writingDirection: isRTL ? "rtl" : "ltr",
-                    }}
+                    style={{ ...manropeStyle(13, "regular", { lineHeight: 20 }), ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
                     numberOfLines={4}
                   >
                     {note.content}
                   </Text>
                   {note.ayahStart !== note.ayahEnd ? (
-                    <Text
-                      className="mt-1 text-primary-muted dark:text-primary-bright"
-                      style={{ fontFamily: "Manrope_600SemiBold", fontSize: 11, ...textStartStyle(isRTL)}}
-                    >
+                    <Text className="mt-1 text-primary-muted dark:text-primary-bright" style={manropeStyle(11, "semibold", { dir: isRTL })}>
                       {interpolate(s.privateNoteRange, {
                         range: `${formatAyahRef(isRTL, note.surah, note.ayahStart)}-${formatAyahRef(isRTL, note.surah, note.ayahEnd)}`,
                       })}
                     </Text>
                   ) : null}
-                  <Text
-                    className="mt-2 text-warm-400 dark:text-neutral-500"
-                    style={{ fontFamily: "Manrope_500Medium", fontSize: 10, ...textStartStyle(isRTL)}}
-                  >
+                  <Text className="mt-2 text-warm-400 dark:text-neutral-500" style={manropeStyle(10, "medium", { dir: isRTL })}>
                     {new Date(note.updatedAt).toLocaleDateString()}
                   </Text>
                 </View>

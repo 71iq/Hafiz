@@ -21,6 +21,7 @@ import { CommentsSheet } from "./CommentsSheet";
 import { WriteReflectionSheet } from "./WriteReflectionSheet";
 import { useReflectionMutationScope } from "./use-mutation-scope";
 import type { Reflection } from "@/lib/reflections/types";
+import { manropeStyle } from "@/lib/ui/direction";
 
 type Props = {
   surah: number;
@@ -180,14 +181,6 @@ function ReflectionsSectionContent({
     },
     [firstPage?.data],
   );
-  const handleCommentAdded = useCallback(
-    (reflectionId: string) => adjustCommentCount(reflectionId, 1),
-    [adjustCommentCount],
-  );
-  const handleCommentRemoved = useCallback(
-    (reflectionId: string) => adjustCommentCount(reflectionId, -1),
-    [adjustCommentCount],
-  );
   // When the author deletes it the row leaves this list; a failed delete refetches it back.
   const handleReflectionGone = useCallback(
     (gone: Reflection) => {
@@ -210,21 +203,13 @@ function ReflectionsSectionContent({
           <View className="flex-row items-center gap-2">
             <Text
               className="text-warm-400 dark:text-neutral-500"
-              style={{
-                fontFamily: "Manrope_600SemiBold",
-                fontSize: 10,
-                letterSpacing: 1,
-                textTransform: "uppercase",
-              }}
+              style={[manropeStyle(10, "semibold"), { letterSpacing: 1, textTransform: "uppercase" }]}
             >
               {s.reflections}
             </Text>
             {shownCount > 0 && (
               <View className="rounded-full bg-primary-accent/10 dark:bg-primary-bright/10 px-2.5 py-1">
-                <Text
-                  className="text-primary-accent dark:text-primary-bright"
-                  style={{ fontFamily: "Manrope_700Bold", fontSize: 10 }}
-                >
+                <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(10, "bold")}>
                   {formatCompactCount(shownCount, uiLanguage)}
                 </Text>
               </View>
@@ -239,13 +224,7 @@ function ReflectionsSectionContent({
         <View className="pb-3 pt-3">
           <Text
             className="mb-3 text-warm-500 dark:text-neutral-400"
-            style={{
-              fontFamily: "Manrope_500Medium",
-              fontSize: 12,
-              lineHeight: 18,
-              textAlign: isRTL ? "right" : "left",
-              writingDirection: isRTL ? "rtl" : "ltr",
-            }}
+            style={manropeStyle(12, "medium", { dir: isRTL, lineHeight: 18 })}
           >
             {s.reflectionsDisclaimer}
           </Text>
@@ -254,7 +233,7 @@ function ReflectionsSectionContent({
             <Text
               accessibilityLiveRegion="polite"
               className="mb-2 text-red-600 dark:text-red-400"
-              style={{ fontFamily: "Manrope_500Medium", fontSize: 12, textAlign: isRTL ? "right" : "left" }}
+              style={manropeStyle(12, "medium", { dir: isRTL })}
             >
               {offline ? s.reflectionsOffline : s.reflectionsRefreshFailed}
             </Text>
@@ -300,20 +279,14 @@ function ReflectionsSectionContent({
               {loadingMore ? (
                 <ActivityIndicator size="small" color={isDark ? "#5eead4" : "#003638"} />
               ) : (
-                <Text
-                  className="text-primary-accent dark:text-primary-bright"
-                  style={{ fontFamily: "Manrope_600SemiBold", fontSize: 12 }}
-                >
+                <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(12, "semibold")}>
                   {s.reflectionLoadMore}
                 </Text>
               )}
             </Pressable>
           )}
           {error && (
-            <Text
-              className="py-2 text-center text-red-600 dark:text-red-400"
-              style={{ fontFamily: "Manrope_500Medium", fontSize: 12 }}
-            >
+            <Text className="py-2 text-center text-red-600 dark:text-red-400" style={manropeStyle(12, "medium")}>
               {error}
             </Text>
           )}
@@ -327,10 +300,7 @@ function ReflectionsSectionContent({
             className="items-center justify-center py-2.5"
             style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, minHeight: 44 })}
           >
-            <Text
-              className="text-warm-600 dark:text-neutral-300"
-              style={{ fontFamily: "Manrope_600SemiBold", fontSize: 12 }}
-            >
+            <Text className="text-warm-600 dark:text-neutral-300" style={manropeStyle(12, "semibold")}>
               {s.reflectionFeedSeeAll}
             </Text>
           </Pressable>
@@ -349,10 +319,7 @@ function ReflectionsSectionContent({
             style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1, minHeight: 44 })}
           >
             <PenLine size={15} color={isDark ? "#0A0A0A" : "#FFFFFF"} />
-            <Text
-              className="text-white dark:text-neutral-950"
-              style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}
-            >
+            <Text className="text-white dark:text-neutral-950" style={manropeStyle(13, "semibold")}>
               {user ? s.reflectionWrite : s.reflectionSignInToWrite}
             </Text>
           </Pressable>
@@ -365,8 +332,8 @@ function ReflectionsSectionContent({
         authReturn={{ surface: "ayah", surah, ayah }}
         onClose={() => setCommentsReflectionId(null)}
         onNavigate={onNavigate}
-        onCommentAdded={handleCommentAdded}
-        onCommentRemoved={handleCommentRemoved}
+        onCommentAdded={(id) => adjustCommentCount(id, 1)}
+        onCommentRemoved={(id) => adjustCommentCount(id, -1)}
       />
 
       {/* Write reflection sheet */}

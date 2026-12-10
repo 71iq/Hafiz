@@ -1,11 +1,10 @@
-import { useEffect, useState } from "react";
 import { View, Text, Pressable, Platform } from "react-native";
 import { useDatabase } from "@/lib/database/provider";
-import { fetchWordIrab, fetchWordRoot, type WordIrabRow, type WordRootRow } from "@/lib/word/queries";
+import { fetchWordIrab, fetchWordRoot } from "@/lib/word/queries";
 import { getVerbFormName } from "@/lib/word/morphology-labels";
 import { useStrings } from "@/lib/i18n/useStrings";
 import { useSettings } from "@/lib/settings/context";
-import { useDelayedLoading } from "./use-delayed-loading";
+import { useWordTabLoad, WordTabEmpty, WordTabLoading } from "./word-tab-state";
 
 type Props = {
   surah: number;
@@ -68,55 +67,27 @@ export function TasreefTab({ surah, ayah, wordPos, onRootPress }: Props) {
   const db = useDatabase();
   const s = useStrings();
   const { isRTL } = useSettings();
-  const [irab, setIrab] = useState<WordIrabRow | null>(null);
-  const [rootData, setRootData] = useState<WordRootRow | null>(null);
-  const [loading, setLoading] = useState(true);
-  const showLoading = useDelayedLoading(loading);
+  const load = useWordTabLoad(
+    `${surah}:${ayah}:${wordPos}`,
+    async () => {
+      const [irab, rootData] = await Promise.all([
+        fetchWordIrab(db, surah, ayah, wordPos),
+        fetchWordRoot(db, surah, ayah, wordPos),
+      ]);
+      return { irab, rootData };
+    },
+    "[TasreefTab] Failed to load morphology:",
+  );
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    Promise.all([
-      fetchWordIrab(db, surah, ayah, wordPos),
-      fetchWordRoot(db, surah, ayah, wordPos),
-    ])
-      .then(([i, r]) => {
-        if (cancelled) return;
-        setIrab(i);
-        setRootData(r);
-      })
-      .catch((error) => console.warn("[TasreefTab] Failed to load morphology:", error))
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [db, surah, ayah, wordPos]);
+  if (load.status === "loading") return <WordTabLoading show={load.showLoading} label={s.loading} />;
 
-  if (loading) {
-    return (
-      <View className="py-6 items-center">
-        {showLoading ? <Text className="text-warm-500 dark:text-neutral-400 text-sm">{s.loading}</Text> : null}
-      </View>
-    );
-  }
-
+  const irab = load.status === "ready" ? load.data.irab : null;
+  const rootData = load.status === "ready" ? load.data.rootData : null;
   const root = (irab?.root ?? rootData?.root)?.trim() || null;
   const lemma = (irab?.lemma ?? rootData?.lemma)?.trim() || null;
   const pattern = irab?.pattern?.trim() || null;
 
-  const hasVisibleData = !!root || !!lemma || !!pattern;
-
-  if (!hasVisibleData) {
-    return (
-      <View className="py-6 items-center">
-        <Text className="text-warm-500 dark:text-neutral-400 text-sm">
-          {s.noTasreefData}
-        </Text>
-      </View>
-    );
-  }
+  if (!root && !lemma && !pattern) return <WordTabEmpty label={s.noTasreefData} />;
 
   return (
     <View className="pt-2 pb-1 px-0">

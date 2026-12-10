@@ -1,9 +1,9 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { Pressable, TextInput, View } from "react-native";
+import { TextInput, View } from "react-native";
 import { Redirect, useFocusEffect, useRouter } from "expo-router";
 import { z } from "zod";
 import { useZodForm } from "@/lib/ui/use-zod-form";
-import { Eye, EyeOff, Lock, Mail, User, UserRound } from "lucide-react-native";
+import { User, UserRound } from "lucide-react-native";
 import { isEmailAuthFlowsEnabled } from "@/lib/auth/config";
 import { carryAuthEmail, readCarriedAuthEmail } from "@/lib/auth/form-handoff";
 import { useAuthStore } from "@/lib/auth/store";
@@ -18,12 +18,19 @@ import {
   AuthRouteLink,
   AuthScreenShell,
   AuthTextLink,
-  AuthUnavailableState,
   useAuthIconColors,
   useRevealOnFocus,
 } from "@/components/auth/AuthScreenShell";
 import { OAuthButtons } from "@/components/auth/OAuthButtons";
-import { PendingLabel, formatSeconds, useAuthFormError } from "@/components/auth/auth-messages";
+import {
+  AuthEmailField,
+  AuthPasswordField,
+  authShellDefaults,
+  authUnavailableNode,
+  PendingLabel,
+  formatSeconds,
+  useAuthFormError,
+} from "@/components/auth/auth-messages";
 import { EMAIL_RESEND_COOLDOWN_SECONDS, useCooldown } from "@/components/auth/use-cooldown";
 import { useAuthReturn } from "@/components/auth/use-auth-return";
 import { useEmailSubmission } from "@/components/auth/use-email-submission";
@@ -189,24 +196,12 @@ function SignupFormScreen() {
     <View className="w-full">
       <AuthFormNotice message={formError.message} dir={dir} />
 
-      <FormTextField
+      <AuthEmailField
         {...field("email")}
-        label={s.authEmail}
+        s={s}
         dir={dir}
-        inputProps={{
-          placeholder: s.authEmailPlaceholder,
-          keyboardType: "email-address",
-          autoCapitalize: "none",
-          autoCorrect: false,
-          autoComplete: "email",
-          textContentType: "emailAddress",
-          importantForAutofill: "yes",
-          returnKeyType: "next",
-          onSubmitEditing: () => usernameRef.current?.focus(),
-          onFocus: reveal,
-          blurOnSubmit: false,
-          startIcon: <Mail size={18} color={colors.muted} />,
-        }}
+        onSubmitEditing={() => usernameRef.current?.focus()}
+        blurOnSubmit={false}
       />
 
       <View className="h-4" />
@@ -252,35 +247,19 @@ function SignupFormScreen() {
 
       <View className="h-4" />
 
-      <FormTextField
+      <AuthPasswordField
         {...field("password")}
+        s={s}
         label={s.authPassword}
         hint={s.authPasswordMinHint}
         dir={dir}
         inputRef={passwordRef}
-        inputProps={{
-          secureTextEntry: !passwordVisible,
-          autoCapitalize: "none",
-          autoCorrect: false,
-          autoComplete: "new-password",
-          textContentType: "newPassword",
-          passwordRules: "minlength: 6;",
-          importantForAutofill: "yes",
-          returnKeyType: "done",
-          onSubmitEditing: submit,
-          onFocus: reveal,
-          startIcon: <Lock size={18} color={colors.muted} />,
-          endIcon: (
-            <Pressable
-              onPress={() => setPasswordVisible((current) => !current)}
-              accessibilityRole="button"
-              accessibilityLabel={passwordVisible ? s.authHidePassword : s.authShowPassword}
-              hitSlop={12}
-            >
-              {passwordVisible ? <EyeOff size={20} color={colors.muted} /> : <Eye size={20} color={colors.muted} />}
-            </Pressable>
-          ),
-        }}
+        visible={passwordVisible}
+        onToggleVisible={() => setPasswordVisible((current) => !current)}
+        autoComplete="new-password"
+        textContentType="newPassword"
+        passwordRules="minlength: 6;"
+        onSubmitEditing={submit}
       />
 
       <View className="h-6" />
@@ -295,16 +274,6 @@ function SignupFormScreen() {
       </Button>
     </View>
   ) : null;
-
-  const unavailableContent = !configured ? (
-    <AuthUnavailableState
-      title={s.authUnavailableTitle}
-      subtitle={s.authUnavailableSubtitle}
-      dir={dir}
-      continueLabel={s.authContinueOffline}
-      onContinue={continueOffline}
-    />
-  ) : undefined;
 
   const footer = configured ? (
     <>
@@ -323,13 +292,10 @@ function SignupFormScreen() {
       locale={locale}
       title={s.authSignup}
       subtitle={s.authSignupSubtitle}
-      appName={s.appName}
-      brandHeadline={s.authBrandHeadline}
-      backLabel={s.authBack}
-      languageLabel={s.authLanguage}
+      {...authShellDefaults(s)}
       onBack={back}
       footer={footer}
-      unavailableContent={unavailableContent}
+      unavailableContent={authUnavailableNode(configured, s, dir, continueOffline)}
     >
       {confirmationPanel ?? form}
     </AuthScreenShell>

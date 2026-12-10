@@ -8,11 +8,18 @@ import {
   createQuranTextIndexes,
   hasColumn,
   migrateUserSchema,
+  QF_SYNC_QUEUE_DDL,
   readTableColumns,
+  SYNC_QUEUE_DDL,
   type TableColumns,
 } from "./schema";
 import { reconcileLegacyHabitDaysOnce } from "@/lib/habit/reconcile";
-import { keepProfileOnDevice, markOldRulesRunsOnce, noteAndroidClientVersion, noteHabitRulesClientOnce } from "@/lib/habit/settings";
+import {
+  keepProfileOnDevice,
+  markOldRulesRunsOnce,
+  noteAndroidClientVersion,
+  noteHabitRulesClientOnce,
+} from "@/lib/habit/settings";
 import { protectExcuseReasons } from "@/lib/habit/excuse-privacy";
 import { pruneEngagementLog } from "@/lib/engagement/log";
 import { installedAppVersion } from "@/lib/app-update/build-info";
@@ -41,37 +48,24 @@ function clearImportCaches() {
   tafseerCache.clear();
 }
 
-async function doLoad(filename: string): Promise<any> {
-  if (Platform.OS === "web") {
-    const resp = await fetch(`/data/${filename}`);
-    return resp.json();
+function cachedLoad<K, V>(cache: Map<K, Promise<V>>, key: K, loader: (k: K) => Promise<V>): Promise<V> {
+  let p = cache.get(key);
+  if (!p) {
+    p = loader(key);
+    cache.set(key, p);
   }
-  return loadNativeData(filename);
-}
-
-function loadData(filename: string): Promise<any> {
-  const cached = loadCache.get(filename);
-  if (cached) return cached;
-  const p = doLoad(filename);
-  loadCache.set(filename, p);
   return p;
 }
 
-async function doLoadTafseerFile(surahNumber: number): Promise<any> {
-  if (Platform.OS === "web") {
-    const resp = await fetch(`/data/tafseer/${surahNumber}.json`);
-    return resp.json();
-  }
-  return loadNativeTafseer(surahNumber);
-}
+const loadData = (filename: string) =>
+  cachedLoad(loadCache, filename, async (name) =>
+    Platform.OS === "web" ? (await fetch(`/data/${name}`)).json() : loadNativeData(name),
+  );
 
-function loadTafseerFile(surahNumber: number): Promise<any> {
-  const cached = tafseerCache.get(surahNumber);
-  if (cached) return cached;
-  const p = doLoadTafseerFile(surahNumber);
-  tafseerCache.set(surahNumber, p);
-  return p;
-}
+const loadTafseerFile = (surahNumber: number) =>
+  cachedLoad(tafseerCache, surahNumber, async (num) =>
+    Platform.OS === "web" ? (await fetch(`/data/tafseer/${num}.json`)).json() : loadNativeTafseer(num),
+  );
 
 async function doLoadTafsirSourceFile(source: TafsirSourceId, surahNumber: number): Promise<any> {
   if (Platform.OS === "web") {
@@ -297,161 +291,149 @@ async function ensureDefaultSurahEnglishNames(db: AppDatabase): Promise<void> {
 
 // ─── Import functions ────────────────────────────────────────
 
-async function importSurahs(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
-  const quranData = await loadData("quran-data.json");
-  const surahs = quranData.tables.surahs;
-  onProgress({ step: "Surahs", current: 1, total: TOTAL_STEPS, detail: `${surahs.length} surahs` });
-  console.log(`[Import] Importing ${surahs.length} surahs...`);
+async function importTableRows(
+  db: AppDatabase,
+  onProgress: ProgressCallback,
+  spec: { step: string; current: number; detail: string; logName: string; sql: string; rows: any[][] },
+): Promise<void> {
+  onProgress({ step: spec.step, current: spec.current, total: TOTAL_STEPS, detail: spec.detail });
+  console.log(`[Import] Importing ${spec.rows.length} ${spec.logName} rows...`);
+  await batchInsert(db, spec.sql, spec.rows);
+  console.log(`[Import] ${spec.logName} done: ${spec.rows.length} rows`);
+}
 
-  const rows = surahs.map((s: any) => [
-    s.number,
-    s.name_arabic,
-    DEFAULT_SURAH_ENGLISH_NAMES.get(s.number) ?? s.name_english,
-    s.ayah_count,
-    s.revelation_type,
-  ]);
-  await batchInsert(
-    db,
-    "INSERT OR IGNORE INTO surahs (number, name_arabic, name_english, ayah_count, revelation_type) VALUES (?, ?, ?, ?, ?)",
-    rows,
-  );
-  console.log(`[Import] Surahs done: ${surahs.length} rows`);
+async function importSurahs(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
+  const surahs = (await loadData("quran-data.json")).tables.surahs;
+  await importTableRows(db, onProgress, {
+    step: "Surahs",
+    current: 1,
+    detail: `${surahs.length} surahs`,
+    logName: "surahs",
+    sql: "INSERT OR IGNORE INTO surahs (number, name_arabic, name_english, ayah_count, revelation_type) VALUES (?, ?, ?, ?, ?)",
+    rows: surahs.map((s: any) => [
+      s.number,
+      s.name_arabic,
+      DEFAULT_SURAH_ENGLISH_NAMES.get(s.number) ?? s.name_english,
+      s.ayah_count,
+      s.revelation_type,
+    ]),
+  });
 }
 
 async function importSurahInfo(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
   const data = await loadData("surah-info.json");
   if (!Array.isArray(data)) throw new Error("Invalid surah-info.json");
-  onProgress({ step: "Surah Information", current: 22, total: TOTAL_STEPS, detail: `${data.length} entries` });
-  console.log(`[Import] Importing ${data.length} surah_info rows...`);
-
-  const rows = data.map((entry: any) => [
-    entry.surah,
-    entry.language,
-    entry.summary,
-    JSON.stringify(Array.isArray(entry.sections) ? entry.sections : []),
-    entry.sourceName,
-    entry.sourceUrl ?? null,
-  ]);
-  await batchInsert(
-    db,
-    "INSERT OR REPLACE INTO surah_info (surah, language, summary, sections_json, source_name, source_url) VALUES (?, ?, ?, ?, ?, ?)",
-    rows,
-  );
-  console.log(`[Import] Surah information done: ${rows.length} rows`);
+  await importTableRows(db, onProgress, {
+    step: "Surah Information",
+    current: 22,
+    detail: `${data.length} entries`,
+    logName: "surah_info",
+    sql: "INSERT OR REPLACE INTO surah_info (surah, language, summary, sections_json, source_name, source_url) VALUES (?, ?, ?, ?, ?, ?)",
+    rows: data.map((entry: any) => [
+      entry.surah,
+      entry.language,
+      entry.summary,
+      JSON.stringify(Array.isArray(entry.sections) ? entry.sections : []),
+      entry.sourceName,
+      entry.sourceUrl ?? null,
+    ]),
+  });
 }
 
 async function importQuranText(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
   const [quranData, qcf2Data] = await Promise.all([loadData("quran-data.json"), loadData("quran-qcf2.json")]);
   const texts = quranData.tables.quran_text;
-  onProgress({ step: "Quran Text", current: 2, total: TOTAL_STEPS, detail: `${texts.length} ayahs` });
-  console.log(`[Import] Importing ${texts.length} quran_text rows...`);
-
-  // Build QCF2 lookup: "surah:ayah" -> { code_v2, v2_page }
-  const qcf2Map = new Map<string, { code_v2: string; v2_page: number }>();
-  for (const v of qcf2Data) {
-    qcf2Map.set(v.verse_key, { code_v2: v.code_v2, v2_page: v.v2_page });
-  }
-
-  const rows = texts.map((t: any) => {
-    const qcf2 = qcf2Map.get(`${t.surah}:${t.ayah}`);
-    return [
-      t.surah,
-      t.ayah,
-      t.text_uthmani,
-      t.text_clean,
-      qcf2?.code_v2 ?? "",
-      qcf2?.v2_page ?? 0,
-      stripDiacritics(t.text_clean),
-    ];
-  });
-  await batchInsert(
-    db,
-    "INSERT OR IGNORE INTO quran_text (surah, ayah, text_uthmani, text_clean, text_qcf2, v2_page, text_search) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    rows,
+  const qcf2Map = new Map<string, { code_v2: string; v2_page: number }>(
+    qcf2Data.map((v: any) => [v.verse_key, { code_v2: v.code_v2, v2_page: v.v2_page }]),
   );
-  console.log(`[Import] Quran text done: ${texts.length} rows`);
+  await importTableRows(db, onProgress, {
+    step: "Quran Text",
+    current: 2,
+    detail: `${texts.length} ayahs`,
+    logName: "quran_text",
+    sql: "INSERT OR IGNORE INTO quran_text (surah, ayah, text_uthmani, text_clean, text_qcf2, v2_page, text_search) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    rows: texts.map((t: any) => {
+      const qcf2 = qcf2Map.get(`${t.surah}:${t.ayah}`);
+      return [
+        t.surah,
+        t.ayah,
+        t.text_uthmani,
+        t.text_clean,
+        qcf2?.code_v2 ?? "",
+        qcf2?.v2_page ?? 0,
+        stripDiacritics(t.text_clean),
+      ];
+    }),
+  });
 }
 
 async function importJuzAndHizb(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
-  const quranData = await loadData("quran-data.json");
-  const juzMap = quranData.tables.juz_map;
-  const hizbMap = quranData.tables.hizb_map;
+  const { juz_map: juzMap, hizb_map: hizbMap } = (await loadData("quran-data.json")).tables;
   onProgress({
     step: "Juz & Hizb Maps",
     current: 3,
     total: TOTAL_STEPS,
     detail: `${juzMap.length} juz + ${hizbMap.length} hizb`,
   });
-  console.log(`[Import] Importing ${juzMap.length} juz_map + ${hizbMap.length} hizb_map rows...`);
-
-  const juzRows = juzMap.map((j: any) => [j.juz, j.surah, j.ayah_start, j.ayah_end]);
-  await batchInsert(db, "INSERT INTO juz_map (juz, surah, ayah_start, ayah_end) VALUES (?, ?, ?, ?)", juzRows);
-
-  const hizbRows = hizbMap.map((h: any) => [h.hizb, h.surah_start, h.ayah_start, h.surah_end, h.ayah_end]);
+  await batchInsert(
+    db,
+    "INSERT INTO juz_map (juz, surah, ayah_start, ayah_end) VALUES (?, ?, ?, ?)",
+    juzMap.map((j: any) => [j.juz, j.surah, j.ayah_start, j.ayah_end]),
+  );
   await batchInsert(
     db,
     "INSERT INTO hizb_map (hizb, surah_start, ayah_start, surah_end, ayah_end) VALUES (?, ?, ?, ?, ?)",
-    hizbRows,
+    hizbMap.map((h: any) => [h.hizb, h.surah_start, h.ayah_start, h.surah_end, h.ayah_end]),
   );
-  console.log(`[Import] Juz & Hizb done`);
 }
 
 async function importWordRoots(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
-  const quranData = await loadData("quran-data.json");
-  const roots = quranData.tables.word_roots;
-  onProgress({ step: "Word Roots", current: 4, total: TOTAL_STEPS, detail: `${roots.length} words` });
-  console.log(`[Import] Importing ${roots.length} word_roots rows...`);
-
-  const rows = roots.map((r: any) => [r.surah, r.ayah, r.word_pos, r.word_text, r.root ?? null, r.lemma ?? null]);
-  await batchInsert(
-    db,
-    "INSERT INTO word_roots (surah, ayah, word_pos, word_text, root, lemma) VALUES (?, ?, ?, ?, ?, ?)",
-    rows,
-  );
-  console.log(`[Import] Word roots done: ${roots.length} rows`);
+  const roots = (await loadData("quran-data.json")).tables.word_roots;
+  await importTableRows(db, onProgress, {
+    step: "Word Roots",
+    current: 4,
+    detail: `${roots.length} words`,
+    logName: "word_roots",
+    sql: "INSERT INTO word_roots (surah, ayah, word_pos, word_text, root, lemma) VALUES (?, ?, ?, ?, ?, ?)",
+    rows: roots.map((r: any) => [r.surah, r.ayah, r.word_pos, r.word_text, r.root ?? null, r.lemma ?? null]),
+  });
 }
 
 async function importTafseer(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
-  onProgress({ step: "Tafsir", current: 5, total: TOTAL_STEPS, detail: "Al-Muyassar (114 files)" });
-  console.log(`[Import] Importing tafseer (muyassar) from 114 files...`);
-
   // Fetch all 114 files in parallel instead of sequentially.
   const tafseerResults = await Promise.all(Array.from({ length: 114 }, (_, i) => loadTafseerFile(i + 1)));
-
-  let totalRows = 0;
-  const allRows: any[][] = [];
-  tafseerResults.forEach((data, idx) => {
-    const surahNum = idx + 1;
-    const ayahs = data.ayahs || data;
-    for (const entry of ayahs) {
-      allRows.push([entry.surah ?? surahNum, entry.ayah, "muyassar", entry.text]);
-    }
-    totalRows += ayahs.length;
+  const rows = tafseerResults.flatMap((data, idx) =>
+    (data.ayahs || data).map((entry: any) => [entry.surah ?? idx + 1, entry.ayah, "muyassar", entry.text]),
+  );
+  await importTableRows(db, onProgress, {
+    step: "Tafsir",
+    current: 5,
+    detail: "Al-Muyassar (114 files)",
+    logName: "tafseer (muyassar)",
+    sql: "INSERT OR IGNORE INTO tafseer (surah, ayah, source, text) VALUES (?, ?, ?, ?)",
+    rows,
   });
-
-  await batchInsert(db, "INSERT OR IGNORE INTO tafseer (surah, ayah, source, text) VALUES (?, ?, ?, ?)", allRows);
-  console.log(`[Import] Tafsir (muyassar) done: ${totalRows} rows`);
 }
 
 async function importZilal(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
-  onProgress({ step: "Tafsir", current: 6, total: TOTAL_STEPS, detail: "Fi Zilal al-Quran" });
-  console.log(`[Import] Importing tafseer (zilal)...`);
-
-  const zilalData = await loadData("zilal.json");
-  const allRows: any[][] = [];
-  const data = zilalData.data;
+  const data = (await loadData("zilal.json")).data;
+  const rows: any[][] = [];
   for (const surahNum of Object.keys(data)) {
-    const surah = data[surahNum];
-    if (!surah?.ayahs) continue;
-    for (const ayahNum of Object.keys(surah.ayahs)) {
-      const entry = surah.ayahs[ayahNum];
-      if (!entry?.tafsir || entry.tafsir.trim() === "") continue;
-      allRows.push([parseInt(surahNum), parseInt(ayahNum), "zilal", entry.tafsir]);
+    const ayahs = data[surahNum]?.ayahs;
+    if (!ayahs) continue;
+    for (const ayahNum of Object.keys(ayahs)) {
+      const text = ayahs[ayahNum]?.tafsir;
+      if (text && text.trim() !== "") rows.push([parseInt(surahNum), parseInt(ayahNum), "zilal", text]);
     }
   }
-
-  await batchInsert(db, "INSERT OR IGNORE INTO tafseer (surah, ayah, source, text) VALUES (?, ?, ?, ?)", allRows);
-  console.log(`[Import] Tafsir (zilal) done: ${allRows.length} rows`);
+  await importTableRows(db, onProgress, {
+    step: "Tafsir",
+    current: 6,
+    detail: "Fi Zilal al-Quran",
+    logName: "tafseer (zilal)",
+    sql: "INSERT OR IGNORE INTO tafseer (surah, ayah, source, text) VALUES (?, ?, ?, ?)",
+    rows,
+  });
 }
 
 type TafsirSourceCandidateRow = [surah: number, ayah: number, source: TafsirSourceId, text: string];
@@ -523,129 +505,97 @@ export async function ensureTafsirSourceImported(db: AppDatabase, sourceId: Tafs
 }
 
 async function importTranslations(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
-  onProgress({ step: "Translations", current: 8, total: TOTAL_STEPS, detail: "Sahih International" });
-  console.log(`[Import] Importing translations...`);
-
   const translationData = await loadData("translation-sahih.json");
-  const allRows: any[][] = [];
-  // translation-sahih.json is an array of 114 surah objects
-  for (const surah of translationData) {
-    for (const verse of surah.verses) {
-      allRows.push([surah.id, verse.id, verse.translation]);
-    }
-  }
-
-  await batchInsert(db, "INSERT OR IGNORE INTO translations (surah, ayah, text_en) VALUES (?, ?, ?)", allRows);
-  console.log(`[Import] Translations done: ${allRows.length} rows`);
+  const rows = translationData.flatMap((surah: any) => surah.verses.map((v: any) => [surah.id, v.id, v.translation]));
+  await importTableRows(db, onProgress, {
+    step: "Translations",
+    current: 8,
+    detail: "Sahih International",
+    logName: "translations",
+    sql: "INSERT OR IGNORE INTO translations (surah, ayah, text_en) VALUES (?, ?, ?)",
+    rows,
+  });
 }
 
 async function importPageMap(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
   const pageMapData = await loadData("page-map.json");
-  onProgress({ step: "Page Map", current: 9, total: TOTAL_STEPS, detail: "604 pages" });
-  console.log(`[Import] Importing ${pageMapData.length} page_map rows...`);
-
-  const rows = pageMapData.map((p: any) => [
-    p.page,
-    p.start.surah_number,
-    p.start.verse,
-    p.end.surah_number,
-    p.end.verse,
-  ]);
-  await batchInsert(
-    db,
-    "INSERT OR IGNORE INTO page_map (page, surah_start, ayah_start, surah_end, ayah_end) VALUES (?, ?, ?, ?, ?)",
-    rows,
-  );
-  console.log(`[Import] Page map done: ${pageMapData.length} rows`);
+  await importTableRows(db, onProgress, {
+    step: "Page Map",
+    current: 9,
+    detail: "604 pages",
+    logName: "page_map",
+    sql: "INSERT OR IGNORE INTO page_map (page, surah_start, ayah_start, surah_end, ayah_end) VALUES (?, ?, ?, ?, ?)",
+    rows: pageMapData.map((p: any) => [p.page, p.start.surah_number, p.start.verse, p.end.surah_number, p.end.verse]),
+  });
 }
 
 async function importWordTranslations(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
   const wbwData = await loadData("wbw/wbw.json");
-  onProgress({ step: "Word-by-Word", current: 10, total: TOTAL_STEPS, detail: `${wbwData.length} words` });
-  console.log(`[Import] Importing ${wbwData.length} word_translations rows...`);
-
-  const rows = wbwData.map((w: any) => [
-    w.surah_number,
-    w.ayah_number,
-    w.word_number,
-    null, // word_arabic (not in this dataset, will come from word_roots)
-    stripHtml(w.text),
-    null, // transliteration (not in this dataset)
-  ]);
-  await batchInsert(
-    db,
-    "INSERT OR IGNORE INTO word_translations (surah, ayah, word_pos, word_arabic, translation_en, transliteration) VALUES (?, ?, ?, ?, ?, ?)",
-    rows,
-  );
-  console.log(`[Import] Word translations done: ${wbwData.length} rows`);
+  await importTableRows(db, onProgress, {
+    step: "Word-by-Word",
+    current: 10,
+    detail: `${wbwData.length} words`,
+    logName: "word_translations",
+    sql: "INSERT OR IGNORE INTO word_translations (surah, ayah, word_pos, word_arabic, translation_en, transliteration) VALUES (?, ?, ?, ?, ?, ?)",
+    rows: wbwData.map((w: any) => [w.surah_number, w.ayah_number, w.word_number, null, stripHtml(w.text), null]),
+  });
 }
 
 async function importWordIrab(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
   const masaqData = await loadData("masaq/masaq-aggregated.json");
-  onProgress({ step: "Grammar (إعراب)", current: 11, total: TOTAL_STEPS, detail: `${masaqData.length} words` });
-  console.log(`[Import] Importing ${masaqData.length} word_irab rows...`);
-
-  const rows = masaqData.map((m: any) => [
-    m.surah,
-    m.ayah,
-    m.word_pos,
-    m.arabic_word ?? null,
-    m.morphological_tag ?? null,
-    m.syntactic_function ?? null,
-    null, // root (not in aggregated MASAQ)
-    null, // lemma
-    null, // pattern
-  ]);
-  await batchInsert(
-    db,
-    "INSERT OR IGNORE INTO word_irab (surah, ayah, word_pos, arabic_word, morphological_tag, syntactic_function, root, lemma, pattern) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    rows,
-  );
-  console.log(`[Import] Word irab done: ${masaqData.length} rows`);
+  await importTableRows(db, onProgress, {
+    step: "Grammar (إعراب)",
+    current: 11,
+    detail: `${masaqData.length} words`,
+    logName: "word_irab",
+    sql: "INSERT OR IGNORE INTO word_irab (surah, ayah, word_pos, arabic_word, morphological_tag, syntactic_function, root, lemma, pattern) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    rows: masaqData.map((m: any) => [
+      m.surah,
+      m.ayah,
+      m.word_pos,
+      m.arabic_word ?? null,
+      m.morphological_tag ?? null,
+      m.syntactic_function ?? null,
+      null,
+      null,
+      null,
+    ]),
+  });
 }
 
 async function importPageLines(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
   const pageLinesData = await loadData("layout/page-lines.json");
-  onProgress({ step: "Page Layout", current: 13, total: TOTAL_STEPS, detail: `${pageLinesData.length} lines` });
-  console.log(`[Import] Importing ${pageLinesData.length} page_lines rows...`);
-
-  const rows = pageLinesData.map((l: any) => [
-    l.page_number,
-    l.line_number,
-    l.line_type,
-    l.is_centered,
-    l.first_word_id === "" ? null : l.first_word_id,
-    l.last_word_id === "" ? null : l.last_word_id,
-    l.surah_number === "" ? null : l.surah_number,
-  ]);
-  await batchInsert(
-    db,
-    "INSERT OR IGNORE INTO page_lines (page_number, line_number, line_type, is_centered, first_word_id, last_word_id, surah_number) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    rows,
-  );
-  console.log(`[Import] Page lines done: ${pageLinesData.length} rows`);
+  await importTableRows(db, onProgress, {
+    step: "Page Layout",
+    current: 13,
+    detail: `${pageLinesData.length} lines`,
+    logName: "page_lines",
+    sql: "INSERT OR IGNORE INTO page_lines (page_number, line_number, line_type, is_centered, first_word_id, last_word_id, surah_number) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    rows: pageLinesData.map((l: any) => [
+      l.page_number,
+      l.line_number,
+      l.line_type,
+      l.is_centered,
+      l.first_word_id === "" ? null : l.first_word_id,
+      l.last_word_id === "" ? null : l.last_word_id,
+      l.surah_number === "" ? null : l.surah_number,
+    ]),
+  });
 }
 
 async function importTajweed(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
   const tajweedData = await loadData("tajweed.json");
-  onProgress({ step: "Tajweed Rules", current: 12, total: TOTAL_STEPS, detail: `${tajweedData.length} ayahs` });
-  console.log(`[Import] Importing tajweed rules...`);
-
-  const allRows: any[][] = [];
-  for (const ayah of tajweedData) {
-    if (ayah.annotations) {
-      for (const ann of ayah.annotations) {
-        allRows.push([ayah.surah, ayah.ayah, ann.rule, ann.start, ann.end]);
-      }
-    }
-  }
-
-  await batchInsert(
-    db,
-    "INSERT INTO tajweed_rules (surah, ayah, rule, start_offset, end_offset) VALUES (?, ?, ?, ?, ?)",
-    allRows,
+  const rows = tajweedData.flatMap((ayah: any) =>
+    (ayah.annotations ?? []).map((ann: any) => [ayah.surah, ayah.ayah, ann.rule, ann.start, ann.end]),
   );
-  console.log(`[Import] Tajweed done: ${allRows.length} rows`);
+  await importTableRows(db, onProgress, {
+    step: "Tajweed Rules",
+    current: 12,
+    detail: `${tajweedData.length} ayahs`,
+    logName: "tajweed_rules",
+    sql: "INSERT INTO tajweed_rules (surah, ayah, rule, start_offset, end_offset) VALUES (?, ?, ?, ?, ?)",
+    rows,
+  });
 }
 
 // ─── New tab dataset importers ───────────────────────────────
@@ -653,85 +603,88 @@ async function importTajweed(db: AppDatabase, onProgress: ProgressCallback): Pro
 async function importWordMeaningsAr(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
   const data = await loadData("wbw-arabic-meanings.json");
   if (!Array.isArray(data)) return;
-  onProgress({ step: "Arabic Meanings", current: 14, total: TOTAL_STEPS, detail: `${data.length} words` });
-  console.log(`[Import] Importing ${data.length} word_meanings_ar rows with canonical word mapping...`);
-
   const canonicalByAyah = await loadCanonicalWordsByAyah(db);
-  const rows = mapRowsToCanonicalWords(
-    canonicalByAyah,
-    data,
-    (w) => [`${w.surah}:${w.ayah}`],
-    (w) => (w.meaning ? String(w.meaning) : null),
-    "\n\n",
-  );
-  await batchInsert(
-    db,
-    "INSERT OR REPLACE INTO word_meanings_ar (surah, ayah, word_pos, word, meaning) VALUES (?, ?, ?, ?, ?)",
-    rows,
-  );
-  console.log(`[Import] word_meanings_ar done: ${rows.length} canonical rows`);
+  await importTableRows(db, onProgress, {
+    step: "Arabic Meanings",
+    current: 14,
+    detail: `${data.length} words`,
+    logName: "word_meanings_ar",
+    sql: "INSERT OR REPLACE INTO word_meanings_ar (surah, ayah, word_pos, word, meaning) VALUES (?, ?, ?, ?, ?)",
+    rows: mapRowsToCanonicalWords(
+      canonicalByAyah,
+      data,
+      (w) => [`${w.surah}:${w.ayah}`],
+      (w) => (w.meaning ? String(w.meaning) : null),
+      "\n\n",
+    ),
+  });
 }
 
 async function importWordIrabDaas(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
   const data = await loadData("irab-per-word.json");
   if (!Array.isArray(data)) return;
-  onProgress({ step: "Da'as Iʿrab", current: 15, total: TOTAL_STEPS, detail: `${data.length} words` });
-  console.log(`[Import] Importing ${data.length} word_irab_daas rows (expanding ayah_group)...`);
-
   const canonicalByAyah = await loadCanonicalWordsByAyah(db);
-  const rows = mapRowsToCanonicalWords(
-    canonicalByAyah,
-    data,
-    (w) =>
-      Array.isArray(w.ayah_group) && w.ayah_group.length > 0 ? w.ayah_group.map(String) : [`${w.surah}:${w.ayah}`],
-    (w) => (w.irab ? stripHtml(String(w.irab)) : null),
-    "\n",
-  );
-  await batchInsert(
-    db,
-    "INSERT OR REPLACE INTO word_irab_daas (surah, ayah, word_pos, word, irab) VALUES (?, ?, ?, ?, ?)",
-    rows,
-  );
-  console.log(`[Import] word_irab_daas done: ${rows.length} canonical rows (from ${data.length} source entries)`);
+  await importTableRows(db, onProgress, {
+    step: "Da'as Iʿrab",
+    current: 15,
+    detail: `${data.length} words`,
+    logName: "word_irab_daas",
+    sql: "INSERT OR REPLACE INTO word_irab_daas (surah, ayah, word_pos, word, irab) VALUES (?, ?, ?, ?, ?)",
+    rows: mapRowsToCanonicalWords(
+      canonicalByAyah,
+      data,
+      (w) =>
+        Array.isArray(w.ayah_group) && w.ayah_group.length > 0 ? w.ayah_group.map(String) : [`${w.surah}:${w.ayah}`],
+      (w) => (w.irab ? stripHtml(String(w.irab)) : null),
+      "\n",
+    ),
+  });
 }
 
-async function importTajweedRulesAr(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
-  const data = await loadData("tajweed-rules-ar.json");
+async function importTajweedRulesLocale(
+  db: AppDatabase,
+  onProgress: ProgressCallback,
+  spec: {
+    file: string;
+    step: string;
+    current: number;
+    logName: string;
+    sql: string;
+    mapRow: (key: string, value: any) => any[];
+  },
+): Promise<void> {
+  const data = await loadData(spec.file);
   if (!data || typeof data !== "object") return;
   const keys = Object.keys(data).filter((k) => !k.startsWith("_"));
-  onProgress({ step: "Tajweed (AR)", current: 16, total: TOTAL_STEPS, detail: `${keys.length} rules` });
-  console.log(`[Import] Importing ${keys.length} tajweed_rules_ar rows...`);
-
-  const rows = keys.map((key) => {
-    const v = (data as any)[key] ?? {};
-    return [key, v.name_ar ?? null, v.short_ar ?? null, v.description_ar ?? null];
+  await importTableRows(db, onProgress, {
+    step: spec.step,
+    current: spec.current,
+    detail: `${keys.length} rules`,
+    logName: spec.logName,
+    sql: spec.sql,
+    rows: keys.map((key) => spec.mapRow(key, (data as any)[key] ?? {})),
   });
-  await batchInsert(
-    db,
-    "INSERT OR REPLACE INTO tajweed_rules_ar (rule_key, name_ar, short_ar, description_ar) VALUES (?, ?, ?, ?)",
-    rows,
-  );
-  console.log(`[Import] tajweed_rules_ar done: ${rows.length} rows`);
 }
 
-async function importTajweedRulesEn(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
-  const data = await loadData("tajweed-rules-en.json");
-  if (!data || typeof data !== "object") return;
-  const keys = Object.keys(data).filter((k) => !k.startsWith("_"));
-  onProgress({ step: "Tajweed (EN)", current: 17, total: TOTAL_STEPS, detail: `${keys.length} rules` });
-  console.log(`[Import] Importing ${keys.length} tajweed_rules_en rows...`);
-
-  const rows = keys.map((key) => {
-    const v = (data as any)[key] ?? {};
-    return [key, v.name ?? null, v.name_ar ?? null, v.short ?? null, v.description ?? null];
+const importTajweedRulesAr = (db: AppDatabase, onProgress: ProgressCallback) =>
+  importTajweedRulesLocale(db, onProgress, {
+    file: "tajweed-rules-ar.json",
+    step: "Tajweed (AR)",
+    current: 16,
+    logName: "tajweed_rules_ar",
+    sql: "INSERT OR REPLACE INTO tajweed_rules_ar (rule_key, name_ar, short_ar, description_ar) VALUES (?, ?, ?, ?)",
+    mapRow: (key, v) => [key, v.name_ar ?? null, v.short_ar ?? null, v.description_ar ?? null],
   });
-  await batchInsert(
-    db,
-    "INSERT OR REPLACE INTO tajweed_rules_en (rule_key, name, name_ar, short, description) VALUES (?, ?, ?, ?, ?)",
-    rows,
-  );
-  console.log(`[Import] tajweed_rules_en done: ${rows.length} rows`);
-}
+
+const importTajweedRulesEn = (db: AppDatabase, onProgress: ProgressCallback) =>
+  importTajweedRulesLocale(db, onProgress, {
+    file: "tajweed-rules-en.json",
+    step: "Tajweed (EN)",
+    current: 17,
+    logName: "tajweed_rules_en",
+    sql: "INSERT OR REPLACE INTO tajweed_rules_en (rule_key, name, name_ar, short, description) VALUES (?, ?, ?, ?, ?)",
+    mapRow: (key, v) => [key, v.name ?? null, v.name_ar ?? null, v.short ?? null, v.description ?? null],
+  });
 
 async function importQiraatEncyclopedia(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
   const data = await loadData("al-qira-at-al-mawsoo-ah-al-qur-aniyyah.json");
@@ -854,34 +807,27 @@ async function importReflectionJourneyLevels(db: AppDatabase, onProgress: Progre
 
   await db.withTransactionAsync(async (tx) => {
     await tx.runAsync("DELETE FROM reflection_journey_levels");
-
     if (parsed.levels.length > 0) {
-      const stmt = await tx.prepareAsync(
+      await insertPreparedRows(
+        tx,
         `INSERT INTO reflection_journey_levels
           (id, slug, order_index, title_en, title_ar, summary_en, summary_ar, response_prompt_en, response_prompt_ar, estimated_minutes, content_json)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        parsed.levels.map((level) => [
+          level.id,
+          level.slug,
+          level.order,
+          level.title.en,
+          level.title.ar,
+          level.summary?.en ?? null,
+          level.summary?.ar ?? null,
+          level.responsePrompt.en,
+          level.responsePrompt.ar,
+          level.estimatedMinutes ?? null,
+          JSON.stringify(level.blocks),
+        ]),
       );
-      try {
-        for (const level of parsed.levels) {
-          await stmt.executeAsync([
-            level.id,
-            level.slug,
-            level.order,
-            level.title.en,
-            level.title.ar,
-            level.summary?.en ?? null,
-            level.summary?.ar ?? null,
-            level.responsePrompt.en,
-            level.responsePrompt.ar,
-            level.estimatedMinutes ?? null,
-            JSON.stringify(level.blocks),
-          ]);
-        }
-      } finally {
-        await stmt.finalizeAsync();
-      }
     }
-
     await writeSetting(tx, "reflection_journey_content_fingerprint", fingerprint);
   });
 
@@ -933,9 +879,10 @@ async function runNewTabImports(db: AppDatabase, onProgress: ProgressCallback): 
       await db.execAsync("DELETE FROM word_meanings_ar");
     }
   }
-  if ((await safeCount("word_meanings_ar")) === 0) {
-    await safeImport("word_meanings_ar", () => importWordMeaningsAr(db, onProgress));
-  }
+  const importIfEmpty = async (table: string, fn: () => Promise<void>) => {
+    if ((await safeCount(table)) === 0) await safeImport(table, fn);
+  };
+  await importIfEmpty("word_meanings_ar", () => importWordMeaningsAr(db, onProgress));
 
   // Detect old Da'as data. Earlier imports copied source positions directly,
   // so grouped Fatiha rows made 1:2 word 1 point at "اسْمَ" instead of
@@ -956,22 +903,11 @@ async function runNewTabImports(db: AppDatabase, onProgress: ProgressCallback): 
       await db.execAsync("DELETE FROM word_irab_daas");
     }
   }
-  if ((await safeCount("word_irab_daas")) === 0) {
-    await safeImport("word_irab_daas", () => importWordIrabDaas(db, onProgress));
-  }
-
-  if ((await safeCount("tajweed_rules_ar")) === 0) {
-    await safeImport("tajweed_rules_ar", () => importTajweedRulesAr(db, onProgress));
-  }
-  if ((await safeCount("tajweed_rules_en")) === 0) {
-    await safeImport("tajweed_rules_en", () => importTajweedRulesEn(db, onProgress));
-  }
-  if ((await safeCount("qiraat_encyclopedia")) === 0) {
-    await safeImport("qiraat_encyclopedia", () => importQiraatEncyclopedia(db, onProgress));
-  }
-  if ((await safeCount("asbab_al_nuzul")) === 0) {
-    await safeImport("asbab_al_nuzul", () => importAsbabAlNuzul(db, onProgress));
-  }
+  await importIfEmpty("word_irab_daas", () => importWordIrabDaas(db, onProgress));
+  await importIfEmpty("tajweed_rules_ar", () => importTajweedRulesAr(db, onProgress));
+  await importIfEmpty("tajweed_rules_en", () => importTajweedRulesEn(db, onProgress));
+  await importIfEmpty("qiraat_encyclopedia", () => importQiraatEncyclopedia(db, onProgress));
+  await importIfEmpty("asbab_al_nuzul", () => importAsbabAlNuzul(db, onProgress));
   // The similar-verse rows come only from the generated rows file, never the raw NourQuran JSON,
   // whose passages are not aligned with the Quran text (lib/database/mutashabihat-rows.ts).
   await safeImport("mutashabihat", async () => {
@@ -1017,19 +953,7 @@ async function ensureQfUserSyncSchema(db: DatabaseExecutor, columns: TableColumn
     UPDATE study_cards SET updated_at = created_at WHERE updated_at IS NULL;
     UPDATE private_notes SET updated_at = created_at WHERE updated_at IS NULL;
     UPDATE reflection_journey_entries SET updated_at = created_at WHERE updated_at IS NULL;
-    CREATE TABLE IF NOT EXISTS qf_sync_queue (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      entity_type TEXT NOT NULL CHECK (entity_type IN ('bookmark', 'private_note')),
-      operation TEXT NOT NULL CHECK (operation IN ('UPSERT', 'DELETE')),
-      local_id TEXT NOT NULL,
-      data TEXT NOT NULL,
-      status TEXT NOT NULL DEFAULT 'pending',
-      attempt_count INTEGER NOT NULL DEFAULT 0,
-      last_error TEXT,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL,
-      synced_at TEXT
-    );
+    ${QF_SYNC_QUEUE_DDL};
     CREATE INDEX IF NOT EXISTS idx_qf_sync_queue_status ON qf_sync_queue(status, id);
     CREATE INDEX IF NOT EXISTS idx_qf_sync_queue_local ON qf_sync_queue(entity_type, local_id);
     CREATE INDEX IF NOT EXISTS idx_bookmarks_updated ON bookmarks(updated_at);
@@ -1177,16 +1101,7 @@ export async function initializeDatabase(db: AppDatabase, onProgress: ProgressCa
       try {
         await db.execAsync(`
           DROP TABLE IF EXISTS sync_queue;
-          CREATE TABLE sync_queue (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            table_name TEXT NOT NULL,
-            operation TEXT NOT NULL,
-            row_id TEXT NOT NULL,
-            data TEXT NOT NULL,
-            status TEXT NOT NULL DEFAULT 'pending',
-            created_at TEXT NOT NULL,
-            synced_at TEXT
-          );
+          ${SYNC_QUEUE_DDL};
           CREATE INDEX IF NOT EXISTS idx_sync_queue_status ON sync_queue(table_name);
         `);
         console.log("[Import] sync_queue migration done.");
@@ -1216,24 +1131,27 @@ export async function initializeDatabase(db: AppDatabase, onProgress: ProgressCa
   // importers await already-in-flight promises instead of triggering fresh
   // sequential downloads.
   if (Platform.OS === "web") {
-    void loadData("quran-data.json");
-    void loadData("quran-qcf2.json");
-    void loadData("surah-info.json");
-    void loadData("reflection-journey.json");
-    void loadData("zilal.json");
-    void loadData("translation-sahih.json");
-    void loadData("page-map.json");
-    void loadData("wbw/wbw.json");
-    void loadData("masaq/masaq-aggregated.json");
-    void loadData("tajweed.json");
-    void loadData("layout/page-lines.json");
-    void loadData("wbw-arabic-meanings.json");
-    void loadData("irab-per-word.json");
-    void loadData("tajweed-rules-ar.json");
-    void loadData("tajweed-rules-en.json");
-    void loadData("al-qira-at-al-mawsoo-ah-al-qur-aniyyah.json");
-    void loadData("asbab-al-nuzul.json");
-    void loadData(MUTASHABIHAT_ROWS_FILE);
+    const prewarmFiles = [
+      "quran-data.json",
+      "quran-qcf2.json",
+      "surah-info.json",
+      "reflection-journey.json",
+      "zilal.json",
+      "translation-sahih.json",
+      "page-map.json",
+      "wbw/wbw.json",
+      "masaq/masaq-aggregated.json",
+      "tajweed.json",
+      "layout/page-lines.json",
+      "wbw-arabic-meanings.json",
+      "irab-per-word.json",
+      "tajweed-rules-ar.json",
+      "tajweed-rules-en.json",
+      "al-qira-at-al-mawsoo-ah-al-qur-aniyyah.json",
+      "asbab-al-nuzul.json",
+      MUTASHABIHAT_ROWS_FILE,
+    ];
+    for (const file of prewarmFiles) void loadData(file);
     for (let i = 1; i <= 114; i++) void loadTafseerFile(i);
   }
 

@@ -13,7 +13,8 @@ import { useStrings, interpolate } from "@/lib/i18n/useStrings";
 import { formatOccurrences } from "@/lib/i18n/count";
 import { useSettings } from "@/lib/settings/context";
 import { formatAyahRef } from "@/lib/arabic";
-import { useDelayedLoading } from "./use-delayed-loading";
+import { useWordTabLoad, WordTabEmpty, WordTabLoading } from "./word-tab-state";
+import { mirroredRowStyle } from "@/lib/ui/direction";
 
 // Common roots occur thousands of times, so rows load a page at a time.
 const OCCURRENCES_PAGE = 50;
@@ -24,7 +25,7 @@ type Props = {
   wordPos: number;
 };
 
-type Loaded = { key: string; root: string | null; total: number; rows: RootOccurrence[] };
+type Loaded = { root: string | null; total: number; rows: RootOccurrence[] };
 type SurahNames = Map<number, { ar: string; en: string }>;
 
 export function OccurrencesTab({ surah, ayah, wordPos }: Props) {
@@ -32,10 +33,6 @@ export function OccurrencesTab({ surah, ayah, wordPos }: Props) {
   const s = useStrings();
   const { isRTL, uiLanguage } = useSettings();
   const { navigateToAyah } = useWordInteraction();
-  const [attempt, setAttempt] = useState(0);
-  const wordKey = `${surah}:${ayah}:${wordPos}#${attempt}`;
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const [failedKey, setFailedKey] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadMoreFailed, setLoadMoreFailed] = useState(false);
   const [surahNames, setSurahNames] = useState<SurahNames>(new Map());
@@ -55,10 +52,10 @@ export function OccurrencesTab({ surah, ayah, wordPos }: Props) {
     };
   }, [db]);
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoadMoreFailed(false);
-    (async () => {
+  const load = useWordTabLoad<Loaded>(
+    `${surah}:${ayah}:${wordPos}`,
+    async () => {
+      setLoadMoreFailed(false);
       const rootRow = await fetchWordRoot(db, surah, ayah, wordPos);
       const root = rootRow?.root ?? null;
       if (!root) return { root: null, total: 0, rows: [] };
@@ -67,69 +64,44 @@ export function OccurrencesTab({ surah, ayah, wordPos }: Props) {
         fetchRootOccurrences(db, root, OCCURRENCES_PAGE),
       ]);
       return { root, total, rows };
-    })().then(
-      (result) => {
-        if (!cancelled) setLoaded({ key: wordKey, ...result });
-      },
-      (error) => {
-        console.warn("[OccurrencesTab] Failed to load occurrences:", error);
-        if (!cancelled) setFailedKey(wordKey);
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [db, surah, ayah, wordPos, wordKey]);
+    },
+    "[OccurrencesTab] Failed to load occurrences:",
+  );
 
-  const current = loaded?.key === wordKey ? loaded : null;
-  const loading = !current && failedKey !== wordKey;
-  const showLoading = useDelayedLoading(loading);
+  const current = load.status === "ready" ? load.data : null;
+  const setData = load.status === "ready" ? load.setData : null;
   const root = current?.root ?? null;
   const occurrences = current?.rows ?? [];
   const remaining = current ? current.total - current.rows.length : 0;
 
   const showMore = useCallback(async () => {
-    if (!current?.root || loadingMore) return;
+    if (!current?.root || !setData || loadingMore) return;
     setLoadingMore(true);
     setLoadMoreFailed(false);
     try {
       const next = await fetchRootOccurrences(db, current.root, OCCURRENCES_PAGE, current.rows.length);
-      setLoaded((prev) =>
-        prev === current ? { ...prev, rows: [...prev.rows, ...next] } : prev,
-      );
+      setData((prev) => ({ ...prev, rows: [...prev.rows, ...next] }));
     } catch (error) {
       console.warn("[OccurrencesTab] Failed to load more occurrences:", error);
       setLoadMoreFailed(true);
     } finally {
       setLoadingMore(false);
     }
-  }, [current, db, loadingMore]);
+  }, [current, db, loadingMore, setData]);
 
-  if (loading) {
-    return (
-      <View className="py-6 items-center">
-        {showLoading ? <Text className="text-warm-500 dark:text-neutral-400 text-sm">{s.loading}</Text> : null}
-      </View>
-    );
-  }
+  if (load.status === "loading") return <WordTabLoading show={load.showLoading} label={s.loading} />;
 
-  if (!current) {
+  if (load.status === "error") {
     return (
       <View className="py-6 items-center gap-3">
         <Text className="text-red-600 dark:text-red-400 text-sm">{s.genericActionFailed}</Text>
-        <Button variant="ghost" size="sm" label={s.detailRetry} onPress={() => setAttempt((value) => value + 1)} />
+        <Button variant="ghost" size="sm" label={s.detailRetry} onPress={load.retry} />
       </View>
     );
   }
 
   // A word without a root in the dataset may still have one linguistically; say only that data is missing.
-  if (!root) {
-    return (
-      <View className="py-6 items-center">
-        <Text className="text-warm-500 dark:text-neutral-400 text-sm">{s.noRootData}</Text>
-      </View>
-    );
-  }
+  if (!root || !current) return <WordTabEmpty label={s.noRootData} />;
 
   return (
     <View className="py-4 px-1">
@@ -169,12 +141,7 @@ export function OccurrencesTab({ surah, ayah, wordPos }: Props) {
               className={`items-center justify-between gap-3 py-2 mb-1 rounded-xl px-2 ${
                 isCurrent ? "bg-primary-accent/10 dark:bg-primary-bright/10" : ""
               }`}
-              style={{
-                minHeight: 44,
-                direction: "ltr",
-                flexDirection: isRTL ? "row-reverse" : "row",
-                cursor: Platform.OS === "web" ? "pointer" : undefined,
-              }}
+              style={{ ...mirroredRowStyle(isRTL), minHeight: 44, cursor: Platform.OS === "web" ? "pointer" : undefined }}
             >
               <Text
                 className="text-sm text-primary-muted dark:text-primary-bright font-medium underline"

@@ -17,6 +17,7 @@ import { formatAyahRef } from "@/lib/arabic";
 import { matchesSurahQuery } from "@/lib/search/surah-match";
 import { SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
 import { inputTextStartStyle, textStartStyle } from "@/lib/ui/direction";
+import { loadFailed, loadedValue, useAsyncValue, useKeyedLoad } from "@/lib/ui/use-async-load";
 
 type Props = {
   visible: boolean;
@@ -40,6 +41,8 @@ function orderBookmarks<T extends Pick<BookmarkEntry, "surah" | "ayah">>(rows: r
   return rows.slice().sort((a, b) => a.surah - b.surah || a.ayah - b.ayah);
 }
 
+const EMPTY_OPENINGS = new Map<string, string>();
+
 export function BookmarksSheet({ visible, onClose, onNavigate }: Props) {
   const db = useDatabase();
   const { isDark, isRTL, bookmarksOrder = "recent", setBookmarksOrder } = useSettings();
@@ -47,10 +50,7 @@ export function BookmarksSheet({ visible, onClose, onNavigate }: Props) {
   const insets = useSafeAreaInsets();
   const s = useStrings();
   const { bookmarksList, showToast, refreshBookmarks } = useSelection();
-  const [surahNames, setSurahNames] = useState<SurahNames | null>(null);
-  const [namesFailed, setNamesFailed] = useState(false);
   const [namesAttempt, setNamesAttempt] = useState(0);
-  const [openings, setOpenings] = useState<Map<string, string>>(new Map());
   const [query, setQuery] = useState("");
   const [pendingRemoval, setPendingRemoval] = useState<{ surah: number; ayah: number } | null>(null);
   const [removing, setRemoving] = useState(false);
@@ -60,42 +60,26 @@ export function BookmarksSheet({ visible, onClose, onNavigate }: Props) {
   const showSearch = shouldShowBookmarkSearch(bookmarksList.length);
 
   // Rows come straight from the bookmarks list; only the surah names load, once per database.
+  const namesKey = visible && bookmarksList.length > 0 ? String(namesAttempt) : null;
+  const namesLoad = useKeyedLoad<SurahNames>(
+    namesKey,
+    async () => ({ db, byNumber: (await loadMushafIndex(db)).surahByNumber }),
+    "[BookmarksSheet] Failed to load surah names:",
+    db,
+  );
+  const surahNames = namesKey !== null ? (loadedValue(namesLoad, namesKey) ?? null) : null;
   const namesByNumber = surahNames?.db === db ? surahNames.byNumber : null;
-  const needsNames = visible && bookmarksList.length > 0 && !namesByNumber;
-  useEffect(() => {
-    if (!needsNames) return;
-    let cancelled = false;
-    setNamesFailed(false);
-    loadMushafIndex(db).then(
-      (index) => {
-        if (!cancelled) setSurahNames({ db, byNumber: index.surahByNumber });
-      },
-      (error) => {
-        console.warn("[BookmarksSheet] Failed to load surah names:", error);
-        if (!cancelled) setNamesFailed(true);
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [db, needsNames, namesAttempt]);
+  const namesFailed = namesKey !== null && loadFailed(namesLoad, namesKey);
 
   // Opening words are a convenience: rows render without them and fill in when they arrive.
   const bookmarkKeys = bookmarksList.map((b) => `${b.surah}:${b.ayah}`).join(",");
-  useEffect(() => {
-    if (!visible || bookmarksList.length === 0) return;
-    let cancelled = false;
-    fetchAyahOpenings(db, bookmarksList)
-      .then((next) => {
-        if (!cancelled) setOpenings(next);
-      })
-      .catch((error) => console.warn("[BookmarksSheet] Failed to load opening words:", error));
-    return () => {
-      cancelled = true;
-    };
-    // The key list stands for the bookmarks themselves.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [db, visible, bookmarkKeys]);
+  const openings = useAsyncValue<Map<string, string>>(
+    visible && bookmarksList.length > 0 ? bookmarkKeys : null,
+    () => fetchAyahOpenings(db, bookmarksList),
+    EMPTY_OPENINGS,
+    "[BookmarksSheet] Failed to load opening words:",
+    db,
+  );
 
   useEffect(() => {
     if (!visible) setQuery("");

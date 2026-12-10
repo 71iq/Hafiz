@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import { SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
 import { useSettings } from "@/lib/settings/context";
 import type { UIStrings } from "@/lib/i18n/strings";
-import { textEndStyle, textStartStyle } from "@/lib/ui/direction";
+import { manropeStyle, textEndStyle, textStartStyle } from "@/lib/ui/direction";
 import { formatNumber, formatReviews } from "@/lib/i18n/count";
 import type { DayStatus } from "@/lib/habit/types";
 
@@ -35,21 +35,17 @@ type Props = {
 
 const STATUS_ORDER: readonly DayStatus[] = ["done", "made_up", "earned_back", "excused", "paused", "grace"];
 
+const STATUS_LABEL_KEYS: Record<DayStatus, keyof UIStrings> = {
+  done: "habitLegendDone",
+  made_up: "habitLegendMadeUp",
+  earned_back: "habitLegendEarnedBack",
+  excused: "habitLegendExcused",
+  paused: "habitLegendPaused",
+  grace: "habitLegendGrace",
+};
+
 function statusLabel(status: DayStatus, s: UIStrings): string {
-  switch (status) {
-    case "done":
-      return s.habitLegendDone;
-    case "made_up":
-      return s.habitLegendMadeUp;
-    case "earned_back":
-      return s.habitLegendEarnedBack;
-    case "excused":
-      return s.habitLegendExcused;
-    case "paused":
-      return s.habitLegendPaused;
-    case "grace":
-      return s.habitLegendGrace;
-  }
+  return s[STATUS_LABEL_KEYS[status]];
 }
 
 /**
@@ -534,64 +530,51 @@ export function ActivityHeatmap({
 
         {/* Day selector: previous/next and a details action, each a 44 px target, for touch and readers. */}
         <View className="mt-3 items-center gap-1" style={{ ...rowDirection, width: contentWidth }}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={s.heatmapPreviousDay}
-            disabled={selected <= firstKey}
-            onPress={() => moveSelection(-1)}
-            style={({ pressed }) => ({
-              width: 44,
-              height: 44,
-              alignItems: "center",
-              justifyContent: "center",
-              borderRadius: 22,
-              opacity: selected <= firstKey ? 0.4 : pressed ? 0.7 : 1,
-            })}
-          >
-            <PreviousIcon size={18} color={strongText} />
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`${dayDescription(selected)}. ${detailsOpen ? s.heatmapHideDetails : s.heatmapDayDetails}`}
-            accessibilityState={{ expanded: detailsOpen }}
-            onPress={() => setDetailsOpen((open) => !open)}
-            className="rounded-full px-3"
-            style={({ pressed }) => ({
-              flex: 1,
-              minHeight: 44,
-              justifyContent: "center",
-              backgroundColor: themeColors.surfaceMid,
-              opacity: pressed ? 0.8 : 1,
-            })}
-          >
-            <Text
-              style={{
-                fontFamily: "Manrope_600SemiBold",
-                fontSize: 12,
-                color: strongText,
-                textAlign: "center",
-                writingDirection: isRTL ? "rtl" : "ltr",
-              }}
-            >
-              {selected === todayKey ? `${s.heatmapToday} · ${selectorLabel}` : selectorLabel}
-            </Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={s.heatmapNextDay}
-            disabled={selected >= todayKey}
-            onPress={() => moveSelection(1)}
-            style={({ pressed }) => ({
-              width: 44,
-              height: 44,
-              alignItems: "center",
-              justifyContent: "center",
-              borderRadius: 22,
-              opacity: selected >= todayKey ? 0.4 : pressed ? 0.7 : 1,
-            })}
-          >
-            <NextIcon size={18} color={strongText} />
-          </Pressable>
+          {[
+            { key: "prev", label: s.heatmapPreviousDay, disabled: selected <= firstKey, delta: -1, Icon: PreviousIcon },
+            null,
+            { key: "next", label: s.heatmapNextDay, disabled: selected >= todayKey, delta: 1, Icon: NextIcon },
+          ].map((btn) =>
+            btn === null ? (
+              <Pressable
+                key="details"
+                accessibilityRole="button"
+                accessibilityLabel={`${dayDescription(selected)}. ${detailsOpen ? s.heatmapHideDetails : s.heatmapDayDetails}`}
+                accessibilityState={{ expanded: detailsOpen }}
+                onPress={() => setDetailsOpen((open) => !open)}
+                className="rounded-full px-3"
+                style={({ pressed }) => ({
+                  flex: 1,
+                  minHeight: 44,
+                  justifyContent: "center",
+                  backgroundColor: themeColors.surfaceMid,
+                  opacity: pressed ? 0.8 : 1,
+                })}
+              >
+                <Text style={manropeStyle(12, "semibold", { dir: isRTL, align: "center", color: strongText })}>
+                  {selected === todayKey ? `${s.heatmapToday} · ${selectorLabel}` : selectorLabel}
+                </Text>
+              </Pressable>
+            ) : (
+              <Pressable
+                key={btn.key}
+                accessibilityRole="button"
+                accessibilityLabel={btn.label}
+                disabled={btn.disabled}
+                onPress={() => moveSelection(btn.delta)}
+                style={({ pressed }) => ({
+                  width: 44,
+                  height: 44,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  borderRadius: 22,
+                  opacity: btn.disabled ? 0.4 : pressed ? 0.7 : 1,
+                })}
+              >
+                <btn.Icon size={18} color={strongText} />
+              </Pressable>
+            ),
+          )}
         </View>
 
         {detailsOpen && (
@@ -600,10 +583,10 @@ export function ActivityHeatmap({
             className="rounded-xl px-3 py-2 mt-2"
             style={{ backgroundColor: themeColors.surfaceMid, alignSelf: "stretch" }}
           >
-            <Text style={{ fontFamily: "Manrope_600SemiBold", fontSize: 12, color: strongText, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}>
+            <Text style={manropeStyle(12, "semibold", { dir: isRTL, color: strongText })}>
               {formatHeatmapDayFull(selected, language)}
             </Text>
-            <Text style={{ fontFamily: "Manrope_500Medium", fontSize: 12, color: labelColor, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}>
+            <Text style={manropeStyle(12, "medium", { dir: isRTL, color: labelColor })}>
               {[
                 formatReviews(selectedCount, language),
                 selectedStatus ? statusLabel(selectedStatus, s) : null,
@@ -626,18 +609,11 @@ export function ActivityHeatmap({
           }}
         >
           <View style={{ ...rowDirection, flexWrap: "wrap", alignItems: "center", gap: 6, rowGap: 4 }}>
-            <Text style={{ fontFamily: "Manrope_500Medium", fontSize: 10, color: labelColor }}>{s.heatmapLess}</Text>
+            <Text style={manropeStyle(10, "medium", { color: labelColor })}>{s.heatmapLess}</Text>
             {INTENSITY_STEPS.map((step) => (
               <View key={step.from} style={{ ...rowDirection, alignItems: "center", gap: 3 }}>
-                <View
-                  style={{
-                    width: 10,
-                    height: 10,
-                    borderRadius: 2,
-                    backgroundColor: getColor(step.sample, isDark, themeColors.surfaceHigh),
-                  }}
-                />
-                <Text style={{ fontFamily: "Manrope_500Medium", fontSize: 10, color: labelColor, writingDirection: "ltr" }}>
+                <View style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: getColor(step.sample, isDark, themeColors.surfaceHigh) }} />
+                <Text style={manropeStyle(10, "medium", { dir: false, align: "none", color: labelColor })}>
                   {step.to === null
                     ? `${formatNumber(step.from, language)}+`
                     : step.from === step.to
@@ -646,48 +622,34 @@ export function ActivityHeatmap({
                 </Text>
               </View>
             ))}
-            <Text style={{ fontFamily: "Manrope_500Medium", fontSize: 10, color: labelColor }}>{s.heatmapMore}</Text>
+            <Text style={manropeStyle(10, "medium", { color: labelColor })}>{s.heatmapMore}</Text>
           </View>
           {dayStatuses ? (
             // flex: 1 bounds the legend to the grid width, so it wraps instead of clipping its last items.
             <View style={{ flex: 1, minWidth: 0, flexDirection: isRTL ? "row-reverse" : "row", flexWrap: "wrap", alignItems: "center", gap: 10, rowGap: 6 }}>
-              {STATUS_ORDER.map((status) => {
-                const style = statusCellStyle(status, 0, isDark);
-                return (
-                  <View key={status} style={{ flexDirection: isRTL ? "row-reverse" : "row", alignItems: "center", gap: 4 }}>
-                    <View
-                      style={{
-                        width: 10,
-                        height: 10,
-                        borderRadius: 2,
-                        backgroundColor: style.backgroundColor,
-                        borderWidth: style.borderWidth ? 1.5 : 0,
-                        borderColor: style.borderColor,
-                        borderStyle: style.borderStyle ?? "solid",
-                      }}
-                    />
-                    <Text style={{ fontFamily: "Manrope_500Medium", fontSize: 10, color: isDark ? "#d4d4d4" : "#6e5a47" }}>
-                      {statusLabel(status, s)}
-                    </Text>
-                  </View>
-                );
-              })}
-              {selfReported && selfReported.size > 0 ? (
-                <View style={{ flexDirection: isRTL ? "row-reverse" : "row", alignItems: "center", gap: 4 }}>
-                  <View
-                    style={{
-                      width: 10,
-                      height: 10,
-                      borderRadius: 2,
-                      borderWidth: 1.5,
-                      borderColor: selfReportedCellStyle(isDark).borderColor,
-                    }}
-                  />
-                  <Text style={{ fontFamily: "Manrope_500Medium", fontSize: 10, color: isDark ? "#d4d4d4" : "#6e5a47" }}>
-                    {s["pr.selfReported"]}
-                  </Text>
+              {[
+                ...STATUS_ORDER.map((status) => {
+                  const style = statusCellStyle(status, 0, isDark);
+                  return {
+                    key: status,
+                    label: statusLabel(status, s),
+                    swatch: {
+                      backgroundColor: style.backgroundColor,
+                      borderWidth: style.borderWidth ? 1.5 : 0,
+                      borderColor: style.borderColor,
+                      borderStyle: style.borderStyle ?? ("solid" as const),
+                    },
+                  };
+                }),
+                ...(selfReported && selfReported.size > 0
+                  ? [{ key: "self", label: s["pr.selfReported"], swatch: { borderWidth: 1.5, borderColor: selfReportedCellStyle(isDark).borderColor } }]
+                  : []),
+              ].map((entry) => (
+                <View key={entry.key} style={{ flexDirection: isRTL ? "row-reverse" : "row", alignItems: "center", gap: 4 }}>
+                  <View style={{ width: 10, height: 10, borderRadius: 2, ...entry.swatch }} />
+                  <Text style={manropeStyle(10, "medium", { color: isDark ? "#d4d4d4" : "#6e5a47" })}>{entry.label}</Text>
                 </View>
-              ) : null}
+              ))}
             </View>
           ) : null}
         </View>
@@ -714,23 +676,11 @@ export function ActivityHeatmap({
             >
               <Text
                 className="text-charcoal dark:text-neutral-100"
-                style={{
-                  fontFamily: "NotoSerif_700Bold",
-                  fontSize: isSidebarWidth ? 24 : 20,
-                  writingDirection: isRTL ? "rtl" : "ltr",
-                }}
+                style={{ fontFamily: "NotoSerif_700Bold", fontSize: isSidebarWidth ? 24 : 20, writingDirection: isRTL ? "rtl" : "ltr" }}
               >
                 {formatCount(item.value)}
               </Text>
-              <Text
-                className="text-warm-400 dark:text-neutral-400 mt-1"
-                style={{
-                  fontFamily: "Manrope_500Medium",
-                  fontSize: 11,
-                  ...textStartStyle(isRTL),
-                  writingDirection: isRTL ? "rtl" : "ltr",
-                }}
-              >
+              <Text className="text-warm-400 dark:text-neutral-400 mt-1" style={manropeStyle(11, "medium", { dir: isRTL })}>
                 {item.label}
               </Text>
             </View>

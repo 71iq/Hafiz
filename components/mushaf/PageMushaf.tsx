@@ -401,7 +401,6 @@ export function PageMushaf({
   const [surahMap, setSurahMap] = useState<Map<number, SurahRow>>(new Map());
   const [pageRows, setPageRows] = useState<PageRow[]>([]);
   const [juzRangeRows, setJuzRangeRows] = useState<JuzRangeRow[]>([]);
-  const [pageMetaMap, setPageMetaMap] = useState<Map<number, { surahNumber: number | null; surahName: string | null; juz: number | null }>>(new Map());
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -549,18 +548,16 @@ export function PageMushaf({
     loadData();
   }, [db, loadAttempt]);
 
-  useEffect(() => {
-    if (pageRows.length === 0 || surahMap.size === 0) return;
+  const pageMetaMap = useMemo(() => {
     const meta = new Map<number, { surahNumber: number | null; surahName: string | null; juz: number | null }>();
+    if (pageRows.length === 0 || surahMap.size === 0) return meta;
     for (const p of pageRows) {
-      const surahName = uiLanguage === "ar"
-        ? surahMap.get(p.surah_start)?.name_arabic ?? null
-        : surahMap.get(p.surah_start)?.name_english ?? null;
-      const range = findJuzRangeForAyah(juzRangeRows, p.surah_start, p.ayah_start);
-      const juz = range ? range.juz : null;
+      const surah = surahMap.get(p.surah_start);
+      const surahName = uiLanguage === "ar" ? surah?.name_arabic ?? null : surah?.name_english ?? null;
+      const juz = findJuzRangeForAyah(juzRangeRows, p.surah_start, p.ayah_start)?.juz ?? null;
       meta.set(p.page, { surahNumber: p.surah_start, surahName, juz });
     }
-    setPageMetaMap(meta);
+    return meta;
   }, [juzRangeRows, pageRows, surahMap, uiLanguage]);
 
   // A font or size change rebuilds every page height while the list keeps its pixel offset, which
@@ -1183,17 +1180,17 @@ export function PageMushaf({
     setDetailAyah({ surah, ayah });
   }, [pauseAutoScrollForUser]);
 
-  const horizontalRenderedLineCount = useMemo(() => {
-    if (!horizontal || pageData.length === 0) return MUSHAF_LINE_COUNT;
+  const horizontalPages = useMemo(() => {
+    if (!horizontal || pageData.length === 0) return [];
     const start = Math.max(1, currentPage - 1);
     const end = Math.min(pageData.length, currentPage + 1);
-    let lineCount = MUSHAF_LINE_COUNT;
-    for (let page = start; page <= end; page++) {
-      const data = pageData[page - 1];
-      if (data) lineCount = Math.max(lineCount, getRenderedLineCount(data));
-    }
-    return lineCount;
+    return pageData.slice(start - 1, end);
   }, [currentPage, horizontal, pageData]);
+
+  const horizontalRenderedLineCount = useMemo(
+    () => horizontalPages.reduce((max, data) => Math.max(max, getRenderedLineCount(data)), MUSHAF_LINE_COUNT),
+    [horizontalPages],
+  );
 
   const horizontalTypography = useMemo(() => {
     const fitHeightRaw = containerHeight || Math.max(0, windowHeight - 120);
@@ -1340,42 +1337,71 @@ export function PageMushaf({
     verticalScrollBottomInset,
   ]);
 
+  const sharedPageProps = useMemo(
+    () => ({
+      surahMap,
+      width: pageWidth,
+      onOpenAyahDetail: openAyahDetail,
+      onOpenSimilarVerses: openSimilarVerses,
+      highlightedAyahKey,
+      highlightedWord,
+      sidePadding: pageSidePadding,
+      hifzVisibility,
+      markerLabels,
+    }),
+    [hifzVisibility, highlightedAyahKey, highlightedWord, markerLabels, openAyahDetail, openSimilarVerses, pageSidePadding, pageWidth, surahMap],
+  );
+
+  const renderMushafPage = useCallback(
+    (
+      item: PageData,
+      layout: {
+        fontSize: number;
+        lineHeight: number;
+        paddingTop: number;
+        paddingBottom: number;
+        lineWidth: number;
+        lineSlotHeight: number;
+        allowLineWrap: boolean;
+        showLoadingIndicator?: boolean;
+      },
+    ) => (
+      <MushafPage
+        {...sharedPageProps}
+        {...layout}
+        pageNumber={item.page}
+        ayahs={item.ayahs}
+        lineLayout={item.lineLayout}
+        globalWordOffset={item.globalWordOffset}
+        usePageWords={item.usePageWords}
+        pageWordLineNumbers={item.pageWordLineNumbers}
+      />
+    ),
+    [sharedPageProps],
+  );
+
   const renderPage = useCallback(
     ({ item, index }: { item: PageData; index: number }) => {
+      const meta = pageMetaMap.get(item.page);
       return (
         // A page waiting for its font renders a small placeholder; holding the computed height keeps
         // later pages at the offsets getItemLayout reports, so jumps and the page number stay right.
         <View style={layoutInfo ? { minHeight: layoutInfo.heights[index] } : undefined}>
-          <MushafPage
-            pageNumber={item.page}
-            ayahs={item.ayahs}
-            surahMap={surahMap}
-            fontSize={verticalTypography.fontSize}
-            lineHeight={verticalTypography.lineHeight}
-            width={pageWidth}
-            lineLayout={item.lineLayout}
-            globalWordOffset={item.globalWordOffset}
-            usePageWords={item.usePageWords}
-            pageWordLineNumbers={item.pageWordLineNumbers}
-            onOpenAyahDetail={openAyahDetail}
-            onOpenSimilarVerses={openSimilarVerses}
-            highlightedAyahKey={highlightedAyahKey}
-            highlightedWord={highlightedWord}
-            paddingTop={pagePaddingTop}
-            paddingBottom={pagePaddingBottom}
-            sidePadding={pageSidePadding}
-            lineWidth={verticalLineWidth}
-            lineSlotHeight={verticalLineSlotHeight}
-            allowLineWrap={verticalAllowsLineWrap}
-            hifzVisibility={hifzVisibility}
-            markerLabels={markerLabels}
-          />
+          {renderMushafPage(item, {
+            fontSize: verticalTypography.fontSize,
+            lineHeight: verticalTypography.lineHeight,
+            paddingTop: pagePaddingTop,
+            paddingBottom: pagePaddingBottom,
+            lineWidth: verticalLineWidth,
+            lineSlotHeight: verticalLineSlotHeight,
+            allowLineWrap: verticalAllowsLineWrap,
+          })}
           {index < pageData.length - 1 && (
             <PageSeparator
               page={item.page}
-              surahNumber={pageMetaMap.get(item.page)?.surahNumber ?? null}
-              surahName={pageMetaMap.get(item.page)?.surahName ?? null}
-              juz={pageMetaMap.get(item.page)?.juz ?? null}
+              surahNumber={meta?.surahNumber ?? null}
+              surahName={meta?.surahName ?? null}
+              juz={meta?.juz ?? null}
               isRTL={isRTL}
               width={verticalLineWidth}
             />
@@ -1384,46 +1410,21 @@ export function PageMushaf({
       );
     },
     [
-      layoutInfo,
-      surahMap,
-      fontSize,
-      lineHeight,
-      verticalTypography,
-      pageWidth,
-      pageData.length,
-      openAyahDetail,
-      openSimilarVerses,
-      pageMetaMap,
-      pagePaddingTop,
-      pagePaddingBottom,
-      pageSidePadding,
-      verticalLineWidth,
       isRTL,
-      highlightedAyahKey,
-      highlightedWord,
-      verticalLineSlotHeight,
-      hifzVisibility,
+      layoutInfo,
+      pageData.length,
+      pageMetaMap,
+      pagePaddingBottom,
+      pagePaddingTop,
+      renderMushafPage,
       verticalAllowsLineWrap,
-      markerLabels,
+      verticalLineSlotHeight,
+      verticalLineWidth,
+      verticalTypography,
     ]
   );
 
-  const keyExtractor = useCallback(
-    (item: PageData) => `page-${item.page}`,
-    []
-  );
-
-  const horizontalPages = useMemo(() => {
-    if (!horizontal || pageData.length === 0) return [];
-    const start = Math.max(1, currentPage - 1);
-    const end = Math.min(pageData.length, currentPage + 1);
-    const pages: PageData[] = [];
-    for (let page = start; page <= end; page++) {
-      const data = pageData[page - 1];
-      if (data) pages.push(data);
-    }
-    return pages;
-  }, [currentPage, horizontal, pageData]);
+  const keyExtractor = useCallback((item: PageData) => `page-${item.page}`, []);
 
   const horizontalGestureProps = Platform.OS === "web"
     ? ({
@@ -1485,31 +1486,16 @@ export function PageMushaf({
                     paddingBottom: horizontalBottomInset,
                   }}
                 >
-                  <MushafPage
-                    pageNumber={item.page}
-                    ayahs={item.ayahs}
-                    surahMap={surahMap}
-                    fontSize={horizontalTypography.fontSize}
-                    lineHeight={horizontalTypography.lineHeight}
-                    width={pageWidth}
-                    lineLayout={item.lineLayout}
-                    globalWordOffset={item.globalWordOffset}
-                    usePageWords={item.usePageWords}
-                    pageWordLineNumbers={item.pageWordLineNumbers}
-                    onOpenAyahDetail={openAyahDetail}
-                    onOpenSimilarVerses={openSimilarVerses}
-                    highlightedAyahKey={highlightedAyahKey}
-                    highlightedWord={highlightedWord}
-                    paddingTop={HORIZONTAL_PAGE_TOP_PADDING}
-                    paddingBottom={0}
-                    sidePadding={pageSidePadding}
-                    lineWidth={horizontalLineWidth}
-                    lineSlotHeight={horizontalTypography.lineHeight}
-                    allowLineWrap={false}
-                    showLoadingIndicator={false}
-                    hifzVisibility={hifzVisibility}
-                    markerLabels={markerLabels}
-                  />
+                  {renderMushafPage(item, {
+                    fontSize: horizontalTypography.fontSize,
+                    lineHeight: horizontalTypography.lineHeight,
+                    paddingTop: HORIZONTAL_PAGE_TOP_PADDING,
+                    paddingBottom: 0,
+                    lineWidth: horizontalLineWidth,
+                    lineSlotHeight: horizontalTypography.lineHeight,
+                    allowLineWrap: false,
+                    showLoadingIndicator: false,
+                  })}
                 </View>
               </View>
             ))}

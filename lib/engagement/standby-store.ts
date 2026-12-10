@@ -1,5 +1,6 @@
 import type { DatabaseExecutor } from "@/lib/database/types";
 import { putUserSetting } from "@/lib/database/user-settings";
+import { readUserSetting } from "@/lib/database/setting-reads";
 import { DEVICE_ENGAGEMENT_PREFIX } from "@/lib/engagement/log";
 import { STANDBY_BUCKETS, type StandbyBucket } from "@/lib/engagement/reliability";
 import { addDays, isLocalDate, type LocalDate } from "@/lib/habit/dates";
@@ -25,14 +26,11 @@ export async function noteBackgroundStandby(db: DatabaseExecutor, reading: Backg
 
 /** The last background reading, or null when there is none, it is unreadable or it is stale. */
 export async function readBackgroundStandby(db: DatabaseExecutor, today: LocalDate): Promise<StandbyBucket | null> {
-  const row = await db.getFirstAsync<{ value: string }>(
-    "SELECT value FROM user_settings WHERE key = ? AND deleted_at IS NULL",
-    [BACKGROUND_STANDBY_KEY],
-  );
-  if (!row) return null;
+  const value = await readUserSetting(db, BACKGROUND_STANDBY_KEY);
+  if (!value) return null;
   let parsed: unknown;
   try {
-    parsed = JSON.parse(row.value);
+    parsed = JSON.parse(value);
   } catch {
     return null;
   }

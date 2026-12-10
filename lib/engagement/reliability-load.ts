@@ -1,5 +1,6 @@
 import type { DatabaseExecutor } from "@/lib/database/types";
 import { putUserSetting } from "@/lib/database/user-settings";
+import { readUserSetting } from "@/lib/database/setting-reads";
 import { DEVICE_ENGAGEMENT_PREFIX, readEngagementLog } from "@/lib/engagement/log";
 import { reliabilityIssue, worseBucket, type ReliabilityIssue } from "@/lib/engagement/reliability";
 import { readBackgroundStandby } from "@/lib/engagement/standby-store";
@@ -14,11 +15,8 @@ import { readReminderPrefs } from "@/lib/notifications/settings";
 const RELIABILITY_DISMISSED_KEY = `${DEVICE_ENGAGEMENT_PREFIX}reliable_dismissed`;
 
 async function readDismissedOn(db: DatabaseExecutor): Promise<LocalDate | null> {
-  const row = await db.getFirstAsync<{ value: string }>(
-    "SELECT value FROM user_settings WHERE key = ? AND deleted_at IS NULL",
-    [RELIABILITY_DISMISSED_KEY],
-  );
-  return row && isLocalDate(row.value) ? row.value : null;
+  const value = await readUserSetting(db, RELIABILITY_DISMISSED_KEY);
+  return value && isLocalDate(value) ? value : null;
 }
 
 /**

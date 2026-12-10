@@ -28,6 +28,16 @@ import { setHapticsEnabled } from "@/lib/haptics";
 import { getResolvedUiBootstrap, writeUiBootstrap } from "@/lib/settings/ui-bootstrap";
 import { emitSettingSaveFailed } from "@/lib/settings/save-feedback";
 import { useSystemColorScheme } from "./use-system-color-scheme";
+import {
+  THEME_COLORS,
+  THEME_PALETTES,
+  normalizeThemeMode,
+  type ThemeColors,
+  type ThemeMode,
+  type ThemePalette,
+} from "./theme-palettes";
+
+export { THEME_COLORS, type ThemeColors, type ThemeMode, type ThemePalette } from "./theme-palettes";
 
 // Desktop / large-viewport scale. Also the canonical length (10 levels) used
 // by UI controls like the font size picker.
@@ -40,9 +50,6 @@ export const FONT_SIZE_STEPS_MOBILE = [14, 17, 20, 23, 26, 29, 32, 35, 38, 41] a
 export const FONT_SIZE_LINE_HEIGHTS_MOBILE = [32, 38, 44, 50, 56, 62, 68, 74, 80, 86] as const;
 
 export const DEFAULT_FONT_SIZE_INDEX = 2; // desktop 30px / mobile 20px (verse view)
-// Viewports narrower than the shared sidebar breakpoint use the mobile scale. Wider web viewports and
-// native tablets (768px and above) use the desktop reader scale with the same saved index.
-
 export const DEFAULT_DAILY_REVIEW_LIMIT = 20;
 export const MIN_DAILY_REVIEW_LIMIT = 10;
 export const MAX_DAILY_REVIEW_LIMIT = 30;
@@ -74,6 +81,15 @@ const DEFAULT_AUDIO_REPEAT = 1;
 const DEFAULT_AUDIO_DELAY_SECONDS = 1;
 export const ACCOUNT_PROMO_DISMISS_MS = 14 * 24 * 60 * 60 * 1000;
 export type BookmarksOrder = "recent" | "quran";
+export type ViewMode = "verse" | "page";
+export type PageScroll = "vertical" | "horizontal";
+export type { QuranFontStyle } from "@/lib/fonts/page-style";
+const DEFAULT_QURAN_FONT: QuranFontStyle = Platform.OS === "android" ? "v4" : "qcf2";
+export type QuranMarkerStyle = QuranMarkerStylePreference;
+export type UILanguage = "en" | "ar";
+export type TafseerSource = TafsirSourceId;
+const UI_LANGUAGE_CACHE_KEY = "hafiz_ui_language";
+const THEME_CACHE_KEY = "hafiz_theme";
 
 /** Strict integer decode: rejects signs, fractions, blanks and out-of-range values. */
 function decodeBoundedInt(raw: string | null | undefined, min: number, max: number): number | null {
@@ -82,13 +98,13 @@ function decodeBoundedInt(raw: string | null | undefined, min: number, max: numb
   return Number.isSafeInteger(value) && value >= min && value <= max ? value : null;
 }
 
-function decodeBoolean(raw: string | null | undefined): boolean | null {
-  return raw === "true" ? true : raw === "false" ? false : null;
-}
+const decodeBoolean = (raw: string | null | undefined): boolean | null =>
+  raw === "true" ? true : raw === "false" ? false : null;
 
-function decodeBookmarksOrder(raw: string | null | undefined): BookmarksOrder | null {
-  return raw === "recent" || raw === "quran" ? raw : null;
-}
+const decodeEnum =
+  <T extends string>(allowed: readonly T[]) =>
+  (raw: string | null | undefined): T | null =>
+    raw != null && (allowed as readonly string[]).includes(raw) ? (raw as T) : null;
 
 /**
  * The account promotion stays hidden for 14 days after a dismissal. Invalid or future timestamps do
@@ -100,61 +116,6 @@ export function isAccountPromoDismissed(raw: string | null | undefined, now = Da
   if (!Number.isFinite(dismissedAt) || dismissedAt > now) return false;
   return now - dismissedAt < ACCOUNT_PROMO_DISMISS_MS;
 }
-
-export type ThemePalette = "beige" | "dark" | "white" | "amoled";
-export type ThemeMode = ThemePalette | "system";
-export type ThemeColors = {
-  surface: string;
-  surfaceLow: string;
-  surfaceMid: string;
-  surfaceHigh: string;
-  surfaceDim: string;
-  surfaceBright: string;
-};
-export type ViewMode = "verse" | "page";
-export type PageScroll = "vertical" | "horizontal";
-export type { QuranFontStyle } from "@/lib/fonts/page-style";
-const DEFAULT_QURAN_FONT: QuranFontStyle = Platform.OS === "android" ? "v4" : "qcf2";
-export type QuranMarkerStyle = QuranMarkerStylePreference;
-export type UILanguage = "en" | "ar";
-export type TafseerSource = TafsirSourceId;
-const UI_LANGUAGE_CACHE_KEY = "hafiz_ui_language";
-const THEME_CACHE_KEY = "hafiz_theme";
-
-export const THEME_COLORS: Record<ThemePalette, ThemeColors> = {
-  beige: {
-    surface: "#FFF8F1",
-    surfaceLow: "#F9F3EB",
-    surfaceMid: "#F0EBE3",
-    surfaceHigh: "#E8E1DA",
-    surfaceDim: "#DFD9D1",
-    surfaceBright: "#FFFFFF",
-  },
-  white: {
-    surface: "#FFFFFF",
-    surfaceLow: "#F8FAFC",
-    surfaceMid: "#F4F4F5",
-    surfaceHigh: "#E5E7EB",
-    surfaceDim: "#D1D5DB",
-    surfaceBright: "#FFFFFF",
-  },
-  dark: {
-    surface: "#0A0A0A",
-    surfaceLow: "#141414",
-    surfaceMid: "#1A1A1A",
-    surfaceHigh: "#262626",
-    surfaceDim: "#0F0F0F",
-    surfaceBright: "#2D2D2D",
-  },
-  amoled: {
-    surface: "#000000",
-    surfaceLow: "#030303",
-    surfaceMid: "#080808",
-    surfaceHigh: "#0F0F0F",
-    surfaceDim: "#000000",
-    surfaceBright: "#181818",
-  },
-};
 
 const THEME_CHOICE_FOREGROUNDS: Record<ThemePalette, string> = {
   beige: "#6E5A47",
@@ -198,6 +159,35 @@ export function withThemeOpacity(color: string, opacity: number): string {
   const alpha = Math.max(0, Math.min(1, opacity));
   return `rgba(${red},${green},${blue},${alpha})`;
 }
+
+type SettingsValues = {
+  fontSizeIndex: number;
+  theme: ThemeMode;
+  viewMode: ViewMode;
+  preferredQuranFont: QuranFontStyle;
+  quranMarkerStyle: QuranMarkerStyle;
+  showAyahMarkers: boolean;
+  markSimilarVerses: boolean;
+  pageScroll: PageScroll;
+  showTranslation: boolean;
+  showTafseer: boolean;
+  translationLanguage: string;
+  tafseerSource: TafseerSource;
+  recitationId: number;
+  uiLanguage: UILanguage;
+  dailyReviewLimit: number;
+  focusScrollSpeed: number;
+  hifzAutoDelayMs: number;
+  hifzAutoAdvancePage: boolean;
+  accountPromoDismissedAt: string | null;
+  bookmarksOrder: BookmarksOrder;
+  audioFollow: boolean;
+  audioRepeatRange: number;
+  audioRepeatEach: number;
+  audioDelaySeconds: number;
+  hapticsEnabled: boolean;
+  autoDownloadUpdates: boolean;
+};
 
 type SettingsContextType = {
   fontSizeIndex: number;
@@ -276,209 +266,73 @@ type SettingsContextType = {
   isLoaded: boolean;
 };
 
+const noop = () => {};
 const SettingsContext = createContext<SettingsContextType>({
   fontSizeIndex: DEFAULT_FONT_SIZE_INDEX,
   fontSize: FONT_SIZE_STEPS[DEFAULT_FONT_SIZE_INDEX],
   lineHeight: FONT_SIZE_LINE_HEIGHTS[DEFAULT_FONT_SIZE_INDEX],
-  setFontSizeIndex: () => {},
+  setFontSizeIndex: noop,
   theme: "system",
-  setTheme: () => {},
+  setTheme: noop,
   effectiveTheme: "white",
   systemTheme: "white",
   themeSurface: "#FFFFFF",
   themeColors: THEME_COLORS.white,
   viewMode: "verse",
-  setViewMode: () => {},
+  setViewMode: noop,
   quranFontStyle: DEFAULT_QURAN_FONT,
   quranRenderFontStyle: DEFAULT_QURAN_FONT,
   classicDownloadState: Platform.OS === "android" ? "available" : "ready",
-  setQuranFontStyle: () => {},
+  setQuranFontStyle: noop,
   quranMarkerStyle: "auto",
-  setQuranMarkerStyle: () => {},
+  setQuranMarkerStyle: noop,
   showAyahMarkers: true,
-  setShowAyahMarkers: () => {},
+  setShowAyahMarkers: noop,
   markSimilarVerses: true,
-  setMarkSimilarVerses: () => {},
+  setMarkSimilarVerses: noop,
   pageScroll: "vertical",
-  setPageScroll: () => {},
+  setPageScroll: noop,
   showTranslation: false,
-  setShowTranslation: () => {},
+  setShowTranslation: noop,
   showTafseer: false,
-  setShowTafseer: () => {},
+  setShowTafseer: noop,
   translationLanguage: DEFAULT_TRANSLATION_LANGUAGE,
   setTranslationLanguage: async () => {},
   isTranslationLoading: false,
   tafseerSource: DEFAULT_TAFSIR_SOURCE,
-  setTafseerSource: () => {},
+  setTafseerSource: noop,
   recitationId: DEFAULT_RECITATION_ID,
-  setRecitationId: () => {},
+  setRecitationId: noop,
   uiLanguage: "en",
-  setUiLanguage: () => {},
+  setUiLanguage: noop,
   dailyReviewLimit: DEFAULT_DAILY_REVIEW_LIMIT,
-  setDailyReviewLimit: () => {},
+  setDailyReviewLimit: noop,
   focusScrollSpeed: FOCUS_SCROLL_SPEED_DEFAULT,
-  setFocusScrollSpeed: () => {},
+  setFocusScrollSpeed: noop,
   hifzAutoDelayMs: DEFAULT_HIFZ_AUTO_DELAY_MS,
-  setHifzAutoDelayMs: () => {},
+  setHifzAutoDelayMs: noop,
   hifzAutoAdvancePage: false,
-  setHifzAutoAdvancePage: () => {},
+  setHifzAutoAdvancePage: noop,
   accountPromoDismissed: false,
-  dismissAccountPromo: () => {},
+  dismissAccountPromo: noop,
   bookmarksOrder: "recent",
-  setBookmarksOrder: () => {},
+  setBookmarksOrder: noop,
   audioFollow: true,
-  setAudioFollow: () => {},
+  setAudioFollow: noop,
   audioRepeatRange: DEFAULT_AUDIO_REPEAT,
-  setAudioRepeatRange: () => {},
+  setAudioRepeatRange: noop,
   audioRepeatEach: DEFAULT_AUDIO_REPEAT,
-  setAudioRepeatEach: () => {},
+  setAudioRepeatEach: noop,
   audioDelaySeconds: DEFAULT_AUDIO_DELAY_SECONDS,
-  setAudioDelaySeconds: () => {},
+  setAudioDelaySeconds: noop,
   hapticsEnabled: true,
-  setHapticsEnabled: () => {},
+  setHapticsEnabled: noop,
   autoDownloadUpdates: true,
-  setAutoDownloadUpdates: () => {},
+  setAutoDownloadUpdates: noop,
   isRTL: false,
   isDark: false,
   isLoaded: false,
 });
-
-const THEME_PALETTES: Record<
-  ThemePalette,
-  {
-    surface: string;
-    variables: Record<`--${string}`, string>;
-  }
-> = {
-  beige: {
-    surface: "#FFF8F1",
-    variables: {
-      "--color-surface": "255 248 241",
-      "--color-surface-low": "249 243 235",
-      "--color-surface-mid": "240 235 227",
-      "--color-surface-high": "232 225 218",
-      "--color-surface-dim": "223 217 209",
-      "--color-surface-bright": "255 255 255",
-      "--color-surface-dark": "255 248 241",
-      "--color-surface-dark-low": "249 243 235",
-      "--color-surface-dark-mid": "240 235 227",
-      "--color-surface-dark-high": "232 225 218",
-      "--color-surface-dark-dim": "223 217 209",
-      "--color-surface-dark-bright": "255 255 255",
-      "--color-warm-50": "255 248 241",
-      "--color-warm-100": "249 243 235",
-      "--color-warm-200": "232 225 218",
-      "--color-warm-300": "223 217 209",
-      // Beige secondary text: these steps are text colours only, so they read at 4.6:1 or more on
-      // the beige surfaces (muted and caption text use warm-400).
-      "--color-warm-400": "133 105 79",
-      "--color-warm-500": "122 99 77",
-      "--color-warm-600": "110 90 71",
-      "--color-warm-700": "110 90 71",
-      "--color-warm-800": "90 74 60",
-      "--color-warm-900": "74 62 51",
-    },
-  },
-  white: {
-    surface: "#FFFFFF",
-    variables: {
-      "--color-surface": "255 255 255",
-      "--color-surface-low": "248 250 252",
-      "--color-surface-mid": "244 244 245",
-      "--color-surface-high": "229 231 235",
-      "--color-surface-dim": "209 213 219",
-      "--color-surface-bright": "255 255 255",
-      "--color-surface-dark": "255 255 255",
-      "--color-surface-dark-low": "248 250 252",
-      "--color-surface-dark-mid": "244 244 245",
-      "--color-surface-dark-high": "229 231 235",
-      "--color-surface-dark-dim": "209 213 219",
-      "--color-surface-dark-bright": "255 255 255",
-      "--color-warm-50": "255 255 255",
-      "--color-warm-100": "248 250 252",
-      "--color-warm-200": "229 231 235",
-      "--color-warm-300": "209 213 219",
-      "--color-warm-400": "113 113 122",
-      "--color-warm-500": "82 82 91",
-      "--color-warm-600": "63 63 70",
-      "--color-warm-700": "39 39 42",
-      "--color-warm-800": "24 24 27",
-      "--color-warm-900": "9 9 11",
-    },
-  },
-  dark: {
-    surface: "#0A0A0A",
-    variables: {
-      "--color-surface": "10 10 10",
-      "--color-surface-low": "20 20 20",
-      "--color-surface-mid": "26 26 26",
-      "--color-surface-high": "38 38 38",
-      "--color-surface-dim": "15 15 15",
-      "--color-surface-bright": "45 45 45",
-      "--color-surface-dark": "10 10 10",
-      "--color-surface-dark-low": "20 20 20",
-      "--color-surface-dark-mid": "26 26 26",
-      "--color-surface-dark-high": "38 38 38",
-      "--color-surface-dark-dim": "15 15 15",
-      "--color-surface-dark-bright": "45 45 45",
-      "--color-warm-50": "10 10 10",
-      "--color-warm-100": "20 20 20",
-      "--color-warm-200": "38 38 38",
-      "--color-warm-300": "64 64 64",
-      "--color-warm-400": "115 115 115",
-      "--color-warm-500": "163 163 163",
-      "--color-warm-600": "212 212 212",
-      "--color-warm-700": "229 229 229",
-      "--color-warm-800": "245 245 245",
-      "--color-warm-900": "250 250 250",
-    },
-  },
-  amoled: {
-    surface: "#000000",
-    variables: {
-      "--color-surface": "0 0 0",
-      "--color-surface-low": "3 3 3",
-      "--color-surface-mid": "8 8 8",
-      "--color-surface-high": "15 15 15",
-      "--color-surface-dim": "0 0 0",
-      "--color-surface-bright": "24 24 24",
-      "--color-surface-dark": "0 0 0",
-      "--color-surface-dark-low": "3 3 3",
-      "--color-surface-dark-mid": "8 8 8",
-      "--color-surface-dark-high": "15 15 15",
-      "--color-surface-dark-dim": "0 0 0",
-      "--color-surface-dark-bright": "24 24 24",
-      "--color-warm-50": "0 0 0",
-      "--color-warm-100": "3 3 3",
-      "--color-warm-200": "15 15 15",
-      "--color-warm-300": "38 38 38",
-      "--color-warm-400": "115 115 115",
-      "--color-warm-500": "163 163 163",
-      "--color-warm-600": "212 212 212",
-      "--color-warm-700": "229 229 229",
-      "--color-warm-800": "245 245 245",
-      "--color-warm-900": "250 250 250",
-    },
-  },
-};
-
-function isThemePalette(value: string | null | undefined): value is ThemePalette {
-  return value === "beige" || value === "dark" || value === "white" || value === "amoled";
-}
-
-function normalizeThemeMode(value: string | null | undefined): ThemeMode | null {
-  if (value === "light") return "beige";
-  if (isThemePalette(value) || value === "system") return value;
-  return null;
-}
-
-function normalizeQuranFontStyle(value: string | null | undefined): QuranFontStyle | null {
-  return value === "qcf2" || value === "v4" || value === "v4-tajweed" ? value : null;
-}
-
-function normalizeQuranMarkerStyle(value: string | null | undefined): QuranMarkerStyle | null {
-  return value === "auto" || value === "light" || value === "dark" || value === "sepia" ? value : null;
-}
 
 function readCachedUiLanguage(): UILanguage {
   try {
@@ -488,9 +342,9 @@ function readCachedUiLanguage(): UILanguage {
   }
 }
 
-function cacheUiLanguage(lang: UILanguage) {
+function cacheWebValue(key: string, value: string) {
   if (Platform.OS === "web" && typeof window !== "undefined") {
-    window.localStorage.setItem(UI_LANGUAGE_CACHE_KEY, lang);
+    window.localStorage.setItem(key, value);
   }
 }
 
@@ -509,19 +363,13 @@ function warnInvalidSetting(key: string) {
   if (typeof __DEV__ !== "undefined" && __DEV__) console.warn(`[Settings] Ignoring invalid saved value for ${key}`);
 }
 
-function cacheThemeMode(theme: ThemeMode) {
-  if (Platform.OS === "web" && typeof window !== "undefined") {
-    window.localStorage.setItem(THEME_CACHE_KEY, theme);
-  }
-}
-
 function applyWebThemePalette(effectiveTheme: ThemePalette) {
   if (Platform.OS !== "web" || typeof document === "undefined") return;
   const palette = THEME_PALETTES[effectiveTheme];
   const root = document.documentElement;
-  Object.entries(palette.variables).forEach(([name, value]) => {
+  for (const [name, value] of Object.entries(palette.variables)) {
     root.style.setProperty(name, value);
-  });
+  }
   root.style.backgroundColor = palette.surface;
   document.body.style.backgroundColor = palette.surface;
 
@@ -546,15 +394,175 @@ async function readSettings(db: DatabaseExecutor, keys: string[]): Promise<Recor
     keys,
   );
   const values = Object.fromEntries(keys.map((key) => [key, null])) as Record<string, string | null>;
-  for (const row of rows) {
-    values[row.key] = row.value;
-  }
+  for (const row of rows) values[row.key] = row.value;
   return values;
 }
 
 async function writeSetting(db: AppDatabase | null, key: string, value: string): Promise<void> {
   if (!db) throw new Error("Database not initialized");
   await writeUserSetting(db, key, value);
+}
+
+const LOADED_SETTING_KEYS: string[] = [
+  "font_size_index",
+  "theme",
+  "view_mode",
+  "quran_font_style",
+  "quran_marker_style",
+  "show_ayah_markers",
+  "mark_similar_verses",
+  "page_scroll",
+  "show_translation",
+  "show_tafseer",
+  "tafseer_source",
+  "recitation_id",
+  "ui_language",
+  "daily_review_limit",
+  "focus_scroll_speed",
+  "hifz_auto_delay_ms",
+  "hifz_auto_advance_page",
+  "translation_language",
+  "translation_active_lang",
+  ...Object.values(DEVICE_SETTING_KEYS),
+];
+
+type SettingDecoder<K extends keyof SettingsValues = keyof SettingsValues> = {
+  key: string;
+  field: K;
+  decode: (raw: string | null | undefined) => SettingsValues[K] | null;
+  warnInvalid?: boolean;
+  /** When true, only apply decoded `true` (default-off toggles). */
+  onlyTrue?: boolean;
+};
+
+const SETTING_DECODERS: readonly SettingDecoder<any>[] = [
+  {
+    key: "font_size_index",
+    field: "fontSizeIndex",
+    decode: (r) => decodeBoundedInt(r, 0, FONT_SIZE_STEPS.length - 1),
+    warnInvalid: true,
+  },
+  { key: "view_mode", field: "viewMode", decode: decodeEnum<ViewMode>(["verse", "page"]), warnInvalid: true },
+  {
+    key: "quran_font_style",
+    field: "preferredQuranFont",
+    decode: decodeEnum<QuranFontStyle>(["qcf2", "v4", "v4-tajweed"]),
+    warnInvalid: true,
+  },
+  {
+    key: "quran_marker_style",
+    field: "quranMarkerStyle",
+    decode: decodeEnum<QuranMarkerStyle>(["auto", "light", "dark", "sepia"]),
+    warnInvalid: true,
+  },
+  { key: "show_ayah_markers", field: "showAyahMarkers", decode: decodeBoolean, warnInvalid: true },
+  { key: "mark_similar_verses", field: "markSimilarVerses", decode: decodeBoolean, warnInvalid: true },
+  {
+    key: "page_scroll",
+    field: "pageScroll",
+    decode: decodeEnum<PageScroll>(["vertical", "horizontal"]),
+    warnInvalid: true,
+  },
+  { key: "show_translation", field: "showTranslation", decode: decodeBoolean, warnInvalid: true, onlyTrue: true },
+  { key: "show_tafseer", field: "showTafseer", decode: decodeBoolean, warnInvalid: true, onlyTrue: true },
+  {
+    key: "tafseer_source",
+    field: "tafseerSource",
+    decode: (r) => (isAvailableTafsirSourceId(r) ? r : null),
+    warnInvalid: true,
+  },
+  { key: "recitation_id", field: "recitationId", decode: (r) => (r != null ? normalizeRecitationId(r) : null) },
+  {
+    key: DEVICE_SETTING_KEYS.bookmarksOrder,
+    field: "bookmarksOrder",
+    decode: decodeEnum<BookmarksOrder>(["recent", "quran"]),
+    warnInvalid: true,
+  },
+  { key: DEVICE_SETTING_KEYS.audioFollow, field: "audioFollow", decode: decodeBoolean, warnInvalid: true },
+  {
+    key: DEVICE_SETTING_KEYS.audioRepeatRange,
+    field: "audioRepeatRange",
+    decode: (r) => decodeBoundedInt(r, AUDIO_REPEAT_MIN, AUDIO_REPEAT_MAX),
+    warnInvalid: true,
+  },
+  {
+    key: DEVICE_SETTING_KEYS.audioRepeatEach,
+    field: "audioRepeatEach",
+    decode: (r) => decodeBoundedInt(r, AUDIO_REPEAT_MIN, AUDIO_REPEAT_MAX),
+    warnInvalid: true,
+  },
+  {
+    key: DEVICE_SETTING_KEYS.audioDelaySeconds,
+    field: "audioDelaySeconds",
+    decode: (r) => decodeBoundedInt(r, AUDIO_DELAY_MIN_SECONDS, AUDIO_DELAY_MAX_SECONDS),
+    warnInvalid: true,
+  },
+  { key: DEVICE_SETTING_KEYS.hapticsEnabled, field: "hapticsEnabled", decode: decodeBoolean, warnInvalid: true },
+  {
+    key: DEVICE_SETTING_KEYS.autoDownloadUpdates,
+    field: "autoDownloadUpdates",
+    decode: decodeBoolean,
+    warnInvalid: true,
+  },
+  {
+    key: "daily_review_limit",
+    field: "dailyReviewLimit",
+    decode: (r) => {
+      if (r == null) return null;
+      const n = parseInt(r, 10);
+      return n >= MIN_DAILY_REVIEW_LIMIT && n <= MAX_DAILY_REVIEW_LIMIT ? n : null;
+    },
+  },
+  {
+    key: "focus_scroll_speed",
+    field: "focusScrollSpeed",
+    decode: (r) => {
+      if (r == null) return null;
+      const n = Number(r);
+      return Number.isFinite(n) ? Math.max(FOCUS_SCROLL_SPEED_MIN, Math.min(FOCUS_SCROLL_SPEED_MAX, n)) : null;
+    },
+  },
+  {
+    key: "hifz_auto_delay_ms",
+    field: "hifzAutoDelayMs",
+    decode: (r) => {
+      if (r == null) return null;
+      const n = parseInt(r, 10);
+      return n >= MIN_HIFZ_AUTO_DELAY_MS && n <= MAX_HIFZ_AUTO_DELAY_MS ? n : null;
+    },
+  },
+  { key: "hifz_auto_advance_page", field: "hifzAutoAdvancePage", decode: decodeBoolean, onlyTrue: true },
+];
+
+function createInitialSettings(): SettingsValues {
+  return {
+    fontSizeIndex: DEFAULT_FONT_SIZE_INDEX,
+    theme: readCachedThemeMode(),
+    viewMode: "verse",
+    preferredQuranFont: DEFAULT_QURAN_FONT,
+    quranMarkerStyle: "auto",
+    showAyahMarkers: true,
+    markSimilarVerses: true,
+    pageScroll: "vertical",
+    showTranslation: false,
+    showTafseer: false,
+    translationLanguage: DEFAULT_TRANSLATION_LANGUAGE,
+    tafseerSource: DEFAULT_TAFSIR_SOURCE,
+    recitationId: DEFAULT_RECITATION_ID,
+    uiLanguage: readCachedUiLanguage(),
+    dailyReviewLimit: DEFAULT_DAILY_REVIEW_LIMIT,
+    focusScrollSpeed: FOCUS_SCROLL_SPEED_DEFAULT,
+    hifzAutoDelayMs: DEFAULT_HIFZ_AUTO_DELAY_MS,
+    hifzAutoAdvancePage: false,
+    accountPromoDismissedAt: null,
+    bookmarksOrder: "recent",
+    audioFollow: true,
+    audioRepeatRange: DEFAULT_AUDIO_REPEAT,
+    audioRepeatEach: DEFAULT_AUDIO_REPEAT,
+    audioDelaySeconds: DEFAULT_AUDIO_DELAY_SECONDS,
+    hapticsEnabled: true,
+    autoDownloadUpdates: true,
+  };
 }
 
 // The root layout owns the only provider. It mounts before the database is ready so routes never
@@ -570,53 +578,49 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const isCompact = width < SIDEBAR_BREAKPOINT;
   const activeSteps = isCompact ? FONT_SIZE_STEPS_MOBILE : FONT_SIZE_STEPS;
   const activeLineHeights = isCompact ? FONT_SIZE_LINE_HEIGHTS_MOBILE : FONT_SIZE_LINE_HEIGHTS;
-  const [fontSizeIndex, setFontSizeIndexState] = useState(DEFAULT_FONT_SIZE_INDEX);
-  const [theme, setThemeState] = useState<ThemeMode>(readCachedThemeMode);
-  const [viewMode, setViewModeState] = useState<ViewMode>("verse");
-  const [preferredQuranFont, setQuranFontStyleState] = useState<QuranFontStyle>(DEFAULT_QURAN_FONT);
-  const [classicDownloadState, setClassicDownloadState] = useState<ClassicDownloadState>(
-    () => classicInstalled() ? "ready" : "available",
+
+  const [values, setValues] = useState<SettingsValues>(createInitialSettings);
+  const [classicDownloadState, setClassicDownloadState] = useState<ClassicDownloadState>(() =>
+    classicInstalled() ? "ready" : "available",
   );
+  const [isTranslationLoading, setIsTranslationLoading] = useState(false);
+  const [loadedDb, setLoadedDb] = useState<AppDatabase | null>(null);
+
   // On upgrade an old Classic preference may predate the downloadable pack.
   // Keep reading offline in V4 until the user explicitly installs it.
-  const quranFontStyle = preferredQuranFont === "qcf2" && classicDownloadState !== "ready" ? "v4" : preferredQuranFont;
+  const quranFontStyle =
+    values.preferredQuranFont === "qcf2" && classicDownloadState !== "ready" ? "v4" : values.preferredQuranFont;
   const fontIntent = useRef(0);
   const classicDownload = useRef<Promise<void> | null>(null);
-  useEffect(() => () => { fontIntent.current++; }, []);
-  const [quranMarkerStyle, setQuranMarkerStyleState] = useState<QuranMarkerStyle>("auto");
-  const [showAyahMarkers, setShowAyahMarkersState] = useState(true);
-  const [markSimilarVerses, setMarkSimilarVersesState] = useState(true);
-  const effectiveFontIndex = fontSizeIndex;
-  const [pageScroll, setPageScrollState] = useState<PageScroll>("vertical");
-  const [showTranslation, setShowTranslationState] = useState(false);
-  const [showTafseer, setShowTafseerState] = useState(false);
-  const [translationLanguage, setTranslationLanguageState] = useState(DEFAULT_TRANSLATION_LANGUAGE);
-  const [isTranslationLoading, setIsTranslationLoading] = useState(false);
-  const [tafseerSource, setTafseerSourceState] = useState<TafseerSource>(DEFAULT_TAFSIR_SOURCE);
-  const [recitationId, setRecitationIdState] = useState(DEFAULT_RECITATION_ID);
-  const [uiLanguage, setUiLanguageState] = useState<UILanguage>(readCachedUiLanguage);
-  const [dailyReviewLimit, setDailyReviewLimitState] = useState(DEFAULT_DAILY_REVIEW_LIMIT);
-  const [focusScrollSpeed, setFocusScrollSpeedState] = useState(FOCUS_SCROLL_SPEED_DEFAULT);
-  const [hifzAutoDelayMs, setHifzAutoDelayMsState] = useState(DEFAULT_HIFZ_AUTO_DELAY_MS);
-  const [hifzAutoAdvancePage, setHifzAutoAdvancePageState] = useState(false);
-  const [accountPromoDismissedAt, setAccountPromoDismissedAt] = useState<string | null>(null);
-  const [bookmarksOrder, setBookmarksOrderState] = useState<BookmarksOrder>("recent");
-  const [audioFollow, setAudioFollowState] = useState(true);
-  const [audioRepeatRange, setAudioRepeatRangeState] = useState(DEFAULT_AUDIO_REPEAT);
-  const [audioRepeatEach, setAudioRepeatEachState] = useState(DEFAULT_AUDIO_REPEAT);
-  const [audioDelaySeconds, setAudioDelaySecondsState] = useState(DEFAULT_AUDIO_DELAY_SECONDS);
-  const [hapticsEnabled, setHapticsEnabledState] = useState(true);
-  const [autoDownloadUpdates, setAutoDownloadUpdatesState] = useState(true);
-  const [loadedDb, setLoadedDb] = useState<AppDatabase | null>(null);
+  useEffect(
+    () => () => {
+      fontIntent.current++;
+    },
+    [],
+  );
+
   // Per-key write generations: a failed write reverts only if no newer choice was made since (C03).
   const writeGenerations = useRef(new Map<string, number>());
   const writesInFlight = useRef(new Map<string, number>());
   // How to show each key's last committed value again; set when a write starts with none in flight
   // and replaced by every successful write.
   const committedRestore = useRef(new Map<string, () => void>());
-  const committedLanguage = useRef<UILanguage>(uiLanguage);
-  const committedTheme = useRef<ThemeMode>(theme);
+  const committedLanguage = useRef<UILanguage>(values.uiLanguage);
+  const committedTheme = useRef<ThemeMode>(values.theme);
+  const latestValues = useRef({ ...values, quranFontStyle });
+  useLayoutEffect(() => {
+    latestValues.current = { ...values, quranFontStyle };
+  });
   const isLoaded = db !== null && loadedDb === db;
+
+  const patchValues = useCallback((patch: Partial<SettingsValues>) => {
+    setValues((prev) => {
+      for (const key of Object.keys(patch) as (keyof SettingsValues)[]) {
+        if (!Object.is(prev[key], patch[key])) return { ...prev, ...patch };
+      }
+      return prev;
+    });
+  }, []);
 
   // Load settings from SQLite once each database connection is ready
   useEffect(() => {
@@ -624,104 +628,33 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     let cancelled = false;
     async function load(db: AppDatabase) {
       try {
-        const saved = await readSettings(db, [
-          "font_size_index",
-          "theme",
-          "view_mode",
-          "quran_font_style",
-          "quran_marker_style",
-          "show_ayah_markers",
-          "mark_similar_verses",
-          "page_scroll",
-          "show_translation",
-          "show_tafseer",
-          "tafseer_source",
-          "recitation_id",
-          "ui_language",
-          "daily_review_limit",
-          "focus_scroll_speed",
-          "hifz_auto_delay_ms",
-          "hifz_auto_advance_page",
-          "translation_language",
-          "translation_active_lang",
-          ...Object.values(DEVICE_SETTING_KEYS),
-        ]);
+        const saved = await readSettings(db, LOADED_SETTING_KEYS);
         if (cancelled) return;
-        const invalidIfSet = (key: string, valid: boolean) => {
-          if (!valid && saved[key] != null) warnInvalidSetting(key);
+        const patch: Partial<SettingsValues> = {
+          accountPromoDismissedAt: saved[DEVICE_SETTING_KEYS.accountPromoDismissedAt],
         };
+        for (const spec of SETTING_DECODERS) {
+          const raw = saved[spec.key];
+          const decoded = spec.decode(raw);
+          if (spec.warnInvalid && decoded === null && raw != null) warnInvalidSetting(spec.key);
+          if (decoded !== null && (!spec.onlyTrue || decoded === true)) {
+            (patch as Record<string, unknown>)[spec.field] = decoded;
+          }
+        }
 
-        const savedFontSize = decodeBoundedInt(saved.font_size_index, 0, FONT_SIZE_STEPS.length - 1);
-        invalidIfSet("font_size_index", savedFontSize !== null);
-        if (savedFontSize !== null) setFontSizeIndexState(savedFontSize);
-
-        const savedTheme = saved.theme;
-        const normalizedTheme = normalizeThemeMode(savedTheme);
-        invalidIfSet("theme", normalizedTheme !== null);
+        const normalizedTheme = normalizeThemeMode(saved.theme);
+        if (normalizedTheme === null && saved.theme != null) warnInvalidSetting("theme");
         if (normalizedTheme) {
-          setThemeState(normalizedTheme);
-          cacheThemeMode(normalizedTheme);
+          patch.theme = normalizedTheme;
+          cacheWebValue(THEME_CACHE_KEY, normalizedTheme);
           committedTheme.current = normalizedTheme;
         }
 
-        const savedViewMode = saved.view_mode;
-        invalidIfSet("view_mode", savedViewMode === "verse" || savedViewMode === "page");
-        if (savedViewMode === "verse" || savedViewMode === "page") {
-          setViewModeState(savedViewMode);
-        }
-
-        const savedQuranFontStyle = normalizeQuranFontStyle(saved.quran_font_style);
-        invalidIfSet("quran_font_style", savedQuranFontStyle !== null);
-        if (savedQuranFontStyle) {
-          setQuranFontStyleState(savedQuranFontStyle);
-        }
-
-        const savedQuranMarkerStyle = normalizeQuranMarkerStyle(saved.quran_marker_style);
-        invalidIfSet("quran_marker_style", savedQuranMarkerStyle !== null);
-        if (savedQuranMarkerStyle) {
-          setQuranMarkerStyleState(savedQuranMarkerStyle);
-        }
-
-        const savedShowAyahMarkers = saved.show_ayah_markers;
-        invalidIfSet("show_ayah_markers", decodeBoolean(savedShowAyahMarkers) !== null);
-        if (savedShowAyahMarkers === "true") setShowAyahMarkersState(true);
-        if (savedShowAyahMarkers === "false") setShowAyahMarkersState(false);
-
-        const savedMarkSimilarVerses = saved.mark_similar_verses;
-        invalidIfSet("mark_similar_verses", decodeBoolean(savedMarkSimilarVerses) !== null);
-        if (savedMarkSimilarVerses === "true") setMarkSimilarVersesState(true);
-        if (savedMarkSimilarVerses === "false") setMarkSimilarVersesState(false);
-
-        const savedPageScroll = saved.page_scroll;
-        invalidIfSet("page_scroll", savedPageScroll === "vertical" || savedPageScroll === "horizontal");
-        if (savedPageScroll === "vertical" || savedPageScroll === "horizontal") {
-          setPageScrollState(savedPageScroll);
-        }
-
-        const savedShowTranslation = saved.show_translation;
-        invalidIfSet("show_translation", decodeBoolean(savedShowTranslation) !== null);
-        if (savedShowTranslation === "true") setShowTranslationState(true);
-
-        const savedShowTafseer = saved.show_tafseer;
-        invalidIfSet("show_tafseer", decodeBoolean(savedShowTafseer) !== null);
-        if (savedShowTafseer === "true") setShowTafseerState(true);
-
-        const savedTafseerSource = saved.tafseer_source;
-        invalidIfSet("tafseer_source", isAvailableTafsirSourceId(savedTafseerSource));
-        if (isAvailableTafsirSourceId(savedTafseerSource)) {
-          setTafseerSourceState(savedTafseerSource);
-        }
-
-        const savedRecitationId = saved.recitation_id;
-        if (savedRecitationId !== null) {
-          setRecitationIdState(normalizeRecitationId(savedRecitationId));
-        }
-
         const savedUiLang = saved.ui_language;
-        invalidIfSet("ui_language", savedUiLang === "en" || savedUiLang === "ar");
+        if (savedUiLang !== "en" && savedUiLang !== "ar" && savedUiLang != null) warnInvalidSetting("ui_language");
         if (savedUiLang === "en" || savedUiLang === "ar") {
-          setUiLanguageState(savedUiLang);
-          cacheUiLanguage(savedUiLang);
+          patch.uiLanguage = savedUiLang;
+          cacheWebValue(UI_LANGUAGE_CACHE_KEY, savedUiLang);
           committedLanguage.current = savedUiLang;
           // Reconcile the native startup mirror with SQLite, which stays authoritative.
           const mirror = getResolvedUiBootstrap();
@@ -731,87 +664,23 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
-        const promoDismissedAt = saved[DEVICE_SETTING_KEYS.accountPromoDismissedAt];
-        setAccountPromoDismissedAt(promoDismissedAt);
-        const savedBookmarksOrder = decodeBookmarksOrder(saved[DEVICE_SETTING_KEYS.bookmarksOrder]);
-        invalidIfSet(DEVICE_SETTING_KEYS.bookmarksOrder, savedBookmarksOrder !== null);
-        if (savedBookmarksOrder) setBookmarksOrderState(savedBookmarksOrder);
-        const savedFollow = decodeBoolean(saved[DEVICE_SETTING_KEYS.audioFollow]);
-        invalidIfSet(DEVICE_SETTING_KEYS.audioFollow, savedFollow !== null);
-        if (savedFollow !== null) setAudioFollowState(savedFollow);
-        const savedRepeatRange = decodeBoundedInt(
-          saved[DEVICE_SETTING_KEYS.audioRepeatRange],
-          AUDIO_REPEAT_MIN,
-          AUDIO_REPEAT_MAX,
-        );
-        invalidIfSet(DEVICE_SETTING_KEYS.audioRepeatRange, savedRepeatRange !== null);
-        if (savedRepeatRange !== null) setAudioRepeatRangeState(savedRepeatRange);
-        const savedRepeatEach = decodeBoundedInt(
-          saved[DEVICE_SETTING_KEYS.audioRepeatEach],
-          AUDIO_REPEAT_MIN,
-          AUDIO_REPEAT_MAX,
-        );
-        invalidIfSet(DEVICE_SETTING_KEYS.audioRepeatEach, savedRepeatEach !== null);
-        if (savedRepeatEach !== null) setAudioRepeatEachState(savedRepeatEach);
-        const savedDelay = decodeBoundedInt(
-          saved[DEVICE_SETTING_KEYS.audioDelaySeconds],
-          AUDIO_DELAY_MIN_SECONDS,
-          AUDIO_DELAY_MAX_SECONDS,
-        );
-        invalidIfSet(DEVICE_SETTING_KEYS.audioDelaySeconds, savedDelay !== null);
-        if (savedDelay !== null) setAudioDelaySecondsState(savedDelay);
-        const savedHaptics = decodeBoolean(saved[DEVICE_SETTING_KEYS.hapticsEnabled]);
-        invalidIfSet(DEVICE_SETTING_KEYS.hapticsEnabled, savedHaptics !== null);
-        if (savedHaptics !== null) setHapticsEnabledState(savedHaptics);
-        const savedAutoDownload = decodeBoolean(saved[DEVICE_SETTING_KEYS.autoDownloadUpdates]);
-        invalidIfSet(DEVICE_SETTING_KEYS.autoDownloadUpdates, savedAutoDownload !== null);
-        if (savedAutoDownload !== null) setAutoDownloadUpdatesState(savedAutoDownload);
-
-        const savedLimit = saved.daily_review_limit;
-        if (savedLimit !== null) {
-          const n = parseInt(savedLimit, 10);
-          if (n >= MIN_DAILY_REVIEW_LIMIT && n <= MAX_DAILY_REVIEW_LIMIT) {
-            setDailyReviewLimitState(n);
-          }
-        }
-
-        const savedFocusSpeed = saved.focus_scroll_speed;
-        if (savedFocusSpeed !== null) {
-          const n = Number(savedFocusSpeed);
-          if (Number.isFinite(n)) {
-            setFocusScrollSpeedState(Math.max(FOCUS_SCROLL_SPEED_MIN, Math.min(FOCUS_SCROLL_SPEED_MAX, n)));
-          }
-        }
-
-        const savedHifzDelay = saved.hifz_auto_delay_ms;
-        if (savedHifzDelay !== null) {
-          const n = parseInt(savedHifzDelay, 10);
-          if (n >= MIN_HIFZ_AUTO_DELAY_MS && n <= MAX_HIFZ_AUTO_DELAY_MS) {
-            setHifzAutoDelayMsState(n);
-          }
-        }
-
-        const savedHifzAutoAdvance = saved.hifz_auto_advance_page;
-        if (savedHifzAutoAdvance === "true") setHifzAutoAdvancePageState(true);
-
         const savedLang = saved.translation_language;
         const nextTranslationLanguage = savedLang ?? DEFAULT_TRANSLATION_LANGUAGE;
-        setTranslationLanguageState(nextTranslationLanguage);
+        patch.translationLanguage = nextTranslationLanguage;
+        patchValues(patch);
+
         if (!savedLang) {
           await writeSetting(db, "translation_language", nextTranslationLanguage);
         }
-        if (nextTranslationLanguage !== DEFAULT_LANGUAGE) {
-          const activeLang = saved.translation_active_lang;
-          if (activeLang !== nextTranslationLanguage) {
-            setIsTranslationLoading(true);
-            try {
-              await importTranslation(db, nextTranslationLanguage);
-              await writeSetting(db, "translation_active_lang", nextTranslationLanguage);
-            } catch (e) {
-              console.warn("[Settings] Failed to re-import translation:", e);
-            } finally {
-              setIsTranslationLoading(false);
-            }
+        if (nextTranslationLanguage !== DEFAULT_LANGUAGE && saved.translation_active_lang !== nextTranslationLanguage) {
+          setIsTranslationLoading(true);
+          try {
+            await importTranslation(db, nextTranslationLanguage);
+            await writeSetting(db, "translation_active_lang", nextTranslationLanguage);
+          } catch (e) {
+            console.warn("[Settings] Failed to re-import translation:", e);
+          } finally {
+            setIsTranslationLoading(false);
           }
         }
       } catch (err) {
@@ -824,14 +693,14 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [db]);
+  }, [db, patchValues]);
 
   const systemTheme = systemScheme === "dark" ? "dark" : "white";
-  const effectiveTheme: ThemePalette = theme === "system" ? systemTheme : theme;
+  const effectiveTheme: ThemePalette = values.theme === "system" ? systemTheme : values.theme;
   const isDark = effectiveTheme === "dark" || effectiveTheme === "amoled";
   const themeColors = THEME_COLORS[effectiveTheme];
   const themeSurface = themeColors.surface;
-  const isRTL = uiLanguage === "ar";
+  const isRTL = values.uiLanguage === "ar";
   const direction = isRTL ? "rtl" : "ltr";
   const themeVars = useMemo(
     () =>
@@ -852,42 +721,18 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
 
   useLayoutEffect(() => {
     if (Platform.OS !== "web" || typeof document === "undefined") return;
-    document.documentElement.lang = uiLanguage;
+    document.documentElement.lang = values.uiLanguage;
     document.documentElement.dir = direction;
-  }, [direction, uiLanguage]);
+  }, [direction, values.uiLanguage]);
 
   useEffect(() => {
-    setHapticsEnabled(hapticsEnabled);
-  }, [hapticsEnabled]);
+    setHapticsEnabled(values.hapticsEnabled);
+  }, [values.hapticsEnabled]);
 
   /**
    * Saves one setting. The caller has already applied the optimistic value; if the write fails and
    * no newer write for the same key has started, onFailure restores the last committed value.
    */
-  // The values a failed write reverts to. Setters read them here so their identity stays stable.
-  const latestValues = useRef({
-    fontSizeIndex,
-    viewMode,
-    quranFontStyle,
-    quranMarkerStyle,
-    markSimilarVerses,
-    pageScroll,
-    tafseerSource,
-    recitationId,
-  });
-  useLayoutEffect(() => {
-    latestValues.current = {
-      fontSizeIndex,
-      viewMode,
-      quranFontStyle,
-      quranMarkerStyle,
-      markSimilarVerses,
-      pageScroll,
-      tafseerSource,
-      recitationId,
-    };
-  });
-
   const persist = useCallback(
     (
       key: string,
@@ -927,60 +772,59 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     [db],
   );
 
+  const commitField = useCallback(
+    <K extends keyof SettingsValues>(field: K, key: string, next: SettingsValues[K], previous?: SettingsValues[K]) => {
+      const prev = previous !== undefined ? previous : latestValues.current[field];
+      patchValues({ [field]: next } as Partial<SettingsValues>);
+      persist(
+        key,
+        String(next),
+        () => patchValues({ [field]: prev } as Partial<SettingsValues>),
+        undefined,
+        () => patchValues({ [field]: next } as Partial<SettingsValues>),
+      );
+    },
+    [patchValues, persist],
+  );
+
+  const writeField = useCallback(
+    <K extends keyof SettingsValues>(field: K, key: string, next: SettingsValues[K]) => {
+      patchValues({ [field]: next } as Partial<SettingsValues>);
+      writeSetting(db, key, String(next)).catch(console.warn);
+    },
+    [db, patchValues],
+  );
+
   const setFontSizeIndex = useCallback(
     (index: number) => {
       if (index < 0 || index >= FONT_SIZE_STEPS.length) return;
-      const previous = latestValues.current.fontSizeIndex;
-      setFontSizeIndexState(index);
-      persist(
-        "font_size_index",
-        String(index),
-        () => setFontSizeIndexState(previous),
-        undefined,
-        () => setFontSizeIndexState(index),
-      );
+      commitField("fontSizeIndex", "font_size_index", index);
     },
-    [persist],
+    [commitField],
   );
 
   const setTheme = useCallback(
     (newTheme: ThemeMode) => {
-      setThemeState(newTheme);
-      cacheThemeMode(newTheme);
+      const applyTheme = (next: ThemeMode) => {
+        patchValues({ theme: next });
+        cacheWebValue(THEME_CACHE_KEY, next);
+      };
+      applyTheme(newTheme);
       persist(
         "theme",
         newTheme,
-        () => {
-          setThemeState(committedTheme.current);
-          cacheThemeMode(committedTheme.current);
-        },
+        () => applyTheme(committedTheme.current),
         () => void writeUiBootstrap(committedLanguage.current, newTheme),
-        () => {
-          setThemeState(newTheme);
-          cacheThemeMode(newTheme);
-        },
+        () => applyTheme(newTheme),
         () => {
           committedTheme.current = newTheme;
         },
       );
     },
-    [persist],
+    [patchValues, persist],
   );
 
-  const setViewMode = useCallback(
-    (mode: ViewMode) => {
-      const previous = latestValues.current.viewMode;
-      setViewModeState(mode);
-      persist(
-        "view_mode",
-        mode,
-        () => setViewModeState(previous),
-        undefined,
-        () => setViewModeState(mode),
-      );
-    },
-    [persist],
-  );
+  const setViewMode = useCallback((mode: ViewMode) => commitField("viewMode", "view_mode", mode), [commitField]);
 
   const setQuranFontStyle = useCallback(
     async (style: QuranFontStyle) => {
@@ -994,7 +838,9 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
               setClassicDownloadState("failed");
               throw error;
             })
-            .finally(() => { classicDownload.current = null; });
+            .finally(() => {
+              classicDownload.current = null;
+            });
         }
         try {
           await classicDownload.current;
@@ -1003,98 +849,48 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
         }
         if (intent !== fontIntent.current) return;
       }
-      const previous = latestValues.current.quranFontStyle;
-      setQuranFontStyleState(style);
-      persist(
-        "quran_font_style",
-        style,
-        () => setQuranFontStyleState(previous),
-        undefined,
-        () => setQuranFontStyleState(style),
-      );
+      commitField("preferredQuranFont", "quran_font_style", style, latestValues.current.quranFontStyle);
     },
-    [persist],
+    [commitField],
   );
 
   const setQuranMarkerStyle = useCallback(
-    (style: QuranMarkerStyle) => {
-      const previous = latestValues.current.quranMarkerStyle;
-      setQuranMarkerStyleState(style);
-      persist(
-        "quran_marker_style",
-        style,
-        () => setQuranMarkerStyleState(previous),
-        undefined,
-        () => setQuranMarkerStyleState(style),
-      );
-    },
-    [persist],
+    (style: QuranMarkerStyle) => commitField("quranMarkerStyle", "quran_marker_style", style),
+    [commitField],
   );
 
   const setShowAyahMarkers = useCallback(
-    (show: boolean) => {
-      setShowAyahMarkersState(show);
-      writeSetting(db, "show_ayah_markers", String(show)).catch(console.warn);
-    },
-    [db],
+    (show: boolean) => writeField("showAyahMarkers", "show_ayah_markers", show),
+    [writeField],
   );
 
   const setMarkSimilarVerses = useCallback(
-    (mark: boolean) => {
-      const previous = latestValues.current.markSimilarVerses;
-      setMarkSimilarVersesState(mark);
-      persist(
-        "mark_similar_verses",
-        String(mark),
-        () => setMarkSimilarVersesState(previous),
-        undefined,
-        () => setMarkSimilarVersesState(mark),
-      );
-    },
-    [persist],
+    (mark: boolean) => commitField("markSimilarVerses", "mark_similar_verses", mark),
+    [commitField],
   );
 
   const setPageScroll = useCallback(
-    (scroll: PageScroll) => {
-      const previous = latestValues.current.pageScroll;
-      setPageScrollState(scroll);
-      persist(
-        "page_scroll",
-        scroll,
-        () => setPageScrollState(previous),
-        undefined,
-        () => setPageScrollState(scroll),
-      );
-    },
-    [persist],
+    (scroll: PageScroll) => commitField("pageScroll", "page_scroll", scroll),
+    [commitField],
   );
 
   const setShowTranslation = useCallback(
-    (show: boolean) => {
-      setShowTranslationState(show);
-      writeSetting(db, "show_translation", String(show)).catch(console.warn);
-    },
-    [db],
+    (show: boolean) => writeField("showTranslation", "show_translation", show),
+    [writeField],
   );
 
-  const setShowTafseer = useCallback(
-    (show: boolean) => {
-      setShowTafseerState(show);
-      writeSetting(db, "show_tafseer", String(show)).catch(console.warn);
-    },
-    [db],
-  );
+  const setShowTafseer = useCallback((show: boolean) => writeField("showTafseer", "show_tafseer", show), [writeField]);
 
   const translationRequest = useRef(0);
   const setTranslationLanguage = useCallback(
     async (code: string, options: { isCurrent?: () => boolean } = {}) => {
-      if (code === translationLanguage) return;
+      if (code === values.translationLanguage) return;
       if (!db) throw new Error("Database not initialized");
       const request = ++translationRequest.current;
       if (code === DEFAULT_LANGUAGE) {
         // English reads its own bundled table, so it never waits for an import in progress.
         setIsTranslationLoading(false);
-        setTranslationLanguageState(code);
+        patchValues({ translationLanguage: code });
         await writeSetting(db, "translation_language", code);
         return;
       }
@@ -1107,7 +903,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
         // The rows are committed now, so record them even if a newer choice was made meanwhile.
         await writeSetting(db, "translation_active_lang", code);
         if (!isLatest()) return;
-        setTranslationLanguageState(code);
+        patchValues({ translationLanguage: code });
         await writeSetting(db, "translation_language", code);
       } catch (e) {
         // The previous translation stays selected. A failed or cancelled import rolled back or never
@@ -1118,289 +914,189 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
         if (isLatest()) setIsTranslationLoading(false);
       }
     },
-    [db, translationLanguage],
+    [db, patchValues, values.translationLanguage],
   );
 
   const setTafseerSource = useCallback(
-    (source: TafseerSource) => {
-      const previous = latestValues.current.tafseerSource;
-      setTafseerSourceState(source);
-      persist(
-        "tafseer_source",
-        source,
-        () => setTafseerSourceState(previous),
-        undefined,
-        () => setTafseerSourceState(source),
-      );
-    },
-    [persist],
+    (source: TafseerSource) => commitField("tafseerSource", "tafseer_source", source),
+    [commitField],
   );
 
   const setRecitationId = useCallback(
-    (id: number) => {
-      const next = normalizeRecitationId(id);
-      const previous = latestValues.current.recitationId;
-      setRecitationIdState(next);
-      persist(
-        "recitation_id",
-        String(next),
-        () => setRecitationIdState(previous),
-        undefined,
-        () => setRecitationIdState(next),
-      );
-    },
-    [persist],
+    (id: number) => commitField("recitationId", "recitation_id", normalizeRecitationId(id)),
+    [commitField],
   );
 
   const setDailyReviewLimit = useCallback(
-    (limit: number) => {
-      const clamped = Math.max(MIN_DAILY_REVIEW_LIMIT, Math.min(MAX_DAILY_REVIEW_LIMIT, limit));
-      setDailyReviewLimitState(clamped);
-      writeSetting(db, "daily_review_limit", String(clamped)).catch(console.warn);
-    },
-    [db],
+    (limit: number) =>
+      writeField(
+        "dailyReviewLimit",
+        "daily_review_limit",
+        Math.max(MIN_DAILY_REVIEW_LIMIT, Math.min(MAX_DAILY_REVIEW_LIMIT, limit)),
+      ),
+    [writeField],
   );
 
   const setFocusScrollSpeed = useCallback(
     (speed: number) => {
       const value = Number.isFinite(speed) ? speed : FOCUS_SCROLL_SPEED_DEFAULT;
       const clamped = Math.max(FOCUS_SCROLL_SPEED_MIN, Math.min(FOCUS_SCROLL_SPEED_MAX, value));
-      const rounded = Math.round(clamped * 100) / 100;
-      setFocusScrollSpeedState(rounded);
-      writeSetting(db, "focus_scroll_speed", String(rounded)).catch(console.warn);
+      writeField("focusScrollSpeed", "focus_scroll_speed", Math.round(clamped * 100) / 100);
     },
-    [db],
+    [writeField],
   );
 
   const setHifzAutoDelayMs = useCallback(
-    (delayMs: number) => {
-      const clamped = Math.max(MIN_HIFZ_AUTO_DELAY_MS, Math.min(MAX_HIFZ_AUTO_DELAY_MS, delayMs));
-      setHifzAutoDelayMsState(clamped);
-      writeSetting(db, "hifz_auto_delay_ms", String(clamped)).catch(console.warn);
-    },
-    [db],
+    (delayMs: number) =>
+      writeField(
+        "hifzAutoDelayMs",
+        "hifz_auto_delay_ms",
+        Math.max(MIN_HIFZ_AUTO_DELAY_MS, Math.min(MAX_HIFZ_AUTO_DELAY_MS, delayMs)),
+      ),
+    [writeField],
   );
 
   const setHifzAutoAdvancePage = useCallback(
-    (enabled: boolean) => {
-      setHifzAutoAdvancePageState(enabled);
-      writeSetting(db, "hifz_auto_advance_page", String(enabled)).catch(console.warn);
-    },
-    [db],
+    (enabled: boolean) => writeField("hifzAutoAdvancePage", "hifz_auto_advance_page", enabled),
+    [writeField],
   );
 
   const setUiLanguage = useCallback(
     (lang: UILanguage) => {
-      setUiLanguageState(lang);
-      cacheUiLanguage(lang);
+      const applyLang = (next: UILanguage) => {
+        patchValues({ uiLanguage: next });
+        cacheWebValue(UI_LANGUAGE_CACHE_KEY, next);
+      };
+      applyLang(lang);
       persist(
         "ui_language",
         lang,
-        () => {
-          setUiLanguageState(committedLanguage.current);
-          cacheUiLanguage(committedLanguage.current);
-        },
+        () => applyLang(committedLanguage.current),
         () => void writeUiBootstrap(lang, committedTheme.current),
-        () => {
-          setUiLanguageState(lang);
-          cacheUiLanguage(lang);
-        },
+        () => applyLang(lang),
         () => {
           committedLanguage.current = lang;
         },
       );
     },
-    [persist],
+    [patchValues, persist],
   );
 
-  const dismissAccountPromo = useCallback(() => {
-    const previous = accountPromoDismissedAt;
-    const now = new Date().toISOString();
-    setAccountPromoDismissedAt(now);
-    persist(
-      DEVICE_SETTING_KEYS.accountPromoDismissedAt,
-      now,
-      () => setAccountPromoDismissedAt(previous),
-      undefined,
-      () => setAccountPromoDismissedAt(now),
-    );
-  }, [accountPromoDismissedAt, persist]);
+  const dismissAccountPromo = useCallback(
+    () => commitField("accountPromoDismissedAt", DEVICE_SETTING_KEYS.accountPromoDismissedAt, new Date().toISOString()),
+    [commitField],
+  );
 
   const setBookmarksOrder = useCallback(
-    (order: BookmarksOrder) => {
-      const previous = bookmarksOrder;
-      setBookmarksOrderState(order);
-      persist(
-        DEVICE_SETTING_KEYS.bookmarksOrder,
-        order,
-        () => setBookmarksOrderState(previous),
-        undefined,
-        () => setBookmarksOrderState(order),
-      );
-    },
-    [bookmarksOrder, persist],
+    (order: BookmarksOrder) => commitField("bookmarksOrder", DEVICE_SETTING_KEYS.bookmarksOrder, order),
+    [commitField],
   );
 
   const setAudioFollow = useCallback(
-    (follow: boolean) => {
-      const previous = audioFollow;
-      setAudioFollowState(follow);
-      persist(
-        DEVICE_SETTING_KEYS.audioFollow,
-        String(follow),
-        () => setAudioFollowState(previous),
-        undefined,
-        () => setAudioFollowState(follow),
-      );
-    },
-    [audioFollow, persist],
+    (follow: boolean) => commitField("audioFollow", DEVICE_SETTING_KEYS.audioFollow, follow),
+    [commitField],
   );
 
   const setAudioRepeatRange = useCallback(
     (count: number) => {
       if (!Number.isInteger(count) || count < AUDIO_REPEAT_MIN || count > AUDIO_REPEAT_MAX) return;
-      const previous = audioRepeatRange;
-      setAudioRepeatRangeState(count);
-      persist(
-        DEVICE_SETTING_KEYS.audioRepeatRange,
-        String(count),
-        () => setAudioRepeatRangeState(previous),
-        undefined,
-        () => setAudioRepeatRangeState(count),
-      );
+      commitField("audioRepeatRange", DEVICE_SETTING_KEYS.audioRepeatRange, count);
     },
-    [audioRepeatRange, persist],
+    [commitField],
   );
 
   const setAudioRepeatEach = useCallback(
     (count: number) => {
       if (!Number.isInteger(count) || count < AUDIO_REPEAT_MIN || count > AUDIO_REPEAT_MAX) return;
-      const previous = audioRepeatEach;
-      setAudioRepeatEachState(count);
-      persist(
-        DEVICE_SETTING_KEYS.audioRepeatEach,
-        String(count),
-        () => setAudioRepeatEachState(previous),
-        undefined,
-        () => setAudioRepeatEachState(count),
-      );
+      commitField("audioRepeatEach", DEVICE_SETTING_KEYS.audioRepeatEach, count);
     },
-    [audioRepeatEach, persist],
+    [commitField],
   );
 
   const setAudioDelaySeconds = useCallback(
     (seconds: number) => {
       if (!Number.isInteger(seconds) || seconds < AUDIO_DELAY_MIN_SECONDS || seconds > AUDIO_DELAY_MAX_SECONDS) return;
-      const previous = audioDelaySeconds;
-      setAudioDelaySecondsState(seconds);
-      persist(
-        DEVICE_SETTING_KEYS.audioDelaySeconds,
-        String(seconds),
-        () => setAudioDelaySecondsState(previous),
-        undefined,
-        () => setAudioDelaySecondsState(seconds),
-      );
+      commitField("audioDelaySeconds", DEVICE_SETTING_KEYS.audioDelaySeconds, seconds);
     },
-    [audioDelaySeconds, persist],
+    [commitField],
   );
 
   const setHapticsPreference = useCallback(
-    (enabled: boolean) => {
-      const previous = hapticsEnabled;
-      setHapticsEnabledState(enabled);
-      persist(
-        DEVICE_SETTING_KEYS.hapticsEnabled,
-        String(enabled),
-        () => setHapticsEnabledState(previous),
-        undefined,
-        () => setHapticsEnabledState(enabled),
-      );
-    },
-    [hapticsEnabled, persist],
+    (enabled: boolean) => commitField("hapticsEnabled", DEVICE_SETTING_KEYS.hapticsEnabled, enabled),
+    [commitField],
   );
 
   const setAutoDownloadUpdates = useCallback(
-    (enabled: boolean) => {
-      const previous = autoDownloadUpdates;
-      setAutoDownloadUpdatesState(enabled);
-      persist(
-        DEVICE_SETTING_KEYS.autoDownloadUpdates,
-        String(enabled),
-        () => setAutoDownloadUpdatesState(previous),
-        undefined,
-        () => setAutoDownloadUpdatesState(enabled),
-      );
-    },
-    [autoDownloadUpdates, persist],
+    (enabled: boolean) => commitField("autoDownloadUpdates", DEVICE_SETTING_KEYS.autoDownloadUpdates, enabled),
+    [commitField],
   );
 
-  const accountPromoDismissed = isAccountPromoDismissed(accountPromoDismissedAt);
-
+  const accountPromoDismissed = isAccountPromoDismissed(values.accountPromoDismissedAt);
   const quranRenderFontStyle = resolvePageFontStyle(quranFontStyle, isDark);
 
   return (
     <SettingsContext.Provider
       value={{
-        fontSizeIndex,
-        fontSize: activeSteps[effectiveFontIndex],
-        lineHeight: activeLineHeights[effectiveFontIndex],
+        fontSizeIndex: values.fontSizeIndex,
+        fontSize: activeSteps[values.fontSizeIndex],
+        lineHeight: activeLineHeights[values.fontSizeIndex],
         setFontSizeIndex,
-        theme,
+        theme: values.theme,
         setTheme,
         effectiveTheme,
         systemTheme,
         themeSurface,
         themeColors,
-        viewMode,
+        viewMode: values.viewMode,
         setViewMode,
         quranFontStyle,
         quranRenderFontStyle,
         classicDownloadState,
         setQuranFontStyle,
-        quranMarkerStyle,
+        quranMarkerStyle: values.quranMarkerStyle,
         setQuranMarkerStyle,
-        showAyahMarkers,
+        showAyahMarkers: values.showAyahMarkers,
         setShowAyahMarkers,
-        markSimilarVerses,
+        markSimilarVerses: values.markSimilarVerses,
         setMarkSimilarVerses,
-        pageScroll,
+        pageScroll: values.pageScroll,
         setPageScroll,
-        showTranslation,
+        showTranslation: values.showTranslation,
         setShowTranslation,
-        showTafseer,
+        showTafseer: values.showTafseer,
         setShowTafseer,
-        translationLanguage,
+        translationLanguage: values.translationLanguage,
         setTranslationLanguage,
         isTranslationLoading,
-        tafseerSource,
+        tafseerSource: values.tafseerSource,
         setTafseerSource,
-        recitationId,
+        recitationId: values.recitationId,
         setRecitationId,
-        uiLanguage,
+        uiLanguage: values.uiLanguage,
         setUiLanguage,
-        dailyReviewLimit,
+        dailyReviewLimit: values.dailyReviewLimit,
         setDailyReviewLimit,
-        focusScrollSpeed,
+        focusScrollSpeed: values.focusScrollSpeed,
         setFocusScrollSpeed,
-        hifzAutoDelayMs,
+        hifzAutoDelayMs: values.hifzAutoDelayMs,
         setHifzAutoDelayMs,
-        hifzAutoAdvancePage,
+        hifzAutoAdvancePage: values.hifzAutoAdvancePage,
         setHifzAutoAdvancePage,
         accountPromoDismissed,
         dismissAccountPromo,
-        bookmarksOrder,
+        bookmarksOrder: values.bookmarksOrder,
         setBookmarksOrder,
-        audioFollow,
+        audioFollow: values.audioFollow,
         setAudioFollow,
-        audioRepeatRange,
+        audioRepeatRange: values.audioRepeatRange,
         setAudioRepeatRange,
-        audioRepeatEach,
+        audioRepeatEach: values.audioRepeatEach,
         setAudioRepeatEach,
-        audioDelaySeconds,
+        audioDelaySeconds: values.audioDelaySeconds,
         setAudioDelaySeconds,
-        hapticsEnabled,
+        hapticsEnabled: values.hapticsEnabled,
         setHapticsEnabled: setHapticsPreference,
-        autoDownloadUpdates,
+        autoDownloadUpdates: values.autoDownloadUpdates,
         setAutoDownloadUpdates,
         isRTL,
         isDark,

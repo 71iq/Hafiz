@@ -16,7 +16,7 @@ import {
   type TafsirSourceConfig,
   type TafsirSourceId,
 } from "@/lib/tafsir/sources";
-import { textStartStyle } from "@/lib/ui/direction";
+import { manropeStyle } from "@/lib/ui/direction";
 
 type Props = {
   visible: boolean;
@@ -190,12 +190,7 @@ export function TafsirSourcePicker({
           <View className="items-center gap-2" style={{ direction: isRTL ? "rtl" : "ltr", flexDirection: "row", flexWrap: "wrap" }}>
             <Text
               className={isSelected ? "text-primary-accent dark:text-primary-bright" : "text-charcoal dark:text-neutral-300"}
-              style={{
-                fontFamily: isSelected ? "Manrope_600SemiBold" : "Manrope_500Medium",
-                fontSize: 15,
-                ...textStartStyle(isRTL),
-                writingDirection: isRTL ? "rtl" : "ltr",
-              }}
+              style={manropeStyle(15, isSelected ? "semibold" : "medium", { dir: isRTL })}
             >
               {title}
             </Text>
@@ -203,38 +198,19 @@ export function TafsirSourcePicker({
               // Bundled sources work without a connection.
               <Text
                 className="rounded-full bg-primary-accent/10 px-2 py-0.5 text-primary-accent dark:bg-primary-bright/15 dark:text-primary-bright"
-                style={{ fontFamily: "Manrope_600SemiBold", fontSize: 11 }}
+                style={manropeStyle(11, "semibold")}
               >
                 {s.tafsirOfflineTag}
               </Text>
             ) : null}
           </View>
-          <Text
-            className="mt-0.5 text-warm-500 dark:text-neutral-400"
-            style={{
-              fontFamily: "Manrope_400Regular",
-              fontSize: 13,
-              ...textStartStyle(isRTL),
-              writingDirection: isRTL ? "rtl" : "ltr",
-            }}
-          >
+          <Text className="mt-0.5 text-warm-500 dark:text-neutral-400" style={manropeStyle(13, "regular", { dir: isRTL })}>
             {description}
           </Text>
           <Text
             accessibilityLiveRegion={isFailed ? "polite" : undefined}
-            className={
-              isFailed
-                ? "mt-1 text-red-600 dark:text-red-400"
-                : needsDownload
-                  ? "mt-1 text-primary-accent dark:text-primary-bright"
-                  : "mt-1 text-warm-500 dark:text-neutral-400"
-            }
-            style={{
-              fontFamily: "Manrope_600SemiBold",
-              fontSize: 12,
-              ...textStartStyle(isRTL),
-              writingDirection: isRTL ? "rtl" : "ltr",
-            }}
+            className={`mt-1 ${isFailed ? "text-red-600 dark:text-red-400" : needsDownload ? "text-primary-accent dark:text-primary-bright" : "text-warm-500 dark:text-neutral-400"}`}
+            style={manropeStyle(12, "semibold", { dir: isRTL })}
           >
             {statusText}
           </Text>
@@ -245,15 +221,10 @@ export function TafsirSourcePicker({
             disabled={importingSource !== null}
             accessibilityRole="button"
             accessibilityLabel={`${s.detailRetry}, ${title}`}
-            className={`mx-3 mb-2 min-h-[44px] justify-center rounded-full bg-surface-low px-4 dark:bg-surface-dark-low ${
-              isRTL ? "self-end" : "self-start"
-            }`}
+            className={`mx-3 mb-2 min-h-[44px] justify-center rounded-full bg-surface-low px-4 dark:bg-surface-dark-low ${isRTL ? "self-end" : "self-start"}`}
             style={{ cursor: Platform.OS === "web" ? "pointer" : undefined }}
           >
-            <Text
-              className="text-primary-accent dark:text-primary-bright"
-              style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13, writingDirection: isRTL ? "rtl" : "ltr" }}
-            >
+            <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(13, "semibold", { dir: isRTL, align: "none" })}>
               {s.detailRetry}
             </Text>
           </Pressable>
@@ -266,12 +237,7 @@ export function TafsirSourcePicker({
     <Text
       accessibilityRole="header"
       className="mb-1 mt-2 px-3 text-warm-500 dark:text-neutral-400"
-      style={{
-        fontFamily: "Manrope_600SemiBold",
-        fontSize: 12,
-        ...textStartStyle(isRTL),
-        writingDirection: isRTL ? "rtl" : "ltr",
-      }}
+      style={manropeStyle(12, "semibold", { dir: isRTL })}
     >
       {label}
     </Text>
@@ -295,13 +261,7 @@ export function TafsirSourcePicker({
       <OverlayBody scrollRef={scrollRef} contentContainerClassName="px-5 pt-2 pb-6">
         <Text
           className="mb-3 text-warm-500 dark:text-neutral-400"
-          style={{
-            fontFamily: "Manrope_400Regular",
-            fontSize: 13,
-            lineHeight: 20,
-            ...textStartStyle(isRTL),
-            writingDirection: isRTL ? "rtl" : "ltr",
-          }}
+          style={manropeStyle(13, "regular", { dir: isRTL, lineHeight: 20 })}
         >
           {helperText ?? s.tafseerDownloadHint}
         </Text>

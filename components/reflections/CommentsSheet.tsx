@@ -32,7 +32,7 @@ import { formatCommentDateTime, formatLocalRelativeTime, ReflectionTime } from "
 import { useReflectionMutationScope } from "./use-mutation-scope";
 import { useOptimisticLike } from "./use-optimistic-like";
 import { useDeleteComment, usePostComment, useReportReflection } from "./use-reflection-actions";
-import { textStartStyle } from "@/lib/ui/direction";
+import { manropeStyle, mirroredRowStyle } from "@/lib/ui/direction";
 
 type Props = {
   reflectionId: string | null;
@@ -109,16 +109,15 @@ export function CommentsSheet({
   // Each failure shows where the person acted: the first load at the top, loading more beside its
   // button, and posting or liking above the input.
   const [failure, setFailure] = useState<"load" | "more" | "post" | "like" | "auth" | null>(null);
-  const error =
-    failure === "load" || failure === "more"
-      ? s.commentLoadFailed
-      : failure === "post"
-        ? s.commentPostFailed
-        : failure === "like"
-          ? s.reflectionLikeFailed
-          : failure === "auth"
-            ? s.reflectionFeedAuthRequired
-            : null;
+  const error = failure
+    ? {
+        load: s.commentLoadFailed,
+        more: s.commentLoadFailed,
+        post: s.commentPostFailed,
+        like: s.reflectionLikeFailed,
+        auth: s.reflectionFeedAuthRequired,
+      }[failure]
+    : null;
   // Expanded long comments and the comment whose full date is showing, per reflection.
   const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(() => new Set());
   const [clampedIds, setClampedIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -351,12 +350,7 @@ export function CommentsSheet({
               >
                 <Text
                   className="text-charcoal dark:text-neutral-200"
-                  style={{
-                    fontFamily: "Manrope_600SemiBold",
-                    fontSize: 12,
-                    ...textStartStyle(isRTL),
-                    writingDirection: isRTL ? "rtl" : "ltr",
-                  }}
+                  style={manropeStyle(12, "semibold", { dir: isRTL })}
                 >
                   {`${s.commentSortBy}: ${selectedSortLabel}`}
                 </Text>
@@ -398,12 +392,7 @@ export function CommentsSheet({
                               ? "text-primary-accent dark:text-primary-bright"
                               : "text-charcoal dark:text-neutral-200"
                           }
-                          style={{
-                            fontFamily: active ? "Manrope_700Bold" : "Manrope_500Medium",
-                            fontSize: 13,
-                            ...textStartStyle(isRTL),
-                            writingDirection: isRTL ? "rtl" : "ltr",
-                          }}
+                          style={manropeStyle(13, active ? "bold" : "medium", { dir: isRTL })}
                         >
                           {option.label}
                         </Text>
@@ -420,17 +409,20 @@ export function CommentsSheet({
                 <Text
                   accessibilityRole="alert"
                   className="text-red-600 dark:text-red-400"
-                  style={{
-                    fontFamily: "Manrope_500Medium",
-                    fontSize: 13,
-                    lineHeight: 20,
-                    ...textStartStyle(isRTL),
-                    writingDirection: isRTL ? "rtl" : "ltr",
-                  }}
+                  style={manropeStyle(13, "medium", { dir: isRTL, lineHeight: 20 })}
                 >
                   {error}
                 </Text>
-                <RetryButton label={s.sharedTryAgain} onPress={retryLoad} isRTL={isRTL} />
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={retryLoad}
+                  className="min-h-11 justify-center rounded-full bg-surface-high px-5 py-2.5 dark:bg-surface-dark-high"
+                  style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1, alignSelf: isRTL ? "flex-end" : "flex-start" })}
+                >
+                  <Text className="text-charcoal dark:text-neutral-200" style={manropeStyle(13, "semibold")}>
+                    {s.sharedTryAgain}
+                  </Text>
+                </Pressable>
               </View>
             ) : null}
 
@@ -438,13 +430,7 @@ export function CommentsSheet({
               <ActivityIndicator style={{ padding: 20 }} />
             ) : comments.length === 0 ? (
               <Text
-                style={{
-                  fontFamily: "Manrope_400Regular",
-                  fontSize: 13,
-                  color: mutedColor,
-                  textAlign: "center",
-                  padding: 20,
-                }}
+                style={[manropeStyle(13, "regular", { align: "center", color: mutedColor }), { padding: 20 }]}
               >
                 {s.reflectionNoComments}
               </Text>
@@ -528,29 +514,17 @@ export function CommentsSheet({
                             return next;
                           });
                         }}
-                        style={{
-                          position: "absolute",
-                          left: 0,
-                          right: 0,
-                          opacity: 0,
-                          fontFamily: "Manrope_400Regular",
-                          fontSize: 13,
-                          lineHeight: COMMENT_LINE_HEIGHT,
-                          writingDirection: isRTL ? "rtl" : "ltr",
-                        }}
+                        style={[
+                          manropeStyle(13, "regular", { dir: isRTL, align: "none", lineHeight: COMMENT_LINE_HEIGHT }),
+                          { position: "absolute", left: 0, right: 0, opacity: 0 },
+                        ]}
                       >
                         {c.content}
                       </Text>
                       <Text
                         className="text-charcoal dark:text-neutral-300"
                         numberOfLines={expandedIds.has(c.id) ? undefined : COMMENT_CLAMP_LINES}
-                        style={{
-                          fontFamily: "Manrope_400Regular",
-                          fontSize: 13,
-                          lineHeight: COMMENT_LINE_HEIGHT,
-                          ...textStartStyle(isRTL),
-                          writingDirection: isRTL ? "rtl" : "ltr",
-                        }}
+                        style={manropeStyle(13, "regular", { dir: isRTL, lineHeight: COMMENT_LINE_HEIGHT })}
                       >
                         {c.content}
                       </Text>
@@ -570,20 +544,14 @@ export function CommentsSheet({
                         className="min-h-11 justify-center"
                         style={{ alignSelf: isRTL ? "flex-end" : "flex-start" }}
                       >
-                        <Text
-                          className="text-primary-accent dark:text-primary-bright"
-                          style={{ fontFamily: "Manrope_600SemiBold", fontSize: 12 }}
-                        >
+                        <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(12, "semibold")}>
                           {expandedIds.has(c.id) ? s.sharedShowLess : s.sharedShowMore}
                         </Text>
                       </Pressable>
                     ) : null}
                     <View
                       className={`mt-1.5 items-center ${isRTL ? "flex-row-reverse" : "flex-row"}`}
-                      style={{
-                        direction: "ltr",
-                        flexDirection: isRTL ? "row-reverse" : "row",
-                      }}
+                      style={mirroredRowStyle(isRTL)}
                     >
                       <CommentLikeButton
                         comment={c}
@@ -609,10 +577,7 @@ export function CommentsSheet({
                     {commentsQuery.isFetchingNextPage ? (
                       <ActivityIndicator size="small" color={isDark ? "#5eead4" : "#003638"} />
                     ) : (
-                      <Text
-                        className="text-primary-accent dark:text-primary-bright"
-                        style={{ fontFamily: "Manrope_600SemiBold", fontSize: 12 }}
-                      >
+                      <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(12, "semibold")}>
                         {s.reflectionLoadMore}
                       </Text>
                     )}
@@ -622,12 +587,7 @@ export function CommentsSheet({
                   <Text
                     accessibilityRole="alert"
                     className="pb-3 text-center text-red-600 dark:text-red-400"
-                    style={{
-                      fontFamily: "Manrope_500Medium",
-                      fontSize: 13,
-                      lineHeight: 20,
-                      writingDirection: isRTL ? "rtl" : "ltr",
-                    }}
+                    style={manropeStyle(13, "medium", { dir: isRTL, align: "none", lineHeight: 20 })}
                   >
                     {error}
                   </Text>
@@ -640,13 +600,7 @@ export function CommentsSheet({
             <Text
               accessibilityRole="alert"
               className="mx-5 mb-2 text-red-600 dark:text-red-400"
-              style={{
-                fontFamily: "Manrope_500Medium",
-                fontSize: 13,
-                lineHeight: 20,
-                ...textStartStyle(isRTL),
-                writingDirection: isRTL ? "rtl" : "ltr",
-              }}
+              style={manropeStyle(13, "medium", { dir: isRTL, lineHeight: 20 })}
             >
               {error}
             </Text>
@@ -667,17 +621,12 @@ export function CommentsSheet({
                 maxLength={COMMENT_MAX_LENGTH}
                 dir={isRTL ? "rtl" : "ltr"}
                 className="min-h-0 flex-1 bg-transparent px-0 py-0 text-charcoal dark:text-neutral-100"
-                style={{
-                  fontSize: 14,
-                  padding: 0,
-                }}
+                style={{ fontSize: 14, padding: 0 }}
                 returnKeyType="send"
                 blurOnSubmit
                 onSubmitEditing={handleSubmit}
                 onKeyPress={(e) => {
-                  if (e.nativeEvent.key === "Enter") {
-                    handleSubmit();
-                  }
+                  if (e.nativeEvent.key === "Enter") handleSubmit();
                 }}
               />
               <Pressable
@@ -687,9 +636,7 @@ export function CommentsSheet({
                 accessibilityLabel={s.reflectionSend}
                 // A 44 px target around the 18 px icon.
                 className="-my-2 h-11 w-11 items-center justify-center"
-                style={({ pressed }) => ({
-                  opacity: pressed || !text.trim() ? 0.4 : 1,
-                })}
+                style={({ pressed }) => ({ opacity: pressed || !text.trim() ? 0.4 : 1 })}
               >
                 <Send size={18} color={isDark ? "#5eead4" : "#003638"} />
               </Pressable>
@@ -699,12 +646,10 @@ export function CommentsSheet({
             <Text
               accessibilityLiveRegion="polite"
               className="mx-5 -mt-2 mb-3"
-              style={{
-                fontFamily: "Manrope_500Medium",
-                fontSize: 12,
+              style={manropeStyle(12, "medium", {
+                dir: isRTL,
                 color: isDark ? "#a3a3a3" : "#6E5A47",
-                ...textStartStyle(isRTL),
-              }}
+              })}
             >
               {interpolate(s.sharedCharacterCount, {
                 n: formatNumber(text.length, uiLanguage),
@@ -716,13 +661,7 @@ export function CommentsSheet({
             <View className="mx-5 mb-4 rounded-2xl bg-surface-low dark:bg-surface-dark-low px-4 py-3">
               <Text
                 className="text-warm-500 dark:text-neutral-400"
-                style={{
-                  fontFamily: "Manrope_400Regular",
-                  fontSize: 13,
-                  lineHeight: 20,
-                  ...textStartStyle(isRTL),
-                  writingDirection: isRTL ? "rtl" : "ltr",
-                }}
+                style={manropeStyle(13, "regular", { dir: isRTL, lineHeight: 20 })}
               >
                 {s.reflectionLoginToComment}
               </Text>
@@ -747,7 +686,7 @@ export function CommentsSheet({
                 className="mt-3 min-h-[44px] justify-center self-start rounded-full bg-primary-muted px-4 py-2 dark:bg-primary-bright"
                 style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1, alignSelf: isRTL ? "flex-end" : "flex-start" })}
               >
-                <Text className="text-white dark:text-[#042f2e]" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>
+                <Text className="text-white dark:text-[#042f2e]" style={manropeStyle(13, "semibold")}>
                   {s.authLogin}
                 </Text>
               </Pressable>
@@ -836,33 +775,15 @@ function CommentLikeButton({
       disabled={sending}
       className={`items-center gap-1 rounded-full px-2 py-1 ${isRTL ? "flex-row-reverse" : "flex-row"}`}
       style={({ pressed }) => ({
-        direction: "ltr",
-        flexDirection: isRTL ? "row-reverse" : "row",
+        ...mirroredRowStyle(isRTL),
         opacity: pressed || sending ? 0.6 : 1,
         backgroundColor: themeColors.surfaceMid,
       })}
     >
       <Heart size={14} color={like.liked ? "#ef4444" : mutedColor} fill={like.liked ? "#ef4444" : "none"} />
       {like.count > 0 ? (
-        <Text style={{ fontFamily: "Manrope_500Medium", fontSize: 11, color: mutedColor }}>
-          {formatNumber(like.count, uiLanguage)}
-        </Text>
+        <Text style={manropeStyle(11, "medium", { color: mutedColor })}>{formatNumber(like.count, uiLanguage)}</Text>
       ) : null}
-    </Pressable>
-  );
-}
-
-function RetryButton({ label, onPress, isRTL }: { label: string; onPress: () => void; isRTL: boolean }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      className="min-h-11 justify-center rounded-full bg-surface-high px-5 py-2.5 dark:bg-surface-dark-high"
-      style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1, alignSelf: isRTL ? "flex-end" : "flex-start" })}
-    >
-      <Text className="text-charcoal dark:text-neutral-200" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>
-        {label}
-      </Text>
     </Pressable>
   );
 }

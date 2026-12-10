@@ -5,10 +5,9 @@ import {
   type PressableProps,
   type PressableStateCallbackType,
   type ViewProps,
-  type ViewStyle,
 } from "react-native";
 import { cn } from "@/lib/utils";
-import { useUIDirection, type Direction } from "@/lib/ui/direction";
+import { mirroredRowStyle, useUIDirection, type Direction } from "@/lib/ui/direction";
 
 type MirroredRowProps = ViewProps & {
   dir?: Direction;
@@ -26,13 +25,6 @@ type DisclosureRowProps = Omit<MirroredPressableRowProps, "children"> & {
 };
 
 type PressableRef = ElementRef<typeof Pressable>;
-
-function mirroredRowStyle(dir: Direction): ViewStyle {
-  return {
-    direction: "ltr",
-    flexDirection: dir === "rtl" ? "row-reverse" : "row",
-  };
-}
 
 function mirroredRowClassName(dir: Direction) {
   return dir === "rtl" ? "flex-row-reverse" : "flex-row";

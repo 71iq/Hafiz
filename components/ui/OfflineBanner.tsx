@@ -6,7 +6,7 @@ import { WifiOff } from "lucide-react-native";
 import { useSettings } from "@/lib/settings/context";
 import { strings } from "@/lib/i18n/strings";
 import { useReducedMotionPreference } from "@/lib/ui/reduced-motion";
-import { textStartStyle } from "@/lib/ui/direction";
+import { manropeStyle } from "@/lib/ui/direction";
 import { warningColors } from "@/lib/ui/theme-icons";
 
 /** Confirmed unreachable internet (for example a captive portal) must last this long to count. */
@@ -97,15 +97,7 @@ export function OfflineBanner({ uiLanguage }: Props) {
       >
         <WifiOff size={14} color={colors.text} />
         <Text
-          style={{
-            fontFamily: "Manrope_500Medium",
-            fontSize: 12,
-            lineHeight: 18,
-            color: colors.text,
-            writingDirection: isRTL ? "rtl" : "ltr",
-            ...textStartStyle(isRTL),
-            flex: 1,
-          }}
+          style={{ ...manropeStyle(12, "medium", { dir: isRTL, lineHeight: 18, color: colors.text }), flex: 1 }}
         >
           {strings[uiLanguage].offlineBanner}
         </Text>

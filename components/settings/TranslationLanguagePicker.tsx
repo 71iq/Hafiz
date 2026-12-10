@@ -16,7 +16,7 @@ import {
   OverlayHeader,
   ResponsiveSheet,
 } from "@/components/ui/ResponsiveOverlay";
-import { inputTextStartStyle, textStartStyle } from "@/lib/ui/direction";
+import { manropeStyle, mirroredRowStyle } from "@/lib/ui/direction";
 import { TranslationImportCancelled } from "@/lib/translations/import";
 
 type Props = {
@@ -175,23 +175,13 @@ export function TranslationLanguagePicker({ visible, onClose }: Props) {
       >
         <Text
           className={isSelected ? "text-primary-accent dark:text-primary-bright" : "text-charcoal dark:text-neutral-300"}
-          style={{
-            fontFamily: isSelected ? "Manrope_600SemiBold" : "Manrope_500Medium",
-            fontSize: 15,
-            ...textStartStyle(isRTL),
-            writingDirection: isRTL ? "rtl" : "ltr",
-          }}
+          style={manropeStyle(15, isSelected ? "semibold" : "medium", { dir: isRTL })}
         >
           {lang.sourceLabel ? `${primaryName} - ${lang.sourceLabel}` : primaryName}
         </Text>
         <Text
           className="mt-0.5 text-warm-500 dark:text-neutral-400"
-          style={{
-            fontFamily: "Manrope_400Regular",
-            fontSize: 13,
-            ...textStartStyle(isRTL),
-            writingDirection: lang.direction,
-          }}
+          style={[manropeStyle(13, "regular", { dir: isRTL }), { writingDirection: lang.direction }]}
         >
           {lang.nameNative}
         </Text>
@@ -200,24 +190,13 @@ export function TranslationLanguagePicker({ visible, onClose }: Props) {
   };
 
   return (
-    <ResponsiveSheet
-      open={visible}
-      onClose={handleClose}
-      dismissOnBackdrop
-      maxWidth={520}
-      maxHeight="80%"
-    >
-      <OverlayHeader
-        title={s.translationLanguagePickerTitle}
-        onClose={handleClose}
-        showHandle
-        isRTL={isRTL}
-      />
+    <ResponsiveSheet open={visible} onClose={handleClose} dismissOnBackdrop maxWidth={520} maxHeight="80%">
+      <OverlayHeader title={s.translationLanguagePickerTitle} onClose={handleClose} showHandle isRTL={isRTL} />
 
       <OverlayBody contentContainerClassName="px-5 pt-2 pb-6">
         <View
           className="mb-3 h-12 items-center gap-2 rounded-2xl bg-surface-low px-3 dark:bg-surface-dark-low"
-          style={{ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row" }}
+          style={mirroredRowStyle(isRTL)}
         >
           <Search size={17} color={isDark ? "#a3a3a3" : "#8B8178"} />
           <TextInput
@@ -229,12 +208,7 @@ export function TranslationLanguagePicker({ visible, onClose }: Props) {
             autoCapitalize="none"
             autoCorrect={false}
             className="h-12 min-w-0 flex-1 text-charcoal dark:text-neutral-100"
-            style={{
-              fontFamily: "Manrope_500Medium",
-              fontSize: 15,
-              ...inputTextStartStyle(isRTL),
-              writingDirection: isRTL ? "rtl" : "ltr",
-            }}
+            style={manropeStyle(15, "medium", { dir: isRTL, input: true })}
           />
         </View>
         {error && (
@@ -245,7 +219,7 @@ export function TranslationLanguagePicker({ visible, onClose }: Props) {
             <Text
               nativeID={Platform.OS === "web" ? errorId : undefined}
               className="min-w-0 flex-1 text-red-600 dark:text-red-400"
-              style={{ fontFamily: "Manrope_500Medium", fontSize: 13, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
+              style={manropeStyle(13, "medium", { dir: isRTL })}
             >
               {error}
             </Text>
@@ -260,7 +234,7 @@ export function TranslationLanguagePicker({ visible, onClose }: Props) {
                 style={({ pressed }) => ({ opacity: pressed ? 0.72 : 1 })}
               >
                 <RotateCcw size={14} color={isDark ? "#2dd4bf" : "#0d9488"} />
-                <Text className="text-primary-accent dark:text-primary-bright" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>
+                <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(13, "semibold")}>
                   {s.translationTryAgain}
                 </Text>
               </Pressable>
@@ -274,7 +248,7 @@ export function TranslationLanguagePicker({ visible, onClose }: Props) {
                 <Text
                   accessibilityRole="header"
                   className="mb-1 px-1 text-warm-500 dark:text-neutral-400"
-                  style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
+                  style={manropeStyle(13, "semibold", { dir: isRTL })}
                 >
                   {section.title}
                 </Text>
@@ -283,10 +257,7 @@ export function TranslationLanguagePicker({ visible, onClose }: Props) {
             ) : null,
           )}
           {visibleCount === 0 ? (
-            <Text
-              className="px-1 py-6 text-center text-warm-500 dark:text-neutral-400"
-              style={{ fontFamily: "Manrope_500Medium", fontSize: 14 }}
-            >
+            <Text className="px-1 py-6 text-center text-warm-500 dark:text-neutral-400" style={manropeStyle(14, "medium")}>
               {s.translationSearchEmpty}
             </Text>
           ) : null}

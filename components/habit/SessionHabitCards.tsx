@@ -1,5 +1,5 @@
 import { confirmPace } from "@/lib/engagement/pace";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import {
   CalendarCheck2,
@@ -60,6 +60,7 @@ import { prayerLabel } from "@/lib/notifications/templates";
 import type { ReminderAnchor } from "@/lib/notifications/types";
 import type { ZaytSmallAnimation } from "@/lib/zayt/animations";
 import { zaytResultEventId } from "@/lib/zayt/presentation";
+import { useAsyncValue } from "@/lib/ui/use-async-load";
 
 /** What a session screen passes: its strongest wird event, the overview after it, and how it went. */
 export type SessionHabitInput = SessionResult;
@@ -98,32 +99,21 @@ export function useCommitmentLabel(
   language: "en" | "ar",
   sessionResult?: unknown,
 ): string {
-  const [anchor, setAnchor] = useState<ReminderAnchor | null>(null);
-  const [review, setReview] = useState<ReminderAnchor | null>(null);
-  useEffect(() => {
-    let current = true;
-    setReview(null);
-    if (sessionResult === null) return;
-    loadReviewSittingAhead(db)
-      .then((ahead) => {
-        if (current) setReview(ahead);
-      })
-      .catch((error: unknown) => console.warn("[Habit] Could not read the second sitting:", error));
-    return () => {
-      current = false;
-    };
-  }, [db, sessionResult]);
-  useEffect(() => {
-    let current = true;
-    readReminderPrefs(db)
-      .then((prefs) => {
-        if (current) setAnchor(prefs.anchor);
-      })
-      .catch((error: unknown) => console.warn("[Habit] Could not read the reminder anchor:", error));
-    return () => {
-      current = false;
-    };
-  }, [db]);
+  const review = useAsyncValue<ReminderAnchor | null>(
+    sessionResult === null ? null : "review",
+    () => loadReviewSittingAhead(db),
+    null,
+    "[Habit] Could not read the second sitting:",
+    db,
+    sessionResult,
+  );
+  const anchor = useAsyncValue<ReminderAnchor | null>(
+    "anchor",
+    async () => (await readReminderPrefs(db)).anchor,
+    null,
+    "[Habit] Could not read the reminder anchor:",
+    db,
+  );
   if (review) {
     return review.kind === "prayer"
       ? interpolate(s.habitCommitReviewAfter, { prayer: prayerLabel(review.prayer, language) })
@@ -179,6 +169,38 @@ function NotNow({ label, onPress, dir }: { label: string; onPress: () => void; d
   );
 }
 
+function OfferShell({
+  dir,
+  icon,
+  title,
+  bodyTone = false,
+  children,
+}: {
+  dir: "ltr" | "rtl";
+  icon: ReactNode;
+  title?: string | null;
+  bodyTone?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <Card elevation="low" className="px-5 py-4">
+      {title ? (
+        <MirroredRow dir={dir} className="items-center gap-2">
+          {icon}
+          <Text
+            dir={dir}
+            className={`flex-1 ${bodyTone ? "text-charcoal dark:text-neutral-200" : "text-charcoal dark:text-neutral-100"}`}
+            style={bodyTone ? BODY_STYLE : TITLE_STYLE}
+          >
+            {title}
+          </Text>
+        </MirroredRow>
+      ) : null}
+      {children}
+    </Card>
+  );
+}
+
 /** STR-20 next version (7.2): the tomorrow intention, answered once. */
 function IntentionCard({
   intention,
@@ -192,30 +214,13 @@ function IntentionCard({
   accent: string;
 }) {
   const [chosen, setChosen] = useState<string | null>(null);
+  const icon = <Sunrise size={16} color={accent} />;
   if (chosen !== null) {
     const confirm = intention.confirm[chosen];
-    if (!confirm) return null;
-    return (
-      <Card elevation="low" className="px-5 py-4">
-        <MirroredRow dir={dir} className="items-center gap-2">
-          <Sunrise size={16} color={accent} />
-          <Text dir={dir} className="flex-1 text-charcoal dark:text-neutral-100" style={TITLE_STYLE}>
-            {confirm.text}
-          </Text>
-        </MirroredRow>
-      </Card>
-    );
+    return confirm ? <OfferShell dir={dir} icon={icon} title={confirm.text} /> : null;
   }
   return (
-    <Card elevation="low" className="px-5 py-4">
-      {intention.title ? (
-        <MirroredRow dir={dir} className="items-center gap-2">
-          <Sunrise size={16} color={accent} />
-          <Text dir={dir} className="text-charcoal dark:text-neutral-100" style={TITLE_STYLE}>
-            {intention.title.text}
-          </Text>
-        </MirroredRow>
-      ) : null}
+    <OfferShell dir={dir} icon={icon} title={intention.title?.text}>
       <View className={intention.title ? "mt-3" : undefined} style={{ gap: 8 }}>
         {intention.options.map((option) => (
           <Choice
@@ -229,7 +234,7 @@ function IntentionCard({
           />
         ))}
       </View>
-    </Card>
+    </OfferShell>
   );
 }
 
@@ -253,13 +258,7 @@ export function ReasonCard({
 }) {
   const [text, setText] = useState("");
   return (
-    <Card elevation="low" className="px-5 py-4">
-      <MirroredRow dir={dir} className="items-center gap-2">
-        <Compass size={16} color={accent} />
-        <Text dir={dir} className="flex-1 text-charcoal dark:text-neutral-100" style={TITLE_STYLE}>
-          {reason.title.text}
-        </Text>
-      </MirroredRow>
+    <OfferShell dir={dir} icon={<Compass size={16} color={accent} />} title={reason.title.text}>
       <Text dir={dir} variant="caption" className="mt-1.5">
         {reason.hint.text}
       </Text>
@@ -287,7 +286,7 @@ export function ReasonCard({
         />
         <NotNow dir={dir} label={reason.skip.text} onPress={onSkip} />
       </View>
-    </Card>
+    </OfferShell>
   );
 }
 
@@ -605,14 +604,7 @@ export function SessionHabitCards({
 
       {model.struggle ? (
         // D-23, D-30: the deployed note stays and Zayt never sits beside it.
-        <Card elevation="low" className="px-5 py-4">
-          <MirroredRow dir={dir} className="items-center gap-2">
-            <HeartHandshake size={16} color={accent} />
-            <Text dir={dir} className="flex-1 text-charcoal dark:text-neutral-200" style={BODY_STYLE}>
-              {s.habitStruggleReward}
-            </Text>
-          </MirroredRow>
-        </Card>
+        <OfferShell dir={dir} icon={<HeartHandshake size={16} color={accent} />} title={s.habitStruggleReward} bodyTone />
       ) : null}
 
       {offer === "permission" && context?.offers.permission ? (
@@ -670,13 +662,7 @@ export function SessionHabitCards({
       ) : null}
 
       {offer === "calendar" && model.calendar ? (
-        <Card elevation="low" className="px-5 py-4">
-          <MirroredRow dir={dir} className="items-center gap-2">
-            <CalendarPlus size={16} color={accent} />
-            <Text dir={dir} className="flex-1 text-charcoal dark:text-neutral-100" style={TITLE_STYLE}>
-              {model.calendar.text}
-            </Text>
-          </MirroredRow>
+        <OfferShell dir={dir} icon={<CalendarPlus size={16} color={accent} />} title={model.calendar.text}>
           {calendarFailed ? (
             <Text dir={dir} variant="caption" className="mt-1.5">
               {s.notifCalendarFailed}
@@ -697,19 +683,19 @@ export function SessionHabitCards({
             />
             <NotNow dir={dir} label={s.notifSkip} onPress={() => close("calendar", "later")} />
           </View>
-        </Card>
+        </OfferShell>
       ) : null}
 
       {offer === "goal" && model.goal ? (
-        <Card elevation="low" className="px-5 py-4">
-          <MirroredRow dir={dir} className="items-center gap-2">
-            <Target size={16} color={accent} />
-            <Text dir={dir} className="flex-1 text-charcoal dark:text-neutral-100" style={TITLE_STYLE}>
-              {goalChoice
-                ? interpolate(s.habitGoalSet, { days: formatDays(goalChoice, language) })
-                : model.goal.title.text}
-            </Text>
-          </MirroredRow>
+        <OfferShell
+          dir={dir}
+          icon={<Target size={16} color={accent} />}
+          title={
+            goalChoice
+              ? interpolate(s.habitGoalSet, { days: formatDays(goalChoice, language) })
+              : model.goal.title.text
+          }
+        >
           {goalChoice === null ? (
             <>
               {/* 6.5: no preselection; each goal is the user's own intention. */}
@@ -728,22 +714,16 @@ export function SessionHabitCards({
               />
             </>
           ) : null}
-        </Card>
+        </OfferShell>
       ) : null}
 
       {offer === "listener" && model.listener ? (
-        <Card elevation="low" className="px-5 py-4">
-          <MirroredRow dir={dir} className="items-center gap-2">
-            <UserRound size={16} color={accent} />
-            <Text dir={dir} className="flex-1 text-charcoal dark:text-neutral-100" style={BODY_STYLE}>
-              {model.listener.text}
-            </Text>
-          </MirroredRow>
+        <OfferShell dir={dir} icon={<UserRound size={16} color={accent} />} title={model.listener.text} bodyTone>
           <View className="mt-3" style={{ gap: 6 }}>
             <Choice dir={dir} label={s.listenerPromptYes} onPress={() => close("listener", "yes")} />
             <NotNow dir={dir} label={s.notifSkip} onPress={() => close("listener", "later")} />
           </View>
-        </Card>
+        </OfferShell>
       ) : null}
     </View>
   );

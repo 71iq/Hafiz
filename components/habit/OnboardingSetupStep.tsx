@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Platform, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { BellRing, Gauge, Moon } from "lucide-react-native";
@@ -35,6 +35,7 @@ import { answerPermissionPrompt, type PermissionPrompt } from "@/lib/notificatio
 import { prayerLabel } from "@/lib/notifications/templates";
 import { useSettings } from "@/lib/settings/context";
 import type { ReminderAnchor } from "@/lib/notifications/types";
+import { useAsyncValue } from "@/lib/ui/use-async-load";
 
 type RowProps = Readonly<{ language: "en" | "ar"; isDark: boolean; s: UIStrings }>;
 const dirOf = (language: "en" | "ar") => (language === "ar" ? "rtl" : "ltr");
@@ -49,29 +50,65 @@ function anchorReadBack(anchor: ReminderAnchor, language: "en" | "ar", s: UIStri
     : interpolate(s.hifzWhenAtTime, { time: formatClockMinutesForDisplay(anchor.minutes, language) });
 }
 
-function RowTitle({ icon, title, dir }: { icon: React.ReactNode; title: string; dir: "ltr" | "rtl" }) {
-  return (
-    <MirroredRow dir={dir} className="items-center gap-2">
-      {icon}
-      <Text dir={dir} className="flex-1 text-charcoal dark:text-neutral-100" style={TITLE}>
-        {title}
-      </Text>
-    </MirroredRow>
-  );
-}
-
-function NotNow({
-  label,
-  onPress,
+function SetupOfferCard({
+  testID,
+  gapClass = "gap-2",
+  icon,
+  title,
   dir,
-  disabled,
+  primaryLabel,
+  laterLabel,
+  saveFailedLabel,
+  warnLabel,
+  onPrimary,
+  onLater,
+  children,
 }: {
-  label: string;
-  onPress: () => void;
+  testID: string;
+  gapClass?: string;
+  icon: ReactNode;
+  title: string;
   dir: "ltr" | "rtl";
-  disabled?: boolean;
+  primaryLabel: string;
+  laterLabel: string;
+  saveFailedLabel: string;
+  warnLabel: string;
+  onPrimary: () => Promise<void>;
+  onLater: () => Promise<void>;
+  children: (busy: boolean) => ReactNode;
 }) {
-  return <Button variant="ghost" dir={dir} label={label} disabled={disabled} onPress={onPress} />;
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const run = async (work: () => Promise<void>) => {
+    setBusy(true);
+    setFailed(false);
+    try {
+      await work();
+    } catch (error) {
+      console.warn(warnLabel, error);
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card elevation="low" className={`${gapClass} px-5 py-4`} testID={testID}>
+      <MirroredRow dir={dir} className="items-center gap-2">
+        {icon}
+        <Text dir={dir} className="flex-1 text-charcoal dark:text-neutral-100" style={TITLE}>
+          {title}
+        </Text>
+      </MirroredRow>
+      {children(busy)}
+      {failed && (
+        <Text dir={dir} accessibilityRole="alert">
+          {saveFailedLabel}
+        </Text>
+      )}
+      <Button variant="outline" dir={dir} className={OUTLINE} disabled={busy} label={primaryLabel} onPress={() => void run(onPrimary)} />
+      <Button variant="ghost" dir={dir} label={laterLabel} disabled={busy} onPress={() => void run(onLater)} />
+    </Card>
+  );
 }
 
 /**
@@ -96,47 +133,34 @@ function ReminderPermissionRow({
   onAnswered: (allowed: boolean) => void;
 }) {
   const dir = dirOf(language);
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
   const base = child ? "ob.permission.bodyChild" : "ob.permission.body";
   const body =
     anchor.kind === "prayer"
       ? interpolate(s[base], { prayer: prayerLabel(anchor.prayer, language) })
       : interpolate(s[`${base}.clock`], { time: formatClockMinutesForDisplay(anchor.minutes, language) });
   const answer = async (allow: boolean) => {
-    setBusy(true);
-    setFailed(false);
-    try {
-      await answerPermissionPrompt(db, prompt, allow);
-      onAnswered(allow);
-    } catch (error) {
-      console.warn("[Onboarding] Could not finish the reminder permission:", error);
-      setFailed(true);
-    } finally {
-      setBusy(false);
-    }
+    await answerPermissionPrompt(db, prompt, allow);
+    onAnswered(allow);
   };
   return (
-    <Card elevation="low" className="gap-2 px-5 py-4" testID="setup-permission">
-      <RowTitle dir={dir} title={s["ob.permission.title"]} icon={<BellRing size={16} color={accentOf(isDark)} />} />
-      <Text dir={dir} variant="body-sm" className="text-warm-700 dark:text-neutral-300">
-        {body}
-      </Text>
-      {failed && (
-        <Text dir={dir} accessibilityRole="alert">
-          {s.onboardingSaveFailed}
+    <SetupOfferCard
+      testID="setup-permission"
+      icon={<BellRing size={16} color={accentOf(isDark)} />}
+      title={s["ob.permission.title"]}
+      dir={dir}
+      primaryLabel={s["ob.permission.allow"]}
+      laterLabel={s["ob.permission.later"]}
+      saveFailedLabel={s.onboardingSaveFailed}
+      warnLabel="[Onboarding] Could not finish the reminder permission:"
+      onPrimary={() => answer(true)}
+      onLater={() => answer(false)}
+    >
+      {() => (
+        <Text dir={dir} variant="body-sm" className="text-warm-700 dark:text-neutral-300">
+          {body}
         </Text>
       )}
-      <Button
-        variant="outline"
-        dir={dir}
-        className={OUTLINE}
-        disabled={busy}
-        label={s["ob.permission.allow"]}
-        onPress={() => void answer(true)}
-      />
-      <NotNow dir={dir} label={s["ob.permission.later"]} disabled={busy} onPress={() => void answer(false)} />
-    </Card>
+    </SetupOfferCard>
   );
 }
 
@@ -159,61 +183,44 @@ function SleepTimeRow({
   const dir = dirOf(language);
   const range = SLEEP_RANGE[profile];
   const [sleep, setSleep] = useState(() => eveningMinutes(sleepMinutesFor(profile, stored)));
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const run = async (write: () => Promise<void>, result: number | null) => {
-    setBusy(true);
-    setFailed(false);
-    try {
-      await write();
-      onDone(result);
-    } catch (error) {
-      console.warn("[Onboarding] Could not save the bedtime:", error);
-      setFailed(true);
-    } finally {
-      setBusy(false);
-    }
-  };
   return (
-    <Card elevation="low" className="gap-3 px-5 py-4" testID="setup-sleep">
-      <RowTitle
-        dir={dir}
-        title={profile === "child" ? s["ob.sleep.child"] : s["ob.sleep"]}
-        icon={<Moon size={16} color={accentOf(isDark)} />}
-      />
-      <Text dir={dir} variant="caption">
-        {s["ob.sleep.hint"]}
-      </Text>
-      <ReminderTimeStepper
-        value={formatClockMinutesForDisplay(sleep % 1440, language)}
-        decreaseLabel={s.notifClockEarlier}
-        increaseLabel={s.notifClockLater}
-        onDecrease={() => setSleep(Math.max(range.from, sleep - 15))}
-        onIncrease={() => setSleep(Math.min(range.to, sleep + 15))}
-        canDecrease={!busy && sleep > range.from}
-        canIncrease={!busy && sleep < range.to}
-        iconColor={accentOf(isDark)}
-      />
-      {failed && (
-        <Text dir={dir} accessibilityRole="alert">
-          {s.onboardingSaveFailed}
-        </Text>
+    <SetupOfferCard
+      testID="setup-sleep"
+      gapClass="gap-3"
+      icon={<Moon size={16} color={accentOf(isDark)} />}
+      title={profile === "child" ? s["ob.sleep.child"] : s["ob.sleep"]}
+      dir={dir}
+      primaryLabel={s["ob.sleep.save"]}
+      laterLabel={s["ob.notNow"]}
+      saveFailedLabel={s.onboardingSaveFailed}
+      warnLabel="[Onboarding] Could not save the bedtime:"
+      onPrimary={async () => {
+        await writeSleepTime(db, sleep % 1440);
+        onDone(sleep % 1440);
+      }}
+      onLater={async () => {
+        await skipSetupSleep(db);
+        onDone(null);
+      }}
+    >
+      {(busy) => (
+        <>
+          <Text dir={dir} variant="caption">
+            {s["ob.sleep.hint"]}
+          </Text>
+          <ReminderTimeStepper
+            value={formatClockMinutesForDisplay(sleep % 1440, language)}
+            decreaseLabel={s.notifClockEarlier}
+            increaseLabel={s.notifClockLater}
+            onDecrease={() => setSleep(Math.max(range.from, sleep - 15))}
+            onIncrease={() => setSleep(Math.min(range.to, sleep + 15))}
+            canDecrease={!busy && sleep > range.from}
+            canIncrease={!busy && sleep < range.to}
+            iconColor={accentOf(isDark)}
+          />
+        </>
       )}
-      <Button
-        variant="outline"
-        dir={dir}
-        className={OUTLINE}
-        disabled={busy}
-        label={s["ob.sleep.save"]}
-        onPress={() => void run(() => writeSleepTime(db, sleep % 1440), sleep % 1440)}
-      />
-      <NotNow
-        dir={dir}
-        label={s["ob.notNow"]}
-        disabled={busy}
-        onPress={() => void run(() => skipSetupSleep(db), null)}
-      />
-    </Card>
+    </SetupOfferCard>
   );
 }
 
@@ -235,43 +242,30 @@ function PaceCapacityNote({
   onDone: (plan: HifzPlan, lighter: boolean) => void;
 }) {
   const dir = dirOf(language);
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
   const lighter = lighterSetupPlan(plan);
   const choose = async (useLighter: boolean) => {
-    setBusy(true);
-    setFailed(false);
-    try {
-      const saved = useLighter ? await saveSetupPace(db, plan, lighter) : plan;
-      onDone(saved, useLighter && saved !== plan);
-    } catch (error) {
-      console.warn("[Onboarding] Could not save the lighter pace:", error);
-      setFailed(true);
-    } finally {
-      setBusy(false);
-    }
+    const saved = useLighter ? await saveSetupPace(db, plan, lighter) : plan;
+    onDone(saved, useLighter && saved !== plan);
   };
   return (
-    <Card elevation="low" className="gap-2 px-5 py-4" testID="setup-pace">
-      <RowTitle dir={dir} title={s["ob.pace.guard"]} icon={<Gauge size={16} color={accentOf(isDark)} />} />
-      <Text dir={dir} variant="caption">
-        {interpolate(s.hifzPresetSummary, { minutes: formatMinutes(lighter.dailyBudgetMin, language) })}
-      </Text>
-      {failed && (
-        <Text dir={dir} accessibilityRole="alert">
-          {s.onboardingSaveFailed}
+    <SetupOfferCard
+      testID="setup-pace"
+      icon={<Gauge size={16} color={accentOf(isDark)} />}
+      title={s["ob.pace.guard"]}
+      dir={dir}
+      primaryLabel={s["ob.pace.lighter"]}
+      laterLabel={s["ob.notNow"]}
+      saveFailedLabel={s.onboardingSaveFailed}
+      warnLabel="[Onboarding] Could not save the lighter pace:"
+      onPrimary={() => choose(true)}
+      onLater={() => choose(false)}
+    >
+      {() => (
+        <Text dir={dir} variant="caption">
+          {interpolate(s.hifzPresetSummary, { minutes: formatMinutes(lighter.dailyBudgetMin, language) })}
         </Text>
       )}
-      <Button
-        variant="outline"
-        dir={dir}
-        className={OUTLINE}
-        disabled={busy}
-        label={s["ob.pace.lighter"]}
-        onPress={() => void choose(true)}
-      />
-      <NotNow dir={dir} label={s["ob.notNow"]} disabled={busy} onPress={() => void choose(false)} />
-    </Card>
+    </SetupOfferCard>
   );
 }
 
@@ -319,19 +313,16 @@ export function OnboardingSetupStep({
 }) {
   const dir = dirOf(language);
   const { themeColors } = useSettings();
-  const [facts, setFacts] = useState<SetupStepFacts | null>(null);
+  const facts = useAsyncValue<SetupStepFacts | null>(
+    profile,
+    () => loadSetupStep(db, { profile, web: Platform.OS === "web" }),
+    null,
+    undefined,
+    db,
+  );
   const [current, setCurrent] = useState(plan);
   const [answers, setAnswers] = useState<Answers>({});
   const logged = useRef(false);
-  useEffect(() => {
-    let live = true;
-    void loadSetupStep(db, { profile, web: Platform.OS === "web" }).then((value) => {
-      if (live) setFacts(value);
-    });
-    return () => {
-      live = false;
-    };
-  }, [db, profile]);
   // M-24: the rows shown, once; the first session end reads it so it does not ask for reminders again.
   useEffect(() => {
     if (!facts || logged.current) return;

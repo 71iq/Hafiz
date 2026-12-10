@@ -1,6 +1,6 @@
 import { Text } from "react-native";
 import { OverlayBody, OverlayHeader, ResponsiveSheet } from "@/components/ui/ResponsiveOverlay";
-import { textStartStyle } from "@/lib/ui/direction";
+import { manropeStyle } from "@/lib/ui/direction";
 
 type Props = {
   visible: boolean;
@@ -23,13 +23,7 @@ export function ReviewSettingInfoSheet({ visible, info, onClose, isPhone, isRTL 
       <OverlayBody contentContainerClassName="px-5 py-5" contentContainerStyle={{ direction: isRTL ? "rtl" : "ltr" }}>
         <Text
           className="text-charcoal dark:text-neutral-200"
-          style={{
-            fontFamily: "Manrope_400Regular",
-            fontSize: 14,
-            lineHeight: 23,
-            ...textStartStyle(isRTL),
-            writingDirection: isRTL ? "rtl" : "ltr",
-          }}
+          style={manropeStyle(14, "regular", { dir: isRTL, lineHeight: 23 })}
         >
           {info?.body ?? ""}
         </Text>

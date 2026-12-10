@@ -1,18 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useFocusEffect } from "@react-navigation/native";
+import { useCallback, useRef, useState } from "react";
 import type { AppDatabase } from "@/lib/database/types";
-import { settledFreshness, subscribeSessionSettled } from "@/lib/engagement/session-end-hold";
-import { subscribeReviewActivity } from "@/lib/fsrs/review-events";
 import { localDateOf } from "@/lib/habit/dates";
-import { nextLocalMidnight, useDayBoundaryRefresh } from "@/lib/habit/use-day-boundary";
-import { subscribeHabitChanged } from "@/lib/habit/use-habit-overview";
+import { nextLocalMidnight } from "@/lib/habit/use-day-boundary";
+import { useStudySurfaceRefresh } from "@/lib/habit/use-habit-overview";
 import { countMistakeInbox } from "@/lib/hifz/errors";
 import { loadTodayWird, type TodayWird } from "@/lib/hifz/pages";
 import { monthlyCheckDueFor } from "@/lib/hifz/progress";
 import { countDueRemediation, nextRemediationAt } from "@/lib/hifz/remediation";
 import { countSecondLooks } from "@/lib/hifz/memorize";
 import { REVIEW_LEARN_AHEAD_MS } from "@/lib/fsrs/review-transition";
-import { subscribeSyncCompleted } from "@/lib/sync/events";
 
 /**
  * Today's hifz wird, the count of spots to strengthen (inbox items, plus half pages and seams that
@@ -82,57 +78,6 @@ export function useTodayWird(
       if (load === latest.current) setBoundary(nextBoundary);
     }
   }, [db]);
-  const refresh = useCallback(async () => {
-    await reload();
-  }, [reload]);
-
-  // A screen behind another (Home behind a review) skips events: each grade would otherwise reload
-  // history it cannot show. Focus always refreshes, so nothing is missed. The session's end refreshes
-  // it once even behind (B3-FIX H1), so Home is current before Done or Back shows it again.
-  // B3-FIX D: a refresh at the session end that finished behind it stands in for the focus reload.
-  const focused = useRef(false);
-  const [fresh] = useState(settledFreshness);
-  useFocusEffect(
-    useCallback(() => {
-      focused.current = true;
-      if (!fresh.take()) refresh();
-      return () => {
-        focused.current = false;
-        fresh.clear();
-      };
-    }, [fresh, refresh]),
-  );
-  const refreshIfFocused = useCallback(() => {
-    if (focused.current) refresh();
-    else fresh.clear();
-  }, [fresh, refresh]);
-  const refreshAtSessionEnd = useCallback(() => {
-    fresh.clear();
-    void reload().then((applied) => {
-      if (applied && !focused.current) fresh.mark();
-    });
-  }, [fresh, reload]);
-  const onBoundaryRef = useRef(onBoundary);
-  onBoundaryRef.current = onBoundary;
-  const boundaryReached = useCallback(() => {
-    if (!focused.current) {
-      fresh.clear();
-      return;
-    }
-    refresh();
-    onBoundaryRef.current?.();
-  }, [fresh, refresh]);
-  useEffect(() => subscribeReviewActivity(refreshIfFocused), [refreshIfFocused]);
-  useEffect(() => subscribeSessionSettled(refreshAtSessionEnd), [refreshAtSessionEnd]);
-  useEffect(() => subscribeHabitChanged(refreshIfFocused), [refreshIfFocused]);
-  useEffect(
-    () =>
-      subscribeSyncCompleted(({ pulled }) => {
-        if (pulled > 0) refreshIfFocused();
-      }),
-    [refreshIfFocused],
-  );
-  useDayBoundaryRefresh(boundary, boundaryReached);
-
+  const refresh = useStudySurfaceRefresh(reload, boundary, onBoundary);
   return { wird, inboxCount, remediationDue, monthlyCheckDue, secondLooksDue, nextLookAt, refresh };
 }

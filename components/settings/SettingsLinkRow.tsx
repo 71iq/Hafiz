@@ -1,7 +1,7 @@
 import { View, Text, Pressable } from "react-native";
 import { ChevronLeft, ChevronRight, ExternalLink, type LucideIcon } from "lucide-react-native";
 import { useSettings } from "@/lib/settings/context";
-import { textStartStyle } from "@/lib/ui/direction";
+import { manropeStyle } from "@/lib/ui/direction";
 
 export function SettingsLinkRow({
   icon: Icon,
@@ -46,25 +46,13 @@ export function SettingsLinkRow({
         <Text
           className="text-charcoal dark:text-neutral-100"
           numberOfLines={1}
-          style={{
-            fontFamily: "Manrope_600SemiBold",
-            fontSize: 14,
-            lineHeight: 19,
-            ...textStartStyle(isRTL),
-            writingDirection: isRTL ? "rtl" : "ltr",
-          }}
+          style={manropeStyle(14, "semibold", { dir: isRTL, lineHeight: 19 })}
         >
           {title}
         </Text>
         <Text
           className="mt-0.5 text-warm-400 dark:text-neutral-500"
-          style={{
-            fontFamily: "Manrope_400Regular",
-            fontSize: 12,
-            lineHeight: 16,
-            ...textStartStyle(isRTL),
-            writingDirection: isRTL ? "rtl" : "ltr",
-          }}
+          style={manropeStyle(12, "regular", { dir: isRTL, lineHeight: 16 })}
         >
           {description}
         </Text>

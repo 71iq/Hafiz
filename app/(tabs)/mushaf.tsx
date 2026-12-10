@@ -15,6 +15,7 @@ import { Undo2 } from "lucide-react-native";
 import { useDatabase } from "@/lib/database/provider";
 import { useWeakSpotMarker, useWeakSpotsLoader } from "@/lib/hifz/use-weak-spots";
 import { writeUserSetting } from "@/lib/database/user-settings";
+import { readUserSetting } from "@/lib/database/setting-reads";
 import { useSettings, withThemeOpacity } from "@/lib/settings/context";
 import { interpolate, useStrings } from "@/lib/i18n/useStrings";
 import { WordInteractionProvider, useWordInteraction } from "@/lib/word/context";
@@ -37,7 +38,8 @@ import { ReaderHelpSheet } from "@/components/mushaf/ReaderHelpSheet";
 import { QuranLoadError } from "@/components/mushaf/QuranLoadError";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { WEAK_SPOT_DARK, WEAK_SPOT_LIGHT } from "@/components/mushaf/WordToken";
-import { textStartStyle } from "@/lib/ui/direction";
+import { manropeStyle, mirroredRowStyle } from "@/lib/ui/direction";
+import { useAsyncValue } from "@/lib/ui/use-async-load";
 import type { HifzVisibility } from "@/components/mushaf/MushafPage";
 import {
   loadMushafIndex,
@@ -105,23 +107,12 @@ const HEADER_CONTENT_STYLE = { position: "absolute", top: 0, left: 0, right: 0 }
 const SCROLL_KEYS = new Set(["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "]);
 const READER_INTERACTION_SELECTOR = '[data-hafiz-quran-token], [data-hafiz-word-tooltip="true"], [data-hafiz-reader-interaction="true"]';
 
-function isFromFocusModeControls(event: any) {
+function isFromSelector(event: any, selector: string) {
   const target = event?.nativeEvent?.target;
-  return !!(
-    target &&
-    typeof target.closest === "function" &&
-    target.closest('[data-focus-mode-controls="true"]')
-  );
+  return Boolean(target && typeof target.closest === "function" && target.closest(selector));
 }
-
-function isFromReaderInteraction(event: any) {
-  const target = event?.nativeEvent?.target;
-  return !!(
-    target &&
-    typeof target.closest === "function" &&
-    target.closest(READER_INTERACTION_SELECTOR)
-  );
-}
+const isFromFocusModeControls = (event: any) => isFromSelector(event, '[data-focus-mode-controls="true"]');
+const isFromReaderInteraction = (event: any) => isFromSelector(event, READER_INTERACTION_SELECTOR);
 
 /** C07: shortcuts never act while the reader types, composes text or works a focused control. */
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -495,14 +486,16 @@ function MushafInner() {
   const [hifzAutoRunning, setHifzAutoRunning] = useState(false);
   const [mushafIndex, setMushafIndex] = useState<MushafIndex | null>(null);
   const [topAyah, setTopAyah] = useState<{ surah: number; ayah: number } | null>(null);
-  const [pageModeHifzData, setPageModeHifzData] = useState<{ page: number; ayahs: HifzPageAyah[] } | null>(null);
   const isPageMode = viewMode === "page";
   const currentPageRef = useRef(1);
+  currentPageRef.current = currentPage;
   const topAyahRef = useRef<{ surah: number; ayah: number } | null>(null);
   topAyahRef.current = topAyah;
   const hifzCurrentPageAyahsRef = useRef({ page: currentPage, ayahs: EMPTY_HIFZ_PAGE_AYAHS });
   const hifzEnabledRef = useRef(false);
+  hifzEnabledRef.current = hifzEnabled;
   const hifzAutoAdvancePageRef = useRef(false);
+  hifzAutoAdvancePageRef.current = hifzAutoAdvancePage;
   const hifzAutoPageChangeRef = useRef(false);
   const hifzAutoTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const hifzProgressRef = useRef({
@@ -706,8 +699,28 @@ function MushafInner() {
         })),
     [currentPage, items]
   );
+  const pageModeHifzData = useAsyncValue<{ page: number; ayahs: HifzPageAyah[] } | null>(
+    isPageMode ? currentPage : null,
+    async () => {
+      const rows = await db.getAllAsync<{ surah: number; ayah: number; text_qcf2: string }>(
+        "SELECT surah, ayah, text_qcf2 FROM quran_text WHERE v2_page = ? ORDER BY surah, ayah",
+        [currentPage],
+      );
+      return {
+        page: currentPage,
+        ayahs: rows.map((row) => ({
+          key: `${row.surah}:${row.ayah}`,
+          wordCount: Math.max(0, row.text_qcf2.split(" ").filter(Boolean).length - 1),
+        })),
+      };
+    },
+    null,
+    "[Mushaf] failed to load page hifz ayahs:",
+    db,
+  );
   const pageModeHifzAyahs = pageModeHifzData?.page === currentPage ? pageModeHifzData.ayahs : EMPTY_HIFZ_PAGE_AYAHS;
   const currentPageHifzAyahs = isPageMode ? pageModeHifzAyahs : verseModeHifzAyahs;
+  hifzCurrentPageAyahsRef.current = { page: currentPage, ayahs: currentPageHifzAyahs };
 
   // ERR-06: the first time weak-spot markers appear on the open page, one dismissible note says what
   // they mean. The dismissal is read only once markers show, and stays on this device.
@@ -727,9 +740,9 @@ function MushafInner() {
   useEffect(() => {
     if (!weakSpotsOnPage || weakSpotNoteSeen !== null) return;
     let active = true;
-    db.getFirstAsync<{ value: string }>("SELECT value FROM user_settings WHERE key = ? AND deleted_at IS NULL", [WEAK_SPOT_NOTE_KEY])
-      .then((row) => {
-        if (active) setWeakSpotNoteSeen(row?.value === "1");
+    readUserSetting(db, WEAK_SPOT_NOTE_KEY)
+      .then((value) => {
+        if (active) setWeakSpotNoteSeen(value === "1");
       })
       .catch(() => {
         if (active) setWeakSpotNoteSeen(true);
@@ -742,37 +755,6 @@ function MushafInner() {
     setWeakSpotNoteSeen(true);
     writeUserSetting(db, WEAK_SPOT_NOTE_KEY, "1").catch((e) => console.warn("[Mushaf] failed to save the weak-spot note:", e));
   }, [db]);
-
-  useEffect(() => {
-    if (!isPageMode) {
-      setPageModeHifzData(null);
-      return;
-    }
-    let cancelled = false;
-    db.getAllAsync<{ surah: number; ayah: number; text_qcf2: string }>(
-      "SELECT surah, ayah, text_qcf2 FROM quran_text WHERE v2_page = ? ORDER BY surah, ayah",
-      [currentPage]
-    )
-      .then((rows) => {
-        if (cancelled) return;
-        setPageModeHifzData({
-          page: currentPage,
-          ayahs: rows.map((row) => ({
-            key: `${row.surah}:${row.ayah}`,
-            wordCount: Math.max(0, row.text_qcf2.split(" ").filter(Boolean).length - 1),
-          })),
-        });
-      })
-      .catch((e) => {
-        if (!cancelled) {
-          console.warn("[Mushaf] failed to load page hifz ayahs:", e);
-          setPageModeHifzData(null);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [currentPage, db, isPageMode]);
 
   const applyHifzProgress = useCallback(
     (next: {
@@ -788,13 +770,11 @@ function MushafInner() {
     []
   );
 
-  const resetHifzProgress = useCallback(() => {
-    applyHifzProgress({
-      revealedAyahCount: 0,
-      activeAyahKey: null,
-      activeVisibleWordCount: 0,
-    });
-  }, [applyHifzProgress]);
+  const setRevealedAyahCount = useCallback(
+    (revealedAyahCount: number) => applyHifzProgress({ revealedAyahCount, activeAyahKey: null, activeVisibleWordCount: 0 }),
+    [applyHifzProgress]
+  );
+  const resetHifzProgress = useCallback(() => setRevealedAyahCount(0), [setRevealedAyahCount]);
 
   const commitCurrentPage = useCallback((page: number) => {
     const next = Math.max(1, Math.min(604, Number.isFinite(page) ? Math.round(page) : 1));
@@ -889,18 +869,6 @@ function MushafInner() {
   }, [applyHifzProgress, handleHifzPageComplete, stopHifzAuto]);
 
   useEffect(() => {
-    hifzCurrentPageAyahsRef.current = { page: currentPage, ayahs: currentPageHifzAyahs };
-  }, [currentPage, currentPageHifzAyahs]);
-
-  useEffect(() => {
-    hifzEnabledRef.current = hifzEnabled;
-  }, [hifzEnabled]);
-
-  useEffect(() => {
-    hifzAutoAdvancePageRef.current = hifzAutoAdvancePage;
-  }, [hifzAutoAdvancePage]);
-
-  useEffect(() => {
     clearHifzTimer();
     if (!hifzAutoRunning) return;
     hifzAutoTimerRef.current = setInterval(() => stepHifzAuto(), hifzAutoDelayMs);
@@ -909,11 +877,8 @@ function MushafInner() {
 
   useEffect(() => () => {
     clearHifzTimer();
-  }, [clearHifzTimer]);
-
-  useEffect(() => () => {
     clearVerseScrollRetry();
-  }, [clearVerseScrollRetry]);
+  }, [clearHifzTimer, clearVerseScrollRetry]);
 
   const scrollToTarget = useCallback(
     async (target: MushafTarget, animated = true): Promise<VerseScrollResult | null> => {
@@ -1213,41 +1178,27 @@ function MushafInner() {
   );
 
   const handleBookmarkNavigate = useCallback(
-    (surah: number, ayah: number, wordPos?: number) => {
-      requestTarget({ surah, ayah, wordPos });
-    },
+    (surah: number, ayah: number, wordPos?: number) => requestTarget({ surah, ayah, wordPos }),
     [requestTarget]
   );
 
-  const handleOpenBookmarks = useCallback(() => {
-    pauseFocusAutoScroll();
-    setShowBookmarks(true);
-  }, [pauseFocusAutoScroll]);
-
-  const handleOpenSearch = useCallback(() => {
-    pauseFocusAutoScroll();
-    setShowSearch(true);
-  }, [pauseFocusAutoScroll]);
-
-  const handleOpenRecitation = useCallback(() => {
-    pauseFocusAutoScroll();
-    setShowRecitation(true);
-  }, [pauseFocusAutoScroll]);
+  const openModal = useCallback(
+    (setter: (open: boolean) => void) => () => {
+      pauseFocusAutoScroll();
+      setter(true);
+    },
+    [pauseFocusAutoScroll]
+  );
+  const handleOpenBookmarks = useMemo(() => openModal(setShowBookmarks), [openModal]);
+  const handleOpenSearch = useMemo(() => openModal(setShowSearch), [openModal]);
+  const handleOpenRecitation = useMemo(() => openModal(setShowRecitation), [openModal]);
+  const handleOpenHelp = useMemo(() => openModal(setShowHelp), [openModal]);
+  const handleOpenReadingSettings = useMemo(() => openModal(setShowReadingSettings), [openModal]);
 
   const handleOpenNavigator = useCallback((tab: GoToTab = "surah") => {
     pauseFocusAutoScroll();
     setNavigatorTab(tab);
     setShowNavigator(true);
-  }, [pauseFocusAutoScroll]);
-
-  const handleOpenHelp = useCallback(() => {
-    pauseFocusAutoScroll();
-    setShowHelp(true);
-  }, [pauseFocusAutoScroll]);
-
-  const handleOpenReadingSettings = useCallback(() => {
-    pauseFocusAutoScroll();
-    setShowReadingSettings(true);
   }, [pauseFocusAutoScroll]);
 
   const handleGoHome = useCallback(() => {
@@ -1328,37 +1279,12 @@ function MushafInner() {
     const activeIndex = hifzActiveAyahKey
       ? currentPageHifzAyahs.findIndex((ayah) => ayah.key === hifzActiveAyahKey)
       : -1;
-    applyHifzProgress({
-      revealedAyahCount: Math.min(
-        currentPageHifzAyahs.length,
-        activeIndex >= 0 ? activeIndex + 1 : hifzRevealedAyahCount + 1
-      ),
-      activeAyahKey: null,
-      activeVisibleWordCount: 0,
-    });
-  }, [
-    applyHifzProgress,
-    currentPageHifzAyahs,
-    hifzActiveAyahKey,
-    hifzRevealedAyahCount,
-    stopHifzAuto,
-  ]);
+    setRevealedAyahCount(Math.min(currentPageHifzAyahs.length, activeIndex >= 0 ? activeIndex + 1 : hifzRevealedAyahCount + 1));
+  }, [currentPageHifzAyahs, hifzActiveAyahKey, hifzRevealedAyahCount, setRevealedAyahCount, stopHifzAuto]);
   const hidePreviousHifzAyah = useCallback(() => {
     stopHifzAuto();
-    if (hifzActiveAyahKey) {
-      applyHifzProgress({
-        revealedAyahCount: hifzRevealedAyahCount,
-        activeAyahKey: null,
-        activeVisibleWordCount: 0,
-      });
-      return;
-    }
-    applyHifzProgress({
-      revealedAyahCount: Math.max(0, hifzRevealedAyahCount - 1),
-      activeAyahKey: null,
-      activeVisibleWordCount: 0,
-    });
-  }, [applyHifzProgress, hifzActiveAyahKey, hifzRevealedAyahCount, stopHifzAuto]);
+    setRevealedAyahCount(hifzActiveAyahKey ? hifzRevealedAyahCount : Math.max(0, hifzRevealedAyahCount - 1));
+  }, [hifzActiveAyahKey, hifzRevealedAyahCount, setRevealedAyahCount, stopHifzAuto]);
   // Play reveals the first word at once, then waits the interval, so it answers even at slow speeds.
   const startHifzAuto = useCallback(() => {
     if (!hifzEnabled) setHifzEnabled(true);
@@ -1404,12 +1330,13 @@ function MushafInner() {
     shadowOffset: { width: 0, height: 8 },
     elevation: 10,
   } as const;
+  const floatingPosition = Platform.OS === "web" && (isPhone || isTablet) ? ("fixed" as any) : "absolute";
   // Vertical page view keeps the toolbar in the layout, as verse view does, so it never covers the
   // top of a page. Only horizontal paging floats it: those pages are fitted to the screen height and
   // must not re-fit when the toolbar hides.
   const pageHeaderOverlayStyle = isPageMode && pageScroll === "horizontal"
     ? ({
-        position: Platform.OS === "web" && (isPhone || isTablet) ? ("fixed" as any) : "absolute",
+        position: floatingPosition,
         // An absolute child ignores the SafeAreaView's top padding, so native must add the inset
         // itself or the toolbar draws under the status bar.
         top: Platform.OS === "web" ? 0 : insets.top,
@@ -1538,10 +1465,6 @@ function MushafInner() {
       setChromeVisible(true);
     };
   }, [clearFocusControlsTimer, setChromeVisible, setImmersive]);
-
-  useEffect(() => {
-    currentPageRef.current = currentPage;
-  }, [currentPage]);
 
   useEffect(() => {
     if (!hifzEnabled) return;
@@ -2031,24 +1954,15 @@ function MushafInner() {
               paddingHorizontal: 12,
               paddingVertical: 8,
               backgroundColor: withThemeOpacity(themeSurface, 0.95),
-              direction: "ltr",
-              flexDirection: isRTL ? "row-reverse" : "row",
+              ...mirroredRowStyle(isRTL),
               justifyContent: "space-between",
               alignItems: "center",
             }}
           >
-            <Text
-              className="text-warm-500 dark:text-neutral-400"
-              style={{ fontFamily: "Manrope_500Medium", fontSize: 12, writingDirection: isRTL ? "rtl" : "ltr" }}
-              numberOfLines={1}
-            >
+            <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(12, "medium", { dir: isRTL, align: "none" })} numberOfLines={1}>
               {indicator.name ? `${s.tabSurah} ${indicator.name}` : ""}
             </Text>
-            <Text
-              className="text-warm-500 dark:text-neutral-400"
-              style={{ fontFamily: "Manrope_500Medium", fontSize: 12, writingDirection: isRTL ? "rtl" : "ltr" }}
-              numberOfLines={1}
-            >
+            <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(12, "medium", { dir: isRTL, align: "none" })} numberOfLines={1}>
               {indicator.juz
                 ? isPageMode && indicator.hizb
                   ? `${s.tabJuz} ${isRTL ? toArabicNumber(indicator.juz) : indicator.juz} • ${s.readerHizb} ${isRTL ? toArabicNumber(indicator.hizb) : indicator.hizb}`
@@ -2116,7 +2030,7 @@ function MushafInner() {
             {...(!chromeVisible && !showHifzControls && hiddenChromeProps)}
             style={[
               {
-                position: Platform.OS === "web" && (isPhone || isTablet) ? "fixed" as any : "absolute",
+                position: floatingPosition,
                 left: 0,
                 right: 0,
                 bottom: railBottomOffset,
@@ -2202,7 +2116,7 @@ function MushafInner() {
           <View
             pointerEvents="box-none"
             style={{
-              position: Platform.OS === "web" && (isPhone || isTablet) ? ("fixed" as any) : "absolute",
+              position: floatingPosition,
               left: 0,
               right: 0,
               bottom: railBottomOffset + (showBottomSlider || showHifzControls ? 68 : 8),
@@ -2217,8 +2131,7 @@ function MushafInner() {
                 {
                   width: "100%",
                   maxWidth: 520,
-                  direction: "ltr",
-                  flexDirection: isRTL ? "row-reverse" : "row",
+                  ...mirroredRowStyle(isRTL),
                   alignItems: "center",
                   gap: 10,
                   borderRadius: 18,
@@ -2231,14 +2144,7 @@ function MushafInner() {
               <View style={{ width: 16, height: 2, borderRadius: 1, backgroundColor: isDark ? WEAK_SPOT_DARK : WEAK_SPOT_LIGHT }} />
               <Text
                 className="text-charcoal dark:text-neutral-100"
-                style={{
-                  flex: 1,
-                  fontFamily: "Manrope_500Medium",
-                  fontSize: 13,
-                  lineHeight: 18,
-                  ...textStartStyle(isRTL),
-                  writingDirection: isRTL ? "rtl" : "ltr",
-                }}
+                style={[manropeStyle(13, "medium", { dir: isRTL, lineHeight: 18 }), { flex: 1 }]}
               >
                 {s.habitWeakSpotNote}
               </Text>
@@ -2247,7 +2153,7 @@ function MushafInner() {
                 accessibilityRole="button"
                 className="min-h-[44px] justify-center px-2"
               >
-                <Text className="text-primary-accent dark:text-primary-bright" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>
+                <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(13, "semibold")}>
                   {s.habitWeakSpotNoteDismiss}
                 </Text>
               </Pressable>
@@ -2261,7 +2167,7 @@ function MushafInner() {
           <View
             pointerEvents="box-none"
             style={{
-              position: Platform.OS === "web" && (isPhone || isTablet) ? ("fixed" as any) : "absolute",
+              position: floatingPosition,
               left: 0,
               right: 0,
               // Above the player bar (and its Back to ayah control) when a recitation shows one.
@@ -2279,18 +2185,11 @@ function MushafInner() {
               className="min-h-[44px] items-center gap-2 rounded-full px-4"
               style={({ pressed }) => [
                 floatingRailSurface,
-                {
-                  direction: "ltr",
-                  flexDirection: isRTL ? "row-reverse" : "row",
-                  opacity: pressed ? 0.85 : 1,
-                },
+                { ...mirroredRowStyle(isRTL), opacity: pressed ? 0.85 : 1 },
               ]}
             >
               <Undo2 size={16} color={isDark ? "#2dd4bf" : "#0d9488"} />
-              <Text
-                className="text-primary-accent dark:text-primary-bright"
-                style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14, writingDirection: isRTL ? "rtl" : "ltr" }}
-              >
+              <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(14, "semibold", { dir: isRTL, align: "none" })}>
                 {s.readerBackToWhereIWas}
               </Text>
             </Pressable>
@@ -2301,7 +2200,7 @@ function MushafInner() {
           <View
             pointerEvents="box-none"
             style={{
-              position: Platform.OS === "web" && (isPhone || isTablet) ? ("fixed" as any) : "absolute",
+              position: floatingPosition,
               left: 0,
               right: 0,
               top: (measuredHeaderH ?? 56) + 8,
@@ -2317,10 +2216,7 @@ function MushafInner() {
               className="min-h-[44px] justify-center rounded-full px-4"
               style={floatingRailSurface}
             >
-              <Text
-                className="text-primary-accent dark:text-primary-bright"
-                style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14, writingDirection: isRTL ? "rtl" : "ltr" }}
-              >
+              <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(14, "semibold", { dir: isRTL, align: "none" })}>
                 {interpolate(s.readerRetryJump, { ref: formatAyahRef(isRTL, retryTarget.surah, retryTarget.ayah) })}
               </Text>
             </Pressable>

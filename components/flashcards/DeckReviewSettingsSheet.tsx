@@ -47,7 +47,7 @@ import {
 import { useSettings } from "@/lib/settings/context";
 import { toArabicNumber } from "@/lib/arabic";
 import { SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
-import { textStartStyle, inputTextStartStyle } from "@/lib/ui/direction";
+import { manropeStyle, mirroredRowStyle } from "@/lib/ui/direction";
 export { formatStepText } from "@/lib/fsrs/review-step-text";
 
 type SettingInfo = { title: string; body: string };
@@ -171,7 +171,7 @@ export function DeckReviewSettingsSheet({ visible, deckId, deckTitle, onClose, o
   };
 
   const wordSidesSection = (
-    <SettingsSection title={s.wordFlashcardsTestModes} isRTL={isRTL} variant="quiet">
+    <SettingsSection title={s.wordFlashcardsTestModes} variant="quiet">
       <View
         className="gap-3"
         style={{
@@ -188,8 +188,6 @@ export function DeckReviewSettingsSheet({ visible, deckId, deckTitle, onClose, o
             value={wordTestModes.includes(item)}
             onValueChange={() => toggleWordMode(item)}
             compact={compact}
-            isDark={isDark}
-            isRTL={isRTL}
           />
         ))}
       </View>
@@ -223,14 +221,8 @@ export function DeckReviewSettingsSheet({ visible, deckId, deckTitle, onClose, o
           <View className="w-full gap-3">
             {saveError ? <InlineMessage text={saveError} isRTL={isRTL} tone="error" /> : null}
             {/* Dimmed while there is nothing new to save or a typed field is invalid. */}
-            <Button onPress={handleSave} disabled={!canSave} className="w-full">
-              {saving ? (
-                <ActivityIndicator color="#fff" size="small" />
-              ) : (
-                <Text style={{ fontFamily: "Manrope_600SemiBold", fontSize: 16, color: "#fff" }}>
-                  {s.deckReviewSettingsSave}
-                </Text>
-              )}
+            <Button onPress={handleSave} disabled={!canSave} className="w-full" label={saving ? undefined : s.deckReviewSettingsSave}>
+              {saving ? <ActivityIndicator color="#fff" size="small" /> : undefined}
             </Button>
           </View>
         </OverlayFooter>
@@ -253,12 +245,12 @@ export function LoadErrorRow({ message, onRetry, isRTL }: { message: string; onR
   return (
     <View
       className="mb-4 items-center gap-3 rounded-2xl bg-surface-low px-4 py-3 dark:bg-surface-dark-low"
-      style={{ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row", flexWrap: "wrap" }}
+      style={{ ...mirroredRowStyle(isRTL), flexWrap: "wrap" }}
       accessibilityRole="alert"
     >
       <Text
         className="text-red-600 dark:text-red-400"
-        style={{ flex: 1, minWidth: 160, fontFamily: "Manrope_500Medium", fontSize: 13, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
+        style={[manropeStyle(13, "medium", { dir: isRTL }), { flex: 1, minWidth: 160 }]}
       >
         {message}
       </Text>
@@ -268,7 +260,7 @@ export function LoadErrorRow({ message, onRetry, isRTL }: { message: string; onR
         className="min-h-11 justify-center rounded-full px-4"
         style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
       >
-        <Text className="text-primary-accent dark:text-primary-bright" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>
+        <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(13, "semibold")}>
           {s.decksTryAgain}
         </Text>
       </Pressable>
@@ -281,14 +273,7 @@ export function InlineMessage({ text, isRTL, tone }: { text: string; isRTL: bool
     <Text
       className={tone === "error" ? "text-red-600 dark:text-red-400" : "text-warm-600 dark:text-neutral-300"}
       accessibilityLiveRegion="polite"
-      style={{
-        marginTop: tone === "hint" ? 8 : 0,
-        fontFamily: "Manrope_500Medium",
-        fontSize: 13,
-        lineHeight: 19,
-        ...textStartStyle(isRTL),
-        writingDirection: isRTL ? "rtl" : "ltr",
-      }}
+      style={[manropeStyle(13, "medium", { dir: isRTL, lineHeight: 19 }), { marginTop: tone === "hint" ? 8 : 0 }]}
     >
       {text}
     </Text>
@@ -346,18 +331,16 @@ export function SchedulerOptionsPanel({
     onChange({ dailyLimitText: plainDigits(Math.max(MIN_DECK_DAILY_REVIEW_LIMIT, dailyLimit + delta), language) });
   const retentionValue = `${formatNumber(Math.round(draft.requestRetention * 100), language)}%`;
   const ChevronIcon = showAdvanced ? ChevronUp : ChevronDown;
+  const rowCtx = { onInfoPress, compact };
 
   return (
     <>
-      <SettingsSection title={s.flashcardsDailyLimits} isRTL={isRTL}>
+      <SettingsSection title={s.flashcardsDailyLimits}>
         <SettingsRow
+          {...rowCtx}
           title={s.flashcardsDailyLimit}
           subtitle={s.flashcardsDailyLimitDesc}
           info={s.flashcardsDailyLimitInfo}
-          onInfoPress={onInfoPress}
-          compact={compact}
-          isDark={isDark}
-          isRTL={isRTL}
           footer={
             validation.dailyLimit.ok ? null : (
               <InlineMessage
@@ -378,40 +361,27 @@ export function SchedulerOptionsPanel({
                 inputMode="numeric"
                 selectTextOnFocus
                 className="text-charcoal dark:text-neutral-100"
-                style={{ fontFamily: "Manrope_700Bold", fontSize: 14, minWidth: 56, minHeight: 36, textAlign: "center", paddingVertical: 0 }}
+                style={[manropeStyle(14, "bold", { align: "center" }), { minWidth: 56, minHeight: 36, paddingVertical: 0 }]}
               />
             }
-            decrementLabel={`${s.flashcardsDailyLimit} −`}
-            incrementLabel={`${s.flashcardsDailyLimit} +`}
+            label={s.flashcardsDailyLimit}
             onDecrement={() => stepDailyLimit(-DECK_DAILY_REVIEW_LIMIT_STEP)}
             onIncrement={() => stepDailyLimit(DECK_DAILY_REVIEW_LIMIT_STEP)}
             decrementDisabled={validation.dailyLimit.ok && dailyLimit <= MIN_DECK_DAILY_REVIEW_LIMIT}
             incrementDisabled={false}
-            isDark={isDark}
-            isRTL={isRTL}
           />
         </SettingsRow>
-        <SettingsRow
+        <StepperSettingsRow
+          {...rowCtx}
           title={s.flashcardsNewLimit}
           subtitle={s.flashcardsNewLimitDesc}
           info={s.flashcardsNewLimitInfo}
-          onInfoPress={onInfoPress}
-          compact={compact}
-          isDark={isDark}
-          isRTL={isRTL}
-        >
-          <ReviewStepper
-            value={formatNumber(draft.newCardsLimit, language)}
-            decrementLabel={`${s.flashcardsNewLimit} −`}
-            incrementLabel={`${s.flashcardsNewLimit} +`}
-            onDecrement={() => onChange({ newCardsLimit: draft.newCardsLimit - DECK_NEW_CARD_LIMIT_STEP })}
-            onIncrement={() => onChange({ newCardsLimit: draft.newCardsLimit + DECK_NEW_CARD_LIMIT_STEP })}
-            decrementDisabled={draft.newCardsLimit <= MIN_DECK_NEW_CARD_LIMIT}
-            incrementDisabled={false}
-            isDark={isDark}
-            isRTL={isRTL}
-          />
-        </SettingsRow>
+          value={formatNumber(draft.newCardsLimit, language)}
+          onDecrement={() => onChange({ newCardsLimit: draft.newCardsLimit - DECK_NEW_CARD_LIMIT_STEP })}
+          onIncrement={() => onChange({ newCardsLimit: draft.newCardsLimit + DECK_NEW_CARD_LIMIT_STEP })}
+          decrementDisabled={draft.newCardsLimit <= MIN_DECK_NEW_CARD_LIMIT}
+          incrementDisabled={false}
+        />
       </SettingsSection>
 
       {afterDailyLimits}
@@ -422,12 +392,9 @@ export function SchedulerOptionsPanel({
         accessibilityRole="button"
         accessibilityState={{ expanded: showAdvanced, disabled: stepsInvalid }}
         className="mb-4 min-h-11 items-center justify-between rounded-2xl bg-surface-low px-4 dark:bg-surface-dark-low"
-        style={({ pressed }) => ({ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row", opacity: pressed ? 0.75 : 1 })}
+        style={({ pressed }) => ({ ...mirroredRowStyle(isRTL), opacity: pressed ? 0.75 : 1 })}
       >
-        <Text
-          className="text-charcoal dark:text-neutral-100"
-          style={{ fontFamily: "Manrope_600SemiBold", fontSize: 15, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-        >
+        <Text className="text-charcoal dark:text-neutral-100" style={manropeStyle(15, "semibold", { dir: isRTL })}>
           {s.deckSettingsAdvanced}
         </Text>
         <ChevronIcon size={18} color={isDark ? "#d4d4d4" : "#6e5a47"} />
@@ -435,103 +402,71 @@ export function SchedulerOptionsPanel({
 
       {showAdvanced ? (
         <>
-          <SettingsSection title={s.flashcardsFsrsSection} isRTL={isRTL}>
-            <SettingsRow
+          <SettingsSection title={s.flashcardsFsrsSection}>
+            <StepperSettingsRow
+              {...rowCtx}
               title={s.flashcardsDesiredRetention}
               subtitle={s.flashcardsDesiredRetentionDesc}
               info={s.flashcardsDesiredRetentionInfo}
-              onInfoPress={onInfoPress}
-              compact={compact}
-              isDark={isDark}
-              isRTL={isRTL}
-            >
-              <ReviewStepper
-                value={retentionValue}
-                decrementLabel={`${s.flashcardsDesiredRetention} −`}
-                incrementLabel={`${s.flashcardsDesiredRetention} +`}
-                onDecrement={() => onChange({ requestRetention: draft.requestRetention - DECK_REQUEST_RETENTION_STEP })}
-                onIncrement={() => onChange({ requestRetention: draft.requestRetention + DECK_REQUEST_RETENTION_STEP })}
-                decrementDisabled={draft.requestRetention <= MIN_DECK_REQUEST_RETENTION}
-                incrementDisabled={draft.requestRetention >= MAX_DECK_REQUEST_RETENTION}
-                isDark={isDark}
-                isRTL={isRTL}
-              />
-            </SettingsRow>
-            <SettingsRow
+              value={retentionValue}
+              onDecrement={() => onChange({ requestRetention: draft.requestRetention - DECK_REQUEST_RETENTION_STEP })}
+              onIncrement={() => onChange({ requestRetention: draft.requestRetention + DECK_REQUEST_RETENTION_STEP })}
+              decrementDisabled={draft.requestRetention <= MIN_DECK_REQUEST_RETENTION}
+              incrementDisabled={draft.requestRetention >= MAX_DECK_REQUEST_RETENTION}
+            />
+            <StepperSettingsRow
+              {...rowCtx}
               title={s.flashcardsMaximumInterval}
               subtitle={s.flashcardsMaximumIntervalDesc}
               info={s.flashcardsMaximumIntervalInfo}
-              onInfoPress={onInfoPress}
-              compact={compact}
-              isDark={isDark}
-              isRTL={isRTL}
-            >
-              <ReviewStepper
-                value={formatDays(draft.maximumInterval, language)}
-                decrementLabel={`${s.flashcardsMaximumInterval} −`}
-                incrementLabel={`${s.flashcardsMaximumInterval} +`}
-                onDecrement={() => onChange({ maximumInterval: draft.maximumInterval - DECK_MAXIMUM_INTERVAL_STEP })}
-                onIncrement={() => onChange({ maximumInterval: draft.maximumInterval + DECK_MAXIMUM_INTERVAL_STEP })}
-                decrementDisabled={draft.maximumInterval <= MIN_DECK_MAXIMUM_INTERVAL}
-                incrementDisabled={draft.maximumInterval >= MAX_DECK_MAXIMUM_INTERVAL}
-                isDark={isDark}
-                isRTL={isRTL}
-              />
-            </SettingsRow>
+              value={formatDays(draft.maximumInterval, language)}
+              onDecrement={() => onChange({ maximumInterval: draft.maximumInterval - DECK_MAXIMUM_INTERVAL_STEP })}
+              onIncrement={() => onChange({ maximumInterval: draft.maximumInterval + DECK_MAXIMUM_INTERVAL_STEP })}
+              decrementDisabled={draft.maximumInterval <= MIN_DECK_MAXIMUM_INTERVAL}
+              incrementDisabled={draft.maximumInterval >= MAX_DECK_MAXIMUM_INTERVAL}
+            />
             <SwitchSettingsRow
+              {...rowCtx}
               title={s.flashcardsEnableFuzz}
               subtitle={s.flashcardsEnableFuzzDesc}
               info={s.flashcardsEnableFuzzInfo}
-              onInfoPress={onInfoPress}
               value={draft.enableFuzz}
               onValueChange={() => onChange({ enableFuzz: !draft.enableFuzz })}
-              compact={compact}
-              isDark={isDark}
-              isRTL={isRTL}
             />
             <SwitchSettingsRow
+              {...rowCtx}
               title={s.flashcardsEnableShortTerm}
               subtitle={s.flashcardsEnableShortTermDesc}
               info={s.flashcardsEnableShortTermInfo}
-              onInfoPress={onInfoPress}
               value={draft.enableShortTerm}
               onValueChange={() => onChange({ enableShortTerm: !draft.enableShortTerm })}
-              compact={compact}
-              isDark={isDark}
-              isRTL={isRTL}
             />
           </SettingsSection>
 
-          <SettingsSection title={s.flashcardsLearningSection} isRTL={isRTL}>
+          <SettingsSection title={s.flashcardsLearningSection}>
             <StepInputRow
+              {...rowCtx}
               title={s.flashcardsLearningSteps}
               subtitle={s.flashcardsLearningStepsDesc}
               info={s.flashcardsLearningStepsInfo}
-              onInfoPress={onInfoPress}
               value={draft.learningStepsText}
               result={validation.learningSteps}
               onChangeText={(text) => onChange({ learningStepsText: text })}
               placeholder={formatStepText(DEFAULT_DECK_LEARNING_STEPS, isRTL)}
-              compact={compact}
-              isDark={isDark}
-              isRTL={isRTL}
             />
             <StepInputRow
+              {...rowCtx}
               title={s.flashcardsRelearningSteps}
               subtitle={s.flashcardsRelearningStepsDesc}
               info={s.flashcardsRelearningStepsInfo}
-              onInfoPress={onInfoPress}
               value={draft.relearningStepsText}
               result={validation.relearningSteps}
               onChangeText={(text) => onChange({ relearningStepsText: text })}
               placeholder={formatStepText(DEFAULT_DECK_RELEARNING_STEPS, isRTL)}
-              compact={compact}
-              isDark={isDark}
-              isRTL={isRTL}
             />
           </SettingsSection>
 
-          <SettingsSection title={s.flashcardsDisplayOrderSection} isRTL={isRTL} variant="quiet">
+          <SettingsSection title={s.flashcardsDisplayOrderSection} variant="quiet">
             <ChoiceRow
               title={s.flashcardsNewReviewOrder}
               subtitle={s.deckOrderMixedHint}
@@ -540,8 +475,6 @@ export function SchedulerOptionsPanel({
               options={ALL_NEW_REVIEW_ORDERS.map((value) => ({ value, label: newReviewOrderLabels[value] }))}
               value={draft.newReviewOrder}
               onChange={(value) => onChange({ newReviewOrder: value })}
-              isDark={isDark}
-              isRTL={isRTL}
             />
             <ChoiceRow
               title={s.flashcardsReviewSortOrder}
@@ -550,8 +483,6 @@ export function SchedulerOptionsPanel({
               options={ALL_REVIEW_SORT_ORDERS.map((value) => ({ value, label: reviewSortOrderLabels[value] }))}
               value={draft.reviewSortOrder}
               onChange={(value) => onChange({ reviewSortOrder: value })}
-              isDark={isDark}
-              isRTL={isRTL}
             />
             <ChoiceRow
               title={s.flashcardsNewCardSortOrder}
@@ -560,8 +491,6 @@ export function SchedulerOptionsPanel({
               options={ALL_NEW_CARD_SORT_ORDERS.map((value) => ({ value, label: newCardSortOrderLabels[value] }))}
               value={draft.newCardSortOrder}
               onChange={(value) => onChange({ newCardSortOrder: value })}
-              isDark={isDark}
-              isRTL={isRTL}
             />
           </SettingsSection>
         </>
@@ -570,30 +499,30 @@ export function SchedulerOptionsPanel({
   );
 }
 
+type SettingsRowBaseProps = {
+  title: string;
+  subtitle: string;
+  info?: string;
+  onInfoPress?: (title: string, body: string) => void;
+  compact: boolean;
+};
+
 function SettingsSection({
   title,
   children,
-  isRTL,
   variant = "default",
 }: {
   title: string;
   children: ReactNode;
-  isRTL: boolean;
   variant?: "default" | "quiet";
 }) {
+  const { isRTL } = useSettings();
   const quiet = variant === "quiet";
   return (
     <View className="mb-5">
       <Text
         className="mb-3 text-warm-400 dark:text-neutral-500"
-        style={{
-          fontFamily: "Manrope_600SemiBold",
-          fontSize: 11,
-          letterSpacing: 1.2,
-          ...textStartStyle(isRTL),
-          textTransform: "uppercase",
-          writingDirection: isRTL ? "rtl" : "ltr",
-        }}
+        style={[manropeStyle(11, "semibold", { dir: isRTL }), { letterSpacing: 1.2, textTransform: "uppercase" }]}
       >
         {title}
       </Text>
@@ -615,20 +544,12 @@ function SettingsRow({
   children,
   footer,
   compact,
-  isDark,
-  isRTL,
-}: {
-  title: string;
-  subtitle: string;
-  info?: string;
-  onInfoPress?: (title: string, body: string) => void;
+}: SettingsRowBaseProps & {
   children: ReactNode;
   /** A field message under the whole row, such as a validation error. */
   footer?: ReactNode;
-  compact: boolean;
-  isDark: boolean;
-  isRTL: boolean;
 }) {
+  const { isRTL } = useSettings();
   return (
     <View className="py-2">
       <View
@@ -643,16 +564,10 @@ function SettingsRow({
         {/* flex-1 only beside the control: in the stacked layout a zero flex basis collapsed the label's
             height and the control drew over it. */}
         <View className={compact ? "min-w-0 flex-1" : "min-w-0"}>
-          <SettingTitle title={title} info={info} onInfoPress={onInfoPress} isDark={isDark} isRTL={isRTL} fontSize={15} />
+          <SettingTitle title={title} info={info} onInfoPress={onInfoPress} fontSize={15} />
           <Text
             className="mt-0.5 text-warm-400 dark:text-neutral-500"
-            style={{
-              fontFamily: "Manrope_400Regular",
-              fontSize: 12,
-              lineHeight: 18,
-              ...textStartStyle(isRTL),
-              writingDirection: isRTL ? "rtl" : "ltr",
-            }}
+            style={manropeStyle(12, "regular", { dir: isRTL, lineHeight: 18 })}
           >
             {subtitle}
           </Text>
@@ -664,68 +579,61 @@ function SettingsRow({
   );
 }
 
-function SwitchSettingsRow({
-  title,
-  subtitle,
-  info,
-  onInfoPress,
+function StepperSettingsRow({
   value,
-  onValueChange,
-  compact,
-  isDark,
-  isRTL,
-}: {
-  title: string;
-  subtitle: string;
-  info?: string;
-  onInfoPress?: (title: string, body: string) => void;
-  value: boolean;
-  onValueChange: () => void;
-  compact: boolean;
-  isDark: boolean;
-  isRTL: boolean;
+  onDecrement,
+  onIncrement,
+  decrementDisabled,
+  incrementDisabled,
+  ...rowProps
+}: SettingsRowBaseProps & {
+  value: string;
+  onDecrement: () => void;
+  onIncrement: () => void;
+  decrementDisabled: boolean;
+  incrementDisabled: boolean;
 }) {
   return (
-    <SettingsRow
-      title={title}
-      subtitle={subtitle}
-      info={info}
-      onInfoPress={onInfoPress}
-      compact={compact}
-      isDark={isDark}
-      isRTL={isRTL}
-    >
-      <Switch accessibilityLabel={title} value={value} onValueChange={onValueChange} />
+    <SettingsRow {...rowProps}>
+      <ReviewStepper
+        value={value}
+        label={rowProps.title}
+        onDecrement={onDecrement}
+        onIncrement={onIncrement}
+        decrementDisabled={decrementDisabled}
+        incrementDisabled={incrementDisabled}
+      />
+    </SettingsRow>
+  );
+}
+
+function SwitchSettingsRow({
+  value,
+  onValueChange,
+  ...rowProps
+}: SettingsRowBaseProps & { value: boolean; onValueChange: () => void }) {
+  return (
+    <SettingsRow {...rowProps}>
+      <Switch accessibilityLabel={rowProps.title} value={value} onValueChange={onValueChange} />
     </SettingsRow>
   );
 }
 
 function StepInputRow({
-  title,
-  subtitle,
-  info,
-  onInfoPress,
   value,
   result,
   onChangeText,
   placeholder,
-  compact,
-  isDark,
-  isRTL,
-}: {
-  title: string;
-  subtitle: string;
-  info?: string;
-  onInfoPress?: (title: string, body: string) => void;
+  ...rowProps
+}: SettingsRowBaseProps & {
   value: string;
   result: StepTextResult;
   onChangeText: (value: string) => void;
   placeholder: string;
-  compact: boolean;
-  isDark: boolean;
-  isRTL: boolean;
 }) {
   const s = useStrings();
+  const { isDark, isRTL } = useSettings();
+  const { compact, title } = rowProps;
   const language = isRTL ? "ar" : "en";
   // What Save will store, so a token is never dropped without the user seeing it.
   const message = !result.ok
@@ -734,16 +642,7 @@ function StepInputRow({
       ? s.deckStepsNone
       : interpolate(s.deckStepsWillUse, { steps: formatStepPreview(result.steps, language) });
   return (
-    <SettingsRow
-      title={title}
-      subtitle={subtitle}
-      info={info}
-      onInfoPress={onInfoPress}
-      compact={compact}
-      isDark={isDark}
-      isRTL={isRTL}
-      footer={<InlineMessage text={message} isRTL={isRTL} tone={result.ok ? "hint" : "error"} />}
-    >
+    <SettingsRow {...rowProps} footer={<InlineMessage text={message} isRTL={isRTL} tone={result.ok ? "hint" : "error"} />}>
       <TextInput
         value={value}
         onChangeText={onChangeText}
@@ -756,14 +655,7 @@ function StepInputRow({
         className={`rounded-2xl border bg-surface-high px-4 py-2.5 text-charcoal dark:bg-surface-dark-high dark:text-neutral-100 ${
           result.ok ? "border-warm-200 dark:border-neutral-800" : "border-red-600 dark:border-red-400"
         }`}
-        style={{
-          direction: isRTL ? "rtl" : "ltr",
-          fontFamily: "Manrope_600SemiBold",
-          fontSize: 14,
-          minWidth: compact ? 220 : 240,
-          ...inputTextStartStyle(isRTL),
-          writingDirection: isRTL ? "rtl" : "ltr",
-        }}
+        style={[manropeStyle(14, "semibold", { dir: isRTL, input: true }), { direction: isRTL ? "rtl" : "ltr", minWidth: compact ? 220 : 240 }]}
       />
     </SettingsRow>
   );
@@ -777,8 +669,6 @@ function ChoiceRow<T extends string>({
   options,
   value,
   onChange,
-  isDark,
-  isRTL,
 }: {
   title: string;
   subtitle?: string;
@@ -787,12 +677,8 @@ function ChoiceRow<T extends string>({
   options: { value: T; label: string }[];
   value: T;
   onChange: (value: T) => void;
-  isDark: boolean;
-  isRTL: boolean;
 }) {
-  const { themeColors } = useSettings();
-  const rowBg = themeColors.surfaceLow;
-  const rowBorder = isDark ? "rgba(255,255,255,0.06)" : "rgba(45,45,45,0.06)";
+  const { isDark, isRTL, themeColors } = useSettings();
   const selectedBg = isDark ? "rgba(45, 212, 191, 0.18)" : "#DFF8F3";
   const selectedText = isDark ? "#5eead4" : "#007D78";
   const idleText = isDark ? "#d4d4d4" : "#5f4e40";
@@ -802,22 +688,18 @@ function ChoiceRow<T extends string>({
       className="gap-3 rounded-3xl px-4 py-3.5"
       style={{
         alignItems: "center",
-        backgroundColor: rowBg,
-        borderColor: rowBorder,
+        backgroundColor: themeColors.surfaceLow,
+        borderColor: isDark ? "rgba(255,255,255,0.06)" : "rgba(45,45,45,0.06)",
         borderWidth: 1,
-        direction: "ltr",
-        flexDirection: isRTL ? "row-reverse" : "row",
+        ...mirroredRowStyle(isRTL),
         flexWrap: "wrap",
         justifyContent: "space-between",
       }}
     >
       <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 150 }}>
-        <SettingTitle title={title} info={info} onInfoPress={onInfoPress} isDark={isDark} isRTL={isRTL} fontSize={14} />
+        <SettingTitle title={title} info={info} onInfoPress={onInfoPress} fontSize={14} />
         {subtitle ? (
-          <Text
-            className="mt-0.5 text-warm-400 dark:text-neutral-500"
-            style={{ fontFamily: "Manrope_400Regular", fontSize: 12, lineHeight: 18, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-          >
+          <Text className="mt-0.5 text-warm-400 dark:text-neutral-500" style={manropeStyle(12, "regular", { dir: isRTL, lineHeight: 18 })}>
             {subtitle}
           </Text>
         ) : null}
@@ -827,8 +709,7 @@ function ChoiceRow<T extends string>({
         accessibilityRole="radiogroup"
         accessibilityLabel={title}
         style={{
-          direction: "ltr",
-          flexDirection: isRTL ? "row-reverse" : "row",
+          ...mirroredRowStyle(isRTL),
           flexWrap: "wrap",
           flexShrink: 1,
           justifyContent: isRTL ? "flex-start" : "flex-end",
@@ -852,15 +733,7 @@ function ChoiceRow<T extends string>({
                 opacity: pressed ? 0.72 : 1,
               })}
             >
-              <Text
-                style={{
-                  color: selected ? selectedText : idleText,
-                  fontFamily: selected ? "Manrope_700Bold" : "Manrope_600SemiBold",
-                  fontSize: 12,
-                  textAlign: "center",
-                  writingDirection: isRTL ? "rtl" : "ltr",
-                }}
-              >
+              <Text style={manropeStyle(12, selected ? "bold" : "semibold", { dir: isRTL, align: "center", color: selected ? selectedText : idleText })}>
                 {option.label}
               </Text>
             </Pressable>
@@ -873,71 +746,55 @@ function ChoiceRow<T extends string>({
 
 function ReviewStepper({
   value,
-  decrementLabel,
-  incrementLabel,
+  label,
   onDecrement,
   onIncrement,
   decrementDisabled,
   incrementDisabled,
-  isDark,
-  isRTL,
 }: {
   /** The shown value, or a labeled input for a field that also takes typed entry. */
   value: ReactNode;
-  decrementLabel: string;
-  incrementLabel: string;
+  label: string;
   onDecrement: () => void;
   onIncrement: () => void;
   decrementDisabled: boolean;
   incrementDisabled: boolean;
-  isDark: boolean;
-  isRTL: boolean;
 }) {
+  const { isDark, isRTL } = useSettings();
   const iconColor = isDark ? "#d4d4d4" : "#6e5a47";
+  const renderStepButton = (onPress: () => void, disabled: boolean, a11y: string, icon: ReactNode) => (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={a11y}
+      accessibilityState={{ disabled }}
+      hitSlop={4}
+      className="h-9 w-9 items-center justify-center rounded-full"
+      style={({ pressed }) => ({
+        opacity: disabled ? 0.35 : pressed ? 0.68 : 1,
+        transform: [{ scale: pressed && !disabled ? 0.96 : 1 }],
+      })}
+    >
+      {icon}
+    </Pressable>
+  );
   return (
     <View
       className="self-start items-center rounded-full bg-surface-high p-1 dark:bg-surface-dark-high"
-      style={{ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row" }}
+      style={mirroredRowStyle(isRTL)}
     >
-      <Pressable
-        onPress={onDecrement}
-        disabled={decrementDisabled}
-        accessibilityRole="button"
-        accessibilityLabel={decrementLabel}
-        accessibilityState={{ disabled: decrementDisabled }}
-        hitSlop={4}
-        className="h-9 w-9 items-center justify-center rounded-full"
-        style={({ pressed }) => ({
-          opacity: decrementDisabled ? 0.35 : pressed ? 0.68 : 1,
-          transform: [{ scale: pressed && !decrementDisabled ? 0.96 : 1 }],
-        })}
-      >
-        <Minus size={17} color={iconColor} />
-      </Pressable>
+      {renderStepButton(onDecrement, decrementDisabled, `${label} −`, <Minus size={17} color={iconColor} />)}
       <View className="min-w-16 items-center justify-center px-3">
         {typeof value === "string" ? (
-          <Text className="text-charcoal dark:text-neutral-100" style={{ fontFamily: "Manrope_700Bold", fontSize: 14 }}>
+          <Text className="text-charcoal dark:text-neutral-100" style={manropeStyle(14, "bold")}>
             {value}
           </Text>
         ) : (
           value
         )}
       </View>
-      <Pressable
-        onPress={onIncrement}
-        disabled={incrementDisabled}
-        accessibilityRole="button"
-        accessibilityLabel={incrementLabel}
-        accessibilityState={{ disabled: incrementDisabled }}
-        hitSlop={4}
-        className="h-9 w-9 items-center justify-center rounded-full"
-        style={({ pressed }) => ({
-          opacity: incrementDisabled ? 0.35 : pressed ? 0.68 : 1,
-          transform: [{ scale: pressed && !incrementDisabled ? 0.96 : 1 }],
-        })}
-      >
-        <Plus size={17} color={iconColor} />
-      </Pressable>
+      {renderStepButton(onIncrement, incrementDisabled, `${label} +`, <Plus size={17} color={iconColor} />)}
     </View>
   );
 }
@@ -948,18 +805,14 @@ function ReviewSwitchRow({
   value,
   onValueChange,
   compact,
-  isDark,
-  isRTL,
 }: {
   label: string;
   description: string;
   value: boolean;
   onValueChange: () => void;
   compact: boolean;
-  isDark: boolean;
-  isRTL: boolean;
 }) {
-  const { themeColors } = useSettings();
+  const { isDark, isRTL, themeColors } = useSettings();
   const selectedBg = isDark ? "rgba(45, 212, 191, 0.14)" : "#CCFBF1";
   const selectedText = isDark ? "#5eead4" : "#0F766E";
 
@@ -967,31 +820,24 @@ function ReviewSwitchRow({
     <View
       className="items-center gap-3 rounded-2xl px-3 py-2.5"
       style={{
+        ...mirroredRowStyle(isRTL),
         backgroundColor: value ? selectedBg : themeColors.surface,
         borderColor: value ? selectedText : themeColors.surfaceHigh,
         borderWidth: 1,
-        direction: "ltr",
-        flexDirection: isRTL ? "row-reverse" : "row",
         justifyContent: "space-between",
         width: compact ? "48%" : "100%",
       }}
     >
       <View className="min-w-0 flex-1">
         <Text
-          style={{
+          style={manropeStyle(14, value ? "semibold" : "medium", {
+            dir: isRTL,
             color: value ? selectedText : isDark ? "#d4d4d4" : "#2D2D2D",
-            fontFamily: value ? "Manrope_600SemiBold" : "Manrope_500Medium",
-            fontSize: 14,
-            ...textStartStyle(isRTL),
-            writingDirection: isRTL ? "rtl" : "ltr",
-          }}
+          })}
         >
           {label}
         </Text>
-        <Text
-          className="mt-0.5 text-warm-500 dark:text-neutral-400"
-          style={{ fontFamily: "Manrope_400Regular", fontSize: 12, lineHeight: 18, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-        >
+        <Text className="mt-0.5 text-warm-500 dark:text-neutral-400" style={manropeStyle(12, "regular", { dir: isRTL, lineHeight: 18 })}>
           {description}
         </Text>
       </View>
@@ -1004,69 +850,35 @@ function SettingTitle({
   title,
   info,
   onInfoPress,
-  isDark,
-  isRTL,
   fontSize,
 }: {
   title: string;
   info?: string;
   onInfoPress?: (title: string, body: string) => void;
-  isDark: boolean;
-  isRTL: boolean;
   fontSize: number;
 }) {
   const s = useStrings();
+  const { isDark, isRTL } = useSettings();
   return (
     <View
       className="min-w-0 items-center gap-1.5"
-      style={{
-        direction: "ltr",
-        flexDirection: isRTL ? "row-reverse" : "row",
-        alignSelf: isRTL ? "flex-end" : "flex-start",
-      }}
+      style={{ ...mirroredRowStyle(isRTL), alignSelf: isRTL ? "flex-end" : "flex-start" }}
     >
-      <Text
-        className="text-charcoal dark:text-neutral-200"
-        style={{
-          flexShrink: 1,
-          fontFamily: "Manrope_600SemiBold",
-          fontSize,
-          ...textStartStyle(isRTL),
-          writingDirection: isRTL ? "rtl" : "ltr",
-        }}
-      >
+      <Text className="text-charcoal dark:text-neutral-200" style={[manropeStyle(fontSize, "semibold", { dir: isRTL }), { flexShrink: 1 }]}>
         {title}
       </Text>
       {info && onInfoPress ? (
-        <SettingInfoButton
+        <Pressable
           accessibilityLabel={interpolate(s.deckSettingInfoFor, { setting: title })}
-          isDark={isDark}
+          accessibilityRole="button"
+          // The 24px icon gets a 44px tap area.
+          hitSlop={10}
           onPress={() => onInfoPress(title, info)}
-        />
+          className="h-6 w-6 items-center justify-center rounded-full bg-primary-accent/10 dark:bg-primary-bright/10"
+        >
+          <Info size={14} color={isDark ? "#5eead4" : "#0d9488"} />
+        </Pressable>
       ) : null}
     </View>
-  );
-}
-
-function SettingInfoButton({
-  accessibilityLabel,
-  isDark,
-  onPress,
-}: {
-  accessibilityLabel: string;
-  isDark: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      accessibilityLabel={accessibilityLabel}
-      accessibilityRole="button"
-      // The 24px icon gets a 44px tap area.
-      hitSlop={10}
-      onPress={onPress}
-      className="h-6 w-6 items-center justify-center rounded-full bg-primary-accent/10 dark:bg-primary-bright/10"
-    >
-      <Info size={14} color={isDark ? "#5eead4" : "#0d9488"} />
-    </Pressable>
   );
 }

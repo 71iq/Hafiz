@@ -6,7 +6,7 @@ import { ArrowLeft, ArrowRight, Pause, Play, Sparkles } from "lucide-react-nativ
 import { ZaytRivePreview } from "@/components/zayt/ZaytRivePreview";
 import { useStrings } from "@/lib/i18n/useStrings";
 import { useSettings } from "@/lib/settings/context";
-import { textStartStyle } from "@/lib/ui/direction";
+import { manropeStyle } from "@/lib/ui/direction";
 import { useReducedMotionPreference } from "@/lib/ui/reduced-motion";
 
 /**
@@ -62,24 +62,13 @@ export function ZaytPreviewScreen() {
             <Text
               accessibilityRole="header"
               className="text-charcoal dark:text-neutral-100"
-              style={{
-                fontFamily: "Manrope_700Bold",
-                fontSize: 24,
-                ...textStartStyle(isRTL),
-                writingDirection: isRTL ? "rtl" : "ltr",
-              }}
+              style={manropeStyle(24, "bold", { dir: isRTL })}
             >
               {s.zaytPreviewTitle}
             </Text>
             <Text
               className="mt-2 text-warm-500 dark:text-neutral-400"
-              style={{
-                fontFamily: "Manrope_400Regular",
-                fontSize: 14,
-                lineHeight: 20,
-                ...textStartStyle(isRTL),
-                writingDirection: isRTL ? "rtl" : "ltr",
-              }}
+              style={manropeStyle(14, "regular", { dir: isRTL, lineHeight: 20 })}
             >
               {s.zaytPreviewSubtitle}
             </Text>

@@ -38,7 +38,7 @@ import {
   VIEWPORT_BREAKPOINTS,
 } from "@/lib/ui/viewport";
 import { PanelLeftOpen, PanelRightOpen, Search, X } from "lucide-react-native";
-import { textStartStyle } from "@/lib/ui/direction";
+import { manropeStyle, rtlTextStyle } from "@/lib/ui/direction";
 import { accentIconColor, mutedIconColor } from "@/lib/ui/theme-icons";
 import { isBoardEnabled } from "@/lib/board/config";
 
@@ -80,6 +80,14 @@ function getRouteItems(
     const descriptor = descriptors[route.key];
     return descriptor ? [{ route, descriptor }] : [];
   });
+}
+
+const FIXED_POSITION = Platform.OS === "web" ? ("fixed" as any) : "absolute";
+
+function webBlurStyle(px: number, extra?: Record<string, unknown>) {
+  return Platform.OS === "web"
+    ? ({ backdropFilter: `blur(${px}px)`, WebkitBackdropFilter: `blur(${px}px)`, ...extra } as any)
+    : undefined;
 }
 
 /** Another modal surface (an open overlay) owns Escape while it is on top. */
@@ -126,20 +134,19 @@ function BottomTabItem({
   const label = options.title ?? route.name;
   const iconColor = isFocused ? NAV_TOKENS.activeText : inactiveColor;
 
+  const springScale = (target: number) => {
+    scaleTarget.current = target;
+    scale.value = reduceMotion
+      ? target
+      : withSpring(target, { damping: 15, stiffness: 400, reduceMotion: ReduceMotion.Never });
+  };
+
   return (
     <AnimatedPressable
       onPress={onPress}
       onLongPress={onLongPress}
-      onPressIn={() => {
-        scaleTarget.current = 0.98;
-        scale.value = reduceMotion
-          ? 0.98
-          : withSpring(0.98, { damping: 15, stiffness: 400, reduceMotion: ReduceMotion.Never });
-      }}
-      onPressOut={() => {
-        scaleTarget.current = 1;
-        scale.value = reduceMotion ? 1 : withSpring(1, { damping: 15, stiffness: 400, reduceMotion: ReduceMotion.Never });
-      }}
+      onPressIn={() => springScale(0.98)}
+      onPressOut={() => springScale(1)}
       accessibilityRole="button"
       accessibilityState={isFocused ? { selected: true } : {}}
       style={[animatedStyle, styles.bottomTabSlot]}
@@ -187,19 +194,13 @@ function BottomBar(props: BottomTabBarProps & { isRTL?: boolean }) {
   const reduceMotion = useReducedMotionPreference();
   const hidden = useSharedValue(0);
   useEffect(() => {
-    if (reduceMotion) {
-      hidden.value = chromeVisible ? 0 : 1;
-      return;
-    }
-    hidden.value = withTiming(chromeVisible ? 0 : 1, { duration: 200, reduceMotion: ReduceMotion.Never });
+    const target = chromeVisible ? 0 : 1;
+    hidden.value = reduceMotion ? target : withTiming(target, { duration: 200, reduceMotion: ReduceMotion.Never });
   }, [chromeVisible, hidden, reduceMotion]);
-  const barAnimStyle = useAnimatedStyle(() => {
-    const slide = hidden.value * 120;
-    return {
-      transform: [{ translateY: slide }],
-      opacity: 1 - hidden.value,
-    };
-  });
+  const barAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: hidden.value * 120 }],
+    opacity: 1 - hidden.value,
+  }));
 
   return (
     <Animated.View
@@ -210,21 +211,12 @@ function BottomBar(props: BottomTabBarProps & { isRTL?: boolean }) {
         styles.bottomContainer,
         compact && styles.bottomContainerCompact,
         {
-          position: Platform.OS === "web" ? ("fixed" as any) : "absolute",
+          position: FIXED_POSITION,
           bottom: barBottom,
           paddingBottom: 6,
           zIndex: 80,
-          backgroundColor: barBackground,
-          ...Platform.select({
-            web: {
-              backdropFilter: "blur(14px)",
-              WebkitBackdropFilter: "blur(14px)",
-              pointerEvents: chromeVisible ? "auto" : "none",
-            } as any,
-            default: {
-              backgroundColor: nativeBarBackground,
-            },
-          }),
+          backgroundColor: Platform.OS === "web" ? barBackground : nativeBarBackground,
+          ...webBlurStyle(14, { pointerEvents: chromeVisible ? "auto" : "none" }),
         },
         barAnimStyle,
       ]}
@@ -313,35 +305,8 @@ function SidebarRow({
       }}
     >
       {icon(color)}
-      <Text
-        style={[
-          styles.sidebarLabel,
-          {
-            color,
-            ...textStartStyle(isRTL),
-            writingDirection: isRTL ? "rtl" : "ltr",
-          },
-        ]}
-      >
-        {label}
-      </Text>
+      <Text style={[styles.sidebarLabel, rtlTextStyle(Boolean(isRTL)), { color }]}>{label}</Text>
     </Pressable>
-  );
-}
-
-function SidebarSeparator({ isDark, isPersistent }: { isDark: boolean; isPersistent?: boolean }) {
-  return (
-    <View
-      className="mx-3 my-4"
-      style={{
-        height: 1,
-        backgroundColor: isPersistent
-          ? "rgba(253, 220, 145, 0.22)"
-          : isDark
-            ? "rgba(232, 225, 218, 0.12)"
-            : "rgba(45, 45, 45, 0.10)",
-      }}
-    />
   );
 }
 
@@ -383,24 +348,16 @@ function SidebarProfileCard({
     : isDark
       ? "rgba(255, 255, 255, 0.05)"
       : "rgba(255, 255, 255, 0.62)";
-  const openProfile = () => {
+  const pushRoute = (href: any) => {
     onNavigate?.();
-    router.push("/profile" as any);
-  };
-  const openLogin = () => {
-    onNavigate?.();
-    router.push("/auth/login" as any);
-  };
-  const openSyncDetails = () => {
-    onNavigate?.();
-    router.push({ pathname: "/(tabs)/settings", params: { category: "account" } } as any);
+    router.push(href);
   };
 
   return (
     <View className="rounded-2xl px-3 py-2" style={{ backgroundColor: cardBg, direction: isRTL ? "rtl" : "ltr" }}>
       <View className="flex-row items-center gap-2">
         <Pressable
-          onPress={openProfile}
+          onPress={() => pushRoute("/profile")}
           accessibilityRole="button"
           accessibilityLabel={`${s.authProfile}: ${displayName}`}
           className="min-h-11 flex-1 flex-row items-center gap-3 py-1"
@@ -422,17 +379,17 @@ function SidebarProfileCard({
         {restoring ? <BusyIndicator size={14} color={handleColor} /> : null}
         {!restoring && !user && configured ? (
           <Pressable
-            onPress={openLogin}
+            onPress={() => pushRoute("/auth/login")}
             accessibilityRole="button"
             className="min-h-11 items-center justify-center rounded-full px-3"
           >
-            <Text style={{ fontFamily: "Manrope_600SemiBold", fontSize: 12, color: nameColor }}>{s.navigationLogIn}</Text>
+            <Text style={manropeStyle(12, "semibold", { color: nameColor })}>{s.navigationLogIn}</Text>
           </Pressable>
         ) : null}
         {/* The sync state opens its details (last success, pending changes, guarded retry) in Settings > Account. */}
         {user && syncStatus !== "idle" && syncStatus !== "synced" ? (
           <Pressable
-            onPress={openSyncDetails}
+            onPress={() => pushRoute({ pathname: "/(tabs)/settings", params: { category: "account" } })}
             accessibilityRole="button"
             accessibilityLabel={s.navigationSyncDetails}
             className="min-h-11 min-w-11 items-center justify-center"
@@ -444,15 +401,7 @@ function SidebarProfileCard({
       {showSessionEnded ? (
         <Text
           accessibilityLiveRegion="polite"
-          style={{
-            fontFamily: "Manrope_500Medium",
-            fontSize: 12,
-            lineHeight: 17,
-            color: handleColor,
-            textAlign: isRTL ? "right" : "left",
-            writingDirection: isRTL ? "rtl" : "ltr",
-            paddingBottom: 2,
-          }}
+          style={[manropeStyle(12, "medium", { dir: Boolean(isRTL), lineHeight: 17, color: handleColor }), { paddingBottom: 2 }]}
         >
           {s.authSessionEnded}
         </Text>
@@ -487,6 +436,14 @@ function SidebarContent({
     isBoardEnabled() ? SIDEBAR_PRIMARY_ROUTES : SIDEBAR_PRIMARY_ROUTES.filter((name) => name !== "leaderboard"),
   );
   const [settingsItem] = getRouteItems(state, descriptors, [SIDEBAR_SETTINGS_ROUTE]);
+  const separatorStyle = {
+    height: 1,
+    backgroundColor: isPersistent
+      ? "rgba(253, 220, 145, 0.22)"
+      : isDark
+        ? "rgba(232, 225, 218, 0.12)"
+        : "rgba(45, 45, 45, 0.10)",
+  };
 
   const renderItem = ({ route, descriptor }: { route: any; descriptor: any }) => {
     const isFocused = state.index === state.routes.indexOf(route);
@@ -526,13 +483,14 @@ function SidebarContent({
       >
         <Text
           className={isPersistent ? "text-gold" : "text-primary dark:text-neutral-100"}
-          style={{
-            fontFamily: isRTL ? undefined : "NotoSerif_700Bold",
-            fontSize: isPersistent ? 24 : 22,
-            fontWeight: isRTL ? "700" : undefined,
-            ...textStartStyle(isRTL),
-            writingDirection: isRTL ? "rtl" : "ltr",
-          }}
+          style={[
+            rtlTextStyle(Boolean(isRTL)),
+            {
+              fontFamily: isRTL ? undefined : "NotoSerif_700Bold",
+              fontSize: isPersistent ? 24 : 22,
+              fontWeight: isRTL ? "700" : undefined,
+            },
+          ]}
         >
           {s.appName}
         </Text>
@@ -570,10 +528,10 @@ function SidebarContent({
           accessibilityHint={Platform.OS === "web" ? "Ctrl+K" : undefined}
         />
       </View>
-      <SidebarSeparator isDark={isDark} isPersistent={isPersistent} />
+      <View className="mx-3 my-4" style={separatorStyle} />
       {isPersistent && <View className="flex-1" />}
       {settingsItem ? renderItem(settingsItem) : null}
-      <SidebarSeparator isDark={isDark} isPersistent={isPersistent} />
+      <View className="mx-3 my-4" style={separatorStyle} />
       <SidebarProfileCard isDark={isDark} isRTL={isRTL} isPersistent={isPersistent} onNavigate={onNavigate} />
     </>
   );
@@ -600,11 +558,8 @@ function FloatingPanel(props: BottomTabBarProps & { isRTL?: boolean }) {
   const reduceMotion = useReducedMotionPreference();
 
   useEffect(() => {
-    if (reduceMotion) {
-      progress.value = open ? 1 : 0;
-      return;
-    }
-    progress.value = withTiming(open ? 1 : 0, { duration: 180, reduceMotion: ReduceMotion.Never });
+    const target = open ? 1 : 0;
+    progress.value = reduceMotion ? target : withTiming(target, { duration: 180, reduceMotion: ReduceMotion.Never });
   }, [open, progress, reduceMotion]);
 
   useEffect(() => {
@@ -673,7 +628,6 @@ function FloatingPanel(props: BottomTabBarProps & { isRTL?: boolean }) {
   const triggerTop = Math.max(insets.top + 132, Math.round(height * 0.45) - 28);
   const panelTop = Math.max(insets.top + 88, 96);
   const SidebarTriggerIcon = isRTL ? PanelRightOpen : PanelLeftOpen;
-  const fixedPosition = Platform.OS === "web" ? ("fixed" as any) : "absolute";
 
   if (!chromeVisible) return null;
 
@@ -686,7 +640,7 @@ function FloatingPanel(props: BottomTabBarProps & { isRTL?: boolean }) {
           accessible={false}
           importantForAccessibility="no"
           aria-hidden
-          style={{ position: fixedPosition, top: 0, bottom: 0, left: 0, right: 0, zIndex: 50 }}
+          style={{ position: FIXED_POSITION, top: 0, bottom: 0, left: 0, right: 0, zIndex: 50 }}
         />
       ) : null}
 
@@ -719,10 +673,7 @@ function FloatingPanel(props: BottomTabBarProps & { isRTL?: boolean }) {
                 borderWidth: focused ? 2 : 0,
                 borderColor: accentIconColor(theme),
                 opacity: hovered ? 0.9 : 1,
-                ...Platform.select({
-                  web: { backdropFilter: "blur(12px)", WebkitBackdropFilter: "blur(12px)" } as any,
-                  default: {},
-                }),
+                ...webBlurStyle(12),
               }}
             >
               <SidebarTriggerIcon size={16} color={menuColor} />
@@ -743,14 +694,7 @@ function FloatingPanel(props: BottomTabBarProps & { isRTL?: boolean }) {
             width: PANEL_WIDTH,
             zIndex: 55,
             ...sideStyle,
-            ...Platform.select({
-              web: {
-                backdropFilter: "blur(14px)",
-                WebkitBackdropFilter: "blur(14px)",
-                pointerEvents: open ? "auto" : "none",
-              } as any,
-              default: {},
-            }),
+            ...webBlurStyle(14, { pointerEvents: open ? "auto" : "none" }),
           },
           panelStyle,
         ]}
@@ -777,7 +721,7 @@ function PersistentSidebar(props: BottomTabBarProps & { isRTL?: boolean }) {
   return (
     <View
       style={{
-        position: Platform.OS === "web" ? ("fixed" as any) : "absolute",
+        position: FIXED_POSITION,
         top: Math.max(insets.top + 16, 16),
         bottom: Math.max(insets.bottom + 16, 16),
         width: PERSISTENT_SIDEBAR_WIDTH,

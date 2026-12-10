@@ -5,7 +5,7 @@ import { SetupOptionCard } from "@/components/hifz/SetupOptionCard";
 import { ChoiceChip } from "@/components/notifications/SittingChips";
 import { Button } from "@/components/ui/Button";
 import { MirroredRow } from "@/components/ui/MirroredRow";
-import { SwitchRow, SwitchTrack } from "@/components/ui/Switch";
+import { SwitchRow } from "@/components/ui/Switch";
 import { Text } from "@/components/ui/Text";
 import type { DatabaseExecutor } from "@/lib/database/types";
 import type { UIStrings } from "@/lib/i18n/strings";
@@ -213,19 +213,11 @@ export function MeaningsSetupStep({
         label={s.studyDecksMeaningsHint}
         value={draft.on}
         onValueChange={(on) => set({ on })}
-        className="rounded-3xl bg-surface-low dark:bg-surface-dark-low px-4 py-3"
-      >
-        <MirroredRow dir={dir} className="items-center justify-between gap-3">
-          <Text
-            dir={dir}
-            style={{ fontFamily: "Manrope_700Bold", fontSize: 15 }}
-            className="flex-1 text-charcoal dark:text-neutral-100"
-          >
-            {s.studyDecksMeaningsHint}
-          </Text>
-          <SwitchTrack value={draft.on} />
-        </MirroredRow>
-      </SwitchRow>
+        className="items-center justify-between gap-3 rounded-3xl bg-surface-low dark:bg-surface-dark-low px-4 py-3"
+        labelClassName="text-charcoal dark:text-neutral-100"
+        labelSize={15}
+        labelWeight="bold"
+      />
 
       {draft.on ? (
         <>

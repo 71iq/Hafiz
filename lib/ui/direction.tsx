@@ -1,5 +1,5 @@
 import React, { createContext, useContext } from "react";
-import { I18nManager, Platform, type TextStyle } from "react-native";
+import { I18nManager, Platform, type TextStyle, type ViewStyle } from "react-native";
 
 export type Direction = "ltr" | "rtl";
 
@@ -66,4 +66,51 @@ export function textEndStyle(dir: DirectionInput): TextStyle {
 export function textAlignStyle(dir: DirectionInput, align: "start" | "center" | "end" = "start"): TextStyle {
   if (align === "center") return { textAlign: "center" };
   return align === "end" ? textEndStyle(dir) : textStartStyle(dir);
+}
+
+const MANROPE_FONT = {
+  regular: "Manrope_400Regular",
+  medium: "Manrope_500Medium",
+  semibold: "Manrope_600SemiBold",
+  bold: "Manrope_700Bold",
+} as const;
+
+export type ManropeWeight = keyof typeof MANROPE_FONT;
+
+/** Manrope typography style, with optional reading-direction alignment, line height, and color. */
+export function manropeStyle(
+  fontSize: number,
+  weight: ManropeWeight = "regular",
+  options?: {
+    dir?: DirectionInput;
+    align?: "start" | "center" | "end" | "none";
+    lineHeight?: number;
+    color?: string;
+    input?: boolean;
+  },
+): TextStyle {
+  const style: TextStyle = { fontFamily: MANROPE_FONT[weight], fontSize };
+  if (options?.lineHeight !== undefined) style.lineHeight = options.lineHeight;
+  if (options?.color !== undefined) style.color = options.color;
+  if (options?.dir !== undefined) {
+    const rtl = isRtl(options.dir);
+    if (options.align !== "none") {
+      Object.assign(style, options.input ? inputTextStartStyle(rtl) : textAlignStyle(rtl, options.align ?? "start"));
+    }
+    style.writingDirection = rtl ? "rtl" : "ltr";
+  } else if (options?.align === "center") {
+    style.textAlign = "center";
+  }
+  return style;
+}
+
+/** Reading-start text alignment paired with writingDirection for React Native Text elements. */
+export function rtlTextStyle(dir: DirectionInput): TextStyle {
+  const rtl = isRtl(dir);
+  return { ...textStartStyle(rtl), writingDirection: rtl ? "rtl" : "ltr" };
+}
+
+/** Physical LTR container with RTL row mirroring so rows never double-flip under an RTL ancestor. */
+export function mirroredRowStyle(dir: DirectionInput): ViewStyle {
+  return { direction: "ltr", flexDirection: isRtl(dir) ? "row-reverse" : "row" };
 }

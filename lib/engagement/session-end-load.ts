@@ -11,6 +11,7 @@ import { setupAskedPermission } from "@/lib/engagement/onboarding";
  */
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { putUserSetting } from "@/lib/database/user-settings";
+import { parseSettingJson, readUserSetting } from "@/lib/database/setting-reads";
 import { readAddressForm } from "@/lib/engagement/address";
 import { lifetimeThrough } from "@/lib/engagement/facts";
 import { MISSED_MOMENT_DAYS } from "@/lib/engagement/missed-moments";
@@ -70,14 +71,6 @@ export const REASON_KEY = "device_engagement_reason";
 const RAMADAN_MONTH = 9;
 const DAY_MS = 24 * 60 * 60_000;
 const notesSchema = z.record(z.string(), z.string());
-
-async function readSetting(db: DatabaseExecutor, key: string): Promise<string | null> {
-  const row = await db.getFirstAsync<{ value: string }>(
-    "SELECT value FROM user_settings WHERE key = ? AND deleted_at IS NULL",
-    [key],
-  );
-  return row?.value ?? null;
-}
 
 type SessionRow = Readonly<{
   id: string;
@@ -233,9 +226,9 @@ export async function loadSessionEndCard(
     ),
     quiet(readPicks(db, SESSION_SURFACE, addDays(today, -SESSION_SPEECH_MEMORY_DAYS)), []),
     quiet(readLastPickBefore(db, { surface: SESSION_SURFACE, slot: SESSION_POOL_SLOT, before: today }), null),
-    quiet(readSetting(db, SESSION_NOTES_KEY), null),
+    quiet(readUserSetting(db, SESSION_NOTES_KEY), null),
     quiet(readAddressForm(db), { form: "m" as const, chosen: false }),
-    quiet(readSetting(db, DECLARED_WHOLE_QURAN_KEY), null),
+    quiet(readUserSetting(db, DECLARED_WHOLE_QURAN_KEY), null),
   ]);
   const celebrated = celebratedRead.keys;
   // GR2-02: a khatm whose session end closed before its card filled is still owed for 7 days, so the
@@ -355,14 +348,14 @@ export async function loadSessionEndOffers(
     quiet(readEngagementLog(db, { kinds: ["offer"], since: today }), []),
     quiet(readReminderPrefs(db), null),
     quiet(readPermissionPrompt(db, { now }), null),
-    quiet(readSetting(db, GOAL_LATER_KEY), null),
-    quiet(readSetting(db, CALENDAR_OFFER_KEY), "unknown"),
-    quiet(readSetting(db, ENGAGEMENT_LISTENER_KEY), null),
-    quiet(readSetting(db, LISTENER_PROMPT_KEY), null),
+    quiet(readUserSetting(db, GOAL_LATER_KEY), null),
+    quiet(readUserSetting(db, CALENDAR_OFFER_KEY), "unknown"),
+    quiet(readUserSetting(db, ENGAGEMENT_LISTENER_KEY), null),
+    quiet(readUserSetting(db, LISTENER_PROMPT_KEY), null),
     quiet(readWidgetOffer(db), { shown: [], ended: true }),
     quiet(widgetPinAvailable(), false),
     quiet(notificationsDeclined(db), false),
-    quiet(readSetting(db, REASON_KEY), "unknown"),
+    quiet(readUserSetting(db, REASON_KEY), "unknown"),
     quiet(readPrayerLocation(db), null),
     card.plan && settings && !settings.settingsLocked
       ? quiet(observePace(db, card.plan, settings.hafiz), null)
@@ -432,13 +425,9 @@ export async function rememberSessionNotes(
   ids: readonly string[],
   today: LocalDate,
 ): Promise<void> {
-  let seen: Record<string, string> = {};
-  try {
-    const value = await readSetting(db, SESSION_NOTES_KEY);
-    seen = value ? notesSchema.parse(JSON.parse(value)) : {};
-  } catch {
-    seen = {};
-  }
+  const seen: Record<string, string> = {
+    ...(parseSettingJson(await readUserSetting(db, SESSION_NOTES_KEY).catch(() => null), notesSchema) ?? {}),
+  };
   for (const id of ids) seen[id] ??= today;
   await putUserSetting(db, SESSION_NOTES_KEY, JSON.stringify(seen));
 }

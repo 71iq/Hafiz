@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, type ReactNode } from "react";
 import { ActivityIndicator, View, Text, Pressable, TextInput, Platform, useWindowDimensions } from "react-native";
 import { X, Search, CornerDownLeft } from "lucide-react-native";
 import { useDatabase } from "@/lib/database/provider";
@@ -9,7 +9,8 @@ import { useSettings } from "@/lib/settings/context";
 import { ResponsiveOverlay, OverlayHeader, OverlayBody } from "@/components/ui/ResponsiveOverlay";
 import { SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
 import { matchesSurahQuery } from "@/lib/search/surah-match";
-import { textStartStyle, inputTextStartStyle } from "@/lib/ui/direction";
+import { manropeStyle } from "@/lib/ui/direction";
+import { loadFailed, loadedValue, useKeyedLoad } from "@/lib/ui/use-async-load";
 
 type SurahRow = {
   number: number;
@@ -51,11 +52,8 @@ export function GoToNavigator({
   const { width, height } = useWindowDimensions();
   const isPhone = width < SIDEBAR_BREAKPOINT;
   const overlayMaxHeight = isPhone ? "88%" : Math.min(Math.floor(height * 0.88), 820);
-  const [lists, setLists] = useState<{ surahs: SurahRow[]; juzList: JuzInfo[] } | null>(null);
-  const { surahs = [], juzList = [] } = lists ?? {};
   const [searchText, setSearchText] = useState("");
   const [tab, setTab] = useState<GoToTab>(initialTab);
-  const [loadError, setLoadError] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const isArabicUI = isRTL;
   const digits = (value: number) => (isArabicUI ? toArabicNumber(value) : String(value));
@@ -65,83 +63,56 @@ export function GoToNavigator({
     setTab(initialTab);
   }, [initialTab, visible]);
 
-  useEffect(() => {
-    if (!visible) return;
-    setLoadError(null);
-    let cancelled = false;
-
-    async function load() {
-      try {
-        const [surahRows, juzRows] = await Promise.all([
-          db.getAllAsync<SurahRow>(
-            "SELECT number, name_arabic, name_english FROM surahs ORDER BY number"
-          ),
-          db.getAllAsync<{
-            juz: number;
-            start_surah: number;
-            start_ayah: number;
-            surah_name_arabic: string;
-            surah_name_english: string;
-            page: number;
-          }>(
-            `SELECT
-               j_start.juz,
-               CAST(j_start.sk / 10000 AS INTEGER) as start_surah,
-               (j_start.sk % 10000) as start_ayah,
-               s.name_arabic as surah_name_arabic,
-               s.name_english as surah_name_english,
-               qt.v2_page as page
-             FROM (
-               SELECT juz, MIN(surah * 10000 + ayah_start) as sk
-               FROM juz_map GROUP BY juz
-             ) j_start
-             JOIN surahs s ON s.number = CAST(j_start.sk / 10000 AS INTEGER)
-             JOIN quran_text qt ON
-               qt.surah = CAST(j_start.sk / 10000 AS INTEGER)
-               AND qt.ayah = (j_start.sk % 10000)
-             ORDER BY j_start.juz`
-          ),
-        ]);
-
-        if (cancelled) return;
-        setLists({
-          surahs: surahRows,
-          juzList: juzRows.map((r) => ({
-            juz: r.juz,
-            startSurah: r.start_surah,
-            startAyah: r.start_ayah,
-            surahNameArabic: r.surah_name_arabic,
-            surahNameEnglish: r.surah_name_english,
-            page: r.page,
-          })),
-        });
-      } catch (err) {
-        console.error("[GoToNavigator] Failed to load data:", err);
-        if (!cancelled) setLoadError(s.goToLoadFailed);
-      }
-    }
-    load();
-    return () => {
-      cancelled = true;
-    };
-  }, [db, visible, s.goToLoadFailed, loadAttempt]);
-
-  const handleSearchChange = useCallback((text: string) => {
-    setSearchText(text);
-  }, []);
+  const loadKey = visible ? String(loadAttempt) : null;
+  const listsLoad = useKeyedLoad<{ surahs: SurahRow[]; juzList: JuzInfo[] }>(
+    loadKey,
+    async () => {
+      const [surahRows, juzRows] = await Promise.all([
+        db.getAllAsync<SurahRow>("SELECT number, name_arabic, name_english FROM surahs ORDER BY number"),
+        db.getAllAsync<{
+          juz: number;
+          start_surah: number;
+          start_ayah: number;
+          surah_name_arabic: string;
+          surah_name_english: string;
+          page: number;
+        }>(
+          `SELECT
+             j_start.juz,
+             CAST(j_start.sk / 10000 AS INTEGER) as start_surah,
+             (j_start.sk % 10000) as start_ayah,
+             s.name_arabic as surah_name_arabic,
+             s.name_english as surah_name_english,
+             qt.v2_page as page
+           FROM (SELECT juz, MIN(surah * 10000 + ayah_start) as sk FROM juz_map GROUP BY juz) j_start
+           JOIN surahs s ON s.number = CAST(j_start.sk / 10000 AS INTEGER)
+           JOIN quran_text qt ON qt.surah = CAST(j_start.sk / 10000 AS INTEGER) AND qt.ayah = (j_start.sk % 10000)
+           ORDER BY j_start.juz`,
+        ),
+      ]);
+      return {
+        surahs: surahRows,
+        juzList: juzRows.map((r) => ({
+          juz: r.juz,
+          startSurah: r.start_surah,
+          startAyah: r.start_ayah,
+          surahNameArabic: r.surah_name_arabic,
+          surahNameEnglish: r.surah_name_english,
+          page: r.page,
+        })),
+      };
+    },
+    "[GoToNavigator] Failed to load data:",
+    db,
+  );
+  const lists = loadKey !== null ? (loadedValue(listsLoad, loadKey) ?? null) : null;
+  const loadError = loadKey !== null && loadFailed(listsLoad, loadKey) ? s.goToLoadFailed : null;
+  const { surahs = [], juzList = [] } = lists ?? {};
 
   const handleTabChange = useCallback((newTab: GoToTab) => {
     setTab(newTab);
     setSearchText("");
   }, []);
-
-  const handleSelectSurah = (surahNumber: number) => {
-    onSelectTarget({ kind: "ayah", surah: surahNumber, ayah: 1 });
-  };
-
-  const handleSelectJuz = (juz: JuzInfo) => {
-    onSelectTarget({ kind: "ayah", surah: juz.startSurah, ayah: juz.startAyah });
-  };
 
   // C06: the shared strict parser turns "2:255" / "٢:٢٥٥" or "p 300" / "ص ٣٠٠" into a top row.
   // Invalid references (2:999, page 700) offer nothing rather than a nearby ayah or page.
@@ -185,6 +156,25 @@ export function GoToNavigator({
     { value: "juz" as GoToTab, label: s.tabJuz },
   ];
 
+  const pressedRowBg = isDark ? "rgba(45,212,191,0.08)" : "rgba(13,148,136,0.06)";
+  const renderRow = (key: number, badge: string, accessibilityLabel: string, onPress: () => void, content: ReactNode) => (
+    <Pressable
+      key={key}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      className={`min-h-[44px] items-center gap-3.5 py-3 px-3 rounded-2xl ${isRTL ? "flex-row-reverse" : "flex-row"}`}
+      style={({ pressed }) => ({ backgroundColor: pressed ? pressedRowBg : "transparent" })}
+    >
+      <View className="w-10 h-10 rounded-full bg-primary-accent/10 dark:bg-primary-bright/10 items-center justify-center">
+        <Text className="text-primary-accent dark:text-primary-bright" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 11 }}>
+          {badge}
+        </Text>
+      </View>
+      <View className="flex-1">{content}</View>
+    </Pressable>
+  );
+
   const renderReferenceRow = () =>
     reference ? (
       <Pressable
@@ -194,10 +184,7 @@ export function GoToNavigator({
         className={`mb-2 min-h-[44px] items-center gap-3 rounded-2xl bg-primary-accent/10 dark:bg-primary-bright/10 px-4 py-3 ${isRTL ? "flex-row-reverse" : "flex-row"}`}
       >
         <CornerDownLeft size={16} color={isDark ? "#2dd4bf" : "#0d9488"} />
-        <Text
-          className="flex-1 text-primary-accent dark:text-primary-bright"
-          style={{ fontFamily: "Manrope_600SemiBold", fontSize: 15, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-        >
+        <Text className="flex-1 text-primary-accent dark:text-primary-bright" style={manropeStyle(15, "semibold", { dir: isRTL })}>
           {reference.label}
         </Text>
       </Pressable>
@@ -207,63 +194,35 @@ export function GoToNavigator({
     <>
       {filteredSurahs.length === 0 && !reference && (
         <View className="items-center gap-1 py-8">
-          <Text
-            className="text-warm-500 dark:text-neutral-400 text-center"
-            style={{ fontFamily: "Manrope_500Medium" }}
-          >
+          <Text className="text-warm-500 dark:text-neutral-400 text-center" style={{ fontFamily: "Manrope_500Medium" }}>
             {s.noSurahsFound}
           </Text>
-          <Text
-            className="text-warm-500 dark:text-neutral-400 text-center"
-            style={{ fontFamily: "Manrope_400Regular", fontSize: 13, writingDirection: isRTL ? "rtl" : "ltr" }}
-          >
+          <Text className="text-warm-500 dark:text-neutral-400 text-center" style={manropeStyle(13, "regular", { dir: isRTL, align: "none" })}>
             {s.goToNoSurahsHint}
           </Text>
         </View>
       )}
       <View className="gap-1.5">
-        {filteredSurahs.map((surah) => (
-          <Pressable
-            key={surah.number}
-            onPress={() => handleSelectSurah(surah.number)}
-            accessibilityRole="button"
-            accessibilityLabel={`${digits(surah.number)} ${isArabicUI ? surah.name_arabic : surah.name_english}`}
-            className={`min-h-[44px] items-center gap-3.5 py-3 px-3 rounded-2xl ${isRTL ? "flex-row-reverse" : "flex-row"}`}
-            style={({ pressed }) => ({
-              backgroundColor: pressed
-                ? isDark
-                  ? "rgba(45,212,191,0.08)"
-                  : "rgba(13,148,136,0.06)"
-                : "transparent",
-            })}
-          >
-            <View className="w-10 h-10 rounded-full bg-primary-accent/10 dark:bg-primary-bright/10 items-center justify-center">
-              <Text
-                className="text-primary-accent dark:text-primary-bright"
-                style={{ fontFamily: "Manrope_600SemiBold", fontSize: 11 }}
-              >
-                {digits(surah.number)}
-              </Text>
-            </View>
-            <View className="flex-1">
-              {/* Sized by its own text with an explicit family: Android cut the last letter of
-                  content-sized Arabic names measured with the default family ("الكه" for "الكهف"). */}
-              <Text
-                className="text-charcoal dark:text-neutral-100"
-                style={{
-                  fontFamily: "Manrope_500Medium",
-                  fontSize: isArabicUI ? 18 : 15,
-                  lineHeight: isArabicUI ? 32 : 22,
-                  paddingHorizontal: isArabicUI ? 4 : 0,
-                  ...textStartStyle(isRTL),
-                  writingDirection: isRTL ? "rtl" : "ltr",
-                }}
-              >
-                {isArabicUI ? surah.name_arabic : surah.name_english}
-              </Text>
-            </View>
-          </Pressable>
-        ))}
+        {filteredSurahs.map((surah) => {
+          const name = isArabicUI ? surah.name_arabic : surah.name_english;
+          return renderRow(
+            surah.number,
+            digits(surah.number),
+            `${digits(surah.number)} ${name}`,
+            () => onSelectTarget({ kind: "ayah", surah: surah.number, ayah: 1 }),
+            // Sized by its own text with an explicit family: Android cut the last letter of
+            // content-sized Arabic names measured with the default family ("الكه" for "الكهف").
+            <Text
+              className="text-charcoal dark:text-neutral-100"
+              style={[
+                manropeStyle(isArabicUI ? 18 : 15, "medium", { dir: isRTL, lineHeight: isArabicUI ? 32 : 22 }),
+                { paddingHorizontal: isArabicUI ? 4 : 0 },
+              ]}
+            >
+              {name}
+            </Text>,
+          );
+        })}
       </View>
     </>
   );
@@ -271,61 +230,28 @@ export function GoToNavigator({
   const renderJuzList = () => (
     <>
       {filteredJuz.length === 0 && !reference && (
-        <Text
-          className="text-warm-400 dark:text-neutral-500 text-center py-8"
-          style={{ fontFamily: "Manrope_400Regular" }}
-        >
+        <Text className="text-warm-400 dark:text-neutral-500 text-center py-8" style={{ fontFamily: "Manrope_400Regular" }}>
           {s.noJuzFound}
         </Text>
       )}
       <View className="gap-1.5">
-        {filteredJuz.map((juz) => (
-          <Pressable
-            key={juz.juz}
-            onPress={() => handleSelectJuz(juz)}
-            accessibilityRole="button"
-            accessibilityLabel={`${s.tabJuz} ${digits(juz.juz)}`}
-            className={`min-h-[44px] items-center gap-3.5 py-3 px-3 rounded-2xl ${isRTL ? "flex-row-reverse" : "flex-row"}`}
-            style={({ pressed }) => ({
-              backgroundColor: pressed
-                ? isDark
-                  ? "rgba(45,212,191,0.08)"
-                  : "rgba(13,148,136,0.06)"
-                : "transparent",
-            })}
-          >
-            <View className="w-10 h-10 rounded-full bg-primary-accent/10 dark:bg-primary-bright/10 items-center justify-center">
-              <Text
-                className="text-primary-accent dark:text-primary-bright"
-                style={{ fontFamily: "Manrope_600SemiBold", fontSize: 11 }}
-              >
-                {digits(juz.juz)}
+        {filteredJuz.map((juz) => {
+          const label = `${s.tabJuz} ${digits(juz.juz)}`;
+          return renderRow(
+            juz.juz,
+            digits(juz.juz),
+            label,
+            () => onSelectTarget({ kind: "ayah", surah: juz.startSurah, ayah: juz.startAyah }),
+            <>
+              <Text className="text-charcoal dark:text-neutral-100" style={manropeStyle(15, "medium", { dir: isRTL })}>
+                {label}
               </Text>
-            </View>
-            <View className="flex-1">
-              <Text
-                className="text-charcoal dark:text-neutral-100"
-                style={{
-                  fontFamily: "Manrope_500Medium",
-                  fontSize: 15,
-                  ...textStartStyle(isRTL),
-                }}
-              >
-                {`${s.tabJuz} ${digits(juz.juz)}`}
-              </Text>
-              <Text
-                className="text-warm-400 dark:text-neutral-500 mt-0.5"
-                style={{
-                  fontFamily: "Manrope_400Regular",
-                  fontSize: 12,
-                  ...textStartStyle(isRTL),
-                }}
-              >
+              <Text className="text-warm-400 dark:text-neutral-500 mt-0.5" style={manropeStyle(12, "regular", { dir: isRTL })}>
                 {isArabicUI ? juz.surahNameArabic : juz.surahNameEnglish} {formatAyahRef(isArabicUI, juz.startSurah, juz.startAyah)}
               </Text>
-            </View>
-          </Pressable>
-        ))}
+            </>,
+          );
+        })}
       </View>
     </>
   );
@@ -350,17 +276,14 @@ export function GoToNavigator({
           <Search size={16} color={isDark ? "#525252" : "#DFD9D1"} />
           <TextInput
             className="flex-1 text-charcoal dark:text-neutral-100"
-            style={{
-              fontFamily: "Manrope_400Regular",
-              fontSize: 15,
-              ...inputTextStartStyle(isRTL),
-              writingDirection: isRTL ? "rtl" : "ltr",
-              ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as any) : null),
-            }}
+            style={[
+              manropeStyle(15, "regular", { dir: isRTL, input: true }),
+              Platform.OS === "web" ? ({ outlineStyle: "none" } as any) : null,
+            ]}
             placeholder={searchPlaceholder}
             placeholderTextColor={isDark ? "#525252" : "#b9a085"}
             value={searchText}
-            onChangeText={handleSearchChange}
+            onChangeText={setSearchText}
             returnKeyType="go"
             onSubmitEditing={() => {
               if (reference) onSelectTarget(reference.target);
@@ -370,7 +293,7 @@ export function GoToNavigator({
           />
           {searchText.length > 0 && (
             <Pressable
-              onPress={() => handleSearchChange("")}
+              onPress={() => setSearchText("")}
               accessibilityRole="button"
               accessibilityLabel={s.readerClearSearch}
               className="h-11 w-11 items-center justify-center"
@@ -421,11 +344,7 @@ export function GoToNavigator({
             <View className="items-center gap-3 py-8">
               <Text
                 className="text-center text-red-600 dark:text-red-400"
-                style={{
-                  fontFamily: "Manrope_500Medium",
-                  fontSize: 13,
-                  writingDirection: isRTL ? "rtl" : "ltr",
-                }}
+                style={manropeStyle(13, "medium", { dir: isRTL, align: "none" })}
               >
                 {loadError}
               </Text>

@@ -15,6 +15,7 @@ import { shareText, type ShareCard } from "@/lib/engagement/long-term";
 import { shareCardImage } from "@/lib/engagement/share-image";
 import type { UIStrings } from "@/lib/i18n/strings";
 import { useSettings } from "@/lib/settings/context";
+import { manropeStyle } from "@/lib/ui/direction";
 import { accentIconColor } from "@/lib/ui/theme-icons";
 
 /** The address under the card, so whoever sees it can find the app. */
@@ -99,19 +100,11 @@ export function ShareCardSheet({ card, onClose, showZayt, language, s, onToast }
                 <MirroredRow dir={dir} className="items-center gap-3">
                   {showZayt ? <ZaytStill tier="S" height={64} pose="warm" /> : null}
                   <View style={{ flex: 1, gap: 4 }}>
-                    <Text
-                      dir={dir}
-                      style={{ fontFamily: "Manrope_700Bold", fontSize: 16 }}
-                      className="text-charcoal dark:text-neutral-100"
-                    >
+                    <Text dir={dir} style={manropeStyle(16, "bold")} className="text-charcoal dark:text-neutral-100">
                       {card.headline}
                     </Text>
                     {streak ? (
-                      <Text
-                        dir={dir}
-                        style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }}
-                        className="text-charcoal dark:text-neutral-200"
-                      >
+                      <Text dir={dir} style={manropeStyle(14, "semibold")} className="text-charcoal dark:text-neutral-200">
                         {streak}
                       </Text>
                     ) : null}
@@ -141,11 +134,7 @@ export function ShareCardSheet({ card, onClose, showZayt, language, s, onToast }
                   </View>
                 </MirroredRow>
                 {line.trim() ? (
-                  <Text
-                    dir={dir}
-                    className="mt-3 text-charcoal dark:text-neutral-200"
-                    style={{ fontFamily: "Manrope_500Medium", fontSize: 14 }}
-                  >
+                  <Text dir={dir} className="mt-3 text-charcoal dark:text-neutral-200" style={manropeStyle(14, "medium")}>
                     {line.trim()}
                   </Text>
                 ) : null}
@@ -161,11 +150,7 @@ export function ShareCardSheet({ card, onClose, showZayt, language, s, onToast }
             </View>
             {card.streak ? (
               <MirroredRow dir={dir} className="items-center justify-between gap-3">
-                <Text
-                  dir={dir}
-                  style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14, flex: 1 }}
-                  className="text-charcoal dark:text-neutral-200"
-                >
+                <Text dir={dir} style={[manropeStyle(14, "semibold"), { flex: 1 }]} className="text-charcoal dark:text-neutral-200">
                   {label("share.card.removeStreak")}
                 </Text>
                 <Switch
@@ -194,11 +179,7 @@ export function ShareCardSheet({ card, onClose, showZayt, language, s, onToast }
                 alignSelf: dir === "rtl" ? "flex-end" : "flex-start",
               })}
             >
-              <Text
-                dir={dir}
-                style={{ fontFamily: "Manrope_500Medium", fontSize: 13 }}
-                className="text-charcoal dark:text-neutral-200"
-              >
+              <Text dir={dir} style={manropeStyle(13, "medium")} className="text-charcoal dark:text-neutral-200">
                 {dua}
               </Text>
             </Pressable>

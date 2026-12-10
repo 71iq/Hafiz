@@ -21,6 +21,7 @@ import { removeAccountExcuseReasons } from "@/lib/habit/excuse-account";
 import { mutedIconColor } from "@/lib/ui/theme-icons";
 import type { AppDatabase } from "@/lib/database/types";
 import { deleteUserSetting, writeUserSetting } from "@/lib/database/user-settings";
+import { readUserSetting } from "@/lib/database/setting-reads";
 import { dismissUpgrade } from "@/lib/engagement/upgrade";
 import { STREAK_GOAL_OPTIONS } from "@/lib/habit/milestones";
 import { WIRD_MINIMUM_MINUTE_OPTIONS, WIRD_MINIMUM_PAGE_OPTIONS } from "@/lib/habit/minimum";
@@ -48,6 +49,7 @@ import { readRamadanPlan, saveRamadanPlan } from "@/lib/engagement/long-term-loa
 import { emitHabitChanged, subscribeHabitChanged } from "@/lib/habit/use-habit-overview";
 import { formatMinutesShort, formatNumber } from "@/lib/i18n/count";
 import type { UIStrings } from "@/lib/i18n/strings";
+import { manropeStyle } from "@/lib/ui/direction";
 
 type Props = {
   db: AppDatabase;
@@ -82,17 +84,46 @@ function shortPages(pages: number, language: "en" | "ar"): string {
   return pages === 0.5 ? "½" : formatNumber(pages, language);
 }
 
+function ToggleRow({
+  label,
+  hint,
+  hintVariant = "caption",
+  note,
+  noteTestID,
+  value,
+  onValueChange,
+  dir,
+}: {
+  label: string;
+  hint?: string;
+  hintVariant?: "caption" | "body-sm";
+  note?: string | null;
+  noteTestID?: string;
+  value: boolean;
+  onValueChange: (value: boolean) => void;
+  dir: "ltr" | "rtl";
+}) {
+  return (
+    <MirroredRow dir={dir} className="items-center justify-between gap-3">
+      <View className="flex-1">
+        <Text dir={dir} style={manropeStyle(14, "semibold")} className="text-charcoal dark:text-neutral-200">
+          {label}
+        </Text>
+        {hint ? <Text dir={dir} variant={hintVariant}>{hint}</Text> : null}
+        {note ? <Text dir={dir} variant="caption" testID={noteTestID}>{note}</Text> : null}
+      </View>
+      <Switch accessibilityLabel={label} value={value} onValueChange={onValueChange} />
+    </MirroredRow>
+  );
+}
+
 function Row({ label, hint, dir, children }: { label: string; hint?: string; dir: "ltr" | "rtl"; children: React.ReactNode }) {
   return (
     <View style={{ gap: 8 }}>
-      <Text dir={dir} style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }} className="text-charcoal dark:text-neutral-200">
+      <Text dir={dir} style={manropeStyle(14, "semibold")} className="text-charcoal dark:text-neutral-200">
         {label}
       </Text>
-      {hint ? (
-        <Text dir={dir} variant="caption" style={{ lineHeight: 18 }}>
-          {hint}
-        </Text>
-      ) : null}
+      {hint ? <Text dir={dir} variant="caption" style={{ lineHeight: 18 }}>{hint}</Text> : null}
       {children}
     </View>
   );
@@ -132,12 +163,9 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
       setRamadanPlan(await readRamadanPlan(db).catch(() => null));
       const saved = await readAddressForm(db);
       setAddress(saved.chosen ? saved.form : null);
-      const row = await db.getFirstAsync<{ value: string }>(
-        "SELECT value FROM user_settings WHERE key = ? AND deleted_at IS NULL",
-        [ENGAGEMENT_LISTENER_KEY],
-      );
-      setListener(row?.value ?? "");
-      setListenerDraft(row?.value ?? "");
+      const savedListener = (await readUserSetting(db, ENGAGEMENT_LISTENER_KEY)) ?? "";
+      setListener(savedListener);
+      setListenerDraft(savedListener);
     } catch (error) {
       console.warn("[Habit] Settings failed to load:", error);
     }
@@ -207,7 +235,6 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
   // 6.8: where the device has no Hijri calendar, the ring uses calendar months and says so.
   const hijriAvailable = hijriDateOf(localDateOf(new Date())) !== null;
   const ramadanRow = ramadanPlanRow(ramadanPlan, settings.hijriOffset, localDateOf(new Date()));
-  const Chevron = dir === "rtl" ? ChevronLeft : ChevronRight;
   const showRestDays = Platform.OS !== "web" || accountHonorsEngagementSettings(settings);
   // The weekdays chosen, which apply from the record's date (tomorrow after a change).
   const restDays: readonly Weekday[] = settings.restWeekdays?.weekdays ?? [];
@@ -215,6 +242,36 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
     const next = restDays.includes(weekday) ? restDays.filter((day) => day !== weekday) : [...restDays, weekday];
     return save(() => setRestWeekdays(db, { weekdays: next }));
   };
+  const saveOrDelete = (key: string, writeValue: string | null) =>
+    save(() => (writeValue !== null ? writeUserSetting(db, key, writeValue) : deleteUserSetting(db, key)));
+  const Chevron = dir === "rtl" ? ChevronLeft : ChevronRight;
+  const navRows = [
+    [s.hifzPlanTitle, onOpenPlan],
+    [s.habitSettingsBreak, () => setBreakOpen(true)],
+    [s["set.rhythm"], () => setRhythmOpen(true)],
+  ] as const;
+  const dialogs = [
+    {
+      key: "clear",
+      visible: clearOpen,
+      title: s["set.clear"],
+      message: s["set.clearHint"],
+      confirmLabel: s["set.clearConfirm"],
+      loading: clearing,
+      onCancel: () => !clearing && setClearOpen(false),
+      onConfirm: () => void clearData(),
+    },
+    {
+      key: "remove",
+      visible: removeOpen,
+      title: s["set.removeReasons"],
+      message: s["set.removeReasonsHint"],
+      confirmLabel: s["set.removeReasonsConfirm"],
+      loading: removing,
+      onCancel: () => !removing && setRemoveOpen(false),
+      onConfirm: () => void removeReasons(),
+    },
+  ];
 
   return (
     <Card elevation="low" className="p-5 mb-8">
@@ -256,117 +313,70 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
         </Row>
 
         {/* D-27: the profile stays on this device, so web needs no compatible Android client for it. */}
-        <MirroredRow dir={dir} className="items-center justify-between gap-3">
-          <View className="flex-1">
-            <Text dir={dir} variant="title-sm">{s["set.profile"]}</Text>
-            <Text dir={dir} variant="body-sm">{s["set.profileNote"]}</Text>
-          </View>
-          <Switch accessibilityLabel={s["set.profile"]} value={settings.profile === "child"}
-            onValueChange={value => save(() => writeUserSetting(db, PROFILE_KEY, value ? "child" : "self"))} />
-        </MirroredRow>
+        <ToggleRow
+          dir={dir}
+          label={s["set.profile"]}
+          hint={s["set.profileNote"]}
+          hintVariant="body-sm"
+          value={settings.profile === "child"}
+          onValueChange={(value) => save(() => writeUserSetting(db, PROFILE_KEY, value ? "child" : "self"))}
+        />
         {language === "ar" && <AddressFormChoice value={address} s={s} onChange={value => {
           setAddress(value);
           void save(() => writeAddressForm(db, value));
         }} />}
 
-        <MirroredRow dir={dir} className="items-center justify-between gap-3">
-          <View className="flex-1">
-            <Text dir={dir} style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }} className="text-charcoal dark:text-neutral-200">
-              {s.habitSettingsWeakSpots}
-            </Text>
-            <Text dir={dir} variant="caption">
-              {s.habitSettingsWeakSpotsHint}
-            </Text>
-          </View>
-          <Switch
-            accessibilityLabel={s.habitSettingsWeakSpots}
-            value={settings.showWeakSpots}
-            onValueChange={(value) =>
-              save(() =>
-                value ? deleteUserSetting(db, HABIT_SETTING_KEYS.hideWeakSpots) : writeUserSetting(db, HABIT_SETTING_KEYS.hideWeakSpots, "true"),
-              )
-            }
-          />
-        </MirroredRow>
+        <ToggleRow
+          dir={dir}
+          label={s.habitSettingsWeakSpots}
+          hint={s.habitSettingsWeakSpotsHint}
+          value={settings.showWeakSpots}
+          onValueChange={(value) => saveOrDelete(HABIT_SETTING_KEYS.hideWeakSpots, value ? null : "true")}
+        />
 
         {/* Web shows it once an Android app that honors it has run on the account (P-13), as with rest days. */}
         {showRestDays ? (
-          <MirroredRow dir={dir} className="items-center justify-between gap-3">
-            <View className="flex-1">
-              <Text dir={dir} style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }} className="text-charcoal dark:text-neutral-200">
-                {s["set.calmEvenings"]}
-              </Text>
-              <Text dir={dir} variant="caption">
-                {s["set.calmEveningsHint"]}
-              </Text>
-              {/* WP-23: today's study arm keeps evenings calm though the switch is off (GR1-01). */}
-              {studyNarrowedToday(settings).calmEvenings ? (
-                <Text dir={dir} variant="caption" testID="study-today-calm">
-                  {s["set.studyToday"]}
-                </Text>
-              ) : null}
-            </View>
-            <Switch
-              accessibilityLabel={s["set.calmEvenings"]}
-              value={ownChoicesOf(settings).calmEvenings}
-              onValueChange={(value) =>
-                save(() =>
-                  value
-                    ? writeUserSetting(db, HABIT_SETTING_KEYS.calmEvenings, "true")
-                    : deleteUserSetting(db, HABIT_SETTING_KEYS.calmEvenings),
-                )
-              }
-            />
-          </MirroredRow>
+          <ToggleRow
+            dir={dir}
+            label={s["set.calmEvenings"]}
+            hint={s["set.calmEveningsHint"]}
+            // WP-23: today's study arm keeps evenings calm though the switch is off (GR1-01).
+            note={studyNarrowedToday(settings).calmEvenings ? s["set.studyToday"] : null}
+            noteTestID="study-today-calm"
+            value={ownChoicesOf(settings).calmEvenings}
+            onValueChange={(value) => saveOrDelete(HABIT_SETTING_KEYS.calmEvenings, value ? "true" : null)}
+          />
         ) : null}
 
         {/* 6.10, D-17: plain forms and no stakes anywhere while it is off. Web shows it once an Android app
             that honors it has run on the account (P-13), since older APKs keep naming the streak. */}
         {showRestDays ? (
-          <MirroredRow dir={dir} className="items-center justify-between gap-3">
-            <View className="flex-1">
-              <Text dir={dir} style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }} className="text-charcoal dark:text-neutral-200">
-                {s["set.showStreak"]}
-              </Text>
-              <Text dir={dir} variant="caption">
-                {s["set.showStreakHint"]}
-              </Text>
-            </View>
-            <Switch
-              accessibilityLabel={s["set.showStreak"]}
-              value={settings.showStreak}
-              onValueChange={(value) =>
-                save(async () => {
-                  if (value) await deleteUserSetting(db, HABIT_SETTING_KEYS.showStreak);
-                  else {
-                    await writeUserSetting(db, HABIT_SETTING_KEYS.showStreak, "false");
-                    // M-09: an opt-out signal, kept on this device.
-                    await logEngagement(db, { kind: "opt_out", key: "show_streak" });
-                  }
-                })
-              }
-            />
-          </MirroredRow>
+          <ToggleRow
+            dir={dir}
+            label={s["set.showStreak"]}
+            hint={s["set.showStreakHint"]}
+            value={settings.showStreak}
+            onValueChange={(value) =>
+              save(async () => {
+                if (value) await deleteUserSetting(db, HABIT_SETTING_KEYS.showStreak);
+                else {
+                  await writeUserSetting(db, HABIT_SETTING_KEYS.showStreak, "false");
+                  // M-09: an opt-out signal, kept on this device.
+                  await logEngagement(db, { kind: "opt_out", key: "show_streak" });
+                }
+              })
+            }
+          />
         ) : null}
 
         {/* LS-E (2.6): on every device; the welcome back sets it, and this is where it is turned off. */}
         {showRestDays ? (
-          <MirroredRow dir={dir} className="items-center justify-between gap-3">
-            <Text dir={dir} style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }} className="flex-1 text-charcoal dark:text-neutral-200">
-              {s["set.elsewhere"]}
-            </Text>
-            <Switch
-              accessibilityLabel={s["set.elsewhere"]}
-              value={settings.elsewhere !== null}
-              onValueChange={(value) =>
-                save(() =>
-                  value
-                    ? writeUserSetting(db, HABIT_SETTING_KEYS.elsewhere, localDateOf(new Date()))
-                    : deleteUserSetting(db, HABIT_SETTING_KEYS.elsewhere),
-                )
-              }
-            />
-          </MirroredRow>
+          <ToggleRow
+            dir={dir}
+            label={s["set.elsewhere"]}
+            value={settings.elsewhere !== null}
+            onValueChange={(value) => saveOrDelete(HABIT_SETTING_KEYS.elsewhere, value ? localDateOf(new Date()) : null)}
+          />
         ) : null}
 
         {/* 6.9: the listener entry on the Home card names this person. A child profile has no free text (2.1). */}
@@ -507,44 +517,21 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
           </Row>
         ) : null}
 
-        <Pressable
-          accessibilityRole="button"
-          onPress={onOpenPlan}
-          className="min-h-[44px] justify-center rounded-2xl bg-surface-high dark:bg-surface-dark-high px-4"
-        >
-          <MirroredRow dir={dir} className="items-center justify-between">
-            <Text dir={dir} style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }} className="text-charcoal dark:text-neutral-200">
-              {s.hifzPlanTitle}
-            </Text>
-            <Chevron size={16} color={mutedIcon} />
-          </MirroredRow>
-        </Pressable>
-
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => setBreakOpen(true)}
-          className="min-h-[44px] justify-center rounded-2xl bg-surface-high dark:bg-surface-dark-high px-4"
-        >
-          <MirroredRow dir={dir} className="items-center justify-between">
-            <Text dir={dir} style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }} className="text-charcoal dark:text-neutral-200">
-              {s.habitSettingsBreak}
-            </Text>
-            <Chevron size={16} color={mutedIcon} />
-          </MirroredRow>
-        </Pressable>
-
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => setRhythmOpen(true)}
-          className="min-h-[44px] justify-center rounded-2xl bg-surface-high dark:bg-surface-dark-high px-4"
-        >
-          <MirroredRow dir={dir} className="items-center justify-between">
-            <Text dir={dir} style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }} className="text-charcoal dark:text-neutral-200">
-              {s["set.rhythm"]}
-            </Text>
-            <Chevron size={16} color={mutedIcon} />
-          </MirroredRow>
-        </Pressable>
+        {navRows.map(([label, onPress]) => (
+          <Pressable
+            key={label}
+            accessibilityRole="button"
+            onPress={onPress}
+            className="min-h-[44px] justify-center rounded-2xl bg-surface-high dark:bg-surface-dark-high px-4"
+          >
+            <MirroredRow dir={dir} className="items-center justify-between">
+              <Text dir={dir} style={manropeStyle(14, "semibold")} className="text-charcoal dark:text-neutral-200">
+                {label}
+              </Text>
+              <Chevron size={16} color={mutedIcon} />
+            </MirroredRow>
+          </Pressable>
+        ))}
 
         <Row label={s["set.clear"]} hint={s["set.clearHint"]} dir={dir}>
           <Button
@@ -586,36 +573,17 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
         ) : null}
       </View>
       <RhythmSheet open={rhythmOpen} onClose={() => setRhythmOpen(false)} db={db} language={language} s={s} />
-      <ConfirmDialog
-        visible={clearOpen}
-        title={s["set.clear"]}
-        message={s["set.clearHint"]}
-        cancelLabel={s.flashcardsCancel}
-        confirmLabel={s["set.clearConfirm"]}
-        destructive
-        confirmLoading={clearing}
-        isDark={isDark}
-        isRTL={dir === "rtl"}
-        onCancel={() => {
-          if (!clearing) setClearOpen(false);
-        }}
-        onConfirm={() => void clearData()}
-      />
-      <ConfirmDialog
-        visible={removeOpen}
-        title={s["set.removeReasons"]}
-        message={s["set.removeReasonsHint"]}
-        cancelLabel={s.flashcardsCancel}
-        confirmLabel={s["set.removeReasonsConfirm"]}
-        destructive
-        confirmLoading={removing}
-        isDark={isDark}
-        isRTL={dir === "rtl"}
-        onCancel={() => {
-          if (!removing) setRemoveOpen(false);
-        }}
-        onConfirm={() => void removeReasons()}
-      />
+      {dialogs.map(({ key, loading, ...dialog }) => (
+        <ConfirmDialog
+          key={key}
+          {...dialog}
+          cancelLabel={s.flashcardsCancel}
+          destructive
+          confirmLoading={loading}
+          isDark={isDark}
+          isRTL={dir === "rtl"}
+        />
+      ))}
       <HabitBreakSheet
         open={breakOpen}
         onClose={() => setBreakOpen(false)}

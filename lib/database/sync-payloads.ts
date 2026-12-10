@@ -302,7 +302,6 @@ const incomingSetting = z
     return { ...parsed.data, kind: "setting" as const };
   });
 const incomingSchemas = {
-  ...schemas,
   study_cards: z.union([liveCard.passthrough(), deletedCard.passthrough()]),
   user_word_meanings: z.union([meaning.passthrough(), deletedMeaning.passthrough()]),
   highlights: z.union([highlight.passthrough(), deletedHighlight.passthrough()]),
@@ -360,35 +359,23 @@ const envelope = z
     synced_at: optionalTimestamp,
   })
   .strict();
-const outgoingSchemas = {
-  ...schemas,
+function mapSchemas(
+  fn: (schema: z.ZodObject<any>) => z.ZodType<Record<string, unknown>>,
+  overrides: Partial<Record<SyncTable, z.ZodType<Record<string, unknown>>>> = {},
+): Record<SyncTable, z.ZodType<Record<string, unknown>>> {
+  const mapped = Object.fromEntries(Object.entries(schemas).map(([k, s]) => [k, fn(s)])) as Record<
+    SyncTable,
+    z.ZodType<Record<string, unknown>>
+  >;
+  return { ...mapped, ...overrides };
+}
+const outgoingSchemas = mapSchemas((s) => s.strict(), {
   study_cards: z.union([liveCard.strict(), deletedCard.strict()]),
   user_word_meanings: z.union([meaning.strict(), deletedMeaning.strict()]),
   user_settings: z.union([setting.strict(), deletedSetting.strict()]),
-  study_log: log.strict(),
-  bookmarks: bookmark.strict(),
-  highlights: highlight.strict(),
-  private_notes: note.strict(),
-  reflection_journey_entries: journey.strict(),
-  achievement_unlocks: achievement.strict(),
-  habit_days: habitDay.strict(),
-  review_sessions: reviewSession.strict(),
-  recitation_errors: recitationError.strict(),
-};
-const deleteSchemas = {
-  user_settings: setting.partial().strict(),
-  user_word_meanings: meaning.partial().strict(),
-  study_cards: card.partial().strict(),
-  study_log: log.partial().strict(),
-  bookmarks: bookmark.partial().strict(),
-  highlights: highlight.partial().strict(),
-  private_notes: note.partial().strict(),
-  reflection_journey_entries: journey.partial().strict(),
-  achievement_unlocks: achievement.partial().strict(),
-  habit_days: habitDay.partial().strict(),
-  review_sessions: reviewSession.partial().strict(),
-  recitation_errors: recitationError.partial().strict(),
-};
+});
+const deleteSchemas = mapSchemas((s) => s.partial().strict());
+const HIGHLIGHT_ID_RE = /^highlight:[1-9]\d*:[1-9]\d*:(?:ayah|[1-9]\d*):(?:ayah|[1-9]\d*):.+$/;
 
 function canonicalHighlight(row: Record<string, unknown>): string {
   return `highlight:${row.surah}:${row.ayah}:${row.word_start ?? "ayah"}:${row.word_end ?? "ayah"}:${row.color}`;
@@ -441,24 +428,15 @@ function requireIdentity(table: SyncTable, rowId: string, data: Record<string, u
       return;
     }
     case "highlights": {
-      if (data.sync_id != null && !databaseIdString.safeParse(rowId).success && data.sync_id !== rowId) fail(table);
-      if (
-        deletion &&
-        data.sync_id == null &&
-        data.surah === undefined &&
-        !databaseIdString.safeParse(rowId).success &&
-        !/^highlight:[1-9]\d*:[1-9]\d*:(?:ayah|[1-9]\d*):(?:ayah|[1-9]\d*):.+$/.test(rowId)
-      )
-        fail(table);
+      const isDbId = databaseIdString.safeParse(rowId).success;
+      const isValidHighlightId = isDbId || HIGHLIGHT_ID_RE.test(rowId);
+      if (data.sync_id != null && !isDbId && data.sync_id !== rowId) fail(table);
+      if (deletion && data.sync_id == null && data.surah === undefined && !isValidHighlightId) fail(table);
       const identities = [data.sync_id, data.id === undefined ? undefined : String(data.id)];
       if (data.surah !== undefined && data.ayah !== undefined && data.color !== undefined)
         identities.push(canonicalHighlight(data));
       if (identities.some((value) => value === rowId)) return;
-      if (!deletion || identities.some((value) => value !== undefined && value !== null)) fail(table);
-      if (
-        !databaseIdString.safeParse(rowId).success &&
-        !/^highlight:[1-9]\d*:[1-9]\d*:(?:ayah|[1-9]\d*):(?:ayah|[1-9]\d*):.+$/.test(rowId)
-      )
+      if (!deletion || identities.some((value) => value !== undefined && value !== null) || !isValidHighlightId)
         fail(table);
       return;
     }

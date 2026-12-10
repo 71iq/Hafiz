@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { DatabaseExecutor } from "@/lib/database/types";
 import { putUserSetting } from "@/lib/database/user-settings";
+import { parseSettingJson, readUserSetting } from "@/lib/database/setting-reads";
 import {
   buddiesKeptToday,
   cheersToday,
@@ -50,23 +51,8 @@ export const LINK_MILESTONES_SEEN_KEY = "device_engagement_link_milestones";
 
 const linkIdList = z.array(z.string()).max(64);
 
-export async function readLinkValue(db: DatabaseExecutor, key: string): Promise<string | null> {
-  const row = await db.getFirstAsync<{ value: string }>(
-    "SELECT value FROM user_settings WHERE key = ? AND deleted_at IS NULL",
-    [key],
-  );
-  return row?.value ?? null;
-}
-
-export function parseLinkJson<T>(value: string | null, schema: z.ZodType<T>): T | null {
-  if (!value) return null;
-  try {
-    const parsed = schema.safeParse(JSON.parse(value));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
+export const readLinkValue = readUserSetting;
+export const parseLinkJson = parseSettingJson;
 
 export async function readLinkCache(db: DatabaseExecutor): Promise<LinkCache | null> {
   return parseLinkJson(await readLinkValue(db, LINK_CACHE_KEY), linkCacheSchema);

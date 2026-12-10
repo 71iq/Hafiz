@@ -44,7 +44,7 @@ import { isSupabaseConfigured } from "@/lib/supabase";
 import { toArabicNumber } from "@/lib/arabic";
 import { SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
 import { findJuzRangeForAyah } from "@/lib/mushaf/position";
-import { textStartStyle, inputTextStartStyle } from "@/lib/ui/direction";
+import { manropeStyle, mirroredRowStyle } from "@/lib/ui/direction";
 
 type SurahOption = {
   number: number;
@@ -467,16 +467,24 @@ export default function ReflectionFeedScreen() {
     setSearchQuery("");
   };
 
+  const emptyState = !configured
+    ? { icon: MessageSquare, title: s.reflections, subtitle: s.reflectionFeedNotConfigured }
+    : reflections.length === 0 && offline
+      ? { icon: CloudOff, title: s.reflectionFeedOfflineTitle, subtitle: s.reflectionFeedOfflineBody, actionLabel: s.reflectionFeedRetry, onAction: () => feedQuery.refetch({ cancelRefetch: false }) }
+      : feedQuery.error && reflections.length === 0
+        ? { icon: MessageSquare, title: s.reflectionFeedTitle, subtitle: s.reflectionLoadFailed, actionLabel: s.reflectionFeedRetry, onAction: () => feedQuery.refetch({ cancelRefetch: false }) }
+        : reflections.length === 0 && normalizedSearchQuery
+          ? { icon: Search, title: interpolate(s.reflectionFeedSearchNoMatch, { q: normalizedSearchQuery }), subtitle: s.reflectionFeedSearchEmptySubtitle, actionLabel: s.reflectionFeedClearSearchAction, onAction: clearSearch }
+          : reflections.length === 0
+            ? { icon: MessageSquare, title: s.reflectionFeedEmptyTitle, subtitle: s.reflectionFeedEmptySubtitle }
+            : null;
+
   return (
     <SafeAreaView className="flex-1 bg-surface dark:bg-surface-dark">
       <View className="flex-1" style={contentContainerStyle}>
         <View className="flex-1" style={railStyle}>
           <View className="mt-4 mb-4 gap-2" style={{ direction: isRTL ? "rtl" : "ltr" }}>
-            <Text
-              accessibilityRole="header"
-              className="text-charcoal dark:text-neutral-100"
-              style={{ fontFamily: "Manrope_700Bold", fontSize: 22, lineHeight: 30, ...textStartStyle(isRTL) }}
-            >
+            <Text accessibilityRole="header" className="text-charcoal dark:text-neutral-100" style={manropeStyle(22, "bold", { dir: isRTL, lineHeight: 30 })}>
               {s.reflectionFeedTitle}
             </Text>
             <ReflectionFeedSearch
@@ -486,22 +494,11 @@ export default function ReflectionFeedScreen() {
               onClear={clearSearch}
               placeholder={s.reflectionFeedSearchPlaceholder}
               clearLabel={s.reflectionFeedClearSearch}
-              isDark={isDark}
-              isRTL={isRTL}
             />
-            <View
-              className="flex-wrap gap-2"
-              style={{
-                direction: isRTL ? "rtl" : "ltr",
-                flexDirection: "row",
-                justifyContent: "flex-start",
-              }}
-            >
+            <View className="flex-wrap gap-2" style={{ direction: isRTL ? "rtl" : "ltr", flexDirection: "row", justifyContent: "flex-start" }}>
               <FilterSelect
                 accessibilityLabel={`${s.reflectionFeedLocation}: ${locationLabel}`}
                 label={locationLabel}
-                isDark={isDark}
-                isRTL={isRTL}
                 minWidth={160}
                 flex={1.4}
                 onPress={() => setPickerMode("location")}
@@ -509,8 +506,6 @@ export default function ReflectionFeedScreen() {
               <FilterSelect
                 accessibilityLabel={s.reflectionFeedSortBy}
                 label={selectedSortLabel}
-                isDark={isDark}
-                isRTL={isRTL}
                 minWidth={152}
                 flex={1.15}
                 onPress={() => setPickerMode("sort")}
@@ -522,84 +517,28 @@ export default function ReflectionFeedScreen() {
             <View
               accessibilityLiveRegion="polite"
               className="mb-3 items-center gap-2 rounded-2xl bg-surface-low px-4 py-3 dark:bg-surface-dark-low"
-              style={{ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row" }}
+              style={mirroredRowStyle(isRTL)}
             >
               <CloudOff size={16} color={isDark ? "#a3a3a3" : "#6E5A47"} />
-              <Text
-                className="flex-1 text-warm-700 dark:text-neutral-300"
-                style={{ fontFamily: "Manrope_500Medium", fontSize: 13, lineHeight: 20, ...textStartStyle(isRTL) }}
-              >
+              <Text className="flex-1 text-warm-700 dark:text-neutral-300" style={manropeStyle(13, "medium", { dir: isRTL, lineHeight: 20 })}>
                 {staleNotice}
               </Text>
             </View>
           ) : null}
-          {!configured ? (
-            // The service is not set up in this build: say so rather than calling it offline.
-            <View className="flex-1 items-center justify-center">
-              <EmptyState
-                icon={MessageSquare}
-                title={s.reflections}
-                subtitle={s.reflectionFeedNotConfigured}
-                isDark={isDark}
-              />
-            </View>
-          ) : feedQuery.isLoading && !offline ? (
+          {configured && feedQuery.isLoading && !offline ? (
             <ReflectionsSkeleton isDark={isDark} className="flex-1" />
-          ) : reflections.length === 0 && offline ? (
+          ) : emptyState ? (
             <View className="flex-1 items-center justify-center">
-              <EmptyState
-                icon={CloudOff}
-                title={s.reflectionFeedOfflineTitle}
-                subtitle={s.reflectionFeedOfflineBody}
-                actionLabel={s.reflectionFeedRetry}
-                onAction={() => feedQuery.refetch({ cancelRefetch: false })}
-                isDark={isDark}
-              />
-            </View>
-          ) : feedQuery.error && reflections.length === 0 ? (
-            <View className="flex-1 items-center justify-center">
-              <EmptyState
-                icon={MessageSquare}
-                title={s.reflectionFeedTitle}
-                subtitle={s.reflectionLoadFailed}
-                actionLabel={s.reflectionFeedRetry}
-                onAction={() => feedQuery.refetch({ cancelRefetch: false })}
-                isDark={isDark}
-              />
-            </View>
-          ) : reflections.length === 0 && normalizedSearchQuery ? (
-            <View className="flex-1 items-center justify-center">
-              <EmptyState
-                icon={Search}
-                title={interpolate(s.reflectionFeedSearchNoMatch, { q: normalizedSearchQuery })}
-                subtitle={s.reflectionFeedSearchEmptySubtitle}
-                actionLabel={s.reflectionFeedClearSearchAction}
-                onAction={clearSearch}
-                isDark={isDark}
-              />
-            </View>
-          ) : reflections.length === 0 ? (
-            <View className="flex-1 items-center justify-center">
-              <EmptyState
-                icon={MessageSquare}
-                title={s.reflectionFeedEmptyTitle}
-                subtitle={s.reflectionFeedEmptySubtitle}
-                isDark={isDark}
-              />
+              <EmptyState {...emptyState} isDark={isDark} />
             </View>
           ) : (
             <FlashList
               data={reflections}
               keyExtractor={(item) => item.id}
               renderItem={renderReflection}
-              contentContainerStyle={{
-                paddingBottom: isPhone ? 112 : 48,
-              }}
+              contentContainerStyle={{ paddingBottom: isPhone ? 112 : 48 }}
               refreshControl={
-                <RefreshControl
-                  refreshing={feedQuery.isRefetching}
-                  onRefresh={() => feedQuery.refetch({ cancelRefetch: false })}
-                />
+                <RefreshControl refreshing={feedQuery.isRefetching} onRefresh={() => feedQuery.refetch({ cancelRefetch: false })} />
               }
               ListFooterComponent={listFooter}
             />
@@ -615,9 +554,6 @@ export default function ReflectionFeedScreen() {
         selectedJuz={selectedJuz}
         sort={sort}
         sortOptions={sortOptions}
-        isDark={isDark}
-        isRTL={isRTL}
-        uiLanguage={uiLanguage}
         onSelectAll={() => {
           setFilterKind("none");
           setSelectedSurah(null);
@@ -670,8 +606,6 @@ function ReflectionFeedSearch({
   onClear,
   placeholder,
   clearLabel,
-  isDark,
-  isRTL,
 }: {
   value: string;
   onChangeText: (value: string) => void;
@@ -679,18 +613,14 @@ function ReflectionFeedSearch({
   onClear: () => void;
   placeholder: string;
   clearLabel: string;
-  isDark: boolean;
-  isRTL: boolean;
 }) {
+  const { isDark, isRTL } = useSettings();
   const iconColor = isDark ? "#737373" : "#8B8178";
 
   return (
     // Hand-mirrored row pins LTR coordinates; inside the RTL search wrapper row-reverse flipped twice
     // and put the search icon on the left and the clear button on the right in Arabic.
-    <View
-      className="min-h-11 items-center gap-2 rounded-2xl bg-surface-low px-4 dark:bg-surface-dark-low"
-      style={{ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row" }}
-    >
+    <View className="min-h-11 items-center gap-2 rounded-2xl bg-surface-low px-4 dark:bg-surface-dark-low" style={mirroredRowStyle(isRTL)}>
       <Search size={17} color={iconColor} />
       <TextInput
         value={value}
@@ -700,12 +630,7 @@ function ReflectionFeedSearch({
         returnKeyType="search"
         onSubmitEditing={onSubmitSearch}
         className="min-h-11 flex-1 py-2 text-charcoal dark:text-neutral-100"
-        style={{
-          fontFamily: "Manrope_400Regular",
-          fontSize: 14,
-          ...inputTextStartStyle(isRTL),
-          writingDirection: isRTL ? "rtl" : "ltr",
-        }}
+        style={manropeStyle(14, "regular", { dir: isRTL, input: true })}
       />
       {value.trim().length > 0 ? (
         <Pressable
@@ -729,20 +654,17 @@ function ReflectionFeedSearch({
 function FilterSelect({
   accessibilityLabel,
   label,
-  isDark,
-  isRTL,
   minWidth,
   flex,
   onPress,
 }: {
   accessibilityLabel: string;
   label: string;
-  isDark: boolean;
-  isRTL: boolean;
   minWidth: number;
   flex: number;
   onPress: () => void;
 }) {
+  const { isDark, isRTL } = useSettings();
   const color = isDark ? "#2dd4bf" : "#0d9488";
   const textColor = isDark ? "#f5f5f5" : "#2f241c";
 
@@ -765,17 +687,7 @@ function FilterSelect({
         cursor: "pointer",
       })}
     >
-      <Text
-        numberOfLines={1}
-        style={{
-          color: textColor,
-          flexShrink: 1,
-          fontFamily: "Manrope_600SemiBold",
-          fontSize: 12,
-          minWidth: 0,
-          ...textStartStyle(isRTL),
-        }}
-      >
+      <Text numberOfLines={1} style={[manropeStyle(12, "semibold", { dir: isRTL, color: textColor }), { flexShrink: 1, minWidth: 0 }]}>
         {label}
       </Text>
       <View style={{ flexShrink: 0 }}>
@@ -793,9 +705,6 @@ function FilterPicker({
   selectedJuz,
   sort,
   sortOptions,
-  isDark,
-  isRTL,
-  uiLanguage,
   onSelectAll,
   onSelectSurah,
   onSelectJuz,
@@ -809,15 +718,13 @@ function FilterPicker({
   selectedJuz: number | null;
   sort: ReflectionFeedSort;
   sortOptions: { value: ReflectionFeedSort; label: string }[];
-  isDark: boolean;
-  isRTL: boolean;
-  uiLanguage: "en" | "ar";
   onSelectAll: () => void;
   onSelectSurah: (surah: number) => void;
   onSelectJuz: (juz: number) => void;
   onSelectSort: (sort: ReflectionFeedSort) => void;
   onClose: () => void;
 }) {
+  const { isDark, isRTL, uiLanguage } = useSettings();
   const s = useStrings();
   const { width, height } = useWindowDimensions();
   const isPhone = width < SIDEBAR_BREAKPOINT;
@@ -871,22 +778,50 @@ function FilterPicker({
     { value: "juz", label: s.reflectionFeedFilterJuz },
   ];
 
+  const renderRow = (row: { key: string | number; active: boolean; leading: string; title: string; subtitle?: string; onPress: () => void; onLayoutY?: (y: number) => void }) => (
+    <Pressable
+      key={row.key}
+      onPress={row.onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: row.active }}
+      onLayout={row.onLayoutY ? (event) => row.onLayoutY!(event.nativeEvent.layout.y) : undefined}
+      className={`mb-1.5 min-h-11 items-center rounded-2xl px-3 py-3 ${isRTL ? "flex-row-reverse" : "flex-row"}`}
+      style={({ pressed }) => ({
+        backgroundColor: row.active
+          ? isDark ? "rgba(45, 212, 191, 0.14)" : "rgba(13, 148, 136, 0.1)"
+          : pressed
+            ? isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.03)"
+            : "transparent",
+      })}
+    >
+      {!!row.leading && (
+        <View className={`h-10 w-10 items-center justify-center rounded-full bg-primary-accent/10 dark:bg-primary-bright/10 ${isRTL ? "ml-3" : "mr-3"}`}>
+          <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(12, "bold")}>
+            {row.leading}
+          </Text>
+        </View>
+      )}
+      <View className="flex-1">
+        <Text className="text-charcoal dark:text-neutral-100" style={manropeStyle(14, "semibold", { dir: isRTL })}>
+          {row.title}
+        </Text>
+        {!!row.subtitle && (
+          <Text className="mt-0.5 text-warm-400 dark:text-neutral-500" style={manropeStyle(12, "regular", { dir: isRTL })}>
+            {row.subtitle}
+          </Text>
+        )}
+      </View>
+    </Pressable>
+  );
+
   return (
     <ResponsiveSheet open={mode !== null} onClose={onClose} maxWidth={560} maxHeight={maxHeight}>
       <OverlayHeader title={title} onClose={onClose} showHandle={isPhone} isRTL={isRTL} />
       {mode === "location" ? (
         <View className="gap-3 px-5 pt-3">
-          <ToggleGroup<FilterKind>
-            value={section}
-            onValueChange={setSection}
-            items={sectionItems}
-            dir={isRTL ? "rtl" : "ltr"}
-          />
+          <ToggleGroup<FilterKind> value={section} onValueChange={setSection} items={sectionItems} dir={isRTL ? "rtl" : "ltr"} />
           {section === "surah" ? (
-            <View
-              className="min-h-11 items-center gap-2 rounded-2xl bg-surface-low px-4 dark:bg-surface-dark-low"
-              style={{ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row" }}
-            >
+            <View className="min-h-11 items-center gap-2 rounded-2xl bg-surface-low px-4 dark:bg-surface-dark-low" style={mirroredRowStyle(isRTL)}>
               <Search size={16} color={isDark ? "#737373" : "#8B8178"} />
               <TextInput
                 value={surahQuery}
@@ -896,12 +831,7 @@ function FilterPicker({
                 placeholderTextColor={isDark ? "#737373" : "#8B8178"}
                 autoCorrect={false}
                 className="min-h-11 flex-1 py-2 text-charcoal dark:text-neutral-100"
-                style={{
-                  fontFamily: "Manrope_400Regular",
-                  fontSize: 14,
-                  ...inputTextStartStyle(isRTL),
-                  writingDirection: isRTL ? "rtl" : "ltr",
-                }}
+                style={manropeStyle(14, "regular", { dir: isRTL, input: true })}
               />
             </View>
           ) : null}
@@ -909,148 +839,44 @@ function FilterPicker({
       ) : null}
       <OverlayBody scrollRef={scrollRef} contentContainerClassName="px-5 pt-3 pb-6">
         {mode === "sort" ? (
-          <>
-            {sortOptions.map((option) => (
-              <PickerRow
-                key={option.value}
-                active={sort === option.value}
-                isDark={isDark}
-                isRTL={isRTL}
-                leading=""
-                title={option.label}
-                onPress={() => onSelectSort(option.value)}
-              />
-            ))}
-          </>
+          sortOptions.map((option) => renderRow({ key: option.value, active: sort === option.value, leading: "", title: option.label, onPress: () => onSelectSort(option.value) }))
         ) : section === "none" ? (
-          <PickerRow
-            active={filterKind === "none"}
-            isDark={isDark}
-            isRTL={isRTL}
-            leading=""
-            title={s.reflectionFeedAllReflections}
-            onPress={onSelectAll}
-          />
+          renderRow({ key: "all", active: filterKind === "none", leading: "", title: s.reflectionFeedAllReflections, onPress: onSelectAll })
         ) : section === "surah" ? (
           <>
             {surahMatches.length === 0 ? (
-              <Text
-                className="py-6 text-center text-warm-500 dark:text-neutral-400"
-                style={{ fontFamily: "Manrope_400Regular", fontSize: 13 }}
-              >
+              <Text className="py-6 text-center text-warm-500 dark:text-neutral-400" style={manropeStyle(13, "regular")}>
                 {s.reflectionFeedNoSurahMatch}
               </Text>
             ) : null}
             {surahMatches.map((surah) => {
               const active = filterKind === "surah" && selectedSurah === surah.number;
-              return (
-                <PickerRow
-                  key={surah.number}
-                  active={active}
-                  isDark={isDark}
-                  isRTL={isRTL}
-                  leading={digits(surah.number)}
-                  title={uiLanguage === "ar" ? surah.nameArabic : surah.nameEnglish}
-                  subtitle={uiLanguage === "ar" ? surah.nameEnglish : surah.nameArabic}
-                  onPress={() => onSelectSurah(surah.number)}
-                  onLayoutY={active ? (y) => revealActive(`surah:${surah.number}`, y) : undefined}
-                />
-              );
+              return renderRow({
+                key: surah.number,
+                active,
+                leading: digits(surah.number),
+                title: uiLanguage === "ar" ? surah.nameArabic : surah.nameEnglish,
+                subtitle: uiLanguage === "ar" ? surah.nameEnglish : surah.nameArabic,
+                onPress: () => onSelectSurah(surah.number),
+                onLayoutY: active ? (y) => revealActive(`surah:${surah.number}`, y) : undefined,
+              });
             })}
           </>
         ) : (
-          <>
-            {options.juz.map((juz) => {
-              const active = filterKind === "juz" && selectedJuz === juz.juz;
-              return (
-                <PickerRow
-                  key={juz.juz}
-                  active={active}
-                  isDark={isDark}
-                  isRTL={isRTL}
-                  leading={digits(juz.juz)}
-                  title={`${s.tabJuz} ${digits(juz.juz)}`}
-                  subtitle={`${uiLanguage === "ar" ? juz.surahNameArabic : juz.surahNameEnglish} ${formatAyahReference(juz.startSurah, juz.startAyah, juz.startAyah, uiLanguage)}`}
-                  onPress={() => onSelectJuz(juz.juz)}
-                  onLayoutY={active ? (y) => revealActive(`juz:${juz.juz}`, y) : undefined}
-                />
-              );
-            })}
-          </>
+          options.juz.map((juz) => {
+            const active = filterKind === "juz" && selectedJuz === juz.juz;
+            return renderRow({
+              key: juz.juz,
+              active,
+              leading: digits(juz.juz),
+              title: `${s.tabJuz} ${digits(juz.juz)}`,
+              subtitle: `${uiLanguage === "ar" ? juz.surahNameArabic : juz.surahNameEnglish} ${formatAyahReference(juz.startSurah, juz.startAyah, juz.startAyah, uiLanguage)}`,
+              onPress: () => onSelectJuz(juz.juz),
+              onLayoutY: active ? (y) => revealActive(`juz:${juz.juz}`, y) : undefined,
+            });
+          })
         )}
       </OverlayBody>
     </ResponsiveSheet>
-  );
-}
-
-function PickerRow({
-  active,
-  isDark,
-  isRTL,
-  leading,
-  title,
-  subtitle,
-  onPress,
-  onLayoutY,
-}: {
-  active: boolean;
-  isDark: boolean;
-  isRTL: boolean;
-  leading: string;
-  title: string;
-  subtitle?: string;
-  onPress: () => void;
-  onLayoutY?: (y: number) => void;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
-      onLayout={onLayoutY ? (event) => onLayoutY(event.nativeEvent.layout.y) : undefined}
-      className={`mb-1.5 min-h-11 items-center rounded-2xl px-3 py-3 ${isRTL ? "flex-row-reverse" : "flex-row"}`}
-      style={({ pressed }) => ({
-        backgroundColor: active
-          ? isDark
-            ? "rgba(45, 212, 191, 0.14)"
-            : "rgba(13, 148, 136, 0.1)"
-          : pressed
-            ? isDark
-              ? "rgba(255,255,255,0.04)"
-              : "rgba(0,0,0,0.03)"
-            : "transparent",
-      })}
-    >
-      {!!leading && (
-        <View
-          className={`h-10 w-10 items-center justify-center rounded-full bg-primary-accent/10 dark:bg-primary-bright/10 ${
-            isRTL ? "ml-3" : "mr-3"
-          }`}
-        >
-          <Text
-            className="text-primary-accent dark:text-primary-bright"
-            style={{ fontFamily: "Manrope_700Bold", fontSize: 12 }}
-          >
-            {leading}
-          </Text>
-        </View>
-      )}
-      <View className="flex-1">
-        <Text
-          className="text-charcoal dark:text-neutral-100"
-          style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14, ...textStartStyle(isRTL)}}
-        >
-          {title}
-        </Text>
-        {!!subtitle && (
-          <Text
-            className="mt-0.5 text-warm-400 dark:text-neutral-500"
-            style={{ fontFamily: "Manrope_400Regular", fontSize: 12, ...textStartStyle(isRTL)}}
-          >
-            {subtitle}
-          </Text>
-        )}
-      </View>
-    </Pressable>
   );
 }

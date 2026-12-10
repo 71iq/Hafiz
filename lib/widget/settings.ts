@@ -1,6 +1,7 @@
 import type { DatabaseExecutor } from "@/lib/database/types";
 import { z } from "zod";
 import { putUserSetting, removeUserSetting } from "@/lib/database/user-settings";
+import { readUserSetting } from "@/lib/database/setting-reads";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
 
 /**
@@ -16,43 +17,33 @@ const WIDGET_DEVICE_KEYS = {
   offer: "device_widget_offer",
 } as const;
 
-async function readValue(db: DatabaseExecutor, key: string): Promise<string | null> {
-  const row = await db.getFirstAsync<{ value: string }>(
-    "SELECT value FROM user_settings WHERE key = ? AND deleted_at IS NULL",
-    [key],
-  );
-  return row?.value ?? null;
+async function readFlagDefaultOn(db: DatabaseExecutor, key: string, label: string): Promise<boolean> {
+  try {
+    return (await readUserSetting(db, key)) !== "true";
+  } catch (error) {
+    console.warn(`[Widget] Could not read ${label}:`, error);
+    return true;
+  }
+}
+
+async function writeFlagDefaultOn(db: DatabaseExecutor, key: string, show: boolean): Promise<void> {
+  if (show) await removeUserSetting(db, key);
+  else await putUserSetting(db, key, "true");
 }
 
 /** "Show numbers on the widget", on unless turned off. A failed read shows them. */
-export async function readWidgetShowNumbers(db: DatabaseExecutor): Promise<boolean> {
-  try {
-    return (await readValue(db, WIDGET_DEVICE_KEYS.hideNumbers)) !== "true";
-  } catch (error) {
-    console.warn("[Widget] Could not read Show numbers:", error);
-    return true;
-  }
-}
+export const readWidgetShowNumbers = (db: DatabaseExecutor) =>
+  readFlagDefaultOn(db, WIDGET_DEVICE_KEYS.hideNumbers, "Show numbers");
 
-export async function writeWidgetShowNumbers(db: DatabaseExecutor, show: boolean): Promise<void> {
-  if (show) await removeUserSetting(db, WIDGET_DEVICE_KEYS.hideNumbers);
-  else await putUserSetting(db, WIDGET_DEVICE_KEYS.hideNumbers, "true");
-}
+export const writeWidgetShowNumbers = (db: DatabaseExecutor, show: boolean) =>
+  writeFlagDefaultOn(db, WIDGET_DEVICE_KEYS.hideNumbers, show);
 
 /** "Show today's deadline on the widget", on unless turned off. A failed read keeps it on. */
-export async function readWidgetShowDeadline(db: DatabaseExecutor): Promise<boolean> {
-  try {
-    return (await readValue(db, WIDGET_DEVICE_KEYS.hideDeadline)) !== "true";
-  } catch (error) {
-    console.warn("[Widget] Could not read Show today's deadline:", error);
-    return true;
-  }
-}
+export const readWidgetShowDeadline = (db: DatabaseExecutor) =>
+  readFlagDefaultOn(db, WIDGET_DEVICE_KEYS.hideDeadline, "Show today's deadline");
 
-export async function writeWidgetShowDeadline(db: DatabaseExecutor, show: boolean): Promise<void> {
-  if (show) await removeUserSetting(db, WIDGET_DEVICE_KEYS.hideDeadline);
-  else await putUserSetting(db, WIDGET_DEVICE_KEYS.hideDeadline, "true");
-}
+export const writeWidgetShowDeadline = (db: DatabaseExecutor, show: boolean) =>
+  writeFlagDefaultOn(db, WIDGET_DEVICE_KEYS.hideDeadline, show);
 
 /** 4.9: the rungs of the session-end widget offer's ladder, each shown at most once. */
 export type WidgetOfferRung = "day4" | "day11" | "declined";
@@ -79,7 +70,7 @@ const WIDGET_OFFER_GAP_DAYS = 7;
 /** The ladder on this device. A failed read, or a record an earlier version wrote, keeps the offer away. */
 export async function readWidgetOffer(db: DatabaseExecutor): Promise<WidgetOfferRecord> {
   try {
-    const value = await readValue(db, WIDGET_DEVICE_KEYS.offer);
+    const value = await readUserSetting(db, WIDGET_DEVICE_KEYS.offer);
     if (value === null) return { shown: [], ended: false };
     const parsed = offerSchema.safeParse(JSON.parse(value));
     return parsed.success ? parsed.data : { shown: [], ended: true };

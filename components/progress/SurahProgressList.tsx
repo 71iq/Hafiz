@@ -9,7 +9,7 @@ import { useOpenMushaf } from "@/lib/navigation/open-mushaf";
 import { useSettings } from "@/lib/settings/context";
 import { mutedIconColor } from "@/lib/ui/theme-icons";
 import type { UIStrings } from "@/lib/i18n/strings";
-import { textStartStyle } from "@/lib/ui/direction";
+import { manropeStyle, textStartStyle } from "@/lib/ui/direction";
 import { normalizeArabicWord, toArabicNumber } from "@/lib/arabic";
 
 type SurahProgress = {
@@ -107,32 +107,20 @@ export function SurahProgressList({
                   justifyContent: "center",
                 }}
               >
-                <Text style={{ fontFamily: "Manrope_600SemiBold", fontSize: 11, color: isDark ? "#2dd4bf" : "#0d9488" }}>
+                <Text style={manropeStyle(11, "semibold", { color: isDark ? "#2dd4bf" : "#0d9488" })}>
                   {localNumber(item.surah)}
                 </Text>
               </View>
               <View style={{ flex: 1, alignItems: isRTL ? "flex-end" : "flex-start" }}>
                 <Text
-                  style={{
-                    fontFamily: "Manrope_600SemiBold",
-                    fontSize: 14,
-                    color: isDark ? "#e5e5e5" : "#2D2D2D",
-                    writingDirection: primaryDirection,
-                    ...textStartStyle(isRTL),
-                  }}
+                  style={{ ...manropeStyle(14, "semibold", { color: isDark ? "#e5e5e5" : "#2D2D2D" }), writingDirection: primaryDirection, ...textStartStyle(isRTL) }}
                   numberOfLines={1}
                 >
                   {primaryName}
                 </Text>
                 {secondaryName ? (
                   <Text
-                    style={{
-                      fontFamily: "Manrope_400Regular",
-                      fontSize: 11,
-                      color: mutedText,
-                      ...textStartStyle(isRTL),
-                      writingDirection: secondaryDirection,
-                    }}
+                    style={{ ...manropeStyle(11, "regular", { color: mutedText }), ...textStartStyle(isRTL), writingDirection: secondaryDirection }}
                     numberOfLines={1}
                   >
                     {secondaryName}
@@ -140,14 +128,7 @@ export function SurahProgressList({
                 ) : null}
               </View>
             </View>
-            <Text
-              style={{
-                fontFamily: "Manrope_600SemiBold",
-                fontSize: 13,
-                color: mutedText,
-                writingDirection: "ltr",
-              }}
-            >
+            <Text style={manropeStyle(13, "semibold", { dir: "ltr", align: "none", color: mutedText })}>
               {localNumber(item.memorized)}/{localNumber(item.totalCards)}
             </Text>
           </View>
@@ -225,18 +206,14 @@ export function SurahProgressList({
                 label out of view; flex-1 matches the surah cards' height. */}
             <Card elevation="low" className="flex-1 min-h-[86px] items-center justify-center p-4">
               <View className={`items-center gap-2 ${isRTL ? "flex-row-reverse" : "flex-row"}`} style={rowFlexStyle}>
-                <Text
-                  className="text-primary dark:text-primary-bright"
-                  style={{ fontFamily: "Manrope_700Bold", fontSize: 13 }}
-                >
+                <Text className="text-primary dark:text-primary-bright" style={manropeStyle(13, "bold")}>
                   {s.surahProgressViewAll}
                 </Text>
                 {/* Points toward the reading end: right in English, left in Arabic. */}
-                {isRTL ? (
-                  <ChevronLeft size={15} color={isDark ? "#2dd4bf" : "#0d9488"} />
-                ) : (
-                  <ChevronRight size={15} color={isDark ? "#2dd4bf" : "#0d9488"} />
-                )}
+                {(() => {
+                  const Icon = isRTL ? ChevronLeft : ChevronRight;
+                  return <Icon size={15} color={isDark ? "#2dd4bf" : "#0d9488"} />;
+                })()}
               </View>
             </Card>
           </Pressable>

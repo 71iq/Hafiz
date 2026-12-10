@@ -26,7 +26,7 @@ import { strings } from "@/lib/i18n/strings";
 import { formatClockMinutesForDisplay, type DayClock } from "@/lib/notifications/clock";
 import { RECITED_STATUSES, type HabitDay } from "@/lib/habit/types";
 import type { HabitProjection } from "@/lib/notifications/habit-projection";
-import { prayerLabel } from "@/lib/notifications/templates";
+import { prayerLabel, WEEKDAY_KEYS } from "@/lib/notifications/templates";
 import type { PrayerName } from "@/lib/prayer/times";
 import {
   WIDGET_MAX_TIER,
@@ -451,57 +451,49 @@ type LineFamily = Readonly<{
 const zaytLines = (family: string, count: number) =>
   Array.from({ length: count }, (_, index) => `w.${family}.z${index + 1}`);
 
+const lineFamily = (
+  id: string,
+  plain: readonly string[],
+  fallback: string | null = plain[0] ?? null,
+  zayt: readonly string[] = [],
+): LineFamily => ({ id, zayt, plain, fallback });
+
 const FAMILIES = {
-  noplan: { id: "noplan", zayt: [], plain: ["w.noplan"], fallback: "w.noplan" },
+  noplan: lineFamily("noplan", ["w.noplan"]),
   // An open day's line carries information: the step, what is left of it, or the honest deadline.
   // Zayt's lines without one stay for the states where the lamp and pose already say it (done).
-  beginStep: { id: "beginStep", zayt: [], plain: ["w.begin.step"], fallback: null },
-  freshStep: { id: "freshStep", zayt: [], plain: ["w.fresh.step"], fallback: null },
-  left: { id: "left", zayt: [], plain: ["w.left"], fallback: null },
-  begin: { id: "begin", zayt: zaytLines("begin", 4), plain: ["w.begin"], fallback: "w.begin" },
-  fresh: { id: "fresh", zayt: zaytLines("fresh", 6), plain: ["w.fresh"], fallback: "w.fresh" },
-  calm: { id: "calm", zayt: zaytLines("calm", 13), plain: ["w.calm", "w.calm2"], fallback: "w.calm" },
-  steady: { id: "steady", zayt: zaytLines("steady", 12), plain: ["w.steady", "w.steady2"], fallback: "w.shortSitting" },
-  near: { id: "near", zayt: [], plain: ["w.near"], fallback: null },
+  beginStep: lineFamily("beginStep", ["w.begin.step"], null),
+  freshStep: lineFamily("freshStep", ["w.fresh.step"], null),
+  left: lineFamily("left", ["w.left"], null),
+  begin: lineFamily("begin", ["w.begin"], "w.begin", zaytLines("begin", 4)),
+  fresh: lineFamily("fresh", ["w.fresh"], "w.fresh", zaytLines("fresh", 6)),
+  calm: lineFamily("calm", ["w.calm", "w.calm2"], "w.calm", zaytLines("calm", 13)),
+  steady: lineFamily("steady", ["w.steady", "w.steady2"], "w.shortSitting", zaytLines("steady", 12)),
+  near: lineFamily("near", ["w.near"], null),
   // 2.9 month evening: how many wird days fill the ring, from V (8.7 w.month.close).
-  monthClose: { id: "monthClose", zayt: [], plain: ["w.month.close"], fallback: null },
+  monthClose: lineFamily("monthClose", ["w.month.close"], null),
   // Stake evenings name the step or the deadline in both voices; the pose carries Zayt's mood.
-  graceStake: {
-    id: "graceStake",
-    zayt: [],
-    plain: ["w.graceStake", "w.graceStake2"],
-    fallback: "w.graceStake.short",
-  },
-  eager: { id: "eager", zayt: [], plain: ["w.eager2"], fallback: "w.eager" },
-  antsy: { id: "antsy", zayt: [], plain: ["w.antsy", "w.antsy2"], fallback: "w.eager" },
+  graceStake: lineFamily("graceStake", ["w.graceStake", "w.graceStake2"], "w.graceStake.short"),
+  eager: lineFamily("eager", ["w.eager2"], "w.eager"),
+  antsy: lineFamily("antsy", ["w.antsy", "w.antsy2"], "w.eager"),
   // w.rest needs tomorrow's cutoff; without it the step for today follows (steady).
-  rest: { id: "rest", zayt: ["w.rest.z1"], plain: ["w.rest"], fallback: null },
-  makeup: { id: "makeup", zayt: [], plain: ["w.makeup"], fallback: "w.makeup.plain" },
-  makeupEager: { id: "makeupEager", zayt: ["w.makeup.z5"], plain: ["w.makeup"], fallback: "w.makeup.plain" },
-  makeupLast: { id: "makeupLast", zayt: [], plain: ["w.makeup.last"], fallback: "w.makeup.plain" },
-  earnback: { id: "earnback", zayt: [], plain: ["w.earnback"], fallback: "w.fallback" },
-  earnbackDone: {
-    id: "earnbackDone",
-    zayt: zaytLines("earnbackDone", 2),
-    plain: ["w.earnbackDone"],
-    fallback: "w.earnbackDone",
-  },
-  done: { id: "done", zayt: zaytLines("done", 12), plain: ["w.done"], fallback: "w.done" },
-  doneFull: { id: "doneFull", zayt: [], plain: ["w.done.full"], fallback: "w.done" },
-  eve: { id: "eve", zayt: [], plain: ["w.eve"], fallback: "w.done" },
+  rest: lineFamily("rest", ["w.rest"], null, ["w.rest.z1"]),
+  makeup: lineFamily("makeup", ["w.makeup"], "w.makeup.plain"),
+  makeupEager: lineFamily("makeupEager", ["w.makeup"], "w.makeup.plain", ["w.makeup.z5"]),
+  makeupLast: lineFamily("makeupLast", ["w.makeup.last"], "w.makeup.plain"),
+  earnback: lineFamily("earnback", ["w.earnback"], "w.fallback"),
+  earnbackDone: lineFamily("earnbackDone", ["w.earnbackDone"], "w.earnbackDone", zaytLines("earnbackDone", 2)),
+  done: lineFamily("done", ["w.done"], "w.done", zaytLines("done", 12)),
+  doneFull: lineFamily("doneFull", ["w.done.full"], "w.done"),
+  eve: lineFamily("eve", ["w.eve"], "w.done"),
   // 2.9 DAY-DONE monthMet: the day the ring filled.
-  monthMet: { id: "monthMet", zayt: [], plain: ["w.monthMet"], fallback: "w.done" },
-  welcome: { id: "welcome", zayt: zaytLines("welcome", 4), plain: ["w.welcome"], fallback: "w.welcome" },
-  safe: { id: "safe", zayt: [], plain: ["w.safe"], fallback: "w.safe" },
-  milestone: {
-    id: "milestone",
-    zayt: zaytLines("milestone", 4),
-    plain: ["w.milestone"],
-    fallback: "w.milestone.plain",
-  },
-  milestonePlain: { id: "milestonePlain", zayt: [], plain: ["w.milestone.plain"], fallback: "w.milestone.plain" },
-  dayoff: { id: "dayoff", zayt: [], plain: ["w.dayoff"], fallback: "w.dayoff" },
-  kahf: { id: "kahf", zayt: [], plain: ["w.kahf"], fallback: "w.kahf" },
+  monthMet: lineFamily("monthMet", ["w.monthMet"], "w.done"),
+  welcome: lineFamily("welcome", ["w.welcome"], "w.welcome", zaytLines("welcome", 4)),
+  safe: lineFamily("safe", ["w.safe"]),
+  milestone: lineFamily("milestone", ["w.milestone"], "w.milestone.plain", zaytLines("milestone", 4)),
+  milestonePlain: lineFamily("milestonePlain", ["w.milestone.plain"]),
+  dayoff: lineFamily("dayoff", ["w.dayoff"]),
+  kahf: lineFamily("kahf", ["w.kahf"]),
 } as const satisfies Record<string, LineFamily>;
 
 /** Spec 4.5 and D-61: a widget line is at most 30 code units at real values, a note at most 40. */
@@ -603,32 +595,24 @@ function familyLine(
 
 type Note = "graceUsed" | "madeUp" | "plan" | "planLeft" | "lifetime" | "makeupGrace" | "next";
 
+const NOTES_BY_STATE: Partial<Record<WidgetState, readonly Note[]>> = {
+  open_day: ["madeUp", "graceUsed", "plan", "lifetime"],
+  open_evening: ["madeUp", "graceUsed", "plan", "lifetime"],
+  // The line already gives tomorrow's make-up time (w.rest); w.note.recover would repeat it.
+  rest: ["lifetime"],
+  make_up: ["makeupGrace", "plan"],
+  earn_back_open: ["plan"],
+  earn_back_done: ["graceUsed", "next", "lifetime"],
+  done: ["graceUsed", "next", "lifetime"],
+  welcome: ["graceUsed", "next", "lifetime"],
+  safe: ["planLeft", "graceUsed"],
+  fresh_start: ["lifetime"],
+  day_off: ["lifetime"],
+};
+
 function notesFor(state: WidgetState, reviewLeft: boolean): readonly Note[] {
-  switch (state) {
-    case "open_day":
-    case "open_evening":
-      return ["madeUp", "graceUsed", "plan", "lifetime"];
-    case "rest":
-      // The line already gives tomorrow's make-up time (w.rest); w.note.recover would repeat it.
-      return ["lifetime"];
-    case "make_up":
-      return ["makeupGrace", "plan"];
-    case "earn_back_open":
-      return ["plan"];
-    case "earn_back_done":
-    case "done":
-    case "welcome":
-      return ["graceUsed", "next", "lifetime"];
-    case "safe":
-      return ["planLeft", "graceUsed"];
-    case "milestone":
-      return reviewLeft ? ["planLeft", "next", "lifetime"] : ["next", "lifetime"];
-    case "fresh_start":
-    case "day_off":
-      return ["lifetime"];
-    default:
-      return [];
-  }
+  if (state === "milestone") return reviewLeft ? ["planLeft", "next", "lifetime"] : ["next", "lifetime"];
+  return NOTES_BY_STATE[state] ?? [];
 }
 
 /** States where the Friday al-Kahf line can replace the line (4.6): nothing urgent or celebrated. */
@@ -956,16 +940,6 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
 }
 
 const DEFAULT_MINIMUM = { pages: 1, minutes: 5 } as const;
-
-const WEEKDAY_KEYS = [
-  "habitWeekdaySunday",
-  "habitWeekdayMonday",
-  "habitWeekdayTuesday",
-  "habitWeekdayWednesday",
-  "habitWeekdayThursday",
-  "habitWeekdayFriday",
-  "habitWeekdaySaturday",
-] as const;
 
 function weekdayLabel(date: LocalDate | null, s: (typeof strings)[Language]): string | undefined {
   return date ? s[WEEKDAY_KEYS[weekdayOf(date)]] : undefined;

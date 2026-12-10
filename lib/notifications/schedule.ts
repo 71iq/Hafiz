@@ -3,6 +3,7 @@ import { Platform } from "react-native";
 import { readTodayPlanPageNumbers } from "@/lib/hifz/pages";
 import { countAyahReviewsDue } from "@/lib/study/daily-queue";
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
+import { readUserSetting } from "@/lib/database/setting-reads";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
 import { engagementTimes, sleepMinutesFor } from "@/lib/engagement/clock";
 import { learnedTimingInput, type LearnedTiming } from "@/lib/engagement/timing";
@@ -294,10 +295,7 @@ function announcedLevel(
 
 /** D-59: this install's key ID, made by WP-14 with the heartbeat; null until then. */
 async function readDeviceKeyId(db: DatabaseExecutor): Promise<string | null> {
-  const row = await db
-    .getFirstAsync<{ value: string }>("SELECT value FROM user_settings WHERE key = ? AND deleted_at IS NULL", [DEVICE_KEY_ID_KEY])
-    .catch(() => null);
-  return row?.value ? row.value : null;
+  return (await readUserSetting(db, DEVICE_KEY_ID_KEY).catch(() => null)) || null;
 }
 
 type LineMemory = Readonly<{

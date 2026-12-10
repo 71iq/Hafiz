@@ -6,6 +6,7 @@ import { Text as DirectionalText } from "@/components/ui/Text";
 import { toArabicNumber } from "@/lib/arabic";
 import type { UIStrings } from "@/lib/i18n/strings";
 import { interpolate } from "@/lib/i18n/useStrings";
+import { manropeStyle } from "@/lib/ui/direction";
 
 // White labels read at 4.5:1 or more on every fill. Hard and Good keep their light fills in dark themes,
 // since the brighter amber and green fall to about 3.2:1.
@@ -128,14 +129,7 @@ export function GradingButtons({
                   {/* A capped grade cannot be chosen, so it shows no next-review interval. */}
                   {previews[rating] && !isCapped ? (
                     <Text
-                      style={{
-                        textAlign: "center",
-                        // Solid white at 11 px reads at 4.5:1 or more on every fill.
-                        color: "#fff",
-                        fontFamily: "Manrope_600SemiBold",
-                        fontSize: 11,
-                        marginTop: 3,
-                      }}
+                      style={[manropeStyle(11, "semibold", { align: "center", color: "#fff" }), { marginTop: 3 }]}
                     >
                       {previews[rating]}
                     </Text>

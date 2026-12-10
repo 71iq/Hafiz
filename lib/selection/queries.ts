@@ -1,21 +1,8 @@
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import type { BookmarkEntry, HighlightEntry } from "./types";
 import { enqueueSync } from "@/lib/database/sync-queue";
-import { enqueueQfSync } from "@/lib/quran-foundation/user-sync";
+import { bookmarkToSyncPayload, enqueueQfSync, type LocalBookmarkRow } from "@/lib/quran-foundation/user-sync";
 import { formatQuranCopy, withAyahNumber, type CopyLanguage, type QuranCopyRange } from "./format";
-
-type BookmarkRow = {
-  surah: number;
-  ayah: number;
-  created_at: string;
-  updated_at: string;
-  deleted_at: string | null;
-  qf_bookmark_id: string | null;
-  qf_synced_at: string | null;
-  qf_sync_error: string | null;
-  qf_is_in_default_collection: number | null;
-  qf_collections_count: number | null;
-};
 
 type HighlightRow = {
   id: number;
@@ -71,7 +58,7 @@ async function addBookmarkRows(db: DatabaseExecutor, surah: number, ayah: number
     [surah, ayah, now, now]
   );
   const row = await getBookmarkRow(db, surah, ayah);
-  await enqueueSync(db, "bookmarks", "UPDATE", `${surah}:${ayah}`, row ? bookmarkToSyncData(row) : {
+  await enqueueSync(db, "bookmarks", "UPDATE", `${surah}:${ayah}`, row ? bookmarkToSyncPayload(row) : {
     surah, ayah, created_at: now, updated_at: now, deleted_at: null,
   });
   await enqueueQfSync(db, "bookmark", "UPSERT", `${surah}:${ayah}`, { surah, ayah });
@@ -91,7 +78,7 @@ async function removeBookmarkRows(db: DatabaseExecutor, surah: number, ayah: num
     [now, now, surah, ayah]
   );
   const row = await getBookmarkRow(db, surah, ayah);
-  await enqueueSync(db, "bookmarks", "UPDATE", `${surah}:${ayah}`, row ? bookmarkToSyncData(row) : {
+  await enqueueSync(db, "bookmarks", "UPDATE", `${surah}:${ayah}`, row ? bookmarkToSyncPayload(row) : {
     surah, ayah, created_at: existing.created_at, updated_at: now, deleted_at: now,
   });
   await enqueueQfSync(db, "bookmark", "DELETE", `${surah}:${ayah}`, {
@@ -453,24 +440,9 @@ async function getBookmarkRow(
   db: DatabaseExecutor,
   surah: number,
   ayah: number
-): Promise<BookmarkRow | null> {
-  return db.getFirstAsync<BookmarkRow>(
+): Promise<LocalBookmarkRow | null> {
+  return db.getFirstAsync<LocalBookmarkRow>(
     "SELECT * FROM bookmarks WHERE surah = ? AND ayah = ?",
     [surah, ayah]
   );
-}
-
-function bookmarkToSyncData(row: BookmarkRow): Record<string, unknown> {
-  return {
-    surah: row.surah,
-    ayah: row.ayah,
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-    deleted_at: row.deleted_at,
-    qf_bookmark_id: row.qf_bookmark_id,
-    qf_synced_at: row.qf_synced_at,
-    qf_sync_error: row.qf_sync_error,
-    qf_is_in_default_collection: Boolean(row.qf_is_in_default_collection),
-    qf_collections_count: row.qf_collections_count ?? 0,
-  };
 }

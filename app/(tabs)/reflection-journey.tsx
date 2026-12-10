@@ -57,7 +57,7 @@ import { useSettings } from "@/lib/settings/context";
 import { useZaytSettings, useZaytLifetimeTier } from "@/lib/zayt/presentation";
 import { ZaytAnimation } from "@/components/habit/ZaytAnimation";
 import { PERSISTENT_SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
-import { textStartStyle, inputTextStartStyle } from "@/lib/ui/direction";
+import { textStartStyle, manropeStyle, mirroredRowStyle } from "@/lib/ui/direction";
 import { accentIconColor, errorIconColor, mutedIconColor } from "@/lib/ui/theme-icons";
 
 /** Lesson text keeps a comfortable line length on wide screens. */
@@ -124,7 +124,7 @@ function ReflectionJourneyInner() {
   const muted = mutedIconColor(effectiveTheme);
   const errorColor = errorIconColor(effectiveTheme);
   const columnStyle = { width: "100%" as const, maxWidth: CONTENT_MAX_WIDTH, alignSelf: "center" as const };
-  const rowStyle = { direction: "ltr" as const, flexDirection: isRTL ? ("row-reverse" as const) : ("row" as const) };
+  const rowStyle = mirroredRowStyle(isRTL);
 
   // Only the latest request for the current account may publish; a failure keeps the levels shown.
   // The first successful load pins the shared default, so saving never moves the user elsewhere.
@@ -256,21 +256,16 @@ function ReflectionJourneyInner() {
     [db, levels, loadLevels, pending, responseText, s.reflectionJourneyDraftSaved, selectedLevel, showToast]
   );
 
-  if (levels.length === 0 && loadStatus !== "ready") {
+  if (levels.length === 0) {
     return (
       <SafeAreaView className="flex-1 bg-surface dark:bg-surface-dark">
         <View className="flex-1 px-6 pt-8" style={columnStyle}>
           <Card elevation="low" className="w-full rounded-4xl">
             {loadStatus === "loading" ? (
-              <View
-                className="items-center justify-center"
-                style={{ paddingVertical: 48 }}
-                accessible
-                accessibilityLabel={s.reflectionJourneyLoading}
-              >
+              <View className="items-center justify-center" style={{ paddingVertical: 48 }} accessible accessibilityLabel={s.reflectionJourneyLoading}>
                 <BusyIndicator size={36} color={accent} />
               </View>
-            ) : (
+            ) : loadStatus === "error" ? (
               <EmptyState
                 icon={AlertCircle}
                 title={s.reflectionJourneyLoadFailed}
@@ -279,26 +274,16 @@ function ReflectionJourneyInner() {
                 isDark={isDark}
                 tone="error"
               />
+            ) : (
+              <EmptyState
+                icon={BookMarked}
+                title={s.reflectionJourneyEmptyTitle}
+                subtitle={s.journeyEmptySubtitle}
+                actionLabel={s.tabHome}
+                onAction={() => router.navigate("/home" as Href)}
+                isDark={isDark}
+              />
             )}
-          </Card>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
-  if (levels.length === 0) {
-    return (
-      <SafeAreaView className="flex-1 bg-surface dark:bg-surface-dark">
-        <View className="flex-1 px-6 pt-8" style={columnStyle}>
-          <Card elevation="low" className="w-full rounded-4xl">
-            <EmptyState
-              icon={BookMarked}
-              title={s.reflectionJourneyEmptyTitle}
-              subtitle={s.journeyEmptySubtitle}
-              actionLabel={s.tabHome}
-              onAction={() => router.navigate("/home" as Href)}
-              isDark={isDark}
-            />
           </Card>
         </View>
       </SafeAreaView>
@@ -333,11 +318,7 @@ function ReflectionJourneyInner() {
       className={isWide ? "rounded-4xl p-4 self-start" : "rounded-4xl p-4"}
       style={isWide ? { width: SIDE_LIST_WIDTH } : undefined}
     >
-      <Text
-        accessibilityRole="header"
-        className="text-charcoal dark:text-neutral-100 mb-3"
-        style={{ fontFamily: "Manrope_600SemiBold", fontSize: 15, ...textStartStyle(isRTL) }}
-      >
+      <Text accessibilityRole="header" className="text-charcoal dark:text-neutral-100 mb-3" style={manropeStyle(15, "semibold", { dir: isRTL })}>
         {s.reflectionJourneyLevels}
       </Text>
       {isWide ? (
@@ -355,10 +336,7 @@ function ReflectionJourneyInner() {
   const levelContent = selectedLevel ? (
     <>
       <Card elevation="low" className="rounded-4xl p-5">
-        <Text
-          className="text-warm-500 dark:text-neutral-400"
-          style={{ fontFamily: "Manrope_600SemiBold", fontSize: 12, ...textStartStyle(isRTL) }}
-        >
+        <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(12, "semibold", { dir: isRTL })}>
           {interpolate(s.journeyLevelLabel, { n: formatNumber(selectedIndex + 1, uiLanguage) })}
         </Text>
         <Text
@@ -373,22 +351,14 @@ function ReflectionJourneyInner() {
           {selectedLevel.estimatedMinutes ? (
             <View className="items-center gap-1" style={rowStyle}>
               <Clock size={13} color={muted} />
-              <Text
-                className="text-warm-500 dark:text-neutral-400"
-                style={{ fontFamily: "Manrope_500Medium", fontSize: 12 }}
-              >
-                {interpolate(s.reflectionJourneyMinutes, {
-                  n: formatNumber(selectedLevel.estimatedMinutes, uiLanguage),
-                })}
+              <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(12, "medium")}>
+                {interpolate(s.reflectionJourneyMinutes, { n: formatNumber(selectedLevel.estimatedMinutes, uiLanguage) })}
               </Text>
             </View>
           ) : null}
         </View>
         {selectedLevel.summary ? (
-          <Text
-            className="text-warm-500 dark:text-neutral-400 mt-3"
-            style={{ fontFamily: "Manrope_400Regular", fontSize: 14, lineHeight: 24, ...textStartStyle(isRTL) }}
-          >
+          <Text className="text-warm-500 dark:text-neutral-400 mt-3" style={manropeStyle(14, "regular", { dir: isRTL, lineHeight: 24 })}>
             {localizeReflectionJourneyText(selectedLevel.summary, uiLanguage)}
           </Text>
         ) : null}
@@ -398,43 +368,25 @@ function ReflectionJourneyInner() {
         block.type === "custom_text" ? (
           <Card key={`${selectedLevel.id}-${index}`} elevation="low" className="rounded-4xl p-5">
             {block.title ? (
-              <Text
-                className="text-charcoal dark:text-neutral-100 mb-2"
-                style={{ fontFamily: "Manrope_600SemiBold", fontSize: 15, ...textStartStyle(isRTL) }}
-              >
+              <Text className="text-charcoal dark:text-neutral-100 mb-2" style={manropeStyle(15, "semibold", { dir: isRTL })}>
                 {localizeReflectionJourneyText(block.title, uiLanguage)}
               </Text>
             ) : null}
-            <Text
-              className="text-charcoal dark:text-neutral-100"
-              style={{
-                fontFamily: "Manrope_400Regular",
-                fontSize: 15,
-                lineHeight: 26,
-                ...textStartStyle(isRTL),
-                writingDirection: isRTL ? "rtl" : "ltr",
-              }}
-            >
+            <Text className="text-charcoal dark:text-neutral-100" style={manropeStyle(15, "regular", { dir: isRTL, lineHeight: 26 })}>
               {localizeReflectionJourneyText(block.body, uiLanguage)}
             </Text>
           </Card>
         ) : (
           <JourneyAyahCard key={`${selectedLevel.id}-${index}`} block={block} />
-        )
+        ),
       )}
 
       <Card elevation="low" className="rounded-4xl p-5">
-        <Text
-          className="text-warm-500 dark:text-neutral-400 mb-3"
-          style={{ fontFamily: "Manrope_400Regular", fontSize: 13, lineHeight: 22, ...textStartStyle(isRTL) }}
-        >
+        <Text className="text-warm-500 dark:text-neutral-400 mb-3" style={manropeStyle(13, "regular", { dir: isRTL, lineHeight: 22 })}>
           {localizeReflectionJourneyText(selectedLevel.responsePrompt, uiLanguage)}
         </Text>
 
-        <Text
-          className="text-charcoal dark:text-neutral-100"
-          style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14, ...textStartStyle(isRTL) }}
-        >
+        <Text className="text-charcoal dark:text-neutral-100" style={manropeStyle(14, "semibold", { dir: isRTL })}>
           {s.reflectionJourneyResponseLabel}
         </Text>
         <View className="mt-1 mb-3 items-start gap-1.5" style={rowStyle}>
@@ -442,16 +394,10 @@ function ReflectionJourneyInner() {
             <Lock size={12} color={muted} />
           </View>
           <View className="flex-1">
-            <Text
-              className="text-charcoal dark:text-neutral-200"
-              style={{ fontFamily: "Manrope_600SemiBold", fontSize: 12, lineHeight: 18, ...textStartStyle(isRTL) }}
-            >
+            <Text className="text-charcoal dark:text-neutral-200" style={manropeStyle(12, "semibold", { dir: isRTL, lineHeight: 18 })}>
               {s.journeyPrivateLabel}
             </Text>
-            <Text
-              className="text-warm-500 dark:text-neutral-400"
-              style={{ fontFamily: "Manrope_400Regular", fontSize: 12, lineHeight: 18, ...textStartStyle(isRTL) }}
-            >
+            <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(12, "regular", { dir: isRTL, lineHeight: 18 })}>
               {s.journeyPrivateDetail}
             </Text>
           </View>
@@ -475,26 +421,19 @@ function ReflectionJourneyInner() {
           placeholderTextColor={isDark ? "#a3a3a3" : "#6e5a47"}
           textAlignVertical="top"
           className="rounded-3xl bg-surface dark:bg-surface-dark px-4 py-3.5 text-charcoal dark:text-neutral-100"
-          style={{
+          style={[
             // Grows with the text up to 60% of the screen, so the buttons stay in reach on small phones.
-            height: Math.min(inputHeight, Math.max(RESPONSE_MIN_HEIGHT, Math.round(height * 0.6))),
-            fontFamily: "Manrope_400Regular",
-            fontSize: 14,
-            lineHeight: 24,
-            ...inputTextStartStyle(isRTL),
-            writingDirection: isRTL ? "rtl" : "ltr",
-          }}
+            manropeStyle(14, "regular", { dir: isRTL, input: true, lineHeight: 24 }),
+            { height: Math.min(inputHeight, Math.max(RESPONSE_MIN_HEIGHT, Math.round(height * 0.6))) },
+          ]}
         />
 
         <View className="mt-3 gap-x-3 gap-y-1" style={{ ...rowStyle, flexWrap: "wrap" }}>
-          <Text className="text-warm-500 dark:text-neutral-400" style={{ fontFamily: "Manrope_500Medium", fontSize: 12 }}>
+          <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(12, "medium")}>
             {interpolate(s.reflectionJourneyResponseCount, { n: formatNumber(completion.length, uiLanguage) })}
           </Text>
           {!completion.ok ? (
-            <Text
-              className="text-warm-500 dark:text-neutral-400"
-              style={{ fontFamily: "Manrope_500Medium", fontSize: 12, ...textStartStyle(isRTL) }}
-            >
+            <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(12, "medium", { dir: isRTL })}>
               {completion.reason === "short"
                 ? interpolate(s.journeyMoreToComplete, { n: formatNumber(completion.remaining, uiLanguage) })
                 : interpolate(s.journeyOverLimit, {
@@ -507,15 +446,7 @@ function ReflectionJourneyInner() {
 
         {visibleError ? (
           <View accessibilityRole="alert" className="mt-3 items-center gap-3" style={{ ...rowStyle, flexWrap: "wrap" }}>
-            <Text
-              style={{
-                flexShrink: 1,
-                fontFamily: "Manrope_500Medium",
-                fontSize: 12,
-                color: errorColor,
-                ...textStartStyle(isRTL),
-              }}
-            >
+            <Text style={[manropeStyle(12, "medium", { dir: isRTL, color: errorColor }), { flexShrink: 1 }]}>
               {s.reflectionJourneySaveFailed}
             </Text>
             <Button
@@ -523,11 +454,8 @@ function ReflectionJourneyInner() {
               onPress={() => void save(visibleError.kind)}
               disabled={pending !== null}
               className={outlineClass}
-            >
-              <Text className="text-charcoal dark:text-neutral-100" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>
-                {s.reflectionJourneyRetry}
-              </Text>
-            </Button>
+              label={s.reflectionJourneyRetry}
+            />
           </View>
         ) : null}
 
@@ -535,11 +463,7 @@ function ReflectionJourneyInner() {
           <View className="mt-4 rounded-3xl bg-primary-accent/10 dark:bg-primary-bright/10 px-4 py-4 gap-3">
             <View className="items-center gap-2" style={rowStyle}>
               <Check size={16} color={accent} />
-              <Text
-                accessibilityLiveRegion="polite"
-                className="text-charcoal dark:text-neutral-100"
-                style={{ fontFamily: "Manrope_700Bold", fontSize: 14, ...textStartStyle(isRTL) }}
-              >
+              <Text accessibilityLiveRegion="polite" className="text-charcoal dark:text-neutral-100" style={manropeStyle(14, "bold", { dir: isRTL })}>
                 {s.reflectionJourneyCompletedToast}
               </Text>
             </View>
@@ -548,7 +472,7 @@ function ReflectionJourneyInner() {
                 <Button variant="outline" onPress={() => selectLevel(nextLevel.id)} className={outlineClass}>
                   <View className="items-center gap-2" style={rowStyle}>
                     <Sparkles size={14} color={accent} />
-                    <Text className="text-charcoal dark:text-neutral-100" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>
+                    <Text className="text-charcoal dark:text-neutral-100" style={manropeStyle(13, "semibold")}>
                       {s.reflectionJourneyOpenNext}
                     </Text>
                   </View>
@@ -563,11 +487,8 @@ function ReflectionJourneyInner() {
                 onPress={() => void save("complete")}
                 disabled={pending !== null || !dirty || !completion.ok}
                 className={isWide ? "flex-1" : ""}
-              >
-                <Text className="text-white" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }}>
-                  {pending === "complete" ? s.saving : s.journeySaveChanges}
-                </Text>
-              </Button>
+                label={pending === "complete" ? s.saving : s.journeySaveChanges}
+              />
             ) : (
               <>
                 <Button
@@ -575,20 +496,14 @@ function ReflectionJourneyInner() {
                   onPress={() => void save("draft")}
                   disabled={pending !== null}
                   className={`${outlineClass} ${isWide ? "flex-1" : ""}`}
-                >
-                  <Text className="text-charcoal dark:text-neutral-100" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }}>
-                    {pending === "draft" ? s.saving : s.reflectionJourneySaveDraft}
-                  </Text>
-                </Button>
+                  label={pending === "draft" ? s.saving : s.reflectionJourneySaveDraft}
+                />
                 <Button
                   onPress={() => void save("complete")}
                   disabled={pending !== null || !completion.ok}
                   className={isWide ? "flex-1" : ""}
-                >
-                  <Text className="text-white" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }}>
-                    {pending === "complete" ? s.saving : s.reflectionJourneySaveComplete}
-                  </Text>
-                </Button>
+                  label={pending === "complete" ? s.saving : s.reflectionJourneySaveComplete}
+                />
               </>
             )}
           </View>
@@ -612,28 +527,18 @@ function ReflectionJourneyInner() {
           {journeyComplete ? (
             <View className="items-center gap-2" style={rowStyle}>
               <Sparkles size={16} color={accent} />
-              <Text
-                className="text-charcoal dark:text-neutral-100"
-                style={{ fontFamily: "Manrope_700Bold", fontSize: 15, ...textStartStyle(isRTL) }}
-              >
+              <Text className="text-charcoal dark:text-neutral-100" style={manropeStyle(15, "bold", { dir: isRTL })}>
                 {s.journeyFinished}
               </Text>
             </View>
           ) : (
             <>
-              <Text
-                className="text-warm-500 dark:text-neutral-400"
-                style={{ fontFamily: "Manrope_500Medium", fontSize: 13, ...textStartStyle(isRTL) }}
-              >
+              <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(13, "medium", { dir: isRTL })}>
                 {interpolate(s.journeyLevelsLeft, { n: formatNumber(levels.length - completedCount, uiLanguage) })}
               </Text>
               {firstUnfinished && firstUnfinished.id !== selectedLevel.id ? (
                 <View style={rowStyle}>
-                  <Button variant="outline" onPress={() => selectLevel(firstUnfinished.id)} className={outlineClass}>
-                    <Text className="text-charcoal dark:text-neutral-100" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>
-                      {s.journeyOpenUnfinished}
-                    </Text>
-                  </Button>
+                  <Button variant="outline" onPress={() => selectLevel(firstUnfinished.id)} className={outlineClass} label={s.journeyOpenUnfinished} />
                 </View>
               ) : null}
             </>
@@ -678,24 +583,14 @@ function ReflectionJourneyInner() {
                 >
                   {s.reflectionJourneyTitle}
                 </Text>
-                <Text
-                  className="text-warm-500 dark:text-neutral-400 mt-1"
-                  style={{ fontFamily: "Manrope_600SemiBold", fontSize: 12, ...textStartStyle(isRTL) }}
-                >
+                <Text className="text-warm-500 dark:text-neutral-400 mt-1" style={manropeStyle(12, "semibold", { dir: isRTL })}>
                   {currentCountLabel}
                 </Text>
-                <Text
-                  className="text-warm-500 dark:text-neutral-400 mt-1"
-                  style={{ fontFamily: "Manrope_400Regular", fontSize: 13, lineHeight: 21, ...textStartStyle(isRTL) }}
-                >
+                <Text className="text-warm-500 dark:text-neutral-400 mt-1" style={manropeStyle(13, "regular", { dir: isRTL, lineHeight: 21 })}>
                   {s.reflectionJourneySubtitle}
                 </Text>
               </View>
-              <Button variant="ghost" onPress={leave}>
-                <Text className="text-charcoal dark:text-neutral-200" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>
-                  {s.tabHome}
-                </Text>
-              </Button>
+              <Button variant="ghost" onPress={leave} label={s.tabHome} />
             </View>
           </View>
 
@@ -845,25 +740,14 @@ function LevelPill({
         transform: [{ scale: pressed ? 0.99 : 1 }],
       })}
     >
-      <Text
-        className="text-charcoal dark:text-neutral-100"
-        style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14, ...textStartStyle(isRTL) }}
-        numberOfLines={2}
-      >
+      <Text className="text-charcoal dark:text-neutral-100" style={manropeStyle(14, "semibold", { dir: isRTL })} numberOfLines={2}>
         {title}
       </Text>
-      <View
-        className="mt-0.5 items-center gap-1.5"
-        style={{ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row" }}
-      >
-        <Text style={{ fontFamily: "Manrope_500Medium", fontSize: 11, color: muted }}>
-          {formatNumber(level.order, uiLanguage)}
-        </Text>
+      <View className="mt-0.5 items-center gap-1.5" style={mirroredRowStyle(isRTL)}>
+        <Text style={manropeStyle(11, "medium", { color: muted })}>{formatNumber(level.order, uiLanguage)}</Text>
         {level.status === "completed" ? <Check size={13} color={accent} /> : null}
         {level.status === "draft" ? <PencilLine size={13} color={muted} /> : null}
-        {isNext ? (
-          <Text style={{ fontFamily: "Manrope_600SemiBold", fontSize: 11, color: accent }}>{s.journeyNextMarker}</Text>
-        ) : null}
+        {isNext ? <Text style={manropeStyle(11, "semibold", { color: accent })}>{s.journeyNextMarker}</Text> : null}
       </View>
     </Pressable>
   );
@@ -872,29 +756,19 @@ function LevelPill({
 /** Draft and Completed are the only status badges; Next is a separate recommendation marker. */
 function StatusBadge({ status, isNext }: { status: ReflectionJourneyLevelListItem["status"]; isNext: boolean }) {
   const s = useStrings();
-  if (status === "completed") {
-    return (
-      <View className="rounded-full px-3 py-1.5 bg-primary-accent/10 dark:bg-primary-bright/10">
-        <Text className="text-primary-accent dark:text-primary-bright" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 11 }}>
-          {s.reflectionJourneyStatusCompleted}
-        </Text>
-      </View>
-    );
-  }
-  if (status === "draft") {
-    return (
-      <View className="rounded-full px-3 py-1.5 bg-gold/20">
-        <Text className="text-gold-dark dark:text-gold" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 11 }}>
-          {s.reflectionJourneyStatusDraft}
-        </Text>
-      </View>
-    );
-  }
-  if (!isNext) return null;
+  const badge =
+    status === "completed"
+      ? { box: "bg-primary-accent/10 dark:bg-primary-bright/10", text: "text-primary-accent dark:text-primary-bright", label: s.reflectionJourneyStatusCompleted }
+      : status === "draft"
+        ? { box: "bg-gold/20", text: "text-gold-dark dark:text-gold", label: s.reflectionJourneyStatusDraft }
+        : isNext
+          ? { box: "border border-primary-accent dark:border-primary-bright", text: "text-primary-accent dark:text-primary-bright", label: s.journeyNextMarker }
+          : null;
+  if (!badge) return null;
   return (
-    <View className="rounded-full px-3 py-1.5 border border-primary-accent dark:border-primary-bright">
-      <Text className="text-primary-accent dark:text-primary-bright" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 11 }}>
-        {s.journeyNextMarker}
+    <View className={`rounded-full px-3 py-1.5 ${badge.box}`}>
+      <Text className={badge.text} style={manropeStyle(11, "semibold")}>
+        {badge.label}
       </Text>
     </View>
   );

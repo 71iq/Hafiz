@@ -27,7 +27,7 @@ import { stripArabicDiacritics } from "@/lib/arabic";
 import { useSettings } from "@/lib/settings/context";
 import { State } from "@/lib/fsrs/scheduler";
 import { VIEWPORT_BREAKPOINTS } from "@/lib/ui/viewport";
-import { textStartStyle, inputTextStartStyle } from "@/lib/ui/direction";
+import { manropeStyle } from "@/lib/ui/direction";
 import { useOpenMushaf } from "@/lib/navigation/open-mushaf";
 import type { DeepLinkTarget } from "@/lib/deep-link";
 
@@ -249,11 +249,7 @@ export function DeckCardsSheet({ visible, deckId, deckTitle, onClose, onChanged 
         }}
       >
         <Text
-          style={{
-            color: selected ? "#fff" : isDark ? "#d4d4d4" : "#6e5a47",
-            fontFamily: "Manrope_600SemiBold",
-            fontSize: 12,
-          }}
+          style={manropeStyle(12, "semibold", { color: selected ? "#fff" : isDark ? "#d4d4d4" : "#6e5a47" })}
         >
           {getFilterLabel(value, s)}
         </Text>
@@ -276,12 +272,7 @@ export function DeckCardsSheet({ visible, deckId, deckTitle, onClose, onChanged 
                 placeholder={s.deckCardsSearchPlaceholder}
                 placeholderTextColor={isDark ? "#737373" : "#8B8178"}
                 className="min-h-11 flex-1 py-2 text-charcoal dark:text-neutral-100"
-                style={{
-                  fontFamily: "Manrope_400Regular",
-                  fontSize: 14,
-                  ...inputTextStartStyle(isRTL),
-                  writingDirection: isRTL ? "rtl" : "ltr",
-                }}
+                style={manropeStyle(14, "regular", { dir: isRTL, input: true })}
               />
             </View>
 
@@ -304,11 +295,7 @@ export function DeckCardsSheet({ visible, deckId, deckTitle, onClose, onChanged 
             </View>
 
             {error && !confirmAction && !dueTarget ? (
-              <Text
-                accessibilityRole="alert"
-                className="text-red-600 dark:text-red-400"
-                style={{ fontFamily: "Manrope_500Medium", fontSize: 13, ...textStartStyle(isRTL) }}
-              >
+              <Text accessibilityRole="alert" className="text-red-600 dark:text-red-400" style={manropeStyle(13, "medium", { dir: isRTL })}>
                 {error}
               </Text>
             ) : null}
@@ -335,10 +322,7 @@ export function DeckCardsSheet({ visible, deckId, deckTitle, onClose, onChanged 
               </ScrollView>
             )}
             {!loading && !loadError && filteredCards.length > 0 ? (
-              <Text
-                className="text-warm-500 dark:text-neutral-400"
-                style={{ fontFamily: "Manrope_500Medium", fontSize: 12, textAlign: "center", writingDirection: isRTL ? "rtl" : "ltr" }}
-              >
+              <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(12, "medium", { dir: isRTL, align: "center" })}>
                 {interpolate(s.deckCardsShowing, {
                   shown: formatNumber(shownCards.length, language),
                   total: formatNumber(filteredCards.length, language),
@@ -351,7 +335,7 @@ export function DeckCardsSheet({ visible, deckId, deckTitle, onClose, onChanged 
                 onPress={() => setPaging({ key: pageKey, count: shownCount + DECK_CARDS_PAGE })}
                 className="items-center rounded-2xl bg-surface-low dark:bg-surface-dark-low py-3"
               >
-                <Text className="text-primary-accent dark:text-primary-bright" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>
+                <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(13, "semibold")}>
                   {interpolate(s.deckCardsShowMore, { count: formatNumber(hiddenCount, language) })}
                 </Text>
               </Pressable>
@@ -417,21 +401,27 @@ export function DeckCardsSheet({ visible, deckId, deckTitle, onClose, onChanged 
     if (loadError) {
       return (
         <View className="items-center gap-2 border-t border-warm-200 px-4 py-8 dark:border-neutral-800" accessibilityRole="alert">
-          <Text
-            className="text-center text-red-600 dark:text-red-400"
-            style={{ fontFamily: "Manrope_500Medium", fontSize: 14, writingDirection: isRTL ? "rtl" : "ltr" }}
-          >
+          <Text className="text-center text-red-600 dark:text-red-400" style={manropeStyle(14, "medium", { dir: isRTL, align: "center" })}>
             {loadError}
           </Text>
           <Pressable onPress={() => void loadCards()} accessibilityRole="button" className="min-h-11 justify-center rounded-full px-4">
-            <Text className="text-primary-accent dark:text-primary-bright" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>
+            <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(13, "semibold")}>
               {s.decksTryAgain}
             </Text>
           </Pressable>
         </View>
       );
     }
-    if (tableMessage) return <TableMessage text={tableMessage} isRTL={isRTL} />;
+    if (tableMessage) {
+      return (
+        <Text
+          className="border-t border-warm-200 px-4 py-8 text-center text-warm-500 dark:border-neutral-800 dark:text-neutral-400"
+          style={manropeStyle(14, "medium", { dir: isRTL, align: "center" })}
+        >
+          {tableMessage}
+        </Text>
+      );
+    }
     return shownCards.map((card) => (
       <DeckCardRow
         key={card.id}
@@ -439,10 +429,7 @@ export function DeckCardsSheet({ visible, deckId, deckTitle, onClose, onChanged 
         stacked={isStacked}
         busy={busyId === card.id}
         failed={failed?.cardId === card.id ? failed.retry : null}
-        isRTL={isRTL}
-        isDark={isDark}
         rowFlexStyle={rowFlexStyle}
-        s={s}
         onDelete={() => {
           setError(null);
           setConfirmAction({ type: "delete", card });
@@ -486,25 +473,29 @@ export function DeckCardsSheet({ visible, deckId, deckTitle, onClose, onChanged 
 function DeckCardsHeader({ isRTL, s, rowFlexStyle }: { isRTL: boolean; s: UIStrings; rowFlexStyle: ViewStyle }) {
   return (
     <View className="items-center gap-3 bg-surface-low dark:bg-surface-dark-low px-3 py-2" style={rowFlexStyle}>
-      <HeaderCell label={s.deckCardsCardColumn} flex={1.45} isRTL={isRTL} />
-      <HeaderCell label={s.deckCardsDueColumn} flex={0.72} isRTL={isRTL} />
-      <HeaderCell label={s.deckCardsStateColumn} flex={0.72} isRTL={isRTL} />
+      {([
+        [s.deckCardsCardColumn, 1.45],
+        [s.deckCardsDueColumn, 0.72],
+        [s.deckCardsStateColumn, 0.72],
+      ] as const).map(([label, flex]) => (
+        <Text key={label} className="text-warm-500 dark:text-neutral-400" style={[manropeStyle(11, "bold", { dir: isRTL }), { flex }]} numberOfLines={1}>
+          {label}
+        </Text>
+      ))}
       <View style={{ width: 44 }} />
     </View>
   );
 }
 
-function HeaderCell({ label, flex, isRTL }: { label: string; flex: number; isRTL: boolean }) {
-  return (
-    <Text
-      className="text-warm-500 dark:text-neutral-400"
-      style={{ flex, fontFamily: "Manrope_700Bold", fontSize: 11, ...textStartStyle(isRTL) }}
-      numberOfLines={1}
-    >
-      {label}
-    </Text>
-  );
-}
+type DeckCardHandlers = {
+  onOpenInMushaf?: () => void;
+  onToggleMark: () => void;
+  onToggleSuspend: () => void;
+  onToggleBury: () => void;
+  onSetDueDate: () => void;
+  onReset: () => void;
+  onDelete: () => void;
+};
 
 /**
  * Open in Mushaf first, then Mark, Suspend, Bury, Set Due Date, then (after a divider) Reset and the
@@ -513,15 +504,7 @@ function HeaderCell({ label, flex, isRTL }: { label: string; flex: number; isRTL
 function deckCardMenuItems(
   card: Pick<DeckCardListItem, "marked_at" | "suspended_at" | "buried_until" | "isVirtual">,
   s: UIStrings,
-  handlers: {
-    onOpenInMushaf?: () => void;
-    onToggleMark: () => void;
-    onToggleSuspend: () => void;
-    onToggleBury: () => void;
-    onSetDueDate: () => void;
-    onReset: () => void;
-    onDelete: () => void;
-  },
+  handlers: DeckCardHandlers,
 ): DropdownMenuItem[] {
   const isBuried = !!card.buried_until && card.buried_until > new Date().toISOString();
   return [
@@ -586,63 +569,30 @@ function DeckCardRow({
   stacked,
   busy,
   failed,
-  isRTL,
-  isDark,
   rowFlexStyle,
-  s,
-  onDelete,
-  onReset,
-  onToggleMark,
-  onToggleSuspend,
-  onToggleBury,
-  onSetDueDate,
-  onOpenInMushaf,
-}: {
+  ...handlers
+}: DeckCardHandlers & {
   card: DeckCardListItem;
   stacked: boolean;
   busy: boolean;
   /** Retry for this row's failed action, shown as a red line and a Try again link. */
   failed: (() => void) | null;
-  isRTL: boolean;
-  isDark: boolean;
   rowFlexStyle: ViewStyle;
-  s: UIStrings;
-  onDelete: () => void;
-  onReset: () => void;
-  onToggleMark: () => void;
-  onToggleSuspend: () => void;
-  onToggleBury: () => void;
-  onSetDueDate: () => void;
-  onOpenInMushaf?: () => void;
 }) {
+  const { isRTL, isDark } = useSettings();
+  const s = useStrings();
   const language = isRTL ? "ar" : "en";
-  const menuItems = deckCardMenuItems(card, s, {
-    onOpenInMushaf,
-    onToggleMark,
-    onToggleSuspend,
-    onToggleBury,
-    onSetDueDate,
-    onReset,
-    onDelete,
-  });
+  const menuItems = deckCardMenuItems(card, s, handlers);
   const due = formatCardDueDay(card.due, language, { today: s.cardDueToday, tomorrow: s.cardDueTomorrow });
   const failureStyle: ViewStyle = failed
     ? { [isRTL ? "borderRightWidth" : "borderLeftWidth"]: 3, [isRTL ? "borderRightColor" : "borderLeftColor"]: isDark ? "#f87171" : "#dc2626" }
     : {};
   const titleNode = (
     <View style={{ flex: stacked ? 1 : 1.45, minWidth: 0 }}>
-      <Text
-        className="text-charcoal dark:text-neutral-100"
-        style={{ fontFamily: "Manrope_700Bold", fontSize: 13, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-        numberOfLines={stacked ? 2 : 1}
-      >
+      <Text className="text-charcoal dark:text-neutral-100" style={manropeStyle(13, "bold", { dir: isRTL })} numberOfLines={stacked ? 2 : 1}>
         {isRTL ? card.titleAr : card.title}
       </Text>
-      <Text
-        className="text-warm-500 dark:text-neutral-400"
-        style={{ fontFamily: "Manrope_400Regular", fontSize: 11, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-        numberOfLines={1}
-      >
+      <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(11, "regular", { dir: isRTL })} numberOfLines={1}>
         {(isRTL ? card.subtitleAr : card.subtitle) || card.reference}
       </Text>
     </View>
@@ -652,49 +602,44 @@ function DeckCardRow({
       <DropdownMenu triggerLabel={s.cardActionsTitle} disabled={busy} items={menuItems} isRTL={isRTL} />
     </View>
   );
-  const retry = failed ? (
-    <Pressable onPress={failed} accessibilityRole="button" className="min-h-11 justify-center" style={{ alignSelf: isRTL ? "flex-end" : "flex-start" }}>
-      <Text className="text-red-600 dark:text-red-400" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 12, textDecorationLine: "underline" }}>
-        {s.decksTryAgain}
-      </Text>
-    </Pressable>
-  ) : null;
-
-  if (stacked) {
-    return (
-      <View className="gap-1 border-t border-warm-200 dark:border-neutral-800 px-3 py-2" style={{ opacity: busy ? 0.55 : 1, ...failureStyle }}>
+  return (
+    <View className={`${stacked ? "gap-1 " : ""}border-t border-warm-200 dark:border-neutral-800 px-3 py-2`} style={{ opacity: busy ? 0.55 : 1, ...failureStyle }}>
+      {stacked ? (
+        <>
+          <View className="items-center gap-3" style={rowFlexStyle}>
+            {titleNode}
+            {menu}
+          </View>
+          <View className="items-center gap-3" style={rowFlexStyle}>
+            <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(12, "medium")}>
+              {due}
+            </Text>
+            <StatePill state={card.state} isDark={isDark} s={s} />
+          </View>
+        </>
+      ) : (
         <View className="items-center gap-3" style={rowFlexStyle}>
           {titleNode}
-          {menu}
-        </View>
-        <View className="items-center gap-3" style={rowFlexStyle}>
-          <Text className="text-warm-500 dark:text-neutral-400" style={{ fontFamily: "Manrope_500Medium", fontSize: 12 }}>
+          <Text
+            className="text-warm-500 dark:text-neutral-400"
+            style={[manropeStyle(11, "medium", { dir: isRTL }), { flex: 0.72 }]}
+            numberOfLines={1}
+          >
             {due}
           </Text>
-          <StatePill state={card.state} isDark={isDark} s={s} />
+          <View style={{ flex: 0.72, alignItems: isRTL ? "flex-end" : "flex-start" }}>
+            <StatePill state={card.state} isDark={isDark} s={s} />
+          </View>
+          {menu}
         </View>
-        {retry}
-      </View>
-    );
-  }
-
-  return (
-    <View className="border-t border-warm-200 dark:border-neutral-800 px-3 py-2" style={{ opacity: busy ? 0.55 : 1, ...failureStyle }}>
-      <View className="items-center gap-3" style={rowFlexStyle}>
-        {titleNode}
-        <Text
-          className="text-warm-500 dark:text-neutral-400"
-          style={{ flex: 0.72, fontFamily: "Manrope_500Medium", fontSize: 11, ...textStartStyle(isRTL) }}
-          numberOfLines={1}
-        >
-          {due}
-        </Text>
-        <View style={{ flex: 0.72, alignItems: isRTL ? "flex-end" : "flex-start" }}>
-          <StatePill state={card.state} isDark={isDark} s={s} />
-        </View>
-        {menu}
-      </View>
-      {retry}
+      )}
+      {failed ? (
+        <Pressable onPress={failed} accessibilityRole="button" className="min-h-11 justify-center" style={{ alignSelf: isRTL ? "flex-end" : "flex-start" }}>
+          <Text className="text-red-600 dark:text-red-400" style={[manropeStyle(12, "semibold"), { textDecorationLine: "underline" }]}>
+            {s.decksTryAgain}
+          </Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -709,35 +654,28 @@ function StatePill({ state, isDark, s }: { state: number; isDark: boolean; s: UI
   const token = cardStateColor(state, isDark);
   return (
     <View className="rounded-full px-2 py-1" style={{ backgroundColor: token.fill }}>
-      <Text style={{ color: token.onFill, fontFamily: "Manrope_700Bold", fontSize: 10 }} numberOfLines={1}>
+      <Text style={manropeStyle(10, "bold", { color: token.onFill })} numberOfLines={1}>
         {labels[state] ?? labels[State.New]}
       </Text>
     </View>
   );
 }
 
-function TableMessage({ text, isRTL }: { text: string; isRTL: boolean }) {
-  return (
-    <Text
-      className="border-t border-warm-200 px-4 py-8 text-center text-warm-500 dark:border-neutral-800 dark:text-neutral-400"
-      style={{ fontFamily: "Manrope_500Medium", fontSize: 14, writingDirection: isRTL ? "rtl" : "ltr" }}
-    >
-      {text}
-    </Text>
-  );
-}
+const FILTER_LABEL_KEYS: Record<Filter, keyof UIStrings> = {
+  all: "deckCardsFilterAll",
+  due: "deckCardsFilterDue",
+  scheduled: "deckCardsFilterScheduled",
+  new: "deckCardsFilterNew",
+  learning: "deckCardsFilterLearning",
+  review: "deckCardsFilterReview",
+  relearning: "deckCardsFilterRelearning",
+  marked: "deckCardsFilterMarked",
+  suspended: "deckCardsFilterSuspended",
+  buried: "deckCardsFilterBuried",
+};
 
 function getFilterLabel(filter: Filter, s: UIStrings): string {
-  if (filter === "due") return s.deckCardsFilterDue;
-  if (filter === "scheduled") return s.deckCardsFilterScheduled;
-  if (filter === "new") return s.deckCardsFilterNew;
-  if (filter === "learning") return s.deckCardsFilterLearning;
-  if (filter === "review") return s.deckCardsFilterReview;
-  if (filter === "relearning") return s.deckCardsFilterRelearning;
-  if (filter === "marked") return s.deckCardsFilterMarked;
-  if (filter === "suspended") return s.deckCardsFilterSuspended;
-  if (filter === "buried") return s.deckCardsFilterBuried;
-  return s.deckCardsFilterAll;
+  return s[FILTER_LABEL_KEYS[filter]];
 }
 
 function matchesCardFilter(card: DeckCardListItem, filter: Filter, now: string): boolean {

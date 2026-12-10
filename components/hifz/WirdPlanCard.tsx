@@ -12,6 +12,7 @@ import { interpolate } from "@/lib/i18n/useStrings";
 import { formatClockMinutesForDisplay } from "@/lib/notifications/clock";
 import { useSettings } from "@/lib/settings/context";
 import type { TodayPart } from "@/lib/study/today";
+import { manropeStyle } from "@/lib/ui/direction";
 import { mutedIconColor } from "@/lib/ui/theme-icons";
 
 type Props = {
@@ -53,7 +54,7 @@ export function WirdPlanCard({ wird, parts, deckTitle, secondLooksDue = 0, nextL
             <Sparkles size={18} color={accent} />
           </View>
           <View className="flex-1" style={{ gap: 4 }}>
-            <Text dir={dir} style={{ fontFamily: "Manrope_700Bold", fontSize: 15 }} className="text-charcoal dark:text-neutral-100">
+            <Text dir={dir} style={manropeStyle(15, "bold")} className="text-charcoal dark:text-neutral-100">
               {s.hifzSetupTitle}
             </Text>
             <Text dir={dir} variant="caption" style={{ lineHeight: 18 }}>
@@ -92,7 +93,7 @@ export function WirdPlanCard({ wird, parts, deckTitle, secondLooksDue = 0, nextL
       <MirroredRow dir={dir} className="items-center justify-between gap-3">
         <MirroredRow dir={dir} className="items-center gap-2">
           <BookOpenCheck size={18} color={accent} />
-          <Text dir={dir} style={{ fontFamily: "Manrope_700Bold", fontSize: 16 }} className="text-charcoal dark:text-neutral-100">
+          <Text dir={dir} style={manropeStyle(16, "bold")} className="text-charcoal dark:text-neutral-100">
             {complete ? s.hifzWirdComplete : s.hifzWirdTitle}
           </Text>
         </MirroredRow>
@@ -104,7 +105,7 @@ export function WirdPlanCard({ wird, parts, deckTitle, secondLooksDue = 0, nextL
       </MirroredRow>
 
       {complete ? (
-        <Text dir={dir} className="mt-1.5 text-warm-700 dark:text-neutral-400" style={{ fontFamily: "Manrope_500Medium", fontSize: 13, lineHeight: 19 }}>
+        <Text dir={dir} className="mt-1.5 text-warm-700 dark:text-neutral-400" style={manropeStyle(13, "medium", { lineHeight: 19 })}>
           {s.hifzWirdCompleteLine}
         </Text>
       ) : null}
@@ -143,12 +144,12 @@ export function WirdPlanCard({ wird, parts, deckTitle, secondLooksDue = 0, nextL
                 <Text
                   dir={dir}
                   className={`flex-1 ${part.done ? "text-warm-500 dark:text-neutral-400" : "text-charcoal dark:text-neutral-200"}`}
-                  style={{ fontFamily: "Manrope_500Medium", fontSize: 13 }}
+                  style={manropeStyle(13, "medium")}
                 >
                   {label}
                 </Text>
                 {count ? (
-                  <Text dir={dir} className="text-warm-600 dark:text-neutral-400" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>
+                  <Text dir={dir} className="text-warm-600 dark:text-neutral-400" style={manropeStyle(13, "semibold")}>
                     {count}
                   </Text>
                 ) : null}
@@ -159,7 +160,7 @@ export function WirdPlanCard({ wird, parts, deckTitle, secondLooksDue = 0, nextL
       ) : null}
 
       {wird.todo.length > 0 ? (
-        <Text dir={dir} className="mt-3 text-warm-500 dark:text-neutral-400" style={{ fontFamily: "Manrope_500Medium", fontSize: 13 }}>
+        <Text dir={dir} className="mt-3 text-warm-500 dark:text-neutral-400" style={manropeStyle(13, "medium")}>
           {interpolate(s.hifzPagesLeft, {
             pages: formatPages(wird.todo.length, language),
             minutes: formatMinutes(Math.max(1, Math.round(wird.remainingMinutes)), language),
@@ -204,12 +205,12 @@ export function WirdPlanCard({ wird, parts, deckTitle, secondLooksDue = 0, nextL
           <MirroredRow dir={dir} className="items-center justify-between gap-3">
             <MirroredRow dir={dir} className="flex-shrink items-center gap-2">
               <Eye size={15} color={accent} />
-              <Text dir={dir} style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }} className="flex-shrink text-charcoal dark:text-neutral-200">
+              <Text dir={dir} style={manropeStyle(13, "semibold")} className="flex-shrink text-charcoal dark:text-neutral-200">
                 {secondLookLabel}
               </Text>
             </MirroredRow>
             <MirroredRow dir={dir} className="items-center gap-1">
-              <Text style={{ fontFamily: "Manrope_700Bold", fontSize: 13, color: accentText }}>{s.hifzSecondLookAction}</Text>
+              <Text style={manropeStyle(13, "bold", { color: accentText })}>{s.hifzSecondLookAction}</Text>
               <Chevron size={16} color={accentText} />
             </MirroredRow>
           </MirroredRow>
@@ -220,7 +221,7 @@ export function WirdPlanCard({ wird, parts, deckTitle, secondLooksDue = 0, nextL
       {secondLooksDue === 0 && nextLookAt ? (
         <MirroredRow dir={dir} className="mt-3 items-center gap-2">
           <Eye size={14} color={muted} />
-          <Text dir={dir} className="text-warm-700 dark:text-neutral-400" style={{ fontFamily: "Manrope_500Medium", fontSize: 13 }}>
+          <Text dir={dir} className="text-warm-700 dark:text-neutral-400" style={manropeStyle(13, "medium")}>
             {interpolate(s.hifzSecondLookLater, {
               time: formatClockMinutesForDisplay(nextLookAt.getHours() * 60 + nextLookAt.getMinutes(), language),
             })}

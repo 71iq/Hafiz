@@ -13,7 +13,7 @@ import { PUBLIC_PAGE_FROM_SETTINGS } from "@/lib/public-pages/content";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { ToggleGroup } from "@/components/ui/ToggleGroup";
-import { SwitchRow, SwitchTrack } from "@/components/ui/Switch";
+import { SwitchRow } from "@/components/ui/Switch";
 import { ReadingStepper } from "@/components/settings/ReadingStepper";
 import { SettingsLinkRow } from "@/components/settings/SettingsLinkRow";
 import { Toast } from "@/components/ui/Toast";
@@ -86,7 +86,8 @@ import * as WebBrowser from "expo-web-browser";
 import { captureAuthReturn } from "@/lib/auth/return-origin";
 import { toArabicNumber } from "@/lib/arabic";
 import { SETTINGS_CONTENT_MAX_WIDTH, SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
-import { textStartStyle, textEndStyle } from "@/lib/ui/direction";
+import { manropeStyle, rtlTextStyle, textStartStyle, textEndStyle } from "@/lib/ui/direction";
+import { useAsyncValue } from "@/lib/ui/use-async-load";
 import { ProfileIdentity } from "@/components/profile/ProfileIdentity";
 import {
   quranPageFontName,
@@ -189,24 +190,30 @@ export default function SettingsScreen() {
   const currentReciter = getReciterById(recitationId);
   const { user, profile, isLoading: authLoading, signOut } = useAuthStore();
   // 6.9: links show only where the server has links_enabled on.
-  const [linksOn, setLinksOn] = useState(false);
+  const linksOn = useAsyncValue("links", linksEnabled, false);
   const [linksOpen, setLinksOpen] = useState(false);
-  useEffect(() => {
-    let live = true;
-    void linksEnabled().then((on) => {
-      if (live) setLinksOn(on);
-    });
-    return () => {
-      live = false;
-    };
-  }, []);
   // Never derive a name from the email; a fallback profile reads "Hafiz user" until the real one loads.
   const accountName = profile?.display_name || profile?.username || (user ? s.navigationHafizUser : s.authProfile);
   // The sign-out confirmation names the account as the person signed in with it.
   const accountIdentity = user?.email || profile?.username || s.authProfile;
   const fontSizeUsesFittedPageSize = viewMode === "page" && pageScroll === "horizontal";
   const resolvedThemeLabel = effectiveTheme === "white" ? s.themeWhite : effectiveTheme === "beige" ? s.themeBeige : effectiveTheme === "dark" ? s.themeDark : s.themeAmoled;
-  const [quranPreview, setQuranPreview] = useState<QuranPreviewAyah | null>(null);
+  const quranPreview = useAsyncValue<QuranPreviewAyah | null>(
+    "preview",
+    async () => {
+      const row = await db.getFirstAsync<{ text_qcf2: string; v2_page: number }>(
+        "SELECT text_qcf2, v2_page FROM quran_text WHERE surah = ? AND ayah = ?",
+        [SETTINGS_QURAN_PREVIEW_SURAH, SETTINGS_QURAN_PREVIEW_AYAH],
+      );
+      const tokens = row?.text_qcf2.split(/\s+/).filter(Boolean) ?? [];
+      const marker = tokens[tokens.length - 1];
+      const words = tokens.slice(0, -1).slice(-8);
+      return row && marker && words.length > 0 ? { v2Page: row.v2_page, tokens: [...words, marker] } : null;
+    },
+    null,
+    "[Settings] Failed to load Quran preview:",
+    db,
+  );
   const quranPreviewFontReady = useQuranPageFontReady(quranRenderFontStyle, quranPreview?.v2Page);
   const fontSizeLevelLabel = isRTL ? toArabicNumber(fontSizeIndex + 1) : String(fontSizeIndex + 1);
   const fontSizeTotalLabel = isRTL ? toArabicNumber(FONT_SIZE_STEPS.length) : String(FONT_SIZE_STEPS.length);
@@ -323,27 +330,17 @@ export default function SettingsScreen() {
   // A failed settings write has already reverted to the last saved choice; say so once.
   useEffect(() => subscribeSettingSaveFailed(() => setToast(s.settingSaveFailed)), [s.settingSaveFailed]);
 
-  useEffect(() => {
-    let cancelled = false;
-    db.getFirstAsync<{ text_qcf2: string; v2_page: number }>(
-      "SELECT text_qcf2, v2_page FROM quran_text WHERE surah = ? AND ayah = ?",
-      [SETTINGS_QURAN_PREVIEW_SURAH, SETTINGS_QURAN_PREVIEW_AYAH],
-    )
-      .then((row) => {
-        if (cancelled) return;
-        const tokens = row?.text_qcf2.split(/\s+/).filter(Boolean) ?? [];
-        const marker = tokens[tokens.length - 1];
-        const words = tokens.slice(0, -1).slice(-8);
-        setQuranPreview(row && marker && words.length > 0 ? { v2Page: row.v2_page, tokens: [...words, marker] } : null);
-      })
-      .catch((err) => {
-        console.warn("[Settings] Failed to load Quran preview:", err);
-        if (!cancelled) setQuranPreview(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [db]);
+  const qfSyncMessage = useCallback(
+    (status: string) =>
+      status === "synced"
+        ? s.qfSyncComplete
+        : status === "needs_reauth"
+          ? s.qfNeedsReauth
+          : status === "failed"
+            ? s.qfSyncFailed
+            : s.qfFinishConnection,
+    [s.qfFinishConnection, s.qfNeedsReauth, s.qfSyncComplete, s.qfSyncFailed],
+  );
 
   useEffect(() => {
     const qf = Array.isArray(params.qf) ? params.qf[0] : params.qf;
@@ -380,15 +377,7 @@ export default function SettingsScreen() {
           if (status === "connected") {
             const result = await runInitialQfUserSync(db);
             if (!isCurrent()) return;
-            setQfMessage(
-              result.status === "synced"
-                ? s.qfSyncComplete
-                : result.status === "failed"
-                  ? s.qfSyncFailed
-                  : result.status === "needs_reauth"
-                    ? s.qfNeedsReauth
-                    : s.qfFinishConnection,
-            );
+            setQfMessage(qfSyncMessage(result.status));
           } else {
             setQfMessage(s.qfFinishConnection);
           }
@@ -400,19 +389,7 @@ export default function SettingsScreen() {
       }
     };
     finishCallback().catch(console.warn);
-  }, [
-    captureAccount,
-    db,
-    params.qf,
-    params.qf_error,
-    refreshQfStatus,
-    router,
-    sectionParam,
-    s.qfFinishConnection,
-    s.qfSyncComplete,
-    s.qfSyncFailed,
-    s.qfNeedsReauth,
-  ]);
+  }, [captureAccount, db, params.qf, params.qf_error, qfSyncMessage, refreshQfStatus, router, sectionParam, s.qfFinishConnection, s.qfSyncFailed]);
 
   // The account leaves the screen at once; the server request that ends the session runs behind it.
   const handleLogout = useCallback(() => {
@@ -477,21 +454,13 @@ export default function SettingsScreen() {
       if (!isCurrentAccount()) return;
       await refreshQfStatus();
       if (!isCurrentAccount()) return;
-      setQfMessage(
-        result.status === "synced"
-          ? s.qfSyncComplete
-          : result.status === "needs_reauth"
-            ? s.qfNeedsReauth
-            : result.status === "failed"
-              ? s.qfSyncFailed
-              : s.qfFinishConnection,
-      );
+      setQfMessage(qfSyncMessage(result.status));
     } catch (err) {
       if (isCurrentAccount()) setQfMessage(errorMessage(err) || s.qfSyncFailed);
     } finally {
       if (isCurrentAccount()) setQfBusy(false);
     }
-  }, [captureAccount, db, refreshQfStatus, s.qfFinishConnection, s.qfNeedsReauth, s.qfSyncComplete, s.qfSyncFailed]);
+  }, [captureAccount, db, qfSyncMessage, refreshQfStatus, s.qfSyncFailed]);
 
   const issueReporter = useIssueReporter(setToast);
   const openPublicPage = useCallback(
@@ -606,10 +575,7 @@ export default function SettingsScreen() {
                   ]}
                 />
               </SettingsControlRow>
-              <Text
-                className="-mt-2 text-warm-500 dark:text-neutral-400"
-                style={{ fontFamily: "Manrope_500Medium", fontSize: 12, lineHeight: 18, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-              >
+              <Text className="-mt-2 text-warm-500 dark:text-neutral-400" style={manropeStyle(12, "medium", { dir: isRTL, lineHeight: 18 })}>
                 {s.settingsViewModeHint}
               </Text>
 
@@ -625,10 +591,7 @@ export default function SettingsScreen() {
                 />
               </SettingsControlRow>
 
-              <Text
-                className="text-warm-400 dark:text-neutral-400"
-                style={{ fontFamily: "Manrope_500Medium", fontSize: 12, lineHeight: 18, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-              >
+              <Text className="text-warm-400 dark:text-neutral-400" style={manropeStyle(12, "medium", { dir: isRTL, lineHeight: 18 })}>
                 {classic.hint}
               </Text>
 
@@ -637,25 +600,7 @@ export default function SettingsScreen() {
                 hint={s.quranTajweedHint}
                 value={isTajweedStyle(quranFontStyle)}
                 onValueChange={(enabled) => setQuranFontStyle(styleForTajweed(enabled, quranFontStyle))}
-                className="items-center justify-between gap-3"
-                style={{ direction: isRTL ? "rtl" : "ltr", flexDirection: "row", minHeight: 44 }}
-              >
-                <View className="min-w-0 flex-1">
-                  <Text
-                    className="mb-1 text-charcoal dark:text-neutral-200"
-                    style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-                  >
-                    {s.quranFontV4Tajweed}
-                  </Text>
-                  <Text
-                    className="text-warm-400 dark:text-neutral-400"
-                    style={{ fontFamily: "Manrope_500Medium", fontSize: 12, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-                  >
-                    {s.quranTajweedHint}
-                  </Text>
-                </View>
-                <SwitchTrack value={isTajweedStyle(quranFontStyle)} />
-              </SwitchRow>
+              />
 
               {Platform.OS === "web" && quranRenderFontStyle !== "qcf2" && (
                 <SettingsControlRow label={s.quranMarkerStyleLabel} isRTL={isRTL}>
@@ -684,20 +629,12 @@ export default function SettingsScreen() {
                 <View className="min-w-0 flex-1">
                   <Text
                     className={`text-charcoal dark:text-neutral-200 ${fontSizeUsesFittedPageSize ? "mb-1" : ""}`}
-                    style={{
-                      fontFamily: "Manrope_600SemiBold",
-                      fontSize: 14,
-                      ...textStartStyle(isRTL),
-                      writingDirection: isRTL ? "rtl" : "ltr",
-                    }}
+                    style={manropeStyle(14, "semibold", { dir: isRTL })}
                   >
                     {s.fontSizeLabel}
                   </Text>
                   {fontSizeUsesFittedPageSize && (
-                    <Text
-                      className="text-warm-500 dark:text-neutral-400"
-                      style={{ fontFamily: "Manrope_500Medium", fontSize: 12, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-                    >
+                    <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(12, "medium", { dir: isRTL })}>
                       {s.fontSizeFixedPageView}
                     </Text>
                   )}
@@ -773,35 +710,7 @@ export default function SettingsScreen() {
                 hint={s.hifzSimilarMarkSettingHint}
                 value={markSimilarVerses}
                 onValueChange={setMarkSimilarVerses}
-                className="items-center justify-between gap-3"
-                style={{ direction: isRTL ? "rtl" : "ltr", flexDirection: "row", minHeight: 44 }}
-              >
-                <View className="min-w-0 flex-1">
-                  <Text
-                    className="mb-1 text-charcoal dark:text-neutral-200"
-                    style={{
-                      fontFamily: "Manrope_600SemiBold",
-                      fontSize: 14,
-                      ...textStartStyle(isRTL),
-                      writingDirection: isRTL ? "rtl" : "ltr",
-                    }}
-                  >
-                    {s.hifzSimilarMarkSetting}
-                  </Text>
-                  <Text
-                    className="text-warm-400 dark:text-neutral-400"
-                    style={{
-                      fontFamily: "Manrope_500Medium",
-                      fontSize: 12,
-                      ...textStartStyle(isRTL),
-                      writingDirection: isRTL ? "rtl" : "ltr",
-                    }}
-                  >
-                    {s.hifzSimilarMarkSettingHint}
-                  </Text>
-                </View>
-                <SwitchTrack value={markSimilarVerses} />
-              </SwitchRow>
+              />
 
               {Platform.OS !== "web" && (
                 <SwitchRow
@@ -809,25 +718,7 @@ export default function SettingsScreen() {
                   hint={s.vibrationHint}
                   value={hapticsEnabled}
                   onValueChange={setHapticsEnabled}
-                  className="items-center justify-between gap-3"
-                  style={{ direction: isRTL ? "rtl" : "ltr", flexDirection: "row", minHeight: 44 }}
-                >
-                  <View className="min-w-0 flex-1">
-                    <Text
-                      className="mb-1 text-charcoal dark:text-neutral-200"
-                      style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-                    >
-                      {s.vibrationLabel}
-                    </Text>
-                    <Text
-                      className="text-warm-400 dark:text-neutral-400"
-                      style={{ fontFamily: "Manrope_500Medium", fontSize: 12, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-                    >
-                      {s.vibrationHint}
-                    </Text>
-                  </View>
-                  <SwitchTrack value={hapticsEnabled} />
-                </SwitchRow>
+                />
               )}
             </View>
           </Card>
@@ -1142,24 +1033,11 @@ export default function SettingsScreen() {
                   value={autoDownloadUpdates}
                   onValueChange={setAutoDownloadUpdates}
                   className="items-center justify-between gap-3 px-3 py-3"
-                  style={{ direction: isRTL ? "rtl" : "ltr", flexDirection: "row", minHeight: 44 }}
-                >
-                  <View className="min-w-0 flex-1">
-                    <Text
-                      className="mb-1 text-charcoal dark:text-neutral-100"
-                      style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-                    >
-                      {s.autoDownloadUpdatesLabel}
-                    </Text>
-                    <Text
-                      className="text-warm-400 dark:text-neutral-500"
-                      style={{ fontFamily: "Manrope_400Regular", fontSize: 12, lineHeight: 16, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-                    >
-                      {s.autoDownloadUpdatesHint}
-                    </Text>
-                  </View>
-                  <SwitchTrack value={autoDownloadUpdates} />
-                </SwitchRow>
+                  labelClassName="mb-1 text-charcoal dark:text-neutral-100"
+                  hintClassName="text-warm-400 dark:text-neutral-500"
+                  hintWeight="regular"
+                  hintLineHeight={16}
+                />
               ) : null}
               <SettingsLinkRow
                 icon={Sparkles}
@@ -1172,58 +1050,34 @@ export default function SettingsScreen() {
             </View>
           </Card>
 
-          <SectionLabel>{s.settingsAboutGroupHafiz}</SectionLabel>
-          <Card elevation="low" className="p-2 mb-8">
-            <View className="gap-1">
-              <SettingsLinkRow
-                icon={Info}
-                title={s.settingsAboutHafiz}
-                description={s.settingsAboutHafizDesc}
-                onPress={() => openPublicPage("about")}
-                isDark={isDark}
-                isRTL={isRTL}
-              />
-              <SettingsLinkRow
-                icon={FileText}
-                title={s.creditsSection}
-                description={s.settingsCreditsDesc}
-                onPress={() => openPublicPage("credits")}
-                isDark={isDark}
-                isRTL={isRTL}
-              />
-              <SettingsLinkRow
-                icon={ExternalLink}
-                title={s.settingsReportIssue}
-                description={s.settingsReportIssueDesc}
-                onPress={() => issueReporter.report()}
-                isDark={isDark}
-                isRTL={isRTL}
-                external
-              />
+          {[
+            {
+              title: s.settingsAboutGroupHafiz,
+              rows: [
+                { key: "about", icon: Info, title: s.settingsAboutHafiz, description: s.settingsAboutHafizDesc, onPress: () => openPublicPage("about") },
+                { key: "credits", icon: FileText, title: s.creditsSection, description: s.settingsCreditsDesc, onPress: () => openPublicPage("credits") },
+                { key: "issue", icon: ExternalLink, title: s.settingsReportIssue, description: s.settingsReportIssueDesc, onPress: () => issueReporter.report(), external: true },
+              ],
+            },
+            {
+              title: s.settingsAboutGroupLegal,
+              rows: [
+                { key: "privacy", icon: FileText, title: s.settingsPrivacyPolicy, description: s.settingsPrivacyPolicyDesc, onPress: () => openPublicPage("privacy") },
+                { key: "terms", icon: FileText, title: s.settingsTermsService, description: s.settingsTermsServiceDesc, onPress: () => openPublicPage("terms") },
+              ],
+            },
+          ].map((group) => (
+            <View key={group.title}>
+              <SectionLabel>{group.title}</SectionLabel>
+              <Card elevation="low" className="p-2 mb-8">
+                <View className="gap-1">
+                  {group.rows.map(({ key, ...row }) => (
+                    <SettingsLinkRow key={key} {...row} isDark={isDark} isRTL={isRTL} />
+                  ))}
+                </View>
+              </Card>
             </View>
-          </Card>
-
-          <SectionLabel>{s.settingsAboutGroupLegal}</SectionLabel>
-          <Card elevation="low" className="p-2 mb-8">
-            <View className="gap-1">
-              <SettingsLinkRow
-                icon={FileText}
-                title={s.settingsPrivacyPolicy}
-                description={s.settingsPrivacyPolicyDesc}
-                onPress={() => openPublicPage("privacy")}
-                isDark={isDark}
-                isRTL={isRTL}
-              />
-              <SettingsLinkRow
-                icon={FileText}
-                title={s.settingsTermsService}
-                description={s.settingsTermsServiceDesc}
-                onPress={() => openPublicPage("terms")}
-                isDark={isDark}
-                isRTL={isRTL}
-              />
-            </View>
-          </Card>
+          ))}
         </>
       )}
     </>
@@ -1252,12 +1106,7 @@ export default function SettingsScreen() {
         >
           <Text
             className="text-charcoal dark:text-neutral-100"
-            style={{
-              fontFamily: "NotoSerif_700Bold",
-              fontSize: isLaptop ? 32 : 28,
-              ...textStartStyle(isRTL),
-              writingDirection: isRTL ? "rtl" : "ltr",
-            }}
+            style={{ fontFamily: "NotoSerif_700Bold", fontSize: isLaptop ? 32 : 28, ...rtlTextStyle(isRTL) }}
           >
             {s.settingsTitle}
           </Text>
@@ -1389,26 +1238,8 @@ function SettingsCategoryTabs({
 
 function SettingsControlRow({ label, isRTL, children }: { label: string; isRTL: boolean; children: ReactNode }) {
   return (
-    <View
-      className="items-center justify-between gap-3"
-      style={{
-        direction: isRTL ? "rtl" : "ltr",
-        flexDirection: "row",
-        flexWrap: "wrap",
-      }}
-    >
-      <Text
-        className="text-charcoal dark:text-neutral-200"
-        style={{
-          flexGrow: 1,
-          flexShrink: 1,
-          fontFamily: "Manrope_600SemiBold",
-          fontSize: 14,
-          minWidth: 140,
-          ...textStartStyle(isRTL),
-          writingDirection: isRTL ? "rtl" : "ltr",
-        }}
-      >
+    <View className="items-center justify-between gap-3" style={{ direction: isRTL ? "rtl" : "ltr", flexDirection: "row", flexWrap: "wrap" }}>
+      <Text className="text-charcoal dark:text-neutral-200" style={[manropeStyle(14, "semibold", { dir: isRTL }), { flexGrow: 1, flexShrink: 1, minWidth: 140 }]}>
         {label}
       </Text>
       <View style={{ flexBasis: 320, flexGrow: 1, maxWidth: "100%", minWidth: 240 }}>{children}</View>
@@ -1436,16 +1267,7 @@ function ContentSettingsPanel({ children, isRTL }: { children: ReactNode; isRTL:
 
 function ContentSettingsTitle({ children, isRTL }: { children: string; isRTL: boolean }) {
   return (
-    <Text
-      className="mb-7 text-charcoal dark:text-neutral-100"
-      style={{
-        fontFamily: "Manrope_700Bold",
-        fontSize: 24,
-        lineHeight: 31,
-        ...textStartStyle(isRTL),
-        writingDirection: isRTL ? "rtl" : "ltr",
-      }}
-    >
+    <Text className="mb-7 text-charcoal dark:text-neutral-100" style={manropeStyle(24, "bold", { dir: isRTL, lineHeight: 31 })}>
       {children}
     </Text>
   );
@@ -1456,16 +1278,7 @@ function ContentSettingsGroup({ title, isRTL, children }: { title?: string; isRT
   return (
     <View>
       {title ? (
-        <Text
-          className="mb-4 text-charcoal dark:text-neutral-100"
-          style={{
-            fontFamily: "Manrope_700Bold",
-            fontSize: 20,
-            lineHeight: 26,
-            ...textStartStyle(isRTL),
-            writingDirection: isRTL ? "rtl" : "ltr",
-          }}
-        >
+        <Text className="mb-4 text-charcoal dark:text-neutral-100" style={manropeStyle(20, "bold", { dir: isRTL, lineHeight: 26 })}>
           {title}
         </Text>
       ) : null}
@@ -1596,12 +1409,7 @@ function SectionLabel({ children }: { children: string }) {
     <Text
       accessibilityRole="header"
       className="text-warm-500 dark:text-neutral-400 mb-3"
-      style={{
-        fontFamily: "Manrope_600SemiBold",
-        fontSize: 13,
-        ...textStartStyle(isRTL),
-        writingDirection: isRTL ? "rtl" : "ltr",
-      }}
+      style={manropeStyle(13, "semibold", { dir: isRTL })}
     >
       {children}
     </Text>

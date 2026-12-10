@@ -10,6 +10,7 @@ import { z } from "zod";
 import { readAddressForm, type AddressForm } from "@/lib/engagement/address";
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { putUserSetting } from "@/lib/database/user-settings";
+import { parseSettingJson, readUserSetting } from "@/lib/database/setting-reads";
 import {
   engagementTimes,
   sleepMinutesFor,
@@ -83,24 +84,6 @@ const finishSchema = z.object({
   accepted: z.boolean(),
 });
 
-async function readSetting(db: DatabaseExecutor, key: string): Promise<string | null> {
-  const row = await db.getFirstAsync<{ value: string }>(
-    "SELECT value FROM user_settings WHERE key = ? AND deleted_at IS NULL",
-    [key],
-  );
-  return row?.value ?? null;
-}
-
-function parseJson<T>(value: string | null, schema: z.ZodType<T>): T | null {
-  if (value === null) return null;
-  try {
-    const parsed = schema.safeParse(JSON.parse(value));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
 export type HomeCardContext = Readonly<{
   clockInput: EngagementClockInput;
   prefs: ReminderPrefs;
@@ -144,12 +127,12 @@ export async function loadHomeCardContext(db: AppDatabase, overview: HabitOvervi
     readPrayerLocation(db),
     readEngagementLog(db, { kinds: ["evening"], since: addDays(today, -7) }).catch(() => []),
     readPicks(db, HOME_PICK_SURFACE, addDays(today, -HOME_SPEECH_MEMORY_DAYS)).catch(() => []),
-    readSetting(db, HOME_NOTES_SEEN_KEY),
-    readSetting(db, FINISH_STRONG_KEY),
+    readUserSetting(db, HOME_NOTES_SEEN_KEY),
+    readUserSetting(db, FINISH_STRONG_KEY),
     readLocalSetting(db, LOCAL_KEYS.remindLater, remindLaterSchema).catch(() => null),
-    readSetting(db, HOME_LATER_USED_KEY),
+    readUserSetting(db, HOME_LATER_USED_KEY),
     readAddressForm(db).catch(() => ({ form: "m" as const })),
-    readSetting(db, ENGAGEMENT_LISTENER_KEY).catch(() => null),
+    readUserSetting(db, ENGAGEMENT_LISTENER_KEY).catch(() => null),
     readRamadanPlan(db).catch(() => null),
     readLinkSurfaces(db, {
       child: overview.settings.profile === "child",
@@ -202,8 +185,8 @@ export async function loadHomeCardContext(db: AppDatabase, overview: HabitOvervi
       pick.localDate < today && pick.key !== null ? [{ key: pick.key, date: pick.localDate }] : [],
     ),
     todaySpeech,
-    notesSeen: parseJson(notes, notesSchema) ?? {},
-    finishChoice: parseJson(finish, finishSchema),
+    notesSeen: parseSettingJson(notes, notesSchema) ?? {},
+    finishChoice: parseSettingJson(finish, finishSchema),
     tally,
     laterUsed: pendingLater?.local_date === today || laterUsedOn === today,
     address: address.form,
@@ -336,7 +319,7 @@ export async function rememberHomeNotes(
   today: LocalDate,
 ): Promise<Record<string, LocalDate>> {
   const next: Record<string, LocalDate> = {
-    ...(parseJson(await readSetting(db, HOME_NOTES_SEEN_KEY), notesSchema) ?? {}),
+    ...(parseSettingJson(await readUserSetting(db, HOME_NOTES_SEEN_KEY), notesSchema) ?? {}),
   };
   for (const id of ids) next[id] ??= today;
   await putUserSetting(db, HOME_NOTES_SEEN_KEY, JSON.stringify(next));

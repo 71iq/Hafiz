@@ -132,91 +132,81 @@ export function ReaderToolbar({
     </ToolbarTooltip>
   );
 
-  const items: ReactNode[] = [];
-  if (wide) {
-    items.push(
+  const buttons: Record<string, ReactNode> = {
+    mode: (
       <ToolbarButton
         key="mode"
         label={modeLabel}
         onPress={onToggleMode}
-        wideLabel={isPageMode ? s.readerModeShortPage : s.readerModeShortVerse}
+        wideLabel={wide ? (isPageMode ? s.readerModeShortPage : s.readerModeShortVerse) : undefined}
         active
       >
         <ModeIcon size={18} color={activeColor} />
-      </ToolbarButton>,
-    );
-    if (isPageMode) {
-      items.push(
-        <ToolbarTooltip label={s.pageLayoutGroup} key="layout">
-          <PageLayoutMenu />
-        </ToolbarTooltip>,
-      );
-    }
-    items.push(
+      </ToolbarButton>
+    ),
+    layout: (
+      <ToolbarTooltip label={s.pageLayoutGroup} key="layout">
+        <PageLayoutMenu />
+      </ToolbarTooltip>
+    ),
+    home: (
       <ToolbarButton key="home" label={s.tabHome} onPress={onHome}>
         <Home size={18} color={iconColor} />
-      </ToolbarButton>,
+      </ToolbarButton>
+    ),
+    bookmarks: (
       <ToolbarButton key="bookmarks" label={s.bookmarksTitle} onPress={onBookmarks}>
         <BookMarked size={18} color={iconColor} />
-      </ToolbarButton>,
+      </ToolbarButton>
+    ),
+    goto: (
       <ToolbarButton key="goto" label={s.goTo} onPress={onGoTo}>
         <Navigation size={18} color={iconColor} />
-      </ToolbarButton>,
-    );
-    if (recitationAvailable) {
-      items.push(
-        <ToolbarButton key="recitation" label={s.recitationToolbar} onPress={onRecitation} active={recitationActive}>
-          <ListMusic size={18} color={recitationActive ? activeColor : iconColor} />
-        </ToolbarButton>,
-      );
-    }
-    items.push(
+      </ToolbarButton>
+    ),
+    recitation: (
+      <ToolbarButton key="recitation" label={s.recitationToolbar} onPress={onRecitation} active={recitationActive}>
+        <ListMusic size={18} color={recitationActive ? activeColor : iconColor} />
+      </ToolbarButton>
+    ),
+    hide: (
       <ToolbarButton key="hide" label={hideLabel} onPress={onToggleHide} active={hideActive} pressed={hideActive}>
         {hideActive ? <EyeOff size={18} color={activeColor} /> : <Eye size={18} color={iconColor} />}
-      </ToolbarButton>,
-    );
-    if (focusAvailable) {
-      items.push(
-        <ToolbarButton key="focus" label={s.enterFocusMode} onPress={onFocus}>
-          <ScanLine size={18} color={iconColor} />
-        </ToolbarButton>,
-      );
-    }
-    items.push(
+      </ToolbarButton>
+    ),
+    focus: (
+      <ToolbarButton key="focus" label={s.enterFocusMode} onPress={onFocus}>
+        <ScanLine size={18} color={iconColor} />
+      </ToolbarButton>
+    ),
+    search: (
       <ToolbarButton key="search" label={s.readerSearch} onPress={onSearch}>
         <Search size={18} color={iconColor} />
-      </ToolbarButton>,
+      </ToolbarButton>
+    ),
+    settings: (
       <ToolbarButton key="settings" label={s.readingSettingsButton} onPress={onReadingSettings} active={settingsActive}>
         <SlidersHorizontal size={18} color={settingsActive ? activeColor : iconColor} />
-      </ToolbarButton>,
-      more,
-    );
-  } else {
-    items.push(
-      <ToolbarButton key="mode" label={modeLabel} onPress={onToggleMode} active>
-        <ModeIcon size={18} color={activeColor} />
-      </ToolbarButton>,
-      <ToolbarButton key="search" label={s.readerSearch} onPress={onSearch}>
-        <Search size={18} color={iconColor} />
-      </ToolbarButton>,
-      <ToolbarButton key="hide" label={hideLabel} onPress={onToggleHide} active={hideActive} pressed={hideActive}>
-        {hideActive ? <EyeOff size={18} color={activeColor} /> : <Eye size={18} color={iconColor} />}
-      </ToolbarButton>,
-    );
-    if (recitationAvailable) {
-      items.push(
-        <ToolbarButton key="recitation" label={s.recitationToolbar} onPress={onRecitation} active={recitationActive}>
-          <ListMusic size={18} color={recitationActive ? activeColor : iconColor} />
-        </ToolbarButton>,
-      );
-    }
-    items.push(
-      <ToolbarButton key="settings" label={s.readingSettingsButton} onPress={onReadingSettings} active={settingsActive}>
-        <SlidersHorizontal size={18} color={settingsActive ? activeColor : iconColor} />
-      </ToolbarButton>,
-      more,
-    );
-  }
+      </ToolbarButton>
+    ),
+    more,
+  };
+  const order = wide
+    ? [
+        "mode",
+        ...(isPageMode ? ["layout"] : []),
+        "home",
+        "bookmarks",
+        "goto",
+        ...(recitationAvailable ? ["recitation"] : []),
+        "hide",
+        ...(focusAvailable ? ["focus"] : []),
+        "search",
+        "settings",
+        "more",
+      ]
+    : ["mode", "search", "hide", ...(recitationAvailable ? ["recitation"] : []), "settings", "more"];
+  const items = order.map((key) => buttons[key]);
 
   return (
     <View

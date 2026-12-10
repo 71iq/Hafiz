@@ -263,69 +263,86 @@ export function WebSelectionMenu() {
       });
     };
 
-    document.addEventListener("mouseup", handleMouseUp);
-    document.addEventListener("keyup", handleKeyUp);
-    document.addEventListener("keydown", handleKeyDown, true);
-    document.addEventListener("scroll", handleScroll, true);
-    document.addEventListener("pointerdown", handlePointerDown, true);
-    document.addEventListener("pointerup", handlePointerUp, true);
-    document.addEventListener("selectionchange", handleSelectionChange);
-    document.addEventListener("contextmenu", handleContextMenu, true);
-    document.addEventListener("copy", handleCopyEvent);
+    const listeners: Array<[string, EventListener, boolean?]> = [
+      ["mouseup", handleMouseUp as EventListener],
+      ["keyup", handleKeyUp as EventListener],
+      ["keydown", handleKeyDown as EventListener, true],
+      ["scroll", handleScroll, true],
+      ["pointerdown", handlePointerDown as EventListener, true],
+      ["pointerup", handlePointerUp as EventListener, true],
+      ["selectionchange", handleSelectionChange],
+      ["contextmenu", handleContextMenu as EventListener, true],
+      ["copy", handleCopyEvent as EventListener],
+    ];
+    for (const [type, fn, capture] of listeners) document.addEventListener(type, fn, capture);
 
     return () => {
       if (selectionTimerRef.current) {
         clearTimeout(selectionTimerRef.current);
         selectionTimerRef.current = null;
       }
-      document.removeEventListener("mouseup", handleMouseUp);
-      document.removeEventListener("keyup", handleKeyUp);
-      document.removeEventListener("keydown", handleKeyDown, true);
-      document.removeEventListener("scroll", handleScroll, true);
-      document.removeEventListener("pointerdown", handlePointerDown, true);
-      document.removeEventListener("pointerup", handlePointerUp, true);
-      document.removeEventListener("selectionchange", handleSelectionChange);
-      document.removeEventListener("contextmenu", handleContextMenu, true);
-      document.removeEventListener("copy", handleCopyEvent);
+      for (const [type, fn, capture] of listeners) document.removeEventListener(type, fn, capture);
     };
   }, [closeMenu, copyRefsToClipboard, s.copied, s.copyFailed, showForCurrentSelection, showToast]);
 
-  const handleCopy = useCallback(async () => {
-    if (!menu || busy) return;
-    setBusyAction("copy");
-    try {
-      const copyText = menu.copyText ?? await buildCopyText(menu.refs);
-      if (!copyText) throw new Error("Selected text is unavailable");
-      await Clipboard.setStringAsync(copyText);
-      closeMenu({ clearSelection: true });
-      showToast(s.copied);
-    } catch (e) {
-      console.warn("[WebSelectionMenu] Failed to copy selected text:", e);
-      showToast(s.copyFailed);
-    } finally {
-      setBusyAction(null);
-    }
-  }, [buildCopyText, busy, closeMenu, menu, s.copied, s.copyFailed, showToast]);
+  const runMenuAction = useCallback(
+    async (
+      action: BusyAction,
+      work: (current: MenuState) => Promise<void>,
+      failMessage: string,
+      logLabel: string,
+      ignore?: (error: unknown) => boolean,
+    ) => {
+      if (!menu || busy) return;
+      setBusyAction(action);
+      try {
+        await work(menu);
+      } catch (e) {
+        if (!ignore?.(e)) {
+          console.warn(`[WebSelectionMenu] Failed to ${logLabel}:`, e);
+          showToast(failMessage);
+        }
+      } finally {
+        setBusyAction(null);
+      }
+    },
+    [busy, menu, showToast],
+  );
+
+  const handleCopy = useCallback(
+    () =>
+      runMenuAction(
+        "copy",
+        async (current) => {
+          const copyText = current.copyText ?? (await buildCopyText(current.refs));
+          if (!copyText) throw new Error("Selected text is unavailable");
+          await Clipboard.setStringAsync(copyText);
+          closeMenu({ clearSelection: true });
+          showToast(s.copied);
+        },
+        s.copyFailed,
+        "copy selected text",
+      ),
+    [buildCopyText, closeMenu, runMenuAction, s.copied, s.copyFailed, showToast],
+  );
 
   // Web Share runs only from this press (a user action) and carries the same text as Copy. A
   // dismissed share sheet is not a failure and is not announced as a success either.
-  const handleShare = useCallback(async () => {
-    if (!menu || busy || !canWebShare()) return;
-    setBusyAction("share");
-    try {
-      const text = menu.copyText ?? await buildCopyText(menu.refs);
-      if (!text) throw new Error("Selected text is unavailable");
-      await navigator.share({ text });
-      closeMenu({ clearSelection: true });
-    } catch (e) {
-      if (!isAbortError(e)) {
-        console.warn("[WebSelectionMenu] Failed to share selected text:", e);
-        showToast(s.readerShareFailed);
-      }
-    } finally {
-      setBusyAction(null);
-    }
-  }, [buildCopyText, busy, closeMenu, menu, s.readerShareFailed, showToast]);
+  const handleShare = useCallback(() => {
+    if (!canWebShare()) return;
+    return runMenuAction(
+      "share",
+      async (current) => {
+        const text = current.copyText ?? (await buildCopyText(current.refs));
+        if (!text) throw new Error("Selected text is unavailable");
+        await navigator.share({ text });
+        closeMenu({ clearSelection: true });
+      },
+      s.readerShareFailed,
+      "share selected text",
+      isAbortError,
+    );
+  }, [buildCopyText, closeMenu, runMenuAction, s.readerShareFailed]);
 
   const handleToggleColorPicker = useCallback(() => {
     if (!menu || busy) return;
@@ -341,37 +358,34 @@ export function WebSelectionMenu() {
   }, [busy, colorPickerOpen, menu, positionForSelection]);
 
   const handleHighlight = useCallback(
-    async (color: string) => {
-      if (!menu || busy) return;
-      setBusyAction("highlight");
-      try {
-        await addHighlightForRefs(menu.refs, color);
-        closeMenu({ clearSelection: true });
-        showToast(s.highlightAdded);
-      } catch (e) {
-        console.warn("[WebSelectionMenu] Failed to highlight selected text:", e);
-        showToast(s.highlightActionFailed);
-      } finally {
-        setBusyAction(null);
-      }
-    },
-    [addHighlightForRefs, busy, closeMenu, menu, s.highlightActionFailed, s.highlightAdded, showToast],
+    (color: string) =>
+      runMenuAction(
+        "highlight",
+        async (current) => {
+          await addHighlightForRefs(current.refs, color);
+          closeMenu({ clearSelection: true });
+          showToast(s.highlightAdded);
+        },
+        s.highlightActionFailed,
+        "highlight selected text",
+      ),
+    [addHighlightForRefs, closeMenu, runMenuAction, s.highlightActionFailed, s.highlightAdded, showToast],
   );
 
-  const handleErase = useCallback(async () => {
-    if (!menu || busy) return;
-    setBusyAction("erase");
-    try {
-      await removeHighlightsForRefs(menu.refs);
-      closeMenu({ clearSelection: true });
-      showToast(s.highlightRemoved);
-    } catch (e) {
-      console.warn("[WebSelectionMenu] Failed to remove the selected highlight:", e);
-      showToast(s.highlightActionFailed);
-    } finally {
-      setBusyAction(null);
-    }
-  }, [busy, closeMenu, menu, removeHighlightsForRefs, s.highlightActionFailed, s.highlightRemoved, showToast]);
+  const handleErase = useCallback(
+    () =>
+      runMenuAction(
+        "erase",
+        async (current) => {
+          await removeHighlightsForRefs(current.refs);
+          closeMenu({ clearSelection: true });
+          showToast(s.highlightRemoved);
+        },
+        s.highlightActionFailed,
+        "remove the selected highlight",
+      ),
+    [closeMenu, removeHighlightsForRefs, runMenuAction, s.highlightActionFailed, s.highlightRemoved, showToast],
+  );
 
   if (Platform.OS !== "web" || !menu) return null;
 
@@ -416,7 +430,12 @@ export function WebSelectionMenu() {
         {...menuButtonProps}
       >
         {ownBusy ? <ActivityIndicator size={14} color={foreground} /> : icon}
-        <MenuLabel color={foreground}>{label}</MenuLabel>
+        <Text
+          numberOfLines={2}
+          style={{ color: foreground, fontFamily: "Manrope_600SemiBold", fontSize: 13, lineHeight: 18, textAlign: "center", flexShrink: 1 }}
+        >
+          {label}
+        </Text>
       </Pressable>
     );
   };
@@ -542,24 +561,6 @@ export function WebSelectionMenu() {
         )}
       </View>
     </View>
-  );
-}
-
-function MenuLabel({ color, children }: { color: string; children: ReactNode }) {
-  return (
-    <Text
-      numberOfLines={2}
-      style={{
-        color,
-        fontFamily: "Manrope_600SemiBold",
-        fontSize: 13,
-        lineHeight: 18,
-        textAlign: "center",
-        flexShrink: 1,
-      }}
-    >
-      {children}
-    </Text>
   );
 }
 

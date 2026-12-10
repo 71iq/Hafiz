@@ -1,4 +1,5 @@
 import type { DatabaseExecutor } from "@/lib/database/types";
+import { readUserSetting } from "@/lib/database/setting-reads";
 import { putUserSetting, removeUserSetting } from "@/lib/database/user-settings";
 import { ENGAGEMENT_ADDRESS_KEY } from "@/lib/habit/settings";
 
@@ -15,11 +16,8 @@ export function parseAddressForm(value: string | null | undefined): AddressForm 
 
 /** The address form, and whether the user has chosen one (it is asked once per device). */
 export async function readAddressForm(db: DatabaseExecutor): Promise<{ form: AddressForm; chosen: boolean }> {
-  const row = await db.getFirstAsync<{ value: string }>(
-    "SELECT value FROM user_settings WHERE key = ? AND deleted_at IS NULL",
-    [ENGAGEMENT_ADDRESS_KEY],
-  );
-  return { form: parseAddressForm(row?.value), chosen: row !== null && row !== undefined };
+  const value = await readUserSetting(db, ENGAGEMENT_ADDRESS_KEY);
+  return { form: parseAddressForm(value), chosen: value !== null };
 }
 
 export async function writeAddressForm(db: DatabaseExecutor, form: AddressForm | null): Promise<void> {

@@ -19,6 +19,7 @@ import {
 } from "@/lib/engagement/report-load";
 import { localDateOf } from "@/lib/habit/dates";
 import type { UIStrings } from "@/lib/i18n/strings";
+import { manropeStyle } from "@/lib/ui/direction";
 
 type Props = {
   db: DatabaseExecutor;
@@ -55,12 +56,7 @@ function Caption({ dir, children, live }: { dir: "rtl" | "ltr"; children: string
 
 function Heading({ dir, children }: { dir: "rtl" | "ltr"; children: string }) {
   return (
-    <Text
-      dir={dir}
-      accessibilityRole="header"
-      style={{ fontFamily: "Manrope_700Bold", fontSize: 15, lineHeight: 21 }}
-      className="text-charcoal dark:text-neutral-100"
-    >
+    <Text dir={dir} accessibilityRole="header" style={manropeStyle(15, "bold", { lineHeight: 21 })} className="text-charcoal dark:text-neutral-100">
       {children}
     </Text>
   );

@@ -21,7 +21,7 @@ import {
   type ThemeMode,
 } from "@/lib/settings/context";
 import { AVAILABLE_TAFSIR_SOURCES } from "@/lib/tafsir/sources";
-import { textStartStyle, textEndStyle } from "@/lib/ui/direction";
+import { manropeStyle, mirroredRowStyle } from "@/lib/ui/direction";
 
 type Props = {
   visible: boolean;
@@ -70,7 +70,6 @@ export function ReadingSettingsSheet({
     isRTL,
     systemTheme,
     themeSurface,
-    effectiveTheme,
   } = useSettings();
   const [markerStylePickerVisible, setMarkerStylePickerVisible] = useState(false);
   const [tajweedLegendVisible, setTajweedLegendVisible] = useState(false);
@@ -191,10 +190,7 @@ export function ReadingSettingsSheet({
           <SettingsSectionLabel label={s.sectionReading} isRTL={isRTL} />
           <View className="mb-5 overflow-hidden rounded-xl border border-warm-200/45 bg-surface-bright/80 dark:border-neutral-800/80 dark:bg-surface-dark-low/70">
             <View style={{ paddingHorizontal: compactRows ? 14 : 16, paddingVertical: 14, gap: 10 }}>
-              <Text
-                className="text-charcoal dark:text-neutral-100"
-                style={{ fontFamily: "Manrope_600SemiBold", fontSize: 15, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-              >
+              <Text className="text-charcoal dark:text-neutral-100" style={manropeStyle(15, "semibold", { dir: isRTL })}>
                 {s.quranFontLabel}
               </Text>
               <ToggleGroup<QuranBaseFont>
@@ -203,10 +199,7 @@ export function ReadingSettingsSheet({
                 items={fontOptions}
                 accessibilityLabel={s.quranFontLabel}
               />
-              <Text
-                className="text-warm-500 dark:text-neutral-400"
-                style={{ fontFamily: "Manrope_500Medium", fontSize: 12, lineHeight: 18, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-              >
+              <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(12, "medium", { dir: isRTL, lineHeight: 18 })}>
                 {classic.hint}
               </Text>
             </View>
@@ -246,10 +239,7 @@ export function ReadingSettingsSheet({
               className="min-h-[44px] justify-center"
               style={{ paddingHorizontal: compactRows ? 14 : 16, paddingBottom: 8 }}
             >
-              <Text
-                className="text-primary-accent dark:text-primary-bright"
-                style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-              >
+              <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(13, "semibold", { dir: isRTL })}>
                 {s.tajweedLegendOpen}
               </Text>
             </Pressable>
@@ -338,13 +328,7 @@ export function ReadingSettingsSheet({
           <View className="mt-5 items-center justify-center">
             <Text
               className="text-warm-400 dark:text-neutral-500"
-              style={{
-                fontFamily: "Manrope_400Regular",
-                fontSize: 11,
-                lineHeight: 16,
-                textAlign: "center",
-                writingDirection: isRTL ? "rtl" : "ltr",
-              }}
+              style={manropeStyle(11, "regular", { dir: isRTL, align: "center", lineHeight: 16 })}
             >
               {s.readingSettingsSavedAutomatically}
             </Text>
@@ -360,18 +344,9 @@ export function ReadingSettingsSheet({
           options={markerStyleOptions}
           onChange={setQuranMarkerStyle}
           onClose={() => setMarkerStylePickerVisible(false)}
-          isRTL={isRTL}
-          isDark={isDark}
-          surfaceColor={themeSurface}
-          closeLabel={s.genericClose}
         />
       )}
-      <TajweedLegendSheet
-        visible={tajweedLegendVisible}
-        onClose={() => setTajweedLegendVisible(false)}
-        theme={effectiveTheme}
-        isRTL={isRTL}
-      />
+      <TajweedLegendSheet visible={tajweedLegendVisible} onClose={() => setTajweedLegendVisible(false)} />
       <TafsirSourcePicker
         visible={tafseerPickerVisible}
         selectedSource={tafseerSource}
@@ -422,14 +397,7 @@ function SettingsSectionLabel({ label, isRTL }: { label: string; isRTL: boolean 
   return (
     <Text
       className="mb-2 text-warm-500 dark:text-neutral-500"
-      style={{
-        fontFamily: "Manrope_600SemiBold",
-        fontSize: 11,
-        letterSpacing: 0,
-        textTransform: "uppercase",
-        ...textStartStyle(isRTL),
-        writingDirection: isRTL ? "rtl" : "ltr",
-      }}
+      style={[manropeStyle(11, "semibold", { dir: isRTL }), { letterSpacing: 0, textTransform: "uppercase" }]}
     >
       {label}
     </Text>
@@ -460,26 +428,14 @@ function SettingsActionRow({
       <View className="min-w-0 flex-1">
         <Text
           className="text-charcoal dark:text-neutral-100"
-          style={{
-            fontFamily: "Manrope_600SemiBold",
-            fontSize: compact ? 14 : 14.5,
-            lineHeight: compact ? 19 : 20,
-            ...textStartStyle(isRTL),
-            writingDirection: isRTL ? "rtl" : "ltr",
-          }}
+          style={manropeStyle(compact ? 14 : 14.5, "semibold", { dir: isRTL, lineHeight: compact ? 19 : 20 })}
         >
           {title}
         </Text>
         {subtitle ? (
           <Text
             className="mt-1 text-warm-500 dark:text-neutral-400"
-            style={{
-              fontFamily: "Manrope_400Regular",
-              fontSize: 12,
-              lineHeight: 17,
-              ...textStartStyle(isRTL),
-              writingDirection: isRTL ? "rtl" : "ltr",
-            }}
+            style={manropeStyle(12, "regular", { dir: isRTL, lineHeight: 17 })}
           >
             {subtitle}
           </Text>
@@ -489,13 +445,7 @@ function SettingsActionRow({
         <Text
           className="text-warm-500 dark:text-neutral-400"
           numberOfLines={1}
-          style={{
-            flexShrink: 1,
-            fontFamily: "Manrope_500Medium",
-            fontSize: compact ? 13 : 14,
-            ...textEndStyle(isRTL),
-            writingDirection: isRTL ? "rtl" : "ltr",
-          }}
+          style={[manropeStyle(compact ? 13 : 14, "medium", { dir: isRTL, align: "end" }), { flexShrink: 1 }]}
         >
           {value}
         </Text>
@@ -544,22 +494,15 @@ function ChoiceDialog<T extends string>({
   options,
   onChange,
   onClose,
-  isRTL,
-  isDark,
-  surfaceColor,
-  closeLabel,
 }: {
-  closeLabel: string;
   visible: boolean;
   title: string;
   value: T;
   options: ChoiceOption<T>[];
   onChange: (value: T) => void;
   onClose: () => void;
-  isRTL: boolean;
-  isDark: boolean;
-  surfaceColor: string;
 }) {
+  const { isDark, isRTL, themeSurface } = useSettings();
   return (
     <ResponsiveOverlay
       open={visible}
@@ -568,45 +511,13 @@ function ChoiceDialog<T extends string>({
       desktopPresentation="dialog"
       maxWidth={420}
       maxHeight="80%"
-      surfaceColor={surfaceColor}
+      surfaceColor={themeSurface}
     >
-      <View
-        className="items-center justify-between gap-3 border-b border-warm-200/70 px-5 py-4 dark:border-neutral-800"
-        style={{ flexDirection: isRTL ? "row-reverse" : "row" }}
-      >
-        <Text
-          className="min-w-0 flex-1 text-charcoal dark:text-neutral-100"
-          style={{
-            fontFamily: "Manrope_700Bold",
-            fontSize: 18,
-            ...textStartStyle(isRTL),
-            writingDirection: isRTL ? "rtl" : "ltr",
-          }}
-        >
-          {title}
-        </Text>
-        <Pressable
-          onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel={closeLabel}
-          className="h-11 w-11 items-center justify-center rounded-full bg-surface-low dark:bg-surface-dark-low"
-          style={({ pressed }) => ({
-            opacity: pressed ? 0.7 : 1,
-            cursor: Platform.OS === "web" ? "pointer" : undefined,
-          })}
-        >
-          <X size={18} color={isDark ? "#d4d4d4" : "#6E6258"} />
-        </Pressable>
-      </View>
+      <OverlayHeader title={title} onClose={onClose} isRTL={isRTL} />
       <OverlayBody contentContainerClassName="px-4 py-3">
         <View accessibilityRole="radiogroup" accessibilityLabel={title}>
         {options.map((option) => {
           const active = option.value === value;
-          const optionBackgroundColor = active
-            ? isDark
-              ? "rgba(45,212,191,0.09)"
-              : "rgba(13,148,136,0.07)"
-            : "transparent";
           return (
             <Pressable
               key={option.value}
@@ -618,7 +529,7 @@ function ChoiceDialog<T extends string>({
               accessibilityState={{ checked: active }}
               className={`${isRTL ? "flex-row-reverse" : "flex-row"} items-center gap-3 rounded-2xl px-3 py-4`}
               style={{
-                backgroundColor: optionBackgroundColor,
+                backgroundColor: active ? (isDark ? "rgba(45,212,191,0.09)" : "rgba(13,148,136,0.07)") : "transparent",
                 cursor: Platform.OS === "web" ? "pointer" : undefined,
               }}
             >
@@ -628,25 +539,12 @@ function ChoiceDialog<T extends string>({
               <View className="min-w-0 flex-1">
                 <Text
                   className={active ? "text-primary-accent dark:text-primary-bright" : "text-charcoal dark:text-neutral-200"}
-                  style={{
-                    fontFamily: "Manrope_600SemiBold",
-                    fontSize: 15,
-                    ...textStartStyle(isRTL),
-                    writingDirection: isRTL ? "rtl" : "ltr",
-                  }}
+                  style={manropeStyle(15, "semibold", { dir: isRTL })}
                 >
                   {option.label}
                 </Text>
                 {option.description ? (
-                  <Text
-                    className="mt-0.5 text-warm-500 dark:text-neutral-500"
-                    style={{
-                      fontFamily: "Manrope_400Regular",
-                      fontSize: 12,
-                      ...textStartStyle(isRTL),
-                      writingDirection: isRTL ? "rtl" : "ltr",
-                    }}
-                  >
+                  <Text className="mt-0.5 text-warm-500 dark:text-neutral-500" style={manropeStyle(12, "regular", { dir: isRTL })}>
                     {option.description}
                   </Text>
                 ) : null}
@@ -683,17 +581,8 @@ const TAJWEED_LEGEND_RULES = [
   "madd_muttasil",
 ] as const;
 
-function TajweedLegendSheet({
-  visible,
-  onClose,
-  theme,
-  isRTL,
-}: {
-  visible: boolean;
-  onClose: () => void;
-  theme: string;
-  isRTL: boolean;
-}) {
+function TajweedLegendSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  const { effectiveTheme: theme, isRTL } = useSettings();
   const s = useStrings();
   if (!visible) return null;
   // Loaded on first open: the rule table builds its palette colors when the module loads.
@@ -705,24 +594,14 @@ function TajweedLegendSheet({
         {TAJWEED_LEGEND_RULES.map((ruleId) => {
           const rule = getTajweedRule(ruleId, theme);
           return (
-            <View
-              key={ruleId}
-              className="min-h-[44px] items-center gap-3 py-2"
-              style={{ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row" }}
-            >
+            <View key={ruleId} className="min-h-[44px] items-center gap-3 py-2" style={mirroredRowStyle(isRTL)}>
               <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: rule.color }} />
               <View className="min-w-0 flex-1">
-                <Text
-                  className="text-charcoal dark:text-neutral-100"
-                  style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-                >
+                <Text className="text-charcoal dark:text-neutral-100" style={manropeStyle(14, "semibold", { dir: isRTL })}>
                   {isRTL ? rule.arabic : `${rule.english} · ${rule.arabic}`}
                 </Text>
                 {!isRTL && rule.description ? (
-                  <Text
-                    className="text-warm-500 dark:text-neutral-400"
-                    style={{ fontFamily: "Manrope_400Regular", fontSize: 12, lineHeight: 17, ...textStartStyle(false) }}
-                  >
+                  <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(12, "regular", { dir: false, lineHeight: 17 })}>
                     {rule.description}
                   </Text>
                 ) : null}
@@ -735,16 +614,13 @@ function TajweedLegendSheet({
   );
 }
 
+const MARKER_LABELS: Record<QuranMarkerStyle, keyof UIStrings> = {
+  auto: "quranMarkerAuto",
+  light: "quranMarkerLight",
+  dark: "quranMarkerDark",
+  sepia: "quranMarkerSepia",
+};
+
 function markerLabelForValue(value: QuranMarkerStyle, s: UIStrings) {
-  switch (value) {
-    case "light":
-      return s.quranMarkerLight;
-    case "dark":
-      return s.quranMarkerDark;
-    case "sepia":
-      return s.quranMarkerSepia;
-    case "auto":
-    default:
-      return s.quranMarkerAuto;
-  }
+  return s[MARKER_LABELS[value] ?? "quranMarkerAuto"];
 }

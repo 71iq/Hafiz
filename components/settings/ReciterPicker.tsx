@@ -14,7 +14,7 @@ import {
 } from "@/lib/audio/reciter-catalog";
 import { formatReciterLabel, type QfReciter } from "@/lib/quran-foundation/recitations";
 import { useSettings } from "@/lib/settings/context";
-import { inputTextStartStyle, textStartStyle } from "@/lib/ui/direction";
+import { manropeStyle } from "@/lib/ui/direction";
 
 type Props = {
   visible: boolean;
@@ -91,19 +91,19 @@ export function ReciterPicker({ visible, selectedId, onSelect, onClose }: Props)
   const previewId = session?.kind === "preview" ? session.recitationId : null;
   const previewBusy = Boolean(audio?.mainActive);
 
+  const stopOwnedPreview = () => {
+    if (!ownsPreviewRef.current) return;
+    ownsPreviewRef.current = false;
+    audio?.stopPreview();
+  };
+
   const handleClose = () => {
-    if (ownsPreviewRef.current) {
-      ownsPreviewRef.current = false;
-      audio?.stopPreview();
-    }
+    stopOwnedPreview();
     onClose();
   };
 
   const handleSelect = (id: number) => {
-    if (ownsPreviewRef.current) {
-      ownsPreviewRef.current = false;
-      audio?.stopPreview();
-    }
+    stopOwnedPreview();
     onSelect(id);
     onClose();
   };
@@ -150,38 +150,24 @@ export function ReciterPicker({ visible, selectedId, onSelect, onClose }: Props)
             autoCapitalize="none"
             autoCorrect={false}
             className="h-12 min-w-0 flex-1 text-charcoal dark:text-neutral-100"
-            style={{
-              fontFamily: "Manrope_500Medium",
-              fontSize: 15,
-              ...inputTextStartStyle(isRTL),
-              writingDirection: isRTL ? "rtl" : "ltr",
-            }}
+            style={manropeStyle(15, "medium", { dir: isRTL, input: true })}
           />
         </View>
         {slowFetch && (
           <View className={`mb-3 flex-row items-center gap-2 px-3 ${isRTL ? "flex-row-reverse" : ""}`}>
             <ActivityIndicator size="small" color={accent} />
-            <Text
-              className="text-warm-500 dark:text-neutral-400"
-              style={{ fontFamily: "Manrope_500Medium", fontSize: 12, ...textStartStyle(isRTL) }}
-            >
+            <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(12, "medium", { dir: isRTL })}>
               {s.recitationRecitersLoading}
             </Text>
           </View>
         )}
         {previewBusy && audio && (
-          <Text
-            className="mb-3 px-1 text-warm-500 dark:text-neutral-400"
-            style={{ fontFamily: "Manrope_500Medium", fontSize: 12, lineHeight: 18, ...textStartStyle(isRTL) }}
-          >
+          <Text className="mb-3 px-1 text-warm-500 dark:text-neutral-400" style={manropeStyle(12, "medium", { dir: isRTL, lineHeight: 18 })}>
             {s.reciterPreviewBusy}
           </Text>
         )}
         {shownReciters.length === 0 && (
-          <Text
-            className="px-1 py-4 text-warm-500 dark:text-neutral-400"
-            style={{ fontFamily: "Manrope_500Medium", fontSize: 13, ...textStartStyle(isRTL) }}
-          >
+          <Text className="px-1 py-4 text-warm-500 dark:text-neutral-400" style={manropeStyle(13, "medium", { dir: isRTL })}>
             {s.reciterNoMatches}
           </Text>
         )}
@@ -226,23 +212,13 @@ export function ReciterPicker({ visible, selectedId, onSelect, onClose }: Props)
                     <View className={`min-w-0 flex-1 gap-0.5 ${isRTL ? "items-end" : "items-start"}`}>
                       <Text
                         className={selected ? "text-primary-accent dark:text-primary-bright" : "text-charcoal dark:text-neutral-300"}
-                        style={{
-                          fontFamily: selected ? "Manrope_700Bold" : "Manrope_600SemiBold",
-                          fontSize: 15,
-                          ...textStartStyle(isRTL),
-                          writingDirection: isRTL ? "rtl" : "ltr",
-                        }}
+                        style={manropeStyle(15, selected ? "bold" : "semibold", { dir: isRTL })}
                       >
                         {name}
                       </Text>
                       <Text
                         className="text-warm-500 dark:text-neutral-400"
-                        style={{
-                          fontFamily: "Manrope_500Medium",
-                          fontSize: 12,
-                          ...textStartStyle(isRTL),
-                          writingDirection: isRTL ? "rtl" : "ltr",
-                        }}
+                        style={manropeStyle(12, "medium", { dir: isRTL })}
                       >
                         {style}
                       </Text>
@@ -278,7 +254,7 @@ export function ReciterPicker({ visible, selectedId, onSelect, onClose }: Props)
                   <Text
                     accessibilityLiveRegion="polite"
                     className="px-3 pb-2 pt-1 text-red-600 dark:text-red-400"
-                    style={{ fontFamily: "Manrope_600SemiBold", fontSize: 12, lineHeight: 18, ...textStartStyle(isRTL) }}
+                    style={manropeStyle(12, "semibold", { dir: isRTL, lineHeight: 18 })}
                   >
                     {error}
                   </Text>

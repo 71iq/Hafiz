@@ -1,15 +1,12 @@
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
+import { readUserSetting } from "@/lib/database/setting-reads";
 import { writeUserSetting } from "@/lib/database/user-settings";
 
 /** A device credential protects these controls only on the installation where it was enabled. */
 export const SETTINGS_LOCK_KEY = "device_practice_settings_lock";
 
 export async function readSettingsLock(db: DatabaseExecutor): Promise<boolean> {
-  const row = await db.getFirstAsync<{ value: string }>(
-    "SELECT value FROM user_settings WHERE key = ? AND deleted_at IS NULL",
-    [SETTINGS_LOCK_KEY],
-  );
-  return row?.value === "true";
+  return (await readUserSetting(db, SETTINGS_LOCK_KEY)) === "true";
 }
 
 export async function confirmDeviceCredential(

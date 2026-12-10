@@ -17,6 +17,7 @@ import {
   type HabitRules,
 } from "@/lib/habit/rules-date";
 import { putUserSetting, SETTLED_DEFAULT_AT } from "@/lib/database/user-settings";
+import { parseSettingJson, readUserSetting } from "@/lib/database/setting-reads";
 import { enqueueSync } from "@/lib/database/sync-queue";
 import type { HabitPause, StreakGoal } from "@/lib/habit/types";
 
@@ -215,16 +216,6 @@ export function calmEveningsOn(
   return (date) => choicesOn(own, settings.study ?? null, date).calmEvenings;
 }
 
-function parseJson<T>(value: string | undefined, schema: z.ZodType<T>): T | null {
-  if (!value) return null;
-  try {
-    const parsed = schema.safeParse(JSON.parse(value));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
 const SLEEP_TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 /** "HH:MM" as a minute of the day, or null for anything else. */
@@ -284,14 +275,14 @@ export function parseHabitSettings(
   const clientMin = values.get(HABIT_SETTING_KEYS.clientMin);
   const reminderDevice = values.get(HABIT_SETTING_KEYS.reminderDevice);
   const storedMinimum = parseWirdMinimum(values.get(HABIT_SETTING_KEYS.minimum));
-  const lighter = parseJson(values.get(HABIT_SETTING_KEYS.lighter), lighterSchema);
+  const lighter = parseSettingJson(values.get(HABIT_SETTING_KEYS.lighter), lighterSchema);
   return {
     minimum: minimumOn(storedMinimum, lighter, localDateOf(now)),
     storedMinimum,
     studyCountsTowardMinimum: values.get(HABIT_SETTING_KEYS.studyCountsTowardMinimum) === "true",
     retentionCounts: parseHifzPlan(values.get(PLAN_KEY))?.unit === "ayah",
-    goal: parseJson(values.get(HABIT_SETTING_KEYS.goal), goalSchema),
-    pause: parseJson(values.get(HABIT_SETTING_KEYS.pause), pauseSchema),
+    goal: parseSettingJson(values.get(HABIT_SETTING_KEYS.goal), goalSchema),
+    pause: parseSettingJson(values.get(HABIT_SETTING_KEYS.pause), pauseSchema),
     weekStart: Number.isInteger(weekStart) && weekStart >= 0 && weekStart <= 6 && values.has(HABIT_SETTING_KEYS.weekStart)
       ? weekStart
       : null,
@@ -305,7 +296,7 @@ export function parseHabitSettings(
     showWeakSpots: values.get(HABIT_SETTING_KEYS.hideWeakSpots) !== "true",
     sleepTime: parseSleepTime(values.get(HABIT_SETTING_KEYS.sleepTime)),
     hasPlan: parseHifzPlan(values.get(PLAN_KEY)) !== null,
-    restWeekdays: parseJson(values.get(HABIT_SETTING_KEYS.restWeekdays), restWeekdaysSchema),
+    restWeekdays: parseSettingJson(values.get(HABIT_SETTING_KEYS.restWeekdays), restWeekdaysSchema),
     profile: values.get(PROFILE_KEY) === "child" ? "child" : "self",
     hijriOffset: parseIntIn(values.get(HABIT_SETTING_KEYS.hijriOffset), -MAX_HIJRI_OFFSET, MAX_HIJRI_OFFSET, 0),
     showStreak: values.get(HABIT_SETTING_KEYS.showStreak) !== "false",
@@ -397,11 +388,8 @@ export async function settleMonthCalendar(
   language: "en" | "ar",
 ): Promise<MonthCalendar> {
   if (settings.monthCalendar !== null) return settings.monthCalendar;
-  const row = await db.getFirstAsync<{ value: string }>(
-    "SELECT value FROM user_settings WHERE key = ? AND deleted_at IS NULL",
-    [HABIT_SETTING_KEYS.monthCalendar],
-  );
-  if (row?.value === "hijri" || row?.value === "gregorian") return row.value;
+  const value = await readUserSetting(db, HABIT_SETTING_KEYS.monthCalendar);
+  if (value === "hijri" || value === "gregorian") return value;
   const calendar: MonthCalendar = language === "ar" ? "hijri" : "gregorian";
   await putUserSetting(db, HABIT_SETTING_KEYS.monthCalendar, calendar, SETTLED_DEFAULT_AT);
   return calendar;
@@ -432,11 +420,8 @@ export function accountHonorsEngagementSettings(settings: Pick<HabitSettings, "c
  */
 export async function noteAndroidClientVersion(db: DatabaseExecutor, version: string | null): Promise<void> {
   if (version === null || !VERSION.test(version)) return;
-  const row = await db.getFirstAsync<{ value: string }>(
-    "SELECT value FROM user_settings WHERE key = ? AND deleted_at IS NULL",
-    [HABIT_SETTING_KEYS.clientMin],
-  );
-  if (row && (compareAppVersions(row.value, version) ?? -1) >= 0) return;
+  const stored = await readUserSetting(db, HABIT_SETTING_KEYS.clientMin);
+  if (stored && (compareAppVersions(stored, version) ?? -1) >= 0) return;
   await putUserSetting(db, HABIT_SETTING_KEYS.clientMin, version);
 }
 

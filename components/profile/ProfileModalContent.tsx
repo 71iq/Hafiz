@@ -50,7 +50,7 @@ import { cn } from "@/lib/utils";
 import { ProfileAvatar } from "./ProfileAvatar";
 import { ProfileNotesManager } from "./ProfileNotesManager";
 import { ProfileStatCard } from "./ProfileStatCard";
-import { textStartStyle, textEndStyle } from "@/lib/ui/direction";
+import { textEndStyle, manropeStyle, mirroredRowStyle as mirroredFlexRow } from "@/lib/ui/direction";
 
 type ProfileModalContentProps = {
   userId?: string;
@@ -851,25 +851,13 @@ export function ProfileModalContent({ userId }: ProfileModalContentProps) {
           <View className="min-w-0 flex-1" style={{ alignItems: isRTL ? "flex-end" : "flex-start" }}>
             <Text
               className="text-charcoal dark:text-neutral-100"
-              style={{
-                fontFamily: "Manrope_700Bold",
-                fontSize: isPhone ? 28 : 32,
-                lineHeight: isPhone ? 34 : 39,
-                ...textStartStyle(isRTL),
-                writingDirection: isRTL ? "rtl" : "ltr",
-              }}
+              style={manropeStyle(isPhone ? 28 : 32, "bold", { dir: isRTL, lineHeight: isPhone ? 34 : 39 })}
             >
               {s.profileEditTitle}
             </Text>
             <Text
               className="mt-2 text-warm-500 dark:text-neutral-400"
-              style={{
-                fontFamily: "Manrope_400Regular",
-                fontSize: isPhone ? 17 : 19,
-                lineHeight: isPhone ? 24 : 27,
-                ...textStartStyle(isRTL),
-                writingDirection: isRTL ? "rtl" : "ltr",
-              }}
+              style={manropeStyle(isPhone ? 17 : 19, "regular", { dir: isRTL, lineHeight: isPhone ? 24 : 27 })}
             >
               {s.profileEditSubtitle}
             </Text>
@@ -926,22 +914,11 @@ export function ProfileModalContent({ userId }: ProfileModalContentProps) {
                   dir={isRTL ? "rtl" : "ltr"}
                   // A visible border so the name reads as an editable field.
                   className="min-h-12 rounded-2xl border border-warm-300 bg-surface-bright px-4 py-2 dark:border-neutral-700 dark:bg-surface-dark"
-                  style={{
-                    fontFamily: "Manrope_700Bold",
-                    fontSize: isPhone ? 20 : 22,
-                    lineHeight: 28,
-                    minWidth: isPhone ? 260 : 320,
-                  }}
+                  style={[manropeStyle(isPhone ? 20 : 22, "bold", { lineHeight: 28 }), { minWidth: isPhone ? 260 : 320 }]}
                 />
                 <Text
                   className="text-warm-500 dark:text-neutral-400"
-                  style={{
-                    fontFamily: "Manrope_400Regular",
-                    fontSize: isPhone ? 16 : 18,
-                    lineHeight: isPhone ? 22 : 25,
-                    ...textStartStyle(isRTL),
-                    writingDirection: isRTL ? "rtl" : "ltr",
-                  }}
+                  style={manropeStyle(isPhone ? 16 : 18, "regular", { dir: isRTL, lineHeight: isPhone ? 22 : 25 })}
                 >
                   {s.profileEditIntroSubtitle}
                 </Text>
@@ -1042,12 +1019,7 @@ export function ProfileModalContent({ userId }: ProfileModalContentProps) {
               <Text
                 accessibilityRole="alert"
                 className="text-red-600 dark:text-red-400"
-                style={{
-                  fontFamily: "Manrope_500Medium",
-                  fontSize: 13,
-                  ...textStartStyle(isRTL),
-                  writingDirection: isRTL ? "rtl" : "ltr",
-                }}
+                style={manropeStyle(13, "medium", { dir: isRTL })}
               >
                 {statusMessage}
               </Text>
@@ -1107,13 +1079,7 @@ function ProfileEditFieldLabel({ label, isRTL }: { label: string; isRTL: boolean
   return (
     <Text
       className="text-charcoal dark:text-neutral-100"
-      style={{
-        fontFamily: "Manrope_600SemiBold",
-        fontSize: 18,
-        lineHeight: 24,
-        ...textStartStyle(isRTL),
-        writingDirection: isRTL ? "rtl" : "ltr",
-      }}
+      style={manropeStyle(18, "semibold", { dir: isRTL, lineHeight: 24 })}
     >
       {label}
     </Text>
@@ -1143,26 +1109,10 @@ function ProfileEditActionButton({
       disabled={disabled}
       accessibilityRole="button"
       className="items-center rounded-2xl border bg-surface-bright px-5 dark:bg-surface-dark"
-      style={{
-        borderColor,
-        direction: "ltr",
-        flexDirection: isRTL ? "row-reverse" : "row",
-        gap: 12,
-        minHeight: 46,
-        opacity: disabled ? 0.45 : 1,
-      }}
+      style={{ ...mirroredFlexRow(isRTL), borderColor, gap: 12, minHeight: 46, opacity: disabled ? 0.45 : 1 }}
     >
       <Icon size={21} strokeWidth={2.2} color={color} />
-      <Text
-        style={{
-          color,
-          fontFamily: "Manrope_600SemiBold",
-          fontSize: 16,
-          writingDirection: isRTL ? "rtl" : "ltr",
-        }}
-      >
-        {label}
-      </Text>
+      <Text style={manropeStyle(16, "semibold", { dir: isRTL, align: "none", color })}>{label}</Text>
     </Pressable>
   );
 }
@@ -1216,6 +1166,70 @@ function CountryCommandSelect({
     if (!open) setQuery("");
   }, [open]);
 
+  const optionsList = (
+    <>
+      <View className="border-b border-warm-200 px-3 py-2 dark:border-neutral-800">
+        <Input
+          value={query}
+          onChangeText={setQuery}
+          placeholder={searchPlaceholder}
+          maxLength={PROFILE_COUNTRY_MAX_LENGTH}
+          dir={isRTL ? "rtl" : "ltr"}
+          startIcon={<Search size={16} color={iconColor} />}
+          className="min-h-9 bg-transparent px-0 py-0"
+          containerClassName="bg-surface-low dark:bg-surface-dark-low"
+          style={{ height: 36, lineHeight: 20 }}
+        />
+      </View>
+      <ScrollView
+        nestedScrollEnabled
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        style={inSheet ? { flex: 1 } : { maxHeight: 260 }}
+        contentContainerClassName="py-1"
+      >
+        {filteredOptions.length > 0 ? (
+          filteredOptions.map((option) => {
+            const selected = selectedOption?.code === option.code;
+            return (
+              <Pressable
+                key={option.code}
+                onPress={() => {
+                  onChange(option.storageName);
+                  setOpen(false);
+                }}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                className={cn(
+                  "mx-1 min-h-11 rounded-xl px-3 py-2",
+                  selected ? "bg-primary-accent/10 dark:bg-primary-bright/15" : "bg-transparent",
+                )}
+              >
+                <View className={`items-center gap-2 ${isRTL ? "flex-row-reverse" : "flex-row"}`} style={rowFlexStyle}>
+                  <Text
+                    className="min-w-0 flex-1 text-charcoal dark:text-neutral-100"
+                    numberOfLines={1}
+                    style={manropeStyle(14, selected ? "bold" : "medium", { dir: isRTL })}
+                  >
+                    {option.label}
+                  </Text>
+                  {selected ? <Check size={16} color={activeColor} /> : null}
+                </View>
+              </Pressable>
+            );
+          })
+        ) : (
+          <Text
+            className="px-4 py-6 text-warm-500 dark:text-neutral-500"
+            style={manropeStyle(13, "medium", { dir: isRTL, align: "center" })}
+          >
+            {emptyLabel}
+          </Text>
+        )}
+      </ScrollView>
+    </>
+  );
+
   return (
     <View className="relative">
       <Pressable
@@ -1234,13 +1248,7 @@ function CountryCommandSelect({
           <Text
             className={selectedLabel ? "text-charcoal dark:text-neutral-100" : "text-warm-500 dark:text-neutral-500"}
             numberOfLines={1}
-            style={{
-              flex: 1,
-              fontFamily: "Manrope_400Regular",
-              fontSize: 15,
-              ...textStartStyle(isRTL),
-              writingDirection: isRTL ? "rtl" : "ltr",
-            }}
+            style={[manropeStyle(15, "regular", { dir: isRTL }), { flex: 1 }]}
           >
             {selectedLabel || placeholder}
           </Text>
@@ -1273,149 +1281,11 @@ function CountryCommandSelect({
           dir={isRTL ? "rtl" : "ltr"}
         >
           <OverlayHeader title={sheetTitle} onClose={() => setOpen(false)} isRTL={isRTL} />
-          <View className="flex-1 min-h-0">
-          <View className="border-b border-warm-200 px-3 py-2 dark:border-neutral-800">
-            <Input
-              value={query}
-              onChangeText={setQuery}
-              placeholder={searchPlaceholder}
-              maxLength={PROFILE_COUNTRY_MAX_LENGTH}
-              dir={isRTL ? "rtl" : "ltr"}
-              startIcon={<Search size={16} color={iconColor} />}
-              className="min-h-9 bg-transparent px-0 py-0"
-              containerClassName="bg-surface-low dark:bg-surface-dark-low"
-              style={{ height: 36, lineHeight: 20 }}
-            />
-          </View>
-          <ScrollView
-            nestedScrollEnabled
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            style={inSheet ? { flex: 1 } : { maxHeight: 260 }}
-            contentContainerClassName="py-1"
-          >
-            {filteredOptions.length > 0 ? (
-              filteredOptions.map((option) => {
-                const selected = selectedOption?.code === option.code;
-                return (
-                  <Pressable
-                    key={option.code}
-                    onPress={() => {
-                      onChange(option.storageName);
-                      setOpen(false);
-                    }}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected }}
-                    className={cn(
-                      "mx-1 min-h-11 rounded-xl px-3 py-2",
-                      selected ? "bg-primary-accent/10 dark:bg-primary-bright/15" : "bg-transparent"
-                    )}
-                  >
-                    <View className={`items-center gap-2 ${isRTL ? "flex-row-reverse" : "flex-row"}`} style={rowFlexStyle}>
-                      <Text
-                        className="min-w-0 flex-1 text-charcoal dark:text-neutral-100"
-                        numberOfLines={1}
-                        style={{
-                          fontFamily: selected ? "Manrope_700Bold" : "Manrope_500Medium",
-                          fontSize: 14,
-                          ...textStartStyle(isRTL),
-                          writingDirection: isRTL ? "rtl" : "ltr",
-                        }}
-                      >
-                        {option.label}
-                      </Text>
-                      {selected ? <Check size={16} color={activeColor} /> : null}
-                    </View>
-                  </Pressable>
-                );
-              })
-            ) : (
-              <Text
-                className="px-4 py-6 text-warm-500 dark:text-neutral-500"
-                style={{
-                  fontFamily: "Manrope_500Medium",
-                  fontSize: 13,
-                  textAlign: "center",
-                  writingDirection: isRTL ? "rtl" : "ltr",
-                }}
-              >
-                {emptyLabel}
-              </Text>
-            )}
-          </ScrollView>
-          </View>
+          <View className="flex-1 min-h-0">{optionsList}</View>
         </ResponsiveSheet>
       ) : open ? (
         <View className="mt-2 overflow-hidden rounded-2xl border border-warm-200 bg-surface-high dark:border-neutral-800 dark:bg-surface-dark-high">
-          <View className="border-b border-warm-200 px-3 py-2 dark:border-neutral-800">
-            <Input
-              value={query}
-              onChangeText={setQuery}
-              placeholder={searchPlaceholder}
-              maxLength={PROFILE_COUNTRY_MAX_LENGTH}
-              dir={isRTL ? "rtl" : "ltr"}
-              startIcon={<Search size={16} color={iconColor} />}
-              className="min-h-9 bg-transparent px-0 py-0"
-              containerClassName="bg-surface-low dark:bg-surface-dark-low"
-              style={{ height: 36, lineHeight: 20 }}
-            />
-          </View>
-          <ScrollView
-            nestedScrollEnabled
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            style={inSheet ? { flex: 1 } : { maxHeight: 260 }}
-            contentContainerClassName="py-1"
-          >
-            {filteredOptions.length > 0 ? (
-              filteredOptions.map((option) => {
-                const selected = selectedOption?.code === option.code;
-                return (
-                  <Pressable
-                    key={option.code}
-                    onPress={() => {
-                      onChange(option.storageName);
-                      setOpen(false);
-                    }}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected }}
-                    className={cn(
-                      "mx-1 min-h-11 rounded-xl px-3 py-2",
-                      selected ? "bg-primary-accent/10 dark:bg-primary-bright/15" : "bg-transparent"
-                    )}
-                  >
-                    <View className={`items-center gap-2 ${isRTL ? "flex-row-reverse" : "flex-row"}`} style={rowFlexStyle}>
-                      <Text
-                        className="min-w-0 flex-1 text-charcoal dark:text-neutral-100"
-                        numberOfLines={1}
-                        style={{
-                          fontFamily: selected ? "Manrope_700Bold" : "Manrope_500Medium",
-                          fontSize: 14,
-                          ...textStartStyle(isRTL),
-                          writingDirection: isRTL ? "rtl" : "ltr",
-                        }}
-                      >
-                        {option.label}
-                      </Text>
-                      {selected ? <Check size={16} color={activeColor} /> : null}
-                    </View>
-                  </Pressable>
-                );
-              })
-            ) : (
-              <Text
-                className="px-4 py-6 text-warm-500 dark:text-neutral-500"
-                style={{
-                  fontFamily: "Manrope_500Medium",
-                  fontSize: 13,
-                  textAlign: "center",
-                  writingDirection: isRTL ? "rtl" : "ltr",
-                }}
-              >
-                {emptyLabel}
-              </Text>
-            )}
-          </ScrollView>
+          {optionsList}
         </View>
       ) : null}
     </View>
@@ -1466,10 +1336,8 @@ function ProfileOverview({
     direction: "ltr" as const,
     flexDirection: isWideActivity ? (isRTL ? "row-reverse" as const : "row" as const) : "column" as const,
   };
-  const inlineRowFlexStyle = {
-    direction: "ltr" as const,
-    flexDirection: isRTL ? "row-reverse" as const : "row" as const,
-  };
+  const headingStyle = manropeStyle(16, "bold", { dir: isRTL });
+  const bodyStyle = manropeStyle(14, "regular", { dir: isRTL, lineHeight: 22 });
 
   return (
     <View className="gap-5">
@@ -1477,23 +1345,15 @@ function ProfileOverview({
       {country || bio ? (
         <View className="gap-2">
           {country ? (
-            <View className={`items-center gap-2 ${isRTL ? "flex-row-reverse" : "flex-row"}`} style={inlineRowFlexStyle}>
+            <View className={`items-center gap-2 ${isRTL ? "flex-row-reverse" : "flex-row"}`} style={mirroredFlexRow(isRTL)}>
               <MapPin size={15} color={isDark ? "#2dd4bf" : "#0d9488"} accessibilityLabel={s.profileCountryTitle} />
-              <Text
-                selectable
-                className="min-w-0 flex-1 text-warm-700 dark:text-neutral-300"
-                style={{ fontFamily: "Manrope_500Medium", fontSize: 14, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-              >
+              <Text selectable className="min-w-0 flex-1 text-warm-700 dark:text-neutral-300" style={manropeStyle(14, "medium", { dir: isRTL })}>
                 {country}
               </Text>
             </View>
           ) : null}
           {bio ? (
-            <Text
-              selectable
-              className="text-charcoal dark:text-neutral-200"
-              style={{ fontFamily: "Manrope_400Regular", fontSize: 14, lineHeight: 22, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-            >
+            <Text selectable className="text-charcoal dark:text-neutral-200" style={bodyStyle}>
               {bio}
             </Text>
           ) : null}
@@ -1502,10 +1362,7 @@ function ProfileOverview({
 
       {!isOwnProfile ? (
         <Card elevation="low" className="p-5">
-          <Text
-            className="mb-3 text-charcoal dark:text-neutral-100"
-            style={{ fontFamily: "Manrope_700Bold", fontSize: 16, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-          >
+          <Text className="mb-3 text-charcoal dark:text-neutral-100" style={headingStyle}>
             {s.progressActivity}
           </Text>
           {stats.length > 0 ? (
@@ -1513,10 +1370,7 @@ function ProfileOverview({
           ) : sharedSummaryLoading ? (
             <ActivityIndicator color={isDark ? "#5eead4" : "#003638"} />
           ) : (
-            <Text
-              className="text-warm-700 dark:text-neutral-300"
-              style={{ fontFamily: "Manrope_400Regular", fontSize: 14, lineHeight: 22, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-            >
+            <Text className="text-warm-700 dark:text-neutral-300" style={bodyStyle}>
               {s.socialProfilePrivateNote}
             </Text>
           )}
@@ -1526,73 +1380,43 @@ function ProfileOverview({
       {/* W07: while sync waits for restore consent these are this device's figures, said plainly. */}
       {awaitingSync ? (
         <View className="gap-1 rounded-2xl bg-surface-high px-4 py-3 dark:bg-surface-dark-high">
-          <Text
-            className="text-charcoal dark:text-neutral-100"
-            style={{ fontFamily: "Manrope_700Bold", fontSize: 13, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-          >
+          <Text className="text-charcoal dark:text-neutral-100" style={manropeStyle(13, "bold", { dir: isRTL })}>
             {s.profileStatsAwaitingSync}
           </Text>
-          <Text
-            className="text-warm-700 dark:text-neutral-300"
-            style={{ fontFamily: "Manrope_400Regular", fontSize: 13, lineHeight: 19, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-          >
+          <Text className="text-warm-700 dark:text-neutral-300" style={manropeStyle(13, "regular", { dir: isRTL, lineHeight: 19 })}>
             {s.profileStatsAwaitingSyncBody}
           </Text>
         </View>
       ) : null}
       {isOwnProfile ? (
-      <Card elevation="low" className="p-5">
-        <Text
-          className="mb-4 text-charcoal dark:text-neutral-100"
-          style={{ fontFamily: "Manrope_700Bold", fontSize: 16, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-        >
-          {localTitle ?? s.progressActivity}
-        </Text>
-        <View
-          className="gap-5"
-          style={{
-            ...rowFlexStyle,
-            alignItems: "stretch",
-          }}
-        >
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <ActivityHeatmap
-              data={review.activity}
-              isDark={isDark}
-              s={s}
-              isRTL={isRTL}
-              activeDays={review.activeDays}
-              totalReviews={review.totalReviews}
-              showSummaryStats={false}
-            />
+        <Card elevation="low" className="p-5">
+          <Text className="mb-4 text-charcoal dark:text-neutral-100" style={headingStyle}>
+            {localTitle ?? s.progressActivity}
+          </Text>
+          <View className="gap-5" style={{ ...rowFlexStyle, alignItems: "stretch" }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <ActivityHeatmap
+                data={review.activity}
+                isDark={isDark}
+                s={s}
+                isRTL={isRTL}
+                activeDays={review.activeDays}
+                totalReviews={review.totalReviews}
+                showSummaryStats={false}
+              />
+            </View>
+            <ProfileActivityStats items={stats} numberLocale={numberLocale} isDark={isDark} isWide={isWideActivity} isRTL={isRTL} />
           </View>
-          <ProfileActivityStats
-            items={stats}
-            numberLocale={numberLocale}
-            isDark={isDark}
-            isWide={isWideActivity}
-            isRTL={isRTL}
-          />
-        </View>
-      </Card>
+        </Card>
       ) : null}
 
       {isOwnProfile ? (
-        <DefaultDeckProgressChart
-          items={defaultDeckProgress}
-          isDark={isDark}
-          isRTL={isRTL}
-          s={s}
-          className="p-5"
-        />
+        <DefaultDeckProgressChart items={defaultDeckProgress} isDark={isDark} isRTL={isRTL} s={s} className="p-5" />
       ) : null}
 
       {isOwnProfile ? (
         <View>
-          <Text
-            className="mb-3 text-charcoal dark:text-neutral-100"
-            style={{ fontFamily: "Manrope_700Bold", fontSize: 16, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-          >
+          <Text className="mb-3 text-charcoal dark:text-neutral-100" style={headingStyle}>
             {s.progressSurahProgress}
           </Text>
           <SurahProgressList
@@ -1608,10 +1432,7 @@ function ProfileOverview({
       ) : null}
 
       <Card elevation="low" className="p-5">
-        <Text
-          className="mb-3 text-charcoal dark:text-neutral-100"
-          style={{ fontFamily: "Manrope_700Bold", fontSize: 16, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-        >
+        <Text className="mb-3 text-charcoal dark:text-neutral-100" style={headingStyle}>
           {s.publicBadges}
         </Text>
         <PublicBadgesGrid unlocks={publicBadges.slice(0, PROFILE_BADGE_PREVIEW_LIMIT)} />
@@ -1622,7 +1443,7 @@ function ProfileOverview({
             className="mt-3 min-h-11 justify-center"
             style={({ pressed }) => ({ opacity: pressed ? 0.72 : 1, alignSelf: isRTL ? "flex-end" : "flex-start" })}
           >
-            <Text className="text-primary-accent dark:text-primary-bright" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }}>
+            <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(14, "semibold")}>
               {s.profileBadgesViewAll}
             </Text>
           </Pressable>
@@ -1649,9 +1470,8 @@ function ProfileActivityStats({
     <View
       className="gap-3"
       style={{
-        direction: "ltr",
+        ...mirroredFlexRow(isRTL),
         width: isWide ? 360 : "100%",
-        flexDirection: isRTL ? "row-reverse" : "row",
         flexWrap: "wrap",
         alignContent: "flex-start",
         justifyContent: "space-between",
@@ -1672,44 +1492,23 @@ function ProfileActivityStats({
   );
 }
 
-function SignedOutProfile({ isDark, isRTL, onClose }: { isDark: boolean; isRTL: boolean; onClose: () => void }) {
+function SignedOutProfile({ isDark, onClose }: { isDark: boolean; isRTL: boolean; onClose: () => void }) {
   const router = useRouter();
   const s = useStrings();
+  const goAuth = (path: "/auth/login" | "/auth/signup") => {
+    onClose();
+    captureAuthReturn({ route: "profile" });
+    router.push(path as any);
+  };
   return (
     <View className="gap-4">
       <EmptyState icon={UserRound} title={s.profileSignedOutTitle} subtitle={s.profileSignedOutSubtitle} isDark={isDark} />
       {/* Accounts not configured on this build: no entry point that would only reach the unavailable card. */}
       {isSupabaseConfigured() ? (
-      <View className="gap-2">
-        <Button
-          onPress={() => {
-            onClose();
-            captureAuthReturn({ route: "profile" });
-            router.push("/auth/login" as any);
-          }}
-        >
-          <Text className="text-white" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 15 }}>
-            {s.authLogin}
-          </Text>
-        </Button>
-        {isEmailAuthFlowsEnabled() && (
-          <Button
-            variant="outline"
-            onPress={() => {
-              onClose();
-              captureAuthReturn({ route: "profile" });
-              router.push("/auth/signup" as any);
-            }}
-          >
-            <Text
-              className="text-charcoal dark:text-neutral-200"
-              style={{ fontFamily: "Manrope_600SemiBold", fontSize: 15, ...textStartStyle(isRTL)}}
-            >
-              {s.authSignup}
-            </Text>
-          </Button>
-        )}
-      </View>
+        <View className="gap-2">
+          <Button onPress={() => goAuth("/auth/login")} label={s.authLogin} />
+          {isEmailAuthFlowsEnabled() && <Button variant="outline" onPress={() => goAuth("/auth/signup")} label={s.authSignup} />}
+        </View>
       ) : null}
     </View>
   );

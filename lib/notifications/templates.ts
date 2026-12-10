@@ -709,6 +709,54 @@ function timeValue(raw: string | number, language: Language): string {
   return localizeDigits(text, language);
 }
 
+const FAMILY_TITLE_KEYS: Readonly<Record<TemplateFamily, readonly string[]>> = {
+  wird: ["notifTitleWird"],
+  graceUsed: ["notifTitleWird"],
+  earnBackDay: ["notifTitleWird"],
+  start: ["notifTitleStart"],
+  firstWeekMorning: ["notifTitleFirstWeek"],
+  returning: ["notifTitleReturning"],
+  monthEvening: ["notifTitleMonth"],
+  buddyEvening: ["notifTitleBuddy", "notifTitleTonight"],
+  gain: ["notifTitleTonight"],
+  firstWeekEvening: ["notifTitleFirstWeekDay", "notifTitleEvening"],
+  calm: ["notifTitleEvening"],
+  graceStake: ["notifTitleGrace"],
+  streakEvening: ["notifTitleStreak", "notifTitleTonight"],
+  milestone: ["notifTitleMilestone"],
+  bedtime: ["notifTitleLate"],
+  makeUp: ["notifTitleMakeUp"],
+  earnBack: ["notifTitleEarnBack"],
+  later: ["notifTitleLater"],
+  kahf: ["notifTitleKahf"],
+  kahfMerged: ["notifTitleKahf"],
+  quiet: ["notifTitleQuiet"],
+  review: ["notifTitleReview"],
+  season: ["notifTitleSeason", "notifTitleComeback"],
+  comebackShort: ["notifTitleComeback"],
+  comeback7: ["notifTitleComeback"],
+  comeback14: ["notifTitleComeback"],
+  comeback30: ["notifTitleComeback"],
+  landmark: ["notifTitleComeback"],
+};
+
+const NUMERIC_COPY_VARS: ReadonlySet<string> = new Set([
+  "days",
+  "nextDays",
+  "g",
+  "lifetime",
+  "dayOrd",
+  "kDays",
+  "milestoneDays",
+  "lifetimeMilestone",
+  "needDays",
+  "count",
+  "target",
+  "longestDays",
+  "month",
+  "togetherDays",
+]);
+
 /**
  * The titles of a slot in the order tried (8.1): the gain evening says the streak only while it is
  * shown, and a `stake.streak` make-up or bedtime line carries notifTitleStreak, falling back to its
@@ -718,58 +766,12 @@ function titleKeysOf(
   family: TemplateFamily,
   template: NotificationTemplate | undefined,
   vars: Readonly<Record<string, string | number>>,
-): string[] {
-  switch (family) {
-    case "wird":
-    case "graceUsed":
-    case "earnBackDay":
-      return ["notifTitleWird"];
-    case "start":
-      return ["notifTitleStart"];
-    case "firstWeekMorning":
-      return ["notifTitleFirstWeek"];
-    case "returning":
-      return ["notifTitleReturning"];
-    case "monthEvening":
-      return ["notifTitleMonth"];
-    case "buddyEvening":
-      return ["notifTitleBuddy", "notifTitleTonight"];
-    case "gain":
-      return vars.streakShown && vars.days !== undefined ? ["notifTitleGain"] : ["notifTitleTonight"];
-    case "firstWeekEvening":
-      return ["notifTitleFirstWeekDay", "notifTitleEvening"];
-    case "calm":
-      return ["notifTitleEvening"];
-    case "graceStake":
-      return ["notifTitleGrace"];
-    case "streakEvening":
-      return ["notifTitleStreak", "notifTitleTonight"];
-    case "milestone":
-      return ["notifTitleMilestone"];
-    case "bedtime":
-      return template?.stakeStreak ? ["notifTitleStreak", "notifTitleLate"] : ["notifTitleLate"];
-    case "makeUp":
-      return template?.stakeStreak ? ["notifTitleStreak", "notifTitleMakeUp"] : ["notifTitleMakeUp"];
-    case "earnBack":
-      return ["notifTitleEarnBack"];
-    case "later":
-      return ["notifTitleLater"];
-    case "kahf":
-    case "kahfMerged":
-      return ["notifTitleKahf"];
-    case "quiet":
-      return ["notifTitleQuiet"];
-    case "review":
-      return ["notifTitleReview"];
-    case "season":
-      return ["notifTitleSeason", "notifTitleComeback"];
-    case "comebackShort":
-    case "comeback7":
-    case "comeback14":
-    case "comeback30":
-    case "landmark":
-      return ["notifTitleComeback"];
+): readonly string[] {
+  if (family === "gain" && vars.streakShown && vars.days !== undefined) return ["notifTitleGain"];
+  if ((family === "bedtime" || family === "makeUp") && template?.stakeStreak) {
+    return ["notifTitleStreak", ...FAMILY_TITLE_KEYS[family]];
   }
+  return FAMILY_TITLE_KEYS[family];
 }
 
 /** The slot's values, worded for `language`. */
@@ -781,56 +783,26 @@ function copyValues(
   const values: Record<string, CopyValues[string]> = {};
   for (const [name, raw] of Object.entries(vars)) {
     if (raw === undefined || raw === null) continue;
-    switch (name) {
-      case "prayer":
-        values.prayer = prayerLabel(raw as PrayerName, language);
-        break;
-      case "cutoff":
-        values.cutoff = timeValue(raw, language);
-        break;
-      case "surah": {
-        const surahName = surahNames(Number(raw), language);
-        if (surahName) values.surah = surahName;
-        break;
-      }
-      case "step":
-      case "fullStep":
-      case "makeUpStep": {
-        const amount = decodeStep(raw);
-        if (amount) values[name] = amount;
-        break;
-      }
-      case "days":
-      case "nextDays":
-      case "g":
-      case "lifetime":
-      case "dayOrd":
-      case "kDays":
-      case "milestoneDays":
-      case "lifetimeMilestone":
-      case "needDays":
-      case "count":
-      case "target":
-      case "longestDays":
-      case "month":
-      case "togetherDays":
-        values[name] = Number(raw);
-        break;
-      case "buddy":
-        values.buddy = String(raw);
-        break;
-      case "weekday": {
-        const weekday = Number(raw);
-        if (Number.isInteger(weekday) && weekday >= 0 && weekday <= 6) values.weekday = strings[language][WEEKDAY_KEYS[weekday]];
-        break;
-      }
-      case "season": {
-        const label = SEASON_LABEL[String(raw)];
-        if (label) values.season = notificationsStrings[language][label];
-        break;
-      }
-      default:
-        break;
+    if (NUMERIC_COPY_VARS.has(name)) {
+      values[name] = Number(raw);
+    } else if (name === "prayer") {
+      values.prayer = prayerLabel(raw as PrayerName, language);
+    } else if (name === "cutoff") {
+      values.cutoff = timeValue(raw, language);
+    } else if (name === "surah") {
+      const surahName = surahNames(Number(raw), language);
+      if (surahName) values.surah = surahName;
+    } else if (name === "step" || name === "fullStep" || name === "makeUpStep") {
+      const amount = decodeStep(raw);
+      if (amount) values[name] = amount;
+    } else if (name === "buddy") {
+      values.buddy = String(raw);
+    } else if (name === "weekday") {
+      const weekday = Number(raw);
+      if (Number.isInteger(weekday) && weekday >= 0 && weekday <= 6) values.weekday = strings[language][WEEKDAY_KEYS[weekday]];
+    } else if (name === "season") {
+      const label = SEASON_LABEL[String(raw)];
+      if (label) values.season = notificationsStrings[language][label];
     }
   }
   if (typeof vars.path === "string") {

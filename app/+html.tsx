@@ -1,3 +1,5 @@
+import { THEME_PALETTES } from "@/lib/settings/theme-palettes";
+
 // This file is web-only and used to configure the root HTML for every
 // web page during static rendering.
 // The contents of this function only run in Node.js environments and
@@ -177,116 +179,7 @@ const startupThemeScript = `
           : "en";
     document.documentElement.setAttribute("lang", startupLanguage);
     document.documentElement.setAttribute("dir", startupLanguage === "ar" ? "rtl" : "ltr");
-    var palettes = {
-      beige: {
-        surface: "#FFF8F1",
-        variables: {
-          "--color-surface": "255 248 241",
-          "--color-surface-low": "249 243 235",
-          "--color-surface-mid": "240 235 227",
-          "--color-surface-high": "232 225 218",
-          "--color-surface-dim": "223 217 209",
-          "--color-surface-bright": "255 255 255",
-          "--color-surface-dark": "255 248 241",
-          "--color-surface-dark-low": "249 243 235",
-          "--color-surface-dark-mid": "240 235 227",
-          "--color-surface-dark-high": "232 225 218",
-          "--color-surface-dark-dim": "223 217 209",
-          "--color-surface-dark-bright": "255 255 255",
-          "--color-warm-50": "255 248 241",
-          "--color-warm-100": "249 243 235",
-          "--color-warm-200": "232 225 218",
-          "--color-warm-300": "223 217 209",
-          "--color-warm-400": "133 105 79",
-          "--color-warm-500": "122 99 77",
-          "--color-warm-600": "110 90 71",
-          "--color-warm-700": "110 90 71",
-          "--color-warm-800": "90 74 60",
-          "--color-warm-900": "74 62 51"
-        }
-      },
-      white: {
-        surface: "#FFFFFF",
-        variables: {
-          "--color-surface": "255 255 255",
-          "--color-surface-low": "248 250 252",
-          "--color-surface-mid": "244 244 245",
-          "--color-surface-high": "229 231 235",
-          "--color-surface-dim": "209 213 219",
-          "--color-surface-bright": "255 255 255",
-          "--color-surface-dark": "255 255 255",
-          "--color-surface-dark-low": "248 250 252",
-          "--color-surface-dark-mid": "244 244 245",
-          "--color-surface-dark-high": "229 231 235",
-          "--color-surface-dark-dim": "209 213 219",
-          "--color-surface-dark-bright": "255 255 255",
-          "--color-warm-50": "255 255 255",
-          "--color-warm-100": "248 250 252",
-          "--color-warm-200": "229 231 235",
-          "--color-warm-300": "209 213 219",
-          "--color-warm-400": "113 113 122",
-          "--color-warm-500": "82 82 91",
-          "--color-warm-600": "63 63 70",
-          "--color-warm-700": "39 39 42",
-          "--color-warm-800": "24 24 27",
-          "--color-warm-900": "9 9 11"
-        }
-      },
-      dark: {
-        surface: "#0A0A0A",
-        variables: {
-          "--color-surface": "10 10 10",
-          "--color-surface-low": "20 20 20",
-          "--color-surface-mid": "26 26 26",
-          "--color-surface-high": "38 38 38",
-          "--color-surface-dim": "15 15 15",
-          "--color-surface-bright": "45 45 45",
-          "--color-surface-dark": "10 10 10",
-          "--color-surface-dark-low": "20 20 20",
-          "--color-surface-dark-mid": "26 26 26",
-          "--color-surface-dark-high": "38 38 38",
-          "--color-surface-dark-dim": "15 15 15",
-          "--color-surface-dark-bright": "45 45 45",
-          "--color-warm-50": "10 10 10",
-          "--color-warm-100": "20 20 20",
-          "--color-warm-200": "38 38 38",
-          "--color-warm-300": "64 64 64",
-          "--color-warm-400": "115 115 115",
-          "--color-warm-500": "163 163 163",
-          "--color-warm-600": "212 212 212",
-          "--color-warm-700": "229 229 229",
-          "--color-warm-800": "245 245 245",
-          "--color-warm-900": "250 250 250"
-        }
-      },
-      amoled: {
-        surface: "#000000",
-        variables: {
-          "--color-surface": "0 0 0",
-          "--color-surface-low": "3 3 3",
-          "--color-surface-mid": "8 8 8",
-          "--color-surface-high": "15 15 15",
-          "--color-surface-dim": "0 0 0",
-          "--color-surface-bright": "24 24 24",
-          "--color-surface-dark": "0 0 0",
-          "--color-surface-dark-low": "3 3 3",
-          "--color-surface-dark-mid": "8 8 8",
-          "--color-surface-dark-high": "15 15 15",
-          "--color-surface-dark-dim": "0 0 0",
-          "--color-surface-dark-bright": "24 24 24",
-          "--color-warm-50": "0 0 0",
-          "--color-warm-100": "3 3 3",
-          "--color-warm-200": "15 15 15",
-          "--color-warm-300": "38 38 38",
-          "--color-warm-400": "115 115 115",
-          "--color-warm-500": "163 163 163",
-          "--color-warm-600": "212 212 212",
-          "--color-warm-700": "229 229 229",
-          "--color-warm-800": "245 245 245",
-          "--color-warm-900": "250 250 250"
-        }
-      }
-    };
+    var palettes = ${JSON.stringify(THEME_PALETTES)};
     var isPalette = function (value) {
       return value === "beige" || value === "white" || value === "dark" || value === "amoled";
     };

@@ -149,22 +149,20 @@ export function TimingOfferCard({ db, overview, language, s }: Props) {
           {copy.text}
         </Text>
         <View style={{ gap: 8 }}>
-          <Button
-            dir={dir}
-            variant="outline"
-            className={OUTLINE_BORDER}
-            disabled={busy}
-            onPress={() => void choose("accept")}
-            label={copy.accept}
-          />
-          <Button
-            dir={dir}
-            variant="outline"
-            className={OUTLINE_BORDER}
-            disabled={busy}
-            onPress={() => void choose("keep")}
-            label={copy.keep}
-          />
+          {([
+            ["accept", copy.accept],
+            ["keep", copy.keep],
+          ] as const).map(([choice, label]) => (
+            <Button
+              key={choice}
+              dir={dir}
+              variant="outline"
+              className={OUTLINE_BORDER}
+              disabled={busy}
+              onPress={() => void choose(choice)}
+              label={label}
+            />
+          ))}
         </View>
       </View>
     </Card>

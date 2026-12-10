@@ -3,7 +3,7 @@ import { AccessibilityInfo, BackHandler, KeyboardAvoidingView, Platform, Pressab
 import { Minus, Plus } from "lucide-react-native";
 import { Button } from "@/components/ui/Button";
 import { MirroredRow } from "@/components/ui/MirroredRow";
-import { SwitchRow, SwitchTrack } from "@/components/ui/Switch";
+import { SwitchRow } from "@/components/ui/Switch";
 import { Text } from "@/components/ui/Text";
 import { SetupOptionCard } from "@/components/hifz/SetupOptionCard";
 import {
@@ -52,6 +52,8 @@ import { anchorFromPlan, readReviewAnchor } from "@/lib/notifications/settings";
 import type { ReminderAnchor } from "@/lib/notifications/types";
 import { readPrayerLocation } from "@/lib/prayer/settings";
 import { useSettings } from "@/lib/settings/context";
+import { manropeStyle } from "@/lib/ui/direction";
+import { loadedValue, loadFailed, useAsyncValue, useKeyedLoad } from "@/lib/ui/use-async-load";
 import { mutedIconColor } from "@/lib/ui/theme-icons";
 import { VIEWPORT_BREAKPOINTS } from "@/lib/ui/viewport";
 import { createPrayerTimesLookup, type PrayerLocation } from "@/lib/prayer/times";
@@ -71,39 +73,34 @@ const FRAMED_MIN_HEIGHT = 520;
 const SETUP_CARD_MAX_HEIGHT = 840;
 const SETUP_CARD_MARGIN = 24;
 
-function presetLabel(preset: PlanPreset, s: UIStrings): string {
-  switch (preset) {
-    case "part_time_beginner":
-      return s.hifzPresetBeginner;
-    case "part_time_adult":
-      return s.hifzPresetAdult;
-    case "full_time":
-      return s.hifzPresetFullTime;
-    case "maintenance":
-      return s.hifzPresetMaintenance;
-    case "short_surahs":
-      return s.hifzPresetShort;
-  }
-}
+const PRESET_LABEL_KEYS: Record<PlanPreset, keyof UIStrings> = {
+  part_time_beginner: "hifzPresetBeginner",
+  part_time_adult: "hifzPresetAdult",
+  full_time: "hifzPresetFullTime",
+  maintenance: "hifzPresetMaintenance",
+  short_surahs: "hifzPresetShort",
+};
 
-function prayerLabel(prayer: Prayer, s: UIStrings): string {
-  switch (prayer) {
-    case "fajr":
-      return s.hifzPrayerFajr;
-    case "dhuhr":
-      return s.hifzPrayerDhuhr;
-    case "asr":
-      return s.hifzPrayerAsr;
-    case "maghrib":
-      return s.hifzPrayerMaghrib;
-    case "isha":
-      return s.hifzPrayerIsha;
-  }
-}
+const PRAYER_LABEL_KEYS: Record<Prayer, keyof UIStrings> = {
+  fajr: "hifzPrayerFajr",
+  dhuhr: "hifzPrayerDhuhr",
+  asr: "hifzPrayerAsr",
+  maghrib: "hifzPrayerMaghrib",
+  isha: "hifzPrayerIsha",
+};
+
+const STEP_TITLE_KEYS: Record<Step, keyof UIStrings> = {
+  goal: "hifzGoalTitle",
+  memorized: "hifzMemorizedTitle",
+  tracks: "hifzTracksTitle",
+  meanings: "meaningsStepTitle",
+  pace: "hifzPaceTitle",
+  when: "hifzWhenTitle",
+};
 
 /** The chosen time in words inside the implementation intention (ANC-01): "after Fajr", "in the morning". */
 function anchorPhrase(anchor: Anchor, language: "en" | "ar", s: UIStrings): string {
-  if (anchor.kind === "prayer") return interpolate(s.hifzAfterPrayerInline, { prayer: prayerLabel(anchor.prayer, s) });
+  if (anchor.kind === "prayer") return interpolate(s.hifzAfterPrayerInline, { prayer: s[PRAYER_LABEL_KEYS[anchor.prayer]] });
   if (anchor.minutes === 8 * 60) return s.hifzWhenInMorning;
   if (anchor.minutes === 20 * 60) return s.hifzWhenInEvening;
   return interpolate(s.hifzWhenAtTime, { time: formatClockMinutesForDisplay(anchor.minutes, language) });
@@ -133,7 +130,6 @@ function CountStepper({
   count,
   onChange,
   language,
-  isDark,
   s,
 }: {
   label: string;
@@ -141,7 +137,6 @@ function CountStepper({
   count: MemorizeRepetitionCount;
   onChange: (value: number) => void;
   language: "en" | "ar";
-  isDark: boolean;
   s: UIStrings;
 }) {
   const dir = language === "ar" ? "rtl" : "ltr";
@@ -163,7 +158,7 @@ function CountStepper({
   );
   return (
     <MirroredRow dir={dir} className="min-h-[44px] items-center justify-between gap-3">
-      <Text dir={dir} style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }} className="flex-1 text-charcoal dark:text-neutral-200">
+      <Text dir={dir} style={manropeStyle(14, "semibold")} className="flex-1 text-charcoal dark:text-neutral-200">
         {label}
       </Text>
       <MirroredRow dir={dir} className="items-center rounded-full bg-surface-high dark:bg-surface-dark-high p-1">
@@ -174,7 +169,7 @@ function CountStepper({
           accessibilityLabel={`${label}: ${formatNumber(value, language)}`}
           accessibilityLiveRegion="polite"
         >
-          <Text style={{ fontFamily: "Manrope_700Bold", fontSize: 14 }} className="text-charcoal dark:text-neutral-100">
+          <Text style={manropeStyle(14, "bold")} className="text-charcoal dark:text-neutral-100">
             {formatNumber(value, language)}
           </Text>
           {/* A web live region reads its text, not its label, so the label travels with the value there. */}
@@ -194,13 +189,11 @@ function MemorizeRepetitionsSection({
   value,
   onChange,
   language,
-  isDark,
   s,
 }: {
   value: MemorizeRepetitions;
   onChange: (value: MemorizeRepetitions) => void;
   language: "en" | "ar";
-  isDark: boolean;
   s: UIStrings;
 }) {
   const dir = language === "ar" ? "rtl" : "ltr";
@@ -215,6 +208,10 @@ function MemorizeRepetitionsSection({
     { count: "looking", label: s.hifzRepsLooking },
     { count: "cleanInARow", label: s.hifzRepsClean },
   ];
+  const presetOptions = [
+    ["looking_then_memory", s.hifzRepsLookingThenMemory, s.hifzRepsLookingThenMemoryHint],
+    ["twenty_times", s.hifzRepsTwentyTimes, s.hifzRepsTwentyTimesHint],
+  ] as const;
   return (
     <View className="mt-4" style={{ gap: 10 }}>
       <View style={{ gap: 2 }}>
@@ -226,18 +223,9 @@ function MemorizeRepetitionsSection({
         </Text>
       </View>
       <View accessibilityRole="radiogroup" accessibilityLabel={s.hifzRepsTitle} style={{ gap: 10 }}>
-        <SetupOptionCard
-          title={s.hifzRepsLookingThenMemory}
-          hint={s.hifzRepsLookingThenMemoryHint}
-          selected={choice === "looking_then_memory"}
-          onPress={() => choosePreset("looking_then_memory")}
-        />
-        <SetupOptionCard
-          title={s.hifzRepsTwentyTimes}
-          hint={s.hifzRepsTwentyTimesHint}
-          selected={choice === "twenty_times"}
-          onPress={() => choosePreset("twenty_times")}
-        />
+        {presetOptions.map(([key, title, hint]) => (
+          <SetupOptionCard key={key} title={title} hint={hint} selected={choice === key} onPress={() => choosePreset(key)} />
+        ))}
         <SetupOptionCard title={s.hifzRepsCustom} hint={s.hifzRepsCustomHint} selected={choice === "custom"} onPress={() => setCustomOpen(true)} />
       </View>
       {choice === "custom" ? (
@@ -250,7 +238,6 @@ function MemorizeRepetitionsSection({
               count={count}
               onChange={(next) => onChange({ ...value, [count]: next })}
               language={language}
-              isDark={isDark}
               s={s}
             />
           ))}
@@ -342,8 +329,6 @@ export function HifzSetupFlow({ db, language, isDark, s, initialPlan, onDone, on
   const [chosenUnit, setChosenUnit] = useState<HifzPlan["unit"]>(
     initialPlan && presetOf(initialPlan) !== "short_surahs" ? initialPlan.unit : DEFAULT_HIFZ_PLAN.unit,
   );
-  const [surahs, setSurahs] = useState<SurahChoice[]>([]);
-  const [surahsState, setSurahsState] = useState<"loading" | "ready" | "error">("loading");
   const [surahsAttempt, setSurahsAttempt] = useState(0);
   const [selectedSurahs, setSelectedSurahs] = useState<Set<number>>(new Set());
   const [selectedJuz, setSelectedJuz] = useState<Set<number>>(new Set());
@@ -352,7 +337,7 @@ export function HifzSetupFlow({ db, language, isDark, s, initialPlan, onDone, on
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [prayerTimesOpen, setPrayerTimesOpen] = useState(false);
-  const [prayerLocation, setPrayerLocation] = useState<PrayerLocation | null>(null);
+  const [prayerLocationOverride, setPrayerLocationOverride] = useState<PrayerLocation | null | undefined>(undefined);
   // REMIND-07: the second sitting for review. A new setup starts with it off; a saved choice, "off" or
   // a time, is loaded and kept as it is, never recomputed from the pace or the main time.
   const [reviewAnchor, setReviewAnchor] = useState<ReminderAnchor | null>(null);
@@ -390,28 +375,22 @@ export function HifzSetupFlow({ db, language, isDark, s, initialPlan, onDone, on
   };
 
   // The surah list loads once per attempt; Retry starts a new attempt and a stale one is ignored.
-  useEffect(() => {
-    let active = true;
-    setSurahsState("loading");
+  const surahsLoad = useKeyedLoad(
+    surahsAttempt,
     // Each surah's first and last page let the surah list say which surahs a chosen juz already covers.
-    db.getAllAsync<SurahChoice>(
-      `SELECT s.number, s.name_arabic, s.name_english, s.ayah_count, MIN(q.v2_page) AS first_page, MAX(q.v2_page) AS last_page
-       FROM surahs s LEFT JOIN quran_text q ON q.surah = s.number AND q.v2_page > 0
-       GROUP BY s.number ORDER BY s.number`,
-    )
-      .then((rows) => {
-        if (!active) return;
-        setSurahs(rows);
-        setSurahsState("ready");
-      })
-      .catch((loadError) => {
-        console.warn("[HifzSetup] Surahs failed to load:", loadError);
-        if (active) setSurahsState("error");
-      });
-    return () => {
-      active = false;
-    };
-  }, [db, surahsAttempt]);
+    () =>
+      db.getAllAsync<SurahChoice>(
+        `SELECT s.number, s.name_arabic, s.name_english, s.ayah_count, MIN(q.v2_page) AS first_page, MAX(q.v2_page) AS last_page
+         FROM surahs s LEFT JOIN quran_text q ON q.surah = s.number AND q.v2_page > 0
+         GROUP BY s.number ORDER BY s.number`,
+      ),
+    "[HifzSetup] Surahs failed to load:",
+    db,
+  );
+  const loadedSurahs = loadedValue(surahsLoad, surahsAttempt);
+  const surahs = loadedSurahs ?? [];
+  const surahsState: "loading" | "ready" | "error" =
+    loadedSurahs !== undefined ? "ready" : loadFailed(surahsLoad, surahsAttempt) ? "error" : "loading";
 
   // Each step opens at its top: the scroll view is shared, so a long surah list would leave the next step scrolled.
   useEffect(() => {
@@ -432,13 +411,6 @@ export function HifzSetupFlow({ db, language, isDark, s, initialPlan, onDone, on
         if (!reviewTouched.current) setReviewAnchor(saved);
       })
       .catch((loadError) => console.warn("[HifzSetup] The second sitting failed to load:", loadError));
-    return () => {
-      active = false;
-    };
-  }, [db]);
-
-  useEffect(() => {
-    let active = true;
     loadStoredMeanings(db)
       .then((stored) => {
         if (!active) return;
@@ -452,18 +424,14 @@ export function HifzSetupFlow({ db, language, isDark, s, initialPlan, onDone, on
   }, [db]);
 
   // The optional prayer-times row says whether a location is already saved on this device.
-  useEffect(() => {
-    if (step !== "when") return;
-    let active = true;
-    readPrayerLocation(db)
-      .then((saved) => {
-        if (active) setPrayerLocation(saved);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [db, step]);
+  const loadedPrayerLocation = useAsyncValue<PrayerLocation | null>(
+    step === "when" ? "when" : null,
+    () => readPrayerLocation(db),
+    null,
+    undefined,
+    db,
+  );
+  const prayerLocation = prayerLocationOverride !== undefined ? prayerLocationOverride : loadedPrayerLocation;
 
   const back = useCallback(() => {
     if (stepIndex === 0) {
@@ -564,22 +532,7 @@ export function HifzSetupFlow({ db, language, isDark, s, initialPlan, onDone, on
     return copy;
   };
 
-  const title = useMemo(() => {
-    switch (step) {
-      case "goal":
-        return s.hifzGoalTitle;
-      case "memorized":
-        return s.hifzMemorizedTitle;
-      case "tracks":
-        return s.hifzTracksTitle;
-      case "meanings":
-        return s.meaningsStepTitle;
-      case "pace":
-        return s.hifzPaceTitle;
-      case "when":
-        return s.hifzWhenTitle;
-    }
-  }, [s, step]);
+  const title = s[STEP_TITLE_KEYS[step]];
 
   // REMIND-07: second-sitting chips are later than the main sitting today, by the location chosen on
   // this step, the saved one or the fallback times. The picker uses the ordinary main time; a Ramadan
@@ -717,7 +670,7 @@ export function HifzSetupFlow({ db, language, isDark, s, initialPlan, onDone, on
               {PRESETS.filter((candidate) => (goal === "keep" ? candidate === "maintenance" : candidate !== "maintenance")).map((candidate) => (
                 <SetupOptionCard
                   key={candidate}
-                  title={presetLabel(candidate, s)}
+                  title={s[PRESET_LABEL_KEYS[candidate]]}
                   hint={
                     interpolate(s.hifzPresetSummary, { minutes: formatMinutes(applyPreset(plan, candidate).dailyBudgetMin, language) }) +
                     // Said only while it is true: chosen, the card describes the plan as it will be saved.
@@ -741,7 +694,6 @@ export function HifzSetupFlow({ db, language, isDark, s, initialPlan, onDone, on
                 value={plan.memorizeRepetitions}
                 onChange={(memorizeRepetitions) => setPlan((value) => ({ ...value, memorizeRepetitions }))}
                 language={language}
-                isDark={isDark}
                 s={s}
               />
             ) : null}
@@ -772,20 +724,12 @@ export function HifzSetupFlow({ db, language, isDark, s, initialPlan, onDone, on
                 if (!on) setReview(null);
                 else if (reviewDefault) setReview(chipAnchor(reviewDefault));
               }}
-              className="mt-2 rounded-3xl bg-surface-low dark:bg-surface-dark-low px-4 py-3"
-            >
-              <MirroredRow dir={dir} className="items-center justify-between gap-3">
-                <View className="flex-1">
-                  <Text dir={dir} style={{ fontFamily: "Manrope_700Bold", fontSize: 15 }} className="text-charcoal dark:text-neutral-100">
-                    {s.notifReviewTitle}
-                  </Text>
-                  <Text dir={dir} variant="caption">
-                    {reviewSwitchDisabled ? s.notifReviewNeedsEarlier : s.notifReviewHint}
-                  </Text>
-                </View>
-                <SwitchTrack value={reviewAnchor !== null} disabled={reviewSwitchDisabled} />
-              </MirroredRow>
-            </SwitchRow>
+              className="mt-2 items-center justify-between gap-3 rounded-3xl bg-surface-low dark:bg-surface-dark-low px-4 py-3"
+              labelClassName="text-charcoal dark:text-neutral-100"
+              labelSize={15}
+              labelWeight="bold"
+              hintWeight="regular"
+            />
             {reviewAnchor ? (
               <View style={{ gap: 8 }}>
                 <SittingChips
@@ -835,7 +779,7 @@ export function HifzSetupFlow({ db, language, isDark, s, initialPlan, onDone, on
                 </MirroredRow>
                 {prayerTimesOpen ? (
                   <View className="mt-3">
-                    <PrayerTimesSetup onChange={setPrayerLocation} onDone={() => setPrayerTimesOpen(false)} />
+                    <PrayerTimesSetup onChange={setPrayerLocationOverride} onDone={() => setPrayerTimesOpen(false)} />
                   </View>
                 ) : null}
               </Card>
@@ -870,7 +814,7 @@ export function HifzSetupFlow({ db, language, isDark, s, initialPlan, onDone, on
             disabled={saving || (stepIndex === 0 && !onCancel)}
             className="min-h-[44px] justify-center px-2"
           >
-            <Text style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }} className={stepIndex === 0 && !onCancel ? "text-transparent" : "text-warm-500 dark:text-neutral-400"}>
+            <Text style={manropeStyle(14, "semibold")} className={stepIndex === 0 && !onCancel ? "text-transparent" : "text-warm-500 dark:text-neutral-400"}>
               {s.hifzBack}
             </Text>
           </Pressable>
@@ -882,7 +826,7 @@ export function HifzSetupFlow({ db, language, isDark, s, initialPlan, onDone, on
               disabled={saving}
               className="min-h-[44px] justify-center px-2"
             >
-              <Text style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }} className="text-warm-500 dark:text-neutral-400">
+              <Text style={manropeStyle(14, "semibold")} className="text-warm-500 dark:text-neutral-400">
                 {s.hifzNotNow}
               </Text>
             </Pressable>

@@ -22,7 +22,8 @@ import {
 } from "@/lib/settings/context";
 import { toArabicNumber } from "@/lib/arabic";
 import { SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
-import { textStartStyle, inputTextStartStyle } from "@/lib/ui/direction";
+import { inputTextStartStyle, manropeStyle } from "@/lib/ui/direction";
+import { useAsyncValue } from "@/lib/ui/use-async-load";
 
 type RecitationMode = "single" | "range" | "surah";
 type FieldKey = "single" | "start" | "end";
@@ -76,7 +77,6 @@ export function RecitationRangeSheet({ visible, onClose, currentAyah }: Props) {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [starting, setStarting] = useState(false);
   const [reciterPickerVisible, setReciterPickerVisible] = useState(false);
-  const [surahName, setSurahName] = useState<{ surah: number; en: string; ar: string } | null>(null);
 
   const isPhone = width < SIDEBAR_BREAKPOINT;
   const DisclosureChevron = isRTL ? ChevronLeft : ChevronRight;
@@ -99,21 +99,19 @@ export function RecitationRangeSheet({ visible, onClose, currentAyah }: Props) {
     if (visible) initializeReferences();
   }, [visible]);
 
-  useEffect(() => {
-    if (!visible) return;
-    let active = true;
-    db.getFirstAsync<{ name_english: string; name_arabic: string }>(
-      "SELECT name_english, name_arabic FROM surahs WHERE number = ?",
-      [current.surah]
-    )
-      .then((row) => {
-        if (active && row) setSurahName({ surah: current.surah, en: row.name_english, ar: row.name_arabic });
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [current.surah, db, visible]);
+  const surahName = useAsyncValue<{ surah: number; en: string; ar: string } | null>(
+    visible ? current.surah : null,
+    async () => {
+      const row = await db.getFirstAsync<{ name_english: string; name_arabic: string }>(
+        "SELECT name_english, name_arabic FROM surahs WHERE number = ?",
+        [current.surah],
+      );
+      return row ? { surah: current.surah, en: row.name_english, ar: row.name_arabic } : null;
+    },
+    null,
+    undefined,
+    db,
+  );
 
   const modeItems = useMemo(
     () => [
@@ -250,23 +248,10 @@ export function RecitationRangeSheet({ visible, onClose, currentAyah }: Props) {
             </View>
           }
         >
-          <Text
-            className="text-charcoal dark:text-neutral-100"
-            style={{ fontFamily: "Manrope_700Bold", fontSize: 14, ...textStartStyle(isRTL)}}
-          >
+          <Text className="text-charcoal dark:text-neutral-100" style={manropeStyle(14, "bold", { dir: isRTL })}>
             {s.recitationReciter}
           </Text>
-          <Text
-            className="mt-0.5 text-warm-500 dark:text-neutral-400"
-            numberOfLines={2}
-            style={{
-              fontFamily: "Manrope_500Medium",
-              fontSize: 12,
-              lineHeight: 18,
-              ...textStartStyle(isRTL),
-              writingDirection: isRTL ? "rtl" : "ltr",
-            }}
-          >
+          <Text className="mt-0.5 text-warm-500 dark:text-neutral-400" numberOfLines={2} style={manropeStyle(12, "medium", { dir: isRTL, lineHeight: 18 })}>
             {reciterLabel}
           </Text>
         </DisclosureRow>
@@ -294,8 +279,6 @@ export function RecitationRangeSheet({ visible, onClose, currentAyah }: Props) {
               }}
               placeholder="1:4"
               error={errors.single}
-              isDark={isDark}
-              isRTL={isRTL}
             />
           )}
 
@@ -311,8 +294,6 @@ export function RecitationRangeSheet({ visible, onClose, currentAyah }: Props) {
                   }}
                   placeholder="1:1"
                   error={errors.start}
-                  isDark={isDark}
-                  isRTL={isRTL}
                 />
               </View>
               <View className="flex-1">
@@ -325,8 +306,6 @@ export function RecitationRangeSheet({ visible, onClose, currentAyah }: Props) {
                   }}
                   placeholder="1:7"
                   error={errors.end}
-                  isDark={isDark}
-                  isRTL={isRTL}
                 />
               </View>
             </View>
@@ -334,16 +313,10 @@ export function RecitationRangeSheet({ visible, onClose, currentAyah }: Props) {
 
           {mode === "surah" && (
             <View className={isRTL ? "items-end" : "items-start"}>
-              <Text
-                className="text-warm-500 dark:text-neutral-400"
-                style={{ fontFamily: "Manrope_600SemiBold", fontSize: 12, ...textStartStyle(isRTL)}}
-              >
+              <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(12, "semibold", { dir: isRTL })}>
                 {s.recitationCurrentSurah}
               </Text>
-              <Text
-                className="mt-1 text-charcoal dark:text-neutral-100"
-                style={{ fontFamily: "Manrope_700Bold", fontSize: 18, ...textStartStyle(isRTL)}}
-              >
+              <Text className="mt-1 text-charcoal dark:text-neutral-100" style={manropeStyle(18, "bold", { dir: isRTL })}>
                 {surahLabel}
               </Text>
             </View>
@@ -361,8 +334,6 @@ export function RecitationRangeSheet({ visible, onClose, currentAyah }: Props) {
             canIncrease={audioRepeatRange < AUDIO_REPEAT_MAX}
             onDecrease={() => setAudioRepeatRange(audioRepeatRange - 1)}
             onIncrease={() => setAudioRepeatRange(audioRepeatRange + 1)}
-            isDark={isDark}
-            isRTL={isRTL}
           />
           <LoopControl
             icon={<Repeat2 size={16} color={accent} />}
@@ -374,8 +345,6 @@ export function RecitationRangeSheet({ visible, onClose, currentAyah }: Props) {
             canIncrease={audioRepeatEach < AUDIO_REPEAT_MAX}
             onDecrease={() => setAudioRepeatEach(audioRepeatEach - 1)}
             onIncrease={() => setAudioRepeatEach(audioRepeatEach + 1)}
-            isDark={isDark}
-            isRTL={isRTL}
           />
           <LoopControl
             icon={<Timer size={16} color={accent} />}
@@ -387,8 +356,6 @@ export function RecitationRangeSheet({ visible, onClose, currentAyah }: Props) {
             canIncrease={audioDelaySeconds < AUDIO_DELAY_MAX_SECONDS}
             onDecrease={() => setAudioDelaySeconds(audioDelaySeconds - 1)}
             onIncrease={() => setAudioDelaySeconds(audioDelaySeconds + 1)}
-            isDark={isDark}
-            isRTL={isRTL}
           />
           {/* The whole row is the switch, so its target is the row, not the 24 px track. */}
           <SwitchRow
@@ -403,16 +370,10 @@ export function RecitationRangeSheet({ visible, onClose, currentAyah }: Props) {
                 <LocateFixed size={16} color={accent} />
               </View>
               <View className="min-w-0 flex-1">
-                <Text
-                  className="text-charcoal dark:text-neutral-100"
-                  style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13, ...textStartStyle(isRTL) }}
-                >
+                <Text className="text-charcoal dark:text-neutral-100" style={manropeStyle(13, "semibold", { dir: isRTL })}>
                   {s.recitationFollow}
                 </Text>
-                <Text
-                  className="mt-0.5 text-warm-500 dark:text-neutral-400"
-                  style={{ fontFamily: "Manrope_500Medium", fontSize: 12, lineHeight: 17, ...textStartStyle(isRTL) }}
-                >
+                <Text className="mt-0.5 text-warm-500 dark:text-neutral-400" style={manropeStyle(12, "medium", { dir: isRTL, lineHeight: 17 })}>
                   {s.recitationFollowHint}
                 </Text>
               </View>
@@ -423,35 +384,22 @@ export function RecitationRangeSheet({ visible, onClose, currentAyah }: Props) {
 
         {canStop && (
           <View className="mt-4 rounded-3xl bg-primary-accent/10 dark:bg-primary-bright/10 p-4">
-            <Text
-              className="text-primary-accent dark:text-primary-bright"
-              style={{ fontFamily: "Manrope_700Bold", fontSize: 13, ...textStartStyle(isRTL)}}
-            >
+            <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(13, "bold", { dir: isRTL })}>
               {rangeState.paused ? s.recitationPaused : s.recitationPlaying}
             </Text>
-            <Text
-              className="mt-1 text-warm-700 dark:text-neutral-300"
-              style={{ fontFamily: "Manrope_500Medium", fontSize: 12, ...textStartStyle(isRTL)}}
-            >
+            <Text className="mt-1 text-warm-700 dark:text-neutral-300" style={manropeStyle(12, "medium", { dir: isRTL })}>
               {formatPlaybackLine(rangeState, formatCount, s.recitationAyahRepeat)}
             </Text>
           </View>
         )}
 
         {!!errors.general && (
-          <Text
-            accessibilityLiveRegion="polite"
-            className="mt-4 text-red-600 dark:text-red-400"
-            style={{ fontFamily: "Manrope_600SemiBold", fontSize: 12, lineHeight: 18, ...textStartStyle(isRTL)}}
-          >
+          <Text accessibilityLiveRegion="polite" className="mt-4 text-red-600 dark:text-red-400" style={manropeStyle(12, "semibold", { dir: isRTL, lineHeight: 18 })}>
             {errors.general}
           </Text>
         )}
 
-        <Text
-          className="mt-4 text-warm-500 dark:text-neutral-400"
-          style={{ fontFamily: "Manrope_500Medium", fontSize: 12, lineHeight: 18, ...textStartStyle(isRTL) }}
-        >
+        <Text className="mt-4 text-warm-500 dark:text-neutral-400" style={manropeStyle(12, "medium", { dir: isRTL, lineHeight: 18 })}>
           {s.recitationNeedsInternet}
         </Text>
       </OverlayBody>
@@ -476,10 +424,7 @@ export function RecitationRangeSheet({ visible, onClose, currentAyah }: Props) {
             ) : (
               <Play size={16} color="#FFFFFF" />
             )}
-            <Text
-              className={canStop ? "text-charcoal dark:text-neutral-100" : "text-white"}
-              style={{ fontFamily: "Manrope_700Bold", fontSize: 14 }}
-            >
+            <Text className={canStop ? "text-charcoal dark:text-neutral-100" : "text-white"} style={manropeStyle(14, "bold")}>
               {primaryLabel}
             </Text>
           </View>
@@ -502,24 +447,18 @@ function LabeledInput({
   onChangeText,
   placeholder,
   error,
-  isDark,
-  isRTL,
 }: {
   label: string;
   value: string;
   onChangeText: (value: string) => void;
   placeholder: string;
   error?: string;
-  isDark: boolean;
-  isRTL: boolean;
 }) {
+  const { isDark, isRTL } = useSettings();
   // The label is shown, not only announced: Range mode has two identical-looking fields.
   return (
     <View className="gap-1.5">
-      <Text
-        className="px-1 text-warm-500 dark:text-neutral-400"
-        style={{ fontFamily: "Manrope_600SemiBold", fontSize: 12, ...textStartStyle(isRTL) }}
-      >
+      <Text className="px-1 text-warm-500 dark:text-neutral-400" style={manropeStyle(12, "semibold", { dir: isRTL })}>
         {label}
       </Text>
       <TextInput
@@ -535,8 +474,7 @@ function LabeledInput({
         autoCorrect={false}
         className="h-12 rounded-2xl bg-surface dark:bg-surface-dark px-4 text-charcoal dark:text-neutral-100"
         style={{
-          fontFamily: "Manrope_700Bold",
-          fontSize: 16,
+          ...manropeStyle(16, "bold"),
           ...inputTextStartStyle(isRTL),
           writingDirection: "ltr",
           borderWidth: error ? 1.5 : 0,
@@ -544,11 +482,7 @@ function LabeledInput({
         }}
       />
       {!!error && (
-        <Text
-          accessibilityLiveRegion="polite"
-          className="px-1 text-red-600 dark:text-red-400"
-          style={{ fontFamily: "Manrope_600SemiBold", fontSize: 12, lineHeight: 17, ...textStartStyle(isRTL) }}
-        >
+        <Text accessibilityLiveRegion="polite" className="px-1 text-red-600 dark:text-red-400" style={manropeStyle(12, "semibold", { dir: isRTL, lineHeight: 17 })}>
           {error}
         </Text>
       )}
@@ -566,8 +500,6 @@ function LoopControl({
   canIncrease,
   onDecrease,
   onIncrease,
-  isDark,
-  isRTL,
 }: {
   icon: ReactNode;
   label: string;
@@ -578,29 +510,19 @@ function LoopControl({
   canIncrease: boolean;
   onDecrease: () => void;
   onIncrease: () => void;
-  isDark: boolean;
-  isRTL: boolean;
 }) {
+  const { isDark, isRTL } = useSettings();
   const iconColor = isDark ? "#d4d4d4" : "#6e5a47";
   return (
     <View className="rounded-3xl bg-surface-low dark:bg-surface-dark-low p-3">
-      <MirroredRow
-        dir={isRTL ? "rtl" : "ltr"}
-        className="items-center gap-3"
-      >
+      <MirroredRow dir={isRTL ? "rtl" : "ltr"} className="items-center gap-3">
         <View className="h-9 w-9 items-center justify-center rounded-full bg-primary-accent/10 dark:bg-primary-bright/10">
           {icon}
         </View>
-        <Text
-          className="min-w-0 flex-1 text-charcoal dark:text-neutral-100"
-          style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13, ...textStartStyle(isRTL)}}
-        >
+        <Text className="min-w-0 flex-1 text-charcoal dark:text-neutral-100" style={manropeStyle(13, "semibold", { dir: isRTL })}>
           {label}
         </Text>
-        <MirroredRow
-          dir={isRTL ? "rtl" : "ltr"}
-          className="items-center rounded-full bg-surface p-1 dark:bg-surface-dark"
-        >
+        <MirroredRow dir={isRTL ? "rtl" : "ltr"} className="items-center rounded-full bg-surface p-1 dark:bg-surface-dark">
           <Pressable onPress={onDecrease}
             disabled={!canDecrease}
             accessibilityRole="button"
@@ -613,7 +535,7 @@ function LoopControl({
             <Minus size={15} color={iconColor} />
           </Pressable>
           <View className="min-w-12 items-center justify-center px-2">
-            <Text className="text-charcoal dark:text-neutral-100" style={{ fontFamily: "Manrope_700Bold", fontSize: 13 }}>
+            <Text className="text-charcoal dark:text-neutral-100" style={manropeStyle(13, "bold")}>
               {value}
             </Text>
           </View>

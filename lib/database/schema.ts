@@ -1,6 +1,42 @@
 import type { DatabaseExecutor } from "@/lib/database/types";
 import { deviceTimeZone, localDateOf } from "@/lib/habit/dates";
 
+export const SYNC_QUEUE_DDL = `CREATE TABLE IF NOT EXISTS sync_queue (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  table_name TEXT NOT NULL,
+  operation TEXT NOT NULL,
+  row_id TEXT NOT NULL,
+  data TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  created_at TEXT NOT NULL,
+  synced_at TEXT
+)`;
+
+export const QF_SYNC_QUEUE_DDL = `CREATE TABLE IF NOT EXISTS qf_sync_queue (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  entity_type TEXT NOT NULL CHECK (entity_type IN ('bookmark', 'private_note')),
+  operation TEXT NOT NULL CHECK (operation IN ('UPSERT', 'DELETE')),
+  local_id TEXT NOT NULL,
+  data TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  attempt_count INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  synced_at TEXT
+)`;
+
+export const USER_WORD_MEANINGS_DDL = `CREATE TABLE IF NOT EXISTS user_word_meanings (
+  surah INTEGER NOT NULL,
+  ayah INTEGER NOT NULL,
+  word_pos INTEGER NOT NULL,
+  word TEXT,
+  meaning TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (surah, ayah, word_pos)
+)`;
+
 export async function createSchema(db: DatabaseExecutor): Promise<void> {
   await db.execAsync(`
     PRAGMA journal_mode = WAL;
@@ -560,31 +596,10 @@ export async function createSchema(db: DatabaseExecutor): Promise<void> {
     );
 
     -- Sync queue for offline-first sync
-    CREATE TABLE IF NOT EXISTS sync_queue (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      table_name TEXT NOT NULL,
-      operation TEXT NOT NULL,
-      row_id TEXT NOT NULL,
-      data TEXT NOT NULL,
-      status TEXT NOT NULL DEFAULT 'pending',
-      created_at TEXT NOT NULL,
-      synced_at TEXT
-    );
+    ${SYNC_QUEUE_DDL};
 
     -- Quran Foundation user API sync queue (separate from Supabase sync)
-    CREATE TABLE IF NOT EXISTS qf_sync_queue (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      entity_type TEXT NOT NULL CHECK (entity_type IN ('bookmark', 'private_note')),
-      operation TEXT NOT NULL CHECK (operation IN ('UPSERT', 'DELETE')),
-      local_id TEXT NOT NULL,
-      data TEXT NOT NULL,
-      status TEXT NOT NULL DEFAULT 'pending',
-      attempt_count INTEGER NOT NULL DEFAULT 0,
-      last_error TEXT,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL,
-      synced_at TEXT
-    );
+    ${QF_SYNC_QUEUE_DDL};
 
     -- ============================================================
     -- INDEXES for performance
@@ -649,122 +664,65 @@ export async function migrateUserSchema(db: DatabaseExecutor, known?: TableColum
   // third-party content that may not be kept, so earlier installs drop it (the index goes with it).
   await db.execAsync(`
     DROP TABLE IF EXISTS qf_ayah_hadith_cache;
-    CREATE TABLE IF NOT EXISTS user_word_meanings (
-      surah INTEGER NOT NULL,
-      ayah INTEGER NOT NULL,
-      word_pos INTEGER NOT NULL,
-      word TEXT,
-      meaning TEXT NOT NULL,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL,
-      PRIMARY KEY (surah, ayah, word_pos)
-    );
+    ${USER_WORD_MEANINGS_DDL};
   `);
 
-  await addColumnIfMissing(
-    db,
-    columns,
-    "study_cards",
-    "created_at",
-    `created_at TEXT NOT NULL DEFAULT '${legacyDate}'`,
-  );
-  await addColumnIfMissing(
-    db,
-    columns,
-    "study_cards",
-    "updated_at",
-    `updated_at TEXT NOT NULL DEFAULT '${legacyDate}'`,
-  );
-  await addColumnIfMissing(db, columns, "study_cards", "suspended_at", "suspended_at TEXT");
-  await addColumnIfMissing(db, columns, "study_cards", "buried_until", "buried_until TEXT");
-  await addColumnIfMissing(db, columns, "study_cards", "marked_at", "marked_at TEXT");
-  await addColumnIfMissing(db, columns, "study_cards", "deleted_at", "deleted_at TEXT");
+  const legacyColumn = (name: string) => `${name} TEXT NOT NULL DEFAULT '${legacyDate}'`;
+  const migrations: [string, string, string][] = [
+    ["study_cards", "created_at", legacyColumn("created_at")],
+    ["study_cards", "updated_at", legacyColumn("updated_at")],
+    ["study_cards", "suspended_at", "suspended_at TEXT"],
+    ["study_cards", "buried_until", "buried_until TEXT"],
+    ["study_cards", "marked_at", "marked_at TEXT"],
+    ["study_cards", "deleted_at", "deleted_at TEXT"],
+    ["study_cards", "tier", "tier TEXT"],
+    ["study_cards", "tier_changed_at", "tier_changed_at TEXT"],
+    ["private_notes", "created_at", legacyColumn("created_at")],
+    ["private_notes", "updated_at", legacyColumn("updated_at")],
+    ["private_notes", "deleted_at", "deleted_at TEXT"],
+    ["highlights", "sync_id", "sync_id TEXT"],
+    ["highlights", "updated_at", "updated_at TEXT"],
+    ["highlights", "deleted_at", "deleted_at TEXT"],
+    ["reflection_journey_entries", "created_at", legacyColumn("created_at")],
+    ["reflection_journey_entries", "updated_at", legacyColumn("updated_at")],
+    ["reflection_journey_entries", "completed_at", "completed_at TEXT"],
+    ["achievement_unlocks", "seen_at", "seen_at TEXT"],
+    ["achievement_unlocks", "local_payload", "local_payload TEXT NOT NULL DEFAULT '{}'"],
+    ["achievement_unlocks", "public_payload", "public_payload TEXT NOT NULL DEFAULT '{}'"],
+    ["achievement_unlocks", "sync_status", "sync_status TEXT DEFAULT 'pending'"],
+    ["user_settings", "updated_at", "updated_at TEXT"],
+    ["user_settings", "deleted_at", "deleted_at TEXT"],
+    ["achievement_progress", "updated_at", legacyColumn("updated_at")],
+    ["achievement_progress", "payload", "payload TEXT NOT NULL DEFAULT '{}'"],
+    ["mutashabihat_refs", "pre_text", "pre_text TEXT"],
+    ["mutashabihat_refs", "similar_text", "similar_text TEXT"],
+    ["mutashabihat_refs", "post_text", "post_text TEXT"],
+    // Learning and consistency: session and grading detail on each review (spec 7.1).
+    ["study_log", "session_id", "session_id TEXT"],
+    ["study_log", "duration_ms", "duration_ms INTEGER"],
+    ["study_log", "support_level", "support_level INTEGER"],
+    ["study_log", "proposed_rating", "proposed_rating INTEGER"],
+    ["study_log", "grader", "grader TEXT"],
+    ["study_log", "local_date", "local_date TEXT"],
+    ["study_log", "tz", "tz TEXT"],
+    ["study_log", "error_count", "error_count INTEGER NOT NULL DEFAULT 0"],
+    // STR-08: the missed day this review was graded toward, while that day could still be made up.
+    ["study_log", "makeup_for", "makeup_for TEXT"],
+    // Engagement 3.9, 3.16: the language, voice pool and surface of each scheduled reminder, so success
+    // counts are per language. Rows from before have none; notification_log never syncs.
+    ["notification_log", "language", "language TEXT"],
+    ["notification_log", "pool", "pool TEXT"],
+    ["notification_log", "surface", "surface TEXT"],
+    // 3.13: when Android posted a reminder, for the lateness signal. Device-only, never synced.
+    ["notification_log", "posted_at", "posted_at TEXT"],
+  ];
+  for (const [table, column, definition] of migrations) {
+    await addColumnIfMissing(db, columns, table, column, definition);
+  }
   await db.execAsync(`
     CREATE INDEX IF NOT EXISTS idx_study_cards_buried ON study_cards(buried_until);
     CREATE INDEX IF NOT EXISTS idx_study_cards_marked ON study_cards(marked_at);
   `);
-  await addColumnIfMissing(
-    db,
-    columns,
-    "private_notes",
-    "created_at",
-    `created_at TEXT NOT NULL DEFAULT '${legacyDate}'`,
-  );
-  await addColumnIfMissing(
-    db,
-    columns,
-    "private_notes",
-    "updated_at",
-    `updated_at TEXT NOT NULL DEFAULT '${legacyDate}'`,
-  );
-  await addColumnIfMissing(db, columns, "private_notes", "deleted_at", "deleted_at TEXT");
-  await addColumnIfMissing(db, columns, "highlights", "sync_id", "sync_id TEXT");
-  await addColumnIfMissing(db, columns, "highlights", "updated_at", "updated_at TEXT");
-  await addColumnIfMissing(db, columns, "highlights", "deleted_at", "deleted_at TEXT");
-  await addColumnIfMissing(
-    db,
-    columns,
-    "reflection_journey_entries",
-    "created_at",
-    `created_at TEXT NOT NULL DEFAULT '${legacyDate}'`,
-  );
-  await addColumnIfMissing(
-    db,
-    columns,
-    "reflection_journey_entries",
-    "updated_at",
-    `updated_at TEXT NOT NULL DEFAULT '${legacyDate}'`,
-  );
-  await addColumnIfMissing(db, columns, "reflection_journey_entries", "completed_at", "completed_at TEXT");
-  await addColumnIfMissing(db, columns, "achievement_unlocks", "seen_at", "seen_at TEXT");
-  await addColumnIfMissing(
-    db,
-    columns,
-    "achievement_unlocks",
-    "local_payload",
-    "local_payload TEXT NOT NULL DEFAULT '{}'",
-  );
-  await addColumnIfMissing(
-    db,
-    columns,
-    "achievement_unlocks",
-    "public_payload",
-    "public_payload TEXT NOT NULL DEFAULT '{}'",
-  );
-  await addColumnIfMissing(db, columns, "achievement_unlocks", "sync_status", "sync_status TEXT DEFAULT 'pending'");
-  await addColumnIfMissing(db, columns, "user_settings", "updated_at", "updated_at TEXT");
-  await addColumnIfMissing(db, columns, "user_settings", "deleted_at", "deleted_at TEXT");
-  await addColumnIfMissing(
-    db,
-    columns,
-    "achievement_progress",
-    "updated_at",
-    `updated_at TEXT NOT NULL DEFAULT '${legacyDate}'`,
-  );
-  await addColumnIfMissing(db, columns, "achievement_progress", "payload", "payload TEXT NOT NULL DEFAULT '{}'");
-  await addColumnIfMissing(db, columns, "mutashabihat_refs", "pre_text", "pre_text TEXT");
-  await addColumnIfMissing(db, columns, "mutashabihat_refs", "similar_text", "similar_text TEXT");
-  await addColumnIfMissing(db, columns, "mutashabihat_refs", "post_text", "post_text TEXT");
-  // Learning and consistency: session and grading detail on each review (spec 7.1).
-  await addColumnIfMissing(db, columns, "study_log", "session_id", "session_id TEXT");
-  await addColumnIfMissing(db, columns, "study_log", "duration_ms", "duration_ms INTEGER");
-  await addColumnIfMissing(db, columns, "study_log", "support_level", "support_level INTEGER");
-  await addColumnIfMissing(db, columns, "study_log", "proposed_rating", "proposed_rating INTEGER");
-  await addColumnIfMissing(db, columns, "study_log", "grader", "grader TEXT");
-  await addColumnIfMissing(db, columns, "study_log", "local_date", "local_date TEXT");
-  await addColumnIfMissing(db, columns, "study_log", "tz", "tz TEXT");
-  await addColumnIfMissing(db, columns, "study_log", "error_count", "error_count INTEGER NOT NULL DEFAULT 0");
-  // STR-08: the missed day this review was graded toward, while that day could still be made up.
-  await addColumnIfMissing(db, columns, "study_log", "makeup_for", "makeup_for TEXT");
-  await addColumnIfMissing(db, columns, "study_cards", "tier", "tier TEXT");
-  // Engagement 3.9, 3.16: the language, voice pool and surface of each scheduled reminder, so success
-  // counts are per language. Rows from before have none; notification_log never syncs.
-  await addColumnIfMissing(db, columns, "notification_log", "language", "language TEXT");
-  await addColumnIfMissing(db, columns, "notification_log", "pool", "pool TEXT");
-  await addColumnIfMissing(db, columns, "notification_log", "surface", "surface TEXT");
-  // 3.13: when Android posted a reminder, for the lateness signal. Device-only, never synced.
-  await addColumnIfMissing(db, columns, "notification_log", "posted_at", "posted_at TEXT");
-  await addColumnIfMissing(db, columns, "study_cards", "tier_changed_at", "tier_changed_at TEXT");
 
   await db.execAsync(`
     UPDATE study_cards

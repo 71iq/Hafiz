@@ -96,6 +96,21 @@ function parseAuthReturn(input: unknown): AuthReturnTarget | null {
  * Maps an untrusted internal path, such as a web pathname, to a target. Only same-app absolute
  * paths are considered; protocols, `//host`, backslashes, auth routes and unknown routes return null.
  */
+const PATH_STATIC_ROUTES: Record<string, Extract<AuthReturnTarget, { route: "home" | "progress" | "feed" | "mushaf" | "profile" }>["route"]> = {
+  "/": "home",
+  "/home": "home",
+  "/progress": "progress",
+  "/reflection-feed": "feed",
+  "/mushaf": "mushaf",
+  "/profile": "profile",
+};
+const TAB_STATIC_ROUTES: Record<string, Extract<AuthReturnTarget, { route: "home" | "progress" | "feed" | "mushaf" }>["route"]> = {
+  home: "home",
+  progress: "progress",
+  "reflection-feed": "feed",
+  mushaf: "mushaf",
+};
+
 export function parseAuthReturnPath(path: unknown): AuthReturnTarget | null {
   if (typeof path !== "string" || path.length > 512) return null;
   if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\")) return null;
@@ -110,16 +125,12 @@ export function parseAuthReturnPath(path: unknown): AuthReturnTarget | null {
   if (url.host !== "hafiz.invalid") return null;
   const pathname = url.pathname.replace(/\/\(tabs\)(?=\/)/, "").replace(/\/+$/, "") || "/";
   const params = Object.fromEntries(url.searchParams.entries());
-  if (pathname === "/" || pathname === "/home") return { route: "home" };
-  if (pathname === "/progress") return { route: "progress" };
+  const direct = PATH_STATIC_ROUTES[pathname];
+  if (direct) return { route: direct };
   if (pathname === "/settings") return params.category === "account" ? { route: "settings-account" } : null;
-  if (pathname === "/reflection-feed") return { route: "feed" };
-  if (pathname === "/mushaf") return { route: "mushaf" };
-  if (pathname === "/profile") return { route: "profile" };
   if (pathname === "/open") return parseAuthReturn({ route: "ayah", params });
   const profile = /^\/profile\/([^/]+)$/.exec(pathname);
-  if (profile) return parseAuthReturn({ route: "public-profile", params: { userId: profile[1] } });
-  return null;
+  return profile ? parseAuthReturn({ route: "public-profile", params: { userId: profile[1] } }) : null;
 }
 
 type RouteState = { name: string; params?: Record<string, unknown>; state?: RouteStackState };
@@ -140,23 +151,11 @@ export function deriveAuthReturnFromStack(state: RouteStackState | undefined): A
     if (route.name === "profile/index") return { route: "profile" };
     if (route.name === "profile/[userId]") return parseAuthReturn({ route: "public-profile", params: route.params });
     if (route.name !== "(tabs)") return null;
-    const tabs = route.state;
-    const tab = tabs?.routes?.[tabs.index ?? 0];
+    const tab = route.state?.routes?.[route.state.index ?? 0];
     if (!tab) return null;
-    switch (tab.name) {
-      case "home":
-        return { route: "home" };
-      case "progress":
-        return { route: "progress" };
-      case "reflection-feed":
-        return { route: "feed" };
-      case "mushaf":
-        return { route: "mushaf" };
-      case "settings":
-        return tab.params?.category === "account" ? { route: "settings-account" } : null;
-      default:
-        return null;
-    }
+    const mapped = TAB_STATIC_ROUTES[tab.name];
+    if (mapped) return { route: mapped };
+    return tab.name === "settings" && tab.params?.category === "account" ? { route: "settings-account" } : null;
   }
   return null;
 }
@@ -257,12 +256,16 @@ export function peekAuthReturn(): AuthReturnTarget | null {
   return current()?.target ?? null;
 }
 
-/** Returns the pending target once and clears it. Falls back to Home. */
-export function consumeAuthReturn(): AuthReturnTarget {
-  const target = current()?.target ?? HOME_RETURN;
+function resetPending(): void {
   pending = null;
   awaitingRedirect = false;
   clearRedirectCopy();
+}
+
+/** Returns the pending target once and clears it. Falls back to Home. */
+export function consumeAuthReturn(): AuthReturnTarget {
+  const target = current()?.target ?? HOME_RETURN;
+  resetPending();
   return target;
 }
 
@@ -271,16 +274,12 @@ export function consumeAuthReturn(): AuthReturnTarget {
  * already set. Used when an auth screen is left by any route other than switching Login/Sign up.
  */
 export function abandonPendingAuthReturn(): void {
-  pending = null;
-  awaitingRedirect = false;
-  clearRedirectCopy();
+  resetPending();
 }
 
 export function clearAuthReturn(): void {
-  pending = null;
   reopen = null;
-  awaitingRedirect = false;
-  clearRedirectCopy();
+  resetPending();
 }
 
 /**
@@ -307,10 +306,7 @@ export function isAwaitingRedirectReturn(): boolean {
 
 /** Drops a stored provider return whose sign-in never produced a session. */
 export function abandonRedirectReturn(): void {
-  if (!awaitingRedirect) return;
-  pending = null;
-  awaitingRedirect = false;
-  clearRedirectCopy();
+  if (awaitingRedirect) resetPending();
 }
 
 /**
@@ -345,36 +341,31 @@ type AuthReturnNavigation =
   | { kind: "tabs"; href: Href; deepLink?: { surah: number; ayah: number } }
   | { kind: "stack"; href: Href };
 
+const STATIC_NAVIGATION: Partial<Record<AuthReturnTarget["route"], AuthReturnNavigation>> = {
+  home: { kind: "tabs", href: "/(tabs)/home" },
+  progress: { kind: "tabs", href: "/(tabs)/progress" },
+  "settings-account": { kind: "tabs", href: { pathname: "/(tabs)/settings", params: { category: "account" } } },
+  feed: { kind: "tabs", href: "/(tabs)/reflection-feed" },
+  mushaf: { kind: "tabs", href: "/(tabs)/mushaf" },
+  profile: { kind: "stack", href: "/profile" },
+};
+
 /** The navigation a target resolves to. Pure, so it can be tested without a router. */
 function resolveAuthReturn(target: AuthReturnTarget): AuthReturnNavigation {
-  switch (target.route) {
-    case "home":
-      return { kind: "tabs", href: "/(tabs)/home" };
-    case "progress":
-      return { kind: "tabs", href: "/(tabs)/progress" };
-    case "settings-account":
-      return { kind: "tabs", href: { pathname: "/(tabs)/settings", params: { category: "account" } } };
-    case "feed":
-      return { kind: "tabs", href: "/(tabs)/reflection-feed" };
-    case "mushaf":
-      return { kind: "tabs", href: "/(tabs)/mushaf" };
-    case "profile":
-      return { kind: "stack", href: "/profile" };
-    case "public-profile":
-      return { kind: "stack", href: { pathname: "/profile/[userId]", params: { userId: target.userId } } };
-    case "ayah":
-      return { kind: "tabs", href: "/(tabs)/mushaf", deepLink: { surah: target.surah, ayah: target.ayah } };
-    case "reflection-editor":
-      return {
-        kind: "tabs",
-        href: "/(tabs)/mushaf",
-        deepLink: { surah: target.surah, ayah: target.ayahStart },
-      };
-    case "comments":
-      return target.surah !== undefined && target.ayah !== undefined
-        ? { kind: "tabs", href: "/(tabs)/mushaf", deepLink: { surah: target.surah, ayah: target.ayah } }
-        : { kind: "tabs", href: "/(tabs)/reflection-feed" };
+  const direct = STATIC_NAVIGATION[target.route];
+  if (direct) return direct;
+  if (target.route === "public-profile") {
+    return { kind: "stack", href: { pathname: "/profile/[userId]", params: { userId: target.userId } } };
   }
+  if (target.route === "ayah") {
+    return { kind: "tabs", href: "/(tabs)/mushaf", deepLink: { surah: target.surah, ayah: target.ayah } };
+  }
+  if (target.route === "reflection-editor") {
+    return { kind: "tabs", href: "/(tabs)/mushaf", deepLink: { surah: target.surah, ayah: target.ayahStart } };
+  }
+  return target.route === "comments" && target.surah !== undefined && target.ayah !== undefined
+    ? { kind: "tabs", href: "/(tabs)/mushaf", deepLink: { surah: target.surah, ayah: target.ayah } }
+    : { kind: "tabs", href: "/(tabs)/reflection-feed" };
 }
 
 /**

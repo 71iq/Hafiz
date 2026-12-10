@@ -1,5 +1,4 @@
-import { useEffect, useState } from "react";
-import { View, Text, Pressable, Platform } from "react-native";
+import { View, Text, Platform } from "react-native";
 import { useDatabase } from "@/lib/database/provider";
 import { useSettings } from "@/lib/settings/context";
 import { useStrings } from "@/lib/i18n/useStrings";
@@ -11,7 +10,7 @@ import {
 } from "@/lib/word/queries";
 import { mapTajweedToWord } from "@/lib/word/tajweed-mapping";
 import { getTajweedRule } from "@/lib/word/tajweed-labels";
-import { useDelayedLoading } from "./use-delayed-loading";
+import { useWordTabLoad, WordTabEmpty, WordTabError, WordTabLoading } from "./word-tab-state";
 
 type Props = {
   surah: number;
@@ -29,8 +28,6 @@ type ResolvedRule = {
   description: string;
 };
 
-type Loaded = { key: string; rules: ResolvedRule[] } | { key: string; failed: true };
-
 export function TajweedTab({ surah, ayah, wordPos }: Props) {
   const db = useDatabase();
   const s = useStrings();
@@ -38,15 +35,9 @@ export function TajweedTab({ surah, ayah, wordPos }: Props) {
   const isArabicMode = uiLanguage === "ar";
   // Web draws the active page palette; native keeps the Classic colours its fallback font uses.
   const tajweedColorTheme = Platform.OS === "web" ? effectiveTheme : "white";
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  const key = `${surah}:${ayah}:${wordPos}:${isArabicMode ? "ar" : "en"}:${tajweedColorTheme}:${attempt}`;
-  const current = loaded?.key === key ? loaded : null;
-  const showLoading = useDelayedLoading(current === null);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async (): Promise<ResolvedRule[]> => {
+  const load = useWordTabLoad<ResolvedRule[]>(
+    `${surah}:${ayah}:${wordPos}:${isArabicMode ? "ar" : "en"}:${tajweedColorTheme}`,
+    async () => {
       const [annotations, textUthmani] = await Promise.all([
         fetchWordTajweed(db, surah, ayah),
         fetchTextUthmani(db, surah, ayah),
@@ -82,64 +73,23 @@ export function TajweedTab({ surah, ayah, wordPos }: Props) {
           description: row?.description ?? fallback.description,
         };
       });
-    })().then(
-      (rules) => {
-        if (!cancelled) setLoaded({ key, rules });
-      },
-      (error) => {
-        console.warn("[TajweedTab] Failed to load tajweed:", error);
-        if (!cancelled) setLoaded({ key, failed: true });
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [db, surah, ayah, wordPos, isArabicMode, tajweedColorTheme, key]);
+    },
+    "[TajweedTab] Failed to load tajweed:",
+  );
 
-  if (!current) {
-    return (
-      <View className="py-6 items-center">
-        {showLoading ? <Text className="text-warm-500 dark:text-neutral-400 text-sm">{s.loading}</Text> : null}
-      </View>
-    );
-  }
-
-  if ("failed" in current) {
-    return (
-      <View className="py-6 items-center gap-3">
-        <Text className="text-red-600 dark:text-red-400 text-sm" style={{ writingDirection: isRTL ? "rtl" : "ltr" }}>
-          {s.genericActionFailed}
-        </Text>
-        <Pressable
-          onPress={() => setAttempt((value) => value + 1)}
-          accessibilityRole="button"
-          className="min-h-[44px] justify-center rounded-full bg-surface-low px-4 dark:bg-surface-dark-low"
-        >
-          <Text className="text-primary-accent dark:text-primary-bright" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>
-            {s.detailRetry}
-          </Text>
-        </Pressable>
-      </View>
-    );
+  if (load.status === "loading") return <WordTabLoading show={load.showLoading} label={s.loading} />;
+  if (load.status === "error") {
+    return <WordTabError message={s.genericActionFailed} retryLabel={s.detailRetry} onRetry={load.retry} isRTL={isRTL} />;
   }
 
   // Missing annotations say only that none are recorded, never that no rule applies.
-  if (current.rules.length === 0) {
-    return (
-      <View className="py-6 items-center">
-        <Text
-          className="text-warm-500 dark:text-neutral-400 text-sm text-center"
-          style={{ writingDirection: isRTL ? "rtl" : "ltr" }}
-        >
-          {s.noTajweedRules}
-        </Text>
-      </View>
-    );
+  if (load.data.length === 0) {
+    return <WordTabEmpty label={s.noTajweedRules} rtl={isRTL} textClassName="text-warm-500 dark:text-neutral-400 text-sm text-center" />;
   }
 
   return (
     <View className="py-4 px-1">
-      {current.rules.map((rule) => (
+      {load.data.map((rule) => (
         <View key={rule.ruleId} className="mb-3 p-3 rounded-2xl bg-surface-high dark:bg-surface-dark-high">
           <View
             className="items-center gap-2 mb-1"

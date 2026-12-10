@@ -47,6 +47,7 @@ import { readHifzPlan } from "@/lib/hifz/plan";
 import type { UIStrings } from "@/lib/i18n/strings";
 import { hijriDateOf } from "@/lib/notifications/ramadan";
 import { mutedIconColor } from "@/lib/ui/theme-icons";
+import { manropeStyle } from "@/lib/ui/direction";
 import { useSettings } from "@/lib/settings/context";
 
 type Props = {
@@ -232,11 +233,7 @@ export function LongTermCard({
     text ? (
       <Text
         dir={dir}
-        style={{
-          fontFamily: strong ? "Manrope_600SemiBold" : "Manrope_500Medium",
-          fontSize: strong ? 15 : 14,
-          lineHeight: 22,
-        }}
+        style={manropeStyle(strong ? 15 : 14, strong ? "semibold" : "medium", { lineHeight: 22 })}
         className="text-charcoal dark:text-neutral-200"
       >
         {text}
@@ -255,11 +252,7 @@ export function LongTermCard({
           }}
           style={{ minHeight: 44, justifyContent: "center", alignSelf: dir === "rtl" ? "flex-end" : "flex-start" }}
         >
-          <Text
-            dir={dir}
-            style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}
-            className="text-primary dark:text-primary-bright"
-          >
+          <Text dir={dir} style={manropeStyle(13, "semibold")} className="text-primary dark:text-primary-bright">
             {line("home.reason.hide")}
           </Text>
         </Pressable>
@@ -318,22 +311,20 @@ export function LongTermCard({
     content = (
       <View style={{ gap: 12 }}>
         {body(line("home.season.shawwal"), true)}
-        <Button
-          dir={dir}
-          variant="outline"
-          className={OUTLINE_BORDER}
-          disabled={busy}
-          onPress={() => answer("keep")}
-          label={line("home.season.shawwalKeep")}
-        />
-        <Button
-          dir={dir}
-          variant="outline"
-          className={OUTLINE_BORDER}
-          disabled={busy}
-          onPress={() => answer("usual")}
-          label={line("home.season.shawwalUsual")}
-        />
+        {([
+          ["keep", "home.season.shawwalKeep"],
+          ["usual", "home.season.shawwalUsual"],
+        ] as const).map(([choice, copyKey]) => (
+          <Button
+            key={choice}
+            dir={dir}
+            variant="outline"
+            className={OUTLINE_BORDER}
+            disabled={busy}
+            onPress={() => answer(choice)}
+            label={line(copyKey)}
+          />
+        ))}
       </View>
     );
   } else if (kind === "recap" && recap) {

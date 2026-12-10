@@ -35,9 +35,9 @@ const CONTROL_CHARACTER = /[\u0000-\u001F\u007F]/;
 const COLOR = /^#[0-9A-F]{6}$/;
 const TIME_ZONE = /^[A-Za-z0-9_+\-/:]+$/;
 
-const instant = z.number().int().min(WIDGET_MIN_INSTANT).max(WIDGET_MAX_INSTANT);
+export const widgetInstant = z.number().int().min(WIDGET_MIN_INSTANT).max(WIDGET_MAX_INSTANT);
 
-function text(min: number, max: number) {
+export function widgetText(min: number, max: number) {
   return z
     .string()
     .min(min)
@@ -53,29 +53,61 @@ const colorsSchema = z.strictObject({
   accentText: z.string().regex(COLOR),
 });
 
+export function createWidgetTimelineSchema<TEntry extends z.ZodType<{ startsAt: number }>>(
+  version: number,
+  entry: TEntry,
+) {
+  return z
+    .strictObject({
+      version: z.literal(version),
+      generatedAt: widgetInstant,
+      expiresAt: widgetInstant,
+      timeZone: z.string().min(1).max(64).regex(TIME_ZONE),
+      language: z.enum(["en", "ar"]),
+      direction: z.enum(["ltr", "rtl"]),
+      colorMode: z.enum(["fixed", "system"]),
+      colors: colorsSchema.nullable(),
+      entries: z.array(entry).min(1).max(WIDGET_MAX_ENTRIES),
+    })
+    .superRefine((timeline, context) => {
+      const issue = (message: string) => context.addIssue({ code: "custom", message });
+      if (timeline.direction !== (timeline.language === "ar" ? "rtl" : "ltr")) issue("direction");
+      if ((timeline.colorMode === "fixed") !== (timeline.colors !== null)) issue("colors");
+      const { entries } = timeline;
+      // Zod still runs this after the length check failed.
+      if (entries.length === 0) return;
+      if (entries[0].startsAt !== timeline.generatedAt) issue("first entry");
+      for (let index = 1; index < entries.length; index += 1) {
+        if (entries[index].startsAt <= entries[index - 1].startsAt) issue("order");
+      }
+      if (timeline.expiresAt <= entries[entries.length - 1].startsAt) issue("expiry");
+      if (timeline.expiresAt - timeline.generatedAt > WIDGET_MAX_SPAN_MS) issue("span");
+    });
+}
+
 const entrySchema = z
   .strictObject({
-    startsAt: instant,
+    startsAt: widgetInstant,
     state: z.enum(WIDGET_STATES),
     level: z.enum(WIDGET_LEVELS),
     scene: z.enum(WIDGET_SCENES),
     pose: z.enum(WIDGET_POSES).nullable(),
     flame: z.enum(WIDGET_FLAMES),
     tier: z.number().int().min(0).max(WIDGET_MAX_TIER),
-    count: text(1, 12).nullable(),
-    line: text(1, 48).nullable(),
+    count: widgetText(1, 12).nullable(),
+    line: widgetText(1, 48).nullable(),
     lineKey: z.boolean(),
-    note: text(1, 80).nullable(),
-    later: text(1, 48).nullable(),
-    laterChip: text(1, 16).nullable(),
-    week: z.array(z.strictObject({ mark: z.enum(WIDGET_DAY_MARKS), label: text(1, 3) })).length(WIDGET_WEEK_DAYS),
+    note: widgetText(1, 80).nullable(),
+    later: widgetText(1, 48).nullable(),
+    laterChip: widgetText(1, 16).nullable(),
+    week: z.array(z.strictObject({ mark: z.enum(WIDGET_DAY_MARKS), label: widgetText(1, 3) })).length(WIDGET_WEEK_DAYS),
     month: z
-      .strictObject({ label: text(1, 40), short: text(1, 16), percent: z.number().int().min(0).max(100) })
+      .strictObject({ label: widgetText(1, 40), short: widgetText(1, 16), percent: z.number().int().min(0).max(100) })
       .nullable(),
-    contentDescription: text(1, 400),
+    contentDescription: widgetText(1, 400),
     tap: z.enum(WIDGET_TAPS),
     lineTap: z.enum(WIDGET_LINE_TAPS).nullable(),
-    lineDescription: text(1, 400).nullable(),
+    lineDescription: widgetText(1, 400).nullable(),
   })
   .refine((entry) => entry.count !== null || entry.line !== null, "count or line")
   .refine(
@@ -84,32 +116,25 @@ const entrySchema = z
     "line tap",
   );
 
-export const widgetTimelineSchema = z
-  .strictObject({
-    version: z.literal(WIDGET_TIMELINE_VERSION),
-    generatedAt: instant,
-    expiresAt: instant,
-    timeZone: z.string().min(1).max(64).regex(TIME_ZONE),
-    language: z.enum(["en", "ar"]),
-    direction: z.enum(["ltr", "rtl"]),
-    colorMode: z.enum(["fixed", "system"]),
-    colors: colorsSchema.nullable(),
-    entries: z.array(entrySchema).min(1).max(WIDGET_MAX_ENTRIES),
-  })
-  .superRefine((timeline, context) => {
-    const issue = (message: string) => context.addIssue({ code: "custom", message });
-    if (timeline.direction !== (timeline.language === "ar" ? "rtl" : "ltr")) issue("direction");
-    if ((timeline.colorMode === "fixed") !== (timeline.colors !== null)) issue("colors");
-    const { entries } = timeline;
-    // Zod still runs this after the length check failed.
-    if (entries.length === 0) return;
-    if (entries[0].startsAt !== timeline.generatedAt) issue("first entry");
-    for (let index = 1; index < entries.length; index += 1) {
-      if (entries[index].startsAt <= entries[index - 1].startsAt) issue("order");
-    }
-    if (timeline.expiresAt <= entries[entries.length - 1].startsAt) issue("expiry");
-    if (timeline.expiresAt - timeline.generatedAt > WIDGET_MAX_SPAN_MS) issue("span");
-  });
+export const widgetTimelineSchema = createWidgetTimelineSchema(WIDGET_TIMELINE_VERSION, entrySchema);
+
+/** Validates a timeline against its schema and returns its JSON, or throws WidgetTimelineError. */
+export function serializeCheckedTimeline(
+  schema: z.ZodType,
+  timeline: unknown,
+  label: string,
+  maxBytes = WIDGET_MAX_BYTES,
+): string {
+  const parsed = schema.safeParse(timeline);
+  if (!parsed.success) {
+    throw new WidgetTimelineError(
+      `Invalid ${label}: ${parsed.error.issues.map((issue) => issue.message).join(", ")}`,
+    );
+  }
+  const json = JSON.stringify(timeline);
+  if (utf8Length(json) > maxBytes) throw new WidgetTimelineError(`${label[0].toUpperCase()}${label.slice(1)} is too large`);
+  return json;
+}
 
 /** UTF-8 byte length, counted the way the native side reads the stored file. */
 export function utf8Length(text: string): number {
@@ -123,13 +148,5 @@ export function utf8Length(text: string): number {
 
 /** Validates the timeline and returns its JSON, or throws WidgetTimelineError (rule 10 included). */
 export function serializeWidgetTimeline(timeline: WidgetTimeline): string {
-  const parsed = widgetTimelineSchema.safeParse(timeline);
-  if (!parsed.success) {
-    throw new WidgetTimelineError(
-      `Invalid widget timeline: ${parsed.error.issues.map((issue) => issue.message).join(", ")}`,
-    );
-  }
-  const json = JSON.stringify(timeline);
-  if (utf8Length(json) > WIDGET_MAX_BYTES) throw new WidgetTimelineError("Widget timeline is too large");
-  return json;
+  return serializeCheckedTimeline(widgetTimelineSchema, timeline, "widget timeline", WIDGET_MAX_BYTES);
 }

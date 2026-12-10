@@ -87,7 +87,8 @@ import { parseQiraatText } from "@/lib/qiraat/parse";
 import { QiraatBlocks } from "@/components/mushaf/QiraatBlocks";
 import { recordAchievementEvent } from "@/lib/achievements/queries";
 import { deleteUserSetting, writeUserSetting } from "@/lib/database/user-settings";
-import { textStartStyle, inputTextStartStyle } from "@/lib/ui/direction";
+import { readUserSetting } from "@/lib/database/setting-reads";
+import { manropeStyle, mirroredRowStyle, rtlTextStyle } from "@/lib/ui/direction";
 import { endReviewSession, startReviewSession, type ReviewSessionRef } from "@/lib/fsrs/review-sessions";
 import { loadHabitOverview } from "@/lib/habit/queries";
 import { readHabitSettings } from "@/lib/habit/settings";
@@ -114,7 +115,7 @@ const FOCUSED_CONTROL_SELECTOR = ["button", "a", ...["button", "link", "menuitem
 
 type SessionPhase = "loading" | "error" | "front" | "side" | "grading" | "summary";
 
-type CardData = Pick<SmartCardContent, "answerKind" | "nextAyah"> & {
+type CardData = {
   kind: "ayah" | "word" | SmartCardKind;
   card: StudyCardRow;
   /** The review settings of the card's own deck, also in Review all. */
@@ -148,23 +149,8 @@ type CardData = Pick<SmartCardContent, "answerKind" | "nextAyah"> & {
   nextAyahText: string | null;
   nextAyahQcf2?: string | null;
   nextV2Page?: number | null;
+  smart?: SmartCardContent;
   smartDeckTitle?: string;
-  smartTargetRef?: SmartDeckRef;
-  smartCue?: string;
-  smartRefs?: SmartDeckRef[];
-  smartPromptContextQcf2?: string;
-  smartPromptContextUthmani?: string;
-  smartPromptContextV2Page?: number;
-  smartPromptQcf2?: string;
-  smartPromptUthmani?: string;
-  smartHiddenAnswerQcf2?: string;
-  smartHiddenAnswerUthmani?: string;
-  smartNeedsExplicitRefLabel?: boolean;
-  qiraatText?: string;
-  qiraatGroup?: string[];
-  asbabOccasions?: string[];
-  asbabGroup?: string[];
-  asbabSource?: string;
 };
 
 type SessionSummary = {
@@ -221,18 +207,7 @@ const GRADE_KEYS: Record<string, Grade> = {
 const CARD_ANSWER_SETTING_PREFIX = "card_answer_";
 /** The Arabic reading face on web; native keeps the system Arabic face rather than the Latin UI font. */
 const ARABIC_READING_FONT = Platform.OS === "web" ? "IBMPlexSansArabic, NotoSansArabic, system-ui" : undefined;
-const EDITABLE_ANSWER_MODES: ReviewMode[] = [
-  "previousAyah",
-  "nextAyah",
-  "translation",
-  "tafseer",
-  "surahName",
-  "wordMeaningArabic",
-  "wordMeaningTranslation",
-  "smartRefs",
-  "qiraatReading",
-  "asbabReading",
-];
+const EDITABLE_ANSWER_MODES = Object.keys(REVIEW_MODE_TONES) as ReviewMode[];
 
 // ─── Main Component ──────────────────────────────────────────
 
@@ -461,25 +436,8 @@ function FlashcardSessionScreen() {
               tafseer: "",
               prevAyahText: null,
               nextAyahText: null,
+              smart: { ...smartContent, refs },
               smartDeckTitle: getSmartDeckTitleForKind(smartContent.kind, s),
-              smartTargetRef: targetRef,
-              smartCue: smartContent.cue,
-              answerKind: smartContent.answerKind,
-              nextAyah: smartContent.nextAyah,
-              smartRefs: refs,
-              smartPromptContextQcf2: smartContent.promptContextQcf2,
-              smartPromptContextUthmani: smartContent.promptContextUthmani,
-              smartPromptContextV2Page: smartContent.promptContextV2Page,
-              smartPromptQcf2: smartContent.promptQcf2,
-              smartPromptUthmani: smartContent.promptUthmani,
-              smartHiddenAnswerQcf2: smartContent.hiddenAnswerQcf2,
-              smartHiddenAnswerUthmani: smartContent.hiddenAnswerUthmani,
-              smartNeedsExplicitRefLabel: smartContent.needsExplicitRefLabel,
-              qiraatText: smartContent.qiraatText,
-              qiraatGroup: smartContent.qiraatGroup,
-              asbabOccasions: smartContent.asbabOccasions,
-              asbabGroup: smartContent.asbabGroup,
-              asbabSource: smartContent.asbabSource,
             });
             continue;
           }
@@ -492,6 +450,11 @@ function FlashcardSessionScreen() {
           const wordPos = isWordCard ? parseInt(parts[3]) : undefined;
           if (!Number.isFinite(surah) || !Number.isFinite(ayah)) continue;
 
+          const fetchAyah = (a: number) =>
+            db.getFirstAsync<{ text_uthmani: string; text_qcf2: string; v2_page: number }>(
+              "SELECT text_uthmani, text_qcf2, v2_page FROM quran_text WHERE surah = ? AND ayah = ?",
+              [surah, a],
+            );
           const [
             ayahRow,
             surahRow,
@@ -504,32 +467,12 @@ function FlashcardSessionScreen() {
             canonicalWordText,
             wordTranslation,
           ] = await Promise.all([
-            db.getFirstAsync<{ text_uthmani: string; text_qcf2: string; v2_page: number }>(
-              "SELECT text_uthmani, text_qcf2, v2_page FROM quran_text WHERE surah = ? AND ayah = ?",
-              [surah, ayah]
-            ),
-            db.getFirstAsync<{ name_arabic: string }>(
-              "SELECT name_arabic FROM surahs WHERE number = ?",
-              [surah]
-            ),
-            db.getFirstAsync<{ text_en: string }>(
-              "SELECT text_en FROM translations WHERE surah = ? AND ayah = ?",
-              [surah, ayah]
-            ),
-            db.getFirstAsync<{ text: string }>(
-              "SELECT text FROM tafseer WHERE surah = ? AND ayah = ? AND source = ?",
-              [surah, ayah, tafseerSource]
-            ),
-            ayah > 1
-              ? db.getFirstAsync<{ text_uthmani: string; text_qcf2: string; v2_page: number }>(
-                  "SELECT text_uthmani, text_qcf2, v2_page FROM quran_text WHERE surah = ? AND ayah = ?",
-                  [surah, ayah - 1]
-                )
-              : null,
-            db.getFirstAsync<{ text_uthmani: string; text_qcf2: string; v2_page: number }>(
-              "SELECT text_uthmani, text_qcf2, v2_page FROM quran_text WHERE surah = ? AND ayah = ?",
-              [surah, ayah + 1]
-            ),
+            fetchAyah(ayah),
+            db.getFirstAsync<{ name_arabic: string }>("SELECT name_arabic FROM surahs WHERE number = ?", [surah]),
+            db.getFirstAsync<{ text_en: string }>("SELECT text_en FROM translations WHERE surah = ? AND ayah = ?", [surah, ayah]),
+            db.getFirstAsync<{ text: string }>("SELECT text FROM tafseer WHERE surah = ? AND ayah = ? AND source = ?", [surah, ayah, tafseerSource]),
+            ayah > 1 ? fetchAyah(ayah - 1) : null,
+            fetchAyah(ayah + 1),
             computeUniqueFront(db, surah, ayah),
             isWordCard && wordPos ? fetchWordMeaningAr(db, surah, ayah, wordPos) : Promise.resolve(null),
             isWordCard && wordPos ? fetchWordText(db, surah, ayah, wordPos) : Promise.resolve(null),
@@ -649,10 +592,10 @@ function FlashcardSessionScreen() {
       return ["smartRefs"];
     }
     if (currentCard.kind === "qiraat") {
-      return currentCard.qiraatText ? ["qiraatReading"] : [];
+      return currentCard.smart?.qiraatText ? ["qiraatReading"] : [];
     }
     if (currentCard.kind === "asbab") {
-      return currentCard.asbabOccasions?.length ? ["asbabReading"] : [];
+      return currentCard.smart?.asbabOccasions?.length ? ["asbabReading"] : [];
     }
     if (currentCard.isWordCard) {
       const available = (mode: WordTestMode) =>
@@ -860,12 +803,12 @@ function FlashcardSessionScreen() {
   };
 
   // Direct actions keep the sheet open until they are saved, so a failure shows above its rows.
-  const handleSuspendCard = () => {
+  const runRemovingCardAction = (mutate: (card: StudyCardRow) => Promise<unknown>) => {
     if (!currentCard) return;
     const { card } = currentCard;
     void runCardAction(async () => {
       hapticMedium();
-      await setStudyCardSuspended(db, card.deck_id, card.id, true, LIVE_CARD);
+      await mutate(card);
       return {
         advance: async () => {
           setCardMenuOpen(false);
@@ -874,22 +817,9 @@ function FlashcardSessionScreen() {
       };
     });
   };
-
-  const handleBuryCard = () => {
-    if (!currentCard) return;
-    const { card } = currentCard;
-    void runCardAction(async () => {
-      hapticMedium();
-      // Buried until the scheduler's next-day cutoff, as setStudyCardBuried defines it.
-      await setStudyCardBuried(db, card.deck_id, card.id, true, LIVE_CARD);
-      return {
-        advance: async () => {
-          setCardMenuOpen(false);
-          await advanceAfterRemovingCurrentCard();
-        },
-      };
-    });
-  };
+  const handleSuspendCard = () => runRemovingCardAction((card) => setStudyCardSuspended(db, card.deck_id, card.id, true, LIVE_CARD));
+  // Buried until the scheduler's next-day cutoff, as setStudyCardBuried defines it.
+  const handleBuryCard = () => runRemovingCardAction((card) => setStudyCardBuried(db, card.deck_id, card.id, true, LIVE_CARD));
 
   const handleToggleMarkCard = () => {
     if (!currentCard) return;
@@ -1264,11 +1194,8 @@ function FlashcardSessionScreen() {
         <SessionSummaryView
           summary={summary!}
           onDone={handleEndSession}
-          isDark={isDark}
-          s={s}
           error={sessionError}
           db={db}
-          language={uiLanguage}
           commitLabel={commitLabel}
           ownerId={authUserId}
           nextStep={nextStep}
@@ -1286,18 +1213,12 @@ function FlashcardSessionScreen() {
           <Text
             accessibilityRole="alert"
             className="text-center text-red-600 dark:text-red-400"
-            style={{ fontFamily: "Manrope_600SemiBold", fontSize: 16, lineHeight: 24, writingDirection: isRTL ? "rtl" : "ltr" }}
+            style={manropeStyle(16, "semibold", { dir: isRTL, align: "center", lineHeight: 24 })}
           >
             {loadError ?? s.sessionLoadFailed}
           </Text>
-          <Button onPress={() => setLoadAttempt((n) => n + 1)} className="w-full max-w-sm">
-            <Text style={{ fontFamily: "Manrope_600SemiBold", fontSize: 16, color: "#fff" }}>{s.decksTryAgain}</Text>
-          </Button>
-          <Button variant="outline" onPress={handleEndSession} className="w-full max-w-sm">
-            <Text className="text-charcoal dark:text-neutral-200" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 15 }}>
-              {s.sessionEndReview}
-            </Text>
-          </Button>
+          <Button onPress={() => setLoadAttempt((n) => n + 1)} className="w-full max-w-sm" label={s.decksTryAgain} />
+          <Button variant="outline" onPress={handleEndSession} className="w-full max-w-sm" label={s.sessionEndReview} />
         </View>
       </SafeAreaView>
     );
@@ -1403,16 +1324,7 @@ function FlashcardSessionScreen() {
         </View>
       </View>
 
-      {showModeTags && (
-        <ModeTagsRow
-          activeModes={activeModes}
-          currentSideIndex={currentSideIndex}
-          maxWidth={maxWidth}
-          isDark={isDark}
-          isRTL={isRTL}
-          s={s}
-        />
-      )}
+      {showModeTags && <ModeTagsRow activeModes={activeModes} currentSideIndex={currentSideIndex} maxWidth={maxWidth} />}
 
       <ScrollView
         className="flex-1"
@@ -1497,8 +1409,6 @@ function FlashcardSessionScreen() {
                       card={currentCard}
                       fontSize={fontSize}
                       lineHeight={lineHeight}
-                      s={s}
-                      isRTL={isRTL}
                       tafseerSourceLabel={tafseerSourceLabel(tafseerSource, s)}
                     />
                   </Card>
@@ -1510,23 +1420,14 @@ function FlashcardSessionScreen() {
           {/* Grading phase */}
           {phase === "grading" && (
             <Card elevation="low" className="p-6 mb-4 rounded-3xl bg-surface-low dark:bg-surface-dark-low">
-              {currentCard.textQcf2 && currentCard.v2Page ? (
-                <Qcf2AyahText
-                  textQcf2={currentCard.textQcf2}
-                  textUthmani={currentCard.textUthmani}
-                  v2Page={currentCard.v2Page}
-                  fontSize={fontSize * 0.8}
-                  lineHeight={lineHeight * 0.8}
-                  ayah={currentCard.ayah}
-                />
-              ) : (
-                <Text
-                  className="text-charcoal dark:text-neutral-100 text-center"
-                  style={{ fontSize: fontSize * 0.8, lineHeight: lineHeight * 0.8, writingDirection: "rtl" }}
-                >
-                  {currentCard.textUthmani}
-                </Text>
-              )}
+              <QuranCardText
+                textQcf2={currentCard.textQcf2}
+                textUthmani={currentCard.textUthmani}
+                v2Page={currentCard.v2Page}
+                fontSize={fontSize * 0.8}
+                lineHeight={lineHeight * 0.8}
+                ayah={currentCard.ayah}
+              />
               {currentCard.surah > 0 && currentCard.ayah > 0 ? (
                 <Pressable
                   onPress={() => setNoteOpen(true)}
@@ -1585,13 +1486,7 @@ function FlashcardSessionScreen() {
             </View>
           )}
 
-          {phase === "front" && (
-            <Button onPress={revealFirstSide} className="w-full">
-              <Text style={{ fontFamily: "Manrope_600SemiBold", fontSize: 16, color: "#fff" }}>
-                {s.flashcardsReveal}
-              </Text>
-            </Button>
-          )}
+          {phase === "front" && <Button onPress={revealFirstSide} className="w-full" label={s.flashcardsReveal} />}
 
           {/* SPEC 3.6: a word met for the first time can be marked known; it grades Easy. */}
           {currentCard.isWordCard &&
@@ -1644,11 +1539,8 @@ function FlashcardSessionScreen() {
       <CardActionsSheet
         visible={cardMenuOpen}
         card={currentCard}
-        isDark={isDark}
-        isRTL={isRTL}
         busy={mutationBusy}
         error={cardMenuOpen ? sessionError : null}
-        s={s}
         onClose={() => {
           if (!mutationBusy) setCardMenuOpen(false);
         }}
@@ -1677,9 +1569,6 @@ function FlashcardSessionScreen() {
         baseline={currentCard && answerEditMode ? (getCardAnswerOverride(currentCard, answerEditMode) ?? getDefaultAnswerText(currentCard, answerEditMode, s, isRTL)) : ""}
         error={sessionError}
         busy={mutationBusy}
-        isDark={isDark}
-        isRTL={isRTL}
-        s={s}
         onChange={setAnswerEditText}
         onClose={() => {
           if (!mutationBusy) setAnswerEditOpen(false);
@@ -1769,13 +1658,12 @@ function cardAnswerSettingKey(cardId: string, mode: ReviewMode): string {
 
 async function readCardAnswerOverrides(db: DatabaseExecutor, cardId: string): Promise<Partial<Record<ReviewMode, string>>> {
   const result: Partial<Record<ReviewMode, string>> = {};
-  await Promise.all(EDITABLE_ANSWER_MODES.map(async (mode) => {
-    const row = await db.getFirstAsync<{ value: string }>(
-      "SELECT value FROM user_settings WHERE key = ?",
-      [cardAnswerSettingKey(cardId, mode)]
-    );
-    if (row?.value?.trim()) result[mode] = row.value;
-  }));
+  await Promise.all(
+    EDITABLE_ANSWER_MODES.map(async (mode) => {
+      const value = await readUserSetting(db, cardAnswerSettingKey(cardId, mode));
+      if (value?.trim()) result[mode] = value;
+    }),
+  );
   return result;
 }
 
@@ -1791,6 +1679,7 @@ function endOfSurahText(card: CardData, s: UIStrings, isRTL: boolean): string {
 }
 
 function getDefaultAnswerText(card: CardData, mode: ReviewMode, s: UIStrings, isRTL: boolean): string {
+  const smart = card.smart;
   switch (mode) {
     case "nextAyah":
       return card.nextAyahText ?? "";
@@ -1807,15 +1696,15 @@ function getDefaultAnswerText(card: CardData, mode: ReviewMode, s: UIStrings, is
     case "wordMeaningTranslation":
       return card.wordMeaningEn ?? "";
     case "smartRefs": {
-      const texts = card.smartRefs?.map((ref) => ref.textUthmani) ?? [];
-      if (card.answerKind === "nextAyah" && card.nextAyah) texts.unshift(card.nextAyah.textUthmani);
-      if (card.answerKind === "surahEnd") texts.unshift(endOfSurahText(card, s, isRTL));
+      const texts = smart?.refs.map((ref) => ref.textUthmani) ?? [];
+      if (smart?.answerKind === "nextAyah" && smart.nextAyah) texts.unshift(smart.nextAyah.textUthmani);
+      if (smart?.answerKind === "surahEnd") texts.unshift(endOfSurahText(card, s, isRTL));
       return texts.join("\n\n");
     }
     case "qiraatReading":
-      return card.qiraatText ?? card.qiraatGroup?.join("\n\n") ?? "";
+      return smart?.qiraatText ?? smart?.qiraatGroup?.join("\n\n") ?? "";
     case "asbabReading":
-      return card.asbabOccasions?.join("\n\n") ?? "";
+      return smart?.asbabOccasions?.join("\n\n") ?? "";
     default:
       return "";
   }
@@ -1826,33 +1715,12 @@ function containsArabic(value: string): boolean {
 }
 
 /** Card-list order (Mark, Suspend, Bury, Set Due Date), then this session's extras, then Reset and Delete after a divider. */
-function CardActionsSheet({
-  visible,
-  card,
-  isDark,
-  isRTL,
-  busy,
-  error,
-  s,
-  onClose,
-  onOpenInReader,
-  onDelete,
-  onSuspend,
-  onBury,
-  onToggleMark,
-  onEditAnswer,
-  canEditAnswer,
-  onReset,
-  onSetDueDate,
-}: {
+function CardActionsSheet(props: {
   visible: boolean;
   card: CardData | null;
-  isDark: boolean;
-  isRTL: boolean;
   busy: boolean;
   /** A failed action keeps the sheet open with its error above the rows. */
   error: string | null;
-  s: UIStrings;
   onClose: () => void;
   onOpenInReader: () => void;
   onDelete: () => void;
@@ -1864,8 +1732,41 @@ function CardActionsSheet({
   onReset: () => void;
   onSetDueDate: () => void;
 }) {
+  const { isDark, isRTL } = useSettings();
+  const s = useStrings();
+  const { visible, card, busy, error, onClose } = props;
   const marked = !!card?.card.marked_at;
   const mutedColor = isDark ? "#a3a3a3" : "#8B8178";
+  const rows: Array<
+    "divider" | { key: string; icon: React.ReactNode; label: string; onPress: () => void; disabled?: boolean; destructive?: boolean }
+  > = [
+    {
+      key: "mark",
+      icon: <Star size={18} color={isDark ? "#facc15" : "#ca8a04"} fill={marked ? (isDark ? "#facc15" : "#ca8a04") : "transparent"} />,
+      label: marked ? s.cardUnmark : s.cardMark,
+      onPress: props.onToggleMark,
+    },
+    { key: "suspend", icon: <PauseCircle size={18} color={mutedColor} />, label: s.cardSuspend, onPress: props.onSuspend },
+    { key: "bury", icon: <Clock3 size={18} color={isDark ? "#fbbf24" : "#d97706"} />, label: s.cardBury, onPress: props.onBury },
+    { key: "due", icon: <CalendarDays size={18} color={mutedColor} />, label: s.cardSetDueDate, onPress: props.onSetDueDate },
+    {
+      key: "edit",
+      icon: <Pencil size={18} color={isDark ? "#5eead4" : "#0d9488"} />,
+      label: s.cardEditAnswer,
+      disabled: !props.canEditAnswer,
+      onPress: props.onEditAnswer,
+    },
+    { key: "reader", icon: <BookOpen size={18} color={mutedColor} />, label: s.cardOpenInReader, onPress: props.onOpenInReader },
+    "divider",
+    { key: "reset", icon: <RotateCcw size={18} color={mutedColor} />, label: s.cardResetProgress, onPress: props.onReset },
+    {
+      key: "delete",
+      icon: <Trash2 size={18} color={isDark ? "#f87171" : "#dc2626"} />,
+      label: s.cardDelete,
+      destructive: true,
+      onPress: props.onDelete,
+    },
+  ];
   return (
     <ResponsiveSheet open={visible} onClose={onClose} maxWidth={420} maxHeight="80%">
       <OverlayHeader title={s.cardActionsTitle} onClose={onClose} isRTL={isRTL} />
@@ -1881,89 +1782,35 @@ function CardActionsSheet({
           </FieldMessage>
         ) : null}
         <View className="gap-2">
-          <CardActionRow
-            icon={<Star size={18} color={isDark ? "#facc15" : "#ca8a04"} fill={marked ? (isDark ? "#facc15" : "#ca8a04") : "transparent"} />}
-            label={marked ? s.cardUnmark : s.cardMark}
-            disabled={busy}
-            isRTL={isRTL}
-            onPress={onToggleMark}
-          />
-          <CardActionRow icon={<PauseCircle size={18} color={mutedColor} />} label={s.cardSuspend} disabled={busy} isRTL={isRTL} onPress={onSuspend} />
-          <CardActionRow
-            icon={<Clock3 size={18} color={isDark ? "#fbbf24" : "#d97706"} />}
-            label={s.cardBury}
-            disabled={busy}
-            isRTL={isRTL}
-            onPress={onBury}
-          />
-          <CardActionRow icon={<CalendarDays size={18} color={mutedColor} />} label={s.cardSetDueDate} disabled={busy} isRTL={isRTL} onPress={onSetDueDate} />
-          <CardActionRow
-            icon={<Pencil size={18} color={isDark ? "#5eead4" : "#0d9488"} />}
-            label={s.cardEditAnswer}
-            disabled={busy || !canEditAnswer}
-            isRTL={isRTL}
-            onPress={onEditAnswer}
-          />
-          <CardActionRow icon={<BookOpen size={18} color={mutedColor} />} label={s.cardOpenInReader} disabled={busy} isRTL={isRTL} onPress={onOpenInReader} />
-          <View className="my-1 h-px bg-surface-high dark:bg-surface-dark-high" />
-          <CardActionRow icon={<RotateCcw size={18} color={mutedColor} />} label={s.cardResetProgress} disabled={busy} isRTL={isRTL} onPress={onReset} />
-          <CardActionRow
-            icon={<Trash2 size={18} color={isDark ? "#f87171" : "#dc2626"} />}
-            label={s.cardDelete}
-            disabled={busy}
-            destructive
-            isRTL={isRTL}
-            onPress={onDelete}
-          />
+          {rows.map((row, idx) =>
+            row === "divider" ? (
+              <View key={`divider-${idx}`} className="my-1 h-px bg-surface-high dark:bg-surface-dark-high" />
+            ) : (
+              <Pressable
+                key={row.key}
+                onPress={row.onPress}
+                disabled={busy || row.disabled}
+                accessibilityRole="button"
+                className="rounded-2xl bg-surface-low dark:bg-surface-dark-low px-4 py-3"
+                style={({ pressed }) => ({ opacity: busy || row.disabled ? 0.5 : pressed ? 0.78 : 1 })}
+              >
+                <View className="items-center gap-3" style={{ flexDirection: isRTL ? "row-reverse" : "row" }}>
+                  <View className="h-9 w-9 items-center justify-center rounded-full bg-surface dark:bg-surface-dark-high">
+                    {row.icon}
+                  </View>
+                  <Text
+                    className={row.destructive ? "text-red-600 dark:text-red-400" : "text-charcoal dark:text-neutral-100"}
+                    style={[manropeStyle(14, "semibold", { dir: isRTL }), { flex: 1 }]}
+                  >
+                    {row.label}
+                  </Text>
+                </View>
+              </Pressable>
+            ),
+          )}
         </View>
       </OverlayBody>
     </ResponsiveSheet>
-  );
-}
-
-function CardActionRow({
-  icon,
-  label,
-  disabled,
-  destructive,
-  isRTL,
-  onPress,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  disabled: boolean;
-  destructive?: boolean;
-  isRTL: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      className="rounded-2xl bg-surface-low dark:bg-surface-dark-low px-4 py-3"
-      style={({ pressed }) => ({
-        opacity: disabled ? 0.5 : pressed ? 0.78 : 1,
-      })}
-    >
-      <View className="items-center gap-3" style={{ flexDirection: isRTL ? "row-reverse" : "row" }}>
-        <View className="h-9 w-9 items-center justify-center rounded-full bg-surface dark:bg-surface-dark-high">
-          {icon}
-        </View>
-        <Text
-          className={destructive ? "text-red-600 dark:text-red-400" : "text-charcoal dark:text-neutral-100"}
-          style={{
-            flex: 1,
-            fontFamily: "Manrope_600SemiBold",
-            fontSize: 14,
-            ...textStartStyle(isRTL),
-            writingDirection: isRTL ? "rtl" : "ltr",
-          }}
-        >
-          {label}
-        </Text>
-      </View>
-    </Pressable>
   );
 }
 
@@ -1974,9 +1821,6 @@ function AnswerEditSheet({
   baseline,
   error,
   busy,
-  isDark,
-  isRTL,
-  s,
   onChange,
   onClose,
   onSave,
@@ -1989,13 +1833,12 @@ function AnswerEditSheet({
   baseline: string;
   error: string | null;
   busy: boolean;
-  isDark: boolean;
-  isRTL: boolean;
-  s: UIStrings;
   onChange: (value: string) => void;
   onClose: () => void;
   onSave: () => void;
 }) {
+  const { isDark, isRTL } = useSettings();
+  const s = useStrings();
   const answerIsRTL = isRTL || containsArabic(value);
   const { guard, dialogProps } = useDiscardGuard(visible && isEditableTextDirty(value, baseline));
   // Close, Cancel, Back, Escape and the backdrop all ask before dropping an edit.
@@ -2016,15 +1859,9 @@ function AnswerEditSheet({
             multiline
             textAlignVertical="top"
             className="min-h-[160px] rounded-2xl bg-surface-low dark:bg-surface-dark-low px-4 py-3 text-charcoal dark:text-neutral-100"
-            style={{
-              fontFamily: "Manrope_500Medium",
-              fontSize: 16,
-              lineHeight: 25,
-              ...inputTextStartStyle(answerIsRTL),
-              writingDirection: answerIsRTL ? "rtl" : "ltr",
-            }}
+            style={manropeStyle(16, "medium", { dir: answerIsRTL, input: true, lineHeight: 25 })}
           />
-          <View className="mt-2 items-center" style={{ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row" }}>
+          <View className="mt-2 items-center" style={mirroredRowStyle(isRTL)}>
             <Pressable
               onPress={() => onChange("")}
               disabled={busy || value.length === 0}
@@ -2033,27 +1870,19 @@ function AnswerEditSheet({
               className="min-h-11 justify-center"
               style={({ pressed }) => ({ opacity: busy || value.length === 0 ? 0.45 : pressed ? 0.7 : 1 })}
             >
-              <Text className="text-primary-accent dark:text-primary-bright" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>
+              <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(13, "semibold")}>
                 {s.cardAnswerUseDefault}
               </Text>
             </Pressable>
           </View>
           {defaultValue ? (
             <View className="mt-2" style={{ gap: 4 }}>
-              <Text
-                className="text-warm-500 dark:text-neutral-400"
-                style={{ fontFamily: "Manrope_600SemiBold", fontSize: 11, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-              >
+              <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(11, "semibold", { dir: isRTL })}>
                 {s.cardAnswerDefaultLabel}
               </Text>
               <Text
                 className="text-warm-500 dark:text-neutral-400"
-                style={{
-                  fontSize: 14,
-                  lineHeight: 22,
-                  ...textStartStyle(containsArabic(defaultValue)),
-                  writingDirection: containsArabic(defaultValue) ? "rtl" : "ltr",
-                }}
+                style={{ fontSize: 14, lineHeight: 22, ...rtlTextStyle(containsArabic(defaultValue)) }}
               >
                 {defaultValue}
               </Text>
@@ -2071,16 +1900,8 @@ function AnswerEditSheet({
           ) : null}
         </OverlayBody>
         <OverlayFooter isRTL={isRTL}>
-          <Button variant="outline" onPress={requestClose} disabled={busy} className="flex-1">
-            <Text className="text-charcoal dark:text-neutral-200" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }}>
-              {s.flashcardsCancel}
-            </Text>
-          </Button>
-          <Button onPress={onSave} disabled={busy} className="flex-1">
-            <Text className="text-white" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }}>
-              {s.cardSaveAnswer}
-            </Text>
-          </Button>
+          <Button variant="outline" onPress={requestClose} disabled={busy} className="flex-1" label={s.flashcardsCancel} />
+          <Button onPress={onSave} disabled={busy} className="flex-1" label={s.cardSaveAnswer} />
         </OverlayFooter>
       </ResponsiveSheet>
       <DiscardChangesDialog {...dialogProps} />
@@ -2090,21 +1911,9 @@ function AnswerEditSheet({
 
 // ─── Test Mode Components ────────────────────────────────────
 
-function ModeTagsRow({
-  activeModes,
-  currentSideIndex,
-  maxWidth,
-  isDark,
-  isRTL,
-  s,
-}: {
-  activeModes: ReviewMode[];
-  currentSideIndex: number;
-  maxWidth: number;
-  isDark: boolean;
-  isRTL: boolean;
-  s: UIStrings;
-}) {
+function ModeTagsRow({ activeModes, currentSideIndex, maxWidth }: { activeModes: ReviewMode[]; currentSideIndex: number; maxWidth: number }) {
+  const { isDark, isRTL } = useSettings();
+  const s = useStrings();
   return (
     <View className="items-center px-6 pb-3">
       <View className="flex-row flex-wrap gap-2" style={{ width: "100%", maxWidth, flexDirection: isRTL ? "row-reverse" : "row" }}>
@@ -2120,19 +1929,17 @@ function ModeTagsRow({
                 backgroundColor: isActive ? color.fill : "transparent",
                 borderWidth: 1.5,
                 borderColor: isActive ? color.fill : color.text,
-                direction: "ltr",
-                flexDirection: isRTL ? "row-reverse" : "row",
+                ...mirroredRowStyle(isRTL),
               }}
             >
               {/* A finished side keeps full contrast and gains a check instead of fading. */}
               {isDone ? <Check size={12} color={color.text} /> : null}
               <Text
-                style={{
-                  fontFamily: isActive ? "Manrope_600SemiBold" : "Manrope_500Medium",
-                  fontSize: 11,
+                style={manropeStyle(11, isActive ? "semibold" : "medium", {
+                  dir: isRTL,
+                  align: "none",
                   color: isActive ? color.onFill : color.text,
-                  writingDirection: isRTL ? "rtl" : "ltr",
-                }}
+                })}
               >
                 {getModeName(mode, s)}
               </Text>
@@ -2144,46 +1951,96 @@ function ModeTagsRow({
   );
 }
 
-function TestModePrompt({
-  mode, card, fontSize, lineHeight,
+function QuranCardText({
+  textQcf2,
+  textUthmani,
+  fallbackText,
+  v2Page,
+  fontSize,
+  lineHeight,
+  highlightWordPos,
+  surah,
+  ayah,
+  hasAyahMarker,
+  colorClassName,
+  accessibilityLanguage,
 }: {
-  mode: ReviewMode; card: CardData; fontSize: number; lineHeight: number;
+  textQcf2?: string | null;
+  textUthmani?: string | null;
+  fallbackText?: string;
+  v2Page?: number | null;
+  fontSize: number;
+  lineHeight: number;
+  highlightWordPos?: number;
+  surah?: number;
+  ayah?: number;
+  hasAyahMarker?: boolean;
+  colorClassName?: string;
+  accessibilityLanguage?: string;
 }) {
-  const wordMode = isWordTestMode(mode);
+  if (textQcf2 && textUthmani && v2Page) {
+    return (
+      <Qcf2AyahText
+        textQcf2={textQcf2}
+        textUthmani={textUthmani}
+        v2Page={v2Page}
+        fontSize={fontSize}
+        lineHeight={lineHeight}
+        highlightWordPos={highlightWordPos}
+        surah={surah}
+        ayah={ayah}
+        hasAyahMarker={hasAyahMarker}
+        colorClassName={colorClassName}
+      />
+    );
+  }
+  return (
+    <Text
+      className={`${colorClassName ?? "text-charcoal dark:text-neutral-100"} text-center`}
+      accessibilityLanguage={accessibilityLanguage}
+      style={{ fontSize, lineHeight, writingDirection: "rtl" }}
+    >
+      {fallbackText ?? textUthmani ?? "—"}
+    </Text>
+  );
+}
 
+function TestModePrompt({ mode, card, fontSize, lineHeight }: { mode: ReviewMode; card: CardData; fontSize: number; lineHeight: number }) {
   return (
     <View>
       {mode === "smartRefs" ? (
         <SmartCueText card={card} fontSize={fontSize} lineHeight={lineHeight} />
-      ) : card.textQcf2 && card.v2Page ? (
-        <Qcf2AyahText
+      ) : (
+        <QuranCardText
           textQcf2={card.textQcf2}
           textUthmani={card.textUthmani}
           v2Page={card.v2Page}
           fontSize={fontSize}
           lineHeight={lineHeight}
-          highlightWordPos={wordMode ? card.wordPos : undefined}
+          highlightWordPos={isWordTestMode(mode) ? card.wordPos : undefined}
           surah={card.surah}
           ayah={card.ayah}
         />
-      ) : (
-        <Text
-          className="text-charcoal dark:text-neutral-100 text-center"
-          style={{ fontSize, lineHeight, writingDirection: "rtl" }}
-        >
-          {card.textUthmani}
-        </Text>
       )}
     </View>
   );
 }
 
 function TestModeAnswer({
-  mode, card, fontSize, lineHeight, s, isRTL, tafseerSourceLabel,
+  mode,
+  card,
+  fontSize,
+  lineHeight,
+  tafseerSourceLabel,
 }: {
-  mode: ReviewMode; card: CardData; fontSize: number; lineHeight: number; s: UIStrings; isRTL: boolean;
+  mode: ReviewMode;
+  card: CardData;
+  fontSize: number;
+  lineHeight: number;
   tafseerSourceLabel: string | null;
 }) {
+  const { isRTL } = useSettings();
+  const s = useStrings();
   const customAnswer = getCardAnswerOverride(card, mode);
   if (customAnswer) {
     return <CustomAnswerText text={customAnswer} fontSize={Math.max(15, fontSize * 0.55)} label={s.sessionPersonalAnswer} isRTL={isRTL} />;
@@ -2191,28 +2048,16 @@ function TestModeAnswer({
 
   switch (mode) {
     case "nextAyah":
-      return card.nextAyahQcf2 && card.nextAyahText && card.nextV2Page ? (
-        <Qcf2AyahText textQcf2={card.nextAyahQcf2} textUthmani={card.nextAyahText} v2Page={card.nextV2Page} fontSize={fontSize} lineHeight={lineHeight} />
-      ) : (
-        <Text className="text-charcoal dark:text-neutral-100 text-center" style={{ fontSize, lineHeight, writingDirection: "rtl" }}>
-          {card.nextAyahText ?? "—"}
-        </Text>
-      );
+      return <QuranCardText textQcf2={card.nextAyahQcf2} textUthmani={card.nextAyahText} v2Page={card.nextV2Page} fontSize={fontSize} lineHeight={lineHeight} />;
     case "previousAyah":
-      return card.prevAyahQcf2 && card.prevAyahText && card.prevV2Page ? (
-        <Qcf2AyahText textQcf2={card.prevAyahQcf2} textUthmani={card.prevAyahText} v2Page={card.prevV2Page} fontSize={fontSize} lineHeight={lineHeight} />
-      ) : (
-        <Text className="text-charcoal dark:text-neutral-100 text-center" style={{ fontSize, lineHeight, writingDirection: "rtl" }}>
-          {card.prevAyahText ?? "—"}
-        </Text>
-      );
+      return <QuranCardText textQcf2={card.prevAyahQcf2} textUthmani={card.prevAyahText} v2Page={card.prevV2Page} fontSize={fontSize} lineHeight={lineHeight} />;
     case "translation":
       return (
         <View>
           <Text
             className="text-charcoal dark:text-neutral-200"
             // English translation stays LTR in either interface language.
-            style={{ fontFamily: "Manrope_400Regular", fontSize: 15, lineHeight: 24, ...textStartStyle(false), writingDirection: "ltr" }}
+            style={manropeStyle(15, "regular", { dir: false, lineHeight: 24 })}
           >
             {card.translation}
           </Text>
@@ -2225,7 +2070,7 @@ function TestModeAnswer({
           <ScrollView style={{ maxHeight: 240 }} nestedScrollEnabled>
             <Text
               className="text-charcoal dark:text-neutral-200"
-              style={{ fontFamily: "Manrope_400Regular", fontSize: 14, lineHeight: 22, textAlign: "right", writingDirection: "rtl" }}
+              style={{ ...manropeStyle(14, "regular", { lineHeight: 22 }), textAlign: "right", writingDirection: "rtl" }}
             >
               {card.tafseer}
             </Text>
@@ -2235,10 +2080,7 @@ function TestModeAnswer({
       );
     case "surahName":
       return (
-        <Text
-          className="text-primary-accent dark:text-primary-bright text-center"
-          style={{ fontFamily: "Manrope_700Bold", fontSize: 22, writingDirection: "rtl" }}
-        >
+        <Text className="text-primary-accent dark:text-primary-bright text-center" style={manropeStyle(22, "bold", { dir: true, align: "center" })}>
           {card.surahName}
         </Text>
       );
@@ -2246,16 +2088,13 @@ function TestModeAnswer({
       // A meaning is prose about the word, so it takes the tafsir answer's face, a little larger
       // because it is short, not the Quran text size.
       return (
-        <Text
-          className="text-charcoal dark:text-neutral-100 text-center"
-          style={{ fontFamily: "Manrope_500Medium", fontSize: 17, lineHeight: 28, writingDirection: "rtl" }}
-        >
+        <Text className="text-charcoal dark:text-neutral-100 text-center" style={manropeStyle(17, "medium", { dir: true, align: "center", lineHeight: 28 })}>
           {card.wordMeaningAr ?? "—"}
         </Text>
       );
     case "wordMeaningTranslation":
       return (
-        <Text className="text-charcoal dark:text-neutral-200" style={{ fontFamily: "Manrope_400Regular", fontSize: 15, lineHeight: 24 }}>
+        <Text className="text-charcoal dark:text-neutral-200" style={manropeStyle(15, "regular", { lineHeight: 24 })}>
           {card.wordMeaningEn ?? "—"}
         </Text>
       );
@@ -2273,10 +2112,7 @@ function TestModeAnswer({
 /** The answer's source, small and muted under translation and tafsir answers. */
 function SourceLine({ text, isRTL }: { text: string; isRTL: boolean }) {
   return (
-    <Text
-      className="mt-3 text-warm-500 dark:text-neutral-400"
-      style={{ fontFamily: "Manrope_500Medium", fontSize: 11, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-    >
+    <Text className="mt-3 text-warm-500 dark:text-neutral-400" style={manropeStyle(11, "medium", { dir: isRTL })}>
       {text}
     </Text>
   );
@@ -2290,10 +2126,7 @@ function CustomAnswerText({ text, fontSize, label, isRTL }: { text: string; font
   const answerIsRTL = containsArabic(text);
   return (
     <View style={{ gap: 6 }}>
-      <Text
-        className="text-warm-500 dark:text-neutral-400"
-        style={{ fontFamily: "Manrope_600SemiBold", fontSize: 11, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-      >
+      <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(11, "semibold", { dir: isRTL })}>
         {label}
       </Text>
       <Text
@@ -2302,8 +2135,7 @@ function CustomAnswerText({ text, fontSize, label, isRTL }: { text: string; font
           ...(answerIsRTL ? (ARABIC_READING_FONT ? { fontFamily: ARABIC_READING_FONT } : null) : { fontFamily: "Manrope_400Regular" }),
           fontSize,
           lineHeight: Math.round(fontSize * 1.62),
-          ...textStartStyle(answerIsRTL),
-          writingDirection: answerIsRTL ? "rtl" : "ltr",
+          ...rtlTextStyle(answerIsRTL),
         }}
       >
         {text}
@@ -2312,31 +2144,14 @@ function CustomAnswerText({ text, fontSize, label, isRTL }: { text: string; font
   );
 }
 
-function SmartCardFront({
-  card,
-  fontSize,
-  lineHeight,
-  s,
-}: {
-  card: CardData;
-  fontSize: number;
-  lineHeight: number;
-  s: UIStrings;
-}) {
-  const prompt = getSmartPrompt(card, s);
+function SmartCardFront({ card, fontSize, lineHeight, s }: { card: CardData; fontSize: number; lineHeight: number; s: UIStrings }) {
   return (
     <View className="items-center">
-      <Text
-        className="text-primary-accent dark:text-primary-bright text-center mb-2"
-        style={{ fontFamily: "Manrope_700Bold", fontSize: 13 }}
-      >
+      <Text className="text-primary-accent dark:text-primary-bright text-center mb-2" style={manropeStyle(13, "bold")}>
         {card.smartDeckTitle}
       </Text>
-      <Text
-        className="text-warm-500 dark:text-neutral-400 text-center mb-5"
-        style={{ fontFamily: "Manrope_500Medium", fontSize: 13, lineHeight: 20 }}
-      >
-        {prompt}
+      <Text className="text-warm-500 dark:text-neutral-400 text-center mb-5" style={manropeStyle(13, "medium", { lineHeight: 20 })}>
+        {getSmartPrompt(card, s)}
       </Text>
       {(card.kind === "qiraat" || card.kind === "asbab") && card.textQcf2 && card.v2Page ? (
         <Qcf2AyahText textQcf2={card.textQcf2} textUthmani={card.textUthmani} v2Page={card.v2Page} fontSize={fontSize} lineHeight={lineHeight} ayah={card.ayah} />
@@ -2347,106 +2162,62 @@ function SmartCardFront({
   );
 }
 
-function SmartCueText({
-  card,
-  fontSize,
-  lineHeight,
-}: {
-  card: CardData;
-  fontSize: number;
-  lineHeight: number;
-}) {
-  const promptText = card.smartPromptUthmani ?? card.uniqueFront.text;
+function SmartCueText({ card, fontSize, lineHeight }: { card: CardData; fontSize: number; lineHeight: number }) {
+  const smart = card.smart;
+  const promptText = smart?.promptUthmani ?? card.uniqueFront.text;
   return (
     <View className="items-center">
-      {card.kind === "mutashabihat" && card.smartNeedsExplicitRefLabel && (
-        <Text
-          className="text-warm-500 dark:text-neutral-400 text-center mb-3"
-          style={{ fontFamily: "Manrope_700Bold", fontSize: 12, writingDirection: "rtl" }}
-        >
+      {card.kind === "mutashabihat" && smart?.needsExplicitRefLabel && (
+        <Text className="text-warm-500 dark:text-neutral-400 text-center mb-3" style={manropeStyle(12, "bold", { dir: true, align: "center" })}>
           {card.surahName} {card.surah}:{card.ayah}
         </Text>
       )}
-      {card.kind === "mutashabihat" && card.smartPromptContextUthmani ? (
+      {card.kind === "mutashabihat" && smart?.promptContextUthmani ? (
         <View className="mb-2 opacity-80">
-          {card.smartPromptContextQcf2 && card.smartPromptContextV2Page ? (
-            <Qcf2AyahText
-              textQcf2={card.smartPromptContextQcf2}
-              textUthmani={card.smartPromptContextUthmani}
-              v2Page={card.smartPromptContextV2Page}
-              fontSize={fontSize * 0.82}
-              lineHeight={lineHeight * 0.82}
-            />
-          ) : (
-            <Text
-              className="text-charcoal dark:text-neutral-100 text-center"
-              accessibilityLanguage="ar"
-              style={{ fontSize: fontSize * 0.82, lineHeight: lineHeight * 0.82, writingDirection: "rtl" }}
-            >
-              {card.smartPromptContextUthmani}
-            </Text>
-          )}
+          <QuranCardText
+            textQcf2={smart.promptContextQcf2}
+            textUthmani={smart.promptContextUthmani}
+            v2Page={smart.promptContextV2Page}
+            fontSize={fontSize * 0.82}
+            lineHeight={lineHeight * 0.82}
+            accessibilityLanguage="ar"
+          />
         </View>
       ) : null}
-      {card.smartPromptQcf2 && card.smartPromptUthmani && card.v2Page ? (
-        <Qcf2AyahText
-          textQcf2={card.smartPromptQcf2}
-          textUthmani={card.smartPromptUthmani}
-          v2Page={card.v2Page}
-          fontSize={fontSize}
-          lineHeight={lineHeight}
-          hasAyahMarker={false}
-          ayah={card.ayah}
-        />
-      ) : (
-        <Text
-          className="text-charcoal dark:text-neutral-100 text-center"
-          style={{ fontSize, lineHeight, writingDirection: "rtl" }}
-        >
-          {promptText}
-        </Text>
-      )}
+      <QuranCardText
+        textQcf2={smart?.promptQcf2}
+        textUthmani={smart?.promptUthmani}
+        fallbackText={promptText}
+        v2Page={card.v2Page}
+        fontSize={fontSize}
+        lineHeight={lineHeight}
+        hasAyahMarker={false}
+        ayah={card.ayah}
+      />
     </View>
   );
 }
 
-function SmartRefsAnswer({
-  card,
-  fontSize,
-  lineHeight,
-  s,
-  isRTL,
-}: {
-  card: CardData;
-  fontSize: number;
-  lineHeight: number;
-  s: UIStrings;
-  isRTL: boolean;
-}) {
-  const refs = card.smartRefs ?? [];
-  const target = card.smartTargetRef ?? refs[0] ?? null;
+function SmartRefsAnswer({ card, fontSize, lineHeight, s, isRTL }: { card: CardData; fontSize: number; lineHeight: number; s: UIStrings; isRTL: boolean }) {
+  const smart = card.smart;
+  const refs = smart?.refs ?? [];
+  const target = smart?.targetRef ?? refs[0] ?? null;
   const related = target
     ? refs.filter((ref) => ref.groupId !== target.groupId || ref.sortOrder !== target.sortOrder)
     : refs;
   const title = card.kind === "similarTail" ? s.smartDeckCorrectTail : s.smartDeckTargetAyah;
-  const headingStyle = {
-    fontFamily: "Manrope_700Bold",
-    fontSize: 11,
-    letterSpacing: 1.1,
-    ...textStartStyle(isRTL),
-    writingDirection: isRTL ? "rtl" : "ltr",
-  } as const;
+  const headingStyle = { ...manropeStyle(11, "bold", { dir: isRTL }), letterSpacing: 1.1 } as const;
   return (
     <ScrollView style={{ maxHeight: 420 }} contentContainerStyle={{ gap: 12 }} nestedScrollEnabled>
-      {card.answerKind === "nextAyah" && card.nextAyah && (
+      {smart?.answerKind === "nextAyah" && smart.nextAyah && (
         <>
           <Text accessibilityRole="header" className="text-warm-400 dark:text-neutral-500 uppercase" style={headingStyle}>
             {s.nextAyah}
           </Text>
-          <SmartRefCard refData={{ ...card.nextAyah, surahNameAr: card.surahName }} fontSize={fontSize} lineHeight={lineHeight} />
+          <SmartRefCard refData={{ ...smart.nextAyah, surahNameAr: card.surahName }} fontSize={fontSize} lineHeight={lineHeight} />
         </>
       )}
-      {card.answerKind === "surahEnd" && (
+      {smart?.answerKind === "surahEnd" && (
         <Text
           accessibilityRole="header"
           className="text-primary-accent dark:text-primary-bright"
@@ -2455,34 +2226,21 @@ function SmartRefsAnswer({
           {endOfSurahText(card, s, isRTL)}
         </Text>
       )}
-      <Text
-        accessibilityRole="header"
-        className="text-warm-400 dark:text-neutral-500 uppercase"
-        style={headingStyle}
-      >
+      <Text accessibilityRole="header" className="text-warm-400 dark:text-neutral-500 uppercase" style={headingStyle}>
         {title}
       </Text>
       <View className="gap-3">
-        {card.kind === "similarTail" && card.smartHiddenAnswerUthmani && target && (
+        {card.kind === "similarTail" && smart?.hiddenAnswerUthmani && target && (
           <View className="rounded-2xl bg-primary-accent/10 dark:bg-primary-bright/10 p-4">
-            {card.smartHiddenAnswerQcf2 && target.v2Page ? (
-              <Qcf2AyahText
-                textQcf2={card.smartHiddenAnswerQcf2}
-                textUthmani={card.smartHiddenAnswerUthmani}
-                v2Page={target.v2Page}
-                fontSize={fontSize * 1.08}
-                lineHeight={lineHeight * 1.08}
-                colorClassName="text-primary-accent dark:text-primary-bright"
-                ayah={target.ayah}
-              />
-            ) : (
-              <Text
-                className="text-primary-accent dark:text-primary-bright text-center"
-                style={{ fontSize: fontSize * 1.08, lineHeight: lineHeight * 1.08, writingDirection: "rtl" }}
-              >
-                {card.smartHiddenAnswerUthmani}
-              </Text>
-            )}
+            <QuranCardText
+              textQcf2={smart.hiddenAnswerQcf2}
+              textUthmani={smart.hiddenAnswerUthmani}
+              v2Page={target.v2Page}
+              fontSize={fontSize * 1.08}
+              lineHeight={lineHeight * 1.08}
+              colorClassName="text-primary-accent dark:text-primary-bright"
+              ayah={target.ayah}
+            />
           </View>
         )}
 
@@ -2490,22 +2248,18 @@ function SmartRefsAnswer({
           <SmartRefCard refData={target} fontSize={fontSize} lineHeight={lineHeight} />
         )}
 
-        {card.kind === "mutashabihat" && card.smartCue && (
+        {card.kind === "mutashabihat" && smart?.cue && (
           <Text
             className="text-warm-500 dark:text-neutral-400"
-            style={{ fontFamily: "Manrope_500Medium", fontSize: 12, lineHeight: 20, textAlign: "right", writingDirection: "rtl" }}
+            style={{ ...manropeStyle(12, "medium", { lineHeight: 20 }), textAlign: "right", writingDirection: "rtl" }}
           >
-            {s.smartDeckComparisonCue}: {card.smartCue}
+            {s.smartDeckComparisonCue}: {smart.cue}
           </Text>
         )}
 
         {card.kind !== "similarTail" && related.length > 0 && (
           <>
-            <Text
-              accessibilityRole="header"
-              className="text-warm-400 dark:text-neutral-500 uppercase mt-2"
-              style={headingStyle}
-            >
+            <Text accessibilityRole="header" className="text-warm-400 dark:text-neutral-500 uppercase mt-2" style={headingStyle}>
               {s.smartDeckRelatedAyahs}
             </Text>
             {related.map((ref, index) => (
@@ -2535,145 +2289,135 @@ function SmartRefCard({
   return (
     <View className="rounded-2xl bg-surface-low dark:bg-surface-dark-low p-4">
       <View className="flex-row-reverse items-center justify-between mb-3">
-        <Text
-          className="text-primary-accent dark:text-primary-bright"
-          style={{ fontFamily: "Manrope_700Bold", fontSize: 13, writingDirection: "rtl" }}
-        >
+        <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(13, "bold", { dir: true, align: "none" })}>
           {refData.surah}:{refData.ayah}
         </Text>
         <Text
           className="text-warm-500 dark:text-neutral-400 flex-1 mr-3"
-          style={{ fontFamily: "Manrope_500Medium", fontSize: 12, textAlign: "right", writingDirection: "rtl" }}
+          style={{ ...manropeStyle(12, "medium"), textAlign: "right", writingDirection: "rtl" }}
           numberOfLines={1}
         >
           {refData.surahNameAr}
         </Text>
       </View>
-      {refData.textQcf2 && refData.v2Page ? (
-        <Qcf2AyahText textQcf2={refData.textQcf2} textUthmani={refData.textUthmani} v2Page={refData.v2Page} fontSize={fontSize} lineHeight={lineHeight} ayah={refData.ayah} />
-      ) : (
-        <Text className="text-charcoal dark:text-neutral-100 text-center" accessibilityLanguage="ar" style={{ fontSize, lineHeight, writingDirection: "rtl" }}>
-          {refData.textUthmani}
-        </Text>
-      )}
+      <QuranCardText
+        textQcf2={refData.textQcf2}
+        textUthmani={refData.textUthmani}
+        v2Page={refData.v2Page}
+        fontSize={fontSize}
+        lineHeight={lineHeight}
+        ayah={refData.ayah}
+        accessibilityLanguage="ar"
+      />
     </View>
   );
 }
 
-function QiraatAnswer({ card, s, isRTL }: { card: CardData; s: UIStrings; isRTL: boolean }) {
-  const blocks = parseQiraatText(card.qiraatText ?? "");
-  if (blocks.length === 0) {
+function ReadingAnswerSection({
+  empty,
+  emptyLabel,
+  header,
+  coversPrefix,
+  group,
+  isRTL,
+  children,
+}: {
+  empty: boolean;
+  emptyLabel: string;
+  header: string;
+  coversPrefix: string;
+  group?: string[];
+  isRTL: boolean;
+  children: React.ReactNode;
+}) {
+  if (empty) {
     return (
       <Text className="text-warm-500 dark:text-neutral-400 text-center" style={{ writingDirection: "rtl" }}>
-        {s.noQiraatData}
+        {emptyLabel}
       </Text>
     );
   }
-
-  const group = card.qiraatGroup ?? [];
-  const coversLabel = group.length > 1
-    ? `${s.qiraatCoversAyahs}: ${group.map(formatAyahKeyArabic).join("، ")}`
-    : null;
-
+  const coversLabel =
+    group && group.length > 1 ? `${coversPrefix}: ${group.map(formatAyahKeyArabic).join("، ")}` : null;
   return (
     <ScrollView style={{ maxHeight: 420 }} nestedScrollEnabled>
-      <Text
-        className="text-xs font-medium text-warm-400 dark:text-neutral-500 uppercase tracking-wider mb-3"
-        style={{ ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-      >
-        {s.qiraatHeader}
+      <Text className="text-xs font-medium text-warm-400 dark:text-neutral-500 uppercase tracking-wider mb-3" style={rtlTextStyle(isRTL)}>
+        {header}
       </Text>
-
       {coversLabel && (
         <View className="mb-3 px-3 py-2 rounded-full bg-primary-accent/10 dark:bg-primary-bright/10 self-start">
-          <Text
-            className="text-xs text-primary-accent dark:text-primary-bright"
-            style={{ writingDirection: "rtl" }}
-          >
+          <Text className="text-xs text-primary-accent dark:text-primary-bright" style={{ writingDirection: "rtl" }}>
             {coversLabel}
           </Text>
         </View>
       )}
-
-      <QiraatBlocks blocks={blocks} />
+      {children}
     </ScrollView>
   );
 }
 
-function AsbabAnswer({ card, s, isRTL }: { card: CardData; s: UIStrings; isRTL: boolean }) {
-  const occasions = card.asbabOccasions ?? [];
-  if (occasions.length === 0) {
-    return (
-      <Text className="text-warm-500 dark:text-neutral-400 text-center" style={{ writingDirection: "rtl" }}>
-        {s.noAsbabData}
-      </Text>
-    );
-  }
-
-  const group = card.asbabGroup ?? [];
-  const coversLabel = group.length > 1
-    ? `${s.asbabCoversAyahs}: ${group.map(formatAyahKeyArabic).join("، ")}`
-    : null;
-
+function QiraatAnswer({ card, s, isRTL }: { card: CardData; s: UIStrings; isRTL: boolean }) {
+  const blocks = parseQiraatText(card.smart?.qiraatText ?? "");
   return (
-    <ScrollView style={{ maxHeight: 420 }} nestedScrollEnabled>
-      <Text
-        className="text-xs font-medium text-warm-400 dark:text-neutral-500 uppercase tracking-wider mb-3"
-        style={{ ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-      >
-        {s.asbabHeader}
-      </Text>
+    <ReadingAnswerSection
+      empty={blocks.length === 0}
+      emptyLabel={s.noQiraatData}
+      header={s.qiraatHeader}
+      coversPrefix={s.qiraatCoversAyahs}
+      group={card.smart?.qiraatGroup}
+      isRTL={isRTL}
+    >
+      <QiraatBlocks blocks={blocks} />
+    </ReadingAnswerSection>
+  );
+}
 
-      {coversLabel && (
-        <View className="mb-3 px-3 py-2 rounded-full bg-primary-accent/10 dark:bg-primary-bright/10 self-start">
-          <Text
-            className="text-xs text-primary-accent dark:text-primary-bright"
-            style={{ writingDirection: "rtl" }}
-          >
-            {coversLabel}
-          </Text>
-        </View>
-      )}
-
+function AsbabAnswer({ card, s, isRTL }: { card: CardData; s: UIStrings; isRTL: boolean }) {
+  const occasions = card.smart?.asbabOccasions ?? [];
+  return (
+    <ReadingAnswerSection
+      empty={occasions.length === 0}
+      emptyLabel={s.noAsbabData}
+      header={s.asbabHeader}
+      coversPrefix={s.asbabCoversAyahs}
+      group={card.smart?.asbabGroup}
+      isRTL={isRTL}
+    >
       <View className="gap-3">
         {occasions.map((occasion, index) => (
           <View key={`${card.surah}:${card.ayah}:${index}`} className="rounded-2xl bg-surface-low dark:bg-surface-dark-low p-4">
             {occasions.length > 1 && (
               <Text
                 className="mb-2 text-primary-accent dark:text-primary-bright"
-                style={{ fontFamily: "Manrope_700Bold", fontSize: 12, textAlign: "right", writingDirection: "rtl" }}
+                style={{ ...manropeStyle(12, "bold"), textAlign: "right", writingDirection: "rtl" }}
               >
                 {`${s.smartDeckReasonLabel} ${index + 1}`}
               </Text>
             )}
-            <Text
-              className="text-base text-charcoal dark:text-neutral-200 leading-8"
-              style={{ writingDirection: "rtl", textAlign: "right" }}
-            >
+            <Text className="text-base text-charcoal dark:text-neutral-200 leading-8" style={{ writingDirection: "rtl", textAlign: "right" }}>
               {occasion}
             </Text>
           </View>
         ))}
       </View>
-    </ScrollView>
+    </ReadingAnswerSection>
   );
 }
 
-// ─── Grading ─────────────────────────────────────────────────
-
 // ─── Card State Badge ────────────────────────────────────────
 
+const STATE_LABEL_KEYS: Record<number, keyof UIStrings> = {
+  [State.New]: "flashcardsSummaryNew",
+  [State.Learning]: "flashcardsSummaryLearning",
+  [State.Review]: "flashcardsSummaryReview",
+  [State.Relearning]: "flashcardsSummaryRelearning",
+};
+
 function CardStateBadge({ state, isDark, s }: { state: number; isDark: boolean; s: UIStrings }) {
-  const labels: Record<number, string> = {
-    [State.New]: s.flashcardsSummaryNew,
-    [State.Learning]: s.flashcardsSummaryLearning,
-    [State.Review]: s.flashcardsSummaryReview,
-    [State.Relearning]: s.flashcardsSummaryRelearning,
-  };
   const token = cardStateColor(state, isDark);
   return (
     <View className="px-3 py-1 rounded-full" style={{ backgroundColor: token.fill }}>
-      <Text style={{ fontFamily: "Manrope_600SemiBold", fontSize: 10, color: token.onFill }}>{labels[state] ?? labels[State.New]}</Text>
+      <Text style={manropeStyle(10, "semibold", { color: token.onFill })}>{s[STATE_LABEL_KEYS[state] ?? "flashcardsSummaryNew"]}</Text>
     </View>
   );
 }
@@ -2683,11 +2427,8 @@ function CardStateBadge({ state, isDark, s }: { state: number; isDark: boolean; 
 function SessionSummaryView({
   summary,
   onDone,
-  isDark,
-  s,
   error,
   db,
-  language,
   commitLabel,
   ownerId,
   nextStep,
@@ -2696,11 +2437,8 @@ function SessionSummaryView({
 }: {
   summary: SessionSummary;
   onDone: () => void;
-  isDark: boolean;
-  s: UIStrings;
   error?: string | null;
   db: AppDatabase;
-  language: "en" | "ar";
   /** STR-20's commitment, read when the session opened (useCommitmentLabel). */
   commitLabel: string;
   /** The signed-in account, if any: only its confirmed sync may say Synced. */
@@ -2710,6 +2448,8 @@ function SessionSummaryView({
   onContinue: (step: Exclude<StudyStep, { kind: "home" }>) => void;
   onStudyMore: () => Promise<void>;
 }) {
+  const { isDark, uiLanguage: language } = useSettings();
+  const s = useStrings();
   const { width, height } = useWindowDimensions();
   const compact = width < 430 || height < 760;
   const synced = useConfirmedSync(db, ownerId, summary.total > 0);
@@ -2738,7 +2478,7 @@ function SessionSummaryView({
         {nextReview ? (
           <Text
             className="text-center text-warm-500 dark:text-neutral-400"
-            style={{ fontFamily: "Manrope_500Medium", fontSize: 14, lineHeight: 21, writingDirection: language === "ar" ? "rtl" : "ltr" }}
+            style={manropeStyle(14, "medium", { dir: language === "ar", align: "center", lineHeight: 21 })}
           >
             {interpolate(s.sessionNextDue, { when: nextReview })}
           </Text>
@@ -2776,7 +2516,7 @@ function SessionSummaryView({
       {error && (
         <Text
           className="text-center text-red-600 dark:text-red-400"
-          style={{ fontFamily: "Manrope_500Medium", fontSize: compact ? 12 : 13, marginBottom: compact ? 8 : 14 }}
+          style={[manropeStyle(compact ? 12 : 13, "medium"), { marginBottom: compact ? 8 : 14 }]}
         >
           {error}
         </Text>
@@ -2834,7 +2574,7 @@ function SessionSummaryView({
         <Text
           accessibilityLiveRegion="polite"
           className="mt-2 text-center text-warm-500 dark:text-neutral-400"
-          style={{ fontFamily: "Manrope_500Medium", fontSize: 12 }}
+          style={manropeStyle(12, "medium")}
         >
           {synced ? s.sessionSynced : s.sessionSavedOnDevice}
         </Text>
@@ -2876,8 +2616,8 @@ function SummaryRow({ label, value, compact = false }: { label: string; value: s
       className="flex-row items-center justify-between"
       style={{ minHeight: compact ? 48 : 62, paddingHorizontal: compact ? 16 : 20, paddingVertical: compact ? 12 : 16 }}
     >
-      <Text className="text-warm-400 dark:text-neutral-500" style={{ fontFamily: "Manrope_500Medium", fontSize: compact ? 12 : 14 }}>{label}</Text>
-      <Text className="text-charcoal dark:text-neutral-100" style={{ fontFamily: "Manrope_700Bold", fontSize: compact ? 16 : 18 }}>{value}</Text>
+      <Text className="text-warm-400 dark:text-neutral-500" style={manropeStyle(compact ? 12 : 14, "medium")}>{label}</Text>
+      <Text className="text-charcoal dark:text-neutral-100" style={manropeStyle(compact ? 16 : 18, "bold")}>{value}</Text>
     </Card>
   );
 }
@@ -2890,8 +2630,8 @@ function SummaryCard({ label, value, color, compact = false }: { label: string; 
       style={{ minHeight: compact ? 78 : 96, paddingHorizontal: compact ? 8 : 12, paddingVertical: compact ? 12 : 16 }}
     >
       <View className="w-2 h-2 rounded-full" style={{ marginBottom: compact ? 8 : 10, backgroundColor: color }} />
-      <Text className="text-charcoal dark:text-neutral-100" style={{ fontFamily: "Manrope_700Bold", fontSize: compact ? 18 : 20 }}>{value}</Text>
-      <Text className="text-warm-400 dark:text-neutral-500 text-center" style={{ fontFamily: "Manrope_500Medium", fontSize: compact ? 10 : 11, marginTop: 2 }}>{label}</Text>
+      <Text className="text-charcoal dark:text-neutral-100" style={manropeStyle(compact ? 18 : 20, "bold")}>{value}</Text>
+      <Text className="text-warm-400 dark:text-neutral-500 text-center" style={[manropeStyle(compact ? 10 : 11, "medium"), { marginTop: 2 }]}>{label}</Text>
     </Card>
   );
 }
@@ -2911,37 +2651,41 @@ function formatNextReviewDate(value: string | null, s: UIStrings, language: "en"
 
 // ─── Helpers ─────────────────────────────────────────────────
 
+const MODE_NAME_KEYS: Record<ReviewMode, keyof UIStrings> = {
+  nextAyah: "flashcardsModeNextAyah",
+  previousAyah: "flashcardsModePreviousAyah",
+  translation: "flashcardsModeTranslation",
+  tafseer: "flashcardsModeTafseer",
+  surahName: "flashcardsModeSurahName",
+  wordMeaningArabic: "flashcardsModeWordMeaningArabic",
+  wordMeaningTranslation: "flashcardsModeWordMeaningTranslation",
+  smartRefs: "smartDeckTargetAyah",
+  qiraatReading: "smartDeckQiraatAnswerTitle",
+  asbabReading: "smartDeckReasonsAnswerTitle",
+};
+
 function getModeName(mode: ReviewMode, s: UIStrings): string {
-  const map: Record<ReviewMode, string> = {
-    nextAyah: s.flashcardsModeNextAyah,
-    previousAyah: s.flashcardsModePreviousAyah,
-    translation: s.flashcardsModeTranslation,
-    tafseer: s.flashcardsModeTafseer,
-    surahName: s.flashcardsModeSurahName,
-    wordMeaningArabic: s.flashcardsModeWordMeaningArabic,
-    wordMeaningTranslation: s.flashcardsModeWordMeaningTranslation,
-    smartRefs: s.smartDeckTargetAyah,
-    qiraatReading: s.smartDeckQiraatAnswerTitle,
-    asbabReading: s.smartDeckReasonsAnswerTitle,
-  };
-  return map[mode] ?? mode;
+  return s[MODE_NAME_KEYS[mode]] ?? mode;
 }
+
+const DECK_TITLE_KEYS: Record<string, keyof UIStrings> = {
+  [MEANINGS_DECK_ID]: "vocabDeckTitle",
+  [SMART_DECK_IDS.retention]: "smartDeckRetentionTitle",
+  [SMART_DECK_IDS.mutashabihat]: "smartDeckMutashabihatTitle",
+  [SMART_DECK_IDS.similarTails]: "smartDeckSimilarTailsTitle",
+  [SMART_DECK_IDS.qiraat]: "smartDeckQiraatTitle",
+  [SMART_DECK_IDS.reasonsOfRevelation]: "smartDeckReasonsTitle",
+};
 
 /** The deck a card belongs to, named during Review all. */
 function deckTitleFor(deckId: string, s: UIStrings): string {
-  if (deckId === MEANINGS_DECK_ID) return s.vocabDeckTitle;
-  if (deckId === SMART_DECK_IDS.retention) return s.smartDeckRetentionTitle;
-  if (deckId === SMART_DECK_IDS.mutashabihat) return s.smartDeckMutashabihatTitle;
-  if (deckId === SMART_DECK_IDS.similarTails) return s.smartDeckSimilarTailsTitle;
-  if (deckId === SMART_DECK_IDS.qiraat) return s.smartDeckQiraatTitle;
-  if (deckId === SMART_DECK_IDS.reasonsOfRevelation) return s.smartDeckReasonsTitle;
-  return "";
+  const key = DECK_TITLE_KEYS[deckId];
+  return key ? s[key] : "";
 }
 
 function tafseerSourceLabel(sourceId: string, s: UIStrings): string | null {
   const source = TAFSIR_SOURCES.find((item) => item.id === sourceId);
-  const label = source ? (s as unknown as Record<string, string | undefined>)[source.labelKey] : undefined;
-  return label ?? null;
+  return source ? ((s as unknown as Record<string, string | undefined>)[source.labelKey] ?? null) : null;
 }
 
 /** "Al-Baqara 2:255" / "البقرة ٢:٢٥٥", or the saved word, for a confirmation title. */
@@ -2949,7 +2693,7 @@ function sessionCardName(card: CardData | null, language: "en" | "ar"): string {
   if (!card) return "";
   if (card.isWordCard && card.wordText) return card.wordText;
   const name = language === "ar" ? card.surahName : (surahTransliteration(card.surah) ?? "");
-  const reference = language === "ar" ? `${toArabicNumeral(card.surah)}:${toArabicNumeral(card.ayah)}` : `${card.surah}:${card.ayah}`;
+  const reference = formatAyahRef(language === "ar", card.surah, card.ayah);
   return name ? `${name} ${reference}` : reference;
 }
 
@@ -2961,27 +2705,26 @@ function isSmartReviewCard(card: CardData): boolean {
   return card.kind === "mutashabihat" || card.kind === "similarTail" || card.kind === "qiraat" || card.kind === "asbab";
 }
 
+const SMART_DECK_TITLE_KEYS: Record<SmartCardKind, keyof UIStrings> = {
+  mutashabihat: "smartDeckMutashabihatTitle",
+  similarTail: "smartDeckSimilarTailsTitle",
+  qiraat: "smartDeckQiraatTitle",
+  asbab: "smartDeckReasonsTitle",
+};
+
 function getSmartDeckTitleForKind(kind: SmartCardKind, s: UIStrings): string {
-  if (kind === "mutashabihat") return s.smartDeckMutashabihatTitle;
-  if (kind === "similarTail") return s.smartDeckSimilarTailsTitle;
-  if (kind === "qiraat") return s.smartDeckQiraatTitle;
-  return s.smartDeckReasonsTitle;
+  return s[SMART_DECK_TITLE_KEYS[kind]];
 }
 
 function getSmartPrompt(card: CardData, s: UIStrings): string {
   if (card.kind === "similarTail") return s.smartDeckTailCompletePrompt;
   if (card.kind === "qiraat") return s.smartDeckQiraatPrompt;
   if (card.kind === "asbab") return s.smartDeckReasonsPrompt;
-  if (card.answerKind === "nextAyah" || card.answerKind === "surahEnd") return s.smartDeckNextAyahPrompt;
+  if (card.smart?.answerKind === "nextAyah" || card.smart?.answerKind === "surahEnd") return s.smartDeckNextAyahPrompt;
   return s.smartDeckMutashabihatPrefixPrompt;
 }
 
 function formatAyahKeyArabic(key: string): string {
   const [surah, ayah] = key.split(":").map((part) => parseInt(part, 10));
-  if (!Number.isFinite(surah) || !Number.isFinite(ayah)) return key;
-  return `${toArabicNumeral(surah)}:${toArabicNumeral(ayah)}`;
-}
-
-function toArabicNumeral(n: number): string {
-  return String(n).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[parseInt(d, 10)]);
+  return Number.isFinite(surah) && Number.isFinite(ayah) ? formatAyahRef(true, surah, ayah) : key;
 }

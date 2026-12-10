@@ -35,6 +35,65 @@ function nextHabitBoundary(now: Date, dhuhr?: DhuhrResolver): Date {
 }
 
 /**
+ * Shared refresh lifecycle for study surfaces (Home habit overview & today's wird):
+ * refreshes on focus, on review/habit/sync events while focused, on day boundaries,
+ * and once behind another screen when a session settles (B3-FIX H1 / B3-FIX D).
+ */
+export function useStudySurfaceRefresh(
+  reload: () => Promise<boolean>,
+  boundary: number | null,
+  onBoundary?: () => void,
+) {
+  const refresh = useCallback(async () => {
+    await reload();
+  }, [reload]);
+  const focused = useRef(false);
+  const [fresh] = useState(settledFreshness);
+  useFocusEffect(
+    useCallback(() => {
+      focused.current = true;
+      if (!fresh.take()) refresh();
+      return () => {
+        focused.current = false;
+        fresh.clear();
+      };
+    }, [fresh, refresh]),
+  );
+  const refreshIfFocused = useCallback(() => {
+    if (focused.current) refresh();
+    else fresh.clear();
+  }, [fresh, refresh]);
+  const refreshAtSessionEnd = useCallback(() => {
+    fresh.clear();
+    void reload().then((applied) => {
+      if (applied && !focused.current) fresh.mark();
+    });
+  }, [fresh, reload]);
+  const onBoundaryRef = useRef(onBoundary);
+  onBoundaryRef.current = onBoundary;
+  const boundaryReached = useCallback(() => {
+    if (!focused.current) {
+      fresh.clear();
+      return;
+    }
+    refresh();
+    onBoundaryRef.current?.();
+  }, [fresh, refresh]);
+  useEffect(() => subscribeReviewActivity(refreshIfFocused), [refreshIfFocused]);
+  useEffect(() => subscribeSessionSettled(refreshAtSessionEnd), [refreshAtSessionEnd]);
+  useEffect(() => subscribeHabitChanged(refreshIfFocused), [refreshIfFocused]);
+  useEffect(
+    () =>
+      subscribeSyncCompleted(({ pulled }) => {
+        if (pulled > 0) refreshIfFocused();
+      }),
+    [refreshIfFocused],
+  );
+  useDayBoundaryRefresh(boundary, boundaryReached);
+  return refresh;
+}
+
+/**
  * The wird overview for a screen. Each load first runs the idempotent settle pass (8.4), on focus,
  * after reviews, after sync, after habit changes, on return to the foreground and at the next day
  * boundary (useDayBoundaryRefresh), so grace and paused days are recorded before they are shown. A
@@ -68,47 +127,7 @@ export function useHabitOverview(db: AppDatabase, dhuhr?: DhuhrResolver) {
       if (load === latest.current) setBoundary(nextHabitBoundary(now, resolver).getTime());
     }
   }, [db, dhuhr]);
-  const refresh = useCallback(async () => {
-    await reload();
-  }, [reload]);
 
-  // A screen behind another (Home behind a review) skips events: each grade would otherwise reload
-  // history it cannot show. Focus always refreshes, so nothing is missed. The session's end refreshes
-  // it once even behind (B3-FIX H1), so Home is current before Done or Back shows it again.
-  // B3-FIX D: a refresh at the session end that finished behind it stands in for the focus reload.
-  const focused = useRef(false);
-  const [fresh] = useState(settledFreshness);
-  useFocusEffect(
-    useCallback(() => {
-      focused.current = true;
-      if (!fresh.take()) refresh();
-      return () => {
-        focused.current = false;
-        fresh.clear();
-      };
-    }, [fresh, refresh]),
-  );
-  const refreshIfFocused = useCallback(() => {
-    if (focused.current) refresh();
-    else fresh.clear();
-  }, [fresh, refresh]);
-  const refreshAtSessionEnd = useCallback(() => {
-    fresh.clear();
-    void reload().then((applied) => {
-      if (applied && !focused.current) fresh.mark();
-    });
-  }, [fresh, reload]);
-  useEffect(() => subscribeReviewActivity(refreshIfFocused), [refreshIfFocused]);
-  useEffect(() => subscribeSessionSettled(refreshAtSessionEnd), [refreshAtSessionEnd]);
-  useEffect(() => subscribeHabitChanged(refreshIfFocused), [refreshIfFocused]);
-  useEffect(
-    () =>
-      subscribeSyncCompleted(({ pulled }) => {
-        if (pulled > 0) refreshIfFocused();
-      }),
-    [refreshIfFocused],
-  );
-  useDayBoundaryRefresh(boundary, refreshIfFocused);
-
+  const refresh = useStudySurfaceRefresh(reload, boundary);
   return { overview, failed, refresh };
 }

@@ -326,57 +326,37 @@ export const MOTIF_CAP = 12;
 
 const RELIGIOUS = /Bukhari|Muslim \d|Abu Dawud|Tirmidhi|\(\d+:\d+\)|رواه|﴿|May Allah|تقبّل الله|شفاك الله|حديث/i;
 
+const FAMILY_TITLE_KEY: Readonly<Record<string, string>> = {
+  wird: "notifTitleWird",
+  graceUsed: "notifTitleWird",
+  earnBackDay: "notifTitleWird",
+  start: "notifTitleStart",
+  firstWeekMorning: "notifTitleFirstWeek",
+  returning: "notifTitleReturning",
+  monthEvening: "notifTitleMonth",
+  buddyEvening: "notifTitleBuddy",
+  gain: "notifTitleGain",
+  firstWeekEvening: "notifTitleFirstWeekDay",
+  calm: "notifTitleEvening",
+  graceStake: "notifTitleGrace",
+  streakEvening: "notifTitleStreak",
+  milestone: "notifTitleMilestone",
+  kahf: "notifTitleKahf",
+  kahfMerged: "notifTitleKahf",
+  quiet: "notifTitleQuiet",
+  bedtime: "notifTitleLate",
+  makeUp: "notifTitleMakeUp",
+  earnBack: "notifTitleEarnBack",
+  later: "notifTitleLater",
+  season: "notifTitleSeason",
+  landmark: "notifTitleComeback",
+};
+
 function titleKeyFor(line: LintLine): string | null {
   if (!isNotification(line)) return null;
-  switch (line.meta.family) {
-    case "wird":
-    case "graceUsed":
-      return "notifTitleWird";
-    case "start":
-      return "notifTitleStart";
-    case "firstWeekMorning":
-      return "notifTitleFirstWeek";
-    case "returning":
-      return "notifTitleReturning";
-    case "monthEvening":
-      return "notifTitleMonth";
-    case "buddyEvening":
-      return "notifTitleBuddy";
-    case "gain":
-      return "notifTitleGain";
-    case "firstWeekEvening":
-      return "notifTitleFirstWeekDay";
-    case "calm":
-      return "notifTitleEvening";
-    case "graceStake":
-      return "notifTitleGrace";
-    case "streakEvening":
-      return "notifTitleStreak";
-    case "milestone":
-      return "notifTitleMilestone";
-    case "earnBackDay":
-      return "notifTitleWird";
-    case "kahfMerged":
-      return "notifTitleKahf";
-    case "quiet":
-      return "notifTitleQuiet";
-    case "bedtime":
-      return isStakeStreak(line) ? "notifTitleStreak" : "notifTitleLate";
-    case "makeUp":
-      return isStakeStreak(line) ? "notifTitleStreak" : "notifTitleMakeUp";
-    case "earnBack":
-      return "notifTitleEarnBack";
-    case "later":
-      return "notifTitleLater";
-    case "kahf":
-      return "notifTitleKahf";
-    case "season":
-      return "notifTitleSeason";
-    case "landmark":
-      return "notifTitleComeback";
-    default:
-      return line.meta.family.startsWith("comeback") ? "notifTitleComeback" : null;
-  }
+  const { family } = line.meta;
+  if ((family === "bedtime" || family === "makeUp") && isStakeStreak(line)) return "notifTitleStreak";
+  return FAMILY_TITLE_KEY[family] ?? (family.startsWith("comeback") ? "notifTitleComeback" : null);
 }
 
 /** Evening, bedtime and make-up families, whose step must show in the collapsed shade (8.0 rule 2). */

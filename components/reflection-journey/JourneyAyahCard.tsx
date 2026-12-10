@@ -27,7 +27,8 @@ import type {
   ReflectionJourneyTranslationBlock,
 } from "@/lib/reflection-journey/types";
 import { useSettings } from "@/lib/settings/context";
-import { textStartStyle } from "@/lib/ui/direction";
+import { manropeStyle, mirroredRowStyle } from "@/lib/ui/direction";
+import { loadFailed, loadedValue, useKeyedLoad } from "@/lib/ui/use-async-load";
 import { accentIconColor, errorIconColor, mutedIconColor } from "@/lib/ui/theme-icons";
 
 type Props = {
@@ -51,6 +52,16 @@ type TextRow = {
   text: string;
 };
 
+type BlockData = { quranRows: QuranRow[]; textRows: TextRow[] };
+const EMPTY_BLOCK: BlockData = { quranRows: [], textRows: [] };
+
+const BLOCK_TITLE_KEYS = {
+  ayah_range: "reflectionJourneyAyahBlock",
+  translation: "reflectionJourneyTranslationBlock",
+  tafseer: "reflectionJourneyTafseerBlock",
+  recitation_placeholder: "reflectionJourneyRecitationBlock",
+} as const;
+
 export function JourneyAyahCard({ block }: Props) {
   const db = useDatabase();
   const s = useStrings();
@@ -68,158 +79,87 @@ export function JourneyAyahCard({ block }: Props) {
   } = useSettings();
   const openMushaf = useOpenMushaf();
   const audio = useOptionalAyahAudio();
-  const [quranRows, setQuranRows] = useState<QuranRow[]>([]);
-  const [textRows, setTextRows] = useState<TextRow[]>([]);
-  const [fontsReady, setFontsReady] = useState(block.type !== "ayah_range");
-  const [loading, setLoading] = useState(block.type !== "recitation_placeholder");
-  const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [detailTarget, setDetailTarget] = useState<{ surah: number; ayah: number } | null>(null);
   const [playError, setPlayError] = useState<string | null>(null);
 
-  const translationDirection =
-    getLanguageByCode(translationLanguage)?.direction === "rtl" ? "rtl" : "ltr";
-  const resolvedTitle =
-    localizeReflectionJourneyText(block.title, uiLanguage) ||
-    (block.type === "ayah_range"
-      ? s.reflectionJourneyAyahBlock
-      : block.type === "translation"
-        ? s.reflectionJourneyTranslationBlock
-        : block.type === "tafseer"
-          ? s.reflectionJourneyTafseerBlock
-          : s.reflectionJourneyRecitationBlock);
-
+  const translationDirection = getLanguageByCode(translationLanguage)?.direction === "rtl" ? "rtl" : "ltr";
+  const resolvedTitle = localizeReflectionJourneyText(block.title, uiLanguage) || s[BLOCK_TITLE_KEYS[block.type]];
   const referenceLabel =
     block.ayahStart === block.ayahEnd
       ? `${block.surah}:${block.ayahStart}`
       : `${block.surah}:${block.ayahStart}-${block.ayahEnd}`;
 
-  useEffect(() => {
-    if (block.type === "recitation_placeholder") {
-      setLoading(false);
-      setQuranRows([]);
-      setTextRows([]);
-      return;
-    }
-
-    let cancelled = false;
-    setLoading(true);
-    setFailed(false);
-    setQuranRows([]);
-    setTextRows([]);
-
-    async function loadBlock() {
-      try {
-        if (block.type === "ayah_range") {
-          const rows = await db.getAllAsync<QuranRow>(
-            `SELECT surah, ayah, text_qcf2, v2_page
-             FROM quran_text
-             WHERE surah = ? AND ayah BETWEEN ? AND ?
-             ORDER BY ayah ASC`,
-            [block.surah, block.ayahStart, block.ayahEnd]
-          );
-          if (!cancelled) {
-            setQuranRows(rows);
-            setTextRows([]);
-          }
-          return;
-        }
-
-        if (block.type === "translation") {
-          const rows = translationLanguage === DEFAULT_LANGUAGE
-            ? await db.getAllAsync<{ surah: number; ayah: number; text_en: string }>(
-                `SELECT surah, ayah, text_en
-                 FROM translations
-                 WHERE surah = ? AND ayah BETWEEN ? AND ?
-                 ORDER BY ayah ASC`,
-                [block.surah, block.ayahStart, block.ayahEnd]
-              )
-            : await db.getAllAsync<{ surah: number; ayah: number; text: string }>(
-                `SELECT surah, ayah, text
-                 FROM translation_active
-                 WHERE surah = ? AND ayah BETWEEN ? AND ?
-                 ORDER BY ayah ASC`,
-                [block.surah, block.ayahStart, block.ayahEnd]
-              );
-
-          if (!cancelled) {
-            setTextRows(rows.map((row) => ({
-              surah: row.surah,
-              ayah: row.ayah,
-              text: "text_en" in row ? row.text_en : row.text,
-            })));
-          }
-          return;
-        }
-
-        const activeSource = block.type === "tafseer"
-          ? (block.source === "settings" ? tafseerSource : block.source)
-          : tafseerSource;
-        const rows = await db.getAllAsync<TextRow>(
-          `SELECT surah, ayah, text
-           FROM tafseer
-           WHERE surah = ? AND ayah BETWEEN ? AND ? AND source = ?
-           ORDER BY ayah ASC`,
-          [block.surah, block.ayahStart, block.ayahEnd, activeSource]
+  const tafseerId = block.type === "tafseer" ? (block.source === "settings" ? tafseerSource : block.source) : tafseerSource;
+  const blockKey =
+    block.type === "recitation_placeholder"
+      ? null
+      : `${block.type}:${block.surah}:${block.ayahStart}:${block.ayahEnd}:${translationLanguage}:${tafseerId}:${attempt}`;
+  const blockLoad = useKeyedLoad<BlockData>(
+    blockKey,
+    async () => {
+      if (block.type === "ayah_range") {
+        const quranRows = await db.getAllAsync<QuranRow>(
+          "SELECT surah, ayah, text_qcf2, v2_page FROM quran_text WHERE surah = ? AND ayah BETWEEN ? AND ? ORDER BY ayah ASC",
+          [block.surah, block.ayahStart, block.ayahEnd],
         );
-        if (!cancelled) {
-          setTextRows(rows);
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
+        return { quranRows, textRows: [] };
       }
-    }
-
-    loadBlock().catch((error) => {
-      console.warn("[JourneyAyahCard] Failed to load block:", error);
-      if (!cancelled) {
-        setLoading(false);
-        setFailed(true);
+      if (block.type === "translation") {
+        const rows =
+          translationLanguage === DEFAULT_LANGUAGE
+            ? await db.getAllAsync<{ surah: number; ayah: number; text_en: string }>(
+                "SELECT surah, ayah, text_en FROM translations WHERE surah = ? AND ayah BETWEEN ? AND ? ORDER BY ayah ASC",
+                [block.surah, block.ayahStart, block.ayahEnd],
+              )
+            : await db.getAllAsync<TextRow>(
+                "SELECT surah, ayah, text FROM translation_active WHERE surah = ? AND ayah BETWEEN ? AND ? ORDER BY ayah ASC",
+                [block.surah, block.ayahStart, block.ayahEnd],
+              );
+        return {
+          quranRows: [],
+          textRows: rows.map((row) => ({ surah: row.surah, ayah: row.ayah, text: "text_en" in row ? row.text_en : row.text })),
+        };
       }
-    });
+      const textRows = await db.getAllAsync<TextRow>(
+        "SELECT surah, ayah, text FROM tafseer WHERE surah = ? AND ayah BETWEEN ? AND ? AND source = ? ORDER BY ayah ASC",
+        [block.surah, block.ayahStart, block.ayahEnd, tafseerId],
+      );
+      return { quranRows: [], textRows };
+    },
+    "[JourneyAyahCard] Failed to load block:",
+    db,
+  );
+  const loading = blockKey !== null && blockLoad?.key !== blockKey;
+  const failed = loadFailed(blockLoad, blockKey);
+  const { quranRows, textRows } = loadedValue(blockLoad, blockKey) ?? EMPTY_BLOCK;
 
-    return () => {
-      cancelled = true;
-    };
-  }, [attempt, block, db, tafseerSource, translationLanguage]);
-
+  const fontPages = useMemo(
+    () => (block.type === "ayah_range" ? Array.from(new Set(quranRows.map((row) => row.v2_page))) : []),
+    [block.type, quranRows],
+  );
+  const fontKey = fontPages.length > 0 ? `${quranFontStyle}:${fontPages.join(",")}` : null;
+  const [readyFontKey, setReadyFontKey] = useState<string | null>(null);
   useEffect(() => {
-    if (block.type !== "ayah_range") {
-      setFontsReady(true);
-      return;
-    }
-    if (quranRows.length === 0) {
-      setFontsReady(true);
-      return;
-    }
-
+    if (!fontKey) return;
     let cancelled = false;
-    setFontsReady(false);
-    const uniquePages = Array.from(new Set(quranRows.map((row) => row.v2_page)));
-
     Promise.all(
-      uniquePages.map(async (page) => {
-        if (!isQuranPageFontLoaded(quranFontStyle, page)) {
-          await loadQuranPageFont(quranFontStyle, page);
-        }
-      })
+      fontPages.map(async (page) => {
+        if (!isQuranPageFontLoaded(quranFontStyle, page)) await loadQuranPageFont(quranFontStyle, page);
+      }),
     )
       .then(() => {
-        if (!cancelled) {
-          requestAnimationFrame(() => setFontsReady(true));
-        }
+        if (!cancelled) requestAnimationFrame(() => !cancelled && setReadyFontKey(fontKey));
       })
       .catch((error) => {
         console.warn("[JourneyAyahCard] Failed to load Quran fonts:", error);
-        if (!cancelled) setFontsReady(true);
+        if (!cancelled) setReadyFontKey(fontKey);
       });
-
     return () => {
       cancelled = true;
     };
-  }, [block.type, quranFontStyle, quranRows]);
+  }, [fontKey, fontPages, quranFontStyle]);
+  const fontsReady = fontKey === null || readyFontKey === fontKey;
 
   const placeholderBody = useMemo(() => {
     if (block.type !== "recitation_placeholder") return "";
@@ -280,32 +220,17 @@ export function JourneyAyahCard({ block }: Props) {
     }
   };
 
-  const renderRowHeader = (row: { surah: number; ayah: number }) => (
-    <Text
-      className="text-warm-400 dark:text-neutral-500 mb-2"
-      style={{ fontFamily: "Manrope_600SemiBold", fontSize: 11 }}
-    >
-      {`${row.surah}:${row.ayah}`}
-    </Text>
-  );
-
   // The book action sits beside the row, not inside it, so the two targets never overlap.
-  const renderRow = (
-    row: { surah: number; ayah: number },
-    key: string,
-    content: ReactNode
-  ) => (
-    <View
-      key={key}
-      className="rounded-3xl bg-surface dark:bg-surface-dark"
-      style={{ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row", alignItems: "flex-start" }}
-    >
+  const renderRow = (row: { surah: number; ayah: number }, key: string, content: ReactNode) => (
+    <View key={key} className="rounded-3xl bg-surface dark:bg-surface-dark" style={{ ...mirroredRowStyle(isRTL), alignItems: "flex-start" }}>
       <Pressable
         onPress={() => setDetailTarget({ surah: row.surah, ayah: row.ayah })}
         className="rounded-3xl px-4 py-4"
         style={({ pressed }) => ({ flex: 1, minWidth: 0, transform: [{ scale: pressed ? 0.99 : 1 }] })}
       >
-        {renderRowHeader(row)}
+        <Text className="text-warm-400 dark:text-neutral-500 mb-2" style={manropeStyle(11, "semibold")}>
+          {`${row.surah}:${row.ayah}`}
+        </Text>
         {content}
       </Pressable>
       <Pressable
@@ -324,16 +249,10 @@ export function JourneyAyahCard({ block }: Props) {
     <>
       <Card elevation="low" className="p-5 rounded-3xl">
         <View className={`mb-3 ${isRTL ? "items-end" : "items-start"}`}>
-          <Text
-            className="text-charcoal dark:text-neutral-100"
-            style={{ fontFamily: "Manrope_600SemiBold", fontSize: 15, ...textStartStyle(isRTL)}}
-          >
+          <Text className="text-charcoal dark:text-neutral-100" style={manropeStyle(15, "semibold", { dir: isRTL })}>
             {resolvedTitle}
           </Text>
-          <Text
-            className="text-warm-400 dark:text-neutral-500 mt-1"
-            style={{ fontFamily: "Manrope_500Medium", fontSize: 12, ...textStartStyle(isRTL)}}
-          >
+          <Text className="text-warm-400 dark:text-neutral-500 mt-1" style={manropeStyle(12, "medium", { dir: isRTL })}>
             {referenceLabel}
           </Text>
         </View>
@@ -345,29 +264,16 @@ export function JourneyAyahCard({ block }: Props) {
         ) : null}
 
         {!loading && failed ? (
-          <View
-            className="rounded-3xl bg-surface dark:bg-surface-dark px-4 py-4 gap-3"
-            accessibilityRole="alert"
-          >
-            <Text
-              style={{
-                fontFamily: "Manrope_500Medium",
-                fontSize: 13,
-                color: errorIconColor(effectiveTheme),
-                ...textStartStyle(isRTL),
-              }}
-            >
+          <View className="rounded-3xl bg-surface dark:bg-surface-dark px-4 py-4 gap-3" accessibilityRole="alert">
+            <Text style={manropeStyle(13, "medium", { dir: isRTL, color: errorIconColor(effectiveTheme) })}>
               {s.journeySectionLoadFailed}
             </Text>
             <Button
               variant="outline"
               onPress={() => setAttempt((value) => value + 1)}
               className={`border border-warm-200 dark:border-neutral-700 ${isRTL ? "self-end" : "self-start"}`}
-            >
-              <Text className="text-charcoal dark:text-neutral-100" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>
-                {s.reflectionJourneyRetry}
-              </Text>
-            </Button>
+              label={s.reflectionJourneyRetry}
+            />
           </View>
         ) : null}
 
@@ -439,28 +345,12 @@ export function JourneyAyahCard({ block }: Props) {
                 <>
                   <Text
                     className="text-charcoal dark:text-neutral-100"
-                    style={{
-                      fontFamily: "Manrope_400Regular",
-                      fontSize: 15,
-                      lineHeight: 26,
-                      ...textStartStyle(block.type === "tafseer" || translationDirection === "rtl"),
-                      writingDirection:
-                        block.type === "tafseer" ? "rtl" : translationDirection,
-                    }}
+                    style={manropeStyle(15, "regular", { dir: block.type === "tafseer" ? "rtl" : translationDirection, lineHeight: 26 })}
                   >
                     {row.text}
                   </Text>
                   {source ? (
-                    <Text
-                      style={{
-                        marginTop: 6,
-                        fontFamily: "Manrope_500Medium",
-                        fontSize: 12,
-                        color: muted,
-                        ...textStartStyle(source.direction === "rtl"),
-                        writingDirection: source.direction,
-                      }}
-                    >
+                    <Text style={[manropeStyle(12, "medium", { dir: source.direction, color: muted }), { marginTop: 6 }]}>
                       {source.name}
                     </Text>
                   ) : null}
@@ -477,23 +367,14 @@ export function JourneyAyahCard({ block }: Props) {
                 <AudioLines size={16} color={isDark ? "#2dd4bf" : "#0d9488"} />
               </View>
               <View className="flex-1">
-                <Text
-                  className="text-warm-400 dark:text-neutral-500"
-                  style={{ fontFamily: "Manrope_500Medium", fontSize: 12, ...textStartStyle(isRTL)}}
-                >
+                <Text className="text-warm-400 dark:text-neutral-500" style={manropeStyle(12, "medium", { dir: isRTL })}>
                   {referenceLabel}
                 </Text>
               </View>
             </View>
             <Text
               className="text-charcoal dark:text-neutral-100"
-              style={{
-                fontFamily: "Manrope_400Regular",
-                fontSize: 14,
-                lineHeight: 24,
-                ...textStartStyle(isRTL),
-                writingDirection: isRTL ? "rtl" : "ltr",
-              }}
+              style={manropeStyle(14, "regular", { dir: isRTL, lineHeight: 24 })}
             >
               {placeholderBody}
             </Text>
@@ -520,16 +401,7 @@ export function JourneyAyahCard({ block }: Props) {
               </Button>
             ) : null}
             {playError ? (
-              <Text
-                accessibilityRole="alert"
-                style={{
-                  marginTop: 8,
-                  fontFamily: "Manrope_500Medium",
-                  fontSize: 12,
-                  color: errorIconColor(effectiveTheme),
-                  ...textStartStyle(isRTL),
-                }}
-              >
+              <Text accessibilityRole="alert" style={[manropeStyle(12, "medium", { dir: isRTL, color: errorIconColor(effectiveTheme) }), { marginTop: 8 }]}>
                 {playError}
               </Text>
             ) : null}
@@ -539,10 +411,7 @@ export function JourneyAyahCard({ block }: Props) {
         {!loading && !failed && block.type !== "recitation_placeholder" && (
           <View className={`mt-3 ${isRTL ? "flex-row-reverse" : "flex-row"} items-center gap-2`}>
             <BookOpenText size={14} color={isDark ? "#2dd4bf" : "#0d9488"} />
-            <Text
-              className="text-warm-500 dark:text-neutral-400"
-              style={{ fontFamily: "Manrope_500Medium", fontSize: 12 }}
-            >
+            <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(12, "medium")}>
               {s.reflectionJourneyBlockHint}
             </Text>
           </View>

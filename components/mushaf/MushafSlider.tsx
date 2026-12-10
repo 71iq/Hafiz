@@ -18,6 +18,7 @@ import { useStrings, interpolate } from "@/lib/i18n/useStrings";
 import { findJuzForAyah, juzStartPages, type MushafIndex } from "@/lib/mushaf/position";
 import { inverseSurfaceColors } from "@/lib/ui/inverse-surface";
 import { SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
+import { manropeStyle } from "@/lib/ui/direction";
 
 type Props = {
   /** Current page (1-604) */
@@ -38,6 +39,13 @@ type Props = {
 const TICK_WIDTH = 26;
 const TICK_HEIGHT = 20;
 const WHEEL_STEP = TICK_WIDTH * 2;
+const IDLE_POINTER_DRAG = { active: false, pointerId: null as number | null, startX: 0, startOffset: 0, moved: false };
+
+function clearTimer(ref: React.MutableRefObject<ReturnType<typeof setTimeout> | null>) {
+  if (!ref.current) return;
+  clearTimeout(ref.current);
+  ref.current = null;
+}
 
 export function MushafSlider({
   currentPage,
@@ -65,80 +73,36 @@ export function MushafSlider({
   const userScrollingRef = useRef(false);
   const momentumRef = useRef(false);
   const programmaticScrollRef = useRef(false);
-  const pointerDragRef = useRef<{
-    active: boolean;
-    pointerId: number | null;
-    startX: number;
-    startOffset: number;
-    moved: boolean;
-  }>({ active: false, pointerId: null, startX: 0, startOffset: 0, moved: false });
+  const pointerDragRef = useRef({ ...IDLE_POINTER_DRAG });
   const fallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const programmaticTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastPreviewRef = useRef(currentPage);
   const lastCommitRef = useRef(currentPage);
 
-  const pages = useMemo(
-    () => Array.from({ length: max }, (_, index) => max - index),
-    [max]
-  );
-
+  const pages = useMemo(() => Array.from({ length: max }, (_, i) => max - i), [max]);
   const centerPadding = Math.max(0, (viewportWidth - TICK_WIDTH) / 2);
 
-  const clampPage = useCallback(
-    (page: number) => Math.max(1, Math.min(max, page)),
-    [max]
-  );
-
-  const clampOffset = useCallback(
-    (offsetX: number) => Math.max(0, Math.min((max - 1) * TICK_WIDTH, offsetX)),
-    [max]
-  );
-
-  const pageToIndex = useCallback(
-    (page: number) => max - clampPage(page),
-    [clampPage, max]
-  );
-
-  const indexToPage = useCallback(
-    (index: number) => clampPage(max - Math.max(0, Math.min(max - 1, index))),
-    [clampPage, max]
-  );
-
-  const pageToOffset = useCallback(
-    (page: number) => pageToIndex(page) * TICK_WIDTH,
-    [pageToIndex]
-  );
-
+  const clampOffset = useCallback((offsetX: number) => Math.max(0, Math.min((max - 1) * TICK_WIDTH, offsetX)), [max]);
+  const pageToOffset = useCallback((page: number) => (max - Math.max(1, Math.min(max, page))) * TICK_WIDTH, [max]);
   const offsetToPage = useCallback(
-    (offsetX: number) => {
-      const index = Math.round(clampOffset(offsetX) / TICK_WIDTH);
-      return indexToPage(index);
-    },
-    [clampOffset, indexToPage]
+    (offsetX: number) => max - Math.round(clampOffset(offsetX) / TICK_WIDTH),
+    [clampOffset, max],
   );
 
   const clearSettleTimers = useCallback(() => {
-    if (fallbackTimerRef.current) {
-      clearTimeout(fallbackTimerRef.current);
-      fallbackTimerRef.current = null;
-    }
-    if (settleTimerRef.current) {
-      clearTimeout(settleTimerRef.current);
-      settleTimerRef.current = null;
-    }
+    clearTimer(fallbackTimerRef);
+    clearTimer(settleTimerRef);
   }, []);
 
   const scrollToPage = useCallback(
     (page: number, animated: boolean) => {
       if (!viewportWidth) return;
       programmaticScrollRef.current = true;
-      if (programmaticTimerRef.current) clearTimeout(programmaticTimerRef.current);
-      listRef.current?.scrollToOffset({
-        offset: pageToOffset(page),
-        animated,
-      });
-      activeOffsetRef.current = pageToOffset(page);
+      clearTimer(programmaticTimerRef);
+      const offset = pageToOffset(page);
+      listRef.current?.scrollToOffset({ offset, animated });
+      activeOffsetRef.current = offset;
       programmaticTimerRef.current = setTimeout(() => {
         programmaticScrollRef.current = false;
         programmaticTimerRef.current = null;
@@ -156,23 +120,15 @@ export function MushafSlider({
     }
   }, [currentPage, scrollToPage]);
 
-  useEffect(() => {
-    return () => {
-      clearSettleTimers();
-      if (programmaticTimerRef.current) clearTimeout(programmaticTimerRef.current);
-    };
+  useEffect(() => () => {
+    clearSettleTimers();
+    clearTimer(programmaticTimerRef);
   }, [clearSettleTimers]);
 
   useEffect(() => {
     if (interactive) return;
     clearSettleTimers();
-    pointerDragRef.current = {
-      active: false,
-      pointerId: null,
-      startX: 0,
-      startOffset: 0,
-      moved: false,
-    };
+    pointerDragRef.current = { ...IDLE_POINTER_DRAG };
     userScrollingRef.current = false;
     momentumRef.current = false;
     setDragging(false);
@@ -309,13 +265,7 @@ export function MushafSlider({
   const endPointerDrag = useCallback(() => {
     if (!pointerDragRef.current.active) return;
     onUserActivity?.();
-    pointerDragRef.current = {
-      active: false,
-      pointerId: null,
-      startX: 0,
-      startOffset: 0,
-      moved: false,
-    };
+    pointerDragRef.current = { ...IDLE_POINTER_DRAG };
     commitFromOffset(activeOffsetRef.current);
   }, [commitFromOffset, onUserActivity]);
 
@@ -450,10 +400,7 @@ export function MushafSlider({
           transform: [{ scale: pressed && interactive ? 0.95 : 1 }],
         })}
       >
-        <Text
-          className="text-primary-accent dark:text-primary-bright"
-          style={{ fontFamily: "Manrope_700Bold", fontSize: 12 }}
-        >
+        <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(12, "bold")}>
           {livePageLabel}
         </Text>
         <ChevronsUp size={12} color={isDark ? "#a3a3a3" : "#003638"} />
@@ -494,12 +441,7 @@ export function MushafSlider({
           >
             <Text
               numberOfLines={1}
-              style={{
-                color: bubbleColors.text,
-                fontFamily: "Manrope_600SemiBold",
-                fontSize: isPhone ? 13 : 11,
-                writingDirection: isRTL ? "rtl" : "ltr",
-              }}
+              style={manropeStyle(isPhone ? 13 : 11, "semibold", { dir: isRTL, align: "none", color: bubbleColors.text })}
             >
               {previewLabel}
             </Text>

@@ -1,4 +1,5 @@
 import type { DatabaseExecutor } from "@/lib/database/types";
+import { readUserSetting } from "@/lib/database/setting-reads";
 import { putUserSetting, removeUserSetting } from "@/lib/database/user-settings";
 import { addDays, isLocalDate, type LocalDate } from "@/lib/habit/dates";
 import { DEVICE_KEY_ID_KEY, HABIT_SETTING_KEYS } from "@/lib/habit/settings";
@@ -196,11 +197,8 @@ function newKeyId(): string {
 
 /** This install's key ID, or null before the first heartbeat made it. Reads only. */
 export async function readDeviceKeyId(db: DatabaseExecutor): Promise<string | null> {
-  const row = await db.getFirstAsync<{ value: string }>(
-    "SELECT value FROM user_settings WHERE key = ? AND deleted_at IS NULL",
-    [DEVICE_KEY_ID_KEY],
-  );
-  return row?.value && KEY_ID.test(row.value) ? row.value : null;
+  const value = await readUserSetting(db, DEVICE_KEY_ID_KEY);
+  return value && KEY_ID.test(value) ? value : null;
 }
 
 // GR1-02: Settings reads the key ID and heartbeats, which the first start writes only after its

@@ -21,6 +21,7 @@ import { formatDays, formatMinutes, formatNumber, formatPages, formatWirdDays } 
 import type { UIStrings } from "@/lib/i18n/strings";
 import { interpolate } from "@/lib/i18n/useStrings";
 import { useSettings } from "@/lib/settings/context";
+import { manropeStyle } from "@/lib/ui/direction";
 import { accentIconColor, mutedIconColor } from "@/lib/ui/theme-icons";
 import { zaytGrowth, zaytWidth, type ZaytGrowthTier } from "@/lib/zayt/animations";
 
@@ -183,62 +184,39 @@ export function WirdStreakCard({
     }
   };
 
-  const menu: DropdownMenuItem[] = [
-    ...(model.later && onLater
-      ? [
-          {
-            key: "later",
-            label: model.later.label.text,
-            icon: (color: string) => <BellRing size={16} color={color} />,
-            onPress: () =>
-              void perform(onLater, (set) => {
-                if (set) onToast?.(model.later!.done.text);
-              }),
-          },
-        ]
-      : []),
-    // D-16: only here and in the break sheet, never in a notification or on the widget.
-    ...(model.offApp && onOffApp
-      ? [
-          ...(model.offApp.today
-            ? [
-                {
-                  key: "offapp",
-                  label: model.offApp.today.text,
-                  icon: (color: string) => <CalendarCheck2 size={16} color={color} />,
-                  onPress: () => onOffApp("today", false),
-                },
-              ]
-            : []),
-          ...(model.offApp.yesterday
-            ? [
-                {
-                  key: "offapp.yesterday",
-                  label: model.offApp.yesterday.text,
-                  icon: (color: string) => <CalendarCheck2 size={16} color={color} />,
-                  onPress: () => onOffApp("yesterday", false),
-                },
-              ]
-            : []),
-          ...(model.offApp.listener
-            ? [
-                {
-                  key: "listener",
-                  label: model.offApp.listener.text,
-                  icon: (color: string) => <UserRound size={16} color={color} />,
-                  onPress: () => onOffApp("today", true),
-                },
-              ]
-            : []),
-        ]
-      : []),
-    {
-      key: "info",
-      label: model.info.text,
-      icon: (color: string) => <Info size={16} color={color} />,
-      onPress: () => setRulesOpen(true),
-    },
-  ];
+  const menu: DropdownMenuItem[] = [];
+  if (model.later && onLater) {
+    menu.push({
+      key: "later",
+      label: model.later.label.text,
+      icon: (color) => <BellRing size={16} color={color} />,
+      onPress: () => void perform(onLater, (set) => set && onToast?.(model.later!.done.text)),
+    });
+  }
+  // D-16: only here and in the break sheet, never in a notification or on the widget.
+  if (model.offApp && onOffApp) {
+    const offAppEntries: readonly [string, { text: string } | null | undefined, OffAppTarget, boolean, typeof CalendarCheck2][] = [
+      ["offapp", model.offApp.today, "today", false, CalendarCheck2],
+      ["offapp.yesterday", model.offApp.yesterday, "yesterday", false, CalendarCheck2],
+      ["listener", model.offApp.listener, "today", true, UserRound],
+    ];
+    for (const [key, entry, target, listener, Icon] of offAppEntries) {
+      if (entry) {
+        menu.push({
+          key,
+          label: entry.text,
+          icon: (color) => <Icon size={16} color={color} />,
+          onPress: () => onOffApp(target, listener),
+        });
+      }
+    }
+  }
+  menu.push({
+    key: "info",
+    label: model.info.text,
+    icon: (color) => <Info size={16} color={color} />,
+    onPress: () => setRulesOpen(true),
+  });
 
   const caption = (key: string, text: string) => (
     <Text key={key} dir={dir} variant="caption" className={CAPTION_CLASS} style={CAPTION_STYLE}>
@@ -252,11 +230,7 @@ export function WirdStreakCard({
         dir={dir}
         className="items-start gap-2 rounded-2xl bg-surface-high dark:bg-surface-dark-high px-3 py-2"
       >
-        <Text
-          dir={dir}
-          className="flex-1 self-center text-charcoal dark:text-neutral-200"
-          style={{ fontFamily: "Manrope_500Medium", fontSize: 13, lineHeight: 18 }}
-        >
+        <Text dir={dir} className="flex-1 self-center text-charcoal dark:text-neutral-200" style={manropeStyle(13, "medium", { lineHeight: 18 })}>
           {note.text}
         </Text>
         <Pressable
@@ -304,18 +278,10 @@ export function WirdStreakCard({
         {zayt ? <ZaytArt zayt={zayt} dir={dir} /> : null}
         {/* The MirroredRow pins LTR, so the hand-mirrored items-end is the start side in Arabic. */}
         <View className={`min-w-0 flex-1 ${dir === "rtl" ? "items-end" : "items-start"}`}>
-          <Text
-            dir={dir}
-            className="text-charcoal dark:text-neutral-100"
-            style={{ fontFamily: "Manrope_700Bold", fontSize: 15, lineHeight: 22 }}
-          >
+          <Text dir={dir} className="text-charcoal dark:text-neutral-100" style={manropeStyle(15, "bold", { lineHeight: 22 })}>
             {model.title.text}
           </Text>
-          <Text
-            dir={dir}
-            className="text-warm-600 dark:text-neutral-400"
-            style={{ fontFamily: "Manrope_500Medium", fontSize: 13, lineHeight: 18 }}
-          >
+          <Text dir={dir} className="text-warm-600 dark:text-neutral-400" style={manropeStyle(13, "medium", { lineHeight: 18 })}>
             {model.message.text}
           </Text>
         </View>
@@ -331,11 +297,7 @@ export function WirdStreakCard({
         >
           <MirroredRow dir={dir} className="items-center gap-2">
             <Sparkles size={16} color={accent} />
-            <Text
-              dir={dir}
-              className="flex-shrink text-charcoal dark:text-neutral-100"
-              style={{ fontFamily: "Manrope_700Bold", fontSize: 14, lineHeight: 20 }}
-            >
+            <Text dir={dir} className="flex-shrink text-charcoal dark:text-neutral-100" style={manropeStyle(14, "bold", { lineHeight: 20 })}>
               {moment.card.title.text}
             </Text>
           </MirroredRow>
@@ -401,11 +363,7 @@ export function WirdStreakCard({
               accessibilityRole="button"
               className={`min-h-[44px] justify-center ${dir === "rtl" ? "items-end" : "items-start"}`}
             >
-              <Text
-                dir={dir}
-                className="text-primary-muted dark:text-primary-bright"
-                style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13, lineHeight: 18 }}
-              >
+              <Text dir={dir} className="text-primary-muted dark:text-primary-bright" style={manropeStyle(13, "semibold", { lineHeight: 18 })}>
                 {model.earnBack.fresh.text}
               </Text>
             </Pressable>
@@ -453,29 +411,24 @@ export function WirdStreakCard({
           </MirroredRow>
           {model.month.finish && onFinishStrong ? (
             <View style={{ gap: 8 }}>
-              <Text
-                dir={dir}
-                className="text-charcoal dark:text-neutral-200"
-                style={{ fontFamily: "Manrope_500Medium", fontSize: 13, lineHeight: 18 }}
-              >
+              <Text dir={dir} className="text-charcoal dark:text-neutral-200" style={manropeStyle(13, "medium", { lineHeight: 18 })}>
                 {model.month.finish.question.text}
               </Text>
               <MirroredRow dir={dir} className="flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  dir={dir}
-                  label={model.month.finish.yes.text}
-                  disabled={busy}
-                  onPress={() => void perform(() => onFinishStrong(true))}
-                />
-                <Button
-                  size="sm"
-                  variant="outline"
-                  dir={dir}
-                  label={model.month.finish.no.text}
-                  disabled={busy}
-                  onPress={() => void perform(() => onFinishStrong(false))}
-                />
+                {([
+                  [true, model.month.finish.yes.text, undefined],
+                  [false, model.month.finish.no.text, "outline"],
+                ] as const).map(([accepted, buttonLabel, variant]) => (
+                  <Button
+                    key={String(accepted)}
+                    size="sm"
+                    variant={variant}
+                    dir={dir}
+                    label={buttonLabel}
+                    disabled={busy}
+                    onPress={() => void perform(() => onFinishStrong(accepted))}
+                  />
+                ))}
               </MirroredRow>
             </View>
           ) : null}
@@ -488,11 +441,7 @@ export function WirdStreakCard({
           {footer}
         </MirroredRow>
         <Pressable onPress={onOpenBreak} accessibilityRole="button" className="min-h-[44px] justify-center -my-[13px]">
-          <Text
-            dir={dir}
-            className="text-primary-muted dark:text-primary-bright"
-            style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13, lineHeight: 18 }}
-          >
+          <Text dir={dir} className="text-primary-muted dark:text-primary-bright" style={manropeStyle(13, "semibold", { lineHeight: 18 })}>
             {s.habitTakeBreak}
           </Text>
         </Pressable>

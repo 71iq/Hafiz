@@ -9,7 +9,7 @@ import type { UIStrings } from "@/lib/i18n/strings";
 import { interpolate, useStrings } from "@/lib/i18n/useStrings";
 import { useSettings } from "@/lib/settings/context";
 import { useSyncRestorePause } from "@/lib/sync/restore-consent";
-import { textStartStyle } from "@/lib/ui/direction";
+import { manropeStyle } from "@/lib/ui/direction";
 
 /** "Last synced: 5 min ago", or that this device has not synced the account yet. */
 export function lastSyncedLabel(lastSyncedAt: string | null, s: UIStrings, language: "en" | "ar", now = Date.now()) {
@@ -59,7 +59,6 @@ export function AccountSyncCard() {
   const hasFailure = details.failure === "failed" || details.failure === "partial";
   const actionLabel = paused ? s.syncResume : hasFailure ? s.accountSyncRetry : s.accountSyncNow;
   const accent = isDark ? "#2dd4bf" : "#0d9488";
-  const textDirection = { ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" } as const;
 
   const runAction = useCallback(() => {
     if (busy) return;
@@ -87,16 +86,10 @@ export function AccountSyncCard() {
           {paused ? <CloudOff size={18} color={accent} /> : <RefreshCw size={18} color={accent} />}
         </View>
         <View className="min-w-0 flex-1">
-          <Text
-            className="text-charcoal dark:text-neutral-100"
-            style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14, ...textDirection }}
-          >
+          <Text className="text-charcoal dark:text-neutral-100" style={manropeStyle(14, "semibold", { dir: isRTL })}>
             {paused ? s.syncPaused : s.accountSyncTitle}
           </Text>
-          <Text
-            className="mt-0.5 text-warm-500 dark:text-neutral-400"
-            style={{ fontFamily: "Manrope_500Medium", fontSize: 12, lineHeight: 17, ...textDirection }}
-          >
+          <Text className="mt-0.5 text-warm-500 dark:text-neutral-400" style={manropeStyle(12, "medium", { dir: isRTL, lineHeight: 17 })}>
             {lastSyncedLabel(details.lastSyncedAt, s, uiLanguage)}
           </Text>
         </View>
@@ -104,10 +97,8 @@ export function AccountSyncCard() {
       </View>
       <Text
         accessibilityLiveRegion="polite"
-        className={
-          summary.tone === "error" ? "mt-3 text-red-600 dark:text-red-400" : "mt-3 text-warm-500 dark:text-neutral-400"
-        }
-        style={{ fontFamily: "Manrope_500Medium", fontSize: 13, lineHeight: 19, ...textDirection }}
+        className={summary.tone === "error" ? "mt-3 text-red-600 dark:text-red-400" : "mt-3 text-warm-500 dark:text-neutral-400"}
+        style={manropeStyle(13, "medium", { dir: isRTL, lineHeight: 19 })}
       >
         {summary.text}
       </Text>
@@ -125,12 +116,9 @@ export function AccountSyncCard() {
         })}
       >
         {busy ? <ActivityIndicator size="small" color="#FFFFFF" /> : <RefreshCw size={15} color="#FFFFFF" />}
-        <Text style={{ color: "#FFFFFF", fontFamily: "Manrope_600SemiBold", fontSize: 14 }}>{actionLabel}</Text>
+        <Text style={manropeStyle(14, "semibold", { color: "#FFFFFF" })}>{actionLabel}</Text>
       </Pressable>
-      <Text
-        className="mt-3 text-warm-500 dark:text-neutral-400"
-        style={{ fontFamily: "Manrope_400Regular", fontSize: 12, lineHeight: 18, ...textDirection }}
-      >
+      <Text className="mt-3 text-warm-500 dark:text-neutral-400" style={manropeStyle(12, "regular", { dir: isRTL, lineHeight: 18 })}>
         {s.accountOptionalLogin}
       </Text>
     </View>

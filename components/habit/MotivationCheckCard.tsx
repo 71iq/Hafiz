@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Platform, View } from "react-native";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -28,6 +28,8 @@ import { toDayMap } from "@/lib/habit/streak";
 import { emitHabitChanged } from "@/lib/habit/use-habit-overview";
 import { formatNumber } from "@/lib/i18n/count";
 import type { UIStrings } from "@/lib/i18n/strings";
+import { manropeStyle } from "@/lib/ui/direction";
+import { useAsyncValue } from "@/lib/ui/use-async-load";
 
 type Props = {
   db: AppDatabase;
@@ -58,7 +60,6 @@ const SCALE = [1, 2, 3, 4, 5, 6, 7] as const;
  */
 export function MotivationCheckCard({ db, overview, language, s }: Props) {
   const dir = language === "ar" ? "rtl" : "ltr";
-  const [due, setDue] = useState(false);
   const [step, setStep] = useState<Step>({ kind: "ask" });
   const [answer, setAnswer] = useState<MotivationAnswer | null>(null);
   const [automaticity, setAutomaticity] = useState<number | null>(null);
@@ -67,17 +68,14 @@ export function MotivationCheckCard({ db, overview, language, s }: Props) {
   const doneToday = overview.streak.doneToday;
   const lifetime = lifetimeThrough(toDayMap(overview.days), today);
 
-  useEffect(() => {
-    let live = true;
-    readMotivationEvents(db, today)
-      .then((events) => {
-        if (live) setDue(motivationCheckDue({ today, lifetime, doneToday, settings, events }));
-      })
-      .catch((error) => console.warn("[Habit] The motivation check failed to load:", error));
-    return () => {
-      live = false;
-    };
-  }, [db, today, lifetime, doneToday, settings]);
+  const due = useAsyncValue(
+    `${today}:${lifetime}:${doneToday}`,
+    async () => motivationCheckDue({ today, lifetime, doneToday, settings, events: await readMotivationEvents(db, today) }),
+    false,
+    "[Habit] The motivation check failed to load:",
+    db,
+    settings,
+  );
 
   // The offer stays once shown: the answer it follows makes `due` false on the next overview reload
   // (focus, sync, resume), and the offer is logged once and cannot come back for 90 days.
@@ -127,13 +125,30 @@ export function MotivationCheckCard({ db, overview, language, s }: Props) {
     });
 
   const heading = (text: string) => (
-    <Text
-      dir={dir}
-      style={{ fontFamily: "Manrope_600SemiBold", fontSize: 15, lineHeight: 22 }}
-      className="text-charcoal dark:text-neutral-200"
-    >
+    <Text dir={dir} style={manropeStyle(15, "semibold", { lineHeight: 22 })} className="text-charcoal dark:text-neutral-200">
       {text}
     </Text>
+  );
+
+  const renderOfferCard = (title: string, buttons: { label: string; onPress: () => void }[], testID?: string) => (
+    <Card elevation="low" className="mt-4 p-5" accessibilityLiveRegion="polite" testID={testID}>
+      <View style={{ gap: 12 }}>
+        {heading(title)}
+        <View style={{ gap: 8 }}>
+          {buttons.map((button) => (
+            <Button
+              key={button.label}
+              dir={dir}
+              variant="outline"
+              className="border border-warm-300 dark:border-neutral-700"
+              disabled={busy}
+              onPress={button.onPress}
+              label={button.label}
+            />
+          ))}
+        </View>
+      </View>
+    </Card>
   );
 
   if (step.kind === "offer" && step.offer.key === "reason") {
@@ -146,72 +161,24 @@ export function MotivationCheckCard({ db, overview, language, s }: Props) {
         if (hide) emitHabitChanged();
         return { kind: "closed" };
       });
-    return (
-      <Card elevation="low" className="mt-4 p-5" accessibilityLiveRegion="polite" testID="motivation-reason">
-        <View style={{ gap: 12 }}>
-          {heading(echo)}
-          <View style={{ gap: 8 }}>
-            <Button
-              dir={dir}
-              variant="outline"
-              className="border border-warm-300 dark:border-neutral-700"
-              disabled={busy}
-              onPress={() => void close(false)}
-              label={s.habitDismiss}
-            />
-            <Button
-              dir={dir}
-              variant="outline"
-              className="border border-warm-300 dark:border-neutral-700"
-              disabled={busy}
-              onPress={() => void close(true)}
-              label={s["home.reason.hide"]}
-            />
-          </View>
-        </View>
-      </Card>
+    return renderOfferCard(
+      echo,
+      [
+        { label: s.habitDismiss, onPress: () => void close(false) },
+        { label: s["home.reason.hide"], onPress: () => void close(true) },
+      ],
+      "motivation-reason",
     );
   }
 
   if (step.kind === "offer" && step.offer.key === "calm") {
-    return (
-      <Card elevation="low" className="mt-4 p-5" accessibilityLiveRegion="polite">
-        <View style={{ gap: 12 }}>
-          {heading(s[motivationOfferCopyKey(step.offer)])}
-          <View style={{ gap: 8 }}>
-            {/* D-53: "Keep as is" is an equal button, so every choice has the same weight. */}
-            {step.offer.calm ? (
-              <Button
-                dir={dir}
-                variant="outline"
-                className="border border-warm-300 dark:border-neutral-700"
-                disabled={busy}
-                onPress={() => void choose("accept")}
-                label={s["home.motivation.calmYes"]}
-              />
-            ) : null}
-            {step.offer.hideStreak ? (
-              <Button
-                dir={dir}
-                variant="outline"
-                className="border border-warm-300 dark:border-neutral-700"
-                disabled={busy}
-                onPress={() => void choose("hideStreak")}
-                label={s["home.motivation.hideStreak"]}
-              />
-            ) : null}
-            <Button
-              dir={dir}
-              variant="outline"
-              className="border border-warm-300 dark:border-neutral-700"
-              disabled={busy}
-              onPress={() => void choose("keep")}
-              label={s["home.motivation.keep"]}
-            />
-          </View>
-        </View>
-      </Card>
-    );
+    // D-53: "Keep as is" is an equal button, so every choice has the same weight.
+    const buttons = [
+      ...(step.offer.calm ? [{ label: s["home.motivation.calmYes"], onPress: () => void choose("accept") }] : []),
+      ...(step.offer.hideStreak ? [{ label: s["home.motivation.hideStreak"], onPress: () => void choose("hideStreak") }] : []),
+      { label: s["home.motivation.keep"], onPress: () => void choose("keep") },
+    ];
+    return renderOfferCard(s[motivationOfferCopyKey(step.offer)], buttons);
   }
 
   return (
@@ -233,11 +200,7 @@ export function MotivationCheckCard({ db, overview, language, s }: Props) {
             />
           ))}
         </MirroredRow>
-        <Text
-          dir={dir}
-          style={{ fontFamily: "Manrope_500Medium", fontSize: 14, lineHeight: 20 }}
-          className="text-charcoal dark:text-neutral-200"
-        >
+        <Text dir={dir} style={manropeStyle(14, "medium", { lineHeight: 20 })} className="text-charcoal dark:text-neutral-200">
           {s["home.motivation.m16"]}
         </Text>
         <MirroredRow

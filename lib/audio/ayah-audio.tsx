@@ -224,45 +224,35 @@ export function AyahAudioProvider({ children }: { children: React.ReactNode }) {
     return () => subscription.remove();
   }, []);
 
-  const clearRangeDelayTimer = useCallback(() => {
-    if (!rangeDelayTimerRef.current) return;
-    clearTimeout(rangeDelayTimerRef.current);
-    rangeDelayTimerRef.current = null;
-  }, []);
-
-  const clearLoadTimer = useCallback(() => {
-    if (!loadTimerRef.current) return;
-    clearTimeout(loadTimerRef.current);
-    loadTimerRef.current = null;
-  }, []);
-
-  const clearPreviewTimer = useCallback(() => {
-    if (!previewTimerRef.current) return;
-    clearTimeout(previewTimerRef.current);
-    previewTimerRef.current = null;
-  }, []);
+  const clearTimer = (ref: React.MutableRefObject<ReturnType<typeof setTimeout> | null>) => {
+    if (!ref.current) return;
+    clearTimeout(ref.current);
+    ref.current = null;
+  };
+  const settlePending = (pending: PendingLoad | null, result: ToggleResult) => {
+    if (!pending || pending.settled) return;
+    pending.settled = true;
+    pending.settle(result);
+  };
 
   /** Starts a new generation: an older load can no longer start, and its caller hears it was cancelled. */
   const beginGeneration = useCallback(() => {
     generationRef.current += 1;
     playbackModeRef.current = null;
-    clearLoadTimer();
-    clearPreviewTimer();
+    clearTimer(loadTimerRef);
+    clearTimer(previewTimerRef);
     const pending = pendingRef.current;
     pendingRef.current = null;
-    if (pending && !pending.settled) {
-      pending.settled = true;
-      pending.settle({ ok: true });
-    }
+    settlePending(pending, { ok: true });
     return generationRef.current;
-  }, [clearLoadTimer, clearPreviewTimer]);
+  }, []);
 
   const clearRangeSession = useCallback(() => {
-    clearRangeDelayTimer();
+    clearTimer(rangeDelayTimerRef);
     rangeSessionRef.current = null;
     if (playbackModeRef.current === "range") playbackModeRef.current = null;
     setRangePlayback(INACTIVE_RANGE_STATE);
-  }, [clearRangeDelayTimer]);
+  }, []);
 
   const readSurahNames = useCallback(
     async (surah: number): Promise<SurahNames | null> => {
@@ -317,8 +307,8 @@ export function AyahAudioProvider({ children }: { children: React.ReactNode }) {
     (gen: number): number | null => {
       if (gen !== generationRef.current) return null;
       generationRef.current += 1;
-      clearLoadTimer();
-      clearPreviewTimer();
+      clearTimer(loadTimerRef);
+      clearTimer(previewTimerRef);
       playbackModeRef.current = null;
       player.pause();
       releaseLockScreen();
@@ -326,14 +316,14 @@ export function AyahAudioProvider({ children }: { children: React.ReactNode }) {
       setActiveAyah(null);
       const range = rangeSessionRef.current;
       if (range) {
-        clearRangeDelayTimer();
+        clearTimer(rangeDelayTimerRef);
         range.paused = true;
         range.resumeLoadsAyah = true;
         setRangePlayback((prev) => ({ ...prev, loading: false, paused: true }));
       }
       return generationRef.current;
     },
-    [clearLoadTimer, clearPreviewTimer, clearRangeDelayTimer, player, releaseLockScreen]
+    [player, releaseLockScreen]
   );
 
   const finishFailure = useCallback(
@@ -342,10 +332,7 @@ export function AyahAudioProvider({ children }: { children: React.ReactNode }) {
       setCore((prev) => (prev ? { ...prev, loading: false, failure } : prev));
       const pending = pendingRef.current;
       pendingRef.current = null;
-      if (pending && !pending.settled) {
-        pending.settled = true;
-        pending.settle({ ok: false, failure, code });
-      }
+      settlePending(pending, { ok: false, failure, code });
     },
     [setCore]
   );
@@ -405,10 +392,7 @@ export function AyahAudioProvider({ children }: { children: React.ReactNode }) {
         playUrl(player, response.audio.url);
         if (generationRef.current !== gen) return;
         if (kind !== "preview") showLockScreen(target, recitationId, names);
-        if (pending.settleOnDispatch && !pending.settled) {
-          pending.settled = true;
-          pending.settle({ ok: true });
-        }
+        if (pending.settleOnDispatch) settlePending(pending, { ok: true });
       } catch (error) {
         console.warn("[AyahAudio] Playback failed:", error);
         await failRequest(gen, "detect");
@@ -465,24 +449,21 @@ export function AyahAudioProvider({ children }: { children: React.ReactNode }) {
   const finishLoad = useCallback(() => {
     const pending = pendingRef.current;
     if (!pending || pending.phase !== "player" || pending.gen !== generationRef.current) return;
-    clearLoadTimer();
+    clearTimer(loadTimerRef);
     pendingRef.current = null;
     setLoadingKey(null);
     setCore((prev) => (prev ? { ...prev, loading: false } : prev));
     setRangePlayback((prev) => (prev.active ? { ...prev, loading: false } : prev));
-    if (!pending.settled) {
-      pending.settled = true;
-      pending.settle({ ok: true });
-    }
+    settlePending(pending, { ok: true });
     if (pending.kind === "preview") {
-      clearPreviewTimer();
+      clearTimer(previewTimerRef);
       const gen = pending.gen;
       previewTimerRef.current = setTimeout(() => {
         previewTimerRef.current = null;
         if (gen === generationRef.current && coreRef.current?.kind === "preview") stop();
       }, RECITER_PREVIEW_LIMIT_MS);
     }
-  }, [clearLoadTimer, clearPreviewTimer, setCore, stop]);
+  }, [setCore, stop]);
 
   useEffect(() => {
     if (Platform.OS !== "web" && (status.isLoaded || status.playing)) finishLoad();
@@ -540,7 +521,7 @@ export function AyahAudioProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    clearRangeDelayTimer();
+    clearTimer(rangeDelayTimerRef);
     if (session.paused) {
       session.resumeLoadsAyah = true;
       return;
@@ -549,7 +530,7 @@ export function AyahAudioProvider({ children }: { children: React.ReactNode }) {
       rangeDelayTimerRef.current = null;
       void playCurrentRangeAyah();
     }, session.delayMs);
-  }, [clearRangeDelayTimer, playCurrentRangeAyah, stop]);
+  }, [playCurrentRangeAyah, stop]);
 
   // Each finished file is handled once, however often this effect re-runs while the flag is still set.
   const finishHandledRef = useRef(false);
@@ -615,10 +596,10 @@ export function AyahAudioProvider({ children }: { children: React.ReactNode }) {
       setLoadingKey(null);
       setCore((prev) => (prev ? { ...prev, loading: false } : prev));
     }
-    clearRangeDelayTimer();
+    clearTimer(rangeDelayTimerRef);
     player.pause();
     setRangePlayback((prev) => ({ ...prev, paused: true, loading: false }));
-  }, [beginGeneration, clearRangeDelayTimer, player, setCore, status.playing]);
+  }, [beginGeneration, player, setCore, status.playing]);
 
   const togglePause = useCallback(() => {
     const session = rangeSessionRef.current;
@@ -668,11 +649,11 @@ export function AyahAudioProvider({ children }: { children: React.ReactNode }) {
   useEffect(
     () => () => {
       generationRef.current += 1;
-      clearRangeDelayTimer();
-      clearLoadTimer();
-      clearPreviewTimer();
+      clearTimer(rangeDelayTimerRef);
+      clearTimer(loadTimerRef);
+      clearTimer(previewTimerRef);
     },
-    [clearLoadTimer, clearPreviewTimer, clearRangeDelayTimer]
+    []
   );
 
   const getAyahState = useCallback(

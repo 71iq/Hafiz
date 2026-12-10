@@ -3,6 +3,7 @@ import { View, Text, Pressable } from "react-native";
 import type { LucideIcon } from "lucide-react-native";
 import { useSettings, withThemeOpacity } from "@/lib/settings/context";
 import { accentIconColor, errorIconColor, mutedIconColor } from "@/lib/ui/theme-icons";
+import { manropeStyle } from "@/lib/ui/direction";
 
 type Props = {
   icon: LucideIcon;
@@ -66,12 +67,7 @@ export function EmptyState({ icon: Icon, title, subtitle, actionLabel, onAction,
       {subtitle ? (
         <Text
           className="text-warm-700 dark:text-neutral-400"
-          style={{
-            fontFamily: "Manrope_400Regular",
-            fontSize: 13,
-            textAlign: "center",
-            lineHeight: 20,
-          }}
+          style={manropeStyle(13, "regular", { align: "center", lineHeight: 20 })}
         >
           {subtitle}
         </Text>

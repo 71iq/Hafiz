@@ -287,7 +287,9 @@ async function pullRemoteChanges(db: AppDatabase, owner: SyncOwner): Promise<Pul
       async (tx, row) => {
         const location = { surah: row.surah, ayah: row.ayah ?? null, word: row.word ?? null };
         const endsWeakSpot =
-          row.deleted_at != null && (await isLiveRecitationError(tx, row.id)) && (await weakSpotIds(tx, [location])).size > 0;
+          row.deleted_at != null &&
+          (await isLiveRecitationError(tx, row.id)) &&
+          (await weakSpotIds(tx, [location])).size > 0;
         await upsertRecitationError(tx, row);
         pageErrorLocations.push(location);
         if (endsWeakSpot && !(await isLiveRecitationError(tx, row.id))) pageEndedWeakSpots.push(location);
@@ -468,35 +470,27 @@ async function markAccountRestoreComplete(
   owner: SyncOwner,
 ): Promise<void> {
   const now = new Date().toISOString();
-  owner.requireCurrent();
-  await db.runAsync(
-    "INSERT OR REPLACE INTO user_settings (key, value, updated_at, deleted_at) VALUES (?, 'true', ?, NULL)",
-    [accountRestoreKey(userId), now],
-  );
+  const flagKeys = [
+    accountRestoreKey(userId),
+    habitPullKey(userId),
+    ...(restoredFromRemote
+      ? [
+          `sync_initial_backfill_${userId}_${INITIAL_BACKFILL_VERSION}`,
+          habitBackfillKey(userId),
+          userSettingsBackfillKey(userId),
+        ]
+      : []),
+  ];
   owner.requireCurrent();
   await db.runAsync(
     "INSERT OR REPLACE INTO user_settings (key, value, updated_at, deleted_at) VALUES ('last_pull_at', ?, ?, NULL)",
     [snapshotStartedAt, now],
   );
-  owner.requireCurrent();
   // The restore snapshot covered the wird tables, so they need no separate full pull.
-  await markBackfillComplete(db, habitPullKey(userId));
-  owner.requireCurrent();
-  if (!restoredFromRemote) return;
-  await db.runAsync(
-    "INSERT OR REPLACE INTO user_settings (key, value, updated_at, deleted_at) VALUES (?, 'true', ?, NULL)",
-    [`sync_initial_backfill_${userId}_${INITIAL_BACKFILL_VERSION}`, now],
-  );
-  owner.requireCurrent();
-  await db.runAsync(
-    "INSERT OR REPLACE INTO user_settings (key, value, updated_at, deleted_at) VALUES (?, 'true', ?, NULL)",
-    [habitBackfillKey(userId), now],
-  );
-  owner.requireCurrent();
-  await db.runAsync(
-    "INSERT OR REPLACE INTO user_settings (key, value, updated_at, deleted_at) VALUES (?, 'true', ?, NULL)",
-    [userSettingsBackfillKey(userId), now],
-  );
+  for (const key of flagKeys) {
+    owner.requireCurrent();
+    await markBackfillComplete(db, key, now);
+  }
 }
 
 type RestoreOutcome = AccountRestoreResult | { consent: RestoreConsentRequest };
@@ -594,7 +588,11 @@ async function replaceLocalAccountData(
     location: { surah: row.surah, ayah: row.ayah ?? null, word: row.word ?? null },
     dismissed: row.deleted_at != null,
   }));
-  await createWeakSpotCards(tx, restoredErrors.map((error) => error.location), new Date());
+  await createWeakSpotCards(
+    tx,
+    restoredErrors.map((error) => error.location),
+    new Date(),
+  );
   await removeDismissedWeakSpotCards(
     tx,
     restoredErrors.filter((error) => error.dismissed).map((error) => error.location),
@@ -606,20 +604,11 @@ async function replaceLocalAccountData(
 }
 
 async function fetchRemoteAccountRows(userId: string, owner: SyncOwner): Promise<RemoteAccountRows> {
-  return {
-    user_settings: await fetchRemoteRows("user_settings", userId, owner),
-    user_word_meanings: await fetchRemoteRows("user_word_meanings", userId, owner),
-    study_cards: await fetchRemoteRows("study_cards", userId, owner),
-    study_log: await fetchRemoteRows("study_log", userId, owner),
-    bookmarks: await fetchRemoteRows("bookmarks", userId, owner),
-    highlights: await fetchRemoteRows("highlights", userId, owner),
-    private_notes: await fetchRemoteRows("private_notes", userId, owner),
-    reflection_journey_entries: await fetchRemoteRows("reflection_journey_entries", userId, owner),
-    achievement_unlocks: await fetchRemoteRows("achievement_unlocks", userId, owner),
-    habit_days: await fetchRemoteRows("habit_days", userId, owner),
-    review_sessions: await fetchRemoteRows("review_sessions", userId, owner),
-    recitation_errors: await fetchRemoteRows("recitation_errors", userId, owner),
-  };
+  const result = {} as Record<SyncTable, SyncRows[SyncTable][]>;
+  for (const table of REMOTE_RESTORE_TABLES) {
+    result[table] = await fetchRemoteRows(table, userId, owner);
+  }
+  return result as RemoteAccountRows;
 }
 
 async function fetchRemoteRows<K extends SyncTable>(
@@ -657,58 +646,19 @@ const ONBOARDING_SETTING = "onboarding_completed";
  * never prompt, though they are still replaced and still part of the exact fingerprint.
  */
 async function requiresRestoreConsent(db: DatabaseExecutor): Promise<boolean> {
-  const [
-    settings,
-    cards,
-    logs,
-    bookmarks,
-    highlights,
-    notes,
-    journeyEntries,
-    achievements,
-    wordMeanings,
-    habitDays,
-    reviewSessions,
-    recitationErrors,
-    queued,
-  ] =
-    await Promise.all([
-      db.getAllAsync<{ key: string }>("SELECT key FROM user_settings"),
-      db.getFirstAsync<{ count: number }>("SELECT COUNT(*) as count FROM study_cards"),
-      db.getFirstAsync<{ count: number }>("SELECT COUNT(*) as count FROM study_log"),
-      db.getFirstAsync<{ count: number }>("SELECT COUNT(*) as count FROM bookmarks"),
-      db.getFirstAsync<{ count: number }>("SELECT COUNT(*) as count FROM highlights"),
-      db.getFirstAsync<{ count: number }>("SELECT COUNT(*) as count FROM private_notes"),
-      db.getFirstAsync<{ count: number }>("SELECT COUNT(*) as count FROM reflection_journey_entries"),
-      db.getFirstAsync<{ count: number }>("SELECT COUNT(*) as count FROM achievement_unlocks"),
-      db.getFirstAsync<{ count: number }>("SELECT COUNT(*) as count FROM user_word_meanings"),
-      db.getFirstAsync<{ count: number }>("SELECT COUNT(*) as count FROM habit_days"),
-      db.getFirstAsync<{ count: number }>("SELECT COUNT(*) as count FROM review_sessions"),
-      db.getFirstAsync<{ count: number }>("SELECT COUNT(*) as count FROM recitation_errors"),
-      db.getFirstAsync<{ count: number }>(
-        `SELECT COUNT(*) as count FROM sync_queue
-         WHERE NOT (table_name = 'user_settings' AND row_id = '${ONBOARDING_SETTING}')`,
-      ),
-    ]);
-
+  const studyTables = REPLACED_LOCAL_TABLES.filter((t) => t.category);
+  const [settings, queued, ...counts] = await Promise.all([
+    db.getAllAsync<{ key: string }>("SELECT key FROM user_settings"),
+    db.getFirstAsync<{ count: number }>(
+      `SELECT COUNT(*) as count FROM sync_queue
+       WHERE NOT (table_name = 'user_settings' AND row_id = '${ONBOARDING_SETTING}')`,
+    ),
+    ...studyTables.map(({ table }) => db.getFirstAsync<{ count: number }>(`SELECT COUNT(*) as count FROM ${table}`)),
+  ]);
   return (
     settings.some((row) => row.key !== ONBOARDING_SETTING && isSyncableUserSetting(row.key)) ||
-    [
-      cards,
-      logs,
-      bookmarks,
-      highlights,
-      notes,
-      journeyEntries,
-      achievements,
-      wordMeanings,
-      habitDays,
-      reviewSessions,
-      recitationErrors,
-      queued,
-    ].some(
-      (row) => (row?.count ?? 0) > 0,
-    )
+    (queued?.count ?? 0) > 0 ||
+    counts.some((row) => (row?.count ?? 0) > 0)
   );
 }
 
@@ -794,9 +744,9 @@ async function readReplacedLocalState(db: DatabaseExecutor): Promise<ReplacedLoc
     }
     if (table === "sync_queue") pendingChanges = rows.filter(isUnsentUserChange).length;
   }
-  const settings = (
-    await db.getAllAsync<Record<string, unknown>>("SELECT * FROM user_settings ORDER BY key")
-  ).filter((row) => isReplacedUserSetting(String(row.key)));
+  const settings = (await db.getAllAsync<Record<string, unknown>>("SELECT * FROM user_settings ORDER BY key")).filter(
+    (row) => isReplacedUserSetting(String(row.key)),
+  );
   parts.push(["user_settings", settings.map(canonicalRow)]);
   const shownSettings = settings.filter(
     (row) => row.key !== ONBOARDING_SETTING && isSyncableUserSetting(String(row.key)) && row.deleted_at == null,
@@ -893,7 +843,9 @@ let preparedConsent: PreparedConsent | null = null;
 
 function newConsentToken(): string {
   const random = globalThis.crypto?.randomUUID?.();
-  return random ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+  return (
+    random ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`
+  );
 }
 
 /** Refresh an open confirmation without applying a snapshot or running ordinary sync. */
@@ -988,7 +940,12 @@ export async function acceptRestoreConsent(db: AppDatabase, token: string): Prom
   const prepared = preparedConsent;
   if (!isSupabaseConfigured() || !prepared || prepared.token !== token || prepared.consumed) return invalid;
   const current = captureSyncOwner();
-  if (Date.now() >= prepared.expiresAt || !current || current.userId !== prepared.owner.userId || !isOwnerCurrent(prepared.owner)) {
+  if (
+    Date.now() >= prepared.expiresAt ||
+    !current ||
+    current.userId !== prepared.owner.userId ||
+    !isOwnerCurrent(prepared.owner)
+  ) {
     preparedConsent = null;
     return invalid;
   }
@@ -1085,52 +1042,74 @@ async function pushTableEntries(
   }
 }
 
+type SyncKeyColumns = readonly string[];
+type SyncTableSpec = {
+  /** Key columns used for onConflict (`user_id,<cols>`) and equality filters. */
+  keys: SyncKeyColumns;
+  /** Whether deleted_at is normalized to `null` on upload. */
+  softDelete?: boolean;
+};
+
+const SYNC_TABLE_SPECS: Record<SyncTable, SyncTableSpec> = {
+  user_settings: { keys: ["key"], softDelete: true },
+  user_word_meanings: { keys: ["surah", "ayah", "word_pos"], softDelete: true },
+  study_cards: { keys: ["id"], softDelete: true },
+  study_log: { keys: ["id"] },
+  bookmarks: { keys: ["surah", "ayah"] },
+  highlights: { keys: ["id"], softDelete: true },
+  private_notes: { keys: ["id"] },
+  reflection_journey_entries: { keys: ["level_id"] },
+  achievement_unlocks: { keys: ["achievement_id"] },
+  habit_days: { keys: ["local_date"] },
+  review_sessions: { keys: ["id"], softDelete: true },
+  recitation_errors: { keys: ["id"], softDelete: true },
+};
+
+function applyKeyFilter<Q extends { eq: (col: string, value: any) => Q }>(
+  query: Q,
+  tableName: SyncTable,
+  row: Record<string, any>,
+): Q | null {
+  if (tableName === "highlights") return row.sync_id ? query.eq("sync_id", row.sync_id) : query.eq("id", row.id);
+  let next = query;
+  for (const col of SYNC_TABLE_SPECS[tableName].keys) {
+    if (col === "id" && !row.id) return null;
+    next = next.eq(col, row[col]);
+  }
+  return next;
+}
+
+function applyRowIdFilter<Q extends { eq: (col: string, value: any) => Q }>(
+  query: Q,
+  tableName: SyncTable,
+  rowId: string,
+): Q {
+  if (tableName === "highlights") {
+    return rowId.startsWith("highlight:") ? query.eq("sync_id", rowId) : query.eq("id", rowId);
+  }
+  const keys = SYNC_TABLE_SPECS[tableName].keys;
+  if (keys.length === 1) return query.eq(keys[0], rowId);
+  const parts = rowId.split(":").map(Number);
+  return keys.reduce((q, col, index) => q.eq(col, parts[index]), query);
+}
+
 async function pushUpsert(tableName: SyncTable, data: Record<string, any>, userId: string): Promise<void> {
   const syncedAt = new Date().toISOString();
   const row = normalizeRemoteRow(tableName, { ...data, user_id: userId, synced_at: syncedAt });
-
-  // Determine conflict columns based on table
-  let onConflict: string;
-  switch (tableName) {
-    case "user_settings":
-      onConflict = "user_id,key";
-      break;
-    case "user_word_meanings":
-      onConflict = "user_id,surah,ayah,word_pos";
-      break;
-    case "study_cards":
-      onConflict = "user_id,id";
-      break;
-    case "study_log":
-      await pushStudyLog(row, userId);
-      return;
-    case "highlights":
-      onConflict = row.sync_id ? "user_id,sync_id" : "user_id,id";
-      break;
-    case "bookmarks":
-      onConflict = "user_id,surah,ayah";
-      break;
-    case "private_notes":
-      onConflict = "user_id,id";
-      break;
-    case "reflection_journey_entries":
-      onConflict = "user_id,level_id";
-      break;
-    case "achievement_unlocks":
-      onConflict = "user_id,achievement_id";
-      break;
-    case "habit_days":
-      onConflict = "user_id,local_date";
-      break;
-    default:
-      onConflict = "user_id,id";
+  if (tableName === "study_log") {
+    await pushStudyLog(row, userId);
+    return;
   }
+
+  const onConflict =
+    tableName === "highlights" && row.sync_id
+      ? "user_id,sync_id"
+      : `user_id,${SYNC_TABLE_SPECS[tableName].keys.join(",")}`;
 
   // Habit days merge on the server (private.merge_habit_day), so an older upload still contributes.
   if (tableName !== "habit_days" && (await remoteIsNewer(tableName, row, userId))) return;
 
   const { error } = await supabase.from(tableName).upsert(row, { onConflict });
-
   if (error) throw error;
 }
 
@@ -1152,29 +1131,14 @@ async function pushStudyLog(row: Record<string, any>, userId: string): Promise<v
 }
 
 function normalizeRemoteRow(tableName: SyncTable, row: Record<string, any>): Record<string, any> {
-  if (tableName === "highlights" && !row.sync_id && row.surah && row.ayah && row.color) {
-    row.sync_id = highlightSyncId(row as any);
+  if (tableName === "highlights") {
+    if (!row.sync_id && row.surah && row.ayah && row.color) row.sync_id = highlightSyncId(row as any);
+    if (row.sync_id) delete row.id;
+    // Legacy local highlights can carry an empty updated_at. The server column is TIMESTAMPTZ and the
+    // freshness check needs a real instant, so use the row's own deletion or creation time.
+    if (row.updated_at === "") row.updated_at = row.deleted_at || row.created_at;
   }
-  if (tableName === "highlights" && row.sync_id) {
-    delete row.id;
-  }
-  // Legacy local highlights can carry an empty updated_at. The server column is TIMESTAMPTZ and the
-  // freshness check needs a real instant, so use the row's own deletion or creation time.
-  if (tableName === "highlights" && row.updated_at === "") {
-    row.updated_at = row.deleted_at || row.created_at;
-  }
-
-  if (
-    tableName === "study_cards" ||
-    tableName === "highlights" ||
-    tableName === "user_settings" ||
-    tableName === "user_word_meanings" ||
-    tableName === "review_sessions" ||
-    tableName === "recitation_errors"
-  ) {
-    row.deleted_at = row.deleted_at ?? null;
-  }
-
+  if (SYNC_TABLE_SPECS[tableName].softDelete) row.deleted_at = row.deleted_at ?? null;
   return row;
 }
 
@@ -1193,37 +1157,9 @@ async function remoteIsNewer(tableName: SyncTable, row: Record<string, any>, use
       : tableName === "study_cards"
         ? "updated_at, created_at, synced_at, last_review"
         : "updated_at, created_at, synced_at";
-  let query = supabase.from(tableName).select(timestampColumns).eq("user_id", userId).limit(1);
-
-  switch (tableName) {
-    case "user_settings":
-      query = query.eq("key", row.key);
-      break;
-    case "user_word_meanings":
-      query = query.eq("surah", row.surah).eq("ayah", row.ayah).eq("word_pos", row.word_pos);
-      break;
-    case "study_cards":
-      query = query.eq("id", row.id);
-      break;
-    case "bookmarks":
-      query = query.eq("surah", row.surah).eq("ayah", row.ayah);
-      break;
-    case "highlights":
-      query = row.sync_id ? query.eq("sync_id", row.sync_id) : query.eq("id", row.id);
-      break;
-    case "private_notes":
-      query = query.eq("id", row.id);
-      break;
-    case "reflection_journey_entries":
-      query = query.eq("level_id", row.level_id);
-      break;
-    case "achievement_unlocks":
-      query = query.eq("achievement_id", row.achievement_id);
-      break;
-    default:
-      if (!row.id) return false;
-      query = query.eq("id", row.id);
-  }
+  const baseQuery = supabase.from(tableName).select(timestampColumns).eq("user_id", userId).limit(1);
+  const query = applyKeyFilter(baseQuery, tableName, row);
+  if (!query) return false;
 
   const { data, error } = await query;
   if (error) throw error;
@@ -1238,6 +1174,22 @@ async function remoteIsNewer(tableName: SyncTable, row: Record<string, any>, use
   return Boolean(remoteTimestamp && compareSyncTimestamps(remoteTimestamp, localTimestamp) > 0);
 }
 
+function tombstonePayload(
+  tableName: SyncTable,
+  rowId: string,
+  deletedAt: string,
+  data: Record<string, any>,
+): Record<string, any> | null {
+  const stamped = { updated_at: data.updated_at ?? deletedAt, deleted_at: deletedAt };
+  if (tableName === "user_settings") return { key: data.key ?? rowId, value: data.value ?? "", ...stamped };
+  if (tableName === "user_word_meanings" && data.surah && data.ayah && data.word_pos) return { ...data, ...stamped };
+  if (tableName === "study_cards" && data.deck_id) return { ...data, ...stamped };
+  if (tableName === "highlights" && (data.sync_id || data.surah)) {
+    return { ...data, sync_id: data.sync_id ?? highlightSyncId(data as any), ...stamped };
+  }
+  return null;
+}
+
 async function pushDelete(
   tableName: SyncTable,
   rowId: string,
@@ -1248,92 +1200,13 @@ async function pushDelete(
   // A legacy entry without deleted_at was deleted no later than it was queued. Stamping the push time
   // instead would let a stale delete beat a newer edit from another device.
   const deletedAt = data.deleted_at ?? queuedAt;
-  if (tableName === "user_settings") {
-    await pushUpsert(
-      tableName,
-      {
-        key: data.key ?? rowId,
-        value: data.value ?? "",
-        updated_at: data.updated_at ?? deletedAt,
-        deleted_at: deletedAt,
-      },
-      userId,
-    );
-    return;
-  }
-  if (tableName === "user_word_meanings" && data.surah && data.ayah && data.word_pos) {
-    await pushUpsert(
-      tableName,
-      {
-        ...data,
-        updated_at: data.updated_at ?? deletedAt,
-        deleted_at: deletedAt,
-      },
-      userId,
-    );
-    return;
-  }
-  if (tableName === "study_cards" && data.deck_id) {
-    await pushUpsert(
-      tableName,
-      {
-        ...data,
-        updated_at: data.updated_at ?? deletedAt,
-        deleted_at: deletedAt,
-      },
-      userId,
-    );
-    return;
-  }
-  if (tableName === "highlights" && (data.sync_id || data.surah)) {
-    await pushUpsert(
-      tableName,
-      {
-        ...data,
-        sync_id: data.sync_id ?? highlightSyncId(data as any),
-        updated_at: data.updated_at ?? deletedAt,
-        deleted_at: deletedAt,
-      },
-      userId,
-    );
+  const tombstone = tombstonePayload(tableName, rowId, deletedAt, data);
+  if (tombstone) {
+    await pushUpsert(tableName, tombstone, userId);
     return;
   }
 
-  // rowId format depends on table:
-  // study_cards: "surah:ayah"
-  // bookmarks: "surah:ayah"
-  // highlights: numeric id
-  let query = supabase.from(tableName).delete().eq("user_id", userId);
-
-  switch (tableName) {
-    case "study_cards":
-      query = query.eq("id", rowId);
-      break;
-    case "bookmarks": {
-      const [surah, ayah] = rowId.split(":").map(Number);
-      query = query.eq("surah", surah).eq("ayah", ayah);
-      break;
-    }
-    case "highlights":
-      query = rowId.startsWith("highlight:") ? query.eq("sync_id", rowId) : query.eq("id", rowId);
-      break;
-    case "user_word_meanings": {
-      const [surah, ayah, wordPos] = rowId.split(":").map(Number);
-      query = query.eq("surah", surah).eq("ayah", ayah).eq("word_pos", wordPos);
-      break;
-    }
-    case "private_notes":
-      query = query.eq("id", rowId);
-      break;
-    case "reflection_journey_entries":
-      query = query.eq("level_id", rowId);
-      break;
-    case "achievement_unlocks":
-      query = query.eq("achievement_id", rowId);
-      break;
-    default:
-      query = query.eq("id", rowId);
-  }
+  let query = applyRowIdFilter(supabase.from(tableName).delete().eq("user_id", userId), tableName, rowId);
 
   // With an explicit deletion time the freshness condition is part of the DELETE itself, so a newer row
   // written by another device between queueing and pushing survives. Equal times delete, matching the
@@ -1401,59 +1274,79 @@ async function pullTable<K extends SyncTable>(
   }
 }
 
+async function isLocalRowNewer(
+  db: DatabaseExecutor,
+  table: string,
+  whereSql: string,
+  params: (string | number)[],
+  remoteUpdatedAt: string | null | undefined,
+): Promise<boolean> {
+  if (!remoteUpdatedAt) return false;
+  const local = await db.getFirstAsync<{ updated_at: string | null }>(
+    `SELECT updated_at FROM ${table} WHERE ${whereSql}`,
+    params,
+  );
+  return Boolean(local?.updated_at && compareSyncTimestamps(local.updated_at, remoteUpdatedAt) >= 0);
+}
+
+async function writeRow(
+  db: DatabaseExecutor,
+  table: string,
+  record: Record<string, string | number | null>,
+  mode: "INSERT" | "INSERT OR REPLACE" = "INSERT OR REPLACE",
+): Promise<void> {
+  const columns = Object.keys(record);
+  await db.runAsync(
+    `${mode} INTO ${table} (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`,
+    Object.values(record),
+  );
+}
+
 async function upsertUserSetting(db: DatabaseExecutor, row: SyncRows["user_settings"]): Promise<void> {
   if (row.kind === "ignored") return;
   const remoteUpdatedAt = row.updated_at ?? row.created_at ?? row.synced_at;
-  const local = await db.getFirstAsync<{ updated_at: string | null }>(
-    "SELECT updated_at FROM user_settings WHERE key = ?",
-    [row.key],
-  );
-  if (local?.updated_at && remoteUpdatedAt && compareSyncTimestamps(local.updated_at, remoteUpdatedAt) >= 0) return;
-
+  if (await isLocalRowNewer(db, "user_settings", "key = ?", [row.key], remoteUpdatedAt)) return;
   if (row.deleted_at != null) {
     await db.runAsync("DELETE FROM user_settings WHERE key = ?", [row.key]);
     return;
   }
-
   if (typeof row.value !== "string") throw new Error("Invalid synced user_settings payload");
-  await db.runAsync(
-    "INSERT OR REPLACE INTO user_settings (key, value, updated_at, deleted_at) VALUES (?, ?, ?, NULL)",
-    [row.key, row.value, remoteUpdatedAt ?? new Date().toISOString()],
-  );
+  await writeRow(db, "user_settings", {
+    key: row.key,
+    value: row.value,
+    updated_at: remoteUpdatedAt ?? new Date().toISOString(),
+    deleted_at: null,
+  });
 }
 
 async function upsertUserWordMeaning(db: DatabaseExecutor, row: SyncRows["user_word_meanings"]): Promise<void> {
   const remoteUpdatedAt = row.updated_at ?? row.created_at ?? row.synced_at;
-  const local = await db.getFirstAsync<{ updated_at: string | null }>(
-    "SELECT updated_at FROM user_word_meanings WHERE surah = ? AND ayah = ? AND word_pos = ?",
-    [row.surah, row.ayah, row.word_pos],
-  );
-  if (local?.updated_at && remoteUpdatedAt && compareSyncTimestamps(local.updated_at, remoteUpdatedAt) >= 0) return;
-
+  const keyParams = [row.surah, row.ayah, row.word_pos];
+  if (
+    await isLocalRowNewer(
+      db,
+      "user_word_meanings",
+      "surah = ? AND ayah = ? AND word_pos = ?",
+      keyParams,
+      remoteUpdatedAt,
+    )
+  )
+    return;
   if (row.deleted_at != null) {
-    await db.runAsync("DELETE FROM user_word_meanings WHERE surah = ? AND ayah = ? AND word_pos = ?", [
-      row.surah,
-      row.ayah,
-      row.word_pos,
-    ]);
+    await db.runAsync("DELETE FROM user_word_meanings WHERE surah = ? AND ayah = ? AND word_pos = ?", keyParams);
     return;
   }
-
   if (typeof row.meaning !== "string") throw new Error("Invalid synced user_word_meanings payload");
-  await db.runAsync(
-    `INSERT OR REPLACE INTO user_word_meanings
-     (surah, ayah, word_pos, word, meaning, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    [
-      row.surah,
-      row.ayah,
-      row.word_pos,
-      row.word ?? null,
-      row.meaning,
-      row.created_at ?? remoteUpdatedAt ?? new Date().toISOString(),
-      remoteUpdatedAt ?? new Date().toISOString(),
-    ],
-  );
+  const now = remoteUpdatedAt ?? new Date().toISOString();
+  await writeRow(db, "user_word_meanings", {
+    surah: row.surah,
+    ayah: row.ayah,
+    word_pos: row.word_pos,
+    word: row.word ?? null,
+    meaning: row.meaning,
+    created_at: row.created_at ?? now,
+    updated_at: now,
+  });
 }
 
 /** Columns that come from the version reviewed later. */
@@ -1557,65 +1450,34 @@ async function insertRemoteStudyCard(
   row: SyncRows["study_cards"],
   remoteUpdatedAt: string,
 ): Promise<void> {
-  if (row.deleted_at != null) {
-    await db.runAsync(
-      `INSERT INTO study_cards
-       (id, deck_id, due, stability, difficulty, elapsed_days, scheduled_days,
-        learning_steps, reps, lapses, state, last_review, suspended_at, buried_until,
-        marked_at, created_at, updated_at, deleted_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        row.id,
-        row.deck_id ?? "deleted",
-        row.due ?? remoteUpdatedAt,
-        row.stability ?? 0,
-        row.difficulty ?? 0,
-        row.elapsed_days ?? 0,
-        row.scheduled_days ?? 0,
-        row.learning_steps ?? 0,
-        row.reps ?? 0,
-        row.lapses ?? 0,
-        row.state ?? 0,
-        row.last_review ?? null,
-        row.suspended_at ?? null,
-        row.buried_until ?? null,
-        row.marked_at ?? null,
-        row.created_at ?? remoteUpdatedAt,
-        remoteUpdatedAt,
-        row.deleted_at,
-      ],
-    );
-    return;
-  }
-
-  // The cached page tier travels with the card, so a restored device knows its long-term pages.
-  await db.runAsync(
-    `INSERT INTO study_cards
-     (id, deck_id, due, stability, difficulty, elapsed_days, scheduled_days,
-      learning_steps, reps, lapses, state, last_review, suspended_at, buried_until,
-      marked_at, created_at, updated_at, deleted_at, tier, tier_changed_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
-    [
-      row.id,
-      row.deck_id,
-      row.due,
-      row.stability,
-      row.difficulty,
-      row.elapsed_days,
-      row.scheduled_days,
-      row.learning_steps,
-      row.reps,
-      row.lapses,
-      row.state,
-      row.last_review ?? null,
-      row.suspended_at ?? null,
-      row.buried_until ?? null,
-      row.marked_at ?? null,
-      row.created_at,
-      remoteUpdatedAt,
-      row.tier ?? null,
-      row.tier_changed_at ?? null,
-    ],
+  const deleted = row.deleted_at != null;
+  // The cached page tier travels with live cards, so a restored device knows its long-term pages.
+  await writeRow(
+    db,
+    "study_cards",
+    {
+      id: row.id,
+      deck_id: deleted ? (row.deck_id ?? "deleted") : row.deck_id!,
+      due: deleted ? (row.due ?? remoteUpdatedAt) : row.due!,
+      stability: deleted ? (row.stability ?? 0) : row.stability!,
+      difficulty: deleted ? (row.difficulty ?? 0) : row.difficulty!,
+      elapsed_days: deleted ? (row.elapsed_days ?? 0) : row.elapsed_days!,
+      scheduled_days: deleted ? (row.scheduled_days ?? 0) : row.scheduled_days!,
+      learning_steps: deleted ? (row.learning_steps ?? 0) : row.learning_steps!,
+      reps: deleted ? (row.reps ?? 0) : row.reps!,
+      lapses: deleted ? (row.lapses ?? 0) : row.lapses!,
+      state: deleted ? (row.state ?? 0) : row.state!,
+      last_review: row.last_review ?? null,
+      suspended_at: row.suspended_at ?? null,
+      buried_until: row.buried_until ?? null,
+      marked_at: row.marked_at ?? null,
+      created_at: deleted ? (row.created_at ?? remoteUpdatedAt) : row.created_at!,
+      updated_at: remoteUpdatedAt,
+      deleted_at: row.deleted_at ?? null,
+      tier: deleted ? null : (row.tier ?? null),
+      tier_changed_at: deleted ? null : (row.tier_changed_at ?? null),
+    },
+    "INSERT",
   );
 }
 
@@ -1656,31 +1518,31 @@ async function upsertStudyLog(
   // A review from an app version before local dates were recorded takes this device's date for its
   // instant, as the old streak did.
   const reviewedAt = new Date(row.reviewed_at);
-  await db.runAsync(
-    `INSERT INTO study_log
-     (card_id, rating, state, due, stability, difficulty, elapsed_days, scheduled_days, reviewed_at, sync_status,
-      session_id, duration_ms, support_level, proposed_rating, grader, local_date, tz, error_count, makeup_for)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      row.card_id,
-      row.rating,
-      row.state,
-      row.due,
-      row.stability,
-      row.difficulty,
-      row.elapsed_days,
-      row.scheduled_days,
-      row.reviewed_at,
-      row.session_id ?? null,
-      row.duration_ms ?? null,
-      row.support_level ?? null,
-      row.proposed_rating ?? null,
-      row.grader ?? null,
-      row.local_date ?? localDateOf(reviewedAt),
-      row.tz ?? (row.local_date ? null : deviceTimeZone(reviewedAt)),
-      row.error_count ?? 0,
-      row.makeup_for ?? null,
-    ],
+  await writeRow(
+    db,
+    "study_log",
+    {
+      card_id: row.card_id,
+      rating: row.rating,
+      state: row.state,
+      due: row.due,
+      stability: row.stability,
+      difficulty: row.difficulty,
+      elapsed_days: row.elapsed_days,
+      scheduled_days: row.scheduled_days,
+      reviewed_at: row.reviewed_at,
+      sync_status: "synced",
+      session_id: row.session_id ?? null,
+      duration_ms: row.duration_ms ?? null,
+      support_level: row.support_level ?? null,
+      proposed_rating: row.proposed_rating ?? null,
+      grader: row.grader ?? null,
+      local_date: row.local_date ?? localDateOf(reviewedAt),
+      tz: row.tz ?? (row.local_date ? null : deviceTimeZone(reviewedAt)),
+      error_count: row.error_count ?? 0,
+      makeup_for: row.makeup_for ?? null,
+    },
+    "INSERT",
   );
   rememberRestoreKey();
 }
@@ -1711,37 +1573,28 @@ async function upsertHabitDay(db: DatabaseExecutor, row: SyncRows["habit_days"])
 
 /** DB-03: sessions keep the newer row by updated_at. */
 async function upsertReviewSession(db: DatabaseExecutor, row: SyncRows["review_sessions"]): Promise<void> {
-  const local = await db.getFirstAsync<{ updated_at: string }>("SELECT updated_at FROM review_sessions WHERE id = ?", [
-    row.id,
-  ]);
-  if (local && compareSyncTimestamps(local.updated_at, row.updated_at) >= 0) return;
-  await db.runAsync(
-    `INSERT OR REPLACE INTO review_sessions
-      (id, kind, deck_id, started_at, ended_at, duration_ms, local_date, tz, cards_reviewed, pages_reviewed, new_lines,
-       clean_pages, errors, minimum_met, full_met, source, created_at, updated_at, deleted_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      row.id,
-      row.kind,
-      row.deck_id ?? null,
-      row.started_at,
-      row.ended_at ?? null,
-      row.duration_ms,
-      row.local_date,
-      row.tz,
-      row.cards_reviewed,
-      row.pages_reviewed,
-      row.new_lines,
-      row.clean_pages,
-      row.errors,
-      syncFlag(row.minimum_met),
-      syncFlag(row.full_met),
-      row.source,
-      row.created_at,
-      row.updated_at,
-      row.deleted_at ?? null,
-    ],
-  );
+  if (await isLocalRowNewer(db, "review_sessions", "id = ?", [row.id], row.updated_at)) return;
+  await writeRow(db, "review_sessions", {
+    id: row.id,
+    kind: row.kind,
+    deck_id: row.deck_id ?? null,
+    started_at: row.started_at,
+    ended_at: row.ended_at ?? null,
+    duration_ms: row.duration_ms,
+    local_date: row.local_date,
+    tz: row.tz,
+    cards_reviewed: row.cards_reviewed,
+    pages_reviewed: row.pages_reviewed,
+    new_lines: row.new_lines,
+    clean_pages: row.clean_pages,
+    errors: row.errors,
+    minimum_met: syncFlag(row.minimum_met),
+    full_met: syncFlag(row.full_met),
+    source: row.source,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    deleted_at: row.deleted_at ?? null,
+  });
 }
 
 type ErrorLocationRow = { surah: number; ayah: number | null; word: number | null };
@@ -1759,63 +1612,43 @@ async function isLiveRecitationError(db: DatabaseExecutor, id: string): Promise<
 
 /** DB-03: recitation errors keep the newer row by updated_at, so inbox progress converges. */
 async function upsertRecitationError(db: DatabaseExecutor, row: SyncRows["recitation_errors"]): Promise<void> {
-  const local = await db.getFirstAsync<{ updated_at: string }>("SELECT updated_at FROM recitation_errors WHERE id = ?", [
-    row.id,
-  ]);
-  if (local && compareSyncTimestamps(local.updated_at, row.updated_at) >= 0) return;
-  await db.runAsync(
-    `INSERT OR REPLACE INTO recitation_errors
-      (id, card_id, session_id, surah, ayah, word, type, severity, corrected, sibling_ref, local_date, clean_count,
-       last_clean_date, resolved_at, created_at, updated_at, deleted_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      row.id,
-      row.card_id,
-      row.session_id ?? null,
-      row.surah,
-      row.ayah ?? null,
-      row.word ?? null,
-      row.type,
-      row.severity,
-      row.corrected,
-      row.sibling_ref ?? null,
-      row.local_date,
-      row.clean_count,
-      row.last_clean_date ?? null,
-      row.resolved_at ?? null,
-      row.created_at,
-      row.updated_at,
-      row.deleted_at ?? null,
-    ],
-  );
+  if (await isLocalRowNewer(db, "recitation_errors", "id = ?", [row.id], row.updated_at)) return;
+  await writeRow(db, "recitation_errors", {
+    id: row.id,
+    card_id: row.card_id,
+    session_id: row.session_id ?? null,
+    surah: row.surah,
+    ayah: row.ayah ?? null,
+    word: row.word ?? null,
+    type: row.type,
+    severity: row.severity,
+    corrected: row.corrected,
+    sibling_ref: row.sibling_ref ?? null,
+    local_date: row.local_date,
+    clean_count: row.clean_count,
+    last_clean_date: row.last_clean_date ?? null,
+    resolved_at: row.resolved_at ?? null,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    deleted_at: row.deleted_at ?? null,
+  });
 }
 
 async function upsertBookmark(db: DatabaseExecutor, row: SyncRows["bookmarks"]): Promise<void> {
   const remoteUpdatedAt = row.updated_at ?? row.created_at;
-  const local = await db.getFirstAsync<{ updated_at: string }>(
-    "SELECT updated_at FROM bookmarks WHERE surah = ? AND ayah = ?",
-    [row.surah, row.ayah],
-  );
-  if (local && compareSyncTimestamps(local.updated_at, remoteUpdatedAt) >= 0) return;
-
-  await db.runAsync(
-    `INSERT OR REPLACE INTO bookmarks
-      (surah, ayah, created_at, updated_at, deleted_at, qf_bookmark_id, qf_synced_at,
-       qf_sync_error, qf_is_in_default_collection, qf_collections_count)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      row.surah,
-      row.ayah,
-      row.created_at,
-      remoteUpdatedAt,
-      row.deleted_at ?? null,
-      row.qf_bookmark_id ?? null,
-      row.qf_synced_at ?? null,
-      row.qf_sync_error ?? null,
-      row.qf_is_in_default_collection ? 1 : 0,
-      row.qf_collections_count ?? 0,
-    ],
-  );
+  if (await isLocalRowNewer(db, "bookmarks", "surah = ? AND ayah = ?", [row.surah, row.ayah], remoteUpdatedAt)) return;
+  await writeRow(db, "bookmarks", {
+    surah: row.surah,
+    ayah: row.ayah,
+    created_at: row.created_at,
+    updated_at: remoteUpdatedAt,
+    deleted_at: row.deleted_at ?? null,
+    qf_bookmark_id: row.qf_bookmark_id ?? null,
+    qf_synced_at: row.qf_synced_at ?? null,
+    qf_sync_error: row.qf_sync_error ?? null,
+    qf_is_in_default_collection: row.qf_is_in_default_collection ? 1 : 0,
+    qf_collections_count: row.qf_collections_count ?? 0,
+  });
 }
 
 async function upsertHighlight(db: DatabaseExecutor, row: SyncRows["highlights"]): Promise<void> {
@@ -1861,76 +1694,50 @@ async function upsertHighlight(db: DatabaseExecutor, row: SyncRows["highlights"]
   );
   if (existing?.updated_at && compareSyncTimestamps(existing.updated_at, liveUpdatedAt) >= 0) return;
 
+  const fields = {
+    sync_id: syncId,
+    surah: row.surah,
+    ayah: row.ayah,
+    word_start: row.word_start ?? null,
+    word_end: row.word_end ?? null,
+    color: row.color,
+    created_at: row.created_at,
+    updated_at: liveUpdatedAt,
+    deleted_at: null,
+  };
   if (existing) {
-    await db.runAsync(
-      `UPDATE highlights
-       SET sync_id = ?, surah = ?, ayah = ?, word_start = ?, word_end = ?, color = ?,
-           created_at = ?, updated_at = ?, deleted_at = NULL
-       WHERE id = ?`,
-      [
-        syncId,
-        row.surah,
-        row.ayah,
-        row.word_start ?? null,
-        row.word_end ?? null,
-        row.color,
-        row.created_at,
-        liveUpdatedAt,
-        existing.id,
-      ],
-    );
+    const sets = Object.keys(fields)
+      .map((col) => `${col} = ?`)
+      .join(", ");
+    await db.runAsync(`UPDATE highlights SET ${sets} WHERE id = ?`, [...Object.values(fields), existing.id]);
   } else {
-    await db.runAsync(
-      `INSERT INTO highlights
-        (sync_id, surah, ayah, word_start, word_end, color, created_at, updated_at, deleted_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
-      [
-        syncId,
-        row.surah,
-        row.ayah,
-        row.word_start ?? null,
-        row.word_end ?? null,
-        row.color,
-        row.created_at,
-        liveUpdatedAt,
-      ],
-    );
+    await writeRow(db, "highlights", fields, "INSERT");
   }
 }
 
 async function upsertPrivateNote(db: DatabaseExecutor, row: SyncRows["private_notes"]): Promise<void> {
   const remoteUpdatedAt = row.updated_at ?? row.created_at ?? row.synced_at;
-  const local = await db.getFirstAsync<{ updated_at: string }>("SELECT updated_at FROM private_notes WHERE id = ?", [
-    row.id,
-  ]);
-  if (local && remoteUpdatedAt && compareSyncTimestamps(local.updated_at, remoteUpdatedAt) >= 0) return;
+  if (await isLocalRowNewer(db, "private_notes", "id = ?", [row.id], remoteUpdatedAt)) return;
   const qfRangesJson =
     typeof row.qf_ranges_json === "string"
       ? row.qf_ranges_json
       : row.qf_ranges_json
         ? JSON.stringify(row.qf_ranges_json)
         : null;
-
-  await db.runAsync(
-    `INSERT OR REPLACE INTO private_notes
-      (id, surah, ayah_start, ayah_end, content, created_at, updated_at, deleted_at,
-       qf_note_id, qf_synced_at, qf_sync_error, qf_ranges_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      row.id,
-      row.surah,
-      row.ayah_start,
-      row.ayah_end,
-      row.content,
-      row.created_at,
-      remoteUpdatedAt,
-      row.deleted_at ?? null,
-      row.qf_note_id ?? null,
-      row.qf_synced_at ?? null,
-      row.qf_sync_error ?? null,
-      qfRangesJson,
-    ],
-  );
+  await writeRow(db, "private_notes", {
+    id: row.id,
+    surah: row.surah,
+    ayah_start: row.ayah_start,
+    ayah_end: row.ayah_end,
+    content: row.content,
+    created_at: row.created_at,
+    updated_at: remoteUpdatedAt ?? null,
+    deleted_at: row.deleted_at ?? null,
+    qf_note_id: row.qf_note_id ?? null,
+    qf_synced_at: row.qf_synced_at ?? null,
+    qf_sync_error: row.qf_sync_error ?? null,
+    qf_ranges_json: qfRangesJson,
+  });
 }
 
 async function upsertReflectionJourneyEntry(
@@ -1938,18 +1745,15 @@ async function upsertReflectionJourneyEntry(
   row: SyncRows["reflection_journey_entries"],
 ): Promise<void> {
   const remoteUpdatedAt = row.updated_at ?? row.created_at ?? row.synced_at;
-  const local = await db.getFirstAsync<{ updated_at: string }>(
-    "SELECT updated_at FROM reflection_journey_entries WHERE level_id = ?",
-    [row.level_id],
-  );
-  if (local && remoteUpdatedAt && compareSyncTimestamps(local.updated_at, remoteUpdatedAt) >= 0) return;
-
-  await db.runAsync(
-    `INSERT OR REPLACE INTO reflection_journey_entries
-      (level_id, status, response_text, created_at, updated_at, completed_at)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-    [row.level_id, row.status, row.response_text, row.created_at, remoteUpdatedAt, row.completed_at ?? null],
-  );
+  if (await isLocalRowNewer(db, "reflection_journey_entries", "level_id = ?", [row.level_id], remoteUpdatedAt)) return;
+  await writeRow(db, "reflection_journey_entries", {
+    level_id: row.level_id,
+    status: row.status,
+    response_text: row.response_text,
+    created_at: row.created_at,
+    updated_at: remoteUpdatedAt ?? null,
+    completed_at: row.completed_at ?? null,
+  });
 }
 
 async function upsertAchievementUnlock(db: DatabaseExecutor, row: SyncRows["achievement_unlocks"]): Promise<void> {
@@ -1973,119 +1777,103 @@ function safeJson(value: unknown): unknown {
  * Queue every local row once per account. The queue rows and completion markers commit together,
  * so a failed queue write leaves the backfill incomplete and the next sync retries it in full.
  */
+async function runOnceBackfill(
+  database: AppDatabase,
+  backfillKey: string,
+  task: (db: DatabaseExecutor) => Promise<void>,
+): Promise<void> {
+  if (await isBackfillComplete(database, backfillKey)) return;
+  await database.withTransactionAsync(async (db) => {
+    // Another tab sharing this database may have completed the backfill while this one waited.
+    if (await isBackfillComplete(db, backfillKey)) return;
+    await task(db);
+    await markBackfillComplete(db, backfillKey);
+  });
+}
+
+async function enqueueSyncableSettings(db: DatabaseExecutor): Promise<void> {
+  const settings = await db.getAllAsync<{
+    key: string;
+    value: string;
+    updated_at: string | null;
+    deleted_at: string | null;
+  }>("SELECT key, value, updated_at, deleted_at FROM user_settings");
+  for (const row of settings) {
+    if (isSyncableUserSetting(row.key)) {
+      await enqueueSync(db, "user_settings", "UPDATE", row.key, userSettingToSyncData(row));
+    }
+  }
+}
+
 async function enqueueInitialLocalDataForSync(database: AppDatabase, userId: string): Promise<void> {
   const backfillKey = `sync_initial_backfill_${userId}_${INITIAL_BACKFILL_VERSION}`;
   const settingsBackfillKey = userSettingsBackfillKey(userId);
-  if (await isBackfillComplete(database, backfillKey)) return;
-  await database.withTransactionAsync((db) => enqueueInitialLocalRows(db, backfillKey, settingsBackfillKey));
-}
+  await runOnceBackfill(database, backfillKey, async (db) => {
+    await enqueueSyncableSettings(db);
+    const [cards, logs, bookmarks, highlights, privateNotes, journeyEntries, achievements, userWordMeanings] =
+      await Promise.all([
+        db.getAllAsync<Record<string, any>>("SELECT * FROM study_cards"),
+        db.getAllAsync<Record<string, any>>(
+          `SELECT card_id, rating, state, due, stability, difficulty, elapsed_days, scheduled_days, reviewed_at,
+                session_id, duration_ms, support_level, proposed_rating, grader, local_date, tz, error_count, makeup_for
+         FROM study_log`,
+        ),
+        db.getAllAsync<Record<string, any>>("SELECT * FROM bookmarks"),
+        db.getAllAsync<Record<string, any>>("SELECT * FROM highlights"),
+        db.getAllAsync<Record<string, any>>("SELECT * FROM private_notes"),
+        db.getAllAsync<Record<string, any>>("SELECT * FROM reflection_journey_entries"),
+        db.getAllAsync<Record<string, any>>(
+          "SELECT achievement_id, unlocked_at, public_payload FROM achievement_unlocks",
+        ),
+        db.getAllAsync<Record<string, any>>(
+          "SELECT surah, ayah, word_pos, word, meaning, created_at, updated_at FROM user_word_meanings",
+        ),
+      ]);
 
-async function enqueueInitialLocalRows(
-  db: DatabaseExecutor,
-  backfillKey: string,
-  settingsBackfillKey: string,
-): Promise<void> {
-  // Another tab sharing this database may have completed the backfill while this one waited.
-  if (await isBackfillComplete(db, backfillKey)) return;
-  const [settings, cards, logs, bookmarks, highlights, privateNotes, journeyEntries, achievements, userWordMeanings] =
-    await Promise.all([
-      db.getAllAsync<{ key: string; value: string; updated_at: string | null; deleted_at: string | null }>(
-        "SELECT key, value, updated_at, deleted_at FROM user_settings",
-      ),
-      db.getAllAsync<Record<string, any>>("SELECT * FROM study_cards"),
-      db.getAllAsync<Record<string, any>>(
-        `SELECT card_id, rating, state, due, stability, difficulty, elapsed_days, scheduled_days, reviewed_at,
-              session_id, duration_ms, support_level, proposed_rating, grader, local_date, tz, error_count, makeup_for
-       FROM study_log`,
-      ),
-      db.getAllAsync<Record<string, any>>("SELECT * FROM bookmarks"),
-      db.getAllAsync<Record<string, any>>("SELECT * FROM highlights"),
-      db.getAllAsync<Record<string, any>>("SELECT * FROM private_notes"),
-      db.getAllAsync<Record<string, any>>("SELECT * FROM reflection_journey_entries"),
-      db.getAllAsync<Record<string, any>>(
-        "SELECT achievement_id, unlocked_at, public_payload FROM achievement_unlocks",
-      ),
-      db.getAllAsync<Record<string, any>>(
-        "SELECT surah, ayah, word_pos, word, meaning, created_at, updated_at FROM user_word_meanings",
-      ),
-    ]);
-
-  const enqueueBackfill = async (
-    tableName: string,
-    operation: "INSERT" | "UPDATE" | "DELETE",
-    rowId: string,
-    data: Record<string, any>,
-  ) => {
-    await enqueueSync(db, tableName, operation, rowId, data);
-  };
-
-  for (const row of settings) {
-    if (!isSyncableUserSetting(row.key)) continue;
-    await enqueueBackfill("user_settings", "UPDATE", row.key, userSettingToSyncData(row));
-  }
-  for (const row of userWordMeanings) {
-    await enqueueBackfill("user_word_meanings", "UPDATE", `${row.surah}:${row.ayah}:${row.word_pos}`, row);
-  }
-  for (const row of cards) {
-    await enqueueBackfill("study_cards", "UPDATE", row.id, row);
-  }
-  for (const row of logs) {
-    await enqueueBackfill("study_log", "INSERT", `${row.card_id}:${row.reviewed_at}`, row);
-  }
-  for (const row of bookmarks) {
-    await enqueueBackfill("bookmarks", "UPDATE", `${row.surah}:${row.ayah}`, row);
-  }
-  for (const row of highlights) {
-    const syncId = row.sync_id ?? highlightSyncId(row as any);
-    await enqueueBackfill("highlights", "UPDATE", syncId, {
-      ...row,
-      sync_id: syncId,
-      updated_at: row.updated_at ?? row.created_at,
-      deleted_at: row.deleted_at ?? null,
-    });
-  }
-  for (const row of privateNotes) {
-    await enqueueBackfill("private_notes", "UPDATE", row.id, {
-      ...row,
-      qf_ranges_json: row.qf_ranges_json ? safeJson(row.qf_ranges_json) : null,
-    });
-  }
-  for (const row of journeyEntries) {
-    await enqueueBackfill("reflection_journey_entries", "UPDATE", row.level_id, row);
-  }
-  for (const row of achievements) {
-    await enqueueBackfill("achievement_unlocks", "INSERT", row.achievement_id, {
-      achievement_id: row.achievement_id,
-      unlocked_at: row.unlocked_at,
-      public_payload: safeJson(row.public_payload) ?? {},
-    });
-  }
-
-  await db.runAsync(
-    "INSERT OR REPLACE INTO user_settings (key, value, updated_at, deleted_at) VALUES (?, 'true', ?, NULL)",
-    [backfillKey, new Date().toISOString()],
-  );
-  await db.runAsync(
-    "INSERT OR REPLACE INTO user_settings (key, value, updated_at, deleted_at) VALUES (?, 'true', ?, NULL)",
-    [settingsBackfillKey, new Date().toISOString()],
-  );
+    for (const row of userWordMeanings) {
+      await enqueueSync(db, "user_word_meanings", "UPDATE", `${row.surah}:${row.ayah}:${row.word_pos}`, row);
+    }
+    for (const row of cards) await enqueueSync(db, "study_cards", "UPDATE", row.id, row);
+    for (const row of logs) await enqueueSync(db, "study_log", "INSERT", `${row.card_id}:${row.reviewed_at}`, row);
+    for (const row of bookmarks) await enqueueSync(db, "bookmarks", "UPDATE", `${row.surah}:${row.ayah}`, row);
+    for (const row of highlights) {
+      const syncId = row.sync_id ?? highlightSyncId(row as any);
+      await enqueueSync(db, "highlights", "UPDATE", syncId, {
+        ...row,
+        sync_id: syncId,
+        updated_at: row.updated_at ?? row.created_at,
+        deleted_at: row.deleted_at ?? null,
+      });
+    }
+    for (const row of privateNotes) {
+      await enqueueSync(db, "private_notes", "UPDATE", row.id, {
+        ...row,
+        qf_ranges_json: row.qf_ranges_json ? safeJson(row.qf_ranges_json) : null,
+      });
+    }
+    for (const row of journeyEntries) await enqueueSync(db, "reflection_journey_entries", "UPDATE", row.level_id, row);
+    for (const row of achievements) {
+      await enqueueSync(db, "achievement_unlocks", "INSERT", row.achievement_id, {
+        achievement_id: row.achievement_id,
+        unlocked_at: row.unlocked_at,
+        public_payload: safeJson(row.public_payload) ?? {},
+      });
+    }
+    await markBackfillComplete(db, settingsBackfillKey);
+  });
 }
 
 const PULL_EPOCH = "1970-01-01T00:00:00Z";
+const habitPullKey = (userId: string) => `sync_habit_pull_${userId}_${HABIT_BACKFILL_VERSION}`;
+const habitBackfillKey = (userId: string) => `sync_habit_backfill_${userId}_${HABIT_BACKFILL_VERSION}`;
+const userSettingsBackfillKey = (userId: string) =>
+  `sync_user_settings_backfill_${userId}_${USER_SETTINGS_BACKFILL_VERSION}`;
 
-function habitPullKey(userId: string): string {
-  return `sync_habit_pull_${userId}_${HABIT_BACKFILL_VERSION}`;
-}
-
-async function markBackfillComplete(db: DatabaseExecutor, key: string): Promise<void> {
+async function markBackfillComplete(db: DatabaseExecutor, key: string, now = new Date().toISOString()): Promise<void> {
   await db.runAsync(
     "INSERT OR REPLACE INTO user_settings (key, value, updated_at, deleted_at) VALUES (?, 'true', ?, NULL)",
-    [key, new Date().toISOString()],
+    [key, now],
   );
-}
-
-function habitBackfillKey(userId: string): string {
-  return `sync_habit_backfill_${userId}_${HABIT_BACKFILL_VERSION}`;
 }
 
 /**
@@ -2094,10 +1882,7 @@ function habitBackfillKey(userId: string): string {
  * came from the server.
  */
 async function enqueueHabitDataForSync(database: AppDatabase, userId: string): Promise<void> {
-  const backfillKey = habitBackfillKey(userId);
-  if (await isBackfillComplete(database, backfillKey)) return;
-  await database.withTransactionAsync(async (db) => {
-    if (await isBackfillComplete(db, backfillKey)) return;
+  await runOnceBackfill(database, habitBackfillKey(userId), async (db) => {
     const [days, sessions, errors] = await Promise.all([
       db.getAllAsync<HabitDayRow>("SELECT * FROM habit_days"),
       db.getAllAsync<Record<string, any>>("SELECT * FROM review_sessions"),
@@ -2112,10 +1897,6 @@ async function enqueueHabitDataForSync(database: AppDatabase, userId: string): P
       });
     }
     for (const error of errors) await enqueueSync(db, "recitation_errors", "UPDATE", error.id, error);
-    await db.runAsync(
-      "INSERT OR REPLACE INTO user_settings (key, value, updated_at, deleted_at) VALUES (?, 'true', ?, NULL)",
-      [backfillKey, new Date().toISOString()],
-    );
   });
 }
 
@@ -2124,31 +1905,6 @@ async function isBackfillComplete(db: DatabaseExecutor, key: string): Promise<bo
   return row?.value === "true";
 }
 
-function userSettingsBackfillKey(userId: string): string {
-  return `sync_user_settings_backfill_${userId}_${USER_SETTINGS_BACKFILL_VERSION}`;
-}
-
 async function enqueueSyncableUserSettingsForSync(database: AppDatabase, userId: string): Promise<void> {
-  const backfillKey = userSettingsBackfillKey(userId);
-  if (await isBackfillComplete(database, backfillKey)) return;
-  await database.withTransactionAsync((db) => enqueueSyncableUserSettingRows(db, backfillKey));
-}
-
-async function enqueueSyncableUserSettingRows(db: DatabaseExecutor, backfillKey: string): Promise<void> {
-  if (await isBackfillComplete(db, backfillKey)) return;
-  const settings = await db.getAllAsync<{
-    key: string;
-    value: string;
-    updated_at: string | null;
-    deleted_at: string | null;
-  }>("SELECT key, value, updated_at, deleted_at FROM user_settings");
-  for (const row of settings) {
-    if (!isSyncableUserSetting(row.key)) continue;
-    await enqueueSync(db, "user_settings", "UPDATE", row.key, userSettingToSyncData(row));
-  }
-
-  await db.runAsync(
-    "INSERT OR REPLACE INTO user_settings (key, value, updated_at, deleted_at) VALUES (?, 'true', ?, NULL)",
-    [backfillKey, new Date().toISOString()],
-  );
+  await runOnceBackfill(database, userSettingsBackfillKey(userId), enqueueSyncableSettings);
 }

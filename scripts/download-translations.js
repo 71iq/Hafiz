@@ -127,4 +127,8 @@ async function main() {
   console.log("\nDone!");
 }
 
-main().catch(console.error);
+module.exports = { TRANSLATIONS, OUT_DIR, fetch, stripHtml };
+
+if (require.main === module) {
+  main().catch(console.error);
+}

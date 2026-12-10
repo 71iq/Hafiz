@@ -31,6 +31,7 @@ import {
   ChevronLeft,
   ChevronRight,
   PenLine,
+  type LucideIcon,
 } from "lucide-react-native";
 import { useAccountPromo } from "@/lib/auth/account-promo";
 import { AccountPromoCard } from "@/components/auth/AccountPromoCard";
@@ -39,7 +40,6 @@ import { useSettings } from "@/lib/settings/context";
 import { mutedIconColor } from "@/lib/ui/theme-icons";
 import { isBoardEnabled } from "@/lib/board/config";
 import { interpolate, useStrings } from "@/lib/i18n/useStrings";
-import type { UIStrings } from "@/lib/i18n/strings";
 import { Card } from "@/components/ui/Card";
 import { COMPACT_SCREEN_BOTTOM_INSET, Screen, ScreenScrollView } from "@/components/ui/ScreenContent";
 import { DeckReviewSettingsSheet } from "@/components/flashcards/DeckReviewSettingsSheet";
@@ -102,6 +102,7 @@ import { addStudyMore } from "@/lib/study/daily-queue";
 import { DAILY_SESSION_HREF, loadStudyState, studyMoreCount, type StudyState } from "@/lib/study/resolve";
 import { queueCardCounts, shortfallCards, todayParts } from "@/lib/study/today";
 import { putUserSetting } from "@/lib/database/user-settings";
+import { readUserSetting } from "@/lib/database/setting-reads";
 import {
   migrateLegacyRetentionDecks,
   readSmartDeckFilter,
@@ -121,7 +122,7 @@ import { getReflectionJourneySummary } from "@/lib/reflection-journey/queries";
 import { localizeReflectionJourneyText } from "@/lib/reflection-journey/schema";
 import { DESKTOP_CONTENT_MAX_WIDTH, VIEWPORT_BREAKPOINTS } from "@/lib/ui/viewport";
 import { AppReleaseCard } from "@/components/app-update/AppReleaseCard";
-import { textStartStyle } from "@/lib/ui/direction";
+import { manropeStyle, mirroredRowStyle as mirroredFlexRow } from "@/lib/ui/direction";
 import { SecondaryDestinations } from "@/components/ui/SecondaryDestinations";
 import { consumeSearchRequest, usePendingSearchRequest } from "@/lib/navigation/search-launcher";
 import { useOpenMushaf } from "@/lib/navigation/open-mushaf";
@@ -256,9 +257,9 @@ export default function HomeScreen() {
   const headerStacked = stackedAt(headerWidth);
   useEffect(() => {
     let current = true;
-    db.getFirstAsync<{ value: string }>("SELECT value FROM user_settings WHERE key = ?", [HEADER_DIGITS_KEY])
-      .then((row) => {
-        const digits = Number(row?.value);
+    readUserSetting(db, HEADER_DIGITS_KEY)
+      .then((value) => {
+        const digits = Number(value);
         if (current) setStoredHeaderDigits(digits === 1 || digits === 2 ? digits : null);
       })
       .catch(() => {
@@ -390,9 +391,9 @@ export default function HomeScreen() {
       const [memorizedTotal, reflectionJourneySummary, graceSeen, zaytReturnSeen, elsewhereSeen, deckIds] = await Promise.all([
         getMemorizedAyahCardCount(db),
         getReflectionJourneySummary(db),
-        db.getFirstAsync<{ value: string }>("SELECT value FROM user_settings WHERE key = ?", [GRACE_NOTE_SEEN_KEY]),
-        db.getFirstAsync<{ value: string }>("SELECT value FROM user_settings WHERE key = ?", [ZAYT_RETURN_SEEN_KEY]),
-        db.getFirstAsync<{ value: string }>("SELECT value FROM user_settings WHERE key = ?", [ELSEWHERE_BACK_SEEN_KEY]),
+        readUserSetting(db, GRACE_NOTE_SEEN_KEY),
+        readUserSetting(db, ZAYT_RETURN_SEEN_KEY),
+        readUserSetting(db, ELSEWHERE_BACK_SEEN_KEY),
         readDailyDeckIds(db),
         studyRead,
       ]);
@@ -407,9 +408,9 @@ export default function HomeScreen() {
       setDayBoundary(nextLocalMidnight(loadedAt).getTime());
       setSurahNames(nameMap);
       setMemorizedCards(memorizedTotal);
-      setGraceNoteSeen(graceSeen?.value ?? null);
-      setElsewhereClosed(elsewhereSeen?.value ?? null);
-      if (zaytReturnSeen?.value) markZaytPresented(`return:${zaytReturnSeen.value}`);
+      setGraceNoteSeen(graceSeen);
+      setElsewhereClosed(elsewhereSeen);
+      if (zaytReturnSeen) markZaytPresented(`return:${zaytReturnSeen}`);
       setZaytReturnLoaded(true);
       setDailyDeckIds(deckIds);
       setDueLoaded(true);
@@ -873,12 +874,14 @@ export default function HomeScreen() {
   const emptyDecks = orderedDecks.filter((deck) => deck.total === 0 && deck.id !== MEANINGS_DECK_ID);
   const journeyComplete = journeySummary.totalLevels > 0 && journeySummary.completedLevels >= journeySummary.totalLevels;
   const renderSmartDeck = (deck: SmartDeckDisplay) => (
-    <SmartDeckCard
+    <DeckCard
       key={deck.id}
-      deck={deck}
+      icon={deck.icon}
+      title={deck.title}
+      subtitle={`${deck.subtitle} · ${getSmartFilterLabel(deck.filter)}`}
+      stats={deck}
       off={deckIsOff(deck.id)}
       onOpenSetting={openStudySettings}
-      filterLabel={getSmartFilterLabel(deck.filter)}
       onStartReview={() =>
         // Only future cards: open the card list to inspect them instead of an empty session.
         deck.dueCount + deck.newCount > 0
@@ -887,11 +890,10 @@ export default function HomeScreen() {
       }
       onConfigure={() => setFilterDeckId(deck.id)}
       onShowCards={() => setDeckCardsTarget({ id: deck.id, title: deck.title })}
-      isDark={isDark}
-      isRTL={isRTL}
+      settingsLabel={s.homeDeckFilterLabel}
+      settingsAccessibilityLabel={interpolate(s.homeDeckFilterSettings, { deck: deck.title })}
       compact={compactDeckCards}
       showLabels={showDeckLabels}
-      s={s}
     />
   );
 
@@ -932,13 +934,7 @@ export default function HomeScreen() {
             <View className={`items-center gap-3 ${isRTL ? "flex-row-reverse" : "flex-row"}`} style={mirroredRowStyle}>
               <Text
                 className="flex-1 text-charcoal dark:text-neutral-200"
-                style={{
-                  fontFamily: "Manrope_500Medium",
-                  fontSize: 13,
-                  lineHeight: 19,
-                  ...textStartStyle(isRTL),
-                  writingDirection: isRTL ? "rtl" : "ltr",
-                }}
+                style={manropeStyle(13, "medium", { dir: isRTL, lineHeight: 19 })}
                 accessibilityRole="alert"
               >
                 {s.homeLoadFailed}
@@ -992,18 +988,12 @@ export default function HomeScreen() {
                       {localNumber(dueLoaded ? cardCounts.total : 0)}
                     </Text>
                   </ReservedLine>
-                  <Text
-                    className="text-warm-400 dark:text-neutral-400"
-                    style={{ fontFamily: "Manrope_500Medium", fontSize: 12, ...textStartStyle(isRTL)}}
-                  >
+                  <Text className="text-warm-400 dark:text-neutral-400" style={manropeStyle(12, "medium", { dir: isRTL })}>
                     {s.flashcardsDueToday}
                   </Text>
                   {/* Cards only: the plan's pages are counted on the Today card, never added in here. */}
                   <ReservedLine loaded={dueLoaded} isDark={isDark} radius={6} bare>
-                    <Text
-                      className="text-warm-600 dark:text-neutral-400"
-                      style={{ fontFamily: "Manrope_600SemiBold", fontSize: 12, ...textStartStyle(isRTL) }}
-                    >
+                    <Text className="text-warm-600 dark:text-neutral-400" style={manropeStyle(12, "semibold", { dir: isRTL })}>
                       {dueLoaded
                         ? interpolate(s.homeDueNew, { due: localNumber(cardCounts.due), new: localNumber(cardCounts.fresh) })
                         : interpolate(s.homeDueNew, { due: localNumber(0), new: localNumber(0) })}
@@ -1015,20 +1005,12 @@ export default function HomeScreen() {
                 <ReservedLine loaded={dueLoaded} isDark={isDark} radius={10}>
                   <Text
                     className="text-warm-500 dark:text-neutral-400"
-                    style={{
-                      fontFamily: "Manrope_600SemiBold",
-                      fontSize: 24,
-                      lineHeight: 28,
-                      fontVariant: ["tabular-nums"],
-                    }}
+                    style={[manropeStyle(24, "semibold", { lineHeight: 28 }), { fontVariant: ["tabular-nums"] }]}
                   >
                     {localNumber(dueLoaded ? (pageMode ? wird!.memorizedPages : memorizedCards) : 0)}
                   </Text>
                 </ReservedLine>
-                <Text
-                  className="text-warm-400 dark:text-neutral-400"
-                  style={{ fontFamily: "Manrope_500Medium", fontSize: 11, ...textStartStyle(isRTL)}}
-                >
+                <Text className="text-warm-400 dark:text-neutral-400" style={manropeStyle(11, "medium", { dir: isRTL })}>
                   {pageMode ? s.hifzHomeMemorizedPages : s.homeMemorized}
                 </Text>
               </View>
@@ -1038,11 +1020,11 @@ export default function HomeScreen() {
               headerStacked ? (
                 // The row's own button as the stand-in, so scaled system text sizes the hold (A54 b5).
                 <ReservedLine loaded={false} isDark={isDark} radius={22}>
-                  <HeaderAction label={s.studyStart} icon={<Play size={15} color="#fff" />} onPress={noop} stacked isRTL={isRTL} />
+                  <HeaderAction label={s.studyStart} icon={<Play size={15} color="#fff" />} onPress={noop} stacked />
                 </ReservedLine>
               ) : null
             ) : wird === null ? (
-              <HeaderAction label={s.studySetUpPlan} onPress={() => router.push("/hifz/setup" as Href)} stacked={headerStacked} isRTL={isRTL} />
+              <HeaderAction label={s.studySetUpPlan} onPress={() => router.push("/hifz/setup" as Href)} stacked={headerStacked} />
             ) : step && (step.kind === "review" || step.kind === "memorize" || step.kind === "cards") && welcomeBack === null ? (
               // SPEC 3.1: one Study button. A welcome-back card below takes its place that day.
               <HeaderAction
@@ -1050,7 +1032,6 @@ export default function HomeScreen() {
                 icon={<Play size={15} color="#fff" />}
                 onPress={startStudy}
                 stacked={headerStacked}
-                isRTL={isRTL}
               />
             ) : nothingLeft && habit?.streak.doneToday ? (
               <View
@@ -1059,31 +1040,24 @@ export default function HomeScreen() {
                 accessibilityRole="text"
               >
                 <CheckCircle2 size={16} color={isDark ? "#2dd4bf" : "#0d9488"} />
-                <Text className="text-primary-muted dark:text-primary-bright" style={{ fontFamily: "Manrope_700Bold", fontSize: 13 }}>
+                <Text className="text-primary-muted dark:text-primary-bright" style={manropeStyle(13, "bold")}>
                   {s.studyAllDone}
                 </Text>
               </View>
             ) : nothingLeft && habit && queue ? (
               // Nothing left and the minimum not met: name the shortfall and offer a way to meet it.
               <View className={`gap-2 ${headerStacked ? "" : isRTL ? "items-start" : "items-end"}`} style={{ flexShrink: 1 }}>
-                <Text
-                  className="text-warm-600 dark:text-neutral-400"
-                  style={{ fontFamily: "Manrope_600SemiBold", fontSize: 12, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-                >
+                <Text className="text-warm-600 dark:text-neutral-400" style={manropeStyle(12, "semibold", { dir: isRTL })}>
                   {interpolate(s.studyShortfall, { cards: formatCards(shortfallCards(queue, habit.minimumProgressToday), uiLanguage) })}
                 </Text>
                 <HeaderAction
                   label={heldBack > 0 ? s.studyMore : s.studyAllDecks}
                   onPress={heldBack > 0 ? studyMore : openDecks}
                   stacked={headerStacked}
-                  isRTL={isRTL}
                 />
                 {heldBack > 0 ? (
                   // What one press adds, as on the session end screens (SPEC 3.2).
-                  <Text
-                    className="text-warm-500 dark:text-neutral-400"
-                    style={{ fontFamily: "Manrope_500Medium", fontSize: 11, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-                  >
+                  <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(11, "medium", { dir: isRTL })}>
                     {interpolate(s.studyMoreAdds, { cards: formatCards(heldBack, uiLanguage) })}
                   </Text>
                 ) : null}
@@ -1333,7 +1307,7 @@ export default function HomeScreen() {
             className="mb-6"
           >
             <Card elevation="low" className="p-4 rounded-3xl">
-              <View className="items-center gap-3" style={{ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row" }}>
+              <View className="items-center gap-3" style={mirroredFlexRow(isRTL)}>
                 <View className="w-11 h-11 rounded-full bg-primary-accent/10 dark:bg-primary-bright/10 items-center justify-center">
                   <BookOpen size={18} color={isDark ? "#2dd4bf" : "#0d9488"} />
                 </View>
@@ -1341,30 +1315,21 @@ export default function HomeScreen() {
                   <Text
                     className="text-warm-400 dark:text-neutral-400 uppercase"
                     // Letter spacing would break the joins between Arabic letters.
-                    style={{ fontFamily: "Manrope_600SemiBold", fontSize: 10, letterSpacing: isRTL ? 0 : 1.5 }}
+                    style={[manropeStyle(10, "semibold"), { letterSpacing: isRTL ? 0 : 1.5 }]}
                   >
                     {s.continueReading}
                   </Text>
                   {resume ? (
                     <>
-                      <Text
-                        className="text-charcoal dark:text-neutral-100"
-                        style={{ fontFamily: "Manrope_600SemiBold", fontSize: 15, ...textStartStyle(isRTL) }}
-                      >
+                      <Text className="text-charcoal dark:text-neutral-100" style={manropeStyle(15, "semibold", { dir: isRTL })}>
                         {`${surahNames[resume.surah] ? interpolate(s.surahNamed, { name: surahNames[resume.surah] }) : localNumber(resume.surah)}${isRTL ? "، " : " · "}${formatAyahRef(isRTL, resume.surah, resume.ayah)}`}
                       </Text>
-                      <Text
-                        className="text-warm-400 dark:text-neutral-400"
-                        style={{ fontFamily: "Manrope_500Medium", fontSize: 12, ...textStartStyle(isRTL) }}
-                      >
+                      <Text className="text-warm-400 dark:text-neutral-400" style={manropeStyle(12, "medium", { dir: isRTL })}>
                         {interpolate(s.pageN, { n: localNumber(resume.page) })}
                       </Text>
                     </>
                   ) : (
-                    <Text
-                      className="text-charcoal dark:text-neutral-100"
-                      style={{ fontFamily: "Manrope_600SemiBold", fontSize: 15, ...textStartStyle(isRTL) }}
-                    >
+                    <Text className="text-charcoal dark:text-neutral-100" style={manropeStyle(15, "semibold", { dir: isRTL })}>
                       {s.homeStartReading}
                     </Text>
                   )}
@@ -1381,13 +1346,9 @@ export default function HomeScreen() {
             accessibilityRole="button"
             accessibilityState={{ expanded: decksOpen }}
             className="min-h-[44px] items-center gap-2"
-            style={({ pressed }) => ({ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row", opacity: pressed ? 0.7 : 1 })}
+            style={({ pressed }) => ({ ...mirroredFlexRow(isRTL), opacity: pressed ? 0.7 : 1 })}
           >
-            <Text
-              className="text-charcoal dark:text-neutral-100"
-              accessibilityRole="header"
-              style={{ fontFamily: "Manrope_600SemiBold", fontSize: 16, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-            >
+            <Text className="text-charcoal dark:text-neutral-100" accessibilityRole="header" style={manropeStyle(16, "semibold", { dir: isRTL })}>
               {s.studyAllDecks}
             </Text>
             {decksOpen ? (
@@ -1405,8 +1366,11 @@ export default function HomeScreen() {
             <View className="gap-2 mb-3">
               {decksWithCards.map((deck) =>
                 deck.id === MEANINGS_DECK_ID ? (
-                  <VocabularyDeckCard
+                  <DeckCard
                     key={deck.id}
+                    icon={Languages}
+                    title={s.vocabDeckTitle}
+                    subtitle={s.vocabDeckSubtitle}
                     stats={vocabStats}
                     off={deckIsOff(MEANINGS_DECK_ID)}
                     onOpenSetting={openStudySettings}
@@ -1417,11 +1381,10 @@ export default function HomeScreen() {
                     }
                     onConfigure={() => setReviewSettingsTarget({ id: MEANINGS_DECK_ID, title: s.vocabDeckTitle })}
                     onShowCards={() => setDeckCardsTarget({ id: MEANINGS_DECK_ID, title: s.vocabDeckTitle })}
-                    isDark={isDark}
-                    isRTL={isRTL}
+                    settingsLabel={s.homeDeckSettingsLabel}
+                    settingsAccessibilityLabel={interpolate(s.homeDeckSettingsFor, { deck: s.vocabDeckTitle })}
                     compact={compactDeckCards}
                     showLabels={showDeckLabels}
-                    s={s}
                   />
                 ) : (
                   renderSmartDeck(deck as SmartDeckDisplay)
@@ -1435,17 +1398,14 @@ export default function HomeScreen() {
                   style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.98 : 1 }] })}
                 >
                   <Card elevation="low" className="px-4 py-3 rounded-3xl">
-                    <View className="items-center gap-3 min-h-[40px]" style={{ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row" }}>
+                    <View className="items-center gap-3 min-h-[40px]" style={mirroredFlexRow(isRTL)}>
                       <View className="w-10 h-10 rounded-full bg-primary-accent/10 dark:bg-primary-bright/10 items-center justify-center">
                         <PenLine size={18} color={isDark ? "#2dd4bf" : "#0d9488"} />
                       </View>
-                      <Text
-                        className="flex-1 text-charcoal dark:text-neutral-200"
-                        style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-                      >
+                      <Text className="flex-1 text-charcoal dark:text-neutral-200" style={manropeStyle(14, "semibold", { dir: isRTL })}>
                         {interpolate(s.hifzInboxCount, { n: formatNumber(inboxCount, uiLanguage) })}
                       </Text>
-                      <Text className="text-primary-muted dark:text-primary-bright" style={{ fontFamily: "Manrope_700Bold", fontSize: 13 }}>
+                      <Text className="text-primary-muted dark:text-primary-bright" style={manropeStyle(13, "bold")}>
                         {s.hifzInboxAction}
                       </Text>
                     </View>
@@ -1456,11 +1416,7 @@ export default function HomeScreen() {
             {emptyDecks.length > 0 ? (
               <>
                 <View className={`mt-3 mb-2 ${isRTL ? "items-end" : "items-start"}`} style={{ direction: "ltr" }}>
-                  <Text
-                    className="text-warm-600 dark:text-neutral-400"
-                    accessibilityRole="header"
-                    style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-                  >
+                  <Text className="text-warm-600 dark:text-neutral-400" accessibilityRole="header" style={manropeStyle(13, "semibold", { dir: isRTL })}>
                     {s.homeMoreDecks}
                   </Text>
                 </View>
@@ -1484,14 +1440,14 @@ export default function HomeScreen() {
             className="mt-3 mb-6"
           >
             <Card elevation="low" className="p-4 rounded-3xl">
-              <View className="items-center gap-3" style={{ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row" }}>
+              <View className="items-center gap-3" style={mirroredFlexRow(isRTL)}>
                 <View className="w-11 h-11 rounded-full bg-primary-accent/10 dark:bg-primary-bright/10 items-center justify-center">
                   <BookMarked size={18} color={isDark ? "#2dd4bf" : "#0d9488"} />
                 </View>
                 <View className={`flex-1 ${isRTL ? "items-end" : "items-start"}`}>
                   <Text
                     className="text-warm-400 dark:text-neutral-400 uppercase"
-                    style={{ fontFamily: "Manrope_600SemiBold", fontSize: 10, letterSpacing: isRTL ? 0 : 1.5 }}
+                    style={[manropeStyle(10, "semibold"), { letterSpacing: isRTL ? 0 : 1.5 }]}
                   >
                     {journeyComplete
                       ? s.homeJourneyComplete
@@ -1500,34 +1456,15 @@ export default function HomeScreen() {
                           total: localNumber(journeySummary.totalLevels),
                         })}
                   </Text>
-                  <Text
-                    className="text-charcoal dark:text-neutral-100"
-                    style={{ fontFamily: "Manrope_600SemiBold", fontSize: 15, ...textStartStyle(isRTL)}}
-                  >
+                  <Text className="text-charcoal dark:text-neutral-100" style={manropeStyle(15, "semibold", { dir: isRTL })}>
                     {s.reflectionJourneyTitle}
                   </Text>
-                  <Text
-                    className="text-warm-500 dark:text-neutral-400"
-                    style={{
-                      fontFamily: "Manrope_400Regular",
-                      fontSize: 13,
-                      lineHeight: 20,
-                      ...textStartStyle(isRTL),
-                    }}
-                  >
+                  <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(13, "regular", { dir: isRTL, lineHeight: 20 })}>
                     {s.reflectionJourneySubtitle}
                   </Text>
                   {/* The level the Journey opens (shared selector); a finished Journey says so above. */}
                   {journeySummary.currentLevelTitle && !journeyComplete ? (
-                    <Text
-                      className="text-charcoal dark:text-neutral-200"
-                      style={{
-                        fontFamily: "Manrope_600SemiBold",
-                        fontSize: 13,
-                        lineHeight: 20,
-                        ...textStartStyle(isRTL),
-                      }}
-                    >
+                    <Text className="text-charcoal dark:text-neutral-200" style={manropeStyle(13, "semibold", { dir: isRTL, lineHeight: 20 })}>
                       {interpolate(s.reflectionJourneyCurrentLevel, { title: journeySummary.currentLevelTitle })}
                     </Text>
                   ) : null}
@@ -1631,78 +1568,6 @@ export default function HomeScreen() {
   );
 }
 
-/**
- * A deck card whose body starts its review. The start target sits behind the content instead of
- * wrapping it, so the card-list and settings buttons are siblings rather than buttons nested inside
- * a button (invalid on web and read as one control by screen readers). Content ignores touches so
- * taps on the text reach the start target.
- */
-function DeckCardShell({
-  canStart,
-  onStartReview,
-  label,
-  compact,
-  isRTL,
-  iconNode,
-  textNode,
-  actionNodes,
-  statsNode,
-  trailingControl,
-}: {
-  canStart: boolean;
-  onStartReview: () => void;
-  label: string;
-  compact: boolean;
-  isRTL: boolean;
-  iconNode: React.ReactNode;
-  textNode: React.ReactNode;
-  actionNodes: React.ReactNode;
-  statsNode: React.ReactNode;
-  /** A control shown in place of the stats, such as Off on a deck outside daily study. */
-  trailingControl?: React.ReactNode;
-}) {
-  const row = { direction: "ltr" as const, flexDirection: isRTL ? ("row-reverse" as const) : ("row" as const) };
-  const passive = <View style={{ pointerEvents: "none" }}>{iconNode}</View>;
-  const passiveText = <View style={{ flex: 1, minWidth: 0, pointerEvents: "none" }}>{textNode}</View>;
-  // Off takes the stats' place: a deck outside daily study has no work waiting, so its counts are not shown.
-  const passiveStats = trailingControl ?? <View style={{ pointerEvents: "none" }}>{statsNode}</View>;
-  return (
-    <Card elevation="low" className="px-4 py-3 rounded-3xl" style={{ opacity: canStart ? 1 : 0.55 }}>
-      <Pressable
-        onPress={canStart ? onStartReview : undefined}
-        disabled={!canStart}
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        accessibilityState={{ disabled: !canStart }}
-        style={({ pressed }) => [
-          StyleSheet.absoluteFill,
-          { backgroundColor: pressed && canStart ? "rgba(13, 148, 136, 0.08)" : "transparent" },
-        ]}
-      />
-      {compact ? (
-        <View className="gap-3" pointerEvents="box-none">
-          <View className="items-center gap-3" style={row} pointerEvents="box-none">
-            {passive}
-            {passiveText}
-          </View>
-          <View className="items-center justify-between gap-2" style={row} pointerEvents="box-none">
-            {actionNodes}
-            {passiveStats}
-          </View>
-        </View>
-      ) : (
-        // box-none goes through the prop: React Native Web ignores it as a style value.
-        <View className="items-center gap-3" style={row} pointerEvents="box-none">
-          {passive}
-          {passiveText}
-          {actionNodes}
-          {passiveStats}
-        </View>
-      )}
-    </Card>
-  );
-}
-
 /** A deck's card-list or settings control: 40 px, a 44 px target, and a visible label from 768 px. */
 function DeckActionButton({
   icon,
@@ -1728,41 +1593,15 @@ function DeckActionButton({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       className={`h-10 min-w-10 rounded-full bg-surface-low dark:bg-surface-dark-low items-center justify-center gap-1.5 ${showLabel ? "px-3" : ""}`}
-      style={{ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row" }}
+      style={mirroredFlexRow(isRTL)}
       hitSlop={2}
     >
       {icon}
-      {showLabel ? (
-        <Text className="text-warm-700 dark:text-neutral-300" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 12 }}>
-          {label}
-        </Text>
-      ) : null}
+      {showLabel ? <Text className="text-warm-700 dark:text-neutral-300" style={manropeStyle(12, "semibold")}>{label}</Text> : null}
     </Pressable>
   );
 }
 
-/** "Off" on a deck left out of daily study, opening the setting that turns it on (SPEC 3.3). */
-function DeckOffButton({ title, isRTL, s, onPress }: { title: string; isRTL: boolean; s: UIStrings; onPress: () => void }) {
-  return (
-    <Pressable
-      onPress={(event) => {
-        event.stopPropagation?.();
-        onPress();
-      }}
-      accessibilityRole="button"
-      accessibilityLabel={`${title}. ${s.studyDeckOff}. ${s.studyDeckOffHint}`}
-      className="h-10 px-3 rounded-full border border-warm-300 dark:border-neutral-700 items-center justify-center"
-      style={{ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row" }}
-      hitSlop={2}
-    >
-      <Text className="text-warm-700 dark:text-neutral-300" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 12 }}>
-        {s.studyDeckOff}
-      </Text>
-    </Pressable>
-  );
-}
-
-/** The header's one action: Study, Set up your plan, Study more or All decks. */
 /**
  * A header line that keeps its laid-out size while its value loads (B3-FIX H2): the line renders with
  * a stand-in value, transparent and hidden from screen readers, under a skeleton of the same box, or
@@ -1801,19 +1640,9 @@ function ReservedLine({
   );
 }
 
-function HeaderAction({
-  label,
-  icon,
-  onPress,
-  stacked,
-  isRTL,
-}: {
-  label: string;
-  icon?: React.ReactNode;
-  onPress: () => void;
-  stacked: boolean;
-  isRTL: boolean;
-}) {
+/** The header's one action: Study, Set up your plan, Study more or All decks. */
+function HeaderAction({ label, icon, onPress, stacked }: { label: string; icon?: React.ReactNode; onPress: () => void; stacked: boolean }) {
+  const { isRTL } = useSettings();
   return (
     <Pressable
       onPress={onPress}
@@ -1822,134 +1651,37 @@ function HeaderAction({
       style={({ pressed }) => ({ ...(isRTL ? { direction: "ltr" as const } : {}), transform: [{ scale: pressed ? 0.97 : 1 }] })}
     >
       {icon}
-      <Text className="text-white" style={{ fontFamily: "Manrope_700Bold", fontSize: 12 }} numberOfLines={1}>
+      <Text className="text-white" style={manropeStyle(12, "bold")} numberOfLines={1}>
         {label}
       </Text>
     </Pressable>
   );
 }
 
-function SmartDeckCard({
-  deck,
-  off,
-  onOpenSetting,
-  filterLabel,
-  onStartReview,
-  onConfigure,
-  onShowCards,
-  isDark,
-  isRTL,
-  compact,
-  showLabels,
-  s,
-}: {
-  deck: SmartDeckDisplay;
-  /** Left out of daily study by its setting: marked Off, with a way to the setting. */
-  off: boolean;
-  onOpenSetting: () => void;
-  filterLabel: string;
-  onStartReview: () => void;
-  onConfigure: () => void;
-  onShowCards: () => void;
-  isDark: boolean;
-  isRTL: boolean;
-  compact: boolean;
-  showLabels: boolean;
-  s: UIStrings;
-}) {
-  const mutedIcon = mutedIconColor(useSettings().effectiveTheme);
-  const Icon = deck.icon;
-  const canStart = deck.total > 0;
-  const iconNode = (
-    <View className="w-10 h-10 rounded-full bg-primary-accent/10 dark:bg-primary-bright/10 items-center justify-center">
-      <Icon size={18} color={isDark ? "#2dd4bf" : "#0d9488"} />
-    </View>
-  );
-  const textNode = (
-    <View className={`flex-1 ${isRTL ? "items-end" : "items-start"}`} style={{ minWidth: 0 }}>
-      <Text
-        className="text-charcoal dark:text-neutral-200"
-        style={{
-          fontFamily: "Manrope_600SemiBold",
-          fontSize: 14,
-          ...textStartStyle(isRTL),
-          writingDirection: isRTL ? "rtl" : "ltr",
-        }}
-        numberOfLines={compact ? undefined : 1}
-      >
-        {deck.title}
-      </Text>
-      <Text
-        className="text-warm-400 dark:text-neutral-400 mt-0.5"
-        style={{
-          fontFamily: "Manrope_400Regular",
-          fontSize: 11,
-          lineHeight: 16,
-          ...textStartStyle(isRTL),
-          writingDirection: isRTL ? "rtl" : "ltr",
-        }}
-        numberOfLines={compact ? undefined : 1}
-      >
-        {deck.subtitle} · {filterLabel}
-      </Text>
-    </View>
-  );
-  const actionNodes = (
-    <View
-      className="flex-row items-center gap-1"
-      style={{ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row" }}
-    >
-      <DeckActionButton
-        icon={<List size={14} color={mutedIcon} />}
-        label={s.homeDeckCardsLabel}
-        accessibilityLabel={interpolate(s.progressOpenDeckCards, { deck: deck.title })}
-        showLabel={showLabels}
-        isRTL={isRTL}
-        onPress={onShowCards}
-      />
-      <DeckActionButton
-        icon={<Settings2 size={14} color={mutedIcon} />}
-        label={s.homeDeckFilterLabel}
-        accessibilityLabel={interpolate(s.homeDeckFilterSettings, { deck: deck.title })}
-        showLabel={showLabels}
-        isRTL={isRTL}
-        onPress={onConfigure}
-      />
-    </View>
-  );
-  const statsNode = (
-    <DeckStats stats={deck} isDark={isDark} isRTL={isRTL} />
-  );
-
-  return (
-    <DeckCardShell
-      canStart={canStart}
-      onStartReview={onStartReview}
-      label={deck.title}
-      compact={compact}
-      isRTL={isRTL}
-      iconNode={iconNode}
-      textNode={textNode}
-      actionNodes={actionNodes}
-      statsNode={statsNode}
-      trailingControl={off ? <DeckOffButton title={deck.title} isRTL={isRTL} s={s} onPress={onOpenSetting} /> : undefined}
-    />
-  );
-}
-
-function VocabularyDeckCard({
+/**
+ * A deck card whose body starts its review. The start target sits behind the content instead of
+ * wrapping it, so the card-list and settings buttons are siblings rather than buttons nested inside
+ * a button (invalid on web and read as one control by screen readers). Content ignores touches so
+ * taps on the text reach the start target.
+ */
+function DeckCard({
+  icon: Icon,
+  title,
+  subtitle,
   stats,
   off,
   onOpenSetting,
   onStartReview,
   onConfigure,
   onShowCards,
-  isDark,
-  isRTL,
+  settingsLabel,
+  settingsAccessibilityLabel,
   compact,
   showLabels,
-  s,
 }: {
+  icon: LucideIcon;
+  title: string;
+  subtitle: string;
   stats: DeckTodayCounts;
   /** Left out of daily study by its setting: marked Off, with a way to the setting. */
   off: boolean;
@@ -1957,100 +1689,116 @@ function VocabularyDeckCard({
   onStartReview: () => void;
   onConfigure: () => void;
   onShowCards: () => void;
-  isDark: boolean;
-  isRTL: boolean;
+  settingsLabel: string;
+  settingsAccessibilityLabel: string;
   compact: boolean;
   showLabels: boolean;
-  s: UIStrings;
 }) {
-  const mutedIcon = mutedIconColor(useSettings().effectiveTheme);
+  const { isDark, isRTL, effectiveTheme } = useSettings();
+  const s = useStrings();
+  const mutedIcon = mutedIconColor(effectiveTheme);
   const canStart = stats.total > 0;
-  const iconNode = (
-    <View className="w-10 h-10 rounded-full bg-primary-accent/10 dark:bg-primary-bright/10 items-center justify-center">
-      <Languages size={18} color={isDark ? "#2dd4bf" : "#0d9488"} />
+  const row = mirroredFlexRow(isRTL);
+  const passiveIcon = (
+    <View style={{ pointerEvents: "none" }}>
+      <View className="w-10 h-10 rounded-full bg-primary-accent/10 dark:bg-primary-bright/10 items-center justify-center">
+        <Icon size={18} color={isDark ? "#2dd4bf" : "#0d9488"} />
+      </View>
     </View>
   );
-  const textNode = (
-    <View className={`flex-1 ${isRTL ? "items-end" : "items-start"}`} style={{ minWidth: 0 }}>
-      <Text
-        className="text-charcoal dark:text-neutral-200"
-        style={{
-          fontFamily: "Manrope_600SemiBold",
-          fontSize: 14,
-          ...textStartStyle(isRTL),
-          writingDirection: isRTL ? "rtl" : "ltr",
-        }}
-        numberOfLines={compact ? undefined : 1}
-      >
-        {s.vocabDeckTitle}
-      </Text>
-      <Text
-        className="text-warm-400 dark:text-neutral-400 mt-0.5"
-        style={{
-          fontFamily: "Manrope_400Regular",
-          fontSize: 11,
-          lineHeight: 16,
-          ...textStartStyle(isRTL),
-          writingDirection: isRTL ? "rtl" : "ltr",
-        }}
-        numberOfLines={compact ? undefined : 1}
-      >
-        {s.vocabDeckSubtitle}
-      </Text>
+  const passiveText = (
+    <View style={{ flex: 1, minWidth: 0, pointerEvents: "none" }}>
+      <View className={`flex-1 ${isRTL ? "items-end" : "items-start"}`} style={{ minWidth: 0 }}>
+        <Text className="text-charcoal dark:text-neutral-200" style={manropeStyle(14, "semibold", { dir: isRTL })} numberOfLines={compact ? undefined : 1}>
+          {title}
+        </Text>
+        <Text className="text-warm-400 dark:text-neutral-400 mt-0.5" style={manropeStyle(11, "regular", { dir: isRTL, lineHeight: 16 })} numberOfLines={compact ? undefined : 1}>
+          {subtitle}
+        </Text>
+      </View>
     </View>
   );
   const actionNodes = (
-    <View
-      className="flex-row items-center gap-1"
-      style={{ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row" }}
-    >
+    <View className="flex-row items-center gap-1" style={row}>
       <DeckActionButton
         icon={<List size={14} color={mutedIcon} />}
         label={s.homeDeckCardsLabel}
-        accessibilityLabel={interpolate(s.progressOpenDeckCards, { deck: s.vocabDeckTitle })}
+        accessibilityLabel={interpolate(s.progressOpenDeckCards, { deck: title })}
         showLabel={showLabels}
         isRTL={isRTL}
         onPress={onShowCards}
       />
       <DeckActionButton
         icon={<Settings2 size={14} color={mutedIcon} />}
-        label={s.homeDeckSettingsLabel}
-        accessibilityLabel={interpolate(s.homeDeckSettingsFor, { deck: s.vocabDeckTitle })}
+        label={settingsLabel}
+        accessibilityLabel={settingsAccessibilityLabel}
         showLabel={showLabels}
         isRTL={isRTL}
         onPress={onConfigure}
       />
     </View>
   );
-  const statsNode = (
-    <DeckStats stats={stats} isDark={isDark} isRTL={isRTL} />
+  // Off takes the stats' place: a deck outside daily study has no work waiting, so its counts are not shown.
+  const trailingNode = off ? (
+    <Pressable
+      onPress={(event) => {
+        event.stopPropagation?.();
+        onOpenSetting();
+      }}
+      accessibilityRole="button"
+      accessibilityLabel={`${title}. ${s.studyDeckOff}. ${s.studyDeckOffHint}`}
+      className="h-10 px-3 rounded-full border border-warm-300 dark:border-neutral-700 items-center justify-center"
+      style={row}
+      hitSlop={2}
+    >
+      <Text className="text-warm-700 dark:text-neutral-300" style={manropeStyle(12, "semibold")}>
+        {s.studyDeckOff}
+      </Text>
+    </Pressable>
+  ) : (
+    <View style={{ pointerEvents: "none" }}>
+      <DeckStats stats={stats} isDark={isDark} isRTL={isRTL} />
+    </View>
   );
 
   return (
-    <DeckCardShell
-      canStart={canStart}
-      onStartReview={onStartReview}
-      label={s.vocabDeckTitle}
-      compact={compact}
-      isRTL={isRTL}
-      iconNode={iconNode}
-      textNode={textNode}
-      actionNodes={actionNodes}
-      statsNode={statsNode}
-      trailingControl={off ? <DeckOffButton title={s.vocabDeckTitle} isRTL={isRTL} s={s} onPress={onOpenSetting} /> : undefined}
-    />
+    <Card elevation="low" className="px-4 py-3 rounded-3xl" style={{ opacity: canStart ? 1 : 0.55 }}>
+      <Pressable
+        onPress={canStart ? onStartReview : undefined}
+        disabled={!canStart}
+        accessibilityRole="button"
+        accessibilityLabel={title}
+        accessibilityState={{ disabled: !canStart }}
+        style={({ pressed }) => [
+          StyleSheet.absoluteFill,
+          { backgroundColor: pressed && canStart ? "rgba(13, 148, 136, 0.08)" : "transparent" },
+        ]}
+      />
+      {compact ? (
+        <View className="gap-3" pointerEvents="box-none">
+          <View className="items-center gap-3" style={row} pointerEvents="box-none">
+            {passiveIcon}
+            {passiveText}
+          </View>
+          <View className="items-center justify-between gap-2" style={row} pointerEvents="box-none">
+            {actionNodes}
+            {trailingNode}
+          </View>
+        </View>
+      ) : (
+        // box-none goes through the prop: React Native Web ignores it as a style value.
+        <View className="items-center gap-3" style={row} pointerEvents="box-none">
+          {passiveIcon}
+          {passiveText}
+          {actionNodes}
+          {trailingNode}
+        </View>
+      )}
+    </Card>
   );
 }
 
-function DeckStats({
-  stats: counts,
-  isDark,
-  isRTL,
-}: {
-  stats: DeckTodayCounts;
-  isDark: boolean;
-  isRTL: boolean;
-}) {
+function DeckStats({ stats: counts, isDark, isRTL }: { stats: DeckTodayCounts; isDark: boolean; isRTL: boolean }) {
   const s = useStrings();
   // Today's work, not the deck's size: the new, learning and review cards the queue offers now, the
   // same counts Review all loads. Each count carries a caption, and takes its color only above zero,
@@ -2087,19 +1835,11 @@ function DeckStats({
           <View key={stat.label} className="items-center min-w-[32px]">
             <Text
               className={stat.color ? "text-center" : "text-warm-500 dark:text-neutral-400 text-center"}
-              style={{
-                fontFamily: "Manrope_700Bold",
-                fontSize: 14,
-                fontVariant: ["tabular-nums"],
-                ...(stat.color ? { color: stat.color } : null),
-              }}
+              style={[manropeStyle(14, "bold", { color: stat.color }), { fontVariant: ["tabular-nums"] }]}
             >
               {isRTL ? toArabicNumber(stat.value) : stat.value}
             </Text>
-            <Text
-              className="text-warm-500 dark:text-neutral-400 text-center"
-              style={{ fontFamily: "Manrope_500Medium", fontSize: 10, marginTop: 1 }}
-            >
+            <Text className="text-warm-500 dark:text-neutral-400 text-center" style={[manropeStyle(10, "medium"), { marginTop: 1 }]}>
               {stat.label}
             </Text>
           </View>
@@ -2110,7 +1850,7 @@ function DeckStats({
           importantForAccessibility="no"
           accessibilityElementsHidden
           className="text-warm-500 dark:text-neutral-400"
-          style={{ fontFamily: "Manrope_500Medium", fontSize: 11, writingDirection: isRTL ? "rtl" : "ltr" }}
+          style={manropeStyle(11, "medium", { dir: isRTL, align: "none" })}
         >
           {availability}
         </Text>

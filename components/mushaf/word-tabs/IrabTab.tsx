@@ -9,6 +9,7 @@ import { useStrings } from "@/lib/i18n/useStrings";
 import { useSettings } from "@/lib/settings/context";
 import { textStartStyle } from "@/lib/ui/direction";
 import { useDelayedLoading } from "./use-delayed-loading";
+import { WordTabEmpty, WordTabLoading } from "./word-tab-state";
 
 type Props = {
   surah: number;
@@ -66,26 +67,8 @@ export function IrabTab({ surah, ayah, wordPos, onScrollToMatch }: Props) {
     return groups;
   }, []);
 
-  if (loading) {
-    return (
-      <View className="py-6 items-center">
-        {showLoading ? <Text className="text-warm-500 dark:text-neutral-400 text-sm">{s.loading}</Text> : null}
-      </View>
-    );
-  }
-
-  if (rows.length === 0) {
-    return (
-      <View className="py-6 items-center">
-        <Text
-          className="text-warm-500 dark:text-neutral-400 text-sm"
-          style={{ writingDirection: "rtl" }}
-        >
-          {s.noDaasIrab}
-        </Text>
-      </View>
-    );
-  }
+  if (loading) return <WordTabLoading show={showLoading} label={s.loading} />;
+  if (rows.length === 0) return <WordTabEmpty label={s.noDaasIrab} rtl />;
 
   return (
     <View className="py-4 px-1">

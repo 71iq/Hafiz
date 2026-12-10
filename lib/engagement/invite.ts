@@ -8,6 +8,7 @@
 import { z } from "zod";
 import type { DatabaseExecutor } from "@/lib/database/types";
 import { putUserSetting } from "@/lib/database/user-settings";
+import { readUserSettingJson } from "@/lib/database/setting-reads";
 import { logEngagement, readEngagementLog } from "@/lib/engagement/log";
 import type { LocalDate } from "@/lib/habit/dates";
 
@@ -54,22 +55,8 @@ export function inviteDue(input: InviteInput): boolean {
   return !input.otherOfferToday;
 }
 
-function parseInviteRecord(value: string | null): InviteRecord | null {
-  if (!value) return null;
-  try {
-    const parsed = inviteSchema.safeParse(JSON.parse(value));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
 export async function readInviteRecord(db: DatabaseExecutor): Promise<InviteRecord | null> {
-  const row = await db.getFirstAsync<{ value: string }>(
-    "SELECT value FROM user_settings WHERE key = ? AND deleted_at IS NULL",
-    [INVITE_KEY],
-  );
-  return parseInviteRecord(row?.value ?? null);
+  return readUserSettingJson(db, INVITE_KEY, inviteSchema);
 }
 
 /** An offer other than the invite showed today (D-55 reads the same rows). */

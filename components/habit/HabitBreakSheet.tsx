@@ -9,6 +9,7 @@ import { Text } from "@/components/ui/Text";
 import { ToggleGroup } from "@/components/ui/ToggleGroup";
 import { formatShortDate } from "@/components/habit/WirdStreakCard";
 import { useSettings } from "@/lib/settings/context";
+import { manropeStyle } from "@/lib/ui/direction";
 import { mutedIconColor } from "@/lib/ui/theme-icons";
 import type { AppDatabase } from "@/lib/database/types";
 import { addDays, localDateOf } from "@/lib/habit/dates";
@@ -55,19 +56,12 @@ type Tab = "excuse" | "pause";
 
 const DATE_PAGE_SIZE = 7;
 const PAUSE_LENGTHS = [7, 14, 30, 60] as const;
-
-function reasonLabel(reason: ExcuseReason, s: UIStrings): string {
-  switch (reason) {
-    case "illness":
-      return s.habitExcuseIllness;
-    case "travel":
-      return s.habitExcuseTravel;
-    case "menstruation":
-      return s.habitExcuseMenstruation;
-    case "other":
-      return s.habitExcuseOther;
-  }
-}
+const EXCUSE_REASON_KEYS: Record<ExcuseReason, keyof UIStrings> = {
+  illness: "habitExcuseIllness",
+  travel: "habitExcuseTravel",
+  menstruation: "habitExcuseMenstruation",
+  other: "habitExcuseOther",
+};
 
 function Chip({
   label,
@@ -91,7 +85,7 @@ function Chip({
     >
       <Text
         className={selected ? "text-primary-muted dark:text-primary-bright" : "text-charcoal dark:text-neutral-200"}
-        style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}
+        style={manropeStyle(13, "semibold")}
       >
         {label}
       </Text>
@@ -216,7 +210,7 @@ export function HabitBreakSheet({ open, onClose, db, pause, language, isDark, s,
               </Text>
               <MirroredRow dir={dir} className="flex-wrap gap-2">
                 {EXCUSE_REASONS.map((value) => (
-                  <Chip key={value} label={reasonLabel(value, s)} selected={reason === value} onPress={() => setReason(value)} />
+                  <Chip key={value} label={s[EXCUSE_REASON_KEYS[value]]} selected={reason === value} onPress={() => setReason(value)} />
                 ))}
               </MirroredRow>
               {reason === "menstruation" ? (
@@ -301,8 +295,8 @@ export function HabitBreakSheet({ open, onClose, db, pause, language, isDark, s,
                     dir={dir}
                     className="items-center justify-between rounded-2xl bg-surface-low dark:bg-surface-dark-low px-3 min-h-[44px]"
                   >
-                    <Text dir={dir} style={{ fontFamily: "Manrope_500Medium", fontSize: 13 }} className="text-charcoal dark:text-neutral-200">
-                      {`${formatShortDate(day.localDate, language)} · ${reasonLabel(day.reason, s)}`}
+                    <Text dir={dir} style={manropeStyle(13, "medium")} className="text-charcoal dark:text-neutral-200">
+                      {`${formatShortDate(day.localDate, language)} · ${s[EXCUSE_REASON_KEYS[day.reason]]}`}
                     </Text>
                     <Pressable
                       accessibilityRole="button"
@@ -321,7 +315,7 @@ export function HabitBreakSheet({ open, onClose, db, pause, language, isDark, s,
         ) : (
           <View style={{ gap: 14 }}>
             {pauseActive ? (
-              <Text dir={dir} style={{ fontFamily: "Manrope_600SemiBold", fontSize: 15 }} className="text-charcoal dark:text-neutral-100">
+              <Text dir={dir} style={manropeStyle(15, "semibold")} className="text-charcoal dark:text-neutral-100">
                 {interpolate(s.habitPauseActive, { date: formatShortDate(pause!.end, language) })}
               </Text>
             ) : (

@@ -12,6 +12,7 @@
 import { z } from "zod";
 import type { DatabaseExecutor } from "@/lib/database/types";
 import { putUserSetting } from "@/lib/database/user-settings";
+import { parseSettingJson, readUserSetting, readUserSettingJson } from "@/lib/database/setting-reads";
 import type { ReasonEchoState, RamadanPlan, RecapFigures } from "@/lib/engagement/long-term";
 import { recapFiguresOf } from "@/lib/engagement/long-term";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
@@ -42,26 +43,8 @@ const ramadanPlanSchema = z.object({
     .optional(),
 });
 
-async function readSetting(db: DatabaseExecutor, key: string): Promise<string | null> {
-  const row = await db.getFirstAsync<{ value: string }>(
-    "SELECT value FROM user_settings WHERE key = ? AND deleted_at IS NULL",
-    [key],
-  );
-  return row?.value ?? null;
-}
-
-function parse<T>(value: string | null, schema: z.ZodType<T>): T | null {
-  if (!value) return null;
-  try {
-    const parsed = schema.safeParse(JSON.parse(value));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
 export async function readRamadanPlan(db: DatabaseExecutor): Promise<RamadanPlan | null> {
-  return parse(await readSetting(db, RAMADAN_PLAN_KEY), ramadanPlanSchema);
+  return readUserSettingJson(db, RAMADAN_PLAN_KEY, ramadanPlanSchema);
 }
 
 /** 6.8: save the plan, a declined offer (pages 0) or the Shawwal answer. Synced. */
@@ -79,17 +62,17 @@ export type LongTermDeviceState = Readonly<{
 
 export async function readLongTermState(db: DatabaseExecutor): Promise<LongTermDeviceState> {
   const [reason, echo, weekly, recap, ramadanPlan] = await Promise.all([
-    readSetting(db, REASON_KEY),
-    readSetting(db, REASON_ECHO_KEY),
-    readSetting(db, WEEKLY_NOTE_KEY),
-    readSetting(db, RECAP_CLOSED_KEY),
+    readUserSetting(db, REASON_KEY),
+    readUserSetting(db, REASON_ECHO_KEY),
+    readUserSetting(db, WEEKLY_NOTE_KEY),
+    readUserSetting(db, RECAP_CLOSED_KEY),
     readRamadanPlan(db),
   ]);
   return {
     reason: reason?.trim() ? reason.trim() : null,
-    reasonEcho: parse(echo, reasonEchoSchema) ?? { hidden: false, shownOn: null },
+    reasonEcho: parseSettingJson(echo, reasonEchoSchema) ?? { hidden: false, shownOn: null },
     weeklyClosed: weekly,
-    recapClosed: parse(recap, recapClosedSchema) ?? [],
+    recapClosed: parseSettingJson(recap, recapClosedSchema) ?? [],
     ramadanPlan,
   };
 }

@@ -214,38 +214,27 @@ export function PrayerTimesSetup({ onChange, onSkip, onDone }: PrayerTimesSetupP
             <View className="gap-2">
               <Text variant="title-sm">{s.notifManualEntry}</Text>
               <MirroredRow className="gap-2">
-                <View className="gap-1" style={{ flex: 1 }}>
-                  <Text variant="label-lg" nativeID="prayer-latitude-label">
-                    {s.notifLatitude}
-                  </Text>
-                  <Input
-                    value={latitudeText}
-                    onChangeText={setLatitudeText}
-                    placeholder={s.notifLatitudeExample}
-                    placeholderTextColor={placeholderColor}
-                    className={OUTLINE_BORDER}
-                    accessibilityLabel={s.notifLatitude}
-                    accessibilityLabelledBy="prayer-latitude-label"
-                    keyboardType="numbers-and-punctuation"
-                    autoCorrect={false}
-                  />
-                </View>
-                <View className="gap-1" style={{ flex: 1 }}>
-                  <Text variant="label-lg" nativeID="prayer-longitude-label">
-                    {s.notifLongitude}
-                  </Text>
-                  <Input
-                    value={longitudeText}
-                    onChangeText={setLongitudeText}
-                    placeholder={s.notifLongitudeExample}
-                    placeholderTextColor={placeholderColor}
-                    className={OUTLINE_BORDER}
-                    accessibilityLabel={s.notifLongitude}
-                    accessibilityLabelledBy="prayer-longitude-label"
-                    keyboardType="numbers-and-punctuation"
-                    autoCorrect={false}
-                  />
-                </View>
+                {([
+                  { id: "prayer-latitude-label", label: s.notifLatitude, placeholder: s.notifLatitudeExample, value: latitudeText, onChangeText: setLatitudeText },
+                  { id: "prayer-longitude-label", label: s.notifLongitude, placeholder: s.notifLongitudeExample, value: longitudeText, onChangeText: setLongitudeText },
+                ] as const).map((field) => (
+                  <View key={field.id} className="gap-1" style={{ flex: 1 }}>
+                    <Text variant="label-lg" nativeID={field.id}>
+                      {field.label}
+                    </Text>
+                    <Input
+                      value={field.value}
+                      onChangeText={field.onChangeText}
+                      placeholder={field.placeholder}
+                      placeholderTextColor={placeholderColor}
+                      className={OUTLINE_BORDER}
+                      accessibilityLabel={field.label}
+                      accessibilityLabelledBy={field.id}
+                      keyboardType="numbers-and-punctuation"
+                      autoCorrect={false}
+                    />
+                  </View>
+                ))}
               </MirroredRow>
               <Button variant="outline" className={OUTLINE_BORDER} onPress={saveManual} label={s.notifSaveCoordinates} />
               {coordinatesStatus ? (

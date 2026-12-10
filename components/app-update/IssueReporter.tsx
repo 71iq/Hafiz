@@ -8,7 +8,7 @@ import { buildIssueReportUrl, type IssueReportContext } from "@/lib/app-update/i
 import { systemConfirmsCopy } from "@/lib/clipboard-feedback";
 import { useStrings } from "@/lib/i18n/useStrings";
 import { useSettings } from "@/lib/settings/context";
-import { textStartStyle } from "@/lib/ui/direction";
+import { manropeStyle } from "@/lib/ui/direction";
 
 type AyahContext = IssueReportContext["ayah"];
 
@@ -70,13 +70,7 @@ function IssueLinkFallback({
       <OverlayBody contentContainerClassName="px-5 py-4">
         <Text
           className="text-warm-600 dark:text-neutral-300"
-          style={{
-            fontFamily: "Manrope_400Regular",
-            fontSize: 14,
-            lineHeight: 21,
-            ...textStartStyle(isRTL),
-            writingDirection: isRTL ? "rtl" : "ltr",
-          }}
+          style={manropeStyle(14, "regular", { dir: isRTL, lineHeight: 21 })}
         >
           {s.issueLinkFallbackBody}
         </Text>

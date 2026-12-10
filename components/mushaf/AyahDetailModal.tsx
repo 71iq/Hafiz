@@ -56,7 +56,8 @@ import { useSettings } from "@/lib/settings/context";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import { AVAILABLE_TAFSIR_SOURCES, type TafsirSourceId } from "@/lib/tafsir/sources";
 import { DEFAULT_LANGUAGE, getLanguageByCode } from "@/lib/translations/languages";
-import { textStartStyle } from "@/lib/ui/direction";
+import { manropeStyle, mirroredRowStyle, textStartStyle } from "@/lib/ui/direction";
+import { loadFailed, loadedValue, useAsyncValue, useKeyedLoad, type KeyedLoad } from "@/lib/ui/use-async-load";
 import { useWordInteraction } from "@/lib/word/context";
 import { fetchQiraat } from "@/lib/word/queries";
 
@@ -83,9 +84,6 @@ type TafsirRow = {
   text: string;
 };
 
-/** A local read for one ayah. `key` ties the result to the ayah it was read for. */
-type Loaded<T> = { key: string; value: T } | { key: string; failed: true };
-
 type QiraatAvailability = "pending" | "present" | "absent" | "error";
 
 export type AyahDetailTabKey = "similar" | "translation" | "tafsir" | "qiraat" | "notes" | "reflections";
@@ -105,13 +103,7 @@ const ARABIC_DETAIL_TEXT = {
   lineHeight: 30,
 } as const;
 
-function loadedValue<T>(loaded: Loaded<T> | null, key: string): T | undefined {
-  return loaded && loaded.key === key && "value" in loaded ? loaded.value : undefined;
-}
-
-function loadFailed<T>(loaded: Loaded<T> | null, key: string): boolean {
-  return !!loaded && loaded.key === key && "failed" in loaded;
-}
+const NO_ADJACENT: AdjacentAyahs = { previous: null, next: null };
 
 function canShareText() {
   if (Platform.OS !== "web") return true;
@@ -143,10 +135,6 @@ export function AyahDetailModal({ target, onClose, onNavigate, initialTab = "taf
   const issueReporter = useIssueReporter(showToast);
   const { getAyahState, toggleAyah } = useAyahAudio();
   const { navigateToAyah, hasReaderNavigation } = useWordInteraction();
-  const [ayahRow, setAyahRow] = useState<Loaded<AyahRow | null> | null>(null);
-  const [translation, setTranslation] = useState<Loaded<string> | null>(null);
-  const [tafsir, setTafsir] = useState<Loaded<TafsirRow[]> | null>(null);
-  const [qiraat, setQiraat] = useState<Loaded<boolean> | null>(null);
   // A source chip picked in this sheet; null follows the saved tafsir source.
   const [chipSource, setChipSource] = useState<TafsirSourceId | null>(null);
   const [tafsirPickerVisible, setTafsirPickerVisible] = useState(false);
@@ -156,7 +144,6 @@ export function AyahDetailModal({ target, onClose, onNavigate, initialTab = "taf
   const [copyBusy, setCopyBusy] = useState(false);
   const [shareBusy, setShareBusy] = useState(false);
   const [currentTarget, setCurrentTarget] = useState<TargetAyah | null>(target);
-  const [adjacentAyahs, setAdjacentAyahs] = useState<AdjacentAyahs>({ previous: null, next: null });
   const [similarWidth, setSimilarWidth] = useState<number | null>(null);
   const keyScopeRef = useRef<View>(null);
 
@@ -169,6 +156,78 @@ export function AyahDetailModal({ target, onClose, onNavigate, initialTab = "taf
   // A chosen non-Arabic translation stays available in either interface language.
   const showTranslation = open && !!langInfo;
   const translationIsRtl = langInfo?.direction === "rtl";
+  const tafsirKey = `${targetKey}#${tafsirReloadKey}`;
+  const translationKey = `${targetKey}#${translationLanguage}`;
+
+  const adjacentAyahs = useAsyncValue<AdjacentAyahs>(
+    activeTarget ? targetKey : null,
+    async () => {
+      const [previous, next] = await Promise.all([
+        db.getFirstAsync<TargetAyah>(
+          "SELECT surah, ayah FROM quran_text WHERE surah < ? OR (surah = ? AND ayah < ?) ORDER BY surah DESC, ayah DESC LIMIT 1",
+          [activeTarget!.surah, activeTarget!.surah, activeTarget!.ayah],
+        ),
+        db.getFirstAsync<TargetAyah>(
+          "SELECT surah, ayah FROM quran_text WHERE surah > ? OR (surah = ? AND ayah > ?) ORDER BY surah, ayah LIMIT 1",
+          [activeTarget!.surah, activeTarget!.surah, activeTarget!.ayah],
+        ),
+      ]);
+      return { previous: previous ?? null, next: next ?? null };
+    },
+    NO_ADJACENT,
+  );
+
+  const ayahRow = useKeyedLoad<AyahRow | null>(
+    activeTarget ? targetKey : null,
+    async () =>
+      (await db.getFirstAsync<AyahRow>(
+        `SELECT q.text_uthmani, q.text_qcf2, q.v2_page, s.name_arabic AS surah_name_arabic, s.name_english AS surah_name_english
+         FROM quran_text q JOIN surahs s ON s.number = q.surah WHERE q.surah = ? AND q.ayah = ?`,
+        [activeTarget!.surah, activeTarget!.ayah],
+      )) ?? null,
+    "[AyahDetailModal] Failed to load ayah:",
+  );
+
+  // Translation and tafsir are local, so both are read on open and switching tabs shows text at once.
+  const translation = useKeyedLoad<string>(
+    activeTarget && showTranslation ? translationKey : null,
+    async () => {
+      const row =
+        translationLanguage === DEFAULT_LANGUAGE
+          ? await db.getFirstAsync<{ text_en: string }>(
+              "SELECT text_en FROM translations WHERE surah = ? AND ayah = ?",
+              [activeTarget!.surah, activeTarget!.ayah],
+            )
+          : await db.getFirstAsync<{ text: string }>(
+              "SELECT text FROM translation_active WHERE surah = ? AND ayah = ?",
+              [activeTarget!.surah, activeTarget!.ayah],
+            );
+      return ((row && ("text_en" in row ? row.text_en : row.text)) ?? "").trim();
+    },
+    "[AyahDetailModal] Failed to load translation:",
+  );
+
+  const tafsir = useKeyedLoad<TafsirRow[]>(
+    activeTarget ? tafsirKey : null,
+    async () => {
+      const rows = await db.getAllAsync<{ source: string; text: string }>(
+        "SELECT source, text FROM tafseer WHERE surah = ? AND ayah = ?",
+        [activeTarget!.surah, activeTarget!.ayah],
+      );
+      const rowsBySource = new Map(rows.map((item) => [item.source, item.text]));
+      return AVAILABLE_TAFSIR_SOURCES.flatMap<TafsirRow>((source) => {
+        const text = rowsBySource.get(source.id)?.trim();
+        return text ? [{ source: source.id, text }] : [];
+      });
+    },
+    "[AyahDetailModal] Failed to load tafsir:",
+  );
+
+  const qiraat = useKeyedLoad<boolean>(
+    activeTarget ? targetKey : null,
+    async () => !!(await fetchQiraat(db, activeTarget!.surah, activeTarget!.ayah))?.text?.trim(),
+    "[AyahDetailModal] Failed to check qira'at:",
+  );
   const bookmarked = activeTarget ? isBookmarked(activeTarget.surah, activeTarget.ayah) : false;
   const iconColor = isDark ? "#a3a3a3" : "#7A634D";
   const accentColor = isDark ? "#2dd4bf" : "#0f766e";
@@ -195,7 +254,6 @@ export function AyahDetailModal({ target, onClose, onNavigate, initialTab = "taf
     : `${activeTarget?.surah ?? ""}:${activeTarget?.ayah ?? ""}`;
   const subtitle = activeTarget ? formatAyahRef(isRTL, activeTarget.surah, activeTarget.ayah) : undefined;
 
-  const tafsirKey = `${targetKey}#${tafsirReloadKey}`;
   const tafsirRows = loadedValue(tafsir, tafsirKey) ?? null;
   const tafsirFailed = loadFailed(tafsir, tafsirKey);
   const preferredSource = chipSource ?? tafseerSource;
@@ -254,138 +312,6 @@ export function AyahDetailModal({ target, onClose, onNavigate, initialTab = "taf
     setCurrentTarget(target);
     setActiveTab(initialTab);
   }, [target?.surah, target?.ayah, initialTab]);
-
-  useEffect(() => {
-    if (!activeTarget) {
-      setAdjacentAyahs({ previous: null, next: null });
-      return;
-    }
-    let cancelled = false;
-    Promise.all([
-      db.getFirstAsync<TargetAyah>(
-        `SELECT surah, ayah
-         FROM quran_text
-         WHERE surah < ? OR (surah = ? AND ayah < ?)
-         ORDER BY surah DESC, ayah DESC
-         LIMIT 1`,
-        [activeTarget.surah, activeTarget.surah, activeTarget.ayah],
-      ),
-      db.getFirstAsync<TargetAyah>(
-        `SELECT surah, ayah
-         FROM quran_text
-         WHERE surah > ? OR (surah = ? AND ayah > ?)
-         ORDER BY surah, ayah
-         LIMIT 1`,
-        [activeTarget.surah, activeTarget.surah, activeTarget.ayah],
-      ),
-    ])
-      .then(([previous, next]) => {
-        if (!cancelled) setAdjacentAyahs({ previous: previous ?? null, next: next ?? null });
-      })
-      .catch(() => {
-        if (!cancelled) setAdjacentAyahs({ previous: null, next: null });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [db, activeTarget?.surah, activeTarget?.ayah]);
-
-  useEffect(() => {
-    if (!activeTarget) return;
-    const key = targetKey;
-    let cancelled = false;
-    db.getFirstAsync<AyahRow>(
-      `SELECT q.text_uthmani, q.text_qcf2, q.v2_page, s.name_arabic AS surah_name_arabic, s.name_english AS surah_name_english
-       FROM quran_text q
-       JOIN surahs s ON s.number = q.surah
-       WHERE q.surah = ? AND q.ayah = ?`,
-      [activeTarget.surah, activeTarget.ayah],
-    )
-      .then((value) => {
-        if (!cancelled) setAyahRow({ key, value: value ?? null });
-      })
-      .catch((error) => {
-        console.warn("[AyahDetailModal] Failed to load ayah:", error);
-        if (!cancelled) setAyahRow({ key, failed: true });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [db, activeTarget?.surah, activeTarget?.ayah]);
-
-  // Translation and tafsir are local, so both are read on open and switching tabs shows text at once.
-  useEffect(() => {
-    if (!activeTarget || !showTranslation) return;
-    const key = targetKey;
-    const query =
-      translationLanguage === DEFAULT_LANGUAGE
-        ? db
-            .getFirstAsync<{
-              text_en: string;
-            }>("SELECT text_en FROM translations WHERE surah = ? AND ayah = ?", [activeTarget.surah, activeTarget.ayah])
-            .then((value) => value?.text_en ?? "")
-        : db
-            .getFirstAsync<{
-              text: string;
-            }>("SELECT text FROM translation_active WHERE surah = ? AND ayah = ?", [activeTarget.surah, activeTarget.ayah])
-            .then((value) => value?.text ?? "");
-
-    let cancelled = false;
-    query
-      .then((text) => {
-        if (!cancelled) setTranslation({ key, value: text.trim() });
-      })
-      .catch((error) => {
-        console.warn("[AyahDetailModal] Failed to load translation:", error);
-        if (!cancelled) setTranslation({ key, failed: true });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [db, activeTarget?.surah, activeTarget?.ayah, showTranslation, translationLanguage]);
-
-  useEffect(() => {
-    if (!activeTarget) return;
-    const key = tafsirKey;
-    let cancelled = false;
-    db.getAllAsync<{ source: string; text: string }>("SELECT source, text FROM tafseer WHERE surah = ? AND ayah = ?", [
-      activeTarget.surah,
-      activeTarget.ayah,
-    ])
-      .then((rows) => {
-        if (cancelled) return;
-        const rowsBySource = new Map(rows.map((item) => [item.source, item.text]));
-        const orderedRows = AVAILABLE_TAFSIR_SOURCES.flatMap<TafsirRow>((source) => {
-          const text = rowsBySource.get(source.id)?.trim();
-          return text ? [{ source: source.id, text }] : [];
-        });
-        setTafsir({ key, value: orderedRows });
-      })
-      .catch((error) => {
-        console.warn("[AyahDetailModal] Failed to load tafsir:", error);
-        if (!cancelled) setTafsir({ key, failed: true });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [db, activeTarget?.surah, activeTarget?.ayah, tafsirReloadKey]);
-
-  useEffect(() => {
-    if (!activeTarget) return;
-    const key = targetKey;
-    let cancelled = false;
-    fetchQiraat(db, activeTarget.surah, activeTarget.ayah)
-      .then((value) => {
-        if (!cancelled) setQiraat({ key, value: !!value?.text?.trim() });
-      })
-      .catch((error) => {
-        console.warn("[AyahDetailModal] Failed to check qira'at:", error);
-        if (!cancelled) setQiraat({ key, failed: true });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [db, activeTarget?.surah, activeTarget?.ayah]);
 
   const handleBookmark = useCallback(async () => {
     if (!activeTarget || bookmarkBusy) return;
@@ -503,13 +429,7 @@ export function AyahDetailModal({ target, onClose, onNavigate, initialTab = "taf
 
   if (!activeTarget) return null;
 
-  const mutedTextStyle = {
-    fontFamily: "Manrope_400Regular",
-    fontSize: 15,
-    lineHeight: 26,
-    writingDirection: isRTL ? "rtl" : "ltr",
-    ...textStartStyle(isRTL),
-  } as const;
+  const mutedTextStyle = manropeStyle(15, "regular", { dir: isRTL, lineHeight: 26 });
 
   return (
     <>
@@ -525,22 +445,23 @@ export function AyahDetailModal({ target, onClose, onNavigate, initialTab = "taf
             showHandle={isPhone}
             actions={
               <View className={isRTL ? "flex-row-reverse items-center gap-1" : "flex-row items-center gap-1"}>
-                <ArrowButton
-                  icon={
-                    isRTL ? <ChevronRight size={18} color={iconColor} /> : <ChevronLeft size={18} color={iconColor} />
-                  }
-                  onPress={() => handleNavigateAyah("previous")}
-                  disabled={!adjacentAyahs.previous}
-                  accessibilityLabel={s.previousAyah}
-                />
-                <ArrowButton
-                  icon={
-                    isRTL ? <ChevronLeft size={18} color={iconColor} /> : <ChevronRight size={18} color={iconColor} />
-                  }
-                  onPress={() => handleNavigateAyah("next")}
-                  disabled={!adjacentAyahs.next}
-                  accessibilityLabel={s.nextAyah}
-                />
+                {([
+                  ["previous", isRTL ? ChevronRight : ChevronLeft, !adjacentAyahs.previous, s.previousAyah],
+                  ["next", isRTL ? ChevronLeft : ChevronRight, !adjacentAyahs.next, s.nextAyah],
+                ] as const).map(([direction, Icon, disabled, label]) => (
+                  <Pressable
+                    key={direction}
+                    onPress={() => handleNavigateAyah(direction)}
+                    disabled={disabled}
+                    accessibilityRole="button"
+                    accessibilityLabel={label}
+                    accessibilityState={{ disabled }}
+                    className="h-11 w-11 items-center justify-center rounded-full bg-surface-low dark:bg-surface-dark-low"
+                    style={{ opacity: disabled ? 0.45 : 1, cursor: Platform.OS === "web" ? (disabled ? "auto" : "pointer") : undefined }}
+                  >
+                    <Icon size={18} color={iconColor} />
+                  </Pressable>
+                ))}
               </View>
             }
           />
@@ -695,20 +616,11 @@ export function AyahDetailModal({ target, onClose, onNavigate, initialTab = "taf
                   className="mt-3 items-center justify-between gap-2 rounded-2xl bg-primary-accent/10 px-4 dark:bg-primary-bright/10"
                   style={{
                     minHeight: 44,
-                    direction: "ltr",
-                    flexDirection: isRTL ? "row-reverse" : "row",
+                    ...mirroredRowStyle(isRTL),
                     cursor: Platform.OS === "web" ? "pointer" : undefined,
                   }}
                 >
-                  <Text
-                    className="flex-1 text-primary-muted dark:text-primary-bright"
-                    style={{
-                      fontFamily: "Manrope_600SemiBold",
-                      fontSize: 14,
-                      ...textStartStyle(isRTL),
-                      writingDirection: isRTL ? "rtl" : "ltr",
-                    }}
-                  >
+                  <Text className="flex-1 text-primary-muted dark:text-primary-bright" style={manropeStyle(14, "semibold", { dir: isRTL })}>
                     {s.ayahDetailGoToAyah}
                   </Text>
                   {isRTL ? <ArrowLeft size={16} color={accentColor} /> : <ArrowRight size={16} color={accentColor} />}
@@ -727,17 +639,10 @@ export function AyahDetailModal({ target, onClose, onNavigate, initialTab = "taf
                   }
                   accessibilityRole="link"
                   className="mt-2 min-h-11 items-center gap-2 self-start"
-                  style={{
-                    direction: "ltr",
-                    flexDirection: isRTL ? "row-reverse" : "row",
-                    alignSelf: isRTL ? "flex-end" : "flex-start",
-                  }}
+                  style={{ ...mirroredRowStyle(isRTL), alignSelf: isRTL ? "flex-end" : "flex-start" }}
                 >
                   <Flag size={14} color={iconColor} />
-                  <Text
-                    className="text-warm-500 dark:text-neutral-400"
-                    style={{ fontFamily: "Manrope_500Medium", fontSize: 13 }}
-                  >
+                  <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(13, "medium")}>
                     {s.ayahDetailReportIssue}
                   </Text>
                 </Pressable>
@@ -785,7 +690,7 @@ export function AyahDetailModal({ target, onClose, onNavigate, initialTab = "taf
               {shownTab === "translation" && (
                 <TranslationPanel
                   loaded={translation}
-                  targetKey={targetKey}
+                  targetKey={translationKey}
                   rtl={translationIsRtl}
                   attribution={langInfo?.attribution}
                   isRTL={isRTL}
@@ -852,12 +757,16 @@ export function AyahDetailModal({ target, onClose, onNavigate, initialTab = "taf
                   </View>
 
                   {tafsirFailed ? (
-                    <InlineError
-                      message={s.tafsirLoadFailed}
-                      retryLabel={s.detailRetry}
-                      onRetry={() => setTafsirReloadKey((value) => value + 1)}
-                      isRTL={isRTL}
-                    />
+                    <View className="gap-2">
+                      <Text
+                        accessibilityLiveRegion="polite"
+                        className="text-red-600 dark:text-red-400"
+                        style={manropeStyle(14, "medium", { dir: isRTL, lineHeight: 22 })}
+                      >
+                        {s.tafsirLoadFailed}
+                      </Text>
+                      <SecondaryButton label={s.detailRetry} onPress={() => setTafsirReloadKey((value) => value + 1)} isRTL={isRTL} />
+                    </View>
                   ) : tafsirRows === null ? (
                     <Text className="text-warm-700 dark:text-neutral-300" style={mutedTextStyle}>
                       {s.loading}
@@ -886,25 +795,33 @@ export function AyahDetailModal({ target, onClose, onNavigate, initialTab = "taf
                           direction: isRTL ? "rtl" : "ltr",
                         }}
                       >
-                        {tafsirRows.map((item) => (
-                          <TafsirSourceButton
-                            key={item.source}
-                            label={sourceLabel(item.source)}
-                            active={shownTafsir?.source === item.source}
-                            onPress={() => setChipSource(item.source)}
-                          />
-                        ))}
+                        {tafsirRows.map((item) => {
+                          const active = shownTafsir?.source === item.source;
+                          return (
+                            <Pressable
+                              key={item.source}
+                              onPress={() => setChipSource(item.source)}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected: active }}
+                              className={`min-h-[44px] justify-center rounded-full px-3 ${
+                                active ? "bg-primary-accent/10 dark:bg-primary-bright/10" : "bg-surface dark:bg-surface-dark"
+                              }`}
+                              style={{ cursor: Platform.OS === "web" ? "pointer" : undefined }}
+                            >
+                              <Text
+                                className={active ? "text-primary-muted dark:text-primary-bright" : "text-warm-600 dark:text-neutral-300"}
+                                style={manropeStyle(12, "semibold")}
+                              >
+                                {sourceLabel(item.source)}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
                       </ScrollView>
                       {preferredMissing && shownTafsir ? (
                         <Text
                           className="mb-2 text-warm-500 dark:text-neutral-400"
-                          style={{
-                            fontFamily: "Manrope_500Medium",
-                            fontSize: 13,
-                            lineHeight: 20,
-                            writingDirection: isRTL ? "rtl" : "ltr",
-                            ...textStartStyle(isRTL),
-                          }}
+                          style={manropeStyle(13, "medium", { dir: isRTL, lineHeight: 20 })}
                         >
                           {`${interpolate(s.tafsirSourceMissing, { name: sourceLabel(preferredSource) })} ${interpolate(
                             s.tafsirShowingSource,
@@ -918,9 +835,7 @@ export function AyahDetailModal({ target, onClose, onNavigate, initialTab = "taf
                           shownTafsirIsRtl
                             ? { ...ARABIC_DETAIL_TEXT, writingDirection: "rtl", textAlign: "right" }
                             : {
-                                fontFamily: "Manrope_400Regular",
-                                fontSize: 16,
-                                lineHeight: 26,
+                                ...manropeStyle(16, "regular", { lineHeight: 26 }),
                                 writingDirection: "ltr",
                                 textAlign: "left",
                               }
@@ -972,7 +887,7 @@ function TranslationPanel({
   isRTL,
   mutedTextStyle,
 }: {
-  loaded: Loaded<string> | null;
+  loaded: KeyedLoad<string>;
   targetKey: string;
   rtl: boolean;
   attribution?: string;
@@ -1005,16 +920,7 @@ function TranslationPanel({
   return (
     <View>
       {/* Translation text follows its own language: English stays LTR in the Arabic interface. */}
-      <Text
-        className="text-charcoal dark:text-neutral-200"
-        style={{
-          fontFamily: "Manrope_400Regular",
-          fontSize: 16,
-          lineHeight: 26,
-          writingDirection: rtl ? "rtl" : "ltr",
-          ...textStartStyle(rtl),
-        }}
-      >
+      <Text className="text-charcoal dark:text-neutral-200" style={manropeStyle(16, "regular", { dir: rtl, lineHeight: 26 })}>
         {text}
       </Text>
       {attribution ? (
@@ -1029,37 +935,6 @@ function TranslationPanel({
   );
 }
 
-function InlineError({
-  message,
-  retryLabel,
-  onRetry,
-  isRTL,
-}: {
-  message: string;
-  retryLabel: string;
-  onRetry: () => void;
-  isRTL: boolean;
-}) {
-  return (
-    <View className="gap-2">
-      <Text
-        accessibilityLiveRegion="polite"
-        className="text-red-600 dark:text-red-400"
-        style={{
-          fontFamily: "Manrope_500Medium",
-          fontSize: 14,
-          lineHeight: 22,
-          ...textStartStyle(isRTL),
-          writingDirection: isRTL ? "rtl" : "ltr",
-        }}
-      >
-        {message}
-      </Text>
-      <SecondaryButton label={retryLabel} onPress={onRetry} isRTL={isRTL} />
-    </View>
-  );
-}
-
 function SecondaryButton({ label, onPress, isRTL }: { label: string; onPress: () => void; isRTL: boolean }) {
   return (
     <Pressable
@@ -1068,41 +943,9 @@ function SecondaryButton({ label, onPress, isRTL }: { label: string; onPress: ()
       className={`min-h-[44px] justify-center rounded-full bg-surface px-4 dark:bg-surface-dark ${isRTL ? "self-end" : "self-start"}`}
       style={{ cursor: Platform.OS === "web" ? "pointer" : undefined }}
     >
-      <Text
-        className="text-primary-accent dark:text-primary-bright"
-        style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13, writingDirection: isRTL ? "rtl" : "ltr" }}
-      >
+      <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(13, "semibold", { dir: isRTL, align: "none" })}>
         {label}
       </Text>
-    </Pressable>
-  );
-}
-
-function ArrowButton({
-  icon,
-  onPress,
-  disabled = false,
-  accessibilityLabel,
-}: {
-  icon: ReactNode;
-  onPress: () => void;
-  disabled?: boolean;
-  accessibilityLabel: string;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled }}
-      className="h-11 w-11 items-center justify-center rounded-full bg-surface-low dark:bg-surface-dark-low"
-      style={{
-        opacity: disabled ? 0.45 : 1,
-        cursor: Platform.OS === "web" ? (disabled ? "auto" : "pointer") : undefined,
-      }}
-    >
-      {icon}
     </Pressable>
   );
 }
@@ -1131,38 +974,13 @@ function AyahActionButton({
       className="items-center gap-1.5 rounded-full bg-surface-low px-3 dark:bg-surface-dark-low"
       style={{
         minHeight: 44,
-        direction: "ltr",
-        flexDirection: isRTL ? "row-reverse" : "row",
+        ...mirroredRowStyle(isRTL),
         opacity: disabled ? 0.45 : 1,
         cursor: Platform.OS === "web" ? (disabled ? "auto" : "pointer") : undefined,
       }}
     >
       {icon}
-      <Text
-        className="text-warm-600 dark:text-neutral-300"
-        style={{ fontFamily: "Manrope_600SemiBold", fontSize: 12, writingDirection: isRTL ? "rtl" : "ltr" }}
-      >
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
-
-function TafsirSourceButton({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
-      className={`min-h-[44px] justify-center rounded-full px-3 ${
-        active ? "bg-primary-accent/10 dark:bg-primary-bright/10" : "bg-surface dark:bg-surface-dark"
-      }`}
-      style={{ cursor: Platform.OS === "web" ? "pointer" : undefined }}
-    >
-      <Text
-        className={active ? "text-primary-muted dark:text-primary-bright" : "text-warm-600 dark:text-neutral-300"}
-        style={{ fontFamily: "Manrope_600SemiBold", fontSize: 12 }}
-      >
+      <Text className="text-warm-600 dark:text-neutral-300" style={manropeStyle(12, "semibold", { dir: isRTL, align: "none" })}>
         {label}
       </Text>
     </Pressable>

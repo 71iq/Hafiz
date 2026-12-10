@@ -1,13 +1,12 @@
 import { useCallback, useState } from "react";
-import { Pressable, ScrollView, View, useWindowDimensions } from "react-native";
+import { ScrollView, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { X } from "lucide-react-native";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { MirroredRow } from "@/components/ui/MirroredRow";
 import { Text } from "@/components/ui/Text";
 import { GradingButtons } from "@/components/flashcards/GradingButtons";
 import { HIDDEN, RecitationPage } from "@/components/hifz/RecitationPage";
+import { HIFZ_OUTLINE_BORDER, HifzAlertText, HifzSessionHeaderRow } from "@/components/hifz/session-chrome";
 import { formatAyahRef } from "@/lib/arabic";
 import type { Grade } from "@/lib/fsrs/scheduler";
 import type { PageToken } from "@/lib/hifz/page-data";
@@ -18,8 +17,7 @@ import { interpolate } from "@/lib/i18n/useStrings";
 import { useSettings } from "@/lib/settings/context";
 import { mutedIconColor } from "@/lib/ui/theme-icons";
 
-/** The shared outline Button has no border; here an outline action needs one to read as a button. */
-const OUTLINE_BORDER = "border border-warm-300 dark:border-neutral-700";
+const OUTLINE_BORDER = HIFZ_OUTLINE_BORDER;
 
 type Props = {
   look: SecondLook;
@@ -88,26 +86,15 @@ export function MemorizeSecondLook({
     <SafeAreaView className="flex-1 bg-surface dark:bg-surface-dark">
       <View className="items-center">
         <View style={{ width: "100%", maxWidth: pageWidth }}>
-          <MirroredRow dir={dir} className="items-center justify-between px-2 pt-3 pb-2">
-            <Pressable
-              onPress={onClose}
-              disabled={closePending}
-              accessibilityRole="button"
-              accessibilityLabel={s.genericClose}
-              accessibilityState={{ disabled: closePending }}
-              className={`w-11 h-11 rounded-full bg-surface-low dark:bg-surface-dark-low items-center justify-center ${closePending ? "opacity-50" : ""}`}
-            >
-              <X size={18} color={muted} />
-            </Pressable>
-            <Text
-              dir={dir}
-              style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}
-              className="text-warm-700 dark:text-neutral-400"
-            >
-              {portion}
-            </Text>
-            <View style={{ width: 44 }} />
-          </MirroredRow>
+          <HifzSessionHeaderRow
+            dir={dir}
+            title={portion}
+            onClose={onClose}
+            closePending={closePending}
+            closeLabel={s.genericClose}
+            iconColor={muted}
+            className="items-center justify-between px-2 pt-3 pb-2"
+          />
         </View>
       </View>
 
@@ -153,17 +140,7 @@ export function MemorizeSecondLook({
       <View className="px-2 pt-3 pb-4 border-t border-surface-high dark:border-surface-dark-high items-center">
         <View style={{ width: "100%", maxWidth: pageWidth - 16, gap: 10 }}>
           {/* A failed save shows here, by the grade the person just pressed. */}
-          {error ? (
-            <Text
-              dir={dir}
-              align="center"
-              className="text-red-700 dark:text-red-400"
-              accessibilityRole="alert"
-              style={{ fontFamily: "Manrope_500Medium", fontSize: 13, lineHeight: 20 }}
-            >
-              {error}
-            </Text>
-          ) : null}
+          <HifzAlertText message={error} dir={dir} />
           {shown ? (
             <GradingButtons onGrade={onGrade} previews={{}} isDark={isDark} s={s} disabled={busy} />
           ) : (

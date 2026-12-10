@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { DatabaseExecutor } from "@/lib/database/types";
+import { readUserSetting } from "@/lib/database/setting-reads";
 import { putUserSetting } from "@/lib/database/user-settings";
 import { installedAppVersion } from "@/lib/app-update/build-info";
 import { addDays, isLocalDate, type LocalDate } from "@/lib/habit/dates";
@@ -128,16 +129,8 @@ function lifecycleOnDate(base: ReportBase, date: LocalDate): LifecycleState {
 
 // ─── Opt-in summary (9.5) ──────────────────────────────────────
 
-async function readValue(db: DatabaseExecutor, key: string): Promise<string | null> {
-  const row = await db.getFirstAsync<{ value: string }>(
-    "SELECT value FROM user_settings WHERE key = ? AND deleted_at IS NULL",
-    [key],
-  );
-  return row?.value ?? null;
-}
-
 async function readSummarySent(db: DatabaseExecutor): Promise<LocalDate | null> {
-  const value = await readValue(db, SUMMARY_SENT_KEY);
+  const value = await readUserSetting(db, SUMMARY_SENT_KEY);
   return value && isLocalDate(value) ? value : null;
 }
 
@@ -189,7 +182,7 @@ export async function sendSummary(
 // ─── Study (9.4) ───────────────────────────────────────────────
 
 export async function readStudyState(db: DatabaseExecutor): Promise<StudyState | null> {
-  return parseStudyState(await readValue(db, STUDY_KEY));
+  return parseStudyState(await readUserSetting(db, STUDY_KEY));
 }
 
 async function writeStudyState(db: DatabaseExecutor, state: StudyState): Promise<void> {
@@ -202,7 +195,7 @@ const choiceLogSchema = z.record(
 );
 
 async function readChoiceLog(db: DatabaseExecutor): Promise<ChoiceLog> {
-  const raw = await readValue(db, STUDY_CHOICES_KEY);
+  const raw = await readUserSetting(db, STUDY_CHOICES_KEY);
   if (!raw) return {};
   try {
     const parsed = choiceLogSchema.safeParse(JSON.parse(raw));
@@ -246,7 +239,7 @@ async function forgetStudy(db: DatabaseExecutor): Promise<void> {
 // ─── Questionnaires (9.4, GR2-04) ──────────────────────────────
 
 export async function readStoredForms(db: DatabaseExecutor): Promise<StoredForms> {
-  return parseStoredForms(await readValue(db, STUDY_FORMS_KEY));
+  return parseStoredForms(await readUserSetting(db, STUDY_FORMS_KEY));
 }
 
 /**
@@ -380,7 +373,7 @@ export async function enrollInStudy(
   if (!/^[A-Z2-9]{8,12}$/.test(typed)) return { ok: false, error: "bad_code" };
   // The token is kept before the request, so a retry after a lost reply, or after the app was
   // closed, sends the same one and the server answers ok without using the code again.
-  const pending = await readValue(db, STUDY_PENDING_KEY);
+  const pending = await readUserSetting(db, STUDY_PENDING_KEY);
   const token = pending && TOKEN_PATTERN.test(pending) ? pending : newStudyToken();
   if (!token) return { ok: false, error: "failed" };
   if (token !== pending) await putUserSetting(db, STUDY_PENDING_KEY, token);

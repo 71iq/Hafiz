@@ -50,7 +50,7 @@ import {
 } from "@/lib/profile/progress";
 import { subscribeSyncCompleted } from "@/lib/sync/events";
 import { resolveStudy } from "@/lib/study/resolve";
-import { textStartStyle } from "@/lib/ui/direction";
+import { manropeStyle, mirroredRowStyle as mirroredFlexRow } from "@/lib/ui/direction";
 import { errorIconColor } from "@/lib/ui/theme-icons";
 import { isBoardEnabled } from "@/lib/board/config";
 import { SecondaryDestinations } from "@/components/ui/SecondaryDestinations";
@@ -321,10 +321,9 @@ export default function ProgressScreen() {
   ];
   const noReviewsYet = metricsStatus === "ready" && metrics !== null && metrics.totalReviews === 0;
   const showRefreshWarning = (refreshFailed && metrics !== null) || (habitFailed && habit !== null);
-  const mirroredRowStyle = {
-    direction: "ltr" as const,
-    flexDirection: isRTL ? ("row-reverse" as const) : ("row" as const),
-  };
+  const mirroredRowStyle = mirroredFlexRow(isRTL);
+  const iconBadgeBg = isDark ? "rgba(45,212,191,0.12)" : "rgba(13,148,136,0.10)";
+  const accentColor = isDark ? "#2dd4bf" : "#0d9488";
   const ReadingEndChevron = isRTL ? ChevronLeft : ChevronRight;
   // A bidi isolate keeps Arabic "٥ / ٥٣" in order instead of "٥٣ / ٥".
   const achievementCount = achievementDashboard
@@ -381,12 +380,7 @@ export default function ProgressScreen() {
                 <Text
                   accessibilityRole="header"
                   className="mb-4 text-charcoal dark:text-neutral-200"
-                  style={{
-                    fontFamily: "Manrope_700Bold",
-                    fontSize: 16,
-                    ...textStartStyle(isRTL),
-                    writingDirection: isRTL ? "rtl" : "ltr",
-                  }}
+                  style={manropeStyle(16, "bold", { dir: isRTL })}
                 >
                   {s.progressActivity}
                 </Text>
@@ -409,18 +403,11 @@ export default function ProgressScreen() {
                   className="items-center justify-center gap-3 rounded-2xl bg-surface-bright px-4 py-5 dark:bg-surface-dark-low"
                   style={{ width: isLaptop ? 360 : "100%" }}
                 >
-                  <BarChart3 size={22} color={isDark ? "#2dd4bf" : "#0d9488"} />
-                  <Text
-                    className="text-charcoal dark:text-neutral-100"
-                    style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14, lineHeight: 21, textAlign: "center" }}
-                  >
+                  <BarChart3 size={22} color={accentColor} />
+                  <Text className="text-charcoal dark:text-neutral-100" style={manropeStyle(14, "semibold", { align: "center", lineHeight: 21 })}>
                     {s.progressEmptyTitle}
                   </Text>
-                  <Button onPress={startStudy}>
-                    <Text className="text-white" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }}>
-                      {s.progressStartReviewing}
-                    </Text>
-                  </Button>
+                  <Button onPress={startStudy} label={s.progressStartReviewing} />
                 </View>
               ) : (
                 <ProgressStats primary={primaryStats} more={moreStats} isLaptop={isLaptop} />
@@ -430,18 +417,14 @@ export default function ProgressScreen() {
           {showRefreshWarning ? (
             <View className="mt-3 items-center gap-1.5" style={mirroredRowStyle} accessibilityRole="alert">
               <AlertCircle size={13} color={errorIconColor(effectiveTheme)} />
-              <Text
-                style={{ fontFamily: "Manrope_500Medium", fontSize: 12, color: errorIconColor(effectiveTheme) }}
-              >
-                {s.progressRefreshFailed}
-              </Text>
+              <Text style={manropeStyle(12, "medium", { color: errorIconColor(effectiveTheme) })}>{s.progressRefreshFailed}</Text>
               <Pressable
                 accessibilityRole="button"
                 onPress={() => void loadData()}
                 className="rounded-full px-3"
                 style={({ pressed }) => ({ minHeight: 44, justifyContent: "center", opacity: pressed ? 0.7 : 1 })}
               >
-                <Text className="text-primary dark:text-primary-bright" style={{ fontFamily: "Manrope_700Bold", fontSize: 12 }}>
+                <Text className="text-primary dark:text-primary-bright" style={manropeStyle(12, "bold")}>
                   {s.progressRetry}
                 </Text>
               </Pressable>
@@ -475,11 +458,7 @@ export default function ProgressScreen() {
         {isBoardEnabled() ? <SecondaryDestinations destinations={["leaderboard"]} /> : null}
 
         {/* Surah progress */}
-        <Text
-          accessibilityRole="header"
-          className="text-charcoal dark:text-neutral-200 mb-4"
-          style={{ fontFamily: "Manrope_600SemiBold", fontSize: 16, ...textStartStyle(isRTL) }}
-        >
+        <Text accessibilityRole="header" className="text-charcoal dark:text-neutral-200 mb-4" style={manropeStyle(16, "semibold", { dir: isRTL })}>
           {s.progressSurahProgress}
         </Text>
         <SurahProgressList
@@ -495,32 +474,16 @@ export default function ProgressScreen() {
         {/* Achievements */}
         {achievementDashboard && (
           <Card elevation="low" className="p-5 mt-6 mb-6">
-            <View
-              className={`flex-row items-center justify-between gap-3 ${isRTL ? "flex-row-reverse" : ""}`}
-              style={mirroredRowStyle}
-            >
-              <View
-                className={`min-w-0 flex-1 flex-row items-center gap-3 ${isRTL ? "flex-row-reverse" : ""}`}
-                style={mirroredRowStyle}
-              >
-                <View
-                  className="h-11 w-11 items-center justify-center rounded-full"
-                  style={{ backgroundColor: isDark ? "rgba(45,212,191,0.12)" : "rgba(13,148,136,0.10)" }}
-                >
-                  <Trophy size={20} color={isDark ? "#2dd4bf" : "#0d9488"} />
+            <View className={`flex-row items-center justify-between gap-3 ${isRTL ? "flex-row-reverse" : ""}`} style={mirroredRowStyle}>
+              <View className={`min-w-0 flex-1 flex-row items-center gap-3 ${isRTL ? "flex-row-reverse" : ""}`} style={mirroredRowStyle}>
+                <View className="h-11 w-11 items-center justify-center rounded-full" style={{ backgroundColor: iconBadgeBg }}>
+                  <Trophy size={20} color={accentColor} />
                 </View>
                 <View className={`min-w-0 flex-1 ${isRTL ? "items-end" : "items-start"}`}>
-                  <Text
-                    accessibilityRole="header"
-                    className="text-charcoal dark:text-neutral-200"
-                    style={{ fontFamily: "Manrope_700Bold", fontSize: 16, ...textStartStyle(isRTL)}}
-                  >
+                  <Text accessibilityRole="header" className="text-charcoal dark:text-neutral-200" style={manropeStyle(16, "bold", { dir: isRTL })}>
                     {s.achievementsTitle}
                   </Text>
-                  <Text
-                    className="mt-1 text-warm-400 dark:text-neutral-400"
-                    style={{ fontFamily: "Manrope_500Medium", fontSize: 12, ...textStartStyle(isRTL)}}
-                  >
+                  <Text className="mt-1 text-warm-400 dark:text-neutral-400" style={manropeStyle(12, "medium", { dir: isRTL })}>
                     {achievementCount}
                   </Text>
                 </View>
@@ -530,46 +493,23 @@ export default function ProgressScreen() {
                 accessibilityLabel={s.achievementsViewAll}
                 onPress={() => setAchievementsModalOpen(true)}
                 className="rounded-full px-3 py-2"
-                style={({ pressed }) => ({
-                  minHeight: 44,
-                  justifyContent: "center",
-                  backgroundColor: isDark ? "rgba(45,212,191,0.12)" : "rgba(13,148,136,0.10)",
-                  opacity: pressed ? 0.72 : 1,
-                })}
+                style={({ pressed }) => ({ minHeight: 44, justifyContent: "center", backgroundColor: iconBadgeBg, opacity: pressed ? 0.72 : 1 })}
               >
-                <View
-                  className={`flex-row items-center gap-1.5 ${isRTL ? "flex-row-reverse" : ""}`}
-                  style={mirroredRowStyle}
-                >
-                  <Text
-                    className="text-primary dark:text-primary-bright"
-                    style={{ fontFamily: "Manrope_700Bold", fontSize: 12 }}
-                  >
+                <View className={`flex-row items-center gap-1.5 ${isRTL ? "flex-row-reverse" : ""}`} style={mirroredRowStyle}>
+                  <Text className="text-primary dark:text-primary-bright" style={manropeStyle(12, "bold")}>
                     {s.achievementsViewAll}
                   </Text>
-                  <ReadingEndChevron size={15} color={isDark ? "#2dd4bf" : "#0d9488"} />
+                  <ReadingEndChevron size={15} color={accentColor} />
                 </View>
               </Pressable>
             </View>
 
             {recentAchievementItems.length > 0 && (
               <View className="mt-4">
-                <Text
-                  className="mb-2 text-warm-500 dark:text-neutral-400"
-                  style={{ fontFamily: "Manrope_700Bold", fontSize: 12, ...textStartStyle(isRTL)}}
-                >
+                <Text className="mb-2 text-warm-500 dark:text-neutral-400" style={manropeStyle(12, "bold", { dir: isRTL })}>
                   {s.achievementRecentUnlocks}
                 </Text>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={{
-                    gap: 8,
-                    direction: "ltr",
-                    flexDirection: isRTL ? "row-reverse" : "row",
-                    paddingHorizontal: 1,
-                  }}
-                >
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ ...mirroredRowStyle, gap: 8, paddingHorizontal: 1 }}>
                   {recentAchievementItems.map((item) => (
                     <AchievementBadge key={item.id} compact item={item} />
                   ))}
@@ -591,25 +531,14 @@ export default function ProgressScreen() {
           <View style={{ alignSelf: "center", maxWidth: isLaptop ? 720 : "100%", width: "100%" }}>
             <Text
               className="text-neutral-200"
-              style={{
-                fontFamily: "Manrope_400Regular",
-                fontSize: isLaptop ? 22 : 16,
-                lineHeight: isLaptop ? 38 : 26,
-                writingDirection: "rtl",
-                textAlign: "center",
-              }}
+              style={manropeStyle(isLaptop ? 22 : 16, "regular", { dir: "rtl", align: "center", lineHeight: isLaptop ? 38 : 26 })}
             >
               {s.progressHadith}
             </Text>
             {!isRTL && (
               <Text
                 className="text-neutral-200 mt-2"
-                style={{
-                  fontFamily: "Manrope_400Regular",
-                  fontSize: isLaptop ? 15 : 14,
-                  lineHeight: isLaptop ? 24 : 22,
-                  textAlign: "center",
-                }}
+                style={manropeStyle(isLaptop ? 15 : 14, "regular", { align: "center", lineHeight: isLaptop ? 24 : 22 })}
               >
                 {s.progressHadithTranslation}
               </Text>

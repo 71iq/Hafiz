@@ -16,7 +16,7 @@ import { captureAuthReturn } from "@/lib/auth/return-origin";
 import { SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
 import { useReflectionMutationScope } from "./use-mutation-scope";
 import { usePostReflection } from "./use-reflection-actions";
-import { textStartStyle } from "@/lib/ui/direction";
+import { manropeStyle, mirroredRowStyle } from "@/lib/ui/direction";
 
 const REFLECTION_MIN_LENGTH = 10;
 const REFLECTION_MAX_LENGTH = 5000;
@@ -146,10 +146,7 @@ export function WriteReflectionSheet({
       className="min-h-11 items-center justify-center rounded-full border border-warm-300 px-5 py-2.5 dark:border-neutral-700"
       style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}
     >
-      <Text
-        className="text-charcoal dark:text-neutral-200"
-        style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14, textAlign: "center" }}
-      >
+      <Text className="text-charcoal dark:text-neutral-200" style={manropeStyle(14, "semibold", { align: "center" })}>
         {s.reflectionSaveAsPrivateNote}
       </Text>
     </Pressable>
@@ -175,14 +172,7 @@ export function WriteReflectionSheet({
           {!user ? (
             <View className="gap-3 py-2">
               <Text
-                style={{
-                  fontFamily: "Manrope_400Regular",
-                  fontSize: 14,
-                  lineHeight: 22,
-                  color: helperColor,
-                  ...textStartStyle(isRTL),
-                  writingDirection: isRTL ? "rtl" : "ltr",
-                }}
+                style={manropeStyle(14, "regular", { dir: isRTL, lineHeight: 22, color: helperColor })}
               >
                 {s.reflectionLoginRequired}
               </Text>
@@ -192,7 +182,7 @@ export function WriteReflectionSheet({
                 className="min-h-11 items-center justify-center rounded-full bg-primary-accent px-6 py-2.5 dark:bg-primary-bright"
                 style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}
               >
-                <Text style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14, color: "#FFFFFF" }}>{s.authLogin}</Text>
+                <Text style={manropeStyle(14, "semibold", { color: "#FFFFFF" })}>{s.authLogin}</Text>
               </Pressable>
               {savePrivatelyButton}
             </View>
@@ -215,16 +205,11 @@ export function WriteReflectionSheet({
                 style={{ fontSize: 14, minHeight: INPUT_MIN_HEIGHT, height: inputHeight, textAlignVertical: "top" }}
               />
 
-              <View
-                className="mb-3 items-center justify-between gap-3"
-                style={{ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row" }}
-              >
+              <View className="mb-3 items-center justify-between gap-3" style={mirroredRowStyle(isRTL)}>
                 <Text
-                  style={{
-                    fontFamily: "Manrope_400Regular",
-                    fontSize: 12,
+                  style={manropeStyle(12, "regular", {
                     color: charCount > 0 && charCount < REFLECTION_MIN_LENGTH ? errorColor : helperColor,
-                  }}
+                  })}
                 >
                   {interpolate(s.sharedCharacterCount, {
                     n: formatNumber(charCount, uiLanguage),
@@ -232,7 +217,7 @@ export function WriteReflectionSheet({
                   })}
                 </Text>
                 {charCount > 0 && charCount < REFLECTION_MIN_LENGTH ? (
-                  <Text style={{ fontFamily: "Manrope_400Regular", fontSize: 12, color: errorColor }}>
+                  <Text style={manropeStyle(12, "regular", { color: errorColor })}>
                     {interpolate(s.reflectionMinChars, { n: formatNumber(REFLECTION_MIN_LENGTH, uiLanguage) })}
                   </Text>
                 ) : null}
@@ -243,31 +228,19 @@ export function WriteReflectionSheet({
                   <Text
                     accessibilityRole="alert"
                     className="text-red-600 dark:text-red-400"
-                    style={{
-                      fontFamily: "Manrope_500Medium",
-                      fontSize: 13,
-                      lineHeight: 20,
-                      ...textStartStyle(isRTL),
-                      writingDirection: isRTL ? "rtl" : "ltr",
-                    }}
+                    style={manropeStyle(13, "medium", { dir: isRTL, lineHeight: 20 })}
                   >
                     {error}
                   </Text>
                   {failure === "post" ? (
-                    <View
-                      className="flex-wrap gap-2"
-                      style={{ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row" }}
-                    >
+                    <View className="flex-wrap gap-2" style={mirroredRowStyle(isRTL)}>
                       <Pressable
                         accessibilityRole="button"
                         onPress={handleSubmit}
                         disabled={!isValid}
                         className="min-h-11 items-center justify-center rounded-full bg-surface-high px-5 py-2.5 dark:bg-surface-dark-high"
                       >
-                        <Text
-                          className="text-charcoal dark:text-neutral-200"
-                          style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }}
-                        >
+                        <Text className="text-charcoal dark:text-neutral-200" style={manropeStyle(14, "semibold")}>
                           {s.sharedTryAgain}
                         </Text>
                       </Pressable>
@@ -279,17 +252,7 @@ export function WriteReflectionSheet({
 
               {/* Who sees this post, beside the action that publishes it. */}
               <Text
-                style={{
-                  fontFamily: "Manrope_400Regular",
-                  fontSize: 12,
-                  lineHeight: 18,
-                  // A readable tone (about 6:1 and 7:1), not the placeholder's: this line tells the
-                  // writer who can see what they write.
-                  color: helperColor,
-                  marginBottom: 8,
-                  ...textStartStyle(isRTL),
-                  writingDirection: isRTL ? "rtl" : "ltr",
-                }}
+                style={[manropeStyle(12, "regular", { dir: isRTL, lineHeight: 18, color: helperColor }), { marginBottom: 8 }]}
               >
                 {s.reflectionAudiencePublic}
               </Text>
@@ -300,13 +263,9 @@ export function WriteReflectionSheet({
                 onPress={handleSubmit}
                 disabled={!isValid}
                 className="min-h-11 flex-row items-center justify-center gap-2 rounded-full bg-primary-accent px-5 py-2.5 dark:bg-primary-bright"
-                style={({ pressed }) => ({
-                  opacity: !isValid ? 0.5 : pressed ? 0.8 : 1,
-                })}
+                style={({ pressed }) => ({ opacity: !isValid ? 0.5 : pressed ? 0.8 : 1 })}
               >
-                <Text style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14, color: "#FFFFFF" }}>
-                  {s.reflectionSubmit}
-                </Text>
+                <Text style={manropeStyle(14, "semibold", { color: "#FFFFFF" })}>{s.reflectionSubmit}</Text>
               </Pressable>
             </>
           )}

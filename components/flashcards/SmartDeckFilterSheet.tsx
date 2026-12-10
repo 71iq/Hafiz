@@ -41,7 +41,7 @@ import {
   type BuiltInDeckFilter,
   type SmartDeckId,
 } from "@/lib/fsrs/smart-decks";
-import { textStartStyle, textEndStyle, inputTextStartStyle } from "@/lib/ui/direction";
+import { manropeStyle, mirroredRowStyle, textEndStyle } from "@/lib/ui/direction";
 
 type Props = {
   visible: boolean;
@@ -339,11 +339,9 @@ export function SmartDeckFilterSheet({ visible, deckId, onClose, onSaved }: Prop
                 >
                   <Text
                     numberOfLines={1}
-                    style={{
-                      fontFamily: selected ? "Manrope_600SemiBold" : "Manrope_500Medium",
-                      fontSize: 13,
+                    style={manropeStyle(13, selected ? "semibold" : "medium", {
                       color: selected ? "#fff" : isDark ? "#a3a3a3" : "#6e5a47",
-                    }}
+                    })}
                   >
                     {tab.label}
                   </Text>
@@ -364,12 +362,7 @@ export function SmartDeckFilterSheet({ visible, deckId, onClose, onSaved }: Prop
             <Card elevation="low" className="p-5">
               <Text
                 className="text-charcoal dark:text-neutral-200"
-                style={{
-                  fontFamily: "Manrope_600SemiBold",
-                  fontSize: 15,
-                  ...textStartStyle(isRTL),
-                  writingDirection: isRTL ? "rtl" : "ltr",
-                }}
+                style={manropeStyle(15, "semibold", { dir: isRTL })}
               >
                 {s.smartDeckFilterAllDesc}
               </Text>
@@ -382,7 +375,6 @@ export function SmartDeckFilterSheet({ visible, deckId, onClose, onSaved }: Prop
               names={selectedSurahs.size > 0 ? summaryNames(surahSummary) : null}
               error={scopeError}
               actionLabel={selectedSurahs.size > 0 ? s.deckChangeSurahs : s.flashcardsSelectSurahs}
-              isRTL={isRTL}
               onPress={() => setSurahSelectorOpen(true)}
             />
           )}
@@ -392,10 +384,8 @@ export function SmartDeckFilterSheet({ visible, deckId, onClose, onSaved }: Prop
               <SelectAllClearRow
                 onSelectAll={() => setSelectedJuz(new Set(JUZ_NUMBERS))}
                 onClear={() => setSelectedJuz(new Set())}
-                isRTL={isRTL}
-                s={s}
               />
-              <View className="flex-wrap gap-3" style={{ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row" }}>
+              <View className="flex-wrap gap-3" style={mirroredRowStyle(isRTL)}>
                 {JUZ_NUMBERS.map((n) => (
                   <NumberChip
                     key={n}
@@ -408,7 +398,7 @@ export function SmartDeckFilterSheet({ visible, deckId, onClose, onSaved }: Prop
                 ))}
               </View>
               {selectedJuz.size > 0 ? (
-                <ScopeSummaryCard heading={juzSummary.size} names={summaryNames(juzSummary)} isRTL={isRTL} />
+                <ScopeSummaryCard heading={juzSummary.size} names={summaryNames(juzSummary)} />
               ) : scopeError ? (
                 <InlineMessage text={scopeError} isRTL={isRTL} tone="error" />
               ) : null}
@@ -432,12 +422,8 @@ export function SmartDeckFilterSheet({ visible, deckId, onClose, onSaved }: Prop
         <OverlayFooter isRTL={isRTL}>
           <View className="w-full gap-3">
             {saveError ? <InlineMessage text={saveError} isRTL={isRTL} tone="error" /> : null}
-            <Button onPress={handleSave} disabled={!canSave} className="w-full">
-              {saving ? (
-                <ActivityIndicator color="#fff" size="small" />
-              ) : (
-                <Text style={{ fontFamily: "Manrope_600SemiBold", fontSize: 16, color: "#fff" }}>{s.deckSettingsSave}</Text>
-              )}
+            <Button onPress={handleSave} disabled={!canSave} className="w-full" label={saving ? undefined : s.deckSettingsSave}>
+              {saving ? <ActivityIndicator color="#fff" size="small" /> : undefined}
             </Button>
           </View>
         </OverlayFooter>
@@ -451,10 +437,6 @@ export function SmartDeckFilterSheet({ visible, deckId, onClose, onSaved }: Prop
         invalidSurahs={invalidSurahs}
         selectedLabel={selectedLabel}
         isPhone={isPhone}
-        isDark={isDark}
-        isRTL={isRTL}
-        language={language}
-        s={s}
         onSetSelected={setSurahSelected}
         onRangePress={setRangeTarget}
         onClose={() => setSurahSelectorOpen(false)}
@@ -476,10 +458,6 @@ export function SmartDeckFilterSheet({ visible, deckId, onClose, onSaved }: Prop
           from: `${s.flashcardsFrom} ${s.reflectionAyahLabel}`,
           to: `${s.flashcardsTo} ${s.reflectionAyahLabel}`,
         }}
-        language={language}
-        isDark={isDark}
-        isRTL={isRTL}
-        s={s}
         onChange={(field, value) => {
           if (rangeTarget) updateSurahRange(rangeTarget.number, field, value);
         }}
@@ -495,76 +473,56 @@ function ScopeSummaryCard({
   names,
   error,
   actionLabel,
-  isRTL,
   onPress,
 }: {
   heading: string;
   names: string | null;
   error?: string | null;
   actionLabel?: string;
-  isRTL: boolean;
   onPress?: () => void;
 }) {
+  const { isRTL } = useSettings();
   return (
     <Card elevation="low" className="p-4">
       <View className={`items-center gap-4 ${isRTL ? "flex-row-reverse" : "flex-row"}`} style={{ direction: "ltr", flexWrap: "wrap" }}>
         <View className="flex-1 gap-1" style={{ minWidth: 180 }}>
-          <Text
-            className="text-charcoal dark:text-neutral-200"
-            style={{ fontFamily: "Manrope_600SemiBold", fontSize: 15, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-          >
+          <Text className="text-charcoal dark:text-neutral-200" style={manropeStyle(15, "semibold", { dir: isRTL })}>
             {heading}
           </Text>
           {names ? (
-            <Text
-              className="text-warm-500 dark:text-neutral-400"
-              style={{ fontFamily: "Manrope_400Regular", fontSize: 13, lineHeight: 20, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-            >
+            <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(13, "regular", { dir: isRTL, lineHeight: 20 })}>
               {names}
             </Text>
           ) : null}
           {error ? <InlineMessage text={error} isRTL={isRTL} tone="error" /> : null}
         </View>
-        {onPress && actionLabel ? (
-          <Button onPress={onPress} size="sm" className="shrink-0 px-5">
-            <Text className="text-white" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>
-              {actionLabel}
-            </Text>
-          </Button>
-        ) : null}
+        {onPress && actionLabel ? <Button onPress={onPress} size="sm" className="shrink-0 px-5" label={actionLabel} /> : null}
       </View>
     </Card>
   );
 }
 
-function SelectAllClearRow({
-  onSelectAll,
-  onClear,
-  isRTL,
-  s,
-}: {
-  onSelectAll: () => void;
-  onClear: () => void;
-  isRTL: boolean;
-  s: UIStrings;
-}) {
-  const link = (label: string, onPress: () => void) => (
-    <Pressable
-      key={label}
-      onPress={onPress}
-      accessibilityRole="button"
-      className="min-h-11 justify-center rounded-full px-3"
-      style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
-    >
-      <Text className="text-primary-accent dark:text-primary-bright" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>
-        {label}
-      </Text>
-    </Pressable>
-  );
+function SelectAllClearRow({ onSelectAll, onClear }: { onSelectAll: () => void; onClear: () => void }) {
+  const { isRTL } = useSettings();
+  const s = useStrings();
   return (
-    <View className="gap-1" style={{ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row" }}>
-      {link(s.deckScopeSelectAll, onSelectAll)}
-      {link(s.deckScopeClear, onClear)}
+    <View className="gap-1" style={mirroredRowStyle(isRTL)}>
+      {([
+        [s.deckScopeSelectAll, onSelectAll],
+        [s.deckScopeClear, onClear],
+      ] as const).map(([label, onPress]) => (
+        <Pressable
+          key={label}
+          onPress={onPress}
+          accessibilityRole="button"
+          className="min-h-11 justify-center rounded-full px-3"
+          style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+        >
+          <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(13, "semibold")}>
+            {label}
+          </Text>
+        </Pressable>
+      ))}
     </View>
   );
 }
@@ -577,10 +535,6 @@ function SurahSelectorSheet({
   invalidSurahs,
   selectedLabel,
   isPhone,
-  isDark,
-  isRTL,
-  language,
-  s,
   onSetSelected,
   onRangePress,
   onClose,
@@ -592,14 +546,12 @@ function SurahSelectorSheet({
   invalidSurahs: number[];
   selectedLabel: string;
   isPhone: boolean;
-  isDark: boolean;
-  isRTL: boolean;
-  language: Language;
-  s: UIStrings;
   onSetSelected: (surahs: number[], selected: boolean) => void;
   onRangePress: (surah: ScopeSurah) => void;
   onClose: () => void;
 }) {
+  const { isDark, isRTL } = useSettings();
+  const s = useStrings();
   const [query, setQuery] = useState("");
   const scrollRef = useRef<ScrollView>(null);
   const scrolledRef = useRef(false);
@@ -619,7 +571,7 @@ function SurahSelectorSheet({
       <View className="gap-2 px-5 pb-2">
         <View
           className="items-center gap-2 rounded-2xl bg-surface-low px-4 dark:bg-surface-dark-low"
-          style={{ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row" }}
+          style={mirroredRowStyle(isRTL)}
         >
           <Search size={17} color={isDark ? "#737373" : "#8B8178"} />
           <TextInput
@@ -630,14 +582,12 @@ function SurahSelectorSheet({
             placeholderTextColor={isDark ? "#737373" : "#8B8178"}
             autoCorrect={false}
             className="min-h-11 flex-1 py-2 text-charcoal dark:text-neutral-100"
-            style={{ fontFamily: "Manrope_400Regular", fontSize: 14, ...inputTextStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
+            style={manropeStyle(14, "regular", { dir: isRTL, input: true })}
           />
         </View>
         <SelectAllClearRow
           onSelectAll={() => onSetSelected(visibleSurahs.map((surah) => surah.number), true)}
           onClear={() => onSetSelected([...selectedSurahs], false)}
-          isRTL={isRTL}
-          s={s}
         />
       </View>
       <OverlayBody
@@ -648,7 +598,7 @@ function SurahSelectorSheet({
         {visibleSurahs.length === 0 ? (
           <Text
             className="py-6 text-center text-warm-500 dark:text-neutral-400"
-            style={{ fontFamily: "Manrope_500Medium", fontSize: 14, writingDirection: isRTL ? "rtl" : "ltr" }}
+            style={manropeStyle(14, "medium", { dir: isRTL, align: "center" })}
           >
             {s.deckScopeNoSurahMatch}
           </Text>
@@ -660,10 +610,6 @@ function SurahSelectorSheet({
               selected={selectedSurahs.has(surah.number)}
               invalid={invalidSurahs.includes(surah.number)}
               onToggle={() => onSetSelected([surah.number], !selectedSurahs.has(surah.number))}
-              isDark={isDark}
-              isRTL={isRTL}
-              language={language}
-              s={s}
               range={selectedSurahRanges[surah.number] ?? { from: "1", to: String(surah.ayah_count) }}
               onRangePress={() => onRangePress(surah)}
               // Opening with an invalid range scrolls to its row once, so the highlighted row is in view.
@@ -681,22 +627,22 @@ function SurahSelectorSheet({
         )}
       </OverlayBody>
       <OverlayFooter isRTL={isRTL}>
-        <Button onPress={onClose} className="w-full">
-          <Text className="text-white" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 15 }}>
-            {s.deckAyahRangeDone}
-          </Text>
-        </Button>
+        <Button onPress={onClose} className="w-full" label={s.deckAyahRangeDone} />
       </OverlayFooter>
     </ResponsiveSheet>
   );
 }
 
+const SMART_DECK_TITLE_KEYS: Record<SmartDeckId, keyof UIStrings> = {
+  [SMART_DECK_IDS.retention]: "smartDeckRetentionTitle",
+  [SMART_DECK_IDS.mutashabihat]: "smartDeckMutashabihatTitle",
+  [SMART_DECK_IDS.similarTails]: "smartDeckSimilarTailsTitle",
+  [SMART_DECK_IDS.qiraat]: "smartDeckQiraatTitle",
+  [SMART_DECK_IDS.reasonsOfRevelation]: "smartDeckReasonsTitle",
+};
+
 function getSmartDeckTitle(deckId: SmartDeckId, s: UIStrings): string {
-  if (deckId === SMART_DECK_IDS.retention) return s.smartDeckRetentionTitle;
-  if (deckId === SMART_DECK_IDS.mutashabihat) return s.smartDeckMutashabihatTitle;
-  if (deckId === SMART_DECK_IDS.similarTails) return s.smartDeckSimilarTailsTitle;
-  if (deckId === SMART_DECK_IDS.qiraat) return s.smartDeckQiraatTitle;
-  return s.smartDeckReasonsTitle;
+  return s[SMART_DECK_TITLE_KEYS[deckId] ?? "smartDeckReasonsTitle"];
 }
 
 function SurahFilterItem({
@@ -704,10 +650,6 @@ function SurahFilterItem({
   selected,
   invalid,
   onToggle,
-  isDark,
-  isRTL,
-  language,
-  s,
   range,
   onRangePress,
   onLayoutY,
@@ -716,14 +658,13 @@ function SurahFilterItem({
   selected: boolean;
   invalid: boolean;
   onToggle: () => void;
-  isDark: boolean;
-  isRTL: boolean;
-  language: Language;
-  s: UIStrings;
   range: RangeText;
   onRangePress: () => void;
   onLayoutY?: (y: number) => void;
 }) {
+  const { isDark, isRTL } = useSettings();
+  const s = useStrings();
+  const language: Language = isRTL ? "ar" : "en";
   const parsed = validateRangeText(range, surah.ayah_count);
   const rangeLabel = !parsed.ok
     ? interpolate(s.deckScopeAyahRange, { range: `${range.from}-${range.to}` })
@@ -758,33 +699,22 @@ function SurahFilterItem({
           {selected ? (
             <Check size={14} color="#fff" />
           ) : (
-            <Text style={{ fontFamily: "Manrope_600SemiBold", fontSize: 11, color: isDark ? "#a3a3a3" : "#8B8178" }}>
+            <Text style={manropeStyle(11, "semibold", { color: isDark ? "#a3a3a3" : "#8B8178" })}>
               {formatNumber(surah.number, language)}
             </Text>
           )}
         </View>
         <View className="flex-1" style={{ minWidth: 0 }}>
-          <Text
-            className="text-charcoal dark:text-neutral-200"
-            style={{ fontFamily: "Manrope_500Medium", fontSize: language === "ar" ? 16 : 14, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-          >
+          <Text className="text-charcoal dark:text-neutral-200" style={manropeStyle(language === "ar" ? 16 : 14, "medium", { dir: isRTL })}>
             {title}
           </Text>
-          <Text
-            className="text-warm-400 dark:text-neutral-500"
-            style={{ fontFamily: "Manrope_400Regular", fontSize: 12, ...textStartStyle(isRTL) }}
-          >
+          <Text className="text-warm-400 dark:text-neutral-500" style={manropeStyle(12, "regular", { dir: isRTL })}>
             {formatAyahs(surah.ayah_count, language)}
           </Text>
         </View>
         <Text
           className="text-charcoal dark:text-neutral-300"
-          style={{
-            fontFamily: "Manrope_400Regular",
-            fontSize: language === "ar" ? 13 : 16,
-            writingDirection: language === "ar" ? "ltr" : "rtl",
-            ...textEndStyle(isRTL),
-          }}
+          style={[manropeStyle(language === "ar" ? 13 : 16, "regular", { dir: language !== "ar", align: "none" }), textEndStyle(isRTL)]}
         >
           {hint}
         </Text>
@@ -802,7 +732,7 @@ function SurahFilterItem({
             <Text
               className={invalid ? "text-red-600 dark:text-red-400" : "text-primary-accent dark:text-primary-bright"}
               numberOfLines={1}
-              style={{ fontFamily: "Manrope_600SemiBold", fontSize: 12, textAlign: "center", writingDirection: isRTL ? "rtl" : "ltr" }}
+              style={manropeStyle(12, "semibold", { dir: isRTL, align: "center" })}
             >
               {rangeLabel}
             </Text>
@@ -818,10 +748,6 @@ function SurahRangeEditor({
   surah,
   range,
   rangeLabels,
-  language,
-  isDark,
-  isRTL,
-  s,
   onChange,
   onClose,
 }: {
@@ -829,13 +755,12 @@ function SurahRangeEditor({
   surah: ScopeSurah | null;
   range: RangeText | null;
   rangeLabels: { from: string; to: string };
-  language: Language;
-  isDark: boolean;
-  isRTL: boolean;
-  s: UIStrings;
   onChange: (field: keyof RangeText, value: string) => void;
   onClose: () => void;
 }) {
+  const { isDark, isRTL } = useSettings();
+  const s = useStrings();
+  const language: Language = isRTL ? "ar" : "en";
   const result = surah && range ? validateRangeText(range, surah.ayah_count) : null;
   const count = surah ? formatNumber(surah.ayah_count, language) : "";
   const error =
@@ -857,39 +782,33 @@ function SurahRangeEditor({
         {range ? (
           <View className="gap-2">
             <View className="gap-3" style={{ flexDirection: isRTL ? "row-reverse" : "row" }}>
-              <RangeInput
-                label={rangeLabels.from}
-                value={range.from}
-                placeholder={placeholder}
-                invalid={!!error}
-                onChangeText={(value) => onChange("from", value)}
-                isDark={isDark}
-                isRTL={isRTL}
-              />
-              <RangeInput
-                label={rangeLabels.to}
-                value={range.to}
-                placeholder={placeholder}
-                invalid={!!error}
-                onChangeText={(value) => onChange("to", value)}
-                isDark={isDark}
-                isRTL={isRTL}
-              />
+              {(["from", "to"] as const).map((field) => (
+                <View key={field} className="flex-1">
+                  <TextInput
+                    value={range[field]}
+                    onChangeText={(value) => onChange(field, value)}
+                    accessibilityLabel={rangeLabels[field]}
+                    placeholder={placeholder}
+                    keyboardType="number-pad"
+                    className={`bg-surface-high dark:bg-surface-dark-high rounded-xl px-4 py-3 text-charcoal dark:text-neutral-200 ${
+                      error ? "border border-red-600 dark:border-red-400" : ""
+                    }`}
+                    style={manropeStyle(15, "medium", { dir: isRTL, input: true })}
+                    placeholderTextColor={isDark ? "#737373" : "#8B8178"}
+                  />
+                </View>
+              ))}
             </View>
-            {error ? (
-              <InlineMessage text={error} isRTL={isRTL} tone="error" />
-            ) : (
-              <InlineMessage text={interpolate(s.deckScopeRangeHelper, { n: count })} isRTL={isRTL} tone="hint" />
-            )}
+            <InlineMessage
+              text={error ?? interpolate(s.deckScopeRangeHelper, { n: count })}
+              isRTL={isRTL}
+              tone={error ? "error" : "hint"}
+            />
           </View>
         ) : null}
       </OverlayBody>
       <OverlayFooter isRTL={isRTL}>
-        <Button onPress={onClose} disabled={!!error} className="w-full">
-          <Text className="text-white" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 15 }}>
-            {s.deckAyahRangeDone}
-          </Text>
-        </Button>
+        <Button onPress={onClose} disabled={!!error} className="w-full" label={s.deckAyahRangeDone} />
       </OverlayFooter>
     </ResponsiveSheet>
   );
@@ -903,41 +822,6 @@ function initialRangeState(rows: ScopeSurah[], surahs: number[], ranges?: ScopeR
       const range = rangeBySurah.get(surahNumber);
       return [surahNumber, { from: String(range?.ayahStart ?? 1), to: String(range?.ayahEnd ?? surah?.ayah_count ?? 1) }];
     }),
-  );
-}
-
-function RangeInput({
-  label,
-  value,
-  placeholder,
-  invalid,
-  onChangeText,
-  isDark,
-  isRTL,
-}: {
-  label: string;
-  value: string;
-  placeholder: string;
-  invalid: boolean;
-  onChangeText: (text: string) => void;
-  isDark: boolean;
-  isRTL: boolean;
-}) {
-  return (
-    <View className="flex-1">
-      <TextInput
-        value={value}
-        onChangeText={onChangeText}
-        accessibilityLabel={label}
-        placeholder={placeholder}
-        keyboardType="number-pad"
-        className={`bg-surface-high dark:bg-surface-dark-high rounded-xl px-4 py-3 text-charcoal dark:text-neutral-200 ${
-          invalid ? "border border-red-600 dark:border-red-400" : ""
-        }`}
-        style={{ fontFamily: "Manrope_500Medium", fontSize: 15, ...inputTextStartStyle(isRTL) }}
-        placeholderTextColor={isDark ? "#737373" : "#8B8178"}
-      />
-    </View>
   );
 }
 
@@ -965,13 +849,7 @@ function NumberChip({
       }`}
       style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.95 : 1 }] })}
     >
-      <Text
-        style={{
-          fontFamily: selected ? "Manrope_700Bold" : "Manrope_500Medium",
-          fontSize: 16,
-          color: selected ? "#fff" : isDark ? "#a3a3a3" : "#6e5a47",
-        }}
-      >
+      <Text style={manropeStyle(16, selected ? "bold" : "medium", { color: selected ? "#fff" : isDark ? "#a3a3a3" : "#6e5a47" })}>
         {label}
       </Text>
     </Pressable>

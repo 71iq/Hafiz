@@ -19,9 +19,11 @@ import { useSettings } from "@/lib/settings/context";
 import { SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
 import { useRouter, type Href } from "expo-router";
 import { ArrowLeft, ArrowRight, Languages } from "lucide-react-native";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, ScrollView, StatusBar, Text, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { manropeStyle } from "@/lib/ui/direction";
+import { useAsyncValue } from "@/lib/ui/use-async-load";
 
 /**
  * The first route for a new install (5.1): a welcome, then the hifz setup (goal, memorized portion,
@@ -40,17 +42,13 @@ function OnboardingInner() {
   const { width } = useWindowDimensions();
   const [profile, setProfile] = useState<HabitProfile | null>(null);
   const [address, setAddress] = useState<AddressForm | null>(null);
-  const [addressAvailable, setAddressAvailable] = useState(false);
-  useEffect(() => {
-    let current = true;
-    setAddressAvailable(false);
-    if (uiLanguage === "ar") {
-      void readAddressForm(db).then(({ chosen }) => {
-        if (current) setAddressAvailable(!chosen);
-      }).catch(() => {});
-    }
-    return () => { current = false; };
-  }, [db, uiLanguage]);
+  const addressAvailable = useAsyncValue(
+    uiLanguage === "ar" ? "ar" : null,
+    () => readAddressForm(db).then(({ chosen }) => !chosen),
+    false,
+    undefined,
+    db,
+  );
   const [completing, setCompleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** Start was pressed on the setup step, and the resolver is choosing the first session. */
@@ -141,14 +139,7 @@ function OnboardingInner() {
         })}
       >
         <Languages size={16} color={accentColor} />
-        <Text
-          style={{
-            color: textPrimary,
-            fontFamily: "Manrope_600SemiBold",
-            fontSize: 14,
-            writingDirection: otherLanguage === "ar" ? "rtl" : "ltr",
-          }}
-        >
+        <Text style={manropeStyle(14, "semibold", { dir: otherLanguage === "ar", align: "none", color: textPrimary })}>
           {otherLanguage === "ar" ? "العربية" : "English"}
         </Text>
       </Pressable>
@@ -159,7 +150,7 @@ function OnboardingInner() {
     <View style={{ flex: 1, justifyContent: "center", gap: 28 }}>
       <View style={{ alignItems: "center", gap: 12 }}>
         {showZayt && <ZaytAnimation tier="M" height={144} animation="A04" presentationId="onboarding:welcome" />}
-        <Text style={{ color: textPrimary, fontFamily: "Manrope_600SemiBold", fontSize: 16, lineHeight: 24, textAlign: "center", writingDirection: dir }}>
+        <Text style={manropeStyle(16, "semibold", { dir, align: "center", lineHeight: 24, color: textPrimary })}>
           {showZayt && habitSettings?.zaytTalks !== false ? s["ob.hello"] : s["ob.hello.plain"]}
         </Text>
       </View>
@@ -176,16 +167,7 @@ function OnboardingInner() {
         >
           {s.onboardingWelcome}
         </Text>
-        <Text
-          style={{
-            color: textMuted,
-            fontFamily: "Manrope_400Regular",
-            fontSize: 16,
-            lineHeight: 24,
-            textAlign: "center",
-            writingDirection: dir,
-          }}
-        >
+        <Text style={manropeStyle(16, "regular", { dir, align: "center", lineHeight: 24, color: textMuted })}>
           {s.onboardingSubtitle}
         </Text>
       </View>
@@ -198,7 +180,7 @@ function OnboardingInner() {
   const errorText = (message: string) => (
     <Text
       accessibilityRole="alert"
-      style={{ color: isDark ? "#f87171" : "#b91c1c", fontFamily: "Manrope_600SemiBold", fontSize: 13, lineHeight: 19, textAlign: "center", writingDirection: dir }}
+      style={manropeStyle(13, "semibold", { dir, align: "center", lineHeight: 19, color: isDark ? "#f87171" : "#b91c1c" })}
     >
       {message}
     </Text>
@@ -315,7 +297,7 @@ function OnboardingInner() {
               <ForwardIcon size={18} color="#FFFFFF" />
               <Text
                 className="text-white"
-                style={{ flexShrink: 1, fontFamily: "Manrope_700Bold", fontSize: 16, lineHeight: 22, textAlign: "center", writingDirection: dir }}
+                style={[manropeStyle(16, "bold", { dir, align: "center", lineHeight: 22 }), { flexShrink: 1 }]}
               >
                 {s.onboardingGetStarted}
               </Text>
@@ -338,7 +320,7 @@ function OnboardingInner() {
               hitSlop={8}
               style={({ pressed }) => ({ minHeight: 44, alignItems: "center", justifyContent: "center", opacity: completing ? 0.5 : pressed ? 0.72 : 1 })}
             >
-              <Text style={{ color: textMuted, fontFamily: "Manrope_600SemiBold", fontSize: 14, textAlign: "center", writingDirection: dir }}>
+              <Text style={manropeStyle(14, "semibold", { dir, align: "center", color: textMuted })}>
                 {s.onboardingSkipForNow}
               </Text>
             </Pressable>

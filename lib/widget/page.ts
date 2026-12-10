@@ -9,13 +9,14 @@ import type { DayClock } from "@/lib/notifications/clock";
 import { prayerLabel } from "@/lib/notifications/templates";
 import type { PrayerName } from "@/lib/prayer/times";
 import { joinSentences, keepNumbersTogether, planAt, type WidgetPlanFacts } from "@/lib/widget/copy";
-import { utf8Length, WidgetTimelineError } from "@/lib/widget/schema";
+import {
+  createWidgetTimelineSchema,
+  serializeCheckedTimeline,
+  widgetInstant,
+  widgetText,
+} from "@/lib/widget/schema";
 import {
   WIDGET_MAX_BYTES,
-  WIDGET_MAX_ENTRIES,
-  WIDGET_MAX_INSTANT,
-  WIDGET_MAX_SPAN_MS,
-  WIDGET_MIN_INSTANT,
   WIDGET_TAPS,
   type WidgetColors,
   type WidgetEntryTap,
@@ -240,69 +241,18 @@ export function buildPageWidgetTimeline(main: WidgetTimeline, input: PageWidgetI
 }
 
 // The same rules as lib/widget/schema.ts, for this smaller contract.
-const CONTROL_CHARACTER = /[\u0000-\u001F\u007F]/;
-const instant = z.number().int().min(WIDGET_MIN_INSTANT).max(WIDGET_MAX_INSTANT);
-function text(max: number) {
-  return z
-    .string()
-    .min(1)
-    .max(max)
-    .refine((value) => !CONTROL_CHARACTER.test(value), "control character");
-}
-const COLOR = z.string().regex(/^#[0-9A-F]{6}$/);
-
-const pageWidgetTimelineSchema = z
-  .strictObject({
-    version: z.literal(PAGE_WIDGET_VERSION),
-    generatedAt: instant,
-    expiresAt: instant,
-    timeZone: z
-      .string()
-      .min(1)
-      .max(64)
-      .regex(/^[A-Za-z0-9_+\-/:]+$/),
-    language: z.enum(["en", "ar"]),
-    direction: z.enum(["ltr", "rtl"]),
-    colorMode: z.enum(["fixed", "system"]),
-    colors: z
-      .strictObject({ surface: COLOR, textPrimary: COLOR, textSecondary: COLOR, accent: COLOR, accentText: COLOR })
-      .nullable(),
-    entries: z
-      .array(
-        z.strictObject({
-          startsAt: instant,
-          title: text(PAGE_WIDGET_TITLE_MAX),
-          detail: text(PAGE_WIDGET_DETAIL_MAX).nullable(),
-          contentDescription: text(400),
-          tap: z.enum(WIDGET_TAPS),
-        }),
-      )
-      .min(1)
-      .max(WIDGET_MAX_ENTRIES),
-  })
-  .superRefine((timeline, context) => {
-    const issue = (message: string) => context.addIssue({ code: "custom", message });
-    if (timeline.direction !== (timeline.language === "ar" ? "rtl" : "ltr")) issue("direction");
-    if ((timeline.colorMode === "fixed") !== (timeline.colors !== null)) issue("colors");
-    const { entries } = timeline;
-    if (entries.length === 0) return;
-    if (entries[0].startsAt !== timeline.generatedAt) issue("first entry");
-    for (let index = 1; index < entries.length; index += 1) {
-      if (entries[index].startsAt <= entries[index - 1].startsAt) issue("order");
-    }
-    if (timeline.expiresAt <= entries[entries.length - 1].startsAt) issue("expiry");
-    if (timeline.expiresAt - timeline.generatedAt > WIDGET_MAX_SPAN_MS) issue("span");
-  });
+const pageWidgetTimelineSchema = createWidgetTimelineSchema(
+  PAGE_WIDGET_VERSION,
+  z.strictObject({
+    startsAt: widgetInstant,
+    title: widgetText(1, PAGE_WIDGET_TITLE_MAX),
+    detail: widgetText(1, PAGE_WIDGET_DETAIL_MAX).nullable(),
+    contentDescription: widgetText(1, 400),
+    tap: z.enum(WIDGET_TAPS),
+  }),
+);
 
 /** Validates the content widget's timeline and returns its JSON, or throws WidgetTimelineError. */
 export function serializePageWidgetTimeline(timeline: PageWidgetTimeline): string {
-  const parsed = pageWidgetTimelineSchema.safeParse(timeline);
-  if (!parsed.success) {
-    throw new WidgetTimelineError(
-      `Invalid page widget timeline: ${parsed.error.issues.map((issue) => issue.message).join(", ")}`,
-    );
-  }
-  const json = JSON.stringify(timeline);
-  if (utf8Length(json) > PAGE_WIDGET_MAX_BYTES) throw new WidgetTimelineError("Page widget timeline is too large");
-  return json;
+  return serializeCheckedTimeline(pageWidgetTimelineSchema, timeline, "page widget timeline", PAGE_WIDGET_MAX_BYTES);
 }

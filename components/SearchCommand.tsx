@@ -49,7 +49,7 @@ import {
 import { distinctRoots, isSingleArabicWord, planSearchQuery, spacedRoot } from "@/lib/search/query-plan";
 import { normalizeReferenceInput, SURAH_AYAH_COUNTS } from "@/lib/search/reference";
 import { surahTransliteration, type SurahSearchFields } from "@/lib/search/surah-match";
-import { textStartStyle, inputTextStartStyle } from "@/lib/ui/direction";
+import { inputTextStartStyle, manropeStyle, mirroredRowStyle } from "@/lib/ui/direction";
 
 // An expanded lemma renders inside one list item, so a common lemma shows its occurrences in pages.
 const LEMMA_OCCURRENCES_PAGE = 30;
@@ -574,10 +574,17 @@ export function SearchCommand({ visible, onClose, onNavigateToAyah, initialQuery
   // The overlay pads its window below the status bar, so a phone sheet must leave insets.top free
   // or its fixed height pushes the header under the status bar.
   const modalHeight = isPhone ? Math.min(height - insets.top - 8, 900) : Math.min(height - 48, 760);
-  const rowDirection = { direction: "ltr" as const, flexDirection: isRTL ? ("row-reverse" as const) : ("row" as const) };
+  const rowDirection = mirroredRowStyle(isRTL);
   const resultsEmpty = mode === "text" ? textResults.length === 0 : rootRows.length === 0;
   const trimmedQuery = query.trim();
-  const captionStyle = { fontFamily: "Manrope_500Medium", fontSize: 12, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" } as const;
+  const captionStyle = manropeStyle(12, "medium", { dir: isRTL });
+  const renderBadge = (label: string, accessibilityLabel?: string, pillClass = "px-2 py-0.5") => (
+    <View className={`rounded-full bg-primary-accent/10 dark:bg-primary-bright/10 ${pillClass}`}>
+      <Text className="text-primary-accent dark:text-primary-bright" accessibilityLabel={accessibilityLabel} style={manropeStyle(11, "semibold")}>
+        {label}
+      </Text>
+    </View>
+  );
 
   const switchModeAction =
     mode === "text"
@@ -599,13 +606,10 @@ export function SearchCommand({ visible, onClose, onNavigateToAyah, initialQuery
             style={(state) => [rowDirection, { opacity: state.pressed ? 0.75 : 1 }, focusRing(state, focusColor)]}
           >
             <CornerDownLeft size={16} color={focusColor} />
-            <Text className="text-warm-500 dark:text-neutral-400" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 12 }}>
+            <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(12, "semibold")}>
               {s.homeSearchGoTo}
             </Text>
-            <Text
-              className="flex-1 text-charcoal dark:text-neutral-100"
-              style={{ fontFamily: "Manrope_700Bold", fontSize: 15, ...textStartStyle(isRTL), writingDirection: isRTL ? "rtl" : "ltr" }}
-            >
+            <Text className="flex-1 text-charcoal dark:text-neutral-100" style={manropeStyle(15, "bold", { dir: isRTL })}>
               {row.label}
             </Text>
           </Pressable>
@@ -622,7 +626,7 @@ export function SearchCommand({ visible, onClose, onNavigateToAyah, initialQuery
     if (plan.tooShort) {
       return (
         <View className="flex-1 items-center justify-center px-5">
-          <Text className="text-warm-500 dark:text-neutral-400" style={{ fontFamily: "Manrope_500Medium", fontSize: 14, textAlign: "center" }}>
+          <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(14, "medium", { align: "center" })}>
             {s.searchMinChars}
           </Text>
         </View>
@@ -663,22 +667,16 @@ export function SearchCommand({ visible, onClose, onNavigateToAyah, initialQuery
             contentContainerStyle={{ paddingBottom: 40 }}
             renderItem={({ item: group }) => (
               <View className="mb-2">
-                <View
-                  className="items-center justify-between gap-2 bg-surface-low px-5 py-2 dark:bg-surface-dark-low"
-                  style={rowDirection}
-                >
+                <View className="items-center justify-between gap-2 bg-surface-low px-5 py-2 dark:bg-surface-dark-low" style={rowDirection}>
                   {isRTL ? (
                     <Text
                       className="text-primary-accent dark:text-primary-bright"
-                      style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14, lineHeight: 22, writingDirection: "rtl", paddingHorizontal: 6 }}
+                      style={[manropeStyle(14, "semibold", { dir: true, align: "none", lineHeight: 22 }), { paddingHorizontal: 6 }]}
                     >
                       {group.nameArabic}
                     </Text>
                   ) : (
-                    <Text
-                      className="flex-1 text-primary-accent dark:text-primary-bright"
-                      style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14, lineHeight: 22 }}
-                    >
+                    <Text className="flex-1 text-primary-accent dark:text-primary-bright" style={manropeStyle(14, "semibold", { lineHeight: 22 })}>
                       {`${surahTransliteration(group.surah) ?? group.nameEnglish} (${group.surah})`}
                       <Text className="text-warm-500 dark:text-neutral-400" style={{ fontSize: 12 }}>
                         {"  "}
@@ -686,15 +684,7 @@ export function SearchCommand({ visible, onClose, onNavigateToAyah, initialQuery
                       </Text>
                     </Text>
                   )}
-                  <View className="rounded-full bg-primary-accent/10 px-2 py-0.5 dark:bg-primary-bright/10">
-                    <Text
-                      className="text-primary-accent dark:text-primary-bright"
-                      accessibilityLabel={formatResults(group.results.length, language)}
-                      style={{ fontFamily: "Manrope_600SemiBold", fontSize: 11 }}
-                    >
-                      {formatNumber(group.results.length, language)}
-                    </Text>
-                  </View>
+                  {renderBadge(formatNumber(group.results.length, language), formatResults(group.results.length, language))}
                 </View>
 
                 {group.results.map((r) => {
@@ -713,43 +703,14 @@ export function SearchCommand({ visible, onClose, onNavigateToAyah, initialQuery
                       style={(state) => [{ opacity: state.pressed ? 0.7 : 1 }, focusRing(state, focusColor)]}
                     >
                       <View className="mb-1.5 items-center gap-2" style={rowDirection}>
-                        <View className="px-2 py-0.5 rounded-full bg-primary-accent/10 dark:bg-primary-bright/10">
-                          <Text
-                            className="text-primary-accent dark:text-primary-bright"
-                            style={{ fontFamily: "Manrope_600SemiBold", fontSize: 11 }}
-                          >
-                            {reference}
-                          </Text>
-                        </View>
-                        {page ? (
-                          <Text className="text-warm-500 dark:text-neutral-400" style={{ fontFamily: "Manrope_500Medium", fontSize: 11 }}>
-                            {page}
-                          </Text>
-                        ) : null}
+                        {renderBadge(reference)}
+                        {page ? <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(11, "medium")}>{page}</Text> : null}
                       </View>
-                      <Text
-                        style={{
-                          fontFamily: "Manrope_400Regular",
-                          fontSize: 16,
-                          lineHeight: 30,
-                          writingDirection: "rtl",
-                          textAlign: "right",
-                          color: isDark ? "#d4d4d4" : "#2D2D2D",
-                        }}
-                      >
+                      <Text style={{ ...manropeStyle(16, "regular", { lineHeight: 30, color: isDark ? "#d4d4d4" : "#2D2D2D" }), writingDirection: "rtl", textAlign: "right" }}>
                         {renderSegments(arabic)}
                       </Text>
                       {r.text_en ? (
-                        <Text
-                          className="mt-2 text-warm-600 dark:text-neutral-400"
-                          style={{
-                            fontFamily: "Manrope_400Regular",
-                            fontSize: 14,
-                            lineHeight: 22,
-                            writingDirection: "ltr",
-                            textAlign: "left",
-                          }}
-                        >
+                        <Text className="mt-2 text-warm-600 dark:text-neutral-400" style={{ ...manropeStyle(14, "regular", { lineHeight: 22 }), writingDirection: "ltr", textAlign: "left" }}>
                           {renderSegments(english)}
                         </Text>
                       ) : null}
@@ -766,12 +727,12 @@ export function SearchCommand({ visible, onClose, onNavigateToAyah, initialQuery
       <View className="flex-1">
         <View className="px-5 pb-2" style={{ gap: 8 }}>
           {roots.length === 1 ? (
-            <Text className="text-charcoal dark:text-neutral-200" style={{ ...captionStyle, fontFamily: "Manrope_600SemiBold", fontSize: 13 }}>
+            <Text className="text-charcoal dark:text-neutral-200" style={manropeStyle(13, "semibold", { dir: isRTL })}>
               {interpolate(s.homeSearchRootResolved, { root: spacedRoot(roots[0]) })}
             </Text>
           ) : roots.length > 1 ? (
             <View className="flex-wrap items-center gap-2" style={rowDirection} accessibilityRole="radiogroup" accessibilityLabel={s.homeSearchRootsLabel}>
-              <Text className="text-warm-500 dark:text-neutral-400" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 12 }}>
+              <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(12, "semibold")}>
                 {s.homeSearchRootsLabel}
               </Text>
               {[null, ...roots].map((root) => {
@@ -787,7 +748,7 @@ export function SearchCommand({ visible, onClose, onNavigateToAyah, initialQuery
                   >
                     <Text
                       className={selected ? "text-white dark:text-neutral-950" : "text-charcoal dark:text-neutral-200"}
-                      style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14, writingDirection: root ? "rtl" : isRTL ? "rtl" : "ltr" }}
+                      style={manropeStyle(14, "semibold", { dir: Boolean(root) || isRTL, align: "none" })}
                     >
                       {root ? spacedRoot(root) : s.homeSearchAllRoots}
                     </Text>
@@ -820,39 +781,18 @@ export function SearchCommand({ visible, onClose, onNavigateToAyah, initialQuery
                   accessibilityState={{ expanded: isExpanded }}
                   accessibilityLabel={`${group.lemma}, ${formatPlaces(group.occurrences.length, language)}`}
                   className="min-h-[48px] items-center justify-between bg-surface-low px-5 py-3 dark:bg-surface-dark-low"
-                  style={(state) => [
-                    {
-                      direction: "ltr",
-                      flexDirection: isRTL ? "row-reverse" : "row",
-                      opacity: state.pressed ? 0.8 : 1,
-                    },
-                    focusRing(state, focusColor),
-                  ]}
+                  style={(state) => [rowDirection, { opacity: state.pressed ? 0.8 : 1 }, focusRing(state, focusColor)]}
                 >
                   <View
                     className="items-center gap-2"
                     style={{ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row" }}
                   >
-                    {isExpanded ? (
-                      <ChevronDown size={14} color={tealColor} />
-                    ) : (
-                      <LemmaDisclosureChevron size={14} color={tealColor} />
-                    )}
-                    <Text
-                      className="text-charcoal dark:text-neutral-100"
-                      style={{ fontFamily: "Manrope_700Bold", fontSize: 17, writingDirection: "rtl", paddingHorizontal: 4 }}
-                    >
+                    {isExpanded ? <ChevronDown size={14} color={tealColor} /> : <LemmaDisclosureChevron size={14} color={tealColor} />}
+                    <Text className="text-charcoal dark:text-neutral-100" style={[manropeStyle(17, "bold", { dir: true, align: "none" }), { paddingHorizontal: 4 }]}>
                       {group.lemma}
                     </Text>
                   </View>
-                  <View className="px-2.5 py-1 rounded-full bg-primary-accent/10 dark:bg-primary-bright/10">
-                    <Text
-                      className="text-primary-accent dark:text-primary-bright"
-                      style={{ fontFamily: "Manrope_600SemiBold", fontSize: 11 }}
-                    >
-                      {formatNumber(group.occurrences.length, language)}
-                    </Text>
-                  </View>
+                  {renderBadge(formatNumber(group.occurrences.length, language), undefined, "px-2.5 py-1")}
                 </Pressable>
 
                 {isExpanded &&
@@ -866,36 +806,16 @@ export function SearchCommand({ visible, onClose, onNavigateToAyah, initialQuery
                         accessibilityRole="button"
                         accessibilityLabel={`${isRTL ? occ.name_arabic : occ.name_english}, ${reference}`}
                         className="px-5 py-3"
-                        style={(state) => [
-                          { opacity: state.pressed ? 0.7 : 1, paddingStart: 40 },
-                          focusRing(state, focusColor),
-                        ]}
+                        style={(state) => [{ opacity: state.pressed ? 0.7 : 1, paddingStart: 40 }, focusRing(state, focusColor)]}
                       >
                         <View className="mb-1.5 items-center gap-2" style={rowDirection}>
-                          <View className="px-2 py-0.5 rounded-full bg-primary-accent/10 dark:bg-primary-bright/10">
-                            <Text
-                              className="text-primary-accent dark:text-primary-bright"
-                              style={{ fontFamily: "Manrope_600SemiBold", fontSize: 11 }}
-                            >
-                              {reference}
-                            </Text>
-                          </View>
-                          <Text
-                            className="text-warm-500 dark:text-neutral-400"
-                            style={{ fontFamily: "Manrope_400Regular", fontSize: 11 }}
-                          >
+                          {renderBadge(reference)}
+                          <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(11, "regular")}>
                             {isRTL ? occ.name_arabic : occ.name_english}
                           </Text>
                         </View>
                         <Text
-                          style={{
-                            fontFamily: "Manrope_400Regular",
-                            fontSize: 15,
-                            lineHeight: 28,
-                            writingDirection: "rtl",
-                            textAlign: "right",
-                            color: isDark ? "#d4d4d4" : "#2D2D2D",
-                          }}
+                          style={{ ...manropeStyle(15, "regular", { lineHeight: 28, color: isDark ? "#d4d4d4" : "#2D2D2D" }), writingDirection: "rtl", textAlign: "right" }}
                           numberOfLines={2}
                         >
                           {renderSegments(segments)}
@@ -925,11 +845,7 @@ export function SearchCommand({ visible, onClose, onNavigateToAyah, initialQuery
       {history.length > 0 ? (
         <>
           <View className="items-center justify-between py-1" style={rowDirection}>
-            <Text
-              className="text-warm-600 dark:text-neutral-400"
-              accessibilityRole="header"
-              style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}
-            >
+            <Text className="text-warm-600 dark:text-neutral-400" accessibilityRole="header" style={manropeStyle(13, "semibold")}>
               {s.searchHistory}
             </Text>
             <Pressable
@@ -938,9 +854,7 @@ export function SearchCommand({ visible, onClose, onNavigateToAyah, initialQuery
               className="min-h-[44px] justify-center px-2"
               style={(state) => focusRing(state, focusColor)}
             >
-              <Text style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13, color: focusColor }}>
-                {s.searchClearHistory}
-              </Text>
+              <Text style={manropeStyle(13, "semibold", { color: focusColor })}>{s.searchClearHistory}</Text>
             </Pressable>
           </View>
           <FlatList
@@ -959,19 +873,11 @@ export function SearchCommand({ visible, onClose, onNavigateToAyah, initialQuery
                   style={(state) => [rowDirection, { opacity: state.pressed ? 0.7 : 1 }, focusRing(state, focusColor)]}
                 >
                   <Clock size={14} color={mutedColor} />
-                  <Text
-                    className="text-charcoal dark:text-neutral-200 flex-1"
-                    style={{
-                      fontFamily: "Manrope_500Medium",
-                      fontSize: 15,
-                      writingDirection: isRTL ? "rtl" : "ltr",
-                      ...textStartStyle(isRTL),
-                    }}
-                  >
+                  <Text className="text-charcoal dark:text-neutral-200 flex-1" style={manropeStyle(15, "medium", { dir: isRTL })}>
                     {item.query}
                   </Text>
                   <View className="px-2 py-0.5 rounded-full bg-surface-high dark:bg-surface-dark-high">
-                    <Text className="text-warm-600 dark:text-neutral-400" style={{ fontFamily: "Manrope_500Medium", fontSize: 11 }}>
+                    <Text className="text-warm-600 dark:text-neutral-400" style={manropeStyle(11, "medium")}>
                       {item.mode === "root" ? s.searchRootMode : s.searchTextMode}
                     </Text>
                   </View>
@@ -994,16 +900,10 @@ export function SearchCommand({ visible, onClose, onNavigateToAyah, initialQuery
       ) : (
         <View className="flex-1 items-center justify-center px-2" style={{ paddingBottom: 18, gap: 10 }}>
           <Search size={40} color={isDark ? "#404040" : "#DFD9D1"} />
-          <Text
-            className="text-warm-600 dark:text-neutral-400"
-            style={{ fontFamily: "Manrope_500Medium", fontSize: 14, lineHeight: 21, textAlign: "center", writingDirection: isRTL ? "rtl" : "ltr" }}
-          >
+          <Text className="text-warm-600 dark:text-neutral-400" style={manropeStyle(14, "medium", { dir: isRTL, align: "center", lineHeight: 21 })}>
             {s.homeSearchHint}
           </Text>
-          <Text
-            className="text-warm-500 dark:text-neutral-500"
-            style={{ fontFamily: "Manrope_500Medium", fontSize: 13, textAlign: "center", writingDirection: isRTL ? "rtl" : "ltr" }}
-          >
+          <Text className="text-warm-500 dark:text-neutral-500" style={manropeStyle(13, "medium", { dir: isRTL, align: "center" })}>
             {mode === "text" ? s.homeSearchExamplesText : s.homeSearchExamplesRoot}
           </Text>
         </View>

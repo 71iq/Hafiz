@@ -3,7 +3,7 @@ import { toArabicNumber } from "@/lib/arabic";
 import { useSettings } from "@/lib/settings/context";
 import { interpolate, useStrings } from "@/lib/i18n/useStrings";
 import { JuzNameText } from "./JuzNameText";
-import { textStartStyle } from "@/lib/ui/direction";
+import { manropeStyle } from "@/lib/ui/direction";
 
 type Props = {
   surahName: string | null;
@@ -39,12 +39,7 @@ export function MushafIndicator({ surahName, juz, onOpenSurah, onOpenJuz }: Prop
       >
         <Text
           className="text-warm-500 dark:text-neutral-400"
-          style={{
-            fontFamily: "Manrope_500Medium",
-            fontSize: 12,
-            ...textStartStyle(isRTL),
-            writingDirection: isRTL ? "rtl" : "ltr",
-          }}
+          style={manropeStyle(12, "medium", { dir: isRTL })}
           numberOfLines={1}
         >
           {surahName ? `${s.tabSurah} ${surahName}` : ""}
@@ -62,10 +57,7 @@ export function MushafIndicator({ surahName, juz, onOpenSurah, onOpenJuz }: Prop
           enabled={isRTL}
           fallback={juzText}
           className="text-warm-500 dark:text-neutral-400"
-          style={{
-            fontFamily: "Manrope_500Medium",
-            fontSize: 12,
-          }}
+          style={manropeStyle(12, "medium")}
           glyphStyle={{
             fontSize: 17,
             lineHeight: 20,

@@ -121,14 +121,16 @@ export function splitTodayQueue(
   };
 }
 
-export type DueCardsForReviewOptions = number | {
-  limit?: number;
-  newCardsLimit?: number;
-  newReviewOrder?: NewReviewOrder;
-  reviewSortOrder?: ReviewSortOrder;
-  newCardSortOrder?: NewCardSortOrder;
-  dueUntil?: string;
-};
+export type DueCardsForReviewOptions =
+  | number
+  | {
+      limit?: number;
+      newCardsLimit?: number;
+      newReviewOrder?: NewReviewOrder;
+      reviewSortOrder?: ReviewSortOrder;
+      newCardSortOrder?: NewCardSortOrder;
+      dueUntil?: string;
+    };
 
 const SMART_DECK_ID_LIST: SmartDeckId[] = [
   SMART_DECK_IDS.retention,
@@ -143,15 +145,15 @@ const MEANINGS_DECK_ID = "meanings";
 const ALL_DECKS_FILTER_KEY = "smart_deck_filter_all_decks";
 const SQLITE_PARAM_BATCH = 800;
 const INSERT_BATCH = 500;
-const ACTIVE_CARD_SQL = "deleted_at IS NULL";
-const REVIEWABLE_CARD_SQL = `${ACTIVE_CARD_SQL} AND suspended_at IS NULL AND (buried_until IS NULL OR buried_until <= ?)`;
+export const ACTIVE_CARD_SQL = "deleted_at IS NULL";
+export const REVIEWABLE_CARD_SQL = `${ACTIVE_CARD_SQL} AND suspended_at IS NULL AND (buried_until IS NULL OR buried_until <= ?)`;
 const retentionMigrationPromises = new WeakMap<AppDatabase, Promise<number>>();
 
-function isReviewableCard(row: StudyCardRow, nowIso: string): boolean {
+export function isReviewableCard(row: StudyCardRow, nowIso: string): boolean {
   return !row.deleted_at && !row.suspended_at && (!row.buried_until || row.buried_until <= nowIso);
 }
 
-function studyCardToSyncData(row: StudyCardRow): Record<string, any> {
+export function studyCardToSyncData(row: StudyCardRow): Record<string, any> {
   return {
     id: row.id,
     deck_id: row.deck_id,
@@ -171,7 +173,73 @@ function studyCardToSyncData(row: StudyCardRow): Record<string, any> {
     created_at: row.created_at,
     updated_at: row.updated_at,
     deleted_at: row.deleted_at ?? null,
+    // Only page cards carry a tier; leaving the keys out keeps other cards' uploads unchanged.
+    ...(row.tier ? { tier: row.tier, tier_changed_at: row.tier_changed_at ?? null } : {}),
   };
+}
+
+export function buildEmptyStudyCardRow(
+  id: string,
+  deckId: string,
+  nowIso: string,
+  emptyCard = createEmptyCard(),
+  dueIso = emptyCard.due.toISOString(),
+  updatedAt = nowIso,
+): StudyCardRow {
+  return {
+    id,
+    deck_id: deckId,
+    due: dueIso,
+    stability: emptyCard.stability,
+    difficulty: emptyCard.difficulty,
+    elapsed_days: emptyCard.elapsed_days,
+    scheduled_days: emptyCard.scheduled_days,
+    learning_steps: emptyCard.learning_steps,
+    reps: emptyCard.reps,
+    lapses: emptyCard.lapses,
+    state: emptyCard.state,
+    last_review: null,
+    suspended_at: null,
+    buried_until: null,
+    marked_at: null,
+    created_at: nowIso,
+    updated_at: updatedAt,
+    deleted_at: null,
+  };
+}
+
+export const STUDY_CARD_COLUMNS =
+  "id, deck_id, due, stability, difficulty, elapsed_days, scheduled_days, learning_steps, reps, lapses, state, last_review, suspended_at, buried_until, marked_at, created_at, updated_at, deleted_at";
+
+export const STUDY_CARD_CONFLICT_REVIVE_SQL = `ON CONFLICT(id) DO UPDATE SET
+  deck_id = excluded.deck_id, due = excluded.due, stability = excluded.stability, difficulty = excluded.difficulty,
+  elapsed_days = excluded.elapsed_days, scheduled_days = excluded.scheduled_days, learning_steps = excluded.learning_steps,
+  reps = excluded.reps, lapses = excluded.lapses, state = excluded.state, last_review = excluded.last_review,
+  suspended_at = excluded.suspended_at, buried_until = excluded.buried_until, marked_at = excluded.marked_at,
+  created_at = excluded.created_at, updated_at = excluded.updated_at, deleted_at = NULL
+ WHERE study_cards.deleted_at IS NOT NULL`;
+
+export function studyCardRowParams(row: StudyCardRow): any[] {
+  return [
+    row.id,
+    row.deck_id,
+    row.due,
+    row.stability,
+    row.difficulty,
+    row.elapsed_days,
+    row.scheduled_days,
+    row.learning_steps,
+    row.reps,
+    row.lapses,
+    row.state,
+    row.last_review,
+    row.suspended_at,
+    row.buried_until,
+    row.marked_at,
+    row.created_at,
+    row.updated_at,
+    row.deleted_at ?? null,
+  ];
 }
 
 function parseAyahCardId(id: string): { surah: number; ayah: number } | null {
@@ -202,7 +270,7 @@ function smartDeckFilterKey(deckId: SmartDeckId): string {
 async function readFirstFilterSetting(db: DatabaseExecutor, keys: string[]): Promise<BuiltInDeckFilter | null> {
   const rows = await db.getAllAsync<{ key: string; value: string }>(
     `SELECT key, value FROM user_settings WHERE key IN (${keys.map(() => "?").join(", ")})`,
-    keys
+    keys,
   );
   const stored = new Map(rows.map((row) => [row.key, row.value]));
   for (const key of keys) {
@@ -221,12 +289,8 @@ function normalizeSmartDeckFilter(filter: unknown): BuiltInDeckFilter {
   if (!filter || typeof filter !== "object") return { type: "all" };
   const raw = filter as any;
   if (raw.type === "surah") {
-    const surahs = Array.isArray(raw.surahs)
-      ? normalizeNumbers(raw.surahs, 1, 114)
-      : [];
-    const ranges = Array.isArray(raw.ranges)
-      ? normalizeRanges(raw.ranges, surahs)
-      : [];
+    const surahs = Array.isArray(raw.surahs) ? normalizeNumbers(raw.surahs, 1, 114) : [];
+    const ranges = Array.isArray(raw.ranges) ? normalizeRanges(raw.ranges, surahs) : [];
     return surahs.length > 0 ? { type: "surah", surahs, ...(ranges.length > 0 ? { ranges } : {}) } : { type: "all" };
   }
   if (raw.type === "surahRange") {
@@ -247,18 +311,13 @@ function normalizeSmartDeckFilter(filter: unknown): BuiltInDeckFilter {
     return { type: "all" };
   }
   if (raw.type === "juz") {
-    const juzNumbers = Array.isArray(raw.juzNumbers)
-      ? normalizeNumbers(raw.juzNumbers, 1, 30)
-      : [];
+    const juzNumbers = Array.isArray(raw.juzNumbers) ? normalizeNumbers(raw.juzNumbers, 1, 30) : [];
     return juzNumbers.length > 0 ? { type: "juz", juzNumbers } : { type: "all" };
   }
   return { type: "all" };
 }
 
-export async function readSmartDeckFilter(
-  db: DatabaseExecutor,
-  deckId: SmartDeckId
-): Promise<BuiltInDeckFilter> {
+export async function readSmartDeckFilter(db: DatabaseExecutor, deckId: SmartDeckId): Promise<BuiltInDeckFilter> {
   return (
     (await readFirstFilterSetting(db, [
       smartDeckFilterKey(deckId),
@@ -272,7 +331,7 @@ export async function readSmartDeckFilter(
 export async function putSmartDeckFilter(
   tx: DatabaseExecutor,
   deckId: SmartDeckId,
-  filter: BuiltInDeckFilter
+  filter: BuiltInDeckFilter,
 ): Promise<void> {
   await putUserSetting(tx, smartDeckFilterKey(deckId), JSON.stringify(normalizeSmartDeckFilter(filter)));
 }
@@ -285,19 +344,13 @@ async function readDefaultDeckFilter(db: DatabaseExecutor): Promise<BuiltInDeckF
   );
 }
 
-export async function writeAllDecksFilter(
-  db: AppDatabase,
-  filter: BuiltInDeckFilter
-): Promise<void> {
+export async function writeAllDecksFilter(db: AppDatabase, filter: BuiltInDeckFilter): Promise<void> {
   // Every deck filter and its queued upload commit together, so no deck keeps a stale filter.
   await db.withTransactionAsync((tx) => putAllDecksFilter(tx, filter));
 }
 
 /** writeAllDecksFilter inside the caller's transaction, so the filters commit with its other writes. */
-export async function putAllDecksFilter(
-  tx: DatabaseExecutor,
-  filter: BuiltInDeckFilter
-): Promise<void> {
+export async function putAllDecksFilter(tx: DatabaseExecutor, filter: BuiltInDeckFilter): Promise<void> {
   const value = JSON.stringify(normalizeSmartDeckFilter(filter));
   await putUserSetting(tx, ALL_DECKS_FILTER_KEY, value);
   for (const deckId of SMART_DECK_ID_LIST) {
@@ -311,7 +364,7 @@ export async function putAllDecksFilter(
  */
 export async function filterStudyRowsByDefaultDeckFilter<T extends { id: string; deck_id: string }>(
   db: DatabaseExecutor,
-  rows: T[]
+  rows: T[],
 ): Promise<T[]> {
   const filter = await readDefaultDeckFilter(db);
   if (filter.type === "all") return rows;
@@ -364,7 +417,7 @@ async function migrateLegacyRetentionRows(db: DatabaseExecutor): Promise<number>
         AND deck_id NOT IN (${SMART_DECK_ID_LIST.map(() => "?").join(",")})
         AND deck_id != ?
         AND id NOT LIKE 'word:%'`,
-    [...SMART_DECK_ID_LIST, MEANINGS_DECK_ID]
+    [...SMART_DECK_ID_LIST, MEANINGS_DECK_ID],
   );
 
   for (const row of rows) {
@@ -372,15 +425,16 @@ async function migrateLegacyRetentionRows(db: DatabaseExecutor): Promise<number>
     if (legacyAyahId) {
       const existing = await db.getFirstAsync<StudyCardRow>(
         "SELECT * FROM study_cards WHERE id = ? AND deleted_at IS NULL",
-        [legacyAyahId]
+        [legacyAyahId],
       );
       await db.runAsync("UPDATE study_log SET card_id = ? WHERE card_id = ?", [legacyAyahId, row.id]);
       if (existing?.id) {
         const markedAt = existing.marked_at ?? row.marked_at ?? now;
-        await db.runAsync(
-          "UPDATE study_cards SET marked_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL",
-          [markedAt, now, legacyAyahId]
-        );
+        await db.runAsync("UPDATE study_cards SET marked_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL", [
+          markedAt,
+          now,
+          legacyAyahId,
+        ]);
         syncOps.push({
           operation: "UPDATE",
           rowId: legacyAyahId,
@@ -390,10 +444,11 @@ async function migrateLegacyRetentionRows(db: DatabaseExecutor): Promise<number>
             updated_at: now,
           }),
         });
-        await db.runAsync(
-          "UPDATE study_cards SET updated_at = ?, deleted_at = ? WHERE id = ? AND deleted_at IS NULL",
-          [now, now, row.id]
-        );
+        await db.runAsync("UPDATE study_cards SET updated_at = ?, deleted_at = ? WHERE id = ? AND deleted_at IS NULL", [
+          now,
+          now,
+          row.id,
+        ]);
         syncOps.push({
           operation: "DELETE",
           rowId: row.id,
@@ -407,7 +462,7 @@ async function migrateLegacyRetentionRows(db: DatabaseExecutor): Promise<number>
         const markedAt = row.marked_at ?? now;
         await db.runAsync(
           "UPDATE study_cards SET id = ?, deck_id = ?, marked_at = ?, updated_at = ?, deleted_at = NULL WHERE id = ? AND deleted_at IS NULL",
-          [legacyAyahId, SMART_DECK_IDS.retention, markedAt, now, row.id]
+          [legacyAyahId, SMART_DECK_IDS.retention, markedAt, now, row.id],
         );
         syncOps.push({
           operation: "UPDATE",
@@ -431,7 +486,7 @@ async function migrateLegacyRetentionRows(db: DatabaseExecutor): Promise<number>
     const markedAt = row.marked_at ?? now;
     await db.runAsync(
       "UPDATE study_cards SET deck_id = ?, marked_at = ?, updated_at = ?, deleted_at = NULL WHERE id = ? AND deleted_at IS NULL",
-      [SMART_DECK_IDS.retention, markedAt, now, row.id]
+      [SMART_DECK_IDS.retention, markedAt, now, row.id],
     );
     syncOps.push({
       operation: "UPDATE",
@@ -452,7 +507,7 @@ async function migrateLegacyRetentionRows(db: DatabaseExecutor): Promise<number>
   }
 
   const deckSettings = await db.getAllAsync<{ key: string; value: string }>(
-    "SELECT key, value FROM user_settings WHERE key LIKE 'deck_%'"
+    "SELECT key, value FROM user_settings WHERE key LIKE 'deck_%'",
   );
   for (const setting of deckSettings) {
     let deckId = setting.key.startsWith("deck_") ? setting.key.slice("deck_".length) : "";
@@ -473,9 +528,9 @@ async function migrateLegacyRetentionRows(db: DatabaseExecutor): Promise<number>
 export async function getSmartDeckCandidateCardIds(
   db: DatabaseExecutor,
   deckId: SmartDeckId,
-  filter?: BuiltInDeckFilter
+  filter?: BuiltInDeckFilter,
 ): Promise<string[]> {
-  const activeFilter = filter ?? await readSmartDeckFilter(db, deckId);
+  const activeFilter = filter ?? (await readSmartDeckFilter(db, deckId));
   if (deckId === SMART_DECK_IDS.retention) {
     const params: any[] = [];
     const clause = buildFilterClause("q", activeFilter, params);
@@ -484,7 +539,7 @@ export async function getSmartDeckCandidateCardIds(
          FROM quran_text q
         ${clause ? `WHERE ${clause}` : ""}
         ORDER BY q.surah, q.ayah`,
-      params
+      params,
     );
     return rows.map((row) => `${row.surah}:${row.ayah}`);
   }
@@ -497,7 +552,7 @@ export async function getSmartDeckCandidateCardIds(
         WHERE TRIM(COALESCE(an.occasions_json, '')) != ''
           ${clause ? `AND ${clause}` : ""}
         ORDER BY an.surah, an.ayah`,
-      params
+      params,
     );
     return rows.map((row) => `asbab:${row.surah}:${row.ayah}`);
   }
@@ -510,7 +565,7 @@ export async function getSmartDeckCandidateCardIds(
         WHERE TRIM(COALESCE(qe.text, '')) != ''
           ${clause ? `AND ${clause}` : ""}
         ORDER BY qe.surah, qe.ayah`,
-      params
+      params,
     );
     return rows.map((row) => `qiraat:${row.surah}:${row.ayah}`);
   }
@@ -535,7 +590,9 @@ export async function getSmartDeckCandidateCardIds(
         ORDER BY r.group_order, r.sort_order`,
       params,
     );
-    const eligible = rows.map((row) => similarCardId("similar", row.group_id, row.sort_order)).filter((id) => !isExcludedSimilarCard(id));
+    const eligible = rows
+      .map((row) => similarCardId("similar", row.group_id, row.sort_order))
+      .filter((id) => !isExcludedSimilarCard(id));
     return resolveRecallCardIds(db, eligible);
   }
 
@@ -557,11 +614,13 @@ export async function getSmartDeckCandidateCardIds(
       WHERE g.kind = 'tail'
         ${clause ? `AND ${clause}` : ""}
       ORDER BY g.sort_order, r.sort_order`,
-    params
+    params,
   );
   // A tail card whose cue covers the whole ayah has no front to show.
   return rows
-    .filter((row) => splitQuranWords(row.text_uthmani).length > tailHiddenWordCount(row.cue, row.tail_5, row.text_clean))
+    .filter(
+      (row) => splitQuranWords(row.text_uthmani).length > tailHiddenWordCount(row.cue, row.tail_5, row.text_clean),
+    )
     .map((row) => `similar-tail:${row.id}:${row.ref_sort_order}`);
 }
 
@@ -570,8 +629,8 @@ export async function getAllMatchingSmartCardIdSet(db: DatabaseExecutor): Promis
   return new Set(ids.flat());
 }
 
-function normalizeEnum<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
-  return typeof value === "string" && allowed.includes(value as T) ? value as T : fallback;
+export function normalizeEnum<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
+  return typeof value === "string" && allowed.includes(value as T) ? (value as T) : fallback;
 }
 
 type NormalizedDueOptions = {
@@ -595,9 +654,10 @@ function normalizeDueOptions(options?: DueCardsForReviewOptions): NormalizedDueO
   }
   return {
     limit: options?.limit ?? 0,
-    newCardsLimit: typeof options?.newCardsLimit === "number" && Number.isFinite(options.newCardsLimit)
-      ? Math.max(0, options.newCardsLimit)
-      : DEFAULT_DECK_NEW_CARD_LIMIT,
+    newCardsLimit:
+      typeof options?.newCardsLimit === "number" && Number.isFinite(options.newCardsLimit)
+        ? Math.max(0, options.newCardsLimit)
+        : DEFAULT_DECK_NEW_CARD_LIMIT,
     newReviewOrder: normalizeEnum(options?.newReviewOrder, ALL_NEW_REVIEW_ORDERS, DEFAULT_NEW_REVIEW_ORDER),
     reviewSortOrder: normalizeEnum(options?.reviewSortOrder, ALL_REVIEW_SORT_ORDERS, DEFAULT_REVIEW_SORT_ORDER),
     newCardSortOrder: normalizeEnum(options?.newCardSortOrder, ALL_NEW_CARD_SORT_ORDERS, DEFAULT_NEW_CARD_SORT_ORDER),
@@ -641,21 +701,27 @@ function interleaveRows(first: StudyCardRow[], second: StudyCardRow[]): StudyCar
 function applyReviewQueueOptions(rows: StudyCardRow[], options?: DueCardsForReviewOptions): StudyCardRow[] {
   const normalized = normalizeDueOptions(options);
   const limit = normalized.limit > 0 ? normalized.limit : rows.length;
-  const reviews = sortReviewRows(rows.filter((row) => row.state !== 0), normalized.reviewSortOrder);
-  const newCards = sortNewRows(rows.filter((row) => row.state === 0), normalized.newCardSortOrder)
-    .slice(0, normalized.newCardsLimit);
-  const ordered = normalized.newReviewOrder === "newFirst"
-    ? [...newCards, ...reviews]
-    : normalized.newReviewOrder === "mixed"
-      ? interleaveRows(reviews, newCards)
-      : [...reviews, ...newCards];
+  const reviews = sortReviewRows(
+    rows.filter((row) => row.state !== 0),
+    normalized.reviewSortOrder,
+  );
+  const newCards = sortNewRows(
+    rows.filter((row) => row.state === 0),
+    normalized.newCardSortOrder,
+  ).slice(0, normalized.newCardsLimit);
+  const ordered =
+    normalized.newReviewOrder === "newFirst"
+      ? [...newCards, ...reviews]
+      : normalized.newReviewOrder === "mixed"
+        ? interleaveRows(reviews, newCards)
+        : [...reviews, ...newCards];
   return ordered.slice(0, limit);
 }
 
 export async function getSmartDeckStats(
   db: AppDatabase,
   deckId: SmartDeckId,
-  filter?: BuiltInDeckFilter
+  filter?: BuiltInDeckFilter,
 ): Promise<SmartDeckStats> {
   if (deckId === SMART_DECK_IDS.retention) {
     await migrateLegacyRetentionDecks(db);
@@ -702,25 +768,7 @@ export async function getSmartDeckTodayRows(
   const virtualNew = ids
     .filter((id) => !live.has(id))
     .slice(0, Math.max(0, newCardsLimit))
-    .map((id) => ({
-      id,
-      deck_id: deckId,
-      due: now,
-      stability: emptyCard.stability,
-      difficulty: emptyCard.difficulty,
-      elapsed_days: emptyCard.elapsed_days,
-      scheduled_days: emptyCard.scheduled_days,
-      learning_steps: emptyCard.learning_steps,
-      reps: emptyCard.reps,
-      lapses: emptyCard.lapses,
-      state: emptyCard.state,
-      last_review: null,
-      suspended_at: null,
-      buried_until: null,
-      marked_at: null,
-      created_at: now,
-      updated_at: now,
-    }));
+    .map((id) => buildEmptyStudyCardRow(id, deckId, now, emptyCard, now));
   return { total: ids.length, dueRows, virtualNew };
 }
 
@@ -728,7 +776,7 @@ export async function getSmartDeckTodayRows(
 export async function getSmartDeckTodayStats(
   db: AppDatabase,
   deckId: SmartDeckId,
-  options?: DueCardsForReviewOptions | null
+  options?: DueCardsForReviewOptions | null,
 ): Promise<DeckTodayStats> {
   const normalized = normalizeDueOptions(options ?? undefined);
   const { total, dueRows, virtualNew } = await getSmartDeckTodayRows(db, deckId, normalized.newCardsLimit);
@@ -741,7 +789,7 @@ export async function materializeSmartDeckCards(
   db: AppDatabase,
   deckId: SmartDeckId,
   limit?: number,
-  newCardsLimit = DEFAULT_DECK_NEW_CARD_LIMIT
+  newCardsLimit = DEFAULT_DECK_NEW_CARD_LIMIT,
 ): Promise<number> {
   if (deckId === SMART_DECK_IDS.retention) {
     await migrateLegacyRetentionDecks(db);
@@ -753,9 +801,7 @@ export async function materializeSmartDeckCards(
   const rows = await getStudyCardsByIds(db, ids, deckId);
   const existing = new Set(rows.map((row) => row.id));
   const targetDueCount = limit && limit > 0 ? Math.min(limit, ids.length) : ids.length;
-  const safeNewCardsLimit = Number.isFinite(newCardsLimit)
-    ? Math.max(0, newCardsLimit)
-    : DEFAULT_DECK_NEW_CARD_LIMIT;
+  const safeNewCardsLimit = Number.isFinite(newCardsLimit) ? Math.max(0, newCardsLimit) : DEFAULT_DECK_NEW_CARD_LIMIT;
   const dueCutoff = reviewDueCutoff();
   const existingDueRows = rows.filter((row) => row.due <= dueCutoff && isReviewableCard(row, nowIso));
   const existingDueReviewCount = existingDueRows.filter((row) => row.state !== 0).length;
@@ -790,32 +836,20 @@ export async function materializeSmartCardIds(
   let insertedCount = 0;
   await db.withTransactionAsync(async (tx) => {
     const ids = deckId === SMART_DECK_IDS.mutashabihat ? await resolveRecallCardIds(tx, [...missingIds]) : missingIds;
-    const createdRows = ids.map((id) => ({
-      id,
-      deck_id: deckId,
-      due,
-      stability: emptyCard.stability,
-      difficulty: emptyCard.difficulty,
-      elapsed_days: emptyCard.elapsed_days,
-      scheduled_days: emptyCard.scheduled_days,
-      learning_steps: emptyCard.learning_steps,
-      reps: emptyCard.reps,
-      lapses: emptyCard.lapses,
-      state: emptyCard.state,
-      last_review: null,
-      suspended_at: null,
-      buried_until: null,
-      marked_at: null,
-      created_at: nowIso,
-      updated_at: nowIso,
-      deleted_at: null,
-    }));
+    const createdRows = ids.map((id) => buildEmptyStudyCardRow(id, deckId, nowIso, emptyCard, due));
     // A card id is global. Skip ids that are live in any deck now, including rows a sync pull wrote
     // after the deck-scoped read above; queueing an empty card for them would overwrite real progress.
-    const live = await getLiveStudyCardIds(tx, createdRows.map((row) => row.id));
+    const live = await getLiveStudyCardIds(
+      tx,
+      createdRows.map((row) => row.id),
+    );
     const fresh = createdRows.filter((row) => !live.has(row.id));
     // A card created again over a deletion is stamped later than that deletion.
-    const overDeleted = await stampsOverDeletedCards(tx, fresh.map((row) => row.id), new Date(nowIso));
+    const overDeleted = await stampsOverDeletedCards(
+      tx,
+      fresh.map((row) => row.id),
+      new Date(nowIso),
+    );
     const insertedRows = fresh.map((row) => {
       const stamp = overDeleted.get(row.id);
       return stamp ? { ...row, updated_at: stamp } : row;
@@ -824,53 +858,10 @@ export async function materializeSmartCardIds(
     for (let i = 0; i < insertedRows.length; i += INSERT_BATCH) {
       const batch = insertedRows.slice(i, i + INSERT_BATCH);
       const placeholders = batch.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").join(",");
-      const params: any[] = [];
-      for (const row of batch) {
-        params.push(
-          row.id,
-          row.deck_id,
-          row.due,
-          row.stability,
-          row.difficulty,
-          row.elapsed_days,
-          row.scheduled_days,
-          row.learning_steps,
-          row.reps,
-          row.lapses,
-          row.state,
-          row.last_review,
-          row.suspended_at,
-          row.buried_until,
-          row.marked_at,
-          row.created_at,
-          row.updated_at,
-          row.deleted_at
-        );
-      }
+      const params = batch.flatMap(studyCardRowParams);
       await tx.runAsync(
-        `INSERT INTO study_cards
-          (id, deck_id, due, stability, difficulty, elapsed_days, scheduled_days, learning_steps, reps, lapses, state, last_review, suspended_at, buried_until, marked_at, created_at, updated_at, deleted_at)
-         VALUES ${placeholders}
-         ON CONFLICT(id) DO UPDATE SET
-          deck_id = excluded.deck_id,
-          due = excluded.due,
-          stability = excluded.stability,
-          difficulty = excluded.difficulty,
-          elapsed_days = excluded.elapsed_days,
-          scheduled_days = excluded.scheduled_days,
-          learning_steps = excluded.learning_steps,
-          reps = excluded.reps,
-          lapses = excluded.lapses,
-          state = excluded.state,
-          last_review = excluded.last_review,
-          suspended_at = excluded.suspended_at,
-          buried_until = excluded.buried_until,
-          marked_at = excluded.marked_at,
-          created_at = excluded.created_at,
-          updated_at = excluded.updated_at,
-          deleted_at = NULL
-         WHERE study_cards.deleted_at IS NOT NULL`,
-        params
+        `INSERT INTO study_cards (${STUDY_CARD_COLUMNS}) VALUES ${placeholders} ${STUDY_CARD_CONFLICT_REVIVE_SQL}`,
+        params,
       );
     }
     // New cards and their queued uploads commit together or not at all.
@@ -885,7 +876,7 @@ export async function materializeSmartCardIds(
 export async function getDueCardsForReview(
   db: AppDatabase,
   deckId?: string,
-  options?: DueCardsForReviewOptions
+  options?: DueCardsForReviewOptions,
 ): Promise<StudyCardRow[]> {
   const now = new Date().toISOString();
   const dueUntil = normalizeDueOptions(options).dueUntil ?? reviewDueCutoff();
@@ -898,29 +889,26 @@ export async function getDueCardsForReview(
   if (deckId) {
     const rows = await db.getAllAsync<StudyCardRow>(
       `SELECT * FROM study_cards WHERE deck_id = ? AND due <= ? AND ${REVIEWABLE_CARD_SQL}`,
-      [deckId, dueUntil, now]
+      [deckId, dueUntil, now],
     );
     return applyReviewQueueOptions(await filterStudyRowsByDefaultDeckFilter(db, rows), options);
   }
 
   const rows = await db.getAllAsync<StudyCardRow>(
     `SELECT * FROM study_cards WHERE due <= ? AND ${REVIEWABLE_CARD_SQL}`,
-    [dueUntil, now]
+    [dueUntil, now],
   );
   const matchingSmartIds = await getAllMatchingSmartCardIdSet(db);
   const nonSmartRows = await filterStudyRowsByDefaultDeckFilter(
     db,
-    rows.filter((row) => !isSmartDeckId(row.deck_id))
+    rows.filter((row) => !isSmartDeckId(row.deck_id)),
   );
   const smartRows = rows.filter((row) => isSmartDeckId(row.deck_id) && matchingSmartIds.has(row.id));
   const filtered = [...nonSmartRows, ...smartRows];
   return applyReviewQueueOptions(filtered, options);
 }
 
-export async function getSmartCardContent(
-  db: DatabaseExecutor,
-  cardId: string
-): Promise<SmartCardContent | null> {
+export async function getSmartCardContent(db: DatabaseExecutor, cardId: string): Promise<SmartCardContent | null> {
   if (cardId.startsWith("mutashabihat:")) {
     const parsed = parseSimilarCardId(cardId);
     if (!parsed) return null;
@@ -945,31 +933,21 @@ export async function getSmartCardContent(
     if (!parsed) return null;
     return getMutashabihatCardContent(db, parsed.groupId, parsed.sortOrder, "similarTail");
   }
-  if (cardId.startsWith("qiraat:")) {
-    const [, surahRaw, ayahRaw] = cardId.split(":");
+  if (cardId.startsWith("qiraat:") || cardId.startsWith("asbab:")) {
+    const [prefix, surahRaw, ayahRaw] = cardId.split(":");
     const surah = parseInt(surahRaw, 10);
     const ayah = parseInt(ayahRaw, 10);
     if (!Number.isFinite(surah) || !Number.isFinite(ayah)) return null;
-    const row = await db.getFirstAsync<{
+    type SingleAyahRow = {
       text_uthmani: string;
       text_clean: string;
       text_qcf2: string;
       v2_page: number;
       name_arabic: string;
       name_english: string;
-      qiraat_text: string;
       ayah_group: string | null;
-    }>(
-      `SELECT qt.text_uthmani, qt.text_clean, qt.text_qcf2, qt.v2_page, s.name_arabic, s.name_english,
-              qe.text AS qiraat_text, qe.ayah_group
-         FROM qiraat_encyclopedia qe
-         JOIN quran_text qt ON qt.surah = qe.surah AND qt.ayah = qe.ayah
-         JOIN surahs s ON s.number = qe.surah
-        WHERE qe.surah = ? AND qe.ayah = ? AND TRIM(COALESCE(qe.text, '')) != ''`,
-      [surah, ayah]
-    );
-    if (!row) return null;
-    const ref: SmartDeckRef = {
+    };
+    const buildRef = (row: SingleAyahRow): SmartDeckRef => ({
       groupId: null,
       sortOrder: 0,
       surah,
@@ -981,56 +959,41 @@ export async function getSmartCardContent(
       textClean: row.text_clean,
       textQcf2: row.text_qcf2,
       v2Page: row.v2_page,
-    };
-    return {
-      kind: "qiraat",
-      cue: `${surah}:${ayah}`,
-      targetRef: ref,
-      refs: [ref],
-      qiraatText: row.qiraat_text,
-      qiraatGroup: parseStringArray(row.ayah_group),
-    };
-  }
-  if (cardId.startsWith("asbab:")) {
-    const [, surahRaw, ayahRaw] = cardId.split(":");
-    const surah = parseInt(surahRaw, 10);
-    const ayah = parseInt(ayahRaw, 10);
-    if (!Number.isFinite(surah) || !Number.isFinite(ayah)) return null;
-    const row = await db.getFirstAsync<{
-      text_uthmani: string;
-      text_clean: string;
-      text_qcf2: string;
-      v2_page: number;
-      name_arabic: string;
-      name_english: string;
-      occasions_json: string;
-      ayah_group: string | null;
-      source: string | null;
-    }>(
+    });
+    if (prefix === "qiraat") {
+      const row = await db.getFirstAsync<SingleAyahRow & { qiraat_text: string }>(
+        `SELECT qt.text_uthmani, qt.text_clean, qt.text_qcf2, qt.v2_page, s.name_arabic, s.name_english,
+                qe.text AS qiraat_text, qe.ayah_group
+           FROM qiraat_encyclopedia qe
+           JOIN quran_text qt ON qt.surah = qe.surah AND qt.ayah = qe.ayah
+           JOIN surahs s ON s.number = qe.surah
+          WHERE qe.surah = ? AND qe.ayah = ? AND TRIM(COALESCE(qe.text, '')) != ''`,
+        [surah, ayah],
+      );
+      if (!row) return null;
+      const ref = buildRef(row);
+      return {
+        kind: "qiraat",
+        cue: `${surah}:${ayah}`,
+        targetRef: ref,
+        refs: [ref],
+        qiraatText: row.qiraat_text,
+        qiraatGroup: parseStringArray(row.ayah_group),
+      };
+    }
+    const row = await db.getFirstAsync<SingleAyahRow & { occasions_json: string; source: string | null }>(
       `SELECT qt.text_uthmani, qt.text_clean, qt.text_qcf2, qt.v2_page, s.name_arabic, s.name_english,
               an.occasions_json, an.ayah_group, an.source
          FROM asbab_al_nuzul an
          JOIN quran_text qt ON qt.surah = an.surah AND qt.ayah = an.ayah
          JOIN surahs s ON s.number = an.surah
         WHERE an.surah = ? AND an.ayah = ? AND TRIM(COALESCE(an.occasions_json, '')) != ''`,
-      [surah, ayah]
+      [surah, ayah],
     );
     if (!row) return null;
     const occasions = parseStringArray(row.occasions_json).filter((text) => text.trim().length > 0);
     if (occasions.length === 0) return null;
-    const ref: SmartDeckRef = {
-      groupId: null,
-      sortOrder: 0,
-      surah,
-      ayah,
-      surahNameAr: row.name_arabic,
-      surahNameEn: row.name_english,
-      tail5: null,
-      textUthmani: row.text_uthmani,
-      textClean: row.text_clean,
-      textQcf2: row.text_qcf2,
-      v2Page: row.v2_page,
-    };
+    const ref = buildRef(row);
     return {
       kind: "asbab",
       cue: `${surah}:${ayah}`,
@@ -1048,7 +1011,7 @@ async function getMutashabihatCardContent(
   db: DatabaseExecutor,
   groupId: string,
   targetSortOrder: number,
-  kind: "mutashabihat" | "similarTail"
+  kind: "mutashabihat" | "similarTail",
 ): Promise<SmartCardContent | null> {
   const rows = await db.getAllAsync<{
     cue: string;
@@ -1081,24 +1044,24 @@ async function getMutashabihatCardContent(
        JOIN surahs s ON s.number = r.surah
       WHERE g.id = ?
       ORDER BY r.sort_order`,
-    [groupId]
+    [groupId],
   );
   if (rows.length === 0) return null;
   const refs: SmartDeckRef[] = rows.map((row) => ({
-      groupId: row.group_id,
-      sortOrder: row.ref_sort_order,
-      surah: row.ref_surah,
-      ayah: row.ref_ayah,
-      surahNameAr: row.surah_name_ar ?? row.name_arabic,
-      surahNameEn: row.name_english,
-      tail5: row.tail_5,
-      textUthmani: row.text_uthmani,
-      textClean: row.text_clean,
-      textQcf2: row.text_qcf2,
-      v2Page: row.v2_page,
-      preText: row.pre_text,
-      similarText: row.similar_text,
-      postText: row.post_text,
+    groupId: row.group_id,
+    sortOrder: row.ref_sort_order,
+    surah: row.ref_surah,
+    ayah: row.ref_ayah,
+    surahNameAr: row.surah_name_ar ?? row.name_arabic,
+    surahNameEn: row.name_english,
+    tail5: row.tail_5,
+    textUthmani: row.text_uthmani,
+    textClean: row.text_clean,
+    textQcf2: row.text_qcf2,
+    v2Page: row.v2_page,
+    preText: row.pre_text,
+    similarText: row.similar_text,
+    postText: row.post_text,
   }));
   const targetIndex = refs.findIndex((ref) => ref.sortOrder === targetSortOrder);
   if (targetIndex < 0) return null;
@@ -1129,9 +1092,8 @@ async function getMutashabihatCardContent(
   const nextAyah = answerKind === "nextAyah" ? await getAyahPromptText(db, targetRef.surah, targetRef.ayah + 1) : null;
   // The ayah before sets the scene for a front that names its ayah or asks what follows it. A surah's
   // first ayah has none: the label names the surah instead.
-  const previousAyahContext = (previousAyah ?? (wholeAyah || needsExplicitRefLabel))
-    ? await getPreviousAyahPromptContext(db, targetRef)
-    : null;
+  const previousAyahContext =
+    (previousAyah ?? (wholeAyah || needsExplicitRefLabel)) ? await getPreviousAyahPromptContext(db, targetRef) : null;
 
   return {
     kind,
@@ -1162,7 +1124,7 @@ async function frontOpensAnotherAyah(
   db: DatabaseExecutor,
   targetRef: SmartDeckRef,
   textSearch: string | null | undefined,
-  plainWordCount: number
+  plainWordCount: number,
 ): Promise<boolean> {
   const words = (textSearch ?? "").split(" ").filter(Boolean);
   if (!plainWordCount || words.length === 0) return false;
@@ -1172,7 +1134,7 @@ async function frontOpensAnotherAyah(
       WHERE (text_search = ? OR (text_search >= ? AND text_search < ?))
         AND NOT (surah = ? AND ayah = ?)
       LIMIT 1`,
-    [front, `${front} `, `${front}!`, targetRef.surah, targetRef.ayah]
+    [front, `${front} `, `${front}!`, targetRef.surah, targetRef.ayah],
   );
   return !!row;
 }
@@ -1180,11 +1142,11 @@ async function frontOpensAnotherAyah(
 async function getAyahPromptText(
   db: DatabaseExecutor,
   surah: number,
-  ayah: number
+  ayah: number,
 ): Promise<Pick<SmartDeckRef, "textQcf2" | "textUthmani" | "v2Page"> | null> {
   const row = await db.getFirstAsync<{ text_qcf2: string; text_uthmani: string; v2_page: number }>(
     "SELECT text_qcf2, text_uthmani, v2_page FROM quran_text WHERE surah = ? AND ayah = ?",
-    [surah, ayah]
+    [surah, ayah],
   );
   // Without page glyphs the ayah still shows in Unicode (empty glyphs and page 0 mean none).
   if (!row?.text_uthmani) return null;
@@ -1198,7 +1160,7 @@ async function getAyahPromptText(
 /** The ayah before the target in its own surah, or null for a surah's first ayah. */
 async function getPreviousAyahPromptContext(
   db: DatabaseExecutor,
-  targetRef: SmartDeckRef
+  targetRef: SmartDeckRef,
 ): Promise<Pick<SmartDeckRef, "textQcf2" | "textUthmani" | "v2Page"> | null> {
   if (targetRef.ayah <= 1) return null;
   return getAyahPromptText(db, targetRef.surah, targetRef.ayah - 1);
@@ -1206,8 +1168,11 @@ async function getPreviousAyahPromptContext(
 
 function buildTailPrompt(
   cue: string,
-  targetRef: SmartDeckRef
-): Pick<SmartCardContent, "promptQcf2" | "promptUthmani" | "hiddenAnswerQcf2" | "hiddenAnswerUthmani" | "prefixWordCount"> | null {
+  targetRef: SmartDeckRef,
+): Pick<
+  SmartCardContent,
+  "promptQcf2" | "promptUthmani" | "hiddenAnswerQcf2" | "hiddenAnswerUthmani" | "prefixWordCount"
+> | null {
   const uthmaniWords = splitQuranWords(targetRef.textUthmani);
   const hiddenCount = tailHiddenWordCount(cue, targetRef.tail5, targetRef.textClean);
   const prefixWordCount = uthmaniWords.length - hiddenCount;
@@ -1238,17 +1203,31 @@ function buildMutashabihatPrompt(
   cue: string,
 ): Pick<
   SmartCardContent,
-  "promptQcf2" | "promptUthmani" | "prefixWordCount" | "needsExplicitRefLabel" | "hiddenAnswerQcf2" | "hiddenAnswerUthmani"
+  | "promptQcf2"
+  | "promptUthmani"
+  | "prefixWordCount"
+  | "needsExplicitRefLabel"
+  | "hiddenAnswerQcf2"
+  | "hiddenAnswerUthmani"
 > & { answerKind: "rest" | "nextAyah"; plainWordCount: number; previousAyah?: boolean } {
   const front = mutashabihatFront(targetRef, refs, cue);
   const uthmaniWords = splitQuranWords(targetRef.textUthmani);
-  const prompt = { ...buildPhrasePrompt(targetRef, uthmaniWords, front.skipWords ?? 0, front.prefixWordCount), previousAyah: front.previousAyah };
+  const prompt = {
+    ...buildPhrasePrompt(targetRef, uthmaniWords, front.skipWords ?? 0, front.prefixWordCount),
+    previousAyah: front.previousAyah,
+  };
   if (front.prefixWordCount >= uthmaniWords.length) {
-    return { ...prompt, needsExplicitRefLabel: front.needsExplicitRefLabel, plainWordCount: front.plainWordCount, answerKind: "nextAyah" };
+    return {
+      ...prompt,
+      needsExplicitRefLabel: front.needsExplicitRefLabel,
+      plainWordCount: front.plainWordCount,
+      answerKind: "nextAyah",
+    };
   }
   // As on a tail card, the rest of the ayah is drawn in glyphs only when the front is too.
   const layout = ayahGlyphs(targetRef.surah, targetRef.ayah, targetRef.textQcf2, uthmaniWords.length);
-  const hiddenAnswerQcf2 = layout && prompt.promptQcf2 !== undefined ? glyphsFromWord(layout, front.prefixWordCount) : null;
+  const hiddenAnswerQcf2 =
+    layout && prompt.promptQcf2 !== undefined ? glyphsFromWord(layout, front.prefixWordCount) : null;
   return {
     ...prompt,
     needsExplicitRefLabel: front.needsExplicitRefLabel,
@@ -1286,7 +1265,7 @@ async function getSmartDeckDueRows(
   db: AppDatabase,
   deckId: SmartDeckId,
   dueUntil: string,
-  now: string
+  now: string,
 ): Promise<StudyCardRow[]> {
   if (deckId === SMART_DECK_IDS.retention) {
     await migrateLegacyRetentionDecks(db);
@@ -1296,12 +1275,14 @@ async function getSmartDeckDueRows(
   const rows: StudyCardRow[] = [];
   for (const chunk of chunks(ids, SQLITE_PARAM_BATCH)) {
     const placeholders = chunk.map(() => "?").join(",");
-    rows.push(...await db.getAllAsync<StudyCardRow>(
-      `SELECT * FROM study_cards
+    rows.push(
+      ...(await db.getAllAsync<StudyCardRow>(
+        `SELECT * FROM study_cards
         WHERE deck_id = ? AND due <= ? AND ${REVIEWABLE_CARD_SQL} AND id IN (${placeholders})
         ORDER BY due`,
-      [deckId, dueUntil, now, ...chunk]
-    ));
+        [deckId, dueUntil, now, ...chunk],
+      )),
+    );
   }
   return rows.sort((a, b) => a.due.localeCompare(b.due));
 }
@@ -1320,25 +1301,23 @@ async function getLiveStudyCardIds(db: DatabaseExecutor, ids: string[]): Promise
     const placeholders = chunk.map(() => "?").join(",");
     const rows = await db.getAllAsync<{ id: string }>(
       `SELECT id FROM study_cards WHERE deleted_at IS NULL AND id IN (${placeholders})`,
-      chunk
+      chunk,
     );
     for (const row of rows) live.add(row.id);
   }
   return live;
 }
 
-async function getStudyCardsByIds(
-  db: DatabaseExecutor,
-  ids: string[],
-  deckId: SmartDeckId
-): Promise<StudyCardRow[]> {
+async function getStudyCardsByIds(db: DatabaseExecutor, ids: string[], deckId: SmartDeckId): Promise<StudyCardRow[]> {
   const rows: StudyCardRow[] = [];
   for (const chunk of chunks(ids, SQLITE_PARAM_BATCH)) {
     const placeholders = chunk.map(() => "?").join(",");
-    rows.push(...await db.getAllAsync<StudyCardRow>(
-      `SELECT * FROM study_cards WHERE deck_id = ? AND deleted_at IS NULL AND id IN (${placeholders})`,
-      [deckId, ...chunk]
-    ));
+    rows.push(
+      ...(await db.getAllAsync<StudyCardRow>(
+        `SELECT * FROM study_cards WHERE deck_id = ? AND deleted_at IS NULL AND id IN (${placeholders})`,
+        [deckId, ...chunk],
+      )),
+    );
   }
   return rows;
 }
@@ -1377,11 +1356,11 @@ function buildFilterClause(alias: string, filter: BuiltInDeckFilter, params: any
 }
 
 function normalizeNumbers(values: unknown[], min: number, max: number): number[] {
-  return Array.from(new Set(
-    values
-      .map((value) => Number(value))
-      .filter((value) => Number.isInteger(value) && value >= min && value <= max)
-  )).sort((a, b) => a - b);
+  return Array.from(
+    new Set(
+      values.map((value) => Number(value)).filter((value) => Number.isInteger(value) && value >= min && value <= max),
+    ),
+  ).sort((a, b) => a - b);
 }
 
 function normalizeRanges(values: unknown[], surahs: number[]): SurahAyahRange[] {
@@ -1395,13 +1374,14 @@ function normalizeRanges(values: unknown[], surahs: number[]): SurahAyahRange[] 
         ayahEnd: Number(range?.ayahEnd),
       };
     })
-    .filter((range) =>
-      selected.has(range.surah) &&
-      Number.isInteger(range.ayahStart) &&
-      Number.isInteger(range.ayahEnd) &&
-      range.ayahStart >= 1 &&
-      range.ayahEnd <= 286 &&
-      range.ayahStart <= range.ayahEnd
+    .filter(
+      (range) =>
+        selected.has(range.surah) &&
+        Number.isInteger(range.ayahStart) &&
+        Number.isInteger(range.ayahEnd) &&
+        range.ayahStart >= 1 &&
+        range.ayahEnd <= 286 &&
+        range.ayahStart <= range.ayahEnd,
     );
   const bySurah = new Map<number, SurahAyahRange>();
   for (const range of ranges) bySurah.set(range.surah, range);
@@ -1411,7 +1391,7 @@ function normalizeRanges(values: unknown[], surahs: number[]): SurahAyahRange[] 
 async function filterQuranRefs<T extends { surah: number; ayah: number }>(
   db: DatabaseExecutor,
   rows: T[],
-  filter: BuiltInDeckFilter
+  filter: BuiltInDeckFilter,
 ): Promise<T[]> {
   const normalized = normalizeSmartDeckFilter(filter);
   if (normalized.type === "all") return rows;
@@ -1419,17 +1399,15 @@ async function filterQuranRefs<T extends { surah: number; ayah: number }>(
     return rows.filter((row) => matchesSurahFilter(row.surah, row.ayah, normalized));
   }
   const ranges = await readJuzRanges(db, normalized.juzNumbers);
-  return rows.filter((row) => ranges.some((range) =>
-    range.surah === row.surah &&
-    row.ayah >= range.ayah_start &&
-    row.ayah <= range.ayah_end
-  ));
+  return rows.filter((row) =>
+    ranges.some((range) => range.surah === row.surah && row.ayah >= range.ayah_start && row.ayah <= range.ayah_end),
+  );
 }
 
 function matchesSurahFilter(
   surah: number,
   ayah: number,
-  filter: Extract<BuiltInDeckFilter, { type: "surah" }>
+  filter: Extract<BuiltInDeckFilter, { type: "surah" }>,
 ): boolean {
   if (!filter.surahs.includes(surah)) return false;
   const range = filter.ranges?.find((item) => item.surah === surah);
@@ -1438,7 +1416,7 @@ function matchesSurahFilter(
 
 async function readJuzRanges(
   db: DatabaseExecutor,
-  juzNumbers: number[]
+  juzNumbers: number[],
 ): Promise<Array<{ surah: number; ayah_start: number; ayah_end: number }>> {
   if (juzNumbers.length === 0) return [];
   const placeholders = juzNumbers.map(() => "?").join(",");
@@ -1446,7 +1424,7 @@ async function readJuzRanges(
     `SELECT surah, ayah_start, ayah_end
        FROM juz_map
       WHERE juz IN (${placeholders})`,
-    juzNumbers
+    juzNumbers,
   );
 }
 

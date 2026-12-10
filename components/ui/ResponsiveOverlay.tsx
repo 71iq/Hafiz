@@ -33,7 +33,7 @@ import {
 import { X } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
-import { useUIDirection, type Direction, textStartStyle } from "@/lib/ui/direction";
+import { useUIDirection, type Direction, textStartStyle, manropeStyle } from "@/lib/ui/direction";
 import { useSettings } from "@/lib/settings/context";
 import { useStrings } from "@/lib/i18n/useStrings";
 import { useReducedMotionPreference } from "@/lib/ui/reduced-motion";
@@ -544,13 +544,7 @@ export function OverlayHeader({
               {subtitle ? (
                 <Text
                   className="mt-1 text-warm-500 dark:text-neutral-400"
-                  style={{
-                    fontFamily: "Manrope_400Regular",
-                    fontSize: 13,
-                    lineHeight: 20,
-                    ...textStartStyle(isRTL),
-                    writingDirection: isRTL ? "rtl" : "ltr",
-                  }}
+                  style={manropeStyle(13, "regular", { dir: isRTL, lineHeight: 20 })}
                 >
                   {subtitle}
                 </Text>

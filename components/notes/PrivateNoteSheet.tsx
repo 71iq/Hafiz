@@ -25,7 +25,7 @@ import {
   type PrivateNote,
 } from "@/lib/notes/queries";
 import { QF_NOTE_MAX_LENGTH, QF_NOTE_MIN_LENGTH, isQfSyncableNoteContent } from "@/lib/quran-foundation/user-types";
-import { textStartStyle } from "@/lib/ui/direction";
+import { manropeStyle, mirroredRowStyle } from "@/lib/ui/direction";
 import { AyahTextPreview, useAyahEditorContext } from "./AyahEditorPreview";
 
 /** The character counter appears once a note passes this length. */
@@ -173,7 +173,7 @@ export function PrivateNoteSheet({
   }, [duplicate]);
 
   const fallbackReference = `${formatAyahRef(isRTL, surah, ayahStart)}${ayahStart !== ayahEnd ? `-${formatAyahRef(isRTL, ayahEnd)}` : ""}`;
-  const helperStyle = { fontFamily: "Manrope_500Medium", fontSize: 12, lineHeight: 18, ...textStartStyle(isRTL) } as const;
+  const helperStyle = manropeStyle(12, "medium", { dir: isRTL, lineHeight: 18 });
 
   return (
     <>
@@ -210,13 +210,10 @@ export function PrivateNoteSheet({
             className="rounded-3xl bg-surface-low px-4 py-3.5 text-charcoal dark:bg-surface-dark-low dark:text-neutral-100"
             style={{ fontSize: 14, minHeight: INPUT_MIN_HEIGHT, height: inputHeight, textAlignVertical: "top" }}
           />
-          <View
-            className="mt-2 items-start justify-between gap-3"
-            style={{ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row" }}
-          >
+          <View className="mt-2 items-start justify-between gap-3" style={mirroredRowStyle(isRTL)}>
             <Text
               className="min-w-0 flex-1"
-              style={{ ...helperStyle, color: tooLong ? (isDark ? "#f87171" : "#dc2626") : helperColor }}
+              style={[helperStyle, { color: tooLong ? (isDark ? "#f87171" : "#dc2626") : helperColor }]}
             >
               {tooLong
                 ? s.privateNoteLengthError
@@ -225,7 +222,7 @@ export function PrivateNoteSheet({
             {trimmedLength > NOTE_COUNTER_THRESHOLD ? (
               <Text
                 accessibilityLiveRegion="polite"
-                style={{ ...helperStyle, color: tooLong ? (isDark ? "#f87171" : "#dc2626") : helperColor }}
+                style={[helperStyle, { color: tooLong ? (isDark ? "#f87171" : "#dc2626") : helperColor }]}
               >
                 {interpolate(s.sharedCharacterCount, {
                   n: formatNumber(trimmedLength, uiLanguage),
@@ -236,7 +233,7 @@ export function PrivateNoteSheet({
           </View>
           {duplicate ? (
             <View className="mt-2">
-              <Text accessibilityRole="alert" style={{ ...helperStyle, color: helperColor }}>
+              <Text accessibilityRole="alert" style={[helperStyle, { color: helperColor }]}>
                 {s.privateNoteDuplicate}
               </Text>
               {duplicate !== "unknown" ? (
@@ -246,10 +243,7 @@ export function PrivateNoteSheet({
                   className="mt-1 min-h-11 justify-center"
                   style={{ alignSelf: isRTL ? "flex-end" : "flex-start" }}
                 >
-                  <Text
-                    className="text-primary-accent dark:text-primary-bright"
-                    style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }}
-                  >
+                  <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(13, "semibold")}>
                     {s.noteOpenExisting}
                   </Text>
                 </Pressable>
@@ -269,10 +263,7 @@ export function PrivateNoteSheet({
             disabled={saving}
             className="min-h-11 flex-1 items-center justify-center rounded-full bg-surface-high px-4 py-2.5 dark:bg-surface-dark-high"
           >
-            <OverlayFooterLabel
-              className="text-charcoal dark:text-neutral-200"
-              style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }}
-            >
+            <OverlayFooterLabel className="text-charcoal dark:text-neutral-200" style={manropeStyle(14, "semibold")}>
               {s.flashcardsCancel}
             </OverlayFooterLabel>
           </Pressable>
@@ -285,7 +276,7 @@ export function PrivateNoteSheet({
             style={({ pressed }) => ({ opacity: !isValid || saving ? 0.5 : pressed ? 0.8 : 1 })}
           >
             {saving ? <ActivityIndicator size="small" color="#FFFFFF" /> : null}
-            <OverlayFooterLabel style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14, color: "#FFFFFF" }}>
+            <OverlayFooterLabel style={manropeStyle(14, "semibold", { color: "#FFFFFF" })}>
               {saving ? s.saving : error ? s.sharedTryAgain : s.privateNoteSave}
             </OverlayFooterLabel>
           </Pressable>

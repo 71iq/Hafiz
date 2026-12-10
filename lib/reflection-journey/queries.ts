@@ -179,44 +179,24 @@ async function upsertReflectionJourneyEntryRow(
     `INSERT OR REPLACE INTO reflection_journey_entries
       (level_id, status, response_text, created_at, updated_at, completed_at)
      VALUES (?, ?, ?, ?, ?, ?)`,
-    [
-      row.level_id,
-      row.status,
-      row.response_text,
-      row.created_at,
-      row.updated_at,
-      row.completed_at,
-    ]
+    Object.values(row),
   );
 
-  await enqueueSync(db, "reflection_journey_entries", "INSERT", row.level_id, rowToSyncData(row));
+  await enqueueSync(db, "reflection_journey_entries", "INSERT", row.level_id, { ...row });
 
   return rowToEntry(row);
 }
 
 function rowToLevel(row: LevelRow): ReflectionJourneyLevel {
-  const parsedBlocks = parseStoredReflectionJourneyBlocks(JSON.parse(row.content_json));
   return {
     id: row.id,
     slug: row.slug,
     order: row.order_index,
-    title: {
-      en: row.title_en,
-      ar: row.title_ar,
-    },
-    summary:
-      row.summary_en || row.summary_ar
-        ? {
-            en: row.summary_en ?? "",
-            ar: row.summary_ar ?? "",
-          }
-        : undefined,
-    responsePrompt: {
-      en: row.response_prompt_en,
-      ar: row.response_prompt_ar,
-    },
+    title: { en: row.title_en, ar: row.title_ar },
+    summary: row.summary_en || row.summary_ar ? { en: row.summary_en ?? "", ar: row.summary_ar ?? "" } : undefined,
+    responsePrompt: { en: row.response_prompt_en, ar: row.response_prompt_ar },
     estimatedMinutes: row.estimated_minutes ?? undefined,
-    blocks: parsedBlocks,
+    blocks: parseStoredReflectionJourneyBlocks(JSON.parse(row.content_json)),
   };
 }
 
@@ -228,16 +208,5 @@ function rowToEntry(row: EntryRow): ReflectionJourneyEntry {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     completedAt: row.completed_at,
-  };
-}
-
-function rowToSyncData(row: EntryRow) {
-  return {
-    level_id: row.level_id,
-    status: row.status,
-    response_text: row.response_text,
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-    completed_at: row.completed_at,
   };
 }

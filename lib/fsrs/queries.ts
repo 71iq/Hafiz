@@ -50,6 +50,8 @@ import { emitReviewActivity } from "./review-events";
 import { reviewDueCutoff } from "./review-transition";
 import { recordAchievementEvent } from "@/lib/achievements/queries";
 import {
+  ACTIVE_CARD_SQL,
+  buildEmptyStudyCardRow,
   filterStudyRowsByDefaultDeckFilter,
   getAllMatchingSmartCardIdSet,
   getDueCardsForReview,
@@ -57,11 +59,18 @@ import {
   getSmartDeckCandidateCardIds,
   getSmartDeckStats,
   getSmartDeckTodayStats,
+  isReviewableCard,
   isSmartDeckId,
   materializeSmartDeckCards,
   migrateLegacyRetentionDecks,
+  normalizeEnum,
+  REVIEWABLE_CARD_SQL,
   SMART_DECK_IDS,
   splitTodayQueue,
+  STUDY_CARD_COLUMNS,
+  STUDY_CARD_CONFLICT_REVIVE_SQL,
+  studyCardRowParams,
+  studyCardToSyncData,
   type DeckTodayStats,
   type DueCardsForReviewOptions,
 } from "./smart-decks";
@@ -84,35 +93,10 @@ export type ReviewStats = {
   totalReviews: number;
 };
 
-const SMART_CARD_SQL = `deck_id IN (${Object.values(SMART_DECK_IDS).map((id) => `'${id}'`).join(", ")})`;
+const SMART_CARD_SQL = `deck_id IN (${Object.values(SMART_DECK_IDS)
+  .map((id) => `'${id}'`)
+  .join(", ")})`;
 const NON_SMART_CARD_SQL = `NOT ${SMART_CARD_SQL}`;
-const ACTIVE_CARD_SQL = "deleted_at IS NULL";
-const REVIEWABLE_CARD_SQL = `${ACTIVE_CARD_SQL} AND suspended_at IS NULL AND (buried_until IS NULL OR buried_until <= ?)`;
-
-function cardToSyncData(card: StudyCardRow): Record<string, any> {
-  return {
-    id: card.id,
-    deck_id: card.deck_id,
-    due: card.due,
-    stability: card.stability,
-    difficulty: card.difficulty,
-    elapsed_days: card.elapsed_days,
-    scheduled_days: card.scheduled_days,
-    learning_steps: card.learning_steps,
-    reps: card.reps,
-    lapses: card.lapses,
-    state: card.state,
-    last_review: card.last_review,
-    suspended_at: card.suspended_at,
-    buried_until: card.buried_until,
-    marked_at: card.marked_at,
-    created_at: card.created_at,
-    updated_at: card.updated_at,
-    deleted_at: card.deleted_at ?? null,
-    // Only page cards carry a tier; leaving the keys out keeps other cards' uploads unchanged.
-    ...(card.tier ? { tier: card.tier, tier_changed_at: card.tier_changed_at ?? null } : {}),
-  };
-}
 
 function rowWithDefaultStatus(row: StudyCardRow): StudyCardRow {
   return {
@@ -122,10 +106,6 @@ function rowWithDefaultStatus(row: StudyCardRow): StudyCardRow {
     marked_at: row.marked_at ?? null,
     deleted_at: row.deleted_at ?? null,
   };
-}
-
-function isReviewableCard(row: StudyCardRow, nowIso: string): boolean {
-  return !row.deleted_at && !row.suspended_at && (!row.buried_until || row.buried_until <= nowIso);
 }
 
 export const MEANINGS_DECK_ID = "meanings";
@@ -142,29 +122,18 @@ function deckReviewSettingsKey(deckId: string): string {
   return `${DECK_REVIEW_SETTINGS_PREFIX}${deckId}`;
 }
 
-function clampReviewLimit(value: unknown): number {
-  const n = typeof value === "number" ? value : parseInt(String(value ?? ""), 10);
-  if (!Number.isFinite(n)) return DEFAULT_DECK_DAILY_REVIEW_LIMIT;
-  return Math.max(MIN_DECK_DAILY_REVIEW_LIMIT, n);
+function clampNumber(value: unknown, fallback: number, min: number, max?: number, float = false): number {
+  const n = typeof value === "number" ? value : (float ? parseFloat : parseInt)(String(value ?? ""), 10);
+  if (!Number.isFinite(n)) return fallback;
+  return max !== undefined ? Math.max(min, Math.min(max, n)) : Math.max(min, n);
 }
 
-function clampNewCardLimit(value: unknown): number {
-  const n = typeof value === "number" ? value : parseInt(String(value ?? ""), 10);
-  if (!Number.isFinite(n)) return DEFAULT_DECK_NEW_CARD_LIMIT;
-  return Math.max(MIN_DECK_NEW_CARD_LIMIT, n);
-}
-
-function clampRetention(value: unknown): number {
-  const n = typeof value === "number" ? value : parseFloat(String(value ?? ""));
-  if (!Number.isFinite(n)) return DEFAULT_DECK_REQUEST_RETENTION;
-  return Math.max(MIN_DECK_REQUEST_RETENTION, Math.min(MAX_DECK_REQUEST_RETENTION, n));
-}
-
-function clampMaximumInterval(value: unknown): number {
-  const n = typeof value === "number" ? value : parseInt(String(value ?? ""), 10);
-  if (!Number.isFinite(n)) return DEFAULT_DECK_MAXIMUM_INTERVAL;
-  return Math.max(MIN_DECK_MAXIMUM_INTERVAL, Math.min(MAX_DECK_MAXIMUM_INTERVAL, n));
-}
+const clampReviewLimit = (v: unknown) => clampNumber(v, DEFAULT_DECK_DAILY_REVIEW_LIMIT, MIN_DECK_DAILY_REVIEW_LIMIT);
+const clampNewCardLimit = (v: unknown) => clampNumber(v, DEFAULT_DECK_NEW_CARD_LIMIT, MIN_DECK_NEW_CARD_LIMIT);
+const clampRetention = (v: unknown) =>
+  clampNumber(v, DEFAULT_DECK_REQUEST_RETENTION, MIN_DECK_REQUEST_RETENTION, MAX_DECK_REQUEST_RETENTION, true);
+const clampMaximumInterval = (v: unknown) =>
+  clampNumber(v, DEFAULT_DECK_MAXIMUM_INTERVAL, MIN_DECK_MAXIMUM_INTERVAL, MAX_DECK_MAXIMUM_INTERVAL);
 
 function normalizeBoolean(value: unknown, fallback: boolean): boolean {
   return typeof value === "boolean" ? value : fallback;
@@ -179,14 +148,8 @@ function isSchedulerStep(value: string): value is SchedulerStep {
 function normalizeStepList(value: unknown, fallback: readonly SchedulerStep[]): SchedulerStep[] {
   if (!Array.isArray(value)) return [...fallback];
   if (value.length === 0) return [];
-  const valid = value
-    .map((step) => String(step).trim())
-    .filter(isSchedulerStep);
+  const valid = value.map((step) => String(step).trim()).filter(isSchedulerStep);
   return valid.length > 0 ? valid : [...fallback];
-}
-
-function normalizeEnum<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
-  return typeof value === "string" && allowed.includes(value as T) ? value as T : fallback;
 }
 
 function normalizeModeList<T extends string>(value: unknown, allowed: readonly T[], fallback: readonly T[]): T[] {
@@ -196,7 +159,7 @@ function normalizeModeList<T extends string>(value: unknown, allowed: readonly T
 }
 
 function normalizeDeckReviewSettings(value: unknown, fallback?: DeckReviewSettings): DeckReviewSettings {
-  const raw = value && typeof value === "object" ? value as Partial<DeckReviewSettings> : {};
+  const raw = value && typeof value === "object" ? (value as Partial<DeckReviewSettings>) : {};
   return {
     dailyReviewLimit: clampReviewLimit(raw.dailyReviewLimit ?? fallback?.dailyReviewLimit),
     newCardsLimit: clampNewCardLimit(raw.newCardsLimit ?? fallback?.newCardsLimit),
@@ -206,14 +169,26 @@ function normalizeDeckReviewSettings(value: unknown, fallback?: DeckReviewSettin
     enableShortTerm: normalizeBoolean(raw.enableShortTerm, fallback?.enableShortTerm ?? DEFAULT_DECK_ENABLE_SHORT_TERM),
     learningSteps: normalizeStepList(raw.learningSteps, fallback?.learningSteps ?? DEFAULT_DECK_LEARNING_STEPS),
     relearningSteps: normalizeStepList(raw.relearningSteps, fallback?.relearningSteps ?? DEFAULT_DECK_RELEARNING_STEPS),
-    newReviewOrder: normalizeEnum(raw.newReviewOrder, ALL_NEW_REVIEW_ORDERS, fallback?.newReviewOrder ?? DEFAULT_NEW_REVIEW_ORDER),
-    reviewSortOrder: normalizeEnum(raw.reviewSortOrder, ALL_REVIEW_SORT_ORDERS, fallback?.reviewSortOrder ?? DEFAULT_REVIEW_SORT_ORDER),
-    newCardSortOrder: normalizeEnum(raw.newCardSortOrder, ALL_NEW_CARD_SORT_ORDERS, fallback?.newCardSortOrder ?? DEFAULT_NEW_CARD_SORT_ORDER),
+    newReviewOrder: normalizeEnum(
+      raw.newReviewOrder,
+      ALL_NEW_REVIEW_ORDERS,
+      fallback?.newReviewOrder ?? DEFAULT_NEW_REVIEW_ORDER,
+    ),
+    reviewSortOrder: normalizeEnum(
+      raw.reviewSortOrder,
+      ALL_REVIEW_SORT_ORDERS,
+      fallback?.reviewSortOrder ?? DEFAULT_REVIEW_SORT_ORDER,
+    ),
+    newCardSortOrder: normalizeEnum(
+      raw.newCardSortOrder,
+      ALL_NEW_CARD_SORT_ORDERS,
+      fallback?.newCardSortOrder ?? DEFAULT_NEW_CARD_SORT_ORDER,
+    ),
     testModes: normalizeModeList<TestMode>(raw.testModes, ALL_TEST_MODES, fallback?.testModes ?? DEFAULT_ENABLED_MODES),
     wordTestModes: normalizeModeList<WordTestMode>(
       raw.wordTestModes,
       ALL_WORD_TEST_MODES,
-      fallback?.wordTestModes ?? DEFAULT_WORD_TEST_MODES
+      fallback?.wordTestModes ?? DEFAULT_WORD_TEST_MODES,
     ),
   };
 }
@@ -236,7 +211,11 @@ function legacyReviewSettings(stored: ReadonlyMap<string, string>): DeckReviewSe
   }
   if (wordModesValue) {
     try {
-      wordTestModes = normalizeModeList<WordTestMode>(JSON.parse(wordModesValue), ALL_WORD_TEST_MODES, DEFAULT_WORD_TEST_MODES);
+      wordTestModes = normalizeModeList<WordTestMode>(
+        JSON.parse(wordModesValue),
+        ALL_WORD_TEST_MODES,
+        DEFAULT_WORD_TEST_MODES,
+      );
     } catch {}
   }
 
@@ -259,15 +238,20 @@ function legacyReviewSettings(stored: ReadonlyMap<string, string>): DeckReviewSe
 
 export async function readDeckReviewSettings(
   db: DatabaseExecutor,
-  deckId: string | null | undefined
+  deckId: string | null | undefined,
 ): Promise<DeckReviewSettings> {
   // One read for the three shared settings and this deck's own. Home and Flashcards ask for every
   // deck's settings, and four reads per deck were a quarter of those screens' database calls.
   const deckKey = deckId ? deckReviewSettingsKey(deckId) : null;
-  const keys = [LEGACY_REVIEW_LIMIT_KEY, LEGACY_TEST_MODES_KEY, LEGACY_WORD_TEST_MODES_KEY, ...(deckKey ? [deckKey] : [])];
+  const keys = [
+    LEGACY_REVIEW_LIMIT_KEY,
+    LEGACY_TEST_MODES_KEY,
+    LEGACY_WORD_TEST_MODES_KEY,
+    ...(deckKey ? [deckKey] : []),
+  ];
   const rows = await db.getAllAsync<{ key: string; value: string }>(
     `SELECT key, value FROM user_settings WHERE key IN (${keys.map(() => "?").join(", ")})`,
-    keys
+    keys,
   );
   const stored = new Map(rows.map((row) => [row.key, row.value]));
   const legacy = legacyReviewSettings(stored);
@@ -285,7 +269,7 @@ export async function readDeckReviewSettings(
 export async function writeDeckReviewSettings(
   db: AppDatabase,
   deckId: string,
-  settings: Partial<DeckReviewSettings>
+  settings: Partial<DeckReviewSettings>,
 ): Promise<void> {
   const normalized = normalizeDeckReviewSettings(settings);
   await writeUserSetting(db, deckReviewSettingsKey(deckId), JSON.stringify(normalized));
@@ -295,7 +279,7 @@ export async function writeDeckReviewSettings(
 export async function putDeckReviewSettings(
   db: DatabaseExecutor,
   deckId: string,
-  settings: Partial<DeckReviewSettings>
+  settings: Partial<DeckReviewSettings>,
 ): Promise<void> {
   await putUserSetting(db, deckReviewSettingsKey(deckId), JSON.stringify(normalizeDeckReviewSettings(settings)));
 }
@@ -308,11 +292,11 @@ export async function isMeaningCardSaved(
   db: DatabaseExecutor,
   surah: number,
   ayah: number,
-  wordPos: number
+  wordPos: number,
 ): Promise<boolean> {
   const row = await db.getFirstAsync<{ c: number }>(
     "SELECT COUNT(*) as c FROM study_cards WHERE id = ? AND deck_id = ? AND deleted_at IS NULL",
-    [meaningCardId(surah, ayah, wordPos), MEANINGS_DECK_ID]
+    [meaningCardId(surah, ayah, wordPos), MEANINGS_DECK_ID],
   );
   return (row?.c ?? 0) > 0;
 }
@@ -322,11 +306,11 @@ export async function fetchMeaningCardDue(
   db: DatabaseExecutor,
   surah: number,
   ayah: number,
-  wordPos: number
+  wordPos: number,
 ): Promise<string | null> {
   const row = await db.getFirstAsync<{ due: string }>(
     "SELECT due FROM study_cards WHERE id = ? AND deck_id = ? AND deleted_at IS NULL",
-    [meaningCardId(surah, ayah, wordPos), MEANINGS_DECK_ID]
+    [meaningCardId(surah, ayah, wordPos), MEANINGS_DECK_ID],
   );
   return row?.due ?? null;
 }
@@ -335,7 +319,7 @@ export async function addMeaningCard(
   db: AppDatabase,
   surah: number,
   ayah: number,
-  wordPos: number
+  wordPos: number,
 ): Promise<{ created: boolean }> {
   const now = new Date().toISOString();
   const emptyCard = createEmptyCard();
@@ -366,87 +350,35 @@ async function insertMeaningCardRows(
   db: DatabaseExecutor,
   cardId: string,
   now: string,
-  emptyCard: Card
+  emptyCard: Card,
 ): Promise<boolean> {
-  const existingDeck = await db.getFirstAsync<{ value: string }>(
-    "SELECT value FROM user_settings WHERE key = ?",
-    [`deck_${MEANINGS_DECK_ID}`]
-  );
+  const existingDeck = await db.getFirstAsync<{ value: string }>("SELECT value FROM user_settings WHERE key = ?", [
+    `deck_${MEANINGS_DECK_ID}`,
+  ]);
   if (!existingDeck) {
-    await putUserSetting(db, `deck_${MEANINGS_DECK_ID}`, JSON.stringify({
-      id: MEANINGS_DECK_ID,
-      scope: { type: "custom", surahStart: 1, ayahStart: 1, surahEnd: 1, ayahEnd: 1 },
-      createdAt: now,
-    }));
+    await putUserSetting(
+      db,
+      `deck_${MEANINGS_DECK_ID}`,
+      JSON.stringify({
+        id: MEANINGS_DECK_ID,
+        scope: { type: "custom", surahStart: 1, ayahStart: 1, surahEnd: 1, ayahEnd: 1 },
+        createdAt: now,
+      }),
+    );
   }
 
   // Created again over a deletion, the card is stamped later than that deletion.
   const updatedAt = (await stampsOverDeletedCards(db, [cardId], new Date(now))).get(cardId) ?? now;
+  const row = buildEmptyStudyCardRow(cardId, MEANINGS_DECK_ID, now, emptyCard, emptyCard.due.toISOString(), updatedAt);
   const result = await db.runAsync(
-    `INSERT INTO study_cards
-      (id, deck_id, due, stability, difficulty, elapsed_days, scheduled_days, learning_steps, reps, lapses, state, last_review, created_at, updated_at, deleted_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
-     ON CONFLICT(id) DO UPDATE SET
-      deck_id = excluded.deck_id,
-      due = excluded.due,
-      stability = excluded.stability,
-      difficulty = excluded.difficulty,
-      elapsed_days = excluded.elapsed_days,
-      scheduled_days = excluded.scheduled_days,
-      learning_steps = excluded.learning_steps,
-      reps = excluded.reps,
-      lapses = excluded.lapses,
-      state = excluded.state,
-      last_review = excluded.last_review,
-      -- A card added again starts fresh, as its queued upload says: no status kept from before.
-      suspended_at = NULL,
-      buried_until = NULL,
-      marked_at = NULL,
-      created_at = excluded.created_at,
-      updated_at = excluded.updated_at,
-      deleted_at = NULL
-     WHERE study_cards.deleted_at IS NOT NULL`,
-    [
-      cardId,
-      MEANINGS_DECK_ID,
-      emptyCard.due.toISOString(),
-      emptyCard.stability,
-      emptyCard.difficulty,
-      emptyCard.elapsed_days,
-      emptyCard.scheduled_days,
-      emptyCard.learning_steps,
-      emptyCard.reps,
-      emptyCard.lapses,
-      emptyCard.state,
-      null,
-      now,
-      updatedAt,
-    ]
+    `INSERT INTO study_cards (${STUDY_CARD_COLUMNS})
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ${STUDY_CARD_CONFLICT_REVIVE_SQL}`,
+    studyCardRowParams(row),
   );
 
   const created = (result.changes ?? 0) > 0;
-  if (created) {
-    await enqueueSync(db, "study_cards", "INSERT", cardId, {
-      id: cardId,
-      deck_id: MEANINGS_DECK_ID,
-      due: emptyCard.due.toISOString(),
-      stability: emptyCard.stability,
-      difficulty: emptyCard.difficulty,
-      elapsed_days: emptyCard.elapsed_days,
-      scheduled_days: emptyCard.scheduled_days,
-      learning_steps: emptyCard.learning_steps,
-      reps: emptyCard.reps,
-      lapses: emptyCard.lapses,
-      state: emptyCard.state,
-      last_review: null,
-      suspended_at: null,
-      buried_until: null,
-      marked_at: null,
-      created_at: now,
-      updated_at: updatedAt,
-      deleted_at: null,
-    });
-  }
+  if (created) await enqueueSync(db, "study_cards", "INSERT", cardId, studyCardToSyncData(row));
   return created;
 }
 
@@ -464,15 +396,17 @@ async function getTodayReviewedCount(db: DatabaseExecutor, deckId?: string, newO
         ${deckId ? "AND sc.deck_id = ?" : ""} ${newOnly ? "AND sl.state = 0" : ""}`,
     deckId ? [start, end, deckId] : [start, end],
   );
-  return new Set(rows.map(row => row.deck_id === SMART_DECK_IDS.mutashabihat ? recallTaskId(row.card_id) : row.card_id)).size;
+  return new Set(
+    rows.map((row) => (row.deck_id === SMART_DECK_IDS.mutashabihat ? recallTaskId(row.card_id) : row.card_id)),
+  ).size;
 }
 
 export async function getRemainingReviewLimit(
   db: DatabaseExecutor,
   deckId: string | undefined,
-  limit: number
+  limit: number,
 ): Promise<number> {
-  return Math.max(0, clampReviewLimit(limit) - await getTodayReviewedCount(db, deckId));
+  return Math.max(0, clampReviewLimit(limit) - (await getTodayReviewedCount(db, deckId)));
 }
 
 export type DeckQueueOptions = Exclude<DueCardsForReviewOptions, number> & { limit: number; newCardsLimit: number };
@@ -485,13 +419,13 @@ export type DeckQueueOptions = Exclude<DueCardsForReviewOptions, number> & { lim
 export async function getDeckQueueOptions(
   db: DatabaseExecutor,
   deckId: string,
-  settings: DeckReviewSettings
+  settings: DeckReviewSettings,
 ): Promise<DeckQueueOptions | null> {
   const limit = await getRemainingReviewLimit(db, deckId, settings.dailyReviewLimit);
   if (limit <= 0) return null;
   return {
     limit,
-    newCardsLimit: Math.max(0, settings.newCardsLimit - await getTodayReviewedCount(db, deckId, true)),
+    newCardsLimit: Math.max(0, settings.newCardsLimit - (await getTodayReviewedCount(db, deckId, true))),
     newReviewOrder: settings.newReviewOrder,
     reviewSortOrder: settings.reviewSortOrder,
     newCardSortOrder: settings.newCardSortOrder,
@@ -512,7 +446,7 @@ export const REVIEW_DECK_IDS: readonly string[] = [...Object.values(SMART_DECK_I
 export async function loadReviewQueue(db: AppDatabase, deckId?: string): Promise<ReviewQueueItem[]> {
   if (!deckId) {
     const queue: ReviewQueueItem[] = [];
-    for (const id of REVIEW_DECK_IDS) queue.push(...await loadReviewQueue(db, id));
+    for (const id of REVIEW_DECK_IDS) queue.push(...(await loadReviewQueue(db, id)));
     return queue;
   }
   const settings = await readDeckReviewSettings(db, deckId);
@@ -525,28 +459,41 @@ export async function loadReviewQueue(db: AppDatabase, deckId?: string): Promise
   return rows.map((card) => ({ card, settings }));
 }
 
-export async function getDueCount(db: AppDatabase, deckId?: string): Promise<number> {
-  const now = new Date().toISOString();
-  const dueCutoff = reviewDueCutoff();
-  if (isSmartDeckId(deckId)) {
-    return (await getSmartDeckStats(db, deckId)).due;
-  }
+async function countStudyCards(
+  db: AppDatabase,
+  deckId: string | undefined,
+  statKey: "due" | "total" | "newCount",
+  whereSql: string,
+  params: any[],
+  smartPredicate: (row: StudyCardRow) => boolean,
+): Promise<number> {
+  if (isSmartDeckId(deckId)) return (await getSmartDeckStats(db, deckId))[statKey];
   if (deckId) {
-    const rows = await db.getAllAsync<StudyCardRow>(
-      `SELECT * FROM study_cards WHERE deck_id = ? AND due <= ? AND ${REVIEWABLE_CARD_SQL}`,
-      [deckId, dueCutoff, now]
-    );
+    const rows = await db.getAllAsync<StudyCardRow>(`SELECT * FROM study_cards WHERE deck_id = ? AND ${whereSql}`, [
+      deckId,
+      ...params,
+    ]);
     return (await filterStudyRowsByDefaultDeckFilter(db, rows)).length;
   }
   const [nonSmartRow, smartRows] = await Promise.all([
-    db.getAllAsync<StudyCardRow>(
-      `SELECT * FROM study_cards WHERE due <= ? AND ${NON_SMART_CARD_SQL} AND ${REVIEWABLE_CARD_SQL}`,
-      [dueCutoff, now]
-    ),
+    db.getAllAsync<StudyCardRow>(`SELECT * FROM study_cards WHERE ${NON_SMART_CARD_SQL} AND ${whereSql}`, params),
     getFilteredSmartMaterializedRows(db),
   ]);
   const nonSmartRows = await filterStudyRowsByDefaultDeckFilter(db, nonSmartRow);
-  return nonSmartRows.length + smartRows.filter((row) => row.due <= dueCutoff && isReviewableCard(row, now)).length;
+  return nonSmartRows.length + smartRows.filter(smartPredicate).length;
+}
+
+export async function getDueCount(db: AppDatabase, deckId?: string): Promise<number> {
+  const now = new Date().toISOString();
+  const dueCutoff = reviewDueCutoff();
+  return countStudyCards(
+    db,
+    deckId,
+    "due",
+    `due <= ? AND ${REVIEWABLE_CARD_SQL}`,
+    [dueCutoff, now],
+    (row) => row.due <= dueCutoff && isReviewableCard(row, now),
+  );
 }
 
 /**
@@ -557,11 +504,19 @@ export async function getDueCount(db: AppDatabase, deckId?: string): Promise<num
 export async function getDeckTodayStats(
   db: AppDatabase,
   deckId: string,
-  settingsOrLimit: DeckReviewSettings | number
-): Promise<{ total: number; dueCount: number; newCount: number; learningCount: number; reviewCount: number; heldBack: number }> {
-  const settings = typeof settingsOrLimit === "number"
-    ? normalizeDeckReviewSettings({ dailyReviewLimit: settingsOrLimit })
-    : normalizeDeckReviewSettings(settingsOrLimit);
+  settingsOrLimit: DeckReviewSettings | number,
+): Promise<{
+  total: number;
+  dueCount: number;
+  newCount: number;
+  learningCount: number;
+  reviewCount: number;
+  heldBack: number;
+}> {
+  const settings =
+    typeof settingsOrLimit === "number"
+      ? normalizeDeckReviewSettings({ dailyReviewLimit: settingsOrLimit })
+      : normalizeDeckReviewSettings(settingsOrLimit);
   const options = await getDeckQueueOptions(db, deckId, settings);
 
   let stats: DeckTodayStats;
@@ -587,85 +542,44 @@ export async function getDeckTodayStats(
 }
 
 export async function getTotalCardCount(db: AppDatabase, deckId?: string): Promise<number> {
-  if (isSmartDeckId(deckId)) {
-    return (await getSmartDeckStats(db, deckId)).total;
-  }
-  if (deckId) {
-    const rows = await db.getAllAsync<StudyCardRow>(
-      "SELECT * FROM study_cards WHERE deck_id = ? AND deleted_at IS NULL",
-      [deckId]
-    );
-    return (await filterStudyRowsByDefaultDeckFilter(db, rows)).length;
-  }
-  const [nonSmartRow, smartRows] = await Promise.all([
-    db.getAllAsync<StudyCardRow>(
-      `SELECT * FROM study_cards WHERE deleted_at IS NULL AND ${NON_SMART_CARD_SQL}`,
-      []
-    ),
-    getFilteredSmartMaterializedRows(db),
-  ]);
-  const nonSmartRows = await filterStudyRowsByDefaultDeckFilter(db, nonSmartRow);
-  return nonSmartRows.length + smartRows.length;
+  return countStudyCards(db, deckId, "total", ACTIVE_CARD_SQL, [], () => true);
 }
 
 async function getFilteredSmartMaterializedRows(db: DatabaseExecutor): Promise<StudyCardRow[]> {
   const rows = await db.getAllAsync<StudyCardRow>(
     `SELECT * FROM study_cards WHERE deleted_at IS NULL AND ${SMART_CARD_SQL}`,
-    []
+    [],
   );
   const matchingSmartIds = await getAllMatchingSmartCardIdSet(db);
   return rows.map(rowWithDefaultStatus).filter((row) => matchingSmartIds.has(row.id));
 }
 
-export async function getTotalAyahCardCount(db: AppDatabase): Promise<number> {
+async function countAyahCards(db: AppDatabase, memorizedOnly: boolean): Promise<number> {
   await migrateLegacyRetentionDecks(db);
   const rows = await db.getAllAsync<StudyCardRow>(
-    `SELECT *
-      FROM study_cards
+    `SELECT * FROM study_cards
       WHERE deleted_at IS NULL
+        ${memorizedOnly ? "AND (reps > 0 OR last_review IS NOT NULL)" : ""}
         AND id NOT LIKE 'word:%'
         AND (${NON_SMART_CARD_SQL} OR deck_id = ?)`,
-    [SMART_DECK_IDS.retention]
+    [SMART_DECK_IDS.retention],
   );
   return (await filterStudyRowsByDefaultDeckFilter(db, rows)).length;
 }
 
-export async function getMemorizedAyahCardCount(db: AppDatabase): Promise<number> {
-  await migrateLegacyRetentionDecks(db);
-  const rows = await db.getAllAsync<StudyCardRow>(
-    `SELECT *
-      FROM study_cards
-      WHERE deleted_at IS NULL
-        AND (reps > 0 OR last_review IS NOT NULL)
-        AND id NOT LIKE 'word:%'
-        AND (${NON_SMART_CARD_SQL} OR deck_id = ?)`,
-    [SMART_DECK_IDS.retention]
-  );
-  return (await filterStudyRowsByDefaultDeckFilter(db, rows)).length;
-}
+export const getTotalAyahCardCount = (db: AppDatabase) => countAyahCards(db, false);
+export const getMemorizedAyahCardCount = (db: AppDatabase) => countAyahCards(db, true);
 
 export async function getNewCount(db: AppDatabase, deckId?: string): Promise<number> {
-  if (isSmartDeckId(deckId)) {
-    return (await getSmartDeckStats(db, deckId)).newCount;
-  }
-  if (deckId) {
-    const now = new Date().toISOString();
-    const rows = await db.getAllAsync<StudyCardRow>(
-      `SELECT * FROM study_cards WHERE deck_id = ? AND state = 0 AND ${REVIEWABLE_CARD_SQL}`,
-      [deckId, now]
-    );
-    return (await filterStudyRowsByDefaultDeckFilter(db, rows)).length;
-  }
   const now = new Date().toISOString();
-  const [nonSmartRow, smartRows] = await Promise.all([
-    db.getAllAsync<StudyCardRow>(
-      `SELECT * FROM study_cards WHERE state = 0 AND ${NON_SMART_CARD_SQL} AND ${REVIEWABLE_CARD_SQL}`,
-      [now]
-    ),
-    getFilteredSmartMaterializedRows(db),
-  ]);
-  const nonSmartRows = await filterStudyRowsByDefaultDeckFilter(db, nonSmartRow);
-  return nonSmartRows.length + smartRows.filter((row) => row.state === 0 && isReviewableCard(row, now)).length;
+  return countStudyCards(
+    db,
+    deckId,
+    "newCount",
+    `state = 0 AND ${REVIEWABLE_CARD_SQL}`,
+    [now],
+    (row) => row.state === 0 && isReviewableCard(row, now),
+  );
 }
 
 /**
@@ -679,13 +593,13 @@ async function ensureStudyCardRow(
   db: DatabaseExecutor,
   deckId: string,
   cardId: string,
-  requireLive: boolean
+  requireLive: boolean,
 ): Promise<StudyCardRow> {
   // A card id is global, so a live card in another deck is the same card: keep its progress
   // instead of creating an empty card that would overwrite it locally and on the server.
   const existing = await db.getFirstAsync<StudyCardRow>(
     "SELECT * FROM study_cards WHERE id = ? AND deleted_at IS NULL",
-    [cardId]
+    [cardId],
   );
   if (existing) return rowWithDefaultStatus(existing);
   if (requireLive) throw new StudyCardDeletedError();
@@ -696,72 +610,15 @@ async function ensureStudyCardRow(
   // follows is not older than a tombstone stamped by a clock running ahead and does not lose to it.
   const updatedAt = (await stampsOverDeletedCards(db, [cardId], now)).get(cardId) ?? nowIso;
   const emptyCard = createEmptyCard(now);
-  const row: StudyCardRow = {
-    id: cardId,
-    deck_id: deckId,
-    due: emptyCard.due.toISOString(),
-    stability: emptyCard.stability,
-    difficulty: emptyCard.difficulty,
-    elapsed_days: emptyCard.elapsed_days,
-    scheduled_days: emptyCard.scheduled_days,
-    learning_steps: emptyCard.learning_steps,
-    reps: emptyCard.reps,
-    lapses: emptyCard.lapses,
-    state: emptyCard.state,
-    last_review: null,
-    suspended_at: null,
-    buried_until: null,
-    marked_at: null,
-    created_at: nowIso,
-    updated_at: updatedAt,
-    deleted_at: null,
-  };
+  const row = buildEmptyStudyCardRow(cardId, deckId, nowIso, emptyCard, emptyCard.due.toISOString(), updatedAt);
 
   await db.runAsync(
-    `INSERT INTO study_cards
-      (id, deck_id, due, stability, difficulty, elapsed_days, scheduled_days, learning_steps,
-       reps, lapses, state, last_review, suspended_at, buried_until, marked_at, created_at, updated_at, deleted_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
-     ON CONFLICT(id) DO UPDATE SET
-      deck_id = excluded.deck_id,
-      due = excluded.due,
-      stability = excluded.stability,
-      difficulty = excluded.difficulty,
-      elapsed_days = excluded.elapsed_days,
-      scheduled_days = excluded.scheduled_days,
-      learning_steps = excluded.learning_steps,
-      reps = excluded.reps,
-      lapses = excluded.lapses,
-      state = excluded.state,
-      last_review = excluded.last_review,
-      suspended_at = excluded.suspended_at,
-      buried_until = excluded.buried_until,
-      marked_at = excluded.marked_at,
-      created_at = excluded.created_at,
-      updated_at = excluded.updated_at,
-      deleted_at = NULL
-     WHERE study_cards.deleted_at IS NOT NULL`,
-    [
-      row.id,
-      row.deck_id,
-      row.due,
-      row.stability,
-      row.difficulty,
-      row.elapsed_days,
-      row.scheduled_days,
-      row.learning_steps,
-      row.reps,
-      row.lapses,
-      row.state,
-      row.last_review,
-      row.suspended_at,
-      row.buried_until,
-      row.marked_at,
-      row.created_at,
-      row.updated_at,
-    ]
+    `INSERT INTO study_cards (${STUDY_CARD_COLUMNS})
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ${STUDY_CARD_CONFLICT_REVIVE_SQL}`,
+    studyCardRowParams(row),
   );
-  await enqueueSync(db, "study_cards", "INSERT", cardId, cardToSyncData(row));
+  await enqueueSync(db, "study_cards", "INSERT", cardId, studyCardToSyncData(row));
   return row;
 }
 
@@ -774,25 +631,31 @@ export async function deleteStudyCard(database: AppDatabase, deckId: string, car
   });
 }
 
-
-
 /** Soft-delete a card with its upload queued, using the caller's executor (inside its transaction). */
 export async function deleteStudyCardRow(db: DatabaseExecutor, deckId: string, cardId: string): Promise<void> {
   const row = await db.getFirstAsync<StudyCardRow>(
     "SELECT * FROM study_cards WHERE id = ? AND deck_id = ? AND deleted_at IS NULL",
-    [cardId, deckId]
+    [cardId, deckId],
   );
   const deletedAt = laterThanAll(new Date(), [row?.updated_at]);
   const result = await db.runAsync(
     "UPDATE study_cards SET updated_at = ?, deleted_at = ? WHERE id = ? AND deck_id = ? AND deleted_at IS NULL",
-    [deletedAt, deletedAt, cardId, deckId]
+    [deletedAt, deletedAt, cardId, deckId],
   );
   if ((result.changes ?? 0) > 0) {
-    await enqueueSync(db, "study_cards", "DELETE", cardId, row ? {
-      ...cardToSyncData(rowWithDefaultStatus(row)),
-      updated_at: deletedAt,
-      deleted_at: deletedAt,
-    } : { id: cardId, updated_at: deletedAt, deleted_at: deletedAt });
+    await enqueueSync(
+      db,
+      "study_cards",
+      "DELETE",
+      cardId,
+      row
+        ? {
+            ...studyCardToSyncData(rowWithDefaultStatus(row)),
+            updated_at: deletedAt,
+            deleted_at: deletedAt,
+          }
+        : { id: cardId, updated_at: deletedAt, deleted_at: deletedAt },
+    );
   }
 }
 
@@ -801,7 +664,7 @@ export async function setStudyCardSuspended(
   deckId: string,
   cardId: string,
   suspended: boolean,
-  options: CardActionOptions = {}
+  options: CardActionOptions = {},
 ): Promise<StudyCardRow> {
   return updateStudyCardInTransaction(db, deckId, cardId, options, (row) => {
     const now = new Date().toISOString();
@@ -820,7 +683,7 @@ export async function setStudyCardBuried(
   deckId: string,
   cardId: string,
   buried: boolean,
-  options: CardActionOptions = {}
+  options: CardActionOptions = {},
 ): Promise<StudyCardRow> {
   return updateStudyCardInTransaction(db, deckId, cardId, options, (row) => {
     const now = new Date().toISOString();
@@ -838,7 +701,7 @@ export async function setStudyCardMarked(
   deckId: string,
   cardId: string,
   marked: boolean,
-  options: CardActionOptions = {}
+  options: CardActionOptions = {},
 ): Promise<StudyCardRow> {
   return updateStudyCardInTransaction(db, deckId, cardId, options, (row) => {
     const now = new Date().toISOString();
@@ -855,26 +718,12 @@ export async function resetStudyCardProgress(
   db: AppDatabase,
   deckId: string,
   cardId: string,
-  options: CardActionOptions = {}
+  options: CardActionOptions = {},
 ): Promise<StudyCardRow> {
   return updateStudyCardInTransaction(db, deckId, cardId, options, (row) => {
     const now = new Date();
-    const emptyCard = createEmptyCard(now);
-    const updated = {
-      ...row,
-      due: emptyCard.due.toISOString(),
-      stability: emptyCard.stability,
-      difficulty: emptyCard.difficulty,
-      elapsed_days: emptyCard.elapsed_days,
-      scheduled_days: emptyCard.scheduled_days,
-      learning_steps: emptyCard.learning_steps,
-      reps: emptyCard.reps,
-      lapses: emptyCard.lapses,
-      state: emptyCard.state,
-      last_review: null,
-      updated_at: now.toISOString(),
-    };
-    return updated;
+    const reset = buildEmptyStudyCardRow(row.id, row.deck_id, row.created_at, createEmptyCard(now), undefined, now.toISOString());
+    return { ...reset, suspended_at: row.suspended_at, buried_until: row.buried_until, marked_at: row.marked_at };
   });
 }
 
@@ -883,7 +732,7 @@ export async function setStudyCardDueDate(
   deckId: string,
   cardId: string,
   dueDate: Date,
-  options: CardActionOptions = {}
+  options: CardActionOptions = {},
 ): Promise<StudyCardRow> {
   return updateStudyCardInTransaction(db, deckId, cardId, options, (row) => {
     const now = new Date();
@@ -924,16 +773,16 @@ export async function getNextEligibleReviewDate(
         AND deck_id NOT IN (?, ?)
         ${deckIds ? `AND deck_id IN (${deckIds.map(() => "?").join(", ")})` : ""}
       ORDER BY due ASC`,
-    [HIFZ_PAGES_DECK_ID, HIFZ_NEW_LINES_DECK_ID, ...(deckIds ?? [])]
+    [HIFZ_PAGES_DECK_ID, HIFZ_NEW_LINES_DECK_ID, ...(deckIds ?? [])],
   );
   const matchingSmartIds = await getAllMatchingSmartCardIdSet(db);
   const nonSmartRows = await filterStudyRowsByDefaultDeckFilter(
     db,
-    rows.filter((row) => !isSmartDeckId(row.deck_id))
+    rows.filter((row) => !isSmartDeckId(row.deck_id)),
   );
   const smartRows = rows.filter((row) => isSmartDeckId(row.deck_id) && matchingSmartIds.has(row.id));
   const [next] = [...nonSmartRows, ...smartRows].sort((a, b) =>
-    getReviewEligibleAt(a).localeCompare(getReviewEligibleAt(b))
+    getReviewEligibleAt(a).localeCompare(getReviewEligibleAt(b)),
   );
   return next ? getReviewEligibleAt(next) : null;
 }
@@ -942,10 +791,7 @@ function getReviewEligibleAt(row: StudyCardRow): string {
   return row.buried_until && row.buried_until > row.due ? row.buried_until : row.due;
 }
 
-export async function getDeckCardsForList(
-  db: AppDatabase,
-  deckId: string
-): Promise<DeckCardListItem[]> {
+export async function getDeckCardsForList(db: AppDatabase, deckId: string): Promise<DeckCardListItem[]> {
   if (isSmartDeckId(deckId)) {
     if (deckId === SMART_DECK_IDS.retention) {
       await migrateLegacyRetentionDecks(db);
@@ -961,25 +807,7 @@ export async function getDeckCardsForList(
     const items: DeckCardListItem[] = [];
     const ayahLookup = await loadAyahListLookup(db, candidateIds);
     for (const id of candidateIds) {
-      const row = rowById.get(id) ?? {
-        id,
-        deck_id: deckId,
-        due: nowIso,
-        stability: emptyCard.stability,
-        difficulty: emptyCard.difficulty,
-        elapsed_days: emptyCard.elapsed_days,
-        scheduled_days: emptyCard.scheduled_days,
-        learning_steps: emptyCard.learning_steps,
-        reps: emptyCard.reps,
-        lapses: emptyCard.lapses,
-        state: emptyCard.state,
-        last_review: null,
-        suspended_at: null,
-        buried_until: null,
-        marked_at: null,
-        created_at: nowIso,
-        updated_at: nowIso,
-      };
+      const row = rowById.get(id) ?? buildEmptyStudyCardRow(id, deckId, nowIso, emptyCard, nowIso);
       items.push(await decorateDeckCardListItem(db, row, !rowById.has(id), ayahLookup));
     }
     return items;
@@ -987,11 +815,14 @@ export async function getDeckCardsForList(
 
   const rows = await db.getAllAsync<StudyCardRow>(
     "SELECT * FROM study_cards WHERE deck_id = ? AND deleted_at IS NULL ORDER BY created_at ASC, id ASC",
-    [deckId]
+    [deckId],
   );
   const filteredRows = await filterStudyRowsByDefaultDeckFilter(db, rows);
   const items: DeckCardListItem[] = [];
-  const ayahLookup = await loadAyahListLookup(db, filteredRows.map((row) => row.id));
+  const ayahLookup = await loadAyahListLookup(
+    db,
+    filteredRows.map((row) => row.id),
+  );
   for (const row of filteredRows) {
     items.push(await decorateDeckCardListItem(db, rowWithDefaultStatus(row), false, ayahLookup));
   }
@@ -1026,7 +857,7 @@ async function decorateDeckCardListItem(
   db: DatabaseExecutor,
   row: StudyCardRow,
   isVirtual: boolean,
-  ayahLookup: Map<string, AyahListInfo> | null = null
+  ayahLookup: Map<string, AyahListInfo> | null = null,
 ): Promise<DeckCardListItem> {
   const normalizedRow = rowWithDefaultStatus(row);
   const smartContent = await getSmartCardContent(db, normalizedRow.id);
@@ -1034,7 +865,8 @@ async function decorateDeckCardListItem(
     const ref = smartContent.targetRef;
     const reference = `${ref.surah}:${ref.ayah}`;
     const title = `${reference} · ${ref.surahNameEn}`;
-    const preview = smartContent.promptUthmani ?? smartContent.asbabOccasions?.[0] ?? smartContent.cue ?? ref.textUthmani;
+    const preview =
+      smartContent.promptUthmani ?? smartContent.asbabOccasions?.[0] ?? smartContent.cue ?? ref.textUthmani;
     const searchText = [
       normalizedRow.id,
       reference,
@@ -1049,7 +881,9 @@ async function decorateDeckCardListItem(
       ...(smartContent.qiraatGroup ?? []),
       ...(smartContent.asbabOccasions ?? []),
       ...(smartContent.asbabGroup ?? []),
-    ].filter(Boolean).join(" ");
+    ]
+      .filter(Boolean)
+      .join(" ");
     return {
       ...normalizedRow,
       reference,
@@ -1084,25 +918,32 @@ async function decorateDeckCardListItem(
   const [ayahRow, surahRow, translationRow] = cached
     ? [cached, cached, cached.text_en == null ? null : { text_en: cached.text_en }]
     : await Promise.all([
-    db.getFirstAsync<{ text_uthmani: string; text_search: string | null }>(
-      "SELECT text_uthmani, text_search FROM quran_text WHERE surah = ? AND ayah = ?",
-      [parsed.surah, parsed.ayah]
-    ),
-    db.getFirstAsync<{ name_arabic: string; name_english: string }>(
-      "SELECT name_arabic, name_english FROM surahs WHERE number = ?",
-      [parsed.surah]
-    ),
-    db.getFirstAsync<{ text_en: string }>(
-      "SELECT text_en FROM translations WHERE surah = ? AND ayah = ?",
-      [parsed.surah, parsed.ayah]
-    ),
-  ]);
+        db.getFirstAsync<{ text_uthmani: string; text_search: string | null }>(
+          "SELECT text_uthmani, text_search FROM quran_text WHERE surah = ? AND ayah = ?",
+          [parsed.surah, parsed.ayah],
+        ),
+        db.getFirstAsync<{ name_arabic: string; name_english: string }>(
+          "SELECT name_arabic, name_english FROM surahs WHERE number = ?",
+          [parsed.surah],
+        ),
+        db.getFirstAsync<{ text_en: string }>("SELECT text_en FROM translations WHERE surah = ? AND ayah = ?", [
+          parsed.surah,
+          parsed.ayah,
+        ]),
+      ]);
 
+  const commonSearch = [
+    surahRow?.name_arabic,
+    surahRow?.name_english,
+    ayahRow?.text_uthmani,
+    ayahRow?.text_search,
+    translationRow?.text_en,
+  ];
   if (parsed.kind === "word" && parsed.wordPos) {
     const [wordRow, wordMeaningRow, wordIrabRow] = await Promise.all([
       db.getFirstAsync<{ word_arabic: string | null; translation_en: string | null }>(
         "SELECT word_arabic, translation_en FROM word_translations WHERE surah = ? AND ayah = ? AND word_pos = ?",
-        [parsed.surah, parsed.ayah, parsed.wordPos]
+        [parsed.surah, parsed.ayah, parsed.wordPos],
       ),
       db.getFirstAsync<{ word: string | null; meaning: string | null }>(
         `SELECT
@@ -1116,29 +957,19 @@ async function decorateDeckCardListItem(
            ON base.surah = key.surah AND base.ayah = key.ayah AND base.word_pos = key.word_pos
          LEFT JOIN user_word_meanings custom
            ON custom.surah = key.surah AND custom.ayah = key.ayah AND custom.word_pos = key.word_pos`,
-        [parsed.surah, parsed.ayah, parsed.wordPos]
+        [parsed.surah, parsed.ayah, parsed.wordPos],
       ),
       db.getFirstAsync<{ arabic_word: string | null }>(
         "SELECT arabic_word FROM word_irab WHERE surah = ? AND ayah = ? AND word_pos = ?",
-        [parsed.surah, parsed.ayah, parsed.wordPos]
+        [parsed.surah, parsed.ayah, parsed.wordPos],
       ),
     ]);
     const reference = `${parsed.surah}:${parsed.ayah}:${parsed.wordPos}`;
     const word = wordIrabRow?.arabic_word ?? wordMeaningRow?.word ?? wordRow?.word_arabic ?? reference;
     const preview = wordMeaningRow?.meaning ?? wordRow?.translation_en ?? ayahRow?.text_uthmani ?? "";
-    const searchText = [
-      normalizedRow.id,
-      reference,
-      word,
-      preview,
-      wordRow?.translation_en,
-      wordMeaningRow?.meaning,
-      surahRow?.name_arabic,
-      surahRow?.name_english,
-      ayahRow?.text_uthmani,
-      ayahRow?.text_search,
-      translationRow?.text_en,
-    ].filter(Boolean).join(" ");
+    const searchText = [normalizedRow.id, reference, word, preview, wordRow?.translation_en, wordMeaningRow?.meaning, ...commonSearch]
+      .filter(Boolean)
+      .join(" ");
     return {
       ...normalizedRow,
       reference,
@@ -1155,15 +986,6 @@ async function decorateDeckCardListItem(
 
   const reference = `${parsed.surah}:${parsed.ayah}`;
   const preview = ayahRow?.text_uthmani ?? "";
-  const searchText = [
-    normalizedRow.id,
-    reference,
-    surahRow?.name_arabic,
-    surahRow?.name_english,
-    ayahRow?.text_uthmani,
-    ayahRow?.text_search,
-    translationRow?.text_en,
-  ].filter(Boolean).join(" ");
   return {
     ...normalizedRow,
     reference,
@@ -1172,13 +994,15 @@ async function decorateDeckCardListItem(
     titleAr: formatAyahRef(true, parsed.surah, parsed.ayah),
     subtitleAr: surahRow?.name_arabic ?? "",
     preview,
-    searchText,
+    searchText: [normalizedRow.id, reference, ...commonSearch].filter(Boolean).join(" "),
     kind: "ayah",
     isVirtual,
   };
 }
 
-function parseStudyCardId(cardId: string): { kind: "ayah" | "word"; surah: number; ayah: number; wordPos?: number } | null {
+function parseStudyCardId(
+  cardId: string,
+): { kind: "ayah" | "word"; surah: number; ayah: number; wordPos?: number } | null {
   const parts = cardId.split(":");
   if (parts[0] === "word" && parts.length >= 4) {
     const surah = parseInt(parts[1], 10);
@@ -1205,7 +1029,7 @@ async function updateStudyCardInTransaction(
   deckId: string,
   cardId: string,
   options: CardActionOptions,
-  change: (row: StudyCardRow) => StudyCardRow
+  change: (row: StudyCardRow) => StudyCardRow,
 ): Promise<StudyCardRow> {
   let updated: StudyCardRow | null = null;
   await database.withTransactionAsync(async (db) => {
@@ -1237,18 +1061,28 @@ export async function putCardRow(db: DatabaseExecutor, card: StudyCardRow): Prom
       suspended_at = ?, buried_until = ?, marked_at = ?, updated_at = ?${writesTier ? ", tier = ?, tier_changed_at = ?" : ""}
      WHERE id = ? AND deleted_at IS NULL`,
     [
-      card.due, card.stability, card.difficulty, card.elapsed_days, card.scheduled_days,
-      card.learning_steps, card.reps, card.lapses, card.state, card.last_review,
-      card.suspended_at, card.buried_until, card.marked_at, updatedAt,
+      card.due,
+      card.stability,
+      card.difficulty,
+      card.elapsed_days,
+      card.scheduled_days,
+      card.learning_steps,
+      card.reps,
+      card.lapses,
+      card.state,
+      card.last_review,
+      card.suspended_at,
+      card.buried_until,
+      card.marked_at,
+      updatedAt,
       ...(writesTier ? [card.tier ?? null, card.tier_changed_at ?? null] : []),
       card.id,
-    ]
+    ],
   );
   if ((result.changes ?? 0) === 0) throw new StudyCardDeletedError();
 
-  await enqueueSync(db, "study_cards", "UPDATE", card.id, cardToSyncData({ ...card, updated_at: updatedAt }));
+  await enqueueSync(db, "study_cards", "UPDATE", card.id, studyCardToSyncData({ ...card, updated_at: updatedAt }));
 }
-
 
 /**
  * Undoes a card's deletion: it comes back with its schedule and history as they were, so its training
@@ -1257,15 +1091,24 @@ export async function putCardRow(db: DatabaseExecutor, card: StudyCardRow): Prom
  * Returns false when there is no deleted card with this id.
  */
 export async function restoreDeletedStudyCard(db: DatabaseExecutor, id: string, now: Date): Promise<boolean> {
-  const row = await db.getFirstAsync<StudyCardRow>("SELECT * FROM study_cards WHERE id = ? AND deleted_at IS NOT NULL", [id]);
+  const row = await db.getFirstAsync<StudyCardRow>(
+    "SELECT * FROM study_cards WHERE id = ? AND deleted_at IS NOT NULL",
+    [id],
+  );
   if (!row) return false;
   const at = laterThanAll(now, [row.updated_at, row.deleted_at]);
-  const result = await db.runAsync("UPDATE study_cards SET deleted_at = NULL, updated_at = ? WHERE id = ? AND deleted_at IS NOT NULL", [
-    at,
-    id,
-  ]);
+  const result = await db.runAsync(
+    "UPDATE study_cards SET deleted_at = NULL, updated_at = ? WHERE id = ? AND deleted_at IS NOT NULL",
+    [at, id],
+  );
   if ((result.changes ?? 0) === 0) return false;
-  await enqueueSync(db, "study_cards", "UPDATE", id, cardToSyncData(rowWithDefaultStatus({ ...row, deleted_at: null, updated_at: at })));
+  await enqueueSync(
+    db,
+    "study_cards",
+    "UPDATE",
+    id,
+    studyCardToSyncData(rowWithDefaultStatus({ ...row, deleted_at: null, updated_at: at })),
+  );
   return true;
 }
 
@@ -1275,7 +1118,12 @@ export async function restoreDeletedStudyCard(db: DatabaseExecutor, id: string, 
  * `lastReview` with this stability and difficulty, next due on the card's `due`. SBQ-02 starts a page
  * memorized as new lines from its chunks' ratings this way.
  */
-export type StartingSchedule = Readonly<{ stability: number; difficulty: number; lastReview: string; scheduledDays: number }>;
+export type StartingSchedule = Readonly<{
+  stability: number;
+  difficulty: number;
+  lastReview: string;
+  scheduledDays: number;
+}>;
 
 export function newStudyCardRow({
   id,
@@ -1292,26 +1140,19 @@ export function newStudyCardRow({
   now: string;
   start?: StartingSchedule | null;
 }): StudyCardRow {
-  const empty = createEmptyCard(due);
+  const base = buildEmptyStudyCardRow(id, deckId, now, createEmptyCard(due));
   return {
-    id,
-    deck_id: deckId,
-    due: empty.due.toISOString(),
-    stability: start?.stability ?? empty.stability,
-    difficulty: start?.difficulty ?? empty.difficulty,
-    elapsed_days: empty.elapsed_days,
-    scheduled_days: start?.scheduledDays ?? empty.scheduled_days,
-    learning_steps: empty.learning_steps,
-    reps: start ? 1 : empty.reps,
-    lapses: empty.lapses,
-    state: start ? State.Review : empty.state,
-    last_review: start?.lastReview ?? null,
-    suspended_at: null,
-    buried_until: null,
-    marked_at: null,
-    created_at: now,
-    updated_at: now,
-    deleted_at: null,
+    ...base,
+    ...(start
+      ? {
+          stability: start.stability,
+          difficulty: start.difficulty,
+          scheduled_days: start.scheduledDays,
+          reps: 1,
+          state: State.Review,
+          last_review: start.lastReview,
+        }
+      : {}),
     tier,
     tier_changed_at: tier ? now : null,
   };
@@ -1349,12 +1190,26 @@ export async function insertNewStudyCard(
       tier = excluded.tier, tier_changed_at = excluded.tier_changed_at
      WHERE study_cards.deleted_at IS NOT NULL`,
     [
-      id, deckId, row.due, row.stability, row.difficulty, row.elapsed_days, row.scheduled_days,
-      row.learning_steps, row.reps, row.lapses, row.state, row.last_review, now, updatedAt, tier, tier ? now : null,
-    ]
+      id,
+      deckId,
+      row.due,
+      row.stability,
+      row.difficulty,
+      row.elapsed_days,
+      row.scheduled_days,
+      row.learning_steps,
+      row.reps,
+      row.lapses,
+      row.state,
+      row.last_review,
+      now,
+      updatedAt,
+      tier,
+      tier ? now : null,
+    ],
   );
   if ((result.changes ?? 0) === 0) return false;
-  await enqueueSync(db, "study_cards", "INSERT", id, cardToSyncData({ ...row, updated_at: updatedAt }));
+  await enqueueSync(db, "study_cards", "INSERT", id, studyCardToSyncData({ ...row, updated_at: updatedAt }));
   return true;
 }
 
@@ -1387,46 +1242,34 @@ export type StudyLogInput = {
  * when it happens (DAY-01), so travel never moves a past review to another day.
  */
 export async function putStudyLogRow(db: DatabaseExecutor, log: StudyLogInput): Promise<void> {
-  const { cardId, rating, state, due, stability, difficulty, elapsedDays, scheduledDays, reviewedAt } = log;
-  const reviewedAtDate = new Date(reviewedAt);
-  const localDate = localDateOf(reviewedAtDate);
-  const tz = deviceTimeZone(reviewedAtDate);
-  const sessionId = log.sessionId ?? null;
-  const durationMs = log.durationMs == null ? null : Math.max(0, Math.round(log.durationMs));
-  const supportLevel = log.supportLevel ?? null;
-  const proposedRating = log.proposedRating ?? null;
-  const grader = log.grader ?? "self";
-  const errorCount = log.errorCount ?? 0;
-  const makeupFor = log.makeupFor ?? null;
+  const reviewedAtDate = new Date(log.reviewedAt);
+  const record = {
+    card_id: log.cardId,
+    rating: log.rating,
+    state: log.state,
+    due: log.due,
+    stability: log.stability,
+    difficulty: log.difficulty,
+    elapsed_days: log.elapsedDays,
+    scheduled_days: log.scheduledDays,
+    reviewed_at: log.reviewedAt,
+    session_id: log.sessionId ?? null,
+    duration_ms: log.durationMs == null ? null : Math.max(0, Math.round(log.durationMs)),
+    support_level: log.supportLevel ?? null,
+    proposed_rating: log.proposedRating ?? null,
+    grader: log.grader ?? "self",
+    local_date: localDateOf(reviewedAtDate),
+    tz: deviceTimeZone(reviewedAtDate),
+    error_count: log.errorCount ?? 0,
+    makeup_for: log.makeupFor ?? null,
+  };
   await db.runAsync(
-    `INSERT INTO study_log (card_id, rating, state, due, stability, difficulty, elapsed_days, scheduled_days, reviewed_at, sync_status,
-       session_id, duration_ms, support_level, proposed_rating, grader, local_date, tz, error_count, makeup_for)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      cardId, rating, state, due, stability, difficulty, elapsedDays, scheduledDays, reviewedAt,
-      sessionId, durationMs, supportLevel, proposedRating, grader, localDate, tz, errorCount, makeupFor,
-    ]
+    `INSERT INTO study_log (card_id, rating, state, due, stability, difficulty, elapsed_days, scheduled_days, reviewed_at,
+       session_id, duration_ms, support_level, proposed_rating, grader, local_date, tz, error_count, makeup_for, sync_status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`,
+    Object.values(record),
   );
-  await enqueueSync(db, "study_log", "INSERT", `${cardId}:${reviewedAt}`, {
-    card_id: cardId,
-    rating,
-    state,
-    due,
-    stability,
-    difficulty,
-    elapsed_days: elapsedDays,
-    scheduled_days: scheduledDays,
-    reviewed_at: reviewedAt,
-    session_id: sessionId,
-    duration_ms: durationMs,
-    support_level: supportLevel,
-    proposed_rating: proposedRating,
-    grader,
-    local_date: localDate,
-    tz,
-    error_count: errorCount,
-    makeup_for: makeupFor,
-  });
+  await enqueueSync(db, "study_log", "INSERT", `${log.cardId}:${log.reviewedAt}`, record);
 }
 
 /** Publish a committed review: achievements are a logged side effect, then listeners refresh. */
@@ -1442,7 +1285,7 @@ export function publishReviewLogged(db: AppDatabase, log: StudyLogInput, wird?: 
 
 export async function getReviewStats(db: DatabaseExecutor, activityDays = 90): Promise<ReviewStats> {
   const rows = await db.getAllAsync<{ reviewed_at: string }>(
-    "SELECT reviewed_at FROM study_log ORDER BY reviewed_at ASC"
+    "SELECT reviewed_at FROM study_log ORDER BY reviewed_at ASC",
   );
   const counts = buildLocalReviewCounts(rows);
   const dateKeys = [...counts.keys()].sort();

@@ -3,7 +3,6 @@ import { Platform, Text, View } from "react-native";
 import { Redirect, useRouter } from "expo-router";
 import { z } from "zod";
 import { useZodForm } from "@/lib/ui/use-zod-form";
-import { Mail } from "lucide-react-native";
 import { getEnabledSocialProviders, isEmailAuthFlowsEnabled } from "@/lib/auth/config";
 import { carryAuthEmail, readCarriedAuthEmail } from "@/lib/auth/form-handoff";
 import { useAuthStore } from "@/lib/auth/store";
@@ -12,16 +11,15 @@ import { strings } from "@/lib/i18n/strings";
 import type { UIStrings } from "@/lib/i18n/strings";
 import { interpolate, useAppLanguage } from "@/lib/i18n/useStrings";
 import { Button } from "@/components/ui/Button";
-import { FormTextField } from "@/components/ui/FormTextField";
+import { AuthFormNotice, AuthScreenShell, AuthTextLink } from "@/components/auth/AuthScreenShell";
 import {
-  AuthFormNotice,
-  AuthScreenShell,
-  AuthTextLink,
-  AuthUnavailableState,
-  useAuthIconColors,
-  useRevealOnFocus,
-} from "@/components/auth/AuthScreenShell";
-import { PendingLabel, formatSeconds, useAuthFormError } from "@/components/auth/auth-messages";
+  AuthEmailField,
+  authShellDefaults,
+  authUnavailableNode,
+  PendingLabel,
+  formatSeconds,
+  useAuthFormError,
+} from "@/components/auth/auth-messages";
 import { EMAIL_RESEND_COOLDOWN_SECONDS, useCooldown } from "@/components/auth/use-cooldown";
 import { useAuthReturn } from "@/components/auth/use-auth-return";
 import { textStartStyle, type Direction } from "@/lib/ui/direction";
@@ -55,8 +53,6 @@ function ForgotPasswordFormScreen() {
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const configured = isSupabaseConfigured();
-  const colors = useAuthIconColors();
-  const reveal = useRevealOnFocus();
 
   const { field, handleSubmit, getValues } = useZodForm<ForgotPasswordForm>({
     schema,
@@ -85,16 +81,6 @@ function ForgotPasswordFormScreen() {
     if (router.canGoBack()) router.back();
     else router.replace("/auth/login");
   };
-
-  const unavailableContent = !configured ? (
-    <AuthUnavailableState
-      title={s.authUnavailableTitle}
-      subtitle={s.authUnavailableSubtitle}
-      dir={dir}
-      continueLabel={s.authContinueOffline}
-      onContinue={continueOffline}
-    />
-  ) : undefined;
 
   const cooldownLabel = sendCooldown.active
     ? interpolate(s.authSendAgainIn, { seconds: formatSeconds(sendCooldown.remaining, locale) })
@@ -132,23 +118,12 @@ function ForgotPasswordFormScreen() {
     <View className="w-full">
       <AuthFormNotice message={formError.message} dir={dir} />
 
-      <FormTextField
+      <AuthEmailField
         {...field("email")}
-        label={s.authEmail}
+        s={s}
         dir={dir}
-        inputProps={{
-          placeholder: s.authEmailPlaceholder,
-          keyboardType: "email-address",
-          autoCapitalize: "none",
-          autoCorrect: false,
-          autoComplete: "email",
-          textContentType: "emailAddress",
-          importantForAutofill: "yes",
-          returnKeyType: "done",
-          onSubmitEditing: handleSubmit(onSubmit),
-          onFocus: reveal,
-          startIcon: <Mail size={18} color={colors.muted} />,
-        }}
+        returnKeyType="done"
+        onSubmitEditing={handleSubmit(onSubmit)}
       />
 
       <View className="h-6" />
@@ -191,12 +166,9 @@ function ForgotPasswordFormScreen() {
       locale={locale}
       title={s.authForgotPasswordTitle}
       subtitle={s.authForgotPasswordSubtitle}
-      appName={s.appName}
-      brandHeadline={s.authBrandHeadline}
-      backLabel={s.authBack}
-      languageLabel={s.authLanguage}
+      {...authShellDefaults(s)}
       onBack={back}
-      unavailableContent={unavailableContent}
+      unavailableContent={authUnavailableNode(configured, s, dir, continueOffline)}
     >
       {sentPanel ?? form}
     </AuthScreenShell>
