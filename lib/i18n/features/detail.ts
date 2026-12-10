@@ -90,4 +90,4 @@ export const detailStrings = {
     irabArabicOnly: "التحليل النحوي باللغة العربية.",
     occurrencesLoadMoreFailed: "تعذر تحميل المزيد",
   },
-} as const;
+};

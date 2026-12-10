@@ -193,4 +193,4 @@ export const readerStrings = {
     tajweedLegendTitle: "ألوان التجويد",
     quranMarkerModernOnly: "متاح مع الخط الحديث",
   },
-} as const;
+};

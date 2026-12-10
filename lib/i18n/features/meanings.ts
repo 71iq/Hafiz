@@ -91,4 +91,4 @@ export const meaningsStrings = {
     meaningsLevelLower: "كلمات أشيع",
     meaningsLevelHigher: "كلمات أندر",
   },
-} as const;
+};

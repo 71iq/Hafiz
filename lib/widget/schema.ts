@@ -53,7 +53,7 @@ const colorsSchema = z.strictObject({
   accentText: z.string().regex(COLOR),
 });
 
-export function createWidgetTimelineSchema<TEntry extends z.ZodType<{ startsAt: number }>>(
+export function createWidgetTimelineSchema<TEntry extends z.core.$ZodType<{ startsAt: number }>>(
   version: number,
   entry: TEntry,
 ) {
@@ -120,7 +120,7 @@ export const widgetTimelineSchema = createWidgetTimelineSchema(WIDGET_TIMELINE_V
 
 /** Validates a timeline against its schema and returns its JSON, or throws WidgetTimelineError. */
 export function serializeCheckedTimeline(
-  schema: z.ZodType,
+  schema: Readonly<{ safeParse(input: unknown): z.ZodSafeParseResult<unknown> }>,
   timeline: unknown,
   label: string,
   maxBytes = WIDGET_MAX_BYTES,

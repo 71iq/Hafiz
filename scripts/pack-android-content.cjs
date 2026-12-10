@@ -9,6 +9,45 @@ const { zstdCompressSync, zstdDecompressSync, constants } = require("node:zlib")
 const assets = path.resolve(__dirname, "../assets");
 const data = path.join(assets, "data");
 const digest = (bytes, algorithm = "sha256") => createHash(algorithm).update(bytes).digest("hex");
+const ZSTD_LEVEL = 12;
+
+function packCacheDir() {
+  if (process.env.HAFIZ_PACK_CACHE === "0") return null;
+  const base = process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache");
+  return path.join(base, "hafiz-android", `pack-zst-l${ZSTD_LEVEL}`);
+}
+
+function readCachedZst(cacheDir, sourceHash) {
+  if (!cacheDir) return null;
+  try {
+    const entry = path.join(cacheDir, `${sourceHash}.zst`);
+    const sigFile = `${entry}.sha256`;
+    if (!fs.existsSync(entry) || !fs.existsSync(sigFile)) return null;
+    const expected = fs.readFileSync(sigFile, "utf8").trim();
+    if (expected.length !== 64) return null;
+    const cached = fs.readFileSync(entry);
+    if (digest(cached) === expected) return cached;
+  } catch {
+    // Ignore unreadable or corrupted cache entries and recompute.
+  }
+  return null;
+}
+
+function writeCachedZst(cacheDir, sourceHash, compressed) {
+  if (!cacheDir) return;
+  try {
+    const entry = path.join(cacheDir, `${sourceHash}.zst`);
+    const tmpEntry = `${entry}.tmp.${process.pid}.${Math.random().toString(36).slice(2, 8)}`;
+    fs.writeFileSync(tmpEntry, compressed);
+    fs.renameSync(tmpEntry, entry);
+    const sigFile = `${entry}.sha256`;
+    const tmpSig = `${sigFile}.tmp.${process.pid}.${Math.random().toString(36).slice(2, 8)}`;
+    fs.writeFileSync(tmpSig, `${digest(compressed)}\n`);
+    fs.renameSync(tmpSig, sigFile);
+  } catch {
+    // Cache writes are best-effort.
+  }
+}
 
 // The datasets Android reads by name instead of through the native require maps. A dataset missing
 // here fails only at runtime on Android, so tests/unit/android-content-pack.test.ts compares this
@@ -16,7 +55,9 @@ const digest = (bytes, algorithm = "sha256") => createHash(algorithm).update(byt
 function datasetFiles() {
   const files = [
     ...fs.readdirSync(data).filter((name) => name.endsWith(".json")),
-    "layout/page-lines.json", "wbw/wbw.json", "masaq/masaq-aggregated.json",
+    "layout/page-lines.json",
+    "wbw/wbw.json",
+    "masaq/masaq-aggregated.json",
     "mutashabihat/nourquran_hafiz_rows.json",
   ];
   for (const dir of ["translations", "tafseer"]) {
@@ -27,15 +68,19 @@ function datasetFiles() {
   return files;
 }
 
-function packFile(from, outFile) {
+function packFile(from, outFile, cacheDir) {
   const original = fs.readFileSync(from);
-  const params = { [constants.ZSTD_c_compressionLevel]: 12 };
-  if (original.length >= 4 * 1024 * 1024 && constants.ZSTD_c_nbWorkers !== undefined) {
-    params[constants.ZSTD_c_nbWorkers] = 4;
+  const sourceHash = cacheDir ? digest(original) : null;
+  let compressed = sourceHash ? readCachedZst(cacheDir, sourceHash) : null;
+  if (!compressed) {
+    const params = { [constants.ZSTD_c_compressionLevel]: ZSTD_LEVEL };
+    if (original.length >= 4 * 1024 * 1024 && constants.ZSTD_c_nbWorkers !== undefined) {
+      params[constants.ZSTD_c_nbWorkers] = 4;
+    }
+    compressed = zstdCompressSync(original, { params });
+    if (!zstdDecompressSync(compressed).equals(original)) throw new Error("Packing failed: " + from);
+    if (sourceHash) writeCachedZst(cacheDir, sourceHash, compressed);
   }
-  const compressed = zstdCompressSync(original, { params });
-  if (!zstdDecompressSync(compressed).equals(original)) throw new Error("Packing failed: " + from);
-  fs.mkdirSync(path.dirname(outFile), { recursive: true });
   fs.writeFileSync(outFile, compressed);
 }
 
@@ -50,10 +95,11 @@ function hashTafsir(from) {
 }
 
 if (!isMainThread) {
+  const cacheDir = packCacheDir();
   parentPort.on("message", (job) => {
     try {
       if (job.kind === "pack") {
-        packFile(job.from, job.to);
+        packFile(job.from, job.to, cacheDir);
         parentPort.postMessage({ id: job.id, ok: true });
       } else if (job.kind === "classic") {
         parentPort.postMessage({ id: job.id, ok: true, value: hashClassic(job.from) });
@@ -73,9 +119,10 @@ async function runPool(jobs, concurrency) {
   const workerCount = Math.max(1, Math.min(concurrency, jobs.length));
   const results = new Array(jobs.length);
   if (workerCount === 1) {
+    const cacheDir = packCacheDir();
     for (let i = 0; i < jobs.length; i += 1) {
       const job = jobs[i];
-      if (job.kind === "pack") packFile(job.from, job.to);
+      if (job.kind === "pack") packFile(job.from, job.to, cacheDir);
       else if (job.kind === "classic") results[i] = hashClassic(job.from);
       else if (job.kind === "tafsir") results[i] = hashTafsir(job.from);
     }
@@ -130,7 +177,9 @@ async function packContent(target) {
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(out, { recursive: true });
 
-  // Pre-create output directories so workers never race on mkdir.
+  // Pre-create output and cache directories so workers never race on mkdir.
+  const cacheDir = packCacheDir();
+  if (cacheDir) fs.mkdirSync(cacheDir, { recursive: true });
   fs.mkdirSync(path.join(out, "v4"), { recursive: true });
   const datasets = [...datasetFiles(), "quran.db"];
   for (const name of datasets) {

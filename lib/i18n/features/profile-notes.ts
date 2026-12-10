@@ -44,4 +44,4 @@ export const profileNotesStrings = {
     notesSortRecent: "آخر تعديل",
     notesSortSurah: "ترتيب السور",
   },
-} as const;
+};

@@ -7,6 +7,7 @@ import {
   socialError,
   socialFailureOf,
   type SocialRead,
+  type SocialSchema,
 } from "@/lib/social/remote";
 
 /**
@@ -28,7 +29,7 @@ function storageKey(userId: string, name: string): string {
 async function readSocialCache<T>(
   userId: string,
   name: string,
-  schema: z.ZodType<T>,
+  schema: SocialSchema<T>,
 ): Promise<SocialSnapshot<T> | null> {
   try {
     const raw = await AsyncStorage.getItem(storageKey(userId, name));

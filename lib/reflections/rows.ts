@@ -83,7 +83,7 @@ export function parseSavedRow<T>(kind: "reflection" | "comment", parse: (input: 
   }
 }
 
-const list = <T extends z.ZodTypeAny>(row: T) =>
+const list = <T extends z.core.$ZodType>(row: T) =>
   z
     .array(row)
     .nullish()

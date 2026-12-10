@@ -46,4 +46,4 @@ export const journeyStrings = {
     journeyPlayFailed: "تعذر تشغيل هذه التلاوة. تحقق من الاتصال وحاول مرة أخرى.",
     journeyDiscardTitle: "تجاهل التغييرات غير المحفوظة؟",
   },
-} as const;
+};

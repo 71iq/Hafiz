@@ -520,4 +520,4 @@ export const hifzStrings = {
     hifzMonthlyStart: "ابدأ التسميع",
     hifzMonthlyResult: "سُمِّعت {{clean}} من {{total}} صفحات بلا خطأ.",
   },
-} as const;
+};

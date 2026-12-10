@@ -359,13 +359,14 @@ const envelope = z
     synced_at: optionalTimestamp,
   })
   .strict();
+type SyncRowSchema = Readonly<{ safeParse(input: unknown): z.ZodSafeParseResult<Record<string, unknown>> }>;
 function mapSchemas(
-  fn: (schema: z.ZodObject<any>) => z.ZodType<Record<string, unknown>>,
-  overrides: Partial<Record<SyncTable, z.ZodType<Record<string, unknown>>>> = {},
-): Record<SyncTable, z.ZodType<Record<string, unknown>>> {
+  fn: (schema: z.ZodObject<any>) => SyncRowSchema,
+  overrides: Partial<Record<SyncTable, SyncRowSchema>> = {},
+): Record<SyncTable, SyncRowSchema> {
   const mapped = Object.fromEntries(Object.entries(schemas).map(([k, s]) => [k, fn(s)])) as Record<
     SyncTable,
-    z.ZodType<Record<string, unknown>>
+    SyncRowSchema
   >;
   return { ...mapped, ...overrides };
 }

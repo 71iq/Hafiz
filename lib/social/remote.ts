@@ -73,8 +73,11 @@ export function classifyRemoteError(error: unknown): SocialFailure {
   return { kind: "failed", message: message || "Request failed" };
 }
 
+/** Lightweight structural schema contract so callers avoid Zod v4's recursive ZodType assignability checks. */
+export type SocialSchema<T> = Readonly<{ safeParse(input: unknown): z.ZodSafeParseResult<T> }>;
+
 /** A remote read: the RPC, its arguments and the schema its result must pass. */
-export type SocialRead<T> = Readonly<{ fn: string; args: Record<string, unknown>; schema: z.ZodType<T> }>;
+export type SocialRead<T> = Readonly<{ fn: string; args: Record<string, unknown>; schema: SocialSchema<T> }>;
 
 /**
  * The project's public (anon) key, from the app configuration. A request that sends it as its
@@ -109,7 +112,7 @@ export async function callSocialRpcRaw(
   return result.data;
 }
 
-export function parseSocialPayload<T>(schema: z.ZodType<T>, payload: unknown): T {
+export function parseSocialPayload<T>(schema: SocialSchema<T>, payload: unknown): T {
   const parsed = schema.safeParse(payload);
   if (!parsed.success) throw socialError({ kind: "invalid_response" });
   return parsed.data;
@@ -119,7 +122,7 @@ export function parseSocialPayload<T>(schema: z.ZodType<T>, payload: unknown): T
 export async function callSocialRpc<T>(
   fn: string,
   args: Record<string, unknown>,
-  schema: z.ZodType<T>,
+  schema: SocialSchema<T>,
   owner?: SocialViewer,
 ): Promise<T> {
   return parseSocialPayload(schema, await callSocialRpcRaw(fn, args, owner));

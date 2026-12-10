@@ -2,8 +2,10 @@
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
     "strict": true,
+    "lib": ["DOM", "DOM.Iterable", "ESNext"],
     "incremental": true,
     "tsBuildInfoFile": "node_modules/.cache/tsc/tsconfig.tsbuildinfo",
+    "types": ["jest", "node"],
     "paths": {
       "@/*": [
         "./*"
@@ -18,7 +20,21 @@
     "nativewind-env.d.ts"
   ],
   "exclude": [
+    "node_modules",
+    "android",
+    "ios",
+    "dist",
+    "web-build",
+    "coverage",
+    "test-results",
+    "playwright-report",
+    ".refactor-baseline/**",
+    ".ralph/**",
+    "babel.config.js",
+    "metro.config.js",
+    "jest.config.js",
     "quran.com-frontend-next/**",
-    "supabase/functions/**"
+    "supabase/functions/**",
+    "zayt/**"
   ]
 }

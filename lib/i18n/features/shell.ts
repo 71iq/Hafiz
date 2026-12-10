@@ -79,4 +79,4 @@ export const shellStrings = {
     errorReportProblem: "إذا تكرر هذا، أبلغ عن المشكلة",
     errorSectionTitle: "تعذر تحميل هذا القسم",
   },
-} as const;
+};

@@ -61,4 +61,4 @@ export const appUpdateStrings = {
     autoDownloadUpdatesHint:
       "على شبكة Wi-Fi بلا حد للبيانات يُنزَّل الإصدار الجديد أثناء فتح حافظ، ويسألك حافظ قبل تثبيته.",
   },
-} as const;
+};

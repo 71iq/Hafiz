@@ -66,7 +66,9 @@ const anchorSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("clock"), minutes: z.number().int().min(0).max(24 * 60 - 1) }),
 ]);
 
-function parseJson<T>(value: string | undefined | null, schema: z.ZodType<T>): T | null {
+type LocalSettingSchema<T> = Readonly<{ safeParse(input: unknown): z.ZodSafeParseResult<T> }>;
+
+function parseJson<T>(value: string | undefined | null, schema: LocalSettingSchema<T>): T | null {
   if (!value) return null;
   try {
     const parsed = schema.safeParse(JSON.parse(value));
@@ -178,7 +180,11 @@ export async function writeReminderPref(db: AppDatabase, change: ReminderPrefCha
   }
 }
 
-export async function readLocalSetting<T>(db: DatabaseExecutor, key: string, schema: z.ZodType<T>): Promise<T | null> {
+export async function readLocalSetting<T>(
+  db: DatabaseExecutor,
+  key: string,
+  schema: LocalSettingSchema<T>,
+): Promise<T | null> {
   const values = await readSettings(db, "key = ?", [key]);
   return parseJson(values.get(key), schema);
 }

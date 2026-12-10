@@ -39,20 +39,40 @@ function readCachedGzip(sourceHash) {
     const entry = path.join(cacheDir(), `${sourceHash}.gz`);
     if (!fs.existsSync(entry)) return null;
     const cached = fs.readFileSync(entry);
-    if (sha256(zlib.gunzipSync(cached)) === sourceHash) return cached;
+    const sigFile = `${entry}.sha256`;
+    if (fs.existsSync(sigFile)) {
+      const expected = fs.readFileSync(sigFile, "utf8").trim();
+      if (expected.length === 64 && sha256(cached) === expected) return cached;
+    }
+    if (sha256(zlib.gunzipSync(cached)) === sourceHash) {
+      writeCachedSig(sigFile, sha256(cached));
+      return cached;
+    }
   } catch {
     // Ignore unreadable or corrupted cache entries and recompute.
   }
   return null;
 }
 
+function writeCachedSig(sigFile, compressedHash) {
+  try {
+    const temp = `${sigFile}.tmp.${process.pid}`;
+    fs.writeFileSync(temp, `${compressedHash}\n`);
+    fs.renameSync(temp, sigFile);
+  } catch {
+    // Best-effort companion signature write.
+  }
+}
+
 function writeCachedGzip(sourceHash, compressed) {
   try {
     const dir = cacheDir();
     fs.mkdirSync(dir, { recursive: true });
-    const temp = path.join(dir, `${sourceHash}.gz.tmp.${process.pid}`);
+    const entry = path.join(dir, `${sourceHash}.gz`);
+    const temp = `${entry}.tmp.${process.pid}`;
     fs.writeFileSync(temp, compressed);
-    fs.renameSync(temp, path.join(dir, `${sourceHash}.gz`));
+    fs.renameSync(temp, entry);
+    writeCachedSig(`${entry}.sha256`, sha256(compressed));
   } catch {
     // Cache writes are best-effort.
   }

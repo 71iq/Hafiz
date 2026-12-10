@@ -90,4 +90,4 @@ export const authStrings = {
     authCallbackFailed: "تعذر إكمال تسجيل الدخول. حاول مجددًا من صفحة الدخول.",
     authSessionEnded: "انتهت جلستك. سجّل الدخول مجددًا للمزامنة.",
   },
-} as const;
+};

@@ -79,4 +79,4 @@ export const progressStrings = {
     achievementJuzGroupShow: "إظهار إتمام الأجزاء",
     achievementJuzGroupHide: "إخفاء إتمام الأجزاء",
   },
-} as const;
+};

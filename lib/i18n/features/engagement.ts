@@ -1504,4 +1504,4 @@ export const engagementStrings = {
     "study.form.muchLow": "لا إطلاقًا",
     "study.form.muchHigh": "كثيرًا جدًا",
   },
-} as const;
+};

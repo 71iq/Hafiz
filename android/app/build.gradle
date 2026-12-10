@@ -23,21 +23,20 @@ if (!hafizQa && releaseSigningPath) {
     new File(releaseSigningPath).withInputStream { releaseSigning.load(it) }
 }
 
-// Resolve React Native / Expo / Hermes paths via configuration-cache-safe providers.exec.
+// Resolve React Native / Expo / Hermes / entry paths in one configuration-cache-safe providers.exec call.
 def resolvedPaths = new groovy.json.JsonSlurper().parseText(
     providers.exec {
         workingDir(rootDir)
         commandLine(
             "node", "-e",
             "const path=require('node:path'),rn=require.resolve('react-native/package.json'),expo=require.resolve('expo/package.json');" +
-            "console.log(JSON.stringify({reactNativeDir:path.dirname(rn),hermesDir:path.dirname(require.resolve('hermes-compiler/package.json',{paths:[rn]})),codegenDir:path.dirname(require.resolve('@react-native/codegen/package.json',{paths:[rn]})),cliFile:require.resolve('@expo/cli',{paths:[expo]})}))"
+            "const {resolveEntryPoint}=require(require.resolve('@expo/config/paths',{paths:[expo]}));" +
+            "console.log(JSON.stringify({reactNativeDir:path.dirname(rn),hermesDir:path.dirname(require.resolve('hermes-compiler/package.json',{paths:[rn]})),codegenDir:path.dirname(require.resolve('@react-native/codegen/package.json',{paths:[rn]})),cliFile:require.resolve('@expo/cli',{paths:[expo]}),entryFile:resolveEntryPoint(process.argv[1],{platform:'android'})}))",
+            projectRoot
         )
     }.standardOutput.asText.get().trim()
 )
-def resolvedEntryFile = providers.exec {
-    workingDir(rootDir)
-    commandLine("node", "-e", "require('expo/scripts/resolveAppEntry')", projectRoot, "android", "absolute")
-}.standardOutput.asText.get().trim()
+def resolvedEntryFile = resolvedPaths.entryFile
 
 /**
  * This is the configuration block to customize your React Native Android app.

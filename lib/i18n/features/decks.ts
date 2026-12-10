@@ -124,4 +124,4 @@ export const decksStrings = {
     cardAnswerUseDefault: "استخدم الافتراضي",
     cardAnswerDefaultLabel: "الجواب الافتراضي",
   },
-} as const;
+};

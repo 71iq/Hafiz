@@ -48,4 +48,4 @@ export const sharedStrings = {
     commentDiscardTitle: "تجاهل هذا التعليق؟",
     commentFullDateHint: "يعرض التاريخ والوقت كاملين",
   },
-} as const;
+};

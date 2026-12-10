@@ -945,6 +945,6 @@ export const notificationsStrings = {
     notifBannerDismiss: "أخفِ التذكير",
     notifBannerLabel: "تذكير",
   },
-} as const;
+};
 
 export type NotificationStringKey = keyof typeof notificationsStrings.en;

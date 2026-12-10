@@ -148,29 +148,30 @@ export function parseDeviceLinks(payload: unknown): LinkView[] | null {
   }));
 }
 
-export const linkCacheSchema: z.ZodType<LinkCache> = z.object({
-  mode: z.enum(["account", "device"]),
-  userId: z.string().nullable(),
-  fetchedAt: z.string(),
-  links: z.array(
-    z.object({
-      id: z.string(),
-      kind: z.enum(LINK_KINDS),
-      role: z.enum(["buddy", "teacher", "learner", "parent", "child"]),
-      name: z.string().nullable(),
-      child: z.boolean(),
-      otherKeptToday: z.boolean().nullable(),
-      recitedToday: z.boolean().nullable(),
-      together: z.object({ days: z.number(), through: localDate.nullable(), onHold: z.boolean() }).nullable(),
-      otherStreak: z.number().nullable(),
-      shareKept: z.boolean(),
-      shareTogether: z.boolean(),
-      cheersIn: z.array(z.object({ kind: z.enum(CHEER_KINDS), localDate: localDate, at: z.string() })),
-      cheersSent: z.array(localDate),
-      createdAt: z.string(),
-    }),
-  ),
-});
+export const linkCacheSchema = z
+  .object({
+    mode: z.enum(["account", "device"]),
+    userId: z.string().nullable(),
+    fetchedAt: z.string(),
+    links: z.array(
+      z.object({
+        id: z.string(),
+        kind: z.enum(LINK_KINDS),
+        role: z.enum(["buddy", "teacher", "learner", "parent", "child"]),
+        name: z.string().nullable(),
+        child: z.boolean(),
+        otherKeptToday: z.boolean().nullable(),
+        recitedToday: z.boolean().nullable(),
+        together: z.object({ days: z.number(), through: localDate.nullable(), onHold: z.boolean() }).nullable(),
+        otherStreak: z.number().nullable(),
+        shareKept: z.boolean(),
+        shareTogether: z.boolean(),
+        cheersIn: z.array(z.object({ kind: z.enum(CHEER_KINDS), localDate: localDate, at: z.string() })),
+        cheersSent: z.array(localDate),
+        createdAt: z.string(),
+      }),
+    ),
+  }) satisfies Readonly<{ safeParse(input: unknown): z.ZodSafeParseResult<LinkCache> }>;
 
 /** The cache as this viewer may use it: account links only for the account that pulled them. */
 export function linksFor(

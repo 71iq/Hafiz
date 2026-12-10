@@ -44,7 +44,7 @@ const statusReply = z.object({
 const beginReply = z.object({ ok: z.literal(true), authorizationUrl: z.string(), expiresAt: z.string() });
 const completeReply = z.object({ ok: z.literal(true), status: z.literal("connected"), connectedAt: z.string() });
 
-function readReply<T>(schema: z.ZodType<T>, response: QfUserResponse): T | QfUserError {
+function readReply<T>(schema: { safeParse(input: unknown): z.ZodSafeParseResult<T> }, response: QfUserResponse): T | QfUserError {
   if (!response.ok) return response;
   const parsed = schema.safeParse(response);
   return parsed.success ? parsed.data : UNAVAILABLE;

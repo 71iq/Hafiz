@@ -84,4 +84,4 @@ export const audioStrings = {
     focusMinutesPerPage: "≈ {{minutes}} دقيقة للصفحة",
     focusPaused: "موقوف",
   },
-} as const;
+};

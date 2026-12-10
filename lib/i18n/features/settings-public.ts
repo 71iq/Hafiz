@@ -106,4 +106,4 @@ export const settingsPublicStrings = {
     zaytPreviewRetry: "إعادة المحاولة",
     zaytPreviewBack: "رجوع",
   },
-} as const;
+};

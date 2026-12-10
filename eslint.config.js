@@ -20,11 +20,14 @@ module.exports = defineConfig([
       ".refactor-baseline/**",
       ".agents/**",
       ".claude/**",
+      "android/**",
+      "assets/**",
       "coverage/**",
       "test-results/**",
       "playwright-report/**",
       "dist/**",
       "node_modules/**",
+      "public/data/**",
       "quran.com-frontend-next/**",
       "supabase/functions/**",
       "web-build/**",
@@ -41,6 +44,33 @@ module.exports = defineConfig([
       : config,
   ),
   {
+    settings: {
+      // Single-run CLI lint does not mutate files mid-process; prevent 30s ExportMap cache expiry.
+      "import/cache": { lifetime: Infinity },
+      // Try TypeScript path aliases (@/*) before falling back to node resolution across platform extensions.
+      "import/resolver": {
+        typescript: { alwaysTryTypes: false },
+        node: {
+          extensions: [
+            ".ts",
+            ".tsx",
+            ".js",
+            ".jsx",
+            ".mjs",
+            ".cjs",
+            ".json",
+            ".web.ts",
+            ".web.tsx",
+            ".native.ts",
+            ".native.tsx",
+            ".android.ts",
+            ".android.tsx",
+            ".ios.ts",
+            ".ios.tsx",
+          ],
+        },
+      },
+    },
     rules: {
       "@typescript-eslint/array-type": "off",
       "@typescript-eslint/no-require-imports": "off",

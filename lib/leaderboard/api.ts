@@ -30,7 +30,7 @@ const achievementUnlockRow = z.object({
   public_payload: z.unknown(),
 });
 
-const rowList = <T extends z.ZodTypeAny>(row: T) =>
+const rowList = <T extends z.core.$ZodType>(row: T) =>
   z
     .array(row)
     .nullish()

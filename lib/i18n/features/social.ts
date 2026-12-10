@@ -120,4 +120,4 @@ export const socialStrings = {
     boardYou: "أنت",
     boardGroupSize: "عدد من في مجموعتك: {{n}}",
   },
-} as const;
+};

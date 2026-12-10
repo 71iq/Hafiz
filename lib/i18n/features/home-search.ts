@@ -105,4 +105,4 @@ export const homeSearchStrings = {
     setupSurahsLoading: "جارٍ تحميل السور...",
     setupSurahsLoadFailed: "تعذر تحميل قائمة السور.",
   },
-} as const;
+};

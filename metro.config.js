@@ -33,6 +33,32 @@ const cacheSalt = crypto
   .slice(0, 16);
 config.cacheVersion = `${config.cacheVersion ?? "1"}-${cacheSalt}`;
 
+// Exclude non-bundle directories from Metro's FileMap crawl (build outputs, native Gradle trees,
+// test artifacts, docs, and generated public/data mirrors).
+const escapedRoot = __dirname.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const ignoredDirs = [
+  "\\.refactor-baseline",
+  "\\.ralph",
+  "android",
+  "dist",
+  "web-build",
+  "public[\\\\/]data",
+  "test-results",
+  "playwright-report",
+  "coverage",
+  "zayt",
+  "docs",
+  "supabase[\\\\/]migrations",
+  "quran\\.com-frontend-next",
+];
+const extraBlockList = new RegExp(`^${escapedRoot}[\\\\/](?:${ignoredDirs.join("|")})(?:[\\\\/]|$)`);
+const existingBlockList = config.resolver.blockList;
+config.resolver.blockList = Array.isArray(existingBlockList)
+  ? [...existingBlockList, extraBlockList]
+  : existingBlockList
+    ? [existingBlockList, extraBlockList]
+    : extraBlockList;
+
 // Add app data, animation, and web font extensions for bundled assets.
 config.resolver.assetExts.push("db", "wasm", "riv", "woff", "woff2", MIRROR_EXTENSION);
 
@@ -52,4 +78,37 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   return context.resolveRequest(context, moduleName, platform);
 };
 
-module.exports = withNativeWind(config, { input: "./global.css", inlineRem: 16 });
+// In production exports, react-native-css-interop otherwise runs Tailwind twice per entry (virtual
+// module + filesystem write) and once more for the SSR server bundle (3x total). Using
+// forceWriteFileSystem in production and coalescing concurrent non-dev getTransformOptions calls per
+// platform compiles Tailwind exactly once with identical output.
+const isProduction = process.env.NODE_ENV === "production";
+const nativeWindConfig = withNativeWind(config, {
+  input: "./global.css",
+  inlineRem: 16,
+  forceWriteFileSystem: isProduction,
+});
+
+if (typeof nativeWindConfig.transformer?.getTransformOptions === "function") {
+  const originalGetTransformOptions = nativeWindConfig.transformer.getTransformOptions;
+  const prodTransformByPlatform = new Map();
+  nativeWindConfig.transformer.getTransformOptions = (entryPoints, transformOptions, getDependenciesOf) => {
+    if (transformOptions && transformOptions.dev === false) {
+      const key = transformOptions.platform || "native";
+      let pending = prodTransformByPlatform.get(key);
+      if (!pending) {
+        pending = Promise.resolve(originalGetTransformOptions(entryPoints, transformOptions, getDependenciesOf)).catch(
+          (err) => {
+            prodTransformByPlatform.delete(key);
+            throw err;
+          },
+        );
+        prodTransformByPlatform.set(key, pending);
+      }
+      return pending;
+    }
+    return originalGetTransformOptions(entryPoints, transformOptions, getDependenciesOf);
+  };
+}
+
+module.exports = nativeWindConfig;

@@ -82,4 +82,4 @@ export const syncRestoreStrings = {
     customWordMeaningDeleting: "جار الحذف...",
     customWordMeaningDeleteFailed: "تعذر حذف هذا المعنى",
   },
-} as const;
+};

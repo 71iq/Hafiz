@@ -389,4 +389,4 @@ export const widgetStrings = {
     widgetOfferBody: "أضف أداة حافظ إلى الشاشة الرئيسية لترى سلسلتك ووِرد اليوم.",
     widgetOfferAdd: "إضافة الأداة",
   },
-} as const;
+};

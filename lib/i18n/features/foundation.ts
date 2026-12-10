@@ -26,4 +26,4 @@ export const foundationStrings = {
     vibrationLabel: "الاهتزاز",
     vibrationHint: "اهتزاز خفيف عند حفظ إشارة أو الإعجاب أو تقييم بطاقة.",
   },
-} as const;
+};

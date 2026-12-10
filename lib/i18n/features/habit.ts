@@ -274,4 +274,4 @@ export const habitStrings = {
     habitExtraMarkDone: "تمّ",
     habitExtraHide: "إخفاء لهذا اليوم",
   },
-} as const;
+};

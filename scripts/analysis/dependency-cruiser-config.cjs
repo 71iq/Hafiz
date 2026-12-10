@@ -1,10 +1,5 @@
-const path = require("node:path");
-const { getDefaultConfig } = require("expo/metro-config");
-
-const projectRoot = path.resolve(__dirname, "../..");
-const sourceExtensions = getDefaultConfig(projectRoot).resolver.sourceExts.filter((extension) =>
-  ["ts", "tsx", "mjs", "js", "jsx", "json", "cjs"].includes(extension),
-);
+// Matches Expo Metro's default sourceExts order without loading expo/metro-config on every run.
+const sourceExtensions = ["ts", "tsx", "mjs", "js", "jsx", "json", "cjs"];
 const excludedDirectories = "(^|/)(node_modules|assets|public|supabase|quran\\.com-frontend-next)(/|$)";
 
 module.exports = function dependencyConfig(platform) {

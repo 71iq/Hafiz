@@ -1576,7 +1576,7 @@ export const strings = {
     ...meaningsStrings.ar,
     ...engagementStrings.ar,
   },
-} as const;
+};
 
 export type UIStringKey = keyof typeof strings.en;
-export type UIStrings = { readonly [K in UIStringKey]: string };
+export type UIStrings = Readonly<typeof strings.en>;

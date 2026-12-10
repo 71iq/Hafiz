@@ -18,7 +18,7 @@ export function useZodForm<TValues extends Record<string, string | undefined>>({
   schema,
   defaultValues,
 }: {
-  schema: z.ZodType<TValues>;
+  schema: Readonly<{ safeParse(input: unknown): z.ZodSafeParseResult<TValues> }>;
   defaultValues: TValues;
 }) {
   const [values, setValues] = useState<TValues>(() => ({ ...defaultValues }));
