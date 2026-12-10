@@ -3,11 +3,10 @@ import {
   WEB_PUSH_ACK_MESSAGE,
   WEB_PUSH_READY_MESSAGE,
   webPushOpenRequest,
+  type WebPushPermission,
+  type WebPushPlatform,
   type WebPushSubscription,
 } from "@/lib/notifications/web-push";
-import type { WebPushPermission, WebPushPlatform } from "@/lib/notifications/web-push-platform";
-
-export type { WebPushPermission, WebPushPlatform } from "@/lib/notifications/web-push-platform";
 
 /**
  * WP-29: the browser's Push API. public/web-push-sw.js is the service worker that shows a pushed

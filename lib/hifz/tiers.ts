@@ -1,5 +1,5 @@
 import { diffDays, type LocalDate } from "@/lib/habit/dates";
-import type { DeckReviewSettings, SchedulerStep } from "@/lib/fsrs/types";
+import type { DeckReviewSettings, SchedulerStep, StoredTier } from "@/lib/fsrs/types";
 import type { HifzPlan } from "@/lib/hifz/plan";
 
 /** Spec 3.2 tiers of a memorized page: new lines, recently memorized, and long-term review. */
@@ -17,9 +17,7 @@ const STORED_TIER = {
   long_term: "manzil",
   "long_term.needs_work": "manzil.needs_work",
   "long_term.unverified": "manzil.unverified",
-} as const satisfies Record<Tier, string>;
-export type StoredTier = (typeof STORED_TIER)[Tier];
-export const STORED_TIERS = Object.values(STORED_TIER) as [StoredTier, ...StoredTier[]];
+} as const satisfies Record<Tier, StoredTier>;
 
 export function storedTier(tier: Tier): StoredTier {
   return STORED_TIER[tier];

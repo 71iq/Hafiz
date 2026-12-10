@@ -98,6 +98,7 @@ export function DeckReviewSettingsSheet({ visible, deckId, deckTitle, onClose, o
   };
 
   useEffect(() => {
+    setActiveInfo(null);
     if (!visible || !deckId) return;
     let cancelled = false;
     setLoadError(null);
@@ -121,10 +122,6 @@ export function DeckReviewSettingsSheet({ visible, deckId, deckTitle, onClose, o
       cancelled = true;
     };
   }, [db, deckId, isRTL, visible, loadAttempt]);
-
-  useEffect(() => {
-    if (!visible) setActiveInfo(null);
-  }, [visible]);
 
   const sameModes = (a: readonly string[], b: readonly string[]) =>
     a.length === b.length && a.every((mode) => b.includes(mode));

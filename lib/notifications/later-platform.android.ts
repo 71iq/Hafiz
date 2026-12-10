@@ -1,7 +1,5 @@
 import { NativeModules } from "react-native";
-import type { LaterPlatform } from "@/lib/notifications/later-platform";
-
-export type { LaterPlatform } from "@/lib/notifications/later-platform";
+import type { LaterPlatform } from "@/lib/notifications/platform-types";
 
 /** HafizWidgetModule.kt's Later methods. Missing on a native build before WP-27. */
 type LaterModule = {

@@ -10,9 +10,10 @@ import * as SplashScreen from "expo-splash-screen";
 import * as Font from "expo-font";
 import { AppState, Platform } from "react-native";
 import { firstVisitEndTracker, recordFirstVisit, recordFirstVisitEnd } from "@/lib/engagement/onboarding";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { DatabaseProvider, useDatabaseStatus } from "@/lib/database/provider";
+import type { AppDatabase } from "@/lib/database/types";
 import { UI_FONTS, loadUiFontsWeb } from "@/lib/fonts/ui-fonts";
 import { useAuthStore } from "@/lib/auth/store";
 import { AyahAudioProvider } from "@/lib/audio/ayah-audio";
@@ -102,22 +103,47 @@ const appLaunchedAt = new Date();
 /** Track the first visit while the app is visible, and keep local reminders current. */
 function EngagementLifecycle() {
   const { db, isReady } = useDatabaseStatus();
-  const [firstBackground, setFirstBackground] = useState<Date | null>(null);
+  const firstVisitRef = useRef<{
+    db: AppDatabase | null;
+    recorded: Promise<void> | null;
+    backgroundAt: Date | null;
+    backgroundSaved: boolean;
+  }>({ db: null, recorded: null, backgroundAt: null, backgroundSaved: false });
+
   useEffect(() => {
     // A short pause (a permission dialog during setup) does not end the first visit.
-    const tracker = firstVisitEndTracker((at) => setFirstBackground((first) => first ?? at));
+    const tracker = firstVisitEndTracker((at) => {
+      const state = firstVisitRef.current;
+      if (state.backgroundAt) return;
+      state.backgroundAt = at;
+      if (state.db && state.recorded && !state.backgroundSaved) {
+        state.backgroundSaved = true;
+        const activeDb = state.db;
+        void state.recorded
+          .then(() => recordFirstVisitEnd(activeDb, at))
+          .catch((error: unknown) => console.warn("[Engagement] Could not record the first visit:", error));
+      }
+    });
     const sub = AppState.addEventListener("change", tracker.onChange);
     return () => {
       sub.remove();
       tracker.stop();
     };
   }, []);
+
   useEffect(() => {
     if (!db || !isReady) return;
-    void recordFirstVisit(db, appLaunchedAt)
-      .then(() => firstBackground && recordFirstVisitEnd(db, firstBackground))
+    const state = firstVisitRef.current;
+    state.db = db;
+    if (!state.recorded) {
+      state.recorded = recordFirstVisit(db, appLaunchedAt);
+    }
+    const pendingBg = !state.backgroundSaved ? state.backgroundAt : null;
+    if (pendingBg) state.backgroundSaved = true;
+    void state.recorded
+      .then(() => pendingBg && recordFirstVisitEnd(db, pendingBg))
       .catch((error: unknown) => console.warn("[Engagement] Could not record the first visit:", error));
-  }, [db, isReady, firstBackground]);
+  }, [db, isReady]);
   useReminderScheduling();
   useReminderResponses();
   useLinkPulls();

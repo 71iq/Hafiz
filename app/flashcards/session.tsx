@@ -259,14 +259,8 @@ function FlashcardSessionScreen() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   // The queue and what each card shows (its related ayat follow the known surahs) belong to the account
-  // they were loaded for. Another account, or this one's data restored or replaced on the device,
-  // loads the session again; the load effect's cleanup drops a load still running.
-  const loadedOwnerRef = useRef(authUserId);
-  useEffect(() => {
-    if (loadedOwnerRef.current === authUserId) return;
-    loadedOwnerRef.current = authUserId;
-    setLoadAttempt((attempt) => attempt + 1);
-  }, [authUserId]);
+  // they were loaded for. Another account (authUserId in the load effect deps), or this one's data
+  // restored or replaced on the device, loads the session again; cleanup drops a load still running.
   useEffect(
     () =>
       subscribeSyncCompleted((summary) => {
@@ -571,6 +565,7 @@ function FlashcardSessionScreen() {
     s.smartDeckReasonsTitle,
     s.sessionLoadFailed,
     s.noWordMeaningFallback,
+    authUserId,
     loadAttempt,
   ]);
 

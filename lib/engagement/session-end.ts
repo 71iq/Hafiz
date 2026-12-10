@@ -17,8 +17,8 @@ import type { PermissionPrompt } from "@/lib/notifications/permission";
 import { INTENTION_EVENTS } from "@/lib/engagement/intention";
 import type { AddressForm } from "@/lib/engagement/address";
 import { renderCopy, type CopyLanguage, type CopyValues } from "@/lib/engagement/copy";
-import { COPY_META, copyMetaOf, type CopyMeta } from "@/lib/engagement/copy-meta";
-import { copyPackKeys } from "@/lib/engagement/copy-pack-registry";
+import { COPY_META, type CopyMeta } from "@/lib/engagement/copy-meta";
+import { copyMetaOf, copyPackKeys } from "@/lib/engagement/copy-pack-registry";
 import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import {
   isFullDay,

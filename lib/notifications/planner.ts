@@ -15,6 +15,7 @@ import { monthGoalFact, type MonthGoal, type MonthGoalLookup } from "@/lib/engag
 import { lineSeed, seededRandom } from "@/lib/engagement/select";
 import {
   type ForecastPlan,
+  type ReminderFactValues,
   type StepAmount,
   stepAmountOn,
   type StepText,
@@ -165,17 +166,6 @@ export function backoffLevel(consecutiveIgnored: number): BackoffLevel {
 }
 
 type HabitInput = HabitProjectionInput["habit"];
-
-/** Values the copy can mention for a date. The hifz plan can fill pages, minutes, range and long-term later. */
-export type ReminderFactValues = Readonly<{
-  surah?: number;
-  /** GR1-05: the page the date's review starts on, in `surah`; `pages` is the date's page count. */
-  page?: number;
-  pages?: number;
-  minutes?: number;
-  range?: string;
-  longTerm?: number;
-}>;
 
 /** A notification that already fired on this device. Cancelled ones are never included. */
 export type DeliveredReminder = Readonly<{ type: string; templateId: string; localDate: LocalDate; at: Date }>;

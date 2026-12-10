@@ -17,7 +17,6 @@ import {
 import { plannedNewLines } from "@/lib/hifz/daily-plan";
 import type { HifzPlan } from "@/lib/hifz/plan";
 import { formatAyahs, formatMinutes, formatNewLines, formatPages, type GrammaticalCase } from "@/lib/i18n/count";
-import type { ReminderFactValues } from "@/lib/notifications/planner";
 import type { StudyStep } from "@/lib/study/resolve";
 
 type Language = "en" | "ar";
@@ -228,6 +227,17 @@ export function describeStep(input: StepInput): StepText {
 
 export type ForecastPlan = Readonly<Pick<HifzPlan, "method" | "unit" | "newPerDay">> &
   Readonly<{ studyDays: readonly number[] }>;
+
+/** Values the copy can mention for a date. The hifz plan can fill pages, minutes, range and long-term later. */
+export type ReminderFactValues = Readonly<{
+  surah?: number;
+  /** GR1-05: the page the date's review starts on, in `surah`; `pages` is the date's page count. */
+  page?: number;
+  pages?: number;
+  minutes?: number;
+  range?: string;
+  longTerm?: number;
+}>;
 
 export type ForecastInput = Readonly<{
   date: LocalDate;

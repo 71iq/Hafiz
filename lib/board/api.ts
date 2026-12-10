@@ -9,7 +9,7 @@ import {
   voidResult,
   type SocialRead,
 } from "@/lib/social/remote";
-import type { SocialBands } from "@/lib/social/bands";
+import type { BoardInputs } from "@/lib/social/queries";
 
 /**
  * Board service adapter (spec 5.7.2). Opt-in weekly cohorts of about 30 people. The server places the
@@ -70,9 +70,6 @@ export const boardViewSchema = z
   });
 export type BoardView = z.output<typeof boardViewSchema>;
 export type BoardStanding = Extract<BoardView, { status: "ready" }>["standings"][number];
-
-/** What the board needs from this device: matching bands (8.13) and the effective week start, 0 to 6. */
-export type BoardInputs = Readonly<{ bands: SocialBands; weekStart: number }>;
 
 export const boardKeys = {
   all: (userId: string | null) => ["board", userId ?? "signed-out"] as const,

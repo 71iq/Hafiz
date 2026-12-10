@@ -3,12 +3,11 @@ import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { putUserSetting, removeUserSetting } from "@/lib/database/user-settings";
 import { BROWSER_REMINDER_DEVICE, browserMayRemind, readHeartbeats } from "@/lib/engagement/devices";
 import { HABIT_SETTING_KEYS, readHabitSettings } from "@/lib/habit/settings";
-import { planNotifications } from "@/lib/notifications/planner";
-import type { ReminderContext } from "@/lib/notifications/schedule";
+import { planNotifications, type PlannerInput } from "@/lib/notifications/planner";
 import { LOCAL_KEYS, readLocalSetting, writeLocalSetting } from "@/lib/notifications/settings";
-import { renderNotification } from "@/lib/notifications/templates";
+import { renderNotification, type Language, type SurahNames } from "@/lib/notifications/templates";
 import { NOTIFICATION_SURFACE } from "@/lib/notifications/log";
-import type { PlannedSlot } from "@/lib/notifications/types";
+import type { PlannedSlot, ReminderPrefs } from "@/lib/notifications/types";
 import { storePick } from "@/lib/engagement/log";
 import {
   isVapidPublicKey,
@@ -203,8 +202,15 @@ export async function releaseStaleWebPush(db: DatabaseExecutor, currentUserId: s
 
 // ─── The plan ──────────────────────────────────────────────────
 
+type WebPushPlanContext = Readonly<{
+  prefs: Pick<ReminderPrefs, "enabled">;
+  input: PlannerInput;
+  language: Language;
+  surahNames: SurahNames;
+}>;
+
 /** The plan's slots and items from a replan's context: plain lines only, no stake, 14 days (3.15). */
-function webPushPlan(context: ReminderContext, now: Date): { slots: PlannedSlot[]; items: WebPushItem[] } {
+function webPushPlan(context: WebPushPlanContext, now: Date): { slots: PlannedSlot[]; items: WebPushItem[] } {
   if (!context.prefs.enabled) return { slots: [], items: [] };
   const input = webPushPlannerInput(context.input);
   const plan = planNotifications(input);
@@ -245,7 +251,7 @@ async function storeWebPushPicks(db: AppDatabase, slots: readonly PlannedSlot[],
 /** What one upload run did, for tests and logs. */
 export type WebPushSyncResult = "off" | "uploaded" | "unchanged" | "deleted" | "revoked" | "failed";
 
-async function syncPlan(db: AppDatabase, context: ReminderContext, now: Date): Promise<WebPushSyncResult> {
+async function syncPlan(db: AppDatabase, context: WebPushPlanContext, now: Date): Promise<WebPushSyncResult> {
   if (!webPushAvailable()) return "off";
   const state = await readWebPushState(db);
   if (!state) return "off";
@@ -296,7 +302,7 @@ let chain: Promise<unknown> = Promise.resolve();
  * waits on the network. Offline or on a server error the stored hash stays, and the next replan
  * tries again; Settings says "Not synced yet" until one is accepted.
  */
-export function queueWebPushPlan(db: AppDatabase, context: ReminderContext, now: Date): Promise<WebPushSyncResult> {
+export function queueWebPushPlan(db: AppDatabase, context: WebPushPlanContext, now: Date): Promise<WebPushSyncResult> {
   if (Platform.OS !== "web") return Promise.resolve("off");
   const run = chain.then(() => syncPlan(db, context, now));
   chain = run.catch(() => undefined);

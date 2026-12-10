@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { isRetiredSyncedSetting, isSyncableUserSetting } from "@/lib/database/user-settings";
 import { syncTimestampSchema } from "@/lib/database/sync-timestamps";
-import { STORED_TIERS } from "@/lib/hifz/tiers";
+import { STORED_TIERS } from "@/lib/fsrs/types";
 
 const timestamp = syncTimestampSchema;
 const optionalTimestamp = timestamp.nullish();

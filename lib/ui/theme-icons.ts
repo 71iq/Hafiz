@@ -1,4 +1,4 @@
-import type { ThemePalette } from "@/lib/settings/context";
+import type { ThemePalette } from "@/lib/settings/theme-palettes";
 
 /**
  * A secondary icon color that matches the active theme's text tokens (warm-600 in the theme CSS

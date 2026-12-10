@@ -279,7 +279,7 @@ function HifzReviewScreen() {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [exitOpen, setExitOpen] = useState(false);
-  const [drillShown, setDrillShown] = useState(false);
+  const [drillShownIndex, setDrillShownIndex] = useState<number | null>(null);
   const [listener, setListener] = useState(false);
   const [totals, setTotals] = useState<Totals>(NO_TOTALS);
   /** The totals including every finished save, updated in the same tick so finalization never reads a stale render. */
@@ -509,9 +509,7 @@ function HifzReviewScreen() {
     };
   }, [current, db, itemClock, s.hifzLoadFailed, welcomeLevel]);
 
-  useEffect(() => {
-    setDrillShown(false);
-  }, [index]);
+  const drillShown = drillShownIndex === index;
 
   const lineNumbers = useMemo(() => {
     if (!pageData) return null;
@@ -1208,7 +1206,7 @@ function HifzReviewScreen() {
           ) : null}
           <HifzAlertText message={error} dir={dir} />
           {!drillShown ? (
-            <Button className="w-full max-w-sm" label={s.hifzSeamShow} onPress={() => setDrillShown(true)} />
+            <Button className="w-full max-w-sm" label={s.hifzSeamShow} onPress={() => setDrillShownIndex(index)} />
           ) : (
             <View className="w-full max-w-sm" style={{ gap: 10 }}>
               <Button label={s.hifzSeamClean} onPress={() => seamResult(true)} disabled={busy} />
@@ -1255,7 +1253,7 @@ function HifzReviewScreen() {
           ) : null}
           <HifzAlertText message={error} dir={dir} />
           {!drillShown ? (
-            <Button className="w-full max-w-sm" label={s.hifzDrillShow} onPress={() => setDrillShown(true)} />
+            <Button className="w-full max-w-sm" label={s.hifzDrillShow} onPress={() => setDrillShownIndex(index)} />
           ) : (
             <View className="w-full max-w-sm" style={{ gap: 10 }}>
               <Button label={s.hifzDrillClean} onPress={() => drillResult("clean")} disabled={busy} />

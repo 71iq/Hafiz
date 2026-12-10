@@ -1,7 +1,44 @@
+import { z } from "zod";
 import { parseJsonRecord as parsePayload } from "@/lib/serialization/json-record";
-import { parseAchievementUnlockRows, parsePublicProfileRow, parseSurahProgressRows } from "@/lib/leaderboard/rows";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import type { AchievementUnlock } from "@/lib/achievements/types";
+
+// Remote profile rows. Nulls keep their existing fallbacks, but a wrong type is rejected so the screen
+// shows its error state instead of undefined or NaN.
+const count = z
+  .number()
+  .finite()
+  .nullish()
+  .transform((value) => value ?? 0);
+const optionalText = z
+  .string()
+  .nullish()
+  .transform((value) => value ?? null);
+
+const publicProfileRow = z.object({
+  id: z.string(),
+  username: z.string(),
+  display_name: optionalText,
+  avatar_url: optionalText,
+  bio: optionalText,
+  country: optionalText,
+});
+const surahProgressRow = z.object({ surah: z.number().int(), total_cards: count, memorized_cards: count });
+const achievementUnlockRow = z.object({
+  achievement_id: z.string(),
+  unlocked_at: z.string(),
+  public_payload: z.unknown(),
+});
+
+const rowList = <T extends z.ZodTypeAny>(row: T) =>
+  z
+    .array(row)
+    .nullish()
+    .transform((rows) => rows ?? []);
+
+const parsePublicProfileRow = (input: unknown) => publicProfileRow.nullish().parse(input) ?? null;
+const parseSurahProgressRows = (input: unknown) => rowList(surahProgressRow).parse(input);
+const parseAchievementUnlockRows = (input: unknown) => rowList(achievementUnlockRow).parse(input);
 
 /**
  * Profile reads for other people. Since the learning-and-consistency migration only identity is

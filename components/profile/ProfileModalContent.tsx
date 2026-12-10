@@ -28,7 +28,6 @@ import { subscribeReviewActivity } from "@/lib/fsrs/review-events";
 import { useStrings } from "@/lib/i18n/useStrings";
 import { fetchPublicAchievementUnlocks, fetchPublicProfile, type PublicProfile } from "@/lib/leaderboard/api";
 import { uploadProfileAvatar, validateAvatarAsset, type AvatarProblem } from "@/lib/profile/avatar";
-import { neutralProfileName } from "@/lib/profile/identity";
 import { useSyncRestorePause } from "@/lib/sync/restore-consent";
 import { DiscardChangesDialog, useDiscardGuard } from "@/components/ui/DiscardChangesDialog";
 import { useOptionalOperationNotice } from "@/components/ui/OperationNoticeProvider";
@@ -42,8 +41,7 @@ import {
   type DefaultDeckProgressItem,
   type ProfileSurahProgress,
 } from "@/lib/profile/progress";
-import { useSettings } from "@/lib/settings/context";
-import type { UILanguage } from "@/lib/settings/context";
+import { useSettings, type UILanguage } from "@/lib/settings/context";
 import { subscribeSyncCompleted } from "@/lib/sync/events";
 import { SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
 import { cn } from "@/lib/utils";
@@ -51,6 +49,26 @@ import { ProfileAvatar } from "./ProfileAvatar";
 import { ProfileNotesManager } from "./ProfileNotesManager";
 import { ProfileStatCard } from "./ProfileStatCard";
 import { textEndStyle, manropeStyle, mirroredRowStyle as mirroredFlexRow } from "@/lib/ui/direction";
+
+/**
+ * True when a profile has no display name and its username is derived from the account email,
+ * so showing it would leak the email prefix. The profile then reads as a neutral "Profile".
+ */
+function neutralProfileName(
+  profile: { display_name: string | null; username: string } | null | undefined,
+  email: string | null,
+): boolean {
+  if (!profile || profile.display_name?.trim()) return false;
+  const prefix = email?.split("@")[0];
+  if (!prefix) return false;
+  const derived = prefix
+    .replace(/[^a-zA-Z0-9_]/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 20)
+    .toLowerCase();
+  const username = profile.username.trim().toLowerCase();
+  return username === prefix.toLowerCase() || (derived.length > 0 && username === derived);
+}
 
 type ProfileModalContentProps = {
   userId?: string;
@@ -1162,9 +1180,10 @@ function CountryCommandSelect({
     flexDirection: isRTL ? "row-reverse" as const : "row" as const,
   };
 
-  useEffect(() => {
-    if (!open) setQuery("");
-  }, [open]);
+  const closePicker = () => {
+    setOpen(false);
+    setQuery("");
+  };
 
   const optionsList = (
     <>
@@ -1196,7 +1215,7 @@ function CountryCommandSelect({
                 key={option.code}
                 onPress={() => {
                   onChange(option.storageName);
-                  setOpen(false);
+                  closePicker();
                 }}
                 accessibilityRole="button"
                 accessibilityState={{ selected }}
@@ -1234,7 +1253,11 @@ function CountryCommandSelect({
     <View className="relative">
       <Pressable
         onPress={() => {
-          if (!disabled) setOpen((current) => !current);
+          if (disabled) return;
+          setOpen((current) => {
+            if (current) setQuery("");
+            return !current;
+          });
         }}
         disabled={disabled}
         accessibilityRole="button"
@@ -1257,7 +1280,7 @@ function CountryCommandSelect({
               onPress={(event) => {
                 event.stopPropagation();
                 onChange("");
-                setOpen(false);
+                closePicker();
               }}
               hitSlop={8}
               accessibilityRole="button"
@@ -1274,13 +1297,13 @@ function CountryCommandSelect({
       {open && inSheet ? (
         <ResponsiveSheet
           open
-          onClose={() => setOpen(false)}
+          onClose={closePicker}
           maxWidth={560}
           phoneSheetHeight="max"
           avoidKeyboard
           dir={isRTL ? "rtl" : "ltr"}
         >
-          <OverlayHeader title={sheetTitle} onClose={() => setOpen(false)} isRTL={isRTL} />
+          <OverlayHeader title={sheetTitle} onClose={closePicker} isRTL={isRTL} />
           <View className="flex-1 min-h-0">{optionsList}</View>
         </ResponsiveSheet>
       ) : open ? (

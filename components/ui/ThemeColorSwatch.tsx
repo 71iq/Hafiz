@@ -1,5 +1,5 @@
 import { Text, View } from "react-native";
-import { THEME_COLORS, type ThemeMode, type ThemePalette } from "@/lib/settings/context";
+import { THEME_COLORS, type ThemeMode, type ThemePalette } from "@/lib/settings/theme-palettes";
 
 type Props = {
   theme: ThemeMode;

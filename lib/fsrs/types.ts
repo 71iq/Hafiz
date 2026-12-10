@@ -1,5 +1,11 @@
 import type { StepUnit } from "ts-fsrs";
-import type { StoredTier } from "@/lib/hifz/tiers";
+
+/**
+ * Persisted values of study_cards.tier (local SQLite and server CHECK constraint).
+ * Domain code maps to plain tier names via storedTier / tierFromStored in lib/hifz/tiers.ts.
+ */
+export const STORED_TIERS = ["sabaq", "sabqi", "manzil", "manzil.needs_work", "manzil.unverified"] as const;
+export type StoredTier = (typeof STORED_TIERS)[number];
 
 export type SurahAyahRange = { surah: number; ayahStart: number; ayahEnd: number };
 

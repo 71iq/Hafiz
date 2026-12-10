@@ -485,8 +485,12 @@ function MushafInner() {
   const [hifzActiveVisibleWordCount, setHifzActiveVisibleWordCount] = useState(0);
   const [hifzAutoRunning, setHifzAutoRunning] = useState(false);
   const [mushafIndex, setMushafIndex] = useState<MushafIndex | null>(null);
-  const [topAyah, setTopAyah] = useState<{ surah: number; ayah: number } | null>(null);
+  const [verseTopAyah, setVerseTopAyah] = useState<{ surah: number; ayah: number } | null>(null);
   const isPageMode = viewMode === "page";
+  const topAyah = useMemo(
+    () => (isPageMode && mushafIndex ? (topmostAyahForPage(mushafIndex, currentPage) ?? verseTopAyah) : verseTopAyah),
+    [currentPage, isPageMode, mushafIndex, verseTopAyah],
+  );
   const currentPageRef = useRef(1);
   currentPageRef.current = currentPage;
   const topAyahRef = useRef<{ surah: number; ayah: number } | null>(null);
@@ -779,7 +783,10 @@ function MushafInner() {
   const commitCurrentPage = useCallback((page: number) => {
     const next = Math.max(1, Math.min(604, Number.isFinite(page) ? Math.round(page) : 1));
     // A new page and its empty reveal state render together.
-    if (next !== currentPageRef.current) resetHifzProgress();
+    if (next !== currentPageRef.current) {
+      resetHifzProgress();
+      setVerseReveals((prev) => keepPageReveals(prev, next));
+    }
     currentPageRef.current = next;
     setCurrentPage(next);
   }, [resetHifzProgress]);
@@ -898,7 +905,7 @@ function MushafInner() {
               ? idx - 1
               : idx;
           const result = await scheduleVerseScrollToIndex(scrollIndex, animated);
-          setTopAyah({ surah: target.surah, ayah: target.ayah });
+          setVerseTopAyah({ surah: target.surah, ayah: target.ayah });
           if (item?.type === "ayah") {
             commitCurrentPage(item.v2Page);
           }
@@ -1072,7 +1079,7 @@ function MushafInner() {
       }
       const idx = items.findIndex((it) => it.type === "ayah" && it.surah === position.surah && it.ayah === position.ayah);
       if (idx < 0) return;
-      setTopAyah({ surah: position.surah, ayah: position.ayah });
+      setVerseTopAyah({ surah: position.surah, ayah: position.ayah });
       void scheduleVerseScrollToIndex(idx, false);
     },
     [commitCurrentPage, items, scheduleVerseScrollToIndex]
@@ -1106,10 +1113,6 @@ function MushafInner() {
     setVerseHideMode((prev) => !prev);
     setVerseReveals(NO_VERSE_REVEALS);
   }, []);
-  // A deliberate scroll or jump to another page keeps only that page's reveals.
-  useEffect(() => {
-    setVerseReveals((prev) => keepPageReveals(prev, currentPage));
-  }, [currentPage]);
 
   const renderItem = useCallback(
     ({ item }: { item: MushafItem }) => {
@@ -1212,8 +1215,10 @@ function MushafInner() {
     markDeliberateMovement();
     if (isPageMode) {
       pendingVersePageRef.current = currentPageRef.current;
-      pendingVerseAnchorRef.current =
+      const anchor =
         pageTopAyahRef.current?.() ?? (mushafIndex ? topmostAyahForPage(mushafIndex, currentPageRef.current) : null);
+      pendingVerseAnchorRef.current = anchor;
+      if (anchor) setVerseTopAyah(anchor);
       setViewMode("verse");
       return;
     }
@@ -1481,13 +1486,6 @@ function MushafInner() {
     stopHifzAuto();
   }, [hifzEnabled, isPageMode, stopHifzAuto]);
 
-  // For page view, derive the topmost ayah from the visible page
-  useEffect(() => {
-    if (!isPageMode || !mushafIndex) return;
-    const top = topmostAyahForPage(mushafIndex, currentPage);
-    if (top) setTopAyah(top);
-  }, [currentPage, mushafIndex, isPageMode]);
-
   // Persist the last deliberately read position (debounced). A pending save is flushed at once when
   // the app goes to the background, the web page hides or the reader unmounts, so leaving within
   // 600 ms of the last scroll keeps it. An arrival the reader never engaged with is not saved.
@@ -1576,7 +1574,7 @@ function MushafInner() {
         settle();
         return;
       }
-      setTopAyah({ surah: position.surah, ayah: position.ayah });
+      setVerseTopAyah({ surah: position.surah, ayah: position.ayah });
       // Saving starts once the restored ayah is in view, so the first rows never overwrite it.
       void scheduleVerseScrollToIndex(idx, false).finally(settle);
     }, 150);
@@ -1684,7 +1682,7 @@ function MushafInner() {
       const apply = () => {
         const ayah = primaryTopAyahRef.current ?? edgeTopAyahRef.current;
         if (!ayah) return;
-        setTopAyah((current) => (current?.surah === ayah.surah && current.ayah === ayah.ayah ? current : { surah: ayah.surah, ayah: ayah.ayah }));
+        setVerseTopAyah((current) => (current?.surah === ayah.surah && current.ayah === ayah.ayah ? current : { surah: ayah.surah, ayah: ayah.ayah }));
         commitCurrentPage(ayah.v2Page);
       };
       return [
@@ -1736,7 +1734,7 @@ function MushafInner() {
     pendingVerseAnchorRef.current = null;
     void scheduleVerseScrollToIndex(index, false);
     if (anchor && anchorIndex >= 0) {
-      setTopAyah(anchor);
+      setVerseTopAyah(anchor);
       startArrival(anchor);
     }
   }, [items, scheduleVerseScrollToIndex, startArrival, viewMode]);

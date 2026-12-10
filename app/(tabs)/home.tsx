@@ -250,6 +250,7 @@ export default function HomeScreen() {
   // counts load, the width from the last load decides (B3-FIX C), so a narrow header with 100 or more
   // cards does not switch to stacked when they arrive. undefined until read, null when none is stored.
   const [storedHeaderDigits, setStoredHeaderDigits] = useState<number | null | undefined>(undefined);
+  const savedHeaderDigitsRef = useRef<number | null | undefined>(undefined);
   const countDigits = cardCounts.total >= 1000 ? 2 : cardCounts.total >= 100 ? 1 : 0;
   const headerDigits = dueLoaded ? countDigits : (storedHeaderDigits ?? 0);
   const headerNeeds = HEADER_NEEDS[headerDigits] * Math.max(1, fontScale);
@@ -260,20 +261,28 @@ export default function HomeScreen() {
     readUserSetting(db, HEADER_DIGITS_KEY)
       .then((value) => {
         const digits = Number(value);
-        if (current) setStoredHeaderDigits(digits === 1 || digits === 2 ? digits : null);
+        const resolved = digits === 1 || digits === 2 ? digits : null;
+        if (current) {
+          savedHeaderDigitsRef.current = resolved;
+          setStoredHeaderDigits(resolved);
+        }
       })
       .catch(() => {
-        if (current) setStoredHeaderDigits(null);
+        if (current) {
+          savedHeaderDigitsRef.current = null;
+          setStoredHeaderDigits(null);
+        }
       });
     return () => {
       current = false;
     };
   }, [db]);
+  const storedDigitsLoaded = storedHeaderDigits !== undefined;
   useEffect(() => {
-    if (!dueLoaded || storedHeaderDigits === undefined || countDigits === (storedHeaderDigits ?? 0)) return;
-    setStoredHeaderDigits(countDigits);
+    if (!dueLoaded || !storedDigitsLoaded || countDigits === (savedHeaderDigitsRef.current ?? 0)) return;
+    savedHeaderDigitsRef.current = countDigits;
     putUserSetting(db, HEADER_DIGITS_KEY, String(countDigits)).catch(console.warn);
-  }, [db, dueLoaded, countDigits, storedHeaderDigits]);
+  }, [db, dueLoaded, storedDigitsLoaded, countDigits]);
   /** All decks starts collapsed; the legacy /flashcards link opens it. */
   const [decksOpen, setDecksOpen] = useState(false);
   // GR1-03: the first-week invite opens the link sheet with its choice; a setup offer on screen holds it.

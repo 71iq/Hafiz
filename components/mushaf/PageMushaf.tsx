@@ -54,12 +54,11 @@ import { JuzNameText } from "./JuzNameText";
 import { toArabicNumber } from "@/lib/arabic";
 import { SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
 import {
-  isSurahNameFontLoaded,
   loadQuranPageFont,
-  loadSurahNameFont,
   surahNameFontName,
   surahNameGlyph,
 } from "@/lib/fonts/loader";
+import { useSurahNameFont } from "@/lib/fonts/use-surah-name-font";
 import { FOCUS_BASE_SECONDS_PER_PAGE } from "./FocusModeControls";
 
 type PageRow = {
@@ -255,29 +254,12 @@ function PageSeparator({
   isRTL: boolean;
   width: number;
 }) {
-  const [surahNameFontReady, setSurahNameFontReady] = useState(() => isSurahNameFontLoaded());
   const pageLabel = isRTL ? toArabicNumber(page) : String(page);
   const surahLabel = surahName ? (isRTL ? `سورة ${surahName}` : `Surah ${surahName}`) : "";
   const juzLabel = juz ? (isRTL ? `الجزء ${toArabicNumber(juz)}` : `Juz ${juz}`) : "";
   const glyph = typeof surahNumber === "number" ? surahNameGlyph(surahNumber) : undefined;
+  const surahNameFontReady = useSurahNameFont(Boolean(isRTL && glyph));
   const useGlyph = Boolean(isRTL && glyph && surahNameFontReady);
-
-  useEffect(() => {
-    if (!isRTL || !glyph) return;
-    if (isSurahNameFontLoaded()) {
-      setSurahNameFontReady(true);
-      return;
-    }
-    let cancelled = false;
-    loadSurahNameFont()
-      .then(() => {
-        if (!cancelled) requestAnimationFrame(() => setSurahNameFontReady(true));
-      })
-      .catch(console.warn);
-    return () => {
-      cancelled = true;
-    };
-  }, [glyph, isRTL]);
 
   return (
     <View className="items-center justify-center px-3" style={{ height: SEPARATOR_HEIGHT }}>

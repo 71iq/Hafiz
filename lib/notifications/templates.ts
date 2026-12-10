@@ -2,7 +2,6 @@ import { toArabicNumber } from "@/lib/arabic";
 import { copyTemplate, renderCopy, type CopyValues } from "@/lib/engagement/copy";
 import { COPY_META, type CopyMeta } from "@/lib/engagement/copy-meta";
 import { activeCopyPackLines, copyPackVersion } from "@/lib/engagement/copy-pack-registry";
-import { premiseArcAllows } from "@/lib/engagement/premise-arcs";
 import { pooledStats, selectLine, type LineStats, type LineUse } from "@/lib/engagement/select";
 import type { StepAmount } from "@/lib/engagement/step";
 import { weekdayOf, type LocalDate } from "@/lib/habit/dates";
@@ -11,6 +10,25 @@ import { strings } from "@/lib/i18n/strings";
 import { formatClockMinutesForDisplay } from "@/lib/notifications/clock";
 import type { PrayerName } from "@/lib/prayer/times";
 import { COUNTED_FOR_BACKOFF, WIRD_TYPES, type NotificationType, type PlannedSlot } from "@/lib/notifications/types";
+
+/**
+ * Engagement spec v4, D-57 and 3.9: premise arcs. Some Zayt premises move on as Zayt grows, so a line
+ * that belongs to an earlier stage of the story leaves the eligible set before the weights apply.
+ */
+type ArcStage = Readonly<{ lifetimeTier: number }>;
+
+const ARC_RULES: Readonly<Record<string, (stage: ArcStage) => boolean>> = {
+  notifTGainZ4: (stage) => stage.lifetimeTier < 3,
+};
+
+/** Whether a line fits the arc's stage. A line outside every arc always fits. */
+export function premiseArcAllows(key: string, stage: ArcStage | null): boolean {
+  const rule = ARC_RULES[key];
+  return rule === undefined || stage === null || rule(stage);
+}
+
+/** The keys an arc governs, for tests. */
+export const ARC_KEYS: readonly string[] = Object.keys(ARC_RULES);
 
 /**
  * Engagement spec v4, 8.1 and 8.2: the reminder bank for the deployed reminder types. A slot's family

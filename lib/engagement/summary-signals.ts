@@ -1,6 +1,6 @@
 import type { DatabaseExecutor } from "@/lib/database/types";
 import { addDays, diffDays, localDateOf, type LocalDate } from "@/lib/habit/dates";
-import { copyMetaOf } from "@/lib/engagement/copy-meta";
+import { copyMetaOf } from "@/lib/engagement/copy-pack-registry";
 import type { EngagementEvent } from "@/lib/engagement/log";
 import type { LinkCache, LinkCheerKind } from "@/lib/engagement/links";
 

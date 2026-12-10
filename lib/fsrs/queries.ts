@@ -1,5 +1,4 @@
 import { matchingRecallId, recallTaskId } from "./matching-recalls";
-import { buildLocalReviewCounts } from "@/lib/fsrs/review-activity";
 import { StudyCardDeletedError } from "@/lib/fsrs/card-errors";
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { createEmptyCard, State, type Card } from "./scheduler";
@@ -31,6 +30,7 @@ import {
   type DeckReviewSettings,
   type DeckCardListItem,
   type SchedulerStep,
+  type StoredTier,
   type StudyCardRow,
   type TestMode,
   type WordTestMode,
@@ -77,10 +77,35 @@ import {
 import { formatAyahRef, toArabicNumber } from "@/lib/arabic";
 import { deviceTimeZone, localDateOf } from "@/lib/habit/dates";
 import type { Grader } from "@/lib/hifz/grading";
-import type { StoredTier } from "@/lib/hifz/tiers";
 import { HIFZ_PAGES_DECK_ID, HIFZ_NEW_LINES_DECK_ID } from "@/lib/hifz/units";
 
 type ReviewActivityDay = { date: string; count: number };
+
+export function buildLocalReviewCounts(rows: { reviewed_at: string }[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    const reviewedAt = new Date(row.reviewed_at);
+    if (Number.isNaN(reviewedAt.getTime())) continue;
+    const key = formatLocalDateKey(reviewedAt);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return counts;
+}
+
+export function calculateLongestStreak(dateKeys: string[]): number {
+  let maxStreak = 0;
+  let runStreak = 0;
+  let prevIndex: number | null = null;
+
+  for (const dateKey of dateKeys) {
+    const dayIndex = dayIndexFromDateKey(dateKey);
+    runStreak = prevIndex !== null && dayIndex - prevIndex === 1 ? runStreak + 1 : 1;
+    maxStreak = Math.max(maxStreak, runStreak);
+    prevIndex = dayIndex;
+  }
+
+  return maxStreak;
+}
 
 /**
  * Raw review facts by local calendar day. Derived figures (memorized share, average per active day,

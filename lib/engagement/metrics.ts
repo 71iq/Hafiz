@@ -3,7 +3,7 @@ import { addDays, diffDays, localDateOf, type LocalDate } from "@/lib/habit/date
 import type { HabitDay } from "@/lib/habit/types";
 import { isWirdDay } from "@/lib/engagement/facts";
 import { readEngagementLog, type EngagementEvent } from "@/lib/engagement/log";
-import { copyMetaOf } from "@/lib/engagement/copy-meta";
+import { copyMetaOf } from "@/lib/engagement/copy-pack-registry";
 import { isFired, responseWindowOf } from "@/lib/notifications/log";
 import { COUNTED_FOR_BACKOFF, type NotificationLogRow, type NotificationType } from "@/lib/notifications/types";
 import type { DayClock } from "@/lib/notifications/clock";

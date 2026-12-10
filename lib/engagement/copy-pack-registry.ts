@@ -6,7 +6,7 @@
  * Empty at start and whenever copy packs are off: the bundled pool is always the offline floor.
  * Pack keys start with `pack.` and never collide with a bundled key.
  */
-import type { CopyMeta, CopySurface } from "@/lib/engagement/copy-meta";
+import { COPY_META, type CopyMeta, type CopySurface } from "@/lib/engagement/copy-meta";
 
 export const COPY_PACK_KEY_PREFIX = "pack.";
 
@@ -49,8 +49,9 @@ export function activeCopyPackLines(): readonly CopyPackLine[] {
   return [...lines.values()];
 }
 
-export function copyPackMeta(key: string): CopyMeta | undefined {
-  return lines.get(key)?.meta;
+/** Metadata for a bundled line or a line in an active downloaded copy pack. */
+export function copyMetaOf(key: string): CopyMeta | undefined {
+  return COPY_META[key] ?? lines.get(key)?.meta;
 }
 
 /** A pack line's template in `language`, the `f` form in Arabic when asked and present. */

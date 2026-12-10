@@ -1,4 +1,3 @@
-import { copyPackMeta } from "@/lib/engagement/copy-pack-registry";
 import { engagementStrings } from "@/lib/i18n/features/engagement";
 import { notificationsStrings } from "@/lib/i18n/features/notifications";
 import { widgetStrings } from "@/lib/i18n/features/widget";
@@ -731,8 +730,3 @@ export const COPY_META: Readonly<Record<string, CopyMeta>> = {
   "w.a11y.home": meta("widgetOther", "a11y", "plain"),
   "w.a11y.kahf": meta("widgetOther", "a11y", "plain"),
 };
-
-/** Metadata for a bundled line or a line in an active downloaded copy pack. */
-export function copyMetaOf(key: string): CopyMeta | undefined {
-  return COPY_META[key] ?? copyPackMeta(key);
-}

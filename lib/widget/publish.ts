@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { AppDatabase } from "@/lib/database/types";
 import { readLocalSetting, writeLocalSetting } from "@/lib/notifications/settings";
 import { storePick } from "@/lib/engagement/log";
-import type { ThemeMode, ThemePalette } from "@/lib/settings/context";
+import type { ThemeMode, ThemePalette } from "@/lib/settings/theme-palettes";
 import { WIDGET_PICK_SURFACE, widgetPickId } from "@/lib/widget/copy";
 import { loadWidgetInput } from "@/lib/widget/load";
 import { widgetPlatform } from "@/lib/widget/platform";

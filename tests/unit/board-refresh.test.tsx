@@ -1,7 +1,8 @@
 import React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, waitFor } from "@testing-library/react-native";
-import { boardKeys, type BoardInputs } from "@/lib/board/api";
+import { boardKeys } from "@/lib/board/api";
+import type { BoardInputs } from "@/lib/social/queries";
 import {
   BOARD_ACTIVITY_SETTLE_MS,
   boardBandsSentKey,

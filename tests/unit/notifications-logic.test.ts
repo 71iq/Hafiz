@@ -4,7 +4,6 @@ import { engagementTimes } from "@/lib/engagement/clock";
 import { COPY_META, type CopyMeta } from "@/lib/engagement/copy-meta";
 import { graceFacts } from "@/lib/engagement/facts";
 import { homeLaterPoint } from "@/lib/engagement/home-load";
-import { ARC_KEYS, premiseArcAllows } from "@/lib/engagement/premise-arcs";
 import {
   EXPLORATION_FLOOR,
   lineSeed,
@@ -40,9 +39,11 @@ import { isReminderData } from "@/lib/notifications/platform-types";
 import { chipAnchor, defaultReviewChip, reviewChipAllowed, SITTING_CHIPS, type SittingDay } from "@/lib/notifications/review-sitting";
 import { parseReminderPrefs, REVIEW_ANCHOR_KEY, reviewAnchorValue, typePrefKey } from "@/lib/notifications/settings";
 import {
+  ARC_KEYS,
   chooseTemplate,
   hasTemplate,
   NOTIFICATION_TEMPLATES,
+  premiseArcAllows,
   renderNotification,
   templateById,
   type TemplateFamily,

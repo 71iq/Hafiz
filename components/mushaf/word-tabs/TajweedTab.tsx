@@ -8,8 +8,7 @@ import {
   fetchTajweedRuleAr,
   fetchTajweedRuleEn,
 } from "@/lib/word/queries";
-import { mapTajweedToWord } from "@/lib/word/tajweed-mapping";
-import { getTajweedRule } from "@/lib/word/tajweed-labels";
+import { getTajweedRule, mapTajweedToWord } from "@/lib/word/tajweed-labels";
 import { useWordTabLoad, WordTabEmpty, WordTabError, WordTabLoading } from "./word-tab-state";
 
 type Props = {

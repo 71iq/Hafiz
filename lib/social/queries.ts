@@ -1,4 +1,3 @@
-import type { BoardInputs } from "@/lib/board/api";
 import type { DatabaseExecutor } from "@/lib/database/types";
 import { localDateOf } from "@/lib/habit/dates";
 import { effectiveWeekStart, readHabitSettings } from "@/lib/habit/settings";
@@ -45,6 +44,9 @@ export async function readLocalSocialBands(db: DatabaseExecutor, at: Date = new 
     utcOffsetMinutes: deviceUtcOffsetMinutes(at),
   });
 }
+
+/** What the board needs from this device: matching bands (8.13) and the effective week start, 0 to 6. */
+export type BoardInputs = Readonly<{ bands: SocialBands; weekStart: number }>;
 
 /** The board's inputs: the bands, and the week start the rest of the app uses (STR-28, BRD-01). */
 export async function readLocalBoardInputs(

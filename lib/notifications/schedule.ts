@@ -1,4 +1,5 @@
 import { readTodayStep } from "@/lib/engagement/today-step";
+import type { ReminderFactValues } from "@/lib/engagement/step";
 import { Platform } from "react-native";
 import { readTodayPlanPageNumbers } from "@/lib/hifz/pages";
 import { countAyahReviewsDue } from "@/lib/study/daily-queue";
@@ -74,7 +75,6 @@ import {
   type DeliveredReminder,
   type PlannerInput,
   type PlanResult,
-  type ReminderFactValues,
   type Season,
   type SkippedSlot,
 } from "@/lib/notifications/planner";

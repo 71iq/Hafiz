@@ -1,17 +1,19 @@
 import * as fc from "fast-check";
 import { localStartOfTomorrow } from "@/lib/date";
-import { buildLocalReviewCounts, calculateLongestStreak } from "@/lib/fsrs/review-activity";
+import { buildLocalReviewCounts, calculateLongestStreak } from "@/lib/fsrs/queries";
+import { formatStepPreview, formatStepText, parseStepText, validateStepText } from "@/lib/fsrs/review-step-text";
+import { calculateReviewTransition, reviewDueCutoff } from "@/lib/fsrs/review-transition";
+import { gradeCard, Rating, State, type Grade } from "@/lib/fsrs/scheduler";
 import {
   clampDailyReviewLimit,
   clampMaximumInterval,
   clampNewCardsLimit,
   clampRequestRetention,
+  isSchedulerDraftChanged,
+  schedulerDraftFromSettings,
+  schedulerFieldsFromDraft,
   validateDailyReviewLimitText,
-} from "@/lib/fsrs/review-settings-draft";
-import { formatStepPreview, formatStepText, parseStepText, validateStepText } from "@/lib/fsrs/review-step-text";
-import { calculateReviewTransition, reviewDueCutoff } from "@/lib/fsrs/review-transition";
-import { gradeCard, Rating, State, type Grade } from "@/lib/fsrs/scheduler";
-import { isSchedulerDraftChanged, schedulerDraftFromSettings, schedulerFieldsFromDraft } from "@/lib/fsrs/scheduler-draft";
+} from "@/lib/fsrs/scheduler-draft";
 import {
   DEFAULT_DECK_DAILY_REVIEW_LIMIT,
   DEFAULT_DECK_ENABLE_FUZZ,

@@ -1,6 +1,6 @@
 import { renderCopy, type CopyValues } from "@/lib/engagement/copy";
-import { COPY_META, copyMetaOf, type CopyMeta } from "@/lib/engagement/copy-meta";
-import { copyPackKeys } from "@/lib/engagement/copy-pack-registry";
+import { COPY_META, type CopyMeta } from "@/lib/engagement/copy-meta";
+import { copyMetaOf, copyPackKeys } from "@/lib/engagement/copy-pack-registry";
 import type { EngagementTimes } from "@/lib/engagement/clock";
 import type { RealDeadline } from "@/lib/engagement/deadline";
 import { earnBackPath } from "@/lib/engagement/earn-back-path";

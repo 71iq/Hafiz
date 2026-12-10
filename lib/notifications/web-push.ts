@@ -62,6 +62,25 @@ export type WebPushSubscription = Readonly<{
   keys: Readonly<{ p256dh: string; auth: string }>;
 }>;
 
+export type WebPushPermission = "granted" | "denied" | "default" | "unsupported";
+
+export type WebPushPlatform = Readonly<{
+  supported: () => boolean;
+  permission: () => WebPushPermission;
+  /** Asks for permission when needed, then subscribes with the server's public key. */
+  subscribe: (
+    vapidPublicKey: string,
+  ) => Promise<{ ok: true; subscription: WebPushSubscription } | { ok: false; reason: "denied" | "failed" }>;
+  /** The browser's current subscription, or null when there is none. */
+  current: () => Promise<WebPushSubscription | null>;
+  unsubscribe: () => Promise<void>;
+  /**
+   * Calls `open` with the path a tapped push asks an open tab to show, and `done` to call once it is
+   * acted on, which tells the service worker to drop it (GR2-03). Returns the unsubscribe.
+   */
+  onOpenRequest: (open: (path: string, done?: () => void) => void) => () => void;
+}>;
+
 /**
  * Where a tap opens. A wird reminder opens /reminder, which asks the study resolver on the device for
  * today's step at the moment of the tap (GR1-05, the shared reminder-route helper), the same answer

@@ -1,4 +1,4 @@
-import { THEME_COLORS, type ThemeMode, type ThemePalette } from "@/lib/settings/context";
+import { THEME_COLORS, type ThemeMode, type ThemePalette } from "@/lib/settings/theme-palettes";
 import { accentIconColor } from "@/lib/ui/theme-icons";
 import type { WidgetColors } from "@/lib/widget/types";
 

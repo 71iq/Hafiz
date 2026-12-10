@@ -45,7 +45,8 @@ export function WebSelectionMenu() {
   const { showToast, addHighlightForRefs, highlightIdsForRefs, removeHighlightsForRefs } = useSelection();
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [busyAction, setBusyAction] = useState<BusyAction | null>(null);
-  const [colorPickerOpen, setColorPickerOpen] = useState(false);
+  const [colorPickerRefsKey, setColorPickerRefsKey] = useState<string | null>(null);
+  const colorPickerOpen = Boolean(menu && colorPickerRefsKey === menu.refsKey);
   const [menuHeight, setMenuHeight] = useState(MENU_COLLAPSED_HEIGHT);
   const latestMenuRef = useRef<MenuState | null>(null);
   const selectionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -53,14 +54,7 @@ export function WebSelectionMenu() {
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const busy = busyAction !== null;
   const shareSupported = canWebShare();
-
-  useEffect(() => {
-    latestMenuRef.current = menu;
-  }, [menu]);
-
-  useEffect(() => {
-    setColorPickerOpen(false);
-  }, [menu?.refsKey]);
+  latestMenuRef.current = menu;
 
   const buildCopyText = useCallback(
     async (refs: QuranSelectionWordRef[]) => {
@@ -354,7 +348,7 @@ export function WebSelectionMenu() {
         ));
       }
     }
-    setColorPickerOpen((open) => !open);
+    setColorPickerRefsKey((openKey) => (openKey === menu.refsKey ? null : menu.refsKey));
   }, [busy, colorPickerOpen, menu, positionForSelection]);
 
   const handleHighlight = useCallback(
