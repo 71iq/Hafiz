@@ -132,7 +132,7 @@ export function useReminderScheduling(): void {
 const handledResponses = new Set<string>();
 
 /** Records the response and says whether it is new. */
-export function firstDelivery(response: ReminderResponse): boolean {
+function firstDelivery(response: ReminderResponse): boolean {
   const key = `${response.data.logId}:${response.action}`;
   if (handledResponses.has(key)) return false;
   handledResponses.add(key);

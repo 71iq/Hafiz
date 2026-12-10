@@ -56,7 +56,7 @@ const NAV_TOKENS = {
 } as const;
 const PANEL_WIDTH = 248;
 /** Below 768px the floating bar shows these four tabs, in this order. */
-export const PHONE_TAB_ROUTES = ["home", "mushaf", "progress", "settings"] as const;
+const PHONE_TAB_ROUTES = ["home", "mushaf", "progress", "settings"] as const;
 const SIDEBAR_PRIMARY_ROUTES = [
   "home",
   "mushaf",

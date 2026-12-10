@@ -30,7 +30,7 @@ function digits(n: number, language: Language): string {
   return language === "ar" ? toArabicNumber(n) : String(n);
 }
 
-export function surahDisplayName(surah: ScopeSurah, language: Language): string {
+function surahDisplayName(surah: ScopeSurah, language: Language): string {
   return language === "ar" ? surah.name_arabic : surah.name_english;
 }
 

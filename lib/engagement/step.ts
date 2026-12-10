@@ -31,7 +31,7 @@ export type StepAmount =
   | Readonly<{ unit: "fewCards" }>;
 
 /** The line key prefix (2.8): the step's kind, or why there is none. */
-export type StepKey = "welcome_back" | "review" | "memorize" | "cards" | "done" | "no_plan" | "failed";
+type StepKey = "welcome_back" | "review" | "memorize" | "cards" | "done" | "no_plan" | "failed";
 
 export type StepText = Readonly<{
   key: StepKey;

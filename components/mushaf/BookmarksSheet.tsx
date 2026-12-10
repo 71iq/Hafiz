@@ -28,14 +28,14 @@ type SurahNames = { db: unknown; byNumber: MushafIndex["surahByNumber"] };
 type BookmarksOrder = "recent" | "quran";
 
 /** The search field appears for more than this many bookmarks, whatever the viewport. */
-export const BOOKMARK_SEARCH_THRESHOLD = 10;
+const BOOKMARK_SEARCH_THRESHOLD = 10;
 
-export function shouldShowBookmarkSearch(count: number): boolean {
+function shouldShowBookmarkSearch(count: number): boolean {
   return count > BOOKMARK_SEARCH_THRESHOLD;
 }
 
 /** Recent keeps the stored newest-first order; Quran order sorts by surah, then ayah. */
-export function orderBookmarks<T extends Pick<BookmarkEntry, "surah" | "ayah">>(rows: readonly T[], order: BookmarksOrder): T[] {
+function orderBookmarks<T extends Pick<BookmarkEntry, "surah" | "ayah">>(rows: readonly T[], order: BookmarksOrder): T[] {
   if (order === "recent") return rows.slice();
   return rows.slice().sort((a, b) => a.surah - b.surah || a.ayah - b.ayah);
 }

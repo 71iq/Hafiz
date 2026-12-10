@@ -110,7 +110,7 @@ export function missedMoments(input: MissedMomentInput): readonly MissedMoment[]
   return moments;
 }
 
-export type MomentLine = Readonly<{ key: string; text: string }>;
+type MomentLine = Readonly<{ key: string; text: string }>;
 
 /** What Home shows for the owed moments (GR2-02), and the keys it records once shown. */
 export type HomeMoment = Readonly<{

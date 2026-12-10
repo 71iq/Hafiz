@@ -22,7 +22,7 @@ type Unit = HifzPlan["unit"];
  * The recitation unit whose card state this device last applied (7.6). Device-only: each device
  * applies a switch to its own copy of the cards, and sync brings the plan another device saved.
  */
-export const APPLIED_UNIT_KEY = "device_hifz_unit_applied";
+const APPLIED_UNIT_KEY = "device_hifz_unit_applied";
 
 async function readAppliedUnit(db: DatabaseExecutor): Promise<Unit | null> {
   const row = await db.getFirstAsync<{ value: string }>("SELECT value FROM user_settings WHERE key = ?", [

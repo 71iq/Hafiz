@@ -22,7 +22,7 @@ import { type BuiltInDeckFilter, readSmartDeckFilter, SMART_DECK_IDS } from "@/l
 import { type HabitOverview, markFullWirdIfComplete } from "@/lib/habit/queries";
 import { parseHabitSettings } from "@/lib/habit/settings";
 import type { TodayWird } from "@/lib/hifz/pages";
-import { strings, type UIStrings } from "@/lib/i18n/strings";
+import { strings } from "@/lib/i18n/strings";
 import { interpolate } from "@/lib/i18n/useStrings";
 import { getReflectionJourneySummary } from "@/lib/reflection-journey/queries";
 import { readDailyDeckIds } from "@/lib/study/daily-decks";

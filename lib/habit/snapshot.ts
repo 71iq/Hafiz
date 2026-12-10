@@ -27,7 +27,7 @@ export type HabitHeadline =
   | { kind: "earn_back"; earnBack: EarnBack }
   | { kind: "fresh_start"; longest: number };
 
-export type GoalProgress = Readonly<{ target: number; done: number; reached: boolean }>;
+type GoalProgress = Readonly<{ target: number; done: number; reached: boolean }>;
 
 export type HabitSnapshot = Readonly<{
   today: LocalDate;

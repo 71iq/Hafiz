@@ -83,7 +83,7 @@ function onOff(value: string | undefined, fallback: boolean): boolean {
 }
 
 /** The stored second sitting: an anchor, or null for "off", a missing value or one that does not parse. */
-export function parseReviewAnchor(value: string | undefined | null): ReminderAnchor | null {
+function parseReviewAnchor(value: string | undefined | null): ReminderAnchor | null {
   return value === "off" ? null : parseJson(value, anchorSchema);
 }
 

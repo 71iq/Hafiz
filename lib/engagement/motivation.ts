@@ -11,8 +11,8 @@ import type { MotivationAnswer } from "@/lib/engagement/metrics";
  * the choice stay in engagement_log on this device. The answer acts once: "I'd feel bad if I didn't"
  * offers calm evenings and hiding the streak number, with "Keep as is" equal.
  */
-export const MOTIVATION_FROM_LIFETIME = 30;
-export const MOTIVATION_EVERY_DAYS = 90;
+const MOTIVATION_FROM_LIFETIME = 30;
+const MOTIVATION_EVERY_DAYS = 90;
 
 /**
  * The offers the check can make today. The fallback slot is offered by Home's timing card, which
@@ -33,7 +33,7 @@ export type MotivationCheckInput = Readonly<{
 }>;
 
 /** The last time the check was answered or skipped, or null. */
-export function lastMotivationCheck(events: readonly EngagementEvent[]): LocalDate | null {
+function lastMotivationCheck(events: readonly EngagementEvent[]): LocalDate | null {
   let latest: LocalDate | null = null;
   for (const event of events) {
     if (

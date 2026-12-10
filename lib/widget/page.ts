@@ -38,7 +38,7 @@ import {
 export const PAGE_WIDGET_VERSION = 1;
 export const PAGE_WIDGET_TITLE_MAX = 64;
 export const PAGE_WIDGET_DETAIL_MAX = 64;
-export const PAGE_WIDGET_MAX_BYTES = WIDGET_MAX_BYTES;
+const PAGE_WIDGET_MAX_BYTES = WIDGET_MAX_BYTES;
 
 /** What the content widget reads besides the Zayt widget's input, from loadWidgetInput. */
 export type PageWidgetFacts = Readonly<{
@@ -251,7 +251,7 @@ function text(max: number) {
 }
 const COLOR = z.string().regex(/^#[0-9A-F]{6}$/);
 
-export const pageWidgetTimelineSchema = z
+const pageWidgetTimelineSchema = z
   .strictObject({
     version: z.literal(PAGE_WIDGET_VERSION),
     generatedAt: instant,

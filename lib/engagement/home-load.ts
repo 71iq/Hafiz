@@ -68,11 +68,11 @@ import { loadCopyPacks } from "@/lib/engagement/copy-packs-load";
 import { NO_LINKS, readLinkSurfaces, type LinkSurfaceState } from "@/lib/engagement/links-read";
 
 /** Once-notes (home.grace.start, home.longStreak, home.month.intro, home.grow.*) and the date each first showed. */
-export const HOME_NOTES_SEEN_KEY = "device_engagement_home_notes";
+const HOME_NOTES_SEEN_KEY = "device_engagement_home_notes";
 /** D-54: the finish-strong answer for a month. */
-export const FINISH_STRONG_KEY = "device_engagement_finish_strong";
+const FINISH_STRONG_KEY = "device_engagement_finish_strong";
 /** 2.8.1: the date Home's Later was last used, so it is offered once a day. */
-export const HOME_LATER_USED_KEY = "device_engagement_home_later";
+const HOME_LATER_USED_KEY = "device_engagement_home_later";
 
 const notesSchema = z.record(z.string(), z.string());
 const finishSchema = z.object({
@@ -215,7 +215,7 @@ export async function loadHomeCardContext(db: AppDatabase, overview: HabitOvervi
 }
 
 /** The 2.3 times for today and yesterday under the context's clock. */
-export function homeTimes(
+function homeTimes(
   clockInput: EngagementClockInput,
   today: LocalDate,
 ): { times: EngagementTimes; yesterday: EngagementTimes } {
@@ -226,7 +226,7 @@ export function homeTimes(
  * 2.5.1, P-17: today's evening kind, as the widget settles it. The kind the reminder plan stored
  * holds while its own condition does; otherwise the facts choose with the stored history.
  */
-export function homeEveningKind(
+function homeEveningKind(
   context: Pick<HomeCardContext, "storedEvening" | "pastEvenings">,
   facts: EngagementFacts,
   calmEvenings: boolean,
@@ -271,7 +271,7 @@ export function homeLaterPoint(
  * evening kind; when that kind no longer holds for the facts, it runs again with the kind the facts
  * choose, so Home words the same evening as the widget and the push.
  */
-export function describeHome(
+function describeHome(
   input: Omit<DescribeInput, "evening">,
   context: Pick<HomeCardContext, "storedEvening" | "pastEvenings">,
   calmEvenings: boolean,

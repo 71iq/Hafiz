@@ -23,9 +23,9 @@ import { pagesOfJuz } from "@/lib/hifz/units";
 
 /** session-end-load.ts REASON_KEY, repeated so this module does not import session end (which imports Home). */
 const REASON_KEY = "device_engagement_reason";
-export const WEEKLY_NOTE_KEY = "device_engagement_weekly_note";
-export const REASON_ECHO_KEY = "device_engagement_reason_echo";
-export const RECAP_CLOSED_KEY = "device_engagement_recap";
+const WEEKLY_NOTE_KEY = "device_engagement_weekly_note";
+const REASON_ECHO_KEY = "device_engagement_reason_echo";
+const RECAP_CLOSED_KEY = "device_engagement_recap";
 export const RAMADAN_PLAN_KEY = "habit_ramadan_plan";
 
 const reasonEchoSchema = z.object({
@@ -125,7 +125,7 @@ export async function readSessionTotals(
  * inside [from, through]. Declared pages carry no such date, so a juz declared at setup is not
  * counted as completed in a year.
  */
-export async function readJuzCompleted(
+async function readJuzCompleted(
   db: DatabaseExecutor,
   plan: HifzPlan | null,
   from: LocalDate,

@@ -31,7 +31,7 @@ export type WidgetPlatform = Readonly<{
   subscribePlacement: (listener: () => void) => () => void;
 }>;
 
-export const NO_WIDGETS: WidgetPlacement = { small: 0, medium: 0 };
+const NO_WIDGETS: WidgetPlacement = { small: 0, medium: 0 };
 
 /** Where there is no widget: every method is a resolved no-op. */
 export const UNSUPPORTED_WIDGET_PLATFORM: WidgetPlatform = {

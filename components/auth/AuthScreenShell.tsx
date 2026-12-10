@@ -49,7 +49,7 @@ type AuthScreenShellProps = {
 type AuthLayout = "phone" | "tablet" | "desktop";
 
 /** Two columns only from the 1024px sidebar breakpoint; 768-1023 shows one centered form card. */
-export function authLayoutForWidth(width: number): AuthLayout {
+function authLayoutForWidth(width: number): AuthLayout {
   if (width >= PERSISTENT_SIDEBAR_BREAKPOINT) return "desktop";
   if (width >= SIDEBAR_BREAKPOINT) return "tablet";
   return "phone";

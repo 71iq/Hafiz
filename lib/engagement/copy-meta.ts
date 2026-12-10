@@ -1369,17 +1369,7 @@ export const COPY_META = {
   "w.a11y.kahf": { surface: "widgetOther", family: "a11y", voice: "plain" },
 } as const satisfies Readonly<Record<string, CopyMeta>>;
 
-export type CopyKey = keyof typeof COPY_META;
-
 /** A bundled line's metadata, or a downloaded copy-pack line's (D-38) while its pack is active. */
 export function copyMetaOf(key: string): CopyMeta | undefined {
   return (COPY_META as Readonly<Record<string, CopyMeta>>)[key] ?? copyPackMeta(key);
-}
-
-/** The keys of one surface and family, in bank order. */
-export function familyKeys(surface: CopySurface, family: string): CopyKey[] {
-  return (Object.keys(COPY_META) as CopyKey[]).filter((key) => {
-    const meta: CopyMeta = COPY_META[key];
-    return meta.surface === surface && meta.family === family;
-  });
 }

@@ -23,18 +23,18 @@ import type { HabitDay } from "@/lib/habit/types";
 import { DHUL_HIJJAH_MONTH, RAMADAN_MONTH, SHAWWAL_MONTH, type HijriDate } from "@/lib/notifications/ramadan";
 
 /** 6.6: the reason echo comes back at most every 30 days. */
-export const REASON_ECHO_EVERY_DAYS = 30;
+const REASON_ECHO_EVERY_DAYS = 30;
 /** 6.6: no echo in the first 14 days after a return. */
-export const REASON_AFTER_RETURN_DAYS = 14;
+const REASON_AFTER_RETURN_DAYS = 14;
 /** The recap card stays on Home for two weeks from the anniversary, unless closed. */
-export const RECAP_SHOWN_DAYS = 14;
+const RECAP_SHOWN_DAYS = 14;
 /** 6.8: the Ramadan plan is offered on 1 Ramadan; a first open on the 2nd or 3rd still gets it. */
-export const RAMADAN_OFFER_LAST_DAY = 3;
+const RAMADAN_OFFER_LAST_DAY = 3;
 /** 6.8: the step-down asks from 2 Shawwal, for a week. */
 export const SHAWWAL_ASK_FIRST_DAY = 2;
-export const SHAWWAL_ASK_LAST_DAY = 8;
+const SHAWWAL_ASK_LAST_DAY = 8;
 /** 8.3 home.season.shawwalKeep: the Ramadan pace for 30 days. */
-export const SHAWWAL_KEEP_DAYS = 30;
+const SHAWWAL_KEEP_DAYS = 30;
 /** Pages-a-day choices for the Ramadan plan; 20 a day is a khatm in a month. */
 export const RAMADAN_PAGE_CHOICES = [1, 2, 5, 10, 20] as const;
 
@@ -42,7 +42,7 @@ const LAPSE_STATES: ReadonlySet<LifecycleState> = new Set(["LS-5", "LS-6", "LS-7
 const WEEKLY_STATES: ReadonlySet<LifecycleState> = new Set(["LS-3", "LS-4"]);
 
 /** A lapse, a return week or the time before the first wird day: no long-term note. */
-export function isLapseState(state: LifecycleState): boolean {
+function isLapseState(state: LifecycleState): boolean {
   return LAPSE_STATES.has(state);
 }
 
@@ -311,10 +311,10 @@ export type SeasonLine =
   | Readonly<{ key: "home.season.eidDay" }>;
 
 /** 6.8 (GR1-06): the evenings that begin the last ten nights, 21 to 30: the 20th to the 29th from V. */
-export const LAST_TEN_FIRST_EVENING = 20;
-export const LAST_TEN_LAST_EVENING = 29;
+const LAST_TEN_FIRST_EVENING = 20;
+const LAST_TEN_LAST_EVENING = 29;
 /** GR1-06: the first ten days of Dhul-Hijjah before Eid, 1 to 9; the 10th is Eid's own line. */
-export const DHUL_HIJJAH_LAST_DAY = 9;
+const DHUL_HIJJAH_LAST_DAY = 9;
 
 /** Eid days (2.4 season): 1 to 3 Shawwal and 10 to 13 Dhul-Hijjah. */
 export function isEidDay(hijri: HijriDate | null): boolean {
@@ -381,7 +381,7 @@ export type ShareCard = Readonly<{
 }>;
 
 /** The week row as text: a filled dot per wird day, an open one otherwise, in reading order. */
-export function weekRowText(row: WeekRow): string {
+function weekRowText(row: WeekRow): string {
   return row.map((kept) => (kept ? "●" : "○")).join("");
 }
 

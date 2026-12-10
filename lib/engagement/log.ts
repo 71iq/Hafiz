@@ -58,7 +58,7 @@ export type EngagementLogKind =
   | "home_card"
   | "link";
 
-export type EngagementLogRow = Readonly<{
+type EngagementLogRow = Readonly<{
   id: string;
   kind: EngagementLogKind;
   local_date: LocalDate;
@@ -94,7 +94,7 @@ function parseData(value: string): Readonly<Record<string, unknown>> {
   }
 }
 
-export function toEngagementEvent(row: EngagementLogRow): EngagementEvent {
+function toEngagementEvent(row: EngagementLogRow): EngagementEvent {
   return {
     id: row.id,
     kind: row.kind,

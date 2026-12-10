@@ -129,7 +129,7 @@ function setAt<T>(list: readonly T[], index: number, value: T): T[] {
  * 9.4 (GR2-04): one questionnaire wave in a sheet. Every item can be left out. The recall answer
  * lives only in this component's state; only whether it names Zayt is kept.
  */
-export function StudyFormSheet({
+function StudyFormSheet({
   open,
   wave,
   language,
@@ -269,7 +269,7 @@ export function StudyFormSheet({
 }
 
 /** The last date a wave's form is open. */
-export function waveClosesOn(enrolledOn: LocalDate, wave: QuestionnaireWave): LocalDate {
+function waveClosesOn(enrolledOn: LocalDate, wave: QuestionnaireWave): LocalDate {
   return addDays(enrolledOn, wave + QUESTIONNAIRE_OPEN_DAYS - 1);
 }
 

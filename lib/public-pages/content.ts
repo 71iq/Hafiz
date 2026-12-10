@@ -7,7 +7,7 @@ export type PublicPageLink = {
   external?: boolean;
 };
 
-export type PublicPageSection = {
+type PublicPageSection = {
   /** Anchor for the table of contents. */
   id: string;
   title: string;

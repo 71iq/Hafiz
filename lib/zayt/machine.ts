@@ -29,7 +29,7 @@ export const TRICKS = [
   "leafSalute",
   "splashCrown",
 ] as const;
-export const TRICK_MS = 1080;
+const TRICK_MS = 1080;
 /** 5.9: tiers with their own trick and scene prop; later tiers keep tier 8's and add sparkle colors. */
 export const ZAYT_GROWTH_TIERS = TRICKS.length;
 

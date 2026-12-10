@@ -7,7 +7,7 @@ import { addDays, type LocalDate } from "@/lib/habit/dates";
  * Device-only widget settings. The device_ prefix is outside every syncable prefix, and these keys
  * are not account-derived (lib/database/sync.ts), so they stay on this device and survive a restore.
  */
-export const WIDGET_DEVICE_KEYS = {
+const WIDGET_DEVICE_KEYS = {
   /** "true" when numbers are hidden; absent means shown. */
   hideNumbers: "device_widget_hide_numbers",
   /** "true" when Show today's deadline on the widget is off (engagement 4.8); absent means on. */

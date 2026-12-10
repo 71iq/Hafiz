@@ -18,7 +18,7 @@ import { textStartStyle } from "@/lib/ui/direction";
 
 const PUBLIC_PAGE_TABS: PublicPageKey[] = ["about", "privacy", "terms", "credits"];
 /** Readable line length for paragraphs, even on wide screens. */
-export const PUBLIC_TEXT_MAX_WIDTH = 680;
+const PUBLIC_TEXT_MAX_WIDTH = 680;
 const SETTINGS_ABOUT_HREF = "/settings?category=about";
 
 function isInternalHref(href: string) {

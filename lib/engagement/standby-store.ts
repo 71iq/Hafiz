@@ -15,7 +15,7 @@ export const BACKGROUND_STANDBY_KEY = `${DEVICE_ENGAGEMENT_PREFIX}standby_backgr
  * The periodic work runs about once a day, and less often in Restricted. A reading older than this
  * no longer says where Android keeps the app.
  */
-export const BACKGROUND_STANDBY_DAYS = 3;
+const BACKGROUND_STANDBY_DAYS = 3;
 
 export type BackgroundStandby = Readonly<{ bucket: StandbyBucket; date: LocalDate }>;
 

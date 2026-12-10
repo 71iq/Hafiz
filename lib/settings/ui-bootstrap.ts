@@ -7,7 +7,7 @@ import { Platform } from "react-native";
  * small copy only lets the loading screen and first frames use the saved language and theme before
  * the database is ready. Web keeps its existing synchronous localStorage keys instead.
  */
-export const UI_BOOTSTRAP_KEY = "hafiz_ui_bootstrap_v1";
+const UI_BOOTSTRAP_KEY = "hafiz_ui_bootstrap_v1";
 
 export type BootstrapLanguage = "en" | "ar";
 export type BootstrapTheme = "system" | "beige" | "white" | "dark" | "amoled";
@@ -15,7 +15,7 @@ export type UiBootstrap = { version: 1; language: BootstrapLanguage; theme: Boot
 
 const THEMES: readonly BootstrapTheme[] = ["system", "beige", "white", "dark", "amoled"];
 
-export function parseUiBootstrap(raw: string | null | undefined): UiBootstrap | null {
+function parseUiBootstrap(raw: string | null | undefined): UiBootstrap | null {
   if (!raw) return null;
   let value: unknown;
   try {

@@ -22,7 +22,7 @@ type ConnectivitySnapshot = {
  * Offline means no network (`isConnected === false`, shown at once) or internet confirmed unreachable
  * for three continuous seconds. Unknown values (`null`/`undefined`) never count as offline.
  */
-export function useOfflineState(connectivity: ConnectivitySnapshot): boolean {
+function useOfflineState(connectivity: ConnectivitySnapshot): boolean {
   const disconnected = connectivity.isConnected === false;
   const unreachable = !disconnected && connectivity.isInternetReachable === false;
   const [unreachableConfirmed, setUnreachableConfirmed] = useState(false);

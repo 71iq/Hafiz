@@ -10,7 +10,7 @@ import { ayahSpanIn, continuesIn, endsAs, foundIn, runsOnIn, wordKey } from "@/l
  * references (MUT-04): the end of the preceding ayah, else the start of the following one, else,
  * when even those match, the surah name.
  */
-export type PairContext = Readonly<{ before: string | null; after: string | null; surahName: boolean }>;
+type PairContext = Readonly<{ before: string | null; after: string | null; surahName: boolean }>;
 
 export type SimilarRef = Readonly<{
   surah: number;

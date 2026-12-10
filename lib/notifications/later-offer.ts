@@ -35,9 +35,9 @@ import { PRAYERS, type PrayerName } from "@/lib/prayer/times";
  * what the receiver scheduled (reconcileLaterLog) and replans; the content key matches, so the
  * receiver's notification stays.
  */
-export const LATER_OFFER_VERSION = 1 as const;
+const LATER_OFFER_VERSION = 1 as const;
 
-export type LaterOfferPoint = Readonly<{
+type LaterOfferPoint = Readonly<{
   at: number;
   prayer: PrayerName | null;
   title: string;
@@ -227,7 +227,7 @@ export function buildLaterOffer(
 }
 
 /** What the native receiver logs for each Later it scheduled (LaterStore.take). */
-export const laterLogEntrySchema = z.object({
+const laterLogEntrySchema = z.object({
   logId: z.string().min(1),
   osId: z.string().min(1),
   at: z.number().finite(),
@@ -249,7 +249,7 @@ export type LaterLogEntry = z.infer<typeof laterLogEntrySchema>;
  * A reminder's first post time, which the receiver logs before it reposts the reminder without its
  * Later button once no point remains (HafizLaterReceiver.dropLaterAction).
  */
-export const laterPostedEntrySchema = z.object({
+const laterPostedEntrySchema = z.object({
   logId: z.string().min(1),
   kind: z.literal("posted"),
   fromLogId: z.string().min(1),

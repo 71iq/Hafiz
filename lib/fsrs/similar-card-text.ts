@@ -54,7 +54,7 @@ type CueToken = { word: string; prefixes: string[]; alternation: boolean };
  * The cue's words. "(x)" before a word, with or without a space, marks an optional prefix of that
  * word; "(x)-(y)" marks alternative prefixes, either one or none.
  */
-export function parseTailCue(cue: string): CueToken[] {
+function parseTailCue(cue: string): CueToken[] {
   const tokens: CueToken[] = [];
   const pattern = /((?:\([^()]*\)\s*-?\s*)+)?([^\s()\-]+)/gu;
   for (const match of cue.matchAll(pattern)) {
@@ -66,7 +66,7 @@ export function parseTailCue(cue: string): CueToken[] {
   return tokens;
 }
 
-export type TailSplit = {
+type TailSplit = {
   /** How many words at the ayah's end the card hides. */
   hiddenWordCount: number;
   /**
@@ -210,7 +210,7 @@ function alignInside(choices: readonly CueChoice[], ayahWords: readonly string[]
  * أُو۟لَٰٓئِكَ هُمُ ٱلظَّٰلِمُونَ"). The stored last five words (`tail_5`) are hidden only when the cue
  * is not in the ayah at all.
  */
-export function tailSplit(cue: string, tail5: string | null, textClean: string): TailSplit {
+function tailSplit(cue: string, tail5: string | null, textClean: string): TailSplit {
   const ayahWords = splitQuranWords(textClean).map(tailLetters);
   if (ayahWords.length === 0) return { hiddenWordCount: 0, source: "fallback" };
 

@@ -6,7 +6,7 @@ import type { RestoreConsentRequest, RestorePauseState } from "@/lib/database/sy
  * its only writer; the confirmation and the Settings Account status read it. Nothing here persists:
  * the stored pause lives in the database and is re-read by the next sync run.
  */
-export type RestoreConsentIssue = "stale" | "expired" | "failed" | null;
+type RestoreConsentIssue = "stale" | "expired" | "failed" | null;
 
 export type RestoreConsentView = Readonly<{
   userId: string | null;

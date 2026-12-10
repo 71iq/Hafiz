@@ -148,11 +148,6 @@ export function sessionZayt(
   return zayt ? { animation: zayt.animation, card: zayt.card } : null;
 }
 
-/** D-55: the session end's one offer, as the queue picks it for `input` in `context`. */
-export function sessionOffer(input: SessionHabitInput, context: SessionEndContext): SessionOfferKind | null {
-  return sessionEndModel(input, context).offer;
-}
-
 const OUTLINE = "border border-warm-300 dark:border-neutral-700";
 const TITLE_STYLE = { fontFamily: "Manrope_700Bold", fontSize: 15 } as const;
 const BODY_STYLE = { fontFamily: "Manrope_500Medium", fontSize: 13, lineHeight: 19 } as const;

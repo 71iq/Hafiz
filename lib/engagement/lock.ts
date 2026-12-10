@@ -64,7 +64,7 @@ export type WebLockManager = Readonly<{
 export const WEB_ENGAGEMENT_LOCK = "hafiz-engagement-replan";
 
 /** The browser's Web Locks on web, or null (native, or a browser without them). */
-export function webLockManager(): WebLockManager | null {
+function webLockManager(): WebLockManager | null {
   if (Platform.OS !== "web") return null;
   const locks = (globalThis as { navigator?: { locks?: Partial<WebLockManager> } }).navigator?.locks;
   return locks && typeof locks.request === "function" ? (locks as WebLockManager) : null;

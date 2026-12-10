@@ -57,13 +57,13 @@ import { z } from "zod";
 import { loadCopyPacks } from "@/lib/engagement/copy-packs-load";
 
 /** Once-lines the session end showed (se.expect), by id, with the date. */
-export const SESSION_NOTES_KEY = "device_engagement_session_notes";
+const SESSION_NOTES_KEY = "device_engagement_session_notes";
 /** 6.5: "Not now" on the goal offer, the date it holds until. */
-export const GOAL_LATER_KEY = "device_engagement_goal_later";
+const GOAL_LATER_KEY = "device_engagement_goal_later";
 /** 8.6 se.prompt.calendar: the date it showed, once per device. */
-export const CALENDAR_OFFER_KEY = "device_engagement_calendar_offer";
+const CALENDAR_OFFER_KEY = "device_engagement_calendar_offer";
 /** 8.6 se.prompt.listener: the last date it showed, weekly at most. */
-export const LISTENER_PROMPT_KEY = "device_engagement_listener_prompt";
+const LISTENER_PROMPT_KEY = "device_engagement_listener_prompt";
 /** 7.1, P-02: the user's reason, in their own words; "" once skipped. Never synced. */
 export const REASON_KEY = "device_engagement_reason";
 

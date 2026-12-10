@@ -18,8 +18,8 @@ import { useReflectionMutationScope } from "./use-mutation-scope";
 import { usePostReflection } from "./use-reflection-actions";
 import { textStartStyle } from "@/lib/ui/direction";
 
-export const REFLECTION_MIN_LENGTH = 10;
-export const REFLECTION_MAX_LENGTH = 5000;
+const REFLECTION_MIN_LENGTH = 10;
+const REFLECTION_MAX_LENGTH = 5000;
 const INPUT_MIN_HEIGHT = 132;
 /** The reflection input grows with its text up to this share of the sheet height. */
 const INPUT_MAX_SHARE = 0.5;

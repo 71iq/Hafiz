@@ -15,20 +15,20 @@ import type { DayStatus, HabitDay, HabitPause } from "@/lib/habit/types";
  * wird day.
  */
 
-export const LINK_KINDS = ["buddy", "teacher", "parent"] as const;
-export type LinkKind = (typeof LINK_KINDS)[number];
+const LINK_KINDS = ["buddy", "teacher", "parent"] as const;
+type LinkKind = (typeof LINK_KINDS)[number];
 /** The caller's role on a link: a teacher's learner is "learner", a child device on its parent link "child". */
-export type LinkRole = "buddy" | "teacher" | "learner" | "parent" | "child";
-export const CHEER_KINDS = ["wave", "together", "cheer", "heard"] as const;
+type LinkRole = "buddy" | "teacher" | "learner" | "parent" | "child";
+const CHEER_KINDS = ["wave", "together", "cheer", "heard"] as const;
 export type LinkCheerKind = (typeof CHEER_KINDS)[number];
 /** 6.9: buddies cheer with three presets; a teacher sends a cheer or "Heard you today"; a parent a cheer. */
-export const BUDDY_CHEERS: readonly LinkCheerKind[] = ["wave", "together", "cheer"];
-export const TEACHER_CHEERS: readonly LinkCheerKind[] = ["cheer", "heard"];
-export const PARENT_CHEERS: readonly LinkCheerKind[] = ["cheer"];
+const BUDDY_CHEERS: readonly LinkCheerKind[] = ["wave", "together", "cheer"];
+const TEACHER_CHEERS: readonly LinkCheerKind[] = ["cheer", "heard"];
+const PARENT_CHEERS: readonly LinkCheerKind[] = ["cheer"];
 /** 6.9: at most 3 buddies. */
-export const MAX_BUDDIES = 3;
+const MAX_BUDDIES = 3;
 /** Days this device posts each time: enough to rewrite a late earn-back or excuse, and to fill a short gap. */
-export const LINK_POST_DAYS = 30;
+const LINK_POST_DAYS = 30;
 
 const localDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const cheerSchema = z.object({ kind: z.enum(CHEER_KINDS), local_date: localDate, at: z.string() });
@@ -60,7 +60,7 @@ const deviceLinkSchema = z.object({
   created_at: z.string(),
 });
 
-export type LinkCheer = Readonly<{ kind: LinkCheerKind; localDate: LocalDate; at: string }>;
+type LinkCheer = Readonly<{ kind: LinkCheerKind; localDate: LocalDate; at: string }>;
 export type LinkTogether = Readonly<{ days: number; through: LocalDate | null; onHold: boolean }>;
 
 export type LinkView = Readonly<{
@@ -253,7 +253,7 @@ export type ReceivedCheer = Readonly<{ linkId: string; kind: LinkCheerKind; from
  * GR1-03: a wave is the one preset that asks nothing of the receiver, so it may reach someone away:
  * it waits up to 3 days for the receiver's next reminder or open. Every other cheer is for its day.
  */
-export const WAVE_REACH_MS = 3 * 24 * 3_600_000;
+const WAVE_REACH_MS = 3 * 24 * 3_600_000;
 
 /** A cheer whose words depend on the sender's own day ("together"), held back while the receiver is away. */
 export function isContingentCheer(kind: LinkCheerKind): boolean {
@@ -261,7 +261,7 @@ export function isContingentCheer(kind: LinkCheerKind): boolean {
 }
 
 /** One received cheer, for remembering that a reminder already carried it. */
-export function cheerKey(cheer: Pick<ReceivedCheer, "linkId" | "at">): string {
+function cheerKey(cheer: Pick<ReceivedCheer, "linkId" | "at">): string {
   return `${cheer.linkId}|${cheer.at}`;
 }
 
@@ -353,20 +353,15 @@ export function cheeredToday(link: LinkView, today: LocalDate): boolean {
   return link.cheersSent.includes(today);
 }
 
-/** 3.13: whether the 2-hour background interval is needed. */
-export function linkCount(links: readonly LinkView[]): number {
-  return links.length;
-}
-
 /** The days-kept-together figure to show, or null while there is none. */
 export function togetherShown(link: LinkView): LinkTogether | null {
   return link.kind === "buddy" && link.together && link.together.through ? link.together : null;
 }
 
 /** GR1-06: the days-kept-together figures both sides celebrate once, with one plain line. */
-export const TOGETHER_MILESTONES = [7, 30, 100] as const;
+const TOGETHER_MILESTONES = [7, 30, 100] as const;
 /** A milestone shows while the figure is within this many days past it, so a late pull never revives an old one. */
-export const TOGETHER_MILESTONE_DAYS = 7;
+const TOGETHER_MILESTONE_DAYS = 7;
 /** The synced key that records a link's milestone as shown on this account: habit_celebrated_link<id>_<days>. */
 export const TOGETHER_MILESTONE_PREFIX = "habit_celebrated_link";
 

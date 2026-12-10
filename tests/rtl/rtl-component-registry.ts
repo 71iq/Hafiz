@@ -413,12 +413,6 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "The verse and its neighbouring context stay right to left in both interface directions; its reference and meaning follow the interface direction and digits.",
   ),
   entry(
-    "components/hifz/WelcomeBackCard.tsx",
-    "card",
-    "source",
-    "Welcome-back options stack vertically and align to the reading side.",
-  ),
-  entry(
     "components/hifz/WirdPlanCard.tsx",
     "card",
     "source",
@@ -460,12 +454,6 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "mushaf-reading",
     "source",
     "Reader controls mirror; progress geometry needs explicit RTL treatment.",
-  ),
-  entry(
-    "components/mushaf/FontSizeControl.tsx",
-    "mushaf-reading",
-    "rntl",
-    "Font-size stepper order should mirror when direction-aware coverage is added.",
   ),
   entry(
     "components/mushaf/GoToNavigator.tsx",
@@ -987,12 +975,6 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "app-shell",
     "rntl",
     "Board and Journey rows mirror their chevrons and labels.",
-  ),
-  entry(
-    "components/ui/Sheet.tsx",
-    "overlay",
-    "source",
-    "Legacy bottom sheet is position-neutral; internal content owns mirroring.",
   ),
   entry(
     "components/ui/Skeleton.tsx",

@@ -92,7 +92,7 @@ function publishProfileRead(
  * the username stays empty, so screens show the neutral "Hafiz user" until the real profile loads.
  * A display name the person chose at signup is kept. The next sync retries the read.
  */
-export function buildFallbackProfile(user: NonNullable<AuthState["user"]>): Profile {
+function buildFallbackProfile(user: NonNullable<AuthState["user"]>): Profile {
   const metadata = user.user_metadata ?? {};
   const displayName = typeof metadata.display_name === "string" ? metadata.display_name.trim() : "";
   return {

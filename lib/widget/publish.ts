@@ -35,7 +35,7 @@ let latestOptions: WidgetPublishOptions | null = null;
  * 3.13: the language and theme of the last publish from the app, kept on the device so the periodic
  * work, which has no screen, words and colors the widget the same way.
  */
-export const WIDGET_OPTIONS_KEY = "device_widget_publish_options";
+const WIDGET_OPTIONS_KEY = "device_widget_publish_options";
 const PALETTES = ["beige", "dark", "white", "amoled"] as const;
 const optionsSchema = z.object({
   language: z.enum(["en", "ar"]),

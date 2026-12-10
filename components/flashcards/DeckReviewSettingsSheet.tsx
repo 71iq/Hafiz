@@ -48,7 +48,7 @@ import { useSettings } from "@/lib/settings/context";
 import { toArabicNumber } from "@/lib/arabic";
 import { SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
 import { textStartStyle, inputTextStartStyle } from "@/lib/ui/direction";
-export { formatStepText, parseStepText } from "@/lib/fsrs/review-step-text";
+export { formatStepText } from "@/lib/fsrs/review-step-text";
 
 type SettingInfo = { title: string; body: string };
 

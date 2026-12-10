@@ -317,14 +317,7 @@ export async function fetchUthmaniWordsForSelection(
   };
 }
 
-export async function fetchSurahName(
-  db: DatabaseExecutor,
-  surah: number,
-): Promise<string> {
-  return (await fetchSurahNames(db, surah)).arabic;
-}
-
-export async function fetchSurahNames(
+async function fetchSurahNames(
   db: DatabaseExecutor,
   surah: number,
 ): Promise<{ arabic: string; english: string }> {

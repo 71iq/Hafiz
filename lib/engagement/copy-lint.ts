@@ -18,7 +18,7 @@ export type LintLine = Readonly<{
   meta: CopyMeta;
 }>;
 
-export type LintRule =
+type LintRule =
   | "banned"
   | "waiting"
   | "misreading"
@@ -56,7 +56,7 @@ export const RELIGIOUS_TEXT_ALLOWED: ReadonlySet<string> = new Set([
 ]);
 
 /** Lines whose حفظ and محفوظ are about memorization, the only meaning the words may carry (8.0). */
-export const MEMORIZATION_ALLOWED: ReadonlySet<string> = new Set([
+const MEMORIZATION_ALLOWED: ReadonlySet<string> = new Set([
   "se.khatm.memorized",
   "pr.roadmap.done",
   "pr.roadmap.now",
@@ -65,7 +65,7 @@ export const MEMORIZATION_ALLOWED: ReadonlySet<string> = new Set([
 ]);
 
 /** Worst-case values (8.13): the longest text each variable can take for a real user. */
-export const WORST_EN: Readonly<Record<string, string>> = {
+const WORST_EN: Readonly<Record<string, string>> = {
   step: "less than a page",
   makeUpStep: "30 minutes",
   lighterStep: "less than a page",
@@ -118,7 +118,7 @@ export const WORST_EN: Readonly<Record<string, string>> = {
   weeks: "11 weeks",
 };
 
-export const WORST_AR: Readonly<Record<string, string>> = {
+const WORST_AR: Readonly<Record<string, string>> = {
   step: "١٢ سطرًا جديدًا",
   makeUpStep: "٣٠ دقيقة",
   lighterStep: "أقل من صفحة",

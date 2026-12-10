@@ -23,7 +23,7 @@ const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 
 /** 3.8 step 1: the last 7 counted starts within the last 21 days. */
-export const LEARN_WINDOW_DAYS = 21;
+const LEARN_WINDOW_DAYS = 21;
 const LEARN_STARTS = 7;
 /** "4 of 7" in steps 2 to 5, and "fewer than 4 qualifying starts: offset 0" (step 9). */
 const LEARN_AGREE = 4;
@@ -31,16 +31,16 @@ const LEARN_AGREE = 4;
 const MORNING_FROM = 15;
 const MORNING_TO = 120;
 const MORNING_LEAD = 10;
-export const MORNING_CAP = 90;
+const MORNING_CAP = 90;
 /** Step 3: evening sessions start after 17:00 and agree within a 2-hour window. */
-export const EVENING_FROM_MINUTES = 17 * 60;
+const EVENING_FROM_MINUTES = 17 * 60;
 const EVENING_WINDOW = 120;
 /** 2.3: learned timing never moves a reminder later than R_day − 30 min. */
 const BEFORE_SLEEP = 30;
 /** D-31: night sittings start between 00:00 and 04:00. */
 const NIGHT_UNTIL_MINUTES = 4 * 60;
 /** D-49: 21 days in which 5 of the last 7 evening sessions started before V + 60 min. */
-export const FADE_DAYS = 21;
+const FADE_DAYS = 21;
 const FADE_AGREE = 5;
 const FADE_AFTER_V = 60;
 /** The usual evening start reads up to 60 days back, so a fade or its F survives a short break. */

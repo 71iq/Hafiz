@@ -269,7 +269,7 @@ function calmSky(at: Date, clock: DayClock, times: EngagementTimes): WidgetScene
  * Engagement 4.3 and 4.4: the sky and Zayt's set for a state and level. Every set comes from 4.4;
  * no face is sad, worried or tired (P-03).
  */
-export function widgetArt(
+function widgetArt(
   state: WidgetState,
   level: WidgetLevel,
   at: Date,
@@ -532,7 +532,7 @@ export function widgetPickId(date: LocalDate, slot: string): string {
  * The slot of a family's afternoon line on a date whose morning line is an `am` one. It is stored
  * beside the morning pick, so both count as shown (3.9) and neither replaces the other.
  */
-export function widgetAfternoonSlot(family: string): string {
+function widgetAfternoonSlot(family: string): string {
   return `${family}:pm`;
 }
 

@@ -3,7 +3,7 @@
  * never shown; the screens map each kind to bilingual copy. Kinds never reveal whether an account
  * exists beyond what the provider already returns for the same request.
  */
-export type AuthErrorKind =
+type AuthErrorKind =
   | "invalid-credentials"
   | "email-not-confirmed"
   | "rate-limited"

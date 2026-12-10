@@ -31,7 +31,6 @@ import type {
   PresentedReminder,
   ReminderData,
   ReminderRequest,
-  ReminderResponse,
   ScheduledReminder,
 } from "@/lib/notifications/platform-types";
 import { openReminderRoute, resolveReminderHref } from "@/lib/notifications/reminder-route";

@@ -33,7 +33,7 @@ export type CopyValues = Readonly<Record<string, CopyValue | null | undefined>>;
 export type CopyOptions = Readonly<{ language: CopyLanguage; address?: AddressForm }>;
 
 /** 8.0 alias table: each variable and the base name its value is stored under. */
-export const COPY_ALIASES: Readonly<Record<string, string>> = {
+const COPY_ALIASES: Readonly<Record<string, string>> = {
   n: "days",
   milestone: "milestoneDays",
   need: "needDays",
@@ -79,7 +79,7 @@ function isStep(value: CopyValue): value is StepAmount {
 }
 
 /** First strong isolate and pop directional isolate around a name, so a Latin name reads right in Arabic. */
-export function isolate(text: string, max: number = NAME_MAX): string {
+function isolate(text: string, max: number = NAME_MAX): string {
   const cut = [...text.trim()].slice(0, max).join("");
   return `⁨${cut}⁩`;
 }
@@ -132,7 +132,7 @@ function valueFor(values: CopyValues, name: string): CopyValue | null {
  * Fills a template, or returns null when any placeholder has no value. In Arabic a بـ, لـ or كـ just
  * before a value drops its tatweel before an Arabic letter and keeps it before a digit (8.0).
  */
-export function fillTemplate(template: string, values: CopyValues, language: CopyLanguage): string | null {
+function fillTemplate(template: string, values: CopyValues, language: CopyLanguage): string | null {
   let out = "";
   let last = 0;
   for (const match of template.matchAll(PLACEHOLDER)) {
@@ -168,5 +168,3 @@ export function renderCopy(key: string, values: CopyValues, options: CopyOptions
   const template = copyTemplate(key, options);
   return template === null ? null : fillTemplate(template, values, options.language);
 }
-
-export { renderCopy as t };

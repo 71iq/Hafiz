@@ -98,7 +98,7 @@ async function main() {
   let totalLines = 0;
   let totalWords = 0;
   for (const page of pageWords) {
-    for (const [ln, text] of Object.entries(page)) {
+    for (const text of Object.values(page)) {
       totalLines++;
       totalWords += text.split(/\s+/).filter(Boolean).length;
     }

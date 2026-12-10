@@ -14,10 +14,10 @@ import type { LocalDate } from "@/lib/habit/dates";
 /** Device-only: the date the invite showed and, once answered, the answer. */
 export const INVITE_KEY = "device_engagement_invite";
 /** engagement_log surface and key of the invite's offer rows (D-55). */
-export const INVITE_SURFACE = "home";
-export const INVITE_OFFER_KEY = "invite";
+const INVITE_SURFACE = "home";
+const INVITE_OFFER_KEY = "invite";
 
-export const INVITE_ANSWERS = ["buddy", "teacher", "later"] as const;
+const INVITE_ANSWERS = ["buddy", "teacher", "later"] as const;
 export type InviteAnswer = (typeof INVITE_ANSWERS)[number];
 
 const inviteSchema = z.object({
@@ -27,8 +27,8 @@ const inviteSchema = z.object({
 export type InviteRecord = z.infer<typeof inviteSchema>;
 
 /** First-week wird days on which the invite may show: after the first, through the seventh. */
-export const INVITE_FIRST_DAY = 2;
-export const INVITE_LAST_DAY = 7;
+const INVITE_FIRST_DAY = 2;
+const INVITE_LAST_DAY = 7;
 
 export type InviteInput = Readonly<{
   today: LocalDate;
@@ -54,7 +54,7 @@ export function inviteDue(input: InviteInput): boolean {
   return !input.otherOfferToday;
 }
 
-export function parseInviteRecord(value: string | null): InviteRecord | null {
+function parseInviteRecord(value: string | null): InviteRecord | null {
   if (!value) return null;
   try {
     const parsed = inviteSchema.safeParse(JSON.parse(value));

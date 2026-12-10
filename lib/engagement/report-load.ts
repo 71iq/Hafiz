@@ -59,10 +59,10 @@ import { isSupabaseConfigured, supabaseAnonKey, supabaseUrl } from "@/lib/supaba
 const REQUEST_TIMEOUT_MS = 15_000;
 
 type Language = "en" | "ar";
-export type ReportCallResult = Readonly<{ ok: true; body: Record<string, unknown> } | { ok: false; error: string }>;
+type ReportCallResult = Readonly<{ ok: true; body: Record<string, unknown> } | { ok: false; error: string }>;
 
 /** POST to a report function as anon. No Authorization but the public key, no cookies, no session. */
-export async function callReportFunction(
+async function callReportFunction(
   name: "summary" | "study-daily",
   body: Readonly<Record<string, unknown>>,
 ): Promise<ReportCallResult> {
@@ -136,7 +136,7 @@ async function readValue(db: DatabaseExecutor, key: string): Promise<string | nu
   return row?.value ?? null;
 }
 
-export async function readSummarySent(db: DatabaseExecutor): Promise<LocalDate | null> {
+async function readSummarySent(db: DatabaseExecutor): Promise<LocalDate | null> {
   const value = await readValue(db, SUMMARY_SENT_KEY);
   return value && isLocalDate(value) ? value : null;
 }

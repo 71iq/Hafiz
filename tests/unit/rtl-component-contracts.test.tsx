@@ -5,7 +5,6 @@ import { fireEvent, render } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AchievementProgressBar } from "@/components/achievements/AchievementProgressBar";
 import { AuthFormNotice, AuthRouteLink, AuthScreenShell, AuthUnavailableState } from "@/components/auth/AuthScreenShell";
-import { FontSizeControl } from "@/components/mushaf/FontSizeControl";
 import { JuzNameText } from "@/components/mushaf/JuzNameText";
 import { MushafIndicator } from "@/components/mushaf/MushafIndicator";
 import { DefaultDeckProgressChart } from "@/components/progress/DefaultDeckProgressChart";
@@ -21,7 +20,6 @@ import { OverlayFooter, OverlayHeader } from "@/components/ui/ResponsiveOverlay"
 import { Text } from "@/components/ui/Text";
 import { ToggleGroup } from "@/components/ui/ToggleGroup";
 import { toArabicNumber } from "@/lib/arabic";
-import { FONT_SIZE_STEPS } from "@/lib/settings/context";
 import { textAlignForDirection } from "@/lib/ui/direction";
 import { makeSettings, type MockSettings } from "../jest/settings";
 import {
@@ -36,7 +34,6 @@ import {
   type RtlTestNode,
 } from "../rtl/rtl-test-utils";
 
-const mockSetFontSizeIndex = jest.fn();
 const mockUseSettings = jest.fn();
 const mockIsQuranCommonFontLoaded = jest.fn();
 const mockLoadQuranCommonFont = jest.fn();
@@ -62,7 +59,7 @@ jest.mock("@/lib/fonts/loader", () => ({
 }));
 
 const setMockSettings = (overrides: Partial<MockSettings> = {}) => {
-  mockSettingsState = makeSettings({ fontSizeIndex: 1, setFontSizeIndex: mockSetFontSizeIndex, ...overrides });
+  mockSettingsState = makeSettings({ fontSizeIndex: 1, ...overrides });
 };
 const safeAreaMetrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 const renderInSafeArea = (ui: React.ReactElement) => render(<SafeAreaProvider initialMetrics={safeAreaMetrics}>{ui}</SafeAreaProvider>);
@@ -281,7 +278,7 @@ describe("RTL component contracts", () => {
     expect(findAncestorByClassName(rtl.getByText("Keep"), "flex-row-reverse").props.style).toMatchObject({ direction: "ltr" });
   });
 
-  it("mirrors AuthShell, FontSizeControl, MushafIndicator, JuzNameText, Progress, DefaultDeckProgressChart, and ProfileIdentity", () => {
+  it("mirrors AuthShell, MushafIndicator, JuzNameText, Progress, DefaultDeckProgressChart, and ProfileIdentity", () => {
     const onRoutePress = jest.fn();
     const auth = renderInSafeArea(
       <>
@@ -301,20 +298,7 @@ describe("RTL component contracts", () => {
     fireEvent.press(auth.getByText("Sign up"));
     expect(onRoutePress).toHaveBeenCalledTimes(1);
 
-    const onChangeStart = jest.fn();
     setMockSettings({ fontSizeIndex: 1, isRTL: true, uiLanguage: "ar" });
-    const fsc = render(<FontSizeControl onChangeStart={onChangeStart} />);
-    const fscRoot = findByClassName(fsc.UNSAFE_getAllByType(View), "gap-2");
-    expect(fscRoot.props.className).toContain("flex-row-reverse");
-    expect(getStyleValue(fscRoot, "direction")).toBe("ltr");
-    const stepText = fsc.getByText(`${toArabicNumber(2)}/${toArabicNumber(FONT_SIZE_STEPS.length)}`);
-    expectWritingDirection(stepText, "rtl");
-    fireEvent.press(fsc.getByTestId("font-size-decrease"));
-    fireEvent.press(fsc.getByTestId("font-size-increase"));
-    expect(onChangeStart).toHaveBeenCalledTimes(2);
-    expect(mockSetFontSizeIndex).toHaveBeenNthCalledWith(1, 0);
-    expect(mockSetFontSizeIndex).toHaveBeenNthCalledWith(2, 2);
-
     const ind = render(<MushafIndicator surahName="Al-Fatihah" juz={2} />);
     const indRoot = ind.UNSAFE_getAllByType(View)[0];
     expect(indRoot.props.className).toContain("flex-row-reverse");

@@ -12,7 +12,7 @@ export const SURAH_AYAH_COUNTS: readonly number[] = [
   78, 96, 29, 22, 24, 13, 14, 11, 11, 18, 12, 12, 30, 52, 52, 44, 28, 28, 20, 56, 40, 31, 50, 40, 46, 42, 29, 19, 36,
   25, 22, 17, 19, 26, 30, 20, 15, 21, 11, 8, 8, 19, 5, 8, 8, 11, 11, 8, 3, 9, 5, 4, 7, 3, 6, 3, 5, 4, 5, 6,
 ];
-export const SURAH_COUNT = 114;
+const SURAH_COUNT = 114;
 export const MUSHAF_PAGE_COUNT = 604;
 
 export type InvalidReferenceReason = "surah-range" | "ayah-range" | "page-range" | "malformed";
@@ -48,7 +48,7 @@ function toInteger(token: string): number | null {
   return Number.isSafeInteger(value) ? value : null;
 }
 
-export function isValidSurah(surah: number): boolean {
+function isValidSurah(surah: number): boolean {
   return Number.isInteger(surah) && surah >= 1 && surah <= SURAH_COUNT;
 }
 

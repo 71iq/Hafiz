@@ -53,7 +53,7 @@ export function successWeight(line: LineStats | undefined, family: LineStats | u
 }
 
 /** r_t: 1 for a line shown at this instant, halving every 15 days; 0 for a line never shown. */
-export function recency(daysSince: number): number {
+function recency(daysSince: number): number {
   return Number.isFinite(daysSince) ? 0.5 ** (Math.max(0, daysSince) / RECENCY_HALF_LIFE_DAYS) : 0;
 }
 
@@ -109,7 +109,7 @@ function lastShown(history: readonly LineUse[], at: number, keys: ReadonlySet<st
 }
 
 /** Steps 1 and 2: the lines the rules allow at `at`, in the order given. */
-export function allowedLines<T>(
+function allowedLines<T>(
   candidates: readonly T[],
   keyOf: (line: T) => string,
   history: readonly LineUse[],

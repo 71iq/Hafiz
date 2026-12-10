@@ -43,7 +43,7 @@ const OUTLINE = "h-auto min-h-[44px] border border-warm-300 py-2 dark:border-neu
 const TITLE = { fontFamily: "Manrope_700Bold", fontSize: 15 } as const;
 
 /** The anchor read back as the setup chose it: "after Fajr", "at 9:00 PM". */
-export function anchorReadBack(anchor: ReminderAnchor, language: "en" | "ar", s: UIStrings): string {
+function anchorReadBack(anchor: ReminderAnchor, language: "en" | "ar", s: UIStrings): string {
   return anchor.kind === "prayer"
     ? interpolate(s.hifzAfterPrayerInline, { prayer: prayerLabel(anchor.prayer, language) })
     : interpolate(s.hifzWhenAtTime, { time: formatClockMinutesForDisplay(anchor.minutes, language) });
@@ -79,7 +79,7 @@ function NotNow({
  * in the plain voice (D-56). Allow shows the system dialog; Not now counts as an in-app decline,
  * which starts no gap (D-13). The caller hides the row once it answers.
  */
-export function ReminderPermissionRow({
+function ReminderPermissionRow({
   db,
   prompt,
   anchor,
@@ -141,7 +141,7 @@ export function ReminderPermissionRow({
 }
 
 /** LR-7: the usual bedtime (ob.sleep), with the profile's range; reminders stop then. */
-export function SleepTimeRow({
+function SleepTimeRow({
   db,
   profile,
   stored,
@@ -221,7 +221,7 @@ export function SleepTimeRow({
  * LR-7: the capacity note on a high pace (ob.pace.guard, 6.11). "Start with a lighter pace" saves the
  * part-time pace on the plan just saved; Not now keeps the plan as chosen.
  */
-export function PaceCapacityNote({
+function PaceCapacityNote({
   db,
   plan,
   onDone,

@@ -42,9 +42,9 @@ export { subscribeLinksChanged } from "@/lib/engagement/links-read";
  * nothing else waits on it (P-01). Storage keys and the reads other surfaces use are in links-read.ts.
  */
 /** A foreground pull at most this often; the background task runs every 2 hours while a link exists. */
-export const LINK_PULL_MIN_MS = 5 * 60_000;
+const LINK_PULL_MIN_MS = 5 * 60_000;
 
-export async function readLinkToken(db: DatabaseExecutor): Promise<string | null> {
+async function readLinkToken(db: DatabaseExecutor): Promise<string | null> {
   const token = await readLinkValue(db, LINK_TOKEN_KEY);
   return token && /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null;
 }
@@ -77,10 +77,6 @@ export async function markLinkNoteSeen(db: DatabaseExecutor, linkId: string): Pr
 
 /** Who this device is for links: a child device holds a token; an adult needs an account. */
 export type LinkViewer = Readonly<{ userId: string | null; child: boolean }>;
-
-export function currentLinkViewer(child: boolean): LinkViewer {
-  return { userId: useAuthStore.getState().user?.id ?? null, child };
-}
 
 let flagKnown: boolean | null = null;
 

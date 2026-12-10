@@ -43,16 +43,16 @@ const cacheSchema = z.object({
     .array(z.object({ id: z.string().max(40), sha256: z.string().regex(/^[0-9a-f]{64}$/), text: z.string().max(TEXT_LIMIT) }))
     .max(COPY_PACKS_MAX),
 });
-export type CopyPackCache = z.infer<typeof cacheSchema>;
+type CopyPackCache = z.infer<typeof cacheSchema>;
 
 const EMPTY_CACHE: CopyPackCache = { checkedAt: null, attemptedAt: null, manifestVersion: null, packs: [] };
 
-export function copyPackOrigin(): string {
+function copyPackOrigin(): string {
   return Platform.OS === "web" ? "" : SITE_ORIGIN;
 }
 
 /** Whether packs may be used and fetched: the switch, Show Zayt and "Zayt talks" are all on. */
-export async function copyPacksEnabled(db: DatabaseExecutor): Promise<boolean> {
+async function copyPacksEnabled(db: DatabaseExecutor): Promise<boolean> {
   const rows = await db.getAllAsync<{ key: string; value: string }>(
     "SELECT key, value FROM user_settings WHERE key IN (?, ?, ?) AND deleted_at IS NULL",
     [COPY_PACKS_KEY, HABIT_SETTING_KEYS.hideZayt, ZAYT_TALKS_KEY],

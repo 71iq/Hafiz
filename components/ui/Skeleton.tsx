@@ -139,11 +139,6 @@ const SkeletonCircle = React.memo(function SkeletonCircle({
   );
 });
 
-// ---------------------------------------------------------------------------
-// Pre-composed: LeaderboardSkeleton
-// 5 rows — rank circle | avatar circle | name line + score line
-// ---------------------------------------------------------------------------
-
 type ComposedSkeletonProps = ViewProps & {
   isDark?: boolean;
 };

@@ -54,7 +54,7 @@ export function rootStackOf(container: unknown): RootState | undefined {
 }
 
 /** The root stack's focused route: a session screen, another pushed screen, or the tabs. */
-export function focusedRootRoute(state: RootState | undefined): RouteEntry | null {
+function focusedRootRoute(state: RootState | undefined): RouteEntry | null {
   const routes = state?.routes;
   if (!routes || routes.length === 0) return null;
   return routes[Math.min(state?.index ?? routes.length - 1, routes.length - 1)] ?? null;

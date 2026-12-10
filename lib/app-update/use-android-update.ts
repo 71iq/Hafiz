@@ -63,8 +63,3 @@ export function useAndroidRelease(): { update: AndroidRelease | null; checkAgain
     checkAgain: () => check(true),
   };
 }
-
-/** The published Android release when it is newer than this install; null otherwise or offline. */
-export function useAndroidUpdate(): AndroidRelease | null {
-  return useAndroidRelease().update;
-}

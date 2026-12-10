@@ -29,7 +29,7 @@ export function subscribeHabitChanged(listener: Listener): () => void {
  * The next instant the overview changes by time alone: yesterday's make-up cutoff while it is still
  * ahead today (Dhuhr, or 12:30 without prayer times), otherwise the next local midnight.
  */
-export function nextHabitBoundary(now: Date, dhuhr?: DhuhrResolver): Date {
+function nextHabitBoundary(now: Date, dhuhr?: DhuhrResolver): Date {
   const cutoff = makeUpCutoffFor(addDays(localDateOf(now), -1), dhuhr);
   return cutoff.getTime() > now.getTime() ? cutoff : nextLocalMidnight(now);
 }

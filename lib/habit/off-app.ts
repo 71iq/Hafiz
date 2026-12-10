@@ -52,7 +52,7 @@ export function offAppTargets(
   };
 }
 
-export type OffAppEntry = Readonly<{
+type OffAppEntry = Readonly<{
   /** The uuid part of the session id. */
   id: string;
   date: LocalDate;

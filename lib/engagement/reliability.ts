@@ -46,7 +46,7 @@ export function bucketOf(raw: unknown): StandbyBucket | null {
 }
 
 /** The exact-alarm settings page exists from Android 12 (API 31). */
-export const EXACT_ALARM_SDK = 31;
+const EXACT_ALARM_SDK = 31;
 
 /** Whether the user can still allow exact times: Android 12+ without the grant. */
 export function canAskExact(signals: ReliabilitySignals | null): boolean {
@@ -54,13 +54,13 @@ export function canAskExact(signals: ReliabilitySignals | null): boolean {
 }
 
 /** 3.13: a reminder shown more than 15 minutes after its time arrived late. */
-export const LATE_DELIVERY_MS = 15 * 60 * 1000;
+const LATE_DELIVERY_MS = 15 * 60 * 1000;
 /** 3.13: the card looks at the last 7 delivered reminders. */
 const RECENT_DELIVERIES = 7;
 /** 3.13: 2 of those 7 arriving late show the card. */
 const LATE_TO_SHOW = 2;
 /** 3.13: a dismissed card stays away for 30 days. */
-export const RELIABILITY_SILENCE_DAYS = 30;
+const RELIABILITY_SILENCE_DAYS = 30;
 
 /** A reminder this device saw in the tray, with the moment Android posted it. */
 export type PostedReminder = Readonly<{ scheduledFor: string; postedAt: string }>;

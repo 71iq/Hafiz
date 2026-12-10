@@ -89,7 +89,7 @@ const SECONDS: ArabicForms = {
   twoObl: "ثانيتين",
 };
 
-export function formatSeconds(n: number, language: Language, grammaticalCase: GrammaticalCase = "nom"): string {
+function formatSeconds(n: number, language: Language, grammaticalCase: GrammaticalCase = "nom"): string {
   if (language === "ar") return arabicCount(n, SECONDS, grammaticalCase);
   return n === 1 ? "1 second" : `${n.toLocaleString("en")} seconds`;
 }
@@ -333,7 +333,7 @@ const ARABIC_INDIC = /[\u0660-\u0669]/g;
  * A count as a number from what a caller passed to a template: a number, or digits in either script
  * with thousands separators ("1,234", "١٬٢٣٤", "٦"). Null when it is not a finite number.
  */
-export function parseCount(value: string | number): number | null {
+function parseCount(value: string | number): number | null {
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
   const latin = value
     .trim()

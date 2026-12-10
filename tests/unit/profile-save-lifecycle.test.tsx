@@ -105,10 +105,8 @@ jest.mock("@/lib/sync/restore-consent", () => ({
   }),
 }));
 jest.mock("@/lib/profile/progress", () => ({
-  attachSurahNames: async () => [],
   getDefaultDeckProgress: async () => [],
   getLocalSurahProgress: async () => [],
-  summarizeSurahProgress: () => ({ memorized: 0, totalCards: 0, retentionPct: 0 }),
 }));
 jest.mock("@/components/ui/Button", () => ({
   Button: ({ children, onPress, disabled }: { children: ReactNode; onPress: () => void; disabled: boolean }) => {

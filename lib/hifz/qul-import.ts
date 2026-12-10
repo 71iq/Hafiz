@@ -21,9 +21,9 @@ const phraseSchema = z.object({
 
 const qulPhrasesSchema = z.record(z.string().regex(/^\d+$/), phraseSchema);
 
-export type PhraseRow = Readonly<{ id: number; lengthWords: number; sourceKey: string; sourceFrom: number; sourceTo: number; ayahs: number; count: number }>;
-export type OccurrenceRow = Readonly<{ phraseId: number; surah: number; ayah: number; wordFrom: number; wordTo: number }>;
-export type ImportIssue = Readonly<{ phraseId: number; key: string; reason: "out_of_range" | "unknown_ayah" | "reversed" }>;
+type PhraseRow = Readonly<{ id: number; lengthWords: number; sourceKey: string; sourceFrom: number; sourceTo: number; ayahs: number; count: number }>;
+type OccurrenceRow = Readonly<{ phraseId: number; surah: number; ayah: number; wordFrom: number; wordTo: number }>;
+type ImportIssue = Readonly<{ phraseId: number; key: string; reason: "out_of_range" | "unknown_ayah" | "reversed" }>;
 
 export type QulImport = Readonly<{ phrases: PhraseRow[]; occurrences: OccurrenceRow[]; issues: ImportIssue[] }>;
 

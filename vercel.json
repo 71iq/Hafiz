@@ -1,8 +1,0 @@
-{
-  "buildCommand": "bash scripts/vercel-build.sh",
-  "outputDirectory": "dist",
-  "cleanUrls": true,
-  "trailingSlash": false,
-  "git": { "deploymentEnabled": false },
-  "rewrites": [{ "source": "/profile/:userId", "destination": "/profile/[userId]" }]
-}

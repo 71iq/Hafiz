@@ -57,7 +57,7 @@ type ProviderStyle = { background: string; border: string; text: string; logoTin
  * white logo in dark themes and white with a black logo in light themes; Facebook keeps its blue
  * mark on the same neutral surface as Google.
  */
-export function providerButtonStyle(provider: SocialProvider, isDark: boolean): ProviderStyle {
+function providerButtonStyle(provider: SocialProvider, isDark: boolean): ProviderStyle {
   if (provider === "apple")
     return isDark
       ? { background: "#000000", border: "#5E5E5E", text: "#FFFFFF", logoTint: "#FFFFFF" }

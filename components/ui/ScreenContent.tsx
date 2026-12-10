@@ -15,7 +15,7 @@ import {
 } from "@/lib/ui/viewport";
 
 /** Phone content gutters (below 768px). */
-export const PHONE_CONTENT_GUTTER = 16;
+const PHONE_CONTENT_GUTTER = 16;
 
 export const TAB_SCREEN_BOTTOM_INSET = 100;
 export const COMPACT_SCREEN_BOTTOM_INSET = 48;

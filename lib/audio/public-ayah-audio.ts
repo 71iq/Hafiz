@@ -28,7 +28,3 @@ export function publicAyahAudioUrl(recitationId: number, surah: number, ayah: nu
   if (!Number.isInteger(surah) || !Number.isInteger(ayah) || surah < 1 || surah > 114 || ayah < 1) return null;
   return `${folder}/${String(surah).padStart(3, "0")}${String(ayah).padStart(3, "0")}.mp3`;
 }
-
-export function hasPublicAyahAudio(recitationId: number): boolean {
-  return recitationId in RECITATION_FOLDERS;
-}

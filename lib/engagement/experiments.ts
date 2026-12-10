@@ -32,7 +32,7 @@ export const STUDY_DAYS = STUDY_WEEKS * 7;
  */
 export const STUDY_CONSENT_VERSION = 1;
 
-export type ExperimentUnit = "person" | "day";
+type ExperimentUnit = "person" | "day";
 
 export type Experiment = Readonly<{
   id: StudyExperimentId;
@@ -60,10 +60,10 @@ export type Experiment = Readonly<{
   control: string | null;
 }>;
 
-export type StudyExperimentId = "switch" | "voice" | "expressive" | "sounds" | "fade";
+type StudyExperimentId = "switch" | "voice" | "expressive" | "sounds" | "fade";
 
 /** The pre-registered harm metrics (docs/study/pre-registration.md, Harm stops). */
-export type HarmMetric = "M-01" | "M-01b" | "M-07" | "M-09" | "M-10" | "M-22" | "guilt";
+type HarmMetric = "M-01" | "M-01b" | "M-07" | "M-09" | "M-10" | "M-22" | "guilt";
 
 const ALL_HARMS: readonly HarmMetric[] = ["M-01", "M-01b", "M-07", "M-09", "M-10", "M-22", "guilt"];
 

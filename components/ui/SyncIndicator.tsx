@@ -16,7 +16,7 @@ type Props = {
   onPrimary?: boolean;
 };
 
-export const SYNC_STATUS_LABEL_KEYS: Record<Exclude<SyncStatus, "idle">, UIStringKey> = {
+const SYNC_STATUS_LABEL_KEYS: Record<Exclude<SyncStatus, "idle">, UIStringKey> = {
   syncing: "syncStateSyncing",
   synced: "syncStateSynced",
   offline: "syncStateOffline",

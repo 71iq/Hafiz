@@ -39,7 +39,6 @@ import { socialFailureOf } from "@/lib/social/remote";
 import {
   getDefaultDeckProgress,
   getLocalSurahProgress,
-  summarizeSurahProgress,
   type DefaultDeckProgressItem,
   type ProfileSurahProgress,
 } from "@/lib/profile/progress";
@@ -400,7 +399,6 @@ export function ProfileModalContent({ userId }: ProfileModalContentProps) {
   // records for the current owner; they are never combined with server totals (no max(local, server)).
   const review = localReview;
   const surahProgress = showsLocalFigures ? localSurahProgress : [];
-  const surahSummary = summarizeSurahProgress(surahProgress);
   const sharedSummary = profileSummaryQuery.data ?? null;
   // The four profile figures share Progress's definitions (lib/progress/metrics.ts): memorized ayah
   // cards, the habit streak Home and Progress show, and review-log active days and totals.

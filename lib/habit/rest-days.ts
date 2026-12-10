@@ -8,7 +8,7 @@ export const MAX_REST_WEEKDAYS = 2;
 export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 /** The weekdays in force from `from` on. */
-export type RestPeriod = Readonly<{ weekdays: readonly Weekday[]; from: LocalDate }>;
+type RestPeriod = Readonly<{ weekdays: readonly Weekday[]; from: LocalDate }>;
 
 /**
  * Synced `habit_rest_weekdays` (D-28): the weekdays in force from `from`, and the ones in force

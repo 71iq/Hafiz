@@ -8,8 +8,7 @@ import type { HifzPlan } from "@/lib/hifz/plan";
 export const LEVEL_BANDS = ["starting", "juz_amma", "juz_4_15", "juz_16_29", "hafiz"] as const;
 export type LevelBand = (typeof LEVEL_BANDS)[number];
 
-const PACE_BANDS = ["maintenance", "light", "half_page", "page_plus"] as const;
-export type PaceBand = (typeof PACE_BANDS)[number];
+export type PaceBand = "maintenance" | "light" | "half_page" | "page_plus";
 
 /** Madani mushaf: 604 pages, about 20 pages per juz. */
 const MUSHAF_PAGES = 604;

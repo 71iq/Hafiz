@@ -44,7 +44,7 @@ export function responseWindowOf(row: FiredFields): { start: number; end: number
 }
 
 /** A position in the log, in time order with the id breaking ties. */
-export type LogCursor = Readonly<{ at: string; id: string }>;
+type LogCursor = Readonly<{ at: string; id: string }>;
 
 /**
  * NOT-09: reminders ignored since the latest session (`since`, null before any). `cursor` is the last

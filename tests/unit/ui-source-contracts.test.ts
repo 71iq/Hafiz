@@ -412,11 +412,6 @@ describe("UI, settings, and RTL source contracts", () => {
       { contain: ['style={{ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row" }}'] },
     ],
     [
-      "FontSizeControl stepper avoids double-reversal",
-      "components/mushaf/FontSizeControl.tsx",
-      { contain: ['style={{ direction: "ltr", opacity: disabled ? 0.42 : 1 }}', 'isRTL ? "flex-row-reverse" : "flex-row"'] },
-    ],
-    [
       "Progress logical-start alignment without mirror transforms",
       "components/ui/Progress.tsx",
       {

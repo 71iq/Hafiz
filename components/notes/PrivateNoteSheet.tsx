@@ -29,7 +29,7 @@ import { textStartStyle } from "@/lib/ui/direction";
 import { AyahTextPreview, useAyahEditorContext } from "./AyahEditorPreview";
 
 /** The character counter appears once a note passes this length. */
-export const NOTE_COUNTER_THRESHOLD = 9000;
+const NOTE_COUNTER_THRESHOLD = 9000;
 const INPUT_MIN_HEIGHT = 156;
 /** The note input grows with its text up to this share of the sheet height. */
 const INPUT_MAX_SHARE = 0.6;

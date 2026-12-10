@@ -38,7 +38,7 @@ function notifyPending() {
 }
 
 /** In memory only: a tap is for this launch and is never persisted. */
-export function setPendingWidgetTap(tap: WidgetTap): void {
+function setPendingWidgetTap(tap: WidgetTap): void {
   pendingTap = tap;
   notifyPending();
 }
@@ -55,7 +55,7 @@ export function consumePendingWidgetTap(): WidgetTap | null {
   return tap;
 }
 
-export function subscribePendingWidgetTap(listener: () => void): () => void {
+function subscribePendingWidgetTap(listener: () => void): () => void {
   pendingListeners.add(listener);
   return () => {
     pendingListeners.delete(listener);

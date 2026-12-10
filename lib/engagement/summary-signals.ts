@@ -37,11 +37,11 @@ export const HOME_CARD_IDS = [
 export type HomeCardId = (typeof HOME_CARD_IDS)[number];
 
 /** Lower bounds of the days-kept-together bands. */
-export const TOGETHER_BANDS = [0, 1, 7, 30, 100] as const;
+const TOGETHER_BANDS = [0, 1, 7, 30, 100] as const;
 
 const KEY_PATTERN = /^[A-Za-z0-9_.:-]{1,64}$/;
 
-export type TemplateWeek = { pick: number; open: number };
+type TemplateWeek = { pick: number; open: number };
 export type SummarySignals = Readonly<{
   templates: Readonly<Record<string, Readonly<Record<string, TemplateWeek>>>>;
   homeCards: Readonly<Record<string, Readonly<{ shown: number; tapped: number }>>>;

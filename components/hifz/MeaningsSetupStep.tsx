@@ -18,7 +18,7 @@ import { readStudyDeckSettings } from "@/lib/study/daily-decks";
 type Answer = SelfRating["arabic"];
 const ANSWERS: readonly Answer[] = [0, 1, 2, 3];
 
-export type LevelMode = "keep" | "check" | "choose";
+type LevelMode = "keep" | "check" | "choose";
 
 /** What the "Word meanings" step holds while setup is open (SPEC 3.6). */
 export type MeaningsDraft = Readonly<{
@@ -59,7 +59,7 @@ export function initialMeaningsDraft(stored: StoredMeanings | null): MeaningsDra
   };
 }
 
-export function draftRating(draft: MeaningsDraft): SelfRating | null {
+function draftRating(draft: MeaningsDraft): SelfRating | null {
   return draft.arabic === null || draft.recited === null ? null : { arabic: draft.arabic, recited: draft.recited };
 }
 

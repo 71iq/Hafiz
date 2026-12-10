@@ -13,7 +13,7 @@ type AyahRange = { surah: number; ayahStart: number; ayahEnd: number };
 type AyahEditorContext = { reference: string | null; text: string | null };
 
 /** Localized reference such as "Al-Baqarah 255" or "البقرة ٢٥٥", with a range when it spans ayahs. */
-export function formatAyahEditorReference(
+function formatAyahEditorReference(
   names: { arabic: string; english: string },
   range: AyahRange,
   language: "en" | "ar",

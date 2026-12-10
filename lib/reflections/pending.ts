@@ -12,7 +12,7 @@ import type { Reflection, ReflectionComment } from "./types";
  */
 /** A like shown before the list it belongs to shows it. `busy` while a send for it runs. */
 export type LikeOverlay = Readonly<{ token: object; liked: boolean; busy: boolean; isCurrent: () => boolean }>;
-export type PendingStatus = "sending" | "saved";
+type PendingStatus = "sending" | "saved";
 export type PendingPost = Readonly<{ token: object; viewerId: string; status: PendingStatus; reflection: Reflection }>;
 export type PendingComment = Readonly<{
   token: object;

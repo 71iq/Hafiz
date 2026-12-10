@@ -62,7 +62,7 @@ import { createPrayerTimesLookup, type DayPrayerTimes } from "@/lib/prayer/times
  * - device_engagement_timing_anchor: the anchor the learning counts from and since when, written only
  *   by the reminder run, so the two writers never overwrite each other's record.
  */
-export const TIMING_KEY = "device_engagement_timing";
+const TIMING_KEY = "device_engagement_timing";
 export const TIMING_ANCHOR_KEY = "device_engagement_timing_anchor";
 
 /** Counted starts are read this far back: the 60-day evening lookback plus the fade's 21 days. */

@@ -225,10 +225,6 @@ export async function getUnseenUnlocks(db: DatabaseExecutor): Promise<Achievemen
     .map(rowToUnlock);
 }
 
-export async function getLatestUnseenUnlock(db: DatabaseExecutor): Promise<AchievementUnlock | null> {
-  return (await getUnseenUnlocks(db))[0] ?? null;
-}
-
 export async function markAchievementSeen(
   db: DatabaseExecutor,
   achievementId: string

@@ -24,12 +24,12 @@ import { reportVersion, type ReportProfile } from "@/lib/engagement/report";
  * licence and translation questions in the licences backlog are settled.
  */
 
-export const QUESTIONNAIRE_WAVES = [0, 42, 84] as const;
+const QUESTIONNAIRE_WAVES = [0, 42, 84] as const;
 export type QuestionnaireWave = (typeof QUESTIONNAIRE_WAVES)[number];
 /** Each wave's form stays open this many days from its study day. */
 export const QUESTIONNAIRE_OPEN_DAYS = 14;
 /** The answers' schema version, sent with each form. */
-export const QUESTIONNAIRE_VERSION = 1;
+const QUESTIONNAIRE_VERSION = 1;
 
 export const SRBAI_ITEMS = ["study.q.srbai1", "study.q.srbai2", "study.q.srbai3", "study.q.srbai4"] as const;
 export const AUTONOMY_ITEMS = [

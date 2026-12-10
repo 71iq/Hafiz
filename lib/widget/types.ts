@@ -110,20 +110,20 @@ export type WidgetPose = (typeof WIDGET_POSES)[number];
 export type WidgetFlame = (typeof WIDGET_FLAMES)[number];
 export type WidgetLevel = (typeof WIDGET_LEVELS)[number];
 export type WidgetEntryTap = (typeof WIDGET_TAPS)[number];
-export type WidgetLineTap = (typeof WIDGET_LINE_TAPS)[number];
+type WidgetLineTap = (typeof WIDGET_LINE_TAPS)[number];
 /** A widget link's target: an entry tap or a line tap. */
 export type WidgetTap = WidgetEntryTap | WidgetLineTap;
 export type WidgetDayMark = (typeof WIDGET_DAY_MARKS)[number];
 
 /** A day of the week row: its mark and its one-letter weekday in the interface language. */
-export type WidgetWeekDay = Readonly<{ mark: WidgetDayMark; label: string }>;
+type WidgetWeekDay = Readonly<{ mark: WidgetDayMark; label: string }>;
 
 /**
  * Engagement 4.5, 6.6 (GR1-06): the month ring on the 4 by 2 sizes. `label` is w.note.month and
  * `short` w.month.short, for a size where the label does not fit beside the ring; `percent` is the
  * share of the target filled, 0 to 100, and 100 shows the month-ring mark.
  */
-export type WidgetMonth = Readonly<{ label: string; short: string; percent: number }>;
+type WidgetMonth = Readonly<{ label: string; short: string; percent: number }>;
 
 /** "#RRGGBB", upper case. */
 export type WidgetColors = Readonly<{

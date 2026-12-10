@@ -134,7 +134,7 @@ export const MEANINGS_DECK_ID = "meanings";
  * It is read as a default, never written, so a device that has not synced yet cannot replace a rate
  * chosen on another device, and a fresh device has nothing of its own to restore over.
  */
-export const DEFAULT_MEANINGS_NEW_CARD_LIMIT = 5;
+const DEFAULT_MEANINGS_NEW_CARD_LIMIT = 5;
 export const MUTASHABIHAT_DECK_ID = "mutashabihat";
 const DECK_REVIEW_SETTINGS_PREFIX = "review_settings_";
 

@@ -34,7 +34,7 @@ export type AyahAudioTarget = {
 export type { AudioFailure } from "@/lib/audio/labels";
 
 export type AudioSessionKind = "single" | "range" | "preview";
-export type AudioSessionStatus = "loading" | "playing" | "paused" | "error";
+type AudioSessionStatus = "loading" | "playing" | "paused" | "error";
 
 /** The one playback the app has: a single ayah, a range or a reciter preview. */
 export type AudioSessionState = {
@@ -93,7 +93,7 @@ export const AUDIO_LOAD_TIMEOUT_MS = 15_000;
 /** A reciter preview plays at most this long. */
 export const RECITER_PREVIEW_LIMIT_MS = 10_000;
 /** Reciter previews play Al-Fatihah 1. */
-export const RECITER_PREVIEW_TARGET: AyahAudioTarget = { surah: 1, ayah: 1 };
+const RECITER_PREVIEW_TARGET: AyahAudioTarget = { surah: 1, ayah: 1 };
 /** How long a stop from outside the app must last before a range counts as paused. */
 const EXTERNAL_PAUSE_SETTLE_MS = 800;
 

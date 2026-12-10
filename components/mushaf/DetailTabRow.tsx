@@ -12,7 +12,7 @@ import {
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { textStartStyle } from "@/lib/ui/direction";
 
-export type DetailTab<K extends string> = { key: K; label: string };
+type DetailTab<K extends string> = { key: K; label: string };
 
 type Props<K extends string> = {
   tabs: readonly DetailTab<K>[];

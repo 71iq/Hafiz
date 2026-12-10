@@ -155,7 +155,7 @@ export type Season = "ramadan" | "muharram" | "shawwal" | "dhulHijjah";
  * (GR1-03) carries `until`, 3 days after it was sent, and rides the next reminder before then on any
  * date, a comeback note included.
  */
-export type PendingCheer = Readonly<{ kind: CheerKind; buddy: string; localDate: LocalDate; until?: Date | null }>;
+type PendingCheer = Readonly<{ kind: CheerKind; buddy: string; localDate: LocalDate; until?: Date | null }>;
 
 /** NOT-09, spec 8.11. */
 export type BackoffLevel = 0 | 1 | 2;
@@ -164,7 +164,7 @@ export function backoffLevel(consecutiveIgnored: number): BackoffLevel {
   return consecutiveIgnored >= 14 ? 2 : consecutiveIgnored >= 7 ? 1 : 0;
 }
 
-export type HabitInput = HabitProjectionInput["habit"];
+type HabitInput = HabitProjectionInput["habit"];
 
 /** Values the copy can mention for a date. The hifz plan can fill pages, minutes, range and long-term later. */
 export type ReminderFactValues = Readonly<{
@@ -339,7 +339,7 @@ export type PlannerInput = Readonly<{
   horizonDays?: number;
 }>;
 
-export type SkipReason =
+type SkipReason =
   | "past"
   | "expired"
   | "quiet"
@@ -352,7 +352,7 @@ export type SkipReason =
   | "standby";
 export type SkippedSlot = Readonly<{ type: NotificationType; localDate: LocalDate; at: Date; reason: SkipReason }>;
 /** The evening kind chosen for a date's evening cue (2.5.1), with the stake class behind it (M-18). */
-export type PlannedEvening = Readonly<{ localDate: LocalDate; kind: EveningKind; stake: EngagementFacts["stake"] }>;
+type PlannedEvening = Readonly<{ localDate: LocalDate; kind: EveningKind; stake: EngagementFacts["stake"] }>;
 export type PlanResult = Readonly<{
   slots: PlannedSlot[];
   skipped: SkippedSlot[];
@@ -441,7 +441,7 @@ const RECITED: ReadonlySet<string> = new Set(["done", "made_up", "earned_back"])
  * someone who has recited at least one day. Without today's minimum, an earn-back window or a fresh
  * start does not pass, so lapsed users keep only the comeback cadence (6.3).
  */
-export function reviewSittingGate(
+function reviewSittingGate(
   snapshot: HabitSnapshot,
   days: readonly HabitDay[],
   pause: HabitPause | null,
@@ -1779,14 +1779,6 @@ function capDate(
 function partOfDay(clock: DayClock, at: Date): TemplateVars {
   const minutes = clock.minutesOf(at);
   return { am: minutes < 12 * 60 ? 1 : undefined, pm: minutes >= 12 * 60 && minutes < 17 * 60 ? 1 : undefined };
-}
-
-/** 8.2.11: the comeback tier for a gap of missed days (excused, paused and rest days do not count). */
-export function comebackTier(gap: number | null): TemplateFamily {
-  if (gap === null || gap < 7) return "comebackShort";
-  if (gap < 14) return "comeback7";
-  if (gap < 30) return "comeback14";
-  return "comeback30";
 }
 
 function timingProblem(

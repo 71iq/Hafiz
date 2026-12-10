@@ -33,13 +33,13 @@ export type Lifecycle = Readonly<{
 }>;
 
 /** LS-4 entry: 60 wird days ever and 20 of the last 28 counted days. */
-export const STEADY_LIFETIME = 60;
-export const STEADY_WINDOW = 28;
-export const STEADY_WIRD_DAYS = 20;
+const STEADY_LIFETIME = 60;
+const STEADY_WINDOW = 28;
+const STEADY_WIRD_DAYS = 20;
 /** LS-3 entry: 8 wird days ever. L3+ lines (3.3) need this much history. */
-export const BUILDING_LIFETIME = 8;
+const BUILDING_LIFETIME = 8;
 /** LS-1 ends in LS-10 after 28 days without a first wird day. */
-export const START_QUIET_DAY = 28;
+const START_QUIET_DAY = 28;
 /** The longest look back for 28 counted days, so a long pause cannot make the walk unbounded. */
 const STEADY_LOOK_BACK = 120;
 
@@ -116,7 +116,7 @@ function stateOf(input: LifecycleInput, facts: LifecycleInput["facts"]): Lifecyc
  * LS-10) or the week after a return (LS-9). Home's buddy row, the buddy evening and the contingent
  * cheer, which set their days beside someone else's, wait until this ends; a wave still comes.
  */
-export function socialHoldOn(days: DayMap, today: LocalDate, restDays: (date: LocalDate) => boolean = () => false): boolean {
+function socialHoldOn(days: DayMap, today: LocalDate, restDays: (date: LocalDate) => boolean = () => false): boolean {
   if (lifetimeThrough(days, today) === 0) return false;
   if ((gapOn(days, today, restDays) ?? 0) >= 2) return true;
   return returnWeekDay(days, today, restDays) !== null;
@@ -133,7 +133,7 @@ export function linkReadFacts(
 }
 
 /** 3.10: the taper offer needs 60 days in LS-4 with 90 percent of them kept. */
-export const TAPER_DAYS = 60;
+const TAPER_DAYS = 60;
 const TAPER_KEPT_SHARE = 0.9;
 
 /**

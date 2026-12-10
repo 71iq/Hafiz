@@ -4,23 +4,21 @@ import { deviceTimeZone, localDateOf, type LocalDate } from "@/lib/habit/dates";
 import { createId } from "@/lib/id";
 
 /** 4.4 session kinds. `cards` is the existing deck review. */
-const SESSION_KINDS = [
-  "cards",
-  "wird",
+export type SessionKind =
+  | "cards"
+  | "wird"
   // New memorization lessons. The saved kind keeps its original name, which released apps and the
   // server's CHECK constraint use.
-  "sabaq",
-  "mistakes",
-  "juz_check",
-  "portion_check",
-  "welcome_back",
-  "seams",
-  "mutashabihat",
-  "listening",
-  "full_juz",
-  "salah",
-] as const;
-export type SessionKind = (typeof SESSION_KINDS)[number];
+  | "sabaq"
+  | "mistakes"
+  | "juz_check"
+  | "portion_check"
+  | "welcome_back"
+  | "seams"
+  | "mutashabihat"
+  | "listening"
+  | "full_juz"
+  | "salah";
 export type SessionSource = "app" | "salah" | "listener";
 
 export type ReviewSessionRow = {

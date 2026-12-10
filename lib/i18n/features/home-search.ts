@@ -28,7 +28,6 @@ export const homeSearchStrings = {
     homeSearchRetry: "Retry",
     // Home
     homeDueNew: "{{due}} due · {{new}} new",
-    homeAllCaughtUp: "All caught up for today",
     homeStartReading: "Start reading from Al-Fatiha",
     homeMoreDecks: "More decks",
     homeDeckNoCards: "No cards in this scope",
@@ -81,7 +80,6 @@ export const homeSearchStrings = {
     // Home
     // An Arabic comma, not a middle dot: next to Arabic-Indic digits a dot reads as zero (٨١ · looked like ٨١٠).
     homeDueNew: "{{due}} مستحقة، {{new}} جديدة",
-    homeAllCaughtUp: "أنهيت مراجعة اليوم",
     homeStartReading: "ابدأ القراءة من الفاتحة",
     homeMoreDecks: "مجموعات أخرى",
     homeDeckNoCards: "لا بطاقات في هذا النطاق",

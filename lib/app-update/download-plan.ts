@@ -6,7 +6,7 @@ import type { AndroidRelease } from "./release";
  * APK. lib/app-update/update-controller.ts applies them through the platform adapter.
  */
 
-export type UpdateFailure = "download" | "verify" | "install";
+type UpdateFailure = "download" | "verify" | "install";
 
 export type UpdatePhase =
   | Readonly<{ status: "idle" }>

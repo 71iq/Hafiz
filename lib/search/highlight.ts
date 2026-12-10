@@ -71,7 +71,7 @@ export function wordMatchRange(original: string, wordText: string): MatchRange[]
  * The span of about `maxWords` words to show for a result: the whole text when it is short,
  * otherwise a window that starts a few words before the first match.
  */
-export function snippetWindow(
+function snippetWindow(
   text: string,
   ranges: readonly MatchRange[],
   maxWords = 15,

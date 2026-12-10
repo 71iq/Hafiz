@@ -6,28 +6,28 @@ import type { ReminderAnchor, ReminderPrefs } from "@/lib/notifications/types";
 import { PRAYERS, type DayPrayerTimes, type PrayerName } from "@/lib/prayer/times";
 
 /** 2.8.1: without a prayer point left, Later comes two hours from now. */
-export const LATER_FALLBACK_MS = 2 * 3_600_000;
+const LATER_FALLBACK_MS = 2 * 3_600_000;
 /** The fallback is rounded up to a 5-minute mark, so "Later: 6:35 PM" reads like a chosen time. */
-export const LATER_STEP_MS = 5 * 60_000;
+const LATER_STEP_MS = 5 * 60_000;
 /** 2.8.1: the gate keeps planned wird reminders from showing until 30 minutes after the Later slot. */
 export const LATER_GATE_MS = 30 * 60_000;
 /**
  * STR-07: while yesterday's make-up is open, Later lands at least 30 minutes before its cutoff, so the
  * reminder the user asked for still leaves time to make the day up.
  */
-export const LATER_MAKE_UP_MARGIN_MS = 30 * 60_000;
+const LATER_MAKE_UP_MARGIN_MS = 30 * 60_000;
 /** A fallback moved up to the make-up limit still comes at least 30 minutes after the tap. */
 export const LATER_MIN_LEAD_MS = 30 * 60_000;
 
 export type LaterPoint = Readonly<{ at: Date; prayer: PrayerName | null }>;
 
 /** The first 5-minute mark at or after `ms`. */
-export function ceilToStep(ms: number): number {
+function ceilToStep(ms: number): number {
   return Math.ceil(ms / LATER_STEP_MS) * LATER_STEP_MS;
 }
 
 /** The last 5-minute mark at or before `ms`. */
-export function floorToStep(ms: number): number {
+function floorToStep(ms: number): number {
   return Math.floor(ms / LATER_STEP_MS) * LATER_STEP_MS;
 }
 

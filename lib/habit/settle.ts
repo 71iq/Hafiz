@@ -94,7 +94,7 @@ export function settleGrace(
  * Days already covered are never touched, so running it twice writes nothing the second time.
  */
 export function planSettlement(input: SettlementInput): SettlementWrite[] {
-  const { today, now, makeUpCutoffFor, pause } = input;
+  const { today, pause } = input;
   const rules = input.rules ?? DEFAULT_HABIT_RULES;
   const days = toDayMap(input.days);
   const writes: SettlementWrite[] = [];

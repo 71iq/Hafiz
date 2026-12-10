@@ -43,7 +43,7 @@ export type Attempt = Readonly<{
   seam: SeamResult | null;
 }>;
 
-export type SeamResult = Readonly<{ clean: boolean; surah: number; ayah: number }>;
+type SeamResult = Readonly<{ clean: boolean; surah: number; ayah: number }>;
 
 export function emptyAttempt(level: SupportLevel): Attempt {
   return { level, peeked: [], shown: [], slips: 0, marks: new Map(), seam: null };

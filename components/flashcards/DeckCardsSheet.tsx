@@ -32,7 +32,7 @@ import { useOpenMushaf } from "@/lib/navigation/open-mushaf";
 import type { DeepLinkTarget } from "@/lib/deep-link";
 
 /** The ayah an ayah or word card studies, for Open in Mushaf; ids are "2:255" or "word:2:255:4". */
-export function deckCardMushafTarget(card: Pick<DeckCardListItem, "id" | "kind">): DeepLinkTarget | null {
+function deckCardMushafTarget(card: Pick<DeckCardListItem, "id" | "kind">): DeepLinkTarget | null {
   const match =
     card.kind === "ayah"
       ? /^(\d+):(\d+)$/.exec(card.id)
@@ -82,7 +82,7 @@ function searchKey(text: string): string {
 }
 
 /** The card as a confirmation names it: "Al-Baqarah 2:255", a saved word, or the reference alone. */
-export function deckCardName(card: DeckCardListItem, isRTL: boolean): string {
+function deckCardName(card: DeckCardListItem, isRTL: boolean): string {
   if (card.kind === "word") return isRTL ? card.titleAr : card.title;
   if (card.kind === "smart") return isRTL ? `${card.subtitleAr} ${card.titleAr}`.trim() : card.title;
   const name = isRTL ? card.subtitleAr : card.subtitle;
@@ -510,7 +510,7 @@ function HeaderCell({ label, flex, isRTL }: { label: string; flex: number; isRTL
  * Open in Mushaf first, then Mark, Suspend, Bury, Set Due Date, then (after a divider) Reset and the
  * destructive Delete; generated cards have no Delete.
  */
-export function deckCardMenuItems(
+function deckCardMenuItems(
   card: Pick<DeckCardListItem, "marked_at" | "suspended_at" | "buried_until" | "isVirtual">,
   s: UIStrings,
   handlers: {

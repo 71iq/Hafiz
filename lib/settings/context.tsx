@@ -70,23 +70,23 @@ export const AUDIO_REPEAT_MIN = 1;
 export const AUDIO_REPEAT_MAX = 99;
 export const AUDIO_DELAY_MIN_SECONDS = 0;
 export const AUDIO_DELAY_MAX_SECONDS = 30;
-export const DEFAULT_AUDIO_REPEAT = 1;
-export const DEFAULT_AUDIO_DELAY_SECONDS = 1;
+const DEFAULT_AUDIO_REPEAT = 1;
+const DEFAULT_AUDIO_DELAY_SECONDS = 1;
 export const ACCOUNT_PROMO_DISMISS_MS = 14 * 24 * 60 * 60 * 1000;
 export type BookmarksOrder = "recent" | "quran";
 
 /** Strict integer decode: rejects signs, fractions, blanks and out-of-range values. */
-export function decodeBoundedInt(raw: string | null | undefined, min: number, max: number): number | null {
+function decodeBoundedInt(raw: string | null | undefined, min: number, max: number): number | null {
   if (raw == null || !/^\d+$/.test(raw)) return null;
   const value = Number(raw);
   return Number.isSafeInteger(value) && value >= min && value <= max ? value : null;
 }
 
-export function decodeBoolean(raw: string | null | undefined): boolean | null {
+function decodeBoolean(raw: string | null | undefined): boolean | null {
   return raw === "true" ? true : raw === "false" ? false : null;
 }
 
-export function decodeBookmarksOrder(raw: string | null | undefined): BookmarksOrder | null {
+function decodeBookmarksOrder(raw: string | null | undefined): BookmarksOrder | null {
   return raw === "recent" || raw === "quran" ? raw : null;
 }
 

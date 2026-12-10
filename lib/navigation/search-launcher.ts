@@ -49,7 +49,7 @@ export function openSearch(query = "") {
 }
 
 /** The shortcut belongs to text editing when focus is in a field or editable content. */
-export function isEditableKeyTarget(target: EventTarget | null): boolean {
+function isEditableKeyTarget(target: EventTarget | null): boolean {
   const element = target as (HTMLElement & { isContentEditable?: boolean }) | null;
   if (!element || typeof element.tagName !== "string") return false;
   const tag = element.tagName.toLowerCase();

@@ -23,8 +23,7 @@ import {
   type ExcusedDay,
 } from "@/lib/habit/queries";
 import type { OffAppTarget } from "@/lib/habit/off-app";
-import type { HabitPause } from "@/lib/habit/types";
-import { EXCUSE_REASONS, type ExcuseReason } from "@/lib/habit/types";
+import { EXCUSE_REASONS, type ExcuseReason, type HabitPause } from "@/lib/habit/types";
 import { emitHabitChanged } from "@/lib/habit/use-habit-overview";
 import { normalizeDateDigits } from "@/lib/date";
 import { formatDays, formatNumber } from "@/lib/i18n/count";

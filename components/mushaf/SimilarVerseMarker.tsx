@@ -6,7 +6,7 @@ import { strings } from "@/lib/i18n/strings";
 import { useSettings } from "@/lib/settings/context";
 
 /** The smallest touch target for a marker, in both dimensions. */
-export const SIMILAR_MARKER_TARGET = 44;
+const SIMILAR_MARKER_TARGET = 44;
 
 // On native a tap on the reader shows or hides its controls; a marker tap opens a sheet instead.
 // Web needs nothing here: the reader already ignores taps inside Quran tokens and reader controls,
@@ -20,7 +20,7 @@ const nativeTouchProps =
     : { onTouchStart: stopReaderChromeToggle, onTouchMove: stopReaderChromeToggle, onTouchEnd: stopReaderChromeToggle };
 
 /** "Similar verses for ayah 2:5", in the interface language and digits. */
-export function similarMarkerLabel(language: "en" | "ar", surah: number, ayah: number): string {
+function similarMarkerLabel(language: "en" | "ar", surah: number, ayah: number): string {
   return interpolate(strings[language].hifzSimilarMarker, { ref: formatAyahRef(language === "ar", surah, ayah) });
 }
 

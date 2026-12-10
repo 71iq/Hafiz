@@ -12,7 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { buildHomeCard, type HomeCard } from "@/lib/engagement/home-load";
+import { buildHomeCard, type HomeCard, type HomeCardContext } from "@/lib/engagement/home-load";
 import { showsCommitment, type SessionHabitInput } from "@/components/habit/SessionHabitCards";
 import { emptySessionContext, NO_OFFERS, sessionEndModel, type SessionEndModel } from "@/lib/engagement/session-end";
 import { DEFAULT_ANCHOR } from "@/lib/notifications/types";
@@ -22,7 +22,6 @@ import type { HabitOverview } from "@/lib/habit/queries";
 import { DEFAULT_HABIT_RULES, type HabitRules } from "@/lib/habit/rules-date";
 import type { HabitSnapshot } from "@/lib/habit/snapshot";
 import type { DayStatus, HabitDay, HabitPause } from "@/lib/habit/types";
-import { strings } from "@/lib/i18n/strings";
 import type { DayClock } from "@/lib/notifications/clock";
 import { buildDayTimes, makeUpCutoff, type DayTimesInput, type ReminderDayTimes } from "@/lib/notifications/day-times";
 import { createHabitProjector, replayHabit, type HabitProjection } from "@/lib/notifications/habit-projection";
@@ -51,9 +50,9 @@ import type { WidgetEntry, WidgetPose, WidgetTimeline } from "@/lib/widget/types
 import { zonedClock } from "@/tests/jest/zoned-clock";
 import { DEFAULT_MONTH_GOAL, parseHabitSettings, type HabitSettings } from "@/lib/habit/settings";
 import { monthGoalForSettings, type MonthGoalLookup } from "@/lib/engagement/month";
-import type { HomeCardContext } from "@/lib/engagement/home-load";
 import { DAILY_SESSION_HREF, type StudyStep } from "@/lib/study/resolve";
 import { describeStep, type ForecastPlan } from "@/lib/engagement/step";
+import { restWeekdaysSchema, type RestWeekdays } from "@/lib/habit/rest-days";
 
 /**
  * GR2-01: what the resolver and today's wird say, for a case that checks the one-step rule. The
@@ -66,7 +65,6 @@ export type CaseStudy = Readonly<{
   plan: ForecastPlan;
   hasMemorized: boolean;
 }>;
-import { restWeekdaysSchema, type RestWeekdays } from "@/lib/habit/rest-days";
 
 export const LANGUAGES = ["en", "ar"] as const;
 export type Language = (typeof LANGUAGES)[number];
@@ -74,7 +72,7 @@ export type Language = (typeof LANGUAGES)[number];
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
-export const FIXTURE_DIR = path.join(__dirname, "..", "fixtures", "engagement");
+const FIXTURE_DIR = path.join(__dirname, "..", "fixtures", "engagement");
 export const KNOWN_DEFECTS_FILE = path.join(FIXTURE_DIR, "known-defects.json");
 
 /** The 10.1 work packages, so a pending entry or a known defect always names a real owner. */
@@ -129,7 +127,7 @@ export const FUTURE_INPUTS: Readonly<Record<string, string>> = {
  * carrying one of them may state a kind the oracle does not derive. The evening history (the caps
  * and the three-in-a-row skip) is read by lib/engagement/evening.ts, so the oracle derives it.
  */
-export const KIND_INPUTS: readonly string[] = ["buddy", "link", "monthGoal", "monthCalendar", "offApp", "graceRowFrom"];
+const KIND_INPUTS: readonly string[] = ["buddy", "link", "monthGoal", "monthCalendar", "offApp", "graceRowFrom"];
 
 /** The fixture carries an input the oracle cannot read that can change the evening kind. */
 export function hasKindInput(fixture: Pick<Fixture, "future">): boolean {
@@ -137,7 +135,6 @@ export function hasKindInput(fixture: Pick<Fixture, "future">): boolean {
 }
 
 const STATUSES = ["done", "made_up", "earned_back", "excused", "paused", "grace"] as const;
-export type { EveningKind };
 const HEADLINES = [
   "empty",
   "done_today",
@@ -324,9 +321,9 @@ function buildDays(fixture: Fixture): HabitDay[] {
   return [...byDate.values()].sort((a, b) => (a.localDate < b.localDate ? -1 : 1));
 }
 
-export type RenderedSlot = Readonly<{ slot: PlannedSlot; text: Readonly<Record<Language, string>> }>;
+type RenderedSlot = Readonly<{ slot: PlannedSlot; text: Readonly<Record<Language, string>> }>;
 
-export type HomeModel = Readonly<{
+type HomeModel = Readonly<{
   at: Date;
   snapshot: HabitSnapshot;
   message: Readonly<Record<Language, string>>;
@@ -334,7 +331,7 @@ export type HomeModel = Readonly<{
   card: Readonly<Record<Language, HomeCard>>;
 }>;
 
-export type SessionModel = Readonly<{
+type SessionModel = Readonly<{
   input: SessionHabitInput;
   /** The session end the app builds (lib/engagement/session-end.ts), per locale. */
   model: Readonly<Record<Language, SessionEndModel>>;
@@ -346,14 +343,14 @@ export type SessionModel = Readonly<{
   todayOpenAfter: boolean;
 }>;
 
-export type Stake = "streak" | "grace" | "none";
-export type StakeView = Readonly<{ target: "today" | "yesterday" | null; stake: Stake }>;
+type Stake = "streak" | "grace" | "none";
+type StakeView = Readonly<{ target: "today" | "yesterday" | null; stake: Stake }>;
 
 /**
  * The 2.4 and 2.5 stake, afterDeadline and loss window, restated from the spec without
  * lib/engagement, so a wrong derivation there cannot pass by being its own oracle.
  */
-export type SpecStake = Readonly<{
+type SpecStake = Readonly<{
   target: "today" | "yesterday" | null;
   stake: Stake;
   afterDeadline: "grace" | "hold" | "restart" | "none" | null;
@@ -361,7 +358,7 @@ export type SpecStake = Readonly<{
 }>;
 
 /** The spec's facts for today (2.3 to 2.5.1), read from lib/engagement. */
-export type Oracle = Readonly<{
+type Oracle = Readonly<{
   /** Wird days before today. */
   lifetime: number;
   firstWeek: boolean;

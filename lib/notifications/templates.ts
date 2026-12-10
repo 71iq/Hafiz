@@ -62,7 +62,7 @@ import { COUNTED_FOR_BACKOFF, WIRD_TYPES, type NotificationType, type PlannedSlo
  * - buddy, togetherDays: the buddy evening's linked person (D-51) and, when both share it, the days
  *   kept together (notifTBuddyZ4, `together shown`).
  */
-export type TemplateVar =
+type TemplateVar =
   | "days"
   | "nextDays"
   | "g"
@@ -203,7 +203,7 @@ const FAMILY_TYPE: Readonly<Record<TemplateFamily, NotificationType>> = {
 };
 
 /** The default family of a type, when the planner names none. */
-export const TYPE_FAMILY: Readonly<Record<NotificationType, TemplateFamily>> = {
+const TYPE_FAMILY: Readonly<Record<NotificationType, TemplateFamily>> = {
   wird_reminder: "wird",
   streak_at_risk: "gain",
   remind_later: "later",
@@ -696,7 +696,7 @@ export const WEEKDAY_KEYS = [
   "habitWeekdaySaturday",
 ] as const;
 
-export function weekdayName(date: LocalDate, language: Language): string {
+function weekdayName(date: LocalDate, language: Language): string {
   return strings[language][WEEKDAY_KEYS[weekdayOf(date)]];
 }
 

@@ -77,11 +77,6 @@ export function useZaytSettings(db: AppDatabase): HabitSettings | null | undefin
   return settings;
 }
 
-export function useShowZayt(db: AppDatabase): boolean | undefined {
-  const settings = useZaytSettings(db);
-  return settings === undefined ? undefined : settings?.showZayt === true;
-}
-
 /**
  * 5.5, 5.9: the lifetime tier whose trick a celebration plays, for a screen without the habit
  * overview (the Journey's A15). Undefined while it loads or when the read fails, which plays the

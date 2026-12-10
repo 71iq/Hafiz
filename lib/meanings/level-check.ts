@@ -15,10 +15,10 @@ import { MAX_LEVEL, type MeaningLanguage } from "@/lib/meanings/lemma-index";
  * - The result is the most probable level, a tie going to the lower one.
  */
 
-export const LEVELS = MAX_LEVEL + 1;
+const LEVELS = MAX_LEVEL + 1;
 export const MIN_QUESTIONS = 6;
 export const MAX_QUESTIONS = 12;
-export const STOP_AT = 0.85;
+const STOP_AT = 0.85;
 const P_KNOWN = 0.9;
 const P_GUESS = 0.25;
 
@@ -26,7 +26,7 @@ const P_GUESS = 0.25;
 export type SelfRating = Readonly<{ arabic: 0 | 1 | 2 | 3; recited: 0 | 1 | 2 | 3 }>;
 
 /** The starting probabilities centred on a level, falling away on either side. */
-export function priorAround(centre: number): number[] {
+function priorAround(centre: number): number[] {
   const weights = Array.from(
     { length: LEVELS },
     (_, level) => [0.5, 0.2, 0.06, 0.02, 0.01, 0.01][Math.abs(level - centre)],
@@ -56,7 +56,7 @@ export function languageForRating(rating: Pick<SelfRating, "arabic">): MeaningLa
   return null;
 }
 
-export function mostProbable(probabilities: readonly number[]): number {
+function mostProbable(probabilities: readonly number[]): number {
   let best = 0;
   for (let level = 1; level < probabilities.length; level += 1) {
     if (probabilities[level] > probabilities[best] + 1e-12) best = level;

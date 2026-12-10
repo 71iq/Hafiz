@@ -11,7 +11,7 @@ import { openExactAlarmSettings, readReliability } from "@/lib/notifications/rel
 import { readReminderPrefs } from "@/lib/notifications/settings";
 
 /** Device-only: the local date the Home reliability card was last dismissed (3.13). */
-export const RELIABILITY_DISMISSED_KEY = `${DEVICE_ENGAGEMENT_PREFIX}reliable_dismissed`;
+const RELIABILITY_DISMISSED_KEY = `${DEVICE_ENGAGEMENT_PREFIX}reliable_dismissed`;
 
 async function readDismissedOn(db: DatabaseExecutor): Promise<LocalDate | null> {
   const row = await db.getFirstAsync<{ value: string }>(

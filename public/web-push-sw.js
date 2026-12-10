@@ -22,13 +22,13 @@ function sameOriginPath(value) {
 /* GR1-05: with Show Zayt on, the link names Zayt's still for the reminder ("icon=warm"), the same
  * still the phone shows as its large icon. The worker shows it and takes it off the link, so the
  * app opens the plain path. Anything else keeps the app icon. */
-var ZAYT_ICONS = ["wave", "warm", "eager", "ready", "shimmer"];
+const ZAYT_ICONS = ["wave", "warm", "eager", "ready", "shimmer"];
 
 function splitIcon(path) {
-  var url = new URL(path, self.location.origin);
-  var icon = url.searchParams.get("icon");
+  const url = new URL(path, self.location.origin);
+  const icon = url.searchParams.get("icon");
   url.searchParams.delete("icon");
-  var query = url.searchParams.toString();
+  const query = url.searchParams.toString();
   return {
     path: url.pathname + (query ? "?" + query : ""),
     icon: ZAYT_ICONS.indexOf(icon) >= 0 ? "/notification/zayt-" + icon + ".png" : "/icon.png",
@@ -39,7 +39,7 @@ self.addEventListener("push", (event) => {
   let data = {};
   try {
     data = event.data ? event.data.json() : {};
-  } catch (error) {
+  } catch (_error) {
     data = {};
   }
   const title = typeof data.title === "string" && data.title ? data.title : "Hafiz";

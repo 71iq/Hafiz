@@ -54,7 +54,7 @@ const LONG_STREAK = 365;
 /** Earn-back asks for 3 wird days (lib/habit/earn-back.ts). */
 const EARN_BACK_NEED = 3;
 
-export type HomeLine = Readonly<{ key: string; text: string }>;
+type HomeLine = Readonly<{ key: string; text: string }>;
 
 /** A note under the main line. `once` notes show on the first date they appear, then never again on this device. */
 export type HomeNote = HomeLine & Readonly<{ id: string; once?: true; dismissible?: true }>;
@@ -145,7 +145,7 @@ export type HomeCardInput = Readonly<{
 }>;
 
 /** D-16 and 6.9: the card menu's off-app entries, with the toast that follows a tap. */
-export type HomeOffApp = Readonly<{
+type HomeOffApp = Readonly<{
   today: HomeLine | null;
   yesterday: HomeLine | null;
   /** "I recited to {{listener}}": an off-app entry for today that notes the listener. */
@@ -155,7 +155,7 @@ export type HomeOffApp = Readonly<{
   undo: HomeLine;
 }>;
 
-export type HomeMonth = Readonly<{
+type HomeMonth = Readonly<{
   /** MonthGoal.id, for the finish-strong answer. */
   id: string;
   line: HomeLine;

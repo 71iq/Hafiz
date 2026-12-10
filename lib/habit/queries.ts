@@ -9,7 +9,6 @@ import { mergeHabitDays } from "@/lib/habit/merge";
 import { isOffAppSessionId, offAppSessionId, type OffAppTarget } from "@/lib/habit/off-app";
 import { logEngagement } from "@/lib/engagement/log";
 import { dayTallySql, makeUpTallySql, meetsMinimum, minimumProgress, type WirdTally } from "@/lib/habit/minimum";
-import type { HabitRules } from "@/lib/habit/rules-date";
 import { changeRestWeekdays, type Weekday } from "@/lib/habit/rest-days";
 import { readExcuseDetails, recordExcuseDetail, sharedReason, shownReason, storedHabitRow } from "@/lib/habit/excuse-privacy";
 import {

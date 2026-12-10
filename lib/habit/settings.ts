@@ -118,8 +118,6 @@ const lighterSchema = z.object({ minimum: wirdMinimumSchema, until: localDate, p
 
 export type HabitProfile = "self" | "child";
 export type MonthCalendar = "hijri" | "gregorian";
-/** LR-6: a lighter minimum until a date, with the minimum to go back to (lib/habit/minimum.ts). */
-export type { LighterStart };
 
 /** D-36: month goal percents the user can choose. */
 export const MONTH_GOAL_OPTIONS = [60, 70, 80, 90, 100] as const;
@@ -130,7 +128,7 @@ export const MAX_HIJRI_OFFSET = 2;
  * P-13: the first Android version that honors rest days, sleep time, profile and month goal. Web
  * shows those settings only once an Android app of this version or later has run on the account.
  */
-export const ENGAGEMENT_CLIENT_VERSION = "1.0.22";
+const ENGAGEMENT_CLIENT_VERSION = "1.0.22";
 
 export type HabitSettings = Readonly<{
   /** The minimum that keeps today: the saved one, or the lighter one in a lighter week (LR-6). */
@@ -386,16 +384,6 @@ export function tallyOptionsOf(settings: Pick<HabitSettings, "studyCountsTowardM
  * D-36: the month ring's calendar. Hijri by default in Arabic and Gregorian in English; Gregorian
  * whenever the device has no Hijri calendar (`hijriAvailable` false).
  */
-/**
- * D-59: whether this install plans the wird reminders. With no reminder device set, every install
- * does (the heartbeat default of 2.9.3 arrives with WP-14). With one set, only the install whose key
- * ID it names; "browser" names web push, so no native install plans them then.
- */
-export function isReminderDevice(settings: Pick<HabitSettings, "reminderDevice">, ownKeyId: string | null): boolean {
-  if (settings.reminderDevice === null) return true;
-  return ownKeyId !== null && settings.reminderDevice === ownKeyId;
-}
-
 /**
  * GR2-01: the language's calendar becomes the stored one at the first month ring or recap read,
  * so switching the language later never moves the ring or the recap to another calendar. A stored

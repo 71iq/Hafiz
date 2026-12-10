@@ -27,11 +27,11 @@ export type MeaningsSettings = Readonly<{
   stored: Readonly<{ language: boolean; level: boolean }>;
 }>;
 
-export function parseMeaningLanguage(value: string | null | undefined): MeaningLanguage | null {
+function parseMeaningLanguage(value: string | null | undefined): MeaningLanguage | null {
   return value === "ar" || value === "en" ? value : null;
 }
 
-export function parseMeaningsLevel(value: string | null | undefined): number | null {
+function parseMeaningsLevel(value: string | null | undefined): number | null {
   if (value === null || value === undefined || value.trim() === "") return null;
   const level = Number(value);
   return Number.isInteger(level) && level >= 0 && level <= MAX_LEVEL ? level : null;

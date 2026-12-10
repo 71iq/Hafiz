@@ -132,8 +132,3 @@ export async function updateProfileStats(db: DatabaseExecutor): Promise<void> {
     }
   });
 }
-
-/** Test hook: forget the last uploaded figures. */
-export function resetProfileStatsMemoryForTests() {
-  lastUploaded = null;
-}

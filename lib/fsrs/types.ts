@@ -121,12 +121,3 @@ export type DeckReviewSettings = {
   testModes: TestMode[];
   wordTestModes: WordTestMode[];
 };
-
-/** Color for each test mode tag */
-export const TEST_MODE_COLORS: Record<TestMode, string> = {
-  nextAyah: "#3b82f6",       // blue
-  previousAyah: "#8b5cf6",   // violet
-  translation: "#0d9488",    // teal
-  tafseer: "#d97706",        // amber
-  surahName: "#e11d48",      // rose
-};

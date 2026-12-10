@@ -10,8 +10,8 @@ import { declareMemorizedPages } from "@/lib/hifz/pages";
 import { pageCardId } from "@/lib/hifz/units";
 import type { OutboxDatabase } from "@/tests/jest/outbox-sqlite";
 
-export const LARGE_PAGES_PER_DAY = 20;
-export const LARGE_HISTORY_DAYS = 365;
+const LARGE_PAGES_PER_DAY = 20;
+const LARGE_HISTORY_DAYS = 365;
 export const LARGE_SESSION_ID = "session-today";
 
 export async function seedLargeHistory(

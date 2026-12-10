@@ -17,7 +17,7 @@ import type { NotificationIcon, NotificationType, PlannedSlot, ReminderRoute } f
  * invitations. The make-up, grace, earn-back and review reminders depend on another day's state or on
  * today's review, and Later is hidden on web.
  */
-export const WEB_PUSH_TYPES: ReadonlySet<NotificationType> = new Set<NotificationType>([
+const WEB_PUSH_TYPES: ReadonlySet<NotificationType> = new Set<NotificationType>([
   "wird_reminder",
   "streak_at_risk",
   "late_reminder",
@@ -31,9 +31,9 @@ const STAKE_FAMILIES: ReadonlySet<TemplateFamily> = new Set<TemplateFamily>(["gr
 
 /** The most items the server accepts in one plan: 14 days at the per-account cap of 3, with room. */
 export const WEB_PUSH_MAX_ITEMS = 64;
-export const WEB_PUSH_HORIZON_DAYS = 14;
-export const WEB_PUSH_TITLE_MAX = 120;
-export const WEB_PUSH_BODY_MAX = 400;
+const WEB_PUSH_HORIZON_DAYS = 14;
+const WEB_PUSH_TITLE_MAX = 120;
+const WEB_PUSH_BODY_MAX = 400;
 
 export type WebPushItem = Readonly<{
   /** The ISO instant the reminder is due. */
@@ -69,7 +69,7 @@ export type WebPushSubscription = Readonly<{
  * still for the slot (the Android large icon, 3.1 and D-48), which public/web-push-sw.js shows and
  * takes off the link. A plan uploaded by an older build keeps "/home", which still works.
  */
-export function webPushUrl(route: ReminderRoute, icon?: NotificationIcon | null): string {
+function webPushUrl(route: ReminderRoute, icon?: NotificationIcon | null): string {
   const path = route === "kahf" ? "/open?surah=18&ayah=1" : route === "wird" ? WEB_PUSH_REMINDER_PATH : "/home";
   if (!icon) return path;
   return `${path}${path.includes("?") ? "&" : "?"}icon=${icon.replace(/^zayt_n_/, "")}`;
@@ -139,7 +139,7 @@ export function webPushSlotAllowed(slot: PlannedSlot): boolean {
 const STEADY_TEMPLATE = "notifTWirdP1";
 
 /** The slot whose text replaces a stale one, or null to skip a stale one (see WebPushItem.alt_title). */
-export function webPushSteadySlot(slot: PlannedSlot): PlannedSlot | "same" | null {
+function webPushSteadySlot(slot: PlannedSlot): PlannedSlot | "same" | null {
   if (slot.type === "friday_kahf") return "same";
   if (slot.type === "season" || slot.vars.step === undefined) return null;
   return {

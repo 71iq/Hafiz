@@ -16,13 +16,13 @@ import { readHabitDays } from "@/lib/habit/queries";
  * (widget events, links, evening kinds, off-app entries, the fade offer, month goals) is null.
  */
 
-export type MetricSession = Readonly<{
+type MetricSession = Readonly<{
   startedAt: string;
   localDate: LocalDate;
   minimumMet: boolean;
 }>;
 
-export type MetricNotification = Pick<
+type MetricNotification = Pick<
   NotificationLogRow,
   "id" | "type" | "template_id" | "local_date" | "scheduled_for" | "delivered_at" | "cancelled_at"
 >;
@@ -42,13 +42,13 @@ export type MetricInputs = Readonly<{
 }>;
 
 /** A share with its parts; `share` is null when nothing was eligible. */
-export type Share = Readonly<{ count: number; of: number; share: number | null }>;
+type Share = Readonly<{ count: number; of: number; share: number | null }>;
 
 function share(count: number, of: number): Share {
   return { count, of, share: of > 0 ? count / of : null };
 }
 
-export type ConversionCounts = Readonly<{ delivered: number; started: number; minimum: number }>;
+type ConversionCounts = Readonly<{ delivered: number; started: number; minimum: number }>;
 
 export type EngagementMetrics = Readonly<{
   m01: Share;
@@ -520,7 +520,7 @@ function fadeAdoption(events: readonly EngagementEvent[], days: DayIndex, today:
   };
 }
 
-export function sleepAtFor(clock: DayClock, sleepMinutes: number): (date: LocalDate) => Date {
+function sleepAtFor(clock: DayClock, sleepMinutes: number): (date: LocalDate) => Date {
   // A sleep time before noon is after midnight, on the next calendar day.
   return (date) => clock.at(date, sleepMinutes < 12 * 60 ? sleepMinutes + 24 * 60 : sleepMinutes);
 }

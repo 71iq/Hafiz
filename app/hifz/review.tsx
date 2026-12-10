@@ -38,7 +38,7 @@ import { LoadingScreen } from "@/components/LoadingScreen";
 import { readDeckReviewSettings } from "@/lib/fsrs/queries";
 import { endReviewSession, startReviewSession, type ReviewSessionRef } from "@/lib/fsrs/review-sessions";
 import { Rating, type Grade } from "@/lib/fsrs/scheduler";
-import type { DeckReviewSettings } from "@/lib/fsrs/types";
+import type { DeckReviewSettings, StudyCardRow } from "@/lib/fsrs/types";
 import { localDateOf } from "@/lib/habit/dates";
 import { loadHabitOverview, type WirdProgressEvent } from "@/lib/habit/queries";
 import { useActiveClock } from "@/lib/habit/use-active-clock";
@@ -84,7 +84,6 @@ import {
   type Attempt,
   type HalfAttempts,
 } from "@/lib/hifz/review";
-import type { StudyCardRow } from "@/lib/fsrs/types";
 import { pagePolicy, type Tier } from "@/lib/hifz/tiers";
 import { refreshWeakSpots } from "@/lib/hifz/use-weak-spots";
 import { HIFZ_PAGES_DECK_ID, juzOfPage } from "@/lib/hifz/units";

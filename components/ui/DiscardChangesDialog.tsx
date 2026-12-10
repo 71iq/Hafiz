@@ -8,7 +8,7 @@ import { useSettings } from "@/lib/settings/context";
  * baseline; a failed save keeps the old baseline. Compare with normalizeEditableText or a
  * field-by-field equivalent.
  */
-export function normalizeEditableText(value: string | null | undefined): string {
+function normalizeEditableText(value: string | null | undefined): string {
   return (value ?? "").replace(/\r\n?/g, "\n").trim();
 }
 

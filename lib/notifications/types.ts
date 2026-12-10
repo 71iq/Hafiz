@@ -126,7 +126,7 @@ export const DEFAULT_REMINDER_PREFS: ReminderPrefs = {
 export type ReminderRoute = "home" | "wird" | "kahf";
 
 /** 3.1: the five notification large icons, Zayt stills by mood (drawable-nodpi/zayt_n_*.webp). */
-export const NOTIFICATION_ICONS = [
+const NOTIFICATION_ICONS = [
   "zayt_n_wave",
   "zayt_n_warm",
   "zayt_n_eager",

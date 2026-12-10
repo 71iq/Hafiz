@@ -6,7 +6,7 @@ import { formatAyahRef, toArabicNumber } from "@/lib/arabic";
  * reference line in the UI language and the canonical open link. Display glyph data (`text_qcf2`)
  * never reaches this format.
  */
-export const CANONICAL_ORIGIN = "https://hafizquran.app";
+const CANONICAL_ORIGIN = "https://hafizquran.app";
 
 export type CopyLanguage = "en" | "ar";
 

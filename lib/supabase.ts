@@ -19,7 +19,6 @@ import Constants from "expo-constants";
 // 1. Create a project at https://supabase.com
 // 2. Run the SQL in supabase/schema.sql to create tables + RLS policies
 // 3. Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY in .env.
-//    Vercel builds map Supabase integration vars in scripts/vercel-build.sh.
 
 const expoExtra = (Constants.expoConfig?.extra ?? Constants.manifest2?.extra ?? {}) as Record<
   string,

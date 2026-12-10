@@ -136,7 +136,7 @@ function parseDateKey(dateKey: string): Date {
 }
 
 /** "Tue, 3 Nov" or "الثلاثاء ٣ نوفمبر", in the interface's digits. */
-export function formatHeatmapDayShort(dateKey: string, language: "en" | "ar"): string {
+function formatHeatmapDayShort(dateKey: string, language: "en" | "ar"): string {
   const date = parseDateKey(dateKey);
   const weekday = shortName(WEEKDAYS[language][date.getDay()], language);
   const month = shortName(MONTHS[language][date.getMonth()], language);
@@ -145,7 +145,7 @@ export function formatHeatmapDayShort(dateKey: string, language: "en" | "ar"): s
 }
 
 /** "Tuesday, 3 November 2026" or "الثلاثاء ٣ نوفمبر ٢٠٢٦" for accessible names. */
-export function formatHeatmapDayFull(dateKey: string, language: "en" | "ar"): string {
+function formatHeatmapDayFull(dateKey: string, language: "en" | "ar"): string {
   const date = parseDateKey(dateKey);
   const weekday = WEEKDAYS[language][date.getDay()];
   const month = MONTHS[language][date.getMonth()];

@@ -12,7 +12,7 @@
  */
 import { AppState, type NativeEventSubscription } from "react-native";
 
-export const MAX_HOLD_MS = 20_000;
+const MAX_HOLD_MS = 20_000;
 
 /** Work waiting for its holds to clear. */
 type Gate = { holds: number; waiters: (() => void)[] };
@@ -138,7 +138,7 @@ export function subscribeSessionSettled(listener: () => void): () => void {
 }
 
 /** How long after a post-session refresh a screen's focus reload is still skipped (B3-FIX D). */
-export const SETTLED_FRESH_MS = 60_000;
+const SETTLED_FRESH_MS = 60_000;
 
 export type SettledFreshness = Readonly<{
   /** The refresh after the session end finished while the screen was behind it. */

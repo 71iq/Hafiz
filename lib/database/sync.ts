@@ -111,7 +111,7 @@ export type RestoreCategory =
   | "recitationErrors"
   | "settings";
 
-export type RestoreConsentSummary = Readonly<{
+type RestoreConsentSummary = Readonly<{
   categories: readonly Readonly<{ key: RestoreCategory; count: number }>[];
   pendingChanges: number;
 }>;

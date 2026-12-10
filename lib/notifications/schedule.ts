@@ -278,7 +278,7 @@ export function seasonOnDate(
 const ANNOUNCED_BY_TEMPLATE: Readonly<Record<string, BackoffLevel>> = { notifTQuietEaseP: 1, notifTQuietWeeklyP: 2 };
 
 /** 3.10: the higher of the stored announcement and any fired after the latest session (`since`). */
-export function announcedLevel(
+function announcedLevel(
   stored: BackoffLevel,
   fired: readonly Pick<NotificationLogRow, "template_id" | "scheduled_for">[],
   since: string | null,
@@ -724,7 +724,7 @@ export function reconcileReminders<D extends Pick<DesiredReminder, "slot" | "con
  * reconcileReminders keeps the two from drifting. Text is not rendered here, so a later reminder is
  * never matched by content; that only changes which of two equal times is named.
  */
-export function nextReminder(
+function nextReminder(
   slots: readonly PlannedSlot[],
   scheduled: readonly ScheduledReminder[],
   now: Date,

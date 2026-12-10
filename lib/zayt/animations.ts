@@ -3,14 +3,11 @@ import type { ThemePalette } from "@/lib/settings/context";
 import { CLIPS, FIRST_WEEK, GROWTH, STILLS } from "./assets";
 import { MOMENTS, type ZaytMoment, type ZaytPose } from "./machine";
 
-export { TRANSITIONS as ZAYT_TRANSITIONS } from "./assets";
 export type ZaytTier = keyof typeof CLIPS;
 /** The moments the in-app Rive surface plays (lib/zayt/machine.ts). */
 export type ZaytSmallAnimation = ZaytMoment;
-export type ZaytMediumAnimation = ZaytMoment;
-export type ZaytWeekLevel = keyof typeof FIRST_WEEK;
+type ZaytWeekLevel = keyof typeof FIRST_WEEK;
 export type ZaytGrowthTier = keyof typeof GROWTH;
-export type ZaytStillName = keyof typeof STILLS.S;
 export type ZaytTheme = ThemePalette | "light";
 type Lighting = "light" | "beige" | "dark" | "amoled";
 type Asset = Readonly<{ shared: number }> | Readonly<Record<Lighting, number>>;
@@ -26,9 +23,9 @@ export type ZaytRequest = Readonly<{
   lifetimeTier?: number;
 }>;
 
-export type ZaytClip = Readonly<{ animated: number; poster: number; start: number }>;
+type ZaytClip = Readonly<{ animated: number; poster: number; start: number }>;
 /** A prerendered v5 clip from the render catalog (gallery and review tools). */
-export type ZaytClipRequest =
+type ZaytClipRequest =
   | Readonly<{ tier: "S"; animation: keyof typeof CLIPS.S; level?: ZaytWeekLevel }>
   | Readonly<{ tier: "M"; animation: keyof typeof CLIPS.M }>
   | Readonly<{ tier: "L"; animation: keyof typeof CLIPS.L }>;
@@ -53,10 +50,6 @@ export function zaytClip(request: ZaytClipRequest, theme: ZaytTheme | boolean): 
 
 export function zaytRestPose(tier: ZaytTier): number {
   return STILLS[tier].rest.shared;
-}
-
-export function zaytStillPose(name: ZaytStillName, theme: ZaytTheme): number {
-  return assetFor(STILLS.S[name], theme);
 }
 
 export function isZaytPose(name: ZaytRequest["animation"]): name is ZaytPose {
@@ -100,7 +93,7 @@ export function zaytWidth(_tier: ZaytTier, height: number): number {
 }
 
 /** The smallest touch target for a Zayt control, matching the 44 pt controls beside it. */
-export const ZAYT_MIN_TOUCH = 44;
+const ZAYT_MIN_TOUCH = 44;
 
 /**
  * How far a Zayt control reaches past the art on each side so the target is at least 44 x 44 pt.

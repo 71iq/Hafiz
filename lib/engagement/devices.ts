@@ -10,11 +10,11 @@ import { DEVICE_KEY_ID_KEY, HABIT_SETTING_KEYS } from "@/lib/habit/settings";
  * random ID made on the install (device_install_key_id), not the install salt, with no link to the
  * hardware. Older clients write none and ignore these keys (10.2).
  */
-export const DEVICE_HEARTBEAT_PREFIX = "habit_device_";
+const DEVICE_HEARTBEAT_PREFIX = "habit_device_";
 /** 2.9.3: another install active within the last 7 days makes this a multi-device account. */
-export const MULTI_DEVICE_DAYS = 7;
+const MULTI_DEVICE_DAYS = 7;
 /** 2.9.3: heartbeats older than 30 days are deleted by the device that finds them. */
-export const HEARTBEAT_PRUNE_DAYS = 30;
+const HEARTBEAT_PRUNE_DAYS = 30;
 /** D-59: the reminder device setting's value for the browser (web push, release D). */
 export const BROWSER_REMINDER_DEVICE = "browser";
 /**
@@ -22,7 +22,7 @@ export const BROWSER_REMINDER_DEVICE = "browser";
  * reminders (the plan horizon) each time Hafiz is open there, so once no browser has opened Hafiz for
  * that long its plan has run out and the phones take the reminders back.
  */
-export const BROWSER_REMINDER_DAYS = 14;
+const BROWSER_REMINDER_DAYS = 14;
 
 export type DevicePlatform = "android" | "ios" | "web";
 
@@ -30,7 +30,7 @@ export type DevicePlatform = "android" | "ios" | "web";
  * A heartbeat is rewritten when this many hours have passed since `at`, so a same-day tie goes to
  * the install used later in the day while each install syncs it a few times a day at most.
  */
-export const HEARTBEAT_REFRESH_HOURS = 4;
+const HEARTBEAT_REFRESH_HOURS = 4;
 
 export type Heartbeat = Readonly<{
   keyId: string;

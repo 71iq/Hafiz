@@ -204,7 +204,7 @@ export async function releaseStaleWebPush(db: DatabaseExecutor, currentUserId: s
 // ─── The plan ──────────────────────────────────────────────────
 
 /** The plan's slots and items from a replan's context: plain lines only, no stake, 14 days (3.15). */
-export function webPushPlan(context: ReminderContext, now: Date): { slots: PlannedSlot[]; items: WebPushItem[] } {
+function webPushPlan(context: ReminderContext, now: Date): { slots: PlannedSlot[]; items: WebPushItem[] } {
   if (!context.prefs.enabled) return { slots: [], items: [] };
   const input = webPushPlannerInput(context.input);
   const plan = planNotifications(input);
@@ -219,16 +219,12 @@ export function webPushPlan(context: ReminderContext, now: Date): { slots: Plann
   };
 }
 
-export function webPushPlanItems(context: ReminderContext, now: Date): WebPushItem[] {
-  return webPushPlan(context, now).items;
-}
-
 /**
  * GR1-05, 3.9: the lines a plan the server accepted will show are this browser's notification picks
  * on their instants, as a phone stores its scheduled lines, so the next replan keeps them and the
  * 10-day rule counts them once they pass. A failed write is logged and changes nothing else.
  */
-export async function storeWebPushPicks(db: AppDatabase, slots: readonly PlannedSlot[], now: Date): Promise<void> {
+async function storeWebPushPicks(db: AppDatabase, slots: readonly PlannedSlot[], now: Date): Promise<void> {
   if (slots.length === 0) return;
   await db
     .withTransactionAsync(async (tx) => {

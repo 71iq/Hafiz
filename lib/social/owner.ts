@@ -61,7 +61,7 @@ export function requireSocialOwner(userId: string): SocialOwner {
  * up from a sign-in in the meantime, and their results are refused once anyone signs in or another
  * auth command runs, as an owner's are.
  */
-export function captureSignedOutViewer(): SocialViewer | null {
+function captureSignedOutViewer(): SocialViewer | null {
   const { user, session } = useAuthStore.getState();
   if (user || session) return null;
   const ticket = authCommands.captureOwner();

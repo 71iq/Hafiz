@@ -172,7 +172,7 @@ export type DescribeInput = Readonly<{
 }>;
 
 /** Flags from 2.7 that the current inputs can state. */
-export type EngagementFlags = Readonly<{
+type EngagementFlags = Readonly<{
   /** Yesterday was made up; a made-up row for yesterday can only be written today, before C. */
   madeUpToday: boolean;
   graceUsedYesterday: boolean;

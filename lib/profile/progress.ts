@@ -154,17 +154,7 @@ export async function getLocalSurahProgress(db: DatabaseExecutor): Promise<Profi
   })));
 }
 
-export function summarizeSurahProgress(rows: ProfileSurahProgress[]): { totalCards: number; memorized: number; retentionPct: number } {
-  const totalCards = rows.reduce((sum, row) => sum + row.totalCards, 0);
-  const memorized = rows.reduce((sum, row) => sum + row.memorized, 0);
-  return {
-    totalCards,
-    memorized,
-    retentionPct: totalCards > 0 ? Math.round((memorized / totalCards) * 100) : 0,
-  };
-}
-
-export async function attachSurahNames(
+async function attachSurahNames(
   db: DatabaseExecutor,
   rows: Array<{ surah: number; totalCards: number; memorized: number }>
 ): Promise<ProfileSurahProgress[]> {

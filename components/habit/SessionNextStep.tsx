@@ -30,7 +30,7 @@ export function useNextStudyStep(db: AppDatabase, ready: boolean): StudyState | 
   return ready ? state : null;
 }
 
-export function studyStepName(step: StudyStep, s: UIStrings): string | null {
+function studyStepName(step: StudyStep, s: UIStrings): string | null {
   switch (step.kind) {
     case "welcome_back":
       return s.studyStepWelcomeBack;

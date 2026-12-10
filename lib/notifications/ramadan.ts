@@ -46,7 +46,7 @@ export function hijriDateOf(date: LocalDate): HijriDate | null {
 }
 
 export const MUHARRAM_MONTH = 1;
-export const SHABAN_MONTH = 8;
+const SHABAN_MONTH = 8;
 export const RAMADAN_MONTH = 9;
 export const SHAWWAL_MONTH = 10;
 export const DHUL_HIJJAH_MONTH = 12;

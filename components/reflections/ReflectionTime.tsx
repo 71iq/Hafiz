@@ -3,7 +3,7 @@ import { formatRelativeTime } from "@/lib/i18n/relative-time";
 
 const ARABIC_INDIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
 
-export function localizeDigits(value: string, language: string) {
+function localizeDigits(value: string, language: string) {
   return language === "ar" ? value.replace(/[0-9]/g, (digit) => ARABIC_INDIC_DIGITS[Number(digit)]) : value;
 }
 

@@ -1,4 +1,4 @@
-import { addDays, diffDays, startOfWeek, type LocalDate } from "@/lib/habit/dates";
+import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
 import { DEFAULT_HABIT_RULES, rulesOfRun, type HabitRules } from "@/lib/habit/rules-date";
 import { countsTowardLength, RECITED_STATUSES, type DayStatus, type HabitDay } from "@/lib/habit/types";
 
@@ -133,15 +133,6 @@ export function lifetimeWirdDays(days: DayMap, through: LocalDate): number {
   let count = 0;
   for (const day of days.values()) if (day.localDate <= through && RECITED_STATUSES.has(day.status)) count += 1;
   return count;
-}
-
-/** The latest covered day strictly before `before`, or null. */
-export function lastCoveredBefore(days: DayMap, before: LocalDate): LocalDate | null {
-  let latest: LocalDate | null = null;
-  for (const date of days.keys()) {
-    if (date < before && (latest === null || date > latest)) latest = date;
-  }
-  return latest;
 }
 
 /** Recited days (done or made up), used by grace awards and earn-back progress. */

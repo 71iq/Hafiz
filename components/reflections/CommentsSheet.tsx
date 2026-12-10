@@ -34,8 +34,6 @@ import { useOptimisticLike } from "./use-optimistic-like";
 import { useDeleteComment, usePostComment, useReportReflection } from "./use-reflection-actions";
 import { textStartStyle } from "@/lib/ui/direction";
 
-export { formatCommentDateTime };
-
 type Props = {
   reflectionId: string | null;
   reflection?: Reflection | null;
@@ -61,8 +59,8 @@ type Props = {
 };
 
 /** The composer shows its counter from this length. */
-export const COMMENT_COUNTER_THRESHOLD = 1800;
-export const COMMENT_MAX_LENGTH = 2000;
+const COMMENT_COUNTER_THRESHOLD = 1800;
+const COMMENT_MAX_LENGTH = 2000;
 /** Long comments start clamped to this many lines, with Show more. */
 const COMMENT_CLAMP_LINES = 6;
 const COMMENT_LINE_HEIGHT = 20;

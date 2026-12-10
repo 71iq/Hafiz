@@ -12,7 +12,7 @@ function primarySubtag(locale: string | null | undefined): string | null {
  * The device language, used only when there is no explicit saved choice. Arabic is chosen only for
  * an "ar" locale; every other locale uses English.
  */
-export function getDeviceLanguage(): "en" | "ar" {
+function getDeviceLanguage(): "en" | "ar" {
   if (Platform.OS === "web") {
     if (typeof window === "undefined") return "en";
     return primarySubtag(window.navigator?.language) === "ar" ? "ar" : "en";

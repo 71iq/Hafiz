@@ -41,7 +41,7 @@ export function days(status: DayStatus, from: LocalDate, to: LocalDate, fullMet 
   return list;
 }
 
-export function noPlan(date: LocalDate = D): WidgetPlanFacts {
+function noPlan(date: LocalDate = D): WidgetPlanFacts {
   return { date, plan: "none", reviewLeft: false, pagesLeft: 0, minutesLeft: 0, moreDueAt: null };
 }
 

@@ -154,7 +154,7 @@ function subscribe(listener: () => void): () => void {
 const subscribeNever = () => () => undefined;
 
 /** The groups of `groups` whose ayah has a sibling on a memorized page, keyed by that ayah. */
-export function similarMarksOf(groups: readonly SimilarGroup[], memorized: ReadonlySet<number>): SimilarMarks {
+function similarMarksOf(groups: readonly SimilarGroup[], memorized: ReadonlySet<number>): SimilarMarks {
   const marks = new Map<string, SimilarGroup[]>();
   for (const group of withMemorizedSiblings(groups, memorized)) {
     const key = `${group.self.surah}:${group.self.ayah}`;

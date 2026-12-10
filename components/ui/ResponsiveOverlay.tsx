@@ -105,7 +105,7 @@ type OverlayFooterProps = {
 };
 
 /** Footers narrower than this stack their actions vertically. */
-export const OVERLAY_FOOTER_STACK_WIDTH = 360;
+const OVERLAY_FOOTER_STACK_WIDTH = 360;
 /** Gap kept between a focused field and the top of the on-screen keyboard. */
 const KEYBOARD_FIELD_GAP = 16;
 

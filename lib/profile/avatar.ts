@@ -3,7 +3,7 @@ import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 
 const AVATAR_BUCKET = "avatars";
 /** The avatars bucket's configured file_size_limit (supabase/schema.sql), checked before upload. */
-export const MAX_AVATAR_BYTES = 3 * 1024 * 1024;
+const MAX_AVATAR_BYTES = 3 * 1024 * 1024;
 const EXTENSION_BY_MIME: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/jpg": "jpg",

@@ -18,7 +18,7 @@ export function sharedReason(reason: ExcuseReason | null): ExcuseReason | null {
 }
 
 /** The instant a detail row is keyed to: the excuse's write time, or the row's for a legacy row with none. */
-export function excuseInstantOf(row: Pick<HabitDayRow, "excuse_updated_at" | "updated_at">): string {
+function excuseInstantOf(row: Pick<HabitDayRow, "excuse_updated_at" | "updated_at">): string {
   return row.excuse_updated_at ?? row.updated_at;
 }
 

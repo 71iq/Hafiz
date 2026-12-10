@@ -20,7 +20,7 @@ import type { HabitDay } from "@/lib/habit/types";
 import type { StudyStep } from "@/lib/study/resolve";
 
 /** 7.4: the welcome back starts at a gap of 7 days. */
-export const WELCOME_BACK_GAP = 7;
+const WELCOME_BACK_GAP = 7;
 
 export type WelcomeBackTier = 7 | 14 | 30;
 
@@ -96,7 +96,7 @@ export function welcomeBackStep(
  * lighter week (LR-6), and `reminders` turns the reminders back on instead.
  */
 export type WbOptionKind = "start" | "lighter" | "lighterWeek" | "usual" | "reminders";
-export type WbOption = Readonly<{ kind: WbOptionKind; key: string; label: string }>;
+type WbOption = Readonly<{ kind: WbOptionKind; key: string; label: string }>;
 
 /**
  * LR-6: the lighter week chosen today: the lighter start in both units (2.8 lighterStep), for 7 dates

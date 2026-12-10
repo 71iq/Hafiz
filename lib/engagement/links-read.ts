@@ -43,12 +43,12 @@ import { markCelebrated } from "@/lib/habit/settings";
 export const LINK_CACHE_KEY = "device_engagement_links";
 export const LINK_CUES_KEY = "device_engagement_link_cues";
 export const LINK_NOTES_KEY = "device_engagement_link_notes";
-export const LINK_CHEER_SLOTS_KEY = "device_engagement_link_cheer_slots";
+const LINK_CHEER_SLOTS_KEY = "device_engagement_link_cheer_slots";
 export const LINK_CHEERS_OFF_KEY = "device_engagement_link_cheers_off";
 export const LINK_TOKEN_KEY = "device_link_token";
 export const LINK_MILESTONES_SEEN_KEY = "device_engagement_link_milestones";
 
-export const linkIdList = z.array(z.string()).max(64);
+const linkIdList = z.array(z.string()).max(64);
 
 export async function readLinkValue(db: DatabaseExecutor, key: string): Promise<string | null> {
   const row = await db.getFirstAsync<{ value: string }>(
@@ -135,7 +135,7 @@ const cheerSlots = z.array(z.object({ key: z.string(), at: z.string() })).max(64
 const CHEER_SLOT_KEEP_MS = 4 * 24 * 3_600_000;
 
 /** The cheers a reminder already carried: their planned reminder time is at or before `now`. */
-export async function readSpentCheers(db: DatabaseExecutor, now: Date): Promise<Set<string>> {
+async function readSpentCheers(db: DatabaseExecutor, now: Date): Promise<Set<string>> {
   const slots = parseLinkJson(await readLinkValue(db, LINK_CHEER_SLOTS_KEY), cheerSlots) ?? [];
   return new Set(slots.filter((slot) => Date.parse(slot.at) <= now.getTime()).map((slot) => slot.key));
 }

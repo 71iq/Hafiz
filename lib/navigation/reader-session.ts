@@ -35,13 +35,6 @@ export function serializePosition(position: ReaderPosition): string {
   );
 }
 
-export function samePosition(a: ReaderPosition | null, b: ReaderPosition | null): boolean {
-  if (!a || !b || a.mode !== b.mode) return false;
-  return a.mode === "page"
-    ? a.page === (b as typeof a).page
-    : a.surah === (b as typeof a).surah && a.ayah === (b as typeof a).ayah;
-}
-
 /**
  * Saved-position bookkeeping for one reader visit. An explicit target outranks hydration, and an
  * arrival is not saved until the reader deliberately scrolls, pages or switches view.

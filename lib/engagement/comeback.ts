@@ -16,7 +16,7 @@
 import { addDays, startOfWeek, type LocalDate } from "@/lib/habit/dates";
 import { hijriLandmarkOf, type HijriDate } from "@/lib/notifications/ramadan";
 
-export type ComebackNoteFamily = "comebackShort" | "comeback7" | "comeback14" | "comeback30";
+type ComebackNoteFamily = "comebackShort" | "comeback7" | "comeback14" | "comeback30";
 
 /** 3.11: the sparse notes after the first week away, by the gap they fall on. */
 const LADDER_NOTES: Readonly<Record<number, ComebackNoteFamily>> = {
@@ -26,17 +26,16 @@ const LADDER_NOTES: Readonly<Record<number, ComebackNoteFamily>> = {
   21: "comeback14",
   30: "comeback30",
 };
-export const LADDER_NOTE_GAPS: readonly number[] = Object.keys(LADDER_NOTES).map(Number);
 /** Daily short notes run from gap 2 to 6. */
 const SHORT_FROM = 2;
 const SHORT_TO = 6;
 /** Landmarks run from gap 31 to the day before the stop note. */
-export const LANDMARK_FROM_GAP = 31;
+const LANDMARK_FROM_GAP = 31;
 /** 3.10: LS-8 day 119 gets the stop note; wird reminders stop after it. */
-export const STOP_GAP = 119;
+const STOP_GAP = 119;
 
 /** 8.2.12: the line a landmark day carries. */
-export type LandmarkKind = "month" | "year" | "eid" | "anniversary" | "week";
+type LandmarkKind = "month" | "year" | "eid" | "anniversary" | "week";
 export type Landmark = Readonly<{ kind: LandmarkKind; month?: number }>;
 
 export type ComebackStep =

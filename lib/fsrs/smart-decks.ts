@@ -1,6 +1,6 @@
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { enqueueSync } from "@/lib/database/sync-queue";
-import { putUserSetting, removeUserSetting, writeUserSetting } from "@/lib/database/user-settings";
+import { putUserSetting, removeUserSetting } from "@/lib/database/user-settings";
 import { createEmptyCard } from "./scheduler";
 import { reviewDueCutoff } from "./review-transition";
 import { stampsOverDeletedCards } from "./card-stamps";
@@ -268,16 +268,7 @@ export async function readSmartDeckFilter(
   );
 }
 
-export async function writeSmartDeckFilter(
-  db: AppDatabase,
-  deckId: SmartDeckId,
-  filter: BuiltInDeckFilter
-): Promise<void> {
-  const normalized = normalizeSmartDeckFilter(filter);
-  await writeUserSetting(db, smartDeckFilterKey(deckId), JSON.stringify(normalized));
-}
-
-/** writeSmartDeckFilter inside the caller's transaction, so the filter commits with the deck's other settings. */
+/** Put a smart deck's filter inside the caller's transaction, so the filter commits with the deck's other settings. */
 export async function putSmartDeckFilter(
   tx: DatabaseExecutor,
   deckId: SmartDeckId,

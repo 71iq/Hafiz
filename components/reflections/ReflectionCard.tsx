@@ -19,7 +19,7 @@ import { formatCommentDateTime, formatLocalRelativeTime, ReflectionTime } from "
 import { useDeleteReflection, useReportReflection } from "./use-reflection-actions";
 
 /** Feed cards clamp long reflections to this many lines; Read more opens the full post. */
-export const REFLECTION_CLAMP_LINES = 8;
+const REFLECTION_CLAMP_LINES = 8;
 
 type Props = {
   reflection: Reflection;

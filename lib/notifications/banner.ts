@@ -34,7 +34,7 @@ export type ReminderBanner =
     }>;
 
 /** 3.9: the banner is its own surface, with its own stored picks and 10-day rule. */
-export const BANNER_SURFACE = "banner";
+const BANNER_SURFACE = "banner";
 
 /** The banner's earlier lines (picks whose instant passed) and today's stored picks by type. */
 async function readBannerLines(

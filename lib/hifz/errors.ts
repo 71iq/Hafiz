@@ -6,23 +6,20 @@ import { removeClearedWeakSpotCards, WEAK_SPOT_ERROR_SQL, WEAK_SPOT_SESSIONS } f
 import { createId } from "@/lib/id";
 
 /** ERR-01 error types. */
-const ERROR_TYPES = [
-  "skip_word",
-  "wrong_word",
-  "added_word",
-  "harakah",
-  "skip_ayah",
-  "seam",
-  "mutashabih_drift",
-  "hesitation",
-  "tajweed",
-  "waqf_ibtida",
-] as const;
-export type RecitationErrorType = (typeof ERROR_TYPES)[number];
+export type RecitationErrorType =
+  | "skip_word"
+  | "wrong_word"
+  | "added_word"
+  | "harakah"
+  | "skip_ayah"
+  | "seam"
+  | "mutashabih_drift"
+  | "hesitation"
+  | "tajweed"
+  | "waqf_ibtida";
 
-const CORRECTIONS = ["self", "tanbih", "fath", "none"] as const;
-export type Correction = (typeof CORRECTIONS)[number];
-export type Severity = "jali" | "khafi";
+type Correction = "self" | "tanbih" | "fath" | "none";
+type Severity = "jali" | "khafi";
 
 /** Tajweed errors (lahn khafi) are a separate track and never affect hifz scheduling (4.2.1). */
 function severityOf(type: RecitationErrorType): Severity {
@@ -37,7 +34,7 @@ export function verseRef({ surah, ayah }: VerseKey): string {
 }
 
 /** Read a stored `sibling_ref`. It syncs as free text, so anything other than 's:a' reads as none. */
-export function parseVerseRef(ref: string | null): VerseKey | null {
+function parseVerseRef(ref: string | null): VerseKey | null {
   const match = ref ? /^(\d+):(\d+)$/.exec(ref) : null;
   return match ? { surah: Number(match[1]), ayah: Number(match[2]) } : null;
 }
@@ -230,14 +227,14 @@ export const DRIFT_FOLLOW_UP_SESSIONS = 3;
  * started after the drift was logged. A session has a row once it grades something, so one opened and
  * left without a grade does not use up a follow-up.
  */
-export type DriftFollowUp = Readonly<{ id: string; surah: number; ayah: number; sibling: VerseKey; sessionsSince: number }>;
+type DriftFollowUp = Readonly<{ id: string; surah: number; ayah: number; sibling: VerseKey; sessionsSince: number }>;
 
 /**
  * MUT-04, SCH-07: the drifts the next sessions still drill, oldest first. A drift dismissed as not a
  * mistake has none, and one older than the inbox window (ERR-03) has expired. Whether its inbox item is
  * still open does not matter: the pair is drilled for its three sessions either way.
  */
-export async function readDriftFollowUps(db: DatabaseExecutor, today: LocalDate): Promise<DriftFollowUp[]> {
+async function readDriftFollowUps(db: DatabaseExecutor, today: LocalDate): Promise<DriftFollowUp[]> {
   const rows = await db.getAllAsync<{ id: string; surah: number; ayah: number; sibling_ref: string; local_date: LocalDate; created_at: string }>(
     `SELECT id, surah, ayah, sibling_ref, local_date, created_at FROM recitation_errors
       WHERE type = 'mutashabih_drift' AND sibling_ref IS NOT NULL AND ayah IS NOT NULL

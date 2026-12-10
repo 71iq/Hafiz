@@ -7,7 +7,7 @@ export const TOOLBAR_TARGET = 44;
 export const TOOLBAR_GAP = 4;
 export const TOOLBAR_GUTTER = 16;
 /** Estimated room for the short current-mode label beside the wide mode switch icon. */
-export const TOOLBAR_MODE_LABEL_WIDTH = 84;
+const TOOLBAR_MODE_LABEL_WIDTH = 84;
 
 /** Width a single row of `count` targets needs, gutters included. */
 export function toolbarRowWidth(count: number): number {

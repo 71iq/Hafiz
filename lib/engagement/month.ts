@@ -17,7 +17,7 @@ import { hijriDateOf, type HijriDate } from "@/lib/notifications/ramadan";
 /** D-54: finish strong asks for 80 percent of the planned days left. */
 const FINISH_SHARE = 0.8;
 /** 8.3: {{m}} is at least 3, so finish strong is not offered with fewer planned days left. */
-export const FINISH_MIN_DAYS = 3;
+const FINISH_MIN_DAYS = 3;
 /** 8.3 home.month.close: the need is shown from 5 days. */
 export const MONTH_CLOSE_NEED = 5;
 

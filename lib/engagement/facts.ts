@@ -336,7 +336,7 @@ export type FactsInput = Readonly<{
 }>;
 
 export type Target = "today" | "yesterday";
-export type MilestoneKind = "streak" | "lifetime";
+type MilestoneKind = "streak" | "lifetime";
 export type Stake = "streak" | "grace" | "none";
 
 /** afterDeadline: what happens if the target is not met. */

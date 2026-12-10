@@ -20,7 +20,7 @@ export type MeaningLanguage = "ar" | "en";
 export type Band = 0 | 1 | 2 | 3 | 4 | 5;
 
 /** The fewest occurrences for each band, commonest first: band 0 is 70 or more, band 5 is one. */
-export const BAND_FLOORS: readonly number[] = [70, 23, 11, 4, 2, 1];
+const BAND_FLOORS: readonly number[] = [70, 23, 11, 4, 2, 1];
 export const MAX_LEVEL = 5;
 
 export type WordPosition = Readonly<{ surah: number; ayah: number; pos: number }>;

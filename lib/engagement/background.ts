@@ -40,7 +40,7 @@ export type BackgroundSteps = Readonly<{
   prune: () => Promise<unknown>;
 }>;
 
-export type BackgroundStep = keyof BackgroundSteps;
+type BackgroundStep = keyof BackgroundSteps;
 const ORDER: readonly BackgroundStep[] = [
   "pull",
   "settle",

@@ -3,7 +3,7 @@ import { stripSearchDiacritics } from "@/lib/search/highlight";
 import type { SurahSearchFields } from "@/lib/search/surah-match";
 
 /** Shortest text or root query Search runs (after removing diacritics). */
-export const MIN_SEARCH_CHARS = 2;
+const MIN_SEARCH_CHARS = 2;
 
 export type SearchQueryPlan = {
   /** A reference to offer as a "Go to" row; null for ordinary words. */

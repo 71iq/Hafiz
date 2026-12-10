@@ -1,5 +1,4 @@
 import React from "react";
-import * as ReactNative from "react-native";
 import { BackHandler, Pressable, StyleSheet, Text, View } from "react-native";
 import { act, cleanup, fireEvent, render, renderHook } from "@testing-library/react-native";
 import { NavigationContainer, NavigationIndependentTree } from "@react-navigation/native";

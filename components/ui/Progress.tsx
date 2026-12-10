@@ -9,7 +9,7 @@ type ProgressProps = ViewProps & {
   dir?: Direction;
 };
 
-export const PROGRESS_EASE_MS = 250;
+const PROGRESS_EASE_MS = 250;
 
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
 
@@ -17,7 +17,7 @@ const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
  * Eases the shown value to each new target over 250 ms (ease-out). The first frame shows the
  * target directly, and reduced motion jumps straight to every new value.
  */
-export function useEasedProgress(target: number): number {
+function useEasedProgress(target: number): number {
   const reduceMotion = useReducedMotionPreference();
   const [shown, setShown] = useState(target);
   const shownRef = useRef(target);

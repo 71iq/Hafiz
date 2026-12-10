@@ -24,8 +24,6 @@ export type AuthReturnTarget =
   | { route: "reflection-editor"; surah: number; ayahStart: number; ayahEnd: number }
   | { route: "comments"; reflectionId: string; surah?: number; ayah?: number };
 
-export type AuthReturnRoute = AuthReturnTarget["route"];
-
 /** What a caller passes to captureAuthReturn: a route name and untrusted parameters. */
 export type AuthReturnInput = { route: string; params?: Record<string, unknown> | null };
 
@@ -34,7 +32,7 @@ export type AuthReopenRequest =
   | { kind: "reflection-editor"; surah: number; ayahStart: number; ayahEnd: number }
   | { kind: "comments"; reflectionId: string; surface: "mushaf" | "feed" };
 
-export const HOME_RETURN: AuthReturnTarget = { route: "home" };
+const HOME_RETURN: AuthReturnTarget = { route: "home" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_AGE_MS = 15 * 60 * 1000;
@@ -51,7 +49,7 @@ function uuid(value: unknown): string | null {
 }
 
 /** Validates an untrusted route name and parameters. Returns null for anything not allowlisted. */
-export function parseAuthReturn(input: unknown): AuthReturnTarget | null {
+function parseAuthReturn(input: unknown): AuthReturnTarget | null {
   if (!input || typeof input !== "object") return null;
   const { route, params: rawParams } = input as { route?: unknown; params?: unknown };
   if (typeof route !== "string") return null;
@@ -343,12 +341,12 @@ function reopenFor(target: AuthReturnTarget): AuthReopenRequest | null {
   return null;
 }
 
-export type AuthReturnNavigation =
+type AuthReturnNavigation =
   | { kind: "tabs"; href: Href; deepLink?: { surah: number; ayah: number } }
   | { kind: "stack"; href: Href };
 
 /** The navigation a target resolves to. Pure, so it can be tested without a router. */
-export function resolveAuthReturn(target: AuthReturnTarget): AuthReturnNavigation {
+function resolveAuthReturn(target: AuthReturnTarget): AuthReturnNavigation {
   switch (target.route) {
     case "home":
       return { kind: "tabs", href: "/(tabs)/home" };

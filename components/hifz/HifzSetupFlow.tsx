@@ -63,7 +63,7 @@ const STEPS: readonly Step[] = ["goal", "memorized", "tracks", "meanings", "pace
 const PRESETS: readonly PlanPreset[] = ["part_time_beginner", "part_time_adult", "full_time", "maintenance", "short_surahs"];
 
 /** The wizard's column width on every screen; onboarding and Settings both open it at this width. */
-export const SETUP_MAX_WIDTH = 640;
+const SETUP_MAX_WIDTH = 640;
 /** Below this window height the framed card would be too short for its footer, so the wizard stays full height. */
 const FRAMED_MIN_HEIGHT = 520;
 /** On medium and wider windows that are tall enough, the wizard is a framed card no taller than this, so Continue stays near the options. */

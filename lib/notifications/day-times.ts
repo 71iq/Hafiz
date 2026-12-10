@@ -55,7 +55,7 @@ export type DayTimesInput = Readonly<{
 const AT_RISK_MINUTES = 21 * 60;
 const AT_RISK_AFTER_ISHA_MINUTES = 20;
 const AT_RISK_LATEST_MINUTES = 22 * 60 + 45;
-export const LATE_REMINDER_MINUTES = 23 * 60 + 15;
+const LATE_REMINDER_MINUTES = 23 * 60 + 15;
 /** NOT-08 with prayer times: quiet from Isha + 1 hour until 30 minutes before Fajr. */
 const QUIET_AFTER_ISHA_MINUTES = 60;
 const QUIET_BEFORE_FAJR_MINUTES = 30;
@@ -256,10 +256,6 @@ export type QuietNight = Readonly<{ startsAt: Date; endsAt: Date }>;
 /** 3.6: the quiet night keyed by the evening's date, from R to the next W. */
 export function quietNight(input: NightInput, date: LocalDate): QuietNight {
   return { startsAt: sleepAt(input, date), endsAt: wakeAfter(input, date) };
-}
-
-export function isInQuietNight(night: QuietNight, at: Date): boolean {
-  return at.getTime() >= night.startsAt.getTime() && at.getTime() < night.endsAt.getTime();
 }
 
 export type EveningSlotOptions = Readonly<{

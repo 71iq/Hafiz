@@ -18,7 +18,7 @@ import { PrivateNoteSheet } from "@/components/notes/PrivateNoteSheet";
 type BusyAction = "copy" | "highlight" | "remove-highlight" | "bookmark";
 
 /** "Al-Baqarah 2:255" / "البقرة ٢:٢٥٥", or a range "2:255-257" in the same surah. */
-export function selectionTitle(
+function selectionTitle(
   index: MushafIndex | null,
   isRTL: boolean,
   surah: number,

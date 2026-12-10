@@ -6,7 +6,7 @@ import { RECITERS, getReciterById, type QfReciter } from "@/lib/quran-foundation
  * Device cache of the last good remote reciter list, one per UI language. It holds names and styles
  * only, never account data or audio. The bundled list always stays available underneath it.
  */
-export const RECITER_CATALOG_KEY_PREFIX = "hafiz_reciters_v1_";
+const RECITER_CATALOG_KEY_PREFIX = "hafiz_reciters_v1_";
 export const RECITER_CATALOG_REFRESH_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_RECITERS = 500;
 
@@ -97,7 +97,7 @@ export async function refreshReciterCatalog(language: Language, now = Date.now()
   }
 }
 
-export function toSettingsReciter(reciter: QfContentReciter, language: Language): QfReciter {
+function toSettingsReciter(reciter: QfContentReciter, language: Language): QfReciter {
   const fallback = getReciterById(reciter.id);
   const translatedName = reciter.translatedName?.trim();
   const sourceName = reciter.reciterName?.trim() ?? "";

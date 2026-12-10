@@ -5,7 +5,7 @@ import { SMART_DECK_IDS } from "@/lib/fsrs/smart-decks";
 import { DEFAULT_DECK_NEW_CARD_LIMIT } from "@/lib/fsrs/types";
 import { DECLARED_WHOLE_QURAN_KEY, isFullHafiz } from "@/lib/hifz/memorized-ayahs";
 
-export { DECLARED_WHOLE_QURAN_KEY, isFullHafiz };
+export { DECLARED_WHOLE_QURAN_KEY };
 
 /**
  * Which decks make up daily study (SPEC 3.6 to 3.8). Mutashabihat and Similar tails always do,
@@ -29,7 +29,7 @@ export type DeckSwitch = "auto" | "on" | "off";
 export type SwitchableDeck = "qiraat" | "reasons";
 
 /** The deck id behind a switch, read at call time so the module loads in any import order. */
-export function switchableDeckId(deck: SwitchableDeck): string {
+function switchableDeckId(deck: SwitchableDeck): string {
   return deck === "qiraat" ? SMART_DECK_IDS.qiraat : SMART_DECK_IDS.reasonsOfRevelation;
 }
 
@@ -44,7 +44,7 @@ function parseDeckSwitch(value: string | undefined): DeckSwitch {
   return value === "on" || value === "off" ? value : "auto";
 }
 
-export function parseStudyDeckSettings(values: ReadonlyMap<string, string>): StudyDeckSettings {
+function parseStudyDeckSettings(values: ReadonlyMap<string, string>): StudyDeckSettings {
   return {
     meanings: values.get(STUDY_DECK_SETTING_KEYS.meanings) !== "false",
     qiraat: parseDeckSwitch(values.get(STUDY_DECK_SETTING_KEYS.qiraat)),
@@ -63,7 +63,7 @@ export async function readStudyDeckSettings(db: DatabaseExecutor): Promise<Study
 }
 
 /** Whether a switchable deck is on, resolving automatic. */
-export function deckSwitchOn(value: DeckSwitch, fullHafiz: boolean): boolean {
+function deckSwitchOn(value: DeckSwitch, fullHafiz: boolean): boolean {
   return value === "on" || (value === "auto" && fullHafiz);
 }
 

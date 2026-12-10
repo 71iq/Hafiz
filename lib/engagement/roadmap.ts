@@ -23,15 +23,15 @@ import { isLongTerm } from "@/lib/hifz/tiers";
 import { HIFZ_NEW_LINES_DECK_ID, LINES_PER_PAGE, juzOfPage, pagesOfJuz, parsePageUnit } from "@/lib/hifz/units";
 
 /** 6.6: the pace line looks at the last 28 days of new lines. */
-export const PACE_WINDOW_DAYS = 28;
+const PACE_WINDOW_DAYS = 28;
 /** 6.6: no pace line for a juz 104 weeks or more away. */
-export const PACE_MAX_WEEKS = 104;
+const PACE_MAX_WEEKS = 104;
 /** 6.6 Surah ready for prayer: reviewed within the last 30 days. */
-export const PRAYER_READY_DAYS = 30;
+const PRAYER_READY_DAYS = 30;
 /** MST-02's steady band. */
 const STEADY_RECALL = 0.9;
 /** The list names at most this many surahs, the shortest first, so it stays one readable line. */
-export const PRAYER_READY_MAX = 5;
+const PRAYER_READY_MAX = 5;
 
 export type RoadmapPage = Readonly<{ page: number; state: "done" | "now" | "ahead" }>;
 

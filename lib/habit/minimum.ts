@@ -36,7 +36,7 @@ export type LighterStart = Readonly<{ minimum: WirdMinimum; until: string; previ
 export const LIGHTER_START_DAYS = 7;
 
 /** The first date a lighter start covers: the day it was chosen, LIGHTER_START_DAYS before `until`'s end. */
-export function lighterStartsOn(lighter: Pick<LighterStart, "until">): string {
+function lighterStartsOn(lighter: Pick<LighterStart, "until">): string {
   return addDays(lighter.until, -(LIGHTER_START_DAYS - 1));
 }
 
@@ -83,7 +83,7 @@ const MAX_COUNTED_REVIEW_MS = 10 * 60_000;
  */
 export const STUDY_RULES_FROM = "2026-11-25";
 
-export type CardRole = "recitation" | "study" | "retention";
+type CardRole = "recitation" | "study" | "retention";
 
 /** Retention's ayah cards: bare "surah:ayah", or the legacy "mutashabihat:surah:ayah" that old logs can carry. */
 const RETENTION_CARD_ID = /^(?:mutashabihat:)?\d+:\d+$/;
@@ -93,7 +93,7 @@ const RETENTION_CARD_ID = /^(?:mutashabihat:)?\d+:\d+$/;
  * Study cards are word meanings, qira'at and reasons of revelation. Retention cards are the ayah
  * deck's; under the daily-study rules they count only when the plan reviews by ayah.
  */
-export function cardRole(cardId: string): CardRole {
+function cardRole(cardId: string): CardRole {
   if (cardId.startsWith("word:") || cardId.startsWith("qiraat:") || cardId.startsWith("asbab:")) return "study";
   if (RETENTION_CARD_ID.test(cardId)) return "retention";
   return "recitation";
@@ -107,7 +107,7 @@ export type TallyOptions = Readonly<{
 }>;
 
 /** True when a review on this local date is weighed by the daily-study rules. Undated reviews are. */
-export function underStudyRules(localDate: string | null | undefined): boolean {
+function underStudyRules(localDate: string | null | undefined): boolean {
   return !localDate || localDate >= STUDY_RULES_FROM;
 }
 

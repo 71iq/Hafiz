@@ -16,7 +16,7 @@ export const SITTING_CHIPS: readonly SittingChip[] = ["fajr", "morning", "dhuhr"
 const MORNING_MINUTES = 8 * 60;
 const EVENING_MINUTES = 20 * 60;
 /** The setup chips place a prayer sitting 20 minutes after the prayer (5.8.2). */
-export const CHIP_PRAYER_OFFSET_MINUTES = 20;
+const CHIP_PRAYER_OFFSET_MINUTES = 20;
 
 export function chipAnchor(chip: SittingChip): ReminderAnchor {
   if (chip === "morning") return { kind: "clock", minutes: MORNING_MINUTES };
@@ -58,7 +58,7 @@ const DEFAULT_REVIEW_CHIP: Readonly<Partial<Record<SittingChip, SittingChip>>> =
 };
 
 /** A prayer main uses its prayer's row whatever its offset; any other clock time can be followed by every chip. */
-export function reviewCandidates(main: ReminderAnchor): readonly SittingChip[] {
+function reviewCandidates(main: ReminderAnchor): readonly SittingChip[] {
   const chip = chipOf(main);
   return chip ? LATER_CHIPS[chip] : SITTING_CHIPS;
 }

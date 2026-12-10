@@ -68,7 +68,7 @@ export type SummaryArm = Readonly<{ experiment: string; arm: string; days: numbe
  * Home-card showings and taps, and link outcomes. The summary function and summary_submit still
  * accept version 1, which apps from 1.0.22 send.
  */
-export const SUMMARY_VERSION = 2;
+const SUMMARY_VERSION = 2;
 
 export type SummaryPayload = Readonly<{
   v: typeof SUMMARY_VERSION;
@@ -297,7 +297,7 @@ export function studyRecord(
  * So a date is final on the fourth day after it. A day kept on another device that syncs later
  * than that still reaches the server as it stood.
  */
-export const STUDY_SETTLED_AFTER_DAYS = 4;
+const STUDY_SETTLED_AFTER_DAYS = 4;
 
 /**
  * The dates still to send: from the day after the last accepted one (or the enrollment date)
@@ -316,7 +316,7 @@ export function datesToUpload(state: StudyState, today: LocalDate, limit = 14): 
 }
 
 /** 9.5: once per 30 days. The next date a summary may be sent, or null when one may be sent now. */
-export const SUMMARY_SPACING_DAYS = 30;
+const SUMMARY_SPACING_DAYS = 30;
 
 export function summaryNextDate(lastSent: LocalDate | null, today: LocalDate): LocalDate | null {
   if (!lastSent) return null;

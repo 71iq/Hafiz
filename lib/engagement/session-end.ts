@@ -60,13 +60,13 @@ export const SESSION_SURFACE = "session";
 /** 3.9: the days of session-end picks the loader reads for the 10-day rule, month-2 variety and recency. */
 export const SESSION_SPEECH_MEMORY_DAYS = 60;
 /** ETH-05: suggest rest after this much review in one session. */
-export const REST_SUGGESTION_MS = 45 * 60_000;
+const REST_SUGGESTION_MS = 45 * 60_000;
 /** 6.5: "Not now" on the goal offer holds for 14 days. */
 export const GOAL_LATER_DAYS = 14;
 /** 8.6 se.prompt.listener: weekly at most. */
-export const LISTENER_EVERY_DAYS = 7;
+const LISTENER_EVERY_DAYS = 7;
 /** 8.6 se.prompt.calendar: from lifetime day 8, once. */
-export const CALENDAR_FROM_LIFETIME = 8;
+const CALENDAR_FROM_LIFETIME = 8;
 /** 6.6 se.expect: once, between lifetime 30 and 40. */
 const EXPECT_FROM = 30;
 const EXPECT_TO = 40;
@@ -76,7 +76,7 @@ const EARN_BACK_NEED = 3;
 const NAMED_TIERS = 8;
 export { GRACE_MOMENT_KEY, KHATM_KEY } from "@/lib/engagement/missed-moments";
 
-export type SessionWirdEvent = Exclude<WirdProgressEvent, { kind: "none" }>;
+type SessionWirdEvent = Exclude<WirdProgressEvent, { kind: "none" }>;
 
 /** What a session screen passes to the session end: its strongest wird event and the overview after it. */
 export type SessionResult = Readonly<{
@@ -205,10 +205,10 @@ export function emptySessionContext(
   };
 }
 
-export type SessionLine = Readonly<{ key: string; text: string }>;
+type SessionLine = Readonly<{ key: string; text: string }>;
 
 /** 5.4: the moment that picks the clip, first match wins. */
-export type SessionMoment =
+type SessionMoment =
   | "rest"
   | "return"
   | "milestone"
@@ -224,9 +224,9 @@ export type SessionMoment =
   | "partial";
 
 /** 5.4 and 5.6 clip names. */
-export type SessionClip = "A11" | "A21" | "A07" | "A08s" | "A20" | "A08" | "A06c" | "A06" | "A06b" | "A10";
+type SessionClip = "A11" | "A21" | "A07" | "A08s" | "A20" | "A08" | "A06c" | "A06" | "A06b" | "A10";
 /** 5.5: the reward sound after practice: the drop, or the glint for the rarer rungs. */
-export type SessionSound = "drop" | "glint";
+type SessionSound = "drop" | "glint";
 export type SessionPoolClip = "A06" | "A06b";
 
 /** The engagement-log slot on the session surface that remembers the A06 pool clip (5.4 row 9). */
@@ -236,7 +236,7 @@ export const SESSION_POOL_SLOT = "clip.a06";
  * 5.4 row 9: the A06 pool plays the clip not shown last on this device. Today's stored clip stays, so
  * a reload of the same day does not swap it; without any record the parity of lifetime wird days picks.
  */
-export function sessionPoolClip(memory: SessionEndContext["poolClip"], lifetime: number): SessionPoolClip {
+function sessionPoolClip(memory: SessionEndContext["poolClip"], lifetime: number): SessionPoolClip {
   if (memory?.today === "A06" || memory?.today === "A06b") return memory.today;
   if (memory?.before === "A06") return "A06b";
   if (memory?.before === "A06b") return "A06";
@@ -244,7 +244,7 @@ export function sessionPoolClip(memory: SessionEndContext["poolClip"], lifetime:
 }
 
 /** D-55 queue order. The fade offer (D-49) is Home's (3.8 step 6, TimingOfferCard), not a session-end offer. */
-export const SESSION_OFFERS = [
+const SESSION_OFFERS = [
   "permission",
   "pace",
   "intention",
@@ -271,7 +271,7 @@ const DAY_TWO_OFFERS: readonly SessionOfferKind[] = [
 ];
 export type SessionOfferKind = (typeof SESSION_OFFERS)[number];
 
-export type SessionIntentionOption = Readonly<{ id: string; line: SessionLine }>;
+type SessionIntentionOption = Readonly<{ id: string; line: SessionLine }>;
 
 export type SessionIntention = Readonly<{
   /** se.intent.title, or null when the intention is for today (se.intent.today). */
@@ -374,12 +374,12 @@ const EMPTY_MODEL: SessionEndModel = {
 };
 
 /** 6.10, D-17: the streak is shown unless the user hid it; while the setting loads it counts as shown. */
-export function streakShownIn(result: Pick<SessionResult, "overview">): boolean {
+function streakShownIn(result: Pick<SessionResult, "overview">): boolean {
   return result.overview?.settings?.showStreak !== false;
 }
 
 /** ETH-05 and the struggle card: how the session went, by time and by Again grades. */
-export function sessionEffort(result: Pick<SessionResult, "durationMs" | "againCount" | "total">): {
+function sessionEffort(result: Pick<SessionResult, "durationMs" | "againCount" | "total">): {
   rest: boolean;
   struggle: boolean;
 } {

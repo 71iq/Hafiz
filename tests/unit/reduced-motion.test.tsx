@@ -14,7 +14,6 @@ import { act, cleanup, fireEvent, render, renderHook } from "@testing-library/re
 import { LoaderCircle } from "lucide-react-native";
 import { useReducedMotionPreference } from "@/lib/ui/reduced-motion";
 import { Skeleton, SkeletonText, SearchResultsSkeleton } from "@/components/ui/Skeleton";
-import { Sheet, SheetContent } from "@/components/ui/Sheet";
 import { ResponsiveOverlay } from "@/components/ui/ResponsiveOverlay";
 import { DropdownMenu } from "@/components/ui/DropdownMenu";
 import { Switch } from "@/components/ui/Switch";
@@ -81,14 +80,6 @@ async function assertSharesObserver(renderConsumer: () => ReturnType<typeof rend
   observer.unmount();
   expect(harness.remove).toHaveBeenCalledTimes(1);
 }
-
-const sheet = (open: boolean, onClose = jest.fn()) => (
-  <Sheet open={open} onClose={onClose}>
-    <SheetContent>
-      <Text>Selection actions</Text>
-    </SheetContent>
-  </Sheet>
-);
 
 const overlay = (
   open: boolean,
@@ -328,14 +319,6 @@ type ControlledSpec = {
 
 const CONTROLLED_SPECS: ControlledSpec[] = [
   {
-    name: "Sheet",
-    method: "spring",
-    target: (open) => (open ? 1 : 0),
-    config: (open) => ({ toValue: open ? 1 : 0, useNativeDriver: true, damping: 25, stiffness: 200 }),
-    render: (open, onClose) => sheet(open, onClose),
-    checkInitial: (view, open) => expect(view.UNSAFE_getByType(Modal).props.visible).toBe(open),
-  },
-  {
     name: "ResponsiveOverlay",
     method: "timing",
     target: (open) => (open ? 1 : 0),
@@ -431,62 +414,6 @@ describe.each(CONTROLLED_SPECS)("$name reduced-motion lifecycle", (spec) => {
     expect(animations[0].start).toHaveBeenCalledTimes(1);
     expect(cb).not.toHaveBeenCalled();
   });
-});
-
-describe("Sheet behavior", () => {
-  beforeEach(() => {
-    mockAnimated(jest.spyOn(Animated, "spring"));
-  });
-
-  it("calls onClose once per actual backdrop and Modal request without mutating controlled state", async () => {
-    const close = jest.fn();
-    const view = render(sheet(true, close));
-    await harness.resolve(true);
-    fireEvent.press(view.UNSAFE_getAllByProps({ onPress: close })[0]);
-    expect(close).toHaveBeenCalledTimes(1);
-    act(() => view.UNSAFE_getByType(Modal).props.onRequestClose());
-    expect(close).toHaveBeenCalledTimes(2);
-    expect(view.UNSAFE_getByType(Modal).props.visible).toBe(true);
-    expect(view.UNSAFE_getByType(Modal).props.animationType).toBe("none");
-    expect(view.UNSAFE_getByType(Modal).props.transparent).toBe(true);
-  });
-
-  it("preserves Modal override spread order and SheetContent classes/children", () => {
-    const close = jest.fn();
-    const override = jest.fn();
-    const modalView = render(
-      <Sheet
-        open
-        onClose={close}
-        visible={false}
-        transparent={false}
-        onRequestClose={override}
-        presentationStyle="overFullScreen"
-        hardwareAccelerated
-      >
-        <Text>Content</Text>
-      </Sheet>,
-    );
-    const props = modalView.UNSAFE_getByType(Modal).props;
-    expect(props.visible).toBe(false);
-    expect(props.transparent).toBe(false);
-    expect(props.presentationStyle).toBe("overFullScreen");
-    expect(props.hardwareAccelerated).toBe(true);
-    act(() => props.onRequestClose());
-    expect(override).toHaveBeenCalledTimes(1);
-    expect(close).not.toHaveBeenCalled();
-
-    const contentView = render(
-      <SheetContent className="custom">
-        <Text>Original child</Text>
-      </SheetContent>,
-    );
-    expect(contentView.getByText("Original child")).toBeTruthy();
-    expect(contentView.UNSAFE_getByType(View).props.className).toBe("px-6 pb-8 custom");
-  });
-
-  it("keeps the shared native listener until its final consumer leaves", () =>
-    assertSharesObserver(() => render(sheet(true))));
 });
 
 describe("ResponsiveOverlay behavior", () => {
