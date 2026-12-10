@@ -31,7 +31,6 @@ jest.mock("expo-router", () => ({
     return null;
   },
 }));
-jest.mock("expo-status-bar", () => ({ StatusBar: () => null }));
 jest.mock("@/lib/database/provider", () => ({
   useDatabase: () => mockDb,
   useDatabaseStatus: () => ({ isReady: true, progress: null, error: null }),

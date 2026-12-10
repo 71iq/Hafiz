@@ -2,7 +2,6 @@ import React, { type ReactNode } from "react";
 import { Platform } from "react-native";
 import { act, fireEvent, render as renderTree, waitFor } from "@testing-library/react-native";
 import type { Session, User } from "@supabase/supabase-js";
-import type { Control } from "react-hook-form";
 import ResetPasswordScreen from "@/app/auth/reset-password";
 import { authCommands } from "@/lib/auth/commands";
 import type { AuthOwner } from "@/lib/auth/coordinator";
@@ -94,24 +93,17 @@ jest.mock("@/components/ui/Button", () => {
   };
 });
 jest.mock("@/components/ui/FormTextField", () => {
-  const { Controller } = jest.requireActual<typeof import("react-hook-form")>("react-hook-form");
   const { TextInput } = jest.requireActual<typeof import("react-native")>("react-native");
   return {
     FormTextField: ({
-      control,
-      name,
+      value,
+      onChangeText,
       label,
     }: {
-      control: Control<{ password: string; confirmPassword: string }>;
-      name: "password" | "confirmPassword";
+      value: string;
+      onChangeText: (text: string) => void;
       label: string;
-    }) => (
-      <Controller
-        control={control}
-        name={name}
-        render={({ field }) => <TextInput accessibilityLabel={label} value={field.value} onChangeText={field.onChange} />}
-      />
-    ),
+    }) => <TextInput accessibilityLabel={label} value={value} onChangeText={onChangeText} />,
   };
 });
 

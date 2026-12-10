@@ -46,7 +46,6 @@ jest.mock("expo-router", () => {
     useNavigationContainerRef: () => ({ current: null }),
   };
 });
-jest.mock("@rn-primitives/portal", () => ({ PortalHost: () => null }));
 jest.mock("@/lib/auth/password-recovery", () => ({ PasswordRecoveryProvider: ({ children }: { children: React.ReactNode }) => children }));
 jest.mock("@/lib/database/provider", () => ({
   DatabaseProvider: ({ children }: { children: React.ReactNode }) => children,

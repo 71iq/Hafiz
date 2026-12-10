@@ -277,7 +277,7 @@ export function DropdownMenu({
               }}
               className={cn(
                 "absolute overflow-hidden rounded-2xl border py-1.5 shadow-2xl",
-                isWeb && placed && !reduceMotion && "animate-in fade-in [animation-duration:250ms]",
+                isWeb && placed && !reduceMotion && "animate-fade-in",
               )}
               style={{
                 backgroundColor: themeColors.surface,

@@ -10,7 +10,6 @@ const root = path.resolve(__dirname, "../..");
 const reactNative = createRequire(require.resolve("react-native/package.json"));
 const devtools = createRequire(reactNative.resolve("react-devtools-core/package.json"));
 const quoteDirectory = path.dirname(devtools.resolve("shell-quote/package.json"));
-const cliDirectory = path.dirname(require.resolve("supabase/package.json"));
 
 function makeCore(directory, patched) {
   fs.mkdirSync(directory, { recursive: true });
@@ -53,7 +52,6 @@ function inspect({ rootPatched, nestedPatched, blockedParent = false }) {
   );
   makeCore(path.join(modules, "react-devtools-core"), rootPatched);
   if (nestedPatched !== undefined) makeCore(path.join(owner, "node_modules/react-devtools-core"), nestedPatched);
-  fs.symlinkSync(cliDirectory, path.join(modules, "supabase"), "dir");
   const result = spawnSync(process.execPath, [source], {
     cwd: fixture,
     encoding: "utf8",
@@ -66,14 +64,7 @@ function inspect({ rootPatched, nestedPatched, blockedParent = false }) {
 
 function expectSuccess(result) {
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /installer archive API passed/);
-  const reports = path.join(result.fixture, ".refactor-baseline");
-  const completed = fs.readdirSync(reports).filter((name) => name.startsWith("security-dependencies-"));
-  assert.equal(completed.length, 1);
-  assert.equal(
-    fs.readFileSync(path.join(reports, completed[0], "output/supabase"), "utf8"),
-    "Harmless installer API fixture.\n",
-  );
+  assert.match(result.stdout, /safe quoting rejection passed/);
 }
 
 test("checks the nested React Native devtools owner despite a competing root package", () => {

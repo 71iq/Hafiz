@@ -1,7 +1,6 @@
 import React, { type ReactNode } from "react";
 import { act, cleanup, fireEvent, render } from "@testing-library/react-native";
 import type { Session } from "@supabase/supabase-js";
-import type { Control } from "react-hook-form";
 import OAuthCallbackScreen from "@/app/auth/callback";
 import ForgotPasswordScreen from "@/app/auth/forgot-password";
 import LoginScreen from "@/app/auth/login";
@@ -136,35 +135,32 @@ jest.mock("@/components/ui/Button", () => {
 });
 jest.mock("@/components/ui/FormTextField", () => {
   const React = jest.requireActual<typeof import("react")>("react");
-  const { Controller } = jest.requireActual<typeof import("react-hook-form")>("react-hook-form");
   const { Text, TextInput } = jest.requireActual<typeof import("react-native")>("react-native");
   return {
     FormTextField: ({
-      control,
       name,
+      value,
+      onChangeText,
+      onBlur,
       label,
       error,
       inputProps,
     }: {
-      control: Control<{ email: string; password: string; username: string; displayName: string }>;
-      name: "email" | "password" | "username" | "displayName";
+      name?: string;
+      value: string;
+      onChangeText: (text: string) => void;
+      onBlur?: () => void;
       label: string;
       error?: string;
-      inputProps: React.ComponentProps<typeof TextInput>;
+      inputProps?: React.ComponentProps<typeof TextInput>;
     }) => (
       <>
-        <Controller
-          control={control}
-          name={name}
-          render={({ field }) => (
-            <TextInput
-              {...inputProps}
-              accessibilityLabel={label}
-              value={field.value}
-              onChangeText={field.onChange}
-              onBlur={field.onBlur}
-            />
-          )}
+        <TextInput
+          {...inputProps}
+          accessibilityLabel={label}
+          value={value}
+          onChangeText={onChangeText}
+          onBlur={onBlur}
         />
         {error ? <Text testID={`${name}-error`}>{error}</Text> : null}
       </>

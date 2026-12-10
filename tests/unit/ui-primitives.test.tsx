@@ -25,8 +25,6 @@ import { DirectionProvider } from "@/lib/ui/direction";
 import { makeSettings, type MockSettings } from "../jest/settings";
 import { expectSource, readSource } from "../jest/source-contract";
 
-jest.unmock("@rn-primitives/slot");
-
 let mockSettings: MockSettings;
 
 jest.mock("react-native-reanimated", () => {

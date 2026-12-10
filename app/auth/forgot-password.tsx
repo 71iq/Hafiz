@@ -1,9 +1,8 @@
 import { useMemo, useState } from "react";
 import { Platform, Text, View } from "react-native";
 import { Redirect, useRouter } from "expo-router";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { useZodForm } from "@/lib/ui/use-zod-form";
 import { Mail } from "lucide-react-native";
 import { getEnabledSocialProviders, isEmailAuthFlowsEnabled } from "@/lib/auth/config";
 import { carryAuthEmail, readCarriedAuthEmail } from "@/lib/auth/form-handoff";
@@ -59,13 +58,8 @@ function ForgotPasswordFormScreen() {
   const colors = useAuthIconColors();
   const reveal = useRevealOnFocus();
 
-  const {
-    control,
-    handleSubmit,
-    getValues,
-    formState: { errors },
-  } = useForm<ForgotPasswordForm>({
-    resolver: zodResolver(schema),
+  const { field, handleSubmit, getValues } = useZodForm<ForgotPasswordForm>({
+    schema,
     defaultValues: { email: readCarriedAuthEmail() },
   });
 
@@ -139,10 +133,8 @@ function ForgotPasswordFormScreen() {
       <AuthFormNotice message={formError.message} dir={dir} />
 
       <FormTextField
-        control={control}
-        name="email"
+        {...field("email")}
         label={s.authEmail}
-        error={errors.email?.message}
         dir={dir}
         inputProps={{
           placeholder: s.authEmailPlaceholder,

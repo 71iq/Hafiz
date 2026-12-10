@@ -1,5 +1,5 @@
 import { useEffect, useMemo, type ReactNode } from "react";
-import { Platform, View } from "react-native";
+import { Platform, StatusBar, View } from "react-native";
 import { Tabs, usePathname } from "expo-router";
 import { House, BookOpen, BarChart3, Settings, Trophy, MessageSquare, BookMarked } from "lucide-react-native";
 import { useDatabaseStatus } from "@/lib/database/provider";
@@ -15,7 +15,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { OfflineBanner } from "@/components/ui/OfflineBanner";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import { ChromeProvider, useChrome } from "@/lib/ui/chrome";
-import { StatusBar } from "expo-status-bar";
 import { isSearchShortcut, openSearch } from "@/lib/navigation/search-launcher";
 
 /**
@@ -76,14 +75,14 @@ export const unstable_settings = {
 };
 
 function TabsWithStrings() {
-  const { isDark, isRTL, uiLanguage, themeSurface } = useSettings();
+  const { isDark, isRTL, uiLanguage } = useSettings();
   const { immersive } = useChrome();
   const s = useStrings();
   useSearchShortcut();
 
   return (
     <View style={{ flex: 1, direction: isRTL ? "rtl" : "ltr" }}>
-      <StatusBar style={isDark ? "light" : "dark"} backgroundColor={themeSurface} />
+      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} />
       {!immersive && <OfflineBanner uiLanguage={uiLanguage} />}
       <Tabs
         // Android Back from a tab returns to Home, then leaves the app. The hidden index route only

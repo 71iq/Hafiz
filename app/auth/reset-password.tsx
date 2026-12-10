@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
 import { Redirect, useRouter, useNavigation } from "expo-router";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { useZodForm } from "@/lib/ui/use-zod-form";
 import { Eye, EyeOff, Lock } from "lucide-react-native";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import { isEmailAuthFlowsEnabled } from "@/lib/auth/config";
@@ -114,12 +113,8 @@ function ResetPasswordFormScreen() {
   const configured = isSupabaseConfigured();
   const confirmPasswordRef = useRef<TextInput>(null);
 
-  const {
-    control,
-    handleSubmit,
-    formState: { errors },
-  } = useForm<ResetPasswordForm>({
-    resolver: zodResolver(schema),
+  const { field, handleSubmit } = useZodForm<ResetPasswordForm>({
+    schema,
     defaultValues: { password: "", confirmPassword: "" },
   });
 
@@ -155,10 +150,8 @@ function ResetPasswordFormScreen() {
         <AuthFormNotice message={message} tone={messageType} dir={dir} action={requestNewLink} />
 
         <FormTextField
-          control={control}
-          name="password"
+          {...field("password")}
           label={s.authNewPassword}
-          error={errors.password?.message}
           hint={s.authPasswordMinHint}
           dir={dir}
           inputProps={{
@@ -190,10 +183,8 @@ function ResetPasswordFormScreen() {
         <View className="h-4" />
 
         <FormTextField
-          control={control}
-          name="confirmPassword"
+          {...field("confirmPassword")}
           label={s.authConfirmPassword}
-          error={errors.confirmPassword?.message}
           dir={dir}
           inputRef={confirmPasswordRef}
           inputProps={{

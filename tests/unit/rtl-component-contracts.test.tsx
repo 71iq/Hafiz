@@ -1,6 +1,5 @@
 import React from "react";
 import { StyleSheet, Text as RNText, View } from "react-native";
-import { useForm } from "react-hook-form";
 import { fireEvent, render } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AchievementProgressBar } from "@/components/achievements/AchievementProgressBar";
@@ -80,8 +79,16 @@ function findAncestorByStyleValue(node: RtlTestNode, key: string, value: unknown
 }
 
 function TestFormTextField({ dir = "rtl" as const, error = "Required" }) {
-  const { control } = useForm<{ email: string }>({ defaultValues: { email: "hafiz@example.com" } });
-  return <FormTextField control={control} name="email" label="Email" error={error} dir={dir} inputProps={{ testID: "form-email-input" }} />;
+  return (
+    <FormTextField
+      value="hafiz@example.com"
+      onChangeText={() => {}}
+      label="Email"
+      error={error}
+      dir={dir}
+      inputProps={{ testID: "form-email-input" }}
+    />
+  );
 }
 
 describe("RTL component contracts", () => {

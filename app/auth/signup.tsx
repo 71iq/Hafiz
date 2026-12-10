@@ -1,9 +1,8 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
 import { Redirect, useFocusEffect, useRouter } from "expo-router";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { useZodForm } from "@/lib/ui/use-zod-form";
 import { Eye, EyeOff, Lock, Mail, User, UserRound } from "lucide-react-native";
 import { isEmailAuthFlowsEnabled } from "@/lib/auth/config";
 import { carryAuthEmail, readCarriedAuthEmail } from "@/lib/auth/form-handoff";
@@ -79,13 +78,8 @@ function SignupFormScreen() {
   const displayNameRef = useRef<TextInput>(null);
   const passwordRef = useRef<TextInput>(null);
 
-  const {
-    control,
-    handleSubmit,
-    getValues,
-    formState: { errors },
-  } = useForm<SignupForm>({
-    resolver: zodResolver(schema),
+  const { field, handleSubmit, getValues } = useZodForm<SignupForm>({
+    schema,
     defaultValues: { email: readCarriedAuthEmail(), password: "", username: "", displayName: "" },
   });
 
@@ -196,10 +190,8 @@ function SignupFormScreen() {
       <AuthFormNotice message={formError.message} dir={dir} />
 
       <FormTextField
-        control={control}
-        name="email"
+        {...field("email")}
         label={s.authEmail}
-        error={errors.email?.message}
         dir={dir}
         inputProps={{
           placeholder: s.authEmailPlaceholder,
@@ -220,10 +212,8 @@ function SignupFormScreen() {
       <View className="h-4" />
 
       <FormTextField
-        control={control}
-        name="username"
+        {...field("username")}
         label={s.authUsername}
-        error={errors.username?.message}
         hint={s.authUsernameHint}
         dir={dir}
         inputRef={usernameRef}
@@ -244,10 +234,8 @@ function SignupFormScreen() {
       <View className="h-4" />
 
       <FormTextField
-        control={control}
-        name="displayName"
+        {...field("displayName")}
         label={s.authDisplayNameOptional}
-        error={errors.displayName?.message}
         hint={s.authDisplayNameHelp}
         dir={dir}
         inputRef={displayNameRef}
@@ -265,10 +253,8 @@ function SignupFormScreen() {
       <View className="h-4" />
 
       <FormTextField
-        control={control}
-        name="password"
+        {...field("password")}
         label={s.authPassword}
-        error={errors.password?.message}
         hint={s.authPasswordMinHint}
         dir={dir}
         inputRef={passwordRef}

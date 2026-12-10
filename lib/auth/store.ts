@@ -1,4 +1,4 @@
-import { create } from "zustand";
+import { useCallback, useSyncExternalStore } from "react";
 import { getAuthSessionIdentity } from "@/lib/auth/session-identity";
 import type { AuthOwner, AuthCommandResult } from "@/lib/auth/coordinator";
 import { authCommands, observeAuthSession, canRestoreAuthSession, canCompleteAuthRecovery } from "@/lib/auth/commands";
@@ -26,6 +26,67 @@ import { clearAuthReturn } from "@/lib/auth/return-origin";
 import { subscribeSyncCompleted, subscribeSyncQueued } from "@/lib/sync/events";
 
 type AuthStore = AuthState & AuthActions;
+
+type StoreListener<T> = (state: T, previousState: T) => void;
+type StoreSetter<T> = (
+  partial: Partial<T> | ((state: T) => Partial<T> | T),
+  replace?: boolean,
+) => void;
+
+type BoundStore<T> = {
+  (): T;
+  <U>(selector: (state: T) => U): U;
+  getState: () => T;
+  getInitialState: () => T;
+  setState: StoreSetter<T>;
+  subscribe: (listener: StoreListener<T>) => () => void;
+};
+
+const identity = <T,>(value: T): T => value;
+
+function createStore<T extends object>(
+  initializer: (set: StoreSetter<T>, get: () => T) => T,
+): BoundStore<T> {
+  let state: T;
+  const listeners = new Set<StoreListener<T>>();
+  const setState: StoreSetter<T> = (partial, replace) => {
+    const nextState = typeof partial === "function" ? partial(state) : partial;
+    if (!Object.is(nextState, state)) {
+      const previousState = state;
+      state =
+        replace || typeof nextState !== "object" || nextState === null
+          ? (nextState as T)
+          : Object.assign({}, state, nextState);
+      listeners.forEach((listener) => listener(state, previousState));
+    }
+  };
+  const getState = () => state;
+  const getInitialState = () => initialState;
+  const subscribe = (listener: StoreListener<T>) => {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  };
+  const initialState = (state = initializer(setState, getState));
+
+  function useBoundStore(): T;
+  function useBoundStore<U>(selector: (state: T) => U): U;
+  function useBoundStore<U = T>(selector: (state: T) => U = identity as (state: T) => U): U {
+    return useSyncExternalStore(
+      subscribe,
+      useCallback(() => selector(getState()), [selector]),
+      useCallback(() => selector(getInitialState()), [selector]),
+    );
+  }
+
+  return Object.assign(useBoundStore, {
+    getState,
+    getInitialState,
+    setState,
+    subscribe,
+  });
+}
 
 let profileOwnerGeneration = 0;
 let authInitialization: Promise<void> | undefined;
@@ -289,7 +350,7 @@ export function finishPasswordRecovery(owner: AuthOwner) {
   );
 }
 
-export const useAuthStore = create<AuthStore>((set, get) => ({
+export const useAuthStore = createStore<AuthStore>((set, get) => ({
   // ─── State ──────────────────────────────────────────────────
   session: null,
   user: null,

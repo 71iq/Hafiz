@@ -18,10 +18,9 @@ import { resolveStudy, studyStepHref } from "@/lib/study/resolve";
 import { useSettings } from "@/lib/settings/context";
 import { SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
 import { useRouter, type Href } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import { ArrowLeft, ArrowRight, Languages } from "lucide-react-native";
 import React, { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Platform, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Platform, Pressable, ScrollView, StatusBar, Text, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 /**
@@ -220,7 +219,7 @@ function OnboardingInner() {
   if (setupPlan !== null && !setupCompleted) {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: themeColors.surface }}>
-        <StatusBar style={isDark ? "light" : "dark"} backgroundColor={themeColors.surface} />
+        <StatusBar barStyle={isDark ? "light-content" : "dark-content"} />
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 16, paddingHorizontal: 24 }}>
           {errorText(s.onboardingSaveFailed)}
           <Pressable
@@ -254,7 +253,7 @@ function OnboardingInner() {
   if (profile !== null && setupPlan !== null) {
     return (
       <>
-        <StatusBar style={isDark ? "light" : "dark"} backgroundColor={themeColors.surface} />
+        <StatusBar barStyle={isDark ? "light-content" : "dark-content"} />
         <OnboardingSetupStep
           db={db}
           plan={setupPlan}
@@ -272,7 +271,7 @@ function OnboardingInner() {
   if (profile !== null) {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: themeColors.surface }}>
-        <StatusBar style={isDark ? "light" : "dark"} backgroundColor={themeColors.surface} />
+        <StatusBar barStyle={isDark ? "light-content" : "dark-content"} />
         {/* The flow owns its width and its framed card on wide screens, the same as in Settings. */}
         <HifzSetupFlow
           db={db}
@@ -292,7 +291,7 @@ function OnboardingInner() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: themeColors.surface }}>
-      <StatusBar style={isDark ? "light" : "dark"} backgroundColor={themeColors.surface} />
+      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} />
       <ScrollView
         style={{ flex: 1, backgroundColor: themeColors.surface }}
         contentContainerStyle={{ flexGrow: 1, direction: physicalDirection, alignItems: "center" }}

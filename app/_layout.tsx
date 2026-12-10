@@ -12,7 +12,6 @@ import { AppState, Platform } from "react-native";
 import { firstVisitEndTracker, recordFirstVisit, recordFirstVisitEnd } from "@/lib/engagement/onboarding";
 import { useEffect, useState } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { PortalHost } from "@rn-primitives/portal";
 import { DatabaseProvider, useDatabaseStatus } from "@/lib/database/provider";
 import { UI_FONTS, loadUiFontsWeb } from "@/lib/fonts/ui-fonts";
 import { useAuthStore } from "@/lib/auth/store";
@@ -248,7 +247,6 @@ export default function RootLayout() {
                     />
                   </Stack>
                 </NavigationTheme>
-                <PortalHost />
               </AudioProviderBoundary>
             </DatabaseNoticeBoundary>
           </SettingsProvider>

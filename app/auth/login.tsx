@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, TextInput, useWindowDimensions, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { useZodForm } from "@/lib/ui/use-zod-form";
 import { Eye, EyeOff, Lock, Mail } from "lucide-react-native";
 import { useAuthStore } from "@/lib/auth/store";
 import { getEnabledSocialProviders, isEmailAuthFlowsEnabled } from "@/lib/auth/config";
@@ -78,13 +77,8 @@ export default function LoginScreen() {
   const reveal = useRevealOnFocus();
   const passwordRef = useRef<TextInput>(null);
 
-  const {
-    control,
-    handleSubmit,
-    getValues,
-    formState: { errors },
-  } = useForm<LoginForm>({
-    resolver: zodResolver(schema),
+  const { field, handleSubmit, getValues } = useZodForm<LoginForm>({
+    schema,
     defaultValues: { email: readCarriedAuthEmail(), password: "" },
   });
 
@@ -160,10 +154,8 @@ export default function LoginScreen() {
       {resendState === "sent" ? <AuthFormNotice message={s.authConfirmationResent} tone="success" dir={dir} /> : null}
 
       <FormTextField
-        control={control}
-        name="email"
+        {...field("email")}
         label={s.authEmail}
-        error={errors.email?.message}
         dir={dir}
         inputProps={{
           placeholder: s.authEmailPlaceholder,
@@ -186,10 +178,8 @@ export default function LoginScreen() {
       <View className="h-4" />
 
       <FormTextField
-        control={control}
-        name="password"
+        {...field("password")}
         label={s.authPassword}
-        error={errors.password?.message}
         dir={dir}
         inputRef={passwordRef}
         inputProps={{
