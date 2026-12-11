@@ -35,6 +35,9 @@ const RN_TS_TEST_PATTERNS = [
   "utils-and-helpers\\.test\\.ts$",
 ];
 
+const expoBabelTransform = expoPreset.transform["\\.[jt]sx?$"];
+const expoBabelOptions = Array.isArray(expoBabelTransform) ? expoBabelTransform[1] : undefined;
+
 module.exports = {
   // Keep top-level modulePathIgnorePatterns for scripts/tests/jest-config.test.cjs and root discovery.
   modulePathIgnorePatterns,
@@ -48,7 +51,7 @@ module.exports = {
       resolver: expoPreset.resolver,
       testEnvironment: "<rootDir>/tests/jest/fast-env.cjs",
       setupFilesAfterEnv: ["<rootDir>/tests/jest/setup-node.ts"],
-      transform: { "\\.[jt]sx?$": "babel-jest" },
+      transform: { "\\.[jt]sx?$": "<rootDir>/tests/jest/fast-babel-transformer.cjs" },
       transformIgnorePatterns,
       moduleNameMapper,
       modulePathIgnorePatterns,
@@ -60,7 +63,13 @@ module.exports = {
       preset: "jest-expo",
       testEnvironment: "<rootDir>/tests/jest/fast-env.cjs",
       transformIgnorePatterns,
-      transform: { "\\.riv$": "react-native/jest/assetFileTransformer.js" },
+      transform: {
+        ...expoPreset.transform,
+        "\\.[jt]sx?$": expoBabelOptions
+          ? ["<rootDir>/tests/jest/fast-babel-transformer.cjs", expoBabelOptions]
+          : "<rootDir>/tests/jest/fast-babel-transformer.cjs",
+        "\\.riv$": "react-native/jest/assetFileTransformer.js",
+      },
       moduleNameMapper,
       modulePathIgnorePatterns,
       setupFilesAfterEnv: ["<rootDir>/tests/jest/setup.ts"],

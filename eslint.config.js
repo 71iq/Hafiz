@@ -4,6 +4,7 @@ const reactHooks = require("eslint-plugin-react-hooks");
 
 const nodeGlobals = {
   __dirname: "readonly",
+  __filename: "readonly",
   Buffer: "readonly",
   console: "readonly",
   exports: "readonly",
@@ -95,7 +96,7 @@ module.exports = defineConfig([
     },
   },
   {
-    files: ["*.config.js", "scripts/**/*.{js,mjs,cjs}"],
+    files: ["*.config.js", "scripts/**/*.{js,mjs,cjs}", "tests/jest/*.cjs"],
     languageOptions: {
       globals: nodeGlobals,
     },
