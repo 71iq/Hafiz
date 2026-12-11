@@ -9,6 +9,7 @@ import { PrivateNoteSheet } from "@/components/notes/PrivateNoteSheet";
 import { OverlayBody, OverlayHeader, ResponsiveSheet } from "@/components/ui/ResponsiveOverlay";
 import { useDatabase } from "@/lib/database/provider";
 import { useSettings } from "@/lib/settings/context";
+import { subscribeSyncCompleted, syncChangedLocalData } from "@/lib/sync/events";
 import { interpolate, useStrings } from "@/lib/i18n/useStrings";
 import { useOpenMushaf } from "@/lib/navigation/open-mushaf";
 import { formatAyahRef as formatQuranAyahRef, toArabicNumber } from "@/lib/arabic";
@@ -64,12 +65,28 @@ export function ProfileNotesManager() {
   const [focusSearch, setFocusSearch] = useState(false);
   const origin = useRef<NoteActionOrigin>("preview");
   const editSaved = useRef(false);
+  const deleteBusyRef = useRef(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const isPhone = width < SIDEBAR_BREAKPOINT;
   const maxOverlayHeight = Math.min(height - (isPhone ? 12 : 48), isPhone ? height * 0.94 : 720);
 
   const refreshNotes = useCallback(() => {
     setReloadToken((token) => token + 1);
   }, []);
+
+  useEffect(
+    () =>
+      subscribeSyncCompleted((summary) => {
+        if (syncChangedLocalData(summary)) refreshNotes();
+      }),
+    [refreshNotes],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -135,22 +152,25 @@ export function ProfileNotesManager() {
   }, []);
 
   const confirmDelete = useCallback(async () => {
-    if (!deletingNote || deleteBusy) return;
+    if (!deletingNote || deleteBusyRef.current) return;
+    deleteBusyRef.current = true;
     setDeleteBusy(true);
     setDeleteError(null);
     try {
       await deletePrivateNote(db, deletingNote.id);
+      if (!mountedRef.current) return;
       setDeletingNote(null);
       refreshNotes();
       reopenListIfStarted();
     } catch (e) {
       // The dialog stays open with the note and the error; its button becomes Try again.
       console.warn("[ProfileNotesManager] note delete failed:", e);
-      setDeleteError(s.notesDeleteFailed);
+      if (mountedRef.current) setDeleteError(s.notesDeleteFailed);
     } finally {
-      setDeleteBusy(false);
+      deleteBusyRef.current = false;
+      if (mountedRef.current) setDeleteBusy(false);
     }
-  }, [db, deleteBusy, deletingNote, refreshNotes, reopenListIfStarted, s.notesDeleteFailed]);
+  }, [db, deletingNote, refreshNotes, reopenListIfStarted, s.notesDeleteFailed]);
 
   const openMushaf = useOpenMushaf();
   const openAyah = useCallback(

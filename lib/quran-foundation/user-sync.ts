@@ -116,6 +116,24 @@ export async function getPendingQfSyncCount(db: DatabaseExecutor): Promise<numbe
   return row?.count ?? 0;
 }
 
+// Serialize Quran Foundation sync runs per database so automatic background sync and manual/initial
+// sync never read the same qf_sync_queue rows or enqueue initial local rows concurrently.
+const qfSyncChains = new WeakMap<AppDatabase, Promise<unknown>>();
+
+function serializeQfSync<T>(db: AppDatabase, work: () => Promise<T>): Promise<T> {
+  const previous = qfSyncChains.get(db) ?? Promise.resolve();
+  const run = previous.then(work);
+  const settled = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  qfSyncChains.set(db, settled);
+  void settled.then(() => {
+    if (qfSyncChains.get(db) === settled) qfSyncChains.delete(db);
+  });
+  return run;
+}
+
 async function runInitialSyncSequence(owner: QfSyncOwner, db: AppDatabase): Promise<QfSyncResult> {
   const firstPull = await pullQfRemoteChanges(owner, db);
   owner.requireCurrent();
@@ -137,38 +155,44 @@ export async function runInitialQfUserSync(
   const owner = initiatingOwner === undefined ? captureQfSyncOwner() : initiatingOwner;
   if (!owner) return { status: "not_connected", pushed: 0, pulled: 0 };
   owner.requireCurrent();
-  const connection = await getQfSyncConnectionState(owner);
-  owner.requireCurrent();
-  if (connection !== "connected") return { status: connection, pushed: 0, pulled: 0 };
-  return runInitialSyncSequence(owner, db);
+  return serializeQfSync(db, async () => {
+    owner.requireCurrent();
+    const connection = await getQfSyncConnectionState(owner);
+    owner.requireCurrent();
+    if (connection !== "connected") return { status: connection, pushed: 0, pulled: 0 };
+    return runInitialSyncSequence(owner, db);
+  });
 }
 
 export async function fullQfUserSync(db: AppDatabase): Promise<QfSyncResult> {
   const owner = captureQfSyncOwner();
   if (!owner) return { status: "not_connected", pushed: 0, pulled: 0 };
-  const connection = await getQfSyncConnectionState(owner);
-  owner.requireCurrent();
-  if (connection !== "connected") return { status: connection, pushed: 0, pulled: 0 };
-  const needsInitial = await needsInitialLocalEnqueue(owner, db);
-  owner.requireCurrent();
-  let result: QfSyncResult;
-  if (needsInitial) {
-    result = await runInitialSyncSequence(owner, db);
-  } else {
-    const pushed = await pushQfSyncQueue(owner, db);
+  return serializeQfSync(db, async () => {
     owner.requireCurrent();
-    const pulled = await pullQfRemoteChanges(owner, db);
+    const connection = await getQfSyncConnectionState(owner);
     owner.requireCurrent();
-    result = await readQfSyncResult(owner, db, pushed, pulled);
-  }
-  owner.requireCurrent();
-  if (result.status === "synced") {
-    await db.runAsync("INSERT OR REPLACE INTO user_settings (key, value) VALUES ('qf_last_sync_at', ?)", [
-      new Date().toISOString(),
-    ]);
+    if (connection !== "connected") return { status: connection, pushed: 0, pulled: 0 };
+    const needsInitial = await needsInitialLocalEnqueue(owner, db);
     owner.requireCurrent();
-  }
-  return result;
+    let result: QfSyncResult;
+    if (needsInitial) {
+      result = await runInitialSyncSequence(owner, db);
+    } else {
+      const pushed = await pushQfSyncQueue(owner, db);
+      owner.requireCurrent();
+      const pulled = await pullQfRemoteChanges(owner, db);
+      owner.requireCurrent();
+      result = await readQfSyncResult(owner, db, pushed, pulled);
+    }
+    owner.requireCurrent();
+    if (result.status === "synced") {
+      await db.runAsync("INSERT OR REPLACE INTO user_settings (key, value) VALUES ('qf_last_sync_at', ?)", [
+        new Date().toISOString(),
+      ]);
+      owner.requireCurrent();
+    }
+    return result;
+  });
 }
 
 async function readQfSyncResult(

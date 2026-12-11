@@ -329,4 +329,54 @@ describe("periodic background work & replan locking (3.13, D-19, GR1-02)", () =>
     finishHung();
     await hung;
   });
+
+  it("holds the Web Lock across overlapping same-owner calls until the last one finishes", async () => {
+    const locks = (globalThis as unknown as { navigator: { locks: WebLockManager } }).navigator.locks;
+    const order: string[] = [];
+    let finishFirst!: () => void;
+    let finishSecond!: () => void;
+
+    const first = withEngagementLockWaiting(
+      store.db,
+      "foreground:tab1",
+      async () => {
+        order.push("tab1-a start");
+        await new Promise<void>((res) => (finishFirst = res));
+        order.push("tab1-a end");
+      },
+      { webLocks: locks },
+    );
+    await new Promise((res) => setTimeout(res, 0));
+
+    const second = withEngagementLockWaiting(
+      store.db,
+      "foreground:tab1",
+      async () => {
+        order.push("tab1-b start");
+        await new Promise<void>((res) => (finishSecond = res));
+        order.push("tab1-b end");
+      },
+      { webLocks: locks },
+    );
+    await new Promise((res) => setTimeout(res, 0));
+
+    const otherTab = withEngagementLockWaiting(
+      store.db,
+      "foreground:tab2",
+      async () => {
+        order.push("tab2");
+      },
+      { webLocks: locks },
+    );
+
+    finishFirst();
+    await first;
+    await new Promise((res) => setTimeout(res, 10));
+    // tab1-b still holds the shared Web Lock, so tab2 must still wait.
+    expect(order).toEqual(["tab1-a start", "tab1-b start", "tab1-a end"]);
+
+    finishSecond();
+    await Promise.all([second, otherTab]);
+    expect(order).toEqual(["tab1-a start", "tab1-b start", "tab1-a end", "tab1-b end", "tab2"]);
+  });
 });

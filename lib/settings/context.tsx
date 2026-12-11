@@ -592,12 +592,19 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     values.preferredQuranFont === "qcf2" && classicDownloadState !== "ready" ? "v4" : values.preferredQuranFont;
   const fontIntent = useRef(0);
   const classicDownload = useRef<Promise<void> | null>(null);
-  useEffect(
-    () => () => {
+  const translationRequest = useRef(0);
+  const translationLoadingRef = useRef(false);
+  const mountedRef = useRef(true);
+  const dbRef = useRef(db);
+  dbRef.current = db;
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
       fontIntent.current++;
-    },
-    [],
-  );
+      translationRequest.current++;
+    };
+  }, []);
 
   // Per-key write generations: a failed write reverts only if no newer choice was made since (C03).
   const writeGenerations = useRef(new Map<string, number>());
@@ -673,14 +680,22 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
           await writeSetting(db, "translation_language", nextTranslationLanguage);
         }
         if (nextTranslationLanguage !== DEFAULT_LANGUAGE && saved.translation_active_lang !== nextTranslationLanguage) {
+          const request = ++translationRequest.current;
+          const isLatest = () => !cancelled && mountedRef.current && translationRequest.current === request;
+          translationLoadingRef.current = true;
           setIsTranslationLoading(true);
           try {
-            await importTranslation(db, nextTranslationLanguage);
-            await writeSetting(db, "translation_active_lang", nextTranslationLanguage);
+            await importTranslation(db, nextTranslationLanguage, { shouldContinue: isLatest });
+            if (isLatest()) await writeSetting(db, "translation_active_lang", nextTranslationLanguage);
           } catch (e) {
-            console.warn("[Settings] Failed to re-import translation:", e);
+            if (!(e instanceof TranslationImportCancelled)) {
+              console.warn("[Settings] Failed to re-import translation:", e);
+            }
           } finally {
-            setIsTranslationLoading(false);
+            if (isLatest()) {
+              translationLoadingRef.current = false;
+              setIsTranslationLoading(false);
+            }
           }
         }
       } catch (err) {
@@ -712,7 +727,8 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const nativeWindScheme = isDark ? "dark" : "light";
 
   useEffect(() => {
-    requestAnimationFrame(() => setColorScheme(nativeWindScheme));
+    const frame = requestAnimationFrame(() => setColorScheme(nativeWindScheme));
+    return () => cancelAnimationFrame(frame);
   }, [nativeWindScheme, setColorScheme]);
 
   useEffect(() => {
@@ -756,6 +772,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       writeSetting(db, key, value).then(
         () => {
           settle();
+          if (!mountedRef.current || dbRef.current !== db) return;
           if (restore) committedRestore.current.set(key, restore);
           onCommitted?.();
           if (writeGenerations.current.get(key) === generation) onSuccess?.();
@@ -763,6 +780,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
         () => {
           settle();
           console.warn(`[Settings] Failed to save ${key}`);
+          if (!mountedRef.current || dbRef.current !== db) return;
           if (writeGenerations.current.get(key) !== generation) return;
           (committedRestore.current.get(key) ?? onFailure)?.();
           emitSettingSaveFailed(key);
@@ -789,10 +807,9 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
 
   const writeField = useCallback(
     <K extends keyof SettingsValues>(field: K, key: string, next: SettingsValues[K]) => {
-      patchValues({ [field]: next } as Partial<SettingsValues>);
-      writeSetting(db, key, String(next)).catch(console.warn);
+      commitField(field, key, next);
     },
-    [db, patchValues],
+    [commitField],
   );
 
   const setFontSizeIndex = useCallback(
@@ -832,10 +849,14 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       if (style === "qcf2" && !classicInstalled()) {
         if (!classicDownload.current) {
           setClassicDownloadState(0);
-          classicDownload.current = downloadClassic(setClassicDownloadState)
-            .then(() => setClassicDownloadState("ready"))
+          classicDownload.current = downloadClassic((progress) => {
+            if (mountedRef.current) setClassicDownloadState(progress);
+          })
+            .then(() => {
+              if (mountedRef.current) setClassicDownloadState("ready");
+            })
             .catch((error: unknown) => {
-              setClassicDownloadState("failed");
+              if (mountedRef.current) setClassicDownloadState("failed");
               throw error;
             })
             .finally(() => {
@@ -881,20 +902,24 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
 
   const setShowTafseer = useCallback((show: boolean) => writeField("showTafseer", "show_tafseer", show), [writeField]);
 
-  const translationRequest = useRef(0);
   const setTranslationLanguage = useCallback(
     async (code: string, options: { isCurrent?: () => boolean } = {}) => {
-      if (code === values.translationLanguage) return;
+      // Re-selecting the current language while another import is still running cancels that import.
+      if (code === latestValues.current.translationLanguage && !translationLoadingRef.current) return;
       if (!db) throw new Error("Database not initialized");
       const request = ++translationRequest.current;
+      const isLatest = () => mountedRef.current && translationRequest.current === request;
       if (code === DEFAULT_LANGUAGE) {
         // English reads its own bundled table, so it never waits for an import in progress.
+        translationLoadingRef.current = false;
         setIsTranslationLoading(false);
-        patchValues({ translationLanguage: code });
-        await writeSetting(db, "translation_language", code);
+        if (code !== latestValues.current.translationLanguage) {
+          patchValues({ translationLanguage: code });
+          await writeSetting(db, "translation_language", code);
+        }
         return;
       }
-      const isLatest = () => translationRequest.current === request;
+      translationLoadingRef.current = true;
       setIsTranslationLoading(true);
       try {
         await importTranslation(db, code, {
@@ -911,10 +936,13 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
         if (!(e instanceof TranslationImportCancelled)) console.warn("[Settings] Failed to import translation:", e);
         throw e;
       } finally {
-        if (isLatest()) setIsTranslationLoading(false);
+        if (isLatest()) {
+          translationLoadingRef.current = false;
+          setIsTranslationLoading(false);
+        }
       }
     },
-    [db, patchValues, values.translationLanguage],
+    [db, patchValues],
   );
 
   const setTafseerSource = useCallback(

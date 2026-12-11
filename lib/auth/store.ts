@@ -59,7 +59,7 @@ function createStore<T extends object>(
         replace || typeof nextState !== "object" || nextState === null
           ? (nextState as T)
           : Object.assign({}, state, nextState);
-      listeners.forEach((listener) => listener(state, previousState));
+      for (const listener of [...listeners]) listener(state, previousState);
     }
   };
   const getState = () => state;
@@ -382,7 +382,7 @@ async function runEmailAuthRequest(
     const { error } = await action();
     if (error) throw error;
   } catch (err) {
-    set({ error: errorMessage(err) ?? null });
+    if (loading.isCurrent()) set({ error: errorMessage(err) ?? null });
     throw err;
   } finally {
     loading.finish();

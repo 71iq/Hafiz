@@ -48,7 +48,7 @@ import {
   type DefaultDeckProgressItem,
   type ProfileSurahProgress,
 } from "@/lib/profile/progress";
-import { subscribeSyncCompleted } from "@/lib/sync/events";
+import { subscribeSyncCompleted, syncChangedLocalData } from "@/lib/sync/events";
 import { resolveStudy } from "@/lib/study/resolve";
 import { manropeStyle, mirroredRowStyle as mirroredFlexRow } from "@/lib/ui/direction";
 import { errorIconColor } from "@/lib/ui/theme-icons";
@@ -90,6 +90,12 @@ export default function ProgressScreen() {
   const [longTerm, setLongTerm] = useState<LongTermProgress | null>(null);
   const latestLoad = useRef(0);
   const focused = useRef(false);
+  useEffect(
+    () => () => {
+      latestLoad.current += 1;
+    },
+    [],
+  );
   /**
    * The empty state's start: the resolver's next step (SPEC 3.1), or Home when nothing is left. A
    * second press while it resolves opens nothing more; leaving and returning to Progress allows another.
@@ -198,8 +204,8 @@ export default function ProgressScreen() {
   useEffect(() => subscribeReviewActivity(reloadIfFocused), [reloadIfFocused]);
   useEffect(
     () =>
-      subscribeSyncCompleted(({ pulled }) => {
-        if (pulled > 0) reloadIfFocused();
+      subscribeSyncCompleted((summary) => {
+        if (syncChangedLocalData(summary)) reloadIfFocused();
       }),
     [reloadIfFocused],
   );

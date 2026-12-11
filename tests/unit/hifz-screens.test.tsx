@@ -1491,6 +1491,37 @@ describe("new memorization screen: repetitions, saves, guards, second looks and 
 
       await finishLesson({ secondLookAt: null }, 3);
       expect(screen.getByText(s.hifzMemorizeDonePartial)).toBeTruthy();
+      screen.unmount();
+
+      // Rapid second grade during post-save chooseTargetAgain must not double-grade the same look.
+      jest.mocked(saveSecondLook).mockClear();
+      jest.mocked(saveSecondLook).mockResolvedValue(undefined as never);
+      const reloadTarget = deferred<typeof target2>();
+      jest
+        .mocked(nextMemorizeTarget)
+        .mockResolvedValueOnce(target2)
+        .mockImplementationOnce(() => reloadTarget.promise);
+      jest.mocked(loadSecondLooks).mockResolvedValueOnce({ due: [mkLook(1)], nextAt: null });
+      const v5 = await openMemorize();
+      press(s.hifzDrillShow);
+      const lookButtons = grading();
+      await act(async () => {
+        void lookButtons.onGrade(3);
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      // saveSecondLook resolved, chooseTargetAgain is still pending; a second tap must be ignored.
+      act(() => {
+        void lookButtons.onGrade(3);
+      });
+      expect(saveSecondLook).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        reloadTarget.resolve(target2);
+        await reloadTarget.promise;
+      });
+      await flush();
+      expect(saveSecondLook).toHaveBeenCalledTimes(1);
+      v5.unmount();
     });
   });
 });

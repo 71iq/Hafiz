@@ -14,6 +14,7 @@ export type SelectionStore = {
   selectAyah: (surah: number, ayah: number) => void;
   showToast: (msg: string) => void;
   refreshBookmarks: () => Promise<void>;
+  toggleBookmark?: (surah: number, ayah: number) => Promise<"added" | "removed">;
 };
 
 export const SelectionStoreContext = createContext<SelectionStore | null>(null);

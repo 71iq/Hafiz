@@ -54,6 +54,7 @@ import {
 import type { ReflectionJourneyLevelListItem } from "@/lib/reflection-journey/types";
 import { useSelection, SelectionProvider } from "@/lib/selection/context";
 import { useSettings } from "@/lib/settings/context";
+import { subscribeSyncCompleted, syncChangedLocalData } from "@/lib/sync/events";
 import { useZaytSettings, useZaytLifetimeTier } from "@/lib/zayt/presentation";
 import { ZaytAnimation } from "@/components/habit/ZaytAnimation";
 import { PERSISTENT_SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
@@ -89,6 +90,15 @@ function ReflectionJourneyInner() {
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
   const latestLoad = useRef(0);
   const ownerRef = useRef(userId);
+  const mountedRef = useRef(true);
+  const savingRef = useRef(false);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      latestLoad.current += 1;
+    };
+  }, []);
   const [selectedLevelId, setSelectedLevelId] = useState<string | null>(null);
   // Only typed text lives here; without an edit the field shows the saved response.
   const [edit, setEdit] = useState<{ levelId: string; text: string } | null>(null);
@@ -137,10 +147,10 @@ function ReflectionJourneyInner() {
       items = await listReflectionJourneyLevels(db);
     } catch (loadError) {
       console.warn("[ReflectionJourney] Failed to load levels:", loadError);
-      if (request === latestLoad.current && owner === ownerRef.current) setLoadStatus("error");
+      if (request === latestLoad.current && owner === ownerRef.current && mountedRef.current) setLoadStatus("error");
       return false;
     }
-    if (request !== latestLoad.current || owner !== ownerRef.current) return true;
+    if (request !== latestLoad.current || owner !== ownerRef.current || !mountedRef.current) return true;
     setLevels(items);
     setLoadStatus("ready");
     setSelectedLevelId((currentId) =>
@@ -218,9 +228,18 @@ function ReflectionJourneyInner() {
     total: formatNumber(levels.length, uiLanguage),
   });
 
+  useEffect(
+    () =>
+      subscribeSyncCompleted((summary) => {
+        if (syncChangedLocalData(summary)) void loadLevels();
+      }),
+    [loadLevels],
+  );
+
   const save = useCallback(
     async (kind: SaveKind) => {
-      if (!selectedLevel || pending) return;
+      if (!selectedLevel || savingRef.current) return;
+      savingRef.current = true;
       const owner = ownerRef.current;
       const levelId = selectedLevel.id;
       const text = responseText;
@@ -237,7 +256,7 @@ function ReflectionJourneyInner() {
           kind === "draft"
             ? await saveReflectionJourneyDraft(db, levelId, text)
             : await completeReflectionJourneyLevel(db, levelId, text);
-        if (owner !== ownerRef.current) return;
+        if (!mountedRef.current || owner !== ownerRef.current) return;
         setLevels((current) =>
           current.map((level) => (level.id === levelId ? { ...level, entry, status: entry.status } : level))
         );
@@ -248,12 +267,13 @@ function ReflectionJourneyInner() {
         void loadLevels();
       } catch (saveError) {
         console.warn("[ReflectionJourney] Failed to save:", saveError);
-        if (owner === ownerRef.current) setError({ levelId, kind });
+        if (mountedRef.current && owner === ownerRef.current) setError({ levelId, kind });
       } finally {
-        if (owner === ownerRef.current) setPending(null);
+        savingRef.current = false;
+        if (mountedRef.current && owner === ownerRef.current) setPending(null);
       }
     },
-    [db, levels, loadLevels, pending, responseText, s.reflectionJourneyDraftSaved, selectedLevel, showToast]
+    [db, levels, loadLevels, responseText, s.reflectionJourneyDraftSaved, selectedLevel, showToast]
   );
 
   if (levels.length === 0) {

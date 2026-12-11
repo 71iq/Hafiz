@@ -135,7 +135,7 @@ function AyahDetailModalOpen({ target, onClose, onNavigate, initialTab = "tafsir
     markSimilarVerses,
     isLoaded: settingsLoaded,
   } = useSettings();
-  const { isBookmarked, showToast, refreshBookmarks } = useSelection();
+  const { isBookmarked, showToast, refreshBookmarks, toggleBookmark } = useSelection();
   // W14: a deliberate report carries only public context: the canonical reference and active tab/source.
   const issueReporter = useIssueReporter(showToast);
   const { getAyahState, toggleAyah } = useAyahAudio();
@@ -148,6 +148,16 @@ function AyahDetailModalOpen({ target, onClose, onNavigate, initialTab = "tafsir
   const [bookmarkBusy, setBookmarkBusy] = useState(false);
   const [copyBusy, setCopyBusy] = useState(false);
   const [shareBusy, setShareBusy] = useState(false);
+  const bookmarkBusyRef = useRef(false);
+  const copyBusyRef = useRef(false);
+  const shareBusyRef = useRef(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const [currentTarget, setCurrentTarget] = useState<TargetAyah | null>(target);
   const [similarWidth, setSimilarWidth] = useState<number | null>(null);
   const keyScopeRef = useRef<View>(null);
@@ -164,7 +174,7 @@ function AyahDetailModalOpen({ target, onClose, onNavigate, initialTab = "tafsir
   const tafsirKey = `${targetKey}#${tafsirReloadKey}`;
   const translationKey = `${targetKey}#${translationLanguage}`;
 
-  const adjacentAyahs = useAsyncValue<AdjacentAyahs>(
+  const adjacentAyahsLoaded = useAsyncValue<{ key: string; value: AdjacentAyahs } | null>(
     activeTarget ? targetKey : null,
     async () => {
       const [previous, next] = await Promise.all([
@@ -177,10 +187,13 @@ function AyahDetailModalOpen({ target, onClose, onNavigate, initialTab = "tafsir
           [activeTarget!.surah, activeTarget!.surah, activeTarget!.ayah],
         ),
       ]);
-      return { previous: previous ?? null, next: next ?? null };
+      return { key: targetKey, value: { previous: previous ?? null, next: next ?? null } };
     },
-    NO_ADJACENT,
+    null,
+    undefined,
+    db,
   );
+  const adjacentAyahs = adjacentAyahsLoaded?.key === targetKey ? adjacentAyahsLoaded.value : NO_ADJACENT;
 
   const ayahRow = useKeyedLoad<AyahRow | null>(
     activeTarget ? targetKey : null,
@@ -191,6 +204,7 @@ function AyahDetailModalOpen({ target, onClose, onNavigate, initialTab = "tafsir
         [activeTarget!.surah, activeTarget!.ayah],
       )) ?? null,
     "[AyahDetailModal] Failed to load ayah:",
+    db,
   );
 
   // Translation and tafsir are local, so both are read on open and switching tabs shows text at once.
@@ -210,6 +224,7 @@ function AyahDetailModalOpen({ target, onClose, onNavigate, initialTab = "tafsir
       return ((row && ("text_en" in row ? row.text_en : row.text)) ?? "").trim();
     },
     "[AyahDetailModal] Failed to load translation:",
+    db,
   );
 
   const tafsir = useKeyedLoad<TafsirRow[]>(
@@ -226,12 +241,14 @@ function AyahDetailModalOpen({ target, onClose, onNavigate, initialTab = "tafsir
       });
     },
     "[AyahDetailModal] Failed to load tafsir:",
+    db,
   );
 
   const qiraat = useKeyedLoad<boolean>(
     activeTarget ? targetKey : null,
     async () => !!(await fetchQiraat(db, activeTarget!.surah, activeTarget!.ayah))?.text?.trim(),
     "[AyahDetailModal] Failed to check qira'at:",
+    db,
   );
   const bookmarked = activeTarget ? isBookmarked(activeTarget.surah, activeTarget.ayah) : false;
   const iconColor = isDark ? "#a3a3a3" : "#7A634D";
@@ -313,13 +330,33 @@ function AyahDetailModalOpen({ target, onClose, onNavigate, initialTab = "tafsir
   const shownTab: AyahDetailTabKey = tabs.some((tab) => tab.key === activeTab) ? activeTab : "tafsir";
 
   // Reopening, or opening on another ayah, starts from the opener's ayah and tab.
+  const targetSurah = target?.surah;
+  const targetAyah = target?.ayah;
   useEffect(() => {
-    setCurrentTarget(target);
+    setCurrentTarget(targetSurah !== undefined && targetAyah !== undefined ? { surah: targetSurah, ayah: targetAyah } : null);
     setActiveTab(initialTab);
-  }, [target?.surah, target?.ayah, initialTab]);
+  }, [targetSurah, targetAyah, initialTab]);
 
   const handleBookmark = useCallback(async () => {
-    if (!activeTarget || bookmarkBusy) return;
+    if (!activeTarget) return;
+    if (toggleBookmark) {
+      try {
+        const result = await toggleBookmark(activeTarget.surah, activeTarget.ayah);
+        if (result === "removed") {
+          showToast(s.bookmarkRemoved);
+        } else {
+          showToast(
+            interpolate(s.ayahDetailBookmarked, { ref: formatAyahRef(isRTL, activeTarget.surah, activeTarget.ayah) }),
+          );
+        }
+      } catch (e) {
+        console.warn("[AyahDetailModal] Failed to toggle bookmark:", e);
+        showToast(s.bookmarkActionFailed);
+      }
+      return;
+    }
+    if (bookmarkBusyRef.current) return;
+    bookmarkBusyRef.current = true;
     setBookmarkBusy(true);
     try {
       if (bookmarked) {
@@ -336,9 +373,10 @@ function AyahDetailModalOpen({ target, onClose, onNavigate, initialTab = "tafsir
       console.warn("[AyahDetailModal] Failed to toggle bookmark:", e);
       showToast(s.bookmarkActionFailed);
     } finally {
-      setBookmarkBusy(false);
+      bookmarkBusyRef.current = false;
+      if (mountedRef.current) setBookmarkBusy(false);
     }
-  }, [bookmarkBusy, bookmarked, db, activeTarget, isRTL, showToast, s, refreshBookmarks]);
+  }, [toggleBookmark, bookmarked, db, activeTarget, isRTL, showToast, s, refreshBookmarks]);
 
   // Copy and Share use the shared Quran copy format: Unicode text, reference and canonical link,
   // never page-font glyphs.
@@ -350,7 +388,8 @@ function AyahDetailModalOpen({ target, onClose, onNavigate, initialTab = "tafsir
   }, [activeTarget, db, row, uiLanguage]);
 
   const handleCopy = useCallback(async () => {
-    if (copyBusy) return;
+    if (copyBusyRef.current) return;
+    copyBusyRef.current = true;
     setCopyBusy(true);
     try {
       const text = await copyText();
@@ -361,12 +400,14 @@ function AyahDetailModalOpen({ target, onClose, onNavigate, initialTab = "tafsir
       console.warn("[AyahDetailModal] Failed to copy share text:", e);
       showToast(s.copyFailed);
     } finally {
-      setCopyBusy(false);
+      copyBusyRef.current = false;
+      if (mountedRef.current) setCopyBusy(false);
     }
-  }, [copyBusy, copyText, showToast, s.copied, s.copyFailed]);
+  }, [copyText, showToast, s.copied, s.copyFailed]);
 
   const handleShare = useCallback(async () => {
-    if (shareBusy) return;
+    if (shareBusyRef.current) return;
+    shareBusyRef.current = true;
     setShareBusy(true);
     try {
       const text = await copyText();
@@ -379,9 +420,10 @@ function AyahDetailModalOpen({ target, onClose, onNavigate, initialTab = "tafsir
         showToast(s.ayahDetailShareFailed);
       }
     } finally {
-      setShareBusy(false);
+      shareBusyRef.current = false;
+      if (mountedRef.current) setShareBusy(false);
     }
-  }, [copyText, shareBusy, showToast, s.ayahDetailShareFailed]);
+  }, [copyText, showToast, s.ayahDetailShareFailed]);
 
   const handleAudioPress = useCallback(async () => {
     if (!activeTarget) return;

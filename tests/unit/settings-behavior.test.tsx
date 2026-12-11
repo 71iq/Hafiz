@@ -517,6 +517,47 @@ describe("settings hydration, readiness, device-only prefs, and rollback", () =>
       await flushMicrotasks();
     });
     expect(r5.result.current.audioRepeatRange).toBe(2);
+    r5.unmount();
+
+    // Starting from "en", re-selecting "en" while importing "fr" cancels the in-flight "fr" import.
+    const f6 = createFixture({ translation_language: "en", translation_active_lang: "en" });
+    const imp6 = deferred<void>();
+    let shouldContinueFn: (() => boolean) | undefined;
+    mockImportTranslation.mockImplementationOnce(async (_db, _code, opts) => {
+      shouldContinueFn = (opts as { shouldContinue?: () => boolean } | undefined)?.shouldContinue;
+      await imp6.promise;
+    });
+    const r6 = await renderLoadedSettings(f6);
+    let importing6!: Promise<void>;
+    act(() => {
+      importing6 = r6.result.current.setTranslationLanguage("fr");
+    });
+    expect(r6.result.current.isTranslationLoading).toBe(true);
+    expect(shouldContinueFn?.()).toBe(true);
+    await act(async () => {
+      await r6.result.current.setTranslationLanguage("en");
+    });
+    expect(r6.result.current.isTranslationLoading).toBe(false);
+    expect(shouldContinueFn?.()).toBe(false);
+    await act(async () => {
+      imp6.resolve();
+      await importing6;
+    });
+    expect(r6.result.current.translationLanguage).toBe("en");
+    r6.unmount();
+
+    // Daily review limit (previously writeField) rolls back cleanly on write failure.
+    const f7 = createFixture({ daily_review_limit: "20" });
+    const r7 = await renderLoadedSettings(f7);
+    const p7 = deferWrites(f7);
+    act(() => r7.result.current.setDailyReviewLimit(30));
+    expect(r7.result.current.dailyReviewLimit).toBe(30);
+    await act(async () => {
+      p7[0].reject(new Error("disk"));
+      await flushMicrotasks();
+    });
+    expect(r7.result.current.dailyReviewLimit).toBe(20);
+    r7.unmount();
   });
 });
 

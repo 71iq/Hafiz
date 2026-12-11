@@ -343,4 +343,31 @@ describe("audio session owner and range pause", () => {
     expect(mockPlayer.play).toHaveBeenCalledTimes(1);
     expect(mockPlayer.replace).toHaveBeenCalledTimes(1);
   });
+
+  it("does not resume playback when stopped while seekTo(0) is in flight after finishing", async () => {
+    renderProvider();
+    await act(async () => {
+      await audio.playRange({ ayahs: [{ surah: 1, ayah: 1 }, { surah: 1, ayah: 2 }], delayMs: 1000 });
+    });
+    setStatus({ playing: false, isLoaded: true, didJustFinish: true });
+
+    let finishSeek!: () => void;
+    mockPlayer.seekTo.mockImplementationOnce(
+      () => new Promise<undefined>((resolve) => (finishSeek = () => resolve(undefined))),
+    );
+    mockPlayer.play.mockClear();
+
+    let togglePromise!: Promise<unknown>;
+    act(() => {
+      togglePromise = audio.toggleAyah(1, 1);
+    });
+    act(() => {
+      audio.stop();
+    });
+    await act(async () => {
+      finishSeek();
+      await togglePromise;
+    });
+    expect(mockPlayer.play).not.toHaveBeenCalled();
+  });
 });

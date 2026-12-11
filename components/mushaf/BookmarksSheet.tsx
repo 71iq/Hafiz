@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useMemo, useState, useCallback } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { View, Text, Pressable, TextInput, Platform, useWindowDimensions } from "react-native";
 import { Trash2, BookmarkX, Search, X } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -124,23 +124,35 @@ function BookmarksSheetContent({ visible, onClose, onNavigate }: Props) {
     [isRTL, surahName],
   );
 
+  const removingRef = useRef(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   const confirmRemove = useCallback(async () => {
-    if (!pendingRemoval || removing) return;
+    if (!pendingRemoval || removingRef.current) return;
+    removingRef.current = true;
     setRemoving(true);
     setRemoveError(null);
     try {
       await removeBookmark(db, pendingRemoval.surah, pendingRemoval.ayah);
       await refreshBookmarks();
+      if (!mountedRef.current) return;
       setPendingRemoval(null);
       showToast(s.bookmarkRemoved);
     } catch (e) {
       // The row and the dialog stay, with the error beside the action.
       console.warn("[BookmarksSheet] Failed to remove bookmark:", e);
-      setRemoveError(s.bookmarkActionFailed);
+      if (mountedRef.current) setRemoveError(s.bookmarkActionFailed);
     } finally {
-      setRemoving(false);
+      removingRef.current = false;
+      if (mountedRef.current) setRemoving(false);
     }
-  }, [db, pendingRemoval, refreshBookmarks, removing, showToast, s.bookmarkRemoved, s.bookmarkActionFailed]);
+  }, [db, pendingRemoval, refreshBookmarks, showToast, s.bookmarkRemoved, s.bookmarkActionFailed]);
 
   const handleTap = useCallback(
     (surah: number, ayah: number) => {

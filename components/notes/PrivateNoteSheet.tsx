@@ -80,6 +80,16 @@ function PrivateNoteSheetContent({
   const [duplicate, setDuplicate] = useState<PrivateNote | "unknown" | null>(null);
   const [contentHeight, setContentHeight] = useState(INPUT_MIN_HEIGHT);
   const generation = useRef(0);
+  const savingRef = useRef(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      generation.current += 1;
+      savingRef.current = false;
+    };
+  }, []);
   const isPhone = width < SIDEBAR_BREAKPOINT;
   const maxOverlayHeight = Math.min(height - (isPhone ? 12 : 48), isPhone ? height * 0.94 : 620);
   const inputHeight = Math.max(INPUT_MIN_HEIGHT, Math.min(contentHeight, maxOverlayHeight * INPUT_MAX_SHARE));
@@ -128,7 +138,8 @@ function PrivateNoteSheetContent({
   }, []);
 
   const handleSave = useCallback(async () => {
-    if (!isValid || saving) return;
+    if (!isValid || savingRef.current) return;
+    savingRef.current = true;
     const attempt = generation.current;
     setSaving(true);
     setError(false);
@@ -139,12 +150,12 @@ function PrivateNoteSheetContent({
       } else {
         await createPrivateNote(db, { surah, ayahStart, ayahEnd, content });
       }
-      if (attempt !== generation.current) return;
+      if (!mountedRef.current || attempt !== generation.current) return;
       onSaved?.();
       onClose();
       showNotice(s.privateNoteSaved);
     } catch (e) {
-      if (attempt !== generation.current) return;
+      if (!mountedRef.current || attempt !== generation.current) return;
       console.warn("[PrivateNoteSheet] save failed:", e);
       if (isDuplicatePrivateNoteError(e)) {
         const trimmed = content.trim();
@@ -159,15 +170,15 @@ function PrivateNoteSheetContent({
             ),
           )
           .catch(() => undefined);
-        if (attempt === generation.current) setDuplicate(existing ?? "unknown");
+        if (mountedRef.current && attempt === generation.current) setDuplicate(existing ?? "unknown");
       } else {
         setError(true);
       }
     } finally {
-      // Saving blocks a second attempt, so this always belongs to the attempt that just ended.
-      setSaving(false);
+      savingRef.current = false;
+      if (mountedRef.current && attempt === generation.current) setSaving(false);
     }
-  }, [activeNote, ayahEnd, ayahStart, content, db, isValid, onClose, onSaved, s.privateNoteSaved, saving, showNotice, surah]);
+  }, [activeNote, ayahEnd, ayahStart, content, db, isValid, onClose, onSaved, s.privateNoteSaved, showNotice, surah]);
 
   const openExisting = useCallback(() => {
     if (!duplicate || duplicate === "unknown") return;

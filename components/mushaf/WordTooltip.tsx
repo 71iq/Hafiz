@@ -156,32 +156,46 @@ export function FloatingWordTooltip() {
   const [translation, setTranslation] = useState<string | null>(null);
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
 
+  const tooltipSurah = tooltipWord?.surah;
+  const tooltipAyah = tooltipWord?.ayah;
+  const tooltipWordPos = tooltipWord?.wordPos;
+
   useEffect(() => {
-    if (!tooltipWord) return;
+    if (tooltipSurah === undefined || tooltipAyah === undefined || tooltipWordPos === undefined) return;
+    let cancelled = false;
     setTranslation(null);
-    const { surah, ayah, wordPos } = tooltipWord;
     if (uiLanguage === "ar") {
-      fetchWordMeaningAr(db, surah, ayah, wordPos)
+      fetchWordMeaningAr(db, tooltipSurah, tooltipAyah, tooltipWordPos)
         .then((row) => {
+          if (cancelled) return;
           if (row?.meaning) {
             setTranslation(row.meaning);
             return;
           }
           setTranslation(s.noWordMeaningFallback);
         })
-        .catch(() => setTranslation(s.noWordMeaningFallback));
+        .catch(() => {
+          if (!cancelled) setTranslation(s.noWordMeaningFallback);
+        });
     } else {
-      fetchWordTranslation(db, surah, ayah, wordPos)
-        .then((row) => setTranslation(row?.translation_en?.trim() ? row.translation_en : s.readerNoWordTranslation))
-        .catch(() => setTranslation(s.readerNoWordTranslation));
+      fetchWordTranslation(db, tooltipSurah, tooltipAyah, tooltipWordPos)
+        .then((row) => {
+          if (!cancelled) setTranslation(row?.translation_en?.trim() ? row.translation_en : s.readerNoWordTranslation);
+        })
+        .catch(() => {
+          if (!cancelled) setTranslation(s.readerNoWordTranslation);
+        });
     }
+    return () => {
+      cancelled = true;
+    };
   }, [
     db,
     s.noWordMeaningFallback,
     s.readerNoWordTranslation,
-    tooltipWord?.surah,
-    tooltipWord?.ayah,
-    tooltipWord?.wordPos,
+    tooltipSurah,
+    tooltipAyah,
+    tooltipWordPos,
     uiLanguage,
   ]);
 

@@ -716,6 +716,9 @@ export function AyahAudioProvider({ children }: { children: React.ReactNode }) {
       clearTimer(rangeDelayTimerRef);
       clearTimer(loadTimerRef);
       clearTimer(previewTimerRef);
+      const pending = pendingRef.current;
+      pendingRef.current = null;
+      settlePending(pending, { ok: true });
     },
     []
   );
@@ -749,10 +752,12 @@ export function AyahAudioProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (isSameAyah && status.isLoaded && !status.playing) {
+        const gen = generationRef.current;
         playbackModeRef.current = "single";
         setCore((prev) => (prev ? { ...prev, kind: "single" } : prev));
         if (status.didJustFinish) {
           await player.seekTo(0).catch(console.warn);
+          if (gen !== generationRef.current) return { ok: true };
         }
         player.play();
         return { ok: true };
@@ -857,7 +862,7 @@ export function AyahAudioProvider({ children }: { children: React.ReactNode }) {
     const prev = ayahStateSnapRef.current;
     if (prev.activeAyah === activeAyah && prev.loadingKey === loadingKey && prev.playing === status.playing) return;
     ayahStateSnapRef.current = { activeAyah, loadingKey, playing: status.playing };
-    for (const listener of storeListenersRef.current) listener();
+    for (const listener of [...storeListenersRef.current]) listener();
   }, [activeAyah, loadingKey, status.playing]);
 
   const ayahAudioStore = useMemo<AyahAudioStore>(

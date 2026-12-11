@@ -1495,4 +1495,23 @@ describe("QF sync pagination, transaction rollback, and instant timestamp orderi
       }
     }
   });
+
+  it("serializes overlapping fullQfUserSync calls per database so queued mutations upload once", async () => {
+    prepare("full");
+    stubRemote([], []);
+    sql.prepare("INSERT INTO bookmarks (surah,ayah,created_at,updated_at) VALUES (2,256,?,?)").run(P_OLD, P_OLD);
+    await enqueueQfSync(db, "bookmark", "UPSERT", "2:256", { surah: 2, ayah: 256 });
+    const pushGate = deferred<typeof validBookmarkAck>();
+    const started = watch("upsert-bookmark");
+    responses["upsert-bookmark"] = pushGate.promise;
+
+    const first = fullQfUserSync(db);
+    await started;
+    const second = fullQfUserSync(db);
+    pushGate.resolve(validBookmarkAck);
+    const [r1, r2] = await Promise.all([first, second]);
+    expect(r1).toMatchObject({ status: "synced", pushed: 1 });
+    expect(r2).toMatchObject({ status: "synced", pushed: 0 });
+    expect(requests.filter((req) => req.action === "upsert-bookmark")).toHaveLength(1);
+  });
 });

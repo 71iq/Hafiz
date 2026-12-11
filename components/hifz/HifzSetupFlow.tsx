@@ -462,8 +462,18 @@ export function HifzSetupFlow({ db, language, isDark, s, initialPlan, onDone, on
     setPlan((value) => applyPreset(value, nextPreset));
   };
 
+  const savingRef = useRef(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   const save = async () => {
-    if (saving) return;
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     setError(null);
     try {
@@ -482,6 +492,7 @@ export function HifzSetupFlow({ db, language, isDark, s, initialPlan, onDone, on
         ...(storedMeanings || meaningsTouched.current ? { meanings: meaningsSetupOf(meanings, storedMeanings, language) } : {}),
       });
       if (reviewChanged) savedReview.current = reviewAnchor;
+      if (!mountedRef.current) return;
       onDone({
         plan: finalPlan,
         declaredPages: result.declaredPages,
@@ -494,9 +505,10 @@ export function HifzSetupFlow({ db, language, isDark, s, initialPlan, onDone, on
       });
     } catch (saveError) {
       console.warn("[HifzSetup] Save failed:", saveError);
-      setError(s.hifzSaveFailedGeneric);
+      if (mountedRef.current) setError(s.hifzSaveFailedGeneric);
     } finally {
-      setSaving(false);
+      savingRef.current = false;
+      if (mountedRef.current) setSaving(false);
     }
   };
 

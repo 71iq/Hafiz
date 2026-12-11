@@ -42,7 +42,7 @@ import {
   type ProfileSurahProgress,
 } from "@/lib/profile/progress";
 import { useSettings, type UILanguage } from "@/lib/settings/context";
-import { subscribeSyncCompleted } from "@/lib/sync/events";
+import { subscribeSyncCompleted, syncChangedLocalData } from "@/lib/sync/events";
 import { SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
 import { cn } from "@/lib/utils";
 import { ProfileAvatar } from "./ProfileAvatar";
@@ -452,8 +452,10 @@ export function ProfileModalContent({ userId }: ProfileModalContentProps) {
                 ? s.profilePhotoUnreadable
                 : "";
 
+  const localOverviewLoadRef = useRef(0);
   const loadLocalOverview = useCallback(async () => {
     if (!showsLocalFigures) return;
+    const request = ++localOverviewLoadRef.current;
     // The wird streak is the same one Home and Progress show (lib/habit), not a count of review days.
     // Total memorized, active days and total reviews come from the shared Progress definitions.
     const [habit, cardsReviewedRow, metrics] = await Promise.all([
@@ -461,6 +463,7 @@ export function ProfileModalContent({ userId }: ProfileModalContentProps) {
       db.getFirstAsync<{ count: number }>("SELECT COUNT(*) as count FROM study_log"),
       loadStudyMetrics(db),
     ]);
+    if (!mounted.current || request !== localOverviewLoadRef.current) return;
     setLocalStats({
       currentStreak: habit.streak.length,
       longestStreak: habit.longest,
@@ -483,6 +486,7 @@ export function ProfileModalContent({ userId }: ProfileModalContentProps) {
         return [];
       }),
     ]);
+    if (!mounted.current || request !== localOverviewLoadRef.current) return;
     setDefaultDeckProgress(defaultDecks);
     setLocalSurahProgress(surahs);
   }, [db, showsLocalFigures]);
@@ -513,8 +517,8 @@ export function ProfileModalContent({ userId }: ProfileModalContentProps) {
 
   useEffect(() => {
     if (!isOwnProfile) return;
-    return subscribeSyncCompleted(({ pulled }) => {
-      if (pulled <= 0) return;
+    return subscribeSyncCompleted((summary) => {
+      if (!syncChangedLocalData(summary)) return;
       loadLocalOverview().catch(console.warn);
       updateProfileStats(db).catch(console.warn);
       queryClient.invalidateQueries({ queryKey: ["currentUserPublicAchievementUnlocks", user?.id] });
@@ -533,6 +537,7 @@ export function ProfileModalContent({ userId }: ProfileModalContentProps) {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      localOverviewLoadRef.current += 1;
     };
   }, []);
 

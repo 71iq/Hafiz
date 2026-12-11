@@ -89,6 +89,7 @@ type AyahBlockResolvedBindings = {
   getWordHighlightColor: (wordPos: number) => string | undefined;
   showToast: (msg: string) => void;
   refreshBookmarks: () => Promise<void>;
+  toggleBookmark?: (surah: number, ayah: number) => Promise<"added" | "removed">;
   selectAyah: (surah: number, ayah: number) => void;
   audioState: AyahAudioState;
   toggleAyah: (surah: number, ayah: number, recitationId?: number) => Promise<{
@@ -150,6 +151,7 @@ function AyahBlockStoreBacked({
       getWordHighlightColor={getWordHighlightColor}
       showToast={selectionStore.showToast}
       refreshBookmarks={selectionStore.refreshBookmarks}
+      toggleBookmark={selectionStore.toggleBookmark}
       selectAyah={selectionStore.selectAyah}
       audioState={audioState}
       toggleAyah={audioStore.toggleAyah}
@@ -159,7 +161,7 @@ function AyahBlockStoreBacked({
 
 function AyahBlockContextBacked({ props, recitationId }: { props: Props; recitationId: number }) {
   const { surah, ayah } = props;
-  const { isBookmarked, getHighlightColor, getWordHighlightColor, showToast, refreshBookmarks, selectAyah } =
+  const { isBookmarked, getHighlightColor, getWordHighlightColor, showToast, refreshBookmarks, toggleBookmark, selectAyah } =
     useSelection();
   const { getAyahState, toggleAyah } = useAyahAudio();
   const wordHighlight = useCallback(
@@ -174,6 +176,7 @@ function AyahBlockContextBacked({ props, recitationId }: { props: Props; recitat
       getWordHighlightColor={wordHighlight}
       showToast={showToast}
       refreshBookmarks={refreshBookmarks}
+      toggleBookmark={toggleBookmark}
       selectAyah={selectAyah}
       audioState={getAyahState(surah, ayah, recitationId)}
       toggleAyah={toggleAyah}
@@ -216,6 +219,7 @@ function AyahBlockContent({
   getWordHighlightColor,
   showToast,
   refreshBookmarks,
+  toggleBookmark,
   selectAyah,
   audioState,
   toggleAyah,
@@ -248,6 +252,14 @@ function AyahBlockContent({
   const [detailTab, setDetailTab] = useState<AyahDetailTabKey>("tafsir");
   const [bookmarkBusy, setBookmarkBusy] = useState(false);
   const [shareBusy, setShareBusy] = useState(false);
+  const bookmarkBusyRef = useRef(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   // C07 arrival wash: a semantic background behind the target that fades in briefly (instantly with
   // reduced motion). The reader clears it after three seconds or the next deliberate tap.
@@ -323,7 +335,18 @@ function AyahBlockContent({
   }, [fontSize, qcf2LineHeight, width, wordTokens.words.length]);
 
   const handleBookmark = useCallback(async () => {
-    if (bookmarkBusy) return;
+    if (toggleBookmark) {
+      try {
+        const result = await toggleBookmark(surah, ayah);
+        showToast(result === "removed" ? s.bookmarkRemoved : s.bookmarkAdded);
+      } catch (e) {
+        console.warn("[AyahBlock] Failed to toggle bookmark:", e);
+        showToast(s.bookmarkActionFailed);
+      }
+      return;
+    }
+    if (bookmarkBusyRef.current) return;
+    bookmarkBusyRef.current = true;
     setBookmarkBusy(true);
     try {
       if (bookmarked) {
@@ -338,10 +361,11 @@ function AyahBlockContent({
       console.warn("[AyahBlock] Failed to toggle bookmark:", e);
       showToast(s.bookmarkActionFailed);
     } finally {
-      setBookmarkBusy(false);
+      bookmarkBusyRef.current = false;
+      if (mountedRef.current) setBookmarkBusy(false);
     }
   }, [
-    bookmarkBusy,
+    toggleBookmark,
     bookmarked,
     db,
     surah,

@@ -117,9 +117,31 @@ function LinksSheetContent({ open, onClose, db, language, onSignIn, start = null
   const [sent, setSent] = useState<string | null>(null);
   const [confirmLeave, setConfirmLeave] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const live = useRef(0);
+  const accountGenRef = useRef(0);
+  const mountedRef = useRef(true);
   const s = useStrings();
   const t = (key: string, values: CopyValues = {}) => renderCopy(key, values, { language }) ?? "";
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      live.current += 1;
+      accountGenRef.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
+    accountGenRef.current += 1;
+    busyRef.current = false;
+    setBusy(false);
+    setCode(null);
+    setError(null);
+    setSent(null);
+    setConfirmLeave(null);
+  }, [userId]);
 
   const load = useCallback(
     async (pull: boolean) => {
@@ -134,7 +156,7 @@ function LinksSheetContent({ open, onClose, db, language, onSignIn, start = null
         readTogetherShown(db).catch(() => new Map<string, LocalDate>()),
         readBackgroundStandby(db, overview.today).catch(() => null),
       ]);
-      if (request !== live.current) return;
+      if (!mountedRef.current || request !== live.current) return;
       const child = overview.settings.profile === "child";
       const now = Date.now();
       setLoaded({
@@ -183,19 +205,51 @@ function LinksSheetContent({ open, onClose, db, language, onSignIn, start = null
   };
 
   const run = async (action: () => Promise<{ ok: boolean; error?: LinkError }>, after?: () => void) => {
-    if (busy) return;
+    if (busyRef.current) return;
+    busyRef.current = true;
+    const ownerGen = accountGenRef.current;
+    const isCurrent = () => mountedRef.current && ownerGen === accountGenRef.current;
     setBusy(true);
     setError(null);
     try {
       const result = await action();
+      if (!isCurrent()) return;
       if (result.ok) after?.();
       else setError(result.error ?? "failed");
       await load(false);
     } catch {
-      setError("failed");
+      if (isCurrent()) setError("failed");
     } finally {
-      setBusy(false);
+      if (ownerGen === accountGenRef.current) busyRef.current = false;
+      if (isCurrent()) setBusy(false);
     }
+  };
+
+  const toggleLocalSwitch = (
+    linkId: string,
+    field: "cuesOff" | "cheersOff",
+    enabled: boolean,
+    write: () => Promise<void>,
+  ) => {
+    const ownerGen = accountGenRef.current;
+    const isCurrent = () => mountedRef.current && ownerGen === accountGenRef.current;
+    setError(null);
+    setLoaded((prev) => {
+      if (!prev) return prev;
+      const nextSet = new Set(prev[field]);
+      if (enabled) nextSet.delete(linkId);
+      else nextSet.add(linkId);
+      return { ...prev, [field]: nextSet };
+    });
+    void write()
+      .then(() => {
+        if (isCurrent()) return load(false);
+      })
+      .catch(() => {
+        if (!isCurrent()) return;
+        setError("failed");
+        void load(false).catch(() => undefined);
+      });
   };
 
   const invite = (want: "buddy" | "teacher" | "child_parent") =>
@@ -324,7 +378,7 @@ function LinksSheetContent({ open, onClose, db, language, onSignIn, start = null
             ? switchRow(
                 t("link.keptCue", { buddy: link.name }),
                 !loaded.cuesOff.has(link.id),
-                (next) => void setLinkCue(db, link.id, next).then(() => load(false)),
+                (next) => toggleLocalSwitch(link.id, "cuesOff", next, () => setLinkCue(db, link.id, next)),
               )
             : null}
           {/* GR1-03: the sides a cheer can reach (a buddy, a teacher's learner, a parent's child) may
@@ -333,7 +387,7 @@ function LinksSheetContent({ open, onClose, db, language, onSignIn, start = null
             ? switchRow(
                 t("link.showCheers", { buddy: nameOf(link) }),
                 !loaded.cheersOff.has(link.id),
-                (next) => void setLinkCheersShown(db, link.id, next).then(() => load(false)),
+                (next) => toggleLocalSwitch(link.id, "cheersOff", next, () => setLinkCheersShown(db, link.id, next)),
               )
             : null}
           {choices.length > 0 ? (

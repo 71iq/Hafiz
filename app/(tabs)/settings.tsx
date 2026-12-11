@@ -279,17 +279,23 @@ export default function SettingsScreen() {
   const latestQfStatusRequest = useRef(0);
   const handledQfCallback = useRef<string | null>(null);
   const latestQfCallback = useRef(0);
+  const qfActionSeq = useRef(0);
+  const qfBusyRef = useRef(false);
   const accountGeneration = useRef(0);
   const accountId = user?.id ?? null;
   useEffect(
     () => () => {
       accountGeneration.current += 1;
+      qfActionSeq.current += 1;
+      qfBusyRef.current = false;
       handledQfCallback.current = null;
     },
     [],
   );
   useEffect(() => {
     accountGeneration.current += 1;
+    qfActionSeq.current += 1;
+    qfBusyRef.current = false;
     setQfStatus("disconnected");
     setQfMessage(null);
     setQfBusy(false);
@@ -369,22 +375,27 @@ export default function SettingsScreen() {
         return;
       }
       if (qf === "connected") {
+        const actionId = ++qfActionSeq.current;
+        qfBusyRef.current = true;
         setQfBusy(true);
         setQfMessage(null);
         try {
           const status = await refreshQfStatus();
-          if (!isCurrent()) return;
+          if (!isCurrent() || actionId !== qfActionSeq.current) return;
           if (status === "connected") {
             const result = await runInitialQfUserSync(db);
-            if (!isCurrent()) return;
+            if (!isCurrent() || actionId !== qfActionSeq.current) return;
             setQfMessage(qfSyncMessage(result.status));
           } else {
             setQfMessage(s.qfFinishConnection);
           }
         } catch (err) {
-          if (isCurrent()) setQfMessage(errorMessage(err) || s.qfSyncFailed);
+          if (isCurrent() && actionId === qfActionSeq.current) setQfMessage(errorMessage(err) || s.qfSyncFailed);
         } finally {
-          if (isCurrent()) setQfBusy(false);
+          if (actionId === qfActionSeq.current) {
+            qfBusyRef.current = false;
+            if (isCurrent()) setQfBusy(false);
+          }
         }
       }
     };
@@ -398,13 +409,17 @@ export default function SettingsScreen() {
   }, [signOut]);
 
   const handleQfConnect = useCallback(async () => {
+    if (qfBusyRef.current) return;
     const isCurrentAccount = captureAccount();
+    const actionId = ++qfActionSeq.current;
+    const isCurrentAction = () => isCurrentAccount() && actionId === qfActionSeq.current;
+    qfBusyRef.current = true;
     setQfBusy(true);
     setQfMessage(null);
     try {
       const redirectUri = getQfOAuthRedirectUri();
       const response = await beginQfOAuthConnection(redirectUri, "/settings");
-      if (!isCurrentAccount()) return;
+      if (!isCurrentAction()) return;
       if (!response.ok) throw new Error(response.message);
       setQfMessage(s.qfConnectionStarted);
       if (Platform.OS === "web") {
@@ -414,51 +429,68 @@ export default function SettingsScreen() {
       // The App Link closes this session. Its warm delivery is dropped in +native-intent,
       // so this is the only place that routes the code to the callback.
       const result = await WebBrowser.openAuthSessionAsync(response.authorizationUrl, redirectUri);
-      if (!isCurrentAccount()) return;
+      if (!isCurrentAction()) return;
       if (result.type === "success" && result.url) {
         router.push({ pathname: "/auth/qf-callback", params: readQfCallbackParams(result.url) });
       } else {
         setQfMessage(null);
       }
     } catch (err) {
-      if (isCurrentAccount()) setQfMessage(errorMessage(err) || s.qfConnectionFailed);
+      if (isCurrentAction()) setQfMessage(errorMessage(err) || s.qfConnectionFailed);
     } finally {
-      if (isCurrentAccount()) setQfBusy(false);
+      if (actionId === qfActionSeq.current) {
+        qfBusyRef.current = false;
+        if (isCurrentAccount()) setQfBusy(false);
+      }
     }
   }, [captureAccount, router, s.qfConnectionFailed, s.qfConnectionStarted]);
 
   const handleQfDisconnect = useCallback(async () => {
+    if (qfBusyRef.current) return;
     const isCurrentAccount = captureAccount();
+    const actionId = ++qfActionSeq.current;
+    const isCurrentAction = () => isCurrentAccount() && actionId === qfActionSeq.current;
     const previous = qfStatus;
     latestQfStatusRequest.current += 1;
+    qfBusyRef.current = true;
     setQfBusy(true);
     setQfStatus("disconnected");
     setQfMessage(s.qfDisconnected);
     try {
       const result = await disconnectQfUser().catch(() => null);
-      if (!isCurrentAccount()) return;
+      if (!isCurrentAction()) return;
       if (!result?.ok) setQfMessage(s.qfDisconnectFailed);
       // After a refusal, use the last confirmed state if the status read also fails.
       await refreshQfStatus(result?.ok ? "disconnected" : previous);
     } finally {
-      if (isCurrentAccount()) setQfBusy(false);
+      if (actionId === qfActionSeq.current) {
+        qfBusyRef.current = false;
+        if (isCurrentAccount()) setQfBusy(false);
+      }
     }
   }, [captureAccount, qfStatus, refreshQfStatus, s.qfDisconnected, s.qfDisconnectFailed]);
 
   const handleQfManualSync = useCallback(async () => {
+    if (qfBusyRef.current) return;
     const isCurrentAccount = captureAccount();
+    const actionId = ++qfActionSeq.current;
+    const isCurrentAction = () => isCurrentAccount() && actionId === qfActionSeq.current;
+    qfBusyRef.current = true;
     setQfBusy(true);
     setQfMessage(null);
     try {
       const result = await fullQfUserSync(db);
-      if (!isCurrentAccount()) return;
+      if (!isCurrentAction()) return;
       await refreshQfStatus();
-      if (!isCurrentAccount()) return;
+      if (!isCurrentAction()) return;
       setQfMessage(qfSyncMessage(result.status));
     } catch (err) {
-      if (isCurrentAccount()) setQfMessage(errorMessage(err) || s.qfSyncFailed);
+      if (isCurrentAction()) setQfMessage(errorMessage(err) || s.qfSyncFailed);
     } finally {
-      if (isCurrentAccount()) setQfBusy(false);
+      if (actionId === qfActionSeq.current) {
+        qfBusyRef.current = false;
+        if (isCurrentAccount()) setQfBusy(false);
+      }
     }
   }, [captureAccount, db, qfSyncMessage, refreshQfStatus, s.qfSyncFailed]);
 

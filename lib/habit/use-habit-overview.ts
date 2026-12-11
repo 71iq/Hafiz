@@ -8,7 +8,7 @@ import { addDays, localDateOf } from "@/lib/habit/dates";
 import { loadHabitOverview, settleHabitDays, type HabitOverview } from "@/lib/habit/queries";
 import { nextLocalMidnight, useDayBoundaryRefresh } from "@/lib/habit/use-day-boundary";
 import { readDhuhrResolver } from "@/lib/prayer/settings";
-import { subscribeSyncCompleted } from "@/lib/sync/events";
+import { subscribeSyncCompleted, syncChangedLocalData } from "@/lib/sync/events";
 
 type Listener = () => void;
 const habitListeners = new Set<Listener>();
@@ -84,8 +84,8 @@ export function useStudySurfaceRefresh(
   useEffect(() => subscribeHabitChanged(refreshIfFocused), [refreshIfFocused]);
   useEffect(
     () =>
-      subscribeSyncCompleted(({ pulled }) => {
-        if (pulled > 0) refreshIfFocused();
+      subscribeSyncCompleted((summary) => {
+        if (syncChangedLocalData(summary)) refreshIfFocused();
       }),
     [refreshIfFocused],
   );
@@ -105,6 +105,12 @@ export function useHabitOverview(db: AppDatabase, dhuhr?: DhuhrResolver) {
   const [failed, setFailed] = useState(false);
   const [boundary, setBoundary] = useState<number | null>(null);
   const latest = useRef(0);
+  useEffect(
+    () => () => {
+      latest.current += 1;
+    },
+    [],
+  );
 
   /** Resolves true when this load applied and no newer one started. */
   const reload = useCallback(async (): Promise<boolean> => {

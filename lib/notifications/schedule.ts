@@ -1298,6 +1298,7 @@ async function runReschedule(db: AppDatabase, now: Date, language?: Language, ba
 }
 
 let queued: Promise<RescheduleResult> | null = null;
+let queuedOptions: { now?: Date; language?: Language } = {};
 let chain: Promise<unknown> = Promise.resolve();
 
 /** Runs `work` after every run and change already queued, never alongside one. */
@@ -1319,13 +1320,17 @@ export function rescheduleReminders(
   db: AppDatabase,
   options: { now?: Date; language?: Language } = {},
 ): Promise<RescheduleResult> {
+  queuedOptions = options;
   if (queued) return queued;
   const run: Promise<RescheduleResult> = withEngagementLockWaiting(db, lockOwner("foreground"), () =>
     serialized(() => {
+      const currentOptions = queuedOptions;
       if (queued === run) queued = null;
-      return runReschedule(db, options.now ?? new Date(), options.language);
+      return runReschedule(db, currentOptions.now ?? new Date(), currentOptions.language);
     }),
-  );
+  ).finally(() => {
+    if (queued === run) queued = null;
+  });
   queued = run;
   return run;
 }

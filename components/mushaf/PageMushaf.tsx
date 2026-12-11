@@ -455,8 +455,11 @@ export function PageMushaf({
   );
 
   useEffect(() => {
+    let cancelled = false;
     async function loadData() {
       try {
+        setLoading(true);
+        setLoadFailed(false);
         const [pages, ayahs, surahs, pageLines, juzRanges, pageWords] = await Promise.all([
           loadPageMap(db),
           db.getAllAsync<AyahRow>(
@@ -472,6 +475,7 @@ export function PageMushaf({
             return null;
           }),
         ]);
+        if (cancelled) return;
 
         const map = new Map<number, SurahRow>();
         for (const s of surahs) {
@@ -510,17 +514,19 @@ export function PageMushaf({
         }
 
         const data = buildPageData(pages as PageRow[], ayahs, lineLookup, offsetLookup, pageWords);
-        setPageData(data);
+        if (!cancelled) setPageData(data);
       } catch (err) {
         console.error("[PageMushaf] Failed to load data:", err);
-        setLoadFailed(true);
+        if (!cancelled) setLoadFailed(true);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
 
-    setLoadFailed(false);
-    loadData();
+    void loadData();
+    return () => {
+      cancelled = true;
+    };
   }, [db, loadAttempt]);
 
   const pageMetaMap = useMemo(() => {

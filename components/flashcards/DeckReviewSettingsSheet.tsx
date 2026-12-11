@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { ChevronDown, ChevronUp, Info, Minus, Plus } from "lucide-react-native";
 import { Button } from "@/components/ui/Button";
@@ -92,6 +92,12 @@ function DeckReviewSettingsSheetContent({ visible, deckId, deckTitle, onClose, o
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const visitRef = useRef(0);
+  const savingRef = useRef(false);
+  const rtlRef = useRef(isRTL);
+  rtlRef.current = isRTL;
+  const genericFailedRef = useRef(s.genericActionFailed);
+  genericFailedRef.current = s.genericActionFailed;
 
   const wordModeLabels: Record<WordTestMode, string> = {
     wordMeaningArabic: s.flashcardsModeWordMeaningArabic,
@@ -103,30 +109,32 @@ function DeckReviewSettingsSheetContent({ visible, deckId, deckTitle, onClose, o
   };
 
   useEffect(() => {
+    const request = ++visitRef.current;
+    savingRef.current = false;
+    setSaving(false);
     setActiveInfo(null);
     if (!visible || !deckId) return;
-    let cancelled = false;
     setLoadError(null);
     setSaveError(null);
     setKeepOneSide(false);
     readDeckReviewSettings(db, deckId)
       .then((settings) => {
-        if (cancelled) return;
+        if (visitRef.current !== request) return;
         setBaseline(settings);
-        setDraft(schedulerDraftFromSettings(settings, isRTL));
+        setDraft(schedulerDraftFromSettings(settings, rtlRef.current));
         setWordTestModes(settings.wordTestModes);
       })
       .catch((e) => {
         console.warn("[DeckReviewSettingsSheet] Failed to load settings:", e);
-        if (cancelled) return;
+        if (visitRef.current !== request) return;
         setBaseline(null);
         setDraft(null);
-        setLoadError(s.genericActionFailed);
+        setLoadError(genericFailedRef.current);
       });
     return () => {
-      cancelled = true;
+      visitRef.current += 1;
     };
-  }, [db, deckId, isRTL, visible, loadAttempt]);
+  }, [db, deckId, visible, loadAttempt]);
 
   const sameModes = (a: readonly string[], b: readonly string[]) =>
     a.length === b.length && a.every((mode) => b.includes(mode));
@@ -156,19 +164,25 @@ function DeckReviewSettingsSheetContent({ visible, deckId, deckTitle, onClose, o
   const canSave = !!deckId && !!baseline && !!fields && dirty && !saving;
 
   const handleSave = async () => {
-    if (!deckId || !baseline || !fields || saving) return;
+    if (!deckId || !baseline || !fields || savingRef.current) return;
+    const request = visitRef.current;
+    savingRef.current = true;
     setSaveError(null);
     setSaving(true);
     try {
       // One write: the scheduler options, the word sides and the untouched ayah test modes together.
       await writeDeckReviewSettings(db, deckId, { ...baseline, ...fields, wordTestModes });
+      if (visitRef.current !== request) return;
       onSaved(interpolate(s.deckSettingsSavedNamed, { deck: deckTitle }));
       onClose();
     } catch (e) {
       console.warn("[DeckReviewSettingsSheet] Failed to save settings:", e);
-      setSaveError(s.deckSettingsSaveFailed);
+      if (visitRef.current === request) setSaveError(s.deckSettingsSaveFailed);
     } finally {
-      setSaving(false);
+      if (visitRef.current === request) {
+        savingRef.current = false;
+        setSaving(false);
+      }
     }
   };
 

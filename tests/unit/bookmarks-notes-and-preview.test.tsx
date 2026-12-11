@@ -5,6 +5,7 @@ import type { User } from "@supabase/supabase-js";
 import type { AyahDetailModal } from "@/components/mushaf/AyahDetailModal";
 import { BookmarksSheet } from "@/components/mushaf/BookmarksSheet";
 import { PrivateNoteSheet } from "@/components/notes/PrivateNoteSheet";
+import { PrivateNotesSection } from "@/components/notes/PrivateNotesSection";
 import { JourneyAyahCard } from "@/components/reflection-journey/JourneyAyahCard";
 import { OperationNoticeProvider } from "@/components/ui/OperationNoticeProvider";
 import { useAuthStore } from "@/lib/auth/store";
@@ -402,6 +403,58 @@ describe("PrivateNoteSheet editor behavior", () => {
     await waitFor(() => expect(view.getAllByText("ذَٰلِكَ ٱلْكِتَٰبُ لَا رَيْبَ ۛ فِيهِ").length).toBeGreaterThan(0));
     expect(view.getByText("Al-Baqarah ⁦2⁩")).toBeTruthy();
     expect(mockDb.getAllAsync.mock.calls[0][0]).toContain("text_uthmani");
+  });
+
+  it("prevents rapid double-tap on Save from creating duplicate notes", async () => {
+    const saveGate = deferred<PrivateNote>();
+    jest.mocked(createPrivateNote).mockImplementationOnce(() => saveGate.promise);
+    const { view, onSaved, onClose, input } = setup();
+    fireEvent.changeText(input(), "Only save this note once");
+    const saveButton = view.getByText(en.privateNoteSave);
+    act(() => {
+      fireEvent.press(saveButton);
+      fireEvent.press(saveButton);
+    });
+    expect(createPrivateNote).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      saveGate.resolve(note("Only save this note once"));
+      await saveGate.promise;
+    });
+    expect(onSaved).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores stale note loads when PrivateNotesSection switches ayahs rapidly", async () => {
+    const firstAyah = deferred<PrivateNote[]>();
+    const secondAyah = deferred<PrivateNote[]>();
+    jest
+      .mocked(listPrivateNotesForAyah)
+      .mockImplementationOnce(() => firstAyah.promise)
+      .mockImplementationOnce(() => secondAyah.promise);
+
+    const view = render(
+      <OperationNoticeProvider ready>
+        <PrivateNotesSection surah={2} ayah={1} />
+      </OperationNoticeProvider>,
+    );
+    view.rerender(
+      <OperationNoticeProvider ready>
+        <PrivateNotesSection surah={2} ayah={2} />
+      </OperationNoticeProvider>,
+    );
+
+    await act(async () => {
+      secondAyah.resolve([note("Note for ayah 2", "n2")]);
+      await secondAyah.promise;
+    });
+    expect(view.getByText("Note for ayah 2")).toBeTruthy();
+
+    await act(async () => {
+      firstAyah.resolve([note("Stale note for ayah 1", "n1")]);
+      await firstAyah.promise;
+    });
+    expect(view.getByText("Note for ayah 2")).toBeTruthy();
+    expect(view.queryByText("Stale note for ayah 1")).toBeNull();
   });
 });
 

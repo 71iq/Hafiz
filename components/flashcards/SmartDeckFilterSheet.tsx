@@ -106,12 +106,14 @@ function SmartDeckFilterSheetContent({ visible, deckId, onClose, onSaved }: Prop
   const [saveError, setSaveError] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const visit = useRef(0);
+  const savingRef = useRef(false);
   // Format the draft in the current language when it loads. A language change must keep edits.
   const rtl = useRef(isRTL);
   rtl.current = isRTL;
 
   useEffect(() => {
     const request = ++visit.current;
+    savingRef.current = false;
     setLoaded(null);
     setDraft(null);
     setFailedDeck(null);
@@ -262,8 +264,9 @@ function SmartDeckFilterSheetContent({ visible, deckId, onClose, onSaved }: Prop
   const title = deckId ? getSmartDeckTitle(deckId, s) : s.smartDeckFilterTitle;
 
   const handleSave = async () => {
-    if (!deckId || !baseline || !fields || !scopeFilter || saving) return;
+    if (!deckId || !baseline || !fields || !scopeFilter || savingRef.current) return;
     const request = visit.current;
+    savingRef.current = true;
     setSaveError(null);
     setSaving(true);
     try {
@@ -276,6 +279,7 @@ function SmartDeckFilterSheetContent({ visible, deckId, onClose, onSaved }: Prop
     } catch (e) {
       console.warn("[SmartDeckFilterSheet] Failed to save filter:", e);
       if (visit.current !== request) return;
+      savingRef.current = false;
       setSaveError(s.deckFilterSaveFailed);
       setSaving(false);
       return;
@@ -288,6 +292,7 @@ function SmartDeckFilterSheetContent({ visible, deckId, onClose, onSaved }: Prop
       console.warn("[SmartDeckFilterSheet] Saved settings; preparing today's cards failed:", e);
     }
     if (visit.current !== request) return;
+    savingRef.current = false;
     setSaving(false);
     onSaved(interpolate(s.deckSettingsSavedNamed, { deck: title }));
     onClose();

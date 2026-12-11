@@ -164,7 +164,16 @@ function MemorizeScreen({ onRestart }: { onRestart: () => void }) {
    * cannot grade the chunk again; a failed save opens it again so the user can retry. Step 6's save
    * and a second look's take it too, and open it again once saved, since the check is still ahead.
    */
-  const saveLock = useRef<"open" | "saving" | "saved">("open");
+  const saveLock = useRef<"open" | "saving" | "settling" | "saved">("open");
+  const latestLoadRef = useRef(0);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      latestLoadRef.current += 1;
+    };
+  }, []);
   /** What step 6's save meant for the wird and how long the lesson had taken, for the summary. */
   const cleanRunEvent = useRef<SessionHabitInput["event"]>(null);
   const cleanRunMs = useRef(0);
@@ -205,17 +214,21 @@ function MemorizeScreen({ onRestart }: { onRestart: () => void }) {
    */
   /** Show the lesson's lines, with the similar verses the user already knows (MUT-01). */
   const showTarget = useCallback(
-    async (next: MemorizeTarget | null) => {
+    async (next: MemorizeTarget | null, isCurrent: () => boolean = () => mountedRef.current) => {
+      if (!isCurrent()) return;
       setTarget(next);
       if (!next) return;
       // MUT-01: before memorizing, show siblings the user already knows, with the difference marked.
       const [groups, memorizedPages] = await Promise.all([similarGroupsForAyahs(db, next.ayahs), readMemorizedPageNumbers(db)]);
+      if (!isCurrent()) return;
       setSimilar(withMemorizedSiblings(groups, memorizedPages));
     },
     [db],
   );
 
   const load = useCallback(async () => {
+    const request = ++latestLoadRef.current;
+    const isCurrent = () => mountedRef.current && request === latestLoadRef.current;
     setLoading(true);
     try {
       const [wird, words, names] = await Promise.all([
@@ -223,11 +236,16 @@ function MemorizeScreen({ onRestart }: { onRestart: () => void }) {
         loadPageWordsData().catch(() => null),
         loadSurahNames(db),
       ]);
+      if (!isCurrent()) return;
       setSurahNames(new Map(names.map((row) => [row.number, row.name_arabic])));
       // Zayt follows the same setting as the session-end cards; a failed read leaves him hidden.
       readHabitSettings(db)
-        .then((settings) => setShowZayt(settings.showZayt))
-        .catch(() => setShowZayt(false));
+        .then((settings) => {
+          if (isCurrent()) setShowZayt(settings.showZayt);
+        })
+        .catch(() => {
+          if (isCurrent()) setShowZayt(false);
+        });
       if (!wird) {
         setTarget(null);
         return;
@@ -242,6 +260,7 @@ function MemorizeScreen({ onRestart }: { onRestart: () => void }) {
         console.warn("[Memorize] Could not add a page its merged chunks completed:", healError);
         return 0;
       });
+      if (!isCurrent()) return;
       // Opened for a second look on a day new memorization is paused, the screen offers no new lines.
       targetQuery.current = newMemorizationOpen(wird)
         ? {
@@ -259,17 +278,19 @@ function MemorizeScreen({ onRestart }: { onRestart: () => void }) {
           return NO_SECOND_LOOKS;
         }),
       ]);
+      if (!isCurrent()) return;
       setLooks(secondLooks.due);
       setLookIndex(0);
       setNextLookAt(secondLooks.nextAt);
-      await showTarget(next);
+      await showTarget(next, isCurrent);
+      if (!isCurrent()) return;
       sessionRef.current = startReviewSession("sabaq");
       lessonClock.reset();
     } catch (loadError) {
       console.warn("[Memorize] Failed to load:", loadError);
-      setError(strings.current.hifzLoadFailed);
+      if (isCurrent()) setError(strings.current.hifzLoadFailed);
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   }, [db, lessonClock, showTarget]);
 
@@ -424,11 +445,11 @@ function MemorizeScreen({ onRestart }: { onRestart: () => void }) {
       setLeavePending(false);
       onError(saveError);
     } finally {
-      if (saveLock.current === "saving") {
+      if (saveLock.current === "saving" || saveLock.current === "settling") {
         saveLock.current = "open";
-        setSaving(false);
+        if (mountedRef.current) setSaving(false);
       }
-      setBusy(false);
+      if (mountedRef.current) setBusy(false);
     }
   };
 
@@ -446,15 +467,19 @@ function MemorizeScreen({ onRestart }: { onRestart: () => void }) {
           session: sessionRef.current,
           durationMs: lessonClock.elapsedMs(),
         });
-        saveLock.current = "open";
-        setSaving(false);
+        // Hold the lock as "settling" through chooseTargetAgain + nextLook so a rapid tap cannot
+        // grade the same second look twice while leaving is no longer blocked.
+        saveLock.current = "settling";
+        if (mountedRef.current) setSaving(false);
         emitHabitChanged();
         if (leaveWhenSaved.current) {
           exit();
           return;
         }
+        if (!mountedRef.current) return;
         setLooksSaved((value) => value + 1);
         const lesson = await chooseTargetAgain();
+        if (!mountedRef.current) return;
         if (lookIndex + 1 >= looks.length && lesson) setLooksDoneStep(true);
         nextLook();
       },

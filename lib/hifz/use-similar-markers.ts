@@ -5,7 +5,7 @@ import { subscribeHabitChanged } from "@/lib/habit/use-habit-overview";
 import { readMemorizedPageNumbers } from "@/lib/hifz/pages";
 import { similarGroupsOnPages, withMemorizedSiblings, type SimilarGroup } from "@/lib/hifz/similar";
 import { isValidPage } from "@/lib/hifz/units";
-import { subscribeSyncCompleted } from "@/lib/sync/events";
+import { subscribeSyncCompleted, syncChangedLocalData } from "@/lib/sync/events";
 
 /** The similar-verse groups of each marked ayah on a page, keyed "surah:ayah". */
 export type SimilarMarks = ReadonlyMap<string, readonly SimilarGroup[]>;
@@ -165,8 +165,8 @@ function subscribe(listener: () => void): () => void {
     const stops = [
       subscribeReviewActivity(refresh),
       subscribeHabitChanged(refresh),
-      subscribeSyncCompleted(({ pulled }) => {
-        if (pulled > 0) refresh();
+      subscribeSyncCompleted((summary) => {
+        if (syncChangedLocalData(summary)) refresh();
       }),
     ];
     stopEvents = () => stops.forEach((stop) => stop());

@@ -333,7 +333,17 @@ function HifzReviewScreen() {
   /** What the check grades: the page's whole attempt, from both halves once the second is checked. */
   const gradedAttempt = halves ? combineHalves(halves) : attempt;
 
+  const latestLoadRef = useRef(0);
+  useEffect(
+    () => () => {
+      latestLoadRef.current += 1;
+    },
+    [],
+  );
+
   const load = useCallback(async () => {
+    const request = ++latestLoadRef.current;
+    const isCurrent = () => request === latestLoadRef.current;
     // Loading again (new params on this screen) starts a session the remove guard covers again.
     exiting.current = false;
     setPhase("loading");
@@ -346,6 +356,7 @@ function HifzReviewScreen() {
         loadSurahNames(db),
         readDeckReviewSettings(db, HIFZ_PAGES_DECK_ID),
       ]);
+      if (!isCurrent()) return;
       setSurahNames(new Map(names.map((row) => [row.number, row.name_arabic])));
       setBaseSettings(base);
       const items: QueueItem[] = [];
@@ -356,6 +367,7 @@ function HifzReviewScreen() {
         minutesPerPage.current = wird.minutesPerReviewPage;
         setPlanProgress({ done: wird.done.length, total: wird.total });
         const cards = await loadPageCards(db, { today, plan: wird.plan });
+        if (!isCurrent()) return;
         pageCards = cards;
         const byId = new Map(cards.map((card) => [card.row.id, card]));
         setHeldPages(new Set(cards.filter((card) => card.tier !== "new").map((card) => card.page)));
@@ -380,6 +392,7 @@ function HifzReviewScreen() {
       // after the pages and before drills.
       if (!welcomeBack && !monthlyCheck) {
         for (const unit of await loadDueRemediation(db, now)) {
+          if (!isCurrent()) return;
           if (unit.kind === "half") {
             items.push({ kind: "half", card: unit.row, page: unit.page, half: unit.half });
           } else if (unit.kind === "cloze") {
@@ -387,12 +400,14 @@ function HifzReviewScreen() {
               "SELECT v2_page FROM quran_text WHERE surah = ? AND ayah = ?",
               [unit.surah, unit.ayah],
             );
+            if (!isCurrent()) return;
             if (row) items.push({ kind: "cloze", card: unit.row, surah: unit.surah, ayah: unit.ayah, word: unit.word, page: row.v2_page });
           } else {
             const [prompt, answer] = await Promise.all([
               ayahOnPage(db, unit.page, "last"),
               ayahOnPage(db, unit.page + 1, "first"),
             ]);
+            if (!isCurrent()) return;
             items.push({ kind: "seam", card: unit.row, page: unit.page, prompt, answer });
           }
         }
@@ -403,11 +418,13 @@ function HifzReviewScreen() {
           "SELECT text_qcf2, text_uthmani, v2_page FROM quran_text WHERE surah = ? AND ayah = ?",
           [item.surah, item.ayah],
         );
+        if (!isCurrent()) return;
         items.push({ kind: "drill", item, text: row ? { qcf2: row.text_qcf2, uthmani: row.text_uthmani, page: row.v2_page } : null });
       }
       // SCH-07, MUT-04: after a drift into a known sibling, the next session recites the sibling's page,
       // and the next three ask which verse of the pair is which. The ayah's own drill stays above.
       for (const drill of monthlyCheck ? [] : await loadDriftDrills(db, today)) {
+        if (!isCurrent()) return;
         const page = drill.siblingPage;
         const queued = page === null ? -1 : items.findIndex((item) => item.kind === "page" && item.card.page === page);
         const shared = queued < 0 ? null : items[queued];
@@ -416,6 +433,7 @@ function HifzReviewScreen() {
           if (shared.drift) items[queued] = { ...shared, drift: [...shared.drift, { errorIds: drill.errorIds, pair: drill.pair }] };
         } else if (page !== null && wird) {
           pageCards ??= await loadPageCards(db, { today, plan: wird.plan });
+          if (!isCurrent()) return;
           const card = pageCards.find((candidate) => candidate.page === page);
           if (card) {
             items.push({
@@ -433,12 +451,7 @@ function HifzReviewScreen() {
       // memorized. A drift's prompt already covers its group and pair. The candidates are read once; a
       // failed read leaves the review without these prompts.
       const pairs = items.flatMap((item) => (item.kind === "pair" ? [item.pair] : []));
-      asked.current = {
-        groups: new Set(pairs.map((pair) => pair.groupId)),
-        pairs: new Set(pairs.map((pair) => pairKey(pair.self, pair.sibling))),
-        prompts: 0,
-      };
-      interleaveCandidates.current =
+      const nextInterleaveCandidates =
         wird && !drillsOnly && !welcomeBack && !monthlyCheck
           ? await loadInterleaveCandidates(
               db,
@@ -448,6 +461,13 @@ function HifzReviewScreen() {
               return new Map();
             })
           : new Map();
+      if (!isCurrent()) return;
+      asked.current = {
+        groups: new Set(pairs.map((pair) => pair.groupId)),
+        pairs: new Set(pairs.map((pair) => pairKey(pair.self, pair.sibling))),
+        prompts: 0,
+      };
+      interleaveCandidates.current = nextInterleaveCandidates;
       sessionRef.current = startReviewSession(
         drillsOnly ? "mistakes" : welcomeBack ? "welcome_back" : monthlyCheck ? "portion_check" : "wird",
       );
@@ -461,7 +481,7 @@ function HifzReviewScreen() {
       setPhase(items.length === 0 ? "empty" : "recite");
     } catch (loadError) {
       console.warn("[HifzReview] Failed to load:", loadError);
-      setPhase("error");
+      if (isCurrent()) setPhase("error");
     }
   }, [db, drillsOnly, monthlyCheck, sessionClock, welcomeBack]);
 

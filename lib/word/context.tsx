@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback, useMemo, useRef } from "react";
+import React, { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from "react";
 import {
   WordActionsContext,
   WordSelectionStoreContext,
@@ -59,8 +59,18 @@ export function WordInteractionProvider({ children }: { children: React.ReactNod
   const clearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const notifyStore = useCallback(() => {
-    for (const listener of listenersRef.current) listener();
+    for (const listener of [...listenersRef.current]) listener();
   }, []);
+
+  useEffect(
+    () => () => {
+      if (clearTimerRef.current) {
+        clearTimeout(clearTimerRef.current);
+        clearTimerRef.current = null;
+      }
+    },
+    [],
+  );
 
   const setTooltipWord = useCallback(
     (word: WordRef | null, position?: TooltipPosition) => {
@@ -125,6 +135,10 @@ export function WordInteractionProvider({ children }: { children: React.ReactNod
 
   const openDetail = useCallback(
     (word: WordRef) => {
+      if (clearTimerRef.current) {
+        clearTimeout(clearTimerRef.current);
+        clearTimerRef.current = null;
+      }
       detailWordRef.current = word;
       tooltipWordRef.current = null;
       setDetailWordState(word);

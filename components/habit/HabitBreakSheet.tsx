@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { ChevronLeft, ChevronRight, X as XIcon } from "lucide-react-native";
 import { Button } from "@/components/ui/Button";
@@ -114,11 +114,24 @@ function HabitBreakSheetContent({ open, onClose, db, pause, language, isDark, s,
   const [marked, setMarked] = useState<ExcusedDay[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const busyRef = useRef(false);
+  const latestLoadRef = useRef(0);
+  const mountedRef = useRef(true);
   const today = localDateOf(new Date());
 
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      latestLoadRef.current += 1;
+    };
+  }, []);
+
   const loadMarked = useCallback(async () => {
+    const request = ++latestLoadRef.current;
     const now = localDateOf(new Date());
-    setMarked(await readExcusedDays(db, addDays(now, -EXCUSE_DAYS_BACK), addDays(now, EXCUSE_DAYS_AHEAD)));
+    const rows = await readExcusedDays(db, addDays(now, -EXCUSE_DAYS_BACK), addDays(now, EXCUSE_DAYS_AHEAD));
+    if (mountedRef.current && request === latestLoadRef.current) setMarked(rows);
   }, [db]);
 
   useEffect(() => {
@@ -144,18 +157,21 @@ function HabitBreakSheetContent({ open, onClose, db, pause, language, isDark, s,
 
   const run = useCallback(
     async (work: () => Promise<void>) => {
+      if (busyRef.current) return;
+      busyRef.current = true;
       setBusy(true);
       setMessage(null);
       try {
         await work();
         emitHabitChanged();
         await loadMarked();
-        setMessage(s.habitBreakSaved);
+        if (mountedRef.current) setMessage(s.habitBreakSaved);
       } catch (error) {
         console.warn("[Habit] Break change failed:", error);
-        setMessage(s.habitBreakFailed);
+        if (mountedRef.current) setMessage(s.habitBreakFailed);
       } finally {
-        setBusy(false);
+        busyRef.current = false;
+        if (mountedRef.current) setBusy(false);
       }
     },
     [loadMarked, s.habitBreakFailed, s.habitBreakSaved],

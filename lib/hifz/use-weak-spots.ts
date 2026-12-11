@@ -4,7 +4,7 @@ import { subscribeReviewActivity } from "@/lib/fsrs/review-events";
 import { readHabitSettings } from "@/lib/habit/settings";
 import { subscribeHabitChanged } from "@/lib/habit/use-habit-overview";
 import { readWeakSpots } from "@/lib/hifz/errors";
-import { subscribeSyncCompleted } from "@/lib/sync/events";
+import { subscribeSyncCompleted, syncChangedLocalData } from "@/lib/sync/events";
 
 // The reader asks about every word on every page, so the weak spots live in one shared store.
 type Store = Readonly<{ keys: ReadonlySet<string>; enabled: boolean }>;
@@ -42,8 +42,8 @@ export function useWeakSpotsLoader(db: AppDatabase | null): void {
     run();
     const unsubscribeReview = subscribeReviewActivity(run);
     const unsubscribeHabit = subscribeHabitChanged(run);
-    const unsubscribeSync = subscribeSyncCompleted(({ pulled }) => {
-      if (pulled > 0) run();
+    const unsubscribeSync = subscribeSyncCompleted((summary) => {
+      if (syncChangedLocalData(summary)) run();
     });
     return () => {
       unsubscribeReview();

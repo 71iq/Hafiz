@@ -198,6 +198,26 @@ describe("LinksSheet (6.9)", () => {
     await waitFor(() => expect(started.getByText("Code: K7Q2MX")).toBeTruthy());
     expect(started.getByText(/Your teacher enters this code/)).toBeTruthy();
     expect(mockCreateLinkInvite.mock.calls.map(([want]) => want)).toEqual(["teacher"]);
+    started.unmount();
+
+    // Rapid double-tap on Invite fires only one invite request before React commits busy state.
+    mockCreateLinkInvite.mockClear();
+    let finishInvite!: (result: { ok: true; code: string; expiresAt: string }) => void;
+    mockCreateLinkInvite.mockImplementationOnce(
+      () => new Promise<{ ok: true; code: string; expiresAt: string }>((resolve) => (finishInvite = resolve)),
+    );
+    const doubleTap = renderSheet();
+    await waitFor(() => expect(doubleTap.getByText("Invite a buddy")).toBeTruthy());
+    const inviteBtn = doubleTap.getByText("Invite a buddy");
+    act(() => {
+      fireEvent.press(inviteBtn);
+      fireEvent.press(inviteBtn);
+    });
+    expect(mockCreateLinkInvite).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      finishInvite({ ok: true, code: "DOUBLE1", expiresAt: "2026-12-12T00:00:00Z" });
+    });
+    await waitFor(() => expect(doubleTap.getByText("Code: DOUBLE1")).toBeTruthy());
   });
 
   it("handles stale pulls, Android Rare bucket, adult vs child teacher share switch, and signed-out Arabic prompt", async () => {

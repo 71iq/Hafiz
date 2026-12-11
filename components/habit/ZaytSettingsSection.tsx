@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { ZaytStill } from "@/components/habit/ZaytAnimation";
 import { Card } from "@/components/ui/Card";
@@ -25,10 +25,21 @@ import { zaytSoundSupported } from "@/lib/zayt/reward-sound";
 export function ZaytSettingsSection({ db, language, s }: { db: AppDatabase; language: "en" | "ar"; s: UIStrings }) {
   const effective = useZaytSettings(db);
   // WP-23: the switches show the person's own choices, not what a study arm narrows today.
-  const saved = effective ? { ...effective, ...ownChoicesOf(effective) } : effective;
+  const saved = useMemo(
+    () => (effective ? { ...effective, ...ownChoicesOf(effective) } : effective),
+    [effective],
+  );
   const [pending, setPending] = useState<{ key: string; value: boolean } | null>(null);
   const [failed, setFailed] = useState(false);
   const [writing, setWriting] = useState(false);
+  const writingRef = useRef(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   useEffect(() => {
     if (!pending || !saved || writing) return;
     const stored = pending.key === HABIT_SETTING_KEYS.hideZayt ? saved.showZayt :
@@ -42,6 +53,8 @@ export function ZaytSettingsSection({ db, language, s }: { db: AppDatabase; lang
   const value = (key: string, stored: boolean) => (pending?.key === key ? pending.value : stored);
   const shown = value(showKey, saved.showZayt);
   const change = async (key: string, next: boolean) => {
+    if (writingRef.current) return;
+    writingRef.current = true;
     setWriting(true);
     setPending({ key, value: next });
     setFailed(false);
@@ -68,10 +81,13 @@ export function ZaytSettingsSection({ db, language, s }: { db: AppDatabase; lang
       }
       emitHabitChanged();
     } catch {
-      setPending(null);
-      setFailed(true);
+      if (mountedRef.current) {
+        setPending(null);
+        setFailed(true);
+      }
     } finally {
-      setWriting(false);
+      writingRef.current = false;
+      if (mountedRef.current) setWriting(false);
     }
   };
   // WP-23: a switch that today's study arm narrows says so, once, under the switch (GR1-01).

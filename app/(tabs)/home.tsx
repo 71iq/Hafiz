@@ -111,7 +111,7 @@ import {
   type SmartDeckId,
 } from "@/lib/fsrs/smart-decks";
 import { subscribeReviewActivity } from "@/lib/fsrs/review-events";
-import { subscribeSyncCompleted } from "@/lib/sync/events";
+import { subscribeSyncCompleted, syncChangedLocalData } from "@/lib/sync/events";
 import { settledFreshness, subscribeSessionSettled } from "@/lib/engagement/session-end-hold";
 import { getUnseenUnlocks, markAchievementSeen, subscribeAchievementUnlocks } from "@/lib/achievements/queries";
 import { ZaytAnimation } from "@/components/habit/ZaytAnimation";
@@ -369,10 +369,27 @@ export default function HomeScreen() {
     currentLevelTitle: null,
   });
 
+  const latestUnlocksLoad = useRef(0);
+  const retryingRef = useRef(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      latestStudyLoad.current += 1;
+      latestDeckLoad.current += 1;
+      latestLoad.current += 1;
+      latestUnlocksLoad.current += 1;
+    };
+  }, []);
+
   const loadUnlocks = useCallback(async () => {
+    const load = ++latestUnlocksLoad.current;
     try {
       const unseen = await getUnseenUnlocks(db);
-      setUnlockQueue((current) => mergeUnlockQueue(current, unseen));
+      if (mountedRef.current && load === latestUnlocksLoad.current) {
+        setUnlockQueue((current) => mergeUnlockQueue(current, unseen));
+      }
     } catch (e) {
       console.warn(e);
     }
@@ -587,11 +604,14 @@ export default function HomeScreen() {
   useDayBoundaryRefresh(dayBoundary, reloadForNewDay);
 
   const retryLoad = useCallback(async () => {
+    if (retryingRef.current) return;
+    retryingRef.current = true;
     setRetrying(true);
     try {
       await loadData();
     } finally {
-      setRetrying(false);
+      retryingRef.current = false;
+      if (mountedRef.current) setRetrying(false);
     }
   }, [loadData]);
 
@@ -607,8 +627,8 @@ export default function HomeScreen() {
   );
   useEffect(
     () =>
-      subscribeSyncCompleted(({ pulled }) => {
-        if (pulled === 0) return;
+      subscribeSyncCompleted((summary) => {
+        if (!syncChangedLocalData(summary)) return;
         fresh.clear();
         loadData();
       }),

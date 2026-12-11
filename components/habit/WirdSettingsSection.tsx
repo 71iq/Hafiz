@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Platform, Pressable, View } from "react-native";
 import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import { Button } from "@/components/ui/Button";
@@ -47,6 +47,7 @@ import { hijriDateOf, RAMADAN_MONTH } from "@/lib/notifications/ramadan";
 import { RAMADAN_PAGE_CHOICES, type RamadanPlan } from "@/lib/engagement/long-term";
 import { readRamadanPlan, saveRamadanPlan } from "@/lib/engagement/long-term-load";
 import { emitHabitChanged, subscribeHabitChanged } from "@/lib/habit/use-habit-overview";
+import { subscribeSyncCompleted, syncChangedLocalData } from "@/lib/sync/events";
 import { formatMinutesShort, formatNumber } from "@/lib/i18n/count";
 import type { UIStrings } from "@/lib/i18n/strings";
 import { manropeStyle } from "@/lib/ui/direction";
@@ -156,16 +157,38 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
   const [listenerDraft, setListenerDraft] = useState("");
   /** 6.8: the private Ramadan plan, changeable any day while it applies. */
   const [ramadanPlan, setRamadanPlan] = useState<RamadanPlan | null>(null);
+  const latestLoadRef = useRef(0);
+  const mountedRef = useRef(true);
+  const clearingRef = useRef(false);
+  const removingRef = useRef(false);
+  const userIdRef = useRef(userId);
+  userIdRef.current = userId;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      latestLoadRef.current += 1;
+    };
+  }, []);
 
   const load = useCallback(async () => {
+    const request = ++latestLoadRef.current;
+    const isCurrent = () => mountedRef.current && request === latestLoadRef.current;
     try {
-      setSettings(await readHabitSettings(db));
-      setRamadanPlan(await readRamadanPlan(db).catch(() => null));
-      const saved = await readAddressForm(db);
+      const [nextSettings, nextRamadan, saved, savedListener] = await Promise.all([
+        readHabitSettings(db),
+        readRamadanPlan(db).catch(() => null),
+        readAddressForm(db),
+        readUserSetting(db, ENGAGEMENT_LISTENER_KEY),
+      ]);
+      if (!isCurrent()) return;
+      const listenerValue = savedListener ?? "";
+      setSettings(nextSettings);
+      setRamadanPlan(nextRamadan);
       setAddress(saved.chosen ? saved.form : null);
-      const savedListener = (await readUserSetting(db, ENGAGEMENT_LISTENER_KEY)) ?? "";
-      setListener(savedListener);
-      setListenerDraft(savedListener);
+      setListener(listenerValue);
+      setListenerDraft(listenerValue);
     } catch (error) {
       console.warn("[Habit] Settings failed to load:", error);
     }
@@ -180,8 +203,15 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
   };
 
   useEffect(() => {
-    load();
-    return subscribeHabitChanged(load);
+    void load();
+    const unsubHabit = subscribeHabitChanged(() => void load());
+    const unsubSync = subscribeSyncCompleted((summary) => {
+      if (syncChangedLocalData(summary)) void load();
+    });
+    return () => {
+      unsubHabit();
+      unsubSync();
+    };
   }, [load]);
 
   const save = useCallback(
@@ -192,7 +222,7 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
         emitHabitChanged();
       } catch (error) {
         console.warn("[Habit] Setting failed to save:", error);
-        setFailed(true);
+        if (mountedRef.current) setFailed(true);
         await load();
       }
     },
@@ -200,33 +230,43 @@ export function WirdSettingsSection({ db, language, isDark, s, onOpenPlan }: Pro
   );
 
   const clearData = async () => {
+    if (clearingRef.current) return;
+    clearingRef.current = true;
     setClearing(true);
     try {
       await clearEngagementData(db);
       emitHabitChanged();
-      setNotice(s["set.clearDone"]);
+      if (mountedRef.current) setNotice(s["set.clearDone"]);
     } catch (error) {
       console.warn("[Habit] Engagement data failed to clear:", error);
-      setFailed(true);
+      if (mountedRef.current) setFailed(true);
     } finally {
-      setClearing(false);
-      setClearOpen(false);
+      clearingRef.current = false;
+      if (mountedRef.current) {
+        setClearing(false);
+        setClearOpen(false);
+      }
     }
   };
 
   const removeReasons = async () => {
-    if (!userId) return;
+    if (!userId || removingRef.current) return;
+    const targetUserId = userId;
+    removingRef.current = true;
     setRemoving(true);
     setNotice(null);
     try {
-      await removeAccountExcuseReasons(userId);
-      setNotice(s["set.removeReasonsDone"]);
+      await removeAccountExcuseReasons(targetUserId);
+      if (mountedRef.current && userIdRef.current === targetUserId) setNotice(s["set.removeReasonsDone"]);
     } catch (error) {
       console.warn("[Habit] Excuse reasons failed to leave the account:", error);
-      setNotice(s["set.removeReasonsFailed"]);
+      if (mountedRef.current && userIdRef.current === targetUserId) setNotice(s["set.removeReasonsFailed"]);
     } finally {
-      setRemoving(false);
-      setRemoveOpen(false);
+      removingRef.current = false;
+      if (mountedRef.current) {
+        setRemoving(false);
+        setRemoveOpen(false);
+      }
     }
   };
 

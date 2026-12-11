@@ -1,4 +1,4 @@
-type SyncCompletedSummary = {
+export type SyncCompletedSummary = {
   pushed: number;
   pulled: number;
   accountRestored?: boolean;
@@ -7,12 +7,20 @@ type SyncCompletedSummary = {
   restoreCompleted?: boolean;
 };
 
+/** True when a completed sync may have changed the local database rows a screen displays. */
+export function syncChangedLocalData(summary: SyncCompletedSummary): boolean {
+  return (
+    summary.pulled > 0 ||
+    Boolean(summary.localDataReplaced || summary.accountRestored || summary.restoreCompleted)
+  );
+}
+
 type Listener = (summary: SyncCompletedSummary) => void;
 
 const listeners = new Set<Listener>();
 
 export function emitSyncCompleted(summary: SyncCompletedSummary) {
-  for (const listener of listeners) listener(summary);
+  for (const listener of [...listeners]) listener(summary);
 }
 
 export function subscribeSyncCompleted(listener: Listener) {
@@ -31,7 +39,7 @@ const pulledListeners = new Set<PulledListener>();
  * announces no sync-completed event, so this is how the link pull learns the copy is current.
  */
 export function emitSyncPulled() {
-  for (const listener of pulledListeners) listener();
+  for (const listener of [...pulledListeners]) listener();
 }
 
 export function subscribeSyncPulled(listener: PulledListener) {
@@ -46,7 +54,7 @@ const queuedListeners = new Set<QueuedListener>();
 
 /** A local change was queued for sync; the sync hook pushes it shortly after. */
 export function emitSyncQueued() {
-  for (const listener of queuedListeners) listener();
+  for (const listener of [...queuedListeners]) listener();
 }
 
 export function subscribeSyncQueued(listener: QueuedListener) {

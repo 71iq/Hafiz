@@ -125,10 +125,12 @@ function isOrdinaryResult(result: SyncResult): boolean {
 export async function runBackgroundSync(db: Parameters<typeof fullSync>[0]): Promise<SyncResult | null> {
   if (!isSupabaseConfigured() || physicalSyncRun) return null;
   const userId = useAuthStore.getState().user?.id;
-  if (!userId || !captureSyncOwner(userId)) return null;
+  const isAuthCurrent = userId ? captureSyncOwner(userId) : null;
+  if (!userId || !isAuthCurrent) return null;
   if (!(await hasCompletedAccountRestore(db, userId)) || (await readRestorePause(db, userId))) return null;
+  if (!isAuthCurrent()) return null;
   if ((await NetInfo.fetch()).isConnected !== true) return null;
-  if (physicalSyncRun) return null;
+  if (!isAuthCurrent() || physicalSyncRun) return null;
   const token = Symbol("background sync");
   let settle!: () => void;
   physicalSyncRun = token;
@@ -137,9 +139,11 @@ export async function runBackgroundSync(db: Parameters<typeof fullSync>[0]): Pro
   });
   try {
     const result = await fullSync(db);
-    if (isOrdinaryResult(result)) {
+    if (isOrdinaryResult(result) && isAuthCurrent()) {
       emitSyncPulled();
-      if (result.pushed > 0 || result.pulled > 0) emitSyncCompleted(result);
+      if (result.pushed > 0 || result.pulled > 0 || result.accountRestored || result.restoreCompleted) {
+        emitSyncCompleted(result);
+      }
     }
     return result;
   } finally {

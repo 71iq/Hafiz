@@ -1,4 +1,4 @@
-import { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View, useWindowDimensions, type ViewStyle } from "react-native";
 import { BookOpen, CalendarDays, Clock3, PauseCircle, RotateCcw, Search, Star, Trash2 } from "lucide-react-native";
 import { DueDateSheet } from "@/components/flashcards/DueDateSheet";
@@ -118,22 +118,37 @@ function DeckCardsSheetContent({ visible, deckId, deckTitle, onClose, onChanged 
   const [dueTarget, setDueTarget] = useState<DeckCardListItem | null>(null);
   const [dueDateText, setDueDateText] = useState("");
   const [dueDateError, setDueDateError] = useState<string | null>(null);
+  const latestLoadRef = useRef(0);
+  const busyRef = useRef(false);
+  const mountedRef = useRef(true);
+  const runActionRef = useRef<(card: DeckCardListItem, action: () => Promise<void>) => Promise<void>>(async () => {});
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      latestLoadRef.current += 1;
+    };
+  }, []);
 
   /** Reload the list; false when it failed and its own error is showing. */
   const loadCards = useCallback(async () => {
     if (!visible || !deckId) return true;
+    const request = ++latestLoadRef.current;
     setLoading(true);
     setLoadError(null);
     try {
-      setCards(await getDeckCardsForList(db, deckId));
+      const nextCards = await getDeckCardsForList(db, deckId);
+      if (!mountedRef.current || request !== latestLoadRef.current) return false;
+      setCards(nextCards);
       setLoaded(true);
       return true;
     } catch (e) {
       console.warn("[DeckCardsSheet] Failed to load cards:", e);
-      setLoadError(s.deckCardsLoadFailed);
+      if (mountedRef.current && request === latestLoadRef.current) setLoadError(s.deckCardsLoadFailed);
       return false;
     } finally {
-      setLoading(false);
+      if (mountedRef.current && request === latestLoadRef.current) setLoading(false);
     }
   }, [db, deckId, s.deckCardsLoadFailed, visible]);
 
@@ -185,32 +200,39 @@ function DeckCardsSheetContent({ visible, deckId, deckTitle, onClose, onChanged 
 
   const runAction = useCallback(
     async (card: DeckCardListItem, action: () => Promise<void>) => {
-      if (!deckId || busyId) return;
+      if (!deckId || busyRef.current) return;
+      busyRef.current = true;
       setBusyId(card.id);
       setError(null);
       setFailed(null);
       try {
         await action();
+        if (!mountedRef.current) return;
         await loadCards();
+        if (!mountedRef.current) return;
         onChanged();
       } catch (e) {
         console.warn("[DeckCardsSheet] Card action failed:", e);
+        if (!mountedRef.current) return;
         if (e instanceof StudyCardDeletedError) {
           setConfirmAction(null);
           setDueTarget(null);
           const reloaded = await loadCards();
+          if (!mountedRef.current) return;
           onChanged();
           if (reloaded) setError(s.cardDeletedElsewhere);
         } else {
           setError(s.cardActionFailed);
-          setFailed({ cardId: card.id, retry: () => void runAction(card, action) });
+          setFailed({ cardId: card.id, retry: () => void runActionRef.current(card, action) });
         }
       } finally {
-        setBusyId(null);
+        busyRef.current = false;
+        if (mountedRef.current) setBusyId(null);
       }
     },
-    [busyId, deckId, loadCards, onChanged, s.cardActionFailed, s.cardDeletedElsewhere],
+    [deckId, loadCards, onChanged, s.cardActionFailed, s.cardDeletedElsewhere],
   );
+  runActionRef.current = runAction;
 
   const openDueDate = useCallback((card: DeckCardListItem) => {
     setDueTarget(card);

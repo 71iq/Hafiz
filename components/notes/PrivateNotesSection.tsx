@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Plus, Trash2 } from "lucide-react-native";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -7,6 +7,7 @@ import { formatAyahRef } from "@/lib/arabic";
 import { useDatabase } from "@/lib/database/provider";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import { useSettings } from "@/lib/settings/context";
+import { subscribeSyncCompleted, syncChangedLocalData } from "@/lib/sync/events";
 import { interpolate, useStrings } from "@/lib/i18n/useStrings";
 import {
   deletePrivateNote,
@@ -33,15 +34,28 @@ export function PrivateNotesSection({ surah, ayah }: Props) {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const showNotice = useOperationNotice();
+  const latestLoadRef = useRef(0);
+  const deletingRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      latestLoadRef.current += 1;
+    };
+  }, []);
 
   const loadNotes = useCallback(async () => {
+    const request = ++latestLoadRef.current;
     try {
       setLoadFailed(false);
       const rows = await listPrivateNotesForAyah(db, surah, ayah);
+      if (!mountedRef.current || request !== latestLoadRef.current) return;
       setNotes(rows);
     } catch (e) {
       console.warn("[PrivateNotesSection] Failed to load notes:", e);
-      setLoadFailed(true);
+      if (mountedRef.current && request === latestLoadRef.current) setLoadFailed(true);
     }
   }, [ayah, db, surah]);
 
@@ -49,23 +63,34 @@ export function PrivateNotesSection({ surah, ayah }: Props) {
     loadNotes().catch(console.warn);
   }, [loadNotes]);
 
+  useEffect(
+    () =>
+      subscribeSyncCompleted((summary) => {
+        if (syncChangedLocalData(summary)) loadNotes().catch(console.warn);
+      }),
+    [loadNotes],
+  );
+
   // Deleting asks first; a failure keeps the dialog open with its error and the note in place.
   const confirmDelete = useCallback(async () => {
     const note = pendingDelete;
-    if (!note || deletingNoteId) return;
+    if (!note || deletingRef.current) return;
+    deletingRef.current = true;
     setDeletingNoteId(note.id);
     setDeleteError(null);
     try {
       await deletePrivateNote(db, note.id);
+      if (!mountedRef.current) return;
       setPendingDelete(null);
       await loadNotes();
     } catch (e) {
       console.warn("[PrivateNotesSection] Failed to delete note:", e);
-      setDeleteError(s.privateNoteDeleteFailed);
+      if (mountedRef.current) setDeleteError(s.privateNoteDeleteFailed);
     } finally {
-      setDeletingNoteId(null);
+      deletingRef.current = false;
+      if (mountedRef.current) setDeletingNoteId(null);
     }
-  }, [db, deletingNoteId, loadNotes, pendingDelete, s.privateNoteDeleteFailed]);
+  }, [db, loadNotes, pendingDelete, s.privateNoteDeleteFailed]);
 
   const handleSaved = useCallback(() => {
     showNotice(s.privateNoteSaved);

@@ -44,6 +44,7 @@ import {
 import { completeReflectionJourneyLevel, saveReflectionJourneyDraft } from "@/lib/reflection-journey/queries";
 import { REFLECTION_JOURNEY_MIN_RESPONSE_CHARS } from "@/lib/reflection-journey/schema";
 import { SelectionProvider, useSelection } from "@/lib/selection/context";
+import { emitSyncCompleted } from "@/lib/sync/events";
 import {
   addBookmark,
   addHighlightsForSelectionRefs,
@@ -797,5 +798,36 @@ describe("RF-175 bookmarks, highlights and their upload queues", () => {
     expect(outcome).toEqual(expect.objectContaining({ message: "Synthetic sync_queue write failure" }));
     expect(result.current.isBookmarked(2, 255)).toBe(false);
     expect(activeBookmarks()).toBe(0);
+  });
+
+  it("updates bookmarks optimistically, serializes rapid double-taps, and refreshes on 0-row account restore", async () => {
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <OperationNoticeProvider ready>
+        <SelectionProvider>{children}</SelectionProvider>
+      </OperationNoticeProvider>
+    );
+    const { result } = renderHook(() => useSelection(), { wrapper });
+    await act(async () => {
+      await settle();
+    });
+    act(() => result.current.selectAyah(2, 255));
+
+    // Rapid double-tap toggles add -> remove in serialized order, ending unbookmarked.
+    await act(async () => {
+      const first = result.current.toggleBookmark!(2, 255);
+      const second = result.current.toggleBookmark!(2, 255);
+      expect(await Promise.all([first, second])).toEqual(["added", "removed"]);
+    });
+    expect(result.current.isBookmarked(2, 255)).toBe(false);
+    expect(activeBookmarks()).toBe(0);
+
+    // An account restore with pulled=0 (e.g., local data replaced) refreshes bookmarks from SQLite.
+    await addBookmark(store.db, 1, 1);
+    expect(result.current.isBookmarked(1, 1)).toBe(false);
+    await act(async () => {
+      emitSyncCompleted({ pushed: 0, pulled: 0, restoreCompleted: true });
+      await settle();
+    });
+    expect(result.current.isBookmarked(1, 1)).toBe(true);
   });
 });

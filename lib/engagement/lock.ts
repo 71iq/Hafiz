@@ -82,29 +82,76 @@ export type LockWaitOptions = Readonly<{
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+type WebLockLease = {
+  count: number;
+  ready: Promise<void>;
+  release: () => void;
+};
+
+/** Active Web Lock leases in this runtime by owner, shared across overlapping same-owner calls. */
+const webLeases = new Map<string, WebLockLease>();
+
+/** In-flight native SQLite lock acquisitions in this runtime by owner. */
+const nativeAcquiring = new Map<string, Promise<boolean>>();
+
 /**
  * GR1-02: on web the lock is a Web Lock, which the browser releases as soon as the page that held it
  * goes. The SQLite row of a reloaded page stayed until its 2-minute TTL, so the reloaded page's first
  * replan, and with it the web push upload, waited up to 2 minutes. Every tab of the origin shares the
  * one name. A holder that never finishes is waited for only as long as the row's takeover, then the
- * work runs anyway, as it does on native.
+ * work runs anyway, as it does on native. Overlapping calls from the same owner share one Web Lock
+ * lease: later calls wait until the lock is granted (or times out), and the Web Lock stays held until
+ * the last overlapping call finishes.
  */
-async function withWebLock<T>(locks: WebLockManager, work: () => Promise<T>, timeoutMs: number): Promise<T> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  let granted = false;
-  try {
-    return await locks.request(WEB_ENGAGEMENT_LOCK, { signal: controller.signal }, () => {
-      granted = true;
-      clearTimeout(timer);
-      return work();
+async function withSharedWebLock<T>(
+  owner: string,
+  locks: WebLockManager,
+  work: () => Promise<T>,
+  timeoutMs: number,
+): Promise<T> {
+  let lease = webLeases.get(owner);
+  if (lease) {
+    lease.count += 1;
+  } else {
+    let markReady!: () => void;
+    let releaseLock!: () => void;
+    const ready = new Promise<void>((resolve) => {
+      markReady = resolve;
     });
-  } catch (error) {
-    if (granted) throw error;
-    if (!controller.signal.aborted) console.warn("[Engagement] Could not take the replan lock:", error);
-    return work();
+    const heldUntil = new Promise<void>((resolve) => {
+      releaseLock = resolve;
+    });
+    lease = { count: 1, ready, release: releaseLock };
+    webLeases.set(owner, lease);
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let granted = false;
+    void locks
+      .request(WEB_ENGAGEMENT_LOCK, { signal: controller.signal }, () => {
+        granted = true;
+        clearTimeout(timer);
+        markReady();
+        return heldUntil;
+      })
+      .catch((error) => {
+        clearTimeout(timer);
+        if (!granted) {
+          if (!controller.signal.aborted) console.warn("[Engagement] Could not take the replan lock:", error);
+          markReady();
+        }
+      });
+  }
+
+  try {
+    await lease.ready;
+    return await work();
   } finally {
-    clearTimeout(timer);
+    lease.count -= 1;
+    if (lease.count <= 0) {
+      if (webLeases.get(owner) === lease) webLeases.delete(owner);
+      lease.release();
+    }
   }
 }
 
@@ -126,31 +173,35 @@ export async function withEngagementLockWaiting<T>(
     webLocks = webLockManager(),
   }: LockWaitOptions = {},
 ): Promise<T> {
+  if (webLocks) {
+    return withSharedWebLock(owner, webLocks, work, timeoutMs);
+  }
   // Calls from one owner in this runtime share one hold: the row is released when the last ends, so
   // an earlier call finishing never frees the lock under a later one still running.
-  const nested = (holds.get(owner) ?? 0) > 0;
-  if (!nested && webLocks) {
-    holds.set(owner, 1);
-    try {
-      return await withWebLock(webLocks, work, timeoutMs);
-    } finally {
-      holds.delete(owner);
+  let held = (holds.get(owner) ?? 0) > 0;
+  if (!held) {
+    let pending = nativeAcquiring.get(owner);
+    if (!pending) {
+      pending = (async () => {
+        const started = clock().getTime();
+        for (;;) {
+          let acquired = false;
+          try {
+            acquired = await acquireEngagementLock(database, owner, clock());
+          } catch (error) {
+            console.warn("[Engagement] Could not take the replan lock:", error);
+            return false;
+          }
+          if (acquired || (holds.get(owner) ?? 0) > 0) return true;
+          if (clock().getTime() - started >= timeoutMs) return false;
+          await sleep(pollMs);
+        }
+      })().finally(() => {
+        if (nativeAcquiring.get(owner) === pending) nativeAcquiring.delete(owner);
+      });
+      nativeAcquiring.set(owner, pending);
     }
-  }
-  let held = nested;
-  if (!nested) {
-    const started = clock().getTime();
-    for (;;) {
-      try {
-        held = await acquireEngagementLock(database, owner, clock());
-      } catch (error) {
-        console.warn("[Engagement] Could not take the replan lock:", error);
-        break;
-      }
-      if (held || (holds.get(owner) ?? 0) > 0 || clock().getTime() - started >= timeoutMs) break;
-      await sleep(pollMs);
-    }
-    held = held || (holds.get(owner) ?? 0) > 0;
+    held = (await pending) || (holds.get(owner) ?? 0) > 0;
   }
   if (held) holds.set(owner, (holds.get(owner) ?? 0) + 1);
   try {

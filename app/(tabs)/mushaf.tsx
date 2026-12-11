@@ -574,6 +574,7 @@ function MushafInner({
   const pendingVerseAnchorRef = useRef<{ surah: number; ayah: number } | null>(null);
   const pageTopAyahRef = useRef<(() => { surah: number; ayah: number } | null) | null>(null);
   const verseScrollRequestRef = useRef(0);
+  const navigationSeqRef = useRef(0);
 
 
   // C07 arrival: one wash per arrival with its own generation, cleared after three seconds or by the
@@ -673,9 +674,17 @@ function MushafInner({
 
   // Load shared juz/surah/page index once for the indicator
   useEffect(() => {
-    loadMushafIndex(db).then(setMushafIndex).catch((e) => {
-      console.warn("[Mushaf] failed to load index:", e);
-    });
+    let cancelled = false;
+    loadMushafIndex(db)
+      .then((index) => {
+        if (!cancelled) setMushafIndex(index);
+      })
+      .catch((e) => {
+        console.warn("[Mushaf] failed to load index:", e);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [db]);
 
   useEffect(() => {
@@ -953,12 +962,17 @@ function MushafInner({
   }, [clearHifzTimer, hifzAutoDelayMs, hifzAutoRunning, isFocused, stepHifzAuto]);
 
   useEffect(() => () => {
+    navigationSeqRef.current += 1;
     clearHifzTimer();
     clearVerseScrollRetry();
   }, [clearHifzTimer, clearVerseScrollRetry]);
 
   const scrollToTarget = useCallback(
-    async (target: MushafTarget, animated = true): Promise<VerseScrollResult | null> => {
+    async (
+      target: MushafTarget,
+      animated = true,
+      isCurrent: () => boolean = () => true,
+    ): Promise<VerseScrollResult | null> => {
       if (viewMode === "verse") {
         const idx = items.findIndex(
           (item) => item.type === "ayah" && item.surah === target.surah && item.ayah === target.ayah
@@ -967,6 +981,7 @@ function MushafInner({
           const item = items[idx];
           if (item?.type === "ayah") {
             await loadQuranPageFont(quranFontStyle, item.v2Page);
+            if (!isCurrent()) return null;
           }
           // A surah's first ayah opens on its header, so the reader sees which surah begins.
           const previous = items[idx - 1];
@@ -975,6 +990,7 @@ function MushafInner({
               ? idx - 1
               : idx;
           const result = await scheduleVerseScrollToIndex(scrollIndex, animated);
+          if (!isCurrent()) return null;
           setVerseTopAyah({ surah: target.surah, ayah: target.ayah });
           if (item?.type === "ayah") {
             commitCurrentPage(item.v2Page);
@@ -993,12 +1009,13 @@ function MushafInner({
           "SELECT v2_page FROM quran_text WHERE surah = ? AND ayah = ?",
           [target.surah, target.ayah]
         );
+        if (!isCurrent()) return null;
         page = row?.v2_page ?? null;
       }
       // Committed through the page prop, which PageMushaf applies once its pages have loaded; a direct
       // jump on a cold reader was dropped (as for the saved-position restore). The direct jump still
       // runs so a loaded reader returns to the top of the page it is already on.
-      if (page) {
+      if (page && isCurrent()) {
         commitCurrentPage(page);
         goToPageRef.current?.(page);
       }
@@ -1010,6 +1027,8 @@ function MushafInner({
   const [retryTarget, setRetryTarget] = useState<MushafTarget | null>(null);
   const navigateToTarget = useCallback(
     (target: MushafTarget, animated = true) => {
+      const request = ++navigationSeqRef.current;
+      const isCurrent = () => request === navigationSeqRef.current;
       tapRevealGuardUntilRef.current = Date.now() + 1500;
       pauseFocusAutoScroll();
       // Auto reveal stops; its progress resets only if the page actually changes (see the
@@ -1017,16 +1036,16 @@ function MushafInner({
       resetHifzForNavigation();
       suspendFollowRef.current();
       setRetryTarget(null);
-      void scrollToTarget(target, animated)
+      void scrollToTarget(target, animated, isCurrent)
         .then((result) => {
           // Measurement never confirmed the target: offer an explicit retry instead of guessing.
-          if (result === "failed") setRetryTarget(target);
+          if (isCurrent() && result === "failed") setRetryTarget(target);
         })
         .catch((e) => {
           console.warn("[Mushaf] target navigation failed:", e);
         })
         .finally(() => {
-          startArrival(target);
+          if (isCurrent()) startArrival(target);
         });
     },
     [pauseFocusAutoScroll, resetHifzForNavigation, scrollToTarget, startArrival]
