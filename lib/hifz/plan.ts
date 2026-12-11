@@ -3,7 +3,7 @@ import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { putUserSetting } from "@/lib/database/user-settings";
 
 /** Spec 3.3: the user's chosen method and pace. Stored as the synced setting hifz_plan. */
-const HIFZ_PLAN_KEY = "hifz_plan";
+export const HIFZ_PLAN_KEY = "hifz_plan";
 
 export const PRAYERS = ["fajr", "dhuhr", "asr", "maghrib", "isha"] as const;
 export type Prayer = (typeof PRAYERS)[number];

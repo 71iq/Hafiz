@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { putUserSetting, removeUserSetting, writeUserSetting } from "@/lib/database/user-settings";
 import { isLocalDate } from "@/lib/habit/dates";
-import { readHifzPlan, writeHifzPlan, type HifzPlan } from "@/lib/hifz/plan";
+import { HIFZ_PLAN_KEY, parseHifzPlan, readHifzPlan, writeHifzPlan, type HifzPlan } from "@/lib/hifz/plan";
 import { PRAYERS } from "@/lib/prayer/times";
 import {
   DEFAULT_REMINDER_PREFS,
@@ -133,8 +133,9 @@ function anchorToPlan(anchor: ReminderAnchor): HifzPlan["anchor"] {
 }
 
 export async function readReminderPrefs(db: DatabaseExecutor): Promise<ReminderPrefs> {
-  const [values, plan] = await Promise.all([readSettings(db, "key LIKE ?", [`${PREF_PREFIX}%`]), readHifzPlan(db)]);
+  const values = await readSettings(db, "(key LIKE ? OR key = ?)", [`${PREF_PREFIX}%`, HIFZ_PLAN_KEY]);
   const prefs = parseReminderPrefs(values);
+  const plan = parseHifzPlan(values.get(HIFZ_PLAN_KEY));
   // Without a hifz plan (the ayah review without setup), the reminder keeps its own anchor.
   return plan ? { ...prefs, anchor: anchorFromPlan(plan.anchor) } : prefs;
 }

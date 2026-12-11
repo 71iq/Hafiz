@@ -68,10 +68,15 @@ function deckSwitchOn(value: DeckSwitch, fullHafiz: boolean): boolean {
 }
 
 /** Today's daily decks, in the order the session and Home list them. */
-export async function readDailyDeckIds(db: DatabaseExecutor): Promise<string[]> {
+export async function readDailyDeckIds(
+  db: DatabaseExecutor,
+  preloadedMemorizedPages?: ReadonlySet<number>,
+): Promise<string[]> {
   const settings = await readStudyDeckSettings(db);
   const needsHafiz = settings.qiraat === "auto" || settings.reasons === "auto";
-  const fullHafiz = needsHafiz ? await isFullHafiz(db, settings) : false;
+  const fullHafiz = needsHafiz
+    ? await isFullHafiz(db, { declaredWholeQuran: settings.declaredWholeQuran, memorizedPages: preloadedMemorizedPages })
+    : false;
   return [
     SMART_DECK_IDS.mutashabihat,
     SMART_DECK_IDS.similarTails,

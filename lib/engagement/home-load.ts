@@ -7,10 +7,10 @@
  */
 import { Platform } from "react-native";
 import { z } from "zod";
-import { readAddressForm, type AddressForm } from "@/lib/engagement/address";
+import { parseAddressForm, type AddressForm } from "@/lib/engagement/address";
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { putUserSetting } from "@/lib/database/user-settings";
-import { parseSettingJson, readUserSetting } from "@/lib/database/setting-reads";
+import { parseSettingJson, readUserSetting, readUserSettings } from "@/lib/database/setting-reads";
 import {
   engagementTimes,
   sleepMinutesFor,
@@ -37,12 +37,18 @@ import {
 import { addDays, type LocalDate } from "@/lib/habit/dates";
 import { lifecycleOf, linkReadFacts, type LifecycleState } from "@/lib/engagement/lifecycle";
 import { seasonLinesOf, type RamadanPlan } from "@/lib/engagement/long-term";
-import { readRamadanPlan } from "@/lib/engagement/long-term-load";
+import { parseRamadanPlan, RAMADAN_PLAN_KEY } from "@/lib/engagement/long-term-load";
 import { isRestDay } from "@/lib/habit/rest-days";
 import { toDayMap } from "@/lib/habit/streak";
 import { lighterOn, minimumProgress, type WirdTally } from "@/lib/habit/minimum";
 import { readWirdTally, type HabitOverview } from "@/lib/habit/queries";
-import { effectiveWeekStart, ENGAGEMENT_LISTENER_KEY, type HabitSettings, minimumFor } from "@/lib/habit/settings";
+import {
+  effectiveWeekStart,
+  ENGAGEMENT_ADDRESS_KEY,
+  ENGAGEMENT_LISTENER_KEY,
+  type HabitSettings,
+  minimumFor,
+} from "@/lib/habit/settings";
 import { renderCopy } from "@/lib/engagement/copy";
 import { homeMomentOf, missedMoments } from "@/lib/engagement/missed-moments";
 import { readOwedMoments, type OwedMomentRead } from "@/lib/engagement/missed-moments-load";
@@ -50,10 +56,10 @@ import { offAppTargets } from "@/lib/habit/off-app";
 import type { HabitDay } from "@/lib/habit/types";
 import { deviceClock, type DayClock } from "@/lib/notifications/clock";
 import { hijriDateOf, ramadanOn, type HijriDate } from "@/lib/notifications/ramadan";
-import { LOCAL_KEYS, readLocalSetting, readReminderPrefs, remindLaterSchema } from "@/lib/notifications/settings";
+import { LOCAL_KEYS, readReminderPrefs, remindLaterSchema } from "@/lib/notifications/settings";
 import { prayerLabel } from "@/lib/notifications/templates";
 import type { ReminderAnchor, ReminderPrefs } from "@/lib/notifications/types";
-import { readPrayerLocation } from "@/lib/prayer/settings";
+import { parsePrayerLocation, PRAYER_LOCATION_KEY } from "@/lib/prayer/settings";
 import { createPrayerTimesLookup, type DayPrayerTimes } from "@/lib/prayer/times";
 import { backupAt, laterPointAt } from "@/lib/notifications/later";
 import {
@@ -122,18 +128,20 @@ export async function loadHomeCardContext(db: AppDatabase, overview: HabitOvervi
   const today = overview.today;
   // D-38: the cached copy packs join the pools before a line is picked.
   await loadCopyPacks(db);
-  const [prefs, location, evenings, picks, notes, finish, pendingLater, laterUsedOn, address, listener, ramadanPlan, links, owed] = await Promise.all([
+  const [prefs, settingsMap, evenings, picks, links, owed] = await Promise.all([
     readReminderPrefs(db),
-    readPrayerLocation(db),
+    readUserSettings(db, [
+      PRAYER_LOCATION_KEY,
+      HOME_NOTES_SEEN_KEY,
+      FINISH_STRONG_KEY,
+      LOCAL_KEYS.remindLater,
+      HOME_LATER_USED_KEY,
+      ENGAGEMENT_ADDRESS_KEY,
+      ENGAGEMENT_LISTENER_KEY,
+      RAMADAN_PLAN_KEY,
+    ]).catch(() => new Map<string, string>()),
     readEngagementLog(db, { kinds: ["evening"], since: addDays(today, -7) }).catch(() => []),
     readPicks(db, HOME_PICK_SURFACE, addDays(today, -HOME_SPEECH_MEMORY_DAYS)).catch(() => []),
-    readUserSetting(db, HOME_NOTES_SEEN_KEY),
-    readUserSetting(db, FINISH_STRONG_KEY),
-    readLocalSetting(db, LOCAL_KEYS.remindLater, remindLaterSchema).catch(() => null),
-    readUserSetting(db, HOME_LATER_USED_KEY),
-    readAddressForm(db).catch(() => ({ form: "m" as const })),
-    readUserSetting(db, ENGAGEMENT_LISTENER_KEY).catch(() => null),
-    readRamadanPlan(db).catch(() => null),
     readLinkSurfaces(db, {
       child: overview.settings.profile === "child",
       keptToday: overview.streak.doneToday,
@@ -141,6 +149,14 @@ export async function loadHomeCardContext(db: AppDatabase, overview: HabitOvervi
     }).catch(() => NO_LINKS),
     readOwedMoments(db),
   ]);
+  const location = parsePrayerLocation(settingsMap.get(PRAYER_LOCATION_KEY));
+  const notes = settingsMap.get(HOME_NOTES_SEEN_KEY) ?? null;
+  const finish = settingsMap.get(FINISH_STRONG_KEY) ?? null;
+  const pendingLater = parseSettingJson(settingsMap.get(LOCAL_KEYS.remindLater), remindLaterSchema);
+  const laterUsedOn = settingsMap.get(HOME_LATER_USED_KEY) ?? null;
+  const address = { form: parseAddressForm(settingsMap.get(ENGAGEMENT_ADDRESS_KEY)) };
+  const listener = settingsMap.get(ENGAGEMENT_LISTENER_KEY) ?? null;
+  const ramadanPlan = parseRamadanPlan(settingsMap.get(RAMADAN_PLAN_KEY));
   const prayers = createPrayerTimesLookup(location);
   // 3.8: the learned reminder time, V, F and the night plan's R, as the reminder plan reads them.
   const learned = await readLearnedTiming(db, {

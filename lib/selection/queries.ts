@@ -1,6 +1,6 @@
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import type { BookmarkEntry, HighlightEntry } from "./types";
-import { enqueueSync } from "@/lib/database/sync-queue";
+import { enqueueSync, enqueueSyncBatch } from "@/lib/database/sync-queue";
 import { bookmarkToSyncPayload, enqueueQfSync, type LocalBookmarkRow } from "@/lib/quran-foundation/user-sync";
 import { formatQuranCopy, withAyahNumber, type CopyLanguage, type QuranCopyRange } from "./format";
 
@@ -222,14 +222,24 @@ async function deleteAyahLevelHighlightRows(db: DatabaseExecutor, surah: number,
 async function deleteHighlightRows(db: DatabaseExecutor, rows: readonly HighlightRow[]): Promise<void> {
   if (rows.length === 0) return;
   const deletedAt = new Date().toISOString();
-  for (const row of rows) {
-    await db.runAsync("DELETE FROM highlights WHERE id = ?", [row.id]);
-    await enqueueSync(db, "highlights", "DELETE", row.sync_id ?? String(row.id), {
-      ...highlightToSyncData(row),
-      updated_at: deletedAt,
-      deleted_at: deletedAt,
-    });
+  const ids = rows.map((row) => row.id);
+  for (let i = 0; i < ids.length; i += 500) {
+    const batch = ids.slice(i, i + 500);
+    await db.runAsync(`DELETE FROM highlights WHERE id IN (${batch.map(() => "?").join(", ")})`, batch);
   }
+  await enqueueSyncBatch(
+    db,
+    rows.map((row) => ({
+      tableName: "highlights",
+      operation: "DELETE" as const,
+      rowId: row.sync_id ?? String(row.id),
+      data: {
+        ...highlightToSyncData(row),
+        updated_at: deletedAt,
+        deleted_at: deletedAt,
+      },
+    })),
+  );
 }
 
 export async function fetchUthmaniRange(
@@ -264,15 +274,35 @@ export async function fetchUthmaniWordsForSelection(
   const textParts: string[] = [];
   const selectedAyahs: { surah: number; ayah: number; surahNameArabic: string; surahNameEnglish: string }[] = [];
 
-  for (const ayahRefs of grouped.values()) {
+  const ayahGroups = Array.from(grouped.values());
+  const rowByAyah = new Map<string, { text_uthmani: string; name_arabic: string; name_english: string | null }>();
+  if (ayahGroups.length > 0) {
+    const BATCH = 200;
+    for (let i = 0; i < ayahGroups.length; i += BATCH) {
+      const batch = ayahGroups.slice(i, i + BATCH);
+      const clauses = batch.map(() => "(qt.surah = ? AND qt.ayah = ?)").join(" OR ");
+      const params: number[] = [];
+      for (const group of batch) params.push(group[0].surah, group[0].ayah);
+      const fetched = await db.getAllAsync<{
+        surah: number;
+        ayah: number;
+        text_uthmani: string;
+        name_arabic: string;
+        name_english: string | null;
+      }>(
+        `SELECT qt.surah, qt.ayah, qt.text_uthmani, s.name_arabic, s.name_english
+         FROM quran_text qt
+         JOIN surahs s ON s.number = qt.surah
+         WHERE ${clauses}`,
+        params,
+      );
+      for (const r of fetched) rowByAyah.set(`${r.surah}:${r.ayah}`, r);
+    }
+  }
+
+  for (const ayahRefs of ayahGroups) {
     const first = ayahRefs[0];
-    const row = await db.getFirstAsync<{ text_uthmani: string; name_arabic: string; name_english: string | null }>(
-      `SELECT qt.text_uthmani, s.name_arabic, s.name_english
-       FROM quran_text qt
-       JOIN surahs s ON s.number = qt.surah
-       WHERE qt.surah = ? AND qt.ayah = ?`,
-      [first.surah, first.ayah],
-    );
+    const row = rowByAyah.get(`${first.surah}:${first.ayah}`);
     if (!row) continue;
 
     const words = selectableUthmaniWords(row.text_uthmani, first.surah, first.ayah);

@@ -33,6 +33,7 @@ import {
   type TimingState,
 } from "@/lib/engagement/timing";
 import { writeUserSetting } from "@/lib/database/user-settings";
+import { parseSettingJson, readUserSettings } from "@/lib/database/setting-reads";
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
 import type { HabitOverview } from "@/lib/habit/queries";
@@ -169,11 +170,13 @@ export async function loadTimingContext(
   { now, clock = deviceClock, prefs, prayers, profile, hijriOffset = 0 }: TimingLoadInput,
 ): Promise<TimingContext> {
   const anchorKey = anchorFingerprint(prefs.anchor);
-  const [state, record, instants] = await Promise.all([
-    readTimingState(db),
-    readLocalSetting(db, TIMING_ANCHOR_KEY, anchorRecordSchema),
+  const [settingsMap, instants] = await Promise.all([
+    readUserSettings(db, [TIMING_KEY, TIMING_ANCHOR_KEY]),
     readCountedStarts(db, new Date(now.getTime() - STARTS_LOOKBACK_DAYS * DAY_MS)),
   ]);
+  const storedState = parseSettingJson(settingsMap.get(TIMING_KEY), stateSchema);
+  const state = storedState ? { ...DEFAULT_TIMING_STATE, ...storedState } : DEFAULT_TIMING_STATE;
+  const record = parseSettingJson(settingsMap.get(TIMING_ANCHOR_KEY), anchorRecordSchema);
   const starts = timingStarts(instants, clock);
   const since = learningSince(record, anchorKey, now);
   const anchorAt = chosenAnchorAt({

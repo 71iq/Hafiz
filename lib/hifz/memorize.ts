@@ -110,7 +110,7 @@ function coveredBy(chunks: readonly Extract<PageUnit, { kind: "chunk" }>[], line
 /** The pages with a live page card, which are memorized. */
 async function readMemorizedPages(db: DatabaseExecutor): Promise<Set<number>> {
   const pageRows = await db.getAllAsync<{ id: string }>(
-    "SELECT id FROM study_cards WHERE deck_id = ? AND id LIKE 'page:%' AND deleted_at IS NULL",
+    "SELECT id FROM study_cards WHERE deck_id = ? AND id >= 'page:' AND id < 'page;' AND deleted_at IS NULL",
     [HIFZ_PAGES_DECK_ID],
   );
   return new Set(pageRows.flatMap((row) => {
@@ -266,7 +266,7 @@ type TodaysChunk = Readonly<{ id: string; due: string; lessonEndAt: number; last
 async function readTodaysChunks(db: DatabaseExecutor, today: LocalDate, now: Date): Promise<TodaysChunk[]> {
   const cards = await db.getAllAsync<{ id: string; due: string }>(
     `SELECT c.id, c.due FROM study_cards AS c
-      WHERE c.deck_id = ? AND c.id LIKE 'chunk:%' AND c.deleted_at IS NULL AND c.suspended_at IS NULL
+      WHERE c.deck_id = ? AND c.id >= 'chunk:' AND c.id < 'chunk;' AND c.deleted_at IS NULL AND c.suspended_at IS NULL
         AND (c.buried_until IS NULL OR c.buried_until <= ?)
         AND EXISTS (SELECT 1 FROM study_log AS l WHERE l.card_id = c.id AND l.rating >= 3 AND l.local_date = ?)`,
     [HIFZ_NEW_LINES_DECK_ID, now.toISOString(), today],

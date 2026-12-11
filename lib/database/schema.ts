@@ -40,6 +40,10 @@ export const USER_WORD_MEANINGS_DDL = `CREATE TABLE IF NOT EXISTS user_word_mean
 export async function createSchema(db: DatabaseExecutor): Promise<void> {
   await db.execAsync(`
     PRAGMA journal_mode = WAL;
+    PRAGMA synchronous = NORMAL;
+    PRAGMA temp_store = MEMORY;
+    PRAGMA cache_size = -16000;
+    PRAGMA busy_timeout = 5000;
     PRAGMA foreign_keys = ON;
 
     -- ============================================================
@@ -615,7 +619,12 @@ export async function createSchema(db: DatabaseExecutor): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_study_cards_deck ON study_cards(deck_id);
     CREATE INDEX IF NOT EXISTS idx_study_cards_due ON study_cards(due);
     CREATE INDEX IF NOT EXISTS idx_study_log_card ON study_log(card_id);
+    CREATE INDEX IF NOT EXISTS idx_study_log_card_reviewed ON study_log(card_id, reviewed_at);
+    CREATE INDEX IF NOT EXISTS idx_study_log_reviewed_card_state ON study_log(reviewed_at, card_id, state);
     CREATE INDEX IF NOT EXISTS idx_sync_queue_status ON sync_queue(table_name);
+    CREATE INDEX IF NOT EXISTS idx_sync_queue_status_id ON sync_queue(status, id);
+    CREATE INDEX IF NOT EXISTS idx_sync_queue_status_synced ON sync_queue(status, synced_at);
+    CREATE INDEX IF NOT EXISTS idx_sync_queue_table_row ON sync_queue(table_name, row_id);
     CREATE INDEX IF NOT EXISTS idx_qf_sync_queue_status ON qf_sync_queue(status, id);
     CREATE INDEX IF NOT EXISTS idx_qf_sync_queue_local ON qf_sync_queue(entity_type, local_id);
     CREATE INDEX IF NOT EXISTS idx_highlights_surah_ayah ON highlights(surah, ayah);
@@ -765,14 +774,28 @@ async function backfillStudyLogLocalDates(db: DatabaseExecutor): Promise<void> {
   );
   if (rows.length === 0) return;
   const zone = deviceTimeZone();
+  const updates: Array<{ id: number; date: string }> = [];
   for (const row of rows) {
     const reviewedAt = new Date(row.reviewed_at);
     if (Number.isNaN(reviewedAt.getTime())) continue;
-    await db.runAsync("UPDATE study_log SET local_date = ?, tz = COALESCE(tz, ?) WHERE id = ?", [
-      localDateOf(reviewedAt),
-      zone,
-      row.id,
-    ]);
+    updates.push({ id: row.id, date: localDateOf(reviewedAt) });
+  }
+  const BATCH_SIZE = 200;
+  for (let i = 0; i < updates.length; i += BATCH_SIZE) {
+    const batch = updates.slice(i, i + BATCH_SIZE);
+    const whenClauses = batch.map(() => "WHEN ? THEN ?").join(" ");
+    const idPlaceholders = batch.map(() => "?").join(", ");
+    const params: (string | number)[] = [];
+    for (const item of batch) params.push(item.id, item.date);
+    params.push(zone);
+    for (const item of batch) params.push(item.id);
+    await db.runAsync(
+      `UPDATE study_log
+          SET local_date = CASE id ${whenClauses} END,
+              tz = COALESCE(tz, ?)
+        WHERE id IN (${idPlaceholders})`,
+      params,
+    );
   }
 }
 
@@ -813,6 +836,24 @@ async function createUserMigrationIndexes(db: DatabaseExecutor): Promise<void> {
     "CREATE INDEX IF NOT EXISTS idx_engagement_log_kind_date ON engagement_log(kind, local_date)",
     // D-10: one stored pick per surface, date and slot.
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_engagement_log_pick ON engagement_log(surface, local_date, slot) WHERE kind = 'pick'",
+    // Performance indexes for hot local user-data queries (avoid full-table scans on large histories).
+    "CREATE INDEX IF NOT EXISTS idx_sync_queue_status_id ON sync_queue(status, id)",
+    "CREATE INDEX IF NOT EXISTS idx_sync_queue_status_synced ON sync_queue(status, synced_at)",
+    "CREATE INDEX IF NOT EXISTS idx_sync_queue_table_row ON sync_queue(table_name, row_id)",
+    "CREATE INDEX IF NOT EXISTS idx_study_cards_deck_active_due ON study_cards(deck_id, due) WHERE deleted_at IS NULL",
+    "CREATE INDEX IF NOT EXISTS idx_study_cards_state_active ON study_cards(state, id) WHERE deleted_at IS NULL",
+    "CREATE INDEX IF NOT EXISTS idx_study_cards_active_id ON study_cards(id) WHERE deleted_at IS NULL",
+    "CREATE INDEX IF NOT EXISTS idx_study_cards_active_due ON study_cards(due) WHERE deleted_at IS NULL AND suspended_at IS NULL",
+    "CREATE INDEX IF NOT EXISTS idx_study_cards_reviewed_ayahs ON study_cards(id) WHERE deleted_at IS NULL AND id >= '0' AND id < ':' AND (reps > 0 OR last_review IS NOT NULL)",
+    "CREATE INDEX IF NOT EXISTS idx_study_log_card_reviewed ON study_log(card_id, reviewed_at)",
+    "CREATE INDEX IF NOT EXISTS idx_study_log_reviewed_card_state ON study_log(reviewed_at, card_id, state)",
+    "CREATE INDEX IF NOT EXISTS idx_bookmarks_active_updated ON bookmarks(updated_at DESC) WHERE deleted_at IS NULL",
+    "CREATE INDEX IF NOT EXISTS idx_highlights_active_updated ON highlights(updated_at DESC, id DESC) WHERE deleted_at IS NULL",
+    "CREATE INDEX IF NOT EXISTS idx_private_notes_active_updated ON private_notes(updated_at DESC) WHERE deleted_at IS NULL",
+    "CREATE INDEX IF NOT EXISTS idx_private_notes_active_created ON private_notes(created_at ASC) WHERE deleted_at IS NULL",
+    "CREATE INDEX IF NOT EXISTS idx_review_sessions_active_started ON review_sessions(started_at) WHERE deleted_at IS NULL",
+    "CREATE INDEX IF NOT EXISTS idx_notification_log_scheduled ON notification_log(scheduled_for, id)",
+    "CREATE INDEX IF NOT EXISTS idx_recitation_errors_weak ON recitation_errors(surah, ayah, word) WHERE deleted_at IS NULL AND type NOT IN ('tajweed', 'hesitation') AND corrected != 'self' AND ayah IS NOT NULL",
   ];
 
   try {

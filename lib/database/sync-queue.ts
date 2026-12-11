@@ -1,6 +1,17 @@
 import type { DatabaseExecutor } from "@/lib/database/types";
 import { emitSyncQueued } from "@/lib/sync/events";
 
+export type SyncQueueInsert = {
+  tableName: string;
+  operation: "INSERT" | "UPDATE" | "DELETE";
+  rowId: string;
+  data: Record<string, any>;
+  queuedAt?: string;
+};
+
+// 150 rows * 5 bound params = 750 params (< SQLite's 999 parameter limit).
+const ENQUEUE_BATCH_SIZE = 150;
+
 /**
  * Enqueue a sync operation. Called after every write to a syncable table.
  */
@@ -18,6 +29,37 @@ export async function enqueueSync(
      VALUES (?, ?, ?, ?, 'pending', ?)`,
     [tableName, operation, rowId, JSON.stringify(data), queuedAt]
   );
+  emitSyncQueued();
+}
+
+/**
+ * Enqueue many sync operations in multi-row INSERT batches, emitting once at the end.
+ */
+export async function enqueueSyncBatch(
+  db: DatabaseExecutor,
+  entries: readonly SyncQueueInsert[],
+  defaultQueuedAt: string = new Date().toISOString()
+): Promise<void> {
+  if (entries.length === 0) return;
+  for (let i = 0; i < entries.length; i += ENQUEUE_BATCH_SIZE) {
+    const batch = entries.slice(i, i + ENQUEUE_BATCH_SIZE);
+    const placeholders = batch.map(() => "(?, ?, ?, ?, 'pending', ?)").join(", ");
+    const params: string[] = [];
+    for (const entry of batch) {
+      params.push(
+        entry.tableName,
+        entry.operation,
+        entry.rowId,
+        JSON.stringify(entry.data),
+        entry.queuedAt ?? defaultQueuedAt
+      );
+    }
+    await db.runAsync(
+      `INSERT INTO sync_queue (table_name, operation, row_id, data, status, created_at)
+       VALUES ${placeholders}`,
+      params
+    );
+  }
   emitSyncQueued();
 }
 

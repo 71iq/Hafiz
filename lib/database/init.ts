@@ -880,12 +880,24 @@ async function runNewTabImports(db: AppDatabase, onProgress: ProgressCallback): 
     }
   };
 
-  const safeCount = async (table: string): Promise<number> => {
+  const safeHasRows = async (table: string): Promise<boolean> => {
     try {
-      const r = await db.getFirstAsync<{ c: number }>(`SELECT COUNT(*) as c FROM ${table}`);
-      return r?.c ?? 0;
+      const r = await db.getFirstAsync<{ found: number }>(`SELECT EXISTS(SELECT 1 FROM ${table}) AS found`);
+      return Boolean(r?.found);
     } catch {
-      return 0;
+      return false;
+    }
+  };
+
+  const safeHasAtLeast = async (table: string, minRows: number): Promise<boolean> => {
+    try {
+      const r = await db.getFirstAsync<{ c: number }>(
+        `SELECT COUNT(*) AS c FROM (SELECT 1 FROM ${table} LIMIT ?)`,
+        [minRows],
+      );
+      return (r?.c ?? 0) >= minRows;
+    } catch {
+      return false;
     }
   };
 
@@ -898,22 +910,24 @@ async function runNewTabImports(db: AppDatabase, onProgress: ProgressCallback): 
   };
 
   if (await tableExists("word_meanings_ar")) {
-    const staleMeaningAtSourcePos = await db.getFirstAsync<{ word: string | null }>(
-      "SELECT word FROM word_meanings_ar WHERE surah = 2 AND ayah = 255 AND word_pos = 1",
+    const check = await db.getFirstAsync<{
+      stale_word: string | null;
+      has_canonical: number;
+      has_any: number;
+    }>(
+      `SELECT
+         (SELECT word FROM word_meanings_ar WHERE surah = 2 AND ayah = 255 AND word_pos = 1) AS stale_word,
+         EXISTS(SELECT 1 FROM word_meanings_ar WHERE surah = 2 AND ayah = 255 AND word_pos = 6) AS has_canonical,
+         EXISTS(SELECT 1 FROM word_meanings_ar) AS has_any`,
     );
-    const missingCanonicalMeaning = await db.getFirstAsync<{ c: number }>(
-      "SELECT COUNT(*) as c FROM word_meanings_ar WHERE surah = 2 AND ayah = 255 AND word_pos = 6",
-    );
-    const stale =
-      !!staleMeaningAtSourcePos?.word ||
-      ((await safeCount("word_meanings_ar")) > 0 && (missingCanonicalMeaning?.c ?? 0) === 0);
+    const stale = !!check?.stale_word || (Boolean(check?.has_any) && !check?.has_canonical);
     if (stale) {
       console.log("[Import] word_meanings_ar: stale source-position data detected — re-importing");
       await db.execAsync("DELETE FROM word_meanings_ar");
     }
   }
   const importIfEmpty = async (table: string, fn: () => Promise<void>) => {
-    if ((await safeCount(table)) === 0) await safeImport(table, fn);
+    if (!(await safeHasRows(table))) await safeImport(table, fn);
   };
   let sharedCanonicalByAyah: Map<string, CanonicalWord[]> | undefined;
   const getCanonicalByAyah = async () => {
@@ -928,16 +942,16 @@ async function runNewTabImports(db: AppDatabase, onProgress: ProgressCallback): 
   // so grouped Fatiha rows made 1:2 word 1 point at "اسْمَ" instead of
   // "الْحَمْدُ". Rebuild with canonical MASAQ word positions.
   if (await tableExists("word_irab_daas")) {
-    const staleFatihaRow = await db.getFirstAsync<{ word: string | null }>(
-      "SELECT word FROM word_irab_daas WHERE surah = 1 AND ayah = 2 AND word_pos = 1",
+    const check = await db.getFirstAsync<{ fatiha_word: string | null; has_1_1: number }>(
+      `SELECT
+         (SELECT word FROM word_irab_daas WHERE surah = 1 AND ayah = 2 AND word_pos = 1) AS fatiha_word,
+         EXISTS(SELECT 1 FROM word_irab_daas WHERE surah = 1 AND ayah = 1) AS has_1_1`,
     );
-    const c11 = await db.getFirstAsync<{ c: number }>(
-      "SELECT COUNT(*) as c FROM word_irab_daas WHERE surah = 1 AND ayah = 1",
-    );
+    const has11 = Boolean(check?.has_1_1);
     const stale =
-      ((c11?.c ?? 0) > 0 && staleFatihaRow?.word == null) ||
-      (staleFatihaRow?.word != null && normalizeArabicWord(staleFatihaRow.word) !== normalizeArabicWord("الْحَمْدُ")) ||
-      ((c11?.c ?? 0) > 0 && (await safeCount("word_irab_daas")) < 1000);
+      (has11 && check?.fatiha_word == null) ||
+      (check?.fatiha_word != null && normalizeArabicWord(check.fatiha_word) !== normalizeArabicWord("الْحَمْدُ")) ||
+      (has11 && !(await safeHasAtLeast("word_irab_daas", 1000)));
     if (stale) {
       console.log("[Import] word_irab_daas: stale source-position data detected — re-importing");
       await db.execAsync("DELETE FROM word_irab_daas");
@@ -1052,8 +1066,10 @@ async function runInitializeDatabase(db: AppDatabase, onProgress: ProgressCallba
     await ensureDefaultSurahEnglishNames(db);
 
     // Check if page_lines needs migration (added after initial import)
-    const plCount = await db.getFirstAsync<{ count: number }>("SELECT COUNT(*) as count FROM page_lines");
-    if ((plCount?.count ?? 0) === 0) {
+    const hasPageLines = await db.getFirstAsync<{ found: number }>(
+      "SELECT EXISTS(SELECT 1 FROM page_lines) AS found",
+    );
+    if (!hasPageLines?.found) {
       console.log("[Import] Migrating: importing page_lines...");
       await importPageLines(db, onProgress);
     }
@@ -1124,10 +1140,10 @@ async function runInitializeDatabase(db: AppDatabase, onProgress: ProgressCallba
     }
 
     // Import zilal if not yet imported
-    const zilalCount = await db.getFirstAsync<{ count: number }>(
-      "SELECT COUNT(*) as count FROM tafseer WHERE source = 'zilal'",
+    const hasZilal = await db.getFirstAsync<{ found: number }>(
+      "SELECT EXISTS(SELECT 1 FROM tafseer WHERE source = 'zilal') AS found",
     );
-    if ((zilalCount?.count ?? 0) === 0) {
+    if (!hasZilal?.found) {
       console.log("[Import] Importing zilal tafseer...");
       await importZilal(db, onProgress);
     }
@@ -1160,6 +1176,9 @@ async function runInitializeDatabase(db: AppDatabase, onProgress: ProgressCallba
           DROP TABLE IF EXISTS sync_queue;
           ${SYNC_QUEUE_DDL};
           CREATE INDEX IF NOT EXISTS idx_sync_queue_status ON sync_queue(table_name);
+          CREATE INDEX IF NOT EXISTS idx_sync_queue_status_id ON sync_queue(status, id);
+          CREATE INDEX IF NOT EXISTS idx_sync_queue_status_synced ON sync_queue(status, synced_at);
+          CREATE INDEX IF NOT EXISTS idx_sync_queue_table_row ON sync_queue(table_name, row_id);
         `);
         console.log("[Import] sync_queue migration done.");
       } catch (e) {

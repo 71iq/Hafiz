@@ -80,6 +80,7 @@ export function useUiBootstrap(): BootstrapState {
 /** Mirrors a committed language and theme. Native only; failures are ignored. */
 export async function writeUiBootstrap(language: BootstrapLanguage, theme: BootstrapTheme): Promise<void> {
   if (Platform.OS === "web") return;
+  if (state.resolved && state.value?.language === language && state.value?.theme === theme) return;
   const value: UiBootstrap = { version: 1, language, theme };
   publish({ resolved: true, value });
   try {

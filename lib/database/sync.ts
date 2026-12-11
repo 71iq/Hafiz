@@ -20,8 +20,11 @@ import {
   markFailed,
   cleanSyncedEntries,
   enqueueSync,
+  enqueueSyncBatch,
   type SyncQueueEntry,
+  type SyncQueueInsert,
 } from "./sync-queue";
+import { readUserSettings } from "@/lib/database/setting-reads";
 import { backfillAchievements, insertRemoteAchievementUnlock } from "@/lib/achievements/queries";
 import { isSyncableUserSetting, putUserSetting, userSettingToSyncData } from "@/lib/database/user-settings";
 import { isRetiredSimilarCard, retireSimilarCards } from "@/lib/database/mutashabihat-rows";
@@ -164,12 +167,24 @@ async function pushSyncQueue(db: AppDatabase, owner: SyncOwner): Promise<PushRes
   owner.requireCurrent();
   const { userId } = owner;
 
-  await enqueueInitialLocalDataForSync(db, userId);
+  const initialKey = `sync_initial_backfill_${userId}_${INITIAL_BACKFILL_VERSION}`;
+  const settingsKey = userSettingsBackfillKey(userId);
+  const habitKey = habitBackfillKey(userId);
+  const backfillFlags = await readUserSettings(db, [initialKey, settingsKey, habitKey]);
   owner.requireCurrent();
-  await enqueueSyncableUserSettingsForSync(db, userId);
-  owner.requireCurrent();
-  await enqueueHabitDataForSync(db, userId);
-  owner.requireCurrent();
+
+  if (backfillFlags.get(initialKey) !== "true") {
+    await enqueueInitialLocalDataForSync(db, userId);
+    owner.requireCurrent();
+  }
+  if (backfillFlags.get(settingsKey) !== "true") {
+    await enqueueSyncableUserSettingsForSync(db, userId);
+    owner.requireCurrent();
+  }
+  if (backfillFlags.get(habitKey) !== "true") {
+    await enqueueHabitDataForSync(db, userId);
+    owner.requireCurrent();
+  }
 
   const entries = await getPendingSyncEntries(db, 10000);
   owner.requireCurrent();
@@ -482,15 +497,16 @@ async function markAccountRestoreComplete(
       : []),
   ];
   owner.requireCurrent();
+  const allRows: Array<[string, string, string]> = [
+    ["last_pull_at", snapshotStartedAt, now],
+    ...flagKeys.map((key): [string, string, string] => [key, "true", now]),
+  ];
+  const placeholders = allRows.map(() => "(?, ?, ?, NULL)").join(", ");
   await db.runAsync(
-    "INSERT OR REPLACE INTO user_settings (key, value, updated_at, deleted_at) VALUES ('last_pull_at', ?, ?, NULL)",
-    [snapshotStartedAt, now],
+    `INSERT OR REPLACE INTO user_settings (key, value, updated_at, deleted_at) VALUES ${placeholders}`,
+    allRows.flat(),
   );
-  // The restore snapshot covered the wird tables, so they need no separate full pull.
-  for (const key of flagKeys) {
-    owner.requireCurrent();
-    await markBackfillComplete(db, key, now);
-  }
+  owner.requireCurrent();
 }
 
 type RestoreOutcome = AccountRestoreResult | { consent: RestoreConsentRequest };
@@ -647,18 +663,17 @@ const ONBOARDING_SETTING = "onboarding_completed";
  */
 async function requiresRestoreConsent(db: DatabaseExecutor): Promise<boolean> {
   const studyTables = REPLACED_LOCAL_TABLES.filter((t) => t.category);
-  const [settings, queued, ...counts] = await Promise.all([
+  const existsExprs = [
+    `EXISTS(SELECT 1 FROM sync_queue WHERE NOT (table_name = 'user_settings' AND row_id = '${ONBOARDING_SETTING}'))`,
+    ...studyTables.map(({ table }) => `EXISTS(SELECT 1 FROM ${table})`),
+  ];
+  const [settings, anyRow] = await Promise.all([
     db.getAllAsync<{ key: string }>("SELECT key FROM user_settings"),
-    db.getFirstAsync<{ count: number }>(
-      `SELECT COUNT(*) as count FROM sync_queue
-       WHERE NOT (table_name = 'user_settings' AND row_id = '${ONBOARDING_SETTING}')`,
-    ),
-    ...studyTables.map(({ table }) => db.getFirstAsync<{ count: number }>(`SELECT COUNT(*) as count FROM ${table}`)),
+    db.getFirstAsync<{ found: number }>(`SELECT (${existsExprs.join(" OR ")}) AS found`),
   ]);
   return (
-    settings.some((row) => row.key !== ONBOARDING_SETTING && isSyncableUserSetting(row.key)) ||
-    (queued?.count ?? 0) > 0 ||
-    counts.some((row) => (row?.count ?? 0) > 0)
+    Boolean(anyRow?.found) ||
+    settings.some((row) => row.key !== ONBOARDING_SETTING && isSyncableUserSetting(row.key))
   );
 }
 
@@ -692,8 +707,11 @@ async function clearLocalSyncableData(db: DatabaseExecutor): Promise<void> {
   for (const { table } of REPLACED_LOCAL_TABLES) await db.runAsync(`DELETE FROM ${table}`);
 
   const settings = await db.getAllAsync<{ key: string }>("SELECT key FROM user_settings");
-  for (const row of settings) {
-    if (isReplacedUserSetting(row.key)) await db.runAsync("DELETE FROM user_settings WHERE key = ?", [row.key]);
+  const keysToDelete = settings.filter((row) => isReplacedUserSetting(row.key)).map((row) => row.key);
+  for (let i = 0; i < keysToDelete.length; i += 500) {
+    const batch = keysToDelete.slice(i, i + 500);
+    const placeholders = batch.map(() => "?").join(", ");
+    await db.runAsync(`DELETE FROM user_settings WHERE key IN (${placeholders})`, batch);
   }
 }
 
@@ -996,6 +1014,68 @@ export function clearRestoreConsentRequests(): void {
   preparedConsent = null;
 }
 
+const STUDY_CARD_RESTORE_COLS = [
+  "id",
+  "deck_id",
+  "due",
+  "stability",
+  "difficulty",
+  "elapsed_days",
+  "scheduled_days",
+  "learning_steps",
+  "reps",
+  "lapses",
+  "state",
+  "last_review",
+  "suspended_at",
+  "buried_until",
+  "marked_at",
+  "created_at",
+  "updated_at",
+  "deleted_at",
+  "tier",
+  "tier_changed_at",
+] as const;
+
+const STUDY_LOG_RESTORE_COLS = [
+  "card_id",
+  "rating",
+  "state",
+  "due",
+  "stability",
+  "difficulty",
+  "elapsed_days",
+  "scheduled_days",
+  "reviewed_at",
+  "sync_status",
+  "session_id",
+  "duration_ms",
+  "support_level",
+  "proposed_rating",
+  "grader",
+  "local_date",
+  "tz",
+  "error_count",
+  "makeup_for",
+] as const;
+
+async function batchInsertRows(
+  db: DatabaseExecutor,
+  table: string,
+  columns: readonly string[],
+  rowValues: (string | number | null)[][],
+): Promise<void> {
+  if (rowValues.length === 0) return;
+  const maxRows = Math.max(1, Math.floor(950 / columns.length));
+  const tuple = `(${columns.map(() => "?").join(", ")})`;
+  const colList = columns.join(", ");
+  for (let i = 0; i < rowValues.length; i += maxRows) {
+    const batch = rowValues.slice(i, i + maxRows);
+    const placeholders = batch.map(() => tuple).join(", ");
+    await db.runAsync(`INSERT INTO ${table} (${colList}) VALUES ${placeholders}`, batch.flat());
+  }
+}
+
 async function applyRemoteAccountRows(
   db: DatabaseExecutor,
   rows: RemoteAccountRows,
@@ -1003,8 +1083,92 @@ async function applyRemoteAccountRows(
 ): Promise<void> {
   for (const row of rows.user_settings) await upsertUserSetting(db, row);
   for (const row of rows.user_word_meanings) await upsertUserWordMeaning(db, row);
-  for (const row of rows.study_cards) await upsertStudyCard(db, row);
-  for (const row of rows.study_log) await upsertStudyLog(db, row, studyLogKeysByCard);
+
+  // Local tables are freshly cleared before applyRemoteAccountRows: batch-insert unique study_cards
+  // and study_log rows directly, falling back to per-row merge only for duplicate ids in the snapshot.
+  const seenCardIds = new Set<string>();
+  const cardInsertValues: (string | number | null)[][] = [];
+  const duplicateCards: SyncRows["study_cards"][] = [];
+  const retiredIds: string[] = [];
+  for (const row of rows.study_cards) {
+    if (isRetiredSimilarCard(row.id)) retiredIds.push(row.id);
+    if (seenCardIds.has(row.id)) {
+      duplicateCards.push(row);
+      continue;
+    }
+    seenCardIds.add(row.id);
+    const remoteUpdatedAt = row.updated_at ?? row.created_at ?? row.synced_at;
+    if (!remoteUpdatedAt) throw new Error("Invalid synced study_cards payload");
+    const deleted = row.deleted_at != null;
+    cardInsertValues.push([
+      row.id,
+      deleted ? (row.deck_id ?? "deleted") : row.deck_id!,
+      deleted ? (row.due ?? remoteUpdatedAt) : row.due!,
+      deleted ? (row.stability ?? 0) : row.stability!,
+      deleted ? (row.difficulty ?? 0) : row.difficulty!,
+      deleted ? (row.elapsed_days ?? 0) : row.elapsed_days!,
+      deleted ? (row.scheduled_days ?? 0) : row.scheduled_days!,
+      deleted ? (row.learning_steps ?? 0) : row.learning_steps!,
+      deleted ? (row.reps ?? 0) : row.reps!,
+      deleted ? (row.lapses ?? 0) : row.lapses!,
+      deleted ? (row.state ?? 0) : row.state!,
+      row.last_review ?? null,
+      row.suspended_at ?? null,
+      row.buried_until ?? null,
+      row.marked_at ?? null,
+      deleted ? (row.created_at ?? remoteUpdatedAt) : row.created_at!,
+      remoteUpdatedAt,
+      row.deleted_at ?? null,
+      deleted ? null : (row.tier ?? null),
+      deleted ? null : (row.tier_changed_at ?? null),
+    ]);
+  }
+  await batchInsertRows(db, "study_cards", STUDY_CARD_RESTORE_COLS, cardInsertValues);
+  for (const row of duplicateCards) await mergeStudyCard(db, row);
+  if (retiredIds.length > 0) await retireSimilarCards(db, [...new Set(retiredIds)]);
+
+  const logInsertValues: (string | number | null)[][] = [];
+  const seenLiteralLogs = new Set<string>();
+  for (const row of rows.study_log) {
+    const restoreKey = syncTimestampKey(row.reviewed_at);
+    const seenRestoreKeys = studyLogKeysByCard.get(row.card_id);
+    if (restoreKey !== null && seenRestoreKeys?.has(restoreKey)) continue;
+    const literalKey = `${row.card_id}\0${row.reviewed_at}`;
+    if (seenLiteralLogs.has(literalKey)) continue;
+    seenLiteralLogs.add(literalKey);
+    if (restoreKey !== null) {
+      let keys = seenRestoreKeys;
+      if (!keys) {
+        keys = new Set<string>();
+        studyLogKeysByCard.set(row.card_id, keys);
+      }
+      keys.add(restoreKey);
+    }
+    const reviewedAt = new Date(row.reviewed_at);
+    logInsertValues.push([
+      row.card_id,
+      row.rating,
+      row.state,
+      row.due,
+      row.stability,
+      row.difficulty,
+      row.elapsed_days,
+      row.scheduled_days,
+      row.reviewed_at,
+      "synced",
+      row.session_id ?? null,
+      row.duration_ms ?? null,
+      row.support_level ?? null,
+      row.proposed_rating ?? null,
+      row.grader ?? null,
+      row.local_date ?? localDateOf(reviewedAt),
+      row.tz ?? (row.local_date ? null : deviceTimeZone(reviewedAt)),
+      row.error_count ?? 0,
+      row.makeup_for ?? null,
+    ]);
+  }
+  await batchInsertRows(db, "study_log", STUDY_LOG_RESTORE_COLS, logInsertValues);
+
   for (const row of rows.bookmarks) await upsertBookmark(db, row);
   for (const row of rows.highlights) await upsertHighlight(db, row);
   for (const row of rows.private_notes) await upsertPrivateNote(db, row);
@@ -1490,17 +1654,17 @@ async function upsertStudyLog(
   const seenRestoreKeys = restoreKeysByCard?.get(row.card_id);
   if (restoreKey !== null && seenRestoreKeys?.has(restoreKey)) return;
 
-  // Preserve the literal lookup as the fast path for incremental pulls and restore.
-  const existing = await db.getFirstAsync<{ id: number }>(
-    "SELECT id FROM study_log WHERE card_id = ? AND reviewed_at = ?",
-    [row.card_id, row.reviewed_at],
-  );
   const rememberRestoreKey = () => {
     if (restoreKeysByCard === undefined || restoreKey === null) return;
     const keys = restoreKeysByCard.get(row.card_id) ?? new Set<string>();
     keys.add(restoreKey);
     restoreKeysByCard.set(row.card_id, keys);
   };
+
+  const existing = await db.getFirstAsync<{ id: number }>(
+    "SELECT id FROM study_log WHERE card_id = ? AND reviewed_at = ?",
+    [row.card_id, row.reviewed_at],
+  );
   if (existing) {
     rememberRestoreKey();
     return;
@@ -1512,7 +1676,9 @@ async function upsertStudyLog(
       [row.card_id],
     );
     const incomingKey = syncTimestampKey(row.reviewed_at);
-    if (sameCardRows.some((local) => syncTimestampKey(local.reviewed_at) === incomingKey)) return;
+    if (sameCardRows.some((local) => syncTimestampKey(local.reviewed_at) === incomingKey)) {
+      return;
+    }
   }
 
   // A review from an app version before local dates were recorded takes this device's date for its
@@ -1830,35 +1996,68 @@ async function enqueueInitialLocalDataForSync(database: AppDatabase, userId: str
         ),
       ]);
 
+    const batch: SyncQueueInsert[] = [];
     for (const row of userWordMeanings) {
-      await enqueueSync(db, "user_word_meanings", "UPDATE", `${row.surah}:${row.ayah}:${row.word_pos}`, row);
+      batch.push({
+        tableName: "user_word_meanings",
+        operation: "UPDATE",
+        rowId: `${row.surah}:${row.ayah}:${row.word_pos}`,
+        data: row,
+      });
     }
-    for (const row of cards) await enqueueSync(db, "study_cards", "UPDATE", row.id, row);
-    for (const row of logs) await enqueueSync(db, "study_log", "INSERT", `${row.card_id}:${row.reviewed_at}`, row);
-    for (const row of bookmarks) await enqueueSync(db, "bookmarks", "UPDATE", `${row.surah}:${row.ayah}`, row);
+    for (const row of cards) batch.push({ tableName: "study_cards", operation: "UPDATE", rowId: row.id, data: row });
+    for (const row of logs) {
+      batch.push({
+        tableName: "study_log",
+        operation: "INSERT",
+        rowId: `${row.card_id}:${row.reviewed_at}`,
+        data: row,
+      });
+    }
+    for (const row of bookmarks) {
+      batch.push({ tableName: "bookmarks", operation: "UPDATE", rowId: `${row.surah}:${row.ayah}`, data: row });
+    }
     for (const row of highlights) {
       const syncId = row.sync_id ?? highlightSyncId(row as any);
-      await enqueueSync(db, "highlights", "UPDATE", syncId, {
-        ...row,
-        sync_id: syncId,
-        updated_at: row.updated_at ?? row.created_at,
-        deleted_at: row.deleted_at ?? null,
+      batch.push({
+        tableName: "highlights",
+        operation: "UPDATE",
+        rowId: syncId,
+        data: {
+          ...row,
+          sync_id: syncId,
+          updated_at: row.updated_at ?? row.created_at,
+          deleted_at: row.deleted_at ?? null,
+        },
       });
     }
     for (const row of privateNotes) {
-      await enqueueSync(db, "private_notes", "UPDATE", row.id, {
-        ...row,
-        qf_ranges_json: row.qf_ranges_json ? safeJson(row.qf_ranges_json) : null,
+      batch.push({
+        tableName: "private_notes",
+        operation: "UPDATE",
+        rowId: row.id,
+        data: {
+          ...row,
+          qf_ranges_json: row.qf_ranges_json ? safeJson(row.qf_ranges_json) : null,
+        },
       });
     }
-    for (const row of journeyEntries) await enqueueSync(db, "reflection_journey_entries", "UPDATE", row.level_id, row);
+    for (const row of journeyEntries) {
+      batch.push({ tableName: "reflection_journey_entries", operation: "UPDATE", rowId: row.level_id, data: row });
+    }
     for (const row of achievements) {
-      await enqueueSync(db, "achievement_unlocks", "INSERT", row.achievement_id, {
-        achievement_id: row.achievement_id,
-        unlocked_at: row.unlocked_at,
-        public_payload: safeJson(row.public_payload) ?? {},
+      batch.push({
+        tableName: "achievement_unlocks",
+        operation: "INSERT",
+        rowId: row.achievement_id,
+        data: {
+          achievement_id: row.achievement_id,
+          unlocked_at: row.unlocked_at,
+          public_payload: safeJson(row.public_payload) ?? {},
+        },
       });
     }
+    await enqueueSyncBatch(db, batch);
     await markBackfillComplete(db, settingsBackfillKey);
   });
 }
@@ -1888,15 +2087,26 @@ async function enqueueHabitDataForSync(database: AppDatabase, userId: string): P
       db.getAllAsync<Record<string, any>>("SELECT * FROM review_sessions"),
       db.getAllAsync<Record<string, any>>("SELECT * FROM recitation_errors"),
     ]);
-    for (const day of days) await enqueueSync(db, "habit_days", "UPDATE", day.local_date, habitDaySyncData(day));
+    const batch: SyncQueueInsert[] = [];
+    for (const day of days) {
+      batch.push({ tableName: "habit_days", operation: "UPDATE", rowId: day.local_date, data: habitDaySyncData(day) });
+    }
     for (const session of sessions) {
-      await enqueueSync(db, "review_sessions", "UPDATE", session.id, {
-        ...session,
-        minimum_met: session.minimum_met === 1,
-        full_met: session.full_met === 1,
+      batch.push({
+        tableName: "review_sessions",
+        operation: "UPDATE",
+        rowId: session.id,
+        data: {
+          ...session,
+          minimum_met: session.minimum_met === 1,
+          full_met: session.full_met === 1,
+        },
       });
     }
-    for (const error of errors) await enqueueSync(db, "recitation_errors", "UPDATE", error.id, error);
+    for (const error of errors) {
+      batch.push({ tableName: "recitation_errors", operation: "UPDATE", rowId: error.id, data: error });
+    }
+    await enqueueSyncBatch(db, batch);
   });
 }
 

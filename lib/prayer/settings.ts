@@ -8,7 +8,7 @@ import { createDhuhrResolver, prayerLocationSchema, roundCoordinate, type Prayer
  * Local only (spec 7.6, ETH-11): this key is outside the sync allowlist, so the location never
  * leaves the device and is not part of account restore.
  */
-const PRAYER_LOCATION_KEY = "notif_prayer_location";
+export const PRAYER_LOCATION_KEY = "notif_prayer_location";
 
 export function parsePrayerLocation(value: string | null | undefined): PrayerLocation | null {
   return parseSettingJson(value, prayerLocationSchema);

@@ -359,8 +359,10 @@ export async function clearEngagementData(database: AppDatabase): Promise<void> 
     const keys = await db.getAllAsync<{ key: string }>("SELECT key FROM user_settings WHERE key LIKE ? ESCAPE '\\'", [
       `${DEVICE_ENGAGEMENT_PREFIX.replace(/_/g, "\\_")}%`,
     ]);
-    for (const { key } of keys) {
-      if (!KEPT_DEVICE_ENGAGEMENT_KEYS.has(key)) await db.runAsync("DELETE FROM user_settings WHERE key = ?", [key]);
+    const toDelete = keys.map((r) => r.key).filter((key) => !KEPT_DEVICE_ENGAGEMENT_KEYS.has(key));
+    for (let i = 0; i < toDelete.length; i += 500) {
+      const batch = toDelete.slice(i, i + 500);
+      await db.runAsync(`DELETE FROM user_settings WHERE key IN (${batch.map(() => "?").join(", ")})`, batch);
     }
   });
 }

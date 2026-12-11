@@ -68,8 +68,13 @@ export async function openOutboxDatabase(
         executeAsync: async (...args: unknown[]) => {
           const values = bindValues(args);
           if (failure && new RegExp(`INSERT INTO ${failure.table}\\b`).test(source)) {
-            attempts += 1;
-            if (attempts === failure.nth) throw new Error(`Synthetic ${failure.table} write failure`);
+            const tupleMatches = source.match(/\(\?,\s*\?,\s*\?,\s*\?,\s*'pending',\s*\?\)/g);
+            const count = tupleMatches ? tupleMatches.length : 1;
+            const prev = attempts;
+            attempts += count;
+            if (prev < failure.nth && attempts >= failure.nth) {
+              throw new Error(`Synthetic ${failure.table} write failure`);
+            }
           }
           const result = hasColumns ? null : statement.run(...values);
           return {

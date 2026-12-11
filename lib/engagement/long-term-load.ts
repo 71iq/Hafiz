@@ -12,7 +12,7 @@
 import { z } from "zod";
 import type { DatabaseExecutor } from "@/lib/database/types";
 import { putUserSetting } from "@/lib/database/user-settings";
-import { parseSettingJson, readUserSetting, readUserSettingJson } from "@/lib/database/setting-reads";
+import { parseSettingJson, readUserSettingJson, readUserSettings } from "@/lib/database/setting-reads";
 import type { ReasonEchoState, RamadanPlan, RecapFigures } from "@/lib/engagement/long-term";
 import { recapFiguresOf } from "@/lib/engagement/long-term";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
@@ -43,6 +43,10 @@ const ramadanPlanSchema = z.object({
     .optional(),
 });
 
+export function parseRamadanPlan(value: string | null | undefined): RamadanPlan | null {
+  return parseSettingJson(value, ramadanPlanSchema);
+}
+
 export async function readRamadanPlan(db: DatabaseExecutor): Promise<RamadanPlan | null> {
   return readUserSettingJson(db, RAMADAN_PLAN_KEY, ramadanPlanSchema);
 }
@@ -61,19 +65,20 @@ export type LongTermDeviceState = Readonly<{
 }>;
 
 export async function readLongTermState(db: DatabaseExecutor): Promise<LongTermDeviceState> {
-  const [reason, echo, weekly, recap, ramadanPlan] = await Promise.all([
-    readUserSetting(db, REASON_KEY),
-    readUserSetting(db, REASON_ECHO_KEY),
-    readUserSetting(db, WEEKLY_NOTE_KEY),
-    readUserSetting(db, RECAP_CLOSED_KEY),
-    readRamadanPlan(db),
+  const values = await readUserSettings(db, [
+    REASON_KEY,
+    REASON_ECHO_KEY,
+    WEEKLY_NOTE_KEY,
+    RECAP_CLOSED_KEY,
+    RAMADAN_PLAN_KEY,
   ]);
+  const reason = values.get(REASON_KEY) ?? null;
   return {
     reason: reason?.trim() ? reason.trim() : null,
-    reasonEcho: parseSettingJson(echo, reasonEchoSchema) ?? { hidden: false, shownOn: null },
-    weeklyClosed: weekly,
-    recapClosed: parseSettingJson(recap, recapClosedSchema) ?? [],
-    ramadanPlan,
+    reasonEcho: parseSettingJson(values.get(REASON_ECHO_KEY), reasonEchoSchema) ?? { hidden: false, shownOn: null },
+    weeklyClosed: values.get(WEEKLY_NOTE_KEY) ?? null,
+    recapClosed: parseSettingJson(values.get(RECAP_CLOSED_KEY), recapClosedSchema) ?? [],
+    ramadanPlan: parseRamadanPlan(values.get(RAMADAN_PLAN_KEY)),
   };
 }
 

@@ -11,8 +11,8 @@ import { setupAskedPermission } from "@/lib/engagement/onboarding";
  */
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { putUserSetting } from "@/lib/database/user-settings";
-import { parseSettingJson, readUserSetting } from "@/lib/database/setting-reads";
-import { readAddressForm } from "@/lib/engagement/address";
+import { parseSettingJson, readUserSetting, readUserSettings } from "@/lib/database/setting-reads";
+import { parseAddressForm } from "@/lib/engagement/address";
 import { lifetimeThrough } from "@/lib/engagement/facts";
 import { MISSED_MOMENT_DAYS } from "@/lib/engagement/missed-moments";
 import { completedQuranDuring } from "@/lib/engagement/missed-moments-load";
@@ -37,7 +37,7 @@ import {
 } from "@/lib/engagement/session-end";
 import { addDays, localDateOf, type LocalDate } from "@/lib/habit/dates";
 import { readWirdTally } from "@/lib/habit/queries";
-import { ENGAGEMENT_LISTENER_KEY, markCelebrated, readCelebrated } from "@/lib/habit/settings";
+import { ENGAGEMENT_ADDRESS_KEY, ENGAGEMENT_LISTENER_KEY, markCelebrated, readCelebrated } from "@/lib/habit/settings";
 import { OFF_APP_PREFIX } from "@/lib/habit/off-app";
 import { DECLARED_WHOLE_QURAN_KEY, isFullHafiz } from "@/lib/hifz/memorized-ayahs";
 import { loadTodayWird } from "@/lib/hifz/pages";
@@ -49,11 +49,16 @@ import { hijriDateOf } from "@/lib/notifications/ramadan";
 import { deviceClock } from "@/lib/notifications/clock";
 import { resolveAnchorAt } from "@/lib/notifications/day-times";
 import { readReminderPrefs } from "@/lib/notifications/settings";
-import { readPrayerLocation } from "@/lib/prayer/settings";
+import { parsePrayerLocation, PRAYER_LOCATION_KEY } from "@/lib/prayer/settings";
 import { createPrayerTimesLookup } from "@/lib/prayer/times";
 import { loadStudyState } from "@/lib/study/resolve";
 import { widgetPinAvailable } from "@/lib/widget/offer";
-import { readWidgetOffer, widgetOfferRung, type WidgetOfferRung } from "@/lib/widget/settings";
+import {
+  parseWidgetOffer,
+  WIDGET_DEVICE_KEYS,
+  widgetOfferRung,
+  type WidgetOfferRung,
+} from "@/lib/widget/settings";
 import { z } from "zod";
 import { loadCopyPacks } from "@/lib/engagement/copy-packs-load";
 
@@ -214,7 +219,7 @@ export async function loadSessionEndCard(
   const settings = overview?.settings ?? null;
   // D-38: the cached copy packs join the pools before a line is picked.
   await loadCopyPacks(db);
-  const [row, wird, celebratedRead, allPicks, poolBefore, notes, address, declaredWhole] = await Promise.all([
+  const [row, wird, celebratedRead, allPicks, poolBefore, stage1Settings] = await Promise.all([
     quiet(readSessionRow(db, result, today), null),
     quiet(loadTodayWird(db, now), null),
     readCelebrated(db).then(
@@ -226,10 +231,12 @@ export async function loadSessionEndCard(
     ),
     quiet(readPicks(db, SESSION_SURFACE, addDays(today, -SESSION_SPEECH_MEMORY_DAYS)), []),
     quiet(readLastPickBefore(db, { surface: SESSION_SURFACE, slot: SESSION_POOL_SLOT, before: today }), null),
-    quiet(readUserSetting(db, SESSION_NOTES_KEY), null),
-    quiet(readAddressForm(db), { form: "m" as const, chosen: false }),
-    quiet(readUserSetting(db, DECLARED_WHOLE_QURAN_KEY), null),
+    quiet(readUserSettings(db, [SESSION_NOTES_KEY, ENGAGEMENT_ADDRESS_KEY, DECLARED_WHOLE_QURAN_KEY]), new Map<string, string>()),
   ]);
+  const notes = stage1Settings.get(SESSION_NOTES_KEY) ?? null;
+  const addressVal = stage1Settings.get(ENGAGEMENT_ADDRESS_KEY) ?? null;
+  const address = { form: parseAddressForm(addressVal), chosen: addressVal !== null };
+  const declaredWhole = stage1Settings.get(DECLARED_WHOLE_QURAN_KEY) ?? null;
   const celebrated = celebratedRead.keys;
   // GR2-02: a khatm whose session end closed before its card filled is still owed for 7 days, so the
   // window starts a week back (the session's own start is always inside it).
@@ -333,35 +340,46 @@ export async function loadSessionEndOffers(
     offersToday,
     prefs,
     permission,
-    goalLater,
-    calendar,
-    listener,
-    listenerShown,
-    widgetRecord,
+    stage2Settings,
     pinAvailable,
     declined,
-    reason,
-    location,
     pace,
     remaining,
   ] = await Promise.all([
     quiet(readEngagementLog(db, { kinds: ["offer"], since: today }), []),
     quiet(readReminderPrefs(db), null),
     quiet(readPermissionPrompt(db, { now }), null),
-    quiet(readUserSetting(db, GOAL_LATER_KEY), null),
-    quiet(readUserSetting(db, CALENDAR_OFFER_KEY), "unknown"),
-    quiet(readUserSetting(db, ENGAGEMENT_LISTENER_KEY), null),
-    quiet(readUserSetting(db, LISTENER_PROMPT_KEY), null),
-    quiet(readWidgetOffer(db), { shown: [], ended: true }),
+    readUserSettings(db, [
+      GOAL_LATER_KEY,
+      CALENDAR_OFFER_KEY,
+      ENGAGEMENT_LISTENER_KEY,
+      LISTENER_PROMPT_KEY,
+      WIDGET_DEVICE_KEYS.offer,
+      REASON_KEY,
+      PRAYER_LOCATION_KEY,
+    ]).then(
+      (values) => ({ ok: true as const, values }),
+      (error: unknown) => {
+        console.warn("[Habit] The session end could not read a part of its context:", error);
+        return { ok: false as const, values: new Map<string, string>() };
+      },
+    ),
     quiet(widgetPinAvailable(), false),
     quiet(notificationsDeclined(db), false),
-    quiet(readUserSetting(db, REASON_KEY), "unknown"),
-    quiet(readPrayerLocation(db), null),
     card.plan && settings && !settings.settingsLocked
       ? quiet(observePace(db, card.plan, settings.hafiz), null)
       : null,
     quiet(readRemaining(db, now), null),
   ]);
+  const goalLater = stage2Settings.values.get(GOAL_LATER_KEY) ?? null;
+  const calendar = stage2Settings.ok ? (stage2Settings.values.get(CALENDAR_OFFER_KEY) ?? null) : "unknown";
+  const listener = stage2Settings.values.get(ENGAGEMENT_LISTENER_KEY) ?? null;
+  const listenerShown = stage2Settings.values.get(LISTENER_PROMPT_KEY) ?? null;
+  const widgetRecord = stage2Settings.ok
+    ? parseWidgetOffer(stage2Settings.values.get(WIDGET_DEVICE_KEYS.offer))
+    : { shown: [], ended: true };
+  const reason = stage2Settings.ok ? (stage2Settings.values.get(REASON_KEY) ?? null) : "unknown";
+  const location = parsePrayerLocation(stage2Settings.values.get(PRAYER_LOCATION_KEY));
   const days = overview?.days ?? [];
   const lifetime = lifetimeThrough(new Map(days.map((day) => [day.localDate, day])), today);
   const widgetRung = pinAvailable

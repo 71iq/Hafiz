@@ -1,5 +1,5 @@
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
-import { enqueueSync } from "@/lib/database/sync-queue";
+import { enqueueSync, enqueueSyncBatch } from "@/lib/database/sync-queue";
 import { addDays, localDateOf, type LocalDate } from "@/lib/habit/dates";
 import { similarPair, type SimilarPair } from "@/lib/hifz/similar";
 import { removeClearedWeakSpotCards, WEAK_SPOT_ERROR_SQL, WEAK_SPOT_SESSIONS } from "@/lib/hifz/weak-spots";
@@ -93,30 +93,60 @@ function errorSyncData(row: RecitationErrorRow): Record<string, unknown> {
   return { ...row };
 }
 
+function errorRowParams(row: RecitationErrorRow) {
+  return [
+    row.id,
+    row.card_id,
+    row.session_id,
+    row.surah,
+    row.ayah,
+    row.word,
+    row.type,
+    row.severity,
+    row.corrected,
+    row.sibling_ref,
+    row.local_date,
+    row.clean_count,
+    row.last_clean_date,
+    row.resolved_at,
+    row.created_at,
+    row.updated_at,
+    row.deleted_at,
+  ];
+}
+
 async function writeError(db: DatabaseExecutor, row: RecitationErrorRow): Promise<void> {
   await db.runAsync(
     `INSERT OR REPLACE INTO recitation_errors (${ERROR_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      row.id,
-      row.card_id,
-      row.session_id,
-      row.surah,
-      row.ayah,
-      row.word,
-      row.type,
-      row.severity,
-      row.corrected,
-      row.sibling_ref,
-      row.local_date,
-      row.clean_count,
-      row.last_clean_date,
-      row.resolved_at,
-      row.created_at,
-      row.updated_at,
-      row.deleted_at,
-    ],
+    errorRowParams(row),
   );
   await enqueueSync(db, "recitation_errors", "UPDATE", row.id, errorSyncData(row));
+}
+
+async function writeErrorsBatch(db: DatabaseExecutor, rows: readonly RecitationErrorRow[]): Promise<void> {
+  if (rows.length === 0) return;
+  if (rows.length === 1) {
+    await writeError(db, rows[0]);
+    return;
+  }
+  const BATCH_SIZE = 50; // 50 * 17 = 850 params < 999
+  const tuple = "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+  for (let i = 0; i < rows.length; i += BATCH_SIZE) {
+    const batch = rows.slice(i, i + BATCH_SIZE);
+    await db.runAsync(
+      `INSERT OR REPLACE INTO recitation_errors (${ERROR_COLUMNS}) VALUES ${batch.map(() => tuple).join(", ")}`,
+      batch.flatMap(errorRowParams),
+    );
+  }
+  await enqueueSyncBatch(
+    db,
+    rows.map((row) => ({
+      tableName: "recitation_errors",
+      operation: "UPDATE" as const,
+      rowId: row.id,
+      data: errorSyncData(row),
+    })),
+  );
 }
 
 /** Log the errors of one graded attempt, inside the grade transaction (DB-01). */
@@ -149,7 +179,7 @@ export async function insertRecitationErrors(
     updated_at: at,
     deleted_at: null,
   }));
-  for (const row of rows) await writeError(db, row);
+  await writeErrorsBatch(db, rows);
   return rows;
 }
 
@@ -167,12 +197,13 @@ export async function recordCleanRecitation(
     [cardId, localDate],
   );
   let resolved = 0;
+  const updatedRows: RecitationErrorRow[] = [];
   for (const row of open) {
     if (row.last_clean_date === localDate) continue;
     const cleanCount = row.clean_count + 1;
     const done = cleanCount >= INBOX_CLEAN_DAYS_TO_RESOLVE;
     if (done) resolved += 1;
-    await writeError(db, {
+    updatedRows.push({
       ...row,
       clean_count: cleanCount,
       last_clean_date: localDate,
@@ -180,6 +211,7 @@ export async function recordCleanRecitation(
       updated_at: at,
     });
   }
+  await writeErrorsBatch(db, updatedRows);
   return resolved;
 }
 

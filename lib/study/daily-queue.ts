@@ -3,9 +3,12 @@ import { reviewDueCutoff } from "@/lib/fsrs/review-transition";
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { putUserSetting } from "@/lib/database/user-settings";
 import {
+  deckQueueOptionsFromCounts,
   getDeckQueueOptions,
   MEANINGS_DECK_ID,
   readDeckReviewSettings,
+  readDecksReviewSettings,
+  readDecksTodayReviewedCounts,
   type DeckQueueOptions,
   type ReviewQueueItem,
 } from "@/lib/fsrs/queries";
@@ -14,11 +17,17 @@ import {
   getSmartDeckTodayRows,
   isSmartDeckId,
   materializeSmartCardIds,
+  readAllLiveStudyCardIds,
+  readSmartDeckFilters,
   SMART_DECK_IDS,
+  type BuiltInDeckFilter,
+  type SmartDeckId,
 } from "@/lib/fsrs/smart-decks";
 import type { DeckReviewSettings, StudyCardRow } from "@/lib/fsrs/types";
 import { localDateOf } from "@/lib/habit/dates";
-import { readHabitSettings } from "@/lib/habit/settings";
+import { readHabitSettings, type HabitSettings } from "@/lib/habit/settings";
+import { readMemorizedPageNumbers } from "@/lib/hifz/memorized-ayahs";
+import type { HifzPlan } from "@/lib/hifz/plan";
 import { readDailyDeckIds } from "@/lib/study/daily-decks";
 import { candidateRows, pickMeaningCandidates } from "@/lib/meanings/candidates";
 
@@ -140,15 +149,32 @@ const byDue = (a: DailyQueueItem, b: DailyQueueItem) => (a.card.due < b.card.due
  * then reviews from the most overdue, then new cards. Deck sort settings apply only to single-deck
  * sessions.
  */
-async function deckQueue(db: AppDatabase, deckId: string, now = new Date()): Promise<DeckQueue> {
-  const settings = await readDeckReviewSettings(db, deckId);
+async function deckQueue(
+  db: AppDatabase,
+  deckId: string,
+  now = new Date(),
+  preloaded?: {
+    settings?: DeckReviewSettings;
+    options?: DeckQueueOptions | null;
+    filter?: BuiltInDeckFilter;
+    liveIds?: ReadonlySet<string>;
+    memorizedPages?: Set<number>;
+    plan?: HifzPlan | null;
+  },
+): Promise<DeckQueue> {
+  const settings = preloaded?.settings ?? (await readDeckReviewSettings(db, deckId));
   // Null once the deck's daily limit is spent: then only cards on a learning step come back.
-  const options: DeckQueueOptions | null = await getDeckQueueOptions(db, deckId, settings);
+  const options: DeckQueueOptions | null =
+    preloaded && "options" in preloaded ? (preloaded.options ?? null) : await getDeckQueueOptions(db, deckId, settings);
   const newCardsLimit = options?.newCardsLimit ?? 0;
   let rows: StudyCardRow[];
   let virtualRows: StudyCardRow[] = [];
   if (isSmartDeckId(deckId)) {
-    const today = await getSmartDeckTodayRows(db, deckId, newCardsLimit);
+    const today = await getSmartDeckTodayRows(db, deckId, newCardsLimit, {
+      filter: preloaded?.filter,
+      liveIds: preloaded?.liveIds,
+      memorizedPages: preloaded?.memorizedPages,
+    });
     rows = today.dueRows;
     virtualRows = today.virtualNew;
   } else {
@@ -156,7 +182,15 @@ async function deckQueue(db: AppDatabase, deckId: string, now = new Date()): Pro
     // Meanings is not a smart deck: its rows are every saved or generated word, and today's generated
     // candidates fill its new cards up to its limit (SPEC 3.6).
     if (deckId === MEANINGS_DECK_ID && newCardsLimit > 0) {
-      virtualRows = candidateRows(await pickMeaningCandidates(db, { now, limit: newCardsLimit }), now);
+      virtualRows = candidateRows(
+        await pickMeaningCandidates(db, {
+          now,
+          limit: newCardsLimit,
+          memorizedPages: preloaded?.memorizedPages,
+          plan: preloaded?.plan,
+        }),
+        now,
+      );
     }
   }
   const item = (card: StudyCardRow, virtual = false): DailyQueueItem => ({ card, settings, virtual });
@@ -194,28 +228,54 @@ function interleave(lists: readonly DailyQueueItem[][]): DailyQueueItem[] {
   return out;
 }
 
-export async function buildDailyQueue(db: AppDatabase, now = new Date()): Promise<DailyQueue> {
+export async function buildDailyQueue(
+  db: AppDatabase,
+  now = new Date(),
+  preloaded?: { habit?: HabitSettings; plan?: HifzPlan | null },
+): Promise<DailyQueue> {
   const today = localDateOf(now);
-  const [habit, deckIds, presses] = await Promise.all([
-    readHabitSettings(db),
-    readDailyDeckIds(db),
+  const [habit, memorizedPages, presses] = await Promise.all([
+    preloaded?.habit ? Promise.resolve(preloaded.habit) : readHabitSettings(db),
+    readMemorizedPageNumbers(db),
     readExtraPresses(db, today),
   ]);
+  const deckIds = await readDailyDeckIds(db, memorizedPages);
   const streakCards = streakCardsFor(habit.minimum.pages);
   const baseBudget = streakCards * 2;
   const budget = baseBudget * (1 + presses);
 
-  const planDeck = habit.retentionCounts ? await deckQueue(db, SMART_DECK_IDS.retention, now) : null;
+  const allDeckIds = [...(habit.retentionCounts ? [SMART_DECK_IDS.retention] : []), ...deckIds];
+  const smartDeckIds = allDeckIds.filter(isSmartDeckId) as SmartDeckId[];
+  const [allSettings, allTodayCounts, allFilters, liveIds, studied] = await Promise.all([
+    readDecksReviewSettings(db, allDeckIds),
+    readDecksTodayReviewedCounts(db, allDeckIds),
+    smartDeckIds.length > 0 ? readSmartDeckFilters(db, smartDeckIds) : Promise.resolve(new Map<SmartDeckId, BuiltInDeckFilter>()),
+    smartDeckIds.length > 0 ? readAllLiveStudyCardIds(db) : Promise.resolve(undefined),
+    readStudiedToday(db, today, deckIds),
+  ]);
+
+  const queueFor = (id: string) => {
+    const settings = allSettings.get(id)!;
+    const options = deckQueueOptionsFromCounts(settings, allTodayCounts.get(id));
+    return deckQueue(db, id, now, {
+      settings,
+      options,
+      filter: isSmartDeckId(id) ? allFilters.get(id) : undefined,
+      liveIds,
+      memorizedPages,
+      plan: preloaded?.plan,
+    });
+  };
+
+  const planDeck = habit.retentionCounts ? await queueFor(SMART_DECK_IDS.retention) : null;
   const planCards = planDeck ? [...planDeck.learning, ...planDeck.reviews, ...planDeck.fresh] : [];
 
-  const decks = await Promise.all(deckIds.map((deckId) => deckQueue(db, deckId, now)));
+  const decks = await Promise.all(deckIds.map((deckId) => queueFor(deckId)));
   const ordered = [
     ...decks.flatMap((deck) => deck.learning).sort(byDue),
     ...decks.flatMap((deck) => deck.reviews).sort(byDue),
     ...interleave(decks.map((deck) => deck.fresh)),
   ];
-
-  const studied = await readStudiedToday(db, today, deckIds);
   // A card already studied today that returns on a learning step spent its place in the budget then.
   let room = Math.max(0, budget - studied.size);
   let roomAtBase = Math.max(0, baseBudget - studied.size);

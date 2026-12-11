@@ -54,13 +54,13 @@ export async function loadStudyState(db: AppDatabase, now = new Date()): Promise
     // Without a plan the daily decks still hold today's cards, and the full wird still waits for them.
     if (!plan)
       return { step: { kind: "home", reason: "no_plan" }, queue: await buildDailyQueue(db, now), ...NO_PLAN_WORK };
-    const [wird, remediationDue, habit, queue, looks] = await Promise.all([
-      loadTodayWird(db, now),
+    const [wird, remediationDue, habit, looks] = await Promise.all([
+      loadTodayWird(db, now, plan),
       countDueRemediation(db, now),
       loadHabitOverview(db, { now }),
-      buildDailyQueue(db, now),
       countSecondLooks(db, now).catch(() => ({ due: 0 })),
     ]);
+    const queue = await buildDailyQueue(db, now, { habit: habit.settings, plan });
     if (!wird) return { step: { kind: "home", reason: "no_plan" }, queue, ...NO_PLAN_WORK, remediationDue };
     const memorizeOpen = newMemorizationOpen(wird) && !wird.memorizeDoneToday && (await hasMemorizeTarget(db, plan));
     const secondLooksDue = looks.due;

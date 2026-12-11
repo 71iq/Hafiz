@@ -8,7 +8,7 @@ import { addDays, type LocalDate } from "@/lib/habit/dates";
  * Device-only widget settings. The device_ prefix is outside every syncable prefix, and these keys
  * are not account-derived (lib/database/sync.ts), so they stay on this device and survive a restore.
  */
-const WIDGET_DEVICE_KEYS = {
+export const WIDGET_DEVICE_KEYS = {
   /** "true" when numbers are hidden; absent means shown. */
   hideNumbers: "device_widget_hide_numbers",
   /** "true" when Show today's deadline on the widget is off (engagement 4.8); absent means on. */
@@ -67,13 +67,20 @@ const WIDGET_OFFER_MAX = 3;
 /** 4.9: at least 7 days apart. */
 const WIDGET_OFFER_GAP_DAYS = 7;
 
+export function parseWidgetOffer(value: string | null | undefined): WidgetOfferRecord {
+  if (value == null) return { shown: [], ended: false };
+  try {
+    const parsed = offerSchema.safeParse(JSON.parse(value));
+    return parsed.success ? parsed.data : { shown: [], ended: true };
+  } catch {
+    return { shown: [], ended: true };
+  }
+}
+
 /** The ladder on this device. A failed read, or a record an earlier version wrote, keeps the offer away. */
 export async function readWidgetOffer(db: DatabaseExecutor): Promise<WidgetOfferRecord> {
   try {
-    const value = await readUserSetting(db, WIDGET_DEVICE_KEYS.offer);
-    if (value === null) return { shown: [], ended: false };
-    const parsed = offerSchema.safeParse(JSON.parse(value));
-    return parsed.success ? parsed.data : { shown: [], ended: true };
+    return parseWidgetOffer(await readUserSetting(db, WIDGET_DEVICE_KEYS.offer));
   } catch (error) {
     console.warn("[Widget] Could not read the widget offer:", error);
     return { shown: [], ended: true };

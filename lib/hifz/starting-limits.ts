@@ -1,5 +1,5 @@
 import type { DatabaseExecutor } from "@/lib/database/types";
-import { MEANINGS_DECK_ID, putDeckReviewSettings, readDeckReviewSettings } from "@/lib/fsrs/queries";
+import { MEANINGS_DECK_ID, putDeckReviewSettings, readDeckReviewSettings, readDecksReviewSettings } from "@/lib/fsrs/queries";
 import { SMART_DECK_IDS, type SmartDeckId } from "@/lib/fsrs/smart-decks";
 import {
   DECK_DAILY_REVIEW_LIMIT_STEP,
@@ -86,10 +86,18 @@ export async function writeStartingDeckLimits(
 ): Promise<void> {
   if (hadPlan) return;
   if (await db.getFirstAsync("SELECT 1 FROM study_log LIMIT 1")) return;
-  for (const [deckId, limits] of Object.entries(startingDeckLimits(plan))) {
-    if (!limits) continue;
-    const stored = await db.getFirstAsync("SELECT 1 FROM user_settings WHERE key = ?", [`review_settings_${deckId}`]);
-    if (stored) continue;
-    await putDeckReviewSettings(db, deckId, { ...(await readDeckReviewSettings(db, deckId)), ...limits });
+  const entries = Object.entries(startingDeckLimits(plan)).filter((entry): entry is [string, StartingDeckLimit] => !!entry[1]);
+  if (entries.length === 0) return;
+  const settingKeys = entries.map(([deckId]) => `review_settings_${deckId}`);
+  const existingRows = await db.getAllAsync<{ key: string }>(
+    `SELECT key FROM user_settings WHERE key IN (${settingKeys.map(() => "?").join(", ")})`,
+    settingKeys,
+  );
+  const existing = new Set(existingRows.map((row) => row.key));
+  const missingEntries = entries.filter(([deckId]) => !existing.has(`review_settings_${deckId}`));
+  if (missingEntries.length === 0) return;
+  const defaults = await readDecksReviewSettings(db, missingEntries.map(([deckId]) => deckId));
+  for (const [deckId, limits] of missingEntries) {
+    await putDeckReviewSettings(db, deckId, { ...defaults.get(deckId)!, ...limits });
   }
 }

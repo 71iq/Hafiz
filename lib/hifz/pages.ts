@@ -1,13 +1,14 @@
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { putUserSetting } from "@/lib/database/user-settings";
-import { insertNewStudyCard } from "@/lib/fsrs/queries";
+import { insertNewStudyCardsBatch } from "@/lib/fsrs/queries";
 import { REVIEW_LEARN_AHEAD_MS } from "@/lib/fsrs/review-transition";
 import { State } from "@/lib/fsrs/scheduler";
 import { fsrs } from "ts-fsrs";
 import type { StudyCardRow } from "@/lib/fsrs/types";
 import { addDays, atLocalTime, localDateOf, weekdayOf, type LocalDate } from "@/lib/habit/dates";
 import { buildDailyPlan, type DailyPlan, type PlanPage } from "@/lib/hifz/daily-plan";
-import { isStudyDay, readHifzPlan, type HifzPlan } from "@/lib/hifz/plan";
+import { readUserSettings } from "@/lib/database/setting-reads";
+import { HIFZ_PLAN_KEY, isStudyDay, parseHifzPlan, type HifzPlan } from "@/lib/hifz/plan";
 import { storedTier, tierFor, type GradeEvent, type PageHistory, type Tier } from "@/lib/hifz/tiers";
 import { compareSyncTimestamps } from "@/lib/database/sync-timestamps";
 import { chunkCardPrefix, HIFZ_PAGES_DECK_ID, isValidPage, pageCardId, parsePageUnit } from "@/lib/hifz/units";
@@ -30,7 +31,7 @@ export type PageCard = Readonly<{
 async function readPageRows(db: DatabaseExecutor): Promise<StudyCardRow[]> {
   return db.getAllAsync<StudyCardRow>(
     `SELECT * FROM study_cards
-      WHERE deck_id = ? AND id LIKE 'page:%' AND deleted_at IS NULL AND suspended_at IS NULL
+      WHERE deck_id = ? AND id >= 'page:' AND id < 'page;' AND deleted_at IS NULL AND suspended_at IS NULL
       ORDER BY id`,
     [HIFZ_PAGES_DECK_ID],
   );
@@ -56,7 +57,9 @@ async function readMemorizePasses(db: DatabaseExecutor, onlyPages?: readonly num
     return [prefix, `${prefix.slice(0, -1)};`] as const;
   });
   if (ranges?.length === 0) return new Map();
-  const filter = ranges ? `(${ranges.map(() => "(card_id >= ? AND card_id < ?)").join(" OR ")})` : "card_id LIKE 'chunk:%'";
+  const filter = ranges
+    ? `(${ranges.map(() => "(card_id >= ? AND card_id < ?)").join(" OR ")})`
+    : "(card_id >= 'chunk:' AND card_id < 'chunk;')";
   const rows = await db.getAllAsync<{ card_id: string; reviewed_at: string; local_date: LocalDate | null }>(
     `SELECT card_id, reviewed_at, local_date FROM study_log WHERE ${filter} AND rating >= 3`,
     ranges?.flatMap(([from, to]) => [from, to]) ?? [],
@@ -76,7 +79,7 @@ async function readMemorizePasses(db: DatabaseExecutor, onlyPages?: readonly num
 async function readPageGrades(db: DatabaseExecutor): Promise<Map<string, GradeEvent[]>> {
   return gradesByCard(
     await db.getAllAsync<{ card_id: string; rating: number; local_date: LocalDate | null; reviewed_at: string }>(
-      "SELECT card_id, rating, local_date, reviewed_at FROM study_log WHERE card_id LIKE 'page:%'",
+      "SELECT card_id, rating, local_date, reviewed_at FROM study_log WHERE card_id >= 'page:' AND card_id < 'page;' ORDER BY card_id, reviewed_at",
     ),
   );
 }
@@ -88,16 +91,38 @@ async function readPageGrades(db: DatabaseExecutor): Promise<Map<string, GradeEv
 function gradesByCard(
   rows: readonly { card_id: string; rating: number; local_date: LocalDate | null; reviewed_at: string }[],
 ): Map<string, GradeEvent[]> {
-  const ordered = rows
-    .map((row) => ({ row, at: Date.parse(row.reviewed_at) }))
-    // Millisecond order first; equal or unparsable instants fall back to the exact comparison.
-    .sort((a, b) => a.at - b.at || compareSyncTimestamps(a.row.reviewed_at, b.row.reviewed_at));
-  const grades = new Map<string, GradeEvent[]>();
-  for (const { row } of ordered) {
+  type BucketItem = {
+    row: { card_id: string; rating: number; local_date: LocalDate | null; reviewed_at: string };
+    at: number;
+  };
+  const buckets = new Map<string, { items: BucketItem[]; sorted: boolean }>();
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
     if (row.rating < 1 || row.rating > 4) continue;
-    const list = grades.get(row.card_id) ?? [];
-    list.push({ date: row.local_date ?? localDateOf(new Date(row.reviewed_at)), rating: row.rating as GradeEvent["rating"] });
-    grades.set(row.card_id, list);
+    const at = Date.parse(row.reviewed_at);
+    let bucket = buckets.get(row.card_id);
+    if (!bucket) {
+      bucket = { items: [{ row, at }], sorted: true };
+      buckets.set(row.card_id, bucket);
+    } else {
+      const prev = bucket.items[bucket.items.length - 1];
+      if (bucket.sorted && !(prev.at < at || (prev.at === at && compareSyncTimestamps(prev.row.reviewed_at, row.reviewed_at) <= 0))) {
+        bucket.sorted = false;
+      }
+      bucket.items.push({ row, at });
+    }
+  }
+  const grades = new Map<string, GradeEvent[]>();
+  for (const [cardId, bucket] of buckets) {
+    if (!bucket.sorted) {
+      bucket.items.sort((a, b) => a.at - b.at || compareSyncTimestamps(a.row.reviewed_at, b.row.reviewed_at));
+    }
+    const list: GradeEvent[] = new Array(bucket.items.length);
+    for (let i = 0; i < bucket.items.length; i++) {
+      const { row } = bucket.items[i];
+      list[i] = { date: row.local_date ?? localDateOf(new Date(row.reviewed_at)), rating: row.rating as GradeEvent["rating"] };
+    }
+    grades.set(cardId, list);
   }
   return grades;
 }
@@ -181,7 +206,9 @@ export async function loadPageCard(
 
 /** Every page card with its derived tier (TIER-01). The tier is recomputed from history, never read from the cache. */
 export async function loadPageCards(db: DatabaseExecutor, { today, plan }: { today: LocalDate; plan: HifzPlan }): Promise<PageCard[]> {
-  const [rows, passes, grades] = await Promise.all([readPageRows(db), readMemorizePasses(db), readPageGrades(db)]);
+  const rows = await readPageRows(db);
+  if (rows.length === 0) return [];
+  const [passes, grades] = await Promise.all([readMemorizePasses(db), readPageGrades(db)]);
   const cards: PageCard[] = [];
   for (const row of rows) {
     const unit = parsePageUnit(row.id);
@@ -247,18 +274,24 @@ export function toPlanPage(card: PageCard, today: LocalDate, now: Date): PlanPag
   };
 }
 
+function parseMinutesPerPage(values: ReadonlyMap<string, string>): { newPage: number; reviewPage: number } {
+  const valid = (raw: string | undefined, fallback: number) => {
+    const value = raw === undefined ? NaN : Number(raw);
+    return value && Number.isFinite(value) && value > 0 ? value : fallback;
+  };
+  return {
+    newPage: valid(values.get(T_NEW_KEY), SEED_MINUTES_PER_NEW_PAGE),
+    reviewPage: valid(values.get(T_REV_KEY), SEED_MINUTES_PER_REVIEW_PAGE),
+  };
+}
+
 /** PLN-05: minutes per new and per review page, learned per user, else the seeds. */
 export async function readMinutesPerPage(db: DatabaseExecutor): Promise<{ newPage: number; reviewPage: number }> {
   const rows = await db.getAllAsync<{ key: string; value: string }>(
     "SELECT key, value FROM user_settings WHERE key IN (?, ?)",
     [T_NEW_KEY, T_REV_KEY],
   );
-  const values = new Map(rows.map((row) => [row.key, Number(row.value)]));
-  const valid = (value: number | undefined, fallback: number) => (value && Number.isFinite(value) && value > 0 ? value : fallback);
-  return {
-    newPage: valid(values.get(T_NEW_KEY), SEED_MINUTES_PER_NEW_PAGE),
-    reviewPage: valid(values.get(T_REV_KEY), SEED_MINUTES_PER_REVIEW_PAGE),
-  };
+  return parseMinutesPerPage(new Map(rows.map((row) => [row.key, row.value])));
 }
 
 /**
@@ -361,16 +394,24 @@ export function reviewLeftToday(
  * so it does not reshuffle as pages are reviewed; a plan change applies from the next day (PLAN-01).
  * Returns null when no plan is set up.
  */
-export async function loadTodayWird(database: AppDatabase, now = new Date()): Promise<TodayWird | null> {
-  const plan = await readHifzPlan(database);
+export async function loadTodayWird(
+  database: AppDatabase,
+  now = new Date(),
+  preloadedPlan?: HifzPlan | null,
+): Promise<TodayWird | null> {
+  const keys = preloadedPlan !== undefined
+    ? [T_NEW_KEY, T_REV_KEY, TODAY_PLAN_KEY]
+    : [HIFZ_PLAN_KEY, T_NEW_KEY, T_REV_KEY, TODAY_PLAN_KEY];
+  const settingValues = await readUserSettings(database, keys);
+  const plan = preloadedPlan !== undefined ? preloadedPlan : parseHifzPlan(settingValues.get(HIFZ_PLAN_KEY));
   if (!plan) return null;
   const today = localDateOf(now);
-  const [cards, minutes, snapshotRow, memorizeToday] = await Promise.all([
+  const minutes = parseMinutesPerPage(settingValues);
+  const snapshotRaw = settingValues.get(TODAY_PLAN_KEY);
+  const [cards, memorizeToday] = await Promise.all([
     loadPageCards(database, { today, plan }),
-    readMinutesPerPage(database),
-    database.getFirstAsync<{ value: string }>("SELECT value FROM user_settings WHERE key = ?", [TODAY_PLAN_KEY]),
     database.getAllAsync<{ card_id: string }>(
-      "SELECT DISTINCT card_id FROM study_log WHERE card_id LIKE 'chunk:%' AND local_date = ? AND rating >= 3",
+      "SELECT DISTINCT card_id FROM study_log WHERE card_id >= 'chunk:' AND card_id < 'chunk;' AND local_date = ? AND rating >= 3",
       [today],
     ),
   ]);
@@ -386,7 +427,7 @@ export async function loadTodayWird(database: AppDatabase, now = new Date()): Pr
     minutesPerReviewPage: minutes.reviewPage,
   });
 
-  let snapshot = parseSnapshot(snapshotRow?.value);
+  let snapshot = parseSnapshot(snapshotRaw);
   // A switch of recitation unit changes which cards are active (lib/hifz/unit-switch), so a list
   // built under another unit is built again; otherwise the list holds for the day (PLAN-01).
   if (snapshot?.date !== today || snapshot.unit !== plan.unit) {
@@ -463,13 +504,12 @@ export async function declareMemorizedPages(
   const at = now.toISOString();
   let created = 0;
   await database.withTransactionAsync(async (db) => {
-    for (const [index, page] of unique.entries()) {
+    const inputs = unique.map((page, index) => {
       const offset = Math.floor((index * cycleDays) / unique.length);
       const due = atLocalTime(addDays(today, offset), 0);
-      if (await insertNewStudyCard(db, { id: pageCardId(page), deckId: HIFZ_PAGES_DECK_ID, due, tier: storedTier("long_term.unverified"), now: at })) {
-        created += 1;
-      }
-    }
+      return { id: pageCardId(page), deckId: HIFZ_PAGES_DECK_ID, due, tier: storedTier("long_term.unverified"), now: at };
+    });
+    created = await insertNewStudyCardsBatch(db, inputs);
     // MST-04: the first long-term cycle starts on the day pages are first declared, stored as a calendar
     // date so later travel does not move it.
     if (created > 0) await ensureLongTermCycleStart(db, today);

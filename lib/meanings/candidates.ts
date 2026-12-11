@@ -6,7 +6,7 @@ import type { DeckReviewSettings, StudyCardRow } from "@/lib/fsrs/types";
 import { localDateOf } from "@/lib/habit/dates";
 import { newPageOrder } from "@/lib/hifz/memorize";
 import { readMemorizedPageNumbers, readTodayPlanPageNumbers } from "@/lib/hifz/pages";
-import { readHifzPlan } from "@/lib/hifz/plan";
+import { readHifzPlan, type HifzPlan } from "@/lib/hifz/plan";
 import {
   loadLemmaIndex,
   meaningCardIdAt,
@@ -50,8 +50,14 @@ function loadAyahPages(db: DatabaseExecutor): Promise<Map<string, number>> {
 const byMushaf = (a: WordPosition, b: WordPosition) => a.surah - b.surah || a.ayah - b.ayah || a.pos - b.pos;
 
 /** The ayat of today's plan work: the day's review pages and next lesson page, or due Retention ayat. */
-async function todaysAyat(db: DatabaseExecutor, now: Date, pages: Map<string, number>): Promise<Set<string>> {
-  const plan = await readHifzPlan(db);
+async function todaysAyat(
+  db: DatabaseExecutor,
+  now: Date,
+  pages: Map<string, number>,
+  memorized: ReadonlySet<number>,
+  preloadedPlan?: HifzPlan | null,
+): Promise<Set<string>> {
+  const plan = preloadedPlan !== undefined ? preloadedPlan : await readHifzPlan(db);
   if (!plan) return new Set();
   if (plan.unit === "ayah") {
     const rows = await db.getAllAsync<{ id: string }>(
@@ -61,10 +67,7 @@ async function todaysAyat(db: DatabaseExecutor, now: Date, pages: Map<string, nu
     );
     return new Set(rows.flatMap((row) => (/^\d+:\d+$/.test(row.id) ? [row.id] : [])));
   }
-  const [reviewPages, memorized] = await Promise.all([
-    readTodayPlanPageNumbers(db, localDateOf(now)),
-    readMemorizedPageNumbers(db),
-  ]);
+  const reviewPages = await readTodayPlanPageNumbers(db, localDateOf(now));
   const lessonPage = plan.newPerDay > 0 ? newPageOrder(plan).find((page) => !memorized.has(page)) : undefined;
   const wanted = new Set([...reviewPages, ...(lessonPage === undefined ? [] : [lessonPage])]);
   return new Set([...pages].flatMap(([ayah, page]) => (wanted.has(page) ? [ayah] : [])));
@@ -72,17 +75,22 @@ async function todaysAyat(db: DatabaseExecutor, now: Date, pages: Map<string, nu
 
 export async function pickMeaningCandidates(
   db: DatabaseExecutor,
-  { now = new Date(), limit }: { now?: Date; limit: number },
+  {
+    now = new Date(),
+    limit,
+    memorizedPages,
+    plan,
+  }: { now?: Date; limit: number; memorizedPages?: Set<number>; plan?: HifzPlan | null },
 ): Promise<MeaningCandidate[]> {
   if (limit <= 0) return [];
   const [index, settings, pages, memorized, wordRows] = await Promise.all([
     loadLemmaIndex(db),
     readMeaningsSettings(db),
     loadAyahPages(db),
-    readMemorizedPageNumbers(db),
-    db.getAllAsync<{ id: string }>("SELECT id FROM study_cards WHERE id LIKE 'word:%'"),
+    memorizedPages ? Promise.resolve(memorizedPages) : readMemorizedPageNumbers(db),
+    db.getAllAsync<{ id: string }>("SELECT id FROM study_cards WHERE id >= 'word:' AND id < 'word;'"),
   ]);
-  const today = await todaysAyat(db, now, pages);
+  const today = await todaysAyat(db, now, pages, memorized, plan);
   // A lemma with any word row, live or deleted, gets no candidate.
   const taken = new Set<string>();
   for (const row of wordRows) {

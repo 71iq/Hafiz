@@ -255,48 +255,53 @@ async function backfillReviewAchievements(db: AchievementScope, notify: UnlockSi
   for (const target of [100, 500, 1000, 5000]) {
     await upsertProgress(db, `reviews_${target}`, total, target);
   }
-  if (total > 0) {
+  if (total > 0 && !db.unlocked.has("first_review")) {
     const first = await db.getFirstAsync<{ reviewed_at: string }>(
       "SELECT reviewed_at FROM study_log ORDER BY reviewed_at ASC LIMIT 1"
     );
     await unlockAchievement(db, "first_review", first?.reviewed_at ?? new Date().toISOString(), { reviews: total }, { reviews: total }, notify);
   }
   for (const target of [100, 500, 1000, 5000]) {
-    if (total >= target) {
+    const id = `reviews_${target}`;
+    if (total >= target && !db.unlocked.has(id)) {
       const row = await db.getFirstAsync<{ reviewed_at: string }>(
         "SELECT reviewed_at FROM study_log ORDER BY reviewed_at ASC LIMIT 1 OFFSET ?",
         [target - 1]
       );
-      await unlockAchievement(db, `reviews_${target}`, row?.reviewed_at ?? new Date().toISOString(), { reviews: total }, { reviews: target }, notify);
+      await unlockAchievement(db, id, row?.reviewed_at ?? new Date().toISOString(), { reviews: total }, { reviews: target }, notify);
     }
   }
 
-  const firstAyah = await db.getFirstAsync<{ card_id: string; reviewed_at: string }>(
-    `SELECT card_id, reviewed_at FROM study_log
-      WHERE card_id NOT LIKE 'word:%'
-        AND card_id NOT LIKE 'mutashabihat:%'
-        AND card_id NOT LIKE 'similar-tail:%'
-        AND card_id NOT LIKE 'qiraat:%'
-        AND card_id NOT LIKE 'asbab:%'
-      ORDER BY reviewed_at ASC LIMIT 1`
-  );
-  if (firstAyah) {
-    await upsertProgress(db, "first_ayah_reviewed", 1, 1, { cardId: firstAyah.card_id });
-    await unlockAchievement(db, "first_ayah_reviewed", firstAyah.reviewed_at, { cardId: firstAyah.card_id }, { cardId: firstAyah.card_id }, notify);
-  } else {
-    await upsertProgress(db, "first_ayah_reviewed", 0, 1);
+  if (!db.unlocked.has("first_ayah_reviewed") || db.progress.get("first_ayah_reviewed")?.current_value !== 1) {
+    const firstAyah = await db.getFirstAsync<{ card_id: string; reviewed_at: string }>(
+      `SELECT card_id, reviewed_at FROM study_log
+        WHERE card_id NOT LIKE 'word:%'
+          AND card_id NOT LIKE 'mutashabihat:%'
+          AND card_id NOT LIKE 'similar-tail:%'
+          AND card_id NOT LIKE 'qiraat:%'
+          AND card_id NOT LIKE 'asbab:%'
+        ORDER BY reviewed_at ASC LIMIT 1`
+    );
+    if (firstAyah) {
+      await upsertProgress(db, "first_ayah_reviewed", 1, 1, { cardId: firstAyah.card_id });
+      await unlockAchievement(db, "first_ayah_reviewed", firstAyah.reviewed_at, { cardId: firstAyah.card_id }, { cardId: firstAyah.card_id }, notify);
+    } else {
+      await upsertProgress(db, "first_ayah_reviewed", 0, 1);
+    }
   }
 
-  const longestAyah = await longestAyahInQuran(db);
-  if (longestAyah) {
-    const cardId = `${longestAyah.surah}:${longestAyah.ayah}`;
-    const reviewed = await db.getFirstAsync<{ reviewed_at: string }>(
-      "SELECT reviewed_at FROM study_log WHERE card_id = ? ORDER BY reviewed_at ASC LIMIT 1",
-      [cardId]
-    );
-    await upsertProgress(db, "longest_ayah_reviewed", reviewed ? 1 : 0, 1, longestAyah);
-    if (reviewed) {
-      await unlockAchievement(db, "longest_ayah_reviewed", reviewed.reviewed_at, longestAyah, longestAyah, notify);
+  if (!db.unlocked.has("longest_ayah_reviewed") || db.progress.get("longest_ayah_reviewed")?.current_value !== 1) {
+    const longestAyah = await longestAyahInQuran(db);
+    if (longestAyah) {
+      const cardId = `${longestAyah.surah}:${longestAyah.ayah}`;
+      const reviewed = await db.getFirstAsync<{ reviewed_at: string }>(
+        "SELECT reviewed_at FROM study_log WHERE card_id = ? ORDER BY reviewed_at ASC LIMIT 1",
+        [cardId]
+      );
+      await upsertProgress(db, "longest_ayah_reviewed", reviewed ? 1 : 0, 1, longestAyah);
+      if (reviewed) {
+        await unlockAchievement(db, "longest_ayah_reviewed", reviewed.reviewed_at, longestAyah, longestAyah, notify);
+      }
     }
   }
 }
@@ -367,17 +372,128 @@ async function backfillDeckAchievements(db: AchievementScope, notify: UnlockSink
   );
 }
 
+const FULL_QURAN_AYAH_COUNT = 6236;
+
+function parseNumericAyahCardId(id: string): { surah: number; ayah: number } | null {
+  const colon = id.indexOf(":");
+  if (colon <= 0 || id.indexOf(":", colon + 1) >= 0) return null;
+  const surah = Number(id.slice(0, colon));
+  const ayah = Number(id.slice(colon + 1));
+  if (!Number.isInteger(surah) || !Number.isInteger(ayah) || surah < 1 || ayah < 1) return null;
+  if (`${surah}:${ayah}` !== id) return null;
+  return { surah, ayah };
+}
+
 async function backfillCompletionAchievements(db: AchievementScope, notify: UnlockSink): Promise<void> {
-  const surahRows = await db.getAllAsync<{ surah: number; total: number; mastered: number }>(
-    `SELECT
-       qt.surah as surah,
-       COUNT(*) as total,
-       SUM(CASE WHEN sc.state = 2 THEN 1 ELSE 0 END) as mastered
-     FROM quran_text qt
-     LEFT JOIN study_cards sc ON sc.id = CAST(qt.surah AS TEXT) || ':' || CAST(qt.ayah AS TEXT) AND sc.deleted_at IS NULL
-     GROUP BY qt.surah
-     ORDER BY qt.surah`
-  );
+  // Read only mastered ayah card ids via partial covering index idx_study_cards_state_active,
+  // avoiding two 6,236-row string-concat LEFT JOINs on every review.
+  const [masteredRows, surahTotals, juzMapRows] = await Promise.all([
+    db.getAllAsync<{ id: string }>(
+      "SELECT id FROM study_cards WHERE state = 2 AND deleted_at IS NULL AND id >= '0' AND id < ':'",
+    ),
+    db.getAllAsync<{ surah: number; total: number }>(
+      "SELECT surah, COUNT(*) as total FROM quran_text GROUP BY surah ORDER BY surah",
+    ),
+    db.getAllAsync<{ juz: number; surah: number; ayah_start: number; ayah_end: number }>(
+      "SELECT juz, surah, ayah_start, ayah_end FROM juz_map ORDER BY juz",
+    ),
+  ]);
+
+  const totalAyahsInDb = surahTotals.reduce((sum, row) => sum + row.total, 0);
+  const isCompleteQuranText = totalAyahsInDb === FULL_QURAN_AYAH_COUNT;
+
+  const masteredAyahsBySurah = new Map<number, Set<number>>();
+  for (const row of masteredRows) {
+    const parsed = parseNumericAyahCardId(row.id);
+    if (!parsed) continue;
+    let set = masteredAyahsBySurah.get(parsed.surah);
+    if (!set) {
+      set = new Set();
+      masteredAyahsBySurah.set(parsed.surah, set);
+    }
+    set.add(parsed.ayah);
+  }
+
+  let surahRows: Array<{ surah: number; total: number; mastered: number }>;
+  let juzRows: Array<{ juz: number; total: number; mastered: number }>;
+
+  if (isCompleteQuranText) {
+    // Every surah's ayahs are 1..total with no gaps in the complete Quran text.
+    surahRows = surahTotals.map((row) => {
+      const masteredSet = masteredAyahsBySurah.get(row.surah);
+      let mastered = 0;
+      if (masteredSet) {
+        for (const ayah of masteredSet) {
+          if (ayah <= row.total) mastered += 1;
+        }
+      }
+      return { surah: row.surah, total: row.total, mastered };
+    });
+
+    const juzMap = new Map<number, { juz: number; total: number; mastered: number }>();
+    for (const seg of juzMapRows) {
+      let entry = juzMap.get(seg.juz);
+      if (!entry) {
+        entry = { juz: seg.juz, total: 0, mastered: 0 };
+        juzMap.set(seg.juz, entry);
+      }
+      entry.total += seg.ayah_end - seg.ayah_start + 1;
+      const masteredSet = masteredAyahsBySurah.get(seg.surah);
+      if (masteredSet) {
+        for (const ayah of masteredSet) {
+          if (ayah >= seg.ayah_start && ayah <= seg.ayah_end) entry.mastered += 1;
+        }
+      }
+    }
+    juzRows = [...juzMap.values()].sort((a, b) => a.juz - b.juz);
+  } else {
+    // Partial/synthetic test DB: read actual quran_text (surah, ayah) pairs to match JOIN semantics exactly.
+    const qtRows = await db.getAllAsync<{ surah: number; ayah: number }>(
+      "SELECT surah, ayah FROM quran_text ORDER BY surah, ayah",
+    );
+    const ayahsBySurah = new Map<number, number[]>();
+    for (const row of qtRows) {
+      let list = ayahsBySurah.get(row.surah);
+      if (!list) {
+        list = [];
+        ayahsBySurah.set(row.surah, list);
+      }
+      list.push(row.ayah);
+    }
+    surahRows = surahTotals.map((row) => {
+      const ayahs = ayahsBySurah.get(row.surah) ?? [];
+      const masteredSet = masteredAyahsBySurah.get(row.surah);
+      let mastered = 0;
+      if (masteredSet) {
+        for (const ayah of ayahs) if (masteredSet.has(ayah)) mastered += 1;
+      }
+      return { surah: row.surah, total: row.total, mastered };
+    });
+    const juzMap = new Map<number, { juz: number; total: number; mastered: number }>();
+    for (const seg of juzMapRows) {
+      const ayahs = ayahsBySurah.get(seg.surah);
+      if (!ayahs) continue;
+      const masteredSet = masteredAyahsBySurah.get(seg.surah);
+      let segTotal = 0;
+      let segMastered = 0;
+      for (const ayah of ayahs) {
+        if (ayah >= seg.ayah_start && ayah <= seg.ayah_end) {
+          segTotal += 1;
+          if (masteredSet?.has(ayah)) segMastered += 1;
+        }
+      }
+      if (segTotal === 0) continue;
+      let entry = juzMap.get(seg.juz);
+      if (!entry) {
+        entry = { juz: seg.juz, total: 0, mastered: 0 };
+        juzMap.set(seg.juz, entry);
+      }
+      entry.total += segTotal;
+      entry.mastered += segMastered;
+    }
+    juzRows = [...juzMap.values()].sort((a, b) => a.juz - b.juz);
+  }
+
   const completedSurahs = surahRows.filter((row) => row.total > 0 && row.mastered >= row.total);
   const maxSurahPct = surahRows.reduce((max, row) => {
     if (row.total <= 0) return max;
@@ -389,17 +505,6 @@ async function backfillCompletionAchievements(db: AchievementScope, notify: Unlo
     await unlockAchievement(db, "first_surah_completed", new Date().toISOString(), { surah: first.surah }, { surah: first.surah }, notify);
   }
 
-  const juzRows = await db.getAllAsync<{ juz: number; total: number; mastered: number }>(
-    `SELECT
-       jm.juz as juz,
-       COUNT(qt.ayah) as total,
-       SUM(CASE WHEN sc.state = 2 THEN 1 ELSE 0 END) as mastered
-     FROM juz_map jm
-     JOIN quran_text qt ON qt.surah = jm.surah AND qt.ayah BETWEEN jm.ayah_start AND jm.ayah_end
-     LEFT JOIN study_cards sc ON sc.id = CAST(qt.surah AS TEXT) || ':' || CAST(qt.ayah AS TEXT) AND sc.deleted_at IS NULL
-     GROUP BY jm.juz
-     ORDER BY jm.juz`
-  );
   const completedJuz = juzRows.filter((row) => row.total > 0 && row.mastered >= row.total);
   await upsertProgress(db, "first_juz_completed", completedJuz.length > 0 ? 1 : 0, 1);
   if (completedJuz.length > 0) {
@@ -435,7 +540,7 @@ async function backfillPrivateNoteAchievements(db: AchievementScope, notify: Unl
   const count = countRow?.count ?? 0;
   await upsertProgress(db, "first_private_note", Math.min(count, 1), 1);
   await upsertProgress(db, "private_notes_10", count, 10);
-  if (count > 0) {
+  if (count > 0 && !db.unlocked.has("first_private_note")) {
     const first = await db.getFirstAsync<{ id: string; created_at: string; surah: number; ayah_start: number; ayah_end: number }>(
       "SELECT id, created_at, surah, ayah_start, ayah_end FROM private_notes WHERE deleted_at IS NULL ORDER BY created_at ASC LIMIT 1"
     );
@@ -448,7 +553,7 @@ async function backfillPrivateNoteAchievements(db: AchievementScope, notify: Unl
       notify
     );
   }
-  if (count >= 10) {
+  if (count >= 10 && !db.unlocked.has("private_notes_10")) {
     const tenth = await db.getFirstAsync<{ created_at: string }>(
       "SELECT created_at FROM private_notes WHERE deleted_at IS NULL ORDER BY created_at ASC LIMIT 1 OFFSET 9"
     );
