@@ -1,4 +1,4 @@
-import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
+import { addDays, diffDays, parseDateDays, type LocalDate } from "@/lib/habit/dates";
 import { findEarnBack, type EarnBack } from "@/lib/habit/earn-back";
 import { GraceWalk, walkGrace } from "@/lib/habit/grace";
 import { nextStreakMilestone, streakTier } from "@/lib/habit/milestones";
@@ -53,6 +53,13 @@ export type HabitProjector = ((date: LocalDate, at: Date) => HabitProjection) &
      * (lib/engagement/facts.ts), without a replay per instant.
      */
     settledDays: (date: LocalDate, at: Date) => readonly HabitDay[];
+    /**
+     * Settled days strictly before `windowCut`, computed once per projector, and the window days
+     * `>= windowCut` for an instant (or null when the instant fell back to a full replay).
+     */
+    earlierSettledDays: readonly HabitDay[];
+    windowCut: LocalDate;
+    windowDays: (date: LocalDate, at: Date) => readonly HabitDay[] | null;
   }>;
 
 /**
@@ -68,7 +75,6 @@ const LIFECYCLE_DAYS = 30;
  * the capped stand-in decides the same way; the exact lengths are restored afterwards.
  */
 const STAND_IN_CAP = 14;
-const DAY_MS = 86_400_000;
 
 function settledDay(localDate: LocalDate, status: DayStatus): HabitDay {
   return { localDate, status, fullMet: false };
@@ -277,6 +283,7 @@ export function createHabitProjector(input: HabitProjectionInput, from: LocalDat
 
   const memo = new Map<string, HabitProjection>();
   const settledMemo = new Map<string, readonly HabitDay[]>();
+  const windowMemo = new Map<string, readonly HabitDay[]>();
   const cacheKey = (date: LocalDate, at: Date): string => {
     const ms = at.getTime();
     if (ms >= cutoffFor(addDays(date, -2)).getTime()) {
@@ -294,20 +301,36 @@ export function createHabitProjector(input: HabitProjectionInput, from: LocalDat
     }
     return projection;
   };
+  const windowDays = (date: LocalDate, at: Date): readonly HabitDay[] | null => {
+    if (date < from || at.getTime() < settledFrom) return null;
+    const key = cacheKey(date, at);
+    let window = windowMemo.get(key);
+    if (!window) {
+      const projection = projector(date, at);
+      window = projection.days.filter((day) => day.localDate >= cut);
+      windowMemo.set(key, window);
+    }
+    return window;
+  };
   const settledDays = (date: LocalDate, at: Date): readonly HabitDay[] => {
     const projection = projector(date, at);
     if (date < from || at.getTime() < settledFrom) return projection.days;
     const key = cacheKey(date, at);
     let settled = settledMemo.get(key);
     if (!settled) {
-      const window = projection.days.filter((day) => day.localDate >= cut);
+      const window = windowDays(date, at)!;
       // earlier.settledDays already contains only dates < cut, and date >= from > cut here.
       settled = [...earlier.settledDays, ...window];
       settledMemo.set(key, settled);
     }
     return settled;
   };
-  return Object.assign(projector, { settledDays });
+  return Object.assign(projector, {
+    settledDays,
+    earlierSettledDays: earlier.settledDays,
+    windowCut: cut,
+    windowDays,
+  });
 }
 
 /** Settles the days before the cut once, the way the full replay settles them for any later date. */
@@ -354,7 +377,7 @@ function summarizeEarlier(
   let runRules: RunRules = "new";
   let previous = Number.NaN;
   for (const date of dates) {
-    const dayNumber = Date.parse(`${date}T00:00:00Z`) / DAY_MS;
+    const dayNumber = parseDateDays(date);
     if (dayNumber - previous !== 1) {
       run = 0;
       runStart = date;

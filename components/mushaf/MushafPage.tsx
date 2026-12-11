@@ -1,4 +1,4 @@
-import { Fragment, memo, useEffect, useState, useMemo, useRef, useCallback } from "react";
+import { Fragment, memo, useContext, useEffect, useState, useMemo, useRef, useCallback, useSyncExternalStore } from "react";
 import { useWeakSpotMarker } from "@/lib/hifz/use-weak-spots";
 import { useSimilarMarks } from "@/lib/hifz/use-similar-markers";
 import { useDatabaseStatus } from "@/lib/database/provider";
@@ -17,6 +17,8 @@ import {
 } from "@/lib/fonts/loader";
 import { useSurahNameFont } from "@/lib/fonts/use-surah-name-font";
 import { useSelection } from "@/lib/selection/context";
+import { SelectionStoreContext, type SelectionStore } from "@/lib/selection/store";
+import type { Selection } from "@/lib/selection/types";
 import { useSettings } from "@/lib/settings/context";
 import { interpolate, useStrings } from "@/lib/i18n/useStrings";
 import { shouldJustifyMushafLine } from "@/lib/mushaf/page-layout";
@@ -197,7 +199,77 @@ function glyphsMatchCanonical(pageWordGlyphs: string[], pageGlyphs: PageGlyph[])
     pageWordGlyphs.every((glyph, index) => glyph === pageGlyphs[index]?.glyph);
 }
 
-function MushafPageInner({
+function selectionForPage(selection: Selection | null, ayahs: readonly AyahData[]): Selection | null {
+  if (!selection || ayahs.length === 0) return null;
+  const first = ayahs[0];
+  const last = ayahs[ayahs.length - 1];
+  if (
+    selection.end.surah < first.surah ||
+    (selection.end.surah === first.surah && selection.end.ayah < first.ayah)
+  ) {
+    return null;
+  }
+  if (
+    selection.start.surah > last.surah ||
+    (selection.start.surah === last.surah && selection.start.ayah > last.ayah)
+  ) {
+    return null;
+  }
+  return selection;
+}
+
+type PageSelectionBindings = {
+  getHighlightColor: (surah: number, ayah: number) => string | undefined;
+  getWordHighlightColor: (surah: number, ayah: number, wordPos: number) => string | undefined;
+  selectAyah: (surah: number, ayah: number) => void;
+  selection: Selection | null;
+};
+
+function MushafPageStoreBacked({ props, selectionStore }: { props: Props; selectionStore: SelectionStore }) {
+  const selection = useSyncExternalStore(
+    selectionStore.subscribeSelection,
+    () => selectionForPage(selectionStore.getSelection(), props.ayahs),
+    () => null,
+  );
+  // Subscribe only to highlight changes touching ayahs on this page.
+  useSyncExternalStore(
+    selectionStore.subscribeHighlights,
+    () => selectionStore.getPageHighlightsSignature(props.ayahs),
+    () => "",
+  );
+  return (
+    <MushafPageContent
+      {...props}
+      getHighlightColor={selectionStore.getHighlightColor}
+      getWordHighlightColor={selectionStore.getWordHighlightColor}
+      selectAyah={selectionStore.selectAyah}
+      selection={selection}
+    />
+  );
+}
+
+function MushafPageContextBacked({ props }: { props: Props }) {
+  const { getHighlightColor, getWordHighlightColor, selectAyah, selection } = useSelection();
+  return (
+    <MushafPageContent
+      {...props}
+      getHighlightColor={getHighlightColor}
+      getWordHighlightColor={getWordHighlightColor}
+      selectAyah={selectAyah}
+      selection={selection}
+    />
+  );
+}
+
+function MushafPageInner(props: Props) {
+  const selectionStore = useContext(SelectionStoreContext);
+  if (selectionStore) {
+    return <MushafPageStoreBacked props={props} selectionStore={selectionStore} />;
+  }
+  return <MushafPageContextBacked props={props} />;
+}
+
+function MushafPageContent({
   pageNumber,
   ayahs,
   surahMap,
@@ -221,13 +293,16 @@ function MushafPageInner({
   showLoadingIndicator = true,
   hifzVisibility = null,
   markerLabels,
-}: Props) {
+  getHighlightColor,
+  getWordHighlightColor,
+  selectAyah,
+  selection,
+}: Props & PageSelectionBindings) {
   const [fontVisible, setFontVisible] = useState(false);
   // A failed page font load showed a spinner forever; it now offers a retry.
   const [fontLoadFailed, setFontLoadFailed] = useState(false);
   const [fontLoadAttempt, setFontLoadAttempt] = useState(0);
   const [wordsLoaded, setWordsLoaded] = useState(!!pageWordsData);
-  const { getHighlightColor, getWordHighlightColor, selectAyah, selection } = useSelection();
   const isWeakSpot = useWeakSpotMarker();
   // The long-pressed ayah stays marked while its action bar is open, so the reader sees what it acts on.
   const isSelectedAyah = (surah: number, ayah: number) => {
@@ -372,7 +447,73 @@ function MushafPageInner({
     selectAyah(surah, ayah);
   }, [selectAyah]);
 
-  const hasLineLayout = lineLayout && lineLayout.length > 0;
+  const hasLineLayout = Boolean(lineLayout && lineLayout.length > 0);
+  const preparedLayout = useMemo(() => {
+    if (!hasLineLayout || !lineLayout) return null;
+    const lineWords = (pageWordsData ?? [])[pageNumber - 1] ?? {};
+    let usePageWords = false;
+    let orderedPageWordLineNumbers: number[] = [];
+    if (wordsLoaded) {
+      if (pageUsesPageWords && precomputedPageWordLineNumbers) {
+        usePageWords = true;
+        orderedPageWordLineNumbers = precomputedPageWordLineNumbers;
+      } else {
+        const pageWordGlyphs = flattenPageWords(lineWords);
+        usePageWords = glyphsMatchCanonical(pageWordGlyphs, pageGlyphs);
+        if (usePageWords) {
+          orderedPageWordLineNumbers = pageWordLineNumbers(lineWords);
+        }
+      }
+    }
+    let lastAyahLineNumber: number | null = null;
+    const structuralLinesByNumber = new Map<number, PageLineLayout[]>();
+    const ayahLineByNumber = new Map<number, PageLineLayout>();
+    for (const line of lineLayout) {
+      if (line.line_type === "ayah") {
+        lastAyahLineNumber = line.line_number;
+        ayahLineByNumber.set(line.line_number, line);
+      } else {
+        let list = structuralLinesByNumber.get(line.line_number);
+        if (!list) {
+          list = [];
+          structuralLinesByNumber.set(line.line_number, list);
+        }
+        list.push(line);
+      }
+    }
+    if (!usePageWords) {
+      return {
+        usePageWords: false as const,
+        lastAyahLineNumber,
+        structuralLinesByNumber,
+      };
+    }
+    const lineNumberSet = new Set<number>(orderedPageWordLineNumbers);
+    for (const line of lineLayout) lineNumberSet.add(line.line_number);
+    const orderedLineNumbers = Array.from(lineNumberSet).sort((a, b) => a - b);
+    const pageWordEntries: Array<{
+      lineNumber: number;
+      structural: PageLineLayout[];
+      words: string[];
+      lineStartIndex: number;
+      centered: boolean;
+    }> = [];
+    let wordIndex = 0;
+    for (const lineNumber of orderedLineNumbers) {
+      const structural = structuralLinesByNumber.get(lineNumber) ?? [];
+      const words = splitGlyphs(lineWords[String(lineNumber)]);
+      const lineStartIndex = wordIndex;
+      wordIndex += words.length;
+      const centered = ayahLineByNumber.get(lineNumber)?.is_centered === 1;
+      pageWordEntries.push({ lineNumber, structural, words, lineStartIndex, centered });
+    }
+    return {
+      usePageWords: true as const,
+      lastAyahLineNumber,
+      structuralLinesByNumber,
+      pageWordEntries,
+    };
+  }, [hasLineLayout, lineLayout, pageGlyphs, pageNumber, pageUsesPageWords, precomputedPageWordLineNumbers, wordsLoaded]);
   const maxContentWidth = Math.max(0, width - sidePadding * 2);
   const lineWidthScale = mushafLineWidthScale(quranFontStyle);
   const contentWidth = Math.max(0, Math.min(lineWidth ?? fontSize * lineWidthScale, maxContentWidth));
@@ -400,25 +541,8 @@ function MushafPageInner({
   }
 
   let content;
-  if (hasLineLayout) {
-    const lineWords = (pageWordsData ?? [])[pageNumber - 1] ?? {};
-    let usePageWords = false;
-    let orderedPageWordLineNumbers: number[] = [];
-    if (wordsLoaded) {
-      if (pageUsesPageWords && precomputedPageWordLineNumbers) {
-        usePageWords = true;
-        orderedPageWordLineNumbers = precomputedPageWordLineNumbers;
-      } else {
-        const pageWordGlyphs = flattenPageWords(lineWords);
-        usePageWords = glyphsMatchCanonical(pageWordGlyphs, pageGlyphs);
-        if (usePageWords) {
-          orderedPageWordLineNumbers = pageWordLineNumbers(lineWords);
-        }
-      }
-    }
-    const lastAyahLineNumber = lineLayout!
-      .filter((line) => line.line_type === "ayah")
-      .at(-1)?.line_number ?? null;
+  if (preparedLayout && lineLayout) {
+    const { lastAyahLineNumber } = preparedLayout;
 
     const renderStructuralLine = (line: PageLineLayout) => {
       if (line.line_type === "surah_name") {
@@ -652,37 +776,22 @@ function MushafPageInner({
       );
     };
 
-    if (usePageWords) {
-      const structuralLinesByNumber = new Map<number, PageLineLayout[]>();
-      const ayahLineByNumber = new Map<number, PageLineLayout>();
-      for (const line of lineLayout!) {
-        if (line.line_type === "ayah") {
-          ayahLineByNumber.set(line.line_number, line);
-          continue;
-        }
-        const lines = structuralLinesByNumber.get(line.line_number) ?? [];
-        lines.push(line);
-        structuralLinesByNumber.set(line.line_number, lines);
-      }
-
-      let wordIndex = 0;
+    if (preparedLayout.usePageWords) {
       const rows = [];
-      const orderedLineNumbers = Array.from(new Set([
-        ...lineLayout!.map((line) => line.line_number),
-        ...orderedPageWordLineNumbers,
-      ])).sort((a, b) => a - b);
-
-      for (const lineNumber of orderedLineNumbers) {
-        for (const line of structuralLinesByNumber.get(lineNumber) ?? []) {
+      for (const entry of preparedLayout.pageWordEntries) {
+        for (const line of entry.structural) {
           rows.push(renderStructuralLine(line));
         }
-
-        const words = splitGlyphs(lineWords[String(lineNumber)]);
-        if (words.length === 0) continue;
-        const lineStartIndex = wordIndex;
-        wordIndex += words.length;
-        const centered = ayahLineByNumber.get(lineNumber)?.is_centered === 1;
-        rows.push(renderQuranLine(`line-${lineNumber}-quran`, lineNumber, words, lineStartIndex, centered));
+        if (entry.words.length === 0) continue;
+        rows.push(
+          renderQuranLine(
+            `line-${entry.lineNumber}-quran`,
+            entry.lineNumber,
+            entry.words,
+            entry.lineStartIndex,
+            entry.centered,
+          ),
+        );
       }
 
       content = rows;

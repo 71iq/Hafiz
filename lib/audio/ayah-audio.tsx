@@ -1,4 +1,10 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import React, { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  AyahAudioStoreContext,
+  IDLE_AYAH_AUDIO_STATE,
+  type AyahAudioState,
+  type AyahAudioStore,
+} from "./ayah-audio-store";
 import { AppState, Platform } from "react-native";
 import {
   setAudioModeAsync,
@@ -52,11 +58,62 @@ type ActiveAyah = {
   recitationId: number;
 };
 
-type AyahAudioState = {
-  active: boolean;
+type PlayerStatusFlags = {
   playing: boolean;
-  loading: boolean;
+  isLoaded: boolean;
+  didJustFinish: boolean;
 };
+
+const INITIAL_STATUS_FLAGS: PlayerStatusFlags = { playing: false, isLoaded: false, didJustFinish: false };
+
+// All 8 possible (active, playing, loading) combinations frozen for referential stability in useSyncExternalStore.
+const AYAH_AUDIO_STATES: readonly AyahAudioState[] = [
+  IDLE_AYAH_AUDIO_STATE,
+  Object.freeze({ active: false, playing: false, loading: true }),
+  Object.freeze({ active: false, playing: true, loading: false }),
+  Object.freeze({ active: false, playing: true, loading: true }),
+  Object.freeze({ active: true, playing: false, loading: false }),
+  Object.freeze({ active: true, playing: false, loading: true }),
+  Object.freeze({ active: true, playing: true, loading: false }),
+  Object.freeze({ active: true, playing: true, loading: true }),
+];
+
+function frozenAyahAudioState(active: boolean, playing: boolean, loading: boolean): AyahAudioState {
+  return AYAH_AUDIO_STATES[(active ? 4 : 0) | (playing ? 2 : 0) | (loading ? 1 : 0)];
+}
+
+/**
+ * Isolates expo-audio's 4Hz `currentTime` polling so AyahAudioProvider only re-renders when
+ * `playing`, `isLoaded`, or `didJustFinish` actually changes.
+ */
+const AudioPlayerStatusSync = memo(function AudioPlayerStatusSync({
+  player,
+  onStatusChange,
+}: {
+  player: AudioPlayer;
+  onStatusChange: (next: PlayerStatusFlags) => void;
+}) {
+  const status = useAudioPlayerStatus(player);
+  const prevRef = useRef<PlayerStatusFlags>(INITIAL_STATUS_FLAGS);
+  useEffect(() => {
+    const prev = prevRef.current;
+    if (
+      prev.playing === status.playing &&
+      prev.isLoaded === status.isLoaded &&
+      prev.didJustFinish === status.didJustFinish
+    ) {
+      return;
+    }
+    const next: PlayerStatusFlags = {
+      playing: status.playing,
+      isLoaded: status.isLoaded,
+      didJustFinish: status.didJustFinish,
+    };
+    prevRef.current = next;
+    onStatusChange(next);
+  }, [onStatusChange, status.didJustFinish, status.isLoaded, status.playing]);
+  return null;
+});
 
 export type ToggleResult = {
   ok: boolean;
@@ -174,7 +231,14 @@ export function AyahAudioProvider({ children }: { children: React.ReactNode }) {
   const { uiLanguage } = useSettings();
   const accountId = useAuthStore((state) => state.user?.id ?? null);
   const player = useAudioPlayer(null, { updateInterval: 250, keepAudioSessionActive: false });
-  const status = useAudioPlayerStatus(player);
+  const [status, setStatusFlags] = useState<PlayerStatusFlags>(INITIAL_STATUS_FLAGS);
+  const handleStatusChange = useCallback((next: PlayerStatusFlags) => {
+    setStatusFlags((prev) =>
+      prev.playing === next.playing && prev.isLoaded === next.isLoaded && prev.didJustFinish === next.didJustFinish
+        ? prev
+        : next,
+    );
+  }, []);
   const releaseLockScreen = useCallback(() => {
     try {
       player.setActiveForLockScreen(false);
@@ -658,16 +722,12 @@ export function AyahAudioProvider({ children }: { children: React.ReactNode }) {
 
   const getAyahState = useCallback(
     (surah: number, ayah: number, recitationId = QF_DEFAULT_RECITATION_ID): AyahAudioState => {
-      const key = makeKey(surah, ayah, recitationId);
       const active =
         activeAyah?.surah === surah &&
         activeAyah.ayah === ayah &&
         activeAyah.recitationId === recitationId;
-      return {
-        active,
-        playing: active && status.playing,
-        loading: loadingKey === key,
-      };
+      const loading = loadingKey !== null && loadingKey === makeKey(surah, ayah, recitationId);
+      return frozenAyahAudioState(active, active && status.playing, loading);
     },
     [activeAyah, loadingKey, status.playing]
   );
@@ -788,6 +848,41 @@ export function AyahAudioProvider({ children }: { children: React.ReactNode }) {
     };
   }, [core, rangePlayback.paused, status.playing]);
 
+  const ayahStateSnapRef = useRef({ activeAyah, loadingKey, playing: status.playing });
+  const toggleAyahRef = useRef(toggleAyah);
+  const storeListenersRef = useRef<Set<() => void>>(new Set());
+  toggleAyahRef.current = toggleAyah;
+
+  useLayoutEffect(() => {
+    const prev = ayahStateSnapRef.current;
+    if (prev.activeAyah === activeAyah && prev.loadingKey === loadingKey && prev.playing === status.playing) return;
+    ayahStateSnapRef.current = { activeAyah, loadingKey, playing: status.playing };
+    for (const listener of storeListenersRef.current) listener();
+  }, [activeAyah, loadingKey, status.playing]);
+
+  const ayahAudioStore = useMemo<AyahAudioStore>(
+    () => ({
+      subscribe: (listener) => {
+        storeListenersRef.current.add(listener);
+        return () => {
+          storeListenersRef.current.delete(listener);
+        };
+      },
+      getAyahState: (surah, ayah, recitationId = QF_DEFAULT_RECITATION_ID) => {
+        const snap = ayahStateSnapRef.current;
+        const active =
+          snap.activeAyah !== null &&
+          snap.activeAyah.surah === surah &&
+          snap.activeAyah.ayah === ayah &&
+          snap.activeAyah.recitationId === recitationId;
+        const loading = snap.loadingKey !== null && snap.loadingKey === makeKey(surah, ayah, recitationId);
+        return frozenAyahAudioState(active, active && snap.playing, loading);
+      },
+      toggleAyah: (surah, ayah, recitationId) => toggleAyahRef.current(surah, ayah, recitationId),
+    }),
+    [],
+  );
+
   const value = useMemo(
     () => ({
       getAyahState,
@@ -805,7 +900,14 @@ export function AyahAudioProvider({ children }: { children: React.ReactNode }) {
     [getAyahState, mainActive, playRange, previewReciter, rangeState, retry, session, stop, stopPreview, toggleAyah, togglePause]
   );
 
-  return <AyahAudioContext.Provider value={value}>{children}</AyahAudioContext.Provider>;
+  return (
+    <AyahAudioStoreContext.Provider value={ayahAudioStore}>
+      <AyahAudioContext.Provider value={value}>
+        <AudioPlayerStatusSync player={player} onStatusChange={handleStatusChange} />
+        {children}
+      </AyahAudioContext.Provider>
+    </AyahAudioStoreContext.Provider>
+  );
 }
 
 export function useAyahAudio() {

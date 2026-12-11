@@ -149,15 +149,23 @@ export function DeckCardsSheet({ visible, deckId, deckTitle, onClose, onChanged 
     }
   }, [visible]);
 
+  const indexedCards = useMemo(
+    () => cards.map((card) => ({ card, key: searchKey(card.searchText) })),
+    [cards],
+  );
+
   const filteredCards = useMemo(() => {
     const now = new Date().toISOString();
     const needle = searchKey(query.trim());
-    return cards.filter((card) => {
-      if (!matchesCardFilter(card, filter, now)) return false;
-      if (!needle) return true;
-      return searchKey(card.searchText).includes(needle);
-    });
-  }, [cards, filter, query]);
+    const result: DeckCardListItem[] = [];
+    for (let i = 0; i < indexedCards.length; i++) {
+      const entry = indexedCards[i];
+      if (!matchesCardFilter(entry.card, filter, now)) continue;
+      if (needle && !entry.key.includes(needle)) continue;
+      result.push(entry.card);
+    }
+    return result;
+  }, [filter, indexedCards, query]);
 
   // A deck can hold 6,236 cards; rendering every row at once stalled the sheet on phones. Rows are
   // shown a page at a time, and a new deck, search or filter starts again from the first page.

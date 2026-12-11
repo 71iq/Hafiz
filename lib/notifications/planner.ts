@@ -9,7 +9,16 @@ import { realDeadline, stakeLine, type RealDeadline } from "@/lib/engagement/dea
 import { comebackStep, weeklyFallbackOn, type Landmark } from "@/lib/engagement/comeback";
 import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import { eveningKind, type EveningHistory, type EveningKind } from "@/lib/engagement/evening";
-import { deriveFacts, gapBefore, setupDateOf, isWirdDay, lastWirdDay, lifetimeTier, type EngagementFacts } from "@/lib/engagement/facts";
+import {
+  deriveFacts,
+  gapBefore,
+  setupDateOf,
+  isWirdDay,
+  lifetimeTier,
+  overlayDayMap,
+  summarizeFactsHistory,
+  type EngagementFacts,
+} from "@/lib/engagement/facts";
 import { hasBuildingHistory, lifecycleOf, type LifecycleState } from "@/lib/engagement/lifecycle";
 import { monthGoalFact, type MonthGoal, type MonthGoalLookup } from "@/lib/engagement/month";
 import { lineSeed, seededRandom } from "@/lib/engagement/select";
@@ -30,7 +39,7 @@ import { minimumOn, type LighterStart } from "@/lib/habit/minimum";
 import { DEFAULT_HABIT_RULES } from "@/lib/habit/rules-date";
 import type { HabitSnapshot } from "@/lib/habit/snapshot";
 import type { HabitDay, HabitPause } from "@/lib/habit/types";
-import { lifetimeWirdDays, toDayMap } from "@/lib/habit/streak";
+import { toDayMap } from "@/lib/habit/streak";
 import type { DayPrayerTimes } from "@/lib/prayer/times";
 import type { DayClock } from "@/lib/notifications/clock";
 import type { HijriDate } from "@/lib/notifications/ramadan";
@@ -597,45 +606,77 @@ export function planNotifications(input: PlannerInput): PlanResult {
   };
   // Lifetime and gaps read the stored days: the projection summarizes older history and adds no wird days.
   const storedDays = toDayMap(input.habit.days);
+  // Pre-index sorted wird dates once so lifetimeWirdDays/lastWirdDay queries are O(log D) instead of O(D) per slot.
+  const sortedWirdDates: LocalDate[] = [];
+  for (const [d, day] of storedDays) {
+    if (isWirdDay(day)) sortedWirdDates.push(d);
+  }
+  sortedWirdDates.sort();
+  const countWirdThrough = (through: LocalDate): number => {
+    let lo = 0;
+    let hi = sortedWirdDates.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (sortedWirdDates[mid] <= through) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+  const lastWirdThrough = (through: LocalDate): LocalDate | null => {
+    const count = countWirdThrough(through);
+    return count > 0 ? sortedWirdDates[count - 1] : null;
+  };
   // 3.9: the premise arcs read the lifetime tier before the date (D-57); `!ramadan` lines read Ramadan.
   // GR2-01: one step per date on every surface. Today's is describeStep's (Home's), later dates'
   // forecastStep's; a step with no amount (nothing due, a failed read) falls back to the minimum,
   // as Home's card does.
   const todayStep = input.todayStep ?? null;
-  const stepOn = (date: LocalDate): StepAmount =>
-    stepAmountOn({
-      date,
-      today,
-      todayStep,
-      plan: input.forecastPlan ?? null,
-      minimum: minimumAt(date),
-      unit,
-      facts: input.facts(date),
-      hasMemorized: input.hasMemorized ?? true,
-    });
-  const sharedVars = (date: LocalDate): TemplateVars => ({
-    ...stepVars,
-    step: encodeStep(stepOn(date)),
-    makeUpStep: encodeStep(makeUpStep(minimumAt(date), minimumAt(addDays(date, 1)), unit)),
-    ...(date === today && input.revisionToday ? { hz: 1, fullStep: encodeStep(input.revisionToday) } : {}),
-    ...dueVars(input.facts(date)),
-    lifetimeTier: lifetimeTier(lifetimeWirdDays(storedDays, addDays(date, -1))),
-    ramadan: input.isRamadan(date) ? 1 : undefined,
-  });
-  const restOn = (date: LocalDate) => isRestDay(input.habit.rest ?? null, date);
-  const lifetimeBefore = (date: LocalDate) => {
-    const count = lifetimeWirdDays(storedDays, addDays(date, -1));
-    return count >= 3 ? count : undefined;
+  const sharedVars = (date: LocalDate): TemplateVars => {
+    const prior = addDays(date, -1);
+    const factsForDate = input.facts(date);
+    return {
+      ...stepVars,
+      step: encodeStep(
+        stepAmountOn({
+          date,
+          today,
+          todayStep,
+          plan: input.forecastPlan ?? null,
+          minimum: minimumAt(date),
+          unit,
+          facts: factsForDate,
+          hasMemorized: input.hasMemorized ?? true,
+        }),
+      ),
+      makeUpStep: encodeStep(makeUpStep(minimumAt(date), minimumAt(addDays(date, 1)), unit)),
+      ...(date === today && input.revisionToday ? { hz: 1, fullStep: encodeStep(input.revisionToday) } : {}),
+      ...dueVars(factsForDate),
+      lifetimeTier: lifetimeTier(countWirdThrough(prior)),
+      ramadan: input.isRamadan(date) ? 1 : undefined,
+    };
   };
+  const restOn = (date: LocalDate) => isRestDay(input.habit.rest ?? null, date);
   // 3.3 `L3+`: lines about the record need 8 wird days before the date (the LS-3 entry).
-  const historyVars = (date: LocalDate): TemplateVars => ({
-    lifetime: lifetimeBefore(date),
-    l3: hasBuildingHistory(lifetimeWirdDays(storedDays, addDays(date, -1))) ? 1 : undefined,
-  });
+  const historyVars = (date: LocalDate): TemplateVars => {
+    const count = countWirdThrough(addDays(date, -1));
+    return {
+      lifetime: count >= 3 ? count : undefined,
+      l3: hasBuildingHistory(count) ? 1 : undefined,
+    };
+  };
   const streakDays = (length: number) => (streakShown && length >= 1 ? length : undefined);
   const tomorrowCutoff = (date: LocalDate) => (input.prayers(addDays(date, 1)) ? "dhuhr" : "12:30");
-  // Facts read every settled day (WP-02); the projector gives them without a replay per instant.
-  const stateMemo = new Map<string, { facts: EngagementFacts; month: MonthGoal | null }>();
+  // Facts read every settled day (WP-02); pre-summarize settled history before the projector's cut
+  // once so every slot only walks the projector's small window.
+  const earlierHistory = summarizeFactsHistory(project.earlierSettledDays, project.windowCut, rules);
+  const stateMemo = new Map<
+    string,
+    { facts: EngagementFacts; month: MonthGoal | null; settledMap: ReadonlyMap<LocalDate, HabitDay> }
+  >();
+  const projectionMemo = new WeakMap<
+    ReturnType<HabitProjector>,
+    { facts: EngagementFacts; month: MonthGoal | null; settledMap: ReadonlyMap<LocalDate, HabitDay> }
+  >();
   const stateAt = (date: LocalDate, at: Date) => {
     // From V to L nothing settles (yesterday's make-up closed at C, before V), so the bedtime
     // reminder reads the evening's facts.
@@ -646,12 +687,21 @@ export function planNotifications(input: PlannerInput): PlanResult {
     const known = stateMemo.get(key);
     if (known) return known;
     const projection = project(date, instant);
-    const settled = project.settledDays(date, instant);
+    const byProj = projectionMemo.get(projection);
+    if (byProj) {
+      stateMemo.set(key, byProj);
+      return byProj;
+    }
+    const windowDays = project.windowDays(date, instant);
+    const settled = windowDays !== null && !input.monthGoal ? [] : project.settledDays(date, instant);
+    const settledMap = windowDays !== null ? overlayDayMap(earlierHistory.dayMap, windowDays) : toDayMap(settled);
     // 2.4 monthGoal: the month ring as the settled days leave it, with yesterday while it can be made up.
     const month =
       input.monthGoal?.(settled, date, projection.snapshot.streak.makeUpPending ? addDays(date, -1) : null) ?? null;
     const facts = deriveFacts({
       days: settled,
+      earlierHistory: windowDays !== null ? earlierHistory : undefined,
+      windowDays: windowDays ?? undefined,
       snapshot: projection.snapshot,
       grace: projection.grace,
       rules,
@@ -665,7 +715,8 @@ export function planNotifications(input: PlannerInput): PlanResult {
       monthGoal: monthGoalFact(month),
       buddyKeptToday: date === today && Boolean(input.buddy),
     });
-    const state = { facts, month };
+    const state = { facts, month, settledMap };
+    projectionMemo.set(projection, state);
     stateMemo.set(key, state);
     return state;
   };
@@ -705,10 +756,23 @@ export function planNotifications(input: PlannerInput): PlanResult {
   // 3.11: the landmarks read the gap a date would have with no wird day before it, the adjusted
   // Hijri date and the setup anniversary (the first wird day when no setup date is stored). A
   // 1 Ramadan invitation counts as that week's re-entry invitation.
-  const firstWirdDay = input.habit.days.reduce<LocalDate | null>(
-    (first, day) => (isWirdDay(day) && (first === null || day.localDate < first) ? day.localDate : first),
-    null,
-  );
+  const shown = input.late?.length ? [...input.delivered, ...input.late] : input.delivered;
+  const shownByDate = new Map<LocalDate, DeliveredReminder[]>();
+  for (let i = 0; i < shown.length; i++) {
+    const item = shown[i];
+    let list = shownByDate.get(item.localDate);
+    if (!list) {
+      list = [];
+      shownByDate.set(item.localDate, list);
+    }
+    list.push(item);
+  }
+  const deliveredTypeDates = new Set<string>();
+  for (let i = 0; i < input.delivered.length; i++) {
+    const item = input.delivered[i];
+    deliveredTypeDates.add(`${item.type}|${item.localDate}`);
+  }
+  const firstWirdDay = sortedWirdDates.length > 0 ? sortedWirdDates[0] : null;
   const landmarkContext = {
     gapOn: (date: LocalDate) => gapBefore(storedDays, date, restOn),
     hijri: input.hijri ?? (() => null),
@@ -777,10 +841,11 @@ export function planNotifications(input: PlannerInput): PlanResult {
       prayer: prayerVar,
     };
     // 2.6: the day's lifecycle state, from the facts at the anchor.
-    const morningFacts = factsAt(date, times.anchorAt);
+    const morningState = stateAt(date, times.anchorAt);
+    const morningFacts = morningState.facts;
     const lifecycle = lifecycleOf({
       facts: morningFacts,
-      days: toDayMap(project.settledDays(date, times.anchorAt)),
+      days: morningState.settledMap,
       hasPlan: input.habit.hasPlan ?? false,
       startSince: input.startSince ?? null,
       restDays: restOn,
@@ -792,7 +857,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
     // the comeback switch, which it replaced for the Ramadan invitation. The Ramadan line offers a
     // "way back", so someone who never had a wird day gets only Muharram's line, worded as a start.
     const season = seasonOf(date);
-    const lastWird = lastWirdDay(storedDays, addDays(date, -1));
+    const lastWird = lastWirdThrough(addDays(date, -1));
     const awaySince = lastWird ?? input.startSince ?? null;
     const seasonDue =
       planWird &&
@@ -1026,9 +1091,10 @@ export function planNotifications(input: PlannerInput): PlanResult {
     // the time of this plan, and one still planned folds the note away in the day pass below, which
     // keeps the note when the make-up reminder itself is dropped. The tap opens today's step.
     const graceAt = later(plusMinutes(cutoffAt, EARN_BACK_AFTER_CUTOFF_MINUTES), times.anchorAt);
-    const graceShown = [...input.delivered, ...(input.late ?? [])].some(
-      (item) => item.type === "makeup_window" && item.localDate === date && saidGraceCovers(item),
-    );
+    const shownOnDate = shownByDate.get(date);
+    const graceShown = shownOnDate
+      ? shownOnDate.some((item) => item.type === "makeup_window" && saidGraceCovers(item))
+      : false;
     if (planWird && prefs.types.grace_used && !graceShown) {
       const graced = project(date, graceAt).snapshot;
       const graceDay = addDays(date, -1);
@@ -1090,9 +1156,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
         const folded = (item: Candidate) => graceMakeUpPlanned && item.type === "grace_used";
         const morningNear =
           candidates.some((item) => item.localDate === date && item.morning && !folded(item) && nearMorning(item.at)) ||
-          [...input.delivered, ...(input.late ?? [])].some(
-            (item) => item.localDate === date && shownMorning(item) && nearMorning(item.at),
-          );
+          (shownOnDate ? shownOnDate.some((item) => shownMorning(item) && nearMorning(item.at)) : false);
         // D-63: under the accepted evening-only plan the evening is the day's one cue, so it comes from
         // a run of 1 and the day after a fresh start is not left without one. A morning reminder turned
         // off any other way keeps 3.3's run of 2.
@@ -1222,9 +1286,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
   // Timing filters. A reminder that already fired is not sent again that day, even at a new time;
   // each "Remind me in 1 hour" request is its own follow-up.
   const sent = (candidate: Candidate) =>
-    candidate.type !== "remind_later" &&
-    input.delivered.some((item) => item.type === candidate.type && item.localDate === candidate.localDate);
-  const shown = [...input.delivered, ...(input.late ?? [])];
+    candidate.type !== "remind_later" && deliveredTypeDates.has(`${candidate.type}|${candidate.localDate}`);
 
   // Day by day in date order: the timing filters, the Kahf merge, collisions, then the caps. A
   // reminder sent and left unanswered until a session, which replans, counts as ignored for the
@@ -1236,7 +1298,12 @@ export function planNotifications(input: PlannerInput): PlanResult {
   let announced: BackoffLevel = input.quietAnnounced ?? input.backoff;
   const byDate = new Map<LocalDate, Candidate[]>();
   for (const candidate of [...candidates].sort((a, b) => a.at.getTime() - b.at.getTime())) {
-    byDate.set(candidate.localDate, [...(byDate.get(candidate.localDate) ?? []), candidate]);
+    let dayList = byDate.get(candidate.localDate);
+    if (!dayList) {
+      dayList = [];
+      byDate.set(candidate.localDate, dayList);
+    }
+    dayList.push(candidate);
   }
   for (const date of [...byDate.keys()].sort()) {
     const dayStart = projectedIgnored;
@@ -1271,7 +1338,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
         list = list.map((candidate, at) => (at === index ? notice! : candidate));
       }
     }
-    const shownToday = shown.filter((item) => item.localDate === date);
+    const shownToday = shownByDate.get(date) ?? [];
     const timeDate = (counts: (candidate: Candidate) => boolean) => {
       const timed: Candidate[] = [];
       const late: SkippedSlot[] = [];

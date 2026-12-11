@@ -14,6 +14,8 @@
  *    replan on the same day draws the same line.
  */
 
+import { parseDateDays } from "@/lib/habit/dates";
+
 /** 3.9: a line shown on a surface is not shown there again within 10 days. */
 export const NO_REPEAT_DAYS = 10;
 /** 8.0 month-2 variety: no line more than 3 times in 30 days on one surface. */
@@ -70,26 +72,45 @@ export function pooledStats(keys: Iterable<string>, stats: ReadonlyMap<string, L
   return { sends, starts };
 }
 
-type UseSummary = Readonly<{ last: number; recent: number }>;
+type MutableUseSummary = {
+  last: number;
+  recent: number;
+  /** First seen instant for this key (avoids Set allocation when a key appears once). */
+  firstAt: number;
+  /** Extra distinct instants when a key appears more than once in history. */
+  seenAts: Set<number> | null;
+};
 
 /**
  * Each line's last showing and its showings in the last 30 days. One showing can reach a caller
  * twice (a delivered reminder and its stored pick), so a key at one instant counts once.
  */
-function summarize(history: readonly LineUse[], at: number): Map<string, UseSummary> {
-  const uses = new Map<string, UseSummary>();
-  const seen = new Set<string>();
+function summarize(history: readonly LineUse[], at: number): Map<string, MutableUseSummary> {
+  const uses = new Map<string, MutableUseSummary>();
   const windowStart = at - VARIETY_WINDOW_DAYS * DAY_MS;
-  for (const use of history) {
-    if (!(use.at <= at)) continue;
-    const id = `${use.key}@${use.at}`;
-    if (seen.has(id)) continue;
-    seen.add(id);
+  for (let i = 0; i < history.length; i++) {
+    const use = history[i];
+    const useAt = use.at;
+    if (!(useAt <= at)) continue;
     const known = uses.get(use.key);
-    uses.set(use.key, {
-      last: Math.max(known?.last ?? -Infinity, use.at),
-      recent: (known?.recent ?? 0) + (use.at > windowStart ? 1 : 0),
-    });
+    if (!known) {
+      uses.set(use.key, {
+        last: useAt,
+        recent: useAt > windowStart ? 1 : 0,
+        firstAt: useAt,
+        seenAts: null,
+      });
+      continue;
+    }
+    if (known.seenAts === null) {
+      if (known.firstAt === useAt) continue;
+      known.seenAts = new Set([known.firstAt, useAt]);
+    } else {
+      if (known.seenAts.has(useAt)) continue;
+      known.seenAts.add(useAt);
+    }
+    if (useAt > known.last) known.last = useAt;
+    if (useAt > windowStart) known.recent += 1;
   }
   return uses;
 }
@@ -100,32 +121,76 @@ function summarize(history: readonly LineUse[], at: number): Map<string, UseSumm
  * pool's own last line, not the surface's latest entry.
  */
 function lastShown(history: readonly LineUse[], at: number, keys: ReadonlySet<string>): string | null {
-  let latest: LineUse | null = null;
-  for (const use of history) {
+  let latestKey: string | null = null;
+  let latestAt = -Infinity;
+  for (let i = 0; i < history.length; i++) {
+    const use = history[i];
     if (!keys.has(use.key) || !(use.at <= at)) continue;
-    if (latest === null || use.at >= latest.at) latest = use;
+    if (latestKey === null || use.at >= latestAt) {
+      latestKey = use.key;
+      latestAt = use.at;
+    }
   }
-  return latest?.key ?? null;
+  return latestKey;
 }
 
 /** Steps 1 and 2: the lines the rules allow at `at`, in the order given. */
-function allowedLines<T>(
+function allowedLinesWithSummary<T>(
   candidates: readonly T[],
   keyOf: (line: T) => string,
   history: readonly LineUse[],
   at: number,
-): T[] {
+): { allowed: T[]; uses: Map<string, MutableUseSummary> } {
   const uses = summarize(history, at);
-  const fresh = candidates.filter((line) => {
+  const cutoff = NO_REPEAT_DAYS * DAY_MS;
+  const fresh: T[] = [];
+  for (let i = 0; i < candidates.length; i++) {
+    const line = candidates[i];
     const last = uses.get(keyOf(line))?.last;
-    return last === undefined || at - last >= NO_REPEAT_DAYS * DAY_MS;
-  });
-  if (fresh.length > 0) return fresh;
-  const latest = lastShown(history, at, new Set(candidates.map(keyOf)));
-  const notLast = candidates.filter((line) => keyOf(line) !== latest);
-  const varied = notLast.filter((line) => (uses.get(keyOf(line))?.recent ?? 0) < VARIETY_MAX_USES);
-  if (varied.length > 0) return varied;
-  return notLast.length > 0 ? notLast : [...candidates];
+    if (last === undefined || at - last >= cutoff) fresh.push(line);
+  }
+  if (fresh.length > 0) return { allowed: fresh, uses };
+  const candidateKeys = new Set<string>();
+  for (let i = 0; i < candidates.length; i++) candidateKeys.add(keyOf(candidates[i]));
+  const latest = lastShown(history, at, candidateKeys);
+  const notLast: T[] = [];
+  const varied: T[] = [];
+  for (let i = 0; i < candidates.length; i++) {
+    const line = candidates[i];
+    const key = keyOf(line);
+    if (key === latest) continue;
+    notLast.push(line);
+    if ((uses.get(key)?.recent ?? 0) < VARIETY_MAX_USES) varied.push(line);
+  }
+  if (varied.length > 0) return { allowed: varied, uses };
+  return { allowed: notLast.length > 0 ? notLast : [...candidates], uses };
+}
+
+function lineWeightsFromSummary(
+  keys: readonly string[],
+  uses: ReadonlyMap<string, MutableUseSummary>,
+  at: number,
+  stats?: ReadonlyMap<string, LineStats>,
+  family?: LineStats,
+): number[] {
+  const len = keys.length;
+  const raw = new Array<number>(len);
+  let best = 0;
+  for (let i = 0; i < len; i++) {
+    const key = keys[i];
+    const use = uses.get(key);
+    const days = use ? (at - use.last) / DAY_MS : Infinity;
+    const w = successWeight(stats?.get(key), family);
+    const novelty = use ? 1 : NOVELTY_BONUS;
+    const weight = w * (1 - RECENCY_PENALTY * recency(days)) * novelty;
+    raw[i] = weight;
+    if (weight > best) best = weight;
+  }
+  const floor = EXPLORATION_FLOOR * best;
+  for (let i = 0; i < len; i++) {
+    if (raw[i] < floor) raw[i] = floor;
+  }
+  return raw;
 }
 
 /** Step 3: weight_t for each allowed line, with the exploration floor applied. */
@@ -139,15 +204,7 @@ export function lineWeights(
   }>,
 ): number[] {
   const uses = summarize(options.history, options.at);
-  const raw = keys.map((key) => {
-    const use = uses.get(key);
-    const days = use ? (options.at - use.last) / DAY_MS : Infinity;
-    const w = successWeight(options.stats?.get(key), options.family);
-    const novelty = use ? 1 : NOVELTY_BONUS;
-    return w * (1 - RECENCY_PENALTY * recency(days)) * novelty;
-  });
-  const best = Math.max(0, ...raw);
-  return raw.map((weight) => Math.max(weight, EXPLORATION_FLOOR * best));
+  return lineWeightsFromSummary(keys, uses, options.at, options.stats, options.family);
 }
 
 /**
@@ -166,16 +223,14 @@ export function selectLine<T>(
   }>,
 ): T | null {
   const at = input.at.getTime();
-  const allowed = allowedLines(input.candidates, input.keyOf, input.history, at);
+  const { allowed, uses } = allowedLinesWithSummary(input.candidates, input.keyOf, input.history, at);
   if (allowed.length === 0) return null;
   if (allowed.length === 1) return allowed[0];
-  const weights = lineWeights(allowed.map(input.keyOf), {
-    at,
-    history: input.history,
-    stats: input.stats,
-    family: input.family,
-  });
-  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  const allowedKeys = new Array<string>(allowed.length);
+  for (let i = 0; i < allowed.length; i++) allowedKeys[i] = input.keyOf(allowed[i]);
+  const weights = lineWeightsFromSummary(allowedKeys, uses, at, input.stats, input.family);
+  let total = 0;
+  for (let i = 0; i < weights.length; i++) total += weights[i];
   if (!(total > 0)) return allowed[0];
   let roll = Math.min(Math.max(input.random(), 0), 1 - Number.EPSILON) * total;
   for (let index = 0; index < allowed.length; index += 1) {
@@ -188,7 +243,15 @@ export function selectLine<T>(
 /** FNV-1a with a final mix, as a 32-bit seed. */
 export function hashSeed(seed: string): number {
   let hash = 0x811c9dc5;
-  for (const character of seed) hash = Math.imul(hash ^ character.charCodeAt(0), 0x01000193);
+  for (let i = 0; i < seed.length; i++) {
+    const code = seed.charCodeAt(i);
+    hash = Math.imul(hash ^ code, 0x01000193);
+    // Preserve code-point iteration parity with `for..of` on surrogate pairs.
+    if (code >= 0xd800 && code <= 0xdbff && i + 1 < seed.length) {
+      const next = seed.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) i += 1;
+    }
+  }
   hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
   hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35);
   return (hash ^ (hash >>> 16)) >>> 0;
@@ -213,6 +276,9 @@ export function lineSeed(parts: Readonly<{ salt: string; surface: string; date: 
 
 /** A local date as an instant (noon UTC), so gaps between dated picks are whole days. */
 export function dayInstant(date: string): number {
+  if (date.length === 10 && date.charCodeAt(4) === 45 && date.charCodeAt(7) === 45) {
+    return parseDateDays(date) * DAY_MS + 43_200_000;
+  }
   return Date.parse(`${date}T12:00:00.000Z`);
 }
 

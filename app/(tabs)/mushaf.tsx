@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import { useContext, useEffect, useState, useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useIsFocused } from "@react-navigation/native";
 import { useFocusEffect, router } from "expo-router";
 import { AuthReopenSurfaces } from "@/components/auth/AuthReopenSurfaces";
@@ -19,7 +19,9 @@ import { readUserSetting } from "@/lib/database/setting-reads";
 import { useSettings, withThemeOpacity } from "@/lib/settings/context";
 import { interpolate, useStrings } from "@/lib/i18n/useStrings";
 import { WordInteractionProvider, useWordInteraction } from "@/lib/word/context";
+import { WordActionsContext, WordSelectionStoreContext, type WordSelectionStore } from "@/lib/word/store";
 import { SelectionProvider, useSelection } from "@/lib/selection/context";
+import { SelectionStoreContext, type SelectionStore } from "@/lib/selection/store";
 import { SurahHeader } from "@/components/mushaf/SurahHeader";
 import { AyahBlock } from "@/components/mushaf/AyahBlock";
 import { PageMushaf } from "@/components/mushaf/PageMushaf";
@@ -139,8 +141,43 @@ function AyahNavigationRegistrar({
 }: {
   onNavigateToTarget: (target: MushafTarget) => void;
 }) {
-  const { setNavigateToAyah, closeDetail } = useWordInteraction();
+  const actions = useContext(WordActionsContext);
+  if (actions) {
+    return (
+      <AyahNavigationRegistrarInner
+        onNavigateToTarget={onNavigateToTarget}
+        setNavigateToAyah={actions.setNavigateToAyah}
+        closeDetail={actions.closeDetail}
+      />
+    );
+  }
+  return <AyahNavigationRegistrarContextBacked onNavigateToTarget={onNavigateToTarget} />;
+}
 
+function AyahNavigationRegistrarContextBacked({
+  onNavigateToTarget,
+}: {
+  onNavigateToTarget: (target: MushafTarget) => void;
+}) {
+  const { setNavigateToAyah, closeDetail } = useWordInteraction();
+  return (
+    <AyahNavigationRegistrarInner
+      onNavigateToTarget={onNavigateToTarget}
+      setNavigateToAyah={setNavigateToAyah}
+      closeDetail={closeDetail}
+    />
+  );
+}
+
+function AyahNavigationRegistrarInner({
+  onNavigateToTarget,
+  setNavigateToAyah,
+  closeDetail,
+}: {
+  onNavigateToTarget: (target: MushafTarget) => void;
+  setNavigateToAyah: (fn: (surah: number, ayah: number, wordPos?: number) => void) => void;
+  closeDetail: () => void;
+}) {
   useEffect(() => {
     setNavigateToAyah((surah: number, ayah: number, wordPos?: number) => {
       closeDetail();
@@ -189,13 +226,54 @@ export default function MushafScreen() {
   return (
     <WordInteractionProvider>
       <SelectionProvider>
-        <MushafInner />
+        <MushafInteractionBridge />
       </SelectionProvider>
     </WordInteractionProvider>
   );
 }
 
-function MushafInner() {
+function MushafInteractionBridge() {
+  const selectionStore = useContext(SelectionStoreContext);
+  const wordStore = useContext(WordSelectionStoreContext);
+  if (selectionStore && wordStore) {
+    return <MushafStoreBacked selectionStore={selectionStore} wordStore={wordStore} />;
+  }
+  return <MushafContextBacked />;
+}
+
+function MushafStoreBacked({
+  selectionStore,
+  wordStore,
+}: {
+  selectionStore: SelectionStore;
+  wordStore: WordSelectionStore;
+}) {
+  const hasSelection = useSyncExternalStore(
+    selectionStore.subscribeSelection,
+    () => selectionStore.getSelection() !== null,
+    () => false,
+  );
+  const hasDetailWord = useSyncExternalStore(
+    wordStore.subscribe,
+    () => wordStore.hasDetailWord(),
+    () => false,
+  );
+  return <MushafInner hasSelection={hasSelection} hasDetailWord={hasDetailWord} />;
+}
+
+function MushafContextBacked() {
+  const { selection } = useSelection();
+  const { detailWord } = useWordInteraction();
+  return <MushafInner hasSelection={selection !== null} hasDetailWord={detailWord !== null} />;
+}
+
+function MushafInner({
+  hasSelection,
+  hasDetailWord,
+}: {
+  hasSelection: boolean;
+  hasDetailWord: boolean;
+}) {
   const db = useDatabase();
   const isFocused = useIsFocused();
   // ERR-06: weak-spot markers for the pages and verses below.
@@ -223,8 +301,6 @@ function MushafInner() {
   const insets = useSafeAreaInsets();
   const isPhone = windowWidth < SIDEBAR_BREAKPOINT;
   const isTablet = windowWidth >= SIDEBAR_BREAKPOINT && windowWidth < VIEWPORT_BREAKPOINTS.desktop;
-  const { selection } = useSelection();
-  const { detailWord } = useWordInteraction();
   const { visible: chromeVisible, setVisible: setChromeVisible, setImmersive } = useChrome();
   const readingAreaRef = useRef<View>(null);
   useLayoutEffect(() => {
@@ -1040,7 +1116,7 @@ function MushafInner() {
     [dispatchPosition]
   );
   const readerOverlayOpen =
-    showNavigator || showBookmarks || showSearch || showRecitation || showReadingSettings || showHelp || detailWord !== null;
+    showNavigator || showBookmarks || showSearch || showRecitation || showReadingSettings || showHelp || hasDetailWord;
   const readerDataReady = settingsLoaded && !loading && (isPageMode || items.length > 0);
   useEffect(() => {
     const target = queuedTargetRef.current;
@@ -1447,14 +1523,14 @@ function MushafInner() {
 
   useEffect(() => {
     if (!focusModeActive) return;
-    if (showNavigator || showBookmarks || showSearch || showRecitation || showReadingSettings || showHelp || selection || detailWord) {
+    if (showNavigator || showBookmarks || showSearch || showRecitation || showReadingSettings || showHelp || hasSelection || hasDetailWord) {
       pauseFocusAutoScroll();
     }
   }, [
-    detailWord,
     focusModeActive,
+    hasDetailWord,
+    hasSelection,
     pauseFocusAutoScroll,
-    selection,
     showBookmarks,
     showHelp,
     showNavigator,
@@ -1740,7 +1816,7 @@ function MushafInner() {
   }, [items, scheduleVerseScrollToIndex, startArrival, viewMode]);
 
   // Resolve indicator labels from current top ayah
-  const indicator = (() => {
+  const indicator = useMemo(() => {
     if (!mushafIndex || !topAyah) {
       return {
         name: null as string | null,
@@ -1753,7 +1829,26 @@ function MushafInner() {
     const hizb = findHizbForAyah(mushafIndex, topAyah.surah, topAyah.ayah);
     const name = uiLanguage === "ar" ? sm?.name_arabic : sm?.name_english;
     return { name: name ?? null, juz, hizb };
-  })();
+  }, [mushafIndex, topAyah, uiLanguage]);
+  const handlePageHorizontalGesture = useCallback(() => {
+    touchMovedRef.current = true;
+    markDeliberateMovement();
+    suspendFollowRef.current();
+  }, [markDeliberateMovement]);
+  const handlePageUserNavigate = useCallback(() => {
+    markDeliberateMovement();
+    suspendFollowRef.current();
+  }, [markDeliberateMovement]);
+  const verseExtraData = useMemo(
+    () => ({
+      fontSize,
+      verseHideMode,
+      verseReveals,
+      highlightedKey: displayedHighlightKey,
+      highlightedWord,
+    }),
+    [displayedHighlightKey, fontSize, highlightedWord, verseHideMode, verseReveals],
+  );
   const dismissFocusToast = useCallback(() => setFocusToastMessage(null), []);
 
   if (loading && !isPageMode) {
@@ -1861,11 +1956,7 @@ function MushafInner() {
                 onPageChange={commitCurrentPage}
                 goToPageRef={goToPageRef}
                 onScroll={handleScrollChrome}
-                onHorizontalGesture={() => {
-                  touchMovedRef.current = true;
-                  markDeliberateMovement();
-                  suspendFollowRef.current();
-                }}
+                onHorizontalGesture={handlePageHorizontalGesture}
                 pagePaddingTop={isPhone ? 14 : 8}
                 pagePaddingBottom={isPhone ? 12 : isTablet ? 0 : 32}
                 scrollBottomInset={pageScrollBottomInset}
@@ -1883,10 +1974,7 @@ function MushafInner() {
                 arrivalId={arrival?.id ?? 0}
                 topAyahRef={pageTopAyahRef}
                 keyboardPagingEnabled={isFocused && !readerOverlayOpen}
-                onUserNavigate={() => {
-                  markDeliberateMovement();
-                  suspendFollowRef.current();
-                }}
+                onUserNavigate={handlePageUserNavigate}
               />
             </View>
             <FocusModeControls
@@ -1928,7 +2016,7 @@ function MushafInner() {
                 renderItem={renderItem}
                 getItemType={getItemType}
                 keyExtractor={keyExtractor}
-                extraData={{ fontSize, verseHideMode, verseReveals, highlightedKey: displayedHighlightKey, highlightedWord }}
+                extraData={verseExtraData}
                 contentContainerStyle={{ paddingBottom: isPhone ? 24 : 56 }}
                 onScroll={handleScrollChrome}
                 scrollEventThrottle={16}

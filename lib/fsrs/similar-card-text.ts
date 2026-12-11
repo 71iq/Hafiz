@@ -7,31 +7,97 @@ import { similarCardId } from "@/lib/fsrs/similar-card-id";
  * the tests apply the same ones.
  */
 
+function isQuranWordSeparator(code: number): boolean {
+  return (
+    code <= 32 ||
+    (code >= 48 && code <= 57) || // 0-9
+    (code >= 0x0660 && code <= 0x0669) || // ٠-٩
+    code === 0x06de || // ۞
+    code === 0x06e9 || // ۩
+    code === 0xfd3e || // ﴿
+    code === 0xfd3f || // ﴾
+    code === 160 ||
+    (code >= 0x2000 && code <= 0x200a) ||
+    code === 0x2028 ||
+    code === 0x2029 ||
+    code === 0x202f ||
+    code === 0x205f ||
+    code === 0x3000 ||
+    code === 0xfeff
+  );
+}
+
 /** The Unicode words of an ayah text, marks and numbers removed, as the card prompts split it. */
 export function splitQuranWords(text: string): string[] {
-  return text
-    .replace(/[۞۩﴿﴾0-9٠-٩]/g, " ")
-    .split(/\s+/)
-    .map((word) => word.trim())
-    .filter(Boolean);
+  const words: string[] = [];
+  const len = text.length;
+  let i = 0;
+  while (i < len) {
+    while (i < len && isQuranWordSeparator(text.charCodeAt(i))) i++;
+    if (i >= len) break;
+    const start = i;
+    while (i < len && !isQuranWordSeparator(text.charCodeAt(i))) i++;
+    words.push(text.slice(start, i));
+  }
+  return words;
 }
 
 /** Plain-text words with marks removed and alef, hamza seat, ى and ة forms written one way. */
 export function normalizeArabicWords(text: string): string[] {
-  const normalized = text
-    .replace(/\(و\)/g, " ")
-    .replace(/لا(?=[ء-ي])/g, "لا ")
-    .replace(/[ً-ٰٟۖ-ۭ]/g, "")
-    .replace(/[ٱأإآ]/g, "ا")
-    .replace(/ى/g, "ي")
-    .replace(/ؤ/g, "و")
-    .replace(/ئ/g, "ي")
-    .replace(/ة/g, "ه")
-    .replace(/ـ/g, "")
-    .replace(/[^ء-ي\s]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  return normalized ? normalized.split(" ") : [];
+  const words: string[] = [];
+  const len = text.length;
+  let current = "";
+  for (let i = 0; i < len; i++) {
+    const code = text.charCodeAt(i);
+    // "(و)" becomes a word break (matching .replace(/\(و\)/g, " "))
+    if (code === 40 && i + 2 < len && text.charCodeAt(i + 1) === 0x0648 && text.charCodeAt(i + 2) === 41) {
+      if (current) {
+        words.push(current);
+        current = "";
+      }
+      i += 2;
+      continue;
+    }
+    // "لا" immediately before an Arabic letter [ء-ي] gets a space after it (matching .replace(/لا(?=[ء-ي])/g, "لا "))
+    if (
+      code === 0x0644 &&
+      i + 2 < len &&
+      text.charCodeAt(i + 1) === 0x0627 &&
+      text.charCodeAt(i + 2) >= 0x0621 &&
+      text.charCodeAt(i + 2) <= 0x064a
+    ) {
+      current += "لا";
+      words.push(current);
+      current = "";
+      i += 1;
+      continue;
+    }
+    // Skip tashkeel/quranic marks [ً-ٰٟۖ-ۭ] and tatweel ـ
+    if (
+      code === 0x0640 ||
+      (code >= 0x064b && code <= 0x065f) ||
+      code === 0x0670 ||
+      (code >= 0x06d6 && code <= 0x06ed)
+    ) {
+      continue;
+    }
+    if (code === 0x0671 || code === 0x0623 || code === 0x0625 || code === 0x0622) {
+      current += "ا";
+    } else if (code === 0x0649 || code === 0x0626) {
+      current += "ي";
+    } else if (code === 0x0624) {
+      current += "و";
+    } else if (code === 0x0629) {
+      current += "ه";
+    } else if (code >= 0x0621 && code <= 0x064a) {
+      current += text[i];
+    } else if (current) {
+      words.push(current);
+      current = "";
+    }
+  }
+  if (current) words.push(current);
+  return words;
 }
 
 /**
@@ -39,12 +105,38 @@ export function normalizeArabicWords(text: string): string[] {
  * written as ا, ى as ي and ة as ه, so the cue's "رءوف" meets the text's "رَءُوفٌ" and "رؤوف" alike.
  */
 export function tailLetters(word: string): string {
-  return word
-    .replace(/[ؐ-ًؚ-ٰٟۖ-ۭـ]/g, "")
-    .replace(/[ءأإآٱؤئ]/g, "ا")
-    .replace(/ى/g, "ي")
-    .replace(/ة/g, "ه")
-    .replace(/[^ء-ي]/g, "");
+  const len = word.length;
+  let out = "";
+  let runStart = 0;
+  for (let i = 0; i < len; i++) {
+    const code = word.charCodeAt(i);
+    if (
+      code === 0x0621 ||
+      code === 0x0622 ||
+      code === 0x0623 ||
+      code === 0x0624 ||
+      code === 0x0625 ||
+      code === 0x0626 ||
+      code === 0x0671
+    ) {
+      if (i > runStart) out += word.slice(runStart, i);
+      out += "ا";
+      runStart = i + 1;
+    } else if (code === 0x0649) {
+      if (i > runStart) out += word.slice(runStart, i);
+      out += "ي";
+      runStart = i + 1;
+    } else if (code === 0x0629) {
+      if (i > runStart) out += word.slice(runStart, i);
+      out += "ه";
+      runStart = i + 1;
+    } else if (code < 0x0621 || code > 0x064a || code === 0x0640) {
+      if (i > runStart) out += word.slice(runStart, i);
+      runStart = i + 1;
+    }
+  }
+  if (runStart === 0) return word;
+  return runStart < len ? out + word.slice(runStart) : out;
 }
 
 /** One cue word and the prefixes its notation allows: "(و)" is optional, "(و)-(ف)" either or none. */
@@ -154,6 +246,70 @@ function differsByFinalLetter(
 
 type Alignment = { count: number; bare: boolean[] };
 
+type PreparedChoice = {
+  words: string[];
+  bare: boolean[];
+  letters: string;
+  ends: Set<number> | null;
+};
+
+type CachedTailCue = {
+  tokens: CueToken[];
+  choices: PreparedChoice[];
+  minLen: number;
+  maxLen: number;
+  joinedChoices: PreparedChoice[] | null;
+  joinedMinLen: number;
+  joinedMaxLen: number;
+};
+
+const TAIL_CUE_CACHE = new Map<string, CachedTailCue>();
+const MAX_TAIL_CUE_CACHE = 1024;
+
+function prepareChoices(choices: readonly CueChoice[]): { prepared: PreparedChoice[]; minLen: number; maxLen: number } {
+  let minLen = Infinity;
+  let maxLen = 0;
+  const prepared: PreparedChoice[] = new Array(choices.length);
+  for (let i = 0; i < choices.length; i++) {
+    const choice = choices[i];
+    const letters = choice.words.join("");
+    const len = letters.length;
+    if (len < minLen) minLen = len;
+    if (len > maxLen) maxLen = len;
+    prepared[i] = { words: choice.words, bare: choice.bare, letters, ends: null };
+  }
+  return { prepared, minLen, maxLen };
+}
+
+function getCachedTailCue(cue: string): CachedTailCue {
+  const hit = TAIL_CUE_CACHE.get(cue);
+  if (hit) return hit;
+  if (TAIL_CUE_CACHE.size >= MAX_TAIL_CUE_CACHE) TAIL_CUE_CACHE.clear();
+  const tokens = parseTailCue(cue);
+  const { prepared, minLen, maxLen } = tokens.length > 0 ? prepareChoices(cueChoices(tokens)) : { prepared: [], minLen: 0, maxLen: 0 };
+  const entry: CachedTailCue = {
+    tokens,
+    choices: prepared,
+    minLen,
+    maxLen,
+    joinedChoices: null,
+    joinedMinLen: 0,
+    joinedMaxLen: 0,
+  };
+  TAIL_CUE_CACHE.set(cue, entry);
+  return entry;
+}
+
+function getJoinedChoices(entry: CachedTailCue): { prepared: PreparedChoice[]; minLen: number; maxLen: number } {
+  if (entry.joinedChoices === null) {
+    const { prepared, minLen, maxLen } = prepareChoices(joinedCueChoices(entry.choices));
+    entry.joinedChoices = prepared;
+    entry.joinedMinLen = minLen;
+    entry.joinedMaxLen = maxLen;
+  }
+  return { prepared: entry.joinedChoices, minLen: entry.joinedMinLen, maxLen: entry.joinedMaxLen };
+}
+
 /**
  * How many words from the ayah's end the cue starts, for the first choice whose letters are the
  * last words' letters. Spaces do not count, so the cue's "أكثرالناس" and "لايحب" align with the
@@ -161,23 +317,32 @@ type Alignment = { count: number; bare: boolean[] };
  * a word, added, missing or changed ("إنه كان حليما غفور" for 17:44's "إِنَّهُۥ كَانَ حَلِيمًا غَفُورًا").
  */
 function alignAtEnd(
-  choices: readonly CueChoice[],
+  prepared: readonly PreparedChoice[],
+  minLen: number,
+  maxLen: number,
   ayahWords: readonly string[],
   finalLetterVariant: boolean,
 ): Alignment | null {
-  const prepared = choices.map((choice) => ({
-    ...choice,
-    letters: choice.words.join(""),
-    ends: wordEndIndexes(choice.words),
-  }));
+  if (prepared.length === 0) return null;
+  const maxAllowed = finalLetterVariant ? maxLen + 1 : maxLen;
+  const minAllowed = finalLetterVariant ? Math.max(0, minLen - 1) : minLen;
+  let tail = "";
   for (let count = 1; count <= ayahWords.length; count++) {
-    const tailWords = ayahWords.slice(ayahWords.length - count);
-    const tail = tailWords.join("");
-    const tailEnds = finalLetterVariant ? wordEndIndexes(tailWords) : null;
-    for (const choice of prepared) {
+    tail = ayahWords[ayahWords.length - count] + tail;
+    const tailLen = tail.length;
+    if (tailLen > maxAllowed) break;
+    if (tailLen < minAllowed) continue;
+    let tailEnds: Set<number> | null = null;
+    for (let c = 0; c < prepared.length; c++) {
+      const choice = prepared[c];
       if (tail === choice.letters) return { count, bare: choice.bare };
-      if (tailEnds && differsByFinalLetter(tail, tailEnds, choice.letters, choice.ends))
-        return { count, bare: choice.bare };
+      if (finalLetterVariant && Math.abs(tailLen - choice.letters.length) <= 1) {
+        if (tailEnds === null) tailEnds = wordEndIndexes(ayahWords.slice(ayahWords.length - count));
+        if (choice.ends === null) choice.ends = wordEndIndexes(choice.words);
+        if (differsByFinalLetter(tail, tailEnds, choice.letters, choice.ends)) {
+          return { count, bare: choice.bare };
+        }
+      }
     }
   }
   return null;
@@ -187,10 +352,11 @@ function alignAtEnd(
  * Where the cue's last occurrence starts inside the ayah, as a number of words from the end, when
  * the ayah goes on after it: 11:86 "... خَيْرٌ لَّكُمْ إِن كُنتُم مُّؤْمِنِينَ ۚ وَمَآ أَنَا۠ عَلَيْكُم بِحَفِيظٍ".
  */
-function alignInside(choices: readonly CueChoice[], ayahWords: readonly string[]): Alignment | null {
+function alignInside(choices: readonly PreparedChoice[], ayahWords: readonly string[]): Alignment | null {
   for (let start = ayahWords.length - 2; start >= 0; start--) {
-    for (const choice of choices) {
-      const letters = choice.words.join("");
+    for (let c = 0; c < choices.length; c++) {
+      const choice = choices[c];
+      const letters = choice.letters;
       let joined = "";
       for (let end = start; end < ayahWords.length - 1 && joined.length < letters.length; end++) {
         joined += ayahWords[end];
@@ -214,12 +380,16 @@ function tailSplit(cue: string, tail5: string | null, textClean: string): TailSp
   const ayahWords = splitQuranWords(textClean).map(tailLetters);
   if (ayahWords.length === 0) return { hiddenWordCount: 0, source: "fallback" };
 
-  const tokens = parseTailCue(cue);
+  const cached = getCachedTailCue(cue);
+  const { tokens, choices, minLen, maxLen } = cached;
   if (tokens.length > 0) {
-    const choices = cueChoices(tokens);
-    const exact = alignAtEnd(choices, ayahWords, false);
+    const exact = alignAtEnd(choices, minLen, maxLen, ayahWords, false);
     if (exact) return { hiddenWordCount: withBal(exact, tokens, ayahWords), source: "cue" };
-    const variant = alignAtEnd(choices, ayahWords, true) ?? alignAtEnd(joinedCueChoices(choices), ayahWords, false);
+    let variant = alignAtEnd(choices, minLen, maxLen, ayahWords, true);
+    if (!variant) {
+      const joined = getJoinedChoices(cached);
+      variant = alignAtEnd(joined.prepared, joined.minLen, joined.maxLen, ayahWords, false);
+    }
     if (variant) return { hiddenWordCount: withBal(variant, tokens, ayahWords), source: "cueVariant" };
     const inside = alignInside(choices, ayahWords);
     if (inside) return { hiddenWordCount: withBal(inside, tokens, ayahWords), source: "cueInside" };
@@ -339,7 +509,30 @@ export function mutashabihatFront(targetRef: FrontRef, refs: readonly FrontRef[]
 }
 
 function wordLetters(word: string): string {
-  return word.normalize("NFD").replace(/ٱ/g, "ا").replace(/ى/g, "ي").replace(/[^ء-غف-ي]/g, "");
+  const len = word.length;
+  let out = "";
+  let runStart = 0;
+  for (let i = 0; i < len; i++) {
+    const c = word.charCodeAt(i);
+    if (c === 0x0622 || c === 0x0623 || c === 0x0625 || c === 0x0671) {
+      if (i > runStart) out += word.slice(runStart, i);
+      out += "ا";
+      runStart = i + 1;
+    } else if (c === 0x0624) {
+      if (i > runStart) out += word.slice(runStart, i);
+      out += "و";
+      runStart = i + 1;
+    } else if (c === 0x0626 || c === 0x0649) {
+      if (i > runStart) out += word.slice(runStart, i);
+      out += "ي";
+      runStart = i + 1;
+    } else if (!((c >= 0x0621 && c <= 0x063a) || (c >= 0x0641 && c <= 0x064a))) {
+      if (i > runStart) out += word.slice(runStart, i);
+      runStart = i + 1;
+    }
+  }
+  if (runStart === 0) return word;
+  return runStart < len ? out + word.slice(runStart) : out;
 }
 
 /** Stop before a giveaway when the group heading opens several ayahs and their very next word differs. */
@@ -361,17 +554,52 @@ function sharedOpeningLength(target: FrontRef, refs: readonly FrontRef[], cue: s
   return different ? phrase.length : 0;
 }
 
+function wordsSharePrefix(a: readonly string[], b: readonly string[], count: number): boolean {
+  if (a.length < count || b.length < count) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
+  for (let i = 0; i < count; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
 /**
  * A front of `uthmaniCount` Uthmani words, in both counts, and whether its plain words single the
  * ayah out in its group. Fronts are compared in plain words, which every ayah of a group counts alike.
  */
-function frontOf(targetRef: FrontRef, refs: readonly FrontRef[], targetWords: readonly string[], index: readonly number[], uthmaniCount: number): MutashabihatFront {
+function frontOf(
+  targetRef: FrontRef,
+  refs: readonly FrontRef[],
+  targetWords: readonly string[],
+  index: readonly number[],
+  uthmaniCount: number,
+  normalizedRefs?: readonly { ref: FrontRef; words: readonly string[] }[],
+): MutashabihatFront {
   const plainWordCount = plainCountOf(index, uthmaniCount);
-  const targetPrefix = targetWords.slice(0, plainWordCount).join(" ");
-  const matches = refs.filter(
-    (ref) => normalizeArabicWords(ref.textClean).slice(0, plainWordCount).join(" ") === targetPrefix,
-  );
-  const needsExplicitRefLabel = !(matches.length === 1 && matches[0].sortOrder === targetRef.sortOrder);
+  let matchCount = 0;
+  let onlyMatchSortOrder = -1;
+  if (normalizedRefs) {
+    for (let i = 0; i < normalizedRefs.length; i++) {
+      const item = normalizedRefs[i];
+      if (wordsSharePrefix(item.words, targetWords, plainWordCount)) {
+        matchCount += 1;
+        onlyMatchSortOrder = item.ref.sortOrder;
+        if (matchCount > 1) break;
+      }
+    }
+  } else {
+    for (let i = 0; i < refs.length; i++) {
+      const ref = refs[i];
+      const refWords = ref === targetRef ? targetWords : normalizeArabicWords(ref.textClean);
+      if (wordsSharePrefix(refWords, targetWords, plainWordCount)) {
+        matchCount += 1;
+        onlyMatchSortOrder = ref.sortOrder;
+        if (matchCount > 1) break;
+      }
+    }
+  }
+  const needsExplicitRefLabel = !(matchCount === 1 && onlyMatchSortOrder === targetRef.sortOrder);
   return { prefixWordCount: uthmaniCount, plainWordCount, needsExplicitRefLabel };
 }
 
@@ -379,13 +607,33 @@ function uniqueOpeningFront(targetRef: FrontRef, refs: readonly FrontRef[]): Mut
   const uthmaniWords = splitQuranWords(targetRef.textUthmani);
   const targetWords = normalizeArabicWords(targetRef.textClean);
   const index = uthmaniIndexOfPlainWords(targetWords, targetRef.surah, targetRef.ayah);
-  const normalizedRefs = refs.map((ref) => ({ ref, words: normalizeArabicWords(ref.textClean) }));
+  const normalizedRefs = refs.map((ref) => ({
+    ref,
+    words: ref === targetRef ? targetWords : normalizeArabicWords(ref.textClean),
+  }));
+  // Maintain active peers sharing the prefix word-by-word: O(L * R) instead of O(L^2 * R).
+  let active = normalizedRefs;
   for (let count = 1; count <= targetWords.length; count++) {
-    const targetPrefix = targetWords.slice(0, count).join(" ");
-    const matches = normalizedRefs.filter((item) => item.words.slice(0, count).join(" ") === targetPrefix);
-    if (matches.length === 1 && matches[0].ref.sortOrder === targetRef.sortOrder) {
-      return frontOf(targetRef, refs, targetWords, index, Math.min(uthmaniCountOf(index, count), uthmaniWords.length));
+    const word = targetWords[count - 1];
+    const nextActive: typeof normalizedRefs = [];
+    for (let i = 0; i < active.length; i++) {
+      const item = active[i];
+      if (item.words.length >= count && item.words[count - 1] === word) {
+        nextActive.push(item);
+      }
     }
+    active = nextActive;
+    if (active.length === 1 && active[0].ref.sortOrder === targetRef.sortOrder) {
+      return frontOf(
+        targetRef,
+        refs,
+        targetWords,
+        index,
+        Math.min(uthmaniCountOf(index, count), uthmaniWords.length),
+        normalizedRefs,
+      );
+    }
+    if (active.length === 0) break;
   }
   return { prefixWordCount: uthmaniWords.length, plainWordCount: targetWords.length, needsExplicitRefLabel: true };
 }

@@ -235,13 +235,33 @@ function dateLocale(language: Language): string {
   return language === "ar" ? "ar-u-nu-arab" : "en";
 }
 
+const CLOCK_TIME_FORMATTERS: Partial<Record<Language, Intl.DateTimeFormat>> = {};
+const SHORT_DATE_FORMATTERS: Partial<Record<Language, Intl.DateTimeFormat>> = {};
+const LONG_MONTH_FORMATTERS: Partial<Record<Language, Intl.DateTimeFormat>> = {};
+
 export function formatClockTime(at: Date, language: Language): string {
-  return at.toLocaleTimeString(dateLocale(language), { hour: "numeric", minute: "2-digit" });
+  let fmt = CLOCK_TIME_FORMATTERS[language];
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(dateLocale(language), { hour: "numeric", minute: "2-digit" });
+    CLOCK_TIME_FORMATTERS[language] = fmt;
+  }
+  return fmt.format(at);
 }
 
 export function formatShortDate(localDate: LocalDate, language: Language): string {
-  const [year, month, day] = localDate.split("-").map(Number);
-  return new Date(year, month - 1, day).toLocaleDateString(dateLocale(language), { month: "short", day: "numeric" });
+  let fmt = SHORT_DATE_FORMATTERS[language];
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(dateLocale(language), { month: "short", day: "numeric" });
+    SHORT_DATE_FORMATTERS[language] = fmt;
+  }
+  const year =
+    (localDate.charCodeAt(0) - 48) * 1000 +
+    (localDate.charCodeAt(1) - 48) * 100 +
+    (localDate.charCodeAt(2) - 48) * 10 +
+    (localDate.charCodeAt(3) - 48);
+  const month = (localDate.charCodeAt(5) - 48) * 10 + (localDate.charCodeAt(6) - 48);
+  const day = (localDate.charCodeAt(8) - 48) * 10 + (localDate.charCodeAt(9) - 48);
+  return fmt.format(new Date(year, month - 1, day));
 }
 
 const WEEKDAYS: Readonly<Record<Language, readonly string[]>> = {
@@ -256,10 +276,12 @@ export function weekdayName(date: LocalDate, language: Language): string {
 /** {{month}}: a Hijri month by number (formatHijriMonth, with its genitive), a Gregorian one by name. */
 function monthValue(goal: MonthGoal, language: Language): number | string {
   if (goal.calendar === "hijri") return goal.month;
-  return new Date(Date.UTC(goal.year, goal.month - 1, 15)).toLocaleDateString(language === "ar" ? "ar" : "en", {
-    month: "long",
-    timeZone: "UTC",
-  });
+  let fmt = LONG_MONTH_FORMATTERS[language];
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(language === "ar" ? "ar" : "en", { month: "long", timeZone: "UTC" });
+    LONG_MONTH_FORMATTERS[language] = fmt;
+  }
+  return fmt.format(new Date(Date.UTC(goal.year, goal.month - 1, 15)));
 }
 
 /**

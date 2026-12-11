@@ -4,6 +4,7 @@ import {
   isValidElement,
   memo,
   useCallback,
+  useContext,
   useRef,
   type ReactElement,
   type ReactNode,
@@ -11,6 +12,7 @@ import {
 import { Text, type GestureResponderEvent, type StyleProp, type TextStyle } from "react-native";
 import { useSettings } from "@/lib/settings/context";
 import { useWordInteraction } from "@/lib/word/context";
+import { WordActionsContext, type WordRef } from "@/lib/word/store";
 import { useChromeActions } from "@/lib/ui/chrome";
 import { useWordTap } from "./useWordTap";
 import { WEAK_SPOT_DARK, WEAK_SPOT_LIGHT } from "./WordToken";
@@ -120,7 +122,20 @@ const MARKER = "marker" as const;
  * One Text for a whole ayah with nested word spans. Android does not deliver long presses to nested
  * spans, so each span records the word under the finger and the ayah Text opens its detail sheet.
  */
-export function AyahWordText({
+export function AyahWordText(props: AyahWordTextProps) {
+  const actions = useContext(WordActionsContext);
+  if (actions) {
+    return <AyahWordTextContent {...props} openDetail={actions.openDetail} />;
+  }
+  return <AyahWordTextContextBacked {...props} />;
+}
+
+function AyahWordTextContextBacked(props: AyahWordTextProps) {
+  const { openDetail } = useWordInteraction();
+  return <AyahWordTextContent {...props} openDetail={openDetail} />;
+}
+
+function AyahWordTextContent({
   words,
   marker,
   surah,
@@ -135,8 +150,8 @@ export function AyahWordText({
   wordArrivalWash,
   wordWeakSpot,
   onMarkerLongPress,
-}: AyahWordTextProps) {
-  const { openDetail } = useWordInteraction();
+  openDetail,
+}: AyahWordTextProps & { openDetail: (word: WordRef) => void }) {
   const { markActivity } = useChromeActions();
   const pressedWordRef = useRef<number | typeof MARKER | null>(null);
   const recordWord = useCallback((wordPos: number) => {

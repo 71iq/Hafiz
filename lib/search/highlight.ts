@@ -4,15 +4,14 @@
  * normalized or reordered, and word positions are untouched.
  */
 
+import { isArabicDiacriticCode, stripArabicDiacritics } from "@/lib/arabic";
+
 export type HighlightSegment = { text: string; highlight: boolean };
 export type MatchRange = readonly [start: number, end: number];
 
-const ARABIC_DIACRITIC = /[\u064B-\u065F\u0670\u06D6-\u06DC\u06DF-\u06E4\u06E7\u06E8\u06EA-\u06ED\u0640]/;
-const ARABIC_DIACRITICS = new RegExp(ARABIC_DIACRITIC.source, "g");
-
 /** The diacritics (and tatweel) Search ignores. */
 export function stripSearchDiacritics(text: string): string {
-  return text.replace(ARABIC_DIACRITICS, "");
+  return stripArabicDiacritics(text);
 }
 
 /**
@@ -20,25 +19,34 @@ export function stripSearchDiacritics(text: string): string {
  * A match keeps the marks that follow its last letter, so the highlight covers whole letters.
  */
 export function arabicMatchRanges(original: string, term: string): MatchRange[] {
-  const needle = stripSearchDiacritics(term.trim());
+  const needle = stripArabicDiacritics(term.trim());
   if (!needle) return [];
+  const len = original.length;
   const positions: number[] = [];
   let stripped = "";
-  for (let i = 0; i < original.length; i++) {
-    if (ARABIC_DIACRITIC.test(original[i])) continue;
+  let runStart = 0;
+  for (let i = 0; i < len; i++) {
+    if (isArabicDiacriticCode(original.charCodeAt(i))) {
+      if (i > runStart) stripped += original.slice(runStart, i);
+      runStart = i + 1;
+      continue;
+    }
     positions.push(i);
-    stripped += original[i];
   }
+  if (runStart === 0) stripped = original;
+  else if (runStart < len) stripped += original.slice(runStart);
+
   const ranges: MatchRange[] = [];
+  const needleLen = needle.length;
   let from = 0;
   for (;;) {
     const index = stripped.indexOf(needle, from);
     if (index < 0) break;
     const start = positions[index];
-    let end = positions[index + needle.length - 1] + 1;
-    while (end < original.length && ARABIC_DIACRITIC.test(original[end])) end++;
+    let end = positions[index + needleLen - 1] + 1;
+    while (end < len && isArabicDiacriticCode(original.charCodeAt(end))) end++;
     ranges.push([start, end]);
-    from = index + needle.length;
+    from = index + needleLen;
   }
   return ranges;
 }
@@ -71,25 +79,40 @@ export function wordMatchRange(original: string, wordText: string): MatchRange[]
  * The span of about `maxWords` words to show for a result: the whole text when it is short,
  * otherwise a window that starts a few words before the first match.
  */
+function isWhitespaceCode(code: number): boolean {
+  return code === 32 || (code >= 9 && code <= 13) || code === 160 || code === 0x2000 || (code >= 0x2001 && code <= 0x200a) || code === 0x2028 || code === 0x2029 || code === 0x202f || code === 0x205f || code === 0x3000 || code === 0xfeff;
+}
+
 function snippetWindow(
   text: string,
   ranges: readonly MatchRange[],
   maxWords = 15,
 ): { start: number; end: number } {
-  const words: [number, number][] = [];
-  const pattern = /\S+/g;
-  for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
-    words.push([match.index, match.index + match[0].length]);
+  const starts: number[] = [];
+  const ends: number[] = [];
+  const len = text.length;
+  let i = 0;
+  while (i < len) {
+    while (i < len && isWhitespaceCode(text.charCodeAt(i))) i++;
+    if (i >= len) break;
+    const wordStart = i;
+    while (i < len && !isWhitespaceCode(text.charCodeAt(i))) i++;
+    starts.push(wordStart);
+    ends.push(i);
   }
-  if (words.length <= maxWords) return { start: 0, end: text.length };
+  const wordCount = starts.length;
+  if (wordCount <= maxWords) return { start: 0, end: len };
   const anchor = ranges[0]?.[0] ?? 0;
-  const anchorWord = Math.max(
-    0,
-    words.findIndex(([, end]) => end > anchor),
-  );
+  let anchorWord = 0;
+  for (let w = 0; w < wordCount; w++) {
+    if (ends[w] > anchor) {
+      anchorWord = w;
+      break;
+    }
+  }
   const before = Math.min(5, Math.floor(maxWords / 3));
-  const first = Math.max(0, Math.min(anchorWord - before, words.length - maxWords));
-  return { start: words[first][0], end: words[first + maxWords - 1][1] };
+  const first = Math.max(0, Math.min(anchorWord - before, wordCount - maxWords));
+  return { start: starts[first], end: ends[first + maxWords - 1] };
 }
 
 /** Splits `text` into highlighted and plain pieces, limited to a snippet window when one is given. */

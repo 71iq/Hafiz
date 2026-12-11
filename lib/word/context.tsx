@@ -1,18 +1,14 @@
 import React, { createContext, useContext, useState, useCallback, useMemo, useRef } from "react";
+import {
+  WordActionsContext,
+  WordSelectionStoreContext,
+  type TooltipPosition,
+  type WordActions,
+  type WordRef,
+  type WordSelectionStore,
+} from "./store";
 
-export type WordRef = {
-  surah: number;
-  ayah: number;
-  wordPos: number;
-  v2Page: number;
-};
-
-export type TooltipPosition = {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-};
+export type { TooltipPosition, WordRef } from "./store";
 
 type WordInteractionContextType = {
   tooltipWord: WordRef | null;
@@ -49,19 +45,31 @@ export function useWordInteraction() {
   return useContext(WordInteractionContext);
 }
 
+function sameWord(word: WordRef | null, surah: number, ayah: number, wordPos: number): boolean {
+  return word !== null && word.surah === surah && word.ayah === ayah && word.wordPos === wordPos;
+}
+
 export function WordInteractionProvider({ children }: { children: React.ReactNode }) {
   const [tooltipWord, setTooltipWordState] = useState<WordRef | null>(null);
   const [tooltipPosition, setTooltipPosition] = useState<TooltipPosition | null>(null);
-  const [detailWord, setDetailWord] = useState<WordRef | null>(null);
+  const [detailWord, setDetailWordState] = useState<WordRef | null>(null);
+  const tooltipWordRef = useRef<WordRef | null>(null);
+  const detailWordRef = useRef<WordRef | null>(null);
+  const listenersRef = useRef<Set<() => void>>(new Set());
   const clearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const setTooltipWord = useCallback((word: WordRef | null, position?: TooltipPosition) => {
-    // Cancel any pending delayed clear when showing a new tooltip
-    if (clearTimerRef.current) {
-      clearTimeout(clearTimerRef.current);
-      clearTimerRef.current = null;
-    }
-    setTooltipWordState((prev) => {
+  const notifyStore = useCallback(() => {
+    for (const listener of listenersRef.current) listener();
+  }, []);
+
+  const setTooltipWord = useCallback(
+    (word: WordRef | null, position?: TooltipPosition) => {
+      // Cancel any pending delayed clear when showing a new tooltip
+      if (clearTimerRef.current) {
+        clearTimeout(clearTimerRef.current);
+        clearTimerRef.current = null;
+      }
+      const prev = tooltipWordRef.current;
       // Toggle off if same word tapped again
       if (
         prev &&
@@ -70,29 +78,43 @@ export function WordInteractionProvider({ children }: { children: React.ReactNod
         prev.ayah === word.ayah &&
         prev.wordPos === word.wordPos
       ) {
+        tooltipWordRef.current = null;
         setTooltipPosition(null);
-        return null;
+        setTooltipWordState(null);
+        notifyStore();
+        return;
       }
+      tooltipWordRef.current = word;
       setTooltipPosition(position ?? null);
-      return word;
-    });
-  }, []);
+      setTooltipWordState(word);
+      notifyStore();
+    },
+    [notifyStore],
+  );
 
   const clearTooltip = useCallback(() => {
     if (clearTimerRef.current) {
       clearTimeout(clearTimerRef.current);
       clearTimerRef.current = null;
     }
-    setTooltipWordState(null);
-  }, []);
+    if (tooltipWordRef.current !== null) {
+      tooltipWordRef.current = null;
+      setTooltipWordState(null);
+      notifyStore();
+    }
+  }, [notifyStore]);
 
   const clearTooltipDelayed = useCallback(() => {
     if (clearTimerRef.current) clearTimeout(clearTimerRef.current);
     clearTimerRef.current = setTimeout(() => {
-      setTooltipWordState(null);
       clearTimerRef.current = null;
+      if (tooltipWordRef.current !== null) {
+        tooltipWordRef.current = null;
+        setTooltipWordState(null);
+        notifyStore();
+      }
     }, 1000);
-  }, []);
+  }, [notifyStore]);
 
   const cancelTooltipClear = useCallback(() => {
     if (clearTimerRef.current) {
@@ -101,14 +123,24 @@ export function WordInteractionProvider({ children }: { children: React.ReactNod
     }
   }, []);
 
-  const openDetail = useCallback((word: WordRef) => {
-    setDetailWord(word);
-    setTooltipWordState(null);
-  }, []);
+  const openDetail = useCallback(
+    (word: WordRef) => {
+      detailWordRef.current = word;
+      tooltipWordRef.current = null;
+      setDetailWordState(word);
+      setTooltipWordState(null);
+      notifyStore();
+    },
+    [notifyStore],
+  );
 
   const closeDetail = useCallback(() => {
-    setDetailWord(null);
-  }, []);
+    if (detailWordRef.current !== null) {
+      detailWordRef.current = null;
+      setDetailWordState(null);
+      notifyStore();
+    }
+  }, [notifyStore]);
 
   const navigateRef = useRef<(surah: number, ayah: number, wordPos?: number) => void>(() => {});
 
@@ -120,12 +152,23 @@ export function WordInteractionProvider({ children }: { children: React.ReactNod
     navigateRef.current = fn;
   }, []);
 
-  // Memoized so word tokens re-render only when tooltip or detail state actually changes.
-  const value = useMemo(
+  const selectionStore = useMemo<WordSelectionStore>(
     () => ({
-      tooltipWord,
-      tooltipPosition,
-      detailWord,
+      subscribe: (listener) => {
+        listenersRef.current.add(listener);
+        return () => {
+          listenersRef.current.delete(listener);
+        };
+      },
+      isWordSelected: (surah, ayah, wordPos) =>
+        sameWord(tooltipWordRef.current, surah, ayah, wordPos) || sameWord(detailWordRef.current, surah, ayah, wordPos),
+      hasDetailWord: () => detailWordRef.current !== null,
+    }),
+    [],
+  );
+
+  const actions = useMemo<WordActions>(
+    () => ({
       setTooltipWord,
       openDetail,
       closeDetail,
@@ -137,9 +180,6 @@ export function WordInteractionProvider({ children }: { children: React.ReactNod
       setNavigateToAyah,
     }),
     [
-      tooltipWord,
-      tooltipPosition,
-      detailWord,
       setTooltipWord,
       openDetail,
       closeDetail,
@@ -151,9 +191,24 @@ export function WordInteractionProvider({ children }: { children: React.ReactNod
     ],
   );
 
+  // Memoized so legacy consumers re-render only when tooltip or detail state actually changes.
+  const value = useMemo(
+    () => ({
+      tooltipWord,
+      tooltipPosition,
+      detailWord,
+      ...actions,
+    }),
+    [tooltipWord, tooltipPosition, detailWord, actions],
+  );
+
   return (
-    <WordInteractionContext.Provider value={value}>
-      {children}
-    </WordInteractionContext.Provider>
+    <WordActionsContext.Provider value={actions}>
+      <WordSelectionStoreContext.Provider value={selectionStore}>
+        <WordInteractionContext.Provider value={value}>
+          {children}
+        </WordInteractionContext.Provider>
+      </WordSelectionStoreContext.Provider>
+    </WordActionsContext.Provider>
   );
 }

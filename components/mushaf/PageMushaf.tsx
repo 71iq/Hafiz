@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef, useMemo } from "react";
+import { memo, useEffect, useState, useCallback, useRef, useMemo } from "react";
 import {
   View,
   Text,
@@ -239,7 +239,7 @@ const PAGE_PILL_FADE_MS = 150;
 /** Arrivals place the target this far down the viewport, matching verse view. */
 const ARRIVAL_VIEWPORT_FRACTION = 0.25;
 
-function PageSeparator({
+const PageSeparator = memo(function PageSeparator({
   page,
   surahNumber,
   surahName,
@@ -304,7 +304,7 @@ function PageSeparator({
       </View>
     </View>
   );
-}
+});
 
 export function PageMushaf({
   currentPage: requestedPage,
@@ -533,10 +533,20 @@ export function PageMushaf({
   const pageMetaMap = useMemo(() => {
     const meta = new Map<number, { surahNumber: number | null; surahName: string | null; juz: number | null }>();
     if (pageRows.length === 0 || surahMap.size === 0) return meta;
+    const juzBySurah = new Map<number, JuzRangeRow[]>();
+    for (const row of juzRangeRows) {
+      let list = juzBySurah.get(row.surah);
+      if (!list) {
+        list = [];
+        juzBySurah.set(row.surah, list);
+      }
+      list.push(row);
+    }
     for (const p of pageRows) {
       const surah = surahMap.get(p.surah_start);
       const surahName = uiLanguage === "ar" ? surah?.name_arabic ?? null : surah?.name_english ?? null;
-      const juz = findJuzRangeForAyah(juzRangeRows, p.surah_start, p.ayah_start)?.juz ?? null;
+      const candidates = juzBySurah.get(p.surah_start);
+      const juz = candidates ? (findJuzRangeForAyah(candidates, p.surah_start, p.ayah_start)?.juz ?? null) : null;
       meta.set(p.page, { surahNumber: p.surah_start, surahName, juz });
     }
     return meta;

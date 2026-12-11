@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { memo, useCallback, useMemo, useState } from "react";
 import { ScrollView, View, Text, Pressable } from "react-native";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -34,6 +34,140 @@ type Props = {
   s: UIStrings;
 };
 
+type SurahProgressItemProps = {
+  item: SurahProgress;
+  cardWidth?: number;
+  isDark: boolean;
+  isRTL: boolean;
+  isCompact: boolean;
+  readOnly: boolean;
+  mutedText: string;
+  surfaceHigh: string;
+  cardOpenInMushaf: string;
+  onPressSurah: (surah: number) => void;
+};
+
+const SurahProgressItem = memo(function SurahProgressItem({
+  item,
+  cardWidth,
+  isDark,
+  isRTL,
+  isCompact,
+  readOnly,
+  mutedText,
+  surfaceHigh,
+  cardOpenInMushaf,
+  onPressSurah,
+}: SurahProgressItemProps) {
+  const localNumber = (value: number) => (isRTL ? toArabicNumber(value) : String(value));
+  const rowFlexStyle = {
+    direction: "ltr" as const,
+    flexDirection: isRTL ? "row-reverse" as const : "row" as const,
+  };
+  const pct = item.totalCards > 0 ? (item.memorized / item.totalCards) * 100 : 0;
+  const primaryName = isRTL ? item.nameArabic || item.nameEnglish : item.nameEnglish || item.nameArabic;
+  // English readers get the Arabic name as a subtitle; the Arabic UI shows the Arabic name alone.
+  const secondaryName = isRTL ? "" : item.nameArabic && item.nameArabic !== primaryName ? item.nameArabic : "";
+  const primaryDirection = isRTL ? "rtl" : "ltr";
+  const secondaryDirection = isRTL ? "ltr" : "rtl";
+  const handlePress = useCallback(() => onPressSurah(item.surah), [item.surah, onPressSurah]);
+
+  const content = (
+    <Card elevation="low" className="p-4">
+      <View
+        style={{
+          ...rowFlexStyle,
+          justifyContent: "space-between",
+          alignItems: "center",
+          marginBottom: 8,
+          gap: 10,
+        }}
+      >
+        <View style={{ ...rowFlexStyle, alignItems: "center", gap: 8, flex: 1 }}>
+          <View
+            style={{
+              width: 30,
+              height: 30,
+              borderRadius: 15,
+              backgroundColor: isDark ? "rgba(45,212,191,0.12)" : "rgba(13,148,136,0.10)",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Text style={manropeStyle(11, "semibold", { color: isDark ? "#2dd4bf" : "#0d9488" })}>
+              {localNumber(item.surah)}
+            </Text>
+          </View>
+          <View style={{ flex: 1, alignItems: isRTL ? "flex-end" : "flex-start" }}>
+            <Text
+              style={{ ...manropeStyle(14, "semibold", { color: isDark ? "#e5e5e5" : "#2D2D2D" }), writingDirection: primaryDirection, ...textStartStyle(isRTL) }}
+              numberOfLines={1}
+            >
+              {primaryName}
+            </Text>
+            {secondaryName ? (
+              <Text
+                style={{ ...manropeStyle(11, "regular", { color: mutedText }), ...textStartStyle(isRTL), writingDirection: secondaryDirection }}
+                numberOfLines={1}
+              >
+                {secondaryName}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+        <Text style={manropeStyle(13, "semibold", { dir: "ltr", align: "none", color: mutedText })}>
+          {localNumber(item.memorized)}/{localNumber(item.totalCards)}
+        </Text>
+      </View>
+
+      <View
+        style={{
+          height: 2,
+          borderRadius: 999,
+          backgroundColor: surfaceHigh,
+          overflow: "hidden",
+          // Pinned so flex-end is the right side whatever direction the list inherits.
+          direction: "ltr",
+        }}
+      >
+        {pct > 0 && (
+          <View
+            style={{
+              height: "100%",
+              borderRadius: 999,
+              backgroundColor: isDark ? "#14b8a6" : "#0d9488",
+              width: `${Math.min(pct, 100)}%`,
+              alignSelf: isRTL ? "flex-end" : "flex-start",
+            }}
+          />
+        )}
+      </View>
+    </Card>
+  );
+
+  if (readOnly) {
+    return (
+      <View style={{ width: cardWidth ?? (isCompact ? "48%" : "100%") }}>
+        {content}
+      </View>
+    );
+  }
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityHint={cardOpenInMushaf}
+      onPress={handlePress}
+      style={({ pressed }) => ({
+        transform: [{ scale: pressed ? 0.98 : 1 }],
+        width: cardWidth ?? (isCompact ? "48%" : "100%"),
+      })}
+    >
+      {content}
+    </Pressable>
+  );
+});
+
 export function SurahProgressList({
   data,
   isDark,
@@ -53,6 +187,14 @@ export function SurahProgressList({
   const previewData = previewLimit ? data.slice(0, previewLimit) : data;
   const isHorizontalPreview = !!previewLimit;
 
+  const handlePress = useCallback(
+    (surah: number) => {
+      onItemPress?.();
+      openMushaf({ surah, ayah: 1 });
+    },
+    [onItemPress, openMushaf],
+  );
+
   if (data.length === 0) {
     return (
       <Card elevation="low" className="py-6">
@@ -68,119 +210,26 @@ export function SurahProgressList({
     );
   }
 
-  const handlePress = (surah: number) => {
-    onItemPress?.();
-    openMushaf({ surah, ayah: 1 });
-  };
-  const localNumber = (value: number) => (isRTL ? toArabicNumber(value) : String(value));
   const rowFlexStyle = {
     direction: "ltr" as const,
     flexDirection: isRTL ? "row-reverse" as const : "row" as const,
   };
 
-  const renderItem = (item: SurahProgress, cardWidth?: number) => {
-    const pct = item.totalCards > 0 ? (item.memorized / item.totalCards) * 100 : 0;
-    const primaryName = isRTL ? item.nameArabic || item.nameEnglish : item.nameEnglish || item.nameArabic;
-    // English readers get the Arabic name as a subtitle; the Arabic UI shows the Arabic name alone.
-    const secondaryName = isRTL ? "" : item.nameArabic && item.nameArabic !== primaryName ? item.nameArabic : "";
-    const primaryDirection = isRTL ? "rtl" : "ltr";
-    const secondaryDirection = isRTL ? "ltr" : "rtl";
-    const content = (
-        <Card elevation="low" className="p-4">
-          <View
-            style={{
-              ...rowFlexStyle,
-              justifyContent: "space-between",
-              alignItems: "center",
-              marginBottom: 8,
-              gap: 10,
-            }}
-          >
-            <View style={{ ...rowFlexStyle, alignItems: "center", gap: 8, flex: 1 }}>
-              <View
-                style={{
-                  width: 30,
-                  height: 30,
-                  borderRadius: 15,
-                  backgroundColor: isDark ? "rgba(45,212,191,0.12)" : "rgba(13,148,136,0.10)",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <Text style={manropeStyle(11, "semibold", { color: isDark ? "#2dd4bf" : "#0d9488" })}>
-                  {localNumber(item.surah)}
-                </Text>
-              </View>
-              <View style={{ flex: 1, alignItems: isRTL ? "flex-end" : "flex-start" }}>
-                <Text
-                  style={{ ...manropeStyle(14, "semibold", { color: isDark ? "#e5e5e5" : "#2D2D2D" }), writingDirection: primaryDirection, ...textStartStyle(isRTL) }}
-                  numberOfLines={1}
-                >
-                  {primaryName}
-                </Text>
-                {secondaryName ? (
-                  <Text
-                    style={{ ...manropeStyle(11, "regular", { color: mutedText }), ...textStartStyle(isRTL), writingDirection: secondaryDirection }}
-                    numberOfLines={1}
-                  >
-                    {secondaryName}
-                  </Text>
-                ) : null}
-              </View>
-            </View>
-            <Text style={manropeStyle(13, "semibold", { dir: "ltr", align: "none", color: mutedText })}>
-              {localNumber(item.memorized)}/{localNumber(item.totalCards)}
-            </Text>
-          </View>
-
-          <View
-            style={{
-              height: 2,
-              borderRadius: 999,
-              backgroundColor: themeColors.surfaceHigh,
-              overflow: "hidden",
-              // Pinned so flex-end is the right side whatever direction the list inherits.
-              direction: "ltr",
-            }}
-          >
-            {pct > 0 && (
-              <View
-                style={{
-                  height: "100%",
-                  borderRadius: 999,
-                  backgroundColor: isDark ? "#14b8a6" : "#0d9488",
-                  width: `${Math.min(pct, 100)}%`,
-                  alignSelf: isRTL ? "flex-end" : "flex-start",
-                }}
-              />
-            )}
-          </View>
-        </Card>
-    );
-
-    if (readOnly) {
-      return (
-        <View key={item.surah} style={{ width: cardWidth ?? (isCompact ? "48%" : "100%") }}>
-          {content}
-        </View>
-      );
-    }
-
-    return (
-      <Pressable
-        key={item.surah}
-        accessibilityRole="button"
-        accessibilityHint={s.cardOpenInMushaf}
-        onPress={() => handlePress(item.surah)}
-        style={({ pressed }) => ({
-          transform: [{ scale: pressed ? 0.98 : 1 }],
-          width: cardWidth ?? (isCompact ? "48%" : "100%"),
-        })}
-      >
-        {content}
-      </Pressable>
-    );
-  };
+  const renderItem = (item: SurahProgress, cardWidth?: number) => (
+    <SurahProgressItem
+      key={item.surah}
+      item={item}
+      cardWidth={cardWidth}
+      isDark={isDark}
+      isRTL={!!isRTL}
+      isCompact={!!isCompact}
+      readOnly={readOnly}
+      mutedText={mutedText}
+      surfaceHigh={themeColors.surfaceHigh}
+      cardOpenInMushaf={s.cardOpenInMushaf}
+      onPressSurah={handlePress}
+    />
+  );
 
   if (isHorizontalPreview) {
     return (
@@ -257,24 +306,40 @@ export function SurahProgressBrowser({
   const { effectiveTheme } = useSettings();
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SurahSort>("order");
+  const indexedData = useMemo(
+    () =>
+      data.map((item) => ({
+        item,
+        surahStr: String(item.surah),
+        latin: item.nameEnglish.toLowerCase().replace(/[^a-z0-9]/g, ""),
+        arabic: normalizeArabicWord(item.nameArabic),
+      })),
+    [data],
+  );
   const visible = useMemo(() => {
     const raw = query.trim();
     const digits = raw.replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660));
+    const isDigits = /^\d+$/.test(digits);
     const latin = raw.toLowerCase().replace(/[^a-z0-9]/g, "");
     const arabic = normalizeArabicWord(raw);
-    const matches = (item: SurahProgress) => {
-      if (!raw) return true;
-      if (/^\d+$/.test(digits)) return String(item.surah) === digits;
-      if (latin && item.nameEnglish.toLowerCase().replace(/[^a-z0-9]/g, "").includes(latin)) return true;
-      return !!arabic && normalizeArabicWord(item.nameArabic).includes(arabic);
-    };
-    const filtered = data.filter(matches);
-    if (sort === "order") return [...filtered].sort((a, b) => a.surah - b.surah);
+    const filtered: SurahProgress[] = [];
+    for (let i = 0; i < indexedData.length; i++) {
+      const entry = indexedData[i];
+      if (
+        !raw ||
+        (isDigits
+          ? entry.surahStr === digits
+          : (latin && entry.latin.includes(latin)) || (arabic && entry.arabic.includes(arabic)))
+      ) {
+        filtered.push(entry.item);
+      }
+    }
+    if (sort === "order") return filtered.sort((a, b) => a.surah - b.surah);
     const direction = sort === "most" ? -1 : 1;
-    return [...filtered].sort(
+    return filtered.sort(
       (a, b) => direction * (memorizedShare(a) - memorizedShare(b)) || direction * (a.memorized - b.memorized) || a.surah - b.surah
     );
-  }, [data, query, sort]);
+  }, [indexedData, query, sort]);
 
   return (
     <View className="gap-3">

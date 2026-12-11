@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from "react";
 import { Platform } from "react-native";
-import { useWordInteraction, type TooltipPosition } from "@/lib/word/context";
+import { useWordActions, useWordSelected, type TooltipPosition } from "@/lib/word/store";
 import { useChromeActions } from "@/lib/ui/chrome";
 
 type WordTapInput = {
@@ -21,6 +21,15 @@ function hasActiveTextSelection(): boolean {
   return Boolean(selection && !selection.isCollapsed && selection.rangeCount > 0);
 }
 
+const IS_TOUCH_INPUT = (() => {
+  if (Platform.OS !== "web") return true;
+  if (typeof navigator !== "undefined" && navigator.maxTouchPoints > 0) return true;
+  if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+    return window.matchMedia("(pointer: coarse)").matches;
+  }
+  return false;
+})();
+
 /**
  * Shared word tap behavior. On web a completed tap or click shows the word gloss at once, in page
  * and verse views alike; a drag, long press or text selection cancels it, and there is no word
@@ -28,22 +37,11 @@ function hasActiveTextSelection(): boolean {
  * reaches the reader's tap layer and toggles the controls.
  */
 export function useWordTap({ surah, ayah, wordPos, v2Page, disabled = false, hidden = false }: WordTapInput) {
-  const { tooltipWord, setTooltipWord, openDetail, detailWord } = useWordInteraction();
+  const { setTooltipWord, openDetail } = useWordActions();
+  const isTooltipSelected = useWordSelected(surah, ayah, wordPos);
   const { markActivity } = useChromeActions();
-  const isTouchInput = useMemo(() => {
-    if (Platform.OS !== "web") return true;
-    if (typeof navigator !== "undefined" && navigator.maxTouchPoints > 0) return true;
-    if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
-      return window.matchMedia("(pointer: coarse)").matches;
-    }
-    return false;
-  }, []);
 
   const wordRef = useMemo(() => ({ surah, ayah, wordPos, v2Page }), [surah, ayah, wordPos, v2Page]);
-  const isWord = (word: { surah: number; ayah: number; wordPos: number } | null) =>
-    word != null && word.surah === surah && word.ayah === ayah && word.wordPos === wordPos;
-  // The word stays marked while its gloss or its detail sheet is open.
-  const isTooltipSelected = isWord(tooltipWord) || isWord(detailWord);
 
   const press = useCallback(
     (locate: LocateWord) => {
@@ -64,5 +62,5 @@ export function useWordTap({ surah, ayah, wordPos, v2Page, disabled = false, hid
     openDetail(wordRef);
   }, [disabled, hidden, markActivity, openDetail, wordRef]);
 
-  return { wordRef, isTooltipSelected, isTouchInput, press, longPress, openDetail };
+  return { wordRef, isTooltipSelected, isTouchInput: IS_TOUCH_INPUT, press, longPress, openDetail };
 }

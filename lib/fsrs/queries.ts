@@ -806,10 +806,16 @@ export async function getNextEligibleReviewDate(
     rows.filter((row) => !isSmartDeckId(row.deck_id)),
   );
   const smartRows = rows.filter((row) => isSmartDeckId(row.deck_id) && matchingSmartIds.has(row.id));
-  const [next] = [...nonSmartRows, ...smartRows].sort((a, b) =>
-    getReviewEligibleAt(a).localeCompare(getReviewEligibleAt(b)),
-  );
-  return next ? getReviewEligibleAt(next) : null;
+  let earliest: string | null = null;
+  for (const row of nonSmartRows) {
+    const eligible = getReviewEligibleAt(row);
+    if (earliest === null || eligible < earliest) earliest = eligible;
+  }
+  for (const row of smartRows) {
+    const eligible = getReviewEligibleAt(row);
+    if (earliest === null || eligible < earliest) earliest = eligible;
+  }
+  return earliest;
 }
 
 function getReviewEligibleAt(row: StudyCardRow): string {

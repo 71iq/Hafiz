@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { memo, useCallback, useMemo, useRef, useState } from "react";
 import { View, Text, Pressable, Platform, useWindowDimensions } from "react-native";
 import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import { SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
@@ -165,6 +165,107 @@ function addDaysToKey(dateKey: string, days: number): string {
 
 type FocusableCell = { focus?: () => void };
 
+const LABELLED_DAYS = new Set([1, 3, 5]);
+
+type HeatmapCellProps = {
+  dateStr: string;
+  count: number;
+  isToday: boolean;
+  isSelected: boolean;
+  status: DayStatus | undefined;
+  isSelfReported: boolean;
+  isDark: boolean;
+  emptyColor: string;
+  strongText: string;
+  cellSize: number;
+  description: string;
+  registerCellRef: (dateStr: string, node: FocusableCell | null) => void;
+  onSelectDay: (dateStr: string) => void;
+  onDayKeyDown: (event: React.KeyboardEvent, dateStr: string) => void;
+};
+
+const HeatmapDayCell = memo(function HeatmapDayCell({
+  dateStr,
+  count,
+  isToday,
+  isSelected,
+  status,
+  isSelfReported,
+  isDark,
+  emptyColor,
+  strongText,
+  cellSize,
+  description,
+  registerCellRef,
+  onSelectDay,
+  onDayKeyDown,
+}: HeatmapCellProps) {
+  const statusStyle = isSelfReported
+    ? selfReportedCellStyle(isDark)
+    : status
+      ? statusCellStyle(status, count, isDark)
+      : null;
+  const ringColor = isToday ? TODAY_RING(isDark) : isSelected ? strongText : null;
+
+  const setRef = useCallback(
+    (node: unknown) => {
+      registerCellRef(dateStr, node as FocusableCell | null);
+    },
+    [dateStr, registerCellRef],
+  );
+  const handlePress = useCallback(() => {
+    onSelectDay(dateStr);
+  }, [dateStr, onSelectDay]);
+  const handleKeyDown = useCallback(
+    (event: React.KeyboardEvent) => {
+      onDayKeyDown(event, dateStr);
+    },
+    [dateStr, onDayKeyDown],
+  );
+
+  return (
+    <Pressable
+      ref={setRef}
+      testID={`heatmap-day-${dateStr}`}
+      focusable={isSelected}
+      {...(Platform.OS === "web" && {
+        tabIndex: isSelected ? 0 : -1,
+        onKeyDown: handleKeyDown,
+      })}
+      onPress={handlePress}
+      accessibilityRole="button"
+      accessibilityLabel={description}
+      accessibilityState={{ selected: isSelected }}
+      style={{
+        width: cellSize,
+        height: cellSize,
+        borderRadius: 3,
+        backgroundColor: statusStyle?.backgroundColor ?? getColor(count, isDark, emptyColor),
+        borderWidth: statusStyle?.borderWidth ?? 0,
+        borderColor: statusStyle?.borderColor ?? "transparent",
+        borderStyle: statusStyle?.borderStyle ?? "solid",
+      }}
+    >
+      {/* Today keeps a 2 px gold ring, dashed while another day is selected; the selected
+          day has a solid text-colored ring. Rings sit outside the cell with a 1 px gap,
+          so the cell keeps its own status border. */}
+      {ringColor ? (
+        <View
+          style={{
+            pointerEvents: "none",
+            position: "absolute",
+            inset: -3 - (statusStyle?.borderWidth ?? 0),
+            borderRadius: 5,
+            borderWidth: 2,
+            borderColor: ringColor,
+            borderStyle: isToday && !isSelected ? "dashed" : "solid",
+          }}
+        />
+      ) : null}
+    </Pressable>
+  );
+});
+
 export function ActivityHeatmap({
   data,
   isDark,
@@ -215,80 +316,119 @@ export function ActivityHeatmap({
   const CELL_SIZE = Math.max(8, Math.min(maxCellSize, Math.floor((maxHeatmapWidth - CELL_GAP * (TOTAL_WEEKS - 1)) / TOTAL_WEEKS)));
 
   // Build date lookup
-  const countMap = new Map<string, number>();
-  for (const d of data) countMap.set(d.date, d.count);
+  const countMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const d of data) map.set(d.date, d.count);
+    return map;
+  }, [data]);
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const todayKey = formatDateKey(today);
+  const todayBucket = formatDateKey(new Date());
+  const { todayKey, firstKey, renderedWeeks } = useMemo(() => {
+    const today = parseDateKey(todayBucket);
+    const startRaw = new Date(today);
+    startRaw.setDate(startRaw.getDate() - (TOTAL_WEEKS - 1) * 7);
+    // Back up to the week start, so each column is one of the user's weeks and today sits in the last.
+    startRaw.setDate(startRaw.getDate() - ((startRaw.getDay() - weekStart + 7) % 7));
+    const startKey = formatDateKey(startRaw);
 
-  const startRaw = new Date(today);
-  startRaw.setDate(startRaw.getDate() - (TOTAL_WEEKS - 1) * 7);
-  // Back up to the week start, so each column is one of the user's weeks and today sits in the last.
-  startRaw.setDate(startRaw.getDate() - ((startRaw.getDay() - weekStart + 7) % 7));
-  const firstKey = formatDateKey(startRaw);
-
-  const weeks: { date: Date; dateStr: string; count: number }[][] = [];
-  const cursor = new Date(startRaw);
-
-  for (let w = 0; w < TOTAL_WEEKS; w++) {
-    const week: { date: Date; dateStr: string; count: number }[] = [];
-    for (let d = 0; d < 7; d++) {
-      const dateStr = formatDateKey(cursor);
-      const isFuture = cursor > today;
-      week.push({
-        date: new Date(cursor),
-        dateStr,
-        count: isFuture ? -1 : (countMap.get(dateStr) ?? 0),
-      });
-      cursor.setDate(cursor.getDate() + 1);
+    const weeks: { date: Date; dateStr: string; count: number }[][] = [];
+    const cursor = new Date(startRaw);
+    for (let w = 0; w < TOTAL_WEEKS; w++) {
+      const week: { date: Date; dateStr: string; count: number }[] = [];
+      for (let d = 0; d < 7; d++) {
+        const dateStr = formatDateKey(cursor);
+        const isFuture = cursor > today;
+        week.push({
+          date: new Date(cursor),
+          dateStr,
+          count: isFuture ? -1 : (countMap.get(dateStr) ?? 0),
+        });
+        cursor.setDate(cursor.getDate() + 1);
+      }
+      weeks.push(week);
     }
-    weeks.push(week);
-  }
-  const renderedWeeks = isRTL ? [...weeks].reverse() : weeks;
+    const renderedWeeks = isRTL ? [...weeks].reverse() : weeks;
+    return {
+      todayKey: todayBucket,
+      firstKey: startKey,
+      renderedWeeks,
+    };
+  }, [countMap, isRTL, todayBucket, weekStart]);
 
   // One selected day drives the cells' roving focus and the labeled day selector below the grid.
   const [selectedDate, setSelectedDate] = useState(todayKey);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const selected = selectedDate < firstKey || selectedDate > todayKey ? todayKey : selectedDate;
   const cellRefs = useRef(new Map<string, FocusableCell | null>());
+  const registerCellRef = useCallback((dateStr: string, node: FocusableCell | null) => {
+    cellRefs.current.set(dateStr, node);
+  }, []);
 
-  const clampKey = (key: string) => (key < firstKey ? firstKey : key > todayKey ? todayKey : key);
-  const moveSelection = (days: number) => setSelectedDate(clampKey(addDaysToKey(selected, days)));
+  const clampKey = useCallback(
+    (key: string) => (key < firstKey ? firstKey : key > todayKey ? todayKey : key),
+    [firstKey, todayKey],
+  );
+  const moveSelection = useCallback(
+    (days: number) => setSelectedDate((prev) => {
+      const current = prev < firstKey || prev > todayKey ? todayKey : prev;
+      return clampKey(addDaysToKey(current, days));
+    }),
+    [clampKey, firstKey, todayKey],
+  );
+  const handleSelectDay = useCallback(
+    (dateStr: string) => {
+      setSelectedDate((prev) => {
+        const current = prev < firstKey || prev > todayKey ? todayKey : prev;
+        if (current === dateStr) {
+          setDetailsOpen((open) => !open);
+          return prev;
+        }
+        setDetailsOpen(true);
+        return dateStr;
+      });
+    },
+    [firstKey, todayKey],
+  );
 
-  const onDayKeyDown = (event: React.KeyboardEvent, date: string) => {
-    // Columns are weeks running toward the reading end: right in English, left in Arabic.
-    const later = isRTL ? "ArrowLeft" : "ArrowRight";
-    const earlier = isRTL ? "ArrowRight" : "ArrowLeft";
-    let next: string | null = null;
-    if (event.key === "ArrowUp") next = addDaysToKey(date, -1);
-    else if (event.key === "ArrowDown") next = addDaysToKey(date, 1);
-    else if (event.key === later) next = addDaysToKey(date, 7);
-    else if (event.key === earlier) next = addDaysToKey(date, -7);
-    else if (event.key === "Home") next = firstKey;
-    else if (event.key === "End") next = todayKey;
-    // Enter and Space activate the day's Pressable, just like tapping it.
-    if (next === null) return;
-    event.preventDefault();
-    const destination = clampKey(next);
-    setSelectedDate(destination);
-    cellRefs.current.get(destination)?.focus?.();
-  };
+  const onDayKeyDown = useCallback(
+    (event: React.KeyboardEvent, date: string) => {
+      // Columns are weeks running toward the reading end: right in English, left in Arabic.
+      const later = isRTL ? "ArrowLeft" : "ArrowRight";
+      const earlier = isRTL ? "ArrowRight" : "ArrowLeft";
+      let next: string | null = null;
+      if (event.key === "ArrowUp") next = addDaysToKey(date, -1);
+      else if (event.key === "ArrowDown") next = addDaysToKey(date, 1);
+      else if (event.key === later) next = addDaysToKey(date, 7);
+      else if (event.key === earlier) next = addDaysToKey(date, -7);
+      else if (event.key === "Home") next = firstKey;
+      else if (event.key === "End") next = todayKey;
+      // Enter and Space activate the day's Pressable, just like tapping it.
+      if (next === null) return;
+      event.preventDefault();
+      const destination = clampKey(next);
+      setSelectedDate(destination);
+      cellRefs.current.get(destination)?.focus?.();
+    },
+    [clampKey, firstKey, isRTL, todayKey],
+  );
 
   // Month labels at each month's first week in reading order: from the left in English, from the
   // right in Arabic, where the weeks run right to left and the oldest week is on the right.
-  const monthLabels: { label: string; full: string; weekIndex: number }[] = [];
-  let lastMonth = -1;
-  for (let step = 0; step < renderedWeeks.length; step++) {
-    const w = isRTL ? renderedWeeks.length - 1 - step : step;
-    const firstDay = renderedWeeks[w][0];
-    const month = firstDay.date.getMonth();
-    if (month !== lastMonth) {
-      const full = MONTHS[language][month];
-      monthLabels.push({ label: shortName(full, language), full, weekIndex: w });
-      lastMonth = month;
+  const monthLabels = useMemo(() => {
+    const labels: { label: string; full: string; weekIndex: number }[] = [];
+    let lastMonth = -1;
+    for (let step = 0; step < renderedWeeks.length; step++) {
+      const w = isRTL ? renderedWeeks.length - 1 - step : step;
+      const firstDay = renderedWeeks[w][0];
+      const month = firstDay.date.getMonth();
+      if (month !== lastMonth) {
+        const full = MONTHS[language][month];
+        labels.push({ label: shortName(full, language), full, weekIndex: w });
+        lastMonth = month;
+      }
     }
-  }
+    return labels;
+  }, [isRTL, language, renderedWeeks]);
 
   const spacedMonthLabels = useMemo(() => {
     // `offset` is from the reading start: the left edge in English, the right edge in Arabic.
@@ -314,8 +454,21 @@ export function ActivityHeatmap({
   }, [monthLabels, CELL_SIZE, CELL_GAP, isRTL, isArabic, renderedWeeks.length]);
   const heatmapWidth = TOTAL_WEEKS * CELL_SIZE + (TOTAL_WEEKS - 1) * CELL_GAP;
   const contentWidth = heatmapWidth + DAY_LABEL_WIDTH;
-  const reviewActiveDays = activeDays ?? data.filter((d) => d.count > 0).length;
-  const reviewTotal = totalReviews ?? data.reduce((sum, d) => sum + d.count, 0);
+  const { reviewActiveDays, reviewTotal } = useMemo(() => {
+    if (activeDays !== undefined && totalReviews !== undefined) {
+      return { reviewActiveDays: activeDays, reviewTotal: totalReviews };
+    }
+    let active = 0;
+    let total = 0;
+    for (const d of data) {
+      if (d.count > 0) active += 1;
+      total += d.count;
+    }
+    return {
+      reviewActiveDays: activeDays ?? active,
+      reviewTotal: totalReviews ?? total,
+    };
+  }, [activeDays, data, totalReviews]);
   const formatCount = (value: number) => value > 0 ? formatNumber(value, language) : "—";
   const summaryItems = [
     { value: reviewActiveDays, label: s.heatmapActiveDays },
@@ -325,26 +478,31 @@ export function ActivityHeatmap({
   const strongText = isDark ? "#e5e5e5" : "#2D2D2D";
   const rowDirection = { direction: "ltr" as const, flexDirection: isRTL ? ("row-reverse" as const) : ("row" as const) };
 
-  const dayDescription = (dateKey: string) => {
-    const count = countMap.get(dateKey) ?? 0;
-    const status = dayStatuses?.get(dateKey);
-    return [
-      `${formatHeatmapDayFull(dateKey, language)}: ${formatReviews(count, language)}`,
-      status ? statusLabel(status, s) : null,
-      selfReported?.has(dateKey) ? s["pr.selfReported"] : null,
-      dateKey === todayKey ? s.heatmapToday : null,
-    ]
-      .filter(Boolean)
-      .join(", ");
-  };
+  const dayDescriptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const week of renderedWeeks) {
+      for (const day of week) {
+        if (day.count === -1) continue;
+        const dateKey = day.dateStr;
+        const status = dayStatuses?.get(dateKey);
+        const parts = [`${formatHeatmapDayFull(dateKey, language)}: ${formatReviews(day.count, language)}`];
+        if (status) parts.push(statusLabel(status, s));
+        if (selfReported?.has(dateKey)) parts.push(s["pr.selfReported"]);
+        if (dateKey === todayKey) parts.push(s.heatmapToday);
+        map.set(dateKey, parts.join(", "));
+      }
+    }
+    return map;
+  }, [dayStatuses, language, renderedWeeks, s, selfReported, todayKey]);
   const selectedCount = countMap.get(selected) ?? 0;
   const selectedStatus = dayStatuses?.get(selected);
+  const selectedDescription = dayDescriptions.get(selected) ?? "";
   const selectorLabel = `${formatHeatmapDayShort(selected, language)}: ${formatReviews(selectedCount, language)}`;
   const PreviousIcon = isRTL ? ChevronRight : ChevronLeft;
   const NextIcon = isRTL ? ChevronLeft : ChevronRight;
-  const weekdayKeys = Array.from({ length: 7 }, (_, i) => (weekStart + i) % 7);
+  const weekdayKeys = useMemo(() => Array.from({ length: 7 }, (_, i) => (weekStart + i) % 7), [weekStart]);
   // Mon, Wed and Fri are labelled on whichever rows they fall; they are never on adjacent rows.
-  const labelledDays = new Set([1, 3, 5]);
+  const labelledDays = LABELLED_DAYS;
 
   return (
     <View
@@ -463,64 +621,24 @@ export function ActivityHeatmap({
                   if (day.count === -1) {
                     return <View key={day.dateStr} style={{ width: CELL_SIZE, height: CELL_SIZE }} />;
                   }
-                  const isToday = day.dateStr === todayKey;
-                  const isSelected = day.dateStr === selected;
-                  const status = dayStatuses?.get(day.dateStr);
-                  const statusStyle = selfReported?.has(day.dateStr)
-                    ? selfReportedCellStyle(isDark)
-                    : status
-                      ? statusCellStyle(status, day.count, isDark)
-                      : null;
-                  const ringColor = isToday ? TODAY_RING(isDark) : isSelected ? strongText : null;
                   return (
-                    <Pressable
+                    <HeatmapDayCell
                       key={day.dateStr}
-                      ref={(node) => {
-                        cellRefs.current.set(day.dateStr, node as unknown as FocusableCell | null);
-                      }}
-                      testID={`heatmap-day-${day.dateStr}`}
-                      focusable={isSelected}
-                      {...(Platform.OS === "web" && {
-                        tabIndex: isSelected ? 0 : -1,
-                        onKeyDown: (event: React.KeyboardEvent) => onDayKeyDown(event, day.dateStr),
-                      })}
-                      onPress={() => {
-                        if (isSelected) setDetailsOpen((open) => !open);
-                        else {
-                          setSelectedDate(day.dateStr);
-                          setDetailsOpen(true);
-                        }
-                      }}
-                      accessibilityRole="button"
-                      accessibilityLabel={dayDescription(day.dateStr)}
-                      accessibilityState={{ selected: isSelected }}
-                      style={{
-                        width: CELL_SIZE,
-                        height: CELL_SIZE,
-                        borderRadius: 3,
-                        backgroundColor: statusStyle?.backgroundColor ?? getColor(day.count, isDark, themeColors.surfaceHigh),
-                        borderWidth: statusStyle?.borderWidth ?? 0,
-                        borderColor: statusStyle?.borderColor ?? "transparent",
-                        borderStyle: statusStyle?.borderStyle ?? "solid",
-                      }}
-                    >
-                      {/* Today keeps a 2 px gold ring, dashed while another day is selected; the selected
-                          day has a solid text-colored ring. Rings sit outside the cell with a 1 px gap,
-                          so the cell keeps its own status border. */}
-                      {ringColor ? (
-                        <View
-                          style={{
-                            pointerEvents: "none",
-                            position: "absolute",
-                            inset: -3 - (statusStyle?.borderWidth ?? 0),
-                            borderRadius: 5,
-                            borderWidth: 2,
-                            borderColor: ringColor,
-                            borderStyle: isToday && !isSelected ? "dashed" : "solid",
-                          }}
-                        />
-                      ) : null}
-                    </Pressable>
+                      dateStr={day.dateStr}
+                      count={day.count}
+                      isToday={day.dateStr === todayKey}
+                      isSelected={day.dateStr === selected}
+                      status={dayStatuses?.get(day.dateStr)}
+                      isSelfReported={selfReported?.has(day.dateStr) ?? false}
+                      isDark={isDark}
+                      emptyColor={themeColors.surfaceHigh}
+                      strongText={strongText}
+                      cellSize={CELL_SIZE}
+                      description={dayDescriptions.get(day.dateStr) ?? ""}
+                      registerCellRef={registerCellRef}
+                      onSelectDay={handleSelectDay}
+                      onDayKeyDown={onDayKeyDown}
+                    />
                   );
                 })}
               </View>
@@ -539,7 +657,7 @@ export function ActivityHeatmap({
               <Pressable
                 key="details"
                 accessibilityRole="button"
-                accessibilityLabel={`${dayDescription(selected)}. ${detailsOpen ? s.heatmapHideDetails : s.heatmapDayDetails}`}
+                accessibilityLabel={`${selectedDescription}. ${detailsOpen ? s.heatmapHideDetails : s.heatmapDayDetails}`}
                 accessibilityState={{ expanded: detailsOpen }}
                 onPress={() => setDetailsOpen((open) => !open)}
                 className="rounded-full px-3"

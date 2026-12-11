@@ -367,17 +367,59 @@ export async function filterStudyRowsByDefaultDeckFilter<T extends { id: string;
   rows: T[],
 ): Promise<T[]> {
   const filter = await readDefaultDeckFilter(db);
-  if (filter.type === "all") return rows;
-  const keyedRows = rows
-    .filter((row) => row.deck_id !== MEANINGS_DECK_ID)
-    .map((row) => {
+  const normalized = normalizeSmartDeckFilter(filter);
+  if (normalized.type === "all") return rows;
+
+  if (normalized.type === "surah") {
+    const surahSet = new Set(normalized.surahs);
+    const rangeBySurah =
+      normalized.ranges && normalized.ranges.length > 0
+        ? new Map(normalized.ranges.map((item) => [item.surah, item]))
+        : null;
+    const out: T[] = [];
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      if (row.deck_id === MEANINGS_DECK_ID) {
+        out.push(row);
+        continue;
+      }
       const ref = parseStudyCardRef(row.id);
-      return ref ? { row, ...ref } : null;
-    })
-    .filter((row): row is { row: T; surah: number; ayah: number } => !!row);
-  const matching = await filterQuranRefs(db, keyedRows, filter);
-  const allowed = new Set(matching.map((item) => item.row));
-  return rows.filter((row) => row.deck_id === MEANINGS_DECK_ID || allowed.has(row));
+      if (!ref || !surahSet.has(ref.surah)) continue;
+      const range = rangeBySurah?.get(ref.surah);
+      if (!range || (ref.ayah >= range.ayahStart && ref.ayah <= range.ayahEnd)) out.push(row);
+    }
+    return out;
+  }
+
+  const ranges = await readJuzRanges(db, normalized.juzNumbers);
+  const rangesBySurah = new Map<number, Array<{ ayah_start: number; ayah_end: number }>>();
+  for (const range of ranges) {
+    let list = rangesBySurah.get(range.surah);
+    if (!list) {
+      list = [];
+      rangesBySurah.set(range.surah, list);
+    }
+    list.push(range);
+  }
+  const out: T[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    if (row.deck_id === MEANINGS_DECK_ID) {
+      out.push(row);
+      continue;
+    }
+    const ref = parseStudyCardRef(row.id);
+    if (!ref) continue;
+    const list = rangesBySurah.get(ref.surah);
+    if (!list) continue;
+    for (let j = 0; j < list.length; j++) {
+      if (ref.ayah >= list[j].ayah_start && ref.ayah <= list[j].ayah_end) {
+        out.push(row);
+        break;
+      }
+    }
+  }
+  return out;
 }
 
 export async function migrateLegacyRetentionDecks(db: AppDatabase): Promise<number> {
@@ -674,18 +716,22 @@ function shuffleRows(rows: StudyCardRow[]): StudyCardRow[] {
   return next;
 }
 
+function compareIso(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 function sortReviewRows(rows: StudyCardRow[], sortOrder: ReviewSortOrder): StudyCardRow[] {
   if (sortOrder === "random") return shuffleRows(rows);
   return [...rows].sort((a, b) => {
-    if (sortOrder === "oldest") return (a.last_review ?? a.created_at).localeCompare(b.last_review ?? b.created_at);
-    if (sortOrder === "newest") return (b.last_review ?? b.created_at).localeCompare(a.last_review ?? a.created_at);
-    return a.due.localeCompare(b.due);
+    if (sortOrder === "oldest") return compareIso(a.last_review ?? a.created_at, b.last_review ?? b.created_at);
+    if (sortOrder === "newest") return compareIso(b.last_review ?? b.created_at, a.last_review ?? a.created_at);
+    return compareIso(a.due, b.due);
   });
 }
 
 function sortNewRows(rows: StudyCardRow[], sortOrder: NewCardSortOrder): StudyCardRow[] {
   if (sortOrder === "random") return shuffleRows(rows);
-  return [...rows].sort((a, b) => a.created_at.localeCompare(b.created_at));
+  return [...rows].sort((a, b) => compareIso(a.created_at, b.created_at));
 }
 
 function interleaveRows(first: StudyCardRow[], second: StudyCardRow[]): StudyCardRow[] {
@@ -763,7 +809,7 @@ export async function getSmartDeckTodayRows(
   const [rows, live] = await Promise.all([getStudyCardsByIds(db, ids, deckId), getLiveStudyCardIds(db, ids)]);
   const dueRows = rows
     .filter((row) => row.due <= dueCutoff && isReviewableCard(row, now))
-    .sort((a, b) => a.due.localeCompare(b.due));
+    .sort((a, b) => compareIso(a.due, b.due));
   const emptyCard = createEmptyCard();
   const virtualNew = ids
     .filter((id) => !live.has(id))
@@ -1284,7 +1330,7 @@ async function getSmartDeckDueRows(
       )),
     );
   }
-  return rows.sort((a, b) => a.due.localeCompare(b.due));
+  return rows.sort((a, b) => compareIso(a.due, b.due));
 }
 
 async function getLiveStudyCardIds(db: DatabaseExecutor, ids: string[]): Promise<Set<string>> {
@@ -1388,32 +1434,6 @@ function normalizeRanges(values: unknown[], surahs: number[]): SurahAyahRange[] 
   return Array.from(bySurah.values()).sort((a, b) => a.surah - b.surah);
 }
 
-async function filterQuranRefs<T extends { surah: number; ayah: number }>(
-  db: DatabaseExecutor,
-  rows: T[],
-  filter: BuiltInDeckFilter,
-): Promise<T[]> {
-  const normalized = normalizeSmartDeckFilter(filter);
-  if (normalized.type === "all") return rows;
-  if (normalized.type === "surah") {
-    return rows.filter((row) => matchesSurahFilter(row.surah, row.ayah, normalized));
-  }
-  const ranges = await readJuzRanges(db, normalized.juzNumbers);
-  return rows.filter((row) =>
-    ranges.some((range) => range.surah === row.surah && row.ayah >= range.ayah_start && row.ayah <= range.ayah_end),
-  );
-}
-
-function matchesSurahFilter(
-  surah: number,
-  ayah: number,
-  filter: Extract<BuiltInDeckFilter, { type: "surah" }>,
-): boolean {
-  if (!filter.surahs.includes(surah)) return false;
-  const range = filter.ranges?.find((item) => item.surah === surah);
-  return !range || (ayah >= range.ayahStart && ayah <= range.ayahEnd);
-}
-
 async function readJuzRanges(
   db: DatabaseExecutor,
   juzNumbers: number[],
@@ -1428,24 +1448,43 @@ async function readJuzRanges(
   );
 }
 
-function parseStudyCardRef(id: string): { surah: number; ayah: number } | null {
-  const parts = id.split(":");
-  if (parts[0] === "word" && parts.length >= 4) {
-    return parseNumberedRef(parts[1], parts[2]);
+function parsePositiveIntSlice(str: string, start: number, end: number): number {
+  if (start >= end) return Number.NaN;
+  let value = 0;
+  let hasDigit = false;
+  for (let i = start; i < end; i++) {
+    const d = str.charCodeAt(i) - 48;
+    if (d < 0 || d > 9) {
+      return hasDigit ? value : Number.NaN;
+    }
+    value = value * 10 + d;
+    hasDigit = true;
   }
-  if ((parts[0] === "mutashabihat" || parts[0] === "qiraat" || parts[0] === "asbab") && parts.length >= 3) {
-    return parseNumberedRef(parts[1], parts[2]);
-  }
-  if (parts.length === 2) {
-    return parseNumberedRef(parts[0], parts[1]);
-  }
-  return null;
+  return hasDigit ? value : Number.NaN;
 }
 
-function parseNumberedRef(surahRaw: string, ayahRaw: string): { surah: number; ayah: number } | null {
-  const surah = parseInt(surahRaw, 10);
-  const ayah = parseInt(ayahRaw, 10);
-  return Number.isFinite(surah) && Number.isFinite(ayah) ? { surah, ayah } : null;
+function parseStudyCardRef(id: string): { surah: number; ayah: number } | null {
+  const c1 = id.indexOf(":");
+  if (c1 < 0) return null;
+  const c2 = id.indexOf(":", c1 + 1);
+  if (c2 < 0) {
+    // Two-part "surah:ayah"
+    const surah = parsePositiveIntSlice(id, 0, c1);
+    const ayah = parsePositiveIntSlice(id, c1 + 1, id.length);
+    return Number.isFinite(surah) && Number.isFinite(ayah) ? { surah, ayah } : null;
+  }
+  const c3 = id.indexOf(":", c2 + 1);
+  if (id.startsWith("word:") && c3 >= 0) {
+    const surah = parsePositiveIntSlice(id, c1 + 1, c2);
+    const ayah = parsePositiveIntSlice(id, c2 + 1, c3);
+    return Number.isFinite(surah) && Number.isFinite(ayah) ? { surah, ayah } : null;
+  }
+  if (id.startsWith("mutashabihat:") || id.startsWith("qiraat:") || id.startsWith("asbab:")) {
+    const surah = parsePositiveIntSlice(id, c1 + 1, c2);
+    const ayah = parsePositiveIntSlice(id, c2 + 1, c3 < 0 ? id.length : c3);
+    return Number.isFinite(surah) && Number.isFinite(ayah) ? { surah, ayah } : null;
+  }
+  return null;
 }
 
 function chunks<T>(values: T[], size: number): T[][] {

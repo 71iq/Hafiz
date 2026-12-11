@@ -66,16 +66,77 @@ export async function loadMushafIndex(db: DatabaseExecutor): Promise<MushafIndex
   return cachedIndex;
 }
 
+type PageBound = { page: number; start: number; end: number };
+type HizbBound = { hizb: number; start: number; end: number };
+type FastMushafLookup = {
+  juzBySurah: Map<number, JuzRow[]>;
+  pages: PageBound[];
+  pagesMonotonic: boolean;
+  hizbs: HizbBound[];
+  hizbsMonotonic: boolean;
+};
+
+const fastLookupCache = new WeakMap<MushafIndex, FastMushafLookup>();
+
+function getFastLookup(index: MushafIndex): FastMushafLookup {
+  let cached = fastLookupCache.get(index);
+  if (cached) return cached;
+
+  const juzBySurah = new Map<number, JuzRow[]>();
+  for (const r of index.juzRows) {
+    let list = juzBySurah.get(r.surah);
+    if (!list) {
+      list = [];
+      juzBySurah.set(r.surah, list);
+    }
+    list.push(r);
+  }
+
+  const pages: PageBound[] = [];
+  let pagesMonotonic = true;
+  let prevStart = -1;
+  let prevEnd = -1;
+  for (const row of index.pageByNumber.values()) {
+    const start = row.surah_start * 1000 + row.ayah_start;
+    const end = row.surah_end * 1000 + row.ayah_end;
+    if (start < prevStart || end < prevEnd) pagesMonotonic = false;
+    prevStart = start;
+    prevEnd = end;
+    pages.push({ page: row.page, start, end });
+  }
+
+  const hizbs: HizbBound[] = [];
+  let hizbsMonotonic = true;
+  let prevHizbStart = -1;
+  let prevHizbEnd = -1;
+  for (const r of index.hizbRows) {
+    const start = r.surah_start * 1000 + r.ayah_start;
+    const end = r.surah_end * 1000 + r.ayah_end;
+    if (start < prevHizbStart || end < prevHizbEnd) hizbsMonotonic = false;
+    prevHizbStart = start;
+    prevHizbEnd = end;
+    hizbs.push({ hizb: r.hizb, start, end });
+  }
+
+  cached = { juzBySurah, pages, pagesMonotonic, hizbs, hizbsMonotonic };
+  fastLookupCache.set(index, cached);
+  return cached;
+}
+
 /** Return the first inclusive match in the supplied order. Callers own fallback policy. */
 export function findJuzRangeForAyah(ranges: readonly JuzRow[], surah: number, ayah: number): JuzRow | undefined {
   return ranges.find((range) => range.surah === surah && ayah >= range.ayah_start && ayah <= range.ayah_end);
 }
 
 export function findJuzForAyah(index: MushafIndex, surah: number, ayah: number): number {
-  // juzRows are ordered by juz then surah/ayah_start. A juz is the row where
-  // surah matches and ayah is in [start, end].
-  const range = findJuzRangeForAyah(index.juzRows, surah, ayah);
-  if (range) return range.juz;
+  const { juzBySurah } = getFastLookup(index);
+  const candidates = juzBySurah.get(surah);
+  if (candidates) {
+    for (let i = 0; i < candidates.length; i++) {
+      const r = candidates[i];
+      if (ayah >= r.ayah_start && ayah <= r.ayah_end) return r.juz;
+    }
+  }
   // Fallback: pick the latest juz whose first row precedes (surah, ayah).
   let best = 1;
   for (const r of index.juzRows) {
@@ -87,18 +148,28 @@ export function findJuzForAyah(index: MushafIndex, surah: number, ayah: number):
 }
 
 export function findHizbForAyah(index: MushafIndex, surah: number, ayah: number): number {
-  for (const r of index.hizbRows) {
-    const isAfterStart =
-      surah > r.surah_start || (surah === r.surah_start && ayah >= r.ayah_start);
-    const isBeforeEnd =
-      surah < r.surah_end || (surah === r.surah_end && ayah <= r.ayah_end);
-    if (isAfterStart && isBeforeEnd) return r.hizb;
+  const { hizbs, hizbsMonotonic } = getFastLookup(index);
+  const target = surah * 1000 + ayah;
+  if (hizbsMonotonic && hizbs.length > 0) {
+    let lo = 0;
+    let hi = hizbs.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (hizbs[mid].end < target) lo = mid + 1;
+      else hi = mid;
+    }
+    if (lo < hizbs.length && target >= hizbs[lo].start && target <= hizbs[lo].end) {
+      return hizbs[lo].hizb;
+    }
+  } else {
+    for (let i = 0; i < hizbs.length; i++) {
+      const h = hizbs[i];
+      if (target >= h.start && target <= h.end) return h.hizb;
+    }
   }
   let best = 1;
-  for (const r of index.hizbRows) {
-    if (surah > r.surah_start || (surah === r.surah_start && ayah >= r.ayah_start)) {
-      best = r.hizb;
-    }
+  for (let i = 0; i < hizbs.length; i++) {
+    if (target >= hizbs[i].start) best = hizbs[i].hizb;
   }
   return best;
 }
@@ -111,11 +182,25 @@ export function topmostAyahForPage(index: MushafIndex, page: number): { surah: n
 
 /** The page an ayah sits on (the first one, when an ayah spans two pages), or null. */
 export function pageForAyah(index: MushafIndex, surah: number, ayah: number): number | null {
+  const { pages, pagesMonotonic } = getFastLookup(index);
   const target = surah * 1000 + ayah;
-  for (const row of index.pageByNumber.values()) {
-    const start = row.surah_start * 1000 + row.ayah_start;
-    const end = row.surah_end * 1000 + row.ayah_end;
-    if (target >= start && target <= end) return row.page;
+  if (pagesMonotonic && pages.length > 0) {
+    // Find lowest index whose `end >= target` (preserving "the first page when an ayah spans two").
+    let lo = 0;
+    let hi = pages.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (pages[mid].end < target) lo = mid + 1;
+      else hi = mid;
+    }
+    if (lo < pages.length && target >= pages[lo].start && target <= pages[lo].end) {
+      return pages[lo].page;
+    }
+    return null;
+  }
+  for (let i = 0; i < pages.length; i++) {
+    const p = pages[i];
+    if (target >= p.start && target <= p.end) return p.page;
   }
   return null;
 }

@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from "react";
+import React, { createContext, useContext, useState, useCallback, useEffect, useMemo, useRef } from "react";
+import { SelectionStoreContext, type SelectionStore } from "./store";
 import { useDatabase } from "@/lib/database/provider";
 import { useOperationNotice } from "@/components/ui/OperationNoticeProvider";
 import { hapticLight } from "@/lib/haptics";
@@ -74,6 +75,12 @@ export function SelectionProvider({ children }: { children: React.ReactNode }) {
   const [bookmarks, setBookmarks] = useState<Set<string>>(new Set());
   const [bookmarksList, setBookmarksList] = useState<BookmarkEntry[]>([]);
   const mountedRef = useRef(true);
+  const selectionRef = useRef(selection);
+  const bookmarksRef = useRef(bookmarks);
+  const highlightsRef = useRef(highlights);
+  const bookmarkListenersRef = useRef<Set<() => void>>(new Set());
+  const highlightListenersRef = useRef<Set<() => void>>(new Set());
+  const selectionListenersRef = useRef<Set<() => void>>(new Set());
 
   useEffect(() => {
     return () => { mountedRef.current = false; };
@@ -85,11 +92,36 @@ export function SelectionProvider({ children }: { children: React.ReactNode }) {
       const map = new Map<string, HighlightEntry[]>();
       for (const h of rows) {
         const key = ayahKey(h.surah, h.ayah);
-        const existing = map.get(key) || [];
+        let existing = map.get(key);
+        if (!existing) {
+          existing = [];
+          map.set(key, existing);
+        }
         existing.push(h);
-        map.set(key, existing);
       }
-      if (mountedRef.current) setHighlights(map);
+      // Preserve array references for ayahs whose highlights did not change so per-ayah subscribers skip re-rendering.
+      const prevMap = highlightsRef.current;
+      for (const [key, entries] of map) {
+        const prev = prevMap.get(key);
+        if (
+          prev &&
+          prev.length === entries.length &&
+          prev.every(
+            (p, idx) =>
+              p.id === entries[idx].id &&
+              p.color === entries[idx].color &&
+              p.wordStart === entries[idx].wordStart &&
+              p.wordEnd === entries[idx].wordEnd,
+          )
+        ) {
+          map.set(key, prev);
+        }
+      }
+      if (mountedRef.current) {
+        highlightsRef.current = map;
+        setHighlights(map);
+        for (const listener of highlightListenersRef.current) listener();
+      }
     } catch (e) {
       console.warn("[Selection] Failed to load highlights:", e);
     }
@@ -101,8 +133,10 @@ export function SelectionProvider({ children }: { children: React.ReactNode }) {
       const set = new Set<string>();
       for (const b of rows) set.add(ayahKey(b.surah, b.ayah));
       if (mountedRef.current) {
+        bookmarksRef.current = set;
         setBookmarks(set);
         setBookmarksList(rows);
+        for (const listener of bookmarkListenersRef.current) listener();
       }
     } catch (e) {
       console.warn("[Selection] Failed to load bookmarks:", e);
@@ -115,11 +149,17 @@ export function SelectionProvider({ children }: { children: React.ReactNode }) {
   }, [refreshHighlights, refreshBookmarks]);
 
   const selectAyah = useCallback((surah: number, ayah: number) => {
-    setSelection({ start: { surah, ayah }, end: { surah, ayah } });
+    const next: Selection = { start: { surah, ayah }, end: { surah, ayah } };
+    selectionRef.current = next;
+    setSelection(next);
+    for (const listener of selectionListenersRef.current) listener();
   }, []);
 
   const clearSelection = useCallback(() => {
+    if (selectionRef.current === null) return;
+    selectionRef.current = null;
     setSelection(null);
+    for (const listener of selectionListenersRef.current) listener();
   }, []);
 
   const addHighlightForSelection = useCallback(
@@ -255,30 +295,116 @@ export function SelectionProvider({ children }: { children: React.ReactNode }) {
     [highlights],
   );
 
+  const showToastRef = useRef(showToast);
+  const refreshBookmarksRef = useRef(refreshBookmarks);
+  showToastRef.current = showToast;
+  refreshBookmarksRef.current = refreshBookmarks;
+
+  const selectionStore = useMemo<SelectionStore>(
+    () => ({
+      subscribeBookmarks: (listener) => {
+        bookmarkListenersRef.current.add(listener);
+        return () => {
+          bookmarkListenersRef.current.delete(listener);
+        };
+      },
+      subscribeHighlights: (listener) => {
+        highlightListenersRef.current.add(listener);
+        return () => {
+          highlightListenersRef.current.delete(listener);
+        };
+      },
+      subscribeSelection: (listener) => {
+        selectionListenersRef.current.add(listener);
+        return () => {
+          selectionListenersRef.current.delete(listener);
+        };
+      },
+      isBookmarked: (surah, ayah) => bookmarksRef.current.has(ayahKey(surah, ayah)),
+      getAyahHighlights: (surah, ayah) => highlightsRef.current.get(ayahKey(surah, ayah)),
+      getHighlightColor: (surah, ayah) => {
+        const entries = highlightsRef.current.get(ayahKey(surah, ayah));
+        return entries?.find((entry) => entry.wordStart === null && entry.wordEnd === null)?.color;
+      },
+      getWordHighlightColor: (surah, ayah, wordPos) => {
+        const entries = highlightsRef.current.get(ayahKey(surah, ayah));
+        return entries?.find(
+          (entry) =>
+            entry.wordStart !== null &&
+            entry.wordEnd !== null &&
+            wordPos >= entry.wordStart &&
+            wordPos <= entry.wordEnd,
+        )?.color;
+      },
+      getPageHighlightsSignature: (ayahs) => {
+        const map = highlightsRef.current;
+        if (map.size === 0 || ayahs.length === 0) return "";
+        let sig = "";
+        for (let i = 0; i < ayahs.length; i++) {
+          const a = ayahs[i];
+          const entries = map.get(ayahKey(a.surah, a.ayah));
+          if (!entries || entries.length === 0) continue;
+          for (let j = 0; j < entries.length; j++) {
+            const e = entries[j];
+            sig += `${a.surah}:${a.ayah}:${e.id}:${e.color}:${e.wordStart ?? ""}:${e.wordEnd ?? ""}|`;
+          }
+        }
+        return sig;
+      },
+      getSelection: () => selectionRef.current,
+      selectAyah,
+      showToast: (msg) => showToastRef.current(msg),
+      refreshBookmarks: () => refreshBookmarksRef.current(),
+    }),
+    [selectAyah],
+  );
+
+  const value = useMemo(
+    () => ({
+      selection,
+      highlights,
+      bookmarks,
+      bookmarksList,
+      selectAyah,
+      clearSelection,
+      addHighlightForSelection,
+      addHighlightForRefs,
+      removeHighlightForSelection,
+      highlightIdsForRefs,
+      removeHighlightsForRefs,
+      toggleBookmarkForSelection,
+      showToast,
+      refreshHighlights,
+      refreshBookmarks,
+      isBookmarked,
+      getHighlightColor,
+      getWordHighlightColor,
+    }),
+    [
+      selection,
+      highlights,
+      bookmarks,
+      bookmarksList,
+      selectAyah,
+      clearSelection,
+      addHighlightForSelection,
+      addHighlightForRefs,
+      removeHighlightForSelection,
+      highlightIdsForRefs,
+      removeHighlightsForRefs,
+      toggleBookmarkForSelection,
+      showToast,
+      refreshHighlights,
+      refreshBookmarks,
+      isBookmarked,
+      getHighlightColor,
+      getWordHighlightColor,
+    ],
+  );
+
   return (
-    <SelectionContext.Provider
-      value={{
-        selection,
-        highlights,
-        bookmarks,
-        bookmarksList,
-        selectAyah,
-        clearSelection,
-        addHighlightForSelection,
-        addHighlightForRefs,
-        removeHighlightForSelection,
-        highlightIdsForRefs,
-        removeHighlightsForRefs,
-        toggleBookmarkForSelection,
-        showToast,
-        refreshHighlights,
-        refreshBookmarks,
-        isBookmarked,
-        getHighlightColor,
-        getWordHighlightColor,
-      }}
-    >
-      {children}
-    </SelectionContext.Provider>
+    <SelectionStoreContext.Provider value={selectionStore}>
+      <SelectionContext.Provider value={value}>{children}</SelectionContext.Provider>
+    </SelectionStoreContext.Provider>
   );
 }

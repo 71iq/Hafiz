@@ -17,7 +17,12 @@ function daysFromCivil(year: number, month: number, day: number): number {
   return era * 146097 + doe - 719468;
 }
 
+const CIVIL_FROM_DAYS_CACHE = new Map<number, LocalDate>();
+const MAX_CIVIL_CACHE = 4096;
+
 export function civilFromDays(z: number): LocalDate {
+  const cached = CIVIL_FROM_DAYS_CACHE.get(z);
+  if (cached !== undefined) return cached;
   const shifted = z + 719468;
   const era = Math.floor(shifted / 146097);
   const doe = shifted - era * 146097;
@@ -31,7 +36,10 @@ export function civilFromDays(z: number): LocalDate {
   const ys = year < 1000 ? String(year).padStart(4, "0") : String(year);
   const ms = m < 10 ? `0${m}` : String(m);
   const ds = d < 10 ? `0${d}` : String(d);
-  return `${ys}-${ms}-${ds}`;
+  const result = `${ys}-${ms}-${ds}`;
+  if (CIVIL_FROM_DAYS_CACHE.size >= MAX_CIVIL_CACHE) CIVIL_FROM_DAYS_CACHE.clear();
+  CIVIL_FROM_DAYS_CACHE.set(z, result);
+  return result;
 }
 
 export function parseDateDays(date: LocalDate): number {

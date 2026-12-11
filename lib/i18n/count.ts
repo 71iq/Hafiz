@@ -89,14 +89,21 @@ const SECONDS: ArabicForms = {
   twoObl: "ثانيتين",
 };
 
+const EN_NUMBER_FORMAT = new Intl.NumberFormat("en");
+
+function formatEnNumber(n: number): string {
+  if (Number.isInteger(n) && n >= 0 && n < 1000) return String(n);
+  return EN_NUMBER_FORMAT.format(n);
+}
+
 function formatSeconds(n: number, language: Language, grammaticalCase: GrammaticalCase = "nom"): string {
   if (language === "ar") return arabicCount(n, SECONDS, grammaticalCase);
-  return n === 1 ? "1 second" : `${n.toLocaleString("en")} seconds`;
+  return n === 1 ? "1 second" : `${formatEnNumber(n)} seconds`;
 }
 
 export function formatDays(n: number, language: Language, grammaticalCase: GrammaticalCase = "nom"): string {
   if (language === "ar") return arabicCount(n, DAYS, grammaticalCase);
-  return n === 1 ? "1 day" : `${n.toLocaleString("en")} days`;
+  return n === 1 ? "1 day" : `${formatEnNumber(n)} days`;
 }
 
 /**
@@ -106,18 +113,18 @@ export function formatDays(n: number, language: Language, grammaticalCase: Gramm
  */
 export function formatWirdDays(n: number, language: Language, grammaticalCase: GrammaticalCase = "nom"): string {
   if (language === "ar") return arabicCount(n, DAYS, grammaticalCase);
-  return n === 1 ? "1 wird day" : `${n.toLocaleString("en")} wird days`;
+  return n === 1 ? "1 wird day" : `${formatEnNumber(n)} wird days`;
 }
 
 export function formatMinutes(n: number, language: Language, grammaticalCase: GrammaticalCase = "nom"): string {
   if (language === "ar") return arabicCount(n, MINUTES, grammaticalCase);
-  return n === 1 ? "1 minute" : `${n.toLocaleString("en")} minutes`;
+  return n === 1 ? "1 minute" : `${formatEnNumber(n)} minutes`;
 }
 
 /** Whole weeks: "1 week", "6 weeks"; أسبوع واحد، أسبوعان، ٦ أسابيع، ١١ أسبوعًا. */
 export function formatWeeks(n: number, language: Language, grammaticalCase: GrammaticalCase = "nom"): string {
   if (language === "ar") return arabicCount(n, WEEKS, grammaticalCase);
-  return n === 1 ? "1 week" : `${n.toLocaleString("en")} weeks`;
+  return n === 1 ? "1 week" : `${formatEnNumber(n)} weeks`;
 }
 
 /** Whole pages, or a half and quarter page in words. */
@@ -129,12 +136,12 @@ export function formatPages(n: number, language: Language, grammaticalCase: Gram
     return language === "ar" ? `${toArabicNumber(value)} صفحة` : `${value} pages`;
   }
   if (language === "ar") return arabicCount(n, PAGES, grammaticalCase);
-  return n === 1 ? "1 page" : `${n.toLocaleString("en")} pages`;
+  return n === 1 ? "1 page" : `${formatEnNumber(n)} pages`;
 }
 
 /** A plain number in the interface's digits. */
 export function formatNumber(n: number, language: Language): string {
-  return language === "ar" ? toArabicNumber(n) : n.toLocaleString("en");
+  return language === "ar" ? toArabicNumber(n) : formatEnNumber(n);
 }
 
 /** Minutes for a compact chip: "5 min" or "٥ د". */
@@ -154,7 +161,7 @@ const LINES: ArabicForms = {
 
 export function formatLines(n: number, language: Language, grammaticalCase: GrammaticalCase = "nom"): string {
   if (language === "ar") return arabicCount(n, LINES, grammaticalCase);
-  return n === 1 ? "1 line" : `${n.toLocaleString("en")} lines`;
+  return n === 1 ? "1 line" : `${formatEnNumber(n)} lines`;
 }
 
 /**
@@ -164,7 +171,7 @@ export function formatLines(n: number, language: Language, grammaticalCase: Gram
  * the case (سطرًا واحدًا جديدًا، سطرين جديدين).
  */
 export function formatNewLines(n: number, language: Language, grammaticalCase: GrammaticalCase = "nom"): string {
-  if (language === "en") return n === 1 ? "1 new line" : `${n.toLocaleString("en")} new lines`;
+  if (language === "en") return n === 1 ? "1 new line" : `${formatEnNumber(n)} new lines`;
   if (n === 1) {
     if (grammaticalCase === "acc") return "سطرًا واحدًا جديدًا";
     if (grammaticalCase === "gen") return "سطرٍ واحد جديد";
@@ -183,7 +190,7 @@ const OCCURRENCES: ArabicForms = { one: "موضع واحد", two: "موضعان"
 /** Places a root occurs in the Quran: "موضعان", "١٢ موضعًا" or "3 occurrences". */
 export function formatOccurrences(n: number, language: Language): string {
   if (language === "ar") return arabicCount(n, OCCURRENCES);
-  return n === 1 ? "1 occurrence" : `${n.toLocaleString("en")} occurrences`;
+  return n === 1 ? "1 occurrence" : `${formatEnNumber(n)} occurrences`;
 }
 
 const SURAHS: ArabicForms = { one: "سورة واحدة", two: "سورتان", few: "سور", many: "سورة" };
@@ -192,17 +199,17 @@ const CARDS: ArabicForms = { one: "بطاقة واحدة", two: "بطاقتان"
 
 export function formatSurahs(n: number, language: Language): string {
   if (language === "ar") return arabicCount(n, SURAHS);
-  return n === 1 ? "1 surah" : `${n.toLocaleString("en")} surahs`;
+  return n === 1 ? "1 surah" : `${formatEnNumber(n)} surahs`;
 }
 
 export function formatAyahs(n: number, language: Language, grammaticalCase: GrammaticalCase = "nom"): string {
   if (language === "ar") return arabicCount(n, AYAHS, grammaticalCase);
-  return n === 1 ? "1 ayah" : `${n.toLocaleString("en")} ayahs`;
+  return n === 1 ? "1 ayah" : `${formatEnNumber(n)} ayahs`;
 }
 
 export function formatCards(n: number, language: Language): string {
   if (language === "ar") return arabicCount(n, CARDS);
-  return n === 1 ? "1 card" : `${n.toLocaleString("en")} cards`;
+  return n === 1 ? "1 card" : `${formatEnNumber(n)} cards`;
 }
 
 const REVIEWS: ArabicForms = { one: "مراجعة واحدة", two: "مراجعتان", few: "مراجعات", many: "مراجعة" };
@@ -210,7 +217,7 @@ const REVIEWS: ArabicForms = { one: "مراجعة واحدة", two: "مراجع�
 /** Reviews on a day or in total, including zero: "0 reviews", "1 review", "٠ مراجعة", "مراجعتان". */
 export function formatReviews(n: number, language: Language): string {
   if (language === "ar") return arabicCount(n, REVIEWS);
-  return n === 1 ? "1 review" : `${n.toLocaleString("en")} reviews`;
+  return n === 1 ? "1 review" : `${formatEnNumber(n)} reviews`;
 }
 
 const RESULTS: ArabicForms = { one: "نتيجة واحدة", two: "نتيجتان", few: "نتائج", many: "نتيجة" };
@@ -219,19 +226,19 @@ const FORMS: ArabicForms = { one: "صيغة واحدة", two: "صيغتان", fe
 /** Search results: "1 result", "نتيجتان", "١٢ نتيجة". */
 export function formatResults(n: number, language: Language): string {
   if (language === "ar") return arabicCount(n, RESULTS);
-  return n === 1 ? "1 result" : `${n.toLocaleString("en")} results`;
+  return n === 1 ? "1 result" : `${formatEnNumber(n)} results`;
 }
 
 /** Word forms found for a root: "3 forms", "٣ صيغ". */
 export function formatForms(n: number, language: Language): string {
   if (language === "ar") return arabicCount(n, FORMS);
-  return n === 1 ? "1 form" : `${n.toLocaleString("en")} forms`;
+  return n === 1 ? "1 form" : `${formatEnNumber(n)} forms`;
 }
 
 /** Places a root search found: "42 places", "٤٢ موضعًا". */
 export function formatPlaces(n: number, language: Language): string {
   if (language === "ar") return arabicCount(n, OCCURRENCES);
-  return n === 1 ? "1 place" : `${n.toLocaleString("en")} places`;
+  return n === 1 ? "1 place" : `${formatEnNumber(n)} places`;
 }
 
 const JUZ: ArabicForms = { one: "جزء واحد", two: "جزآن", few: "أجزاء", many: "جزءًا" };
@@ -239,7 +246,7 @@ const JUZ: ArabicForms = { one: "جزء واحد", two: "جزآن", few: "أجز
 /** Whole juz: "1 juz", "3 juz", "جزآن", "٣ أجزاء". */
 export function formatJuz(n: number, language: Language): string {
   if (language === "ar") return arabicCount(n, JUZ);
-  return `${n.toLocaleString("en")} juz`;
+  return `${formatEnNumber(n)} juz`;
 }
 
 const POINTS: ArabicForms = { one: "نقطة واحدة", two: "نقطتان", few: "نقاط", many: "نقطة" };
@@ -247,13 +254,13 @@ const NOTES: ArabicForms = { one: "ملاحظة واحدة", two: "ملاحظت�
 
 export function formatNotes(n: number, language: Language): string {
   if (language === "ar") return arabicCount(n, NOTES);
-  return n === 1 ? "1 note" : `${n.toLocaleString("en")} notes`;
+  return n === 1 ? "1 note" : `${formatEnNumber(n)} notes`;
 }
 
 /** Board points: "1 point", "12 points", "نقطتان", "١٢ نقطة". */
 export function formatPoints(n: number, language: Language): string {
   if (language === "ar") return arabicCount(n, POINTS);
-  return n === 1 ? "1 point" : `${n.toLocaleString("en")} points`;
+  return n === 1 ? "1 point" : `${formatEnNumber(n)} points`;
 }
 
 const ARABIC_ORDINALS = ["الأول", "الثاني", "الثالث", "الرابع", "الخامس", "السادس", "السابع"] as const;
@@ -263,7 +270,7 @@ const ARABIC_ORDINALS = ["الأول", "الثاني", "الثالث", "الرا
  * الرابع), and the plain number in English ("Day 4"). Outside 1 to 7 Arabic uses the number.
  */
 export function formatOrdinalDay(n: number, language: Language): string {
-  if (language === "en") return n.toLocaleString("en");
+  if (language === "en") return formatEnNumber(n);
   return Number.isInteger(n) && n >= 1 && n <= 7 ? ARABIC_ORDINALS[n - 1] : toArabicNumber(n);
 }
 

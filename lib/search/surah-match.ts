@@ -27,6 +27,21 @@ export function surahTransliteration(surahNumber: number): string | null {
   return SURAH_TRANSLITERATIONS[surahNumber - 1] ?? null;
 }
 
+const FOLD_CACHE = new Map<string, string>();
+const FOLD_NO_ARTICLE_CACHE = new Map<string, string>();
+const ARABIC_SURAH_CACHE = new Map<string, string>();
+const ARABIC_SURAH_FOLDED_CACHE = new Map<string, string>();
+const MAX_SURAH_CACHE = 512;
+
+function cachedString(cache: Map<string, string>, key: string, compute: (k: string) => string): string {
+  const hit = cache.get(key);
+  if (hit !== undefined) return hit;
+  if (cache.size >= MAX_SURAH_CACHE) cache.clear();
+  const value = compute(key);
+  cache.set(key, value);
+  return value;
+}
+
 /** Folds spelling variants so "Yaseen", "Ya-Sin" and "yasin" compare equal. */
 function foldLatin(text: string): string {
   return text
@@ -48,32 +63,67 @@ function withoutArticle(name: string): string {
   return name.replace(/^(aal|a[lnrstdz]|ash|adh)[-\s]/i, "");
 }
 
+const FOLDED_TRANSLITERATIONS: readonly string[] = SURAH_TRANSLITERATIONS.map(foldLatin);
+const FOLDED_TRANSLITERATIONS_NO_ARTICLE: readonly string[] = SURAH_TRANSLITERATIONS.map((name) =>
+  foldLatin(withoutArticle(name)),
+);
+
+function cachedFoldLatin(text: string): string {
+  return cachedString(FOLD_CACHE, text, foldLatin);
+}
+
+function cachedFoldLatinNoArticle(text: string): string {
+  return cachedString(FOLD_NO_ARTICLE_CACHE, text, (s) => foldLatin(withoutArticle(s)));
+}
+
 export type SurahSearchFields = {
   number: number;
   name_arabic: string;
   name_english: string;
 };
 
+const ARABIC_DIGIT_RE = /[٠-٩]/g;
+const DIGITS_ONLY_RE = /^\d+$/;
+const HAS_ARABIC_RE = /[\u0600-\u06FF]/;
+
+function toAsciiDigits(text: string): string {
+  let hasArabicDigit = false;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code >= 0x0660 && code <= 0x0669) {
+      hasArabicDigit = true;
+      break;
+    }
+  }
+  if (!hasArabicDigit) return text;
+  return text.replace(ARABIC_DIGIT_RE, (d) => String(d.charCodeAt(0) - 0x0660));
+}
+
 /** Shared surah filter: number prefix, Arabic name, English meaning or transliteration. */
 export function matchesSurahQuery(surah: SurahSearchFields, rawQuery: string): boolean {
   const query = rawQuery.trim();
   if (!query) return true;
 
-  const digits = query.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
-  if (/^\d+$/.test(digits)) return String(surah.number).startsWith(digits);
+  const digits = toAsciiDigits(query);
+  if (DIGITS_ONLY_RE.test(digits)) return String(surah.number).startsWith(digits);
 
   const arabicQuery = normalizeArabicWord(query);
   if (arabicQuery) {
-    const name = normalizeArabicWord(surah.name_arabic);
+    const name = cachedString(ARABIC_SURAH_CACHE, surah.name_arabic, normalizeArabicWord);
+    if (name.includes(arabicQuery)) return true;
     const core = normalizeArabicCore(query);
-    return name.includes(arabicQuery) || (core.length > 0 && name.includes(core));
+    return core.length > 0 && name.includes(core);
   }
 
-  const latinQuery = foldLatin(withoutArticle(query));
+  const latinQuery = cachedFoldLatinNoArticle(query);
   if (!latinQuery) return false;
-  const transliteration = surahTransliteration(surah.number) ?? "";
-  const candidates = [surah.name_english, transliteration, withoutArticle(transliteration)];
-  return candidates.some((candidate) => candidate && foldLatin(candidate).includes(latinQuery));
+  const idx = surah.number - 1;
+  if (idx >= 0 && idx < FOLDED_TRANSLITERATIONS.length) {
+    if (FOLDED_TRANSLITERATIONS[idx].includes(latinQuery) || FOLDED_TRANSLITERATIONS_NO_ARTICLE[idx].includes(latinQuery)) {
+      return true;
+    }
+  }
+  return Boolean(surah.name_english && cachedFoldLatin(surah.name_english).includes(latinQuery));
 }
 
 function foldArabicSurahName(text: string): string {
@@ -89,16 +139,28 @@ export function exactSurahAliasMatches(surahs: readonly SurahSearchFields[], raw
   const query = rawQuery.trim().replace(/^(surah|sura|surat)\s+/i, "");
   if (!query) return [];
   const arabicQuery = foldArabicSurahName(query);
-  if (arabicQuery && /[\u0600-\u06FF]/.test(query)) {
-    return surahs.filter((surah) => foldArabicSurahName(surah.name_arabic) === arabicQuery).map((surah) => surah.number);
+  if (arabicQuery && HAS_ARABIC_RE.test(query)) {
+    const result: number[] = [];
+    for (const surah of surahs) {
+      if (cachedString(ARABIC_SURAH_FOLDED_CACHE, surah.name_arabic, foldArabicSurahName) === arabicQuery) {
+        result.push(surah.number);
+      }
+    }
+    return result;
   }
-  const latinQuery = foldLatin(withoutArticle(query));
+  const latinQuery = cachedFoldLatinNoArticle(query);
   if (!latinQuery) return [];
-  return surahs
-    .filter((surah) => {
-      const transliteration = surahTransliteration(surah.number) ?? "";
-      const candidates = [surah.name_english, withoutArticle(surah.name_english), transliteration, withoutArticle(transliteration)];
-      return candidates.some((candidate) => candidate && foldLatin(withoutArticle(candidate)) === latinQuery);
-    })
-    .map((surah) => surah.number);
+  const result: number[] = [];
+  for (const surah of surahs) {
+    const idx = surah.number - 1;
+    if (
+      (idx >= 0 &&
+        idx < FOLDED_TRANSLITERATIONS_NO_ARTICLE.length &&
+        FOLDED_TRANSLITERATIONS_NO_ARTICLE[idx] === latinQuery) ||
+      (surah.name_english && cachedFoldLatinNoArticle(surah.name_english) === latinQuery)
+    ) {
+      result.push(surah.number);
+    }
+  }
+  return result;
 }

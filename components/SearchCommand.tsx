@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef, useMemo } from "react";
+import { useContext, useEffect, useState, useCallback, useRef, useMemo } from "react";
 import {
   View,
   Text,
@@ -25,6 +25,7 @@ import { useOpenMushaf } from "@/lib/navigation/open-mushaf";
 import { loadMushafIndex, topmostAyahForPage } from "@/lib/mushaf/position";
 import { SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
 import { useWordInteraction } from "@/lib/word/context";
+import { WordActionsContext } from "@/lib/word/store";
 import { OverlayBody, OverlayHeader, ResponsiveSheet } from "@/components/ui/ResponsiveOverlay";
 
 import { groupRootResults, groupTextResults, type TextResult, type RootOccurrence, type LemmaGroup } from "@/lib/search/results";
@@ -86,14 +87,33 @@ interface SearchCommandProps {
   initialQuery?: string;
 }
 
-export function SearchCommand({ visible, onClose, onNavigateToAyah, initialQuery }: SearchCommandProps) {
+export function SearchCommand(props: SearchCommandProps) {
+  const actions = useContext(WordActionsContext);
+  if (actions) {
+    return <SearchCommandContent {...props} clearTooltip={actions.clearTooltip} closeDetail={actions.closeDetail} />;
+  }
+  return <SearchCommandContextBacked {...props} />;
+}
+
+function SearchCommandContextBacked(props: SearchCommandProps) {
+  const { clearTooltip, closeDetail } = useWordInteraction();
+  return <SearchCommandContent {...props} clearTooltip={clearTooltip} closeDetail={closeDetail} />;
+}
+
+function SearchCommandContent({
+  visible,
+  onClose,
+  onNavigateToAyah,
+  initialQuery,
+  clearTooltip,
+  closeDetail,
+}: SearchCommandProps & { clearTooltip: () => void; closeDetail: () => void }) {
   const db = useDatabase();
   const { isDark, isRTL } = useSettings();
   const language = isRTL ? "ar" : "en";
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const s = useStrings();
-  const { clearTooltip, closeDetail } = useWordInteraction();
   const openMushaf = useOpenMushaf();
 
   const [query, setQuery] = useState("");

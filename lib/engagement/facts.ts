@@ -7,7 +7,7 @@
  * Facts that need inputs no client has yet are taken as inputs instead: the month goal (WP-19),
  * a buddy's day (WP-21), heartbeats (WP-14), rest weekdays (WP-03) and the season (WP-12).
  */
-import { addDays, diffDays, startOfWeek, type LocalDate } from "@/lib/habit/dates";
+import { addDays, diffDays, parseDateDays, startOfWeek, type LocalDate } from "@/lib/habit/dates";
 import { graceState } from "@/lib/habit/grace";
 import { nextStreakMilestone } from "@/lib/habit/milestones";
 import type { WirdMinimum } from "@/lib/habit/minimum";
@@ -195,7 +195,7 @@ function latestReturnIn(
   let cursor = first;
   const countUncovered = (from: LocalDate, to: LocalDate) => {
     // Dates strictly between `from` and `to`, none of them stored.
-    const between = dayNumber(to) - dayNumber(from) - 1;
+    const between = parseDateDays(to) - parseDateDays(from) - 1;
     if (between <= 0) return 0;
     let count = 0;
     let date = addDays(from, 1);
@@ -245,7 +245,7 @@ function returnWeekDayIn(
   if (n === 0) return null;
   const windowStart = addDays(today, -(RETURN_WEEK - 1));
   const countUncovered = (from: LocalDate, to: LocalDate): number => {
-    const between = dayNumber(to) - dayNumber(from) - 1;
+    const between = parseDateDays(to) - parseDateDays(from) - 1;
     if (between <= 0) return 0;
     let count = 0;
     let date = addDays(from, 1);
@@ -427,6 +427,12 @@ export type FactsInput = Readonly<{
    * projection, D-05). Left out, the facts walk the days.
    */
   grace?: Readonly<{ held: number; nextGraceIn: number }>;
+  /**
+   * Pre-summarized settled history before a cut date, plus only the window days from that cut onward.
+   * Lets callers (like the 14-day planner) avoid re-scanning hundreds of historical days per slot.
+   */
+  earlierHistory?: EarlierFactsHistory;
+  windowDays?: readonly HabitDay[];
 }>;
 
 export type Target = "today" | "yesterday";
@@ -506,21 +512,217 @@ export function afterDeadlineOf(streak: number, graceHeld: number): AfterDeadlin
   return streak >= HOLD_FROM ? "hold" : "restart";
 }
 
-const DAY_MS = 86_400_000;
+type Run = Readonly<{ start: LocalDate; last: LocalDate; length: number; allPractised: boolean }>;
 
-/** Day numbers by date, kept across calls: the planner reads the same years of dates many times. */
-const DAY_NUMBERS = new Map<LocalDate, number>();
+/** Pre-summarized settled history strictly before `cut`, reused across multi-day projections. */
+export type EarlierFactsHistory = Readonly<{
+  cut: LocalDate;
+  dayMap: DayMap;
+  dates: readonly LocalDate[];
+  firstDate: LocalDate | null;
+  completedRuns: readonly Run[];
+  openRun: Readonly<{
+    start: LocalDate;
+    last: LocalDate;
+    lastNumber: number;
+    length: number;
+    allPractised: boolean;
+    rules: ReturnType<typeof rulesOfRun>;
+  }> | null;
+  longestCompleted: number;
+  lifetime: number;
+}>;
 
-function dayNumber(date: LocalDate): number {
-  let number = DAY_NUMBERS.get(date);
-  if (number === undefined) {
-    number = Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10))) / DAY_MS;
-    DAY_NUMBERS.set(date, number);
-  }
-  return number;
+/** Overlay DayMap that reads `windowMap` first and falls back to `baseMap` without copying `baseMap`. */
+export function overlayDayMap(baseMap: DayMap, windowDays: readonly HabitDay[]): DayMap {
+  const windowMap = toDayMap(windowDays);
+  return {
+    get: (date: LocalDate) => windowMap.get(date) ?? baseMap.get(date),
+    has: (date: LocalDate) => windowMap.has(date) || baseMap.has(date),
+    get size() {
+      let extra = 0;
+      for (const k of windowMap.keys()) if (!baseMap.has(k)) extra += 1;
+      return baseMap.size + extra;
+    },
+    forEach(cb: (value: HabitDay, key: LocalDate, map: ReadonlyMap<LocalDate, HabitDay>) => void, thisArg?: unknown) {
+      for (const [k, v] of this.entries()) cb.call(thisArg, v, k, this);
+    },
+    *entries(): MapIterator<[LocalDate, HabitDay]> {
+      for (const [k, v] of baseMap) {
+        if (!windowMap.has(k)) yield [k, v];
+      }
+      for (const entry of windowMap) yield entry;
+    },
+    *keys(): MapIterator<LocalDate> {
+      for (const k of baseMap.keys()) {
+        if (!windowMap.has(k)) yield k;
+      }
+      for (const k of windowMap.keys()) yield k;
+    },
+    *values(): MapIterator<HabitDay> {
+      for (const [k, v] of baseMap) {
+        if (!windowMap.has(k)) yield v;
+      }
+      for (const v of windowMap.values()) yield v;
+    },
+    [Symbol.iterator](): MapIterator<[LocalDate, HabitDay]> {
+      return this.entries();
+    },
+  };
 }
 
-type Run = Readonly<{ start: LocalDate; last: LocalDate; length: number; allPractised: boolean }>;
+/**
+ * Summarize settled days strictly before `cut` once so multi-instant callers (such as the 14-day
+ * notification planner) only walk the small projection window per slot.
+ */
+export function summarizeFactsHistory(
+  earlierSettledDays: readonly HabitDay[],
+  cut: LocalDate,
+  rules: HabitRules,
+): EarlierFactsHistory {
+  const dayMap = toDayMap(earlierSettledDays);
+  const dates: LocalDate[] = [];
+  for (let i = 0; i < earlierSettledDays.length; i++) {
+    const d = earlierSettledDays[i].localDate;
+    if (d < cut) dates.push(d);
+  }
+  // Input from HabitProjector.earlierSettledDays is already sorted and unique, check in O(N).
+  let sorted = true;
+  for (let i = 1; i < dates.length; i++) {
+    if (dates[i] <= dates[i - 1]) {
+      sorted = false;
+      break;
+    }
+  }
+  const uniqueDates = sorted ? dates : [...new Set(dates)].sort();
+
+  const completedRuns: Run[] = [];
+  let longestCompleted = 0;
+  let lifetime = 0;
+  let start: LocalDate | null = null;
+  let last: LocalDate | null = null;
+  let length = 0;
+  let allPractised = true;
+  let previous = Number.NaN;
+  let runRules = rulesOfRun(cut, rules);
+  for (let i = 0; i < uniqueDates.length; i++) {
+    const date = uniqueDates[i];
+    const number = parseDateDays(date);
+    const day = dayMap.get(date)!;
+    if (number - previous !== 1) {
+      if (start !== null && last !== null) {
+        completedRuns.push({ start, last, length, allPractised });
+        if (length > longestCompleted) longestCompleted = length;
+      }
+      start = date;
+      length = 0;
+      allPractised = true;
+      runRules = rulesOfRun(date, rules);
+    }
+    if (day.status !== "done") allPractised = false;
+    if (countsTowardLength(day.status, runRules)) length += 1;
+    if (isWirdDay(day)) lifetime += 1;
+    last = date;
+    previous = number;
+  }
+  const openRun =
+    start !== null && last !== null
+      ? { start, last, lastNumber: previous, length, allPractised, rules: runRules }
+      : null;
+  return {
+    cut,
+    dayMap,
+    dates: uniqueDates,
+    firstDate: uniqueDates.length > 0 ? uniqueDates[0] : null,
+    completedRuns,
+    openRun,
+    longestCompleted,
+    lifetime,
+  };
+}
+
+function historyFromEarlier(
+  earlier: EarlierFactsHistory,
+  windowDays: readonly HabitDay[],
+  today: LocalDate,
+  rules: HabitRules,
+): {
+  dates: LocalDate[];
+  runs: Run[];
+  longest: number;
+  lifetime: number;
+  lifetimeBefore: number;
+} {
+  const yesterday = addDays(today, -1);
+  // Window days are small (~8-22) and sorted; extract those <= today.
+  const winDays: HabitDay[] = [];
+  for (let i = 0; i < windowDays.length; i++) {
+    const day = windowDays[i];
+    if (day.localDate >= earlier.cut && day.localDate <= today) winDays.push(day);
+  }
+  let winSorted = true;
+  for (let i = 1; i < winDays.length; i++) {
+    if (winDays[i].localDate < winDays[i - 1].localDate) {
+      winSorted = false;
+      break;
+    }
+  }
+  if (!winSorted) winDays.sort((a, b) => (a.localDate < b.localDate ? -1 : a.localDate > b.localDate ? 1 : 0));
+
+  const runs: Run[] = [...earlier.completedRuns];
+  let longest = earlier.longestCompleted;
+  let lifetime = earlier.lifetime;
+  let lifetimeBefore = earlier.lifetime;
+  if (yesterday < earlier.cut) {
+    lifetimeBefore = 0;
+    for (let i = 0; i < earlier.dates.length; i++) {
+      const d = earlier.dates[i];
+      if (d > yesterday) break;
+      if (isWirdDay(earlier.dayMap.get(d))) lifetimeBefore += 1;
+    }
+  }
+
+  let start: LocalDate | null = earlier.openRun?.start ?? null;
+  let last: LocalDate | null = earlier.openRun?.last ?? null;
+  let length = earlier.openRun?.length ?? 0;
+  let allPractised = earlier.openRun?.allPractised ?? true;
+  let previous = earlier.openRun?.lastNumber ?? Number.NaN;
+  let runRules = earlier.openRun?.rules ?? rulesOfRun(today, rules);
+
+  const dates = new Array<LocalDate>(earlier.dates.length + winDays.length);
+  for (let i = 0; i < earlier.dates.length; i++) dates[i] = earlier.dates[i];
+  let dateOut = earlier.dates.length;
+
+  for (let i = 0; i < winDays.length; i++) {
+    const day = winDays[i];
+    const date = day.localDate;
+    dates[dateOut++] = date;
+    const number = parseDateDays(date);
+    if (number - previous !== 1) {
+      if (start !== null && last !== null) {
+        runs.push({ start, last, length, allPractised });
+        if (length > longest) longest = length;
+      }
+      start = date;
+      length = 0;
+      allPractised = true;
+      runRules = rulesOfRun(date, rules);
+    }
+    if (day.status !== "done") allPractised = false;
+    if (countsTowardLength(day.status, runRules)) length += 1;
+    if (isWirdDay(day)) {
+      lifetime += 1;
+      if (date <= yesterday) lifetimeBefore += 1;
+    }
+    last = date;
+    previous = number;
+  }
+  if (start !== null && last !== null) {
+    runs.push({ start, last, length, allPractised });
+    if (length > longest) longest = length;
+  }
+  return { dates, runs, longest, lifetime, lifetimeBefore };
+}
 
 /**
  * One pass over the days through `today`: every run of consecutive covered days with its length
@@ -542,6 +744,7 @@ function historyOf(
   const dates = sortedDatesThrough(days, today);
   const yesterday = addDays(today, -1);
   const runs: Run[] = [];
+  let longest = 0;
   let lifetime = 0;
   let lifetimeBefore = 0;
   let start: LocalDate | null = null;
@@ -550,11 +753,15 @@ function historyOf(
   let allPractised = true;
   let previous = Number.NaN;
   let runRules = rulesOfRun(today, rules);
-  for (const date of dates) {
-    const number = dayNumber(date);
+  for (let i = 0; i < dates.length; i++) {
+    const date = dates[i];
+    const number = parseDateDays(date);
     const day = days.get(date)!;
     if (number - previous !== 1) {
-      if (start !== null && last !== null) runs.push({ start, last, length, allPractised });
+      if (start !== null && last !== null) {
+        runs.push({ start, last, length, allPractised });
+        if (length > longest) longest = length;
+      }
       start = date;
       length = 0;
       allPractised = true;
@@ -569,8 +776,11 @@ function historyOf(
     last = date;
     previous = number;
   }
-  if (start !== null && last !== null) runs.push({ start, last, length, allPractised });
-  return { dates, runs, longest: runs.reduce((max, run) => Math.max(max, run.length), 0), lifetime, lifetimeBefore };
+  if (start !== null && last !== null) {
+    runs.push({ start, last, length, allPractised });
+    if (length > longest) longest = length;
+  }
+  return { dates, runs, longest, lifetime, lifetimeBefore };
 }
 
 /**
@@ -588,13 +798,23 @@ function bestNotJustEndedOf(runs: readonly Run[], longest: number, snapshot: Hab
 export function deriveFacts(input: FactsInput): EngagementFacts {
   const { snapshot, rules, profile } = input;
   const today = snapshot.today;
-  const days: DayMap = toDayMap(input.days);
   const yesterday = addDays(today, -1);
   const child = profile === "child";
 
-  const history = historyOf(days, today, rules);
+  const useEarlier = input.earlierHistory !== undefined && input.windowDays !== undefined && today >= input.earlierHistory.cut;
+  const days: DayMap = useEarlier
+    ? overlayDayMap(input.earlierHistory!.dayMap, input.windowDays!)
+    : toDayMap(input.days);
+  const history = useEarlier
+    ? historyFromEarlier(input.earlierHistory!, input.windowDays!, today, rules)
+    : historyOf(days, today, rules);
   const { lifetime, lifetimeBefore } = history;
-  const setup = planStartOf(input.setupDate, input.days) ?? today;
+  const setup = useEarlier
+    ? (input.setupDate ??
+        input.earlierHistory!.firstDate ??
+        (input.windowDays!.length > 0 ? input.windowDays![0].localDate : null) ??
+        today)
+    : (planStartOf(input.setupDate, input.days) ?? today);
   const withinSetup = diffDays(setup, today) <= FIRST_WEEK_SETUP_DAYS;
   const firstWeekDay = withinSetup && lifetime >= 1 && lifetime <= FIRST_WEEK_DAYS ? lifetime : null;
   const firstWeekEvening = withinSetup && lifetimeBefore >= 1 && lifetimeBefore <= FIRST_WEEK_DAYS - 1;

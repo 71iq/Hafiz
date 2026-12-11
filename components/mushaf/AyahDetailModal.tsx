@@ -110,7 +110,12 @@ function canShareText() {
   return typeof navigator !== "undefined" && typeof (navigator as { share?: unknown }).share === "function";
 }
 
-export function AyahDetailModal({ target, onClose, onNavigate, initialTab = "tafsir" }: Props) {
+export function AyahDetailModal(props: Props) {
+  if (!props.target) return null;
+  return <AyahDetailModalOpen {...props} />;
+}
+
+function AyahDetailModalOpen({ target, onClose, onNavigate, initialTab = "tafsir" }: Props) {
   const db = useDatabase();
   const s = useStrings();
   const { width, height } = useWindowDimensions();

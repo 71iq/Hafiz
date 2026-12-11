@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef, useMemo, memo } from "react";
+import { useContext, useEffect, useState, useCallback, useRef, useMemo, useSyncExternalStore, memo } from "react";
 import {
   ActivityIndicator,
   View,
@@ -22,6 +22,9 @@ import { TooltipBubble } from "@/components/mushaf/ReaderToolbar";
 import { formatAyahRef } from "@/lib/arabic";
 import { useQuranPageFontReady } from "@/lib/fonts/use-quran-page-font";
 import { useSelection } from "@/lib/selection/context";
+import { SelectionStoreContext, type SelectionStore } from "@/lib/selection/store";
+import type { HighlightEntry } from "@/lib/selection/types";
+import { AyahAudioStoreContext, IDLE_AYAH_AUDIO_STATE, type AyahAudioState, type AyahAudioStore } from "@/lib/audio/ayah-audio-store";
 import { WordToken } from "./WordToken";
 import { AyahWordText } from "./WordSpan";
 import { AyahReadout } from "./AyahReadout";
@@ -80,7 +83,122 @@ type Props = {
   highlightedWordPos?: number | null;
 };
 
-function AyahBlockInner({
+type AyahBlockResolvedBindings = {
+  bookmarked: boolean;
+  highlightColor: string | undefined;
+  getWordHighlightColor: (wordPos: number) => string | undefined;
+  showToast: (msg: string) => void;
+  refreshBookmarks: () => Promise<void>;
+  selectAyah: (surah: number, ayah: number) => void;
+  audioState: AyahAudioState;
+  toggleAyah: (surah: number, ayah: number, recitationId?: number) => Promise<{
+    ok: boolean;
+    code?: string;
+    failure?: "offline" | "unavailable" | "playback" | "busy";
+  }>;
+};
+
+function AyahBlockStoreBacked({
+  props,
+  recitationId,
+  audioStore,
+  selectionStore,
+}: {
+  props: Props;
+  recitationId: number;
+  audioStore: AyahAudioStore;
+  selectionStore: SelectionStore;
+}) {
+  const { surah, ayah } = props;
+  const bookmarked = useSyncExternalStore(
+    selectionStore.subscribeBookmarks,
+    () => selectionStore.isBookmarked(surah, ayah),
+    () => false,
+  );
+  const highlightEntries = useSyncExternalStore<readonly HighlightEntry[] | undefined>(
+    selectionStore.subscribeHighlights,
+    () => selectionStore.getAyahHighlights(surah, ayah),
+    () => undefined,
+  );
+  const audioState = useSyncExternalStore(
+    audioStore.subscribe,
+    () => audioStore.getAyahState(surah, ayah, recitationId),
+    () => IDLE_AYAH_AUDIO_STATE,
+  );
+
+  const highlightColor = useMemo(
+    () => highlightEntries?.find((entry) => entry.wordStart === null && entry.wordEnd === null)?.color,
+    [highlightEntries],
+  );
+  const getWordHighlightColor = useCallback(
+    (wordPos: number): string | undefined =>
+      highlightEntries?.find(
+        (entry) =>
+          entry.wordStart !== null &&
+          entry.wordEnd !== null &&
+          wordPos >= entry.wordStart &&
+          wordPos <= entry.wordEnd,
+      )?.color,
+    [highlightEntries],
+  );
+
+  return (
+    <AyahBlockContent
+      {...props}
+      bookmarked={bookmarked}
+      highlightColor={highlightColor}
+      getWordHighlightColor={getWordHighlightColor}
+      showToast={selectionStore.showToast}
+      refreshBookmarks={selectionStore.refreshBookmarks}
+      selectAyah={selectionStore.selectAyah}
+      audioState={audioState}
+      toggleAyah={audioStore.toggleAyah}
+    />
+  );
+}
+
+function AyahBlockContextBacked({ props, recitationId }: { props: Props; recitationId: number }) {
+  const { surah, ayah } = props;
+  const { isBookmarked, getHighlightColor, getWordHighlightColor, showToast, refreshBookmarks, selectAyah } =
+    useSelection();
+  const { getAyahState, toggleAyah } = useAyahAudio();
+  const wordHighlight = useCallback(
+    (wordPos: number) => getWordHighlightColor(surah, ayah, wordPos),
+    [ayah, getWordHighlightColor, surah],
+  );
+  return (
+    <AyahBlockContent
+      {...props}
+      bookmarked={isBookmarked(surah, ayah)}
+      highlightColor={getHighlightColor(surah, ayah)}
+      getWordHighlightColor={wordHighlight}
+      showToast={showToast}
+      refreshBookmarks={refreshBookmarks}
+      selectAyah={selectAyah}
+      audioState={getAyahState(surah, ayah, recitationId)}
+      toggleAyah={toggleAyah}
+    />
+  );
+}
+
+function AyahBlockInner(props: Props) {
+  const { recitationId } = useSettings();
+  const audioStore = useContext(AyahAudioStoreContext);
+  const selectionStore = useContext(SelectionStoreContext);
+  if (audioStore && selectionStore) {
+    return (
+      <AyahBlockStoreBacked
+        props={props}
+        recitationId={recitationId}
+        audioStore={audioStore}
+        selectionStore={selectionStore}
+      />
+    );
+  }
+  return <AyahBlockContextBacked props={props} recitationId={recitationId} />;
+}
+
+function AyahBlockContent({
   surah,
   ayah,
   text,
@@ -93,7 +211,15 @@ function AyahBlockInner({
   onRevealChange,
   highlighted = false,
   highlightedWordPos = null,
-}: Props) {
+  bookmarked,
+  highlightColor,
+  getWordHighlightColor,
+  showToast,
+  refreshBookmarks,
+  selectAyah,
+  audioState,
+  toggleAyah,
+}: Props & AyahBlockResolvedBindings) {
   const { width } = useWindowDimensions();
   const isPhone = width < SIDEBAR_BREAKPOINT;
   const db = useDatabase();
@@ -111,12 +237,9 @@ function AyahBlockInner({
     isLoaded: settingsLoaded,
   } = useSettings();
   const s = useStrings();
-  const { isBookmarked, getHighlightColor, getWordHighlightColor, showToast, refreshBookmarks, selectAyah } =
-    useSelection();
   const isWeakSpot = useWeakSpotMarker();
   // MUT-02: the page's marks are read once for every block on that page, once the setting is known.
   const similarMarked = useSimilarMarks(db, v2Page, settingsLoaded && markSimilarVerses).has(`${surah}:${ayah}`);
-  const { getAyahState, toggleAyah } = useAyahAudio();
 
   const fontVisible = useQuranPageFontReady(quranFontStyle, v2Page);
   // FlashList reuses a block for another ayah; recycling state resets with the ayah, so an open
@@ -155,10 +278,19 @@ function AyahBlockInner({
     };
   }, [text]);
 
-  const openDetail = useCallback((tab: AyahDetailTabKey) => {
-    setDetailTab(tab);
-    setDetailOpen(true);
-  }, []);
+  const openDetail = useCallback(
+    (tab: AyahDetailTabKey) => {
+      setDetailTab(tab);
+      setDetailOpen(true);
+    },
+    [setDetailOpen],
+  );
+  const closeDetail = useCallback(() => {
+    setDetailOpen(false);
+  }, [setDetailOpen]);
+  const openSimilar = useCallback(() => {
+    openDetail("similar");
+  }, [openDetail]);
 
   const handleReveal = useCallback(() => {
     if (hideMode) onRevealChange?.(surah, ayah, true, v2Page);
@@ -176,8 +308,6 @@ function AyahBlockInner({
     effectiveTheme,
     quranMarkerStyle,
   );
-  const bookmarked = isBookmarked(surah, ayah);
-  const highlightColor = getHighlightColor(surah, ayah);
   const highlightBoxStyle = highlightColor
     ? { backgroundColor: highlightColor + "20", borderRadius: 8, paddingHorizontal: 4, paddingVertical: 2 }
     : undefined;
@@ -298,7 +428,6 @@ function AyahBlockInner({
   }, [ayah, recitationId, showToast, s, surah, toggleAyah]);
 
   const iconColor = isDark ? "#a3a3a3" : "#8B8178";
-  const audioState = getAyahState(surah, ayah, recitationId);
   const audioIconColor = audioState.active ? "#0d9488" : iconColor;
 
   return (
@@ -359,6 +488,7 @@ function AyahBlockInner({
           </Pressable>
           {isRecitationEnabled() && (
             <ActionIcon
+              isDark={isDark}
               icon={
                 audioState.loading ? (
                   <ActivityIndicator size="small" color={audioIconColor} />
@@ -374,6 +504,7 @@ function AyahBlockInner({
             />
           )}
           <ActionIcon
+            isDark={isDark}
             icon={
               shareBusy ? <ActivityIndicator size="small" color={iconColor} /> : <Share2 size={15} color={iconColor} />
             }
@@ -388,10 +519,11 @@ function AyahBlockInner({
             <SimilarVerseButton
               label={interpolate(s.hifzSimilarMarker, { ref: formatAyahRef(isRTL, surah, ayah) })}
               isDark={isDark}
-              onPress={() => openDetail("similar")}
+              onPress={openSimilar}
             />
           ) : null}
           <ActionIcon
+            isDark={isDark}
             icon={
               bookmarkBusy ? (
                 <ActivityIndicator size="small" color={iconColor} />
@@ -479,7 +611,7 @@ function AyahBlockInner({
                 alignSelf: "stretch",
                 ...highlightBoxStyle,
               }}
-              wordHighlightColor={(wordPos) => getWordHighlightColor(surah, ayah, wordPos)}
+              wordHighlightColor={getWordHighlightColor}
               wordArrivalWash={(wordPos) => (highlightedWordPos === wordPos ? arrivalWashColor : undefined)}
               wordWeakSpot={(wordPos) => isWeakSpot(surah, ayah, wordPos)}
             />
@@ -513,7 +645,7 @@ function AyahBlockInner({
                     ayah={ayah}
                     wordPos={wordPos}
                     v2Page={v2Page}
-                    highlightColor={getWordHighlightColor(surah, ayah, wordPos)}
+                    highlightColor={getWordHighlightColor(wordPos)}
                     arrivalWash={highlightedWordPos === wordPos ? arrivalWashColor : undefined}
                     weakSpot={isWeakSpot(surah, ayah, wordPos)}
                   />
@@ -631,11 +763,13 @@ function AyahBlockInner({
           ))}
         </ScrollView>
       </View>
-      <AyahDetailModal
-        target={detailOpen ? { surah, ayah } : null}
-        onClose={() => setDetailOpen(false)}
-        initialTab={detailTab}
-      />
+      {detailOpen ? (
+        <AyahDetailModal
+          target={{ surah, ayah }}
+          onClose={closeDetail}
+          initialTab={detailTab}
+        />
+      ) : null}
     </View>
   );
 }
@@ -643,17 +777,18 @@ function AyahBlockInner({
 export const AyahBlock = memo(AyahBlockInner);
 
 function ActionIcon({
+  isDark,
   icon,
   onPress,
   disabled = false,
   accessibilityLabel,
 }: {
+  isDark: boolean;
   icon: React.ReactNode;
   onPress: () => void;
   disabled?: boolean;
   accessibilityLabel?: string;
 }) {
-  const { isDark } = useSettings();
   const [tooltip, setTooltip] = useState(false);
   // Web shows the icon's name on hover or keyboard focus, as the reader toolbar does.
   const webTooltipProps =

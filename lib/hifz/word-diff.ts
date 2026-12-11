@@ -185,22 +185,34 @@ export function endsAs(words: readonly string[], ayah: readonly string[]): boole
 
 /** For each word of `a`, whether it is in a longest common subsequence of `a` and `b`. */
 function commonSubsequence(a: readonly string[], b: readonly string[]): boolean[] {
-  // lengths[i][j]: the longest common subsequence of a[i..] and b[j..].
-  const lengths: number[][] = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
-  for (let i = a.length - 1; i >= 0; i -= 1) {
-    for (let j = b.length - 1; j >= 0; j -= 1) {
-      lengths[i][j] = a[i] === b[j] ? lengths[i + 1][j + 1] + 1 : Math.max(lengths[i + 1][j], lengths[i][j + 1]);
+  const m = a.length;
+  const n = b.length;
+  const cols = n + 1;
+  // Flat typed array avoids m+1 nested JS array allocations and improves cache locality.
+  const lengths = new Int32Array((m + 1) * cols);
+  for (let i = m - 1; i >= 0; i -= 1) {
+    const row = i * cols;
+    const nextRow = row + cols;
+    const ai = a[i];
+    for (let j = n - 1; j >= 0; j -= 1) {
+      if (ai === b[j]) {
+        lengths[row + j] = lengths[nextRow + j + 1] + 1;
+      } else {
+        const down = lengths[nextRow + j];
+        const right = lengths[row + j + 1];
+        lengths[row + j] = down >= right ? down : right;
+      }
     }
   }
-  const inCommon = a.map(() => false);
+  const inCommon = new Array<boolean>(m).fill(false);
   let i = 0;
   let j = 0;
-  while (i < a.length && j < b.length) {
+  while (i < m && j < n) {
     if (a[i] === b[j]) {
       inCommon[i] = true;
       i += 1;
       j += 1;
-    } else if (lengths[i + 1][j] >= lengths[i][j + 1]) {
+    } else if (lengths[(i + 1) * cols + j] >= lengths[i * cols + j + 1]) {
       i += 1;
     } else {
       j += 1;
@@ -229,17 +241,25 @@ export function ayahSpanIn(
   let best: { first: number; last: number; overlap: number; hasStart: boolean; hasEnd: boolean } | null = null;
   let tied = false;
   // Each alignment of the ayah against the passage: `offset` is where its first word would fall.
+  const minOverlap = Math.min(3, own.length);
   for (let offset = 1 - own.length; offset < text.length; offset += 1) {
     const from = Math.max(0, offset);
     const to = Math.min(text.length, offset + own.length);
     const overlap = to - from;
-    if (overlap < Math.min(3, own.length)) continue;
-    let mismatches = 0;
-    for (let at = from; at < to; at += 1) if (text[at].key !== own[at - offset]) mismatches += 1;
-    if (mismatches > (overlap >= 6 ? 1 : 0)) continue;
+    if (overlap < minOverlap) continue;
     // A cut ayah must reach the passage's edge; otherwise its missing words would be showing.
     if (offset < 0 && from !== 0) continue;
     if (offset + own.length > text.length && to !== text.length) continue;
+    if (best !== null && overlap < best.overlap) continue;
+    const maxMismatches = overlap >= 6 ? 1 : 0;
+    let mismatches = 0;
+    for (let at = from; at < to; at += 1) {
+      if (text[at].key !== own[at - offset]) {
+        mismatches += 1;
+        if (mismatches > maxMismatches) break;
+      }
+    }
+    if (mismatches > maxMismatches) continue;
     if (best === null || overlap > best.overlap) {
       best = {
         first: text[from].index,

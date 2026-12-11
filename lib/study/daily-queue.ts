@@ -133,7 +133,7 @@ type DeckQueue = {
 };
 
 const isLearning = (row: StudyCardRow) => row.state === 1 || row.state === 3;
-const byDue = (a: DailyQueueItem, b: DailyQueueItem) => a.card.due.localeCompare(b.card.due);
+const byDue = (a: DailyQueueItem, b: DailyQueueItem) => (a.card.due < b.card.due ? -1 : a.card.due > b.card.due ? 1 : 0);
 
 /**
  * One deck's cards for today under its own limits, in the daily order: cards on a learning step,
@@ -171,7 +171,7 @@ async function deckQueue(db: AppDatabase, deckId: string, now = new Date()): Pro
   const fresh = [
     ...rows
       .filter((row) => row.state === 0)
-      .sort((a, b) => a.created_at.localeCompare(b.created_at))
+      .sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0))
       .map((row) => item(row)),
     ...virtualRows.map((row) => item(row, true)),
   ].slice(0, newCardsLimit);
