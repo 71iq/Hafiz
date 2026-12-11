@@ -1,32 +1,38 @@
 import { defineConfig, devices } from "@playwright/test";
 import fs from "node:fs";
 
+const isCI = Boolean(process.env.CI);
+const parsedWorkers = Number.parseInt(process.env.PLAYWRIGHT_WORKERS ?? "", 10);
+const workers = Number.isFinite(parsedWorkers) && parsedWorkers >= 1 ? parsedWorkers : isCI ? 2 : 1;
 const port = Number(process.env.PLAYWRIGHT_PORT ?? 8099);
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? `http://localhost:${port}`;
 const chromiumChannel =
-  process.env.PLAYWRIGHT_CHROMIUM_CHANNEL ??
-  (!process.env.CI && fs.existsSync("/usr/bin/google-chrome") ? "chrome" : undefined);
+  process.env.PLAYWRIGHT_CHROMIUM_CHANNEL ?? (!isCI && fs.existsSync("/usr/bin/google-chrome") ? "chrome" : undefined);
 const chromiumUse = chromiumChannel ? { channel: chromiumChannel } : {};
 
 export default defineConfig({
   testDir: "./tests/e2e",
-  fullyParallel: false,
-  workers: 1,
+  forbidOnly: isCI,
+  fullyParallel: isCI,
+  retries: isCI ? 1 : 0,
+  workers,
   timeout: 120_000,
   expect: {
     timeout: 20_000,
   },
   outputDir: "test-results/playwright/artifacts",
-  reporter: [
-    ["list"],
-    ["json", { outputFile: "test-results/playwright/results.json" }],
-    ["html", { outputFolder: "test-results/playwright/html", open: "never" }],
-  ],
+  reporter: isCI
+    ? [["github"], ["list"], ["json", { outputFile: "test-results/playwright/results.json" }]]
+    : [
+        ["list"],
+        ["json", { outputFile: "test-results/playwright/results.json" }],
+        ["html", { outputFolder: "test-results/playwright/html", open: "never" }],
+      ],
   use: {
     baseURL,
     actionTimeout: 20_000,
     navigationTimeout: 120_000,
-    trace: "retain-on-failure",
+    trace: isCI ? "on-first-retry" : "retain-on-failure",
     screenshot: "only-on-failure",
     video: "off",
   },
@@ -34,7 +40,7 @@ export default defineConfig({
     command: `node scripts/serve-dist.mjs ${port}`,
     url: baseURL,
     timeout: 30_000,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: !isCI,
   },
   projects: [
     {

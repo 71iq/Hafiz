@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Static checks & infra contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Install dependencies
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          npm run postinstall
+      - name: Run static checks and infra validations
+        run: |
+          set -euo pipefail
+          git diff --check
+          python3 scripts/test-web-release.py
+          python3 -m py_compile deploy/hetzner/promote.py deploy/hetzner/receive.py scripts/package-web-release.py
+          bash -n deploy/hetzner/backup.sh deploy/hetzner/health.sh deploy/hetzner/webpush.sh deploy/hetzner/hafiz-compose scripts/release-android.sh
+          npm run check
+
+  unit:
+    name: Unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Cache Jest transform cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/hafiz-jest
+          key: jest-${{ runner.os }}-${{ hashFiles('package-lock.json', 'jest.config.js', 'babel.config.js') }}
+          restore-keys: |
+            jest-${{ runner.os }}-
+      - name: Install dependencies
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          npm run postinstall
+      - name: Run unit test suite
+        run: npm run test:unit -- --cacheDirectory "$HOME/.cache/hafiz-jest"

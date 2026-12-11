@@ -178,6 +178,24 @@ class ExpansionAndManifestTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             promote.verify_runtime(self.runtime, "b" * 40)
 
+    def test_parallel_verify_accepts_and_rejects_mismatch(self):
+        assets = self.runtime / "dist" / "assets"
+        assets.mkdir()
+        names = ["dist/__release.json", "dist/NOTICE.md", "dist/index.html"]
+        for i in range(20):
+            rel = f"dist/assets/chunk-{i}.js"
+            (self.runtime / rel).write_bytes(f"console.log({i});\n".encode())
+            names.append(rel)
+        manifest = "".join(
+            f"{hashlib.sha256((self.runtime / name).read_bytes()).hexdigest()}  {name}\n"
+            for name in sorted(names)
+        )
+        (self.runtime / "SHA256SUMS").write_text(manifest)
+        promote.verify_runtime(self.runtime, COMMIT)
+        (self.runtime / "dist/assets/chunk-17.js").write_bytes(b"tampered")
+        with self.assertRaises(ValueError):
+            promote.verify_runtime(self.runtime, COMMIT)
+
 
 def blob_id(data):
     return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
@@ -298,6 +316,7 @@ class DatabaseOutputTests(unittest.TestCase):
             [log] = list((records / "migrations").iterdir())
             self.assertIn(b"someone@example.com", log.read_bytes())
             self.assertEqual(stat_mode(records / "migrations"), 0o700)
+            self.assertEqual(stat_mode(log), 0o600)
         finally:
             promote.MIGRATION_RECORDS, promote.subprocess.run = saved_records, saved_run
             shutil.rmtree(records)

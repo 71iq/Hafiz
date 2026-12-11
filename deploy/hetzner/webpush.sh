@@ -5,7 +5,7 @@
 # key and the anon key are passed to curl on standard input, so neither shows in the process list.
 # Until an administrator sets WEB_PUSH_SERVER_KEY in /etc/hafiz/functions.env this does nothing.
 set -euo pipefail
-read_value() { sed -n "s/^$1=//p" "$2" | tail -n 1; }
+read_value() { sed -n "s/^$1=//p" "$2" | tr -d '\r' | tail -n 1; }
 server_key="$(read_value WEB_PUSH_SERVER_KEY /etc/hafiz/functions.env)"
 anon_key="$(read_value ANON_KEY /etc/hafiz/supabase.env)"
 if [[ -z $server_key || -z $anon_key ]]; then
@@ -18,6 +18,7 @@ request = "POST"
 fail
 silent
 show-error
+connect-timeout = 10
 max-time = 140
 output = "/dev/null"
 header = "apikey: ${anon_key}"

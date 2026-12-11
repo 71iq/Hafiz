@@ -35,43 +35,133 @@ jobs:
         with:
           ref: main
           persist-credentials: false
+      - name: Check whether main has moved ahead
+        id: revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release_sha=$(git rev-parse HEAD)
+          current_sha=$(gh api "repos/${{ github.repository }}/git/ref/heads/main" --jq .object.sha)
+          echo "release_sha=$release_sha" >> "$GITHUB_OUTPUT"
+          if [ "$release_sha" != "$current_sha" ]; then
+            echo 'A newer main revision is already queued; skipping build for superseded commit.'
+            echo "superseded=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "superseded=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: steps.revision.outputs.superseded != 'true'
         with:
           node-version: "24"
           cache: npm
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Cache Playwright browser
+        if: steps.revision.outputs.superseded != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            playwright-${{ runner.os }}-
+      - name: Cache compressed Quran DB and tafsir datasets
+        id: web-data-cache
+        if: steps.revision.outputs.superseded != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ~/.cache/ms-playwright
             ~/.cache/hafiz-web-db-gz
-          key: web-tools-${{ runner.os }}-${{ hashFiles('package-lock.json', 'assets/data/quran.db') }}
+            public/data/tafsir-sources
+          key: web-data-gz-${{ runner.os }}-node24-${{ hashFiles('assets/data/quran.db', 'assets/data/tafsir-sources/**/*.json') }}
+      - name: Cache Jest transform cache
+        if: steps.revision.outputs.superseded != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/hafiz-jest
+          key: jest-${{ runner.os }}-${{ hashFiles('package-lock.json', 'jest.config.js', 'babel.config.js') }}
           restore-keys: |
-            web-tools-${{ runner.os }}-
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+            jest-${{ runner.os }}-
+      - name: Cache Metro bundler cache
+        if: steps.revision.outputs.superseded != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /tmp/metro-cache
-          key: metro-${{ runner.os }}-${{ hashFiles('package-lock.json', 'metro.config.js', 'babel.config.js', 'scripts/babel-plugin-direct-icon-imports.cjs') }}-${{ github.sha }}
+          key: metro-${{ runner.os }}-${{ hashFiles('package-lock.json', 'metro.config.js', 'babel.config.js', 'scripts/babel-plugin-direct-icon-imports.cjs', 'scripts/metro-zod-locales.mjs') }}-${{ github.sha }}
           restore-keys: |
-            metro-${{ runner.os }}-${{ hashFiles('package-lock.json', 'metro.config.js', 'babel.config.js', 'scripts/babel-plugin-direct-icon-imports.cjs') }}-
+            metro-${{ runner.os }}-${{ hashFiles('package-lock.json', 'metro.config.js', 'babel.config.js', 'scripts/babel-plugin-direct-icon-imports.cjs', 'scripts/metro-zod-locales.mjs') }}-
             metro-${{ runner.os }}-
-      - name: Build and verify
+      - name: Fail-fast checks and dependency install
+        if: steps.revision.outputs.superseded != 'true'
         run: |
           set -euo pipefail
           test -n "$EXPO_PUBLIC_SUPABASE_URL"
           test -n "$EXPO_PUBLIC_SUPABASE_ANON_KEY"
-          # Dependency install scripts only fetch tools the deploy does not use (the Supabase CLI
-          # download has failed with GitHub 504s); run the project's own postinstall for patches.
+          git diff --check
+          python3 scripts/test-web-release.py
+          python3 -m py_compile deploy/hetzner/promote.py deploy/hetzner/receive.py scripts/package-web-release.py
+          bash -n deploy/hetzner/backup.sh deploy/hetzner/health.sh deploy/hetzner/webpush.sh deploy/hetzner/hafiz-compose scripts/release-android.sh
+          # On an exact immutable-dataset cache hit, bump restored tafsir mtimes past checkout time so
+          # scripts/prepare-web-data.mjs skips re-gzipping 404 MB of unchanged tafsir JSON.
+          if [ "${{ steps.web-data-cache.outputs.cache-hit }}" = "true" ] && [ -d public/data/tafsir-sources ]; then
+            find public/data/tafsir-sources -type f -name '*.json.gz' -exec touch {} +
+          fi
+          # Skip third-party install scripts (macOS-only fsevents, optional native resolvers) for faster,
+          # safer CI installs, then run Hafiz's own postinstall to apply patch-package patches.
           npm ci --ignore-scripts
           npm run postinstall
-          npm run typecheck
-          npx jest --runInBand tests/unit/quran-data-contract.test.ts tests/unit/sync-restore-contract.test.ts tests/unit/sync-concurrency.test.tsx tests/unit/scroll-to-visible-index.test.ts tests/unit/oauth-buttons-contract.test.tsx tests/unit/auth-disabled.test.ts tests/unit/qf-oauth-redirect.test.ts tests/unit/qf-content-disabled.test.ts tests/unit/public-surah-progress-contract.test.ts tests/unit/engagement-copy-pack.test.ts
-          python3 scripts/test-web-release.py
-          npm run test:web-build
-          npm run build:web
-          npx playwright install --with-deps chromium
-          npx playwright test --project=smoke-chromium tests/e2e/smoke.spec.ts
-          git diff --check
+      - name: Build web export, verify contracts, and prepare Chromium in parallel
+        if: steps.revision.outputs.superseded != 'true'
+        run: |
+          set -euo pipefail
+          logs=$(mktemp -d)
+          trap 'rm -rf -- "$logs"' EXIT
+          (
+            set -euo pipefail
+            HAFIZ_TSC_WORKERS=2 npm run typecheck
+            HAFIZ_TEST_SCRIPTS_CONCURRENCY=2 npm run test:scripts
+            npx jest --maxWorkers=2 --cacheDirectory "$HOME/.cache/hafiz-jest" \
+              tests/unit/quran-data-contract.test.ts \
+              tests/unit/sync-restore-contract.test.ts \
+              tests/unit/sync-concurrency.test.tsx \
+              tests/unit/scroll-to-visible-index.test.ts \
+              tests/unit/oauth-buttons-contract.test.tsx \
+              tests/unit/auth-disabled.test.ts \
+              tests/unit/qf-oauth-redirect.test.ts \
+              tests/unit/qf-content-disabled.test.ts \
+              tests/unit/public-surah-progress-contract.test.ts \
+              tests/unit/engagement-copy-pack.test.ts
+          ) >"$logs/verify.log" 2>&1 &
+          verify_pid=$!
+          (
+            set -euo pipefail
+            npm run build:web
+          ) >"$logs/build.log" 2>&1 &
+          build_pid=$!
+          (
+            set -euo pipefail
+            npx playwright install --with-deps chromium
+          ) >"$logs/playwright.log" 2>&1 &
+          pw_pid=$!
+
+          status=0
+          if ! wait "$verify_pid"; then status=1; fi
+          if ! wait "$build_pid"; then status=1; fi
+          if ! wait "$pw_pid"; then status=1; fi
+
+          echo "::group::Static checks & deploy contract tests"
+          cat "$logs/verify.log"
+          echo "::endgroup::"
+          echo "::group::Web build"
+          cat "$logs/build.log"
+          echo "::endgroup::"
+          echo "::group::Playwright Chromium setup"
+          cat "$logs/playwright.log"
+          echo "::endgroup::"
+          exit "$status"
+      - name: Browser smoke tests
+        if: steps.revision.outputs.superseded != 'true'
+        run: npx playwright test --project=smoke-chromium tests/e2e/smoke.spec.ts
       - name: Deploy verified static export
+        if: steps.revision.outputs.superseded != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           DEPLOY_KEY: ${{ secrets.HAFIZ_HETZNER_DEPLOY_KEY }}
@@ -79,18 +169,19 @@ jobs:
           DEPLOY_HOST: ${{ vars.HAFIZ_HETZNER_HOST }}
         run: |
           set -euo pipefail
+          release_sha="${{ steps.revision.outputs.release_sha }}"
+          current_sha=$(gh api "repos/${{ github.repository }}/git/ref/heads/main" --jq .object.sha)
+          if [ "$release_sha" != "$current_sha" ]; then
+            echo 'A newer main revision will deploy in the next queued run.'
+            exit 0
+          fi
           umask 077
           task_dir=$(mktemp -d)
           trap 'rm -r -- "$task_dir"' EXIT
           printf '%s\n' "$DEPLOY_KEY" > "$task_dir/key"
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$task_dir/known_hosts"
           python3 scripts/package-web-release.py "$task_dir/runtime.tar.gz"
-          release_sha=$(git rev-parse HEAD)
-          current_sha=$(gh api "repos/${{ github.repository }}/git/ref/heads/main" --jq .object.sha)
-          if [ "$release_sha" != "$current_sha" ]; then
-            echo 'A newer main revision will deploy in the next queued run.'
-            exit 0
-          fi
           ssh -i "$task_dir/key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$task_dir/known_hosts" -o ConnectTimeout=20 \
+            -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
             "hafizdeploy@$DEPLOY_HOST" "deploy $release_sha" < "$task_dir/runtime.tar.gz"

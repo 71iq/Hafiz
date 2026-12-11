@@ -19,14 +19,18 @@ EXPECTED_CERT="374b11943c7dfb6e51b95e74505eb23736d53e0784e8cf13e71c3faeeec251ac"
 export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-21-openjdk-amd64}" ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 export HAFIZ_RELEASE_SIGNING="$SIGNING" CI=1 EXPO_NO_DOTENV=1 NODE_ENV=production
 scope() { systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 "$@"; }
-remote() { ssh -F "$SSH_CONFIG" -o BatchMode=yes "$SSH_HOST" "$@"; }
+remote() {
+  ssh -F "$SSH_CONFIG" -o BatchMode=yes -o ConnectTimeout=20 \
+    -o ServerAliveInterval=15 -o ServerAliveCountMax=4 "$SSH_HOST" "$@"
+}
 
 test -r "$SIGNING" || { echo "Missing release signing properties: $SIGNING" >&2; exit 1; }
 cd "$ROOT"
 test -z "$(git status --porcelain)" || { echo "Commit or stash changes before releasing." >&2; exit 1; }
 
-VERSION_NAME=$(node -p "require('./app.json').expo.version")
-VERSION_CODE=$(node -p "require('./app.json').expo.android.versionCode")
+IFS=$'\t' read -r VERSION_NAME VERSION_CODE < <(
+  node -e 'const a = require("./app.json").expo; process.stdout.write(`${a.version}\t${a.android.versionCode}\n`);'
+)
 [[ "$VERSION_CODE" =~ ^[0-9]+$ ]] || { echo "app.json expo.android.versionCode must be an integer" >&2; exit 1; }
 
 published=$(remote "cat $REMOTE_DIR/latest.json 2>/dev/null || echo '{}'" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);console.log(j.versionCode??0)})')
@@ -36,14 +40,20 @@ if (( VERSION_CODE <= published )); then
 fi
 
 repo_vars=$(gh variable list --json name,value 2>/dev/null || echo '[]')
-for name in EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_ANON_KEY EXPO_PUBLIC_QF_USER_AUTH_ENABLED \
-  EXPO_PUBLIC_QF_CONTENT_ENABLED EXPO_PUBLIC_EMAIL_AUTH_FLOWS_ENABLED EXPO_PUBLIC_SOCIAL_AUTH_PROVIDERS \
-  EXPO_PUBLIC_BOARD_ENABLED; do
-  if [ -z "${!name:-}" ]; then
-    value=$(node -e 'const v=JSON.parse(process.argv[1]).find((x)=>x.name===process.argv[2]);process.stdout.write(v?v.value:"")' "$repo_vars" "$name")
-    [ -n "$value" ] && export "$name=$value"
-  fi
-done
+while IFS=$'\t' read -r name value; do
+  [ -n "$name" ] && [ -z "${!name:-}" ] && [ -n "$value" ] && export "$name=$value"
+done < <(
+  node -e '
+    const vars = new Map(JSON.parse(process.argv[1]).map((x) => [x.name, x.value]));
+    for (const name of process.argv.slice(2)) {
+      const value = vars.get(name);
+      if (value !== undefined) process.stdout.write(`${name}\t${value}\n`);
+    }
+  ' "$repo_vars" \
+    EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_ANON_KEY EXPO_PUBLIC_QF_USER_AUTH_ENABLED \
+    EXPO_PUBLIC_QF_CONTENT_ENABLED EXPO_PUBLIC_EMAIL_AUTH_FLOWS_ENABLED EXPO_PUBLIC_SOCIAL_AUTH_PROVIDERS \
+    EXPO_PUBLIC_BOARD_ENABLED
+)
 test -n "${EXPO_PUBLIC_SUPABASE_URL:-}" && test -n "${EXPO_PUBLIC_SUPABASE_ANON_KEY:-}" ||
   { echo "Public Supabase values are missing (gh variable list failed)." >&2; exit 1; }
 # Unset means every social provider (the local development default), so a release must name them.
@@ -97,20 +107,33 @@ cert=$("$APKSIGNER" verify --print-certs "$APK" 2>/dev/null |
 [ "$cert" = "$EXPECTED_CERT" ] || { echo "APK is not signed with the release key ($cert)." >&2; exit 1; }
 
 FILE="hafiz-$VERSION_NAME-$VERSION_CODE.apk"
-SHA=$(sha256sum "$APK" | cut -d' ' -f1)
-# Older installed clients still use MD5. Current clients verify SHA-256 natively.
-SIZE=$(stat -c %s "$APK")
-MD5=$(md5sum "$APK" | cut -d' ' -f1)
-MANIFEST=$(node -e 'const [code, name, file, sha256, size, md5] = process.argv.slice(1);
-  console.log(JSON.stringify({versionCode:+code,versionName:name,apk:"/downloads/android/"+file,sha256,size:+size,md5}))' \
-  "$VERSION_CODE" "$VERSION_NAME" "$FILE" "$SHA" "$SIZE" "$MD5")
+# Hash SHA-256 and MD5 (for older installed clients) in a single streaming read of the APK.
+IFS=$'\t' read -r SHA MANIFEST < <(
+  node -e '
+    const crypto = require("node:crypto");
+    const fs = require("node:fs");
+    const [apk, code, name, file] = process.argv.slice(1);
+    const sha256 = crypto.createHash("sha256");
+    const md5 = crypto.createHash("md5");
+    let size = 0;
+    const stream = fs.createReadStream(apk, { highWaterMark: 1024 * 1024 });
+    stream.on("data", (chunk) => { size += chunk.length; sha256.update(chunk); md5.update(chunk); });
+    stream.on("error", (err) => { console.error(err); process.exit(1); });
+    stream.on("end", () => {
+      const s = sha256.digest("hex");
+      const m = md5.digest("hex");
+      const manifest = JSON.stringify({ versionCode: +code, versionName: name, apk: "/downloads/android/" + file, sha256: s, size, md5: m });
+      process.stdout.write(`${s}\t${manifest}\n`);
+    });
+  ' "$APK" "$VERSION_CODE" "$VERSION_NAME" "$FILE"
+)
 
 echo "Publishing $FILE ($SHA)"
 remote "install -d -m 755 $REMOTE_DIR && cat > $REMOTE_DIR/.$FILE.part" < "$APK"
 remote "set -e; cd $REMOTE_DIR
   echo '$SHA  .$FILE.part' | sha256sum -c --quiet
-  chmod 644 .$FILE.part && mv .$FILE.part $FILE
-  cp $FILE .hafiz.apk.part && mv .hafiz.apk.part hafiz.apk
-  printf '%s\n' '$MANIFEST' > .latest.json.part && chmod 644 .latest.json.part && mv .latest.json.part latest.json"
-curl -fsS "https://hafizquran.app/downloads/android/latest.json"
+  chmod 644 .$FILE.part && mv -f .$FILE.part $FILE
+  ln -f $FILE .hafiz.apk.part && mv -f .hafiz.apk.part hafiz.apk
+  printf '%s\n' '$MANIFEST' > .latest.json.part && chmod 644 .latest.json.part && mv -f .latest.json.part latest.json"
+curl -fsS --connect-timeout 10 --max-time 20 "https://hafizquran.app/downloads/android/latest.json"
 echo

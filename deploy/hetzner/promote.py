@@ -5,13 +5,14 @@ Before the swap it applies the release's unrecorded database migrations. It read
 GitHub at the release commit, not from the uploaded archive, so the web deploy key can trigger
 only SQL that is already reviewed on main.
 """
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import fcntl
 import gzip
 import hashlib
 import json
 import os
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 import pwd
 import re
 import shutil
@@ -20,6 +21,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 import urllib.request
 
 MAX_ARCHIVE = 512 * 1024 * 1024
@@ -83,20 +85,49 @@ def expand_archive(source, destination):
     destination.seek(0)
 
 
+COPY_BUFFER_BYTES = 1024 * 1024
+MAX_WORKERS = 4
+PARALLEL_VERIFY_THRESHOLD = 16
+
+
 def extract_runtime(archive, destination):
+    created_dirs = {destination}
     for member in checked_members(archive):
         target = destination / member.name
         if member.isdir():
-            target.mkdir(parents=True, exist_ok=True, mode=0o755)
+            if target not in created_dirs:
+                target.mkdir(parents=True, exist_ok=True, mode=0o755)
+                created_dirs.add(target)
         else:
-            target.parent.mkdir(parents=True, exist_ok=True, mode=0o755)
+            parent = target.parent
+            if parent not in created_dirs:
+                parent.mkdir(parents=True, exist_ok=True, mode=0o755)
+                created_dirs.add(parent)
             with archive.extractfile(member) as source, target.open("xb") as output:
-                shutil.copyfileobj(source, output)
+                shutil.copyfileobj(source, output, COPY_BUFFER_BYTES)
             target.chmod(0o644)
 
 
+def _verify_bucket(destination, bucket, failed):
+    for name, digest in bucket:
+        if failed.is_set():
+            return
+        with (destination / name).open("rb") as file:
+            if hashlib.file_digest(file, "sha256").hexdigest() != digest:
+                failed.set()
+                raise ValueError("Runtime checksum mismatch")
+
+
 def verify_runtime(destination, sha):
-    actual = {str(item.relative_to(destination)) for item in (destination / "dist").rglob("*") if item.is_file()}
+    actual = {}
+    root_str = str(destination)
+    prefix_len = len(root_str) + 1
+    for dirpath, _, filenames in os.walk(destination / "dist"):
+        for filename in filenames:
+            full = os.path.join(dirpath, filename)
+            rel = full[prefix_len:]
+            actual[rel] = os.stat(full).st_size
+    expected = []
     verified = set()
     for line in (destination / "SHA256SUMS").read_text().splitlines():
         match = re.fullmatch(r"([a-f0-9]{64})  (dist/[^\r\n]+)", line)
@@ -105,14 +136,31 @@ def verify_runtime(destination, sha):
         digest, name = match.groups()
         if name not in actual or name in verified:
             raise ValueError("Invalid checksum path")
-        with (destination / name).open("rb") as file:
-            if hashlib.file_digest(file, "sha256").hexdigest() != digest:
-                raise ValueError("Runtime checksum mismatch")
         verified.add(name)
-    if verified != actual:
+        expected.append((actual[name], name, digest))
+    if verified != set(actual):
         raise ValueError("Incomplete checksum manifest")
     if json.loads((destination / "dist/__release.json").read_text()).get("commit") != sha:
         raise ValueError("Release commit mismatch")
+    workers = min(MAX_WORKERS, os.cpu_count() or 1)
+    if workers > 1 and len(expected) >= PARALLEL_VERIFY_THRESHOLD:
+        expected.sort(key=lambda item: item[0], reverse=True)
+        buckets = [[] for _ in range(workers)]
+        loads = [0] * workers
+        for size, name, digest in expected:
+            lightest = min(range(workers), key=loads.__getitem__)
+            buckets[lightest].append((name, digest))
+            loads[lightest] += size + 4096
+        failed = threading.Event()
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = [pool.submit(_verify_bucket, destination, bucket, failed) for bucket in buckets if bucket]
+            for future in futures:
+                future.result()
+    else:
+        for _, name, digest in expected:
+            with (destination / name).open("rb") as file:
+                if hashlib.file_digest(file, "sha256").hexdigest() != digest:
+                    raise ValueError("Runtime checksum mismatch")
 
 
 def swap(path):
@@ -175,6 +223,7 @@ def psql(script, label, *options):
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         log = MIGRATION_RECORDS / f"{stamp}-{label}.log"
         log.write_bytes(result.stdout + result.stderr)
+        log.chmod(0o600)
         raise RuntimeError(f"Database step {label} failed and was rolled back; output in {log}")
     return result.stdout.decode()
 
@@ -203,8 +252,12 @@ def apply_migrations(sha):
     if not pending:
         print("No pending database migrations")
         return []
-    # Download and check every file before the database changes.
-    scripts = [(name, blob, migration_sql(sha, name, blob)) for name, blob in pending]
+    # Download and check every file before the database changes, preserving name order.
+    if len(pending) > 1:
+        with ThreadPoolExecutor(max_workers=min(MAX_WORKERS, len(pending))) as pool:
+            scripts = list(pool.map(lambda item: (item[0], item[1], migration_sql(sha, item[0], item[1])), pending))
+    else:
+        scripts = [(name, blob, migration_sql(sha, name, blob)) for name, blob in pending]
     print("Database dump before migrating: " + str(dump_database(pending[0][0])))
     for name, blob, sql in scripts:
         # The name matches MIGRATION_FILE and the blob id is hexadecimal, so both are safe in SQL.
@@ -229,9 +282,14 @@ def main():
     if not stat.S_ISREG(metadata.st_mode) or metadata.st_uid != account.pw_uid or not 0 < metadata.st_size <= MAX_ARCHIVE:
         os.close(fd)
         raise ValueError("Invalid archive ownership or size")
-    with open("/run/hafiz/operation.lock", "r+") as lock, os.fdopen(fd, "rb") as source:
+    with os.fdopen(fd, "rb") as source, open("/run/hafiz/operation.lock", "r+") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        target = ROOT / "releases" / sha
+        releases_dir = ROOT / "releases"
+        # Reclaim any abandoned partial extractions left behind by a previously killed deploy.
+        for leftover in releases_dir.glob(".incoming-*"):
+            if leftover.is_dir() and not leftover.is_symlink():
+                shutil.rmtree(leftover)
+        target = releases_dir / sha
         if target.exists():
             if (ROOT / "current").resolve() == target:
                 # Repeating the live commit's deploy applies its pending migrations, for example after a failure.
@@ -242,7 +300,7 @@ def main():
             raise ValueError("Release already exists")
         if shutil.disk_usage(ROOT).free < 5 * 1024 * 1024 * 1024:
             raise ValueError("Less than 5 GiB free; refusing deployment")
-        temporary = Path(tempfile.mkdtemp(prefix=".incoming-", dir=ROOT / "releases"))
+        temporary = Path(tempfile.mkdtemp(prefix=".incoming-", dir=releases_dir))
         try:
             # Copy to a root-owned file so the deploy user cannot change the input
             # after validation or grow it while decompression runs.
