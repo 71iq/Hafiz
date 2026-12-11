@@ -1093,6 +1093,7 @@ function SearchCommandContent({
       maxWidth={900}
       maxHeight={modalHeight}
       phoneSheetHeight="max"
+      initialFocusRef={inputRef}
     >
       <View style={isPhone ? { flex: 1, minHeight: 0 } : { height: modalHeight }}>
         {/* The Cancel button below is the one close control, so the header carries only the title. */}

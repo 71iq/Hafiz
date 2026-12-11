@@ -1,4 +1,5 @@
-import React, { lazy, Suspense } from "react";
+import React from "react";
+import { SearchCommand } from "@/components/SearchCommand";
 import type { AppDatabase } from "@/lib/database/types";
 import type { SmartDeckId } from "@/lib/fsrs/smart-decks";
 import type { ExcuseReason, HabitPause } from "@/lib/habit/types";
@@ -12,10 +13,6 @@ import {
 import { LazyHabitBreakSheet, LazyLinksSheet } from "@/components/habit/LazyHomeSheets";
 import { OffAppToast } from "@/components/habit/OffAppToast";
 import { Toast } from "@/components/ui/Toast";
-
-const LazySearchCommand = lazy(() =>
-  import("@/components/SearchCommand").then((mod) => ({ default: mod.SearchCommand })),
-);
 
 export function HomeModals({
   db,
@@ -76,11 +73,7 @@ export function HomeModals({
 }) {
   return (
     <>
-      {showSearch ? (
-        <Suspense fallback={null}>
-          <LazySearchCommand visible={showSearch} initialQuery={searchQuery} onClose={onCloseSearch} />
-        </Suspense>
-      ) : null}
+      {showSearch ? <SearchCommand visible={showSearch} initialQuery={searchQuery} onClose={onCloseSearch} /> : null}
 
       <LazySmartDeckFilterSheet
         visible={!!filterDeckId}

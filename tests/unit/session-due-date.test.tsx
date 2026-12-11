@@ -524,10 +524,10 @@ describe("Flashcard session due-date editor characterization", () => {
     expectWritingDirection(input, "ltr");
     expect(loadQuranPageFont).not.toHaveBeenCalled();
 
-    const editorSheet = view.UNSAFE_getAllByType(ResponsiveSheet).find((n) => n.props.maxWidth === 420 && n.props.maxHeight === 400);
-    expect(editorSheet?.props).toMatchObject({ maxWidth: 420, maxHeight: 400, avoidKeyboard: true });
-    const renderedSheet = view.UNSAFE_getAllByType(ReactNative.Animated.View).find((n) => flattenStyle(n.props.style).maxHeight === 400);
-    expect(flattenStyle(renderedSheet?.props.style)).toMatchObject({ width: 390, maxHeight: 400 });
+    const editorSheet = view.UNSAFE_getAllByType(ResponsiveSheet).find((n) => n.props.maxWidth === 420 && n.props.maxHeight === 460);
+    expect(editorSheet?.props).toMatchObject({ maxWidth: 420, maxHeight: 460, avoidKeyboard: true });
+    const renderedSheet = view.UNSAFE_getAllByType(ReactNative.Animated.View).find((n) => flattenStyle(n.props.style).maxHeight === 460);
+    expect(flattenStyle(renderedSheet?.props.style)).toMatchObject({ width: 390, maxHeight: 460 });
     expect(view.UNSAFE_getAllByType(ReactNative.KeyboardAvoidingView)).not.toHaveLength(0);
 
     fireEvent.changeText(input, "not-a-date");

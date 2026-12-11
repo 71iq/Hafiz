@@ -241,8 +241,8 @@ describe("DeckCardsSheet due-date editor, list states, search and actions", () =
     expect(input.props.className).toContain("min-h-12 rounded-2xl bg-surface-low dark:bg-surface-dark-low");
     expectTextAlignStart(input, "rtl");
     expectWritingDirection(input, "ltr");
-    expect(view.UNSAFE_getAllByType(ResponsiveSheet).find((n) => n.props.maxWidth === 420)?.props).toMatchObject({ maxWidth: 420, maxHeight: 400, avoidKeyboard: true });
-    expect(flattenStyle(view.UNSAFE_getAllByType(ReactNative.Animated.View).find((n) => flattenStyle(n.props.style).maxHeight === 400)?.props.style)).toMatchObject({ width: 390, maxHeight: 400 });
+    expect(view.UNSAFE_getAllByType(ResponsiveSheet).find((n) => n.props.maxWidth === 420)?.props).toMatchObject({ maxWidth: 420, maxHeight: 460, avoidKeyboard: true });
+    expect(flattenStyle(view.UNSAFE_getAllByType(ReactNative.Animated.View).find((n) => flattenStyle(n.props.style).maxHeight === 460)?.props.style)).toMatchObject({ width: 390, maxHeight: 460 });
     expect(view.UNSAFE_getAllByType(ReactNative.KeyboardAvoidingView)).not.toHaveLength(0);
 
     fireEvent.changeText(input, "not-a-date");

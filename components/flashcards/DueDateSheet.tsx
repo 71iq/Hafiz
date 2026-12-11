@@ -53,9 +53,9 @@ export function DueDateSheet({
   const message = error ?? (touched ? fieldError : null);
   const preview = parsed.ok ? formatLongCardDate(parsed.date, isRTL ? "ar" : "en") : null;
   return (
-    <ResponsiveSheet open={visible} onClose={onClose} maxWidth={420} maxHeight={400} avoidKeyboard>
+    <ResponsiveSheet open={visible} onClose={onClose} maxWidth={420} maxHeight={460} avoidKeyboard>
       <OverlayHeader title={s.cardSetDueDate} subtitle={s.cardDueDateHint} onClose={onClose} isRTL={isRTL} />
-      <OverlayBody scrollEnabled={false} contentContainerClassName="px-5 py-5">
+      <OverlayBody contentContainerClassName="px-5 py-5">
         <Input
           value={value}
           onChangeText={onChange}
@@ -90,7 +90,9 @@ export function DueDateSheet({
                 className={`rounded-full px-3 py-2 ${selected ? "bg-primary-accent/15 dark:bg-primary-bright/15" : "bg-surface-low dark:bg-surface-dark-low"}`}
               >
                 <Text
-                  className={selected ? "text-primary-accent dark:text-primary-bright" : "text-charcoal dark:text-neutral-200"}
+                  className={
+                    selected ? "text-primary-accent dark:text-primary-bright" : "text-charcoal dark:text-neutral-200"
+                  }
                   style={manropeStyle(13, "semibold")}
                 >
                   {choice.label}
@@ -103,7 +105,7 @@ export function DueDateSheet({
           <Text
             accessibilityRole="alert"
             accessibilityLiveRegion="polite"
-            className="mt-3 text-red-600 dark:text-red-400"
+            className="mt-3 mb-1 text-red-600 dark:text-red-400"
             style={manropeStyle(13, "medium", { dir: isRTL })}
           >
             {message}
@@ -113,7 +115,12 @@ export function DueDateSheet({
       <OverlayFooter isRTL={isRTL}>
         <Button variant="outline" onPress={onClose} disabled={busy} className="flex-1" label={s.flashcardsCancel} />
         {/* Dimmed while the date is not valid; a press then shows why instead of saving. */}
-        <Button onPress={onSave} disabled={busy} className={`flex-1 ${parsed.ok ? "" : "opacity-50"}`} label={s.cardSaveDueDate} />
+        <Button
+          onPress={onSave}
+          disabled={busy}
+          className={`flex-1 ${parsed.ok ? "" : "opacity-50"}`}
+          label={s.cardSaveDueDate}
+        />
       </OverlayFooter>
     </ResponsiveSheet>
   );

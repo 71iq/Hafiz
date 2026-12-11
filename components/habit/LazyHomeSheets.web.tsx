@@ -1,24 +1,18 @@
 import { lazy, Suspense, type ComponentProps } from "react";
-import type { HabitBreakSheet } from "./HabitBreakSheet";
+import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import type { LinksSheet } from "./LinksSheet";
 
-const HabitBreak = lazy(() => import("./HabitBreakSheet").then((m) => ({ default: m.HabitBreakSheet })));
-const Links = lazy(() => import("./LinksSheet").then((m) => ({ default: m.LinksSheet })));
+export { HabitBreakSheet as LazyHabitBreakSheet } from "./HabitBreakSheet";
 
-export function LazyHabitBreakSheet(props: ComponentProps<typeof HabitBreakSheet>) {
-  if (!props.open) return null;
-  return (
-    <Suspense fallback={null}>
-      <HabitBreak {...props} />
-    </Suspense>
-  );
-}
+const Links = lazy(() => import("./LinksSheet").then((m) => ({ default: m.LinksSheet })));
 
 export function LazyLinksSheet(props: ComponentProps<typeof LinksSheet>) {
   if (!props.open) return null;
   return (
-    <Suspense fallback={null}>
-      <Links {...props} />
-    </Suspense>
+    <ErrorBoundary section="LinksSheet" variant="section" showHome={false}>
+      <Suspense fallback={null}>
+        <Links {...props} />
+      </Suspense>
+    </ErrorBoundary>
   );
 }

@@ -249,6 +249,31 @@ test("the offline banner follows browser connectivity and local Quran search sti
   await expect(banner).toBeHidden();
 });
 
+test("opening an ayah detail sheet in Mushaf works offline", async ({ page, context }) => {
+  await waitForQaReady(page);
+  await page.goto("/mushaf", { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "Verse by Verse. Switch to Page View" }).click();
+  const ayah = page.getByRole("button", { name: "Ayah 1:1", exact: true });
+  await expect(ayah).toBeVisible({ timeout: 20_000 });
+
+  await context.setOffline(true);
+  try {
+    await expect(page.getByText("Offline. Your study is saved on this device.", { exact: true })).toBeVisible({
+      timeout: 5_000,
+    });
+    await ayah.click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("tab", { name: "Tafsir" })).toBeVisible();
+    await dialog.getByRole("tab", { name: "Translation" }).click();
+    await expect(dialog.getByText(/In the name of Allah/i).first()).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  } finally {
+    await context.setOffline(false);
+  }
+});
+
 test("plan setup exposes the chosen juz, surah, and review unit to assistive technology", async ({ page }) => {
   await waitForQaReady(page);
   await page.goto("/hifz/setup");
