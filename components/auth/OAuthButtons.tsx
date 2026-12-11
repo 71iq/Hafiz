@@ -9,7 +9,7 @@ import { getEnabledSocialProviders, type SocialAuthProvider } from "@/lib/auth/c
 import { persistAuthReturnForRedirect } from "@/lib/auth/return-origin";
 import { useDatabaseStatus } from "@/lib/database/provider";
 import { isQfLoginEnabled } from "@/lib/quran-foundation/config";
-import { runInitialQfUserSync } from "@/lib/quran-foundation/user-sync";
+import { runInitialQfUserSyncCall } from "@/lib/sync/sync-engine";
 import { QF_OAUTH_PROVIDER } from "@/lib/quran-foundation/user-types";
 import { getCachedAuthDarkMode } from "@/lib/settings/startup-theme";
 import { interpolate } from "@/lib/i18n/useStrings";
@@ -121,7 +121,7 @@ export function OAuthButtons({ strings: s, isDark, onError, onSignedIn }: Props)
         result.value.qfConnected &&
         result.value.qfOwner?.isCurrent()
       ) {
-        runInitialQfUserSync(db, result.value.qfOwner).catch(console.warn);
+        runInitialQfUserSyncCall(db, result.value.qfOwner).catch(console.warn);
       }
       // Web sign-in leaves the page for the provider and returns with no session here.
       // Native resolves with the restored session, so leave the auth screen like email login.

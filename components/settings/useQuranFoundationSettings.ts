@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Linking, Platform } from "react-native";
 import type { Router } from "expo-router";
-import * as WebBrowser from "expo-web-browser";
+import * as WebBrowser from "@/lib/auth/web-browser";
 import type { AppDatabase } from "@/lib/database/types";
 import { useAuthStore } from "@/lib/auth/store";
 import { errorMessage } from "@/lib/error-message";
@@ -13,7 +13,7 @@ import {
   getQfConnectionStatus,
   getQfLinkedIdentityState,
 } from "@/lib/quran-foundation/user";
-import { fullQfUserSync, runInitialQfUserSync } from "@/lib/quran-foundation/user-sync";
+import { runFullQfUserSync, runInitialQfUserSyncCall } from "@/lib/sync/sync-engine";
 import type { QfConnectionStatus } from "@/lib/quran-foundation/user-types";
 import { isSafeHttpsUrl } from "@/lib/safe-url";
 
@@ -151,7 +151,7 @@ export function useQuranFoundationSettings(params: {
           const status = await refreshQfStatus();
           if (!isCurrent() || actionId !== qfActionSeq.current) return;
           if (status === "connected") {
-            const result = await runInitialQfUserSync(db);
+            const result = await runInitialQfUserSyncCall(db);
             if (!isCurrent() || actionId !== qfActionSeq.current) return;
             setQfMessage(qfSyncMessage(result.status));
           } else {
@@ -239,7 +239,7 @@ export function useQuranFoundationSettings(params: {
     setQfBusy(true);
     setQfMessage(null);
     try {
-      const result = await fullQfUserSync(db);
+      const result = await runFullQfUserSync(db);
       if (!isCurrentAction()) return;
       await refreshQfStatus();
       if (!isCurrentAction()) return;

@@ -11,7 +11,7 @@ import {
   type RefObject,
 } from "react";
 import { AppState, Dimensions, Platform, Pressable, StyleSheet, View } from "react-native";
-import { Image } from "expo-image";
+import { StaticImage } from "@/components/ui/StaticImage";
 import { NavigationContext } from "@react-navigation/native";
 import { useStrings } from "@/lib/i18n/useStrings";
 import { useSettings } from "@/lib/settings/context";
@@ -51,7 +51,7 @@ export function useZaytTheme(): ZaytTheme {
 
 function Poster({ source, testID, onShown }: { source: number; testID?: string; onShown?: () => void }) {
   return (
-    <Image
+    <StaticImage
       {...hidden}
       alt=""
       source={source}

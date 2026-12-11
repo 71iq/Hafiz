@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Platform, View, type Text as RNText } from "react-native";
-import { MeaningsLevelCheck, meaningsLevelText } from "@/components/hifz/MeaningsLevelCheck";
+import { LazyMeaningsLevelCheck } from "@/components/hifz/LazyMeaningsLevelCheck";
+import { hasMeaningsCheckFor } from "@/lib/meanings/check-availability";
+import { meaningsLevelText } from "@/lib/meanings/level-text";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { MirroredRow } from "@/components/ui/MirroredRow";
@@ -10,9 +12,7 @@ import { ToggleGroup } from "@/components/ui/ToggleGroup";
 import type { AppDatabase } from "@/lib/database/types";
 import { emitHabitChanged, subscribeHabitChanged } from "@/lib/habit/use-habit-overview";
 import type { UIStrings } from "@/lib/i18n/strings";
-import { CHECK_BANK } from "@/lib/meanings/check-bank";
 import { MAX_LEVEL, type MeaningLanguage } from "@/lib/meanings/lemma-index";
-import { hasCheckItems } from "@/lib/meanings/level-check";
 import {
   defaultLevelFor,
   readMeaningsSettings,
@@ -107,7 +107,7 @@ export function StudyDecksSettings({ db, language, s }: Props) {
     { value: "ar", label: s.meaningsLanguageArabic },
     { value: "en", label: s.meaningsLanguageEnglish },
   ];
-  const canCheck = hasCheckItems(CHECK_BANK, meaningLanguage);
+  const canCheck = hasMeaningsCheckFor(meaningLanguage);
   const setLevel = (level: number) => save(() => writeMeaningsLevel(db, level));
 
   const switchItems: { value: DeckSwitch; label: string }[] = [
@@ -178,7 +178,7 @@ export function StudyDecksSettings({ db, language, s }: Props) {
           </Text>
           {checking ? (
             <View style={{ gap: 10 }}>
-              <MeaningsLevelCheck
+              <LazyMeaningsLevelCheck
                 db={db}
                 language={meaningLanguage}
                 centre={meaningLevel}

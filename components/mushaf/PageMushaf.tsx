@@ -46,7 +46,7 @@ import {
 } from "@/lib/mushaf/page-layout";
 import { estimateAyahLineFraction, findJuzRangeForAyah } from "@/lib/mushaf/position";
 import { useReducedMotionPreference } from "@/lib/ui/reduced-motion";
-import { AyahDetailModal, type AyahDetailTabKey } from "./AyahDetailModal";
+import { LazyAyahDetailModal, type AyahDetailTabKey } from "./LazyAyahDetailModal";
 import { QuranLoadError } from "./QuranLoadError";
 import { JuzNameText } from "./JuzNameText";
 import { toArabicNumber } from "@/lib/arabic";
@@ -1186,7 +1186,7 @@ export function PageMushaf({
         />
       )}
 
-      <AyahDetailModal target={detailAyah} onClose={() => setDetailAyah(null)} initialTab={detailTab} />
+      <LazyAyahDetailModal target={detailAyah} onClose={() => setDetailAyah(null)} initialTab={detailTab} />
 
       {showPageIndicator && (
         <RNAnimated.View

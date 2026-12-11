@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { Linking, Platform, Text, View } from "react-native";
-import * as Clipboard from "expo-clipboard";
+import * as Clipboard from "@/lib/clipboard";
 import { Button } from "@/components/ui/Button";
 import { OverlayBody, OverlayFooter, OverlayHeader, ResponsiveModal } from "@/components/ui/ResponsiveOverlay";
 import { installedAppVersion, useWebRevision } from "@/lib/app-update/build-info";

@@ -9,7 +9,7 @@ import { Progress } from "@/components/ui/Progress";
 import { Text } from "@/components/ui/Text";
 import { StreakRulesSheet } from "@/components/habit/StreakRulesSheet";
 import { KhatmMoment } from "@/components/habit/KhatmMoment";
-import { Image } from "expo-image";
+import { StaticImage } from "@/components/ui/StaticImage";
 import { hidden, useZaytTheme, ZaytAnimation } from "@/components/habit/ZaytAnimation";
 import type { HomeCardModel, HomeNote, HomeZayt } from "@/lib/engagement/home-card";
 import type { OffAppTarget } from "@/lib/habit/off-app";
@@ -113,7 +113,7 @@ function ZaytArt({ zayt, dir }: { zayt: HomeZayt; dir: "ltr" | "rtl" }) {
       }}
     >
       {prop ? (
-        <Image
+        <StaticImage
           {...hidden}
           source={zaytGrowth(zayt.growth as ZaytGrowthTier, theme).prop}
           contentFit="contain"

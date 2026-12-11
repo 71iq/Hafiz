@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { BookOpen, CalendarDays, Clock3, EllipsisVertical, PauseCircle, Pencil, RotateCcw, Star, Trash2, Trophy, X } from "lucide-react-native";
 import { CardStateBadge } from "@/components/flashcards/SessionCardViews";
-import { SessionHabitCards, showsCommitment, type SessionHabitInput } from "@/components/habit/SessionHabitCards";
+import { LazySessionHabitCards } from "@/components/habit/LazySessionHabitCards";
+import { showsCommitment, type SessionHabitInput } from "@/components/habit/session-habit-helpers";
 import { SessionNextStep } from "@/components/habit/SessionNextStep";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -510,7 +511,7 @@ export function SessionSummaryView({
 
       {summary.total > 0 ? (
         <View className="w-full items-center" style={{ marginTop: compact ? 10 : 14 }}>
-          <SessionHabitCards input={summary.habit} db={db} language={language} isDark={isDark} s={s} />
+          <LazySessionHabitCards input={summary.habit} db={db} language={language} isDark={isDark} s={s} />
         </View>
       ) : null}
 

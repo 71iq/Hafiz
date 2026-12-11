@@ -2,7 +2,8 @@ import { PracticeSettingsGate } from "@/components/habit/PracticeSettingsGate";
 import { useEffect, useState } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation } from "expo-router";
-import { HifzSetupFlow, setupSavedNotice } from "@/components/hifz/HifzSetupFlow";
+import { LazyHifzSetupFlow } from "@/components/hifz/LazyHifzSetupFlow";
+import { setupSavedNotice } from "@/lib/hifz/setup-notice";
 import { LoadingScreen } from "@/components/LoadingScreen";
 import { useOperationNotice } from "@/components/ui/OperationNoticeProvider";
 import { useDatabase, useDatabaseStatus } from "@/lib/database/provider";
@@ -36,7 +37,7 @@ function HifzSetupScreen() {
   return (
     <SafeAreaView className="flex-1 bg-surface dark:bg-surface-dark">
       {/* The flow owns its width and its framed card on wide screens, the same as in onboarding. */}
-      <HifzSetupFlow
+      <LazyHifzSetupFlow
         db={db}
         language={uiLanguage}
         isDark={isDark}

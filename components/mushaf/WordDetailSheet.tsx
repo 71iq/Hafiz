@@ -1,7 +1,7 @@
 import { resolvePageFontStyle } from "@/lib/fonts/page-style";
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { View, Text, Pressable, ScrollView, Platform, useWindowDimensions } from "react-native";
-import * as Clipboard from "expo-clipboard";
+import * as Clipboard from "@/lib/clipboard";
 import { formatAyahRef } from "@/lib/arabic";
 import { BookOpen, ChevronLeft, ChevronRight } from "lucide-react-native";
 import { useWordInteraction, type WordRef } from "@/lib/word/context";
@@ -22,7 +22,7 @@ import { IrabTab } from "./word-tabs/IrabTab";
 import { TasreefTab } from "./word-tabs/TasreefTab";
 import { TajweedTab } from "./word-tabs/TajweedTab";
 import { OccurrencesTab } from "./word-tabs/OccurrencesTab";
-import { AyahDetailModal } from "./AyahDetailModal";
+import { LazyAyahDetailModal } from "./LazyAyahDetailModal";
 import { DetailTabRow } from "./DetailTabRow";
 import { useDetailArrowKeys } from "./use-detail-arrow-keys";
 import {
@@ -377,7 +377,7 @@ export function WordDetailSheet() {
           </View>
         </View>
       </ResponsiveSheet>
-      <AyahDetailModal
+      <LazyAyahDetailModal
         target={ayahModalOpen ? { surah, ayah } : null}
         onClose={() => setAyahModalOpen(false)}
         onNavigate={handleClose}

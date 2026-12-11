@@ -18,7 +18,8 @@ import { MemorizedPortionPicker, type PortionMode, type SurahChoice } from "@/co
 import type { AppDatabase } from "@/lib/database/types";
 import { applyHifzSetup } from "@/lib/hifz/setup";
 import { Card } from "@/components/ui/Card";
-import { CALCULATION_METHOD_LABEL_KEYS, PrayerTimesSetup } from "@/components/notifications/PrayerTimesSetup";
+import { LazyPrayerTimesSetup } from "@/components/notifications/LazyPrayerTimesSetup";
+import { CALCULATION_METHOD_LABEL_KEYS } from "@/lib/prayer/labels";
 import { SittingChips } from "@/components/notifications/SittingChips";
 import {
   applyPreset,
@@ -36,7 +37,8 @@ import {
   type MemorizeRepetitionPreset,
   type MemorizeRepetitions,
 } from "@/lib/hifz/plan";
-import { formatMinutes, formatNumber, formatPages } from "@/lib/i18n/count";
+import { setupSavedNotice, type SetupSaved } from "@/lib/hifz/setup-notice";
+import { formatMinutes, formatNumber } from "@/lib/i18n/count";
 import type { UIStrings } from "@/lib/i18n/strings";
 import { interpolate } from "@/lib/i18n/useStrings";
 import { deviceClock, formatClockMinutesForDisplay } from "@/lib/notifications/clock";
@@ -247,32 +249,7 @@ function MemorizeRepetitionsSection({
   );
 }
 
-/** What a saved setup changed, for the screen that shows the saved notice. */
-export type SetupSaved = Readonly<{
-  plan: HifzPlan;
-  declaredPages: number;
-  /** Pages made from reviewed ayah cards by a switch to page review (7.6). */
-  migratedPages: number;
-  /** No plan was saved before: the wird starts today. */
-  firstPlan: boolean;
-  /** The recitation unit changed between page and ayah review. */
-  unitSwitched: boolean;
-  /** The recitation unit changed at all, page and half page included; it applies at once. */
-  unitChanged: boolean;
-  repetitionsChanged: boolean;
-}>;
-
-/** What the saved notice says after editing a plan: only what this save changes, and when (7.6). */
-export function setupSavedNotice(saved: SetupSaved, s: UIStrings, language: "en" | "ar"): string {
-  if (saved.firstPlan) return s.hifzPlanSavedFirst;
-  if (saved.unitSwitched && saved.plan.unit === "ayah") return s.hifzPlanSavedToAyat;
-  if (saved.unitSwitched && saved.migratedPages > 0) {
-    return interpolate(s.hifzPlanSavedToPages, { pages: formatPages(saved.migratedPages, language) });
-  }
-  // A unit change applies to the next review at once, not from tomorrow.
-  if (saved.unitChanged) return saved.plan.unit === "half" ? s.hifzPlanSavedUnitHalf : s.hifzPlanSavedUnitPage;
-  return saved.repetitionsChanged && saved.plan.method !== "review_only" ? s.hifzPlanSaved : s.hifzPlanSavedReview;
-}
+export { setupSavedNotice, type SetupSaved };
 
 /**
  * Wide screens frame the wizard in a card with one top edge on every step, so the title stays put while the card's
@@ -791,7 +768,7 @@ export function HifzSetupFlow({ db, language, isDark, s, initialPlan, onDone, on
                 </MirroredRow>
                 {prayerTimesOpen ? (
                   <View className="mt-3">
-                    <PrayerTimesSetup onChange={setPrayerLocationOverride} onDone={() => setPrayerTimesOpen(false)} />
+                    <LazyPrayerTimesSetup onChange={setPrayerLocationOverride} onDone={() => setPrayerTimesOpen(false)} />
                   </View>
                 ) : null}
               </Card>

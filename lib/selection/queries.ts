@@ -1,7 +1,7 @@
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import type { BookmarkEntry, HighlightEntry } from "./types";
 import { enqueueSync, enqueueSyncBatch } from "@/lib/database/sync-queue";
-import { bookmarkToSyncPayload, enqueueQfSync, type LocalBookmarkRow } from "@/lib/quran-foundation/user-sync";
+import { bookmarkToSyncPayload, enqueueQfSync, type LocalBookmarkRow } from "@/lib/quran-foundation/qf-queue-bridge";
 import { formatQuranCopy, withAyahNumber, type CopyLanguage, type QuranCopyRange } from "./format";
 
 type HighlightRow = {

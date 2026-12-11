@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { CommentsSheet } from "@/components/reflections/CommentsSheet";
-import { WriteReflectionSheet } from "@/components/reflections/WriteReflectionSheet";
+import { LazyCommentsSheet, LazyWriteReflectionSheet } from "@/components/reflections/LazyReflectionSheets";
 import { useAuthStore } from "@/lib/auth/store";
 import {
   consumeAuthReopen,
@@ -51,7 +50,7 @@ export function AuthReopenSurfaces({ surface }: { surface: "mushaf" | "feed" }) 
   return (
     <>
       {shownEditor ? (
-        <WriteReflectionSheet
+        <LazyWriteReflectionSheet
           open
           onClose={() => setEditor(null)}
           surah={shownEditor.surah}
@@ -60,7 +59,7 @@ export function AuthReopenSurfaces({ surface }: { surface: "mushaf" | "feed" }) 
         />
       ) : null}
       {shownComments ? (
-        <CommentsSheet
+        <LazyCommentsSheet
           reflectionId={shownComments.reflectionId}
           onClose={() => setComments(null)}
         />

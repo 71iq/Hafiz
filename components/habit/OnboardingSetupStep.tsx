@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Platform, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { BellRing, Gauge, Moon } from "lucide-react-native";
-import { ReasonCard } from "@/components/habit/SessionHabitCards";
+import { ReasonCard } from "@/components/habit/ReasonCard";
 import { ReminderTimeStepper } from "@/components/notifications/SittingChips";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";

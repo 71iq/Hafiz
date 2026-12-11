@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { DatabaseErrorState } from "@/components/ui/DatabaseErrorState";
 import { OnboardingGate } from "@/components/OnboardingGate";
 import { LoadingScreen } from "@/components/LoadingScreen";
-import { HifzSetupFlow } from "@/components/hifz/HifzSetupFlow";
+import { LazyHifzSetupFlow } from "@/components/hifz/LazyHifzSetupFlow";
 import { useDatabase, useDatabaseStatus } from "@/lib/database/provider";
 import { completeOnboarding } from "@/lib/engagement/onboarding";
 import { readAddressForm, type AddressForm } from "@/lib/engagement/address";
@@ -255,7 +255,7 @@ function OnboardingInner() {
       <SafeAreaView style={{ flex: 1, backgroundColor: themeColors.surface }}>
         <StatusBar barStyle={isDark ? "light-content" : "dark-content"} />
         {/* The flow owns its width and its framed card on wide screens, the same as in Settings. */}
-        <HifzSetupFlow
+        <LazyHifzSetupFlow
           db={db}
           language={uiLanguage}
           isDark={isDark}

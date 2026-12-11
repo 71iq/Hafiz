@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Platform, Pressable, Text, View } from "react-native";
-import * as Clipboard from "expo-clipboard";
+import * as Clipboard from "@/lib/clipboard";
 import { Copy, Eraser, Highlighter, Share2 } from "lucide-react-native";
 import { useDatabase } from "@/lib/database/provider";
 import { useStrings } from "@/lib/i18n/useStrings";

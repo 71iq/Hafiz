@@ -4,11 +4,12 @@ import type { SmartDeckId } from "@/lib/fsrs/smart-decks";
 import type { ExcuseReason, HabitPause } from "@/lib/habit/types";
 import type { UIStrings } from "@/lib/i18n/strings";
 import type { UILanguage } from "@/lib/settings/context";
-import { DeckReviewSettingsSheet } from "@/components/flashcards/DeckReviewSettingsSheet";
-import { DeckCardsSheet } from "@/components/flashcards/DeckCardsSheet";
-import { SmartDeckFilterSheet } from "@/components/flashcards/SmartDeckFilterSheet";
-import { HabitBreakSheet } from "@/components/habit/HabitBreakSheet";
-import { LinksSheet } from "@/components/habit/LinksSheet";
+import {
+  LazyDeckCardsSheet,
+  LazyDeckReviewSettingsSheet,
+  LazySmartDeckFilterSheet,
+} from "@/components/flashcards/LazyDeckSheets";
+import { LazyHabitBreakSheet, LazyLinksSheet } from "@/components/habit/LazyHomeSheets";
 import { OffAppToast } from "@/components/habit/OffAppToast";
 import { Toast } from "@/components/ui/Toast";
 
@@ -81,14 +82,14 @@ export function HomeModals({
         </Suspense>
       ) : null}
 
-      <SmartDeckFilterSheet
+      <LazySmartDeckFilterSheet
         visible={!!filterDeckId}
         deckId={filterDeckId}
         onClose={onCloseFilter}
         onSaved={onSavedWithNotice}
       />
 
-      <DeckReviewSettingsSheet
+      <LazyDeckReviewSettingsSheet
         visible={!!reviewSettingsTarget}
         deckId={reviewSettingsTarget?.id ?? null}
         deckTitle={reviewSettingsTarget?.title ?? ""}
@@ -96,7 +97,7 @@ export function HomeModals({
         onSaved={onSavedWithNotice}
       />
 
-      <DeckCardsSheet
+      <LazyDeckCardsSheet
         visible={!!deckCardsTarget}
         deckId={deckCardsTarget?.id ?? null}
         deckTitle={deckCardsTarget?.title ?? ""}
@@ -104,7 +105,7 @@ export function HomeModals({
         onChanged={onReloadData}
       />
 
-      <HabitBreakSheet
+      <LazyHabitBreakSheet
         open={habitBreakOpen}
         onClose={onCloseHabitBreak}
         db={db}
@@ -116,7 +117,7 @@ export function HomeModals({
         offApp={offApp}
       />
 
-      <LinksSheet
+      <LazyLinksSheet
         open={linksStart !== null}
         onClose={onCloseLinks}
         db={db}

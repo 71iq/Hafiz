@@ -206,6 +206,76 @@ test("Metro bundles the English-only module where zod re-exports all its locales
   assert.match(fs.readFileSync(shim, "utf8"), /export \{ default as en \} from "zod\/v4\/locales\/en";/);
 });
 
+test("Metro shims unused zod helpers, Supabase Realtime, and production expo-sqlite devtools", () => {
+  const metroPath = require.resolve(path.join(root, "metro.config.js"));
+  const previousNodeEnv = process.env.NODE_ENV;
+  const loadResolver = (nodeEnv) => {
+    if (nodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = nodeEnv;
+    delete require.cache[metroPath];
+    return require(metroPath).resolver;
+  };
+  try {
+    const prodResolver = loadResolver("production");
+    const elsewhere = { type: "sourceFile", filePath: "/synthetic/elsewhere.js" };
+    const context = (originModulePath) => ({ originModulePath, resolveRequest: () => elsewhere });
+
+    const zodUnused = path.join(root, "scripts/metro-zod-unused.mjs");
+    const zod = path.join(root, "node_modules/zod/v4");
+    assert.deepEqual(prodResolver.resolveRequest(context(path.join(zod, "core/index.js")), "./compile.js", "web"), {
+      type: "sourceFile",
+      filePath: zodUnused,
+    });
+    assert.deepEqual(
+      prodResolver.resolveRequest(context(path.join(zod, "core/index.js")), "./json-schema-generator.js", "web"),
+      { type: "sourceFile", filePath: zodUnused },
+    );
+    assert.deepEqual(
+      prodResolver.resolveRequest(context(path.join(zod, "classic/external.js")), "./from-json-schema.js", "web"),
+      { type: "sourceFile", filePath: zodUnused },
+    );
+
+    const zodJsonSchema = path.join(root, "scripts/metro-zod-json-schema.mjs");
+    assert.deepEqual(
+      prodResolver.resolveRequest(context(path.join(zod, "classic/schemas.js")), "../core/to-json-schema.js", "web"),
+      { type: "sourceFile", filePath: zodJsonSchema },
+    );
+    assert.deepEqual(
+      prodResolver.resolveRequest(context(path.join(zod, "core/index.js")), "./to-json-schema.js", "web"),
+      { type: "sourceFile", filePath: zodJsonSchema },
+    );
+
+    const supabaseShim = path.join(root, "scripts/metro-supabase-realtime.mjs");
+    const supabaseClient = path.join(root, "node_modules/@supabase/supabase-js/dist/index.mjs");
+    assert.deepEqual(prodResolver.resolveRequest(context(supabaseClient), "@supabase/realtime-js", "web"), {
+      type: "sourceFile",
+      filePath: supabaseShim,
+    });
+    assert.equal(prodResolver.resolveRequest(context(path.join(root, "lib/x.ts")), "@supabase/realtime-js", "web"), elsewhere);
+
+    const icebergStub = path.join(root, "scripts/metro-iceberg-stub.mjs");
+    const supabaseStorage = path.join(root, "node_modules/@supabase/storage-js/dist/index.mjs");
+    assert.deepEqual(prodResolver.resolveRequest(context(supabaseStorage), "iceberg-js", "web"), {
+      type: "sourceFile",
+      filePath: icebergStub,
+    });
+
+    const devtoolsStub = path.join(root, "scripts/metro-expo-devtools-stub.mjs");
+    const sqliteDevtools = path.join(root, "node_modules/expo-sqlite/build/SQLiteDevToolsClient.js");
+    assert.deepEqual(prodResolver.resolveRequest(context(sqliteDevtools), "expo/devtools", "web"), {
+      type: "sourceFile",
+      filePath: devtoolsStub,
+    });
+
+    const devResolver = loadResolver("development");
+    assert.equal(devResolver.resolveRequest(context(sqliteDevtools), "expo/devtools", "web"), elsewhere);
+  } finally {
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
+    delete require.cache[metroPath];
+  }
+});
+
 test("Metro cacheVersion changes when an EXPO_PUBLIC_ variable changes", () => {
   const metroPath = require.resolve(path.join(root, "metro.config.js"));
   const previous = process.env.EXPO_PUBLIC_BOARD_ENABLED;

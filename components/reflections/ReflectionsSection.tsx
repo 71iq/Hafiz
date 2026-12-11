@@ -17,8 +17,7 @@ import { fetchReflections, fetchReflectionCount } from "@/lib/reflections/api";
 import { formatCompactCount } from "@/lib/reflections/format";
 import { isPendingId, settleListedPosts, usePendingPosts } from "@/lib/reflections/pending";
 import { ReflectionCard } from "./ReflectionCard";
-import { CommentsSheet } from "./CommentsSheet";
-import { WriteReflectionSheet } from "./WriteReflectionSheet";
+import { LazyCommentsSheet, LazyWriteReflectionSheet } from "./LazyReflectionSheets";
 import { useReflectionMutationScope } from "./use-mutation-scope";
 import type { Reflection } from "@/lib/reflections/types";
 import { manropeStyle } from "@/lib/ui/direction";
@@ -327,7 +326,7 @@ function ReflectionsSectionContent({
       )}
 
       {/* Comments sub-sheet */}
-      <CommentsSheet
+      <LazyCommentsSheet
         reflectionId={commentsReflectionId}
         authReturn={{ surface: "ayah", surah, ayah }}
         onClose={() => setCommentsReflectionId(null)}
@@ -337,7 +336,7 @@ function ReflectionsSectionContent({
       />
 
       {/* Write reflection sheet */}
-      <WriteReflectionSheet
+      <LazyWriteReflectionSheet
         open={writeOpen}
         onClose={() => setWriteOpen(false)}
         onNavigate={onNavigate}

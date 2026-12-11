@@ -10,7 +10,7 @@ import {
   Share,
   useWindowDimensions,
 } from "react-native";
-import * as Clipboard from "expo-clipboard";
+import * as Clipboard from "@/lib/clipboard";
 import { systemConfirmsCopy } from "@/lib/clipboard-feedback";
 import { quranPageFontName, quranPageMarkerFontPaletteStyle, quranPageFontPaletteStyle } from "@/lib/fonts/loader";
 import { webProps, webTextStyle, webViewStyle } from "@/lib/ui/web-style";
@@ -49,7 +49,7 @@ import { SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
 import { useAyahAudio } from "@/lib/audio/ayah-audio";
 import { audioFailureMessage } from "@/lib/audio/labels";
 import { isRecitationEnabled } from "@/lib/quran-foundation/config";
-import { AyahDetailModal, type AyahDetailTabKey } from "./AyahDetailModal";
+import { LazyAyahDetailModal, type AyahDetailTabKey } from "./LazyAyahDetailModal";
 import { manropeStyle, mirroredRowStyle } from "@/lib/ui/direction";
 
 function stopReaderChromeToggle(event: { stopPropagation?: () => void } | undefined) {
@@ -794,7 +794,7 @@ function AyahBlockContent({
           ))}
         </ScrollView>
       </View>
-      {detailOpen ? <AyahDetailModal target={{ surah, ayah }} onClose={closeDetail} initialTab={detailTab} /> : null}
+      {detailOpen ? <LazyAyahDetailModal target={{ surah, ayah }} onClose={closeDetail} initialTab={detailTab} /> : null}
     </View>
   );
 }

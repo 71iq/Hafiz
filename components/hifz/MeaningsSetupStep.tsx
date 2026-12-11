@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { Platform, View, type Text as RNText } from "react-native";
-import { MeaningsLevelCheck, meaningsLevelText } from "@/components/hifz/MeaningsLevelCheck";
+import { LazyMeaningsLevelCheck } from "@/components/hifz/LazyMeaningsLevelCheck";
+import { meaningsLevelText } from "@/lib/meanings/level-text";
 import { SetupOptionCard } from "@/components/hifz/SetupOptionCard";
 import { ChoiceChip } from "@/components/notifications/SittingChips";
 import { Button } from "@/components/ui/Button";
@@ -9,7 +10,8 @@ import { SwitchRow } from "@/components/ui/Switch";
 import { Text } from "@/components/ui/Text";
 import type { DatabaseExecutor } from "@/lib/database/types";
 import type { UIStrings } from "@/lib/i18n/strings";
-import { CHECK_BANK, type CheckItem } from "@/lib/meanings/check-bank";
+import { hasMeaningsCheckFor } from "@/lib/meanings/check-availability";
+import type { CheckItem } from "@/lib/meanings/check-bank";
 import type { MeaningLanguage } from "@/lib/meanings/lemma-index";
 import { hasCheckItems, languageForRating, levelForRating, type SelfRating } from "@/lib/meanings/level-check";
 import { readMeaningsSettings, type MeaningsSetup } from "@/lib/meanings/settings";
@@ -156,7 +158,7 @@ export function MeaningsSetupStep({
   lineHeight,
   s,
   onReveal,
-  bank = CHECK_BANK,
+  bank,
 }: {
   db: DatabaseExecutor;
   draft: MeaningsDraft;
@@ -185,7 +187,7 @@ export function MeaningsSetupStep({
     (node as unknown as HTMLElement).focus?.();
   };
   const meaningLanguage = draftLanguage(draft, stored, language);
-  const canCheck = hasCheckItems(bank, meaningLanguage);
+  const canCheck = bank ? hasCheckItems(bank, meaningLanguage) : hasMeaningsCheckFor(meaningLanguage);
   const rating = draftRating(draft);
   const centre = checkCentre(draft, stored);
   const set = (patch: Partial<MeaningsDraft>) => onChange((value) => ({ ...value, ...patch }));
@@ -317,7 +319,7 @@ export function MeaningsSetupStep({
                     {s.meaningsRateFirst}
                   </Text>
                 ) : (
-                  <MeaningsLevelCheck
+                  <LazyMeaningsLevelCheck
                     db={db}
                     language={meaningLanguage}
                     centre={centre}

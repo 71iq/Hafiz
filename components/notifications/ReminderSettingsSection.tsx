@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { AppState, Platform, View } from "react-native";
 import { z } from "zod";
-import { PrayerTimesSetup, CALCULATION_METHOD_LABEL_KEYS } from "@/components/notifications/PrayerTimesSetup";
+import { LazyPrayerTimesSetup } from "@/components/notifications/LazyPrayerTimesSetup";
+import { CALCULATION_METHOD_LABEL_KEYS } from "@/lib/prayer/labels";
 import { BackupTimePicker } from "@/components/notifications/BackupTimePicker";
 import { ReminderTimeStepper, SittingChips } from "@/components/notifications/SittingChips";
 import { Button } from "@/components/ui/Button";
@@ -676,7 +677,7 @@ export function ReminderSettingsSection() {
       <ResponsiveSheet open={prayerSheetOpen} onClose={() => setPrayerSheetOpen(false)} maxWidth={560} maxHeight="92%">
         <OverlayHeader title={s.notifPrayerTimesTitle} onClose={() => setPrayerSheetOpen(false)} isRTL={isRTL} />
         <OverlayBody contentContainerClassName="px-5 pb-8">
-          <PrayerTimesSetup
+          <LazyPrayerTimesSetup
             onChange={(next) => {
               setState((prev) => (prev ? { ...prev, location: next } : prev));
               refresh().catch(() => {});

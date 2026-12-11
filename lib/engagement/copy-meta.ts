@@ -65,6 +65,7 @@ function metaSlice(
   const keys = Object.keys(source).filter((key) => !key.endsWith("__f"));
   const start = keys.indexOf(fromKey);
   const end = keys.indexOf(toKey);
+  if (start < 0 || end < start) return {};
   const base: CopyMeta = { surface, family, voice };
   const result: Record<string, CopyMeta> = {};
   for (let i = start; i <= end; i += 1) {

@@ -24,22 +24,9 @@ import {
   type PrayerLocation,
 } from "@/lib/prayer/times";
 import { useSettings } from "@/lib/settings/context";
-import type { UIStringKey } from "@/lib/i18n/strings";
 
-export const CALCULATION_METHOD_LABEL_KEYS: Readonly<Record<CalculationMethodKey, UIStringKey>> = {
-  MuslimWorldLeague: "notifMethodMuslimWorldLeague",
-  Egyptian: "notifMethodEgyptian",
-  Karachi: "notifMethodKarachi",
-  UmmAlQura: "notifMethodUmmAlQura",
-  Dubai: "notifMethodDubai",
-  MoonsightingCommittee: "notifMethodMoonsightingCommittee",
-  NorthAmerica: "notifMethodNorthAmerica",
-  Kuwait: "notifMethodKuwait",
-  Qatar: "notifMethodQatar",
-  Singapore: "notifMethodSingapore",
-  Tehran: "notifMethodTehran",
-  Turkey: "notifMethodTurkey",
-};
+import { CALCULATION_METHOD_LABEL_KEYS } from "@/lib/prayer/labels";
+export { CALCULATION_METHOD_LABEL_KEYS };
 
 /** Outline buttons and the coordinate fields need a visible edge on the light card. */
 const OUTLINE_BORDER = "border border-warm-300 dark:border-neutral-700";

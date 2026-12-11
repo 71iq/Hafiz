@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { AudioLines, BookOpen, BookOpenText, Play, Square } from "lucide-react-native";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
-import { AyahDetailModal } from "@/components/mushaf/AyahDetailModal";
+import { LazyAyahDetailModal } from "@/components/mushaf/LazyAyahDetailModal";
 import { useDatabase } from "@/lib/database/provider";
 import { useOptionalAyahAudio } from "@/lib/audio/ayah-audio";
 import { audioFailureMessage } from "@/lib/audio/labels";
@@ -418,7 +418,7 @@ export function JourneyAyahCard({ block }: Props) {
         )}
       </Card>
 
-      <AyahDetailModal
+      <LazyAyahDetailModal
         target={detailTarget}
         onClose={() => setDetailTarget(null)}
         initialTab={block.type === "translation" ? "translation" : "tafsir"}

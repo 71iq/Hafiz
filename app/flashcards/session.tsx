@@ -69,10 +69,10 @@ import {
   useCommitmentLabel,
   strongerWirdEvent,
   type SessionHabitInput,
-} from "@/components/habit/SessionHabitCards";
+} from "@/components/habit/session-habit-helpers";
 import { Toast } from "@/components/ui/Toast";
 import { getGradeSchedulePreviews, GradingButtons } from "@/components/flashcards/GradingButtons";
-import { PrivateNoteSheet } from "@/components/notes/PrivateNoteSheet";
+import { LazyPrivateNoteSheet } from "@/components/notes/LazyPrivateNoteSheet";
 import { formatDays, formatNumber } from "@/lib/i18n/count";
 import { formatAyahRef } from "@/lib/arabic";
 import {
@@ -1032,7 +1032,7 @@ function FlashcardSessionScreen() {
         </View>
       </ScrollView>
       {currentCard.surah > 0 && currentCard.ayah > 0 ? (
-        <PrivateNoteSheet
+        <LazyPrivateNoteSheet
           open={noteOpen}
           onClose={() => setNoteOpen(false)}
           surah={currentCard.surah}

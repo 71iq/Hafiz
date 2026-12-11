@@ -10,7 +10,8 @@ import { Switch } from "@/components/ui/Switch";
 import { Text } from "@/components/ui/Text";
 import { GradingButtons } from "@/components/flashcards/GradingButtons";
 import { Qcf2AyahText } from "@/components/flashcards/Qcf2AyahText";
-import { SessionHabitCards, showsCommitment, type SessionHabitInput } from "@/components/habit/SessionHabitCards";
+import { LazySessionHabitCards } from "@/components/habit/LazySessionHabitCards";
+import { showsCommitment, type SessionHabitInput } from "@/components/habit/session-habit-helpers";
 import { SessionNextStep } from "@/components/habit/SessionNextStep";
 import { errorTypeLabel } from "@/components/hifz/MistakeTypeSheet";
 import { RecitationPage, type RevealState } from "@/components/hifz/RecitationPage";
@@ -310,7 +311,7 @@ export function ReviewSummaryView({
           ) : null}
         </Card>
         {habitResult && totals.pages + totals.extra > 0 ? (
-          <SessionHabitCards input={habitResult} db={db} language={uiLanguage} isDark={isDark} s={s} />
+          <LazySessionHabitCards input={habitResult} db={db} language={uiLanguage} isDark={isDark} s={s} />
         ) : null}
         <SessionNextStep
           state={nextStep}

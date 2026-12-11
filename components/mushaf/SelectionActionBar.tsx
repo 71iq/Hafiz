@@ -2,7 +2,7 @@ import { useState, useCallback, type ReactNode } from "react";
 import { View, Text, Pressable, ActivityIndicator } from "react-native";
 import { formatAyahRef, toArabicNumber } from "@/lib/arabic";
 import { Copy, BookMarked, Highlighter, PenLine, StickyNote, Trash2, Check } from "lucide-react-native";
-import * as Clipboard from "expo-clipboard";
+import * as Clipboard from "@/lib/clipboard";
 import { systemConfirmsCopy } from "@/lib/clipboard-feedback";
 import { OverlayBody, OverlayHeader, ResponsiveOverlay } from "@/components/ui/ResponsiveOverlay";
 import { useSelection } from "@/lib/selection/context";

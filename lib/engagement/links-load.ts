@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { useAuthStore } from "@/lib/auth/store";
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
-import { hasCompletedAccountRestore, readRestorePause } from "@/lib/database/sync";
+import { hasCompletedAccountRestore, readRestorePause } from "@/lib/database/sync-restore-state";
 import { putUserSetting, removeUserSetting } from "@/lib/database/user-settings";
 import { recordCheerSent, recordCheersReceived } from "@/lib/engagement/summary-signals";
 import { readEngagementLog } from "@/lib/engagement/log";

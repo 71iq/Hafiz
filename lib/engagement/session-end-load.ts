@@ -59,6 +59,7 @@ import {
   widgetOfferRung,
   type WidgetOfferRung,
 } from "@/lib/widget/settings";
+import { REASON_KEY } from "@/lib/engagement/reason-key";
 import { z } from "zod";
 import { loadCopyPacks } from "@/lib/engagement/copy-packs-load";
 
@@ -71,7 +72,6 @@ const CALENDAR_OFFER_KEY = "device_engagement_calendar_offer";
 /** 8.6 se.prompt.listener: the last date it showed, weekly at most. */
 const LISTENER_PROMPT_KEY = "device_engagement_listener_prompt";
 /** 7.1, P-02: the user's reason, in their own words; "" once skipped. Never synced. */
-export const REASON_KEY = "device_engagement_reason";
 
 const RAMADAN_MONTH = 9;
 const DAY_MS = 24 * 60 * 60_000;

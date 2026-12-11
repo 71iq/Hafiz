@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Platform, Pressable, Share, View } from "react-native";
-import * as Clipboard from "expo-clipboard";
+import * as Clipboard from "@/lib/clipboard";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";

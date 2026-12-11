@@ -107,7 +107,7 @@ import {
   ReflectionJourneyCard,
   ReservedLine,
 } from "@/components/home/HomeDestinationCards";
-import { HomeHabitSignals, HomeReturnCards } from "@/components/home/HomeHabitSignals";
+import { LazyHomeHabitSignals, LazyHomeReturnCards } from "@/components/home/LazyHomeHabitSignals";
 import { HomeModals } from "@/components/home/HomeModals";
 
 const noop = () => {};
@@ -1072,7 +1072,7 @@ export default function HomeScreen() {
               else openReminderRoute(db, route).catch(console.warn);
             }}
           />
-          <HomeHabitSignals
+          <LazyHomeHabitSignals
             db={db}
             habit={habit}
             homeCard={homeCard}
@@ -1093,7 +1093,7 @@ export default function HomeScreen() {
           />
         </View>
 
-        <HomeReturnCards
+        <LazyHomeReturnCards
           db={db}
           habit={habit}
           wird={wird}

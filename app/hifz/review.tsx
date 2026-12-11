@@ -14,7 +14,7 @@ import {
   useCommitmentLabel,
   strongerWirdEvent,
   type SessionHabitInput,
-} from "@/components/habit/SessionHabitCards";
+} from "@/components/habit/session-habit-helpers";
 import { DriftPairPrompt } from "@/components/hifz/DriftPairPrompt";
 import {
   HifzDatabaseGate,

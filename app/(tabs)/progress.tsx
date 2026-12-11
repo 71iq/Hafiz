@@ -15,13 +15,16 @@ import {
   useScreenContentLayout,
 } from "@/components/ui/ScreenContent";
 import { OverlayBody, OverlayHeader, ResponsiveModal } from "@/components/ui/ResponsiveOverlay";
-import { ActivityHeatmap } from "@/components/progress/ActivityHeatmap";
-import { DefaultDeckProgressChart } from "@/components/progress/DefaultDeckProgressChart";
+import {
+  LazyActivityHeatmap,
+  LazyDefaultDeckProgressChart,
+  LazySurahProgressBrowser,
+  LazySurahProgressList,
+} from "@/components/progress/LazyProgressCharts";
 import { ProgressStats, type ProgressStatItem } from "@/components/progress/ProgressStats";
-import { SurahProgressBrowser, SurahProgressList } from "@/components/progress/SurahProgressList";
 import { AchievementBadge } from "@/components/achievements/AchievementBadge";
 import { AchievementGrid } from "@/components/achievements/AchievementGrid";
-import { DeckCardsSheet } from "@/components/flashcards/DeckCardsSheet";
+import { LazyDeckCardsSheet } from "@/components/flashcards/LazyDeckSheets";
 import { useStrings, interpolate } from "@/lib/i18n/useStrings";
 import { useSettings } from "@/lib/settings/context";
 import { useDatabase } from "@/lib/database/provider";
@@ -419,7 +422,7 @@ export default function ProgressScreen() {
                 >
                   {s.progressActivity}
                 </Text>
-                <ActivityHeatmap
+                <LazyActivityHeatmap
                   data={metrics?.activity ?? []}
                   isDark={isDark}
                   s={s}
@@ -482,7 +485,7 @@ export default function ProgressScreen() {
 
         {longTerm ? <LongTermRows progress={longTerm} language={uiLanguage} /> : null}
 
-        <DefaultDeckProgressChart
+        <LazyDefaultDeckProgressChart
           items={defaultDeckProgress}
           isDark={isDark}
           isRTL={isRTL}
@@ -496,7 +499,7 @@ export default function ProgressScreen() {
         <Text accessibilityRole="header" className="text-charcoal dark:text-neutral-200 mb-4" style={manropeStyle(16, "semibold", { dir: isRTL })}>
           {s.progressSurahProgress}
         </Text>
-        <SurahProgressList
+        <LazySurahProgressList
           data={surahProgress}
           isDark={isDark}
           isRTL={isRTL}
@@ -619,7 +622,7 @@ export default function ProgressScreen() {
           }
         />
         <OverlayBody contentContainerClassName="px-5 py-5">
-          <SurahProgressBrowser
+          <LazySurahProgressBrowser
             data={surahProgress}
             isDark={isDark}
             isRTL={isRTL}
@@ -630,7 +633,7 @@ export default function ProgressScreen() {
         </OverlayBody>
       </ResponsiveModal>
 
-      <DeckCardsSheet
+      <LazyDeckCardsSheet
         visible={!!deckCardsTarget}
         deckId={deckCardsTarget?.id ?? null}
         deckTitle={deckCardsTarget?.title ?? ""}

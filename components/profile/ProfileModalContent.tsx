@@ -8,9 +8,11 @@ import * as ImagePicker from "expo-image-picker";
 import { Camera, MapPin, Pencil, Save, Trash2, UserRound, X, type LucideIcon } from "lucide-react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PublicBadgesGrid } from "@/components/achievements/PublicBadgesGrid";
-import { ActivityHeatmap } from "@/components/progress/ActivityHeatmap";
-import { DefaultDeckProgressChart } from "@/components/progress/DefaultDeckProgressChart";
-import { SurahProgressList } from "@/components/progress/SurahProgressList";
+import {
+  LazyActivityHeatmap,
+  LazyDefaultDeckProgressChart,
+  LazySurahProgressList,
+} from "@/components/progress/LazyProgressCharts";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -999,7 +1001,7 @@ export function ProfileModalContent({ userId }: ProfileModalContentProps) {
       <ResponsiveModal open={surahsOpen} onClose={() => setSurahsOpen(false)} maxWidth={720} maxHeight={maxOverlayHeight} dir={isRTL ? "rtl" : "ltr"}>
         <OverlayHeader title={s.progressSurahProgress} onClose={() => setSurahsOpen(false)} isRTL={isRTL} />
         <OverlayBody contentContainerClassName="px-5 py-5">
-          <SurahProgressList
+          <LazySurahProgressList
             data={surahProgress}
             isDark={isDark}
             isRTL={isRTL}
@@ -1157,7 +1159,7 @@ function ProfileOverview({
           </Text>
           <View className="gap-5" style={{ ...rowFlexStyle, alignItems: "stretch" }}>
             <View style={{ flex: 1, minWidth: 0 }}>
-              <ActivityHeatmap
+              <LazyActivityHeatmap
                 data={review.activity}
                 isDark={isDark}
                 s={s}
@@ -1173,7 +1175,7 @@ function ProfileOverview({
       ) : null}
 
       {isOwnProfile ? (
-        <DefaultDeckProgressChart items={defaultDeckProgress} isDark={isDark} isRTL={isRTL} s={s} className="p-5" />
+        <LazyDefaultDeckProgressChart items={defaultDeckProgress} isDark={isDark} isRTL={isRTL} s={s} className="p-5" />
       ) : null}
 
       {isOwnProfile ? (
@@ -1181,7 +1183,7 @@ function ProfileOverview({
           <Text className="mb-3 text-charcoal dark:text-neutral-100" style={headingStyle}>
             {s.progressSurahProgress}
           </Text>
-          <SurahProgressList
+          <LazySurahProgressList
             data={surahProgress}
             isDark={isDark}
             isRTL={isRTL}

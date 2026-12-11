@@ -1,11 +1,10 @@
 import { confirmPace } from "@/lib/engagement/pace";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Pressable, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { View } from "react-native";
 import {
   CalendarCheck2,
   CalendarPlus,
   Coffee,
-  Compass,
   HeartHandshake,
   ShieldCheck,
   Sparkles,
@@ -15,25 +14,37 @@ import {
 } from "lucide-react-native";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { Input } from "@/components/ui/Input";
 import { MirroredRow } from "@/components/ui/MirroredRow";
 import { Text } from "@/components/ui/Text";
 import { MonthRing } from "@/components/habit/WirdStreakCard";
 import { WidgetOfferCard } from "@/components/habit/WidgetOfferCard";
 import { ZaytAnimation } from "@/components/habit/ZaytAnimation";
 import { KhatmMoment } from "@/components/habit/KhatmMoment";
+import {
+  OFFER_BODY_STYLE as BODY_STYLE,
+  OFFER_OUTLINE as OUTLINE,
+  OFFER_TITLE_STYLE as TITLE_STYLE,
+  OfferChoice as Choice,
+  OfferNotNow as NotNow,
+  OfferShell,
+  ReasonCard,
+} from "@/components/habit/ReasonCard";
+import {
+  showsCommitment,
+  strongerWirdEvent,
+  useCommitmentLabel,
+  type SessionHabitInput,
+} from "@/components/habit/session-habit-core";
 import { ReminderPromptCard } from "@/components/notifications/ReminderPromptCard";
 import type { AppDatabase } from "@/lib/database/types";
 import {
   cardSettledWithoutRemaining,
   emptySessionContext,
   sessionEndModel,
-  showsCommitment,
   type SessionEndContext,
   type SessionEndModel,
   type SessionIntention,
   type SessionOfferKind,
-  type SessionResult,
 } from "@/lib/engagement/session-end";
 import {
   loadSessionEndContext,
@@ -47,78 +58,17 @@ import {
   saveReason,
   type SessionEndLoad,
 } from "@/lib/engagement/session-end-load";
-import { setStreakGoal, type WirdProgressEvent } from "@/lib/habit/queries";
+import { setStreakGoal } from "@/lib/habit/queries";
 import { holdBackgroundWork, holdSessionSettle } from "@/lib/engagement/session-end-hold";
 import { emitHabitChanged } from "@/lib/habit/use-habit-overview";
 import { formatDays } from "@/lib/i18n/count";
 import type { UIStrings } from "@/lib/i18n/strings";
 import { interpolate } from "@/lib/i18n/useStrings";
 import { exportWirdCalendar } from "@/lib/notifications/calendar";
-import { formatClockMinutesForDisplay } from "@/lib/notifications/clock";
-import { loadReviewSittingAhead } from "@/lib/notifications/review-today";
-import { readReminderPrefs } from "@/lib/notifications/settings";
-import { prayerLabel } from "@/lib/notifications/templates";
-import type { ReminderAnchor } from "@/lib/notifications/types";
 import type { ZaytSmallAnimation } from "@/lib/zayt/animations";
 import { zaytResultEventId } from "@/lib/zayt/presentation";
-import { useAsyncValue } from "@/lib/ui/use-async-load";
 
-/** What a session screen passes: its strongest wird event, the overview after it, and how it went. */
-export type SessionHabitInput = SessionResult;
-
-const EVENT_RANK: Record<Exclude<WirdProgressEvent["kind"], "none">, number> = {
-  minimum_met: 1,
-  made_up: 2,
-  earned_back: 3,
-};
-
-/** Keep the most notable event of a session for its summary. */
-export function strongerWirdEvent(
-  current: SessionHabitInput["event"],
-  next: WirdProgressEvent,
-): SessionHabitInput["event"] {
-  if (next.kind === "none") return current;
-  if (!current || EVENT_RANK[next.kind] >= EVENT_RANK[current.kind]) return next;
-  return current;
-}
-
-export { showsCommitment };
-
-/**
- * STR-20 (before v4): the label Done carried, naming when the person comes back. Kept for the session
- * screens that still read it; showsCommitment no longer asks for it.
- */
-export function useCommitmentLabel(
-  db: AppDatabase,
-  s: UIStrings,
-  language: "en" | "ar",
-  sessionResult?: unknown,
-): string {
-  const review = useAsyncValue<ReminderAnchor | null>(
-    sessionResult === null ? null : "review",
-    () => loadReviewSittingAhead(db),
-    null,
-    "[Habit] Could not read the second sitting:",
-    db,
-    sessionResult,
-  );
-  const anchor = useAsyncValue<ReminderAnchor | null>(
-    "anchor",
-    async () => (await readReminderPrefs(db)).anchor,
-    null,
-    "[Habit] Could not read the reminder anchor:",
-    db,
-  );
-  if (review) {
-    return review.kind === "prayer"
-      ? interpolate(s.habitCommitReviewAfter, { prayer: prayerLabel(review.prayer, language) })
-      : interpolate(s.habitCommitReviewAt, { time: formatClockMinutesForDisplay(review.minutes, language) });
-  }
-  if (!anchor) return s.habitCommitTomorrow;
-  return anchor.kind === "prayer"
-    ? interpolate(s.habitCommitTomorrowAfter, { prayer: prayerLabel(anchor.prayer, language) })
-    : interpolate(s.habitCommitTomorrowAt, { time: formatClockMinutesForDisplay(anchor.minutes, language) });
-}
+export { ReasonCard, showsCommitment, strongerWirdEvent, useCommitmentLabel, type SessionHabitInput };
 
 /**
  * 5.4: Zayt at the session end, or null when the summary shows none, so a screen with its own hero
@@ -133,66 +83,24 @@ export function sessionZayt(
   return zayt ? { animation: zayt.animation, card: zayt.card } : null;
 }
 
-const OUTLINE = "border border-warm-300 dark:border-neutral-700";
-const TITLE_STYLE = { fontFamily: "Manrope_700Bold", fontSize: 15 } as const;
-const BODY_STYLE = { fontFamily: "Manrope_500Medium", fontSize: 13, lineHeight: 19 } as const;
-const CHOICE_TEXT = { fontFamily: "Manrope_600SemiBold", fontSize: 13 } as const;
-
-function Choice({ label, onPress, dir }: { label: string; onPress: () => void; dir: "ltr" | "rtl" }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      className="min-h-[44px] justify-center rounded-full bg-primary-accent/10 dark:bg-primary-bright/15 px-4 py-2"
-    >
-      <Text dir={dir} className="text-primary-muted dark:text-primary-bright" style={CHOICE_TEXT}>
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
-
-function NotNow({ label, onPress, dir }: { label: string; onPress: () => void; dir: "ltr" | "rtl" }) {
-  return (
-    <MirroredRow dir={dir}>
-      <Pressable accessibilityRole="button" onPress={onPress} className="mt-1 min-h-[44px] justify-center px-1">
-        <Text className="text-warm-600 dark:text-neutral-400" style={CHOICE_TEXT}>
-          {label}
-        </Text>
-      </Pressable>
-    </MirroredRow>
-  );
-}
-
-function OfferShell({
-  dir,
-  icon,
-  title,
-  bodyTone = false,
-  children,
+/** Hero Zayt for the memorize done screen, rendered only when the session summary has no Zayt. */
+export function MemorizeHeroZayt({
+  input,
+  passed,
 }: {
-  dir: "ltr" | "rtl";
-  icon: ReactNode;
-  title?: string | null;
-  bodyTone?: boolean;
-  children?: ReactNode;
+  input: SessionHabitInput;
+  passed: boolean | undefined;
 }) {
+  if (sessionZayt(input)) return null;
   return (
-    <Card elevation="low" className="px-5 py-4">
-      {title ? (
-        <MirroredRow dir={dir} className="items-center gap-2">
-          {icon}
-          <Text
-            dir={dir}
-            className={`flex-1 ${bodyTone ? "text-charcoal dark:text-neutral-200" : "text-charcoal dark:text-neutral-100"}`}
-            style={bodyTone ? BODY_STYLE : TITLE_STYLE}
-          >
-            {title}
-          </Text>
-        </MirroredRow>
-      ) : null}
-      {children}
-    </Card>
+    <View className="mb-2">
+      <ZaytAnimation
+        tier="M"
+        animation={passed === false ? "A10" : "A06"}
+        height={112}
+        presentationId={zaytResultEventId(input)}
+      />
+    </View>
   );
 }
 
@@ -228,58 +136,6 @@ function IntentionCard({
             }}
           />
         ))}
-      </View>
-    </OfferShell>
-  );
-}
-
-/** 7.1: a few words on why this matters, kept on this device. A starter fills the field. The setup step (GR1-05) shows it too. */
-const REASON_MAX_LENGTH = 80;
-
-export function ReasonCard({
-  reason,
-  onSave,
-  onSkip,
-  dir,
-  accent,
-  saveLabel,
-}: {
-  reason: NonNullable<SessionEndModel["reason"]>;
-  onSave: (text: string) => void;
-  onSkip: () => void;
-  dir: "ltr" | "rtl";
-  accent: string;
-  saveLabel: string;
-}) {
-  const [text, setText] = useState("");
-  return (
-    <OfferShell dir={dir} icon={<Compass size={16} color={accent} />} title={reason.title.text}>
-      <Text dir={dir} variant="caption" className="mt-1.5">
-        {reason.hint.text}
-      </Text>
-      <MirroredRow dir={dir} className="mt-3 flex-wrap gap-2">
-        {reason.starters.map((starter) => (
-          <Choice key={starter.key} dir={dir} label={starter.text} onPress={() => setText(starter.text)} />
-        ))}
-      </MirroredRow>
-      <Input
-        dir={dir}
-        containerClassName="mt-3"
-        accessibilityLabel={reason.title.text}
-        value={text}
-        maxLength={REASON_MAX_LENGTH}
-        onChangeText={setText}
-      />
-      <View className="mt-3" style={{ gap: 6 }}>
-        <Button
-          variant="outline"
-          dir={dir}
-          className={OUTLINE}
-          label={saveLabel}
-          disabled={!text.trim()}
-          onPress={() => onSave(text)}
-        />
-        <NotNow dir={dir} label={reason.skip.text} onPress={onSkip} />
       </View>
     </OfferShell>
   );

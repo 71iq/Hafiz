@@ -7,21 +7,18 @@ import { useAuthStore } from "@/lib/auth/store";
 import { authCommands } from "@/lib/auth/commands";
 import { getAuthSessionIdentity } from "@/lib/auth/session-identity";
 import { isSupabaseConfigured } from "@/lib/supabase";
-import {
-  acceptRestoreConsent,
-  cancelRestoreConsent,
-  clearRestoreConsentRequests,
-  fullSync,
-  hasCompletedAccountRestore,
-  readRestorePause,
-  refreshRestoreConsent,
-  type SyncResult,
-  type SyncStatus,
-} from "@/lib/database/sync";
+import type { AppDatabase } from "@/lib/database/types";
+import type { SyncResult, SyncStatus } from "@/lib/database/sync";
+import { hasCompletedAccountRestore, readRestorePause } from "@/lib/database/sync-restore-state";
 import { getPendingSyncCount } from "@/lib/database/sync-queue";
 import { updateProfileStats } from "@/lib/fsrs/leaderboard-sync";
 import { isQfSyncEnabled } from "@/lib/quran-foundation/config";
-import { fullQfUserSync, getPendingQfSyncCount } from "@/lib/quran-foundation/user-sync";
+import { getPendingQfSyncCount } from "@/lib/quran-foundation/qf-queue-bridge";
+import {
+  clearRestoreConsentRequestsIfLoaded,
+  loadQfUserSync,
+  loadSyncEngine,
+} from "@/lib/sync/sync-engine";
 import { emitSyncCompleted, emitSyncPulled, subscribeSyncQueued } from "@/lib/sync/events";
 import {
   getRestoreConsentView,
@@ -119,7 +116,7 @@ function isOrdinaryResult(result: SyncResult): boolean {
  * asks for restore consent, and skips a paused sync or a connection that is not known to be up.
  * Returns the result, or null when it did not run.
  */
-export async function runBackgroundSync(db: Parameters<typeof fullSync>[0]): Promise<SyncResult | null> {
+export async function runBackgroundSync(db: AppDatabase): Promise<SyncResult | null> {
   if (!isSupabaseConfigured() || physicalSyncRun) return null;
   const userId = useAuthStore.getState().user?.id;
   const isAuthCurrent = userId ? captureSyncOwner(userId) : null;
@@ -135,6 +132,7 @@ export async function runBackgroundSync(db: Parameters<typeof fullSync>[0]): Pro
     settle = resolve;
   });
   try {
+    const { fullSync } = await loadSyncEngine();
     const result = await fullSync(db);
     if (isOrdinaryResult(result) && isAuthCurrent()) {
       emitSyncPulled();
@@ -198,7 +196,7 @@ export function useSync() {
     // An account or session transition retires any prepared consent and its UI at once.
     if (consentIdentityKey !== identityKey) {
       consentIdentityKey = identityKey;
-      clearRestoreConsentRequests();
+      clearRestoreConsentRequestsIfLoaded();
       resetRestoreConsent(identity.kind === "identified" ? userId : null);
     }
     // identity is derived from identityKey.
@@ -278,6 +276,7 @@ export function useSync() {
         setStatus("syncing");
         setFailure(null);
         if (mode.kind === "prepare") {
+          const { refreshRestoreConsent } = await loadSyncEngine();
           const refreshed = await refreshRestoreConsent(db);
           if (isCurrent()) {
             updateRestoreConsent(userId, { ...refreshed, busy: null, issue: null });
@@ -301,6 +300,7 @@ export function useSync() {
           if (!(moved.pushed > 0 || moved.pulled > 0 || moved.accountRestored || moved.restoreCompleted)) return;
           emitSyncCompleted(moved);
         };
+        const { acceptRestoreConsent, fullSync } = await loadSyncEngine();
         const result =
           mode.kind === "accept"
             ? await acceptRestoreConsent(db, mode.token)
@@ -345,7 +345,7 @@ export function useSync() {
             );
         });
         if (!isCurrent()) return;
-        const qfResult = isQfSyncEnabled() ? await fullQfUserSync(db) : null;
+        const qfResult = isQfSyncEnabled() ? await (await loadQfUserSync()).fullQfUserSync(db) : null;
         if (!isCurrent()) return;
         const counts = await Promise.all([
           getPendingSyncCount(db),
@@ -418,6 +418,7 @@ export function useSync() {
     updateRestoreConsent(userId, { busy: "cancelling" });
     let cancelled = false;
     try {
+      const { cancelRestoreConsent } = await loadSyncEngine();
       cancelled = await cancelRestoreConsent(db);
     } catch (error) {
       console.warn("[Sync] Failed to store the sync pause:", error instanceof Error ? error.message : String(error));

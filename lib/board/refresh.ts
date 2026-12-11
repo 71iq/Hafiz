@@ -6,7 +6,7 @@ import { useAuthStore } from "@/lib/auth/store";
 import { boardKeys, refreshBoardBandsRemote } from "@/lib/board/api";
 import { setFifo } from "@/lib/bounded-cache";
 import { useDatabase } from "@/lib/database/provider";
-import { hasCompletedAccountRestore } from "@/lib/database/sync";
+import { hasCompletedAccountRestore } from "@/lib/database/sync-restore-state";
 import type { AppDatabase } from "@/lib/database/types";
 import { putUserSetting } from "@/lib/database/user-settings";
 import { subscribeReviewActivity } from "@/lib/fsrs/review-events";

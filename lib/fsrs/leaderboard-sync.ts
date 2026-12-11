@@ -4,7 +4,7 @@ import { useAuthStore } from "@/lib/auth/store";
 import { authCommands } from "@/lib/auth/commands";
 import { getAuthSessionIdentity } from "@/lib/auth/session-identity";
 import { getLocalSurahProgress } from "@/lib/profile/progress";
-import { hasCompletedAccountRestore, readRestorePause } from "@/lib/database/sync";
+import { hasCompletedAccountRestore, readRestorePause } from "@/lib/database/sync-restore-state";
 import { errorMessage } from "@/lib/error-message";
 
 /**

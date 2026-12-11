@@ -65,6 +65,12 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "Download/update card row mirrors with settings RTL; copy aligns to the reading side and the progress bar fills from the reading side.",
   ),
   entry(
+    "components/app-update/AppReleaseCard.web.tsx",
+    "button",
+    "source",
+    "Web APK download card mirrors its icon/content/close row with explicit direction and textStartStyle.",
+  ),
+  entry(
     "components/app-update/AppUpdateHost.tsx",
     "overlay",
     "rntl",
@@ -129,6 +135,18 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "button",
     "rntl",
     "Grade order stays Again to Easy left to right in both directions, matching the existing session layout; labels follow the interface.",
+  ),
+  entry(
+    "components/flashcards/LazyDeckSheets.tsx",
+    "direction-neutral",
+    "source",
+    "Native/test pass-through for lazy deck sheets; layout belongs to the underlying sheets.",
+  ),
+  entry(
+    "components/flashcards/LazyDeckSheets.web.tsx",
+    "direction-neutral",
+    "source",
+    "Web Suspense wrapper for lazy deck sheets; layout belongs to the underlying sheets.",
   ),
   entry(
     "components/flashcards/Qcf2AyahText.tsx",
@@ -203,6 +221,30 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "The khatm's title and the du'a card follow the interface direction; Share and Done sit in the overlay footer, which mirrors with it (session-end, habit-ui GR2-02).",
   ),
   entry(
+    "components/habit/LazyHomeSheets.tsx",
+    "direction-neutral",
+    "source",
+    "Native/test pass-through for lazy home sheets; layout belongs to the underlying sheets.",
+  ),
+  entry(
+    "components/habit/LazyHomeSheets.web.tsx",
+    "direction-neutral",
+    "source",
+    "Web Suspense wrapper for lazy home sheets; layout belongs to the underlying sheets.",
+  ),
+  entry(
+    "components/habit/LazySessionHabitCards.tsx",
+    "direction-neutral",
+    "source",
+    "Native/test pass-through for session-end habit cards; layout belongs to SessionHabitCards.",
+  ),
+  entry(
+    "components/habit/LazySessionHabitCards.web.tsx",
+    "direction-neutral",
+    "source",
+    "Web Suspense wrapper for session-end habit cards; layout belongs to SessionHabitCards.",
+  ),
+  entry(
     "components/habit/LinksSheet.tsx",
     "overlay",
     "rntl",
@@ -237,6 +279,12 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "feedback",
     "rntl",
     "Locked settings show a localized unlock button and status in the interface direction.",
+  ),
+  entry(
+    "components/habit/ReasonCard.tsx",
+    "card",
+    "source",
+    "Personal-reason offer card mirrors header, starter chips, input, and actions via dir and MirroredRow.",
   ),
   entry(
     "components/habit/RecapSheet.tsx",
@@ -365,6 +413,30 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "Setup steps mirror option rows through MirroredRow; the step text follows the interface direction.",
   ),
   entry(
+    "components/hifz/LazyHifzSetupFlow.tsx",
+    "direction-neutral",
+    "source",
+    "Native/test pass-through for HifzSetupFlow; layout belongs to HifzSetupFlow.",
+  ),
+  entry(
+    "components/hifz/LazyHifzSetupFlow.web.tsx",
+    "direction-neutral",
+    "source",
+    "Web Suspense wrapper for HifzSetupFlow; layout belongs to HifzSetupFlow.",
+  ),
+  entry(
+    "components/hifz/LazyMeaningsLevelCheck.tsx",
+    "direction-neutral",
+    "source",
+    "Native/test pass-through for MeaningsLevelCheck; layout belongs to MeaningsLevelCheck.",
+  ),
+  entry(
+    "components/hifz/LazyMeaningsLevelCheck.web.tsx",
+    "direction-neutral",
+    "source",
+    "Web Suspense wrapper for MeaningsLevelCheck; layout belongs to MeaningsLevelCheck.",
+  ),
+  entry(
     "components/hifz/MeaningsLevelCheck.tsx",
     "card",
     "rntl",
@@ -461,6 +533,36 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "Hosts Home sheets and toasts which each own their own RTL layout and mirroring.",
   ),
   entry(
+    "components/home/LazyHomeHabitSignals.tsx",
+    "direction-neutral",
+    "source",
+    "Native/test pass-through for HomeHabitSignals and HomeReturnCards.",
+  ),
+  entry(
+    "components/home/LazyHomeHabitSignals.web.tsx",
+    "direction-neutral",
+    "source",
+    "Web Suspense wrapper for HomeHabitSignals and HomeReturnCards.",
+  ),
+  entry(
+    "components/layout/DeferredBackgroundHost.tsx",
+    "direction-neutral",
+    "source",
+    "Renders only background lifecycle hooks; draws no visible UI.",
+  ),
+  entry(
+    "components/layout/LazyDeferredBackgroundHost.tsx",
+    "direction-neutral",
+    "source",
+    "Native/test pass-through for DeferredBackgroundHost; draws no visible UI.",
+  ),
+  entry(
+    "components/layout/LazyDeferredBackgroundHost.web.tsx",
+    "direction-neutral",
+    "source",
+    "Web Suspense wrapper for DeferredBackgroundHost; draws no visible UI.",
+  ),
+  entry(
     "components/mushaf/AyahBlock.tsx",
     "mushaf-reading",
     "source",
@@ -510,6 +612,18 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "Reveal/hide controls mirror around fixed Quran content.",
   ),
   entry("components/mushaf/JuzNameText.tsx", "quran-text", "rntl", "Juz glyph text keeps its own writing direction."),
+  entry(
+    "components/mushaf/LazyAyahDetailModal.tsx",
+    "direction-neutral",
+    "source",
+    "Native/test pass-through for AyahDetailModal; layout belongs to AyahDetailModal.",
+  ),
+  entry(
+    "components/mushaf/LazyAyahDetailModal.web.tsx",
+    "direction-neutral",
+    "source",
+    "Web Suspense wrapper for AyahDetailModal; layout belongs to AyahDetailModal.",
+  ),
   entry(
     "components/mushaf/MushafIndicator.tsx",
     "mushaf-reading",
@@ -679,6 +793,18 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "source",
     "Quran preview is RTL content; the localized reference follows the UI direction.",
   ),
+  entry(
+    "components/notes/LazyPrivateNoteSheet.tsx",
+    "direction-neutral",
+    "source",
+    "Native/test pass-through for PrivateNoteSheet; layout belongs to PrivateNoteSheet.",
+  ),
+  entry(
+    "components/notes/LazyPrivateNoteSheet.web.tsx",
+    "direction-neutral",
+    "source",
+    "Web Suspense wrapper for PrivateNoteSheet; layout belongs to PrivateNoteSheet.",
+  ),
   entry("components/notes/PrivateNoteSheet.tsx", "overlay", "source", "Note editor sheet chrome and actions mirror."),
   entry(
     "components/notes/PrivateNotesSection.tsx",
@@ -691,6 +817,18 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "form-field",
     "rntl",
     "Localized backup time and action labels follow the interface. The time stepper uses physical numerical order.",
+  ),
+  entry(
+    "components/notifications/LazyPrayerTimesSetup.tsx",
+    "direction-neutral",
+    "source",
+    "Native/test pass-through for PrayerTimesSetup; layout belongs to PrayerTimesSetup.",
+  ),
+  entry(
+    "components/notifications/LazyPrayerTimesSetup.web.tsx",
+    "direction-neutral",
+    "source",
+    "Web Suspense wrapper for PrayerTimesSetup; layout belongs to PrayerTimesSetup.",
   ),
   entry(
     "components/notifications/PrayerTimesSetup.tsx",
@@ -772,6 +910,18 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "Chart layout does not silently reverse chronology.",
   ),
   entry(
+    "components/progress/LazyProgressCharts.tsx",
+    "direction-neutral",
+    "source",
+    "Native/test pass-through for progress charts; layout belongs to the underlying chart components.",
+  ),
+  entry(
+    "components/progress/LazyProgressCharts.web.tsx",
+    "direction-neutral",
+    "source",
+    "Web Suspense wrapper for progress charts; layout belongs to the underlying chart components.",
+  ),
+  entry(
     "components/progress/LongTermRows.tsx",
     "progress-chart",
     "rntl",
@@ -808,6 +958,18 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "Comments sheet rows, composer, and actions mirror.",
   ),
   entry(
+    "components/reflections/LazyReflectionSheets.tsx",
+    "direction-neutral",
+    "source",
+    "Native/test pass-through for reflection sheets; layout belongs to CommentsSheet and WriteReflectionSheet.",
+  ),
+  entry(
+    "components/reflections/LazyReflectionSheets.web.tsx",
+    "direction-neutral",
+    "source",
+    "Web Suspense wrapper for reflection sheets; layout belongs to CommentsSheet and WriteReflectionSheet.",
+  ),
+  entry(
     "components/reflections/ReflectionCard.tsx",
     "card",
     "source",
@@ -842,6 +1004,12 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "form-field",
     "source",
     "The widget description and numbers switch follow the interface direction.",
+  ),
+  entry(
+    "components/settings/HomeWidgetSettings.web.tsx",
+    "direction-neutral",
+    "source",
+    "Renders nothing on web; home-screen widget settings are Android-only.",
   ),
   entry(
     "components/settings/LogoutConfirmDialog.tsx",
@@ -1041,6 +1209,18 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "feedback",
     "source",
     "Skeleton row shapes mirror where layout rows are directional.",
+  ),
+  entry(
+    "components/ui/StaticImage.tsx",
+    "media-preview",
+    "source",
+    "Thin expo-image wrapper for decorative posters and props; artwork does not mirror.",
+  ),
+  entry(
+    "components/ui/StaticImage.web.tsx",
+    "media-preview",
+    "source",
+    "Thin react-native-web Image wrapper for decorative posters and props; artwork does not mirror.",
   ),
   entry("components/ui/Switch.tsx", "form-field", "source", "Thumb coordinate is internal control geometry."),
   entry("components/ui/SyncIndicator.tsx", "feedback", "source", "Status badge is icon-local and direction-neutral."),

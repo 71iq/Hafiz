@@ -3,6 +3,7 @@ import { AuthReopenSurfaces } from "@/components/auth/AuthReopenSurfaces";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  FlatList,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -12,7 +13,6 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, CloudOff, MessageSquare, Search, X } from "lucide-react-native";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -20,7 +20,7 @@ import { ReflectionsSkeleton } from "@/components/ui/Skeleton";
 import { Toast } from "@/components/ui/Toast";
 import { OverlayBody, OverlayHeader, ResponsiveSheet } from "@/components/ui/ResponsiveOverlay";
 import { ReflectionCard } from "@/components/reflections/ReflectionCard";
-import { CommentsSheet } from "@/components/reflections/CommentsSheet";
+import { LazyCommentsSheet } from "@/components/reflections/LazyReflectionSheets";
 import { useScreenContentLayout } from "@/components/ui/ScreenContent";
 import { useDatabase } from "@/lib/database/provider";
 import { useSettings } from "@/lib/settings/context";
@@ -532,7 +532,7 @@ export default function ReflectionFeedScreen() {
               <EmptyState {...emptyState} isDark={isDark} />
             </View>
           ) : (
-            <FlashList
+            <FlatList
               data={reflections}
               keyExtractor={(item) => item.id}
               renderItem={renderReflection}
@@ -579,7 +579,7 @@ export default function ReflectionFeedScreen() {
         onClose={() => setPickerMode(null)}
       />
 
-      <CommentsSheet
+      <LazyCommentsSheet
         reflectionId={commentsReflectionId}
         reflection={commentsReflection}
         showReference

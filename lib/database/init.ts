@@ -35,44 +35,38 @@ import { ENGAGEMENT_LOG_RETENTION_DAYS, pruneEngagementLog } from "@/lib/engagem
 import { installedAppVersion } from "@/lib/app-update/build-info";
 import { normalizeArabicWord } from "@/lib/arabic";
 import type { CanonicalWord } from "@/lib/database/word-mapping";
-import {
-  batchInsert,
-  clearImportCaches,
-  ensureDefaultSurahEnglishNames,
-  ensureTafsirSourceImported,
-  importAsbabAlNuzul,
-  importJuzAndHizb,
-  importPageLines,
-  importPageMap,
-  importQiraatEncyclopedia,
-  importQuranText,
-  importReflectionJourneyLevels,
-  importSurahInfo,
-  importSurahs,
-  importTafseer,
-  importTajweed,
-  importTajweedRulesAr,
-  importTajweedRulesEn,
-  importTranslations,
-  importWordIrab,
-  importWordIrabDaas,
-  importWordMeaningsAr,
-  importWordRoots,
-  importWordTranslations,
-  importZilal,
-  loadCanonicalWordsByAyah,
-  loadData,
-  loadTafseerFile,
-  readSetting,
-  releaseData,
-  stripDiacritics,
-  TOTAL_STEPS,
-  writeSetting,
-  type ImportProgress,
-  type ProgressCallback,
-} from "./init-importers";
+import type { ImportProgress, ProgressCallback } from "./init-importers";
+import { loadInitImporters, type InitImportersModule } from "./init-importers-loader";
 
-export { ensureTafsirSourceImported, type ImportProgress };
+export type { ImportProgress };
+
+const TOTAL_STEPS = 22;
+
+let loadedImporters: InitImportersModule | null = null;
+
+async function loadImporters(): Promise<InitImportersModule> {
+  if (!loadedImporters) {
+    loadedImporters = await loadInitImporters();
+  }
+  return loadedImporters;
+}
+
+async function readSetting(db: DatabaseExecutor, key: string): Promise<string | null> {
+  const row = await db.getFirstAsync<{ value: string }>("SELECT value FROM user_settings WHERE key = ?", [key]);
+  return row?.value ?? null;
+}
+
+async function writeSetting(db: DatabaseExecutor, key: string, value: string): Promise<void> {
+  await db.runAsync("INSERT OR REPLACE INTO user_settings (key, value) VALUES (?, ?)", [key, value]);
+}
+
+export async function ensureTafsirSourceImported(
+  db: AppDatabase,
+  sourceId: Parameters<InitImportersModule["ensureTafsirSourceImported"]>[1],
+) {
+  const { ensureTafsirSourceImported: run } = await loadImporters();
+  return run(db, sourceId);
+}
 
 async function isPopulated(db: DatabaseExecutor): Promise<boolean> {
   try {
@@ -176,6 +170,7 @@ export async function removeBasmalaPrefixFromFirstAyahs(db: AppDatabase): Promis
       dropFirstWords(row.text_search, 4),
       row.surah,
     ]);
+  const { batchInsert } = await loadImporters();
   await batchInsert(
     db,
     "UPDATE quran_text SET text_uthmani = ?, text_clean = ?, text_search = ? WHERE surah = ? AND ayah = 1",
@@ -247,12 +242,13 @@ async function runNewTabImports(db: AppDatabase, onProgress: ProgressCallback): 
   const importIfEmpty = async (table: string, fn: () => Promise<void>) => {
     if (!(await safeHasRows(table))) await safeImport(table, fn);
   };
+  const imp = await loadImporters();
   let sharedCanonicalByAyah: Map<string, CanonicalWord[]> | undefined;
   const getCanonicalByAyah = async () => {
-    sharedCanonicalByAyah ??= await loadCanonicalWordsByAyah(db);
+    sharedCanonicalByAyah ??= await imp.loadCanonicalWordsByAyah(db);
     return sharedCanonicalByAyah;
   };
-  await importIfEmpty("word_meanings_ar", async () => importWordMeaningsAr(db, onProgress, await getCanonicalByAyah()));
+  await importIfEmpty("word_meanings_ar", async () => imp.importWordMeaningsAr(db, onProgress, await getCanonicalByAyah()));
 
   // Detect old Da'as data. Earlier imports copied source positions directly,
   // so grouped Fatiha rows made 1:2 word 1 point at "اسْمَ" instead of
@@ -273,19 +269,19 @@ async function runNewTabImports(db: AppDatabase, onProgress: ProgressCallback): 
       await db.execAsync("DELETE FROM word_irab_daas");
     }
   }
-  await importIfEmpty("word_irab_daas", async () => importWordIrabDaas(db, onProgress, await getCanonicalByAyah()));
+  await importIfEmpty("word_irab_daas", async () => imp.importWordIrabDaas(db, onProgress, await getCanonicalByAyah()));
   // Release the 77k-word lookup map as soon as both canonical-word importers finish.
   sharedCanonicalByAyah = undefined;
-  await importIfEmpty("tajweed_rules_ar", () => importTajweedRulesAr(db, onProgress));
-  await importIfEmpty("tajweed_rules_en", () => importTajweedRulesEn(db, onProgress));
-  await importIfEmpty("qiraat_encyclopedia", () => importQiraatEncyclopedia(db, onProgress));
-  await importIfEmpty("asbab_al_nuzul", () => importAsbabAlNuzul(db, onProgress));
+  await importIfEmpty("tajweed_rules_ar", () => imp.importTajweedRulesAr(db, onProgress));
+  await importIfEmpty("tajweed_rules_en", () => imp.importTajweedRulesEn(db, onProgress));
+  await importIfEmpty("qiraat_encyclopedia", () => imp.importQiraatEncyclopedia(db, onProgress));
+  await importIfEmpty("asbab_al_nuzul", () => imp.importAsbabAlNuzul(db, onProgress));
   // The similar-verse rows come only from the generated rows file, never the raw NourQuran JSON,
   // whose passages are not aligned with the Quran text (lib/database/mutashabihat-rows.ts).
   await safeImport("mutashabihat", async () => {
     const refresh = await refreshMutashabihatRows(db, async () => {
-      const rows = await loadData(MUTASHABIHAT_ROWS_FILE);
-      releaseData(MUTASHABIHAT_ROWS_FILE);
+      const rows = await imp.loadData(MUTASHABIHAT_ROWS_FILE);
+      imp.releaseData(MUTASHABIHAT_ROWS_FILE);
       return rows;
     });
     if (refresh.replaced || refresh.retiredCards.length > 0) {
@@ -295,7 +291,7 @@ async function runNewTabImports(db: AppDatabase, onProgress: ProgressCallback): 
     }
   });
   if (Platform.OS !== "web") {
-    await safeImport("reflection_journey_levels", () => importReflectionJourneyLevels(db, onProgress));
+    await safeImport("reflection_journey_levels", () => imp.importReflectionJourneyLevels(db, onProgress));
   }
   return allSucceeded;
 }
@@ -440,7 +436,7 @@ export async function initializeDatabase(db: AppDatabase, onProgress: ProgressCa
     await runInitializeDatabase(db, onProgress);
   } finally {
     // Always free import caches even if an import step throws partway through.
-    clearImportCaches();
+    loadedImporters?.clearImportCaches();
   }
 }
 
@@ -475,14 +471,15 @@ async function runInitializeDatabase(db: AppDatabase, onProgress: ProgressCallba
     console.warn("[Import] Previous first-launch import was interrupted; importing again.");
     await clearPartialContentImport(db);
   }
+  const imp = await loadImporters();
   if (importState === "complete") {
-    await ensureDefaultSurahEnglishNames(db);
+    await imp.ensureDefaultSurahEnglishNames(db);
 
     // Check if page_lines needs migration (added after initial import)
     const hasPageLines = await db.getFirstAsync<{ found: number }>("SELECT EXISTS(SELECT 1 FROM page_lines) AS found");
     if (!hasPageLines?.found) {
       console.log("[Import] Migrating: importing page_lines...");
-      await importPageLines(db, onProgress);
+      await imp.importPageLines(db, onProgress);
     }
 
     // Ensure QCF2 columns exist (added after initial import)
@@ -509,7 +506,7 @@ async function runInitializeDatabase(db: AppDatabase, onProgress: ProgressCallba
     if ((qcf2Check?.cnt ?? 0) === 0 || needsQcf2Rewrite) {
       console.log("[Import] Migrating: populating QCF2 text data...");
       const qcf2Data =
-        await loadData<Array<{ verse_key: string; code_v2: string; v2_page: number }>>("quran-qcf2.json");
+        await imp.loadData<Array<{ verse_key: string; code_v2: string; v2_page: number }>>("quran-qcf2.json");
       const qcf2Map = new Map<string, { code_v2: string; v2_page: number }>();
       for (const v of qcf2Data) {
         qcf2Map.set(v.verse_key, { code_v2: v.code_v2, v2_page: v.v2_page });
@@ -519,7 +516,7 @@ async function runInitializeDatabase(db: AppDatabase, onProgress: ProgressCallba
         const [s, a] = key.split(":");
         updateRows.push([val.code_v2, val.v2_page, parseInt(s), parseInt(a)]);
       }
-      await batchInsert(
+      await imp.batchInsert(
         db,
         "UPDATE quran_text SET text_qcf2 = ?, v2_page = ? WHERE surah = ? AND ayah = ?",
         updateRows,
@@ -557,7 +554,7 @@ async function runInitializeDatabase(db: AppDatabase, onProgress: ProgressCallba
     );
     if (!hasZilal?.found) {
       console.log("[Import] Importing zilal tafseer...");
-      await importZilal(db, onProgress);
+      await imp.importZilal(db, onProgress);
     }
 
     // Add text_search column for diacritics-stripped search (Phase 4 migration)
@@ -570,8 +567,8 @@ async function runInitializeDatabase(db: AppDatabase, onProgress: ProgressCallba
       const allTexts = await db.getAllAsync<{ surah: number; ayah: number; text_clean: string }>(
         "SELECT surah, ayah, text_clean FROM quran_text",
       );
-      const updateRows = allTexts.map((t) => [stripDiacritics(t.text_clean), t.surah, t.ayah]);
-      await batchInsert(db, "UPDATE quran_text SET text_search = ? WHERE surah = ? AND ayah = ?", updateRows);
+      const updateRows = allTexts.map((t) => [imp.stripDiacritics(t.text_clean), t.surah, t.ayah]);
+      await imp.batchInsert(db, "UPDATE quran_text SET text_search = ? WHERE surah = ? AND ayah = ?", updateRows);
       console.log(`[Import] text_search migration done: ${updateRows.length} rows`);
     }
 
@@ -602,13 +599,13 @@ async function runInitializeDatabase(db: AppDatabase, onProgress: ProgressCallba
     const newTabsCurrent = await runNewTabImports(db, onProgress);
     const surahInfoCount = await db.getFirstAsync<{ count: number }>("SELECT COUNT(*) as count FROM surah_info");
     if ((surahInfoCount?.count ?? 0) < 228) {
-      await importSurahInfo(db, onProgress);
+      await imp.importSurahInfo(db, onProgress);
     }
 
     if (newTabsCurrent) {
       await writeBootStamp(db);
     }
-    clearImportCaches();
+    imp.clearImportCaches();
     console.log("[Import] Database already populated, skipping import.");
     onProgress({ step: "Complete", current: TOTAL_STEPS, total: TOTAL_STEPS, detail: "Already imported" });
     return;
@@ -642,24 +639,24 @@ async function runInitializeDatabase(db: AppDatabase, onProgress: ProgressCallba
       "asbab-al-nuzul.json",
       MUTASHABIHAT_ROWS_FILE,
     ];
-    for (const file of prewarmFiles) void loadData(file);
-    for (let i = 1; i <= 114; i++) void loadTafseerFile(i);
+    for (const file of prewarmFiles) void imp.loadData(file);
+    for (let i = 1; i <= 114; i++) void imp.loadTafseerFile(i);
   }
 
-  await importSurahs(db, onProgress);
-  await importQuranText(db, onProgress);
-  await importJuzAndHizb(db, onProgress);
-  await importWordRoots(db, onProgress);
-  await importTafseer(db, onProgress);
-  await importZilal(db, onProgress);
-  await importTranslations(db, onProgress);
-  await importPageMap(db, onProgress);
-  await importWordTranslations(db, onProgress);
-  await importWordIrab(db, onProgress);
-  await importTajweed(db, onProgress);
-  await importPageLines(db, onProgress);
+  await imp.importSurahs(db, onProgress);
+  await imp.importQuranText(db, onProgress);
+  await imp.importJuzAndHizb(db, onProgress);
+  await imp.importWordRoots(db, onProgress);
+  await imp.importTafseer(db, onProgress);
+  await imp.importZilal(db, onProgress);
+  await imp.importTranslations(db, onProgress);
+  await imp.importPageMap(db, onProgress);
+  await imp.importWordTranslations(db, onProgress);
+  await imp.importWordIrab(db, onProgress);
+  await imp.importTajweed(db, onProgress);
+  await imp.importPageLines(db, onProgress);
   const newTabsCurrent = await runNewTabImports(db, onProgress);
-  await importSurahInfo(db, onProgress);
+  await imp.importSurahInfo(db, onProgress);
 
   // Create tafseer source index (not in schema.ts to avoid error on old tables without source column)
   await db.execAsync("CREATE INDEX IF NOT EXISTS idx_tafseer_source ON tafseer(source)");
@@ -668,7 +665,7 @@ async function runInitializeDatabase(db: AppDatabase, onProgress: ProgressCallba
 
   // Free the fetch cache — the parsed JSON (~50MB) has been inserted into
   // SQLite and is no longer needed in memory.
-  clearImportCaches();
+  imp.clearImportCaches();
   await writeSetting(db, CONTENT_IMPORT_MARKER, "1");
   if (newTabsCurrent) {
     await writeBootStamp(db);

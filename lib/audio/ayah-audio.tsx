@@ -12,7 +12,7 @@ import {
   useAudioPlayer,
   useAudioPlayerStatus,
   type AudioPlayer,
-} from "expo-audio";
+} from "@/lib/audio/player-adapter";
 import type { DatabaseExecutor } from "@/lib/database/types";
 import { useDatabase } from "@/lib/database/provider";
 import { useAuthStore } from "@/lib/auth/store";

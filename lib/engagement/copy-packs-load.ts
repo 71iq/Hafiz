@@ -14,19 +14,16 @@ import type { DatabaseExecutor } from "@/lib/database/types";
 import { parseSettingJson, readUserSetting } from "@/lib/database/setting-reads";
 import { putUserSetting, removeUserSetting } from "@/lib/database/user-settings";
 import { copyPackVersion, setCopyPackLines, type CopyPackLine } from "@/lib/engagement/copy-pack-registry";
-import {
-  activateCopyPacks,
-  checkCopyPack,
-  COPY_PACK_CHECK_DAYS,
-  COPY_PACK_DIRECTORY,
-  COPY_PACK_MANIFEST_PATH,
-  COPY_PACK_RETRY_HOURS,
-  COPY_PACKS_MAX,
-  parseCopyPackManifest,
-  type CachedCopyPack,
-} from "@/lib/engagement/copy-packs";
+import type { CachedCopyPack } from "@/lib/engagement/copy-packs";
+import { loadCopyPacksModule } from "@/lib/engagement/copy-packs-loader";
 import { logEngagement } from "@/lib/engagement/log";
 import { COPY_PACKS_KEY, HABIT_SETTING_KEYS, ZAYT_TALKS_KEY } from "@/lib/habit/settings";
+
+const COPY_PACK_CHECK_DAYS = 7;
+const COPY_PACK_RETRY_HOURS = 24;
+const COPY_PACK_MANIFEST_PATH = "/data/copy-packs/manifest.json";
+const COPY_PACK_DIRECTORY = "/data/copy-packs/";
+const COPY_PACKS_MAX = 24;
 
 export const COPY_PACKS_CACHE_KEY = "device_engagement_copy_packs";
 /** Native clients fetch from the site; the web app fetches from its own origin. */
@@ -95,7 +92,12 @@ export async function loadCopyPacks(db: DatabaseExecutor): Promise<void> {
     }
     const { raw, cache } = await readCache(db);
     if (raw === activeRaw && activeVersion === copyPackVersion()) return;
-    activateCopyPacks(cache.packs);
+    if (cache.packs.length === 0) {
+      setCopyPackLines([]);
+    } else {
+      const { activateCopyPacks } = await loadCopyPacksModule();
+      activateCopyPacks(cache.packs);
+    }
     activeRaw = raw;
     activeVersion = copyPackVersion();
   } catch (error) {
@@ -194,6 +196,7 @@ async function runRefresh(
   } catch {
     return fail();
   }
+  const { checkCopyPack, parseCopyPackManifest } = await loadCopyPacksModule();
   const manifest = manifestText.length <= TEXT_LIMIT ? parseCopyPackManifest(manifestText) : null;
   if (!manifest) return fail();
 

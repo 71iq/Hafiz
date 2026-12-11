@@ -4,7 +4,7 @@ import { getAuthSessionIdentity } from "@/lib/auth/session-identity";
 import { isSafeOAuthUrl } from "@/lib/safe-url";
 import { Platform } from "react-native";
 import * as Linking from "expo-linking";
-import * as WebBrowser from "expo-web-browser";
+import * as WebBrowser from "@/lib/auth/web-browser";
 import { AuthError, type Session, type SignInWithOAuthCredentials } from "@supabase/supabase-js";
 import { supabase, prepareOwnedLink, readOwnedSession, restoreOwnedSession } from "@/lib/supabase";
 import { getEnabledSocialProviders, type SocialAuthProvider } from "@/lib/auth/config";

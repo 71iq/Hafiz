@@ -12,16 +12,14 @@ import { MirroredRow } from "@/components/ui/MirroredRow";
 import { Progress } from "@/components/ui/Progress";
 import { Text } from "@/components/ui/Text";
 import { GradingButtons } from "@/components/flashcards/GradingButtons";
+import { LazyMemorizeHeroZayt, LazySessionHabitCards } from "@/components/habit/LazySessionHabitCards";
 import {
-  SessionHabitCards,
-  sessionZayt,
   showsCommitment,
   strongerWirdEvent,
   useCommitmentLabel,
   type SessionHabitInput,
-} from "@/components/habit/SessionHabitCards";
-import { ZaytAnimation, ZaytStill } from "@/components/habit/ZaytAnimation";
-import { zaytResultEventId } from "@/lib/zayt/presentation";
+} from "@/components/habit/session-habit-helpers";
+import { ZaytStill } from "@/components/habit/ZaytAnimation";
 import { HIDDEN, RecitationPage } from "@/components/hifz/RecitationPage";
 import { MemorizeSecondLook } from "@/components/hifz/MemorizeSecondLook";
 import {
@@ -785,15 +783,8 @@ function MemorizeScreen({ onRestart }: { onRestart: () => void }) {
             </View>
           ) : null}
           {/* One Zayt per screen: the hero appears only when the session summary has none. */}
-          {step === "done" && showZayt && habitResult && !sessionZayt(habitResult) ? (
-            <View className="mb-2">
-              <ZaytAnimation
-                tier="M"
-                animation={outcome?.passed === false ? "A10" : "A06"}
-                height={112}
-                presentationId={zaytResultEventId(habitResult)}
-              />
-            </View>
+          {step === "done" && showZayt && habitResult ? (
+            <LazyMemorizeHeroZayt input={habitResult} passed={outcome?.passed} />
           ) : null}
           <Text
             dir={dir}
@@ -880,7 +871,7 @@ function MemorizeScreen({ onRestart }: { onRestart: () => void }) {
 
         {step === "done" && habitResult ? (
           <View style={{ width: "100%", maxWidth: doneWidth, alignItems: "center", gap: 12 }}>
-            <SessionHabitCards input={habitResult} db={db} language={uiLanguage} isDark={isDark} s={s} />
+            <LazySessionHabitCards input={habitResult} db={db} language={uiLanguage} isDark={isDark} s={s} />
           </View>
         ) : null}
 

@@ -2,17 +2,19 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Linking, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter, type Href } from "expo-router";
-import * as Clipboard from "expo-clipboard";
+import * as Clipboard from "@/lib/clipboard";
 import { ArrowLeft, ArrowRight, Copy, ExternalLink, Globe2 } from "lucide-react-native";
 import { Toast } from "@/components/ui/Toast";
 import {
-  PUBLIC_PAGE_CONTENT,
   PUBLIC_PAGE_FROM_SETTINGS,
   PUBLIC_PAGE_LABELS,
+  PUBLIC_PAGE_TAB_LABELS,
   TABLE_OF_CONTENTS_MIN_SECTIONS,
+  type PublicPageContent,
   type PublicPageKey,
+  type PublicPageLanguage,
   type PublicPageLink,
-} from "@/lib/public-pages/content";
+} from "@/lib/public-pages/types";
 import { useSettings } from "@/lib/settings/context";
 import { isSafeExternalUrl } from "@/lib/safe-url";
 import { manropeStyle, rtlTextStyle } from "@/lib/ui/direction";
@@ -39,7 +41,13 @@ function getExternalWebLinkProps(href: string) {
  * settings provider, which renders before the local database is ready, so public information never
  * waits for data preparation. The language pill changes the shared app language.
  */
-export function PublicPage({ page }: { page: PublicPageKey }) {
+export function PublicPage({
+  page,
+  pageContent,
+}: {
+  page: PublicPageKey;
+  pageContent: Record<PublicPageLanguage, PublicPageContent>;
+}) {
   const router = useRouter();
   const params = useLocalSearchParams<{ from?: string | string[] }>();
   const fromParam = Array.isArray(params.from) ? params.from[0] : params.from;
@@ -47,7 +55,7 @@ export function PublicPage({ page }: { page: PublicPageKey }) {
   const { width } = useWindowDimensions();
   const { uiLanguage, setUiLanguage, isDark, isRTL, themeSurface } = useSettings();
   const language = uiLanguage;
-  const content = PUBLIC_PAGE_CONTENT[page][language];
+  const content = pageContent[language];
   const labels = PUBLIC_PAGE_LABELS[language];
   const [notice, setNotice] = useState<string | null>(null);
   const [emailFallback, setEmailFallback] = useState<{ sectionId: string; address: string } | null>(null);
@@ -356,7 +364,7 @@ function PublicPageTabs({
               numberOfLines={isCompact ? 2 : 1}
               style={manropeStyle(isCompact ? 12 : 13, "bold", { dir: isRTL, align: "center", color: selected ? activeTextColor : inactiveTextColor })}
             >
-              {PUBLIC_PAGE_CONTENT[tab][language].tabLabel}
+              {PUBLIC_PAGE_TAB_LABELS[tab][language]}
             </Text>
           </Pressable>
         );

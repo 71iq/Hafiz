@@ -7,25 +7,20 @@ import { AuthRedirectReturn } from "@/lib/auth/redirect-return";
 import { Stack, usePathname, type ErrorBoundaryProps } from "expo-router";
 import Head from "expo-router/head";
 import * as SplashScreen from "expo-splash-screen";
-import * as Font from "expo-font";
-import { AppState, InteractionManager, Platform } from "react-native";
-import { firstVisitEndTracker, recordFirstVisit, recordFirstVisitEnd } from "@/lib/engagement/onboarding";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { InteractionManager, Platform } from "react-native";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { DatabaseProvider, useDatabaseStatus } from "@/lib/database/provider";
-import type { AppDatabase } from "@/lib/database/types";
 import { UI_FONTS, loadUiFontsWeb } from "@/lib/fonts/ui-fonts";
+import { loadNativeFonts } from "@/lib/fonts/native-font-loader";
 import { useAuthStore } from "@/lib/auth/store";
 import { AyahAudioProvider } from "@/lib/audio/ayah-audio";
 import { SettingsProvider } from "@/lib/settings/context";
 import { loadUiBootstrap } from "@/lib/settings/ui-bootstrap";
-import { useReminderResponses, useReminderScheduling } from "@/lib/notifications/use-reminder-scheduling";
-import { useLinkPulls } from "@/lib/engagement/use-link-pulls";
-import { useStudyUploads } from "@/lib/engagement/use-study-uploads";
-import { useWebPushAccount, useWebPushOpenRequests } from "@/lib/notifications/use-web-push";
-import { useWidgetPublishing } from "@/lib/widget/use-widget-publishing";
+import { useReminderResponses } from "@/lib/notifications/use-reminder-responses";
+import { useWebPushOpenRequests } from "@/lib/notifications/use-web-push";
 import { useWidgetTaps } from "@/lib/widget/tap";
-import { useBoardBandRefresh } from "@/lib/board/refresh";
+import { LazyDeferredBackgroundHost } from "@/components/layout/LazyDeferredBackgroundHost";
 import { ErrorBoundary as ScopedErrorBoundary, RouteErrorFallback } from "@/components/ui/ErrorBoundary";
 import { useStrings } from "@/lib/i18n/useStrings";
 import { strings } from "@/lib/i18n/strings";
@@ -111,66 +106,9 @@ function EngagementTapListeners() {
   return null;
 }
 
-/** Track the first visit while the app is visible, and keep local reminders/links/study uploads current. */
-function EngagementBackgroundLifecycle() {
-  const { db, isReady } = useDatabaseStatus();
-  const firstVisitRef = useRef<{
-    db: AppDatabase | null;
-    recorded: Promise<void> | null;
-    backgroundAt: Date | null;
-    backgroundSaved: boolean;
-  }>({ db: null, recorded: null, backgroundAt: null, backgroundSaved: false });
-
-  useEffect(() => {
-    // A short pause (a permission dialog during setup) does not end the first visit.
-    const tracker = firstVisitEndTracker((at) => {
-      const state = firstVisitRef.current;
-      if (state.backgroundAt) return;
-      state.backgroundAt = at;
-      if (state.db && state.recorded && !state.backgroundSaved) {
-        state.backgroundSaved = true;
-        const activeDb = state.db;
-        void state.recorded
-          .then(() => recordFirstVisitEnd(activeDb, at))
-          .catch((error: unknown) => console.warn("[Engagement] Could not record the first visit:", error));
-      }
-    });
-    const sub = AppState.addEventListener("change", tracker.onChange);
-    return () => {
-      sub.remove();
-      tracker.stop();
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!db || !isReady) return;
-    const state = firstVisitRef.current;
-    state.db = db;
-    if (!state.recorded) {
-      state.recorded = recordFirstVisit(db, appLaunchedAt);
-    }
-    const pendingBg = !state.backgroundSaved ? state.backgroundAt : null;
-    if (pendingBg) state.backgroundSaved = true;
-    void state.recorded
-      .then(() => pendingBg && recordFirstVisitEnd(db, pendingBg))
-      .catch((error: unknown) => console.warn("[Engagement] Could not record the first visit:", error));
-  }, [db, isReady]);
-  useReminderScheduling();
-  useLinkPulls();
-  useStudyUploads();
-  useWebPushAccount();
-  return null;
-}
-
 /** Android home-screen widget tap routing (immediate so cold-start taps never wait). */
 function WidgetTapListener() {
   useWidgetTaps();
-  return null;
-}
-
-/** Android home-screen widget timeline publisher (deferred past initial paint). */
-function WidgetPublishingLifecycle() {
-  useWidgetPublishing();
   return null;
 }
 
@@ -217,15 +155,7 @@ function DeferredBackgroundLifecycle() {
   if (!mounted) return null;
   return (
     <>
-      <ScopedErrorBoundary section="background:engagement" fallback={null}>
-        <EngagementBackgroundLifecycle />
-      </ScopedErrorBoundary>
-      <ScopedErrorBoundary section="background:widget-publishing" fallback={null}>
-        <WidgetPublishingLifecycle />
-      </ScopedErrorBoundary>
-      <ScopedErrorBoundary section="background:board-refresh" fallback={null}>
-        <BoardBandRefresh />
-      </ScopedErrorBoundary>
+      <LazyDeferredBackgroundHost appLaunchedAt={appLaunchedAt} />
       {LazyAppUpdateHost ? (
         <ScopedErrorBoundary section="background:app-update" fallback={null}>
           <Suspense fallback={null}>
@@ -235,17 +165,6 @@ function DeferredBackgroundLifecycle() {
       ) : null}
     </>
   );
-}
-
-/** The board bands stay current for the weekly placement pass, which uses the last ones reported. */
-function BoardBandRefresh() {
-  const { isReady } = useDatabaseStatus();
-  return isReady ? <BoardBandRefreshRunner /> : null;
-}
-
-function BoardBandRefreshRunner() {
-  useBoardBandRefresh();
-  return null;
 }
 
 function DatabaseNoticeBoundary({ children }: { children: React.ReactNode }) {
@@ -284,7 +203,7 @@ export default function RootLayout() {
       setFontsLoaded(true);
       SplashScreen.hideAsync().catch(() => {});
     };
-    const fontsReady = Font.loadAsync(UI_FONTS).catch(console.error);
+    const fontsReady = loadNativeFonts(UI_FONTS).catch(console.error);
     const cap = setTimeout(release, NATIVE_UI_FONT_WAIT_MS);
     Promise.all([fontsReady, uiBootstrapReady]).finally(release);
     return () => clearTimeout(cap);

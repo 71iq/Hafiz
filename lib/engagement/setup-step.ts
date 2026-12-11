@@ -2,7 +2,7 @@ import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { putUserSetting } from "@/lib/database/user-settings";
 import { logEngagement } from "@/lib/engagement/log";
 import { SETUP_OFFER_KEY, SETUP_SURFACE } from "@/lib/engagement/onboarding";
-import { REASON_KEY } from "@/lib/engagement/session-end-load";
+import { REASON_KEY } from "@/lib/engagement/reason-key";
 import { answeredKey, dismissUpgrade } from "@/lib/engagement/upgrade";
 import { accountHonorsEngagementSettings, readHabitSettings, type HabitProfile } from "@/lib/habit/settings";
 import { applyPreset, putHifzPlan, readHifzPlan, type HifzPlan } from "@/lib/hifz/plan";

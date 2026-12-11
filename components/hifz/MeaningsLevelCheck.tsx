@@ -9,11 +9,11 @@ import type { UIStrings } from "@/lib/i18n/strings";
 import { interpolate } from "@/lib/i18n/useStrings";
 import { CHECK_BANK, type CheckItem } from "@/lib/meanings/check-bank";
 import type { MeaningLanguage, WordPosition } from "@/lib/meanings/lemma-index";
+import { meaningsLevelText } from "@/lib/meanings/level-text";
 import { mushafWordTexts } from "@/lib/mushaf/glyph-words";
 import {
   answer,
   checkResult,
-  KNOWN_WORDS_AT_LEVEL,
   MAX_QUESTIONS,
   nextItem,
   shuffledOptions,
@@ -21,6 +21,8 @@ import {
   type CheckState,
 } from "@/lib/meanings/level-check";
 import { fetchWordMeaningAr, fetchWordTranslation } from "@/lib/word/queries";
+
+export { meaningsLevelText };
 
 const OUTLINE_BORDER = "border border-warm-300 dark:border-neutral-700";
 // The outline keeps the ayah and the options visible on surface-low cards (Settings), where the fill alone matches the card.
@@ -44,14 +46,6 @@ async function meaningOf(db: DatabaseExecutor, language: MeaningLanguage, word: 
   }
   const row = await fetchWordTranslation(db, word.surah, word.ayah, word.pos);
   return row?.translation_en?.trim() || null;
-}
-
-/** A level in plain words (SPEC 3.6): "You know the commonest 400 words", or the start for level 0. */
-export function meaningsLevelText(level: number, s: UIStrings, language: "en" | "ar"): string {
-  const words = KNOWN_WORDS_AT_LEVEL[level] ?? 0;
-  return words === 0
-    ? s.meaningsLevelStart
-    : interpolate(s.meaningsLevelKnown, { words: formatNumber(words, language) });
 }
 
 async function loadItem(

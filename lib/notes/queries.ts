@@ -2,7 +2,7 @@ import { createId } from "@/lib/id";
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { enqueueSync } from "@/lib/database/sync-queue";
 import { recordAchievementEvent } from "@/lib/achievements/queries";
-import { enqueueQfSync, noteToSyncPayload, type LocalPrivateNoteRow } from "@/lib/quran-foundation/user-sync";
+import { enqueueQfSync, noteToSyncPayload, type LocalPrivateNoteRow } from "@/lib/quran-foundation/qf-queue-bridge";
 import {
   QF_NOTE_MAX_LENGTH,
   QF_NOTE_MIN_LENGTH,

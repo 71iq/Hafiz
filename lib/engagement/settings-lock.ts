@@ -1,28 +1,13 @@
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { readUserSetting } from "@/lib/database/setting-reads";
 import { writeUserSetting } from "@/lib/database/user-settings";
+export { confirmDeviceCredential } from "./device-credential";
 
 /** A device credential protects these controls only on the installation where it was enabled. */
 export const SETTINGS_LOCK_KEY = "device_practice_settings_lock";
 
 export async function readSettingsLock(db: DatabaseExecutor): Promise<boolean> {
   return (await readUserSetting(db, SETTINGS_LOCK_KEY)) === "true";
-}
-
-export async function confirmDeviceCredential(
-  prompt: string,
-  cancel: string,
-): Promise<"confirmed" | "cancelled" | "unavailable"> {
-  // Expo resolves the native module on first use, including on installations without a credential.
-  const auth = require("expo-local-authentication") as typeof import("expo-local-authentication");
-  if ((await auth.getEnrolledLevelAsync()) < auth.SecurityLevel.SECRET) return "unavailable";
-  const result = await auth.authenticateAsync({
-    promptMessage: prompt,
-    cancelLabel: cancel,
-    disableDeviceFallback: false,
-  });
-  if (result.success) return "confirmed";
-  return ["user_cancel", "system_cancel", "app_cancel"].includes(result.error) ? "cancelled" : "unavailable";
 }
 
 export async function writeSettingsLock(db: AppDatabase, enabled: boolean): Promise<void> {
