@@ -1366,3 +1366,11 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
     keys,
   };
 }
+
+/**
+ * STR-20's next version is the tomorrow intention, one of the session end's offers (7.2, D-55), so
+ * Done keeps its own text. A label on Done said "back tomorrow" after a make-up that left today open.
+ */
+export function showsCommitment(_input: SessionResult): boolean {
+  return false;
+}

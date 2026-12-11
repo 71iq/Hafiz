@@ -53,70 +53,69 @@ const layout = (...types: string[]): Geometry => ({ lineLayout: types.map((line_
 const fcOpts = (seed: number) => ({ numRuns: 500, seed });
 
 describe("Mushaf geometry and line spacing contracts", () => {
-  it.each([
-    [undefined, 1],
-    [NaN, 1],
-    [Infinity, 1],
-    [-Infinity, 1],
-    [-4, 1],
-    [0, 1],
-    [1.49, 1],
-    [1.5, 2],
-    [603.6, 604],
-    [999, 604],
-  ] as const)("clamps page %p to %i", (value, expected) => {
-    expect(clampPage(value)).toBe(expected);
-  });
-
-  it("keeps custom and empty page-list bounds", () => {
+  it("clamps pages, fits typography, bounds horizontal/vertical line widths, counts lines, and justifies lines", () => {
+    for (const [value, expected] of [
+      [undefined, 1], [NaN, 1], [Infinity, 1], [-Infinity, 1], [-4, 1], [0, 1], [1.49, 1], [1.5, 2], [603.6, 604], [999, 604],
+    ] as const) {
+      expect(clampPage(value)).toBe(expected);
+    }
     expect(clampPage(8, 4)).toBe(4);
     expect(clampPage(1, 0)).toBe(1);
-  });
 
-  it.each([
-    [30, 40, 0, 10, { fontSize: 30, lineHeight: 40 }],
-    [0, 40, 100, 10, { fontSize: 0, lineHeight: 40 }],
-    [30, 50, 400, 10, { fontSize: 30, lineHeight: 50 }],
-    [40, 60, 400, 10, { fontSize: 40, lineHeight: 60 }],
-    [80, 120, 640, 10, { fontSize: 64, lineHeight: 100 }],
-    [80, 180, 640, 10, { fontSize: 64, lineHeight: 144 }],
-  ] as const)("fits font %i/%i to width %i", (font, line, width, scale, expected) => {
-    expect(fitTypographyToPageWidth(font, line, width, scale)).toEqual(expected);
-  });
+    for (const [font, line, width, scale, expected] of [
+      [30, 40, 0, 10, { fontSize: 30, lineHeight: 40 }],
+      [0, 40, 100, 10, { fontSize: 0, lineHeight: 40 }],
+      [30, 50, 400, 10, { fontSize: 30, lineHeight: 50 }],
+      [40, 60, 400, 10, { fontSize: 40, lineHeight: 60 }],
+      [80, 120, 640, 10, { fontSize: 64, lineHeight: 100 }],
+      [80, 180, 640, 10, { fontSize: 64, lineHeight: 144 }],
+    ] as const) {
+      expect(fitTypographyToPageWidth(font, line, width, scale)).toEqual(expected);
+    }
 
-  it.each([
-    [20, -1, 600, 10, true, 0],
-    [20, 500, 600, 10, false, 200],
-    [20, 500, 600, 10, true, 500],
-    [20, 500, 300, 10, true, 300],
-    [80, 500, 600, 10, false, 500],
-    [-1, 500, 600, 10, false, 0],
-    [20, 500, -1, 10, false, 0],
-  ] as const)("bounds line width for %i/%i/%i/%p", (font, width, max, scale, fill, expected) => {
-    expect(computeLineWidth(font, width, max, scale, fill)).toBe(expected);
-  });
+    for (const [font, width, max, scale, fill, expected] of [
+      [20, -1, 600, 10, true, 0],
+      [20, 500, 600, 10, false, 200],
+      [20, 500, 600, 10, true, 500],
+      [20, 500, 300, 10, true, 300],
+      [80, 500, 600, 10, false, 500],
+      [-1, 500, 600, 10, false, 0],
+      [20, 500, -1, 10, false, 0],
+    ] as const) {
+      expect(computeLineWidth(font, width, max, scale, fill)).toBe(expected);
+    }
 
-  it.each([
-    [20, 390, true, 390],
-    [20, -1, true, -1],
-    [40, 1000, false, 680],
-    [100, 1200, false, 1000],
-    [40, 500, false, 436],
-    [40, 50, false, 0],
-  ] as const)("preserves vertical width for %i/%i/%p", (font, width, compact, expected) => {
-    expect(computeVerticalLineMaxWidth(font, width, compact, 10)).toBe(expected);
-  });
+    for (const [font, width, compact, expected] of [
+      [20, 390, true, 390],
+      [20, -1, true, -1],
+      [40, 1000, false, 680],
+      [100, 1200, false, 1000],
+      [40, 500, false, 436],
+      [40, 50, false, 0],
+    ] as const) {
+      expect(computeVerticalLineMaxWidth(font, width, compact, 10)).toBe(expected);
+    }
 
-  it.each([
-    ["missing lines", {}, 15],
-    ["empty lines", layout(), 15],
-    ["ordinary lines", layout("surah_name", "basmallah", "ayah"), 3],
-    ["canonical layout without word override", { ...layout("ayah"), usePageWords: false, pageWordLineNumbers: [1, 2] }, 1],
-    ["word mode with no line-number list", { ...layout("ayah"), usePageWords: true }, 1],
-    ["empty word list with structural lines", { ...layout("surah_name", "ayah"), usePageWords: true, pageWordLineNumbers: [] }, 1],
-    ["unknown structural type is retained", { ...layout("surah_name", "basmallah", "ayah", "other"), usePageWords: true, pageWordLineNumbers: [1, 3] }, 5],
-  ] as [string, Geometry, number][])("counts %s", (_name, page, expected) => {
-    expect(getRenderedLineCount(page)).toBe(expected);
+    for (const [, page, expected] of [
+      ["missing lines", {}, 15],
+      ["empty lines", layout(), 15],
+      ["ordinary lines", layout("surah_name", "basmallah", "ayah"), 3],
+      ["canonical layout without word override", { ...layout("ayah"), usePageWords: false, pageWordLineNumbers: [1, 2] }, 1],
+      ["word mode with no line-number list", { ...layout("ayah"), usePageWords: true }, 1],
+      ["empty word list with structural lines", { ...layout("surah_name", "ayah"), usePageWords: true, pageWordLineNumbers: [] }, 1],
+      ["unknown structural type is retained", { ...layout("surah_name", "basmallah", "ayah", "other"), usePageWords: true, pageWordLineNumbers: [1, 3] }, 5],
+    ] as [string, Geometry, number][]) {
+      expect(getRenderedLineCount(page)).toBe(expected);
+    }
+
+    for (const [, page, line, centered, words, expected] of [
+      ["page 2 third ayah line compact", 2, 5, false, 8, false],
+      ["ordinary multi-word ayah line", 3, 5, false, 7, true],
+      ["centered line", 2, 4, true, 4, false],
+      ["single-word line", 3, 10, false, 1, false],
+    ] as const) {
+      expect(shouldJustifyMushafLine(page, line, centered, words)).toBe(expected);
+    }
   });
 
   it("builds layout offsets across empty, fallback, structural, word-line, zero-word and fractional cases", () => {
@@ -149,15 +148,6 @@ describe("Mushaf geometry and line spacing contracts", () => {
       21 * 0.85 + 8 + 21 * 1.5,
       12,
     );
-  });
-
-  it.each([
-    ["page 2 third ayah line compact", 2, 5, false, 8, false],
-    ["ordinary multi-word ayah line", 3, 5, false, 7, true],
-    ["centered line", 2, 4, true, 4, false],
-    ["single-word line", 3, 10, false, 1, false],
-  ] as const)("justifies %s => %p", (_label, page, line, centered, words, expected) => {
-    expect(shouldJustifyMushafLine(page, line, centered, words)).toBe(expected);
   });
 
   it("enforces fast-check invariants on clamping, font fitting and appended-page offsets", () => {
@@ -223,25 +213,28 @@ describe("Mushaf position and juz matching", () => {
     { juz: 5, surah: 3, ayah_start: 1, ayah_end: 3 },
   ];
 
-  it.each([
-    [1, 1, undefined, 1],
-    [2, 0, undefined, 1],
-    [2, 1, 3, 3],
-    [2, 5, 3, 3],
-    [2, 6, 4, 4],
-    [2, 10, 4, 4],
-    [2, 11, undefined, 4],
-    [3, 0, undefined, 4],
-    [3, 1, 5, 5],
-    [3, 3, 5, 5],
-    [3, 4, undefined, 5],
-    [4, 1, undefined, 5],
-    [NaN, 1, undefined, 1],
-    [2, NaN, undefined, 1],
-    [2, Infinity, undefined, 4],
-  ] as const)("keeps exact and fallback juz policies at %p:%p", (surah, ayah, match, reader) => {
-    expect(findJuzRangeForAyah(ranges, surah, ayah)?.juz).toBe(match);
-    expect(findJuzForAyah(makeIndex(ranges), surah, ayah)).toBe(reader);
+  it("keeps exact and fallback juz policies across boundaries and non-finite inputs", () => {
+    const idx = makeIndex(ranges);
+    for (const [surah, ayah, match, reader] of [
+      [1, 1, undefined, 1],
+      [2, 0, undefined, 1],
+      [2, 1, 3, 3],
+      [2, 5, 3, 3],
+      [2, 6, 4, 4],
+      [2, 10, 4, 4],
+      [2, 11, undefined, 4],
+      [3, 0, undefined, 4],
+      [3, 1, 5, 5],
+      [3, 3, 5, 5],
+      [3, 4, undefined, 5],
+      [4, 1, undefined, 5],
+      [NaN, 1, undefined, 1],
+      [2, NaN, undefined, 1],
+      [2, Infinity, undefined, 4],
+    ] as const) {
+      expect(findJuzRangeForAyah(ranges, surah, ayah)?.juz).toBe(match);
+      expect(findJuzForAyah(idx, surah, ayah)).toBe(reader);
+    }
   });
 
   it("handles empty, overlapping, unsorted, zero-juz, and frozen range inputs", () => {
@@ -461,29 +454,37 @@ describe("Mushaf page-token and glyph-word datasets", () => {
       wordsPerAyah.set(key, Math.max(wordsPerAyah.get(key) ?? 0, row.word_number));
     }
     const shapes = { aligned: 0, markFirst: 0, markInside: 0, merged: 0 };
+    const failures: string[] = [];
     for (const row of ayat) {
+      const key = `${row.surah}:${row.ayah}`;
       const g = ayahGlyphs(row.surah, row.ayah, row.textQcf2, row.words.length);
-      expect(g).not.toBeNull();
-      const extra = g!.glyphs.length - row.words.length;
+      if (g === null) {
+        failures.push(`${key}: null layout`);
+        continue;
+      }
+      const extra = g.glyphs.length - row.words.length;
       if (extra === 0) shapes.aligned += 1;
       else if (extra === -1) shapes.merged += 1;
-      else if (g!.unicodeWords[0].to === 1) shapes.markFirst += 1;
+      else if (g.unicodeWords[0].to === 1) shapes.markFirst += 1;
       else shapes.markInside += 1;
 
-      expect([`${row.surah}:${row.ayah}`, g!.mushafWords.length]).toEqual([
-        `${row.surah}:${row.ayah}`,
-        wordsPerAyah.get(`${row.surah}:${row.ayah}`),
-      ]);
-      for (const ranges of [g!.unicodeWords, g!.mushafWords]) {
+      const expectedWbw = wordsPerAyah.get(key);
+      if (g.mushafWords.length !== expectedWbw) {
+        failures.push(`${key}: mushafWords=${g.mushafWords.length} != wbw=${expectedWbw}`);
+      }
+      const n = g.glyphs.length;
+      for (const ranges of [g.unicodeWords, g.mushafWords]) {
         const covered = new Set<number>();
-        ranges.forEach((r) => {
+        for (let idx = 0; idx < ranges.length; idx += 1) {
+          const r = ranges[idx];
           for (let i = r.from; i <= r.to; i += 1) covered.add(i);
-        });
-        expect(covered.size).toBe(g!.glyphs.length);
-        expect(ranges[0].from).toBe(0);
-        expect(ranges.at(-1)!.to).toBe(g!.glyphs.length - 1);
+        }
+        if (covered.size !== n || ranges[0].from !== 0 || ranges[ranges.length - 1].to !== n - 1) {
+          failures.push(`${key}: bad range coverage`);
+        }
       }
     }
+    expect(failures).toEqual([]);
     expect(shapes).toEqual({ aligned: 6038, markFirst: 195, markInside: 1, merged: 2 });
   });
 

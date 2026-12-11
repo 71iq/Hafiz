@@ -1,5 +1,5 @@
 import React, { StrictMode, type ReactNode } from "react";
-import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { QueryClient } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
 import { ProfileModalContent, resetFailedProfileDraftForTests } from "@/components/profile/ProfileModalContent";
@@ -186,7 +186,9 @@ beforeEach(() => {
   resetFailedProfileDraftForTests();
   mockNotice.mockReset();
   mockRestorePause = null;
-  mockQueryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  mockQueryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } },
+  });
   activate(session("a"), profile("a"));
   mockAuthStore.setState({ isLoading: false, error: null, isInitialized: true });
   mockWrite.mockReset();
@@ -198,6 +200,7 @@ beforeEach(() => {
   jest.spyOn(console, "warn").mockImplementation(() => undefined);
 });
 afterEach(() => {
+  cleanup();
   mockQueryClient.clear();
   activate(null, null);
   jest.restoreAllMocks();

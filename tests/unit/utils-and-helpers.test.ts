@@ -80,16 +80,18 @@ describe("date and relative-time utilities", () => {
 });
 
 describe("RF-194 errorMessage", () => {
-  it.each([
-    [new Error("Invalid login credentials"), "Invalid login credentials"],
-    [{ code: "42501", message: "permission denied", details: null }, "permission denied"],
-    [{ message: "" }, ""],
-    [null, undefined],
-    [undefined, undefined],
-    ["offline", undefined],
-    [{ message: 5 }, undefined],
-  ])("extracts message for %p -> %p", (input, expected) => {
-    expect(errorMessage(input)).toBe(expected);
+  it("extracts messages from Error and message-bearing objects and returns undefined otherwise", () => {
+    for (const [input, expected] of [
+      [new Error("Invalid login credentials"), "Invalid login credentials"],
+      [{ code: "42501", message: "permission denied", details: null }, "permission denied"],
+      [{ message: "" }, ""],
+      [null, undefined],
+      [undefined, undefined],
+      ["offline", undefined],
+      [{ message: 5 }, undefined],
+    ] as const) {
+      expect(errorMessage(input)).toBe(expected);
+    }
   });
 });
 
@@ -103,10 +105,12 @@ describe("parseJsonRecord and achievement payload consumer", () => {
     ["JSON false", "false"], ["JSON number", "4"], ["JSON string", '"text"'], ["JSON array", '[{"key":2}]'],
   ];
 
-  it.each(invalid)("returns a fresh empty record for %s", (_label, value) => {
-    const first = parseJsonRecord(value);
-    expect(first).toEqual({});
-    expect(parseJsonRecord(value)).not.toBe(first);
+  it("returns a fresh empty record for every invalid or non-object value", () => {
+    for (const [, value] of invalid) {
+      const first = parseJsonRecord(value);
+      expect(first).toEqual({});
+      expect(parseJsonRecord(value)).not.toBe(first);
+    }
   });
 
   it("decodes nested JSON, preserves direct/frozen/non-plain/circular objects, and avoids prototype pollution", () => {
@@ -309,13 +313,15 @@ describe("account promotion visibility", () => {
     expect(isAccountPromoDismissed(new Date(now - ACCOUNT_PROMO_DISMISS_MS - 1).toISOString(), now)).toBe(false);
   });
 
-  it.each([
-    ["sync is not configured", { syncConfigured: false }],
-    ["auth has not initialized", { authInitialized: false }],
-    ["auth is loading", { authLoading: true }],
-    ["the user is signed in", { signedIn: true }],
-  ])("hides while %s", (_case, change) => {
-    expect(isAccountPromoVisible("home", { ...guest, ...change })).toBe(false);
+  it("hides while unconfigured, uninitialized, loading, or signed in", () => {
+    for (const change of [
+      { syncConfigured: false },
+      { authInitialized: false },
+      { authLoading: true },
+      { signedIn: true },
+    ]) {
+      expect(isAccountPromoVisible("home", { ...guest, ...change })).toBe(false);
+    }
   });
 });
 
@@ -349,20 +355,21 @@ describe("getStartupLanguage", () => {
       });
     });
 
-    it.each(["en", "ar"])("uses cached %s before the browser language", (cached) => {
-      getItem.mockReturnValue(cached);
-      expect(getStartupLanguage()).toBe(cached);
-      expect(getItem).toHaveBeenCalledWith("hafiz_ui_language");
-    });
-
-    it.each([null, "", "fr", "AR", "ar-SA"])("uses browser language for invalid cache %s", (cached) => {
-      getItem.mockReturnValue(cached);
-      expect(getStartupLanguage()).toBe("ar");
-    });
-
-    it.each(["en-US", "fr-FR", "he-IL", "arn-CL"])("chooses English for browser language %s", (language) => {
-      (window as unknown as { navigator: { language: string } }).navigator.language = language;
-      expect(getStartupLanguage()).toBe("en");
+    it("prefers valid cached language, falls back to browser language on invalid cache, and maps non-Arabic browsers to English", () => {
+      for (const cached of ["en", "ar"]) {
+        getItem.mockClear().mockReturnValue(cached);
+        expect(getStartupLanguage()).toBe(cached);
+        expect(getItem).toHaveBeenCalledWith("hafiz_ui_language");
+      }
+      for (const cached of [null, "", "fr", "AR", "ar-SA"]) {
+        getItem.mockReturnValue(cached);
+        expect(getStartupLanguage()).toBe("ar");
+      }
+      getItem.mockReturnValue(null);
+      for (const language of ["en-US", "fr-FR", "he-IL", "arn-CL"]) {
+        (window as unknown as { navigator: { language: string } }).navigator.language = language;
+        expect(getStartupLanguage()).toBe("en");
+      }
     });
 
     it("propagates storage read errors", () => {
@@ -379,20 +386,20 @@ describe("getStartupLanguage", () => {
       resetUiBootstrapForTests();
     });
 
-    it.each(["en", "ar"] as const)("uses startup mirror %s before device locale", (language) => {
-      mockDeviceLocale(language === "ar" ? "en-US" : "ar-EG");
-      resetUiBootstrapForTests({ version: 1, language, theme: "system" });
-      expect(getStartupLanguage()).toBe(language);
-    });
-
-    it.each([["ar-EG", "ar"], ["ar", "ar"], ["en-GB", "en"], ["fa-IR", "en"], ["he-IL", "en"]] as const)(
-      "maps device locale %s to %s without a mirror",
-      (locale, expected) => {
+    it("prefers startup mirror over device locale and maps device locales without a mirror", () => {
+      for (const language of ["en", "ar"] as const) {
+        jest.restoreAllMocks();
+        mockDeviceLocale(language === "ar" ? "en-US" : "ar-EG");
+        resetUiBootstrapForTests({ version: 1, language, theme: "system" });
+        expect(getStartupLanguage()).toBe(language);
+      }
+      for (const [locale, expected] of [["ar-EG", "ar"], ["ar", "ar"], ["en-GB", "en"], ["fa-IR", "en"], ["he-IL", "en"]] as const) {
+        jest.restoreAllMocks();
         mockDeviceLocale(locale);
         resetUiBootstrapForTests(null);
         expect(getStartupLanguage()).toBe(expected);
-      },
-    );
+      }
+    });
 
     it("never reads browser storage", () => {
       getItem.mockReset().mockReturnValue("ar");
@@ -437,15 +444,17 @@ describe("Quran copy/share format and surah search matching", () => {
   const nuh = { number: 71, name_arabic: "نوح", name_english: "Noah" };
   const nur = { number: 24, name_arabic: "النور", name_english: "The Light" };
 
-  it.each([
-    [kahf, "kahf", true], [kahf, "Al-Kahf", true], [baqara, "baqarah", true], [yasin, "yaseen", true],
-    [kahf, "cave", true], [kahf, "the cave", true],
-    [kahf, "الكهف", true], [kahf, "كهف", true], [israa, "الاسراء", true],
-    [kahf, "18", true], [kahf, "1", true], [kahf, "8", false], [kahf, "١٨", true],
-    [nuh, "nuh", true], [nur, "nuh", false],
-    [kahf, "zzzz", false], [kahf, "  ", true],
-  ])("matchesSurahQuery(%o, %j) -> %s", (surah, query, expected) => {
-    expect(matchesSurahQuery(surah, query)).toBe(expected);
+  it("matches surahs by Arabic/English/transliterated name, digits, and blank queries", () => {
+    for (const [surah, query, expected] of [
+      [kahf, "kahf", true], [kahf, "Al-Kahf", true], [baqara, "baqarah", true], [yasin, "yaseen", true],
+      [kahf, "cave", true], [kahf, "the cave", true],
+      [kahf, "الكهف", true], [kahf, "كهف", true], [israa, "الاسراء", true],
+      [kahf, "18", true], [kahf, "1", true], [kahf, "8", false], [kahf, "١٨", true],
+      [nuh, "nuh", true], [nur, "nuh", false],
+      [kahf, "zzzz", false], [kahf, "  ", true],
+    ] as const) {
+      expect(matchesSurahQuery(surah, query)).toBe(expected);
+    }
   });
 });
 
@@ -547,32 +556,34 @@ describe("shared reference parser (C06)", () => {
     expect(parseAyahLinkParams({ surah: ["2", "3"], ayah: "1" })).toEqual({ kind: "invalid", reason: "malformed" });
   });
 
-  it.each([
-    ["2:255", { kind: "ayah", surah: 2, ayah: 255 }],
-    [" ٢:٢٥٥ ", { kind: "ayah", surah: 2, ayah: 255 }],
-    ["۲:۲۵۵", { kind: "ayah", surah: 2, ayah: 255 }],
-    ["2:999", { kind: "invalid", reason: "ayah-range" }],
-    ["115:1", { kind: "invalid", reason: "surah-range" }],
-    ["0:1", { kind: "invalid", reason: "surah-range" }],
-    ["2:255abc", { kind: "invalid", reason: "malformed" }],
-    ["2:2.5", { kind: "invalid", reason: "malformed" }],
-    ["-2", { kind: "invalid", reason: "malformed" }],
-    ["+2", { kind: "invalid", reason: "malformed" }],
-    ["2.5", { kind: "invalid", reason: "malformed" }],
-    ["2", { kind: "surah", surah: 2 }],
-    ["115", { kind: "invalid", reason: "surah-range" }],
-    ["page 2", { kind: "page", page: 2 }],
-    ["P 604", { kind: "page", page: 604 }],
-    ["p12", { kind: "page", page: 12 }],
-    ["صفحة ٥٠", { kind: "page", page: 50 }],
-    ["ص ٣", { kind: "page", page: 3 }],
-    ["page 605", { kind: "invalid", reason: "page-range" }],
-    ["page 2.5", { kind: "invalid", reason: "malformed" }],
-    ["peace", { kind: "text", text: "peace" }],
-    ["صبر", { kind: "text", text: "صبر" }],
-    ["mercy", { kind: "text", text: "mercy" }],
-  ])("parses %j in search", (input, expected) => {
-    expect(parseReference(input)).toEqual(expected);
+  it("parses ayah, surah, page, invalid, and text queries in search", () => {
+    for (const [input, expected] of [
+      ["2:255", { kind: "ayah", surah: 2, ayah: 255 }],
+      [" ٢:٢٥٥ ", { kind: "ayah", surah: 2, ayah: 255 }],
+      ["۲:۲۵۵", { kind: "ayah", surah: 2, ayah: 255 }],
+      ["2:999", { kind: "invalid", reason: "ayah-range" }],
+      ["115:1", { kind: "invalid", reason: "surah-range" }],
+      ["0:1", { kind: "invalid", reason: "surah-range" }],
+      ["2:255abc", { kind: "invalid", reason: "malformed" }],
+      ["2:2.5", { kind: "invalid", reason: "malformed" }],
+      ["-2", { kind: "invalid", reason: "malformed" }],
+      ["+2", { kind: "invalid", reason: "malformed" }],
+      ["2.5", { kind: "invalid", reason: "malformed" }],
+      ["2", { kind: "surah", surah: 2 }],
+      ["115", { kind: "invalid", reason: "surah-range" }],
+      ["page 2", { kind: "page", page: 2 }],
+      ["P 604", { kind: "page", page: 604 }],
+      ["p12", { kind: "page", page: 12 }],
+      ["صفحة ٥٠", { kind: "page", page: 50 }],
+      ["ص ٣", { kind: "page", page: 3 }],
+      ["page 605", { kind: "invalid", reason: "page-range" }],
+      ["page 2.5", { kind: "invalid", reason: "malformed" }],
+      ["peace", { kind: "text", text: "peace" }],
+      ["صبر", { kind: "text", text: "صبر" }],
+      ["mercy", { kind: "text", text: "mercy" }],
+    ] as const) {
+      expect(parseReference(input)).toEqual(expected);
+    }
   });
 
   it("property-checks all canonical ayahs in all digit systems and all pages", () => {

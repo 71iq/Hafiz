@@ -6,43 +6,75 @@
 export type LocalDate = string;
 
 const LOCAL_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
-const DAY_MS = 86_400_000;
+
+/** Proleptic Gregorian days since 1970-01-01 (Howard Hinnant's civil-from-days / days-from-civil). */
+function daysFromCivil(year: number, month: number, day: number): number {
+  const y = month <= 2 ? year - 1 : year;
+  const era = Math.floor(y / 400);
+  const yoe = y - era * 400;
+  const doy = Math.floor((153 * (month + (month > 2 ? -3 : 9)) + 2) / 5) + day - 1;
+  const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+  return era * 146097 + doe - 719468;
+}
+
+export function civilFromDays(z: number): LocalDate {
+  const shifted = z + 719468;
+  const era = Math.floor(shifted / 146097);
+  const doe = shifted - era * 146097;
+  const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
+  const y = yoe + era * 400;
+  const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+  const mp = Math.floor((5 * doy + 2) / 153);
+  const d = doy - Math.floor((153 * mp + 2) / 5) + 1;
+  const m = mp + (mp < 10 ? 3 : -9);
+  const year = y + (m <= 2 ? 1 : 0);
+  const ys = year < 1000 ? String(year).padStart(4, "0") : String(year);
+  const ms = m < 10 ? `0${m}` : String(m);
+  const ds = d < 10 ? `0${d}` : String(d);
+  return `${ys}-${ms}-${ds}`;
+}
+
+export function parseDateDays(date: LocalDate): number {
+  const year =
+    (date.charCodeAt(0) - 48) * 1000 +
+    (date.charCodeAt(1) - 48) * 100 +
+    (date.charCodeAt(2) - 48) * 10 +
+    (date.charCodeAt(3) - 48);
+  const month = (date.charCodeAt(5) - 48) * 10 + (date.charCodeAt(6) - 48);
+  const day = (date.charCodeAt(8) - 48) * 10 + (date.charCodeAt(9) - 48);
+  return daysFromCivil(year, month, day);
+}
 
 export function isLocalDate(value: unknown): value is LocalDate {
   if (typeof value !== "string") return false;
   const match = LOCAL_DATE_PATTERN.exec(value);
   if (!match) return false;
-  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
-}
-
-function calendarMs(date: LocalDate): number {
-  const [year, month, day] = date.split("-").map(Number);
-  return Date.UTC(year, month - 1, day);
-}
-
-function fromCalendarMs(ms: number): LocalDate {
-  return new Date(ms).toISOString().slice(0, 10);
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  return civilFromDays(daysFromCivil(year, month, day)) === value;
 }
 
 export function addDays(date: LocalDate, days: number): LocalDate {
-  return fromCalendarMs(calendarMs(date) + days * DAY_MS);
+  return civilFromDays(parseDateDays(date) + days);
 }
 
 /** Whole days from `from` to `to`; negative when `to` is earlier. */
 export function diffDays(from: LocalDate, to: LocalDate): number {
-  return Math.round((calendarMs(to) - calendarMs(from)) / DAY_MS);
+  return parseDateDays(to) - parseDateDays(from);
 }
 
 /** 0 is Sunday, as in Date.getDay. */
 export function weekdayOf(date: LocalDate): number {
-  return new Date(calendarMs(date)).getUTCDay();
+  return (((parseDateDays(date) + 4) % 7) + 7) % 7;
 }
 
 /** The first day of the week containing `date`, for a week starting on `weekStart` (0 is Sunday). */
 export function startOfWeek(date: LocalDate, weekStart: number): LocalDate {
-  return addDays(date, -((weekdayOf(date) - weekStart + 7) % 7));
+  const z = parseDateDays(date);
+  const weekday = (((z + 4) % 7) + 7) % 7;
+  return civilFromDays(z - ((weekday - weekStart + 7) % 7));
 }
 
 /** The device's local date for an instant. */
@@ -87,8 +119,9 @@ export function deviceZoneKey(at = new Date()): string {
 
 /** Every date from `from` to `to`, inclusive. Empty when `to` is before `from`. */
 export function datesBetween(from: LocalDate, to: LocalDate): LocalDate[] {
-  const days = diffDays(from, to);
+  const start = parseDateDays(from);
+  const days = parseDateDays(to) - start;
   const dates: LocalDate[] = [];
-  for (let i = 0; i <= days; i += 1) dates.push(addDays(from, i));
+  for (let i = 0; i <= days; i += 1) dates.push(civilFromDays(start + i));
   return dates;
 }

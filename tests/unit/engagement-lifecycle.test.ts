@@ -8,15 +8,14 @@ import fs from "node:fs";
 import { addDays, diffDays, weekdayOf, type LocalDate } from "@/lib/habit/dates";
 import { graceBalance } from "@/lib/habit/grace";
 import { DEFAULT_HABIT_RULES, planOldRulesThrough, type HabitRules } from "@/lib/habit/rules-date";
-import { recapFiguresOf, recapLines, recapShareParts } from "@/lib/engagement/long-term";
+import { recapFiguresOf, recapLines, recapShareParts, seasonOnDate } from "@/lib/engagement/long-term";
 import { planSettlement } from "@/lib/habit/settle";
 import { toDayMap } from "@/lib/habit/streak";
 import type { HabitDay } from "@/lib/habit/types";
 import { formatNumber } from "@/lib/i18n/count";
 import { makeUpCutoff } from "@/lib/notifications/day-times";
-import { adjustedHijriDateOf, hijriDateOf } from "@/lib/notifications/ramadan";
-import { seasonOnDate } from "@/lib/notifications/schedule";
-import { isSetAsideToday, planNotifications, type DeliveredReminder } from "@/lib/notifications/planner";
+import { adjustedHijriDateOf, hijriDateOf, ramadanOfferKey } from "@/lib/notifications/ramadan";
+import { engagementClockOf, isSetAsideToday, planNotifications, type DeliveredReminder } from "@/lib/notifications/planner";
 import { replayHabit } from "@/lib/notifications/habit-projection";
 import { engagementTimes } from "@/lib/engagement/clock";
 import { realDeadline, stakeLine } from "@/lib/engagement/deadline";
@@ -24,7 +23,6 @@ import { countFullWeeks, deriveFacts, isFullWeek } from "@/lib/engagement/facts"
 import { monthGoalForSettings } from "@/lib/engagement/month";
 import { effectiveMonthCalendar, parseHabitSettings, readHabitSettings, settleMonthCalendar, studyNarrowedToday } from "@/lib/habit/settings";
 import { openOutboxDatabase } from "@/tests/jest/outbox-sqlite";
-import { ramadanOfferKey } from "@/lib/notifications/banner";
 import { writeUserSetting } from "@/lib/database/user-settings";
 import { describeStep, forecastStep, formatStep, fullMinimum, makeUpStep } from "@/lib/engagement/step";
 import { DAILY_SESSION_HREF, type StudyStep } from "@/lib/study/resolve";
@@ -39,8 +37,9 @@ import { COPY_META, type CopyMeta } from "@/lib/engagement/copy-meta";
 import { decodeStep, renderNotification, templateById } from "@/lib/notifications/templates";
 import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import { strings } from "@/lib/i18n/strings";
+import { serializeWidgetTimeline } from "@/lib/widget/schema";
 import { selectWidgetEntry } from "@/lib/widget/timeline";
-import { WIDGET_POSES, WIDGET_SCENES } from "@/lib/widget/types";
+import { WIDGET_MAX_DAY_ENTRIES, WIDGET_POSES, WIDGET_SCENES } from "@/lib/widget/types";
 import { elsewhereBackShows, welcomeBackFacts, welcomeBackModel, welcomeBackPlacement, type WelcomeBackModel } from "@/lib/engagement/welcome-back";
 import { homeZaytHolder, widgetZaytMood } from "@/lib/zayt/presentation";
 import { homeNextChange } from "@/lib/engagement/home-load";
@@ -451,19 +450,25 @@ describe("engagement fixtures", () => {
 });
 
 describe("each fixture means what it says", () => {
-  it.each(fixtures.map((f) => [f.id, f] as const))("%s", (_id, fixture) => {
-    const c = caseOf(fixture);
-    const snapshot = c.home(c.now).snapshot;
-    const { expect: want } = fixture;
-    expect({
-      headline: snapshot.headline.kind,
-      ...(want.streak !== undefined ? { streak: snapshot.streak.length } : {}),
-      ...(want.graceHeld !== undefined ? { graceHeld: snapshot.graceHeld } : {}),
-      ...(want.todayStatus !== undefined ? { todayStatus: snapshot.streak.todayStatus } : {}),
-      ...(want.eveningKind !== undefined ? { eveningKind: hasKindInput(fixture) ? c.oracle.eveningKind : c.oracle.derivedKind } : {}),
-      ...(want.graceStakeReal !== undefined ? { graceStakeReal: hasKindInput(fixture) ? c.oracle.graceStakeReal : c.oracle.derivedGraceStakeReal } : {}),
-    }).toEqual(want);
-    for (const language of LANGUAGES) expect(c.widget[language].entries.length).toBeGreaterThan(0);
+  const fixtureFiles = [...new Set(fixtures.map((f) => f.file))];
+  it.each(fixtureFiles)("%s", (file) => {
+    for (const fixture of fixtures.filter((f) => f.file === file)) {
+      const c = caseOf(fixture);
+      const snapshot = c.home(c.now).snapshot;
+      const { expect: want } = fixture;
+      expect([
+        fixture.id,
+        {
+          headline: snapshot.headline.kind,
+          ...(want.streak !== undefined ? { streak: snapshot.streak.length } : {}),
+          ...(want.graceHeld !== undefined ? { graceHeld: snapshot.graceHeld } : {}),
+          ...(want.todayStatus !== undefined ? { todayStatus: snapshot.streak.todayStatus } : {}),
+          ...(want.eveningKind !== undefined ? { eveningKind: hasKindInput(fixture) ? c.oracle.eveningKind : c.oracle.derivedKind } : {}),
+          ...(want.graceStakeReal !== undefined ? { graceStakeReal: hasKindInput(fixture) ? c.oracle.graceStakeReal : c.oracle.derivedGraceStakeReal } : {}),
+        },
+      ]).toEqual([fixture.id, want]);
+      for (const language of LANGUAGES) expect([fixture.id, language, c.widget[language].entries.length > 0]).toEqual([fixture.id, language, true]);
+    }
     expect(networkCalls).toEqual([]);
   });
 });
@@ -825,7 +830,7 @@ describe("WP-09 planner honesty & full planner", () => {
     let checked = 0;
     for (const fixture of fixtures) {
       const c = caseOf(fixture);
-      const plan = planNotifications({ ...c.planner, showZayt: true });
+      const plan = planNotifications({ ...c.planner, showZayt: true, horizonDays: 1 });
       for (const slot of plan.slots.filter((i) => i.localDate === c.today && i.largeIcon)) {
         const entry = c.widgetAt("en", slot.at);
         if (!entry?.pose) continue;
@@ -1049,15 +1054,56 @@ describe("WP-03 headline kinds, rest days, WP-05 welcome back, WP-06 Home, WP-07
       expect([face, poses.includes(face), poses.includes(`${face}_halo`)]).toEqual([face, false, false]);
     }
     expect(scenes).not.toContain("dawn_red");
+    const widgetProblems: string[] = [];
+    const HOUR = 60 * MINUTE;
     for (const f of fixtures) {
       const c = caseOf(f);
+      const kind = c.oracle.eveningKind;
+      const stakeKind = kind === "streakStake" || kind === "graceStake";
+      const times = engagementTimes(engagementClockOf(c.planner), c.today);
+      const eagerStart = Math.min(times.eveningAt?.getTime() ?? Infinity, times.sleepDayAt.getTime() - 2 * HOUR);
+      const capped = f.profile === "child" || f.showStreak === false;
       for (const l of LANGUAGES) {
-        c.widget[l].entries.forEach((e, i, arr) => {
-          if (i > 0) expect([f.id, e.tier >= arr[i - 1].tier]).toEqual([f.id, true]);
-          if (l === "en") expect([f.id, poses.includes(e.pose ?? "rest"), scenes.includes(e.scene)]).toEqual([f.id, true, true]);
-        });
+        const timeline = c.widget[l];
+        try {
+          serializeWidgetTimeline(timeline);
+        } catch (err) {
+          widgetProblems.push(`${f.id} ${l}: serializeWidgetTimeline threw ${String(err)}`);
+        }
+        const perDay = new Map<string, number>();
+        const entries = timeline.entries;
+        for (let i = 0; i < entries.length; i += 1) {
+          const e = entries[i];
+          const dayKey = c.clock.dateOf(new Date(e.startsAt));
+          perDay.set(dayKey, (perDay.get(dayKey) ?? 0) + 1);
+          if (i > 0 && e.tier < entries[i - 1].tier) widgetProblems.push(`${f.id} ${l}: non-monotonic tier`);
+          if (l === "en" && (!poses.includes(e.pose ?? "rest") || !scenes.includes(e.scene))) {
+            widgetProblems.push(`${f.id}: invalid pose/scene ${e.pose}/${e.scene}`);
+          }
+          if (capped && l === "en" && (e.level === "eager" || e.level === "last")) {
+            widgetProblems.push(`${f.id}: capped fixture escalated to ${e.level}`);
+          }
+        }
+        if (Math.max(...perDay.values()) > WIDGET_MAX_DAY_ENTRIES) {
+          widgetProblems.push(`${f.id} ${l}: exceeded WIDGET_MAX_DAY_ENTRIES`);
+        }
+        for (const entry of c.widgetToday[l]) {
+          if (entry.level !== "eager") continue;
+          const where = `${f.id} ${l} ${new Date(entry.startsAt).toISOString()}`;
+          if (!(stakeKind || entry.state === "make_up")) widgetProblems.push(`${where}: unexpected eager`);
+          if (entry.state !== "make_up" && !(entry.startsAt >= Math.min(eagerStart, c.now.getTime()))) {
+            widgetProblems.push(`${where}: eager before start`);
+          }
+        }
+      }
+      if (stakeKind && c.now.getTime() < eagerStart && eagerStart < times.sleepDayAt.getTime() - HOUR) {
+        const entry = c.widgetAt("en", new Date(eagerStart))!;
+        if (entry.level !== "eager" || entry.state !== "open_evening") {
+          widgetProblems.push(`${f.id}: expected eager open_evening, got ${entry.level} ${entry.state}`);
+        }
       }
     }
+    expect(widgetProblems).toEqual([]);
   });
 });
 

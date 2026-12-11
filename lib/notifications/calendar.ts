@@ -1,7 +1,7 @@
 import type { DatabaseExecutor } from "@/lib/database/types";
 import type { LocalDate } from "@/lib/habit/dates";
 import { notificationsStrings } from "@/lib/i18n/features/notifications";
-import { interpolate } from "@/lib/i18n/useStrings";
+import { interpolate } from "@/lib/i18n/interpolate";
 import { readPrayerLocation } from "@/lib/prayer/settings";
 import { createPrayerTimesLookup } from "@/lib/prayer/times";
 import { saveCalendarFile } from "@/lib/notifications/calendar-file";

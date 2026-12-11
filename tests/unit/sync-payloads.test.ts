@@ -131,20 +131,22 @@ describe("account sync timestamp instants", () => {
     return BigInt(localWhole - offset * 60) * fractionalScale + BigInt((m[5] ?? "").padEnd(30, "0") || "0");
   };
 
-  it.each([
-    ["minute-only UTC clock", "2026-06-01T12:34Z", "2026-06-01T12:34:00+00:00", 0],
-    ["offset across UTC day boundary", "2026-06-01T00:15:00+01:00", "2026-05-31T23:15:00Z", 0],
-    ["year zero offset rollover", "0000-01-01T00:00:00+23:59", "0000-01-01T00:00:00Z", -1],
-    ["year 9999 offset rollover", "9999-12-31T23:59:59-23:59", "9999-12-31T23:59:59Z", 1],
-    ["leap day", "2000-02-29T23:59:59Z", "2000-03-01T00:00:00Z", -1],
-    ["pre-epoch fractions", "1969-12-31T23:59:59.0001Z", "1969-12-31T23:59:59.00009Z", 1],
-    ["pre-epoch offset rollover", "1969-12-31T23:59:00-00:01", "1970-01-01T00:00:00Z", 0],
-    ["arbitrary precision > 18 digits", "2026-06-01T00:00:00.123456789012345678901Z", "2026-06-01T00:00:00.123456789012345678900Z", 1],
-    ["maximum positive offset", "2026-06-01T00:00:00+23:59", "2026-05-31T00:01:00Z", 0],
-    ["maximum negative offset", "2026-06-01T00:00:00-23:59", "2026-06-02T00:00:00Z", -1],
-    ["fractional trailing zeros", "2026-06-01T00:00:00.1000Z", "2026-06-01T00:00:00.1Z", 0],
-  ] as const)("%s", (_label, left, right, expected) => {
-    expect(compareSyncTimestamps(left, right)).toBe(expected);
+  it("orders equivalent and boundary timestamps across offsets, leap days, rollovers, and arbitrary precision", () => {
+    for (const [, left, right, expected] of [
+      ["minute-only UTC clock", "2026-06-01T12:34Z", "2026-06-01T12:34:00+00:00", 0],
+      ["offset across UTC day boundary", "2026-06-01T00:15:00+01:00", "2026-05-31T23:15:00Z", 0],
+      ["year zero offset rollover", "0000-01-01T00:00:00+23:59", "0000-01-01T00:00:00Z", -1],
+      ["year 9999 offset rollover", "9999-12-31T23:59:59-23:59", "9999-12-31T23:59:59Z", 1],
+      ["leap day", "2000-02-29T23:59:59Z", "2000-03-01T00:00:00Z", -1],
+      ["pre-epoch fractions", "1969-12-31T23:59:59.0001Z", "1969-12-31T23:59:59.00009Z", 1],
+      ["pre-epoch offset rollover", "1969-12-31T23:59:00-00:01", "1970-01-01T00:00:00Z", 0],
+      ["arbitrary precision > 18 digits", "2026-06-01T00:00:00.123456789012345678901Z", "2026-06-01T00:00:00.123456789012345678900Z", 1],
+      ["maximum positive offset", "2026-06-01T00:00:00+23:59", "2026-05-31T00:01:00Z", 0],
+      ["maximum negative offset", "2026-06-01T00:00:00-23:59", "2026-06-02T00:00:00Z", -1],
+      ["fractional trailing zeros", "2026-06-01T00:00:00.1000Z", "2026-06-01T00:00:00.1Z", 0],
+    ] as const) {
+      expect(compareSyncTimestamps(left, right)).toBe(expected);
+    }
   });
 
   it("rejects invalid inputs and keys equivalent instants without losing precision", () => {
@@ -214,23 +216,25 @@ describe("sync payload validation", () => {
     data: JSON.stringify(row), status: "pending", created_at: NEW, synced_at: null,
   });
 
-  it.each(tables)("validates %s decode, malformed rejection, ownership, future fields, and non-array input", (table) => {
-    const base = fixtures[table].row;
-    const owned = { ...base, user_id: USER_A, synced_at: NEW };
-    expect(decodeSyncPage(table, [owned], USER_A)[0]).toMatchObject(owned);
-    expect(decodeSyncQueueEntry(entry(table, owned), USER_A).data).toEqual(owned);
-    expect(owned).toEqual({ ...base, user_id: USER_A, synced_at: NEW });
+  it("validates decode, malformed rejection, ownership, future fields, and non-array input across all sync tables", () => {
+    for (const table of tables) {
+      const base = fixtures[table].row;
+      const owned = { ...base, user_id: USER_A, synced_at: NEW };
+      expect(decodeSyncPage(table, [owned], USER_A)[0]).toMatchObject(owned);
+      expect(decodeSyncQueueEntry(entry(table, owned), USER_A).data).toEqual(owned);
+      expect(owned).toEqual({ ...base, user_id: USER_A, synced_at: NEW });
 
-    expect(() => decodeSyncPage(table, [base, { ...base, ...fixtures[table].bad }], USER_A)).toThrow();
-    expect(() => decodeSyncQueueEntry(entry(table, { ...base, ...fixtures[table].bad }), USER_A)).toThrow();
+      expect(() => decodeSyncPage(table, [base, { ...base, ...fixtures[table].bad }], USER_A)).toThrow();
+      expect(() => decodeSyncQueueEntry(entry(table, { ...base, ...fixtures[table].bad }), USER_A)).toThrow();
 
-    const foreign = { ...base, user_id: USER_B };
-    expect(() => decodeSyncPage(table, [foreign], USER_A)).toThrow();
-    expect(() => decodeSyncQueueEntry(entry(table, foreign), USER_A)).toThrow();
-    expect(decodeSyncPage(table, [{ ...base, future_field: { untouched: true } }], USER_A)).toHaveLength(1);
-    expect(() => decodeSyncQueueEntry(entry(table, { ...base, future_field: true }), USER_A)).toThrow();
+      const foreign = { ...base, user_id: USER_B };
+      expect(() => decodeSyncPage(table, [foreign], USER_A)).toThrow();
+      expect(() => decodeSyncQueueEntry(entry(table, foreign), USER_A)).toThrow();
+      expect(decodeSyncPage(table, [{ ...base, future_field: { untouched: true } }], USER_A)).toHaveLength(1);
+      expect(() => decodeSyncQueueEntry(entry(table, { ...base, future_field: true }), USER_A)).toThrow();
 
-    for (const nonArray of [null, {}, "", 0, { length: 0 }]) expect(() => decodeSyncPage(table, nonArray, USER_A)).toThrow();
+      for (const nonArray of [null, {}, "", 0, { length: 0 }]) expect(() => decodeSyncPage(table, nonArray, USER_A)).toThrow();
+    }
   });
 
   it("preserves valid timestamps and rejects malformed ones without leaking payload values", () => {
@@ -385,26 +389,32 @@ describe("sync owner transitions", () => {
     [false, true].map((nonempty) => ({ transition, nonempty })),
   );
 
-  it.each(obsoleteCases)("rejects $transition after deferred restore, nonempty=$nonempty", async ({ transition, nonempty }) => {
-    const original = makeSession(1, ++rev);
-    activate(original);
-    mockRestoreRows = nonempty ? [settingRow()] : [];
-    const reached = deferred<void>();
-    const response = deferred<Packet>();
-    mockCustomRange = () => { reached.resolve(); return response.promise; };
-    const continuation = jest.fn();
-    const rejected = expect(fullSync(mockDb).then(continuation)).rejects.toThrow("Sync account changed");
-    await reached.promise;
-    if (transition === "switch") activate(makeSession(2, ++rev));
-    else if (transition === "signout") activate(null);
-    else if (transition === "same-ID login") activate(makeSession(1, ++rev));
-    else { activate(makeSession(2, ++rev)); activate(original); }
-    response.resolve({ data: mockRestoreRows, error: null });
-    await rejected;
-    expectNoReplacement();
-    expect(continuation).not.toHaveBeenCalled();
-    expect(requests).toHaveLength(1);
-    expect(requests[0].userId).toBe(USER_A);
+  it("rejects all obsolete owner transitions after deferred restore (empty and nonempty)", async () => {
+    for (const { transition, nonempty } of obsoleteCases) {
+      requests.length = 0;
+      statements.length = 0;
+      mockTx.mockClear();
+      mockPending.mockClear();
+      const original = makeSession(1, ++rev);
+      activate(original);
+      mockRestoreRows = nonempty ? [settingRow()] : [];
+      const reached = deferred<void>();
+      const response = deferred<Packet>();
+      mockCustomRange = () => { reached.resolve(); return response.promise; };
+      const continuation = jest.fn();
+      const rejected = expect(fullSync(mockDb).then(continuation)).rejects.toThrow("Sync account changed");
+      await reached.promise;
+      if (transition === "switch") activate(makeSession(2, ++rev));
+      else if (transition === "signout") activate(null);
+      else if (transition === "same-ID login") activate(makeSession(1, ++rev));
+      else { activate(makeSession(2, ++rev)); activate(original); }
+      response.resolve({ data: mockRestoreRows, error: null });
+      await rejected;
+      expectNoReplacement();
+      expect(continuation).not.toHaveBeenCalled();
+      expect(requests).toHaveLength(1);
+      expect(requests[0].userId).toBe(USER_A);
+    }
   });
 
   it("rejects ownership loss during local inspection, delayed transaction, post-restore, or queue read", async () => {
@@ -710,31 +720,36 @@ describe("sync pull, merge and restore payloads", () => {
     },
   ];
 
-  it.each(conflictTargets.flatMap((target) => offsetDirs.map((dir) => ({ target, dir }))))(
-    "uses instant order for $target.label when $dir.label",
-    async ({ target, dir }) => {
-      restoreComplete();
+  it.each(conflictTargets)("uses instant order for $label across both offset directions", async (target) => {
+    restoreComplete();
+    for (const dir of offsetDirs) {
+      mockTableRows.clear();
+      putSetting(sql, "last_pull_at", OLD);
+      sql.exec("DELETE FROM bookmarks; DELETE FROM highlights; DELETE FROM user_word_meanings; DELETE FROM reflection_journey_entries;");
       target.seed(dir.local);
       setRemote(target.table, "incremental", [target.remote(dir.remote)]);
       await expect(syncAccepting(db)).resolves.toMatchObject({ status: "synced" });
       expect(target.read()).toBe(dir.winner === "local" ? target.localVal(dir.local) : target.remoteVal(dir.remote));
-    },
-  );
+    }
+  });
 
-  it.each([
-    { label: "newer sub-ms", local: "2026-06-01T00:00:00.100Z", remote: "2026-06-01T00:00:00.1001+00:00", winner: "remote" },
-    { label: "older sub-ms", local: "2026-06-01T00:00:00.1001+00:00", remote: "2026-06-01T00:00:00.100Z", winner: "local" },
-    { label: "equal trailing zeros", local: "2026-06-01T02:00:00.1000+00:00", remote: "2026-06-01T02:00:00.1Z", winner: "local" },
-    { label: "tied OLD", local: OLD, remote: OLD, winner: "local" },
-    { label: "newer local NEW", local: NEW, remote: OLD, winner: "local" },
-  ])("compares card conflict by exact instant: $label", async ({ local, remote, winner }) => {
+  it("compares card conflicts by exact sub-ms, trailing-zero, tied, and newer instants", async () => {
     restoreComplete();
-    sql.prepare("UPDATE study_cards SET updated_at=? WHERE id='2:255'").run(local);
-    setRemote("study_cards", "incremental", [{ ...makeStudyCardRow(), state: State.New, updated_at: remote }]);
-    await expect(syncAccepting(db)).resolves.toMatchObject({ status: "synced" });
-    expect(sql.prepare("SELECT state,updated_at FROM study_cards WHERE id='2:255'").get()).toEqual(
-      winner === "local" ? { state: State.Review, updated_at: local } : { state: State.New, updated_at: remote },
-    );
+    for (const { local, remote, winner } of [
+      { label: "newer sub-ms", local: "2026-06-01T00:00:00.100Z", remote: "2026-06-01T00:00:00.1001+00:00", winner: "remote" },
+      { label: "older sub-ms", local: "2026-06-01T00:00:00.1001+00:00", remote: "2026-06-01T00:00:00.100Z", winner: "local" },
+      { label: "equal trailing zeros", local: "2026-06-01T02:00:00.1000+00:00", remote: "2026-06-01T02:00:00.1Z", winner: "local" },
+      { label: "tied OLD", local: OLD, remote: OLD, winner: "local" },
+      { label: "newer local NEW", local: NEW, remote: OLD, winner: "local" },
+    ]) {
+      putSetting(sql, "last_pull_at", OLD);
+      sql.prepare("UPDATE study_cards SET state=?, updated_at=? WHERE id='2:255'").run(State.Review, local);
+      setRemote("study_cards", "incremental", [{ ...makeStudyCardRow(), state: State.New, updated_at: remote }]);
+      await expect(syncAccepting(db)).resolves.toMatchObject({ status: "synced" });
+      expect(sql.prepare("SELECT state,updated_at FROM study_cards WHERE id='2:255'").get()).toEqual(
+        winner === "local" ? { state: State.Review, updated_at: local } : { state: State.New, updated_at: remote },
+      );
+    }
   });
 
   it("retains row and cursor on malformed local card time, then retries after repair", async () => {
@@ -888,21 +903,26 @@ describe("sync pull, merge and restore payloads", () => {
 
   // ── Study card state validation, tombstones & schedule merge ──
 
-  it.each(
-    [999, -1, 4, 1.5, "2", null, undefined, NaN, Infinity].flatMap((state) =>
-      (["restore", "incremental"] as const).map((mode) => ({ state, mode })),
-    ),
-  )("rejects invalid card state $state during $mode before local writes", async ({ state, mode }) => {
-    if (mode === "incremental") restoreComplete();
-    setRemote("study_cards", mode, [{ ...makeStudyCardRow(), state }]);
-    const before = snapshot();
-    if (mode === "restore") await expect(syncAccepting(db)).rejects.toThrow("Invalid synced study card state");
-    else await syncAccepting(db);
-    expect(snapshot()).toEqual(before);
-    expect(transactions).toBe(0);
-    expect(writes).toEqual([]);
-    expect(mockBackfill).not.toHaveBeenCalled();
-  });
+  it.each(["restore", "incremental"] as const)(
+    "rejects every invalid card state during %s before local writes",
+    async (mode) => {
+      if (mode === "incremental") restoreComplete();
+      const before = snapshot();
+      for (const state of [999, -1, 4, 1.5, "2", null, undefined, NaN, Infinity]) {
+        mockTableRows.clear();
+        writes.length = 0;
+        transactions = 0;
+        mockBackfill.mockClear();
+        setRemote("study_cards", mode, [{ ...makeStudyCardRow(), state }]);
+        if (mode === "restore") await expect(syncAccepting(db)).rejects.toThrow("Invalid synced study card state");
+        else await syncAccepting(db);
+        expect(snapshot()).toEqual(before);
+        expect(transactions).toBe(0);
+        expect(writes).toEqual([]);
+        expect(mockBackfill).not.toHaveBeenCalled();
+      }
+    },
+  );
 
   it("validates later restore card pages and incremental page prefixes before writing, and supports all 4 states and tombstones", async () => {
     setRemote("study_cards", "restore", [...Array.from({ length: 500 }, (_, i) => makeStudyCardRow(`s-${i}`)), { ...makeStudyCardRow(), state: 999 }]);
@@ -1146,22 +1166,25 @@ describe("sync pull, merge and restore payloads", () => {
   // ── Highlight tombstones & RF-169 empty updated_at ──
 
   describe("highlight tombstones and RF-169 empty updated_at", () => {
-    it.each(["canonical", "opaque", "missing"].flatMap((identity) => [false, true].map((newerFirst) => ({ identity, newerFirst }))))(
-      "applies highlight tombstones per target for $identity IDs, newerFirst=$newerFirst",
-      async ({ identity, newerFirst }) => {
-        restoreComplete();
-        const oldId = identity === "opaque" ? "opaque imported highlight" : HIGHLIGHT_ID;
-        const newId = oldId + ":101";
-        for (const row of newerFirst ? [highlightRow(newId, NEW), highlightRow(oldId, OLD)] : [highlightRow(oldId, OLD), highlightRow(newId, NEW)]) {
-          insertRow(sql, "highlights", row);
+    it("applies highlight tombstones per target for canonical/opaque/missing IDs and both orderings", async () => {
+      restoreComplete();
+      for (const identity of ["canonical", "opaque", "missing"] as const) {
+        for (const newerFirst of [false, true]) {
+          sql.exec("DELETE FROM highlights");
+          putSetting(sql, "last_pull_at", OLD);
+          const oldId = identity === "opaque" ? "opaque imported highlight" : HIGHLIGHT_ID;
+          const newId = oldId + ":101";
+          for (const row of newerFirst ? [highlightRow(newId, NEW), highlightRow(oldId, OLD)] : [highlightRow(oldId, OLD), highlightRow(newId, NEW)]) {
+            insertRow(sql, "highlights", row);
+          }
+          const preserved = sql.prepare("SELECT * FROM highlights WHERE sync_id=?").get(newId);
+          setRemote("highlights", "incremental", [remoteHighlightDeletion({ sync_id: identity === "missing" ? null : oldId })]);
+          await expect(syncAccepting(db)).resolves.toMatchObject({ status: "synced", pulled: 1 });
+          expect(highlightRows()).toEqual([preserved]);
+          expect(sql.prepare("SELECT value FROM user_settings WHERE key='last_pull_at'").get()).not.toEqual({ value: OLD });
         }
-        const preserved = sql.prepare("SELECT * FROM highlights WHERE sync_id=?").get(newId);
-        setRemote("highlights", "incremental", [remoteHighlightDeletion({ sync_id: identity === "missing" ? null : oldId })]);
-        await expect(syncAccepting(db)).resolves.toMatchObject({ status: "synced", pulled: 1 });
-        expect(highlightRows()).toEqual([preserved]);
-        expect(sql.prepare("SELECT value FROM user_settings WHERE key='last_pull_at'").get()).not.toEqual({ value: OLD });
-      },
-    );
+      }
+    });
 
     it.each([false, true])("deletes only instant-older highlight targets, reverse=%s", async (reverseOrder) => {
       restoreComplete();
@@ -1295,9 +1318,13 @@ describe("sync pull, merge and restore payloads", () => {
     private_notes: ["id"], reflection_journey_entries: ["level_id"], achievement_unlocks: ["achievement_id"],
   };
 
-  it.each(Object.keys(boundaryRows).flatMap((table) => (["restore", "incremental"] as const).map((mode) => ({ table, mode }))))(
-    "rejects malformed row in $table during $mode before writes, and applies valid row",
-    async ({ table, mode }) => {
+  it.each(Object.keys(boundaryRows))("rejects malformed row in %s before writes and applies valid row (restore and incremental)", async (table) => {
+    for (const mode of ["restore", "incremental"] as const) {
+      sql.prepare("DELETE FROM user_settings WHERE key LIKE 'sync_account_restore_%'").run();
+      sql.exec("DELETE FROM sync_queue");
+      putSetting(sql, "last_pull_at", OLD);
+      mockTableRows.clear();
+      transactions = 0;
       if (mode === "incremental") restoreComplete();
       putQueueRow();
       const row = boundaryRows[table];
@@ -1321,20 +1348,25 @@ describe("sync pull, merge and restore payloads", () => {
       const reconciled = table === "study_log" && mode === "incremental";
       expect(transactions).toBe(reconciled ? 2 : 1);
       if (reconciled) expect(sql.prepare("SELECT status FROM habit_days").all()).toEqual([{ status: "done" }]);
-    },
-  );
+    }
+  });
 
-  it.each(Object.keys(boundaryRows))("rejects malformed later %s restore page before replacement", async (table) => {
+  it("rejects malformed later restore page across all 9 core tables before replacement", async () => {
     putQueueRow();
-    const row = boundaryRows[table];
-    setRemote(table, "restore", [...Array.from({ length: 500 }, () => row), { ...row, synced_at: "not-a-date" }]);
     const before = snapshot();
-    writes.length = 0;
-    await expect(syncAccepting(db)).rejects.toThrow();
-    expect(requests.filter((r) => r.table === table).map((r) => r.offset)).toEqual([0, 500]);
-    expect(snapshot()).toEqual(before);
-    expect(writes).toEqual([]);
-    expect(transactions).toBe(0);
+    for (const table of Object.keys(boundaryRows)) {
+      mockTableRows.clear();
+      requests.length = 0;
+      writes.length = 0;
+      transactions = 0;
+      const row = boundaryRows[table];
+      setRemote(table, "restore", [...Array.from({ length: 500 }, () => row), { ...row, synced_at: "not-a-date" }]);
+      await expect(syncAccepting(db)).rejects.toThrow();
+      expect(requests.filter((r) => r.table === table).map((r) => r.offset)).toEqual([0, 500]);
+      expect(snapshot()).toEqual(before);
+      expect(writes).toEqual([]);
+      expect(transactions).toBe(0);
+    }
   });
 
   it("rejects non-array responses before replacement and recovers malformed later incremental page", async () => {

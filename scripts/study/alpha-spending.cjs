@@ -72,6 +72,8 @@ function boundaries(looks = 12, alpha = 0.05, step = 0.01) {
   const out = [];
   let grid = null; // { start, values } density of S_{k-1} on the continuation region
   let previousSpent = 0;
+  // Standard normal density phi(x) < 1e-18 beyond |x| = 9, well below Float64 epsilon.
+  const maxKernelSteps = Math.ceil(9 / step);
   for (let k = 1; k <= looks; k += 1) {
     const t = k / looks;
     const target = spent(t, alpha) - previousSpent;
@@ -80,10 +82,11 @@ function boundaries(looks = 12, alpha = 0.05, step = 0.01) {
       cross = (c) => 1 - Phi(c);
     } else {
       const { start, values } = grid;
+      const len = values.length;
       cross = (c) => {
         let sum = 0;
-        for (let i = 0; i < values.length; i += 1) {
-          const weight = i === 0 || i === values.length - 1 ? 0.5 : 1;
+        for (let i = 0; i < len; i += 1) {
+          const weight = i === 0 || i === len - 1 ? 0.5 : 1;
           sum += weight * values[i] * (1 - Phi(c - (start + i * step)));
         }
         return sum * step;
@@ -99,19 +102,39 @@ function boundaries(looks = 12, alpha = 0.05, step = 0.01) {
     const c = (lo + hi) / 2;
     out.push({ look: k, fraction: t, spent: spent(t, alpha), z: c / Math.sqrt(k) });
     previousSpent = spent(t, alpha);
+    // Skip building the continuation density after the final look.
+    if (k === looks) break;
     // Density of S_k restricted to S_k < c.
     const start = -8 * Math.sqrt(k + 1) - 1;
     const count = Math.floor((c - start) / step) + 1;
     const values = new Float64Array(count);
-    for (let j = 0; j < count; j += 1) {
-      const s = start + j * step;
-      if (k === 1) values[j] = phi(s);
-      else {
+    if (k === 1) {
+      for (let j = 0; j < count; j += 1) values[j] = phi(start + j * step);
+    } else {
+      const prev = grid;
+      const prevLen = prev.values.length;
+      const prevValues = prev.values;
+      // Pre-weight the trapezoid endpoints and tabulate phi(offset + d * step) once per look
+      // instead of calling Math.exp O(count * prevLen) times.
+      const weighted = new Float64Array(prevLen);
+      for (let i = 0; i < prevLen; i += 1) {
+        weighted[i] = (i === 0 || i === prevLen - 1 ? 0.5 : 1) * prevValues[i];
+      }
+      const offset = start - prev.start;
+      const shift = Math.round(offset / step);
+      const minD = -shift - maxKernelSteps;
+      const maxD = -shift + maxKernelSteps;
+      const kernel = new Float64Array(maxD - minD + 1);
+      for (let d = minD; d <= maxD; d += 1) {
+        kernel[d - minD] = phi(offset + d * step);
+      }
+      for (let j = 0; j < count; j += 1) {
         let sum = 0;
-        const prev = grid;
-        for (let i = 0; i < prev.values.length; i += 1) {
-          const weight = i === 0 || i === prev.values.length - 1 ? 0.5 : 1;
-          sum += weight * prev.values[i] * phi(s - (prev.start + i * step));
+        const iStart = Math.max(0, j - maxD);
+        const iEnd = Math.min(prevLen - 1, j - minD);
+        const base = j - minD;
+        for (let i = iStart; i <= iEnd; i += 1) {
+          sum += weighted[i] * kernel[base - i];
         }
         values[j] = sum * step;
       }

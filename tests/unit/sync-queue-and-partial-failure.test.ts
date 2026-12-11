@@ -438,9 +438,10 @@ describe("outbound sync queue payloads and dispatch", () => {
     { label: "study log composite identity", entry: { tableName: "study_log", operation: "INSERT", rowId: `qiraat:2:255:${OLD}`, data: JSON.stringify(studyLog("qiraat:2:255", NEW)) } },
   ];
 
-  it.each(malformedEntries)(
-    "keeps $label failed without remote write while a valid neighbor succeeds",
-    async ({ entry, validNeighborIsCard = false }) => {
+  it("keeps malformed and mismatched-identity queue entries failed without remote write while valid neighbors succeed", async () => {
+    for (const { entry, validNeighborIsCard = false } of malformedEntries) {
+      sql.exec("DELETE FROM sync_queue");
+      remoteWrites.length = 0;
       const badId = seedRawQueueEntry(entry);
       const goodId = await seedValidNeighbor(validNeighborIsCard);
       expect(await fullSync(db)).toMatchObject({ status: "partial", pushed: 1 });
@@ -449,12 +450,11 @@ describe("outbound sync queue payloads and dispatch", () => {
       expect(queueState(badId)).toEqual({ status: "failed" });
       expect(queueState(goodId)).toEqual({ status: "synced" });
       expect(await pendingRows()).toMatchObject([{ id: badId, status: "failed" }]);
-    },
-  );
+    }
 
-  it.each(mismatchedIdentityEntries)(
-    "rejects queue payloads whose $label does not match row_id without blocking another table",
-    async ({ entry }) => {
+    for (const { entry } of mismatchedIdentityEntries) {
+      sql.exec("DELETE FROM sync_queue");
+      remoteWrites.length = 0;
       const badId = seedRawQueueEntry(entry);
       const goodId = await seedValidNeighbor(entry.tableName === "private_notes");
       expect(await fullSync(db)).toMatchObject({ status: "partial", pushed: 1 });
@@ -462,8 +462,8 @@ describe("outbound sync queue payloads and dispatch", () => {
       expect(queueState(badId)).toEqual({ status: "failed" });
       expect(queueState(goodId)).toEqual({ status: "synced" });
       expect(await pendingRows()).toMatchObject([{ id: badId, status: "failed" }]);
-    },
-  );
+    }
+  });
 
   it("accepts a colon-containing legacy card ID and matching append-only study-log composite ID", async () => {
     const cardId = "qiraat:2:255";
@@ -514,38 +514,44 @@ describe("outbound sync queue payloads and dispatch", () => {
     expect(queueState(id)).toEqual({ status: "synced" });
   });
 
-  it.each([
-    { label: "non-array projection", data: {} },
-    { label: "malformed newer timestamp", data: [{ updated_at: "9999-invalid" }] },
-    { label: "missing timestamp", data: [{}] },
-    { label: "foreign declared probe owner", data: [{ updated_at: NEW, user_id: OTHER_USER_ID }] },
-  ])("does not acknowledge an upload on $label", async ({ data }) => {
-    const id = await seedValidNeighbor(false);
-    mockProbeData = data;
-    await expect(fullSync(db)).resolves.toMatchObject({ status: "failed", pushed: 0 });
-    expect(remoteWrites).toEqual([]);
-    expect(queueState(id)).toEqual({ status: "failed" });
-    expect(await pendingRows()).toMatchObject([{ id, status: "failed" }]);
-    mockProbeData = [];
-    await expect(fullSync(db)).resolves.toMatchObject({ status: "synced", pushed: 1 });
-    expect(queueState(id)).toEqual({ status: "synced" });
-    expect(remoteWrites).toHaveLength(1);
-  });
+  it("does not acknowledge uploads on malformed probe data and compares freshness by exact instant", async () => {
+    for (const data of [
+      {},
+      [{ updated_at: "9999-invalid" }],
+      [{}],
+      [{ updated_at: NEW, user_id: OTHER_USER_ID }],
+    ]) {
+      sql.exec("DELETE FROM sync_queue");
+      remoteWrites.length = 0;
+      const id = await seedValidNeighbor(false);
+      mockProbeData = data;
+      await expect(fullSync(db)).resolves.toMatchObject({ status: "failed", pushed: 0 });
+      expect(remoteWrites).toEqual([]);
+      expect(queueState(id)).toEqual({ status: "failed" });
+      expect(await pendingRows()).toMatchObject([{ id, status: "failed" }]);
+      mockProbeData = [];
+      await expect(fullSync(db)).resolves.toMatchObject({ status: "synced", pushed: 1 });
+      expect(queueState(id)).toEqual({ status: "synced" });
+      expect(remoteWrites).toHaveLength(1);
+    }
 
-  it.each([
-    { label: "older remote instant with later-sorting text", local: "2026-06-01T00:00:00-04:00", remote: "2026-06-01T03:00:00Z", remoteIsNewer: false },
-    { label: "newer remote instant with earlier-sorting text", local: "2026-06-01T04:00:00+03:00", remote: "2026-06-01T02:00:00Z", remoteIsNewer: true },
-    { label: "newer sub-millisecond remote instant", local: "2026-06-01T00:00:00.1Z", remote: "2026-06-01T00:00:00.1001+00:00", remoteIsNewer: true },
-    { label: "equal instant with offset and trailing zeros", local: "2026-06-01T00:00:00.100-02:00", remote: "2026-06-01T02:00:00.1000Z", remoteIsNewer: false },
-    { label: "valid newer-remote timestamp precedence", local: NEW, remote: "2026-03-01T00:00:00.000Z", remoteIsNewer: true },
-  ])("compares queued upload freshness by instant: $label", async ({ local, remote, remoteIsNewer }) => {
-    await enqueueSync(db, "private_notes", "UPDATE", "queued-note", { ...note(), updated_at: local });
-    const id = await lastQueueId();
-    mockProbeData = [{ updated_at: remote }];
-    await expect(fullSync(db)).resolves.toMatchObject({ status: "synced", pushed: 1 });
-    expect(remoteWrites).toHaveLength(remoteIsNewer ? 0 : 1);
-    if (!remoteIsNewer) expect(remoteWrites[0]?.row?.updated_at).toBe(local);
-    expect(queueState(id)).toEqual({ status: "synced" });
+    for (const { local, remote, remoteIsNewer } of [
+      { local: "2026-06-01T00:00:00-04:00", remote: "2026-06-01T03:00:00Z", remoteIsNewer: false },
+      { local: "2026-06-01T04:00:00+03:00", remote: "2026-06-01T02:00:00Z", remoteIsNewer: true },
+      { local: "2026-06-01T00:00:00.1Z", remote: "2026-06-01T00:00:00.1001+00:00", remoteIsNewer: true },
+      { local: "2026-06-01T00:00:00.100-02:00", remote: "2026-06-01T02:00:00.1000Z", remoteIsNewer: false },
+      { local: NEW, remote: "2026-03-01T00:00:00.000Z", remoteIsNewer: true },
+    ]) {
+      sql.exec("DELETE FROM sync_queue");
+      remoteWrites.length = 0;
+      await enqueueSync(db, "private_notes", "UPDATE", "queued-note", { ...note(), updated_at: local });
+      const id = await lastQueueId();
+      mockProbeData = [{ updated_at: remote }];
+      await expect(fullSync(db)).resolves.toMatchObject({ status: "synced", pushed: 1 });
+      expect(remoteWrites).toHaveLength(remoteIsNewer ? 0 : 1);
+      if (!remoteIsNewer) expect(remoteWrites[0]?.row?.updated_at).toBe(local);
+      expect(queueState(id)).toEqual({ status: "synced" });
+    }
   });
 
   describe("card upload under a remote row written later", () => {
@@ -555,18 +561,22 @@ describe("outbound sync queue payloads and dispatch", () => {
       return lastQueueId();
     };
 
-    it.each([
-      { label: "earlier review", lastReview: OLD, uploads: true },
-      { label: "no review", lastReview: null, uploads: true },
-      { label: "same review", lastReview: NEW, uploads: false },
-      { label: "later review", lastReview: "2026-02-15T00:00:00.000Z", uploads: false },
-    ])("handles $label against newer remote row", async ({ lastReview, uploads }) => {
-      const id = await queueReviewedCard();
-      mockProbeData = [{ updated_at: LATER, last_review: lastReview }];
-      await expect(fullSync(db)).resolves.toMatchObject({ status: "synced", pushed: 1 });
-      if (uploads) expect(remoteWrites).toMatchObject([{ table: "study_cards", kind: "upsert", row: { last_review: NEW } }]);
-      else expect(remoteWrites).toEqual([]);
-      expect(queueState(id)).toEqual({ status: "synced" });
+    it("handles earlier, missing, same, and later remote reviews against newer remote row", async () => {
+      for (const { lastReview, uploads } of [
+        { lastReview: OLD, uploads: true },
+        { lastReview: null, uploads: true },
+        { lastReview: NEW, uploads: false },
+        { lastReview: "2026-02-15T00:00:00.000Z", uploads: false },
+      ]) {
+        sql.exec("DELETE FROM sync_queue");
+        remoteWrites.length = 0;
+        const id = await queueReviewedCard();
+        mockProbeData = [{ updated_at: LATER, last_review: lastReview }];
+        await expect(fullSync(db)).resolves.toMatchObject({ status: "synced", pushed: 1 });
+        if (uploads) expect(remoteWrites).toMatchObject([{ table: "study_cards", kind: "upsert", row: { last_review: NEW } }]);
+        else expect(remoteWrites).toEqual([]);
+        expect(queueState(id)).toEqual({ status: "synced" });
+      }
     });
 
     it("does not acknowledge an upload on a malformed remote review time", async () => {
@@ -578,9 +588,10 @@ describe("outbound sync queue payloads and dispatch", () => {
     });
   });
 
-  it.each([{}, [], { id: null }, { id: "nonsense" }, { id: 1, user_id: OTHER_USER_ID }])(
-    "does not acknowledge a queued review from malformed existence data %p",
-    async (data) => {
+  it("does not acknowledge a queued review from malformed existence data", async () => {
+    for (const data of [{}, [], { id: null }, { id: "nonsense" }, { id: 1, user_id: OTHER_USER_ID }]) {
+      sql.exec("DELETE FROM sync_queue");
+      remoteWrites.length = 0;
       await enqueueSync(db, "study_log", "INSERT", `qiraat:2:255:${NEW}`, studyLog());
       const id = await lastQueueId();
       mockExistingLog = data;
@@ -591,8 +602,8 @@ describe("outbound sync queue payloads and dispatch", () => {
       await expect(fullSync(db)).resolves.toMatchObject({ status: "synced", pushed: 1 });
       expect(remoteWrites.map((w) => w.kind)).toEqual(["insert"]);
       expect(queueState(id)).toEqual({ status: "synced" });
-    },
-  );
+    }
+  });
 
   it("acknowledges a validated existing review without inserting it again", async () => {
     await enqueueSync(db, "study_log", "INSERT", `qiraat:2:255:${NEW}`, studyLog());
@@ -633,16 +644,20 @@ describe("outbound sync queue payloads and dispatch", () => {
       return lastQueueId();
     };
 
-    it.each([
-      { label: "live upload falls back to created_at", op: "UPDATE" as const, data: {}, expected: OLD },
-      { label: "soft-deleted upload falls back to deleted_at", op: "UPDATE" as const, data: { deleted_at: DELETED }, expected: DELETED },
-      { label: "tombstone delete falls back to deleted_at", op: "DELETE" as const, data: { deleted_at: DELETED }, expected: DELETED },
-      { label: "valid updated_at stays unchanged", op: "UPDATE" as const, data: { updated_at: NEW }, expected: NEW },
-    ])("never uploads an empty TIMESTAMPTZ: $label", async ({ op, data, expected }) => {
-      const id = await queueHighlight(op, legacyHighlight(data));
-      await expect(fullSync(db)).resolves.toMatchObject({ status: "synced", pushed: 1 });
-      expect(remoteWrites).toMatchObject([{ table: "highlights", kind: "upsert", row: { updated_at: expected, created_at: OLD } }]);
-      expect(queueState(id)).toEqual({ status: "synced" });
+    it("never uploads an empty TIMESTAMPTZ across live, soft-deleted, tombstone, and valid rows", async () => {
+      for (const { op, data, expected } of [
+        { op: "UPDATE" as const, data: {}, expected: OLD },
+        { op: "UPDATE" as const, data: { deleted_at: DELETED }, expected: DELETED },
+        { op: "DELETE" as const, data: { deleted_at: DELETED }, expected: DELETED },
+        { op: "UPDATE" as const, data: { updated_at: NEW }, expected: NEW },
+      ]) {
+        sql.exec("DELETE FROM sync_queue");
+        remoteWrites.length = 0;
+        const id = await queueHighlight(op, legacyHighlight(data));
+        await expect(fullSync(db)).resolves.toMatchObject({ status: "synced", pushed: 1 });
+        expect(remoteWrites).toMatchObject([{ table: "highlights", kind: "upsert", row: { updated_at: expected, created_at: OLD } }]);
+        expect(queueState(id)).toEqual({ status: "synced" });
+      }
     });
 
     it("keeps a newer remote highlight instead of overwriting it with a legacy empty timestamp", async () => {

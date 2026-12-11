@@ -223,11 +223,15 @@ describe("daily queue and matching recall over bundled Quran data (SPEC 3.2)", (
   const iso = (msAgo: number) => new Date(now.getTime() - msAgo).toISOString();
   const ids = (items: readonly { card: { id: string } }[]) => items.map((item) => item.card.id);
 
-  beforeEach(async () => {
+  beforeAll(async () => {
     store = await openOutboxDatabase();
     copyBundled(store, ["quran_text", "surahs", "mutashabihat_groups", "mutashabihat_refs"]);
   });
-  afterEach(async () => { await store.close(); });
+  beforeEach(() => {
+    store.sql.exec("DELETE FROM study_cards; DELETE FROM study_log; DELETE FROM review_sessions; DELETE FROM user_settings; DELETE FROM habit_days; DELETE FROM sync_queue;");
+    store.statements.length = 0;
+  });
+  afterAll(async () => { await store.close(); });
 
   const declarePortion = () =>
     putSetting(store.sql, "habit_declared_memorized_portion", JSON.stringify({ surahs: [1, 6, 18, 34, 35], juz: [] }), now.toISOString());
@@ -364,22 +368,37 @@ describe("daily queue and matching recall over bundled Quran data (SPEC 3.2)", (
     const refs = store.sql
       .prepare(`SELECT r.group_id, r.sort_order FROM mutashabihat_refs r JOIN mutashabihat_groups g ON g.id = r.group_id WHERE g.kind = 'similar'`)
       .all() as { group_id: string; sort_order: number }[];
+    const stmtCache = new Map<string, ReturnType<typeof store.sql.prepare>>();
+    const cached = (source: string) => {
+      let s = stmtCache.get(source);
+      if (!s) {
+        s = store.sql.prepare(source);
+        stmtCache.set(source, s);
+      }
+      return s;
+    };
+    const fastReadDb = {
+      getAllAsync: async <T>(source: string, params: unknown[] = []) => cached(source).all(...(params as never[])) as T[],
+      getFirstAsync: async <T>(source: string, params: unknown[] = []) => (cached(source).get(...(params as never[])) as T | undefined) ?? null,
+    } as unknown as typeof store.db;
     const byRecall = new Map<string, string>();
     const byId = new Map<string, string>();
     const ayahs = new Set<string>();
+    const mismatches: string[] = [];
     for (const ref of refs) {
       const id = similarCardId("similar", ref.group_id, ref.sort_order);
       if (isExcludedSimilarCard(id)) continue;
-      const c = (await getSmartCardContent(store.db, id))!;
+      const c = (await getSmartCardContent(fastReadDb, id))!;
       const ayah = key(c.targetRef);
       const recall = JSON.stringify([ayah, c.needsExplicitRefLabel, c.promptContextUthmani, c.promptUthmani, c.answerKind, c.nextAyah?.textUthmani, c.hiddenAnswerUthmani]);
       const task = recallTaskId(id);
-      if (byRecall.has(recall)) expect(byRecall.get(recall)).toBe(task);
-      if (byId.has(task)) expect(byId.get(task)).toBe(recall);
+      if (byRecall.has(recall) && byRecall.get(recall) !== task) mismatches.push(`recall ${id}: ${byRecall.get(recall)} !== ${task}`);
+      if (byId.has(task) && byId.get(task) !== recall) mismatches.push(`task ${id}`);
       byRecall.set(recall, task);
       byId.set(task, recall);
       ayahs.add(ayah);
     }
+    expect(mismatches).toEqual([]);
     expect(byRecall.size).toBe(1709);
     expect(byId.size).toBe(1709);
     expect(ayahs.size).toBe(1578);

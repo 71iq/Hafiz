@@ -187,14 +187,16 @@ describe("bundled similar-verse corpus integrity", () => {
 
   it("keeps every similar ref as exact Uthmani word runs with skips > 12", () => {
     const basmala = words(ayat[0].text_uthmani);
+    const wordsByAyah = new Map(ayat.map((row) => [`${row.surah}:${row.ayah}`, words(row.text_uthmani)]));
     const failures = similarRefs.flatMap((ref) => {
       const [pre, similar, post] = [ref.pre_text, ref.similar_text, ref.post_text].map(words);
       if (!similar.length) return [`${ref.group_id}#${ref.sort_order}: no similar words`];
       const text: { word: string; ayah: number }[] = [];
       if (ref.surah !== 1 && ref.surah !== 9 && ref.ayah - 3 <= 0) for (const word of basmala) text.push({ word, ayah: 0 });
-      for (const row of ayat) {
-        if (row.surah !== ref.surah || Math.abs(row.ayah - ref.ayah) > 3) continue;
-        for (const word of words(row.text_uthmani)) text.push({ word, ayah: row.ayah });
+      for (let a = ref.ayah - 3; a <= ref.ayah + 3; a += 1) {
+        const list = wordsByAyah.get(`${ref.surah}:${a}`);
+        if (!list) continue;
+        for (const word of list) text.push({ word, ayah: a });
       }
       const fits = startsOf(similar, text).some((start) => {
         const end = start + similar.length;

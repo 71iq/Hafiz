@@ -1,4 +1,4 @@
-import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { DatabaseSync, type SQLInputValue, type StatementSync } from "node:sqlite";
 import { createConnectionOwner } from "@/lib/database/connection-owner";
 import { createSchema, migrateUserSchema } from "@/lib/database/schema";
 import type { AppDatabase } from "@/lib/database/types";
@@ -48,14 +48,22 @@ export async function openOutboxDatabase(
   let failure: { nth: number; table: string } | null = null;
   let attempts = 0;
   const statements: string[] = [];
+  const stmtCache = new Map<string, { statement: StatementSync; hasColumns: boolean }>();
   const owner = createConnectionOwner({
     execAsync: async (source) => {
       statements.push(source);
+      if (/\b(CREATE|ALTER|DROP|ATTACH|DETACH)\b/i.test(source)) stmtCache.clear();
       sql.exec(source);
     },
     prepareAsync: async (source) => {
       statements.push(source);
-      const statement = sql.prepare(source);
+      let cached = stmtCache.get(source);
+      if (!cached) {
+        const statement = sql.prepare(source);
+        cached = { statement, hasColumns: statement.columns().length > 0 };
+        stmtCache.set(source, cached);
+      }
+      const { statement, hasColumns } = cached;
       return {
         executeAsync: async (...args: unknown[]) => {
           const values = bindValues(args);
@@ -63,7 +71,7 @@ export async function openOutboxDatabase(
             attempts += 1;
             if (attempts === failure.nth) throw new Error(`Synthetic ${failure.table} write failure`);
           }
-          const result = statement.columns().length ? null : statement.run(...values);
+          const result = hasColumns ? null : statement.run(...values);
           return {
             changes: Number(result?.changes ?? 0),
             lastInsertRowId: Number(result?.lastInsertRowid ?? 0),
@@ -74,7 +82,10 @@ export async function openOutboxDatabase(
         finalizeAsync: async () => {},
       };
     },
-    closeAsync: async () => sql.close(),
+    closeAsync: async () => {
+      stmtCache.clear();
+      sql.close();
+    },
   });
   await createSchema(owner.database);
   await migrateUserSchema(owner.database);

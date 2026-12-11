@@ -31,7 +31,7 @@ import type { ReliabilitySignals, StandbyBucket } from "@/lib/engagement/reliabi
 import { readReliability } from "@/lib/notifications/reliability-platform";
 import { monthGoalForSettings } from "@/lib/engagement/month";
 import { notificationsStrings } from "@/lib/i18n/features/notifications";
-import { interpolate } from "@/lib/i18n/useStrings";
+import { interpolate } from "@/lib/i18n/interpolate";
 import { createId } from "@/lib/id";
 import { readPrayerLocation } from "@/lib/prayer/settings";
 import { createPrayerTimesLookup, type PrayerName } from "@/lib/prayer/times";
@@ -75,7 +75,6 @@ import {
   type DeliveredReminder,
   type PlannerInput,
   type PlanResult,
-  type Season,
   type SkippedSlot,
 } from "@/lib/notifications/planner";
 import { notifyRemindersRescheduled } from "@/lib/notifications/events";
@@ -98,13 +97,10 @@ import type {
 import {
   adjustedHijriDateOf,
   hijriDateOf,
-  MUHARRAM_MONTH,
   ramadanOn,
-  DHUL_HIJJAH_MONTH,
   RAMADAN_MONTH,
-  SHAWWAL_MONTH,
 } from "@/lib/notifications/ramadan";
-import { SHAWWAL_ASK_FIRST_DAY, type RamadanPlan } from "@/lib/engagement/long-term";
+import { seasonOnDate } from "@/lib/engagement/long-term";
 import { readRamadanPlan } from "@/lib/engagement/long-term-load";
 import {
   backoffSchema,
@@ -245,35 +241,7 @@ function isRamadanStart(date: LocalDate): boolean {
   return hijri !== null && hijri.month === RAMADAN_MONTH && hijri.day === 1;
 }
 
-/**
- * 3.11, 8.2.15: the season invitation a date carries, on the adjusted Hijri date (D-32): 1 Ramadan
- * or 1 Muharram. Null where the runtime has no Hijri calendar.
- */
-export function seasonOnDate(
-  date: LocalDate,
-  hijriOffset: number,
-  ramadanPlan: RamadanPlan | null = null,
-): Season | null {
-  const hijri = adjustedHijriDateOf(date, hijriOffset);
-  if (hijri === null) return null;
-  // 6.8, 8.2.15: 2 Shawwal asks a user with this year's Ramadan plan to keep its pace or step down,
-  // unless they already answered on Home.
-  if (
-    hijri.month === SHAWWAL_MONTH &&
-    hijri.day === SHAWWAL_ASK_FIRST_DAY &&
-    ramadanPlan !== null &&
-    ramadanPlan.year === hijri.year &&
-    ramadanPlan.pages > 0 &&
-    !ramadanPlan.after
-  ) {
-    return "shawwal";
-  }
-  if (hijri.day !== 1) return null;
-  if (hijri.month === RAMADAN_MONTH) return "ramadan";
-  // GR1-06: the first ten days of Dhul-Hijjah open with an invitation for someone away (LS-8).
-  if (hijri.month === DHUL_HIJJAH_MONTH) return "dhulHijjah";
-  return hijri.month === MUHARRAM_MONTH ? "muharram" : null;
-}
+export { seasonOnDate };
 
 /** 8.2.16: the back-off level each announcement states. */
 const ANNOUNCED_BY_TEMPLATE: Readonly<Record<string, BackoffLevel>> = { notifTQuietEaseP: 1, notifTQuietWeeklyP: 2 };

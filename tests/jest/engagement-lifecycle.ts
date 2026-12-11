@@ -13,8 +13,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { buildHomeCard, type HomeCard, type HomeCardContext } from "@/lib/engagement/home-load";
-import { showsCommitment, type SessionHabitInput } from "@/components/habit/SessionHabitCards";
-import { emptySessionContext, NO_OFFERS, sessionEndModel, type SessionEndModel } from "@/lib/engagement/session-end";
+import {
+  emptySessionContext,
+  NO_OFFERS,
+  sessionEndModel,
+  showsCommitment,
+  type SessionEndModel,
+  type SessionResult as SessionHabitInput,
+} from "@/lib/engagement/session-end";
 import { DEFAULT_ANCHOR } from "@/lib/notifications/types";
 import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
 import { DEFAULT_WIRD_MINIMUM } from "@/lib/habit/minimum";
@@ -482,6 +488,47 @@ export function wp03HabitInputs(fixture: Fixture): CaseHabitInputs {
  * apply, so a fixture dated before HABIT_RULES_FROM characterizes the deployed counting. `habit`
  * adds the WP-03 inputs (wp03HabitInputs) to the planner, the projection and the widget.
  */
+const prayerLookups = new Map<PlaceKey, ReturnType<typeof createPrayerTimesLookup>>();
+function prayerLookupFor(placeKey: PlaceKey): ReturnType<typeof createPrayerTimesLookup> {
+  let lookup = prayerLookups.get(placeKey);
+  if (!lookup) {
+    const location: PrayerLocation | null = PLACES[placeKey].location
+      ? { ...PLACES[placeKey].location!, madhab: "shafi", source: "manual" }
+      : null;
+    lookup = createPrayerTimesLookup(location);
+    prayerLookups.set(placeKey, lookup);
+  }
+  return lookup;
+}
+
+export function buildCaseOracle(
+  fixture: Fixture,
+  options: Readonly<{ rules?: HabitRules }> = {},
+): Readonly<{ clock: DayClock; oracle: Oracle }> {
+  const rules = options.rules ?? DEFAULT_HABIT_RULES;
+  const place = PLACES[fixture.place];
+  const clock = zonedClock(place.zone);
+  const today = fixture.today;
+  const prayers = prayerLookupFor(fixture.place);
+  const days = buildDays(fixture);
+  const pause = fixture.pause
+    ? { start: addDays(today, fixture.pause.start), end: addDays(today, fixture.pause.end) }
+    : null;
+  const prefs: ReminderPrefs = {
+    ...DEFAULT_REMINDER_PREFS,
+    types: {
+      ...DEFAULT_REMINDER_PREFS.types,
+      ...(fixture.prefs.late_reminder !== undefined ? { late_reminder: fixture.prefs.late_reminder } : {}),
+      ...(fixture.prefs.friday_kahf !== undefined ? { friday_kahf: fixture.prefs.friday_kahf } : {}),
+    },
+    anchor: fixture.prefs.anchorAt
+      ? { kind: "clock", minutes: minutesOf(fixture.prefs.anchorAt) }
+      : DEFAULT_REMINDER_PREFS.anchor,
+    reviewAnchor: fixture.prefs.reviewAt ? { kind: "clock", minutes: minutesOf(fixture.prefs.reviewAt) } : null,
+  };
+  return { clock, oracle: buildOracle({ fixture, clock, today, days, pause, prayers, rules, prefs }) };
+}
+
 export function buildCase(
   fixture: Fixture,
   options: Readonly<{ rules?: HabitRules; habit?: CaseHabitInputs; study?: CaseStudy; welcomeBack?: boolean }> = {},
@@ -493,10 +540,7 @@ export function buildCase(
   const today = fixture.today;
   const now = clock.at(today, minutesOf(fixture.now));
   const endOfToday = clock.at(addDays(today, 1), 0);
-  const location: PrayerLocation | null = place.location
-    ? { ...place.location, madhab: "shafi", source: "manual" }
-    : null;
-  const prayers = createPrayerTimesLookup(location);
+  const prayers = prayerLookupFor(fixture.place);
   const days = buildDays(fixture);
   const pause = fixture.pause
     ? { start: addDays(today, fixture.pause.start), end: addDays(today, fixture.pause.end) }
@@ -676,18 +720,26 @@ export function buildCase(
   const homeStep: StudyStep =
     study?.step ??
     (fixture.plan.kind === "none" ? { kind: "home", reason: "no_plan" } : { kind: "review", href: DAILY_SESSION_HREF });
+  const homeClockInput = engagementClockOf(planner);
+  const storedEveningByDate = new Map(plan.evenings.map((evening) => [evening.localDate, evening.kind]));
+  const pastEveningsCache = new Map<LocalDate, (EveningKind | null)[]>();
+  const pastEveningsFor = (date: LocalDate) => {
+    let list = pastEveningsCache.get(date);
+    if (!list) {
+      list = Array.from({ length: 7 }, (_, index) => planner.pastEvenings?.get(addDays(date, index - 7)) ?? null);
+      pastEveningsCache.set(date, list);
+    }
+    return list;
+  };
   const homeCard = (at: Date, language: Language, todaySpeech: Readonly<Record<string, string>> = {}): HomeCard => {
     const date = clock.dateOf(at);
     const snapshot = project(date, at).snapshot;
     const settled = projector.settledDays(date, at);
     const context: HomeCardContext = {
-      clockInput: engagementClockOf(planner),
+      clockInput: homeClockInput,
       prefs,
-      storedEvening: plan.evenings.find((evening) => evening.localDate === date)?.kind ?? null,
-      pastEvenings: Array.from(
-        { length: 7 },
-        (_, index) => planner.pastEvenings?.get(addDays(date, index - 7)) ?? null,
-      ),
+      storedEvening: storedEveningByDate.get(date) ?? null,
+      pastEvenings: pastEveningsFor(date),
       recentSpeech: [],
       todaySpeech,
       notesSeen: {},
@@ -800,9 +852,12 @@ function buildOracle(input: {
   const setupDate = fixture.setupDaysAgo !== undefined ? addDays(today, -fixture.setupDaysAgo) : null;
 
   // Facts read every settled day, so they come from the full replay, not the summarized projector.
+  // On `today`, replayHabit depends only on whether yesterday's make-up window is still open (`at < cutoffToday`).
+  const cutoffTodayMs = times.cutoffToday.getTime();
   const memo = new Map<number, EngagementFacts>();
   const factsAt = (at: Date): EngagementFacts => {
-    let facts = memo.get(at.getTime());
+    const key = at.getTime() < cutoffTodayMs ? 0 : 1;
+    let facts = memo.get(key);
     if (!facts) {
       const replay = replayHabit({ habit: { days, pause, rules }, clock, prayers }, today, at);
       facts = deriveFacts({
@@ -815,7 +870,7 @@ function buildOracle(input: {
         minimum: fixture.minimum,
         restDay: false,
       });
-      memo.set(at.getTime(), facts);
+      memo.set(key, facts);
     }
     return facts;
   };
@@ -903,8 +958,15 @@ function specStakeOf(input: {
   // 2.6: LS-1 and LS-10 go to LS-2 on the first wird day, so a start after the 21-day window opens it.
   const firstWird = days.find((day) => day.status === "done" || day.status === "made_up")?.localDate ?? null;
   const setup = firstWird !== null && diffDays(stored, firstWird) > 21 ? firstWird : stored;
+  const replayByOpen = new Map<number, HabitProjection>();
   return (at) => {
-    const replay = replayHabit({ habit: { days, pause, rules }, clock, prayers }, today, at);
+    const ms = at.getTime();
+    const openKey = ms < C ? 0 : 1;
+    let replay = replayByOpen.get(openKey);
+    if (!replay) {
+      replay = replayHabit({ habit: { days, pause, rules }, clock, prayers }, today, at);
+      replayByOpen.set(openKey, replay);
+    }
     const { snapshot } = replay;
     const kind = snapshot.headline.kind;
     const target = kind === "make_up_open" ? "yesterday" : kind === "at_risk" ? "today" : null;
@@ -920,7 +982,6 @@ function specStakeOf(input: {
     const excluded = streak < 2 || fixture.profile === "child" || !fixture.showStreak || firstWeek;
     const stake: Stake = excluded ? "none" : graceCovers ? "grace" : "streak";
     const afterDeadline = graceCovers ? "grace" : streak < 2 ? "none" : streak >= 7 ? "hold" : "restart";
-    const ms = at.getTime();
     const window = target === "today" ? ms >= Rday - HOUR && ms < Rday : ms >= C - 90 * MINUTE && ms < C;
     return { target, stake, afterDeadline, lossWords: stake === "streak" && window };
   };

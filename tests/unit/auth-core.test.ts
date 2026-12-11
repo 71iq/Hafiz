@@ -544,31 +544,30 @@ describe("auth session identity", () => {
     expect(read({ sub: USER, session_id: OWNER })).not.toEqual(read({ sub: USER, session_id: other }));
   });
 
-  it.each([
-    null,
-    [],
-    true,
-    1,
-    "text",
-    {},
-    { sub: USER },
-    { session_id: OWNER },
-    { sub: USER, session_id: null },
-    { sub: USER, session_id: 2 },
-    { sub: USER, session_id: "not-a-uuid" },
-    { sub: "00000000-0000-4000-8000-000000000002", session_id: OWNER },
-    { sub: "someone-else", session_id: OWNER },
-    { sub: { id: USER }, session_id: OWNER },
-  ])("rejects invalid claims %#", (payload) => {
-    expect(read(payload)).toEqual({ kind: "unidentified" });
-  });
+  it("rejects invalid claims and malformed JWT tokens", () => {
+    for (const payload of [
+      null,
+      [],
+      true,
+      1,
+      "text",
+      {},
+      { sub: USER },
+      { session_id: OWNER },
+      { sub: USER, session_id: null },
+      { sub: USER, session_id: 2 },
+      { sub: USER, session_id: "not-a-uuid" },
+      { sub: "00000000-0000-4000-8000-000000000002", session_id: OWNER },
+      { sub: "someone-else", session_id: OWNER },
+      { sub: { id: USER }, session_id: OWNER },
+    ]) {
+      expect(read(payload)).toEqual({ kind: "unidentified" });
+    }
 
-  it.each(["", "a", "a.b", "a.b.c.d", "a..c", ".e30.c", "a.e30.", "a.e30=.c", "a.*.c", "a.A.c", "a.AB.c", "a._w.c", "a.ew.c"])(
-    "rejects malformed token %#",
-    (access_token) => {
+    for (const access_token of ["", "a", "a.b", "a.b.c.d", "a..c", ".e30.c", "a.e30.", "a.e30=.c", "a.*.c", "a.A.c", "a.AB.c", "a._w.c", "a.ew.c"]) {
       expect(getAuthSessionIdentity({ user: { id: USER }, access_token })).toEqual({ kind: "unidentified" });
-    },
-  );
+    }
+  });
 
   it("round-trips arbitrary metadata without changing the owner", () => {
     fc.assert(
@@ -632,69 +631,74 @@ describe("auth return origin, errors, social providers, and OAuth callbacks", ()
     consumePendingDeepLink();
   });
 
-  it.each([
-    "https://evil.example/home",
-    "http://evil.example",
-    "//evil.example/progress",
-    "///evil.example",
-    "/\\evil.example",
-    "\\\\evil.example",
-    "javascript:alert(1)",
-    "data:text/html,hi",
-    "hafiz://open?surah=1&ayah=1",
-    " /progress",
-    "/progress\n//evil.example",
-    "/%2F%2Fevil.example",
-    "/auth/login",
-    "/auth/signup",
-    "/auth/reset-password",
-    "/auth/callback",
-    "/auth/forgot-password",
-    "/admin",
-    "/settings",
-    "/settings?category=general",
-    "/open?surah=2&ayah=300",
-    "/open?surah=115&ayah=1",
-    "/open?surah=2&ayah=1.5",
-    "/profile/not-a-uuid",
-    "/profile/../auth/login",
-    "",
-  ])("rejects untrusted path %j and falls back Home", (path) => {
-    expect(parseAuthReturnPath(path)).toBeNull();
-    captureAuthReturn({ route: "progress" });
-    expect(captureAuthReturn(parseAuthReturnPath(path) ?? { route: path })).toBeNull();
-    completeAuthReturn(coldAuthStack);
-    expect(mockRouter.replace).toHaveBeenCalledWith("/(tabs)/home");
-    expect(mockRouter.push).not.toHaveBeenCalled();
-  });
+  it("rejects untrusted paths and routes with Home fallback, and accepts trusted internal paths", () => {
+    for (const path of [
+      "https://evil.example/home",
+      "http://evil.example",
+      "//evil.example/progress",
+      "///evil.example",
+      "/\\evil.example",
+      "\\\\evil.example",
+      "javascript:alert(1)",
+      "data:text/html,hi",
+      "hafiz://open?surah=1&ayah=1",
+      " /progress",
+      "/progress\n//evil.example",
+      "/%2F%2Fevil.example",
+      "/auth/login",
+      "/auth/signup",
+      "/auth/reset-password",
+      "/auth/callback",
+      "/auth/forgot-password",
+      "/admin",
+      "/settings",
+      "/settings?category=general",
+      "/open?surah=2&ayah=300",
+      "/open?surah=115&ayah=1",
+      "/open?surah=2&ayah=1.5",
+      "/profile/not-a-uuid",
+      "/profile/../auth/login",
+      "",
+    ]) {
+      jest.clearAllMocks();
+      resetAuthReturnForTests();
+      expect(parseAuthReturnPath(path)).toBeNull();
+      captureAuthReturn({ route: "progress" });
+      expect(captureAuthReturn(parseAuthReturnPath(path) ?? { route: path })).toBeNull();
+      completeAuthReturn(coldAuthStack);
+      expect(mockRouter.replace).toHaveBeenCalledWith("/(tabs)/home");
+      expect(mockRouter.push).not.toHaveBeenCalled();
+    }
 
-  it.each([
-    { route: "https://evil.example" },
-    { route: "auth/login" },
-    { route: "reset-password" },
-    { route: "callback" },
-    { route: "__proto__" },
-    { route: "ayah", params: { surah: 2, ayah: 0 } },
-    { route: "ayah", params: { surah: "2", ayah: "-1" } },
-    { route: "public-profile", params: { userId: "../auth/login" } },
-    { route: "comments", params: { reflectionId: "javascript:alert(1)" } },
-    { route: "reflection-editor", params: { surah: 2, ayahStart: 10, ayahEnd: 5 } },
-  ])("rejects untrusted route input %j", (input) => {
-    expect(captureAuthReturn(input)).toBeNull();
-    expect(consumeAuthReturn()).toEqual({ route: "home" });
-  });
+    for (const input of [
+      { route: "https://evil.example" },
+      { route: "auth/login" },
+      { route: "reset-password" },
+      { route: "callback" },
+      { route: "__proto__" },
+      { route: "ayah", params: { surah: 2, ayah: 0 } },
+      { route: "ayah", params: { surah: "2", ayah: "-1" } },
+      { route: "public-profile", params: { userId: "../auth/login" } },
+      { route: "comments", params: { reflectionId: "javascript:alert(1)" } },
+      { route: "reflection-editor", params: { surah: 2, ayahStart: 10, ayahEnd: 5 } },
+    ]) {
+      resetAuthReturnForTests();
+      expect(captureAuthReturn(input)).toBeNull();
+      expect(consumeAuthReturn()).toEqual({ route: "home" });
+    }
 
-  it.each([
-    ["/", { route: "home" }],
-    ["/(tabs)/home", { route: "home" }],
-    ["/progress", { route: "progress" }],
-    ["/settings?category=account", { route: "settings-account" }],
-    ["/reflection-feed", { route: "feed" }],
-    ["/profile", { route: "profile" }],
-    [`/profile/${USER_ID}`, { route: "public-profile", userId: USER_ID }],
-    ["/open?surah=2&ayah=255", { route: "ayah", surah: 2, ayah: 255 }],
-  ])("accepts internal path %s", (path, target) => {
-    expect(parseAuthReturnPath(path)).toEqual(target);
+    for (const [path, target] of [
+      ["/", { route: "home" }],
+      ["/(tabs)/home", { route: "home" }],
+      ["/progress", { route: "progress" }],
+      ["/settings?category=account", { route: "settings-account" }],
+      ["/reflection-feed", { route: "feed" }],
+      ["/profile", { route: "profile" }],
+      [`/profile/${USER_ID}`, { route: "public-profile", userId: USER_ID }],
+      ["/open?surah=2&ayah=255", { route: "ayah", surah: 2, ayah: 255 }],
+    ] as const) {
+      expect(parseAuthReturnPath(path)).toEqual(target);
+    }
   });
 
   it("derives initiating stack routes, completes returns once, opens ayah/profile, and manages reopens & expiry", () => {
@@ -862,18 +866,20 @@ describe("auth return origin, errors, social providers, and OAuth callbacks", ()
       else process.env.EXPO_PUBLIC_SOCIAL_AUTH_PROVIDERS = original;
     });
 
-    it.each<[string | undefined, string[]]>([
-      [undefined, ["google", "apple", "facebook"]],
-      ["", []],
-      ["none", []],
-      [" NONE ", []],
-      ["google", ["google"]],
-      [" Google , FACEBOOK ", ["google", "facebook"]],
-      ["facebook,apple,google", ["google", "apple", "facebook"]],
-      ["google,twitter,,google", ["google"]],
-      ["twitter", []],
-    ])("reads %p as %p", (value, expected) => {
-      expect(parseSocialAuthProviders(value)).toEqual(expected);
+    it("parses configured social auth providers across blank, mixed-case, duplicate, and unknown values", () => {
+      for (const [value, expected] of [
+        [undefined, ["google", "apple", "facebook"]],
+        ["", []],
+        ["none", []],
+        [" NONE ", []],
+        ["google", ["google"]],
+        [" Google , FACEBOOK ", ["google", "facebook"]],
+        ["facebook,apple,google", ["google", "apple", "facebook"]],
+        ["google,twitter,,google", ["google"]],
+        ["twitter", []],
+      ] as [string | undefined, string[]][]) {
+        expect(parseSocialAuthProviders(value)).toEqual(expected);
+      }
     });
 
     it("reads build env variable and keeps release builds explicitly configured", () => {
@@ -889,31 +895,30 @@ describe("auth return origin, errors, social providers, and OAuth callbacks", ()
   });
 
   describe("OAuth callback deep links and Quran Foundation callback params", () => {
-    it.each([
-      "hafiz://auth/callback",
-      "hafiz://auth/callback#access_token=a&refresh_token=b",
-      "hafiz:///auth/callback?code=x",
-      "exp://192.168.1.2:8081/--/auth/callback#access_token=a",
-      "/auth/callback",
-    ])("recognizes %s", (path) => expect(isOAuthCallbackPath(path)).toBe(true));
-
-    it.each(["hafiz://open?surah=2&ayah=255", "/auth/login", "hafiz://auth/callbacks", "/profile/auth/callback"])(
-      "leaves non-OAuth %s alone",
-      (path) => {
+    it("recognizes OAuth callbacks and leaves non-OAuth and non-QF-app paths unchanged", () => {
+      for (const path of [
+        "hafiz://auth/callback",
+        "hafiz://auth/callback#access_token=a&refresh_token=b",
+        "hafiz:///auth/callback?code=x",
+        "exp://192.168.1.2:8081/--/auth/callback#access_token=a",
+        "/auth/callback",
+      ]) {
+        expect(isOAuthCallbackPath(path)).toBe(true);
+      }
+      for (const path of ["hafiz://open?surah=2&ayah=255", "/auth/login", "hafiz://auth/callbacks", "/profile/auth/callback"]) {
         expect(isOAuthCallbackPath(path)).toBe(false);
         expect(redirectOAuthCallbackPath(path, false)).toBe(path);
-      },
-    );
-
-    it.each([
-      "https://hafizquran.app/auth/qf-callback?code=c1&state=s1",
-      "/auth/qf-callback?code=c1",
-      "https://hafizquran.app/auth/qf-app-callbacks",
-      "https://example.invalid/auth/qf-app-callback?code=c1",
-      "https://hafizquran.app/profile/auth/qf-app-callback",
-    ])("leaves non-QF-app-callback %s alone", (path) => {
-      expect(isQfCallbackPath(path)).toBe(false);
-      expect(redirectOAuthCallbackPath(path, false)).toBe(path);
+      }
+      for (const path of [
+        "https://hafizquran.app/auth/qf-callback?code=c1&state=s1",
+        "/auth/qf-callback?code=c1",
+        "https://hafizquran.app/auth/qf-app-callbacks",
+        "https://example.invalid/auth/qf-app-callback?code=c1",
+        "https://hafizquran.app/profile/auth/qf-app-callback",
+      ]) {
+        expect(isQfCallbackPath(path)).toBe(false);
+        expect(redirectOAuthCallbackPath(path, false)).toBe(path);
+      }
     });
 
     it("handles warm/cold callback redirects and decodes QF callback params", () => {

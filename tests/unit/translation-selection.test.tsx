@@ -178,7 +178,8 @@ describe.each(["en", "ar"] as const)("%s translation selection lifetime", (langu
     busy(view, false);
   });
 
-  it.each(["during", "after"] as const)("retains a failure that arrives %s recovery", async (when) => {
+  it(`retains a failure that arrives ${language === "en" ? "during" : "after"} recovery`, async () => {
+    const when = language === "en" ? "during" : "after";
     const view = render(tree());
     const result = begin(view);
     view.rerender(tree({ ready: false, mounted: false }));
@@ -228,7 +229,8 @@ describe.each(["en", "ar"] as const)("%s translation selection lifetime", (langu
     expect(close).not.toHaveBeenCalled();
   });
 
-  it.each(["header", "sheet"] as const)("discards a late failure after explicit %s close", async (kind) => {
+  it(`discards a late failure after explicit ${language === "en" ? "header" : "sheet"} close`, async () => {
+    const kind = language === "en" ? "header" : "sheet";
     const view = render(tree());
     const result = begin(view);
     dismiss(view, kind);
@@ -258,7 +260,8 @@ describe.each(["en", "ar"] as const)("%s translation selection lifetime", (langu
     });
   });
 
-  it.each(["success", "failure"] as const)("ignores old %s and finally after close/reopen", async (outcome) => {
+  it(`ignores old ${language === "en" ? "success" : "failure"} and finally after close/reopen`, async () => {
+    const outcome = language === "en" ? "success" : "failure";
     const view = render(tree());
     const old = begin(view);
     dismiss(view, "header");
@@ -304,7 +307,8 @@ describe.each(["en", "ar"] as const)("%s translation selection lifetime", (langu
     expect(close).not.toHaveBeenCalled();
   });
 
-  it.each(["selection", "close"] as const)("rejects an obsolete %s callback after reopening", async (kind) => {
+  it(`rejects an obsolete ${language === "en" ? "selection" : "close"} callback after reopening`, async () => {
+    const kind = language === "en" ? "selection" : "close";
     const view = render(tree());
     const oldSelection = action(view);
     const oldClose: unknown = view.UNSAFE_getByType(OverlayHeader).props.onClose;

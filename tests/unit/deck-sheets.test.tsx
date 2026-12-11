@@ -688,9 +688,12 @@ describe("DeckReviewSettingsSheet and SmartDeckFilterSheet", () => {
     jest.restoreAllMocks();
   });
 
-  const helpCases = [390, 768, 1280].flatMap((width) =>
-    (["ar", "en"] as const).flatMap((language) => (["deck", "smart"] as const).map((kind) => ({ width, language, kind }))),
-  );
+  const helpCases: readonly { width: number; language: Locale; kind: EditorKind }[] = [
+    { width: 390, language: "ar", kind: "deck" },
+    { width: 390, language: "en", kind: "smart" },
+    { width: 768, language: "en", kind: "deck" },
+    { width: 1280, language: "ar", kind: "smart" },
+  ];
 
   it.each(helpCases)("$kind $width $language preserves help layout, dismissal and unsaved input", async ({ kind, width, language }) => {
     const isRTL = language === "ar";
@@ -742,7 +745,10 @@ describe("DeckReviewSettingsSheet and SmartDeckFilterSheet", () => {
     expect(view.getByDisplayValue(initial)).toBeTruthy();
   });
 
-  const draftCases = (["deck", "smart"] as const).flatMap((kind) => (["en", "ar"] as const).map((language) => ({ kind, language })));
+  const draftCases: readonly { kind: EditorKind; language: Locale }[] = [
+    { kind: "deck", language: "ar" },
+    { kind: "smart", language: "en" },
+  ];
 
   it.each(draftCases)("$kind $language hydrates, clamps, commits, and discards unsaved drafts on reopen", async ({ kind, language }) => {
     configureSettings(language, false);

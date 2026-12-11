@@ -1,4 +1,4 @@
-import { addDays, datesBetween, type LocalDate } from "@/lib/habit/dates";
+import { addDays, civilFromDays, datesBetween, parseDateDays, type LocalDate } from "@/lib/habit/dates";
 import { findEarnBack } from "@/lib/habit/earn-back";
 import { GraceWalk } from "@/lib/habit/grace";
 import { isRestDay, type RestWeekdays } from "@/lib/habit/rest-days";
@@ -60,7 +60,8 @@ export function settleGrace(
     for (const date of days.keys()) if (date < before && (first === null || date < first)) first = date;
   }
   if (first === null) return walk;
-  for (let date = first; date < before; date = addDays(date, 1)) {
+  for (let z = parseDateDays(first), end = parseDateDays(before); z < end; z += 1) {
+    const date = civilFromDays(z);
     restRow(date);
     const day = days.get(date);
     if (day) {
@@ -112,7 +113,6 @@ export function planSettlement(input: SettlementInput): SettlementWrite[] {
 
   // The gap that was never settled (the app stayed closed, or the next day's wird came from another
   // device) still gets the grace the rules gave it.
-  const unsettled = new Map(days);
   const walkWrites = settleWalk(days, input, rules);
 
   const earnBack = findEarnBack(days, today, {
@@ -122,12 +122,12 @@ export function planSettlement(input: SettlementInput): SettlementWrite[] {
   });
   if (earnBack?.succeeded && comebackIsNewRun(days, earnBack.lastDay, today, rules)) {
     // D-05: the restored days join the broken run to the comeback days, which this walk took for a
-    // new-rule run with its own first-day grant. Walk again with them in place, so no grace day rests
-    // on a grant the joined run does not have.
-    for (const date of earnBack.restoreDays)
-      unsettled.set(date, { localDate: date, status: "earned_back", fullMet: false });
-    days.clear();
-    for (const [date, day] of unsettled) days.set(date, day);
+    // new-rule run with its own first-day grant. Undo this walk's additions and walk again with
+    // restored days in place, so no grace day rests on a grant the joined run does not have.
+    for (const w of walkWrites) days.delete(w.localDate);
+    for (const date of earnBack.restoreDays) {
+      days.set(date, { localDate: date, status: "earned_back", fullMet: false });
+    }
     writes.push(...settleWalk(days, input, rules));
     for (const date of earnBack.restoreDays) writes.push({ localDate: date, status: "earned_back" });
     return writes;

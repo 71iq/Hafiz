@@ -9,7 +9,7 @@ import { deviceClock, type DayClock } from "@/lib/notifications/clock";
 import { projectHabit } from "@/lib/notifications/habit-projection";
 import { isSetAsideToday, planNotifications } from "@/lib/notifications/planner";
 import { reminderPlatform } from "@/lib/notifications/platform";
-import { hijriDateOf, RAMADAN_MONTH } from "@/lib/notifications/ramadan";
+import { hijriDateOf, RAMADAN_MONTH, ramadanOfferKey, type RamadanOfferKey } from "@/lib/notifications/ramadan";
 import { loadReminderContext, rescheduleReminders } from "@/lib/notifications/schedule";
 import {
   bannerDismissedSchema,
@@ -72,12 +72,7 @@ const STATE_FOR_TYPE: Partial<Record<NotificationType, readonly string[]>> = {
 /** Reminders that stay true once today's minimum is met: al-Kahf, and the second sitting while review is left. */
 const SHOWN_WHEN_DONE: ReadonlySet<NotificationType> = new Set<NotificationType>(["friday_kahf", "review_reminder"]);
 
-export type RamadanOfferKey = "notifRamadanOffer" | "notifRamadanOfferRest";
-
-/** GR2-01: "Ramadan has begun" holds for its first week (1 to 7 Ramadan); from the 8th the offer is for the rest of it. */
-export function ramadanOfferKey(hijriDay: number): RamadanOfferKey {
-  return hijriDay <= 7 ? "notifRamadanOffer" : "notifRamadanOfferRest";
-}
+export { ramadanOfferKey, type RamadanOfferKey };
 
 /**
  * The in-app reminder for right now (NOT-03). Web always uses it because it cannot schedule; native

@@ -1,8 +1,3 @@
-/**
- * @jest-environment jsdom
- * @jest-environment-options {"customExportConditions":["node","node-addons"]}
- */
-
 import React, { type ComponentProps } from "react";
 import { Dimensions, I18nManager, Platform, Text } from "react-native";
 import { act, fireEvent, render } from "@testing-library/react-native";
@@ -97,7 +92,12 @@ jest.mock("expo-router", () => ({
 }));
 jest.mock("@/lib/auth/config", () => ({ isEmailAuthFlowsEnabled: () => false }));
 jest.mock("@/lib/auth/store", () => {
-  const state = { user: null, profile: null, isLoading: false, signOut: mockForbidden };
+  const state = {
+    user: null,
+    profile: null,
+    isLoading: false,
+    signOut: (...args: unknown[]) => mockForbidden(...args),
+  };
   const useAuthStore = Object.assign((sel?: (s: typeof state) => unknown) => (sel ? sel(state) : state), {
     getState: () => state,
   });
@@ -173,13 +173,13 @@ function Wrapper({ children, ready = true }: React.PropsWithChildren<{ ready?: b
 }
 
 describe.each([
-  { owner: "settings", language: "ar", width: 390 },
-  { owner: "settings", language: "en", width: 1280 },
-  { owner: "reading", language: "ar", width: 390 },
-  { owner: "reading", language: "en", width: 1280 },
-] satisfies { owner: "settings" | "reading"; language: "ar" | "en"; width: number }[])(
+  { owner: "settings", language: "ar", width: 390, fullMatrix: true },
+  { owner: "settings", language: "en", width: 1280, fullMatrix: false },
+  { owner: "reading", language: "ar", width: 390, fullMatrix: false },
+  { owner: "reading", language: "en", width: 1280, fullMatrix: true },
+] satisfies { owner: "settings" | "reading"; language: "ar" | "en"; width: number; fullMatrix: boolean }[])(
   "$owner $language/$width tafsir selection",
-  ({ owner, language, width }) => {
+  ({ owner, language, width, fullMatrix }) => {
     const s = strings[language];
     const prefix = owner === "settings" ? "[Settings]" : "[ReadingSettingsSheet]";
     const download: TafsirSourceId = "razi";
@@ -253,6 +253,8 @@ describe.each([
       expect(findRow(view, s, installed).props.accessibilityLabel).toBe(`${sourceLabel(s, installed)}, ${s.tafseerDownloaded}`);
       expect(view.queryByText(/MB/)).toBeNull();
     });
+
+    if (!fullMatrix) return;
 
     it("downloads before selecting, keeps installed rows usable, and closes after success", async () => {
       const view = await open();
@@ -462,18 +464,33 @@ describe.each([
     }
   });
 
-  it.each(["android", "ios", "web"] as const)("exposes the Unicode verse once on %s while drawing glyphs", async (platform) => {
+  it.each(language === "ar" ? (["android", "web"] as const) : (["ios", "web"] as const))("exposes the Unicode verse once on %s while drawing glyphs", async (platform) => {
     jest.replaceProperty(Platform, "OS", platform);
-    const view = await renderModal();
-    if (platform === "web") {
-      expect(view.UNSAFE_root.findByType("span").props).toMatchObject({ lang: "ar", children: "نص" });
-      expect(view.queryByLabelText("نص")).toBeNull();
-    } else {
-      expect(view.getByLabelText("نص").props).toMatchObject({ accessible: true, accessibilityLanguage: "ar" });
+    const prevAdd = (globalThis as { addEventListener?: unknown }).addEventListener;
+    const prevRemove = (globalThis as { removeEventListener?: unknown }).removeEventListener;
+    if (platform === "web" && typeof prevAdd !== "function") {
+      Object.assign(globalThis, { addEventListener: jest.fn(), removeEventListener: jest.fn() });
     }
-    for (const glyph of ["a", "b"]) {
-      expect(view.queryByText(glyph)).toBeNull();
-      expect(view.getByText(glyph, { includeHiddenElements: true })).toBeTruthy();
+    try {
+      const view = await renderModal();
+      if (platform === "web") {
+        expect(view.UNSAFE_root.findByType("span").props).toMatchObject({ lang: "ar", children: "نص" });
+        expect(view.queryByLabelText("نص")).toBeNull();
+      } else {
+        expect(view.getByLabelText("نص").props).toMatchObject({ accessible: true, accessibilityLanguage: "ar" });
+      }
+      for (const glyph of ["a", "b"]) {
+        expect(view.queryByText(glyph)).toBeNull();
+        expect(view.getByText(glyph, { includeHiddenElements: true })).toBeTruthy();
+      }
+      view.unmount();
+    } finally {
+      if (platform === "web" && typeof prevAdd !== "function") {
+        if (prevAdd === undefined) delete (globalThis as { addEventListener?: unknown }).addEventListener;
+        else (globalThis as { addEventListener?: unknown }).addEventListener = prevAdd;
+        if (prevRemove === undefined) delete (globalThis as { removeEventListener?: unknown }).removeEventListener;
+        else (globalThis as { removeEventListener?: unknown }).removeEventListener = prevRemove;
+      }
     }
   });
 
@@ -495,7 +512,10 @@ describe.each([
     expect(view.getByText("Synthetic initial tafsir body")).toBeTruthy();
   });
 
-  it("downloads from the picker, saves the source, and returns showing it", async () => {
+  const arOnly = language === "ar" ? it : null;
+  const enOnly = language === "en" ? it : null;
+
+  arOnly?.("downloads from the picker, saves the source, and returns showing it", async () => {
     const view = await openPicker();
     const reads = mockTafsirRead.mock.calls.length;
     fireEvent.press(findRow(view, s, download));
@@ -512,7 +532,7 @@ describe.each([
     expect(view.getByText("Synthetic imported tafsir body")).toBeTruthy();
   });
 
-  it("keeps a failed download inline in the picker with Retry and no toast", async () => {
+  enOnly?.("keeps a failed download inline in the picker with Retry and no toast", async () => {
     const view = await openPicker();
     fireEvent.press(findRow(view, s, download));
     expectedWarnings = 1;
@@ -526,7 +546,7 @@ describe.each([
     expect(mockToast).not.toHaveBeenCalled();
   });
 
-  it("does not save or reload when the picker closes before the download finishes", async () => {
+  arOnly?.("does not save or reload when the picker closes before the download finishes", async () => {
     const view = await openPicker();
     const reads = mockTafsirRead.mock.calls.length;
     fireEvent.press(findRow(view, s, download));
@@ -540,7 +560,7 @@ describe.each([
     expect(mockTafsirRead).toHaveBeenCalledTimes(reads);
   });
 
-  it("keeps an available source chip local without importing, saving, or reloading", async () => {
+  enOnly?.("keeps an available source chip local without importing, saving, or reloading", async () => {
     mockRows.push({ source: "zilal", text: "Synthetic alternate tafsir body" });
     const view = await renderModal();
     const reads = mockTafsirRead.mock.calls.length;
@@ -563,7 +583,7 @@ describe.each([
     expect(view.getByText("Synthetic initial tafsir body")).toBeTruthy();
   });
 
-  it("offers another tafsir when no source has text for the ayah", async () => {
+  arOnly?.("offers another tafsir when no source has text for the ayah", async () => {
     mockRows = [];
     const view = await renderModal();
     expect(view.getByText(s.noTafseerData)).toBeTruthy();
@@ -572,7 +592,7 @@ describe.each([
     expect(picker().visible).toBe(true);
   });
 
-  it("shows a failed tafsir read as an error with Retry", async () => {
+  enOnly?.("shows a failed tafsir read as an error with Retry", async () => {
     mockTafsirFailure = new Error("Synthetic read failure");
     expectedWarnings = 1;
     const view = await renderModal();

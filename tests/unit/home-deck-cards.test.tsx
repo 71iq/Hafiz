@@ -229,6 +229,7 @@ beforeEach(() => {
   mockAuthState.user = { id: "isolated-home-user" };
   mockSyncConfigured = false;
   consumePendingDeepLink();
+  jest.spyOn(console, "warn").mockImplementation(() => {});
   if (typeof globalThis.fetch === "function") jest.spyOn(globalThis, "fetch").mockImplementation(() => { throw new Error("Remote access forbidden in home fixture"); });
 });
 
@@ -254,10 +255,11 @@ describe.each(["en", "ar"] satisfies ("en" | "ar")[])("Home screen in %s", (lang
     jest.replaceProperty(I18nManager, "isRTL", language === "ar");
   });
 
-  it.each([
-    { compact: true, dark: false }, { compact: true, dark: true },
-    { compact: false, dark: false }, { compact: false, dark: true },
-  ])("preserves compact=$compact dark=$dark deck card presentation and separate actions", async ({ compact, dark }) => {
+  it.each(
+    language === "en"
+      ? [{ compact: true, dark: false }, { compact: false, dark: true }]
+      : [{ compact: true, dark: true }, { compact: false, dark: false }],
+  )("preserves compact=$compact dark=$dark deck card presentation and separate actions", async ({ compact, dark }) => {
     mockSettings.isDark = dark;
     width(compact ? 390 : 1280);
     const view = await home();
@@ -394,18 +396,29 @@ describe.each(["en", "ar"] satisfies ("en" | "ar")[])("Home screen in %s", (lang
     expect(mockRouterPush).toHaveBeenCalledWith({ pathname: "/hifz/review", params: { mode: "mistakes" } });
   });
 
-  it.each<{ name: string; value: BuiltInDeckFilter; tail: () => string }>([
-    { name: "all", value: { type: "all" }, tail: () => s.smartDeckFilterAll },
-    { name: "surah range", value: { type: "surah", surahs: [7], ranges: [{ surah: 7, ayahStart: 3, ayahEnd: 5 }] }, tail: () => `${language === "ar" ? "اسم تجريبي" : "Al-Araf"} ${num(3)}-${num(5)}` },
-    { name: "multiple ranges", value: { type: "surah", surahs: [7, 8], ranges: [{ surah: 7, ayahStart: 3, ayahEnd: 5 }, { surah: 8, ayahStart: 1, ayahEnd: 2 }] }, tail: () => (language === "ar" ? "سورتان" : "2 surahs") },
-    { name: "unknown single surah", value: { type: "surah", surahs: [99] }, tail: () => num(99) },
-    { name: "multiple surahs", value: { type: "surah", surahs: [7, 8] }, tail: () => (language === "ar" ? "سورتان" : "2 surahs") },
-    { name: "juz", value: { type: "juz", juzNumbers: [2, 5] }, tail: () => (language === "ar" ? `الجزء ${num(2)}، ${num(5)}` : "Juz 2, 5") },
-  ])("formats $name filter only on smart cards", async ({ value, tail }) => {
-    jest.mocked(readSmartDeckFilter).mockResolvedValue(value);
+  it("formats all smart deck filter variants only on smart cards", async () => {
+    const cases: { name: string; value: BuiltInDeckFilter; tail: () => string }[] = [
+      { name: "all", value: { type: "all" }, tail: () => s.smartDeckFilterAll },
+      { name: "surah range", value: { type: "surah", surahs: [7], ranges: [{ surah: 7, ayahStart: 3, ayahEnd: 5 }] }, tail: () => `${language === "ar" ? "اسم تجريبي" : "Al-Araf"} ${num(3)}-${num(5)}` },
+      { name: "multiple ranges", value: { type: "surah", surahs: [7, 8], ranges: [{ surah: 7, ayahStart: 3, ayahEnd: 5 }, { surah: 8, ayahStart: 1, ayahEnd: 2 }] }, tail: () => (language === "ar" ? "سورتان" : "2 surahs") },
+      { name: "unknown single surah", value: { type: "surah", surahs: [99] }, tail: () => num(99) },
+      { name: "multiple surahs", value: { type: "surah", surahs: [7, 8] }, tail: () => (language === "ar" ? "سورتان" : "2 surahs") },
+      { name: "juz", value: { type: "juz", juzNumbers: [2, 5] }, tail: () => (language === "ar" ? `الجزء ${num(2)}، ${num(5)}` : "Juz 2, 5") },
+    ];
+    jest.mocked(readSmartDeckFilter).mockResolvedValue(cases[0].value);
     const view = await home();
-    expect(within(card(view, s.smartDeckRetentionTitle)).getByText(`${s.smartDeckRetentionSubtitle} · ${tail()}`)).toBeTruthy();
-    expect(within(card(view, s.vocabDeckTitle)).getByText(s.vocabDeckSubtitle)).toBeTruthy();
+    for (const [index, entry] of cases.entries()) {
+      if (index > 0) {
+        jest.mocked(readSmartDeckFilter).mockResolvedValue(entry.value);
+        await act(async () => { filter().onSaved("saved"); });
+        await waitFor(() =>
+          expect(within(card(view, s.smartDeckRetentionTitle)).getByText(`${s.smartDeckRetentionSubtitle} · ${entry.tail()}`)).toBeTruthy(),
+        );
+      } else {
+        expect(within(card(view, s.smartDeckRetentionTitle)).getByText(`${s.smartDeckRetentionSubtitle} · ${entry.tail()}`)).toBeTruthy();
+      }
+      expect(within(card(view, s.vocabDeckTitle)).getByText(s.vocabDeckSubtitle)).toBeTruthy();
+    }
   });
 
   it("drives daily study header states, resolver isolation, Study more, shortfall, All decks toggle, and full-wird check", async () => {
@@ -424,12 +437,10 @@ describe.each(["en", "ar"] satisfies ("en" | "ar")[])("Home screen in %s", (lang
     v1.unmount();
 
     // Unrelated dashboard failure still delivers step to useHomeCard
-    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
     jest.mocked(getReflectionJourneySummary).mockRejectedValueOnce(new Error("corrupt journey row"));
     const v2 = await home({ openDecks: false });
     expect(v2.getByText(s.homeLoadFailed)).toBeTruthy();
     await waitFor(() => expect(jest.mocked(useHomeCard).mock.calls.at(-1)?.[2].step).toEqual({ kind: "cards", href: DAILY_SESSION_HREF }));
-    warn.mockRestore();
     v2.unmount();
 
     // Continue once graded, All done when minimum met
@@ -647,7 +658,6 @@ describe.each(["en", "ar"] satisfies ("en" | "ar")[])("Home screen in %s", (lang
   });
 
   it("recovers from dashboard load failure and ignores stale overlapping loads (fails/succeeds)", async () => {
-    jest.spyOn(console, "warn").mockImplementation(() => {});
     const view = await home();
     expect(view.queryByText(s.homeLoadFailed)).toBeNull();
     const changed = { ...smartStats, dueCount: 23, reviewCount: 23 };

@@ -174,7 +174,7 @@ async function pickMenuItem(view: ReturnType<typeof render>, label: string, trig
   fireEvent.press(view.UNSAFE_getAllByType(MoreHorizontal)[trigger]);
   fireEvent.press(view.getByText(label));
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await new Promise((resolve) => setTimeout(resolve, 0));
   });
 }
 

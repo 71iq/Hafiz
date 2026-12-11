@@ -20,7 +20,15 @@ import { addDays, diffDays, startOfWeek, weekdayOf, type LocalDate } from "@/lib
 import type { HabitRules } from "@/lib/habit/rules-date";
 import { longestStreak } from "@/lib/habit/streak";
 import type { HabitDay } from "@/lib/habit/types";
-import { DHUL_HIJJAH_MONTH, RAMADAN_MONTH, SHAWWAL_MONTH, type HijriDate } from "@/lib/notifications/ramadan";
+import {
+  adjustedHijriDateOf,
+  DHUL_HIJJAH_MONTH,
+  MUHARRAM_MONTH,
+  RAMADAN_MONTH,
+  SHAWWAL_MONTH,
+  type HijriDate,
+} from "@/lib/notifications/ramadan";
+import type { Season as NotificationSeason } from "@/lib/notifications/planner";
 
 /** 6.6: the reason echo comes back at most every 30 days. */
 const REASON_ECHO_EVERY_DAYS = 30;
@@ -402,4 +410,31 @@ export function shareText(
 /** The week the share card's row shows: the last 7 days through today, from the week start. */
 export function shareWeekStart(today: LocalDate, weekStart: number): LocalDate {
   return startOfWeek(today, weekStart);
+}
+
+/**
+ * 3.11, 8.2.15: the season invitation a date carries, on the adjusted Hijri date (D-32): 1 Ramadan,
+ * 1 Dhul-Hijjah, 1 Muharram, or 2 Shawwal with an active Ramadan plan. Null without a Hijri calendar.
+ */
+export function seasonOnDate(
+  date: LocalDate,
+  hijriOffset: number,
+  ramadanPlan: RamadanPlan | null = null,
+): NotificationSeason | null {
+  const hijri = adjustedHijriDateOf(date, hijriOffset);
+  if (hijri === null) return null;
+  if (
+    hijri.month === SHAWWAL_MONTH &&
+    hijri.day === SHAWWAL_ASK_FIRST_DAY &&
+    ramadanPlan !== null &&
+    ramadanPlan.year === hijri.year &&
+    ramadanPlan.pages > 0 &&
+    !ramadanPlan.after
+  ) {
+    return "shawwal";
+  }
+  if (hijri.day !== 1) return null;
+  if (hijri.month === RAMADAN_MONTH) return "ramadan";
+  if (hijri.month === DHUL_HIJJAH_MONTH) return "dhulHijjah";
+  return hijri.month === MUHARRAM_MONTH ? "muharram" : null;
 }

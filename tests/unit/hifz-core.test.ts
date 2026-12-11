@@ -174,22 +174,48 @@ describe("pure hifz helpers: reveal state, QUL import, page units and bundled da
 
   it("lays out all 604 bundled Quran pages in order with aligned words and unaligned markers", async () => {
     const sql = new DatabaseSync(path.join(ROOT, "assets/data/quran.db"), { readOnly: true });
+    const stmtCache = new Map<string, ReturnType<DatabaseSync["prepare"]>>();
+    const stmt = (q: string) => {
+      let s = stmtCache.get(q);
+      if (!s) {
+        s = sql.prepare(q);
+        stmtCache.set(q, s);
+      }
+      return s;
+    };
     const db = {
-      getAllAsync: async (q: string, p: unknown[] = []) => sql.prepare(q).all(...(p as never[])),
-      getFirstAsync: async (q: string, p: unknown[] = []) => sql.prepare(q).get(...(p as never[])) ?? null,
+      getAllAsync: async (q: string, p: unknown[] = []) => stmt(q).all(...(p as never[])),
+      getFirstAsync: async (q: string, p: unknown[] = []) => stmt(q).get(...(p as never[])) ?? null,
     } as unknown as DatabaseExecutor;
     try {
+      const expectedByPage = new Map<number, string[]>();
+      for (const row of sql
+        .prepare("SELECT v2_page, text_qcf2 FROM quran_text ORDER BY v2_page, surah, ayah")
+        .all() as { v2_page: number; text_qcf2: string }[]) {
+        let list = expectedByPage.get(row.v2_page);
+        if (!list) {
+          list = [];
+          expectedByPage.set(row.v2_page, list);
+        }
+        for (const glyph of row.text_qcf2.split(" ")) if (glyph) list.push(glyph);
+      }
+
+      const failures: string[] = [];
       for (let page = 1; page <= PAGE_COUNT; page += 1) {
         const built = await loadRecitationPage(db, page, pageWords[page - 1]);
-        const expected = (
-          sql.prepare("SELECT text_qcf2 FROM quran_text WHERE v2_page = ? ORDER BY surah, ayah").all(page) as { text_qcf2: string }[]
-        ).flatMap((row) => row.text_qcf2.split(" ").filter(Boolean));
-        expect({ page, glyphs: built.lines.flatMap((l) => l.tokens.map((t) => t.glyph)) }).toEqual({ page, glyphs: expected });
+        const expected = expectedByPage.get(page) ?? [];
+        const glyphs = built.lines.flatMap((l) => l.tokens.map((t) => t.glyph));
+        if (glyphs.length !== expected.length || !glyphs.every((g, i) => g === expected[i])) {
+          failures.push(`page ${page}: glyph mismatch (${glyphs.length} vs ${expected.length})`);
+        }
         const ayahLines = built.lines.filter((l) => l.kind === "ayah");
-        expect(ayahLines.length).toBeLessThanOrEqual(15);
-        expect(new Set(ayahLines.map((l) => l.lineNumber)).size).toBe(ayahLines.length);
-        expect(ayahLines.every((l) => l.tokens.length > 0)).toBe(true);
+        if (ayahLines.length > 15) failures.push(`page ${page}: >15 ayah lines (${ayahLines.length})`);
+        if (new Set(ayahLines.map((l) => l.lineNumber)).size !== ayahLines.length) {
+          failures.push(`page ${page}: duplicate line numbers`);
+        }
+        if (!ayahLines.every((l) => l.tokens.length > 0)) failures.push(`page ${page}: empty ayah line`);
       }
+      expect(failures).toEqual([]);
 
       const page3 = await loadRecitationPage(db, 3, pageWords[2]);
       expect(page3.lines[0].tokens[0]).toMatchObject({ surah: 2, ayah: 6, wordPos: 1, isMarker: false, text: "إِنَّ", firstLetter: "إِ" });

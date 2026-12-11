@@ -28,6 +28,7 @@ import {
   cardSettledWithoutRemaining,
   emptySessionContext,
   sessionEndModel,
+  showsCommitment,
   type SessionEndContext,
   type SessionEndModel,
   type SessionIntention,
@@ -81,13 +82,7 @@ export function strongerWirdEvent(
   return current;
 }
 
-/**
- * STR-20's next version is the tomorrow intention, one of the session end's offers (7.2, D-55), so
- * Done keeps its own text. A label on Done said "back tomorrow" after a make-up that left today open.
- */
-export function showsCommitment(_input: SessionHabitInput): boolean {
-  return false;
-}
+export { showsCommitment };
 
 /**
  * STR-20 (before v4): the label Done carried, naming when the person comes back. Kept for the session

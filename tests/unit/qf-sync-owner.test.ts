@@ -1116,51 +1116,67 @@ describe("QF sync pagination, transaction rollback, and instant timestamp orderi
   const modes: Mode[] = ["full", "initial"];
   const entities: Entity[] = ["bookmarks", "notes"];
 
-  it.each(modes.flatMap((mode) => entities.map((entity) => ({ mode, entity }))))(
-    "preserves local data when $entity still has cursor after page20 during $mode sync",
-    async ({ mode, entity }) => {
-      prepare(mode);
-      const before = snapshot();
-      mockPageHandler = (kind, index) => page(kind, kind === entity ? "next-" + index : undefined, index === 1);
-      await expect(runSync(mode)).rejects.toThrow("Incomplete Quran Foundation");
-      expect(pageCounts[entity]).toBe(20);
-      expect(pageCounts[entity === "bookmarks" ? "notes" : "bookmarks"]).toBe(1);
-      expect(transactionCount).toBe(0);
-      expect(snapshot()).toEqual(before);
-      const continuation = requests.filter((r) => r.action === "list-" + entity).map((r) => r.body);
-      expect(continuation).toHaveLength(20);
-      expect(continuation[19]).toMatchObject(entity === "bookmarks" ? { after: "next-19" } : { cursor: "next-19" });
-    },
-  );
+  it("preserves local data when bookmarks or notes still have a cursor after page 20 during full or initial sync", async () => {
+    for (const mode of modes) {
+      for (const entity of entities) {
+        pageCounts.bookmarks = 0;
+        pageCounts.notes = 0;
+        requests.length = 0;
+        transactionCount = 0;
+        sql.exec("DELETE FROM user_settings; DELETE FROM private_notes; DELETE FROM bookmarks; DELETE FROM qf_sync_queue; DELETE FROM sync_queue;");
+        sql.prepare("INSERT INTO bookmarks (surah,ayah,created_at,updated_at,qf_bookmark_id) VALUES (2,255,?,?,'remote-bookmark-tail')").run(P_OLD, P_OLD);
+        sql.prepare("INSERT INTO private_notes (id,surah,ayah_start,ayah_end,content,created_at,updated_at,qf_note_id) VALUES ('local-note-tail',2,255,255,'Synthetic local note',?,?,'remote-note-tail')").run(P_OLD, P_OLD);
+        prepare(mode);
+        const before = snapshot();
+        mockPageHandler = (kind, index) => page(kind, kind === entity ? "next-" + index : undefined, index === 1);
+        await expect(runSync(mode)).rejects.toThrow("Incomplete Quran Foundation");
+        expect(pageCounts[entity]).toBe(20);
+        expect(pageCounts[entity === "bookmarks" ? "notes" : "bookmarks"]).toBe(1);
+        expect(transactionCount).toBe(0);
+        expect(snapshot()).toEqual(before);
+        const continuation = requests.filter((r) => r.action === "list-" + entity).map((r) => r.body);
+        expect(continuation).toHaveLength(20);
+        expect(continuation[19]).toMatchObject(entity === "bookmarks" ? { after: "next-19" } : { cursor: "next-19" });
+      }
+    }
+  });
 
-  it.each(modes.flatMap((mode) => entities.flatMap((entity) => [1, 2].map((invalidPage) => ({ mode, entity, invalidPage }))))) (
-    "rejects wrong variant and numeric-ID row for $entity page$invalidPage during $mode sync",
-    async ({ mode, entity, invalidPage }) => {
-      prepare(mode);
-      const before1 = snapshot();
-      mockPageHandler = (kind, index) =>
-        kind !== entity ? page(kind) : index === invalidPage ? { ok: true, status: "connected" } : page(kind, "next");
-      await expect(runSync(mode)).rejects.toThrow("Incomplete Quran Foundation");
-      expect(transactionCount).toBe(0);
-      expect(snapshot()).toEqual(before1);
+  it.each(entities)("rejects wrong variant and numeric-ID rows across pages 1-2 and full/initial sync for %s", async (entity) => {
+    for (const mode of modes) {
+      for (const invalidPage of [1, 2]) {
+        pageCounts.bookmarks = 0;
+        pageCounts.notes = 0;
+        requests.length = 0;
+        transactionCount = 0;
+        sql.exec("DELETE FROM user_settings; DELETE FROM private_notes; DELETE FROM bookmarks; DELETE FROM qf_sync_queue; DELETE FROM sync_queue;");
+        sql.prepare("INSERT INTO bookmarks (surah,ayah,created_at,updated_at,qf_bookmark_id) VALUES (2,255,?,?,'remote-bookmark-tail')").run(P_OLD, P_OLD);
+        sql.prepare("INSERT INTO private_notes (id,surah,ayah_start,ayah_end,content,created_at,updated_at,qf_note_id) VALUES ('local-note-tail',2,255,255,'Synthetic local note',?,?,'remote-note-tail')").run(P_OLD, P_OLD);
+        prepare(mode);
+        const before1 = snapshot();
+        mockPageHandler = (kind, index) =>
+          kind !== entity ? page(kind) : index === invalidPage ? { ok: true, status: "connected" } : page(kind, "next");
+        await expect(runSync(mode)).rejects.toThrow("Incomplete Quran Foundation");
+        expect(transactionCount).toBe(0);
+        expect(snapshot()).toEqual(before1);
 
-      pageCounts.bookmarks = 0;
-      pageCounts.notes = 0;
-      linkNumericTargets();
-      const before2 = snapshot();
-      mockPageHandler = (kind, index) =>
-        kind !== entity
-          ? page(kind)
-          : index < invalidPage
-            ? page(kind, "next")
-            : { ok: true, [kind]: [kind === "bookmarks" ? remoteBookmark : remoteNote, linkedTarget(kind, 42)] };
-      await expect(runSync(mode)).rejects.toThrow("Incomplete Quran Foundation");
-      expectLinkedTarget(entity);
-      expect(transactionCount).toBe(0);
-      expect(snapshot()).toEqual(before2);
-      expect(pageCounts[entity]).toBe(invalidPage);
-    },
-  );
+        pageCounts.bookmarks = 0;
+        pageCounts.notes = 0;
+        linkNumericTargets();
+        const before2 = snapshot();
+        mockPageHandler = (kind, index) =>
+          kind !== entity
+            ? page(kind)
+            : index < invalidPage
+              ? page(kind, "next")
+              : { ok: true, [kind]: [kind === "bookmarks" ? remoteBookmark : remoteNote, linkedTarget(kind, 42)] };
+        await expect(runSync(mode)).rejects.toThrow("Incomplete Quran Foundation");
+        expectLinkedTarget(entity);
+        expect(transactionCount).toBe(0);
+        expect(snapshot()).toEqual(before2);
+        expect(pageCounts[entity]).toBe(invalidPage);
+      }
+    }
+  });
 
   it.each(entities)("rejects malformed %s collections, cursors, rows, and remote errors before reconciliation", async (entity) => {
     prepare("full");
@@ -1183,15 +1199,21 @@ describe("QF sync pagination, transaction rollback, and instant timestamp orderi
     expect(snapshot()).toEqual(before);
   });
 
-  it.each([undefined, null, ""])("accepts complete snapshot with terminal cursor %s", async (cursor) => {
-    prepare("full");
-    mockPageHandler = (k) => page(k, cursor);
-    await expect(runSync("full")).resolves.toMatchObject({ status: "synced", pulled: 2 });
-    expect(transactionCount).toBe(1);
-    expect(sql.prepare("SELECT qf_bookmark_id FROM bookmarks WHERE ayah=256").get()).toEqual({ qf_bookmark_id: remoteBookmark.id });
-    expect(sql.prepare("SELECT qf_note_id FROM private_notes WHERE id='qf:remote-note-prefix'").get()).toEqual({ qf_note_id: remoteNote.id });
-    expect(sql.prepare("SELECT deleted_at FROM bookmarks WHERE ayah=255").get()).toMatchObject({ deleted_at: expect.any(String) });
-    expect(sql.prepare("SELECT deleted_at FROM private_notes WHERE id='local-note-tail'").get()).toMatchObject({ deleted_at: expect.any(String) });
+  it("accepts complete snapshot with undefined, null, or empty terminal cursor", async () => {
+    for (const cursor of [undefined, null, ""]) {
+      transactionCount = 0;
+      sql.exec("DELETE FROM user_settings; DELETE FROM private_notes; DELETE FROM bookmarks; DELETE FROM qf_sync_queue; DELETE FROM sync_queue;");
+      sql.prepare("INSERT INTO bookmarks (surah,ayah,created_at,updated_at,qf_bookmark_id) VALUES (2,255,?,?,'remote-bookmark-tail')").run(P_OLD, P_OLD);
+      sql.prepare("INSERT INTO private_notes (id,surah,ayah_start,ayah_end,content,created_at,updated_at,qf_note_id) VALUES ('local-note-tail',2,255,255,'Synthetic local note',?,?,'remote-note-tail')").run(P_OLD, P_OLD);
+      prepare("full");
+      mockPageHandler = (k) => page(k, cursor);
+      await expect(runSync("full")).resolves.toMatchObject({ status: "synced", pulled: 2 });
+      expect(transactionCount).toBe(1);
+      expect(sql.prepare("SELECT qf_bookmark_id FROM bookmarks WHERE ayah=256").get()).toEqual({ qf_bookmark_id: remoteBookmark.id });
+      expect(sql.prepare("SELECT qf_note_id FROM private_notes WHERE id='qf:remote-note-prefix'").get()).toEqual({ qf_note_id: remoteNote.id });
+      expect(sql.prepare("SELECT deleted_at FROM bookmarks WHERE ayah=255").get()).toMatchObject({ deleted_at: expect.any(String) });
+      expect(sql.prepare("SELECT deleted_at FROM private_notes WHERE id='local-note-tail'").get()).toMatchObject({ deleted_at: expect.any(String) });
+    }
   });
 
   it("handles exact page20 completion, empty snapshot deletions, protected pending entries, initial empty marker, and valid string IDs/ranges", async () => {

@@ -6,23 +6,37 @@ const vm = require("node:vm");
 const { once } = require("node:events");
 const Module = require("node:module");
 const { createRequire } = Module;
-const { spawnSync } = require("node:child_process");
-const { test } = require("node:test");
+const { spawn } = require("node:child_process");
+const { describe, test } = require("node:test");
 
 const root = process.cwd();
 const lock = JSON.parse(fs.readFileSync(path.join(root, "package-lock.json"), "utf8"));
 
-function runNode(args, label, opts = {}) {
-  const child = spawnSync(process.execPath, ["--max-old-space-size=128", ...args], {
-    cwd: root,
-    encoding: "utf8",
-    timeout: 5000,
-    maxBuffer: 128 * 1024,
-    ...opts,
+function runNodeAsync(args, label, opts = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ["--max-old-space-size=128", ...args], {
+      cwd: root,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const out = [];
+    const err = [];
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      reject(new Error(`${label}: timed out`));
+    }, opts.timeout ?? 5000);
+    child.stdout.on("data", (c) => out.push(c));
+    child.stderr.on("data", (c) => err.push(c));
+    child.on("error", (e) => {
+      clearTimeout(timer);
+      reject(new Error(`${label}: ${e.message}`));
+    });
+    child.on("close", (status) => {
+      clearTimeout(timer);
+      const stderr = Buffer.concat(err).toString("utf8");
+      if (status !== 0) reject(new Error(`${label}: ${stderr}`));
+      else resolve(Buffer.concat(out).toString("utf8"));
+    });
   });
-  assert.equal(child.error, undefined, `${label}: ${child.error?.message}`);
-  assert.equal(child.status, 0, `${label}: ${child.stderr}`);
-  return child.stdout;
 }
 
 // --- brace-expansion ---
@@ -47,12 +61,15 @@ function runNode(args, label, opts = {}) {
     } catch (e) { deep = { ok: false, error: e.name, message: e.message }; }
     console.log(JSON.stringify({ normal: true, deep }));
   `;
-  const results = copies.map((name) => ({
-    path: name,
-    version: lock.packages[name].version,
-    ...JSON.parse(runNode(["--stack_size=984", "-e", probe, path.join(root, name)], name)),
-  }));
-  test("brace-expansion: valid expansion and bounded nesting across all locked copies", () => {
+  const resultsPromise = Promise.all(
+    copies.map(async (name) => ({
+      path: name,
+      version: lock.packages[name].version,
+      ...JSON.parse(await runNodeAsync(["--stack_size=984", "-e", probe, path.join(root, name)], name)),
+    })),
+  );
+  test("brace-expansion: valid expansion and bounded nesting across all locked copies", async () => {
+    const results = await resultsPromise;
     assert.ok(results.every((r) => r.normal));
     assert.deepEqual(results.filter((r) => !r.deep.ok), []);
   });
@@ -70,11 +87,20 @@ function runNode(args, label, opts = {}) {
   const probe = String.raw`
     (async () => {
       const assert = require("node:assert/strict");
+      const path = require("node:path");
       const { pathToFileURL } = require("node:url");
-      const [file, mode] = [process.argv[1], process.argv[2]];
-      const value = file.endsWith(".cjs") ? require(file) : await import(pathToFileURL(file).href);
-      try {
-        if (mode === "normal") {
+      const crypto = require("node:crypto");
+      const copyDir = process.argv[1];
+      const variants = JSON.parse(process.argv[2]);
+      const loaded = [];
+      for (const variant of variants) {
+        const file = path.join(copyDir, variant);
+        const value = file.endsWith(".cjs") ? require(file) : await import(pathToFileURL(file).href);
+        loaded.push({ variant, value });
+      }
+      const results = [];
+      for (const { variant, value } of loaded) {
+        try {
           assert.equal((await value.nanoid()).length, 21);
           for (const size of [1, 6, 21]) {
             const id = await value.nanoid(size);
@@ -85,44 +111,51 @@ function runNode(args, label, opts = {}) {
             assert.match(custom, /^[abc]+$/);
           }
           if (value.customRandom) assert.equal(value.customRandom("abc", 6, (s) => new Uint8Array(s))(), "aaaaaa");
-        } else {
-          const crypto = require("node:crypto");
-          const deny = () => { throw new Error("Invalid size must not request random bytes"); };
-          Math.random = deny;
-          crypto.randomFillSync = deny;
-          crypto.randomFill = deny;
-          globalThis.crypto.getRandomValues = deny;
-          const cases = {
-            "alphabet-default-zero": () => value.customAlphabet("abc", 0)(),
-            "alphabet-explicit-zero": () => value.customAlphabet("abc", 21)(0),
-            "random-default-zero": () => value.customRandom("abc", 0, deny)(),
-            "random-explicit-zero": () => value.customRandom("abc", 21, deny)(0),
-            "nanoid-negative": () => value.nanoid(-1),
-            "alphabet-default-negative": () => value.customAlphabet("abc", -1)(),
-            "alphabet-explicit-negative": () => value.customAlphabet("abc", 21)(-1),
-          };
-          assert.equal(await cases[mode](), "");
+          results.push({ variant, mode: "normal", group: "normal", ok: true });
+        } catch (e) {
+          results.push({ variant, mode: "normal", group: "normal", ok: false, error: e.name, message: e.message });
         }
-        console.log(JSON.stringify({ ok: true }));
-      } catch (e) { console.log(JSON.stringify({ ok: false, error: e.name, message: e.message })); }
+      }
+      const deny = () => { throw new Error("Invalid size must not request random bytes"); };
+      Math.random = deny;
+      crypto.randomFillSync = deny;
+      crypto.randomFill = deny;
+      globalThis.crypto.getRandomValues = deny;
+      for (const { variant, value } of loaded) {
+        const modes = ["alphabet-default-zero", "alphabet-explicit-zero"];
+        if (!variant.includes("/")) modes.push("random-default-zero", "random-explicit-zero");
+        if (variant.startsWith("non-secure/")) modes.push("nanoid-negative", "alphabet-default-negative", "alphabet-explicit-negative");
+        const cases = {
+          "alphabet-default-zero": () => value.customAlphabet("abc", 0)(),
+          "alphabet-explicit-zero": () => value.customAlphabet("abc", 21)(0),
+          "random-default-zero": () => value.customRandom("abc", 0, deny)(),
+          "random-explicit-zero": () => value.customRandom("abc", 21, deny)(0),
+          "nanoid-negative": () => value.nanoid(-1),
+          "alphabet-default-negative": () => value.customAlphabet("abc", -1)(),
+          "alphabet-explicit-negative": () => value.customAlphabet("abc", 21)(-1),
+        };
+        for (const mode of modes) {
+          const group = mode.endsWith("negative") ? "negative" : "zero";
+          try {
+            assert.equal(await cases[mode](), "");
+            results.push({ variant, mode, group, ok: true });
+          } catch (e) {
+            results.push({ variant, mode, group, ok: false, error: e.name, message: e.message });
+          }
+        }
+      }
+      console.log(JSON.stringify(results));
     })().catch((e) => { console.error(e); process.exitCode = 1; });
   `;
-  const results = [];
-  for (const copy of copies) {
-    for (const variant of variants) {
-      const modes = ["normal", "alphabet-default-zero", "alphabet-explicit-zero"];
-      if (!variant.includes("/")) modes.push("random-default-zero", "random-explicit-zero");
-      if (variant.startsWith("non-secure/")) modes.push("nanoid-negative", "alphabet-default-negative", "alphabet-explicit-negative");
-      for (const mode of modes) {
-        const file = path.join(root, copy, variant);
-        const group = mode === "normal" ? "normal" : mode.endsWith("negative") ? "negative" : "zero";
-        results.push({ copy, variant, mode, group, ...JSON.parse(runNode(["-e", probe, file, mode], `${file} ${mode}`)) });
-      }
-    }
-  }
+  const resultsPromise = Promise.all(
+    copies.map(async (copy) => {
+      const out = await runNodeAsync(["-e", probe, path.join(root, copy), JSON.stringify(variants)], copy);
+      return JSON.parse(out).map((r) => ({ copy, ...r }));
+    }),
+  ).then((lists) => lists.flat());
   for (const group of ["normal", "zero", "negative"]) {
-    test(`nanoid ${group} behavior across locked CJS, ESM, browser and async variants`, () => {
-      const selected = results.filter((r) => r.group === group);
+    test(`nanoid ${group} behavior across locked CJS, ESM, browser and async variants`, async () => {
+      const selected = (await resultsPromise).filter((r) => r.group === group);
       assert.ok(selected.length > 0, `No ${group} checks ran`);
       assert.deepEqual(selected.filter((r) => !r.ok), []);
     });
@@ -191,19 +224,23 @@ function runNode(args, label, opts = {}) {
       console.log(JSON.stringify(results));
     })().catch((e) => { console.error(e); process.exitCode = 1; });
   `;
-  const results = [];
+  const yamlJobs = [];
   for (const copy of copies) {
     const major = Number(lock.packages[copy].version.split(".")[0]);
     assert.ok(major === 3 || major === 4, `${copy}: review the regression before a YAML major migration`);
     const variants = ["index.js", "dist/js-yaml.js", "dist/js-yaml.min.js", ...(major === 4 ? ["dist/js-yaml.mjs"] : [])];
     for (const variant of variants) {
-      const out = runNode(["-e", probe, path.join(root, copy, variant), String(major)], `${copy} ${variant}`);
-      results.push(...JSON.parse(out).map((r) => ({ copy, variant, ...r })));
+      yamlJobs.push(
+        runNodeAsync(["-e", probe, path.join(root, copy, variant), String(major)], `${copy} ${variant}`).then((out) =>
+          JSON.parse(out).map((r) => ({ copy, variant, ...r })),
+        ),
+      );
     }
   }
+  const resultsPromise = Promise.all(yamlJobs).then((lists) => lists.flat());
   for (const group of ["semantics", "merge-budget", "empty-merge-budget", "ordered-map-work"]) {
-    test(`YAML ${group} across every locked CJS, UMD and supported ESM variant`, () => {
-      const selected = results.filter((r) => r.group === group);
+    test(`YAML ${group} across every locked CJS, UMD and supported ESM variant`, async () => {
+      const selected = (await resultsPromise).filter((r) => r.group === group);
       assert.ok(selected.length > 0, `No ${group} checks ran`);
       assert.deepEqual(selected.filter((r) => !r.ok), []);
     });
@@ -218,7 +255,7 @@ function runNode(args, label, opts = {}) {
     const entry = require.resolve(path.join(root, name));
     const { DOMParser, XMLSerializer } = require(entry);
     const minor = metadata.version.split(".")[1];
-    test(`XML semantics, inherited namespaces, bounded recovery/normalization and lock version (${name})`, () => {
+    test(`XML semantics, inherited namespaces, bounded recovery/normalization and lock version (${name})`, async () => {
       const source = '<r xmlns:p="urn:parent" label="حافظ &amp; test"><p:item id="7">A &lt; B</p:item><child xmlns:p="urn:child"><p:item/></child></r>';
       const doc = new DOMParser().parseFromString(source, "application/xml");
       assert.equal(doc.documentElement.getAttribute("label"), "حافظ & test");
@@ -243,9 +280,8 @@ function runNode(args, label, opts = {}) {
         `const assert=require('node:assert/strict');const {DOMParser}=require(process.argv[1]);const p=new DOMParser(process.argv[2]==='8'?{errorHandler:{warning(){},error(){},fatalError(){}}}:{onError(){}});const s='<r>'+'<'.repeat(512)+'></r>';let scans=0;const c=String.prototype.charAt;let d;try{String.prototype.charAt=function(i){if(this.length===s.length)scans++;return c.call(this,i);};d=p.parseFromString(s,'application/xml');}finally{String.prototype.charAt=c;}assert.equal(d.documentElement.textContent,'<'.repeat(512)+'>');assert.ok(scans<=s.length*4,'Excessive scan: '+scans);process.stdout.write('completed');`,
         `const assert=require('node:assert/strict');const {DOMParser}=require(process.argv[1]);const d=new DOMParser().parseFromString('<r><before/><!--keep--></r>','application/xml');const r=d.documentElement;const f=d.createTextNode('ح');r.appendChild(f);for(let i=1;i<512;i++)r.appendChild(d.createTextNode('ح'));let copies=0;const a=f.appendData;f.appendData=function(t){copies+=this.data.length+t.length;return a.call(this,t);};try{r.normalize();}finally{delete f.appendData;}assert.equal(r.lastChild,f);assert.equal(f.data,'ح'.repeat(512));assert.equal(r.childNodes.length,3);assert.equal(r.firstChild.tagName,'before');assert.equal(r.childNodes.item(1).data,'keep');assert.ok(copies<=1024,'Excessive copies: '+copies);process.stdout.write('completed');`,
       ];
-      for (const code of probes) {
-        assert.equal(runNode(["-e", code, entry, minor], name, { maxBuffer: 4096 }), "completed");
-      }
+      const probeResults = await Promise.all(probes.map((code) => runNodeAsync(["-e", code, entry, minor], name)));
+      for (const output of probeResults) assert.equal(output, "completed");
 
       const actual = JSON.parse(fs.readFileSync(path.join(root, name, "package.json"), "utf8"));
       assert.equal(actual.version, metadata.version);
@@ -420,12 +456,14 @@ function runNode(args, label, opts = {}) {
       assert.deepEqual(unicode.messages.map((m) => m.binary), major === 7 ? [undefined, undefined, undefined] : [false, false, true]);
       assert.deepEqual(unicode.messages.map((m) => m.rawBuffer), major === 7 ? [false, false, true] : [true, true, true]);
     });
-    for (const side of ["server", "client"]) {
-      for (const compressed of [false, true]) {
-        test(`${name} public ${side} limit and close code, compressed=${compressed}`, { timeout: 6000 }, (t) =>
-          transport(t, WebSocket, side, compressed));
+    describe(`${name} transport`, { concurrency: true }, () => {
+      for (const side of ["server", "client"]) {
+        for (const compressed of [false, true]) {
+          test(`${name} public ${side} limit and close code, compressed=${compressed}`, { timeout: 6000 }, (t) =>
+            transport(t, WebSocket, side, compressed));
+        }
       }
-    }
+    });
   }
   test("declared dependency owners resolve their reviewed external WS instances", () => {
     const owners = {

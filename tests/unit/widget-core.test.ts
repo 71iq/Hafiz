@@ -157,6 +157,7 @@ describe("widget states, copy, levels, poses, and week row (engagement 4.2-4.7, 
       prayers: (date) => ({ ...prayerTimes(date), dhuhr: CLOCK.at(date, 12 * 60 + 59) }),
       minimum: { pages: 0.25, minutes: 5 },
     };
+    const problems: string[] = [];
     const counted = new Set<WidgetState>(["open_evening", "make_up", "done", "earn_back_open"]);
     for (const state of WIDGET_STATES) {
       const scenario = SCENARIOS[state];
@@ -168,46 +169,54 @@ describe("widget states, copy, levels, poses, and week row (engagement 4.2-4.7, 
       for (const language of ["en", "ar"] as const) {
         for (const entry of buildWidgetTimeline(widgetInput({ ...scenario, ...extreme, days: long, language })).entries) {
           const where = `${language} ${entry.state} ${entry.line}`;
-          expect([where, (entry.line ?? "").length <= WIDGET_LINE_MAX]).toEqual([where, true]);
-          expect([where, (entry.note ?? "").length <= WIDGET_NOTE_MAX]).toEqual([where, true]);
-          expect([where, entry.contentDescription.length <= 400, (entry.count ?? "").length <= 12]).toEqual([where, true, true]);
+          if ((entry.line ?? "").length > WIDGET_LINE_MAX) problems.push(`line too long: ${where}`);
+          if ((entry.note ?? "").length > WIDGET_NOTE_MAX) problems.push(`note too long: ${where}`);
+          if (entry.contentDescription.length > 400 || (entry.count ?? "").length > 12) {
+            problems.push(`a11y/count too long: ${where}`);
+          }
         }
       }
     }
 
     const informative = /[0-9٠-٩]|page|minute|midnight|صفح|دقي|منتصف/;
     const openStates = new Set<WidgetState>(["begin", "fresh_start", "open_day", "open_evening", "rest", "make_up"]);
+    const excuseRe = /excus|عذر|معذور|illness|travel|menstruation|مرض|سفر|حيض/i;
     for (const { language, showNumbers, state, entry } of everyEntry({ plan: pagePlan(D, 37) })) {
-      for (const text of entryTexts(entry)) {
-        const where = `${language} ${state}: ${text}`;
-        expect([where, /excus|عذر|معذور|illness|travel|menstruation|مرض|سفر|حيض/i.test(text)]).toEqual([where, false]);
-        expect([where, text.includes("{{")]).toEqual([where, false]);
-        expect([where, (language === "ar" ? /[0-9]/ : /[٠-٩]/).test(text)]).toEqual([where, false]);
+      const wrongDigitRe = language === "ar" ? /[0-9]/ : /[٠-٩]/;
+      const texts = entryTexts(entry);
+      for (const text of texts) {
+        if (excuseRe.test(text)) problems.push(`excuse leak: ${language} ${state}: ${text}`);
+        if (text.includes("{{")) problems.push(`placeholder leak: ${language} ${state}: ${text}`);
+        if (wrongDigitRe.test(text)) problems.push(`wrong digits: ${language} ${state}: ${text}`);
       }
-      if (entry.line !== null) {
-        expect([`${language} ${state}`, entry.contentDescription.split(entry.line).length - 1]).toEqual([`${language} ${state}`, 1]);
+      if (entry.line !== null && entry.contentDescription.split(entry.line).length - 1 !== 1) {
+        problems.push(`spoken line count != 1: ${language} ${state}`);
       }
       if (!showNumbers) {
-        const where = `${language} ${state}: ${entryTexts(entry).join(" | ")}`;
-        expect([where, entry.count]).toEqual([where, null]);
+        if (entry.count !== null) problems.push(`count shown when showNumbers=false: ${language} ${state}`);
         if (!entry.state.startsWith("earn_back")) {
-          for (const text of entryTexts(entry)) expect([where, /[0-9٠-٩]/.test(text)]).toEqual([where, false]);
+          for (const text of texts) {
+            if (/[0-9٠-٩]/.test(text)) problems.push(`digits when showNumbers=false: ${language} ${state}: ${text}`);
+          }
         }
-      } else if (openStates.has(entry.state) && entry.line !== null) {
-        expect([`${language} ${state} zayt=true: ${entry.line}`, informative.test(entry.line)]).toEqual([
-          `${language} ${state} zayt=true: ${entry.line}`,
-          true,
-        ]);
+      } else if (openStates.has(entry.state) && entry.line !== null && !informative.test(entry.line)) {
+        problems.push(`uninformative open line (zayt=true): ${language} ${state}: ${entry.line}`);
       }
     }
-    for (const { language, showNumbers, state, entry } of everyEntry({ showZayt: false })) {
-      if (showNumbers && openStates.has(entry.state) && entry.line !== null) {
-        expect([`${language} ${state} zayt=false: ${entry.line}`, informative.test(entry.line)]).toEqual([
-          `${language} ${state} zayt=false: ${entry.line}`,
-          true,
-        ]);
+    for (const language of ["en", "ar"] as const) {
+      for (const showStreak of [true, false]) {
+        for (const state of WIDGET_STATES) {
+          for (const entry of buildWidgetTimeline(
+            widgetInput({ ...SCENARIOS[state], language, showNumbers: true, showStreak, showZayt: false }),
+          ).entries) {
+            if (openStates.has(entry.state) && entry.line !== null && !informative.test(entry.line)) {
+              problems.push(`uninformative open line (zayt=false): ${language} ${state}: ${entry.line}`);
+            }
+          }
+        }
       }
     }
+    expect(problems).toEqual([]);
     const stake = entryFor("open_evening");
     expect(stake.level).toBe("eager");
     expect(["Keep grace: 1\u00a0page", "Tonight or 2\u00a0pages tomorrow"]).toContain(stake.line);
@@ -590,10 +599,24 @@ describe("Today's page widget (engagement 4.10, D-24)", () => {
       ["en", english],
       ["ar", arabic],
     ] as const) {
+      const reviewBase = widgetInput({ days: done("2026-11-11", "2026-11-22"), language, minimum, plan: pagePlan(D, 99) });
+      const reviewMain = buildWidgetTimeline(reviewBase);
+      const startBase = widgetInput({ days: [], language, plan: pagePlan(D, 0) });
+      const startMain = buildWidgetTimeline(startBase);
+      const pageOpts = (base: WidgetBuildInput, page: PageWidgetFacts) => ({
+        clock: base.clockInput.clock,
+        plan: base.plan,
+        page,
+        language: base.language,
+        showNumbers: base.showNumbers,
+        minimum: base.minimum,
+        lighter: base.lighter,
+        sittingPrayer: (date: LocalDate) => widgetSittingPrayer(base.clockInput, date),
+      });
       for (const surah of names) {
         for (const tl of [
-          build({ days: done("2026-11-11", "2026-11-22"), language, minimum, plan: pagePlan(D, 99), page: { first: { page: 604, surah }, start: null } }).page!,
-          build({ days: [], language, plan: pagePlan(D, 0), page: { first: null, start: { surah, newLines: 15 } } }).page!,
+          buildPageWidgetTimeline(reviewMain, pageOpts(reviewBase, { first: { page: 604, surah }, start: null }))!,
+          buildPageWidgetTimeline(startMain, pageOpts(startBase, { first: null, start: { surah, newLines: 15 } }))!,
         ]) {
           for (const item of tl.entries) {
             expect([surah, item.title.length <= PAGE_WIDGET_TITLE_MAX]).toEqual([surah, true]);

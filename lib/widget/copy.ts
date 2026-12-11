@@ -355,17 +355,24 @@ export function widgetWeek(
 /** Today already counts towards the streak in these states, so the lamp is lit. */
 const LIT: ReadonlySet<WidgetState> = new Set<WidgetState>(["earn_back_done", "done", "welcome", "safe", "milestone"]);
 
+const widgetDateFormatters = new Map<Language, Intl.DateTimeFormat>();
+
 /**
  * "Feb 3" in English, "٣ فبراير" in Arabic with Arabic-Indic digits. The local date is formatted at
  * UTC midnight in UTC, so the device zone never moves it to another day.
  */
 export function formatWidgetDate(date: LocalDate, language: Language): string {
   const [year, month, day] = date.split("-").map(Number);
-  return new Intl.DateTimeFormat(language === "ar" ? "ar-u-nu-arab" : "en", {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(Date.UTC(year, month - 1, day)));
+  let formatter = widgetDateFormatters.get(language);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(language === "ar" ? "ar-u-nu-arab" : "en", {
+      month: "short",
+      day: "numeric",
+      timeZone: "UTC",
+    });
+    widgetDateFormatters.set(language, formatter);
+  }
+  return formatter.format(new Date(Date.UTC(year, month - 1, day)));
 }
 
 /**

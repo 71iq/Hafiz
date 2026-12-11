@@ -1,6 +1,3 @@
-/**
- * @jest-environment node
- */
 import crypto from "node:crypto";
 import { computeMetrics } from "@/lib/engagement/metrics";
 import { studyRecord, summaryPayload } from "@/lib/engagement/report";

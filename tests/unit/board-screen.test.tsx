@@ -1,5 +1,5 @@
 import React from "react";
-import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -83,7 +83,10 @@ const cachedPrivacy = { boardJoined: false, boardNickname: null, showStreak: fal
 const queryClients: QueryClient[] = [];
 function renderScreen(options: { staleTime?: number; seed?: (client: QueryClient) => void } = {}) {
   const client = new QueryClient({
-    defaultOptions: { queries: { retry: false, gcTime: Infinity, staleTime: options.staleTime ?? 0 } },
+    defaultOptions: {
+      queries: { retry: false, gcTime: Infinity, staleTime: options.staleTime ?? 0 },
+      mutations: { gcTime: Infinity },
+    },
   });
   queryClients.push(client);
   options.seed?.(client);
@@ -129,6 +132,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  cleanup();
   for (const client of queryClients.splice(0)) client.clear();
 });
 

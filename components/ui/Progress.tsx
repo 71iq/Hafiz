@@ -24,7 +24,8 @@ function useEasedProgress(target: number): number {
 
   useEffect(() => {
     const from = shownRef.current;
-    if (reduceMotion || from === target || typeof requestAnimationFrame !== "function") {
+    if (from === target) return;
+    if (reduceMotion || typeof requestAnimationFrame !== "function") {
       shownRef.current = target;
       setShown(target);
       return;

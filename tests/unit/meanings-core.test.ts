@@ -71,10 +71,11 @@ const ayat = new Map<string, { uthmani: string; qcf2: string }>();
 beforeAll(async () => {
   store = await openOutboxDatabase();
   store.sql.exec(`ATTACH DATABASE '${path.resolve(__dirname, "../../assets/data/quran.db")}' AS bundled`);
+  store.sql.exec("BEGIN");
   for (const table of BUNDLED_TABLES) {
-    store.sql.exec(`DELETE FROM main.${table}`);
     store.sql.exec(`INSERT INTO main.${table} SELECT * FROM bundled.${table}`);
   }
+  store.sql.exec("COMMIT");
   userTables = (
     store.sql
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")

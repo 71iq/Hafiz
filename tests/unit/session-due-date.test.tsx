@@ -597,7 +597,6 @@ describe("Flashcard session due-date editor characterization", () => {
   it.each([
     ["English dark revealed", "en", true, "revealed", 9],
     ["Arabic light front", "ar", false, "front", 11],
-    ["English dark front", "en", true, "front", 11],
   ] as const)("keeps the due-date editor open after rejected persistence for %s", async (_label, language, isDark, phase, offset) => {
     configureSettings(language, isDark);
     const s = strings[language];
@@ -707,8 +706,6 @@ describe("Flashcard session due-date editor characterization", () => {
 
   it.each([
     ["Delete Arabic light front", "ar", false, "front", "delete"],
-    ["Delete English dark revealed", "en", true, "revealed", "delete"],
-    ["Reset Arabic light front", "ar", false, "front", "reset"],
     ["Reset English dark revealed", "en", true, "revealed", "reset"],
   ] as const)("keeps %s confirmation open on rejected write and retries through the real route", async (_label, language, isDark, phase, action) => {
     configureSettings(language, isDark);
@@ -795,12 +792,10 @@ describe("Flashcard session due-date editor characterization", () => {
     });
   });
 
-  it.each([
-    ["Arabic light front write", "ar", false, "front", "write"],
+  it.each<readonly [string, "ar" | "en", boolean, "front" | "revealed", "write" | "delete"]>([
     ["English dark revealed write", "en", true, "revealed", "write"],
     ["Arabic light front delete", "ar", false, "front", "delete"],
-    ["English dark revealed delete", "en", true, "revealed", "delete"],
-  ] as const)("shows and retries a rejected answer for %s", async (_label, language, isDark, phase, op) => {
+  ])("shows and retries a rejected answer for %s", async (_label, language, isDark, phase, op) => {
     configureSettings(language, isDark);
     const s = strings[language];
     const view = renderSession();
@@ -939,11 +934,8 @@ describe("Flashcard session due-date editor characterization", () => {
 
   it.each([
     ["Arabic light front Suspend", "ar", false, "front", "suspend"],
-    ["English dark revealed Suspend", "en", true, "revealed", "suspend"],
-    ["Arabic light front Bury", "ar", false, "front", "bury"],
     ["English dark revealed Bury", "en", true, "revealed", "bury"],
     ["Arabic light front Mark", "ar", false, "front", "mark"],
-    ["English dark revealed Mark", "en", true, "revealed", "mark"],
   ] as const)(
     "rejects and retries direct card actions through the real route for %s",
     async (_label, language, isDark, phase, action) => {

@@ -276,9 +276,17 @@ export function createHabitProjector(input: HabitProjectionInput, from: LocalDat
   };
 
   const memo = new Map<string, HabitProjection>();
+  const settledMemo = new Map<string, readonly HabitDay[]>();
+  const cacheKey = (date: LocalDate, at: Date): string => {
+    const ms = at.getTime();
+    if (ms >= cutoffFor(addDays(date, -2)).getTime()) {
+      return `${date}|${ms < cutoffFor(addDays(date, -1)).getTime() ? 0 : 1}`;
+    }
+    return `${date}|${ms}`;
+  };
   const projector = (date: LocalDate, at: Date): HabitProjection => {
     if (date < from || at.getTime() < settledFrom) return replayHabit(input, date, at);
-    const key = `${date}|${at.getTime()}`;
+    const key = cacheKey(date, at);
     let projection = memo.get(key);
     if (!projection) {
       projection = project(date, at);
@@ -289,8 +297,15 @@ export function createHabitProjector(input: HabitProjectionInput, from: LocalDat
   const settledDays = (date: LocalDate, at: Date): readonly HabitDay[] => {
     const projection = projector(date, at);
     if (date < from || at.getTime() < settledFrom) return projection.days;
-    const window = projection.days.filter((day) => day.localDate >= cut);
-    return [...earlier.settledDays.filter((day) => day.localDate < cut && day.localDate <= date), ...window];
+    const key = cacheKey(date, at);
+    let settled = settledMemo.get(key);
+    if (!settled) {
+      const window = projection.days.filter((day) => day.localDate >= cut);
+      // earlier.settledDays already contains only dates < cut, and date >= from > cut here.
+      settled = [...earlier.settledDays, ...window];
+      settledMemo.set(key, settled);
+    }
+    return settled;
   };
   return Object.assign(projector, { settledDays });
 }

@@ -1,4 +1,4 @@
-import { interpolate } from "@/lib/i18n/useStrings";
+import { interpolate } from "@/lib/i18n/interpolate";
 import type { UIStringKey, UIStrings } from "@/lib/i18n/strings";
 
 /** Browser tab titles per route, in the UI language: "Mushaf | Hafiz", "المصحف | حافظ". */

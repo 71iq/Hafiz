@@ -276,7 +276,11 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
   const minimum = input.minimum ?? { pages: 1, minutes: 5 };
   const minimumAt = (date: LocalDate) => minimumOn(minimum, input.lighter, date);
   const restOn = (date: LocalDate) => isRestDay(input.habit.rest ?? null, date);
+  const factsCache = new Map<string, { projection: ReturnType<typeof projector>; facts: EngagementFacts; month: ReturnType<NonNullable<MonthGoalLookup>> | null }>();
   const factsAt = (date: LocalDate, at: Date) => {
+    const key = `${date}|${at.getTime() < timesFor(date).cutoffToday.getTime() ? 0 : 1}`;
+    const cached = factsCache.get(key);
+    if (cached) return cached;
     const projection = projector(date, at);
     const settled = projector.settledDays(date, at);
     const month =
@@ -294,7 +298,9 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
       restDay: restOn(date),
       restDays: restOn,
     });
-    return { projection, facts, month };
+    const entry = { projection, facts, month };
+    factsCache.set(key, entry);
+    return entry;
   };
 
   // 2.5.1: one evening kind per open evening, read at V (or R_day − 2 h without V), as the planner
@@ -327,6 +333,15 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
 
   // Lifetime reads the stored days: the projection summarizes older history and adds no wird days.
   const storedDays = toDayMap(input.habit.days);
+  const lifetimeCache = new Map<LocalDate, number>();
+  const lifetimeThrough = (date: LocalDate): number => {
+    let count = lifetimeCache.get(date);
+    if (count === undefined) {
+      count = lifetimeWirdDays(storedDays, date);
+      lifetimeCache.set(date, count);
+    }
+    return count;
+  };
   const lineHistory: LineUse[] = datedHistory(today, input.shown);
   // D-10: the stored picks, joined by each date's first pick per slot as the build goes, so an
   // afternoon entry knows the morning's `am` line even before it is stored.
@@ -353,7 +368,7 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
     sittingPrayer: (date) => widgetSittingPrayer(clockInput, date),
     picks: buildPicks,
     history: lineHistory,
-    lifetimeThrough: (date) => lifetimeWirdDays(storedDays, date),
+    lifetimeThrough,
   };
 
   type Built = { startsAt: number; date: LocalDate; content: WidgetEntryContent; pick: WidgetPick | null };

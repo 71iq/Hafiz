@@ -13,7 +13,7 @@ import { nextStreakMilestone } from "@/lib/habit/milestones";
 import type { WirdMinimum } from "@/lib/habit/minimum";
 import type { HabitRules } from "@/lib/habit/rules-date";
 import type { HabitSnapshot } from "@/lib/habit/snapshot";
-import type { DayMap } from "@/lib/habit/streak";
+import { sortedDatesThrough, toDayMap, type DayMap } from "@/lib/habit/streak";
 import { countsTowardLength } from "@/lib/habit/types";
 import { rulesOfRun } from "@/lib/habit/rules-date";
 import { RECITED_STATUSES, type DayStatus, type HabitDay } from "@/lib/habit/types";
@@ -65,7 +65,7 @@ export function lifetimeTier(lifetime: number): number {
 
 /** 2.4 graceEarned: the wird recited on `date` brought a new grace day. */
 export function graceEarnedOn(days: readonly HabitDay[], date: LocalDate, rules: HabitRules): boolean {
-  const map: DayMap = new Map(days.map((day) => [day.localDate, day]));
+  const map: DayMap = toDayMap(days);
   return graceState(map, addDays(date, 1), rules).held > graceState(map, date, rules).held;
 }
 
@@ -175,7 +175,7 @@ export function latestReturn(
   today: LocalDate,
   restDays: (date: LocalDate) => boolean = () => false,
 ): LocalDate | null {
-  return latestReturnIn(days, [...days.keys()].filter((date) => date <= today).sort(), today, restDays);
+  return latestReturnIn(days, sortedDatesThrough(days, today), today, restDays);
 }
 
 /** latestReturn over `sorted`, the stored dates through `today` in order. */
@@ -228,6 +228,100 @@ function returnWeekDayOf(back: LocalDate | null, today: LocalDate): number | nul
   if (back === null) return null;
   const day = diffDays(back, today) + 1;
   return day >= 1 && day <= RETURN_WEEK ? day : null;
+}
+
+/**
+ * Fast backward check for `returnWeekDay`: only a return day `back` within `[today - 6, today]`
+ * produces a non-null returnWeekDay (1..7), and only when no 7+ gap has reopened since.
+ * Mathematically identical to `returnWeekDayOf(latestReturnIn(days, sorted, today, restDays), today)`.
+ */
+function returnWeekDayIn(
+  days: DayMap,
+  sorted: readonly LocalDate[],
+  today: LocalDate,
+  restDays: (date: LocalDate) => boolean,
+): number | null {
+  const n = sorted.length;
+  if (n === 0) return null;
+  const windowStart = addDays(today, -(RETURN_WEEK - 1));
+  const countUncovered = (from: LocalDate, to: LocalDate): number => {
+    const between = dayNumber(to) - dayNumber(from) - 1;
+    if (between <= 0) return 0;
+    let count = 0;
+    let date = addDays(from, 1);
+    for (let index = 0; index < between; index += 1, date = addDays(date, 1)) if (!restDays(date)) count += 1;
+    return count;
+  };
+  // Find the last wird day on or before today; if none or outside window, check open gap / bail early.
+  let idx = n - 1;
+  while (idx >= 0 && !isWirdDay(days.get(sorted[idx]))) idx -= 1;
+  if (idx < 0) return null;
+  const lastWird = sorted[idx];
+  if (lastWird < windowStart) return null;
+
+  // Check if an open gap of >= RETURN_GAP has already reopened after `lastWird` through `today`.
+  let openGap = 0;
+  let prev = lastWird;
+  for (let j = idx + 1; j < n; j += 1) {
+    const d = sorted[j];
+    openGap += countUncovered(prev, d);
+    const st = days.get(d)!.status;
+    if (!(SET_ASIDE.has(st) || restDays(d))) openGap += 1;
+    prev = d;
+  }
+  openGap += countUncovered(prev, addDays(today, 1));
+  if (openGap >= RETURN_GAP) return null;
+
+  // Walk backward across wird days in [windowStart, today], measuring the gap before each one.
+  while (idx >= 0 && sorted[idx] >= windowStart) {
+    const candidate = sorted[idx];
+    // Find the immediately preceding wird day before `candidate`.
+    let prevWirdIdx = idx - 1;
+    while (prevWirdIdx >= 0 && !isWirdDay(days.get(sorted[prevWirdIdx]))) prevWirdIdx -= 1;
+    if (prevWirdIdx < 0) return null; // `candidate` is the very first wird day ever — cannot be a return.
+    let gap = 0;
+    let cursor = sorted[prevWirdIdx];
+    for (let j = prevWirdIdx + 1; j < idx; j += 1) {
+      const d = sorted[j];
+      gap += countUncovered(cursor, d);
+      const st = days.get(d)!.status;
+      if (!(SET_ASIDE.has(st) || restDays(d))) gap += 1;
+      cursor = d;
+    }
+    gap += countUncovered(cursor, candidate);
+    if (gap + (restDays(candidate) ? 0 : 1) >= RETURN_GAP) {
+      return diffDays(candidate, today) + 1;
+    }
+    idx = prevWirdIdx;
+  }
+  return null;
+}
+
+/** Fast gapOn using already-sorted dates through today. */
+function gapOnSorted(
+  days: DayMap,
+  sorted: readonly LocalDate[],
+  today: LocalDate,
+  restDays: (date: LocalDate) => boolean = () => false,
+): number | null {
+  if (isWirdDay(days.get(today))) return 0;
+  const yesterday = addDays(today, -1);
+  let last: LocalDate | null = null;
+  for (let i = sorted.length - 1; i >= 0; i -= 1) {
+    const d = sorted[i];
+    if (d <= yesterday && isWirdDay(days.get(d))) {
+      last = d;
+      break;
+    }
+  }
+  if (last === null) return null;
+  let gap = 0;
+  for (let date = addDays(last, 1); date <= today; date = addDays(date, 1)) {
+    const status = days.get(date)?.status;
+    if ((status && SET_ASIDE.has(status)) || restDays(date)) continue;
+    gap += 1;
+  }
+  return gap;
 }
 
 /** nightSitter: 4 of the last 7 wird starts between 00:00 and 04:00 local, as minutes of the day. */
@@ -290,7 +384,7 @@ export function lifecycleFactsOn(
   restDays?: (date: LocalDate) => boolean,
 ): Pick<EngagementFacts, "today" | "lifetime" | "firstWeekDay" | "gap" | "returnWeekDay"> {
   const through = days.filter((day) => day.localDate <= date);
-  const map: DayMap = new Map(through.map((day) => [day.localDate, day]));
+  const map: DayMap = toDayMap(through);
   const lifetime = lifetimeThrough(map, date);
   const setup = planStartOf(setupDate, through) ?? date;
   const withinSetup = diffDays(setup, date) <= FIRST_WEEK_SETUP_DAYS;
@@ -445,7 +539,7 @@ function historyOf(
   lifetime: number;
   lifetimeBefore: number;
 } {
-  const dates = [...days.keys()].filter((date) => date <= today).sort();
+  const dates = sortedDatesThrough(days, today);
   const yesterday = addDays(today, -1);
   const runs: Run[] = [];
   let lifetime = 0;
@@ -494,7 +588,7 @@ function bestNotJustEndedOf(runs: readonly Run[], longest: number, snapshot: Hab
 export function deriveFacts(input: FactsInput): EngagementFacts {
   const { snapshot, rules, profile } = input;
   const today = snapshot.today;
-  const days: DayMap = new Map(input.days.map((day) => [day.localDate, day]));
+  const days: DayMap = toDayMap(input.days);
   const yesterday = addDays(today, -1);
   const child = profile === "child";
 
@@ -544,7 +638,7 @@ export function deriveFacts(input: FactsInput): EngagementFacts {
   const milestoneKind: MilestoneKind = streakNearer ? "streak" : "lifetime";
   const milestoneIn = streakNearer ? streakMilestoneIn : lifetimeMilestoneIn;
 
-  const back = returnWeekDayOf(latestReturnIn(days, history.dates, today, input.restDays ?? (() => false)), today);
+  const back = returnWeekDayIn(days, history.dates, today, input.restDays ?? (() => false));
   return {
     today,
     lifetime,
@@ -554,7 +648,7 @@ export function deriveFacts(input: FactsInput): EngagementFacts {
     firstWeekEvening,
     returnWeekDay: back,
     returnDay: back === 1 && isWirdDay(days.get(today)),
-    gap: gapOn(days, today, input.restDays),
+    gap: gapOnSorted(days, history.dates, today, input.restDays),
     streak,
     longest: snapshot.longest,
     graceHeld,

@@ -1,6 +1,3 @@
-/**
- * @jest-environment node
- */
 import crypto from "node:crypto";
 import vm from "node:vm";
 import ts from "typescript";
@@ -287,6 +284,12 @@ describe("web-push service worker & page open handshake", () => {
   type Tab = { url: string; focus: jest.Mock; postMessage: jest.Mock };
   const makeTab = (url: string): Tab => ({ url, focus: jest.fn(async () => null), postMessage: jest.fn() });
 
+  const activeTimers = new Set<ReturnType<typeof setTimeout>>();
+  afterEach(() => {
+    for (const timer of activeTimers) clearTimeout(timer);
+    activeTimers.clear();
+  });
+
   function loadWorker(tabs: Tab[]) {
     const handlers: Record<string, (e: unknown) => void> = {};
     const openWindow = jest.fn(async () => null);
@@ -297,7 +300,28 @@ describe("web-push service worker & page open handshake", () => {
       registration: { showNotification: jest.fn(async () => {}) },
       clients: { matchAll: jest.fn(async () => tabs), openWindow, claim: jest.fn(async () => {}) },
     };
-    vm.runInNewContext(SW_SOURCE, { self, URL, setTimeout, clearTimeout, Date, Math, String, Promise });
+    const trackedSetTimeout: typeof setTimeout = ((fn: (...args: unknown[]) => void, ms?: number, ...args: unknown[]) => {
+      const handle = setTimeout((...cbArgs: unknown[]) => {
+        activeTimers.delete(handle);
+        fn(...cbArgs);
+      }, ms, ...args);
+      activeTimers.add(handle);
+      return handle;
+    }) as typeof setTimeout;
+    const trackedClearTimeout: typeof clearTimeout = ((handle?: ReturnType<typeof setTimeout>) => {
+      if (handle !== undefined) activeTimers.delete(handle);
+      clearTimeout(handle);
+    }) as typeof clearTimeout;
+    vm.runInNewContext(SW_SOURCE, {
+      self,
+      URL,
+      setTimeout: trackedSetTimeout,
+      clearTimeout: trackedClearTimeout,
+      Date,
+      Math,
+      String,
+      Promise,
+    });
     const held: Promise<unknown>[][] = [];
     const tap = async (url: string) => {
       const ext: Promise<unknown>[] = [];

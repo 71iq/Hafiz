@@ -79,7 +79,7 @@ function makeDatabase() {
 const objectMessage = (v: unknown): Record<string, unknown> | null =>
   typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 const flushMessages = () => act(async () => { await flushMicrotasks(2); });
-const settleHost = () => new Promise((r) => setTimeout(r, 250));
+const settleHost = () => act(async () => { await jest.advanceTimersByTimeAsync(250); });
 const dispatchWindow = (type: string) => act(async () => { window.dispatchEvent(new Event(type)); });
 const mountProvider = () => {
   const statuses: Status[] = [];
@@ -105,6 +105,7 @@ describe("database bridge message boundary", () => {
   };
 
   beforeEach(() => {
+    jest.useFakeTimers({ doNotFake: ["queueMicrotask"] });
     jest.clearAllMocks();
     mockOpenDatabaseAsync.mockReset();
     mockInitializeDatabase.mockReset();
@@ -123,7 +124,7 @@ describe("database bridge message boundary", () => {
     mockOpenDatabaseAsync.mockResolvedValue(hostDb);
   });
 
-  afterEach(() => { jest.useRealTimers(); FakeBroadcastChannel.reset(); jest.restoreAllMocks(); restoreGlobals(false); });
+  afterEach(() => { jest.clearAllTimers(); jest.useRealTimers(); FakeBroadcastChannel.reset(); jest.restoreAllMocks(); restoreGlobals(false); });
   afterAll(() => restoreGlobals(true));
 
   async function remoteFixture() {
@@ -333,7 +334,6 @@ describe("database bridge message boundary", () => {
       expect(hostDb.runAsync).not.toHaveBeenCalled();
       await expect(f.latest()!.db!.getAllAsync("SELECT fresh")).resolves.toEqual([]);
     } finally {
-      jest.useRealTimers();
       await f.view.unmountAsync();
       f.external.close();
       await settleHost();
@@ -376,7 +376,6 @@ describe("database bridge message boundary", () => {
       expect(hostDb.execAsync.mock.calls.map((a) => a[0])).toEqual(["BEGIN", "ROLLBACK"]);
     } finally {
       held.resolve();
-      jest.useRealTimers();
       await proxy?.view.unmountAsync();
       await host.view.unmountAsync();
       await settleHost();

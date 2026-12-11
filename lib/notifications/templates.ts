@@ -462,32 +462,106 @@ export const NOTIFICATION_TEMPLATES: readonly NotificationTemplate[] = [
 
 const BY_ID = new Map(NOTIFICATION_TEMPLATES.map((template) => [template.id, template]));
 
-let packTemplates: Readonly<{ version: number; list: readonly NotificationTemplate[]; byId: ReadonlyMap<string, NotificationTemplate> }> = {
+function indexByTypeFamily(list: readonly NotificationTemplate[]): Map<string, NotificationTemplate[]> {
+  const map = new Map<string, NotificationTemplate[]>();
+  for (const template of list) {
+    const key = `${template.type}|${template.family}`;
+    const bucket = map.get(key);
+    if (bucket) bucket.push(template);
+    else map.set(key, [template]);
+  }
+  return map;
+}
+
+function indexByFamilyKeys(list: readonly NotificationTemplate[]): Map<TemplateFamily, Set<string>> {
+  const map = new Map<TemplateFamily, Set<string>>();
+  for (const template of list) {
+    let set = map.get(template.family);
+    if (!set) {
+      set = new Set<string>();
+      map.set(template.family, set);
+    }
+    set.add(template.key);
+  }
+  return map;
+}
+
+const BY_TYPE_FAMILY = indexByTypeFamily(NOTIFICATION_TEMPLATES);
+const BY_FAMILY_KEYS = indexByFamilyKeys(NOTIFICATION_TEMPLATES);
+
+let packTemplates: Readonly<{
+  version: number;
+  list: readonly NotificationTemplate[];
+  byId: ReadonlyMap<string, NotificationTemplate>;
+  byTypeFamily: ReadonlyMap<string, readonly NotificationTemplate[]>;
+  byFamilyKeys: ReadonlyMap<TemplateFamily, ReadonlySet<string>>;
+}> = {
   version: -1,
   list: [],
   byId: new Map(),
+  byTypeFamily: BY_TYPE_FAMILY,
+  byFamilyKeys: BY_FAMILY_KEYS,
 };
 
 /**
  * The bundled templates and the active copy-pack lines (D-38, 3.9: downloaded lines join their
  * family's pool). Rebuilt only when the active pack lines change.
  */
-function allTemplates(): readonly NotificationTemplate[] {
+function syncPackTemplates(): void {
   const version = copyPackVersion();
-  if (packTemplates.version !== version) {
-    const list = activeCopyPackLines().flatMap((line) => {
-      const template = templateFromMeta(line.key, line.meta);
-      return template ? [template] : [];
-    });
-    packTemplates = { version, list, byId: new Map(list.map((template) => [template.id, template])) };
+  if (packTemplates.version === version) return;
+  const list = activeCopyPackLines().flatMap((line) => {
+    const template = templateFromMeta(line.key, line.meta);
+    return template ? [template] : [];
+  });
+  let byTypeFamily: ReadonlyMap<string, readonly NotificationTemplate[]> = BY_TYPE_FAMILY;
+  let byFamilyKeys: ReadonlyMap<TemplateFamily, ReadonlySet<string>> = BY_FAMILY_KEYS;
+  if (list.length > 0) {
+    const merged = new Map<string, NotificationTemplate[]>();
+    for (const [key, bucket] of BY_TYPE_FAMILY) merged.set(key, [...bucket]);
+    const mergedKeys = new Map<TemplateFamily, Set<string>>();
+    for (const [family, keys] of BY_FAMILY_KEYS) mergedKeys.set(family, new Set(keys));
+    for (const template of list) {
+      const key = `${template.type}|${template.family}`;
+      const bucket = merged.get(key);
+      if (bucket) bucket.push(template);
+      else merged.set(key, [template]);
+      let set = mergedKeys.get(template.family);
+      if (!set) {
+        set = new Set<string>();
+        mergedKeys.set(template.family, set);
+      }
+      set.add(template.key);
+    }
+    byTypeFamily = merged;
+    byFamilyKeys = mergedKeys;
   }
-  return packTemplates.list.length === 0 ? NOTIFICATION_TEMPLATES : [...NOTIFICATION_TEMPLATES, ...packTemplates.list];
+  packTemplates = {
+    version,
+    list,
+    byId: new Map(list.map((template) => [template.id, template])),
+    byTypeFamily,
+    byFamilyKeys,
+  };
 }
+
+function familyTemplates(type: NotificationType, family: TemplateFamily | undefined): readonly NotificationTemplate[] {
+  syncPackTemplates();
+  const name = family ?? TYPE_FAMILY[type];
+  return packTemplates.byTypeFamily.get(`${type}|${name}`) ?? [];
+}
+
+function familyKeySet(family: TemplateFamily): ReadonlySet<string> {
+  syncPackTemplates();
+  return packTemplates.byFamilyKeys.get(family) ?? EMPTY_KEYS;
+}
+
+const EMPTY_KEYS: ReadonlySet<string> = new Set();
 
 export function templateById(id: string): NotificationTemplate | undefined {
   const bundled = BY_ID.get(id);
   if (bundled) return bundled;
-  allTemplates();
+  syncPackTemplates();
   return packTemplates.byId.get(id);
 }
 
@@ -567,15 +641,12 @@ function eligiblePool(
   family: TemplateFamily | undefined,
   vars: TemplateVars,
 ): NotificationTemplate[] {
-  const name = family ?? TYPE_FAMILY[type];
-  return allTemplates().filter(
-    (template) => template.type === type && template.family === name && eligible(template, vars),
-  );
+  return familyTemplates(type, family).filter((template) => eligible(template, vars));
 }
 
 /** Whether a slot of this type and family has a line it can stand behind with these values. */
 export function hasTemplate(type: NotificationType, family: TemplateFamily | undefined, vars: TemplateVars): boolean {
-  return eligiblePool(type, family, vars).length > 0;
+  return familyTemplates(type, family).some((template) => eligible(template, vars));
 }
 
 /**
@@ -631,9 +702,7 @@ export function chooseTemplate(input: {
   }));
   const stats = statsByKey(input.stats);
   const familyName = input.family ?? TYPE_FAMILY[input.type];
-  const familyKeys = new Set(
-    allTemplates().filter((template) => template.family === familyName).map((template) => template.key),
-  );
+  const familyKeys = familyKeySet(familyName);
   return selectLine({
     candidates: pool,
     keyOf: (template) => template.key,

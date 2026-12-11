@@ -2,7 +2,7 @@
  * Shared inputs for the widget timeline and copy tests: a fixed UTC+3 clock (Asia/Riyadh has no
  * daylight saving), synthetic habit days and a WidgetBuildInput with the engagement defaults.
  */
-import { addDays, type LocalDate } from "@/lib/habit/dates";
+import { civilFromDays, parseDateDays, type LocalDate } from "@/lib/habit/dates";
 import type { DayStatus, HabitDay, HabitPause } from "@/lib/habit/types";
 import type { DayClock } from "@/lib/notifications/clock";
 import type { ReminderAnchor } from "@/lib/notifications/types";
@@ -37,7 +37,9 @@ export function prayerTimes(date: LocalDate): DayPrayerTimes {
 
 export function days(status: DayStatus, from: LocalDate, to: LocalDate, fullMet = false): HabitDay[] {
   const list: HabitDay[] = [];
-  for (let date = from; date <= to; date = addDays(date, 1)) list.push({ localDate: date, status, fullMet });
+  for (let z = parseDateDays(from), end = parseDateDays(to); z <= end; z += 1) {
+    list.push({ localDate: civilFromDays(z), status, fullMet });
+  }
   return list;
 }
 

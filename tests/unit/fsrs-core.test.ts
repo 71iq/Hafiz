@@ -94,9 +94,8 @@ describe("FSRS deck defaults", () => {
 });
 
 describe("review transition", () => {
-  it.each<Grade>([Rating.Again, Rating.Hard, Rating.Good, Rating.Easy])(
-    "maps rating %s to the persisted card and review record without mutating input",
-    (rating) => {
+  it("maps every rating to the persisted card and review record without mutating input", () => {
+    for (const rating of [Rating.Again, Rating.Hard, Rating.Good, Rating.Easy] as Grade[]) {
       const source = makeStudyCard();
       const policy = makePolicy({ enableFuzz: false });
       const transition = calculateReviewTransition({ card: source, rating, reviewedAt: REVIEWED_AT, reviewPolicy: policy });
@@ -142,38 +141,40 @@ describe("review transition", () => {
         reviewedAt: REVIEWED_AT.toISOString(),
       });
       expect(source).toEqual(makeStudyCard());
-    },
-  );
-
-  it.each<[string, SchedulerStep[], number, boolean]>([
-    ["supplied deck policy", ["7m"], 7 * 60_000, true],
-    ["within learn-ahead window", ["1m", "10m"], 60_000, true],
-    ["hours out of session", ["6h", "1d"], 6 * 3_600_000, false],
-  ])("handles learning-step scheduling (%s)", (_label, learningSteps, deltaMs, requeue) => {
-    const t = calculateReviewTransition({
-      card: makeStudyCard(NEW_CARD_FIELDS),
-      rating: Rating.Again,
-      reviewedAt: REVIEWED_AT,
-      reviewPolicy: makePolicy({ enableFuzz: false, learningSteps }),
-    });
-    expect(new Date(t.updatedCard.due).getTime() - REVIEWED_AT.getTime()).toBe(deltaMs);
-    if (requeue) expect(t.updatedCard.due <= reviewDueCutoff(REVIEWED_AT)).toBe(true);
-    expect(t.shouldRequeueInSession).toBe(requeue);
+    }
   });
 
-  it.each<[Partial<StudyCardRow>, boolean]>([
-    [{ suspended_at: "2026-08-29T09:15:00.000Z" }, false],
-    [{ buried_until: "2026-08-31T09:15:00.000Z" }, false],
-    [{ deleted_at: "2026-08-29T09:15:00.000Z" }, false],
-    [{ buried_until: "2026-08-30T09:14:59.000Z" }, true],
-  ])("requeue eligibility for status %j is %s", (status, expected) => {
-    const t = calculateReviewTransition({
-      card: makeStudyCard({ ...NEW_CARD_FIELDS, ...status }),
-      rating: Rating.Again,
-      reviewedAt: REVIEWED_AT,
-      reviewPolicy: makePolicy({ enableFuzz: false, learningSteps: ["1m", "10m"] }),
-    });
-    expect(t.shouldRequeueInSession).toBe(expected);
+  it("handles learning-step scheduling and requeue eligibility across card statuses", () => {
+    for (const [, learningSteps, deltaMs, requeue] of [
+      ["supplied deck policy", ["7m"], 7 * 60_000, true],
+      ["within learn-ahead window", ["1m", "10m"], 60_000, true],
+      ["hours out of session", ["6h", "1d"], 6 * 3_600_000, false],
+    ] as [string, SchedulerStep[], number, boolean][]) {
+      const t = calculateReviewTransition({
+        card: makeStudyCard(NEW_CARD_FIELDS),
+        rating: Rating.Again,
+        reviewedAt: REVIEWED_AT,
+        reviewPolicy: makePolicy({ enableFuzz: false, learningSteps }),
+      });
+      expect(new Date(t.updatedCard.due).getTime() - REVIEWED_AT.getTime()).toBe(deltaMs);
+      if (requeue) expect(t.updatedCard.due <= reviewDueCutoff(REVIEWED_AT)).toBe(true);
+      expect(t.shouldRequeueInSession).toBe(requeue);
+    }
+
+    for (const [status, expected] of [
+      [{ suspended_at: "2026-08-29T09:15:00.000Z" }, false],
+      [{ buried_until: "2026-08-31T09:15:00.000Z" }, false],
+      [{ deleted_at: "2026-08-29T09:15:00.000Z" }, false],
+      [{ buried_until: "2026-08-30T09:14:59.000Z" }, true],
+    ] as [Partial<StudyCardRow>, boolean][]) {
+      const t = calculateReviewTransition({
+        card: makeStudyCard({ ...NEW_CARD_FIELDS, ...status }),
+        rating: Rating.Again,
+        reviewedAt: REVIEWED_AT,
+        reviewPolicy: makePolicy({ enableFuzz: false, learningSteps: ["1m", "10m"] }),
+      });
+      expect(t.shouldRequeueInSession).toBe(expected);
+    }
   });
 
   it("does not requeue after local review day and rejects unknown persisted state", () => {
@@ -229,26 +230,28 @@ describe("review activity counts and streaks", () => {
     );
   });
 
-  it.each<[string[], number]>([
-    [[], 0],
-    [["2026-01-01"], 1],
-    [["2026-01-01", "2026-01-02", "2026-01-03"], 3],
-    [["2026-01-01", "2026-01-03", "2026-01-04", "2026-01-05"], 3],
-    [["2026-01-01", "2026-01-02", "2026-01-04", "2026-01-05"], 2],
-    [["2026-01-03", "2026-01-02", "2026-01-01"], 1],
-    [["2026-01-01", "2026-01-02", "2026-01-02", "2026-01-03"], 2],
-    [["invalid", "2026-01-01", "2026-01-02"], 2],
-    [["2026-01-01", "invalid", "2026-01-02"], 1],
-    [["invalid"], 1],
-    [["2024-02-28", "2024-02-29", "2024-03-01"], 3],
-    [["2025-12-31", "2026-01-01"], 2],
-    [["2026-03-28", "2026-03-29", "2026-03-30", "2026-03-31"], 4],
-    [["2026-10-24", "2026-10-25", "2026-10-26", "2026-10-27"], 4],
-  ])("longest streak for %j is %s without mutating input", (keys, expected) => {
-    const original = [...keys];
-    Object.freeze(keys);
-    expect(calculateLongestStreak(keys)).toBe(expected);
-    expect(keys).toEqual(original);
+  it("computes longest streak across gaps, duplicates, invalid keys, leap days, year/DST boundaries without mutating input", () => {
+    for (const [keys, expected] of [
+      [[], 0],
+      [["2026-01-01"], 1],
+      [["2026-01-01", "2026-01-02", "2026-01-03"], 3],
+      [["2026-01-01", "2026-01-03", "2026-01-04", "2026-01-05"], 3],
+      [["2026-01-01", "2026-01-02", "2026-01-04", "2026-01-05"], 2],
+      [["2026-01-03", "2026-01-02", "2026-01-01"], 1],
+      [["2026-01-01", "2026-01-02", "2026-01-02", "2026-01-03"], 2],
+      [["invalid", "2026-01-01", "2026-01-02"], 2],
+      [["2026-01-01", "invalid", "2026-01-02"], 1],
+      [["invalid"], 1],
+      [["2024-02-28", "2024-02-29", "2024-03-01"], 3],
+      [["2025-12-31", "2026-01-01"], 2],
+      [["2026-03-28", "2026-03-29", "2026-03-30", "2026-03-31"], 4],
+      [["2026-10-24", "2026-10-25", "2026-10-26", "2026-10-27"], 4],
+    ] as [string[], number][]) {
+      const original = [...keys];
+      Object.freeze(keys);
+      expect(calculateLongestStreak(keys)).toBe(expected);
+      expect(keys).toEqual(original);
+    }
   });
 
   it("matches an independent longest-run oracle for arbitrary January gaps", () => {
@@ -333,16 +336,18 @@ describe("review step-text codec and strict validation", () => {
     expect(sample).toEqual(["1m", "2h"]);
   });
 
-  it.each<[string, SchedulerStep[]]>([
-    ["", []], ["  ", []], ["1m, bad, 2h", ["1m", "2h"]], ["1m 2h", ["1m", "2h"]],
-    [" 1 M ، 2 H ", ["1m", "2h"]], ["١ دقيقة، ٢ ساعات، ٣ أيام", ["1m", "2h", "3d"]],
-    ["۱ ساعة، ۲ دقائق", ["1h", "2m"]], ["1.5h", ["1.5h"]], ["bad, nope", ["10m", "1d"]],
-    ["-1m, .5h, 2s", ["10m", "1d"]], ["1 دقيقة 2 ساعات", ["10m", "1d"]],
-    ["دقيقتان، ساعتان، يومان", ["2m", "2h", "2d"]], ["دقيقتين، ٢ ساعتين، يومين", ["2m", "2h", "2d"]],
-    ["دقيقتان ساعتان", ["2m", "2h"]],
-  ])("parses %j leniently", (input, expected) => {
-    expect(parseStepText(input, fallback)).toEqual(expected);
-    expect(fallback).toEqual(["10m", "1d"]);
+  it("parses English, Arabic, Persian, dual-form, and invalid step inputs leniently without mutating fallback", () => {
+    for (const [input, expected] of [
+      ["", []], ["  ", []], ["1m, bad, 2h", ["1m", "2h"]], ["1m 2h", ["1m", "2h"]],
+      [" 1 M ، 2 H ", ["1m", "2h"]], ["١ دقيقة، ٢ ساعات، ٣ أيام", ["1m", "2h", "3d"]],
+      ["۱ ساعة، ۲ دقائق", ["1h", "2m"]], ["1.5h", ["1.5h"]], ["bad, nope", ["10m", "1d"]],
+      ["-1m, .5h, 2s", ["10m", "1d"]], ["1 دقيقة 2 ساعات", ["10m", "1d"]],
+      ["دقيقتان، ساعتان، يومان", ["2m", "2h", "2d"]], ["دقيقتين، ٢ ساعتين، يومين", ["2m", "2h", "2d"]],
+      ["دقيقتان ساعتان", ["2m", "2h"]],
+    ] as [string, SchedulerStep[]][]) {
+      expect(parseStepText(input, fallback)).toEqual(expected);
+      expect(fallback).toEqual(["10m", "1d"]);
+    }
   });
 
   it("validates step text strictly for the settings editor", () => {

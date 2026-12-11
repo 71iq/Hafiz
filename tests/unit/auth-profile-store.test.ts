@@ -131,7 +131,7 @@ const finish = (pending: ReturnType<typeof deferred<ProfileResponse>>, outcome: 
 const transitions: Transition[] = ["switch", "signout", "same-id-login", "away-and-back"];
 const actions: Action[] = ["fetchProfile", "ensureProfile"];
 
-beforeEach(() => {
+function resetAuthFixture() {
   activate(null, null);
   mockReads.length = 0;
   mockInserts.length = 0;
@@ -142,6 +142,10 @@ beforeEach(() => {
   mockAuthError = null;
   jest.clearAllMocks();
   useAuthStore.setState({ isLoading: false, isInitialized: false, error: null });
+}
+
+beforeEach(() => {
+  resetAuthFixture();
   jest.spyOn(console, "warn").mockImplementation(() => undefined);
 });
 afterEach(() => {
@@ -166,101 +170,109 @@ describe("profile read & ensure ownership", () => {
     return current;
   }
 
-  it.each(actions)("does not request %s without a user", async (action) => {
-    await useAuthStore.getState()[action]();
-    expect(mockFrom).not.toHaveBeenCalled();
+  it("does not request fetchProfile or ensureProfile without a user", async () => {
+    for (const action of actions) {
+      resetAuthFixture();
+      await useAuthStore.getState()[action]();
+      expect(mockFrom).not.toHaveBeenCalled();
+    }
   });
 
-  it.each(
-    actions.flatMap((action) =>
-      transitions.flatMap((kind) => ["success", "error", "rejection"].map((outcome) => ({ action, kind, outcome }))),
-    ),
-  )("ignores late $action $outcome after $kind", async ({ action, kind, outcome }) => {
-    const original = simpleSession("a"),
-      pending = deferred<ProfileResponse>();
-    activate(original, profile("a"));
-    mockReads.push(pending.promise);
-    const work = useAuthStore.getState()[action]();
-    const expected = await moveOwner(kind, original);
-    finish(pending, outcome);
-    expect(await work).toBe(action === "ensureProfile" ? null : undefined);
-    expect(useAuthStore.getState().profile).toBe(expected);
-    expect(console.warn).not.toHaveBeenCalled();
-    expect(mockInsert).not.toHaveBeenCalled();
+  it("ignores late fetchProfile/ensureProfile outcomes across all owner transitions", async () => {
+    for (const action of actions) {
+      for (const kind of transitions) {
+        for (const outcome of ["success", "error", "rejection"]) {
+          resetAuthFixture();
+          const original = simpleSession("a"),
+            pending = deferred<ProfileResponse>();
+          activate(original, profile("a"));
+          mockReads.push(pending.promise);
+          const work = useAuthStore.getState()[action]();
+          const expected = await moveOwner(kind, original);
+          finish(pending, outcome);
+          expect(await work).toBe(action === "ensureProfile" ? null : undefined);
+          expect(useAuthStore.getState().profile).toBe(expected);
+          expect(console.warn).not.toHaveBeenCalled();
+          expect(mockInsert).not.toHaveBeenCalled();
+        }
+      }
+    }
   });
 
-  it.each(transitions)("does not insert after a missing lookup becomes stale via %s", async (kind) => {
-    const original = simpleSession("a"),
-      pending = deferred<ProfileResponse>();
-    activate(original, profile("a"));
-    mockReads.push(pending.promise);
-    const work = useAuthStore.getState().ensureProfile();
-    const expected = await moveOwner(kind, original);
-    pending.resolve({ data: null, error: null });
-    expect(await work).toBeNull();
-    expect(mockInsert).not.toHaveBeenCalled();
-    expect(useAuthStore.getState().profile).toBe(expected);
-  });
-
-  it.each(transitions.flatMap((kind) => ["success", "error", "rejection"].map((outcome) => ({ kind, outcome }))))(
-    "ignores an already-issued insert $outcome after $kind",
-    async ({ kind, outcome }) => {
+  it("does not insert after stale missing lookup and ignores already-issued insert outcomes across transitions", async () => {
+    for (const kind of transitions) {
+      resetAuthFixture();
       const original = simpleSession("a"),
         pending = deferred<ProfileResponse>();
       activate(original, profile("a"));
-      mockReads.push(Promise.resolve({ data: null, error: null }));
-      mockInserts.push(pending.promise);
+      mockReads.push(pending.promise);
       const work = useAuthStore.getState().ensureProfile();
-      await Promise.resolve();
-      expect(mockInsert).toHaveBeenCalledTimes(1);
       const expected = await moveOwner(kind, original);
-      finish(pending, outcome);
+      pending.resolve({ data: null, error: null });
       expect(await work).toBeNull();
+      expect(mockInsert).not.toHaveBeenCalled();
       expect(useAuthStore.getState().profile).toBe(expected);
-      expect(console.warn).not.toHaveBeenCalled();
-    },
-  );
+    }
 
-  it.each(actions)("publishes current-owner %s success and rejects wrong-owner reads", async (action) => {
-    activate(simpleSession("a"), null);
-    const current = profile("a", "loaded-a");
-    mockReads.push(Promise.resolve({ data: current, error: null }));
-    expect(await useAuthStore.getState()[action]()).toBe(action === "ensureProfile" ? current : undefined);
-    expect(useAuthStore.getState().profile).toBe(current);
-    expect(mockEq).toHaveBeenCalledWith("id", "a");
-    expect(mockInsert).not.toHaveBeenCalled();
-
-    activate(simpleSession("a"), null);
-    const wrong = profile("b", "wrong-b"),
-      observed: Array<Profile | null> = [];
-    const unsubscribe = useAuthStore.subscribe((s) => observed.push(s.profile));
-    mockReads.push(Promise.resolve({ data: wrong, error: null }));
-    const res = await useAuthStore.getState()[action]();
-    unsubscribe();
-    expect(res).toBe(action === "ensureProfile" ? useAuthStore.getState().profile : undefined);
-    expect(useAuthStore.getState().profile?.id).toBe("a");
-    expect(observed).not.toContain(wrong);
-    expect(mockInsert).not.toHaveBeenCalled();
+    for (const kind of transitions) {
+      for (const outcome of ["success", "error", "rejection"]) {
+        resetAuthFixture();
+        const original = simpleSession("a"),
+          pending = deferred<ProfileResponse>();
+        activate(original, profile("a"));
+        mockReads.push(Promise.resolve({ data: null, error: null }));
+        mockInserts.push(pending.promise);
+        const work = useAuthStore.getState().ensureProfile();
+        await Promise.resolve();
+        expect(mockInsert).toHaveBeenCalledTimes(1);
+        const expected = await moveOwner(kind, original);
+        finish(pending, outcome);
+        expect(await work).toBeNull();
+        expect(useAuthStore.getState().profile).toBe(expected);
+        expect(console.warn).not.toHaveBeenCalled();
+      }
+    }
   });
 
-  it.each(actions.flatMap((action) => ["error", "rejection"].map((outcome) => ({ action, outcome }))))(
-    "retains current-owner $action $outcome fallback and warning",
-    async ({ action, outcome }) => {
+  it("publishes current-owner reads, rejects wrong-owner reads, and retains fallback behavior on read/insert outcomes", async () => {
+    for (const action of actions) {
+      resetAuthFixture();
       activate(simpleSession("a"), null);
-      const pending = deferred<ProfileResponse>();
-      mockReads.push(pending.promise);
-      const work = useAuthStore.getState()[action]();
-      finish(pending, outcome);
-      const result = await work;
-      expect(useAuthStore.getState().profile).toEqual(fallbackProfile("a"));
-      expect(result).toBe(action === "ensureProfile" ? useAuthStore.getState().profile : undefined);
-      expect(console.warn).toHaveBeenCalledTimes(1);
-    },
-  );
+      const current = profile("a", "loaded-a");
+      mockReads.push(Promise.resolve({ data: current, error: null }));
+      expect(await useAuthStore.getState()[action]()).toBe(action === "ensureProfile" ? current : undefined);
+      expect(useAuthStore.getState().profile).toBe(current);
+      expect(mockEq).toHaveBeenCalledWith("id", "a");
+      expect(mockInsert).not.toHaveBeenCalled();
 
-  it.each(["success", "empty", "error", "rejection"])(
-    "retains current-owner ensure insert %s behavior",
-    async (outcome) => {
+      activate(simpleSession("a"), null);
+      const wrong = profile("b", "wrong-b"),
+        observed: Array<Profile | null> = [];
+      const unsubscribe = useAuthStore.subscribe((s) => observed.push(s.profile));
+      mockReads.push(Promise.resolve({ data: wrong, error: null }));
+      const res = await useAuthStore.getState()[action]();
+      unsubscribe();
+      expect(res).toBe(action === "ensureProfile" ? useAuthStore.getState().profile : undefined);
+      expect(useAuthStore.getState().profile?.id).toBe("a");
+      expect(observed).not.toContain(wrong);
+      expect(mockInsert).not.toHaveBeenCalled();
+
+      for (const outcome of ["error", "rejection"]) {
+        resetAuthFixture();
+        activate(simpleSession("a"), null);
+        const pending = deferred<ProfileResponse>();
+        mockReads.push(pending.promise);
+        const work = useAuthStore.getState()[action]();
+        finish(pending, outcome);
+        const result = await work;
+        expect(useAuthStore.getState().profile).toEqual(fallbackProfile("a"));
+        expect(result).toBe(action === "ensureProfile" ? useAuthStore.getState().profile : undefined);
+        expect(console.warn).toHaveBeenCalledTimes(1);
+      }
+    }
+
+    for (const outcome of ["success", "empty", "error", "rejection"]) {
+      resetAuthFixture();
       activate(simpleSession("a"), null);
       mockReads.push(Promise.resolve({ data: null, error: null }));
       const pending = deferred<ProfileResponse>();
@@ -272,8 +284,8 @@ describe("profile read & ensure ownership", () => {
       expect(result).toEqual(outcome === "success" ? profile("a", "old-a") : fallbackProfile("a"));
       expect(useAuthStore.getState().profile).toBe(result);
       expect(mockInsert).toHaveBeenCalledWith({ id: "a", username: "user_a", display_name: null });
-    },
-  );
+    }
+  });
 
   it("handles empty fetch, wrong-owner insert, and out-of-order auth notifications", async () => {
     activate(simpleSession("a"), profile("a"));
@@ -354,28 +366,29 @@ describe("profile read & ensure ownership", () => {
     expect(useAuthStore.getState().profile).toBe(refreshed);
   });
 
-  it.each(
-    actions.flatMap((action) => ["success", "empty", "error", "rejection"].map((outcome) => ({ action, outcome }))),
-  )("retains newer same-owner profile through $action $outcome", async ({ action, outcome }) => {
-    activate(simpleSession("a"), profile("a"));
-    const pending = deferred<ProfileResponse>();
-    mockReads.push(pending.promise);
-    if (action === "ensureProfile" && outcome === "empty")
-      mockInserts.push(Promise.resolve({ data: profile("a", "inserted"), error: null }));
-    const work = useAuthStore.getState()[action]();
-    const newer = { ...profile("a", "newer"), country: "JO", bio: null };
-    useAuthStore.setState({ profile: newer });
-    finish(pending, outcome);
-    const result = await work;
-    expect(useAuthStore.getState().profile).toBe(newer);
-    expect(result).toBe(action === "ensureProfile" ? newer : undefined);
-    expect(console.warn).toHaveBeenCalledTimes(outcome === "error" || outcome === "rejection" ? 1 : 0);
-    expect(mockInsert).toHaveBeenCalledTimes(action === "ensureProfile" && outcome === "empty" ? 1 : 0);
-  });
+  it("retains newer same-owner profile through read and already-issued insert outcomes", async () => {
+    for (const action of actions) {
+      for (const outcome of ["success", "empty", "error", "rejection"]) {
+        resetAuthFixture();
+        activate(simpleSession("a"), profile("a"));
+        const pending = deferred<ProfileResponse>();
+        mockReads.push(pending.promise);
+        if (action === "ensureProfile" && outcome === "empty")
+          mockInserts.push(Promise.resolve({ data: profile("a", "inserted"), error: null }));
+        const work = useAuthStore.getState()[action]();
+        const newer = { ...profile("a", "newer"), country: "JO", bio: null };
+        useAuthStore.setState({ profile: newer });
+        finish(pending, outcome);
+        const result = await work;
+        expect(useAuthStore.getState().profile).toBe(newer);
+        expect(result).toBe(action === "ensureProfile" ? newer : undefined);
+        expect(console.warn).toHaveBeenCalledTimes(outcome === "error" || outcome === "rejection" ? 1 : 0);
+        expect(mockInsert).toHaveBeenCalledTimes(action === "ensureProfile" && outcome === "empty" ? 1 : 0);
+      }
+    }
 
-  it.each(["success", "empty", "error", "rejection"])(
-    "retains newer profile through already-issued insert %s",
-    async (outcome) => {
+    for (const outcome of ["success", "empty", "error", "rejection"]) {
+      resetAuthFixture();
       activate(simpleSession("a"), null);
       mockReads.push(Promise.resolve({ data: null, error: null }));
       const pending = deferred<ProfileResponse>();
@@ -388,8 +401,8 @@ describe("profile read & ensure ownership", () => {
       finish(pending, outcome);
       expect(await work).toBe(newer);
       expect(useAuthStore.getState().profile).toBe(newer);
-    },
-  );
+    }
+  });
 
   it.each([
     ["completed", () => emitSyncCompleted({ pushed: 1, pulled: 0 })],
@@ -440,9 +453,11 @@ describe("atomic profile ownership across auth transitions", () => {
       .result.then((r) => (r.status === "completed" ? r.value : undefined));
   }
 
-  it.each(routes.flatMap((route) => cases.map((kind) => ({ route, kind }))))(
-    "publishes atomic profile ownership through $route for $kind",
-    async ({ route, kind }) => {
+  it.each(routes)("publishes atomic profile ownership through %s across all transition cases", async (route) => {
+    for (const kind of cases) {
+      resetAuthFixture();
+      pendingProfile = deferred<ProfileResponse>();
+      mockDefaultRead = () => pendingProfile.promise;
       if (route === "notification") await useAuthStore.getState().initialize();
       const previous = kind === "no-profile" ? null : Object.freeze(profile(kind === "mismatched-profile" ? "z" : "a"));
       activate(kind === "anonymous-stale" ? null : simpleSession("a"), previous);
@@ -469,8 +484,8 @@ describe("atomic profile ownership across auth transitions", () => {
       } finally {
         unsub();
       }
-    },
-  );
+    }
+  });
 
   it("handles atomic signed-out notification, queued signout ordering, and immediate local signout", async () => {
     await useAuthStore.getState().initialize();
@@ -571,37 +586,40 @@ describe("profile update ownership", () => {
     return current;
   }
 
-  it.each(transitions.flatMap((kind) => ["success", "error", "rejection"].map((outcome) => ({ kind, outcome }))))(
-    "ignores issued profile update $outcome after $kind",
-    async ({ kind, outcome }) => {
+  it("ignores issued profile update outcomes and skips dispatch after stale ensure across transitions", async () => {
+    for (const kind of transitions) {
+      for (const outcome of ["success", "error", "rejection"]) {
+        resetAuthFixture();
+        const original = jwtSession("a"),
+          pending = deferred<ProfileResponse>();
+        activate(original, profile(uid("a")));
+        mockReads.push(Promise.resolve({ data: profile(uid("a")), error: null }));
+        mockUpdates.push(pending.promise);
+        const work = useAuthStore.getState().updateProfile({ displayName: "changed-a" });
+        await flush();
+        expect(mockUpdate).toHaveBeenCalledTimes(1);
+        const expected = moveOwner(kind, original);
+        useAuthStore.setState({ isLoading: true, error: "current-owner-status" });
+        finish(pending, outcome, uid("a"));
+        expect(await work).toEqual({ status: "superseded" });
+        expect(useAuthStore.getState()).toMatchObject({ profile: expected, isLoading: true, error: "current-owner-status" });
+      }
+    }
+
+    for (const kind of transitions) {
+      resetAuthFixture();
       const original = jwtSession("a"),
         pending = deferred<ProfileResponse>();
       activate(original, profile(uid("a")));
-      mockReads.push(Promise.resolve({ data: profile(uid("a")), error: null }));
-      mockUpdates.push(pending.promise);
+      mockReads.push(pending.promise);
       const work = useAuthStore.getState().updateProfile({ displayName: "changed-a" });
       await flush();
-      expect(mockUpdate).toHaveBeenCalledTimes(1);
-      const expected = moveOwner(kind, original);
-      useAuthStore.setState({ isLoading: true, error: "current-owner-status" });
-      finish(pending, outcome, uid("a"));
+      expect(mockFrom).toHaveBeenCalledTimes(1);
+      moveOwner(kind, original);
+      finish(pending, "success", uid("a"));
       expect(await work).toEqual({ status: "superseded" });
-      expect(useAuthStore.getState()).toMatchObject({ profile: expected, isLoading: true, error: "current-owner-status" });
-    },
-  );
-
-  it.each(transitions)("does not dispatch profile update after stale ensure via %s", async (kind) => {
-    const original = jwtSession("a"),
-      pending = deferred<ProfileResponse>();
-    activate(original, profile(uid("a")));
-    mockReads.push(pending.promise);
-    const work = useAuthStore.getState().updateProfile({ displayName: "changed-a" });
-    await flush();
-    expect(mockFrom).toHaveBeenCalledTimes(1);
-    moveOwner(kind, original);
-    finish(pending, "success", uid("a"));
-    expect(await work).toEqual({ status: "superseded" });
-    expect(mockUpdate).not.toHaveBeenCalled();
+      expect(mockUpdate).not.toHaveBeenCalled();
+    }
   });
 
   it.each(["ensure", "update"] as const)(

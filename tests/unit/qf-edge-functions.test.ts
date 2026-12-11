@@ -1,6 +1,3 @@
-/**
- * @jest-environment node
- */
 import vm from "node:vm";
 import ts from "typescript";
 import { decryptStoredToken, encodeBase64, encrypt, importEncryptionKey } from "@/supabase/functions/qf-user/token-crypto";

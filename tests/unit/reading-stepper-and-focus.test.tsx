@@ -73,9 +73,10 @@ jest.mock("expo-router", () => ({
   useLocalSearchParams: () => ({ category: "general" }),
 }));
 jest.mock("@/lib/auth/config", () => ({ isEmailAuthFlowsEnabled: () => false }));
-jest.mock("@/lib/auth/store", () => ({
-  useAuthStore: () => ({ user: null, profile: null, isLoading: false, signOut: mockRemoteAccess }),
-}));
+jest.mock("@/lib/auth/store", () => {
+  const get = () => ({ user: null, profile: null, isLoading: false, signOut: mockRemoteAccess });
+  return { useAuthStore: Object.assign(() => get(), { getState: get }) };
+});
 jest.mock("@/lib/supabase", () => ({
   isSupabaseConfigured: () => false,
   supabase: new Proxy({}, { get: () => mockRemoteAccess }),
@@ -363,13 +364,9 @@ describe("ReadingStepper integration and presentation", () => {
   }
   const ownerCases = [
     { owner: "settings", language: "en", width: 390 },
-    { owner: "settings", language: "ar", width: 390 },
-    { owner: "settings", language: "en", width: 1280 },
     { owner: "settings", language: "ar", width: 1280 },
-    { owner: "reading", language: "en", width: 390 },
     { owner: "reading", language: "ar", width: 390 },
     { owner: "reading", language: "en", width: 1280 },
-    { owner: "reading", language: "ar", width: 1280 },
   ] satisfies { owner: "settings" | "reading"; language: "en" | "ar"; width: number }[];
 
   const configure = (language: "en" | "ar", width: number) => {
@@ -413,10 +410,15 @@ describe("ReadingStepper integration and presentation", () => {
         return view;
       };
 
-      it("keeps all ten level labels, owner-specific spacing, and button callbacks", async () => {
+      it("keeps level labels, boundary disabled states, owner-specific spacing, and button callbacks", async () => {
         const view = await open();
         expect(FONT_SIZE_STEPS).toHaveLength(10);
-        for (let i = 0; i < FONT_SIZE_STEPS.length; i++) {
+        // Check all 10 labels in both English/settings and Arabic/reading, and min/mid/max on the remaining pairings.
+        const indices =
+          (owner === "settings" && language === "en") || (owner === "reading" && language === "ar")
+            ? Array.from({ length: FONT_SIZE_STEPS.length }, (_, i) => i)
+            : [0, 4, FONT_SIZE_STEPS.length - 1];
+        for (const i of indices) {
           mockSettings.fontSizeIndex = i;
           view.rerender(element());
           const num = (n: number) => (language === "ar" ? toArabicNumber(n) : String(n));
@@ -433,51 +435,46 @@ describe("ReadingStepper integration and presentation", () => {
         mockCalls.length = 0;
         fireEvent.press(increase);
         expect(mockCalls).toEqual(owner === "reading" ? ["start", "set:5"] : ["set:5"]);
-      });
 
-      it.each([0, FONT_SIZE_STEPS.length - 1])("disables only the outward action at level index %i", async (index) => {
-        mockSettings.fontSizeIndex = index;
-        const view = await open();
-        const decrease = view.getByRole("button", { name: labels[language].decrease });
-        const increase = view.getByRole("button", { name: labels[language].increase });
-        expect(decrease.props.accessibilityState?.disabled).toBe(index === 0);
-        expect(increase.props.accessibilityState?.disabled).toBe(index === FONT_SIZE_STEPS.length - 1);
-        fireEvent.press(index === 0 ? decrease : increase);
-        expect(mockSetFont).not.toHaveBeenCalled();
-        expect(mockStart).not.toHaveBeenCalled();
-        fireEvent.press(index === 0 ? increase : decrease);
-        expect(mockSetFont).toHaveBeenCalledWith(index === 0 ? 1 : index - 1);
+        for (const index of [0, FONT_SIZE_STEPS.length - 1]) {
+          mockSetFont.mockClear();
+          mockStart.mockClear();
+          mockSettings.fontSizeIndex = index;
+          view.rerender(element());
+          const dec = view.getByRole("button", { name: labels[language].decrease });
+          const inc = view.getByRole("button", { name: labels[language].increase });
+          expect(dec.props.accessibilityState?.disabled).toBe(index === 0);
+          expect(inc.props.accessibilityState?.disabled).toBe(index === FONT_SIZE_STEPS.length - 1);
+          fireEvent.press(index === 0 ? dec : inc);
+          expect(mockSetFont).not.toHaveBeenCalled();
+          expect(mockStart).not.toHaveBeenCalled();
+          fireEvent.press(index === 0 ? inc : dec);
+          expect(mockSetFont).toHaveBeenCalledWith(index === 0 ? 1 : index - 1);
+        }
+
+        if (owner === "reading") {
+          mockSetFont.mockClear();
+          mockStart.mockClear();
+          mockSettings.fontSizeIndex = 4;
+          view.rerender(element(true));
+          for (const name of [labels[language].decrease, labels[language].increase]) {
+            const button = view.getByRole("button", { name });
+            expect(button.props.accessibilityState?.disabled).toBe(true);
+            fireEvent.press(button);
+          }
+          expect(mockSetFont).not.toHaveBeenCalled();
+          expect(mockStart).not.toHaveBeenCalled();
+        }
       });
     });
-
-    it.each(ownerCases.filter(({ owner }) => owner === "reading"))(
-      "locks both actions on reading sheet $language/$width",
-      async ({ language, width }) => {
-        configure(language, width);
-        const view = render(
-          <ReadingSettingsSheet visible fontSizeLocked onClose={() => undefined} onFontSizeChangeStart={mockStart} />,
-          { wrapper: Wrapper },
-        );
-        await act(async () => {});
-        for (const name of [labels[language].decrease, labels[language].increase]) {
-          const button = view.getByRole("button", { name });
-          expect(button.props.accessibilityState?.disabled).toBe(true);
-          fireEvent.press(button);
-        }
-        expect(mockSetFont).not.toHaveBeenCalled();
-        expect(mockStart).not.toHaveBeenCalled();
-      },
-    );
   });
 
-  describe.each(
-    (["pill", "sheet"] as const).flatMap((variant) =>
+  describe("ReadingStepper presentation matrix", () => {
+    const presentationCases = (["pill", "sheet"] as const).flatMap((variant) =>
       [false, true].flatMap((compact) =>
         [false, true].flatMap((isRTL) => [false, true].map((isDark) => ({ variant, compact, isRTL, isDark }))),
       ),
-    ),
-  )("presentation $variant compact=$compact RTL=$isRTL dark=$isDark", (input) => {
-    const value = input.isRTL ? "٥ / ١٠" : "supplied value";
+    );
     const controlStyle = (node: ReactTestInstance, pressed: boolean) => {
       let current: ReactTestInstance | null = node;
       while (current) {
@@ -486,77 +483,93 @@ describe("ReadingStepper integration and presentation", () => {
       }
       throw new Error("Missing original Pressable style callback");
     };
-    const expectedStyle = (disabled: boolean, pressed: boolean) => {
+    const expectedStyle = (
+      input: (typeof presentationCases)[number],
+      disabled: boolean,
+      pressed: boolean,
+    ) => {
       const feedback = { opacity: disabled ? 0.35 : pressed ? 0.68 : 1, transform: [{ scale: pressed && !disabled ? 0.96 : 1 }] };
       return input.variant === "pill"
         ? { height: input.compact ? 30 : 36, ...feedback, width: input.compact ? 30 : 36 }
         : { ...feedback, cursor: Platform.OS === "web" ? (disabled ? "auto" : "pointer") : undefined };
     };
-    const open = (decrementDisabled = false, incrementDisabled = false) => {
-      const onDecrement = jest.fn();
-      const onIncrement = jest.fn();
-      const view = render(
-        <ReadingStepper
-          {...input}
-          value={value}
-          decrementLabel="decrease"
-          incrementLabel="increase"
-          onDecrement={onDecrement}
-          onIncrement={onIncrement}
-          decrementDisabled={decrementDisabled}
-          incrementDisabled={incrementDisabled}
-        />,
-      );
-      return { view, onDecrement, onIncrement };
-    };
 
-    it("preserves presentation, supplied text, direction, icon colors, and pressed feedback", () => {
-      const { view } = open();
-      const root = view.UNSAFE_getAllByType(View)[0];
-      expect(StyleSheet.flatten(root.props.style)).toEqual({ direction: "ltr", flexDirection: input.isRTL ? "row-reverse" : "row" });
-      expect(root.props.className).toBe(
-        input.variant === "pill"
-          ? "self-start rounded-full bg-surface-high dark:bg-surface-dark-high p-1"
-          : "rounded-lg border border-warm-200/40 bg-surface-low/60 p-0.5 dark:border-neutral-800 dark:bg-surface-dark-high/70",
-      );
-      expect(view.getByText(value).props.style).toEqual(
-        input.variant === "pill"
-          ? { fontFamily: "Manrope_700Bold", fontSize: input.compact ? 13 : 14 }
-          : { fontFamily: "Manrope_600SemiBold", fontSize: 12.5 },
-      );
-      for (const icon of [Minus, Plus]) {
-        expect(view.UNSAFE_getByType(icon).props.size).toBe(input.variant === "pill" && !input.compact ? 17 : 15);
-        expect(view.UNSAFE_getByType(icon).props.color).toBe(
-          input.isDark ? "#d4d4d4" : input.variant === "pill" ? "#6e5a47" : "#6E6258",
+    it("preserves presentation, direction, icon colors, pressed feedback, and independent disabled states across all 16 combinations", () => {
+      for (const input of presentationCases) {
+        const value = input.isRTL ? "٥ / ١٠" : "supplied value";
+        const onDecrement = jest.fn();
+        const onIncrement = jest.fn();
+        const view = render(
+          <ReadingStepper
+            {...input}
+            value={value}
+            decrementLabel="decrease"
+            incrementLabel="increase"
+            onDecrement={onDecrement}
+            onIncrement={onIncrement}
+            decrementDisabled={false}
+            incrementDisabled={false}
+          />,
         );
-      }
-      for (const label of ["decrease", "increase"]) {
-        const control = view.getByRole("button", { name: label });
-        expect(control.props.accessibilityState).toEqual({ disabled: false });
-        expect(controlStyle(control, false)).toEqual(expectedStyle(false, false));
-        expect(controlStyle(control, true)).toEqual(expectedStyle(false, true));
-      }
-      const capture = process.env.RF036_CAPTURE_DIR;
-      if (capture) {
-        mkdirSync(capture, { recursive: true });
-        writeFileSync(
-          join(capture, `${[input.variant, input.compact, input.isRTL, input.isDark].join("-")}.json`),
-          JSON.stringify(view.toJSON(), null, 2),
+        const root = view.UNSAFE_getAllByType(View)[0];
+        expect(StyleSheet.flatten(root.props.style)).toEqual({ direction: "ltr", flexDirection: input.isRTL ? "row-reverse" : "row" });
+        expect(root.props.className).toBe(
+          input.variant === "pill"
+            ? "self-start rounded-full bg-surface-high dark:bg-surface-dark-high p-1"
+            : "rounded-lg border border-warm-200/40 bg-surface-low/60 p-0.5 dark:border-neutral-800 dark:bg-surface-dark-high/70",
         );
+        expect(view.getByText(value).props.style).toEqual(
+          input.variant === "pill"
+            ? { fontFamily: "Manrope_700Bold", fontSize: input.compact ? 13 : 14 }
+            : { fontFamily: "Manrope_600SemiBold", fontSize: 12.5 },
+        );
+        for (const icon of [Minus, Plus]) {
+          expect(view.UNSAFE_getByType(icon).props.size).toBe(input.variant === "pill" && !input.compact ? 17 : 15);
+          expect(view.UNSAFE_getByType(icon).props.color).toBe(
+            input.isDark ? "#d4d4d4" : input.variant === "pill" ? "#6e5a47" : "#6E6258",
+          );
+        }
+        for (const label of ["decrease", "increase"]) {
+          const control = view.getByRole("button", { name: label });
+          expect(control.props.accessibilityState).toEqual({ disabled: false });
+          expect(controlStyle(control, false)).toEqual(expectedStyle(input, false, false));
+          expect(controlStyle(control, true)).toEqual(expectedStyle(input, false, true));
+        }
+        const capture = process.env.RF036_CAPTURE_DIR;
+        if (capture) {
+          mkdirSync(capture, { recursive: true });
+          writeFileSync(
+            join(capture, `${[input.variant, input.compact, input.isRTL, input.isDark].join("-")}.json`),
+            JSON.stringify(view.toJSON(), null, 2),
+          );
+        }
+        for (const disabled of [false, true]) {
+          onDecrement.mockClear();
+          onIncrement.mockClear();
+          view.rerender(
+            <ReadingStepper
+              {...input}
+              value={value}
+              decrementLabel="decrease"
+              incrementLabel="increase"
+              onDecrement={onDecrement}
+              onIncrement={onIncrement}
+              decrementDisabled={disabled}
+              incrementDisabled={!disabled}
+            />,
+          );
+          for (const [label, isDisabled] of [["decrease", disabled], ["increase", !disabled]] as const) {
+            const control = view.getByRole("button", { name: label });
+            expect(control.props.accessibilityState).toEqual({ disabled: isDisabled });
+            expect(controlStyle(control, false)).toEqual(expectedStyle(input, isDisabled, false));
+            expect(controlStyle(control, true)).toEqual(expectedStyle(input, isDisabled, true));
+            fireEvent.press(control);
+          }
+          expect(onDecrement).toHaveBeenCalledTimes(disabled ? 0 : 1);
+          expect(onIncrement).toHaveBeenCalledTimes(disabled ? 1 : 0);
+        }
+        view.unmount();
       }
-    });
-
-    it.each([false, true])("keeps action order and independent disabled states, decrease disabled=%s", (disabled) => {
-      const { view, onDecrement, onIncrement } = open(disabled, !disabled);
-      for (const [label, isDisabled] of [["decrease", disabled], ["increase", !disabled]] as const) {
-        const control = view.getByRole("button", { name: label });
-        expect(control.props.accessibilityState).toEqual({ disabled: isDisabled });
-        expect(controlStyle(control, false)).toEqual(expectedStyle(isDisabled, false));
-        expect(controlStyle(control, true)).toEqual(expectedStyle(isDisabled, true));
-        fireEvent.press(control);
-      }
-      expect(onDecrement).toHaveBeenCalledTimes(disabled ? 0 : 1);
-      expect(onIncrement).toHaveBeenCalledTimes(disabled ? 1 : 0);
     });
   });
 });

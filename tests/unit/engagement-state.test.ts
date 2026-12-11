@@ -24,7 +24,7 @@ import { eveningSlotAt, fallbackSlotAt, quietNight, sleepAt, type NightInput } f
 import { DEFAULT_ANCHOR } from "@/lib/notifications/types";
 import { createPrayerTimesLookup } from "@/lib/prayer/times";
 import type { StudyStep } from "@/lib/study/resolve";
-import { buildCase, loadFixtures, PLACES } from "@/tests/jest/engagement-lifecycle";
+import { buildCaseOracle, loadFixtures, PLACES } from "@/tests/jest/engagement-lifecycle";
 import { zonedClock } from "@/tests/jest/zoned-clock";
 
 const MINUTE = 60_000;
@@ -67,37 +67,41 @@ describe("2.3 times", () => {
     ),
   );
 
-  it.each(placeCases)("%s", (_name, { zone, location, date, minutes }) => {
-    const zoned = zonedClock(zone);
-    const prayers = createPrayerTimesLookup(location ? { ...location, madhab: "shafi", source: "manual" } : null);
-    const input = baseClockInput({ clock: zoned, prayers, sleepMinutes: minutes });
-    const t = engagementTimes(input, date);
-    const E = zoned.at(addDays(date, 1), 0);
-    expect([t.sleepAt.getTime() > E.getTime(), t.sleepDayAt.getTime()]).toEqual([minutes < 12 * 60, Math.min(t.sleepAt.getTime(), E.getTime())]);
-    expect(t.endsAt).toEqual(E);
-    expect(t.wakeAt.getTime()).toBeGreaterThanOrEqual(t.sleepAt.getTime() + 5 * HOUR);
-    const fajr = prayers(addDays(date, 1))?.fajr;
-    if (fajr) expect(t.wakeAt.getTime()).toBeGreaterThanOrEqual(fajr.getTime() - 30 * MINUTE);
-    expect(quietNight(input, date)).toEqual({ startsAt: t.sleepAt, endsAt: t.wakeAt });
-    const V = t.eveningAt!;
-    expect(V).not.toBeNull();
-    expect(V.getTime()).toBeLessThanOrEqual(t.sleepDayAt.getTime());
-    expect(V.getTime()).toBeLessThanOrEqual(t.bedtimeAt.getTime() - 90 * MINUTE);
-    expect(t.bedtimeAt.getTime()).toBe(t.sleepDayAt.getTime() - 30 * MINUTE);
-    if (prayers(date)) expect(zoned.minutesOf(V)).toBeGreaterThanOrEqual(17 * 60 + 30);
-    else expect(zoned.minutesOf(V)).toBe(21 * 60);
+  it("checks 2.3 times and monotonic phases across all 40 place/solstice/sleep combinations", () => {
+    for (const [_name, { zone, location, date, minutes }] of placeCases) {
+      const zoned = zonedClock(zone);
+      const prayers = createPrayerTimesLookup(location ? { ...location, madhab: "shafi", source: "manual" } : null);
+      const input = baseClockInput({ clock: zoned, prayers, sleepMinutes: minutes });
+      const t = engagementTimes(input, date);
+      const E = zoned.at(addDays(date, 1), 0);
+      expect([t.sleepAt.getTime() > E.getTime(), t.sleepDayAt.getTime()]).toEqual([minutes < 12 * 60, Math.min(t.sleepAt.getTime(), E.getTime())]);
+      expect(t.endsAt).toEqual(E);
+      expect(t.wakeAt.getTime()).toBeGreaterThanOrEqual(t.sleepAt.getTime() + 5 * HOUR);
+      const fajr = prayers(addDays(date, 1))?.fajr;
+      if (fajr) expect(t.wakeAt.getTime()).toBeGreaterThanOrEqual(fajr.getTime() - 30 * MINUTE);
+      expect(quietNight(input, date)).toEqual({ startsAt: t.sleepAt, endsAt: t.wakeAt });
+      const V = t.eveningAt!;
+      expect(V).not.toBeNull();
+      expect(V.getTime()).toBeLessThanOrEqual(t.sleepDayAt.getTime());
+      expect(V.getTime()).toBeLessThanOrEqual(t.bedtimeAt.getTime() - 90 * MINUTE);
+      expect(t.bedtimeAt.getTime()).toBe(t.sleepDayAt.getTime() - 30 * MINUTE);
+      if (prayers(date)) expect(zoned.minutesOf(V)).toBeGreaterThanOrEqual(17 * 60 + 30);
+      else expect(zoned.minutesOf(V)).toBe(21 * 60);
 
-    const order: TodayPhase[] = ["morning", "sitting", "day", "evening", "eager", "last", "rest"];
-    for (const evening of ["streakStake", "gain"] as const) {
-      const twoBefore = t.sleepDayAt.getTime() - 2 * HOUR;
-      expect(eagerStartOf(t, evening).getTime()).toBe(evening === "streakStake" ? Math.min(V.getTime(), twoBefore) : twoBefore);
-      let prev = -1;
-      for (let at = zoned.at(date, 0).getTime(); at < E.getTime(); at += 5 * MINUTE) {
-        const idx = order.indexOf(todayPhase(t, evening, new Date(at)));
-        expect(idx).toBeGreaterThanOrEqual(prev);
-        prev = idx;
+      const order: TodayPhase[] = ["morning", "sitting", "day", "evening", "eager", "last", "rest"];
+      const monoFailures: string[] = [];
+      for (const evening of ["streakStake", "gain"] as const) {
+        const twoBefore = t.sleepDayAt.getTime() - 2 * HOUR;
+        expect(eagerStartOf(t, evening).getTime()).toBe(evening === "streakStake" ? Math.min(V.getTime(), twoBefore) : twoBefore);
+        let prev = -1;
+        for (let at = zoned.at(date, 0).getTime(); at < E.getTime(); at += 5 * MINUTE) {
+          const idx = order.indexOf(todayPhase(t, evening, new Date(at)));
+          if (idx < prev) monoFailures.push(`${_name} ${evening} ${at}: ${idx} < ${prev}`);
+          prev = idx;
+        }
+        expect(todayPhase(t, evening, new Date(t.sleepDayAt.getTime() - MINUTE))).toBe("last");
       }
-      expect(todayPhase(t, evening, new Date(t.sleepDayAt.getTime() - MINUTE))).toBe("last");
+      expect(monoFailures).toEqual([]);
     }
   });
 
@@ -127,7 +131,7 @@ describe("2.3 times", () => {
     expect(stake).toHaveLength(40);
     const checkLiteral = (place: string, sleepTime: string, points: [string, string][]) => {
       const f = stake.find((e) => e.place === place && e.today === "2026-12-21" && e.sleepTime === sleepTime)!;
-      const { oracle, clock: zoned } = buildCase(f);
+      const { oracle, clock: zoned } = buildCaseOracle(f);
       for (const [hhmm, want] of points) {
         const [h, m] = hhmm.split(":").map(Number);
         expect([place, hhmm, oracle.deadlineAt(zoned.at(f.today, h * 60 + m)).escalation]).toEqual([place, hhmm, want]);
@@ -135,24 +139,28 @@ describe("2.3 times", () => {
     };
     checkLiteral("london", "23:00", [["18:10", "steady"], ["18:11", "eager"], ["21:59", "eager"], ["22:00", "ready"], ["22:59", "ready"], ["23:00", "steady"]]);
     checkLiteral("none", "00:30", [["20:59", "steady"], ["21:00", "eager"], ["22:59", "eager"], ["23:00", "ready"], ["23:59", "ready"]]);
+    const failures: string[] = [];
     for (const f of stake) {
-      const { oracle } = buildCase(f);
-      expect(oracle.eveningKind).toBe("streakStake");
+      const { oracle } = buildCaseOracle(f);
+      if (oracle.eveningKind !== "streakStake") failures.push(`${f.id}: eveningKind=${oracle.eveningKind}`);
       const [eager, rday] = [oracle.eagerStart.getTime(), oracle.Rday.getTime()];
       for (let at = eager - 15 * MINUTE; at < oracle.E.getTime(); at += 15 * MINUTE) {
         const dl = oracle.deadlineAt(new Date(at));
         const want = at >= rday ? "steady" : at >= rday - HOUR ? "ready" : at >= eager ? "eager" : "steady";
-        expect([f.id, new Date(at).toISOString(), dl.escalation]).toEqual([f.id, new Date(at).toISOString(), want]);
-        expect(dl.lossWords).toBe(at >= rday - HOUR && at < rday);
+        if (dl.escalation !== want) failures.push(`${f.id} ${new Date(at).toISOString()}: escalation=${dl.escalation}, want=${want}`);
+        if (dl.lossWords !== (at >= rday - HOUR && at < rday)) failures.push(`${f.id} ${new Date(at).toISOString()}: lossWords=${dl.lossWords}`);
       }
     }
     const ordinary = all.filter((f) => f.covers.includes("2.3:nonstake"));
     expect(ordinary).toHaveLength(40);
     for (const f of ordinary) {
-      const { oracle } = buildCase(f);
-      expect(oracle.eveningKind).toBe("gain");
-      for (let at = oracle.V!.getTime(); at < oracle.E.getTime(); at += 15 * MINUTE) expect(oracle.deadlineAt(new Date(at)).escalation).toBe("steady");
+      const { oracle } = buildCaseOracle(f);
+      if (oracle.eveningKind !== "gain") failures.push(`${f.id}: eveningKind=${oracle.eveningKind}`);
+      for (let at = oracle.V!.getTime(); at < oracle.E.getTime(); at += 15 * MINUTE) {
+        if (oracle.deadlineAt(new Date(at)).escalation !== "steady") failures.push(`${f.id} ${new Date(at).toISOString()}: non-steady`);
+      }
     }
+    expect(failures).toEqual([]);
   });
 
   it("sleep time defaults, clamping, parsing, Ramadan/night-sitter R, and V/F slot bounds", () => {
@@ -191,19 +199,23 @@ describe("2.3 times", () => {
 
 describe("2.4 stake classes, deadlines, and makeUpStep", () => {
   const twoNoGrace = history(run(-2, -1));
-  it.each([
-    ["run of 2 no grace", twoNoGrace, {}, { target: "today", stake: "streak", streakAtStake: true }],
-    ["run of 1", history(run(-1, -1)), {}, { target: "today", stake: "none" }],
-    ["grace held", history(run(-5, -1)), {}, { stake: "grace", graceAtStake: true, graceHeld: 1 }],
-    ["child", twoNoGrace, { profile: "child" as const }, { stake: "none" }],
-    ["streak hidden", twoNoGrace, { showStreak: false }, { stake: "none" }],
-    ["first week LS-2", history(run(-6, -1)), { setupDate: addDays(TODAY, -10) }, { stake: "none", firstWeekDay: 6 }],
-    ["rest day", twoNoGrace, { restDay: true }, { target: null, stake: "none" }],
-    ["today excused", history([...run(-2, -1), [0, "excused"]]), {}, { target: null, stake: "none" }],
-    ["today done", history([...run(-2, -1), [0, "done"]]), {}, { target: null, stake: "none" }],
-    ["yesterday make-up", history(run(-3, -2)), { now: clock.at(TODAY, 9 * 60) }, { target: "yesterday", makeUp: true, stake: "streak" }],
-    ["new-rule starting grace", twoNoGrace, { rules: NEW_RULES }, { stake: "grace", graceHeld: 1, nextGraceIn: 6 }],
-  ])("%s", (_name, days, options, want) => { expect(factsFor(days, options)).toMatchObject(want); });
+  it("classifies 2.4 stake classes across runs, grace, child, hidden streak, LS-2, rest, done, and make-up", () => {
+    for (const [name, days, options, want] of [
+      ["run of 2 no grace", twoNoGrace, {}, { target: "today", stake: "streak", streakAtStake: true }],
+      ["run of 1", history(run(-1, -1)), {}, { target: "today", stake: "none" }],
+      ["grace held", history(run(-5, -1)), {}, { stake: "grace", graceAtStake: true, graceHeld: 1 }],
+      ["child", twoNoGrace, { profile: "child" as const }, { stake: "none" }],
+      ["streak hidden", twoNoGrace, { showStreak: false }, { stake: "none" }],
+      ["first week LS-2", history(run(-6, -1)), { setupDate: addDays(TODAY, -10) }, { stake: "none", firstWeekDay: 6 }],
+      ["rest day", twoNoGrace, { restDay: true }, { target: null, stake: "none" }],
+      ["today excused", history([...run(-2, -1), [0, "excused"]]), {}, { target: null, stake: "none" }],
+      ["today done", history([...run(-2, -1), [0, "done"]]), {}, { target: null, stake: "none" }],
+      ["yesterday make-up", history(run(-3, -2)), { now: clock.at(TODAY, 9 * 60) }, { target: "yesterday", makeUp: true, stake: "streak" }],
+      ["new-rule starting grace", twoNoGrace, { rules: NEW_RULES }, { stake: "grace", graceHeld: 1, nextGraceIn: 6 }],
+    ] as const) {
+      expect([name, factsFor(days, options)]).toMatchObject([name, want]);
+    }
+  });
 
   it("graceStakeReal, afterDeadline, realDeadline phases, grace-covered make-up, and evening anchor grace words", () => {
     expect([graceStakeReal(0, 1), graceStakeReal(1, 1), graceStakeReal(2, 3), graceStakeReal(2, 4), graceStakeReal(3, 7)]).toEqual([false, true, false, true, true]);
@@ -256,27 +268,29 @@ describe("2.4 stake classes, deadlines, and makeUpStep", () => {
     expect(gAt(22 * 60 + 30)).toMatchObject({ escalation: "eager", graceStakeWords: true, lossWords: false });
   });
 
-  const minimums = WIRD_MINIMUM_PAGE_OPTIONS.flatMap((pages) => WIRD_MINIMUM_MINUTE_OPTIONS.map((minutes) => [`${pages}p,${minutes}m`, { pages, minutes }] as const));
-  it.each(minimums)("makeUpStep D-34 %s keeps both days and nothing less does", (_name, minimum) => {
-    const opts = { studyCounts: false, retentionCounts: false };
-    const step = makeUpStep(minimum, minimum, "page");
-    expect(step).toEqual({ unit: "pages", pages: 2 * minimum.pages });
-    const split = (count: number) => {
-      const [mu, tm]: { cardId: string; durationMs: number }[][] = [[], []];
-      for (let i = 0; i < count; i += 1) (meetsMinimum(tallyReviews(mu, opts), minimum) ? tm : mu).push({ cardId: `half:${i}`, durationMs: 0 });
-      return meetsMinimum(tallyReviews(mu, opts), minimum) && meetsMinimum(tallyReviews(tm, opts), minimum);
-    };
-    const halves = Math.round(2 * minimum.pages * 2);
-    expect([split(halves), split(halves - 1)]).toEqual([true, false]);
+  it("makeUpStep D-34 keeps both days across all page/minute minimums and nothing less does", () => {
+    const minimums = WIRD_MINIMUM_PAGE_OPTIONS.flatMap((pages) => WIRD_MINIMUM_MINUTE_OPTIONS.map((minutes) => [`${pages}p,${minutes}m`, { pages, minutes }] as const));
+    for (const [, minimum] of minimums) {
+      const opts = { studyCounts: false, retentionCounts: false };
+      const step = makeUpStep(minimum, minimum, "page");
+      expect(step).toEqual({ unit: "pages", pages: 2 * minimum.pages });
+      const split = (count: number) => {
+        const [mu, tm]: { cardId: string; durationMs: number }[][] = [[], []];
+        for (let i = 0; i < count; i += 1) (meetsMinimum(tallyReviews(mu, opts), minimum) ? tm : mu).push({ cardId: `half:${i}`, durationMs: 0 });
+        return meetsMinimum(tallyReviews(mu, opts), minimum) && meetsMinimum(tallyReviews(tm, opts), minimum);
+      };
+      const halves = Math.round(2 * minimum.pages * 2);
+      expect([split(halves), split(halves - 1)]).toEqual([true, false]);
 
-    expect(makeUpStep(minimum, minimum, "ayah")).toEqual({ unit: "minutes", minutes: 2 * minimum.minutes });
-    const byTime = (count: number) => {
-      let [muMs, tmMs] = [0, 0];
-      for (let i = 0; i < count; i += 1) if (muMs >= minimum.minutes * MINUTE) tmMs += MINUTE; else muMs += MINUTE;
-      const met = (ms: number) => meetsMinimum({ pageUnits: 0, countedMs: ms, memorizeStep: false }, minimum);
-      return met(muMs) && met(tmMs);
-    };
-    expect([byTime(2 * minimum.minutes), byTime(2 * minimum.minutes - 1)]).toEqual([true, false]);
+      expect(makeUpStep(minimum, minimum, "ayah")).toEqual({ unit: "minutes", minutes: 2 * minimum.minutes });
+      const byTime = (count: number) => {
+        let [muMs, tmMs] = [0, 0];
+        for (let i = 0; i < count; i += 1) if (muMs >= minimum.minutes * MINUTE) tmMs += MINUTE; else muMs += MINUTE;
+        const met = (ms: number) => meetsMinimum({ pageUnits: 0, countedMs: ms, memorizeStep: false }, minimum);
+        return met(muMs) && met(tmMs);
+      };
+      expect([byTime(2 * minimum.minutes), byTime(2 * minimum.minutes - 1)]).toEqual([true, false]);
+    }
   });
 
   it("makeUpStep is worded in the minimum's unit", () => {

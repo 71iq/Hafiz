@@ -4,6 +4,7 @@ import { MAX_HIJRI_OFFSET } from "@/lib/habit/settings";
 export type HijriDate = Readonly<{ year: number; month: number; day: number }>;
 
 let formatter: Intl.DateTimeFormat | null | undefined;
+const hijriCache = new Map<LocalDate, HijriDate | null>();
 
 function umalquraFormatter(): Intl.DateTimeFormat | null {
   if (formatter !== undefined) return formatter;
@@ -24,6 +25,7 @@ function umalquraFormatter(): Intl.DateTimeFormat | null {
 /** Tests replace Intl.DateTimeFormat; this drops the cached formatter so the next read builds a new one. */
 export function resetHijriCalendarForTests(): void {
   formatter = undefined;
+  hijriCache.clear();
 }
 
 /**
@@ -31,15 +33,17 @@ export function resetHijriCalendarForTests(): void {
  * Callers skip Ramadan behavior in that case (NOT-10) instead of guessing.
  */
 export function hijriDateOf(date: LocalDate): HijriDate | null {
+  if (hijriCache.has(date)) return hijriCache.get(date) ?? null;
   const format = umalquraFormatter();
   if (!format) return null;
   try {
     const parts = format.formatToParts(new Date(`${date}T12:00:00Z`));
     const read = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((part) => part.type === type)?.value);
     const result = { year: read("year"), month: read("month"), day: read("day") };
-    return Number.isInteger(result.year) && Number.isInteger(result.month) && Number.isInteger(result.day)
-      ? result
-      : null;
+    const value =
+      Number.isInteger(result.year) && Number.isInteger(result.month) && Number.isInteger(result.day) ? result : null;
+    hijriCache.set(date, value);
+    return value;
   } catch {
     return null;
   }
@@ -50,6 +54,13 @@ const SHABAN_MONTH = 8;
 export const RAMADAN_MONTH = 9;
 export const SHAWWAL_MONTH = 10;
 export const DHUL_HIJJAH_MONTH = 12;
+
+export type RamadanOfferKey = "notifRamadanOffer" | "notifRamadanOfferRest";
+
+/** GR2-01: "Ramadan has begun" holds for its first week (1 to 7 Ramadan); from the 8th the offer is for the rest of it. */
+export function ramadanOfferKey(hijriDay: number): RamadanOfferKey {
+  return hijriDay <= 7 ? "notifRamadanOffer" : "notifRamadanOfferRest";
+}
 
 /**
  * D-32: the Hijri date the user sees, the Umm al-Qura date moved by habit_hijri_offset. An offset of

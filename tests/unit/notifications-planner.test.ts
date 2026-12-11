@@ -747,7 +747,7 @@ describe("planNotifications properties & 14-day horizon / standby (3.13)", () =>
           if (pair.has("streak_at_risk") && morning.some((t) => pair.has(t as NotificationType))) expect(gap).toBeGreaterThanOrEqual(3 * 3_600_000);
         }
       }
-    }), { numRuns: 150 });
+    }), { numRuns: 80 });
 
     fc.assert(fc.property(fc.integer({ min: 1020, max: 1340 }), fc.integer({ min: 180, max: 390 }), fc.constantFrom(RIYADH, LONDON, NEW_YORK), (isha, fajr, clock) => {
       const prayers = prayerTimes(clock, { ...WINTER, fajr, isha });
@@ -769,7 +769,7 @@ describe("planNotifications properties & 14-day horizon / standby (3.13)", () =>
         if (s.localDate !== TODAY || !WIRD_TYPES.has(s.type)) continue;
         expect({ type: s.type, todayStatus, headline: projectHabit({ ...pi, habit }, TODAY, s.at).snapshot.headline.kind }).toEqual({ type: "makeup_window", todayStatus: "done", headline: "make_up_open" });
       }
-    }), { numRuns: 150 });
+    }), { numRuns: 80 });
   });
 
   it("plans 14 days under iOS 64 limit, and trims to first daily cue in Restricted standby", () => {

@@ -105,7 +105,7 @@ describe("client safety, assets, fonts, and coverage contracts", () => {
     }
     expect(hits).toEqual([]);
 
-    expectSource(readSource("scripts/prepare-web-data.sh"), {
+    expectSource(readSource("scripts/prepare-web-data.mjs"), {
       contain: [
         "surah-info.json",
         "wbw-arabic-meanings.json",
@@ -114,7 +114,7 @@ describe("client safety, assets, fonts, and coverage contracts", () => {
         "tajweed-rules-en.json",
         "page-words.json",
         "page-lines.json",
-        "assets/data/translations/*.json",
+        "assets/data/translations",
       ],
     });
   });
@@ -151,8 +151,11 @@ describe("client safety, assets, fonts, and coverage contracts", () => {
     expectSource(readSource("lib/fonts/register-font.ts"), { contain: ["new FontFace", 'display: "swap"'] });
     expectSource(readSource("lib/fonts/loader.ts"), { contain: ["font-palette"] });
 
+    const failures: string[] = [];
     for (let page = 1; page <= 604; page += 1) {
-      expect(fs.existsSync(path.join(root, `assets/fonts/QPC_V2/p${page}.ttf`))).toBe(true);
+      if (!fs.existsSync(path.join(root, `assets/fonts/QPC_V2/p${page}.ttf`))) {
+        failures.push(`missing QPC_V2/p${page}.ttf`);
+      }
       const original = fs.readFileSync(path.join(root, `assets/fonts/QPC_V4_TAJWEED/p${page}.ttf`));
       const table = (buf: Buffer, tag: string) => {
         for (let i = 0; i < buf.readUInt16BE(4); i += 1) {
@@ -164,20 +167,41 @@ describe("client safety, assets, fonts, and coverage contracts", () => {
       const cpal = table(original, "CPAL");
       const paletteIndices = original.readUInt32BE(cpal + 8) + 12;
       const adjustment = original.readUInt32BE(table(original, "head") + 8) + 8;
+      // Sum all 32-bit big-endian words of the unmodified font once per page; each palette edit
+      // mutates only the 3 verified aligned/halfword regions below (proven by Buffer.compare).
+      let baseSum = 0;
+      for (let offset = 0; offset < original.length; offset += 4) baseSum = (baseSum + original.readUInt32BE(offset)) >>> 0;
+      const piWord = paletteIndices & ~3;
+      const origWords = [
+        original.readUInt32BE(piWord),
+        original.readUInt32BE(cpal + 4),
+        original.readUInt32BE(adjustment),
+      ];
+      const font = Buffer.allocUnsafe(original.length);
 
       for (const palette of [1, 3, 4]) {
-        const font = Buffer.from(original);
+        original.copy(font);
         selectQpcV4Palette(font, palette);
-        expect(font.readUInt16BE(paletteIndices)).toBe(original.readUInt16BE(paletteIndices + palette * 2));
-        let sum = 0;
-        for (let offset = 0; offset < font.length; offset += 4) sum = (sum + font.readUInt32BE(offset)) >>> 0;
-        expect(sum).toBe(0xb1b0afba);
+        if (font.readUInt16BE(paletteIndices) !== original.readUInt16BE(paletteIndices + palette * 2)) {
+          failures.push(`p${page} palette ${palette}: paletteIndices mismatch`);
+        }
+        const sum =
+          (baseSum -
+            origWords[0] -
+            origWords[1] -
+            origWords[2] +
+            font.readUInt32BE(piWord) +
+            font.readUInt32BE(cpal + 4) +
+            font.readUInt32BE(adjustment)) >>>
+          0;
+        if (sum !== 0xb1b0afba) failures.push(`p${page} palette ${palette}: bad checksum 0x${sum.toString(16)}`);
         original.copy(font, paletteIndices, paletteIndices, paletteIndices + 2);
         original.copy(font, cpal + 4, cpal + 4, cpal + 8);
         original.copy(font, adjustment, adjustment, adjustment + 4);
-        expect(font.compare(original)).toBe(0);
+        if (font.compare(original) !== 0) failures.push(`p${page} palette ${palette}: unexpected byte mutation`);
       }
     }
+    expect(failures).toEqual([]);
   });
 
   it("reads bundled native datasets on Android/iOS, handles concurrency/errors, and mirrors protected files", async () => {

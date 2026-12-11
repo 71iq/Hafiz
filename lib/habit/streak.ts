@@ -1,11 +1,32 @@
-import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
+import { addDays, civilFromDays, diffDays, parseDateDays, type LocalDate } from "@/lib/habit/dates";
 import { DEFAULT_HABIT_RULES, rulesOfRun, type HabitRules } from "@/lib/habit/rules-date";
 import { countsTowardLength, RECITED_STATUSES, type DayStatus, type HabitDay } from "@/lib/habit/types";
 
 export type DayMap = ReadonlyMap<LocalDate, HabitDay>;
 
 export function toDayMap(days: readonly HabitDay[]): Map<LocalDate, HabitDay> {
-  return new Map(days.map((day) => [day.localDate, day]));
+  const map = new Map<LocalDate, HabitDay>();
+  for (let i = 0; i < days.length; i += 1) {
+    const day = days[i];
+    map.set(day.localDate, day);
+  }
+  return map;
+}
+
+/** Dates in `days` on or before `through`, in ascending order without sorting when already ordered. */
+export function sortedDatesThrough(days: DayMap, through: LocalDate): LocalDate[] {
+  const dates: LocalDate[] = [];
+  let prev: LocalDate | null = null;
+  let sorted = true;
+  for (const date of days.keys()) {
+    if (date <= through) {
+      if (prev !== null && date < prev) sorted = false;
+      prev = date;
+      dates.push(date);
+    }
+  }
+  if (!sorted) dates.sort();
+  return dates;
 }
 
 export type StreakView = Readonly<{
@@ -58,12 +79,13 @@ export function computeStreak(
   let startDay: LocalDate | null = null;
   let lastCoveredDay: LocalDate | null = null;
   const collectRunFrom = (from: LocalDate) => {
-    let cursor = from;
-    while (days.has(cursor)) {
-      statuses.push(days.get(cursor)!.status);
+    for (let z = parseDateDays(from); ; z -= 1) {
+      const cursor = civilFromDays(z);
+      const day = days.get(cursor);
+      if (!day) break;
+      statuses.push(day.status);
       lastCoveredDay ??= cursor;
       startDay = cursor;
-      cursor = addDays(cursor, -1);
     }
   };
   if (todayStatus) collectRunFrom(today);
@@ -87,7 +109,11 @@ export function computeStreak(
 /** First day of the run of consecutive covered days that ends on `lastDay`, or null when it is not covered. */
 export function runStartOn(days: DayMap, lastDay: LocalDate): LocalDate | null {
   let start: LocalDate | null = null;
-  for (let cursor = lastDay; days.has(cursor); cursor = addDays(cursor, -1)) start = cursor;
+  for (let z = parseDateDays(lastDay); ; z -= 1) {
+    const cursor = civilFromDays(z);
+    if (!days.has(cursor)) break;
+    start = cursor;
+  }
   return start;
 }
 
@@ -105,7 +131,7 @@ export function runLengthEndingOn(days: DayMap, lastDay: LocalDate, rules: Habit
 
 /** The longest run in the history, through `today`. Future excused days are ignored. */
 export function longestStreak(days: DayMap, today: LocalDate, rules: HabitRules = DEFAULT_HABIT_RULES): number {
-  const dates = [...days.keys()].filter((date) => date <= today).sort();
+  const dates = sortedDatesThrough(days, today);
   let longest = 0;
   let run = 0;
   let previous: LocalDate | null = null;
@@ -124,7 +150,7 @@ export function longestStreak(days: DayMap, today: LocalDate, rules: HabitRules 
 
 /** First days of every run of consecutive covered days through `through`, in date order. */
 export function runStartsThrough(days: DayMap, through: LocalDate): LocalDate[] {
-  const dates = [...days.keys()].filter((date) => date <= through).sort();
+  const dates = sortedDatesThrough(days, through);
   return dates.filter((date, index) => index === 0 || diffDays(dates[index - 1]!, date) !== 1);
 }
 
