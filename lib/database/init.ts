@@ -1,7 +1,13 @@
 import { Platform } from "react-native";
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { insertPreparedRows } from "@/lib/database/bulk-insert";
-import { MUTASHABIHAT_ROWS_FILE, refreshMutashabihatRows } from "@/lib/database/mutashabihat-rows";
+import {
+  MUTASHABIHAT_DATA_VERSION,
+  MUTASHABIHAT_ROWS_FILE,
+  RETIRED_SIMILAR_CARD_IDS,
+  refreshMutashabihatRows,
+  retireSimilarCards,
+} from "@/lib/database/mutashabihat-rows";
 import {
   addColumnIfMissing,
   createSchema,
@@ -11,17 +17,21 @@ import {
   QF_SYNC_QUEUE_DDL,
   readTableColumns,
   SYNC_QUEUE_DDL,
+  WARM_CONNECTION_PRAGMAS_SQL,
   type TableColumns,
 } from "./schema";
 import { reconcileLegacyHabitDaysOnce } from "@/lib/habit/reconcile";
 import {
+  compareAppVersions,
+  HABIT_SETTING_KEYS,
   keepProfileOnDevice,
   markOldRulesRunsOnce,
   noteAndroidClientVersion,
   noteHabitRulesClientOnce,
 } from "@/lib/habit/settings";
+import { addDays, localDateOf } from "@/lib/habit/dates";
 import { protectExcuseReasons } from "@/lib/habit/excuse-privacy";
-import { pruneEngagementLog } from "@/lib/engagement/log";
+import { ENGAGEMENT_LOG_RETENTION_DAYS, pruneEngagementLog } from "@/lib/engagement/log";
 import { installedAppVersion } from "@/lib/app-update/build-info";
 import { normalizeArabicCore, normalizeArabicWord } from "@/lib/arabic";
 import { mapRowsToCanonicalWords, type CanonicalWord } from "@/lib/database/word-mapping";
@@ -907,7 +917,8 @@ async function importReflectionJourneyLevels(db: AppDatabase, onProgress: Progre
   console.log(`[Import] Reflection Journey done: ${parsed.levels.length} levels`);
 }
 
-async function runNewTabImports(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
+async function runNewTabImports(db: AppDatabase, onProgress: ProgressCallback): Promise<boolean> {
+  let allSucceeded = true;
   // Idempotent: only import tables that are empty. Safe to call on fresh
   // installs and existing installs alike. Wrap each in try/catch so a
   // single bad dataset doesn't block the rest.
@@ -945,6 +956,7 @@ async function runNewTabImports(db: AppDatabase, onProgress: ProgressCallback): 
     try {
       await fn();
     } catch (e) {
+      allSucceeded = false;
       console.error(`[Import] ${label} failed:`, e);
     }
   };
@@ -1023,6 +1035,7 @@ async function runNewTabImports(db: AppDatabase, onProgress: ProgressCallback): 
   if (Platform.OS !== "web") {
     await safeImport("reflection_journey_levels", () => importReflectionJourneyLevels(db, onProgress));
   }
+  return allSucceeded;
 }
 
 async function ensureQfUserSyncSchema(db: DatabaseExecutor, columns: TableColumns): Promise<void> {
@@ -1064,6 +1077,100 @@ async function ensureQfUserSyncSchema(db: DatabaseExecutor, columns: TableColumn
   `);
 }
 
+// ─── Warm-launch fast path ───────────────────────────────────
+// Bump BOOT_SCHEMA_VERSION whenever schema.ts or init.ts adds a table, column, index, or
+// content/data migration so existing installs re-run the full initialization once and re-stamp.
+const BOOT_SCHEMA_VERSION = 1;
+const BOOT_STAMP_SETTING = "device_boot_stamp_v1";
+
+function expectedBootStamp(): string {
+  return `v${BOOT_SCHEMA_VERSION}|${Platform.OS}|${MUTASHABIHAT_DATA_VERSION}|${installedAppVersion() ?? ""}`;
+}
+
+const RETIRED_IDS_PLACEHOLDERS = RETIRED_SIMILAR_CARD_IDS.map(() => "?").join(", ");
+
+const WARM_BOOT_PROBE_SQL = `
+  SELECT
+    (SELECT user_version FROM pragma_user_version) AS user_version,
+    (SELECT value FROM user_settings WHERE key = ?) AS boot_stamp,
+    (SELECT value FROM user_settings WHERE key = ? AND deleted_at IS NULL) AS client_min,
+    EXISTS(SELECT 1 FROM habit_days WHERE reason IS NOT NULL AND reason <> 'other') AS has_unprotected_excuse,
+    EXISTS(
+      SELECT 1 FROM sync_queue
+      WHERE table_name = 'habit_days'
+        AND data NOT LIKE '%"reason":null%'
+        AND data NOT LIKE '%"reason":"other"%'
+    ) AS has_unprotected_queue,
+    EXISTS(SELECT 1 FROM engagement_log WHERE local_date < ?) AS has_stale_engagement${
+      RETIRED_SIMILAR_CARD_IDS.length > 0
+        ? `,\n    EXISTS(SELECT 1 FROM study_cards WHERE deleted_at IS NULL AND id IN (${RETIRED_IDS_PLACEHOLDERS})) AS has_retired_cards`
+        : ""
+    }
+`;
+
+type WarmBootProbe = {
+  user_version: number;
+  boot_stamp: string | null;
+  client_min: string | null;
+  has_unprotected_excuse: number;
+  has_unprotected_queue: number;
+  has_stale_engagement: number;
+  has_retired_cards?: number;
+};
+
+async function writeBootStamp(db: AppDatabase): Promise<void> {
+  await writeSetting(db, BOOT_STAMP_SETTING, expectedBootStamp());
+  await db.execAsync(`PRAGMA user_version = ${BOOT_SCHEMA_VERSION}`);
+}
+
+/**
+ * On an already-initialized database matching this build's schema, content, and version stamp,
+ * applies per-connection PRAGMAs and verifies every launch-time invariant in a single read-only
+ * query. Any pending cleanup (excuse privacy, 180-day log retention, retired similar cards,
+ * Android client version) runs only when detected, avoiding 170+ redundant DDL/scan statements
+ * and unnecessary write transactions on every warm start.
+ */
+async function tryWarmBootFastPath(db: AppDatabase, onProgress: ProgressCallback): Promise<boolean> {
+  await db.execAsync(WARM_CONNECTION_PRAGMAS_SQL);
+  const stamp = expectedBootStamp();
+  const now = new Date();
+  const pruneCutoff = addDays(localDateOf(now), -ENGAGEMENT_LOG_RETENTION_DAYS);
+  const params: string[] = [BOOT_STAMP_SETTING, HABIT_SETTING_KEYS.clientMin, pruneCutoff];
+  if (RETIRED_SIMILAR_CARD_IDS.length > 0) {
+    params.push(...RETIRED_SIMILAR_CARD_IDS);
+  }
+  let probe: WarmBootProbe | null = null;
+  try {
+    probe = await db.getFirstAsync<WarmBootProbe>(WARM_BOOT_PROBE_SQL, params);
+  } catch {
+    return false;
+  }
+  if (!probe || probe.user_version !== BOOT_SCHEMA_VERSION || probe.boot_stamp !== stamp) {
+    return false;
+  }
+
+  const androidVersion = Platform.OS === "android" ? installedAppVersion() : null;
+  const needsClientVersion =
+    androidVersion !== null &&
+    compareAppVersions(androidVersion, androidVersion) === 0 &&
+    (probe.client_min === null || (compareAppVersions(probe.client_min, androidVersion) ?? -1) < 0);
+  const needsExcuseProtection = Boolean(probe.has_unprotected_excuse || probe.has_unprotected_queue);
+  const needsPrune = Boolean(probe.has_stale_engagement);
+  const needsRetire = Boolean(probe.has_retired_cards);
+
+  if (needsClientVersion || needsExcuseProtection || needsPrune || needsRetire) {
+    await db.withTransactionAsync(async (tx) => {
+      if (needsClientVersion) await noteAndroidClientVersion(tx, androidVersion);
+      if (needsExcuseProtection) await protectExcuseReasons(tx);
+      if (needsPrune) await pruneEngagementLog(tx, now);
+      if (needsRetire) await retireSimilarCards(tx);
+    });
+  }
+
+  onProgress({ step: "Complete", current: TOTAL_STEPS, total: TOTAL_STEPS, detail: "Already imported" });
+  return true;
+}
+
 // ─── Main initialization ─────────────────────────────────────
 
 export async function initializeDatabase(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
@@ -1076,6 +1183,10 @@ export async function initializeDatabase(db: AppDatabase, onProgress: ProgressCa
 }
 
 async function runInitializeDatabase(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
+  if (await tryWarmBootFastPath(db, onProgress)) {
+    return;
+  }
+
   console.log("[Import] Creating schema...");
   await createSchema(db);
   // One read of every table's columns replaces a probe query per column on each start.
@@ -1227,12 +1338,15 @@ async function runInitializeDatabase(db: AppDatabase, onProgress: ProgressCallba
     }
 
     // Import new tab datasets if their tables are empty (migration for existing installs).
-    await runNewTabImports(db, onProgress);
+    const newTabsCurrent = await runNewTabImports(db, onProgress);
     const surahInfoCount = await db.getFirstAsync<{ count: number }>("SELECT COUNT(*) as count FROM surah_info");
     if ((surahInfoCount?.count ?? 0) < 228) {
       await importSurahInfo(db, onProgress);
     }
 
+    if (newTabsCurrent) {
+      await writeBootStamp(db);
+    }
     clearImportCaches();
     console.log("[Import] Database already populated, skipping import.");
     onProgress({ step: "Complete", current: TOTAL_STEPS, total: TOTAL_STEPS, detail: "Already imported" });
@@ -1283,7 +1397,7 @@ async function runInitializeDatabase(db: AppDatabase, onProgress: ProgressCallba
   await importWordIrab(db, onProgress);
   await importTajweed(db, onProgress);
   await importPageLines(db, onProgress);
-  await runNewTabImports(db, onProgress);
+  const newTabsCurrent = await runNewTabImports(db, onProgress);
   await importSurahInfo(db, onProgress);
 
   // Create tafseer source index (not in schema.ts to avoid error on old tables without source column)
@@ -1295,6 +1409,9 @@ async function runInitializeDatabase(db: AppDatabase, onProgress: ProgressCallba
   // SQLite and is no longer needed in memory.
   clearImportCaches();
   await writeSetting(db, CONTENT_IMPORT_MARKER, "1");
+  if (newTabsCurrent) {
+    await writeBootStamp(db);
+  }
 
   const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
   console.log(`[Import] All imports complete in ${elapsed}s`);

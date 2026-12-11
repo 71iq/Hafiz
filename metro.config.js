@@ -92,22 +92,34 @@ const nativeWindConfig = withNativeWind(config, {
 if (typeof nativeWindConfig.transformer?.getTransformOptions === "function") {
   const originalGetTransformOptions = nativeWindConfig.transformer.getTransformOptions;
   const prodTransformByPlatform = new Map();
+  const withNativeInlineRequires = (options, platform) => {
+    if (!platform || platform === "web") return options;
+    return {
+      ...options,
+      transform: {
+        ...options?.transform,
+        inlineRequires: true,
+      },
+    };
+  };
   nativeWindConfig.transformer.getTransformOptions = (entryPoints, transformOptions, getDependenciesOf) => {
+    const platform = transformOptions?.platform || "native";
     if (transformOptions && transformOptions.dev === false) {
-      const key = transformOptions.platform || "native";
-      let pending = prodTransformByPlatform.get(key);
+      let pending = prodTransformByPlatform.get(platform);
       if (!pending) {
-        pending = Promise.resolve(originalGetTransformOptions(entryPoints, transformOptions, getDependenciesOf)).catch(
-          (err) => {
-            prodTransformByPlatform.delete(key);
+        pending = Promise.resolve(originalGetTransformOptions(entryPoints, transformOptions, getDependenciesOf))
+          .then((options) => withNativeInlineRequires(options, platform))
+          .catch((err) => {
+            prodTransformByPlatform.delete(platform);
             throw err;
-          },
-        );
-        prodTransformByPlatform.set(key, pending);
+          });
+        prodTransformByPlatform.set(platform, pending);
       }
       return pending;
     }
-    return originalGetTransformOptions(entryPoints, transformOptions, getDependenciesOf);
+    return Promise.resolve(originalGetTransformOptions(entryPoints, transformOptions, getDependenciesOf)).then(
+      (options) => withNativeInlineRequires(options, platform),
+    );
   };
 }
 

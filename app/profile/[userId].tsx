@@ -1,10 +1,14 @@
+import { lazy, Suspense } from "react";
 import { useLocalSearchParams } from "expo-router";
 import { DatabaseErrorState } from "@/components/ui/DatabaseErrorState";
 import { LoadingScreen } from "@/components/LoadingScreen";
-import { ProfileModalContent } from "@/components/profile/ProfileModalContent";
 import { useDatabaseStatus } from "@/lib/database/provider";
 import { strings } from "@/lib/i18n/strings";
 import { getStartupLanguage } from "@/lib/i18n/startup-language";
+
+const LazyProfileModalContent = lazy(() =>
+  import("@/components/profile/ProfileModalContent").then((mod) => ({ default: mod.ProfileModalContent })),
+);
 
 export default function PublicProfileScreen() {
   const { userId } = useLocalSearchParams<{ userId: string }>();
@@ -13,7 +17,11 @@ export default function PublicProfileScreen() {
   if (error) return <RouteDatabaseError message={error} />;
   if (!isReady) return <LoadingScreen progress={progress} />;
 
-  return <ProfileModalContent userId={typeof userId === "string" ? userId : undefined} />;
+  return (
+    <Suspense fallback={<LoadingScreen progress={null} />}>
+      <LazyProfileModalContent userId={typeof userId === "string" ? userId : undefined} />
+    </Suspense>
+  );
 }
 
 function RouteDatabaseError({ message }: { message: string }) {

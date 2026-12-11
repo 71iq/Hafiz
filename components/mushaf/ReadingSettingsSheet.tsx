@@ -39,7 +39,12 @@ type ChoiceOption<T extends string> = {
 const ACCENT = "#0d9488";
 const DARK_ACCENT = "#2dd4bf";
 
-export function ReadingSettingsSheet({
+export function ReadingSettingsSheet(props: Props) {
+  if (!props.visible) return null;
+  return <ReadingSettingsSheetContent {...props} />;
+}
+
+function ReadingSettingsSheetContent({
   visible,
   fontSizeLocked = false,
   onClose,

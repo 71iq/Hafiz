@@ -29,7 +29,12 @@ function focusRetry(button: View | null) {
   button?.focus();
 }
 
-export function TranslationLanguagePicker({ visible, onClose }: Props) {
+export function TranslationLanguagePicker(props: Props) {
+  if (!props.visible) return null;
+  return <TranslationLanguagePickerContent {...props} />;
+}
+
+function TranslationLanguagePickerContent({ visible, onClose }: Props) {
   const { translationLanguage, setTranslationLanguage, isDark, isRTL, uiLanguage } =
     useSettings();
   const s = useStrings();

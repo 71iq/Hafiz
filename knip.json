@@ -27,7 +27,11 @@
     "lib/notifications/reliability-platform.android.ts",
     "lib/settings/use-system-color-scheme.web.ts",
     "lib/translations/translation-requires.android.ts",
-    "lib/widget/platform.android.ts"
+    "lib/ui/chrome-animation.web.ts",
+    "lib/widget/platform.android.ts",
+    "lib/widget/publish.web.ts",
+    "lib/widget/tap.web.ts",
+    "lib/widget/use-widget-publishing.web.ts"
   ],
   "project": [
     "app/**/*.{ts,tsx}",

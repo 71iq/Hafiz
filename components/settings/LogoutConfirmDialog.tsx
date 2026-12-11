@@ -35,7 +35,12 @@ type Props = {
  * Sign-out keeps the existing cleanup policy: local study data stays on this device, and the copy does
  * not promise that pending changes are backed up.
  */
-export function LogoutConfirmDialog({ visible, db, accountName, loading, onCancel, onConfirm }: Props) {
+export function LogoutConfirmDialog(props: Props) {
+  if (!props.visible) return null;
+  return <LogoutConfirmDialogContent {...props} />;
+}
+
+function LogoutConfirmDialogContent({ visible, db, accountName, loading, onCancel, onConfirm }: Props) {
   const s = useStrings();
   const { isDark, isRTL, uiLanguage } = useSettings();
   const [pending, setPending] = useState<PendingCountState>({ kind: "checking" });

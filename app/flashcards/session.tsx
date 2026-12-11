@@ -1531,61 +1531,67 @@ function FlashcardSessionScreen() {
         </View>
       </View>
 
-      <CardActionsSheet
-        visible={cardMenuOpen}
-        card={currentCard}
-        busy={mutationBusy}
-        error={cardMenuOpen ? sessionError : null}
-        onClose={() => {
-          if (!mutationBusy) setCardMenuOpen(false);
-        }}
-        onOpenInReader={handleOpenInReader}
-        onDelete={() => {
-          setCardMenuOpen(false);
-          setSessionError(null);
-          setConfirmCardAction("delete");
-        }}
-        onSuspend={handleSuspendCard}
-        onBury={handleBuryCard}
-        onToggleMark={handleToggleMarkCard}
-        onEditAnswer={openAnswerEditSheet}
-        canEditAnswer={!!editableAnswerMode}
-        onReset={() => {
-          setCardMenuOpen(false);
-          setSessionError(null);
-          setConfirmCardAction("reset");
-        }}
-        onSetDueDate={openDueDateSheet}
-      />
-      <AnswerEditSheet
-        visible={answerEditOpen}
-        value={answerEditText}
-        defaultValue={currentCard && answerEditMode ? getDefaultAnswerText(currentCard, answerEditMode, s, isRTL) : ""}
-        baseline={currentCard && answerEditMode ? (getCardAnswerOverride(currentCard, answerEditMode) ?? getDefaultAnswerText(currentCard, answerEditMode, s, isRTL)) : ""}
-        error={sessionError}
-        busy={mutationBusy}
-        onChange={setAnswerEditText}
-        onClose={() => {
-          if (!mutationBusy) setAnswerEditOpen(false);
-        }}
-        onSave={handleSaveAnswerEdit}
-      />
-      <DueDateSheet
-        visible={dueDateOpen}
-        value={dueDateText}
-        error={dueDateError ?? sessionError}
-        busy={mutationBusy}
-        isDark={isDark}
-        isRTL={isRTL}
-        s={s}
-        onChange={setDueDateText}
-        onClose={() => {
-          if (!mutationBusy) setDueDateOpen(false);
-        }}
-        onSave={handleSaveDueDate}
-        autoCapitalize="none"
-        autoCorrect={false}
-      />
+      {cardMenuOpen ? (
+        <CardActionsSheet
+          visible={cardMenuOpen}
+          card={currentCard}
+          busy={mutationBusy}
+          error={sessionError}
+          onClose={() => {
+            if (!mutationBusy) setCardMenuOpen(false);
+          }}
+          onOpenInReader={handleOpenInReader}
+          onDelete={() => {
+            setCardMenuOpen(false);
+            setSessionError(null);
+            setConfirmCardAction("delete");
+          }}
+          onSuspend={handleSuspendCard}
+          onBury={handleBuryCard}
+          onToggleMark={handleToggleMarkCard}
+          onEditAnswer={openAnswerEditSheet}
+          canEditAnswer={!!editableAnswerMode}
+          onReset={() => {
+            setCardMenuOpen(false);
+            setSessionError(null);
+            setConfirmCardAction("reset");
+          }}
+          onSetDueDate={openDueDateSheet}
+        />
+      ) : null}
+      {answerEditOpen ? (
+        <AnswerEditSheet
+          visible={answerEditOpen}
+          value={answerEditText}
+          defaultValue={currentCard && answerEditMode ? getDefaultAnswerText(currentCard, answerEditMode, s, isRTL) : ""}
+          baseline={currentCard && answerEditMode ? (getCardAnswerOverride(currentCard, answerEditMode) ?? getDefaultAnswerText(currentCard, answerEditMode, s, isRTL)) : ""}
+          error={sessionError}
+          busy={mutationBusy}
+          onChange={setAnswerEditText}
+          onClose={() => {
+            if (!mutationBusy) setAnswerEditOpen(false);
+          }}
+          onSave={handleSaveAnswerEdit}
+        />
+      ) : null}
+      {dueDateOpen ? (
+        <DueDateSheet
+          visible={dueDateOpen}
+          value={dueDateText}
+          error={dueDateError ?? sessionError}
+          busy={mutationBusy}
+          isDark={isDark}
+          isRTL={isRTL}
+          s={s}
+          onChange={setDueDateText}
+          onClose={() => {
+            if (!mutationBusy) setDueDateOpen(false);
+          }}
+          onSave={handleSaveDueDate}
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+      ) : null}
       <ConfirmDialog
         visible={!!confirmCardAction}
         title={interpolate(confirmCardAction === "delete" ? s.cardDeleteNamed : s.cardResetNamed, {
@@ -1605,42 +1611,46 @@ function FlashcardSessionScreen() {
         }}
         onConfirm={handleConfirmCardAction}
       />
-      <ConfirmDialog
-        visible={exitConfirmOpen}
-        title={s.habitExitTitle}
-        message={s.habitExitBody}
-        tone="neutral"
-        cancelLabel={s.habitExitStay}
-        confirmLabel={s.habitExitLeave}
-        isDark={isDark}
-        isRTL={isRTL}
-        onCancel={() => {
-          setExitConfirmOpen(false);
-          pendingBackRef.current = null;
-        }}
-        onConfirm={() => {
-          setExitConfirmOpen(false);
-          leave();
-        }}
-      />
-      <ConfirmDialog
-        visible={!!levelOffer}
-        title={levelOffer === "lower" ? s.meaningsLowerTitle : s.meaningsRaiseTitle}
-        message={levelOffer === "lower" ? s.meaningsLowerBody : s.meaningsRaiseBody}
-        tone="neutral"
-        cancelLabel={s.meaningsOfferNotNow}
-        confirmLabel={levelOffer === "lower" ? s.meaningsLowerConfirm : s.meaningsRaiseConfirm}
-        isDark={isDark}
-        isRTL={isRTL}
-        onCancel={() => {
-          if (levelOffer) declineLevelOffer(db, levelOffer).catch(console.warn);
-          setLevelOffer(null);
-        }}
-        onConfirm={() => {
-          if (levelOffer) acceptLevelOffer(db, levelOffer).catch(console.warn);
-          setLevelOffer(null);
-        }}
-      />
+      {exitConfirmOpen ? (
+        <ConfirmDialog
+          visible={exitConfirmOpen}
+          title={s.habitExitTitle}
+          message={s.habitExitBody}
+          tone="neutral"
+          cancelLabel={s.habitExitStay}
+          confirmLabel={s.habitExitLeave}
+          isDark={isDark}
+          isRTL={isRTL}
+          onCancel={() => {
+            setExitConfirmOpen(false);
+            pendingBackRef.current = null;
+          }}
+          onConfirm={() => {
+            setExitConfirmOpen(false);
+            leave();
+          }}
+        />
+      ) : null}
+      {levelOffer ? (
+        <ConfirmDialog
+          visible={!!levelOffer}
+          title={levelOffer === "lower" ? s.meaningsLowerTitle : s.meaningsRaiseTitle}
+          message={levelOffer === "lower" ? s.meaningsLowerBody : s.meaningsRaiseBody}
+          tone="neutral"
+          cancelLabel={s.meaningsOfferNotNow}
+          confirmLabel={levelOffer === "lower" ? s.meaningsLowerConfirm : s.meaningsRaiseConfirm}
+          isDark={isDark}
+          isRTL={isRTL}
+          onCancel={() => {
+            if (levelOffer) declineLevelOffer(db, levelOffer).catch(console.warn);
+            setLevelOffer(null);
+          }}
+          onConfirm={() => {
+            if (levelOffer) acceptLevelOffer(db, levelOffer).catch(console.warn);
+            setLevelOffer(null);
+          }}
+        />
+      ) : null}
       {wirdNotice ? <Toast message={wirdNotice} onDismiss={() => setWirdNotice(null)} duration={3500} announce /> : null}
       {actionNotice && !wirdNotice ? <Toast message={actionNotice} onDismiss={() => setActionNotice(null)} announce /> : null}
     </SafeAreaView>

@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState, useCallback, useRef, useMemo } from "react";
+import { startTransition, useContext, useEffect, useState, useCallback, useRef, useMemo } from "react";
 import {
   View,
   Text,
@@ -329,19 +329,21 @@ function SearchCommandContent({
           // Refresh LRU position.
           resultCache.delete(cacheKey);
           resultCache.set(cacheKey, cached);
-          if (cached.mode === "text") {
-            setTextResults(cached.rows);
-            setRootRows([]);
-          } else {
-            setRootRows(cached.rows);
-            setTextResults([]);
-          }
-          setSearching(false);
-          setHasSearched(true);
-          setSearchError(null);
-          setRootFilter(null);
-          setExpansion(null);
-          setResultQuery(trimmed);
+          startTransition(() => {
+            if (cached.mode === "text") {
+              setTextResults(cached.rows);
+              setRootRows([]);
+            } else {
+              setRootRows(cached.rows);
+              setTextResults([]);
+            }
+            setSearching(false);
+            setHasSearched(true);
+            setSearchError(null);
+            setRootFilter(null);
+            setExpansion(null);
+            setResultQuery(trimmed);
+          });
           return;
         }
       }
@@ -371,8 +373,13 @@ function SearchCommandContent({
             }
             resultCache.set(cacheKey, { mode: "text", rows });
           }
-          setTextResults(rows);
-          setRootRows([]);
+          startTransition(() => {
+            setTextResults(rows);
+            setRootRows([]);
+            setRootFilter(null);
+            setExpansion(null);
+            setResultQuery(trimmed);
+          });
         } else {
           // Users typically type a word (e.g. "جاء"), not a canonical root
           // (e.g. "جيأ"). Resolve the input to matching root(s) by checking
@@ -403,12 +410,14 @@ function SearchCommandContent({
             }
             resultCache.set(cacheKey, { mode: "root", rows });
           }
-          setRootRows(rows);
-          setTextResults([]);
+          startTransition(() => {
+            setRootRows(rows);
+            setTextResults([]);
+            setRootFilter(null);
+            setExpansion(null);
+            setResultQuery(trimmed);
+          });
         }
-        setRootFilter(null);
-        setExpansion(null);
-        setResultQuery(trimmed);
       } catch (err) {
         console.error("[Search] Error:", err);
         if (!isCurrentSearch()) return;
@@ -620,24 +629,30 @@ function SearchCommandContent({
 
   const toggleLemma = useCallback(
     (lemma: string) => {
-      const next = new Map(expandedLemmas);
-      if (next.has(lemma)) next.delete(lemma);
-      else next.set(lemma, LEMMA_OCCURRENCES_PAGE);
-      setExpansion(next);
+      startTransition(() => {
+        const next = new Map(expandedLemmas);
+        if (next.has(lemma)) next.delete(lemma);
+        else next.set(lemma, LEMMA_OCCURRENCES_PAGE);
+        setExpansion(next);
+      });
     },
     [expandedLemmas],
   );
 
   const showMoreLemma = useCallback(
     (lemma: string) => {
-      setExpansion(new Map(expandedLemmas).set(lemma, (expandedLemmas.get(lemma) ?? 0) + LEMMA_OCCURRENCES_PAGE));
+      startTransition(() => {
+        setExpansion(new Map(expandedLemmas).set(lemma, (expandedLemmas.get(lemma) ?? 0) + LEMMA_OCCURRENCES_PAGE));
+      });
     },
     [expandedLemmas],
   );
 
   const chooseRoot = useCallback((root: string | null) => {
-    setRootFilter(root);
-    setExpansion(null);
+    startTransition(() => {
+      setRootFilter(root);
+      setExpansion(null);
+    });
   }, []);
 
   const groupedTextResults = useMemo(() => groupTextResults(textResults), [textResults]);

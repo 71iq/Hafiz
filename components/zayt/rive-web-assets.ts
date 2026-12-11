@@ -1,5 +1,7 @@
 import { Asset } from "expo-asset";
-import { RuntimeLoader } from "@rive-app/react-webgl2";
+import { Alignment, decodeImage, Fit, Layout, Rive, RuntimeLoader, type ImageAsset } from "@rive-app/react-webgl2";
+
+export { Alignment, decodeImage, Fit, Layout, Rive, type ImageAsset };
 
 export const zaytRiveUri = Asset.fromModule(require("@/assets/zayt/zayt.riv")).uri;
 RuntimeLoader.setWasmUrl(Asset.fromModule(require("@rive-app/webgl2/rive.wasm")).uri);

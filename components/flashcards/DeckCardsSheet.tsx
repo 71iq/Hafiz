@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View, useWindowDimensions, type ViewStyle } from "react-native";
 import { BookOpen, CalendarDays, Clock3, PauseCircle, RotateCcw, Search, Star, Trash2 } from "lucide-react-native";
 import { DueDateSheet } from "@/components/flashcards/DueDateSheet";
@@ -90,7 +90,12 @@ function deckCardName(card: DeckCardListItem, isRTL: boolean): string {
   return name ? `${name} ${reference}` : reference;
 }
 
-export function DeckCardsSheet({ visible, deckId, deckTitle, onClose, onChanged }: Props) {
+export function DeckCardsSheet(props: Props) {
+  if (!props.visible) return null;
+  return <DeckCardsSheetContent {...props} />;
+}
+
+function DeckCardsSheetContent({ visible, deckId, deckTitle, onClose, onChanged }: Props) {
   const db = useDatabase();
   const s = useStrings();
   const { isDark, isRTL } = useSettings();
@@ -149,6 +154,9 @@ export function DeckCardsSheet({ visible, deckId, deckTitle, onClose, onChanged 
     }
   }, [visible]);
 
+  const deferredQuery = useDeferredValue(query);
+  const deferredFilter = useDeferredValue(filter);
+
   const indexedCards = useMemo(
     () => cards.map((card) => ({ card, key: searchKey(card.searchText) })),
     [cards],
@@ -156,20 +164,20 @@ export function DeckCardsSheet({ visible, deckId, deckTitle, onClose, onChanged 
 
   const filteredCards = useMemo(() => {
     const now = new Date().toISOString();
-    const needle = searchKey(query.trim());
+    const needle = searchKey(deferredQuery.trim());
     const result: DeckCardListItem[] = [];
     for (let i = 0; i < indexedCards.length; i++) {
       const entry = indexedCards[i];
-      if (!matchesCardFilter(entry.card, filter, now)) continue;
+      if (!matchesCardFilter(entry.card, deferredFilter, now)) continue;
       if (needle && !entry.key.includes(needle)) continue;
       result.push(entry.card);
     }
     return result;
-  }, [filter, indexedCards, query]);
+  }, [deferredFilter, deferredQuery, indexedCards]);
 
   // A deck can hold 6,236 cards; rendering every row at once stalled the sheet on phones. Rows are
   // shown a page at a time, and a new deck, search or filter starts again from the first page.
-  const pageKey = `${deckId}|${filter}|${query}`;
+  const pageKey = `${deckId}|${deferredFilter}|${deferredQuery}`;
   const [paging, setPaging] = useState({ key: pageKey, count: DECK_CARDS_PAGE });
   const shownCount = paging.key === pageKey ? paging.count : DECK_CARDS_PAGE;
   const shownCards = filteredCards.slice(0, shownCount);
@@ -572,7 +580,7 @@ function deckCardMenuItems(
   ];
 }
 
-function DeckCardRow({
+const DeckCardRow = memo(function DeckCardRow({
   card,
   stacked,
   busy,
@@ -650,7 +658,7 @@ function DeckCardRow({
       ) : null}
     </View>
   );
-}
+});
 
 function StatePill({ state, isDark, s }: { state: number; isDark: boolean; s: UIStrings }) {
   const labels: Record<number, string> = {

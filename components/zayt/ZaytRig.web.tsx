@@ -1,9 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { Alignment, decodeImage, Fit, Layout, Rive, type ImageAsset } from "@rive-app/react-webgl2";
-import { loadZaytBytes } from "./rive-web-assets";
+import type { ImageAsset, Rive } from "@rive-app/react-webgl2";
 import type { ZaytRigProps } from "./rig-types";
 
-const layout = new Layout({ fit: Fit.Contain, alignment: Alignment.Center });
 export default function ZaytRig(props: ZaytRigProps) {
   const host = useRef<HTMLDivElement>(null);
   const latest = useRef(props);
@@ -91,10 +89,13 @@ export default function ZaytRig(props: ZaytRigProps) {
         tick();
       }
     };
-    loadZaytBytes(scene.source)
-      .then((buffer) => {
+    import("./rive-web-assets")
+      .then(async (riveAssets) => {
+        const buffer = await riveAssets.loadZaytBytes(scene.source);
         if (!active) return;
-        player = new Rive({
+        const { Alignment, decodeImage, Fit, Layout, Rive: RiveCtor } = riveAssets;
+        const layout = new Layout({ fit: Fit.Contain, alignment: Alignment.Center });
+        player = new RiveCtor({
           canvas,
           buffer,
           layout,

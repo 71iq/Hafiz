@@ -37,14 +37,24 @@ export const USER_WORD_MEANINGS_DDL = `CREATE TABLE IF NOT EXISTS user_word_mean
   PRIMARY KEY (surah, ayah, word_pos)
 )`;
 
+/** Per-connection PRAGMAs that SQLite resets on every new connection. */
+export const WARM_CONNECTION_PRAGMAS_SQL = `
+  PRAGMA synchronous = NORMAL;
+  PRAGMA temp_store = MEMORY;
+  PRAGMA cache_size = -16000;
+  PRAGMA busy_timeout = 5000;
+  PRAGMA foreign_keys = ON;
+`;
+
+/** Full PRAGMAs including persistent WAL journal mode (run once on schema creation/upgrade). */
+export const CONNECTION_PRAGMAS_SQL = `
+  PRAGMA journal_mode = WAL;
+  ${WARM_CONNECTION_PRAGMAS_SQL}
+`;
+
 export async function createSchema(db: DatabaseExecutor): Promise<void> {
   await db.execAsync(`
-    PRAGMA journal_mode = WAL;
-    PRAGMA synchronous = NORMAL;
-    PRAGMA temp_store = MEMORY;
-    PRAGMA cache_size = -16000;
-    PRAGMA busy_timeout = 5000;
-    PRAGMA foreign_keys = ON;
+    ${CONNECTION_PRAGMAS_SQL}
 
     -- ============================================================
     -- PRE-POPULATED TABLES (read-only static data)

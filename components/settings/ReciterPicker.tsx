@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
 import { Check, Play, Search, Square } from "lucide-react-native";
 import { OverlayBody, OverlayHeader, ResponsiveSheet } from "@/components/ui/ResponsiveOverlay";
@@ -26,7 +26,12 @@ type Props = {
 /** The loading row appears only when the list takes longer than this to arrive. */
 const SLOW_FETCH_MS = 500;
 
-export function ReciterPicker({ visible, selectedId, onSelect, onClose }: Props) {
+export function ReciterPicker(props: Props) {
+  if (!props.visible) return null;
+  return <ReciterPickerContent {...props} />;
+}
+
+function ReciterPickerContent({ visible, selectedId, onSelect, onClose }: Props) {
   const { isDark, isRTL, uiLanguage } = useSettings();
   const s = useStrings();
   const audio = useOptionalAyahAudio();
@@ -85,7 +90,8 @@ export function ReciterPicker({ visible, selectedId, onSelect, onClose }: Props)
     () => buildReciterList(remote?.language === uiLanguage ? remote.reciters : null, selectedId, uiLanguage),
     [remote, selectedId, uiLanguage]
   );
-  const shownReciters = useMemo(() => filterReciters(reciters, query), [query, reciters]);
+  const deferredQuery = useDeferredValue(query);
+  const shownReciters = useMemo(() => filterReciters(reciters, deferredQuery), [deferredQuery, reciters]);
 
   const session = audio?.session ?? null;
   const previewId = session?.kind === "preview" ? session.recitationId : null;

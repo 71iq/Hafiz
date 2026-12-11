@@ -3,7 +3,7 @@ import { localDateOf } from "@/lib/habit/dates";
 import { readHabitDays } from "@/lib/habit/queries";
 import { readHabitSettings } from "@/lib/habit/settings";
 import { longestStreak, toDayMap } from "@/lib/habit/streak";
-import { loadJuzMap, loadSurahPageBounds } from "@/lib/database/quran-metadata";
+import { loadJuzMap, loadSurahAyahCounts } from "@/lib/database/quran-metadata";
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { enqueueSync } from "@/lib/database/sync-queue";
 import { ACHIEVEMENTS, getAchievementDefinition, type AchievementDefinition } from "./catalog";
@@ -33,10 +33,12 @@ type ProgressRow = {
 type AchievementScope = DatabaseExecutor & { progress: Map<string, ProgressRow>; unlocked: Set<string> };
 
 async function achievementScope(db: DatabaseExecutor): Promise<AchievementScope> {
-  const progress = await db.getAllAsync<ProgressRow>(
-    "SELECT achievement_id, current_value, target_value, payload FROM achievement_progress",
-  );
-  const unlocked = await db.getAllAsync<{ achievement_id: string }>("SELECT achievement_id FROM achievement_unlocks");
+  const [progress, unlocked] = await Promise.all([
+    db.getAllAsync<ProgressRow>(
+      "SELECT achievement_id, current_value, target_value, payload FROM achievement_progress",
+    ),
+    db.getAllAsync<{ achievement_id: string }>("SELECT achievement_id FROM achievement_unlocks"),
+  ]);
   return {
     execAsync: db.execAsync.bind(db),
     runAsync: db.runAsync.bind(db) as DatabaseExecutor["runAsync"],
@@ -129,13 +131,95 @@ async function applyAchievementEvent(db: AchievementScope, event: AchievementEve
   }
 }
 
+const ACHIEVEMENTS_FINGERPRINT_KEY = "device_achievements_fingerprint_v1";
+const ACHIEVEMENTS_CATALOG_VERSION = `v1:${ACHIEVEMENTS.filter((a) => a.active).length}`;
+
+type BackfillFingerprintRow = {
+  stored_fp: string | null;
+  quran_count: number;
+  log_count: number;
+  log_max_id: number;
+  mastered_ids: string | null;
+  habit_state: string | null;
+  notes_count: number;
+  deck_count: number;
+  habit_settings: string | null;
+  unlock_count: number;
+  progress_count: number;
+  progress_sum: number;
+};
+
+const BACKFILL_FINGERPRINT_SQL = `
+  SELECT
+    (SELECT value FROM user_settings WHERE key = ?) AS stored_fp,
+    (SELECT COUNT(*) FROM quran_text) AS quran_count,
+    (SELECT COUNT(*) FROM study_log) AS log_count,
+    (SELECT COALESCE(MAX(id), 0) FROM study_log) AS log_max_id,
+    (SELECT GROUP_CONCAT(id, ',') FROM study_cards WHERE state = 2 AND deleted_at IS NULL AND id >= '0' AND id < ':') AS mastered_ids,
+    (SELECT GROUP_CONCAT(local_date || ':' || COALESCE(status, '') || ':' || COALESCE(earned_status, ''), '|') FROM habit_days) AS habit_state,
+    (SELECT COUNT(*) FROM private_notes WHERE deleted_at IS NULL) AS notes_count,
+    (SELECT COUNT(*) FROM user_settings WHERE key LIKE 'deck_%' AND key != 'deck_meanings') AS deck_count,
+    (SELECT GROUP_CONCAT(key || '=' || value, '|') FROM user_settings WHERE (key LIKE 'habit_%' OR key LIKE 'hifz_%') AND deleted_at IS NULL) AS habit_settings,
+    (SELECT COUNT(*) FROM achievement_unlocks) AS unlock_count,
+    (SELECT COUNT(*) FROM achievement_progress) AS progress_count,
+    (SELECT COALESCE(SUM(current_value), 0) FROM achievement_progress) AS progress_sum
+`;
+
+function computeBackfillFingerprint(row: BackfillFingerprintRow, today: string): string {
+  return [
+    ACHIEVEMENTS_CATALOG_VERSION,
+    today,
+    row.log_count,
+    row.log_max_id,
+    row.mastered_ids ?? "",
+    row.habit_state ?? "",
+    row.notes_count,
+    row.deck_count,
+    row.habit_settings ?? "",
+    row.unlock_count,
+    row.progress_count,
+    row.progress_sum,
+  ].join("\u001f");
+}
+
 /** Derive unlocks from local data in one transaction; optionally publish new unlocks after commit. */
 export async function backfillAchievements(
   db: AppDatabase,
   options: { notify?: boolean } = {}
 ): Promise<void> {
+  const today = localDateOf(new Date());
+  let fullQuranFingerprint: string | null = null;
+  if (!options.notify) {
+    try {
+      const probe = await db.getFirstAsync<BackfillFingerprintRow>(BACKFILL_FINGERPRINT_SQL, [
+        ACHIEVEMENTS_FINGERPRINT_KEY,
+      ]);
+      if (probe && probe.quran_count === FULL_QURAN_AYAH_COUNT) {
+        fullQuranFingerprint = computeBackfillFingerprint(probe, today);
+        if (probe.stored_fp === fullQuranFingerprint) {
+          return;
+        }
+      }
+    } catch {
+      // Partial/mock DB without all tables — proceed with standard backfill.
+    }
+  }
   const unlocks: UnlockSink = options.notify ? [] : null;
-  await db.withTransactionAsync(async (tx) => backfillAllAchievements(await achievementScope(tx), unlocks));
+  await db.withTransactionAsync(async (tx) => {
+    const scope = await achievementScope(tx);
+    await backfillAllAchievements(scope, unlocks);
+    if (fullQuranFingerprint !== null) {
+      const afterProbe = await tx.getFirstAsync<BackfillFingerprintRow>(BACKFILL_FINGERPRINT_SQL, [
+        ACHIEVEMENTS_FINGERPRINT_KEY,
+      ]);
+      if (afterProbe && afterProbe.quran_count === FULL_QURAN_AYAH_COUNT) {
+        await tx.runAsync("INSERT OR REPLACE INTO user_settings (key, value) VALUES (?, ?)", [
+          ACHIEVEMENTS_FINGERPRINT_KEY,
+          computeBackfillFingerprint(afterProbe, today),
+        ]);
+      }
+    }
+  });
   if (unlocks) publishUnlocks(unlocks);
 }
 
@@ -274,31 +358,37 @@ async function backfillReviewAchievements(db: AchievementScope, notify: UnlockSi
   }
 
   if (!db.unlocked.has("first_ayah_reviewed") || db.progress.get("first_ayah_reviewed")?.current_value !== 1) {
-    const firstAyah = await db.getFirstAsync<{ card_id: string; reviewed_at: string }>(
-      `SELECT card_id, reviewed_at FROM study_log
-        WHERE card_id NOT LIKE 'word:%'
-          AND card_id NOT LIKE 'mutashabihat:%'
-          AND card_id NOT LIKE 'similar-tail:%'
-          AND card_id NOT LIKE 'qiraat:%'
-          AND card_id NOT LIKE 'asbab:%'
-        ORDER BY reviewed_at ASC LIMIT 1`
-    );
-    if (firstAyah) {
-      await upsertProgress(db, "first_ayah_reviewed", 1, 1, { cardId: firstAyah.card_id });
-      await unlockAchievement(db, "first_ayah_reviewed", firstAyah.reviewed_at, { cardId: firstAyah.card_id }, { cardId: firstAyah.card_id }, notify);
-    } else {
+    if (total === 0) {
       await upsertProgress(db, "first_ayah_reviewed", 0, 1);
+    } else {
+      const firstAyah = await db.getFirstAsync<{ card_id: string; reviewed_at: string }>(
+        `SELECT card_id, reviewed_at FROM study_log
+          WHERE card_id NOT LIKE 'word:%'
+            AND card_id NOT LIKE 'mutashabihat:%'
+            AND card_id NOT LIKE 'similar-tail:%'
+            AND card_id NOT LIKE 'qiraat:%'
+            AND card_id NOT LIKE 'asbab:%'
+          ORDER BY reviewed_at ASC LIMIT 1`
+      );
+      if (firstAyah) {
+        await upsertProgress(db, "first_ayah_reviewed", 1, 1, { cardId: firstAyah.card_id });
+        await unlockAchievement(db, "first_ayah_reviewed", firstAyah.reviewed_at, { cardId: firstAyah.card_id }, { cardId: firstAyah.card_id }, notify);
+      } else {
+        await upsertProgress(db, "first_ayah_reviewed", 0, 1);
+      }
     }
   }
 
   if (!db.unlocked.has("longest_ayah_reviewed") || db.progress.get("longest_ayah_reviewed")?.current_value !== 1) {
     const longestAyah = await longestAyahInQuran(db);
     if (longestAyah) {
-      const cardId = `${longestAyah.surah}:${longestAyah.ayah}`;
-      const reviewed = await db.getFirstAsync<{ reviewed_at: string }>(
-        "SELECT reviewed_at FROM study_log WHERE card_id = ? ORDER BY reviewed_at ASC LIMIT 1",
-        [cardId]
-      );
+      const reviewed =
+        total === 0
+          ? null
+          : await db.getFirstAsync<{ reviewed_at: string }>(
+              "SELECT reviewed_at FROM study_log WHERE card_id = ? ORDER BY reviewed_at ASC LIMIT 1",
+              [`${longestAyah.surah}:${longestAyah.ayah}`]
+            );
       await upsertProgress(db, "longest_ayah_reviewed", reviewed ? 1 : 0, 1, longestAyah);
       if (reviewed) {
         await unlockAchievement(db, "longest_ayah_reviewed", reviewed.reviewed_at, longestAyah, longestAyah, notify);
@@ -388,14 +478,14 @@ function parseNumericAyahCardId(id: string): { surah: number; ayah: number } | n
 async function backfillCompletionAchievements(db: AchievementScope, notify: UnlockSink): Promise<void> {
   // Read only mastered ayah card ids via partial covering index idx_study_cards_state_active,
   // avoiding two 6,236-row string-concat LEFT JOINs on every review.
-  const [masteredRows, surahBounds, juzMapRows] = await Promise.all([
+  const [masteredRows, surahCounts, juzMapRows] = await Promise.all([
     db.getAllAsync<{ id: string }>(
       "SELECT id FROM study_cards WHERE state = 2 AND deleted_at IS NULL AND id >= '0' AND id < ':'",
     ),
-    loadSurahPageBounds(db),
+    loadSurahAyahCounts(db),
     loadJuzMap(db),
   ]);
-  const surahTotals = surahBounds.map((row) => ({ surah: row.surah, total: row.ayahs }));
+  const surahTotals = surahCounts.map((row) => ({ surah: row.surah, total: row.ayahs }));
 
   const totalAyahsInDb = surahTotals.reduce((sum, row) => sum + row.total, 0);
   const isCompleteQuranText = totalAyahsInDb === FULL_QURAN_AYAH_COUNT;

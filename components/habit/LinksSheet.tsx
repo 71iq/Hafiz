@@ -102,7 +102,12 @@ const LINK_ERROR_KEYS: Partial<Record<LinkError, string>> = {
  * Each link shows only "Kept today", "Recited to you today", the days kept together, a child's
  * streak for its parent, the per-link switches, one preset cheer a day and Leave.
  */
-export function LinksSheet({ open, onClose, db, language, onSignIn, start = null }: Props) {
+export function LinksSheet(props: Props) {
+  if (!props.open) return null;
+  return <LinksSheetContent {...props} />;
+}
+
+function LinksSheetContent({ open, onClose, db, language, onSignIn, start = null }: Props) {
   const dir = language === "ar" ? "rtl" : "ltr";
   const userId = useAuthStore((state) => state.user?.id ?? null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);

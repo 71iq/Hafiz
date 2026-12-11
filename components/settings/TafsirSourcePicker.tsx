@@ -39,7 +39,12 @@ function sourceIsComplete(source: TafsirSourceConfig, count: number) {
   return count >= (source.expectedRows ?? 6236);
 }
 
-export function TafsirSourcePicker({
+export function TafsirSourcePicker(props: Props) {
+  if (!props.visible) return null;
+  return <TafsirSourcePickerContent {...props} />;
+}
+
+function TafsirSourcePickerContent({
   visible,
   selectedSource,
   onSelected,

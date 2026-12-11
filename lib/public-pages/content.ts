@@ -27,8 +27,7 @@ export type PublicPageContent = {
   sections: PublicPageSection[];
 };
 
-/** The `from` value Settings > About passes, so Back returns there instead of to Home. */
-export const PUBLIC_PAGE_FROM_SETTINGS = "settings";
+export { PUBLIC_PAGE_FROM_SETTINGS } from "@/lib/public-pages/routes";
 
 /** Pages with at least this many sections open with a table of contents. */
 export const TABLE_OF_CONTENTS_MIN_SECTIONS = 4;

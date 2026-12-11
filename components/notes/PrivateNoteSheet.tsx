@@ -47,7 +47,12 @@ type Props = {
   onSaved?: () => void;
 };
 
-export function PrivateNoteSheet({
+export function PrivateNoteSheet(props: Props) {
+  if (!props.open) return null;
+  return <PrivateNoteSheetContent {...props} />;
+}
+
+function PrivateNoteSheetContent({
   open,
   onClose,
   surah,

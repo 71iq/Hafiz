@@ -55,6 +55,11 @@ export type SurahPageBoundsRow = Readonly<{
   ayahs: number;
 }>;
 
+export type SurahAyahCountRow = Readonly<{
+  surah: number;
+  ayahs: number;
+}>;
+
 export type QuranAyahPageRow = Readonly<{
   surah: number;
   ayah: number;
@@ -84,6 +89,8 @@ type MetadataBucket = {
   v2PageFirstSurahInFlight?: Promise<ReadonlyMap<number, number>>;
   surahPageBounds?: readonly SurahPageBoundsRow[];
   surahPageBoundsInFlight?: Promise<readonly SurahPageBoundsRow[]>;
+  surahAyahCounts?: readonly SurahAyahCountRow[];
+  surahAyahCountsInFlight?: Promise<readonly SurahAyahCountRow[]>;
   quranAyahPages?: readonly QuranAyahPageRow[];
   quranAyahPagesInFlight?: Promise<readonly QuranAyahPageRow[]>;
 };
@@ -311,6 +318,29 @@ export async function loadSurahPageBounds(db: DatabaseExecutor): Promise<readonl
     });
 
   bucket.surahPageBoundsInFlight = promise;
+  return promise;
+}
+
+/** Per-surah ayah counts via covering index idx_quran_text_surah (avoids full quran_text table scan). */
+export async function loadSurahAyahCounts(db: DatabaseExecutor): Promise<readonly SurahAyahCountRow[]> {
+  const bucket = bucketOf(db);
+  if (bucket.surahAyahCounts) return bucket.surahAyahCounts;
+  if (bucket.surahPageBounds) return bucket.surahPageBounds;
+  if (bucket.surahAyahCountsInFlight) return bucket.surahAyahCountsInFlight;
+
+  const promise = db
+    .getAllAsync<SurahAyahCountRow>(
+      "SELECT surah, COUNT(*) AS ayahs FROM quran_text GROUP BY surah ORDER BY surah",
+    )
+    .then((rows) => {
+      if (rows.length === FULL_SURAH_COUNT) bucket.surahAyahCounts = rows;
+      return rows;
+    })
+    .finally(() => {
+      bucket.surahAyahCountsInFlight = undefined;
+    });
+
+  bucket.surahAyahCountsInFlight = promise;
   return promise;
 }
 

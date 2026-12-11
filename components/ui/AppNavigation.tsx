@@ -12,13 +12,13 @@ import {
 import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-  withTiming,
-  ReduceMotion,
-} from "react-native-reanimated";
+import {
+  ChromeAnimatedPressable,
+  ChromeAnimatedView,
+  useBottomBarSlideAnimation,
+  useFloatingPanelAnimation,
+  usePressScaleAnimation,
+} from "@/lib/ui/chrome-animation";
 import { useEffect, useState, useCallback, useRef, type ReactNode } from "react";
 import { useReducedMotionPreference } from "@/lib/ui/reduced-motion";
 import { hiddenChromeProps, setTabBarClearance, useChrome } from "@/lib/ui/chrome";
@@ -41,8 +41,6 @@ import { PanelLeftOpen, PanelRightOpen, Search, X } from "lucide-react-native";
 import { manropeStyle, rtlTextStyle } from "@/lib/ui/direction";
 import { accentIconColor, mutedIconColor } from "@/lib/ui/theme-icons";
 import { isBoardEnabled } from "@/lib/board/config";
-
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 /**
  * Semantic navigation tokens. Active items use gold text on primary-soft (7.1:1). Inactive items use
@@ -120,33 +118,19 @@ function BottomTabItem({
   labelScaleCap: number;
   isRTL?: boolean;
 }) {
-  const scale = useSharedValue(1);
   const reduceMotion = useReducedMotionPreference();
-  const scaleTarget = useRef(1);
-  useEffect(() => {
-    if (reduceMotion) scale.value = scaleTarget.current;
-  }, [reduceMotion, scale]);
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-  }));
+  const { animatedStyle, setPressed } = usePressScaleAnimation(reduceMotion);
 
   const { options } = descriptor;
   const label = options.title ?? route.name;
   const iconColor = isFocused ? NAV_TOKENS.activeText : inactiveColor;
 
-  const springScale = (target: number) => {
-    scaleTarget.current = target;
-    scale.value = reduceMotion
-      ? target
-      : withSpring(target, { damping: 15, stiffness: 400, reduceMotion: ReduceMotion.Never });
-  };
-
   return (
-    <AnimatedPressable
+    <ChromeAnimatedPressable
       onPress={onPress}
       onLongPress={onLongPress}
-      onPressIn={() => springScale(0.98)}
-      onPressOut={() => springScale(1)}
+      onPressIn={() => setPressed(true)}
+      onPressOut={() => setPressed(false)}
       accessibilityRole="button"
       accessibilityState={isFocused ? { selected: true } : {}}
       style={[animatedStyle, styles.bottomTabSlot]}
@@ -167,7 +151,7 @@ function BottomTabItem({
           {label}
         </Text>
       </View>
-    </AnimatedPressable>
+    </ChromeAnimatedPressable>
   );
 }
 
@@ -192,18 +176,10 @@ function BottomBar(props: BottomTabBarProps & { isRTL?: boolean }) {
   useEffect(() => () => setTabBarClearance(0), []);
 
   const reduceMotion = useReducedMotionPreference();
-  const hidden = useSharedValue(0);
-  useEffect(() => {
-    const target = chromeVisible ? 0 : 1;
-    hidden.value = reduceMotion ? target : withTiming(target, { duration: 200, reduceMotion: ReduceMotion.Never });
-  }, [chromeVisible, hidden, reduceMotion]);
-  const barAnimStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: hidden.value * 120 }],
-    opacity: 1 - hidden.value,
-  }));
+  const barAnimStyle = useBottomBarSlideAnimation(chromeVisible, reduceMotion);
 
   return (
-    <Animated.View
+    <ChromeAnimatedView
       pointerEvents={chromeVisible ? "auto" : "none"}
       {...(!chromeVisible && hiddenChromeProps)}
       onLayout={(event) => setBarHeight(event.nativeEvent.layout.height)}
@@ -247,7 +223,7 @@ function BottomBar(props: BottomTabBarProps & { isRTL?: boolean }) {
           />
         );
       })}
-    </Animated.View>
+    </ChromeAnimatedView>
   );
 }
 
@@ -554,13 +530,8 @@ function FloatingPanel(props: BottomTabBarProps & { isRTL?: boolean }) {
   const chromeVisible = visible && !immersive;
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<View>(null);
-  const progress = useSharedValue(0);
   const reduceMotion = useReducedMotionPreference();
-
-  useEffect(() => {
-    const target = open ? 1 : 0;
-    progress.value = reduceMotion ? target : withTiming(target, { duration: 180, reduceMotion: ReduceMotion.Never });
-  }, [open, progress, reduceMotion]);
+  const panelStyle = useFloatingPanelAnimation(open, Boolean(isRTL), reduceMotion);
 
   useEffect(() => {
     if (!chromeVisible) setOpen(false);
@@ -610,14 +581,6 @@ function FloatingPanel(props: BottomTabBarProps & { isRTL?: boolean }) {
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [open, closePanel]);
-
-  const panelStyle = useAnimatedStyle(() => {
-    const hiddenOffset = isRTL ? 24 : -24;
-    return {
-      opacity: progress.value,
-      transform: [{ translateX: hiddenOffset * (1 - progress.value) }],
-    };
-  });
 
   const pointerEvents = open ? "auto" : "none";
   const menuColor = mutedIconColor(theme);
@@ -682,7 +645,7 @@ function FloatingPanel(props: BottomTabBarProps & { isRTL?: boolean }) {
         }}
       </Pressable>
 
-      <Animated.View
+      <ChromeAnimatedView
         pointerEvents={pointerEvents}
         aria-hidden={!open}
         accessibilityElementsHidden={!open}
@@ -704,7 +667,7 @@ function FloatingPanel(props: BottomTabBarProps & { isRTL?: boolean }) {
             <SidebarContent {...props} isDark={isDark} onNavigate={closePanel} onClose={closePanel} />
           ) : null}
         </View>
-      </Animated.View>
+      </ChromeAnimatedView>
     </>
   );
 }

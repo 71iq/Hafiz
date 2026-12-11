@@ -83,7 +83,12 @@ function useFocusModeKeys(active: boolean, onPlayPause: () => void, onExit: () =
   }, [active]);
 }
 
-export function FocusModeControls({
+export function FocusModeControls(props: Props) {
+  if (!props.visible) return null;
+  return <FocusModeControlsContent {...props} />;
+}
+
+function FocusModeControlsContent({
   playing,
   speed,
   onPlayPause,

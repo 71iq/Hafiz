@@ -23,13 +23,19 @@ export const UI_FONTS = {
  */
 export async function loadUiFontsWeb(): Promise<void> {
   if (typeof document === "undefined") return;
-  const { Asset } = await import("expo-asset");
   const entries = Object.entries(UI_FONTS);
+  const needsAssetModule = entries.some(([, asset]) => typeof asset !== "string");
+  const AssetModule = needsAssetModule ? (await import("expo-asset")).Asset : null;
   await Promise.all(
     entries.map(async ([name, asset]) => {
-      const mod = Asset.fromModule(asset as any);
-      await mod.downloadAsync();
-      const uri = mod.localUri || mod.uri;
+      let uri: string;
+      if (typeof asset === "string") {
+        uri = asset;
+      } else {
+        const mod = AssetModule!.fromModule(asset as any);
+        await mod.downloadAsync();
+        uri = mod.localUri || mod.uri;
+      }
       const fontFace = new FontFace(name, `url("${uri}")`, { display: "swap" });
       (document.fonts as any).add(fontFace);
       try {
@@ -37,6 +43,6 @@ export async function loadUiFontsWeb(): Promise<void> {
       } catch (err) {
         console.warn(`[UI Fonts] Failed to load ${name}`, err);
       }
-    })
+    }),
   );
 }

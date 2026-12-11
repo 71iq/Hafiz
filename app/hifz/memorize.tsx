@@ -34,7 +34,7 @@ import {
   useEndHifzSessionOnUnmount,
 } from "@/components/hifz/session-chrome";
 import { SimilarVerseComparison } from "@/components/hifz/SimilarVerseComparison";
-import { loadPageWordsData } from "@/components/mushaf/MushafPage";
+import { loadPageWordsData } from "@/lib/mushaf/page-words";
 import { useAyahAudio } from "@/lib/audio/ayah-audio";
 import { useDatabase } from "@/lib/database/provider";
 import { loadSurahNames } from "@/lib/database/quran-metadata";

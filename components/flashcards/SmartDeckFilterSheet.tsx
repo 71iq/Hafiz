@@ -76,7 +76,12 @@ function filterKey(filter: BuiltInDeckFilter): string {
   return "all";
 }
 
-export function SmartDeckFilterSheet({ visible, deckId, onClose, onSaved }: Props) {
+export function SmartDeckFilterSheet(props: Props) {
+  if (!props.visible) return null;
+  return <SmartDeckFilterSheetContent {...props} />;
+}
+
+function SmartDeckFilterSheetContent({ visible, deckId, onClose, onSaved }: Props) {
   const db = useDatabase();
   const s = useStrings();
   const { isDark, isRTL } = useSettings();

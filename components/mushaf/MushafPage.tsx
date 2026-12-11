@@ -25,37 +25,8 @@ import { shouldJustifyMushafLine } from "@/lib/mushaf/page-layout";
 import { claimReaderTap } from "@/lib/mushaf/reader-tap-guard";
 import { formatAyahRef } from "@/lib/arabic";
 
-export type PageWordsByLine = Record<string, string>;
-export type PageWordsData = PageWordsByLine[];
-
-// Authoritative per-page, per-line word mapping from quran.com
-// pageWordsData[pageIndex] = { "lineNumber": "word1 word2 ..." }
-// On native: require() (small enough at 400KB). On web: lazy-fetched.
-let pageWordsData: PageWordsData | null =
-  Platform.OS !== "web"
-    ? require("../../assets/data/layout/page-words.json")
-    : null;
-
-let pageWordsPromise: Promise<PageWordsData> | null = null;
-
-export function loadPageWordsData(): Promise<PageWordsData> {
-  if (pageWordsData) return Promise.resolve(pageWordsData);
-  if (!pageWordsPromise) {
-    pageWordsPromise = fetch("/data/layout/page-words.json")
-      .then((r) => {
-        if (!r.ok) throw new Error(`page-words HTTP ${r.status}`);
-        return r.json();
-      })
-      .then((data) => {
-        pageWordsData = data;
-        return data;
-      })
-      .finally(() => {
-        pageWordsPromise = null;
-      });
-  }
-  return pageWordsPromise;
-}
+import { getLoadedPageWordsData, loadPageWordsData, type PageWordsByLine, type PageWordsData } from "@/lib/mushaf/page-words";
+export { loadPageWordsData, type PageWordsByLine, type PageWordsData };
 
 type AyahData = {
   surah: number;
@@ -640,7 +611,7 @@ function MushafPageContent({
   // A failed page font load showed a spinner forever; it now offers a retry.
   const [fontLoadFailed, setFontLoadFailed] = useState(false);
   const [fontLoadAttempt, setFontLoadAttempt] = useState(0);
-  const [wordsLoaded, setWordsLoaded] = useState(!!pageWordsData);
+  const [wordsLoaded, setWordsLoaded] = useState(() => !!getLoadedPageWordsData());
   const isWeakSpot = useWeakSpotMarker();
   // The long-pressed ayah stays marked while its action bar is open, so the reader sees what it acts on.
   const isSelectedAyah = (surah: number, ayah: number) => {
@@ -678,7 +649,7 @@ function MushafPageContent({
 
   // On web, trigger async load of page-words data
   useEffect(() => {
-    if (pageWordsData) { setWordsLoaded(true); return; }
+    if (getLoadedPageWordsData()) { setWordsLoaded(true); return; }
     loadPageWordsData()
       .then(() => setWordsLoaded(true))
       .catch(console.warn);
@@ -721,7 +692,7 @@ function MushafPageContent({
     };
   }, [pageNumber, quranFontStyle, fontLoadAttempt]);
 
-  const currentLineWords = wordsLoaded ? ((pageWordsData ?? [])[pageNumber - 1] ?? EMPTY_LINE_WORDS) : null;
+  const currentLineWords = wordsLoaded ? ((getLoadedPageWordsData() ?? [])[pageNumber - 1] ?? EMPTY_LINE_WORDS) : null;
   const { pageGlyphs, ayahIndexByKey, needsSurahNameFont, preparedLayout } = useMemo(
     () =>
       prepareMushafPageData(

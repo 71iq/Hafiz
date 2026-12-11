@@ -9,7 +9,7 @@ import { installedAppVersion } from "@/lib/app-update/build-info";
 import { installedAndroidVersionCode } from "@/lib/app-update/use-android-update";
 import { SyncIndicator, useSyncStatusDetails } from "@/components/ui/SyncIndicator";
 import { subscribeSettingSaveFailed } from "@/lib/settings/save-feedback";
-import { PUBLIC_PAGE_FROM_SETTINGS } from "@/lib/public-pages/content";
+import { PUBLIC_PAGE_FROM_SETTINGS } from "@/lib/public-pages/routes";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { ToggleGroup } from "@/components/ui/ToggleGroup";

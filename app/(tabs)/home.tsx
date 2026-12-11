@@ -1,5 +1,5 @@
 import type { StepAmount } from "@/lib/engagement/step";
-import React, { useState, useCallback, useEffect, useMemo, useRef } from "react";
+import React, { lazy, Suspense, useState, useCallback, useEffect, useMemo, useRef } from "react";
 import {
   ActivityIndicator,
   View,
@@ -46,7 +46,6 @@ import { COMPACT_SCREEN_BOTTOM_INSET, Screen, ScreenScrollView } from "@/compone
 import { DeckReviewSettingsSheet } from "@/components/flashcards/DeckReviewSettingsSheet";
 import { DeckCardsSheet } from "@/components/flashcards/DeckCardsSheet";
 import { SmartDeckFilterSheet } from "@/components/flashcards/SmartDeckFilterSheet";
-import { SearchCommand } from "@/components/SearchCommand";
 import { Toast } from "@/components/ui/Toast";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { AchievementUnlockToast } from "@/components/achievements/AchievementUnlockToast";
@@ -131,6 +130,10 @@ import { useDayBoundaryRefresh, nextLocalMidnight } from "@/lib/habit/use-day-bo
 import { localDateOf } from "@/lib/habit/dates";
 import { formatCards, formatNumber, formatSurahs } from "@/lib/i18n/count";
 import { surahTransliteration } from "@/lib/search/surah-match";
+
+const LazySearchCommand = lazy(() =>
+  import("@/components/SearchCommand").then((mod) => ({ default: mod.SearchCommand })),
+);
 
 type SmartDeckDisplay = {
   id: SmartDeckId;
@@ -377,34 +380,73 @@ export default function HomeScreen() {
 
   const loadDashboard = useCallback(
     async (isCurrent: () => boolean) => {
-      const surahRows = await loadSurahNames(db);
+      const loadResumePosition = async (): Promise<{ surah: number; ayah: number; page: number } | null> => {
+        const row = await db.getFirstAsync<{ value: string }>(
+          "SELECT value FROM user_settings WHERE key = 'last_mushaf_position'",
+        );
+        if (!row?.value) return null;
+        const parsed = JSON.parse(row.value);
+        if (parsed?.mode === "page" && typeof parsed.page === "number") {
+          const pageMeta = await db.getFirstAsync<{ surah_start: number; ayah_start: number }>(
+            "SELECT surah_start, ayah_start FROM page_map WHERE page = ?",
+            [parsed.page],
+          );
+          return pageMeta ? { surah: pageMeta.surah_start, ayah: pageMeta.ayah_start, page: parsed.page } : null;
+        }
+        if (parsed?.mode === "verse" && typeof parsed.surah === "number" && typeof parsed.ayah === "number") {
+          const page = await db.getFirstAsync<{ v2_page: number }>(
+            "SELECT v2_page FROM quran_text WHERE surah = ? AND ayah = ?",
+            [parsed.surah, parsed.ayah],
+          );
+          return { surah: parsed.surah, ayah: parsed.ayah, page: page?.v2_page ?? 1 };
+        }
+        return null;
+      };
+
+      const deckDependentReads = (async () => {
+        await migrateLegacyRetentionDecks(db);
+        // A user who becomes a full hafiz turns automatic Qira'at and Reasons of revelation on (SPEC 3.7).
+        // It never blocks the dashboard; the next load tries again.
+        await settleAutomaticDecks(db).catch((error: unknown) => console.warn("[Home] Could not settle the study decks:", error));
+
+        // The resolver's answer is applied as soon as it is read, apart from the rest of the dashboard:
+        // the streak card waits for its step, so an unrelated read that fails must not hold it. It never
+        // throws (a failed read resolves to Home with no step). A plan-timer read started later is newer.
+        const studyLoad = ++latestStudyLoad.current;
+        const studyRead = loadStudyState(db).then((studyState) => {
+          if (isCurrent() && studyLoad === latestStudyLoad.current) setStudy(studyState);
+        });
+        const [memorizedTotal, deckIds] = await Promise.all([
+          getMemorizedAyahCardCount(db),
+          readDailyDeckIds(db),
+          studyRead,
+        ]);
+        return { memorizedTotal, deckIds };
+      })();
+
+      const [
+        surahRows,
+        { memorizedTotal, deckIds },
+        reflectionJourneySummary,
+        graceSeen,
+        zaytReturnSeen,
+        elsewhereSeen,
+        resumePosition,
+      ] = await Promise.all([
+        loadSurahNames(db),
+        deckDependentReads,
+        getReflectionJourneySummary(db),
+        readUserSetting(db, GRACE_NOTE_SEEN_KEY),
+        readUserSetting(db, ZAYT_RETURN_SEEN_KEY),
+        readUserSetting(db, ELSEWHERE_BACK_SEEN_KEY),
+        loadResumePosition().catch(() => null),
+      ]);
       const nameMap: Record<number, string> = {};
       for (const row of surahRows) {
         // English uses the transliterated name people know ("Al-Kahf"), as Search does.
         nameMap[row.number] =
           uiLanguage === "ar" ? row.name_arabic : (surahTransliteration(row.number) ?? row.name_english);
       }
-      await migrateLegacyRetentionDecks(db);
-      // A user who becomes a full hafiz turns automatic Qira'at and Reasons of revelation on (SPEC 3.7).
-      // It never blocks the dashboard; the next load tries again.
-      await settleAutomaticDecks(db).catch((error: unknown) => console.warn("[Home] Could not settle the study decks:", error));
-
-      // The resolver's answer is applied as soon as it is read, apart from the rest of the dashboard:
-      // the streak card waits for its step, so an unrelated read that fails must not hold it. It never
-      // throws (a failed read resolves to Home with no step). A plan-timer read started later is newer.
-      const studyLoad = ++latestStudyLoad.current;
-      const studyRead = loadStudyState(db).then((studyState) => {
-        if (isCurrent() && studyLoad === latestStudyLoad.current) setStudy(studyState);
-      });
-      const [memorizedTotal, reflectionJourneySummary, graceSeen, zaytReturnSeen, elsewhereSeen, deckIds] = await Promise.all([
-        getMemorizedAyahCardCount(db),
-        getReflectionJourneySummary(db),
-        readUserSetting(db, GRACE_NOTE_SEEN_KEY),
-        readUserSetting(db, ZAYT_RETURN_SEEN_KEY),
-        readUserSetting(db, ELSEWHERE_BACK_SEEN_KEY),
-        readDailyDeckIds(db),
-        studyRead,
-      ]);
       const currentLevelTitle = reflectionJourneySummary.currentLevelTitle
         ? localizeReflectionJourneyText(reflectionJourneySummary.currentLevelTitle, uiLanguage)
         : null;
@@ -429,41 +471,7 @@ export default function HomeScreen() {
         completedLevels: reflectionJourneySummary.completedLevels,
         currentLevelTitle,
       });
-
-      const applyResume = (value: { surah: number; ayah: number; page: number } | null) => {
-        if (isCurrent()) setResume(value);
-      };
-      try {
-        const row = await db.getFirstAsync<{ value: string }>(
-          "SELECT value FROM user_settings WHERE key = 'last_mushaf_position'",
-        );
-        if (!row?.value) {
-          applyResume(null);
-          return;
-        }
-        const parsed = JSON.parse(row.value);
-        if (parsed?.mode === "page" && typeof parsed.page === "number") {
-          const pageMeta = await db.getFirstAsync<{ surah_start: number; ayah_start: number }>(
-            "SELECT surah_start, ayah_start FROM page_map WHERE page = ?",
-            [parsed.page],
-          );
-          if (pageMeta) {
-            applyResume({ surah: pageMeta.surah_start, ayah: pageMeta.ayah_start, page: parsed.page });
-          } else {
-            applyResume(null);
-          }
-        } else if (parsed?.mode === "verse" && typeof parsed.surah === "number" && typeof parsed.ayah === "number") {
-          const page = await db.getFirstAsync<{ v2_page: number }>(
-            "SELECT v2_page FROM quran_text WHERE surah = ? AND ayah = ?",
-            [parsed.surah, parsed.ayah],
-          );
-          applyResume({ surah: parsed.surah, ayah: parsed.ayah, page: page?.v2_page ?? 1 });
-        } else {
-          applyResume(null);
-        }
-      } catch {
-        applyResume(null);
-      }
+      setResume(resumePosition);
     },
     [db, loadUnlocks, uiLanguage],
   );
@@ -1500,14 +1508,18 @@ export default function HomeScreen() {
         ) : null}
       </ScreenScrollView>
 
-      <SearchCommand
-        visible={showSearch}
-        initialQuery={searchQuery}
-        onClose={() => {
-          setShowSearch(false);
-          setSearchQuery("");
-        }}
-      />
+      {showSearch ? (
+        <Suspense fallback={null}>
+          <LazySearchCommand
+            visible={showSearch}
+            initialQuery={searchQuery}
+            onClose={() => {
+              setShowSearch(false);
+              setSearchQuery("");
+            }}
+          />
+        </Suspense>
+      ) : null}
 
       <SmartDeckFilterSheet
         visible={!!filterDeckId}

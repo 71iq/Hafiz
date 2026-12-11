@@ -46,7 +46,7 @@
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
-      "expo-router",
+      ["expo-router", { "asyncRoutes": { "web": "production" } }],
       ["expo-local-authentication", { "faceIDPermission": "Allow Hafiz to unlock practice settings with Face ID." }],
       "expo-sharing",
       "expo-asset",

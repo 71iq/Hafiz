@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useMemo, useState } from "react";
+import React, { memo, useCallback, useDeferredValue, useMemo, useState } from "react";
 import { ScrollView, View, Text, Pressable } from "react-native";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -168,7 +168,7 @@ const SurahProgressItem = memo(function SurahProgressItem({
   );
 });
 
-export function SurahProgressList({
+export const SurahProgressList = memo(function SurahProgressList({
   data,
   isDark,
   isRTL,
@@ -283,7 +283,7 @@ export function SurahProgressList({
       {data.map((item) => renderItem(item))}
     </View>
   );
-}
+});
 
 type SurahSort = "order" | "most" | "least";
 
@@ -306,6 +306,8 @@ export function SurahProgressBrowser({
   const { effectiveTheme } = useSettings();
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SurahSort>("order");
+  const deferredQuery = useDeferredValue(query);
+  const deferredSort = useDeferredValue(sort);
   const indexedData = useMemo(
     () =>
       data.map((item) => ({
@@ -317,7 +319,7 @@ export function SurahProgressBrowser({
     [data],
   );
   const visible = useMemo(() => {
-    const raw = query.trim();
+    const raw = deferredQuery.trim();
     const digits = raw.replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660));
     const isDigits = /^\d+$/.test(digits);
     const latin = raw.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -334,12 +336,12 @@ export function SurahProgressBrowser({
         filtered.push(entry.item);
       }
     }
-    if (sort === "order") return filtered.sort((a, b) => a.surah - b.surah);
-    const direction = sort === "most" ? -1 : 1;
+    if (deferredSort === "order") return filtered.sort((a, b) => a.surah - b.surah);
+    const direction = deferredSort === "most" ? -1 : 1;
     return filtered.sort(
       (a, b) => direction * (memorizedShare(a) - memorizedShare(b)) || direction * (a.memorized - b.memorized) || a.surah - b.surah
     );
-  }, [indexedData, query, sort]);
+  }, [deferredQuery, deferredSort, indexedData]);
 
   return (
     <View className="gap-3">

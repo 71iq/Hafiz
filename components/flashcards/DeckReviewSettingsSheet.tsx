@@ -70,7 +70,12 @@ type Props = {
  * Review settings for the Vocabulary Review deck: which word sides to ask and the shared scheduler
  * options. Ayah test modes stored on the same settings are kept as they are, not edited here.
  */
-export function DeckReviewSettingsSheet({ visible, deckId, deckTitle, onClose, onSaved }: Props) {
+export function DeckReviewSettingsSheet(props: Props) {
+  if (!props.visible) return null;
+  return <DeckReviewSettingsSheetContent {...props} />;
+}
+
+function DeckReviewSettingsSheetContent({ visible, deckId, deckTitle, onClose, onSaved }: Props) {
   const db = useDatabase();
   const s = useStrings();
   const { isDark, isRTL } = useSettings();

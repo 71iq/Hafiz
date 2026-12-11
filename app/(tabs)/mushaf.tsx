@@ -1,14 +1,10 @@
-import { useContext, useEffect, useState, useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { lazy, Suspense, useContext, useEffect, useState, useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useIsFocused } from "@react-navigation/native";
 import { useFocusEffect, router } from "expo-router";
 import { AuthReopenSurfaces } from "@/components/auth/AuthReopenSurfaces";
 import { View, Text, Pressable, Platform, useWindowDimensions, BackHandler, AppState } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
+import { ChromeAnimatedView, useMushafChromeAnimation } from "@/lib/ui/chrome-animation";
 import { FlashList, FlashListRef } from "@shopify/flash-list";
 import { hiddenChromeProps, useChrome } from "@/lib/ui/chrome";
 import { Undo2 } from "lucide-react-native";
@@ -61,7 +57,6 @@ import { WebSelectionMenu } from "@/components/mushaf/WebSelectionMenu";
 import { BookmarksSheet } from "@/components/mushaf/BookmarksSheet";
 import { Toast } from "@/components/ui/Toast";
 import { hasOpenOverlay } from "@/components/ui/ResponsiveOverlay";
-import { SearchCommand } from "@/components/SearchCommand";
 import { consumePendingDeepLink, peekPendingDeepLink, subscribePendingDeepLink } from "@/lib/deep-link";
 import {
   ARRIVAL_MS,
@@ -89,6 +84,10 @@ import {
   SIDEBAR_BREAKPOINT,
   VIEWPORT_BREAKPOINTS,
 } from "@/lib/ui/viewport";
+
+const LazySearchCommand = lazy(() =>
+  import("@/components/SearchCommand").then((mod) => ({ default: mod.SearchCommand })),
+);
 
 type MushafTarget = { surah: number; ayah: number; wordPos?: number };
 type HifzPageAyah = { key: string; wordCount: number };
@@ -512,24 +511,8 @@ function MushafInner({
   // Header slides/fades out AND collapses its height so the list fills the
   // freed vertical space. We measure the natural header height on first
   // layout and animate height from that to 0.
-  const headerHidden = useSharedValue(0);
-  useEffect(() => {
-    headerHidden.value = withTiming(chromeVisible ? 0 : 1, { duration: 200 });
-  }, [chromeVisible, headerHidden]);
   const [measuredHeaderH, setMeasuredHeaderH] = useState<number | null>(null);
-  const headerAnimStyle = useAnimatedStyle(() => {
-    if (measuredHeaderH == null) {
-      return { opacity: 1, overflow: "hidden" };
-    }
-    return {
-      height: measuredHeaderH * (1 - headerHidden.value),
-      opacity: 1 - headerHidden.value,
-      overflow: "hidden",
-    };
-  });
-  const sliderAnimStyle = useAnimatedStyle(() => ({
-    opacity: 1 - headerHidden.value,
-  }));
+  const { headerAnimStyle, sliderAnimStyle } = useMushafChromeAnimation(chromeVisible, measuredHeaderH);
   // Follows the header's natural height. Keeping only the first measurement froze a height taken
   // while the toolbar row was still wrapping, which left a tall empty band above page view. The
   // measured content is positioned out of flow (HEADER_CONTENT_STYLE), so the collapsing container
@@ -710,15 +693,16 @@ function MushafInner({
       try {
         setLoading(true);
         setQuranLoadFailed(false);
-        const surahs = await loadSurahs(db);
+        const [surahs, ayahs] = await Promise.all([
+          loadSurahs(db),
+          db.getAllAsync<AyahRow>(
+            "SELECT surah, ayah, text_qcf2, text_uthmani, v2_page FROM quran_text ORDER BY surah, ayah"
+          ),
+        ]);
         const surahMap = new Map<number, SurahRow>();
         for (const s of surahs) {
           surahMap.set(s.number, s);
         }
-
-        const ayahs = await db.getAllAsync<AyahRow>(
-          "SELECT surah, ayah, text_qcf2, text_uthmani, v2_page FROM quran_text ORDER BY surah, ayah"
-        );
 
         const flatItems: MushafItem[] = [];
         let currentSurah = 0;
@@ -1891,7 +1875,7 @@ function MushafInner({
         {...screenDismissHighlightProps}
       >
         {/* Reader toolbar: six 44px targets below 768px (or whenever the full toolbar does not fit). */}
-        <Animated.View
+        <ChromeAnimatedView
           pointerEvents={chromeVisible ? "auto" : "none"}
           {...(!chromeVisible && hiddenChromeProps)}
           style={[pageHeaderOverlayStyle, headerAnimStyle]}
@@ -1930,10 +1914,10 @@ function MushafInner({
               onHelp={handleOpenHelp}
             />
           </View>
-        </Animated.View>
+        </ChromeAnimatedView>
 
         {!isPhone && !isPageMode && (
-          <Animated.View
+          <ChromeAnimatedView
             pointerEvents={chromeVisible ? "box-none" : "none"}
             {...(!chromeVisible && hiddenChromeProps)}
             style={headerAnimStyle}
@@ -1944,7 +1928,7 @@ function MushafInner({
               onOpenSurah={() => handleOpenNavigator("surah")}
               onOpenJuz={() => handleOpenNavigator("juz")}
             />
-          </Animated.View>
+          </ChromeAnimatedView>
         )}
 
         {/* Content */}
@@ -1987,15 +1971,17 @@ function MushafInner({
                 onUserNavigate={handlePageUserNavigate}
               />
             </View>
-            <FocusModeControls
-              playing={focusModePlaying}
-              speed={focusScrollSpeed}
-              onPlayPause={handleFocusPlayPause}
-              onSpeedChange={handleFocusSpeedChange}
-              onExit={exitFocusMode}
-              visible={focusModeActive}
-              collapsed={!focusControlsVisible}
-            />
+            {focusModeActive ? (
+              <FocusModeControls
+                playing={focusModePlaying}
+                speed={focusScrollSpeed}
+                onPlayPause={handleFocusPlayPause}
+                onSpeedChange={handleFocusSpeedChange}
+                onExit={exitFocusMode}
+                visible={focusModeActive}
+                collapsed={!focusControlsVisible}
+              />
+            ) : null}
             {!chromeVisible && !focusModeActive && pageScroll === "horizontal" && (
               <View
                 pointerEvents="none"
@@ -2068,46 +2054,58 @@ function MushafInner({
           </View>
         )}
 
-        {/* Go-to navigator modal */}
-        <GoToNavigator
-          visible={showNavigator}
-          onClose={() => setShowNavigator(false)}
-          onSelectTarget={handleGoToTarget}
-          initialTab={navigatorTab}
-        />
+        {/* Go-to navigator modal (mounted only when open) */}
+        {showNavigator ? (
+          <GoToNavigator
+            visible={showNavigator}
+            onClose={() => setShowNavigator(false)}
+            onSelectTarget={handleGoToTarget}
+            initialTab={navigatorTab}
+          />
+        ) : null}
 
-        {/* Bookmarks sheet */}
-        <BookmarksSheet
-          visible={showBookmarks}
-          onClose={() => setShowBookmarks(false)}
-          onNavigate={handleBookmarkNavigate}
-        />
+        {/* Bookmarks sheet (mounted only when open) */}
+        {showBookmarks ? (
+          <BookmarksSheet
+            visible={showBookmarks}
+            onClose={() => setShowBookmarks(false)}
+            onNavigate={handleBookmarkNavigate}
+          />
+        ) : null}
 
-        {/* Recitation range sheet */}
-        <RecitationRangeSheet
-          visible={showRecitation}
-          onClose={() => setShowRecitation(false)}
-          currentAyah={topAyah}
-        />
+        {/* Recitation range sheet (mounted only when open) */}
+        {showRecitation ? (
+          <RecitationRangeSheet
+            visible={showRecitation}
+            onClose={() => setShowRecitation(false)}
+            currentAyah={topAyah}
+          />
+        ) : null}
 
-        <ReadingSettingsSheet
-          visible={showReadingSettings}
-          fontSizeLocked={pageFontSizeLocked}
-          onClose={() => setShowReadingSettings(false)}
-          onFontSizeChangeStart={keepChromeVisibleDuringFontChange}
-        />
+        {showReadingSettings ? (
+          <ReadingSettingsSheet
+            visible={showReadingSettings}
+            fontSizeLocked={pageFontSizeLocked}
+            onClose={() => setShowReadingSettings(false)}
+            onFontSizeChangeStart={keepChromeVisibleDuringFontChange}
+          />
+        ) : null}
 
-        <ReaderHelpSheet visible={showHelp} onClose={() => setShowHelp(false)} />
+        {showHelp ? <ReaderHelpSheet visible={showHelp} onClose={() => setShowHelp(false)} /> : null}
 
         {/* Floating word tooltip (portal-based, web only) */}
         <FloatingWordTooltip />
 
-        {/* Search command modal */}
-        <SearchCommand
-          visible={showSearch}
-          onClose={() => setShowSearch(false)}
-          onNavigateToAyah={handleBookmarkNavigate}
-        />
+        {/* Search command modal (lazy-loaded & mounted only when open) */}
+        {showSearch ? (
+          <Suspense fallback={null}>
+            <LazySearchCommand
+              visible={showSearch}
+              onClose={() => setShowSearch(false)}
+              onNavigateToAyah={handleBookmarkNavigate}
+            />
+          </Suspense>
+        ) : null}
 
         {/* Word detail modal */}
         <WordDetailSheet />
@@ -2120,7 +2118,7 @@ function MushafInner({
 
         {/* Bottom page rail / Hifz controls — fades with chrome */}
         {(showBottomSlider || showHifzControls) && (
-          <Animated.View
+          <ChromeAnimatedView
             // The reveal rail stays on screen with the chrome hidden, like the player bar.
             pointerEvents={chromeVisible || showHifzControls ? "box-none" : "none"}
             {...(!chromeVisible && !showHifzControls && hiddenChromeProps)}
@@ -2193,7 +2191,7 @@ function MushafInner({
                 />
               )}
             </View>
-          </Animated.View>
+          </ChromeAnimatedView>
         )}
 
         {/* Recitation player: single ayah or range, shown even with the chrome hidden. */}

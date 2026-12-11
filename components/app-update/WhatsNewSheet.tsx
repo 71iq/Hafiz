@@ -9,7 +9,16 @@ import { textStartStyle } from "@/lib/ui/direction";
  * About > What's new. Bundled notes for this build's version only, opened from the About row; never
  * shown at launch and nothing is stored about having seen it.
  */
-export function WhatsNewSheet({
+export function WhatsNewSheet(props: {
+  open: boolean;
+  version: string | null;
+  onClose: () => void;
+}) {
+  if (!props.open) return null;
+  return <WhatsNewSheetContent {...props} />;
+}
+
+function WhatsNewSheetContent({
   open,
   version,
   onClose,

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useCallback } from "react";
+import { useDeferredValue, useEffect, useMemo, useState, useCallback } from "react";
 import { View, Text, Pressable, TextInput, Platform, useWindowDimensions } from "react-native";
 import { Trash2, BookmarkX, Search, X } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -43,7 +43,12 @@ function orderBookmarks<T extends Pick<BookmarkEntry, "surah" | "ayah">>(rows: r
 
 const EMPTY_OPENINGS = new Map<string, string>();
 
-export function BookmarksSheet({ visible, onClose, onNavigate }: Props) {
+export function BookmarksSheet(props: Props) {
+  if (!props.visible) return null;
+  return <BookmarksSheetContent {...props} />;
+}
+
+function BookmarksSheetContent({ visible, onClose, onNavigate }: Props) {
   const db = useDatabase();
   const { isDark, isRTL, bookmarksOrder = "recent", setBookmarksOrder } = useSettings();
   const { width, height } = useWindowDimensions();
@@ -93,9 +98,10 @@ export function BookmarksSheet({ visible, onClose, onNavigate }: Props) {
     [isRTL, namesByNumber],
   );
 
+  const deferredQuery = useDeferredValue(query);
   const rows = useMemo(() => {
     const ordered = orderBookmarks(bookmarksList, bookmarksOrder);
-    const trimmed = showSearch ? query.trim() : "";
+    const trimmed = showSearch ? deferredQuery.trim() : "";
     if (!trimmed) return ordered;
     return ordered.filter((b) =>
       matchesSurahQuery(
@@ -107,7 +113,7 @@ export function BookmarksSheet({ visible, onClose, onNavigate }: Props) {
         trimmed,
       ),
     );
-  }, [bookmarksList, bookmarksOrder, namesByNumber, query, showSearch]);
+  }, [bookmarksList, bookmarksOrder, deferredQuery, namesByNumber, showSearch]);
 
   const itemLabel = useCallback(
     (surah: number, ayah: number) => {

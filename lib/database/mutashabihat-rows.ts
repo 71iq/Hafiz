@@ -27,6 +27,7 @@ export const MUTASHABIHAT_VERSION_SETTING = "device_mutashabihat_data_version";
  * but their answer is already asked by the Similar tails deck. Both use the same sync deletion.
  */
 const CARDS_TO_RETIRE: ReadonlySet<string> = new Set([...retiredCardsFile.cards, ...EXCLUDED_SIMILAR_CARD_IDS]);
+export const RETIRED_SIMILAR_CARD_IDS: readonly string[] = [...CARDS_TO_RETIRE];
 
 export function isRetiredSimilarCard(cardId: string): boolean {
   return CARDS_TO_RETIRE.has(cardId);
@@ -249,12 +250,11 @@ export async function refreshMutashabihatRows(
  * The launch check once the rows are current: a retired card that arrived by a path that missed it
  * is deleted in its own transaction. Usually there is none, and nothing is written.
  */
-async function retireLiveCards(db: AppDatabase): Promise<string[]> {
-  const ids = [...CARDS_TO_RETIRE];
-  if (ids.length === 0) return [];
+export async function retireLiveCards(db: AppDatabase): Promise<string[]> {
+  if (RETIRED_SIMILAR_CARD_IDS.length === 0) return [];
   const live = await db.getFirstAsync<{ count: number }>(
-    `SELECT COUNT(*) AS count FROM study_cards WHERE deleted_at IS NULL AND id IN (${ids.map(() => "?").join(", ")})`,
-    ids,
+    `SELECT COUNT(*) AS count FROM study_cards WHERE deleted_at IS NULL AND id IN (${RETIRED_SIMILAR_CARD_IDS.map(() => "?").join(", ")})`,
+    RETIRED_SIMILAR_CARD_IDS as unknown as string[],
   );
   if (!live?.count) return [];
   let retired: string[] = [];

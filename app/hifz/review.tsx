@@ -40,7 +40,7 @@ import {
   visibleLines,
   type RevealState,
 } from "@/components/hifz/RecitationPage";
-import { loadPageWordsData } from "@/components/mushaf/MushafPage";
+import { loadPageWordsData } from "@/lib/mushaf/page-words";
 import { useDatabase } from "@/lib/database/provider";
 import { loadSurahNames } from "@/lib/database/quran-metadata";
 import { readDeckReviewSettings } from "@/lib/fsrs/queries";

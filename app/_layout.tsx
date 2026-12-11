@@ -8,9 +8,9 @@ import { Stack, usePathname, type ErrorBoundaryProps } from "expo-router";
 import Head from "expo-router/head";
 import * as SplashScreen from "expo-splash-screen";
 import * as Font from "expo-font";
-import { AppState, Platform } from "react-native";
+import { AppState, InteractionManager, Platform } from "react-native";
 import { firstVisitEndTracker, recordFirstVisit, recordFirstVisitEnd } from "@/lib/engagement/onboarding";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { DatabaseProvider, useDatabaseStatus } from "@/lib/database/provider";
 import type { AppDatabase } from "@/lib/database/types";
@@ -33,7 +33,11 @@ import { documentTitleFor } from "@/lib/navigation/document-title";
 import { getStartupLanguage } from "@/lib/i18n/startup-language";
 import { NavigationBarTheme } from "@/components/settings/NavigationBarTheme";
 import { NavigationTheme } from "@/components/settings/NavigationTheme";
-import { AppUpdateHost } from "@/components/app-update/AppUpdateHost";
+
+const LazyAppUpdateHost =
+  Platform.OS === "android"
+    ? lazy(() => import("@/components/app-update/AppUpdateHost").then((mod) => ({ default: mod.AppUpdateHost })))
+    : null;
 
 const queryClient = createAppQueryClient();
 const NATIVE_UI_FONT_WAIT_MS = 3000;
@@ -100,8 +104,15 @@ function StableDocumentTitle() {
 
 const appLaunchedAt = new Date();
 
-/** Track the first visit while the app is visible, and keep local reminders current. */
-function EngagementLifecycle() {
+/** Immediate tap/deep-link listeners for notifications and web push (never deferred). */
+function EngagementTapListeners() {
+  useReminderResponses();
+  useWebPushOpenRequests();
+  return null;
+}
+
+/** Track the first visit while the app is visible, and keep local reminders/links/study uploads current. */
+function EngagementBackgroundLifecycle() {
   const { db, isReady } = useDatabaseStatus();
   const firstVisitRef = useRef<{
     db: AppDatabase | null;
@@ -145,19 +156,77 @@ function EngagementLifecycle() {
       .catch((error: unknown) => console.warn("[Engagement] Could not record the first visit:", error));
   }, [db, isReady]);
   useReminderScheduling();
-  useReminderResponses();
   useLinkPulls();
   useStudyUploads();
   useWebPushAccount();
-  useWebPushOpenRequests();
   return null;
 }
 
-/** Android home-screen widget: publishes the timeline and routes widget taps. Web and iOS do nothing. */
-function WidgetLifecycle() {
-  useWidgetPublishing();
+/** Android home-screen widget tap routing (immediate so cold-start taps never wait). */
+function WidgetTapListener() {
   useWidgetTaps();
   return null;
+}
+
+/** Android home-screen widget timeline publisher (deferred past initial paint). */
+function WidgetPublishingLifecycle() {
+  useWidgetPublishing();
+  return null;
+}
+
+/**
+ * Mounts non-critical background boot effects (reminder rescheduling, copy-pack refresh,
+ * link pulls, study uploads, widget publishing, board band refresh, update checks) after
+ * the initial interactive render so they never contend with first-paint SQL or main-thread work.
+ */
+function DeferredBackgroundLifecycle() {
+  const { isReady } = useDatabaseStatus();
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    if (!isReady || mounted) return;
+    let cancelled = false;
+    const activate = () => {
+      if (!cancelled) setMounted(true);
+    };
+    if (Platform.OS === "web") {
+      const win = typeof window !== "undefined" ? (window as Window & {
+        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+        cancelIdleCallback?: (id: number) => void;
+      }) : null;
+      if (win?.requestIdleCallback) {
+        const id = win.requestIdleCallback(activate, { timeout: 1000 });
+        return () => {
+          cancelled = true;
+          win.cancelIdleCallback?.(id);
+        };
+      }
+      const timer = setTimeout(activate, 0);
+      return () => {
+        cancelled = true;
+        clearTimeout(timer);
+      };
+    }
+    const handle = InteractionManager.runAfterInteractions(activate);
+    return () => {
+      cancelled = true;
+      handle.cancel();
+    };
+  }, [isReady, mounted]);
+
+  if (!mounted) return null;
+  return (
+    <>
+      <EngagementBackgroundLifecycle />
+      <WidgetPublishingLifecycle />
+      <BoardBandRefresh />
+      {LazyAppUpdateHost ? (
+        <Suspense fallback={null}>
+          <LazyAppUpdateHost />
+        </Suspense>
+      ) : null}
+    </>
+  );
 }
 
 /** The board bands stay current for the weekly placement pass, which uses the last ones reported. */
@@ -218,64 +287,66 @@ export default function RootLayout() {
     initialize();
   }, [initialize]);
 
-  if (!fontsLoaded) return null;
-
+  // Mount DatabaseProvider immediately so native SQLite open/init overlaps with UI font loading
+  // and uiBootstrapReady while the splash screen is still up. SettingsProvider and the navigation
+  // stack wait for fontsLoaded so native first frames read the resolved uiBootstrap mirror.
   return (
     <QueryClientProvider client={queryClient}>
       <WebUiFontPreload />
       <PasswordRecoveryProvider>
         <DatabaseProvider>
-          {/* The only settings provider: routes share it so opening one never resets language or theme. */}
-          <SettingsProvider>
-            <DatabaseNoticeBoundary>
-              <AudioProviderBoundary>
-                {Platform.OS === "web" ? <StableDocumentTitle /> : null}
-                {/* Android system button contrast follows the resolved theme; web and iOS render nothing. */}
-                <NavigationBarTheme />
-                <EngagementLifecycle />
-                <WidgetLifecycle />
-                <BoardBandRefresh />
-                <AuthRedirectReturn />
-                <AppUpdateHost />
-                {/* Screen containers paint the theme's surface before a screen draws, not light gray. */}
-                <NavigationTheme>
-                  <Stack
-                    screenOptions={{ headerShown: false }}
-                    // Routes outside the tabs get the Hafiz fallback inside the providers; the tabs
-                    // have their own per-tab boundaries.
-                    screenLayout={({ children, route }) => (
-                      <ScopedErrorBoundary section={`route:${route.name}`}>{children}</ScopedErrorBoundary>
-                    )}
-                  >
-                    <Stack.Screen name="(tabs)" />
-                    <Stack.Screen name="about" />
-                    <Stack.Screen name="credits" />
-                    <Stack.Screen name="privacy" />
-                    <Stack.Screen name="terms" />
-                    <Stack.Screen name="onboarding" options={{ animation: "fade" }} />
-                    <Stack.Screen name="open" />
-                    <Stack.Screen name="reminder" options={{ animation: "none" }} />
-                    <Stack.Screen name="flashcards/session" options={{ animation: "slide_from_bottom" }} />
-                    <Stack.Screen name="hifz/review" options={{ animation: "slide_from_bottom" }} />
-                    <Stack.Screen name="hifz/memorize" options={{ animation: "slide_from_bottom" }} />
-                    <Stack.Screen name="hifz/setup" options={{ animation: "slide_from_bottom" }} />
-                    <Stack.Screen name="auth/login" options={{ animation: "slide_from_bottom" }} />
-                    <Stack.Screen name="auth/signup" options={{ animation: "slide_from_bottom" }} />
-                    <Stack.Screen name="auth/forgot-password" options={{ animation: "slide_from_bottom" }} />
-                    <Stack.Screen name="auth/reset-password" options={{ animation: "slide_from_bottom" }} />
-                    <Stack.Screen
-                      name="profile/index"
-                      options={{ animation: "fade", presentation: "transparentModal" }}
-                    />
-                    <Stack.Screen
-                      name="profile/[userId]"
-                      options={{ animation: "fade", presentation: "transparentModal" }}
-                    />
-                  </Stack>
-                </NavigationTheme>
-              </AudioProviderBoundary>
-            </DatabaseNoticeBoundary>
-          </SettingsProvider>
+          {fontsLoaded ? (
+            /* The only settings provider: routes share it so opening one never resets language or theme. */
+            <SettingsProvider>
+              <DatabaseNoticeBoundary>
+                <AudioProviderBoundary>
+                  {Platform.OS === "web" ? <StableDocumentTitle /> : null}
+                  {/* Android system button contrast follows the resolved theme; web and iOS render nothing. */}
+                  <NavigationBarTheme />
+                  <EngagementTapListeners />
+                  <WidgetTapListener />
+                  <DeferredBackgroundLifecycle />
+                  <AuthRedirectReturn />
+                  {/* Screen containers paint the theme's surface before a screen draws, not light gray. */}
+                  <NavigationTheme>
+                    <Stack
+                      screenOptions={{ headerShown: false }}
+                      // Routes outside the tabs get the Hafiz fallback inside the providers; the tabs
+                      // have their own per-tab boundaries.
+                      screenLayout={({ children, route }) => (
+                        <ScopedErrorBoundary section={`route:${route.name}`}>{children}</ScopedErrorBoundary>
+                      )}
+                    >
+                      <Stack.Screen name="(tabs)" />
+                      <Stack.Screen name="about" />
+                      <Stack.Screen name="credits" />
+                      <Stack.Screen name="privacy" />
+                      <Stack.Screen name="terms" />
+                      <Stack.Screen name="onboarding" options={{ animation: "fade" }} />
+                      <Stack.Screen name="open" />
+                      <Stack.Screen name="reminder" options={{ animation: "none" }} />
+                      <Stack.Screen name="flashcards/session" options={{ animation: "slide_from_bottom" }} />
+                      <Stack.Screen name="hifz/review" options={{ animation: "slide_from_bottom" }} />
+                      <Stack.Screen name="hifz/memorize" options={{ animation: "slide_from_bottom" }} />
+                      <Stack.Screen name="hifz/setup" options={{ animation: "slide_from_bottom" }} />
+                      <Stack.Screen name="auth/login" options={{ animation: "slide_from_bottom" }} />
+                      <Stack.Screen name="auth/signup" options={{ animation: "slide_from_bottom" }} />
+                      <Stack.Screen name="auth/forgot-password" options={{ animation: "slide_from_bottom" }} />
+                      <Stack.Screen name="auth/reset-password" options={{ animation: "slide_from_bottom" }} />
+                      <Stack.Screen
+                        name="profile/index"
+                        options={{ animation: "fade", presentation: "transparentModal" }}
+                      />
+                      <Stack.Screen
+                        name="profile/[userId]"
+                        options={{ animation: "fade", presentation: "transparentModal" }}
+                      />
+                    </Stack>
+                  </NavigationTheme>
+                </AudioProviderBoundary>
+              </DatabaseNoticeBoundary>
+            </SettingsProvider>
+          ) : null}
         </DatabaseProvider>
       </PasswordRecoveryProvider>
     </QueryClientProvider>

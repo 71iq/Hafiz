@@ -1,9 +1,13 @@
+import { lazy, Suspense } from "react";
 import { DatabaseErrorState } from "@/components/ui/DatabaseErrorState";
 import { LoadingScreen } from "@/components/LoadingScreen";
-import { ProfileModalContent } from "@/components/profile/ProfileModalContent";
 import { useDatabaseStatus } from "@/lib/database/provider";
 import { strings } from "@/lib/i18n/strings";
 import { getStartupLanguage } from "@/lib/i18n/startup-language";
+
+const LazyProfileModalContent = lazy(() =>
+  import("@/components/profile/ProfileModalContent").then((mod) => ({ default: mod.ProfileModalContent })),
+);
 
 export default function ProfileScreen() {
   const { isReady, progress, error } = useDatabaseStatus();
@@ -11,7 +15,11 @@ export default function ProfileScreen() {
   if (error) return <RouteDatabaseError message={error} />;
   if (!isReady) return <LoadingScreen progress={progress} />;
 
-  return <ProfileModalContent />;
+  return (
+    <Suspense fallback={<LoadingScreen progress={null} />}>
+      <LazyProfileModalContent />
+    </Suspense>
+  );
 }
 
 function RouteDatabaseError({ message }: { message: string }) {
