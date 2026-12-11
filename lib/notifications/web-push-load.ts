@@ -295,19 +295,59 @@ async function syncPlan(db: AppDatabase, context: WebPushPlanContext, now: Date)
   return "uploaded";
 }
 
-let chain: Promise<unknown> = Promise.resolve();
+let activeSync: Promise<WebPushSyncResult> | null = null;
+let pendingSync: {
+  db: AppDatabase;
+  context: WebPushPlanContext;
+  now: Date;
+  promise: Promise<WebPushSyncResult>;
+  resolve: (result: WebPushSyncResult) => void;
+} | null = null;
 
-/**
- * After a web replan: uploads the plan in the background, one run at a time, so the replan never
- * waits on the network. Offline or on a server error the stored hash stays, and the next replan
- * tries again; Settings says "Not synced yet" until one is accepted.
- */
-export function queueWebPushPlan(db: AppDatabase, context: WebPushPlanContext, now: Date): Promise<WebPushSyncResult> {
-  if (Platform.OS !== "web") return Promise.resolve("off");
-  const run = chain.then(() => syncPlan(db, context, now));
-  chain = run.catch(() => undefined);
-  return run.catch((error: unknown) => {
+function runPlanSync(db: AppDatabase, context: WebPushPlanContext, now: Date): Promise<WebPushSyncResult> {
+  return syncPlan(db, context, now).catch((error: unknown) => {
     console.warn("[Web push] Could not update the plan:", error);
     return "failed" as const;
   });
+}
+
+function drainWebPushQueue(): void {
+  if (activeSync || !pendingSync) return;
+  const next = pendingSync;
+  pendingSync = null;
+  activeSync = runPlanSync(next.db, next.context, next.now).then((result) => {
+    next.resolve(result);
+    activeSync = null;
+    drainWebPushQueue();
+    return result;
+  });
+}
+
+/**
+ * After a web replan: uploads the plan in the background, one run at a time, so the replan never
+ * waits on the network. Rapid replans that arrive while one upload is in flight coalesce into one
+ * follow-up run with the latest context. Offline or on a server error the stored hash stays, and
+ * the next replan tries again; Settings says "Not synced yet" until one is accepted.
+ */
+export function queueWebPushPlan(db: AppDatabase, context: WebPushPlanContext, now: Date): Promise<WebPushSyncResult> {
+  if (Platform.OS !== "web") return Promise.resolve("off");
+  if (!activeSync) {
+    activeSync = runPlanSync(db, context, now).finally(() => {
+      activeSync = null;
+      drainWebPushQueue();
+    });
+    return activeSync;
+  }
+  if (pendingSync) {
+    pendingSync.db = db;
+    pendingSync.context = context;
+    pendingSync.now = now;
+    return pendingSync.promise;
+  }
+  let resolve!: (result: WebPushSyncResult) => void;
+  const promise = new Promise<WebPushSyncResult>((res) => {
+    resolve = res;
+  });
+  pendingSync = { db, context, now, promise, resolve };
+  return promise;
 }

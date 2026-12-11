@@ -66,6 +66,64 @@ const INITIAL_BACKFILL_VERSION = "20260525_sync_v1";
 const USER_SETTINGS_BACKFILL_VERSION = "20260528_user_settings_v1";
 const ACCOUNT_RESTORE_VERSION = "20260614_account_restore_v1";
 const HABIT_BACKFILL_VERSION = "20261113_habit_v1";
+const REMOTE_FETCH_CONCURRENCY = 6;
+const PUSH_TABLE_CONCURRENCY = 4;
+const PUSH_ROW_CONCURRENCY = 6;
+
+const SYNC_SELECT_COLUMNS: Record<SyncTable, string> = {
+  user_settings: "user_id, key, value, created_at, updated_at, deleted_at, synced_at",
+  user_word_meanings: "user_id, surah, ayah, word_pos, word, meaning, created_at, updated_at, deleted_at, synced_at",
+  study_cards:
+    "user_id, id, deck_id, due, stability, difficulty, elapsed_days, scheduled_days, learning_steps, reps, lapses, state, last_review, suspended_at, buried_until, marked_at, created_at, updated_at, deleted_at, synced_at, tier, tier_changed_at",
+  study_log:
+    "user_id, id, card_id, rating, state, due, stability, difficulty, elapsed_days, scheduled_days, reviewed_at, synced_at, session_id, duration_ms, support_level, proposed_rating, grader, local_date, tz, error_count, makeup_for",
+  bookmarks:
+    "user_id, surah, ayah, created_at, updated_at, deleted_at, qf_bookmark_id, qf_synced_at, qf_sync_error, qf_is_in_default_collection, qf_collections_count, synced_at",
+  highlights: "user_id, id, sync_id, surah, ayah, word_start, word_end, color, created_at, updated_at, deleted_at, synced_at",
+  private_notes:
+    "user_id, id, surah, ayah_start, ayah_end, content, created_at, updated_at, deleted_at, qf_note_id, qf_synced_at, qf_sync_error, qf_ranges_json, synced_at",
+  reflection_journey_entries: "user_id, level_id, status, response_text, created_at, updated_at, completed_at, synced_at",
+  achievement_unlocks: "user_id, achievement_id, unlocked_at, public_payload, synced_at",
+  habit_days:
+    "user_id, local_date, status, earned_status, reason, excuse_updated_at, minimum_met, full_met, manzil_cycle_completed, source_session_id, credited_through, tz, created_at, updated_at, synced_at",
+  review_sessions:
+    "user_id, id, kind, deck_id, started_at, ended_at, duration_ms, local_date, tz, cards_reviewed, pages_reviewed, new_lines, clean_pages, errors, minimum_met, full_met, source, created_at, updated_at, deleted_at, synced_at",
+  recitation_errors:
+    "user_id, id, card_id, session_id, surah, ayah, word, type, severity, corrected, sibling_ref, local_date, clean_count, last_clean_date, resolved_at, created_at, updated_at, deleted_at, synced_at",
+};
+
+/** Runs async work across items with bounded concurrency, stopping launches on the first error. */
+async function runBounded<T>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T) => Promise<void>,
+): Promise<void> {
+  if (items.length === 0) return;
+  let nextIndex = 0;
+  let failed = false;
+  let firstError: unknown = null;
+  const workerCount = Math.min(limit, items.length);
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (!failed) {
+        const index = nextIndex;
+        if (index >= items.length) return;
+        nextIndex += 1;
+        try {
+          await worker(items[index]!);
+        } catch (error) {
+          if (!failed) {
+            failed = true;
+            firstError = error;
+          }
+          return;
+        }
+      }
+    }),
+  );
+  if (failed) throw firstError;
+}
+
 const REMOTE_RESTORE_TABLES = [
   "user_settings",
   "user_word_meanings",
@@ -196,7 +254,25 @@ async function pushSyncQueue(db: AppDatabase, owner: SyncOwner): Promise<PushRes
   const failedIds: number[] = [];
   let hadSuccessfulEntry = false;
 
-  for (const tableEntries of groups.values()) {
+  const tableEntriesList = Array.from(groups.entries());
+  let studyCardsDone: Promise<void> | null = null;
+  let resolveStudyCardsDone: (() => void) | null = null;
+  if (groups.has("study_cards") && groups.has("study_log")) {
+    // Place study_cards ahead of study_log so it always starts first and can never starve a worker.
+    const cardsIndex = tableEntriesList.findIndex(([name]) => name === "study_cards");
+    const logIndex = tableEntriesList.findIndex(([name]) => name === "study_log");
+    if (cardsIndex > logIndex) {
+      const [cardsGroup] = tableEntriesList.splice(cardsIndex, 1);
+      tableEntriesList.splice(logIndex, 0, cardsGroup!);
+    }
+    studyCardsDone = new Promise<void>((resolve) => {
+      resolveStudyCardsDone = resolve;
+    });
+  }
+
+  await runBounded(tableEntriesList, PUSH_TABLE_CONCURRENCY, async ([tableName, tableEntries]) => {
+    // Keep study_cards ahead of study_log so new cards land before their review log entries.
+    if (tableName === "study_log" && studyCardsDone) await studyCardsDone;
     owner.requireCurrent();
     try {
       await pushTableEntries(tableEntries, userId, () => {
@@ -208,8 +284,10 @@ async function pushSyncQueue(db: AppDatabase, owner: SyncOwner): Promise<PushRes
       owner.requireCurrent();
       console.warn("[Sync] Failed to push queued changes:", errorMessage(err));
       failedIds.push(...tableEntries.map((e) => e.id));
+    } finally {
+      if (tableName === "study_cards") resolveStudyCardsDone?.();
     }
-  }
+  });
 
   owner.requireCurrent();
   // Mark results
@@ -234,13 +312,31 @@ async function pullRemoteChanges(db: AppDatabase, owner: SyncOwner): Promise<Pul
   owner.requireCurrent();
   const { userId } = owner;
 
-  // Get last sync timestamp
-  const lastSyncRow = await db.getFirstAsync<{ value: string }>(
-    "SELECT value FROM user_settings WHERE key = 'last_pull_at'",
-  );
+  // Read pull cursor and habit-pull marker in one query so all 12 first pages can prefetch together.
+  const habitPullMarkerKey = habitPullKey(userId);
+  const pullSettings = await readUserSettings(db, ["last_pull_at", habitPullMarkerKey]);
   owner.requireCurrent();
-  const lastPullAt = lastSyncRow?.value ?? PULL_EPOCH;
+  const lastPullAt = pullSettings.get("last_pull_at") ?? PULL_EPOCH;
+  const habitTablesPulled = pullSettings.get(habitPullMarkerKey) === "true";
+  const habitSince = habitTablesPulled ? lastPullAt : PULL_EPOCH;
   const pullStartedAt = new Date().toISOString();
+
+  // Prefetch page 0 of every sync table concurrently while applying local merges in dependency order.
+  const pullPlan: readonly { table: SyncTable; since: string }[] = [
+    { table: "user_settings", since: lastPullAt },
+    { table: "user_word_meanings", since: lastPullAt },
+    { table: "study_cards", since: lastPullAt },
+    { table: "habit_days", since: habitSince },
+    { table: "review_sessions", since: habitSince },
+    { table: "recitation_errors", since: habitSince },
+    { table: "study_log", since: lastPullAt },
+    { table: "bookmarks", since: lastPullAt },
+    { table: "highlights", since: lastPullAt },
+    { table: "private_notes", since: lastPullAt },
+    { table: "reflection_journey_entries", since: lastPullAt },
+    { table: "achievement_unlocks", since: lastPullAt },
+  ];
+  const prefetcher = prefetchPullFirstPages(pullPlan, userId, owner);
 
   let totalPulled = 0;
   let complete = false;
@@ -251,11 +347,21 @@ async function pullRemoteChanges(db: AppDatabase, owner: SyncOwner): Promise<Pul
 
   try {
     // Pull syncable deck/review settings before cards so decks exist when rows arrive.
-    await pullTable(db, "user_settings", userId, lastPullAt, upsertUserSetting, owner, onPageApplied);
+    await pullTable(db, "user_settings", userId, lastPullAt, upsertUserSetting, owner, onPageApplied, undefined, prefetcher);
 
     // Pull user-supplied word meanings before cards so vocabulary previews resolve.
     try {
-      await pullTable(db, "user_word_meanings", userId, lastPullAt, upsertUserWordMeaning, owner, onPageApplied);
+      await pullTable(
+        db,
+        "user_word_meanings",
+        userId,
+        lastPullAt,
+        upsertUserWordMeaning,
+        owner,
+        onPageApplied,
+        undefined,
+        prefetcher,
+      );
     } catch (err) {
       owner.requireCurrent();
       wordMeaningsComplete = false;
@@ -277,17 +383,26 @@ async function pullRemoteChanges(db: AppDatabase, owner: SyncOwner): Promise<Pul
       },
       owner,
       onPageApplied,
+      undefined,
+      prefetcher,
     );
 
     // Wird days come before the review log, so reconciling pulled reviews sees the merged days.
     // Wird days merge by status precedence; sessions and errors keep the newer row. These tables are
     // newer than the shared cursor, so each account pulls them in full once: rows another device
     // uploaded before this device's last pull would otherwise never arrive.
-    const habitTablesPulled = await isBackfillComplete(db, habitPullKey(userId));
-    owner.requireCurrent();
-    const habitSince = habitTablesPulled ? lastPullAt : PULL_EPOCH;
-    await pullTable(db, "habit_days", userId, habitSince, upsertHabitDay, owner, onPageApplied);
-    await pullTable(db, "review_sessions", userId, habitSince, upsertReviewSession, owner, onPageApplied);
+    await pullTable(db, "habit_days", userId, habitSince, upsertHabitDay, owner, onPageApplied, undefined, prefetcher);
+    await pullTable(
+      db,
+      "review_sessions",
+      userId,
+      habitSince,
+      upsertReviewSession,
+      owner,
+      onPageApplied,
+      undefined,
+      prefetcher,
+    );
     // ERR-06: errors from other devices can make a weak spot here, so their locations get cloze
     // cards, and a dismissal from another device can end one. Each page settles its own locations in
     // its transaction. A card is deleted only when a pulled dismissal ends a weak spot this device
@@ -318,6 +433,7 @@ async function pullRemoteChanges(db: AppDatabase, owner: SyncOwner): Promise<Pul
         await createWeakSpotCards(tx, locations, new Date());
         await removeClearedWeakSpotCards(tx, ended);
       },
+      prefetcher,
     );
     if (deletedClozeLocations.length > 0) {
       owner.requireCurrent();
@@ -342,16 +458,28 @@ async function pullRemoteChanges(db: AppDatabase, owner: SyncOwner): Promise<Pul
       },
       owner,
       onPageApplied,
+      undefined,
+      prefetcher,
     );
 
     // Pull bookmarks
-    await pullTable(db, "bookmarks", userId, lastPullAt, upsertBookmark, owner, onPageApplied);
+    await pullTable(db, "bookmarks", userId, lastPullAt, upsertBookmark, owner, onPageApplied, undefined, prefetcher);
 
     // Pull highlights
-    await pullTable(db, "highlights", userId, lastPullAt, upsertHighlight, owner, onPageApplied);
+    await pullTable(db, "highlights", userId, lastPullAt, upsertHighlight, owner, onPageApplied, undefined, prefetcher);
 
     // Pull private notes
-    await pullTable(db, "private_notes", userId, lastPullAt, upsertPrivateNote, owner, onPageApplied);
+    await pullTable(
+      db,
+      "private_notes",
+      userId,
+      lastPullAt,
+      upsertPrivateNote,
+      owner,
+      onPageApplied,
+      undefined,
+      prefetcher,
+    );
 
     // Pull Reflection Journey entries
     await pullTable(
@@ -362,10 +490,22 @@ async function pullRemoteChanges(db: AppDatabase, owner: SyncOwner): Promise<Pul
       upsertReflectionJourneyEntry,
       owner,
       onPageApplied,
+      undefined,
+      prefetcher,
     );
 
     // Pull public badge unlocks. Pulled badges are already seen locally.
-    await pullTable(db, "achievement_unlocks", userId, lastPullAt, upsertAchievementUnlock, owner, onPageApplied);
+    await pullTable(
+      db,
+      "achievement_unlocks",
+      userId,
+      lastPullAt,
+      upsertAchievementUnlock,
+      owner,
+      onPageApplied,
+      undefined,
+      prefetcher,
+    );
 
     if (pulledReviewDates.size > 0) {
       owner.requireCurrent();
@@ -395,13 +535,18 @@ async function pullRemoteChanges(db: AppDatabase, owner: SyncOwner): Promise<Pul
         pullStartedAt,
       ]);
       owner.requireCurrent();
-      if (!habitTablesPulled) await markBackfillComplete(db, habitPullKey(userId));
+      if (!habitTablesPulled) await markBackfillComplete(db, habitPullMarkerKey);
       owner.requireCurrent();
       complete = true;
     }
   } catch (err) {
+    prefetcher.abort();
+    await prefetcher.settled;
     owner.requireCurrent();
     console.warn("[Sync] Pull failed:", errorMessage(err));
+  } finally {
+    prefetcher.abort();
+    await prefetcher.settled;
   }
 
   return { pulled: totalPulled, complete };
@@ -621,9 +766,13 @@ async function replaceLocalAccountData(
 
 async function fetchRemoteAccountRows(userId: string, owner: SyncOwner): Promise<RemoteAccountRows> {
   const result = {} as Record<SyncTable, SyncRows[SyncTable][]>;
-  for (const table of REMOTE_RESTORE_TABLES) {
+  // Fetch the first table before fanning out so an expired session, offline error or account
+  // switch stops after one request instead of firing a burst of remote queries.
+  const [firstTable, ...remainingTables] = REMOTE_RESTORE_TABLES;
+  result[firstTable] = await fetchRemoteRows(firstTable, userId, owner);
+  await runBounded(remainingTables, REMOTE_FETCH_CONCURRENCY, async (table) => {
     result[table] = await fetchRemoteRows(table, userId, owner);
-  }
+  });
   return result as RemoteAccountRows;
 }
 
@@ -639,7 +788,7 @@ async function fetchRemoteRows<K extends SyncTable>(
     owner.requireCurrent();
     const { data, error } = await supabase
       .from(tableName)
-      .select("*")
+      .select(SYNC_SELECT_COLUMNS[tableName])
       .eq("user_id", userId)
       .order("synced_at", { ascending: true })
       .range(offset, offset + batchSize - 1);
@@ -1196,14 +1345,23 @@ async function pushTableEntries(
 ): Promise<void> {
   // Validate the entire group before its first remote write. Never ACK stripped future fields.
   const decoded = entries.map((entry) => decodeSyncQueueEntry(entry, userId));
+  // Entries for the same row_id stay strictly FIFO; distinct rows upload with bounded concurrency.
+  const lanesByRowId = new Map<string, (typeof decoded)[number][]>();
   for (const entry of decoded) {
-    if (entry.operation === "DELETE") {
-      await pushDelete(entry.table, entry.rowId, userId, entry.queuedAt, entry.data);
-    } else {
-      await pushUpsert(entry.table, entry.data, userId);
-    }
-    onEntryCompleted();
+    const lane = lanesByRowId.get(entry.rowId);
+    if (lane) lane.push(entry);
+    else lanesByRowId.set(entry.rowId, [entry]);
   }
+  await runBounded(Array.from(lanesByRowId.values()), PUSH_ROW_CONCURRENCY, async (lane) => {
+    for (const entry of lane) {
+      if (entry.operation === "DELETE") {
+        await pushDelete(entry.table, entry.rowId, userId, entry.queuedAt, entry.data);
+      } else {
+        await pushUpsert(entry.table, entry.data, userId);
+      }
+      onEntryCompleted();
+    }
+  });
 }
 
 type SyncKeyColumns = readonly string[];
@@ -1390,6 +1548,95 @@ async function pushDelete(
 
 // ─── Pull helpers (remote → local SQLite) ──────────────────────
 
+const PULL_BATCH_SIZE = 500;
+
+type FirstPageOutcome<K extends SyncTable> =
+  | { ok: true; page: SyncRows[K][] }
+  | { ok: false; error: unknown };
+
+type PullPrefetcher = {
+  take: <K extends SyncTable>(tableName: K) => Promise<FirstPageOutcome<K>> | null;
+  abort: () => void;
+  settled: Promise<void>;
+};
+
+async function fetchPullPage<K extends SyncTable>(
+  tableName: K,
+  userId: string,
+  since: string,
+  offset: number,
+  owner: SyncOwner,
+): Promise<SyncRows[K][]> {
+  owner.requireCurrent();
+  const { data, error } = await supabase
+    .from(tableName)
+    .select(SYNC_SELECT_COLUMNS[tableName])
+    .eq("user_id", userId)
+    .gt("synced_at", since)
+    .order("synced_at", { ascending: true })
+    .range(offset, offset + PULL_BATCH_SIZE - 1);
+  owner.requireCurrent();
+  if (error) throw error;
+  return decodeSyncPage(tableName, data, userId);
+}
+
+/**
+ * Prefetches page 0 for every table in the pull plan with bounded concurrency. Each table gets a
+ * promise that resolves to an outcome (never rejects) so early errors leave zero unhandled promises.
+ */
+function prefetchPullFirstPages(
+  plan: readonly { table: SyncTable; since: string }[],
+  userId: string,
+  owner: SyncOwner,
+): PullPrefetcher {
+  let aborted = false;
+  let nextIndex = 0;
+  const resolvers = new Map<SyncTable, (outcome: FirstPageOutcome<any>) => void>();
+  const outcomes = new Map<SyncTable, Promise<FirstPageOutcome<any>>>();
+  for (const item of plan) {
+    outcomes.set(
+      item.table,
+      new Promise<FirstPageOutcome<any>>((resolve) => {
+        resolvers.set(item.table, resolve);
+      }),
+    );
+  }
+  const workerCount = Math.min(REMOTE_FETCH_CONCURRENCY, plan.length);
+  const settled = Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (!aborted) {
+        const index = nextIndex;
+        if (index >= plan.length) return;
+        nextIndex += 1;
+        const item = plan[index]!;
+        const resolve = resolvers.get(item.table)!;
+        try {
+          const page = await fetchPullPage(item.table, userId, item.since, 0, owner);
+          resolve({ ok: true, page });
+        } catch (error) {
+          resolve({ ok: false, error });
+        }
+      }
+    }),
+  ).then(() => {
+    // Resolve any unstarted slots so awaiting them can never hang.
+    for (let i = nextIndex; i < plan.length; i += 1) {
+      resolvers.get(plan[i]!.table)?.({ ok: false, error: new Error("Sync pull aborted") });
+    }
+  });
+  return {
+    take: <K extends SyncTable>(tableName: K) => {
+      const promise = outcomes.get(tableName) as Promise<FirstPageOutcome<K>> | undefined;
+      outcomes.delete(tableName);
+      return promise ?? null;
+    },
+    abort: () => {
+      aborted = true;
+    },
+    settled,
+  };
+}
+
 async function pullTable<K extends SyncTable>(
   db: AppDatabase,
   tableName: K,
@@ -1400,24 +1647,26 @@ async function pullTable<K extends SyncTable>(
   onPageApplied: (count: number) => void,
   /** Runs in each page's transaction after its rows, so derived state commits with them. */
   afterPage?: (db: DatabaseExecutor) => Promise<void>,
+  prefetcher?: PullPrefetcher,
 ): Promise<void> {
-  const timeCol = "synced_at";
-  const batchSize = 500;
   let offset = 0;
 
   while (true) {
-    owner.requireCurrent();
-    const { data, error } = await supabase
-      .from(tableName)
-      .select("*")
-      .eq("user_id", userId)
-      .gt(timeCol, since)
-      .order(timeCol, { ascending: true })
-      .range(offset, offset + batchSize - 1);
+    let page: SyncRows[K][];
+    if (offset === 0 && prefetcher) {
+      const prefetched = prefetcher.take(tableName);
+      if (prefetched) {
+        const outcome = await prefetched;
+        owner.requireCurrent();
+        if (!outcome.ok) throw outcome.error;
+        page = outcome.page;
+      } else {
+        page = await fetchPullPage(tableName, userId, since, offset, owner);
+      }
+    } else {
+      page = await fetchPullPage(tableName, userId, since, offset, owner);
+    }
 
-    owner.requireCurrent();
-    if (error) throw error;
-    const page = decodeSyncPage(tableName, data, userId);
     if (page.length === 0) break;
 
     await db.withTransactionAsync(async (tx) => {
@@ -1433,7 +1682,7 @@ async function pullTable<K extends SyncTable>(
 
     owner.requireCurrent();
     onPageApplied(page.length);
-    if (page.length < batchSize) break;
+    if (page.length < PULL_BATCH_SIZE) break;
     offset += page.length;
   }
 }

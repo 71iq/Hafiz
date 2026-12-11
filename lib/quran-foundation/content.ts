@@ -90,6 +90,42 @@ function publicAyahAudioUrl(recitationId: number, surah: number, ayah: number): 
   return `${folder}/${String(surah).padStart(3, "0")}${String(ayah).padStart(3, "0")}.mp3`;
 }
 
+const AUDIO_CACHE_TTL_MS = 30 * 60_000;
+const AUDIO_CACHE_MAX_ENTRIES = 256;
+const audioCache = new Map<string, { value: QfAudioResponse; expiresAt: number }>();
+const inFlightContent = new Map<string, Promise<QfAudioResponse | QfRecitersResponse | QfContentError>>();
+
+function readCachedAudio(key: string): QfAudioResponse | null {
+  const entry = audioCache.get(key);
+  if (!entry) return null;
+  if (Date.now() >= entry.expiresAt) {
+    audioCache.delete(key);
+    return null;
+  }
+  return entry.value;
+}
+
+function writeCachedAudio(key: string, value: QfAudioResponse): void {
+  if (!audioCache.has(key) && audioCache.size >= AUDIO_CACHE_MAX_ENTRIES) {
+    const oldest = audioCache.keys().next().value;
+    if (oldest !== undefined) audioCache.delete(oldest);
+  }
+  audioCache.set(key, { value, expiresAt: Date.now() + AUDIO_CACHE_TTL_MS });
+}
+
+function coalesceContentRequest<T extends QfAudioResponse | QfRecitersResponse>(
+  key: string,
+  run: () => Promise<T | QfContentError>,
+): Promise<T | QfContentError> {
+  const existing = inFlightContent.get(key) as Promise<T | QfContentError> | undefined;
+  if (existing) return existing;
+  const promise = run().finally(() => {
+    if (inFlightContent.get(key) === promise) inFlightContent.delete(key);
+  });
+  inFlightContent.set(key, promise);
+  return promise;
+}
+
 export async function fetchQfAyahAudio(
   surah: number,
   ayah: number,
@@ -107,19 +143,28 @@ export async function fetchQfAyahAudio(
       fetchedAt: new Date().toISOString(),
     };
   }
-  return invokeQfContent<QfAudioResponse>({
-    action: "audio-ayah",
-    surah,
-    ayah,
-    recitationId,
+  const cacheKey = `audio:${recitationId}:${surah}:${ayah}`;
+  const cached = readCachedAudio(cacheKey);
+  if (cached) return cached;
+  return coalesceContentRequest<QfAudioResponse>(cacheKey, async () => {
+    const result = await invokeQfContent<QfAudioResponse>({
+      action: "audio-ayah",
+      surah,
+      ayah,
+      recitationId,
+    });
+    if (result.ok) writeCachedAudio(cacheKey, result);
+    return result;
   });
 }
 
 export async function fetchQfReciters(language: "en" | "ar"): Promise<QfRecitersResponse | QfContentError> {
-  return invokeQfContent<QfRecitersResponse>({
-    action: "audio-reciter-lookup",
-    language,
-  });
+  return coalesceContentRequest<QfRecitersResponse>(`reciters:${language}`, () =>
+    invokeQfContent<QfRecitersResponse>({
+      action: "audio-reciter-lookup",
+      language,
+    }),
+  );
 }
 
 async function invokeQfContent<T extends QfAudioResponse | QfRecitersResponse>(

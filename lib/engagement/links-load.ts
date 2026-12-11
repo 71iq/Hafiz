@@ -79,21 +79,30 @@ export async function markLinkNoteSeen(db: DatabaseExecutor, linkId: string): Pr
 export type LinkViewer = Readonly<{ userId: string | null; child: boolean }>;
 
 let flagKnown: boolean | null = null;
+let flagInFlight: Promise<boolean | null> | null = null;
 
 /**
  * links_enabled on the server, read once per app run: true, false, or null while it cannot be asked
- * (offline). A server without the function counts as off for this run.
+ * (offline). A server without the function counts as off for this run. Concurrent callers share one
+ * in-flight probe.
  */
 async function linksFlag(): Promise<boolean | null> {
   if (!isSupabaseConfigured()) return false;
   if (flagKnown !== null) return flagKnown;
-  try {
-    flagKnown = (await callSocialRpcRaw("links_enabled", {})) === true;
-  } catch (error) {
-    if (socialFailureOf(error).kind === "offline") return null;
-    flagKnown = false;
-  }
-  return flagKnown;
+  if (flagInFlight) return flagInFlight;
+  const probe = (async () => {
+    try {
+      flagKnown = (await callSocialRpcRaw("links_enabled", {})) === true;
+    } catch (error) {
+      if (socialFailureOf(error).kind === "offline") return null;
+      flagKnown = false;
+    }
+    return flagKnown;
+  })().finally(() => {
+    if (flagInFlight === probe) flagInFlight = null;
+  });
+  flagInFlight = probe;
+  return probe;
 }
 
 /** Whether links are on. False without a server, offline before the first answer, or when off. */
@@ -104,6 +113,7 @@ export async function linksEnabled(): Promise<boolean> {
 /** Tests only. */
 export function resetLinksFlagForTests(): void {
   flagKnown = null;
+  flagInFlight = null;
 }
 
 // ─── Remote calls ──────────────────────────────────────────────

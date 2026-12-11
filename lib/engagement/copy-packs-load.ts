@@ -189,18 +189,46 @@ async function runRefresh(
   const manifest = manifestText.length <= TEXT_LIMIT ? parseCopyPackManifest(manifestText) : null;
   if (!manifest) return fail();
 
+  // Fetch all uncached packs concurrently (bounded to 6) before checking in manifest order so
+  // duplicate detection and drop logs remain deterministic.
+  const cachedTextByKey = new Map(cache.packs.map((pack) => [`${pack.id}\0${pack.sha256}`, pack.text]));
+  const fetchedTexts: (string | undefined)[] = manifest.packs.map((entry) =>
+    cachedTextByKey.get(`${entry.id}\0${entry.sha256}`),
+  );
+  const missingIndices = manifest.packs
+    .map((_, index) => index)
+    .filter((index) => fetchedTexts[index] === undefined);
+
+  if (missingIndices.length > 0) {
+    let next = 0;
+    let fetchFailed = false;
+    const workerCount = Math.min(6, missingIndices.length);
+    await Promise.all(
+      Array.from({ length: workerCount }, async () => {
+        while (!fetchFailed) {
+          const slot = next;
+          if (slot >= missingIndices.length) return;
+          next += 1;
+          const index = missingIndices[slot]!;
+          const entry = manifest.packs[index]!;
+          try {
+            fetchedTexts[index] = await fetchText(`${origin}${COPY_PACK_DIRECTORY}${entry.file}`);
+          } catch {
+            fetchFailed = true;
+            return;
+          }
+        }
+      }),
+    );
+    if (fetchFailed) return fail();
+  }
+
   const packs: CachedCopyPack[] = [];
   const accepted: CopyPackLine[] = [];
   const drops: { pack: string; reason?: string; lines?: readonly unknown[] }[] = [];
-  for (const entry of manifest.packs) {
-    let text = cache.packs.find((pack) => pack.id === entry.id && pack.sha256 === entry.sha256)?.text;
-    if (text === undefined) {
-      try {
-        text = await fetchText(`${origin}${COPY_PACK_DIRECTORY}${entry.file}`);
-      } catch {
-        return fail();
-      }
-    }
+  for (let index = 0; index < manifest.packs.length; index += 1) {
+    const entry = manifest.packs[index]!;
+    const text = fetchedTexts[index]!;
     if (text.length > TEXT_LIMIT) {
       drops.push({ pack: entry.id, reason: "size" });
       continue;

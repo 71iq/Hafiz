@@ -39,8 +39,18 @@ export function newerAndroidRelease(
   return release.versionCode > installedVersionCode ? release : null;
 }
 
+const RELEASE_FETCH_TIMEOUT_MS = 15_000;
+
 export async function fetchAndroidRelease(fetchImpl: typeof fetch = fetch): Promise<AndroidRelease> {
-  const response = await fetchImpl(ANDROID_RELEASE_MANIFEST_URL, { cache: "no-store" });
-  if (!response.ok) throw new Error(`Release manifest unavailable: HTTP ${response.status}`);
-  return parseAndroidRelease(await response.json());
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error("Release manifest timed out")), RELEASE_FETCH_TIMEOUT_MS);
+  });
+  try {
+    const response = await Promise.race([fetchImpl(ANDROID_RELEASE_MANIFEST_URL, { cache: "no-store" }), timeout]);
+    if (!response.ok) throw new Error(`Release manifest unavailable: HTTP ${response.status}`);
+    return parseAndroidRelease(await response.json());
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
 }

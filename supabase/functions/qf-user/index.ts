@@ -243,19 +243,20 @@ async function handleCompleteOAuth(config: Config, userId: string, body: Record<
   if (token.idToken && oauthState.nonce && jwtPayload(token.idToken)?.nonce !== oauthState.nonce) {
     return jsonError("bad_request", "Quran Foundation ID token nonce is invalid.");
   }
-  const connectedAt = await storeConnection(config, userId, {
-    accessToken: token.accessToken,
-    refreshToken: token.refreshToken,
-    expiresAt: new Date(Date.now() + token.expiresIn * 1000).toISOString(),
-    scopes: token.scope ? token.scope.split(/\s+/).filter(Boolean) : ["openid", "offline_access", "bookmark", "note"],
-    idToken: token.idToken,
-  });
-
-  const { error: stateError } = await service
-    .from("qf_oauth_states")
-    .update({ consumed_at: new Date().toISOString() })
-    .eq("state", state);
-  if (stateError) throw stateError;
+  const [connectedAt, stateUpdate] = await Promise.all([
+    storeConnection(config, userId, {
+      accessToken: token.accessToken,
+      refreshToken: token.refreshToken,
+      expiresAt: new Date(Date.now() + token.expiresIn * 1000).toISOString(),
+      scopes: token.scope ? token.scope.split(/\s+/).filter(Boolean) : ["openid", "offline_access", "bookmark", "note"],
+      idToken: token.idToken,
+    }),
+    service
+      .from("qf_oauth_states")
+      .update({ consumed_at: new Date().toISOString() })
+      .eq("state", state),
+  ]);
+  if (stateUpdate.error) throw stateUpdate.error;
 
   return jsonSuccess({ ok: true, status: "connected", connectedAt });
 }
@@ -436,7 +437,14 @@ async function qfJson(
   return response.json();
 }
 
+// Coalesce concurrent OAuth token refreshes per user so parallel sync calls (e.g. list-bookmarks
+// and list-notes) never double-refresh or race on rotating refresh tokens.
+const inFlightTokenRefresh = new Map<string, Promise<string>>();
+
 async function getAccessToken(config: Config, userId: string, forceRefresh: boolean): Promise<string> {
+  const pendingRefresh = inFlightTokenRefresh.get(userId);
+  if (pendingRefresh) return pendingRefresh;
+
   const row = await getConnection(config, userId);
   if (!row || row.status === "disconnected") throw new Error("not_connected");
   if (row.status === "needs_reauth") throw new Error("needs_reauth");
@@ -446,34 +454,43 @@ async function getAccessToken(config: Config, userId: string, forceRefresh: bool
     return decryptStoredToken(config.encryptionKey, row.access_token_ciphertext, () => markNeedsReauth(config, userId));
   }
 
-  if (!row.refresh_token_ciphertext) {
-    await markNeedsReauth(config, userId);
-    throw new Error("needs_reauth");
-  }
+  const existingRefresh = inFlightTokenRefresh.get(userId);
+  if (existingRefresh) return existingRefresh;
 
-  const refreshToken = await decryptStoredToken(config.encryptionKey, row.refresh_token_ciphertext, () =>
-    markNeedsReauth(config, userId)
-  );
-  const refreshed = await refreshAccessToken(config, refreshToken).catch(async () => {
-    await markNeedsReauth(config, userId);
-    throw new Error("needs_reauth");
+  const refreshWork = (async () => {
+    if (!row.refresh_token_ciphertext) {
+      await markNeedsReauth(config, userId);
+      throw new Error("needs_reauth");
+    }
+
+    const refreshToken = await decryptStoredToken(config.encryptionKey, row.refresh_token_ciphertext, () =>
+      markNeedsReauth(config, userId)
+    );
+    const refreshed = await refreshAccessToken(config, refreshToken).catch(async () => {
+      await markNeedsReauth(config, userId);
+      throw new Error("needs_reauth");
+    });
+
+    const service = serviceClient(config);
+    const { error } = await service
+      .from("qf_user_connections")
+      .update({
+        access_token_ciphertext: await encrypt(config.encryptionKey, refreshed.accessToken),
+        refresh_token_ciphertext: refreshed.refreshToken
+          ? await encrypt(config.encryptionKey, refreshed.refreshToken)
+          : row.refresh_token_ciphertext,
+        expires_at: new Date(Date.now() + refreshed.expiresIn * 1000).toISOString(),
+        status: "connected",
+        updated_at: new Date().toISOString(),
+      })
+      .eq("user_id", userId);
+    if (error) throw error;
+    return refreshed.accessToken;
+  })().finally(() => {
+    if (inFlightTokenRefresh.get(userId) === refreshWork) inFlightTokenRefresh.delete(userId);
   });
-
-  const service = serviceClient(config);
-  const { error } = await service
-    .from("qf_user_connections")
-    .update({
-      access_token_ciphertext: await encrypt(config.encryptionKey, refreshed.accessToken),
-      refresh_token_ciphertext: refreshed.refreshToken
-        ? await encrypt(config.encryptionKey, refreshed.refreshToken)
-        : row.refresh_token_ciphertext,
-      expires_at: new Date(Date.now() + refreshed.expiresIn * 1000).toISOString(),
-      status: "connected",
-      updated_at: new Date().toISOString(),
-    })
-    .eq("user_id", userId);
-  if (error) throw error;
-  return refreshed.accessToken;
+  inFlightTokenRefresh.set(userId, refreshWork);
+  return refreshWork;
 }
 
 async function refreshAccessToken(
@@ -627,10 +644,17 @@ async function requireUserId(
   return { ok: true, value: data.user.id };
 }
 
+let cachedServiceClient: { key: string; client: ReturnType<typeof createClient> } | null = null;
+let cachedEncryptionKey: { raw: string; key: CryptoKey } | null = null;
+
 function serviceClient(config: Config) {
-  return createClient(config.supabaseUrl, config.supabaseServiceRoleKey, {
+  const cacheKey = `${config.supabaseUrl}\0${config.supabaseServiceRoleKey}`;
+  if (cachedServiceClient?.key === cacheKey) return cachedServiceClient.client;
+  const client = createClient(config.supabaseUrl, config.supabaseServiceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+  cachedServiceClient = { key: cacheKey, client };
+  return client;
 }
 
 async function readConfig(): Promise<{ ok: true; value: Config } | { ok: false; message: string }> {
@@ -650,7 +674,12 @@ async function readConfig(): Promise<{ ok: true; value: Config } | { ok: false; 
   }
   let encryptionKey: CryptoKey;
   try {
-    encryptionKey = await importEncryptionKey(rawEncryptionKey);
+    if (cachedEncryptionKey?.raw === rawEncryptionKey) {
+      encryptionKey = cachedEncryptionKey.key;
+    } else {
+      encryptionKey = await importEncryptionKey(rawEncryptionKey);
+      cachedEncryptionKey = { raw: rawEncryptionKey, key: encryptionKey };
+    }
   } catch (_) {
     return { ok: false, message: "Quran Foundation token encryption is not configured." };
   }

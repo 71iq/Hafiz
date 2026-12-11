@@ -31,11 +31,28 @@ const nativeTranslationRequires: Record<string, () => any> = Platform.OS !== "we
     }
   : {};
 
+const TRANSLATION_FETCH_TIMEOUT_MS = 20_000;
+const inFlightWebTranslations = new Map<string, Promise<any>>();
+
 export async function loadTranslation(langCode: string): Promise<any> {
   if (Platform.OS === "web") {
-    const resp = await fetch(`/data/translations/${langCode}.json`);
-    if (!resp.ok) throw new Error(`No bundled translation for language: ${langCode}`);
-    return resp.json();
+    const existing = inFlightWebTranslations.get(langCode);
+    if (existing) return existing;
+    const request = (async () => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), TRANSLATION_FETCH_TIMEOUT_MS);
+      try {
+        const resp = await fetch(`/data/translations/${langCode}.json`, { signal: controller.signal });
+        if (!resp.ok) throw new Error(`No bundled translation for language: ${langCode}`);
+        return await resp.json();
+      } finally {
+        clearTimeout(timer);
+      }
+    })().finally(() => {
+      if (inFlightWebTranslations.get(langCode) === request) inFlightWebTranslations.delete(langCode);
+    });
+    inFlightWebTranslations.set(langCode, request);
+    return request;
   }
   const loader = nativeTranslationRequires[langCode];
   if (!loader) throw new Error(`No bundled translation for language: ${langCode}`);

@@ -45,6 +45,25 @@ function browserStorage(): SupportedStorage | null {
     return null;
   }
 }
+const DEFAULT_SUPABASE_FETCH_TIMEOUT_MS = 25_000;
+
+/**
+ * Default Supabase transport with a bounded request timeout so stalled mobile connections fail
+ * cleanly instead of wedging sync, auth, or feature UI indefinitely. Composes with caller signals.
+ */
+function fetchWithBoundedTimeout(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const upstream = init?.signal;
+  if (upstream?.aborted) return globalThis.fetch(input, init);
+  const controller = new AbortController();
+  const onUpstreamAbort = () => controller.abort(upstream?.reason);
+  upstream?.addEventListener("abort", onUpstreamAbort, { once: true });
+  const timer = setTimeout(() => controller.abort(new Error("Request timed out")), DEFAULT_SUPABASE_FETCH_TIMEOUT_MS);
+  return globalThis.fetch(input, { ...init, signal: controller.signal }).finally(() => {
+    clearTimeout(timer);
+    upstream?.removeEventListener("abort", onUpstreamAbort);
+  });
+}
+
 export function createRootAuthRuntime(options: Options) {
   const storageKey = options.storageKey || `sb-${new URL(options.url).hostname.split(".")[0]}-auth-token`;
   const persistent = options.isWeb ? browserStorage() : options.nativeStorage;
@@ -75,7 +94,7 @@ export function createRootAuthRuntime(options: Options) {
     lock: webLock ? navigatorLock : safeProcessLock,
     autoRefreshToken: true,
     detectSessionInUrl: options.isWeb && !resetRoute,
-    fetch: options.fetch ?? ((input, init) => globalThis.fetch(input, init)),
+    fetch: options.fetch ?? fetchWithBoundedTimeout,
     channel,
   });
   function requireOwnership() {

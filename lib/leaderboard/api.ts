@@ -61,64 +61,87 @@ export type PublicSurahProgressRow = {
 };
 
 const PROFILE_COLUMNS = "id, username, display_name, avatar_url, bio, country";
+const inFlightProfiles = new Map<string, Promise<PublicProfile | null>>();
+const inFlightAchievements = new Map<string, Promise<AchievementUnlock[]>>();
+const inFlightSurahProgress = new Map<string, Promise<PublicSurahProgressRow[]>>();
+
+function coalesceByUserId<T>(
+  map: Map<string, Promise<T>>,
+  userId: string,
+  run: () => Promise<T>,
+): Promise<T> {
+  const existing = map.get(userId);
+  if (existing) return existing;
+  const promise = run().finally(() => {
+    if (map.get(userId) === promise) map.delete(userId);
+  });
+  map.set(userId, promise);
+  return promise;
+}
 
 /** Public identity for a profile page. */
 export async function fetchPublicProfile(userId: string): Promise<PublicProfile | null> {
   if (!isSupabaseConfigured()) return null;
 
-  const { data, error } = await supabase.from("profiles").select(PROFILE_COLUMNS).eq("id", userId).maybeSingle();
+  return coalesceByUserId(inFlightProfiles, userId, async () => {
+    const { data, error } = await supabase.from("profiles").select(PROFILE_COLUMNS).eq("id", userId).maybeSingle();
 
-  if (error && isMissingOptionalProfileColumnError(error)) {
-    const fallback = await supabase
-      .from("profiles")
-      .select("id, username, display_name, avatar_url")
-      .eq("id", userId)
-      .maybeSingle();
-    if (fallback.error) throw fallback.error;
-    const row = parsePublicProfileRow(fallback.data);
-    return row ? { ...row, bio: null, country: null } : null;
-  }
+    if (error && isMissingOptionalProfileColumnError(error)) {
+      const fallback = await supabase
+        .from("profiles")
+        .select("id, username, display_name, avatar_url")
+        .eq("id", userId)
+        .maybeSingle();
+      if (fallback.error) throw fallback.error;
+      const row = parsePublicProfileRow(fallback.data);
+      return row ? { ...row, bio: null, country: null } : null;
+    }
 
-  if (error) throw error;
-  return parsePublicProfileRow(data);
+    if (error) throw error;
+    return parsePublicProfileRow(data);
+  });
 }
 
 /** Badges this viewer may read: the owner's own, or what row-level security allows of another person's. */
 export async function fetchPublicAchievementUnlocks(userId: string): Promise<AchievementUnlock[]> {
   if (!isSupabaseConfigured() || !userId) return [];
 
-  const { data, error } = await supabase
-    .from("achievement_unlocks")
-    .select("achievement_id, unlocked_at, public_payload")
-    .eq("user_id", userId)
-    .order("unlocked_at", { ascending: false });
+  return coalesceByUserId(inFlightAchievements, userId, async () => {
+    const { data, error } = await supabase
+      .from("achievement_unlocks")
+      .select("achievement_id, unlocked_at, public_payload")
+      .eq("user_id", userId)
+      .order("unlocked_at", { ascending: false });
 
-  if (error) throw error;
-  return parseAchievementUnlockRows(data).map((row) => ({
-    achievementId: row.achievement_id,
-    unlockedAt: row.unlocked_at,
-    seenAt: row.unlocked_at,
-    localPayload: {},
-    publicPayload: parsePayload(row.public_payload),
-  }));
+    if (error) throw error;
+    return parseAchievementUnlockRows(data).map((row) => ({
+      achievementId: row.achievement_id,
+      unlockedAt: row.unlocked_at,
+      seenAt: row.unlocked_at,
+      localPayload: {},
+      publicPayload: parsePayload(row.public_payload),
+    }));
+  });
 }
 
 /** The signed-in owner's server copy of their surah progress. Nobody else can read it. */
 export async function fetchPublicSurahProgress(userId: string): Promise<PublicSurahProgressRow[]> {
   if (!isSupabaseConfigured() || !userId) return [];
 
-  const { data, error } = await supabase
-    .from("public_surah_progress")
-    .select("surah, total_cards, memorized_cards")
-    .eq("user_id", userId)
-    .order("surah", { ascending: true });
+  return coalesceByUserId(inFlightSurahProgress, userId, async () => {
+    const { data, error } = await supabase
+      .from("public_surah_progress")
+      .select("surah, total_cards, memorized_cards")
+      .eq("user_id", userId)
+      .order("surah", { ascending: true });
 
-  if (error) throw error;
-  return parseSurahProgressRows(data).map((row) => ({
-    surah: row.surah,
-    totalCards: row.total_cards,
-    memorized: row.memorized_cards,
-  }));
+    if (error) throw error;
+    return parseSurahProgressRows(data).map((row) => ({
+      surah: row.surah,
+      totalCards: row.total_cards,
+      memorized: row.memorized_cards,
+    }));
+  });
 }
 
 function isMissingOptionalProfileColumnError(

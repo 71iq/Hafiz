@@ -2,17 +2,37 @@ import { readerContent } from "@/modules/hafiz-reader-content";
 
 export const classicInstalled = () => readerContent.isClassicInstalled();
 
+const CLASSIC_PAGE_COUNT = 604;
+const CLASSIC_DOWNLOAD_CONCURRENCY = 6;
+
 export async function downloadClassic(progress: (pages: number) => void): Promise<void> {
-  // Bound concurrent requests. A failed batch settles before retry, and verified pages stay on disk.
-  for (let first = 1; first <= 604; first += 4) {
-    const last = Math.min(first + 3, 604);
-    const batch = [];
-    for (let page = first; page <= last; page++) batch.push(readerContent.downloadClassicPage(page));
-    const results = await Promise.allSettled(batch);
-    for (const result of results) {
-      if (result.status === "rejected") throw result.reason;
-    }
-    progress(last);
-  }
+  // Sliding-window worker pool avoids head-of-line blocking across pages. On failure, in-flight
+  // requests settle before throwing, and verified pages stay on disk for resume.
+  let nextPage = 1;
+  let completed = 0;
+  let failed = false;
+  let firstError: unknown = null;
+
+  await Promise.all(
+    Array.from({ length: CLASSIC_DOWNLOAD_CONCURRENCY }, async () => {
+      while (!failed) {
+        const page = nextPage;
+        if (page > CLASSIC_PAGE_COUNT) return;
+        nextPage += 1;
+        try {
+          await readerContent.downloadClassicPage(page);
+          completed += 1;
+          progress(completed);
+        } catch (error) {
+          if (!failed) {
+            failed = true;
+            firstError = error;
+          }
+          return;
+        }
+      }
+    }),
+  );
+  if (failed) throw firstError;
   await readerContent.finishClassicInstall();
 }

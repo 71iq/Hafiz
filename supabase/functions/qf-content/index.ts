@@ -86,6 +86,68 @@ const tokenCache: TokenCache = {
   inflight: null,
 };
 
+type CachedPayload = { payload: Record<string, unknown>; expiresAt: number };
+type ContentLookupResult = { ok: true; payload: Record<string, unknown> } | { ok: false; response: Response };
+
+const AUDIO_CACHE_TTL_MS = 30 * 60_000;
+const AUDIO_CACHE_MAX = 512;
+const RECITERS_CACHE_TTL_MS = 10 * 60_000;
+const RECITERS_CACHE_MAX = 32;
+const AUDIO_CACHE_CONTROL = "public, max-age=86400";
+const RECITERS_CACHE_CONTROL = "public, max-age=3600";
+
+const audioPayloadCache = new Map<string, CachedPayload>();
+const recitersPayloadCache = new Map<string, CachedPayload>();
+const inFlightContentLookups = new Map<string, Promise<ContentLookupResult>>();
+
+function readPayloadCache(cache: Map<string, CachedPayload>, key: string): Record<string, unknown> | null {
+  const entry = cache.get(key);
+  if (!entry) return null;
+  if (Date.now() >= entry.expiresAt) {
+    cache.delete(key);
+    return null;
+  }
+  return entry.payload;
+}
+
+function writePayloadCache(
+  cache: Map<string, CachedPayload>,
+  key: string,
+  payload: Record<string, unknown>,
+  ttlMs: number,
+  maxEntries: number,
+): void {
+  if (!cache.has(key) && cache.size >= maxEntries) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  cache.set(key, { payload, expiresAt: Date.now() + ttlMs });
+}
+
+async function cachedContentLookup(
+  cache: Map<string, CachedPayload>,
+  key: string,
+  ttlMs: number,
+  maxEntries: number,
+  cacheControl: string,
+  load: () => Promise<ContentLookupResult>,
+): Promise<Response> {
+  const cached = readPayloadCache(cache, key);
+  if (cached) return jsonSuccess(cached, cacheControl);
+
+  let pending = inFlightContentLookups.get(key);
+  if (!pending) {
+    pending = load().finally(() => {
+      if (inFlightContentLookups.get(key) === pending) inFlightContentLookups.delete(key);
+    });
+    inFlightContentLookups.set(key, pending);
+  }
+  const result = await pending;
+  if (!result.ok) return result.response.clone();
+  writePayloadCache(cache, key, result.payload, ttlMs, maxEntries);
+  return jsonSuccess(result.payload, cacheControl);
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: CORS_HEADERS });
@@ -135,68 +197,94 @@ Deno.serve(async (req) => {
 
 async function handleAudio(config: Config, surah: number, ayah: number): Promise<Response> {
   const verseKey = `${surah}:${ayah}`;
-  const path =
-    `/content/api/v4/recitations/${config.recitationId}/by_ayah/${encodeURIComponent(verseKey)}` +
-    "?fields=verse_key,url,format,segments,duration,id&page=1&per_page=1";
-  const upstream = await getQfJson(config, path, "audio-ayah", "recitations");
-  if (!upstream.ok) return upstream.response;
+  const cacheKey = `audio:${config.env}:${config.recitationId}:${verseKey}`;
+  return cachedContentLookup(
+    audioPayloadCache,
+    cacheKey,
+    AUDIO_CACHE_TTL_MS,
+    AUDIO_CACHE_MAX,
+    AUDIO_CACHE_CONTROL,
+    async () => {
+      const path =
+        `/content/api/v4/recitations/${config.recitationId}/by_ayah/${encodeURIComponent(verseKey)}` +
+        "?fields=verse_key,url,format,segments,duration,id&page=1&per_page=1";
+      const upstream = await getQfJson(config, path, "audio-ayah", "recitations");
+      if (!upstream.ok) return upstream;
 
-  const files = Array.isArray((upstream.data as { audio_files?: unknown }).audio_files)
-    ? (upstream.data as { audio_files: AudioFile[] }).audio_files
-    : [];
-  const audioFile = files.find((file) => file.verse_key === verseKey) ?? files[0];
-  if (!audioFile?.url) {
-    return jsonError("upstream", "Audio is unavailable for this ayah.");
-  }
+      const files = Array.isArray((upstream.data as { audio_files?: unknown }).audio_files)
+        ? (upstream.data as { audio_files: AudioFile[] }).audio_files
+        : [];
+      const audioFile = files.find((file) => file.verse_key === verseKey) ?? files[0];
+      if (!audioFile?.url) {
+        return { ok: false, response: jsonError("upstream", "Audio is unavailable for this ayah.") };
+      }
 
-  return jsonSuccess({
-    ok: true,
-    recitationId: config.recitationId,
-    verseKey: audioFile.verse_key ?? verseKey,
-    audio: {
-      url: normalizeAudioUrl(audioFile.url),
-      duration: numberOrUndefined(audioFile.duration),
-      format: stringOrUndefined(audioFile.format),
-      segments: audioFile.segments,
-      reciterName:
-        stringOrUndefined(audioFile.reciter_name) ??
-        stringOrUndefined(audioFile.reciterName) ??
-        stringOrUndefined(audioFile.recitation?.reciter_name) ??
-        stringOrUndefined(audioFile.recitation?.reciterName),
-      recitationStyle:
-        stringOrUndefined(audioFile.recitation_style) ??
-        stringOrUndefined(audioFile.recitationStyle) ??
-        stringOrUndefined(audioFile.recitation?.recitation_style) ??
-        stringOrUndefined(audioFile.recitation?.style),
+      return {
+        ok: true,
+        payload: {
+          ok: true,
+          recitationId: config.recitationId,
+          verseKey: audioFile.verse_key ?? verseKey,
+          audio: {
+            url: normalizeAudioUrl(audioFile.url),
+            duration: numberOrUndefined(audioFile.duration),
+            format: stringOrUndefined(audioFile.format),
+            segments: audioFile.segments,
+            reciterName:
+              stringOrUndefined(audioFile.reciter_name) ??
+              stringOrUndefined(audioFile.reciterName) ??
+              stringOrUndefined(audioFile.recitation?.reciter_name) ??
+              stringOrUndefined(audioFile.recitation?.reciterName),
+            recitationStyle:
+              stringOrUndefined(audioFile.recitation_style) ??
+              stringOrUndefined(audioFile.recitationStyle) ??
+              stringOrUndefined(audioFile.recitation?.recitation_style) ??
+              stringOrUndefined(audioFile.recitation?.style),
+          },
+          fetchedAt: new Date().toISOString(),
+        },
+      };
     },
-    fetchedAt: new Date().toISOString(),
-  });
+  );
 }
 
 async function handleRecitations(config: Config, body: Record<string, unknown>): Promise<Response> {
   const language = normalizeLanguage(body.language);
-  const params = new URLSearchParams({ language });
-  const upstream = await getQfJson(
-    config,
-    `/content/api/v4/resources/recitations?${params.toString()}`,
-    "audio-reciter-lookup",
-    "recitations",
+  const cacheKey = `reciters:${config.env}:${language}`;
+  return cachedContentLookup(
+    recitersPayloadCache,
+    cacheKey,
+    RECITERS_CACHE_TTL_MS,
+    RECITERS_CACHE_MAX,
+    RECITERS_CACHE_CONTROL,
+    async () => {
+      const params = new URLSearchParams({ language });
+      const upstream = await getQfJson(
+        config,
+        `/content/api/v4/resources/recitations?${params.toString()}`,
+        "audio-reciter-lookup",
+        "recitations",
+      );
+      if (!upstream.ok) return upstream;
+
+      const payload = upstream.data as RecitationsPayload;
+      const reciters = Array.isArray(payload.recitations)
+        ? payload.recitations
+            .map(normalizeReciter)
+            .filter((reciter): reciter is NonNullable<ReturnType<typeof normalizeReciter>> => reciter !== null)
+        : [];
+
+      return {
+        ok: true,
+        payload: {
+          ok: true,
+          language,
+          reciters,
+          fetchedAt: new Date().toISOString(),
+        },
+      };
+    },
   );
-  if (!upstream.ok) return upstream.response;
-
-  const payload = upstream.data as RecitationsPayload;
-  const reciters = Array.isArray(payload.recitations)
-    ? payload.recitations
-        .map(normalizeReciter)
-        .filter((reciter): reciter is NonNullable<ReturnType<typeof normalizeReciter>> => reciter !== null)
-    : [];
-
-  return jsonSuccess({
-    ok: true,
-    language,
-    reciters,
-    fetchedAt: new Date().toISOString(),
-  });
 }
 
 type Config = {
@@ -423,8 +511,8 @@ function stringOrUndefined(value: unknown): string | undefined {
   return typeof value === "string" && value.trim().length > 0 ? value : undefined;
 }
 
-function jsonSuccess(body: unknown): Response {
-  return json(body, 200);
+function jsonSuccess(body: unknown, cacheControl?: string): Response {
+  return json(body, 200, cacheControl);
 }
 
 function jsonError(code: ErrorCode, message: string): Response {
@@ -434,15 +522,16 @@ function jsonError(code: ErrorCode, message: string): Response {
     rate_limited: 429,
     upstream: 502,
   };
-  return json({ ok: false, code, message }, statusByCode[code]);
+  return json({ ok: false, code, message }, statusByCode[code], "no-store");
 }
 
-function json(body: unknown, status: number): Response {
+function json(body: unknown, status: number, cacheControl?: string): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
       ...CORS_HEADERS,
       "Content-Type": "application/json",
+      ...(cacheControl ? { "Cache-Control": cacheControl } : {}),
     },
   });
 }

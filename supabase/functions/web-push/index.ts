@@ -20,9 +20,20 @@ type Plan = {
 
 const RPC_TIMEOUT_MS = 10_000;
 const PUSH_TIMEOUT_MS = 10_000;
+const PLAN_CONCURRENCY = 16;
 /** A reminder that cannot be delivered within 4 hours is no longer worth showing. */
 const TTL_SECONDS = 4 * 3600;
 const encoder = new TextEncoder();
+
+let cachedSigningKey: { fingerprint: string; key: CryptoKey } | null = null;
+
+async function getVapidSigningKey(vapid: VapidKeys): Promise<CryptoKey> {
+  const fingerprint = `${vapid.publicKey}\0${vapid.privateKey}\0${vapid.subject}`;
+  if (cachedSigningKey?.fingerprint === fingerprint) return cachedSigningKey.key;
+  const key = await importVapidKey(vapid);
+  cachedSigningKey = { fingerprint, key };
+  return key;
+}
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ ok: false, error: "bad_request" satisfies PushError }, 405);
@@ -42,7 +53,7 @@ Deno.serve(async (req) => {
   }
   let signingKey: CryptoKey;
   try {
-    signingKey = await importVapidKey(vapid);
+    signingKey = await getVapidSigningKey(vapid);
   } catch {
     return json({ ok: false, error: "not_configured" satisfies PushError }, 503);
   }
@@ -55,32 +66,51 @@ Deno.serve(async (req) => {
   let gone = 0;
   let failed = 0;
   const nowSeconds = Math.floor(Date.now() / 1000);
-  for (const plan of due.plans as Plan[]) {
-    const subscription = plan?.subscription;
-    if (!subscription?.endpoint || !subscription.keys || !Array.isArray(plan.items)) {
-      failed += 1;
-      continue;
-    }
-    for (const item of plan.items) {
-      const outcome = await send(signingKey, vapid, subscription, item, nowSeconds);
-      if (outcome === "sent") sent += 1;
-      else if (outcome === "gone") {
-        gone += 1;
-        await rpc(url, serviceKey, "web_push_gone", { owner: plan.user_id, endpoint: subscription.endpoint });
-        break;
-      } else failed += 1;
-    }
-  }
+  const plans = due.plans as Plan[];
+  // Deliver independent user plans with bounded concurrency while keeping each plan's items
+  // sequential so a 404/410 stops immediately and deletes that subscription once.
+  let nextPlan = 0;
+  const workerCount = Math.min(PLAN_CONCURRENCY, plans.length);
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (true) {
+        const index = nextPlan;
+        if (index >= plans.length) return;
+        nextPlan += 1;
+        const plan = plans[index]!;
+        const subscription = plan?.subscription;
+        if (!subscription?.endpoint || !subscription.keys || !Array.isArray(plan.items)) {
+          failed += 1;
+          continue;
+        }
+        if (plan.items.length === 0) continue;
+        let authorization: string;
+        try {
+          authorization = await vapidAuthorization(signingKey, vapid, subscription.endpoint, nowSeconds);
+        } catch {
+          failed += plan.items.length;
+          continue;
+        }
+        for (const item of plan.items) {
+          const outcome = await send(authorization, subscription, item);
+          if (outcome === "sent") sent += 1;
+          else if (outcome === "gone") {
+            gone += 1;
+            await rpc(url, serviceKey, "web_push_gone", { owner: plan.user_id, endpoint: subscription.endpoint });
+            break;
+          } else failed += 1;
+        }
+      }
+    }),
+  );
   return json({ ok: true, sent, gone, failed }, 200);
 });
 
 /** One reminder to one browser: "sent", "gone" (404 or 410), or "failed". */
 async function send(
-  signingKey: CryptoKey,
-  vapid: VapidKeys,
+  authorization: string,
   subscription: Plan["subscription"],
   item: Item,
-  nowSeconds: number,
 ): Promise<"sent" | "gone" | "failed"> {
   try {
     const message = encoder.encode(
@@ -90,7 +120,7 @@ async function send(
     const response = await fetch(subscription.endpoint, {
       method: "POST",
       headers: {
-        Authorization: await vapidAuthorization(signingKey, vapid, subscription.endpoint, nowSeconds),
+        Authorization: authorization,
         "Content-Encoding": "aes128gcm",
         "Content-Type": "application/octet-stream",
         TTL: String(TTL_SECONDS),

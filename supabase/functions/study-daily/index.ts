@@ -137,9 +137,10 @@ Deno.serve(async (req) => {
       if (!CODE_PATTERN.test(code) || !CONSENT_VERSIONS.has(input.consent as number)) return fail("bad_request", 400);
       if (typeof input.token !== "string" || !TOKEN_PATTERN.test(input.token)) return fail("bad_request", 400);
       enrolling = true;
-      participantHash = await sha256Hex(input.token);
+      const [pHash, codeHash] = await Promise.all([sha256Hex(input.token), sha256Hex(code)]);
+      participantHash = pHash;
       rpc = "study_enroll";
-      args = { code_hash: await sha256Hex(code), participant_hash: participantHash, consent_version: input.consent };
+      args = { code_hash: codeHash, participant_hash: participantHash, consent_version: input.consent };
       break;
     }
     case "post": {

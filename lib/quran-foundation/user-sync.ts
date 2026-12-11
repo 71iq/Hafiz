@@ -229,6 +229,8 @@ async function enqueueAllActiveLocalRows(owner: QfSyncOwner, db: DatabaseExecuto
   }
 }
 
+const QF_PUSH_CONCURRENCY = 4;
+
 async function pushQfSyncQueue(owner: QfSyncOwner, db: DatabaseExecutor): Promise<number> {
   owner.requireCurrent();
   const entries = await db.getAllAsync<QfSyncQueueEntry>(
@@ -240,27 +242,60 @@ async function pushQfSyncQueue(owner: QfSyncOwner, db: DatabaseExecutor): Promis
   owner.requireCurrent();
   let pushed = 0;
 
+  // Preserve FIFO order per (entity_type, local_id) while uploading distinct entities concurrently.
+  const lanesByEntity = new Map<string, QfSyncQueueEntry[]>();
   for (const entry of entries) {
-    try {
-      if (entry.entity_type === "bookmark") {
-        await pushBookmarkEntry(owner, db, entry);
-        owner.requireCurrent();
-      } else {
-        await pushPrivateNoteEntry(owner, db, entry);
-        owner.requireCurrent();
-      }
-      if (entry.operation === "UPSERT") {
-        await enqueueCurrentQfRow(owner, db, entry);
-        owner.requireCurrent();
-      }
-      await markQfSynced(owner, db, entry.id);
-      owner.requireCurrent();
-      pushed += 1;
-    } catch (error) {
-      await markQfFailed(owner, db, entry.id, errorMessage(error) ?? String(error));
-      owner.requireCurrent();
-    }
+    const key = `${entry.entity_type}\0${entry.local_id}`;
+    const lane = lanesByEntity.get(key);
+    if (lane) lane.push(entry);
+    else lanesByEntity.set(key, [entry]);
   }
+  const lanes = Array.from(lanesByEntity.values());
+  let nextLane = 0;
+  let ownerFailure: unknown = null;
+  let ownerLost = false;
+  const workerCount = Math.min(QF_PUSH_CONCURRENCY, lanes.length);
+
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (!ownerLost) {
+        const index = nextLane;
+        if (index >= lanes.length) return;
+        nextLane += 1;
+        for (const entry of lanes[index]!) {
+          if (ownerLost) return;
+          try {
+            if (entry.entity_type === "bookmark") {
+              await pushBookmarkEntry(owner, db, entry);
+              owner.requireCurrent();
+            } else {
+              await pushPrivateNoteEntry(owner, db, entry);
+              owner.requireCurrent();
+            }
+            if (entry.operation === "UPSERT") {
+              await enqueueCurrentQfRow(owner, db, entry);
+              owner.requireCurrent();
+            }
+            await markQfSynced(owner, db, entry.id);
+            owner.requireCurrent();
+            pushed += 1;
+          } catch (error) {
+            try {
+              await markQfFailed(owner, db, entry.id, errorMessage(error) ?? String(error));
+              owner.requireCurrent();
+            } catch (ownerError) {
+              if (!ownerLost) {
+                ownerLost = true;
+                ownerFailure = ownerError;
+              }
+              return;
+            }
+          }
+        }
+      }
+    }),
+  );
+  if (ownerLost) throw ownerFailure;
 
   await cleanSyncedQfEntries(owner, db);
   owner.requireCurrent();

@@ -43,10 +43,11 @@ Deno.serve(async (req) => {
 
   let result: { ok?: unknown; error?: unknown; link_id?: unknown };
   try {
+    const [codeHash, tokenHash] = await Promise.all([sha256Hex(code), sha256Hex(token)]);
     const response = await fetch(`${url}/rest/v1/rpc/link_child_redeem`, {
       method: "POST",
       headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ code_hash: await sha256Hex(code), token_hash: await sha256Hex(token) }),
+      body: JSON.stringify({ code_hash: codeHash, token_hash: tokenHash }),
       signal: AbortSignal.timeout(RPC_TIMEOUT_MS),
     });
     if (!response.ok) return fail("upstream", 502);

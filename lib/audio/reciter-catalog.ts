@@ -79,22 +79,33 @@ async function writeReciterCatalog(language: Language, catalog: ReciterCatalog):
   }
 }
 
+const inFlightRefresh = new Map<Language, Promise<ReciterCatalog | null>>();
+
 /**
  * Fetches the remote list and keeps it when every entry is valid. Returns null when the service is
  * off, unreachable or answers with anything unusable, so the cached or bundled list stays in use.
+ * Concurrent refreshes for the same language share one in-flight request.
  */
 export async function refreshReciterCatalog(language: Language, now = Date.now()): Promise<ReciterCatalog | null> {
-  try {
-    const response = await fetchQfReciters(language);
-    if (!response.ok || response.reciters.length === 0) return null;
-    const reciters = response.reciters.map((reciter) => toSettingsReciter(reciter, language));
-    const catalog = parseReciterCatalog(JSON.stringify({ version: 1, fetchedAt: now, reciters }), now);
-    if (!catalog) return null;
-    await writeReciterCatalog(language, catalog);
-    return catalog;
-  } catch {
-    return null;
-  }
+  const existing = inFlightRefresh.get(language);
+  if (existing) return existing;
+  const run = (async () => {
+    try {
+      const response = await fetchQfReciters(language);
+      if (!response.ok || response.reciters.length === 0) return null;
+      const reciters = response.reciters.map((reciter) => toSettingsReciter(reciter, language));
+      const catalog = parseReciterCatalog(JSON.stringify({ version: 1, fetchedAt: now, reciters }), now);
+      if (!catalog) return null;
+      await writeReciterCatalog(language, catalog);
+      return catalog;
+    } catch {
+      return null;
+    }
+  })().finally(() => {
+    if (inFlightRefresh.get(language) === run) inFlightRefresh.delete(language);
+  });
+  inFlightRefresh.set(language, run);
+  return run;
 }
 
 function toSettingsReciter(reciter: QfContentReciter, language: Language): QfReciter {

@@ -89,13 +89,16 @@ export async function updateProfileStats(db: DatabaseExecutor): Promise<void> {
       if (!owner.isCurrent()) return;
       if (remoteSurahProgress.error) throw remoteSurahProgress.error;
 
+      const remoteBySurah = new Map<number, { surah: number; total_cards: number; memorized_cards: number }>();
       const bySurah = new Map<number, { surah: number; total_cards: number; memorized_cards: number }>();
       for (const row of remoteSurahProgress.data ?? []) {
-        bySurah.set(row.surah, {
+        const normalized = {
           surah: row.surah,
           total_cards: row.total_cards ?? 0,
           memorized_cards: row.memorized_cards ?? 0,
-        });
+        };
+        remoteBySurah.set(row.surah, normalized);
+        bySurah.set(row.surah, normalized);
       }
       for (const row of surahProgress) {
         const existing = bySurah.get(row.surah);
@@ -108,19 +111,25 @@ export async function updateProfileStats(db: DatabaseExecutor): Promise<void> {
 
       const mergedSurahProgress = Array.from(bySurah.values());
       if (mergedSurahProgress.length > 0) {
-        const now = new Date().toISOString();
-        const { error: progressError } = await supabase.from("public_surah_progress").upsert(
-          mergedSurahProgress.map((row) => ({
-            user_id: owner.userId,
-            surah: row.surah,
-            total_cards: row.total_cards,
-            memorized_cards: row.memorized_cards,
-            updated_at: now,
-          })),
-          { onConflict: "user_id,surah" },
-        );
-        if (!owner.isCurrent()) return;
-        if (progressError) throw progressError;
+        const hasChanges = mergedSurahProgress.some((row) => {
+          const remote = remoteBySurah.get(row.surah);
+          return !remote || remote.total_cards !== row.total_cards || remote.memorized_cards !== row.memorized_cards;
+        });
+        if (hasChanges) {
+          const now = new Date().toISOString();
+          const { error: progressError } = await supabase.from("public_surah_progress").upsert(
+            mergedSurahProgress.map((row) => ({
+              user_id: owner.userId,
+              surah: row.surah,
+              total_cards: row.total_cards,
+              memorized_cards: row.memorized_cards,
+              updated_at: now,
+            })),
+            { onConflict: "user_id,surah" },
+          );
+          if (!owner.isCurrent()) return;
+          if (progressError) throw progressError;
+        }
       } else {
         const { error: deleteError } = await supabase.from("public_surah_progress").delete().eq("user_id", owner.userId);
         if (!owner.isCurrent()) return;

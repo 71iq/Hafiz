@@ -72,18 +72,31 @@ const loadTafseerFile = (surahNumber: number) =>
     Platform.OS === "web" ? (await fetch(`/data/tafseer/${num}.json`)).json() : loadNativeTafseer(num),
   );
 
+const WEB_ASSET_FETCH_TIMEOUT_MS = 20_000;
+const TAFSIR_FETCH_CONCURRENCY = 6;
+
+async function fetchWithTimeout(url: string, timeoutMs = WEB_ASSET_FETCH_TIMEOUT_MS): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function doLoadTafsirSourceFile(source: TafsirSourceId, surahNumber: number): Promise<any> {
   if (Platform.OS === "web") {
     const path = `/data/tafsir-sources/${source}/${surahNumber}.json`;
     const DecompressionStreamCtor = (globalThis as any).DecompressionStream;
     if (typeof DecompressionStreamCtor === "function") {
-      const compressedResp = await fetch(`${path}.gz`);
+      const compressedResp = await fetchWithTimeout(`${path}.gz`);
       if (compressedResp.ok && compressedResp.body) {
         const stream = compressedResp.body.pipeThrough(new DecompressionStreamCtor("gzip"));
         return new Response(stream).json();
       }
     }
-    const resp = await fetch(path);
+    const resp = await fetchWithTimeout(path);
     if (!resp.ok) {
       throw new Error("Failed to load tafsir source " + source + " surah " + surahNumber + ": HTTP " + resp.status);
     }
@@ -460,9 +473,36 @@ function isUnknownArray(value: unknown): value is unknown[] {
 async function loadSurahRowTafsirSourceCandidate(source: TafsirSourceConfig): Promise<TafsirSourceCandidateRow[]> {
   console.log("[Import] Staging tafseer (" + source.id + ") from 114 surah files...");
 
+  // Download surah files with bounded concurrency, then merge in surah order (1..114) so duplicate
+  // coordinate precedence stays identical to sequential loading.
+  const payloads: unknown[] = new Array(114);
+  let nextSurah = 1;
+  let failed = false;
+  let firstError: unknown = null;
+  await Promise.all(
+    Array.from({ length: TAFSIR_FETCH_CONCURRENCY }, async () => {
+      while (!failed) {
+        const surahNumber = nextSurah;
+        if (surahNumber > 114) return;
+        nextSurah += 1;
+        try {
+          payloads[surahNumber - 1] = await doLoadTafsirSourceFile(source.id, surahNumber);
+        } catch (error) {
+          if (!failed) {
+            failed = true;
+            firstError = error;
+          }
+          return;
+        }
+      }
+    }),
+  );
+  if (failed) throw firstError;
+
   const rowsByCoordinate = new Map<number, TafsirSourceCandidateRow>();
   for (let surahNumber = 1; surahNumber <= 114; surahNumber++) {
-    const data: unknown = await doLoadTafsirSourceFile(source.id, surahNumber);
+    const data: unknown = payloads[surahNumber - 1];
+    payloads[surahNumber - 1] = undefined;
     if (!isUnknownArray(data)) continue;
     for (const row of data) {
       let surah: unknown;

@@ -26,11 +26,21 @@ export function parseWebRevision(input: unknown): string | null {
   return typeof commit === "string" && /^[0-9a-f]{40}$/.test(commit) ? commit.slice(0, 7) : null;
 }
 
+const WEB_REVISION_TIMEOUT_MS = 10_000;
+
 function loadWebRevision(fetchImpl: typeof fetch): Promise<string | null> {
-  webRevision ??= fetchImpl(WEB_RELEASE_PATH, { cache: "no-store" })
-    .then((response) => (response.ok ? response.json() : null))
-    .then(parseWebRevision)
-    .catch(() => null);
+  webRevision ??= (async () => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => reject(new Error("Web revision timed out")), WEB_REVISION_TIMEOUT_MS);
+    });
+    try {
+      const response = await Promise.race([fetchImpl(WEB_RELEASE_PATH, { cache: "no-store" }), timeout]);
+      return response.ok ? parseWebRevision(await response.json()) : null;
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
+  })().catch(() => null);
   return webRevision;
 }
 

@@ -25,6 +25,8 @@ import { clearAuthHandoff } from "@/lib/auth/form-handoff";
 import { clearAuthReturn } from "@/lib/auth/return-origin";
 import { subscribeSyncCompleted, subscribeSyncQueued } from "@/lib/sync/events";
 
+const PROFILE_SELECT_COLUMNS = "id, username, display_name, avatar_url, bio, country, created_at";
+
 type AuthStore = AuthState & AuthActions;
 
 type StoreListener<T> = (state: T, previousState: T) => void;
@@ -577,7 +579,11 @@ export const useAuthStore = createStore<AuthStore>((set, get) => ({
     const isCurrentOwner = () => generation === profileOwnerGeneration && get().user?.id === user.id;
 
     try {
-      const { data, error } = await supabase.from("profiles").select("*").eq("id", user.id).single();
+      const { data, error } = await supabase
+        .from("profiles")
+        .select(PROFILE_SELECT_COLUMNS)
+        .eq("id", user.id)
+        .single();
 
       if (!isCurrentOwner()) return;
 
@@ -618,7 +624,12 @@ export const useAuthStore = createStore<AuthStore>((set, get) => ({
         if (country !== undefined) patch.country = country;
 
         const profileAtWrite = get().profile;
-        const { data, error } = await supabase.from("profiles").update(patch).eq("id", user.id).select("*").single();
+        const { data, error } = await supabase
+          .from("profiles")
+          .update(patch)
+          .eq("id", user.id)
+          .select(PROFILE_SELECT_COLUMNS)
+          .single();
         requireCurrent();
         if (error) throw error;
         if (!isProfileForUser(data, user.id) || data === null)
@@ -661,7 +672,7 @@ export const useAuthStore = createStore<AuthStore>((set, get) => ({
     try {
       const { data: existingProfile, error: existingError } = await supabase
         .from("profiles")
-        .select("*")
+        .select(PROFILE_SELECT_COLUMNS)
         .eq("id", user.id)
         .maybeSingle();
 
@@ -672,7 +683,11 @@ export const useAuthStore = createStore<AuthStore>((set, get) => ({
         return publishProfileRead(user.id, profileAtRead, hadPendingWrite, existingProfile as Profile);
       }
 
-      const { data, error } = await supabase.from("profiles").insert(buildProfileInsert(user)).select("*").single();
+      const { data, error } = await supabase
+        .from("profiles")
+        .insert(buildProfileInsert(user))
+        .select(PROFILE_SELECT_COLUMNS)
+        .single();
 
       if (!isCurrentOwner()) return null;
 

@@ -14,8 +14,16 @@ const PAGE_SIZE = 5;
 const FEED_PAGE_SIZE = 10;
 const COMMENT_PAGE_SIZE = 20;
 const MAX_SEARCH_LENGTH = 120;
-const REFLECTION_SELECT = "*, profiles:profiles!reflections_user_id_fkey(username, display_name, avatar_url)";
-const COMMENT_SELECT = "*, profiles:profiles!reflection_comments_user_id_fkey(username, display_name, avatar_url)";
+const REFLECTION_SELECT =
+  "id, user_id, surah, ayah_start, ayah_end, juz_start, juz_end, content, likes_count, comments_count, status, created_at, updated_at, profiles:profiles!reflections_user_id_fkey(username, display_name, avatar_url)";
+const CREATE_REFLECTION_SELECT = "*, profiles:profiles!reflections_user_id_fkey(username, display_name, avatar_url)";
+const COMMENT_SELECT =
+  "id, reflection_id, user_id, content, likes_count, created_at, profiles:profiles!reflection_comments_user_id_fkey(username, display_name, avatar_url)";
+const COMMENT_SELECT_WITHOUT_LIKES =
+  "id, reflection_id, user_id, content, created_at, profiles:profiles!reflection_comments_user_id_fkey(username, display_name, avatar_url)";
+
+const inFlightReflectionCounts = new Map<string, Promise<number>>();
+const inFlightAyahReflections = new Map<string, Promise<{ data: Reflection[]; hasMore: boolean }>>();
 
 function pageBounds(page: number, pageSize: number) {
   const from = page * pageSize;
@@ -117,23 +125,33 @@ export async function fetchReflections(
 ): Promise<{ data: Reflection[]; hasMore: boolean }> {
   if (!isSupabaseConfigured()) return { data: [], hasMore: false };
 
-  const { from, to } = pageBounds(page, PAGE_SIZE);
+  const key = `${surah}:${ayah}:${page}:${userId ?? ""}`;
+  const existing = inFlightAyahReflections.get(key);
+  if (existing) return existing;
 
-  const { data, error } = await supabase
-    .from("reflections")
-    .select(REFLECTION_SELECT)
-    .eq("surah", surah)
-    .lte("ayah_start", ayah)
-    .gte("ayah_end", ayah)
-    .eq("status", "active")
-    .order("created_at", { ascending: false })
-    .range(from, to);
+  const run = (async () => {
+    const { from, to } = pageBounds(page, PAGE_SIZE);
 
-  if (error) throw error;
+    const { data, error } = await supabase
+      .from("reflections")
+      .select(REFLECTION_SELECT)
+      .eq("surah", surah)
+      .lte("ayah_start", ayah)
+      .gte("ayah_end", ayah)
+      .eq("status", "active")
+      .order("created_at", { ascending: false })
+      .range(from, to);
 
-  const resultPage = pageResult(parseReflectionRows(data), PAGE_SIZE);
-  const trimmed = await attachUserLikes(resultPage.data, userId);
-  return { data: trimmed, hasMore: resultPage.hasMore };
+    if (error) throw error;
+
+    const resultPage = pageResult(parseReflectionRows(data), PAGE_SIZE);
+    const trimmed = await attachUserLikes(resultPage.data, userId);
+    return { data: trimmed, hasMore: resultPage.hasMore };
+  })().finally(() => {
+    if (inFlightAyahReflections.get(key) === run) inFlightAyahReflections.delete(key);
+  });
+  inFlightAyahReflections.set(key, run);
+  return run;
 }
 
 /** Fetch the global reflection feed with optional Quran filters */
@@ -205,16 +223,26 @@ export async function fetchReflectionFeed({
 export async function fetchReflectionCount(surah: number, ayah: number): Promise<number> {
   if (!isSupabaseConfigured()) return 0;
 
-  const { count, error } = await supabase
-    .from("reflections")
-    .select("*", { count: "exact", head: true })
-    .eq("surah", surah)
-    .lte("ayah_start", ayah)
-    .gte("ayah_end", ayah)
-    .eq("status", "active");
+  const key = `${surah}:${ayah}`;
+  const existing = inFlightReflectionCounts.get(key);
+  if (existing) return existing;
 
-  if (error) throw error;
-  return count ?? 0;
+  const run = (async () => {
+    const { count, error } = await supabase
+      .from("reflections")
+      .select("id", { count: "exact", head: true })
+      .eq("surah", surah)
+      .lte("ayah_start", ayah)
+      .gte("ayah_end", ayah)
+      .eq("status", "active");
+
+    if (error) throw error;
+    return count ?? 0;
+  })().finally(() => {
+    if (inFlightReflectionCounts.get(key) === run) inFlightReflectionCounts.delete(key);
+  });
+  inFlightReflectionCounts.set(key, run);
+  return run;
 }
 
 // Reflections, comments and likes are written only through server functions, which lock in the same
@@ -243,7 +271,7 @@ export async function createReflection(
       p_juz_end: juzEnd,
       p_content: content,
     })
-    .select(REFLECTION_SELECT)
+    .select(CREATE_REFLECTION_SELECT)
     .single();
 
   if (error) throw error;
@@ -272,10 +300,10 @@ export async function fetchComments(
   if (!isSupabaseConfigured()) return { data: [], hasMore: false };
 
   const { from, to } = pageBounds(page, COMMENT_PAGE_SIZE);
-  const buildQuery = () =>
+  const buildQuery = (selectColumns: string) =>
     supabase
       .from("reflection_comments")
-      .select(COMMENT_SELECT)
+      .select(selectColumns)
       .eq("reflection_id", reflectionId);
 
   const applySort = (query: ReturnType<typeof buildQuery>, nextSort: ReflectionCommentSort, usePopularity: boolean) => {
@@ -287,10 +315,10 @@ export async function fetchComments(
     return query.order("created_at", { ascending: true });
   };
 
-  const { data, error } = await applySort(buildQuery(), sort, true).range(from, to);
+  const { data, error } = await applySort(buildQuery(COMMENT_SELECT), sort, true).range(from, to);
 
-  if (error && sort === "popular" && isMissingColumnError(error, "likes_count")) {
-    const fallback = await applySort(buildQuery(), sort, false).range(from, to);
+  if (error && isMissingColumnError(error, "likes_count")) {
+    const fallback = await applySort(buildQuery(COMMENT_SELECT_WITHOUT_LIKES), sort, false).range(from, to);
     if (fallback.error) throw fallback.error;
     const result = pageResult(parseCommentRows(fallback.data), COMMENT_PAGE_SIZE);
     return { ...result, data: await attachUserCommentLikes(result.data, userId) };
