@@ -38,7 +38,7 @@
     "build:db": "node scripts/build-quran-db.mjs",
     "build:web": "expo export --platform web",
     "prebuild:web": "node scripts/prepare-web-data.mjs",
-    "postbuild:web": "node scripts/compress-web-database.mjs && node scripts/add-web-content-security-policy.mjs",
+    "postbuild:web": "node scripts/fix-web-worker-chunk.mjs && node scripts/compress-web-database.mjs && node scripts/add-web-content-security-policy.mjs",
     "postinstall": "node scripts/fix-rn-gradle-plugin.js && patch-package",
     "lint": "node scripts/lint.mjs",
     "format": "prettier . --write --ignore-unknown",
@@ -68,7 +68,10 @@
   "expo": {
     "autolinking": {
       "android": {
-        "buildFromSource": ["expo-notifications", "expo-background-task"]
+        "buildFromSource": [
+          "expo-notifications",
+          "expo-background-task"
+        ]
       }
     }
   },

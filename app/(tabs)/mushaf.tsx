@@ -1,4 +1,4 @@
-import { lazy, Suspense, useContext, useEffect, useState, useCallback, useMemo, useRef, useSyncExternalStore } from "react";
+import { useContext, useEffect, useState, useCallback, useMemo, useRef, useSyncExternalStore } from "react";
 import { useIsFocused } from "@react-navigation/native";
 import { router } from "expo-router";
 import { AuthReopenSurfaces } from "@/components/auth/AuthReopenSurfaces";
@@ -28,7 +28,12 @@ import { HifzControls } from "@/components/mushaf/HifzControls";
 import { WordDetailSheet } from "@/components/mushaf/WordDetailSheet";
 import { RecitationRangeSheet } from "@/components/mushaf/RecitationRangeSheet";
 import { RecitationPlayerBar } from "@/components/mushaf/RecitationPlayerBar";
-import { keepPageReveals, NO_VERSE_REVEALS, setVerseReveal, type VerseReveals } from "@/components/mushaf/verse-reveals";
+import {
+  keepPageReveals,
+  NO_VERSE_REVEALS,
+  setVerseReveal,
+  type VerseReveals,
+} from "@/components/mushaf/verse-reveals";
 import { ReadingSettingsSheet } from "@/components/mushaf/ReadingSettingsSheet";
 import { ReaderToolbar } from "@/components/mushaf/ReaderToolbar";
 import { ReaderHelpSheet } from "@/components/mushaf/ReaderHelpSheet";
@@ -65,21 +70,15 @@ import { loadQuranPageFont } from "@/lib/fonts/loader";
 import { scrollToVisibleIndex, type VerseScrollResult } from "@/lib/mushaf/scroll-to-visible-index";
 import { toArabicNumber } from "@/lib/arabic";
 import { SIDEBAR_BREAKPOINT, VIEWPORT_BREAKPOINTS } from "@/lib/ui/viewport";
-
-const LazySearchCommand = lazy(() =>
-  import("@/components/SearchCommand").then((mod) => ({ default: mod.SearchCommand })),
-);
+import { SearchCommand } from "@/components/SearchCommand";
 
 const PAGE_RAIL_MAX_WIDTH = 760;
 const HEADER_CONTENT_STYLE = { position: "absolute", top: 0, left: 0, right: 0 } as const;
-const READER_INTERACTION_SELECTOR = '[data-hafiz-quran-token], [data-hafiz-word-tooltip="true"], [data-hafiz-reader-interaction="true"]';
+const READER_INTERACTION_SELECTOR =
+  '[data-hafiz-quran-token], [data-hafiz-word-tooltip="true"], [data-hafiz-reader-interaction="true"]';
 
 /** Registers an ayah navigation callback inside WordInteractionProvider */
-function AyahNavigationRegistrar({
-  onNavigateToTarget,
-}: {
-  onNavigateToTarget: (target: MushafTarget) => void;
-}) {
+function AyahNavigationRegistrar({ onNavigateToTarget }: { onNavigateToTarget: (target: MushafTarget) => void }) {
   const actions = useContext(WordActionsContext);
   if (actions) {
     return (
@@ -206,13 +205,7 @@ function MushafContextBacked() {
   return <MushafInner hasSelection={selection !== null} hasDetailWord={detailWord !== null} />;
 }
 
-function MushafInner({
-  hasSelection,
-  hasDetailWord,
-}: {
-  hasSelection: boolean;
-  hasDetailWord: boolean;
-}) {
+function MushafInner({ hasSelection, hasDetailWord }: { hasSelection: boolean; hasDetailWord: boolean }) {
   const db = useDatabase();
   const isFocused = useIsFocused();
   // ERR-06: weak-spot markers for the pages and verses below.
@@ -410,7 +403,9 @@ function MushafInner({
   const verseModeHifzAyahs = useMemo<HifzPageAyah[]>(
     () =>
       items
-        .filter((item): item is Extract<MushafItem, { type: "ayah" }> => item.type === "ayah" && item.v2Page === currentPage)
+        .filter(
+          (item): item is Extract<MushafItem, { type: "ayah" }> => item.type === "ayah" && item.v2Page === currentPage,
+        )
         .map((item) => ({
           key: `${item.surah}:${item.ayah}`,
           wordCount: Math.max(0, item.text.split(" ").filter(Boolean).length - 1),
@@ -505,7 +500,8 @@ function MushafInner({
   );
 
   const findAyahIndex = useCallback(
-    (surah: number, ayah: number) => items.findIndex((it) => it.type === "ayah" && it.surah === surah && it.ayah === ayah),
+    (surah: number, ayah: number) =>
+      items.findIndex((it) => it.type === "ayah" && it.surah === surah && it.ayah === ayah),
     [items],
   );
 
@@ -546,7 +542,9 @@ function MushafInner({
   // A running recitation highlights the ayah being recited, ahead of an arrival highlight.
   const { rangeState: recitation, session: audioSession } = useAyahAudio();
   const recitingKey =
-    recitation.active && recitation.currentAyah ? `${recitation.currentAyah.surah}:${recitation.currentAyah.ayah}` : null;
+    recitation.active && recitation.currentAyah
+      ? `${recitation.currentAyah.surah}:${recitation.currentAyah.ayah}`
+      : null;
   const displayedHighlightKey = recitingKey ?? highlightedKey;
 
   const scrollToTarget = useCallback(
@@ -626,30 +624,26 @@ function MushafInner({
   );
   navigateToTargetRef.current = navigateToTarget;
 
-  const {
-    handleScrollChrome,
-    keepChromeVisibleDuringFontChange,
-    readerTapProps,
-    screenDismissHighlightProps,
-  } = useMushafChromeGestures({
-    isFocused,
-    chromeVisible,
-    setChromeVisible,
-    focusModeActive,
-    focusModePlaying,
-    focusControlsVisible,
-    revealFocusControls,
-    pauseFocusAutoScroll,
-    windowHeight,
-    tabMushafLabel: s.tabMushaf,
-    readerInteractionSelector: READER_INTERACTION_SELECTOR,
-    lastScrollYRef,
-    touchMovedRef,
-    tapRevealGuardUntilRef,
-    suspendFollowRef,
-    markDeliberateMovement,
-    clearArrival,
-  });
+  const { handleScrollChrome, keepChromeVisibleDuringFontChange, readerTapProps, screenDismissHighlightProps } =
+    useMushafChromeGestures({
+      isFocused,
+      chromeVisible,
+      setChromeVisible,
+      focusModeActive,
+      focusModePlaying,
+      focusControlsVisible,
+      revealFocusControls,
+      pauseFocusAutoScroll,
+      windowHeight,
+      tabMushafLabel: s.tabMushaf,
+      readerInteractionSelector: READER_INTERACTION_SELECTOR,
+      lastScrollYRef,
+      touchMovedRef,
+      tapRevealGuardUntilRef,
+      suspendFollowRef,
+      markDeliberateMovement,
+      clearArrival,
+    });
 
   const handleVerseRevealChange = useCallback((surah: number, ayah: number, revealed: boolean, page: number) => {
     setVerseReveals((prev) => setVerseReveal(prev, surah, ayah, page, revealed));
@@ -694,7 +688,15 @@ function MushafInner({
         />
       );
     },
-    [fontSize, lineHeight, verseHideMode, verseReveals, handleVerseRevealChange, displayedHighlightKey, highlightedWord],
+    [
+      fontSize,
+      lineHeight,
+      verseHideMode,
+      verseReveals,
+      handleVerseRevealChange,
+      displayedHighlightKey,
+      highlightedWord,
+    ],
   );
 
   const getItemType = useCallback((item: MushafItem) => item.type, []);
@@ -777,7 +779,17 @@ function MushafInner({
       startArrival(topAyah);
     }
     setViewMode("page");
-  }, [commitCurrentPage, findAyahIndex, isPageMode, items, markDeliberateMovement, mushafIndex, setViewMode, startArrival, topAyah]);
+  }, [
+    commitCurrentPage,
+    findAyahIndex,
+    isPageMode,
+    items,
+    markDeliberateMovement,
+    mushafIndex,
+    setViewMode,
+    startArrival,
+    topAyah,
+  ]);
 
   const showBottomSlider = isPageMode && !focusModeActive && !hifzEnabled;
   const pageFontSizeLocked = isPageMode && pageScroll === "horizontal";
@@ -787,7 +799,8 @@ function MushafInner({
   const railBottomOffset = isPhone ? mobileBottomNavOffset : isTablet ? Math.max(insets.bottom, 16) : 0;
   const [railHeight, setRailHeight] = useState(60);
   // The player bar sits above the page rail while it shows; the return pill sits above both.
-  const playerBarBottom = railBottomOffset + (showHifzControls || (showBottomSlider && chromeVisible) ? railHeight + 8 : 8);
+  const playerBarBottom =
+    railBottomOffset + (showHifzControls || (showBottomSlider && chromeVisible) ? railHeight + 8 : 8);
   // Mirrors RecitationPlayerBar's own rule: every session except a reciter preview shows the bar.
   const playerBarVisible = !!audioSession && audioSession.kind !== "preview";
   const pageScrollBottomInset = focusModeActive ? Math.max(insets.bottom, 12) + 96 : isPageMode ? 8 : undefined;
@@ -829,7 +842,11 @@ function MushafInner({
     },
     [findAyahIndex, isPageMode, mushafIndex],
   );
-  const { suspended: followSuspended, suspend: suspendFollow, backToAyah } = useFollowRecitation({
+  const {
+    suspended: followSuspended,
+    suspend: suspendFollow,
+    backToAyah,
+  } = useFollowRecitation({
     followEnabled: audioFollow,
     rangeActive: recitation.active,
     recitingAyah: recitation.active ? recitation.currentAyah : null,
@@ -864,13 +881,16 @@ function MushafInner({
   const viewabilityConfigCallbackPairs = useRef(
     (() => {
       const firstAyah = (viewableItems: Array<{ item: MushafItem }>) =>
-        (viewableItems.map((v) => v.item).find((it) => it.type === "ayah") as Extract<MushafItem, { type: "ayah" }> | undefined) ??
-        null;
+        (viewableItems.map((v) => v.item).find((it) => it.type === "ayah") as
+          | Extract<MushafItem, { type: "ayah" }>
+          | undefined) ?? null;
       const apply = () => {
         const ayah = primaryTopAyahRef.current ?? edgeTopAyahRef.current;
         if (!ayah) return;
         setVerseTopAyah((current) =>
-          current?.surah === ayah.surah && current.ayah === ayah.ayah ? current : { surah: ayah.surah, ayah: ayah.ayah },
+          current?.surah === ayah.surah && current.ayah === ayah.ayah
+            ? current
+            : { surah: ayah.surah, ayah: ayah.ayah },
         );
         commitCurrentPage(ayah.v2Page);
       };
@@ -902,7 +922,8 @@ function MushafInner({
     const anchor = Platform.OS === "web" && pendingVersePageRef.current === null ? topAyahRef.current : null;
     if (anchor) {
       const exact = items.findIndex(
-        (item) => item.type === "ayah" && item.v2Page === page && item.surah === anchor.surah && item.ayah === anchor.ayah,
+        (item) =>
+          item.type === "ayah" && item.v2Page === page && item.surah === anchor.surah && item.ayah === anchor.ayah,
       );
       if (exact >= 0) return exact;
     }
@@ -915,7 +936,8 @@ function MushafInner({
     const page = pendingVersePageRef.current;
     const anchor = pendingVerseAnchorRef.current;
     const anchorIndex = anchor ? findAyahIndex(anchor.surah, anchor.ayah) : -1;
-    const index = anchorIndex >= 0 ? anchorIndex : items.findIndex((item) => item.type === "ayah" && item.v2Page === page);
+    const index =
+      anchorIndex >= 0 ? anchorIndex : items.findIndex((item) => item.type === "ayah" && item.v2Page === page);
     if (index < 0) return;
     pendingVersePageRef.current = null;
     pendingVerseAnchorRef.current = null;
@@ -1152,13 +1174,11 @@ function MushafInner({
         <FloatingWordTooltip />
 
         {showSearch ? (
-          <Suspense fallback={null}>
-            <LazySearchCommand
-              visible={showSearch}
-              onClose={() => setShowSearch(false)}
-              onNavigateToAyah={handleBookmarkNavigate}
-            />
-          </Suspense>
+          <SearchCommand
+            visible={showSearch}
+            onClose={() => setShowSearch(false)}
+            onNavigateToAyah={handleBookmarkNavigate}
+          />
         ) : null}
 
         <WordDetailSheet />

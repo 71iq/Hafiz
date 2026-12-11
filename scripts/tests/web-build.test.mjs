@@ -251,7 +251,10 @@ test("Metro shims unused zod helpers, Supabase Realtime, and production expo-sql
       type: "sourceFile",
       filePath: supabaseShim,
     });
-    assert.equal(prodResolver.resolveRequest(context(path.join(root, "lib/x.ts")), "@supabase/realtime-js", "web"), elsewhere);
+    assert.equal(
+      prodResolver.resolveRequest(context(path.join(root, "lib/x.ts")), "@supabase/realtime-js", "web"),
+      elsewhere,
+    );
 
     const icebergStub = path.join(root, "scripts/metro-iceberg-stub.mjs");
     const supabaseStorage = path.join(root, "node_modules/@supabase/storage-js/dist/index.mjs");
@@ -295,5 +298,42 @@ test("Metro cacheVersion changes when an EXPO_PUBLIC_ variable changes", () => {
     if (previous === undefined) delete process.env.EXPO_PUBLIC_BOARD_ENABLED;
     else process.env.EXPO_PUBLIC_BOARD_ENABLED = previous;
     delete require.cache[metroPath];
+  }
+});
+
+test("postbuild inlines hoisted common modules into standalone web worker chunks idempotently", async () => {
+  const { inlineMissingWorkerModules } = await import("../fix-web-worker-chunk.mjs");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hafiz-worker-chunk-"));
+  try {
+    const jsDir = path.join(dir, "_expo", "static", "js", "web");
+    fs.mkdirSync(jsDir, { recursive: true });
+    const workerPath = path.join(jsDir, "worker-abc123.js");
+    const commonPath = path.join(jsDir, "__common-def456.js");
+    fs.writeFileSync(
+      workerPath,
+      ["var __d=function(){};", "__d(function(g,r,i,a,m,e,d){e.w=r(d[0]);},10,[20]);", "__r(10);"].join("\n"),
+    );
+    fs.writeFileSync(
+      commonPath,
+      [
+        "__d(function(g,r,i,a,m,e,d){e.a=r(d[0]);},20,[30]);",
+        "__d(function(g,r,i,a,m,e,d){e.b=1;},30,[]);",
+        "__d(function(g,r,i,a,m,e,d){e.unused=1;},40,[]);",
+      ].join("\n"),
+    );
+
+    const first = inlineMissingWorkerModules(dir);
+    assert.deepEqual(first, { workersPatched: 1, modulesInlined: 2 });
+    const patched = fs.readFileSync(workerPath, "utf8");
+    assert.match(patched, /__d\(function\(g,r,i,a,m,e,d\)\{e\.a=r\(d\[0\]\);\},20,\[30\]\);/);
+    assert.match(patched, /__d\(function\(g,r,i,a,m,e,d\)\{e\.b=1;\},30,\[\]\);/);
+    assert.doesNotMatch(patched, /unused/);
+    assert.ok(patched.indexOf(",20,[30]);") < patched.indexOf("__r(10);"));
+
+    const second = inlineMissingWorkerModules(dir);
+    assert.deepEqual(second, { workersPatched: 0, modulesInlined: 0 });
+    assert.equal(fs.readFileSync(workerPath, "utf8"), patched);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
