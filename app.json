@@ -2,7 +2,7 @@
   "expo": {
     "name": "Hafiz",
     "slug": "hafiz",
-    "version": "1.0.25",
+    "version": "1.0.26",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "hafiz",
@@ -28,7 +28,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.anonymous.hafiz",
-      "versionCode": 26,
+      "versionCode": 27,
       "permissions": ["android.permission.REQUEST_INSTALL_PACKAGES", "android.permission.SCHEDULE_EXACT_ALARM"],
       "blockedPermissions": ["android.permission.CAMERA", "android.permission.RECORD_AUDIO"],
       "intentFilters": [

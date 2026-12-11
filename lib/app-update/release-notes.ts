@@ -8,6 +8,18 @@ type ReleaseNotes = Readonly<{ en: readonly string[]; ar: readonly string[] }>;
 export const MAX_RELEASE_NOTE_BULLETS = 3;
 
 export const BUNDLED_RELEASE_NOTES: Readonly<Record<string, ReleaseNotes>> = {
+  "1.0.26": {
+    en: [
+      "Hafiz starts faster and uses less memory across reading, flashcards, search, and long study sessions.",
+      "Page turns, word taps, audio highlighting, bookmarks, and notes respond more smoothly, and account sync finishes faster.",
+      "Hardened link handling, background sync safety, and error recovery across offline and signed-in flows.",
+    ],
+    ar: [
+      "أصبح تشغيل حافظ أسرع وأقل استهلاكًا للذاكرة أثناء القراءة والبطاقات والبحث وجلسات المراجعة الطويلة.",
+      "تحسّنت استجابة تقليب الصفحات والنقر على الكلمات وتتبع التلاوة والعلامات والملاحظات، مع مزامنة أسرع للحساب.",
+      "تعزّزت الحماية عند فتح الروابط وموثوقية المزامنة والتعافي من الأخطاء سواء دون اتصال أو مع تسجيل الدخول.",
+    ],
+  },
   "1.0.25": {
     en: [
       "Zayt keeps you company on Home, after each session and on the home screen widgets, which now name today's step.",
@@ -21,11 +33,17 @@ export const BUNDLED_RELEASE_NOTES: Readonly<Record<string, ReleaseNotes>> = {
     ],
   },
   "1.0.24": {
-    en: ["Mutashabihat now offers 1,709 cards. Each of the 23 matching recall pairs is studied once, with the related ayahs from both groups."],
-    ar: ["تضم المتشابهات الآن ١٬٧٠٩ بطاقات للمذاكرة. جُمِع ٢٣ زوجًا من البطاقات المتطابقة في المطلوب تذكّره، مع الاحتفاظ بالآيات المرتبطة من كلتا المجموعتين."],
+    en: [
+      "Mutashabihat now offers 1,709 cards. Each of the 23 matching recall pairs is studied once, with the related ayahs from both groups.",
+    ],
+    ar: [
+      "تضم المتشابهات الآن ١٬٧٠٩ بطاقات للمذاكرة. جُمِع ٢٣ زوجًا من البطاقات المتطابقة في المطلوب تذكّره، مع الاحتفاظ بالآيات المرتبطة من كلتا المجموعتين.",
+    ],
   },
   "1.0.23": {
-    en: ["The Mutashabihat deck now offers 1,732 cards. Revised prompts can ask you to finish an ayah from a shared phrase in the middle."],
+    en: [
+      "The Mutashabihat deck now offers 1,732 cards. Revised prompts can ask you to finish an ayah from a shared phrase in the middle.",
+    ],
     ar: ["تضم مجموعة المتشابهات الآن ١٬٧٣٢ بطاقة للمذاكرة، وتطلب بعض البطاقات إكمال الآية من عبارة مشتركة في وسطها."],
   },
   "1.0.22": {
@@ -39,12 +57,20 @@ export const BUNDLED_RELEASE_NOTES: Readonly<Record<string, ReleaseNotes>> = {
     ],
   },
   "1.0.21": {
-    en: ["A Mutashabihat card appears once you have memorized its ayah and another ayah from the same group. The back shows the comparisons you know."],
-    ar: ["تظهر بطاقة المتشابهات بعد أن تحفظ آيتها وآية أخرى من المجموعة نفسها، ويعرض ظهر البطاقة الآيات التي حفظتها للمقارنة."],
+    en: [
+      "A Mutashabihat card appears once you have memorized its ayah and another ayah from the same group. The back shows the comparisons you know.",
+    ],
+    ar: [
+      "تظهر بطاقة المتشابهات بعد أن تحفظ آيتها وآية أخرى من المجموعة نفسها، ويعرض ظهر البطاقة الآيات التي حفظتها للمقارنة.",
+    ],
   },
   "1.0.20": {
-    en: ["Similar Tails now uses the correct ayahs for two endings, fixes a shared cue, and removes the unmatched card for Ibrahim 14:45."],
-    ar: ["صُحّح موضعان في بطاقات الخواتيم المتشابهة، وعُدّلت عبارة خاتمة مشتركة، وأُزيلت بطاقة الآية ٤٥ من سورة إبراهيم لعدم وجود خاتمة مماثلة لها."],
+    en: [
+      "Similar Tails now uses the correct ayahs for two endings, fixes a shared cue, and removes the unmatched card for Ibrahim 14:45.",
+    ],
+    ar: [
+      "صُحّح موضعان في بطاقات الخواتيم المتشابهة، وعُدّلت عبارة خاتمة مشتركة، وأُزيلت بطاقة الآية ٤٥ من سورة إبراهيم لعدم وجود خاتمة مماثلة لها.",
+    ],
   },
   "1.0.19": {
     en: [
@@ -131,8 +157,12 @@ export const BUNDLED_RELEASE_NOTES: Readonly<Record<string, ReleaseNotes>> = {
     ],
   },
   "1.0.11": {
-    en: ["Mushaf pages show the full dots and hamza at the edges of words. Surah headings show all four words of the Basmala."],
-    ar: ["تظهر نقاط الحروف والهمزة كاملة عند أطراف الكلمات في صفحات المصحف، وتظهر البسملة بكلماتها الأربع في مطلع السورة."],
+    en: [
+      "Mushaf pages show the full dots and hamza at the edges of words. Surah headings show all four words of the Basmala.",
+    ],
+    ar: [
+      "تظهر نقاط الحروف والهمزة كاملة عند أطراف الكلمات في صفحات المصحف، وتظهر البسملة بكلماتها الأربع في مطلع السورة.",
+    ],
   },
   "1.0.10": {
     en: ["Quran search matches punctuation exactly as you type it."],
