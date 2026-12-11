@@ -1,7 +1,7 @@
 // Auto-generated: QPC V2 per-page font require map
 // Each require() returns an asset ID/URL — binary loaded on demand by Font.loadAsync
 
-export const QPC_V2_FONTS: Record<number, any> = {
+export const QPC_V2_FONTS: Record<number, string | number> = {
   1: require("../../assets/fonts/QPC_V2/p1.ttf"),
   2: require("../../assets/fonts/QPC_V2/p2.ttf"),
   3: require("../../assets/fonts/QPC_V2/p3.ttf"),

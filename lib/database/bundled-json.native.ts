@@ -1,5 +1,6 @@
 import { Asset } from "expo-asset";
 import { File, Paths } from "expo-file-system";
+import { coalesceInFlight } from "@/lib/bounded-cache";
 
 const inFlight = new Map<number, Promise<unknown>>();
 
@@ -13,11 +14,7 @@ const inFlight = new Map<number, Promise<unknown>>();
  * file in place from the app bundle.
  */
 export function readBundledJson(moduleId: number): Promise<unknown> {
-  const pending = inFlight.get(moduleId);
-  if (pending) return pending;
-  const read = readOnce(moduleId).finally(() => inFlight.delete(moduleId));
-  inFlight.set(moduleId, read);
-  return read;
+  return coalesceInFlight(inFlight, moduleId, () => readOnce(moduleId));
 }
 
 async function readOnce(moduleId: number): Promise<unknown> {

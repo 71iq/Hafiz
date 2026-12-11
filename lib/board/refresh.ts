@@ -4,6 +4,7 @@ import { AppState } from "react-native";
 import { z } from "zod";
 import { useAuthStore } from "@/lib/auth/store";
 import { boardKeys, refreshBoardBandsRemote } from "@/lib/board/api";
+import { setFifo } from "@/lib/bounded-cache";
 import { useDatabase } from "@/lib/database/provider";
 import { hasCompletedAccountRestore } from "@/lib/database/sync";
 import type { AppDatabase } from "@/lib/database/types";
@@ -50,7 +51,12 @@ const sentSchema = z.object({ date: z.string(), inputs: z.string().nullable(), j
 type SentRecord = z.infer<typeof sentSchema>;
 
 function inputsKey(inputs: BoardInputs): string {
-  return JSON.stringify([inputs.bands.levelBand, inputs.bands.paceBand, inputs.bands.utcOffsetMinutes, inputs.weekStart]);
+  return JSON.stringify([
+    inputs.bands.levelBand,
+    inputs.bands.paceBand,
+    inputs.bands.utcOffsetMinutes,
+    inputs.weekStart,
+  ]);
 }
 
 function parseSent(value: string | undefined): SentRecord | null {
@@ -75,11 +81,7 @@ const noted = new Map<string, Readonly<{ date: string; joined: boolean }>>();
 export function noteBoardMembership(userId: string, joined: boolean, now: Date = new Date()): boolean {
   const date = localDateOf(now);
   const previous = noted.get(userId);
-  if (!previous && noted.size >= MAX_NOTED_ACCOUNTS) {
-    const oldest = noted.keys().next().value;
-    if (oldest !== undefined) noted.delete(oldest);
-  }
-  noted.set(userId, { date, joined });
+  setFifo(noted, userId, { date, joined }, MAX_NOTED_ACCOUNTS);
   return joined && !(previous?.date === date && previous.joined);
 }
 
@@ -132,7 +134,12 @@ export type BoardBandsRefresh =
   | { status: "unchanged" }
   | { status: "sent" };
 
-async function runRefresh(db: AppDatabase, userId: string, language: "en" | "ar", now: Date): Promise<BoardBandsRefresh> {
+async function runRefresh(
+  db: AppDatabase,
+  userId: string,
+  language: "en" | "ar",
+  now: Date,
+): Promise<BoardBandsRefresh> {
   const owner = captureSocialOwner(userId);
   if (!owner) return { status: "skipped" };
   const restored = await hasCompletedAccountRestore(db, userId);

@@ -64,16 +64,11 @@ function WordTokenInner({
   const tap = useWordTap({ surah, ayah, wordPos, v2Page, disabled, hidden });
   const { wordRef, isTooltipSelected, isTouchInput, openDetail } = tap;
   const allowNativeTouchSelection =
-    Platform.OS === "web" &&
-    isTouchInput &&
-    viewMode === "page" &&
-    pageScroll === "horizontal";
+    Platform.OS === "web" && isTouchInput && viewMode === "page" && pageScroll === "horizontal";
 
   const pressWord = tap.press;
   const handlePress = useCallback(() => {
-    pressWord((done) =>
-      tokenRef.current?.measureInWindow((x, y, width, height) => done({ x, y, width, height })),
-    );
+    pressWord((done) => tokenRef.current?.measureInWindow((x, y, width, height) => done({ x, y, width, height })));
   }, [pressWord]);
   const handleLongPress = tap.longPress;
 
@@ -81,7 +76,7 @@ function WordTokenInner({
   const webContextMenu =
     Platform.OS === "web" && !disabled && !hidden
       ? {
-          onContextMenu: (e: any) => {
+          onContextMenu: (e: { preventDefault?: () => void }) => {
             e?.preventDefault?.();
             openDetail(wordRef);
           },
@@ -171,10 +166,11 @@ function WordTokenInner({
           fontSize,
           lineHeight,
           paddingHorizontal: wordPadding,
-          ...(!drawsInkLayer && wordBackgroundColor && {
-            backgroundColor: wordBackgroundColor,
-            borderRadius: 6,
-          }),
+          ...(!drawsInkLayer &&
+            wordBackgroundColor && {
+              backgroundColor: wordBackgroundColor,
+              borderRadius: 6,
+            }),
           // Android Fabric treats transparent black as an unset text colour, and palette colours
           // can ignore the text colour altogether. View opacity hides both kinds of font ink.
           ...((hidden || drawsInkLayer) && { opacity: 0 }),
@@ -209,7 +205,9 @@ function WordTokenInner({
           >
             {/* Android clips TextView at its padding. Reserve the right inset inside the
                 RTL line instead, so the glyph can paint across it at its original position. */}
-            {"\u200f"}<View style={{ width: rightGutter + 2 * wordPadding, height: 0 }} />{glyph}
+            {"\u200f"}
+            <View style={{ width: rightGutter + 2 * wordPadding, height: 0 }} />
+            {glyph}
           </Text>
         </View>
       )}
@@ -222,7 +220,14 @@ function WordTokenInner({
           importantForAccessibility="no-hide-descendants"
           style={{ position: "absolute", bottom: 1, width: "100%", alignItems: "center" }}
         >
-          <View style={{ width: "50%", height: 2, borderRadius: 1, backgroundColor: isDark ? WEAK_SPOT_DARK : WEAK_SPOT_LIGHT }} />
+          <View
+            style={{
+              width: "50%",
+              height: 2,
+              borderRadius: 1,
+              backgroundColor: isDark ? WEAK_SPOT_DARK : WEAK_SPOT_LIGHT,
+            }}
+          />
         </View>
       ) : null}
     </Pressable>

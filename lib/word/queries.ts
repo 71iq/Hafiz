@@ -60,11 +60,7 @@ export async function fetchWordIrab(
   );
 }
 
-export async function fetchWordTajweed(
-  db: DatabaseExecutor,
-  surah: number,
-  ayah: number,
-): Promise<TajweedRow[]> {
+export async function fetchWordTajweed(db: DatabaseExecutor, surah: number, ayah: number): Promise<TajweedRow[]> {
   return db.getAllAsync<TajweedRow>(
     "SELECT rule, start_offset, end_offset FROM tajweed_rules WHERE surah = ? AND ayah = ? ORDER BY start_offset",
     [surah, ayah],
@@ -157,7 +153,12 @@ export async function fetchReaderWordPositions(
 }
 
 /** The word-table position of a word the reader names by glyph; see fetchReaderWordPositions. */
-export async function fetchTableWordPos(db: DatabaseExecutor, surah: number, ayah: number, readerWordPos: number): Promise<number> {
+export async function fetchTableWordPos(
+  db: DatabaseExecutor,
+  surah: number,
+  ayah: number,
+  readerWordPos: number,
+): Promise<number> {
   return (await fetchReaderWordPositions(db, surah, ayah, readerWordPos)).table;
 }
 
@@ -238,11 +239,7 @@ export async function countRootOccurrences(db: DatabaseExecutor, root: string): 
   return row?.n ?? 0;
 }
 
-export async function fetchTextUthmani(
-  db: DatabaseExecutor,
-  surah: number,
-  ayah: number,
-): Promise<string | null> {
+export async function fetchTextUthmani(db: DatabaseExecutor, surah: number, ayah: number): Promise<string | null> {
   const row = await db.getFirstAsync<{ text_uthmani: string }>(
     "SELECT text_uthmani FROM quran_text WHERE surah = ? AND ayah = ?",
     [surah, ayah],
@@ -320,7 +317,7 @@ async function upsertUserWordMeaningRow(db: DatabaseExecutor, params: UserWordMe
        updated_at = excluded.updated_at`,
     [params.surah, params.ayah, params.wordPos, params.word, params.meaning, now, now],
   );
-  const row = await db.getFirstAsync<Record<string, any>>(
+  const row = await db.getFirstAsync<Record<string, unknown>>(
     "SELECT surah, ayah, word_pos, word, meaning, created_at, updated_at FROM user_word_meanings WHERE surah = ? AND ayah = ? AND word_pos = ?",
     [params.surah, params.ayah, params.wordPos],
   );
@@ -429,33 +426,23 @@ export async function fetchWordIrabDaasForAyah(
   );
 }
 
-export async function fetchTajweedRuleAr(
-  db: DatabaseExecutor,
-  ruleKey: string,
-): Promise<TajweedRuleArRow | null> {
+export async function fetchTajweedRuleAr(db: DatabaseExecutor, ruleKey: string): Promise<TajweedRuleArRow | null> {
   return db.getFirstAsync<TajweedRuleArRow>(
     "SELECT rule_key, name_ar, short_ar, description_ar FROM tajweed_rules_ar WHERE rule_key = ?",
     [ruleKey],
   );
 }
 
-export async function fetchTajweedRuleEn(
-  db: DatabaseExecutor,
-  ruleKey: string,
-): Promise<TajweedRuleEnRow | null> {
+export async function fetchTajweedRuleEn(db: DatabaseExecutor, ruleKey: string): Promise<TajweedRuleEnRow | null> {
   return db.getFirstAsync<TajweedRuleEnRow>(
     "SELECT rule_key, name, name_ar, short, description FROM tajweed_rules_en WHERE rule_key = ?",
     [ruleKey],
   );
 }
 
-export async function fetchQiraat(
-  db: DatabaseExecutor,
-  surah: number,
-  ayah: number,
-): Promise<QiraatRow | null> {
-  return db.getFirstAsync<QiraatRow>(
-    "SELECT text, ayah_group FROM qiraat_encyclopedia WHERE surah = ? AND ayah = ?",
-    [surah, ayah],
-  );
+export async function fetchQiraat(db: DatabaseExecutor, surah: number, ayah: number): Promise<QiraatRow | null> {
+  return db.getFirstAsync<QiraatRow>("SELECT text, ayah_group FROM qiraat_encyclopedia WHERE surah = ? AND ayah = ?", [
+    surah,
+    ayah,
+  ]);
 }

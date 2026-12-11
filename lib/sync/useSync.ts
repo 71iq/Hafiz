@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useCallback, useState } from "react";
 import { AppState, type AppStateStatus } from "react-native";
 import NetInfo from "@react-native-community/netinfo";
+import { setFifo } from "@/lib/bounded-cache";
 import { useDatabase } from "@/lib/database/provider";
 import { useAuthStore } from "@/lib/auth/store";
 import { authCommands } from "@/lib/auth/commands";
@@ -55,11 +56,7 @@ const MAX_SYNCED_USERS = 32;
 const lastSyncedAtByUser = new Map<string, string>();
 
 function setLastSyncedAtForUser(userId: string, value: string): void {
-  if (!lastSyncedAtByUser.has(userId) && lastSyncedAtByUser.size >= MAX_SYNCED_USERS) {
-    const oldest = lastSyncedAtByUser.keys().next().value;
-    if (oldest !== undefined) lastSyncedAtByUser.delete(oldest);
-  }
-  lastSyncedAtByUser.set(userId, value);
+  setFifo(lastSyncedAtByUser, userId, value, MAX_SYNCED_USERS);
 }
 
 /** Pending writes the status may report. Quran Foundation rows stay stored but count only while its gate is on. */
@@ -315,7 +312,10 @@ export function useSync() {
           return;
         }
         if (result.status === "restore_consent_stale" || result.status === "restore_consent_invalid") {
-          updateRestoreConsent(userId, { busy: null, issue: result.status === "restore_consent_stale" ? "stale" : "expired" });
+          updateRestoreConsent(userId, {
+            busy: null,
+            issue: result.status === "restore_consent_stale" ? "stale" : "expired",
+          });
           setStatus("idle");
           return;
         }
@@ -383,7 +383,8 @@ export function useSync() {
           setStatus("error");
           setFailure("failed");
           // A failed acceptance rolled back and retired its token; consent must be prepared again.
-          if (mode.kind === "accept" || mode.kind === "prepare") updateRestoreConsent(userId, { busy: null, issue: "failed" });
+          if (mode.kind === "accept" || mode.kind === "prepare")
+            updateRestoreConsent(userId, { busy: null, issue: "failed" });
           else if (mode.kind === "resume") updateRestoreConsent(userId, { busy: null });
           try {
             const count = await readPendingCount(db);

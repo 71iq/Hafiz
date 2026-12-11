@@ -1,3 +1,5 @@
+import { setFifo } from "@/lib/bounded-cache";
+
 type RelativeTimeUnit = "minute" | "hour" | "day";
 
 const EN_FALLBACK_SUFFIX: Record<RelativeTimeUnit, string> = {
@@ -35,11 +37,7 @@ function formatRelative(value: number, unit: RelativeTimeUnit, locale: string): 
     } catch {
       formatter = null;
     }
-    if (rtfCache.size >= MAX_RTF_CACHE) {
-      const oldest = rtfCache.keys().next().value;
-      if (oldest !== undefined) rtfCache.delete(oldest);
-    }
-    rtfCache.set(locale, formatter);
+    setFifo(rtfCache, locale, formatter, MAX_RTF_CACHE);
   }
   if (formatter) {
     try {

@@ -188,11 +188,11 @@ function appendMappedWordRow(
   }
 }
 
-export function mapRowsToCanonicalWords(
+export function mapRowsToCanonicalWords<T extends { word?: string | null }>(
   canonicalByAyah: Map<string, CanonicalWord[]>,
-  sourceRows: any[],
-  getTargets: (row: any) => string[],
-  getValue: (row: any) => string | null,
+  sourceRows: readonly T[],
+  getTargets: (row: T) => string[],
+  getValue: (row: T) => string | null,
   valueSeparator: string,
 ): MappedWordRow[] {
   const cursors = new Map<string, number>();

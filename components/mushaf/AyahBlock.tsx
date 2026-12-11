@@ -25,7 +25,12 @@ import { useQuranPageFontReady } from "@/lib/fonts/use-quran-page-font";
 import { useSelection } from "@/lib/selection/context";
 import { SelectionStoreContext, type SelectionStore } from "@/lib/selection/store";
 import type { HighlightEntry } from "@/lib/selection/types";
-import { AyahAudioStoreContext, IDLE_AYAH_AUDIO_STATE, type AyahAudioState, type AyahAudioStore } from "@/lib/audio/ayah-audio-store";
+import {
+  AyahAudioStoreContext,
+  IDLE_AYAH_AUDIO_STATE,
+  type AyahAudioState,
+  type AyahAudioStore,
+} from "@/lib/audio/ayah-audio-store";
 import { WordToken } from "./WordToken";
 import { AyahWordText } from "./WordSpan";
 import { AyahReadout } from "./AyahReadout";
@@ -47,7 +52,7 @@ import { isRecitationEnabled } from "@/lib/quran-foundation/config";
 import { AyahDetailModal, type AyahDetailTabKey } from "./AyahDetailModal";
 import { manropeStyle, mirroredRowStyle } from "@/lib/ui/direction";
 
-function stopReaderChromeToggle(event: any) {
+function stopReaderChromeToggle(event: { stopPropagation?: () => void } | undefined) {
   event?.stopPropagation?.();
 }
 
@@ -93,7 +98,11 @@ type AyahBlockResolvedBindings = {
   toggleBookmark?: (surah: number, ayah: number) => Promise<"added" | "removed">;
   selectAyah: (surah: number, ayah: number) => void;
   audioState: AyahAudioState;
-  toggleAyah: (surah: number, ayah: number, recitationId?: number) => Promise<{
+  toggleAyah: (
+    surah: number,
+    ayah: number,
+    recitationId?: number,
+  ) => Promise<{
     ok: boolean;
     code?: string;
     failure?: "offline" | "unavailable" | "playback" | "busy";
@@ -136,10 +145,7 @@ function AyahBlockStoreBacked({
     (wordPos: number): string | undefined =>
       highlightEntries?.find(
         (entry) =>
-          entry.wordStart !== null &&
-          entry.wordEnd !== null &&
-          wordPos >= entry.wordStart &&
-          wordPos <= entry.wordEnd,
+          entry.wordStart !== null && entry.wordEnd !== null && wordPos >= entry.wordStart && wordPos <= entry.wordEnd,
       )?.color,
     [highlightEntries],
   );
@@ -162,8 +168,15 @@ function AyahBlockStoreBacked({
 
 function AyahBlockContextBacked({ props, recitationId }: { props: Props; recitationId: number }) {
   const { surah, ayah } = props;
-  const { isBookmarked, getHighlightColor, getWordHighlightColor, showToast, refreshBookmarks, toggleBookmark, selectAyah } =
-    useSelection();
+  const {
+    isBookmarked,
+    getHighlightColor,
+    getWordHighlightColor,
+    showToast,
+    refreshBookmarks,
+    toggleBookmark,
+    selectAyah,
+  } = useSelection();
   const { getAyahState, toggleAyah } = useAyahAudio();
   const wordHighlight = useCallback(
     (wordPos: number) => getWordHighlightColor(surah, ayah, wordPos),
@@ -753,13 +766,15 @@ function AyahBlockContent({
             paddingHorizontal: 16,
           }}
         >
-          {([
-            ["translation", s.wordTranslation, BookOpenText],
-            ["tafsir", s.tafseer, BookOpenText],
-            // Shown when the ayah has Qira'at data, or when that could not be read (the tab reports it).
-            ...(hasQiraat !== false ? ([["qiraat", s.wordTabQiraat, BookOpenText]] as const) : []),
-            ["notes", s.privateNotes, NotebookPen],
-          ] as const).map(([tab, label, Icon]) => (
+          {(
+            [
+              ["translation", s.wordTranslation, BookOpenText],
+              ["tafsir", s.tafseer, BookOpenText],
+              // Shown when the ayah has Qira'at data, or when that could not be read (the tab reports it).
+              ...(hasQiraat !== false ? ([["qiraat", s.wordTabQiraat, BookOpenText]] as const) : []),
+              ["notes", s.privateNotes, NotebookPen],
+            ] as const
+          ).map(([tab, label, Icon]) => (
             <Pressable
               key={tab}
               onPress={() => openDetail(tab)}
@@ -771,10 +786,7 @@ function AyahBlockContent({
               <Text
                 numberOfLines={1}
                 className="text-warm-500 dark:text-neutral-400"
-                style={[
-                  manropeStyle(11, "semibold", { dir: isRTL }),
-                  webTextStyle({ whiteSpace: "nowrap" }),
-                ]}
+                style={[manropeStyle(11, "semibold", { dir: isRTL }), webTextStyle({ whiteSpace: "nowrap" })]}
               >
                 {label}
               </Text>
@@ -782,13 +794,7 @@ function AyahBlockContent({
           ))}
         </ScrollView>
       </View>
-      {detailOpen ? (
-        <AyahDetailModal
-          target={{ surah, ayah }}
-          onClose={closeDetail}
-          initialTab={detailTab}
-        />
-      ) : null}
+      {detailOpen ? <AyahDetailModal target={{ surah, ayah }} onClose={closeDetail} initialTab={detailTab} /> : null}
     </View>
   );
 }
@@ -830,10 +836,7 @@ function ActionIcon({
         {...readerControlProps}
         {...webTooltipProps}
         className="h-8 w-8 items-center justify-center rounded-full bg-surface-low dark:bg-surface-dark-low"
-        style={[
-          { opacity: disabled ? 0.45 : 1 },
-          webViewStyle({ cursor: disabled ? "auto" : "pointer" }),
-        ]}
+        style={[{ opacity: disabled ? 0.45 : 1 }, webViewStyle({ cursor: disabled ? "auto" : "pointer" })]}
       >
         {icon}
       </Pressable>

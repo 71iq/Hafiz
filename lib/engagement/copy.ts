@@ -8,6 +8,7 @@
  * interface language. A line with a value the caller does not have renders as null, so no surface
  * shows a placeholder or a claim it cannot fill.
  */
+import { setFifo } from "@/lib/bounded-cache";
 import type { AddressForm } from "@/lib/engagement/address";
 import { copyPackTemplate } from "@/lib/engagement/copy-pack-registry";
 import { formatStep, type StepAmount } from "@/lib/engagement/step";
@@ -120,11 +121,7 @@ function compileCopyTemplate(template: string): CompiledCopyTemplate {
   }
 
   const compiled: CompiledCopyTemplate = { literals, placeholders };
-  if (compiledCopyCache.size >= MAX_COPY_TEMPLATE_CACHE) {
-    const oldest = compiledCopyCache.keys().next().value;
-    if (oldest !== undefined) compiledCopyCache.delete(oldest);
-  }
-  compiledCopyCache.set(template, compiled);
+  setFifo(compiledCopyCache, template, compiled, MAX_COPY_TEMPLATE_CACHE);
   return compiled;
 }
 
@@ -177,7 +174,8 @@ export function formatCopyValue(
   if (name === "lines") return formatLines(value, language, grammaticalCase);
   if (name === "month") return formatHijriMonth(value, language, grammaticalCase);
   // A year is a name, not a quantity: no group separator ("1448", not "1,448").
-  if (name === "year") return language === "ar" ? String(value).replace(/[0-9]/g, (digit) => "٠١٢٣٤٥٦٧٨٩"[Number(digit)]) : String(value);
+  if (name === "year")
+    return language === "ar" ? String(value).replace(/[0-9]/g, (digit) => "٠١٢٣٤٥٦٧٨٩"[Number(digit)]) : String(value);
   return formatNumber(value, language);
 }
 

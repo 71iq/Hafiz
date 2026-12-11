@@ -9,12 +9,7 @@ import { errorMessage } from "@/lib/error-message";
 import { applyRemoteHabitDay } from "@/lib/habit/queries";
 import { reconcileHabitDaysFromLogs } from "@/lib/habit/reconcile";
 import { reconcileUnitAfterSync, unitReconcileNeeded } from "@/lib/hifz/unit-applied";
-import {
-  createWeakSpotCards,
-  parseClozeCardId,
-  removeClearedWeakSpotCards,
-  weakSpotIds,
-} from "@/lib/hifz/weak-spots";
+import { createWeakSpotCards, parseClozeCardId, removeClearedWeakSpotCards, weakSpotIds } from "@/lib/hifz/weak-spots";
 import type { HabitDayRow } from "@/lib/habit/types";
 import { deviceTimeZone, localDateOf, type LocalDate } from "@/lib/habit/dates";
 import {
@@ -33,9 +28,7 @@ export type PullResult = { pulled: number; complete: boolean };
 
 const PULL_BATCH_SIZE = 500;
 
-type FirstPageOutcome<K extends SyncTable> =
-  | { ok: true; page: SyncRows[K][] }
-  | { ok: false; error: unknown };
+type FirstPageOutcome<K extends SyncTable> = { ok: true; page: SyncRows[K][] } | { ok: false; error: unknown };
 
 type PullPrefetcher = {
   take: <K extends SyncTable>(tableName: K) => Promise<FirstPageOutcome<K>> | null;
@@ -90,7 +83,17 @@ export async function pullRemoteChanges(db: AppDatabase, owner: SyncOwner): Prom
 
   try {
     // Pull syncable deck/review settings before cards so decks exist when rows arrive.
-    await pullTable(db, "user_settings", userId, lastPullAt, upsertUserSetting, owner, onPageApplied, undefined, prefetcher);
+    await pullTable(
+      db,
+      "user_settings",
+      userId,
+      lastPullAt,
+      upsertUserSetting,
+      owner,
+      onPageApplied,
+      undefined,
+      prefetcher,
+    );
 
     // Pull user-supplied word meanings before cards so vocabulary previews resolve.
     try {
@@ -495,12 +498,12 @@ function prefetchPullFirstPages(
 ): PullPrefetcher {
   let aborted = false;
   let nextIndex = 0;
-  const resolvers = new Map<SyncTable, (outcome: FirstPageOutcome<any>) => void>();
-  const outcomes = new Map<SyncTable, Promise<FirstPageOutcome<any>>>();
+  const resolvers = new Map<SyncTable, (outcome: FirstPageOutcome<SyncTable>) => void>();
+  const outcomes = new Map<SyncTable, Promise<FirstPageOutcome<SyncTable>>>();
   for (const item of plan) {
     outcomes.set(
       item.table,
-      new Promise<FirstPageOutcome<any>>((resolve) => {
+      new Promise<FirstPageOutcome<SyncTable>>((resolve) => {
         resolvers.set(item.table, resolve);
       }),
     );

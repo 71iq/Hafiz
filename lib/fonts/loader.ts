@@ -1,7 +1,9 @@
+import { Platform, type TextStyle } from "react-native";
+import { coalesceInFlight } from "@/lib/bounded-cache";
+import { webTextStyle } from "@/lib/ui/web-style";
 import type { QuranPageFontStyle } from "./page-style";
 import { registerFont } from "./register-font";
 import { registerPageFont } from "./register-page-font";
-import { Platform } from "react-native";
 
 const loadedFonts = new Set<string>();
 const inFlight = new Map<string, Promise<void>>();
@@ -182,25 +184,70 @@ const QPC_V4_TAJWEED_PALETTES = {
   light: {
     base: 0,
     colors: [
-      "#000000ff", "#A5A5A5ff", "#A5A5A5ff", "#B50000ff", "#FF7B00ff", "#CE9E00ff",
-      "#09B000ff", "#3F48E6ff", "#2FADFFff", "#F40000ff", "#2CA4ABff", "#FF0080ff",
-      "#D8E9D8ff", "#000000ff", "#000000ff", "#A5A5A5ff", "#CC9E00ff", "#00B000ff",
+      "#000000ff",
+      "#A5A5A5ff",
+      "#A5A5A5ff",
+      "#B50000ff",
+      "#FF7B00ff",
+      "#CE9E00ff",
+      "#09B000ff",
+      "#3F48E6ff",
+      "#2FADFFff",
+      "#F40000ff",
+      "#2CA4ABff",
+      "#FF0080ff",
+      "#D8E9D8ff",
+      "#000000ff",
+      "#000000ff",
+      "#A5A5A5ff",
+      "#CC9E00ff",
+      "#00B000ff",
     ],
   },
   dark: {
     base: 5,
     colors: [
-      "#E8E8E8ff", "#B0B0B0ff", "#B0B0B0ff", "#FF6B6Bff", "#FFA94Dff", "#FFD93Dff",
-      "#6BCB77ff", "#4D96FFff", "#00D9FFff", "#FF4D6Dff", "#26C6DAff", "#FF80ABff",
-      "#343A40ff", "#E8E8E8ff", "#E8E8E8ff", "#B0B0B0ff", "#FFD700ff", "#69F0AEff",
+      "#E8E8E8ff",
+      "#B0B0B0ff",
+      "#B0B0B0ff",
+      "#FF6B6Bff",
+      "#FFA94Dff",
+      "#FFD93Dff",
+      "#6BCB77ff",
+      "#4D96FFff",
+      "#00D9FFff",
+      "#FF4D6Dff",
+      "#26C6DAff",
+      "#FF80ABff",
+      "#343A40ff",
+      "#E8E8E8ff",
+      "#E8E8E8ff",
+      "#B0B0B0ff",
+      "#FFD700ff",
+      "#69F0AEff",
     ],
   },
   sepia: {
     base: 2,
     colors: [
-      "#3D2914ff", "#5C4033ff", "#5C4033ff", "#B84000ff", "#C65D00ff", "#8B6914ff",
-      "#1E7B1Eff", "#2E4A8Fff", "#0077A3ff", "#C41E3Aff", "#A32952ff", "#2D6A4Fff",
-      "#FFF7EAff", "#8B0000ff", "#3D2914ff", "#5C4033ff", "#8B6508ff", "#1A6B1Aff",
+      "#3D2914ff",
+      "#5C4033ff",
+      "#5C4033ff",
+      "#B84000ff",
+      "#C65D00ff",
+      "#8B6914ff",
+      "#1E7B1Eff",
+      "#2E4A8Fff",
+      "#0077A3ff",
+      "#C41E3Aff",
+      "#A32952ff",
+      "#2D6A4Fff",
+      "#FFF7EAff",
+      "#8B0000ff",
+      "#3D2914ff",
+      "#5C4033ff",
+      "#8B6508ff",
+      "#1A6B1Aff",
     ],
   },
 } as const;
@@ -236,10 +283,7 @@ function qpcV4PlainPaletteName(page: number, theme: string): string {
   return `--hafiz-qpc-v4-plain-${qpcV4PaletteKey(theme)}-p${page}`;
 }
 
-function qpcV4MarkerPaletteKey(
-  theme: string,
-  markerStyle: QuranMarkerStyle,
-): keyof typeof QPC_V4_MARKER_BASE_PALETTES {
+function qpcV4MarkerPaletteKey(theme: string, markerStyle: QuranMarkerStyle): keyof typeof QPC_V4_MARKER_BASE_PALETTES {
   return markerStyle === "auto" ? qpcV4PaletteKey(theme) : markerStyle;
 }
 
@@ -248,8 +292,7 @@ function qpcV4MarkerPaletteName(page: number, theme: string, markerStyle: QuranM
 }
 
 function plainPaletteColors(themeKey: keyof typeof QPC_V4_TAJWEED_PALETTES): string[] {
-  return Array(QPC_V4_TAJWEED_PALETTES[themeKey].colors.length)
-    .fill(QPC_V4_PLAIN_TEXT_COLORS[themeKey]);
+  return Array(QPC_V4_TAJWEED_PALETTES[themeKey].colors.length).fill(QPC_V4_PLAIN_TEXT_COLORS[themeKey]);
 }
 
 const PALETTE_STYLE_ELEMENT_ID = "hafiz-qpc-v4-palettes";
@@ -279,7 +322,9 @@ function ensureQpcV4PaletteCss(page: number, fontName: string) {
   }
   for (let i = 0; i < PRECOMPUTED_MARKER_PALETTES.length; i++) {
     const [key, basePalette] = PRECOMPUTED_MARKER_PALETTES[i];
-    rules.push(`@font-palette-values --hafiz-qpc-v4-marker-${key}-p${page}{font-family:'${fontName}';base-palette:${basePalette};}`);
+    rules.push(
+      `@font-palette-values --hafiz-qpc-v4-marker-${key}-p${page}{font-family:'${fontName}';base-palette:${basePalette};}`,
+    );
   }
 
   let style = document.getElementById?.(PALETTE_STYLE_ELEMENT_ID) as HTMLStyleElement | null;
@@ -309,17 +354,17 @@ function ensureQpcV4PaletteCss(page: number, fontName: string) {
   paletteCss.add(cssKey);
 }
 
+type QuranFontPaletteStyle = TextStyle & { fontPalette?: string };
+
 export function quranPageFontPaletteStyle(
   style: QuranPageFontStyle,
   page: number,
   theme: string,
-): any {
-  if (!isQpcV4Style(style) || Platform.OS !== "web") return null;
-  return {
-    fontPalette: style === "v4"
-      ? qpcV4PlainPaletteName(page, theme)
-      : qpcV4TajweedPaletteName(page, theme),
-  };
+): QuranFontPaletteStyle | null {
+  if (!isQpcV4Style(style)) return null;
+  return webTextStyle({
+    fontPalette: style === "v4" ? qpcV4PlainPaletteName(page, theme) : qpcV4TajweedPaletteName(page, theme),
+  }) as QuranFontPaletteStyle | null;
 }
 
 export function quranPageMarkerFontPaletteStyle(
@@ -327,30 +372,26 @@ export function quranPageMarkerFontPaletteStyle(
   page: number,
   theme: string,
   markerStyle: QuranMarkerStyle,
-): any {
-  if (!isQpcV4Style(style) || Platform.OS !== "web") return null;
+): QuranFontPaletteStyle | null {
+  if (!isQpcV4Style(style)) return null;
   if (style === "v4-tajweed" && markerStyle === "auto") {
     return quranPageFontPaletteStyle(style, page, theme);
   }
-  return {
+  return webTextStyle({
     fontPalette: qpcV4MarkerPaletteName(page, theme, markerStyle),
-  };
+  }) as QuranFontPaletteStyle | null;
 }
 
 export function loadQuranPageFont(style: QuranPageFontStyle, page: number): Promise<void> {
   if (!Number.isInteger(page) || page < 1 || page > 604) return Promise.reject(new Error("Invalid Mushaf page"));
   const name = quranPageFontName(style, page);
   if (loadedFonts.has(name)) return Promise.resolve();
-  const existing = inFlight.get(name);
-  if (existing) return existing;
-  const promise = registerPageFont(name, style, page)
-    .then(() => {
+  return coalesceInFlight(inFlight, name, () =>
+    registerPageFont(name, style, page).then(() => {
       if (isQpcV4Style(style)) ensureQpcV4PaletteCss(page, name);
       loadedFonts.add(name);
-    })
-    .finally(() => inFlight.delete(name));
-  inFlight.set(name, promise);
-  return promise;
+    }),
+  );
 }
 
 export function isQuranPageFontLoaded(style: QuranPageFontStyle, page: number): boolean {
@@ -359,21 +400,10 @@ export function isQuranPageFontLoaded(style: QuranPageFontStyle, page: number): 
 
 export async function loadSurahNameFont(): Promise<void> {
   if (loadedFonts.has(SURAH_NAME_FONT_FAMILY)) return;
-
-  const existing = inFlight.get(SURAH_NAME_FONT_FAMILY);
-  if (existing) return existing;
-
-  const promise = (async () => {
-    try {
-      await registerFont(SURAH_NAME_FONT_FAMILY, SURAH_NAME_FONT);
-      loadedFonts.add(SURAH_NAME_FONT_FAMILY);
-    } finally {
-      inFlight.delete(SURAH_NAME_FONT_FAMILY);
-    }
-  })();
-
-  inFlight.set(SURAH_NAME_FONT_FAMILY, promise);
-  return promise;
+  return coalesceInFlight(inFlight, SURAH_NAME_FONT_FAMILY, async () => {
+    await registerFont(SURAH_NAME_FONT_FAMILY, SURAH_NAME_FONT);
+    loadedFonts.add(SURAH_NAME_FONT_FAMILY);
+  });
 }
 
 export function isSurahNameFontLoaded(): boolean {
@@ -382,21 +412,10 @@ export function isSurahNameFontLoaded(): boolean {
 
 export async function loadQuranCommonFont(): Promise<void> {
   if (loadedFonts.has(QURAN_COMMON_FONT_FAMILY)) return;
-
-  const existing = inFlight.get(QURAN_COMMON_FONT_FAMILY);
-  if (existing) return existing;
-
-  const promise = (async () => {
-    try {
-      await registerFont(QURAN_COMMON_FONT_FAMILY, QURAN_COMMON_FONT);
-      loadedFonts.add(QURAN_COMMON_FONT_FAMILY);
-    } finally {
-      inFlight.delete(QURAN_COMMON_FONT_FAMILY);
-    }
-  })();
-
-  inFlight.set(QURAN_COMMON_FONT_FAMILY, promise);
-  return promise;
+  return coalesceInFlight(inFlight, QURAN_COMMON_FONT_FAMILY, async () => {
+    await registerFont(QURAN_COMMON_FONT_FAMILY, QURAN_COMMON_FONT);
+    loadedFonts.add(QURAN_COMMON_FONT_FAMILY);
+  });
 }
 
 export function isQuranCommonFontLoaded(): boolean {

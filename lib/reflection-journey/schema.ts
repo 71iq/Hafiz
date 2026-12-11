@@ -83,17 +83,17 @@ const reflectionJourneySeedSchema = z.object({
 
 type AyahCountIndex = Record<number, number>;
 
-export function buildAyahCountIndex(quranData: any): AyahCountIndex {
-  const surahs = Array.isArray(quranData?.tables?.surahs)
-    ? quranData.tables.surahs
-    : Array.isArray(quranData?.surahs)
-      ? quranData.surahs
-      : [];
+export function buildAyahCountIndex(quranData: unknown): AyahCountIndex {
+  const root = quranData && typeof quranData === "object" ? (quranData as Record<string, unknown>) : null;
+  const tables = root?.tables && typeof root.tables === "object" ? (root.tables as Record<string, unknown>) : null;
+  const surahs = Array.isArray(tables?.surahs) ? tables.surahs : Array.isArray(root?.surahs) ? root.surahs : [];
 
   const index: AyahCountIndex = {};
-  for (const surah of surahs) {
-    const number = Number(surah?.number ?? surah?.id);
-    const ayahCount = Number(surah?.ayah_count ?? surah?.verses_count);
+  for (const item of surahs) {
+    if (!item || typeof item !== "object") continue;
+    const surah = item as Record<string, unknown>;
+    const number = Number(surah.number ?? surah.id);
+    const ayahCount = Number(surah.ayah_count ?? surah.verses_count);
     if (Number.isFinite(number) && Number.isFinite(ayahCount)) {
       index[number] = ayahCount;
     }
@@ -103,7 +103,7 @@ export function buildAyahCountIndex(quranData: any): AyahCountIndex {
 
 export function loadAndValidateReflectionJourneySeed(
   input: unknown,
-  ayahCountIndex: AyahCountIndex
+  ayahCountIndex: AyahCountIndex,
 ): ReflectionJourneySeed {
   const parsed = reflectionJourneySeedSchema.parse(input);
   validateLevelOrdering(parsed.levels);
@@ -118,7 +118,7 @@ export function parseStoredReflectionJourneyBlocks(input: unknown): ReflectionJo
 
 export function localizeReflectionJourneyText(
   text: ReflectionJourneyLocalizedText | undefined,
-  language: "en" | "ar"
+  language: "en" | "ar",
 ): string {
   if (!text) return "";
   return language === "ar" ? text.ar : text.en;
@@ -139,7 +139,7 @@ function validateLevelOrdering(levels: ReflectionJourneyLevelSeed[]) {
     const expectedOrder = index + 1;
     if (levels[index].order !== expectedOrder) {
       throw new Error(
-        `Reflection Journey levels must use contiguous order values starting at 1. Expected ${expectedOrder}, received ${levels[index].order} for level "${levels[index].id}".`
+        `Reflection Journey levels must use contiguous order values starting at 1. Expected ${expectedOrder}, received ${levels[index].order} for level "${levels[index].id}".`,
       );
     }
   }
@@ -173,22 +173,20 @@ function validateBlockRanges(levels: ReflectionJourneyLevelSeed[], ayahCountInde
 function validateAyahRange(
   levelId: string,
   block: Exclude<ReflectionJourneyBlock, { type: "custom_text" }>,
-  ayahCountIndex: AyahCountIndex
+  ayahCountIndex: AyahCountIndex,
 ) {
   const maxAyahs = ayahCountIndex[block.surah];
   if (!maxAyahs) {
-    throw new Error(
-      `Reflection Journey level "${levelId}" references unknown surah ${block.surah}.`
-    );
+    throw new Error(`Reflection Journey level "${levelId}" references unknown surah ${block.surah}.`);
   }
   if (block.ayahStart > block.ayahEnd) {
     throw new Error(
-      `Reflection Journey level "${levelId}" has an invalid ayah range ${block.surah}:${block.ayahStart}-${block.ayahEnd}.`
+      `Reflection Journey level "${levelId}" has an invalid ayah range ${block.surah}:${block.ayahStart}-${block.ayahEnd}.`,
     );
   }
   if (block.ayahEnd > maxAyahs) {
     throw new Error(
-      `Reflection Journey level "${levelId}" references ${block.surah}:${block.ayahEnd}, but surah ${block.surah} ends at ayah ${maxAyahs}.`
+      `Reflection Journey level "${levelId}" references ${block.surah}:${block.ayahEnd}, but surah ${block.surah} ends at ayah ${maxAyahs}.`,
     );
   }
 }

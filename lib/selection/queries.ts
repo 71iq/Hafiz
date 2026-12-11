@@ -37,7 +37,7 @@ export async function fetchAllBookmarks(db: DatabaseExecutor): Promise<BookmarkE
     `SELECT surah, ayah, created_at as createdAt
      FROM bookmarks
      WHERE deleted_at IS NULL
-     ORDER BY updated_at DESC`
+     ORDER BY updated_at DESC`,
   );
 }
 
@@ -55,12 +55,24 @@ async function addBookmarkRows(db: DatabaseExecutor, surah: number, ayah: number
        updated_at = excluded.updated_at,
        deleted_at = NULL,
        qf_sync_error = NULL`,
-    [surah, ayah, now, now]
+    [surah, ayah, now, now],
   );
   const row = await getBookmarkRow(db, surah, ayah);
-  await enqueueSync(db, "bookmarks", "UPDATE", `${surah}:${ayah}`, row ? bookmarkToSyncPayload(row) : {
-    surah, ayah, created_at: now, updated_at: now, deleted_at: null,
-  });
+  await enqueueSync(
+    db,
+    "bookmarks",
+    "UPDATE",
+    `${surah}:${ayah}`,
+    row
+      ? bookmarkToSyncPayload(row)
+      : {
+          surah,
+          ayah,
+          created_at: now,
+          updated_at: now,
+          deleted_at: null,
+        },
+  );
   await enqueueQfSync(db, "bookmark", "UPSERT", `${surah}:${ayah}`, { surah, ayah });
 }
 
@@ -75,12 +87,24 @@ async function removeBookmarkRows(db: DatabaseExecutor, surah: number, ayah: num
   const now = new Date().toISOString();
   await db.runAsync(
     "UPDATE bookmarks SET updated_at = ?, deleted_at = ?, qf_sync_error = NULL WHERE surah = ? AND ayah = ?",
-    [now, now, surah, ayah]
+    [now, now, surah, ayah],
   );
   const row = await getBookmarkRow(db, surah, ayah);
-  await enqueueSync(db, "bookmarks", "UPDATE", `${surah}:${ayah}`, row ? bookmarkToSyncPayload(row) : {
-    surah, ayah, created_at: existing.created_at, updated_at: now, deleted_at: now,
-  });
+  await enqueueSync(
+    db,
+    "bookmarks",
+    "UPDATE",
+    `${surah}:${ayah}`,
+    row
+      ? bookmarkToSyncPayload(row)
+      : {
+          surah,
+          ayah,
+          created_at: existing.created_at,
+          updated_at: now,
+          deleted_at: now,
+        },
+  );
   await enqueueQfSync(db, "bookmark", "DELETE", `${surah}:${ayah}`, {
     surah,
     ayah,
@@ -95,7 +119,7 @@ export async function fetchAllHighlights(db: DatabaseExecutor): Promise<Highligh
     `SELECT id, surah, ayah, word_start as wordStart, word_end as wordEnd, color
      FROM highlights
      WHERE deleted_at IS NULL
-     ORDER BY updated_at DESC, id DESC`
+     ORDER BY updated_at DESC, id DESC`,
   );
 }
 
@@ -104,12 +128,12 @@ function highlightSyncId(
   ayah: number,
   wordStart: number | null | undefined,
   wordEnd: number | null | undefined,
-  color: string
+  color: string,
 ): string {
   return `highlight:${surah}:${ayah}:${wordStart ?? "ayah"}:${wordEnd ?? "ayah"}:${color}`;
 }
 
-function highlightToSyncData(row: HighlightRow): Record<string, any> {
+function highlightToSyncData(row: HighlightRow): Record<string, unknown> {
   return {
     id: row.id,
     sync_id: row.sync_id ?? highlightSyncId(row.surah, row.ayah, row.word_start, row.word_end, row.color),
@@ -137,12 +161,19 @@ async function insertHighlightRow(
   const result = await db.runAsync(
     `INSERT INTO highlights (sync_id, surah, ayah, word_start, word_end, color, created_at, updated_at, deleted_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
-    [syncId, surah, ayah, wordStart ?? null, wordEnd ?? null, color, now, now]
+    [syncId, surah, ayah, wordStart ?? null, wordEnd ?? null, color, now, now],
   );
   await enqueueSync(db, "highlights", "INSERT", String(result.lastInsertRowId), {
-    id: result.lastInsertRowId, sync_id: syncId, surah, ayah,
-    word_start: wordStart ?? null, word_end: wordEnd ?? null,
-    color, created_at: now, updated_at: now, deleted_at: null,
+    id: result.lastInsertRowId,
+    sync_id: syncId,
+    surah,
+    ayah,
+    word_start: wordStart ?? null,
+    word_end: wordEnd ?? null,
+    color,
+    created_at: now,
+    updated_at: now,
+    deleted_at: null,
   });
   return result.lastInsertRowId;
 }
@@ -214,7 +245,7 @@ export async function removeHighlightsByIds(database: AppDatabase, ids: readonly
 async function deleteAyahLevelHighlightRows(db: DatabaseExecutor, surah: number, ayah: number): Promise<void> {
   const rows = await db.getAllAsync<HighlightRow>(
     "SELECT * FROM highlights WHERE surah = ? AND ayah = ? AND word_start IS NULL AND word_end IS NULL AND deleted_at IS NULL",
-    [surah, ayah]
+    [surah, ayah],
   );
   await deleteHighlightRows(db, rows);
 }
@@ -250,7 +281,7 @@ export async function fetchUthmaniRange(
 ): Promise<string> {
   const rows = await db.getAllAsync<{ text_uthmani: string }>(
     "SELECT text_uthmani FROM quran_text WHERE surah = ? AND ayah >= ? AND ayah <= ? ORDER BY ayah",
-    [surah, ayahStart, ayahEnd]
+    [surah, ayahStart, ayahEnd],
   );
   return rows.map((r) => r.text_uthmani).join(" ");
 }
@@ -310,9 +341,7 @@ export async function fetchUthmaniWordsForSelection(
     const markerOnly = wordRefs.length === 0 && ayahRefs.some((ref) => ref.isMarker);
     const selectedWords = markerOnly
       ? words
-      : wordRefs
-          .map((ref) => ref.literalText ?? words[ref.wordPos - 1])
-          .filter((word): word is string => !!word);
+      : wordRefs.map((ref) => ref.literalText ?? words[ref.wordPos - 1]).filter((word): word is string => !!word);
 
     if (selectedWords.length === 0) continue;
     textParts.push(withAyahNumber(selectedWords.join(" "), first.ayah));
@@ -334,13 +363,10 @@ export async function fetchUthmaniWordsForSelection(
   };
 }
 
-async function fetchSurahNames(
-  db: DatabaseExecutor,
-  surah: number,
-): Promise<{ arabic: string; english: string }> {
+async function fetchSurahNames(db: DatabaseExecutor, surah: number): Promise<{ arabic: string; english: string }> {
   const row = await db.getFirstAsync<{ name_arabic: string; name_english: string | null }>(
     "SELECT name_arabic, name_english FROM surahs WHERE number = ?",
-    [surah]
+    [surah],
   );
   return { arabic: row?.name_arabic ?? "", english: row?.name_english ?? "" };
 }
@@ -360,7 +386,7 @@ export async function buildAyahCopyText(
   const [rows, names] = await Promise.all([
     db.getAllAsync<{ ayah: number; text_uthmani: string }>(
       "SELECT ayah, text_uthmani FROM quran_text WHERE surah = ? AND ayah >= ? AND ayah <= ? ORDER BY ayah",
-      [surah, ayahStart, ayahEnd]
+      [surah, ayahStart, ayahEnd],
     ),
     fetchSurahNames(db, surah),
   ]);
@@ -388,7 +414,7 @@ export async function fetchAyahOpenings(
     const chunk = keys.slice(start, start + 400);
     const rows = await db.getAllAsync<{ surah: number; ayah: number; text_uthmani: string }>(
       `SELECT surah, ayah, text_uthmani FROM quran_text WHERE (surah * 1000 + ayah) IN (${chunk.map(() => "?").join(",")})`,
-      chunk
+      chunk,
     );
     for (const row of rows) {
       const words = selectableUthmaniWords(row.text_uthmani ?? "", row.surah, row.ayah);
@@ -428,9 +454,7 @@ function selectionRefsToHighlightRanges(
   const ranges: Array<{ surah: number; ayah: number; wordStart: number | null; wordEnd: number | null }> = [];
   for (const ayahRefs of grouped.values()) {
     const first = ayahRefs[0];
-    const wordPositions = ayahRefs
-      .filter((ref) => !ref.isMarker && ref.wordPos > 0)
-      .map((ref) => ref.wordPos);
+    const wordPositions = ayahRefs.filter((ref) => !ref.isMarker && ref.wordPos > 0).map((ref) => ref.wordPos);
     if (wordPositions.length === 0) {
       ranges.push({ surah: first.surah, ayah: first.ayah, wordStart: null, wordEnd: null });
       continue;
@@ -466,13 +490,6 @@ function compactSelectedAyahs(
   return ranges;
 }
 
-async function getBookmarkRow(
-  db: DatabaseExecutor,
-  surah: number,
-  ayah: number
-): Promise<LocalBookmarkRow | null> {
-  return db.getFirstAsync<LocalBookmarkRow>(
-    "SELECT * FROM bookmarks WHERE surah = ? AND ayah = ?",
-    [surah, ayah]
-  );
+async function getBookmarkRow(db: DatabaseExecutor, surah: number, ayah: number): Promise<LocalBookmarkRow | null> {
+  return db.getFirstAsync<LocalBookmarkRow>("SELECT * FROM bookmarks WHERE surah = ? AND ayah = ?", [surah, ayah]);
 }

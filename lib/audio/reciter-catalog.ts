@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { coalesceInFlight } from "@/lib/bounded-cache";
 import { fetchQfReciters, type QfContentReciter } from "@/lib/quran-foundation/content";
 import { RECITERS, getReciterById, type QfReciter } from "@/lib/quran-foundation/recitations";
 
@@ -87,9 +88,7 @@ const inFlightRefresh = new Map<Language, Promise<ReciterCatalog | null>>();
  * Concurrent refreshes for the same language share one in-flight request.
  */
 export async function refreshReciterCatalog(language: Language, now = Date.now()): Promise<ReciterCatalog | null> {
-  const existing = inFlightRefresh.get(language);
-  if (existing) return existing;
-  const run = (async () => {
+  return coalesceInFlight(inFlightRefresh, language, async () => {
     try {
       const response = await fetchQfReciters(language);
       if (!response.ok || response.reciters.length === 0) return null;
@@ -101,11 +100,7 @@ export async function refreshReciterCatalog(language: Language, now = Date.now()
     } catch {
       return null;
     }
-  })().finally(() => {
-    if (inFlightRefresh.get(language) === run) inFlightRefresh.delete(language);
   });
-  inFlightRefresh.set(language, run);
-  return run;
 }
 
 function toSettingsReciter(reciter: QfContentReciter, language: Language): QfReciter {

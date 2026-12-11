@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { addFifo } from "@/lib/bounded-cache";
 import type { AppDatabase } from "@/lib/database/types";
 import { lifetimeTier } from "@/lib/engagement/facts";
 import { localDateOf } from "@/lib/habit/dates";
@@ -25,12 +26,7 @@ const resultIds = new WeakMap<object, string>();
 let nextResultId = 0;
 
 function addBounded(set: Set<string>, id: string): void {
-  if (set.has(id)) return;
-  if (set.size >= MAX_TRACKED_ZAYT_EVENTS) {
-    const oldest = set.values().next().value;
-    if (oldest !== undefined) set.delete(oldest);
-  }
-  set.add(id);
+  addFifo(set, id, MAX_TRACKED_ZAYT_EVENTS);
 }
 
 export function isZaytPresented(id: string): boolean {
@@ -76,13 +72,20 @@ export function useZaytSettings(db: AppDatabase): HabitSettings | null | undefin
     const read = () => {
       const request = ++generation;
       void readHabitSettings(db).then(
-        (value) => { if (request === generation) setSettings(value); },
-        () => { if (request === generation) setSettings(null); },
+        (value) => {
+          if (request === generation) setSettings(value);
+        },
+        () => {
+          if (request === generation) setSettings(null);
+        },
       );
     };
     read();
     const unsubscribe = subscribeHabitChanged(read);
-    return () => { generation++; unsubscribe(); };
+    return () => {
+      generation++;
+      unsubscribe();
+    };
   }, [db]);
   return settings;
 }

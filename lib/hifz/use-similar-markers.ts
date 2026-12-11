@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { addFifo, getLru, setLru } from "@/lib/bounded-cache";
 import type { DatabaseExecutor } from "@/lib/database/types";
 import { subscribeReviewActivity } from "@/lib/fsrs/review-events";
 import { subscribeHabitChanged } from "@/lib/habit/use-habit-overview";
@@ -98,23 +99,14 @@ function withBoundedPage(
   groups: readonly SimilarGroup[],
 ): Map<number, readonly SimilarGroup[]> {
   const next = new Map(current);
-  next.delete(page);
-  next.set(page, groups);
-  while (next.size > MAX_CACHED_SIMILAR_PAGES) {
-    const oldest = next.keys().next().value;
-    if (oldest === undefined) break;
-    next.delete(oldest);
-  }
+  setLru(next, page, groups, MAX_CACHED_SIMILAR_PAGES);
   return next;
 }
 
 function readPage(db: DatabaseExecutor, page: number): void {
   if (store.pages.has(page)) {
     // Refresh LRU order in-place when revisiting a cached page without rebroadcasting.
-    const existing = store.pages.get(page)!;
-    const mutable = store.pages as Map<number, readonly SimilarGroup[]>;
-    mutable.delete(page);
-    mutable.set(page, existing);
+    getLru(store.pages as Map<number, readonly SimilarGroup[]>, page);
     return;
   }
   if (store.failedPages.has(page) || pagesInFlight.has(page)) return;
@@ -129,11 +121,7 @@ function readPage(db: DatabaseExecutor, page: number): void {
       if (load !== generation) return;
       console.warn(`[SimilarMarkers] Similar verses failed to load for page ${page}:`, error);
       const nextFailed = new Set(store.failedPages);
-      nextFailed.add(page);
-      if (nextFailed.size > MAX_CACHED_SIMILAR_PAGES) {
-        const oldest = nextFailed.values().next().value;
-        if (oldest !== undefined) nextFailed.delete(oldest);
-      }
+      addFifo(nextFailed, page, MAX_CACHED_SIMILAR_PAGES);
       publish({ failedPages: nextFailed });
     })
     .finally(() => {

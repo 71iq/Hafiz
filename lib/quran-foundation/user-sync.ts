@@ -21,6 +21,7 @@ import {
   parseQfRange,
   type QfBookmark,
   type QfNote,
+  type QfUserResponse,
 } from "./user-types";
 
 type QfEntityType = "bookmark" | "private_note";
@@ -506,7 +507,7 @@ async function listAllQfPages<T>(
   owner: QfSyncOwner,
   field: "bookmarks" | "notes",
   label: string,
-  fetchPage: (cursor: string | undefined) => Promise<Record<string, any>>,
+  fetchPage: (cursor: string | undefined) => Promise<QfUserResponse>,
   decodeRow: (row: unknown) => T,
 ): Promise<T[]> {
   owner.requireCurrent();
@@ -516,15 +517,14 @@ async function listAllQfPages<T>(
     const response = await fetchPage(cursor);
     owner.requireCurrent();
     if (!response.ok) throw new Error(response.message);
-    if (
-      !(field in response) ||
-      !Array.isArray(response[field]) ||
-      (response.nextCursor != null && typeof response.nextCursor !== "string")
-    ) {
+    const pageRecord = response as Record<string, unknown>;
+    const rawItems = pageRecord[field];
+    const nextCursor = pageRecord.nextCursor;
+    if (!(field in pageRecord) || !Array.isArray(rawItems) || (nextCursor != null && typeof nextCursor !== "string")) {
       throw new Error(`Incomplete Quran Foundation ${label} list.`);
     }
-    items.push(...Array.from(response[field], decodeRow));
-    cursor = response.nextCursor ?? undefined;
+    items.push(...Array.from(rawItems, decodeRow));
+    cursor = nextCursor ?? undefined;
     if (!cursor) return items;
   }
   throw new Error(`Incomplete Quran Foundation ${label} list.`);

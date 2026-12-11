@@ -190,15 +190,7 @@ export function FloatingWordTooltip() {
     return () => {
       cancelled = true;
     };
-  }, [
-    db,
-    s.noWordMeaningFallback,
-    s.readerNoWordTranslation,
-    tooltipSurah,
-    tooltipAyah,
-    tooltipWordPos,
-    uiLanguage,
-  ]);
+  }, [db, s.noWordMeaningFallback, s.readerNoWordTranslation, tooltipSurah, tooltipAyah, tooltipWordPos, uiLanguage]);
 
   // Escape closes the gloss (the topmost reader surface) and returns focus to its word.
   useEffect(() => {
@@ -226,7 +218,7 @@ export function FloatingWordTooltip() {
   useEffect(() => {
     if (!tooltipWord || Platform.OS !== "web" || typeof document === "undefined") return;
 
-    const handlePointerDown = (event: any) => {
+    const handlePointerDown = (event: PointerEvent) => {
       pointerStartRef.current = {
         x: event.clientX ?? 0,
         y: event.clientY ?? 0,
@@ -239,7 +231,7 @@ export function FloatingWordTooltip() {
       clearTooltip();
     };
 
-    const handlePointerMove = (event: any) => {
+    const handlePointerMove = (event: PointerEvent) => {
       const start = pointerStartRef.current;
       if (!start) return;
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { coalesceInFlight } from "@/lib/bounded-cache";
 import { parseJsonRecord as parsePayload } from "@/lib/serialization/json-record";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import type { AchievementUnlock } from "@/lib/achievements/types";
@@ -65,25 +66,11 @@ const inFlightProfiles = new Map<string, Promise<PublicProfile | null>>();
 const inFlightAchievements = new Map<string, Promise<AchievementUnlock[]>>();
 const inFlightSurahProgress = new Map<string, Promise<PublicSurahProgressRow[]>>();
 
-function coalesceByUserId<T>(
-  map: Map<string, Promise<T>>,
-  userId: string,
-  run: () => Promise<T>,
-): Promise<T> {
-  const existing = map.get(userId);
-  if (existing) return existing;
-  const promise = run().finally(() => {
-    if (map.get(userId) === promise) map.delete(userId);
-  });
-  map.set(userId, promise);
-  return promise;
-}
-
 /** Public identity for a profile page. */
 export async function fetchPublicProfile(userId: string): Promise<PublicProfile | null> {
   if (!isSupabaseConfigured()) return null;
 
-  return coalesceByUserId(inFlightProfiles, userId, async () => {
+  return coalesceInFlight(inFlightProfiles, userId, async () => {
     const { data, error } = await supabase.from("profiles").select(PROFILE_COLUMNS).eq("id", userId).maybeSingle();
 
     if (error && isMissingOptionalProfileColumnError(error)) {
@@ -106,7 +93,7 @@ export async function fetchPublicProfile(userId: string): Promise<PublicProfile 
 export async function fetchPublicAchievementUnlocks(userId: string): Promise<AchievementUnlock[]> {
   if (!isSupabaseConfigured() || !userId) return [];
 
-  return coalesceByUserId(inFlightAchievements, userId, async () => {
+  return coalesceInFlight(inFlightAchievements, userId, async () => {
     const { data, error } = await supabase
       .from("achievement_unlocks")
       .select("achievement_id, unlocked_at, public_payload")
@@ -128,7 +115,7 @@ export async function fetchPublicAchievementUnlocks(userId: string): Promise<Ach
 export async function fetchPublicSurahProgress(userId: string): Promise<PublicSurahProgressRow[]> {
   if (!isSupabaseConfigured() || !userId) return [];
 
-  return coalesceByUserId(inFlightSurahProgress, userId, async () => {
+  return coalesceInFlight(inFlightSurahProgress, userId, async () => {
     const { data, error } = await supabase
       .from("public_surah_progress")
       .select("surah, total_cards, memorized_cards")

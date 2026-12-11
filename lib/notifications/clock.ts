@@ -1,3 +1,4 @@
+import { setFifo } from "@/lib/bounded-cache";
 import { localDateOf, weekdayOf, type LocalDate } from "@/lib/habit/dates";
 
 /**
@@ -53,14 +54,13 @@ export function formatClockMinutesForDisplay(minutes: number, language: "en" | "
   if (cached !== undefined) return cached;
   let formatter = displayFormatters.get(language);
   if (!formatter) {
-    formatter = new Intl.DateTimeFormat(language === "ar" ? "ar-u-nu-arab" : "en", { hour: "numeric", minute: "2-digit" });
+    formatter = new Intl.DateTimeFormat(language === "ar" ? "ar-u-nu-arab" : "en", {
+      hour: "numeric",
+      minute: "2-digit",
+    });
     displayFormatters.set(language, formatter);
   }
   const formatted = formatter.format(new Date(2000, 0, 1, Math.floor(normalized / 60), normalized % 60));
-  if (displayMinutesCache.size >= MAX_DISPLAY_MINUTES_CACHE) {
-    const oldest = displayMinutesCache.keys().next().value;
-    if (oldest !== undefined) displayMinutesCache.delete(oldest);
-  }
-  displayMinutesCache.set(cacheKey, formatted);
+  setFifo(displayMinutesCache, cacheKey, formatted, MAX_DISPLAY_MINUTES_CACHE);
   return formatted;
 }

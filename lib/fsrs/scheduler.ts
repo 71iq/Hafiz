@@ -1,4 +1,5 @@
 import { fsrs, createEmptyCard, Rating, State, type Card, type ReviewLog, type Grade, type FSRS } from "ts-fsrs";
+import { getLru, setLru } from "@/lib/bounded-cache";
 import {
   DEFAULT_DECK_ENABLE_FUZZ,
   DEFAULT_DECK_ENABLE_SHORT_TERM,
@@ -35,12 +36,8 @@ function getScheduler(settings?: SchedulerSettings): FSRS {
   const learningSteps = settings.learningSteps ?? DEFAULT_DECK_LEARNING_STEPS;
   const relearningSteps = settings.relearningSteps ?? DEFAULT_DECK_RELEARNING_STEPS;
   const key = `${requestRetention}|${maximumInterval}|${enableFuzz ? 1 : 0}|${enableShortTerm ? 1 : 0}|${learningSteps.join(",")}|${relearningSteps.join(",")}`;
-  const cached = schedulerCache.get(key);
-  if (cached) {
-    schedulerCache.delete(key);
-    schedulerCache.set(key, cached);
-    return cached;
-  }
+  const cached = getLru(schedulerCache, key);
+  if (cached) return cached;
   const instance = fsrs({
     request_retention: requestRetention,
     maximum_interval: maximumInterval,
@@ -49,16 +46,17 @@ function getScheduler(settings?: SchedulerSettings): FSRS {
     learning_steps: learningSteps,
     relearning_steps: relearningSteps,
   });
-  if (schedulerCache.size >= MAX_SCHEDULER_CACHE) {
-    const oldest = schedulerCache.keys().next().value;
-    if (oldest !== undefined) schedulerCache.delete(oldest);
-  }
-  schedulerCache.set(key, instance);
+  setLru(schedulerCache, key, instance, MAX_SCHEDULER_CACHE);
   return instance;
 }
 
 /** Grade a card and return { card, log } for the given rating */
-export function gradeCard(card: Card, now: Date, rating: Grade, settings?: DeckReviewSettings): { card: Card; log: ReviewLog } {
+export function gradeCard(
+  card: Card,
+  now: Date,
+  rating: Grade,
+  settings?: DeckReviewSettings,
+): { card: Card; log: ReviewLog } {
   return getScheduler(settings).next(card, now, rating);
 }
 

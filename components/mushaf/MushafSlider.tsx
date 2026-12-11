@@ -66,7 +66,7 @@ export function MushafSlider({
   // The long ticks mark the 30 juz start pages from the existing mappings.
   const juzStarts = useMemo(() => (index ? juzStartPages(index) : new Set<number>()), [index]);
   const listRef = useRef<FlatList<number>>(null);
-  const railHostRef = useRef<any>(null);
+  const railHostRef = useRef<View>(null);
   const [viewportWidth, setViewportWidth] = useState(0);
   const [previewPage, setPreviewPage] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -104,12 +104,15 @@ export function MushafSlider({
       const offset = pageToOffset(page);
       listRef.current?.scrollToOffset({ offset, animated });
       activeOffsetRef.current = offset;
-      programmaticTimerRef.current = setTimeout(() => {
-        programmaticScrollRef.current = false;
-        programmaticTimerRef.current = null;
-      }, animated ? 320 : 80);
+      programmaticTimerRef.current = setTimeout(
+        () => {
+          programmaticScrollRef.current = false;
+          programmaticTimerRef.current = null;
+        },
+        animated ? 320 : 80,
+      );
     },
-    [pageToOffset, viewportWidth]
+    [pageToOffset, viewportWidth],
   );
 
   useEffect(() => {
@@ -121,10 +124,13 @@ export function MushafSlider({
     }
   }, [currentPage, scrollToPage]);
 
-  useEffect(() => () => {
-    clearSettleTimers();
-    clearTimer(programmaticTimerRef);
-  }, [clearSettleTimers]);
+  useEffect(
+    () => () => {
+      clearSettleTimers();
+      clearTimer(programmaticTimerRef);
+    },
+    [clearSettleTimers],
+  );
 
   useEffect(() => {
     if (interactive) return;
@@ -144,7 +150,7 @@ export function MushafSlider({
       setPreviewPage(page);
       onPreview?.(page);
     },
-    [offsetToPage, onPreview]
+    [offsetToPage, onPreview],
   );
 
   const commitFromOffset = useCallback(
@@ -161,15 +167,12 @@ export function MushafSlider({
       }
       scrollToPage(page, true);
     },
-    [offsetToPage, onCommit, scrollToPage]
+    [offsetToPage, onCommit, scrollToPage],
   );
 
-  const handleLayout = useCallback(
-    (e: LayoutChangeEvent) => {
-      setViewportWidth(e.nativeEvent.layout.width);
-    },
-    []
-  );
+  const handleLayout = useCallback((e: LayoutChangeEvent) => {
+    setViewportWidth(e.nativeEvent.layout.width);
+  }, []);
 
   const handleScroll = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -188,7 +191,7 @@ export function MushafSlider({
         if (userScrollingRef.current && !momentumRef.current) commitFromOffset(offsetX);
       }, 180);
     },
-    [commitFromOffset, interactive, onUserActivity, updatePreviewFromOffset]
+    [commitFromOffset, interactive, onUserActivity, updatePreviewFromOffset],
   );
 
   const handleScrollBeginDrag = useCallback(() => {
@@ -218,7 +221,7 @@ export function MushafSlider({
         if (!momentumRef.current) commitFromOffset(offsetX);
       }, 160);
     },
-    [clearSettleTimers, commitFromOffset, interactive, onUserActivity]
+    [clearSettleTimers, commitFromOffset, interactive, onUserActivity],
   );
 
   const handleMomentumScrollEnd = useCallback(
@@ -229,24 +232,27 @@ export function MushafSlider({
       activeOffsetRef.current = e.nativeEvent.contentOffset.x;
       commitFromOffset(e.nativeEvent.contentOffset.x);
     },
-    [clearSettleTimers, commitFromOffset, interactive, onUserActivity]
+    [clearSettleTimers, commitFromOffset, interactive, onUserActivity],
   );
 
-  const beginPointerDrag = useCallback((pointerId: number, clientX: number) => {
-    if (!interactive) return;
-    onUserActivity?.();
-    clearSettleTimers();
-    pointerDragRef.current = {
-      active: true,
-      pointerId,
-      startX: clientX,
-      startOffset: activeOffsetRef.current,
-      moved: false,
-    };
-    userScrollingRef.current = true;
-    momentumRef.current = false;
-    setDragging(true);
-  }, [clearSettleTimers, interactive, onUserActivity]);
+  const beginPointerDrag = useCallback(
+    (pointerId: number, clientX: number) => {
+      if (!interactive) return;
+      onUserActivity?.();
+      clearSettleTimers();
+      pointerDragRef.current = {
+        active: true,
+        pointerId,
+        startX: clientX,
+        startOffset: activeOffsetRef.current,
+        moved: false,
+      };
+      userScrollingRef.current = true;
+      momentumRef.current = false;
+      setDragging(true);
+    },
+    [clearSettleTimers, interactive, onUserActivity],
+  );
 
   const updatePointerDrag = useCallback(
     (clientX: number) => {
@@ -260,7 +266,7 @@ export function MushafSlider({
       listRef.current?.scrollToOffset({ offset: nextOffset, animated: false });
       updatePreviewFromOffset(nextOffset);
     },
-    [clampOffset, onUserActivity, updatePreviewFromOffset]
+    [clampOffset, onUserActivity, updatePreviewFromOffset],
   );
 
   const endPointerDrag = useCallback(() => {
@@ -272,7 +278,17 @@ export function MushafSlider({
 
   useEffect(() => {
     if (Platform.OS !== "web" || !interactive) return;
-    const host = railHostRef.current?.getNode?.() ?? railHostRef.current;
+    const rawHost = railHostRef.current as
+      | (View & {
+          getNode?: () => unknown;
+          addEventListener?: HTMLElement["addEventListener"];
+          removeEventListener?: HTMLElement["removeEventListener"];
+        })
+      | null;
+    const host = (rawHost?.getNode?.() ?? rawHost) as Pick<
+      HTMLElement,
+      "addEventListener" | "removeEventListener"
+    > | null;
     if (!host?.addEventListener) return;
 
     const onPointerDown = (event: PointerEvent) => {
@@ -323,15 +339,25 @@ export function MushafSlider({
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("pointercancel", onPointerUp);
     };
-  }, [beginPointerDrag, clearSettleTimers, clampOffset, commitFromOffset, endPointerDrag, interactive, onUserActivity, updatePointerDrag, updatePreviewFromOffset]);
+  }, [
+    beginPointerDrag,
+    clearSettleTimers,
+    clampOffset,
+    commitFromOffset,
+    endPointerDrag,
+    interactive,
+    onUserActivity,
+    updatePointerDrag,
+    updatePreviewFromOffset,
+  ]);
 
   const livePage = previewPage ?? currentPage;
   const livePageLabel = isRTL ? toArabicNumber(livePage) : String(livePage);
   const livePageRow = index?.pageByNumber.get(livePage);
   const surahName = livePageRow
     ? uiLanguage === "ar"
-      ? index?.surahByNumber.get(livePageRow.surah_start)?.name_arabic ?? null
-      : index?.surahByNumber.get(livePageRow.surah_start)?.name_english ?? null
+      ? (index?.surahByNumber.get(livePageRow.surah_start)?.name_arabic ?? null)
+      : (index?.surahByNumber.get(livePageRow.surah_start)?.name_english ?? null)
     : null;
   const liveJuz = index && livePageRow ? findJuzForAyah(index, livePageRow.surah_start, livePageRow.ayah_start) : null;
   const pageLabel = interpolate(s.pageN, { n: livePageLabel });
@@ -355,17 +381,13 @@ export function MushafSlider({
               width: active ? 3 : 2,
               height: active ? 16 : major ? 10 : 6,
               borderRadius: 2,
-              backgroundColor: active
-                ? "#0d9488"
-                : isDark
-                  ? "rgba(255,255,255,0.2)"
-                  : "rgba(0,54,56,0.22)",
+              backgroundColor: active ? "#0d9488" : isDark ? "rgba(255,255,255,0.2)" : "rgba(0,54,56,0.22)",
             }}
           />
         </View>
       );
     },
-    [isDark, juzStarts, livePage]
+    [isDark, juzStarts, livePage],
   );
 
   return (
@@ -440,7 +462,11 @@ export function MushafSlider({
           >
             <Text
               numberOfLines={1}
-              style={manropeStyle(isPhone ? 13 : 11, "semibold", { dir: isRTL, align: "none", color: bubbleColors.text })}
+              style={manropeStyle(isPhone ? 13 : 11, "semibold", {
+                dir: isRTL,
+                align: "none",
+                color: bubbleColors.text,
+              })}
             >
               {previewLabel}
             </Text>

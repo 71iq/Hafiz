@@ -1,3 +1,4 @@
+import { setFifo } from "@/lib/bounded-cache";
 import { formatCounted } from "./count";
 import type { UIStringKey, UIStrings } from "./strings";
 
@@ -49,11 +50,7 @@ function compileTemplate(template: string): CompiledTemplate {
   }
 
   const compiled: CompiledTemplate = { arabic, parts };
-  if (templateCache.size >= MAX_INTERPOLATE_CACHE) {
-    const oldest = templateCache.keys().next().value;
-    if (oldest !== undefined) templateCache.delete(oldest);
-  }
-  templateCache.set(template, compiled);
+  setFifo(templateCache, template, compiled, MAX_INTERPOLATE_CACHE);
   return compiled;
 }
 
@@ -63,10 +60,7 @@ function compileTemplate(template: string): CompiledTemplate {
  * number takes (lib/i18n/count.ts), in Arabic when the template or the value is Arabic: ٦ دقائق, not
  * ٦ دقيقة. A value that is not a count is written as it was passed.
  */
-export function interpolate(
-  template: string,
-  vars: Record<string, string | number>,
-): string {
+export function interpolate(template: string, vars: Record<string, string | number>): string {
   const compiled = compileTemplate(template);
   const { parts, arabic } = compiled;
   if (parts.length === 1 && parts[0].kind === "literal") return parts[0].text;

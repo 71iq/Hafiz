@@ -82,7 +82,7 @@ function isStale(fetchedAt: string): boolean {
   return Date.now() - time > QF_CACHE_TTL_MS;
 }
 
-function parseJson(value: string | null): any {
+function parseJson(value: string | null): unknown {
   if (!value) return undefined;
   try {
     return JSON.parse(value);

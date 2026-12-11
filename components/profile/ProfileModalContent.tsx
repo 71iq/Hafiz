@@ -17,6 +17,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
 import { OverlayBody, OverlayHeader, ResponsiveModal, ResponsiveSheet } from "@/components/ui/ResponsiveOverlay";
 import { getRecentUnlocks } from "@/lib/achievements/queries";
+import type { AchievementUnlock } from "@/lib/achievements/types";
 import { useAuthStore } from "@/lib/auth/store";
 import type { Profile } from "@/lib/auth/types";
 import { useDatabase } from "@/lib/database/provider";
@@ -1077,7 +1078,7 @@ function ProfileOverview({
   review: ReviewSnapshot;
   defaultDeckProgress: DefaultDeckProgressItem[];
   surahProgress: ProfileSurahProgress[];
-  publicBadges: any[];
+  publicBadges: AchievementUnlock[];
   numberLocale: string;
   isOwnProfile: boolean;
   /** W07: sync is paused for restore consent, so figures are labeled as this device's. */

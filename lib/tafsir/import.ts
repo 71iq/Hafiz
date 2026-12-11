@@ -1,3 +1,4 @@
+import { coalesceInFlight } from "@/lib/bounded-cache";
 import { ensureTafsirSourceImported } from "@/lib/database/init";
 import type { TafsirSourceId } from "@/lib/tafsir/sources";
 
@@ -12,27 +13,23 @@ let lastImport: Promise<unknown> = Promise.resolve();
  * whole source before it replaces the old rows in one transaction, so a failure keeps what was there.
  */
 export function importTafsirSource(db: Database, sourceId: TafsirSourceId): Promise<void> {
-  const running = inFlight.get(sourceId);
-  if (running) return running;
-  const idle = inFlight.size === 0;
-  const run = () => ensureTafsirSourceImported(db, sourceId);
-  let started: Promise<void>;
-  if (idle) {
-    // Starting at once keeps the first import's work in the same tick as the user's tap.
-    try {
-      started = Promise.resolve(run());
-    } catch (error) {
-      started = Promise.reject(error);
+  return coalesceInFlight(inFlight, sourceId, () => {
+    const idle = inFlight.size === 0;
+    const run = () => ensureTafsirSourceImported(db, sourceId);
+    let started: Promise<void>;
+    if (idle) {
+      // Starting at once keeps the first import's work in the same tick as the user's tap.
+      try {
+        started = Promise.resolve(run());
+      } catch (error) {
+        started = Promise.reject(error);
+      }
+    } else {
+      started = lastImport.then(run, run);
     }
-  } else {
-    started = lastImport.then(run, run);
-  }
-  lastImport = started.catch(() => undefined);
-  const attempt: Promise<void> = started.finally(() => {
-    if (inFlight.get(sourceId) === attempt) inFlight.delete(sourceId);
+    lastImport = started.catch(() => undefined);
+    return started;
   });
-  inFlight.set(sourceId, attempt);
-  return attempt;
 }
 
 /** Sources whose import is still running, for pickers that open while it continues. */

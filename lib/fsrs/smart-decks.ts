@@ -1,3 +1,4 @@
+import type { SQLiteBindValue } from "expo-sqlite";
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { enqueueSync, enqueueSyncBatch } from "@/lib/database/sync-queue";
 import { HIFZ_NEW_LINES_DECK_ID, HIFZ_PAGES_DECK_ID } from "@/lib/hifz/units";
@@ -200,7 +201,7 @@ function isReviewableCard(row: StudyCardRow, nowIso: string): boolean {
   return !row.deleted_at && !row.suspended_at && (!row.buried_until || row.buried_until <= nowIso);
 }
 
-export function studyCardToSyncData(row: StudyCardRow): Record<string, any> {
+export function studyCardToSyncData(row: StudyCardRow): Record<string, unknown> {
   return {
     id: row.id,
     deck_id: row.deck_id,
@@ -266,7 +267,7 @@ export const STUDY_CARD_CONFLICT_REVIVE_SQL = `ON CONFLICT(id) DO UPDATE SET
   created_at = excluded.created_at, updated_at = excluded.updated_at, deleted_at = NULL
  WHERE study_cards.deleted_at IS NOT NULL`;
 
-export function studyCardRowParams(row: StudyCardRow): any[] {
+export function studyCardRowParams(row: StudyCardRow): SQLiteBindValue[] {
   return [
     row.id,
     row.deck_id,
@@ -350,7 +351,7 @@ async function migrateLegacyRetentionRows(db: DatabaseExecutor): Promise<number>
   const syncOps: Array<{
     operation: "UPDATE" | "DELETE";
     rowId: string;
-    data: Record<string, any>;
+    data: Record<string, unknown>;
   }> = [];
 
   const rows = await db.getAllAsync<StudyCardRow>(
@@ -486,7 +487,7 @@ export async function getSmartDeckCandidateCardIds(
   if (deckId === SMART_DECK_IDS.retention) {
     const cached = staticRetentionCache.get(db);
     if (cached) return filterStaticEntries(db, cached, normalizedFilter);
-    const params: any[] = [];
+    const params: SQLiteBindValue[] = [];
     const clause = buildFilterClause("q", normalizedFilter, params);
     const rows = await db.getAllAsync<{ surah: number; ayah: number }>(
       `SELECT q.surah, q.ayah
@@ -505,7 +506,7 @@ export async function getSmartDeckCandidateCardIds(
   if (deckId === SMART_DECK_IDS.reasonsOfRevelation) {
     const cached = staticAsbabCache.get(db);
     if (cached) return filterStaticEntries(db, cached, normalizedFilter);
-    const params: any[] = [];
+    const params: SQLiteBindValue[] = [];
     const clause = buildFilterClause("an", normalizedFilter, params);
     const rows = await db.getAllAsync<{ surah: number; ayah: number }>(
       `SELECT an.surah, an.ayah
@@ -525,7 +526,7 @@ export async function getSmartDeckCandidateCardIds(
   if (deckId === SMART_DECK_IDS.qiraat) {
     const cached = staticQiraatCache.get(db);
     if (cached) return filterStaticEntries(db, cached, normalizedFilter);
-    const params: any[] = [];
+    const params: SQLiteBindValue[] = [];
     const clause = buildFilterClause("qe", normalizedFilter, params);
     const rows = await db.getAllAsync<{ surah: number; ayah: number }>(
       `SELECT qe.surah, qe.ayah
@@ -630,9 +631,7 @@ export async function getAllMatchingSmartCardIdSet(
 ): Promise<Set<string>> {
   if (deckIds.length === 0) return new Set();
   const filters = await readSmartDeckFilters(db, deckIds);
-  const ids = await Promise.all(
-    deckIds.map((deckId) => getSmartDeckCandidateCardIds(db, deckId, filters.get(deckId))),
-  );
+  const ids = await Promise.all(deckIds.map((deckId) => getSmartDeckCandidateCardIds(db, deckId, filters.get(deckId))));
   return new Set(ids.flat());
 }
 

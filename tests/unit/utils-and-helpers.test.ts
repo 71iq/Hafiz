@@ -4,6 +4,7 @@ import { DarkTheme, DefaultTheme } from "@react-navigation/native";
 import { navigationThemeFor } from "@/components/settings/NavigationTheme";
 import { arrowKeysBelongToTarget, detailArrowStep } from "@/components/mushaf/use-detail-arrow-keys";
 import { isAccountPromoVisible, type AccountPromoState } from "@/lib/auth/account-promo";
+import { addFifo, coalesceInFlight, getLru, setFifo, setLru } from "@/lib/bounded-cache";
 import { ensureTafsirSourceImported } from "@/lib/database/init";
 import {
   dayIndexFromUtcDateKey,
@@ -65,14 +66,21 @@ describe("date and relative-time utilities", () => {
   });
 
   it("formats fresh timestamps and falls back to localized compact labels when Intl.RelativeTimeFormat fails", () => {
-    expect(formatRelativeTime("2026-06-15T09:00:10.000Z", "Just now", "en", Date.parse("2026-06-15T09:00:30.000Z"))).toBe("Just now");
+    expect(
+      formatRelativeTime("2026-06-15T09:00:10.000Z", "Just now", "en", Date.parse("2026-06-15T09:00:30.000Z")),
+    ).toBe("Just now");
     const original = Intl.RelativeTimeFormat;
     try {
-      (Intl as unknown as { RelativeTimeFormat: typeof Intl.RelativeTimeFormat }).RelativeTimeFormat = function RelativeTimeFormat() {
-        throw new Error("unavailable");
-      } as unknown as typeof Intl.RelativeTimeFormat;
-      expect(formatRelativeTime("2026-06-15T09:00:00.000Z", "الآن", "ar", Date.parse("2026-06-15T09:05:00.000Z"))).toBe("5د");
-      expect(formatRelativeTime("2026-06-15T09:00:00.000Z", "Just now", "en", Date.parse("2026-06-15T11:00:00.000Z"))).toBe("2h");
+      (Intl as unknown as { RelativeTimeFormat: typeof Intl.RelativeTimeFormat }).RelativeTimeFormat =
+        function RelativeTimeFormat() {
+          throw new Error("unavailable");
+        } as unknown as typeof Intl.RelativeTimeFormat;
+      expect(formatRelativeTime("2026-06-15T09:00:00.000Z", "الآن", "ar", Date.parse("2026-06-15T09:05:00.000Z"))).toBe(
+        "5د",
+      );
+      expect(
+        formatRelativeTime("2026-06-15T09:00:00.000Z", "Just now", "en", Date.parse("2026-06-15T11:00:00.000Z")),
+      ).toBe("2h");
     } finally {
       (Intl as unknown as { RelativeTimeFormat: typeof Intl.RelativeTimeFormat }).RelativeTimeFormat = original;
     }
@@ -97,12 +105,28 @@ describe("RF-194 errorMessage", () => {
 
 describe("parseJsonRecord and achievement payload consumer", () => {
   const invalid: [string, unknown][] = [
-    ["undefined", undefined], ["null", null], ["false", false], ["true", true],
-    ["zero", 0], ["number", 4], ["NaN", NaN], ["infinity", Infinity],
-    ["bigint", BigInt(2)], ["symbol", Symbol("payload")], ["function", () => ({ key: 1 })],
-    ["array", [1, { key: 2 }]], ["empty array", []], ["empty text", ""], ["whitespace", "   "],
-    ["malformed", "{bad}"], ["trailing comma", '{"key":1,}'], ["JSON null", "null"],
-    ["JSON false", "false"], ["JSON number", "4"], ["JSON string", '"text"'], ["JSON array", '[{"key":2}]'],
+    ["undefined", undefined],
+    ["null", null],
+    ["false", false],
+    ["true", true],
+    ["zero", 0],
+    ["number", 4],
+    ["NaN", NaN],
+    ["infinity", Infinity],
+    ["bigint", BigInt(2)],
+    ["symbol", Symbol("payload")],
+    ["function", () => ({ key: 1 })],
+    ["array", [1, { key: 2 }]],
+    ["empty array", []],
+    ["empty text", ""],
+    ["whitespace", "   "],
+    ["malformed", "{bad}"],
+    ["trailing comma", '{"key":1,}'],
+    ["JSON null", "null"],
+    ["JSON false", "false"],
+    ["JSON number", "4"],
+    ["JSON string", '"text"'],
+    ["JSON array", '[{"key":2}]'],
   ];
 
   it("returns a fresh empty record for every invalid or non-object value", () => {
@@ -115,7 +139,9 @@ describe("parseJsonRecord and achievement payload consumer", () => {
 
   it("decodes nested JSON, preserves direct/frozen/non-plain/circular objects, and avoids prototype pollution", () => {
     expect(parseJsonRecord(' {"deckId":"x","surah":2,"extra":[null,{"arabic":"عربي"}]} ')).toEqual({
-      deckId: "x", surah: 2, extra: [null, { arabic: "عربي" }],
+      deckId: "x",
+      surah: 2,
+      extra: [null, { arabic: "عربي" }],
     });
 
     const nested = Object.freeze([1, 2]);
@@ -123,13 +149,17 @@ describe("parseJsonRecord and achievement payload consumer", () => {
     expect(parseJsonRecord(frozen)).toBe(frozen);
     expect(parseJsonRecord(frozen).nested).toBe(nested);
 
-    class Payload { value = 7; }
+    class Payload {
+      value = 7;
+    }
     for (const input of [new Payload(), new Date(0), new Map([["x", 1]]), Object.create(null)]) {
       expect(parseJsonRecord(input)).toBe(input);
     }
 
     const circular: { self?: unknown; toJSON: () => never } = {
-      toJSON: jest.fn(() => { throw new Error("no serialization"); }),
+      toJSON: jest.fn(() => {
+        throw new Error("no serialization");
+      }),
     };
     circular.self = circular;
     expect(parseJsonRecord(circular)).toBe(circular);
@@ -168,7 +198,11 @@ describe("parseJsonRecord and achievement payload consumer", () => {
     it("maps rows with fallback payloads, handles absent data, enforces guards, and propagates errors", async () => {
       const direct = Object.freeze({ count: 10 });
       const values = [...invalid.map(([, v]) => v), '{"surah":2}', direct];
-      mockData = values.map((value, i) => ({ achievement_id: `id${i}`, unlocked_at: `time${i}`, public_payload: value }));
+      mockData = values.map((value, i) => ({
+        achievement_id: `id${i}`,
+        unlocked_at: `time${i}`,
+        public_payload: value,
+      }));
       const result = await fetchPublicAchievementUnlocks("synthetic-user");
       expect(result).toEqual(
         values.map((_, i) => ({
@@ -222,7 +256,15 @@ describe("latest-value sender", () => {
       onSettled: settled,
       onFailed: failed,
     });
-    return { sender, calls, settled, failed, retire: () => { current = false; } };
+    return {
+      sender,
+      calls,
+      settled,
+      failed,
+      retire: () => {
+        current = false;
+      },
+    };
   }
 
   it("folds a burst into one follow-up and skips follow-up when burst ends on accepted value", async () => {
@@ -331,10 +373,15 @@ describe("getStartupLanguage", () => {
 
   function mockDeviceLocale(locale: string | undefined) {
     const RealDateTimeFormat = Intl.DateTimeFormat;
-    jest.spyOn(Intl, "DateTimeFormat").mockImplementation(((...args: ConstructorParameters<typeof Intl.DateTimeFormat>) => {
+    jest.spyOn(Intl, "DateTimeFormat").mockImplementation(((
+      ...args: ConstructorParameters<typeof Intl.DateTimeFormat>
+    ) => {
       const formatter = new RealDateTimeFormat(...args);
       const resolved = formatter.resolvedOptions();
-      return { ...formatter, resolvedOptions: () => ({ ...resolved, locale: locale as string }) } as Intl.DateTimeFormat;
+      return {
+        ...formatter,
+        resolvedOptions: () => ({ ...resolved, locale: locale as string }),
+      } as Intl.DateTimeFormat;
     }) as unknown as typeof Intl.DateTimeFormat);
   }
 
@@ -374,7 +421,9 @@ describe("getStartupLanguage", () => {
 
     it("propagates storage read errors", () => {
       const error = new Error("Storage read failed");
-      getItem.mockImplementation(() => { throw error; });
+      getItem.mockImplementation(() => {
+        throw error;
+      });
       expect(getStartupLanguage).toThrow(error);
     });
   });
@@ -393,7 +442,13 @@ describe("getStartupLanguage", () => {
         resetUiBootstrapForTests({ version: 1, language, theme: "system" });
         expect(getStartupLanguage()).toBe(language);
       }
-      for (const [locale, expected] of [["ar-EG", "ar"], ["ar", "ar"], ["en-GB", "en"], ["fa-IR", "en"], ["he-IL", "en"]] as const) {
+      for (const [locale, expected] of [
+        ["ar-EG", "ar"],
+        ["ar", "ar"],
+        ["en-GB", "en"],
+        ["fa-IR", "en"],
+        ["he-IL", "en"],
+      ] as const) {
         jest.restoreAllMocks();
         mockDeviceLocale(locale);
         resetUiBootstrapForTests(null);
@@ -413,7 +468,11 @@ describe("getStartupLanguage", () => {
 
 describe("Quran copy/share format and surah search matching", () => {
   const baqarah = (ayahStart: number, ayahEnd = ayahStart): QuranCopyRange => ({
-    surah: 2, surahNameArabic: "البقرة", surahNameEnglish: "Al-Baqarah", ayahStart, ayahEnd,
+    surah: 2,
+    surahNameArabic: "البقرة",
+    surahNameEnglish: "Al-Baqarah",
+    ayahStart,
+    ayahEnd,
   });
 
   it("formats ornate Unicode quotes, Arabic/English references, multi-ranges, script fallbacks, and empty text", () => {
@@ -426,8 +485,20 @@ describe("Quran copy/share format and surah search matching", () => {
       formatQuranCopy({ text: "قُلْ هُوَ ٱللَّهُ أَحَدٌ ١", ranges: [baqarah(255, 257)], language: "ar" }).split("\n"),
     ).toEqual(["﴿قُلْ هُوَ ٱللَّهُ أَحَدٌ ١﴾", "البقرة ٢:٢٥٥-٢٥٧", "https://hafizquran.app/open?surah=2&ayah=255"]);
 
-    const ikhlas: QuranCopyRange = { surah: 112, surahNameArabic: "الإخلاص", surahNameEnglish: "Al-Ikhlas", ayahStart: 4, ayahEnd: 4 };
-    const falaq: QuranCopyRange = { surah: 113, surahNameArabic: "الفلق", surahNameEnglish: "Al-Falaq", ayahStart: 1, ayahEnd: 2 };
+    const ikhlas: QuranCopyRange = {
+      surah: 112,
+      surahNameArabic: "الإخلاص",
+      surahNameEnglish: "Al-Ikhlas",
+      ayahStart: 4,
+      ayahEnd: 4,
+    };
+    const falaq: QuranCopyRange = {
+      surah: 113,
+      surahNameArabic: "الفلق",
+      surahNameEnglish: "Al-Falaq",
+      ayahStart: 1,
+      ayahEnd: 2,
+    };
     const multi = formatQuranCopy({ text: "a ٤ b ١ c ٢", ranges: [ikhlas, falaq], language: "en" });
     expect(multi).toContain("Al-Ikhlas 112:4; Al-Falaq 113:1-2");
     expect(multi.endsWith(canonicalAyahLink(112, 4))).toBe(true);
@@ -446,12 +517,23 @@ describe("Quran copy/share format and surah search matching", () => {
 
   it("matches surahs by Arabic/English/transliterated name, digits, and blank queries", () => {
     for (const [surah, query, expected] of [
-      [kahf, "kahf", true], [kahf, "Al-Kahf", true], [baqara, "baqarah", true], [yasin, "yaseen", true],
-      [kahf, "cave", true], [kahf, "the cave", true],
-      [kahf, "الكهف", true], [kahf, "كهف", true], [israa, "الاسراء", true],
-      [kahf, "18", true], [kahf, "1", true], [kahf, "8", false], [kahf, "١٨", true],
-      [nuh, "nuh", true], [nur, "nuh", false],
-      [kahf, "zzzz", false], [kahf, "  ", true],
+      [kahf, "kahf", true],
+      [kahf, "Al-Kahf", true],
+      [baqara, "baqarah", true],
+      [yasin, "yaseen", true],
+      [kahf, "cave", true],
+      [kahf, "the cave", true],
+      [kahf, "الكهف", true],
+      [kahf, "كهف", true],
+      [israa, "الاسراء", true],
+      [kahf, "18", true],
+      [kahf, "1", true],
+      [kahf, "8", false],
+      [kahf, "١٨", true],
+      [nuh, "nuh", true],
+      [nur, "nuh", false],
+      [kahf, "zzzz", false],
+      [kahf, "  ", true],
     ] as const) {
       expect(matchesSurahQuery(surah, query)).toBe(expected);
     }
@@ -474,8 +556,11 @@ describe("detail sheet helpers and tafsir import owner", () => {
     expect(detailArrowStep("ArrowUp", false)).toBeNull();
 
     for (const target of [
-      el("TEXTAREA"), el("INPUT"), el("DIV", { contenteditable: "true" }),
-      el("DIV", { role: "slider" }), el("SPAN", {}, el("DIV", { role: "tab" })),
+      el("TEXTAREA"),
+      el("INPUT"),
+      el("DIV", { contenteditable: "true" }),
+      el("DIV", { role: "slider" }),
+      el("SPAN", {}, el("DIV", { role: "tab" })),
     ]) {
       expect(arrowKeysBelongToTarget(target)).toBe(true);
     }
@@ -483,9 +568,13 @@ describe("detail sheet helpers and tafsir import owner", () => {
     expect(arrowKeysBelongToTarget(null)).toBe(false);
 
     expect([
-      formatOccurrences(1, "ar"), formatOccurrences(2, "ar"), formatOccurrences(7, "ar"),
-      formatOccurrences(25, "ar"), formatOccurrences(100, "ar"),
-      formatOccurrences(1, "en"), formatOccurrences(1200, "en"),
+      formatOccurrences(1, "ar"),
+      formatOccurrences(2, "ar"),
+      formatOccurrences(7, "ar"),
+      formatOccurrences(25, "ar"),
+      formatOccurrences(100, "ar"),
+      formatOccurrences(1, "en"),
+      formatOccurrences(1200, "en"),
     ]).toEqual(["موضع واحد", "موضعان", "٧ مواضع", "٢٥ موضعًا", "١٠٠ موضع", "1 occurrence", "1,200 occurrences"]);
   });
 
@@ -548,7 +637,10 @@ describe("shared reference parser (C06)", () => {
 
     expect(parseAyahLinkParams({ surah: "2", ayah: "255" })).toEqual({ kind: "ayah", surah: 2, ayah: 255 });
     expect(parseAyahLinkParams({ surah: "2", ayah: "255", word: "3" })).toEqual({
-      kind: "ayah", surah: 2, ayah: 255, wordPos: 3,
+      kind: "ayah",
+      surah: 2,
+      ayah: 255,
+      wordPos: 3,
     });
     expect(parseAyahLinkParams({ surah: "2", ayah: "999" })).toEqual({ kind: "invalid", reason: "ayah-range" });
     expect(parseAyahLinkParams({ surah: "2" })).toEqual({ kind: "invalid", reason: "malformed" });
@@ -595,7 +687,8 @@ describe("shared reference parser (C06)", () => {
           expect(parseReference(form)).toEqual({ kind: "ayah", surah, ayah });
         }
         expect(parseReference(`${surah}:${SURAH_AYAH_COUNTS[surah - 1] + 1}`)).toEqual({
-          kind: "invalid", reason: "ayah-range",
+          kind: "invalid",
+          reason: "ayah-range",
         });
       }),
     );
@@ -605,5 +698,99 @@ describe("shared reference parser (C06)", () => {
         expect(parseReference(`صفحة ${toArabicIndic(String(page))}`)).toEqual({ kind: "page", page });
       }),
     );
+  });
+});
+
+describe("bounded-cache primitives", () => {
+  it("promotes accessed entries and evicts the least recently used entry with getLru/setLru", () => {
+    const cache = new Map<string, number | null>();
+    setLru(cache, "a", 1, 2);
+    setLru(cache, "b", null, 2);
+    // Stored null is a cache hit (distinct from undefined miss) and promotes "b".
+    expect(getLru(cache, "missing")).toBeUndefined();
+    expect(getLru(cache, "a")).toBe(1); // "a" is now most recent; "b" is oldest
+    setLru(cache, "c", 3, 2);
+    expect(cache.has("b")).toBe(false);
+    expect(Array.from(cache.keys())).toEqual(["a", "c"]);
+    // Overwriting an existing key refreshes its recency without shrinking capacity.
+    setLru(cache, "a", 10, 2);
+    setLru(cache, "d", 4, 2);
+    expect(Array.from(cache.entries())).toEqual([
+      ["a", 10],
+      ["d", 4],
+    ]);
+    // Stored null hit returns null and promotes the key.
+    setLru(cache, "n", null, 2);
+    expect(getLru(cache, "n")).toBeNull();
+    setLru(cache, "e", 5, 2);
+    expect(Array.from(cache.entries())).toEqual([
+      ["n", null],
+      ["e", 5],
+    ]);
+  });
+
+  it("evicts oldest insertions with setFifo and addFifo without reordering existing entries", () => {
+    const map = new Map<string, number>();
+    setFifo(map, "a", 1, 2);
+    setFifo(map, "b", 2, 2);
+    // Updating an existing key keeps capacity and FIFO order intact.
+    setFifo(map, "a", 10, 2);
+    expect(Array.from(map.entries())).toEqual([
+      ["a", 10],
+      ["b", 2],
+    ]);
+    setFifo(map, "c", 3, 2);
+    expect(Array.from(map.entries())).toEqual([
+      ["b", 2],
+      ["c", 3],
+    ]);
+
+    const set = new Set<string>();
+    addFifo(set, "x", 2);
+    addFifo(set, "y", 2);
+    addFifo(set, "x", 2); // duplicate does not reorder or evict
+    expect(Array.from(set)).toEqual(["x", "y"]);
+    addFifo(set, "z", 2);
+    expect(Array.from(set)).toEqual(["y", "z"]);
+  });
+
+  it("deduplicates concurrent calls per key and clears slots after resolution, rejection, or sync throw", async () => {
+    const inFlight = new Map<string, Promise<string>>();
+    const first = deferred<string>();
+    let runs = 0;
+
+    const p1 = coalesceInFlight(inFlight, "k1", () => {
+      runs += 1;
+      return first.promise;
+    });
+    const p2 = coalesceInFlight(inFlight, "k1", () => {
+      runs += 1;
+      return Promise.resolve("duplicate");
+    });
+    expect(p1).toBe(p2);
+    expect(runs).toBe(1);
+    expect(inFlight.has("k1")).toBe(true);
+
+    first.resolve("ok");
+    await expect(Promise.all([p1, p2])).resolves.toEqual(["ok", "ok"]);
+    expect(inFlight.has("k1")).toBe(false);
+
+    // Rejected calls clear the slot so subsequent retries run fresh.
+    const failing = deferred<string>();
+    const p3 = coalesceInFlight(inFlight, "k1", () => failing.promise);
+    failing.reject(new Error("boom"));
+    await expect(p3).rejects.toThrow("boom");
+    expect(inFlight.has("k1")).toBe(false);
+
+    await expect(coalesceInFlight(inFlight, "k1", () => Promise.resolve("recovered"))).resolves.toBe("recovered");
+    expect(inFlight.has("k1")).toBe(false);
+
+    // Synchronous throw inside run() rejects cleanly without leaking a slot.
+    await expect(
+      coalesceInFlight(inFlight, "k2", () => {
+        throw new Error("sync-fail");
+      }),
+    ).rejects.toThrow("sync-fail");
+    expect(inFlight.has("k2")).toBe(false);
   });
 });

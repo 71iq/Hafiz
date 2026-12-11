@@ -1,3 +1,4 @@
+import { setFifo } from "@/lib/bounded-cache";
 import { renderCopy, type CopyValues } from "@/lib/engagement/copy";
 import { COPY_META, type CopyMeta } from "@/lib/engagement/copy-meta";
 import { copyMetaOf, copyPackKeys } from "@/lib/engagement/copy-pack-registry";
@@ -401,11 +402,7 @@ export function formatWidgetDate(date: LocalDate, language: Language): string {
     widgetDateFormatters.set(language, formatter);
   }
   const formatted = formatter.format(new Date(Date.UTC(year, month - 1, day)));
-  if (widgetDateCache.size >= MAX_WIDGET_DATE_CACHE) {
-    const oldest = widgetDateCache.keys().next().value;
-    if (oldest !== undefined) widgetDateCache.delete(oldest);
-  }
-  widgetDateCache.set(cacheKey, formatted);
+  setFifo(widgetDateCache, cacheKey, formatted, MAX_WIDGET_DATE_CACHE);
   return formatted;
 }
 
@@ -999,7 +996,13 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
   const monthLabel = monthValues ? renderCopy("w.note.month", monthValues, { language }) : null;
   const monthShort = monthValues ? renderCopy("w.month.short", monthValues, { language }) : null;
   const month =
-    showNumbers && goal && goal.planned > 0 && goal.target > 0 && (goal.met || goal.stillPossible) && monthLabel && monthShort
+    showNumbers &&
+    goal &&
+    goal.planned > 0 &&
+    goal.target > 0 &&
+    (goal.met || goal.stillPossible) &&
+    monthLabel &&
+    monthShort
       ? {
           label: monthLabel,
           short: monthShort,

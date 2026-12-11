@@ -11,6 +11,7 @@ import {
   type PressableStateCallbackType,
 } from "react-native";
 import { formatAyahRef } from "@/lib/arabic";
+import { getLru, setLru } from "@/lib/bounded-cache";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Search, X, Clock, ChevronDown, ChevronLeft, ChevronRight, CornerDownLeft } from "lucide-react-native";
 import { SearchResultsSkeleton } from "@/components/ui/Skeleton";
@@ -30,7 +31,13 @@ import { useWordInteraction } from "@/lib/word/context";
 import { WordActionsContext } from "@/lib/word/store";
 import { OverlayBody, OverlayHeader, ResponsiveSheet } from "@/components/ui/ResponsiveOverlay";
 
-import { groupRootResults, groupTextResults, type TextResult, type RootOccurrence, type LemmaGroup } from "@/lib/search/results";
+import {
+  groupRootResults,
+  groupTextResults,
+  type TextResult,
+  type RootOccurrence,
+  type LemmaGroup,
+} from "@/lib/search/results";
 import { resolveRootCandidates } from "@/lib/search/root-candidates";
 import {
   arabicMatchRanges,
@@ -64,7 +71,10 @@ const TEXT_RESULT_LIMIT = 200;
 const BUSY_DELAY_MS = 200;
 
 type ResultTarget = { surah: number; ayah: number; wordPos?: number };
-type GoToRow = { key: string; label: string } & ({ kind: "ayah"; surah: number; ayah: number } | { kind: "page"; page: number });
+type GoToRow = { key: string; label: string } & (
+  | { kind: "ayah"; surah: number; ayah: number }
+  | { kind: "page"; page: number }
+);
 
 function defaultExpansion(groups: readonly LemmaGroup[], total: number): ReadonlyMap<string, number> {
   if (groups.length === 0) return new Map();
@@ -89,9 +99,7 @@ type RootIndex = {
   wordMap: Map<string, Set<string>>;
 };
 
-type CachedSearchResult =
-  | { mode: "text"; rows: TextResult[] }
-  | { mode: "root"; rows: RootOccurrence[] };
+type CachedSearchResult = { mode: "text"; rows: TextResult[] } | { mode: "root"; rows: RootOccurrence[] };
 
 const rootIndexByDb = new WeakMap<DatabaseExecutor, RootIndex>();
 const searchResultCacheByDb = new WeakMap<DatabaseExecutor, Map<string, CachedSearchResult>>();
@@ -188,7 +196,7 @@ function SearchCommandContent({
     // Building the dictionary reads every word with a root. A table scan avoids scattered reads
     // for the lemma and spelling, which the root index does not contain.
     const rows = await db.getAllAsync<{ root: string; lemma: string | null; word_text: string | null }>(
-      `SELECT root, lemma, word_text FROM word_roots NOT INDEXED WHERE root IS NOT NULL GROUP BY root, lemma, word_text`
+      `SELECT root, lemma, word_text FROM word_roots NOT INDEXED WHERE root IS NOT NULL GROUP BY root, lemma, word_text`,
     );
     const lemmaMap = new Map<string, Set<string>>();
     const wordMap = new Map<string, Set<string>>();
@@ -324,11 +332,8 @@ function SearchCommandContent({
       const cacheKey = `${searchMode}|${stripped}|${trimmed.toLowerCase()}`;
       if (canCacheResults) {
         const resultCache = getSearchResultCache(db);
-        const cached = resultCache.get(cacheKey);
+        const cached = getLru(resultCache, cacheKey);
         if (cached) {
-          // Refresh LRU position.
-          resultCache.delete(cacheKey);
-          resultCache.set(cacheKey, cached);
           startTransition(() => {
             if (cached.mode === "text") {
               setTextResults(cached.rows);
@@ -362,16 +367,11 @@ function SearchCommandContent({
                 OR INSTR(LOWER(t.text_en), LOWER(?)) > 0
              ORDER BY q.surah, q.ayah
              LIMIT ${TEXT_RESULT_LIMIT}`,
-            [stripped, trimmed]
+            [stripped, trimmed],
           );
           if (!isCurrentSearch()) return;
           if (canCacheResults) {
-            const resultCache = getSearchResultCache(db);
-            if (resultCache.size >= MAX_SEARCH_RESULT_CACHE) {
-              const oldest = resultCache.keys().next().value;
-              if (oldest !== undefined) resultCache.delete(oldest);
-            }
-            resultCache.set(cacheKey, { mode: "text", rows });
+            setLru(getSearchResultCache(db), cacheKey, { mode: "text", rows }, MAX_SEARCH_RESULT_CACHE);
           }
           startTransition(() => {
             setTextResults(rows);
@@ -397,18 +397,13 @@ function SearchCommandContent({
                  JOIN surahs s ON wr.surah = s.number
                  WHERE wr.root IN (${placeholders})
                  ORDER BY wr.surah, wr.ayah, wr.word_pos`,
-                candidateList
+                candidateList,
               )
             : [];
 
           if (!isCurrentSearch()) return;
           if (canCacheResults) {
-            const resultCache = getSearchResultCache(db);
-            if (resultCache.size >= MAX_SEARCH_RESULT_CACHE) {
-              const oldest = resultCache.keys().next().value;
-              if (oldest !== undefined) resultCache.delete(oldest);
-            }
-            resultCache.set(cacheKey, { mode: "root", rows });
+            setLru(getSearchResultCache(db), cacheKey, { mode: "root", rows }, MAX_SEARCH_RESULT_CACHE);
           }
           startTransition(() => {
             setRootRows(rows);
@@ -428,7 +423,7 @@ function SearchCommandContent({
         if (isCurrentSearch()) setSearching(false);
       }
     },
-    [db, loadRootIndex, s.searchFailed, cancelPendingSearch, resetResults]
+    [db, loadRootIndex, s.searchFailed, cancelPendingSearch, resetResults],
   );
 
   const handleQueryChange = useCallback(
@@ -439,7 +434,7 @@ function SearchCommandContent({
         performSearch(text, mode);
       }, 350);
     },
-    [mode, performSearch, cancelPendingSearch]
+    [mode, performSearch, cancelPendingSearch],
   );
 
   // A query handed over on open runs once for that opening.
@@ -461,7 +456,7 @@ function SearchCommandContent({
       setExpansion(null);
       performSearch(query, newMode);
     },
-    [query, performSearch]
+    [query, performSearch],
   );
 
   const handleClear = useCallback(() => {
@@ -610,7 +605,7 @@ function SearchCommandContent({
       setMode(entryMode);
       performSearch(entry.query, entryMode);
     },
-    [performSearch]
+    [performSearch],
   );
 
   const roots = useMemo(() => distinctRoots(rootRows), [rootRows]);
@@ -621,10 +616,7 @@ function SearchCommandContent({
       ),
     [rootFilter, rootRows],
   );
-  const totalRootCount = useMemo(
-    () => rootResults.reduce((sum, g) => sum + g.occurrences.length, 0),
-    [rootResults]
-  );
+  const totalRootCount = useMemo(() => rootResults.reduce((sum, g) => sum + g.occurrences.length, 0), [rootResults]);
   const expandedLemmas = expansion ?? defaultExpansion(rootResults, totalRootCount);
 
   const toggleLemma = useCallback(
@@ -689,7 +681,11 @@ function SearchCommandContent({
   const captionStyle = manropeStyle(12, "medium", { dir: isRTL });
   const renderBadge = (label: string, accessibilityLabel?: string, pillClass = "px-2 py-0.5") => (
     <View className={`rounded-full bg-primary-accent/10 dark:bg-primary-bright/10 ${pillClass}`}>
-      <Text className="text-primary-accent dark:text-primary-bright" accessibilityLabel={accessibilityLabel} style={manropeStyle(11, "semibold")}>
+      <Text
+        className="text-primary-accent dark:text-primary-bright"
+        accessibilityLabel={accessibilityLabel}
+        style={manropeStyle(11, "semibold")}
+      >
         {label}
       </Text>
     </View>
@@ -718,7 +714,10 @@ function SearchCommandContent({
             <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(12, "semibold")}>
               {s.homeSearchGoTo}
             </Text>
-            <Text className="flex-1 text-charcoal dark:text-neutral-100" style={manropeStyle(15, "bold", { dir: isRTL })}>
+            <Text
+              className="flex-1 text-charcoal dark:text-neutral-100"
+              style={manropeStyle(15, "bold", { dir: isRTL })}
+            >
               {row.label}
             </Text>
           </Pressable>
@@ -776,16 +775,25 @@ function SearchCommandContent({
             contentContainerStyle={{ paddingBottom: 40 }}
             renderItem={({ item: group }) => (
               <View className="mb-2">
-                <View className="items-center justify-between gap-2 bg-surface-low px-5 py-2 dark:bg-surface-dark-low" style={rowDirection}>
+                <View
+                  className="items-center justify-between gap-2 bg-surface-low px-5 py-2 dark:bg-surface-dark-low"
+                  style={rowDirection}
+                >
                   {isRTL ? (
                     <Text
                       className="text-primary-accent dark:text-primary-bright"
-                      style={[manropeStyle(14, "semibold", { dir: true, align: "none", lineHeight: 22 }), { paddingHorizontal: 6 }]}
+                      style={[
+                        manropeStyle(14, "semibold", { dir: true, align: "none", lineHeight: 22 }),
+                        { paddingHorizontal: 6 },
+                      ]}
                     >
                       {group.nameArabic}
                     </Text>
                   ) : (
-                    <Text className="flex-1 text-primary-accent dark:text-primary-bright" style={manropeStyle(14, "semibold", { lineHeight: 22 })}>
+                    <Text
+                      className="flex-1 text-primary-accent dark:text-primary-bright"
+                      style={manropeStyle(14, "semibold", { lineHeight: 22 })}
+                    >
                       {`${surahTransliteration(group.surah) ?? group.nameEnglish} (${group.surah})`}
                       <Text className="text-warm-500 dark:text-neutral-400" style={{ fontSize: 12 }}>
                         {"  "}
@@ -793,13 +801,18 @@ function SearchCommandContent({
                       </Text>
                     </Text>
                   )}
-                  {renderBadge(formatNumber(group.results.length, language), formatResults(group.results.length, language))}
+                  {renderBadge(
+                    formatNumber(group.results.length, language),
+                    formatResults(group.results.length, language),
+                  )}
                 </View>
 
                 {group.results.map((r) => {
                   const arabic = snippetSegments(r.text_uthmani, arabicMatchRanges(r.text_uthmani, resultQuery));
                   // A translation is wordier than the Arabic it renders, so its window is longer.
-                  const english = r.text_en ? snippetSegments(r.text_en, plainMatchRanges(r.text_en, resultQuery), 25) : [];
+                  const english = r.text_en
+                    ? snippetSegments(r.text_en, plainMatchRanges(r.text_en, resultQuery), 25)
+                    : [];
                   const reference = formatAyahRef(isRTL, r.surah, r.ayah);
                   const page = r.v2_page ? interpolate(s.pageN, { n: formatNumber(r.v2_page, language) }) : null;
                   return (
@@ -813,13 +826,30 @@ function SearchCommandContent({
                     >
                       <View className="mb-1.5 items-center gap-2" style={rowDirection}>
                         {renderBadge(reference)}
-                        {page ? <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(11, "medium")}>{page}</Text> : null}
+                        {page ? (
+                          <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(11, "medium")}>
+                            {page}
+                          </Text>
+                        ) : null}
                       </View>
-                      <Text style={{ ...manropeStyle(16, "regular", { lineHeight: 30, color: isDark ? "#d4d4d4" : "#2D2D2D" }), writingDirection: "rtl", textAlign: "right" }}>
+                      <Text
+                        style={{
+                          ...manropeStyle(16, "regular", { lineHeight: 30, color: isDark ? "#d4d4d4" : "#2D2D2D" }),
+                          writingDirection: "rtl",
+                          textAlign: "right",
+                        }}
+                      >
                         {renderSegments(arabic)}
                       </Text>
                       {r.text_en ? (
-                        <Text className="mt-2 text-warm-600 dark:text-neutral-400" style={{ ...manropeStyle(14, "regular", { lineHeight: 22 }), writingDirection: "ltr", textAlign: "left" }}>
+                        <Text
+                          className="mt-2 text-warm-600 dark:text-neutral-400"
+                          style={{
+                            ...manropeStyle(14, "regular", { lineHeight: 22 }),
+                            writingDirection: "ltr",
+                            textAlign: "left",
+                          }}
+                        >
                           {renderSegments(english)}
                         </Text>
                       ) : null}
@@ -840,7 +870,12 @@ function SearchCommandContent({
               {interpolate(s.homeSearchRootResolved, { root: spacedRoot(roots[0]) })}
             </Text>
           ) : roots.length > 1 ? (
-            <View className="flex-wrap items-center gap-2" style={rowDirection} accessibilityRole="radiogroup" accessibilityLabel={s.homeSearchRootsLabel}>
+            <View
+              className="flex-wrap items-center gap-2"
+              style={rowDirection}
+              accessibilityRole="radiogroup"
+              accessibilityLabel={s.homeSearchRootsLabel}
+            >
               <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(12, "semibold")}>
                 {s.homeSearchRootsLabel}
               </Text>
@@ -896,8 +931,15 @@ function SearchCommandContent({
                     className="items-center gap-2"
                     style={{ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row" }}
                   >
-                    {isExpanded ? <ChevronDown size={14} color={tealColor} /> : <LemmaDisclosureChevron size={14} color={tealColor} />}
-                    <Text className="text-charcoal dark:text-neutral-100" style={[manropeStyle(17, "bold", { dir: true, align: "none" }), { paddingHorizontal: 4 }]}>
+                    {isExpanded ? (
+                      <ChevronDown size={14} color={tealColor} />
+                    ) : (
+                      <LemmaDisclosureChevron size={14} color={tealColor} />
+                    )}
+                    <Text
+                      className="text-charcoal dark:text-neutral-100"
+                      style={[manropeStyle(17, "bold", { dir: true, align: "none" }), { paddingHorizontal: 4 }]}
+                    >
                       {group.lemma}
                     </Text>
                   </View>
@@ -906,7 +948,10 @@ function SearchCommandContent({
 
                 {isExpanded &&
                   group.occurrences.slice(0, shownCount).map((occ) => {
-                    const segments = highlightSegments(occ.text_uthmani, wordMatchRange(occ.text_uthmani, occ.word_text));
+                    const segments = highlightSegments(
+                      occ.text_uthmani,
+                      wordMatchRange(occ.text_uthmani, occ.word_text),
+                    );
                     const reference = formatAyahRef(isRTL, occ.surah, occ.ayah);
                     return (
                       <Pressable
@@ -915,7 +960,10 @@ function SearchCommandContent({
                         accessibilityRole="button"
                         accessibilityLabel={`${isRTL ? occ.name_arabic : occ.name_english}, ${reference}`}
                         className="px-5 py-3"
-                        style={(state) => [{ opacity: state.pressed ? 0.7 : 1, paddingStart: 40 }, focusRing(state, focusColor)]}
+                        style={(state) => [
+                          { opacity: state.pressed ? 0.7 : 1, paddingStart: 40 },
+                          focusRing(state, focusColor),
+                        ]}
                       >
                         <View className="mb-1.5 items-center gap-2" style={rowDirection}>
                           {renderBadge(reference)}
@@ -924,7 +972,11 @@ function SearchCommandContent({
                           </Text>
                         </View>
                         <Text
-                          style={{ ...manropeStyle(15, "regular", { lineHeight: 28, color: isDark ? "#d4d4d4" : "#2D2D2D" }), writingDirection: "rtl", textAlign: "right" }}
+                          style={{
+                            ...manropeStyle(15, "regular", { lineHeight: 28, color: isDark ? "#d4d4d4" : "#2D2D2D" }),
+                            writingDirection: "rtl",
+                            textAlign: "right",
+                          }}
                           numberOfLines={2}
                         >
                           {renderSegments(segments)}
@@ -954,7 +1006,11 @@ function SearchCommandContent({
       {history.length > 0 ? (
         <>
           <View className="items-center justify-between py-1" style={rowDirection}>
-            <Text className="text-warm-600 dark:text-neutral-400" accessibilityRole="header" style={manropeStyle(13, "semibold")}>
+            <Text
+              className="text-warm-600 dark:text-neutral-400"
+              accessibilityRole="header"
+              style={manropeStyle(13, "semibold")}
+            >
               {s.searchHistory}
             </Text>
             <Pressable
@@ -982,7 +1038,10 @@ function SearchCommandContent({
                   style={(state) => [rowDirection, { opacity: state.pressed ? 0.7 : 1 }, focusRing(state, focusColor)]}
                 >
                   <Clock size={14} color={mutedColor} />
-                  <Text className="text-charcoal dark:text-neutral-200 flex-1" style={manropeStyle(15, "medium", { dir: isRTL })}>
+                  <Text
+                    className="text-charcoal dark:text-neutral-200 flex-1"
+                    style={manropeStyle(15, "medium", { dir: isRTL })}
+                  >
                     {item.query}
                   </Text>
                   <View className="px-2 py-0.5 rounded-full bg-surface-high dark:bg-surface-dark-high">
@@ -1009,10 +1068,16 @@ function SearchCommandContent({
       ) : (
         <View className="flex-1 items-center justify-center px-2" style={{ paddingBottom: 18, gap: 10 }}>
           <Search size={40} color={isDark ? "#404040" : "#DFD9D1"} />
-          <Text className="text-warm-600 dark:text-neutral-400" style={manropeStyle(14, "medium", { dir: isRTL, align: "center", lineHeight: 21 })}>
+          <Text
+            className="text-warm-600 dark:text-neutral-400"
+            style={manropeStyle(14, "medium", { dir: isRTL, align: "center", lineHeight: 21 })}
+          >
             {s.homeSearchHint}
           </Text>
-          <Text className="text-warm-500 dark:text-neutral-500" style={manropeStyle(13, "medium", { dir: isRTL, align: "center" })}>
+          <Text
+            className="text-warm-500 dark:text-neutral-500"
+            style={manropeStyle(13, "medium", { dir: isRTL, align: "center" })}
+          >
             {mode === "text" ? s.homeSearchExamplesText : s.homeSearchExamplesRoot}
           </Text>
         </View>
@@ -1088,7 +1153,9 @@ function SearchCommandContent({
             className="min-h-[44px] min-w-11 shrink-0 justify-center px-2"
             style={(state) => focusRing(state, focusColor)}
           >
-            <Text style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14, color: focusColor }}>{s.homeSearchCancel}</Text>
+            <Text style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14, color: focusColor }}>
+              {s.homeSearchCancel}
+            </Text>
           </Pressable>
         </View>
 

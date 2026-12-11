@@ -5,6 +5,7 @@
  */
 
 import { isArabicDiacriticCode, stripArabicDiacritics } from "@/lib/arabic";
+import { setFifo } from "@/lib/bounded-cache";
 
 export type HighlightSegment = { text: string; highlight: boolean };
 export type MatchRange = readonly [start: number, end: number];
@@ -53,11 +54,7 @@ function getStrippedIndex(original: string): StrippedIndex {
     if (runStart < len) stripped += original.slice(runStart);
     entry = { stripped, positions: positions.subarray(0, outLen) };
   }
-  if (strippedIndexCache.size >= MAX_STRIPPED_CACHE) {
-    const oldest = strippedIndexCache.keys().next().value;
-    if (oldest !== undefined) strippedIndexCache.delete(oldest);
-  }
-  strippedIndexCache.set(original, entry);
+  setFifo(strippedIndexCache, original, entry, MAX_STRIPPED_CACHE);
   return entry;
 }
 
@@ -114,14 +111,22 @@ export function wordMatchRange(original: string, wordText: string): MatchRange[]
  * otherwise a window that starts a few words before the first match.
  */
 function isWhitespaceCode(code: number): boolean {
-  return code === 32 || (code >= 9 && code <= 13) || code === 160 || code === 0x2000 || (code >= 0x2001 && code <= 0x200a) || code === 0x2028 || code === 0x2029 || code === 0x202f || code === 0x205f || code === 0x3000 || code === 0xfeff;
+  return (
+    code === 32 ||
+    (code >= 9 && code <= 13) ||
+    code === 160 ||
+    code === 0x2000 ||
+    (code >= 0x2001 && code <= 0x200a) ||
+    code === 0x2028 ||
+    code === 0x2029 ||
+    code === 0x202f ||
+    code === 0x205f ||
+    code === 0x3000 ||
+    code === 0xfeff
+  );
 }
 
-function snippetWindow(
-  text: string,
-  ranges: readonly MatchRange[],
-  maxWords = 15,
-): { start: number; end: number } {
+function snippetWindow(text: string, ranges: readonly MatchRange[], maxWords = 15): { start: number; end: number } {
   const starts: number[] = [];
   const ends: number[] = [];
   const len = text.length;

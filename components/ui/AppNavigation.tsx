@@ -10,7 +10,7 @@ import {
   type PressableStateCallbackType,
 } from "react-native";
 import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
-import { router } from "expo-router";
+import { router, type Href } from "expo-router";
 import { WEB_FIXED_POSITION, webBackdropBlur, type WebViewCssProperties } from "@/lib/ui/web-style";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -94,6 +94,9 @@ function hasOpenModalSurface() {
 
 // ─── Bottom Tab Bar (mobile) ─────────────────────────────────
 
+type TabRoute = BottomTabBarProps["state"]["routes"][number];
+type TabDescriptor = BottomTabBarProps["descriptors"][string];
+
 function BottomTabItem({
   route,
   descriptor,
@@ -105,8 +108,8 @@ function BottomTabItem({
   labelScaleCap,
   isRTL,
 }: {
-  route: any;
-  descriptor: any;
+  route: TabRoute;
+  descriptor: TabDescriptor;
   isFocused: boolean;
   onPress: () => void;
   onLongPress: () => void;
@@ -138,7 +141,10 @@ function BottomTabItem({
       <View style={[styles.bottomTabItem, compact && styles.bottomTabItemCompact]}>
         {/* Android drops a view's rounding when its background arrives after mount, which turned the
             pill into a rectangle on a tab switch. The fill exists from mount and only fades. */}
-        <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.bottomTabPill, { opacity: isFocused ? 1 : 0 }]} />
+        <View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, styles.bottomTabPill, { opacity: isFocused ? 1 : 0 }]}
+        />
         {/* The icon sits in a View so web paints it above the absolute pill, like the label; a bare svg is unpositioned and was covered. */}
         <View pointerEvents="none">{options.tabBarIcon?.({ focused: isFocused, color: iconColor, size: 20 })}</View>
         {/* Arabic labels keep their natural line height so marks above and below are not clipped. */}
@@ -248,11 +254,7 @@ function SidebarRow({
   accessibilityHint?: string;
 }) {
   const isDarkSurface = theme === "dark" || theme === "amoled";
-  const color = isFocused
-    ? NAV_TOKENS.activeText
-    : isPersistent
-      ? NAV_TOKENS.inactiveOnPrimary
-      : mutedIconColor(theme);
+  const color = isFocused ? NAV_TOKENS.activeText : isPersistent ? NAV_TOKENS.inactiveOnPrimary : mutedIconColor(theme);
   // Hover and keyboard focus show a primary-soft background; the active item keeps it solid.
   const highlight = isPersistent
     ? NAV_TOKENS.activeBackground
@@ -323,7 +325,7 @@ function SidebarProfileCard({
     : isDark
       ? "rgba(255, 255, 255, 0.05)"
       : "rgba(255, 255, 255, 0.62)";
-  const pushRoute = (href: any) => {
+  const pushRoute = (href: Href) => {
     onNavigate?.();
     router.push(href);
   };
@@ -376,7 +378,10 @@ function SidebarProfileCard({
       {showSessionEnded ? (
         <Text
           accessibilityLiveRegion="polite"
-          style={[manropeStyle(12, "medium", { dir: Boolean(isRTL), lineHeight: 17, color: handleColor }), { paddingBottom: 2 }]}
+          style={[
+            manropeStyle(12, "medium", { dir: Boolean(isRTL), lineHeight: 17, color: handleColor }),
+            { paddingBottom: 2 },
+          ]}
         >
           {s.authSessionEnded}
         </Text>
@@ -420,7 +425,7 @@ function SidebarContent({
         : "rgba(45, 45, 45, 0.10)",
   };
 
-  const renderItem = ({ route, descriptor }: { route: any; descriptor: any }) => {
+  const renderItem = ({ route, descriptor }: { route: TabRoute; descriptor: TabDescriptor }) => {
     const isFocused = state.index === state.routes.indexOf(route);
     const onPress = () => {
       const event = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true });

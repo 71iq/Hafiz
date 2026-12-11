@@ -1,3 +1,4 @@
+import type { SQLiteBindValue } from "expo-sqlite";
 import { recallTaskId } from "./matching-recalls";
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { createEmptyCard } from "./scheduler";
@@ -34,11 +35,7 @@ import {
   type WordTestMode,
 } from "./types";
 import { putUserSetting, writeUserSetting } from "@/lib/database/user-settings";
-import {
-  dayIndexFromLocalDateKey as dayIndexFromDateKey,
-  formatLocalDateKey,
-  todayBounds,
-} from "@/lib/date";
+import { dayIndexFromLocalDateKey as dayIndexFromDateKey, formatLocalDateKey, todayBounds } from "@/lib/date";
 import { reviewDueCutoff } from "./review-transition";
 import {
   ACTIVE_CARD_SQL,
@@ -498,7 +495,7 @@ async function countStudyCards(
   deckId: string | undefined,
   statKey: "due" | "total" | "newCount",
   whereSql: string,
-  params: any[],
+  params: SQLiteBindValue[],
 ): Promise<number> {
   if (isSmartDeckId(deckId)) return (await getSmartDeckStats(db, deckId))[statKey];
   if (deckId) {
@@ -748,7 +745,13 @@ async function loadWordListLookup(
     const params: number[] = [];
     for (const w of batch) params.push(w.surah, w.ayah, w.wordPos);
     const [wtRows, wmRows, uwmRows, wiRows] = await Promise.all([
-      db.getAllAsync<{ surah: number; ayah: number; word_pos: number; word_arabic: string | null; translation_en: string | null }>(
+      db.getAllAsync<{
+        surah: number;
+        ayah: number;
+        word_pos: number;
+        word_arabic: string | null;
+        translation_en: string | null;
+      }>(
         `SELECT surah, ayah, word_pos, word_arabic, translation_en FROM word_translations WHERE (surah, ayah, word_pos) IN (VALUES ${valuesSql})`,
         params,
       ),
@@ -983,7 +986,15 @@ async function decorateDeckCardListItem(
     const reference = `${parsed.surah}:${parsed.ayah}:${parsed.wordPos}`;
     const word = wordIrabRow?.arabic_word ?? wordMeaningRow?.word ?? wordRow?.word_arabic ?? reference;
     const preview = wordMeaningRow?.meaning ?? wordRow?.translation_en ?? ayahRow?.text_uthmani ?? "";
-    const searchText = [normalizedRow.id, reference, word, preview, wordRow?.translation_en, wordMeaningRow?.meaning, ...commonSearch]
+    const searchText = [
+      normalizedRow.id,
+      reference,
+      word,
+      preview,
+      wordRow?.translation_en,
+      wordMeaningRow?.meaning,
+      ...commonSearch,
+    ]
       .filter(Boolean)
       .join(" ");
     return {

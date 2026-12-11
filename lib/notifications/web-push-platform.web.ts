@@ -1,3 +1,4 @@
+import { addFifo } from "@/lib/bounded-cache";
 import {
   base64UrlToBytes,
   WEB_PUSH_ACK_MESSAGE,
@@ -101,11 +102,7 @@ export const webPushPlatform: WebPushPlatform = {
       // GR2-03: the same request can come again (live, then as the answer to each "ready" until it
       // is acknowledged); it is handed to the app once, and acknowledged once the app acted on it.
       if (deliveredRequests.has(id)) return;
-      if (deliveredRequests.size >= MAX_DELIVERED_REQUESTS) {
-        const oldest = deliveredRequests.values().next().value;
-        if (oldest !== undefined) deliveredRequests.delete(oldest);
-      }
-      deliveredRequests.add(id);
+      addFifo(deliveredRequests, id, MAX_DELIVERED_REQUESTS);
       const source = event.source as ServiceWorker | null;
       open(request.path, () => source?.postMessage?.({ type: WEB_PUSH_ACK_MESSAGE, id }));
     };

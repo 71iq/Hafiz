@@ -186,10 +186,16 @@ const SYNC_TABLE_SPECS: Record<SyncTable, SyncTableSpec> = {
   recitation_errors: { keys: ["id"], softDelete: true },
 };
 
-function applyKeyFilter<Q extends { eq: (col: string, value: any) => Q }>(
+type SyncRow = Record<string, unknown>;
+
+function stringField(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
+
+function applyKeyFilter<Q extends { eq: (col: string, value: unknown) => Q }>(
   query: Q,
   tableName: SyncTable,
-  row: Record<string, any>,
+  row: SyncRow,
 ): Q | null {
   if (tableName === "highlights") return row.sync_id ? query.eq("sync_id", row.sync_id) : query.eq("id", row.id);
   let next = query;
@@ -200,7 +206,7 @@ function applyKeyFilter<Q extends { eq: (col: string, value: any) => Q }>(
   return next;
 }
 
-function applyRowIdFilter<Q extends { eq: (col: string, value: any) => Q }>(
+function applyRowIdFilter<Q extends { eq: (col: string, value: unknown) => Q }>(
   query: Q,
   tableName: SyncTable,
   rowId: string,
@@ -214,7 +220,7 @@ function applyRowIdFilter<Q extends { eq: (col: string, value: any) => Q }>(
   return keys.reduce((q, col, index) => q.eq(col, parts[index]), query);
 }
 
-async function pushUpsert(tableName: SyncTable, data: Record<string, any>, userId: string): Promise<void> {
+async function pushUpsert(tableName: SyncTable, data: SyncRow, userId: string): Promise<void> {
   const syncedAt = new Date().toISOString();
   const row = normalizeRemoteRow(tableName, { ...data, user_id: userId, synced_at: syncedAt });
   if (tableName === "study_log") {
@@ -234,7 +240,7 @@ async function pushUpsert(tableName: SyncTable, data: Record<string, any>, userI
   if (error) throw error;
 }
 
-async function pushStudyLog(row: Record<string, any>, userId: string): Promise<void> {
+async function pushStudyLog(row: SyncRow, userId: string): Promise<void> {
   const { data: existing, error: existingError } = await supabase
     .from("study_log")
     .select("id")
@@ -251,7 +257,7 @@ async function pushStudyLog(row: Record<string, any>, userId: string): Promise<v
   if (logError && !logError.message.includes("duplicate")) throw logError;
 }
 
-function normalizeRemoteRow(tableName: SyncTable, row: Record<string, any>): Record<string, any> {
+function normalizeRemoteRow(tableName: SyncTable, row: SyncRow): SyncRow {
   if (tableName === "highlights") {
     if (!row.sync_id && row.surah && row.ayah && row.color) row.sync_id = highlightSyncId(row);
     if (row.sync_id) delete row.id;
@@ -263,12 +269,12 @@ function normalizeRemoteRow(tableName: SyncTable, row: Record<string, any>): Rec
   return row;
 }
 
-function rowTimestamp(row: Record<string, any>, tableName: SyncTable): string | null {
-  if (tableName === "achievement_unlocks") return row.unlocked_at ?? row.synced_at ?? null;
-  return row.updated_at ?? row.created_at ?? row.synced_at ?? null;
+function rowTimestamp(row: SyncRow, tableName: SyncTable): string | null {
+  if (tableName === "achievement_unlocks") return stringField(row.unlocked_at) ?? stringField(row.synced_at);
+  return stringField(row.updated_at) ?? stringField(row.created_at) ?? stringField(row.synced_at);
 }
 
-async function remoteIsNewer(tableName: SyncTable, row: Record<string, any>, userId: string): Promise<boolean> {
+async function remoteIsNewer(tableName: SyncTable, row: SyncRow, userId: string): Promise<boolean> {
   const localTimestamp = rowTimestamp(row, tableName);
   if (!localTimestamp || tableName === "study_log") return false;
 
@@ -289,18 +295,13 @@ async function remoteIsNewer(tableName: SyncTable, row: Record<string, any>, use
     // later (private.study_cards_merge_schedule), so only an upload reviewed no later is skipped.
     const remote = decodeStudyCardFreshness(data, userId);
     if (!remote || compareSyncTimestamps(remote.at, localTimestamp) <= 0) return false;
-    return !reviewedLater(row.last_review ?? null, remote.lastReview);
+    return !reviewedLater(stringField(row.last_review), remote.lastReview);
   }
   const remoteTimestamp = decodeSyncFreshness(tableName, data, userId);
   return Boolean(remoteTimestamp && compareSyncTimestamps(remoteTimestamp, localTimestamp) > 0);
 }
 
-function tombstonePayload(
-  tableName: SyncTable,
-  rowId: string,
-  deletedAt: string,
-  data: Record<string, any>,
-): Record<string, any> | null {
+function tombstonePayload(tableName: SyncTable, rowId: string, deletedAt: string, data: SyncRow): SyncRow | null {
   const stamped = { updated_at: data.updated_at ?? deletedAt, deleted_at: deletedAt };
   if (tableName === "user_settings") return { key: data.key ?? rowId, value: data.value ?? "", ...stamped };
   if (tableName === "user_word_meanings" && data.surah && data.ayah && data.word_pos) return { ...data, ...stamped };
@@ -316,11 +317,12 @@ async function pushDelete(
   rowId: string,
   userId: string,
   queuedAt: string,
-  data: Record<string, any> = {},
+  data: SyncRow = {},
 ): Promise<void> {
   // A legacy entry without deleted_at was deleted no later than it was queued. Stamping the push time
   // instead would let a stale delete beat a newer edit from another device.
-  const deletedAt = data.deleted_at ?? queuedAt;
+  const explicitDeletedAt = stringField(data.deleted_at);
+  const deletedAt = explicitDeletedAt ?? queuedAt;
   const tombstone = tombstonePayload(tableName, rowId, deletedAt, data);
   if (tombstone) {
     await pushUpsert(tableName, tombstone, userId);
@@ -333,11 +335,11 @@ async function pushDelete(
   // written by another device between queueing and pushing survives. Equal times delete, matching the
   // upload rule. Legacy entries without deleted_at keep the unrestricted delete: their rows could carry a
   // server-default time later than the queue time, and a conditional delete would bring them back.
-  if (data.deleted_at) {
+  if (explicitDeletedAt) {
     if (tableName === "highlights") {
-      query = query.or(`updated_at.is.null,updated_at.lte."${data.deleted_at}"`);
+      query = query.or(`updated_at.is.null,updated_at.lte."${explicitDeletedAt}"`);
     } else {
-      query = query.lte(tableName === "achievement_unlocks" ? "unlocked_at" : "updated_at", data.deleted_at);
+      query = query.lte(tableName === "achievement_unlocks" ? "unlocked_at" : "updated_at", explicitDeletedAt);
     }
   }
 
@@ -400,20 +402,32 @@ async function enqueueInitialLocalDataForSync(database: AppDatabase, userId: str
     await enqueueSyncableSettings(db);
     const [cards, logs, bookmarks, highlights, privateNotes, journeyEntries, achievements, userWordMeanings] =
       await Promise.all([
-        db.getAllAsync<Record<string, any>>("SELECT * FROM study_cards"),
-        db.getAllAsync<Record<string, any>>(
+        db.getAllAsync<SyncRow & { id: string }>("SELECT * FROM study_cards"),
+        db.getAllAsync<SyncRow & { card_id: string; reviewed_at: string }>(
           `SELECT card_id, rating, state, due, stability, difficulty, elapsed_days, scheduled_days, reviewed_at,
                 session_id, duration_ms, support_level, proposed_rating, grader, local_date, tz, error_count, makeup_for
          FROM study_log`,
         ),
-        db.getAllAsync<Record<string, any>>("SELECT * FROM bookmarks"),
-        db.getAllAsync<Record<string, any>>("SELECT * FROM highlights"),
-        db.getAllAsync<Record<string, any>>("SELECT * FROM private_notes"),
-        db.getAllAsync<Record<string, any>>("SELECT * FROM reflection_journey_entries"),
-        db.getAllAsync<Record<string, any>>(
+        db.getAllAsync<SyncRow & { surah: number; ayah: number }>("SELECT * FROM bookmarks"),
+        db.getAllAsync<
+          SyncRow & {
+            sync_id?: string | null;
+            surah?: number;
+            ayah?: number;
+            word_start?: number | null;
+            word_end?: number | null;
+            color?: string;
+            updated_at?: string | null;
+            created_at?: string | null;
+            deleted_at?: string | null;
+          }
+        >("SELECT * FROM highlights"),
+        db.getAllAsync<SyncRow & { id: string; qf_ranges_json?: unknown }>("SELECT * FROM private_notes"),
+        db.getAllAsync<SyncRow & { level_id: string }>("SELECT * FROM reflection_journey_entries"),
+        db.getAllAsync<SyncRow & { achievement_id: string; unlocked_at: string; public_payload?: unknown }>(
           "SELECT achievement_id, unlocked_at, public_payload FROM achievement_unlocks",
         ),
-        db.getAllAsync<Record<string, any>>(
+        db.getAllAsync<SyncRow & { surah: number; ayah: number; word_pos: number }>(
           "SELECT surah, ayah, word_pos, word, meaning, created_at, updated_at FROM user_word_meanings",
         ),
       ]);
@@ -493,8 +507,8 @@ async function enqueueHabitDataForSync(database: AppDatabase, userId: string): P
   await runOnceBackfill(database, habitBackfillKey(userId), async (db) => {
     const [days, sessions, errors] = await Promise.all([
       db.getAllAsync<HabitDayRow>("SELECT * FROM habit_days"),
-      db.getAllAsync<Record<string, any>>("SELECT * FROM review_sessions"),
-      db.getAllAsync<Record<string, any>>("SELECT * FROM recitation_errors"),
+      db.getAllAsync<SyncRow & { id: string }>("SELECT * FROM review_sessions"),
+      db.getAllAsync<SyncRow & { id: string }>("SELECT * FROM recitation_errors"),
     ]);
     const batch: SyncQueueInsert[] = [];
     for (const day of days) {

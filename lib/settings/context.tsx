@@ -439,7 +439,9 @@ type SettingDecoder<K extends keyof SettingsValues = keyof SettingsValues> = {
   onlyTrue?: boolean;
 };
 
-const SETTING_DECODERS: readonly SettingDecoder<any>[] = [
+type AnySettingDecoder = { [K in keyof SettingsValues]: SettingDecoder<K> }[keyof SettingsValues];
+
+const SETTING_DECODERS: readonly AnySettingDecoder[] = [
   {
     key: "font_size_index",
     field: "fontSizeIndex",
@@ -685,7 +687,8 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
         }
         if (nextTranslationLanguage !== DEFAULT_LANGUAGE && saved.translation_active_lang !== nextTranslationLanguage) {
           const request = ++asyncCounters.current.translationRequest;
-          const isLatest = () => !cancelled && mountedRef.current && asyncCounters.current.translationRequest === request;
+          const isLatest = () =>
+            !cancelled && mountedRef.current && asyncCounters.current.translationRequest === request;
           translationLoadingRef.current = true;
           setIsTranslationLoading(true);
           try {

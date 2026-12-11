@@ -1,4 +1,5 @@
 import { Platform } from "react-native";
+import type { SQLiteBindValue } from "expo-sqlite";
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import {
   MUTASHABIHAT_DATA_VERSION,
@@ -208,10 +209,9 @@ async function runNewTabImports(db: AppDatabase, onProgress: ProgressCallback): 
 
   const safeHasAtLeast = async (table: string, minRows: number): Promise<boolean> => {
     try {
-      const r = await db.getFirstAsync<{ c: number }>(
-        `SELECT COUNT(*) AS c FROM (SELECT 1 FROM ${table} LIMIT ?)`,
-        [minRows],
-      );
+      const r = await db.getFirstAsync<{ c: number }>(`SELECT COUNT(*) AS c FROM (SELECT 1 FROM ${table} LIMIT ?)`, [
+        minRows,
+      ]);
       return (r?.c ?? 0) >= minRows;
     } catch {
       return false;
@@ -252,9 +252,7 @@ async function runNewTabImports(db: AppDatabase, onProgress: ProgressCallback): 
     sharedCanonicalByAyah ??= await loadCanonicalWordsByAyah(db);
     return sharedCanonicalByAyah;
   };
-  await importIfEmpty("word_meanings_ar", async () =>
-    importWordMeaningsAr(db, onProgress, await getCanonicalByAyah()),
-  );
+  await importIfEmpty("word_meanings_ar", async () => importWordMeaningsAr(db, onProgress, await getCanonicalByAyah()));
 
   // Detect old Da'as data. Earlier imports copied source positions directly,
   // so grouped Fatiha rows made 1:2 word 1 point at "اسْمَ" instead of
@@ -275,9 +273,7 @@ async function runNewTabImports(db: AppDatabase, onProgress: ProgressCallback): 
       await db.execAsync("DELETE FROM word_irab_daas");
     }
   }
-  await importIfEmpty("word_irab_daas", async () =>
-    importWordIrabDaas(db, onProgress, await getCanonicalByAyah()),
-  );
+  await importIfEmpty("word_irab_daas", async () => importWordIrabDaas(db, onProgress, await getCanonicalByAyah()));
   // Release the 77k-word lookup map as soon as both canonical-word importers finish.
   sharedCanonicalByAyah = undefined;
   await importIfEmpty("tajweed_rules_ar", () => importTajweedRulesAr(db, onProgress));
@@ -483,9 +479,7 @@ async function runInitializeDatabase(db: AppDatabase, onProgress: ProgressCallba
     await ensureDefaultSurahEnglishNames(db);
 
     // Check if page_lines needs migration (added after initial import)
-    const hasPageLines = await db.getFirstAsync<{ found: number }>(
-      "SELECT EXISTS(SELECT 1 FROM page_lines) AS found",
-    );
+    const hasPageLines = await db.getFirstAsync<{ found: number }>("SELECT EXISTS(SELECT 1 FROM page_lines) AS found");
     if (!hasPageLines?.found) {
       console.log("[Import] Migrating: importing page_lines...");
       await importPageLines(db, onProgress);
@@ -514,12 +508,13 @@ async function runInitializeDatabase(db: AppDatabase, onProgress: ProgressCallba
 
     if ((qcf2Check?.cnt ?? 0) === 0 || needsQcf2Rewrite) {
       console.log("[Import] Migrating: populating QCF2 text data...");
-      const qcf2Data = await loadData("quran-qcf2.json");
+      const qcf2Data =
+        await loadData<Array<{ verse_key: string; code_v2: string; v2_page: number }>>("quran-qcf2.json");
       const qcf2Map = new Map<string, { code_v2: string; v2_page: number }>();
       for (const v of qcf2Data) {
         qcf2Map.set(v.verse_key, { code_v2: v.code_v2, v2_page: v.v2_page });
       }
-      const updateRows: any[][] = [];
+      const updateRows: SQLiteBindValue[][] = [];
       for (const [key, val] of qcf2Map) {
         const [s, a] = key.split(":");
         updateRows.push([val.code_v2, val.v2_page, parseInt(s), parseInt(a)]);

@@ -361,7 +361,7 @@ const envelope = z
   .strict();
 type SyncRowSchema = Readonly<{ safeParse(input: unknown): z.ZodSafeParseResult<Record<string, unknown>> }>;
 function mapSchemas(
-  fn: (schema: z.ZodObject<any>) => SyncRowSchema,
+  fn: (schema: z.ZodObject<z.ZodRawShape>) => SyncRowSchema,
   overrides: Partial<Record<SyncTable, SyncRowSchema>> = {},
 ): Record<SyncTable, SyncRowSchema> {
   const mapped = Object.fromEntries(Object.entries(schemas).map(([k, s]) => [k, fn(s)])) as Record<

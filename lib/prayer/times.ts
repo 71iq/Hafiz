@@ -1,5 +1,6 @@
 import { CalculationMethod, Coordinates, HighLatitudeRule, Madhab, PolarCircleResolution, PrayerTimes } from "adhan";
 import { z } from "zod";
+import { getLru, setLru } from "@/lib/bounded-cache";
 import type { DhuhrResolver } from "@/lib/habit/cutoff";
 import { atLocalTime, type LocalDate } from "@/lib/habit/dates";
 
@@ -64,12 +65,8 @@ const prayerTimesCache = new Map<string, DayPrayerTimes | null>();
 export function computePrayerTimes(location: PrayerLocation, date: LocalDate): DayPrayerTimes | null {
   const localNoon = atLocalTime(date, 12 * 60);
   const key = `${location.latitude}|${location.longitude}|${location.method}|${location.madhab}|${date}|${localNoon.getTimezoneOffset()}`;
-  if (prayerTimesCache.has(key)) {
-    const hit = prayerTimesCache.get(key) ?? null;
-    prayerTimesCache.delete(key);
-    prayerTimesCache.set(key, hit);
-    return hit;
-  }
+  const cached = getLru(prayerTimesCache, key);
+  if (cached !== undefined) return cached;
   const coordinates = new Coordinates(location.latitude, location.longitude);
   const params = CalculationMethod[location.method]();
   params.madhab = location.madhab === "hanafi" ? Madhab.Hanafi : Madhab.Shafi;
@@ -93,11 +90,7 @@ export function computePrayerTimes(location: PrayerLocation, date: LocalDate): D
     isValidInstant(result.isha)
       ? result
       : null;
-  if (prayerTimesCache.size >= MAX_PRAYER_TIMES_CACHE) {
-    const oldest = prayerTimesCache.keys().next().value;
-    if (oldest !== undefined) prayerTimesCache.delete(oldest);
-  }
-  prayerTimesCache.set(key, valid);
+  setLru(prayerTimesCache, key, valid, MAX_PRAYER_TIMES_CACHE);
   return valid;
 }
 

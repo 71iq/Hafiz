@@ -1,4 +1,14 @@
-import { Fragment, memo, useContext, useEffect, useState, useMemo, useRef, useCallback, useSyncExternalStore } from "react";
+import {
+  Fragment,
+  memo,
+  useContext,
+  useEffect,
+  useState,
+  useMemo,
+  useRef,
+  useCallback,
+  useSyncExternalStore,
+} from "react";
 import { useWeakSpotMarker } from "@/lib/hifz/use-weak-spots";
 import { useSimilarMarks } from "@/lib/hifz/use-similar-markers";
 import { useDatabaseStatus } from "@/lib/database/provider";
@@ -25,8 +35,14 @@ import { interpolate, useStrings } from "@/lib/i18n/useStrings";
 import { shouldJustifyMushafLine } from "@/lib/mushaf/page-layout";
 import { claimReaderTap } from "@/lib/mushaf/reader-tap-guard";
 import { formatAyahRef } from "@/lib/arabic";
+import { setLru } from "@/lib/bounded-cache";
 
-import { getLoadedPageWordsData, loadPageWordsData, type PageWordsByLine, type PageWordsData } from "@/lib/mushaf/page-words";
+import {
+  getLoadedPageWordsData,
+  loadPageWordsData,
+  type PageWordsByLine,
+  type PageWordsData,
+} from "@/lib/mushaf/page-words";
 export { loadPageWordsData, type PageWordsByLine, type PageWordsData };
 
 type AyahData = {
@@ -110,14 +126,11 @@ type PageGlyph = {
   ayahStart?: { text: string; lastWordPos: number };
 };
 
-
 const MUSHAF_LINE_WIDTH_SCALE = 19.5;
 const MUSHAF_LINE_WIDTH_SCALE_V4_TAJWEED = 21.5;
 
 export function mushafLineWidthScale(fontStyle: string): number {
-  return fontStyle.startsWith("v4")
-    ? MUSHAF_LINE_WIDTH_SCALE_V4_TAJWEED
-    : MUSHAF_LINE_WIDTH_SCALE;
+  return fontStyle.startsWith("v4") ? MUSHAF_LINE_WIDTH_SCALE_V4_TAJWEED : MUSHAF_LINE_WIDTH_SCALE;
 }
 
 function isAsciiSpace(code: number): boolean {
@@ -328,8 +341,10 @@ export function matchPageWordsAndLineNumbers(
 }
 
 function glyphsMatchCanonical(pageWordGlyphs: string[], pageGlyphs: PageGlyph[]): boolean {
-  return pageWordGlyphs.length === pageGlyphs.length &&
-    pageWordGlyphs.every((glyph, index) => glyph === pageGlyphs[index]?.glyph);
+  return (
+    pageWordGlyphs.length === pageGlyphs.length &&
+    pageWordGlyphs.every((glyph, index) => glyph === pageGlyphs[index]?.glyph)
+  );
 }
 
 type PreparedPageLayout =
@@ -393,9 +408,7 @@ export function prepareMushafPageData(
     cached.pageUsesPageWords === pageUsesPageWords &&
     cached.precomputedPageWordLineNumbers === precomputedPageWordLineNumbers
   ) {
-    // Refresh LRU position.
-    preparedMushafPageCache.delete(pageNumber);
-    preparedMushafPageCache.set(pageNumber, cached);
+    setLru(preparedMushafPageCache, pageNumber, cached, MAX_PREPARED_MUSHAF_PAGES);
     return cached.result;
   }
 
@@ -494,18 +507,19 @@ export function prepareMushafPageData(
     needsSurahNameFont,
     preparedLayout,
   };
-  if (preparedMushafPageCache.size >= MAX_PREPARED_MUSHAF_PAGES) {
-    const oldest = preparedMushafPageCache.keys().next().value;
-    if (oldest !== undefined) preparedMushafPageCache.delete(oldest);
-  }
-  preparedMushafPageCache.set(pageNumber, {
-    ayahs,
-    lineLayout,
-    lineWords,
-    pageUsesPageWords,
-    precomputedPageWordLineNumbers,
-    result,
-  });
+  setLru(
+    preparedMushafPageCache,
+    pageNumber,
+    {
+      ayahs,
+      lineLayout,
+      lineWords,
+      pageUsesPageWords,
+      precomputedPageWordLineNumbers,
+      result,
+    },
+    MAX_PREPARED_MUSHAF_PAGES,
+  );
   return result;
 }
 
@@ -513,10 +527,7 @@ function selectionForPage(selection: Selection | null, ayahs: readonly AyahData[
   if (!selection || ayahs.length === 0) return null;
   const first = ayahs[0];
   const last = ayahs[ayahs.length - 1];
-  if (
-    selection.end.surah < first.surah ||
-    (selection.end.surah === first.surah && selection.end.ayah < first.ayah)
-  ) {
+  if (selection.end.surah < first.surah || (selection.end.surah === first.surah && selection.end.ayah < first.ayah)) {
     return null;
   }
   if (
@@ -650,7 +661,10 @@ function MushafPageContent({
 
   // On web, trigger async load of page-words data
   useEffect(() => {
-    if (getLoadedPageWordsData()) { setWordsLoaded(true); return; }
+    if (getLoadedPageWordsData()) {
+      setWordsLoaded(true);
+      return;
+    }
     loadPageWordsData()
       .then(() => setWordsLoaded(true))
       .catch(console.warn);
@@ -717,15 +731,12 @@ function MushafPageContent({
       const ayahIndex = ayahIndexByKey.get(key);
       if (ayahIndex === undefined) return true;
       if (ayahIndex < hifzVisibility.revealedAyahCount) return false;
-      if (
-        key === hifzVisibility.activeAyahKey &&
-        wordPos <= hifzVisibility.activeVisibleWordCount
-      ) {
+      if (key === hifzVisibility.activeAyahKey && wordPos <= hifzVisibility.activeVisibleWordCount) {
         return false;
       }
       return true;
     },
-    [ayahIndexByKey, hifzVisibility, pageNumber]
+    [ayahIndexByKey, hifzVisibility, pageNumber],
   );
 
   // A single marker tap opens ayah details on every platform. The press claims the touch so the
@@ -735,29 +746,38 @@ function MushafPageContent({
     claimReaderTap();
   }, []);
 
-  const handleMarkerPress = useCallback((surah: number, ayah: number) => {
-    if (!onOpenAyahDetail) return;
-    const key = `${surah}:${ayah}`;
-    if (skipNextMarkerPressRef.current === key) {
-      skipNextMarkerPressRef.current = null;
-      return;
-    }
-    onOpenAyahDetail(surah, ayah);
-  }, [onOpenAyahDetail]);
+  const handleMarkerPress = useCallback(
+    (surah: number, ayah: number) => {
+      if (!onOpenAyahDetail) return;
+      const key = `${surah}:${ayah}`;
+      if (skipNextMarkerPressRef.current === key) {
+        skipNextMarkerPressRef.current = null;
+        return;
+      }
+      onOpenAyahDetail(surah, ayah);
+    },
+    [onOpenAyahDetail],
+  );
 
-  const handleMarkerLongPress = useCallback((surah: number, ayah: number) => {
-    const key = `${surah}:${ayah}`;
-    skipNextMarkerPressRef.current = key;
-    claimReaderTap();
-    selectAyah(surah, ayah);
-  }, [selectAyah]);
+  const handleMarkerLongPress = useCallback(
+    (surah: number, ayah: number) => {
+      const key = `${surah}:${ayah}`;
+      skipNextMarkerPressRef.current = key;
+      claimReaderTap();
+      selectAyah(surah, ayah);
+    },
+    [selectAyah],
+  );
 
   // The similar-verse mark covers its ayah end marker and takes its presses, so the marker's own
   // long-press guard is not set: no marker press follows to skip.
-  const handleSimilarLongPress = useCallback((surah: number, ayah: number) => {
-    claimReaderTap();
-    selectAyah(surah, ayah);
-  }, [selectAyah]);
+  const handleSimilarLongPress = useCallback(
+    (surah: number, ayah: number) => {
+      claimReaderTap();
+      selectAyah(surah, ayah);
+    },
+    [selectAyah],
+  );
 
   const maxContentWidth = Math.max(0, width - sidePadding * 2);
   const lineWidthScale = mushafLineWidthScale(quranFontStyle);
@@ -812,9 +832,10 @@ function MushafPageContent({
       if (line.line_type === "basmallah") {
         const bismHeight = visualLineHeight * 0.85 + 8;
         // The bundled layout records the surah number on the preceding header.
-        const surah = line.surah_number ?? lineLayout.find(
-          (row) => row.line_type === "surah_name" && row.line_number === line.line_number - 1,
-        )?.surah_number;
+        const surah =
+          line.surah_number ??
+          lineLayout.find((row) => row.line_type === "surah_name" && row.line_number === line.line_number - 1)
+            ?.surah_number;
         return (
           <View
             key={`line-${line.line_number}-bism`}
@@ -874,13 +895,11 @@ function MushafPageContent({
                 highlightedWord.surah === identity.surah &&
                 highlightedWord.ayah === identity.ayah &&
                 highlightedWord.wordPos === identity.wordPos;
-              const isTargetAyah =
-                !highlightedWord &&
-                highlightedAyahKey === `${identity.surah}:${identity.ayah}`;
+              const isTargetAyah = !highlightedWord && highlightedAyahKey === `${identity.surah}:${identity.ayah}`;
               const hlColor = isSelectedAyah(identity.surah, identity.ayah)
                 ? "#0d9488"
-                : getWordHighlightColor(identity.surah, identity.ayah, identity.wordPos) ??
-                  getHighlightColor(identity.surah, identity.ayah);
+                : (getWordHighlightColor(identity.surah, identity.ayah, identity.wordPos) ??
+                  getHighlightColor(identity.surah, identity.ayah));
               const ayahStart = token.ayahStart;
               // A QCF2 token may contain extra pause marks or several words. Expose the entire
               // ayah once, only when all of its visual word positions are revealed.
@@ -911,9 +930,7 @@ function MushafPageContent({
             // Ayah end marker — opens ayah details modal
             if (identity && identity.isMarker) {
               if (!showAyahMarkers) return null;
-              const isTargetAyah =
-                !highlightedWord &&
-                highlightedAyahKey === `${identity.surah}:${identity.ayah}`;
+              const isTargetAyah = !highlightedWord && highlightedAyahKey === `${identity.surah}:${identity.ayah}`;
               const similarMarked = similarMarks.has(`${identity.surah}:${identity.ayah}`);
               return (
                 <Pressable
@@ -1098,16 +1115,16 @@ function MushafPageContent({
   }
 
   return (
-    <View style={{
-      alignItems: "center",
-      paddingHorizontal: sidePadding,
-      paddingTop,
-      paddingBottom,
-      opacity: fontVisible ? 1 : 0,
-    }}>
-      <View style={{ width: contentWidth }}>
-        {content}
-      </View>
+    <View
+      style={{
+        alignItems: "center",
+        paddingHorizontal: sidePadding,
+        paddingTop,
+        paddingBottom,
+        opacity: fontVisible ? 1 : 0,
+      }}
+    >
+      <View style={{ width: contentWidth }}>{content}</View>
     </View>
   );
 }
@@ -1127,7 +1144,10 @@ function PageFontRetry({ onRetry }: { onRetry: () => void }) {
         onPress={onRetry}
         className="rounded-full bg-primary-accent/10 dark:bg-primary-bright/10 px-4 py-2"
       >
-        <Text className="text-primary-accent dark:text-primary-bright" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }}>
+        <Text
+          className="text-primary-accent dark:text-primary-bright"
+          style={{ fontFamily: "Manrope_600SemiBold", fontSize: 14 }}
+        >
           {s.mushafPageRetry}
         </Text>
       </Pressable>

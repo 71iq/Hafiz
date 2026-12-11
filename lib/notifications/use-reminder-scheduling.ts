@@ -2,6 +2,7 @@ import { useNavigationContainerRef, usePathname, useRootNavigationState } from "
 import { useEffect, useState } from "react";
 import { AppState, Platform } from "react-native";
 import { installedAppVersion } from "@/lib/app-update/build-info";
+import { addFifo } from "@/lib/bounded-cache";
 import { refreshCopyPacks } from "@/lib/engagement/copy-packs-load";
 import { noteDeviceActive, type DevicePlatform } from "@/lib/engagement/devices";
 import { deviceClock } from "@/lib/notifications/clock";
@@ -150,11 +151,7 @@ const handledResponses = new Set<string>();
 function firstDelivery(response: ReminderResponse): boolean {
   const key = `${response.data.logId}:${response.action}`;
   if (handledResponses.has(key)) return false;
-  if (handledResponses.size >= MAX_HANDLED_RESPONSES) {
-    const oldest = handledResponses.values().next().value;
-    if (oldest !== undefined) handledResponses.delete(oldest);
-  }
-  handledResponses.add(key);
+  addFifo(handledResponses, key, MAX_HANDLED_RESPONSES);
   return true;
 }
 

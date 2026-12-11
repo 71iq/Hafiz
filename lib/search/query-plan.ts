@@ -1,3 +1,4 @@
+import { setFifo } from "@/lib/bounded-cache";
 import { normalizeReferenceInput, parseReference, type ReferenceParse } from "@/lib/search/reference";
 import { stripSearchDiacritics } from "@/lib/search/highlight";
 import type { SurahSearchFields } from "@/lib/search/surah-match";
@@ -43,11 +44,7 @@ export function planSearchQuery(raw: string, surahs: readonly SurahSearchFields[
     runSearch: runSearch && length >= MIN_SEARCH_CHARS,
     tooShort: !reference && length > 0 && length < MIN_SEARCH_CHARS,
   };
-  if (cache.size >= MAX_QUERY_PLAN_CACHE) {
-    const oldest = cache.keys().next().value;
-    if (oldest !== undefined) cache.delete(oldest);
-  }
-  cache.set(raw, plan);
+  setFifo(cache, raw, plan, MAX_QUERY_PLAN_CACHE);
   return plan;
 }
 

@@ -1,7 +1,7 @@
 // Auto-generated: QPC V4 Tajweed per-page font require map
 // Each require() returns an asset ID/URL loaded on demand by the shared font loader
 
-export const QPC_V4_TAJWEED_FONTS: Record<number, any> = {
+export const QPC_V4_TAJWEED_FONTS: Record<number, string | number> = {
   1: require("../../assets/fonts/QPC_V4_TAJWEED/p1.ttf"),
   2: require("../../assets/fonts/QPC_V4_TAJWEED/p2.ttf"),
   3: require("../../assets/fonts/QPC_V4_TAJWEED/p3.ttf"),

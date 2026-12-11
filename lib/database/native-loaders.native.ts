@@ -9,7 +9,7 @@ import type { TafsirSourceId } from "@/lib/tafsir/sources";
 
 // Native-only require map — these are stripped from the web bundle
 // because the loadData() web path uses fetch() instead.
-export const nativeRequires: Record<string, () => any> =
+export const nativeRequires: Record<string, () => Promise<unknown>> =
   Platform.OS !== "web"
     ? {
         "quran-data.json": () => readBundledJson(require("../../assets/native-data/quran-data.hafizdata")),
@@ -40,7 +40,7 @@ export const nativeRequires: Record<string, () => any> =
       }
     : {};
 
-export const nativeTafseerRequires: Record<number, () => any> =
+export const nativeTafseerRequires: Record<number, () => Promise<unknown> | null> =
   Platform.OS !== "web"
     ? Object.fromEntries(
         Array.from({ length: 114 }, (_, i) => i + 1).map((n) => [
@@ -53,14 +53,14 @@ export const nativeTafseerRequires: Record<number, () => any> =
       )
     : {};
 
-export const nativeTahrirTanwirRequires: Record<number, () => any> =
+export const nativeTahrirTanwirRequires: Record<number, () => Promise<unknown> | null> =
   Platform.OS !== "web"
     ? Object.fromEntries(
         Array.from({ length: 114 }, (_, i) => i + 1).map((n) => [n, () => tahrirTanwirRequireStatic(n)]),
       )
     : {};
 
-export const nativeQurtubiRequires: Record<number, () => any> =
+export const nativeQurtubiRequires: Record<number, () => Promise<unknown>> =
   Platform.OS !== "web"
     ? {
         1: () => readBundledJson(require("../../assets/native-data/tafsir-sources/qurtubi/1.hafizdata")),
@@ -180,7 +180,7 @@ export const nativeQurtubiRequires: Record<number, () => any> =
       }
     : {};
 
-export const nativeKashshafRequires: Record<number, () => any> =
+export const nativeKashshafRequires: Record<number, () => Promise<unknown>> =
   Platform.OS !== "web"
     ? {
         1: () => readBundledJson(require("../../assets/native-data/tafsir-sources/kashshaf/1.hafizdata")),
@@ -300,7 +300,7 @@ export const nativeKashshafRequires: Record<number, () => any> =
       }
     : {};
 
-export const nativeAlusiRequires: Record<number, () => any> =
+export const nativeAlusiRequires: Record<number, () => Promise<unknown>> =
   Platform.OS !== "web"
     ? {
         1: () => readBundledJson(require("../../assets/native-data/tafsir-sources/alusi/1.hafizdata")),
@@ -420,7 +420,7 @@ export const nativeAlusiRequires: Record<number, () => any> =
       }
     : {};
 
-export const nativeNazamDurarRequires: Record<number, () => any> =
+export const nativeNazamDurarRequires: Record<number, () => Promise<unknown>> =
   Platform.OS !== "web"
     ? {
         1: () => readBundledJson(require("../../assets/native-data/tafsir-sources/nazam-durar/1.hafizdata")),
@@ -540,7 +540,7 @@ export const nativeNazamDurarRequires: Record<number, () => any> =
       }
     : {};
 
-export const nativeRaziRequires: Record<number, () => any> =
+export const nativeRaziRequires: Record<number, () => Promise<unknown>> =
   Platform.OS !== "web"
     ? {
         1: () => readBundledJson(require("../../assets/native-data/tafsir-sources/razi/1.hafizdata")),
@@ -660,7 +660,7 @@ export const nativeRaziRequires: Record<number, () => any> =
       }
     : {};
 
-export const nativeJalalaynRequires: Record<number, () => any> =
+export const nativeJalalaynRequires: Record<number, () => Promise<unknown>> =
   Platform.OS !== "web"
     ? {
         1: () => readBundledJson(require("../../assets/native-data/tafsir-sources/jalalayn/1.hafizdata")),
@@ -780,7 +780,7 @@ export const nativeJalalaynRequires: Record<number, () => any> =
       }
     : {};
 
-export const nativeJalalaynEnRequires: Record<number, () => any> =
+export const nativeJalalaynEnRequires: Record<number, () => Promise<unknown>> =
   Platform.OS !== "web"
     ? {
         1: () => readBundledJson(require("../../assets/native-data/tafsir-sources/jalalayn-en/1.hafizdata")),
@@ -900,14 +900,14 @@ export const nativeJalalaynEnRequires: Record<number, () => any> =
       }
     : {};
 
-export const nativeAlBahrAlMadidRequires: Record<number, () => any> =
+export const nativeAlBahrAlMadidRequires: Record<number, () => Promise<unknown> | null> =
   Platform.OS !== "web"
     ? Object.fromEntries(
         Array.from({ length: 114 }, (_, i) => i + 1).map((n) => [n, () => alBahrAlMadidRequireStatic(n)]),
       )
     : {};
 
-function tafseerRequireStatic(n: number): any {
+function tafseerRequireStatic(n: number): Promise<unknown> | null {
   // Metro bundler requires static string literals for require() calls.
   // This function is only called on native, never on web.
   switch (n) {
@@ -1144,7 +1144,7 @@ function tafseerRequireStatic(n: number): any {
   }
 }
 
-function tahrirTanwirRequireStatic(n: number): any {
+function tahrirTanwirRequireStatic(n: number): Promise<unknown> | null {
   switch (n) {
     case 1:
       return readBundledJson(require("../../assets/native-data/tafsir-sources/tahrir-tanwir/1.hafizdata"));
@@ -1379,7 +1379,7 @@ function tahrirTanwirRequireStatic(n: number): any {
   }
 }
 
-function alBahrAlMadidRequireStatic(n: number): any {
+function alBahrAlMadidRequireStatic(n: number): Promise<unknown> | null {
   switch (n) {
     case 1:
       return readBundledJson(require("../../assets/native-data/tafsir-sources/al-bahr-al-madid/1.hafizdata"));
@@ -1614,7 +1614,10 @@ function alBahrAlMadidRequireStatic(n: number): any {
   }
 }
 
-export function nativeTafsirSourceLoader(source: TafsirSourceId, surahNumber: number): (() => any) | null {
+export function nativeTafsirSourceLoader(
+  source: TafsirSourceId,
+  surahNumber: number,
+): (() => Promise<unknown> | null) | null {
   if (source === "tahrir-tanwir") return nativeTahrirTanwirRequires[surahNumber] ?? null;
   if (source === "qurtubi") return nativeQurtubiRequires[surahNumber] ?? null;
   if (source === "kashshaf") return nativeKashshafRequires[surahNumber] ?? null;

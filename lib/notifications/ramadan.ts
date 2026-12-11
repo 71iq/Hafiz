@@ -1,3 +1,4 @@
+import { getLru, setLru } from "@/lib/bounded-cache";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
 import { MAX_HIJRI_OFFSET } from "@/lib/habit/settings";
 
@@ -34,13 +35,8 @@ export function resetHijriCalendarForTests(): void {
  * Callers skip Ramadan behavior in that case (NOT-10) instead of guessing.
  */
 export function hijriDateOf(date: LocalDate): HijriDate | null {
-  if (hijriCache.has(date)) {
-    const hit = hijriCache.get(date) ?? null;
-    // Refresh LRU order.
-    hijriCache.delete(date);
-    hijriCache.set(date, hit);
-    return hit;
-  }
+  const cached = getLru(hijriCache, date);
+  if (cached !== undefined) return cached;
   const format = umalquraFormatter();
   if (!format) return null;
   try {
@@ -49,11 +45,7 @@ export function hijriDateOf(date: LocalDate): HijriDate | null {
     const result = { year: read("year"), month: read("month"), day: read("day") };
     const value =
       Number.isInteger(result.year) && Number.isInteger(result.month) && Number.isInteger(result.day) ? result : null;
-    if (hijriCache.size >= MAX_HIJRI_CACHE) {
-      const oldest = hijriCache.keys().next().value;
-      if (oldest !== undefined) hijriCache.delete(oldest);
-    }
-    hijriCache.set(date, value);
+    setLru(hijriCache, date, value, MAX_HIJRI_CACHE);
     return value;
   } catch {
     return null;
