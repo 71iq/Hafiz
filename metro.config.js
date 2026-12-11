@@ -119,14 +119,12 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   return context.resolveRequest(context, moduleName, platform);
 };
 
-// In production exports, react-native-css-interop otherwise runs Tailwind twice per entry (virtual
-// module + filesystem write) and once more for the SSR server bundle (3x total). Using
-// forceWriteFileSystem in production and coalescing concurrent non-dev getTransformOptions calls per
-// platform compiles Tailwind exactly once with identical output.
+// Coalescing concurrent non-dev getTransformOptions calls per platform avoids redundant Tailwind
+// builds during static web exports while keeping react-native-css-interop's Metro FileSystem patch
+// active for fresh CI installs where `.cache/web.css` does not yet exist.
 const nativeWindConfig = withNativeWind(config, {
   input: "./global.css",
   inlineRem: 16,
-  forceWriteFileSystem: isProduction,
 });
 
 if (typeof nativeWindConfig.transformer?.getTransformOptions === "function") {
