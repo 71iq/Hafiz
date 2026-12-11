@@ -33,8 +33,83 @@ export type DuePage = Readonly<{
   pages: number;
 }>;
 
-/** GR2-03: the later dates' lists from the last read, under the key of the inputs that made them. */
+/** GR2-03: the later dates' lists from the last read, under a compact fingerprint of the inputs that made them. */
 let laterLists: { key: string; lists: Map<LocalDate, number[]> } | null = null;
+
+/**
+ * Compact 128-bit streaming fingerprint over JSON-serializable values so we never allocate or
+ * retain a ~300 KB JSON.stringify string for all 604 page cards across replans.
+ */
+function fingerprintDuePages(
+  zone: string,
+  plan: unknown,
+  minutes: unknown,
+  today: LocalDate,
+  cards: readonly { row: unknown; history: unknown }[],
+): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  let h3 = 0x9e3779b1;
+  let h4 = 0x85ebca77;
+  let len = 0;
+
+  const mix = (code: number) => {
+    len += 1;
+    h1 = Math.imul(h1 ^ code, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ (code + 0x9e3779b9), 0x85ebca6b) >>> 0;
+    h3 = Math.imul((h3 + code) ^ (h3 >>> 13), 0xc2b2ae35) >>> 0;
+    h4 = Math.imul(h4 ^ ((code << 5) | (code >>> 27)), 0x27d4eb2d) >>> 0;
+  };
+  const feedStr = (s: string) => {
+    mix(0x73);
+    mix(s.length);
+    for (let i = 0; i < s.length; i += 1) mix(s.charCodeAt(i));
+  };
+  const feed = (v: unknown): void => {
+    if (v === null) {
+      mix(0x6e);
+      return;
+    }
+    if (v === undefined) {
+      mix(0x75);
+      return;
+    }
+    const t = typeof v;
+    if (t === "string") {
+      feedStr(v as string);
+    } else if (t === "number") {
+      mix(0x64);
+      feedStr(String(v));
+    } else if (t === "boolean") {
+      mix(v ? 0x74 : 0x66);
+    } else if (Array.isArray(v)) {
+      mix(0x5b);
+      mix(v.length);
+      for (let i = 0; i < v.length; i += 1) feed(v[i]);
+      mix(0x5d);
+    } else if (t === "object") {
+      mix(0x7b);
+      const obj = v as Record<string, unknown>;
+      for (const k in obj) {
+        if (Object.prototype.hasOwnProperty.call(obj, k)) {
+          feedStr(k);
+          feed(obj[k]);
+        }
+      }
+      mix(0x7d);
+    }
+  };
+  feedStr(zone);
+  feed(plan);
+  feed(minutes);
+  feedStr(today);
+  mix(cards.length);
+  for (let i = 0; i < cards.length; i += 1) {
+    feed(cards[i].row);
+    feed(cards[i].history);
+  }
+  return `${len}:${h1.toString(36)}-${h2.toString(36)}-${h3.toString(36)}-${h4.toString(36)}`;
+}
 
 export async function readDuePages(
   db: DatabaseExecutor,
@@ -53,8 +128,8 @@ export async function readDuePages(
   ]);
   if (cards.length === 0) return result;
   const lists = new Map<LocalDate, number[]>();
-  // The time zone sets each date's midnight, the instant its recall is read at.
-  const key = JSON.stringify([deviceZoneKey(), plan, minutes, today, cards.map((card) => [card.row, card.history])]);
+  // Feed cards directly to avoid allocating 604 temporary [row, history] wrapper arrays.
+  const key = fingerprintDuePages(deviceZoneKey(), plan, minutes, today, cards);
   if (laterLists?.key !== key) laterLists = { key, lists: new Map() };
   const kept = laterLists.lists;
   for (const date of wanted) {
@@ -72,7 +147,10 @@ export async function readDuePages(
     if (date === today && listed.length > 0) {
       // As in loadTodayWird: a listed page whose card is no longer live (suspended, or deleted on
       // another device) leaves the list, and so does a page already reviewed today.
-      const open = new Set(pages.filter((page) => !page.reviewedToday).map((page) => page.page));
+      const open = new Set<number>();
+      for (let i = 0; i < pages.length; i += 1) {
+        if (!pages[i].reviewedToday) open.add(pages[i].page);
+      }
       list = listed.filter((page) => open.has(page));
     } else {
       const daily = buildDailyPlan({
@@ -83,7 +161,10 @@ export async function readDuePages(
         minutesPerNewPage: minutes.newPage,
         minutesPerReviewPage: minutes.reviewPage,
       });
-      list = daily.review.filter((page) => !page.reviewedToday).map((page) => page.page);
+      list = [];
+      for (let i = 0; i < daily.review.length; i += 1) {
+        if (!daily.review[i].reviewedToday) list.push(daily.review[i].page);
+      }
     }
     if (date !== today) kept.set(date, list);
     if (list.length > 0) lists.set(date, list);

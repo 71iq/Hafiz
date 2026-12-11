@@ -90,19 +90,51 @@ function readMemorized(db: DatabaseExecutor): void {
     });
 }
 
+const MAX_CACHED_SIMILAR_PAGES = 48;
+
+function withBoundedPage(
+  current: ReadonlyMap<number, readonly SimilarGroup[]>,
+  page: number,
+  groups: readonly SimilarGroup[],
+): Map<number, readonly SimilarGroup[]> {
+  const next = new Map(current);
+  next.delete(page);
+  next.set(page, groups);
+  while (next.size > MAX_CACHED_SIMILAR_PAGES) {
+    const oldest = next.keys().next().value;
+    if (oldest === undefined) break;
+    next.delete(oldest);
+  }
+  return next;
+}
+
 function readPage(db: DatabaseExecutor, page: number): void {
-  if (store.pages.has(page) || store.failedPages.has(page) || pagesInFlight.has(page)) return;
+  if (store.pages.has(page)) {
+    // Refresh LRU order in-place when revisiting a cached page without rebroadcasting.
+    const existing = store.pages.get(page)!;
+    const mutable = store.pages as Map<number, readonly SimilarGroup[]>;
+    mutable.delete(page);
+    mutable.set(page, existing);
+    return;
+  }
+  if (store.failedPages.has(page) || pagesInFlight.has(page)) return;
   const load = generation;
   pagesInFlight.add(page);
   similarGroupsOnPages(db, [page])
     .then((groups) => {
       if (load !== generation) return;
-      publish({ pages: new Map(store.pages).set(page, groups) });
+      publish({ pages: withBoundedPage(store.pages, page, groups) });
     })
     .catch((error: unknown) => {
       if (load !== generation) return;
       console.warn(`[SimilarMarkers] Similar verses failed to load for page ${page}:`, error);
-      publish({ failedPages: new Set(store.failedPages).add(page) });
+      const nextFailed = new Set(store.failedPages);
+      nextFailed.add(page);
+      if (nextFailed.size > MAX_CACHED_SIMILAR_PAGES) {
+        const oldest = nextFailed.values().next().value;
+        if (oldest !== undefined) nextFailed.delete(oldest);
+      }
+      publish({ failedPages: nextFailed });
     })
     .finally(() => {
       if (load === generation) pagesInFlight.delete(page);
@@ -158,7 +190,9 @@ function similarMarksOf(groups: readonly SimilarGroup[], memorized: ReadonlySet<
   const marks = new Map<string, SimilarGroup[]>();
   for (const group of withMemorizedSiblings(groups, memorized)) {
     const key = `${group.self.surah}:${group.self.ayah}`;
-    marks.set(key, [...(marks.get(key) ?? []), group]);
+    const list = marks.get(key);
+    if (list) list.push(group);
+    else marks.set(key, [group]);
   }
   return marks;
 }

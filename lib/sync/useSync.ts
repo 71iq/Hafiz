@@ -51,7 +51,16 @@ const MANUAL: SyncMode = { kind: "manual" };
 export type SyncFailure = "offline" | "partial" | "failed";
 
 // The last complete sync per account in this process, so a remounted view keeps it.
+const MAX_SYNCED_USERS = 32;
 const lastSyncedAtByUser = new Map<string, string>();
+
+function setLastSyncedAtForUser(userId: string, value: string): void {
+  if (!lastSyncedAtByUser.has(userId) && lastSyncedAtByUser.size >= MAX_SYNCED_USERS) {
+    const oldest = lastSyncedAtByUser.keys().next().value;
+    if (oldest !== undefined) lastSyncedAtByUser.delete(oldest);
+  }
+  lastSyncedAtByUser.set(userId, value);
+}
 
 /** Pending writes the status may report. Quran Foundation rows stay stored but count only while its gate is on. */
 async function readPendingCount(db: Parameters<typeof getPendingSyncCount>[0]): Promise<number> {
@@ -352,7 +361,7 @@ export function useSync() {
           return;
         }
         const finishedAt = new Date().toISOString();
-        lastSyncedAtByUser.set(userId, finishedAt);
+        setLastSyncedAtForUser(userId, finishedAt);
         setLastSyncedAt(finishedAt);
         const timer = setTimeout(() => {
           if (idleTimer.current !== timer) return;
@@ -463,20 +472,38 @@ export function useSync() {
     };
   }, [userId, scheduleLocalChangeSync]);
 
+  // Run the periodic sync timer only while foregrounded to avoid idle background wakeups.
   useEffect(() => {
-    if (!userId) return;
-    const interval = setInterval(() => {
-      if (AppState.currentState === "active") void doSync();
-    }, PERIODIC_SYNC_INTERVAL_MS);
-    return () => clearInterval(interval);
-  }, [userId, doSync]);
-
-  useEffect(() => {
+    let interval: ReturnType<typeof setInterval> | null = null;
+    const stopPeriodic = () => {
+      if (interval !== null) clearInterval(interval);
+      interval = null;
+    };
+    const startPeriodic = () => {
+      if (!userId || interval !== null) return;
+      interval = setInterval(() => {
+        if (AppState.currentState === "active") void doSync();
+      }, PERIODIC_SYNC_INTERVAL_MS);
+    };
+    if (userId && AppState.currentState !== "background" && AppState.currentState !== "inactive") {
+      startPeriodic();
+    }
     const sub = AppState.addEventListener("change", (nextState: AppStateStatus) => {
-      if (nextState === "active" || nextState === "background") void doSync();
+      if (nextState === "active") {
+        startPeriodic();
+        void doSync();
+      } else if (nextState === "background") {
+        if (AppState.currentState !== "active") stopPeriodic();
+        void doSync();
+      } else if (AppState.currentState !== "active") {
+        stopPeriodic();
+      }
     });
-    return () => sub.remove();
-  }, [doSync]);
+    return () => {
+      stopPeriodic();
+      sub.remove();
+    };
+  }, [userId, doSync]);
 
   useEffect(() => {
     let active = true;
@@ -550,7 +577,7 @@ export function useSync() {
       const value = row?.value;
       if (!value || Number.isNaN(Date.parse(value)) || Date.parse(value) <= 0) return;
       if (!active || !isAuthCurrent() || lastSyncedAtByUser.has(userId)) return;
-      lastSyncedAtByUser.set(userId, value);
+      setLastSyncedAtForUser(userId, value);
       setLastSyncedAt(value);
     })().catch(() => {});
     return () => {

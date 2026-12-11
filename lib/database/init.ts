@@ -62,6 +62,11 @@ const loadData = (filename: string) =>
     Platform.OS === "web" ? (await fetch(`/data/${name}`)).json() : loadNativeData(name),
   );
 
+/** Drops a pre-warmed JSON promise once its final importer finishes so peak import heap stays bounded. */
+function releaseData(filename: string): void {
+  loadCache.delete(filename);
+}
+
 const loadTafseerFile = (surahNumber: number) =>
   cachedLoad(tafseerCache, surahNumber, async (num) =>
     Platform.OS === "web" ? (await fetch(`/data/tafseer/${num}.json`)).json() : loadNativeTafseer(num),
@@ -322,6 +327,7 @@ async function importSurahs(db: AppDatabase, onProgress: ProgressCallback): Prom
 
 async function importSurahInfo(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
   const data = await loadData("surah-info.json");
+  releaseData("surah-info.json");
   if (!Array.isArray(data)) throw new Error("Invalid surah-info.json");
   await importTableRows(db, onProgress, {
     step: "Surah Information",
@@ -342,6 +348,7 @@ async function importSurahInfo(db: AppDatabase, onProgress: ProgressCallback): P
 
 async function importQuranText(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
   const [quranData, qcf2Data] = await Promise.all([loadData("quran-data.json"), loadData("quran-qcf2.json")]);
+  releaseData("quran-qcf2.json");
   const texts = quranData.tables.quran_text;
   const qcf2Map = new Map<string, { code_v2: string; v2_page: number }>(
     qcf2Data.map((v: any) => [v.verse_key, { code_v2: v.code_v2, v2_page: v.v2_page }]),
@@ -389,6 +396,8 @@ async function importJuzAndHizb(db: AppDatabase, onProgress: ProgressCallback): 
 
 async function importWordRoots(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
   const roots = (await loadData("quran-data.json")).tables.word_roots;
+  // Final consumer of quran-data.json — release the ~8 MB parsed payload immediately.
+  releaseData("quran-data.json");
   await importTableRows(db, onProgress, {
     step: "Word Roots",
     current: 4,
@@ -402,6 +411,7 @@ async function importWordRoots(db: AppDatabase, onProgress: ProgressCallback): P
 async function importTafseer(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
   // Fetch all 114 files in parallel instead of sequentially.
   const tafseerResults = await Promise.all(Array.from({ length: 114 }, (_, i) => loadTafseerFile(i + 1)));
+  tafseerCache.clear();
   const rows = tafseerResults.flatMap((data, idx) =>
     (data.ayahs || data).map((entry: any) => [entry.surah ?? idx + 1, entry.ayah, "muyassar", entry.text]),
   );
@@ -417,6 +427,7 @@ async function importTafseer(db: AppDatabase, onProgress: ProgressCallback): Pro
 
 async function importZilal(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
   const data = (await loadData("zilal.json")).data;
+  releaseData("zilal.json");
   const rows: any[][] = [];
   for (const surahNum of Object.keys(data)) {
     const ayahs = data[surahNum]?.ayahs;
@@ -449,7 +460,7 @@ function isUnknownArray(value: unknown): value is unknown[] {
 async function loadSurahRowTafsirSourceCandidate(source: TafsirSourceConfig): Promise<TafsirSourceCandidateRow[]> {
   console.log("[Import] Staging tafseer (" + source.id + ") from 114 surah files...");
 
-  const rowsByCoordinate = new Map<string, TafsirSourceCandidateRow>();
+  const rowsByCoordinate = new Map<number, TafsirSourceCandidateRow>();
   for (let surahNumber = 1; surahNumber <= 114; surahNumber++) {
     const data: unknown = await doLoadTafsirSourceFile(source.id, surahNumber);
     if (!isUnknownArray(data)) continue;
@@ -471,11 +482,13 @@ async function loadSurahRowTafsirSourceCandidate(source: TafsirSourceConfig): Pr
       const cleanText = stripHtml(String(text ?? ""));
       if (cleanText.length === 0) continue;
       const candidateRow: TafsirSourceCandidateRow = [surah, ayah, source.id, cleanText];
-      rowsByCoordinate.set(String(surah) + ":" + String(ayah), candidateRow);
+      rowsByCoordinate.set(surah * 1000 + ayah, candidateRow);
     }
   }
 
-  return [...rowsByCoordinate.values()];
+  const result = Array.from(rowsByCoordinate.values());
+  rowsByCoordinate.clear();
+  return result;
 }
 
 export async function ensureTafsirSourceImported(db: AppDatabase, sourceId: TafsirSourceId): Promise<void> {
@@ -506,6 +519,7 @@ export async function ensureTafsirSourceImported(db: AppDatabase, sourceId: Tafs
 
 async function importTranslations(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
   const translationData = await loadData("translation-sahih.json");
+  releaseData("translation-sahih.json");
   const rows = translationData.flatMap((surah: any) => surah.verses.map((v: any) => [surah.id, v.id, v.translation]));
   await importTableRows(db, onProgress, {
     step: "Translations",
@@ -519,6 +533,7 @@ async function importTranslations(db: AppDatabase, onProgress: ProgressCallback)
 
 async function importPageMap(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
   const pageMapData = await loadData("page-map.json");
+  releaseData("page-map.json");
   await importTableRows(db, onProgress, {
     step: "Page Map",
     current: 9,
@@ -531,6 +546,7 @@ async function importPageMap(db: AppDatabase, onProgress: ProgressCallback): Pro
 
 async function importWordTranslations(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
   const wbwData = await loadData("wbw/wbw.json");
+  releaseData("wbw/wbw.json");
   await importTableRows(db, onProgress, {
     step: "Word-by-Word",
     current: 10,
@@ -543,6 +559,7 @@ async function importWordTranslations(db: AppDatabase, onProgress: ProgressCallb
 
 async function importWordIrab(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
   const masaqData = await loadData("masaq/masaq-aggregated.json");
+  releaseData("masaq/masaq-aggregated.json");
   await importTableRows(db, onProgress, {
     step: "Grammar (إعراب)",
     current: 11,
@@ -565,6 +582,7 @@ async function importWordIrab(db: AppDatabase, onProgress: ProgressCallback): Pr
 
 async function importPageLines(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
   const pageLinesData = await loadData("layout/page-lines.json");
+  releaseData("layout/page-lines.json");
   await importTableRows(db, onProgress, {
     step: "Page Layout",
     current: 13,
@@ -585,6 +603,7 @@ async function importPageLines(db: AppDatabase, onProgress: ProgressCallback): P
 
 async function importTajweed(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
   const tajweedData = await loadData("tajweed.json");
+  releaseData("tajweed.json");
   const rows = tajweedData.flatMap((ayah: any) =>
     (ayah.annotations ?? []).map((ann: any) => [ayah.surah, ayah.ayah, ann.rule, ann.start, ann.end]),
   );
@@ -600,10 +619,15 @@ async function importTajweed(db: AppDatabase, onProgress: ProgressCallback): Pro
 
 // ─── New tab dataset importers ───────────────────────────────
 
-async function importWordMeaningsAr(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
+async function importWordMeaningsAr(
+  db: AppDatabase,
+  onProgress: ProgressCallback,
+  sharedCanonicalByAyah?: Map<string, CanonicalWord[]>,
+): Promise<void> {
   const data = await loadData("wbw-arabic-meanings.json");
+  releaseData("wbw-arabic-meanings.json");
   if (!Array.isArray(data)) return;
-  const canonicalByAyah = await loadCanonicalWordsByAyah(db);
+  const canonicalByAyah = sharedCanonicalByAyah ?? (await loadCanonicalWordsByAyah(db));
   await importTableRows(db, onProgress, {
     step: "Arabic Meanings",
     current: 14,
@@ -620,10 +644,15 @@ async function importWordMeaningsAr(db: AppDatabase, onProgress: ProgressCallbac
   });
 }
 
-async function importWordIrabDaas(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
+async function importWordIrabDaas(
+  db: AppDatabase,
+  onProgress: ProgressCallback,
+  sharedCanonicalByAyah?: Map<string, CanonicalWord[]>,
+): Promise<void> {
   const data = await loadData("irab-per-word.json");
+  releaseData("irab-per-word.json");
   if (!Array.isArray(data)) return;
-  const canonicalByAyah = await loadCanonicalWordsByAyah(db);
+  const canonicalByAyah = sharedCanonicalByAyah ?? (await loadCanonicalWordsByAyah(db));
   await importTableRows(db, onProgress, {
     step: "Da'as Iʿrab",
     current: 15,
@@ -654,6 +683,7 @@ async function importTajweedRulesLocale(
   },
 ): Promise<void> {
   const data = await loadData(spec.file);
+  releaseData(spec.file);
   if (!data || typeof data !== "object") return;
   const keys = Object.keys(data).filter((k) => !k.startsWith("_"));
   await importTableRows(db, onProgress, {
@@ -688,6 +718,7 @@ const importTajweedRulesEn = (db: AppDatabase, onProgress: ProgressCallback) =>
 
 async function importQiraatEncyclopedia(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
   const data = await loadData("al-qira-at-al-mawsoo-ah-al-qur-aniyyah.json");
+  releaseData("al-qira-at-al-mawsoo-ah-al-qur-aniyyah.json");
   if (!data || typeof data !== "object") return;
   onProgress({ step: "Qiraʾat", current: 18, total: TOTAL_STEPS, detail: "…" });
   console.log(`[Import] Building qiraat_encyclopedia rows...`);
@@ -746,6 +777,7 @@ async function importQiraatEncyclopedia(db: AppDatabase, onProgress: ProgressCal
 
 async function importAsbabAlNuzul(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
   const data = await loadData("asbab-al-nuzul.json");
+  releaseData("asbab-al-nuzul.json");
   if (!data || typeof data !== "object" || data.schema_version !== "1.0") {
     throw new Error("Unsupported asbab_al_nuzul schema_version");
   }
@@ -787,6 +819,7 @@ async function importReflectionJourneyLevels(db: AppDatabase, onProgress: Progre
     readSetting(db, "reflection_journey_content_fingerprint"),
     db.getFirstAsync<{ count: number }>("SELECT COUNT(*) as count FROM reflection_journey_levels"),
   ]);
+  releaseData("reflection-journey.json");
 
   const ayahCountIndex = buildAyahCountIndex({ surahs: surahRows });
   const parsed = loadAndValidateReflectionJourneySeed(seedData, ayahCountIndex);
@@ -882,7 +915,14 @@ async function runNewTabImports(db: AppDatabase, onProgress: ProgressCallback): 
   const importIfEmpty = async (table: string, fn: () => Promise<void>) => {
     if ((await safeCount(table)) === 0) await safeImport(table, fn);
   };
-  await importIfEmpty("word_meanings_ar", () => importWordMeaningsAr(db, onProgress));
+  let sharedCanonicalByAyah: Map<string, CanonicalWord[]> | undefined;
+  const getCanonicalByAyah = async () => {
+    sharedCanonicalByAyah ??= await loadCanonicalWordsByAyah(db);
+    return sharedCanonicalByAyah;
+  };
+  await importIfEmpty("word_meanings_ar", async () =>
+    importWordMeaningsAr(db, onProgress, await getCanonicalByAyah()),
+  );
 
   // Detect old Da'as data. Earlier imports copied source positions directly,
   // so grouped Fatiha rows made 1:2 word 1 point at "اسْمَ" instead of
@@ -903,7 +943,11 @@ async function runNewTabImports(db: AppDatabase, onProgress: ProgressCallback): 
       await db.execAsync("DELETE FROM word_irab_daas");
     }
   }
-  await importIfEmpty("word_irab_daas", () => importWordIrabDaas(db, onProgress));
+  await importIfEmpty("word_irab_daas", async () =>
+    importWordIrabDaas(db, onProgress, await getCanonicalByAyah()),
+  );
+  // Release the 77k-word lookup map as soon as both canonical-word importers finish.
+  sharedCanonicalByAyah = undefined;
   await importIfEmpty("tajweed_rules_ar", () => importTajweedRulesAr(db, onProgress));
   await importIfEmpty("tajweed_rules_en", () => importTajweedRulesEn(db, onProgress));
   await importIfEmpty("qiraat_encyclopedia", () => importQiraatEncyclopedia(db, onProgress));
@@ -911,7 +955,11 @@ async function runNewTabImports(db: AppDatabase, onProgress: ProgressCallback): 
   // The similar-verse rows come only from the generated rows file, never the raw NourQuran JSON,
   // whose passages are not aligned with the Quran text (lib/database/mutashabihat-rows.ts).
   await safeImport("mutashabihat", async () => {
-    const refresh = await refreshMutashabihatRows(db, () => loadData(MUTASHABIHAT_ROWS_FILE));
+    const refresh = await refreshMutashabihatRows(db, async () => {
+      const rows = await loadData(MUTASHABIHAT_ROWS_FILE);
+      releaseData(MUTASHABIHAT_ROWS_FILE);
+      return rows;
+    });
     if (refresh.replaced || refresh.retiredCards.length > 0) {
       console.log(
         `[Import] similar-verse rows ${refresh.replaced ? "refreshed" : "current"}; ${refresh.retiredCards.length} cards of retired slots deleted`,
@@ -965,6 +1013,15 @@ async function ensureQfUserSyncSchema(db: DatabaseExecutor, columns: TableColumn
 // ─── Main initialization ─────────────────────────────────────
 
 export async function initializeDatabase(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
+  try {
+    await runInitializeDatabase(db, onProgress);
+  } finally {
+    // Always free import caches even if an import step throws partway through.
+    clearImportCaches();
+  }
+}
+
+async function runInitializeDatabase(db: AppDatabase, onProgress: ProgressCallback): Promise<void> {
   console.log("[Import] Creating schema...");
   await createSchema(db);
   // One read of every table's columns replaces a probe query per column on each start.

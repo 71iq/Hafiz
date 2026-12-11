@@ -64,6 +64,7 @@ function parseSent(value: string | undefined): SentRecord | null {
 }
 
 /** Membership the app itself read on a local date (Board tab or privacy settings), per account. */
+const MAX_NOTED_ACCOUNTS = 32;
 const noted = new Map<string, Readonly<{ date: string; joined: boolean }>>();
 
 /**
@@ -74,6 +75,10 @@ const noted = new Map<string, Readonly<{ date: string; joined: boolean }>>();
 export function noteBoardMembership(userId: string, joined: boolean, now: Date = new Date()): boolean {
   const date = localDateOf(now);
   const previous = noted.get(userId);
+  if (!previous && noted.size >= MAX_NOTED_ACCOUNTS) {
+    const oldest = noted.keys().next().value;
+    if (oldest !== undefined) noted.delete(oldest);
+  }
   noted.set(userId, { date, joined });
   return joined && !(previous?.date === date && previous.joined);
 }

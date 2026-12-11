@@ -144,18 +144,17 @@ async function buildLemmaIndex(db: DatabaseExecutor): Promise<LemmaIndex> {
       WHERE wr.lemma IS NOT NULL AND wr.lemma <> ''
       ORDER BY wr.surah, wr.ayah, wr.word_pos`,
   );
-  const ayat = new Map(
-    (
-      await db.getAllAsync<{ surah: number; ayah: number; uthmani: string; qcf2: string }>(
-        "SELECT surah, ayah, text_uthmani AS uthmani, text_qcf2 AS qcf2 FROM quran_text",
-      )
-    ).map((row) => [`${row.surah}:${row.ayah}`, row]),
-  );
+  const ayat = new Map<number, { uthmani: string; qcf2: string }>();
+  for (const row of await db.getAllAsync<{ surah: number; ayah: number; uthmani: string; qcf2: string }>(
+    "SELECT surah, ayah, text_uthmani AS uthmani, text_qcf2 AS qcf2 FROM quran_text",
+  )) {
+    ayat.set(row.surah * 1000 + row.ayah, row);
+  }
   // Rows come in mushaf order, so each ayah's highlighted words are worked out once.
-  let shownKey = "";
+  let shownKey = -1;
   let shown: string[] = [];
   const shownAt = (surah: number, ayah: number, pos: number): string => {
-    const key = `${surah}:${ayah}`;
+    const key = surah * 1000 + ayah;
     if (key !== shownKey) {
       const row = ayat.get(key);
       shownKey = key;
@@ -163,50 +162,52 @@ async function buildLemmaIndex(db: DatabaseExecutor): Promise<LemmaIndex> {
     }
     return shown[pos - 1] ?? "";
   };
-  type Draft = {
+  type MutableLemmaEntry = {
     key: string;
     lemma: string;
     root: string;
     occurrences: number;
-    first: number;
-    ar: WordPosition[];
-    en: WordPosition[];
+    band: LemmaEntry["band"];
+    positions: { ar: WordPosition[]; en: WordPosition[] };
   };
-  const drafts = new Map<string, Draft>();
-  const draftAt = new Map<string, Draft>();
-  rows.forEach((row, order) => {
+  const drafts = new Map<string, { first: number; entry: MutableLemmaEntry }>();
+  const lemmaAt = new Map<string, LemmaEntry>();
+  for (let order = 0; order < rows.length; order++) {
+    const row = rows[order];
     const root = row.root ?? "";
     const key = `${row.lemma}|${root}`;
     let draft = drafts.get(key);
     if (!draft) {
-      draft = { key, lemma: row.lemma, root, occurrences: 0, first: order, ar: [], en: [] };
+      const entry: MutableLemmaEntry = {
+        key,
+        lemma: row.lemma,
+        root,
+        occurrences: 0,
+        band: 5,
+        positions: { ar: [], en: [] },
+      };
+      draft = { first: order, entry };
       drafts.set(key, draft);
     }
-    draft.occurrences += 1;
+    const entry = draft.entry;
+    entry.occurrences += 1;
     const position = { surah: row.surah, ayah: row.ayah, pos: row.pos };
-    draftAt.set(positionKey(row.surah, row.ayah, row.pos), draft);
+    lemmaAt.set(positionKey(row.surah, row.ayah, row.pos), entry);
     const word = shownAt(row.surah, row.ayah, row.pos);
-    if (!holdsStem(word, row.stem)) return;
-    draft.en.push(position);
+    if (!holdsStem(word, row.stem)) continue;
+    entry.positions.en.push(position);
     const oneWord = !!row.arWord && row.arWord.trim().split(/\s+/).length === 1 && !!row.arMeaning?.trim();
-    if (oneWord && sameWord(word, row.arWord!)) draft.ar.push(position);
-  });
-
-  const entries = new Map<Draft, LemmaEntry>();
-  for (const draft of drafts.values()) {
-    entries.set(draft, {
-      key: draft.key,
-      lemma: draft.lemma,
-      root: draft.root,
-      occurrences: draft.occurrences,
-      band: bandOf(draft.occurrences),
-      positions: { ar: draft.ar, en: draft.en },
-    });
+    if (oneWord && sameWord(word, row.arWord!)) entry.positions.ar.push(position);
   }
-  const lemmas = [...drafts.values()]
-    .sort((a, b) => b.occurrences - a.occurrences || a.first - b.first)
-    .map((draft) => entries.get(draft)!);
-  const lemmaAt = new Map<string, LemmaEntry>();
-  for (const [key, draft] of draftAt) lemmaAt.set(key, entries.get(draft)!);
+  ayat.clear();
+  shown = [];
+
+  const orderedDrafts = Array.from(drafts.values());
+  for (let i = 0; i < orderedDrafts.length; i++) {
+    const entry = orderedDrafts[i].entry;
+    entry.band = bandOf(entry.occurrences);
+  }
+  orderedDrafts.sort((a, b) => b.entry.occurrences - a.entry.occurrences || a.first - b.first);
+  const lemmas: LemmaEntry[] = orderedDrafts.map((draft) => draft.entry);
   return { lemmas, lemmaAt };
 }

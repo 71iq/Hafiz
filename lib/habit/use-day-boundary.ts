@@ -5,6 +5,68 @@ import { addDays, atLocalTime, deviceZoneKey, localDateOf, type LocalDate } from
 /** How often an open screen checks whether the device changed time zone. */
 const ZONE_CHECK_MS = 60_000;
 
+/**
+ * Shared foreground-only AppState + time-zone watcher so N mounted day-boundary hooks share one
+ * AppState subscription and one 60-second interval instead of polling independently.
+ */
+type BoundarySubscriber = {
+  onBackground: () => void;
+  onActiveFromBackground: () => void;
+  onZoneChanged: () => void;
+};
+const boundarySubscribers = new Set<BoundarySubscriber>();
+let sharedAppStateSub: { remove: () => void } | undefined;
+let sharedZoneTimer: ReturnType<typeof setInterval> | undefined;
+let sharedZone = "";
+let sharedAway = false;
+
+function startSharedZoneWatch(): void {
+  if (sharedZoneTimer !== undefined) return;
+  sharedZoneTimer = setInterval(() => {
+    const next = deviceZoneKey();
+    if (next === sharedZone) return;
+    sharedZone = next;
+    for (const sub of [...boundarySubscribers]) sub.onZoneChanged();
+  }, ZONE_CHECK_MS);
+}
+
+function stopSharedZoneWatch(): void {
+  if (sharedZoneTimer !== undefined) clearInterval(sharedZoneTimer);
+  sharedZoneTimer = undefined;
+}
+
+function subscribeBoundaryRuntime(subscriber: BoundarySubscriber): () => void {
+  const first = boundarySubscribers.size === 0;
+  boundarySubscribers.add(subscriber);
+  if (first) {
+    sharedZone = deviceZoneKey();
+    sharedAway = AppState.currentState === "background";
+    if (!sharedAway) startSharedZoneWatch();
+    // react-native-web returns nothing when the page has no visibility API; the timer still runs.
+    sharedAppStateSub = AppState.addEventListener("change", (state) => {
+      if (state === "background") {
+        sharedAway = true;
+        stopSharedZoneWatch();
+        for (const sub of [...boundarySubscribers]) sub.onBackground();
+      } else if (state === "active" && sharedAway) {
+        sharedAway = false;
+        // The resume reload below already covers a zone changed while away.
+        sharedZone = deviceZoneKey();
+        startSharedZoneWatch();
+        for (const sub of [...boundarySubscribers]) sub.onActiveFromBackground();
+      }
+    });
+  }
+  return () => {
+    boundarySubscribers.delete(subscriber);
+    if (boundarySubscribers.size === 0) {
+      stopSharedZoneWatch();
+      sharedAppStateSub?.remove();
+      sharedAppStateSub = undefined;
+    }
+  };
+}
+
 /** The next local midnight after `now`, when a new local day starts. */
 export function nextLocalMidnight(now: Date): Date {
   return atLocalTime(addDays(localDateOf(now), 1), 0);
@@ -22,7 +84,8 @@ export function nextLocalMidnight(now: Date): Date {
  * web, AppState follows page visibility.
  *
  * A time zone change moves the local day and its boundary, so while in the foreground the zone is
- * checked once a minute, and a change reloads, which sets the boundary in the new zone.
+ * checked once a minute via a single shared interval, and a change reloads, which sets the boundary
+ * in the new zone.
  */
 export function useDayBoundaryRefresh(boundary: number | null, reload: () => void): void {
   useEffect(() => {
@@ -46,47 +109,20 @@ export function useDayBoundaryRefresh(boundary: number | null, reload: () => voi
       );
     };
 
-    let zone = deviceZoneKey();
-    let zoneTimer: ReturnType<typeof setInterval> | undefined;
-    const watchZone = () => {
-      if (zoneTimer !== undefined) return;
-      zoneTimer = setInterval(() => {
-        const next = deviceZoneKey();
-        if (next === zone) return;
-        zone = next;
-        reload();
-      }, ZONE_CHECK_MS);
-    };
-    const unwatchZone = () => {
-      if (zoneTimer !== undefined) clearInterval(zoneTimer);
-      zoneTimer = undefined;
-    };
-
-    let away = AppState.currentState === "background";
-    if (!away) {
-      arm();
-      watchZone();
-    }
-    // react-native-web returns nothing when the page has no visibility API; the timer still runs.
-    const subscription: { remove: () => void } | undefined = AppState.addEventListener("change", (state) => {
-      if (state === "background") {
-        away = true;
-        disarm();
-        unwatchZone();
-      } else if (state === "active" && away) {
-        away = false;
-        // The resume reload below already covers a zone changed while away.
-        zone = deviceZoneKey();
-        watchZone();
+    const unsubscribe = subscribeBoundaryRuntime({
+      onBackground: disarm,
+      onActiveFromBackground: () => {
         // A boundary that passed while away is covered by this reload, which sets the next one.
         if (boundary !== null && boundary > Date.now()) arm();
         reload();
-      }
+      },
+      onZoneChanged: reload,
     });
+    if (!sharedAway) arm();
+
     return () => {
       disarm();
-      unwatchZone();
-      subscription?.remove();
+      unsubscribe();
     };
   }, [boundary, reload]);
 }

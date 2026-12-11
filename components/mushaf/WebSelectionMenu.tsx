@@ -229,6 +229,7 @@ export function WebSelectionMenu() {
       event.stopPropagation();
     };
 
+    let copyTimer: number | null = null;
     const handleCopyEvent = (event: ClipboardEvent) => {
       const selection = window.getSelection();
       if (!selection || selection.isCollapsed || selection.rangeCount === 0) return;
@@ -244,7 +245,9 @@ export function WebSelectionMenu() {
 
       if (cachedCopyText && event.clipboardData) {
         event.clipboardData.setData("text/plain", cachedCopyText);
-        window.setTimeout(() => {
+        if (copyTimer !== null) window.clearTimeout(copyTimer);
+        copyTimer = window.setTimeout(() => {
+          copyTimer = null;
           closeMenu({ clearSelection: true });
           showToast(s.copied);
         }, 0);
@@ -274,6 +277,10 @@ export function WebSelectionMenu() {
       if (selectionTimerRef.current) {
         clearTimeout(selectionTimerRef.current);
         selectionTimerRef.current = null;
+      }
+      if (copyTimer !== null) {
+        window.clearTimeout(copyTimer);
+        copyTimer = null;
       }
       for (const [type, fn, capture] of listeners) document.removeEventListener(type, fn, capture);
     };

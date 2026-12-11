@@ -8,7 +8,7 @@
  * a buddy's day (WP-21), heartbeats (WP-14), rest weekdays (WP-03) and the season (WP-12).
  */
 import { addDays, diffDays, parseDateDays, startOfWeek, type LocalDate } from "@/lib/habit/dates";
-import { graceState } from "@/lib/habit/grace";
+import { graceState, walkGrace, type GraceDayOverride } from "@/lib/habit/grace";
 import { nextStreakMilestone } from "@/lib/habit/milestones";
 import type { WirdMinimum } from "@/lib/habit/minimum";
 import type { HabitRules } from "@/lib/habit/rules-date";
@@ -58,7 +58,11 @@ const LIFETIME_TIER_STEP = 500;
 
 /** lifetimeTier (D-35): 0 to 8 at 10, 40, 100, 200, 365, 500, 700 and 1000, then one more every 500. */
 export function lifetimeTier(lifetime: number): number {
-  const fixed = LIFETIME_TIERS.filter((threshold) => lifetime >= threshold).length;
+  let fixed = 0;
+  for (let i = 0; i < LIFETIME_TIERS.length; i += 1) {
+    if (lifetime >= LIFETIME_TIERS[i]) fixed += 1;
+    else break;
+  }
   const last = LIFETIME_TIERS[LIFETIME_TIERS.length - 1];
   return lifetime < last + LIFETIME_TIER_STEP ? fixed : fixed + Math.floor((lifetime - last) / LIFETIME_TIER_STEP);
 }
@@ -185,14 +189,19 @@ function latestReturnIn(
   today: LocalDate,
   restDays: (date: LocalDate) => boolean,
 ): LocalDate | null {
-  const first = sorted.find((date) => isWirdDay(days.get(date))) ?? null;
-  if (first === null) return null;
+  let firstIdx = -1;
+  for (let i = 0; i < sorted.length; i += 1) {
+    if (isWirdDay(days.get(sorted[i]))) {
+      firstIdx = i;
+      break;
+    }
+  }
+  if (firstIdx < 0) return null;
   // Walk the covered dates in order; the uncovered dates between two of them are each a gap day
   // unless they fall on a rest weekday. Rest weekdays are checked only for those dates.
-  const covered = sorted.filter((date) => date > first);
   let back: LocalDate | null = null;
   let gap = 0;
-  let cursor = first;
+  let cursor = sorted[firstIdx];
   const countUncovered = (from: LocalDate, to: LocalDate) => {
     // Dates strictly between `from` and `to`, none of them stored.
     const between = parseDateDays(to) - parseDateDays(from) - 1;
@@ -202,7 +211,9 @@ function latestReturnIn(
     for (let index = 0; index < between; index += 1, date = addDays(date, 1)) if (!restDays(date)) count += 1;
     return count;
   };
-  for (const date of covered) {
+  for (let i = firstIdx + 1; i < sorted.length; i += 1) {
+    const date = sorted[i];
+    if (date <= cursor) continue;
     gap += countUncovered(cursor, date);
     const day = days.get(date)!;
     if (isWirdDay(day)) {
@@ -326,7 +337,13 @@ function gapOnSorted(
 
 /** nightSitter: 4 of the last 7 wird starts between 00:00 and 04:00 local, as minutes of the day. */
 export function isNightSitter(startMinutes: readonly number[]): boolean {
-  return startMinutes.slice(-7).filter((minutes) => minutes >= 0 && minutes < 4 * 60).length >= 4;
+  let count = 0;
+  const start = Math.max(0, startMinutes.length - 7);
+  for (let i = start; i < startMinutes.length; i += 1) {
+    const minutes = startMinutes[i];
+    if (minutes >= 0 && minutes < 4 * 60 && ++count >= 4) return true;
+  }
+  return false;
 }
 
 /** 2.4 firstWeekDay window: today is within 21 days of setup. */
@@ -359,8 +376,13 @@ export function planStartOf(stored: LocalDate | null, days: readonly HabitDay[])
  * Grace held, and wird days to the run's next grace grant (2.4 graceHeld, nextGraceIn), from the
  * same per-run replay the snapshot uses (D-05).
  */
-export function graceFacts(days: DayMap, today: LocalDate, rules: HabitRules): { held: number; nextGraceIn: number } {
-  const walk = graceState(days, addDays(today, 1), rules);
+export function graceFacts(
+  days: DayMap,
+  today: LocalDate,
+  rules: HabitRules,
+  override?: GraceDayOverride,
+): { held: number; nextGraceIn: number } {
+  const walk = graceState(days, addDays(today, 1), rules, override);
   return { held: walk.held, nextGraceIn: walk.nextGraceIn };
 }
 
@@ -790,9 +812,17 @@ function historyOf(
 function bestNotJustEndedOf(runs: readonly Run[], longest: number, snapshot: HabitSnapshot): boolean {
   if (longest === 0) return false;
   const current = snapshot.streak.lastCoveredDay;
-  const ended = runs.filter((run) => run.last !== current);
-  const justEnded = ended.at(-1) ?? null;
-  return runs.some((run) => run !== justEnded && run.length === longest);
+  let justEnded: Run | null = null;
+  for (let i = runs.length - 1; i >= 0; i -= 1) {
+    if (runs[i].last !== current) {
+      justEnded = runs[i];
+      break;
+    }
+  }
+  for (let i = 0; i < runs.length; i += 1) {
+    if (runs[i] !== justEnded && runs[i].length === longest) return true;
+  }
+  return false;
 }
 
 export function deriveFacts(input: FactsInput): EngagementFacts {
@@ -819,12 +849,37 @@ export function deriveFacts(input: FactsInput): EngagementFacts {
   const firstWeekDay = withinSetup && lifetime >= 1 && lifetime <= FIRST_WEEK_DAYS ? lifetime : null;
   const firstWeekEvening = withinSetup && lifetimeBefore >= 1 && lifetimeBefore <= FIRST_WEEK_DAYS - 1;
 
-  const { held: graceHeld, nextGraceIn } = input.grace ?? graceFacts(days, today, rules);
   const streak = snapshot.streak.length;
   const kind = snapshot.headline.kind;
   // The target follows the headline: make-up while yesterday is open, today while it is at risk or
   // has no run yet. An excuse, pause, rest day, a done day or an earn-back leave nothing at stake.
   const makeUp = kind === "make_up_open";
+  const yesterdayDay = days.get(yesterday);
+  const needsRestored = makeUp && yesterdayDay?.status === "grace";
+  let graceHeld: number;
+  let nextGraceIn: number;
+  let restored: { held: number; nextGraceIn: number } | null = null;
+  if (input.grace) {
+    graceHeld = input.grace.held;
+    nextGraceIn = input.grace.nextGraceIn;
+    if (needsRestored) {
+      restored = graceFacts(days, today, rules, { date: yesterday, status: "made_up" });
+    }
+  } else if (needsRestored) {
+    // Walk once up to yesterday, then branch in O(1) for the actual vs made-up yesterday.
+    const prefix = graceState(days, yesterday, rules);
+    const alt = prefix.clone();
+    const afterToday = addDays(today, 1);
+    walkGrace(days, afterToday, prefix);
+    walkGrace(days, afterToday, alt, { date: yesterday, status: "made_up" });
+    graceHeld = prefix.held;
+    nextGraceIn = prefix.nextGraceIn;
+    restored = { held: alt.held, nextGraceIn: alt.nextGraceIn };
+  } else {
+    const g = graceFacts(days, today, rules);
+    graceHeld = g.held;
+    nextGraceIn = g.nextGraceIn;
+  }
   const todayOpen =
     !input.restDay &&
     snapshot.streak.todayStatus === null &&
@@ -840,11 +895,6 @@ export function deriveFacts(input: FactsInput): EngagementFacts {
   // A make-up of a day a grace row already covers only gives that grace day back: skipping it
   // leaves the run as it is (canStillMakeUp keeps a grace yesterday open, and made_up outranks
   // grace). So the stake is the grace day, counted by the balance the make-up would restore.
-  const yesterdayDay = days.get(yesterday);
-  const restored =
-    makeUp && yesterdayDay?.status === "grace"
-      ? graceFacts(new Map(days).set(yesterday, { ...yesterdayDay, status: "made_up" }), today, rules)
-      : null;
   const stakeGrace = restored ? Math.max(1, restored.held) : graceHeld;
   const stakeGraceReal = graceStakeReal(stakeGrace, restored ? restored.nextGraceIn : nextGraceIn);
   const streakAtStake = stakeEligible && stakeGrace === 0;

@@ -36,11 +36,12 @@ type UniqueFront = {
   needsExplicitLabel: boolean;
 };
 
-// Cache of text_clean → occurrence count
-let duplicateCache: Map<string, number> | null = null;
+// Cache of text_clean → occurrence count, scoped per database connection so closing/switching DBs frees it.
+const duplicateCaches = new WeakMap<DatabaseExecutor, Map<string, number>>();
 
 async function buildDuplicateCache(db: DatabaseExecutor): Promise<Map<string, number>> {
-  if (duplicateCache) return duplicateCache;
+  const existing = duplicateCaches.get(db);
+  if (existing) return existing;
 
   const rows = await db.getAllAsync<{ text_clean: string; cnt: number }>(
     "SELECT text_clean, COUNT(*) as cnt FROM quran_text GROUP BY text_clean HAVING cnt > 1"
@@ -49,7 +50,7 @@ async function buildDuplicateCache(db: DatabaseExecutor): Promise<Map<string, nu
   for (const row of rows) {
     map.set(row.text_clean, row.cnt);
   }
-  duplicateCache = map;
+  duplicateCaches.set(db, map);
   return map;
 }
 

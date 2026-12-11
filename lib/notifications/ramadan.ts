@@ -4,6 +4,7 @@ import { MAX_HIJRI_OFFSET } from "@/lib/habit/settings";
 export type HijriDate = Readonly<{ year: number; month: number; day: number }>;
 
 let formatter: Intl.DateTimeFormat | null | undefined;
+const MAX_HIJRI_CACHE = 512;
 const hijriCache = new Map<LocalDate, HijriDate | null>();
 
 function umalquraFormatter(): Intl.DateTimeFormat | null {
@@ -33,7 +34,13 @@ export function resetHijriCalendarForTests(): void {
  * Callers skip Ramadan behavior in that case (NOT-10) instead of guessing.
  */
 export function hijriDateOf(date: LocalDate): HijriDate | null {
-  if (hijriCache.has(date)) return hijriCache.get(date) ?? null;
+  if (hijriCache.has(date)) {
+    const hit = hijriCache.get(date) ?? null;
+    // Refresh LRU order.
+    hijriCache.delete(date);
+    hijriCache.set(date, hit);
+    return hit;
+  }
   const format = umalquraFormatter();
   if (!format) return null;
   try {
@@ -42,6 +49,10 @@ export function hijriDateOf(date: LocalDate): HijriDate | null {
     const result = { year: read("year"), month: read("month"), day: read("day") };
     const value =
       Number.isInteger(result.year) && Number.isInteger(result.month) && Number.isInteger(result.day) ? result : null;
+    if (hijriCache.size >= MAX_HIJRI_CACHE) {
+      const oldest = hijriCache.keys().next().value;
+      if (oldest !== undefined) hijriCache.delete(oldest);
+    }
     hijriCache.set(date, value);
     return value;
   } catch {

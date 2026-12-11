@@ -10,13 +10,16 @@ export default function ZaytRig(props: ZaytRigProps) {
   useLayoutEffect(() => {
     latest.current = props;
   });
-  const { scene } = props;
+  const { scene, playing } = props;
   const position = useRef({ token: "", ms: 0 });
+  const syncPlaybackRef = useRef<((shouldPlay: boolean) => void) | null>(null);
   useEffect(() => {
     const parent = host.current;
     if (!parent) return;
     let active = true;
     let player: Rive | undefined;
+    let painted = false;
+    let ended = false;
     let timer = 0;
     let frame = 0;
     const canvas = document.createElement("canvas");
@@ -42,28 +45,51 @@ export default function ZaytRig(props: ZaytRigProps) {
       if (active) latest.current.onError();
     };
     canvas.addEventListener("webglcontextlost", error);
-    const offset = position.current.token === scene.token ? position.current.ms : 0;
+    const initialOffset = position.current.token === scene.token ? position.current.ms : 0;
+    let currentMs = initialOffset;
     let start: number | undefined;
+    const stopTimer = () => {
+      if (timer) {
+        window.clearTimeout(timer);
+        timer = 0;
+      }
+    };
     const tick = () => {
-      if (!active || !player) return;
-      if (latest.current.playing) {
-        const now = performance.now();
-        start ??= now - offset;
-        const ms = Math.min(scene.duration, Math.max(0, now - start));
-        player.scrub(scene.timeline, ms / 1000);
-        player.stopRendering();
-        position.current = { token: scene.token, ms };
-        if (ms === scene.duration) {
-          if (!scene.idle) {
-            latest.current.onEnd(scene.token);
-            return;
-          }
-          start = now + 2200;
-          timer = window.setTimeout(tick, 2200);
+      timer = 0;
+      if (!active || !player || !painted || ended) return;
+      // Do not keep a 12-60Hz timer running while paused, offscreen, or backgrounded.
+      if (!latest.current.playing) {
+        start = undefined;
+        return;
+      }
+      const now = performance.now();
+      start ??= now - currentMs;
+      const ms = Math.min(scene.duration, Math.max(0, now - start));
+      currentMs = ms;
+      player.scrub(scene.timeline, ms / 1000);
+      player.stopRendering();
+      position.current = { token: scene.token, ms };
+      if (ms === scene.duration) {
+        if (!scene.idle) {
+          ended = true;
+          latest.current.onEnd(scene.token);
           return;
         }
+        currentMs = 0;
+        start = now + 2200;
+        timer = window.setTimeout(tick, 2200);
+        return;
       }
       timer = window.setTimeout(tick, 1000 / scene.fps);
+    };
+    syncPlaybackRef.current = (shouldPlay: boolean) => {
+      if (!active || !player || !painted || ended) return;
+      if (!shouldPlay) {
+        stopTimer();
+        start = undefined;
+      } else if (!timer) {
+        tick();
+      }
     };
     loadZaytBytes(scene.source)
       .then((buffer) => {
@@ -109,7 +135,7 @@ export default function ZaytRig(props: ZaytRigProps) {
                 return;
               }
               player.stopRendering();
-              player.scrub(scene.timeline, offset / 1000);
+              player.scrub(scene.timeline, initialOffset / 1000);
               player.drawFrame();
               ctx.clearRect(0, 0, 8, 8);
               ctx.drawImage(canvas, 0, 0, 8, 8);
@@ -117,10 +143,11 @@ export default function ZaytRig(props: ZaytRigProps) {
                 frame = requestAnimationFrame(firstFrame);
                 return;
               }
+              painted = true;
               canvas.style.opacity = "1";
               parent.replaceChildren(canvas);
               latest.current.onPaint(scene.token);
-              tick();
+              if (latest.current.playing) tick();
             };
             Promise.all(decoding)
               .then(() => {
@@ -133,12 +160,19 @@ export default function ZaytRig(props: ZaytRigProps) {
       .catch(error);
     return () => {
       active = false;
-      window.clearTimeout(timer);
+      syncPlaybackRef.current = null;
+      stopTimer();
       cancelAnimationFrame(frame);
       observer.disconnect();
       canvas.removeEventListener("webglcontextlost", error);
       player?.cleanup();
+      canvas.width = 0;
+      canvas.height = 0;
+      canvas.remove();
     };
   }, [scene]);
+  useEffect(() => {
+    syncPlaybackRef.current?.(playing);
+  }, [playing]);
   return <div ref={host} aria-hidden style={{ position: "relative", width: "100%", height: "100%" }} />;
 }

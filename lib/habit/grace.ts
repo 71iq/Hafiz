@@ -1,4 +1,4 @@
-import { addDays, type LocalDate } from "@/lib/habit/dates";
+import { addDays, civilFromDays, parseDateDays, type LocalDate } from "@/lib/habit/dates";
 import { DEFAULT_HABIT_RULES, rulesOfRun, type HabitRules, type RunRules } from "@/lib/habit/rules-date";
 import type { DayMap } from "@/lib/habit/streak";
 import { RECITED_STATUSES, type DayStatus } from "@/lib/habit/types";
@@ -164,14 +164,28 @@ export class GraceWalk {
   }
 }
 
+export type GraceDayOverride = Readonly<{ date: LocalDate; status: DayStatus }>;
+
 /** Feeds every date from the first covered day, or from the walk's last date, up to `before`. */
-export function walkGrace(days: DayMap, before: LocalDate, walk: GraceWalk): GraceWalk {
+export function walkGrace(
+  days: DayMap,
+  before: LocalDate,
+  walk: GraceWalk,
+  override?: GraceDayOverride,
+): GraceWalk {
   let first: LocalDate | null = walk.last === null ? null : addDays(walk.last, 1);
   if (first === null) {
     for (const date of days.keys()) if (date < before && (first === null || date < first)) first = date;
+    if (override && override.date < before && (first === null || override.date < first)) first = override.date;
   }
   if (first === null) return walk;
-  for (let date = first; date < before; date = addDays(date, 1)) {
+  const overrideDate = override?.date;
+  for (let z = parseDateDays(first), end = parseDateDays(before); z < end; z += 1) {
+    const date = civilFromDays(z);
+    if (overrideDate !== undefined && date === overrideDate) {
+      walk.covered(date, override!.status);
+      continue;
+    }
     const day = days.get(date);
     if (day) walk.covered(date, day.status);
     else walk.uncovered(date);
@@ -185,6 +199,11 @@ export function graceBalance(days: DayMap, before: LocalDate, rules: HabitRules 
 }
 
 /** The replay's state before `before`: grace held and wird days to the next grant. */
-export function graceState(days: DayMap, before: LocalDate, rules: HabitRules = DEFAULT_HABIT_RULES): GraceWalk {
-  return walkGrace(days, before, new GraceWalk(rules));
+export function graceState(
+  days: DayMap,
+  before: LocalDate,
+  rules: HabitRules = DEFAULT_HABIT_RULES,
+  override?: GraceDayOverride,
+): GraceWalk {
+  return walkGrace(days, before, new GraceWalk(rules), override);
 }

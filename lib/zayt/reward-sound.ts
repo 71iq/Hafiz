@@ -15,11 +15,16 @@ const player =
     : null;
 export const zaytSoundSupported = player !== null;
 
+const MAX_CONSUMED_SOUNDS = 256;
 const consumed = new Set<string>();
 
 /** A reward belongs to a single newly presented result. Leaving or starting recitation cancels it, even while the sample loads. */
 export function presentRewardSound(id: string, kind: ZaytSound, enabled: boolean): (() => void) | undefined {
   if (!player || consumed.has(id)) return;
+  if (consumed.size >= MAX_CONSUMED_SOUNDS) {
+    const oldest = consumed.values().next().value;
+    if (oldest !== undefined) consumed.delete(oldest);
+  }
   consumed.add(id);
   if (!enabled) return;
   let current = true;

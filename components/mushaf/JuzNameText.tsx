@@ -43,13 +43,20 @@ export function JuzNameText({
       return;
     }
     let cancelled = false;
+    let frame: number | null = null;
     loadQuranCommonFont()
       .then(() => {
-        if (!cancelled) requestAnimationFrame(() => setFontReady(true));
+        if (!cancelled) {
+          frame = requestAnimationFrame(() => {
+            frame = null;
+            if (!cancelled) setFontReady(true);
+          });
+        }
       })
       .catch(console.warn);
     return () => {
       cancelled = true;
+      if (frame !== null) cancelAnimationFrame(frame);
     };
   }, [enabled, glyph]);
 

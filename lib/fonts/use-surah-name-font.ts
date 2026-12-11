@@ -12,13 +12,20 @@ export function useSurahNameFont(needed: boolean): boolean {
     }
     setReady(false);
     let cancelled = false;
+    let frame: number | null = null;
     loadSurahNameFont()
       .then(() => {
-        if (!cancelled) requestAnimationFrame(() => setReady(true));
+        if (!cancelled) {
+          frame = requestAnimationFrame(() => {
+            frame = null;
+            if (!cancelled) setReady(true);
+          });
+        }
       })
       .catch(console.warn);
     return () => {
       cancelled = true;
+      if (frame !== null) cancelAnimationFrame(frame);
     };
   }, [needed]);
 

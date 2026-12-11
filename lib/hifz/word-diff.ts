@@ -47,12 +47,19 @@ export function wordKey(word: string): string {
  */
 const wordKeys = new Map<string, string>();
 const skeletonKeys = new Map<string, string>();
-const REMEMBERED_MAX = 20_000;
+const REMEMBERED_MAX = 4_096;
+const REMEMBERED_EVICT = 1_024;
 
 function remembered(store: Map<string, string>, word: string, make: () => string): string {
   const known = store.get(word);
   if (known !== undefined) return known;
-  if (store.size >= REMEMBERED_MAX) store.clear();
+  if (store.size >= REMEMBERED_MAX) {
+    let dropped = 0;
+    for (const key of store.keys()) {
+      store.delete(key);
+      if (++dropped >= REMEMBERED_EVICT) break;
+    }
+  }
   const key = make();
   store.set(word, key);
   return key;

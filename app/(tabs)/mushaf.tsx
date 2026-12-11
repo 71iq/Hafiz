@@ -953,10 +953,21 @@ function MushafInner({
 
   useEffect(() => {
     clearHifzTimer();
-    if (!hifzAutoRunning) return;
-    hifzAutoTimerRef.current = setInterval(() => stepHifzAuto(), hifzAutoDelayMs);
-    return clearHifzTimer;
-  }, [clearHifzTimer, hifzAutoDelayMs, hifzAutoRunning, stepHifzAuto]);
+    if (!hifzAutoRunning || !isFocused) return;
+    const start = () => {
+      if (hifzAutoTimerRef.current !== null) return;
+      hifzAutoTimerRef.current = setInterval(() => stepHifzAuto(), hifzAutoDelayMs);
+    };
+    if (AppState.currentState !== "background" && AppState.currentState !== "inactive") start();
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") start();
+      else clearHifzTimer();
+    });
+    return () => {
+      sub.remove();
+      clearHifzTimer();
+    };
+  }, [clearHifzTimer, hifzAutoDelayMs, hifzAutoRunning, isFocused, stepHifzAuto]);
 
   useEffect(() => () => {
     clearHifzTimer();

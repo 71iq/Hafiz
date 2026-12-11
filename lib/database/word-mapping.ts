@@ -198,28 +198,31 @@ export function mapRowsToCanonicalWords(
   const cursors = new Map<string, number>();
   const rowsByKey = new Map<string, MappedWordRow>();
 
-  for (const source of sourceRows) {
-    const word = source.word ? String(source.word) : null;
-    const wordMatch = buildSourceWordMatch(word);
-    if (!wordMatch) continue;
-    const value = getValue(source);
-    const targets = getTargets(source);
-    for (const target of targets) {
-      const [surah, ayah] = target.split(":").map((n) => parseInt(n, 10));
-      if (!Number.isFinite(surah) || !Number.isFinite(ayah)) continue;
+  try {
+    for (const source of sourceRows) {
+      const word = source.word ? String(source.word) : null;
+      const wordMatch = buildSourceWordMatch(word);
+      if (!wordMatch) continue;
+      const value = getValue(source);
+      const targets = getTargets(source);
+      for (const target of targets) {
+        const [surah, ayah] = target.split(":").map((n) => parseInt(n, 10));
+        if (!Number.isFinite(surah) || !Number.isFinite(ayah)) continue;
 
-      const canonicalWords = canonicalByAyah.get(`${surah}:${ayah}`) ?? [];
-      const cursor = cursors.get(target) ?? 0;
-      const span = findCanonicalSpan(canonicalWords, wordMatch, cursor);
-      if (!span) continue;
+        const canonicalWords = canonicalByAyah.get(`${surah}:${ayah}`) ?? [];
+        const cursor = cursors.get(target) ?? 0;
+        const span = findCanonicalSpan(canonicalWords, wordMatch, cursor);
+        if (!span) continue;
 
-      cursors.set(target, span.end);
-      for (let index = span.start; index < span.end; index++) {
-        appendMappedWordRow(rowsByKey, surah, ayah, canonicalWords[index].pos, word, value, valueSeparator);
+        cursors.set(target, span.end);
+        for (let index = span.start; index < span.end; index++) {
+          appendMappedWordRow(rowsByKey, surah, ayah, canonicalWords[index].pos, word, value, valueSeparator);
+        }
       }
     }
+  } finally {
+    variantCache.clear();
   }
 
-  variantCache.clear();
   return Array.from(rowsByKey.values()).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
 }

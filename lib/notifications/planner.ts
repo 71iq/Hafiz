@@ -1671,10 +1671,14 @@ function isPlainMorning(family: TemplateFamily | undefined): boolean {
 
 /** The gap one notification keeps from another of its day (3.4), in minutes. */
 function spacingBetween(a: { type: string; morning?: boolean }, b: { type: string; morning?: boolean }): number {
-  const pair = new Set([a.type, b.type]);
   // 2.3 keeps the evening and the bedtime reminder at least 90 minutes apart. V is that far from L
   // by construction; F after the fade can come closer, and then the bedtime reminder gives way.
-  if (pair.has("streak_at_risk") && pair.has("late_reminder")) return EVENING_BEDTIME_MINUTES;
+  if (
+    (a.type === "streak_at_risk" && b.type === "late_reminder") ||
+    (a.type === "late_reminder" && b.type === "streak_at_risk")
+  ) {
+    return EVENING_BEDTIME_MINUTES;
+  }
   if ((isEveningSpaced(a.type) && b.morning) || (isEveningSpaced(b.type) && a.morning)) return WIRD_SPACING_MINUTES;
   return COLLISION_MINUTES;
 }
@@ -1708,10 +1712,28 @@ function saidGraceCovers(item: DeliveredReminder): boolean {
   return templateById(item.templateId)?.needs.includes("graceCovers") ?? false;
 }
 
+const SHOWN_MORNING_TYPES: ReadonlySet<string> = new Set([
+  "wird_reminder",
+  "makeup_window",
+  "grace_used",
+  "comeback",
+  "quiet_notice",
+]);
+
 /** Notifications already shown count as the morning cue when they were one. */
 function shownMorning(item: DeliveredReminder): boolean {
   if (item.type === "friday_kahf") return isMergedKahf(item.type, item.templateId);
-  return ["wird_reminder", "makeup_window", "grace_used", "comeback", "quiet_notice"].includes(item.type);
+  return SHOWN_MORNING_TYPES.has(item.type);
+}
+
+function isNearCollision(
+  candidate: { type: string; at: Date; morning?: boolean },
+  other: { type: string; at: Date; morning?: boolean },
+): boolean {
+  const gap = spacingBetween(candidate, other) * MINUTE;
+  const distance = Math.abs(other.at.getTime() - candidate.at.getTime());
+  // Within 30 minutes counts its end; the 3-hour and 90-minute spacings do not.
+  return gap === COLLISION_MINUTES * MINUTE ? distance <= gap : distance < gap;
 }
 
 /**
@@ -1725,17 +1747,29 @@ function resolveCollisions(
 ): { kept: Candidate[]; dropped: Candidate[] } {
   const kept: Candidate[] = [];
   const dropped: Candidate[] = [];
-  const blockers = shown.map((item) => ({ type: item.type, at: item.at, morning: shownMorning(item) }));
+  const blockers =
+    shown.length > 0 ? shown.map((item) => ({ type: item.type, at: item.at, morning: shownMorning(item) })) : null;
   const ordered = [...list].sort((a, b) => a.priority - b.priority || a.at.getTime() - b.at.getTime());
-  for (const candidate of ordered) {
-    const near = (other: { type: string; at: Date; morning?: boolean }) => {
-      const gap = spacingBetween(candidate, other) * MINUTE;
-      const distance = Math.abs(other.at.getTime() - candidate.at.getTime());
-      // Within 30 minutes counts its end; the 3-hour and 90-minute spacings do not.
-      return gap === COLLISION_MINUTES * MINUTE ? distance <= gap : distance < gap;
-    };
-    const blockedByShown = candidate.type !== "remind_later" && blockers.some(near);
-    if (blockedByShown || kept.some(near)) dropped.push(candidate);
+  for (let i = 0; i < ordered.length; i += 1) {
+    const candidate = ordered[i];
+    let blocked = false;
+    if (blockers !== null && candidate.type !== "remind_later") {
+      for (let j = 0; j < blockers.length; j += 1) {
+        if (isNearCollision(candidate, blockers[j])) {
+          blocked = true;
+          break;
+        }
+      }
+    }
+    if (!blocked) {
+      for (let j = 0; j < kept.length; j += 1) {
+        if (isNearCollision(candidate, kept[j])) {
+          blocked = true;
+          break;
+        }
+      }
+    }
+    if (blocked) dropped.push(candidate);
     else kept.push(candidate);
   }
   return { kept: kept.sort((a, b) => a.at.getTime() - b.at.getTime()), dropped };

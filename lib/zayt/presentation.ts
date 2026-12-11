@@ -17,18 +17,28 @@ import type { ZaytPose } from "@/lib/zayt/machine";
  * of a replay. Only the return episode is kept across launches (by its caller); the other events
  * cannot reappear after a restart.
  */
+const MAX_TRACKED_ZAYT_EVENTS = 512;
 const presented = new Set<string>();
 /** Events created on this device in this run, such as a juz unlocked by a review just now. */
 const live = new Set<string>();
 const resultIds = new WeakMap<object, string>();
 let nextResultId = 0;
 
+function addBounded(set: Set<string>, id: string): void {
+  if (set.has(id)) return;
+  if (set.size >= MAX_TRACKED_ZAYT_EVENTS) {
+    const oldest = set.values().next().value;
+    if (oldest !== undefined) set.delete(oldest);
+  }
+  set.add(id);
+}
+
 export function isZaytPresented(id: string): boolean {
   return presented.has(id);
 }
 
 export function markZaytPresented(id: string): void {
-  presented.add(id);
+  addBounded(presented, id);
 }
 
 /** A session result's event ID, stable for as long as the flow keeps that result object. */
@@ -43,7 +53,7 @@ export function zaytResultEventId(result: object): string {
 }
 
 export function markZaytLiveEvent(id: string): void {
-  live.add(id);
+  addBounded(live, id);
 }
 
 export function isZaytLiveEvent(id: string): boolean {

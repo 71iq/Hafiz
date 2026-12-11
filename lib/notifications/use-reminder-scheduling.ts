@@ -83,18 +83,32 @@ export function useReminderScheduling(): void {
       .finally(run);
 
     let zone = deviceZoneKey();
+    let zoneTimer: ReturnType<typeof setInterval> | null = null;
+    const startZoneWatch = () => {
+      if (zoneTimer !== null) return;
+      zoneTimer = setInterval(() => {
+        const next = deviceZoneKey();
+        if (next === zone) return;
+        zone = next;
+        run();
+      }, ZONE_CHECK_MS);
+    };
+    const stopZoneWatch = () => {
+      if (zoneTimer !== null) clearInterval(zoneTimer);
+      zoneTimer = null;
+    };
+    if (AppState.currentState !== "background") startZoneWatch();
     const appState = AppState.addEventListener("change", (state) => {
+      if (state === "background") {
+        stopZoneWatch();
+        return;
+      }
       if (state !== "active") return;
       zone = deviceZoneKey();
+      startZoneWatch();
       checkCopyPacks();
       void noteActive(db).finally(run);
     });
-    const zoneTimer = setInterval(() => {
-      const next = deviceZoneKey();
-      if (next === zone) return;
-      zone = next;
-      run();
-    }, ZONE_CHECK_MS);
     const unsubscribeSync = subscribeSyncCompleted(run);
     let reviewTimer: ReturnType<typeof setTimeout> | null = null;
     const settleThenRun = () => {
@@ -109,7 +123,7 @@ export function useReminderScheduling(): void {
     return () => {
       active = false;
       appState.remove();
-      clearInterval(zoneTimer);
+      stopZoneWatch();
       unsubscribeSync();
       unsubscribeReview();
       unsubscribeHabit();
@@ -129,12 +143,17 @@ export function useReminderScheduling(): void {
  * on once; the same response can arrive twice, live and again as the launch response the OS keeps, or
  * again when the listener subscribes anew, and must not schedule a follow-up or navigate twice.
  */
+const MAX_HANDLED_RESPONSES = 256;
 const handledResponses = new Set<string>();
 
 /** Records the response and says whether it is new. */
 function firstDelivery(response: ReminderResponse): boolean {
   const key = `${response.data.logId}:${response.action}`;
   if (handledResponses.has(key)) return false;
+  if (handledResponses.size >= MAX_HANDLED_RESPONSES) {
+    const oldest = handledResponses.values().next().value;
+    if (oldest !== undefined) handledResponses.delete(oldest);
+  }
   handledResponses.add(key);
   return true;
 }

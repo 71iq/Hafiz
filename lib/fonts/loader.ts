@@ -252,42 +252,59 @@ function plainPaletteColors(themeKey: keyof typeof QPC_V4_TAJWEED_PALETTES): str
     .fill(QPC_V4_PLAIN_TEXT_COLORS[themeKey]);
 }
 
+const PALETTE_STYLE_ELEMENT_ID = "hafiz-qpc-v4-palettes";
+const PRECOMPUTED_TEXT_PALETTES = Object.entries(QPC_V4_TAJWEED_PALETTES).map(([key, palette]) => ({
+  key,
+  base: palette.base,
+  colors: palette.colors.map((color, index) => `${index} ${color}`).join(","),
+  plainColors: plainPaletteColors(key as keyof typeof QPC_V4_TAJWEED_PALETTES)
+    .map((color, index) => `${index} ${color}`)
+    .join(","),
+}));
+const PRECOMPUTED_MARKER_PALETTES = Object.entries(QPC_V4_MARKER_BASE_PALETTES);
+
 function ensureQpcV4PaletteCss(page: number, fontName: string) {
   if (Platform.OS !== "web" || typeof document === "undefined") return;
   const cssKey = `qpc-v4-${page}`;
   if (paletteCss.has(cssKey)) return;
 
-  const textPaletteCss = Object.entries(QPC_V4_TAJWEED_PALETTES).map(([key, palette]) => {
-    const colors = palette.colors.map((color, index) => `${index} ${color}`).join(",\n      ");
-    const plainColors = plainPaletteColors(key as keyof typeof QPC_V4_TAJWEED_PALETTES)
-      .map((color, index) => `${index} ${color}`)
-      .join(",\n      ");
-    return `@font-palette-values --hafiz-qpc-v4-${key}-p${page} {
-  font-family: '${fontName}';
-  base-palette: ${palette.base};
-  override-colors:
-      ${colors};
-}
+  const rules: string[] = [];
+  for (let i = 0; i < PRECOMPUTED_TEXT_PALETTES.length; i++) {
+    const p = PRECOMPUTED_TEXT_PALETTES[i];
+    rules.push(
+      `@font-palette-values --hafiz-qpc-v4-${p.key}-p${page}{font-family:'${fontName}';base-palette:${p.base};override-colors:${p.colors};}`,
+      `@font-palette-values --hafiz-qpc-v4-plain-${p.key}-p${page}{font-family:'${fontName}';base-palette:${p.base};override-colors:${p.plainColors};}`,
+    );
+  }
+  for (let i = 0; i < PRECOMPUTED_MARKER_PALETTES.length; i++) {
+    const [key, basePalette] = PRECOMPUTED_MARKER_PALETTES[i];
+    rules.push(`@font-palette-values --hafiz-qpc-v4-marker-${key}-p${page}{font-family:'${fontName}';base-palette:${basePalette};}`);
+  }
 
-@font-palette-values --hafiz-qpc-v4-plain-${key}-p${page} {
-  font-family: '${fontName}';
-  base-palette: ${palette.base};
-  override-colors:
-      ${plainColors};
-}`;
-  }).join("\n\n");
-  const markerPaletteCss = Object.entries(QPC_V4_MARKER_BASE_PALETTES).map(([key, basePalette]) => (
-    `@font-palette-values --hafiz-qpc-v4-marker-${key}-p${page} {
-  font-family: '${fontName}';
-  base-palette: ${basePalette};
-}`
-  )).join("\n\n");
-  const css = `${textPaletteCss}\n\n${markerPaletteCss}`;
-
-  const style = document.createElement("style");
-  style.id = `hafiz-qpc-v4-palette-${page}`;
-  style.textContent = css;
-  document.head.appendChild(style);
+  let style = document.getElementById?.(PALETTE_STYLE_ELEMENT_ID) as HTMLStyleElement | null;
+  if (!style) {
+    style = document.createElement("style");
+    style.id = PALETTE_STYLE_ELEMENT_ID;
+    document.head.appendChild(style);
+  }
+  const sheet = style.sheet as CSSStyleSheet | null | undefined;
+  if (sheet && typeof sheet.insertRule === "function") {
+    for (let i = 0; i < rules.length; i++) {
+      try {
+        sheet.insertRule(rules[i], sheet.cssRules.length);
+      } catch {
+        // Fallback below if browser rejects an @font-palette-values rule via insertRule.
+        style.appendChild(document.createTextNode(rules[i] + "\n"));
+      }
+    }
+  } else {
+    const chunk = rules.join("\n") + "\n";
+    if (typeof document.createTextNode === "function" && typeof style.appendChild === "function") {
+      style.appendChild(document.createTextNode(chunk));
+    } else {
+      style.textContent = (style.textContent ?? "") + chunk;
+    }
+  }
   paletteCss.add(cssKey);
 }
 
@@ -369,9 +386,12 @@ export async function loadQuranCommonFont(): Promise<void> {
   if (existing) return existing;
 
   const promise = (async () => {
-    await registerFont(QURAN_COMMON_FONT_FAMILY, QURAN_COMMON_FONT);
-    loadedFonts.add(QURAN_COMMON_FONT_FAMILY);
-    inFlight.delete(QURAN_COMMON_FONT_FAMILY);
+    try {
+      await registerFont(QURAN_COMMON_FONT_FAMILY, QURAN_COMMON_FONT);
+      loadedFonts.add(QURAN_COMMON_FONT_FAMILY);
+    } finally {
+      inFlight.delete(QURAN_COMMON_FONT_FAMILY);
+    }
   })();
 
   inFlight.set(QURAN_COMMON_FONT_FAMILY, promise);

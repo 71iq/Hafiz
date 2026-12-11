@@ -42,10 +42,16 @@ export function loadPageWordsData(): Promise<PageWordsData> {
   if (pageWordsData) return Promise.resolve(pageWordsData);
   if (!pageWordsPromise) {
     pageWordsPromise = fetch("/data/layout/page-words.json")
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error(`page-words HTTP ${r.status}`);
+        return r.json();
+      })
       .then((data) => {
         pageWordsData = data;
         return data;
+      })
+      .finally(() => {
+        pageWordsPromise = null;
       });
   }
   return pageWordsPromise;
@@ -142,36 +148,71 @@ export function mushafLineWidthScale(fontStyle: string): number {
     : MUSHAF_LINE_WIDTH_SCALE;
 }
 
+function isAsciiSpace(code: number): boolean {
+  return code === 32 || (code >= 9 && code <= 13);
+}
+
+/** Count whitespace-separated glyph tokens without allocating intermediate arrays. */
+export function countGlyphTokens(text: string | undefined): number {
+  if (!text) return 0;
+  let count = 0;
+  let inToken = false;
+  for (let i = 0; i < text.length; i++) {
+    if (isAsciiSpace(text.charCodeAt(i))) {
+      inToken = false;
+    } else if (!inToken) {
+      inToken = true;
+      count += 1;
+    }
+  }
+  return count;
+}
+
 /**
  * Build the canonical QCF2 token stream for this page. `page-words.json`
  * is stale on some v2 page boundaries, so this stream is the source of truth.
  */
 function buildPageGlyphs(ayahs: AyahData[]): PageGlyph[] {
   const glyphs: PageGlyph[] = [];
-  for (const a of ayahs) {
-    const tokens = a.textQcf2.split(" ").filter(Boolean);
-    if (tokens.length === 0) continue;
-    for (let i = 0; i < tokens.length - 1; i++) {
-      glyphs.push({
-        glyph: tokens[i],
-        ayahStart: i === 0 ? { text: a.textUthmani, lastWordPos: tokens.length - 1 } : undefined,
-        identity: {
-          surah: a.surah,
-          ayah: a.ayah,
-          wordPos: i + 1,
-          isMarker: false,
-        },
-      });
+  for (let aIdx = 0; aIdx < ayahs.length; aIdx++) {
+    const a = ayahs[aIdx];
+    const text = a.textQcf2;
+    const len = text.length;
+    const tokenCount = countGlyphTokens(text);
+    if (tokenCount === 0) continue;
+    let pos = 0;
+    let idx = 0;
+    while (pos < len) {
+      while (pos < len && text.charCodeAt(pos) === 32) pos++;
+      if (pos >= len) break;
+      const start = pos;
+      while (pos < len && text.charCodeAt(pos) !== 32) pos++;
+      const token = text.slice(start, pos);
+      const isLast = idx === tokenCount - 1;
+      if (isLast) {
+        glyphs.push({
+          glyph: token,
+          identity: {
+            surah: a.surah,
+            ayah: a.ayah,
+            wordPos: 0,
+            isMarker: true,
+          },
+        });
+      } else {
+        glyphs.push({
+          glyph: token,
+          ayahStart: idx === 0 ? { text: a.textUthmani, lastWordPos: tokenCount - 1 } : undefined,
+          identity: {
+            surah: a.surah,
+            ayah: a.ayah,
+            wordPos: idx + 1,
+            isMarker: false,
+          },
+        });
+      }
+      idx++;
     }
-    glyphs.push({
-      glyph: tokens[tokens.length - 1],
-      identity: {
-        surah: a.surah,
-        ayah: a.ayah,
-        wordPos: 0,
-        isMarker: true,
-      },
-    });
   }
   return glyphs;
 }
@@ -186,12 +227,121 @@ export function flattenPageWords(lineWords: PageWordsByLine): string[] {
     .flatMap((key) => splitGlyphs(lineWords[key]));
 }
 
+function hasNonWhitespace(text: string | undefined): boolean {
+  if (!text) return false;
+  for (let i = 0; i < text.length; i++) {
+    if (!isAsciiSpace(text.charCodeAt(i))) return true;
+  }
+  return false;
+}
+
 export function pageWordLineNumbers(lineWords: PageWordsByLine): number[] {
-  return Object.keys(lineWords)
-    .filter((key) => splitGlyphs(lineWords[key]).length > 0)
-    .map(Number)
-    .filter(Number.isFinite)
-    .sort((a, b) => a - b);
+  const nums: number[] = [];
+  for (const key in lineWords) {
+    const n = Number(key);
+    if (Number.isFinite(n) && hasNonWhitespace(lineWords[key])) nums.push(n);
+  }
+  nums.sort((a, b) => a - b);
+  return nums;
+}
+
+/**
+ * Verifies that `lineWords` tokens match `ayahs` QCF2 tokens identically without allocating
+ * split/flatMap arrays or substrings, returning the sorted non-empty line numbers on match.
+ */
+export function matchPageWordsAndLineNumbers(
+  ayahs: readonly { textQcf2: string }[],
+  lineWords: PageWordsByLine,
+): number[] | null {
+  const lineNums: number[] = [];
+  const lineTexts: string[] = [];
+  let prevNum = -Infinity;
+  let sorted = true;
+  for (const key in lineWords) {
+    const text = lineWords[key];
+    if (!text) continue;
+    const num = Number(key);
+    if (num < prevNum) sorted = false;
+    prevNum = num;
+    lineNums.push(num);
+    lineTexts.push(text);
+  }
+  const lineCount = lineNums.length;
+  if (!sorted && lineCount > 1) {
+    // Insertion sort on <=15 lines avoids allocating wrapper objects.
+    for (let i = 1; i < lineCount; i++) {
+      const n = lineNums[i];
+      const t = lineTexts[i];
+      let j = i - 1;
+      while (j >= 0 && lineNums[j] > n) {
+        lineNums[j + 1] = lineNums[j];
+        lineTexts[j + 1] = lineTexts[j];
+        j--;
+      }
+      lineNums[j + 1] = n;
+      lineTexts[j + 1] = t;
+    }
+  }
+
+  let aIdx = 0;
+  let aPos = 0;
+  let lIdx = 0;
+  let lPos = 0;
+  const nonEmptyLineNums: number[] = [];
+  let lineHasToken = false;
+
+  for (;;) {
+    // Advance ayah cursor to next token
+    let aText = "";
+    let aStart = 0;
+    let aEnd = 0;
+    while (aIdx < ayahs.length) {
+      aText = ayahs[aIdx].textQcf2;
+      while (aPos < aText.length && isAsciiSpace(aText.charCodeAt(aPos))) aPos++;
+      if (aPos < aText.length) {
+        aStart = aPos;
+        while (aPos < aText.length && !isAsciiSpace(aText.charCodeAt(aPos))) aPos++;
+        aEnd = aPos;
+        break;
+      }
+      aIdx++;
+      aPos = 0;
+    }
+
+    // Advance lineWords cursor to next token
+    let lText = "";
+    let lStart = 0;
+    let lEnd = 0;
+    while (lIdx < lineCount) {
+      lText = lineTexts[lIdx];
+      while (lPos < lText.length && isAsciiSpace(lText.charCodeAt(lPos))) lPos++;
+      if (lPos < lText.length) {
+        if (!lineHasToken) {
+          lineHasToken = true;
+          const n = lineNums[lIdx];
+          if (Number.isFinite(n)) nonEmptyLineNums.push(n);
+        }
+        lStart = lPos;
+        while (lPos < lText.length && !isAsciiSpace(lText.charCodeAt(lPos))) lPos++;
+        lEnd = lPos;
+        break;
+      }
+      lIdx++;
+      lPos = 0;
+      lineHasToken = false;
+    }
+
+    const aDone = aIdx >= ayahs.length;
+    const lDone = lIdx >= lineCount;
+    if (aDone && lDone) return nonEmptyLineNums;
+    if (aDone !== lDone) return null;
+
+    const tokenLen = aEnd - aStart;
+    if (tokenLen !== lEnd - lStart) return null;
+    for (let k = 0; k < tokenLen; k++) {
+      if (aText.charCodeAt(aStart + k) !== lText.charCodeAt(lStart + k)) return null;
+    }
+  }
 }
 
 function glyphsMatchCanonical(pageWordGlyphs: string[], pageGlyphs: PageGlyph[]): boolean {
@@ -350,18 +500,25 @@ function MushafPageContent({
     setFontVisible(false);
     setFontLoadFailed(false);
 
+    let cancelled = false;
+    let revealFrame: number | null = null;
     const reveal = () => {
-      requestAnimationFrame(() => setFontVisible(true));
+      revealFrame = requestAnimationFrame(() => {
+        revealFrame = null;
+        if (!cancelled) setFontVisible(true);
+      });
     };
 
     const fontsReady = isQuranPageFontLoaded(quranFontStyle, pageNumber);
 
     if (fontsReady) {
       reveal();
-      return;
+      return () => {
+        cancelled = true;
+        if (revealFrame !== null) cancelAnimationFrame(revealFrame);
+      };
     }
 
-    let cancelled = false;
     loadQuranPageFont(quranFontStyle, pageNumber)
       .then(() => {
         if (!cancelled) reveal();
@@ -372,6 +529,7 @@ function MushafPageContent({
       });
     return () => {
       cancelled = true;
+      if (revealFrame !== null) cancelAnimationFrame(revealFrame);
     };
   }, [pageNumber, quranFontStyle, fontLoadAttempt]);
 

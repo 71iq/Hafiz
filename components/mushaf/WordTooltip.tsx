@@ -188,16 +188,24 @@ export function FloatingWordTooltip() {
   // Escape closes the gloss (the topmost reader surface) and returns focus to its word.
   useEffect(() => {
     if (!tooltipWord || Platform.OS !== "web" || typeof window === "undefined") return;
+    let focusFrame: number | null = null;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.isComposing) return;
       event.preventDefault();
       event.stopPropagation();
       const word = tooltipWord;
       clearTooltip();
-      requestAnimationFrame(() => wordElement(word)?.focus?.());
+      if (focusFrame !== null) cancelAnimationFrame(focusFrame);
+      focusFrame = requestAnimationFrame(() => {
+        focusFrame = null;
+        wordElement(word)?.focus?.();
+      });
     };
     window.addEventListener("keydown", handleKeyDown, true);
-    return () => window.removeEventListener("keydown", handleKeyDown, true);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown, true);
+      if (focusFrame !== null) cancelAnimationFrame(focusFrame);
+    };
   }, [clearTooltip, tooltipWord]);
 
   useEffect(() => {

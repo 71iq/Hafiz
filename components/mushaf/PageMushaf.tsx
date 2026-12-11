@@ -25,11 +25,10 @@ import {
 import { useStrings, interpolate } from "@/lib/i18n/useStrings";
 import {
   MushafPage,
-  flattenPageWords,
+  countGlyphTokens,
   loadPageWordsData,
+  matchPageWordsAndLineNumbers,
   mushafLineWidthScale,
-  pageWordLineNumbers,
-  splitGlyphs,
   type AyahMarkerLabels,
   type HifzVisibility,
   type PageLineLayout,
@@ -176,14 +175,10 @@ function buildPageData(
     }
     const lineWords = pageWords?.[page.page - 1] ?? null;
     if (lineWords) {
-      const canonicalGlyphs = pageAyahs.flatMap((ayah) => splitGlyphs(ayah.textQcf2));
-      const pageWordGlyphs = flattenPageWords(lineWords);
-      const usePageWords =
-        canonicalGlyphs.length === pageWordGlyphs.length &&
-        canonicalGlyphs.every((glyph, index) => glyph === pageWordGlyphs[index]);
-      if (usePageWords) {
+      const matchedLineNumbers = matchPageWordsAndLineNumbers(pageAyahs, lineWords);
+      if (matchedLineNumbers !== null) {
         pd.usePageWords = true;
-        pd.pageWordLineNumbers = pageWordLineNumbers(lineWords);
+        pd.pageWordLineNumbers = matchedLineNumbers;
       }
     }
     result.push(pd);
@@ -410,6 +405,9 @@ export function PageMushaf({
   const flatListRef = useRef<FlatList>(null);
   const autoScrollFrameRef = useRef<number | null>(null);
   const autoScrollLastTimeRef = useRef<number | null>(null);
+  const retryAnchorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const wheelUnlockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const horizontalSnapFrameRef = useRef<number | null>(null);
   const verticalOffsetRef = useRef(0);
   const contentHeightRef = useRef(0);
   const autoScrollEndedRef = useRef(false);
@@ -740,7 +738,7 @@ export function PageMushaf({
       pageData[index].ayahs.map((ayah) => ({
         surah: ayah.surah,
         ayah: ayah.ayah,
-        glyphCount: ayah.textQcf2.split(/\s+/).filter(Boolean).length,
+        glyphCount: countGlyphTokens(ayah.textQcf2),
       })),
       { surah: targetSurah, ayah: targetAyah },
       pageData[index].lineLayout,
@@ -785,7 +783,7 @@ export function PageMushaf({
       const contentHeight = Math.max(1, pageHeight - pagePaddingTop - pagePaddingBottom - SEPARATOR_HEIGHT);
       const fraction = (verticalOffsetRef.current - pageStart - pagePaddingTop) / contentHeight;
       if (fraction <= 0) return first;
-      const glyphs = page.ayahs.map((ayah) => ayah.textQcf2.split(/\s+/).filter(Boolean).length);
+      const glyphs = page.ayahs.map((ayah) => countGlyphTokens(ayah.textQcf2));
       const total = glyphs.reduce((sum, count) => sum + count, 0);
       let seen = 0;
       for (let i = 0; i < page.ayahs.length; i += 1) {
@@ -890,10 +888,19 @@ export function PageMushaf({
   // The JS layout can report the new content height before the native scroll view has it, so the
   // pending offset is retried briefly until a scroll event confirms the list reached it.
   const retryPendingAnchor = useCallback((attempt = 0) => {
+    if (retryAnchorTimerRef.current !== null) {
+      clearTimeout(retryAnchorTimerRef.current);
+      retryAnchorTimerRef.current = null;
+    }
     const pending = pendingAnchorOffsetRef.current;
     if (pending === null) return;
     flatListRef.current?.scrollToOffset({ offset: pending, animated: false });
-    if (attempt < 20) setTimeout(() => retryPendingAnchor(attempt + 1), 50);
+    if (attempt < 20) {
+      retryAnchorTimerRef.current = setTimeout(() => {
+        retryAnchorTimerRef.current = null;
+        retryPendingAnchor(attempt + 1);
+      }, 50);
+    }
   }, []);
 
   const handleContentSizeChange = useCallback(
@@ -955,7 +962,9 @@ export function PageMushaf({
           return;
         }
         updateCurrentPage(nextPage);
-        requestAnimationFrame(() => {
+        if (horizontalSnapFrameRef.current !== null) cancelAnimationFrame(horizontalSnapFrameRef.current);
+        horizontalSnapFrameRef.current = requestAnimationFrame(() => {
+          horizontalSnapFrameRef.current = null;
           horizontalDragOffsetRef.current = 0;
           dragX.setValue(0);
           horizontalAnimatingRef.current = false;
@@ -1152,7 +1161,9 @@ export function PageMushaf({
       } else {
         resetHorizontalDrag();
       }
-      setTimeout(() => {
+      if (wheelUnlockTimerRef.current !== null) clearTimeout(wheelUnlockTimerRef.current);
+      wheelUnlockTimerRef.current = setTimeout(() => {
+        wheelUnlockTimerRef.current = null;
         wheelLockedRef.current = false;
       }, 320);
     },
@@ -1266,6 +1277,22 @@ export function PageMushaf({
   useEffect(() => {
     return () => {
       cancelAutoScrollFrame();
+      if (retryAnchorTimerRef.current !== null) {
+        clearTimeout(retryAnchorTimerRef.current);
+        retryAnchorTimerRef.current = null;
+      }
+      if (wheelUnlockTimerRef.current !== null) {
+        clearTimeout(wheelUnlockTimerRef.current);
+        wheelUnlockTimerRef.current = null;
+      }
+      if (pageIndicatorTimerRef.current !== null) {
+        clearTimeout(pageIndicatorTimerRef.current);
+        pageIndicatorTimerRef.current = null;
+      }
+      if (horizontalSnapFrameRef.current !== null) {
+        cancelAnimationFrame(horizontalSnapFrameRef.current);
+        horizontalSnapFrameRef.current = null;
+      }
     };
   }, [cancelAutoScrollFrame]);
 

@@ -16,6 +16,7 @@ import {
  */
 const WORKER_URL = "/web-push-sw.js";
 /** Worker open requests this page already handed to the app, by id (GR2-03). */
+const MAX_DELIVERED_REQUESTS = 256;
 const deliveredRequests = new Set<string>();
 
 function pushSupported(): boolean {
@@ -96,6 +97,10 @@ export const webPushPlatform: WebPushPlatform = {
       // GR2-03: the same request can come again (live, then as the answer to each "ready" until it
       // is acknowledged); it is handed to the app once, and acknowledged once the app acted on it.
       if (deliveredRequests.has(id)) return;
+      if (deliveredRequests.size >= MAX_DELIVERED_REQUESTS) {
+        const oldest = deliveredRequests.values().next().value;
+        if (oldest !== undefined) deliveredRequests.delete(oldest);
+      }
       deliveredRequests.add(id);
       const source = event.source as ServiceWorker | null;
       open(request.path, () => source?.postMessage?.({ type: WEB_PUSH_ACK_MESSAGE, id }));
