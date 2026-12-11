@@ -72,7 +72,6 @@ const STATE_FOR_TYPE: Partial<Record<NotificationType, readonly string[]>> = {
 /** Reminders that stay true once today's minimum is met: al-Kahf, and the second sitting while review is left. */
 const SHOWN_WHEN_DONE: ReadonlySet<NotificationType> = new Set<NotificationType>(["friday_kahf", "review_reminder"]);
 
-export { ramadanOfferKey, type RamadanOfferKey };
 
 /**
  * The in-app reminder for right now (NOT-03). Web always uses it because it cannot schedule; native

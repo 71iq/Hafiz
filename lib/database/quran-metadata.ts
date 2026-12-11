@@ -192,20 +192,6 @@ export async function loadSurahNameMap(db: DatabaseExecutor): Promise<ReadonlyMa
   return map;
 }
 
-/** Look up one surah name from cache if full surahs are loaded, otherwise run a point query. */
-export async function loadSurahNameByNumber(
-  db: DatabaseExecutor,
-  surahNumber: number,
-): Promise<SurahNameRow | null> {
-  const bucket = bucketOf(db);
-  if (bucket.surahNameMap) return bucket.surahNameMap.get(surahNumber) ?? null;
-  const row = await db.getFirstAsync<{ name_arabic: string; name_english: string }>(
-    "SELECT name_arabic, name_english FROM surahs WHERE number = ?",
-    [surahNumber],
-  );
-  return row ? { number: surahNumber, name_arabic: row.name_arabic, name_english: row.name_english } : null;
-}
-
 /** All juz_map rows ordered by juz, surah, ayah_start. Cached only when all 30 juzes exist. */
 export async function loadJuzMap(db: DatabaseExecutor): Promise<readonly JuzMapRow[]> {
   const bucket = bucketOf(db);

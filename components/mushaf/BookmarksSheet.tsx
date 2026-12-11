@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, useCallback } from "react";
-import { View, Text, Pressable, TextInput, Platform, useWindowDimensions } from "react-native";
+import { View, Text, Pressable, TextInput, useWindowDimensions } from "react-native";
 import { Trash2, BookmarkX, Search, X } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -13,6 +13,7 @@ import { useDatabase } from "@/lib/database/provider";
 import { loadMushafIndex, type MushafIndex } from "@/lib/mushaf/position";
 import { useSettings } from "@/lib/settings/context";
 import { interpolate, useStrings } from "@/lib/i18n/useStrings";
+import { webTextStyle } from "@/lib/ui/web-style";
 import { formatAyahRef } from "@/lib/arabic";
 import { matchesSurahQuery } from "@/lib/search/surah-match";
 import { SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
@@ -191,7 +192,7 @@ function BookmarksSheetContent({ visible, onClose, onNavigate }: Props) {
                   minHeight: 44,
                   ...inputTextStartStyle(isRTL),
                   writingDirection: isRTL ? "rtl" : "ltr",
-                  ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as any) : null),
+                  ...webTextStyle({ outlineStyle: "none" }),
                 }}
                 placeholder={s.searchBookmarks}
                 placeholderTextColor={isDark ? "#737373" : "#8B7563"}

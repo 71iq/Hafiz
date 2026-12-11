@@ -8,6 +8,7 @@ import { useSettings } from "@/lib/settings/context";
 import { useStrings } from "@/lib/i18n/useStrings";
 import { textStartStyle } from "@/lib/ui/direction";
 import { inverseSurfaceColors } from "@/lib/ui/inverse-surface";
+import { WEB_FIXED_POSITION, webProps, webViewStyle } from "@/lib/ui/web-style";
 
 const TOOLTIP_HEIGHT = 36;
 const ARROW_SIZE = 6;
@@ -73,18 +74,18 @@ function TooltipPopup({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={translation ? `${translation}. ${openLabel}` : openLabel}
-      {...(Platform.OS === "web" ? ({ dataSet: { hafizWordTooltip: "true" } } as any) : null)}
-      // @ts-ignore — position:'fixed' is valid CSS/RN-Web but not in RN types
-      style={{
-        position: "fixed",
-        left,
-        top,
-        zIndex: 9999,
-        opacity: tooltipWidth > 0 ? 1 : 0,
-        // @ts-ignore — cursor is valid on web
-        cursor: "pointer",
-        maxWidth: maxTooltipWidth,
-      }}
+      {...webProps({ dataSet: { hafizWordTooltip: "true" } })}
+      style={[
+        {
+          position: WEB_FIXED_POSITION,
+          left,
+          top,
+          zIndex: 9999,
+          opacity: tooltipWidth > 0 ? 1 : 0,
+          maxWidth: maxTooltipWidth,
+        },
+        webViewStyle({ cursor: "pointer" }),
+      ]}
       onLayout={(e) => {
         setTooltipWidth(e.nativeEvent.layout.width);
         setTooltipHeight(Math.max(TOOLTIP_HEIGHT, e.nativeEvent.layout.height - ARROW_SIZE));

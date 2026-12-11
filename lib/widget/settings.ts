@@ -78,7 +78,7 @@ export function parseWidgetOffer(value: string | null | undefined): WidgetOfferR
 }
 
 /** The ladder on this device. A failed read, or a record an earlier version wrote, keeps the offer away. */
-export async function readWidgetOffer(db: DatabaseExecutor): Promise<WidgetOfferRecord> {
+async function readWidgetOffer(db: DatabaseExecutor): Promise<WidgetOfferRecord> {
   try {
     return parseWidgetOffer(await readUserSetting(db, WIDGET_DEVICE_KEYS.offer));
   } catch (error) {

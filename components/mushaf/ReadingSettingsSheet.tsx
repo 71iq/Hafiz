@@ -21,6 +21,7 @@ import {
   type ThemeMode,
 } from "@/lib/settings/context";
 import { AVAILABLE_TAFSIR_SOURCES } from "@/lib/tafsir/sources";
+import { webViewStyle } from "@/lib/ui/web-style";
 import { manropeStyle, mirroredRowStyle } from "@/lib/ui/direction";
 
 type Props = {
@@ -481,7 +482,7 @@ function SettingsActionRow({
       accessibilityRole="button"
       accessibilityState={{ disabled }}
       className={rowClassName}
-      style={[rowStyle, Platform.OS === "web" ? ({ cursor: disabled ? "auto" : "pointer" } as any) : null]}
+      style={[rowStyle, webViewStyle({ cursor: disabled ? "auto" : "pointer" })]}
     >
       {content}
     </Pressable>

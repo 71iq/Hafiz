@@ -8,6 +8,7 @@ import { useSettings, withThemeOpacity } from "@/lib/settings/context";
 import { useSelection } from "@/lib/selection/context";
 import { formatQuranCopy } from "@/lib/selection/format";
 import { HIGHLIGHT_COLORS, highlightColorNameKey } from "@/lib/selection/types";
+import { WEB_FIXED_POSITION, webProps, webViewStyle } from "@/lib/ui/web-style";
 import {
   fetchUthmaniWordsForSelection,
   type QuranSelectionWordRef,
@@ -393,8 +394,8 @@ export function WebSelectionMenu() {
   const foreground = isDark ? "#f5f5f5" : "#2D2D2D";
   const border = isDark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.08)";
   const buttonBackground = isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.045)";
-  const menuRootProps = { dataSet: { hafizSelectionMenu: "true" } } as any;
-  const menuButtonProps = { onMouseDown: (event: any) => event.preventDefault() } as any;
+  const menuRootProps = webProps({ dataSet: { hafizSelectionMenu: "true" } });
+  const menuButtonProps = webProps({ onMouseDown: (event) => event.preventDefault?.() });
   const selectionHighlighted = highlightIdsForRefs(menu.refs).length > 0;
   const menuWidth = Math.min(MENU_WIDTH, window.innerWidth - VIEWPORT_GUTTER * 2);
   // The measured height keeps the menu inside the viewport when its labels wrap.
@@ -427,7 +428,7 @@ export function WebSelectionMenu() {
           paddingHorizontal: 6,
           opacity: busy && !ownBusy ? 0.45 : pressed ? 0.78 : 1,
           backgroundColor: pressed || pressedState ? buttonBackground : "transparent",
-        } as any)}
+        })}
         {...menuButtonProps}
       >
         {ownBusy ? <ActivityIndicator size={14} color={foreground} /> : icon}
@@ -446,7 +447,7 @@ export function WebSelectionMenu() {
       {...menuRootProps}
       pointerEvents="box-none"
       style={{
-        position: "fixed" as any,
+        position: WEB_FIXED_POSITION,
         top: 0,
         left: 0,
         right: 0,
@@ -461,7 +462,7 @@ export function WebSelectionMenu() {
           if (height > 0) setMenuHeight((current) => (current === height ? current : height));
         }}
         style={{
-          position: "fixed" as any,
+          position: WEB_FIXED_POSITION,
           left: menu.x,
           top,
           width: menuWidth,
@@ -471,8 +472,8 @@ export function WebSelectionMenu() {
           backgroundColor: withThemeOpacity(themeSurface, 0.98),
           padding: 4,
           boxShadow: "0 14px 32px rgba(0, 0, 0, 0.18)",
-          userSelect: "none",
-        } as any}
+          ...webViewStyle({ userSelect: "none" }),
+        }}
       >
         <View
           style={{
@@ -520,7 +521,7 @@ export function WebSelectionMenu() {
                   alignItems: "center",
                   justifyContent: "center",
                   opacity: busy ? 0.45 : pressed ? 0.78 : 1,
-                } as any)}
+                })}
                 {...menuButtonProps}
               >
                 <View
@@ -532,7 +533,7 @@ export function WebSelectionMenu() {
                     borderWidth: 2,
                     borderColor: withThemeOpacity(themeSurface, 0.98),
                     boxShadow: isDark ? "0 0 0 1px rgba(255,255,255,0.12)" : "0 0 0 1px rgba(0,0,0,0.08)",
-                  } as any}
+                  }}
                 />
               </Pressable>
             ))}
@@ -548,7 +549,7 @@ export function WebSelectionMenu() {
                   alignItems: "center",
                   justifyContent: "center",
                   opacity: busy && busyAction !== "erase" ? 0.45 : pressed ? 0.78 : 1,
-                } as any)}
+                })}
                 {...menuButtonProps}
               >
                 {busyAction === "erase" ? (

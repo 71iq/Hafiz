@@ -2,23 +2,18 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from "react"
 import {
   View,
   Text,
-  TextInput,
   Pressable,
   ScrollView,
   Animated as RNAnimated,
-  BackHandler,
-  Platform,
   useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { usePreventRemove, type NavigationAction } from "@react-navigation/native";
-import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
-import { BookOpen, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, EllipsisVertical, PauseCircle, NotebookPen, Pencil, RotateCcw, Star, Trash2, Trophy, X } from "lucide-react-native";
+import { ChevronLeft, ChevronRight, NotebookPen } from "lucide-react-native";
 import { useDatabase, useDatabaseStatus } from "@/lib/database/provider";
 import { useSettings, withThemeOpacity } from "@/lib/settings/context";
 import { interpolate, useStrings } from "@/lib/i18n/useStrings";
-import type { UIStrings } from "@/lib/i18n/strings";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { DatabaseErrorState } from "@/components/ui/DatabaseErrorState";
@@ -29,7 +24,6 @@ import { calculateReviewTransition } from "@/lib/fsrs/review-transition";
 import { persistReviewTransition, readCurrentCard } from "@/lib/fsrs/persist-review";
 import {
   MEANINGS_DECK_ID,
-  MUTASHABIHAT_DECK_ID,
   loadReviewQueue,
   deleteStudyCard,
   getNextEligibleReviewDate,
@@ -40,11 +34,10 @@ import {
   setStudyCardSuspended,
 } from "@/lib/fsrs/queries";
 import { StudyCardDeletedError } from "@/lib/fsrs/card-errors";
-import { computeUniqueFront, type UniqueFrontContextAyah } from "@/lib/fsrs/uniqueness";
+import type { StudyCardRow } from "@/lib/fsrs/types";
 import { addStudyMore, DAILY_SESSION_DECK_ID, loadDailyReviewQueue, readDailySessionDeckIds } from "@/lib/study/daily-queue";
-import { isMemorizedAyah, readMemorizedAyahs } from "@/lib/hifz/memorized-ayahs";
-import { DAILY_SESSION_HREF, opensDailySession, type StudyState, type StudyStep } from "@/lib/study/resolve";
-import { SessionNextStep, useNextStudyStep } from "@/components/habit/SessionNextStep";
+import { DAILY_SESSION_HREF, opensDailySession, type StudyStep } from "@/lib/study/resolve";
+import { useNextStudyStep } from "@/components/habit/SessionNextStep";
 import { useSessionLeaveState } from "@/lib/navigation/entry-route";
 import { readMeaningsSettings } from "@/lib/meanings/settings";
 import {
@@ -57,45 +50,22 @@ import {
 import type { MeaningLanguage } from "@/lib/meanings/lemma-index";
 import { hapticMedium, hapticSuccess } from "@/lib/haptics";
 import { returnToTabs } from "@/lib/navigation/return-to-tabs";
-import { Skeleton, SkeletonText } from "@/components/ui/Skeleton";
 import { formatLocalDateInput, parseDueDateInput } from "@/lib/date";
-import type { DeckReviewSettings, StudyCardRow, TestMode, WordTestMode } from "@/lib/fsrs/types";
-import { cardStateColor, reviewSideColor, type ReviewSideTone } from "@/lib/fsrs/review-colors";
-import { formatLongCardDate, formatShortCardDate } from "@/lib/fsrs/card-dates";
-import { TAFSIR_SOURCES } from "@/lib/tafsir/sources";
-import { surahTransliteration } from "@/lib/search/surah-match";
+import { formatShortCardDate } from "@/lib/fsrs/card-dates";
 import { useReducedMotionPreference } from "@/lib/ui/reduced-motion";
 import { useOpenMushaf } from "@/lib/navigation/open-mushaf";
 import { subscribeSyncCompleted } from "@/lib/sync/events";
-import { getPendingSyncCount } from "@/lib/database/sync-queue";
 import { useAuthStore } from "@/lib/auth/store";
-import { DiscardChangesDialog, isEditableTextDirty, useDiscardGuard } from "@/components/ui/DiscardChangesDialog";
-import { fetchWordMeaningAr, fetchWordText, fetchWordTranslation } from "@/lib/word/queries";
-import { Qcf2AyahText } from "@/components/flashcards/Qcf2AyahText";
 import { DueDateSheet } from "@/components/flashcards/DueDateSheet";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { FieldMessage } from "@/components/ui/Field";
-import { OverlayBody, OverlayFooter, OverlayHeader, ResponsiveSheet } from "@/components/ui/ResponsiveOverlay";
-import {
-  getSmartCardContent,
-  SMART_DECK_IDS,
-  type SmartCardContent,
-  type SmartCardKind,
-  type SmartDeckRef,
-} from "@/lib/fsrs/smart-decks";
-import { parseQiraatText } from "@/lib/qiraat/parse";
-import { QiraatBlocks } from "@/components/mushaf/QiraatBlocks";
+import { SMART_DECK_IDS } from "@/lib/fsrs/smart-decks";
 import { recordAchievementEvent } from "@/lib/achievements/queries";
 import { deleteUserSetting, writeUserSetting } from "@/lib/database/user-settings";
-import { readUserSetting } from "@/lib/database/setting-reads";
-import { manropeStyle, mirroredRowStyle, rtlTextStyle } from "@/lib/ui/direction";
 import { endReviewSession, startReviewSession, type ReviewSessionRef } from "@/lib/fsrs/review-sessions";
 import { loadHabitOverview } from "@/lib/habit/queries";
 import { readHabitSettings } from "@/lib/habit/settings";
 import { useActiveClock } from "@/lib/habit/use-active-clock";
 import {
-  SessionHabitCards,
-  showsCommitment,
   useCommitmentLabel,
   strongerWirdEvent,
   type SessionHabitInput,
@@ -103,67 +73,38 @@ import {
 import { Toast } from "@/components/ui/Toast";
 import { getGradeSchedulePreviews, GradingButtons } from "@/components/flashcards/GradingButtons";
 import { PrivateNoteSheet } from "@/components/notes/PrivateNoteSheet";
-import { formatAyahs, formatDays, formatNumber } from "@/lib/i18n/count";
+import { formatDays, formatNumber } from "@/lib/i18n/count";
 import { formatAyahRef } from "@/lib/arabic";
-
-/** Focused controls keep Space/Enter for themselves; review shortcuts skip them. */
-const FOCUSED_CONTROL_SELECTOR = ["button", "a", ...["button", "link", "menuitem", "switch", "checkbox", "radio", "tab"].map(
-  (name) => `[role="${name}"]`,
-)].join(", ");
-
-// ─── Types ───────────────────────────────────────────────────
-
-type SessionPhase = "loading" | "error" | "front" | "side" | "grading" | "summary";
-
-type CardData = {
-  kind: "ayah" | "word" | SmartCardKind;
-  card: StudyCardRow;
-  /** The review settings of the card's own deck, also in Review all. */
-  settings: DeckReviewSettings;
-  surah: number;
-  ayah: number;
-  wordPos?: number;
-  isWordCard?: boolean;
-  wordText?: string;
-  wordMeaningAr?: string;
-  /** Whether the word has an Arabic meaning of its own; `wordMeaningAr` holds the fallback text when not. */
-  hasWordMeaningAr?: boolean;
-  wordMeaningEn?: string;
-  customAnswers?: Partial<Record<ReviewMode, string>>;
-  surahName: string;
-  textUthmani: string;
-  textQcf2?: string;
-  v2Page?: number;
-  uniqueFront: {
-    text: string;
-    context: UniqueFrontContextAyah[];
-    surahName: string;
-    contextCount: number;
-    needsExplicitLabel: boolean;
-  };
-  translation: string;
-  tafseer: string;
-  prevAyahText: string | null;
-  prevAyahQcf2?: string | null;
-  prevV2Page?: number | null;
-  nextAyahText: string | null;
-  nextAyahQcf2?: string | null;
-  nextV2Page?: number | null;
-  smart?: SmartCardContent;
-  smartDeckTitle?: string;
-};
-
-type SessionSummary = {
-  /** The queue was empty when the session opened: there was nothing to review. */
-  emptyQueue?: boolean;
-  total: number;
-  newCount: number;
-  reviewCount: number;
-  relearningCount: number;
-  durationMs: number;
-  nextReviewDate: string | null;
-  habit: SessionHabitInput;
-};
+import {
+  cardAnswerSettingKey,
+  getCardAnswerOverride,
+  getDefaultAnswerText,
+  loadSessionCards,
+  resolveActiveReviewModes,
+  sessionCardName,
+  tafseerSourceLabel,
+  type CardData,
+  type ReviewMode,
+  type SessionPhase,
+} from "@/lib/study/session-cards";
+import {
+  CardFrontView,
+  ModeTagsRow,
+  QuranCardText,
+  TestModeAnswer,
+  TestModePrompt,
+} from "@/components/flashcards/SessionCardViews";
+import {
+  AnswerEditSheet,
+  CardActionsSheet,
+  emptySummary,
+  SessionErrorView,
+  SessionHeader,
+  SessionLoadingView,
+  SessionSummaryView,
+  type SessionSummary,
+} from "@/components/flashcards/SessionOverlays";
+import { useSessionInputShortcuts } from "@/components/flashcards/useSessionInputShortcuts";
 
 /** What follows a saved grade or card action. The change is committed by then, so neither part can report it unsaved. */
 type SavedChange = {
@@ -172,42 +113,6 @@ type SavedChange = {
   /** Show what follows: the next card, the updated card or the summary. A held leave skips it. */
   advance: () => Promise<void> | void;
 };
-
-const NO_HABIT_RESULT: SessionHabitInput = { event: null, overview: null, againCount: 0, total: 0, durationMs: 0 };
-
-function emptySummary(): SessionSummary {
-  return { total: 0, newCount: 0, reviewCount: 0, relearningCount: 0, durationMs: 0, nextReviewDate: null, habit: NO_HABIT_RESULT };
-}
-
-type SmartTestMode = "smartRefs" | "qiraatReading" | "asbabReading";
-type ReviewMode = TestMode | WordTestMode | SmartTestMode;
-/** Each side's semantic tone; the colors per theme come from review-colors. */
-const REVIEW_MODE_TONES: Record<ReviewMode, ReviewSideTone> = {
-  nextAyah: "blue",
-  previousAyah: "violet",
-  translation: "teal",
-  tafseer: "amber",
-  surahName: "rose",
-  wordMeaningArabic: "teal",
-  wordMeaningTranslation: "blue",
-  smartRefs: "teal",
-  qiraatReading: "violet",
-  asbabReading: "amber",
-};
-const GRADE_KEYS: Record<string, Grade> = {
-  "1": Rating.Again,
-  "2": Rating.Hard,
-  "3": Rating.Good,
-  "4": Rating.Easy,
-  "١": Rating.Again,
-  "٢": Rating.Hard,
-  "٣": Rating.Good,
-  "٤": Rating.Easy,
-};
-const CARD_ANSWER_SETTING_PREFIX = "card_answer_";
-/** The Arabic reading face on web; native keeps the system Arabic face rather than the Latin UI font. */
-const ARABIC_READING_FONT = Platform.OS === "web" ? "IBMPlexSansArabic, NotoSansArabic, system-ui" : undefined;
-const EDITABLE_ANSWER_MODES = Object.keys(REVIEW_MODE_TONES) as ReviewMode[];
 
 // ─── Main Component ──────────────────────────────────────────
 
@@ -394,126 +299,8 @@ function FlashcardSessionScreen() {
           return;
         }
 
-        const loaded: CardData[] = [];
-        const memorizedAyahs = queue.some(({ card }) => card.id.startsWith("mutashabihat:"))
-          ? await readMemorizedAyahs(db)
-          : null;
-        for (const { card: row, settings } of queue) {
-          if (cancelled) return;
-          const smartContent = await getSmartCardContent(db, row.id);
-          if (smartContent?.targetRef) {
-            const targetRef = smartContent.targetRef;
-            let refs = smartContent.refs;
-            if (smartContent.kind === "mutashabihat") {
-              refs = refs.filter((ref) => isMemorizedAyah(memorizedAyahs, ref));
-              const hasPartner = refs.some((ref) => ref.surah !== targetRef.surah || ref.ayah !== targetRef.ayah);
-              if (!hasPartner || !isMemorizedAyah(memorizedAyahs, targetRef)) continue;
-            }
-            loaded.push({
-              kind: smartContent.kind,
-              card: row,
-              settings,
-              surah: targetRef.surah,
-              ayah: targetRef.ayah,
-              surahName: targetRef.surahNameAr,
-              textUthmani: targetRef.textUthmani,
-              textQcf2: targetRef.textQcf2,
-              v2Page: targetRef.v2Page,
-              uniqueFront: {
-                text: smartContent.promptUthmani ?? smartContent.cue,
-                context: [],
-                surahName: targetRef.surahNameAr,
-                contextCount: 0,
-                needsExplicitLabel: true,
-              },
-              translation: "",
-              tafseer: "",
-              prevAyahText: null,
-              nextAyahText: null,
-              smart: { ...smartContent, refs },
-              smartDeckTitle: getSmartDeckTitleForKind(smartContent.kind, s),
-            });
-            continue;
-          }
-
-          const parts = row.id.split(":");
-          const isWordCard = parts[0] === "word" && parts.length >= 4;
-          const isMutashabihatCard = parts[0] === MUTASHABIHAT_DECK_ID && parts.length >= 3;
-          const surah = parseInt(isWordCard || isMutashabihatCard ? parts[1] : parts[0], 10);
-          const ayah = parseInt(isWordCard ? parts[2] : isMutashabihatCard ? parts[2] : parts[1], 10);
-          const wordPos = isWordCard ? parseInt(parts[3]) : undefined;
-          if (!Number.isFinite(surah) || !Number.isFinite(ayah)) continue;
-
-          const fetchAyah = (a: number) =>
-            db.getFirstAsync<{ text_uthmani: string; text_qcf2: string; v2_page: number }>(
-              "SELECT text_uthmani, text_qcf2, v2_page FROM quran_text WHERE surah = ? AND ayah = ?",
-              [surah, a],
-            );
-          const [
-            ayahRow,
-            surahRow,
-            translationRow,
-            tafseerRow,
-            prevRow,
-            nextRow,
-            uniqueFront,
-            wordMeaningArRow,
-            canonicalWordText,
-            wordTranslation,
-          ] = await Promise.all([
-            fetchAyah(ayah),
-            db.getFirstAsync<{ name_arabic: string }>("SELECT name_arabic FROM surahs WHERE number = ?", [surah]),
-            db.getFirstAsync<{ text_en: string }>("SELECT text_en FROM translations WHERE surah = ? AND ayah = ?", [surah, ayah]),
-            db.getFirstAsync<{ text: string }>("SELECT text FROM tafseer WHERE surah = ? AND ayah = ? AND source = ?", [surah, ayah, tafseerSource]),
-            ayah > 1 ? fetchAyah(ayah - 1) : null,
-            fetchAyah(ayah + 1),
-            computeUniqueFront(db, surah, ayah),
-            isWordCard && wordPos ? fetchWordMeaningAr(db, surah, ayah, wordPos) : Promise.resolve(null),
-            isWordCard && wordPos ? fetchWordText(db, surah, ayah, wordPos) : Promise.resolve(null),
-            isWordCard && wordPos ? fetchWordTranslation(db, surah, ayah, wordPos) : Promise.resolve(null),
-          ]);
-          if (cancelled) return;
-
-          const wordMeaningAr = isWordCard && wordPos
-            ? (wordMeaningArRow?.meaning?.trim() || s.noWordMeaningFallback)
-            : null;
-          const wordText = isWordCard && wordPos
-            ? (canonicalWordText ?? wordTranslation?.word_arabic ?? null)
-            : null;
-          const wordMeaningEn = isWordCard ? (wordTranslation?.translation_en ?? null) : null;
-          const frontText = isWordCard ? (wordText ?? uniqueFront.text) : uniqueFront.text;
-          const customAnswers = await readCardAnswerOverrides(db, row.id);
-          if (cancelled) return;
-
-          loaded.push({
-            kind: isWordCard ? "word" : "ayah",
-            card: row,
-            settings,
-            surah,
-            ayah,
-            wordPos,
-            isWordCard,
-            wordText: wordText ?? undefined,
-            wordMeaningAr: wordMeaningAr ?? undefined,
-            hasWordMeaningAr: !!wordMeaningArRow?.meaning?.trim(),
-            wordMeaningEn: wordMeaningEn ?? undefined,
-            customAnswers,
-            surahName: surahRow?.name_arabic ?? "",
-            textUthmani: ayahRow?.text_uthmani ?? "",
-            textQcf2: ayahRow?.text_qcf2,
-            v2Page: ayahRow?.v2_page,
-            uniqueFront: { ...uniqueFront, text: frontText },
-            translation: translationRow?.text_en ?? "",
-            tafseer: tafseerRow?.text ?? "",
-            prevAyahText: prevRow?.text_uthmani ?? null,
-            prevAyahQcf2: prevRow?.text_qcf2 ?? null,
-            prevV2Page: prevRow?.v2_page ?? null,
-            nextAyahText: nextRow?.text_uthmani ?? null,
-            nextAyahQcf2: nextRow?.text_qcf2 ?? null,
-            nextV2Page: nextRow?.v2_page ?? null,
-          });
-        }
-        if (cancelled) return;
+        const loaded = await loadSessionCards(db, queue, tafseerSource, s, () => cancelled);
+        if (!loaded || cancelled) return;
         if (loaded.length === 0) {
           resetSessionProgress();
           setSummary(emptySummary());
@@ -576,44 +363,10 @@ function FlashcardSessionScreen() {
     () => currentCard ? getGradeSchedulePreviews(currentCard.card, currentCard.settings, isRTL) : {},
     [currentCard, isRTL]
   );
-  const activeModes = useMemo<ReviewMode[]>(() => {
-    if (!currentCard) return [] as ReviewMode[];
-    if (currentCard.kind === "mutashabihat" || currentCard.kind === "similarTail") {
-      return ["smartRefs"];
-    }
-    if (currentCard.kind === "qiraat") {
-      return currentCard.smart?.qiraatText ? ["qiraatReading"] : [];
-    }
-    if (currentCard.kind === "asbab") {
-      return currentCard.smart?.asbabOccasions?.length ? ["asbabReading"] : [];
-    }
-    if (currentCard.isWordCard) {
-      const available = (mode: WordTestMode) =>
-        !!getCardAnswerOverride(currentCard, mode) ||
-        (mode === "wordMeaningArabic" ? !!currentCard.wordMeaningAr : !!currentCard.wordMeaningEn);
-      const deckModes = currentCard.settings.wordTestModes;
-      // SPEC 3.6: with the deck's default answer sides (both), a word card answers in the meaning
-      // language only, or in the other language when the word has no meaning in it (most words have no
-      // Arabic entry). Sides the user chose in the deck settings are kept.
-      if (meaningLanguage && deckModes.length === 2) {
-        const hasMeaning = (mode: WordTestMode) =>
-          !!getCardAnswerOverride(currentCard, mode) ||
-          (mode === "wordMeaningArabic" ? !!currentCard.hasWordMeaningAr : !!currentCard.wordMeaningEn);
-        const preferred: WordTestMode = meaningLanguage === "ar" ? "wordMeaningArabic" : "wordMeaningTranslation";
-        const other: WordTestMode = preferred === "wordMeaningArabic" ? "wordMeaningTranslation" : "wordMeaningArabic";
-        if (hasMeaning(preferred)) return [preferred];
-        if (hasMeaning(other)) return [other];
-      }
-      return deckModes.filter(available);
-    }
-    return currentCard.settings.testModes.filter((mode) => {
-      if (mode === "previousAyah" && (!currentCard.prevAyahText || currentCard.uniqueFront.contextCount > 0) && !getCardAnswerOverride(currentCard, mode)) return false;
-      if (mode === "nextAyah" && !currentCard.nextAyahText && !getCardAnswerOverride(currentCard, mode)) return false;
-      if (mode === "translation" && !currentCard.translation && !getCardAnswerOverride(currentCard, mode)) return false;
-      if (mode === "tafseer" && !currentCard.tafseer && !getCardAnswerOverride(currentCard, mode)) return false;
-      return true;
-    });
-  }, [currentCard, meaningLanguage]);
+  const activeModes = useMemo<ReviewMode[]>(
+    () => resolveActiveReviewModes(currentCard, meaningLanguage),
+    [currentCard, meaningLanguage],
+  );
 
   const currentMode = activeModes[currentSideIndex] ?? null;
   const isLastSide = currentSideIndex >= activeModes.length - 1;
@@ -1124,57 +877,19 @@ function FlashcardSessionScreen() {
   const overlayOpen =
     cardMenuOpen || !!confirmCardAction || dueDateOpen || answerEditOpen || exitConfirmOpen || noteOpen || !!levelOffer;
   const gradingVisible = (phase === "side" && revealed && isLastSide) || phase === "grading";
-  // The latest handlers and state for the key and Back listeners, which are registered once.
-  const inputRef = useRef({ phase, revealed, isLastSide, gradingVisible, overlayOpen, revealFirstSide, handleNext, handleGrade, handleEndSession });
-  inputRef.current = { phase, revealed, isLastSide, gradingVisible, overlayOpen, revealFirstSide, handleNext, handleGrade, handleEndSession };
 
-  // Keyboard on web: Space or Enter reveals and steps through sides; 1 to 4 grade Again, Hard, Good and
-  // Easy by meaning, whatever the visual order. Only the topmost surface owns keys, so text entry, IME
-  // composition, an open sheet or dialog, a held key and a focused control are left alone.
-  useEffect(() => {
-    if (Platform.OS !== "web" || typeof document === "undefined") return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.repeat || event.isComposing || event.keyCode === 229) return;
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
-      const state = inputRef.current;
-      if (state.overlayOpen || mutationLockRef.current) return;
-      const target = event.target as HTMLElement | null;
-      if (target?.closest?.("input, textarea, select, [contenteditable='true'], [contenteditable='']")) return;
-      const advanceKey = event.key === " " || event.key === "Enter";
-      if (advanceKey) {
-        // A focused control handles its own Space and Enter.
-        if (target?.closest?.(FOCUSED_CONTROL_SELECTOR)) return;
-        if (state.phase === "front") {
-          event.preventDefault();
-          state.revealFirstSide();
-        } else if (state.phase === "side" && state.revealed && !state.isLastSide) {
-          event.preventDefault();
-          state.handleNext();
-        }
-        return;
-      }
-      const grade = GRADE_KEYS[event.key];
-      if (grade !== undefined && state.gradingVisible) {
-        event.preventDefault();
-        state.handleGrade(grade);
-      }
-    };
-    const doc = document;
-    doc.addEventListener("keydown", onKeyDown);
-    return () => doc.removeEventListener("keydown", onKeyDown);
-  }, []);
-
-  // Android Back runs the same end-review path as the labeled X. An open sheet or dialog takes Back
-  // first through its own modal, so this only sees presses on the review itself.
-  useEffect(() => {
-    if (Platform.OS !== "android") return;
-    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (inputRef.current.overlayOpen) return false;
-      inputRef.current.handleEndSession();
-      return true;
-    });
-    return () => subscription.remove();
-  }, []);
+  useSessionInputShortcuts({
+    phase,
+    revealed,
+    isLastSide,
+    gradingVisible,
+    overlayOpen,
+    mutationLockRef,
+    revealFirstSide,
+    handleNext,
+    handleGrade,
+    handleEndSession,
+  });
 
   // ─── Render ────────────────────────────────────────────────
 
@@ -1199,17 +914,14 @@ function FlashcardSessionScreen() {
   if (phase === "error") {
     return (
       <SafeAreaView className="flex-1 bg-surface dark:bg-surface-dark">
-        <View className="flex-1 items-center justify-center px-6" style={{ gap: 16 }}>
-          <Text
-            accessibilityRole="alert"
-            className="text-center text-red-600 dark:text-red-400"
-            style={manropeStyle(16, "semibold", { dir: isRTL, align: "center", lineHeight: 24 })}
-          >
-            {loadError ?? s.sessionLoadFailed}
-          </Text>
-          <Button onPress={() => setLoadAttempt((n) => n + 1)} className="w-full max-w-sm" label={s.decksTryAgain} />
-          <Button variant="outline" onPress={handleEndSession} className="w-full max-w-sm" label={s.sessionEndReview} />
-        </View>
+        <SessionErrorView
+          message={loadError ?? s.sessionLoadFailed}
+          isRTL={isRTL}
+          tryAgainLabel={s.decksTryAgain}
+          endReviewLabel={s.sessionEndReview}
+          onTryAgain={() => setLoadAttempt((n) => n + 1)}
+          onEndSession={handleEndSession}
+        />
       </SafeAreaView>
     );
   }
@@ -1217,15 +929,7 @@ function FlashcardSessionScreen() {
   if (phase === "loading" || !currentCard) {
     return (
       <SafeAreaView className="flex-1 bg-surface dark:bg-surface-dark">
-        <View className="px-6 pt-6" style={{ gap: 16 }}>
-          <Skeleton isDark={isDark} width="100%" height={8} borderRadius={4} />
-          <View style={{ height: 24 }} />
-          <Skeleton isDark={isDark} width="40%" height={12} borderRadius={6} style={{ alignSelf: "center" }} />
-          <Skeleton isDark={isDark} width="100%" height={200} borderRadius={24} />
-          <View style={{ height: 8 }} />
-          <SkeletonText isDark={isDark} width="80%" lineHeight={14} style={{ alignSelf: "center" }} />
-          <SkeletonText isDark={isDark} width="60%" lineHeight={14} style={{ alignSelf: "center" }} />
-        </View>
+        <SessionLoadingView isDark={isDark} />
       </SafeAreaView>
     );
   }
@@ -1240,79 +944,20 @@ function FlashcardSessionScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-surface dark:bg-surface-dark">
-      {/* Header */}
-      <View className="px-6 pt-3 pb-2 items-center">
-        <View style={{ width: "100%", maxWidth }}>
-          <View
-            className="items-center justify-between"
-            style={{ flexDirection: isRTL ? "row-reverse" : "row" }}
-          >
-            <Pressable
-              onPress={handleEndSession}
-              disabled={leavePending}
-              accessibilityRole="button"
-              accessibilityLabel={s.sessionEndReview}
-              accessibilityState={{ disabled: leavePending }}
-              // Dimmed while Close waits for the grade or card action it was pressed during.
-              className={`w-11 h-11 rounded-full bg-surface-low dark:bg-surface-dark-low items-center justify-center ${leavePending ? "opacity-50" : ""}`}
-            >
-              <X size={18} color={isDark ? "#d4d4d4" : "#6e5a47"} />
-            </Pressable>
-
-            <View className="min-w-0 flex-1 items-center px-2">
-              {/* Review all mixes decks, so the current card's deck is named above the counter. */}
-              {!normalizedDeckId ? (
-                <Text
-                  className="text-warm-500 dark:text-neutral-400"
-                  numberOfLines={1}
-                  style={{ fontFamily: "Manrope_600SemiBold", fontSize: 11, writingDirection: isRTL ? "rtl" : "ltr" }}
-                >
-                  {deckTitleFor(currentCard.card.deck_id, s)}
-                </Text>
-              ) : null}
-              <Text
-                className="text-warm-500 dark:text-neutral-400"
-                style={{ fontFamily: "Manrope_600SemiBold", fontSize: 12, writingDirection: "ltr" }}
-              >
-                {formatNumber(currentProgress, uiLanguage)} / {formatNumber(sessionTotal, uiLanguage)}
-              </Text>
-            </View>
-
-            <View
-              className="items-center gap-2"
-              style={{ flexDirection: isRTL ? "row-reverse" : "row" }}
-            >
-              <CardStateBadge state={currentCard.card.state} isDark={isDark} s={s} />
-              <Pressable
-                onPress={() => setCardMenuOpen(true)}
-                // Disabled while any change to the card saves; dimmed only for a card action, so it does
-                // not blink on every grade.
-                className={`w-11 h-11 rounded-full bg-surface-low dark:bg-surface-dark-low items-center justify-center ${cardActionBusy ? "opacity-50" : ""}`}
-                accessibilityRole="button"
-                accessibilityLabel={s.cardActionsTitle}
-                accessibilityState={{ disabled: mutationBusy }}
-                disabled={mutationBusy}
-              >
-                <EllipsisVertical size={18} color={isDark ? "#d4d4d4" : "#6e5a47"} />
-              </Pressable>
-            </View>
-          </View>
-          <View className="mt-2 h-[2px] rounded-full bg-surface-high dark:bg-surface-dark-high overflow-hidden">
-            <View
-              className="h-full rounded-full bg-primary-accent dark:bg-primary-bright"
-              style={{ width: `${progressPercent}%` }}
-            />
-          </View>
-          {retentionNotCounted ? (
-            <Text
-              className="mt-2 text-center text-warm-600 dark:text-neutral-400"
-              style={{ fontFamily: "Manrope_500Medium", fontSize: 12, lineHeight: 18, writingDirection: isRTL ? "rtl" : "ltr" }}
-            >
-              {s.studyRetentionNotCounted}
-            </Text>
-          ) : null}
-        </View>
-      </View>
+      <SessionHeader
+        maxWidth={maxWidth}
+        normalizedDeckId={normalizedDeckId}
+        card={currentCard}
+        currentProgress={currentProgress}
+        sessionTotal={sessionTotal}
+        progressPercent={progressPercent}
+        leavePending={leavePending}
+        cardActionBusy={cardActionBusy}
+        mutationBusy={mutationBusy}
+        retentionNotCounted={retentionNotCounted}
+        onEndSession={handleEndSession}
+        onOpenCardMenu={() => setCardMenuOpen(true)}
+      />
 
       {showModeTags && <ModeTagsRow activeModes={activeModes} currentSideIndex={currentSideIndex} maxWidth={maxWidth} />}
 
@@ -1324,63 +969,13 @@ function FlashcardSessionScreen() {
           {/* Front of card */}
           {phase === "front" && (
             <Card elevation="low" className="p-6 mb-6 rounded-3xl bg-surface-low dark:bg-surface-dark-low">
-              {isSmartReviewCard(currentCard) ? (
-                <SmartCardFront card={currentCard} fontSize={fontSize} lineHeight={lineHeight} s={s} />
-              ) : currentCard.isWordCard && currentCard.textQcf2 && currentCard.v2Page ? (
-                <Qcf2AyahText
-                  textQcf2={currentCard.textQcf2}
-                  textUthmani={currentCard.textUthmani}
-                  v2Page={currentCard.v2Page}
-                  fontSize={fontSize * 0.85}
-                  lineHeight={lineHeight * 0.85}
-                  highlightWordPos={currentCard.wordPos}
-                  surah={currentCard.surah}
-                  ayah={currentCard.ayah}
-                />
-              ) : (
-                <>
-              {!currentCard.isWordCard && currentCard.uniqueFront.contextCount > 0 && (
-                <Text
-                  className="text-warm-400 dark:text-neutral-500 text-center mb-3"
-                  style={{ fontFamily: "Manrope_400Regular", fontSize: 11 }}
-                >
-                  {interpolate(s.sessionContextShown, {
-                    ayahs: formatAyahs(currentCard.uniqueFront.contextCount, uiLanguage),
-                  })}
-                </Text>
-              )}
-              {/* A repeated ayah shows the ayahs before it, each in its own page font, dimmed like the
-                  similar-verse context, then the card's own ayah. */}
-              {!currentCard.isWordCard &&
-              currentCard.textQcf2 &&
-              currentCard.v2Page &&
-              currentCard.uniqueFront.context.length === currentCard.uniqueFront.contextCount ? (
-                <View>
-                  {currentCard.uniqueFront.context.map((context) => (
-                    <View key={`${context.surah}:${context.ayah}`} className="mb-2 opacity-80">
-                      <Qcf2AyahText
-                        textQcf2={context.textQcf2}
-                        textUthmani={context.textUthmani}
-                        v2Page={context.v2Page}
-                        fontSize={fontSize * 0.82}
-                        lineHeight={lineHeight * 0.82}
-                        surah={context.surah}
-                        ayah={context.ayah}
-                      />
-                    </View>
-                  ))}
-                  <Qcf2AyahText textQcf2={currentCard.textQcf2} textUthmani={currentCard.textUthmani} v2Page={currentCard.v2Page} fontSize={fontSize} lineHeight={lineHeight} ayah={currentCard.ayah} />
-                </View>
-              ) : (
-                <Text
-                  className="text-charcoal dark:text-neutral-100 text-center"
-                  style={{ fontSize, lineHeight, writingDirection: "rtl" }}
-                >
-                  {currentCard.uniqueFront.text}
-                </Text>
-              )}
-                </>
-              )}
+              <CardFrontView
+                card={currentCard}
+                fontSize={fontSize}
+                lineHeight={lineHeight}
+                uiLanguage={uiLanguage}
+                s={s}
+              />
             </Card>
           )}
 
@@ -1650,1081 +1245,4 @@ function FlashcardSessionScreen() {
       {actionNotice && !wirdNotice ? <Toast message={actionNotice} onDismiss={() => setActionNotice(null)} announce /> : null}
     </SafeAreaView>
   );
-}
-
-function cardAnswerSettingKey(cardId: string, mode: ReviewMode): string {
-  return `${CARD_ANSWER_SETTING_PREFIX}${cardId}:${mode}`;
-}
-
-async function readCardAnswerOverrides(db: DatabaseExecutor, cardId: string): Promise<Partial<Record<ReviewMode, string>>> {
-  const result: Partial<Record<ReviewMode, string>> = {};
-  await Promise.all(
-    EDITABLE_ANSWER_MODES.map(async (mode) => {
-      const value = await readUserSetting(db, cardAnswerSettingKey(cardId, mode));
-      if (value?.trim()) result[mode] = value;
-    }),
-  );
-  return result;
-}
-
-function getCardAnswerOverride(card: CardData, mode: ReviewMode): string | null {
-  const value = card.customAnswers?.[mode]?.trim();
-  return value ? value : null;
-}
-
-function endOfSurahText(card: CardData, s: UIStrings, isRTL: boolean): string {
-  return interpolate(s.smartDeckSurahEnd, {
-    surah: isRTL ? card.surahName : (surahTransliteration(card.surah) ?? card.surahName),
-  });
-}
-
-function getDefaultAnswerText(card: CardData, mode: ReviewMode, s: UIStrings, isRTL: boolean): string {
-  const smart = card.smart;
-  switch (mode) {
-    case "nextAyah":
-      return card.nextAyahText ?? "";
-    case "previousAyah":
-      return card.prevAyahText ?? "";
-    case "translation":
-      return card.translation;
-    case "tafseer":
-      return card.tafseer;
-    case "surahName":
-      return card.surahName;
-    case "wordMeaningArabic":
-      return card.wordMeaningAr ?? s.noWordMeaningFallback;
-    case "wordMeaningTranslation":
-      return card.wordMeaningEn ?? "";
-    case "smartRefs": {
-      const texts = smart?.refs.map((ref) => ref.textUthmani) ?? [];
-      if (smart?.answerKind === "nextAyah" && smart.nextAyah) texts.unshift(smart.nextAyah.textUthmani);
-      if (smart?.answerKind === "surahEnd") texts.unshift(endOfSurahText(card, s, isRTL));
-      return texts.join("\n\n");
-    }
-    case "qiraatReading":
-      return smart?.qiraatText ?? smart?.qiraatGroup?.join("\n\n") ?? "";
-    case "asbabReading":
-      return smart?.asbabOccasions?.join("\n\n") ?? "";
-    default:
-      return "";
-  }
-}
-
-function containsArabic(value: string): boolean {
-  return /[\u0600-\u06FF]/.test(value);
-}
-
-/** Card-list order (Mark, Suspend, Bury, Set Due Date), then this session's extras, then Reset and Delete after a divider. */
-function CardActionsSheet(props: {
-  visible: boolean;
-  card: CardData | null;
-  busy: boolean;
-  /** A failed action keeps the sheet open with its error above the rows. */
-  error: string | null;
-  onClose: () => void;
-  onOpenInReader: () => void;
-  onDelete: () => void;
-  onSuspend: () => void;
-  onBury: () => void;
-  onToggleMark: () => void;
-  onEditAnswer: () => void;
-  canEditAnswer: boolean;
-  onReset: () => void;
-  onSetDueDate: () => void;
-}) {
-  const { isDark, isRTL } = useSettings();
-  const s = useStrings();
-  const { visible, card, busy, error, onClose } = props;
-  const marked = !!card?.card.marked_at;
-  const mutedColor = isDark ? "#a3a3a3" : "#8B8178";
-  const rows: Array<
-    "divider" | { key: string; icon: React.ReactNode; label: string; onPress: () => void; disabled?: boolean; destructive?: boolean }
-  > = [
-    {
-      key: "mark",
-      icon: <Star size={18} color={isDark ? "#facc15" : "#ca8a04"} fill={marked ? (isDark ? "#facc15" : "#ca8a04") : "transparent"} />,
-      label: marked ? s.cardUnmark : s.cardMark,
-      onPress: props.onToggleMark,
-    },
-    { key: "suspend", icon: <PauseCircle size={18} color={mutedColor} />, label: s.cardSuspend, onPress: props.onSuspend },
-    { key: "bury", icon: <Clock3 size={18} color={isDark ? "#fbbf24" : "#d97706"} />, label: s.cardBury, onPress: props.onBury },
-    { key: "due", icon: <CalendarDays size={18} color={mutedColor} />, label: s.cardSetDueDate, onPress: props.onSetDueDate },
-    {
-      key: "edit",
-      icon: <Pencil size={18} color={isDark ? "#5eead4" : "#0d9488"} />,
-      label: s.cardEditAnswer,
-      disabled: !props.canEditAnswer,
-      onPress: props.onEditAnswer,
-    },
-    { key: "reader", icon: <BookOpen size={18} color={mutedColor} />, label: s.cardOpenInReader, onPress: props.onOpenInReader },
-    "divider",
-    { key: "reset", icon: <RotateCcw size={18} color={mutedColor} />, label: s.cardResetProgress, onPress: props.onReset },
-    {
-      key: "delete",
-      icon: <Trash2 size={18} color={isDark ? "#f87171" : "#dc2626"} />,
-      label: s.cardDelete,
-      destructive: true,
-      onPress: props.onDelete,
-    },
-  ];
-  return (
-    <ResponsiveSheet open={visible} onClose={onClose} maxWidth={420} maxHeight="80%">
-      <OverlayHeader title={s.cardActionsTitle} onClose={onClose} isRTL={isRTL} />
-      <OverlayBody contentContainerClassName="px-4 py-3">
-        {error ? (
-          <FieldMessage
-            dir={isRTL ? "rtl" : "ltr"}
-            className="mb-3 w-full self-stretch text-red-600 dark:text-red-400"
-            accessibilityRole="alert"
-            accessibilityLiveRegion="polite"
-          >
-            {error}
-          </FieldMessage>
-        ) : null}
-        <View className="gap-2">
-          {rows.map((row, idx) =>
-            row === "divider" ? (
-              <View key={`divider-${idx}`} className="my-1 h-px bg-surface-high dark:bg-surface-dark-high" />
-            ) : (
-              <Pressable
-                key={row.key}
-                onPress={row.onPress}
-                disabled={busy || row.disabled}
-                accessibilityRole="button"
-                className="rounded-2xl bg-surface-low dark:bg-surface-dark-low px-4 py-3"
-                style={({ pressed }) => ({ opacity: busy || row.disabled ? 0.5 : pressed ? 0.78 : 1 })}
-              >
-                <View className="items-center gap-3" style={{ flexDirection: isRTL ? "row-reverse" : "row" }}>
-                  <View className="h-9 w-9 items-center justify-center rounded-full bg-surface dark:bg-surface-dark-high">
-                    {row.icon}
-                  </View>
-                  <Text
-                    className={row.destructive ? "text-red-600 dark:text-red-400" : "text-charcoal dark:text-neutral-100"}
-                    style={[manropeStyle(14, "semibold", { dir: isRTL }), { flex: 1 }]}
-                  >
-                    {row.label}
-                  </Text>
-                </View>
-              </Pressable>
-            ),
-          )}
-        </View>
-      </OverlayBody>
-    </ResponsiveSheet>
-  );
-}
-
-function AnswerEditSheet({
-  visible,
-  value,
-  defaultValue,
-  baseline,
-  error,
-  busy,
-  onChange,
-  onClose,
-  onSave,
-}: {
-  visible: boolean;
-  value: string;
-  /** The standard answer, shown for reference; a personal answer never replaces it in the data. */
-  defaultValue: string;
-  /** What the field held when it opened, for the discard check. */
-  baseline: string;
-  error: string | null;
-  busy: boolean;
-  onChange: (value: string) => void;
-  onClose: () => void;
-  onSave: () => void;
-}) {
-  const { isDark, isRTL } = useSettings();
-  const s = useStrings();
-  const answerIsRTL = isRTL || containsArabic(value);
-  const { guard, dialogProps } = useDiscardGuard(visible && isEditableTextDirty(value, baseline));
-  // Close, Cancel, Back, Escape and the backdrop all ask before dropping an edit.
-  const requestClose = () => {
-    if (!busy) guard(onClose);
-  };
-  return (
-    <>
-      <ResponsiveSheet open={visible} onClose={requestClose} maxWidth={520} maxHeight="80%" avoidKeyboard>
-        <OverlayHeader title={s.cardEditAnswerTitle} subtitle={s.cardEditAnswerHint} onClose={requestClose} isRTL={isRTL} />
-        <OverlayBody contentContainerClassName="px-5 py-5">
-          <TextInput
-            value={value}
-            onChangeText={onChange}
-            accessibilityLabel={s.cardEditAnswerTitle}
-            placeholder={s.cardEditAnswerPlaceholder}
-            placeholderTextColor={isDark ? "#737373" : "#8B8178"}
-            multiline
-            textAlignVertical="top"
-            className="min-h-[160px] rounded-2xl bg-surface-low dark:bg-surface-dark-low px-4 py-3 text-charcoal dark:text-neutral-100"
-            style={manropeStyle(16, "medium", { dir: answerIsRTL, input: true, lineHeight: 25 })}
-          />
-          <View className="mt-2 items-center" style={mirroredRowStyle(isRTL)}>
-            <Pressable
-              onPress={() => onChange("")}
-              disabled={busy || value.length === 0}
-              accessibilityRole="button"
-              accessibilityLabel={s.cardAnswerUseDefault}
-              className="min-h-11 justify-center"
-              style={({ pressed }) => ({ opacity: busy || value.length === 0 ? 0.45 : pressed ? 0.7 : 1 })}
-            >
-              <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(13, "semibold")}>
-                {s.cardAnswerUseDefault}
-              </Text>
-            </Pressable>
-          </View>
-          {defaultValue ? (
-            <View className="mt-2" style={{ gap: 4 }}>
-              <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(11, "semibold", { dir: isRTL })}>
-                {s.cardAnswerDefaultLabel}
-              </Text>
-              <Text
-                className="text-warm-500 dark:text-neutral-400"
-                style={{ fontSize: 14, lineHeight: 22, ...rtlTextStyle(containsArabic(defaultValue)) }}
-              >
-                {defaultValue}
-              </Text>
-            </View>
-          ) : null}
-          {error ? (
-            <FieldMessage
-              dir={isRTL ? "rtl" : "ltr"}
-              className="mt-3 w-full self-stretch text-red-600 dark:text-red-400"
-              accessibilityRole="alert"
-              accessibilityLiveRegion="polite"
-            >
-              {error}
-            </FieldMessage>
-          ) : null}
-        </OverlayBody>
-        <OverlayFooter isRTL={isRTL}>
-          <Button variant="outline" onPress={requestClose} disabled={busy} className="flex-1" label={s.flashcardsCancel} />
-          <Button onPress={onSave} disabled={busy} className="flex-1" label={s.cardSaveAnswer} />
-        </OverlayFooter>
-      </ResponsiveSheet>
-      <DiscardChangesDialog {...dialogProps} />
-    </>
-  );
-}
-
-// ─── Test Mode Components ────────────────────────────────────
-
-function ModeTagsRow({ activeModes, currentSideIndex, maxWidth }: { activeModes: ReviewMode[]; currentSideIndex: number; maxWidth: number }) {
-  const { isDark, isRTL } = useSettings();
-  const s = useStrings();
-  return (
-    <View className="items-center px-6 pb-3">
-      <View className="flex-row flex-wrap gap-2" style={{ width: "100%", maxWidth, flexDirection: isRTL ? "row-reverse" : "row" }}>
-        {activeModes.map((mode, i) => {
-          const color = reviewSideColor(REVIEW_MODE_TONES[mode], isDark);
-          const isActive = i === currentSideIndex;
-          const isDone = i < currentSideIndex;
-          return (
-            <View
-              key={mode}
-              className="items-center gap-1 px-3 py-1.5 rounded-full"
-              style={{
-                backgroundColor: isActive ? color.fill : "transparent",
-                borderWidth: 1.5,
-                borderColor: isActive ? color.fill : color.text,
-                ...mirroredRowStyle(isRTL),
-              }}
-            >
-              {/* A finished side keeps full contrast and gains a check instead of fading. */}
-              {isDone ? <Check size={12} color={color.text} /> : null}
-              <Text
-                style={manropeStyle(11, isActive ? "semibold" : "medium", {
-                  dir: isRTL,
-                  align: "none",
-                  color: isActive ? color.onFill : color.text,
-                })}
-              >
-                {getModeName(mode, s)}
-              </Text>
-            </View>
-          );
-        })}
-      </View>
-    </View>
-  );
-}
-
-function QuranCardText({
-  textQcf2,
-  textUthmani,
-  fallbackText,
-  v2Page,
-  fontSize,
-  lineHeight,
-  highlightWordPos,
-  surah,
-  ayah,
-  hasAyahMarker,
-  colorClassName,
-  accessibilityLanguage,
-}: {
-  textQcf2?: string | null;
-  textUthmani?: string | null;
-  fallbackText?: string;
-  v2Page?: number | null;
-  fontSize: number;
-  lineHeight: number;
-  highlightWordPos?: number;
-  surah?: number;
-  ayah?: number;
-  hasAyahMarker?: boolean;
-  colorClassName?: string;
-  accessibilityLanguage?: string;
-}) {
-  if (textQcf2 && textUthmani && v2Page) {
-    return (
-      <Qcf2AyahText
-        textQcf2={textQcf2}
-        textUthmani={textUthmani}
-        v2Page={v2Page}
-        fontSize={fontSize}
-        lineHeight={lineHeight}
-        highlightWordPos={highlightWordPos}
-        surah={surah}
-        ayah={ayah}
-        hasAyahMarker={hasAyahMarker}
-        colorClassName={colorClassName}
-      />
-    );
-  }
-  return (
-    <Text
-      className={`${colorClassName ?? "text-charcoal dark:text-neutral-100"} text-center`}
-      accessibilityLanguage={accessibilityLanguage}
-      style={{ fontSize, lineHeight, writingDirection: "rtl" }}
-    >
-      {fallbackText ?? textUthmani ?? "—"}
-    </Text>
-  );
-}
-
-function TestModePrompt({ mode, card, fontSize, lineHeight }: { mode: ReviewMode; card: CardData; fontSize: number; lineHeight: number }) {
-  return (
-    <View>
-      {mode === "smartRefs" ? (
-        <SmartCueText card={card} fontSize={fontSize} lineHeight={lineHeight} />
-      ) : (
-        <QuranCardText
-          textQcf2={card.textQcf2}
-          textUthmani={card.textUthmani}
-          v2Page={card.v2Page}
-          fontSize={fontSize}
-          lineHeight={lineHeight}
-          highlightWordPos={isWordTestMode(mode) ? card.wordPos : undefined}
-          surah={card.surah}
-          ayah={card.ayah}
-        />
-      )}
-    </View>
-  );
-}
-
-function TestModeAnswer({
-  mode,
-  card,
-  fontSize,
-  lineHeight,
-  tafseerSourceLabel,
-}: {
-  mode: ReviewMode;
-  card: CardData;
-  fontSize: number;
-  lineHeight: number;
-  tafseerSourceLabel: string | null;
-}) {
-  const { isRTL } = useSettings();
-  const s = useStrings();
-  const customAnswer = getCardAnswerOverride(card, mode);
-  if (customAnswer) {
-    return <CustomAnswerText text={customAnswer} fontSize={Math.max(15, fontSize * 0.55)} label={s.sessionPersonalAnswer} isRTL={isRTL} />;
-  }
-
-  switch (mode) {
-    case "nextAyah":
-      return <QuranCardText textQcf2={card.nextAyahQcf2} textUthmani={card.nextAyahText} v2Page={card.nextV2Page} fontSize={fontSize} lineHeight={lineHeight} />;
-    case "previousAyah":
-      return <QuranCardText textQcf2={card.prevAyahQcf2} textUthmani={card.prevAyahText} v2Page={card.prevV2Page} fontSize={fontSize} lineHeight={lineHeight} />;
-    case "translation":
-      return (
-        <View>
-          <Text
-            className="text-charcoal dark:text-neutral-200"
-            // English translation stays LTR in either interface language.
-            style={manropeStyle(15, "regular", { dir: false, lineHeight: 24 })}
-          >
-            {card.translation}
-          </Text>
-          <SourceLine text={interpolate(s.sessionSourceLabel, { source: s.sessionTranslationSource })} isRTL={isRTL} />
-        </View>
-      );
-    case "tafseer":
-      return (
-        <View>
-          <ScrollView style={{ maxHeight: 240 }} nestedScrollEnabled>
-            <Text
-              className="text-charcoal dark:text-neutral-200"
-              style={{ ...manropeStyle(14, "regular", { lineHeight: 22 }), textAlign: "right", writingDirection: "rtl" }}
-            >
-              {card.tafseer}
-            </Text>
-          </ScrollView>
-          {tafseerSourceLabel ? <SourceLine text={interpolate(s.sessionSourceLabel, { source: tafseerSourceLabel })} isRTL={isRTL} /> : null}
-        </View>
-      );
-    case "surahName":
-      return (
-        <Text className="text-primary-accent dark:text-primary-bright text-center" style={manropeStyle(22, "bold", { dir: true, align: "center" })}>
-          {card.surahName}
-        </Text>
-      );
-    case "wordMeaningArabic":
-      // A meaning is prose about the word, so it takes the tafsir answer's face, a little larger
-      // because it is short, not the Quran text size.
-      return (
-        <Text className="text-charcoal dark:text-neutral-100 text-center" style={manropeStyle(17, "medium", { dir: true, align: "center", lineHeight: 28 })}>
-          {card.wordMeaningAr ?? "—"}
-        </Text>
-      );
-    case "wordMeaningTranslation":
-      return (
-        <Text className="text-charcoal dark:text-neutral-200" style={manropeStyle(15, "regular", { lineHeight: 24 })}>
-          {card.wordMeaningEn ?? "—"}
-        </Text>
-      );
-    case "smartRefs":
-      return <SmartRefsAnswer card={card} fontSize={fontSize * 0.82} lineHeight={lineHeight * 0.82} s={s} isRTL={isRTL} />;
-    case "qiraatReading":
-      return <QiraatAnswer card={card} s={s} isRTL={isRTL} />;
-    case "asbabReading":
-      return <AsbabAnswer card={card} s={s} isRTL={isRTL} />;
-    default:
-      return null;
-  }
-}
-
-/** The answer's source, small and muted under translation and tafsir answers. */
-function SourceLine({ text, isRTL }: { text: string; isRTL: boolean }) {
-  return (
-    <Text className="mt-3 text-warm-500 dark:text-neutral-400" style={manropeStyle(11, "medium", { dir: isRTL })}>
-      {text}
-    </Text>
-  );
-}
-
-/**
- * A personal answer, labeled as the user's own so it is never read as the standard text. Line
- * breaks are kept; Arabic uses the reader's Arabic face instead of the Latin UI font.
- */
-function CustomAnswerText({ text, fontSize, label, isRTL }: { text: string; fontSize: number; label: string; isRTL: boolean }) {
-  const answerIsRTL = containsArabic(text);
-  return (
-    <View style={{ gap: 6 }}>
-      <Text className="text-warm-500 dark:text-neutral-400" style={manropeStyle(11, "semibold", { dir: isRTL })}>
-        {label}
-      </Text>
-      <Text
-        className="text-charcoal dark:text-neutral-100"
-        style={{
-          ...(answerIsRTL ? (ARABIC_READING_FONT ? { fontFamily: ARABIC_READING_FONT } : null) : { fontFamily: "Manrope_400Regular" }),
-          fontSize,
-          lineHeight: Math.round(fontSize * 1.62),
-          ...rtlTextStyle(answerIsRTL),
-        }}
-      >
-        {text}
-      </Text>
-    </View>
-  );
-}
-
-function SmartCardFront({ card, fontSize, lineHeight, s }: { card: CardData; fontSize: number; lineHeight: number; s: UIStrings }) {
-  return (
-    <View className="items-center">
-      <Text className="text-primary-accent dark:text-primary-bright text-center mb-2" style={manropeStyle(13, "bold")}>
-        {card.smartDeckTitle}
-      </Text>
-      <Text className="text-warm-500 dark:text-neutral-400 text-center mb-5" style={manropeStyle(13, "medium", { lineHeight: 20 })}>
-        {getSmartPrompt(card, s)}
-      </Text>
-      {(card.kind === "qiraat" || card.kind === "asbab") && card.textQcf2 && card.v2Page ? (
-        <Qcf2AyahText textQcf2={card.textQcf2} textUthmani={card.textUthmani} v2Page={card.v2Page} fontSize={fontSize} lineHeight={lineHeight} ayah={card.ayah} />
-      ) : (
-        <SmartCueText card={card} fontSize={fontSize} lineHeight={lineHeight} />
-      )}
-    </View>
-  );
-}
-
-function SmartCueText({ card, fontSize, lineHeight }: { card: CardData; fontSize: number; lineHeight: number }) {
-  const smart = card.smart;
-  const promptText = smart?.promptUthmani ?? card.uniqueFront.text;
-  return (
-    <View className="items-center">
-      {card.kind === "mutashabihat" && smart?.needsExplicitRefLabel && (
-        <Text className="text-warm-500 dark:text-neutral-400 text-center mb-3" style={manropeStyle(12, "bold", { dir: true, align: "center" })}>
-          {card.surahName} {card.surah}:{card.ayah}
-        </Text>
-      )}
-      {card.kind === "mutashabihat" && smart?.promptContextUthmani ? (
-        <View className="mb-2 opacity-80">
-          <QuranCardText
-            textQcf2={smart.promptContextQcf2}
-            textUthmani={smart.promptContextUthmani}
-            v2Page={smart.promptContextV2Page}
-            fontSize={fontSize * 0.82}
-            lineHeight={lineHeight * 0.82}
-            accessibilityLanguage="ar"
-          />
-        </View>
-      ) : null}
-      <QuranCardText
-        textQcf2={smart?.promptQcf2}
-        textUthmani={smart?.promptUthmani}
-        fallbackText={promptText}
-        v2Page={card.v2Page}
-        fontSize={fontSize}
-        lineHeight={lineHeight}
-        hasAyahMarker={false}
-        ayah={card.ayah}
-      />
-    </View>
-  );
-}
-
-function SmartRefsAnswer({ card, fontSize, lineHeight, s, isRTL }: { card: CardData; fontSize: number; lineHeight: number; s: UIStrings; isRTL: boolean }) {
-  const smart = card.smart;
-  const refs = smart?.refs ?? [];
-  const target = smart?.targetRef ?? refs[0] ?? null;
-  const related = target
-    ? refs.filter((ref) => ref.groupId !== target.groupId || ref.sortOrder !== target.sortOrder)
-    : refs;
-  const title = card.kind === "similarTail" ? s.smartDeckCorrectTail : s.smartDeckTargetAyah;
-  const headingStyle = { ...manropeStyle(11, "bold", { dir: isRTL }), letterSpacing: 1.1 } as const;
-  return (
-    <ScrollView style={{ maxHeight: 420 }} contentContainerStyle={{ gap: 12 }} nestedScrollEnabled>
-      {smart?.answerKind === "nextAyah" && smart.nextAyah && (
-        <>
-          <Text accessibilityRole="header" className="text-warm-400 dark:text-neutral-500 uppercase" style={headingStyle}>
-            {s.nextAyah}
-          </Text>
-          <SmartRefCard refData={{ ...smart.nextAyah, surahNameAr: card.surahName }} fontSize={fontSize} lineHeight={lineHeight} />
-        </>
-      )}
-      {smart?.answerKind === "surahEnd" && (
-        <Text
-          accessibilityRole="header"
-          className="text-primary-accent dark:text-primary-bright"
-          style={{ ...headingStyle, fontSize: 15, letterSpacing: 0 }}
-        >
-          {endOfSurahText(card, s, isRTL)}
-        </Text>
-      )}
-      <Text accessibilityRole="header" className="text-warm-400 dark:text-neutral-500 uppercase" style={headingStyle}>
-        {title}
-      </Text>
-      <View className="gap-3">
-        {card.kind === "similarTail" && smart?.hiddenAnswerUthmani && target && (
-          <View className="rounded-2xl bg-primary-accent/10 dark:bg-primary-bright/10 p-4">
-            <QuranCardText
-              textQcf2={smart.hiddenAnswerQcf2}
-              textUthmani={smart.hiddenAnswerUthmani}
-              v2Page={target.v2Page}
-              fontSize={fontSize * 1.08}
-              lineHeight={lineHeight * 1.08}
-              colorClassName="text-primary-accent dark:text-primary-bright"
-              ayah={target.ayah}
-            />
-          </View>
-        )}
-
-        {card.kind !== "similarTail" && target && (
-          <SmartRefCard refData={target} fontSize={fontSize} lineHeight={lineHeight} />
-        )}
-
-        {card.kind === "mutashabihat" && smart?.cue && (
-          <Text
-            className="text-warm-500 dark:text-neutral-400"
-            style={{ ...manropeStyle(12, "medium", { lineHeight: 20 }), textAlign: "right", writingDirection: "rtl" }}
-          >
-            {s.smartDeckComparisonCue}: {smart.cue}
-          </Text>
-        )}
-
-        {card.kind !== "similarTail" && related.length > 0 && (
-          <>
-            <Text accessibilityRole="header" className="text-warm-400 dark:text-neutral-500 uppercase mt-2" style={headingStyle}>
-              {s.smartDeckRelatedAyahs}
-            </Text>
-            {related.map((ref, index) => (
-              <SmartRefCard
-                key={`${ref.groupId}:${ref.sortOrder}:${ref.surah}:${ref.ayah}:${index}`}
-                refData={ref}
-                fontSize={fontSize}
-                lineHeight={lineHeight}
-              />
-            ))}
-          </>
-        )}
-      </View>
-    </ScrollView>
-  );
-}
-
-function SmartRefCard({
-  refData,
-  fontSize,
-  lineHeight,
-}: {
-  refData: Pick<SmartDeckRef, "surah" | "ayah" | "surahNameAr" | "textQcf2" | "textUthmani" | "v2Page">;
-  fontSize: number;
-  lineHeight: number;
-}) {
-  return (
-    <View className="rounded-2xl bg-surface-low dark:bg-surface-dark-low p-4">
-      <View className="flex-row-reverse items-center justify-between mb-3">
-        <Text className="text-primary-accent dark:text-primary-bright" style={manropeStyle(13, "bold", { dir: true, align: "none" })}>
-          {refData.surah}:{refData.ayah}
-        </Text>
-        <Text
-          className="text-warm-500 dark:text-neutral-400 flex-1 mr-3"
-          style={{ ...manropeStyle(12, "medium"), textAlign: "right", writingDirection: "rtl" }}
-          numberOfLines={1}
-        >
-          {refData.surahNameAr}
-        </Text>
-      </View>
-      <QuranCardText
-        textQcf2={refData.textQcf2}
-        textUthmani={refData.textUthmani}
-        v2Page={refData.v2Page}
-        fontSize={fontSize}
-        lineHeight={lineHeight}
-        ayah={refData.ayah}
-        accessibilityLanguage="ar"
-      />
-    </View>
-  );
-}
-
-function ReadingAnswerSection({
-  empty,
-  emptyLabel,
-  header,
-  coversPrefix,
-  group,
-  isRTL,
-  children,
-}: {
-  empty: boolean;
-  emptyLabel: string;
-  header: string;
-  coversPrefix: string;
-  group?: string[];
-  isRTL: boolean;
-  children: React.ReactNode;
-}) {
-  if (empty) {
-    return (
-      <Text className="text-warm-500 dark:text-neutral-400 text-center" style={{ writingDirection: "rtl" }}>
-        {emptyLabel}
-      </Text>
-    );
-  }
-  const coversLabel =
-    group && group.length > 1 ? `${coversPrefix}: ${group.map(formatAyahKeyArabic).join("، ")}` : null;
-  return (
-    <ScrollView style={{ maxHeight: 420 }} nestedScrollEnabled>
-      <Text className="text-xs font-medium text-warm-400 dark:text-neutral-500 uppercase tracking-wider mb-3" style={rtlTextStyle(isRTL)}>
-        {header}
-      </Text>
-      {coversLabel && (
-        <View className="mb-3 px-3 py-2 rounded-full bg-primary-accent/10 dark:bg-primary-bright/10 self-start">
-          <Text className="text-xs text-primary-accent dark:text-primary-bright" style={{ writingDirection: "rtl" }}>
-            {coversLabel}
-          </Text>
-        </View>
-      )}
-      {children}
-    </ScrollView>
-  );
-}
-
-function QiraatAnswer({ card, s, isRTL }: { card: CardData; s: UIStrings; isRTL: boolean }) {
-  const blocks = parseQiraatText(card.smart?.qiraatText ?? "");
-  return (
-    <ReadingAnswerSection
-      empty={blocks.length === 0}
-      emptyLabel={s.noQiraatData}
-      header={s.qiraatHeader}
-      coversPrefix={s.qiraatCoversAyahs}
-      group={card.smart?.qiraatGroup}
-      isRTL={isRTL}
-    >
-      <QiraatBlocks blocks={blocks} />
-    </ReadingAnswerSection>
-  );
-}
-
-function AsbabAnswer({ card, s, isRTL }: { card: CardData; s: UIStrings; isRTL: boolean }) {
-  const occasions = card.smart?.asbabOccasions ?? [];
-  return (
-    <ReadingAnswerSection
-      empty={occasions.length === 0}
-      emptyLabel={s.noAsbabData}
-      header={s.asbabHeader}
-      coversPrefix={s.asbabCoversAyahs}
-      group={card.smart?.asbabGroup}
-      isRTL={isRTL}
-    >
-      <View className="gap-3">
-        {occasions.map((occasion, index) => (
-          <View key={`${card.surah}:${card.ayah}:${index}`} className="rounded-2xl bg-surface-low dark:bg-surface-dark-low p-4">
-            {occasions.length > 1 && (
-              <Text
-                className="mb-2 text-primary-accent dark:text-primary-bright"
-                style={{ ...manropeStyle(12, "bold"), textAlign: "right", writingDirection: "rtl" }}
-              >
-                {`${s.smartDeckReasonLabel} ${index + 1}`}
-              </Text>
-            )}
-            <Text className="text-base text-charcoal dark:text-neutral-200 leading-8" style={{ writingDirection: "rtl", textAlign: "right" }}>
-              {occasion}
-            </Text>
-          </View>
-        ))}
-      </View>
-    </ReadingAnswerSection>
-  );
-}
-
-// ─── Card State Badge ────────────────────────────────────────
-
-const STATE_LABEL_KEYS: Record<number, keyof UIStrings> = {
-  [State.New]: "flashcardsSummaryNew",
-  [State.Learning]: "flashcardsSummaryLearning",
-  [State.Review]: "flashcardsSummaryReview",
-  [State.Relearning]: "flashcardsSummaryRelearning",
-};
-
-function CardStateBadge({ state, isDark, s }: { state: number; isDark: boolean; s: UIStrings }) {
-  const token = cardStateColor(state, isDark);
-  return (
-    <View className="px-3 py-1 rounded-full" style={{ backgroundColor: token.fill }}>
-      <Text style={manropeStyle(10, "semibold", { color: token.onFill })}>{s[STATE_LABEL_KEYS[state] ?? "flashcardsSummaryNew"]}</Text>
-    </View>
-  );
-}
-
-// ─── Session Summary ─────────────────────────────────────────
-
-function SessionSummaryView({
-  summary,
-  onDone,
-  error,
-  db,
-  commitLabel,
-  ownerId,
-  nextStep,
-  onContinue,
-  onStudyMore,
-}: {
-  summary: SessionSummary;
-  onDone: () => void;
-  error?: string | null;
-  db: AppDatabase;
-  /** STR-20's commitment, read when the session opened (useCommitmentLabel). */
-  commitLabel: string;
-  /** The signed-in account, if any: only its confirmed sync may say Synced. */
-  ownerId: string | null;
-  /** What the resolver says comes next (SPEC 3.1), null while it loads. */
-  nextStep: StudyState | null;
-  onContinue: (step: Exclude<StudyStep, { kind: "home" }>) => void;
-  onStudyMore: () => Promise<void>;
-}) {
-  const { isDark, uiLanguage: language } = useSettings();
-  const s = useStrings();
-  const { width, height } = useWindowDimensions();
-  const compact = width < 430 || height < 760;
-  const synced = useConfirmedSync(db, ownerId, summary.total > 0);
-  const n = (value: number) => formatNumber(value, language);
-  const seconds = Math.round(summary.durationMs / 1000);
-  // Under a minute reads in seconds instead of rounding up to 1 min.
-  const duration =
-    seconds < 60
-      ? interpolate(s.sessionSeconds, { n: n(Math.max(seconds, summary.total > 0 ? 1 : 0)) })
-      : interpolate(s.flashcardsSummaryMinutes, { n: n(Math.round(summary.durationMs / 60000)) });
-  const nextReview = formatNextReviewDate(summary.nextReviewDate, s, language);
-
-  if (summary.emptyQueue) {
-    return (
-      <ScrollView
-        className="flex-1"
-        contentContainerStyle={{ flexGrow: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 20, paddingVertical: 32 }}
-      >
-        <Text
-          className="text-center text-charcoal dark:text-neutral-100"
-          style={{ fontFamily: "NotoSerif_700Bold", fontSize: compact ? 21 : 24, marginBottom: 12 }}
-        >
-          {/* Cards exist but none were due: say so with the next due time. No cards at all: nothing to review. */}
-          {nextReview ? s.sessionNothingWasDue : s.sessionNothingToReview}
-        </Text>
-        {nextReview ? (
-          <Text
-            className="text-center text-warm-500 dark:text-neutral-400"
-            style={manropeStyle(14, "medium", { dir: language === "ar", align: "center", lineHeight: 21 })}
-          >
-            {interpolate(s.sessionNextDue, { when: nextReview })}
-          </Text>
-        ) : null}
-        <View className="w-full max-w-sm" style={{ marginTop: 28 }}>
-          <SessionNextStep
-            state={nextStep}
-            commitment={null}
-            onContinue={onContinue}
-            onStudyMore={onStudyMore}
-            onDone={onDone}
-            language={language}
-            s={s}
-          />
-        </View>
-      </ScrollView>
-    );
-  }
-
-  const states = { new: cardStateColor(State.New, isDark), review: cardStateColor(State.Review, isDark), relearning: cardStateColor(State.Relearning, isDark) };
-
-  // Scrolls so the habit cards never push the Done button off a small screen.
-  return (
-    <ScrollView
-      className="flex-1"
-      contentContainerStyle={{
-        flexGrow: 1,
-        alignItems: "center",
-        justifyContent: "center",
-        paddingHorizontal: 20,
-        paddingTop: compact ? 12 : 32,
-        paddingBottom: compact ? 16 : 40,
-      }}
-    >
-      {error && (
-        <Text
-          className="text-center text-red-600 dark:text-red-400"
-          style={[manropeStyle(compact ? 12 : 13, "medium"), { marginBottom: compact ? 8 : 14 }]}
-        >
-          {error}
-        </Text>
-      )}
-      <View
-        className="rounded-full items-center justify-center"
-        style={{
-          width: compact ? 58 : 72,
-          height: compact ? 58 : 72,
-          marginBottom: compact ? 14 : 20,
-          backgroundColor: isDark ? "#1B4D4F" : "#f0fdfa",
-        }}
-      >
-        <Trophy size={compact ? 28 : 34} color={isDark ? "#FDDC91" : "#0d9488"} />
-      </View>
-
-      <Text
-        className="text-charcoal dark:text-neutral-100"
-        style={{ fontFamily: "NotoSerif_700Bold", fontSize: compact ? 21 : 24, marginBottom: compact ? 18 : 26 }}
-      >
-        {s.flashcardsSummaryTitle}
-      </Text>
-
-      <View className="w-full max-w-sm" style={{ gap: compact ? 10 : 14 }}>
-        <SummaryRow label={s.flashcardsSummaryReviewed} value={n(summary.total)} compact={compact} />
-        <View className="flex-row" style={{ gap: compact ? 8 : 12 }}>
-          <SummaryCard label={s.flashcardsSummaryNew} value={n(summary.newCount)} color={states.new.text} compact={compact} />
-          <SummaryCard label={s.flashcardsSummaryReview} value={n(summary.reviewCount)} color={states.review.text} compact={compact} />
-          <SummaryCard label={s.flashcardsSummaryRelearning} value={n(summary.relearningCount)} color={states.relearning.text} compact={compact} />
-        </View>
-        <SummaryRow label={s.flashcardsSummaryDuration} value={duration} compact={compact} />
-        {/* No date (none scheduled, or it could not load) leaves the row out rather than a lone dash. */}
-        {nextReview ? <SummaryRow label={s.flashcardsSummaryNextReview} value={nextReview} compact={compact} /> : null}
-      </View>
-
-      {summary.total > 0 ? (
-        <View className="w-full items-center" style={{ marginTop: compact ? 10 : 14 }}>
-          <SessionHabitCards input={summary.habit} db={db} language={language} isDark={isDark} s={s} />
-        </View>
-      ) : null}
-
-      {/* Done never waits for the network or the resolver: grades are already saved here. */}
-      <View className="w-full max-w-sm" style={{ marginTop: compact ? 18 : 28 }}>
-        <SessionNextStep
-          state={nextStep}
-          commitment={showsCommitment(summary.habit) ? commitLabel : null}
-          onContinue={onContinue}
-          onStudyMore={onStudyMore}
-          onDone={onDone}
-          language={language}
-          s={s}
-        />
-      </View>
-      {summary.total > 0 ? (
-        <Text
-          accessibilityLiveRegion="polite"
-          className="mt-2 text-center text-warm-500 dark:text-neutral-400"
-          style={manropeStyle(12, "medium")}
-        >
-          {synced ? s.sessionSynced : s.sessionSavedOnDevice}
-        </Text>
-      ) : null}
-    </ScrollView>
-  );
-}
-
-/**
- * True once a sync for the current account has finished with nothing left to upload. It never
- * blocks Done, and an account change or a pending upload keeps it at "Saved on this device".
- */
-function useConfirmedSync(db: AppDatabase, ownerId: string | null, enabled: boolean): boolean {
-  const [synced, setSynced] = useState(false);
-  useEffect(() => {
-    setSynced(false);
-    if (!ownerId || !enabled) return;
-    let active = true;
-    const check = () => {
-      getPendingSyncCount(db)
-        .then((pending) => {
-          if (active && pending === 0 && useAuthStore.getState().user?.id === ownerId) setSynced(true);
-        })
-        .catch(() => undefined);
-    };
-    const unsubscribe = subscribeSyncCompleted(check);
-    return () => {
-      active = false;
-      unsubscribe();
-    };
-  }, [db, enabled, ownerId]);
-  return synced;
-}
-
-function SummaryRow({ label, value, compact = false }: { label: string; value: string; compact?: boolean }) {
-  return (
-    <Card
-      elevation="low"
-      className="flex-row items-center justify-between"
-      style={{ minHeight: compact ? 48 : 62, paddingHorizontal: compact ? 16 : 20, paddingVertical: compact ? 12 : 16 }}
-    >
-      <Text className="text-warm-400 dark:text-neutral-500" style={manropeStyle(compact ? 12 : 14, "medium")}>{label}</Text>
-      <Text className="text-charcoal dark:text-neutral-100" style={manropeStyle(compact ? 16 : 18, "bold")}>{value}</Text>
-    </Card>
-  );
-}
-
-function SummaryCard({ label, value, color, compact = false }: { label: string; value: string; color: string; compact?: boolean }) {
-  return (
-    <Card
-      elevation="low"
-      className="flex-1 items-center"
-      style={{ minHeight: compact ? 78 : 96, paddingHorizontal: compact ? 8 : 12, paddingVertical: compact ? 12 : 16 }}
-    >
-      <View className="w-2 h-2 rounded-full" style={{ marginBottom: compact ? 8 : 10, backgroundColor: color }} />
-      <Text className="text-charcoal dark:text-neutral-100" style={manropeStyle(compact ? 18 : 20, "bold")}>{value}</Text>
-      <Text className="text-warm-400 dark:text-neutral-500 text-center" style={[manropeStyle(compact ? 10 : 11, "medium"), { marginTop: 2 }]}>{label}</Text>
-    </Card>
-  );
-}
-
-function localEndOfTodayIso(base = new Date()): string {
-  const end = new Date(base);
-  end.setHours(23, 59, 59, 999);
-  return end.toISOString();
-}
-
-function formatNextReviewDate(value: string | null, s: UIStrings, language: "en" | "ar"): string | null {
-  if (!value) return null;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return date <= new Date(localEndOfTodayIso()) ? s.flashcardsToday : formatLongCardDate(date, language);
-}
-
-// ─── Helpers ─────────────────────────────────────────────────
-
-const MODE_NAME_KEYS: Record<ReviewMode, keyof UIStrings> = {
-  nextAyah: "flashcardsModeNextAyah",
-  previousAyah: "flashcardsModePreviousAyah",
-  translation: "flashcardsModeTranslation",
-  tafseer: "flashcardsModeTafseer",
-  surahName: "flashcardsModeSurahName",
-  wordMeaningArabic: "flashcardsModeWordMeaningArabic",
-  wordMeaningTranslation: "flashcardsModeWordMeaningTranslation",
-  smartRefs: "smartDeckTargetAyah",
-  qiraatReading: "smartDeckQiraatAnswerTitle",
-  asbabReading: "smartDeckReasonsAnswerTitle",
-};
-
-function getModeName(mode: ReviewMode, s: UIStrings): string {
-  return s[MODE_NAME_KEYS[mode]] ?? mode;
-}
-
-const DECK_TITLE_KEYS: Record<string, keyof UIStrings> = {
-  [MEANINGS_DECK_ID]: "vocabDeckTitle",
-  [SMART_DECK_IDS.retention]: "smartDeckRetentionTitle",
-  [SMART_DECK_IDS.mutashabihat]: "smartDeckMutashabihatTitle",
-  [SMART_DECK_IDS.similarTails]: "smartDeckSimilarTailsTitle",
-  [SMART_DECK_IDS.qiraat]: "smartDeckQiraatTitle",
-  [SMART_DECK_IDS.reasonsOfRevelation]: "smartDeckReasonsTitle",
-};
-
-/** The deck a card belongs to, named during Review all. */
-function deckTitleFor(deckId: string, s: UIStrings): string {
-  const key = DECK_TITLE_KEYS[deckId];
-  return key ? s[key] : "";
-}
-
-function tafseerSourceLabel(sourceId: string, s: UIStrings): string | null {
-  const source = TAFSIR_SOURCES.find((item) => item.id === sourceId);
-  return source ? ((s as unknown as Record<string, string | undefined>)[source.labelKey] ?? null) : null;
-}
-
-/** "Al-Baqara 2:255" / "البقرة ٢:٢٥٥", or the saved word, for a confirmation title. */
-function sessionCardName(card: CardData | null, language: "en" | "ar"): string {
-  if (!card) return "";
-  if (card.isWordCard && card.wordText) return card.wordText;
-  const name = language === "ar" ? card.surahName : (surahTransliteration(card.surah) ?? "");
-  const reference = formatAyahRef(language === "ar", card.surah, card.ayah);
-  return name ? `${name} ${reference}` : reference;
-}
-
-function isWordTestMode(mode: ReviewMode): mode is WordTestMode {
-  return mode === "wordMeaningArabic" || mode === "wordMeaningTranslation";
-}
-
-function isSmartReviewCard(card: CardData): boolean {
-  return card.kind === "mutashabihat" || card.kind === "similarTail" || card.kind === "qiraat" || card.kind === "asbab";
-}
-
-const SMART_DECK_TITLE_KEYS: Record<SmartCardKind, keyof UIStrings> = {
-  mutashabihat: "smartDeckMutashabihatTitle",
-  similarTail: "smartDeckSimilarTailsTitle",
-  qiraat: "smartDeckQiraatTitle",
-  asbab: "smartDeckReasonsTitle",
-};
-
-function getSmartDeckTitleForKind(kind: SmartCardKind, s: UIStrings): string {
-  return s[SMART_DECK_TITLE_KEYS[kind]];
-}
-
-function getSmartPrompt(card: CardData, s: UIStrings): string {
-  if (card.kind === "similarTail") return s.smartDeckTailCompletePrompt;
-  if (card.kind === "qiraat") return s.smartDeckQiraatPrompt;
-  if (card.kind === "asbab") return s.smartDeckReasonsPrompt;
-  if (card.smart?.answerKind === "nextAyah" || card.smart?.answerKind === "surahEnd") return s.smartDeckNextAyahPrompt;
-  return s.smartDeckMutashabihatPrefixPrompt;
-}
-
-function formatAyahKeyArabic(key: string): string {
-  const [surah, ayah] = key.split(":").map((part) => parseInt(part, 10));
-  return Number.isFinite(surah) && Number.isFinite(ayah) ? formatAyahRef(true, surah, ayah) : key;
 }

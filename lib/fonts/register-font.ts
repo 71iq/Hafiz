@@ -32,6 +32,6 @@ export async function registerFont(name: string, asset: string | number): Promis
     throw new Error("Invalid font asset URI");
   }
   const fontFace = new FontFace(name, `url(${JSON.stringify(uri)})`, { display: "swap" });
-  (document.fonts as any).add(fontFace);
+  (document.fonts as unknown as { add(font: FontFace): void }).add(fontFace);
   await fontFace.load();
 }

@@ -32,12 +32,12 @@ export async function loadUiFontsWeb(): Promise<void> {
       if (typeof asset === "string") {
         uri = asset;
       } else {
-        const mod = AssetModule!.fromModule(asset as any);
+        const mod = AssetModule!.fromModule(asset as number);
         await mod.downloadAsync();
         uri = mod.localUri || mod.uri;
       }
       const fontFace = new FontFace(name, `url("${uri}")`, { display: "swap" });
-      (document.fonts as any).add(fontFace);
+      (document.fonts as unknown as { add(font: FontFace): void }).add(fontFace);
       try {
         await fontFace.load();
       } catch (err) {

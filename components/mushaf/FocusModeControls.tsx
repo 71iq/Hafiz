@@ -12,6 +12,7 @@ import { useStrings, interpolate } from "@/lib/i18n/useStrings";
 import { toArabicNumber } from "@/lib/arabic";
 import { hasOpenOverlay } from "@/components/ui/ResponsiveOverlay";
 import { useFocusKeepAwake } from "./focus-keep-awake";
+import { WEB_FIXED_POSITION, webBackdropBlur } from "@/lib/ui/web-style";
 
 /** At speed 1 one page scrolls by in this many seconds; PageMushaf scales its pace by the speed. */
 export const FOCUS_BASE_SECONDS_PER_PAGE = 90;
@@ -184,7 +185,7 @@ function FocusModeControlsContent({
     <View
       pointerEvents="box-none"
       style={{
-        position: Platform.OS === "web" ? ("fixed" as any) : "absolute",
+        position: WEB_FIXED_POSITION,
         left: 12,
         right: 12,
         bottom: Math.max(insets.bottom, 12) + 8,
@@ -218,9 +219,7 @@ function FocusModeControlsContent({
             alignItems: "center",
             gap: 10,
             backgroundColor: controlSurface,
-            ...(Platform.OS === "web"
-              ? ({ backdropFilter: "blur(16px)", WebkitBackdropFilter: "blur(16px)" } as any)
-              : null),
+            ...webBackdropBlur(16),
           }}
         >
           <Pressable

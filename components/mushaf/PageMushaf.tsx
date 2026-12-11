@@ -5,9 +5,7 @@ import {
   FlatList,
   Animated as RNAnimated,
   ActivityIndicator,
-  Easing,
   Platform,
-  PanResponder,
   useWindowDimensions,
   type LayoutChangeEvent,
   type NativeScrollEvent,
@@ -59,7 +57,8 @@ import {
   surahNameGlyph,
 } from "@/lib/fonts/loader";
 import { useSurahNameFont } from "@/lib/fonts/use-surah-name-font";
-import { FOCUS_BASE_SECONDS_PER_PAGE } from "./FocusModeControls";
+import { useHorizontalPageGestures } from "./useHorizontalPageGestures";
+import { usePageAutoScroll } from "./usePageAutoScroll";
 
 type PageRow = {
   page: number;
@@ -117,22 +116,6 @@ type PageData = {
   pageWordLineNumbers?: number[];
   usePageWords?: boolean;
 };
-
-type WebDragState = {
-  active: boolean;
-  claimed: boolean;
-  startX: number;
-  startY: number;
-  lastX: number;
-  lastTime: number;
-  vx: number;
-};
-
-function hasActiveBrowserSelection(): boolean {
-  if (Platform.OS !== "web" || typeof window === "undefined") return false;
-  const selection = window.getSelection();
-  return Boolean(selection && !selection.isCollapsed && selection.rangeCount > 0);
-}
 
 /**
  * Build page data using v2_page assignments.
@@ -221,15 +204,6 @@ type Props = {
 // Fixed heights for getItemLayout calculation
 const HORIZONTAL_PAGE_TOP_PADDING = 0;
 const HORIZONTAL_PAGE_BOTTOM_RESERVE = 8;
-const HORIZONTAL_CANCEL_DURATION = 190;
-const HORIZONTAL_PAGE_TURN_MIN_DURATION = 240;
-const HORIZONTAL_PAGE_TURN_MAX_DURATION = 320;
-const HORIZONTAL_PAN_ACTIVATE_DX = 4;
-const HORIZONTAL_PAN_CAPTURE_DX = 6;
-const HORIZONTAL_PAN_DIRECTION_RATIO = 0.8;
-const HORIZONTAL_FLICK_MIN_DISTANCE = 12;
-const HORIZONTAL_FLICK_VELOCITY = 0.26;
-const HORIZONTAL_EASING = Easing.out(Easing.cubic);
 const PAGE_PILL_MS = 1500;
 const PAGE_PILL_FADE_MS = 150;
 /** Arrivals place the target this far down the viewport, matching verse view. */
@@ -387,50 +361,17 @@ export function PageMushaf({
   const [detailAyah, setDetailAyah] = useState<{ surah: number; ayah: number } | null>(null);
   const [detailTab, setDetailTab] = useState<AyahDetailTabKey>("tafsir");
   const currentPageRef = useRef(initialPage);
-  const dragStartPageRef = useRef(1);
   const pageIndicatorMountedRef = useRef(false);
   const pageIndicatorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const horizontalAnimatingRef = useRef(false);
-  const wheelLockedRef = useRef(false);
-  const horizontalDragOffsetRef = useRef(0);
-  const webDragRef = useRef<WebDragState>({
-    active: false,
-    claimed: false,
-    startX: 0,
-    startY: 0,
-    lastX: 0,
-    lastTime: 0,
-    vx: 0,
-  });
-  const dragX = useRef(new RNAnimated.Value(0)).current;
   const flatListRef = useRef<FlatList>(null);
-  const autoScrollFrameRef = useRef<number | null>(null);
-  const autoScrollLastTimeRef = useRef<number | null>(null);
   const retryAnchorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const wheelUnlockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const horizontalSnapFrameRef = useRef<number | null>(null);
   const verticalOffsetRef = useRef(0);
   const contentHeightRef = useRef(0);
-  const autoScrollEndedRef = useRef(false);
-  const [webDragging, setWebDragging] = useState(false);
   const [showPageIndicator, setShowPageIndicator] = useState(false);
   const pageIndicatorOpacity = useRef(new RNAnimated.Value(0)).current;
   const currentPageLabel = isRTL ? toArabicNumber(currentPage) : String(currentPage);
   const totalPageLabel = isRTL ? toArabicNumber(604) : "604";
   const verticalAutoScrollEnabled = autoScrollActive && !horizontal;
-
-  const cancelAutoScrollFrame = useCallback(() => {
-    if (autoScrollFrameRef.current !== null) {
-      cancelAnimationFrame(autoScrollFrameRef.current);
-      autoScrollFrameRef.current = null;
-    }
-    autoScrollLastTimeRef.current = null;
-  }, []);
-
-  const pauseAutoScrollForUser = useCallback(() => {
-    if (!verticalAutoScrollEnabled || !autoScrollPlaying) return;
-    onAutoScrollUserPause?.();
-  }, [autoScrollPlaying, onAutoScrollUserPause, verticalAutoScrollEnabled]);
 
   const onContainerLayout = useCallback((e: LayoutChangeEvent) => {
     const nextWidth = Math.round(e.nativeEvent.layout.width);
@@ -453,6 +394,24 @@ export function PageMushaf({
         : null,
     [pageData, pagePaddingBottom, pagePaddingTop, verticalLineHeightMultiplier, verticalLineSlotHeight]
   );
+
+  const { pauseAutoScrollForUser } = usePageAutoScroll({
+    verticalAutoScrollEnabled,
+    autoScrollPlaying,
+    autoScrollSpeed,
+    loading,
+    layoutInfo,
+    effectiveContainerHeight,
+    pageCount: pageData.length,
+    verticalLineSlotHeight,
+    verticalScrollBottomInset,
+    currentPageRef,
+    contentHeightRef,
+    verticalOffsetRef,
+    flatListRef,
+    onAutoScrollUserPause,
+    onAutoScrollEnd,
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -662,14 +621,21 @@ export function PageMushaf({
     [],
   );
 
+  const { dragX, resetForJump, horizontalGestureProps } = useHorizontalPageGestures({
+    horizontal,
+    pageWidth,
+    pageCount: pageData.length,
+    reduceMotion,
+    currentPageRef,
+    updateCurrentPage,
+    onHorizontalGesture,
+  });
+
   const jumpToPage = useCallback(
     (page: number, animated = false) => {
       if (page < 1 || page > pageData.length) return;
       if (horizontal) {
-        horizontalAnimatingRef.current = false;
-        dragX.stopAnimation();
-        horizontalDragOffsetRef.current = 0;
-        dragX.setValue(0);
+        resetForJump();
       } else {
         const index = page - 1;
         const offset = layoutInfo?.offsets[index];
@@ -692,7 +658,7 @@ export function PageMushaf({
       }
       updateCurrentPage(page);
     },
-    [dragX, horizontal, layoutInfo, pageData.length, updateCurrentPage]
+    [horizontal, layoutInfo, pageData.length, resetForJump, updateCurrentPage]
   );
 
   // Expose goToPage function to parent — instant jump via getItemLayout
@@ -914,263 +880,6 @@ export function PageMushaf({
     [effectiveContainerHeight, retryPendingAnchor]
   );
 
-  const resetHorizontalDrag = useCallback(
-    (duration = HORIZONTAL_CANCEL_DURATION) => {
-      RNAnimated.timing(dragX, {
-        toValue: 0,
-        duration,
-        easing: HORIZONTAL_EASING,
-        useNativeDriver: Platform.OS !== "web",
-      }).start(() => {
-        horizontalDragOffsetRef.current = 0;
-        horizontalAnimatingRef.current = false;
-      });
-    },
-    [dragX]
-  );
-
-  const animateHorizontalPageChange = useCallback(
-    (nextPage: number, direction: 1 | -1) => {
-      if (pageWidth <= 0 || nextPage < 1 || nextPage > pageData.length) {
-        resetHorizontalDrag();
-        return;
-      }
-      // Reduced motion swaps the page instantly instead of sliding it across.
-      if (reduceMotion) {
-        dragX.stopAnimation();
-        horizontalDragOffsetRef.current = 0;
-        dragX.setValue(0);
-        horizontalAnimatingRef.current = false;
-        updateCurrentPage(nextPage);
-        return;
-      }
-      horizontalAnimatingRef.current = true;
-      const targetX = direction === 1 ? pageWidth : -pageWidth;
-      const remainingDistance = Math.abs(targetX - horizontalDragOffsetRef.current);
-      const remainingRatio = Math.max(0, Math.min(1, remainingDistance / pageWidth));
-      const duration = Math.round(
-        HORIZONTAL_PAGE_TURN_MIN_DURATION +
-          (HORIZONTAL_PAGE_TURN_MAX_DURATION - HORIZONTAL_PAGE_TURN_MIN_DURATION) * remainingRatio
-      );
-      RNAnimated.timing(dragX, {
-        toValue: targetX,
-        duration,
-        easing: HORIZONTAL_EASING,
-        useNativeDriver: Platform.OS !== "web",
-      }).start(({ finished }) => {
-        if (!finished) {
-          resetHorizontalDrag(0);
-          return;
-        }
-        updateCurrentPage(nextPage);
-        if (horizontalSnapFrameRef.current !== null) cancelAnimationFrame(horizontalSnapFrameRef.current);
-        horizontalSnapFrameRef.current = requestAnimationFrame(() => {
-          horizontalSnapFrameRef.current = null;
-          horizontalDragOffsetRef.current = 0;
-          dragX.setValue(0);
-          horizontalAnimatingRef.current = false;
-        });
-      });
-    },
-    [dragX, pageData.length, pageWidth, reduceMotion, resetHorizontalDrag, updateCurrentPage]
-  );
-
-  const finishHorizontalGesture = useCallback(
-    (dx: number, vx: number) => {
-      if (horizontalAnimatingRef.current) return;
-      const startPage = dragStartPageRef.current;
-      const threshold = Math.max(28, pageWidth * 0.1);
-      const fastEnough = Math.abs(vx) > HORIZONTAL_FLICK_VELOCITY;
-      const farEnough = Math.abs(dx) > threshold;
-      const hasIntentionalDistance = Math.abs(dx) > HORIZONTAL_FLICK_MIN_DISTANCE;
-      const dragDirection: 1 | -1 = dx > 0 ? 1 : -1;
-      const velocityDirection: 1 | -1 = vx > 0 ? 1 : -1;
-
-      const direction: 1 | -1 | null = farEnough
-        ? dragDirection
-        : fastEnough && (!hasIntentionalDistance || velocityDirection === dragDirection)
-          ? velocityDirection
-          : null;
-
-      if (direction === null) {
-        resetHorizontalDrag();
-        return;
-      }
-      const nextPage = Math.max(1, Math.min(pageData.length, startPage + direction));
-      if (nextPage === startPage) {
-        resetHorizontalDrag();
-        return;
-      }
-      animateHorizontalPageChange(nextPage, direction);
-    },
-    [animateHorizontalPageChange, pageData.length, pageWidth, resetHorizontalDrag]
-  );
-
-  const setHorizontalDragFromDelta = useCallback(
-    (dx: number) => {
-      if (pageWidth <= 0) return;
-      const startPage = dragStartPageRef.current;
-      const atFirst = startPage === 1 && dx < 0;
-      const atLast = startPage === pageData.length && dx > 0;
-      const boundedDx = Math.max(-pageWidth, Math.min(pageWidth, dx));
-      const nextOffset = atFirst || atLast ? boundedDx * 0.25 : boundedDx;
-      horizontalDragOffsetRef.current = nextOffset;
-      dragX.setValue(nextOffset);
-    },
-    [dragX, pageData.length, pageWidth]
-  );
-
-  const horizontalPanResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_event, gesture) =>
-          horizontal &&
-          !horizontalAnimatingRef.current &&
-          Math.abs(gesture.dx) > HORIZONTAL_PAN_ACTIVATE_DX &&
-          Math.abs(gesture.dx) > Math.abs(gesture.dy) * HORIZONTAL_PAN_DIRECTION_RATIO,
-        onMoveShouldSetPanResponderCapture: (_event, gesture) =>
-          horizontal &&
-          !horizontalAnimatingRef.current &&
-          Math.abs(gesture.dx) > HORIZONTAL_PAN_CAPTURE_DX &&
-          Math.abs(gesture.dx) > Math.abs(gesture.dy) * HORIZONTAL_PAN_DIRECTION_RATIO,
-        onPanResponderTerminationRequest: () => false,
-        onPanResponderGrant: () => {
-          onHorizontalGesture?.();
-          dragStartPageRef.current = currentPageRef.current;
-          dragX.stopAnimation();
-        },
-        onPanResponderMove: (_event, gesture) => {
-          setHorizontalDragFromDelta(gesture.dx);
-        },
-        onPanResponderRelease: (_event, gesture) => {
-          finishHorizontalGesture(gesture.dx, gesture.vx);
-        },
-        onPanResponderTerminate: () => {
-          resetHorizontalDrag();
-        },
-      }),
-    [dragX, finishHorizontalGesture, horizontal, onHorizontalGesture, resetHorizontalDrag, setHorizontalDragFromDelta]
-  );
-
-  const handleHorizontalPointerDown = useCallback(
-    (event: { nativeEvent?: { button?: number; clientX?: number; clientY?: number; pointerType?: string } }) => {
-      const nativeEvent = event.nativeEvent;
-      if (
-        Platform.OS !== "web" ||
-        !nativeEvent ||
-        horizontalAnimatingRef.current ||
-        (nativeEvent.button !== undefined && nativeEvent.button !== 0)
-      ) {
-        return;
-      }
-      const pointerType = nativeEvent.pointerType;
-      // Mouse drags select text on web; only touch and pen drags turn pages. Wheel, keyboard and
-      // the edge buttons still page with a mouse.
-      if (pointerType === "mouse" || hasActiveBrowserSelection()) {
-        return;
-      }
-      const x = nativeEvent.clientX ?? 0;
-      const y = nativeEvent.clientY ?? 0;
-      dragStartPageRef.current = currentPageRef.current;
-      dragX.stopAnimation();
-      webDragRef.current = {
-        active: true,
-        claimed: false,
-        startX: x,
-        startY: y,
-        lastX: x,
-        lastTime: performance.now(),
-        vx: 0,
-      };
-      setWebDragging(true);
-    },
-    [dragX]
-  );
-
-  useEffect(() => {
-    if (Platform.OS !== "web" || !webDragging) return;
-
-    const handlePointerMove = (event: PointerEvent) => {
-      const state = webDragRef.current;
-      if (!state.active) return;
-      if (hasActiveBrowserSelection()) {
-        state.active = false;
-        setWebDragging(false);
-        resetHorizontalDrag(0);
-        return;
-      }
-      const dx = event.clientX - state.startX;
-      const dy = event.clientY - state.startY;
-      if (!state.claimed) {
-        if (Math.abs(dx) <= 8 || Math.abs(dx) <= Math.abs(dy) * 1.2) return;
-        state.claimed = true;
-        onHorizontalGesture?.();
-      }
-
-      event.preventDefault();
-      const now = performance.now();
-      const dt = Math.max(1, now - state.lastTime);
-      state.vx = (event.clientX - state.lastX) / dt;
-      state.lastX = event.clientX;
-      state.lastTime = now;
-      setHorizontalDragFromDelta(dx);
-    };
-
-    const handlePointerEnd = (event: PointerEvent) => {
-      const state = webDragRef.current;
-      if (!state.active) return;
-      state.active = false;
-      setWebDragging(false);
-      const dx = state.lastX - state.startX;
-      if (state.claimed) {
-        event.preventDefault();
-        finishHorizontalGesture(dx, state.vx);
-      } else {
-        resetHorizontalDrag(0);
-      }
-    };
-
-    document.addEventListener("pointermove", handlePointerMove, { passive: false });
-    document.addEventListener("pointerup", handlePointerEnd, { passive: false });
-    document.addEventListener("pointercancel", handlePointerEnd, { passive: false });
-
-    return () => {
-      document.removeEventListener("pointermove", handlePointerMove);
-      document.removeEventListener("pointerup", handlePointerEnd);
-      document.removeEventListener("pointercancel", handlePointerEnd);
-    };
-  }, [finishHorizontalGesture, onHorizontalGesture, resetHorizontalDrag, setHorizontalDragFromDelta, webDragging]);
-
-  const handleHorizontalWheel = useCallback(
-    (event: { nativeEvent?: { deltaX?: number; deltaY?: number; preventDefault?: () => void } }) => {
-      const nativeEvent = event.nativeEvent;
-      if (Platform.OS !== "web" || !nativeEvent || wheelLockedRef.current || horizontalAnimatingRef.current) {
-        return;
-      }
-      const deltaX = nativeEvent.deltaX ?? 0;
-      const deltaY = nativeEvent.deltaY ?? 0;
-      if (hasActiveBrowserSelection()) return;
-      if (Math.abs(deltaX) < 36 || Math.abs(deltaX) < Math.abs(deltaY) * 1.25) return;
-
-      onHorizontalGesture?.();
-      wheelLockedRef.current = true;
-      const direction: 1 | -1 = deltaX > 0 ? -1 : 1;
-      const startPage = currentPageRef.current;
-      const nextPage = Math.max(1, Math.min(pageData.length, startPage + direction));
-      if (nextPage !== startPage) {
-        animateHorizontalPageChange(nextPage, direction);
-      } else {
-        resetHorizontalDrag();
-      }
-      if (wheelUnlockTimerRef.current !== null) clearTimeout(wheelUnlockTimerRef.current);
-      wheelUnlockTimerRef.current = setTimeout(() => {
-        wheelUnlockTimerRef.current = null;
-        wheelLockedRef.current = false;
-      }, 320);
-    },
-    [animateHorizontalPageChange, onHorizontalGesture, pageData.length, resetHorizontalDrag]
-  );
-
   const openAyahDetail = useCallback((surah: number, ayah: number) => {
     pauseAutoScrollForUser();
     setDetailTab("tafsir");
@@ -1277,85 +986,16 @@ export function PageMushaf({
 
   useEffect(() => {
     return () => {
-      cancelAutoScrollFrame();
       if (retryAnchorTimerRef.current !== null) {
         clearTimeout(retryAnchorTimerRef.current);
         retryAnchorTimerRef.current = null;
-      }
-      if (wheelUnlockTimerRef.current !== null) {
-        clearTimeout(wheelUnlockTimerRef.current);
-        wheelUnlockTimerRef.current = null;
       }
       if (pageIndicatorTimerRef.current !== null) {
         clearTimeout(pageIndicatorTimerRef.current);
         pageIndicatorTimerRef.current = null;
       }
-      if (horizontalSnapFrameRef.current !== null) {
-        cancelAnimationFrame(horizontalSnapFrameRef.current);
-        horizontalSnapFrameRef.current = null;
-      }
     };
-  }, [cancelAutoScrollFrame]);
-
-  useEffect(() => {
-    if (!verticalAutoScrollEnabled || !autoScrollPlaying || loading || !layoutInfo || effectiveContainerHeight <= 0) {
-      cancelAutoScrollFrame();
-      autoScrollEndedRef.current = false;
-      return;
-    }
-
-    autoScrollEndedRef.current = false;
-
-    const tick = (now: number) => {
-      const lastIndex = layoutInfo.heights.length - 1;
-      const layoutContentHeight = lastIndex >= 0
-        ? layoutInfo.offsets[lastIndex] + layoutInfo.heights[lastIndex] + verticalScrollBottomInset
-        : 0;
-      const maxOffset = Math.max(0, Math.max(contentHeightRef.current, layoutContentHeight) - effectiveContainerHeight);
-      if (maxOffset <= 0) {
-        autoScrollFrameRef.current = requestAnimationFrame(tick);
-        return;
-      }
-
-      const lastTime = autoScrollLastTimeRef.current ?? now;
-      const deltaSeconds = Math.max(0, Math.min(0.05, (now - lastTime) / 1000));
-      autoScrollLastTimeRef.current = now;
-
-      const pageIndex = Math.max(0, Math.min(pageData.length - 1, currentPageRef.current - 1));
-      const pageHeight = layoutInfo.heights[pageIndex] ?? verticalLineSlotHeight * MUSHAF_LINE_COUNT;
-      const pixelsPerSecond = (pageHeight / FOCUS_BASE_SECONDS_PER_PAGE) * Math.max(0.1, autoScrollSpeed);
-      const nextOffset = Math.min(maxOffset, verticalOffsetRef.current + pixelsPerSecond * deltaSeconds);
-
-      flatListRef.current?.scrollToOffset({ offset: nextOffset, animated: false });
-      verticalOffsetRef.current = nextOffset;
-
-      if (nextOffset >= maxOffset - 1) {
-        cancelAutoScrollFrame();
-        if (!autoScrollEndedRef.current) {
-          autoScrollEndedRef.current = true;
-          onAutoScrollEnd?.();
-        }
-        return;
-      }
-
-      autoScrollFrameRef.current = requestAnimationFrame(tick);
-    };
-
-    autoScrollFrameRef.current = requestAnimationFrame(tick);
-    return cancelAutoScrollFrame;
-  }, [
-    autoScrollPlaying,
-    autoScrollSpeed,
-    cancelAutoScrollFrame,
-    effectiveContainerHeight,
-    layoutInfo,
-    loading,
-    onAutoScrollEnd,
-    pageData.length,
-    verticalAutoScrollEnabled,
-    verticalLineSlotHeight,
-    verticalScrollBottomInset,
-  ]);
+  }, []);
 
   const sharedPageProps = useMemo(
     () => ({
@@ -1445,13 +1085,6 @@ export function PageMushaf({
   );
 
   const keyExtractor = useCallback((item: PageData) => `page-${item.page}`, []);
-
-  const horizontalGestureProps = Platform.OS === "web"
-    ? ({
-        onPointerDown: handleHorizontalPointerDown,
-        onWheel: handleHorizontalWheel,
-      } as Record<string, unknown>)
-    : horizontalPanResponder.panHandlers;
 
   if (!loading && loadFailed && pageData.length === 0) {
     return (

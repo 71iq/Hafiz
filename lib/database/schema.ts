@@ -26,7 +26,7 @@ export const QF_SYNC_QUEUE_DDL = `CREATE TABLE IF NOT EXISTS qf_sync_queue (
   synced_at TEXT
 )`;
 
-export const USER_WORD_MEANINGS_DDL = `CREATE TABLE IF NOT EXISTS user_word_meanings (
+const USER_WORD_MEANINGS_DDL = `CREATE TABLE IF NOT EXISTS user_word_meanings (
   surah INTEGER NOT NULL,
   ayah INTEGER NOT NULL,
   word_pos INTEGER NOT NULL,
@@ -47,7 +47,7 @@ export const WARM_CONNECTION_PRAGMAS_SQL = `
 `;
 
 /** Full PRAGMAs including persistent WAL journal mode (run once on schema creation/upgrade). */
-export const CONNECTION_PRAGMAS_SQL = `
+const CONNECTION_PRAGMAS_SQL = `
   PRAGMA journal_mode = WAL;
   ${WARM_CONNECTION_PRAGMAS_SQL}
 `;

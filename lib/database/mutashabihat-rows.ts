@@ -250,7 +250,7 @@ export async function refreshMutashabihatRows(
  * The launch check once the rows are current: a retired card that arrived by a path that missed it
  * is deleted in its own transaction. Usually there is none, and nothing is written.
  */
-export async function retireLiveCards(db: AppDatabase): Promise<string[]> {
+async function retireLiveCards(db: AppDatabase): Promise<string[]> {
   if (RETIRED_SIMILAR_CARD_IDS.length === 0) return [];
   const live = await db.getFirstAsync<{ count: number }>(
     `SELECT COUNT(*) AS count FROM study_cards WHERE deleted_at IS NULL AND id IN (${RETIRED_SIMILAR_CARD_IDS.map(() => "?").join(", ")})`,

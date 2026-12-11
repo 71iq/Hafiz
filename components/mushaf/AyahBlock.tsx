@@ -13,6 +13,7 @@ import {
 import * as Clipboard from "expo-clipboard";
 import { systemConfirmsCopy } from "@/lib/clipboard-feedback";
 import { quranPageFontName, quranPageMarkerFontPaletteStyle, quranPageFontPaletteStyle } from "@/lib/fonts/loader";
+import { webProps, webTextStyle, webViewStyle } from "@/lib/ui/web-style";
 import { useRecyclingState } from "@shopify/flash-list";
 import { useDatabase } from "@/lib/database/provider";
 import { useSettings } from "@/lib/settings/context";
@@ -50,9 +51,9 @@ function stopReaderChromeToggle(event: any) {
   event?.stopPropagation?.();
 }
 
-const readerControlProps =
+const readerControlProps: Record<string, unknown> =
   Platform.OS === "web"
-    ? ({
+    ? webProps({
         dataSet: { hafizReaderInteraction: "true" },
         onPointerDown: stopReaderChromeToggle,
         onPointerMove: stopReaderChromeToggle,
@@ -60,12 +61,12 @@ const readerControlProps =
         onTouchStart: stopReaderChromeToggle,
         onTouchMove: stopReaderChromeToggle,
         onTouchEnd: stopReaderChromeToggle,
-      } as any)
-    : ({
+      })
+    : {
         onTouchStart: stopReaderChromeToggle,
         onTouchMove: stopReaderChromeToggle,
         onTouchEnd: stopReaderChromeToggle,
-      } as any);
+      };
 
 type Props = {
   surah: number;
@@ -682,27 +683,21 @@ function AyahBlockContent({
                   onPressIn={handleMarkerPressIn}
                   onLongPress={handleMarkerLongPress}
                   {...markerAccessibility}
-                  {...(Platform.OS === "web"
-                    ? ({
-                        onContextMenu: (event: any) => {
-                          event?.preventDefault?.();
-                          handleMarkerLongPress();
-                        },
-                      } as any)
-                    : null)}
-                  {...(Platform.OS === "web"
-                    ? ({
-                        selectable: true,
-                        dataSet: {
-                          hafizQuranToken: "marker",
-                          hafizSurah: String(surah),
-                          hafizAyah: String(ayah),
-                          hafizWordPos: "0",
-                          hafizAyahMarker: "true",
-                          hafizQuranHidden: "false",
-                        },
-                      } as any)
-                    : {})}
+                  {...webProps({
+                    onContextMenu: (event) => {
+                      event?.preventDefault?.();
+                      handleMarkerLongPress();
+                    },
+                    selectable: true,
+                    dataSet: {
+                      hafizQuranToken: "marker",
+                      hafizSurah: String(surah),
+                      hafizAyah: String(ayah),
+                      hafizWordPos: "0",
+                      hafizAyahMarker: "true",
+                      hafizQuranHidden: "false",
+                    },
+                  })}
                   className="text-charcoal dark:text-neutral-100"
                   style={{
                     fontFamily,
@@ -711,7 +706,7 @@ function AyahBlockContent({
                     lineHeight: qcf2LineHeight,
                     paddingHorizontal: 2,
                     writingDirection: "rtl",
-                    ...(Platform.OS === "web" ? ({ userSelect: "text" } as any) : null),
+                    ...webTextStyle({ userSelect: "text" }),
                   }}
                 >
                   <Text aria-hidden>{wordTokens.marker}</Text>
@@ -778,7 +773,7 @@ function AyahBlockContent({
                 className="text-warm-500 dark:text-neutral-400"
                 style={[
                   manropeStyle(11, "semibold", { dir: isRTL }),
-                  Platform.OS === "web" ? ({ whiteSpace: "nowrap" } as any) : null,
+                  webTextStyle({ whiteSpace: "nowrap" }),
                 ]}
               >
                 {label}
@@ -835,11 +830,10 @@ function ActionIcon({
         {...readerControlProps}
         {...webTooltipProps}
         className="h-8 w-8 items-center justify-center rounded-full bg-surface-low dark:bg-surface-dark-low"
-        style={{
-          opacity: disabled ? 0.45 : 1,
-          // @ts-ignore — cursor is valid on web
-          cursor: disabled ? "auto" : "pointer",
-        }}
+        style={[
+          { opacity: disabled ? 0.45 : 1 },
+          webViewStyle({ cursor: disabled ? "auto" : "pointer" }),
+        ]}
       >
         {icon}
       </Pressable>

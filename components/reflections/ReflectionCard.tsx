@@ -2,7 +2,7 @@ import { useLayoutEffect, useState, useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { reflectionQueryKeys } from "@/lib/reflections/query-keys";
 import { View, Text, Pressable } from "react-native";
-import { router } from "expo-router";
+import { router, type Href } from "expo-router";
 import { Heart, MessageCircle, Flag, Trash2 } from "lucide-react-native";
 import { useAuthStore } from "@/lib/auth/store";
 import { toggleLike } from "@/lib/reflections/api";
@@ -122,7 +122,7 @@ export function ReflectionCard({
   const isFeed = variant === "feed";
   const openProfile = useCallback(() => {
     onNavigate?.();
-    router.push(reflection.user_id === user?.id ? ("/profile" as any) : (`/profile/${reflection.user_id}` as any));
+    router.push((reflection.user_id === user?.id ? "/profile" : `/profile/${reflection.user_id}`) as Href);
   }, [onNavigate, reflection.user_id, user?.id]);
   const contentLineHeight = isFeed ? 25 : 23;
   const contentStyle = {

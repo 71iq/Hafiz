@@ -39,7 +39,7 @@ const RECAP_SHOWN_DAYS = 14;
 /** 6.8: the Ramadan plan is offered on 1 Ramadan; a first open on the 2nd or 3rd still gets it. */
 const RAMADAN_OFFER_LAST_DAY = 3;
 /** 6.8: the step-down asks from 2 Shawwal, for a week. */
-export const SHAWWAL_ASK_FIRST_DAY = 2;
+const SHAWWAL_ASK_FIRST_DAY = 2;
 const SHAWWAL_ASK_LAST_DAY = 8;
 /** 8.3 home.season.shawwalKeep: the Ramadan pace for 30 days. */
 const SHAWWAL_KEEP_DAYS = 30;

@@ -154,7 +154,7 @@ function settleWalk(days: Map<LocalDate, HabitDay>, input: SettlementInput, rule
 }
 
 /** Whether the first covered day after a broken run's last day started a new-rule run (D-02). */
-function comebackIsNewRun(
+export function comebackIsNewRun(
   days: ReadonlyMap<LocalDate, HabitDay>,
   lastDay: LocalDate,
   today: LocalDate,

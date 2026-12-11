@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef, type ReactNode } from "react";
-import { View, Text, Pressable, ActivityIndicator, Linking, Platform, StyleSheet, useWindowDimensions, type ScrollView } from "react-native";
+import { View, Text, Pressable, ActivityIndicator, Platform, StyleSheet, useWindowDimensions, type ScrollView } from "react-native";
 import { AccountSyncCard, lastSyncedLabel } from "@/components/settings/AccountSyncCard";
 import { LogoutConfirmDialog } from "@/components/settings/LogoutConfirmDialog";
 import { ProfilePrivacySheet } from "@/components/settings/ProfilePrivacySheet";
@@ -9,7 +9,6 @@ import { installedAppVersion } from "@/lib/app-update/build-info";
 import { installedAndroidVersionCode } from "@/lib/app-update/use-android-update";
 import { SyncIndicator, useSyncStatusDetails } from "@/components/ui/SyncIndicator";
 import { subscribeSettingSaveFailed } from "@/lib/settings/save-feedback";
-import { isSafeHttpsUrl } from "@/lib/safe-url";
 import { PUBLIC_PAGE_FROM_SETTINGS } from "@/lib/public-pages/routes";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -72,18 +71,8 @@ import { isEmailAuthFlowsEnabled } from "@/lib/auth/config";
 import { useAuthStore } from "@/lib/auth/store";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import { isRecitationEnabled, isQfSyncEnabled } from "@/lib/quran-foundation/config";
-import { getQfOAuthRedirectUri, readQfCallbackParams } from "@/lib/quran-foundation/oauth-redirect";
 import { formatReciterLabel, getReciterById } from "@/lib/quran-foundation/recitations";
-import {
-  beginQfOAuthConnection,
-  disconnectQfUser,
-  getQfConnectionStatus,
-  getQfLinkedIdentityState,
-} from "@/lib/quran-foundation/user";
-import { fullQfUserSync, runInitialQfUserSync } from "@/lib/quran-foundation/user-sync";
-import type { QfConnectionStatus } from "@/lib/quran-foundation/user-types";
 import { useLocalSearchParams, useRouter, type Href } from "expo-router";
-import * as WebBrowser from "expo-web-browser";
 import { captureAuthReturn } from "@/lib/auth/return-origin";
 import { toArabicNumber } from "@/lib/arabic";
 import { SETTINGS_CONTENT_MAX_WIDTH, SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
@@ -96,8 +85,8 @@ import {
   quranPageMarkerFontPaletteStyle,
 } from "@/lib/fonts/loader";
 import { useQuranPageFontReady } from "@/lib/fonts/use-quran-page-font";
-import { errorMessage } from "@/lib/error-message";
 import { useAppReleaseRows } from "@/components/app-update/use-app-release-row";
+import { useQuranFoundationSettings } from "@/components/settings/useQuranFoundationSettings";
 
 type SettingsCategoryId = "general" | "content" | "account" | "about";
 
@@ -178,11 +167,6 @@ export default function SettingsScreen() {
   const [whatsNewVisible, setWhatsNewVisible] = useState(false);
   // The account the privacy sheet was opened for; it closes when that account is no longer signed in.
   const [privacyFor, setPrivacyFor] = useState<string | null>(null);
-  const [qfStatus, setQfStatus] = useState<QfConnectionStatus>("disconnected");
-  const qfActionLabel =
-    qfStatus === "connected" ? s.qfManualSync : qfStatus === "disconnected" ? s.qfConnect : s.qfReconnect;
-  const [qfBusy, setQfBusy] = useState(false);
-  const [qfMessage, setQfMessage] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const currentLang = getLanguageByCode(translationLanguage);
   const currentTafseerSource =
@@ -277,224 +261,34 @@ export default function SettingsScreen() {
   // Only the latest status request may publish, so a previous account's slow response cannot show
   // its connection to the next account. Handlers capture the account and check it, by generation and
   // by the live store user, before showing results. A switch clears the previous account's message.
-  const latestQfStatusRequest = useRef(0);
-  const handledQfCallback = useRef<string | null>(null);
-  const latestQfCallback = useRef(0);
-  const qfActionSeq = useRef(0);
-  const qfBusyRef = useRef(false);
-  const accountGeneration = useRef(0);
-  const accountId = user?.id ?? null;
-  useEffect(
-    () => () => {
-      accountGeneration.current += 1;
-      qfActionSeq.current += 1;
-      qfBusyRef.current = false;
-      handledQfCallback.current = null;
-    },
-    [],
-  );
-  useEffect(() => {
-    accountGeneration.current += 1;
-    qfActionSeq.current += 1;
-    qfBusyRef.current = false;
-    setQfStatus("disconnected");
-    setQfMessage(null);
-    setQfBusy(false);
-  }, [accountId]);
-  const captureAccount = useCallback(() => {
-    const generation = accountGeneration.current;
-    return () => generation === accountGeneration.current && (useAuthStore.getState().user?.id ?? null) === accountId;
-  }, [accountId]);
-
-  const refreshQfStatus = useCallback(async (fallback: QfConnectionStatus = "disconnected") => {
-    const isCurrentAccount = captureAccount();
-    if (!isCurrentAccount()) return;
-    const request = ++latestQfStatusRequest.current;
-    const isCurrent = () => request === latestQfStatusRequest.current && isCurrentAccount();
-    const publish = (next: QfConnectionStatus) => {
-      if (isCurrent()) setQfStatus(next);
-      return next;
-    };
-    if (!configured || !accountId || !qfSyncEnabled) return publish("disconnected");
-    const status = await getQfConnectionStatus().catch(() => null);
-    if (!isCurrent()) return;
-    if (status?.ok) {
-      if (status.status === "disconnected") {
-        const linked = await getQfLinkedIdentityState().catch(() => null);
-        return publish(linked?.linked ? "linked_no_sync" : "disconnected");
-      }
-      return publish(status.status);
-    }
-    if (status?.code === "needs_reauth") return publish("needs_reauth");
-    if (status?.code === "not_connected") return publish("disconnected");
-    return publish(fallback);
-  }, [accountId, captureAccount, configured, qfSyncEnabled]);
-
-  useEffect(() => {
-    refreshQfStatus().catch(console.warn);
-  }, [refreshQfStatus]);
+  const {
+    qfStatus,
+    qfActionLabel,
+    qfBusy,
+    qfMessage,
+    handleQfConnect,
+    handleQfDisconnect,
+    handleQfManualSync,
+  } = useQuranFoundationSettings({
+    db,
+    router,
+    accountId: user?.id ?? null,
+    configured,
+    qfSyncEnabled,
+    qfParam: params.qf,
+    qfErrorParam: params.qf_error,
+    sectionParam,
+    s,
+  });
 
   // A failed settings write has already reverted to the last saved choice; say so once.
   useEffect(() => subscribeSettingSaveFailed(() => setToast(s.settingSaveFailed)), [s.settingSaveFailed]);
-
-  const qfSyncMessage = useCallback(
-    (status: string) =>
-      status === "synced"
-        ? s.qfSyncComplete
-        : status === "needs_reauth"
-          ? s.qfNeedsReauth
-          : status === "failed"
-            ? s.qfSyncFailed
-            : s.qfFinishConnection,
-    [s.qfFinishConnection, s.qfNeedsReauth, s.qfSyncComplete, s.qfSyncFailed],
-  );
-
-  useEffect(() => {
-    const qf = Array.isArray(params.qf) ? params.qf[0] : params.qf;
-    const qfError = Array.isArray(params.qf_error) ? params.qf_error[0] : params.qf_error;
-    if (!qf && !qfError) {
-      handledQfCallback.current = null;
-      return;
-    }
-    const callbackKey = `${qf ?? ""}|${qfError ?? ""}`;
-    if (handledQfCallback.current === callbackKey) return;
-    handledQfCallback.current = callbackKey;
-    // The callback arrives through the parent tab route. Replace its URL as a whole so the
-    // nested navigator cannot restore the result when Settings changes category or reloads.
-    router.replace({
-      pathname: "/settings",
-      params: { category: "account", ...(sectionParam ? { section: sectionParam } : {}) },
-    });
-    const callback = ++latestQfCallback.current;
-    const isCurrentAccount = captureAccount();
-    const isCurrent = () => callback === latestQfCallback.current && isCurrentAccount();
-    const finishCallback = async () => {
-      if (qfError) {
-        setQfBusy(false);
-        setQfMessage(qfError);
-        await refreshQfStatus();
-        return;
-      }
-      if (qf === "connected") {
-        const actionId = ++qfActionSeq.current;
-        qfBusyRef.current = true;
-        setQfBusy(true);
-        setQfMessage(null);
-        try {
-          const status = await refreshQfStatus();
-          if (!isCurrent() || actionId !== qfActionSeq.current) return;
-          if (status === "connected") {
-            const result = await runInitialQfUserSync(db);
-            if (!isCurrent() || actionId !== qfActionSeq.current) return;
-            setQfMessage(qfSyncMessage(result.status));
-          } else {
-            setQfMessage(s.qfFinishConnection);
-          }
-        } catch (err) {
-          if (isCurrent() && actionId === qfActionSeq.current) setQfMessage(errorMessage(err) || s.qfSyncFailed);
-        } finally {
-          if (actionId === qfActionSeq.current) {
-            qfBusyRef.current = false;
-            if (isCurrent()) setQfBusy(false);
-          }
-        }
-      }
-    };
-    finishCallback().catch(console.warn);
-  }, [captureAccount, db, params.qf, params.qf_error, qfSyncMessage, refreshQfStatus, router, sectionParam, s.qfFinishConnection, s.qfSyncFailed]);
 
   // The account leaves the screen at once; the server request that ends the session runs behind it.
   const handleLogout = useCallback(() => {
     setLogoutDialogVisible(false);
     void signOut();
   }, [signOut]);
-
-  const handleQfConnect = useCallback(async () => {
-    if (qfBusyRef.current) return;
-    const isCurrentAccount = captureAccount();
-    const actionId = ++qfActionSeq.current;
-    const isCurrentAction = () => isCurrentAccount() && actionId === qfActionSeq.current;
-    qfBusyRef.current = true;
-    setQfBusy(true);
-    setQfMessage(null);
-    try {
-      const redirectUri = getQfOAuthRedirectUri();
-      const response = await beginQfOAuthConnection(redirectUri, "/settings");
-      if (!isCurrentAction()) return;
-      if (!response.ok) throw new Error(response.message);
-      if (!isSafeHttpsUrl(response.authorizationUrl)) throw new Error(s.qfConnectionFailed);
-      setQfMessage(s.qfConnectionStarted);
-      if (Platform.OS === "web") {
-        await openQfAuthorizationUrl(response.authorizationUrl);
-        return;
-      }
-      // The App Link closes this session. Its warm delivery is dropped in +native-intent,
-      // so this is the only place that routes the code to the callback.
-      const result = await WebBrowser.openAuthSessionAsync(response.authorizationUrl, redirectUri);
-      if (!isCurrentAction()) return;
-      if (result.type === "success" && result.url) {
-        router.push({ pathname: "/auth/qf-callback", params: readQfCallbackParams(result.url) });
-      } else {
-        setQfMessage(null);
-      }
-    } catch (err) {
-      if (isCurrentAction()) setQfMessage(errorMessage(err) || s.qfConnectionFailed);
-    } finally {
-      if (actionId === qfActionSeq.current) {
-        qfBusyRef.current = false;
-        if (isCurrentAccount()) setQfBusy(false);
-      }
-    }
-  }, [captureAccount, router, s.qfConnectionFailed, s.qfConnectionStarted]);
-
-  const handleQfDisconnect = useCallback(async () => {
-    if (qfBusyRef.current) return;
-    const isCurrentAccount = captureAccount();
-    const actionId = ++qfActionSeq.current;
-    const isCurrentAction = () => isCurrentAccount() && actionId === qfActionSeq.current;
-    const previous = qfStatus;
-    latestQfStatusRequest.current += 1;
-    qfBusyRef.current = true;
-    setQfBusy(true);
-    setQfStatus("disconnected");
-    setQfMessage(s.qfDisconnected);
-    try {
-      const result = await disconnectQfUser().catch(() => null);
-      if (!isCurrentAction()) return;
-      if (!result?.ok) setQfMessage(s.qfDisconnectFailed);
-      // After a refusal, use the last confirmed state if the status read also fails.
-      await refreshQfStatus(result?.ok ? "disconnected" : previous);
-    } finally {
-      if (actionId === qfActionSeq.current) {
-        qfBusyRef.current = false;
-        if (isCurrentAccount()) setQfBusy(false);
-      }
-    }
-  }, [captureAccount, qfStatus, refreshQfStatus, s.qfDisconnected, s.qfDisconnectFailed]);
-
-  const handleQfManualSync = useCallback(async () => {
-    if (qfBusyRef.current) return;
-    const isCurrentAccount = captureAccount();
-    const actionId = ++qfActionSeq.current;
-    const isCurrentAction = () => isCurrentAccount() && actionId === qfActionSeq.current;
-    qfBusyRef.current = true;
-    setQfBusy(true);
-    setQfMessage(null);
-    try {
-      const result = await fullQfUserSync(db);
-      if (!isCurrentAction()) return;
-      await refreshQfStatus();
-      if (!isCurrentAction()) return;
-      setQfMessage(qfSyncMessage(result.status));
-    } catch (err) {
-      if (isCurrentAction()) setQfMessage(errorMessage(err) || s.qfSyncFailed);
-    } finally {
-      if (actionId === qfActionSeq.current) {
-        qfBusyRef.current = false;
-        if (isCurrentAccount()) setQfBusy(false);
-      }
-    }
-  }, [captureAccount, db, qfSyncMessage, refreshQfStatus, s.qfSyncFailed]);
 
   const issueReporter = useIssueReporter(setToast);
   const openPublicPage = useCallback(
@@ -858,7 +652,7 @@ export default function SettingsScreen() {
             {user ? (
               <View>
                 <Pressable
-                  onPress={() => router.push("/profile" as any)}
+                  onPress={() => router.push("/profile" as Href)}
                   accessibilityRole="button"
                   accessibilityLabel={s.settingsProfile}
                   className={`mb-4 items-center gap-3 rounded-3xl bg-surface p-4 dark:bg-surface-dark ${isRTL ? "flex-row-reverse" : "flex-row"}`}
@@ -1003,7 +797,7 @@ export default function SettingsScreen() {
                   icon={User}
                   title={s.settingsProfile}
                   description={s.settingsProfileDesc}
-                  onPress={() => router.push("/profile" as any)}
+                  onPress={() => router.push("/profile" as Href)}
                   isDark={isDark}
                   isRTL={isRTL}
                 />
@@ -1448,14 +1242,4 @@ function SectionLabel({ children }: { children: string }) {
       {children}
     </Text>
   );
-}
-
-async function openQfAuthorizationUrl(url: string): Promise<void> {
-  if (!isSafeHttpsUrl(url)) throw new Error("Invalid authorization URL");
-  const location = (globalThis as any).location;
-  if (location?.assign) {
-    location.assign(url);
-    return;
-  }
-  await Linking.openURL(url);
 }

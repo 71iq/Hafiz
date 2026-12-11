@@ -18,7 +18,7 @@ import { manropeStyle, type Direction } from "@/lib/ui/direction";
 /** The shared outline Button has no border; here an outline action needs one to read as a button. */
 export const HIFZ_OUTLINE_BORDER = "border border-warm-300 dark:border-neutral-700";
 
-export function HifzCloseButton({
+function HifzCloseButton({
   onPress,
   disabled,
   label,

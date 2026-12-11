@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Platform, Pressable, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, Text, View, useWindowDimensions } from "react-native";
 import { ChevronsLeft, ChevronsRight, Eye, EyeOff, Minus, Pause, Play, Plus, RotateCcw, TextCursorInput, Timer } from "lucide-react-native";
 import {
   MAX_HIFZ_AUTO_DELAY_MS,
@@ -10,6 +10,7 @@ import {
 import { toArabicNumber } from "@/lib/arabic";
 import { useStrings, interpolate } from "@/lib/i18n/useStrings";
 import { SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
+import { webViewStyle } from "@/lib/ui/web-style";
 
 type Props = {
   canRevealNext: boolean;
@@ -94,7 +95,7 @@ function RailButton({
           borderWidth: tone === "active" ? 2 : 0,
           borderColor: isDark ? "#d4d4d4" : "#1f2937",
           transform: [{ scale: pressed && !disabled ? 0.98 : 1 }],
-          ...(Platform.OS === "web" ? ({ cursor: disabled ? "default" : "pointer" } as any) : null),
+          ...webViewStyle({ cursor: disabled ? "default" : "pointer" }),
         })}
       >
         {children}

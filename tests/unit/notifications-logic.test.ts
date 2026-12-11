@@ -905,6 +905,33 @@ describe("incremental habit projection", () => {
     const pre = projInput(longHistory(90), null, false);
     const earlier = addDays(TODAY, -3);
     expect(createHabitProjector(pre, TODAY)(earlier, CLOCK.at(earlier, 540))).toEqual(replayHabit(pre, earlier, CLOCK.at(earlier, 540)));
+
+    // Regression (seed 978033860): an earn-back restoration joins a 7-day run to a 3-day comeback,
+    // turning the subsequent break into an 11-day broken run with a new open earn-back window.
+    const chainedEarnBackDays: HabitDay[] = [
+      ...Array.from({ length: 7 }, (_, i) => ({ localDate: addDays(TODAY, -12 + i), status: "grace" as const, fullMet: false })),
+      { localDate: addDays(TODAY, -4), status: "done", fullMet: true },
+      { localDate: addDays(TODAY, -3), status: "grace", fullMet: true },
+      { localDate: addDays(TODAY, -2), status: "done", fullMet: true },
+    ];
+    const chainedInput = projInput(chainedEarnBackDays, null, false);
+    expectSameAsReplay(chainedInput, TODAY, [TODAY, addDays(TODAY, 1)], instants);
+    const chainedSnap = createHabitProjector(chainedInput, TODAY)(TODAY, CLOCK.at(TODAY, 751)).snapshot;
+    expect(chainedSnap.headline.kind).toBe("earn_back");
+    if (chainedSnap.headline.kind === "earn_back") {
+      expect(chainedSnap.headline.earnBack.brokenLength).toBe(11);
+      expect(chainedSnap.headline.earnBack.lastDay).toBe(addDays(TODAY, -2));
+    }
+
+    // Regression (D-05 comebackIsNewRun): when earn-back joins an old-rule run to a new-rule comeback,
+    // any grace settled on the comeback's first-day grant is undone and re-walked.
+    const comebackDays: HabitDay[] = [
+      ...Array.from({ length: 7 }, (_, i) => ({ localDate: addDays(TODAY, -12 + i), status: "grace" as const, fullMet: false })),
+      { localDate: addDays(TODAY, -4), status: "done", fullMet: true },
+      { localDate: addDays(TODAY, -3), status: "done", fullMet: true },
+    ];
+    const comebackRules: HabitRules = { from: addDays(TODAY, -5), oldRulesThrough: null };
+    expectSameAsReplay(projInput(comebackDays, null, false, comebackRules), TODAY, [TODAY, addDays(TODAY, 1)], instants);
   });
 
   it("matches full replay across 150 generated histories", () => {

@@ -4,7 +4,7 @@ import { GraceWalk, walkGrace } from "@/lib/habit/grace";
 import { nextStreakMilestone, streakTier } from "@/lib/habit/milestones";
 import { isRestDay, type RestWeekdays } from "@/lib/habit/rest-days";
 import { DEFAULT_HABIT_RULES, rulesOfRun, type HabitRules, type RunRules } from "@/lib/habit/rules-date";
-import { planSettlement, settleGrace } from "@/lib/habit/settle";
+import { comebackIsNewRun, planSettlement, settleGrace } from "@/lib/habit/settle";
 import { buildHabitSnapshot, type HabitHeadline, type HabitSnapshot } from "@/lib/habit/snapshot";
 import { toDayMap, type DayMap } from "@/lib/habit/streak";
 import { countsTowardLength, RECITED_STATUSES, type DayStatus, type HabitDay, type HabitPause } from "@/lib/habit/types";
@@ -316,6 +316,29 @@ export function createHabitProjector(input: HabitProjectionInput, from: LocalDat
     return next;
   };
 
+  const rebuildWindowForEarnBack = (
+    restoreDays: readonly LocalDate[],
+    date: LocalDate,
+    at: Date,
+  ): { days: Map<LocalDate, HabitDay>; withStandIn: Map<LocalDate, HabitDay> } => {
+    const rebuilt = new Map<LocalDate, HabitDay>();
+    for (const [k, v] of recent) if (k <= date) rebuilt.set(k, v);
+    if (pause && pause.start <= date && pause.start <= pause.end) {
+      const through = pause.end < date ? pause.end : date;
+      for (let day = pause.start < cut ? cut : pause.start; day <= through; day = addDays(day, 1)) {
+        if (!rebuilt.has(day)) rebuilt.set(day, settledDay(day, "paused"));
+      }
+    }
+    for (const day of restoreDays) {
+      rebuilt.set(day, settledDay(day, "earned_back"));
+    }
+    settleGrace(rebuilt, date, earlier.walk.clone(), { now: at, makeUpCutoffFor: cutoffFor, rest });
+    const rebuiltWithStandIn = new Map<LocalDate, HabitDay>();
+    for (let i = 0; i < standIn.length; i += 1) rebuiltWithStandIn.set(standIn[i].localDate, standIn[i]);
+    for (const [k, v] of rebuilt) rebuiltWithStandIn.set(k, v);
+    return { days: rebuilt, withStandIn: rebuiltWithStandIn };
+  };
+
   const projectFromPrefix = (date: LocalDate, at: Date): HabitProjection | null => {
     const zDate = parseDateDays(date);
     if (zDate < beforeFromZ) return null;
@@ -366,10 +389,23 @@ export function createHabitProjector(input: HabitProjectionInput, from: LocalDat
     });
     const earnedBack = Boolean(settledEarnBack?.succeeded);
     if (earnedBack && settledEarnBack) {
-      for (const day of settledEarnBack.restoreDays) {
-        setLocalDay(day, settledDay(day, "earned_back"));
+      if (comebackIsNewRun(withStandIn, settledEarnBack.lastDay, date, standInRules)) {
+        const rebuilt = rebuildWindowForEarnBack(settledEarnBack.restoreDays, date, at);
+        days = rebuilt.days;
+        withStandIn = rebuilt.withStandIn;
+      } else {
+        for (const day of settledEarnBack.restoreDays) {
+          setLocalDay(day, settledDay(day, "earned_back"));
+        }
       }
     }
+    const snapshotEarnBack = earnedBack
+      ? findEarnBack(withStandIn, date, {
+          makeUpOpen: !afterCutoff,
+          rules: standInRules,
+          declined: earnBackDeclined,
+        })
+      : settledEarnBack;
 
     let throughDate: LocalDate[];
     let longest: number;
@@ -424,7 +460,7 @@ export function createHabitProjector(input: HabitProjectionInput, from: LocalDat
       precomputed: {
         longest,
         graceHeld: held,
-        earnBack: earnedBack ? null : settledEarnBack,
+        earnBack: snapshotEarnBack,
       },
       today: date,
       now: at,
@@ -474,7 +510,7 @@ export function createHabitProjector(input: HabitProjectionInput, from: LocalDat
   const project = (date: LocalDate, at: Date): HabitProjection => {
     const fast = projectFromPrefix(date, at);
     if (fast) return fast;
-    const days = new Map(recent);
+    let days = new Map(recent);
     // STR-13: pause days inside the window.
     if (pause && pause.start <= date && pause.start <= pause.end) {
       const through = pause.end < date ? pause.end : date;
@@ -485,23 +521,37 @@ export function createHabitProjector(input: HabitProjectionInput, from: LocalDat
     // D-28, STR-14, STR-15: rest days and the grace walk continue from the earlier replay.
     const settledWalk = settleGrace(days, date, earlier.walk.clone(), { now: at, makeUpCutoffFor: cutoffFor, rest });
     // STR-17: an earn-back that succeeded restores its missed days.
-    const withStandIn = new Map<LocalDate, HabitDay>();
+    let withStandIn = new Map<LocalDate, HabitDay>();
     for (let i = 0; i < standIn.length; i += 1) withStandIn.set(standIn[i].localDate, standIn[i]);
     for (const [k, v] of days) withStandIn.set(k, v);
     const makeUpCutoffToday = cutoffFor(addDays(date, -1));
+    const makeUpOpen = at.getTime() < makeUpCutoffToday.getTime();
     const settledEarnBack = findEarnBack(withStandIn, date, {
-      makeUpOpen: at.getTime() < makeUpCutoffToday.getTime(),
+      makeUpOpen,
       rules: standInRules,
       declined: earnBackDeclined,
     });
     const earnedBack = Boolean(settledEarnBack?.succeeded);
-    if (settledEarnBack?.succeeded) {
-      for (const day of settledEarnBack.restoreDays) {
-        const restored = settledDay(day, "earned_back");
-        days.set(day, restored);
-        withStandIn.set(day, restored);
+    if (earnedBack && settledEarnBack) {
+      if (comebackIsNewRun(withStandIn, settledEarnBack.lastDay, date, standInRules)) {
+        const rebuilt = rebuildWindowForEarnBack(settledEarnBack.restoreDays, date, at);
+        days = rebuilt.days;
+        withStandIn = rebuilt.withStandIn;
+      } else {
+        for (const day of settledEarnBack.restoreDays) {
+          const restored = settledDay(day, "earned_back");
+          days.set(day, restored);
+          withStandIn.set(day, restored);
+        }
       }
     }
+    const snapshotEarnBack = earnedBack
+      ? findEarnBack(withStandIn, date, {
+          makeUpOpen,
+          rules: standInRules,
+          declined: earnBackDeclined,
+        })
+      : settledEarnBack;
 
     const throughDate: LocalDate[] = [];
     for (const day of days.keys()) if (day <= date) throughDate.push(day);
@@ -536,7 +586,7 @@ export function createHabitProjector(input: HabitProjectionInput, from: LocalDat
       graceWalk = settledWalk;
       const todayEntry = days.get(date);
       if (todayEntry) graceWalk.covered(date, todayEntry.status);
-      else graceWalk.uncovered(date);
+      else if (graceWalk.last !== null) graceWalk.uncovered(date);
     }
     const held = graceWalk.held;
 
@@ -546,8 +596,7 @@ export function createHabitProjector(input: HabitProjectionInput, from: LocalDat
       precomputed: {
         longest,
         graceHeld: held,
-        // After earn-back restores days, `settledEarnBack.succeeded` is true, so snapshot sees no open earn-back.
-        earnBack: earnedBack ? null : settledEarnBack,
+        earnBack: snapshotEarnBack,
       },
       today: date,
       now: at,
@@ -664,20 +713,20 @@ function summarizeEarlier(
     pause && pause.start <= beforeCut && pause.start <= pause.end
       ? { start: pause.start, end: pause.end < beforeCut ? pause.end : beforeCut }
       : null;
-  // Earn-back days restored here belong to a window the replay no longer looks at, so they are dropped.
-  // A rest row on the cut itself belongs to the window, which each projection settles.
-  const writes = planSettlement({
-    days: stored,
-    today: cut,
+  const settled = toDayMap(stored);
+  if (earlierPause) {
+    for (let day = earlierPause.start; day <= earlierPause.end; day = addDays(day, 1)) {
+      if (!settled.has(day)) settled.set(day, settledDay(day, "paused"));
+    }
+  }
+  // Settle rest and grace before `cut` without running earn-back at `cut`, matching replayHabit
+  // for any projected date >= from (where findEarnBack only looks back to >= cut + 1).
+  const walk = settleGrace(settled, cut, new GraceWalk(rules), {
     now: options.settledFrom,
     makeUpCutoffFor: options.cutoffFor,
-    pause: earlierPause,
-    rules,
     rest: options.rest,
-  })
-    .filter((write) => write.status !== "earned_back" && write.localDate < cut)
-    .map((write) => settledDay(write.localDate, write.status));
-  const settled = toDayMap([...stored, ...writes]);
+  });
+  settled.delete(cut);
   const dates = [...settled.keys()].sort();
 
   // Runs the way lib/habit counts them (longestStreak, computeStreak), in one pass on day numbers
@@ -705,7 +754,7 @@ function summarizeEarlier(
       index === 0 || index === firstWirdIdx || index === dates.length - 1 || date >= options.lifecycleFrom,
   );
   return {
-    walk: walkGrace(settled, cut, new GraceWalk(rules)),
+    walk,
     covered,
     runLength: covered ? run : 0,
     runStart: covered ? runStart : null,

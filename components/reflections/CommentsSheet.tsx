@@ -2,7 +2,7 @@ import { reflectionQueryKeys } from "@/lib/reflections/query-keys";
 import { useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { View, Text, Pressable, ActivityIndicator } from "react-native";
 import { ChevronDown, Flag, Heart, Send, Trash2 } from "lucide-react-native";
-import { router } from "expo-router";
+import { router, type Href } from "expo-router";
 import { captureAuthReturn } from "@/lib/auth/return-origin";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/lib/auth/store";
@@ -274,7 +274,7 @@ export function CommentsSheet({
   const openProfile = useCallback(
     (commentUserId: string) => {
       closeForNavigation(() =>
-        router.push(commentUserId === user?.id ? ("/profile" as any) : (`/profile/${commentUserId}` as any)),
+        router.push((commentUserId === user?.id ? "/profile" : `/profile/${commentUserId}`) as Href),
       );
     },
     [closeForNavigation, user?.id],

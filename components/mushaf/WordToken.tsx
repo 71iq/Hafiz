@@ -3,6 +3,7 @@ import { Text, Pressable, Platform, PixelRatio, View } from "react-native";
 import { formatAyahRef } from "@/lib/arabic";
 import { useSettings, type ThemePalette } from "@/lib/settings/context";
 import { useWordTap } from "./useWordTap";
+import { webProps, webTextStyle, webViewStyle } from "@/lib/ui/web-style";
 
 /** The line standing in for a hidden word: at least 3:1 against each theme's page. */
 const HIDDEN_WORD_UNDERLINE: Record<ThemePalette, string> = {
@@ -93,19 +94,16 @@ function WordTokenInner({
     bgColor = highlightColor + "20";
   }
 
-  const webSelectionProps =
-    Platform.OS === "web"
-      ? ({
-          dataSet: {
-            hafizQuranToken: "word",
-            hafizSurah: String(surah),
-            hafizAyah: String(ayah),
-            hafizWordPos: String(wordPos),
-            hafizQuranHidden: hidden ? "true" : "false",
-            ...(weakSpot && !hidden ? { hafizWeakSpot: "true" } : null),
-          },
-        } as any)
-      : {};
+  const webSelectionProps = webProps({
+    dataSet: {
+      hafizQuranToken: "word",
+      hafizSurah: String(surah),
+      hafizAyah: String(ayah),
+      hafizWordPos: String(wordPos),
+      hafizQuranHidden: hidden ? "true" : "false",
+      ...(weakSpot && !hidden ? { hafizWeakSpot: "true" } : null),
+    },
+  });
 
   const drawsInkLayer = Platform.OS === "android" && !hidden;
   const wordBackgroundColor = bgColor ?? (isTooltipSelected ? "rgba(13, 148, 136, 0.08)" : undefined);
@@ -120,7 +118,7 @@ function WordTokenInner({
 
   return (
     <Pressable
-      ref={tokenRef as any}
+      ref={tokenRef as unknown as React.Ref<View>}
       accessible={!hidden}
       aria-hidden={hidden || undefined}
       accessibilityRole="button"
@@ -144,7 +142,7 @@ function WordTokenInner({
           borderBottomColor: HIDDEN_WORD_UNDERLINE[effectiveTheme],
           paddingBottom: Math.max(1, fontSize * 0.04),
         }),
-        ...(Platform.OS === "web" ? ({ userSelect: hidden ? "none" : "text" } as any) : null),
+        ...webViewStyle({ userSelect: hidden ? "none" : "text" }),
       }}
       {...webContextMenu}
       {...webSelectionProps}
@@ -169,7 +167,7 @@ function WordTokenInner({
         className={inkClassName}
         style={{
           fontFamily,
-          ...(Platform.OS === "web" && fontPalette ? ({ fontPalette } as any) : null),
+          ...(fontPalette ? webTextStyle({ fontPalette }) : null),
           fontSize,
           lineHeight,
           paddingHorizontal: wordPadding,
@@ -180,7 +178,7 @@ function WordTokenInner({
           // Android Fabric treats transparent black as an unset text colour, and palette colours
           // can ignore the text colour altogether. View opacity hides both kinds of font ink.
           ...((hidden || drawsInkLayer) && { opacity: 0 }),
-          ...(Platform.OS === "web" ? ({ userSelect: hidden ? "none" : "text" } as any) : null),
+          ...webTextStyle({ userSelect: hidden ? "none" : "text" }),
         }}
       >
         {glyph}

@@ -35,7 +35,7 @@ export type WordActions = {
 const NOOP = () => {};
 const NOOP_SUBSCRIBE = () => NOOP;
 
-export const DEFAULT_WORD_ACTIONS: WordActions = {
+const DEFAULT_WORD_ACTIONS: WordActions = {
   setTooltipWord: NOOP,
   openDetail: NOOP,
   closeDetail: NOOP,

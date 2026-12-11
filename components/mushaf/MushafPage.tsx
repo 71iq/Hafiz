@@ -2,12 +2,13 @@ import { Fragment, memo, useContext, useEffect, useState, useMemo, useRef, useCa
 import { useWeakSpotMarker } from "@/lib/hifz/use-weak-spots";
 import { useSimilarMarks } from "@/lib/hifz/use-similar-markers";
 import { useDatabaseStatus } from "@/lib/database/provider";
-import { View, Text, Pressable, ActivityIndicator, Platform, type GestureResponderEvent } from "react-native";
+import { View, Text, Pressable, ActivityIndicator, Platform } from "react-native";
 import { Bismillah } from "./Bismillah";
 import { SurahHeader } from "./SurahHeader";
 import { WordToken } from "./WordToken";
 import { AyahReadout } from "./AyahReadout";
 import { SimilarVersePageMarker } from "./SimilarVerseMarker";
+import { webProps, webTextStyle, webViewStyle } from "@/lib/ui/web-style";
 import {
   isQuranPageFontLoaded,
   loadQuranPageFont,
@@ -188,7 +189,7 @@ function buildPageGlyphs(ayahs: AyahData[]): PageGlyph[] {
   return glyphs;
 }
 
-export function splitGlyphs(text: string | undefined): string[] {
+function splitGlyphs(text: string | undefined): string[] {
   if (!text) return [];
   const out: string[] = [];
   const len = text.length;
@@ -203,7 +204,7 @@ export function splitGlyphs(text: string | undefined): string[] {
   return out;
 }
 
-export function flattenPageWords(lineWords: PageWordsByLine): string[] {
+function flattenPageWords(lineWords: PageWordsByLine): string[] {
   return Object.keys(lineWords)
     .sort((a, b) => Number(a) - Number(b))
     .flatMap((key) => splitGlyphs(lineWords[key]));
@@ -217,7 +218,7 @@ function hasNonWhitespace(text: string | undefined): boolean {
   return false;
 }
 
-export function pageWordLineNumbers(lineWords: PageWordsByLine): number[] {
+function pageWordLineNumbers(lineWords: PageWordsByLine): number[] {
   const nums: number[] = [];
   for (const key in lineWords) {
     const n = Number(key);
@@ -331,7 +332,7 @@ function glyphsMatchCanonical(pageWordGlyphs: string[], pageGlyphs: PageGlyph[])
     pageWordGlyphs.every((glyph, index) => glyph === pageGlyphs[index]?.glyph);
 }
 
-export type PreparedPageLayout =
+type PreparedPageLayout =
   | Readonly<{
       usePageWords: false;
       lastAyahLineNumber: number | null;
@@ -939,33 +940,29 @@ function MushafPageContent({
                     if (event.nativeEvent.actionName === "longpress") selectAyah(identity.surah, identity.ayah);
                     else onOpenAyahDetail?.(identity.surah, identity.ayah);
                   }}
-                  {...(Platform.OS === "web"
-                    ? ({
-                        // touchend still belongs to the marker. Its compatibility click would hit
-                        // the action sheet now under the finger, including its dismiss backdrop.
-                        onTouchEnd: (event: GestureResponderEvent) => {
-                          if (isSelectedAyah(identity.surah, identity.ayah)) event.preventDefault();
-                        },
-                        // Shift+F10 or the context-menu key on a focused marker selects the ayah.
-                        onContextMenu: (event: any) => {
-                          event?.preventDefault?.();
-                          handleMarkerLongPress(identity.surah, identity.ayah);
-                        },
-                        dataSet: {
-                          hafizQuranToken: "marker",
-                          hafizSurah: String(identity.surah),
-                          hafizAyah: String(identity.ayah),
-                          hafizWordPos: "0",
-                          hafizAyahMarker: "true",
-                          hafizQuranHidden: "false",
-                        },
-                      } as any)
-                    : {})}
+                  {...webProps({
+                    // touchend still belongs to the marker. Its compatibility click would hit
+                    // the action sheet now under the finger, including its dismiss backdrop.
+                    onTouchEnd: (event) => {
+                      if (isSelectedAyah(identity.surah, identity.ayah)) event.preventDefault?.();
+                    },
+                    // Shift+F10 or the context-menu key on a focused marker selects the ayah.
+                    onContextMenu: (event) => {
+                      event?.preventDefault?.();
+                      handleMarkerLongPress(identity.surah, identity.ayah);
+                    },
+                    dataSet: {
+                      hafizQuranToken: "marker",
+                      hafizSurah: String(identity.surah),
+                      hafizAyah: String(identity.ayah),
+                      hafizWordPos: "0",
+                      hafizAyahMarker: "true",
+                      hafizQuranHidden: "false",
+                    },
+                  })}
                   style={({ pressed }) => ({
                     transform: [{ scale: pressed ? 0.95 : 1 }],
-                    // @ts-ignore
-                    cursor: "pointer",
-                    ...(Platform.OS === "web" ? ({ userSelect: "text" } as any) : null),
+                    ...webViewStyle({ cursor: "pointer", userSelect: "text" }),
                     // The mark's target reaches past the marker; above the next word, its taps reach it.
                     ...(similarMarked ? { zIndex: 1 } : null),
                   })}
@@ -981,7 +978,7 @@ function MushafPageContent({
                       lineHeight,
                       paddingHorizontal: 0,
                       writingDirection: "rtl",
-                      ...(Platform.OS === "web" ? ({ userSelect: "text" } as any) : null),
+                      ...webTextStyle({ userSelect: "text" }),
                       ...(isTargetAyah && {
                         backgroundColor: arrivalWash,
                         borderRadius: 6,

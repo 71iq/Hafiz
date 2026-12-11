@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import { router } from "expo-router";
+import { WEB_FIXED_POSITION, webBackdropBlur, type WebViewCssProperties } from "@/lib/ui/web-style";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   ChromeAnimatedPressable,
@@ -80,12 +81,10 @@ function getRouteItems(
   });
 }
 
-const FIXED_POSITION = Platform.OS === "web" ? ("fixed" as any) : "absolute";
+const FIXED_POSITION = WEB_FIXED_POSITION;
 
-function webBlurStyle(px: number, extra?: Record<string, unknown>) {
-  return Platform.OS === "web"
-    ? ({ backdropFilter: `blur(${px}px)`, WebkitBackdropFilter: `blur(${px}px)`, ...extra } as any)
-    : undefined;
+function webBlurStyle(px: number, extra?: WebViewCssProperties) {
+  return webBackdropBlur(px, extra) ?? undefined;
 }
 
 /** Another modal surface (an open overlay) owns Escape while it is on top. */

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, type ReactNode } from "react";
-import { ActivityIndicator, View, Text, Pressable, TextInput, Platform, useWindowDimensions } from "react-native";
+import { ActivityIndicator, View, Text, Pressable, TextInput, useWindowDimensions } from "react-native";
 import { X, Search, CornerDownLeft } from "lucide-react-native";
 import { useDatabase } from "@/lib/database/provider";
 import { loadSurahNames } from "@/lib/database/quran-metadata";
@@ -10,6 +10,7 @@ import { useSettings } from "@/lib/settings/context";
 import { ResponsiveOverlay, OverlayHeader, OverlayBody } from "@/components/ui/ResponsiveOverlay";
 import { SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
 import { matchesSurahQuery } from "@/lib/search/surah-match";
+import { webTextStyle } from "@/lib/ui/web-style";
 import { manropeStyle } from "@/lib/ui/direction";
 import { loadFailed, loadedValue, useKeyedLoad } from "@/lib/ui/use-async-load";
 
@@ -279,7 +280,7 @@ export function GoToNavigator({
             className="flex-1 text-charcoal dark:text-neutral-100"
             style={[
               manropeStyle(15, "regular", { dir: isRTL, input: true }),
-              Platform.OS === "web" ? ({ outlineStyle: "none" } as any) : null,
+              webTextStyle({ outlineStyle: "none" }),
             ]}
             placeholder={searchPlaceholder}
             placeholderTextColor={isDark ? "#525252" : "#b9a085"}

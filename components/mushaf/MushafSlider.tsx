@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { ChevronsUp } from "lucide-react-native";
 import { toArabicNumber } from "@/lib/arabic";
+import { webViewStyle } from "@/lib/ui/web-style";
 import { useSettings } from "@/lib/settings/context";
 import { useStrings, interpolate } from "@/lib/i18n/useStrings";
 import { findJuzForAyah, juzStartPages, type MushafIndex } from "@/lib/mushaf/position";
@@ -412,14 +413,12 @@ export function MushafSlider({
           flex: 1,
           minWidth: 0,
           direction: "ltr",
-          ...(Platform.OS === "web"
-            ? ({
-                cursor: interactive ? (dragging ? "grabbing" : "grab") : "default",
-                pointerEvents: interactive ? "auto" : "none",
-                touchAction: "none",
-                userSelect: "none",
-              } as any)
-            : null),
+          ...webViewStyle({
+            cursor: interactive ? (dragging ? "grabbing" : "grab") : "default",
+            pointerEvents: interactive ? "auto" : "none",
+            touchAction: "none",
+            userSelect: "none",
+          }),
         }}
         onLayout={handleLayout}
       >
@@ -475,7 +474,7 @@ export function MushafSlider({
             paddingRight: centerPadding,
             paddingTop: 4,
           }}
-          style={{ height: 26, direction: "ltr" } as any}
+          style={[{ height: 26 }, webViewStyle({ direction: "ltr" })]}
           initialNumToRender={24}
           maxToRenderPerBatch={24}
           windowSize={9}

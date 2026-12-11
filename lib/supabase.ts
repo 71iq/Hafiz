@@ -108,7 +108,7 @@ export const supabase: SupabaseClient = new Proxy({} as SupabaseClient, {
       _client = _runtime.client;
     }
     if (prop === "auth" && _runtime) return _runtime.auth;
-    return (_client as any)[prop];
+    return Reflect.get(_client, prop);
   },
 });
 

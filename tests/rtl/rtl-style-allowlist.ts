@@ -21,7 +21,7 @@ export const rtlStyleAllowlist: RtlStyleAllowlistEntry[] = [
     reason: "Reader route contains full-width overlays, page-spread coordinates, and Quran-specific geometry for later Playwright coverage.",
   },
   {
-    file: "app/flashcards/session.tsx",
+    file: "components/flashcards/SessionCardViews.tsx",
     pattern: /textAlign: "right"|mr-/,
     reason: "Flashcard Arabic/Quran answer text is intentionally RTL; session layout is deferred to route-level coverage.",
   },

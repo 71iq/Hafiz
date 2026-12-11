@@ -143,6 +143,18 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "Shared review-help overlay is covered through both editors at phone, tablet and desktop widths in Arabic and English.",
   ),
   entry(
+    "components/flashcards/SessionCardViews.tsx",
+    "quran-text",
+    "source",
+    "Session card answer views mirror mode tags and headers while keeping Quran and Arabic reading text unmirrored.",
+  ),
+  entry(
+    "components/flashcards/SessionOverlays.tsx",
+    "overlay",
+    "rntl",
+    "Card actions sheet, answer editor, and session summary mirror rows and controls with interface direction.",
+  ),
+  entry(
     "components/flashcards/SmartDeckFilterSheet.tsx",
     "overlay",
     "source",
@@ -395,6 +407,12 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "Quran lines are always right to left in the page font; hidden words keep their place and the layout never mirrors with the interface.",
   ),
   entry(
+    "components/hifz/ReviewPhaseViews.tsx",
+    "card",
+    "source",
+    "Hifz review summary, empty/error, seam, mistake, and cloze phase views mirror rows and align text with settings RTL.",
+  ),
+  entry(
     "components/hifz/SetupOptionCard.tsx",
     "form-field",
     "source",
@@ -417,6 +435,30 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "card",
     "source",
     "Home wird card mirrors its rows; counts use the interface digits and the progress fill follows the interface.",
+  ),
+  entry(
+    "components/home/HomeDecksSection.tsx",
+    "card",
+    "rntl",
+    "Home decks accordion, deck cards, stats, and action buttons mirror with interface direction; covered by home-deck-cards tests.",
+  ),
+  entry(
+    "components/home/HomeDestinationCards.tsx",
+    "card",
+    "rntl",
+    "Home continue-reading, reflection journey, header action, and reserved-line controls mirror with interface direction.",
+  ),
+  entry(
+    "components/home/HomeHabitSignals.tsx",
+    "direction-neutral",
+    "source",
+    "Composes Home habit/engagement signal and welcome-back cards which each own their own RTL layout.",
+  ),
+  entry(
+    "components/home/HomeModals.tsx",
+    "direction-neutral",
+    "source",
+    "Hosts Home sheets and toasts which each own their own RTL layout and mirroring.",
   ),
   entry(
     "components/mushaf/AyahBlock.tsx",
@@ -473,6 +515,12 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "mushaf-reading",
     "rntl",
     "Printed-Mushaf style side labels mirror logically.",
+  ),
+  entry(
+    "components/mushaf/MushafOverlays.tsx",
+    "mushaf-reading",
+    "source",
+    "Hidden chrome band, weak-spot banner, and return/retry pills mirror rows and align copy with settings RTL.",
   ),
   entry(
     "components/mushaf/MushafPage.tsx",
@@ -675,6 +723,12 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "Banner text and the dismiss button mirror through MirroredRow; action buttons wrap in reading order.",
   ),
   entry(
+    "components/profile/CountryCommandSelect.tsx",
+    "form-field",
+    "source",
+    "Country command selector rows, search input, and sheet header mirror with settings RTL.",
+  ),
+  entry(
     "components/profile/ProfileAvatar.tsx",
     "direction-neutral",
     "source",
@@ -698,6 +752,12 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "card",
     "source",
     "Stat card text aligns start and row order mirrors when applicable.",
+  ),
+  entry(
+    "components/profile/ProfileSummaryBits.tsx",
+    "card",
+    "source",
+    "Profile activity stats grid, signed-out empty state, and header action mirror with settings RTL.",
   ),
   entry(
     "components/progress/ActivityHeatmap.tsx",
