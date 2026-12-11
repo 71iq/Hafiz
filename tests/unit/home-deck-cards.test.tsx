@@ -514,6 +514,18 @@ describe.each(["en", "ar"] satisfies ("en" | "ar")[])("Home screen in %s", (lang
     const v10 = await home({ openDecks: false });
     expect(markFullWirdIfComplete).not.toHaveBeenCalled();
     v10.unmount();
+
+    // welcome_back step still shows Home's Study button when no welcome-back card replaces it (e.g. elsewhere mode).
+    mockWird = pagePlanWird();
+    mockHabit = habitOverview(false, 0);
+    mockRouterPush.mockClear();
+    jest.mocked(welcomeBackPlacement).mockReturnValue(null);
+    const wbStep = { kind: "welcome_back" as const, href: { pathname: "/hifz/review", params: { mode: "welcome_back" } } };
+    jest.mocked(loadStudyState).mockResolvedValue(makeState(wbStep, queueOf([])));
+    const v11 = await home({ openDecks: false });
+    fireEvent.press(v11.getByText(s.studyStart));
+    expect(mockRouterPush).toHaveBeenCalledWith(wbStep.href);
+    v11.unmount();
   });
 
   it("reserves header layout and notice order (H2, B3-FIX C) and respects settingsLocked (WP-25)", async () => {

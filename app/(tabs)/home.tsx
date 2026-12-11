@@ -971,7 +971,7 @@ export default function HomeScreen() {
               ) : null
             ) : wird === null ? (
               <HeaderAction label={s.studySetUpPlan} onPress={() => router.push("/hifz/setup" as Href)} stacked={headerStacked} />
-            ) : step && (step.kind === "review" || step.kind === "memorize" || step.kind === "cards") && welcomeBack === null ? (
+            ) : step && step.kind !== "home" && welcomeBack === null ? (
               // SPEC 3.1: one Study button. A welcome-back card below takes its place that day.
               <HeaderAction
                 label={startedToday ? s.studyContinue : s.studyStart}

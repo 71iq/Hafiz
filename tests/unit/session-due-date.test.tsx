@@ -48,7 +48,7 @@ import { deferred as createDeferred, type Deferred } from "@/tests/jest/async";
 import { makeStudyCardRow } from "@/tests/jest/fsrs";
 import { SE_TODAY, seOverview, seRun } from "@/tests/jest/session-end-fixture";
 import { makeSettings } from "@/tests/jest/settings";
-import { expectTextAlignStart, expectWritingDirection, flattenStyle } from "../rtl/rtl-test-utils";
+import { expectWritingDirection, flattenStyle } from "../rtl/rtl-test-utils";
 
 const NativeModal = ReactNative.Modal;
 const mockDatabase = Object.freeze({
@@ -519,9 +519,7 @@ describe("Flashcard session due-date editor characterization", () => {
       autoCapitalize: "none", autoCorrect: false, placeholder: s.cardDueDatePlaceholder, placeholderTextColor: "#b9a085",
     });
     expect(input.props.className).toContain("min-h-12 rounded-2xl bg-surface-low dark:bg-surface-dark-low");
-    expect(flattenStyle(input.props.style)).toMatchObject({ fontFamily: "Manrope_500Medium", fontSize: 16 });
-    expectTextAlignStart(input, "rtl");
-    expectWritingDirection(input, "ltr");
+    expect(flattenStyle(input.props.style)).toMatchObject({ fontFamily: "Manrope_500Medium", fontSize: 16, textAlign: "right", writingDirection: "ltr" });
     expect(loadQuranPageFont).not.toHaveBeenCalled();
 
     const editorSheet = view.UNSAFE_getAllByType(ResponsiveSheet).find((n) => n.props.maxWidth === 420 && n.props.maxHeight === 460);
@@ -562,9 +560,7 @@ describe("Flashcard session due-date editor characterization", () => {
     const input = await openDueDateEditor(view, s, "front");
     expect(input.props.placeholderTextColor).toBe("#737373");
     expect(input.props.className).toContain("text-charcoal dark:text-neutral-100");
-    expect(flattenStyle(input.props.style)).toMatchObject({ fontFamily: "Manrope_500Medium", fontSize: 16 });
-    expectTextAlignStart(input, "ltr");
-    expectWritingDirection(input, "ltr");
+    expect(flattenStyle(input.props.style)).toMatchObject({ fontFamily: "Manrope_500Medium", fontSize: 16, textAlign: "left", writingDirection: "ltr" });
 
     const saveDateKey = formatLocalDateInput(localDateWithOffset(9));
     const parsed = parseDueDateInput(saveDateKey);

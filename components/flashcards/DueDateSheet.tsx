@@ -8,7 +8,7 @@ import { interpolate } from "@/lib/i18n/useStrings";
 import { formatLocalDateInput, parseDueDateInput } from "@/lib/date";
 import { formatLongCardDate } from "@/lib/fsrs/card-dates";
 import { toArabicNumber } from "@/lib/arabic";
-import { textStartStyle, manropeStyle } from "@/lib/ui/direction";
+import { inputTextStartStyle, manropeStyle } from "@/lib/ui/direction";
 
 // The iOS punctuation pad has digits and "-". Elsewhere it falls back to a full
 // keyboard, while the phone pad (inputmode="tel" on web) has both.
@@ -69,7 +69,7 @@ export function DueDateSheet({
           keyboardType={dueDateKeyboardType()}
           dir={isRTL ? "rtl" : "ltr"}
           className="min-h-12 rounded-2xl bg-surface-low dark:bg-surface-dark-low px-4 py-3 text-charcoal dark:text-neutral-100"
-          style={{ ...manropeStyle(16, "medium"), ...textStartStyle(isRTL), writingDirection: "ltr" }}
+          style={{ ...manropeStyle(16, "medium"), ...inputTextStartStyle(isRTL), writingDirection: "ltr" }}
         />
         {preview ? (
           <Text className="mt-2 text-warm-600 dark:text-neutral-300" style={manropeStyle(13, "medium", { dir: isRTL })}>

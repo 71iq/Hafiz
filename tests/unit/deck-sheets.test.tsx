@@ -10,7 +10,7 @@ import {
   SchedulerOptionsPanel,
 } from "@/components/flashcards/DeckReviewSettingsSheet";
 import { SmartDeckFilterSheet } from "@/components/flashcards/SmartDeckFilterSheet";
-import { OverlayHeader, ResponsiveSheet } from "@/components/ui/ResponsiveOverlay";
+import { OverlayBody, OverlayHeader, ResponsiveSheet } from "@/components/ui/ResponsiveOverlay";
 import { formatLocalDateInput, parseDueDateInput } from "@/lib/date";
 import { StudyCardDeletedError } from "@/lib/fsrs/card-errors";
 import {
@@ -39,7 +39,7 @@ import { DirectionProvider, textStartStyle } from "@/lib/ui/direction";
 import { SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
 import { deferred as createDeferred, type Deferred } from "@/tests/jest/async";
 import { makeSettings } from "@/tests/jest/settings";
-import { expectTextAlignStart, expectWritingDirection, flattenStyle } from "../rtl/rtl-test-utils";
+import { expectWritingDirection, flattenStyle } from "../rtl/rtl-test-utils";
 
 const mockTx = { tx: true };
 const mockDatabase = {
@@ -239,8 +239,7 @@ describe("DeckCardsSheet due-date editor, list states, search and actions", () =
     expect(input.props.autoCapitalize).toBeUndefined();
     expect(input.props.autoCorrect).toBeUndefined();
     expect(input.props.className).toContain("min-h-12 rounded-2xl bg-surface-low dark:bg-surface-dark-low");
-    expectTextAlignStart(input, "rtl");
-    expectWritingDirection(input, "ltr");
+    expect(flattenStyle(input.props.style)).toMatchObject({ textAlign: "right", writingDirection: "ltr" });
     expect(view.UNSAFE_getAllByType(ResponsiveSheet).find((n) => n.props.maxWidth === 420)?.props).toMatchObject({ maxWidth: 420, maxHeight: 460, avoidKeyboard: true });
     expect(flattenStyle(view.UNSAFE_getAllByType(ReactNative.Animated.View).find((n) => flattenStyle(n.props.style).maxHeight === 460)?.props.style)).toMatchObject({ width: 390, maxHeight: 460 });
     expect(view.UNSAFE_getAllByType(ReactNative.KeyboardAvoidingView)).not.toHaveLength(0);
@@ -281,8 +280,7 @@ describe("DeckCardsSheet due-date editor, list states, search and actions", () =
     await waitFor(() => expect(view.getByText(secondCard.title)).toBeTruthy());
     const input = await openSecondEditor(view, s);
     expect(input.props.placeholderTextColor).toBe("#737373");
-    expectTextAlignStart(input, "ltr");
-    expectWritingDirection(input, "ltr");
+    expect(flattenStyle(input.props.style)).toMatchObject({ textAlign: "left", writingDirection: "ltr" });
     expect(input.props.className).toContain("text-charcoal dark:text-neutral-100");
 
     const saveKey = formatLocalDateInput(localDateWithOffset(9));
@@ -987,9 +985,10 @@ describe("DeckReviewSettingsSheet and SmartDeckFilterSheet", () => {
     await waitFor(() => expect(putSmartDeckFilter).toHaveBeenCalledWith(mockTx, "default-qiraat", { type: "surah", surahs: [1], ranges: [{ surah: 1, ayahStart: 2, ayahEnd: 4 }] }));
     vRace.unmount();
 
-    // Arabic Juz chips
+    // Arabic Juz chips save in ascending Quran order; range editor stays scrollable & mirrors under RTL
     configureSettings("ar", false);
     const ar = strings.ar;
+    jest.mocked(putSmartDeckFilter).mockClear();
     jest.mocked(readSmartDeckFilter).mockResolvedValue({ type: "juz", juzNumbers: [2] });
     const vJuz = render(editor("smart", 390, "ar"));
     await loaded(vJuz, "ar");
@@ -997,9 +996,25 @@ describe("DeckReviewSettingsSheet and SmartDeckFilterSheet", () => {
     expect(vJuz.getByText("البقرة ١٤٢-٢٥٢")).toBeTruthy();
     fireEvent.press(vJuz.getByLabelText(interpolate(ar.deckScopeJuzLabel, { n: "١" })));
     expect(vJuz.getByText("الفاتحة، البقرة ١-٢٥٢")).toBeTruthy();
+    fireEvent.press(saveBtn(vJuz, "smart", "ar"));
+    await waitFor(() => expect(putSmartDeckFilter).toHaveBeenCalledWith(mockTx, "default-retention", { type: "juz", juzNumbers: [1, 2] }));
     fireEvent.press(vJuz.getByRole("button", { name: ar.deckScopeClear }));
     expect(vJuz.getByText(ar.deckScopeSelectJuz)).toBeTruthy();
     fireEvent.press(vJuz.getByRole("button", { name: ar.deckScopeSelectAll }));
     expect(vJuz.queryByText(ar.deckScopeSelectJuz)).toBeNull();
+    vJuz.unmount();
+
+    jest.mocked(readSmartDeckFilter).mockResolvedValue({ type: "surah", surahs: [2] });
+    const vRangeRtl = render(editor("smart", 390, "ar"));
+    await loaded(vRangeRtl, "ar");
+    fireEvent.press(vRangeRtl.getByRole("button", { name: ar.deckChangeSurahs }));
+    fireEvent.press(await waitFor(() => vRangeRtl.getByLabelText(`${ar.deckSpecifyAyahRange}: ${ar.deckScopeFullSurah}`)), { stopPropagation: jest.fn() });
+    const rangeSheet = vRangeRtl.UNSAFE_getAllByType(ResponsiveSheet).find((n) => n.props.maxWidth === 420 && n.props.maxHeight === 420);
+    expect(rangeSheet?.props.avoidKeyboard).toBe(true);
+    const rangeBody = rangeSheet?.findAllByType(OverlayBody)[0];
+    expect(rangeBody?.props.scrollEnabled).not.toBe(false);
+    const rangeRow = rangeBody?.findAllByType(ReactNative.View).find((v) => flattenStyle(v.props.style).flexDirection === "row-reverse");
+    expect(flattenStyle(rangeRow?.props.style)).toMatchObject({ direction: "ltr", flexDirection: "row-reverse" });
+    vRangeRtl.unmount();
   });
 });

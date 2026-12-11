@@ -180,7 +180,7 @@ function SmartDeckFilterSheetContent({ visible, deckId, onClose, onSaved }: Prop
 
   const scopeFilter = useMemo<BuiltInDeckFilter | null>(() => {
     if (filterType === "all") return { type: "all" };
-    if (filterType === "juz") return selectedJuz.size > 0 ? { type: "juz", juzNumbers: [...selectedJuz] } : null;
+    if (filterType === "juz") return selectedJuz.size > 0 ? { type: "juz", juzNumbers: [...selectedJuz].sort((a, b) => a - b) } : null;
     if (sortedSelection.length === 0 || invalidSurahs.length > 0) return null;
     const partial = surahRanges.some((range) => {
       const surah = surahByNumber.get(range.surah);
@@ -783,17 +783,17 @@ function SurahRangeEditor({
       : null;
   const placeholder = surah ? `${formatNumber(1, language)}-${count}` : "";
   return (
-    <ResponsiveSheet open={visible} onClose={onClose} maxWidth={420} maxHeight={380} dir={isRTL ? "rtl" : "ltr"}>
+    <ResponsiveSheet open={visible} onClose={onClose} maxWidth={420} maxHeight={420} dir={isRTL ? "rtl" : "ltr"} avoidKeyboard>
       <OverlayHeader
         title={s.deckSpecifyAyahRange}
         subtitle={surah ? (language === "ar" ? surah.name_arabic : surah.name_english) : undefined}
         onClose={onClose}
         isRTL={isRTL}
       />
-      <OverlayBody scrollEnabled={false} contentContainerClassName="px-5 py-5">
+      <OverlayBody contentContainerClassName="px-5 py-5">
         {range ? (
           <View className="gap-2">
-            <View className="gap-3" style={{ flexDirection: isRTL ? "row-reverse" : "row" }}>
+            <View className="gap-3" style={mirroredRowStyle(isRTL)}>
               {(["from", "to"] as const).map((field) => (
                 <View key={field} className="flex-1">
                   <TextInput
