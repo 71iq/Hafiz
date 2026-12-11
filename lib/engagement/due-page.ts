@@ -1,8 +1,16 @@
+import { loadV2PageFirstSurahMap } from "@/lib/database/quran-metadata";
 import type { DatabaseExecutor } from "@/lib/database/types";
 import { atLocalTime, deviceZoneKey, localDateOf, weekdayOf, type LocalDate } from "@/lib/habit/dates";
-import { buildDailyPlan } from "@/lib/hifz/daily-plan";
-import { loadPageCards, readMinutesPerPage, readTodayPlanPageNumbers, toPlanPage } from "@/lib/hifz/pages";
-import { isStudyDay, readHifzPlan } from "@/lib/hifz/plan";
+import { buildDailyPlan, type PlanPage } from "@/lib/hifz/daily-plan";
+import {
+  loadPageCards,
+  readMinutesPerPage,
+  readTodayPlanPageNumbers,
+  retrievabilityFromFields,
+  toPlanPage,
+  type PageCard,
+} from "@/lib/hifz/pages";
+import { isStudyDay, readHifzPlan, type HifzPlan } from "@/lib/hifz/plan";
 import { tierFor } from "@/lib/hifz/tiers";
 
 /**
@@ -33,19 +41,27 @@ export type DuePage = Readonly<{
   pages: number;
 }>;
 
+export type PreloadedDuePageInputs = Readonly<{
+  plan: HifzPlan;
+  cards: readonly PageCard[];
+  minutes: Readonly<{ newPage: number; reviewPage: number }>;
+  listed?: readonly number[];
+}>;
+
 /** GR2-03: the later dates' lists from the last read, under a compact fingerprint of the inputs that made them. */
 let laterLists: { key: string; lists: Map<LocalDate, number[]> } | null = null;
 
 /**
- * Compact 128-bit streaming fingerprint over JSON-serializable values so we never allocate or
- * retain a ~300 KB JSON.stringify string for all 604 page cards across replans.
+ * Direct field-by-field 128-bit streaming fingerprint over the exact inputs that determine later-date
+ * review lists (zone, plan, minutes, today, cards & grade histories), avoiding generic object-key
+ * reflection and stringification allocations.
  */
 function fingerprintDuePages(
   zone: string,
-  plan: unknown,
-  minutes: unknown,
+  plan: HifzPlan,
+  minutes: Readonly<{ newPage: number; reviewPage: number }>,
   today: LocalDate,
-  cards: readonly { row: unknown; history: unknown }[],
+  cards: readonly PageCard[],
 ): string {
   let h1 = 0x811c9dc5;
   let h2 = 0x01000193;
@@ -60,110 +76,232 @@ function fingerprintDuePages(
     h3 = Math.imul((h3 + code) ^ (h3 >>> 13), 0xc2b2ae35) >>> 0;
     h4 = Math.imul(h4 ^ ((code << 5) | (code >>> 27)), 0x27d4eb2d) >>> 0;
   };
-  const feedStr = (s: string) => {
+  const feedStr = (s: string | null | undefined) => {
+    if (s == null) {
+      mix(0x6e);
+      return;
+    }
     mix(0x73);
     mix(s.length);
     for (let i = 0; i < s.length; i += 1) mix(s.charCodeAt(i));
   };
-  const feed = (v: unknown): void => {
-    if (v === null) {
-      mix(0x6e);
-      return;
-    }
-    if (v === undefined) {
-      mix(0x75);
-      return;
-    }
-    const t = typeof v;
-    if (t === "string") {
-      feedStr(v as string);
-    } else if (t === "number") {
-      mix(0x64);
-      feedStr(String(v));
-    } else if (t === "boolean") {
-      mix(v ? 0x74 : 0x66);
-    } else if (Array.isArray(v)) {
-      mix(0x5b);
-      mix(v.length);
-      for (let i = 0; i < v.length; i += 1) feed(v[i]);
-      mix(0x5d);
-    } else if (t === "object") {
-      mix(0x7b);
-      const obj = v as Record<string, unknown>;
-      for (const k in obj) {
-        if (Object.prototype.hasOwnProperty.call(obj, k)) {
-          feedStr(k);
-          feed(obj[k]);
-        }
-      }
-      mix(0x7d);
-    }
+  const feedInt = (n: number) => {
+    mix(n | 0);
   };
+  const feedNum = (n: number) => {
+    // Mix integer + scaled fractional bits without allocating String(n).
+    mix(Math.trunc(n) | 0);
+    mix(Math.round((n - Math.trunc(n)) * 1e6) | 0);
+  };
+
   feedStr(zone);
-  feed(plan);
-  feed(minutes);
   feedStr(today);
-  mix(cards.length);
+  feedStr(plan.unit);
+  feedStr(plan.method);
+  feedNum(plan.newPerDay);
+  feedInt(plan.cycleDays);
+  feedInt(plan.dailyBudgetMin);
+  feedInt(plan.recentDays);
+  feedInt(plan.recentEvery);
+  feedNum(plan.retention);
+  for (let i = 0; i < plan.studyDays.length; i += 1) feedInt(plan.studyDays[i]);
+  feedNum(minutes.newPage);
+  feedNum(minutes.reviewPage);
+  feedInt(cards.length);
+
   for (let i = 0; i < cards.length; i += 1) {
-    feed(cards[i].row);
-    feed(cards[i].history);
+    const { row, history } = cards[i];
+    feedStr(row.id);
+    feedStr(row.due);
+    feedNum(row.stability);
+    feedInt(row.state);
+    feedStr(row.last_review);
+    feedStr(row.created_at);
+    feedInt(history.declared ? 1 : 0);
+    feedInt(history.fromAyahReviews ? 1 : 0);
+    feedStr(history.firstFluentDate);
+    const grades = history.grades;
+    feedInt(grades.length);
+    for (let j = 0; j < grades.length; j += 1) {
+      feedStr(grades[j].date);
+      feedInt(grades[j].rating);
+    }
   }
   return `${len}:${h1.toString(36)}-${h2.toString(36)}-${h3.toString(36)}-${h4.toString(36)}`;
+}
+
+/** Per-card date-invariant projection fields, computed once across all uncached dates. */
+type CardProjectionBase = Readonly<{
+  card: PageCard;
+  dueDate: LocalDate;
+  lastReviewMs: number;
+  hasLastReview: boolean;
+  ayahReviewed: LocalDate | null;
+  maxGradeDate: LocalDate | null;
+  canGraduate: boolean;
+}>;
+
+function prepareCardBases(cards: readonly PageCard[]): CardProjectionBase[] {
+  const bases: CardProjectionBase[] = new Array(cards.length);
+  for (let i = 0; i < cards.length; i += 1) {
+    const card = cards[i];
+    const grades = card.history.grades;
+    const lastGrade = grades.length > 0 ? grades[grades.length - 1] : null;
+    const hasLastReview = Boolean(card.row.last_review);
+    const lastReviewMs = hasLastReview ? Date.parse(card.row.last_review!) : Number.NaN;
+    bases[i] = {
+      card,
+      dueDate: localDateOf(new Date(card.row.due)),
+      lastReviewMs,
+      hasLastReview,
+      ayahReviewed:
+        card.history.fromAyahReviews && hasLastReview && Number.isFinite(lastReviewMs)
+          ? localDateOf(new Date(lastReviewMs))
+          : null,
+      maxGradeDate: lastGrade ? lastGrade.date : null,
+      // Only a page currently in "recent" can graduate to "long_term" as future dates advance.
+      canGraduate: card.tier === "recent",
+    };
+  }
+  return bases;
+}
+
+function projectPlanPageForDate(
+  base: CardProjectionBase,
+  date: LocalDate,
+  atMs: number,
+  plan: HifzPlan,
+): PlanPage {
+  const { card } = base;
+  const tier = base.canGraduate ? tierFor(card.history, date, plan) : card.tier;
+  const grades = card.history.grades;
+  let lastBefore: LocalDate | null = null;
+  let reviewedOnDate = false;
+  if (base.maxGradeDate !== null) {
+    if (base.maxGradeDate < date) {
+      // Fast path for all future dates after the card's latest grade.
+      lastBefore = base.maxGradeDate;
+    } else {
+      for (let i = grades.length - 1; i >= 0; i -= 1) {
+        const d = grades[i].date;
+        if (d === date) reviewedOnDate = true;
+        else if (d < date) {
+          lastBefore = d;
+          break;
+        }
+      }
+    }
+  }
+  return {
+    cardId: card.row.id,
+    page: card.page,
+    tier,
+    lastReviewDate:
+      lastBefore !== null
+        ? lastBefore
+        : base.ayahReviewed && base.ayahReviewed <= date
+          ? base.ayahReviewed
+          : null,
+    reviewedToday: reviewedOnDate,
+    dueDate: base.dueDate,
+    retrievability: base.hasLastReview
+      ? retrievabilityFromFields(card.row.state, card.row.stability, base.lastReviewMs, atMs)
+      : null,
+  };
 }
 
 export async function readDuePages(
   db: DatabaseExecutor,
   dates: readonly LocalDate[],
-  { now = new Date(), today = localDateOf(now) }: { now?: Date; today?: LocalDate } = {},
+  {
+    now = new Date(),
+    today = localDateOf(now),
+    preloaded,
+  }: { now?: Date; today?: LocalDate; preloaded?: PreloadedDuePageInputs } = {},
 ): Promise<Map<LocalDate, DuePage>> {
   const wanted = [...new Set(dates)].filter((date) => date >= today).sort();
   const result = new Map<LocalDate, DuePage>();
   if (wanted.length === 0) return result;
-  const plan = await readHifzPlan(db);
+  const plan = preloaded ? preloaded.plan : await readHifzPlan(db);
   if (!plan || plan.unit === "ayah") return result;
-  const [cards, minutes, listed] = await Promise.all([
-    loadPageCards(db, { today, plan }),
-    readMinutesPerPage(db),
-    readTodayPlanPageNumbers(db, today),
-  ]);
+  const wantsToday = wanted[0] === today;
+  const [cards, minutes, listed] = preloaded
+    ? [
+        preloaded.cards,
+        preloaded.minutes,
+        wantsToday ? (preloaded.listed ?? (await readTodayPlanPageNumbers(db, today))) : [],
+      ]
+    : await Promise.all([
+        loadPageCards(db, { today, plan }),
+        readMinutesPerPage(db),
+        wantsToday ? readTodayPlanPageNumbers(db, today) : Promise.resolve<number[]>([]),
+      ]);
   if (cards.length === 0) return result;
   const lists = new Map<LocalDate, number[]>();
-  // Feed cards directly to avoid allocating 604 temporary [row, history] wrapper arrays.
   const key = fingerprintDuePages(deviceZoneKey(), plan, minutes, today, cards);
   if (laterLists?.key !== key) laterLists = { key, lists: new Map() };
   const kept = laterLists.lists;
+
+  let bases: CardProjectionBase[] | null = null;
   for (const date of wanted) {
     const known = date === today ? undefined : kept.get(date);
     if (known) {
       if (known.length > 0) lists.set(date, known);
       continue;
     }
-    // The tier and the recall belong to the date: a recent page can turn long-term by then.
-    const at = date === today ? now : atLocalTime(date, 0);
-    const pages = cards.map((card) =>
-      toPlanPage(date === today ? card : { ...card, tier: tierFor(card.history, date, plan) }, date, at),
-    );
     let list: number[];
     if (date === today && listed.length > 0) {
       // As in loadTodayWird: a listed page whose card is no longer live (suspended, or deleted on
       // another device) leaves the list, and so does a page already reviewed today.
       const open = new Set<number>();
-      for (let i = 0; i < pages.length; i += 1) {
-        if (!pages[i].reviewedToday) open.add(pages[i].page);
+      for (let i = 0; i < cards.length; i += 1) {
+        const card = cards[i];
+        const grades = card.history.grades;
+        let reviewed = false;
+        for (let j = grades.length - 1; j >= 0; j -= 1) {
+          if (grades[j].date === today) {
+            reviewed = true;
+            break;
+          }
+          if (grades[j].date < today) break;
+        }
+        if (!reviewed) open.add(card.page);
       }
       list = listed.filter((page) => open.has(page));
     } else {
-      const daily = buildDailyPlan({
-        pages,
-        plan,
-        today: date,
-        studyDay: isStudyDay(plan, weekdayOf(date)),
-        minutesPerNewPage: minutes.newPage,
-        minutesPerReviewPage: minutes.reviewPage,
-      });
-      list = [];
-      for (let i = 0; i < daily.review.length; i += 1) {
-        if (!daily.review[i].reviewedToday) list.push(daily.review[i].page);
+      if (date === today) {
+        const pages = cards.map((card) => toPlanPage(card, today, now));
+        const daily = buildDailyPlan({
+          pages,
+          plan,
+          today,
+          studyDay: isStudyDay(plan, weekdayOf(today)),
+          minutesPerNewPage: minutes.newPage,
+          minutesPerReviewPage: minutes.reviewPage,
+        });
+        list = [];
+        for (let i = 0; i < daily.review.length; i += 1) {
+          if (!daily.review[i].reviewedToday) list.push(daily.review[i].page);
+        }
+      } else {
+        if (!bases) bases = prepareCardBases(cards);
+        const atMs = atLocalTime(date, 0).getTime();
+        const pages: PlanPage[] = new Array(bases.length);
+        for (let i = 0; i < bases.length; i += 1) {
+          pages[i] = projectPlanPageForDate(bases[i], date, atMs, plan);
+        }
+        const daily = buildDailyPlan({
+          pages,
+          plan,
+          today: date,
+          studyDay: isStudyDay(plan, weekdayOf(date)),
+          minutesPerNewPage: minutes.newPage,
+          minutesPerReviewPage: minutes.reviewPage,
+        });
+        list = [];
+        for (let i = 0; i < daily.review.length; i += 1) {
+          if (!daily.review[i].reviewedToday) list.push(daily.review[i].page);
+        }
       }
     }
     if (date !== today) kept.set(date, list);
@@ -171,13 +309,19 @@ export async function readDuePages(
   }
   const firstPages = [...new Set([...lists.values()].map((list) => list[0]))];
   if (firstPages.length === 0) return result;
-  const rows = await db.getAllAsync<{ page: number; surah: number }>(
-    `SELECT v2_page AS page, surah FROM quran_text WHERE v2_page IN (${firstPages.map(() => "?").join(", ")})
-     ORDER BY surah, ayah`,
-    firstPages,
-  );
-  const surahOf = new Map<number, number>();
-  for (const row of rows) if (!surahOf.has(row.page)) surahOf.set(row.page, row.surah);
+  let surahOf: ReadonlyMap<number, number>;
+  try {
+    surahOf = await loadV2PageFirstSurahMap(db);
+  } catch {
+    const rows = await db.getAllAsync<{ page: number; surah: number }>(
+      `SELECT v2_page AS page, surah FROM quran_text WHERE v2_page IN (${firstPages.map(() => "?").join(", ")})
+       ORDER BY surah, ayah`,
+      firstPages,
+    );
+    const fallback = new Map<number, number>();
+    for (const row of rows) if (!fallback.has(row.page)) fallback.set(row.page, row.surah);
+    surahOf = fallback;
+  }
   for (const [date, list] of lists) {
     const surah = surahOf.get(list[0]);
     if (surah !== undefined) result.set(date, { surah, page: list[0], pages: list.length });

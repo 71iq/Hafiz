@@ -623,17 +623,38 @@ const COND_FAMILIES: ReadonlySet<TemplateFamily> = new Set<TemplateFamily>([
   "earnBackDay",
 ]);
 
+const valueChecksCache = new WeakMap<NotificationTemplate, readonly (readonly [TemplateVar, readonly number[]])[]>();
+
+function getValueChecks(template: NotificationTemplate): readonly (readonly [TemplateVar, readonly number[]])[] {
+  let checks = valueChecksCache.get(template);
+  if (!checks) {
+    const entries = Object.entries(template.values) as [TemplateVar, readonly number[]][];
+    checks = entries;
+    valueChecksCache.set(template, checks);
+  }
+  return checks;
+}
+
 function eligible(template: NotificationTemplate, vars: TemplateVars): boolean {
   if (present(vars, "multiDevice") && COND_FAMILIES.has(template.family) && !template.cond) return false;
   const tier = vars.lifetimeTier;
   if (!premiseArcAllows(template.key, typeof tier === "number" ? { lifetimeTier: tier } : null)) return false;
-  return (
-    template.needs.every((name) => present(vars, name)) &&
-    template.without.every((name) => !present(vars, name)) &&
-    (template.season === undefined || vars.season === template.season) &&
-    (template.occasion === undefined || vars.occasion === template.occasion) &&
-    Object.entries(template.values).every(([name, allowed]) => allowed!.includes(Number(vars[name as TemplateVar])))
-  );
+  if (template.season !== undefined && vars.season !== template.season) return false;
+  if (template.occasion !== undefined && vars.occasion !== template.occasion) return false;
+  const needs = template.needs;
+  for (let i = 0; i < needs.length; i += 1) {
+    if (!present(vars, needs[i])) return false;
+  }
+  const without = template.without;
+  for (let i = 0; i < without.length; i += 1) {
+    if (present(vars, without[i])) return false;
+  }
+  const checks = getValueChecks(template);
+  for (let i = 0; i < checks.length; i += 1) {
+    const [name, allowed] = checks[i];
+    if (!allowed.includes(Number(vars[name]))) return false;
+  }
+  return true;
 }
 
 function eligiblePool(
@@ -641,12 +662,21 @@ function eligiblePool(
   family: TemplateFamily | undefined,
   vars: TemplateVars,
 ): NotificationTemplate[] {
-  return familyTemplates(type, family).filter((template) => eligible(template, vars));
+  const templates = familyTemplates(type, family);
+  const out: NotificationTemplate[] = [];
+  for (let i = 0; i < templates.length; i += 1) {
+    if (eligible(templates[i], vars)) out.push(templates[i]);
+  }
+  return out;
 }
 
 /** Whether a slot of this type and family has a line it can stand behind with these values. */
 export function hasTemplate(type: NotificationType, family: TemplateFamily | undefined, vars: TemplateVars): boolean {
-  return familyTemplates(type, family).some((template) => eligible(template, vars));
+  const templates = familyTemplates(type, family);
+  for (let i = 0; i < templates.length; i += 1) {
+    if (eligible(templates[i], vars)) return true;
+  }
+  return false;
 }
 
 /**
@@ -655,15 +685,22 @@ export function hasTemplate(type: NotificationType, family: TemplateFamily | und
  * or predicates that leave none) uses its plain lines. Each pool holds its family's `*` line.
  */
 function poolFor(usable: readonly NotificationTemplate[], vars: TemplateVars): NotificationTemplate[] {
-  const zayt = usable.filter((template) => template.zayt);
-  if (present(vars, "zayt") && zayt.length > 0) return zayt;
-  return usable.filter((template) => !template.zayt);
+  const wantZayt = present(vars, "zayt");
+  if (wantZayt) {
+    const zayt: NotificationTemplate[] = [];
+    for (let i = 0; i < usable.length; i += 1) if (usable[i].zayt) zayt.push(usable[i]);
+    if (zayt.length > 0) return zayt;
+  }
+  const plain: NotificationTemplate[] = [];
+  for (let i = 0; i < usable.length; i += 1) if (!usable[i].zayt) plain.push(usable[i]);
+  return plain;
 }
 
 /** Stats by string key: two ids that share a key (8.2.4 shared lines) are one line to the reader. */
-function statsByKey(stats: TemplateStats | undefined): Map<string, LineStats> {
+export function statsByTemplateKey(stats: TemplateStats | undefined): Map<string, LineStats> {
   const byKey = new Map<string, LineStats>();
-  for (const [id, line] of stats ?? []) {
+  if (!stats) return byKey;
+  for (const [id, line] of stats) {
     const key = templateById(id)?.key ?? id;
     const known = byKey.get(key);
     byKey.set(key, known ? { sends: known.sends + line.sends, starts: known.starts + line.starts } : line);
@@ -685,6 +722,10 @@ export function chooseTemplate(input: {
   at: Date;
   vars: TemplateVars;
   history: readonly TemplateUse[];
+  /** Optional pre-resolved line history (avoids re-mapping history across all slots of a plan). */
+  precomputedHistory?: readonly LineUse[];
+  /** Optional pre-indexed stats by key (avoids rebuilding statsByKey per slot). */
+  precomputedStats?: ReadonlyMap<string, LineStats>;
   random: () => number;
   preferredId?: string | null;
   stats?: TemplateStats;
@@ -693,14 +734,19 @@ export function chooseTemplate(input: {
   const pool = poolFor(eligiblePool(input.type, input.family, vars), vars);
   if (pool.length === 0) return null;
 
-  const preferred = input.preferredId ? pool.find((template) => template.id === input.preferredId) : undefined;
-  if (preferred) return preferred;
+  if (input.preferredId) {
+    for (let i = 0; i < pool.length; i += 1) {
+      if (pool[i].id === input.preferredId) return pool[i];
+    }
+  }
 
-  const history: LineUse[] = input.history.map((use) => ({
-    key: templateById(use.templateId)?.key ?? use.templateId,
-    at: use.at.getTime(),
-  }));
-  const stats = statsByKey(input.stats);
+  const history: readonly LineUse[] =
+    input.precomputedHistory ??
+    input.history.map((use) => ({
+      key: templateById(use.templateId)?.key ?? use.templateId,
+      at: use.at.getTime(),
+    }));
+  const stats = input.precomputedStats ?? statsByTemplateKey(input.stats);
   const familyName = input.family ?? TYPE_FAMILY[input.type];
   const familyKeys = familyKeySet(familyName);
   return selectLine({

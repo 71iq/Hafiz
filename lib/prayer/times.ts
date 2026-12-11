@@ -53,19 +53,30 @@ function isValidInstant(value: Date): boolean {
   return value instanceof Date && Number.isFinite(value.getTime());
 }
 
+const MAX_PRAYER_TIMES_CACHE = 128;
+const prayerTimesCache = new Map<string, DayPrayerTimes | null>();
+
 /**
  * The day's prayer times at `location`. adhan reads the calendar date from the Date's local fields,
  * so the date is passed as local noon. Returns null when a time cannot be computed, which the
  * polar-circle resolution makes rare.
  */
 export function computePrayerTimes(location: PrayerLocation, date: LocalDate): DayPrayerTimes | null {
+  const localNoon = atLocalTime(date, 12 * 60);
+  const key = `${location.latitude}|${location.longitude}|${location.method}|${location.madhab}|${date}|${localNoon.getTimezoneOffset()}`;
+  if (prayerTimesCache.has(key)) {
+    const hit = prayerTimesCache.get(key) ?? null;
+    prayerTimesCache.delete(key);
+    prayerTimesCache.set(key, hit);
+    return hit;
+  }
   const coordinates = new Coordinates(location.latitude, location.longitude);
   const params = CalculationMethod[location.method]();
   params.madhab = location.madhab === "hanafi" ? Madhab.Hanafi : Madhab.Shafi;
   params.highLatitudeRule = HighLatitudeRule.recommended(coordinates);
   params.polarCircleResolution = PolarCircleResolution.AqrabYaum;
-  const times = new PrayerTimes(coordinates, atLocalTime(date, 12 * 60), params);
-  const result = {
+  const times = new PrayerTimes(coordinates, localNoon, params);
+  const result: DayPrayerTimes = {
     fajr: times.fajr,
     sunrise: times.sunrise,
     dhuhr: times.dhuhr,
@@ -73,7 +84,21 @@ export function computePrayerTimes(location: PrayerLocation, date: LocalDate): D
     maghrib: times.maghrib,
     isha: times.isha,
   };
-  return Object.values(result).every(isValidInstant) ? result : null;
+  const valid =
+    isValidInstant(result.fajr) &&
+    isValidInstant(result.sunrise) &&
+    isValidInstant(result.dhuhr) &&
+    isValidInstant(result.asr) &&
+    isValidInstant(result.maghrib) &&
+    isValidInstant(result.isha)
+      ? result
+      : null;
+  if (prayerTimesCache.size >= MAX_PRAYER_TIMES_CACHE) {
+    const oldest = prayerTimesCache.keys().next().value;
+    if (oldest !== undefined) prayerTimesCache.delete(oldest);
+  }
+  prayerTimesCache.set(key, valid);
+  return valid;
 }
 
 /** Prayer times per local date, computed once each. */

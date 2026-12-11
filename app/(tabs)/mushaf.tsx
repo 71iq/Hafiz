@@ -13,6 +13,7 @@ import { FlashList, FlashListRef } from "@shopify/flash-list";
 import { hiddenChromeProps, useChrome } from "@/lib/ui/chrome";
 import { Undo2 } from "lucide-react-native";
 import { useDatabase } from "@/lib/database/provider";
+import { loadSurahs } from "@/lib/database/quran-metadata";
 import { useWeakSpotMarker, useWeakSpotsLoader } from "@/lib/hifz/use-weak-spots";
 import { writeUserSetting } from "@/lib/database/user-settings";
 import { readUserSetting } from "@/lib/database/setting-reads";
@@ -709,9 +710,7 @@ function MushafInner({
       try {
         setLoading(true);
         setQuranLoadFailed(false);
-        const surahs = await db.getAllAsync<SurahRow>(
-          "SELECT number, name_arabic, name_english, ayah_count, revelation_type FROM surahs ORDER BY number"
-        );
+        const surahs = await loadSurahs(db);
         const surahMap = new Map<number, SurahRow>();
         for (const s of surahs) {
           surahMap.set(s.number, s);

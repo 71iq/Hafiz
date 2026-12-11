@@ -63,6 +63,13 @@ export type SnapshotInput = Readonly<{
   earnBackDeclined?: LocalDate | null;
   /** A plan is saved, so a day with nothing counted yet is `start`, not `empty`. */
   hasPlan?: boolean;
+  /** Optional pre-built day map and precomputed fields (used by HabitProjector to avoid duplicate scans). */
+  dayMap?: ReadonlyMap<LocalDate, HabitDay>;
+  precomputed?: Readonly<{
+    longest?: number;
+    graceHeld?: number;
+    earnBack?: EarnBack | null;
+  }>;
 }>;
 
 function goalProgress(
@@ -87,11 +94,14 @@ function goalProgress(
 export function buildHabitSnapshot(input: SnapshotInput): HabitSnapshot {
   const { today, now, makeUpCutoff, pause } = input;
   const rules = input.rules ?? DEFAULT_HABIT_RULES;
-  const days = toDayMap(input.days);
+  const days = input.dayMap ?? toDayMap(input.days);
   const makeUpOpen = now.getTime() < makeUpCutoff.getTime();
   const streak = computeStreak(days, today, { makeUpOpen, rules });
-  const longest = longestStreak(days, today, rules);
-  const earnBack = findEarnBack(days, today, { makeUpOpen, rules, declined: input.earnBackDeclined });
+  const longest = input.precomputed?.longest ?? longestStreak(days, today, rules);
+  const earnBack =
+    input.precomputed && "earnBack" in input.precomputed
+      ? (input.precomputed.earnBack ?? null)
+      : findEarnBack(days, today, { makeUpOpen, rules, declined: input.earnBackDeclined });
   const restToday = isRestDay(input.rest ?? null, today);
 
   // An open earn-back leads: it spans several days, and today's wird is one step of it.
@@ -133,7 +143,7 @@ export function buildHabitSnapshot(input: SnapshotInput): HabitSnapshot {
     streak,
     headline,
     longest,
-    graceHeld: graceBalance(days, addDays(today, 1), rules),
+    graceHeld: input.precomputed?.graceHeld ?? graceBalance(days, addDays(today, 1), rules),
     recentGraceDay: recentGraceDay && diffDays(recentGraceDay, today) <= 2 ? recentGraceDay : null,
     goal: goalProgress(days, streak, input.goal, rules),
     nextMilestone: nextStreakMilestone(streak.length),

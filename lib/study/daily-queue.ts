@@ -231,12 +231,12 @@ function interleave(lists: readonly DailyQueueItem[][]): DailyQueueItem[] {
 export async function buildDailyQueue(
   db: AppDatabase,
   now = new Date(),
-  preloaded?: { habit?: HabitSettings; plan?: HifzPlan | null },
+  preloaded?: { habit?: HabitSettings; plan?: HifzPlan | null; memorizedPages?: Set<number> },
 ): Promise<DailyQueue> {
   const today = localDateOf(now);
   const [habit, memorizedPages, presses] = await Promise.all([
     preloaded?.habit ? Promise.resolve(preloaded.habit) : readHabitSettings(db),
-    readMemorizedPageNumbers(db),
+    preloaded?.memorizedPages ? Promise.resolve(preloaded.memorizedPages) : readMemorizedPageNumbers(db),
     readExtraPresses(db, today),
   ]);
   const deckIds = await readDailyDeckIds(db, memorizedPages);

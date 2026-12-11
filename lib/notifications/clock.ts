@@ -1,4 +1,4 @@
-import { localDateOf, type LocalDate } from "@/lib/habit/dates";
+import { localDateOf, weekdayOf, type LocalDate } from "@/lib/habit/dates";
 
 /**
  * Wall-clock conversions for reminder planning. The app uses the device zone; tests pass a clock
@@ -16,25 +16,31 @@ export type DayClock = Readonly<{
 
 export const deviceClock: DayClock = {
   at: (date, minutes) => {
-    const [year, month, day] = date.split("-").map(Number);
+    const year =
+      (date.charCodeAt(0) - 48) * 1000 +
+      (date.charCodeAt(1) - 48) * 100 +
+      (date.charCodeAt(2) - 48) * 10 +
+      (date.charCodeAt(3) - 48);
+    const month = (date.charCodeAt(5) - 48) * 10 + (date.charCodeAt(6) - 48);
+    const day = (date.charCodeAt(8) - 48) * 10 + (date.charCodeAt(9) - 48);
     return new Date(year, month - 1, day, 0, minutes, 0, 0);
   },
   dateOf: localDateOf,
   minutesOf: (at) => at.getHours() * 60 + at.getMinutes(),
-  weekdayOf: (date) => {
-    const [year, month, day] = date.split("-").map(Number);
-    return new Date(Date.UTC(year, month - 1, day)).getUTCDay();
-  },
+  weekdayOf,
 };
 
 /** "05:20" style 24-hour time for a minute of the day. For stored values and logs; screens use formatClockMinutesForDisplay. */
 export function formatClockMinutes(minutes: number): string {
   const normalized = ((minutes % 1440) + 1440) % 1440;
   const hours = Math.floor(normalized / 60);
-  return `${String(hours).padStart(2, "0")}:${String(normalized % 60).padStart(2, "0")}`;
+  const mins = normalized % 60;
+  return `${hours < 10 ? `0${hours}` : hours}:${mins < 10 ? `0${mins}` : mins}`;
 }
 
 const displayFormatters = new Map<"en" | "ar", Intl.DateTimeFormat>();
+const MAX_DISPLAY_MINUTES_CACHE = 128;
+const displayMinutesCache = new Map<string, string>();
 
 /**
  * A minute of the day as the interface language writes a time: "11:15 PM" in English, and the Arabic
@@ -42,10 +48,19 @@ const displayFormatters = new Map<"en" | "ar", Intl.DateTimeFormat>();
  */
 export function formatClockMinutesForDisplay(minutes: number, language: "en" | "ar"): string {
   const normalized = ((minutes % 1440) + 1440) % 1440;
+  const cacheKey = `${language}:${normalized}`;
+  const cached = displayMinutesCache.get(cacheKey);
+  if (cached !== undefined) return cached;
   let formatter = displayFormatters.get(language);
   if (!formatter) {
     formatter = new Intl.DateTimeFormat(language === "ar" ? "ar-u-nu-arab" : "en", { hour: "numeric", minute: "2-digit" });
     displayFormatters.set(language, formatter);
   }
-  return formatter.format(new Date(2000, 0, 1, Math.floor(normalized / 60), normalized % 60));
+  const formatted = formatter.format(new Date(2000, 0, 1, Math.floor(normalized / 60), normalized % 60));
+  if (displayMinutesCache.size >= MAX_DISPLAY_MINUTES_CACHE) {
+    const oldest = displayMinutesCache.keys().next().value;
+    if (oldest !== undefined) displayMinutesCache.delete(oldest);
+  }
+  displayMinutesCache.set(cacheKey, formatted);
+  return formatted;
 }

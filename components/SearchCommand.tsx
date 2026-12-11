@@ -17,7 +17,9 @@ import { SearchResultsSkeleton } from "@/components/ui/Skeleton";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Button } from "@/components/ui/Button";
 import { ToggleGroup } from "@/components/ui/ToggleGroup";
+import type { DatabaseExecutor } from "@/lib/database/types";
 import { useDatabase } from "@/lib/database/provider";
+import { loadSurahNames } from "@/lib/database/quran-metadata";
 import { useSettings } from "@/lib/settings/context";
 import { useStrings, interpolate } from "@/lib/i18n/useStrings";
 import { formatAyahs, formatForms, formatNumber, formatPlaces, formatResults } from "@/lib/i18n/count";
@@ -76,6 +78,31 @@ function focusRing(state: PressableStateCallbackType, color: string) {
   return Platform.OS === "web" && focused
     ? ({ outlineStyle: "solid", outlineWidth: 2, outlineColor: color, outlineOffset: -2 } as never)
     : null;
+}
+
+const FULL_SURAH_COUNT = 114;
+const FULL_ROOT_ROW_THRESHOLD = 10_000;
+const MAX_SEARCH_RESULT_CACHE = 24;
+
+type RootIndex = {
+  lemmaMap: Map<string, Set<string>>;
+  wordMap: Map<string, Set<string>>;
+};
+
+type CachedSearchResult =
+  | { mode: "text"; rows: TextResult[] }
+  | { mode: "root"; rows: RootOccurrence[] };
+
+const rootIndexByDb = new WeakMap<DatabaseExecutor, RootIndex>();
+const searchResultCacheByDb = new WeakMap<DatabaseExecutor, Map<string, CachedSearchResult>>();
+
+function getSearchResultCache(db: DatabaseExecutor): Map<string, CachedSearchResult> {
+  let cache = searchResultCacheByDb.get(db);
+  if (!cache) {
+    cache = new Map();
+    searchResultCacheByDb.set(db, cache);
+  }
+  return cache;
 }
 
 // ─── Main Component ───
@@ -155,6 +182,8 @@ function SearchCommandContent({
   } | null>(null);
 
   const loadRootIndex = useCallback(async () => {
+    const shared = rootIndexByDb.get(db);
+    if (shared) return shared;
     if (rootIndexRef.current) return rootIndexRef.current;
     // Building the dictionary reads every word with a root. A table scan avoids scattered reads
     // for the lemma and spelling, which the root index does not contain.
@@ -178,6 +207,10 @@ function SearchCommandContent({
     }
     const cache = { lemmaMap, wordMap };
     rootIndexRef.current = cache;
+    // Cache across reopens only on full bundled Quran DBs so partial test DBs stay isolated.
+    if (rows.length >= FULL_ROOT_ROW_THRESHOLD) {
+      rootIndexByDb.set(db, cache);
+    }
     return cache;
   }, [db]);
 
@@ -203,9 +236,9 @@ function SearchCommandContent({
       loadHistory();
       // Surah names let "Al-Kahf" or "الكهف" offer Go to; numeric references work without them.
       if (surahsRef.current.length === 0) {
-        db.getAllAsync<SurahSearchFields>("SELECT number, name_arabic, name_english FROM surahs ORDER BY number")
+        loadSurahNames(db)
           .then((rows) => {
-            if (session === sessionRef.current) setSurahs(rows);
+            if (session === sessionRef.current) setSurahs(rows as SurahSearchFields[]);
           })
           .catch(() => {});
       }
@@ -287,6 +320,31 @@ function SearchCommandContent({
 
       const trimmed = term.trim();
       const stripped = stripSearchDiacritics(trimmed);
+      const canCacheResults = surahsRef.current.length === FULL_SURAH_COUNT;
+      const cacheKey = `${searchMode}|${stripped}|${trimmed.toLowerCase()}`;
+      if (canCacheResults) {
+        const resultCache = getSearchResultCache(db);
+        const cached = resultCache.get(cacheKey);
+        if (cached) {
+          // Refresh LRU position.
+          resultCache.delete(cacheKey);
+          resultCache.set(cacheKey, cached);
+          if (cached.mode === "text") {
+            setTextResults(cached.rows);
+            setRootRows([]);
+          } else {
+            setRootRows(cached.rows);
+            setTextResults([]);
+          }
+          setSearching(false);
+          setHasSearched(true);
+          setSearchError(null);
+          setRootFilter(null);
+          setExpansion(null);
+          setResultQuery(trimmed);
+          return;
+        }
+      }
       setSearching(true);
       setHasSearched(true);
       setSearchError(null);
@@ -305,6 +363,14 @@ function SearchCommandContent({
             [stripped, trimmed]
           );
           if (!isCurrentSearch()) return;
+          if (canCacheResults) {
+            const resultCache = getSearchResultCache(db);
+            if (resultCache.size >= MAX_SEARCH_RESULT_CACHE) {
+              const oldest = resultCache.keys().next().value;
+              if (oldest !== undefined) resultCache.delete(oldest);
+            }
+            resultCache.set(cacheKey, { mode: "text", rows });
+          }
           setTextResults(rows);
           setRootRows([]);
         } else {
@@ -329,6 +395,14 @@ function SearchCommandContent({
             : [];
 
           if (!isCurrentSearch()) return;
+          if (canCacheResults) {
+            const resultCache = getSearchResultCache(db);
+            if (resultCache.size >= MAX_SEARCH_RESULT_CACHE) {
+              const oldest = resultCache.keys().next().value;
+              if (oldest !== undefined) resultCache.delete(oldest);
+            }
+            resultCache.set(cacheKey, { mode: "root", rows });
+          }
           setRootRows(rows);
           setTextResults([]);
         }

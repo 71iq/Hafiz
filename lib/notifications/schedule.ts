@@ -3,6 +3,7 @@ import type { ReminderFactValues } from "@/lib/engagement/step";
 import { Platform } from "react-native";
 import { readTodayPlanPageNumbers } from "@/lib/hifz/pages";
 import { countAyahReviewsDue } from "@/lib/study/daily-queue";
+import { loadSurahNameMap } from "@/lib/database/quran-metadata";
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { readUserSetting } from "@/lib/database/setting-reads";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
@@ -222,12 +223,7 @@ async function readDueSurahs(db: DatabaseExecutor, through: Date): Promise<{ sur
 
 async function readSurahNames(db: DatabaseExecutor, numbers: readonly number[]): Promise<SurahNames> {
   if (numbers.length === 0) return () => null;
-  const unique = [...new Set(numbers)];
-  const rows = await db.getAllAsync<{ number: number; name_arabic: string; name_english: string }>(
-    `SELECT number, name_arabic, name_english FROM surahs WHERE number IN (${unique.map(() => "?").join(", ")})`,
-    unique,
-  );
-  const byNumber = new Map(rows.map((row) => [row.number, row]));
+  const byNumber = await loadSurahNameMap(db);
   return (surah, language) => {
     const row = byNumber.get(surah);
     if (!row) return null;

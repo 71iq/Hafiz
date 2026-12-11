@@ -42,6 +42,25 @@ const COPY_ALIASES: Readonly<Record<string, string>> = {
   lifetimeN: "lifetime",
 };
 
+/** Precomputed lookup groups so alias resolution is O(1) without Object.entries allocation. */
+const ALIAS_GROUPS: ReadonlyMap<string, readonly string[]> = (() => {
+  const byBase = new Map<string, string[]>();
+  for (const [alias, base] of Object.entries(COPY_ALIASES)) {
+    let group = byBase.get(base);
+    if (!group) {
+      group = [base];
+      byBase.set(base, group);
+    }
+    group.push(alias);
+  }
+  const map = new Map<string, readonly string[]>();
+  for (const [base, group] of byBase) {
+    map.set(base, group);
+    for (let i = 1; i < group.length; i += 1) map.set(group[i], group);
+  }
+  return map;
+})();
+
 /** The base name of a placeholder, after its case suffix and the alias table. */
 export function baseVariable(placeholder: string): string {
   const name = placeholder.split(":")[0];
@@ -66,12 +85,57 @@ const PLACEHOLDER = /\{\{([^}]+)\}\}/g;
 
 export type Placeholder = Readonly<{ raw: string; name: string; grammaticalCase: GrammaticalCase }>;
 
+type CompiledPlaceholder = Placeholder & Readonly<{ aliasGroup: readonly string[] | undefined }>;
+type CompiledCopyTemplate = Readonly<{
+  literals: readonly string[];
+  placeholders: readonly CompiledPlaceholder[];
+}>;
+
+const MAX_COPY_TEMPLATE_CACHE = 512;
+const compiledCopyCache = new Map<string, CompiledCopyTemplate>();
+
+function compileCopyTemplate(template: string): CompiledCopyTemplate {
+  const cached = compiledCopyCache.get(template);
+  if (cached) return cached;
+
+  const literals: string[] = [];
+  const placeholders: CompiledPlaceholder[] = [];
+  if (template.includes("{{")) {
+    let last = 0;
+    PLACEHOLDER.lastIndex = 0;
+    let match: RegExpExecArray | null;
+    while ((match = PLACEHOLDER.exec(template)) !== null) {
+      literals.push(template.slice(last, match.index));
+      last = match.index + match[0].length;
+      const raw = match[1];
+      const colon = raw.indexOf(":");
+      const name = colon < 0 ? raw : raw.slice(0, colon);
+      const suffix = colon < 0 ? undefined : raw.slice(colon + 1);
+      const grammaticalCase: GrammaticalCase = suffix === "acc" || suffix === "gen" ? suffix : "nom";
+      placeholders.push({ raw, name, grammaticalCase, aliasGroup: ALIAS_GROUPS.get(name) });
+    }
+    literals.push(template.slice(last));
+  } else {
+    literals.push(template);
+  }
+
+  const compiled: CompiledCopyTemplate = { literals, placeholders };
+  if (compiledCopyCache.size >= MAX_COPY_TEMPLATE_CACHE) {
+    const oldest = compiledCopyCache.keys().next().value;
+    if (oldest !== undefined) compiledCopyCache.delete(oldest);
+  }
+  compiledCopyCache.set(template, compiled);
+  return compiled;
+}
+
 export function placeholdersOf(template: string): Placeholder[] {
-  return [...template.matchAll(PLACEHOLDER)].map((match) => {
-    const [name, suffix] = match[1].split(":");
-    const grammaticalCase: GrammaticalCase = suffix === "acc" || suffix === "gen" ? suffix : "nom";
-    return { raw: match[1], name, grammaticalCase };
-  });
+  const { placeholders } = compileCopyTemplate(template);
+  const out: Placeholder[] = new Array(placeholders.length);
+  for (let i = 0; i < placeholders.length; i += 1) {
+    const p = placeholders[i];
+    out[i] = { raw: p.raw, name: p.name, grammaticalCase: p.grammaticalCase };
+  }
+  return out;
 }
 
 function isStep(value: CopyValue): value is StepAmount {
@@ -117,13 +181,15 @@ export function formatCopyValue(
   return formatNumber(value, language);
 }
 
-function valueFor(values: CopyValues, name: string): CopyValue | null {
+function valueFor(values: CopyValues, name: string, aliasGroup?: readonly string[]): CopyValue | null {
   const own = values[name];
   if (own !== undefined && own !== null) return own;
-  const base = COPY_ALIASES[name] ?? name;
-  for (const [variable, stored] of Object.entries(values)) {
-    if (stored === undefined || stored === null) continue;
-    if (variable === base || COPY_ALIASES[variable] === base) return stored;
+  if (!aliasGroup) return null;
+  for (let i = 0; i < aliasGroup.length; i += 1) {
+    const key = aliasGroup[i];
+    if (key === name) continue;
+    const stored = values[key];
+    if (stored !== undefined && stored !== null) return stored;
   }
   return null;
 }
@@ -133,21 +199,21 @@ function valueFor(values: CopyValues, name: string): CopyValue | null {
  * before a value drops its tatweel before an Arabic letter and keeps it before a digit (8.0).
  */
 function fillTemplate(template: string, values: CopyValues, language: CopyLanguage): string | null {
-  let out = "";
-  let last = 0;
-  for (const match of template.matchAll(PLACEHOLDER)) {
-    const index = match.index ?? 0;
-    out += template.slice(last, index);
-    last = index + match[0].length;
-    const [name, suffix] = match[1].split(":");
-    const grammaticalCase: GrammaticalCase = suffix === "acc" || suffix === "gen" ? suffix : "nom";
-    const value = valueFor(values, name);
+  const compiled = compileCopyTemplate(template);
+  const { literals, placeholders } = compiled;
+  if (placeholders.length === 0) return literals[0];
+  let out = literals[0];
+  const isAr = language === "ar";
+  for (let i = 0; i < placeholders.length; i += 1) {
+    const p = placeholders[i];
+    const value = valueFor(values, p.name, p.aliasGroup);
     if (value === null) return null;
-    const text = formatCopyValue(name, value, language, grammaticalCase);
+    const text = formatCopyValue(p.name, value, language, p.grammaticalCase);
     if (text === null) return null;
-    out = language === "ar" ? joinArabicPrefix(out, text) : out + text;
+    out = isAr ? joinArabicPrefix(out, text) : out + text;
+    out += literals[i + 1];
   }
-  return out + template.slice(last);
+  return out;
 }
 
 /**

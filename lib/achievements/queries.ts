@@ -3,6 +3,7 @@ import { localDateOf } from "@/lib/habit/dates";
 import { readHabitDays } from "@/lib/habit/queries";
 import { readHabitSettings } from "@/lib/habit/settings";
 import { longestStreak, toDayMap } from "@/lib/habit/streak";
+import { loadJuzMap, loadSurahPageBounds } from "@/lib/database/quran-metadata";
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { enqueueSync } from "@/lib/database/sync-queue";
 import { ACHIEVEMENTS, getAchievementDefinition, type AchievementDefinition } from "./catalog";
@@ -387,17 +388,14 @@ function parseNumericAyahCardId(id: string): { surah: number; ayah: number } | n
 async function backfillCompletionAchievements(db: AchievementScope, notify: UnlockSink): Promise<void> {
   // Read only mastered ayah card ids via partial covering index idx_study_cards_state_active,
   // avoiding two 6,236-row string-concat LEFT JOINs on every review.
-  const [masteredRows, surahTotals, juzMapRows] = await Promise.all([
+  const [masteredRows, surahBounds, juzMapRows] = await Promise.all([
     db.getAllAsync<{ id: string }>(
       "SELECT id FROM study_cards WHERE state = 2 AND deleted_at IS NULL AND id >= '0' AND id < ':'",
     ),
-    db.getAllAsync<{ surah: number; total: number }>(
-      "SELECT surah, COUNT(*) as total FROM quran_text GROUP BY surah ORDER BY surah",
-    ),
-    db.getAllAsync<{ juz: number; surah: number; ayah_start: number; ayah_end: number }>(
-      "SELECT juz, surah, ayah_start, ayah_end FROM juz_map ORDER BY juz",
-    ),
+    loadSurahPageBounds(db),
+    loadJuzMap(db),
   ]);
+  const surahTotals = surahBounds.map((row) => ({ surah: row.surah, total: row.ayahs }));
 
   const totalAyahsInDb = surahTotals.reduce((sum, row) => sum + row.total, 0);
   const isCompleteQuranText = totalAyahsInDb === FULL_QURAN_AYAH_COUNT;

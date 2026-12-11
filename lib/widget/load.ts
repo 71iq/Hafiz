@@ -1,4 +1,5 @@
 import { Platform } from "react-native";
+import { getCachedSurahNameMap, getCachedV2PageFirstSurahMap } from "@/lib/database/quran-metadata";
 import type { AppDatabase } from "@/lib/database/types";
 import { getMemorizedAyahCardCount, getNextEligibleReviewDate } from "@/lib/fsrs/queries";
 import { SMART_DECK_IDS } from "@/lib/fsrs/smart-decks";
@@ -179,34 +180,69 @@ async function readPageFacts(
 ): Promise<PageWidgetFacts | null> {
   if (!wird || wird.plan.unit === "ayah") return null;
   try {
-    const surahOf = async (page: number): Promise<string | null> => {
-      // The page's first ayah: the surah its top line belongs to.
-      const row = await db.getFirstAsync<{ name_arabic: string; name_english: string }>(
-        `SELECT s.name_arabic, s.name_english FROM quran_text AS q JOIN surahs AS s ON s.number = q.surah
-         WHERE q.v2_page = ? ORDER BY q.surah, q.ayah LIMIT 1`,
-        [page],
-      );
-      if (!row) return null;
+    const pageSurahCache = new Map<number, Promise<string | null>>();
+    const formatSurahRow = (row: { name_arabic: string; name_english: string }): string | null => {
       const name = language === "ar" ? row.name_arabic.replace(/^سورة\s+/, "") : row.name_english;
       return renderCopy("notifSurahName", { name }, { language }) ?? null;
     };
+    const surahOf = (page: number): Promise<string | null> => {
+      const cached = pageSurahCache.get(page);
+      if (cached) return cached;
+      // O(1) hit when immutable bundled Quran metadata is already cached on this db.
+      const pageFirstSurah = getCachedV2PageFirstSurahMap(db);
+      const surahNames = getCachedSurahNameMap(db);
+      if (pageFirstSurah && surahNames) {
+        const surahNum = pageFirstSurah.get(page);
+        const row = surahNum !== undefined ? surahNames.get(surahNum) : undefined;
+        const resolved = Promise.resolve(row ? formatSurahRow(row) : null);
+        pageSurahCache.set(page, resolved);
+        return resolved;
+      }
+      // The page's first ayah: the surah its top line belongs to.
+      const pending = db
+        .getFirstAsync<{ name_arabic: string; name_english: string }>(
+          `SELECT s.name_arabic, s.name_english FROM quran_text AS q JOIN surahs AS s ON s.number = q.surah
+           WHERE q.v2_page = ? ORDER BY q.surah, q.ayah LIMIT 1`,
+          [page],
+        )
+        .then((row) => (row ? formatSurahRow(row) : null));
+      pageSurahCache.set(page, pending);
+      return pending;
+    };
     const firstPage = wird.todo[0]?.page;
-    const firstSurah = firstPage === undefined ? null : await surahOf(firstPage);
     // A beginner: new memorization planned and no page memorized or declared yet (DAY-START).
     const startPage =
       wird.plan.method !== "review_only" && wird.plan.newPerDay > 0 && wird.cards.length === 0
         ? newPageOrder(wird.plan)[0]
         : undefined;
-    const startSurah = startPage === undefined ? null : await surahOf(startPage);
     // GR1-05 (the LR-5 fallback): the later dates of the timeline name their own first due page.
+    // Reuse wird's already-loaded page cards when present instead of re-reading study_cards & study_log.
+    const hasPreloadedCards =
+      wird.cards.length > 0 && Boolean(wird.cards[0]?.row) && Boolean(wird.cards[0]?.history);
     const laterDates = Array.from({ length: WIDGET_PAGE_LATER_DAYS }, (_, index) => addDays(today, index + 1));
-    const due = await readDuePages(db, laterDates, { now, today }).catch((error: unknown) => {
-      console.warn("[Widget] Could not read the later pages:", error);
-      return new Map<LocalDate, DuePage>();
-    });
+    const [firstSurah, startSurah, due] = await Promise.all([
+      firstPage === undefined ? Promise.resolve(null) : surahOf(firstPage),
+      startPage === undefined ? Promise.resolve(null) : surahOf(startPage),
+      readDuePages(db, laterDates, {
+        now,
+        today,
+        preloaded: hasPreloadedCards
+          ? {
+              plan: wird.plan,
+              cards: wird.cards,
+              minutes: { newPage: wird.minutesPerNewPage, reviewPage: wird.minutesPerReviewPage },
+            }
+          : undefined,
+      }).catch((error: unknown) => {
+        console.warn("[Widget] Could not read the later pages:", error);
+        return new Map<LocalDate, DuePage>();
+      }),
+    ]);
+    const laterEntries = await Promise.all(
+      [...due.entries()].map(async ([date, item]) => [date, item, await surahOf(item.page)] as const),
+    );
     const later = new Map<LocalDate, { page: number; surah: string; pages: number }>();
-    for (const [date, item] of due) {
-      const surah = await surahOf(item.page);
+    for (const [date, item, surah] of laterEntries) {
       if (surah) later.set(date, { page: item.page, surah, pages: item.pages });
     }
     return {

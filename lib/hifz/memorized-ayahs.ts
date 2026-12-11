@@ -1,3 +1,4 @@
+import { loadJuzMap, loadQuranAyahPages } from "@/lib/database/quran-metadata";
 import type { DatabaseExecutor } from "@/lib/database/types";
 import { putUserSetting } from "@/lib/database/user-settings";
 import { HIFZ_PAGES_DECK_ID, PAGE_COUNT, parsePageUnit } from "./units";
@@ -117,13 +118,9 @@ export async function readMemorizedAyahs(
 
   let index = staticQuranIndexCache.get(db);
   if (!index) {
-    const allAyahs = await db.getAllAsync<{ surah: number; ayah: number; v2_page: number | null }>(
-      "SELECT surah, ayah, v2_page FROM quran_text",
-    );
+    const allAyahs = await loadQuranAyahPages(db);
     if (allAyahs.length === FULL_QURAN_AYAH_COUNT) {
-      const juzRows = await db.getAllAsync<{ juz: number; surah: number; ayah_start: number; ayah_end: number }>(
-        "SELECT juz, surah, ayah_start, ayah_end FROM juz_map",
-      );
+      const juzRows = await loadJuzMap(db);
       const byPage = new Map<number, string[]>();
       const bySurah = new Map<number, string[]>();
       const byJuz = new Map<number, string[]>();

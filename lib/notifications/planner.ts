@@ -11,7 +11,7 @@ import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import { eveningKind, type EveningHistory, type EveningKind } from "@/lib/engagement/evening";
 import {
   deriveFacts,
-  gapBefore,
+  gapBeforeKnownLast,
   setupDateOf,
   isWirdDay,
   lifetimeTier,
@@ -21,7 +21,7 @@ import {
 } from "@/lib/engagement/facts";
 import { hasBuildingHistory, lifecycleOf, type LifecycleState } from "@/lib/engagement/lifecycle";
 import { monthGoalFact, type MonthGoal, type MonthGoalLookup } from "@/lib/engagement/month";
-import { lineSeed, seededRandom } from "@/lib/engagement/select";
+import { lineSeed, seededRandom, type LineUse } from "@/lib/engagement/select";
 import {
   type ForecastPlan,
   type ReminderFactValues,
@@ -62,6 +62,7 @@ import {
   hasTemplate,
   isMergedKahf,
   isWirdNotification,
+  statsByTemplateKey,
   templateById,
   type TemplateFamily,
   type TemplateStats,
@@ -78,6 +79,8 @@ import {
   type ReminderPrefs,
   type ReminderRoute,
 } from "@/lib/notifications/types";
+
+const EMPTY_TEMPLATE_USE: readonly TemplateUse[] = [];
 
 /** 2.3: R when the planner is given none, 23:00. */
 const DEFAULT_SLEEP_MINUTES = 23 * 60;
@@ -604,8 +607,8 @@ export function planNotifications(input: PlannerInput): PlanResult {
     adult: child ? undefined : 1,
     multiDevice: input.multiDevice ? 1 : undefined,
   };
-  // Lifetime and gaps read the stored days: the projection summarizes older history and adds no wird days.
-  const storedDays = toDayMap(input.habit.days);
+  // Lifetime and gaps read the stored days: reuse the projector's storedDays map instead of rebuilding.
+  const storedDays = project.storedDays;
   // Pre-index sorted wird dates once so lifetimeWirdDays/lastWirdDay queries are O(log D) instead of O(D) per slot.
   const sortedWirdDates: LocalDate[] = [];
   for (const [d, day] of storedDays) {
@@ -668,7 +671,12 @@ export function planNotifications(input: PlannerInput): PlanResult {
   const tomorrowCutoff = (date: LocalDate) => (input.prayers(addDays(date, 1)) ? "dhuhr" : "12:30");
   // Facts read every settled day (WP-02); pre-summarize settled history before the projector's cut
   // once so every slot only walks the projector's small window.
-  const earlierHistory = summarizeFactsHistory(project.earlierSettledDays, project.windowCut, rules);
+  const earlierHistory = summarizeFactsHistory(
+    project.earlierSettledDays,
+    project.windowCut,
+    rules,
+    project.earlierSettledMap,
+  );
   const stateMemo = new Map<
     string,
     { facts: EngagementFacts; month: MonthGoal | null; settledMap: ReadonlyMap<LocalDate, HabitDay> }
@@ -693,11 +701,17 @@ export function planNotifications(input: PlannerInput): PlanResult {
       return byProj;
     }
     const windowDays = project.windowDays(date, instant);
-    const settled = windowDays !== null && !input.monthGoal ? [] : project.settledDays(date, instant);
+    const settled = windowDays !== null ? [] : project.settledDays(date, instant);
     const settledMap = windowDays !== null ? overlayDayMap(earlierHistory.dayMap, windowDays) : toDayMap(settled);
-    // 2.4 monthGoal: the month ring as the settled days leave it, with yesterday while it can be made up.
+    // 2.4 monthGoal: projection.days holds the earliest day, first wird day, and every day in the
+    // last 32 days + window, which covers any Gregorian/Hijri month containing `date` without
+    // allocating a full-history array per slot.
     const month =
-      input.monthGoal?.(settled, date, projection.snapshot.streak.makeUpPending ? addDays(date, -1) : null) ?? null;
+      input.monthGoal?.(
+        windowDays !== null ? projection.days : settled,
+        date,
+        projection.snapshot.streak.makeUpPending ? addDays(date, -1) : null,
+      ) ?? null;
     const facts = deriveFacts({
       days: settled,
       earlierHistory: windowDays !== null ? earlierHistory : undefined,
@@ -773,8 +787,14 @@ export function planNotifications(input: PlannerInput): PlanResult {
     deliveredTypeDates.add(`${item.type}|${item.localDate}`);
   }
   const firstWirdDay = sortedWirdDates.length > 0 ? sortedWirdDates[0] : null;
+  const gapCache = new Map<LocalDate, number | null>();
   const landmarkContext = {
-    gapOn: (date: LocalDate) => gapBefore(storedDays, date, restOn),
+    gapOn: (date: LocalDate) => {
+      if (gapCache.has(date)) return gapCache.get(date) ?? null;
+      const value = gapBeforeKnownLast(storedDays, lastWirdThrough(addDays(date, -1)), date, restOn);
+      gapCache.set(date, value);
+      return value;
+    },
     hijri: input.hijri ?? (() => null),
     setupDate: input.setupDate ? setupDateOf(input.setupDate, input.habit.days) : firstWirdDay,
     weekStart: input.weekStart,
@@ -1417,10 +1437,19 @@ export function planNotifications(input: PlannerInput): PlanResult {
 
   // Templates, in time order so earlier slots count toward later no-repeat checks (3.9). Each pick is
   // seeded by the install salt, the date and the slot, so a replan draws the same line.
-  const history: TemplateUse[] = [
-    ...input.delivered.map((item) => ({ templateId: item.templateId, at: item.at })),
-    ...(input.lineHistory ?? []),
-  ];
+  // Pre-resolve line history and stats once across all slots instead of re-mapping per slot.
+  const lineHistory: LineUse[] = [];
+  for (let i = 0; i < input.delivered.length; i += 1) {
+    const item = input.delivered[i];
+    lineHistory.push({ key: templateById(item.templateId)?.key ?? item.templateId, at: item.at.getTime() });
+  }
+  if (input.lineHistory) {
+    for (let i = 0; i < input.lineHistory.length; i += 1) {
+      const item = input.lineHistory[i];
+      lineHistory.push({ key: templateById(item.templateId)?.key ?? item.templateId, at: item.at.getTime() });
+    }
+  }
+  const precomputedStats = statsByTemplateKey(input.templateStats);
   const surface = input.surface ?? "notification";
   const slots: PlannedSlot[] = [];
   for (const candidate of accepted.sort((a, b) => a.at.getTime() - b.at.getTime())) {
@@ -1430,7 +1459,9 @@ export function planNotifications(input: PlannerInput): PlanResult {
       family: candidate.family,
       at: candidate.at,
       vars,
-      history,
+      history: EMPTY_TEMPLATE_USE,
+      precomputedHistory: lineHistory,
+      precomputedStats,
       random:
         input.random ??
         seededRandom(lineSeed({ salt: input.salt ?? "", surface, date: candidate.localDate, slot: candidate.type })),
@@ -1441,7 +1472,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
       skipped.push(skipOf(candidate, "no_template"));
       continue;
     }
-    history.push({ templateId: template.id, at: candidate.at });
+    lineHistory.push({ key: template.key, at: candidate.at.getTime() });
     const setVars: Record<string, string | number> = {};
     for (const [key, value] of Object.entries(vars)) if (value !== undefined) setVars[key] = value;
     const wird = isWirdNotification(candidate.type, template.id);

@@ -6,7 +6,8 @@ import { keepPageReveals, NO_VERSE_REVEALS, setVerseReveal } from "@/components/
 import type { DatabaseExecutor } from "@/lib/database/types";
 import { getNextEligibleReviewDate, setStudyCardMarked } from "@/lib/fsrs/queries";
 import { recordSessionProgress, startReviewSession } from "@/lib/fsrs/review-sessions";
-import { Rating } from "@/lib/fsrs/scheduler";
+import { fsrs } from "ts-fsrs";
+import { Rating, State } from "@/lib/fsrs/scheduler";
 import { SMART_DECK_IDS } from "@/lib/fsrs/smart-decks";
 import { addDays, atLocalTime } from "@/lib/habit/dates";
 import { DRIFT_FOLLOW_UP_SESSIONS, loadDriftDrills, readMistakeInbox } from "@/lib/hifz/errors";
@@ -19,7 +20,7 @@ import {
 } from "@/lib/hifz/interleave";
 import { readMemorizedAyahs, recordMemorizedPortion } from "@/lib/hifz/memorized-ayahs";
 import { buildRecitationPage, firstLetterOf, loadRecitationPage, type PageToken, type PageWordsLines } from "@/lib/hifz/page-data";
-import { declareMemorizedPages, loadPageCards, loadTodayWird } from "@/lib/hifz/pages";
+import { declareMemorizedPages, loadPageCards, loadTodayWird, retrievabilityFromFields } from "@/lib/hifz/pages";
 import { DEFAULT_HIFZ_PLAN, writeHifzPlan } from "@/lib/hifz/plan";
 import { importQulPhrases } from "@/lib/hifz/qul-import";
 import { emptyAttempt, savePageGrade, type Attempt } from "@/lib/hifz/review";
@@ -538,5 +539,39 @@ describe("similar verses, interleave candidates and drift drills (MUT-01, MUT-03
     } finally {
       await probe.close();
     }
+  });
+
+  it("computes retrievabilityFromFields bit-for-bit identically to ts-fsrs get_retrievability", () => {
+    const scheduler = fsrs();
+    const now = new Date("2026-11-12T08:00:00.000Z");
+    const samples = [
+      { state: State.New, stability: 0, daysAgo: 0 },
+      { state: State.Learning, stability: 2.34567891, daysAgo: 1 },
+      { state: State.Review, stability: 14.5, daysAgo: 10 },
+      { state: State.Review, stability: 42.123456789, daysAgo: 30 },
+      { state: State.Relearning, stability: 5.25, daysAgo: 0 },
+      { state: State.Review, stability: 100.0, daysAgo: 365 },
+    ];
+    for (const s of samples) {
+      const lastReview = new Date(now.getTime() - s.daysAgo * 86_400_000);
+      const expected = scheduler.get_retrievability(
+        {
+          due: now,
+          stability: s.stability,
+          difficulty: 5,
+          elapsed_days: s.daysAgo,
+          scheduled_days: 10,
+          learning_steps: 0,
+          reps: s.state === State.New ? 0 : 3,
+          lapses: 0,
+          state: s.state,
+          last_review: lastReview,
+        },
+        now,
+        false,
+      );
+      expect(retrievabilityFromFields(s.state, s.stability, lastReview.getTime(), now.getTime())).toBe(expected);
+    }
+    expect(retrievabilityFromFields(State.Review, 10, Number.NaN, now.getTime())).toBeNull();
   });
 });

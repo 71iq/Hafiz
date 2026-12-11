@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo, type ReactNode } from "react
 import { ActivityIndicator, View, Text, Pressable, TextInput, Platform, useWindowDimensions } from "react-native";
 import { X, Search, CornerDownLeft } from "lucide-react-native";
 import { useDatabase } from "@/lib/database/provider";
+import { loadSurahNames } from "@/lib/database/quran-metadata";
 import { formatAyahRef, toArabicNumber } from "@/lib/arabic";
 import { interpolate, useStrings } from "@/lib/i18n/useStrings";
 import { parseReference } from "@/lib/search/reference";
@@ -68,7 +69,7 @@ export function GoToNavigator({
     loadKey,
     async () => {
       const [surahRows, juzRows] = await Promise.all([
-        db.getAllAsync<SurahRow>("SELECT number, name_arabic, name_english FROM surahs ORDER BY number"),
+        loadSurahNames(db),
         db.getAllAsync<{
           juz: number;
           start_surah: number;
@@ -91,7 +92,7 @@ export function GoToNavigator({
         ),
       ]);
       return {
-        surahs: surahRows,
+        surahs: surahRows as SurahRow[],
         juzList: juzRows.map((r) => ({
           juz: r.juz,
           startSurah: r.start_surah,

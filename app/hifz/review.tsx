@@ -42,6 +42,7 @@ import {
 } from "@/components/hifz/RecitationPage";
 import { loadPageWordsData } from "@/components/mushaf/MushafPage";
 import { useDatabase } from "@/lib/database/provider";
+import { loadSurahNames } from "@/lib/database/quran-metadata";
 import { readDeckReviewSettings } from "@/lib/fsrs/queries";
 import { endReviewSession, startReviewSession, type ReviewSessionRef } from "@/lib/fsrs/review-sessions";
 import { Rating, type Grade } from "@/lib/fsrs/scheduler";
@@ -342,7 +343,7 @@ function HifzReviewScreen() {
       const [wird, inbox, names, base] = await Promise.all([
         loadTodayWird(db, now),
         readMistakeInbox(db, today, INBOX_ITEMS_PER_REVIEW),
-        db.getAllAsync<{ number: number; name_arabic: string }>("SELECT number, name_arabic FROM surahs"),
+        loadSurahNames(db),
         readDeckReviewSettings(db, HIFZ_PAGES_DECK_ID),
       ]);
       setSurahNames(new Map(names.map((row) => [row.number, row.name_arabic])));

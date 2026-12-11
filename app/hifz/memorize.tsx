@@ -37,6 +37,7 @@ import { SimilarVerseComparison } from "@/components/hifz/SimilarVerseComparison
 import { loadPageWordsData } from "@/components/mushaf/MushafPage";
 import { useAyahAudio } from "@/lib/audio/ayah-audio";
 import { useDatabase } from "@/lib/database/provider";
+import { loadSurahNames } from "@/lib/database/quran-metadata";
 import { StudyCardDeletedError } from "@/lib/fsrs/card-errors";
 import { endReviewSession, startReviewSession, type ReviewSessionRef } from "@/lib/fsrs/review-sessions";
 import type { Grade } from "@/lib/fsrs/scheduler";
@@ -220,7 +221,7 @@ function MemorizeScreen({ onRestart }: { onRestart: () => void }) {
       const [wird, words, names] = await Promise.all([
         loadTodayWird(db),
         loadPageWordsData().catch(() => null),
-        db.getAllAsync<{ number: number; name_arabic: string }>("SELECT number, name_arabic FROM surahs"),
+        loadSurahNames(db),
       ]);
       setSurahNames(new Map(names.map((row) => [row.number, row.name_arabic])));
       // Zayt follows the same setting as the session-end cards; a failed read leaves him hidden.

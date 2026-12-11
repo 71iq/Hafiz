@@ -1,3 +1,4 @@
+import { loadSurahNameMap } from "@/lib/database/quran-metadata";
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import {
   getDueCount,
@@ -6,8 +7,17 @@ import {
   MEANINGS_DECK_ID,
   MUTASHABIHAT_DECK_ID,
 } from "@/lib/fsrs/queries";
-import { getSmartDeckStats, SMART_DECK_IDS, type SmartDeckId } from "@/lib/fsrs/smart-decks";
+import { reviewDueCutoff } from "@/lib/fsrs/review-transition";
+import {
+  getSmartDeckStats,
+  migrateLegacyRetentionDecks,
+  readSmartDeckFilters,
+  SMART_DECK_IDS,
+  type SmartDeckCardStatRow,
+  type SmartDeckId,
+} from "@/lib/fsrs/smart-decks";
 import { readHabitSettings } from "@/lib/habit/settings";
+import { HIFZ_PAGES_DECK_ID, parsePageUnit } from "@/lib/hifz/units";
 import { readDailyDeckIds } from "@/lib/study/daily-decks";
 
 export type ProfileSurahProgress = {
@@ -38,9 +48,12 @@ export type DefaultDeckProgressItem = {
 };
 
 /** The decks in daily study, or null when they cannot be read, so every deck shows as before. */
-async function readDailyStudyDecks(db: AppDatabase): Promise<Set<string> | null> {
+async function readDailyStudyDecks(
+  db: AppDatabase,
+  memorizedPages?: Set<number>,
+): Promise<Set<string> | null> {
   try {
-    const [deckIds, habit] = await Promise.all([readDailyDeckIds(db), readHabitSettings(db)]);
+    const [deckIds, habit] = await Promise.all([readDailyDeckIds(db, memorizedPages), readHabitSettings(db)]);
     return new Set(habit.retentionCounts ? [...deckIds, SMART_DECK_IDS.retention] : deckIds);
   } catch (error) {
     console.warn("[Progress] Failed to read the daily study decks:", error);
@@ -49,7 +62,6 @@ async function readDailyStudyDecks(db: AppDatabase): Promise<Set<string> | null>
 }
 
 export async function getDefaultDeckProgress(db: AppDatabase): Promise<DefaultDeckProgressItem[]> {
-  const dailyDecks = await readDailyStudyDecks(db);
   const decks: Pick<DefaultDeckProgressItem, "key" | "deckId" | "isSmartDeck" | "color">[] = [
     { key: "retention", deckId: SMART_DECK_IDS.retention, isSmartDeck: true, color: "#14b8a6" },
     { key: "mutashabihat", deckId: SMART_DECK_IDS.mutashabihat, isSmartDeck: true, color: "#0d9488" },
@@ -58,12 +70,57 @@ export async function getDefaultDeckProgress(db: AppDatabase): Promise<DefaultDe
     { key: "reasonsOfRevelation", deckId: SMART_DECK_IDS.reasonsOfRevelation, isSmartDeck: true, color: "#d97706" },
     { key: "vocabulary", deckId: MEANINGS_DECK_ID, isSmartDeck: false, color: "#be123c" },
   ];
+  const smartDeckIds = decks.filter((d) => d.isSmartDeck).map((d) => d.deckId as SmartDeckId);
+  await migrateLegacyRetentionDecks(db).catch(() => undefined);
+
+  // Single scan of active study_cards supplies liveIds, memorizedPages, and per-deck stat rows
+  // for all 5 smart decks + vocabulary instead of 10+ separate study_cards queries.
+  type LiveRow = SmartDeckCardStatRow & { deck_id: string };
+  const [allCardRows, filters] = await Promise.all([
+    db
+      .getAllAsync<LiveRow>(
+        "SELECT id, deck_id, due, state, suspended_at, buried_until FROM study_cards WHERE deleted_at IS NULL",
+      )
+      .catch(() => null),
+    readSmartDeckFilters(db, smartDeckIds).catch(() => undefined),
+  ]);
+
+  const liveIds = allCardRows ? new Set<string>() : undefined;
+  const memorizedPages = allCardRows ? new Set<number>() : undefined;
+  const rowsByDeck = allCardRows ? new Map<string, SmartDeckCardStatRow[]>() : undefined;
+  if (allCardRows && liveIds && memorizedPages && rowsByDeck) {
+    for (let i = 0; i < allCardRows.length; i += 1) {
+      const row = allCardRows[i];
+      liveIds.add(row.id);
+      let list = rowsByDeck.get(row.deck_id);
+      if (!list) {
+        list = [];
+        rowsByDeck.set(row.deck_id, list);
+      }
+      list.push(row);
+      if (row.deck_id === HIFZ_PAGES_DECK_ID && row.id.startsWith("page:")) {
+        if (!row.suspended_at || Date.parse(row.suspended_at) === 0) {
+          const unit = parsePageUnit(row.id);
+          if (unit?.kind === "page") memorizedPages.add(unit.page);
+        }
+      }
+    }
+  }
+  const dailyDecks = await readDailyStudyDecks(db, memorizedPages);
+  const nowIso = new Date().toISOString();
+  const dueCutoff = reviewDueCutoff();
 
   return Promise.all(decks.map(async (base) => {
     const deck = { ...base, daily: dailyDecks?.has(base.deckId) ?? true };
     try {
       if (deck.isSmartDeck) {
-        const stats = await getSmartDeckStats(db, deck.deckId as SmartDeckId);
+        const smartId = deck.deckId as SmartDeckId;
+        const stats = await getSmartDeckStats(db, smartId, filters?.get(smartId), {
+          liveIds,
+          memorizedPages,
+          deckRows: rowsByDeck ? (rowsByDeck.get(smartId) ?? []) : undefined,
+          skipRetentionMigration: true,
+        });
         const newCount = Math.max(0, Math.min(stats.total, stats.newCount));
         return {
           ...deck,
@@ -71,6 +128,28 @@ export async function getDefaultDeckProgress(db: AppDatabase): Promise<DefaultDe
           newCount,
           startedCount: Math.max(0, stats.total - newCount),
           dueCount: Math.max(0, Math.min(stats.total, stats.due)),
+        };
+      }
+
+      if (rowsByDeck) {
+        const deckRows = rowsByDeck.get(deck.deckId) ?? [];
+        const total = deckRows.length;
+        let rawNewCount = 0;
+        let rawDueCount = 0;
+        for (let i = 0; i < deckRows.length; i += 1) {
+          const row = deckRows[i];
+          const reviewable = !row.suspended_at && (!row.buried_until || row.buried_until <= nowIso);
+          if (!reviewable) continue;
+          if (row.state === 0) rawNewCount += 1;
+          if (row.due <= dueCutoff) rawDueCount += 1;
+        }
+        const newCount = Math.max(0, Math.min(total, rawNewCount));
+        return {
+          ...deck,
+          total,
+          newCount,
+          startedCount: Math.max(0, total - newCount),
+          dueCount: Math.max(0, Math.min(total, rawDueCount)),
         };
       }
 
@@ -160,13 +239,7 @@ async function attachSurahNames(
 ): Promise<ProfileSurahProgress[]> {
   if (rows.length === 0) return [];
 
-  const surahNums = rows.map((row) => row.surah);
-  const placeholders = surahNums.map(() => "?").join(",");
-  const nameRows = await db.getAllAsync<{ number: number; name_arabic: string; name_english: string }>(
-    `SELECT number, name_arabic, name_english FROM surahs WHERE number IN (${placeholders})`,
-    surahNums
-  );
-  const nameMap = new Map(nameRows.map((row) => [row.number, row]));
+  const nameMap = await loadSurahNameMap(db);
 
   return rows.map((row) => ({
     surah: row.surah,

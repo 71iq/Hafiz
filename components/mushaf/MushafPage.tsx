@@ -218,7 +218,18 @@ function buildPageGlyphs(ayahs: AyahData[]): PageGlyph[] {
 }
 
 export function splitGlyphs(text: string | undefined): string[] {
-  return text?.split(/\s+/).filter(Boolean) ?? [];
+  if (!text) return [];
+  const out: string[] = [];
+  const len = text.length;
+  let i = 0;
+  while (i < len) {
+    while (i < len && isAsciiSpace(text.charCodeAt(i))) i += 1;
+    if (i >= len) break;
+    const start = i;
+    while (i < len && !isAsciiSpace(text.charCodeAt(i))) i += 1;
+    out.push(text.slice(start, i));
+  }
+  return out;
 }
 
 export function flattenPageWords(lineWords: PageWordsByLine): string[] {
@@ -347,6 +358,183 @@ export function matchPageWordsAndLineNumbers(
 function glyphsMatchCanonical(pageWordGlyphs: string[], pageGlyphs: PageGlyph[]): boolean {
   return pageWordGlyphs.length === pageGlyphs.length &&
     pageWordGlyphs.every((glyph, index) => glyph === pageGlyphs[index]?.glyph);
+}
+
+export type PreparedPageLayout =
+  | Readonly<{
+      usePageWords: false;
+      lastAyahLineNumber: number | null;
+      structuralLinesByNumber: Map<number, PageLineLayout[]>;
+    }>
+  | Readonly<{
+      usePageWords: true;
+      lastAyahLineNumber: number | null;
+      structuralLinesByNumber: Map<number, PageLineLayout[]>;
+      pageWordEntries: ReadonlyArray<{
+        lineNumber: number;
+        structural: PageLineLayout[];
+        words: string[];
+        lineStartIndex: number;
+        centered: boolean;
+      }>;
+    }>;
+
+export type PreparedMushafPage = Readonly<{
+  pageGlyphs: PageGlyph[];
+  ayahIndexByKey: Map<string, number>;
+  needsSurahNameFont: boolean;
+  preparedLayout: PreparedPageLayout | null;
+}>;
+
+type MushafPageCacheEntry = Readonly<{
+  ayahs: readonly AyahData[];
+  lineLayout: readonly PageLineLayout[] | undefined;
+  lineWords: PageWordsByLine | null;
+  pageUsesPageWords: boolean | undefined;
+  precomputedPageWordLineNumbers: readonly number[] | undefined;
+  result: PreparedMushafPage;
+}>;
+
+const EMPTY_LINE_WORDS: PageWordsByLine = {};
+const MAX_PREPARED_MUSHAF_PAGES = 32;
+const preparedMushafPageCache = new Map<number, MushafPageCacheEntry>();
+
+/**
+ * Prepare glyphs, ayah indices, and line layout for a Mushaf page with a bounded 32-page LRU
+ * cache keyed by `(pageNumber)` and validated by reference equality of all inputs so flipping
+ * `N -> N+1 -> N` or scrolling across adjacent pages avoids recomputation with zero staleness.
+ */
+export function prepareMushafPageData(
+  pageNumber: number,
+  ayahs: AyahData[],
+  lineLayout: PageLineLayout[] | undefined,
+  lineWords: PageWordsByLine | null,
+  pageUsesPageWords: boolean | undefined,
+  precomputedPageWordLineNumbers: number[] | undefined,
+): PreparedMushafPage {
+  const cached = preparedMushafPageCache.get(pageNumber);
+  if (
+    cached &&
+    cached.ayahs === ayahs &&
+    cached.lineLayout === lineLayout &&
+    cached.lineWords === lineWords &&
+    cached.pageUsesPageWords === pageUsesPageWords &&
+    cached.precomputedPageWordLineNumbers === precomputedPageWordLineNumbers
+  ) {
+    // Refresh LRU position.
+    preparedMushafPageCache.delete(pageNumber);
+    preparedMushafPageCache.set(pageNumber, cached);
+    return cached.result;
+  }
+
+  const pageGlyphs = buildPageGlyphs(ayahs);
+  const ayahIndexByKey = new Map<string, number>();
+  for (let i = 0; i < pageGlyphs.length; i += 1) {
+    const id = pageGlyphs[i].identity;
+    const key = `${id.surah}:${id.ayah}`;
+    if (!ayahIndexByKey.has(key)) ayahIndexByKey.set(key, ayahIndexByKey.size);
+  }
+
+  let needsSurahNameFont = false;
+  let preparedLayout: PreparedPageLayout | null = null;
+  if (lineLayout && lineLayout.length > 0) {
+    let lastAyahLineNumber: number | null = null;
+    const structuralLinesByNumber = new Map<number, PageLineLayout[]>();
+    const ayahLineByNumber = new Map<number, PageLineLayout>();
+    for (let i = 0; i < lineLayout.length; i += 1) {
+      const line = lineLayout[i];
+      if (line.line_type === "ayah") {
+        lastAyahLineNumber = line.line_number;
+        ayahLineByNumber.set(line.line_number, line);
+      } else {
+        if (line.line_type === "surah_name" || line.line_type === "basmallah") {
+          needsSurahNameFont = true;
+        }
+        let list = structuralLinesByNumber.get(line.line_number);
+        if (!list) {
+          list = [];
+          structuralLinesByNumber.set(line.line_number, list);
+        }
+        list.push(line);
+      }
+    }
+
+    let usePageWords = false;
+    let orderedPageWordLineNumbers: number[] = [];
+    if (lineWords !== null) {
+      if (pageUsesPageWords && precomputedPageWordLineNumbers) {
+        usePageWords = true;
+        orderedPageWordLineNumbers = precomputedPageWordLineNumbers;
+      } else {
+        const matched = matchPageWordsAndLineNumbers(ayahs, lineWords);
+        if (matched !== null) {
+          usePageWords = true;
+          orderedPageWordLineNumbers = matched;
+        } else {
+          const pageWordGlyphs = flattenPageWords(lineWords);
+          usePageWords = glyphsMatchCanonical(pageWordGlyphs, pageGlyphs);
+          if (usePageWords) {
+            orderedPageWordLineNumbers = pageWordLineNumbers(lineWords);
+          }
+        }
+      }
+    }
+
+    if (!usePageWords) {
+      preparedLayout = {
+        usePageWords: false,
+        lastAyahLineNumber,
+        structuralLinesByNumber,
+      };
+    } else {
+      const lineNumberSet = new Set<number>(orderedPageWordLineNumbers);
+      for (let i = 0; i < lineLayout.length; i += 1) lineNumberSet.add(lineLayout[i].line_number);
+      const orderedLineNumbers = Array.from(lineNumberSet).sort((a, b) => a - b);
+      const pageWordEntries: Array<{
+        lineNumber: number;
+        structural: PageLineLayout[];
+        words: string[];
+        lineStartIndex: number;
+        centered: boolean;
+      }> = new Array(orderedLineNumbers.length);
+      let wordIndex = 0;
+      for (let i = 0; i < orderedLineNumbers.length; i += 1) {
+        const lineNumber = orderedLineNumbers[i];
+        const structural = structuralLinesByNumber.get(lineNumber) ?? [];
+        const words = splitGlyphs(lineWords![String(lineNumber)]);
+        const lineStartIndex = wordIndex;
+        wordIndex += words.length;
+        const centered = ayahLineByNumber.get(lineNumber)?.is_centered === 1;
+        pageWordEntries[i] = { lineNumber, structural, words, lineStartIndex, centered };
+      }
+      preparedLayout = {
+        usePageWords: true,
+        lastAyahLineNumber,
+        structuralLinesByNumber,
+        pageWordEntries,
+      };
+    }
+  }
+
+  const result: PreparedMushafPage = {
+    pageGlyphs,
+    ayahIndexByKey,
+    needsSurahNameFont,
+    preparedLayout,
+  };
+  if (preparedMushafPageCache.size >= MAX_PREPARED_MUSHAF_PAGES) {
+    const oldest = preparedMushafPageCache.keys().next().value;
+    if (oldest !== undefined) preparedMushafPageCache.delete(oldest);
+  }
+  preparedMushafPageCache.set(pageNumber, {
+    ayahs,
+    lineLayout,
+    lineWords,
+    pageUsesPageWords,
+    precomputedPageWordLineNumbers,
+    result,
+  });
+  return result;
 }
 
 function selectionForPage(selection: Selection | null, ayahs: readonly AyahData[]): Selection | null {
@@ -533,27 +721,21 @@ function MushafPageContent({
     };
   }, [pageNumber, quranFontStyle, fontLoadAttempt]);
 
-  const pageGlyphs = useMemo(
-    () => buildPageGlyphs(ayahs),
-    [ayahs],
-  );
-
-  const needsSurahNameFont = useMemo(
+  const currentLineWords = wordsLoaded ? ((pageWordsData ?? [])[pageNumber - 1] ?? EMPTY_LINE_WORDS) : null;
+  const { pageGlyphs, ayahIndexByKey, needsSurahNameFont, preparedLayout } = useMemo(
     () =>
-      lineLayout?.some((line) => line.line_type === "surah_name" || line.line_type === "basmallah") ?? false,
-    [lineLayout],
+      prepareMushafPageData(
+        pageNumber,
+        ayahs,
+        lineLayout,
+        currentLineWords,
+        pageUsesPageWords,
+        precomputedPageWordLineNumbers,
+      ),
+    [ayahs, currentLineWords, lineLayout, pageNumber, pageUsesPageWords, precomputedPageWordLineNumbers],
   );
 
   const surahNameFontReady = useSurahNameFont(needsSurahNameFont);
-
-  const ayahIndexByKey = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const token of pageGlyphs) {
-      const key = `${token.identity.surah}:${token.identity.ayah}`;
-      if (!map.has(key)) map.set(key, map.size);
-    }
-    return map;
-  }, [pageGlyphs]);
 
   const isHifzWordHidden = useCallback(
     ({ surah, ayah, wordPos }: Pick<WordIdentity, "surah" | "ayah" | "wordPos">) => {
@@ -605,73 +787,6 @@ function MushafPageContent({
     selectAyah(surah, ayah);
   }, [selectAyah]);
 
-  const hasLineLayout = Boolean(lineLayout && lineLayout.length > 0);
-  const preparedLayout = useMemo(() => {
-    if (!hasLineLayout || !lineLayout) return null;
-    const lineWords = (pageWordsData ?? [])[pageNumber - 1] ?? {};
-    let usePageWords = false;
-    let orderedPageWordLineNumbers: number[] = [];
-    if (wordsLoaded) {
-      if (pageUsesPageWords && precomputedPageWordLineNumbers) {
-        usePageWords = true;
-        orderedPageWordLineNumbers = precomputedPageWordLineNumbers;
-      } else {
-        const pageWordGlyphs = flattenPageWords(lineWords);
-        usePageWords = glyphsMatchCanonical(pageWordGlyphs, pageGlyphs);
-        if (usePageWords) {
-          orderedPageWordLineNumbers = pageWordLineNumbers(lineWords);
-        }
-      }
-    }
-    let lastAyahLineNumber: number | null = null;
-    const structuralLinesByNumber = new Map<number, PageLineLayout[]>();
-    const ayahLineByNumber = new Map<number, PageLineLayout>();
-    for (const line of lineLayout) {
-      if (line.line_type === "ayah") {
-        lastAyahLineNumber = line.line_number;
-        ayahLineByNumber.set(line.line_number, line);
-      } else {
-        let list = structuralLinesByNumber.get(line.line_number);
-        if (!list) {
-          list = [];
-          structuralLinesByNumber.set(line.line_number, list);
-        }
-        list.push(line);
-      }
-    }
-    if (!usePageWords) {
-      return {
-        usePageWords: false as const,
-        lastAyahLineNumber,
-        structuralLinesByNumber,
-      };
-    }
-    const lineNumberSet = new Set<number>(orderedPageWordLineNumbers);
-    for (const line of lineLayout) lineNumberSet.add(line.line_number);
-    const orderedLineNumbers = Array.from(lineNumberSet).sort((a, b) => a - b);
-    const pageWordEntries: Array<{
-      lineNumber: number;
-      structural: PageLineLayout[];
-      words: string[];
-      lineStartIndex: number;
-      centered: boolean;
-    }> = [];
-    let wordIndex = 0;
-    for (const lineNumber of orderedLineNumbers) {
-      const structural = structuralLinesByNumber.get(lineNumber) ?? [];
-      const words = splitGlyphs(lineWords[String(lineNumber)]);
-      const lineStartIndex = wordIndex;
-      wordIndex += words.length;
-      const centered = ayahLineByNumber.get(lineNumber)?.is_centered === 1;
-      pageWordEntries.push({ lineNumber, structural, words, lineStartIndex, centered });
-    }
-    return {
-      usePageWords: true as const,
-      lastAyahLineNumber,
-      structuralLinesByNumber,
-      pageWordEntries,
-    };
-  }, [hasLineLayout, lineLayout, pageGlyphs, pageNumber, pageUsesPageWords, precomputedPageWordLineNumbers, wordsLoaded]);
   const maxContentWidth = Math.max(0, width - sidePadding * 2);
   const lineWidthScale = mushafLineWidthScale(quranFontStyle);
   const contentWidth = Math.max(0, Math.min(lineWidth ?? fontSize * lineWidthScale, maxContentWidth));

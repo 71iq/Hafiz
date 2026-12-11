@@ -14,6 +14,7 @@ import {
   type NativeSyntheticEvent,
 } from "react-native";
 import { useDatabase } from "@/lib/database/provider";
+import { loadJuzMap, loadPageMap, loadSurahs } from "@/lib/database/quran-metadata";
 import {
   DEFAULT_FONT_SIZE_INDEX,
   FONT_SIZE_LINE_HEIGHTS,
@@ -457,21 +458,15 @@ export function PageMushaf({
     async function loadData() {
       try {
         const [pages, ayahs, surahs, pageLines, juzRanges, pageWords] = await Promise.all([
-          db.getAllAsync<PageRow>(
-            "SELECT page, surah_start, ayah_start, surah_end, ayah_end FROM page_map ORDER BY page"
-          ),
+          loadPageMap(db),
           db.getAllAsync<AyahRow>(
             "SELECT surah, ayah, text_qcf2, text_uthmani, v2_page FROM quran_text ORDER BY surah, ayah"
           ),
-          db.getAllAsync<SurahRow>(
-            "SELECT number, name_arabic, name_english, ayah_count, revelation_type FROM surahs ORDER BY number"
-          ),
+          loadSurahs(db),
           db.getAllAsync<PageLineRow>(
             "SELECT page_number, line_number, line_type, is_centered, first_word_id, last_word_id, surah_number FROM page_lines ORDER BY page_number, line_number"
           ),
-          db.getAllAsync<JuzRangeRow>(
-            "SELECT juz, surah, ayah_start, ayah_end FROM juz_map ORDER BY juz, surah, ayah_start"
-          ),
+          loadJuzMap(db),
           loadPageWordsData().catch((e) => {
             console.warn("[PageMushaf] failed to load page words:", e);
             return null;
@@ -483,8 +478,8 @@ export function PageMushaf({
           map.set(s.number, s);
         }
         setSurahMap(map);
-        setPageRows(pages);
-        setJuzRangeRows(juzRanges);
+        setPageRows(pages as PageRow[]);
+        setJuzRangeRows(juzRanges as JuzRangeRow[]);
 
         // Group page lines by page number and compute globalWordOffset per page
         const lineLookup = new Map<number, PageLineLayout[]>();
@@ -514,7 +509,7 @@ export function PageMushaf({
           }
         }
 
-        const data = buildPageData(pages, ayahs, lineLookup, offsetLookup, pageWords);
+        const data = buildPageData(pages as PageRow[], ayahs, lineLookup, offsetLookup, pageWords);
         setPageData(data);
       } catch (err) {
         console.error("[PageMushaf] Failed to load data:", err);

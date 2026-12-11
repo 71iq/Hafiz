@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { View, Text, Pressable, Platform } from "react-native";
 import { Button } from "@/components/ui/Button";
 import { useDatabase } from "@/lib/database/provider";
+import { loadSurahNames } from "@/lib/database/quran-metadata";
 import { useWordInteraction } from "@/lib/word/context";
 import {
   countRootOccurrences,
@@ -39,9 +40,7 @@ export function OccurrencesTab({ surah, ayah, wordPos }: Props) {
 
   useEffect(() => {
     let cancelled = false;
-    db.getAllAsync<{ number: number; name_arabic: string; name_english: string }>(
-      "SELECT number, name_arabic, name_english FROM surahs"
-    )
+    loadSurahNames(db)
       .then((rows) => {
         if (!cancelled) setSurahNames(new Map(rows.map((row) => [row.number, { ar: row.name_arabic, en: row.name_english }])));
       })

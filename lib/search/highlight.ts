@@ -14,6 +14,53 @@ export function stripSearchDiacritics(text: string): string {
   return stripArabicDiacritics(text);
 }
 
+type StrippedIndex = Readonly<{
+  stripped: string;
+  positions: Int32Array | null;
+}>;
+
+const MAX_STRIPPED_CACHE = 128;
+const strippedIndexCache = new Map<string, StrippedIndex>();
+
+function getStrippedIndex(original: string): StrippedIndex {
+  const hit = strippedIndexCache.get(original);
+  if (hit) return hit;
+
+  const len = original.length;
+  let stripped = "";
+  let runStart = 0;
+  let positions: Int32Array | null = null;
+  let outLen = 0;
+
+  for (let i = 0; i < len; i += 1) {
+    if (isArabicDiacriticCode(original.charCodeAt(i))) {
+      if (positions === null) {
+        positions = new Int32Array(len);
+        for (let k = 0; k < i; k += 1) positions[k] = k;
+        outLen = i;
+      }
+      if (i > runStart) stripped += original.slice(runStart, i);
+      runStart = i + 1;
+      continue;
+    }
+    if (positions !== null) positions[outLen++] = i;
+  }
+
+  let entry: StrippedIndex;
+  if (positions === null) {
+    entry = { stripped: original, positions: null };
+  } else {
+    if (runStart < len) stripped += original.slice(runStart);
+    entry = { stripped, positions: positions.subarray(0, outLen) };
+  }
+  if (strippedIndexCache.size >= MAX_STRIPPED_CACHE) {
+    const oldest = strippedIndexCache.keys().next().value;
+    if (oldest !== undefined) strippedIndexCache.delete(oldest);
+  }
+  strippedIndexCache.set(original, entry);
+  return entry;
+}
+
 /**
  * Every non-overlapping match of `term` in `original`, ignoring Arabic diacritics on both sides.
  * A match keeps the marks that follow its last letter, so the highlight covers whole letters.
@@ -21,29 +68,16 @@ export function stripSearchDiacritics(text: string): string {
 export function arabicMatchRanges(original: string, term: string): MatchRange[] {
   const needle = stripArabicDiacritics(term.trim());
   if (!needle) return [];
+  const { stripped, positions } = getStrippedIndex(original);
   const len = original.length;
-  const positions: number[] = [];
-  let stripped = "";
-  let runStart = 0;
-  for (let i = 0; i < len; i++) {
-    if (isArabicDiacriticCode(original.charCodeAt(i))) {
-      if (i > runStart) stripped += original.slice(runStart, i);
-      runStart = i + 1;
-      continue;
-    }
-    positions.push(i);
-  }
-  if (runStart === 0) stripped = original;
-  else if (runStart < len) stripped += original.slice(runStart);
-
   const ranges: MatchRange[] = [];
   const needleLen = needle.length;
   let from = 0;
   for (;;) {
     const index = stripped.indexOf(needle, from);
     if (index < 0) break;
-    const start = positions[index];
-    let end = positions[index + needleLen - 1] + 1;
+    const start = positions ? positions[index] : index;
+    let end = (positions ? positions[index + needleLen - 1] : index + needleLen - 1) + 1;
     while (end < len && isArabicDiacriticCode(original.charCodeAt(end))) end++;
     ranges.push([start, end]);
     from = index + needleLen;

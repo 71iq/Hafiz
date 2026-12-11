@@ -8,6 +8,7 @@ import { ReviewSettingInfoSheet } from "@/components/flashcards/ReviewSettingInf
 import { InlineMessage, LoadErrorRow, SchedulerOptionsPanel } from "@/components/flashcards/DeckReviewSettingsSheet";
 import { OverlayBody, OverlayFooter, OverlayHeader, ResponsiveSheet } from "@/components/ui/ResponsiveOverlay";
 import { useDatabase } from "@/lib/database/provider";
+import { loadJuzMap, loadSurahs } from "@/lib/database/quran-metadata";
 import { interpolate, useStrings } from "@/lib/i18n/useStrings";
 import type { UIStrings } from "@/lib/i18n/strings";
 import { formatAyahs, formatNumber } from "@/lib/i18n/count";
@@ -116,19 +117,20 @@ export function SmartDeckFilterSheet({ visible, deckId, onClose, onSaved }: Prop
     setRangeTarget(null);
     if (!visible || !deckId) return;
     Promise.all([
-      db.getAllAsync<ScopeSurah>("SELECT number, name_arabic, name_english, ayah_count FROM surahs ORDER BY number"),
-      db.getAllAsync<JuzMapRow>("SELECT juz, surah, ayah_start, ayah_end FROM juz_map ORDER BY juz, surah, ayah_start"),
+      loadSurahs(db),
+      loadJuzMap(db),
       readSmartDeckFilter(db, deckId),
       readDeckReviewSettings(db, deckId),
     ])
       .then(([rows, juzRows, filter, settings]) => {
         if (visit.current !== request) return;
-        setSurahs(rows);
-        setJuzMap(juzRows);
+        const surahList: ScopeSurah[] = [...rows];
+        setSurahs(surahList);
+        setJuzMap([...juzRows]);
         setFilterType(filter.type);
         setSelectedSurahs(new Set(filter.type === "surah" ? filter.surahs : []));
         setSelectedJuz(new Set(filter.type === "juz" ? filter.juzNumbers : []));
-        setSelectedSurahRanges(filter.type === "surah" ? initialRangeState(rows, filter.surahs, filter.ranges) : {});
+        setSelectedSurahRanges(filter.type === "surah" ? initialRangeState(surahList, filter.surahs, filter.ranges) : {});
         setDraft(schedulerDraftFromSettings(settings, rtl.current));
         setLoaded({ deckId, filter, settings });
       })

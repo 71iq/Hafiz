@@ -3,6 +3,7 @@ import type { AppDatabase } from "@/lib/database/types";
 import { diffDays } from "@/lib/habit/dates";
 import { loadHabitOverview } from "@/lib/habit/queries";
 import { countSecondLooks, hasMemorizeTarget } from "@/lib/hifz/memorize";
+import { readMemorizedPageNumbers } from "@/lib/hifz/memorized-ayahs";
 import { loadTodayWird, newMemorizationOpen } from "@/lib/hifz/pages";
 import { readHifzPlan } from "@/lib/hifz/plan";
 import { countDueRemediation } from "@/lib/hifz/remediation";
@@ -54,15 +55,21 @@ export async function loadStudyState(db: AppDatabase, now = new Date()): Promise
     // Without a plan the daily decks still hold today's cards, and the full wird still waits for them.
     if (!plan)
       return { step: { kind: "home", reason: "no_plan" }, queue: await buildDailyQueue(db, now), ...NO_PLAN_WORK };
-    const [wird, remediationDue, habit, looks] = await Promise.all([
+    const [wird, remediationDue, habit, looks, memorizedPages] = await Promise.all([
       loadTodayWird(db, now, plan),
       countDueRemediation(db, now),
       loadHabitOverview(db, { now }),
       countSecondLooks(db, now).catch(() => ({ due: 0 })),
+      readMemorizedPageNumbers(db),
     ]);
-    const queue = await buildDailyQueue(db, now, { habit: habit.settings, plan });
+    const queuePromise = buildDailyQueue(db, now, { habit: habit.settings, plan, memorizedPages });
+    const needMemorizeCheck = Boolean(wird && newMemorizationOpen(wird) && !wird.memorizeDoneToday);
+    const [queue, hasTarget] = await Promise.all([
+      queuePromise,
+      needMemorizeCheck ? hasMemorizeTarget(db, plan) : Promise.resolve(false),
+    ]);
     if (!wird) return { step: { kind: "home", reason: "no_plan" }, queue, ...NO_PLAN_WORK, remediationDue };
-    const memorizeOpen = newMemorizationOpen(wird) && !wird.memorizeDoneToday && (await hasMemorizeTarget(db, plan));
+    const memorizeOpen = needMemorizeCheck && hasTarget;
     const secondLooksDue = looks.due;
     const planLeft =
       wird.todo.length +

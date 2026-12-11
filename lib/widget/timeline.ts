@@ -6,14 +6,14 @@ import {
 } from "@/lib/engagement/clock";
 import { eagerStartOf, realDeadline } from "@/lib/engagement/deadline";
 import { eveningKind, kindHolds, type EveningHistory, type EveningKind } from "@/lib/engagement/evening";
-import { deriveFacts, type EngagementFacts } from "@/lib/engagement/facts";
+import { deriveFacts, isWirdDay, summarizeFactsHistory, type EngagementFacts } from "@/lib/engagement/facts";
 import { monthGoalFact, type MonthGoalLookup } from "@/lib/engagement/month";
 import { datedHistory, dayInstant, type DatedUse, type LineUse } from "@/lib/engagement/select";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
 import { minimumOn, type LighterStart } from "@/lib/habit/minimum";
 import { isRestDay } from "@/lib/habit/rest-days";
 import { DEFAULT_HABIT_RULES } from "@/lib/habit/rules-date";
-import { lifetimeWirdDays, toDayMap } from "@/lib/habit/streak";
+import type { DayMap } from "@/lib/habit/streak";
 import { createHabitProjector, type HabitProjectionInput } from "@/lib/notifications/habit-projection";
 import type { PrayerName } from "@/lib/prayer/times";
 import {
@@ -271,6 +271,12 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
 
   const rules = input.habit.rules ?? DEFAULT_HABIT_RULES;
   const projector = createHabitProjector({ habit: input.habit, clock, prayers: clockInput.prayers }, today);
+  const earlierHistory = summarizeFactsHistory(
+    projector.earlierSettledDays,
+    projector.windowCut,
+    rules,
+    projector.earlierSettledMap,
+  );
   const showStreak = input.showStreak !== false;
   const profile = input.profile ?? "self";
   const minimum = input.minimum ?? { pages: 1, minutes: 5 };
@@ -282,11 +288,18 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
     const cached = factsCache.get(key);
     if (cached) return cached;
     const projection = projector(date, at);
-    const settled = projector.settledDays(date, at);
+    const windowDays = projector.windowDays(date, at);
+    const settled = windowDays !== null ? [] : projector.settledDays(date, at);
     const month =
-      input.monthGoal?.(settled, date, projection.snapshot.streak.makeUpPending ? addDays(date, -1) : null) ?? null;
+      input.monthGoal?.(
+        windowDays !== null ? projection.days : settled,
+        date,
+        projection.snapshot.streak.makeUpPending ? addDays(date, -1) : null,
+      ) ?? null;
     const facts: EngagementFacts = deriveFacts({
       days: settled,
+      earlierHistory: windowDays !== null ? earlierHistory : undefined,
+      windowDays: windowDays ?? undefined,
       monthGoal: monthGoalFact(month),
       snapshot: projection.snapshot,
       grace: projection.grace,
@@ -331,13 +344,25 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
     return { projection, facts, times, evening, deadline, month };
   };
 
-  // Lifetime reads the stored days: the projection summarizes older history and adds no wird days.
-  const storedDays = toDayMap(input.habit.days);
+  // Lifetime reads the stored days: reuse the projector's storedDays map and binary-search sorted wird dates.
+  const storedDays: DayMap = projector.storedDays;
+  const sortedWirdDates: LocalDate[] = [];
+  for (const [d, day] of storedDays) {
+    if (isWirdDay(day)) sortedWirdDates.push(d);
+  }
+  sortedWirdDates.sort();
   const lifetimeCache = new Map<LocalDate, number>();
   const lifetimeThrough = (date: LocalDate): number => {
     let count = lifetimeCache.get(date);
     if (count === undefined) {
-      count = lifetimeWirdDays(storedDays, date);
+      let lo = 0;
+      let hi = sortedWirdDates.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (sortedWirdDates[mid] <= date) lo = mid + 1;
+        else hi = mid;
+      }
+      count = lo;
       lifetimeCache.set(date, count);
     }
     return count;
@@ -395,12 +420,22 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
   // 4.3 budget: a day over 8 entries first drops the changes nobody sees at a glance (the sky,
   // Zayt's still, the spoken note), each held until the day's next kept change.
   const compact: Built[] = [];
-  for (const date of [...new Set(built.map((item) => item.date))]) {
-    let day = built.filter((item) => item.date === date);
-    for (let index = day.length - 1; day.length > WIDGET_MAX_DAY_ENTRIES && index > 0; index -= 1) {
-      if (onlyCosmetic(day[index - 1].content, day[index].content)) day = day.filter((_, at) => at !== index);
+  const byDay = new Map<LocalDate, Built[]>();
+  for (let i = 0; i < built.length; i += 1) {
+    const item = built[i];
+    let group = byDay.get(item.date);
+    if (!group) {
+      group = [];
+      byDay.set(item.date, group);
     }
-    for (const item of day) {
+    group.push(item);
+  }
+  for (const day of byDay.values()) {
+    for (let index = day.length - 1; day.length > WIDGET_MAX_DAY_ENTRIES && index > 0; index -= 1) {
+      if (onlyCosmetic(day[index - 1].content, day[index].content)) day.splice(index, 1);
+    }
+    for (let i = 0; i < day.length; i += 1) {
+      const item = day[i];
       if (compact.length > 0 && sameContent(compact[compact.length - 1].content, item.content)) continue;
       compact.push(item);
     }

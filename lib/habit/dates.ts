@@ -88,14 +88,20 @@ export function startOfWeek(date: LocalDate, weekStart: number): LocalDate {
 /** The device's local date for an instant. */
 export function localDateOf(at: Date): LocalDate {
   const year = at.getFullYear();
-  const month = String(at.getMonth() + 1).padStart(2, "0");
-  const day = String(at.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+  const month = at.getMonth() + 1;
+  const day = at.getDate();
+  return `${year}-${month < 10 ? `0${month}` : month}-${day < 10 ? `0${day}` : day}`;
 }
 
 /** The instant of a wall-clock time on a local date in the device's zone. */
 export function atLocalTime(date: LocalDate, minutesOfDay: number): Date {
-  const [year, month, day] = date.split("-").map(Number);
+  const year =
+    (date.charCodeAt(0) - 48) * 1000 +
+    (date.charCodeAt(1) - 48) * 100 +
+    (date.charCodeAt(2) - 48) * 10 +
+    (date.charCodeAt(3) - 48);
+  const month = (date.charCodeAt(5) - 48) * 10 + (date.charCodeAt(6) - 48);
+  const day = (date.charCodeAt(8) - 48) * 10 + (date.charCodeAt(9) - 48);
   return new Date(year, month - 1, day, Math.floor(minutesOfDay / 60), minutesOfDay % 60, 0, 0);
 }
 

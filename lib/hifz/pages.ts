@@ -20,6 +20,27 @@ const T_NEW_KEY = "hifz_t_new";
 export const T_REV_KEY = "hifz_t_rev";
 
 const retrievabilityScheduler = fsrs();
+const FSRS_DECAY = -retrievabilityScheduler.parameters.w[20];
+const FSRS_FACTOR = Math.round((Math.exp(Math.pow(FSRS_DECAY, -1) * Math.log(0.9)) - 1) * 1e8) / 1e8;
+const DAY_MS = 86_400_000;
+
+/**
+ * Exact FSRS forgetting-curve retrievability matching `fsrs().get_retrievability(card, now, false)`
+ * without allocating Date objects, cloning 10-field card payloads, or reading Proxy parameters.
+ */
+export function retrievabilityFromFields(
+  state: number,
+  stability: number,
+  lastReviewMs: number,
+  nowMs: number,
+): number | null {
+  if (!Number.isFinite(lastReviewMs) || !Number.isFinite(nowMs)) return null;
+  if (state === State.New) return 0;
+  const elapsedDays = Math.max(Math.floor((nowMs - lastReviewMs) / DAY_MS), 0);
+  const s = Math.round(stability * 1e8) / 1e8;
+  const r = Math.pow(1 + (FSRS_FACTOR * elapsedDays) / s, FSRS_DECAY);
+  return Math.round(r * 1e8) / 1e8;
+}
 
 export type PageCard = Readonly<{
   row: StudyCardRow;
@@ -219,28 +240,9 @@ export async function loadPageCards(db: DatabaseExecutor, { today, plan }: { tod
   return cards;
 }
 
-function retrievability(row: StudyCardRow, now: Date): number | null {
+function retrievability(row: StudyCardRow, nowMs: number): number | null {
   if (!row.last_review) return null;
-  try {
-    return retrievabilityScheduler.get_retrievability(
-      {
-        due: new Date(row.due),
-        stability: row.stability,
-        difficulty: row.difficulty,
-        elapsed_days: row.elapsed_days,
-        scheduled_days: row.scheduled_days,
-        learning_steps: row.learning_steps,
-        reps: row.reps,
-        lapses: row.lapses,
-        state: row.state,
-        last_review: new Date(row.last_review),
-      },
-      now,
-      false,
-    );
-  } catch {
-    return null;
-  }
+  return retrievabilityFromFields(row.state, row.stability, Date.parse(row.last_review), nowMs);
 }
 
 /**
@@ -258,19 +260,33 @@ export function isMemorized(card: PageCard): boolean {
 }
 
 export function toPlanPage(card: PageCard, today: LocalDate, now: Date): PlanPage {
-  const before = card.history.grades.filter((grade) => grade.date < today);
+  const grades = card.history.grades;
+  // Grades are chronologically sorted; scan backward in O(1) instead of filtering/allocating.
+  let lastBeforeToday: LocalDate | null = null;
+  let reviewedToday = false;
+  for (let i = grades.length - 1; i >= 0; i -= 1) {
+    const d = grades[i].date;
+    if (d === today) {
+      reviewedToday = true;
+    } else if (d < today) {
+      lastBeforeToday = d;
+      break;
+    }
+  }
   // UNIT-02: a page made from its reviewed ayah cards was last reviewed with them, so its long-term floor
   // counts from that date instead of treating it as never reviewed.
   const ayahReviewed =
-    before.length === 0 && card.history.fromAyahReviews && card.row.last_review ? localDateOf(new Date(card.row.last_review)) : null;
+    lastBeforeToday === null && card.history.fromAyahReviews && card.row.last_review
+      ? localDateOf(new Date(card.row.last_review))
+      : null;
   return {
     cardId: card.row.id,
     page: card.page,
     tier: card.tier,
-    lastReviewDate: before.length > 0 ? before[before.length - 1].date : ayahReviewed && ayahReviewed <= today ? ayahReviewed : null,
-    reviewedToday: card.history.grades.some((grade) => grade.date === today),
+    lastReviewDate: lastBeforeToday !== null ? lastBeforeToday : ayahReviewed && ayahReviewed <= today ? ayahReviewed : null,
+    reviewedToday,
     dueDate: localDateOf(new Date(card.row.due)),
-    retrievability: retrievability(card.row, now),
+    retrievability: retrievability(card.row, now.getTime()),
   };
 }
 

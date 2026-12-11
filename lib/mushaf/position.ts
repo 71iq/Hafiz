@@ -1,3 +1,9 @@
+import {
+  loadHizbMap,
+  loadJuzMap,
+  loadPageMap,
+  loadSurahNames,
+} from "@/lib/database/quran-metadata";
 import type { DatabaseExecutor } from "@/lib/database/types";
 
 type JuzRow = {
@@ -37,23 +43,16 @@ export type MushafIndex = {
   pageByNumber: Map<number, PageRow>;
 };
 
-let cachedIndex: MushafIndex | null = null;
+const cachedIndexByDb = new WeakMap<DatabaseExecutor, MushafIndex>();
 
 export async function loadMushafIndex(db: DatabaseExecutor): Promise<MushafIndex> {
-  if (cachedIndex) return cachedIndex;
+  const existing = cachedIndexByDb.get(db);
+  if (existing) return existing;
   const [juzRows, hizbRows, surahs, pages] = await Promise.all([
-    db.getAllAsync<JuzRow>(
-      "SELECT juz, surah, ayah_start, ayah_end FROM juz_map ORDER BY juz, surah, ayah_start"
-    ),
-    db.getAllAsync<HizbRow>(
-      "SELECT hizb, surah_start, ayah_start, surah_end, ayah_end FROM hizb_map ORDER BY hizb"
-    ),
-    db.getAllAsync<SurahMeta>(
-      "SELECT number, name_arabic, name_english FROM surahs ORDER BY number"
-    ),
-    db.getAllAsync<PageRow>(
-      "SELECT page, surah_start, ayah_start, surah_end, ayah_end FROM page_map ORDER BY page"
-    ),
+    loadJuzMap(db),
+    loadHizbMap(db),
+    loadSurahNames(db),
+    loadPageMap(db),
   ]);
 
   const surahByNumber = new Map<number, SurahMeta>();
@@ -62,8 +61,17 @@ export async function loadMushafIndex(db: DatabaseExecutor): Promise<MushafIndex
   const pageByNumber = new Map<number, PageRow>();
   for (const p of pages) pageByNumber.set(p.page, p);
 
-  cachedIndex = { juzRows, hizbRows, surahByNumber, pageByNumber };
-  return cachedIndex;
+  const index: MushafIndex = {
+    juzRows: juzRows as JuzRow[],
+    hizbRows: hizbRows as HizbRow[],
+    surahByNumber,
+    pageByNumber,
+  };
+  // Only cache complete bundled Quran indexes so partial test fixtures stay isolated.
+  if (surahs.length === 114 && pages.length === 604 && hizbRows.length === 60) {
+    cachedIndexByDb.set(db, index);
+  }
+  return index;
 }
 
 type PageBound = { page: number; start: number; end: number };

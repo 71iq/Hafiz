@@ -24,11 +24,30 @@ export function formatRelativeTime(dateStr: string, justNowLabel: string, locale
   return new Date(dateStr).toLocaleDateString(locale);
 }
 
+const MAX_RTF_CACHE = 8;
+const rtfCache = new Map<string, Intl.RelativeTimeFormat | null>();
+
 function formatRelative(value: number, unit: RelativeTimeUnit, locale: string): string {
-  try {
-    return new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "short" }).format(value, unit);
-  } catch {
-    const suffixes = locale === "ar" ? AR_FALLBACK_SUFFIX : EN_FALLBACK_SUFFIX;
-    return `${Math.abs(value)}${suffixes[unit]}`;
+  let formatter = rtfCache.get(locale);
+  if (formatter === undefined) {
+    try {
+      formatter = new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "short" });
+    } catch {
+      formatter = null;
+    }
+    if (rtfCache.size >= MAX_RTF_CACHE) {
+      const oldest = rtfCache.keys().next().value;
+      if (oldest !== undefined) rtfCache.delete(oldest);
+    }
+    rtfCache.set(locale, formatter);
   }
+  if (formatter) {
+    try {
+      return formatter.format(value, unit);
+    } catch {
+      // Fall through to suffix fallback.
+    }
+  }
+  const suffixes = locale === "ar" ? AR_FALLBACK_SUFFIX : EN_FALLBACK_SUFFIX;
+  return `${Math.abs(value)}${suffixes[unit]}`;
 }

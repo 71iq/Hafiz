@@ -957,28 +957,39 @@ function applyReviewQueueOptions(rows: StudyCardRow[], options?: DueCardsForRevi
   return ordered.slice(0, limit);
 }
 
+export type SmartDeckCardStatRow = Readonly<{
+  id: string;
+  due: string;
+  state: number;
+  suspended_at: string | null;
+  buried_until: string | null;
+}>;
+
 export async function getSmartDeckStats(
   db: AppDatabase,
   deckId: SmartDeckId,
   filter?: BuiltInDeckFilter,
+  preloaded?: {
+    liveIds?: ReadonlySet<string>;
+    memorizedPages?: Set<number>;
+    deckRows?: readonly SmartDeckCardStatRow[];
+    skipRetentionMigration?: boolean;
+  },
 ): Promise<SmartDeckStats> {
-  if (deckId === SMART_DECK_IDS.retention) {
+  if (deckId === SMART_DECK_IDS.retention && !preloaded?.skipRetentionMigration) {
     await migrateLegacyRetentionDecks(db);
   }
-  const ids = await getSmartDeckCandidateCardIds(db, deckId, filter);
+  const ids = await getSmartDeckCandidateCardIds(db, deckId, filter, preloaded?.memorizedPages);
   if (ids.length === 0) return { total: 0, due: 0, newCount: 0 };
 
   const now = new Date().toISOString();
   const dueCutoff = reviewDueCutoff();
-  type CardStatRow = {
-    id: string;
-    due: string;
-    state: number;
-    suspended_at: string | null;
-    buried_until: string | null;
-  };
-  let rows: CardStatRow[];
-  if (ids.length > SQLITE_PARAM_BATCH) {
+  type CardStatRow = SmartDeckCardStatRow;
+  let rows: readonly CardStatRow[];
+  if (preloaded?.deckRows) {
+    const wanted = new Set(ids);
+    rows = preloaded.deckRows.filter((row) => wanted.has(row.id));
+  } else if (ids.length > SQLITE_PARAM_BATCH) {
     const wanted = new Set(ids);
     const allDeckRows = await db.getAllAsync<CardStatRow>(
       "SELECT id, due, state, suspended_at, buried_until FROM study_cards WHERE deck_id = ? AND deleted_at IS NULL",
@@ -986,16 +997,17 @@ export async function getSmartDeckStats(
     );
     rows = allDeckRows.filter((row) => wanted.has(row.id));
   } else {
-    rows = [];
+    const collected: CardStatRow[] = [];
     for (const chunk of chunks(ids, SQLITE_PARAM_BATCH)) {
       const placeholders = chunk.map(() => "?").join(",");
-      rows.push(
+      collected.push(
         ...(await db.getAllAsync<CardStatRow>(
           `SELECT id, due, state, suspended_at, buried_until FROM study_cards WHERE deck_id = ? AND deleted_at IS NULL AND id IN (${placeholders})`,
           [deckId, ...chunk],
         )),
       );
     }
+    rows = collected;
   }
   const inDeck = new Set<string>();
   let dueExisting = 0;
@@ -1008,11 +1020,20 @@ export async function getSmartDeckStats(
     }
     if (row.state === 0) newExisting++;
   }
-  const candidatesOutsideDeck = ids.filter((id) => !inDeck.has(id));
-  // A candidate live in another deck is that deck's card; materialization skips it, so it is not new here.
-  const liveElsewhere =
-    candidatesOutsideDeck.length > 0 ? await getLiveStudyCardIds(db, candidatesOutsideDeck) : new Set<string>();
-  const missing = candidatesOutsideDeck.length - liveElsewhere.size;
+  let missing = 0;
+  if (preloaded?.liveIds) {
+    const liveIds = preloaded.liveIds;
+    for (let i = 0; i < ids.length; i++) {
+      const id = ids[i];
+      if (!inDeck.has(id) && !liveIds.has(id)) missing++;
+    }
+  } else {
+    const candidatesOutsideDeck = ids.filter((id) => !inDeck.has(id));
+    // A candidate live in another deck is that deck's card; materialization skips it, so it is not new here.
+    const liveElsewhere =
+      candidatesOutsideDeck.length > 0 ? await getLiveStudyCardIds(db, candidatesOutsideDeck) : new Set<string>();
+    missing = candidatesOutsideDeck.length - liveElsewhere.size;
+  }
   return {
     total: ids.length,
     due: dueExisting + missing,

@@ -117,24 +117,42 @@ export default function ProgressScreen() {
   // for a failure. Only the latest load may publish.
   const loadData = useCallback(async () => {
     const request = ++latestLoad.current;
-    const [metricsResult, achievements, decks, surahs, hifz, journey] = await Promise.allSettled([
-      loadStudyMetrics(db),
-      getAchievementDashboard(db),
-      getDefaultDeckProgress(db),
-      getLocalSurahProgress(db),
-      loadHifzProgress(db),
-      getReflectionJourneySummary(db),
+    const [metricsResult, achievements, decks, surahs, hifz, journey, offApp, celebrations] = await Promise.all([
+      loadStudyMetrics(db).then(
+        (value) => ({ status: "fulfilled" as const, value }),
+        (reason: unknown) => ({ status: "rejected" as const, reason }),
+      ),
+      getAchievementDashboard(db).then(
+        (value) => ({ status: "fulfilled" as const, value }),
+        (reason: unknown) => ({ status: "rejected" as const, reason }),
+      ),
+      getDefaultDeckProgress(db).then(
+        (value) => ({ status: "fulfilled" as const, value }),
+        (reason: unknown) => ({ status: "rejected" as const, reason }),
+      ),
+      getLocalSurahProgress(db).then(
+        (value) => ({ status: "fulfilled" as const, value }),
+        (reason: unknown) => ({ status: "rejected" as const, reason }),
+      ),
+      loadHifzProgress(db).then(
+        (value) => ({ status: "fulfilled" as const, value }),
+        (reason: unknown) => ({ status: "rejected" as const, reason }),
+      ),
+      getReflectionJourneySummary(db).then(
+        (value) => ({ status: "fulfilled" as const, value }),
+        (reason: unknown) => ({ status: "rejected" as const, reason }),
+      ),
+      // 6.2: the outline is a detail of the calendar, so a failed read keeps the last outline and
+      // raises no refresh warning.
+      readSelfReportedDates(db).catch((error: unknown) => {
+        console.warn("[Progress] Failed to load off-app days:", error);
+        return null;
+      }),
+      readCelebrated(db).catch((error: unknown) => {
+        console.warn("[Progress] Failed to load celebrations:", error);
+        return null;
+      }),
     ]);
-    // 6.2: the outline is a detail of the calendar, so a failed read keeps the last outline and
-    // raises no refresh warning.
-    const offApp = await readSelfReportedDates(db).catch((error: unknown) => {
-      console.warn("[Progress] Failed to load off-app days:", error);
-      return null;
-    });
-    const celebrations = await readCelebrated(db).catch((error: unknown) => {
-      console.warn("[Progress] Failed to load celebrations:", error);
-      return null;
-    });
     if (request !== latestLoad.current) return;
     if (offApp) setSelfReported(offApp);
     if (celebrations) setCelebrated(celebrations);
@@ -211,11 +229,22 @@ export default function ProgressScreen() {
   // The interface language picks the digits; toLocaleString would follow the device locale.
   const formatStat = (val: number) => formatNumber(val, uiLanguage);
   const percent = (val: number) => `${formatStat(val)}${uiLanguage === "ar" ? "٪" : "%"}`;
-  const dayStatuses = useMemo(() => {
+  const { dayStatuses, fullDaysCount, lifetimeCount } = useMemo(() => {
     const map = new Map<string, DayStatus>();
-    for (const day of habit?.days ?? []) map.set(day.localDate, day.status);
-    return map;
-  }, [habit?.days]);
+    let full = 0;
+    const today = habit?.today ?? "";
+    const days = habit?.days ?? [];
+    for (let i = 0; i < days.length; i += 1) {
+      const day = days[i];
+      map.set(day.localDate, day.status);
+      if (day.localDate <= today && isFullDay(day)) full += 1;
+    }
+    return {
+      dayStatuses: map,
+      fullDaysCount: full,
+      lifetimeCount: habit ? lifetimeWirdDays(toDayMap(days), habit.today) : 0,
+    };
+  }, [habit]);
   // STR-28: the heatmap columns and full weeks both follow the week start chosen in Settings.
   const weekStart = effectiveWeekStart(habit?.settings ?? { weekStart: null }, uiLanguage);
   const consistency = useMemo(() => consistencyFromHabit(habit, weekStart), [habit, weekStart]);
@@ -223,7 +252,7 @@ export default function ProgressScreen() {
   const streakHidden = habit?.settings.showStreak === false;
   const primaryStats: ProgressStatItem[] = [
     ...(habit?.settings.hafiz ? [{
-      key: "fullDays" as const, value: formatStat(habit.days.filter(day => day.localDate <= habit.today && isFullDay(day)).length),
+      key: "fullDays" as const, value: formatStat(fullDaysCount),
       label: s["pr.fullDays"], help: s["pr.fullDaysHelp"],
     }] : []),
     {
@@ -242,7 +271,7 @@ export default function ProgressScreen() {
     streakHidden
       ? {
           key: "currentConsistency",
-          value: habit ? formatStat(lifetimeWirdDays(toDayMap(habit.days), habit.today)) : unknown,
+          value: habit ? formatStat(lifetimeCount) : unknown,
           label: s["pr.lifetime"],
           help: s["rules.lifetime"],
         }

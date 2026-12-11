@@ -130,37 +130,66 @@ function foldArabicSurahName(text: string): string {
   return normalizeArabicWord(text.replace(/^\s*سورة\s+/u, ""));
 }
 
+type SurahAliasIndex = Readonly<{
+  arabic: ReadonlyMap<string, readonly number[]>;
+  latin: ReadonlyMap<string, readonly number[]>;
+}>;
+
+const aliasIndexBySurahs = new WeakMap<readonly SurahSearchFields[], SurahAliasIndex>();
+
+function addAlias(map: Map<string, number[]>, key: string, surahNumber: number): void {
+  if (!key) return;
+  let list = map.get(key);
+  if (!list) {
+    list = [surahNumber];
+    map.set(key, list);
+  } else if (list[list.length - 1] !== surahNumber) {
+    list.push(surahNumber);
+  }
+}
+
+function getSurahAliasIndex(surahs: readonly SurahSearchFields[]): SurahAliasIndex {
+  let index = aliasIndexBySurahs.get(surahs);
+  if (index) return index;
+  const arabic = new Map<string, number[]>();
+  const latin = new Map<string, number[]>();
+  for (let i = 0; i < surahs.length; i += 1) {
+    const surah = surahs[i];
+    const arKey = cachedString(ARABIC_SURAH_FOLDED_CACHE, surah.name_arabic, foldArabicSurahName);
+    addAlias(arabic, arKey, surah.number);
+    const idx = surah.number - 1;
+    if (idx >= 0 && idx < FOLDED_TRANSLITERATIONS_NO_ARTICLE.length) {
+      addAlias(latin, FOLDED_TRANSLITERATIONS_NO_ARTICLE[idx], surah.number);
+    }
+    if (surah.name_english) {
+      addAlias(latin, cachedFoldLatinNoArticle(surah.name_english), surah.number);
+    }
+  }
+  index = { arabic, latin };
+  aliasIndexBySurahs.set(surahs, index);
+  return index;
+}
+
+const SURAH_PREFIX_RE = /^(surah|sura|surat)\s+/i;
+
 /**
  * Exact alias matching for the shared reference parser (C06): the full English meaning, the
  * transliteration with or without its article, or the Arabic name with or without "سورة". Returns
  * every matching surah number so callers can offer choices when a name is ambiguous.
  */
 export function exactSurahAliasMatches(surahs: readonly SurahSearchFields[], rawQuery: string): number[] {
-  const query = rawQuery.trim().replace(/^(surah|sura|surat)\s+/i, "");
+  if (surahs.length === 0) return [];
+  const query = rawQuery.trim().replace(SURAH_PREFIX_RE, "");
   if (!query) return [];
-  const arabicQuery = foldArabicSurahName(query);
-  if (arabicQuery && HAS_ARABIC_RE.test(query)) {
-    const result: number[] = [];
-    for (const surah of surahs) {
-      if (cachedString(ARABIC_SURAH_FOLDED_CACHE, surah.name_arabic, foldArabicSurahName) === arabicQuery) {
-        result.push(surah.number);
-      }
-    }
-    return result;
+  const index = getSurahAliasIndex(surahs);
+  if (HAS_ARABIC_RE.test(query)) {
+    const arabicQuery = foldArabicSurahName(query);
+    if (!arabicQuery) return [];
+    const hit = index.arabic.get(arabicQuery);
+    return hit ? hit.slice() : [];
   }
   const latinQuery = cachedFoldLatinNoArticle(query);
   if (!latinQuery) return [];
-  const result: number[] = [];
-  for (const surah of surahs) {
-    const idx = surah.number - 1;
-    if (
-      (idx >= 0 &&
-        idx < FOLDED_TRANSLITERATIONS_NO_ARTICLE.length &&
-        FOLDED_TRANSLITERATIONS_NO_ARTICLE[idx] === latinQuery) ||
-      (surah.name_english && cachedFoldLatinNoArticle(surah.name_english) === latinQuery)
-    ) {
-      result.push(surah.number);
-    }
-  }
-  return result;
+  const hit = index.latin.get(latinQuery);
+  return hit ? hit.slice() : [];
 }

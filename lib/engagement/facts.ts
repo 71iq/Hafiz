@@ -143,20 +143,28 @@ export function lastWirdDay(days: DayMap, through: LocalDate): LocalDate | null 
  * gap: days after the last wird day before `day`, through `day`, not counting excused or paused
  * days (rest days included). 1 on an ordinary open day after yesterday's wird; null with no wird day.
  */
-export function gapBefore(
+export function gapBeforeKnownLast(
   days: DayMap,
+  lastWird: LocalDate | null,
   day: LocalDate,
   restDays: (date: LocalDate) => boolean = () => false,
 ): number | null {
-  const last = lastWirdDay(days, addDays(day, -1));
-  if (last === null) return null;
+  if (lastWird === null) return null;
   let gap = 0;
-  for (let date = addDays(last, 1); date <= day; date = addDays(date, 1)) {
+  for (let date = addDays(lastWird, 1); date <= day; date = addDays(date, 1)) {
     const status = days.get(date)?.status;
     if ((status && SET_ASIDE.has(status)) || restDays(date)) continue;
     gap += 1;
   }
   return gap;
+}
+
+export function gapBefore(
+  days: DayMap,
+  day: LocalDate,
+  restDays: (date: LocalDate) => boolean = () => false,
+): number | null {
+  return gapBeforeKnownLast(days, lastWirdDay(days, addDays(day, -1)), day, restDays);
 }
 
 /** gap as of today: 0 when today is a wird day. */
@@ -241,6 +249,23 @@ function returnWeekDayOf(back: LocalDate | null, today: LocalDate): number | nul
   return day >= 1 && day <= RETURN_WEEK ? day : null;
 }
 
+type SortedDateView = Readonly<{
+  length: number;
+  at: (index: number) => LocalDate;
+}>;
+
+function arrayDateView(arr: readonly LocalDate[]): SortedDateView {
+  return { length: arr.length, at: (i) => arr[i] };
+}
+
+function concatDateView(head: readonly LocalDate[], tail: readonly LocalDate[]): SortedDateView {
+  const headLen = head.length;
+  return {
+    length: headLen + tail.length,
+    at: (i) => (i < headLen ? head[i] : tail[i - headLen]),
+  };
+}
+
 /**
  * Fast backward check for `returnWeekDay`: only a return day `back` within `[today - 6, today]`
  * produces a non-null returnWeekDay (1..7), and only when no 7+ gap has reopened since.
@@ -248,7 +273,7 @@ function returnWeekDayOf(back: LocalDate | null, today: LocalDate): number | nul
  */
 function returnWeekDayIn(
   days: DayMap,
-  sorted: readonly LocalDate[],
+  sorted: SortedDateView,
   today: LocalDate,
   restDays: (date: LocalDate) => boolean,
 ): number | null {
@@ -265,16 +290,16 @@ function returnWeekDayIn(
   };
   // Find the last wird day on or before today; if none or outside window, check open gap / bail early.
   let idx = n - 1;
-  while (idx >= 0 && !isWirdDay(days.get(sorted[idx]))) idx -= 1;
+  while (idx >= 0 && !isWirdDay(days.get(sorted.at(idx)))) idx -= 1;
   if (idx < 0) return null;
-  const lastWird = sorted[idx];
+  const lastWird = sorted.at(idx);
   if (lastWird < windowStart) return null;
 
   // Check if an open gap of >= RETURN_GAP has already reopened after `lastWird` through `today`.
   let openGap = 0;
   let prev = lastWird;
   for (let j = idx + 1; j < n; j += 1) {
-    const d = sorted[j];
+    const d = sorted.at(j);
     openGap += countUncovered(prev, d);
     const st = days.get(d)!.status;
     if (!(SET_ASIDE.has(st) || restDays(d))) openGap += 1;
@@ -284,16 +309,16 @@ function returnWeekDayIn(
   if (openGap >= RETURN_GAP) return null;
 
   // Walk backward across wird days in [windowStart, today], measuring the gap before each one.
-  while (idx >= 0 && sorted[idx] >= windowStart) {
-    const candidate = sorted[idx];
+  while (idx >= 0 && sorted.at(idx) >= windowStart) {
+    const candidate = sorted.at(idx);
     // Find the immediately preceding wird day before `candidate`.
     let prevWirdIdx = idx - 1;
-    while (prevWirdIdx >= 0 && !isWirdDay(days.get(sorted[prevWirdIdx]))) prevWirdIdx -= 1;
+    while (prevWirdIdx >= 0 && !isWirdDay(days.get(sorted.at(prevWirdIdx)))) prevWirdIdx -= 1;
     if (prevWirdIdx < 0) return null; // `candidate` is the very first wird day ever — cannot be a return.
     let gap = 0;
-    let cursor = sorted[prevWirdIdx];
+    let cursor = sorted.at(prevWirdIdx);
     for (let j = prevWirdIdx + 1; j < idx; j += 1) {
-      const d = sorted[j];
+      const d = sorted.at(j);
       gap += countUncovered(cursor, d);
       const st = days.get(d)!.status;
       if (!(SET_ASIDE.has(st) || restDays(d))) gap += 1;
@@ -311,7 +336,7 @@ function returnWeekDayIn(
 /** Fast gapOn using already-sorted dates through today. */
 function gapOnSorted(
   days: DayMap,
-  sorted: readonly LocalDate[],
+  sorted: SortedDateView,
   today: LocalDate,
   restDays: (date: LocalDate) => boolean = () => false,
 ): number | null {
@@ -319,7 +344,7 @@ function gapOnSorted(
   const yesterday = addDays(today, -1);
   let last: LocalDate | null = null;
   for (let i = sorted.length - 1; i >= 0; i -= 1) {
-    const d = sorted[i];
+    const d = sorted.at(i);
     if (d <= yesterday && isWirdDay(days.get(d))) {
       last = d;
       break;
@@ -601,8 +626,9 @@ export function summarizeFactsHistory(
   earlierSettledDays: readonly HabitDay[],
   cut: LocalDate,
   rules: HabitRules,
+  precomputedDayMap?: DayMap,
 ): EarlierFactsHistory {
-  const dayMap = toDayMap(earlierSettledDays);
+  const dayMap = precomputedDayMap ?? toDayMap(earlierSettledDays);
   const dates: LocalDate[] = [];
   for (let i = 0; i < earlierSettledDays.length; i++) {
     const d = earlierSettledDays[i].localDate;
@@ -669,8 +695,9 @@ function historyFromEarlier(
   today: LocalDate,
   rules: HabitRules,
 ): {
-  dates: LocalDate[];
-  runs: Run[];
+  dates: SortedDateView;
+  earlierRuns: readonly Run[];
+  tailRuns: Run[];
   longest: number;
   lifetime: number;
   lifetimeBefore: number;
@@ -691,7 +718,7 @@ function historyFromEarlier(
   }
   if (!winSorted) winDays.sort((a, b) => (a.localDate < b.localDate ? -1 : a.localDate > b.localDate ? 1 : 0));
 
-  const runs: Run[] = [...earlier.completedRuns];
+  const tailRuns: Run[] = [];
   let longest = earlier.longestCompleted;
   let lifetime = earlier.lifetime;
   let lifetimeBefore = earlier.lifetime;
@@ -711,18 +738,15 @@ function historyFromEarlier(
   let previous = earlier.openRun?.lastNumber ?? Number.NaN;
   let runRules = earlier.openRun?.rules ?? rulesOfRun(today, rules);
 
-  const dates = new Array<LocalDate>(earlier.dates.length + winDays.length);
-  for (let i = 0; i < earlier.dates.length; i++) dates[i] = earlier.dates[i];
-  let dateOut = earlier.dates.length;
-
+  const winDates = new Array<LocalDate>(winDays.length);
   for (let i = 0; i < winDays.length; i++) {
     const day = winDays[i];
     const date = day.localDate;
-    dates[dateOut++] = date;
+    winDates[i] = date;
     const number = parseDateDays(date);
     if (number - previous !== 1) {
       if (start !== null && last !== null) {
-        runs.push({ start, last, length, allPractised });
+        tailRuns.push({ start, last, length, allPractised });
         if (length > longest) longest = length;
       }
       start = date;
@@ -740,10 +764,17 @@ function historyFromEarlier(
     previous = number;
   }
   if (start !== null && last !== null) {
-    runs.push({ start, last, length, allPractised });
+    tailRuns.push({ start, last, length, allPractised });
     if (length > longest) longest = length;
   }
-  return { dates, runs, longest, lifetime, lifetimeBefore };
+  return {
+    dates: concatDateView(earlier.dates, winDates),
+    earlierRuns: earlier.completedRuns,
+    tailRuns,
+    longest,
+    lifetime,
+    lifetimeBefore,
+  };
 }
 
 /**
@@ -757,8 +788,9 @@ function historyOf(
   today: LocalDate,
   rules: HabitRules,
 ): {
-  dates: LocalDate[];
-  runs: Run[];
+  dates: SortedDateView;
+  earlierRuns: readonly Run[];
+  tailRuns: Run[];
   longest: number;
   lifetime: number;
   lifetimeBefore: number;
@@ -802,25 +834,58 @@ function historyOf(
     runs.push({ start, last, length, allPractised });
     if (length > longest) longest = length;
   }
-  return { dates, runs, longest, lifetime, lifetimeBefore };
+  return { dates: arrayDateView(dates), earlierRuns: EMPTY_RUNS, tailRuns: runs, longest, lifetime, lifetimeBefore };
 }
+
+const EMPTY_RUNS: readonly Run[] = [];
 
 /**
  * bestNotJustEnded: the longest streak is not the run that ended most recently. True when some
  * other run, the current one included, has the longest length.
  */
-function bestNotJustEndedOf(runs: readonly Run[], longest: number, snapshot: HabitSnapshot): boolean {
+function bestNotJustEndedOf(
+  earlierRuns: readonly Run[],
+  tailRuns: readonly Run[],
+  longest: number,
+  snapshot: HabitSnapshot,
+): boolean {
   if (longest === 0) return false;
   const current = snapshot.streak.lastCoveredDay;
   let justEnded: Run | null = null;
-  for (let i = runs.length - 1; i >= 0; i -= 1) {
-    if (runs[i].last !== current) {
-      justEnded = runs[i];
+  for (let i = tailRuns.length - 1; i >= 0; i -= 1) {
+    if (tailRuns[i].last !== current) {
+      justEnded = tailRuns[i];
       break;
     }
   }
-  for (let i = 0; i < runs.length; i += 1) {
-    if (runs[i] !== justEnded && runs[i].length === longest) return true;
+  if (justEnded === null) {
+    for (let i = earlierRuns.length - 1; i >= 0; i -= 1) {
+      if (earlierRuns[i].last !== current) {
+        justEnded = earlierRuns[i];
+        break;
+      }
+    }
+  }
+  for (let i = 0; i < tailRuns.length; i += 1) {
+    if (tailRuns[i] !== justEnded && tailRuns[i].length === longest) return true;
+  }
+  for (let i = 0; i < earlierRuns.length; i += 1) {
+    if (earlierRuns[i] !== justEnded && earlierRuns[i].length === longest) return true;
+  }
+  return false;
+}
+
+function hasConsecutivePractice(
+  earlierRuns: readonly Run[],
+  tailRuns: readonly Run[],
+  startDay: LocalDate | null,
+): boolean {
+  if (startDay === null) return false;
+  for (let i = tailRuns.length - 1; i >= 0; i -= 1) {
+    if (tailRuns[i].start === startDay) return tailRuns[i].allPractised;
+  }
+  for (let i = earlierRuns.length - 1; i >= 0; i -= 1) {
+    if (earlierRuns[i].start === startDay) return earlierRuns[i].allPractised;
   }
   return false;
 }
@@ -932,9 +997,9 @@ export function deriveFacts(input: FactsInput): EngagementFacts {
     graceAtStake,
     stake: streakAtStake ? "streak" : graceAtStake ? "grace" : "none",
     afterDeadline: target === null ? null : afterDeadlineOf(streak, stakeGrace),
-    consecutivePractice: history.runs.some(run => run.start === snapshot.streak.startDay && run.allPractised),
-    firstRun: snapshot.streak.startDay !== null && history.runs.length === 1,
-    bestNotJustEnded: bestNotJustEndedOf(history.runs, history.longest, snapshot),
+    consecutivePractice: hasConsecutivePractice(history.earlierRuns, history.tailRuns, snapshot.streak.startDay),
+    firstRun: snapshot.streak.startDay !== null && history.earlierRuns.length + history.tailRuns.length === 1,
+    bestNotJustEnded: bestNotJustEndedOf(history.earlierRuns, history.tailRuns, history.longest, snapshot),
     yesterdayWird: isWirdDay(days.get(yesterday)),
     yesterdayKept: isKept(days.get(yesterday)),
     minIsOnePage: input.minimum.pages === 1,

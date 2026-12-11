@@ -88,32 +88,68 @@ function byOldestReview(a: PlanPage, b: PlanPage): number {
  */
 export function buildDailyPlan(input: DailyPlanInput): DailyPlan {
   const { plan, today } = input;
-  const done = input.pages.filter((page) => page.reviewedToday);
-  const pages = input.pages.filter((page) => !page.reviewedToday);
-  // A page sent back to the new tier after failing recent twice is relearned every day, ahead of recent.
-  const relearn = pages.filter((page) => page.tier === "new").sort((a, b) => a.page - b.page);
-  // A page completed as new lines has no page review yet, and its card is first due the next day
-  // (SBQ-02), so it waits for that date like any due card. Later it comes every recent_every days.
-  const recentDue = (page: PlanPage) =>
-    page.lastReviewDate ? diffDays(page.lastReviewDate, today) >= plan.recentEvery : page.dueDate <= today;
-  const recent = [
-    ...relearn,
-    ...pages
-      .filter((page) => page.tier === "recent" && recentDue(page))
-      .sort((a, b) => a.page - b.page),
-  ];
-  const longTerm = pages.filter((page) => isLongTerm(page.tier));
-  const longTermTotal = longTerm.length + done.filter((page) => isLongTerm(page.tier)).length;
-  const floorOf = (page: PlanPage) => floorDate(page, plan.cycleDays);
-  const overdue = longTerm.filter((page) => floorOf(page) < today).sort((a, b) => (floorOf(a) < floorOf(b) ? -1 : floorOf(a) > floorOf(b) ? 1 : a.page - b.page));
+  const done: PlanPage[] = [];
+  const relearn: PlanPage[] = [];
+  const recentOpen: PlanPage[] = [];
+  const longTerm: PlanPage[] = [];
+  let doneLongTermCount = 0;
+
+  for (let i = 0; i < input.pages.length; i += 1) {
+    const page = input.pages[i];
+    if (page.reviewedToday) {
+      done.push(page);
+      if (isLongTerm(page.tier)) doneLongTermCount += 1;
+      continue;
+    }
+    if (page.tier === "new") {
+      relearn.push(page);
+    } else if (page.tier === "recent") {
+      // A page completed as new lines has no page review yet, and its card is first due the next day
+      // (SBQ-02), so it waits for that date like any due card. Later it comes every recent_every days.
+      const due = page.lastReviewDate ? diffDays(page.lastReviewDate, today) >= plan.recentEvery : page.dueDate <= today;
+      if (due) recentOpen.push(page);
+    } else if (isLongTerm(page.tier)) {
+      longTerm.push(page);
+    }
+  }
+
+  relearn.sort((a, b) => a.page - b.page);
+  recentOpen.sort((a, b) => a.page - b.page);
+  const recent = relearn.length > 0 ? [...relearn, ...recentOpen] : recentOpen;
+
+  const longTermTotal = longTerm.length + doneLongTermCount;
+  // Precompute floor date once per long-term page instead of recomputing addDays inside sorts & trims.
+  const floorByCardId = new Map<string, LocalDate>();
+  const overdue: PlanPage[] = [];
+  for (let i = 0; i < longTerm.length; i += 1) {
+    const page = longTerm[i];
+    const fd = floorDate(page, plan.cycleDays);
+    floorByCardId.set(page.cardId, fd);
+    if (fd < today) overdue.push(page);
+  }
+  overdue.sort((a, b) => {
+    const fa = floorByCardId.get(a.cardId)!;
+    const fb = floorByCardId.get(b.cardId)!;
+    return fa < fb ? -1 : fa > fb ? 1 : a.page - b.page;
+  });
+
   // Pages already reviewed today count toward today's share of the cycle.
-  const floorCount = Math.max(0, Math.ceil(longTermTotal / plan.cycleDays) - done.filter((page) => isLongTerm(page.tier)).length);
-  const floorIds = new Set(overdue.map((page) => page.cardId));
-  const floor = [...overdue];
-  for (const page of [...longTerm].sort(byOldestReview).slice(0, floorCount)) {
-    if (floorIds.has(page.cardId)) continue;
-    floor.push(page);
-    floorIds.add(page.cardId);
+  const floorCount = Math.max(0, Math.ceil(longTermTotal / plan.cycleDays) - doneLongTermCount);
+  const floorIds = new Set<string>();
+  const floor: PlanPage[] = new Array(overdue.length);
+  for (let i = 0; i < overdue.length; i += 1) {
+    floor[i] = overdue[i];
+    floorIds.add(overdue[i].cardId);
+  }
+  if (floorCount > 0) {
+    const byOldest = longTerm.slice().sort(byOldestReview);
+    const limit = Math.min(floorCount, byOldest.length);
+    for (let i = 0; i < limit; i += 1) {
+      const page = byOldest[i];
+      if (floorIds.has(page.cardId)) continue;
+      floor.push(page);
+      floorIds.add(page.cardId);
+    }
   }
   // SCH-05: priority, not permission. The floor decides which pages; the order is lowest recall
   // first, after the never-reviewed, whose first check keeps its place (a stable sort).
@@ -123,44 +159,60 @@ export function buildDailyPlan(input: DailyPlanInput): DailyPlan {
     if (aNew || bNew) return aNew === bNew ? 0 : aNew ? -1 : 1;
     return (a.retrievability ?? 0) - (b.retrievability ?? 0) || a.page - b.page;
   });
-  const extra = longTerm
-    .filter((page) => !floorIds.has(page.cardId))
-    .filter(
-      (page) =>
-        page.tier === "long_term.needs_work" ||
-        page.dueDate <= today ||
-        (page.retrievability !== null && page.retrievability < plan.retention),
-    )
-    .sort((a, b) => {
-      if ((a.tier === "long_term.needs_work") !== (b.tier === "long_term.needs_work")) return a.tier === "long_term.needs_work" ? -1 : 1;
-      return (a.retrievability ?? 0) - (b.retrievability ?? 0);
-    });
 
-  const review: PlanPage[] = [...recent, ...floor, ...extra];
-  const deferred: PlanPage[] = [];
-  const minutesFor = (count: number) => (count + done.length) * input.minutesPerReviewPage;
-  let trimmed = false;
-  while (minutesFor(review.length) > plan.dailyBudgetMin) {
-    let index = -1;
-    for (let i = review.length - 1; i >= 0; i -= 1) {
-      if (extra.includes(review[i]) && review[i].tier !== "long_term.needs_work") {
-        index = i;
-        break;
-      }
+  const extra: PlanPage[] = [];
+  for (let i = 0; i < longTerm.length; i += 1) {
+    const page = longTerm[i];
+    if (floorIds.has(page.cardId)) continue;
+    if (
+      page.tier === "long_term.needs_work" ||
+      page.dueDate <= today ||
+      (page.retrievability !== null && page.retrievability < plan.retention)
+    ) {
+      extra.push(page);
     }
-    if (index < 0) {
-      for (let i = review.length - 1; i >= 0; i -= 1) {
-        const page = review[i];
-        if (floor.includes(page) && diffDays(floorOf(page), today) <= NEVER_DEFER_AFTER_DAYS) {
-          index = i;
-          break;
-        }
-      }
-    }
-    if (index < 0) break;
-    deferred.push(...review.splice(index, 1));
-    trimmed = true;
   }
+  extra.sort((a, b) => {
+    if ((a.tier === "long_term.needs_work") !== (b.tier === "long_term.needs_work")) {
+      return a.tier === "long_term.needs_work" ? -1 : 1;
+    }
+    return (a.retrievability ?? 0) - (b.retrievability ?? 0);
+  });
+
+  // O(N) budget trimming: `review` is ordered `[...recent, ...floor, ...extra]`.
+  // Trim deferrable `extra` from the back first, then deferrable `floor` from the back.
+  const minutesFor = (count: number) => (count + done.length) * input.minutesPerReviewPage;
+  let keptCount = recent.length + floor.length + extra.length;
+  const deferred: PlanPage[] = [];
+  const droppedExtra = new Uint8Array(extra.length);
+  const droppedFloor = new Uint8Array(floor.length);
+  let trimmed = false;
+
+  if (minutesFor(keptCount) > plan.dailyBudgetMin) {
+    for (let i = extra.length - 1; i >= 0 && minutesFor(keptCount) > plan.dailyBudgetMin; i -= 1) {
+      if (extra[i].tier !== "long_term.needs_work") {
+        droppedExtra[i] = 1;
+        deferred.push(extra[i]);
+        keptCount -= 1;
+        trimmed = true;
+      }
+    }
+    for (let i = floor.length - 1; i >= 0 && minutesFor(keptCount) > plan.dailyBudgetMin; i -= 1) {
+      const page = floor[i];
+      if (diffDays(floorByCardId.get(page.cardId)!, today) <= NEVER_DEFER_AFTER_DAYS) {
+        droppedFloor[i] = 1;
+        deferred.push(page);
+        keptCount -= 1;
+        trimmed = true;
+      }
+    }
+  }
+
+  const review: PlanPage[] = new Array(keptCount);
+  let out = 0;
+  for (let i = 0; i < recent.length; i += 1) review[out++] = recent[i];
+  for (let i = 0; i < floor.length; i += 1) if (!droppedFloor[i]) review[out++] = floor[i];
+  for (let i = 0; i < extra.length; i += 1) if (!droppedExtra[i]) review[out++] = extra[i];
 
   const reviewMinutes = minutesFor(review.length);
   const backlog = overdue.length > Math.max(5, 0.1 * longTermTotal);

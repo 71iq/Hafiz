@@ -2,7 +2,10 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import * as fc from "fast-check";
+import { prepareMushafPageData } from "@/components/mushaf/MushafPage";
 import { pageLayoutMenuItems } from "@/components/mushaf/PageViewNavigationSheet";
+import { loadPageMap, loadSurahNames, loadSurahs } from "@/lib/database/quran-metadata";
+import type { DatabaseExecutor } from "@/lib/database/types";
 import {
   consumePendingDeepLink,
   peekPendingDeepLink,
@@ -535,5 +538,76 @@ describe("Mushaf page-token and glyph-word datasets", () => {
     const f = layoutOf(1, 1).layout;
     expect(glyphsOfMushafWord(f, f.mushafWords.length + 1)).toBeNull();
     expect(mushafWordOfGlyph(f, f.glyphs.length)).toBeNull();
+  });
+});
+
+describe("Immutable Quran metadata WeakMap cache & MushafPage layout LRU", () => {
+  it("caches complete 114-surah / 604-page DBs per handle while never caching partial test DBs", async () => {
+    const fullSurahs = Array.from({ length: 114 }, (_, i) => ({
+      number: i + 1,
+      name_arabic: `سورة ${i + 1}`,
+      name_english: `Surah ${i + 1}`,
+      ayah_count: 7,
+      revelation_type: "Meccan",
+    }));
+    const fullPages = Array.from({ length: 604 }, (_, i) => ({
+      page: i + 1,
+      surah_start: 1,
+      ayah_start: 1,
+      surah_end: 1,
+      ayah_end: 7,
+    }));
+
+    const fullCalls = { surahs: 0, pages: 0 };
+    const fullDb = {
+      getAllAsync: jest.fn(async (sql: string) => {
+        if (sql.includes("FROM surahs")) {
+          fullCalls.surahs += 1;
+          return fullSurahs;
+        }
+        if (sql.includes("FROM page_map")) {
+          fullCalls.pages += 1;
+          return fullPages;
+        }
+        return [];
+      }),
+    } as unknown as DatabaseExecutor;
+
+    expect(await loadSurahs(fullDb)).toHaveLength(114);
+    expect(await loadSurahNames(fullDb)).toHaveLength(114);
+    expect(await loadSurahs(fullDb)).toHaveLength(114);
+    expect(fullCalls.surahs).toBe(1);
+
+    expect(await loadPageMap(fullDb)).toHaveLength(604);
+    expect(await loadPageMap(fullDb)).toHaveLength(604);
+    expect(fullCalls.pages).toBe(1);
+
+    // Partial synthetic DBs must NEVER be cached so test fixtures stay isolated.
+    let partialCount = 0;
+    const partialDb = {
+      getAllAsync: jest.fn(async () => {
+        partialCount += 1;
+        return [{ number: 1, name_arabic: "الفاتحة", name_english: "Al-Fatiha", ayah_count: 7, revelation_type: "Meccan" }];
+      }),
+    } as unknown as DatabaseExecutor;
+
+    await loadSurahs(partialDb);
+    await loadSurahs(partialDb);
+    expect(partialCount).toBe(2);
+  });
+
+  it("reuses prepared MushafPage data on reference match and invalidates when any input changes", () => {
+    const ayahs = [{ surah: 1, ayah: 1, textQcf2: "g1 g2 g3", textUthmani: "بِسْمِ اللَّهِ" }];
+    const lineLayout = [{ line_number: 1, line_type: "ayah", is_centered: 0, first_word_id: 1, last_word_id: 3, surah_number: null }];
+    const lineWords = { "1": "g1 g2 g3" };
+
+    const first = prepareMushafPageData(1, ayahs, lineLayout, lineWords, undefined, undefined);
+    const second = prepareMushafPageData(1, ayahs, lineLayout, lineWords, undefined, undefined);
+    expect(second).toBe(first);
+
+    const updatedAyahs = [{ surah: 1, ayah: 1, textQcf2: "g1 g2 g3 g4", textUthmani: "بِسْمِ اللَّهِ" }];
+    const third = prepareMushafPageData(1, updatedAyahs, lineLayout, lineWords, undefined, undefined);
+    expect(third).not.toBe(first);
+    expect(third.pageGlyphs).toHaveLength(4);
   });
 });

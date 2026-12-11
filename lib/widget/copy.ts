@@ -19,7 +19,7 @@ import {
   type StepText,
 } from "@/lib/engagement/step";
 import { minimumOn, type LighterStart, type WirdTally } from "@/lib/habit/minimum";
-import { addDays, weekdayOf, type LocalDate } from "@/lib/habit/dates";
+import { addDays, parseDateDays, weekdayOf, type LocalDate } from "@/lib/habit/dates";
 import { isStreakMilestone } from "@/lib/habit/milestones";
 import { formatDays, formatNumber } from "@/lib/i18n/count";
 import { strings } from "@/lib/i18n/strings";
@@ -319,6 +319,11 @@ function widgetArt(
   }
 }
 
+const WEEKDAY_LETTERS: Readonly<Record<Language, readonly string[]>> = {
+  en: strings.en.widgetWeekdayLetters.split(" "),
+  ar: strings.ar.widgetWeekdayLetters.split(" "),
+};
+
 /**
  * Spec 4.7: the week row of the 4 by 2 widget, oldest first and today last. A recited day is a flame,
  * a day kept by grace, an excuse, a pause or earn-back is a dot, and a day with nothing is an empty
@@ -330,38 +335,61 @@ export function widgetWeek(
   todayLit: boolean,
   language: Language,
 ): readonly { mark: WidgetDayMark; label: string }[] {
-  const statuses = new Map(days.map((day) => [day.localDate, day.status]));
+  const zToday = parseDateDays(today);
+  const zStart = zToday - 6;
+  const weekStart = addDays(today, -6);
+  const statuses: (HabitDay["status"] | undefined)[] = [
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+  ];
+  for (let i = 0; i < days.length; i += 1) {
+    const day = days[i];
+    if (day.localDate >= weekStart && day.localDate <= today) {
+      const idx = parseDateDays(day.localDate) - zStart;
+      if (idx >= 0 && idx < 7) statuses[idx] = day.status;
+    }
+  }
   // Sunday first. Fixed letters rather than Intl, whose narrow weekdays vary by engine.
-  const letters = strings[language].widgetWeekdayLetters.split(" ");
-  return Array.from({ length: 7 }, (_, index) => {
-    const date = addDays(today, index - 6);
-    const status = statuses.get(date);
-    // A recorded status wins, so a day recited on another device shows lit even while the headline
-    // asks to make up yesterday. Days earned back were restored, not recited (RECITED_STATUSES).
+  const letters = WEEKDAY_LETTERS[language];
+  const out: { mark: WidgetDayMark; label: string }[] = new Array(7);
+  for (let index = 0; index < 7; index += 1) {
+    const status = statuses[index];
     const mark: WidgetDayMark =
       status !== undefined
         ? RECITED_STATUSES.has(status)
           ? "lit"
           : "kept"
-        : date !== today
+        : index !== 6
           ? "empty"
           : todayLit
             ? "lit"
             : "open";
-    return { mark, label: letters[weekdayOf(date)] };
-  });
+    const wd = (((zStart + index + 4) % 7) + 7) % 7;
+    out[index] = { mark, label: letters[wd] };
+  }
+  return out;
 }
 
 /** Today already counts towards the streak in these states, so the lamp is lit. */
 const LIT: ReadonlySet<WidgetState> = new Set<WidgetState>(["earn_back_done", "done", "welcome", "safe", "milestone"]);
 
 const widgetDateFormatters = new Map<Language, Intl.DateTimeFormat>();
+const MAX_WIDGET_DATE_CACHE = 64;
+const widgetDateCache = new Map<string, string>();
 
 /**
  * "Feb 3" in English, "٣ فبراير" in Arabic with Arabic-Indic digits. The local date is formatted at
  * UTC midnight in UTC, so the device zone never moves it to another day.
  */
 export function formatWidgetDate(date: LocalDate, language: Language): string {
+  const cacheKey = `${language}:${date}`;
+  const cached = widgetDateCache.get(cacheKey);
+  if (cached !== undefined) return cached;
   const [year, month, day] = date.split("-").map(Number);
   let formatter = widgetDateFormatters.get(language);
   if (!formatter) {
@@ -372,8 +400,18 @@ export function formatWidgetDate(date: LocalDate, language: Language): string {
     });
     widgetDateFormatters.set(language, formatter);
   }
-  return formatter.format(new Date(Date.UTC(year, month - 1, day)));
+  const formatted = formatter.format(new Date(Date.UTC(year, month - 1, day)));
+  if (widgetDateCache.size >= MAX_WIDGET_DATE_CACHE) {
+    const oldest = widgetDateCache.keys().next().value;
+    if (oldest !== undefined) widgetDateCache.delete(oldest);
+  }
+  widgetDateCache.set(cacheKey, formatted);
+  return formatted;
 }
+
+const TRAILING_ELLIPSIS_RE = /(\.\.\.|…)$/;
+const TRAILING_DOTS_RE = /\.+$/;
+const TERMINAL_PUNCT_RE = /[?!؟]$/;
 
 /**
  * "A. B? C!" from parts: each trimmed, a trailing period dropped and added back unless the part
@@ -381,13 +419,21 @@ export function formatWidgetDate(date: LocalDate, language: Language): string {
  * Empty parts are skipped.
  */
 export function joinSentences(parts: readonly (string | null | undefined)[]): string {
-  const trailing = /(\.\.\.|…)$/;
-  return parts
-    .map((part) => (part ?? "").trim())
-    .map((part) => (trailing.test(part) ? part : part.replace(/\.+$/, "").trim()))
-    .filter((part) => part.length > 0)
-    .map((part) => (/[?!؟]$/.test(part) || trailing.test(part) ? part : `${part}.`))
-    .join(" ");
+  let out = "";
+  for (let i = 0; i < parts.length; i += 1) {
+    const raw = parts[i];
+    if (!raw) continue;
+    let part = raw.trim();
+    if (!part) continue;
+    const ellipsis = TRAILING_ELLIPSIS_RE.test(part);
+    if (!ellipsis) {
+      part = part.replace(TRAILING_DOTS_RE, "").trim();
+      if (!part) continue;
+    }
+    const piece = ellipsis || TERMINAL_PUNCT_RE.test(part) ? part : `${part}.`;
+    out = out ? `${out} ${piece}` : piece;
+  }
+  return out;
 }
 
 /**
@@ -568,33 +614,77 @@ function familyLine(
   // One pick per date and family over the whole pool, so the line holds all day; an `am` line
   // gives way after noon to the next one that may show.
   const pick = (keys: readonly string[]): Picked | null => {
-    const fits = keys.map(render).filter((line): line is Picked => line !== null);
-    const shown = fits.filter((line) => options.morning || !amOnly(line.key));
-    if (shown.length === 0) return null;
+    if (keys.length === 0) return null;
     const stored = options.picks?.get(widgetPickId(options.date, family.id));
-    const keptLine = shown.find((line) => line.key === stored);
-    if (keptLine) return keptLine;
+    // Fast path: if today's stored pick is in this pool and still renders, skip rendering the other 11-12 lines.
+    if (stored !== undefined && keys.includes(stored)) {
+      if (options.morning || !amOnly(stored)) {
+        const renderedStored = render(stored);
+        if (renderedStored) return renderedStored;
+      } else {
+        const slot = widgetAfternoonSlot(family.id);
+        const storedAfternoon = options.picks?.get(widgetPickId(options.date, slot));
+        if (storedAfternoon !== undefined && !amOnly(storedAfternoon) && keys.includes(storedAfternoon)) {
+          if (render(stored) !== null) {
+            const renderedAfternoon = render(storedAfternoon);
+            if (renderedAfternoon) return { ...renderedAfternoon, slot };
+          }
+        }
+      }
+    }
+    const fits: Picked[] = [];
+    const shown: Picked[] = [];
+    let storedFits = false;
+    for (let i = 0; i < keys.length; i += 1) {
+      const rendered = render(keys[i]);
+      if (rendered === null) continue;
+      fits.push(rendered);
+      if (rendered.key === stored) storedFits = true;
+      if (options.morning || !amOnly(rendered.key)) shown.push(rendered);
+    }
+    if (shown.length === 0) return null;
+    if (stored !== undefined) {
+      for (let i = 0; i < shown.length; i += 1) {
+        if (shown[i].key === stored) return shown[i];
+      }
+    }
     // The morning's `am` line still fits but not after noon: the afternoon line has its own slot.
-    const afternoon = !options.morning && amOnly(stored ?? "") && fits.some((line) => line.key === stored);
+    const afternoon = !options.morning && stored !== undefined && amOnly(stored) && storedFits;
     const slot = afternoon ? widgetAfternoonSlot(family.id) : undefined;
     if (slot) {
       const storedAfternoon = options.picks?.get(widgetPickId(options.date, slot));
-      const keptAfternoon = shown.find((line) => line.key === storedAfternoon);
-      if (keptAfternoon) return { ...keptAfternoon, slot };
+      if (storedAfternoon !== undefined) {
+        for (let i = 0; i < shown.length; i += 1) {
+          if (shown[i].key === storedAfternoon) return { ...shown[i], slot };
+        }
+      }
     }
     const dayStart = dayInstant(options.date);
+    const history = options.history;
+    const priorHistory: LineUse[] = [];
+    if (history) {
+      for (let i = 0; i < history.length; i += 1) {
+        if (history[i].at < dayStart) priorHistory.push(history[i]);
+      }
+    }
     const chosen = selectDatedLine({
       candidates: shown,
       keyOf: (line) => line.key,
       date: options.date,
       seed: `${options.date}:line:${family.id}`,
-      history: (options.history ?? []).filter((use) => use.at < dayStart),
+      history: priorHistory,
     });
     return chosen && slot ? { ...chosen, slot } : chosen;
   };
+  const zaytPool = options.showZayt
+    ? (() => {
+        const packKeys = copyPackKeys("widget", family.id);
+        return packKeys.length > 0 ? [...family.zayt, ...packKeys] : family.zayt;
+      })()
+    : null;
   return (
     // D-38: downloaded copy-pack lines join the family's Zayt pool.
-    (options.showZayt ? pick([...family.zayt, ...copyPackKeys("widget", family.id)]) : null) ??
+    (zaytPool ? pick(zaytPool) : null) ??
     pick(family.plain) ??
     (family.fallback === null ? null : render(family.fallback))
   );

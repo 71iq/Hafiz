@@ -6,7 +6,7 @@
  * The overlays LS-E (the wird kept elsewhere) and LS-P (inside a pause) are reported beside the
  * state, because they stop reminders without changing where the user is in the lifecycle.
  */
-import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
+import { addDays, civilFromDays, diffDays, parseDateDays, type LocalDate } from "@/lib/habit/dates";
 import { toDayMap, type DayMap } from "@/lib/habit/streak";
 import type { HabitDay } from "@/lib/habit/types";
 import { gapOn, isKept, isWirdDay, lastWirdDay, lifetimeThrough, returnWeekDay, type EngagementFacts } from "@/lib/engagement/facts";
@@ -146,16 +146,115 @@ export function taperHolds(
   today: LocalDate,
   restDays: (date: LocalDate) => boolean = () => false,
 ): boolean {
-  let kept = 0;
-  for (let back = 1; back <= TAPER_DAYS; back += 1) {
-    const day = addDays(today, -back);
-    if ((gapOn(days, day, restDays) ?? 0) >= 2) return false;
-    if (returnWeekDay(days, day, restDays) !== null) return false;
-    if (lifetimeThrough(days, day) < STEADY_LIFETIME || recentWirdDays(days, day, restDays) < STEADY_WIRD_DAYS)
-      return false;
-    if (isKept(days.get(day)) || restDays(day)) kept += 1;
+  const zToday = parseDateDays(today);
+  const zStart = zToday - TAPER_DAYS;
+  const startDate = civilFromDays(zStart);
+
+  // Single O(N) pass: lifetime on startDate (monotonically non-decreasing across the 60 days)
+  // and latest wird day strictly before startDate (for the initial open gap).
+  let lifetimeAtStart = 0;
+  let lastWirdBeforeStart: LocalDate | null = null;
+  for (const day of days.values()) {
+    if (!isWirdDay(day)) continue;
+    if (day.localDate <= startDate) lifetimeAtStart += 1;
+    if (day.localDate < startDate && (lastWirdBeforeStart === null || day.localDate > lastWirdBeforeStart)) {
+      lastWirdBeforeStart = day.localDate;
+    }
   }
-  return kept >= Math.ceil(TAPER_DAYS * TAPER_KEPT_SHARE);
+  if (lifetimeAtStart < STEADY_LIFETIME) return false;
+
+  // Measure the open gap right before startDate (capped at 7 since >=7 triggers a return day).
+  let gap: number | null = null;
+  if (lastWirdBeforeStart !== null) {
+    gap = 0;
+    const zLastWird = parseDateDays(lastWirdBeforeStart);
+    for (let z = zLastWird + 1; z < zStart; z += 1) {
+      const d = civilFromDays(z);
+      const st = days.get(d)?.status;
+      if (st === "excused" || st === "paused" || restDays(d)) continue;
+      gap += 1;
+      if (gap >= 7) break;
+    }
+  }
+
+  // Walk the 60 days forward: verify gap < 2, no return day inside [startDate, today - 1],
+  // and count kept days.
+  let kept = 0;
+  const minKept = Math.ceil(TAPER_DAYS * TAPER_KEPT_SHARE);
+  for (let i = 0; i < TAPER_DAYS; i += 1) {
+    const d = civilFromDays(zStart + i);
+    const day = days.get(d);
+    const rest = restDays(d);
+    if (isWirdDay(day)) {
+      if (gap !== null && gap + (rest ? 0 : 1) >= 7) return false;
+      gap = 0;
+    } else if (gap !== null) {
+      const st = day?.status;
+      if (st !== "excused" && st !== "paused" && !rest) {
+        gap += 1;
+        if (gap >= 2) return false;
+      }
+    }
+    if (isKept(day) || rest) kept += 1;
+  }
+  if (kept < minKept) return false;
+
+  // No day in [startDate, today - 1] had gap >= 2 or opened a new return week, so the only
+  // remaining way any of the 60 days can be in a return week is if startDate itself is in one
+  // (from a return day in [startDate - 6, startDate]). Check that once.
+  if (returnWeekDay(days, startDate, restDays) !== null) return false;
+
+  // Sliding window over [zToday - TAPER_DAYS - STEADY_LOOK_BACK, zToday - 2] to verify
+  // recentWirdDays(days, d, restDays) >= STEADY_WIRD_DAYS for all 60 days in O(180) total.
+  const zBase = zStart - STEADY_LOOK_BACK;
+  const span = TAPER_DAYS - 1 + STEADY_LOOK_BACK;
+  const counted = new Uint8Array(span);
+  const wird = new Uint8Array(span);
+  for (let i = 0; i < span; i += 1) {
+    const d = civilFromDays(zBase + i);
+    const day = days.get(d);
+    const isW = isWirdDay(day);
+    const st = day?.status;
+    if (!isW && (st === "excused" || st === "paused" || restDays(d))) continue;
+    counted[i] = 1;
+    if (isW) wird[i] = 1;
+  }
+
+  // For each day index `end = STEADY_LOOK_BACK + k` (k = 0..59), recentWirdDays inspects
+  // indices `[end - 1, end - 2, ..., end - STEADY_LOOK_BACK]` taking the first 28 counted days.
+  // As `end` increases by 1, the left boundary `left` is monotonically non-decreasing.
+  let left = STEADY_LOOK_BACK;
+  let winCounted = 0;
+  let winWird = 0;
+  for (let k = 0; k < TAPER_DAYS; k += 1) {
+    const end = STEADY_LOOK_BACK + k;
+    const minLeft = k; // end - STEADY_LOOK_BACK
+    if (k > 0) {
+      // Include newly entering day `end - 1`
+      winCounted += counted[end - 1];
+      winWird += wird[end - 1];
+    }
+    // Expand `left` leftward if we have fewer than 28 counted days (only happens on k = 0)
+    while (left > minLeft && winCounted < STEADY_WINDOW) {
+      left -= 1;
+      winCounted += counted[left];
+      winWird += wird[left];
+    }
+    // Advance `left` rightward while dropping `left` still leaves >= 28 counted days,
+    // or while `left` fell behind `minLeft` (beyond STEADY_LOOK_BACK).
+    while (left < minLeft) {
+      winCounted -= counted[left];
+      winWird -= wird[left];
+      left += 1;
+    }
+    while (left < end && (winCounted > STEADY_WINDOW || (winCounted === STEADY_WINDOW && counted[left] === 0))) {
+      winCounted -= counted[left];
+      winWird -= wird[left];
+      left += 1;
+    }
+    if (winWird < STEADY_WIRD_DAYS) return false;
+  }
+  return true;
 }
 
 /** 3.3 `L3+`: enough history for lines about the record, 8 wird days or more (the LS-3 entry). */

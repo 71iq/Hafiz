@@ -36,6 +36,7 @@ import {
 import { useAccountPromo } from "@/lib/auth/account-promo";
 import { AccountPromoCard } from "@/components/auth/AccountPromoCard";
 import { useDatabase } from "@/lib/database/provider";
+import { loadSurahNames } from "@/lib/database/quran-metadata";
 import { useSettings } from "@/lib/settings/context";
 import { mutedIconColor } from "@/lib/ui/theme-icons";
 import { isBoardEnabled } from "@/lib/board/config";
@@ -376,9 +377,7 @@ export default function HomeScreen() {
 
   const loadDashboard = useCallback(
     async (isCurrent: () => boolean) => {
-      const surahRows = await db.getAllAsync<{ number: number; name_arabic: string; name_english: string }>(
-        "SELECT number, name_arabic, name_english FROM surahs",
-      );
+      const surahRows = await loadSurahNames(db);
       const nameMap: Record<number, string> = {};
       for (const row of surahRows) {
         // English uses the transliterated name people know ("Al-Kahf"), as Search does.

@@ -89,9 +89,13 @@ function hijriSpan(today: LocalDate, hijri: (date: LocalDate) => HijriDate | nul
     const other = hijri(date);
     return other !== null && other.year === now.year && other.month === now.month;
   };
-  let first = today;
+  // Jump straight to the estimated 1st of the Hijri month using now.day, then verify boundary.
+  let first = now.day >= 1 && now.day <= 30 ? addDays(today, -(now.day - 1)) : today;
+  if (!same(first)) first = today;
   for (let step = 0; step < 31 && same(addDays(first, -1)); step += 1) first = addDays(first, -1);
-  let last = today;
+  // Hijri months are 29 or 30 days; jump to day 29 and step at most 1-2 days.
+  let last = addDays(first, 28);
+  if (!same(last)) last = today;
   for (let step = 0; step < 31 && same(addDays(last, 1)); step += 1) last = addDays(last, 1);
   return { id: `h:${now.year}-${String(now.month).padStart(2, "0")}`, month: now.month, year: now.year, first, last };
 }
@@ -101,7 +105,14 @@ export function monthGoalOf(input: MonthGoalInput): MonthGoal | null {
   if (input.percent === null) return null;
   const span = (input.calendar === "hijri" ? hijriSpan(input.today, input.hijri) : null) ?? gregorianSpan(input.today);
   const calendar: MonthCalendar = span.id.startsWith("h:") ? "hijri" : "gregorian";
-  const byDate = new Map(input.days.map((day) => [day.localDate, day]));
+  // Only days inside [span.first, span.last] are read below; avoid allocating a full-history Map.
+  const byDate = new Map<LocalDate, HabitDay>();
+  for (let i = 0; i < input.days.length; i += 1) {
+    const day = input.days[i];
+    if (day.localDate >= span.first && day.localDate <= span.last) {
+      byDate.set(day.localDate, day);
+    }
+  }
   let planned = 0;
   let count = 0;
   let left = 0;

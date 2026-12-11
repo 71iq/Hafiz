@@ -13,6 +13,7 @@
  *   or better within 30 days with recall still at the steady band (MST-02, 0.90). Plain wording, no
  *   strength claim beyond that.
  */
+import { loadSurahNameMap, loadSurahPageBounds } from "@/lib/database/quran-metadata";
 import type { DatabaseExecutor } from "@/lib/database/types";
 import { addDays, localDateOf, startOfWeek, type LocalDate } from "@/lib/habit/dates";
 import { newPageOrder } from "@/lib/hifz/memorize";
@@ -166,10 +167,8 @@ async function partialLinesByPage(db: DatabaseExecutor, memorized: ReadonlySet<n
   return new Map([...lines].map(([page, set]) => [page, Math.min(LINES_PER_PAGE, set.size)]));
 }
 
-async function readSurahSpans(db: DatabaseExecutor): Promise<SurahSpan[]> {
-  return db.getAllAsync<SurahSpan>(
-    "SELECT surah, MIN(v2_page) AS first, MAX(v2_page) AS last, COUNT(*) AS ayahs FROM quran_text GROUP BY surah ORDER BY surah",
-  );
+async function readSurahSpans(db: DatabaseExecutor): Promise<readonly SurahSpan[]> {
+  return loadSurahPageBounds(db);
 }
 
 async function readSurahNames(
@@ -178,14 +177,10 @@ async function readSurahNames(
   language: "en" | "ar",
 ): Promise<string[]> {
   if (surahs.length === 0) return [];
-  const rows = await db.getAllAsync<{ number: number; name_arabic: string; name_english: string }>(
-    `SELECT number, name_arabic, name_english FROM surahs WHERE number IN (${surahs.map(() => "?").join(", ")})`,
-    [...surahs],
-  );
-  const byNumber = new Map(rows.map((row) => [row.number, language === "ar" ? row.name_arabic : row.name_english]));
+  const byNumber = await loadSurahNameMap(db);
   return surahs.flatMap((surah) => {
-    const name = byNumber.get(surah);
-    return name ? [name] : [];
+    const row = byNumber.get(surah);
+    return row ? [language === "ar" ? row.name_arabic : row.name_english] : [];
   });
 }
 
