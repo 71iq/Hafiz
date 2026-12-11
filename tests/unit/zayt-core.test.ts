@@ -88,25 +88,36 @@ describe("Zayt reward sound", () => {
 
   it("stays silent while reciting and stops when recitation starts (ZaytRewardSound)", async () => {
     const reward = (id: string) => createElement(ZaytRewardSound, { id, kind: "drop", enabled: true, shown: true });
-    for (const [i, state] of [{ mainActive: false, session: {} }, { mainActive: true, session: null }].entries()) {
-      mockRecitation = state;
-      let view!: ReactTestRenderer;
-      await act(async () => { view = create(reward(`reciting-${i}`)); });
-      await act(() => flushMicrotasks());
-      expect(mockAudio).not.toHaveBeenCalled();
-      expect(mockPlay).not.toHaveBeenCalled();
-      await act(async () => { view.unmount(); });
-    }
+    // React 19 logs a one-line deprecation notice on react-test-renderer.create(); suppress only that
+    // message while letting genuine React errors surface.
+    const originalConsoleError = console.error;
+    const errorSpy = jest.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+      if (typeof args[0] === "string" && args[0].includes("react-test-renderer is deprecated")) return;
+      originalConsoleError(...args);
+    });
+    try {
+      for (const [i, state] of [{ mainActive: false, session: {} }, { mainActive: true, session: null }].entries()) {
+        mockRecitation = state;
+        let view!: ReactTestRenderer;
+        await act(async () => { view = create(reward(`reciting-${i}`)); });
+        await act(() => flushMicrotasks());
+        expect(mockAudio).not.toHaveBeenCalled();
+        expect(mockPlay).not.toHaveBeenCalled();
+        await act(async () => { view.unmount(); });
+      }
 
-    mockRecitation = { mainActive: false, session: null };
-    let view!: ReactTestRenderer;
-    await act(async () => { view = create(reward("quiet result")); });
-    await act(() => flushMicrotasks());
-    expect(mockPlay).toHaveBeenCalledWith("quiet result", "drop");
-    mockRecitation = { mainActive: false, session: {} };
-    await act(async () => { view.update(reward("quiet result")); });
-    expect(mockStop).toHaveBeenCalledWith("quiet result");
-    expect(mockPlay).toHaveBeenCalledTimes(1);
-    await act(async () => { view.unmount(); });
+      mockRecitation = { mainActive: false, session: null };
+      let view!: ReactTestRenderer;
+      await act(async () => { view = create(reward("quiet result")); });
+      await act(() => flushMicrotasks());
+      expect(mockPlay).toHaveBeenCalledWith("quiet result", "drop");
+      mockRecitation = { mainActive: false, session: {} };
+      await act(async () => { view.update(reward("quiet result")); });
+      expect(mockStop).toHaveBeenCalledWith("quiet result");
+      expect(mockPlay).toHaveBeenCalledTimes(1);
+      await act(async () => { view.unmount(); });
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });

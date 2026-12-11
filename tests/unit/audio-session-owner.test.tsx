@@ -177,10 +177,12 @@ describe("audio session owner and range pause", () => {
     });
     expect(result).toMatchObject({ ok: false, failure: "unavailable" });
 
+    const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
     fetchAudio.mockRejectedValueOnce(new Error("boom"));
     await act(async () => {
       result = await audio.toggleAyah(1, 3, 7);
     });
+    warnSpy.mockRestore();
     expect(result).toMatchObject({ ok: false, failure: "playback" });
     expect(mockPlayer.replace).not.toHaveBeenCalled();
   });

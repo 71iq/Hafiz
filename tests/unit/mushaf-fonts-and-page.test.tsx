@@ -561,6 +561,7 @@ describe("GoToNavigator loading and retry", () => {
 
   it("retries a failed load without showing an empty list while the retry is pending", async () => {
     jest.spyOn(console, "error").mockImplementation(() => undefined);
+    jest.spyOn(console, "warn").mockImplementation(() => undefined);
     const pending = deferred<never[]>();
     mockDb.getAllAsync
       .mockRejectedValueOnce(new Error("fixture read error"))

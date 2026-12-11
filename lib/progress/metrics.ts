@@ -70,16 +70,6 @@ export function consistencyFromHabit(habit: HabitOverview | null, weekStart: num
 }
 
 /** The figures each surface shows, in order. The profile reuses these definitions (W12). */
-const PROGRESS_PRIMARY_METRICS = [
-  "memorizedShare",
-  "totalMemorized",
-  "currentConsistency",
-  "totalReviews",
-] as const;
-const PROGRESS_MORE_METRICS = [
-  "longestConsistency",
-  "averageReviewsPerActiveDay",
-  "fullWeeks",
-  "activeDays",
-] as const;
-export type StudyMetricKey = (typeof PROGRESS_PRIMARY_METRICS)[number] | (typeof PROGRESS_MORE_METRICS)[number];
+type ProgressPrimaryMetric = "memorizedShare" | "totalMemorized" | "currentConsistency" | "totalReviews";
+type ProgressMoreMetric = "longestConsistency" | "averageReviewsPerActiveDay" | "fullWeeks" | "activeDays";
+export type StudyMetricKey = ProgressPrimaryMetric | ProgressMoreMetric;

@@ -227,17 +227,22 @@ describe("database bridge message boundary", () => {
   });
 
   it("retries failed preparation without resetting user data and ignores retry while ready", async () => {
-    mockInitializeDatabase.mockRejectedValueOnce(new Error("isolated import failure"));
-    const m = mountProvider();
-    await waitFor(() => expect(m.latest()?.error).toBe("isolated import failure"));
-    expect(mockInitializeDatabase).toHaveBeenCalledTimes(1);
-    await act(async () => m.latest()?.retry());
-    await waitFor(() => expect(m.latest()?.isReady).toBe(true));
-    expect([m.latest()?.error, mockInitializeDatabase.mock.calls.length]).toEqual([null, 2]);
-    expect(hostDb.execAsync.mock.calls.filter(([s]: [string]) => /DROP|DELETE FROM user_/i.test(s))).toEqual([]);
-    await act(async () => m.latest()?.retry());
-    expect(mockInitializeDatabase).toHaveBeenCalledTimes(2);
-    await m.view.unmountAsync();
+    const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      mockInitializeDatabase.mockRejectedValueOnce(new Error("isolated import failure"));
+      const m = mountProvider();
+      await waitFor(() => expect(m.latest()?.error).toBe("isolated import failure"));
+      expect(mockInitializeDatabase).toHaveBeenCalledTimes(1);
+      await act(async () => m.latest()?.retry());
+      await waitFor(() => expect(m.latest()?.isReady).toBe(true));
+      expect([m.latest()?.error, mockInitializeDatabase.mock.calls.length]).toEqual([null, 2]);
+      expect(hostDb.execAsync.mock.calls.filter(([s]: [string]) => /DROP|DELETE FROM user_/i.test(s))).toEqual([]);
+      await act(async () => m.latest()?.retry());
+      expect(mockInitializeDatabase).toHaveBeenCalledTimes(2);
+      await m.view.unmountAsync();
+    } finally {
+      errorSpy.mockRestore();
+    }
     await settleHost();
   });
 

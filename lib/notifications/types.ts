@@ -126,14 +126,12 @@ export const DEFAULT_REMINDER_PREFS: ReminderPrefs = {
 export type ReminderRoute = "home" | "wird" | "kahf";
 
 /** 3.1: the five notification large icons, Zayt stills by mood (drawable-nodpi/zayt_n_*.webp). */
-const NOTIFICATION_ICONS = [
-  "zayt_n_wave",
-  "zayt_n_warm",
-  "zayt_n_eager",
-  "zayt_n_ready",
-  "zayt_n_shimmer",
-] as const;
-export type NotificationIcon = (typeof NOTIFICATION_ICONS)[number];
+export type NotificationIcon =
+  | "zayt_n_wave"
+  | "zayt_n_warm"
+  | "zayt_n_eager"
+  | "zayt_n_ready"
+  | "zayt_n_shimmer";
 
 /** 8.2.17: the three preset cheers a linked person can send. */
 export type CheerKind = "wave" | "together" | "cheer";

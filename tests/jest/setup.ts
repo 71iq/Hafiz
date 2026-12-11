@@ -11,6 +11,16 @@ jest.mock("expo-notifications/build/warnOfExpoGoPushUsage", () => ({
 // NetInfo has no native module under Jest; use the library's own mock unless a test mocks it itself.
 jest.mock("@react-native-community/netinfo", () => require("@react-native-community/netinfo/jest/netinfo-mock.js"));
 
+// Match useReducedMotionPreference's conservative initial value (`true`) by default so rendering
+// UI primitives outside reduced-motion tests doesn't emit un-acted microtask transitions.
+// Reduced-motion suites override this via `createReducedMotionHarness()`.
+{
+  const { AccessibilityInfo } = require("react-native");
+  if (AccessibilityInfo) {
+    AccessibilityInfo.isReduceMotionEnabled = jest.fn(() => Promise.resolve(true));
+  }
+}
+
 // AsyncStorage has no native module under Jest either; the library's own in-memory mock stands in
 // unless a test mocks it itself.
 jest.mock("@react-native-async-storage/async-storage", () =>

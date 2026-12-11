@@ -114,15 +114,20 @@ describe("loadWidgetInput (engagement 4, 4.10, GR3)", () => {
   const database = (): AppDatabase =>
     ({
       getAllAsync: async (sql: string, params: readonly unknown[]) => {
+        if (sql.includes("FROM user_settings")) return [];
+        if (sql.includes("FROM study_cards")) return [];
+        if (sql.includes("review_sessions")) return [];
         if (!sql.includes("FROM notification_log")) throw new Error(`Unexpected query: ${sql}`);
         expect(params).toEqual([NOW.toISOString()]);
         return [{ scheduled_for: CLOCK.at(D, 21 * 60).toISOString() }, { scheduled_for: "not a time" }];
       },
+      getFirstAsync: async () => null,
     }) as unknown as AppDatabase;
   const pageDatabase = (pages: number[] = []): AppDatabase =>
     ({
       ...database(),
       getFirstAsync: async (sql: string, params: readonly number[]) => {
+        if (!sql.includes("FROM quran_text")) return null;
         expect(sql).toMatch(
           /FROM quran_text AS q JOIN surahs AS s ON s\.number = q\.surah\s+WHERE q\.v2_page = \? ORDER BY q\.surah, q\.ayah LIMIT 1/,
         );

@@ -30,6 +30,10 @@ import { openOutboxDatabase, type OutboxDatabase } from "@/tests/jest/outbox-sql
 import { SE_NOW, SE_TODAY, seContext, seOverview, seResult, seRun } from "@/tests/jest/session-end-fixture";
 
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), navigate: jest.fn() } }));
+jest.mock("@/lib/notifications/permission", () => ({
+  ...jest.requireActual<typeof import("@/lib/notifications/permission")>("@/lib/notifications/permission"),
+  readPermissionPrompt: jest.fn(async () => null),
+}));
 
 describe("session end hold (GR2-03, B3-FIX D)", () => {
   let listeners: ((state: AppStateStatus) => void)[] = [];

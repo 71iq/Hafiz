@@ -1,5 +1,3 @@
-jest.mock("expo-asset", () => ({ Asset: { fromModule: jest.fn() } }));
-
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import type { SQLiteBindParams } from "expo-sqlite";
 import { insertPreparedRows } from "@/lib/database/bulk-insert";
@@ -7,6 +5,8 @@ import { removeBasmalaPrefixFromFirstAyahs } from "@/lib/database/init";
 import { addColumnIfMissing, migrateUserSchema, readTableColumns } from "@/lib/database/schema";
 import type { AppDatabase, TransactionDatabase } from "@/lib/database/types";
 import { openOutboxDatabase, type OutboxDatabase } from "@/tests/jest/outbox-sqlite";
+
+jest.mock("expo-asset", () => ({ Asset: { fromModule: jest.fn() } }));
 
 describe("RF-195 bulk inserts", () => {
   let sql: DatabaseSync;

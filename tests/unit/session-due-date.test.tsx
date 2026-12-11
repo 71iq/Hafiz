@@ -128,6 +128,7 @@ jest.mock("@/lib/fonts/loader", () => ({
   quranPageMarkerFontPaletteStyle: jest.fn(() => ({})),
 }));
 jest.mock("@/lib/fsrs/queries", () => ({
+  ...jest.requireActual<typeof import("@/lib/fsrs/queries")>("@/lib/fsrs/queries"),
   deleteStudyCard: jest.fn(),
   getNextEligibleReviewDate: jest.fn(),
   publishReviewLogged: jest.fn(),
@@ -142,8 +143,8 @@ jest.mock("@/lib/fsrs/queries", () => ({
   MUTASHABIHAT_DECK_ID: "mutashabihat",
 }));
 jest.mock("@/lib/fsrs/smart-decks", () => ({
+  ...jest.requireActual<typeof import("@/lib/fsrs/smart-decks")>("@/lib/fsrs/smart-decks"),
   getSmartCardContent: jest.fn(),
-  SMART_DECK_IDS: jest.requireActual<typeof import("@/lib/fsrs/smart-decks")>("@/lib/fsrs/smart-decks").SMART_DECK_IDS,
 }));
 jest.mock("@/lib/hifz/memorized-ayahs", () => ({ ...jest.requireActual("@/lib/hifz/memorized-ayahs"), readMemorizedAyahs: jest.fn() }));
 jest.mock("@/lib/habit/queries", () => ({ recordWirdProgress: jest.fn(), loadHabitOverview: jest.fn(), makeUpTarget: jest.fn() }));

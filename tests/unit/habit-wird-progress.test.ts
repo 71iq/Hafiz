@@ -5,7 +5,7 @@
  */
 import { DatabaseSync } from "node:sqlite";
 import type { SQLiteDatabase } from "expo-sqlite";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { putUserSetting } from "@/lib/database/user-settings";
 import { dayIndexFromLocalDateKey, dayIndexFromUtcDateKey } from "@/lib/date";
 import { DEFAULT_REVIEW_SAVE_CONTEXT, persistReviewTransition, type ReviewSaveContext } from "@/lib/fsrs/persist-review";

@@ -559,12 +559,7 @@ function FlashcardSessionScreen() {
     settingsLoaded,
     resetSessionProgress,
     sessionClock,
-    s.smartDeckMutashabihatTitle,
-    s.smartDeckSimilarTailsTitle,
-    s.smartDeckQiraatTitle,
-    s.smartDeckReasonsTitle,
-    s.sessionLoadFailed,
-    s.noWordMeaningFallback,
+    s,
     authUserId,
     loadAttempt,
   ]);

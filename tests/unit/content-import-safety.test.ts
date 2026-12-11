@@ -114,6 +114,14 @@ function openHarness(schemaSql: string) {
   };
 }
 
+let silenceImportLogs: jest.SpyInstance | undefined;
+beforeEach(() => {
+  silenceImportLogs = jest.spyOn(console, "log").mockImplementation(() => {});
+});
+afterEach(() => {
+  silenceImportLogs?.mockRestore();
+});
+
 // ─── 1. Content import state ────────────────────────────────────────────────
 
 describe("resolveContentImportState", () => {

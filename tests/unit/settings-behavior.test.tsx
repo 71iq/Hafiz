@@ -238,6 +238,7 @@ describe("settings hydration, readiness, device-only prefs, and rollback", () =>
   const windowGetItem = jest.fn<string | null, [string]>();
 
   beforeEach(() => {
+    jest.spyOn(console, "warn").mockImplementation(() => {});
     jest.clearAllMocks();
     mockIsReady = true;
     mockClassicInstalled.mockReturnValue(true);
@@ -636,6 +637,7 @@ describe("post-hydration committed settings-hook render subscriptions", () => {
   ];
 
   beforeEach(() => {
+    jest.spyOn(console, "warn").mockImplementation(() => {});
     jest.clearAllMocks();
     mockIsReady = true;
     mockClassicInstalled.mockReturnValue(true);

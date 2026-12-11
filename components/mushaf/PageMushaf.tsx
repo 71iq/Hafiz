@@ -1049,7 +1049,7 @@ export function PageMushaf({
           resetHorizontalDrag();
         },
       }),
-    [dragX, finishHorizontalGesture, horizontal, onHorizontalGesture, pageData.length, resetHorizontalDrag, setHorizontalDragFromDelta]
+    [dragX, finishHorizontalGesture, horizontal, onHorizontalGesture, resetHorizontalDrag, setHorizontalDragFromDelta]
   );
 
   const handleHorizontalPointerDown = useCallback(

@@ -1,7 +1,7 @@
 import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { StyleSheet, Text } from "react-native";
+import { AccessibilityInfo, StyleSheet, Text } from "react-native";
 import { HabitBreakSheet } from "@/components/habit/HabitBreakSheet";
 import { OffAppToast } from "@/components/habit/OffAppToast";
 import { streakRuleLines } from "@/components/habit/StreakRulesSheet";
@@ -1467,6 +1467,8 @@ describe("OffAppToast (D-16) and Home's live Zayt (INT-02)", () => {
   });
 
   it("idles in each Home state's Rive pose and keeps the same Rive surface across a warm return reload", async () => {
+    const reduceMotionSpy = jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(false);
+    try {
     mockLiveZayt = true;
     mockRig.mounts = 0;
     mockRig.unmounts = 0;
@@ -1563,6 +1565,9 @@ describe("OffAppToast (D-16) and Home's live Zayt (INT-02)", () => {
       speech.mockRestore();
       notes.mockRestore();
       jest.useRealTimers();
+    }
+    } finally {
+      reduceMotionSpy.mockRestore();
     }
   });
 });

@@ -40,7 +40,11 @@ function habitFixture(showStreak: boolean): HabitOverview {
   return { ...snapshot, settings: { ...parseHabitSettings(new Map()), showStreak }, days, minimumProgressToday: 1 };
 }
 
-const mockDatabase = { name: "isolated-progress-fixture" };
+const mockDatabase = {
+  name: "isolated-progress-fixture",
+  getAllAsync: jest.fn(async () => []),
+  getFirstAsync: jest.fn(async () => null),
+};
 const mockDismissAccountPromo = jest.fn();
 const mockRouterPush = jest.fn();
 const mockOpenMushaf = jest.fn();

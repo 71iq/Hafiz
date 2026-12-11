@@ -1797,8 +1797,8 @@ function MushafInner({
   // viewport with thousands of ayahs before the next screen can paint.
   const showVerseList = Platform.OS !== "web" || isFocused;
   const initialVerseIndex = useMemo(() => {
-    if (!showVerseList || items.length === 0) return undefined;
-    const page = pendingVersePageRef.current ?? currentPageRef.current;
+    if (viewMode !== "verse" || !showVerseList || items.length === 0) return undefined;
+    const page = pendingVersePageRef.current ?? currentPage;
     const anchor = Platform.OS === "web" && pendingVersePageRef.current === null ? topAyahRef.current : null;
     if (anchor) {
       const exact = items.findIndex(

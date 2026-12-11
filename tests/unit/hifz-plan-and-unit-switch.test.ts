@@ -1,5 +1,5 @@
 import type { SQLInputValue } from "node:sqlite";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { isSyncableUserSetting } from "@/lib/database/user-settings";
 import { persistReviewTransition } from "@/lib/fsrs/persist-review";
 import {

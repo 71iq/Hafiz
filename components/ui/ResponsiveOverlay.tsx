@@ -308,10 +308,11 @@ export function ResponsiveOverlay({
   useEffect(() => {
     if (!modalPresent) return;
     const activeElement = Platform.OS === "web" && typeof document !== "undefined" ? document.activeElement : null;
+    const restoreTarget = restoreFocusRef?.current ?? null;
     return () => {
-      if (!restoreFocusRef && !activeElement) return;
+      if (!restoreTarget && !activeElement) return;
       requestAnimationFrame(() => {
-        const target = restoreFocusRef?.current ?? asHTMLElement(activeElement);
+        const target = restoreTarget ?? asHTMLElement(activeElement);
         const element = asHTMLElement(target);
         // A replacement dialog owns focus while its predecessor's opener is behind it.
         const dialog = element?.ownerDocument.querySelector('[role="dialog"][aria-modal="true"]');

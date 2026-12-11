@@ -33,7 +33,7 @@ function getDeviceLanguage(): "en" | "ar" {
  */
 export function getStartupLanguage(): "en" | "ar" {
   if (Platform.OS === "web" && typeof window !== "undefined") {
-    const cached = window.localStorage.getItem(UI_LANGUAGE_CACHE_KEY);
+    const cached = window.localStorage?.getItem(UI_LANGUAGE_CACHE_KEY);
     if (cached === "en" || cached === "ar") return cached;
   }
   if (Platform.OS !== "web") {

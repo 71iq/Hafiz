@@ -59,6 +59,10 @@ jest.mock("@/lib/notifications/ramadan", () => {
       mockHijri === undefined ? actual.hijriDateOf(...args) : mockHijri,
   };
 });
+jest.mock("@/lib/notifications/permission", () => ({
+  ...jest.requireActual<typeof import("@/lib/notifications/permission")>("@/lib/notifications/permission"),
+  readPermissionPrompt: jest.fn(async () => null),
+}));
 const mockLoadHijriCheck = jest.fn();
 const mockAnswerHijriCheck = jest.fn(async (..._args: unknown[]) => 1);
 jest.mock("@/lib/engagement/hijri-check", () => ({

@@ -594,19 +594,19 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   // Keep reading offline in V4 until the user explicitly installs it.
   const quranFontStyle =
     values.preferredQuranFont === "qcf2" && classicDownloadState !== "ready" ? "v4" : values.preferredQuranFont;
-  const fontIntent = useRef(0);
+  const asyncCounters = useRef({ fontIntent: 0, translationRequest: 0 });
   const classicDownload = useRef<Promise<void> | null>(null);
-  const translationRequest = useRef(0);
   const translationLoadingRef = useRef(false);
   const mountedRef = useRef(true);
   const dbRef = useRef(db);
   dbRef.current = db;
   useEffect(() => {
+    const counters = asyncCounters.current;
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      fontIntent.current++;
-      translationRequest.current++;
+      counters.fontIntent++;
+      counters.translationRequest++;
     };
   }, []);
 
@@ -684,8 +684,8 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
           await writeSetting(db, "translation_language", nextTranslationLanguage);
         }
         if (nextTranslationLanguage !== DEFAULT_LANGUAGE && saved.translation_active_lang !== nextTranslationLanguage) {
-          const request = ++translationRequest.current;
-          const isLatest = () => !cancelled && mountedRef.current && translationRequest.current === request;
+          const request = ++asyncCounters.current.translationRequest;
+          const isLatest = () => !cancelled && mountedRef.current && asyncCounters.current.translationRequest === request;
           translationLoadingRef.current = true;
           setIsTranslationLoading(true);
           try {
@@ -849,7 +849,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
 
   const setQuranFontStyle = useCallback(
     async (style: QuranFontStyle) => {
-      const intent = ++fontIntent.current;
+      const intent = ++asyncCounters.current.fontIntent;
       if (style === "qcf2" && !classicInstalled()) {
         if (!classicDownload.current) {
           setClassicDownloadState(0);
@@ -872,7 +872,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
         } catch {
           return;
         }
-        if (intent !== fontIntent.current) return;
+        if (intent !== asyncCounters.current.fontIntent) return;
       }
       commitField("preferredQuranFont", "quran_font_style", style, latestValues.current.quranFontStyle);
     },
@@ -911,8 +911,8 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       // Re-selecting the current language while another import is still running cancels that import.
       if (code === latestValues.current.translationLanguage && !translationLoadingRef.current) return;
       if (!db) throw new Error("Database not initialized");
-      const request = ++translationRequest.current;
-      const isLatest = () => mountedRef.current && translationRequest.current === request;
+      const request = ++asyncCounters.current.translationRequest;
+      const isLatest = () => mountedRef.current && asyncCounters.current.translationRequest === request;
       if (code === DEFAULT_LANGUAGE) {
         // English reads its own bundled table, so it never waits for an import in progress.
         translationLoadingRef.current = false;

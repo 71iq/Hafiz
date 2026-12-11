@@ -337,7 +337,7 @@ describe("HifzSetupFlow pace, repetitions, surah picker, save recovery and meani
   const radio = (v: ReturnType<typeof render>, name: string) => v.getByRole("radio", { name: new RegExp(name) });
   const checked = (v: ReturnType<typeof render>, name: string) => radio(v, name).props.accessibilityState?.checked;
 
-  beforeEach(() => jest.mocked(applyHifzSetup).mockReset());
+  beforeEach(() => jest.mocked(applyHifzSetup).mockReset().mockResolvedValue({ declaredPages: 0 } as never));
 
   it("handles repetition visibility, presets, custom bounds, unit restoration, and Arabic digits (SBQ-01)", async () => {
     // Onboarding & review-only hide repetitions.

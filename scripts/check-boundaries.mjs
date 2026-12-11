@@ -52,8 +52,10 @@ function runTarget({ name, config }) {
 const results = await Promise.all(TARGETS.map(runTarget));
 let exitCode = 0;
 for (const { name, code, stdout, stderr } of results) {
-  if (stdout) process.stdout.write(`[${name}] ${stdout.trimStart()}`);
-  if (stderr) process.stderr.write(`[${name}] ${stderr.trimStart()}`);
+  const out = stdout.trim();
+  const err = stderr.trim();
+  if (out) process.stdout.write(`[${name}] ${out}\n`);
+  if (err) process.stderr.write(`[${name}] ${err}\n`);
   if (code !== 0 && exitCode === 0) exitCode = code;
 }
 process.exit(exitCode);

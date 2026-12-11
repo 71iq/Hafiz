@@ -5,7 +5,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { isSyncableUserSetting } from "@/lib/database/user-settings";
 import { parseAddressForm } from "@/lib/engagement/address";
 import { countFullWeeks } from "@/lib/engagement/facts";

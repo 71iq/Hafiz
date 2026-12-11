@@ -285,7 +285,12 @@ describe("web push upload, picks, takeover & release (SQLite)", () => {
     global.fetch = jest.fn(async (url: string, init: { headers: Record<string, string>; body?: string }) =>
       url.includes("/functions/v1/") ? Promise.reject(new TypeError("Failed to fetch")) : baseFetch(url, init as RequestInit),
     ) as unknown as typeof fetch;
-    expect(await sync()).toBe("failed");
+    const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect(await sync()).toBe("failed");
+    } finally {
+      warnSpy.mockRestore();
+    }
     expect((await readWebPushState(store.db))?.sent).toBeNull();
     global.fetch = baseFetch;
     calls = [];
@@ -356,7 +361,12 @@ describe("web push upload, picks, takeover & release (SQLite)", () => {
 
     await enableWebPush(store.db, "user-1");
     fetchMode = "offline";
-    expect(await sync()).toBe("failed");
+    const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect(await sync()).toBe("failed");
+    } finally {
+      warnSpy.mockRestore();
+    }
     expect((await readWebPushState(store.db))?.sent).toBeNull();
     fetchMode = "ok";
     expect(await sync()).toBe("uploaded");

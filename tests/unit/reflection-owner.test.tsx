@@ -1,5 +1,5 @@
 import React from "react";
-import { act, fireEvent, render, renderHook, waitFor } from "@testing-library/react-native";
+import { act, cleanup, fireEvent, render, renderHook, waitFor } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { User } from "@supabase/supabase-js";
 import { ReflectionsSection } from "@/components/reflections/ReflectionsSection";
@@ -179,6 +179,7 @@ describe("reflection state follows active viewer and ayah", () => {
     client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   });
   afterEach(() => {
+    cleanup();
     resetPendingReflectionWritesForTests();
     client.clear();
     useAuthStore.setState({ user: null, session: null, profile: null });

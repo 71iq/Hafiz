@@ -45,12 +45,12 @@ Donation support is planned, but donations are not being collected yet. There is
 
 ```bash
 npm install
-npm run typecheck
+npm run check
 npm run build:web
 npm run web
 ```
 
-The web build is exported with Expo and deployed from `main`.
+Local reading and progress work offline with no environment configuration; copy `.env.example` to `.env` only if you want optional cloud sync or auth features. The web build is exported with Expo and deployed from `main`.
 
 ## Data And Notices
 

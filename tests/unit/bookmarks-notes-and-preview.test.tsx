@@ -347,45 +347,55 @@ describe("PrivateNoteSheet editor behavior", () => {
   });
 
   it("keeps the draft and dirty state after a failed save, then retries", async () => {
-    jest.mocked(createPrivateNote).mockRejectedValueOnce(new Error("disk full"));
-    const { view, onClose, onSaved, input } = setup();
-    fireEvent.changeText(input(), "Keep this after the failure");
-    await act(async () => {
-      fireEvent.press(view.getByText(en.privateNoteSave));
-    });
-    expect(view.getByText(en.privateNoteSaveFailed)).toBeTruthy();
-    expect(input().props.value).toBe("Keep this after the failure");
-    expect(onClose).not.toHaveBeenCalled();
-    fireEvent.press(view.getByText(en.flashcardsCancel));
-    expect(view.getByText(en.noteDiscardTitle)).toBeTruthy();
-    fireEvent.press(view.getByText(en.discardChangesKeepEditing));
+    const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      jest.mocked(createPrivateNote).mockRejectedValueOnce(new Error("disk full"));
+      const { view, onClose, onSaved, input } = setup();
+      fireEvent.changeText(input(), "Keep this after the failure");
+      await act(async () => {
+        fireEvent.press(view.getByText(en.privateNoteSave));
+      });
+      expect(view.getByText(en.privateNoteSaveFailed)).toBeTruthy();
+      expect(input().props.value).toBe("Keep this after the failure");
+      expect(onClose).not.toHaveBeenCalled();
+      fireEvent.press(view.getByText(en.flashcardsCancel));
+      expect(view.getByText(en.noteDiscardTitle)).toBeTruthy();
+      fireEvent.press(view.getByText(en.discardChangesKeepEditing));
 
-    jest.mocked(createPrivateNote).mockResolvedValueOnce(note("Keep this after the failure"));
-    await act(async () => {
-      fireEvent.press(view.getByText(en.sharedTryAgain));
-    });
-    expect(createPrivateNote).toHaveBeenCalledTimes(2);
-    expect(onSaved).toHaveBeenCalledTimes(1);
-    expect(onClose).toHaveBeenCalledTimes(1);
-    expect(view.getByText(en.privateNoteSaved)).toBeTruthy();
+      jest.mocked(createPrivateNote).mockResolvedValueOnce(note("Keep this after the failure"));
+      await act(async () => {
+        fireEvent.press(view.getByText(en.sharedTryAgain));
+      });
+      expect(createPrivateNote).toHaveBeenCalledTimes(2);
+      expect(onSaved).toHaveBeenCalledTimes(1);
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(view.getByText(en.privateNoteSaved)).toBeTruthy();
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 
   it("offers the existing note after a duplicate and switches the editor to it", async () => {
-    const existing = note("Same words", "note-existing");
-    jest.mocked(createPrivateNote).mockRejectedValueOnce(new DuplicatePrivateNoteError());
-    jest.mocked(listPrivateNotesForAyah).mockResolvedValueOnce([existing]);
-    const { view, onClose, input } = setup();
-    fireEvent.changeText(input(), "Same words ");
-    await act(async () => {
-      fireEvent.press(view.getByText(en.privateNoteSave));
-    });
-    await waitFor(() => expect(view.getByText(en.noteOpenExisting)).toBeTruthy());
-    fireEvent.press(view.getByText(en.noteOpenExisting));
-    expect(view.getByText(en.privateNoteEdit)).toBeTruthy();
-    expect(input().props.value).toBe("Same words");
-    jest.mocked(updatePrivateNote).mockResolvedValueOnce(undefined);
-    fireEvent.press(view.getByText(en.flashcardsCancel));
-    expect(onClose).toHaveBeenCalledTimes(1);
+    const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const existing = note("Same words", "note-existing");
+      jest.mocked(createPrivateNote).mockRejectedValueOnce(new DuplicatePrivateNoteError());
+      jest.mocked(listPrivateNotesForAyah).mockResolvedValueOnce([existing]);
+      const { view, onClose, input } = setup();
+      fireEvent.changeText(input(), "Same words ");
+      await act(async () => {
+        fireEvent.press(view.getByText(en.privateNoteSave));
+      });
+      await waitFor(() => expect(view.getByText(en.noteOpenExisting)).toBeTruthy());
+      fireEvent.press(view.getByText(en.noteOpenExisting));
+      expect(view.getByText(en.privateNoteEdit)).toBeTruthy();
+      expect(input().props.value).toBe("Same words");
+      jest.mocked(updatePrivateNote).mockResolvedValueOnce(undefined);
+      fireEvent.press(view.getByText(en.flashcardsCancel));
+      expect(onClose).toHaveBeenCalledTimes(1);
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 
   it("shows Arabic minimum and counter past 9000 characters", () => {
