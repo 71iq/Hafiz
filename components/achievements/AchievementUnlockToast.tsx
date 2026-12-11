@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { X } from "lucide-react-native";
 import { Card } from "@/components/ui/Card";
 import { useSettings } from "@/lib/settings/context";
@@ -9,7 +9,9 @@ import { getAchievementDefinition } from "@/lib/achievements/catalog";
 import type { AchievementUnlock } from "@/lib/achievements/types";
 import type { AchievementDashboardItem } from "@/lib/achievements/queries";
 import { AchievementBadge } from "./AchievementBadge";
-import { textStartStyle } from "@/lib/ui/direction";
+import { MirroredRow } from "@/components/ui/MirroredRow";
+import { Text } from "@/components/ui/Text";
+import { manropeStyle } from "@/lib/ui/direction";
 
 type Props = {
   unlock: AchievementUnlock;
@@ -36,30 +38,34 @@ export function AchievementUnlockToast({ unlock, moreCount = 0, onDismiss, onOpe
     publicPayload: unlock.publicPayload,
     progress: { achievementId: definition.id, currentValue: definition.target, targetValue: definition.target },
   };
-  const more = moreCount > 0 ? interpolate(s.homeAchievementMore, { n: formatNumber(moreCount, isRTL ? "ar" : "en") }) : null;
+  const more =
+    moreCount > 0 ? interpolate(s.homeAchievementMore, { n: formatNumber(moreCount, isRTL ? "ar" : "en") }) : null;
+
+  const dir = isRTL ? "rtl" : "ltr";
 
   return (
     <Card elevation="low" className="mt-4 p-4">
-      {/* Hand-mirrored row pins LTR coordinates; under the RTL tab root row-reverse flipped twice. */}
-      <View
-        className={`mb-2 flex-row items-center justify-between gap-2 ${isRTL ? "flex-row-reverse" : ""}`}
-        style={{ direction: "ltr" }}
-      >
-        <View className={`min-w-0 flex-1 flex-row flex-wrap items-center gap-2 ${isRTL ? "flex-row-reverse" : ""}`}>
+      <MirroredRow dir={dir} className="mb-2 items-center justify-between gap-2">
+        <MirroredRow dir={dir} className="min-w-0 flex-1 items-center gap-2">
           <Text
-            className="text-charcoal dark:text-neutral-100"
-            style={{ fontFamily: "Manrope_700Bold", fontSize: 14, ...textStartStyle(isRTL)}}
+            dir={dir}
+            className="flex-shrink text-charcoal dark:text-neutral-100"
+            style={manropeStyle(14, "bold", { lineHeight: 20 })}
           >
             {s.achievementUnlocked}
           </Text>
           {more ? (
-            <View className="rounded-full bg-primary-accent/10 px-2 py-0.5 dark:bg-primary-bright/10">
-              <Text className="text-primary-muted dark:text-primary-bright" style={{ fontFamily: "Manrope_600SemiBold", fontSize: 11 }}>
+            <View className="shrink-0 rounded-full bg-primary-accent/10 px-2 py-0.5 dark:bg-primary-bright/10">
+              <Text
+                dir={dir}
+                className="text-primary-muted dark:text-primary-bright"
+                style={manropeStyle(11, "semibold", { lineHeight: 16 })}
+              >
                 {more}
               </Text>
             </View>
           ) : null}
-        </View>
+        </MirroredRow>
         <Pressable
           onPress={onDismiss}
           accessibilityRole="button"
@@ -70,7 +76,7 @@ export function AchievementUnlockToast({ unlock, moreCount = 0, onDismiss, onOpe
             <X size={13} color={isDark ? "#a3a3a3" : "#8B8178"} />
           </View>
         </Pressable>
-      </View>
+      </MirroredRow>
       {zayt ? <View className="mb-2 items-center">{zayt}</View> : null}
       {onOpen ? (
         <Pressable

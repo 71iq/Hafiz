@@ -4,6 +4,7 @@ import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import ProgressScreen from "@/app/(tabs)/progress";
 import { AchievementGrid } from "@/components/achievements/AchievementGrid";
+import { AchievementUnlockToast } from "@/components/achievements/AchievementUnlockToast";
 import { LongTermRows } from "@/components/progress/LongTermRows";
 import { SurahProgressBrowser } from "@/components/progress/SurahProgressList";
 import { getAchievementDashboard, type AchievementDashboardItem } from "@/lib/achievements/queries";
@@ -78,11 +79,16 @@ jest.mock("@/lib/settings/context", () => ({
   ...jest.requireActual("@/lib/settings/context"),
   useSettings: () => mockSettings,
 }));
-jest.mock("@/lib/auth/store", () => ({ useAuthStore: (sel: (s: typeof mockAuthState) => unknown) => sel(mockAuthState) }));
+jest.mock("@/lib/auth/store", () => ({
+  useAuthStore: (sel: (s: typeof mockAuthState) => unknown) => sel(mockAuthState),
+}));
 jest.mock("@/lib/supabase", () => ({ isSupabaseConfigured: jest.fn() }));
 jest.mock("@/lib/study/resolve", () => ({
   ...jest.requireActual("@/lib/study/resolve"),
-  resolveStudy: jest.fn(async () => ({ kind: "cards", href: { pathname: "/flashcards/session", params: { scope: "daily" } } })),
+  resolveStudy: jest.fn(async () => ({
+    kind: "cards",
+    href: { pathname: "/flashcards/session", params: { scope: "daily" } },
+  })),
 }));
 jest.mock("@/lib/fsrs/review-events", () => ({
   subscribeReviewActivity: (listener: () => void) => {
@@ -110,12 +116,28 @@ const achievementDashboardFixture = {
   unlockedCount: 2,
   totalCount: 2,
   recentUnlocks: [
-    { achievementId: "first_review", unlockedAt: "2026-10-15T10:00:00.000Z", seenAt: null, localPayload: {}, publicPayload: {} },
-    { achievementId: "first_deck_created", unlockedAt: "2026-10-14T10:00:00.000Z", seenAt: null, localPayload: {}, publicPayload: {} },
+    {
+      achievementId: "first_review",
+      unlockedAt: "2026-10-15T10:00:00.000Z",
+      seenAt: null,
+      localPayload: {},
+      publicPayload: {},
+    },
+    {
+      achievementId: "first_deck_created",
+      unlockedAt: "2026-10-14T10:00:00.000Z",
+      seenAt: null,
+      localPayload: {},
+      publicPayload: {},
+    },
   ],
 };
-const safeAreaMetrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
-const resolvePressableStyle = (style: unknown) => flattenStyle(typeof style === "function" ? style({ pressed: false }) : style);
+const safeAreaMetrics = {
+  frame: { x: 0, y: 0, width: 390, height: 844 },
+  insets: { top: 0, left: 0, right: 0, bottom: 0 },
+};
+const resolvePressableStyle = (style: unknown) =>
+  flattenStyle(typeof style === "function" ? style({ pressed: false }) : style);
 const renderProgress = () =>
   render(
     <SafeAreaProvider initialMetrics={safeAreaMetrics}>
@@ -190,11 +212,17 @@ describe("ProgressScreen RTL behavior", () => {
     expect(flattenStyle(arabicButtonRow.props.style)).toMatchObject({ direction: "ltr", flexDirection: "row-reverse" });
     const arabicChildren = React.Children.toArray(arabicButtonRow.props.children);
     expect(arabicChildren).toHaveLength(2);
-    expect(arabicChildren[1]).toEqual(expect.objectContaining({ props: expect.objectContaining({ children: "تسجيل الدخول" }) }));
+    expect(arabicChildren[1]).toEqual(
+      expect.objectContaining({ props: expect.objectContaining({ children: "تسجيل الدخول" }) }),
+    );
     expect(arabicCard.props.className).toContain("px-5 py-4");
     expect(arabicCard.props.className).toContain("rounded-4xl overflow-hidden");
     expect(arabicCard.props.className).toContain("bg-primary-accent/10");
-    expect(resolvePressableStyle(arabicButton.props.style)).toMatchObject({ backgroundColor: "transparent", borderColor: "#0f766e", minHeight: 44 });
+    expect(resolvePressableStyle(arabicButton.props.style)).toMatchObject({
+      backgroundColor: "transparent",
+      borderColor: "#0f766e",
+      minHeight: 44,
+    });
     expect(flattenStyle(arabicButtonText.props.style)).toMatchObject({ color: "#0f766e" });
     expect(arabic.getByRole("button", { name: "إغلاق" }).props.className).toContain("h-11 w-11");
 
@@ -204,7 +232,11 @@ describe("ProgressScreen RTL behavior", () => {
     expect(peekAuthReturn()).toEqual({ route: "progress" });
 
     arabic.unmount();
-    mockSettings = makeSettings({ uiLanguage: "en", effectiveTheme: "dark", dismissAccountPromo: () => mockDismissAccountPromo() });
+    mockSettings = makeSettings({
+      uiLanguage: "en",
+      effectiveTheme: "dark",
+      dismissAccountPromo: () => mockDismissAccountPromo(),
+    });
     mockRouterPush.mockReset();
     const english = renderProgress();
     await waitFor(() => expect(english.getByText(strings.en.progressSignInPrompt)).toBeTruthy());
@@ -225,11 +257,17 @@ describe("ProgressScreen RTL behavior", () => {
     expect(flattenStyle(englishButtonRow.props.style)).toMatchObject({ direction: "ltr", flexDirection: "row" });
     const englishChildren = React.Children.toArray(englishButtonRow.props.children);
     expect(englishChildren).toHaveLength(2);
-    expect(englishChildren[1]).toEqual(expect.objectContaining({ props: expect.objectContaining({ children: "Log In" }) }));
+    expect(englishChildren[1]).toEqual(
+      expect.objectContaining({ props: expect.objectContaining({ children: "Log In" }) }),
+    );
     expect(englishCard.props.className).toContain("px-5 py-4");
     expect(englishCard.props.className).toContain("rounded-4xl overflow-hidden");
     expect(englishCard.props.className).toContain("bg-primary-accent/10");
-    expect(resolvePressableStyle(englishButton.props.style)).toMatchObject({ backgroundColor: "transparent", borderColor: "#2dd4bf", minHeight: 44 });
+    expect(resolvePressableStyle(englishButton.props.style)).toMatchObject({
+      backgroundColor: "transparent",
+      borderColor: "#2dd4bf",
+      minHeight: 44,
+    });
     expect(flattenStyle(englishButtonText.props.style)).toMatchObject({ color: "#2dd4bf" });
 
     await fireEvent.press(english.getByRole("button", { name: "Dismiss" }));
@@ -246,7 +284,9 @@ describe("ProgressScreen RTL behavior", () => {
   ])("hides the prompt when %s", async (_case, state) => {
     jest.mocked(isSupabaseConfigured).mockReturnValue(true);
     mockSettings.accountPromoDismissed = state.dismissed;
-    jest.mocked(getReviewStats).mockImplementation(async () => ({ activity: [], activeDays: 0, totalReviews: state.reviews }));
+    jest
+      .mocked(getReviewStats)
+      .mockImplementation(async () => ({ activity: [], activeDays: 0, totalReviews: state.reviews }));
     const view = renderProgress();
     await waitFor(() => expect(view.getByText("الإنجازات")).toBeTruthy());
     expect(view.queryByText(strings.ar.progressSignInPrompt)).toBeNull();
@@ -394,13 +434,18 @@ describe("ProgressScreen RTL behavior", () => {
   it("renders RTL achievement rows with explicit LTR layout direction, mirrored order, and horizontal recent content", async () => {
     const rtl = renderProgress();
     await waitFor(() => expect(rtl.getByText("أول مراجعة")).toBeTruthy());
-    expect(flattenStyle(findAncestorByClassName(rtl.getByText("الإنجازات"), "items-center gap-3").props.style)).toMatchObject({
+    expect(
+      flattenStyle(findAncestorByClassName(rtl.getByText("الإنجازات"), "items-center gap-3").props.style),
+    ).toMatchObject({
       direction: "ltr",
       flexDirection: "row-reverse",
     });
     const rtlScroll = getRecentAchievementScroll(rtl);
     expect(rtlScroll.props.horizontal).toBe(true);
-    expect(flattenStyle(rtlScroll.props.contentContainerStyle)).toMatchObject({ direction: "ltr", flexDirection: "row-reverse" });
+    expect(flattenStyle(rtlScroll.props.contentContainerStyle)).toMatchObject({
+      direction: "ltr",
+      flexDirection: "row-reverse",
+    });
     expect(rtl.getByText("أول مراجعة")).toBeTruthy();
     expect(rtl.getByText("أول مجموعة")).toBeTruthy();
 
@@ -408,13 +453,18 @@ describe("ProgressScreen RTL behavior", () => {
     mockSettings = makeSettings({ uiLanguage: "en", effectiveTheme: "white" });
     const ltr = renderProgress();
     await waitFor(() => expect(ltr.getByText("First Review")).toBeTruthy());
-    expect(flattenStyle(findAncestorByClassName(ltr.getByText("Achievements"), "items-center gap-3").props.style)).toMatchObject({
+    expect(
+      flattenStyle(findAncestorByClassName(ltr.getByText("Achievements"), "items-center gap-3").props.style),
+    ).toMatchObject({
       direction: "ltr",
       flexDirection: "row",
     });
     const ltrScroll = getRecentAchievementScroll(ltr);
     expect(ltrScroll.props.horizontal).toBe(true);
-    expect(flattenStyle(ltrScroll.props.contentContainerStyle)).toMatchObject({ direction: "ltr", flexDirection: "row" });
+    expect(flattenStyle(ltrScroll.props.contentContainerStyle)).toMatchObject({
+      direction: "ltr",
+      flexDirection: "row",
+    });
     expect(ltr.getByText("First Review")).toBeTruthy();
     expect(ltr.getByText("First Deck")).toBeTruthy();
   });
@@ -455,7 +505,11 @@ describe("Surah progress browser, achievement grid, and long-term rows", () => {
   });
 
   it("collapses juz completion badges into one expandable row with no rarity chip (GR1-01)", () => {
-    const badge = (id: string, unlocked: boolean, overrides: Partial<AchievementDashboardItem> = {}): AchievementDashboardItem =>
+    const badge = (
+      id: string,
+      unlocked: boolean,
+      overrides: Partial<AchievementDashboardItem> = {},
+    ): AchievementDashboardItem =>
       ({
         id,
         category: "completion",
@@ -490,7 +544,11 @@ describe("Surah progress browser, achievement grid, and long-term rows", () => {
       page: 582 + i,
       state: i >= 18 ? ("done" as const) : i === 17 ? ("now" as const) : ("ahead" as const),
     }));
-    const progress = { roadmap: { juz: 30, pages, done: 5, total: 23, weeks: 19 }, cycle: null, prayerReady: ["Al-Ikhlas", "Al-Falaq"] };
+    const progress = {
+      roadmap: { juz: 30, pages, done: 5, total: 23, weeks: 19 },
+      cycle: null,
+      prayerReady: ["Al-Ikhlas", "Al-Falaq"],
+    };
     const view = render(<LongTermRows progress={progress} language="en" />);
     expect(view.getByText("Juz 30: 5 of 23 pages")).toBeTruthy();
     expect(view.getByText(strings.en["pr.roadmap.now"])).toBeTruthy();
@@ -508,5 +566,28 @@ describe("Surah progress browser, achievement grid, and long-term rows", () => {
 
     view.rerender(<LongTermRows progress={{ roadmap: null, cycle: null, prayerReady: [] }} language="en" />);
     expect(view.toJSON()).toBeNull();
+  });
+
+  it("renders AchievementUnlockToast heading in Arabic RTL with flex-shrink, lineHeight, and writingDirection", () => {
+    mockSettings = makeSettings({ uiLanguage: "ar", effectiveTheme: "white" });
+    const view = render(
+      <AchievementUnlockToast
+        unlock={{
+          achievementId: "first_review",
+          unlockedAt: "2026-12-11T10:00:00.000Z",
+          seenAt: null,
+          localPayload: {},
+          publicPayload: {},
+        }}
+        moreCount={2}
+        onDismiss={jest.fn()}
+      />,
+    );
+    const title = view.getByText(strings.ar.achievementUnlocked);
+    const style = flattenStyle(title.props.style);
+    expect(style.writingDirection).toBe("rtl");
+    expect(style.lineHeight).toBe(20);
+    expect(title.props.className).toContain("flex-shrink");
+    expect(view.getByText("+٢ آخر")).toBeTruthy();
   });
 });

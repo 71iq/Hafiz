@@ -400,7 +400,11 @@ describe("UI, settings, and RTL source contracts", () => {
         ],
       },
     ],
-    ["BoardStandings uses socialRowStyle", "components/social/BoardStandings.tsx", { contain: ["style={socialRowStyle(isRTL)}"] }],
+    [
+      "BoardStandings uses socialRowStyle",
+      "components/social/BoardStandings.tsx",
+      { contain: ["style={socialRowStyle(isRTL)}"] },
+    ],
     [
       "PublicBadgesGrid explicit RTL row",
       "components/achievements/PublicBadgesGrid.tsx",
@@ -412,10 +416,26 @@ describe("UI, settings, and RTL source contracts", () => {
       { contain: ['style={{ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row" }}'] },
     ],
     [
+      "AchievementUnlockToast uses MirroredRow and manropeStyle without flex-wrap clipping",
+      "components/achievements/AchievementUnlockToast.tsx",
+      {
+        contain: [
+          "<MirroredRow dir={dir}",
+          'className="flex-shrink text-charcoal dark:text-neutral-100"',
+          'manropeStyle(14, "bold", { lineHeight: 20 })',
+        ],
+        notContain: ["flex-wrap"],
+      },
+    ],
+    [
       "Progress logical-start alignment without mirror transforms",
       "components/ui/Progress.tsx",
       {
-        contain: ["useUIDirection", 'alignItems: dir === "rtl" ? "flex-end" : "flex-start"', "width: `${Math.min(100, Math.max(0, value))}%`"],
+        contain: [
+          "useUIDirection",
+          'alignItems: dir === "rtl" ? "flex-end" : "flex-start"',
+          "width: `${Math.min(100, Math.max(0, value))}%`",
+        ],
         notContain: MIRROR_TRANSFORMS.slice(0, 3),
       },
     ],
@@ -423,7 +443,11 @@ describe("UI, settings, and RTL source contracts", () => {
       "AchievementProgressBar logical-start alignment without mirror transforms",
       "components/achievements/AchievementProgressBar.tsx",
       {
-        contain: ["const { isRTL, themeColors } = useSettings();", 'alignItems: isRTL ? "flex-end" : "flex-start"', "width: `${pct}%`"],
+        contain: [
+          "const { isRTL, themeColors } = useSettings();",
+          'alignItems: isRTL ? "flex-end" : "flex-start"',
+          "width: `${pct}%`",
+        ],
         notContain: MIRROR_TRANSFORMS.slice(0, 3),
       },
     ],
@@ -434,7 +458,9 @@ describe("UI, settings, and RTL source contracts", () => {
   });
 
   it("wires readerControlProps on all AyahBlock controls", () => {
-    expect(readSource("components/mushaf/AyahBlock.tsx").match(/\.\.\.readerControlProps/g)?.length).toBeGreaterThanOrEqual(4);
+    expect(
+      readSource("components/mushaf/AyahBlock.tsx").match(/\.\.\.readerControlProps/g)?.length,
+    ).toBeGreaterThanOrEqual(4);
   });
 
   it("keeps section-scoped UI/RTL contracts intact", () => {
@@ -536,10 +562,13 @@ describe("UI, settings, and RTL source contracts", () => {
       ],
       notContain: ["sectionInlineContent", "<Card", "<SectionLabel", "ChevronDown"],
     });
-    expectSource(sliceBetween(settings, "<SectionLabel>{s.sectionReading}</SectionLabel>", '{activeCategory === "content"'), {
-      contain: ['<View className="gap-4">'],
-      notContain: ['className="h-4"', 'className="my-4'],
-    });
+    expectSource(
+      sliceBetween(settings, "<SectionLabel>{s.sectionReading}</SectionLabel>", '{activeCategory === "content"'),
+      {
+        contain: ['<View className="gap-4">'],
+        notContain: ['className="h-4"', 'className="my-4'],
+      },
+    );
     const themeOptions = sliceBetween(settings, "const THEME_OPTIONS:", "const settingsCategories");
     expectSource(themeOptions, { notContain: ["icon:", "Moon", "Sun", "Clock3", "Smartphone"] });
     expect([...themeOptions.matchAll(/\{ value: "([^"]+)", label:/g)].map((m) => m[1])).toEqual([
@@ -555,7 +584,12 @@ describe("UI, settings, and RTL source contracts", () => {
   });
 
   it("keeps main non-reader tab routes on the shared Screen / SocialScreen shell", () => {
-    for (const route of ["app/(tabs)/home.tsx", "app/(tabs)/progress.tsx", "app/(tabs)/settings.tsx", "components/social/SocialScreen.tsx"]) {
+    for (const route of [
+      "app/(tabs)/home.tsx",
+      "app/(tabs)/progress.tsx",
+      "app/(tabs)/settings.tsx",
+      "components/social/SocialScreen.tsx",
+    ]) {
       expectSource(readSource(route), {
         contain: ['from "@/components/ui/ScreenContent"', "<Screen>"],
         notContain: ["react-native-safe-area-context", 'className="flex-1 bg-surface dark:bg-surface-dark"'],
@@ -568,7 +602,11 @@ describe("UI, settings, and RTL source contracts", () => {
   });
 
   it("keeps Quran display containers, page fonts, v2_page mapping, and Uthmani copy invariants", () => {
-    for (const file of ["components/mushaf/MushafPage.tsx", "components/mushaf/AyahBlock.tsx", "components/flashcards/Qcf2AyahText.tsx"]) {
+    for (const file of [
+      "components/mushaf/MushafPage.tsx",
+      "components/mushaf/AyahBlock.tsx",
+      "components/flashcards/Qcf2AyahText.tsx",
+    ]) {
       expectSource(readSource(file), {
         contain: [
           'direction: "ltr"',
